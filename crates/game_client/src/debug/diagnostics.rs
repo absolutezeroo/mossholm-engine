@@ -12,6 +12,7 @@
 use bevy::camera::primitives::{Aabb, Frustum};
 use bevy::diagnostic::{Diagnostic, DiagnosticPath, Diagnostics, RegisterDiagnostic};
 use bevy::prelude::*;
+use game_profiler::PoolSnapshot;
 use game_sim::VoxelWorld;
 use lightyear::prelude::Link;
 use lightyear::prelude::client::Client;
@@ -20,10 +21,25 @@ use super::DebugSettings;
 use crate::terrain::chunks::ChunkEntities;
 use crate::terrain::far::FarTiles;
 use crate::terrain::material::TerrainMaterial;
-use crate::terrain::meshing::MeshQueue;
+use crate::terrain::meshing::{Ending, MESH_POOL, MESHES, MeshQueue, Reason, thrown_away};
 
 /// Chunks in the mesh queue: pending, being meshed, meshed and waiting for upload.
 pub const MESH_QUEUE: DiagnosticPath = DiagnosticPath::const_new("client/mesh/queue");
+/// The same by state: waiting for a neighbour, ready for a thread, given to one, meshed and waiting
+/// for upload.
+pub const MESH_WAITING: DiagnosticPath = DiagnosticPath::const_new("client/mesh/waiting");
+pub const MESH_READY: DiagnosticPath = DiagnosticPath::const_new("client/mesh/ready");
+pub const MESH_IN_FLIGHT: DiagnosticPath = DiagnosticPath::const_new("client/mesh/in_flight");
+pub const MESH_FINISHED: DiagnosticPath = DiagnosticPath::const_new("client/mesh/finished");
+/// How much of the mesh threads' time was spent meshing over the last [`BUSY_WINDOW`], in percent.
+pub const MESH_BUSY: DiagnosticPath = DiagnosticPath::const_new("client/mesh/busy");
+/// Meshes put on screen, meshes made for nothing, and those shown again only because the light changed,
+/// since the start (`meshing::MESHES`). Running totals.
+pub const MESH_SHOWN: DiagnosticPath = DiagnosticPath::const_new("client/mesh/shown");
+pub const MESH_THROWN_AWAY: DiagnosticPath = DiagnosticPath::const_new("client/mesh/thrown_away");
+pub const MESH_RELIT: DiagnosticPath = DiagnosticPath::const_new("client/mesh/relit");
+/// The shortest time the busy share is measured over: a frame is too short to say anything.
+const BUSY_WINDOW: std::time::Duration = std::time::Duration::from_millis(100);
 /// Meshes uploaded this frame (`meshing::MeshingSettings`: a time budget between a floor and
 /// a ceiling of uploads).
 pub const MESH_UPLOADS: DiagnosticPath = DiagnosticPath::const_new("client/mesh/uploads");
@@ -63,6 +79,14 @@ pub fn plugin(app: &mut App) {
     let history = app.world().resource::<DebugSettings>().graph_history;
     for (path, suffix) in [
         (MESH_QUEUE, ""),
+        (MESH_WAITING, ""),
+        (MESH_READY, ""),
+        (MESH_IN_FLIGHT, ""),
+        (MESH_FINISHED, ""),
+        (MESH_BUSY, " %"),
+        (MESH_SHOWN, ""),
+        (MESH_THROWN_AWAY, ""),
+        (MESH_RELIT, ""),
         (MESH_UPLOADS, ""),
         (MESH_UPLOAD_MS, " ms"),
         (MESH_SKIPPED, ""),
@@ -97,9 +121,34 @@ pub(super) fn measure(
     chunk_entities: Res<'_, ChunkEntities>,
     far: Option<Res<'_, FarTiles>>,
     links: Query<'_, '_, &Link, With<Client>>,
+    mut pool: Local<'_, Option<PoolSnapshot>>,
 ) {
     let (pending, in_flight, finished) = queue.counts();
     diagnostics.add_measurement(&MESH_QUEUE, || (pending + in_flight + finished) as f64);
+    for (path, chunks) in [
+        (&MESH_WAITING, queue.waiting_len()),
+        (&MESH_READY, pending),
+        (&MESH_IN_FLIGHT, in_flight),
+        (&MESH_FINISHED, finished),
+    ] {
+        diagnostics.add_measurement(path, || chunks as f64);
+    }
+    diagnostics.add_measurement(&MESH_SHOWN, || MESHES.ended_as(Ending::Shown as u8) as f64);
+    diagnostics.add_measurement(&MESH_THROWN_AWAY, || thrown_away() as f64);
+    diagnostics.add_measurement(&MESH_RELIT, || {
+        MESHES.counted(Reason::Light as u8, Ending::Shown as u8) as f64
+    });
+    let counts = MESH_POOL.counts();
+    let since = pool.as_ref().map(|older| counts.since(older));
+    if since
+        .as_ref()
+        .is_none_or(|since| u128::from(since.at) >= BUSY_WINDOW.as_nanos())
+    {
+        if let Some(since) = since {
+            diagnostics.add_measurement(&MESH_BUSY, || since.busy_share() * 100.0);
+        }
+        *pool = Some(counts);
+    }
     diagnostics.add_measurement(&MESH_UPLOADS, || queue.last_uploads() as f64);
     diagnostics.add_measurement(&MESH_UPLOAD_MS, || {
         queue.last_upload_time().as_secs_f64() * 1000.0

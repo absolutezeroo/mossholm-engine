@@ -139,6 +139,8 @@ pub struct FarViewStatus {
 /// Chunks in the mesh pipeline (`MeshQueue::counts`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct MeshQueueStatus {
+    /// Waiting for a neighbour (the edge of the loaded area always is).
+    pub waiting: usize,
     pub pending: usize,
     pub in_flight: usize,
     /// Meshed, waiting for upload.
@@ -306,6 +308,7 @@ impl StatusSource<'_, '_> {
             },
             far_view,
             mesh_queue: MeshQueueStatus {
+                waiting: self.queue.waiting_len(),
                 pending,
                 in_flight,
                 finished,

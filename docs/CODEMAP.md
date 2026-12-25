@@ -12,6 +12,7 @@ In dependency order: each crate depends only on crates above it.
 
 | Crate | Depends on | What it is |
 |---|---|---|
+| [`game_profiler`](#game_profiler) | — | Where the time goes, in the build everybody runs (ADR 0077). |
 | [`game_voxel`](#game_voxel) | — | Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`), `BlockId`, paletted chunk storage, meshing, ambient occlusion and the block raycast. |
 | [`xtask`](#xtask) | — | Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`). |
 | [`game_content`](#game_content) | `game_voxel` | Content packs: the base game and mods are directories of RON files (`pack.ron`, one `blocks/<name>.ron` per block), loaded by the same code into a `game_voxel::BlockRegistry`, plus the world generator's settings (`worldgen.ron`, `WorldgenSettings`) and the player characters (`characters/<name>.ron`, the blocky format of ADR 0043, `SkinsDef`), the settings and keys a pack adds to the player's options (`client_settings.ron`, `client_actions.ron`, `load_client_settings`), the words of its language files (`assets/lang/<code>.ron`, `parse_languages`), and the client-side block appearances (`assets/blocks/<name>.ron`, `load_engine_appearances`, ADR 0022). |
@@ -21,9 +22,41 @@ In dependency order: each crate depends only on crates above it.
 | [`game_worldgen`](#game_worldgen) | `game_content`, `game_voxel` | Procedural world generation: a pure function of (seed, settings, block registry, chunk position). |
 | [`game_net`](#game_net) | `game_protocol`, `game_sim` | Networking glue shared by client and server: channels, messages, replicated components, inputs. |
 | [`game_bots`](#game_bots) | `game_content`, `game_net`, `game_protocol`, `game_sim`, `game_voxel` | Load-test bots (ADR 0030): headless lightyear clients that connect to the dedicated server, answer its pre-game handshake, acknowledge the chunks it streams and send movement inputs, so that the server does a real player's work: replication, streaming, generation, saves. |
-| [`game_client`](#game_client) | `game_content`, `game_net`, `game_protocol`, `game_sim`, `game_voxel` | Bevy game client: voxel rendering (ADR 0044's plain shading), input, local player prediction; the other players drawn a little in the past, between the states received. |
+| [`game_client`](#game_client) | `game_content`, `game_net`, `game_profiler`, `game_protocol`, `game_sim`, `game_voxel` | Bevy game client: voxel rendering (ADR 0044's plain shading), input, local player prediction; the other players drawn a little in the past, between the states received. |
 | [`game_server`](#game_server) | `game_content`, `game_net`, `game_persistence`, `game_protocol`, `game_sim`, `game_voxel`, `game_worldgen` | Headless, authoritative game server (Bevy without rendering, fixed-step loop). |
 | [`game`](#game) | `game_client`, `game_content`, `game_net`, `game_server`, `game_sim`, `game_voxel` | The player's executable. |
+
+## game_profiler
+
+Where the time goes, in the build everybody runs (ADR 0077).
+
+- **`(crate root)`** `crates/game_profiler/src/lib.rs`
+  - used by: `capture`, `journey`, `measure`, `perfetto`, `pool`, `record`
+- **`capture`** `crates/game_profiler/src/capture.rs`: Recording between two moments: `start`, then `stop` gives the `Capture`, what each thread wrote in between (`record`) and what was counted.
+  - uses: `(crate root)`, `clock`, `histogram`, `journey`, `measure`, `os_threads`, `pool`, `record`
+  - used by: `perfetto`, `report`, `game_client::debug::profiler`, `game_client::debug::remote::capture`
+- **`clock`** `crates/game_profiler/src/clock.rs`: The one clock of every measure: nanoseconds since the first call in this process.
+  - used by: `capture`, `measure`, `pool`, `record`, `game_client::debug::profiler`, `game_client::net::world_sync`, `game_client::terrain::chunks::build`, `game_client::terrain::light::worker`, `game_client::terrain::meshing::attempts`
+- **`histogram`** `crates/game_profiler/src/histogram.rs`: Durations counted in buckets, so that percentiles cost a fixed memory and recording one costs a few atomic additions from any thread.
+  - used by: `capture`, `journey`, `measure`, `pool`, `report`
+- **`journey`** `crates/game_profiler/src/journey.rs`: Items followed across threads: a `Journey` names the stages one goes through, and is told of each item once, when it ends (`Trip`).
+  - uses: `(crate root)`, `histogram`, `measure`, `record`
+  - used by: `capture`, `perfetto`, `game_client::terrain::light::worker`, `game_client::terrain::meshing::attempts`
+- **`measure`** `crates/game_profiler/src/measure.rs`: Named pieces of work: `Measure` and the `Scope` that times one of them.
+  - uses: `(crate root)`, `clock`, `histogram`, `record`
+  - used by: `capture`, `journey`, `report`, `game_client::debug::profiler`, `game_client::debug::remote::capture`, `game_client::net::world_sync`, `game_client::terrain::chunks`, `game_client::terrain::chunks::build`, `game_client::terrain::far::meshing`, `game_client::terrain::light`, `game_client::terrain::light::worker`, `game_client::terrain::meshing`
+- **`os_threads`** `crates/game_profiler/src/os_threads.rs`: What the system says of this process's threads: the processor time each one got, and how long it was ready to run without a core.
+  - used by: `capture`
+- **`perfetto`** `crates/game_profiler/src/perfetto.rs`: A capture as a Perfetto trace, the format its timeline (`ui.perfetto.dev`, which reads the file in the browser) and its SQL shell (`trace_processor`) open: a list of `TracePacket`s in the protobuf encoding, of which only three forms are needed (a varint, a 64-bit number, a length and its bytes), so no library is.
+  - uses: `(crate root)`, `capture`, `journey`, `record`
+- **`pool`** `crates/game_profiler/src/pool.rs`: Thread pools: `Pool` follows the tasks given to one, whoever owns the threads.
+  - uses: `(crate root)`, `clock`, `histogram`
+  - used by: `capture`, `game_client::debug::diagnostics`, `game_client::terrain::far::meshing`, `game_client::terrain::meshing::threads`
+- **`record`** `crates/game_profiler/src/record.rs`: What each thread writes while a capture runs: its scopes and its counts, in a buffer of its own behind a lock that only the end of the capture ever contends for, so threads do not wait for each other.
+  - uses: `(crate root)`, `clock`
+  - used by: `capture`, `journey`, `measure`, `perfetto`, `report`
+- **`report`** `crates/game_profiler/src/report.rs`: A capture as a page of text: what a terminal or an agent reads first, before any query.
+  - uses: `capture`, `histogram`, `measure`, `record`
 
 ## game_voxel
 
@@ -170,7 +203,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, fixed-point sub-block positions and boxes, and the block raycast.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::raycast`
-  - used by: `appearance`, `appearance::offset`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `fluid::layer`, `light::hood`, `light::sky` and 167 more
+  - used by: `appearance`, `appearance::offset`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `fluid::layer`, `light::hood`, `light::sky` and 169 more
 - **`spatial::fixed`** `crates/game_voxel/src/spatial/fixed.rs`: Fixed-point sub-block positions and integer boxes, for the deterministic simulation.
   - uses: `spatial::coords`
   - used by: `shape`, `game_content::bodies`, `game_content::bodies::units`, `game_persistence::player`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::edit::writes`, `game_sim::physics::body`, `game_sim::physics::collision`, `game_sim::physics::derive`, `game_sim::physics::edge`, `game_sim::physics::motion` and 26 more
@@ -188,8 +221,8 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 
 - **`(crate root)`** `crates/xtask/src/main.rs`
-  - uses: `ci`, `codemap`, `config_template`, `content_report`, `deps_check`, `dist`, `engine_names`, `env_check`, `families`, `fly_bench`, `grow`, `load_test`, `long_tests`, `menu_check`, `mossmeta`, `perf`, `protocol_check`, `sync_skills`, `target_gc`, `world_check`, `world_report`
-  - used by: `ci`, `codemap`, `codemap::model`, `config_template`, `content_report`, `deps_check`, `deps_check::domains`, `dist`, `dist::contents`, `dist::notices`, `engine_names`, `env_check` and 24 more
+  - uses: `ci`, `codemap`, `config_template`, `content_report`, `deps_check`, `dist`, `engine_names`, `env_check`, `families`, `fly_bench`, `grow`, `load_test`, `long_tests`, `menu_check`, `mossmeta`, `perf`, `profile`, `protocol_check`, `sync_skills`, `target_gc`, `world_check`, `world_report`
+  - used by: `ci`, `codemap`, `codemap::model`, `config_template`, `content_report`, `deps_check`, `deps_check::domains`, `dist`, `dist::contents`, `dist::notices`, `engine_names`, `env_check` and 25 more
 - **`ci`** `crates/xtask/src/ci.rs`: `cargo xtask ci`: every check of the CI, run here in its order; a step whose tool is missing is said at the end, and fails.
   - uses: `(crate root)`, `codemap`, `config_template`, `deps_check`, `dist`, `engine_names`, `env_check`, `families`, `grow`, `perf`, `protocol_check`, `protocol_check::pins`, `sync_skills`
   - used by: `(crate root)`, `dist`
@@ -240,7 +273,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
   - uses: `(crate root)`, `content_report`
   - used by: `(crate root)`, `ci`
 - **`fly_bench`** `crates/xtask/src/fly_bench.rs`: `cargo xtask fly-bench`: a reproducible flight through freshly streamed terrain, measured through the game's debug channel (ADR 0027), to compare two builds like with like (`reports/Rendering performance.md`, step P0).
-  - uses: `(crate root)`, `fly_bench::analysis`, `fly_bench::options`, `fly_bench::profile`, `fly_bench::ready`, `fly_bench::rpc`, `json`, `perf`, `perf::budgets`
+  - uses: `(crate root)`, `fly_bench::analysis`, `fly_bench::options`, `fly_bench::profile`, `fly_bench::ready`, `fly_bench::rpc`, `json`, `perf`, `perf::budgets`, `profile`
   - used by: `(crate root)`, `fly_bench::game`, `fly_bench::options`, `fly_bench::ready`, `menu_check`
 - **`fly_bench::analysis`** `crates/xtask/src/fly_bench/analysis.rs`: Pure analysis of `game/telemetry` JSONL lines (format: `crates/game_client/src/debug/ remote/telemetry.rs`): frame time percentiles over every frame, distance flown, chunks streamed, and the rendering diagnostics, printed as a table with one column per run.
   - uses: `(crate root)`, `json`
@@ -308,6 +341,9 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 - **`perf::report`** `crates/xtask/src/perf/report.rs`: `cargo xtask perf report`: the trend page of every machine's history (stage 6 of `reports/Performance regression tooling.md`).
   - uses: `(crate root)`, `perf`, `perf::budgets`, `perf::gate`, `perf::history`
   - used by: `perf`
+- **`profile`** `crates/xtask/src/profile.rs`: `cargo xtask profile`: a capture of the profiler read from a terminal (ADR 0077): its summary, and questions in SQL through Perfetto's `trace_processor_shell`.
+  - uses: `(crate root)`
+  - used by: `(crate root)`, `fly_bench`
 - **`protocol_check`** `crates/xtask/src/protocol_check.rs`: `cargo xtask protocol-check`: a change of the wire format since a base branch must come with a `PROTOCOL_VERSION` bump and a changelog entry.
   - uses: `(crate root)`, `protocol_check::pins`
   - used by: `(crate root)`, `ci`, `protocol_check::pins`
@@ -1104,13 +1140,13 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_voxel::far`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`
   - used by: `character::light`, `debug::views`, `net::players`, `net::players::smoothing`, `player::aim`, `player::control`, `player::correction`, `shading::fog`, `terrain::chunks`, `terrain::far::mask`, `terrain::far::tiles`
 - **`debug`** `crates/game_client/src/debug.rs`: Developer tools, mostly behind the F3 modifier (Minecraft style, `reports/Debug tooling.md`): a plain F3 tap toggles the text overlay, F3+key runs a debug action (graphs, gizmo views, copy position, view distance, help); F4 alone toggles the free camera.
-  - uses: `game_sim`, `debug::chord`, `debug::diagnostics`, `debug::free_camera`, `debug::graph`, `debug::overlay`, `debug::remote`, `debug::views`
-  - used by: `(crate root)`, `debug::chord`, `debug::diagnostics`, `debug::graph`, `debug::overlay`, `debug::overlay::lines`, `debug::server_metrics`, `debug::views`, `net::edit_trace`, `screens::preview`, `settings::layer`, `settings::sections` and 1 more
+  - uses: `game_sim`, `debug::chord`, `debug::diagnostics`, `debug::free_camera`, `debug::graph`, `debug::overlay`, `debug::profiler`, `debug::remote`, `debug::views`
+  - used by: `(crate root)`, `debug::chord`, `debug::diagnostics`, `debug::graph`, `debug::overlay`, `debug::overlay::lines`, `debug::profiler`, `debug::server_metrics`, `debug::views`, `net::edit_trace`, `screens::preview`, `settings::layer` and 2 more
 - **`debug::chord`** `crates/game_client/src/debug/chord.rs`: The F3 modifier.
   - uses: `debug`
   - used by: `console`, `debug`, `debug::overlay::lines`, `input`, `menu::escape`, `menu::options`, `menu::options::keys`, `menu::pause`
 - **`debug::diagnostics`** `crates/game_client/src/debug/diagnostics.rs`: Client metrics in Bevy's `DiagnosticsStore`, under `client/...`, sampled once per frame: the history the debug graphs plot and the agent channel's telemetry records.
-  - uses: `game_sim::world`, `debug`, `schedule`, `terrain::chunks::entities`, `terrain::far::tiles`, `terrain::material`, `terrain::meshing::queue`
+  - uses: `game_profiler::pool`, `game_sim::world`, `debug`, `schedule`, `terrain::chunks::entities`, `terrain::far::tiles`, `terrain::material`, `terrain::meshing::attempts`, `terrain::meshing::queue`, `terrain::meshing::threads`
   - used by: `debug`, `debug::graph`, `debug::overlay`
 - **`debug::edit_decisions`** `crates/game_client/src/debug/edit_decisions.rs`: The integrated server's decisions on the host's edits (single player): why it refused an edit and what it read when it decided, which the wire does not carry (`EditResult::Rejected` names a cell, never a reason).
   - uses: `game_voxel::cell`, `game_voxel::spatial::coords`, `net::edit_trace`
@@ -1130,11 +1166,17 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
 - **`debug::overlay::lines`** `crates/game_client/src/debug/overlay/lines.rs`: The text of the overlay, one function per line or group of lines: pure formatting of a `DebugStatus`, without a system.
   - uses: `game_voxel::spatial::fixed`, `game_voxel::spatial::raycast`, `game_protocol`, `game_sim::physics::body`, `game_sim::physics::player`, `debug`, `debug::chord`, `debug::free_camera`, `debug::inspector`, `debug::server_metrics`, `debug::status`, `units`
   - used by: `debug::overlay`, `debug::remote::status`, `debug::status`
+- **`debug::profiler`** `crates/game_client/src/debug/profiler.rs`: The client's frames for the profiler (`game_profiler`, ADR 0077): each frame, its parts (one per group of Bevy's main schedules, then what runs between two frames: the render thread's hand-over and the debug channel) and the lengths of the queues.
+  - uses: `game_profiler::capture`, `game_profiler::clock`, `game_profiler::measure`, `debug`, `net::world_sync::inbox`, `schedule`, `terrain::light::worker`, `terrain::meshing::queue`
+  - used by: `debug`
 - **`debug::remote`** `crates/game_client/src/debug/remote.rs`: Local debug channel for AI coding agents and scripts (feature `debug_remote`, ADR 0027): the Bevy Remote Protocol (JSON-RPC 2.0 over HTTP POST) on `127.0.0.1` only, with the method table pruned to read-only built-ins plus our `game/*` methods.
-  - uses: `debug::remote::camera`, `debug::remote::fly`, `debug::remote::http`, `debug::remote::key`, `debug::remote::look`, `debug::remote::memory`, `debug::remote::menu`, `debug::remote::offscreen`, `debug::remote::profile`, `debug::remote::screenshot`, `debug::remote::status`, `debug::remote::telemetry`
-  - used by: `debug`, `debug::remote::camera`, `debug::remote::fly`, `debug::remote::key`, `debug::remote::look`, `debug::remote::memory`, `debug::remote::menu`, `debug::remote::profile`, `debug::remote::screenshot`, `debug::remote::status`, `debug::remote::telemetry`
+  - uses: `debug::remote::camera`, `debug::remote::capture`, `debug::remote::fly`, `debug::remote::http`, `debug::remote::key`, `debug::remote::look`, `debug::remote::memory`, `debug::remote::menu`, `debug::remote::offscreen`, `debug::remote::profile`, `debug::remote::screenshot`, `debug::remote::status`, `debug::remote::telemetry`
+  - used by: `debug`, `debug::remote::camera`, `debug::remote::capture`, `debug::remote::fly`, `debug::remote::key`, `debug::remote::look`, `debug::remote::memory`, `debug::remote::menu`, `debug::remote::profile`, `debug::remote::screenshot`, `debug::remote::status`, `debug::remote::telemetry`
 - **`debug::remote::camera`** `crates/game_client/src/debug/remote/camera.rs`: `game/camera`: places the free camera (F4), switching it on if needed, so an agent can look at a place and take a screenshot.
   - uses: `debug::free_camera`, `debug::remote`
+  - used by: `debug::remote`
+- **`debug::remote::capture`** `crates/game_client/src/debug/remote/capture.rs`: `game/capture`: the profiler's recording between two moments (`game_profiler`, ADR 0077): `{"action": "start"}`, then `{"action": "stop"}`, which answers the two files it is being written to, in `RemoteSettings::capture_dir`:
+  - uses: `game_profiler::capture`, `game_profiler::measure`, `debug::remote`, `debug::remote::screenshot`, `debug::remote_settings`, `settings::view`, `terrain::meshing`, `terrain::meshing::threads`
   - used by: `debug::remote`
 - **`debug::remote::fly`** `crates/game_client/src/debug/remote/fly.rs`: `game/fly`: the local player's noclip wish and requested fly speed level, set as `/noclip` and the mouse wheel would set them, so a script flies through terrain at a chosen speed (`cargo xtask fly-bench --noclip --fly-speed N`).
   - uses: `debug::remote`, `player::control::flight`
@@ -1162,7 +1204,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `(crate root)`, `debug::remote`
 - **`debug::remote::screenshot`** `crates/game_client/src/debug/remote/screenshot.rs`: `game/screenshot {"name"?: "..."}`: captures the window (or, without one, the image the game draws into: `super::offscreen`) to `<capture_dir>/<name>.png` and returns that absolute path at once.
   - uses: `debug::remote`, `debug::remote::offscreen`, `debug::remote_settings`
-  - used by: `debug::remote`, `debug::remote::telemetry`
+  - used by: `debug::remote`, `debug::remote::capture`, `debug::remote::telemetry`
 - **`debug::remote::status`** `crates/game_client/src/debug/remote/status.rs`: `game/status`: the F3 overlay's data (`DebugStatus`) as JSON, in display units (blocks, blocks per second, degrees, milliseconds), with the raw fixed-point values where they matter for a bug report.
   - uses: `game_content::describe`, `game_protocol`, `debug::inspector`, `debug::overlay::lines`, `debug::remote`, `debug::server_metrics`, `debug::status`, `units`
   - used by: `debug::remote`, `debug::remote::telemetry`
@@ -1170,7 +1212,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `debug::remote`, `debug::remote::screenshot`, `debug::remote::status`, `debug::remote_settings`, `debug::status`
   - used by: `debug::remote`
 - **`debug::remote_settings`** `crates/game_client/src/debug/remote_settings.rs`: `RemoteSettings`, the tunables of the local agent debug channel (feature `debug_remote`, ADR 0027).
-  - used by: `debug::remote::http`, `debug::remote::key`, `debug::remote::offscreen`, `debug::remote::screenshot`, `debug::remote::telemetry`, `settings::layer`, `settings::sections`
+  - used by: `debug::remote::capture`, `debug::remote::http`, `debug::remote::key`, `debug::remote::offscreen`, `debug::remote::screenshot`, `debug::remote::telemetry`, `settings::layer`, `settings::sections`
 - **`debug::server_metrics`** `crates/game_client/src/debug/server_metrics.rs`: The integrated server's metrics (single player, step D4 of `reports/Debug tooling.md`): the `game` binary's server thread publishes one `ServerMetricsSample` per server tick into a latest-wins mailbox (`server_metrics_feed`), and the client reads it once per frame into Bevy diagnostics under `server/...` (F3+2 graphs `server/tick/ms`; the agent channel's telemetry records them all) and into `LatestServerMetrics` (F3 overlay, `game/status`).
   - uses: `debug`
   - used by: `debug::graph`, `debug::overlay::lines`, `debug::remote::status`, `debug::status`, `game::integrated`, `game::integrated::metrics`, `game::integrated::thread`
@@ -1280,7 +1322,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_voxel::spatial::coords`, `game_protocol::edit`, `game_net::protocol`, `schedule`, `settings::view`
   - used by: `debug::status`, `menu::loading`, `menu::notices`, `menu::options::rows`, `net`, `net::far_view`, `net::world_sync`, `shading::fog`, `video::memory`
 - **`net::world_sync`** `crates/game_client/src/net/world_sync.rs`: Chunks and block changes pushed by the server (ADR 0014) into the client's `VoxelWorld` and the meshing queue, and the acks that settle the client's predicted edits.
-  - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_protocol::edit`, `game_protocol::world`, `game_sim::world`, `game_net::protocol`, `console`, `net::connection`, `net::edit_trace`, `net::edits`, `net::silence`, `net::view_distance`, `net::world_sync::arrivals`, `schedule`, `session`, `terrain::chunks`, `terrain::fall`, `terrain::fall::columns`, `terrain::light`, `terrain::light::worker`, `terrain::meshing`, `terrain::meshing::pacing`, `terrain::meshing::together`
+  - uses: `game_profiler::clock`, `game_profiler::measure`, `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_protocol::edit`, `game_protocol::world`, `game_sim::world`, `game_net::protocol`, `console`, `net::connection`, `net::edit_trace`, `net::edits`, `net::silence`, `net::view_distance`, `net::world_sync::arrivals`, `net::world_sync::inbox`, `schedule`, `session`, `terrain::chunks`, `terrain::fall`, `terrain::fall::columns`, `terrain::light`, `terrain::light::worker`, `terrain::meshing`, `terrain::meshing::pacing`, `terrain::meshing::together`
   - used by: `net`, `net::world_sync::arrivals`, `player::control::editing`, `terrain::far::inbox`
 - **`net::world_sync::arrivals`** `crates/game_client/src/net/world_sync/arrivals.rs`: One message applied to the client's world: a chunk, a change, an edit's answer.
   - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_protocol::edit`, `game_protocol::world`, `game_sim::world`, `net::edit_trace`, `net::edits`, `net::world_sync`, `net::world_sync::decode`, `terrain::fall`, `terrain::light::worker`, `terrain::meshing::together`
@@ -1290,7 +1332,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `net::world_sync::arrivals`
 - **`net::world_sync::inbox`** `crates/game_client/src/net/world_sync/inbox.rs`: The messages received and not applied yet, and the memory they hold.
   - uses: `game_voxel::spatial::coords`, `game_protocol::command`, `game_protocol::world`, `session`, `terrain::fall`, `texts`
-  - used by: `net`
+  - used by: `debug::profiler`, `net`, `net::world_sync`
 - **`player`** `crates/game_client/src/player.rs`: The local player: control and simulation glue, third-person camera, block aiming and its crosshair, and when the controls read the keys and the mouse (`input_gate`).
   - uses: `player::aim`, `player::camera`, `player::control`, `player::correction`, `player::crosshair`
   - used by: `(crate root)`, `debug::free_camera`, `player::camera`, `player::control`
@@ -1324,7 +1366,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `console`, `menu::loading`, `menu::pause`, `screens`
   - used by: `console`, `menu::options`, `menu::pause`, `player::aim`, `player::camera`, `player::control`, `player::crosshair`, `screens::preview`
 - **`schedule`** `crates/game_client/src/schedule.rs`: The stages of a client frame in `Update`, in order: every `Update` system of the client goes in one `ClientSet`, so the order between stages is written once, here: a system is ordered against what runs in another stage by its stage alone, never by naming that stage's systems.
-  - used by: `(crate root)`, `character`, `character::animation`, `character::assets`, `character::looks`, `character::spawn`, `console`, `debug::diagnostics`, `debug::graph`, `debug::overlay`, `debug::views`, `menu::keep_display` and 37 more
+  - used by: `(crate root)`, `character`, `character::animation`, `character::assets`, `character::looks`, `character::spawn`, `console`, `debug::diagnostics`, `debug::graph`, `debug::overlay`, `debug::profiler`, `debug::views` and 38 more
 - **`screens`** `crates/game_client/src/screens.rs`: Mod screens drawn on the client (ADR 0071, `docs/specs/screens.md`): a pack's look becomes `bevy_ui` nodes.
   - uses: `game_content::screens`, `schedule`, `screens::preview`, `screens::view`, `texts`
   - used by: `(crate root)`, `menu::loading`, `menu::saving`, `player::input_gate`, `screens::preview`, `screens::view`, `texts`
@@ -1378,7 +1420,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `settings`, `settings::layer`, `settings::store`
 - **`settings::view`** `crates/game_client/src/settings/view.rs`: `ViewDistance`: how far around the player this client wants the world, in chunks.
   - uses: `game_protocol::edit`
-  - used by: `(crate root)`, `debug::status`, `debug::views`, `menu::loading`, `menu::notices`, `menu::options::rows`, `net::view_distance`, `settings::layer`, `settings::store`, `settings::top_level`, `shading::fog`, `video::memory`
+  - used by: `(crate root)`, `debug::remote::capture`, `debug::status`, `debug::views`, `menu::loading`, `menu::notices`, `menu::options::rows`, `net::view_distance`, `settings::layer`, `settings::store`, `settings::top_level`, `shading::fog` and 1 more
 - **`settings::writer`** `crates/game_client/src/settings/writer.rs`: `SettingsWriter`: writes `client.ron` while the game runs (ADR 0048), on a thread of its own, so the frame never waits for the disk.
   - used by: `settings::player_folder`, `settings::store`
 - **`shading`** `crates/game_client/src/shading.rs`: The base rendering's shading (ADR 0044): plain voxel shading, as in Minecraft.
@@ -1401,10 +1443,10 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_content::appearance`, `game_content::texture_meta`, `video`
   - used by: `terrain::material`, `terrain::textures::array`
 - **`terrain::chunks`** `crates/game_client/src/terrain/chunks.rs`: Chunk meshes: one entity per non-empty chunk and render bucket (ADR 0022 stage D: opaque faces, and cutout faces of leaves; ADR 0047: translucent fluids), each bucket's entities sharing one material.
-  - uses: `game_voxel::appearance`, `game_voxel::mesher`, `game_voxel::mesher::neighbourhood`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::appearance::pack`, `game_sim::world`, `app_state`, `coords`, `session`, `terrain::culling`, `terrain::fall::columns`, `terrain::light`, `terrain::material`, `terrain::meshing`, `terrain::meshing::queue`, `terrain::moving`, `terrain::moving::passages`, `terrain::sight`
+  - uses: `game_profiler::measure`, `game_voxel::appearance`, `game_voxel::mesher`, `game_voxel::mesher::neighbourhood`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::appearance::pack`, `game_sim::world`, `app_state`, `coords`, `session`, `terrain::culling`, `terrain::fall::columns`, `terrain::light`, `terrain::material`, `terrain::meshing`, `terrain::meshing::queue`, `terrain::moving`, `terrain::moving::passages`, `terrain::sight`
   - used by: `(crate root)`, `net::pre_game`, `net::world_sync`, `player::aim`, `player::camera`, `shading::fog`, `shading::lighting`, `terrain::chunks::build`, `terrain::culling`, `terrain::fall`, `terrain::far::meshing`, `terrain::light` and 3 more
 - **`terrain::chunks::build`** `crates/game_client/src/terrain/chunks/build.rs`: A chunk's mesh built from the world, and turned into Bevy's.
-  - uses: `game_voxel::appearance`, `game_voxel::appearance::moving`, `game_voxel::chunk::connectivity`, `game_voxel::chunk::storage`, `game_voxel::light::hood`, `game_voxel::mesher`, `game_voxel::mesher::greedy`, `game_voxel::mesher::mesh`, `game_voxel::mesher::neighbourhood`, `game_voxel::registry`, `terrain::chunks`, `terrain::meshing::queue`, `terrain::moving::quads`, `terrain::vertex`
+  - uses: `game_profiler::clock`, `game_profiler::measure`, `game_voxel::appearance`, `game_voxel::appearance::moving`, `game_voxel::chunk::connectivity`, `game_voxel::chunk::storage`, `game_voxel::light::hood`, `game_voxel::mesher`, `game_voxel::mesher::greedy`, `game_voxel::mesher::mesh`, `game_voxel::mesher::neighbourhood`, `game_voxel::registry`, `game_voxel::spatial::coords`, `terrain::chunks`, `terrain::meshing::queue`, `terrain::moving::quads`, `terrain::vertex`
   - used by: `terrain::fall`, `terrain::far::meshing`, `terrain::meshing`
 - **`terrain::chunks::cells`** `crates/game_client/src/terrain/chunks/cells.rs`: A cell of the world as bodies hit it and as the aim meets it.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_sim::edit::resolve`, `game_sim::physics::collision`, `game_sim::world`
@@ -1435,36 +1477,42 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
 - **`terrain::far::mask`** `crates/game_client/src/terrain/far/mask.rs`: The drawn mask (ADR 0046): which chunk columns around the camera hold full chunk meshes, one bit per column, so the far material discards its fragments there and a far tile never shows over (or through) the full chunks drawn in its place.
   - uses: `app_state`, `coords`, `session`, `terrain::chunks::entities`, `terrain::far`
   - used by: `terrain::far`, `terrain::material`
-- **`terrain::far::meshing`** `crates/game_client/src/terrain/far/meshing.rs`: Far tile meshes (ADR 0046): a held tile is meshed on the `AsyncComputeTaskPool` (`game_voxel::mesh_surface_tile`, then each slice into the terrain's packed vertex by `chunks::to_bevy_mesh`: positions 0 to 32 in samples, the same 12-byte layout and indices as every chunk, so the tiles share the chunks' GPU mesh buffers and culling), at most `FarViewSettings::max_tile_meshes_in_flight` tasks at once, in arrival order (the server's nearest first); at most `max_tile_uploads_per_frame` results are put in the scene a frame.
-  - uses: `game_voxel::appearance`, `game_voxel::far`, `game_voxel::mesher::surface`, `schedule`, `terrain::chunks`, `terrain::chunks::build`, `terrain::culling`, `terrain::far`, `terrain::far::tiles`
+- **`terrain::far::meshing`** `crates/game_client/src/terrain/far/meshing.rs`: Far tile meshes (ADR 0046): a held tile is meshed on the `AsyncComputeTaskPool` (`game_voxel::mesh_surface_tile`, then each slice into the terrain's packed vertex by `chunks::to_bevy_mesh`: positions 0 to 32 in samples, the same 12-byte layout and indices as every chunk, so the tiles share the chunks' GPU mesh buffers and culling), at most `FarViewSettings::max_tile_meshes_in_flight` tasks at once, in arrival order (the server's nearest first), one while chunks near the player wait for theirs (`MeshQueue::is_behind`); at most `max_tile_uploads_per_frame` results are put in the scene a frame.
+  - uses: `game_profiler::measure`, `game_profiler::pool`, `game_voxel::appearance`, `game_voxel::far`, `game_voxel::mesher::surface`, `schedule`, `terrain::chunks`, `terrain::chunks::build`, `terrain::culling`, `terrain::far`, `terrain::far::tiles`, `terrain::meshing`, `terrain::meshing::queue`
   - used by: `terrain::far`
 - **`terrain::far::tiles`** `crates/game_client/src/terrain/far/tiles.rs`: `FarTiles`: the far tiles the client holds (ADR 0046), each with its revision and samples, its mesh task and the entities of its mesh's slices.
   - uses: `game_voxel::far`, `app_state`, `coords`, `session`, `terrain::chunks::entities`, `terrain::material`
   - used by: `debug::diagnostics`, `debug::status`, `terrain::culling`, `terrain::far`, `terrain::far::inbox`, `terrain::far::meshing`
 - **`terrain::light`** `crates/game_client/src/terrain/light.rs`: The light of the terrain (ADR 0042 and its amendments of 2026-12-20 and 2026-12-21): the client computes each loaded chunk's light from its blocks, on the light thread (`worker`, `engine`), told of every write of `VoxelWorld` by `LightWorker`; the frame keeps a read-only mirror of what it published, `TerrainLight`, read by the meshes (`TerrainLight::around`) and the characters.
-  - uses: `game_voxel::light::hood`, `game_voxel::light::region`, `game_voxel::light::world`, `game_voxel::light::world::cells`, `game_voxel::spatial::coords`, `game_sim::world`, `schedule`, `session`, `terrain::chunks`, `terrain::meshing`, `texts`
+  - uses: `game_profiler::measure`, `game_voxel::light::hood`, `game_voxel::light::region`, `game_voxel::light::world`, `game_voxel::light::world::cells`, `game_voxel::spatial::coords`, `game_sim::world`, `schedule`, `session`, `terrain::chunks`, `terrain::meshing`, `terrain::meshing::attempts`, `texts`
   - used by: `(crate root)`, `character::light`, `net::world_sync`, `terrain::chunks`, `terrain::fall`, `terrain::fall::columns`, `terrain::light::engine`, `terrain::meshing`
 - **`terrain::light::engine`** `crates/game_client/src/terrain/light/engine.rs`: The light engine as one pure step (ADR 0042 amendment of 2026-12-21): the light of every held chunk and a replica of the blocks it is computed from, changed by `LightEvent`s in the main world's order, each batch summed up as a `LightResult`.
   - uses: `game_voxel::cell`, `game_voxel::chunk::columns`, `game_voxel::chunk::storage`, `game_voxel::light::world`, `game_voxel::light::world::cells`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_sim::world`, `terrain::light`
   - used by: `terrain::light::worker`
 - **`terrain::light::worker`** `crates/game_client/src/terrain/light/worker.rs`: The light's worker (ADR 0042 amendment of 2026-12-21): every write of the client's world goes through `LightWorker`, which writes it and numbers the event the light needs; once a frame the events go to the engine, inline (headless tests: deterministic, in the frame) or on the light thread (the game: never on the frame), and its results come back without waiting.
-  - uses: `game_voxel::cell`, `game_voxel::chunk::columns`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_sim::world`, `terrain::light::engine`, `terrain::meshing::together`, `terrain::moving::passages`
-  - used by: `(crate root)`, `net::world_sync`, `net::world_sync::arrivals`, `player::control::editing`, `terrain::fall::columns`
+  - uses: `game_profiler::clock`, `game_profiler::journey`, `game_profiler::measure`, `game_voxel::cell`, `game_voxel::chunk::columns`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_sim::world`, `terrain::light::engine`, `terrain::meshing::together`, `terrain::moving::passages`
+  - used by: `(crate root)`, `debug::profiler`, `net::world_sync`, `net::world_sync::arrivals`, `player::control::editing`, `terrain::fall::columns`
 - **`terrain::look_files`** `crates/game_client/src/terrain/look_files.rs`: The packs' look files as they were read (`LookFiles`), kept to name what their authors got wrong about the blocks they draw.
   - uses: `game_voxel::registry`, `game_content`, `game_content::appearance`, `game_content::blocks::packs::choice`, `game_content::blocks::tags`, `game_content::pack`
   - used by: `content`, `net::pre_game`, `terrain::textures`, `game`
 - **`terrain::material`** `crates/game_client/src/terrain/material.rs`: The terrain material: Bevy's `StandardMaterial` (its fog and alpha mode) extended with the block texture array (ADR 0022) and the shared shading's `ShadingLook` (ADR 0044, `crate::shading::lighting`).
   - uses: `shading::held_light`, `shading::lighting`, `terrain::animation`, `terrain::chunks`, `terrain::far`, `terrain::far::mask`, `terrain::moving`, `terrain::textures`, `terrain::vertex`
   - used by: `(crate root)`, `debug::diagnostics`, `shading::lighting`, `terrain::chunks`, `terrain::fall`, `terrain::far`, `terrain::far::tiles`, `terrain::textures::mips`
-- **`terrain::meshing`** `crates/game_client/src/terrain/meshing.rs`: Async chunk meshing (ADR 0014): a loaded chunk waits in `MeshQueue` until its 26 neighbours are loaded, takes them as shared snapshots on the main thread (27 `Arc`s, no copy), then is sampled, meshed and turned into a Bevy `Mesh` on the `AsyncComputeTaskPool`, and uploaded within a per-frame main-thread time budget (`MeshingSettings`).
-  - uses: `game_voxel::light::world::cells`, `game_voxel::mesher`, `game_voxel::mesher::neighbourhood`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_sim::physics::movement`, `game_sim::world`, `player::camera`, `player::control`, `schedule`, `session`, `terrain::chunks`, `terrain::chunks::build`, `terrain::light`, `terrain::sight`, `terrain::slabs`
-  - used by: `(crate root)`, `debug::graph`, `net::world_sync`, `settings::layer`, `settings::sections`, `terrain::chunks`, `terrain::light`, `terrain::meshing::pacing`, `terrain::meshing::queue`, `terrain::sight`, `terrain::slabs`, `video::memory`
+- **`terrain::meshing`** `crates/game_client/src/terrain/meshing.rs`: Async chunk meshing (ADR 0014): a loaded chunk waits in `MeshQueue` until its 26 neighbours are loaded, takes them as shared snapshots on the main thread (27 `Arc`s, no copy), then is sampled, meshed and turned into a Bevy `Mesh` on the mesh threads, and uploaded within a per-frame main-thread time budget (`MeshingSettings`).
+  - uses: `game_profiler::measure`, `game_voxel::light::world::cells`, `game_voxel::mesher`, `game_voxel::mesher::neighbourhood`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_sim::physics::movement`, `game_sim::world`, `player::camera`, `player::control`, `schedule`, `session`, `terrain::chunks`, `terrain::chunks::build`, `terrain::light`, `terrain::sight`, `terrain::slabs`
+  - used by: `(crate root)`, `debug::graph`, `debug::remote::capture`, `net::world_sync`, `settings::layer`, `settings::sections`, `terrain::chunks`, `terrain::far::meshing`, `terrain::light`, `terrain::meshing::pacing`, `terrain::meshing::queue`, `terrain::meshing::threads` and 3 more
+- **`terrain::meshing::attempts`** `crates/game_client/src/terrain/meshing/attempts.rs`: The way of each mesh, from the moment a chunk needs one to the moment it is on screen or given up (`MESHES`, a `Journey` of `game_profiler`): how long it waited for its neighbours, for its turn and for a thread, how long the work took, and which meshes were made for nothing.
+  - uses: `game_profiler::clock`, `game_profiler::journey`, `game_voxel::spatial::coords`
+  - used by: `debug::diagnostics`, `terrain::light`, `terrain::meshing::queue`
 - **`terrain::meshing::pacing`** `crates/game_client/src/terrain/meshing/pacing.rs`: The order and the per-frame budgets of the main thread's share of the chunk pipeline: `ViewPoint` ranks chunks to mesh and to upload, `UploadPacing` bounds the uploads of a frame and `ArrivalPacing` the world messages `net::world_sync` applies.
   - uses: `game_voxel::spatial::coords`, `terrain::meshing`
   - used by: `net::world_sync`, `terrain::meshing::queue`
 - **`terrain::meshing::queue`** `crates/game_client/src/terrain/meshing/queue.rs`: `MeshQueue`: the chunks waiting for a mesh, being meshed, or meshed and waiting for upload, with the per-chunk counters of missing neighbours and the ready heap.
-  - uses: `game_voxel::chunk::connectivity`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_sim::world`, `terrain::meshing`, `terrain::meshing::pacing`
-  - used by: `debug::diagnostics`, `debug::status`, `terrain::chunks`, `terrain::chunks::build`
+  - uses: `game_voxel::chunk::connectivity`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_sim::world`, `terrain::meshing`, `terrain::meshing::attempts`, `terrain::meshing::pacing`
+  - used by: `debug::diagnostics`, `debug::profiler`, `debug::status`, `terrain::chunks`, `terrain::chunks::build`, `terrain::far::meshing`
+- **`terrain::meshing::threads`** `crates/game_client/src/terrain/meshing/threads.rs`: The threads chunks are meshed on (`MeshThreads`): a pool of their own, so that nothing else the client does off the frame (far tiles, falls, screenshots, and in single player the server's compression) takes a place in front of a chunk the player is about to see.
+  - uses: `game_profiler::pool`, `terrain::meshing`
+  - used by: `debug::diagnostics`, `debug::remote::capture`
 - **`terrain::meshing::together`** `crates/game_client/src/terrain/meshing/together.rs`: `Together`: sets of chunks to be shown in one frame.
   - uses: `game_voxel::spatial::coords`
   - used by: `net::world_sync`, `net::world_sync::arrivals`, `terrain::light::worker`

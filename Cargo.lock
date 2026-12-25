@@ -3985,6 +3985,7 @@ dependencies = [
  "dirs",
  "game_content",
  "game_net",
+ "game_profiler",
  "game_protocol",
  "game_server",
  "game_sim",

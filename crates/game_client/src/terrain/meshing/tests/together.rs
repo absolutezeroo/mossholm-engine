@@ -82,7 +82,7 @@ fn changes_that_share_a_chunk_start_together_up_to_a_frames_uploads() {
     collect_until_finished(&mut queue);
     assert_eq!(uploaded(&mut queue), Some(row(0..=2)));
     // Asked again for its light alone, a chunk brings the change it is part of.
-    queue.mesh_again(ChunkPos::new(5, 0, 0));
+    queue.mesh_again(ChunkPos::new(5, 0, 0), Reason::Light);
     assert_eq!(started(&mut queue, &world, &registry), row([4, 5]));
     collect_until_finished(&mut queue);
     assert_eq!(uploaded(&mut queue), Some(row([4, 5])));
@@ -119,7 +119,7 @@ fn a_chunk_that_keeps_changing_still_shows() {
     queue.light_landed(1);
     assert_eq!(started(&mut queue, &world, &registry), row([0]));
     // While it is meshed: its light, then a block shared with its neighbour.
-    queue.mesh_again(ORIGIN);
+    queue.mesh_again(ORIGIN, Reason::Light);
     queue.blocks_changed(row([0, 1]), 2);
     queue.light_landed(2);
     assert!(started(&mut queue, &world, &registry).is_empty());
@@ -131,7 +131,7 @@ fn a_chunk_that_keeps_changing_still_shows() {
     let slow = queue.in_flight.remove(&ChunkPos::new(1, 0, 0)).unwrap();
     collect_until_finished(&mut queue);
     queue.in_flight.insert(ChunkPos::new(1, 0, 0), slow);
-    queue.mesh_again(ORIGIN);
+    queue.mesh_again(ORIGIN, Reason::Light);
     assert!(started(&mut queue, &world, &registry).is_empty());
     collect_until_finished(&mut queue);
     assert_eq!(uploaded(&mut queue), Some(row([0, 1])));

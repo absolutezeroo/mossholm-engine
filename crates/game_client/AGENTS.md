@@ -68,7 +68,8 @@ cargo nextest run -p game_client --features debug_remote --locked
   `src/schedule/tests.rs` fails on an unstaged system or an unordered pair of the whole client, but
   cannot see conflicts on `Assets<T>` or through `Commands`: order those by hand, and what
   writes an asset in `PostUpdate` runs `.before(AssetEventSystems)` (else drawn a frame late).
-- Nothing blocks the frame: meshing runs on `AsyncComputeTaskPool` tasks, integrated-server
+- Nothing blocks the frame: chunks are meshed on `meshing::MeshThreads`, the other background
+  work runs on `AsyncComputeTaskPool` tasks (never on the chunks' threads), integrated-server
   mailboxes use `try_lock` and never wait, `LeavingWork` is polled, no name lookup in
   `parse_address`.
 - On the main thread, never sample 34³ blocks via `VoxelWorld::block` nor convert vertex colours.

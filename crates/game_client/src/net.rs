@@ -18,6 +18,7 @@ pub mod view_distance;
 mod world_sync;
 
 pub use world_sync::ChunkRevisions;
+pub use world_sync::WorldInbox;
 pub(crate) use world_sync::apply_world_messages;
 
 #[cfg(test)]

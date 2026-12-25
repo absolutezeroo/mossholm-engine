@@ -12,11 +12,13 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use bevy::prelude::*;
+use game_profiler::Measure;
 use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{BlockPos, ChunkCells, ChunkLight, ChunkPos, ChunkSource, Light, LightHood};
 
 use crate::session::LeaveSession;
 use crate::terrain::chunks::ChunkMeshes;
+use crate::terrain::meshing::Reason;
 use crate::texts::Said;
 pub use worker::{LightMode, LightWorker};
 
@@ -87,6 +89,8 @@ pub fn plugin(app: &mut App) {
     crate::session::reset_on_leave::<LightWorker>(app);
 }
 
+static PUBLISH: Measure = Measure::new("light.publish");
+
 /// Once a frame, after the world's writes (`net::world_sync`, `player::control`): hands the
 /// frame's light events to the engine and takes what it published, never waiting; a chunk
 /// whose arrival's light landed is queued for meshing (with its neighbours), the chunks the
@@ -103,6 +107,7 @@ pub fn apply_light_results(
     mut chunks: ChunkMeshes<'_, '_>,
     mut commands: Commands<'_, '_>,
 ) {
+    let _scope = PUBLISH.scope();
     let landed = match worker.exchange(*mode, &blocks) {
         Ok(landed) => landed,
         Err(error) => {
@@ -126,7 +131,7 @@ pub fn apply_light_results(
     }
     chunks.remesh_now(landed.now.iter().copied(), &world, &blocks, &light);
     for pos in relit.difference(&landed.now) {
-        chunks.queue.mesh_again(*pos);
+        chunks.queue.mesh_again(*pos, Reason::Light);
     }
     for (through, together) in landed.changed {
         chunks.queue.blocks_changed(together, through);

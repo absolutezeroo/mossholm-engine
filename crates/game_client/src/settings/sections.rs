@@ -57,6 +57,9 @@ section! {
         gpu_timings: bool = Any => {
             apply: Apply::Restart,
         },
+        /// Times the game's own work, for the captures of the profiler. Default: on in builds with
+        /// the debug_remote feature, off otherwise.
+        profiler: bool = Any,
         /// Frames over which the chunks in view are counted (a slice of them per frame).
         visible_chunks_frames: u32 = 1..=240,
         /// The local player's last edits the block inspector keeps, shown by the F3 overlay
@@ -98,6 +101,16 @@ section! {
 section! {
     /// Chunk meshes: how fast finished meshes are put in the scene, and in which order.
     "meshing": MeshingLayer => MeshingSettings {
+        /// Threads the chunks are meshed on, theirs alone; 0: three in eight of the machine's
+        /// logical cores, at most 8 (read at start-up).
+        mesh_threads: usize = 0..=64 => {
+            apply: Apply::Restart,
+        },
+        /// Chunks handed at once to each of those threads at most: too few and they wait for
+        /// the next frame, too many and a chunk is chosen long before it is meshed.
+        mesh_tasks_per_thread: usize = 1..=256 => {
+            scale: Scale::Exponential,
+        },
         /// Main-thread milliseconds a frame may spend putting finished meshes in the scene.
         upload_budget_ms: f32 = 0.0..=100.0,
         /// Uploads done every frame whatever the time.
@@ -567,6 +580,10 @@ section! {
         telemetry_queue: usize = 1..=4096,
         /// Individual frame times kept per telemetry line.
         telemetry_max_frame_times: usize = 1..=100_000,
+        /// Events a capture (game/capture) keeps per thread; beyond, the oldest go.
+        capture_events: usize = 1_024..=4_194_304 => {
+            scale: Scale::Exponential,
+        },
         /// Longest game/key hold, in frames.
         max_key_frames: u32 = 1..=36_000,
         /// Longest game/key hold given in milliseconds.

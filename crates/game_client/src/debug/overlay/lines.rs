@@ -56,8 +56,8 @@ pub fn status_lines(status: &DebugStatus) -> Vec<String> {
     lines.push(view_distance_line(status.view_distance));
     lines.push(far_view_line(status.far_view));
     lines.push(format!(
-        "Mesh queue: {} pending, {} in flight, {} finished",
-        queue.pending, queue.in_flight, queue.finished
+        "Mesh queue: {} waiting for neighbours, {} pending, {} in flight, {} finished",
+        queue.waiting, queue.pending, queue.in_flight, queue.finished
     ));
     lines.push(format!(
         "Tick: {}  Protocol: v{PROTOCOL_VERSION}",

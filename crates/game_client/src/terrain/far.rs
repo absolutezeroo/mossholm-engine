@@ -42,7 +42,8 @@ pub struct FarViewSettings {
     /// Main-thread milliseconds a frame may spend applying far messages (decoding and checking
     /// tiles); at least one message is applied each frame.
     pub inbox_budget_ms: f32,
-    /// Tile mesh tasks running at once on the `AsyncComputeTaskPool` (shared with the chunks').
+    /// Tile mesh tasks running at once on the `AsyncComputeTaskPool`; one while chunks near the
+    /// player wait for their mesh.
     pub max_tile_meshes_in_flight: usize,
     /// Finished tile meshes put in the scene per frame at most.
     pub max_tile_uploads_per_frame: usize,
@@ -77,7 +78,7 @@ impl Default for FarViewSettings {
     /// The owner's goal, 128 chunks (4 km; the server caps it: 64 on a dedicated server, 128
     /// for the integrated one, ADR 0046). 1 ms of tile messages a frame (a tile decodes in
     /// tens of microseconds in release), 4 mesh tasks and 8 uploads a frame: a ring of
-    /// tiles meshes over a few seconds without taking the chunks' pool or frame. A mask of 36
+    /// tiles meshes over a few seconds without taking the chunks' cores or frame. A mask of 36
     /// chunks: the largest view distance (32) and the two chunks the server keeps beyond it.
     fn default() -> Self {
         Self {
