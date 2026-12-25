@@ -274,7 +274,7 @@ fn answer_pre_game(
 fn refusal_text(reason: RefusalReason) -> &'static str {
     match reason {
         RefusalReason::Timeout => {
-            "Your game took too long to load the server's content. Try to join again."
+            "Your game took too long to answer the server. Try to join again."
         }
         RefusalReason::Violation => {
             "The server did not understand your game and refused it. Check that both run the same \

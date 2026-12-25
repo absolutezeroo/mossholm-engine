@@ -4,17 +4,18 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
 use game_net::MAX_UNCONFIRMED_UPDATES;
-use game_protocol::{ChunkPayload, WorldToClient};
+use game_protocol::{ChunkPayload, PreGameToClient, RefusalReason, WorldToClient};
+use game_server::far::TileStream;
 use game_server::streaming::{ChunkHolders, ChunkStream, Interest, StreamingLimits, message_cost};
 use game_server::world::{ChunkGeneration, ChunkResidency};
 use game_server::{ChunkMessages, SpawnPoint, WorldLimits};
 use game_sim::{SimPos, VoxelWorld};
-use game_voxel::{ChunkPos, ChunkStorage, LocalPos};
+use game_voxel::{ChunkPos, ChunkStorage, LocalPos, SUB_BLOCK_UNITS, SubBlockPos};
 use lightyear::connection::ConnectionSystems;
 use lightyear::prelude::{Link, MessageRegistry, NetworkTarget, Replicate, ReplicationSender};
 use lightyear::transport::plugin::TransportSystems;
 
-use crate::support::{Net, NetOptions, Received, leave, session_player};
+use crate::support::{Net, NetOptions, PreGame, Received, TempDir, leave, session_player};
 
 /// Every chunk of the cylinder, generated on demand beyond the spawn area, arrives once,
 /// strictly nearest first (no view bonus: the plain order; the view-aware order is tested in
@@ -224,24 +225,119 @@ fn a_client_whose_packets_confirm_nothing_stops_growing_the_servers_memory() {
 /// A client that only sends edits and commands, and confirms none of the answers: they are a few
 /// bytes each, so lightyear's 65,536 message numbers would come round to messages it still holds
 /// long before the bytes add up. The link is cut off half way. Failed before: only the bytes
-/// counted, and nothing stopped the answers. Its player leaves the world with it.
+/// counted, and nothing stopped the answers. It is refused like any other: its player leaves the
+/// world, and nothing of the world is kept for it.
 #[test]
 fn a_flood_of_small_messages_never_confirmed_cuts_the_link_off() {
     let mut net = Net::with(NetOptions::near());
     net.step_until(|net| session_player(net).is_some());
     net.cut_off();
-    let sent = net.stream().sent;
     net.steps(2);
     assert!(session_player(&mut net).is_none());
-    let link = net.server.world().entity(net.link);
-    assert!(!link.contains::<ReplicationSender>());
     // Nothing of the world any more: not even the chunks of a wider view.
     net.view(&[3]);
     for _ in 0..30 {
         net.step();
         assert_eq!(net.unconfirmed().span(), 0);
     }
-    assert_eq!(net.stream().sent, sent);
+    let link = net.server.world().entity(net.link);
+    assert!(!link.contains::<ReplicationSender>());
+    assert!(!link.contains::<ChunkStream>());
+    assert!(!link.contains::<TileStream>());
+}
+
+/// A link cut off is refused: its client is told, which makes it leave (it may come back), its
+/// player is saved where it was and its session ends, once, and the server lets the chunks around
+/// it go. Failed before: the link kept its streams and nobody told the client, so that the server
+/// generated and kept all of the view it asked for, for as long as the link stayed.
+#[test]
+fn a_link_cut_off_is_refused_and_the_server_lets_its_chunks_go() {
+    use game_persistence::{DbSettings, IdentityKey, PlayerLookup, WorldDb};
+    use game_server::world::ChunkSaves;
+    use game_server::{SessionPlayer, Sessions};
+
+    #[derive(Resource, Default)]
+    struct Ended(u32);
+
+    let dir = TempDir::new("cut-off");
+    let db = WorldDb::open(&dir.path().join("world.sqlite"), DbSettings::default()).unwrap();
+    let loads = db.player_loads.clone();
+    let interest = Interest::new(4, 1).unwrap();
+    let options = NetOptions {
+        limits: StreamingLimits {
+            interest,
+            ground_layers: 0,
+            ..StreamingLimits::default()
+        },
+        world: WorldLimits {
+            unload_delay_ticks: 15,
+            ..WorldLimits::default()
+        },
+        // Only the leave saves the player.
+        join: game_server::JoinLimits {
+            save_interval_ticks: 18_000,
+            ..game_server::JoinLimits::default()
+        },
+        ..NetOptions::default()
+    };
+    let (mut net, writer) = Net::with_database(db, options);
+    net.server.init_resource::<Ended>().add_observer(
+        |_: On<'_, '_, Remove<SessionPlayer>>, mut ended: ResMut<'_, Ended>| ended.0 += 1,
+    );
+    net.step_until(|net| session_player(net).is_some());
+    let home = net.spawn_chunk();
+    let wanted = Net::wanted(interest, home);
+    net.step_until(|net| wanted.is_subset(&net.received().0));
+    let around: Vec<_> = net
+        .received()
+        .0
+        .into_iter()
+        .filter(|&pos| {
+            let residency = net.server.world().resource::<ChunkResidency>();
+            !residency.is_pinned(pos)
+        })
+        .collect();
+    assert!(!around.is_empty() && around.iter().all(|&pos| net.server_has(pos)));
+
+    // One block aside: somewhere it was never saved.
+    let (session, feet) = session_player(&mut net).unwrap();
+    let aside = SubBlockPos::new(
+        feet.0.x + SUB_BLOCK_UNITS,
+        feet.0.y + SUB_BLOCK_UNITS,
+        feet.0.z,
+    );
+    net.teleport(aside);
+    net.cut_off();
+    net.step_until(|net| {
+        let received = &net.client.world().resource::<PreGame>().received;
+        received.contains(&PreGameToClient::Refused(RefusalReason::Timeout))
+    });
+    assert!(session_player(&mut net).is_none());
+    // All it can ask for is a wider view.
+    net.view(&[32]);
+    net.step_until(|net| around.iter().all(|&pos| !net.server_has(pos)));
+    assert!(net.server.world().resource::<ChunkHolders>().is_empty());
+    assert_eq!(net.server.world().resource::<Sessions>().online(), 0);
+    assert_eq!(net.server.world().resource::<Ended>().0, 1);
+
+    net.step_until(|net| {
+        let saves = net.server.world().resource::<ChunkSaves>();
+        !saves.is_player_unconfirmed(session.player)
+    });
+    let found = loads.load_blocking(IdentityKey::dev_client(1));
+    let Ok(PlayerLookup::Found(stored)) = &found else {
+        panic!("not saved: {found:?}");
+    };
+    assert_eq!(
+        (stored.player, stored.session),
+        (session.player, session.session)
+    );
+    assert_eq!(
+        (stored.snapshot.pos.x, stored.snapshot.pos.z),
+        (aside.x, aside.z)
+    );
+    drop(net);
+    writer.shutdown().unwrap();
 }
 
 /// Client: what its game sends, acknowledgements included, never leaves.

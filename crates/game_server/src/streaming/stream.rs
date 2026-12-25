@@ -380,12 +380,10 @@ impl ChunkStream {
         self.leaving.drain(..room.min(self.leaving.len()))
     }
 
-    /// Whether the link was cut off for what it never confirmed (for good: a reconnection
-    /// resets it): it is sent nothing more on the world and far channels, it leaves the replication
-    /// and loses its player (`session::pre_game::despawn_players_of_quarantined_links`), and what it
-    /// asks for is dropped by the intent reader, so nothing is owed an answer. Every sender on these
-    /// channels
-    /// asks here (or [`Self::holds`]). The chunks stop long before, so only the changes around a
+    /// Whether the link was cut off for what it never confirmed: it is sent nothing more on the
+    /// world and far channels, and the next tick refuses it (`session::pre_game::run_pre_game`),
+    /// which takes this stream with it. Every sender on these channels asks here (or
+    /// [`Self::holds`]): it may run in between. The chunks stop long before, so only the changes around a
     /// client that confirms nothing and the answers to what it asks lead here, and dropping some
     /// of them would leave it with a wrong world.
     pub fn cut_off(&self) -> bool {

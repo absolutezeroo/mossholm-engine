@@ -14,9 +14,10 @@
 //! (`Timeout`), one reaching `pre_game_violation_limit` violations (`Violation`, in any phase:
 //! messages out of turn, messages no honest client sends (`game_net::LinkFaults`), and floods
 //! (`lan::limit_connected_links`, `intents`)), a `Ready` while the server stops (`Stopping`) or
-//! naming another content
-//! (`HashMismatch`), and a login refused after its `Ready` (`join::JoinRefusal::reason`), at once
-//! or once its player's load answered (`join::advance_joins`). A refused link is told why and **quarantined** (`Refusal::refuse` and
+//! naming another content (`HashMismatch`), a link cut off for what it never confirmed
+//! ([`ChunkStream::cut_off`], `Timeout`), and a login refused after its `Ready`
+//! (`join::JoinRefusal::reason`), at once or once its player's load answered
+//! (`join::advance_joins`). A refused link is told why and **quarantined** (`Refusal::refuse` and
 //! [`despawn_players_of_quarantined_links`]): its join given up, its player (if any) despawned and
 //! saved, its edit limiter, chunk stream and replication taken away, its later messages read
 //! and ignored. The client disconnects itself on `Refused`; the server cannot disconnect one
@@ -181,7 +182,9 @@ pub(crate) fn await_content(
 /// Every frame: announces the content to links that await it, answers `RequestSnapshot`
 /// once, starts the join of a link whose `Ready` names the announced hash (refuses it
 /// otherwise), and reads every other pre-game message, counting the out-of-turn ones. Refuses
-/// the links at `pre_game_violation_limit`, whatever their violations are.
+/// the links at `pre_game_violation_limit`, whatever their violations are, and those cut off
+/// ([`ChunkStream::cut_off`]): they leave the server the way every refused link does, their
+/// client told, instead of holding their view of the world for as long as they stay.
 /// Runs while stopping too (reading only: no join starts).
 pub(crate) fn run_pre_game(
     mut links: Query<
@@ -200,6 +203,7 @@ pub(crate) fn run_pre_game(
             &mut MessageSender<PreGameToClient>,
             // What the link's connect token carries: a LAN guest's device (step LAN-2).
             Option<&TokenUserData>,
+            Option<&ChunkStream>,
         ),
         With<ClientOf>,
     >,
@@ -235,7 +239,7 @@ pub(crate) fn run_pre_game(
             error!("the server has no content snapshot: no client can join");
             *no_content_logged = true;
         }
-        for (.., receiver, _, _) in &mut links {
+        for (.., receiver, _, _, _) in &mut links {
             if let Some(mut receiver) = receiver {
                 receiver.receive().for_each(drop);
             }
@@ -252,6 +256,7 @@ pub(crate) fn run_pre_game(
         receiver,
         mut sender,
         user_data,
+        stream,
     ) in &mut links
     {
         if let LinkPhase::AwaitingContent { announced, .. } = &mut *phase
@@ -265,6 +270,14 @@ pub(crate) fn run_pre_game(
         if let LinkPhase::AwaitingContent { since, .. } = *phase
             && tick.0.wrapping_sub(since.0) >= limits.pre_game_timeout_ticks
         {
+            let mut refusal = Refusal {
+                link,
+                phase: &mut phase,
+                sender: &mut sender,
+            };
+            refusal.refuse(RefusalReason::Timeout, &mut commands);
+        }
+        if stream.is_some_and(ChunkStream::cut_off) && !matches!(*phase, LinkPhase::Refused(_)) {
             let mut refusal = Refusal {
                 link,
                 phase: &mut phase,
@@ -408,25 +421,16 @@ impl Refusal<'_, '_, '_> {
 
 /// Every frame, after [`run_pre_game`]'s commands: despawns the player of every refused link,
 /// whenever it was created (a join without a world database spawns its player in the same
-/// frame as the `Ready`, through commands the refusal could not see), and of every link cut off
-/// ([`ChunkStream::cut_off`]), which also leaves the replication: lightyear would keep, without
-/// a limit, each message of it the client does not confirm. The leave save rides the
+/// frame as the `Ready`, through commands the refusal could not see). The leave save rides the
 /// tick (`saves::save_on_leave`), the session ends (`join::end_session`): the client may come back
 /// on another link. At most `max_players` players: constant work.
 pub(crate) fn despawn_players_of_quarantined_links(
     players: Query<'_, '_, (Entity, &ControlledBy), With<SessionPlayer>>,
-    links: Query<'_, '_, (Option<&LinkPhase>, Option<&ChunkStream>)>,
+    links: Query<'_, '_, &LinkPhase>,
     mut commands: Commands<'_, '_>,
 ) {
     for (player, owner) in &players {
-        let Ok((phase, stream)) = links.get(owner.owner) else {
-            continue;
-        };
-        let cut_off = stream.is_some_and(ChunkStream::cut_off);
-        if cut_off {
-            commands.entity(owner.owner).remove::<ReplicationSender>();
-        }
-        if cut_off || matches!(phase, Some(LinkPhase::Refused(_))) {
+        if matches!(links.get(owner.owner), Ok(LinkPhase::Refused(_))) {
             commands.entity(player).despawn();
         }
     }

@@ -15,9 +15,9 @@ use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
 use game_net::{IntentChannel, MAX_UNCONFIRMED_SPAN, UnconfirmedBytes, WorldChannel};
-use game_protocol::{ClientIntent, WorldToClient};
-use game_server::SpawnPoint;
+use game_protocol::{ClientIntent, RefusalReason, WorldToClient};
 use game_server::streaming::{ChunkStream, Interest};
+use game_server::{LinkPhase, SpawnPoint};
 use game_sim::{SimPos, TICK_DURATION, VoxelWorld};
 use game_voxel::{BlockRegistry, ChunkPos, LocalPos, SubBlockPos};
 use lightyear::prelude::{ControlledBy, MessageSender};
@@ -97,7 +97,8 @@ impl Net {
 
     /// Has the client's link cut off, as a client that asks for small answers and confirms none
     /// of them gets it (here they are sent at once, by the test); then the client confirms and
-    /// receives all of them, so that only the server decides what it is sent from there.
+    /// receives all of them, so that only the server decides what it is sent from there. The
+    /// link is refused by then.
     #[track_caller]
     pub(crate) fn cut_off(&mut self) {
         let answers = |net: &Self| {
@@ -124,7 +125,10 @@ impl Net {
         assert!(self.stream().cut_off(), "cut off by their number");
         self.step_until(|net| net.unconfirmed().span() == 0);
         assert_eq!(answers(self), MAX_UNCONFIRMED_SPAN);
-        assert!(self.stream().cut_off(), "for good");
+        assert_eq!(
+            self.server.world().get::<LinkPhase>(self.link),
+            Some(&LinkPhase::Refused(RefusalReason::Timeout))
+        );
     }
 
     pub(crate) fn steps(&mut self, n: usize) {

@@ -477,9 +477,9 @@ fn an_edit_request_sent_again_is_dropped() {
     assert_eq!(dropped, [2]);
 }
 
-/// A link cut off for confirming nothing: its edit requests are read and dropped, the world is
-/// not changed and nothing is answered. Failed before: the block was broken and an `EditAck`
-/// went to the client, one more message for lightyear to hold, for each request.
+/// A link cut off for confirming nothing, and refused: its edit requests are read and dropped, the
+/// world is not changed and nothing is answered. Failed before: the block was broken and an
+/// `EditAck` went to the client, one more message for lightyear to hold, for each request.
 #[test]
 fn an_edit_of_a_link_cut_off_changes_nothing_and_is_not_answered() {
     use game_server::edit::EditLimiter;
@@ -495,17 +495,12 @@ fn an_edit_of_a_link_cut_off_changes_nothing_and_is_not_answered() {
         let ack = |m: &&WorldToClient| matches!(m, WorldToClient::EditAck { .. });
         received.messages.iter().filter(ack).count()
     };
-    let counted = |net: &Net| {
-        let limiter = net.server.world().get::<EditLimiter>(net.link).unwrap();
-        (limiter.accepted, limiter.rejected, limiter.dropped)
-    };
     net.cut_off();
+    assert!(net.server.world().get::<EditLimiter>(net.link).is_none());
     let before = server_block(&net, below);
     assert!(before.is_some_and(|block| block != BlockId::AIR));
     send_break(&mut net, 0, below);
-    net.step_until(|net| counted(net) != (0, 0, 0));
-    net.steps(5);
-    assert_eq!(counted(&net), (0, 0, 1), "read, dropped and counted");
+    net.steps(20);
     assert_eq!(server_block(&net, below), before);
     assert_eq!(answers(&net), 0);
 }
