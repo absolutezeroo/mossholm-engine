@@ -65,6 +65,24 @@ jobs:
       # nextest does not run doctests.
       - run: cargo test --doc --workspace --locked
 
+  other-builds:
+    # What `cargo xtask ci` also builds and the jobs above do not: the development features of the
+    # client, and the load test's server.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Bevy system dependencies (client)
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev libwayland-dev libxkbcommon-dev
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: cargo-nextest
+      - run: cargo clippy -p game_client -p game --features game_client/debug_remote,game/debug_remote,game_client/dev,game/dev --all-targets --locked -- -D warnings
+      - run: cargo nextest run -p game_client --features debug_remote --locked --profile ci
+      - run: cargo clippy -p game_server --features load_test --all-targets --locked -- -D warnings
+      - run: "cargo nextest run -p game_server --features load_test --locked --profile ci config::"
+
   deny:
     runs-on: ubuntu-latest
     steps:
@@ -78,8 +96,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
-        with:
-          fetch-depth: 0              # protocol-check diffs against an earlier commit
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Dependency rules between crates (INV-11)
@@ -94,6 +110,20 @@ jobs:
         run: cargo xtask codemap --check
       - name: The performance budgets are valid and name existing benches
         run: cargo xtask perf budgets --check
+      - name: Nothing in a delivered game without a licence that allows it
+        run: cargo xtask dist --check
+
+  protocol:
+    # Apart: a failure of another rule must not hide a format changed without its version.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0              # protocol-check diffs against an earlier commit
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Each format's golden bytes are the ones of its version (INV-06)
+        run: cargo xtask protocol-check --pins
       - name: Versioned wire format (INV-06)
         # A pull request is compared with its target, a push with the branch before it (a push
         # that creates the branch has nothing before it).
