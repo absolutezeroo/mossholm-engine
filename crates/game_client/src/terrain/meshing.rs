@@ -95,14 +95,27 @@ pub struct MeshingSettings {
     /// Memory, in MiB, the world messages waiting to be applied may take; past it the client
     /// leaves the server (`net::world_sync::WorldInbox`).
     pub max_inbox_mib: u32,
+    /// Memory, in MiB, the chunks the server sent may take with their light; past it the client
+    /// leaves the server (`net::world_sync`, audit SERVEUR-03).
+    pub max_world_mib: u32,
+}
+
+/// `mib` MiB in bytes.
+fn mib_bytes(mib: u32) -> usize {
+    usize::try_from(mib)
+        .unwrap_or(usize::MAX)
+        .saturating_mul(1024 * 1024)
 }
 
 impl MeshingSettings {
     /// [`max_inbox_mib`](Self::max_inbox_mib) in bytes.
     pub fn max_inbox_bytes(&self) -> usize {
-        usize::try_from(self.max_inbox_mib)
-            .unwrap_or(usize::MAX)
-            .saturating_mul(1024 * 1024)
+        mib_bytes(self.max_inbox_mib)
+    }
+
+    /// [`max_world_mib`](Self::max_world_mib) in bytes.
+    pub fn max_world_bytes(&self) -> usize {
+        mib_bytes(self.max_world_mib)
     }
 }
 
@@ -124,6 +137,9 @@ impl Default for MeshingSettings {
     /// ~20 ms there). 256 MiB of messages waiting: an honest server has at most 256 chunks
     /// unacknowledged (its window's ceiling), 48 MiB if each had three layers of noise, and the
     /// ~44,000 unloads of a player sent far away at view distance 32 take about 10 MiB.
+    /// 4 GiB of chunks: the 116,000 chunks of the farthest view, the whole world high, take
+    /// 3.6 GiB if every one of them mixes up to 16 blocks (16 KiB) under a sky light that varies
+    /// from cell to cell (16 KiB more); most chunks are of one block and take next to nothing.
     fn default() -> Self {
         Self {
             upload_budget_ms: 1.0,
@@ -140,6 +156,7 @@ impl Default for MeshingSettings {
             sight_rewalk_ms: 250,
             max_light_backlog: 256,
             max_inbox_mib: 256,
+            max_world_mib: 4_096,
         }
     }
 }

@@ -25,6 +25,8 @@ pub use worker::{LightMode, LightWorker};
 #[derive(Resource, Default)]
 pub struct TerrainLight {
     chunks: HashMap<ChunkPos, Arc<ChunkLight>>,
+    /// What `chunks` keeps on the heap ([`ChunkLight::heap_bytes`]).
+    bytes: usize,
 }
 
 impl TerrainLight {
@@ -50,11 +52,21 @@ impl TerrainLight {
     /// Takes the chunks a result published: a new light, or `None` for a chunk gone.
     pub fn publish(&mut self, chunks: Vec<(ChunkPos, Option<Arc<ChunkLight>>)>) {
         for (pos, light) in chunks {
-            match light {
-                Some(light) => self.chunks.insert(pos, light),
+            let old = match light {
+                Some(light) => {
+                    self.bytes += light.heap_bytes();
+                    self.chunks.insert(pos, light)
+                }
                 None => self.chunks.remove(&pos),
             };
+            self.bytes -= old.map_or(0, |old| old.heap_bytes());
         }
+    }
+
+    /// The memory the light takes, in bytes: a sum kept, not a walk.
+    #[must_use]
+    pub fn heap_bytes(&self) -> usize {
+        self.bytes
     }
 }
 

@@ -165,6 +165,12 @@ section! {
             unit: "MiB",
             scale: Scale::Exponential,
         },
+        /// Memory the chunks a server sent may take with their light, in MiB; a server that
+        /// goes past it is left (an honest one never comes near).
+        max_world_mib: u32 = 1_024..=65_536 => {
+            unit: "MiB",
+            scale: Scale::Exponential,
+        },
     }
 }
 

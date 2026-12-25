@@ -29,16 +29,19 @@ use crate::console::{CommandNamesArrived, CommandReplied};
 use crate::net::connection::ConnectionSettings;
 use crate::net::edit_trace::EditTrace;
 use crate::net::edits::PredictedEdits;
-use crate::net::view_distance::GrantedViewDistance;
+use crate::net::view_distance::{GrantedViewDistance, most_chunks_held};
 use crate::terrain::chunks::ChunkMeshes;
 use crate::terrain::fall::StructureFell;
 use crate::terrain::fall::columns::DropContext;
-use crate::terrain::light::LightWorker;
+use crate::terrain::light::{LightWorker, TerrainLight};
 use crate::terrain::meshing::{ArrivalPacing, MeshingSettings, Together};
 
 use arrivals::{Arrivals, Layer, chunk_acks, put_back};
 pub use decode::{ChunkError, decode_cells};
 pub use inbox::WorldInbox;
+
+/// Why the client leaves a server that would fill its memory.
+const TOO_MUCH_WORLD: &str = "the server sent more world data than a game can hold";
 
 pub fn plugin(app: &mut App) {
     // Every frame: lightyear drops unread messages in `Last`.
@@ -64,7 +67,9 @@ pub fn plugin(app: &mut App) {
 /// channel makes a gap a server bug, never reordering.
 #[derive(Resource, Default, Debug)]
 pub struct ChunkRevisions {
-    held: HashMap<ChunkPos, ChunkRevision>,
+    held: HashMap<ChunkPos, Held>,
+    /// The memory they take: the sum of [`Held::bytes`].
+    bytes: usize,
     /// Chunks that skipped a revision: their content may be wrong until the server sends them
     /// again. The client never asks for a chunk (INV-18).
     // ponytail: only logged and recorded; nothing resends the chunk yet. ADR 0014 wants a
@@ -72,7 +77,51 @@ pub struct ChunkRevisions {
     stale: HashSet<ChunkPos>,
 }
 
+/// A chunk the client holds.
+#[derive(Clone, Copy, Debug)]
+struct Held {
+    revision: ChunkRevision,
+    /// The memory its blocks take ([`chunk_bytes`]).
+    bytes: usize,
+}
+
+/// About what a held chunk costs whatever is in it: its entries in the maps of the world, the
+/// light and the meshing queue, and the shared boxes they point to.
+const CHUNK_OVERHEAD: usize = 512;
+
+/// The memory chunk `pos` of `world` takes, its light left out (`TerrainLight::heap_bytes`).
+fn chunk_bytes(world: &VoxelWorld, pos: ChunkPos) -> usize {
+    let layers = [
+        world.shared_chunk(pos),
+        world.second_layer(pos),
+        world.fluid_layer(pos),
+    ];
+    let cells: usize = layers
+        .iter()
+        .flatten()
+        .map(|layer| layer.heap_bytes())
+        .sum();
+    CHUNK_OVERHEAD + cells
+}
+
 impl ChunkRevisions {
+    /// Chunk `pos` is held at `revision`, as `world` has it now.
+    fn hold(&mut self, pos: ChunkPos, revision: ChunkRevision, world: &VoxelWorld) {
+        let bytes = chunk_bytes(world, pos);
+        self.bytes += bytes;
+        if let Some(old) = self.held.insert(pos, Held { revision, bytes }) {
+            self.bytes -= old.bytes;
+        }
+    }
+
+    /// Chunk `pos` is held no more.
+    fn forget(&mut self, pos: ChunkPos) {
+        if let Some(old) = self.held.remove(&pos) {
+            self.bytes -= old.bytes;
+        }
+        self.stale.remove(&pos);
+    }
+
     /// The chunks marked stale (tests).
     #[cfg(test)]
     pub(crate) fn stale(&self) -> &HashSet<ChunkPos> {
@@ -81,7 +130,7 @@ impl ChunkRevisions {
 
     /// The revision held of chunk `pos`, if it is held.
     pub fn get(&self, pos: ChunkPos) -> Option<ChunkRevision> {
-        self.held.get(&pos).copied()
+        self.held.get(&pos).map(|held| held.revision)
     }
 }
 
@@ -113,7 +162,10 @@ impl RevisionCheck {
 /// neighbours once its light is published (`terrain::light`); an invalid one is logged and dropped; an unload is recorded, then done a few per
 /// frame. A block id outside the registry (the server's, step N8-6b), in a chunk, a block
 /// change or an edit refusal, is invalid server data: applying stops at that message, the
-/// rest of the inbox is dropped and the client disconnects itself. A block change is
+/// rest of the inbox is dropped and the client disconnects itself. So it does when the server
+/// goes past what an honest one leaves with it (audit SERVEUR-03): more chunks than the view
+/// distance it granted holds ([`most_chunks_held`]), or more memory than
+/// `MeshingSettings::max_world_mib`. A block change is
 /// checked (revision, world bounds, known id) and shown unless a predicted edit covers the
 /// cell; an edit ack ends predictions and puts back the server's block where none is left.
 /// The chunks a change shows on are meshed off the frame and shown together; an ack that puts
@@ -139,10 +191,14 @@ pub(crate) fn apply_world_messages(
     mut revisions: ResMut<'_, ChunkRevisions>,
     mut predicted: ResMut<'_, PredictedEdits>,
     mut granted: ResMut<'_, GrantedViewDistance>,
-    mut replies: MessageWriter<'_, CommandReplied>,
-    mut command_names: MessageWriter<'_, CommandNamesArrived>,
+    // Together: a system takes 16 parameters at most.
+    (mut replies, mut command_names): (
+        MessageWriter<'_, CommandReplied>,
+        MessageWriter<'_, CommandNamesArrived>,
+    ),
     mut chunks: ChunkMeshes<'_, '_>,
     mut light: ResMut<'_, LightWorker>,
+    terrain_light: Res<'_, TerrainLight>,
     mut commands: Commands<'_, '_>,
     mut trace: Option<ResMut<'_, EditTrace>>,
     mut fell: MessageWriter<'_, StructureFell>,
@@ -161,8 +217,7 @@ pub(crate) fn apply_world_messages(
             bytes = inbox.queue.bytes,
             "the server sends far more than its window allows: disconnecting"
         );
-        let why = "the server sent more world data than a game can hold";
-        inbox.queue.refuse(link, why, &mut commands);
+        inbox.queue.refuse(link, TOO_MUCH_WORLD, &mut commands);
         return;
     }
     // Chunks applied per link: few links (one), a `Vec` is enough.
@@ -188,16 +243,31 @@ pub(crate) fn apply_world_messages(
         dropped: 0,
         gaps: 0,
         unknown_block: None,
+        too_much: false,
     };
     let mut invalid_from = None;
+    let mut too_much_from = None;
+    // What the blocks may take: the light has its share already.
+    let most_bytes = settings
+        .max_world_bytes()
+        .saturating_sub(terrain_light.heap_bytes());
     let pacing = ArrivalPacing::new(&settings);
     let started = Instant::now();
     let mut applied = 0;
     while pacing.light_allows(arrivals.light.backlog()) && pacing.allows(applied, started.elapsed())
     {
+        // Room is still being made: the unloads below and the light thread go first.
+        let over = arrivals.revisions.bytes > most_bytes;
+        if over && (!arrivals.unloads.is_empty() || arrivals.light.backlog() > 0) {
+            break;
+        }
         let Some((link, message)) = inbox.queue.pop() else {
             break;
         };
+        if over && !matches!(message, WorldToClient::ChunkUnload { .. }) {
+            too_much_from = Some(link);
+            break;
+        }
         applied += 1;
         // A fall's changes come together, right after it: anything else ends it.
         if !matches!(message, WorldToClient::BlocksChanged { .. }) {
@@ -224,7 +294,8 @@ pub(crate) fn apply_world_messages(
                     None => acks.push((link, 1)),
                 }
                 let layers = [parts.as_ref(), fluids.as_ref()];
-                arrivals.chunk_data(pos, revision, &payload, layers, sky);
+                let most = most_chunks_held(*granted);
+                arrivals.chunk_data(pos, revision, &payload, layers, sky, most);
             }
             // ADR 0042 step L5: the columns the sky reaches above a held chunk changed.
             WorldToClient::SkyChanged { pos, sky } => arrivals.sky_changed(pos, sky),
@@ -325,6 +396,10 @@ pub(crate) fn apply_world_messages(
             invalid_from = Some((link, block));
             break;
         }
+        if arrivals.too_much {
+            too_much_from = Some(link);
+            break;
+        }
     }
     if let Some((link, block)) = invalid_from {
         // Nothing more from this server is applied: the connection ends.
@@ -334,6 +409,18 @@ pub(crate) fn apply_world_messages(
         );
         let why = "the server sent invalid world data";
         inbox.queue.refuse(link, why, &mut commands);
+    }
+    if let Some(link) = too_much_from {
+        error!(
+            chunks = arrivals.revisions.held.len(),
+            unloads = arrivals.unloads.len(),
+            bytes = arrivals.revisions.bytes,
+            light_bytes = terrain_light.heap_bytes(),
+            view_distance = ?granted.0,
+            "the server leaves more chunks with this game than its view distance holds, or than \
+             max_world_mib allows: disconnecting"
+        );
+        inbox.queue.refuse(link, TOO_MUCH_WORLD, &mut commands);
     }
     if inbox.queue.messages.is_empty() {
         arrivals.close_fall();
@@ -359,8 +446,7 @@ pub(crate) fn apply_world_messages(
         };
         // Its light leaves on the light thread, from the blocks it holds (ADR 0042).
         light.remove_chunk(&mut world, pos);
-        revisions.held.remove(&pos);
-        revisions.stale.remove(&pos);
+        revisions.forget(pos);
         predicted.chunk_replaced(pos);
         if let Some(trace) = trace.as_mut() {
             trace.chunk_replaced(pos);

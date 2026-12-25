@@ -8,6 +8,7 @@
 use bevy::prelude::*;
 use game_net::IntentChannel;
 use game_protocol::{ClientIntent, VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN};
+use game_voxel::{CHUNK_SIZE, WORLD_MAX_Y, WORLD_MIN_Y};
 use lightyear::prelude::{Connected, MessageSender};
 
 use crate::settings::ViewDistance;
@@ -32,6 +33,27 @@ pub fn effective_view_distance(requested: ViewDistance, granted: GrantedViewDist
         .0
         .unwrap_or(requested.clamped())
         .clamp(VIEW_DISTANCE_MIN, VIEW_DISTANCE_MAX)
+}
+
+/// How far past the view distance the server leaves a chunk with the client, in chunks: its
+/// hysteresis (ADR 0014: loaded within `R`, unloaded past `R + 2`).
+const KEPT_BEYOND_VIEW: u32 = 2;
+
+/// The most chunks a server keeping to its answer leaves with this client at once (audit
+/// SERVEUR-03): every column within the granted radius and its hysteresis, the whole world high.
+/// The farthest radius there is until the first answer, as the server streams its own default
+/// meanwhile. Exact whatever the player does (fast, sent far away, another view distance): on
+/// the one ordered channel the unloads of what is left behind, then the answer to a request,
+/// come before any chunk of the new place, so this holds at every chunk that arrives, the
+/// unloads received counted as done.
+pub(super) fn most_chunks_held(granted: GrantedViewDistance) -> usize {
+    let view = granted.0.unwrap_or(VIEW_DISTANCE_MAX);
+    let radius = u32::from(view.min(VIEW_DISTANCE_MAX)) + KEPT_BEYOND_VIEW;
+    // One row of columns for each distance along x, on both sides of the middle one.
+    let row = |x: u32| 2 * (radius * radius - x * x).isqrt() + 1;
+    let columns = row(0) + 2 * (1..=radius).map(row).sum::<u32>();
+    let layers = (WORLD_MAX_Y - WORLD_MIN_Y) / CHUNK_SIZE;
+    usize::try_from(columns).unwrap_or(usize::MAX) * usize::try_from(layers).unwrap_or(0)
 }
 
 /// Sends the request when the connection is established (each time: a reconnection starts

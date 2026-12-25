@@ -115,6 +115,10 @@
         // more is left (an honest one never comes near).
         // Range: 128 to 4096.
         // max_inbox_mib: 256,
+        // Memory the chunks a server sent may take with their light, in MiB; a server that
+        // goes past it is left (an honest one never comes near).
+        // Range: 1024 to 65536.
+        // max_world_mib: 4096,
     ),
     // Flight, where the server allows it.
     fly: (
