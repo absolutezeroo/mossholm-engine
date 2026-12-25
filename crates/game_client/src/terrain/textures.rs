@@ -21,6 +21,8 @@ use game_content::{
 use mips::{mask_mip_chain, value_mip_chain};
 use strips::{check_size, cut, strip, tiles_of};
 
+use super::look_files::LookFiles;
+
 pub use mips::mip_chain;
 
 /// Width and height of every block texture, in pixels: one texel per 1/32 block, the grid of
@@ -96,6 +98,8 @@ pub struct BlockTextures {
     /// Each appearance file's look, by block name: `build_app` moves it into the
     /// `PackLooks` resource (empty here afterwards).
     pub pack: PackAppearances,
+    /// The files they were read from, moved out by `build_app` with it.
+    pub files: LookFiles,
     /// Mip 0 of each layer, RGBA8 sRGB, `TEXTURE_SIZE`² pixels.
     layers: Vec<Layer>,
     /// `names[i]` is the name of layer `i + 1` (layer 0, the missing texture, has none); an
@@ -232,6 +236,7 @@ impl BlockTextures {
             Ok(Self {
                 replays: pack.replays.clone(),
                 pack,
+                files: LookFiles::default(),
                 layers,
                 names,
                 animations,

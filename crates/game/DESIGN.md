@@ -52,7 +52,7 @@ Configuration: `game_server::load_integrated` (defaults and `VOXEL_*` overrides;
 
 ### Content
 
-Content (`content/` beside the executable, else the repository's; `content_dir` / `VOXEL_CONTENT_DIR` name another) is read once in `main` (`game_server::load_content` with `server.ron`'s `game_pack`, else the only game pack: ADR 0039) and handed to both apps; a world made with another game is listed unreadable with the reason (`solo::listed`, test `a_world_of_another_game_is_listed_with_the_reason`) and refused at open, its content never scanned. The seed and the worldgen settings stay in the server app (INV-21).
+Content (`content/` beside the executable, else the repository's; `content_dir` / `VOXEL_CONTENT_DIR` name another) is read once in `main` (`game_server::load_content` with `server.ron`'s `game_pack`, else the only game pack: ADR 0039) and handed to both apps; a world made with another game is listed unreadable with the reason (`solo::listed`, test `a_world_of_another_game_is_listed_with_the_reason`) and refused at open, its content never scanned. A wrong block file stops the start (no world without its blocks); a look that does not fit its block is a warning in the log (`LookFiles::tell_own`, called once logging is up: the block is there and is drawn, and the player may still join other servers). The seed and the worldgen settings stay in the server app (INV-21).
 
 ### World
 

@@ -130,28 +130,7 @@ pub fn load_appearances<S: AsRef<str>>(
     let mut errors = Vec::new();
     let (entries, files_of, textures) = read_packs(packs, Some(registry), &mut errors);
     let known = textures.split();
-    // Each missing file once, however many states its type has.
-    let mut reported = BTreeSet::new();
-    for (id, _, flags, _) in registry.iter().skip(1) {
-        // A placeholder has no file: it is drawn with the missing texture. A block with states
-        // has one file for all of them, named after its type (step B1-9).
-        let name = file_name_of(registry, id);
-        if !files_of.contains(name) && !flags.contains(BlockFlags::UNKNOWN) && reported.insert(name)
-        {
-            // Where the file was looked for: its namespace's pack.
-            let namespace = name
-                .split_once(':')
-                .map_or(name, |(namespace, _)| namespace);
-            let dir = packs
-                .iter()
-                .find(|pack| pack.id == namespace)
-                .map_or(namespace, |pack| pack.dir);
-            errors.push(ContentError::MissingEntry {
-                at: format!("{dir}/assets/blocks"),
-                name: name.to_owned(),
-            });
-        }
-    }
+    missing_files(packs, registry, &files_of, &mut errors);
     let used = used_layers(&layer_folders(packs), &entries, &known, &mut errors);
     if !errors.is_empty() {
         return Err(LoadError::Invalid(errors));
@@ -210,6 +189,70 @@ pub fn load_appearances<S: AsRef<str>>(
             .with_turns(fine_turns(registry))
             .with_moving(moving),
     })
+}
+
+/// An error for each block of `registry` without an appearance file among `files_of`, but for air
+/// and a world's placeholders.
+fn missing_files<S>(
+    packs: &[PackLooks<'_, S>],
+    registry: &BlockRegistry,
+    files_of: &BTreeSet<String>,
+    errors: &mut Vec<ContentError>,
+) {
+    // Each missing file once, however many states its type has.
+    let mut reported = BTreeSet::new();
+    for (id, _, flags, _) in registry.iter().skip(1) {
+        // A placeholder has no file: it is drawn with the missing texture. A block with states
+        // has one file for all of them, named after its type (step B1-9).
+        let name = file_name_of(registry, id);
+        if !files_of.contains(name) && !flags.contains(BlockFlags::UNKNOWN) && reported.insert(name)
+        {
+            // Where the file was looked for: its namespace's pack.
+            let namespace = name
+                .split_once(':')
+                .map_or(name, |(namespace, _)| namespace);
+            let dir = packs
+                .iter()
+                .find(|pack| pack.id == namespace)
+                .map_or(namespace, |pack| pack.dir);
+            errors.push(ContentError::MissingEntry {
+                at: format!("{dir}/assets/blocks"),
+                name: name.to_owned(),
+            });
+        }
+    }
+}
+
+/// Whose blocks looks are checked against ([`appearance_mistakes`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum RegistryOf {
+    /// The packs' own: each file draws one of its blocks, and each of its blocks has a file.
+    ThesePacks,
+    /// A server's, which may play with other packs, or other versions of them (ADR 0012, decision
+    /// D11): a file for a block it lacks, a look joining such a block and a block without a file
+    /// are no mistake. What a file says of a block it does have still has to fit that block.
+    AServer,
+}
+
+/// What [`load_appearances`] refuses in the packs' files for what the blocks of `registry` are (a
+/// condition on a property or a value a block has not, `translucent` on one that hides its
+/// neighbours...), for a program that goes on without: [`PackAppearances::resolve`] ignores what
+/// does not fit, without a word. For packs [`parse_appearances`] took: its errors would come again,
+/// but for the texture layers', counted there alone.
+pub fn appearance_mistakes<S: AsRef<str>>(
+    packs: &[PackLooks<'_, S>],
+    registry: &BlockRegistry,
+    of: RegistryOf,
+) -> Vec<ContentError> {
+    let mut errors = Vec::new();
+    let (_, files_of, _) = read_packs(packs, Some(registry), &mut errors);
+    match of {
+        RegistryOf::ThesePacks => missing_files(packs, registry, &files_of, &mut errors),
+        RegistryOf::AServer => {
+            errors.retain(|error| !matches!(error, ContentError::UnknownBlock { .. }));
+        }
+    }
+    errors
 }
 
 /// Parses and checks the engine pack's appearance files on their own (names, textures,
