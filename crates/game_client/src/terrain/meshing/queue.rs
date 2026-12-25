@@ -18,6 +18,7 @@ use game_voxel::{BlockRegistry, ChunkPos};
 use super::attempts::{Attempts, Ending, Reason};
 use super::pacing::{ViewPoint, next_upload_estimate};
 use super::{known_empty, neighbours};
+use crate::terrain::models::ModelMesh;
 
 /// A chunk's Bevy meshes, built off the main thread, one per render bucket (ADR 0022 stage D):
 /// `None` where the chunk has no visible face of that bucket.
@@ -29,6 +30,8 @@ pub struct BuiltMesh {
     /// Faces of translucent fluids (ADR 0047) and blocks, in blending order: drawn with the translucent
     /// material.
     pub translucent: Option<Mesh>,
+    /// The free models of its blocks' looks (ADR 0076).
+    pub models: Option<ModelMesh>,
     /// Which of the chunk's faces see each other (cave culling, `super::super::sight`);
     /// `None`: forget it (the chunk left).
     pub sight: Option<game_voxel::FaceConnectivity>,
@@ -44,6 +47,7 @@ impl BuiltMesh {
         opaque: None,
         cutout: None,
         translucent: None,
+        models: None,
         sight: None,
         parts: 0,
         built: [0; 2],

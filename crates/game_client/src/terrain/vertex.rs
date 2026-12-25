@@ -24,7 +24,7 @@
 //! [`TURNED`] along x, which no distance is, and along y the turn and on which side of its cell
 //! it is where it lies between two: enough to find the middle it turns about. Its position stays
 //! the one in its place, where its UVs come from. A corner of a moving part (ADR 0059) is face 7
-//! too, with another mark along x: [`part`].
+//! too, with another mark along x: [`part`]. So is a corner of a free model (ADR 0076): [`model`].
 //!
 //! The tiling UVs are not stored: the mesher's are the position along the face's texture
 //! axes (`game_voxel::texture_axes`) plus a whole number constant over each quad, so the shader
@@ -37,6 +37,7 @@ use bevy::prelude::*;
 use bevy::render::storage::ShaderBuffer;
 use game_voxel::{Away, BlockAppearances, FINE_TURNS, Face, FaceFlags, MAX_TINTS};
 
+pub mod model;
 pub mod part;
 
 /// The one attribute of a chunk mesh: `Uint32x3`, 12 bytes.

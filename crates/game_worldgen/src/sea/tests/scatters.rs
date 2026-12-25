@@ -382,6 +382,52 @@ fn a_scatter_without_a_depth_takes_dry_ground() {
     }
 }
 
+/// What one walks through is left out of the tiles, on the land as over the sea, by both paths;
+/// a sheet of a full block is there.
+#[test]
+fn far_tiles_leave_out_what_one_walks_through() {
+    let through = |salt: &str, on, depth| {
+        let mut strewn = sheet(on);
+        strewn.salt = salt.to_owned();
+        strewn.biomes = with_sea_biomes()
+            .biomes
+            .into_iter()
+            .map(|biome| biome.name)
+            .collect();
+        strewn.depth = depth;
+        strewn.stacks[0].block = SHARING.to_owned();
+        strewn.stacks[0].height = Span { min: 1, max: 9 };
+        strewn
+    };
+    let plain = world(|_| {});
+    let covered = with_scatters(vec![
+        through(
+            "t:over",
+            ScatterBase::OverSea,
+            Some(Span { min: 1, max: 1024 }),
+        ),
+        through("t:land", ScatterBase::Ground, None),
+    ]);
+    let closed = with_scatters(vec![sheet(ScatterBase::SeaTop)]);
+    let (mut raised, mut closing) = (0, 0);
+    for key in [TileKey::new(1, -2, 0), TileKey::new(1, 0, 0)] {
+        let key = key.unwrap();
+        for path in [TilePath::Exact, TilePath::Estimated] {
+            let bare = plain.surface_tile(key, path);
+            assert_eq!(covered.surface_tile(key, path), bare, "{path:?}");
+            closing += u32::from(closed.surface_tile(key, path) != bare);
+        }
+        for (sx, sz) in (0..TILE_SAMPLES).flat_map(|z| (0..TILE_SAMPLES).map(move |x| (x, z))) {
+            let (x, z) = key.sample_column(sx, sz);
+            let (chunk, local) = BlockPos::new(x, 0, z).split();
+            let highest = covered.feature_tops(chunk.x, chunk.z)[local.index()];
+            raised += i32::from(highest > plain.column(x, z).height.max(LEVEL));
+        }
+    }
+    assert!(raised > 500, "{raised}");
+    assert!(closing >= 2, "by both paths, where there is sea: {closing}");
+}
+
 /// The tops the sky and the spawn read count the stacks, and the early exits never lose one:
 /// high over the ground, a sheet over deep sea.
 #[test]
