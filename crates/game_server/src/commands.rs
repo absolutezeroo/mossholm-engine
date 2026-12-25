@@ -61,7 +61,7 @@ use crate::roles::{
     ADMIN, Capabilities, CapabilityId, CapabilitySet, OWNER_RANK, PLAYER, Roles, builtin_roles,
 };
 use crate::schedule::ServerSet;
-use crate::session::{LinkIdentity, SessionPlayer};
+use crate::session::{LinkControls, LinkIdentity, SessionPlayer};
 
 /// The most command lines read per link and frame; the rest are dropped and counted.
 pub const MAX_COMMANDS_PER_FRAME: usize = 4;
@@ -638,12 +638,12 @@ fn refresh_ended_rights(world: &mut World, link: Entity, now_ms: i64) {
 
 /// The player number of `link` (its player's `SessionPlayer`), for the audit log: a stable id
 /// across sessions, never the link's `Entity` (INV-10).
-fn player_of(world: &mut World, link: Entity) -> Option<u32> {
-    let mut players = world.query::<(&ControlledBy, &SessionPlayer)>();
-    players
-        .iter(world)
-        .find(|(owner, _)| owner.owner == link)
-        .map(|(_, session)| session.player.get())
+fn player_of(world: &World, link: Entity) -> Option<u32> {
+    world
+        .get::<LinkControls>(link)?
+        .iter()
+        .find_map(|entity| world.get::<SessionPlayer>(entity))
+        .map(|session| session.player.get())
 }
 
 /// [`run_as`] for a player's link.

@@ -27,6 +27,7 @@ use crate::appearance::PlayerLooks;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use bevy::ecs::relationship::Relationship;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_persistence::{
@@ -35,7 +36,7 @@ use game_persistence::{
 use game_protocol::{PlayerId, PreGameToClient, RefusalReason};
 use game_sim::Tick;
 use game_voxel::SubBlockPos;
-use lightyear::prelude::MessageSender;
+use lightyear::prelude::{ControlledBy, MessageSender};
 
 use super::LinkIdentity;
 use super::ids::PlayerIds;
@@ -316,6 +317,11 @@ pub struct SessionPlayer {
     pub player: PlayerId,
     pub session: PlayerSession,
 }
+
+/// On a link, kept by Bevy: what it controls, which is its player alone. It gives the player of
+/// a link where its identity is not at hand ([`Sessions::player_of_link`]), never by a walk over
+/// the players.
+pub(crate) type LinkControls = <ControlledBy as Relationship>::RelationshipTarget;
 
 /// What a join does next.
 #[derive(Debug)]

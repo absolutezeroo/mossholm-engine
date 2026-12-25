@@ -19,12 +19,12 @@ use crate::schedule::ServerSet;
 pub(crate) use abilities::{follow_rights, move_abilities};
 pub use identity::{HostLink, LanIdentities, LinkIdentity};
 pub use ids::PlayerIds;
-pub(crate) use join::Joining;
 pub use join::ticks_of_ms;
 pub use join::{
     DEFAULT_MAX_NEW_PLAYERS_PER_HOUR, DEFAULT_PLAYER_LOAD_TIMEOUT_MS, JoinLimits, JoinRefusal,
     MAX_NEW_PLAYERS_PER_HOUR_RANGE, PLAYER_LOAD_TIMEOUT_MS_RANGE, SessionPlayer, Sessions,
 };
+pub(crate) use join::{Joining, LinkControls};
 pub(crate) use placement::place_players;
 pub use placement::{DEFAULT_MAX_RISE_BLOCKS, MAX_RISE_BLOCKS_RANGE, Placing};
 pub use pre_game::{
