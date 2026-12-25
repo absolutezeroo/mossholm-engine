@@ -1,11 +1,13 @@
 ---
-status: Proposed
+status: Accepted (2026-12-25)
 date: 2026-12-23
 decision-makers: absolutezeroo
 consulted: Claude Code (block components plan, step K21; research `reports/Generic block components and behaviours.md`, "A thin rule table, compiled at load, is the safe middle layer")
 ---
 
 # ADR-0058: A block answers what happens to it with a closed table of rules, on the server
+
+> Accepted on 2026-12-25: asked whether to accept it, the owner left the decision to the agent that day, with thorough research wherever there was a doubt. It was checked against the code first; the differences are in the amendment "As built, checked on 2026-12-25".
 
 ## Context and problem statement
 
@@ -69,6 +71,17 @@ Chosen option: **1**. Option 2 puts the table in the content hash and the wire f
 
 **Two tests of what is further** (2026-12-23, with `timed`, ADR 0053). `near(blocks, when, within, up, down, at_least)` is `beside` for the cells up to 4 away; the cells all the `near` of a rule look at are counted when the pack loads, 512 at most, a `sky_open` for 32 of them, so a rule's cost is still known before it runs; and an event whose rules look far takes that much more of the tick's budget (64 cells for one event). `sky_open` reads the open sky the server already keeps (ADR 0042): the cells above the block in its own chunk as they are, the chunks above as the tick before left them. Neither is an event: a change three cells away, or a roof built far above, tells the block nothing, and a rule looks when another event has it look. For a `timed` block they are looked at again when what they read changes (K16).
 
+## Amendment: As built, checked on 2026-12-25
+
+The decision is what the code does. Its bounds, said in full:
+
+- **What a file may write**: `after` from 100 ms to 24 h; `chance` from 1 to 99; a word of at most 64 bytes; at most 16 names in a test; `near` with `within` from 1 to 4, `up` and `down` from 0 to 4, counted around the first cell of a block of several cells, its own left out.
+- **`change`** writes a property the file declares, or the way the block faces; not that one for a block of several cells or one that pushes. **`turn_into`** comes once, alone, and never on a block of several cells. A rule that would change nothing in the states it answers in is refused.
+- **Never with** `branching`, `collapse` nor `fluid`.
+- **What waits**: 65,536 events in all and 4,096 in a chunk, constants of the code. Those that wait for a chunk not loaded count among the first alone.
+- **What starts a chain anew** counts two more: a change made by `timed` or by `spreads`, each within its own budget.
+- **The content report** lists no rule yet.
+
 ## Consequences
 
 - Good: blocks of different packs work together through tags and words; one place to read what a block does.
@@ -82,10 +95,15 @@ Chosen option: **1**. Option 2 puts the table in the content hash and the wire f
 
 - INV-37 and its tests: twice in a frame, a chain without end, a chunk not loaded, a player in the way, an unload, an idle world that costs nothing.
 - `game_content`'s tests: each mistake of a file is named at its line; hostile sizes are refused.
-- To look at again if packs copy the same rules from block to block (a named rule), or if the delay of an answer to a press is felt in play (option 2 for that case).
+- To look at again if packs copy the same rules from block to block (a named rule: it is so since the pack's door and its two pistons, see the open questions), or if the delay of an answer to a press is felt in play (option 2 for that case).
 
 ## Open questions
 
 - Whether rules of a block in a chunk no client holds should run while another chunk of the same machine is held: today the machine stops at the edge of what players see.
+  - Recommendation of 2026-12-25: keep it so. INV-30 has cost follow the players, and a rule that must hold already looks again when its chunk comes back (`loaded`).
+  - Elsewhere too a machine stops where the world does not tick, and what goes on is asked for by name: `/forceload` and other tickets in Minecraft ([Chunk](https://minecraft.wiki/w/Chunk)), `core.forceload_block` in Luanti, 16 map blocks at most by default ([lua_api.md](https://github.com/luanti-org/luanti/blob/master/doc/lua_api.md)). If machines must run unseen here, it is by such a bounded right to hold a chunk, in an ADR of its own.
 - Whether `max_response_chain` should count in blocks of a line, once a signal exists.
-- Whether the operator should see each block's rules in `cargo xtask content-report` with their cost: planned with the report's next format.
+  - Recommendation of 2026-12-25: no, it goes on counting rules. A line told from block to block takes a tick for each and ends at 256 blocks, 8.5 seconds away: that is what a signal is for. Its ADR should work out a whole line in one evaluation, as one event, as Minecraft's experimental wire does: turning off a line of 15 took the old one, wire by wire, 64 changes of strength where 15 do ([analysis of 24w33a](https://gist.github.com/SpaceWalkerRS/25052d03ff956b988c50a75a08619545)).
+  - For scale, Minecraft Java stops at 1,000,000 updates in a chain by default (`max-chained-neighbor-updates`, [server.properties](https://minecraft.wiki/w/Server.properties)).
+- **A named rule.** The condition above is met: `oak_door`, `piston` and `sticky_piston` hold the same two rules. Recommendation of 2026-12-25, not built: rules written once in a file of the pack and named by the blocks, put in their place when the pack loads, so that nothing changes when they run. To be decided with the signal, which may make those two rules needless.
+- Whether the operator should see each block's rules in `cargo xtask content-report` with their cost. Recommendation of 2026-12-25: yes, with the report's next format, and `timed`, `spreads`, `pushes` and `falls` beside them: a rule's cost is known when the pack loads, and nothing shows it today.
