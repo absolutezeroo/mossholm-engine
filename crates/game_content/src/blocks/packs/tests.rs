@@ -39,6 +39,17 @@ fn invalid(result: Result<LoadedPacks, LoadError>) -> Vec<ContentError> {
     }
 }
 
+/// The errors of a refused load without the place each is written at.
+fn unplaced(errors: Vec<ContentError>) -> Vec<ContentError> {
+    errors
+        .into_iter()
+        .map(|error| match error {
+            ContentError::InFile { error, .. } => *error,
+            other => other,
+        })
+        .collect()
+}
+
 /// ADR 0039's confirmation: the engine pack alone holds air and no gameplay block, and loads
 /// as the single-pack loader loads it; the shipped game pack comes beside it.
 #[test]
@@ -377,24 +388,27 @@ fn a_former_name_is_claimed_by_one_block_of_all_the_packs() {
 
     // Written in both packs' files.
     assert_eq!(
-        invalid(load((&a, &claims_old("p.ron")), (&b, &claims_old("q.ron")))),
+        unplaced(invalid(load(
+            (&a, &claims_old("p.ron")),
+            (&b, &claims_old("q.ron"))
+        ))),
         [shared("aaa:p", "bbb:q")]
     );
     // Claimed by a block's file and by the other pack's former id; then by two former ids.
     let was_old = former("bbb", r#""old""#);
     assert_eq!(
-        invalid(load(
+        unplaced(invalid(load(
             (&a, &claims_old("p.ron")),
             (&was_old, &[("x.ron", ROCK)])
-        )),
+        ))),
         [shared("aaa:p", "bbb:x")]
     );
     let too = former("aaa", r#""old""#);
     assert_eq!(
-        invalid(load(
+        unplaced(invalid(load(
             (&too, &[("x.ron", ROCK)]),
             (&was_old, &[("x.ron", ROCK)])
-        )),
+        ))),
         [shared("aaa:x", "bbb:x")]
     );
     // A block the other pack has today, whichever loads first.
@@ -405,12 +419,15 @@ fn a_former_name_is_claimed_by_one_block_of_all_the_packs() {
     };
     let claims_a = [("q.ron", r#"(color: (1, 2, 3), aliases: ["aaa:x"])"#)];
     assert_eq!(
-        invalid(load((&a, &[("x.ron", ROCK)]), (&b, &claims_a))),
+        unplaced(invalid(load((&a, &[("x.ron", ROCK)]), (&b, &claims_a)))),
         [taken("bbb:q", "aaa:x")]
     );
     let was_b = former("aaa", r#""bbb""#);
     assert_eq!(
-        invalid(load((&was_b, &[("x.ron", ROCK)]), (&b, &[("x.ron", ROCK)]))),
+        unplaced(invalid(load(
+            (&was_b, &[("x.ron", ROCK)]),
+            (&b, &[("x.ron", ROCK)])
+        ))),
         [taken("aaa:x", "bbb:x")]
     );
     // One pack claiming a name twice is told once, by its own check.
@@ -419,7 +436,7 @@ fn a_former_name_is_claimed_by_one_block_of_all_the_packs() {
         ("q.ron", r#"(color: (1, 2, 3), aliases: ["old:x"])"#),
     ];
     assert_eq!(
-        invalid(load((&a, &twice), (&b, &[]))),
+        unplaced(invalid(load((&a, &twice), (&b, &[])))),
         [ContentError::InvalidAlias {
             block: "aaa:q".into(),
             alias: "old:x".into(),
@@ -596,4 +613,77 @@ fn a_games_add_ons_are_the_packs_a_world_of_it_can_choose() {
     assert!(why("creative").contains("another game"), "{left:?}");
     assert!(why("easel").contains("`creative`"), "{left:?}");
     assert!(why("lamps").contains("`packs`"), "{left:?}");
+}
+
+/// Audit 2, COMPOSANTS-11: a mistake that named the block alone is told with its file, line and
+/// column; one of a whole list of components had the position 0:0.
+#[test]
+fn every_mistake_of_a_block_says_where_it_is_written() {
+    let manifest = format!(
+        r#"(id: "mods", version: "1.0.0", api_version: 1,
+            depends: [{ON_ENGINE}],
+            former_ids: ["old"])"#
+    );
+    let files: &[(&str, &str)] = &[
+        (
+            "alias.ron",
+            "// Was \"old:gone\".\n(\n    color: (1, 2, 3),\n    aliases: [\"Not A Name\"],\n)",
+        ),
+        (
+            "cutout.ron",
+            "(\n    color: (1, 2, 3),\n    render: cutout,\n)",
+        ),
+        (
+            "default.ron",
+            "(\n    color: (1, 2, 3),\n    properties: { \"lit\": bool },\n    default: { \"lit\": \"maybe\" },\n)",
+        ),
+        (
+            "property.ron",
+            "(\n    color: (1, 2, 3),\n    properties: {\n        \"age\": int(3, 3),\n    },\n)",
+        ),
+        (
+            "reserved.ron",
+            "(\n    color: (1, 2, 3),\n    properties: { \"facing\": bool },\n)",
+        ),
+        (
+            "states.ron",
+            "(\n    color: (1, 2, 3),\n\n    properties: { \"age\": int(0, 99) },\n)",
+        ),
+    ];
+    let told: Vec<String> = invalid(load_packs(&[
+        source("content/mossholm", ENGINE, ENGINE_FILES),
+        source("content/mods", &manifest, files),
+    ]))
+    .iter()
+    .map(ToString::to_string)
+    .collect();
+    for expected in [
+        "alias.ron:4:15: block `mods:alias`: alias",
+        "cutout.ron:3:5: block `mods:cutout` is drawn cutout",
+        "default.ron:4:16: block `mods:default`: default of `lit`",
+        "property.ron:4:9: block `mods:property`: property `age`",
+        "reserved.ron:3:5: properties: `facing` is reserved",
+        "states.ron:4:5: block `mods:states` has 100 states",
+    ] {
+        let expected = format!("content/mods/blocks/{expected}");
+        assert!(
+            told.iter().any(|told| told.starts_with(&expected)),
+            "{expected} not in {told:#?}"
+        );
+    }
+
+    // A former name that comes from the pack's `former_ids` is told at them.
+    let first = game("aaa", ON_ENGINE);
+    let claims = [("x.ron", r#"(color: (1, 2, 3), aliases: ["old:rock"])"#)];
+    let told = invalid(load_packs(&[
+        source("content/mossholm", ENGINE, ENGINE_FILES),
+        source("content/mods", &manifest, &[("rock.ron", ROCK)]),
+        source("content/aaa", &first, &claims),
+    ]));
+    assert!(
+        told[0]
+            .to_string()
+            .starts_with("content/mods/pack.ron:3:13: `aaa:x` and `mods:rock` both claim"),
+        "{told:?}"
+    );
 }

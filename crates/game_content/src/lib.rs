@@ -218,7 +218,8 @@ pub enum ContentError {
     PlayerCharacter { pack: String, name: String },
     #[error("pack `{0}`: `title` must be 1 to 24 characters on one line")]
     PackTitle(String),
-    /// A block names a tag no loaded pack declares (`block_tags/<stem>.ron`, ADR 0040).
+    /// A block names a tag no loaded pack declares (`block_tags/<stem>.ron`, ADR 0040). `file` is
+    /// followed by the line, here and below, once a pack is loaded.
     #[error("{file}: tag `{tag}` is not declared by any loaded pack (a `block_tags/` file)")]
     UnknownTag { file: String, tag: String },
     /// A block names a tag of a pack its own pack does not depend on.
@@ -326,7 +327,7 @@ pub enum ContentError {
         reason: &'static str,
     },
     /// A component that cannot be (step B1-6a, ADR 0033): where it starts, or where its
-    /// error is (`line` 0 when the rule concerns a whole list).
+    /// error is (`line` 0 when the rule concerns a whole list and the file's text is not at hand).
     #[error("{file}:{line}:{col}: {at}: {message}")]
     Component {
         file: String,
@@ -340,6 +341,14 @@ pub enum ContentError {
         block: String,
         alias: String,
         reason: &'static str,
+    },
+    /// A mistake whose own words name the block alone, where its file writes it.
+    #[error("{file}:{line}:{col}: {error}")]
+    InFile {
+        file: String,
+        line: usize,
+        col: usize,
+        error: Box<ContentError>,
     },
     /// Two blocks claim one former name (`aliases`, or a pack's `former_ids`), here blocks of two
     /// packs in most cases.

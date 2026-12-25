@@ -143,17 +143,17 @@ fn a_tag_mistake_is_a_positioned_error() {
     let found = errors(load(&[game(), mods, stranger]));
     assert!(
         found.contains(&ContentError::UnknownTag {
-            file: "content/mods/blocks/typo.ron".into(),
+            file: "content/mods/blocks/typo.ron:1".into(),
             tag: "game:sol".into(),
         }),
         "{found:?}"
     );
     assert!(found.contains(&ContentError::DuplicateTag {
-        file: "content/mods/blocks/twice.ron".into(),
+        file: "content/mods/blocks/twice.ron:1".into(),
         tag: "game:soil".into(),
     }));
     assert!(found.contains(&ContentError::TagOutOfReach {
-        file: "content/stranger/blocks/moss.ron".into(),
+        file: "content/stranger/blocks/moss.ron:1".into(),
         tag: "game:soil".into(),
         pack: "stranger".into(),
     }));
@@ -199,7 +199,7 @@ fn the_single_pack_loader_refuses_tags() {
     assert_eq!(
         found,
         [ContentError::UnknownTag {
-            file: "content/mossholm/blocks/dirt.ron".into(),
+            file: "content/mossholm/blocks/dirt.ron:1".into(),
             tag: "mossholm:soil".into(),
         }]
     );
@@ -262,8 +262,8 @@ fn a_reader_naming_an_undeclared_tag_is_refused() {
     let stranger = pack("stranger", &[], &[("weed.ron", PLANT)]);
     let found = errors(load(&[game, stranger]));
     for (file, tag) in [
-        ("content/game/blocks/flower.ron", "game:soill"),
-        ("content/game/blocks/fence.ron", "game:woood"),
+        ("content/game/blocks/flower.ron:2", "game:soill"),
+        ("content/game/blocks/fence.ron:1", "game:woood"),
     ] {
         assert!(
             found.contains(&ContentError::UnknownTag {
@@ -274,7 +274,7 @@ fn a_reader_naming_an_undeclared_tag_is_refused() {
         );
     }
     assert!(found.contains(&ContentError::TagOutOfReach {
-        file: "content/stranger/blocks/weed.ron".into(),
+        file: "content/stranger/blocks/weed.ron:2".into(),
         tag: "game:soil".into(),
         pack: "stranger".into(),
     }));

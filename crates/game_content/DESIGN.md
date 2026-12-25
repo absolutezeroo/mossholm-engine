@@ -41,6 +41,8 @@ Loading content packs (`content/<pack>/pack.ron`, one `blocks/<name>.ron` per bl
 
 The files in `content/mossholm/` (engine pack) and `content/mossholm_survival/` (game pack, ADR 0039) are tested as is (`include_str!`): they must always load. `test_support` (feature `test-support`, dev-dependencies only) embeds them for other crates: `ENGINE_DIR` and `ENGINE_MANIFEST` the engine pack (also the manifest of synthetic registries: `load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files)`, names `mossholm:x`), `ENGINE_BLOCK_FILES` (air), `GAME_PACK_ID`, `GAME_DIR`, `GAME_MANIFEST`, `GAME_BLOCK_FILES`, `GAME_APPEARANCE_FILES`, `GAME_FAMILY_FILES` and `GAME_TEXTURE_FILES` list every file by hand, and a test fails if one differs from its folder; `shipped()`, `shipped_registry()`, `shipped_with(game block files)` and `game_looks()` load them as the server does. Only test code names the game pack. Tests that pin ids (worldgen golden hashes) build their own registry, so adding a block never moves them.
 
+**Where a mistake is written** (`blocks/positions.rs`, audit 2, COMPOSANTS-11): the rules judge blocks already read, so a mistake of a property, a default, a former name, the number of states or the drawing names its block only, and one of a whole component list has no line. Before such a load is refused, `placed` looks for the words in the block's file and puts `file:line:column` in front (`ContentError::InFile`), or fills the line of a `Component`; a former name its file does not write is told at the pack's `former_ids`. It is a text search, comment lines skipped: a word written twice is told at the first. Test `every_mistake_of_a_block_says_where_it_is_written`.
+
 ## Block properties, ids and missing content
 
 ### Block properties

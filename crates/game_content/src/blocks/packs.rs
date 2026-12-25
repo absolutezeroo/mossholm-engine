@@ -272,7 +272,8 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             &covers,
         ));
     }
-    let registry = build_registry(errors, &loaded, &tags)?;
+    let registry = build_registry(errors, &loaded, &tags)
+        .map_err(|error| super::positions::placed(error, packs, &manifests))?;
     let collapse = loaded
         .iter()
         .flat_map(|(_, blocks)| blocks)
