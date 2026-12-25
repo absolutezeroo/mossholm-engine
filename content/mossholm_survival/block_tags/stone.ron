@@ -1,3 +1,4 @@
-// Block tag `mossholm_survival:stone` (ADR 0040): the stone material class. Walls naming it as
+// Block tag `mossholm_survival:stone` (ADR 0040): the stone shapes that join. Walls naming it as
 // their `connects` group join each other; a block joins the tag with `tags: [...]` in its file.
+// Whole blocks of rock are in `rock`.
 (description: "Stone walls and the other stone shapes that connect to each other.")

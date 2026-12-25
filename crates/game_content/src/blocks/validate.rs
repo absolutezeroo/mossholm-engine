@@ -99,7 +99,8 @@ pub fn validate(pack: &PackManifest, blocks: &[BlockEntry]) -> Vec<ContentError>
                     }
                 } else if !seen.contains(name.as_str()) {
                     Some(format!(
-                        "`on` names `{name}`, which is no block of the pack"
+                        "`on` names `{name}`, which is no block of the pack (another pack's \
+                         blocks are named by a tag: `#pack:tag`)"
                     ))
                 } else if on.get(..index).is_some_and(|before| before.contains(name)) {
                     Some(format!("`on` names `{name}` twice"))

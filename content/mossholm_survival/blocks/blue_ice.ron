@@ -1,4 +1,4 @@
 // Block `mossholm_survival:blue_ice`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
 // The oldest ice, deep in the icebergs and under the frozen seas: the most slippery. `color` is
 // only the map colour; the in-game look is in assets/blocks/blue_ice.ron.
-(color: (116, 167, 253), components: [surface(slip: 989)])
+(color: (116, 167, 253), tags: ["mossholm_survival:ice"], components: [surface(slip: 989)])

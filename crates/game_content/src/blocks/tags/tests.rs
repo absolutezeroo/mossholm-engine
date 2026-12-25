@@ -384,3 +384,84 @@ fn a_gates_sides_join_fences_and_walls_whatever_its_opening() {
         }
     }
 }
+
+/// Audit 2, COMPOSANTS-06: a pack made for the shipped game aims at a kind of ground by the game's
+/// tag, and extends it with a block of its own. Failed before: no such tag, and a block of the game
+/// cannot be named in `on` from another pack.
+#[test]
+fn a_pack_aims_at_the_shipped_games_materials_and_extends_them() {
+    use crate::test_support::{
+        ENGINE_BLOCK_FILES, GAME_BLOCK_FILES, GAME_MANIFEST, GAME_TAG_FILES,
+    };
+
+    let plant = r##"(solid: false, opaque: false, color: (1, 1, 1), components: [
+        requires_support(side: below, on: ["#mossholm_survival:soil"]),
+    ])"##;
+    let peat = r#"(color: (1, 2, 3), tags: ["mossholm_survival:soil"])"#;
+    let bog = manifest("bog", &["mossholm_survival"]);
+    let registry = load_packs(&[
+        PackSource {
+            dir: "content/mossholm",
+            manifest: crate::test_support::ENGINE_MANIFEST,
+            block_files: ENGINE_BLOCK_FILES,
+            tag_files: &[],
+        },
+        PackSource {
+            dir: "content/mossholm_survival",
+            manifest: GAME_MANIFEST,
+            block_files: GAME_BLOCK_FILES,
+            tag_files: GAME_TAG_FILES,
+        },
+        PackSource {
+            dir: "content/bog",
+            manifest: &bog,
+            block_files: &[("fern.ron", plant), ("peat.ron", peat)],
+            tag_files: &[],
+        },
+    ])
+    .unwrap()
+    .registry;
+    let id = |name: &str| registry.id_of(name).unwrap();
+    for ground in [
+        "mossholm_survival:dirt",
+        "mossholm_survival:grass_block",
+        "bog:peat",
+    ] {
+        assert!(registry.stands_on(id("bog:fern"), id(ground)), "{ground}");
+    }
+    assert!(!registry.stands_on(id("bog:fern"), id("mossholm_survival:stone")));
+}
+
+/// Every tag the shipped game declares says what it means and has members; and the tags no block of
+/// the game reads change nothing of its content: same ids, same hash as without them.
+#[test]
+fn the_shipped_games_tags_are_filled_and_change_no_content() {
+    let shipped = crate::test_support::shipped();
+    for (id, tag) in &shipped.tags {
+        assert!(
+            !tag.description.is_empty() && !tag.members.is_empty(),
+            "{id}"
+        );
+    }
+    let read =
+        ["signals", "speleothems", "stone", "wood"].map(|t| format!("mossholm_survival:{t}"));
+    let without: Vec<(&str, String)> = crate::test_support::GAME_BLOCK_FILES
+        .iter()
+        .map(|&(file, src)| {
+            let unread = shipped.tags.keys().filter(|id| !read.contains(id));
+            let src = unread.fold(src.to_owned(), |src, id| {
+                src.replace(&format!(r#"tags: ["{id}"],"#), "")
+                    .replace(&format!(r#", tags: ["{id}"])"#), ")")
+            });
+            (file, src)
+        })
+        .collect();
+    let files: Vec<(&str, &str)> = without.iter().map(|(f, src)| (*f, src.as_str())).collect();
+    let bare = crate::test_support::shipped_with(&files).unwrap();
+    assert!(bare.tags["mossholm_survival:soil"].members.is_empty());
+    assert_eq!(bare.registry, shipped.registry);
+    assert_eq!(
+        crate::build_snapshot(&bare.registry).unwrap().hash,
+        crate::build_snapshot(&shipped.registry).unwrap().hash
+    );
+}

@@ -2,4 +2,4 @@
 // crates/game_content/src/blocks.rs. The warm rock of dripstone caves (the caves step C6),
 // covering their floors and ceilings; the material of their speleothems later (step C7).
 // `color` is only the map colour; the in-game look is in assets/blocks/dripstone_block.ron.
-(color: (158, 126, 98))
+(color: (158, 126, 98), tags: ["mossholm_survival:rock"])

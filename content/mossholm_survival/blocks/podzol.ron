@@ -1,4 +1,4 @@
 // Block `mossholm_survival:podzol`: the forest floor of the taiga (forests stage F3): needles and humus over dirt. Format: `BlockEntry` in
 // crates/game_content/src/blocks.rs. `color` is only the map colour (world map, minimap). The
 // in-game look is in assets/blocks/podzol.ron (ADR 0022).
-(color: (106, 76, 46))
+(color: (106, 76, 46), tags: ["mossholm_survival:soil"])

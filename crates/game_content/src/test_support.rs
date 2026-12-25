@@ -338,7 +338,16 @@ pub const GAME_APPEARANCE_FILES: &[(&str, &str)] = embed!("mossholm_survival", "
 /// `content/mossholm_survival/block_tags/` (block tags, ADR 0040), sorted; kept equal to the
 /// folder.
 pub const GAME_TAG_FILES: &[(&str, &str)] = embed!("mossholm_survival", "block_tags":
+    "branches.ron",
+    "ice.ron",
+    "leaves.ron",
+    "logs.ron",
+    "ores.ron",
+    "planks.ron",
+    "rock.ron",
+    "sand.ron",
     "signals.ron",
+    "soil.ron",
     "speleothems.ron",
     "stone.ron",
     "wood.ron",

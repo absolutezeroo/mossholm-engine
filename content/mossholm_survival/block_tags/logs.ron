@@ -1,0 +1,3 @@
+// Block tag `mossholm_survival:logs` (ADR 0040): whole logs, of every wood. A block of any pack joins it
+// with `tags: [...]` in its own file; a component names it `"#mossholm_survival:logs"`.
+(description: "Whole logs, as a player places them, of every wood.")
