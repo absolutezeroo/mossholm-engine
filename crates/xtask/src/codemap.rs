@@ -11,6 +11,10 @@ mod markdown;
 mod model;
 pub(crate) mod source;
 
+pub(crate) use model::CodeMap;
+#[cfg(test)]
+pub(crate) use model::Module;
+
 use std::fs;
 
 use crate::json::Json;
@@ -21,11 +25,16 @@ const MARKDOWN: &str = "docs/CODEMAP.md";
 /// The interactive view, relative to the workspace root (under `target/`: never committed).
 const HTML: &str = "target/codemap/index.html";
 
-pub fn run(check: bool) -> Result<()> {
-    let root = workspace_root();
+/// The map of the sources as they are now.
+pub(crate) fn read() -> Result<CodeMap> {
     let metadata = output("cargo", &["metadata", "--format-version", "1", "--no-deps"])?;
     let metadata = Json::parse(&metadata).map_err(|e| format!("cargo metadata: {e}"))?;
-    let map = model::build(&metadata, &root)?;
+    model::build(&metadata, &workspace_root())
+}
+
+pub fn run(check: bool) -> Result<()> {
+    let root = workspace_root();
+    let map = read()?;
     let markdown = markdown::render(&map);
     let path = root.join(MARKDOWN);
     if check {

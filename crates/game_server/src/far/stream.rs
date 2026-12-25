@@ -1,4 +1,4 @@
-//! One link's far view (ADR 0046 stage L5): [`TileStream`], the twin of the chunk stream's
+//! One link's far view (ADR 0046): [`TileStream`], the twin of the chunk stream's
 //! `ClientChunks`, pure state on the link entity.
 //!
 //! The client asks only for a radius (`SetFarView`, clamped to `0..=FAR_VIEW_MAX`, capped by

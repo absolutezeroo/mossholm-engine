@@ -1,4 +1,4 @@
-//! Roles and capability grants stored for a player (ADR 0031, step D5-5b): only what differs
+//! Roles and capability grants stored for a player (ADR 0031): only what differs
 //! from the server's default role (`player_role`, `player_capability`), every change audited
 //! (`permission_audit`), written in the tick's transaction ([`PermissionChange`] in
 //! [`TickBatch`](crate::TickBatch)) so a player's grants are confirmed like its other rows
@@ -18,7 +18,7 @@ pub const MAX_ROLE_LEN: usize = 32;
 /// Longest capability name stored (`player_capability.capability`).
 pub const MAX_CAPABILITY_LEN: usize = 64;
 /// Single grants one player may hold: a load reading more answers `Corrupt` (the database is
-/// untrusted input; the server never grants past it, step D5-5c).
+/// untrusted input; the server never grants past it).
 pub const MAX_GRANTS: usize = 256;
 
 /// Who made a change: a player, or the owner's console (a dedicated server's operator).

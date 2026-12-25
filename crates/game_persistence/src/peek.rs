@@ -1,4 +1,4 @@
-//! Reading one `world_meta` value of a world without opening it (step D5-5a2, ADR 0031): what
+//! Reading one `world_meta` value of a world without opening it (ADR 0031): what
 //! a world list shows (whether cheats were used). A [`WorldProbe`] opened, read once and
 //! closed: blocking (never in a system, INV-09, nor inside an async runtime), read-only, never
 //! creating the file, running no migration, leaving no file behind (see the probe's doc).

@@ -1,4 +1,4 @@
-//! Worldgen fragments (forests stage F7, `docs/specs/forests.md`): how a pack other than the
+//! Worldgen fragments (`docs/specs/forests.md`): how a pack other than the
 //! game pack adds biomes, feature programs, kinds and placements, and changes the land, its
 //! courses and its caves, without editing the game pack's `worldgen.ron`. A pack ships
 //! `worldgen/<name>.ron` files ([`WorldgenFragment`]); the server merges them into the game
@@ -41,7 +41,7 @@ pub use land::{CaveChanges, CourseChanges, LandPart};
 /// At most this many changes to the shape in one fragment.
 const MAX_SHAPE_CHANGES: usize = 64;
 
-/// One `worldgen/<name>.ron` file of a pack (forests stage F7). Every list may be left out.
+/// One `worldgen/<name>.ron` file of a pack. Every list may be left out.
 #[derive(Clone, PartialEq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorldgenFragment {

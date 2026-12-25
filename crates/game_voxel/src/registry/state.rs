@@ -1,4 +1,4 @@
-//! Block types and their states (step B1-2, ADR 0033): which block a state id belongs to, its
+//! Block types and their states (ADR 0033): which block a state id belongs to, its
 //! properties, its default state, and how to change one property, all from tables built once
 //! when the registry is (struct-of-arrays, no string comparison after load).
 //!
@@ -46,7 +46,7 @@ pub struct PropertyDef {
 
 /// One block type, as the content declares it: its name (`namespace:path`), its properties
 /// sorted by name, the value number of each in its default state, and how keys of older
-/// packs resolve to it (step B1-4): the block names it replaces (`aliases`) and removed
+/// packs resolve to it: the block names it replaces (`aliases`) and removed
 /// values mapped to current ones (`value_aliases`). The registry only keeps the aliases for
 /// the resolution (`game_content::assign_block_ids`); it never reads them.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
@@ -59,16 +59,16 @@ pub struct BlockTypeDef {
     /// The connection group (`namespace:name`) of the `connects` component, if any: blocks of
     /// one group connect to each other (connected blocks; their shapes come with B3).
     pub connects: Option<String>,
-    /// The block types it may stand on, if its `requires_support` names them (`on`, step
-    /// B3-5a), sorted and each once; empty: any block offering the needed area. Each names a
+    /// The block types it may stand on, if its `requires_support` names them (`on`), sorted and
+    /// each once; empty: any block offering the needed area. Each names a
     /// type of the registry, or, written `#ns:tag`, a block tag of the registry's table (ADR
     /// 0040), every member of which it may stand on.
     pub support_on: Vec<String>,
-    /// Each state's shapes (ADR 0034, step B3-1a), in state index order; empty for a type
+    /// Each state's shapes (ADR 0034), in state index order; empty for a type
     /// that declares none: its states keep the meaning of their flags
     /// ([`StateShapes::of_flags`]).
     pub shapes: Vec<StateShapes>,
-    /// Each state's corner variants (step B3-6a, the `corners` component), in state index
+    /// Each state's corner variants (the `corners` component), in state index
     /// order, [`Corner::ALL`]'s order within a state; empty for a type that forms none.
     pub corners: Vec<[CornerShapes; 4]>,
     /// Each state's connected variants (ADR 0034 amendment of 2026-12-19, the `connected`
@@ -79,7 +79,7 @@ pub struct BlockTypeDef {
     /// against a full block); meaningful with `connections` only.
     pub connects_full_faces: bool,
     /// Whether its connected variants are chosen by the cells below and above it (bit 0 below,
-    /// bit 1 above: a tapered stack, the `tapered` component, caves step C7) instead of
+    /// bit 1 above: a tapered stack, the `tapered` component) instead of
     /// its four sides; meaningful with `connections` only.
     pub connects_vertically: bool,
     /// The property an interact swings (ADR 0041, the `swing` component: a gate), by its index

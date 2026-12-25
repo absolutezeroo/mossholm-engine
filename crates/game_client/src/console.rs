@@ -1,4 +1,4 @@
-//! The in-game command console, client side (step D5-7a, ADR 0031): a one-line field to type
+//! The in-game command console, client side (ADR 0031): a one-line field to type
 //! a command, sent as `ClientIntent::Command` for the server to parse and check, and a log of
 //! the server's replies. The client checks nothing but the wire's bound: it sends an intent,
 //! the server decides (INV-01).
@@ -24,8 +24,8 @@
 //! - Enter sends the line once (a flag written at once, read in `PostUpdate` after Bevy applied
 //!   this frame's typing), clears the field and keeps the console open. A line over
 //!   `MAX_COMMAND_LINE_BYTES` once its `/` is removed is refused here with a log line. Up and
-//!   Down recall the lines sent ([`history`]). Tab completes the command's name (step D5-10,
-//!   [`complete`]) against the names the server says the player may run
+//!   Down recall the lines sent ([`history`]). Tab completes the command's name ([`complete`])
+//!   against the names the server says the player may run
 //!   (`WorldToClient::CommandNames`, forwarded as [`CommandNamesArrived`] into
 //!   [`KnownCommands`]): one match is written whole with a space, several are completed to
 //!   their common prefix and listed in the log; Tab always keeps the focus in the field.
@@ -106,7 +106,7 @@ pub struct CommandReplied {
     pub outcome: CommandOutcome,
 }
 
-/// A part of the server's list of the commands the player may run (step D5-10), forwarded
+/// A part of the server's list of the commands the player may run, forwarded
 /// by `net::world_sync`: `first` starts a new list.
 #[derive(Message, Clone, PartialEq, Eq, Debug)]
 pub struct CommandNamesArrived {
@@ -118,7 +118,7 @@ pub struct CommandNamesArrived {
 /// only helps typing; the server checks every command).
 const MAX_KNOWN_COMMANDS: usize = 1_024;
 
-/// The commands the server says the player may run, for completion (step D5-10). Reset with
+/// The commands the server says the player may run, for completion. Reset with
 /// the session.
 #[derive(Resource, Default, Debug)]
 pub(crate) struct KnownCommands {

@@ -73,7 +73,7 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
         .insert_resource(config.appearance_limits())
 }
 
-/// `server.ron`'s `admins` (step D5-5c2, ADR 0031 "Owner and bootstrap"): the **dedicated**
+/// `server.ron`'s `admins` (ADR 0031 "Owner and bootstrap"): the **dedicated**
 /// server's initial admins, on the rights the commands plugin inserted. Only players this
 /// world already gave a number to (below `rules.next_player`): a number belongs to a world,
 /// and one not given yet would make admin whoever joins next (after a world was reset, or
@@ -98,7 +98,7 @@ pub fn insert_initial_admins(app: &mut App, config: &ServerConfig, rules: WorldR
     }
 }
 
-/// `server.ron`'s `allow_flight` and `max_fly_speed` (step D5-5d, ADR 0026 folded into ADR
+/// `server.ron`'s `allow_flight` and `max_fly_speed` (ADR 0026 folded into ADR
 /// 0031's roles): the default role holds `mossholm.fly` when `flight.fly`, and its fly speed quota
 /// is `flight.max_fly_speed` (the roles above it inherit both unless they set their own). The
 /// roles are built again from the built-in definitions, on the rights the commands plugin
@@ -121,13 +121,13 @@ pub fn insert_default_role_flight(app: &mut App, flight: DefaultRoleFlight) {
     }
 }
 
-/// The opened world's own rules, from its `world.ron`: whether it allows cheats (ADR 0031,
-/// step D5-5a). Call after [`add_server_plugins`], in both binaries, before the app runs:
+/// The opened world's own rules, from its `world.ron`: whether it allows cheats (ADR 0031). Call
+/// after [`add_server_plugins`], in both binaries, before the app runs:
 /// without it the server grants no cheat command (fail closed). In a world without cheats
 /// nobody flies (flying is a cheat, `mossholm.fly`), the owner included and whatever
 /// `allow_flight` says (one `warn` when the default role holds `mossholm.fly`).
 ///
-/// Also whether a cheat was ever used here (step D5-5a2, [`CheatMark`]): a world already
+/// Also whether a cheat was ever used here ([`CheatMark`]): a world already
 /// marked is not marked again.
 pub fn insert_world_rules(app: &mut App, rules: WorldRules) {
     let world = app.world_mut();
@@ -153,7 +153,7 @@ pub fn insert_world_rules(app: &mut App, rules: WorldRules) {
     }
 }
 
-/// The packs to load for `config`'s world (ADR 0039 step E2c, ADR 0072): `game_pack` and
+/// The packs to load for `config`'s world (ADR 0039, ADR 0072): `game_pack` and
 /// `packs` when the configuration sets them (a world made with others is then refused, naming
 /// both), else the world's own when it exists, else no add-on pack and the only game pack of the
 /// content folder. A `world.ron` this build cannot read (made before the split, another format)
@@ -309,7 +309,7 @@ pub fn load_content(
     let text = read(&path)?;
     let settings = game_content::load_worldgen(&text, &loaded.registry)
         .with_context(|| format!("loading {}", path.display()))?;
-    // Forests stage F7: each loaded pack's `worldgen/` fragments, in load order, merged into
+    // Each loaded pack's `worldgen/` fragments, in load order, merged into
     // the game pack's settings (validated whole) for a new world.
     let mut fragments = Vec::new();
     for manifest in &loaded.manifests {
@@ -430,6 +430,15 @@ fn folder_entries(dir: &Path) -> anyhow::Result<Vec<(String, bool)>> {
         .collect()
 }
 
+/// The tokens a person gave for what a world does not do unasked as it starts.
+#[derive(Clone, Copy, Default, Debug)]
+pub struct StartConsents<'a> {
+    /// To generating again its unreadable chunks around the spawn point (`world/spawn_repair.rs`).
+    pub regenerate: Option<&'a ConsentToken>,
+    /// To going on with the land of this build's generator (`world/new_land.rs`).
+    pub new_land: Option<&'a ConsentToken>,
+}
+
 /// Builds the world generator of the opened world (the seed and settings of its `world.ron`,
 /// never the configuration's, and the world's own block ids), places the spawn point and
 /// makes the spawn area ready (see [`ServerWorld::open`]: each chunk loaded from the world
@@ -440,17 +449,24 @@ fn folder_entries(dir: &Path) -> anyhow::Result<Vec<(String, bool)>> {
 ///
 /// Saved chunks of the spawn area that cannot be read stop the start, unless `regenerate` is
 /// the consent token of exactly those chunks: the world is then backed up and they are
-/// generated again (`world/spawn_repair.rs`).
+/// generated again (`world/spawn_repair.rs`). So does a land another version of the generator made,
+/// unless `new_land` is its token (`world/new_land.rs`).
 pub fn generate_world(
     config: &ServerConfig,
     world: &mut LoadedWorld,
-    regenerate: Option<&ConsentToken>,
+    consents: StartConsents<'_>,
 ) -> anyhow::Result<ServerWorld> {
+    let StartConsents {
+        regenerate,
+        new_land,
+    } = consents;
+    crate::world::accept_new_land(world, new_land)?;
     let (seed, radius) = (world.meta.seed, config.spawn_pregen_radius.value);
     let started = Instant::now();
     let (mut generator, mut tiles) = generators(config, world)?;
     let saved = crate::world::SavedBlocks::of(Arc::new(world.registry.clone()))
         .judging_generated(content_changed(&world.report))
+        .distrusting_fluid(fluid_may_flow(&world.report))
         .with_rules(world.content_rules.clone());
     let opened = match ServerWorld::open(generator, radius, &world.loads.0, &saved) {
         Err(SpawnAreaError::Unreadable { chunks }) => {
@@ -473,7 +489,7 @@ pub fn generate_world(
     info!(
         worldgen_version = world.worldgen.version,
         spawn_pregen_radius = radius,
-        worldgen_algorithm = world.meta.worldgen_algorithm,
+        worldgen_algorithm = world.report.land_version,
         chunks = spawn.messages.0.len(),
         elapsed_ms = started.elapsed().as_millis(),
         loaded = spawn.on_disk.len(),
@@ -508,6 +524,13 @@ fn content_changed(report: &crate::world::DatabaseReport) -> bool {
     !report.content_as_made
 }
 
+/// Whether the fluid the generator lays may have something to do (ADR 0047, amendment of
+/// 2026-12-25): it was laid by other rules, or two versions of the generator made the land, and
+/// where they meet neither knew the other.
+fn fluid_may_flow(report: &crate::world::DatabaseReport) -> bool {
+    !report.fluid_as_made || report.land_version != report.made_by
+}
+
 /// The content's rules on the world's ids, which only the server reads: what each chunk that arrives
 /// is judged with, and what the changes of the frames follow. In both binaries, after
 /// [`insert_world_registry`] and [`follow_content_change`] (what that says of the generated chunks is
@@ -519,7 +542,7 @@ pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
     let mut distrusts = false;
     if let Some(mut blocks) = world.get_resource_mut::<crate::world::WorldBlocks>() {
         blocks.0 = blocks.0.clone().with_rules(Arc::clone(&rules));
-        distrusts = blocks.0.judges_generated();
+        distrusts = blocks.0.distrusts_fluid();
     }
     world
         .get_resource_or_init::<crate::edit::BlockUpdates>()
@@ -528,13 +551,18 @@ pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
 
 /// After [`insert_world_registry`], in both binaries: when the world's content changed since
 /// it was made, the chunks generated this run have their interiors judged too (ADR 0038: a pack
-/// may have narrowed a rule the generator's blocks follow).
+/// may have narrowed a rule the generator's blocks follow), and their fluid looked at when what it
+/// rests on changed (ADR 0047).
 pub fn follow_content_change(app: &mut App, report: &crate::world::DatabaseReport) {
     if let Some(mut blocks) = app
         .world_mut()
         .get_resource_mut::<crate::world::WorldBlocks>()
     {
-        blocks.0 = blocks.0.clone().judging_generated(content_changed(report));
+        blocks.0 = blocks
+            .0
+            .clone()
+            .judging_generated(content_changed(report))
+            .distrusting_fluid(fluid_may_flow(report));
     }
 }
 
@@ -627,7 +655,7 @@ mod tests {
         assert_eq!(registry, embedded);
     }
 
-    /// The engine pack and a game pack side by side, as ADR 0039's step E3 lays them out: the
+    /// The engine pack and a game pack side by side, as ADR 0039 lays them out: the
     /// game's blocks under its own namespace, its `worldgen.ron` naming them, air from the
     /// engine pack; a stray file or a second game in the folder stops the start.
     #[test]
@@ -729,7 +757,7 @@ mod tests {
             error.contains("several loaded packs are games, choose one: creative, stone_age"),
             "{error}"
         );
-        // A world names its game (step E2c): only that game and the engine pack load, the
+        // A world names its game: only that game and the engine pack load, the
         // other game is never read (its folder has no blocks/ nor worldgen.ron here).
         let (registry, worldgen) = load_content(content, &game("stone_age")).unwrap();
         assert_eq!(worldgen.pack, "stone_age");
@@ -744,7 +772,7 @@ mod tests {
             error.contains("game pack `absent` is not installed"),
             "{error}"
         );
-        // Audit A83: every bad manifest of the folder is named. Failed before: the first alone.
+        // Every bad manifest of the folder is named. Failed before: the first alone.
         std::fs::write(content.join("creative/pack.ron"), "(id: 3)").unwrap();
         std::fs::create_dir_all(content.join("other")).unwrap();
         std::fs::write(content.join("other/pack.ron"), "").unwrap();
@@ -758,7 +786,7 @@ mod tests {
         }
     }
 
-    /// ADR 0039 step E2c and ADR 0072: a configured `game_pack` wins over the world's own (the
+    /// ADR 0039 and ADR 0072: a configured `game_pack` wins over the world's own (the
     /// world is then refused, naming both: `world::folder`'s `a_world_of_another_game_is_refused`),
     /// as configured `packs` do; unset, the world's game and add-on packs; no world, none (the
     /// only game pack); a world this build cannot read says why before any content is loaded.

@@ -1,4 +1,4 @@
-//! Cave pools (ADR 0047, step W10a): still fluid lying in the caves, from
+//! Cave pools (ADR 0047): still fluid lying in the caves, from
 //! `caves.pools` (`game_content::CavePools`).
 //!
 //! **A pool is a shape, not a cave.** Each height of a family has a 2D noise: where it is above

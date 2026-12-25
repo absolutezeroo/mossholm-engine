@@ -289,7 +289,7 @@ fn escape_in_a_field_only_leaves_the_field() {
 }
 
 /// The question about the display is over the options: Escape gives it the safe answer, and the
-/// options stay. Failed before (audit A75): they closed under a question still asked.
+/// options stay. Failed before: they closed under a question still asked.
 #[test]
 fn escape_answers_the_display_question_and_leaves_the_options_open() {
     let mode = SettingKey::new("video", "display_mode");
@@ -547,7 +547,7 @@ fn the_far_view_is_asked_on_release_and_the_servers_grant_is_said() {
     assert!(!says(&mut app, Some(32)));
 }
 
-/// Audit CLIENT-01: the row says that the game sees less far than what it shows.
+/// The row says that the game sees less far than what it shows.
 #[test]
 fn a_view_distance_lowered_for_the_video_memory_is_said() {
     use crate::net::view_distance::ViewLimit;

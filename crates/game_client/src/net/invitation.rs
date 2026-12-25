@@ -1,4 +1,4 @@
-//! Joining a world opened to LAN (step LAN-2c, ADR 0018 amendment of 2026-12-12): the guest
+//! Joining a world opened to LAN (ADR 0018 amendment of 2026-12-12): the guest
 //! types the host's address and access code; [`request_token`] asks the host's token service
 //! (TCP, the same port number as the world's UDP one) for a connect token naming this
 //! device ([`device_id`]), which the client then presents over UDP. Blocking I/O, bounded in

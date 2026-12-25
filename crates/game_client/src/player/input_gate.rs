@@ -1,4 +1,4 @@
-//! Whether the player's controls read the keyboard and the mouse (step M0-8, ADR 0028):
+//! Whether the player's controls read the keyboard and the mouse (ADR 0028):
 //! [`player_controls_active`], the run condition of every system that reads them for the
 //! player (movement, jump and fly toggle, fly speed wheel, mouse look and zoom, cursor grab,
 //! aiming, editing, block bar). They are off while:

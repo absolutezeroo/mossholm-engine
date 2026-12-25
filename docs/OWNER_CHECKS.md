@@ -1,0 +1,58 @@
+# What waits for the owner's eyes
+
+One session, in order, about 45 minutes, then a reading of ten. Every line is built and its tests pass: only a look can say
+whether it is right. Say "ok" or what is wrong, by number; the line then leaves this file, and what is
+wrong becomes work. A step whose result must be seen is added here, and nowhere else.
+
+## A new world (15 minutes)
+
+1. **Title.** The version text; the Language and Anti-aliasing rows of the options.
+2. **New world.** The choice of the game and of its packs; then the world in the list.
+3. **Land.** Walk or fly over plains, forests, mountains and a cherry grove: size of the biomes, how
+   thick the forests are, the shape of the trees and their leaves.
+4. **Water.** A river, a fall, the sea's edge. Dig a bank: the water flows. Pour and drain it with
+   `/pour` and `/drain`.
+5. **Caves.** Go down an entrance: size of the rooms, stalactites and stalagmites, cave biomes.
+6. **Far view.** Turn it up and fly fast: no hole, no seam that jumps out.
+
+## Blocks (15 minutes)
+
+7. **Mining.** Hold the button and go from block to block; with and without the right tool; the
+   cracks.
+8. **Shapes.** Slabs, stairs and their corners, fences, doors, lanterns: where they are placed, what
+   the crosshair takes, how they are lit.
+9. **What moves by itself.** Fell a tree; let sand fall; push blocks with a piston; press a button
+   and a plate; leave bare soil beside grass.
+10. **Leave and come back.** Quit the world near those blocks and open it again: nothing lost, nothing
+    stuck.
+11. **Light.** Coloured lamps, a torch in hand, a deep hole at noon.
+
+## The player (10 minutes)
+
+12. **Character.** Its look from every side, its face and hair, in the hand and in third person.
+    Its arms and legs bend in one piece at the elbow and the knee.
+13. **Movement.** Steps, climbing, slippery and bouncing blocks; `/body` with another body, then an
+    edited one. In third person (ADR 0074): mine while walking; look around standing, then walk back and
+    sideways; start, stop and turn; walk, sprint and sneak, the feet hold the ground; fall from high; climb
+    a ladder; fly.
+14. **Items.** `/give` a tool; leave and come back.
+15. **Two players.** Open to LAN and join from another machine: the other player's motion is smooth.
+
+## Stopping (5 minutes)
+
+16. **A clean stop.** Each must log "stop requested", "world saved", "world closed": Ctrl+C and closing
+    the terminal, on `game_server` and on `game`; `kill -TERM` on the server; and a client joined to a
+    stopped server is told at once. On Windows also: the console's X, and "End task".
+
+## References changed by an agent (10 minutes, on GitHub or in the editor)
+
+A test compares the game with these stored results; an agent changed them on purpose, and only the owner
+may say that the change was wanted (`git log -p <file>` shows each with its reason).
+
+17. **The land**: the hashes in `crates/game_worldgen/tests/generate.rs` and in
+    `crates/game_voxel/tests/far_golden.rs`. Checks 3 to 6 above are what they stand for: if the land
+    is right to your eye, they are.
+18. **The formats**: `pins.txt` (the wire's and the saves' bytes) and `shipped_states.txt` (the
+    names of the block states). A change there comes with a new version number beside it.
+19. **The load test's scenario key** in `crates/game_bots/src/scenario.rs`: it changes when the bots do
+    something else, so that old and new runs are not compared.

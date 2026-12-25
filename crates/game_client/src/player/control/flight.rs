@@ -38,7 +38,7 @@ impl FlyToggle {
         }
     }
 
-    /// The local player appeared already flying (step S4c-8: it was saved flying and the
+    /// The local player appeared already flying (it was saved flying and the
     /// server restored it): the toggle starts on, so the client keeps sending the fly bit
     /// instead of dropping it, and the player does not fall.
     pub fn seed(&mut self, flying: bool) {
@@ -54,7 +54,7 @@ impl FlyToggle {
     }
 }
 
-/// The local "wants to noclip" toggle (ADR 0031, step D5-8b), sent as `MoveInput::NOCLIP` in
+/// The local "wants to noclip" toggle (ADR 0031), sent as `MoveInput::NOCLIP` in
 /// `MoveInput::modes` at every tick while on. Set by the server's answer to this client's
 /// `/noclip` (`mossholm.noclip.on` or `mossholm.noclip.off`, [`follow_noclip_replies`]): no key yet (a
 /// later decision, the keys near the movement ones are taken). Only a wish, like the fly
@@ -180,8 +180,8 @@ pub(super) fn toggle_fly(
     }
 }
 
-/// When the local player appears, the fly toggle takes its replicated flying mode (step
-/// S4c-8): a player the server restored flying keeps flying, one that was not starts with the
+/// When the local player appears, the fly toggle takes its replicated flying mode: a player the
+/// server restored flying keeps flying, one that was not starts with the
 /// toggle off (also after a reconnection that ended a flight).
 pub(super) fn seed_fly_toggle(
     players: Query<'_, '_, &MoveState, Added<LocalPlayer>>,
@@ -194,8 +194,8 @@ pub(super) fn seed_fly_toggle(
     }
 }
 
-/// The server's answer to this client's `/noclip` turns the noclip toggle (ADR 0031, step
-/// D5-8b): `mossholm.noclip.on` also turns flight on (noclip works only while flying),
+/// The server's answer to this client's `/noclip` turns the noclip toggle (ADR 0031):
+/// `mossholm.noclip.on` also turns flight on (noclip works only while flying),
 /// `mossholm.noclip.off` leaves flight as it is. Only a `Done` answer counts (a refusal changes
 /// nothing); replies only ever answer this client's own commands.
 pub(crate) fn follow_noclip_replies(

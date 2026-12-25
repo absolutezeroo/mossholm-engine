@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// Step B3-5a: a type may name the blocks it stands on (a flower on dirt); the list is sorted,
+/// A type may name the blocks it stands on (a flower on dirt); the list is sorted,
 /// each name once and each a type of the registry, and a placeholder below still holds it.
 #[test]
 fn the_blocks_a_type_stands_on_are_checked_and_resolved() {
@@ -120,7 +120,7 @@ fn tagged(count: usize, extra_tag: bool) -> Result<BlockRegistry, RegistryError>
     BlockRegistry::with_types_and_tags(defs, types, tags)
 }
 
-/// ADR 0040, security review of step T3: a tag named by every type is kept once and read by
+/// ADR 0040: a tag named by every type is kept once and read by
 /// index, never copied into each type (a hostile snapshot of 65,536 types naming a tag of
 /// 65,536 members would otherwise cost gigabytes); membership still answers through it.
 #[test]

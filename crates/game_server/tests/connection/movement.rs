@@ -84,7 +84,7 @@ fn fly_bit_with_the_capability_flies_on_the_server() {
     assert_eq!((pos.0.x, pos.0.z), (spawn.x, spawn.z), "straight up");
 }
 
-/// ADR 0031 (step D5-8b): the owner of a world that allows cheats holds `mossholm.noclip` and
+/// ADR 0031: the owner of a world that allows cheats holds `mossholm.noclip` and
 /// flies down through the ground on the server; a player that may fly but not noclip, sending
 /// the same input (the noclip bit included), lands on it.
 #[test]
@@ -124,7 +124,7 @@ fn noclip_goes_through_the_ground_on_the_server_with_its_capability_only() {
     }
 }
 
-/// ADR 0031 (step D5-8b, trap 2 of the research): the owner noclips down into the ground,
+/// ADR 0031 (trap 2 of the research): the owner noclips down into the ground,
 /// then loses noclip (its link's rights replaced by a guest's, as a `/role` would): the server
 /// moves it out of the blocks at once, and it never ends a tick inside them again while it
 /// flies on with the same input.
@@ -179,7 +179,7 @@ fn a_noclipper_losing_noclip_underground_is_moved_out_on_the_server() {
     assert!(!abilities.noclip && !state.noclipping());
 }
 
-/// ADR 0026, integrated server, steps S4c-4 and D5-5d: the link marked [`HostLink`] only,
+/// ADR 0026, integrated server: the link marked [`HostLink`] only,
 /// resolved to the `local_host` identity, is the owner, which holds `mossholm.fly` at every speed
 /// level without `allow_flight`, in a world that allows cheats only (flying is one). The test
 /// client's netcode id is 1, what the host used to be recognised by: without the marker it is

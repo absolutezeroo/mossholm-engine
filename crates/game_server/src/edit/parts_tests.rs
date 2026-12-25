@@ -292,7 +292,7 @@ fn the_bounds_count_every_chunk_of_an_edit() {
     assert!(server.asked(place, 2).is_ok());
 }
 
-/// A chunk of any part that could not be told: refused before anything changes (audit F02-A).
+/// A chunk of any part that could not be told: refused before anything changes.
 #[test]
 fn an_edit_is_refused_when_the_chunk_of_a_part_is_not_cached() {
     let mut server = Server::new();

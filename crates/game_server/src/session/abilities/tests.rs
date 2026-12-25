@@ -1,6 +1,6 @@
-//! Movement abilities from rights (step D5-5d): flight with `mossholm.fly` only, at the rights'
+//! Movement abilities from rights: flight with `mossholm.fly` only, at the rights'
 //! quota, never where the world forbids cheats; and the system that keeps them in step with
-//! the rights of changed links only; noclip with `mossholm.noclip` (step D5-8b), and the rescue of
+//! the rights of changed links only; noclip with `mossholm.noclip`, and the rescue of
 //! a player that loses it inside blocks.
 
 use bevy::prelude::*;

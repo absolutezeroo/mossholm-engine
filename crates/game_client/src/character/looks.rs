@@ -1,4 +1,4 @@
-//! Players' looks on this client (ADR 0043 and its amendment of 2026-12-21, step CH4d).
+//! Players' looks on this client (ADR 0043 and its amendment of 2026-12-21).
 //!
 //! - What this player declares: the game's defaults with the `appearance` section of
 //!   `client.ron` over them ([`AppearanceSettings`], today's stand-in for an account's profile),
@@ -113,8 +113,7 @@ impl Rule<BTreeMap<String, u8>> for ColorChoices {
 /// The game's defaults with `settings` over them: what this player declares, within the wire's
 /// caps. The categories this game knows come first (the settings' choices, then the defaults
 /// of those they leave), then the ones it lacks in the room left (a look made for another game
-/// keeps them for a server whose pack has them, but never crowds out this game's own: audit V5
-/// §2). The shape's body is not declared: no look chooses it, every server puts its own.
+/// keeps them for a server whose pack has them, but never crowds out this game's own). The shape's body is not declared: no look chooses it, every server puts its own.
 /// The settings themselves are never rewritten.
 #[must_use]
 pub fn declared_look(

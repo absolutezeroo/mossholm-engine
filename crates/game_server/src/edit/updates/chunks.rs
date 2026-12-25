@@ -42,8 +42,8 @@ pub(crate) struct ArrivesIn<'a> {
 }
 
 impl BlockUpdates {
-    /// From now on they follow `rules`. `distrusts_generated`: the content changed since the world
-    /// was made, so what the generator writes may flow.
+    /// From now on they follow `rules`. `distrusts_generated`: what the generator writes may
+    /// flow (`SavedBlocks::distrusting_fluid`).
     pub(crate) fn follow(&mut self, rules: &ContentRules, distrusts_generated: bool) {
         let ContentRules {
             // A resource of its own: nothing of a collapse waits for a later tick.

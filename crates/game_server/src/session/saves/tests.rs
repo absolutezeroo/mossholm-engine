@@ -190,7 +190,7 @@ fn an_odd_phase_is_saved_when_ticks_advance_by_two() {
     assert_eq!(pending(&app), [(1, 5)]);
 }
 
-/// Step D5-8c: a save carries the movement modes in effect (`MoveState`), flying and
+/// A save carries the movement modes in effect (`MoveState`), flying and
 /// noclipping, never the input's wishes.
 #[test]
 fn a_snapshot_carries_the_modes_in_effect() {

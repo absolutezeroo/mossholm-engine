@@ -12,7 +12,7 @@ use crate::streaming::{
 use crate::world::WorldLimits;
 
 /// The integrated server makes room for its host and `max_lan_guests`, never past
-/// `max_players`, which sizes the load queue (step M0-3a).
+/// `max_players`, which sizes the load queue.
 #[test]
 fn the_integrated_capacity_is_the_host_and_its_guests_within_max_players() {
     let config = |file: &str| load(Some(file), &[]).unwrap().config;

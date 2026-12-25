@@ -67,7 +67,7 @@ pub(super) const RULES: &[Rule] = &[
         excludes_because: "they read an upright block's sides or its half, which a block laid on \
                            its back does not have",
     },
-    // Step B3-2b and the review of M6 (ADR 0036 amendment).
+    // ADR 0036 amendment.
     Rule {
         subject: "half_cell",
         needs: &[Need {
@@ -110,7 +110,6 @@ pub(super) const RULES: &[Rule] = &[
         excludes: &[],
         excludes_because: "",
     },
-    // Step B3-6a.
     Rule {
         subject: "corners",
         needs: &[Need {
@@ -156,7 +155,6 @@ pub(super) const RULES: &[Rule] = &[
         excludes: &["corners", "shape", "orientable", "half", "half_cell"],
         excludes_because: "its shape is its post and arms",
     },
-    // Caves step C7.
     Rule {
         subject: "tapered",
         needs: &[
@@ -191,7 +189,7 @@ pub(super) const RULES: &[Rule] = &[
         excludes: &[],
         excludes_because: "",
     },
-    // Forests stage B2 (ADR 0034 amendment of 2026-12-21) and ADR 0045: what holds it up is
+    // ADR 0034 (amendment of 2026-12-21) and ADR 0045: what holds it up is
     // its link to the ground, never a cell's support.
     Rule {
         subject: "branching",
@@ -269,7 +267,7 @@ pub(super) const RULES: &[Rule] = &[
         excludes_because: "a block that comes down whole has one answer to a lost hold, and a \
                            cell of its own",
     },
-    // ADR 0047 (step W7): a fluid entering a cell shares it or washes its block away.
+    // ADR 0047: a fluid entering a cell shares it or washes its block away.
     Rule {
         subject: "floodable",
         needs: &[],

@@ -1,4 +1,4 @@
-//! What a chunk's cells keep of the processes time takes them through (ADR 0053, step K16; migration
+//! What a chunk's cells keep of the processes time takes them through (ADR 0053; migration
 //! `20261223120000_timed_cells`): one row a cell ([`TimedRecord`]), and since when a chunk with such
 //! cells has been out of the loaded world. Written by a tick ([`TimedWrite`] and [`TimedRelease`] in
 //! [`crate::TickBatch`]), read with their chunk ([`crate::StoredChunk::timed`]).

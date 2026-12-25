@@ -1,6 +1,6 @@
 //! What a command looks like: its name, the capability that lets one run it, and its
 //! arguments, from a small closed set of kinds ([`ArgKind`]). The same data will build
-//! `/help`, the completion list sent to clients (step D5-10), and what a Wasm mod registers.
+//! `/help`, the completion list sent to clients, and what a Wasm mod registers.
 
 use std::collections::BTreeMap;
 

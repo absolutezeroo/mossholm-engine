@@ -1,4 +1,4 @@
-//! The leaving screen (step M0-7): while `AppState::Leaving` lasts, an opaque screen says
+//! The leaving screen: while `AppState::Leaving` lasts, an opaque screen says
 //! "Saving world..." when the session left work behind (`LeavingWork`: the `game` binary's
 //! integrated server saving and closing its world), else "Leaving...". The client waits there
 //! without freezing (ADR 0028: the server thread is polled, never joined on the main thread);

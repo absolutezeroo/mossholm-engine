@@ -1,6 +1,6 @@
 //! The console's text, pure: the line typed made ready to send ([`prepare_line`]), and the
 //! server's replies turned into log lines ([`outcome_lines`]). Which text says a reply, and the
-//! cut around a failing part, are `game_protocol`'s ([`MarkedLine`]; step D5-6: the dedicated
+//! cut around a failing part, are `game_protocol`'s ([`MarkedLine`]: the dedicated
 //! server's operator console answers alike), its words the player's ([`Texts`]).
 //!
 //! Every byte range the server sends is sliced with `str::get` (never indexed): it comes from

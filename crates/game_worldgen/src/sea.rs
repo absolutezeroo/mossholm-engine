@@ -1,4 +1,4 @@
-//! The sea (ADR 0047, step W4): with a `sea` in the settings, every cell of **terrain
+//! The sea (ADR 0047): with a `sea` in the settings, every cell of **terrain
 //! air** at or below `sea_level` holds a source of its fluid, in the chunk's fluid layer beside
 //! its blocks.
 //!
@@ -13,7 +13,7 @@
 //! Everything that asks how high fluid stands asks the block column (`Column::level`): its shore,
 //! its features, its caves, its far view, the spawn. It is the sea level, or a course's own.
 //!
-//! **Courses** (`crate::courses`, step R3) hold the sea's fluid, or their own, at their own levels.
+//! **Courses** (`crate::courses`) hold the sea's fluid, or their own, at their own levels.
 //! One of another fluid ends one column before the sea (`column::Held`). Where one
 //! steps down, what flows there is written with it, exactly as the server's flow would leave it
 //! (`courses::settle`): that too is still.

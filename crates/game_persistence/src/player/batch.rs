@@ -1,5 +1,5 @@
-//! What one server tick saves of its players (the player part of `crate::TickBatch`, step
-//! S4c-2; ADR 0006 amendment "player persistence design"): new players, joins and saves.
+//! What one server tick saves of its players (the player part of `crate::TickBatch`; ADR 0006
+//! amendment "player persistence design"): new players, joins and saves.
 
 use game_protocol::PlayerId;
 

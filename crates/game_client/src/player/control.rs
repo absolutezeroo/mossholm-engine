@@ -85,7 +85,7 @@ pub fn plugin(app: &mut App) {
                 (select_block, edit_from_mouse.pipe(predict_edit))
                     // A block picked in the frame of the click is the one placed.
                     .chain()
-                    // Not before the handshake installs the registry (step N8-5).
+                    // Not before the handshake installs the registry.
                     .run_if(resource_exists::<Blocks>)
                     .before(camera::grab_cursor),
                 latch_jump,

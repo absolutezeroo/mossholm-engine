@@ -47,7 +47,7 @@ const WORLDS_DIR: &str = "worlds";
 const WORLD_LOCK: &str = "world.lock";
 
 /// The player's data folder, `dirs::data_dir()` + `mossholm` (Windows `%APPDATA%\mossholm`): the
-/// `game` binary keeps the single-player worlds in its `worlds` folder (step M0-6). `None` without
+/// `game` binary keeps the single-player worlds in its `worlds` folder. `None` without
 /// a home folder.
 pub fn data_dir() -> Option<PathBuf> {
     dirs::data_dir().map(|dir| in_folder(&dir))

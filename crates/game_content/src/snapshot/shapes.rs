@@ -34,7 +34,7 @@ impl ReadTables {
         for (slot, reference) in support.iter_mut().zip(set.support) {
             *slot = self.support(reference)?;
         }
-        // Step B3-5a: the needed face (0: none) and area; an area naming nothing is not
+        // The needed face (0: none) and area; an area naming nothing is not
         // canonical (the registry drops it), which the re-encoding check refuses.
         let needs = match set.needs.checked_sub(1) {
             None => None,
@@ -54,7 +54,7 @@ impl ReadTables {
         })
     }
 
-    /// A state's corner variants from their shapes' indexes (step B3-6a), each checked for
+    /// A state's corner variants from their shapes' indexes, each checked for
     /// its role.
     pub(super) fn corner_shapes(
         &self,

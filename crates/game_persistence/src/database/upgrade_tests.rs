@@ -1,4 +1,4 @@
-//! Worlds of every older schema (audit A55): each opens with all it held, whole and killed at each
+//! Worlds of every older schema: each opens with all it held, whole and killed at each
 //! commit of its opening; the committed migrations never change.
 //!
 //! No world made by an old build is kept: [`old_world`] applies the committed migrations up to a

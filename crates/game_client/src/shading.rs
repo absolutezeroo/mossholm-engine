@@ -8,7 +8,7 @@
 //!
 //! - [`lighting`]: the shared function and its [`ShadingLook`] uniform, built from
 //!   [`ShadingSettings`], written into every lit material;
-//! - [`held_light`]: the local player's held light (ADR 0042 step L6);
+//! - [`held_light`]: the local player's held light (ADR 0042);
 //! - [`fog`]: the distance fog fitted to the view distance the server grants.
 //!
 //! Windowed app only ([`build_app`](crate::build_app)).

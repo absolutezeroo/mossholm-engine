@@ -15,7 +15,7 @@ use crate::{WorldGenError, block_id};
 pub struct Biome(pub u8);
 
 /// Climate point of a biome, `(temperature, humidity, erosion)`, and its box's half widths
-/// (forests stage F7; zero: the point alone). Continentalness only shapes the height.
+/// (zero: the point alone). Continentalness only shapes the height.
 #[derive(Clone, Copy, Debug)]
 struct Point {
     biome: Biome,
@@ -170,7 +170,7 @@ mod tests {
         boxes.iter().enumerate().map(point).collect()
     }
 
-    /// Forests stage F7: a biome's box takes every climate inside it, even one nearer another
+    /// A biome's box takes every climate inside it, even one nearer another
     /// biome's point, and outside it counts from its side.
     #[test]
     fn a_biome_box_takes_its_whole_region() {

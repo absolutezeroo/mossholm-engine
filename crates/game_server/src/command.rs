@@ -1,4 +1,4 @@
-//! Commands (step D5-1, ADR 0031): the pure core, without Bevy or network. A command line is
+//! Commands (ADR 0031): the pure core, without Bevy or network. A command line is
 //! cut into tokens with their byte spans ([`tokenize`]), matched against the
 //! [`CommandSpec`]s of a [`CommandSpecs`] registry, and parsed into a [`ParsedCommand`] or a
 //! [`CommandError`] naming the failing span. A command the issuer may not run is reported
@@ -41,7 +41,7 @@ pub struct CommandError {
 }
 
 /// The kinds of failure: the server's own type, mapped to `game_protocol::CommandFailure` (the
-/// wire's, append only) when the reply is built (step D5-4).
+/// wire's, append only) when the reply is built.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CommandErrorKind {
     /// Longer than the server's limit, in bytes.

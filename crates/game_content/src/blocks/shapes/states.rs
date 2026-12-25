@@ -159,7 +159,7 @@ pub(super) fn state_shapes(
     } else {
         0
     };
-    // Step B3-5a: what it needs to stand, its local side and area turned like its shapes.
+    // What it needs to stand, its local side and area turned like its shapes.
     let needs = match requires {
         None => None,
         Some((side, area)) => {
@@ -184,7 +184,7 @@ pub(super) fn state_shapes(
     })
 }
 
-/// A branching state's own shapes (forests stage B2, ADR 0034 amendment of 2026-12-21): its
+/// A branching state's own shapes (ADR 0034 amendment of 2026-12-21): its
 /// core alone, what a reader that knows no neighbour sees, every arm being derived when read
 /// (`BlockRegistry::variant_at`). It collides from `solid_from` on, offers what its collision
 /// covers on each face (only radius 8 reaches one) and, when `opaque`, hides the faces its

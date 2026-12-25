@@ -35,7 +35,7 @@ pub use state_key::{MAX_PROPERTIES, StateKey, StateKeyError};
 pub const AIR_NAME: &str = "mossholm:air";
 
 /// Names the air row (id 0) of a world created before the base pack was renamed from `core`
-/// to `mossholm` (step B1-4b) keeps: rows are never rewritten, so such a world still has it at
+/// to `mossholm` keeps: rows are never rewritten, so such a world still has it at
 /// id 0, and its registry (and the snapshot sent to its clients) starts with it.
 pub const LEGACY_AIR_NAMES: &[&str] = &["core:air"];
 
@@ -78,7 +78,7 @@ impl BlockFlags {
     /// opaque. Fluid states live in a chunk's fluid layer, never in its block layers.
     pub const LIQUID: Self = Self(1 << 5);
     /// A placed block may take its cell (a thin cover, a low cross block): the `replaceable`
-    /// component (ADR 0033, step B1-6b).
+    /// component (ADR 0033).
     pub const REPLACEABLE: Self = Self(1 << 6);
     /// Drawn in the cutout bucket (ADR 0022 stage D, amendment of 2026-12-20: leaves): its
     /// texture's transparent texels are holes. Never with `OPAQUE` (`game_content` refuses it).
@@ -181,9 +181,9 @@ pub struct BlockRegistry {
     names: Vec<String>,
     flags: Vec<BlockFlags>,
     colors: Vec<[u8; 3]>,
-    /// Key → id, for [`BlockRegistry::id_of`] (step B1-1: a linear scan before).
+    /// Key → id, for [`BlockRegistry::id_of`] (a linear scan before).
     index: BTreeMap<String, BlockId>,
-    /// Block types (step B1-2), empty in an untyped registry ([`BlockRegistry::new`]).
+    /// Block types, empty in an untyped registry ([`BlockRegistry::new`]).
     types: Vec<TypeEntry>,
     /// Type name → type.
     type_index: BTreeMap<String, BlockType>,
@@ -195,7 +195,7 @@ pub struct BlockRegistry {
     /// Per id: the face its block faces ([`BlockRegistry::front_face`]). Empty in an untyped
     /// registry.
     front_of: Vec<Option<Face>>,
-    /// Every state's shapes, deduplicated (ADR 0034, step B3-1a).
+    /// Every state's shapes, deduplicated (ADR 0034).
     shape_tables: ShapeTables,
     /// Per id: its set in `shape_tables`.
     shape_set_of: Vec<u16>,
@@ -254,7 +254,7 @@ impl BlockRegistry {
     }
 
     /// The canonical key of the state `id` names (`ns:path[a=x,b=y]`), whatever key its row
-    /// stores (an alias, or a bare name resolved to a default: step B1-4); `None` as for
+    /// stores (an alias, or a bare name resolved to a default); `None` as for
     /// [`BlockRegistry::block_type`].
     pub fn state_key(&self, id: BlockId) -> Option<String> {
         let state = self.state_ref(id)?;
@@ -275,8 +275,8 @@ impl BlockRegistry {
     }
 
     /// The canonical key of the state `name` names here: a row's key (its state, whatever key
-    /// it stores), else a type's name (its default state). `None` when it names neither (step
-    /// B1-4b: comparing a world's stored settings with a renamed pack's).
+    /// it stores), else a type's name (its default state). `None` when it names neither (comparing
+    /// a world's stored settings with a renamed pack's).
     pub fn resolve_name(&self, name: &str) -> Option<String> {
         if let Some(id) = self.id_of(name) {
             return self.state_key(id).or_else(|| Some(name.to_owned()));

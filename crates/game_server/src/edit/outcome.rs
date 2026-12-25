@@ -45,7 +45,7 @@ impl FrameEdits {
         self.journaled = true;
     }
 
-    /// Tells the sky the frame's changed cells (ADR 0042 step L5): a column that starts or
+    /// Tells the sky the frame's changed cells (ADR 0042): a column that starts or
     /// stops holding a blocker changes the masks of the loaded chunks below it.
     pub(crate) fn update_sky(
         &mut self,
@@ -206,7 +206,7 @@ pub(super) fn blocks_changed(
 }
 
 /// The `BlockChanged` of an accepted edit, built when it is sent; a `CellChanged` when the
-/// cell holds two parts (step M4).
+/// cell holds two parts.
 pub(super) fn block_changed(record: &EditRecord) -> WorldToClient {
     if record.second == BlockId::AIR {
         WorldToClient::BlockChanged {

@@ -259,7 +259,7 @@ fn a_flood_past_the_limit_is_silenced_until_it_slows_down() {
     assert!(!limiter.silenced(), "answered again once it slows down");
 }
 
-/// Step D5-5a: cheats count only in a world that allows them, for everyone, the host
+/// Cheats count only in a world that allows them, for everyone, the host
 /// included; the built-in rights allow none until the world's rules are read (fail closed).
 #[test]
 fn cheats_count_only_where_the_world_allows_them_the_host_included() {
@@ -305,7 +305,7 @@ fn the_worlds_rules_set_whether_cheats_count() {
 }
 
 /// In a world without cheats nobody flies, the owner included and whatever `allow_flight`
-/// says (flying is a cheat, step D5-5d); a world that allows them lets the owner fly at every
+/// says (flying is a cheat); a world that allows them lets the owner fly at every
 /// level and, with `allow_flight`, the default role at its `max_fly_speed`.
 #[test]
 fn a_world_without_cheats_grants_no_flight() {
@@ -359,7 +359,7 @@ fn a_world_without_cheats_grants_no_flight() {
     }
 }
 
-/// Step D5-5a2: a cheat command that succeeded marks the world; one that failed, or a command
+/// A cheat command that succeeded marks the world; one that failed, or a command
 /// that is not a cheat, does not.
 #[test]
 fn a_cheat_command_that_succeeded_marks_the_world() {
@@ -397,7 +397,7 @@ fn a_cheat_command_that_succeeded_marks_the_world() {
     assert!(due(&app));
 }
 
-/// Step D5-5a2: a world whose database records a cheat used starts with the mark recorded,
+/// A world whose database records a cheat used starts with the mark recorded,
 /// so it is never sent again; one without starts unmarked.
 #[test]
 fn the_worlds_rules_carry_whether_a_cheat_was_used() {
@@ -414,7 +414,7 @@ fn the_worlds_rules_carry_whether_a_cheat_was_used() {
     assert!(!app.world().resource::<CheatMark>().is_recorded());
 }
 
-/// Step D5-5b2: rights from stored grants. The host stays the owner whatever is stored; a
+/// Rights from stored grants. The host stays the owner whatever is stored; a
 /// stored role counts, an unknown one is the default; grants count until their end; a cheat
 /// granted counts only where the world allows cheats.
 #[test]
@@ -519,7 +519,7 @@ fn a_grant_that_ends_during_the_session_stops_counting_at_the_next_command() {
     assert_eq!(rights.until_ms, None);
 }
 
-/// Step D5-5c2: a configured admin is at least admin whatever its stored role; anyone else,
+/// A configured admin is at least admin whatever its stored role; anyone else,
 /// and the host, are unchanged.
 #[test]
 fn a_configured_admin_is_at_least_admin() {

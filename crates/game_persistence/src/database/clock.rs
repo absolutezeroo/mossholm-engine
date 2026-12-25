@@ -1,4 +1,4 @@
-//! The world's clock in `world_meta` (step K7, ADR 0052): the game ticks the world has run for,
+//! The world's clock in `world_meta` (ADR 0052): the game ticks the world has run for,
 //! written with every tick committed, so that no time stored in the database is ever ahead of it,
 //! and read when the world opens.
 

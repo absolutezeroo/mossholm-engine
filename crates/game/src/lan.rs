@@ -1,4 +1,4 @@
-//! Open to LAN in the `game` binary (steps LAN-1 and LAN-2, ADR 0018 amendment of
+//! Open to LAN in the `game` binary (ADR 0018 amendment of
 //! 2026-12-12): the client's pause menu asks (`game_client::OpenLan`), the server thread
 //! reserves the invitation port (TCP), opens its started netcode server to UDP on the same
 //! port number (`game_server::lan::open_lan`), starts the token service with a fresh access
@@ -84,7 +84,7 @@ pub(crate) struct LanServer {
     /// The running token service and its code, once open. Dropped with the server app (the
     /// service's thread is joined then).
     pub invitations: Option<(TokenService, u32)>,
-    /// The discovery announcer once open (step LAN-3b; none on an IPv6 LAN address, or when
+    /// The discovery announcer once open (none on an IPv6 LAN address, or when
     /// it could not start: guests then type the address).
     pub announcer: Option<Announcer>,
     /// The world's display name, which it announces.
@@ -248,7 +248,7 @@ mod tests {
         assert!(gate.handle_request(PeerId::Netcode(2)).is_none());
     }
 
-    /// Review of step LAN-2c: once the server stops, the gate closes and the token service
+    /// Once the server stops, the gate closes and the token service
     /// hands nothing out any more (netcode is stopping: a token would be useless), without
     /// the system waiting for its thread.
     #[test]

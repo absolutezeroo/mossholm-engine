@@ -1,4 +1,4 @@
-//! `cargo xtask families [--pack DIR] [--check]` (the owner's audit D05): writes the block and
+//! `cargo xtask families [--pack DIR] [--check]`: writes the block and
 //! appearance files of the pack's families (`<pack>/families/*.ron`) or checks them, through
 //! `game_content`'s `families` example (this crate is std only, it cannot expand nor load a
 //! pack), as `content-report` does. Part of `cargo xtask ci` (`--check`).

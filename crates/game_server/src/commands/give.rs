@@ -1,4 +1,4 @@
-//! `/give <item> [count]` (capability `mossholm.give`, a cheat; step I2): puts items in the
+//! `/give <item> [count]` (capability `mossholm.give`, a cheat): puts items in the
 //! issuer's own inventory, through the item system. The item is named by its full name, or by
 //! the part after the namespace when one item alone has it. Like every cheat command that
 //! succeeds, it marks the world as one where a cheat was used (`CheatMark`).

@@ -1,4 +1,4 @@
-//! Collision against block shapes (step B3-3, ADR 0034): slabs, stairs, a fence's post rising
+//! Collision against block shapes (ADR 0034): slabs, stairs, a fence's post rising
 //! past its cell, blocks without collision; and a proptest that no move ever ends inside a
 //! box.
 
@@ -317,7 +317,7 @@ fn an_unknown_cell_within_a_rising_boxs_reach_freezes_sideways_moves() {
     assert!(!overlaps_solid(&world, &registry, high));
 }
 
-/// Step B3-6b: stairs forming corners collide as the corner their neighbours make. A stair
+/// Stairs forming corners collide as the corner their neighbours make. A stair
 /// facing north with one facing east behind it is an outer corner on its left: its upper step
 /// is only the back left quarter, so a player falling on the back right lands on the lower
 /// step; without that neighbour it lands on the upper step.
@@ -357,7 +357,7 @@ fn stairs_collide_as_the_corner_their_neighbours_make() {
     assert!(crate::overlaps_solid(&world, &registry, player_aabb(feet)));
 }
 
-/// Step M2: a mixed cell (a slab below, a slab of another material above) collides with both
+/// A mixed cell (a slab below, a slab of another material above) collides with both
 /// parts: a player falling on it lands on its top, a block up, where the lower slab alone
 /// leaves it at half height.
 #[test]

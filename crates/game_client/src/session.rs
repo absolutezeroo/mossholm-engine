@@ -1,4 +1,4 @@
-//! The client's session lifecycle (ADR 0028, step M0-2): leaving a session, on request or when
+//! The client's session lifecycle (ADR 0028): leaving a session, on request or when
 //! the connection is lost, and the reset that makes the next session start from exactly the
 //! state of a fresh app.
 //!
@@ -21,7 +21,7 @@ use lightyear::prelude::client::{Client, Connected, Connecting, Disconnect};
 use crate::app_state::AppState;
 use crate::texts::{Said, Texts};
 
-/// Why the last session ended or could not start, shown by the title screen (step M0-4):
+/// Why the last session ended or could not start, shown by the title screen:
 /// a session's error never exits the game, it brings the player back to the title. On the first
 /// title, what the start-up has to tell ([`tell_at_start`]).
 #[derive(Resource, Clone, PartialEq, Eq, Debug)]
@@ -64,15 +64,15 @@ pub struct LeaveRequested;
 pub struct LeaveSession;
 
 /// Work a session leaves behind that must end before the title: the client stays in
-/// `AppState::Leaving` (the "Saving world" screen, step M0-7) while any entity carries it,
+/// `AppState::Leaving` (the "Saving world" screen) while any entity carries it,
 /// and whoever owns that work polls it and despawns the entity once done, never waiting on
-/// the main thread (step M0-3b: the integrated server saving and closing its world).
+/// the main thread (the integrated server saving and closing its world).
 #[derive(Component, Clone, Copy, Debug, Default)]
 pub struct LeavingWork;
 
 /// This session plays a world in this process: the `game` binary's integrated server, which
 /// inserts it when it starts one (`integrated::start`). Leaving then saves the world, so the
-/// pause menu offers "Save and quit to title" rather than "Disconnect" (step M0-8). Removed
+/// pause menu offers "Save and quit to title" rather than "Disconnect". Removed
 /// when the session ends ([`SessionReset`]).
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct LocalWorld;

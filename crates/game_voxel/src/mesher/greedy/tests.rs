@@ -25,7 +25,7 @@ const RED_STONE: BlockId = BlockId(3);
 const GRASS: BlockId = BlockId(4);
 /// Not opaque: hides nothing and darkens nothing.
 const GLASS: BlockId = BlockId(5);
-/// A bottom slab, opaque (step B3-4): drawn as its box, hides only the face under it.
+/// A bottom slab, opaque: drawn as its box, hides only the face under it.
 const SLAB: BlockId = BlockId(6);
 /// Stairs (two boxes), opaque: hide their bottom and their back.
 const STAIRS: BlockId = BlockId(7);
@@ -34,7 +34,7 @@ const UNKNOWN: BlockId = BlockId(99);
 /// Leaves (ADR 0022 stage D): the glass's look, in the cutout bucket.
 const LEAVES: BlockId = BlockId(8);
 
-/// Forests stage B3: two branching types, `test:coral` then `test:vine`, radius 1 to 8 each
+/// Two branching types, `test:coral` then `test:vine`, radius 1 to 8 each
 /// (`fixtures::shaped_registry_with_branches`).
 const fn coral(radius: u16) -> BlockId {
     BlockId(8 + radius)

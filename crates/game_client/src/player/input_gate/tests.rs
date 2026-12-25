@@ -92,7 +92,7 @@ fn paused_the_player_stands_still_until_resumed() {
     assert!(active(&mut app));
 }
 
-/// Audit CLIENT-06: the player exists before the loading screen goes; it does not walk unseen.
+/// The player exists before the loading screen goes; it does not walk unseen.
 #[test]
 fn behind_the_loading_screen_the_player_stands_still() {
     let (mut app, player) = game_app();

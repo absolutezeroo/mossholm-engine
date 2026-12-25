@@ -1,4 +1,4 @@
-//! The traced resolver (owner's audit V3, D12 O02-a): the trace tells which rule decided,
+//! The traced resolver: the trace tells which rule decided,
 //! and never changes the decision.
 
 use proptest::prelude::*;

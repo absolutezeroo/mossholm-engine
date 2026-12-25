@@ -1,4 +1,4 @@
-//! LAN discovery announcements (step LAN-3, protocol v11): round trip, size, hostile input,
+//! LAN discovery announcements (protocol v11): round trip, size, hostile input,
 //! another version read from the head alone, and names a display could misuse.
 
 use game_protocol::{

@@ -23,13 +23,13 @@ pub(crate) fn is_flipped(values: &BTreeMap<&str, &str>) -> bool {
     values.get("half") == Some(&"top") || values.get("half_cell") == Some(&"top")
 }
 
-/// The rotation part of [`turn_of`]: a vertical half's side (step M1, before anything else),
+/// The rotation part of [`turn_of`]: a vertical half's side (before anything else),
 /// else `facing`, `rotation` (its nearest quarter turn: [`fine_turn_of`] has the rest) or `axis`
-/// (step B3-5c: an appearance turns its images by it alone, a flip having no image turn). A block
+/// (an appearance turns its images by it alone, a flip having no image turn). A block
 /// with a `mount` is first laid on its back (`below`) or hung by it (`above`), its bottom pointing
 /// north, then turned the way it faces: its bottom points the way of `facing` in both.
 pub(crate) fn orientation_of(values: &BTreeMap<&str, &str>) -> CellTurn {
-    // A vertical half (step M1, ADR 0036 amendment): its lower half turned so its bottom lies
+    // A vertical half (ADR 0036 amendment): its lower half turned so its bottom lies
     // against that side of the cell.
     match values.get("half_cell") {
         Some(&"north") => return CellTurn::FRONT_UP,

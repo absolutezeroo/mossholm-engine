@@ -283,13 +283,13 @@ pub(super) fn neighbours_obstruct(
 }
 
 /// Whether making `writes` would turn a neighbour whose shape its
-/// neighbours choose into a shape overlapping a player (step B3-6b, review of B3-6a; a
+/// neighbours choose into a shape overlapping a player (review of B3-6a; a
 /// connected block's arm since the ADR 0034 amendment of 2026-12-19): an edit changes the
 /// corner its neighbours form (a block forming corners behind one broken makes it straight
 /// again, one placed in front makes it an inner corner) or the arms a connected block grows,
 /// and the boxes they then have are checked against the players as the written block's are, so
 /// no edit puts a box around a player; a neighbour above or below only when it reads those
-/// cells (a tapered stack, caves step C7, review of C6 to C8). Only such blocks are looked at;
+/// cells (a tapered stack, review of C6 to C8). Only such blocks are looked at;
 /// their variant is read as it will be once every cell is written, whole (review
 /// of C1-C4: a half completing a mixed cell offers a full face it alone does not, and a
 /// wall beside it grows an arm).
@@ -308,7 +308,7 @@ fn neighbours_obstruct_after(
         if writes.iter().any(|&(at, _)| at == cell) {
             return false;
         }
-        // Above and below, only a block reading those cells (a tapered stack, caves step C7).
+        // Above and below, only a block reading those cells (a tapered stack).
         let reads = |block: BlockId| {
             registry.derives_from_neighbours(block)
                 && (!matches!(face, Face::PosY | Face::NegY)

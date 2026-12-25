@@ -1,4 +1,4 @@
-//! A commander bot against the real server (step B7): it waits for the right its command needs,
+//! A commander bot against the real server: it waits for the right its command needs,
 //! says which player it is, and plays once that right is given on the server's console, as
 //! `cargo xtask load-test` gives it. A bot that is given nothing never tries.
 

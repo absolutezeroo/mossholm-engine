@@ -1,6 +1,6 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Proposed
+status: Accepted (2026-12-25)
 date: 2026-12-25
 decision-makers: project owner
 consulted: Claude agent (documentation of NeoForge, Vintage Story, Luanti, Fluent, Unicode CLDR)

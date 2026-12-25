@@ -70,7 +70,7 @@ fn update_target(
     );
 }
 
-/// Outlines the targeted block's selection boxes (step B3-2a: a half-cell block's half, a full
+/// Outlines the targeted block's selection boxes (a half-cell block's half, a full
 /// cube's whole cell as before), in each of its cells when it fills several (ADR 0056).
 fn draw_target(
     targeted: Res<'_, TargetedBlock>,
@@ -95,7 +95,7 @@ fn draw_target(
     {
         draw_progress(&mut gizmos, &hit, share);
     }
-    // A mixed cell: only the part the hit lands on (step M6b), the one a click breaks.
+    // A mixed cell: only the part the hit lands on, the one a click breaks.
     if cell.is_mixed() {
         let part = hit
             .face
@@ -162,7 +162,8 @@ fn outline(gizmos: &mut Gizmos<'_, '_>, pos: BlockPos, moved: Moved, selection: 
 /// First block along the camera ray (`dir`: unit vector) whose cell `cell_of` gives something
 /// to hit (`RayCell::Unknown`, an unloaded cell, stops the ray without a hit), ignoring what
 /// lies between the camera and the character's depth, accepted only if [`within_reach`] of
-/// `eye`, whose body reaches `reach` blocks away. The game passes `chunks::ray_cell` (each block's selection shape, step B3-2a).
+/// `eye`, whose body reaches `reach` blocks away. The game passes `chunks::ray_cell` (each block's
+/// selection shape).
 pub fn aim<'a>(
     camera: Vec3,
     dir: Vec3,
@@ -180,7 +181,7 @@ pub fn aim<'a>(
 
 /// The aim of a placement against `hit` with the camera turned by `yaw` and `pitch` (radians,
 /// negative looks down): the entry point in 1/256 of the hit block per axis, the heading in
-/// `MoveInput`'s units, the pitch in quarter turns of 16,384 (ADR 0033, step B1-7). The server
+/// `MoveInput`'s units, the pitch in quarter turns of 16,384 (ADR 0033). The server
 /// computes the placed state from it with the same `game_sim::placement_state`.
 pub fn place_aim(hit: &RayHit, yaw: u16, pitch: f32, sneak: bool) -> PlaceAim {
     PlaceAim {
@@ -194,7 +195,7 @@ pub fn place_aim(hit: &RayHit, yaw: u16, pitch: f32, sneak: bool) -> PlaceAim {
 }
 
 /// The ray's entry point in the hit block, in 1/256 of the block per axis: the hit the
-/// placement's aim and a part's break carry (ADR 0033, step M4).
+/// placement's aim and a part's break carry (ADR 0033).
 pub fn hit_fraction(hit: &RayHit) -> [u8; 3] {
     let min = block_min(hit.block);
     let fraction = |axis: usize, low: f32| {
@@ -204,7 +205,7 @@ pub fn hit_fraction(hit: &RayHit) -> [u8; 3] {
     [fraction(0, min.x), fraction(1, min.y), fraction(2, min.z)]
 }
 
-/// The break for a click on `hit` (step M6c): a mixed cell's part the hit lands on
+/// The break for a click on `hit`: a mixed cell's part the hit lands on
 /// (`Edit::BreakPart`, the server's `game_sim::part_at` decides which), else the whole block.
 /// A mixed cell hit without a face (the ray started inside it) breaks nothing.
 pub fn break_edit(world: &VoxelWorld, hit: &RayHit) -> Option<Edit> {
@@ -253,7 +254,7 @@ pub fn interact_edit(
     })
 }
 
-/// The placement of `block` (its default state) for a click on `hit` (ADR 0035, step B3-2b):
+/// The placement of `block` (its default state) for a click on `hit` (ADR 0035):
 /// `against` is the aimed cell itself, never rewritten (the shared resolver decides whether the
 /// block goes into it, a replaceable block or the other half of a half-cell block, or beside
 /// it), with the hit point in that cell. `None` without a face (the ray started inside the
@@ -313,7 +314,7 @@ mod tests {
         );
     }
 
-    /// Step B3-2b (ADR 0035): a click names the aimed cell itself, whatever block it holds (the
+    /// ADR 0035: a click names the aimed cell itself, whatever block it holds (the
     /// shared resolver decides where the block goes), with the hit point measured in that cell.
     #[test]
     fn a_click_names_the_aimed_cell_and_its_hit_in_it() {
@@ -390,7 +391,7 @@ mod tests {
         assert_eq!(targeted(7.25), None);
     }
 
-    /// Step B3-2a: the crosshair hits a slab's own top at half height, and goes through its
+    /// The crosshair hits a slab's own top at half height, and goes through its
     /// empty half to the block behind (each block's selection shape, `chunks::ray_cell`).
     #[test]
     fn the_crosshair_hits_a_slab_only_in_its_half() {
@@ -444,7 +445,7 @@ mod tests {
         );
     }
 
-    /// ADR 0047 (audit D06): a fluid never stops the crosshair: one aims from outside, or from
+    /// ADR 0047: a fluid never stops the crosshair: one aims from outside, or from
     /// inside, at the block behind it, and a block standing in it is hit as itself.
     #[test]
     fn the_crosshair_goes_through_a_fluid() {
@@ -512,7 +513,7 @@ mod tests {
         assert_eq!(hit, None);
     }
 
-    /// Step M6c: a click on a mixed cell breaks the part its hit lands on (`BreakPart` with
+    /// A click on a mixed cell breaks the part its hit lands on (`BreakPart` with
     /// the entry point in 1/256 of the cell), a click on a single block the whole block, and a
     /// mixed cell hit from inside (no face) breaks nothing.
     /// ADR 0041: a click on a block with a transition (a gate) is an interact carrying the
@@ -654,7 +655,7 @@ mod tests {
         assert_eq!(break_edit(&world, &hit(mixed, None, [1.5, 1.5, 1.5])), None);
     }
 
-    /// The owner's audit, D01, flipped on purpose by step B3-2b (ADR 0035; the test that
+    /// Flipped on purpose (ADR 0035; the test that
     /// characterized it said a side click needed a support behind the plant). A plant at
     /// (0, 1, 0) on solid ground, air all around: clicked on its east face or from above, the
     /// placement names the plant's cell and the shared rules replace the plant there.

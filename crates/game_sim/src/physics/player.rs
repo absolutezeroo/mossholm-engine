@@ -577,7 +577,7 @@ pub fn step_player(
             }
         }
     }
-    // Ground snap (the same amendment, step S2): the same walker leaving the ground follows it
+    // Ground snap (the same amendment): the same walker leaving the ground follows it
     // down by at most a step instead of falling (half a block would otherwise take about six
     // ticks in the air, longer than coyote time). A cell not loaded below: no snap, the fall
     // stands (the next tick's move freezes on it as always).

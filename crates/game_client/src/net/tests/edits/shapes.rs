@@ -6,7 +6,7 @@ use game_voxel::{BlockId, BlockPos, BlockRegistry, Face};
 
 use super::{Game, NEAR};
 
-/// ADR 0033's confirmation, step B1-9: on a real oriented block of the shipped packs, the state
+/// ADR 0033's confirmation: on a real oriented block of the shipped packs, the state
 /// the client predicts from its aim is the one the server places, and the other client sees it.
 /// A log stood on the floor, then a second one placed against its east face lies along `x`.
 #[test]
@@ -50,8 +50,8 @@ fn an_oriented_placement_is_predicted_exactly_as_the_server_places_it() {
     game.step_until(|game| Game::block(&game.clients[1].0, lying) == Some(log("x")));
 }
 
-/// The shipped packs and a stone slab (the `half_cell` trait, a lower half: step B3-2b), for the
-/// end-to-end placement tests until the pack ships a slab (it needs B3-4's meshing).
+/// The shipped packs and a stone slab (the `half_cell` trait, a lower half), for the end-to-end
+/// placement tests.
 fn registry_with_a_slab() -> BlockRegistry {
     let mut files: Vec<(&str, &str)> = game_content::test_support::GAME_BLOCK_FILES.to_vec();
     files.push((
@@ -173,7 +173,7 @@ fn two_clients_completing_one_slab_make_one_double_and_nothing_above() {
     }
 }
 
-/// Step M6d (ADR 0036 amendment): a slab of another material placed in a slab's empty half
+/// ADR 0036 amendment: a slab of another material placed in a slab's empty half
 /// makes a mixed cell, predicted exactly as the server writes it, sent to the other client as
 /// a `CellChanged`; breaking the top half (`BreakPart`, the hit names it) leaves the bottom
 /// slab everywhere.
@@ -240,7 +240,7 @@ fn a_mixed_slab_cell_is_made_and_broken_a_part_at_a_time_on_every_machine() {
     }
 }
 
-/// Step M6d (review): two clients fill one slab's empty half in one frame, one with another
+/// Two clients fill one slab's empty half in one frame, one with another
 /// material (a mixed cell), one with the same slab (its double). The server takes the first
 /// it reads; the other's click no longer lies on a half's top, so it is refused and its
 /// prediction rolled back to the server's cell, mixed or double: every machine ends alike.

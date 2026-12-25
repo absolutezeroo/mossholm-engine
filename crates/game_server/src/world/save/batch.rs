@@ -289,7 +289,7 @@ fn batch_chunks(batch: &TickBatch) -> Vec<ChunkPos> {
 
 /// The checkpoint of a `ChunkData` message: its chunk, at its revision, with its payload's
 /// bytes. `None` for another message, a chunk outside the saved world or bytes too large for
-/// the database. Its second layer (`parts`, step M5) and its
+/// the database. Its second layer (`parts`) and its
 /// fluid layer (`fluids`, ADR 0047) are saved with it, the same way.
 pub(crate) fn checkpoint_from(message: &WorldToClient) -> Option<Checkpoint> {
     let WorldToClient::ChunkData {

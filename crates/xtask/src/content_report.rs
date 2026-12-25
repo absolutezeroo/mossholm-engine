@@ -1,5 +1,5 @@
-//! `cargo xtask content-report`: the content report of a content folder, off-game (owner's audit V3, D05,
-//! D11 and D12's O01): ids, preimage bytes, longest keys and texture layers against their caps,
+//! `cargo xtask content-report`: the content report of a content folder, off-game (D11 and D12's
+//! O01): ids, preimage bytes, longest keys and texture layers against their caps,
 //! per block type and per state, with each type's file, what changed since a report written
 //! earlier, the server's start-up checks (appearances, `worldgen.ron`, the registry snapshot; a
 //! failed one exits non-zero) and warnings (components that do nothing on their block). The report

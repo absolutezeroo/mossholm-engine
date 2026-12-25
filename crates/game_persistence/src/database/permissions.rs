@@ -1,4 +1,4 @@
-//! Permission changes in a tick's transaction (step D5-5b, ADR 0031): the batch's changes
+//! Permission changes in a tick's transaction (ADR 0031): the batch's changes
 //! checked before anything is written, then each written with its `permission_audit` row, in
 //! the batch's order, after the tick's player rows (a change cites its player). A change that
 //! expects a row (clearing a role, revoking a grant) fails without it: the ECS and the database

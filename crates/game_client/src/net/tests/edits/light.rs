@@ -9,7 +9,7 @@ use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkStorage, Face};
 
 use super::{FAR, Game, NEAR};
 
-/// ADR 0042 step L4b-2: a lamp placed by one client lights the cells around it on every
+/// ADR 0042: a lamp placed by one client lights the cells around it on every
 /// client, the predicting one's and the other's (from the server's change) alike; broken,
 /// its light goes everywhere.
 #[test]
@@ -33,7 +33,7 @@ fn a_lamps_light_follows_it_on_every_client() {
             .world()
             .resource::<crate::terrain::light::TerrainLight>()
             .light(above)
-            // The block channels: the sky's is the stack's own (ADR 0042 step L5).
+            // The block channels: the sky's is the stack's own (ADR 0042).
             .map(|light| [light[0], light[1], light[2]])
     };
     game.edit(
@@ -87,7 +87,7 @@ fn a_refused_lamps_light_goes_with_its_rollback() {
             .world()
             .resource::<crate::terrain::light::TerrainLight>()
             .light(above)
-            // The block channels: the sky's is the stack's own (ADR 0042 step L5).
+            // The block channels: the sky's is the stack's own (ADR 0042).
             .map(|light| [light[0], light[1], light[2]])
     };
     game.edit(
@@ -122,7 +122,7 @@ fn a_refused_lamps_light_goes_with_its_rollback() {
     assert_eq!(light(&game), Some([0; 3]), "its light went with it");
 }
 
-/// ADR 0042 step L5, end to end: a roof the clients do not hold (two layers above their
+/// ADR 0042, end to end: a roof the clients do not hold (two layers above their
 /// stack) closes the sky of every chunk below it on the server, which sends each holder a
 /// `SkyChanged`; the clients' light under it goes dark, and comes back when it goes.
 #[test]
@@ -171,7 +171,7 @@ fn a_roof_above_the_held_chunks_darkens_them_through_the_servers_sky() {
     game.step_until(|game| (0..2).all(|i| sky(game, i) == Some(15)));
 }
 
-/// ADR 0042 step L5: a player's edit that opens a column (the floor's only blocker there)
+/// ADR 0042: a player's edit that opens a column (the floor's only blocker there)
 /// opens it in the mask of the loaded chunk below, in the server's cached message.
 #[test]
 fn breaking_a_columns_only_blocker_opens_it_below_on_the_server() {

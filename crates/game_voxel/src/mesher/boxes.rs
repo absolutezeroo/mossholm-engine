@@ -10,18 +10,18 @@ use crate::registry::BlockRegistry;
 use crate::shape::ShapeVariant;
 use crate::spatial::raycast::Face;
 
-/// The four faces of every box of `block`'s selection shape, at chunk-local cell `p` (step
-/// B3-4, ADR 0034): positions in sixteenths of a block (exact in the client's `Float16`
+/// The four faces of every box of `block`'s selection shape, at chunk-local cell `p` (ADR 0034):
+/// positions in sixteenths of a block (exact in the client's `Float16`
 /// vertex positions up to 32), UVs from where each texture axis enters the cell as on a
 /// cube's face (a bottom half's side shows the texture's lower half), no AO (every corner open). A
 /// box face on the cell's boundary is hidden when the neighbour occludes the face it touches, or
 /// is one it joins without `inner_faces` that touches all of it;
 /// a face inside the cell (a bottom half's top) is always drawn. Faces between two boxes of one
 /// shape are not culled (hidden inside the block: overdraw only). A block forming corners is
-/// drawn as the corner its neighbours make (step B3-6c: they lie in the padded sample, as the
+/// drawn as the corner its neighbours make (they lie in the padded sample, as the
 /// simulation reads them in the world). In a mixed cell, `partner` is the other part: a face
 /// inside the cell that the partner's box covers exactly from the other side is not drawn when
-/// both parts are opaque (audit V4-4b: the seam of two opaque halves is never seen; a half
+/// both parts are opaque (the seam of two opaque halves is never seen; a half
 /// alone keeps its open face, and transparency will have its own rule). A look with an
 /// [`Offset`](crate::Offset) makes its quarter turns here and is only marked as moved, as one
 /// that turns by less is as turned ([`ChunkMesh::moved`]); a face that leaves its neighbour so is
@@ -48,7 +48,7 @@ pub(crate) fn push_boxes(
         None
     };
     let appearance = appearances.get_variant(block, variant);
-    // A branching block (forests stage B3): its radius and arms, so each box takes the look of
+    // A branching block: its radius and arms, so each box takes the look of
     // its own axis and the faces inside the branch are skipped.
     let branch = match variant {
         Some(ShapeVariant::Branch { arms }) => registry.branch(block).map(|(r, _)| (r, arms)),
@@ -169,7 +169,7 @@ pub(crate) fn push_boxes(
     }
 }
 
-/// Whether `face` of a branching block's box lies inside the branch (forests stage B3): of
+/// Whether `face` of a branching block's box lies inside the branch: of
 /// the core (`arm` none), a face an arm as wide as the core covers whole, or, when the core
 /// runs through the cell (`branch_boxes`), its end against the same type's matching part in
 /// the next cell, never its sides, longer than any arm is wide; of an arm toward `arm`, its

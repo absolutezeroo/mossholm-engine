@@ -46,7 +46,7 @@ A pack is a folder with a `pack.ron`, beside the others in `content/`. The two p
 | `AGENTS.md`, `crates/*/AGENTS.md` | the commands and the rules to work here, for people and for coding agents |
 | `docs/agents/KIT.md` | how the coding agents are set up |
 
-Before a change is proposed: `cargo xtask ci` (format, lints, tests, licences, architecture rules).
+Before a change is proposed: `cargo xtask ci` (format, lints, tests, licences, architecture rules), and [`CONTRIBUTING.md`](CONTRIBUTING.md) for the licence of what you send and of your own pack.
 
 ## License
 

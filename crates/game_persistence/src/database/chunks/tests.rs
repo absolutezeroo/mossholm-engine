@@ -362,7 +362,7 @@ fn a_journal_row_is_numbered_by_a_key_lookup() {
 
 /// Journal rows numbered up to the end of the type (a damaged or hand-edited file: no batch can
 /// cause it) make their own chunk unreadable, so it is never edited, and touch nothing else.
-/// Failed before (audit A49): every open read the whole journal for its largest `seq`, and
+/// Failed before: every open read the whole journal for its largest `seq`, and
 /// refused the world for this one.
 #[test]
 fn an_exhausted_sequence_is_damage_of_its_chunk_only() {

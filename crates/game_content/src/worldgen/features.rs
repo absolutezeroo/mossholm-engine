@@ -1,5 +1,5 @@
 //! The `features` section of `worldgen.ron` (ADR 0015 amendments of 2026-12-20 and, for
-//! programs, of 2026-12-21, forests stage G2): feature kinds drawn from pre-grown programs,
+//! programs, of 2026-12-21): feature kinds drawn from pre-grown programs,
 //! and where each biome places them. This module parses and validates them; `game_worldgen`
 //! places and draws them.
 //!
@@ -10,7 +10,7 @@
 //! **cover** stamped around its thin cells. Every offset below counts from the anchor
 //! (0 = the anchor itself).
 //!
-//! A kind with a `lift` (ADR 0015, step W10d) has its anchor raised above the ground, or above the
+//! A kind with a `lift` (ADR 0015) has its anchor raised above the ground, or above the
 //! sea level when that is higher, and its programs may go below their origin: the stem stands on
 //! roots, drawn down to the terrain and never into it.
 //!
@@ -146,7 +146,7 @@ pub struct FeatureKind {
     pub limb_radius: u8,
     /// The block stamped around thin stem cells, if any.
     pub cover: Option<FeatureCover>,
-    /// A thick stem (forests stage F3): a stem cell whose area is at least this (1 to 4096)
+    /// A thick stem: a stem cell whose area is at least this (1 to 4096)
     /// takes the 2×2 column it starts, the cells east, south and south-east of it, at radius
     /// 8. Left out: one cell wide everywhere.
     #[serde(default)]
@@ -221,11 +221,11 @@ pub struct FeaturePlacement {
     pub above_sea: Option<Span>,
     /// The kinds drawn, each with its weight.
     pub kinds: Vec<KindWeight>,
-    /// Density by climate (forests stage F6): the chance is also multiplied by this fit of
+    /// Density by climate: the chance is also multiplied by this fit of
     /// the anchor's climate; left out, the chance is the same in the whole biome.
     #[serde(default)]
     pub density: Option<ClimateFit>,
-    /// Border dithering (forests stage F6): each candidate reads its biome this many blocks
+    /// Border dithering: each candidate reads its biome this many blocks
     /// at most from its anchor (a hashed offset on x and z, 0 to [`MAX_DITHER`]), so features
     /// of neighbouring biomes interleave along a border the surface keeps sharp; 0, the
     /// default: the anchor's own biome.
@@ -236,7 +236,7 @@ pub struct FeaturePlacement {
 /// The farthest a candidate reads its biome from its anchor (`dither`), in blocks.
 pub const MAX_DITHER: i32 = 16;
 
-/// A bump over one climate value (forests stage F6, Veloren's suitability): 1 at `center`,
+/// A bump over one climate value (Veloren's suitability): 1 at `center`,
 /// falling smoothly to 0 at `center ± half_width` and beyond, `(1 − clamp((x − c) / w, −1,
 /// 1)²)²`: multiplications and a comparison only (the crate's float rule).
 #[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
@@ -258,7 +258,7 @@ impl Bump {
     }
 }
 
-/// Where on the climate something thrives (forests stage F6): the product of the bumps given,
+/// Where on the climate something thrives: the product of the bumps given,
 /// at least one.
 #[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -297,7 +297,7 @@ pub struct KindWeight {
     pub kind: String,
     /// 1 to 1000, relative to the placement's other kinds.
     pub weight: u32,
-    /// Per-kind climate weights (forests stage F6): the weight is multiplied by this fit of
+    /// Per-kind climate weights: the weight is multiplied by this fit of
     /// the anchor's climate, so a kind fades toward the side of the biome it does not suit;
     /// left out, the same everywhere. A candidate where every weight is 0 grows nothing.
     #[serde(default)]

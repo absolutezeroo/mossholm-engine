@@ -1,4 +1,4 @@
-//! Placed features (ADR 0015 amendments of 2026-12-20 and 2026-12-21, forests stage G2): drawn
+//! Placed features (ADR 0015 amendments of 2026-12-20 and 2026-12-21): drawn
 //! from the pre-grown programs of the `features` section of `worldgen.ron`
 //! (`game_content::FeatureSettings`).
 //!
@@ -9,7 +9,7 @@
 //! `Column::height`, the top block, the slope from its four neighbours, which the jitter keeps
 //! inside the chunk column) and pure noises, never another feature. The biome is read first
 //! from the 2D noises alone, and the real column (its top after the density) only for a
-//! candidate that passed it and its chance ([`Surface::column`], forests step F1b): a chunk
+//! candidate that passed it and its chance ([`Surface::column`]): a chunk
 //! column's anchors never need its whole terrain. A candidate draws from hashes its kind, its
 //! size class, its program and one of four quarter turns.
 //!
@@ -31,7 +31,7 @@
 //! features are visited. The same rule gives each block column's highest sky blocker
 //! ([`FeatureView::sky_tops`]): what the server's sky predicts for a chunk never saved.
 //!
-//! **Roots** (ADR 0015, step W10d). A kind with a `lift` stands above the ground or the sea, and
+//! **Roots** (ADR 0015). A kind with a `lift` stands above the ground or the sea, and
 //! its programs go below their origin. Every column draws them above its own terrain top only
 //! (never into the ground, nor into a cave under it), so a root ends on whatever ground it meets
 //! and no chunk asks another where.
@@ -137,9 +137,9 @@ struct Placement {
     kinds: Box<[(u16, u32, Option<ClimateFit>)]>,
     /// The weights' sum, at least 1.
     total: u32,
-    /// Density by climate (forests stage F6): the chance times this fit at the anchor.
+    /// Density by climate: the chance times this fit at the anchor.
     density: Option<ClimateFit>,
-    /// Border dithering (forests stage F6): the biome read up to this far from the anchor.
+    /// Border dithering: the biome read up to this far from the anchor.
     dither: i32,
 }
 

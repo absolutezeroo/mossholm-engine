@@ -6,7 +6,7 @@
 //! worlds folder of its own (`target/fly-bench/worlds`, never the player's), wait for
 //! `debug remote listening` in its log, open the world `bench-<seed>` through the title's
 //! menus (`game/menu`: Solo, then Play, or New world with that name and seed and cheats
-//! allowed, the host's flight being a cheat; since the menus of step M0 the game no longer
+//! allowed, the host's flight being a cheat; the game no longer
 //! joins a world by itself), wait for a connected player whose mesh queue is empty,
 //! start telemetry, face a fixed heading (`game/look`), enable flight (double tap of Space),
 //! rise for a fixed time, fly forward with Shift+W for a fixed time (`game/key` with

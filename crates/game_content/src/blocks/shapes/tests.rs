@@ -1,4 +1,4 @@
-//! Shapes from components (step B3-1b): the defaults, the turn of each orientation, supports
+//! Shapes from components: the defaults, the turn of each orientation, supports
 //! named per face, `SOLID` derived, and every refusal at its line.
 
 mod connected;
@@ -436,7 +436,7 @@ fn empty_box_lists_and_repeated_faces_are_refused() {
     }
 }
 
-/// Step B3-5a: what a state needs to stand turns with it (here upside down), its area too.
+/// What a state needs to stand turns with it (here upside down), its area too.
 #[test]
 fn a_needed_support_turns_with_its_state() {
     let registry = load(

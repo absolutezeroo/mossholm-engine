@@ -25,11 +25,11 @@
 //!   and `ChunkMessages`. A result never replaces a loaded chunk, so a stale task can never
 //!   undo an edit. A generator that panics fails its chunk, not the server.
 //!
-//! Since step S4b-5c each task is an **acquire** (`acquire.rs`): it loads the chunk from the
+//! Each task is an **acquire** (`acquire.rs`): it loads the chunk from the
 //! world database first and generates it only when the database has never seen it, on the
 //! same pool, under the same caps (`generation_*` count acquires). A saved chunk comes back
 //! at its saved revision and is marked on disk (`ChunkSaves`); a generated one is marked
-//! explored (the checkpoint scheduler gives it its first save, step S4b-6a); an unreadable
+//! explored (the checkpoint scheduler gives it its first save); an unreadable
 //! one is quarantined (never loaded this run, never generated over); a load that failed for
 //! another reason is tried again after `chunk_load_retry_ticks`. After [`LOAD_ATTEMPTS`]
 //! failures in a row the streams go on without the chunk
@@ -481,11 +481,11 @@ pub(crate) fn collect_generated(
             }
         }
     }
-    // Those of the chunks time changed before they came (step K16), in the batch that says how.
+    // Those of the chunks time changed before they came, in the batch that says how.
     saves.record_sky(sky.sky.take_rows());
 }
 
-/// What time did of the chunk `pos`, just put into the world, before it came (step K16) is saved:
+/// What time did of the chunk `pos`, just put into the world, before it came is saved:
 /// `saves` knows whether it is on disk.
 pub(super) fn save_arrival(
     saves: &mut ChunkSaves,
@@ -554,7 +554,7 @@ fn integrate(
     chunk.insert_into(world, pos);
 }
 
-/// The world's registry shared with the acquire tasks (step M5: a saved chunk's ids and
+/// The world's registry shared with the acquire tasks (a saved chunk's ids and
 /// mixed cells are checked against it, off the tick). Inserted with `Blocks` by
 /// `insert_world_registry`; without it (tests), a saved chunk may hold anything.
 #[derive(Resource, Clone, Debug)]

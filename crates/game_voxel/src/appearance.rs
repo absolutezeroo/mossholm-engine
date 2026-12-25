@@ -43,7 +43,7 @@ impl FaceFlags {
     /// channel. The shader multiplies only the covered texels by the block's tint (a tinted
     /// fringe along the top of a side over its untinted base) and draws the face opaque.
     pub const OVERLAY: Self = Self(1 << 2);
-    /// Bits 3 and 4: fixed quarter turns of the face's texture (`0..4`, step B1-9, ADR 0033):
+    /// Bits 3 and 4: fixed quarter turns of the face's texture (`0..4`, ADR 0033):
     /// an oriented block's faces turned to follow its orientation (the sides of a block
     /// lying along x or z). The shader adds them to the random turns of a
     /// [`FaceFlags::RANDOM_ROTATION`] face.
@@ -51,7 +51,7 @@ impl FaceFlags {
     /// The two bits of [`FaceFlags::QUARTER_TURNS_SHIFT`].
     pub const QUARTER_TURNS_MASK: u8 = 0b11 << Self::QUARTER_TURNS_SHIFT;
 
-    /// The texture runs along a flow (ADR 0047, step W8): turned by the sixteenths of a turn of
+    /// The texture runs along a flow (ADR 0047): turned by the sixteenths of a turn of
     /// [`FaceFlags::flow`], over the whole chunk rather than inside each block.
     pub const FLOWING: Self = Self(1 << 5);
     /// Bits 6 and 7: the sixteenths of a turn a flow adds to the quarter turns.
@@ -194,8 +194,8 @@ pub struct FluidLook {
     pub fog_color: [u8; 3],
     /// How far an eye in the fluid sees, in blocks: the fog is full there.
     pub fog_distance: u16,
-    /// The texture layer of its sides and of a surface that flows, running along the flow
-    /// (step W8); `None`: its still textures everywhere.
+    /// The texture layer of its sides and of a surface that flows, running along the flow; `None`:
+    /// its still textures everywhere.
     pub flow: Option<u16>,
 }
 
@@ -215,7 +215,7 @@ impl Default for FluidLook {
 /// Their tint is the state's own: the terrain shader reads tints by block id.
 pub type VariantAppearances = [BlockAppearance; CONNECTION_VARIANTS];
 
-/// A branching state's look lying along x, then along z (forests stage B3, ADR 0022 amendment
+/// A branching state's look lying along x, then along z (ADR 0022 amendment
 /// of 2026-12-21): its own look turned as a block's `axis` turns it, so each box of a branch
 /// shows its look (a side texture's grain) along the box's long axis.
 pub type LyingAppearances = [BlockAppearance; 2];

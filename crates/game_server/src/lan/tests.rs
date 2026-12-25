@@ -1,4 +1,4 @@
-//! The LAN guards headless (step LAN-1): no sockets, links spawned as lightyear's UDP endpoint
+//! The LAN guards headless: no sockets, links spawned as lightyear's UDP endpoint
 //! spawns them, time advanced by hand.
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};

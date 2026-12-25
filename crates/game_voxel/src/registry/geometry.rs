@@ -14,7 +14,7 @@ use crate::shape::{
 use crate::spatial::raycast::Face;
 
 impl BlockRegistry {
-    /// What `id`'s state needs to stand (step B3-5a: the `requires_support` component, a side
+    /// What `id`'s state needs to stand (the `requires_support` component, a side
     /// and an area turned with the state); `None` for most blocks, an untyped or unknown id, and
     /// a part of a block of several cells whose support is another part of it (ADR 0056:
     /// [`BlockRegistry::held_by`] asks for that part).
@@ -25,8 +25,8 @@ impl BlockRegistry {
             .filter(|need| self.part_across(id, need.face).is_none())
     }
 
-    /// Whether `id`'s state stands next to `neighbour`, the block across its needed face (step
-    /// B3-5a): the support `neighbour` offers on the face touching it covers the needed area.
+    /// Whether `id`'s state stands next to `neighbour`, the block across its needed face: the
+    /// support `neighbour` offers on the face touching it covers the needed area.
     /// True when it needs nothing. One rule for placing and for breaking.
     #[must_use]
     pub fn stands_on(&self, id: BlockId, neighbour: BlockId) -> bool {
@@ -38,7 +38,7 @@ impl BlockRegistry {
     }
 
     /// Whether `neighbour`'s block is one `id`'s block may stand on: any block when its
-    /// `requires_support` names none, else one of the types it names (`on`, step B3-5a),
+    /// `requires_support` names none, else one of the types it names (`on`),
     /// directly or through a block tag (ADR 0040; an empty tag names none). A placeholder or an
     /// unknown id counts as one: a block of a removed pack still holds what stands on it (the
     /// audit's D05), as it offers a full face.
@@ -78,7 +78,7 @@ impl BlockRegistry {
             .and_then(|entry| entry.connects.as_deref())
     }
 
-    /// Whether `a` connects to `b`: both in one connection group (connected blocks, step B1-10).
+    /// Whether `a` connects to `b`: both in one connection group (connected blocks).
     #[must_use]
     pub fn connects(&self, a: BlockId, b: BlockId) -> bool {
         self.connects_group(a)
@@ -98,7 +98,7 @@ impl BlockRegistry {
         self.shape_tables.shape(index)
     }
 
-    /// Whether `id`'s block forms corners with its neighbours (step B3-6a, the `corners`
+    /// Whether `id`'s block forms corners with its neighbours (the `corners`
     /// component).
     #[must_use]
     pub fn forms_corners(&self, id: BlockId) -> bool {
@@ -311,7 +311,7 @@ impl BlockRegistry {
         mask
     }
 
-    /// The corner `id` forms with its neighbours (step B3-6a; `neighbour(face)` is the block
+    /// The corner `id` forms with its neighbours (`neighbour(face)` is the block
     /// across `face` of its cell, `None` when unknown), or none (straight). Only blocks
     /// forming corners take part, by their `facing` (four values) and `half` (a type without
     /// `half` makes corners only with types without one), never by name. Behind it, a perpendicular one of the same half makes
@@ -410,7 +410,7 @@ impl BlockRegistry {
             .map_or(&[], |entry| entry.state_sets.as_slice())
     }
 
-    /// The corner variants of `block`'s states (step B3-6a): per state index, per corner of
+    /// The corner variants of `block`'s states: per state index, per corner of
     /// [`Corner::ALL`], its collision and selection shapes' indexes in the shape tables;
     /// empty for a type forming none.
     pub fn type_corner_shapes(&self, block: BlockType) -> &[[[u16; 2]; 4]] {

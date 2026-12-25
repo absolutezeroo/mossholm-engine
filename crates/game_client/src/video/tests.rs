@@ -44,7 +44,7 @@ fn the_field_of_view_is_applied_in_its_frame_and_to_later_cameras() {
     assert!((fov(&app, later) - 90.0).abs() < 1e-3);
 }
 
-/// Audit CLIENT-07: the samples of a pixel are the player's choice, 4 as before by default.
+/// The samples of a pixel are the player's choice, 4 as before by default.
 #[test]
 fn the_anti_aliasing_is_applied_in_its_frame_and_to_later_cameras() {
     let (mut app, _, camera) = app();

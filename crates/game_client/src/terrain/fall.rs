@@ -1,4 +1,4 @@
-//! Structures falling (ADR 0045, forests stage X2): the client's animation of a collapse. The
+//! Structures falling (ADR 0045): the client's animation of a collapse. The
 //! server removes a structure's cells in one event (`WorldToClient::StructureCollapsed`, then
 //! `BlocksChanged`); before applying the changes, `net::world_sync` copies the cells they take
 //! away ([`StructureFell`]), and here those cells are meshed in a task with the terrain's mesher
@@ -51,7 +51,7 @@ pub const MAX_FALL_BOXES: usize = 8;
 /// threads the chunks' meshes share): more in one frame are removed unanimated.
 pub const MAX_FALLS_PER_FRAME: usize = 2;
 
-/// A structure fell: the cells its changes removed, as they were (stage X2).
+/// A structure fell: the cells its changes removed, as they were.
 #[derive(Message, Clone, Debug, PartialEq, Eq)]
 pub struct StructureFell {
     pub cut: BlockPos,

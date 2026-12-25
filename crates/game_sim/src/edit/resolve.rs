@@ -1,4 +1,4 @@
-//! Where a placement goes and what it writes (step B3-2b, ADR 0035): [`resolve_place`], the
+//! Where a placement goes and what it writes (ADR 0035): [`resolve_place`], the
 //! one function the client predicts with and the server decides with.
 //!
 //! A placement names the **aimed cell** (`against`: the cell whose selection shape the ray
@@ -12,12 +12,12 @@
 //!    block needs that block `SOLID` (something to place against);
 //! 2. the **state**: [`crate::placement_state`], or the `double` state of a completed cell;
 //! 3. the **support** the incoming block needs, from its own rule (`requires_support`: the
-//!    neighbour across its needed face offers a support covering its needed area, step B3-5a),
+//!    neighbour across its needed face offers a support covering its needed area),
 //!    never "the cell behind along the ray";
 //! 4. that no player's box overlaps the **collision boxes of the state written** (a player
 //!    standing on a bottom half keeps its top half free from beside; one inside it blocks it),
 //!    read with the corner it forms there, nor those a horizontal neighbour forming corners
-//!    takes once it is written (`writes::obstruction`, step B3-6b).
+//!    takes once it is written (`writes::obstruction`).
 //!
 //! A block of several cells (ADR 0056) is placed whole: its type's `anchors` are the parts that
 //! may take the destination, tried in order; each other cell must be free, each part held and
@@ -62,7 +62,7 @@ pub struct Resolution {
     /// The state written there: the block placed (or the `double` state it completes).
     pub state: BlockId,
     /// What the cell holds afterwards: `state` alone, or with the half of another block
-    /// already there in the other half (step M3, ADR 0036 amendment: a mixed cell).
+    /// already there in the other half (ADR 0036 amendment: a mixed cell).
     pub cell: Cell,
     /// The other cells written with it (ADR 0056): the other parts of a block of several cells,
     /// then what is left, nothing, of one it takes a part of.
@@ -95,8 +95,8 @@ pub fn resolve_place(
     resolve_place_traced(world, registry, against, face, block, aim, players, &mut ())
 }
 
-/// [`resolve_place`], telling `observer` each step it takes (owner's audit V3, D12 O02-a:
-/// the block inspector's explanation of a placement). The result never depends on the
+/// [`resolve_place`], telling `observer` each step it takes (the block inspector's explanation of a
+/// placement). The result never depends on the
 /// observer; with `()` this is [`resolve_place`] itself.
 #[expect(
     clippy::too_many_arguments,
@@ -291,9 +291,9 @@ fn settle<O: PlaceObserver>(
     writes.extend(rest.iter().map(|&(at, part)| (at, Cell::single(part))));
     clear_the_rest(world, registry, &mut writes);
     let states = || std::iter::once((pos, state)).chain(rest.iter().copied());
-    // A block that needs a support stands only on one (step B1-10): the neighbour across its
-    // needed face offers a support covering its needed area (step B3-5a, ADR 0034).
-    // A mixed cell supports with its two parts together (step M6a). Each part of a block of
+    // A block that needs a support stands only on one: the neighbour across its
+    // needed face offers a support covering its needed area (ADR 0034).
+    // A mixed cell supports with its two parts together. Each part of a block of
     // several cells needs its own, but one that stands on another part (`required_support`).
     let mut held = None;
     for (at, part) in states() {
@@ -319,7 +319,7 @@ fn settle<O: PlaceObserver>(
     if let Some(step) = held {
         observer.step(step);
     }
-    // The states written, with the corner each forms there (step B3-6b).
+    // The states written, with the corner each forms there.
     let obstruction = obstruction(world, registry, states(), &writes, players);
     observer.step(PlaceStep::Players(obstruction));
     if obstruction != Obstruction::Free {
@@ -399,7 +399,7 @@ fn actor_in_front(actor: &Aabb, block: BlockPos, front: Face) -> bool {
 }
 
 /// What the aim's hit is checked against in the aimed cell: its block's selection (with the
-/// corner it forms), or a mixed cell's parts together (step M3).
+/// corner it forms), or a mixed cell's parts together.
 fn aimed_selection<'r>(
     world: &VoxelWorld,
     registry: &'r BlockRegistry,
@@ -414,7 +414,7 @@ fn aimed_selection<'r>(
 }
 
 /// The half of another half-cell block a click on `aimed`'s open face places into its cell,
-/// and the mixed cell they make (step M3, ADR 0036 amendment: halves of two different blocks
+/// and the mixed cell they make (ADR 0036 amendment: halves of two different blocks
 /// in one cell); none when `aimed` is no half, the face is not its open one, or `block` is no
 /// half-cell block, or the same one (then it completes: `completed_by_click`).
 fn paired_by_click(
@@ -432,7 +432,7 @@ fn paired_by_click(
 }
 
 /// The mixed cell `incoming` (a half placed as `placement_state` chose) makes with the half
-/// of another block `there` holds, when they lie on opposite sides (step M3).
+/// of another block `there` holds, when they lie on opposite sides.
 fn paired_with(registry: &BlockRegistry, there: BlockId, incoming: BlockId) -> Option<Cell> {
     if registry.block_type(there)? == registry.block_type(incoming)? {
         return None;
@@ -442,12 +442,12 @@ fn paired_with(registry: &BlockRegistry, there: BlockId, incoming: BlockId) -> O
         .filter(|cell| cell.is_mixed())
 }
 
-/// The part of `cell` a hit on `face` lands on (step M3): the part whose selection holds the
+/// The part of `cell` a hit on `face` lands on: the part whose selection holds the
 /// hit on that face exactly across it (the tolerance only on the face's depth), else the
 /// first within [`HIT_TOLERANCE`] across too (a hit just past an edge); none when it lands on
 /// no part. Exactly is half-open, `min <= hit < max` in 1/256: the client's hit is rounded
 /// down (`hit_fraction`), so 128 is the band just above a seam at half height, the upper
-/// half's (review of V4-4a). Exact first (audit V4-4a): with the tolerance alone, the lower
+/// half's (review of V4-4a). Exact first: with the tolerance alone, the lower
 /// half also took hits up to 4/256 above the seam, aimed at the upper one.
 #[must_use]
 pub fn part_at(registry: &BlockRegistry, cell: Cell, face: Face, hit: [u8; 3]) -> Option<BlockId> {
@@ -459,7 +459,7 @@ pub fn part_at(registry: &BlockRegistry, cell: Cell, face: Face, hit: [u8; 3]) -
         })
 }
 
-/// The cell left once the part `hit` lands on is broken (step M3): the other part alone, or
+/// The cell left once the part `hit` lands on is broken: the other part alone, or
 /// air for a single cell; `TargetChanged` when the hit lands on no part. Whether the part may
 /// be broken is the caller's rule (`BREAKABLE`).
 pub fn without_part(
@@ -480,7 +480,7 @@ pub fn without_part(
 }
 
 /// The selection shape of `block` in `cell`: the variant its neighbours choose (a
-/// corner, step B3-6b; a connected block's arms), as the client's aim reads it, else its own.
+/// corner; a connected block's arms), as the client's aim reads it, else its own.
 #[must_use]
 pub fn selection_in<'r>(
     world: &VoxelWorld,
@@ -605,7 +605,7 @@ fn completed_by(registry: &BlockRegistry, there: BlockId, incoming: BlockId) -> 
     }
 }
 
-/// The side of the cell a half-cell block's half lies against (step M1: vertical halves too);
+/// The side of the cell a half-cell block's half lies against (vertical halves too);
 /// none for `double`.
 fn side_of_value(value: &str) -> Option<Face> {
     match value {

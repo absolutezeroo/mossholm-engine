@@ -2,7 +2,7 @@
 //! at once, sends it with an increasing `seq`, and keeps the prediction until the server
 //! acknowledges that `seq`. Meanwhile, a server change to a predicted cell is remembered, not
 //! shown; once no prediction covers the cell, the client shows the server's contents of it (its
-//! block, or its two parts: step M4, ADR 0036 amendment; and its fluid, ADR 0047).
+//! block, or its two parts: ADR 0036 amendment; and its fluid, ADR 0047).
 //!
 //! An edit of a block of several cells (ADR 0056) is one prediction over all of them: one `seq`,
 //! and one ack that ends it in every cell.
@@ -278,7 +278,7 @@ mod tests {
         assert_eq!(edits.acknowledge(dropped, None), []);
     }
 
-    /// Audit CLIENT-05: an edit the server never answers ends by itself, with those before it
+    /// An edit the server never answers ends by itself, with those before it
     /// and no other; a cell a later edit covers waits for that one, and an ack that comes at
     /// last changes nothing.
     #[test]
@@ -318,7 +318,7 @@ mod tests {
         assert_eq!(edits.acknowledge(seq, None), []);
     }
 
-    /// Step M4: a mixed cell under a prediction (one of its slabs broken) comes back whole
+    /// A mixed cell under a prediction (one of its slabs broken) comes back whole
     /// when the server refuses, and the server's mixed cell is shown once accepted.
     #[test]
     fn a_mixed_cell_is_kept_whole_under_a_prediction() {
@@ -351,7 +351,7 @@ mod tests {
         assert_eq!(edits.acknowledge(seq, None), [(P, dry(mixed))]);
     }
 
-    /// Step W5 (ADR 0047): a fluid a prediction displaced comes back when the edit ends without
+    /// ADR 0047: a fluid a prediction displaced comes back when the edit ends without
     /// the server having changed the cell.
     #[test]
     fn a_displaced_fluid_is_kept_under_a_prediction() {

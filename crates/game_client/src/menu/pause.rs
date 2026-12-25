@@ -21,7 +21,7 @@
 //! Run before `StateTransition`, the pause opens in the frame of the press, before any
 //! gameplay system of that frame reads the keys.
 //!
-//! With `LocalWorld` it also offers "Open to LAN" (steps LAN-1 and LAN-2c) and a line
+//! With `LocalWorld` it also offers "Open to LAN" and a line
 //! following `LanStatus` (the address and the access code once open).
 
 use bevy::input::InputSystems;
@@ -200,7 +200,7 @@ fn open_pause(
                 PauseAction::Resume,
                 AutoFocus,
             ));
-            // "Open to LAN" (step LAN-1): only for a world this binary runs.
+            // "Open to LAN": only for a world this binary runs.
             if local.is_some() {
                 screen.spawn((
                     wide_button("open-lan", texts.get("mossholm.pause.open_lan"), &theme),

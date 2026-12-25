@@ -1,4 +1,4 @@
-//! Step M0-2 (ADR 0028): leaving a session and joining again in the same client app, against
+//! ADR 0028: leaving a session and joining again in the same client app, against
 //! the real server.
 
 use bevy::prelude::*;

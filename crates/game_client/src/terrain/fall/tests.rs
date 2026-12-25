@@ -1,4 +1,4 @@
-//! The fall's meshes and turn (stage X2).
+//! The fall's meshes and turn.
 
 use super::*;
 
@@ -161,7 +161,7 @@ fn a_scattered_fall_meshes_a_bounded_number_of_boxes() {
     assert_eq!(pieces.len(), MAX_FALL_BOXES);
 }
 
-/// Audit A17. Failed before: the frame that took the fall meshed it, up to 16 meshes on the main
+/// Failed before: the frame that took the fall meshed it, up to 16 meshes on the main
 /// thread. It now starts a task, and the fall shows, and begins to turn, once meshed.
 #[test]
 fn a_fall_is_meshed_off_the_frame_and_starts_when_it_shows() {

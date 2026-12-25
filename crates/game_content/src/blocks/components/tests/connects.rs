@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// Step B1-10: `requires_support` and `connects` are carried by the block type; both are per
+/// `requires_support` and `connects` are carried by the block type; both are per
 /// type (root list only), and a group is a `namespace:name` id of any pack.
 #[test]
 fn support_and_connection_groups_compile_into_the_type() {
@@ -31,7 +31,7 @@ fn support_and_connection_groups_compile_into_the_type() {
     );
     assert!(registry.connects(fence, gate) && registry.connects(gate, fence));
     assert!(!registry.connects(fence, stone) && !registry.connects(stone, stone));
-    // Step B3-5a: what a state needs to stand (the whole face below by default).
+    // What a state needs to stand (the whole face below by default).
     assert_eq!(
         registry.required_support(flower),
         Some(game_voxel::Need {
@@ -73,7 +73,7 @@ fn support_and_connection_groups_compile_into_the_type() {
     assert_has(&found, &format!("{ENGINE_DIR}/blocks/side.ron:1:"));
 }
 
-/// Step B3-5a: `on` names the blocks a type stands on, blocks of the pack, each once; a bad
+/// `on` names the blocks a type stands on, blocks of the pack, each once; a bad
 /// name is reported at its component's line.
 #[test]
 fn the_blocks_a_type_stands_on_are_blocks_of_the_pack() {
@@ -129,7 +129,7 @@ fn the_blocks_a_type_stands_on_are_blocks_of_the_pack() {
     );
 }
 
-/// Caves step C7: a speleothem's segment shows the part its stack gives it, read from the
+/// A speleothem's segment shows the part its stack gives it, read from the
 /// cells below and above (never stored): the base against the rock, middles, the tip at the
 /// free end; a stalactite (`half=top`) the same upside down.
 #[test]
@@ -197,7 +197,7 @@ fn a_speleothem_is_refused_where_its_stack_cannot_work() {
     assert_has(&rising, "rises past the cell");
 }
 
-/// A branching block (forests stage B2, ADR 0034 amendment of 2026-12-21): `branching`
+/// A branching block (ADR 0034 amendment of 2026-12-21): `branching`
 /// generates the reserved `radius`, 1 to 8 (default 8), each state's radius read from its
 /// value whatever the block's other properties; each state's own shapes are its core,
 /// colliding from `solid_from`, offering and hiding faces at radius 8 only, `OPAQUE` there

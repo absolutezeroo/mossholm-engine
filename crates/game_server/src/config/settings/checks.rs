@@ -174,7 +174,7 @@ impl ServerConfig {
     /// `then` check of `db_queue_capacity`. The load queue has this capacity too: every
     /// acquire in flight must find room in it, or its load waits for one
     /// (`reports/Chunk existence index.md`, settings table), and so must every join's player
-    /// load (step S4c-5c, review of S4c-3): with the chunk acquires alone filling it, a join
+    /// load (review of S4c-3): with the chunk acquires alone filling it, a join
     /// would find it full tick after tick until its timeout.
     pub(super) fn check_queue_holds_acquires(&self, errors: &mut ConfigErrors) {
         // The far view's builds and stored row reads queue loads too (ADR 0046), each at most

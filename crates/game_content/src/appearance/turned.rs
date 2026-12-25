@@ -10,7 +10,7 @@ use game_voxel::{
 use super::pack::Drawn;
 
 /// The name of the appearance file that draws `id`: its block type's (one file for every state
-/// of a block, step B1-9), else its own (an untyped registry, a placeholder).
+/// of a block), else its own (an untyped registry, a placeholder).
 pub(super) fn file_name_of(registry: &BlockRegistry, id: BlockId) -> &str {
     registry
         .block_type(id)
@@ -20,8 +20,8 @@ pub(super) fn file_name_of(registry: &BlockRegistry, id: BlockId) -> &str {
 }
 
 /// `base` (a file's appearance, drawn as the block's default orientation, `facing=north` and
-/// `axis=y`) turned to the orientation of state `id` with the turn its shapes take (step
-/// B3-5c, ADR 0034 decision 4: a texture never turns without its shape, the audit's T1):
+/// `axis=y`) turned to the orientation of state `id` with the turn its shapes take (ADR 0034
+/// decision 4: a texture never turns without its shape, the audit's T1):
 /// each world face shows the face of `base` the state's turn brings there (`half=top` swaps
 /// the top and the bottom), its image turned by the quarter turns that keep it on the
 /// rotation (`facing`, `axis`): a lying log's side grain follows its axis, a block's front
@@ -76,7 +76,7 @@ pub(super) fn takes_translucent(registry: &BlockRegistry, id: BlockId) -> bool {
     !otherwise.into_iter().any(|flag| registry.is(id, flag)) && registry.occluded_faces(id) == 0
 }
 
-/// The looks of branching state `id` lying along x and along z (forests stage B3, ADR 0022
+/// The looks of branching state `id` lying along x and along z (ADR 0022
 /// amendment of 2026-12-21): its own look turned as a block's `axis` turns it (`axis=x`,
 /// `axis=z`), so the mesher draws each box of a branch with its look along the box's long
 /// axis. `None` for any other state.

@@ -1,4 +1,4 @@
-//! Items in a tick's transaction (ADR 0024, step I2): the operations checked before anything is
+//! Items in a tick's transaction (ADR 0024): the operations checked before anything is
 //! written, then applied in order, each statement finding the stacks as the server holds them
 //! (one row affected, else the tick fails and the journal halts) and adding to `item_events`; and
 //! the blocks of ids.

@@ -1,5 +1,8 @@
 //! `cargo xtask deps-check`: the layering rules between crates, read from `cargo metadata` and
-//! `cargo tree` and judged against the tables of `main.rs`.
+//! `cargo tree` and judged against the tables of `main.rs`; then the links between the domains
+//! inside each crate ([`domains`]).
+
+mod domains;
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -51,7 +54,7 @@ pub(super) fn deps_check() -> Result<()> {
     }
     if violations.is_empty() {
         println!("xtask: dependency rules OK");
-        Ok(())
+        domains::run()
     } else {
         Err(format!(
             "dependency rules violated (see the workspace map of AGENTS.md and \

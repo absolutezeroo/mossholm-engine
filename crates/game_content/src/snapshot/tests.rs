@@ -64,7 +64,7 @@ fn the_shipped_snapshot_round_trips_to_the_same_registry_and_hash() {
     let built = snapshot_of(&core).unwrap();
     assert_eq!(built.hash, hash_of(&core));
     let verified = verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
-    // The snapshot carries the types (step B1-5), never their aliases.
+    // The snapshot carries the types, never their aliases.
     assert_eq!(verified.registry(), &core.without_aliases());
     assert_eq!(verified.hash(), built.hash);
     let cached = verify_cached(built.hash, &preimage_of(&core)).unwrap();
@@ -99,12 +99,12 @@ fn typed_lamp() -> BlockRegistry {
                 }],
                 default: vec![0],
                 aliases: vec!["core:old_lamp".to_owned()],
-                // Step B1-10: it connects to its group; what it needs to stand is each state's
+                // It connects to its group; what it needs to stand is each state's
                 // (B3-5a, in its shapes below).
                 connects: Some("core:lamps".to_owned()),
-                // Step B3-5a: lamps stand on lamps only.
+                // Lamps stand on lamps only.
                 support_on: vec!["core:lamp".to_owned()],
-                // Step B3-1a: declared shapes, a lower half when off, a cube offering only the
+                // Declared shapes, a lower half when off, a cube offering only the
                 // centre of its top when on.
                 shapes: vec![lamp_off_shapes(), lamp_on_shapes()],
                 // ADR 0042: lit, it glows.
@@ -134,7 +134,7 @@ fn lamp_off_shapes() -> game_voxel::StateShapes {
         selection: game_voxel::Shape::selection(vec![half]).unwrap(),
         support,
         occludes: 1 << game_voxel::Face::NegY as u8,
-        // Step B3-5a: off, it needs the whole face below.
+        // Off, it needs the whole face below.
         needs: Some(game_voxel::Need {
             face: game_voxel::Face::NegY,
             area: game_voxel::FaceSupport::Full,
@@ -171,7 +171,7 @@ fn hex(bytes: &[u8]) -> String {
         .join(" ")
 }
 
-/// The snapshot's payload is the hash's preimage: its layout is the wire's (step N8). This
+/// The snapshot's payload is the hash's preimage: its layout is the wire's. This
 /// test fails on any layout change, which must bump `CONTENT_HASH_VERSION` and
 /// `PROTOCOL_VERSION` before the expected bytes are updated.
 #[test]
@@ -198,7 +198,7 @@ fn the_preimage_layout_is_pinned() {
     .concat();
     assert_eq!(CONTENT_HASH_VERSION, 18);
     assert_eq!(preimage_of(&registry), untyped);
-    // Typed (version 2, step B1-5): the blocks, the types (name, properties with their values,
+    // Typed (version 2): the blocks, the types (name, properties with their values,
     // default value numbers, connection group since B1-10, declared shape sets since B3-1a;
     // never the aliases), then each id's type and state index, then the shape tables (each set
     // with what its state needs to stand since B3-5a).
@@ -215,7 +215,7 @@ fn the_preimage_layout_is_pinned() {
         // No property, no default value, no group, no block it stands on, no declared shapes,
         // no corners (B3-6a), no connected variants and no full faces (fences), no swing (ADR
         // 0041), no joined group, no light (ADR 0042), no sky cap (its amendment of 2026-12-20),
-        // not branching (forests stage B2), no fluid (ADR 0047), holds no fluid (its pair rule),
+        // not branching, no fluid (ADR 0047), holds no fluid (its pair rule),
         // no surface (ADR 0051).
         // Nor climbed, nor moving bodies (ADR 0051), nor pressed (ADR 0041), nor dampening light
         // (ADR 0042), nor leaving anything in its place (ADR 0033); of one cell (ADR 0056), mined
@@ -305,7 +305,7 @@ fn a_typed_snapshot_past_its_bounds_is_refused_while_decoding() {
     // The lamp's property count (after the air type: name, no property, no default).
     // (since the fences, also no connected variants and no full faces: two more bytes; since
     // ADR 0041, no swing and no joined group: two more; ADR 0042, no light: one more; its
-    // amendment of 2026-12-20, no sky cap: one more; forests stage B2, not branching: one more;
+    // amendment of 2026-12-20, no sky cap: one more, not branching: one more;
     // ADR 0047, no fluid: one more; its pair rule, holds no fluid: one more; ADR 0051, no
     // surface: one more)
     let properties_at = types_at
@@ -419,8 +419,8 @@ proptest! {
         let _ = verify_snapshot(hash, u32::try_from(versioned.len()).unwrap(), &compress(&versioned));
     }
 
-    /// A registry of ours with some bytes changed or its end cut, under its right hash (audit
-    /// A38): a hostile server hashes what it sends. Refused, or a registry with these very bytes.
+    /// A registry of ours with some bytes changed or its end cut, under its right hash: a hostile
+    /// server hashes what it sends. Refused, or a registry with these very bytes.
     #[test]
     fn damaged_registries_are_refused_or_exact(
         changes in prop::collection::vec((any::<prop::sample::Index>(), any::<u8>()), 1..5),
@@ -444,7 +444,7 @@ proptest! {
 }
 
 /// The hand-written encoder equals postcard's encoding on a typed registry with a support and
-/// a connection group (step B1-10), not only on the shipped packs.
+/// a connection group, not only on the shipped packs.
 #[test]
 fn the_typed_encoding_is_postcards() {
     let lamp = typed_lamp();

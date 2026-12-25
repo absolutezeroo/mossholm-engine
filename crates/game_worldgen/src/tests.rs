@@ -86,7 +86,7 @@ fn early_exits_agree_with_the_full_fill() {
     assert!(exits > 0 && mixed > 0, "{exits} uniform, {mixed} mixed");
 }
 
-/// Forests step F1b: a block column computed alone (its own four node columns over its
+/// A block column computed alone (its own four node columns over its
 /// own band) is bit for bit the one its chunk column's lattice gives, over whole chunk
 /// columns of plains, mountains with overhangs and sea floor, across negative coordinates.
 #[test]

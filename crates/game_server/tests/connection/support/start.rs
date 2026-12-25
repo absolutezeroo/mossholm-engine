@@ -36,8 +36,8 @@ impl Net {
         Self::build(options, None, None)
     }
 
-    /// Same, without a world database but with player loads the test answers by hand
-    /// (step S4c-5b): the client connects, and its join waits for the answer.
+    /// Same, without a world database but with player loads the test answers by hand: the client
+    /// connects, and its join waits for the answer.
     pub(crate) fn with_manual_player_loads(
         options: NetOptions,
     ) -> (Self, game_persistence::ManualPlayerLoads) {
@@ -45,7 +45,7 @@ impl Net {
         (Self::build(options, None, Some(loads)), manual)
     }
 
-    /// Same, on the world database `db` (step S4b-5c): the spawn area and every chunk
+    /// Same, on the world database `db`: the spawn area and every chunk
     /// acquired later are loaded from it first; edits are saved in it.
     pub(crate) fn with_database(
         db: game_persistence::WorldDb,
@@ -224,7 +224,7 @@ impl Net {
                 private_key: DEV_PRIVATE_KEY,
                 protocol_id: PROTOCOL_ID,
             },
-            // As the host's token service mints them (step LAN-2).
+            // As the host's token service mints them.
             (None, Some(data)) => Authentication::Token(
                 lightyear::netcode::ConnectToken::build(
                     SERVER_ADDR,

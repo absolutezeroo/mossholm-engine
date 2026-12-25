@@ -93,8 +93,7 @@ const WORK_GOLDEN: &[(&str, GenerationWork)] = &[
             exact_tiles: 0,
         },
     ),
-    // The trees' view draws the anchors of the 3×3 chunk columns around, but since forests
-    // step F1b samples only its own chunk column: a neighbour's candidate reads its biome from
+    // The trees' view draws the anchors of the 3×3 chunk columns around, but samples only its own chunk column: a neighbour's candidate reads its biome from
     // the 2D noises, then, once its chance passed, its own block column and its four
     // neighbours alone (150 block columns here, against nine chunk columns of 1,024 before).
     (

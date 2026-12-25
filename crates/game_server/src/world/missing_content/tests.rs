@@ -210,7 +210,7 @@ fn a_world_with_missing_content_does_not_open_without_its_token_and_nothing_is_w
     closer.close().unwrap();
 }
 
-/// Step W5 (ADR 0047): a lost pack's fluids are removed as its blocks are, a chunk holding
+/// ADR 0047: a lost pack's fluids are removed as its blocks are, a chunk holding
 /// nothing else of it included, the blocks beside them kept; `world-check` counts them.
 #[test]
 fn a_lost_packs_fluids_are_counted_then_removed() {
@@ -253,7 +253,7 @@ fn a_lost_packs_fluids_are_counted_then_removed() {
     closer.close().unwrap();
 }
 
-/// Failed before (audit A50): a rewritten chunk kept its stored sky, so the ground under a roof
+/// Failed before: a rewritten chunk kept its stored sky, so the ground under a roof
 /// of removed blocks stayed dark until the roof's own chunk was loaded. What still stands in
 /// the chunk goes on shading it.
 #[test]

@@ -1,4 +1,4 @@
-//! The two-pass read of a block file (step B1-6a): the file once, with each component kept as
+//! The two-pass read of a block file: the file once, with each component kept as
 //! its raw text (a slice of the file, `ron::value::RawValue`), then each component parsed
 //! alone, its error's position moved back into the file. serde stops at a document's first
 //! error; this way every bad component of a file is reported, each at its own line and column.
@@ -294,7 +294,7 @@ pub(in crate::blocks) fn components_of(
 }
 
 /// One component's text parsed alone: `RawValue::into_rust` with `implicit_some`, so an
-/// optional field is written `shape(collision: full)`, not `Some(full)` (step B3-1b). An error's
+/// optional field is written `shape(collision: full)`, not `Some(full)`. An error's
 /// position starts at the text's own 1:1.
 pub(super) fn parse_component(text: &str) -> ron::error::SpannedResult<Component> {
     ron::Options::default()

@@ -447,7 +447,7 @@ fn the_player_id_floor_at_the_end_of_the_ids() {
     });
 }
 
-/// Step LAN-2: a LAN guest's identity is stored as a keyed hash of its device id, never the id
+/// A LAN guest's identity is stored as a keyed hash of its device id, never the id
 /// (the schema's "never a usable secret"): a copy of the world's database does not let anyone
 /// pose as its guests. The same device always gives the same row, another device another.
 #[test]
@@ -484,7 +484,7 @@ fn a_lan_device_is_stored_as_a_hash_never_its_id() {
     });
 }
 
-/// Step D5-8c: the noclip mode is written by a new player's row and by a save, and read back
+/// The noclip mode is written by a new player's row and by a save, and read back
 /// by a load, independently of flying.
 #[test]
 fn the_noclip_mode_is_saved_and_loaded() {

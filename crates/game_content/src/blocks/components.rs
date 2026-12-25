@@ -1,4 +1,4 @@
-//! Block components (step B1-6a, ADR 0033, `reports/Modular block components.md`): the
+//! Block components (ADR 0033, `reports/Modular block components.md`): the
 //! `components` and `permutations` fields of a block file, parsed with a position for every
 //! error, and checked (every error collected).
 //!
@@ -164,17 +164,16 @@ pub enum Component {
     /// `requires_support(side: behind)` it needs the block it was placed on. Per type (root list
     /// only).
     Mount,
-    /// Trait (step B3-2b, ADR 0035): a half-cell block, `bottom` or `top` as placed, `double`
-    /// when a second half of the same block completes its cell, and since step M1 (ADR 0036
-    /// amendment) the vertical halves `north`, `south`, `east`, `west`, placed while sneaking
+    /// Trait (ADR 0035): a half-cell block, `bottom` or `top` as placed, `double`
+    /// when a second half of the same block completes its cell, and (ADR 0036 amendment) the vertical halves `north`, `south`, `east`, `west`, placed while sneaking
     /// on a side. Its shapes are written for the bottom half: `top` is them flipped, a
     /// vertical half them turned against its side, `double` both together.
     HalfCell,
     /// A placed block may take this block's cell (a thin cover, a low cross block): shared.
     Replaceable,
-    /// The block needs a support (step B1-10): refused where it has none, broken by the server
+    /// The block needs a support: refused where it has none, broken by the server
     /// when it loses it. `side` is a side of the block's local frame, turned with each state;
-    /// `area` the part of that face the neighbour must offer (step B3-5a): `full` (the
+    /// `area` the part of that face the neighbour must offer: `full` (the
     /// default, written or not) or `area([(u0, v0, u1, v1)])` as in `support`. Per type (root
     /// list only).
     RequiresSupport {
@@ -182,7 +181,7 @@ pub enum Component {
         #[serde(default)]
         area: Option<SupportSpec>,
         /// The blocks it may stand on (`on: ["ns:block", "ns:other"]`, full names,
-        /// each a block of the pack; step B3-5a); empty or left out: any block offering the
+        /// each a block of the pack); empty or left out: any block offering the
         /// area.
         #[serde(default)]
         on: Vec<String>,
@@ -190,7 +189,7 @@ pub enum Component {
     /// The block connects to the blocks of its group (`namespace:name`, any pack's: connected
     /// blocks of two mods may share one), for the shapes of B3. Per type (root list only).
     Connects { group: String },
-    /// The state's collision and selection shapes (step B3-1b, ADR 0034), in the block's local
+    /// The state's collision and selection shapes (ADR 0034), in the block's local
     /// frame; a field left out keeps its default (`shapes.rs`).
     Shape {
         #[serde(default)]
@@ -199,12 +198,12 @@ pub enum Component {
         selection: Option<ShapeSpec>,
     },
     /// The support the state offers on the faces it names, in the local frame; the others
-    /// offer what the collision covers (step B3-1b).
+    /// offer what the collision covers.
     Support {
         #[serde(deserialize_with = "shapes::unique_faces")]
         faces: BTreeMap<LocalFace, SupportSpec>,
     },
-    /// The block forms corners with its neighbours (step B3-6a, ADR 0034's
+    /// The block forms corners with its neighbours (ADR 0034's
     /// connections, derived when read): its four corner variants are made at load from its
     /// shape (an outer corner is the shape and the same turned a quarter in common, an inner
     /// one both together), and `BlockRegistry::corner_at` picks one from the front and back
@@ -257,7 +256,7 @@ pub enum Component {
         #[serde(default = "keeps_its_post")]
         straight_post: bool,
     },
-    /// A tapered stack (caves step C7, ADR 0034 amendment): its `base` (the part attached
+    /// A tapered stack (ADR 0034 amendment): its `base` (the part attached
     /// to the rock), `middle` and `tip` (boxes in sixteenths, authored standing, rising
     /// from the floor); the loader makes each state's variants, the part each segment shows
     /// chosen when read by the cells below and above it (`BlockRegistry::connection_mask`,
@@ -386,7 +385,7 @@ pub enum Component {
         #[serde(default)]
         chance: Option<Chance>,
     },
-    /// A fluid flowing into the block's cell washes it away (ADR 0047, step W7): `by` names the
+    /// A fluid flowing into the block's cell washes it away (ADR 0047): `by` names the
     /// fluids that do (every one when left out). A block a fluid may share a cell with
     /// (`holds_fluid`) stays where it may, so the two never go together; without either a
     /// fluid flows around the block. Server only: clients see the cell change. Never on a
@@ -714,9 +713,9 @@ pub enum SupportSide {
     /// The block below its bottom face (up when its state is turned upside down).
     Below,
     /// The block behind its back face (+Z of the local frame, the side opposite its front):
-    /// a wall mount, placed against the block clicked (step B3-5b).
+    /// a wall mount, placed against the block clicked.
     Behind,
-    /// The block above its top face: a hanging block (step B3-5b).
+    /// The block above its top face: a hanging block.
     Above,
 }
 

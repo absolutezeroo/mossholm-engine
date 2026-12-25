@@ -189,8 +189,8 @@ server_settings! {
         pub allow_cheats: Option<bool>,
         pub game_pack: Option<String>,
         pub packs: Option<BTreeSet<String>>,
-        /// Deprecated name of `spawn_pregen_radius` (the world was a finite island of this
-        /// radius before step S3): read with a warning, `spawn_pregen_radius` wins.
+        /// Deprecated name of `spawn_pregen_radius` (the world was once a finite island of this
+        /// radius): read with a warning, `spawn_pregen_radius` wins.
         pub world_radius: Option<i32>,
         pub spawn_pregen_radius: Option<i32>,
         pub content_dir: Option<PathBuf>,
@@ -220,7 +220,7 @@ server_settings! {
         /// set here (file or environment) that differs from it refuses the start
         /// (`world::open_world`), the default does not.
         pub seed: Sourced<u64>,
-        /// Whether a **new** world allows cheats (ADR 0031, step D5-5a; file only, default
+        /// Whether a **new** world allows cheats (ADR 0031; file only, default
         /// `false`). An existing world keeps its own (`world.ron`); a value set in the file that
         /// differs refuses the start (`world::open_world`), the default does not.
         pub allow_cheats: Sourced<bool>,
@@ -518,7 +518,7 @@ server_settings! {
                 COMMAND_SILENCE_AFTER_RANGE.start(),
                 COMMAND_SILENCE_AFTER_RANGE.end()
             );
-        /// Players at least `admin` whatever their stored role (step D5-5c2, ADR 0031).
+        /// Players at least `admin` whatever their stored role (ADR 0031).
         admins: AdminList = AdminList::default(), none then check_admins,
             format!(
                 "Dedicated server only: players who are at least admin, by their number in the\n\
@@ -612,7 +612,7 @@ server_settings! {
                  journals older than chunk_checkpoint_age_ticks, then the first save of each\n\
                  explored chunk. Range: 1 to {MAX_CHECKPOINTS_PER_TICK} (code ceiling)."
             );
-        /// Queued block updates checked per tick (blocks losing their support, step B1-10b).
+        /// Queued block updates checked per tick (blocks losing their support).
         block_updates_per_tick: usize = crate::edit::DEFAULT_BLOCK_UPDATES_PER_TICK,
             ceiling(
                 crate::edit::MIN_BLOCK_UPDATES_PER_TICK,
@@ -919,7 +919,7 @@ server_settings! {
             "Modified chunks in memory one player may have edited first, so that one player\n\
              cannot use up max_modified_chunks for everyone; a chunk saved and unloaded\n\
              frees its place, reconnecting does not. Range: 1 to max_modified_chunks.";
-        /// The default role (`player`) holds `mossholm.fly` (ADR 0026, step D5-5d: flight is a
+        /// The default role (`player`) holds `mossholm.fly` (ADR 0026: flight is a
         /// capability of the roles, ADR 0031), so every role above it too. A cheat: it counts
         /// only in a world that allows cheats. The owner (single player's host) and `admin`
         /// fly there whatever this says.
@@ -930,7 +930,7 @@ server_settings! {
              owner (single player's host) and admins fly there anyway, and /grant gives\n\
              mossholm.fly to one player. Fly speeds are simulation rules (ADR 0026):\n\
              max_fly_speed only caps them.";
-        /// The default role's fly speed quota (ADR 0026 amendment, step D5-5d), inherited by
+        /// The default role's fly speed quota (ADR 0026 amendment), inherited by
         /// the roles above it that set none; `FLY_SPEED_MIN..=FLY_SPEED_MAX`. Not the owner's
         /// nor `admin`'s, which may use every level.
         max_fly_speed: i8 = DEFAULT_MAX_FLY_SPEED, range(FLY_SPEED_MIN..=FLY_SPEED_MAX),
@@ -997,7 +997,7 @@ server_settings! {
                 METRICS_INTERVAL_MS_RANGE.end()
             );
         /// How long a connected client may take to answer `Ready`, in ms
-        /// (`session/pre_game.rs`, step N8-4).
+        /// (`session/pre_game.rs`).
         pre_game_timeout_ms: u32 = DEFAULT_PRE_GAME_TIMEOUT_MS,
             range(PRE_GAME_TIMEOUT_MS_RANGE),
             format!(
@@ -1026,7 +1026,7 @@ server_settings! {
                 MAX_LAN_GUESTS_RANGE.start(),
                 MAX_LAN_GUESTS_RANGE.end()
             );
-        /// The UDP port LAN opens on (`lan.rs`, step LAN-1); 0 lets the OS pick.
+        /// The UDP port LAN opens on (`lan.rs`); 0 lets the OS pick.
         lan_port: u32 = DEFAULT_LAN_PORT,
             range(LAN_PORT_RANGE),
             format!(

@@ -104,7 +104,7 @@ fn unknown_textures_name_their_file_line_and_field() {
     );
 }
 
-/// Owner's audit V3, D12.2 (O01): the shipped packs with one texture file gone; each error
+/// The shipped packs with one texture file gone; each error
 /// names the appearance file and line, the block it draws, and the PNG expected.
 #[test]
 fn a_missing_texture_names_its_file_block_and_resource() {
@@ -133,7 +133,7 @@ fn a_missing_texture_names_its_file_block_and_resource() {
         found,
         [
             unknown("cobblestone", 4),
-            // Generated files (audit D05): two header lines before the appearance's own.
+            // Generated files: two header lines before the appearance's own.
             unknown("cobblestone_slab", 7),
             unknown("cobblestone_stairs", 7),
             unknown("cobblestone_wall", 7),
@@ -330,7 +330,7 @@ fn more_textures_than_array_layers_are_refused() {
     );
 }
 
-/// More tints than a vertex can number were drawn white, and nothing said so (audit A65).
+/// More tints than a vertex can number were drawn white, and nothing said so.
 #[test]
 fn too_many_tints_are_refused() {
     let files = |tints: u32| -> Vec<(String, String)> {

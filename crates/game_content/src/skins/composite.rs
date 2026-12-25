@@ -1,5 +1,5 @@
-//! The reference compositing of skin layers: what the character shader computes per pixel
-//! (step CH3), written once in plain Rust for tests, bots and previews.
+//! The reference compositing of skin layers: what the character shader computes per pixel, written
+//! once in plain Rust for tests, bots and previews.
 
 use super::RAMP_LEN;
 

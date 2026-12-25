@@ -53,7 +53,7 @@ pub fn plugin(app: &mut App) {
         // Command replies, for the console (read only by the windowed client's).
         .add_message::<CommandReplied>()
         .add_message::<CommandNamesArrived>()
-        // Not before the handshake installs the registry (step N8-5).
+        // Not before the handshake installs the registry.
         .add_systems(
             Update,
             (apply_world_messages, settle_unanswered_edits)
@@ -74,7 +74,7 @@ pub struct ChunkRevisions {
     /// Chunks that skipped a revision: their content may be wrong until the server sends them
     /// again. The client never asks for a chunk (INV-18).
     // ponytail: only logged and recorded; nothing resends the chunk yet. ADR 0014 wants a
-    // disconnection (reconnect = clean reload); step S2 can resend instead.
+    // disconnection (reconnect = clean reload).
     stale: HashSet<ChunkPos>,
 }
 
@@ -179,10 +179,10 @@ pub(crate) struct News<'w> {
 /// waits in the [`WorldInbox`]): a valid chunk replaces the client's copy (and the
 /// predictions in it), cancels a pending unload of it and is queued for meshing with its
 /// neighbours once its light is published (`terrain::light`); an invalid one is logged and dropped; an unload is recorded, then done a few per
-/// frame. A block id outside the registry (the server's, step N8-6b), in a chunk, a block
+/// frame. A block id outside the registry (the server's), in a chunk, a block
 /// change or an edit refusal, is invalid server data: applying stops at that message, the
 /// rest of the inbox is dropped and the client disconnects itself. So it does when the server
-/// goes past what an honest one leaves with it (audit SERVEUR-03): more chunks than the view
+/// goes past what an honest one leaves with it: more chunks than the view
 /// distance it granted holds ([`most_chunks_held`]), or more memory than
 /// `MeshingSettings::max_world_mib`. A block change is
 /// checked (revision, world bounds, known id) and shown unless a predicted edit covers the
@@ -319,7 +319,7 @@ pub(crate) fn apply_world_messages(
                 let most = most_chunks_held(*granted);
                 arrivals.chunk_data(pos, revision, &payload, layers, sky, most);
             }
-            // ADR 0042 step L5: the columns the sky reaches above a held chunk changed.
+            // ADR 0042: the columns the sky reaches above a held chunk changed.
             WorldToClient::SkyChanged { pos, sky } => arrivals.sky_changed(pos, sky),
             // Of a chunk not held, there is nothing to do.
             WorldToClient::ChunkUnload { pos } => {
@@ -349,8 +349,8 @@ pub(crate) fn apply_world_messages(
                 revision,
                 cells,
             } => arrivals.cells_changed(chunk, revision, cells.as_slice(), Layer::Fluids),
-            // ADR 0045: the changes that follow remove what fell; the fall's animation is
-            // stage X2's.
+            // ADR 0045: the changes that follow remove what fell; the fall's animation is not made
+            // yet.
             WorldToClient::StructureCollapsed { cut, toward, seed } => {
                 debug!(?cut, ?toward, "a structure collapsed");
                 *arrivals.fall = Some(StructureFell {
@@ -402,7 +402,7 @@ pub(crate) fn apply_world_messages(
                     outcome,
                 });
             }
-            // Kept by the console for completion (step D5-10).
+            // Kept by the console for completion.
             WorldToClient::CommandNames { first, names } => {
                 command_names.write(CommandNamesArrived {
                     first,
@@ -519,10 +519,10 @@ pub(crate) fn apply_world_messages(
 /// Ends the predicted edits the server has left unanswered for
 /// `ConnectionSettings::edit_answer_timeout_ms` (it drops requests past its cap per frame): the
 /// server's contents are shown again, as after a refusal. The wait counts the frames' time
-/// (`Time<Virtual>`: a frame that hung counts for a quarter of a second at most), and an answer
+/// ([`waited`](super::silence::waited)), and an answer
 /// already received is never late: while one waits in the [`WorldInbox`], nothing ends here.
 pub(crate) fn settle_unanswered_edits(
-    time: Res<'_, Time<Virtual>>,
+    time: Res<'_, Time<Real>>,
     settings: Res<'_, ConnectionSettings>,
     inbox: Res<'_, WorldInbox>,
     mut predicted: ResMut<'_, PredictedEdits>,
@@ -533,7 +533,7 @@ pub(crate) fn settle_unanswered_edits(
     if !predicted.is_waiting() {
         return;
     }
-    predicted.wait(time.delta());
+    predicted.wait(super::silence::waited(&time));
     let longest = Duration::from_millis(settings.edit_answer_timeout_ms);
     let Some(seq) = predicted.overdue(longest) else {
         return;

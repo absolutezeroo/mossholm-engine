@@ -147,7 +147,7 @@ fn names_this_server_does_not_know_fall_back_to_its_defaults() {
     );
 }
 
-/// Audit V5 §2 and the owner's rule of 2026-12-21 (the base is the player's body, as a
+/// The owner's rule of 2026-12-21 (the base is the player's body, as a
 /// Minecraft skin's model): a client declaring no layer, another base or a layer of another
 /// category in it, or eight foreign categories, still wears the shape's body, on the server and
 /// so on every client. Before, a declaration of no layer was replicated as is, and the player was

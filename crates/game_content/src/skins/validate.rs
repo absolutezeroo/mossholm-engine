@@ -9,7 +9,7 @@ use super::{
 };
 use crate::{ContentError, parse_hex_color};
 
-/// Why a look is refused: a pack's defaults, or (step CH4) a look a client asks for.
+/// Why a look is refused: a pack's defaults, or a look a client asks for.
 #[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
 pub enum LookError {
     #[error("unknown body shape `{0}`")]

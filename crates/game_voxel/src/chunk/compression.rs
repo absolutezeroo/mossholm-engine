@@ -12,7 +12,7 @@
 //! checks the size a frame declares before allocating, and stops at the capacity otherwise),
 //! then [`ChunkStorage::decode`] validates them as for uncompressed bytes.
 //!
-//! Each frame ends with zstd's own checksum of its content (4 bytes, audit A53): a damaged bit of
+//! Each frame ends with zstd's own checksum of its content (4 bytes): a damaged bit of
 //! a stored chunk usually decompresses to a valid chunk of other blocks. Decompression checks it
 //! by itself, and still reads the frames without one written before.
 
@@ -92,7 +92,7 @@ mod tests {
         assert_eq!(ChunkStorage::decode_compressed(&bytes).unwrap(), chunk);
     }
 
-    /// Failed before (audit A53): the frames held no checksum, and about a fifth of their bits
+    /// Failed before: the frames held no checksum, and about a fifth of their bits
     /// could change and still give a valid chunk, of other blocks. A frame written then is still
     /// read.
     #[test]

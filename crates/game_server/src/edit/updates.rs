@@ -1,6 +1,6 @@
-//! Block updates (step B1-10b, ADR 0033, ADR 0029): a block that needs a support breaks when
+//! Block updates (ADR 0033, ADR 0029): a block that needs a support breaks when
 //! the neighbour across its needed face stops offering a support covering its needed area
-//! (`BlockRegistry::stands_on`, step B3-5a: the same rule as placing). Event-driven: every
+//! (`BlockRegistry::stands_on`: the same rule as placing). Event-driven: every
 //! applied change queues the neighbours whose needed face touches it (`dependents`: the cell
 //! above for a block standing on the floor, the cell in front for a wall mount, the parts beside it
 //! of a block of several cells, ADR 0056), and the
@@ -25,7 +25,7 @@
 //! unsupported, its borders once both sides are known; `game_voxel::scan_supports` in the
 //! acquire task) are caught up the same way, after the queue, at most
 //! `support_catch_up_per_tick` a tick: a queue or a stop that lost a check loses nothing for
-//! good, since the next load of the chunk rebuilds what it owes. One exception (step K18): a block
+//! good, since the next load of the chunk rebuilds what it owes. One exception: a block
 //! that spans is never judged by a load, and waits for the next change near it.
 
 mod chunks;
@@ -79,17 +79,17 @@ pub struct BlockUpdates {
     pub flow: super::FlowUpdates,
     /// Changes blocks are owed at a later tick (ADR 0052): a budget of its own too.
     pub scheduled: super::ScheduledChanges,
-    /// The blocks that come down when nothing is under them (ADR 0045, step K12): judged from
+    /// The blocks that come down when nothing is under them (ADR 0045): judged from
     /// this queue and the catch-up, within their budgets.
     pub falls: super::FallUpdates,
-    /// The blocks that push others (ADR 0057, step K22): judged as those that come down.
+    /// The blocks that push others (ADR 0057): judged as those that come down.
     pub pushes: super::PushUpdates,
-    /// What blocks answer to what happens to them (ADR 0058, step K21): a budget of its own.
+    /// What blocks answer to what happens to them (ADR 0058): a budget of its own.
     pub responses: super::ResponseUpdates,
-    /// The blocks that change by themselves as time passes (ADR 0053, step K16): budgets of their
+    /// The blocks that change by themselves as time passes (ADR 0053): budgets of their
     /// own.
     pub timed: super::TimedUpdates,
-    /// The cells that the blocks around them take (ADR 0060, step K17): budgets of their own.
+    /// The cells that the blocks around them take (ADR 0060): budgets of their own.
     pub spreads: super::SpreadUpdates,
 }
 
@@ -246,7 +246,7 @@ impl SupportCatchUp {
         if let Some(cells) = self.held.remove(&chunk) {
             self.held_count = self.held_count.saturating_sub(cells.len());
         }
-        // A roof may wait for a chunk past a corner (step K18).
+        // A roof may wait for a chunk past a corner.
         for neighbour in chunk.neighbourhood() {
             if let Some(cells) = self.waiting.get_mut(&neighbour) {
                 let before = cells.len();
@@ -302,7 +302,7 @@ impl BlockUpdates {
     }
 
     /// The blocks over nothing that what was at `changed` may have held by their side are to be
-    /// judged by `judges` (step K18).
+    /// judged by `judges`.
     pub(crate) fn owe_leaning(
         &mut self,
         world: &VoxelWorld,
@@ -426,7 +426,7 @@ pub fn dependents<'a>(
 
 /// What the block at `pos` owes what holds it (module doc): it lost it when the neighbour across
 /// a needed face is known and does not hold it ([`BlockRegistry::held_by`]): it offers no support
-/// covering the needed area (a mixed cell with its two parts together, step M6a), or is not the
+/// covering the needed area (a mixed cell with its two parts together), or is not the
 /// part of its block that belongs there (ADR 0056). An unknown neighbour is
 /// never a reason to break: [`Support::Unknown`] names its chunk, one at a time.
 pub fn support_of(world: &VoxelWorld, registry: &BlockRegistry, pos: BlockPos) -> Support {

@@ -1,4 +1,4 @@
-//! Blocks pushed or pulled one cell (step K22, ADR 0057): the client's picture of a
+//! Blocks pushed or pulled one cell (ADR 0057): the client's picture of a
 //! `WorldToClient::BlocksPushed`, drawn with what draws a fall ([`super::columns`]). The changes sent
 //! after it put the blocks where they go at once, for collision, aim and edits alike; until their
 //! copies get there, every chunk mesh draws the cells they came to as they were, or open when one of

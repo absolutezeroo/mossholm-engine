@@ -1,4 +1,4 @@
-// Player fragment shader (ADR 0043, step CH3b): the body shape's boxes, their texels composited
+// Player fragment shader (ADR 0043): the body shape's boxes, their texels composited
 // from the player's look (its skin layers from the top down, each texel's shade on the ramp its
 // channel code names) and lit by the shading shared with the terrain
 // (`game_client::shading::lighting`, ADR 0044). Mirrors `game_client::character::skin::SkinData::texel`,

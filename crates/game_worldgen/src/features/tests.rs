@@ -16,7 +16,7 @@ use crate::column::{Column, ColumnData};
 
 const SEED: u64 = 42;
 
-/// The anchors' columns read the way they were before forests step F1b: from the whole
+/// The anchors' columns read the way they were once: from the whole
 /// `ColumnData` of their chunk column (`None` outside it panics: the anchors never read
 /// there). The oracle draws features through it, so the generator's lazy columns
 /// (`Surface::column`, one block column alone) are checked against the chunk column's own.

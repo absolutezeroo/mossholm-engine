@@ -47,7 +47,7 @@ serde.workspace = true
 secrecy.workspace = true
 # Startup errors only (`main.rs`, `startup.rs`: files, world generation), never in the tick.
 anyhow.workspace = true
-# The `signals` thread (src/signals.rs, step S4b-8): a current-thread runtime with the OS
+# The `signals` thread (src/signals.rs): a current-thread runtime with the OS
 # stop requests (only tokio keeps Windows' console close grace period); its events reach the
 # thread's loop through a channel.
 tokio = { workspace = true, features = ["rt", "signal"] }

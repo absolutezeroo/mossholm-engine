@@ -215,7 +215,7 @@ fn a_fill_takes_no_more_ticks_with_the_database_and_never_generates_a_saved_chun
 /// machine): `cargo nextest run -p game_server --release --run-ignored only fill_radius_32`.
 /// Reports ticks and wall time; a new world takes at most one tick more than no database, a
 /// saved world no more, and at least 99 % of the acquires are integrated in the next update.
-/// With the world database's writer plugged in (step S4b-10), it also reports the server
+/// With the world database's writer plugged in, it also reports the server
 /// update times of the fill (p50 / p95 / p99 / max / mean) and, for a new world, of the ticks
 /// after it until every explored chunk got its first save (the checkpoint scheduler at its
 /// default budget).

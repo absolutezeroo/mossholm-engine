@@ -233,7 +233,7 @@ impl ServerConfig {
         (self.packs.origin != ConfigOrigin::Default).then_some(&self.packs.value)
     }
 
-    /// The world the game's menu chose (step M0-6): replaces `world_name` whatever set it;
+    /// The world the game's menu chose: replaces `world_name` whatever set it;
     /// the name is checked when the world opens (`validate_world_name`). Its seed is the
     /// world's own: a seed set by `VOXEL_SEED` or a file is dropped, or it would refuse every
     /// world made with another seed (a chosen world is opened, never created).

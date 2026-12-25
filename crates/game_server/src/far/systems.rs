@@ -1,4 +1,4 @@
-//! The far view's systems (ADR 0046 stages L4 and L5), in `Update` after `spawn_generation`
+//! The far view's systems (ADR 0046), in `Update` after `spawn_generation`
 //! (so after `stream_chunks`: tiles get what the full chunks left of each link's budget) and
 //! before `unload_idle_chunks`, off while stopping: [`update_surface`] (builds collected,
 //! stored rows read and written, dirty tiles bumped), [`stream_tiles`] (each link's tiles

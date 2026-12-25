@@ -16,9 +16,9 @@ use crate::net::world_sync::ChunkRevisions;
 use crate::settings::ViewDistance;
 use crate::terrain::fall::StructureFell;
 
-/// ADR 0045, step K12: blocks that lose what is under them, and one placed in the air, come down
+/// ADR 0045: blocks that lose what is under them, and one placed in the air, come down
 /// on every client as on the server, at the same revisions; a client that draws has them come
-/// down (step K13), one that does not keeps nothing of it.
+/// down, one that does not keeps nothing of it.
 #[test]
 fn blocks_come_down_for_everyone() {
     use crate::terrain::chunks::ChunkMaterial;
@@ -230,7 +230,7 @@ fn a_push_is_the_same_for_everyone() {
     }
 }
 
-/// ADR 0045, forests stage X1: a structure of the survival pack's branching wood standing on
+/// ADR 0045: a structure of the survival pack's branching wood standing on
 /// the floor, its base cut by one client: the server brings down everything above in the same
 /// frame (with the leaves its thin limb owns) as one event, and both clients end with the
 /// server's blocks at the server's revisions, nothing stale: the batched changes count as many
@@ -338,7 +338,7 @@ fn a_felled_structure_falls_on_every_client_in_one_event() {
         Game::block(&game.server, BlockPos::new(3, 0, 3)),
         Some(game.stone)
     );
-    // Stage X2: each client copied what fell, as it was, once (the cut is its own change);
+    // Each client copied what fell, as it was, once (the cut is its own change);
     // read by the collector in a later frame than its writing.
     for _ in 0..3 {
         game.step();
@@ -358,7 +358,7 @@ fn a_felled_structure_falls_on_every_client_in_one_event() {
     }
 }
 
-/// The falls a client's `world_sync` copied (stage X2).
+/// The falls a client's `world_sync` copied.
 #[derive(Resource, Default)]
 struct Fell(Vec<StructureFell>);
 

@@ -53,7 +53,7 @@ pub(super) fn type_report(
             }
         }
     }
-    // Step B3-6a: its corner variants, after every state's shapes; its connected variants
+    // Its corner variants, after every state's shapes; its connected variants
     // and full-faces flag after them (ADR 0034 amendment of 2026-12-19).
     for state in &def.corners {
         for corner in state {
@@ -71,7 +71,7 @@ pub(super) fn type_report(
         digest_input
             .push(u8::from(def.connects_full_faces) | u8::from(def.connects_vertically) << 1);
     }
-    // What its states need to stand (step B3-5a), each distinct need once.
+    // What its states need to stand, each distinct need once.
     let needs: BTreeSet<String> = tally
         .states
         .values()

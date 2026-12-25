@@ -407,7 +407,7 @@ fn past_the_share_of_its_address_a_login_creates_no_player() {
     );
 }
 
-/// Step D5-5b2: a returning player gets the rights its stored role and grants give, and the
+/// A returning player gets the rights its stored role and grants give, and the
 /// link keeps what is stored; a grant that ended and a role this run does not define count
 /// for nothing. Without the server's rights (an app without commands) it gets none.
 #[test]
@@ -677,7 +677,7 @@ fn a_configured_admin_spawns_admin() {
     );
 }
 
-/// Steps S4c-8 and D5-5d: a player saved flying comes back flying only if its rights let it
+/// A player saved flying comes back flying only if its rights let it
 /// fly now (`mossholm.fly`, here a grant, in a world that allows cheats), at its role's quota;
 /// otherwise it spawns with the default abilities, the fly bit not held. The row's flying mode
 /// is never a grant.
@@ -784,7 +784,7 @@ fn a_player_enters_with_the_players_body() {
     }
 }
 
-/// Step D5-8c (ADR 0031): a player saved noclipping comes back noclipping, without the
+/// ADR 0031: a player saved noclipping comes back noclipping, without the
 /// inside-blocks check, only if it may still fly and noclip (the grant is its rights', never
 /// the row's); otherwise it is placed like anyone (`Placing`), noclip off, flying if it may.
 #[test]

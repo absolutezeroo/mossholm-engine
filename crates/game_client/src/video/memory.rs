@@ -1,4 +1,4 @@
-//! The game's share of the graphics card's memory (audit CLIENT-01): past
+//! The game's share of the graphics card's memory: past
 //! `VideoSettings::memory_limit_mib`, the client asks the server for a smaller view distance and
 //! the player is told, where the game went on until the card was full and closed.
 //!

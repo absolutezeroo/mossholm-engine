@@ -134,8 +134,8 @@ pub struct DebugSettings {
     /// `research_notes/Rendering performance/view_distance_scaling.md`); 1 tests every chunk
     /// every frame.
     pub visible_chunks_frames: u32,
-    /// The local player's last edits the block inspector keeps (owner's audit V3, D12 O02-b:
-    /// the prediction, a placement's resolver steps, the server's answer), shown by the F3
+    /// The local player's last edits the block inspector keeps (the prediction, a placement's
+    /// resolver steps, the server's answer), shown by the F3
     /// overlay and `game/status`; 0 turns the trace off (the prediction then runs untraced).
     pub edit_trace: usize,
 }

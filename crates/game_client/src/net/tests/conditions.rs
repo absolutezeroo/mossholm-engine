@@ -1,4 +1,4 @@
-//! End to end under a degraded network (roadmap step N9): the real server and two real clients
+//! End to end under a degraded network: the real server and two real clients
 //! of [`Game`], every link conditioned by lightyear's `LinkConditionerConfig` (latency, jitter,
 //! loss) once the clients are connected and hold the spawn area. The prediction comes to rest
 //! where the server's player is, and no edit is lost.

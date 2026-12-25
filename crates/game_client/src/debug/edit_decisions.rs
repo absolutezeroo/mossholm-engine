@@ -1,5 +1,5 @@
-//! The integrated server's decisions on the host's edits (single player, owner's audit V3,
-//! D12 O02-c): why it refused an edit and what it read when it decided, which the wire does
+//! The integrated server's decisions on the host's edits (single player): why it refused an edit
+//! and what it read when it decided, which the wire does
 //! not carry (`EditResult::Rejected` names a cell, never a reason). The `game` binary's server
 //! thread publishes each decision on its host's link into a bounded mailbox
 //! ([`edit_decisions_feed`]); the client reads it once per frame into the block inspector's

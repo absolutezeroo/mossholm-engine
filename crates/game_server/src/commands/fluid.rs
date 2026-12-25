@@ -1,5 +1,5 @@
-//! `/pour <fluid>` and `/drain [radius]` (capability `mossholm.fluid`, a cheat; ADR 0047, step
-//! W7): a source of a fluid where the issuer stands, and the fluid around them removed. Both
+//! `/pour <fluid>` and `/drain [radius]` (capability `mossholm.fluid`, a cheat; ADR 0047): a source
+//! of a fluid where the issuer stands, and the fluid around them removed. Both
 //! only ask: the edit systems write the cells, within the flow's budget and through its one
 //! path (`edit::FlowUpdates`), and what is poured flows like any fluid.
 

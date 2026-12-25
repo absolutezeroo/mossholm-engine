@@ -148,7 +148,7 @@ fn without_a_dev_build_a_join_without_code_asks_for_one() {
     assert!(texts(&mut app).iter().any(|t| t.contains("access code")));
 }
 
-/// Step LAN-2c: the address and code a host shows get a token from its service (this device's
+/// The address and code a host shows get a token from its service (this device's
 /// id made in the data folder), and the session starts with it over UDP.
 #[test]
 fn a_join_with_the_hosts_code_connects_with_its_token() {
@@ -235,7 +235,7 @@ fn silent_host() -> (
     (address, asked, hang_up)
 }
 
-/// Review of step LAN-2c: leaving the screen while a host is asked gives the request up (its
+/// Leaving the screen while a host is asked gives the request up (its
 /// late answer starts nothing), and a request still running blocks a second one, whatever the
 /// visit, so Join, Back, Join... never piles blocking requests up on the `IoTaskPool`. Failed
 /// without `forget_invitation` (the late answer entered a session from the main screen) and
@@ -293,7 +293,7 @@ fn leaving_while_asking_starts_nothing_and_one_request_runs_at_a_time() {
     let _ = std::fs::remove_dir_all(&folder);
 }
 
-/// Step LAN-3c: a world announced to the screen's discovery socket is listed; picking it fills
+/// A world announced to the screen's discovery socket is listed; picking it fills
 /// the address and moves the keyboard to the code. Leaving the screen closes the socket.
 #[test]
 fn a_world_heard_on_the_lan_is_listed_and_picking_it_fills_the_address() {

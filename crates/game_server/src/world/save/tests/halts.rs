@@ -210,7 +210,7 @@ fn a_commit_failed_during_the_final_save_halts_the_chunk_saves() {
     let _ = writer.shutdown();
 }
 
-/// Failed before (audit A51): when the deadline of the final save passed with a batch the full
+/// Failed before: when the deadline of the final save passed with a batch the full
 /// queue had refused, the log and the program's error said the rest was in the journal.
 #[test]
 fn a_final_save_that_could_not_send_everything_says_it_is_lost() {
@@ -262,5 +262,55 @@ fn a_final_save_that_could_not_send_everything_says_it_is_lost() {
     };
     wait_until(WAIT, || saved(0));
     assert!(!saved(1), "never sent, and said so");
+    writer.shutdown().unwrap();
+}
+
+/// Failed before: what a player had explored and the scheduler had not saved yet was left out when
+/// the server stopped. It is made again identical, but in a world that later goes on with the land
+/// of another version of the generator (ADR 0020).
+#[test]
+fn the_final_save_uses_its_time_left_for_explored_chunks() {
+    let temp = TempDir::new("saves", "final-explored");
+    // More than one round gives, through a queue of one.
+    let chunks = 100;
+    let limits = WorldLimits::default();
+    assert!(limits.checkpoints_per_tick() < chunks as usize);
+    let settings = DbSettings {
+        queue_capacity: 1,
+        ..DbSettings::default()
+    };
+    let WorldDb {
+        client,
+        loads,
+        writer,
+        ..
+    } = WorldDb::open(&temp.db(), settings).unwrap();
+    let mut saves = ChunkSaves::default();
+    for x in 0..chunks {
+        saves.mark_explored(chunk_x(x));
+    }
+    // One of them left before it was saved: it holds nothing back.
+    saves.mark_explored(chunk_x(chunks));
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .add_systems(FinalSave, commit_chunk_saves)
+        .insert_resource(limits)
+        .init_resource::<Tick>()
+        .insert_resource(WorldDatabase(client))
+        .init_resource::<VoxelWorld>()
+        .init_resource::<StaleChunks>()
+        .insert_resource(messages_of(0..chunks))
+        .insert_resource(saves)
+        .insert_resource(Stopping);
+    let report = crate::shutdown::final_save(&mut app, Instant::now() + WAIT);
+    assert!(report.saved, "{report:?}");
+    drop(app);
+    // Handed to the writer, which commits what is queued before it closes.
+    let saved = |x| {
+        let chunk = ChunkKey::of(chunk_x(x)).unwrap();
+        loads.load_blocking(chunk).unwrap().is_some()
+    };
+    wait_until(WAIT, || (0..chunks).all(saved));
+    assert!(!saved(chunks), "its bytes had left");
     writer.shutdown().unwrap();
 }

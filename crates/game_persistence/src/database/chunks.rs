@@ -1,4 +1,4 @@
-//! Chunks in a tick's transaction (step S4b-2): the batch's chunk rows checked before anything
+//! Chunks in a tick's transaction: the batch's chunk rows checked before anything
 //! is written, then its journal rows, its checkpoints, its sky columns, its surfaces and the records
 //! of the cells time changes, written by the tick commit (`tick.rs`).
 
@@ -162,7 +162,7 @@ pub(super) async fn write_checkpoints(
     Ok(())
 }
 
-/// The tick's sky writes (ADR 0042 step L5): each chunk's row set (upsert) or deleted.
+/// The tick's sky writes (ADR 0042): each chunk's row set (upsert) or deleted.
 pub(super) async fn write_sky(
     tx: &mut Transaction<'static, Sqlite>,
     writes: &[SkyWrite],
@@ -192,7 +192,7 @@ pub(super) async fn write_sky(
     Ok(())
 }
 
-/// The tick's surface writes (ADR 0046 step L3): each chunk column's row set (upsert) or, with
+/// The tick's surface writes (ADR 0046): each chunk column's row set (upsert) or, with
 /// no entries, deleted (its surface is the generator's again). Checked by [`check`].
 pub(super) async fn write_surface(
     tx: &mut Transaction<'static, Sqlite>,

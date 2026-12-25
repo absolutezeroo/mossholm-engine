@@ -1,4 +1,4 @@
-//! The pushes of a frame (step K22): a block that is not where it wants to be, found as the frame's
+//! The pushes of a frame: a block that is not where it wants to be, found as the frame's
 //! blocks settle ([`FrameEdits::settle`]), makes its next step in one set of changes, or none
 //! ([`FrameEdits::push_on`]).
 

@@ -1,4 +1,4 @@
-//! LAN discovery, the host's side (step LAN-3b, ADR 0018 amendment of 2026-12-12): while a
+//! LAN discovery, the host's side (ADR 0018 amendment of 2026-12-12): while a
 //! world is open to LAN, an [`Announcer`] thread multicasts its `game_protocol::LanAnnouncement`
 //! (the world's name and port, never the access code) to `DISCOVERY_GROUP`:`DISCOVERY_PORT`
 //! every `lan_announce_interval_ms`, from the host's LAN address, with a TTL of 1: the

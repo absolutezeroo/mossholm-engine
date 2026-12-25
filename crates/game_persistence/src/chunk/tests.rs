@@ -261,7 +261,7 @@ fn the_schema_refuses_rows_the_code_would_never_write() {
             assert!(execute(&db, edit, ints(values)).await.is_err(), "{why}");
         }
 
-        // Step M5: a second layer has its codec and bytes together, bounded like the data;
+        // A second layer has its codec and bytes together, bounded like the data;
         // a journal row's second part is a block id.
         let layer = "UPDATE chunk SET parts_codec = ?2, parts = zeroblob(?3) WHERE key = ?1";
         assert_eq!(execute(&db, layer, ints(&[key, 1, 40])).await.unwrap(), 1);
@@ -286,7 +286,7 @@ fn the_schema_refuses_rows_the_code_would_never_write() {
             assert!(execute(&db, second, ints(values)).await.is_err(), "{why}");
         }
 
-        // Step W5 (ADR 0047): a fluid layer and a journal row's fluid, bounded the same.
+        // ADR 0047: a fluid layer and a journal row's fluid, bounded the same.
         let layer = "UPDATE chunk SET fluids_codec = ?2, fluids = zeroblob(?3) WHERE key = ?1";
         assert_eq!(execute(&db, layer, ints(&[key, 0, 3])).await.unwrap(), 1);
         for (values, why) in [

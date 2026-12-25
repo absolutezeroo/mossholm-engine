@@ -2,14 +2,18 @@
 //! chunks and nothing lost, listed for a repair, generated again after a backup with that token
 //! only, once.
 
-use game_persistence::TickBatch;
+use std::fs;
+
+use game_persistence::{TickBatch, WorldProbe};
 use game_voxel::{BlockId, ChunkRevision};
 
 use super::*;
-use crate::ServerWorld;
 use crate::test_support::{TempDir, uniform_checkpoint, worlds_config};
 use crate::world::OpenedStore;
+use crate::world::folder::WORLD_FILE;
+use crate::world::missing_content::BACKUP_MANIFEST;
 use crate::world::missing_content::tests::{backups, commit, content, store};
+use crate::{ServerWorld, StartConsents};
 
 /// Opens the world, does `act` with it and closes it.
 fn with_world<T>(worlds: &TempDir, act: impl FnOnce(&mut LoadedWorld) -> T) -> T {
@@ -25,7 +29,11 @@ fn start(worlds: &TempDir, consent: Option<&ConsentToken>) -> anyhow::Result<Ser
     let mut config = worlds_config(&worlds.0);
     config.spawn_pregen_radius.value = 1;
     with_world(worlds, |world| {
-        crate::generate_world(&config, world, consent)
+        let consents = StartConsents {
+            regenerate: consent,
+            ..StartConsents::default()
+        };
+        crate::generate_world(&config, world, consents)
     })
 }
 
@@ -86,7 +94,7 @@ fn a_repair_accepted_for_chunks_that_can_be_read_again_opens_the_world() {
     );
 }
 
-/// Failed before (audit A10): one unreadable chunk among those around the spawn point closed
+/// Failed before: one unreadable chunk among those around the spawn point closed
 /// the world for good, "restore a backup of the world" being the only way out.
 #[test]
 fn unreadable_spawn_chunks_are_generated_again_with_their_token_after_a_backup() {

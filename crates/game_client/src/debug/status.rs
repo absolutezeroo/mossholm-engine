@@ -70,7 +70,7 @@ pub struct DebugStatus {
     /// The integrated server's last metrics (single player only, `server_metrics`); `None`
     /// against a remote server or before the first sample.
     pub server: Option<ServerMetricsSample>,
-    /// The block inspector (audit D12 O02): the block under the crosshair and the local
+    /// The block inspector: the block under the crosshair and the local
     /// player's last edits.
     pub inspector: InspectorStatus,
 }
@@ -189,7 +189,7 @@ pub struct StatusSource<'w, 's> {
     /// The slot in hand (absent in apps without the player's controls) and the items (absent
     /// before the handshake).
     hand: (Option<Res<'w, SelectedBlock>>, Option<Res<'w, Items>>),
-    /// Absent before the handshake installs the registry (step N8-5).
+    /// Absent before the handshake installs the registry.
     blocks: Option<Res<'w, Blocks>>,
     world: Res<'w, VoxelWorld>,
     chunk_entities: Res<'w, ChunkEntities>,

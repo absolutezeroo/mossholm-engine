@@ -67,7 +67,7 @@ pub struct WorldLimits {
     pub world_clock_save_interval_ticks: u32,
     /// The world's clock advances while nobody plays (`world_clock_runs_when_empty`, ADR 0052).
     pub world_clock_runs_when_empty: bool,
-    /// Queued block updates checked per tick (`block_updates_per_tick`, step B1-10b).
+    /// Queued block updates checked per tick (`block_updates_per_tick`).
     pub block_updates_per_tick: usize,
     /// Owed support checks judged per tick (`support_catch_up_per_tick`, ADR 0038).
     pub support_catch_up_per_tick: usize,

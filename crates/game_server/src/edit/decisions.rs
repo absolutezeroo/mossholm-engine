@@ -1,4 +1,4 @@
-//! The server's decisions on edit requests, handed outside (owner's audit V3, D12 O02-c):
+//! The server's decisions on edit requests, handed outside:
 //! each verdict with its typed reason and what the server read when it decided (the cell the
 //! edit changes, its content and its chunk's revision then), which the wire does not carry
 //! (`EditResult::Rejected` names a cell read after the whole frame, never a reason).

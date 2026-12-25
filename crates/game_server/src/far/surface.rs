@@ -1,4 +1,4 @@
-//! What the server knows of the far view's tiles (ADR 0046 stage L4): [`ServerSurface`].
+//! What the server knows of the far view's tiles (ADR 0046): [`ServerSurface`].
 //!
 //! - **Revisions**: every tile has a current revision, 0 until an edit changes it. An edit
 //!   that changes a block column's top marks the tile holding that column dirty at every level

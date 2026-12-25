@@ -123,7 +123,7 @@ fn the_migrations_go_down_and_up_again() {
     });
 }
 
-/// Step M5: the mixed cells' migration goes down only while no second part is stored (in the
+/// The mixed cells' migration goes down only while no second part is stored (in the
 /// journal or in a checkpoint's layer)
 /// (dropping its columns would turn mixed cells into single blocks without a word), and its
 /// rows survive a failed attempt.
@@ -197,7 +197,7 @@ fn the_mixed_cells_migration_never_goes_down_over_a_second_part() {
     });
 }
 
-/// Step W5 (ADR 0047): the fluids' migration goes down only while no fluid is stored, in the
+/// ADR 0047: the fluids' migration goes down only while no fluid is stored, in the
 /// journal or in a checkpoint's layer (dropping its columns would drain the world), and its
 /// rows survive a failed attempt; a world without a fluid goes down and up.
 #[test]
@@ -242,7 +242,7 @@ fn the_fluids_migration_never_goes_down_over_a_fluid() {
     });
 }
 
-/// Step B1-4b: the migration that lets id 0 be `mossholm:air` keeps a world of the `core` era
+/// The migration that lets id 0 be `mossholm:air` keeps a world of the `core` era
 /// (its `core:air` row and the others) through the table's rebuild, and still refuses any
 /// other name at id 0.
 #[test]

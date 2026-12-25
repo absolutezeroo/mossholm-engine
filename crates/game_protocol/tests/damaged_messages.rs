@@ -1,4 +1,4 @@
-//! Damaged messages (audit A38, INV-02, INV-19): every message of the golden files, and the ones
+//! Damaged messages: every message of the golden files, and the ones
 //! whose golden is written in a test, with bytes changed, cut, added, or a length made huge, read
 //! by every decoder a peer can reach. Random bytes (the other tests here) stop at the first field;
 //! a damaged message goes as deep as a hostile one.

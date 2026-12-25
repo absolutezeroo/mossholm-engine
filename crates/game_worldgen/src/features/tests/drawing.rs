@@ -140,7 +140,7 @@ fn a_unit_is_below_one_and_a_root_rounds_up() {
     assert_eq!(turned([2, 1, 5], 4), [2, 1, 5]);
 }
 
-/// A thick stem (forests stage F3): its cells of area `widen` or more take the 2×2 column they
+/// A thick stem: its cells of area `widen` or more take the 2×2 column they
 /// start, at radius 8, unless a higher feature's raw stem would touch it; a lower one changes
 /// nothing.
 #[test]

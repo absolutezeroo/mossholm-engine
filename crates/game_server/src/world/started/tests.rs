@@ -66,7 +66,7 @@ fn checked(dir: &Path) -> Result<MissingContent, WorldCheckError> {
     check_world(dir, &content(&[])).map(|check| check.missing)
 }
 
-/// Failed before (audit A09): the world opened with a new, empty database, and one `info` line
+/// Failed before: the world opened with a new, empty database, and one `info` line
 /// said "created".
 #[test]
 fn a_started_world_without_its_database_is_refused_until_the_file_is_back() {

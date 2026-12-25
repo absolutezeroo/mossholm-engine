@@ -1,4 +1,4 @@
-//! The world list (`MenuScreen::Solo`, step M0-6): the worlds of the binary's worlds folder
+//! The world list (`MenuScreen::Solo`): the worlds of the binary's worlds folder
 //! ([`WorldList`], filled by the binary that offers Solo), each with Play and Delete (after a
 //! confirmation), and Back. A world holding blocks no loaded pack defines (ADR 0037) is
 //! listed as such, and its Play opens a panel that names them and says what removing them
@@ -36,7 +36,7 @@ pub struct WorldEntry {
     pub packs: Vec<String>,
     /// Whether it allows cheats (chosen when it was created, ADR 0031).
     pub allow_cheats: bool,
-    /// Whether a cheat was ever used in it (step D5-5a2).
+    /// Whether a cheat was ever used in it.
     pub cheats_used: bool,
 }
 
@@ -57,6 +57,16 @@ pub enum WorldStatus {
     /// Saved chunks around its spawn point its last start could not read: Play asks before they
     /// are generated again.
     DamagedSpawn(DamagedSummary),
+    /// Another version of the world generator made its land: Play asks before the land nobody went
+    /// to comes from this build's.
+    NewLand(NewLandSummary),
+}
+
+/// What agreeing to a world's new land takes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NewLandSummary {
+    /// The consent token the server asks for (`SoloRequest::PlayWithNewLand`).
+    pub token: String,
 }
 
 /// A world's unreadable spawn chunks as the list and the panel show them.
@@ -120,6 +130,9 @@ pub enum SoloRequest {
     /// Back up the world `id`, generate its unreadable spawn chunks again (the player confirmed
     /// the panel), then play it. `token` is the one the list showed.
     PlayRegeneratingSpawn { id: String, token: String },
+    /// Back up the world `id`, go on with this build's land where nobody went (the player confirmed
+    /// the panel), then play it. `token` is the one the list showed.
+    PlayWithNewLand { id: String, token: String },
     /// Create a world named `name` (the binary checks it), with `seed` or a random one, that
     /// allows cheats or not (for good, ADR 0031), of the game pack `game` (the binary's own
     /// without) and with `packs` added to it (ADR 0072), then read the folder again.
@@ -155,6 +168,10 @@ enum SoloAction {
     PlayDamaged(String, String, DamagedSummary),
     ConfirmRepair,
     CancelRepair,
+    /// Play a world whose land is older: opens the panel first (id, name, its token).
+    PlayNewLand(String, String, NewLandSummary),
+    ConfirmNewLand,
+    CancelNewLand,
     /// Asks for a confirmation first (the world's id and name).
     Delete(String, String),
     ConfirmDelete,
@@ -173,6 +190,8 @@ struct SoloScreen {
     remove: Option<(String, String, MissingSummary)>,
     /// The world whose unreadable spawn chunks await a decision (id, name, how many).
     repair: Option<(String, String, DamagedSummary)>,
+    /// The world whose new land awaits a decision (id, name, its token).
+    new_land: Option<(String, String, NewLandSummary)>,
     played: bool,
 }
 
@@ -261,6 +280,7 @@ fn status_text(status: &WorldStatus, texts: &Texts) -> Option<String> {
         WorldStatus::DamagedSpawn(damaged) => {
             texts.say("mossholm.solo.damaged", &[&damaged.chunks])
         }
+        WorldStatus::NewLand(_) => texts.get("mossholm.solo.new_land"),
     })
 }
 
@@ -355,6 +375,24 @@ fn show_worlds(
             spawn_panel(rows, lines, confirm, cancel, idle, &theme);
             return;
         }
+        if let Some((_, name, _)) = &state.new_land {
+            let confirm = (
+                compact_button(
+                    "confirm-new-land",
+                    texts.get("mossholm.solo.new_land.accept"),
+                    &theme,
+                ),
+                SoloAction::ConfirmNewLand,
+            );
+            let cancel = (
+                compact_button("cancel-new-land", texts.get("mossholm.menu.cancel"), &theme),
+                SoloAction::CancelNewLand,
+                EscapePresses::Question,
+            );
+            let lines = new_land_panel_text(name, &texts);
+            spawn_panel(rows, lines, confirm, cancel, idle, &theme);
+            return;
+        }
         if !list.loaded {
             // A first reading that failed shows its error (above), not a load that never ends.
             if list.error.is_none() {
@@ -414,6 +452,10 @@ fn show_worlds(
                             world.name.clone(),
                             damaged.clone(),
                         ),
+                    ),
+                    WorldStatus::NewLand(land) => (
+                        idle,
+                        SoloAction::PlayNewLand(world.id.clone(), world.name.clone(), land.clone()),
                     ),
                     _ => (false, SoloAction::Play(world.id.clone())),
                 };
@@ -478,6 +520,16 @@ fn damaged_panel_text(name: &str, damaged: &DamagedSummary, texts: &Texts) -> Ve
         texts.say("mossholm.solo.damaged_panel", &[&damaged.chunks, &name]),
         texts.get("mossholm.solo.damaged_panel.repair"),
         texts.get("mossholm.solo.damaged_panel.instead"),
+    ]
+}
+
+/// The panel's lines for a world whose land another version of the generator made: what is kept, what
+/// changes, and that nothing obliges.
+fn new_land_panel_text(name: &str, texts: &Texts) -> Vec<String> {
+    vec![
+        texts.say("mossholm.solo.new_land_panel", &[&name]),
+        texts.get("mossholm.solo.new_land_panel.kept"),
+        texts.get("mossholm.solo.new_land_panel.backup"),
     ]
 }
 
@@ -575,6 +627,19 @@ fn on_activate(
             }
         }
         SoloAction::CancelRepair => state.repair = None,
+        SoloAction::PlayNewLand(id, name, land) => state.new_land = Some((id, name, land)),
+        SoloAction::ConfirmNewLand => {
+            if !state.played
+                && let Some((id, _, land)) = state.new_land.take()
+            {
+                state.played = true;
+                commands.trigger(SoloRequest::PlayWithNewLand {
+                    id,
+                    token: land.token,
+                });
+            }
+        }
+        SoloAction::CancelNewLand => state.new_land = None,
         SoloAction::NewWorld => next.set_if_different(MenuScreen::CreateWorld),
         SoloAction::Back => next.set_if_different(MenuScreen::Main),
     }

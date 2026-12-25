@@ -71,7 +71,7 @@ fn a_label_longer_than_its_button_widens_it() {
     );
 }
 
-/// Failed before (audit A75): the numeric keypad's Enter pressed nothing.
+/// Failed before: the numeric keypad's Enter pressed nothing.
 #[test]
 fn both_enter_keys_press_the_focused_button() {
     #[derive(Resource, Default)]

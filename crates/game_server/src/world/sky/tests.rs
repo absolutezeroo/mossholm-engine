@@ -336,7 +336,7 @@ fn assert_the_prediction_is_exact_down_to(
 }
 
 /// The server's sky prediction rests on `column_tops` being the highest generated sky blocker
-/// (review of L5c-1; step W5: trunks block the sky, leaves let it through): for the shipped
+/// (review of L5c-1: trunks block the sky, leaves let it through): for the shipped
 /// generator, each predicted layer is exactly the generated blockers from it up.
 #[test]
 fn the_shipped_generators_prediction_is_its_generated_blockers() {
@@ -351,7 +351,7 @@ fn the_shipped_generators_prediction_is_its_generated_blockers() {
     assert_the_prediction_is_exact(&generator, &columns);
 }
 
-/// Step W5: over a wood, the same, with many columns raised by trunks, so a chunk never loaded
+/// Over a wood, the same, with many columns raised by trunks, so a chunk never loaded
 /// gets the sky it would have once generated.
 #[test]
 fn the_prediction_over_a_wood_is_the_generated_blockers() {
@@ -360,7 +360,7 @@ fn the_prediction_over_a_wood_is_the_generated_blockers() {
     assert!(raised > 20, "{raised} columns under a trunk");
 }
 
-/// Step C10: down cave entrances, the sky reaches into the caves, and the prediction of every
+/// Down cave entrances, the sky reaches into the caves, and the prediction of every
 /// layer, deep ones included, is still exactly the generated blockers (a breached column's top
 /// is found in its generated chunks).
 #[test]
@@ -438,7 +438,7 @@ fn a_column_left_forgets_its_rows_once_none_of_its_chunks_is_being_acquired() {
     );
 }
 
-/// Step K16: a chunk whose roof time opened before it came is as one an edit opened: its row says so,
+/// A chunk whose roof time opened before it came is as one an edit opened: its row says so,
 /// against what it was generated with; and what stands below it is told which columns turned.
 #[test]
 fn a_roof_time_opened_is_written_as_an_edit_is() {
