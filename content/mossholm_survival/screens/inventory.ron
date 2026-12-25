@@ -1,0 +1,6 @@
+// The player's inventory: what it shows. The hotbar is its first nine slots, the storage the
+// rest. Its look is `assets/screens/inventory.ron`. Seen with the development preview (F3+U)
+// until the server opens screens.
+(
+    slots: [(name: "hotbar", count: 9), (name: "storage", count: 27)],
+)

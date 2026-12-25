@@ -21,6 +21,11 @@ impl InventoryMirror {
         self.revision
     }
 
+    /// The stack in `slot`, if any.
+    pub fn get(&self, slot: u16) -> Option<&WireStack> {
+        self.stacks.get(&slot)
+    }
+
     /// Every stack, in slot order.
     pub fn iter(&self) -> impl Iterator<Item = (u16, &WireStack)> {
         self.stacks.iter().map(|(&slot, stack)| (slot, stack))

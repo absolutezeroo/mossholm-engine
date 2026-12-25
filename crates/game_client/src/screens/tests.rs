@@ -276,6 +276,7 @@ fn a_read_that_fails_keeps_the_last_screens() {
 fn the_shipped_screens_load() {
     let screens = crate::content::load_screens(&crate::content::default_content_dir())
         .expect("the shipped screens");
-    let preview = &screens["mossholm_survival:preview"];
-    assert!(preview.look.is_some());
+    for id in ["mossholm_survival:inventory", "mossholm_survival:preview"] {
+        assert!(screens[id].look.is_some(), "{id}");
+    }
 }

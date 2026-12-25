@@ -5,6 +5,7 @@
 //!   are shown. [`state::ScreenOp`] alone changes it, whoever asks: a click of the look, the
 //!   preview standing for the server, later a mod's script.
 //! - `view`: the nodes of a look, and what keeps them in step with the state.
+//! - `slots`: the player's stacks written into the slots.
 //! - `preview`: the development preview (F3+U), which reads the packs' screen files on a task
 //!   and shows them with made-up values.
 //!
@@ -12,6 +13,7 @@
 //! applied at once. Screen widgets are no Tab stops, so a hidden panel stays spawned.
 
 mod preview;
+mod slots;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -63,6 +65,7 @@ pub fn plugin(app: &mut App) {
             (
                 view::rescale,
                 view::sync.in_set(ScreenView),
+                slots::fill_slots.in_set(ScreenView),
                 view::picture_buttons,
             )
                 .chain()
