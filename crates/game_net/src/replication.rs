@@ -13,6 +13,9 @@ pub(crate) struct ReplicationChannels {
     pub(crate) updates: ChannelKind,
     /// The channels only the server sends on: the updates, and the values that change.
     pub(crate) server_only: [ChannelId; 2],
+    /// What lightyear says of itself as a link comes up, on both sides (`SenderMetadata`; its
+    /// `ProtocolCheck`, from the server only).
+    pub(crate) metadata: ChannelId,
 }
 
 impl ReplicationChannels {
@@ -25,9 +28,11 @@ impl ReplicationChannels {
         };
         let (updates, updates_id) = named("::RepliconUpdatesChannel")?;
         let (_, mutations_id) = named("::RepliconMutationsChannel")?;
+        let (_, metadata) = named("::MetadataChannel")?;
         Some(Self {
             updates,
             server_only: [updates_id, mutations_id],
+            metadata,
         })
     }
 }
