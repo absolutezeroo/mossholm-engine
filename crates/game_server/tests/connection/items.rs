@@ -28,8 +28,9 @@ fn stacks(net: &mut Net) -> (Vec<(u16, String, u16)>, Vec<u64>) {
 }
 
 /// What the client's copy of its inventory holds, as the UI channel's messages say: the first
-/// one empties it, each one sets or empties slots. `(slot, id, quantity)`.
-fn told(net: &Net) -> Vec<(u16, u64, u16)> {
+/// one empties it (and any sent whole again), each one sets or empties slots.
+/// `(slot, id, quantity)`.
+pub(crate) fn told(net: &Net) -> Vec<(u16, u64, u16)> {
     let received = &net.client.world().resource::<Received>().ui;
     let mut held = BTreeMap::new();
     for (index, message) in received.iter().enumerate() {
@@ -42,7 +43,10 @@ fn told(net: &Net) -> Vec<(u16, u64, u16)> {
         else {
             continue;
         };
-        assert_eq!(*clear, index == 0, "only the first empties: {received:?}");
+        assert!(index > 0 || *clear, "the first empties: {received:?}");
+        if *clear {
+            held.clear();
+        }
         for change in changes.as_slice() {
             match change.stack {
                 Some(stack) => held.insert(change.slot, (stack.item.get(), stack.count.get())),
@@ -56,7 +60,7 @@ fn told(net: &Net) -> Vec<(u16, u64, u16)> {
 }
 
 /// The server's inventory as [`told`] gives the client's.
-fn held_by_server(net: &mut Net) -> Vec<(u16, u64, u16)> {
+pub(crate) fn held_by_server(net: &mut Net) -> Vec<(u16, u64, u16)> {
     let (held, ids) = stacks(net);
     held.iter()
         .zip(ids)
@@ -66,7 +70,7 @@ fn held_by_server(net: &mut Net) -> Vec<(u16, u64, u16)> {
 
 /// Runs a server on the file at `path` as its host, in a world that allows cheats, does `play`
 /// once the player is saved, lets it leave, waits for its saves and closes the database.
-fn run(path: &std::path::Path, play: &mut dyn FnMut(&mut Net)) {
+pub(crate) fn run(path: &std::path::Path, play: &mut dyn FnMut(&mut Net)) {
     let db = WorldDb::open(path, DbSettings::default()).unwrap();
     let options = NetOptions {
         host_link: true,
@@ -96,7 +100,7 @@ fn run(path: &std::path::Path, play: &mut dyn FnMut(&mut Net)) {
 }
 
 /// Sends `line` and returns its answer.
-fn command(net: &mut Net, request: u32, line: &str) -> CommandOutcome {
+pub(crate) fn command(net: &mut Net, request: u32, line: &str) -> CommandOutcome {
     let before = command_replies(net).len();
     send_command(net, request, line);
     net.step_until(|net| command_replies(net).len() > before);

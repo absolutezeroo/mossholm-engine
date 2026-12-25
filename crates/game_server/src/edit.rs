@@ -61,6 +61,7 @@ mod outcome;
 mod requests;
 mod settle;
 mod systems;
+pub(crate) use systems::send_edit_results;
 
 pub(crate) use decisions::EditDecisionSink;
 pub use decisions::{EditDecision, ObservedEdit, publish_edit_decisions};

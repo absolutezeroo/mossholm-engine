@@ -1,0 +1,461 @@
+//! The slot actions on their own: what each one comes to, what is refused, and that whatever a
+//! client asks, no item appears nor goes and every operation finds its stacks where the database
+//! has them.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::LazyLock;
+
+use game_persistence::StoredStack;
+use game_protocol::{BoundedList, PlayerId};
+use proptest::prelude::*;
+
+use super::*;
+
+const BLOCK: &str = "mossholm_survival:amethyst_block";
+const OTHER: &str = "mossholm_survival:amber_lamp";
+const PICK: &str = "mossholm_survival:wooden_pickaxe";
+const SLOTS: u16 = 9;
+
+static ITEMS: LazyLock<ItemRegistry> =
+    LazyLock::new(|| game_content::test_support::shipped().items);
+
+fn owner() -> ItemOwner {
+    ItemOwner::Player(PlayerId::new(1).unwrap())
+}
+
+fn count(n: u16) -> NonZeroU16 {
+    NonZeroU16::new(n).unwrap()
+}
+
+/// An inventory holding `stacks` as `(slot, type, quantity)`, each with its slot plus one as id.
+fn inventory(stacks: &[(u16, &str, u16)]) -> Inventory {
+    Inventory::from_stored(
+        stacks
+            .iter()
+            .map(|&(slot, name, quantity)| StoredStack {
+                item: ItemId::new(u64::from(slot) + 1).unwrap(),
+                name: name.to_owned(),
+                quantity: count(quantity),
+                slot,
+            })
+            .collect(),
+    )
+}
+
+fn held(inventory: &Inventory) -> Vec<(u16, &str, u16)> {
+    inventory
+        .iter()
+        .map(|(slot, stack)| (slot, stack.name.as_str(), stack.quantity.get()))
+        .collect()
+}
+
+fn here(slot: u16) -> SlotRef {
+    SlotRef {
+        container: Container::Player,
+        slot,
+    }
+}
+
+/// What a client that is up to date sees in `slot`.
+fn seen(inventory: &Inventory, slot: u16) -> Seen {
+    let stack = inventory.get(slot).unwrap();
+    Seen {
+        at: here(slot),
+        item: stack.item,
+        count: stack.quantity,
+        revision: inventory.revision(),
+    }
+}
+
+fn over(slots: &[u16]) -> BoundedList<SlotRef, { game_protocol::MAX_SPLIT_SLOTS }> {
+    BoundedList::new(slots.iter().map(|&slot| here(slot)).collect()).unwrap()
+}
+
+/// Plans `action` and applies it, new stacks numbered from 100.
+fn act(inventory: &mut Inventory, action: &SlotAction) -> Result<Vec<ItemOp>, Rejected> {
+    let rules = Rules {
+        items: &ITEMS,
+        slots: SLOTS,
+        owner: owner(),
+    };
+    let mut next = 100
+        + inventory
+            .iter()
+            .map(|(_, s)| s.item.get())
+            .max()
+            .unwrap_or(0);
+    let planned = plan(inventory, &rules, action, || {
+        next += 1;
+        ItemId::new(next)
+    })?;
+    let Planned::Ops(ops) = planned else {
+        return Ok(Vec::new());
+    };
+    for op in &ops {
+        apply(inventory, op);
+    }
+    Ok(ops)
+}
+
+#[test]
+fn a_move_takes_the_whole_stack_part_of_it_or_tops_another_up() {
+    let mut mine = inventory(&[(0, BLOCK, 50), (1, BLOCK, 90), (2, OTHER, 3)]);
+    let part = SlotAction::Move {
+        from: seen(&mine, 0),
+        to: here(4),
+        count: count(20),
+    };
+    assert!(matches!(
+        act(&mut mine, &part).unwrap().as_slice(),
+        [ItemOp::Split { .. }]
+    ));
+    let whole = SlotAction::Move {
+        from: seen(&mine, 4),
+        to: here(5),
+        count: count(20),
+    };
+    assert!(matches!(
+        act(&mut mine, &whole).unwrap().as_slice(),
+        [ItemOp::Move { .. }]
+    ));
+    // Only what fits goes: 9 of the 30.
+    let top_up = SlotAction::Move {
+        from: seen(&mine, 0),
+        to: here(1),
+        count: count(30),
+    };
+    assert!(matches!(
+        act(&mut mine, &top_up).unwrap().as_slice(),
+        [ItemOp::Merge { .. }]
+    ));
+    assert_eq!(
+        held(&mine),
+        [
+            (0, BLOCK, 21),
+            (1, BLOCK, 99),
+            (2, OTHER, 3),
+            (5, BLOCK, 20)
+        ]
+    );
+
+    for refused in [
+        // Onto another type, onto itself, onto a full stack, past the inventory, more than held.
+        (0, 2, 1),
+        (0, 0, 1),
+        (0, 1, 1),
+        (0, SLOTS, 1),
+        (0, 3, 22),
+    ] {
+        let (from, to, n) = refused;
+        let action = SlotAction::Move {
+            from: seen(&mine, from),
+            to: here(to),
+            count: count(n),
+        };
+        assert_eq!(
+            act(&mut mine, &action),
+            Err(Rejected::Invalid),
+            "{refused:?}"
+        );
+    }
+}
+
+#[test]
+fn what_the_client_saw_must_still_be_there() {
+    let mut mine = inventory(&[(0, BLOCK, 50), (1, OTHER, 3)]);
+    let good = seen(&mine, 0);
+    for stale in [
+        Seen {
+            count: count(49),
+            ..good
+        },
+        Seen {
+            item: ItemId::new(2).unwrap(),
+            ..good
+        },
+        Seen {
+            revision: good.revision.wrapping_add(1),
+            ..good
+        },
+        Seen {
+            at: here(7),
+            ..good
+        },
+    ] {
+        let action = SlotAction::Swap {
+            from: stale,
+            to: here(1),
+        };
+        assert_eq!(act(&mut mine, &action), Err(Rejected::Stale), "{stale:?}");
+    }
+    // The same move twice: the second no longer finds what it saw.
+    let action = SlotAction::Move {
+        from: good,
+        to: here(3),
+        count: count(50),
+    };
+    assert!(act(&mut mine, &action).is_ok());
+    assert_eq!(act(&mut mine, &action), Err(Rejected::Stale));
+}
+
+#[test]
+fn a_drag_gives_each_slot_the_same_share_and_keeps_the_rest() {
+    let mut mine = inventory(&[(0, BLOCK, 20), (2, BLOCK, 98)]);
+    let action = SlotAction::Split {
+        from: seen(&mine, 0),
+        over: over(&[1, 2, 3]),
+    };
+    act(&mut mine, &action).unwrap();
+    // 6 each; the stack at 98 takes 1.
+    assert_eq!(
+        held(&mine),
+        [(0, BLOCK, 7), (1, BLOCK, 6), (2, BLOCK, 99), (3, BLOCK, 6)]
+    );
+    // All of it, the last share the stack itself.
+    let mut mine = inventory(&[(0, BLOCK, 4)]);
+    let action = SlotAction::Split {
+        from: seen(&mine, 0),
+        over: over(&[1, 2]),
+    };
+    let ops = act(&mut mine, &action).unwrap();
+    assert!(matches!(
+        ops.as_slice(),
+        [ItemOp::Split { .. }, ItemOp::Move { .. }]
+    ));
+    assert_eq!(held(&mine), [(1, BLOCK, 2), (2, BLOCK, 2)]);
+
+    let mut mine = inventory(&[(0, BLOCK, 2), (4, OTHER, 1)]);
+    let before = mine.clone();
+    for slots in [
+        &[] as &[u16],
+        &[1, 2, 3],
+        &[1, 1],
+        &[0, 1],
+        &[1, 4],
+        &[1, SLOTS],
+    ] {
+        let action = SlotAction::Split {
+            from: seen(&mine, 0),
+            over: over(slots),
+        };
+        assert_eq!(act(&mut mine, &action), Err(Rejected::Invalid), "{slots:?}");
+    }
+    assert_eq!(mine, before);
+}
+
+#[test]
+fn a_gather_fills_one_stack_from_the_others_in_slot_order() {
+    let mut mine = inventory(&[
+        (0, BLOCK, 40),
+        (1, OTHER, 5),
+        (2, BLOCK, 30),
+        (3, BLOCK, 50),
+    ]);
+    let action = SlotAction::Merge {
+        into: seen(&mine, 2),
+    };
+    act(&mut mine, &action).unwrap();
+    assert_eq!(held(&mine), [(1, OTHER, 5), (2, BLOCK, 99), (3, BLOCK, 21)]);
+    // Full, or alone of its type: nothing to do.
+    for slot in [2, 1] {
+        let action = SlotAction::Merge {
+            into: seen(&mine, slot),
+        };
+        assert_eq!(act(&mut mine, &action), Err(Rejected::Invalid), "{slot}");
+    }
+}
+
+#[test]
+fn a_swap_exchanges_two_stacks_and_a_hotbar_slot_is_one_of_the_inventory() {
+    let mut mine = inventory(&[(0, PICK, 1), (1, OTHER, 5)]);
+    let action = SlotAction::Swap {
+        from: seen(&mine, 0),
+        to: here(1),
+    };
+    act(&mut mine, &action).unwrap();
+    assert_eq!(held(&mine), [(0, OTHER, 5), (1, PICK, 1)]);
+
+    let rules = Rules {
+        items: &ITEMS,
+        slots: SLOTS,
+        owner: owner(),
+    };
+    let select = |slot| plan(&mine, &rules, &SlotAction::SelectHotbar { slot }, || None);
+    assert_eq!(select(8), Ok(Planned::Select(8)));
+    assert_eq!(select(9), Err(Rejected::Invalid));
+    assert_eq!(
+        plan(&mine, &rules, &SlotAction::QuickStack, || None),
+        Err(Rejected::NotYet)
+    );
+}
+
+#[test]
+fn no_id_left_changes_nothing() {
+    let mine = inventory(&[(0, BLOCK, 50)]);
+    let rules = Rules {
+        items: &ITEMS,
+        slots: SLOTS,
+        owner: owner(),
+    };
+    for action in [
+        SlotAction::Move {
+            from: seen(&mine, 0),
+            to: here(1),
+            count: count(10),
+        },
+        SlotAction::Split {
+            from: seen(&mine, 0),
+            over: over(&[1, 2]),
+        },
+    ] {
+        assert_eq!(plan(&mine, &rules, &action, || None), Err(Rejected::NoIds));
+    }
+}
+
+/// The rows of the database: each operation must find exactly the stacks it names, as its
+/// statements do.
+fn replay(rows: &mut BTreeMap<u16, (ItemId, String, u16)>, op: &ItemOp) {
+    fn row(rows: &BTreeMap<u16, (ItemId, String, u16)>, stack: Stack) -> (ItemId, String, u16) {
+        let row = rows.get(&stack.at.slot).expect("a stack in the slot named");
+        assert_eq!(
+            (row.0, row.2),
+            (stack.item, stack.quantity.get()),
+            "the stack named: {stack:?}"
+        );
+        row.clone()
+    }
+    fn set(rows: &mut BTreeMap<u16, (ItemId, String, u16)>, slot: u16, row: (ItemId, String, u16)) {
+        if row.2 > 0 {
+            rows.insert(slot, row);
+        } else {
+            rows.remove(&slot);
+        }
+    }
+    match *op {
+        ItemOp::Move { from, to } => {
+            let moved = row(rows, from);
+            rows.remove(&from.at.slot);
+            assert!(rows.insert(to.slot, moved).is_none(), "into a free slot");
+        }
+        ItemOp::Split {
+            from,
+            count,
+            into,
+            to,
+        } => {
+            let (item, name, held) = row(rows, from);
+            assert!(count.get() < held, "something is left");
+            assert!(
+                rows.values().all(|row| row.0 != into),
+                "an id of no other stack"
+            );
+            set(rows, from.at.slot, (item, name.clone(), held - count.get()));
+            assert!(
+                rows.insert(to.slot, (into, name, count.get())).is_none(),
+                "into a free slot"
+            );
+        }
+        ItemOp::Merge { from, into, count } => {
+            let (item, name, held) = row(rows, from);
+            let (kept, kind, there) = row(rows, into);
+            assert_eq!(name, kind, "of one type");
+            set(rows, into.at.slot, (kept, kind, there + count.get()));
+            set(rows, from.at.slot, (item, name, held - count.get()));
+        }
+        ItemOp::Swap { a, b } => {
+            let first = row(rows, a);
+            let second = row(rows, b);
+            rows.insert(b.at.slot, first);
+            rows.insert(a.at.slot, second);
+        }
+        ItemOp::Create { .. } | ItemOp::Destroy { .. } | ItemOp::Add { .. } => {
+            panic!("no slot action makes or destroys items: {op:?}")
+        }
+    }
+}
+
+/// An action of kind `kind` on `from`, mostly as an up to date client would ask it.
+fn action(
+    inventory: &Inventory,
+    (kind, from, to, n, stale, slots): (u8, u16, u16, u16, bool, Vec<u16>),
+) -> Option<SlotAction> {
+    let stack = inventory.get(from)?;
+    let mut from = seen(inventory, from);
+    if stale {
+        from.revision = from.revision.wrapping_sub(1);
+    }
+    Some(match kind {
+        0 => SlotAction::Move {
+            from,
+            to: here(to),
+            count: count(n.min(stack.quantity.get() + 1)),
+        },
+        1 => SlotAction::Split {
+            from,
+            over: over(&slots),
+        },
+        2 => SlotAction::Merge { into: from },
+        _ => SlotAction::Swap { from, to: here(to) },
+    })
+}
+
+proptest! {
+    #[test]
+    fn whatever_is_asked_no_item_appears_nor_goes(
+        asked in proptest::collection::vec(
+            (
+                0..4_u8,
+                0..SLOTS + 1,
+                0..SLOTS + 1,
+                1..120_u16,
+                proptest::bool::weighted(0.1),
+                proptest::collection::vec(0..SLOTS + 1, 0..5),
+            ),
+            1..60,
+        ),
+    ) {
+        let mut mine = inventory(&[
+            (0, BLOCK, 99), (1, BLOCK, 7), (2, OTHER, 40), (3, PICK, 1), (4, PICK, 1),
+        ]);
+        let totals = |inventory: &Inventory| {
+            let mut totals = BTreeMap::new();
+            for (_, stack) in inventory.iter() {
+                *totals.entry(stack.name.clone()).or_insert(0_u32) +=
+                    u32::from(stack.quantity.get());
+            }
+            totals
+        };
+        let before = totals(&mine);
+        let mut rows: BTreeMap<u16, (ItemId, String, u16)> = mine
+            .iter()
+            .map(|(slot, s)| (slot, (s.item, s.name.clone(), s.quantity.get())))
+            .collect();
+        for asked in asked {
+            let Some(action) = action(&mine, asked) else {
+                continue;
+            };
+            let old = mine.clone();
+            match act(&mut mine, &action) {
+                Ok(ops) => {
+                    for op in &ops {
+                        replay(&mut rows, op);
+                    }
+                }
+                Err(_) => prop_assert_eq!(&mine, &old),
+            }
+            prop_assert_eq!(totals(&mine), before.clone());
+            let ids: BTreeSet<ItemId> = mine.iter().map(|(_, s)| s.item).collect();
+            prop_assert_eq!(ids.len(), mine.iter().count(), "ids unique");
+            for (slot, stack) in mine.iter() {
+                let kind = ITEMS.id_of(&stack.name).unwrap();
+                prop_assert!(slot < SLOTS);
+                prop_assert!(stack.quantity.get() <= ITEMS.get(kind).unwrap().max_stack);
+            }
+            let now: BTreeMap<u16, (ItemId, String, u16)> = mine
+                .iter()
+                .map(|(slot, s)| (slot, (s.item, s.name.clone(), s.quantity.get())))
+                .collect();
+            prop_assert_eq!(&now, &rows);
+        }
+    }
+}

@@ -7,9 +7,11 @@ use std::num::NonZeroU16;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, Stack as SavedStack};
+use game_protocol::SlotAction;
 use game_sim::Items;
 use game_voxel::ItemTypeId;
 
+use super::actions::{self, Planned, Rejected, Rules};
 use super::{HeldStack, Inventory, InventoryLimits, ItemIds};
 use crate::session::SessionPlayer;
 use crate::world::ChunkSaves;
@@ -38,6 +40,43 @@ pub(crate) struct ItemSystem<'w, 's> {
 }
 
 impl ItemSystem<'_, '_> {
+    /// Does what `action` asks of the inventory of `player`: journaled, then applied, or
+    /// nothing at all. The hotbar slot now held, if it selects one.
+    pub(super) fn act(
+        &mut self,
+        player: Entity,
+        action: &SlotAction,
+    ) -> Result<Option<u16>, Rejected> {
+        if !self.saves.accepts_edits() {
+            return Err(Rejected::NotSaving);
+        }
+        let Ok((session, mut inventory)) = self.players.get_mut(player) else {
+            return Err(Rejected::NoInventory);
+        };
+        let (Some(items), Some(ids)) = (&self.items, &mut self.ids) else {
+            return Err(Rejected::NoInventory);
+        };
+        let rules = Rules {
+            items,
+            slots: self.limits.slots,
+            owner: ItemOwner::Player(session.player),
+        };
+        match actions::plan(&inventory, &rules, action, || ids.allocate())? {
+            Planned::Select(slot) => Ok(Some(slot)),
+            Planned::Ops(ops) => {
+                for op in ops {
+                    // Never refused here: the saves accept edits, and only a reply halts them.
+                    if !self.saves.record_item_op(op.clone()) {
+                        break;
+                    }
+                    actions::apply(&mut inventory, &op);
+                }
+                inventory.revision = inventory.revision.wrapping_add(1);
+                Ok(None)
+            }
+        }
+    }
+
     /// Gives `count` items of type `kind` to the player `player`: into its stacks of the type
     /// with room first, then into free slots. How many were given, fewer than `count` once the
     /// inventory is full.

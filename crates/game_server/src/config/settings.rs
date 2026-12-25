@@ -56,7 +56,10 @@ use crate::far::{
     FAR_VIEW_RADIUS_RANGE, FAR_WINDOW_RANGE,
 };
 use crate::intents::{DEFAULT_MAX_INTENTS_PER_FRAME, MAX_INTENTS_PER_FRAME_RANGE};
-use crate::inventory::{DEFAULT_INVENTORY_SLOTS, INVENTORY_SLOTS_RANGE};
+use crate::inventory::{
+    DEFAULT_INVENTORY_SLOTS, DEFAULT_SLOT_ACTION_BURST, DEFAULT_SLOT_ACTION_REFILL_TICKS,
+    INVENTORY_SLOTS_RANGE, SLOT_ACTION_BURST_RANGE, SLOT_ACTION_REFILL_TICKS_RANGE,
+};
 use crate::lan::{
     DEFAULT_LAN_ANNOUNCE_INTERVAL_MS, DEFAULT_LAN_CODE_ATTEMPTS_PER_MINUTE,
     DEFAULT_LAN_CODE_FAILURES_PER_MINUTE, DEFAULT_LAN_CONNECTIONS_PER_MINUTE,
@@ -1221,6 +1224,23 @@ server_settings! {
                  items already past it. Range: {} to {}.",
                 INVENTORY_SLOTS_RANGE.start(),
                 INVENTORY_SLOTS_RANGE.end()
+            );
+        /// Slot actions of a player's bucket (`inventory/requests.rs`).
+        slot_action_burst: u32 = DEFAULT_SLOT_ACTION_BURST, range(SLOT_ACTION_BURST_RANGE),
+            format!(
+                "Inventory actions (move, split, swap...) a player may ask in a burst.\n\
+                 Range: {} to {}.",
+                SLOT_ACTION_BURST_RANGE.start(),
+                SLOT_ACTION_BURST_RANGE.end()
+            );
+        /// Ticks per slot action given back.
+        slot_action_refill_ticks: u32 = DEFAULT_SLOT_ACTION_REFILL_TICKS,
+            range(SLOT_ACTION_REFILL_TICKS_RANGE),
+            format!(
+                "Server ticks (30 per second) per inventory action given back.\n\
+                 Range: {} to {}.",
+                SLOT_ACTION_REFILL_TICKS_RANGE.start(),
+                SLOT_ACTION_REFILL_TICKS_RANGE.end()
             );
         /// From a stop request to the world closed, in ms (`shutdown::run`'s final save).
         shutdown_save_timeout_ms: u32 = DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS,

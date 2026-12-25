@@ -16,6 +16,7 @@ use crate::edit::{
     EditLimiter, EditLimits, HeldEdit, HeldEdits, HeldRequest, MAX_EDIT_REQUESTS_PER_FRAME,
 };
 use crate::far::TileStream;
+use crate::inventory::SlotRequests;
 use crate::session::{Joining, LinkIdentity, LinkPhase, PreGameViolations, Sessions};
 use crate::streaming::ChunkStream;
 
@@ -96,6 +97,7 @@ pub(crate) fn read_intents(
     intent_limits: Res<'_, IntentLimits>,
     mut frame_commands: ResMut<'_, FrameCommands>,
     mut command_limiters: Query<'_, '_, &mut CommandLimiter>,
+    mut slot_requests: Query<'_, '_, &mut SlotRequests>,
 ) {
     let max_requests = limits
         .max_requests_per_frame
@@ -202,10 +204,20 @@ pub(crate) fn read_intents(
                         None => debug!(?link, "a look without a player ignored"),
                     }
                 }
-                // Not answered yet: slot actions come with step I3c, screens with I3d. Dropped
-                // and counted like any intent the server refuses, at constant cost.
-                ClientIntent::Slot(_)
-                | ClientIntent::OpenInventory
+                // Queued on the link's own player for `inventory::requests`: constant work per
+                // message, a bounded queue.
+                ClientIntent::Slot(action) => {
+                    let player = sessions.player_of_link(link, identity, |entity| {
+                        owners.get(entity).ok().map(|owner| owner.owner)
+                    });
+                    match player.and_then(|player| slot_requests.get_mut(player).ok()) {
+                        Some(mut requests) => requests.push(action),
+                        None => debug!(?link, "a slot action without a player ignored"),
+                    }
+                }
+                // Not answered yet: screens come with a later step. Dropped and counted like
+                // any intent the server refuses, at constant cost.
+                ClientIntent::OpenInventory
                 | ClientIntent::ScreenAction { .. }
                 | ClientIntent::CloseScreen { .. } => {
                     limiter.dropped = limiter.dropped.saturating_add(1);

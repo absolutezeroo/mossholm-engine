@@ -16,9 +16,17 @@ use crate::streaming::ChunkStream;
 
 /// What a player's link was last told of its inventory.
 #[derive(Component, Debug)]
-pub(crate) struct Told {
-    revision: u32,
+pub(super) struct Told {
+    /// `None` once forgotten: the whole inventory is sent again.
+    revision: Option<u32>,
     slots: BTreeMap<u16, WireStack>,
+}
+
+impl Told {
+    /// What the client holds is not to be counted on: it is sent the whole inventory again.
+    pub(super) fn forget(&mut self) {
+        self.revision = None;
+    }
 }
 
 /// Tells each player's link what changed in its inventory. Nothing to a link cut off
@@ -32,7 +40,7 @@ pub(crate) fn send_inventories(
         '_,
         '_,
         (Entity, &Inventory, &ControlledBy, Option<&mut Told>),
-        Changed<Inventory>,
+        Or<(Changed<Inventory>, Changed<Told>)>,
     >,
     mut links: Query<'_, '_, (&mut MessageSender<UiToClient>, Option<&ChunkStream>)>,
     items: Option<Res<'_, Items>>,
@@ -50,17 +58,22 @@ pub(crate) fn send_inventories(
         }
         let now = shown(inventory, &items);
         let revision = inventory.revision();
-        let changes = match &told {
-            // Never told: every stack, on a client that empties what it held.
-            None => differences(&BTreeMap::new(), &now),
-            Some(told) if told.revision == revision && told.slots == now => continue,
-            Some(told) => differences(&told.slots, &now),
-        };
-        for message in messages(revision, told.is_none(), &changes) {
+        // What the client was told, unless it was never told or that is forgotten.
+        let known = told.as_deref().filter(|told| told.revision.is_some());
+        if known.is_some_and(|told| told.revision == Some(revision) && told.slots == now) {
+            continue;
+        }
+        // Whole: every stack, on a client that empties what it held.
+        let whole = known.is_none();
+        let changes = known.map_or_else(
+            || differences(&BTreeMap::new(), &now),
+            |told| differences(&told.slots, &now),
+        );
+        for message in messages(revision, whole, &changes) {
             sender.send::<UiChannel>(message);
         }
         let now = Told {
-            revision,
+            revision: Some(revision),
             slots: now,
         };
         match told {

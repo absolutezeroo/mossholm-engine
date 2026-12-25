@@ -33,6 +33,7 @@ mod lan;
 pub mod log_writer;
 mod metrics;
 mod player_interest;
+mod rate;
 mod roles;
 mod schedule;
 mod session;
@@ -65,7 +66,9 @@ pub use edit::{
 pub use edit::{EditDecision, ObservedEdit, publish_edit_decisions};
 pub use far::{FarLimits, ServerSurface, TileGenerator, TileStream, desired_tiles, tile_columns};
 pub use intents::IntentLimits;
-pub use inventory::{HeldStack, Inventory, InventoryLimits, ItemIds};
+pub use inventory::{
+    HeldStack, Inventory, InventoryLimits, ItemIds, SelectedSlot, SlotActionLimits,
+};
 pub use lan::{
     Announcer, AnnouncerConfig, LanError, TokenLimits, TokenListener, TokenService,
     TokenServiceConfig, access_code, lan_ip, open_lan,

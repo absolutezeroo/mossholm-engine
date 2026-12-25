@@ -17,7 +17,7 @@ use crate::edit::EditLimits;
 use crate::failures::FailureSettings;
 use crate::far::{FAR_VIEW_RADIUS_RANGE, FarLimits, edit_delay_ticks};
 use crate::intents::IntentLimits;
-use crate::inventory::InventoryLimits;
+use crate::inventory::{InventoryLimits, SlotActionLimits};
 use crate::lan::{LanLimits, TokenLimits};
 use crate::metrics::SlowTickSettings;
 use crate::player_interest::PlayerInterestLimits;
@@ -337,6 +337,14 @@ impl ServerConfig {
     /// The inventories' limits (validated by `load`).
     pub fn inventory_limits(&self) -> InventoryLimits {
         InventoryLimits::of(self.inventory_slots.value)
+    }
+
+    /// The rate of a player's slot actions (validated by `load`).
+    pub fn slot_action_limits(&self) -> SlotActionLimits {
+        SlotActionLimits {
+            burst: self.slot_action_burst.value,
+            refill_ticks: self.slot_action_refill_ticks.value,
+        }
     }
 
     /// The slow-tick log's threshold and rate limit (validated by `load`).
