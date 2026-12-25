@@ -40,7 +40,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     a ladder; fly.
 14. **Items.** `/give` a tool; leave and come back. In third person: each tool, a block and a plant in
     the hand, standing, walking and mining; place a block and see the arm go out. `I` opens the
-    inventory, which shows what was given (no click in it yet); `I` or Escape closes it, and `I`
+    inventory, which shows what was given (left click picks a stack up and puts it down or swaps it, right click takes half then puts one down, a double click gathers); `I` or Escape closes it, and `I`
     opens it again. A wooden tool is gone from it after 60 blocks mined with it.
 15. **Two players.** Open to LAN and join from another machine: the other player's motion is smooth, its
     head follows where it looks, and its arm mines, stopping when the button is let go.

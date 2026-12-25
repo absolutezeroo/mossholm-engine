@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use bevy::prelude::*;
 use game_content::ScreenDefs;
 use game_net::IntentChannel;
-use game_protocol::{ClientIntent, Container, ScreenValue, UiToClient, WireStack};
+use game_protocol::{ClientIntent, Container, ScreenValue, SlotAction, UiToClient, WireStack};
 use lightyear::prelude::client::Client;
 use lightyear::prelude::{Connected, MessageReceiver, MessageSender};
 
@@ -34,9 +34,10 @@ pub(crate) enum ScreenTold {
 }
 
 /// What the player asks of screens.
-#[derive(Message, Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Message, Clone, PartialEq, Eq, Debug)]
 pub(crate) enum ScreenRequest {
     OpenInventory,
+    Slot(SlotAction),
     Action { session: u16, action: u8 },
     Close { session: u16 },
 }
@@ -50,6 +51,14 @@ pub struct InventoryMirror {
 }
 
 impl InventoryMirror {
+    #[cfg(test)]
+    pub(crate) fn with(revision: u32, stacks: impl IntoIterator<Item = (u16, WireStack)>) -> Self {
+        Self {
+            revision: Some(revision),
+            stacks: stacks.into_iter().collect(),
+        }
+    }
+
     /// The revision of what the server last told, `None` before it told anything.
     pub fn revision(&self) -> Option<u32> {
         self.revision
@@ -152,8 +161,9 @@ pub(super) fn send_screen_requests(
             debug!(?request, "no connection: screen request not sent");
             continue;
         };
-        sender.send::<IntentChannel>(match *request {
+        sender.send::<IntentChannel>(match request.clone() {
             ScreenRequest::OpenInventory => ClientIntent::OpenInventory,
+            ScreenRequest::Slot(action) => ClientIntent::Slot(action),
             ScreenRequest::Action { session, action } => {
                 ClientIntent::ScreenAction { session, action }
             }

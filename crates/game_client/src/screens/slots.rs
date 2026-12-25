@@ -53,6 +53,8 @@ pub(super) fn fill_slots(
             None => {
                 commands.entity(entity).with_child((
                     SlotLabel,
+                    // A click on the words is a click on the slot.
+                    Pickable::IGNORE,
                     Text::new(words),
                     TextFont {
                         font_size: FontSize::Px(LABEL_SIZE * screen.scale),
@@ -66,7 +68,7 @@ pub(super) fn fill_slots(
 }
 
 /// The inventory slot `slot` shows: after those of the groups listed before its own.
-fn inventory_slot(screen: &ScreenRoot, slot: &SlotNode) -> Option<u16> {
+pub(super) fn inventory_slot(screen: &ScreenRoot, slot: &SlotNode) -> Option<u16> {
     let mut first = 0_u16;
     for group in &screen.screen.definition.slots {
         if group.name == slot.group {
