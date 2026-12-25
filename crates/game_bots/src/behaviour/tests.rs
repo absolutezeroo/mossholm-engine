@@ -626,11 +626,13 @@ fn a_settler_places_nothing_out_of_its_hand() {
 
 /// A script of these steps, whose blocks the server's content has.
 fn script(first: &[Step], then: &[Step]) -> Behaviour {
-    let mut params = BehaviourParams::default();
-    params.script = ScriptParams {
-        interval_ticks: 10,
-        first: first.to_vec(),
-        then: then.to_vec(),
+    let params = BehaviourParams {
+        script: ScriptParams {
+            interval_ticks: 10,
+            first: first.to_vec(),
+            then: then.to_vec(),
+        },
+        ..BehaviourParams::default()
     };
     let mut behaviour = Behaviour::new(Profile::Script, BotRng::for_bot(1, 1), &params);
     assert!(behaviour.reads_content() && !behaviour.places());

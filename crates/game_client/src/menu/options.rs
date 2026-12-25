@@ -350,7 +350,7 @@ fn fill_panel(
     });
     if screen.page() == Page::Keys {
         commands.entity(list).with_children(|list| {
-            keys::spawn_page(list, &actions, &keymap, &labels, &texts, &theme)
+            keys::spawn_page(list, &actions, &keymap, &labels, &texts, &theme);
         });
         return;
     }

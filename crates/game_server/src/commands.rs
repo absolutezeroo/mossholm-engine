@@ -42,11 +42,7 @@ use game_protocol::{
 use game_sim::{FLY_SPEED_MAX, FLY_SPEED_MIN, Tick};
 use lightyear::prelude::{ControlledBy, MessageSender};
 
-pub use console::{
-    CONSOLE_LINES_PER_TICK, CONSOLE_QUEUE_LINES, CONSOLE_THREAD_NAME, ConsoleInput,
-    OperatorConsole, ReadLine, console_channel, read_console, read_line_bounded,
-    start_operator_console,
-};
+pub use console::{ConsoleInput, OperatorConsole, console_channel, start_operator_console};
 pub use limiter::{
     COMMAND_BURST_RANGE, COMMAND_MAX_BYTES_RANGE, COMMAND_REFILL_TICKS_RANGE,
     COMMAND_SILENCE_AFTER_RANGE, CommandLimiter, CommandLimits, DEFAULT_COMMAND_BURST,

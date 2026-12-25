@@ -116,7 +116,9 @@ fn the_right_code_gets_a_token_and_a_wrong_one_says_so() {
         "{refused:?}"
     );
     assert_eq!(
-        refused.map(|error| error.to_string()).as_deref(),
+        refused
+            .map(|error| error.said().word(&crate::texts::Texts::default()))
+            .as_deref(),
         Some("wrong access code"),
         "shown as is on the screen"
     );

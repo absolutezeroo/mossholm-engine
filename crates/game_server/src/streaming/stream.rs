@@ -44,7 +44,6 @@ pub use limits::{
     DEFAULT_BYTES_PER_TICK, DEFAULT_GROUND_LAYERS, DEFAULT_VIEW_BONUS, DEFAULT_VIEW_COOLDOWN_TICKS,
     MAX_BURST_BYTES, MAX_BYTES_PER_TICK, MAX_VIEW_COOLDOWN_TICKS, StreamingLimits,
 };
-pub use systems::SendOrders;
 pub(crate) use systems::{plugin, stream_chunks};
 
 /// A throttled link gets this fraction of the byte budget, and no burst.

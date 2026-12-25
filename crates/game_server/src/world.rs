@@ -51,9 +51,9 @@ use crate::streaming::{ChunkStream, Interest};
 pub(crate) use acquire::ChunkCells;
 #[cfg(test)]
 pub(crate) use acquire::ChunkOrigin;
-pub use acquire::{RestoreError, SavedBlocks, UnreadableChunk};
+pub use acquire::SavedBlocks;
 pub use check::{MixedCell, PendingRemoval, WorldCheck, WorldCheckError, check_world};
-pub use clock::{AdvanceWorldClock, WorldClock};
+pub use clock::WorldClock;
 pub(crate) use database::log_database;
 pub use database::{
     ContentChange, DATABASE_FILE, DatabaseReport, LoadedWorld, OpenedStore, WorldCloser,
@@ -62,28 +62,26 @@ pub use database::{
 };
 pub(crate) use folder::utc_now;
 pub use folder::{
-    DEFAULT_WORLD_NAME, DEFAULT_WORLDS_DIR, LOCK_FILE, MAX_WORLD_NAME_LEN, Mismatch, OpenedWorld,
-    PackWorldgen, WORLD_FILE, WORLD_FORMAT_VERSION, WorldFolderError, WorldLock, WorldMeta,
-    WorldPacks, WorldgenFragmentText, open_existing_world, open_world, packs_of_world,
-    snapshot_hash, validate_world_name,
+    DEFAULT_WORLD_NAME, DEFAULT_WORLDS_DIR, LOCK_FILE, MAX_WORLD_NAME_LEN, OpenedWorld,
+    PackWorldgen, WORLD_FILE, WorldFolderError, WorldLock, WorldMeta, WorldPacks,
+    WorldgenFragmentText, open_existing_world, open_world, packs_of_world, validate_world_name,
 };
+#[cfg(test)]
+pub(crate) use generation::GENERATION_THREAD_NAME;
 pub(crate) use generation::spawn_generation;
 pub use generation::{
     ACQUIRE_UPDATE_BUCKETS, AUTO_GENERATION_THREADS, BlockBiomes, ChunkGeneration, ChunkGenerator,
     DEFAULT_GENERATION_MAX_TASKS, DEFAULT_GENERATION_RESULTS_PER_TICK,
-    DEFAULT_GENERATION_TASKS_PER_TICK, DEFAULT_LOAD_RETRY_TICKS, GENERATION_THREAD_NAME,
-    GenerationError, LOOKUP_WAIT_BOUNDS_MS, LOOKUP_WAIT_BUCKETS, MAX_GENERATION_MAX_TASKS,
-    MAX_GENERATION_RESULTS_PER_TICK, MAX_GENERATION_TASKS_PER_TICK, MAX_GENERATION_THREADS,
-    MAX_LOAD_RETRY_TICKS, WorldBlocks, auto_generation_threads, integrated_generation_threads,
+    DEFAULT_GENERATION_TASKS_PER_TICK, DEFAULT_LOAD_RETRY_TICKS, LOOKUP_WAIT_BUCKETS,
+    MAX_GENERATION_MAX_TASKS, MAX_GENERATION_RESULTS_PER_TICK, MAX_GENERATION_TASKS_PER_TICK,
+    MAX_GENERATION_THREADS, MAX_LOAD_RETRY_TICKS, WorldBlocks, integrated_generation_threads,
 };
 pub use limits::WorldLimits;
 pub use missing_content::{
     BACKUPS_DIR, ContentStatus, MissingContentError, RemovalPlan, RemovalReport, apply_removal,
     check_missing_content, content_status, open_world_store,
 };
-pub use prefill::{
-    MAX_PREFILL_HALF_HEIGHT, MAX_PREFILL_RADIUS, Prefilled, cylinder, prefill_world,
-};
+pub use prefill::{MAX_PREFILL_HALF_HEIGHT, MAX_PREFILL_RADIUS, prefill_world};
 /// The checkpoint scheduler's settings, for the join tests that drive the saves by hand.
 #[cfg(test)]
 pub(crate) use save::SaveSchedule;
@@ -98,18 +96,18 @@ pub use save::{
     MAX_WORLD_CLOCK_SAVE_INTERVAL_TICKS, MIN_JOURNAL_ROWS, MIN_WORLD_CLOCK_SAVE_INTERVAL_TICKS,
 };
 #[cfg(any(test, feature = "load_test"))]
-pub use scatter::{MAX_SCATTERED, scatter_players};
-pub use sky::{ColumnTops, PredictedLayers, ServerSky, SkyFacts, predicted_layers};
+pub use scatter::scatter_players;
+pub use sky::{ServerSky, SkyFacts};
 pub use spawn::{
     DEFAULT_SPAWN_PREGEN_RADIUS, MAX_SPAWN_PREGEN_RADIUS, ServerWorld, SpawnAreaError, SpawnPoint,
-    spawn_area, spawn_feet,
+    spawn_feet,
 };
 pub use spawn_repair::{DamagedSpawn, SpawnRepairError, damaged_spawn};
 pub(crate) use spawn_repair::{repair_spawn, spawn_is_readable};
 #[cfg(test)]
 pub(crate) use stale::MAX_ENCODES_PER_TICK;
 pub(crate) use stale::{ChunkBytes, CurrentBytes, StaleChunks};
-pub use started::{LostDatabase, STARTED_FILE};
+pub use started::STARTED_FILE;
 pub use store::{
     DELETING_FILE, MAX_DISPLAY_NAME_CHARS, NewWorld, StoreError, WorldEntry, WorldStatus, create,
     delete, display_name_or, folder_ids, list, slug, validate_display_name,

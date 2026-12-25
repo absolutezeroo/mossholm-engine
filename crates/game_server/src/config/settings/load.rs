@@ -230,7 +230,7 @@ impl ServerConfig {
     /// file asks for none, no list leaves an existing world its own.
     #[must_use]
     pub fn requested_packs(&self) -> Option<&BTreeSet<String>> {
-        Some(&self.packs.value).filter(|_| self.packs.origin != ConfigOrigin::Default)
+        (self.packs.origin != ConfigOrigin::Default).then_some(&self.packs.value)
     }
 
     /// The world the game's menu chose (step M0-6): replaces `world_name` whatever set it;

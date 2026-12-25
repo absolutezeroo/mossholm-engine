@@ -81,7 +81,7 @@ pub(in crate::menu) fn screen(app: &App) -> MenuScreen {
 fn the_first_title_shows_everything_the_start_up_has_to_tell() {
     let mut start_up = App::new();
     for text in ["the settings", "the last run"] {
-        crate::session::tell_at_start(&mut start_up, text.to_owned());
+        crate::session::tell_at_start(&mut start_up, &[text.to_owned().into()]);
     }
     let notice = start_up.world().resource::<MenuNotice>().0.clone();
     let mut app = menu_app(true, Some(&notice));

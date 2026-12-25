@@ -30,18 +30,17 @@ mod interest;
 mod order;
 mod stream;
 
-pub use client_state::{
-    Availability, ChunkState, ClientChunks, DEFAULT_WINDOW, GenerationScan, MAX_WINDOW,
-};
+#[cfg(test)]
+pub(crate) use client_state::ChunkState;
+pub use client_state::{Availability, ClientChunks, DEFAULT_WINDOW, GenerationScan, MAX_WINDOW};
 pub use holders::ChunkHolders;
 pub use interest::{
     HYSTERESIS, Interest, MAX_BELOW, MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS, distance_squared,
 };
 pub use order::MAX_VIEW_BONUS;
 pub use stream::{
-    ACK_ABUSE_THRESHOLD_RANGE, BELOW_STEP, ChunkStream, DEFAULT_ACK_ABUSE_THRESHOLD,
-    DEFAULT_BURST_BYTES, DEFAULT_BYTES_PER_TICK, DEFAULT_GROUND_LAYERS, DEFAULT_VIEW_BONUS,
-    DEFAULT_VIEW_COOLDOWN_TICKS, MAX_BURST_BYTES, MAX_BYTES_PER_TICK, MAX_VIEW_COOLDOWN_TICKS,
-    SendOrders, StreamingLimits, below_for, message_cost,
+    ACK_ABUSE_THRESHOLD_RANGE, ChunkStream, DEFAULT_ACK_ABUSE_THRESHOLD, DEFAULT_BURST_BYTES,
+    DEFAULT_BYTES_PER_TICK, DEFAULT_GROUND_LAYERS, DEFAULT_VIEW_BONUS, DEFAULT_VIEW_COOLDOWN_TICKS,
+    MAX_BURST_BYTES, MAX_BYTES_PER_TICK, MAX_VIEW_COOLDOWN_TICKS, StreamingLimits, message_cost,
 };
 pub(crate) use stream::{plugin, stream_chunks};

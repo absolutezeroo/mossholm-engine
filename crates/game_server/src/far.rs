@@ -36,11 +36,8 @@ use bevy::prelude::*;
 use game_protocol::FAR_VIEW_MAX;
 
 pub use build::TileGenerator;
-pub use rings::{
-    MAX_DESIRED_TILES, SPLIT_DISTANCES, children, desired_tiles, nearest_distance_squared, parent,
-    tile_columns,
-};
-pub use stream::{FarChange, TILE_MESSAGE_OVERHEAD, TileReady, TileStream, tile_cost};
+pub use rings::{desired_tiles, tile_columns};
+pub use stream::TileStream;
 pub use surface::ServerSurface;
 pub(crate) use systems::{spawn_tile_builds, stream_tiles, update_surface};
 

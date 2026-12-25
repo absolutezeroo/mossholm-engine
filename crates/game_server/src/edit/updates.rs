@@ -456,6 +456,7 @@ pub fn support_of(world: &VoxelWorld, registry: &BlockRegistry, pos: BlockPos) -
 }
 
 /// Whether the block at `pos` lost its support ([`support_of`] is [`Support::Lost`]).
+#[cfg(test)]
 pub fn unsupported(world: &VoxelWorld, registry: &BlockRegistry, pos: BlockPos) -> bool {
     support_of(world, registry, pos) == Support::Lost
 }

@@ -359,7 +359,7 @@ impl Behaviour {
                     self.named.insert(name.clone(), id);
                 }
                 None => {
-                    warn!(block = %name, "the server's content has no such block: never placed")
+                    warn!(block = %name, "the server's content has no such block: never placed");
                 }
             }
         }

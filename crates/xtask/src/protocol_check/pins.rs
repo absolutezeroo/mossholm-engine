@@ -300,7 +300,7 @@ mod tests {
         let one = pin("protocol", &[17], "aa", "p.snap");
         let other = pin("protocol", &[17], "bb", "q.snap");
         let both = [one.clone(), other];
-        assert_eq!(broken(&both, &[one.clone()]).len(), 1);
+        assert_eq!(broken(&both, std::slice::from_ref(&one)).len(), 1);
         assert!(broken(&[one], &both).is_empty());
     }
 

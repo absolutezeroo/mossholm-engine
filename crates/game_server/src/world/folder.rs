@@ -37,7 +37,9 @@ use crate::ServerConfig;
 
 use meta::ReadError;
 pub(crate) use meta::utc_now;
-pub use meta::{Mismatch, WORLD_FORMAT_VERSION, WorldMeta, snapshot_hash};
+pub use meta::{Mismatch, WorldMeta};
+#[cfg(test)]
+pub(crate) use meta::{WORLD_FORMAT_VERSION, snapshot_hash};
 
 /// The world's settings, written once at creation.
 pub const WORLD_FILE: &str = "world.ron";

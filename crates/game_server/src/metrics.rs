@@ -38,18 +38,22 @@ use crate::edit::BlockCounters;
 use crate::world::{ACQUIRE_UPDATE_BUCKETS, LOOKUP_WAIT_BUCKETS};
 
 pub use file::{
-    DEFAULT_METRICS_INTERVAL_MS, FORMAT_VERSION, METRICS_INTERVAL_MS_RANGE, MetricsFile,
-    MetricsFileError, start_metrics_file,
+    DEFAULT_METRICS_INTERVAL_MS, METRICS_INTERVAL_MS_RANGE, MetricsFile, MetricsFileError,
+    start_metrics_file,
 };
-pub use histogram::{
-    MAX_RECORDED, Percentiles, PhaseHistograms, TickHistograms, TickPhase, lateness,
-};
+pub use histogram::{Percentiles, TickHistograms, TickPhase};
+#[cfg(test)]
+pub(crate) use histogram::{PhaseHistograms, lateness};
 pub use publish::publish_metrics;
+#[cfg(test)]
+pub(crate) use slow_tick::SlowTickLog;
 pub use slow_tick::{
     DEFAULT_SLOW_TICK_LOG_INTERVAL_MS, DEFAULT_SLOW_TICK_MS, SLOW_TICK_LOG_INTERVAL_MS_RANGE,
-    SLOW_TICK_MS_RANGE, SlowTickLog, SlowTickSettings,
+    SLOW_TICK_MS_RANGE, SlowTickSettings,
 };
-pub use tick::{SendStart, SimulationStart, TickEnd, TickStart, UpdateStart};
+pub use tick::TickEnd;
+#[cfg(test)]
+pub(crate) use tick::{SendStart, SimulationStart, TickStart, UpdateStart};
 
 /// The server's state at the end of its last tick: a resource of the server app, rewritten by
 /// the last system of every tick (schedule [`TickEnd`]).

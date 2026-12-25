@@ -30,9 +30,7 @@ mod updates;
 
 pub(super) use bodies::touches;
 pub(crate) use frame::Answered;
-pub use updates::{
-    MAX_QUEUED_RESPONSES, MAX_QUEUED_RESPONSES_PER_CHUNK, ResponseLimits, ResponseUpdates,
-};
+pub use updates::{MAX_QUEUED_RESPONSES_PER_CHUNK, ResponseLimits, ResponseUpdates};
 
 /// Default of `responses_per_tick`.
 pub const DEFAULT_RESPONSES_PER_TICK: usize = 256;

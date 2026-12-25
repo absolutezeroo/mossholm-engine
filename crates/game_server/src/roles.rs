@@ -11,13 +11,18 @@ mod role;
 pub mod rules;
 
 pub use capability::{
-    BUILD, BUILTIN_CAPABILITIES, Capabilities, CapabilityDef, CapabilityError, CapabilityId,
-    CapabilitySet, FLUID, FLY, INTERACT, MAX_CAPABILITY_NAME_LEN, NOCLIP, valid_capability_name,
+    BUILD, Capabilities, CapabilityId, CapabilitySet, FLUID, FLY, INTERACT, NOCLIP,
+    valid_capability_name,
+};
+#[cfg(test)]
+pub(crate) use capability::{
+    BUILTIN_CAPABILITIES, CapabilityDef, CapabilityError, MAX_CAPABILITY_NAME_LEN,
 };
 pub use role::{
-    ADMIN, DEFAULT_MAX_FLY_SPEED, DefaultRoleFlight, MODERATOR, OWNER_RANK, PLAYER, ResolvedRole,
-    RoleDef, RoleError, Roles, VISITOR, builtin_roles,
+    ADMIN, DEFAULT_MAX_FLY_SPEED, DefaultRoleFlight, OWNER_RANK, PLAYER, Roles, builtin_roles,
 };
+#[cfg(test)]
+pub(crate) use role::{MODERATOR, RoleDef, RoleError, VISITOR};
 
 #[cfg(test)]
 mod tests;
