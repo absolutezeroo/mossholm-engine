@@ -181,7 +181,8 @@ fn main() -> anyhow::Result<()> {
         .insert_resource(world.clock)
         .insert_resource(world.loads)
         .insert_resource(world.player_loads)
-        .insert_resource(world.player_ids);
+        .insert_resource(world.player_ids)
+        .insert_resource(world.item_ids);
     spawn.insert_into(&mut app);
     app.finish();
     app.cleanup();

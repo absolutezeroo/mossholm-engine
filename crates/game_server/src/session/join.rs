@@ -42,6 +42,7 @@ use super::ids::PlayerIds;
 use super::pre_game::{LinkPhase, Refusal};
 use crate::commands::ServerRights;
 use crate::edit::EditLimits;
+use crate::inventory::Inventory;
 use crate::streaming::StreamingLimits;
 use crate::world::{ChunkSaves, SpawnPoint, WorldDatabase, WorldLimits, WorldPlayerLoads};
 
@@ -256,6 +257,8 @@ struct Joined {
     view_request: Option<u8>,
     /// Its stored role and grants (step D5-5b2): its rights at spawn.
     grants: StoredGrants,
+    /// Its stored stacks (step I2).
+    inventory: Inventory,
 }
 
 /// On a player entity: whose it is, and the session its save must carry (the session fence,
@@ -281,6 +284,8 @@ enum Step {
         saved: PlayerSnapshot,
         /// Its stored role and grants (none for a new player).
         grants: StoredGrants,
+        /// Its stored stacks (none for a new player).
+        inventory: Inventory,
     },
 }
 
@@ -344,6 +349,7 @@ pub(crate) fn advance_joins(
                 at_spawn,
                 saved,
                 grants,
+                inventory,
             } => {
                 let identity = joining.identity.clone();
                 let joined = Joined {
@@ -354,6 +360,7 @@ pub(crate) fn advance_joins(
                     saved,
                     view_request: joining.view_request,
                     grants,
+                    inventory,
                 };
                 join.spawn_player(&mut commands, link, remote.0, &identity, joined);
                 true

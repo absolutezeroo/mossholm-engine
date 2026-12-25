@@ -6,6 +6,7 @@
 //! journal rows numbered over the whole world). What proves it is the old schema is
 //! [`MIGRATIONS`]: the checksum of each migration, frozen here.
 
+use std::num::{NonZeroU16, NonZeroU32};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -16,10 +17,12 @@ use sqlx::sqlite::SqliteConnection;
 use super::*;
 use crate::kill_harness::{ChildEnd, child_parameters, park, run_and_kill};
 use crate::test_support::{TempDir, block_on, edit, key, row, uniform_checkpoint};
+use game_protocol::ItemId;
+
 use crate::{
     ColumnKey, IdentityKey, PlayerLookup, PlayerSession, PlayerSnapshot, SkyRow, StoredCapability,
-    StoredGrants, StoredPlayer, StoredTimed, SurfaceEntry, TickBatch, TimedRecord, WorldDb,
-    WorldProbe, latest_schema_version,
+    StoredGrants, StoredPlayer, StoredStack, StoredTimed, SurfaceEntry, TickBatch, TimedRecord,
+    WorldDb, WorldProbe, latest_schema_version,
 };
 
 const WORLD: i64 = 20_261_210_120_000;
@@ -29,11 +32,12 @@ const PERMISSIONS: i64 = 20_261_213_120_000;
 const CHUNK_SKY: i64 = 20_261_220_120_000;
 const COLUMN_SURFACE: i64 = 20_261_221_120_000;
 const TIMED_CELLS: i64 = 20_261_223_120_000;
+const ITEMS: i64 = 20_261_225_120_000;
 
 /// Each committed migration and the SHA-384 of its text, which every world it was applied to
 /// stores: a single changed byte, and none of them opens again. A new migration adds its line; a
 /// line here never changes.
-const MIGRATIONS: [(i64, &str); 11] = [
+const MIGRATIONS: [(i64, &str); 12] = [
     (
         WORLD,
         "23f3dd868abb19409869a2f5e1096522074e901841971745c0de1bf22a90d308aa29adec39e594817618a89364578b61",
@@ -78,11 +82,15 @@ const MIGRATIONS: [(i64, &str); 11] = [
         TIMED_CELLS,
         "58c5272771a528f95af251e2a24be20e0b011669bb446ddecc90453949d04620009c9bbeabe769dc2f53276e6f5d0d14",
     ),
+    (
+        ITEMS,
+        "0fa06bfd83ba306469e0e46b09d3502f3d33a818a3dd3dbe09b010b432eb0db4d60261bbc44e62d210499bd4542c3503",
+    ),
 ];
 
 /// What each migration's tables were first given, by the columns they had then: chunk `key(1)`
 /// (blocks 1 below y 16, air above; two edits), one player with a role and a grant.
-const ROWS: [(i64, &[&str]); 7] = [
+const ROWS: [(i64, &[&str]); 8] = [
     (
         WORLD,
         &[
@@ -135,6 +143,17 @@ const ROWS: [(i64, &[&str]); 7] = [
             "INSERT INTO timed_cell (chunk, local, anchor, progress, speed, seed) \
              VALUES (4611692615496105984, 2, 10, 2048, 1024, -1)",
             "INSERT INTO timed_chunk (chunk, released) VALUES (4611692615496105984, 20)",
+        ],
+    ),
+    (
+        ITEMS,
+        &[
+            "UPDATE id_blocks SET next = 5 WHERE name = 'item'",
+            "INSERT INTO item (item_id, type_name, quantity, owner_kind, owner_id, slot) \
+             VALUES (4, 'mossholm_survival:stone', 7, 0, 1, 3)",
+            "INSERT INTO item_events (at_ms, op, item_id, delta, quantity, owner_kind, \
+             owner_id, slot, type_name) \
+             VALUES (1000, 0, 4, 7, 7, 0, 1, 3, 'mossholm_survival:stone')",
         ],
     ),
 ];
@@ -233,6 +252,16 @@ fn check(path: &Path, made: Option<i64>, what: &str) {
                 noclip: false,
             },
             grants,
+            items: if has(ITEMS) {
+                vec![StoredStack {
+                    item: ItemId::new(4).unwrap(),
+                    name: "mossholm_survival:stone".to_owned(),
+                    quantity: NonZeroU16::new(7).unwrap(),
+                    slot: 3,
+                }]
+            } else {
+                Vec::new()
+            },
         })
     } else {
         PlayerLookup::Absent
@@ -266,6 +295,10 @@ fn check(path: &Path, made: Option<i64>, what: &str) {
         surface,
         "{what}"
     );
+
+    // No id already given is reserved again.
+    let next = client.reserve_item_ids_blocking(NonZeroU32::MIN).unwrap();
+    assert_eq!(next.get(), if has(ITEMS) { 5 } else { 1 }, "{what}");
 
     // It goes on: the next edit of the old chunk, or a first chunk.
     let mut batch = TickBatch::default();

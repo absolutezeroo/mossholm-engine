@@ -30,7 +30,7 @@ use game_worldgen::{WorldGenError, WorldGenerator};
 
 use super::started::{LostDatabase, mark_started, refuse_lost_database};
 use super::{OpenedWorld, WorldClock, WorldLock, WorldMeta};
-use crate::{PlayerIds, ServerConfig};
+use crate::{ItemIds, PlayerIds, ServerConfig};
 
 /// The world's database file, next to `world.ron`.
 pub const DATABASE_FILE: &str = "world.sqlite";
@@ -79,6 +79,8 @@ pub struct LoadedWorld {
     /// (step S4c-5a): insert both in the server app too.
     pub player_loads: WorldPlayerLoads,
     pub player_ids: PlayerIds,
+    /// The ids of new item stacks, from a block the database reserved (step I2): insert it too.
+    pub item_ids: ItemIds,
     /// What opening found, for [`crate::log_world`].
     pub report: DatabaseReport,
     /// The content's `collapse` components on the world's ids (ADR 0045): insert it in the
@@ -327,6 +329,7 @@ pub fn open_world_database(
             .map_err(request)?;
     }
     let cheats_used = client.meta_blocking(MetaKey::CheatsUsed).map_err(request)?;
+    let item_ids = ItemIds::reserve(&mut client).map_err(request)?;
     mark_started(&dir, &mut client);
     let collapse = crate::edit::CollapseRules::new(&collapse, &blocks.registry);
     let flow =
@@ -371,6 +374,7 @@ pub fn open_world_database(
             loads: WorldLoads(loads),
             player_loads: WorldPlayerLoads(player_loads),
             player_ids: PlayerIds::starting_at(info.next_player),
+            item_ids,
             report: DatabaseReport {
                 created: info.created,
                 sqlite_version: info.sqlite_version,
@@ -508,6 +512,7 @@ pub(crate) fn plugin(app: &mut App) {
 fn drain_replies(
     database: Option<ResMut<'_, WorldDatabase>>,
     mut saves: Option<ResMut<'_, super::ChunkSaves>>,
+    mut ids: Option<ResMut<'_, ItemIds>>,
     mut gone: Local<'_, bool>,
 ) {
     let Some(mut database) = database else {
@@ -516,8 +521,10 @@ fn drain_replies(
     loop {
         match database.0.try_recv() {
             Ok(Some(reply)) => {
-                // The chunk saves' commits are theirs; any other failure is logged here.
-                let handled = saves.as_mut().is_some_and(|saves| saves.on_reply(&reply));
+                // The chunk saves' commits are theirs, the blocks of item ids theirs; any
+                // other failure is logged here.
+                let handled = saves.as_mut().is_some_and(|saves| saves.on_reply(&reply))
+                    || ids.as_mut().is_some_and(|ids| ids.on_reply(&reply));
                 if !handled && let Reply { id, result: Err(e) } = reply {
                     error!(request = id.0, error = %e, "world database request failed");
                 }

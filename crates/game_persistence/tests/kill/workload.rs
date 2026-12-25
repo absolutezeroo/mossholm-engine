@@ -1,14 +1,16 @@
 //! The seeded workload of ticks, and the model of what the database must then hold.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::num::NonZeroU16;
 
 use game_persistence::{
-    Checkpoint, ChunkBlob, ChunkKey, ColumnKey, IdentityKey, JournalEdit, NewPlayer,
-    PermissionActor, PermissionChange, PlayerJoin, PlayerSave, PlayerSession, PlayerSnapshot,
-    SURFACE_COLUMNS, SkyRow, SkyWrite, StoredCapability, StoredGrants, StoredPlayer, StoredTimed,
-    SurfaceEntry, SurfaceWrite, TickBatch, TimedRecord, TimedRelease, TimedWrite,
+    Checkpoint, ChunkBlob, ChunkKey, ColumnKey, IdentityKey, ItemOp, ItemOwner, ItemSlot,
+    JournalEdit, NewPlayer, PermissionActor, PermissionChange, PlayerJoin, PlayerSave,
+    PlayerSession, PlayerSnapshot, SURFACE_COLUMNS, SkyRow, SkyWrite, Stack, StoredCapability,
+    StoredGrants, StoredPlayer, StoredStack, StoredTimed, SurfaceEntry, SurfaceWrite, TickBatch,
+    TimedRecord, TimedRelease, TimedWrite,
 };
-use game_protocol::{ChunkPayload, EncodedChunk, PlayerId};
+use game_protocol::{ChunkPayload, EncodedChunk, ItemId, PlayerId};
 use game_voxel::{
     BlockId, ChunkPos, ChunkRevision, ChunkStorage, ColumnMask, LocalPos, SubBlockPos, Top,
     WORLD_MAX_Y, WORLD_MIN_Y,
@@ -96,6 +98,18 @@ impl ModelTimed {
 /// Roles and capabilities the workload's permission changes use.
 const ROLES: [&str; 3] = ["moderator", "admin", "builder"];
 const CAPABILITIES: [&str; 3] = ["mossholm.fly", "mossholm.teleport", "mymod.warp.use"];
+/// Item types, slots a player fills and the most a new stack holds.
+const ITEM_NAMES: [&str; 3] = ["ns:one", "ns:two", "ns:three"];
+const ITEM_SLOTS: u64 = 8;
+const NEW_STACK: u64 = 50;
+
+/// One stack of the model.
+#[derive(Clone, Copy)]
+struct ModelStack {
+    at: ItemSlot,
+    name: &'static str,
+    quantity: NonZeroU16,
+}
 
 /// The workload: what the database holds after each tick, and each tick's batch.
 pub(super) struct Workload {
@@ -133,6 +147,11 @@ pub(super) struct Workload {
     /// The world's clock (ADR 0052), and its own sequence.
     clock_rng: Rng,
     pub(super) clock: u64,
+    /// The item operations' own sequence (step I2), the stacks, and the next id of the block
+    /// the child reserved (a new world's first is 1).
+    item_rng: Rng,
+    items: BTreeMap<ItemId, ModelStack>,
+    next_item: ItemId,
 }
 
 impl Workload {
@@ -167,6 +186,9 @@ impl Workload {
             timed: vec![ModelTimed::default(); CHUNKS as usize],
             clock_rng: Rng(seed ^ 0x0043_4C4F_434B),
             clock: 0,
+            item_rng: Rng(seed ^ 0x0049_5445_4D53),
+            items: BTreeMap::new(),
+            next_item: ItemId::new(1).unwrap(),
         }
     }
 
@@ -191,7 +213,163 @@ impl Workload {
         self.next_sky(&mut batch);
         self.next_surface(&mut batch);
         self.next_timed(&mut batch);
+        self.next_items(&mut batch);
         batch
+    }
+
+    /// The stacks of the model, all of them.
+    pub(super) fn stacks(&self) -> usize {
+        self.items.len()
+    }
+
+    /// Up to three item operations, each valid as the server's, on stacks as the model holds
+    /// them; in a tick with block edits only, so that the tick count stays readable.
+    fn next_items(&mut self, batch: &mut TickBatch) {
+        if self.players.is_empty() {
+            return;
+        }
+        for _ in 0..self.item_rng.below(4) {
+            if let Some(op) = self.next_item_op() {
+                batch.items.push(op);
+            }
+        }
+        for model in &mut self.players {
+            let owner = ItemOwner::Player(model.stored.player);
+            let mut held: Vec<StoredStack> = self
+                .items
+                .iter()
+                .filter(|(_, stack)| stack.at.owner == owner)
+                .map(|(&item, stack)| StoredStack {
+                    item,
+                    name: stack.name.to_owned(),
+                    quantity: stack.quantity,
+                    slot: stack.at.slot,
+                })
+                .collect();
+            held.sort_by_key(|stack| stack.slot);
+            model.stored.items = held;
+        }
+    }
+
+    /// One operation applied to the model, `None` when the draw has no valid one.
+    fn next_item_op(&mut self) -> Option<ItemOp> {
+        let kind = self.item_rng.below(7);
+        if kind == 0 || self.items.is_empty() {
+            let at = self.free_slot()?;
+            let name = ITEM_NAMES[self.item_rng.below(ITEM_NAMES.len() as u64) as usize];
+            let quantity = count(1 + self.item_rng.below(NEW_STACK));
+            let item = self.new_item(ModelStack { at, name, quantity });
+            let stack = Stack { item, at, quantity };
+            let name = name.to_owned();
+            return Some(ItemOp::Create { stack, name });
+        }
+        let from = self.any_stack();
+        let held = from.quantity.get();
+        match kind {
+            1 => {
+                let taken = count(1 + self.item_rng.below(u64::from(held)));
+                self.take(from.item, taken);
+                Some(ItemOp::Destroy { from, count: taken })
+            }
+            2 => {
+                let to = self.free_slot()?;
+                self.items.get_mut(&from.item)?.at = to;
+                Some(ItemOp::Move { from, to })
+            }
+            3 => {
+                if held < 2 {
+                    return None;
+                }
+                let to = self.free_slot()?;
+                let moved = count(1 + self.item_rng.below(u64::from(held - 1)));
+                let name = self.items.get(&from.item)?.name;
+                self.take(from.item, moved);
+                let into = self.new_item(ModelStack {
+                    at: to,
+                    name,
+                    quantity: moved,
+                });
+                Some(ItemOp::Split {
+                    from,
+                    count: moved,
+                    into,
+                    to,
+                })
+            }
+            4 => {
+                let into = self.any_stack();
+                let same = self.items.get(&from.item)?.name == self.items.get(&into.item)?.name;
+                let moved = count(1 + self.item_rng.below(u64::from(held)));
+                if into.item == from.item || !same {
+                    return None;
+                }
+                let grown = into.quantity.checked_add(moved.get())?;
+                self.items.get_mut(&into.item)?.quantity = grown;
+                self.take(from.item, moved);
+                Some(ItemOp::Merge {
+                    from,
+                    into,
+                    count: moved,
+                })
+            }
+            5 => {
+                let other = self.any_stack();
+                if other.item == from.item {
+                    return None;
+                }
+                self.items.get_mut(&from.item)?.at = other.at;
+                self.items.get_mut(&other.item)?.at = from.at;
+                Some(ItemOp::Swap { a: from, b: other })
+            }
+            _ => {
+                let added = count(1 + self.item_rng.below(NEW_STACK));
+                let grown = from.quantity.checked_add(added.get())?;
+                self.items.get_mut(&from.item)?.quantity = grown;
+                Some(ItemOp::Add {
+                    into: from,
+                    count: added,
+                })
+            }
+        }
+    }
+
+    /// A slot of some player with nothing in it, `None` when the draw lands on a full one.
+    fn free_slot(&mut self) -> Option<ItemSlot> {
+        let index = self.item_rng.below(self.players.len() as u64) as usize;
+        let at = ItemSlot {
+            owner: ItemOwner::Player(self.players[index].stored.player),
+            slot: self.item_rng.below(ITEM_SLOTS) as u16,
+        };
+        (!self.items.values().any(|stack| stack.at == at)).then_some(at)
+    }
+
+    /// Some stack, as the model holds it. There is at least one.
+    fn any_stack(&mut self) -> Stack {
+        let index = self.item_rng.below(self.items.len() as u64) as usize;
+        let (&item, stack) = self.items.iter().nth(index).unwrap();
+        Stack {
+            item,
+            at: stack.at,
+            quantity: stack.quantity,
+        }
+    }
+
+    fn new_item(&mut self, stack: ModelStack) -> ItemId {
+        let item = self.next_item;
+        self.next_item = item.next().unwrap();
+        self.items.insert(item, stack);
+        item
+    }
+
+    /// Takes `taken` from a stack, which goes with it when that is all.
+    fn take(&mut self, item: ItemId, taken: NonZeroU16) {
+        let stack = self.items.get_mut(&item).unwrap();
+        match NonZeroU16::new(stack.quantity.get() - taken.get()) {
+            Some(left) => stack.quantity = left,
+            None => {
+                self.items.remove(&item);
+            }
+        }
     }
 
     /// The tick's records (ADR 0053, on their own sequence): in a tick with edits, up to four cells
@@ -327,6 +505,7 @@ impl Workload {
                     session: PlayerSession::FIRST,
                     snapshot,
                     grants: StoredGrants::default(),
+                    items: Vec::new(),
                 },
                 role: None,
                 grants: BTreeMap::new(),
@@ -497,6 +676,10 @@ fn snapshot(rng: &mut Rng) -> PlayerSnapshot {
         flying: rng.below(2) == 1,
         noclip: rng.below(2) == 1,
     }
+}
+
+fn count(raw: u64) -> NonZeroU16 {
+    NonZeroU16::new(u16::try_from(raw).unwrap()).unwrap()
 }
 
 fn checkpoint(

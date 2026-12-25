@@ -15,6 +15,7 @@ use crate::support::{
 
 fn stored_player(raw: u32, session: u32, feet: SubBlockPos) -> game_persistence::StoredPlayer {
     game_persistence::StoredPlayer {
+        items: Vec::new(),
         player: game_protocol::PlayerId::new(raw).unwrap(),
         session: game_persistence::PlayerSession::new(session).unwrap(),
         snapshot: game_persistence::PlayerSnapshot {

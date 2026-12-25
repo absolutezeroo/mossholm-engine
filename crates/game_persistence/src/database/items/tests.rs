@@ -1,0 +1,413 @@
+//! Items in a tick's transaction, on a real file: each operation and its ledger rows, what is
+//! refused and what a refusal leaves (nothing of the tick), and the blocks of ids.
+
+use std::num::{NonZeroU16, NonZeroU32};
+
+use game_protocol::{ItemId, PlayerId};
+use game_voxel::SubBlockPos;
+
+use crate::database::Database;
+use crate::test_support::{TempDir, block_on, commit, edit, execute, ints, key, open, try_commit};
+use crate::{
+    DbError, IdentityKey, ItemOp, ItemOwner, ItemSlot, NewPlayer, Outcome, PlayerSnapshot, Request,
+    Stack, TickBatch,
+};
+
+const STONE: &str = "ns:stone";
+const ROD: &str = "ns:rod";
+
+fn player(raw: u32) -> PlayerId {
+    PlayerId::new(raw).unwrap()
+}
+
+fn id(raw: u64) -> ItemId {
+    ItemId::new(raw).unwrap()
+}
+
+fn count(raw: u16) -> NonZeroU16 {
+    NonZeroU16::new(raw).unwrap()
+}
+
+/// Slot `slot` of player 1.
+fn at(slot: u16) -> ItemSlot {
+    ItemSlot {
+        owner: ItemOwner::Player(player(1)),
+        slot,
+    }
+}
+
+fn stack(item: u64, slot: u16, quantity: u16) -> Stack {
+    Stack {
+        item: id(item),
+        at: at(slot),
+        quantity: count(quantity),
+    }
+}
+
+fn create(item: u64, name: &str, slot: u16, quantity: u16) -> ItemOp {
+    ItemOp::Create {
+        stack: stack(item, slot, quantity),
+        name: name.to_owned(),
+    }
+}
+
+fn of(items: Vec<ItemOp>) -> TickBatch {
+    TickBatch {
+        items,
+        ..Default::default()
+    }
+}
+
+/// A database holding player 1, with the ids 1 to 100 reserved.
+async fn world(temp: &TempDir) -> Database {
+    let db = open(temp).await;
+    let new = NewPlayer {
+        player: player(1),
+        identity: IdentityKey::dev_client(1),
+        snapshot: PlayerSnapshot {
+            pos: SubBlockPos::new(0, 0, 0),
+            yaw: 0,
+            flying: false,
+            noclip: false,
+        },
+    };
+    let batch = TickBatch {
+        new_players: vec![new],
+        ..Default::default()
+    };
+    commit(&db, batch).await;
+    assert_eq!(reserve(&db, 100).await, id(1));
+    db
+}
+
+async fn reserve(db: &Database, many: u32) -> ItemId {
+    let count = NonZeroU32::new(many).unwrap();
+    match db.handle(Request::ReserveItemIds { count }).await {
+        Ok(Outcome::ItemIds(first)) => first,
+        other => panic!("no ids: {other:?}"),
+    }
+}
+
+/// Every stack as `(id, type, quantity, slot)`.
+async fn stacks(db: &Database) -> Vec<(i64, String, i64, i64)> {
+    sqlx::query_as("SELECT item_id, type_name, quantity, slot FROM item ORDER BY item_id")
+        .fetch_all(db.writer())
+        .await
+        .unwrap()
+}
+
+/// The stacks whose ledger does not add up to what they hold.
+async fn unbalanced(db: &Database) -> Vec<i64> {
+    sqlx::query_scalar(
+        "SELECT e.item_id FROM item_events e LEFT JOIN item i ON i.item_id = e.item_id \
+         GROUP BY e.item_id HAVING sum(e.delta) <> coalesce(i.quantity, 0)",
+    )
+    .fetch_all(db.writer())
+    .await
+    .unwrap()
+}
+
+fn held(item: i64, name: &str, quantity: i64, slot: i64) -> (i64, String, i64, i64) {
+    (item, name.to_owned(), quantity, slot)
+}
+
+#[test]
+fn each_operation_moves_the_stacks_and_the_ledger_adds_up() {
+    let temp = TempDir::new("items-operations");
+    block_on(async {
+        let db = world(&temp).await;
+        commit(&db, of(vec![create(1, STONE, 0, 10), create(2, ROD, 1, 1)])).await;
+        let split = ItemOp::Split {
+            from: stack(1, 0, 10),
+            count: count(4),
+            into: id(3),
+            to: at(5),
+        };
+        commit(&db, of(vec![split])).await;
+        assert_eq!(
+            stacks(&db).await,
+            [
+                held(1, STONE, 6, 0),
+                held(2, ROD, 1, 1),
+                held(3, STONE, 4, 5)
+            ]
+        );
+        // Several in one tick, each finding what the one before left.
+        commit(
+            &db,
+            of(vec![
+                ItemOp::Merge {
+                    from: stack(3, 5, 4),
+                    into: stack(1, 0, 6),
+                    count: count(1),
+                },
+                ItemOp::Move {
+                    from: stack(3, 5, 3),
+                    to: at(7),
+                },
+                ItemOp::Swap {
+                    a: stack(1, 0, 7),
+                    b: stack(2, 1, 1),
+                },
+            ]),
+        )
+        .await;
+        assert_eq!(
+            stacks(&db).await,
+            [
+                held(1, STONE, 7, 1),
+                held(2, ROD, 1, 0),
+                held(3, STONE, 3, 7)
+            ]
+        );
+        commit(
+            &db,
+            of(vec![
+                ItemOp::Merge {
+                    from: stack(3, 7, 3),
+                    into: stack(1, 1, 7),
+                    count: count(3),
+                },
+                ItemOp::Destroy {
+                    from: stack(1, 1, 10),
+                    count: count(2),
+                },
+                ItemOp::Destroy {
+                    from: stack(2, 0, 1),
+                    count: count(1),
+                },
+            ]),
+        )
+        .await;
+        assert_eq!(stacks(&db).await, [held(1, STONE, 8, 1)]);
+        let add = ItemOp::Add {
+            into: stack(1, 1, 8),
+            count: count(5),
+        };
+        commit(&db, of(vec![add])).await;
+        assert_eq!(stacks(&db).await, [held(1, STONE, 13, 1)]);
+        assert_eq!(unbalanced(&db).await, Vec::<i64>::new());
+        // The types of the stacks that are gone are still on record.
+        let made: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT item_id, type_name FROM item_events WHERE type_name IS NOT NULL \
+             ORDER BY event_id",
+        )
+        .fetch_all(db.writer())
+        .await
+        .unwrap();
+        assert_eq!(
+            made,
+            [
+                (1, STONE.to_owned()),
+                (2, ROD.to_owned()),
+                (3, STONE.to_owned())
+            ]
+        );
+        db.close().await.unwrap();
+    });
+}
+
+/// Nothing of the tick is written, the block with it, and no tick after it either.
+#[test]
+fn a_stack_not_as_the_server_holds_it_fails_the_whole_tick() {
+    let destroy = |from| ItemOp::Destroy {
+        from,
+        count: count(1),
+    };
+    let cases: [(&str, ItemOp, u64); 9] = [
+        ("quantity", destroy(stack(1, 0, 9)), 1),
+        ("slot", destroy(stack(1, 3, 10)), 1),
+        ("unknown", destroy(stack(50, 0, 10)), 50),
+        ("unreserved", create(101, STONE, 9, 1), 101),
+        (
+            "added-to-another-quantity",
+            ItemOp::Add {
+                into: stack(1, 0, 9),
+                count: count(1),
+            },
+            1,
+        ),
+        (
+            "destination-of-a-move",
+            ItemOp::Move {
+                from: stack(1, 0, 10),
+                to: ItemSlot {
+                    owner: ItemOwner::Player(player(2)),
+                    slot: 0,
+                },
+            },
+            1,
+        ),
+        (
+            "owner",
+            ItemOp::Create {
+                stack: Stack {
+                    item: id(9),
+                    at: ItemSlot {
+                        owner: ItemOwner::Player(player(2)),
+                        slot: 0,
+                    },
+                    quantity: count(1),
+                },
+                name: STONE.to_owned(),
+            },
+            9,
+        ),
+        (
+            "two-types",
+            ItemOp::Merge {
+                from: stack(2, 1, 1),
+                into: stack(1, 0, 10),
+                count: count(1),
+            },
+            1,
+        ),
+        (
+            "half-a-swap",
+            ItemOp::Swap {
+                a: stack(1, 0, 10),
+                b: stack(2, 4, 1),
+            },
+            2,
+        ),
+    ];
+    for (name, op, diverged) in cases {
+        let temp = TempDir::new(&format!("items-refused-{name}"));
+        block_on(async {
+            let db = world(&temp).await;
+            commit(&db, of(vec![create(1, STONE, 0, 10), create(2, ROD, 1, 1)])).await;
+            let before = stacks(&db).await;
+            let batch = TickBatch {
+                edits: vec![edit(key(0), 1, 7, 3)],
+                items: vec![op],
+                ..Default::default()
+            };
+            let error = try_commit(&db, batch).await.unwrap_err();
+            assert!(
+                matches!(error, DbError::ItemDiverged { item } if item == id(diverged)),
+                "{name}: {error:?}"
+            );
+            assert_eq!(stacks(&db).await, before, "{name}");
+            let edits: i64 = sqlx::query_scalar("SELECT count(*) FROM chunk_edits")
+                .fetch_one(db.writer())
+                .await
+                .unwrap();
+            assert_eq!(edits, 0, "{name}");
+            let next = try_commit(&db, of(vec![create(3, STONE, 2, 1)])).await;
+            assert!(matches!(next, Err(DbError::JournalHalted)), "{name}");
+            db.close().await.unwrap();
+        });
+    }
+}
+
+#[test]
+fn a_slot_holds_one_stack_and_an_id_is_given_once() {
+    let temp = TempDir::new("items-slot");
+    block_on(async {
+        let db = world(&temp).await;
+        commit(&db, of(vec![create(1, STONE, 0, 10)])).await;
+        let taken = try_commit(&db, of(vec![create(2, ROD, 0, 1)])).await;
+        assert!(matches!(taken, Err(DbError::Sql(_))), "{taken:?}");
+        assert_eq!(stacks(&db).await, [held(1, STONE, 10, 0)]);
+        db.close().await.unwrap();
+
+        // Gone, its id is not given again.
+        let db = open(&temp).await;
+        let destroy = ItemOp::Destroy {
+            from: stack(1, 0, 10),
+            count: count(10),
+        };
+        commit(&db, of(vec![destroy])).await;
+        let again = try_commit(&db, of(vec![create(1, STONE, 0, 1)])).await;
+        assert!(
+            matches!(again, Err(DbError::ItemDiverged { .. })),
+            "{again:?}"
+        );
+        db.close().await.unwrap();
+    });
+}
+
+/// An operation no server could mean is refused before anything is written.
+#[test]
+fn a_meaningless_operation_is_an_invalid_batch() {
+    let cases = [
+        create(1, "Not A Name", 0, 1),
+        ItemOp::Destroy {
+            from: stack(1, 0, 1),
+            count: count(2),
+        },
+        ItemOp::Move {
+            from: stack(1, 0, 1),
+            to: at(0),
+        },
+        ItemOp::Split {
+            from: stack(1, 0, 4),
+            count: count(4),
+            into: id(2),
+            to: at(1),
+        },
+        ItemOp::Merge {
+            from: stack(1, 0, 4),
+            into: stack(1, 0, 4),
+            count: count(1),
+        },
+        ItemOp::Merge {
+            from: stack(1, 0, 4),
+            into: stack(2, 1, u16::MAX),
+            count: count(1),
+        },
+        ItemOp::Swap {
+            a: stack(1, 0, 1),
+            b: stack(1, 1, 1),
+        },
+        ItemOp::Add {
+            into: stack(1, 0, u16::MAX),
+            count: count(1),
+        },
+    ];
+    for (case, op) in cases.into_iter().enumerate() {
+        let temp = TempDir::new(&format!("items-invalid-{case}"));
+        block_on(async {
+            let db = world(&temp).await;
+            let error = try_commit(&db, of(vec![op.clone()])).await.unwrap_err();
+            assert!(
+                matches!(error, DbError::InvalidBatch(_)),
+                "{op:?}: {error:?}"
+            );
+            db.close().await.unwrap();
+        });
+    }
+}
+
+/// INV-25: a block reserved is burned, whether or not its ids were used before the process
+/// stopped.
+#[test]
+fn ids_are_never_reserved_twice_across_opens() {
+    let temp = TempDir::new("items-ids");
+    block_on(async {
+        let db = world(&temp).await;
+        assert_eq!(reserve(&db, 5).await, id(101));
+        db.close().await.unwrap();
+        let db = open(&temp).await;
+        assert_eq!(reserve(&db, 5).await, id(106));
+
+        // A mark set back by hand behind an id already given is refused.
+        commit(&db, of(vec![create(110, STONE, 0, 1)])).await;
+        execute(&db, "UPDATE id_blocks SET next = ?1", ints(&[50]))
+            .await
+            .unwrap();
+        let count = NonZeroU32::new(1).unwrap();
+        let back = db.handle(Request::ReserveItemIds { count }).await;
+        assert!(
+            matches!(
+                back,
+                Err(DbError::Corrupt {
+                    table: "id_blocks",
+                    ..
+                })
+            ),
+            "{back:?}"
+        );
+        db.close().await.unwrap();
+    });
+}

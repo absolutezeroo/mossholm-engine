@@ -26,6 +26,7 @@ pub mod edit;
 pub mod failures;
 pub mod far;
 mod intents;
+mod inventory;
 pub mod lan;
 pub mod log_writer;
 pub mod metrics;
@@ -48,6 +49,7 @@ pub use config::{
 };
 /// The server's decisions on edits, for the `game` binary's block inspector (audit D12 O02-c).
 pub use edit::{EditDecision, ObservedEdit, publish_edit_decisions};
+pub use inventory::{HeldStack, Inventory, InventoryLimits, ItemIds};
 pub use metrics::{
     MetricsFile, MetricsFileError, Percentiles, ServerMetrics, SlowTickSettings, TickHistograms,
     TickPhase, TickTimes, TickWork, publish_metrics, start_metrics_file,
@@ -122,6 +124,8 @@ impl Plugin for ServerPlugin {
                 intents::plugin,
                 appearance::plugin,
                 commands::plugin,
+                // What players hold, and the ids of new stacks.
+                inventory::plugin,
                 streaming::plugin,
                 // The far view (ADR 0046): after the chunks, from what they leave.
                 far::plugin,

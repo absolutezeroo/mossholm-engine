@@ -25,6 +25,8 @@ pub const NOCLIP: &str = "mossholm.noclip";
 
 /// The capability to pour and remove fluids (ADR 0047): `/pour`, `/drain`. A cheat.
 pub const FLUID: &str = "mossholm.fluid";
+/// The capability to put items in one's own inventory: `/give`. A cheat.
+pub const GIVE: &str = "mossholm.give";
 
 /// The capability to take another body (ADR 0055): `/body`. A cheat: a body may jump higher, run
 /// faster or reach further.
@@ -76,6 +78,7 @@ pub const BUILTIN_CAPABILITIES: &[(&str, &str, &str, bool)] = &[
     (NOCLIP, "Fly through blocks", "admin", true),
     (FLUID, "Pour and remove fluids", "admin", true),
     (BODY, "Take another body", "admin", true),
+    (GIVE, "Give oneself items", "admin", true),
     ("mossholm.spectate", "Become a spectator", "admin", true),
     (
         "mossholm.role.assign",

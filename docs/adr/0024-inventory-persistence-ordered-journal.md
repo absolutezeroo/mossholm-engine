@@ -92,3 +92,13 @@ Proposed, from the audit of 2026-12-23. The failure policy above stops the journ
 - **The same batch is tried again** for `db_commit_retry_ms` (default 10 s) when SQLite answered `BUSY`, `IOERR` or `FULL`, never after a failed sync. Nothing overtakes it: the writer serves one request at a time. The database stays a prefix of the game's history.
 - **Any other failure, or one that lasts, stops the journal as before.** The ticks queued during the attempts are lost with the failed one, hence the short default.
 - **The players are told** (`WorldToClient::SavesStopped`, protocol v15): their edits were refused without a reason, and they went on playing for nothing.
+
+## Amendment (2026-12-25): the item tables, without savepoints
+
+Proposed, from step I2.
+
+- **No savepoint per operation.** A tick that fails is rolled back whole (the rule every other part of the tick follows), so a savepoint would have nothing to keep.
+- **Seven operations**: create, destroy, move, split, merge, swap, add (new items into a stack that exists). A swap parks one stack at slot -1 inside its transaction, since a slot never holds two.
+- **The ledger** also records the type on the rows that make a stack, and a stack's deltas add up to what it holds.
+- **Ids** are reserved by their own request, `ReserveItemIds`, in `id_blocks`.
+

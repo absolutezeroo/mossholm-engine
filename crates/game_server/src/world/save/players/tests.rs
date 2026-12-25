@@ -2,11 +2,13 @@
 //! unconfirmed until the exact request carrying its latest row is confirmed, a full queue
 //! keeps them unconfirmed until sent, a halt keeps them so for good and drops pending rows.
 
+use std::num::NonZeroU16;
+
 use game_persistence::{
-    DbError, IdentityKey, NewPlayer, Outcome, PlayerJoin, PlayerSession, PlayerSnapshot, Reply,
-    Request, RequestId, SendError, TickBatch,
+    DbError, IdentityKey, ItemOp, ItemOwner, ItemSlot, NewPlayer, Outcome, PlayerJoin,
+    PlayerSession, PlayerSnapshot, Reply, Request, RequestId, SendError, Stack, TickBatch,
 };
-use game_protocol::PlayerId;
+use game_protocol::{ItemId, PlayerId};
 use game_sim::Tick;
 use game_voxel::SubBlockPos;
 
@@ -160,6 +162,47 @@ fn a_row_recorded_while_its_batch_is_carried_keeps_the_player_unconfirmed() {
         "its latest row is not sent yet"
     );
     send(&mut saves, 8).unwrap();
+    assert!(saves.on_reply(&committed(8)));
+    assert!(!saves.is_player_unconfirmed(id(8)));
+}
+
+/// A new stack of one item, `item`, in the slot of that number of player `player`.
+fn created(item: u16, player: u32) -> ItemOp {
+    ItemOp::Create {
+        stack: Stack {
+            item: ItemId::new(item.into()).unwrap(),
+            at: ItemSlot {
+                owner: ItemOwner::Player(id(player)),
+                slot: item,
+            },
+            quantity: NonZeroU16::MIN,
+        },
+        name: "ns:thing".to_owned(),
+    }
+}
+
+/// Step I2 (review): an item operation leaves its holder unconfirmed until the request carrying
+/// it is committed, one recorded behind a carried batch included: a join would otherwise read
+/// stacks without it, and the next give would create into a taken slot.
+#[test]
+fn a_stack_changed_keeps_its_holder_unconfirmed_until_its_commit() {
+    let mut saves = ChunkSaves::default();
+    assert!(saves.record_item_op(created(1, 8)));
+    assert!(saves.is_player_unconfirmed(id(8)));
+    assert!(!saves.record_join(join(8)), "its stacks are not saved yet");
+    saves.send_with(&ChunkMessages::default(), DUE_ONLY, |request| {
+        Err(SendError::Full(Box::new(request)))
+    });
+    assert!(saves.record_item_op(created(2, 8)));
+    let carried = send(&mut saves, 7).unwrap();
+    assert_eq!(carried.items, [created(1, 8)]);
+    assert!(saves.on_reply(&committed(7)));
+    assert!(
+        saves.is_player_unconfirmed(id(8)),
+        "the second operation is not sent yet"
+    );
+    let next = send(&mut saves, 8).unwrap();
+    assert_eq!(next.items, [created(2, 8)]);
     assert!(saves.on_reply(&committed(8)));
     assert!(!saves.is_player_unconfirmed(id(8)));
 }

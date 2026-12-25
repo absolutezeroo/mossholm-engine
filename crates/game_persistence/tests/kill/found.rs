@@ -37,6 +37,8 @@ pub(super) struct Found {
     pub(super) timed: Vec<Option<StoredTimed>>,
     /// The world's clock, as a restarted server reads it.
     pub(super) clock: u64,
+    /// Rows of `item`.
+    pub(super) stacks: i64,
 }
 
 /// Whether the permission tables are the model's (step D5-5b): roles, grants and as many
@@ -85,7 +87,7 @@ pub(super) fn read(seed: u64, path: &Path) -> Found {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap();
-    let (integrity, orphans, saved, surface_rows, rows) = runtime.block_on(async {
+    let (integrity, orphans, saved, surface_rows, rows, stacks) = runtime.block_on(async {
         use sqlx::{ConnectOptions, Connection};
         let mut connection = sqlx::sqlite::SqliteConnectOptions::new()
             .filename(path)
@@ -111,8 +113,24 @@ pub(super) fn read(seed: u64, path: &Path) -> Found {
             .await
             .unwrap();
         let rows = read_player_rows(&mut connection).await;
+        // Each stack's ledger adds up to what it holds, whenever the process died.
+        let unbalanced: Vec<i64> = sqlx::query_scalar(
+            "SELECT e.item_id FROM item_events e LEFT JOIN item i ON i.item_id = e.item_id \
+             GROUP BY e.item_id HAVING sum(e.delta) <> coalesce(i.quantity, 0)",
+        )
+        .fetch_all(&mut connection)
+        .await
+        .unwrap();
+        assert!(
+            unbalanced.is_empty(),
+            "seed {seed}: the ledger of items {unbalanced:?} does not add up"
+        );
+        let stacks: i64 = sqlx::query_scalar("SELECT count(*) FROM item")
+            .fetch_one(&mut connection)
+            .await
+            .unwrap();
         connection.close().await.unwrap();
-        (integrity, orphans, saved, surface_rows, rows)
+        (integrity, orphans, saved, surface_rows, rows, stacks)
     });
     assert_eq!(integrity, "ok", "seed {seed}");
     assert_eq!(orphans, 0, "seed {seed}: journal rows without a checkpoint");
@@ -212,6 +230,7 @@ pub(super) fn read(seed: u64, path: &Path) -> Found {
         surface_rows,
         timed,
         clock,
+        stacks,
     }
 }
 

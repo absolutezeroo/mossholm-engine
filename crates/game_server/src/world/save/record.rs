@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 use game_persistence::{
-    ChunkKey, JournalEdit, NewPlayer, PermissionChange, PlayerJoin, PlayerSave, SkyRow,
+    ChunkKey, ItemOp, JournalEdit, NewPlayer, PermissionChange, PlayerJoin, PlayerSave, SkyRow,
     SurfaceWrite,
 };
 use game_sim::Tick;
@@ -53,6 +53,19 @@ impl ChunkSaves {
         true
     }
 
+    /// `op` (the item system's, applied to the inventories this tick, ADR 0024) rides the tick's
+    /// batch after its blocks, in the order given; its players are not loaded again until it is
+    /// confirmed (INV-28). Refused (`false`, nothing recorded) while halted: the operation must
+    /// then not be applied either.
+    #[must_use]
+    pub(crate) fn record_item_op(&mut self, op: ItemOp) -> bool {
+        if self.halted {
+            return false;
+        }
+        self.players.item(op);
+        true
+    }
+
     /// `save` (a player's state at the end of the tick, in its current session) rides the
     /// tick's batch, replacing any save of that player not sent yet (step S4c-7). Refused
     /// (`false`, nothing recorded) while halted.
@@ -63,6 +76,12 @@ impl ChunkSaves {
         }
         self.players.save(save);
         true
+    }
+
+    /// The item operations not sent yet (tests).
+    #[cfg(test)]
+    pub(crate) fn pending_item_ops(&self) -> Vec<ItemOp> {
+        self.players.pending_items()
     }
 
     /// The player saves not sent yet (tests).

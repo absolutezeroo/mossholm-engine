@@ -282,8 +282,8 @@ When a new term appears in the code or in an ADR, add it here.
 | **Checkpoint** (WAL) | Copy of the WAL's committed pages into the database file. The writer runs a passive one every `db_checkpoint_interval_secs`, bounding what a power cut can lose under `synchronous=NORMAL`, and a truncating one when the world closes. | — |
 | **`item_events`** | *(planned)* Append-only log of item movements, for auditing and investigating dupes. | Audit table / event store. |
 | **Ordered item journal** | *(planned)* The tick's item operations (`ItemOp`), applied to the ECS by one server system then committed together, in game order, by a single writer, with the chunk edits that grant or consume items (ADR 0024). | Unit of work flushed per tick. |
-| **Item type / `ItemTypeId`** | *(planned)* An item definition (`content/<pack>/items/<stem>.ron`, ADR 0023), persisted by name; `ItemTypeId(u16)` is its in-memory and wire id, reassigned at each server start. | Class / type id. |
-| **Item stack / `ItemId`** | *(planned)* What a player holds: a type, a quantity and a difference from the definition (durability used, custom name, mod data); one persisted row with a never-reused `ItemId`. | Entity instance. |
+| **Item type / `ItemTypeId`** | An item definition (`content/<pack>/items/<stem>.ron`, ADR 0023), persisted by name; `ItemTypeId(u16)` is its in-memory and wire id, reassigned at each server start. | Class / type id. |
+| **Item stack / `ItemId`** | What a player holds: a type and a quantity in one slot, later also what differs from the definition (durability used, custom name, mod data); one persisted row with a never-reused `ItemId`, every change to it in a ledger (ADR 0024). | Entity instance. |
 | **Block item** | *(planned)* The item form of a block, generated under the block's name (ADR 0023). | — |
 | **Placeholder item** | *(planned)* A persisted item whose type no longer exists: kept inert with its name and data, never deleted (ADR 0023). | — |
 | **Hold class** | *(planned)* Default display transforms of an item (`tool`, `sword`, `polearm`, `block`, `flat`), overridable per item (ADR 0023). | — |

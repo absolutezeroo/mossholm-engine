@@ -15,6 +15,7 @@ use super::{JoinContext, JoinRefusal, Joined, Joining, SessionPlayer, Step};
 use crate::appearance::{AppearanceRequest, default_appearance};
 use crate::commands::{SessionGrants, StoredRights};
 use crate::edit::EditLimiter;
+use crate::inventory::Inventory;
 use crate::session::move_abilities;
 use crate::session::placement::{Placing, any_in_world};
 use crate::session::saves::LastSaved;
@@ -78,6 +79,7 @@ impl JoinContext<'_> {
                 },
                 view_request,
                 grants: StoredGrants::default(),
+                inventory: Inventory::default(),
             };
             self.spawn_player(commands, link, peer, &identity, joined);
             return Ok(());
@@ -244,6 +246,7 @@ impl JoinContext<'_> {
             at_spawn: true,
             saved,
             grants: StoredGrants::default(),
+            inventory: Inventory::default(),
         }
     }
 
@@ -282,6 +285,7 @@ impl JoinContext<'_> {
             at_spawn,
             saved: stored.snapshot,
             grants: stored.grants,
+            inventory: Inventory::from_stored(stored.items),
         }
     }
 
@@ -305,6 +309,7 @@ impl JoinContext<'_> {
             saved,
             view_request,
             grants,
+            inventory,
         } = joined;
         // Its rights (step D5-5b2): from what the world database holds of it. Without the
         // server's rights (an app without commands), none: fail closed, no flight.
@@ -330,6 +335,7 @@ impl JoinContext<'_> {
                 SessionPlayer { player, session },
                 LastSaved(saved),
                 AppearanceRequest::default(),
+                inventory,
             ))
             .insert(abilities)
             .id();

@@ -1,13 +1,14 @@
 //! [`TickBatch`]: what one server tick saves, committed in one `BEGIN IMMEDIATE` transaction
 //! (ADR 0024's ordered stream; ADR 0006 amendments "chunk persistence design" and "player
 //! persistence design"): its new players, their joins, its chunk edits and checkpoints, its
-//! stored sky columns and surfaces, what time makes of its cells, its player saves, then its
-//! permission changes, each with its audit row (step D5-5b). After a crash the database holds every
+//! stored sky columns and surfaces, what time makes of its cells, what was done to items (step
+//! I2), its player saves, then its permission changes, each with its audit row (step D5-5b). After a crash the database holds every
 //! tick up to some tick, whole, and none after it, so a player is never saved in a world state that
 //! was not saved. The rows themselves are chunk types (`chunk/batch.rs`) and player types
 //! (`player/batch.rs`).
 
 use crate::chunk::{Checkpoint, JournalEdit, SkyWrite, SurfaceWrite, TimedRelease, TimedWrite};
+use crate::item::ItemOp;
 use crate::permission::PermissionChange;
 use crate::player::{NewPlayer, PlayerJoin, PlayerSave};
 
@@ -15,8 +16,8 @@ use crate::player::{NewPlayer, PlayerJoin, PlayerSave};
 /// player comes after its row), then joins, the block edits in the order the server applied
 /// them, the checkpoints chosen for the tick (each holding the chunk's bytes at the end of the
 /// tick, every edit of the tick included), the stored sky columns, the stored surfaces, the
-/// records of the cells time changes, the player saves, the permission changes, then the world's
-/// clock.
+/// records of the cells time changes, the item operations in the order the server applied them,
+/// the player saves, the permission changes, then the world's clock.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct TickBatch {
     pub new_players: Vec<NewPlayer>,
@@ -35,6 +36,8 @@ pub struct TickBatch {
     /// The chunks with such cells that left the loaded world or came back to it, at most one write
     /// per chunk.
     pub released: Vec<TimedRelease>,
+    /// What was done to items (ADR 0024), with the blocks of the same tick.
+    pub items: Vec<ItemOp>,
     pub player_saves: Vec<PlayerSave>,
     /// Changes of players' roles and grants (step D5-5b), in the order the server made them,
     /// each with its audit row.
@@ -56,6 +59,7 @@ impl TickBatch {
             && self.surface.is_empty()
             && self.timed.is_empty()
             && self.released.is_empty()
+            && self.items.is_empty()
             && self.player_saves.is_empty()
             && self.permissions.is_empty()
             && self.clock.is_none()
