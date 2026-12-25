@@ -146,8 +146,18 @@ impl Game {
 
     fn arrives(&mut self, chunk: ChunkPos, owed: &[LocalPos]) {
         let revision = |at| self.messages.revision(at);
+        let most = self.budget.waiting;
         self.flow
-            .integrated(&self.world, chunk, owed, revision, self.now);
+            .integrated(&self.world, chunk, owed, revision, most, self.now);
+    }
+
+    /// `chunk` unloads, as the server's sweep has it.
+    fn unload(&mut self, chunk: ChunkPos) {
+        for world in [&mut self.world, &mut self.client] {
+            assert!(world.remove_chunk(chunk).is_some());
+        }
+        self.messages.0.remove(&chunk);
+        self.flow.schedule.unloaded(chunk);
     }
 
     fn id(&self, name: &str) -> BlockId {

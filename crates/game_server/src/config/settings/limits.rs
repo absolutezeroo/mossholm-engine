@@ -184,6 +184,7 @@ impl ServerConfig {
                 updates: self.fluid_updates_per_tick.value,
                 per_chunk: self.fluid_updates_per_chunk_per_tick.value,
                 borders: self.fluid_borders_per_tick.value,
+                waiting: self.max_waiting_fluid_borders.value,
             },
             schedule: crate::edit::ScheduleLimits {
                 per_tick: self.scheduled_changes_per_tick.value,

@@ -34,6 +34,10 @@ pub const DEFAULT_FLUID_UPDATES_PER_CHUNK_PER_TICK: usize = 32;
 pub const DEFAULT_FLUID_BORDERS_PER_TICK: usize = 16;
 /// Code ceiling of `fluid_borders_per_tick`.
 pub const MAX_FLUID_BORDERS_PER_TICK: usize = 1024;
+/// Default of `max_waiting_fluid_borders`: as many as the other queues hold.
+pub const DEFAULT_MAX_WAITING_FLUID_BORDERS: usize = 65_536;
+/// Code ceiling of `max_waiting_fluid_borders`: about a hundred megabytes.
+pub const MAX_WAITING_FLUID_BORDERS: usize = 1_048_576;
 
 /// Ticks before a turn that could not be taken (the modified chunks' cap, a body where a block
 /// would form) comes again: one second.
@@ -46,8 +50,8 @@ const MAX_FAR_WAKES: usize = 65_536;
 /// Cells read per tick for each border of `fluid_borders_per_tick`: a border between two chunks
 /// may hold 16,384 of them, or none.
 const BORDER_CELLS: usize = 512;
-/// Borders taken per tick, for each one of `fluid_borders_per_tick`: most are read at once, one
-/// of their chunks gone, dry, or both the depths of one sea.
+/// Borders taken per tick, for each one of `fluid_borders_per_tick`: many are read at once, dry
+/// or both the depths of one sea.
 const PASSED_OVER: usize = 8;
 
 /// The number a turn draws from: new at each turn, and no secret.
@@ -58,7 +62,7 @@ fn roll(pos: BlockPos, now: u32, turns: u64) -> u64 {
     splitmix64(when ^ turns)
 }
 
-/// What one tick's flow may do.
+/// What the flow may do in a tick, and hold.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct FlowBudget {
     /// Cells having their turn.
@@ -67,6 +71,8 @@ pub struct FlowBudget {
     pub per_chunk: usize,
     /// Borders between chunks that just met, each worth `BORDER_CELLS` cells read.
     pub borders: usize,
+    /// Borders between chunks as generated that may wait for a tick.
+    pub waiting: usize,
 }
 
 impl Default for FlowBudget {
@@ -75,6 +81,7 @@ impl Default for FlowBudget {
             updates: DEFAULT_FLUID_UPDATES_PER_TICK,
             per_chunk: DEFAULT_FLUID_UPDATES_PER_CHUNK_PER_TICK,
             borders: DEFAULT_FLUID_BORDERS_PER_TICK,
+            waiting: DEFAULT_MAX_WAITING_FLUID_BORDERS,
         }
     }
 }
@@ -130,13 +137,15 @@ impl FlowUpdates {
     /// and one of the two was changed since it was generated (`revision`, a loaded chunk's):
     /// nothing generated flows, so sailing over a sea costs nothing. In a world whose content
     /// changed since it was made, all fluid is, what was changed first ([`Meeting`]): within its
-    /// budget of borders a tick, a sea takes a while.
+    /// budget of borders a tick, a sea takes a while, and at most `most` such borders wait
+    /// ([`Schedule::integrated`]).
     pub(crate) fn integrated(
         &mut self,
         world: &VoxelWorld,
         chunk: ChunkPos,
         owed: &[LocalPos],
         revision: impl Fn(ChunkPos) -> Option<ChunkRevision>,
+        most: usize,
         now: u32,
     ) {
         if self.rules.is_empty() {
@@ -149,7 +158,7 @@ impl FlowUpdates {
         let changed = |chunk| revision(chunk) != Some(ChunkRevision(0));
         let distrusts = self.distrusts_generated;
         let here = (wet(chunk), changed(chunk));
-        self.schedule.integrated(chunk, |other| {
+        self.schedule.integrated(chunk, most, |other| {
             if world.chunk(other).is_none() || !(here.0 || wet(other)) {
                 None
             } else if here.1 || changed(other) {
@@ -224,6 +233,7 @@ impl FrameEdits {
                 break;
             };
             let sides = [border.chunk, border.other];
+            // Never: a chunk that unloads takes its borders with it.
             if sides.iter().any(|&side| ctx.world.chunk(side).is_none()) {
                 flow.schedule.met();
                 continue;
