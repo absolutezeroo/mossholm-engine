@@ -9,8 +9,8 @@
 //! - `create`: the new world form: a name and an optional seed ([`SoloRequest::Create`]).
 //! - `multiplayer`: a server's address and Join (a UDP session; the `dev` feature only, until
 //!   connect tokens exist).
-//! - `loading`: from a session's start until the local player is in the world, what the
-//!   client waits for, over an opaque screen (no empty sky).
+//! - `loading`: from a session's start until the local player is in the world and the land around
+//!   it is drawn, what the client waits for, over an opaque screen (no empty sky).
 //! - `saving`: while leaving, "Saving world..." until the session's work is done.
 //! - `pause`: in game, Escape's pause menu ([`Pause`], a sub-state of `ClientPhase::InGame`):
 //!   Resume, Options, and "Save and quit to title" or "Disconnect" ([`crate::session::LeaveSession`]).
@@ -34,6 +34,8 @@ mod unsaved;
 pub use create::{UiField, read_form};
 /// Escape closes a mod screen as it goes back on a menu screen (`crate::screens`).
 pub(crate) use escape::EscapePresses;
+/// While it is up the player's controls are off (`crate::player::input_gate`).
+pub(crate) use loading::LoadingScreen;
 pub use multiplayer::{CAN_JOIN, JoinDefaults, parse_address};
 #[cfg(feature = "debug_remote")]
 pub(crate) use options::SettingRow;

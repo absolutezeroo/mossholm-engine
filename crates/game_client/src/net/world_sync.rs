@@ -16,7 +16,7 @@ mod decode;
 mod inbox;
 
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use bevy::prelude::*;
 use game_net::IntentChannel;
@@ -26,6 +26,7 @@ use game_voxel::{Cell, ChunkPos, ChunkRevision};
 use lightyear::prelude::{MessageReceiver, MessageSender};
 
 use crate::console::{CommandNamesArrived, CommandReplied};
+use crate::net::connection::ConnectionSettings;
 use crate::net::edit_trace::EditTrace;
 use crate::net::edits::PredictedEdits;
 use crate::net::view_distance::GrantedViewDistance;
@@ -35,7 +36,7 @@ use crate::terrain::fall::columns::DropContext;
 use crate::terrain::light::LightWorker;
 use crate::terrain::meshing::{ArrivalPacing, MeshingSettings, Together};
 
-use arrivals::{Arrivals, Layer, chunk_acks};
+use arrivals::{Arrivals, Layer, chunk_acks, put_back};
 pub use decode::{ChunkError, decode_cells};
 pub use inbox::WorldInbox;
 
@@ -44,13 +45,15 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<ChunkRevisions>()
         .init_resource::<PredictedEdits>()
         .init_resource::<WorldInbox>()
+        .init_resource::<ConnectionSettings>()
         // Command replies, for the console (read only by the windowed client's).
         .add_message::<CommandReplied>()
         .add_message::<CommandNamesArrived>()
         // Not before the handshake installs the registry (step N8-5).
         .add_systems(
             Update,
-            apply_world_messages
+            (apply_world_messages, settle_unanswered_edits)
+                .chain()
                 .run_if(resource_exists::<Blocks>)
                 .in_set(crate::schedule::ClientSet::Receive),
         );
@@ -403,6 +406,40 @@ pub(crate) fn apply_world_messages(
             "world messages applied"
         );
     }
+}
+
+/// Ends the predicted edits the server has left unanswered for
+/// `ConnectionSettings::edit_answer_timeout_ms` (it drops requests past its cap per frame): the
+/// server's contents are shown again, as after a refusal. The wait counts the frames' time
+/// (`Time<Virtual>`: a frame that hung counts for a quarter of a second at most), and an answer
+/// already received is never late: while one waits in the [`WorldInbox`], nothing ends here.
+pub(crate) fn settle_unanswered_edits(
+    time: Res<'_, Time<Virtual>>,
+    settings: Res<'_, ConnectionSettings>,
+    inbox: Res<'_, WorldInbox>,
+    mut predicted: ResMut<'_, PredictedEdits>,
+    mut world: ResMut<'_, VoxelWorld>,
+    mut light: ResMut<'_, LightWorker>,
+    trace: Option<ResMut<'_, EditTrace>>,
+) {
+    if !predicted.is_waiting() {
+        return;
+    }
+    predicted.wait(time.delta());
+    let longest = Duration::from_millis(settings.edit_answer_timeout_ms);
+    let Some(seq) = predicted.overdue(longest) else {
+        return;
+    };
+    if inbox.holds_an_ack() {
+        return;
+    }
+    debug!(seq, "edits the server never answered are undone");
+    if let Some(mut trace) = trace {
+        trace.given_up(seq);
+    }
+    let ended = predicted.acknowledge(seq, None);
+    let remesh = put_back(&mut world.reborrow(), &mut light, ended);
+    light.show_now(remesh);
 }
 
 #[cfg(test)]

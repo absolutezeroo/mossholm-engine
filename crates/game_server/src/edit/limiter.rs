@@ -35,7 +35,8 @@ pub const INTERACT_REFILL_TICKS: u32 = EDIT_COOLDOWN_TICKS;
 /// Edit requests read per connection and per server frame; the rest are dropped unanswered
 /// and counted (bounded work whatever a client floods; a frame applies at most what a link may
 /// have waiting, `MAX_HELD_EDITS`). The
-/// client resolves a dropped request with the ack of a later one. Default and code ceiling
+/// client resolves a dropped request with the ack of a later one, or by itself after a while
+/// (its setting `edit_answer_timeout_ms`). Default and code ceiling
 /// of the server setting `max_edit_requests_per_frame` (it may lower it, never raise it).
 pub const MAX_EDIT_REQUESTS_PER_FRAME: usize = 8;
 

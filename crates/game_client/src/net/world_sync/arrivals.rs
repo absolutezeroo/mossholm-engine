@@ -358,13 +358,9 @@ impl Arrivals<'_> {
                 }
             }
         };
-        for (pos, contents) in self.predicted.acknowledge(seq, refused) {
-            let shown = self.world.cell(pos).zip(self.world.fluid(pos));
-            if shown.is_some_and(|shown| shown != (contents.cell, contents.fluid)) {
-                self.write(pos, contents);
-                self.remesh.extend(pos.chunks_to_remesh());
-            }
-        }
+        let ended = self.predicted.acknowledge(seq, refused);
+        self.remesh
+            .extend(put_back(&mut self.world, self.light, ended));
     }
 
     /// Writes `contents` at `pos`, its light following (ADR 0042); the caller remeshes what it
@@ -373,6 +369,24 @@ impl Arrivals<'_> {
         self.light
             .write(&mut self.world, pos, contents.cell, contents.fluid);
     }
+}
+
+/// Shows what the server holds in the cells of `ended` predictions, their light following (ADR
+/// 0042); returns the chunks to remesh, none where the prediction was right.
+pub(super) fn put_back(
+    world: &mut Mut<'_, VoxelWorld>,
+    light: &mut LightWorker,
+    ended: Vec<(BlockPos, Contents)>,
+) -> BTreeSet<ChunkPos> {
+    let mut remesh = BTreeSet::new();
+    for (pos, contents) in ended {
+        let shown = world.cell(pos).zip(world.fluid(pos));
+        if shown.is_some_and(|shown| shown != (contents.cell, contents.fluid)) {
+            light.write(world, pos, contents.cell, contents.fluid);
+            remesh.extend(pos.chunks_to_remesh());
+        }
+    }
+    remesh
 }
 
 /// The `ChunkAck` counts acknowledging `received` chunks: one ack, split only past

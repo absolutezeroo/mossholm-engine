@@ -92,6 +92,19 @@ fn paused_the_player_stands_still_until_resumed() {
     assert!(active(&mut app));
 }
 
+/// Audit CLIENT-06: the player exists before the loading screen goes; it does not walk unseen.
+#[test]
+fn behind_the_loading_screen_the_player_stands_still() {
+    let (mut app, player) = game_app();
+    let screen = app.world_mut().spawn(LoadingScreen::default()).id();
+    assert_eq!(sent(&mut app, player), 0);
+    assert!(!active(&mut app));
+
+    app.world_mut().despawn(screen);
+    assert_eq!(sent(&mut app, player), MoveInput::FORWARD);
+    assert!(active(&mut app));
+}
+
 /// A `TextInput` consumes its keys for the text, but `ButtonInput<KeyCode>` still has them.
 #[test]
 fn keys_typed_in_a_focused_text_field_move_nothing() {

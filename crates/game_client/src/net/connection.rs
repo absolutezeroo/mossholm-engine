@@ -97,9 +97,21 @@ pub struct ConnectionSettings {
     /// (hosts announce at least every 2 s, `lan_announce_interval_ms`: three chances at
     /// least; step LAN-3c).
     pub lan_world_expiry_ms: u64,
+    /// How long a predicted edit waits for the server's answer before the client undoes it, in
+    /// ms (`net::edits`): the server drops some requests without a word.
+    pub edit_answer_timeout_ms: u64,
+    /// Longest wait, once the player is in the world, for the land around it to be drawn before
+    /// the loading screen goes anyway, in ms (`menu::loading`).
+    pub land_timeout_ms: u64,
 }
 
 impl Default for ConnectionSettings {
+    /// 5 s for an edit's answer: a link silent for 3 s is dead (netcode's timeout), so on one
+    /// that lives an edit sent as it fell silent is sent again and answered within those 3 s and
+    /// a few round trips. Shorter, an outage the session survives would undo edits, then do them
+    /// again; longer, the player goes on in a world the server does not have. 10 s for the land:
+    /// a whole view at the default distance arrives in one or two, so past ten something keeps a
+    /// chunk away, and the player had better see what there is.
     fn default() -> Self {
         Self {
             first_retry_ms: 2_000,
@@ -107,6 +119,8 @@ impl Default for ConnectionSettings {
             pre_game_timeout_ms: 60_000,
             invitation_timeout_ms: 5_000,
             lan_world_expiry_ms: 6_000,
+            edit_answer_timeout_ms: 5_000,
+            land_timeout_ms: 10_000,
         }
     }
 }

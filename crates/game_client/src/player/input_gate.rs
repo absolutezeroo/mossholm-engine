@@ -8,6 +8,7 @@
 //! - the command console is open ([`Console::Open`]): even when a click on the world took the
 //!   focus from its field for a frame, the keys are its text;
 //! - a mod screen is open (`crate::screens`): the mouse is its own;
+//! - the loading screen is up (`crate::menu`): the player may be there already, unseen;
 //! - a text field has input focus: a `TextInput` consumes its keys for the text, but Bevy's
 //!   `ButtonInput<KeyCode>` still sees them pressed, so typing "w" would also walk.
 //!
@@ -25,7 +26,7 @@ use bevy::prelude::*;
 use bevy::text::EditableText;
 
 use crate::console::Console;
-use crate::menu::Pause;
+use crate::menu::{LoadingScreen, Pause};
 use crate::screens::ScreenRoot;
 
 /// What decides whether the player's controls are on. Read-only, so it also makes a run
@@ -39,6 +40,7 @@ pub struct PlayerControls<'w, 's> {
     focus: Option<Res<'w, InputFocus>>,
     text_fields: Query<'w, 's, (), With<EditableText>>,
     screens: Query<'w, 's, (), With<ScreenRoot>>,
+    loading: Query<'w, 's, (), With<LoadingScreen>>,
 }
 
 impl PlayerControls<'_, '_> {
@@ -75,6 +77,11 @@ impl PlayerControls<'_, '_> {
         !self.screens.is_empty()
     }
 
+    /// The loading screen hides the world.
+    pub fn loading(&self) -> bool {
+        !self.loading.is_empty()
+    }
+
     /// The player's controls read the keys and the mouse.
     pub fn active(&self) -> bool {
         self.camera_attached()
@@ -82,6 +89,7 @@ impl PlayerControls<'_, '_> {
             && !self.console_open()
             && !self.typing()
             && !self.screen_open()
+            && !self.loading()
     }
 }
 

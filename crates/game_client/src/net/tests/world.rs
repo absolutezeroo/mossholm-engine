@@ -10,6 +10,7 @@ use crate::AppState;
 use crate::net::view_distance::GrantedViewDistance;
 use crate::terrain::chunks::ChunkEntities;
 use crate::terrain::meshing::{MeshQueue, MeshingSettings};
+use crate::terrain::sight::ChunkSight;
 
 #[test]
 fn received_chunks_are_stored_meshed_and_unloaded() {
@@ -46,6 +47,29 @@ fn received_chunks_are_stored_meshed_and_unloaded() {
         .iter(net.client.world())
         .count();
     assert_eq!(meshes, 0, "the mesh entity is despawned");
+}
+
+/// Audit CLIENT-06: what the loading screen waits for comes true with chunks that get no mesh,
+/// all air or buried, as with the one that has faces.
+#[test]
+fn chunks_with_nothing_to_draw_count_as_drawn() {
+    let mut net = Net::new();
+    let stone = net.block("mossholm_survival:stone");
+    let drawn = |net: &Net, pos| {
+        let sight = net.client.world().resource::<ChunkSight>();
+        sight.is_drawn_around(pos, 8)
+    };
+    assert!(!drawn(&net, CENTER));
+    net.send(one_block_world(stone));
+    net.step_until(|net| drawn(net, CENTER));
+    assert_eq!(net.client.world().resource::<ChunkEntities>().len(), 1);
+
+    // Far from it, a cube of 5 chunks of one opaque block: the 27 inside are buried.
+    let buried = ChunkPos::new(20, 0, 0);
+    let cube = (0..125).map(|i| buried.offset(i % 5 - 2, i / 25 - 2, i / 5 % 5 - 2));
+    net.send(cube.map(|pos| uniform(pos, stone)));
+    net.step_until(|net| drawn(net, buried));
+    assert_eq!(net.client.world().resource::<ChunkEntities>().len(), 1);
 }
 
 /// Unloads are done a few per frame (never a crossing's hundreds at once), and a chunk sent
