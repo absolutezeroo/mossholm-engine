@@ -407,18 +407,21 @@ fn a_pack_aims_at_the_shipped_games_materials_and_extends_them() {
             manifest: crate::test_support::ENGINE_MANIFEST,
             block_files: &ENGINE_BLOCK_FILES,
             tag_files: &[],
+            item_files: &[],
         },
         PackSource {
             dir: "content/mossholm_survival",
             manifest: GAME_MANIFEST,
             block_files: &GAME_BLOCK_FILES,
             tag_files: &GAME_TAG_FILES,
+            item_files: &crate::test_support::GAME_ITEM_FILES,
         },
         PackSource {
             dir: "content/bog",
             manifest: &bog,
             block_files: &[("fern.ron", plant), ("peat.ron", peat)],
             tag_files: &[],
+            item_files: &[],
         },
     ])
     .unwrap()

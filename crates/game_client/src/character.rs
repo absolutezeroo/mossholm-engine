@@ -125,6 +125,7 @@ mod tests {
                 manifest,
                 block_files: if *id == "mossholm" { &air } else { &block },
                 tag_files: &[],
+                item_files: &[],
             })
             .collect();
         Blocks(game_content::load_packs(&sources).unwrap().registry)
