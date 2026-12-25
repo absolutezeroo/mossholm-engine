@@ -604,8 +604,8 @@ fn a_dampening_changed_is_a_note() {
         [
             Change::Total {
                 what: "preimage bytes",
-                old: 280,
-                new: 286,
+                old: 281,
+                new: 287,
             },
             Change::LightChanged {
                 block: "mossholm:lamp".to_owned(),
@@ -637,8 +637,8 @@ fn what_a_block_leaves_is_a_note() {
         [
             Change::Total {
                 what: "preimage bytes",
-                old: 280,
-                new: 299,
+                old: 281,
+                new: 300,
             },
             Change::LeavesChanged {
                 block: "mossholm:lamp".to_owned(),
@@ -729,8 +729,8 @@ fn a_sky_cap_changed_is_a_note() {
         [
             Change::Total {
                 what: "preimage bytes",
-                old: 280,
-                new: 281,
+                old: 281,
+                new: 282,
             },
             Change::SkyCapChanged {
                 block: "mossholm:lamp".to_owned(),
