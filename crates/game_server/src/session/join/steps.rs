@@ -341,6 +341,7 @@ impl JoinContext<'_> {
                 AppearanceRequest::default(),
                 PlayerGaze::default(),
                 PlayerAction::default(),
+                crate::gaze::SaidHand::default(),
                 inventory,
             ))
             .insert(abilities)

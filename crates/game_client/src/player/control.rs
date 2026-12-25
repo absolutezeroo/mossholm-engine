@@ -9,6 +9,7 @@
 
 mod editing;
 mod flight;
+mod hand;
 mod mining;
 
 use bevy::prelude::*;
@@ -31,6 +32,7 @@ use editing::{select_block, shift_edit_cooldown};
 pub use flight::{FlyControls, FlySpeed, FlyToggle, NoclipToggle};
 pub(crate) use flight::{follow_noclip_replies, scroll_fly_speed, wheel_sets_fly_speed};
 use flight::{seed_fly_toggle, toggle_fly};
+pub use hand::LocalHand;
 pub use mining::Mining;
 
 /// The locally controlled player.
@@ -67,6 +69,7 @@ pub fn plugin(app: &mut App) {
     crate::session::reset_on_leave::<LocalEditCooldown>(app);
     crate::session::reset_on_leave::<SelectedBlock>(app);
     crate::session::reset_on_leave::<Mining>(app);
+    hand::plugin(app);
     app.init_resource::<JumpLatch>()
         .init_resource::<FlyToggle>()
         .init_resource::<NoclipToggle>()

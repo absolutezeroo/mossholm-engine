@@ -8,7 +8,7 @@ use bevy::image::ImagePlugin;
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::world_serialization::WorldSerializationPlugin;
 
-use game_content::{BodySlot, CharacterAnimations, MinedWith};
+use game_content::{BodySlot, CharacterAnimations, InHand};
 
 use super::super::{Animator, BonesOnly, ClipBone, Clips, Joint, MID, Models};
 use super::*;
@@ -188,7 +188,7 @@ fn every_clip_poses_the_bones_as_bevy_does() {
     let gltf = world.resource::<Assets<Gltf>>().get(&model).unwrap();
     assert_eq!(clips.bones().count(), 11);
     let swing = &clips.swing(0).unwrap().clip;
-    let swung = said.mine[&MinedWith::Anything].clip.clip.as_str();
+    let swung = said.mine[&InHand::Anything].clip.clip.as_str();
     let named = said
         .body
         .iter()

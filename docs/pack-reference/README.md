@@ -21,5 +21,6 @@ A file is in RON. A field that is not listed is refused with its line and column
 | [`assets/blocks/<name>.ron`](block-looks.md) | How a block looks. |
 | [`assets/textures/<path>.mossmeta`](textures.md) | How a texture is animated, glows or repeats. |
 | [`assets/animations/<name>.ron`](animations.md) | What a character plays. |
+| [`assets/items/<name>.ron`](item-looks.md) | How an item looks in the hand. |
 | [`assets/screens/<name>.ron`](screen-looks.md) | A screen, on the client's side: its layout. |
 | [`assets/lang/<code>.ron`](languages.md) | The texts of a language. |

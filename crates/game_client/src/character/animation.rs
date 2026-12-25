@@ -1,11 +1,11 @@
 //! Poses every character from its simulated motion (`SimVel`, `MoveState`, both replicated, so
 //! remote players animate like the local one) in layers of our own (ADR 0074): the bones at rest,
-//! the clip of what the body does, faded in over the last one ([`fades`]), the arm that mines
-//! ([`swing`]), then the torso and the head turned to the look ([`stance`]) and by the body's
+//! the clip of what the body does, faded in over the last one ([`fades`]), the arm that carries an
+//! item ([`carry`]), the arm that mines, places or uses ([`swing`]), then the torso and the head turned to the look ([`stance`]) and by the body's
 //! weight ([`weight`]). Bevy loads the clips
 //! ([`clips`]) and evaluates none of them.
-//! Another player is drawn a little in the past: its clips, heading, body, fluid, look and what it
-//! mines are those of the state drawn (`net::players::smoothing`), not of the last one received.
+//! Another player is drawn a little in the past: its clips, heading, body, fluid, look, item and
+//! what it does are those of the state drawn (`net::players::smoothing`), not of the last one received.
 //! In a fluid (`game_sim::fluid_contact`, read from the fluids this client holds) a body off the
 //! ground swims, or treads when it goes nowhere.
 //! The gaits go on with the distance travelled, never with time, so that a foot on the ground
@@ -16,6 +16,7 @@
 //! Which clip plays for each movement and for what is mined with, the gaits' strides and when an
 //! arm touches are the packs' ([`slots`], `game_content::CharacterAnimations`).
 
+mod carry;
 mod clips;
 mod fades;
 mod slots;
@@ -33,21 +34,24 @@ use std::time::Duration;
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use game_content::BodySlot;
+use game_content::{BodySlot, ItemType};
 use game_protocol::MoveInput;
 use game_sim::{
     Blocks, Bodies, BodyMotion, BodyState, FluidContact, Items, Modes, MoveState, Posture, SimPos,
     SimVel, TICK_HZ, Tick, VoxelWorld, climbs_at, fluid_contact,
 };
+use game_voxel::ItemTypeId;
 
 use super::assets::CharacterKit;
 use super::spawn::CharacterModel;
 use crate::net::players::smoothing::{Body, OtherPlayer};
 use crate::player::camera::OrbitCamera;
-use crate::player::control::{LocalPlayer, Mining};
+use crate::player::control::{LocalHand, LocalPlayer, Mining};
 use crate::units::{BLOCKS_PER_SECOND_PER_UNIT, top_speed};
+use carry::Carry;
 use clips::Pose;
 use fades::Fades;
+use slots::Does;
 use stance::{Bearing, Look, Stance};
 use swing::{Mined, Swing};
 use weight::Weight;
@@ -290,6 +294,7 @@ pub struct Animator {
     swing: Swing,
     /// The swing of another clip on its way out: what it mines with changed.
     leaving: Option<(usize, Swing)>,
+    carry: Carry,
     stance: Stance,
     weight: Weight,
     pose: Pose,
@@ -304,6 +309,7 @@ impl Animator {
             swinging: None,
             swing: Swing::default(),
             leaving: None,
+            carry: Carry::default(),
             stance: Stance::default(),
             weight: Weight::default(),
             pose: Pose::default(),
@@ -345,13 +351,14 @@ impl Animator {
             Duration::from_millis(settings.jump_fade_ms).as_secs_f32(),
             Duration::from_millis(settings.fade_ms).as_secs_f32(),
         );
+        self.carry.advance(seconds, arm.hold, fades.1);
         if arm.swing.is_some() && arm.swing != self.swinging {
             let before = std::mem::take(&mut self.swing);
             self.leaving = self.swinging.map(|clip| (clip, before));
             self.swinging = arm.swing;
         }
         if let Some(swing) = self.swinging.and_then(|clip| clips.swing(clip)) {
-            (self.swing).advance(seconds, arm.mined, arm.broke, swing, fades);
+            (self.swing).advance(seconds, arm.mined, arm.struck, swing, fades);
         }
         self.leaving = self.leaving.take().and_then(|(clip, mut leaving)| {
             leaving.advance(seconds, None, false, clips.swing(clip)?, fades);
@@ -363,6 +370,7 @@ impl Animator {
     fn build(&mut self, clips: &Clips) {
         self.pose.rest(&clips.skeleton);
         self.fades.lay(clips, &mut self.pose);
+        self.carry.lay(clips, &mut self.pose);
         let leaving = self.leaving.iter().map(|(clip, swing)| (*clip, swing));
         let mut acting: f32 = 0.0;
         for (clip, swing) in leaving.chain(self.swinging.map(|clip| (clip, &self.swing))) {
@@ -421,63 +429,82 @@ pub struct Joint {
 struct Arm {
     /// What is mined.
     mined: Option<Mined>,
-    /// A block went since the last frame.
-    broke: bool,
-    /// The clip of what it mines with, for [`Clips::swing`]; `None` while it mines nothing.
+    /// A block went, was placed or was used since the last frame.
+    struck: bool,
+    /// The clip of what it does, for [`Clips::swing`]; `None` while it does nothing.
     swing: Option<usize>,
+    /// The clip it carries its item with, for [`Clips::hold`].
+    hold: Option<usize>,
 }
 
-/// What this client's player mines.
+impl Arm {
+    /// It mines `mined` with `tool`, a block it mined goes when `broke`, and it places or uses one
+    /// when `used`, holding `item`. Mining goes before using.
+    fn new(
+        mined: Option<Mined>,
+        (broke, used): (bool, bool),
+        tool: Option<&ItemType>,
+        item: Option<&ItemType>,
+        clips: &Clips,
+    ) -> Self {
+        let swing = if mined.is_some() || broke {
+            clips.swing_with(Does::Mine, tool)
+        } else if used {
+            clips.swing_with(Does::Use, item)
+        } else {
+            None
+        };
+        Self {
+            mined,
+            struck: broke || used,
+            swing,
+            hold: item.and_then(|item| clips.hold_with(item)),
+        }
+    }
+}
+
+/// What this client's player holds, mines and uses.
 #[derive(SystemParam)]
-pub(crate) struct LocalMining<'w, 's> {
+pub(crate) struct LocalArm<'w, 's> {
     mining: Option<Res<'w, Mining>>,
+    hand: Option<Res<'w, LocalHand>>,
     tick: Option<Res<'w, Tick>>,
     items: Option<Res<'w, Items>>,
     fixed: Res<'w, Time<Fixed>>,
-    /// The blocks gone at the last frame, as `Mining` counts them.
-    broken: Local<'s, u32>,
+    /// The blocks gone at the last frame, as `Mining` counts them, and those used, as `LocalHand`.
+    counted: Local<'s, (u32, u32)>,
 }
 
-impl LocalMining<'_, '_> {
+impl LocalArm<'_, '_> {
     /// Timed between the ticks as the frame is.
     fn read(&mut self, clips: &Clips) -> Arm {
         let (Some(mining), Some(tick)) = (&self.mining, &self.tick) else {
             return Arm::default();
         };
-        let broke = std::mem::replace(&mut *self.broken, mining.broken()) != mining.broken();
+        let hand = self.hand.as_deref().copied().unwrap_or_default();
+        let before = std::mem::replace(&mut *self.counted, (mining.broken(), hand.used));
+        let struck = (before.0 != mining.broken(), before.1 != hand.used);
         let second = TICK_HZ as f32;
         let mined = mining.under_way(**tick).map(|under_way| Mined {
             start: under_way.start,
             elapsed: (under_way.spent as f32 + self.fixed.overstep_fraction()) / second,
             needed: under_way.needed as f32 / second,
         });
-        let item = || self.items.as_deref()?.0.get(mining.item()?);
-        Arm {
-            mined,
-            broke,
-            swing: (mined.is_some() || broke)
-                .then(|| clips.swing_with(item()))
-                .flatten(),
-        }
+        let items = self.items.as_deref();
+        let of = |item: Option<ItemTypeId>| items?.0.get(item?);
+        Arm::new(mined, struck, of(mining.item()), of(hand.item), clips)
     }
-}
 
-/// What the arm of `other` does, as [`LocalMining::read`]. Nobody is told yet what it holds: it
-/// mines as a hand does.
-fn others_arm(other: &OtherPlayer, clips: &Clips) -> Arm {
-    let second = TICK_HZ as f32;
-    let mined = other.mining().map(|mining| Mined {
-        start: mining.start,
-        elapsed: mining.elapsed as f32 / second,
-        needed: f32::from(mining.needed) / second,
-    });
-    let broke = other.broke();
-    Arm {
-        mined,
-        broke,
-        swing: (mined.is_some() || broke)
-            .then(|| clips.swing_with(None))
-            .flatten(),
+    /// What the arm of `other` does, as [`Self::read`].
+    fn of_other(&self, other: &OtherPlayer, clips: &Clips) -> Arm {
+        let second = TICK_HZ as f32;
+        let mined = other.mining().map(|mining| Mined {
+            start: mining.start,
+            elapsed: mining.elapsed as f32 / second,
+            needed: f32::from(mining.needed) / second,
+        });
+        let item = (self.items.as_deref()).and_then(|items| items.0.get(other.item()?));
+        Arm::new(mined, (other.broke(), other.used()), item, item, clips)
     }
 }
 
@@ -508,13 +535,13 @@ pub(crate) fn animate(
         Res<'_, Bodies>,
     ),
     mut bones: Query<'_, '_, &mut Transform, BonesOnly>,
-    mut mining: LocalMining<'_, '_>,
+    mut arms: LocalArm<'_, '_>,
     cameras: Query<'_, '_, &OrbitCamera>,
 ) {
     let Some(clips) = &kit.clips else {
         return;
     };
-    let own_arm = mining.read(clips);
+    let own_arm = arms.read(clips);
     let own_look = cameras.single().ok().map(|camera| Look {
         yaw: camera.yaw,
         pitch: camera.pitch,
@@ -582,7 +609,7 @@ pub(crate) fn animate(
             .advance(time.delta_secs(), velocity, state.on_ground);
 
         let arm = match other {
-            Some(other) => others_arm(other, clips),
+            Some(other) => arms.of_other(other, clips),
             None if local => own_arm,
             None => Arm::default(),
         };
@@ -819,12 +846,12 @@ mod tests {
     /// the arm never jumps.
     #[test]
     fn an_arm_that_changes_what_it_mines_with_does_not_jump() {
-        use game_content::MinedWith;
+        use game_content::InHand;
         let mut said = clips::tests::shipped_animations();
-        let mut other = said.mine[&MinedWith::Anything].clone();
+        let mut other = said.mine[&InHand::Anything].clone();
         other.clip.clip = "walk".to_owned();
         other.clip.contact = 0.1;
-        (said.mine).insert(MinedWith::Item("ns:other".to_owned()), other);
+        (said.mine).insert(InHand::Item("ns:other".to_owned()), other);
         let clips = clips::tests::shipped_with(&said).0.unwrap();
         let settings = AnimationSettings::default();
         let mut animator = Animator::new(Vec::new());
@@ -838,7 +865,8 @@ mod tests {
                     elapsed,
                     needed: 3.0,
                 }),
-                broke: false,
+                struck: false,
+                hold: None,
                 swing: Some(second as usize),
             };
             animator.advance(1.0 / 240.0, ground(0.0), arm, &clips, &settings);

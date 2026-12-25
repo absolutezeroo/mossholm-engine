@@ -14,6 +14,8 @@ Contents of an `assets/animations/<name>.ron` file.
     character: "mygame:player",
     body: { walk: (clip: "stroll", model: "models/animations/walks.glb", stride: 2.0) },
     mine: [(clip: "dig", contact: 0.3, with: class("mymod:digger"))],
+    use: [(clip: "put", contact: 0.1)],
+    hold: [(clip: "carry", with: item("mymod:banner"))],
 )
 ```
 
@@ -21,7 +23,9 @@ Contents of an `assets/animations/<name>.ron` file.
 |---|---|---|---|
 | `character` | text | refused | `pack:name` of `characters/<name>.ron`: this pack's, or one it depends on. |
 | `body` | map from [BodySlot](#bodyslot) to [BodyClip](#bodyclip) | allowed |  |
-| `mine` | list of [MineClip](#mineclip) | allowed |  |
+| `mine` | list of [StrikeClip](#strikeclip) | allowed |  |
+| `use` | list of [StrikeClip](#strikeclip) | allowed | Placing a block, or using one. An item without one strikes as it mines. |
+| `hold` | list of [HoldClip](#holdclip) | allowed | Added to what the arms do, as long as an item is in hand. |
 
 ## BodySlot
 
@@ -53,20 +57,20 @@ The clip of a slot of the body.
 | `stride` | number | allowed | How far a cycle goes, in blocks: what its feet were drawn for. |
 | `fade_ms` | whole number, 0 to 65535 | allowed | How long it takes to come in over the last clip; without it, the player's own setting. |
 
-## MineClip
+## StrikeClip
 
-The clip of an arm that mines.
+The clip of an arm that strikes once, or again and again: it mines, places or uses.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `clip` | text | refused |  |
 | `model` | text | allowed | As `BodyClip::model`. |
 | `contact` | number | refused | When it touches, in seconds from its start: the engine makes this fall on the tick the block goes. |
-| `with` | [MinedWith](#minedwith) | allowed |  |
+| `with` | [InHand](#inhand) | allowed |  |
 
-## MinedWith
+## InHand
 
-What a clip mines with. The most precise one that fits is played.
+What is in the hand a clip is for. The most precise one that fits is played.
 
 ### `anything`
 
@@ -85,3 +89,15 @@ Any item whose `tool` is of this class.
 Written `item(…)`, with text.
 
 This item.
+
+## HoldClip
+
+How an item is carried: what the clip turns from the rest is added to what the arms do, which go
+on swinging with the gait. Played in a loop; two equal keys
+make a pose.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `clip` | text | refused |  |
+| `model` | text | allowed | As `BodyClip::model`. |
+| `with` | [InHand](#inhand) | allowed | `InHand::Anything` is any item, never the empty hand. |
