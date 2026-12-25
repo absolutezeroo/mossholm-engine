@@ -72,7 +72,7 @@ pub struct LeavingWork;
 pub struct LocalWorld;
 
 /// The server can no longer save this session's world (`WorldToClient::SavesStopped`): what the
-/// player does is lost, and the game says so (`menu::unsaved`). Removed when the session ends
+/// player does is lost, and the game says so (`menu::notices`). Removed when the session ends
 /// ([`SessionReset`]).
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct SavesStopped;

@@ -539,7 +539,7 @@ fn a_cell_change_with_parts_that_make_no_cell_is_dropped() {
 }
 
 /// The server said that the world no longer saves: the client knows it for the rest of the session
-/// (`menu::unsaved` shows it) and plays on; the next session starts without it.
+/// (`menu::notices` shows it) and plays on; the next session starts without it.
 #[test]
 fn a_world_that_no_longer_saves_is_known_until_the_session_ends() {
     use crate::session::SavesStopped;

@@ -345,6 +345,10 @@
         // loading screen goes, in ms.
         // Range: 500 to 60000.
         // land_timeout_ms: 10000,
+        // How long the server may stay silent before the game says that it does not answer, in
+        // ms. Under 1 s, a short cut of the network may show it.
+        // Range: 500 to 15000.
+        // silence_notice_ms: 2000,
     ),
     // The local agent debug channel (ADR 0027). Read only by builds with the debug_remote
     // feature (never a player build); its address is always 127.0.0.1.

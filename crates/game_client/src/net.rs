@@ -11,6 +11,7 @@ pub mod far_view;
 pub mod invitation;
 mod players;
 mod pre_game;
+pub(crate) mod silence;
 
 pub use pre_game::ClientPhase;
 pub mod view_distance;
@@ -56,6 +57,7 @@ pub fn plugin(app: &mut App) {
         world_sync::plugin,
         players::plugin,
         pre_game::plugin,
+        silence::plugin,
         view_distance::plugin,
         far_view::plugin,
         appearance::plugin,

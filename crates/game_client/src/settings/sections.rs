@@ -563,6 +563,12 @@ section! {
             unit: "ms",
             scale: Scale::Exponential,
         },
+        /// How long the server may stay silent before the game says that it does not answer, in
+        /// ms. Under 1 s, a short cut of the network may show it.
+        silence_notice_ms: u64 = 500..=15_000 => {
+            unit: "ms",
+            scale: Scale::Exponential,
+        },
     }
 }
 
