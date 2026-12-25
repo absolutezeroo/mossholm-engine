@@ -14,8 +14,8 @@
 //! 4. Waits for the bots to finish, stops the server (killed: every metrics row is already
 //!    flushed), reads both files and applies the pass rule (`analysis.rs`): `summary.txt` in
 //!    the run folder and on the console. A failed check makes the command fail, and so do a
-//!    budget of `perf/budgets.json` that is passed (the tick, the simulation per player, the memory per chunk) and a counter
-//!    the scenario requires that did not rise (`requires.rs`).
+//!    budget of `perf/budgets.json` that is passed (the tick, the simulation per player, the
+//!    memory per chunk) and a counter the scenario requires that did not rise (`requires.rs`).
 //! 5. With `--record`, appends the run's numbers to this machine's performance history
 //!    (`perf/history/<machine>.jsonl`, a `load` line keyed by its plan: bots, threads,
 //!    seconds, warm-up, seeds, the scenario's key, pinning), after comparing its tick, send,
