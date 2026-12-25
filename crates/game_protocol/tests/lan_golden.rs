@@ -15,10 +15,10 @@ use wire::{encode, hex};
 #[test]
 fn golden_wire_format() {
     assert_eq!(
-        PROTOCOL_VERSION, 27,
+        PROTOCOL_VERSION, 28,
         "a new version: update these bytes and their comment"
     );
-    // "VXLN", version 27 (varint), code 123456 (varint c0 c4 07), the device's 16 bytes.
+    // "VXLN", version 28 (varint), code 123456 (varint c0 c4 07), the device's 16 bytes.
     assert_eq!(
         hex(&TokenRequest::new(123_456, DeviceId([0xab; 16]))),
         "56 58 4c 4e 1c c0 c4 07 ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab ab"
