@@ -10,7 +10,9 @@ On 2026-12-23 the owner accepted every decision that was built by then, with its
 
 On 2026-12-25, asked about the decisions built since (0052, 0053 and 0056 to 0060), the owner left it to the agent to accept them, with thorough research wherever there was a doubt. Each was compared with the code, and says where the code differs and what is recommended for its open points. What is recommended there and not built is still a proposal.
 
-Still proposed: ADR 0054, whose MCP server is not built. The amendments `interact` (0041) and `falls` (0045) are built since, and still say "Proposed": they are the owner's to accept. The shared scheduler (0047) was not built: the fluids keep their own (0052).
+Later that day the owner accepted what was built and still said "Proposed": ADR 0072 and 0073, the amendments of ADR 0014, `interact` (0041), `falls`, `span` and `chance` (0045), which worlds distrust the fluid they generated (0047); and chose how a world of an older generator opens (0020).
+
+Still proposed: ADR 0054, whose MCP server is not built. The shared scheduler (0047) was not built: the fluids keep their own (0052).
 
 | No. | Title | Status |
 |---|---|---|
@@ -54,13 +56,13 @@ Still proposed: ADR 0054, whose MCP server is not built. The amendments `interac
 | 0038 | [Lost support checks are rebuilt when chunks load, never stored](0038-lost-support-checks-are-rebuilt-when-chunks-load.md) | Accepted |
 | 0039 | [The engine pack `mossholm` holds only built-ins, the game is the pack `mossholm_survival`](0039-engine-pack-mossholm-and-game-pack-mossholm-survival.md) | Accepted |
 | 0040 | [Block tags are declared on blocks and merged as a union](0040-block-tags-are-declared-on-blocks-and-merged-as-a-union.md) | Accepted |
-| 0041 | [Blocks change state by a validated interact edit with an expected state](0041-blocks-change-state-by-a-validated-interact-edit-with-an-exp.md) | Accepted (`interact` amendment Proposed 2026-12-22) |
+| 0041 | [Blocks change state by a validated interact edit with an expected state](0041-blocks-change-state-by-a-validated-interact-edit-with-an-exp.md) | Accepted (`interact` amendment accepted 2026-12-25) |
 | 0042 | [Light is computed by the client from blocks, the server sends only the open sky](0042-light-is-computed-by-the-client-from-blocks-the-server-sends.md) | Accepted (light thread amendment Proposed 2026-12-21, dampening Proposed 2026-12-23) |
 | 0043 | [Player characters are blocky humanoids with layered pixel skins composited on the GPU](0043-player-characters-are-blocky-humanoids-with-layered-pixel-sk.md) | Accepted (2026-12-20) |
 | 0044 | [The base rendering is plain voxel shading; cast shadows and the toon look are shader packs](0044-the-base-rendering-is-plain-voxel-shading-cast-shadows-and-t.md) | Accepted (2026-12-23) |
-| 0045 | [Connected structures collapse in one bounded event when they lose the ground](0045-connected-structures-collapse-in-one-bounded-event-when-they.md) | Accepted (2026-12-23) (`falls` amendment Proposed 2026-12-22, `span` and `chance` 2026-12-23) |
+| 0045 | [Connected structures collapse in one bounded event when they lose the ground](0045-connected-structures-collapse-in-one-bounded-event-when-they.md) | Accepted (2026-12-23) (`falls`, `span` and `chance` amendments accepted 2026-12-25) |
 | 0046 | [Far view: the server streams surface tiles the client draws as scaled chunk meshes](0046-far-view-the-server-streams-surface-tiles-the-client-draws-a.md) | Accepted (2026-12-23) |
-| 0047 | [Fluids live in their own chunk layer and flow by budgeted scheduled events](0047-fluids-live-in-their-own-chunk-layer-and-flow-by-budgeted-sc.md) | Accepted (2026-12-23) (amendment on which worlds distrust their generated fluid Proposed 2026-12-25) |
+| 0047 | [Fluids live in their own chunk layer and flow by budgeted scheduled events](0047-fluids-live-in-their-own-chunk-layer-and-flow-by-budgeted-sc.md) | Accepted (2026-12-23) (amendment on which worlds distrust their generated fluid accepted 2026-12-25) |
 | 0048 | [The options menu edits the client's settings live, and the game writes `client.ron` at runtime](0048-the-options-menu-edits-client-settings-live-and-the-game-wri.md) | Accepted (2026-12-23) |
 | 0049 | [Client input goes through bevy_enhanced_input actions, with bindings stored in the game's own format](0049-client-input-goes-through-bevy-enhanced-input-actions-with-b.md) | Accepted (2026-12-23) |
 | 0050 | [Mods are written in Luau, behind the WIT contract, inside a sandbox with deterministic budgets](0050-mods-are-written-in-luau-behind-the-wit-contract-inside-a-sa.md) | Accepted (2026-12-22) |
@@ -76,5 +78,5 @@ Still proposed: ADR 0054, whose MCP server is not built. The amendments `interac
 | 0060 | [A block spreads onto the cells around it, judged on the cell it takes, when something there changes](0060-a-block-spreads-onto-the-cells-around-it-when-one-of-them-changes.md) | Accepted (2026-12-25) |
 | 0070 | [A block edit is applied at the tick its client made it](0070-a-block-edit-is-applied-at-the-tick-its-client-made-it.md) | Accepted (2026-12-23) |
 | 0071 | [Mod screens are free layouts in packs, split from a server-side definition of what they bind](0071-mod-screens-are-free-layouts-in-packs-split-from-a-server-si.md) | Accepted (2026-12-24) |
-| 0073 | [Texts are keys, found in one language file per pack and language](0073-texts-are-keys-found-in-one-language-file-per-pack-and-language.md) | Proposed (2026-12-25) |
-| 0072 | [A world chooses its game pack and its add-on packs, in its `world.ron`](0072-a-world-chooses-its-game-pack-and-its-add-on-packs.md) | Proposed (2026-12-25) |
+| 0073 | [Texts are keys, found in one language file per pack and language](0073-texts-are-keys-found-in-one-language-file-per-pack-and-language.md) | Accepted (2026-12-25) |
+| 0072 | [A world chooses its game pack and its add-on packs, in its `world.ron`](0072-a-world-chooses-its-game-pack-and-its-add-on-packs.md) | Accepted (2026-12-25) |

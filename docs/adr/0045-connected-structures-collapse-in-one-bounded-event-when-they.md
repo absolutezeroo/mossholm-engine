@@ -91,7 +91,7 @@ Chosen option: **1, a generic `collapse` component**, because it is data any pac
 - Damage and a falling-entity physics: deferred; the swept-arc computation if wanted.
 - Research: `reports/Dynamic trees and felling.md`; Dynamic Trees (MIT), Vintage Story `ItemAxe.cs` (bounded flood, 2,500 cells), Rust devblog 186 (client-side fall).
 
-## Amendment (2026-12-22, block components K1; status Proposed): `falls`, a column that settles in one event
+## Amendment (2026-12-22, block components K1; status Accepted, 2026-12-25): `falls`, a column that settles in one event
 
 The owner chose on 2026-12-22 a generic gravity component among the four core block components (`docs/specs/block-components.md`, steps K11 to K13), with two binding answers: the final state is written at once and clients animate the fall; a block landing where it cannot stay breaks until items exist (then it drops). Research: `reports/Generic block components and behaviours.md` ("`falls` settles whole columns in one journaled event") and its notes `research_notes/Generic block components and behaviours/falling_and_growth.md` (part C). A fall is a degenerate collapse: cells moved instead of removed, so it shares this ADR's event, journal path and client animator (the roadmap's order for X2: "block gravity first, a generic falling-block component"). It is also the "rule that is not break-only" ADR 0038 asked to be decided apart: this amendment is that decision.
 
@@ -130,7 +130,7 @@ What the steps changed of the amendment above, each a choice for the owner to co
 - **A load** judges the falling blocks of a chunk **edited since it was generated** (its revision is not 0). What generation left hanging stays until something near it changes (open question b: the common behaviour). Two limits follow: a block hanging in an unedited chunk above an edited one, unloaded before its turn, waits for the next change near it; and an edited chunk's naturally hanging blocks come down at its next load.
 - **The picture** (K13, `game_client/src/terrain/fall/columns.rs`): the cells landed in are drawn as they were, fluid and light included, until the copy gets there (`Drops`, read by every chunk mesh), so nothing shows twice. A fall takes `fall.drop_ms` (300) for one block, growing as the square root of the height, at most `fall.drop_max_ms` (1,200). A fall that goes on at the next tick leaves when and where its first copy gets there. Past 4,096 cells waiting or 32 copies in a frame, blocks are where they landed at once.
 
-## Amendment (2026-12-23, block components K18; status Proposed): `span` and `chance`, roofs that cave in
+## Amendment (2026-12-23, block components K18; status Accepted, 2026-12-25): `span` and `chance`, roofs that cave in
 
 The owner chose cave-ins among the block components (2026-12-22). A roof that caves in is a block that falls, held by one more thing, so it is two parameters of `falls` rather than a component of its own: its delay, its landing and what it becomes are already there.
 
