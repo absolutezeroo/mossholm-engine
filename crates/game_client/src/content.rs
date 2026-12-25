@@ -7,12 +7,12 @@ use std::path::{Path, PathBuf};
 use anyhow::Context as _;
 use game_content::config::DefaultContentDirs;
 use game_content::{
-    MAX_SCREEN_TEXTURE_SIDE, PackLooks, PackManifest, Screen, ScreenPack, folder_listing,
-    is_texture_meta,
+    MAX_SCREEN_TEXTURE_SIDE, PackManifest, Screen, ScreenPack, folder_listing, is_texture_meta,
 };
 use game_voxel::BlockRegistry;
 
 use crate::settings::PackOptions;
+use crate::terrain::look_files::{LookFiles, PackLookFiles};
 use crate::terrain::textures::{BlockTextures, DecodedTexture, OverlaidTexture};
 
 /// Loads the registry of every pack of the repository this client was built from
@@ -140,8 +140,13 @@ pub fn load_player_character(content_dir: &Path) -> anyhow::Result<PlayerCharact
             .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
         manifests.push(manifest);
     }
-    let game = game_content::game_pack_of(&manifests)
-        .with_context(|| format!("choosing the game pack of {}", content_dir.display()))?;
+    let game = game_content::game_pack_of(&manifests).with_context(|| {
+        format!(
+            "the game needs exactly one game pack in {} (`game_pack` of server.ron chooses for \
+             the server alone)",
+            content_dir.display()
+        )
+    })?;
     let name = game.player_character.as_deref().with_context(|| {
         format!(
             "the game pack `{}` names no `player_character` in its pack.ron",
@@ -285,7 +290,8 @@ pub fn load_player_skins(
 /// 0022; ADR 0039 amendment: the client learns the world's packs only at the handshake, so it
 /// reads them all), checked on their own (every appearance and texture error is reported at
 /// once), with no registry: the pre-game handshake resolves them against the server's (steps
-/// N8-5 and N8-6, decision D11). Layers are named by pack (`ns:block`).
+/// N8-5 and N8-6, decision D11). Layers are named by pack (`ns:block`). The files are kept beside
+/// ([`BlockTextures::files`]): what only the blocks they draw show wrong is told then.
 pub fn load_block_textures(content_dir: &Path) -> anyhow::Result<BlockTextures> {
     let mut packs = Vec::new();
     for id in pack_folders(content_dir)? {
@@ -293,27 +299,27 @@ pub fn load_block_textures(content_dir: &Path) -> anyhow::Result<BlockTextures> 
         let appearances = read_optional_folder(&dir.join("assets/blocks"), read_block_files)?;
         let folder = dir.join("assets/textures/blocks");
         let textures = read_optional_folder(&folder, list_files)?;
-        let mut meta = Vec::new();
+        let mut texture_meta = Vec::new();
         for name in textures.iter().filter(|name| is_texture_meta(name)) {
-            meta.push((name.clone(), read_file(&folder.join(name))?));
+            texture_meta.push((name.clone(), read_file(&folder.join(name))?));
         }
-        packs.push((dir.display().to_string(), id, appearances, textures, meta));
-    }
-    // Who a block joins may be a tag, which the server's registry says nothing of (audit A32).
-    let tags = game_content::block_tags(&sources(&pack_files(content_dir)?))
-        .context("loading the block tags")?;
-    let looks: Vec<PackLooks<'_, String>> = packs
-        .iter()
-        .map(|(dir, id, appearances, textures, meta)| PackLooks {
-            dir,
+        packs.push(PackLookFiles {
+            dir: dir.display().to_string(),
             id,
-            appearance_files: appearances,
-            texture_files: textures,
-            texture_meta_files: meta,
-            tags: &tags,
-        })
-        .collect();
-    let pack = game_content::parse_appearances(&looks).context("loading the block appearances")?;
+            appearances,
+            textures,
+            texture_meta,
+        });
+    }
+    let block_files = pack_files(content_dir)?;
+    // Who a block joins may be a tag, which the server's registry says nothing of (audit A32).
+    let tags =
+        game_content::block_tags(&sources(&block_files)).context("loading the block tags")?;
+    let manifests = block_files.iter().map(|pack| (&*pack.dir, &*pack.manifest));
+    let manifests = game_content::parse_manifests(manifests).context("loading the packs")?;
+    let files = LookFiles::new(packs, manifests, tags);
+    let pack = game_content::parse_appearances(&files.looks(|_| true))
+        .context("loading the block appearances")?;
 
     let mut decoded = Vec::with_capacity(pack.textures.len());
     for name in &pack.textures {
@@ -333,10 +339,12 @@ pub fn load_block_textures(content_dir: &Path) -> anyhow::Result<BlockTextures> 
         .collect::<anyhow::Result<Vec<_>>>()?;
     let textures =
         BlockTextures::new(pack, decoded, overlaid).and_then(|textures| textures.with_glows(glows));
-    textures.map_err(|errors| {
+    let mut textures = textures.map_err(|errors| {
         let list: String = errors.iter().map(|e| format!("\n  - {e}")).collect();
         anyhow::anyhow!("{} block texture error(s):{list}", errors.len())
-    })
+    })?;
+    textures.files = files;
+    Ok(textures)
 }
 
 /// The packs of `content_dir` ([`game_content::pack_folders`]: every folder, named after its

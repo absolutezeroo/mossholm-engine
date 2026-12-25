@@ -194,3 +194,62 @@ fn the_depths_of_a_sea_meet_unread() {
     game.tick();
     assert!(game.flow.border_cells > 0);
 }
+
+/// A generated border that found no room among those that wait is not lost for good: what is to
+/// flow across it does once one of its chunks came back.
+#[test]
+fn a_border_left_out_is_read_when_its_chunk_comes_back() {
+    let (here, beside) = (ChunkPos::new(0, 0, 0), ChunkPos::new(1, 0, 0));
+    let mut game = Game::new(&[(0, 0)]);
+    let water = game.id("water");
+    for world in [&mut game.world, &mut game.client] {
+        let sheet = ChunkStorage::from_fn(|at| if at.y() == 1 { water } else { BlockId::AIR });
+        assert!(world.insert_fluid_layer(here, sheet));
+    }
+    game.flow.distrusts_generated = true;
+    game.budget.waiting = 0;
+    game.load(beside);
+    let borders = |game: &Game| {
+        let schedule = &game.flow.schedule;
+        (schedule.borders(), schedule.borders_dropped)
+    };
+    assert_eq!(borders(&game), (0, 1));
+    game.settle();
+    assert_eq!(game.level(at(32, 1, 16)), None);
+    game.unload(beside);
+    game.budget.waiting = 1;
+    game.load(beside);
+    assert_eq!(borders(&game), (1, 1));
+    game.settle();
+    assert_eq!(game.level(at(32, 1, 16)), Some(1));
+}
+
+/// The borders of chunks that left take nothing of the budget: the one still there is read in the
+/// first tick. Failed before: those of the chunks gone were passed over first, eight a tick.
+#[test]
+fn the_borders_of_chunks_gone_use_no_budget() {
+    let mut game = Game::new(&[]);
+    game.flow.distrusts_generated = true;
+    game.budget.borders = 1;
+    let water = game.id("water");
+    let wet = |game: &mut Game, chunk| {
+        for world in [&mut game.world, &mut game.client] {
+            assert!(world.insert_fluid_layer(chunk, ChunkStorage::Uniform(water)));
+        }
+    };
+    let there = ChunkPos::new(100, 0, 0);
+    for x in 0..20 {
+        let chunk = ChunkPos::new(x, 0, 0);
+        game.load_air(chunk);
+        wet(&mut game, chunk);
+    }
+    for x in 0..20 {
+        game.unload(ChunkPos::new(x, 0, 0));
+    }
+    game.load_air(there);
+    wet(&mut game, there);
+    game.load(ChunkPos::new(101, 0, 0));
+    assert_eq!(game.flow.schedule.borders(), 1);
+    game.tick();
+    assert!(game.flow.border_cells > 0);
+}

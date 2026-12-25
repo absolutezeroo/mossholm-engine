@@ -174,12 +174,13 @@ impl fmt::Display for MarkedLine<'_> {
     }
 }
 
-/// `text` with its control characters (line breaks, tabs, escapes...) shown as spaces: a
-/// reply is the server's text (a mod's, later), and a log or terminal line stays one line
-/// that cannot drive the terminal.
+/// `text` with its hidden characters shown as spaces ([`crate::is_hidden`]: line breaks, tabs,
+/// escapes, and the invisible ones that reorder or hide what follows): a reply is the server's
+/// text (a mod's, later), and a log or terminal line stays one line that cannot drive the
+/// terminal nor read as another.
 pub fn printable(text: &str) -> String {
     text.chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
+        .map(|c| if crate::is_hidden(c) { ' ' } else { c })
         .collect()
 }
 

@@ -344,8 +344,8 @@ fn server_text(registry: &BlockRegistry, edit: &TracedEdit) -> String {
         ),
         ServerAnswer::NoAnswer => {
             // The client's deduction, never a reason the server gave.
-            "server: no answer (a later edit was answered first: presumably dropped past its \
-             per-frame cap of edits)"
+            "server: no answer (a later edit was answered first, or the wait was too long: \
+             presumably dropped past its per-frame cap of edits)"
                 .to_owned()
         }
         ServerAnswer::ChunkReplaced => {

@@ -97,9 +97,21 @@ pub struct ConnectionSettings {
     /// (hosts announce at least every 2 s, `lan_announce_interval_ms`: three chances at
     /// least; step LAN-3c).
     pub lan_world_expiry_ms: u64,
+    /// How long a predicted edit waits for the server's answer before the client undoes it, in
+    /// ms (`net::edits`): the server drops some requests without a word.
+    pub edit_answer_timeout_ms: u64,
+    /// Longest wait, once the player is in the world, for the land around it to be drawn before
+    /// the loading screen goes anyway, in ms (`menu::loading`).
+    pub land_timeout_ms: u64,
 }
 
 impl Default for ConnectionSettings {
+    /// 5 s for an edit's answer: a link silent for 3 s is dead (netcode's timeout), so on one
+    /// that lives an edit sent as it fell silent is sent again and answered within those 3 s and
+    /// a few round trips. Shorter, an outage the session survives would undo edits, then do them
+    /// again; longer, the player goes on in a world the server does not have. 10 s for the land:
+    /// a whole view at the default distance arrives in one or two, so past ten something keeps a
+    /// chunk away, and the player had better see what there is.
     fn default() -> Self {
         Self {
             first_retry_ms: 2_000,
@@ -107,6 +119,8 @@ impl Default for ConnectionSettings {
             pre_game_timeout_ms: 60_000,
             invitation_timeout_ms: 5_000,
             lan_world_expiry_ms: 6_000,
+            edit_answer_timeout_ms: 5_000,
+            land_timeout_ms: 10_000,
         }
     }
 }
@@ -313,7 +327,8 @@ fn log_connected(
     }
 }
 
-/// Why an established connection ended, in the player's words; the exact reason is in the log.
+/// Why a connection ended, or never came to be, in the player's words; the exact reason is in
+/// the log.
 /// netcode's own reasons come as the name of its state (lightyear 0.31.0).
 fn lost_text(reason: &DisconnectedReason) -> &'static str {
     match reason {
@@ -323,6 +338,17 @@ fn lost_text(reason: &DisconnectedReason) -> &'static str {
         DisconnectedReason::TransportError(state) if state == "ConnectionTimedOut" => {
             "You were disconnected: the server stopped answering. Check your network, then join \
              again."
+        }
+        // The protocol id carries the game's version: a server of another version ignores the
+        // request, exactly as an absent one.
+        DisconnectedReason::TransportError(state)
+            if state == "ConnectionRequestTimedOut" || state == "ChallengeResponseTimedOut" =>
+        {
+            "Could not reach the server: it did not answer. Check its address, that it is \
+             running, and that it has the same version of the game as you."
+        }
+        DisconnectedReason::TransportError(state) if state == "ConnectionDenied" => {
+            "The server refused the connection: it is probably full. Try again later."
         }
         _ => "You were disconnected: the connection to the server was lost.",
     }
@@ -504,6 +530,34 @@ mod tests {
                 !text.contains("TimedOut") && !text.contains("Token"),
                 "{text}"
             );
+        }
+    }
+
+    /// Failed before: a server of another version, or none at the address, was "the connection
+    /// was lost", of a connection that never was.
+    #[test]
+    fn a_connection_that_never_came_to_be_says_what_to_check() {
+        let told = |state: &str| lost_text(&DisconnectedReason::TransportError(state.to_owned()));
+        for state in ["ConnectionRequestTimedOut", "ChallengeResponseTimedOut"] {
+            let text = told(state);
+            assert!(text.contains("same version"), "{text}");
+            assert!(!text.contains("lost"), "{text}");
+        }
+        assert!(told("ConnectionDenied").contains("full"));
+        // The names are netcode's own.
+        use lightyear::netcode::client::ClientState;
+        for (state, name) in [
+            (
+                ClientState::ConnectionRequestTimedOut,
+                "ConnectionRequestTimedOut",
+            ),
+            (
+                ClientState::ChallengeResponseTimedOut,
+                "ChallengeResponseTimedOut",
+            ),
+            (ClientState::ConnectionDenied, "ConnectionDenied"),
+        ] {
+            assert_eq!(format!("{state:?}"), name);
         }
     }
 

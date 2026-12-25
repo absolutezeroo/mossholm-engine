@@ -34,8 +34,9 @@ pub enum ServerAnswer {
         pos: BlockPos,
         actual: Cell,
     },
-    /// A later edit's ack came first: the server dropped this one unanswered (its per-frame
-    /// cap of edit requests).
+    /// A later edit's ack came first, or none came in
+    /// `ConnectionSettings::edit_answer_timeout_ms`: the server presumably dropped this one
+    /// unanswered (its per-frame cap of edit requests).
     NoAnswer,
     /// The server sent the chunk again (or unloaded it) before answering: its content
     /// replaced the prediction, and the ack, if it comes, changes nothing.
@@ -113,26 +114,39 @@ impl EditTrace {
 
     /// The server answered `seq`: refused with the cell `refused` names, or accepted (`None`).
     /// Edits sent before it and still awaiting were dropped unanswered (the server answers in
-    /// order). An entry whose chunk was sent again keeps that fate but learns the answer.
+    /// order). An entry whose chunk was sent again, or given up ([`Self::given_up`]), learns the
+    /// answer that comes at last.
     pub fn answered(&mut self, seq: u32, refused: Option<(BlockPos, Cell)>) {
         let Some(index) = self.entries.iter().position(|entry| entry.seq == Some(seq)) else {
             return;
         };
-        for older in self.entries.iter_mut().take(index) {
-            if older.answer == ServerAnswer::Awaiting {
-                older.answer = ServerAnswer::NoAnswer;
-            }
-        }
+        self.unanswered_before(index);
         if let Some(entry) = self.entries.get_mut(index)
             && matches!(
                 entry.answer,
-                ServerAnswer::Awaiting | ServerAnswer::ChunkReplaced
+                ServerAnswer::Awaiting | ServerAnswer::ChunkReplaced | ServerAnswer::NoAnswer
             )
         {
             entry.answer = match refused {
                 None => ServerAnswer::Accepted,
                 Some((pos, actual)) => ServerAnswer::Rejected { pos, actual },
             };
+        }
+    }
+
+    /// The client waits no longer for the answer to `seq`, nor to the edits sent before it.
+    pub fn given_up(&mut self, seq: u32) {
+        if let Some(index) = self.entries.iter().position(|entry| entry.seq == Some(seq)) {
+            self.unanswered_before(index + 1);
+        }
+    }
+
+    /// The first `count` entries, if still awaiting, got no answer.
+    fn unanswered_before(&mut self, count: usize) {
+        for entry in self.entries.iter_mut().take(count) {
+            if entry.answer == ServerAnswer::Awaiting {
+                entry.answer = ServerAnswer::NoAnswer;
+            }
         }
     }
 
@@ -231,6 +245,36 @@ mod tests {
         // An answer to nothing traced changes nothing.
         trace.answered(77, None);
         assert_eq!(answers(&trace)[2], ServerAnswer::Accepted);
+    }
+
+    /// Audit CLIENT-05: given up, an edit and those before it had no answer; one that comes at
+    /// last is still told.
+    #[test]
+    fn an_edit_given_up_had_no_answer_until_one_comes() {
+        let mut trace = EditTrace::with_capacity(8);
+        for seq in 0..3 {
+            trace.record(sent(seq, P));
+        }
+        trace.given_up(77);
+        assert_eq!(answers(&trace), [ServerAnswer::Awaiting; 3]);
+        trace.given_up(1);
+        assert_eq!(
+            answers(&trace),
+            [
+                ServerAnswer::NoAnswer,
+                ServerAnswer::NoAnswer,
+                ServerAnswer::Awaiting
+            ]
+        );
+        trace.answered(1, None);
+        assert_eq!(
+            answers(&trace),
+            [
+                ServerAnswer::NoAnswer,
+                ServerAnswer::Accepted,
+                ServerAnswer::Awaiting
+            ]
+        );
     }
 
     #[test]

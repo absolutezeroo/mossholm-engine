@@ -234,6 +234,7 @@ pub(super) fn end_tick(
         tick: tick.map_or(0, |tick| tick.0),
         world_clock: world_clock.map_or(0, |clock| clock.ticks()),
         chunks_loaded: world.map_or(0, |world| world.len()),
+        system_failures: crate::failures::total(),
         chunks_generating: generation
             .as_ref()
             .map_or(0, |generation| generation.in_progress_len()),
@@ -294,6 +295,8 @@ pub(super) fn end_tick(
         counters.fluid_steps = updates.flow.steps;
         counters.fluid_changes = updates.flow.changed;
         counters.fluid_waiting = updates.flow.schedule.len();
+        counters.fluid_borders_waiting = updates.flow.schedule.borders();
+        counters.fluid_borders_dropped = updates.flow.schedule.borders_dropped;
         counters.scheduled_made = updates.scheduled.made;
         counters.scheduled_put_off = updates.scheduled.put_off;
         counters.scheduled_waiting = updates.scheduled.len();

@@ -167,6 +167,11 @@ pub(crate) struct FrameEdits {
     /// An edit was applied but could not be journaled (its chunk has no cached message): the
     /// saves must stop, the database would no longer match the world.
     unjournaled: bool,
+    /// Settling began ([`FrameEdits::begin_settling`]), and it ended: the frame was handed to the
+    /// journal ([`FrameEdits::journal`]). A panic between the two skips the rest of the system, not
+    /// of the frame ([`FrameEdits::is_unjournaled`]).
+    settling: bool,
+    journaled: bool,
     /// The world cannot be saved now (`ChunkSaves::accepts_edits`): every edit is refused
     /// (an edit that is not journaled would be lost, or worse, half saved).
     not_saving: bool,
@@ -253,6 +258,19 @@ impl FrameEdits {
     pub(crate) fn has_changes(&self) -> bool {
         !self.records.is_empty()
     }
+
+    /// Its consequences are being worked out: until [`Self::journal`], the world may hold changes
+    /// the journal does not.
+    pub(crate) fn begin_settling(&mut self) {
+        self.settling = true;
+        self.journaled = false;
+    }
+
+    /// Whether the frame changed the world, or may have, and never reached the journal: the
+    /// system that settles it failed on the way, or did not run.
+    pub(crate) fn is_unjournaled(&self) -> bool {
+        !self.journaled && (self.settling || self.has_changes())
+    }
 }
 
 mod around;
@@ -276,8 +294,9 @@ pub use falls::{
 pub(crate) use flow::FlowContext;
 pub use flow::{
     DEFAULT_FLUID_BORDERS_PER_TICK, DEFAULT_FLUID_UPDATES_PER_CHUNK_PER_TICK,
-    DEFAULT_FLUID_UPDATES_PER_TICK, FlowBudget, FlowRules, FlowUpdates, Layers,
-    MAX_FLUID_BORDERS_PER_TICK, MAX_FLUID_UPDATES_PER_TICK,
+    DEFAULT_FLUID_UPDATES_PER_TICK, DEFAULT_MAX_WAITING_FLUID_BORDERS, FlowBudget, FlowRules,
+    FlowUpdates, Layers, MAX_FLUID_BORDERS_PER_TICK, MAX_FLUID_UPDATES_PER_TICK,
+    MAX_WAITING_FLUID_BORDERS,
 };
 
 pub use pushes::{

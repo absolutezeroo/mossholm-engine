@@ -39,6 +39,11 @@ pub struct ChunkSight {
     last_walk: Duration,
 }
 
+/// The view distance, in chunks, from which the chunks beside the player's are drawn: a chunk is
+/// meshed once its 26 neighbours are loaded, and the server sends a disc of that radius (the
+/// neighbours of the chunk at (1, 1) go up to (2, 2), √8 chunks away).
+const NEIGHBOURS_DRAWN_FROM: u8 = 3;
+
 /// Whether to walk now: at once when the camera's chunk is not the last walk's, else when the
 /// connectivities or the chunk entities changed and `interval` has passed since the last walk.
 fn should_walk(
@@ -73,6 +78,18 @@ impl ChunkSight {
     /// The connectivity of chunk `pos`, if known.
     pub fn get(&self, pos: ChunkPos) -> Option<FaceConnectivity> {
         self.faces.get(&pos).copied()
+    }
+
+    /// Whether the land around a player in chunk `center` is in the scene: its chunk and the 26
+    /// around it, each with its mesh or found to need none (an entry here says exactly that), or
+    /// outside the world. At a view distance of `view` chunks under
+    /// [`NEIGHBOURS_DRAWN_FROM`], the chunks beside it never get a mesh: its column alone.
+    pub fn is_drawn_around(&self, center: ChunkPos, view: u8) -> bool {
+        center
+            .neighbourhood()
+            .into_iter()
+            .filter(|pos| view >= NEIGHBOURS_DRAWN_FROM || (pos.x, pos.z) == (center.x, center.z))
+            .all(|pos| !pos.is_in_world() || self.faces.contains_key(&pos))
     }
 }
 

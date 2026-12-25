@@ -42,6 +42,7 @@ use game_voxel::{BlockId, BlockPos, ChunkRevision, SUB_BLOCK_UNITS};
 use lightyear::prelude::{Controlled, Link, LinkConditionerConfig, Predicted};
 
 use super::edits::Game;
+use crate::net::connection::ConnectionSettings;
 use crate::net::world_sync::ChunkRevisions;
 
 /// Netcode id of client 0, the one that walks and edits.
@@ -208,6 +209,11 @@ fn no_edit_is_lost_under_loss() {
         .with_fixed_loss(0.15);
 
     let mut game = Game::new();
+    // The budget of each edit is `MAX_STEPS`: the client does not give its answer up before.
+    game.clients[0].0.insert_resource(ConnectionSettings {
+        edit_answer_timeout_ms: 60_000,
+        ..ConnectionSettings::default()
+    });
     let stone = game.stone;
     for pos in TARGETS {
         for app in apps(&game) {

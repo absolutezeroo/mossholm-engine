@@ -53,6 +53,39 @@ fn slow_tick_settings_are_read_from_the_file_and_bounded() {
     );
 }
 
+/// What a failing system does to the server: from the file only, bounded; 0 is valid for both
+/// (never stop, log everything).
+#[test]
+fn failure_settings_are_read_from_the_file_and_bounded() {
+    use std::time::Duration;
+
+    let loaded = config(
+        Some("(failed_system_stop_ticks: 0, failed_system_log_interval_ms: 250)"),
+        &[],
+    );
+    assert_eq!(
+        loaded.failure_settings(),
+        crate::failures::FailureSettings {
+            stop_ticks: 0,
+            log_interval: Duration::from_millis(250),
+        }
+    );
+    for (text, field) in [
+        (
+            "(failed_system_stop_ticks: 108001)",
+            "failed_system_stop_ticks",
+        ),
+        (
+            "(failed_system_log_interval_ms: 3600001)",
+            "failed_system_log_interval_ms",
+        ),
+    ] {
+        let found = errors(Some(text), &[]);
+        assert_eq!(found.len(), 1, "{text}: {found:?}");
+        assert_eq!(found[0].0, field, "{text}");
+    }
+}
+
 /// The final save's budget (`shutdown::run`): file only, bounded, and the close reserve is
 /// always less than the whole timeout.
 #[test]

@@ -38,8 +38,9 @@ use std::collections::BTreeSet;
 /// ([`insert_default_role_flight`]) and whether its identities prove anything. No `LogPlugin`,
 /// no transport.
 pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mut App {
-    // ponytail: no error metric yet; add a counter with the metrics endpoint.
-    app.set_error_handler(bevy::ecs::error::error).add_plugins((
+    // First: what a plugin's own set-up does wrong is reported too.
+    crate::failures::install(app, config.failure_settings());
+    app.add_plugins((
         // The tick loop is `shutdown::run` (one update per `TICK_DURATION`, then the final
         // save): without the stock runner, a stray `app.run()` returns after one frame
         // instead of looping with no final save.
@@ -196,6 +197,9 @@ pub fn load_content(
         .id
         .clone();
     let wanted = game_content::pack_set(&manifests, &game);
+    for (pack, why) in game_content::packs_left_out(&manifests, &game) {
+        warn!("the pack `{pack}` of the content folder is not loaded: {why}");
+    }
     let mut files = Vec::with_capacity(wanted.len());
     for (id, text) in ids.iter().zip(texts) {
         if !wanted.contains(id) {

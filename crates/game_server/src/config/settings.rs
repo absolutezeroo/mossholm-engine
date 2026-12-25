@@ -42,6 +42,10 @@ use crate::edit::{
     EDIT_BURST, EDIT_BURST_RANGE, EDIT_REFILL_TICKS, EDIT_REFILL_TICKS_RANGE, INTERACT_BURST,
     INTERACT_REFILL_TICKS, MAX_EDIT_REQUESTS_PER_FRAME,
 };
+use crate::failures::{
+    DEFAULT_FAILED_SYSTEM_LOG_INTERVAL_MS, DEFAULT_FAILED_SYSTEM_STOP_TICKS,
+    FAILED_SYSTEM_LOG_INTERVAL_MS_RANGE, FAILED_SYSTEM_STOP_TICKS_RANGE,
+};
 use crate::far::{
     DEFAULT_FAR_BUILD_THREADS, DEFAULT_FAR_BUILDS_PER_TICK, DEFAULT_FAR_EDIT_DELAY_MS,
     DEFAULT_FAR_MAX_BUILD_TASKS, DEFAULT_FAR_TILE_CACHE, DEFAULT_FAR_VIEW_RADIUS,
@@ -642,6 +646,16 @@ server_settings! {
                  ceiling).",
                 crate::edit::MAX_FLUID_BORDERS_PER_TICK
             );
+        /// Of the borders to look at, those between two generated chunks that may wait.
+        max_waiting_fluid_borders: usize = crate::edit::DEFAULT_MAX_WAITING_FLUID_BORDERS,
+            ceiling(1, crate::edit::MAX_WAITING_FLUID_BORDERS),
+            format!(
+                "Borders between two generated chunks that may wait to be looked at, in a world\n\
+                 whose content changed since it was made: past it one is looked at when one of its\n\
+                 chunks loads again. Those of a chunk somebody changed always wait their turn.\n\
+                 Range: 1 to {} (code ceiling).",
+                crate::edit::MAX_WAITING_FLUID_BORDERS
+            );
         /// Scheduled block changes made or judged per tick (ADR 0052).
         scheduled_changes_per_tick: usize = crate::edit::DEFAULT_SCHEDULED_CHANGES_PER_TICK,
             ceiling(1, crate::edit::MAX_SCHEDULED_CHANGES_PER_TICK),
@@ -911,6 +925,25 @@ server_settings! {
                 SLOW_TICK_LOG_INTERVAL_MS_RANGE.start(),
                 SLOW_TICK_LOG_INTERVAL_MS_RANGE.end()
             );
+        /// Ticks in a row a system may fail in before the server stops (`failures.rs`).
+        failed_system_stop_ticks: u32 = DEFAULT_FAILED_SYSTEM_STOP_TICKS,
+            range(FAILED_SYSTEM_STOP_TICKS_RANGE),
+            format!(
+                "A part of the server that fails at every tick (a bug) for this many ticks in a\n\
+                 row (30 per second) stops the server: it saves the world, then ends with an\n\
+                 error code. 0 never stops it. Range: {} to {}.",
+                FAILED_SYSTEM_STOP_TICKS_RANGE.start(),
+                FAILED_SYSTEM_STOP_TICKS_RANGE.end()
+            );
+        /// At most one line per failing system per this many ms; 0 logs every failure.
+        failed_system_log_interval_ms: u32 = DEFAULT_FAILED_SYSTEM_LOG_INTERVAL_MS,
+            range(FAILED_SYSTEM_LOG_INTERVAL_MS_RANGE),
+            format!(
+                "At most one error line per this many milliseconds for each part that fails (the\n\
+                 next one says how many were not logged). 0 logs every failure. Range: {} to {}.",
+                FAILED_SYSTEM_LOG_INTERVAL_MS_RANGE.start(),
+                FAILED_SYSTEM_LOG_INTERVAL_MS_RANGE.end()
+            );
         /// A JSON Lines file the dedicated server appends its metrics to; empty: none
         /// (`metrics/file.rs`, ADR 0030 step LT-2a).
         metrics_file: String = String::new(), none,
@@ -952,7 +985,7 @@ server_settings! {
         max_lan_guests: u32 = DEFAULT_MAX_LAN_GUESTS,
             range(MAX_LAN_GUESTS_RANGE),
             format!(
-                "Single player only: how many guests the world can take besides its host once
+                "Single player only: how many guests the world can take besides its host once\n\
                  opened to the local network (fixed when the world starts). Range: {} to {}.",
                 MAX_LAN_GUESTS_RANGE.start(),
                 MAX_LAN_GUESTS_RANGE.end()

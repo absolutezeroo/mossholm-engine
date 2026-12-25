@@ -15,7 +15,7 @@ use std::net::Ipv4Addr;
 
 use serde::{Deserialize, Serialize};
 
-use super::{LanWireError, decode, encode};
+use super::{LanWireError, check_head, decode, encode};
 use crate::PROTOCOL_VERSION;
 
 /// The multicast group of announcements: in the IPv4 local scope (239.255.0.0/16, RFC 2365),
@@ -43,13 +43,6 @@ pub struct LanAnnouncement {
     pub port: u16,
     /// The world's display name: at most [`MAX_ANNOUNCED_NAME_CHARS`] characters, none hidden.
     pub name: String,
-}
-
-/// The two fields every version keeps first.
-#[derive(Deserialize)]
-struct Head {
-    magic: [u8; 4],
-    protocol_version: u32,
 }
 
 impl LanAnnouncement {
@@ -98,14 +91,7 @@ pub fn decode_announcement(bytes: &[u8]) -> Result<LanAnnouncement, LanWireError
             max: MAX_ANNOUNCEMENT_LEN,
         });
     }
-    let (head, _): (Head, _) = postcard::take_from_bytes(bytes)
-        .map_err(|error| LanWireError::Invalid(error.to_string()))?;
-    if head.magic != ANNOUNCEMENT_MAGIC {
-        return Err(LanWireError::WrongMagic);
-    }
-    if head.protocol_version != PROTOCOL_VERSION {
-        return Err(LanWireError::OtherVersion(head.protocol_version));
-    }
+    check_head(bytes, ANNOUNCEMENT_MAGIC)?;
     let announcement: LanAnnouncement = decode(bytes, MAX_ANNOUNCEMENT_LEN)?;
     if announcement.port == 0 {
         return Err(LanWireError::Invalid("port 0".to_owned()));
