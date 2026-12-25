@@ -1,13 +1,14 @@
 //! What the other players see of one besides its movement (ADR 0074): where it looks
-//! ([`PlayerGaze`]) and what it does ([`PlayerAction`]). Set by the server only, from the inputs
+//! ([`PlayerGaze`]), what it holds ([`PlayerHand`]) and what it does ([`PlayerAction`]). Set by the server only, from the inputs
 //! and the intents it accepted; replicated, not predicted, and read by no rule.
 //!
 //! An action is a state, never an event: which one, since when, and a count of the blocks gone. A
 //! client that missed updates, or sees the player only from now on, has it right at the next one.
 
 use bevy::prelude::*;
-use game_protocol::MoveInput;
+use game_protocol::{ItemTypeId, MoveInput};
 use game_sim::{TICK_HZ, Tick};
+
 use serde::{Deserialize, Serialize};
 
 /// Where a player looks, in two bytes on the wire: the others only draw a head turned that way.
@@ -40,6 +41,17 @@ pub struct PlayerAction {
     pub act: Act,
     /// The blocks it broke so far, wrapping: a change is a break, those that take no time included.
     pub broken: u8,
+    /// The blocks it placed or used so far, wrapping: a change is one more.
+    pub used: u8,
+}
+
+/// What a player holds, for the others to draw.
+///
+/// Wire format: postcard.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub struct PlayerHand {
+    /// An item of the world's, or nothing.
+    pub item: Option<ItemTypeId>,
 }
 
 /// What a player is busy with. Wire format: variants are added **at the end** only.

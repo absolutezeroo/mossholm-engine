@@ -35,3 +35,4 @@ components:
   5: game_sim::physics::body::BodyState
   6: game_net::seen::PlayerGaze
   7: game_net::seen::PlayerAction
+  8: game_net::seen::PlayerHand

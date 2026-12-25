@@ -14,7 +14,7 @@ In dependency order: each crate depends only on crates above it.
 |---|---|---|
 | [`game_voxel`](#game_voxel) | — | Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`), `BlockId`, paletted chunk storage, meshing, ambient occlusion and the block raycast. |
 | [`xtask`](#xtask) | — | Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`). |
-| [`game_content`](#game_content) | `game_voxel` | Content packs: the base game and mods are directories of RON files (`pack.ron`, one `blocks/<name>.ron` per block), loaded by the same code into a `game_voxel::BlockRegistry`, plus the world generator's settings (`worldgen.ron`, `WorldgenSettings`) and the player characters (`characters/<name>.ron`, the blocky format of ADR 0043, `SkinsDef`), the settings and keys a pack adds to the player's options (`client_settings.ron`, `client_actions.ron`, `load_client_settings`), the clips its characters play (`assets/animations/<name>.ron`, `load_animations`, ADR 0074), the words of its language files (`assets/lang/<code>.ron`, `parse_languages`), and the client-side block appearances (`assets/blocks/<name>.ron`, `load_engine_appearances`, ADR 0022). |
+| [`game_content`](#game_content) | `game_voxel` | Content packs: the base game and mods are directories of RON files (`pack.ron`, one `blocks/<name>.ron` per block), loaded by the same code into a `game_voxel::BlockRegistry`, plus the world generator's settings (`worldgen.ron`, `WorldgenSettings`) and the player characters (`characters/<name>.ron`, the blocky format of ADR 0043, `SkinsDef`), the settings and keys a pack adds to the player's options (`client_settings.ron`, `client_actions.ron`, `load_client_settings`), the clips its characters play (`assets/animations/<name>.ron`, `load_animations`, ADR 0074), what its items look like in the hand (`assets/items/<name>.ron`, `load_item_looks`, ADR 0023), the words of its language files (`assets/lang/<code>.ron`, `parse_languages`), and the client-side block appearances (`assets/blocks/<name>.ron`, `load_engine_appearances`, ADR 0022). |
 | [`game_protocol`](#game_protocol) | `game_voxel` | Client <-> server network protocol: message types and versioning. |
 | [`game_persistence`](#game_persistence) | `game_protocol`, `game_voxel` | Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`, ADR 0006 and its amendments), served by a writer thread the tick talks to only through bounded queues (ADR 0024, INV-09). |
 | [`game_sim`](#game_sim) | `game_content`, `game_protocol`, `game_voxel` | Deterministic simulation shared by the server (authority) and the client (prediction). |
@@ -32,7 +32,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`(crate root)`** `crates/game_voxel/src/lib.rs`
 - **`appearance`** `crates/game_voxel/src/appearance.rs`: What each `BlockId` *looks like* to the mesher: one texture array layer and shading flags per face (ADR 0022).
   - uses: `chunk::storage`, `mesher`, `shape`, `spatial::coords`, `spatial::raycast`, `tiles`
-  - used by: `appearance::moving`, `appearance::offset`, `mesher::boxes`, `mesher::fluid`, `mesher::greedy`, `mesher::greedy::fluid`, `mesher::joins`, `mesher::mesh`, `mesher::moving`, `mesher::naive`, `mesher::surface`, `game_content::appearance` and 14 more
+  - used by: `appearance::moving`, `appearance::offset`, `mesher::boxes`, `mesher::fluid`, `mesher::greedy`, `mesher::greedy::fluid`, `mesher::joins`, `mesher::mesh`, `mesher::moving`, `mesher::naive`, `mesher::surface`, `game_content::appearance` and 15 more
 - **`appearance::moving`** `crates/game_voxel/src/appearance/moving.rs`: What moves of a block's look (ADR 0059): parts of it, each a few boxes, turned, slid and scaled as its state says and as time goes.
   - uses: `appearance`, `chunk::storage`, `shape`
   - used by: `game_content::appearance::moving`, `game_content::appearance::moving::check`, `game_content::appearance::moving::placed`, `game_client::terrain::chunks::build`, `game_client::terrain::fall`, `game_client::terrain::moving::passages`, `game_client::terrain::moving::pose`, `game_client::terrain::moving::quads`, `game_client::terrain::moving::table`, `game_client::terrain::vertex::part`
@@ -60,7 +60,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `game_server::world::missing_content::removal`
 - **`chunk::storage`** `crates/game_voxel/src/chunk/storage.rs`: Paletted chunk storage (ADR 0005).
   - uses: `spatial::coords`
-  - used by: `appearance`, `appearance::moving`, `appearance::offset`, `cell`, `chunk::codec`, `chunk::compression`, `chunk::connectivity`, `chunk::removal`, `chunk::supports`, `far`, `fluid::layer`, `light::sky` and 124 more
+  - used by: `appearance`, `appearance::moving`, `appearance::offset`, `cell`, `chunk::codec`, `chunk::compression`, `chunk::connectivity`, `chunk::removal`, `chunk::supports`, `far`, `fluid::layer`, `light::sky` and 125 more
 - **`chunk::supports`** `crates/game_voxel/src/chunk/supports.rs`: The support checks a chunk owes (ADR 0038): which of its cells need a support, judged against what the chunk itself holds, and which wait for a neighbour across one of its faces.
   - uses: `cell`, `chunk::storage`, `registry`, `spatial::coords`, `spatial::raycast`
   - used by: `game_server::edit::falls`, `game_server::edit::pushes`, `game_server::edit::updates`, `game_server::edit::updates::chunks`, `game_server::world::acquire::saved_blocks`, `game_server::world::check`
@@ -75,7 +75,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`interact`** `crates/game_voxel/src/interact.rs`: What a press on a block does to its state (ADR 0041, amendment of 2026-12-22, the `interact` component): one property goes from each of its values to the one named, or stays.
   - used by: `registry::behaviour`, `registry::state`, `registry::state::entry`, `game_content::blocks::components::interact`, `game_content::content_hash`, `game_content::snapshot::decode`
 - **`item`** `crates/game_voxel/src/item.rs`: An item type's number (ADR 0023): here beside the block ids because the protocol will name it, and the protocol depends on this crate alone.
-  - used by: `game_content::items`, `game_protocol::edit`, `game_protocol::ui`, `game_client::player::control::editing`, `game_client::player::control::mining`, `game_server::commands::give`, `game_server::edit::held`, `game_server::inventory::system`
+  - used by: `game_content::items`, `game_protocol::edit`, `game_protocol::ui`, `game_net::seen`, `game_client::character::animation`, `game_client::character::held`, `game_client::net::hand`, `game_client::net::players::smoothing`, `game_client::player::control::editing`, `game_client::player::control::hand`, `game_client::player::control::mining`, `game_server::commands::give` and 3 more
 - **`light`** `crates/game_voxel/src/light.rs`: Light (ADR 0042): what a block state emits, and the light of a region of cells (`region.rs`).
   - used by: `light::hood`, `light::region`, `light::world`, `light::world::window`, `mesher`, `mesher::surface`, `registry::behaviour`, `registry::state`, `registry::state::entry`, `game_content::blocks::components::check`, `game_content::blocks::components::light`, `game_content::describe` and 7 more
 - **`light::hood`** `crates/game_voxel/src/light/hood.rs`: The light around a chunk, as its mesh reads it (`LightHood`).
@@ -97,7 +97,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - uses: `light`, `light::region`, `light::world`, `light::world::cells`, `spatial::coords`, `spatial::raycast`
 - **`mesher`** `crates/game_voxel/src/mesher.rs`: Chunk meshers, with 0fps per-vertex ambient occlusion and per-face texture coordinates (ADR 0022).
   - uses: `cell`, `chunk::storage`, `light`, `light::hood`, `light::region`, `light::world::cells`, `mesher::fluid`, `registry`, `shape`, `spatial::coords`, `spatial::raycast`
-  - used by: `appearance`, `mesher::boxes`, `mesher::cost`, `mesher::fluid`, `mesher::fluid::slope`, `mesher::greedy`, `mesher::joins`, `mesher::moving`, `mesher::naive`, `mesher::surface`, `game_client::terrain::chunks`, `game_client::terrain::chunks::build` and 4 more
+  - used by: `appearance`, `mesher::boxes`, `mesher::cost`, `mesher::fluid`, `mesher::fluid::slope`, `mesher::greedy`, `mesher::joins`, `mesher::moving`, `mesher::naive`, `mesher::surface`, `game_client::character::held::shape`, `game_client::terrain::chunks` and 5 more
 - **`mesher::boxes`** `crates/game_voxel/src/mesher/boxes.rs`: Draws the blocks that are not whole cells: the faces of the boxes of their selection shape, those a neighbour or the branch itself hides left out.
   - uses: `appearance`, `appearance::offset`, `chunk::storage`, `mesher`, `mesher::joins`, `mesher::mesh`, `registry`, `shape`, `spatial::raycast`
   - used by: `mesher::cost`, `mesher::fluid`, `mesher::greedy`, `mesher::naive`
@@ -141,7 +141,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `registry::behaviour`, `registry::state`, `registry::state::entry`, `game_content::blocks::components::motion`, `game_content::content_hash`, `game_content::describe`, `game_content::snapshot::decode`, `game_sim::physics::derive`, `game_sim::physics::feels`, `game_sim::physics::motion`, `game_sim::physics::player`, `game_sim::physics::swim`
 - **`registry`** `crates/game_voxel/src/registry.rs`: Block registry: what each `BlockId` *is*, loaded from content packs instead of hard-coded (report "Modular content and voxel mods", ADR 0009).
   - uses: `chunk::storage`, `fluid`, `registry::state::entry`, `spatial::raycast`
-  - used by: `appearance::offset`, `cell`, `chunk::connectivity`, `chunk::supports`, `fluid::layer`, `light::sky`, `light::world`, `light::world::cells`, `mesher`, `mesher::boxes`, `mesher::cost`, `mesher::fluid` and 158 more
+  - used by: `appearance::offset`, `cell`, `chunk::connectivity`, `chunk::supports`, `fluid::layer`, `light::sky`, `light::world`, `light::world::cells`, `mesher`, `mesher::boxes`, `mesher::cost`, `mesher::fluid` and 160 more
 - **`registry::behaviour`** `crates/game_voxel/src/registry/behaviour.rs`: What a block does in the world, read by its state: its light, how it moves a body, its fluid, what a press or its removal makes of it.
   - uses: `cell`, `chunk::storage`, `fluid`, `interact`, `light`, `mining`, `motion`, `registry`, `registry::state`, `spatial::raycast`, `surface`
 - **`registry::build`** `crates/game_voxel/src/registry/build.rs`: Builds a registry from its definitions, its types and its tags, or says why it cannot.
@@ -176,7 +176,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `shape`, `game_content::bodies`, `game_content::bodies::units`, `game_persistence::player`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::edit::writes`, `game_sim::physics::body`, `game_sim::physics::collision`, `game_sim::physics::derive`, `game_sim::physics::edge`, `game_sim::physics::motion` and 26 more
 - **`spatial::raycast`** `crates/game_voxel/src/spatial/raycast.rs`: Voxel raycast (Amanatides & Woo DDA), modeled on fenomas/fast-voxel-raycast.
   - uses: `shape`, `spatial::coords`
-  - used by: `appearance`, `cell`, `chunk::connectivity`, `chunk::supports`, `light::region`, `light::sky`, `light::world`, `light::world::window`, `mesher`, `mesher::boxes`, `mesher::cost`, `mesher::fluid` and 67 more
+  - used by: `appearance`, `cell`, `chunk::connectivity`, `chunk::supports`, `light::region`, `light::sky`, `light::world`, `light::world::window`, `mesher`, `mesher::boxes`, `mesher::cost`, `mesher::fluid` and 68 more
 - **`surface`** `crates/game_voxel/src/surface.rs`: Movement surfaces and climbing (ADR 0051): how a block state moves a body that walks, jumps or lands on it, or climbs it, as a pack writes it.
   - used by: `registry::behaviour`, `registry::state`, `registry::state::entry`, `game_content::blocks::components::surface`, `game_content::describe`, `game_content::snapshot::decode`, `game_sim::physics::derive`, `game_sim::physics::feels`, `game_sim::physics::player`, `game_sim::physics::surface`, `game_sim::physics::swim`
 - **`tiles`** `crates/game_voxel/src/tiles.rs`: Connected textures (ADR 0022 stage C): which tile of its texture a face shows, from which of the eight cells around it, in its plane, join it.
@@ -332,12 +332,12 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 
 ## game_content
 
-Content packs: the base game and mods are directories of RON files (`pack.ron`, one `blocks/<name>.ron` per block), loaded by the same code into a `game_voxel::BlockRegistry`, plus the world generator's settings (`worldgen.ron`, `WorldgenSettings`) and the player characters (`characters/<name>.ron`, the blocky format of ADR 0043, `SkinsDef`), the settings and keys a pack adds to the player's options (`client_settings.ron`, `client_actions.ron`, `load_client_settings`), the clips its characters play (`assets/animations/<name>.ron`, `load_animations`, ADR 0074), the words of its language files (`assets/lang/<code>.ron`, `parse_languages`), and the client-side block appearances (`assets/blocks/<name>.ron`, `load_engine_appearances`, ADR 0022).
+Content packs: the base game and mods are directories of RON files (`pack.ron`, one `blocks/<name>.ron` per block), loaded by the same code into a `game_voxel::BlockRegistry`, plus the world generator's settings (`worldgen.ron`, `WorldgenSettings`) and the player characters (`characters/<name>.ron`, the blocky format of ADR 0043, `SkinsDef`), the settings and keys a pack adds to the player's options (`client_settings.ron`, `client_actions.ron`, `load_client_settings`), the clips its characters play (`assets/animations/<name>.ron`, `load_animations`, ADR 0074), what its items look like in the hand (`assets/items/<name>.ron`, `load_item_looks`, ADR 0023), the words of its language files (`assets/lang/<code>.ron`, `parse_languages`), and the client-side block appearances (`assets/blocks/<name>.ron`, `load_engine_appearances`, ADR 0022).
 
 - **`(crate root)`** `crates/game_content/src/lib.rs`
   - uses: `game_voxel::registry`
-  - used by: `animations::load`, `appearance`, `appearance::check`, `appearance::entry`, `appearance::files`, `appearance::layers`, `appearance::moving::check`, `appearance::pack`, `appearance::states`, `blocks`, `blocks::components::becomes`, `blocks::components::check` and 52 more
-- **`animations`** `crates/game_content/src/animations.rs`: Which clip a character plays for each of its movements, and for what it mines with (ADR 0074), read from packs.
+  - used by: `animations::load`, `appearance`, `appearance::check`, `appearance::entry`, `appearance::files`, `appearance::layers`, `appearance::moving::check`, `appearance::pack`, `appearance::states`, `blocks`, `blocks::components::becomes`, `blocks::components::check` and 53 more
+- **`animations`** `crates/game_content/src/animations.rs`: Which clip a character plays for each of its movements, and for what it does with an item in hand (ADR 0074), read from packs.
   - uses: `items`, `pack`
   - used by: `animations::load`, `game_client::character::animation`, `game_client::character::animation::fades`, `game_client::character::animation::slots`, `game_client::content`
 - **`animations::load`** `crates/game_content/src/animations/load.rs`: Reads and checks the animations of a set of packs, every error collected.
@@ -527,9 +527,12 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `report::text`, `report::types`, `game_client::debug::inspector`, `game_client::debug::remote::status`
 - **`families`** `crates/game_content/src/families.rs`: Block families generated offline (`reports/Generated block families.md`, the owner's choices of 2026-12-19): one family file describes materials and shapes, and `expand` writes, for each member a family lists, the ordinary block file and appearance file an author would write by hand.
   - uses: `game_voxel::registry`, `(crate root)`, `pack`
+- **`item_looks`** `crates/game_content/src/item_looks.rs`: What an item looks like in the hand (ADR 0023), read from packs.
+  - uses: `(crate root)`, `items`, `pack`
+  - used by: `game_client::character::held`, `game_client::content`
 - **`items`** `crates/game_content/src/items.rs`: Item types (ADR 0023), as data.
   - uses: `game_voxel::item`, `game_voxel::mining`, `game_voxel::registry`
-  - used by: `animations`, `blocks::packs`, `content_hash`, `items::load`, `report`, `snapshot`, `snapshot::decode`, `game_sim::world`, `game_client::character::animation::slots`, `game_server::commands::give`, `game_server::inventory::actions`, `game_server::inventory::sync` and 3 more
+  - used by: `animations`, `blocks::packs`, `content_hash`, `item_looks`, `items::load`, `report`, `snapshot`, `snapshot::decode`, `game_sim::world`, `game_client::character::animation`, `game_client::character::animation::slots`, `game_server::commands::give` and 5 more
 - **`items::load`** `crates/game_content/src/items/load.rs`: Reads the item files of a set of packs and makes the block items, every error collected.
   - uses: `game_voxel::mining`, `game_voxel::registry`, `(crate root)`, `blocks`, `items`, `pack`
   - used by: `blocks::packs`
@@ -548,7 +551,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `game_server::startup`, `game_server::world::check`, `game_server::world::missing_content`, `game_server::world::missing_content::backup`, `game_server::world::missing_content::error`, `game_server::world::missing_content::removal`, `game_server::world::new_land`, `game_server::world::spawn_repair`, `game_server (bin)`, `game::integrated`, `game::solo`
 - **`pack`** `crates/game_content/src/pack.rs`: `pack.ron`: what a pack is, which version, and what it needs.
   - uses: `game_voxel::registry`, `(crate root)`
-  - used by: `animations`, `animations::load`, `appearance`, `blocks`, `blocks::components::check`, `blocks::idle`, `blocks::packs`, `blocks::packs::choice`, `blocks::positions`, `blocks::tags`, `blocks::validate`, `bodies::load` and 16 more
+  - used by: `animations`, `animations::load`, `appearance`, `blocks`, `blocks::components::check`, `blocks::idle`, `blocks::packs`, `blocks::packs::choice`, `blocks::positions`, `blocks::tags`, `blocks::validate`, `bodies::load` and 17 more
 - **`program`** `crates/game_content/src/program.rs`: Which build of the program this is: what the title shows, the first line of every log, and what a backup or a measure is signed with.
   - used by: `game_bots::runner`, `game_client::menu::title`, `game_client (bin)`, `game_server::metrics::file`, `game_server::world::missing_content::backup`, `game_server (bin)`, `game`
 - **`report`** `crates/game_content/src/report.rs`: The content report: what a loaded pack costs against the format's caps, per block type, in a canonical text that diffs well, and what changed since an earlier report (`compare.rs`).
@@ -674,7 +677,7 @@ Client <-> server network protocol: message types and versioning.
   - used by: `game_client::console::text`, `game_server::commands::console`
 - **`edit`** `crates/game_protocol/src/edit.rs`: Block edits: the client's intent (client -> server, reliable ordered intent channel) and the server's answer (`WorldToClient::EditAck`, `WorldToClient::BlockChanged`).
   - uses: `game_voxel::chunk::storage`, `game_voxel::item`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `appearance`, `command`, `ui`
-  - used by: `world`, `game_sim::edit::resolve`, `game_sim::placement`, `game_net::protocol`, `game_bots::behaviour`, `game_bots::behaviour::act`, `game_bots::behaviour::builder`, `game_bots::behaviour::intents`, `game_bots::behaviour::script`, `game_bots::behaviour::settler`, `game_bots::bot`, `game_bots::session` and 25 more
+  - used by: `world`, `game_sim::edit::resolve`, `game_sim::placement`, `game_net::protocol`, `game_bots::behaviour`, `game_bots::behaviour::act`, `game_bots::behaviour::builder`, `game_bots::behaviour::intents`, `game_bots::behaviour::script`, `game_bots::behaviour::settler`, `game_bots::bot`, `game_bots::session` and 26 more
 - **`far`** `crates/game_protocol/src/far.rs`: The far view's messages (ADR 0046): server to client on the far channel, the surface tiles the server chose for the player's position, their removal, and the far view it granted.
   - uses: `game_voxel::far`
   - used by: `game_net::faults`, `game_net::protocol`, `game_bots::bot`, `game_bots::session`, `game_client::settings::sections`, `game_client::terrain::far`, `game_client::terrain::far::inbox`, `game_server::far`, `game_server::far::build`, `game_server::far::cache`, `game_server::far::stream`, `game_server::far::systems`
@@ -863,7 +866,7 @@ Deterministic simulation shared by the server (authority) and the client (predic
   - used by: `game_server::edit::timed`, `game_server::edit::timed::arrival`, `game_server::edit::timed::updates`
 - **`world`** `crates/game_sim/src/world.rs`: Voxel world as seen by the simulation.
   - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::items`
-  - used by: `edit`, `edit::resolve`, `edit::writes`, `physics::collision`, `physics::edge`, `physics::motion`, `physics::movement`, `physics::player`, `physics::surface`, `physics::swim`, `game_client::character`, `game_client::character::animation` and 65 more
+  - used by: `edit`, `edit::resolve`, `edit::writes`, `physics::collision`, `physics::edge`, `physics::motion`, `physics::movement`, `physics::player`, `physics::surface`, `physics::swim`, `game_client::character`, `game_client::character::animation` and 68 more
 
 ## game_worldgen
 
@@ -975,11 +978,11 @@ Networking glue shared by client and server: channels, messages, replicated comp
   - used by: `protocol`, `game_bots::behaviour`, `game_bots::bot`, `game_bots::session`, `game_client::player::control`, `game_server::config::settings`, `game_server::config::settings::limits`, `game_server::metrics::tick`, `game_server::session::join::steps`
 - **`protocol`** `crates/game_net/src/protocol.rs`: The shared protocol: channels, messages, replicated components and the input type, registered in a fixed order on both sides.
   - uses: `game_protocol`, `game_protocol::appearance`, `game_protocol::edit`, `game_protocol::far`, `game_protocol::pre_game`, `game_protocol::ui`, `game_protocol::world`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::player`, `input`, `seen`, `tick`
-  - used by: `(crate root)`, `unconfirmed`, `game_bots::behaviour`, `game_bots::bot`, `game_bots::session`, `game_client::character::looks`, `game_client::console`, `game_client::net::appearance`, `game_client::net::connection`, `game_client::net::far_view`, `game_client::net::pre_game`, `game_client::net::view_distance` and 18 more
+  - used by: `(crate root)`, `unconfirmed`, `game_bots::behaviour`, `game_bots::bot`, `game_bots::session`, `game_client::character::looks`, `game_client::console`, `game_client::net::appearance`, `game_client::net::connection`, `game_client::net::far_view`, `game_client::net::hand`, `game_client::net::pre_game` and 19 more
 - **`replication`** `crates/game_net/src/replication.rs`: The channels lightyear replicates on, found by their names: lightyear re-exports neither their types nor the map it keeps of them, and a dependency on its replication crate would be a second version to keep in step.
   - used by: `(crate root)`, `faults`, `unconfirmed`
-- **`seen`** `crates/game_net/src/seen.rs`: What the other players see of one besides its movement (ADR 0074): where it looks (`PlayerGaze`) and what it does (`PlayerAction`).
-  - uses: `game_protocol::input`, `game_sim`
+- **`seen`** `crates/game_net/src/seen.rs`: What the other players see of one besides its movement (ADR 0074): where it looks (`PlayerGaze`), what it holds (`PlayerHand`) and what it does (`PlayerAction`).
+  - uses: `game_voxel::item`, `game_protocol::input`, `game_sim`
   - used by: `protocol`, `game_client::net::players::smoothing`, `game_server::edit::mining`, `game_server::edit::systems`, `game_server::gaze`, `game_server::session::join::steps`
 - **`tick`** `crates/game_net/src/tick.rs`: lightyear's `LocalTimeline` is the only clock; `game_sim::Tick` is a copy of it.
   - uses: `game_sim`
@@ -1062,19 +1065,22 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
 - **`app_state`** `crates/game_client/src/app_state.rs`: The client's top-level state (ADR 0028): the title menu, a session with a server, or leaving one.
   - used by: `(crate root)`, `console`, `debug::remote::menu`, `menu`, `menu::loading`, `menu::multiplayer`, `menu::notices`, `menu::saving`, `net`, `net::connection`, `net::pre_game`, `player::camera` and 12 more
 - **`character`** `crates/game_client/src/character.rs`: Player characters (ADR 0043): the body shape's glb is spawned once per player through `WorldAssetRoot`, its meshes drawn by the one skin material every player shares, and its bones posed by our own layers of clips from its simulated motion (ADR 0074).
-  - uses: `game_sim::world`, `character::animation`, `character::assets`, `character::light`, `character::looks`, `character::material`, `character::reload`, `character::skin_material`, `character::spawn`, `content`, `schedule`
+  - uses: `game_sim::world`, `character::animation`, `character::assets`, `character::held`, `character::light`, `character::looks`, `character::material`, `character::reload`, `character::skin_material`, `character::spawn`, `content`, `schedule`
   - used by: `(crate root)`, `character::assets`, `character::looks`, `character::reload`, `character::spawn`
-- **`character::animation`** `crates/game_client/src/character/animation.rs`: Poses every character from its simulated motion (`SimVel`, `MoveState`, both replicated, so remote players animate like the local one) in layers of our own (ADR 0074): the bones at rest, the clip of what the body does, faded in over the last one (`fades`), the arm that mines (`swing`), then the torso and the head turned to the look (`stance`) and by the body's weight (`weight`).
-  - uses: `game_content::animations`, `game_protocol::input`, `game_sim`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::physics::surface`, `game_sim::physics::swim`, `game_sim::world`, `character::animation::clips`, `character::animation::fades`, `character::animation::stance`, `character::animation::swing`, `character::animation::weight`, `character::assets`, `character::spawn`, `net::players::smoothing`, `player::camera`, `player::control`, `player::control::mining`, `schedule`, `units`
+- **`character::animation`** `crates/game_client/src/character/animation.rs`: Poses every character from its simulated motion (`SimVel`, `MoveState`, both replicated, so remote players animate like the local one) in layers of our own (ADR 0074): the bones at rest, the clip of what the body does, faded in over the last one (`fades`), the arm that carries an item (`carry`), the arm that mines, places or uses (`swing`), then the torso and the head turned to the look (`stance`) and by the body's weight (`weight`).
+  - uses: `game_voxel::item`, `game_content::animations`, `game_content::items`, `game_protocol::input`, `game_sim`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::physics::surface`, `game_sim::physics::swim`, `game_sim::world`, `character::animation::carry`, `character::animation::clips`, `character::animation::fades`, `character::animation::slots`, `character::animation::stance`, `character::animation::swing`, `character::animation::weight`, `character::assets`, `character::spawn`, `net::players::smoothing`, `player::camera`, `player::control`, `player::control::hand`, `player::control::mining`, `schedule`, `units`
   - used by: `character`, `character::spawn`, `net::players`, `settings::layer`, `settings::sections`, `terrain::fall`
+- **`character::animation::carry`** `crates/game_client/src/character/animation/carry.rs`: How the item in hand is carried (ADR 0074's hold layer): a pose or a loop added to what the arms do, so that they still swing with the gait, and mine over it.
+  - uses: `character::animation::clips`, `character::animation::slots`
+  - used by: `character::animation`
 - **`character::animation::clips`** `crates/game_client/src/character/animation/clips.rs`: The clips of a character's model, read once into tables, and the pose they are laid in, one over another (ADR 0074).
-  - used by: `character::animation`, `character::animation::fades`, `character::animation::slots`, `character::animation::stance`, `character::animation::swing`, `character::animation::weight`
+  - used by: `character::animation`, `character::animation::carry`, `character::animation::fades`, `character::animation::slots`, `character::animation::stance`, `character::animation::swing`, `character::animation::weight`
 - **`character::animation::fades`** `crates/game_client/src/character/animation/fades.rs`: The clips of the whole body, each fading in over the one before (ADR 0074's locomotion layer).
   - uses: `game_content::animations`, `character::animation::clips`, `character::animation::slots`
   - used by: `character::animation`
 - **`character::animation::slots`** `crates/game_client/src/character/animation/slots.rs`: What a character plays in each slot (ADR 0074): the clips its packs name (`game_content::CharacterAnimations`), read for the bones of its model.
   - uses: `game_content::animations`, `game_content::items`, `character::animation::clips`, `character::animation::swing`
-  - used by: `character::animation::fades`, `character::assets`
+  - used by: `character::animation`, `character::animation::carry`, `character::animation::fades`, `character::assets`
 - **`character::animation::stance`** `crates/game_client/src/character/animation/stance.rs`: Where a character's hips, torso and head point (ADR 0074's look layer): the hips follow the movement, the torso and the head the look.
   - uses: `character::animation::clips`
   - used by: `character::animation`
@@ -1087,18 +1093,24 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
 - **`character::assets`** `crates/game_client/src/character/assets.rs`: Loads the player's body model through the asset server (its root is the content dir, see `main.rs`), then, once it is loaded, builds what each spawn reuses: the body scene, the tables of its clips, and the one material every player is drawn with (`super::skin_material`: the glTF's `StandardMaterial` extended with the skin layers, the ramps and the looks buffer, ADR 0043).
   - uses: `character`, `character::animation::slots`, `character::looks`, `character::skin`, `character::skin_material`, `character::spawn`, `schedule`, `shading`, `shading::held_light`, `shading::lighting`
   - used by: `character`, `character::animation`, `character::spawn`
+- **`character::held`** `crates/game_client/src/character/held.rs`: The item in each player's hand (ADR 0023, ADR 0074): a child of the bone that holds it (`item_r`), so that it follows every layer of the pose.
+  - uses: `game_voxel::item`, `game_content::item_looks`, `game_sim::world`, `character::held::shape`, `character::light`, `character::material`, `character::reload`, `character::spawn`, `content`, `net::players::smoothing`, `player::control`, `player::control::hand`, `schedule`, `shading::lighting`, `terrain::chunks`, `terrain::textures`
+  - used by: `character`, `character::reload`
+- **`character::held::shape`** `crates/game_client/src/character/held/shape.rs`: The meshes of the items made here: a picture given thickness, and a block as small as a hand holds it.
+  - uses: `game_voxel::appearance`, `game_voxel::chunk::storage`, `game_voxel::mesher`, `game_voxel::registry`, `game_voxel::spatial::raycast`, `content`, `terrain::textures`
+  - used by: `character::held`
 - **`character::light`** `crates/game_client/src/character/light.rs`: Characters lit by the terrain (ADR 0042): each `Character`'s meshes carry, in their `MeshTag`, the light of the cell at the character's eyes (`TerrainLight`), which `character.wesl` reads; with the local held light they light as the terrain does, dark in a cave, lit by a light-emitting block.
   - uses: `game_voxel::light`, `game_voxel::light::region`, `game_sim::physics::body`, `character::looks`, `character::spawn`, `coords`, `net::players::smoothing`, `terrain::light`, `units`
-  - used by: `character`
+  - used by: `character`, `character::held`
 - **`character::looks`** `crates/game_client/src/character/looks.rs`: Players' looks on this client (ADR 0043 and its amendment of 2026-12-21).
   - uses: `game_content::skins`, `game_content::skins::resolve`, `game_protocol::appearance`, `game_sim::appearance`, `game_net::protocol`, `character`, `character::skin`, `character::skin_material`, `character::spawn`, `net::appearance`, `schedule`, `settings::read`
   - used by: `character`, `character::assets`, `character::light`, `character::reload`, `character::skin_material`, `character::spawn`, `settings::layer`, `settings::sections`, `shading::lighting`
 - **`character::material`** `crates/game_client/src/character/material.rs`: The characters' material (pipeline of `reports/Optimized modular voxel characters.md`): Bevy's `StandardMaterial` as the glTF loader imports it (base colour texture with its NEAREST sampler, alpha mode, culling), extended with the shared shading's `ShadingLook` and lit by `character.wesl` through `shade_lit`, like the terrain (ADR 0044).
   - uses: `shading`, `shading::held_light`, `shading::lighting`
-  - used by: `character`, `shading::lighting`
-- **`character::reload`** `crates/game_client/src/character/reload.rs`: Reads the player characters again while the game runs, for who draws them: F3+A (`DebugAction::Characters`) takes the character's file, its skins, its model and the clips of the packs (`assets/animations/`) as they are on the disk now.
-  - uses: `character`, `character::looks`, `character::spawn`, `content`, `debug`, `schedule`, `screens`
-  - used by: `character`
+  - used by: `character`, `character::held`, `shading::lighting`
+- **`character::reload`** `crates/game_client/src/character/reload.rs`: Reads the player characters again while the game runs, for who draws them: F3+A (`DebugAction::Characters`) takes the character's file, its skins, its model and the clips of the packs (`assets/animations/`), and what their items look like (`assets/items/`), as they are on the disk now.
+  - uses: `character`, `character::held`, `character::looks`, `character::spawn`, `content`, `debug`, `schedule`, `screens`
+  - used by: `character`, `character::held`
 - **`character::skin`** `crates/game_client/src/character/skin.rs`: What the character shader reads to draw a look (ADR 0043 of `docs/specs/characters.md`): every skin layer of a body shape as one layer of an array, every ramp as one row of a ramp table, and each look as one row of words (its layers in draw order, then the ramp row of each player channel).
   - uses: `game_content::skins`, `game_content::skins::composite`, `game_content::skins::validate`
   - used by: `character::assets`, `character::looks`, `character::skin_material`
@@ -1107,7 +1119,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `character`, `character::assets`, `character::looks`, `character::spawn`, `shading::lighting`
 - **`character::spawn`** `crates/game_client/src/character/spawn.rs`: Gives each `Character` its model: a child entity spawning the skeleton glb (`WorldAssetRoot`, which also carries the facing rotation), then, when that instance is ready, the assembly: bones stored by name, what the loader left to play the clips taken off (ours are posed by `super::animation`), the body's meshes switched to the one skin material every player shares (`super::skin_material`, ADR 0043: a look is data behind the `MeshTag`, never a material or a mesh), and the character stood still.
   - uses: `character`, `character::animation`, `character::assets`, `character::looks`, `character::skin_material`, `schedule`
-  - used by: `character`, `character::animation`, `character::assets`, `character::light`, `character::looks`, `character::reload`, `net::players`
+  - used by: `character`, `character::animation`, `character::assets`, `character::held`, `character::light`, `character::looks`, `character::reload`, `net::players`
 - **`console`** `crates/game_client/src/console.rs`: The in-game command console, client side (ADR 0031): a one-line field to type a command, sent as `ClientIntent::Command` for the server to parse and check, and a log of the server's replies.
   - uses: `game_protocol::command`, `game_protocol::edit`, `game_net::protocol`, `app_state`, `console::complete`, `console::history`, `console::text`, `debug::chord`, `debug::free_camera`, `input`, `input::action`, `input::trigger`, `net::pre_game`, `player::camera`, `player::input_gate`, `schedule`, `session`, `texts`, `ui::theme`
   - used by: `(crate root)`, `input`, `menu::escape`, `menu::options`, `menu::options::keys`, `menu::pause`, `net::world_sync`, `player::control`, `player::control::flight`, `player::crosshair`, `player::input_gate`
@@ -1119,8 +1131,8 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_protocol::command`, `game_protocol::command::text`, `texts`
   - used by: `console`
 - **`content`** `crates/game_client/src/content.rs`: Loading the game content from disk.
-  - uses: `game_voxel::registry`, `game_content`, `game_content::animations`, `game_content::animations::load`, `game_content::appearance`, `game_content::blocks::packs`, `game_content::blocks::packs::choice`, `game_content::client_options`, `game_content::config::content_dir`, `game_content::lang`, `game_content::listing`, `game_content::pack`, `game_content::screens`, `game_content::screens::load`, `game_content::skins`, `game_content::skins::composite`, `game_content::skins::validate`, `game_content::texture_meta`, `settings::packs`, `terrain::look_files`, `terrain::textures`
-  - used by: `(crate root)`, `character`, `character::reload`, `screens::preview`, `settings`, `settings::disk`, `settings::top_level`, `texts`, `game_client (bin)`, `game`
+  - uses: `game_voxel::registry`, `game_content`, `game_content::animations`, `game_content::animations::load`, `game_content::appearance`, `game_content::blocks::packs`, `game_content::blocks::packs::choice`, `game_content::client_options`, `game_content::config::content_dir`, `game_content::item_looks`, `game_content::lang`, `game_content::listing`, `game_content::pack`, `game_content::screens`, `game_content::screens::load`, `game_content::skins`, `game_content::skins::composite`, `game_content::skins::validate`, `game_content::texture_meta`, `settings::packs`, `terrain::look_files`, `terrain::textures`
+  - used by: `(crate root)`, `character`, `character::held`, `character::held::shape`, `character::reload`, `screens::preview`, `settings`, `settings::disk`, `settings::top_level`, `texts`, `game_client (bin)`, `game`
 - **`coords`** `crates/game_client/src/coords.rs`: The grid's integer coordinates in Bevy's world space (`Vec3`, one unit = one block), for rendering, gizmos and aiming only: the simulation never reads them back.
   - uses: `game_voxel::far`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`
   - used by: `character::light`, `debug::views`, `net::players`, `net::players::smoothing`, `player::aim`, `player::control`, `player::correction`, `shading::fog`, `terrain::chunks`, `terrain::far::mask`, `terrain::far::tiles`
@@ -1262,11 +1274,11 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_content::program`, `(crate root)`, `menu`, `session`, `texts`, `ui::button`, `ui::theme`
   - used by: `menu`, `menu::create`, `menu::create::packs`, `menu::keep_display`, `menu::loading`, `menu::multiplayer`, `menu::notices`, `menu::options`, `menu::options::keys`, `menu::options::rows`, `menu::pause`, `menu::saving` and 2 more
 - **`net`** `crates/game_client/src/net.rs`: The client side of the network: the connection to the server, the world it pushes (chunks) and the player entities it replicates. game_sim runs on the client for prediction only, through game_net's bridges (`NetClientPlugin`).
-  - uses: `app_state`, `debug::edit_decisions`, `net::appearance`, `net::connection`, `net::edit_trace`, `net::edits`, `net::far_view`, `net::inventory`, `net::players`, `net::pre_game`, `net::silence`, `net::view_distance`, `net::world_sync`, `net::world_sync::inbox`, `session`
+  - uses: `app_state`, `debug::edit_decisions`, `net::appearance`, `net::connection`, `net::edit_trace`, `net::edits`, `net::far_view`, `net::hand`, `net::inventory`, `net::players`, `net::pre_game`, `net::silence`, `net::view_distance`, `net::world_sync`, `net::world_sync::inbox`, `session`
   - used by: `(crate root)`
 - **`net::appearance`** `crates/game_client/src/net/appearance.rs`: The look this player declares (ADR 0043 amendment of 2026-12-21): sent by names as `ClientIntent::SetAppearance` when its player appears (every connection: nothing is stored on the server) and whenever it changes.
   - uses: `game_protocol::appearance`, `game_protocol::edit`, `game_net::protocol`, `net::far_view`, `player::control`, `schedule`
-  - used by: `character::looks`, `net`
+  - used by: `character::looks`, `net`, `net::hand`
 - **`net::connection`** `crates/game_client/src/net/connection.rs`: Connecting to the server.
   - uses: `game_net::connection`, `game_net::protocol`, `app_state`, `schedule`, `session`, `texts`
   - used by: `menu::loading`, `menu::multiplayer`, `net`, `net::pre_game`, `net::silence`, `net::world_sync`, `settings::layer`, `settings::sections`, `game_client (bin)`, `game::integrated`
@@ -1282,6 +1294,9 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
 - **`net::far_view`** `crates/game_client/src/net/far_view.rs`: The far view request (ADR 0046): the client asks for `FarViewSettings::chunks` once connected and whenever that setting changes (`ClientIntent::SetFarView`); the server answers with the far view it grants (`FarToClient::FarView`, applied in order with the tiles by `terrain::far::inbox`) into `GrantedFarView`.
   - uses: `game_protocol::edit`, `game_net::protocol`, `net::view_distance`, `schedule`, `session`, `terrain::far`
   - used by: `debug::status`, `menu::options::rows`, `net`, `net::appearance`, `shading::fog`, `terrain::far::camera`, `terrain::far::inbox`
+- **`net::hand`** `crates/game_client/src/net/hand.rs`: What this client's player holds, said to the server for the others to see (`ClientIntent::Hold`, ADR 0074): when the player appears, and when it changes.
+  - uses: `game_voxel::item`, `game_protocol::edit`, `game_net::protocol`, `net::appearance`, `player::control`, `player::control::hand`, `schedule`
+  - used by: `net`
 - **`net::inventory`** `crates/game_client/src/net/inventory.rs`: The local player's inventory as the server last told it (ADR 0025): a copy, changed only by the server's messages.
   - uses: `game_protocol::ui`, `schedule`, `session`
   - used by: `debug::status`, `net`, `screens::slots`
@@ -1292,8 +1307,8 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_sim::physics::movement`, `character::animation`, `character::spawn`, `coords`, `net::players::smoothing`, `player::camera`, `player::control`, `schedule`, `session`
   - used by: `net`
 - **`net::players::smoothing`** `crates/game_client/src/net/players/smoothing.rs`: The other players drawn a little in the past, moving between the states received (`OtherPlayersSettings::delay_ms`, ADR 0003 amendment of 2026-12-25).
-  - uses: `game_voxel::spatial::fixed`, `game_sim`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_net::seen`, `coords`, `player::control`, `units`
-  - used by: `character::animation`, `character::light`, `net::players`, `settings::layer`, `settings::sections`
+  - uses: `game_voxel::item`, `game_voxel::spatial::fixed`, `game_sim`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_net::seen`, `coords`, `player::control`, `units`
+  - used by: `character::animation`, `character::held`, `character::light`, `net::players`, `settings::layer`, `settings::sections`
 - **`net::pre_game`** `crates/game_client/src/net/pre_game.rs`: The client's side of the pre-game handshake (ADR 0012, amendments of 2026-12-07 and 2026-12-12) and its phases (`ClientPhase`).
   - uses: `game_voxel::appearance`, `game_content::content_hash`, `game_content::snapshot`, `game_protocol::pre_game`, `game_sim::physics::body`, `game_sim::world`, `game_net::protocol`, `app_state`, `net::connection`, `player::control`, `schedule`, `session`, `terrain::chunks`, `terrain::look_files`, `texts`
   - used by: `console`, `debug::remote::menu`, `menu::loading`, `menu::pause`, `net`, `player::crosshair`, `screens::preview`, `screens::view`
@@ -1327,14 +1342,17 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
 - **`player::camera::eye`** `crates/game_client/src/player/camera/eye.rs`: The eye's smoothing over steps (ADR 0008 amendment of 2026-12-19): when the player steps onto a bottom half or follows the ground down a partial block, its feet move half a block within one tick; the eye lags behind and catches up at a fixed rate, as Quake's and Source's views do, so the view does not pop.
   - used by: `player::camera`
 - **`player::control`** `crates/game_client/src/player/control.rs`: Local player: actions (`crate::input`) + camera yaw sampled into the networked input at each tick, which game_net hands to `game_sim` (prediction) and sends to the server; drawn interpolated between ticks; block editing; the fly toggle (double tap of the jump, ADR 0026) and the fly speed level (mouse wheel while flying, ADR 0026 amendment of 2026-12-09).
-  - uses: `game_protocol::input`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::world`, `game_net::input`, `console`, `coords`, `input`, `input::action`, `player`, `player::camera`, `player::control::editing`, `player::control::flight`, `player::correction`, `player::input_gate`, `session`
-  - used by: `character::animation`, `debug::overlay`, `debug::status`, `debug::views`, `menu::loading`, `net::appearance`, `net::players`, `net::players::smoothing`, `net::pre_game`, `player`, `player::camera`, `player::control::editing` and 4 more
+  - uses: `game_protocol::input`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::world`, `game_net::input`, `console`, `coords`, `input`, `input::action`, `player`, `player::camera`, `player::control::editing`, `player::control::flight`, `player::control::hand`, `player::correction`, `player::input_gate`, `session`
+  - used by: `character::animation`, `character::held`, `debug::overlay`, `debug::status`, `debug::views`, `menu::loading`, `net::appearance`, `net::hand`, `net::players`, `net::players::smoothing`, `net::pre_game`, `player` and 6 more
 - **`player::control::editing`** `crates/game_client/src/player/control/editing.rs`: What is in hand, and the edits the mouse makes, predicted at once: a block that takes time is mined by holding the button (`mining`).
-  - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::item`, `game_voxel::registry`, `game_voxel::spatial::raycast`, `game_protocol::edit`, `game_sim`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::edit::trace`, `game_sim::mining`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::world`, `game_net::protocol`, `input`, `input::action`, `net::edit_trace`, `net::edits`, `net::world_sync`, `player::aim`, `player::camera`, `player::control`, `player::control::mining`, `terrain::light::worker`, `terrain::moving::passages`
-  - used by: `debug::status`, `player::control`, `shading::held_light`
+  - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::item`, `game_voxel::registry`, `game_voxel::spatial::raycast`, `game_protocol::edit`, `game_sim`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::edit::trace`, `game_sim::mining`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::world`, `game_net::protocol`, `input`, `input::action`, `net::edit_trace`, `net::edits`, `net::world_sync`, `player::aim`, `player::camera`, `player::control`, `player::control::hand`, `player::control::mining`, `terrain::light::worker`, `terrain::moving::passages`
+  - used by: `debug::status`, `player::control`, `player::control::hand`, `shading::held_light`
 - **`player::control::flight`** `crates/game_client/src/player/control/flight.rs`: Flying and passing through blocks: their toggles, and the speed level the wheel sets.
   - uses: `game_protocol::command`, `game_sim::physics::player`, `console`, `input`, `input::action`, `player::control`
   - used by: `debug::remote::fly`, `debug::status`, `player::camera`, `player::control`, `settings::layer`, `settings::sections`
+- **`player::control::hand`** `crates/game_client/src/player/control/hand.rs`: What this client's player holds, as an item: that of the slot picked, until the inventory rules the hand.
+  - uses: `game_voxel::item`, `game_voxel::registry`, `game_sim::world`, `player::control::editing`, `schedule`, `session`
+  - used by: `character::animation`, `character::held`, `net::hand`, `player::control`, `player::control::editing`
 - **`player::control::mining`** `crates/game_client/src/player/control/mining.rs`: Holding the break button on a block that takes time (ADR 0023): since when it is mined, and when it goes.
   - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::item`, `game_voxel::spatial::coords`, `game_sim`
   - used by: `character::animation`, `player::aim`, `player::control::editing`
@@ -1348,7 +1366,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `console`, `menu::loading`, `menu::pause`, `screens`
   - used by: `console`, `menu::options`, `menu::pause`, `player::aim`, `player::camera`, `player::control`, `player::crosshair`, `screens::preview`
 - **`schedule`** `crates/game_client/src/schedule.rs`: The stages of a client frame in `Update`, in order: every `Update` system of the client goes in one `ClientSet`, so the order between stages is written once, here: a system is ordered against what runs in another stage by its stage alone, never by naming that stage's systems.
-  - used by: `(crate root)`, `character`, `character::animation`, `character::assets`, `character::looks`, `character::reload`, `character::spawn`, `console`, `debug::diagnostics`, `debug::graph`, `debug::overlay`, `debug::views` and 39 more
+  - used by: `(crate root)`, `character`, `character::animation`, `character::assets`, `character::held`, `character::looks`, `character::reload`, `character::spawn`, `console`, `debug::diagnostics`, `debug::graph`, `debug::overlay` and 42 more
 - **`screens`** `crates/game_client/src/screens.rs`: Mod screens drawn on the client (ADR 0071, `docs/specs/screens.md`): a pack's look becomes `bevy_ui` nodes.
   - uses: `game_content::screens`, `schedule`, `screens::preview`, `screens::slots`, `screens::view`, `texts`
   - used by: `(crate root)`, `character::reload`, `menu::loading`, `menu::saving`, `player::input_gate`, `screens::preview`, `screens::slots`, `screens::view`, `texts`
@@ -1366,7 +1384,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `screens`, `screens::preview`, `screens::slots`
 - **`session`** `crates/game_client/src/session.rs`: The client's session lifecycle (ADR 0028): leaving a session, on request or when the connection is lost, and the reset that makes the next session start from exactly the state of a fresh app.
   - uses: `game_sim::world`, `app_state`, `schedule`, `texts`
-  - used by: `(crate root)`, `console`, `debug::remote::menu`, `lan`, `menu::loading`, `menu::multiplayer`, `menu::notices`, `menu::pause`, `menu::saving`, `menu::title`, `net`, `net::connection` and 20 more
+  - used by: `(crate root)`, `console`, `debug::remote::menu`, `lan`, `menu::loading`, `menu::multiplayer`, `menu::notices`, `menu::pause`, `menu::saving`, `menu::title`, `net`, `net::connection` and 21 more
 - **`settings`** `crates/game_client/src/settings.rs`: Client settings (ADR 0020, INV-22): `client.ron` in the user config folder < allowlisted `VOXEL_*` variables (no command-line flag yet), read once at start-up, never in the tick; written again in game through `SettingsStore` (ADR 0048).
   - uses: `game_content::config::check`, `game_content::config::error`, `game_content::config::origin`, `game_content::config::source`, `game_net::connection`, `content`, `settings::disk`, `settings::fields`, `settings::layer`, `settings::packs`, `settings::store`, `settings::top_level`, `texts`
   - used by: `settings::disk`, `settings::layer`, `settings::top_level`, `game_client (bin)`
@@ -1419,7 +1437,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `character::assets`, `character::material`, `shading`, `terrain::material`
 - **`shading::lighting`** `crates/game_client/src/shading/lighting.rs`: The shading shared by the terrain and the characters (ADR 0044): `lighting.wesl`, a WESL module every lit material shader imports (`import game_client::shading::lighting::{HeldLight, ShadingLook, shade_lit};`), so the ground and the characters are lit alike.
   - uses: `character::looks`, `character::material`, `character::skin_material`, `schedule`, `shading`, `terrain::chunks`, `terrain::far`, `terrain::material`
-  - used by: `character::assets`, `character::material`, `character::skin_material`, `shading`, `terrain::material`
+  - used by: `character::assets`, `character::held`, `character::material`, `character::skin_material`, `shading`, `terrain::material`
 - **`stop`** `crates/game_client/src/stop.rs`: Who turns the operating system's stop requests (Ctrl+C, a closed console) into `AppExit` (step S4b-8 of `reports/Chunk persistence S4b.md`).
   - uses: `schedule`
   - used by: `(crate root)`, `game_client (bin)`, `game`
@@ -1429,7 +1447,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `terrain::material`, `terrain::textures::array`
 - **`terrain::chunks`** `crates/game_client/src/terrain/chunks.rs`: Chunk meshes: one entity per non-empty chunk and render bucket (ADR 0022 stage D: opaque faces, and cutout faces of leaves; ADR 0047: translucent fluids), each bucket's entities sharing one material.
   - uses: `game_voxel::appearance`, `game_voxel::mesher`, `game_voxel::mesher::neighbourhood`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::appearance::pack`, `game_sim::world`, `app_state`, `coords`, `session`, `terrain::culling`, `terrain::fall::columns`, `terrain::light`, `terrain::material`, `terrain::meshing`, `terrain::meshing::queue`, `terrain::moving`, `terrain::moving::passages`, `terrain::sight`
-  - used by: `(crate root)`, `net::pre_game`, `net::world_sync`, `player::aim`, `player::camera`, `shading::fog`, `shading::lighting`, `terrain::chunks::build`, `terrain::culling`, `terrain::fall`, `terrain::far::meshing`, `terrain::light` and 3 more
+  - used by: `(crate root)`, `character::held`, `net::pre_game`, `net::world_sync`, `player::aim`, `player::camera`, `shading::fog`, `shading::lighting`, `terrain::chunks::build`, `terrain::culling`, `terrain::fall`, `terrain::far::meshing` and 4 more
 - **`terrain::chunks::build`** `crates/game_client/src/terrain/chunks/build.rs`: A chunk's mesh built from the world, and turned into Bevy's.
   - uses: `game_voxel::appearance`, `game_voxel::appearance::moving`, `game_voxel::chunk::connectivity`, `game_voxel::chunk::storage`, `game_voxel::light::hood`, `game_voxel::mesher`, `game_voxel::mesher::greedy`, `game_voxel::mesher::mesh`, `game_voxel::mesher::neighbourhood`, `game_voxel::registry`, `terrain::chunks`, `terrain::meshing::queue`, `terrain::moving::quads`, `terrain::vertex`
   - used by: `terrain::fall`, `terrain::far::meshing`, `terrain::meshing`
@@ -1518,7 +1536,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `(crate root)`, `terrain::meshing`
 - **`terrain::textures`** `crates/game_client/src/terrain/textures.rs`: The block texture array (ADR 0022): every block texture of the packs as one layer of a `texture_2d_array`, 32×32 sRGB, with a mip chain built here on the CPU (Bevy 0.20's GPU mip generator rejects `Rgba8UnormSrgb`).
   - uses: `game_content::appearance`, `game_content::appearance::layers`, `game_content::appearance::pack`, `game_content::appearance::playing`, `game_content::texture_meta`, `terrain::look_files`, `terrain::textures::mips`, `terrain::textures::strips`
-  - used by: `content`, `terrain::material`, `terrain::textures::array`, `terrain::textures::strips`
+  - used by: `character::held`, `character::held::shape`, `content`, `terrain::material`, `terrain::textures::array`, `terrain::textures::strips`
 - **`terrain::textures::array`** `crates/game_client/src/terrain/textures/array.rs`: What the graphics card gets: the `texture_2d_array` with every image and its mips, and the table of what each layer number shows (animations, tiles, glows, replays).
   - uses: `game_content::texture_meta`, `terrain::animation`, `terrain::textures`, `terrain::textures::mips`
 - **`terrain::textures::mips`** `crates/game_client/src/terrain/textures/mips.rs`: The smaller mips of a layer, made on the CPU in linear light: averaged as the layer's alpha asks (coverage, opacity or an overlay mask).
@@ -1822,11 +1840,11 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 - **`far::systems`** `crates/game_server/src/far/systems.rs`: The far view's systems (ADR 0046), in `Update` after `spawn_generation` (so after `stream_chunks`: tiles get what the full chunks left of each link's budget) and before `unload_idle_chunks`, off while stopping: `update_surface` (builds collected, stored rows read and written, dirty tiles bumped), `stream_tiles` (each link's tiles sent), then `spawn_tile_builds` (the tiles the streams wait for, nearest first).
   - uses: `game_voxel::far`, `game_protocol::far`, `game_sim`, `game_sim::physics::movement`, `game_net::protocol`, `far`, `far::build`, `far::stream`, `far::surface`, `shutdown`, `streaming::stream`, `streaming::stream::limits`, `world::database`, `world::limits`, `world::save`
   - used by: `far`
-- **`gaze`** `crates/game_server/src/gaze.rs`: Where each player looks, told to the players who see it (ADR 0074): its last input's yaw and pitch as a `PlayerGaze`, a few times a second, each player at its own tick so that a crowd is never sent at once.
-  - uses: `game_sim`, `game_sim::physics::movement`, `game_net::seen`
-  - used by: `(crate root)`, `config::settings`, `config::settings::limits`
+- **`gaze`** `crates/game_server/src/gaze.rs`: Where each player looks and what it holds, told to the players who see it (ADR 0074): its last input's yaw and pitch as a `PlayerGaze`, the item its client last said (`SaidHand`) as a `PlayerHand`, a few times a second, each player at its own tick so that a crowd is never sent at once.
+  - uses: `game_voxel::item`, `game_sim`, `game_sim::physics::movement`, `game_sim::world`, `game_net::seen`
+  - used by: `(crate root)`, `config::settings`, `config::settings::limits`, `intents`, `session::join::steps`
 - **`intents`** `crates/game_server/src/intents.rs`: The single reader of `ClientIntent` (INV-02): each connected client's intents of a frame, routed to their owner, at constant work per message.
-  - uses: `game_protocol::edit`, `game_sim`, `appearance`, `commands`, `commands::limiter`, `edit::held`, `edit::limiter`, `far::stream`, `inventory::requests`, `schedule`, `session::identity`, `session::join`, `session::pre_game`, `shutdown`, `streaming::stream`
+  - uses: `game_protocol::edit`, `game_sim`, `appearance`, `commands`, `commands::limiter`, `edit::held`, `edit::limiter`, `far::stream`, `gaze`, `inventory::requests`, `schedule`, `session::identity`, `session::join`, `session::pre_game`, `shutdown`, `streaming::stream`
   - used by: `(crate root)`, `config::settings`, `config::settings::limits`, `edit::systems`
 - **`inventory`** `crates/game_server/src/inventory.rs`: The server's inventories (ADR 0024): what each player holds, authoritative while the server runs and journaled in the tick that changed it.
   - uses: `game_protocol::item`, `game_persistence::item`, `edit::systems`, `inventory::ids`, `inventory::requests`, `inventory::sync`, `schedule`, `shutdown`, `streaming::stream::systems`, `world::save`
@@ -1922,7 +1940,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_sim`, `session::placement`, `session::pre_game`, `session::saves`
   - used by: `config::settings`, `config::settings::limits`, `far`, `session::abilities`, `session::placement`, `session::pre_game`, `session::saves`
 - **`session::join::steps`** `crates/game_server/src/session/join/steps.rs`: What one join does, step by step: admitted, its player loaded, created or rejoined, then spawned, or refused with its reason.
-  - uses: `game_protocol::input`, `game_protocol::player`, `game_persistence::error`, `game_persistence::permission`, `game_persistence::player`, `game_persistence::player::batch`, `game_persistence::writer::load::player`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_net::input`, `game_net::protocol`, `game_net::seen`, `appearance`, `commands`, `edit::limiter`, `inventory`, `session::abilities`, `session::join`, `session::placement`, `session::saves`, `streaming::stream`
+  - uses: `game_protocol::input`, `game_protocol::player`, `game_persistence::error`, `game_persistence::permission`, `game_persistence::player`, `game_persistence::player::batch`, `game_persistence::writer::load::player`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_net::input`, `game_net::protocol`, `game_net::seen`, `appearance`, `commands`, `edit::limiter`, `gaze`, `inventory`, `session::abilities`, `session::join`, `session::placement`, `session::saves`, `streaming::stream`
 - **`session::placement`** `crates/game_server/src/session/placement.rs`: Placement of a player that joins (step S4c-6 of `reports/Player persistence S4c.md`, decision 10): a returning one spawns at its saved feet, a new one at the spawn point, both marked `Placing`; once the cells it needs are loaded, `place_players` checks its box.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_voxel::spatial::raycast`, `game_sim`, `game_sim::physics::body`, `game_sim::physics::collision`, `game_sim::physics::movement`, `game_sim::world`, `session::join`, `session::join::limits`, `world::generation::progress`, `world::spawn`
   - used by: `commands`, `commands::body`, `config::settings`, `session`, `session::abilities`, `session::join::limits`, `session::join::steps`, `session::saves`

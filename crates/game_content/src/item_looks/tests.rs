@@ -1,0 +1,107 @@
+use super::*;
+use crate::parse_manifest;
+
+fn load(files: &[(&str, &str)]) -> Result<BTreeMap<String, ItemLook>, LoadError> {
+    let manifest = parse_manifest(r#"(id: "mod", version: "0.1.0", api_version: 1)"#).unwrap();
+    load_item_looks(&[ItemLookPack {
+        dir: "content/mod",
+        manifest: &manifest,
+        files,
+    }])
+}
+
+fn refusal(name: &str, src: &str) -> String {
+    match load(&[(name, src)]) {
+        Err(LoadError::Invalid(errors)) => match errors.as_slice() {
+            [error] => error.to_string(),
+            _ => panic!("{errors:#?}"),
+        },
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_look_is_a_model_a_picture_or_the_block_placed() {
+    let looks = load(&[
+        ("a.ron", r#"(model: "models/items/a.glb")"#),
+        (
+            "b.ron",
+            r#"(picture: "assets/b.png", hand: (turn: (0, 90, 0), size: 1.5))"#,
+        ),
+        ("c.ron", "(hand: (offset: (0, 0.1, 0)))"),
+    ])
+    .unwrap();
+    let drawn: Vec<_> = looks.values().map(|look| look.drawn.clone()).collect();
+    assert_eq!(
+        drawn,
+        [
+            ItemDrawn::Model("mod/models/items/a.glb".into()),
+            ItemDrawn::Picture("mod/assets/b.png".into()),
+            ItemDrawn::Block
+        ]
+    );
+    let hand = looks["mod:b"].hand;
+    assert_eq!((hand.turn, hand.size), (Some([0.0, 90.0, 0.0]), Some(1.5)));
+    assert_eq!(hand.offset, None);
+}
+
+#[test]
+fn each_rule_refuses_and_names_the_file() {
+    for (name, src, expected) in [
+        ("Digger.ron", "()", "Digger.ron"),
+        ("a.ron", r#"(model: "a.glb", picture: "a.png")"#, "not both"),
+        ("a.ron", r#"(model: "a.gltf")"#, "a.gltf"),
+        ("a.ron", r#"(model: "../a.glb")"#, "../a.glb"),
+        ("a.ron", r#"(picture: "/a.png")"#, "/a.png"),
+        ("a.ron", r#"(picture: "a.glb")"#, "a.glb"),
+        ("a.ron", "(hand: (turn: (0, 361, 0)))", "`turn`"),
+        ("a.ron", "(hand: (turn: (0, NaN, 0)))", "`turn`"),
+        ("a.ron", "(hand: (offset: (0, 0, -3)))", "`offset`"),
+        ("a.ron", "(hand: (size: 0))", "`size`"),
+        ("a.ron", "(hand: (size: inf))", "`size`"),
+        ("a.ron", "(colour: 3)", "colour"),
+    ] {
+        let said = refusal(name, src);
+        assert!(said.contains(expected), "{src}: {said}");
+        assert!(said.contains("content/mod/assets/items/"), "{src}: {said}");
+    }
+    let long = " ".repeat(MAX_ITEM_LOOK_FILE_BYTES + 1);
+    assert!(refusal("a.ron", &long).contains("at most"));
+}
+
+#[test]
+fn what_is_never_seen_is_told() {
+    let items = crate::test_support::shipped().items;
+    let (_, block) = (items.iter().find(|(_, item)| item.places.is_some())).unwrap();
+    let (_, tool) = (items.iter().find(|(_, item)| item.places.is_none())).unwrap();
+    let look = |drawn: ItemDrawn| ItemLook {
+        drawn,
+        hand: HandPlace::default(),
+        file: "f.ron".to_owned(),
+    };
+    let told = |looks: &[(&str, ItemDrawn)]| {
+        let looks = looks
+            .iter()
+            .map(|(name, drawn)| ((*name).to_owned(), look(drawn.clone())));
+        let mut told = check_item_looks(&looks.collect(), &items);
+        told.retain(|line| {
+            let (Ok(line) | Err(line)) = line;
+            line.contains(&tool.name) || line.contains(&block.name) || line.contains("mod:gone")
+        });
+        told
+    };
+    let picture = || ItemDrawn::Picture("mod/a.png".to_owned());
+    assert!(matches!(told(&[]).as_slice(), [Ok(line)] if line.contains(&tool.name)));
+    assert_eq!(
+        told(&[(&tool.name, picture()), (&block.name, ItemDrawn::Block)]),
+        []
+    );
+    assert!(matches!(
+        told(&[(&tool.name, ItemDrawn::Block)]).as_slice(),
+        [Err(_)]
+    ));
+    assert!(matches!(
+        told(&[(&tool.name, picture()), ("mod:gone", picture())]).as_slice(),
+        [Err(line)] if line.contains("mod:gone")
+    ));
+}

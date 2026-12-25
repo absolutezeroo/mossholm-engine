@@ -4,7 +4,8 @@
 //! (`characters/<name>.ron`, the blocky format of ADR 0043, [`SkinsDef`]),
 //! the settings and keys a pack adds to the player's options (`client_settings.ron`,
 //! `client_actions.ron`, [`load_client_settings`]), the clips its characters play
-//! (`assets/animations/<name>.ron`, [`load_animations`], ADR 0074), the words of its language files
+//! (`assets/animations/<name>.ron`, [`load_animations`], ADR 0074), what its items look like in the
+//! hand (`assets/items/<name>.ron`, [`load_item_looks`], ADR 0023), the words of its language files
 //! (`assets/lang/<code>.ron`, [`parse_languages`]),
 //! and the client-side block appearances
 //! (`assets/blocks/<name>.ron`, [`load_engine_appearances`], ADR 0022).
@@ -33,6 +34,7 @@ pub mod config;
 mod content_hash;
 mod describe;
 mod families;
+mod item_looks;
 mod items;
 mod lang;
 mod listing;
@@ -49,9 +51,9 @@ mod texture_meta;
 mod worldgen;
 
 pub use animations::{
-    AnimationPack, AnimationsFile, BodyClip, BodySlot, CharacterAnimations, Filled,
-    MAX_ANIMATIONS_FILE_BYTES, MAX_CLIP_FADE_MS, MAX_CLIP_MODEL_BYTES, MAX_CLIP_NAME_BYTES,
-    MAX_MINE_CLIPS, MineClip, MinedWith, STRIDE_RANGE, load_animations,
+    AnimationPack, AnimationsFile, BodyClip, BodySlot, CharacterAnimations, Filled, HoldClip,
+    InHand, MAX_ANIMATIONS_FILE_BYTES, MAX_CLIP_FADE_MS, MAX_CLIP_MODEL_BYTES, MAX_CLIP_NAME_BYTES,
+    MAX_HAND_CLIPS, STRIDE_RANGE, StrikeClip, load_animations,
 };
 pub use appearance::{
     AnimatedStates, AppearanceEntry, BlockAnimation, BlockGlow, Connect, ConnectWith, DrawnStates,
@@ -99,6 +101,10 @@ pub use describe::{FACE_NAMES, StateDescription, describe_state, flag_names, sup
 pub use families::{
     FamilyError, FamilyFile, GENERATED_MARKER, GeneratedFile, Material, Override, Shape, expand,
     materials_without_block, parse_family, unwritten_members,
+};
+pub use item_looks::{
+    HandPlace, ItemDrawn, ItemLook, ItemLookPack, MAX_ITEM_LOOK_FILE_BYTES, MAX_ITEM_MODEL_BYTES,
+    MAX_ITEM_PICTURE_SIDE, check_item_looks, load_item_looks,
 };
 pub use items::{
     DEFAULT_STACK, ItemError, ItemRegistry, ItemType, MAX_ITEM_FILE_BYTES, MAX_ITEM_TYPES,
@@ -433,6 +439,9 @@ pub enum ContentError {
     /// An animations file that cannot be (ADR 0074); `at` is the file as shown to the user.
     #[error("{at}: {message}")]
     CharacterAnimation { at: String, message: String },
+    /// An item look that cannot be (ADR 0023); `at` is the file as shown to the user.
+    #[error("{at}: {message}")]
+    ItemLook { at: String, message: String },
     /// A block's `mining` is out of its bounds (`game_voxel::Mining::is_valid`).
     #[error(
         "{file}: `mining` takes 1 to {max} `ticks` and a `wrong_tool` of 100 to 10000 percent; \
@@ -504,6 +513,14 @@ fn file_stem<'a>(file_name: &'a str, extension: &str) -> Option<&'a str> {
         .strip_suffix(extension)
         .and_then(|rest| rest.strip_suffix('.'))
         .filter(|stem| is_valid_pack_id(stem))
+}
+
+/// Whether `path` is a file of a pack with that `extension`, from the pack's folder: lower case and no
+/// `..`, so the same file on every system, inside the pack.
+fn is_pack_path(path: &str, extension: &str) -> bool {
+    (path.strip_suffix(extension))
+        .and_then(|rest| rest.strip_suffix('.'))
+        .is_some_and(|stem| stem.split('/').all(is_valid_pack_id))
 }
 
 /// `#rrggbb`, lowercase (one spelling per colour), as sRGB bytes.

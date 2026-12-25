@@ -17,7 +17,7 @@ use lightyear::prelude::{
 };
 
 use crate::input::{self, MoveAction, MoveInputSequence};
-use crate::seen::{PlayerAction, PlayerGaze};
+use crate::seen::{PlayerAction, PlayerGaze, PlayerHand};
 use crate::tick;
 
 /// "VOXM" in the high 32 bits, so a server of another netcode.io game never accepts us.
@@ -187,6 +187,10 @@ impl Plugin for ProtocolPlugin {
         //     for the others to draw, not predicted. Appended last so no existing id moves.
         app.component::<PlayerGaze>().replicate();
         app.component::<PlayerAction>().replicate();
+
+        // 13. What a player holds (protocol v25, ADR 0074), as 12. Appended last so no existing id
+        //     moves.
+        app.component::<PlayerHand>().replicate();
 
         app.add_plugins((tick::plugin, input::plugin));
     }

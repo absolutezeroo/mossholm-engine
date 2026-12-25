@@ -38,11 +38,13 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     edited one. In third person (ADR 0074): mine while walking; look around standing, then walk back and
     sideways; start, stop and turn; walk, sprint and sneak, the feet hold the ground; fall from high; climb
     a ladder; fly.
-14. **Items.** `/give` a tool; leave and come back. `I` opens the inventory, which shows what was given
-    (no click in it yet); `I` or Escape closes it, and `I` opens it again. A wooden tool is gone
-    from it after 60 blocks mined with it.
+14. **Items.** `/give` a tool; leave and come back. In third person: each tool, a block and a plant in
+    the hand, standing, walking and mining; place a block and see the arm go out. `I` opens the
+    inventory, which shows what was given (no click in it yet); `I` or Escape closes it, and `I`
+    opens it again. A wooden tool is gone from it after 60 blocks mined with it.
 15. **Two players.** Open to LAN and join from another machine: the other player's motion is smooth, its
     head follows where it looks, and its arm mines, stopping when the button is let go.
+    What it holds is in its hand, and its arm goes out when it places a block.
     F3+A in the game after a change in `assets/animations/`: the player is drawn anew.
 
 ## Stopping (5 minutes)

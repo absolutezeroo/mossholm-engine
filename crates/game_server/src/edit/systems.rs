@@ -111,7 +111,7 @@ impl Editors<'_, '_> {
 /// link's own player ([`Sessions::player_of_link`]), never a message field; what it may do comes
 /// from the link's rights (ADR 0041; unknown rights allow nothing).
 ///
-/// What a player mines, and each block it breaks, is put on it for the others to see
+/// What a player mines, and each block it breaks, places or uses, is put on it for the others to see
 /// ([`PlayerAction`], ADR 0074).
 pub(crate) fn apply_edit_requests(
     mut frame: ResMut<'_, FrameEdits>,
@@ -164,7 +164,8 @@ pub(crate) fn apply_edit_requests(
             let mut show = |act: Act, broke: bool| {
                 if let Some(action) = action.as_mut() {
                     let broken = action.broken.wrapping_add(u8::from(broke));
-                    action.set_if_neq(PlayerAction { act, broken });
+                    let used = action.used;
+                    action.set_if_neq(PlayerAction { act, broken, used });
                 }
             };
             let (seq, edit) = match request {
@@ -220,6 +221,10 @@ pub(crate) fn apply_edit_requests(
                 {
                     frame.used_tool(player, kind);
                 }
+            } else if applied.is_some()
+                && let Some(action) = action.as_mut()
+            {
+                action.used = action.used.wrapping_add(1);
             }
             // A break may bring a structure down with it (ADR 0045).
             if let (Some(applied), Some(rules)) = (applied, collapse_rules.as_deref_mut()) {

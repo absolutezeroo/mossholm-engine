@@ -16,6 +16,7 @@ use crate::edit::{
     EditLimiter, EditLimits, HeldEdit, HeldEdits, HeldRequest, MAX_EDIT_REQUESTS_PER_FRAME,
 };
 use crate::far::TileStream;
+use crate::gaze::SaidHand;
 use crate::inventory::{UiRequest, UiRequests};
 use crate::session::{Joining, LinkIdentity, LinkPhase, PreGameViolations, Sessions};
 use crate::streaming::ChunkStream;
@@ -97,7 +98,7 @@ pub(crate) fn read_intents(
     intent_limits: Res<'_, IntentLimits>,
     mut frame_commands: ResMut<'_, FrameCommands>,
     mut command_limiters: Query<'_, '_, &mut CommandLimiter>,
-    mut ui_requests: Query<'_, '_, &mut UiRequests>,
+    (mut ui_requests, mut hands): (Query<'_, '_, &mut UiRequests>, Query<'_, '_, &mut SaidHand>),
 ) {
     let max_requests = limits
         .max_requests_per_frame
@@ -228,6 +229,17 @@ pub(crate) fn read_intents(
                 ClientIntent::ScreenAction { session, action } => {
                     queue_ui(UiRequest::ScreenAction { session, action });
                 }
+                // Constant work: it takes the place of the last one, on the link's own player.
+                // `gaze::show_hands` reads it at the player's turn.
+                ClientIntent::Hold { item } => {
+                    let player = sessions.player_of_link(link, identity, |entity| {
+                        owners.get(entity).ok().map(|owner| owner.owner)
+                    });
+                    match player.and_then(|player| hands.get_mut(player).ok()) {
+                        Some(mut hand) => hand.0 = item,
+                        None => debug!(?link, "a hand without a player ignored"),
+                    }
+                }
                 ClientIntent::CloseScreen { session } => {
                     queue_ui(UiRequest::CloseScreen { session });
                 }
@@ -312,7 +324,7 @@ pub(crate) fn read_intents_without_player(
                     Some(tiles) => tiles.request(chunks),
                     None => dropped += 1,
                 },
-                // A look comes again: the client sends it when its player appears. No tile is
+                // A look and a hand come again: the client sends them when its player appears. No tile is
                 // in flight before the player exists.
                 ClientIntent::Slot(_)
                 | ClientIntent::OpenInventory
@@ -321,6 +333,7 @@ pub(crate) fn read_intents_without_player(
                 | ClientIntent::EditRequest { .. }
                 | ClientIntent::Mine { .. }
                 | ClientIntent::StopMining { .. }
+                | ClientIntent::Hold { .. }
                 | ClientIntent::ChunkAck { .. }
                 | ClientIntent::Command { .. }
                 | ClientIntent::SetAppearance(_)

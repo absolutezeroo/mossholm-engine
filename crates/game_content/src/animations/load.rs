@@ -5,11 +5,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use game_voxel::is_valid_name;
 
 use super::{
-    AnimationPack, AnimationsFile, BodySlot, CharacterAnimations, Filled,
-    MAX_ANIMATIONS_FILE_BYTES, MAX_CLIP_FADE_MS, MAX_CLIP_NAME_BYTES, MAX_MINE_CLIPS, MinedWith,
-    STRIDE_RANGE,
+    AnimationPack, AnimationsFile, BodySlot, CharacterAnimations, Filled, InHand,
+    MAX_ANIMATIONS_FILE_BYTES, MAX_CLIP_FADE_MS, MAX_CLIP_NAME_BYTES, MAX_HAND_CLIPS, STRIDE_RANGE,
 };
-use crate::{ContentError, LoadError, PackManifest, file_stem, pack_set, parse_ron_with};
+use crate::{
+    ContentError, LoadError, PackManifest, file_stem, is_pack_path, pack_set, parse_ron_with,
+};
 
 /// The clips of every character of `characters` (`pack:name`), which each have some, from the
 /// files of `packs`.
@@ -44,7 +45,9 @@ struct Entry<T> {
 #[derive(Default)]
 struct Slots {
     body: BTreeMap<BodySlot, Entry<super::BodyClip>>,
-    mine: BTreeMap<MinedWith, Entry<super::MineClip>>,
+    mine: BTreeMap<InHand, Entry<super::StrikeClip>>,
+    uses: BTreeMap<InHand, Entry<super::StrikeClip>>,
+    hold: BTreeMap<InHand, Entry<super::HoldClip>>,
 }
 
 struct Load<'a> {
@@ -142,29 +145,29 @@ impl Load<'_> {
             }
             fill(&mut slots.body, slot, clip, &at, source, &mut self.errors);
         }
-        for mut clip in read.mine {
-            let at = format!("{}: mine with {}", source.file, clip.with);
-            self.clip(&at, source.pack, &clip.clip, &mut clip.model);
-            // Not `<=`: a contact that is no number is refused too.
-            if !(clip.contact > 0.0 && clip.contact.is_finite()) {
-                let message = format!("a `contact` of {}, expected above 0", clip.contact);
-                self.error(&at, message);
-            }
-            if let MinedWith::Class(name) | MinedWith::Item(name) = &clip.with {
-                if is_valid_name(name) {
-                    self.within_reach(
-                        Source {
-                            file: &at,
-                            ..source
-                        },
-                        name,
-                    );
-                } else {
-                    self.error(&at, "expected `namespace:name`".to_owned());
+        for (what, entries, into) in [
+            ("mine", read.mine, &mut slots.mine),
+            ("use", read.uses, &mut slots.uses),
+        ] {
+            for mut clip in entries {
+                let at = format!("{}: {what} with {}", source.file, clip.with);
+                self.clip(&at, source.pack, &clip.clip, &mut clip.model);
+                // Not `<=`: a contact that is no number is refused too.
+                if !(clip.contact > 0.0 && clip.contact.is_finite()) {
+                    let message = format!("a `contact` of {}, expected above 0", clip.contact);
+                    self.error(&at, message);
                 }
+                self.in_hand(&at, source, &clip.with);
+                let with = clip.with.clone();
+                fill(into, with, clip, &at, source, &mut self.errors);
             }
+        }
+        for mut clip in read.hold {
+            let at = format!("{}: hold with {}", source.file, clip.with);
+            self.clip(&at, source.pack, &clip.clip, &mut clip.model);
+            self.in_hand(&at, source, &clip.with);
             let with = clip.with.clone();
-            fill(&mut slots.mine, with, clip, &at, source, &mut self.errors);
+            fill(&mut slots.hold, with, clip, &at, source, &mut self.errors);
         }
         self.found.insert(character, slots);
     }
@@ -178,6 +181,17 @@ impl Load<'_> {
         }
     }
 
+    /// The item or the class an entry is for.
+    fn in_hand(&mut self, at: &str, source: Source<'_>, with: &InHand) {
+        if let InHand::Class(name) | InHand::Item(name) = with {
+            if is_valid_name(name) {
+                self.within_reach(Source { file: at, ..source }, name);
+            } else {
+                self.error(at, "expected `namespace:name`".to_owned());
+            }
+        }
+    }
+
     /// The name of a clip and its model's path, made one from the content folder.
     fn clip(&mut self, at: &str, pack: &str, clip: &str, model: &mut Option<String>) {
         if clip.is_empty() || clip.len() > MAX_CLIP_NAME_BYTES {
@@ -185,16 +199,7 @@ impl Load<'_> {
             self.error(at, message);
         }
         if let Some(path) = model {
-            // Lower case and no `..`: the same file on every system, inside the pack.
-            let valid = path.strip_suffix(".glb").is_some_and(|stem| {
-                stem.split('/').all(|part| {
-                    !part.is_empty()
-                        && part
-                            .bytes()
-                            .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_'))
-                })
-            });
-            if !valid {
+            if !is_pack_path(path, "glb") {
                 let message = format!("model `{path}`: expected a path as `models/name.glb`");
                 self.error(at, message);
             }
@@ -211,22 +216,23 @@ impl Load<'_> {
                 let message = "no pack fills its `idle` slot".to_owned();
                 self.error(&format!("character `{character}`"), message);
             }
-            if slots.mine.len() > MAX_MINE_CLIPS {
-                let message = format!(
-                    "{} `mine` entries, at most {MAX_MINE_CLIPS}",
-                    slots.mine.len()
-                );
-                self.error(&format!("character `{character}`"), message);
+            for (what, count) in [
+                ("mine", slots.mine.len()),
+                ("use", slots.uses.len()),
+                ("hold", slots.hold.len()),
+            ] {
+                if count > MAX_HAND_CLIPS {
+                    let message = format!("{count} `{what}` entries, at most {MAX_HAND_CLIPS}");
+                    self.error(&format!("character `{character}`"), message);
+                }
             }
-            let filled = CharacterAnimations {
-                body: (slots.body.into_iter())
-                    .map(|(slot, entry)| (slot, entry.filled))
-                    .collect(),
-                mine: (slots.mine.into_iter())
-                    .map(|(with, entry)| (with, entry.filled))
-                    .collect(),
+            let animations = CharacterAnimations {
+                body: filled(slots.body),
+                mine: filled(slots.mine),
+                uses: filled(slots.uses),
+                hold: filled(slots.hold),
             };
-            all.insert(character.clone(), filled);
+            all.insert(character.clone(), animations);
         }
         if self.errors.is_empty() {
             Ok(all)
@@ -234,6 +240,12 @@ impl Load<'_> {
             Err(LoadError::Invalid(self.errors))
         }
     }
+}
+
+fn filled<K: Ord, T>(slots: BTreeMap<K, Entry<T>>) -> BTreeMap<K, Filled<T>> {
+    (slots.into_iter())
+        .map(|(slot, entry)| (slot, entry.filled))
+        .collect()
 }
 
 /// Puts `clip` in its slot: over the entry of a pack this one depends on, else refused.

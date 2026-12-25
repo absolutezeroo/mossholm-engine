@@ -35,6 +35,8 @@ MoveAction(MoveInput { yaw: 0, buttons: 0, fly_speed: 0, modes: 0, pitch: -127 }
 PlayerAppearance(slim, hair: hair/long, hair: 3) -> 04 73 6c 69 6d 01 04 68 61 69 72 09 68 61 69 72 2f 6c 6f 6e 67 01 04 68 61 69 72 03
 PlayerGaze { yaw: 0, pitch: 0 } -> 00 00
 PlayerGaze { yaw: 255, pitch: -127 } -> ff 81
-PlayerAction { act: Nothing, broken: 0 } -> 00 00
-PlayerAction { act: Mining { since: 300, needed: 45 }, broken: 200 } -> 01 ac 02 2d c8
-PlayerAction { act: Mining { since: 4294967295, needed: 65535 }, broken: 255 } -> 01 ff ff ff ff 0f ff ff 03 ff
+PlayerAction { act: Nothing, broken: 0, used: 0 } -> 00 00 00
+PlayerAction { act: Mining { since: 300, needed: 45 }, broken: 200, used: 130 } -> 01 ac 02 2d c8 82
+PlayerAction { act: Mining { since: 4294967295, needed: 65535 }, broken: 255, used: 255 } -> 01 ff ff ff ff 0f ff ff 03 ff ff
+PlayerHand { item: None } -> 00
+PlayerHand { item: Some(ItemTypeId(300)) } -> 01 ac 02

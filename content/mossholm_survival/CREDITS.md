@@ -97,6 +97,11 @@ From Faithful, unmodified: the rocks from Faithful 32x, their ores from its pack
 - `tuff.png`, `tuff_coal_ore.png`, `tuff_copper_ore.png`,
   `tuff_gold_ore.png`, `tuff_iron_ore.png`
 
+Used unmodified (`assets/textures/items/`, same file name as in Faithful 32x's
+`assets/minecraft/textures/item/`): `wooden_axe.png`, `wooden_hoe.png`, `wooden_pickaxe.png`,
+`wooden_shovel.png`, `wooden_sword.png`. `wooden_hammer.png` is ours
+(`tools/item_pictures/hammer.py`).
+
 Used unmodified under another name (the side of a log: Faithful's `<wood>_log.png` is our
 `<wood>_log_side.png`):
 

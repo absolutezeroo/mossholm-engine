@@ -193,6 +193,11 @@ pub enum ClientIntent {
     /// another one is started. Without it (a client that never says so) the others see the player
     /// mine until some time past what the block takes. No answer.
     StopMining { tick: u32 },
+    /// "I hold `item`" (`None`: nothing), sent when the player appears and when it changes
+    /// (protocol v25, ADR 0074). What the client says it holds, until the server reads it from the
+    /// inventory: only drawn by the others, no rule reads it. An id that names no item is an empty
+    /// hand. The latest one counts, told to the others a few times a second at most. No answer.
+    Hold { item: Option<ItemTypeId> },
 }
 
 /// Smallest view distance, in chunks, `ClientIntent::SetViewDistance` means: below it the

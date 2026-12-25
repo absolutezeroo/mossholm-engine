@@ -1,9 +1,9 @@
-//! Which clip a character plays for each of its movements, and for what it mines with (ADR 0074),
-//! read from packs.
+//! Which clip a character plays for each of its movements, and for what it does with an item in hand
+//! (ADR 0074), read from packs.
 //!
 //! `assets/animations/<name>.ron` ([`AnimationsFile`]) fills **slots** of one character: a
-//! movement of its body ([`BodySlot`]), or the mining done with an item, a class of items or
-//! anything ([`MinedWith`]). The engine decides which slot plays; a pack says what it looks like. An
+//! movement of its body ([`BodySlot`]), or holding, mining or using done with an item, a class of
+//! items or anything ([`InHand`]). The engine decides which slot plays; a pack says what it looks like. An
 //! empty slot plays a neighbour's clip ([`BodySlot::instead`]).
 //!
 //! Looks only: neither in the content hash nor sent to clients. The clips themselves are in the
@@ -28,8 +28,8 @@ pub use load::load_animations;
 pub const MAX_ANIMATIONS_FILE_BYTES: usize = 64 * 1024;
 /// The most bytes of a `.glb` that only gives clips, checked before it is loaded.
 pub const MAX_CLIP_MODEL_BYTES: u64 = 4 * 1024 * 1024;
-/// The most `mine` entries of one character, all packs together.
-pub const MAX_MINE_CLIPS: usize = 256;
+/// The most `mine` entries of one character, all packs together; as many `use`, as many `hold`.
+pub const MAX_HAND_CLIPS: usize = 256;
 /// The most bytes of a clip's name.
 pub const MAX_CLIP_NAME_BYTES: usize = 64;
 /// How far a cycle of a gait may go, in blocks.
@@ -150,6 +150,8 @@ impl BodySlot {
 ///     character: "mygame:player",
 ///     body: { walk: (clip: "stroll", model: "models/animations/walks.glb", stride: 2.0) },
 ///     mine: [(clip: "dig", contact: 0.3, with: class("mymod:digger"))],
+///     use: [(clip: "put", contact: 0.1)],
+///     hold: [(clip: "carry", with: item("mymod:banner"))],
 /// )
 /// ```
 #[derive(Clone, PartialEq, Debug, Deserialize)]
@@ -160,7 +162,13 @@ pub struct AnimationsFile {
     #[serde(default)]
     pub body: BTreeMap<BodySlot, BodyClip>,
     #[serde(default)]
-    pub mine: Vec<MineClip>,
+    pub mine: Vec<StrikeClip>,
+    /// Placing a block, or using one. An item without one strikes as it mines.
+    #[serde(default, rename = "use")]
+    pub uses: Vec<StrikeClip>,
+    /// Added to what the arms do, as long as an item is in hand.
+    #[serde(default)]
+    pub hold: Vec<HoldClip>,
 }
 
 /// The clip of a slot of the body.
@@ -181,10 +189,10 @@ pub struct BodyClip {
     pub fade_ms: Option<u16>,
 }
 
-/// The clip of an arm that mines.
+/// The clip of an arm that strikes once, or again and again: it mines, places or uses.
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct MineClip {
+pub struct StrikeClip {
     pub clip: String,
     /// As [`BodyClip::model`].
     #[serde(default)]
@@ -193,13 +201,28 @@ pub struct MineClip {
     /// block goes.
     pub contact: f32,
     #[serde(default)]
-    pub with: MinedWith,
+    pub with: InHand,
 }
 
-/// What a clip mines with. The most precise one that fits is played.
+/// How an item is carried: what the clip turns from the rest is added to what the arms do, which go
+/// on swinging with the gait. Played in a loop; two equal keys
+/// make a pose.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct HoldClip {
+    pub clip: String,
+    /// As [`BodyClip::model`].
+    #[serde(default)]
+    pub model: Option<String>,
+    /// [`InHand::Anything`] is any item, never the empty hand.
+    #[serde(default)]
+    pub with: InHand,
+}
+
+/// What is in the hand a clip is for. The most precise one that fits is played.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum MinedWith {
+pub enum InHand {
     /// Any item, or the hand.
     #[default]
     Anything,
@@ -209,7 +232,7 @@ pub enum MinedWith {
     Item(String),
 }
 
-impl std::fmt::Display for MinedWith {
+impl std::fmt::Display for InHand {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Anything => f.write_str("anything"),
@@ -234,7 +257,9 @@ pub struct Filled<T> {
 pub struct CharacterAnimations {
     /// By slot; [`BodySlot::Idle`] is always there.
     pub body: BTreeMap<BodySlot, Filled<BodyClip>>,
-    pub mine: BTreeMap<MinedWith, Filled<MineClip>>,
+    pub mine: BTreeMap<InHand, Filled<StrikeClip>>,
+    pub uses: BTreeMap<InHand, Filled<StrikeClip>>,
+    pub hold: BTreeMap<InHand, Filled<HoldClip>>,
 }
 
 impl CharacterAnimations {
@@ -248,27 +273,54 @@ impl CharacterAnimations {
     #[must_use]
     pub fn models(&self) -> BTreeMap<&str, &str> {
         let body = (self.body.values()).map(|filled| (&filled.clip.model, &filled.file));
-        let mine = (self.mine.values()).map(|filled| (&filled.clip.model, &filled.file));
-        body.chain(mine)
+        let strikes = (self.mine.values().chain(self.uses.values()))
+            .map(|filled| (&filled.clip.model, &filled.file));
+        let hold = (self.hold.values()).map(|filled| (&filled.clip.model, &filled.file));
+        body.chain(strikes)
+            .chain(hold)
             .filter_map(|(model, file)| Some((model.as_deref()?, file.as_str())))
             .collect()
     }
 
-    /// The `mine` entries that name an item or a class `items` has none of, each with its file.
-    /// They never play; a world without the pack they are about has them too.
+    /// The entries of the hand: what each is (its name in the files), what it is with, its clip's
+    /// name and where it comes from.
+    fn of_the_hand(&self) -> impl Iterator<Item = (&'static str, &InHand, &str, &str, &[String])> {
+        fn all<'a, T>(
+            what: &'static str,
+            entries: &'a BTreeMap<InHand, Filled<T>>,
+            clip: fn(&T) -> &str,
+        ) -> impl Iterator<Item = (&'static str, &'a InHand, &'a str, &'a str, &'a [String])>
+        {
+            entries.iter().map(move |(with, filled)| {
+                let clip = clip(&filled.clip);
+                (
+                    what,
+                    with,
+                    clip,
+                    filled.file.as_str(),
+                    filled.replaced.as_slice(),
+                )
+            })
+        }
+        all("mine", &self.mine, |entry| &entry.clip)
+            .chain(all("use", &self.uses, |entry| &entry.clip))
+            .chain(all("hold", &self.hold, |entry| &entry.clip))
+    }
+
+    /// The entries of the hand that name an item or a class `items` has none of, one line each, its
+    /// file first. They never play; a world without the pack they are about has them too.
     #[must_use]
-    pub fn about_nothing(&self, items: &ItemRegistry) -> Vec<(&MinedWith, &str)> {
-        let known = |with: &MinedWith| match with {
-            MinedWith::Anything => true,
-            MinedWith::Class(class) => items
+    pub fn about_nothing(&self, items: &ItemRegistry) -> Vec<String> {
+        let known = |with: &InHand| match with {
+            InHand::Anything => true,
+            InHand::Class(class) => items
                 .iter()
                 .any(|(_, item)| item.tool.as_ref().is_some_and(|tool| tool.class == *class)),
-            MinedWith::Item(name) => items.iter().any(|(_, item)| item.name == *name),
+            InHand::Item(name) => items.id_of(name).is_some(),
         };
-        self.mine
-            .iter()
-            .filter(|(with, _)| !known(with))
-            .map(|(with, filled)| (with, filled.file.as_str()))
+        self.of_the_hand()
+            .filter(|(_, with, ..)| !known(with))
+            .map(|(what, with, _, file, _)| format!("{file}: {what} with {with}: no item is that"))
             .collect()
     }
 
@@ -276,11 +328,11 @@ impl CharacterAnimations {
     /// animation not play?".
     #[must_use]
     pub fn report(&self) -> Vec<String> {
-        fn origin<T>(filled: &Filled<T>) -> String {
-            if filled.replaced.is_empty() {
-                filled.file.clone()
+        fn origin(file: &str, replaced: &[String]) -> String {
+            if replaced.is_empty() {
+                file.to_owned()
             } else {
-                format!("{}, over {}", filled.file, filled.replaced.join(", "))
+                format!("{file}, over {}", replaced.join(", "))
             }
         }
         let body = BodySlot::ALL.map(|slot| match self.body.get(&slot) {
@@ -288,7 +340,7 @@ impl CharacterAnimations {
                 "{}: `{}` ({})",
                 slot.name(),
                 filled.clip.clip,
-                origin(filled)
+                origin(&filled.file, &filled.replaced)
             ),
             None => format!(
                 "{}: empty, plays {}",
@@ -296,13 +348,11 @@ impl CharacterAnimations {
                 self.played(slot).map_or("nothing", BodySlot::name)
             ),
         });
-        let mine = self.mine.iter().map(|(with, filled)| {
-            format!(
-                "mine with {with}: `{}` ({})",
-                filled.clip.clip,
-                origin(filled)
-            )
-        });
-        body.into_iter().chain(mine).collect()
+        let hand = self
+            .of_the_hand()
+            .map(|(what, with, clip, file, replaced)| {
+                format!("{what} with {with}: `{clip}` ({})", origin(file, replaced))
+            });
+        body.into_iter().chain(hand).collect()
     }
 }

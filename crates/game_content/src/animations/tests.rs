@@ -86,12 +86,35 @@ fn a_pack_adds_an_entry_for_a_tool_of_its_own() {
     let animations = load(&[pack("mod", &["base"], digger), base()]).unwrap();
     assert_eq!(animations.body, load(&[base()]).unwrap().body);
     let with: Vec<_> = animations.mine.keys().cloned().collect();
-    assert_eq!(
-        with,
-        [MinedWith::Anything, MinedWith::Class("mod:digger".into())]
-    );
-    let dig = &animations.mine[&MinedWith::Class("mod:digger".into())].clip;
+    assert_eq!(with, [InHand::Anything, InHand::Class("mod:digger".into())]);
+    let dig = &animations.mine[&InHand::Class("mod:digger".into())].clip;
     assert_eq!(dig.model.as_deref(), Some("mod/models/dig.glb"));
+}
+
+/// Mining, using and holding with one item are three entries.
+#[test]
+fn the_hand_has_an_entry_for_each_thing_it_does() {
+    let file = r#"(
+        character: "base:player",
+        mine: [(clip: "dig", contact: 0.3, with: item("base:digger"))],
+        use: [(clip: "put", contact: 0.1, with: item("base:digger"))],
+        hold: [(clip: "carry", model: "models/carry.glb", with: item("base:digger"))],
+    )"#;
+    let mut one = base();
+    one.files.push(("tools.ron".into(), file.into()));
+    let animations = load(&[one]).unwrap();
+    let digger = InHand::Item("base:digger".into());
+    assert_eq!(animations.mine[&digger].clip.clip, "dig");
+    assert_eq!(animations.uses[&digger].clip.clip, "put");
+    assert_eq!(animations.hold[&digger].clip.clip, "carry");
+    let models: Vec<_> = animations.models().into_keys().collect();
+    assert_eq!(models, ["base/models/carry.glb"]);
+    // No item is that: each is told, with its file.
+    let told = animations.about_nothing(&crate::ItemRegistry::default());
+    assert_eq!(told.len(), 3, "{told:?}");
+    for what in ["mine with", "use with", "hold with"] {
+        assert!(told.iter().any(|line| line.contains(what)), "{told:?}");
+    }
 }
 
 /// Whatever the order the packs are given in.
@@ -140,6 +163,16 @@ fn two_files_of_one_pack_that_fill_one_slot_are_refused() {
     twice.files.push(("tools.ron".into(), file.into()));
     let error = refusal(&[twice]);
     assert!(error.contains("mine with anything"), "{error}");
+    for (what, entry) in [
+        ("use", r#"clip: "a", contact: 0.1"#),
+        ("hold", r#"clip: "a""#),
+    ] {
+        let mut one = base();
+        let file = format!(r#"(character: "base:player", {what}: [({entry}), ({entry})])"#);
+        one.files.push(("tools.ron".into(), file));
+        let error = refusal(&[one]);
+        assert!(error.contains(&format!("{what} with anything")), "{error}");
+    }
 }
 
 #[test]
@@ -166,7 +199,23 @@ fn each_rule_of_a_file_is_told() {
             r#"(character: "base:player", body: {{ {idle} }}, mine: [({entry})])"#
         ))
     };
+    let hand = |entry: &str| {
+        refused(&format!(
+            r#"(character: "base:player", body: {{ {idle} }}, {entry})"#
+        ))
+    };
     for (error, said) in [
+        (
+            hand(r#"use: [(clip: "a", contact: -1.0)]"#),
+            "a `contact` of -1",
+        ),
+        (hand(r#"use: [(clip: "a")]"#), "contact"),
+        (hand(r#"hold: [(clip: "a", contact: 0.1)]"#), "contact"),
+        (hand(r#"hold: [(clip: "")]"#), "a clip's name"),
+        (
+            hand(r#"hold: [(clip: "a", with: item("other:x"))]"#),
+            "does not depend on",
+        ),
         (refused(r#"(character: "base:player")"#), "`idle` slot"),
         (body(r#"walk: (clip: "walk")"#), "expected a `stride`"),
         (
