@@ -8,6 +8,8 @@ Blockbench export wrote (checked on its body.glb). Signs: +X on a hanging limb s
 """
 import math
 
+import gait
+
 def sampled(length, fn, step=0.05):
     n = round(length / step)
     tracks = {}
@@ -28,28 +30,6 @@ def keyed(frames):
 
 
 pos = lambda v: max(0.0, v)
-
-
-def walk(p):
-    s, c = math.sin(p), math.cos(p)
-    return {"root": {"position": (0, -0.5 * s * s, 0)}, "body": {"rotation": (-2, 5 * s, 2 * s)},
-            "head": {"rotation": (2, -5 * s, -1.5 * s)},
-            "leg_r": {"rotation": (38 * s, 0, 0)}, "leg_l": {"rotation": (-38 * s, 0, 0)},
-            "shin_r": {"rotation": (-40 * pos(c), 0, 0)}, "shin_l": {"rotation": (-40 * pos(-c), 0, 0)},
-            # a forward-swinging arm also comes in across the body (z), the torso rolls over the
-            # stance leg and the head counter-rolls (workshop study: walk cycles)
-            "arm_r": {"rotation": (-30 * s, 0, 3 + 6 * s)}, "arm_l": {"rotation": (30 * s, 0, -3 + 6 * s)},
-            "forearm_r": {"rotation": (12 + 18 * pos(-s), 0, 0)}, "forearm_l": {"rotation": (12 + 18 * pos(s), 0, 0)}}
-
-
-def run(p):
-    s, c = math.sin(p), math.cos(p)
-    return {"root": {"position": (0, 0.8 - 1.6 * s * s, 0)}, "body": {"rotation": (-14, 8 * s, 0)},
-            "head": {"rotation": (12, -8 * s, 0)},
-            "leg_r": {"rotation": (52 * s, 0, 0)}, "leg_l": {"rotation": (-52 * s, 0, 0)},
-            "shin_r": {"rotation": (-15 - 75 * pos(c), 0, 0)}, "shin_l": {"rotation": (-15 - 75 * pos(-c), 0, 0)},
-            "arm_r": {"rotation": (-55 * s, 0, 6)}, "arm_l": {"rotation": (55 * s, 0, -6)},
-            "forearm_r": {"rotation": (80, 0, 0)}, "forearm_l": {"rotation": (80, 0, 0)}}
 
 
 def idle(p):
@@ -147,9 +127,15 @@ def tread(p):
             "shin_r": {"rotation": (-48 - 26 * c, 0, 0)}, "shin_l": {"rotation": (-48 + 26 * c, 0, 0)}}
 
 
-SMOOTH_CLIPS = {"idle", "jump_start", "jump_loop", "land", "break"}  # few keys: catmullrom curves
-ANIMS = [("idle", 2.5, "loop", IDLE), ("walk", 0.45, "loop", sampled(0.45, walk)),
-         ("run", 0.45, "loop", sampled(0.45, run)), ("jump_start", 0.2, "once", JUMP_START),
+SMOOTH_CLIPS = {"idle", "sneak_idle", "jump_start", "jump_loop", "land", "break"}  # few keys: catmullrom curves
+# The gaits go one stride forward a cycle (`gait.py`): the game moves them on by the distance
+# travelled, with the strides of `character/animation.rs` (`WALK_STRIDE`...).
+WALK_LENGTH, WALK = gait.cycle("walk")
+RUN_LENGTH, RUN = gait.cycle("run")
+SNEAK_LENGTH, SNEAK = gait.cycle("sneak")
+ANIMS = [("idle", 2.5, "loop", IDLE), ("walk", WALK_LENGTH, "loop", WALK), ("run", RUN_LENGTH, "loop", RUN),
+         ("sneak", SNEAK_LENGTH, "loop", SNEAK), ("sneak_idle", 2.5, "loop", keyed(gait.crouched())),
+         ("jump_start", 0.2, "once", JUMP_START),
          ("jump_loop", 0.6, "loop", JUMP_LOOP), ("land", 0.35, "once", LAND), ("break", 0.45, "loop", BREAK),
          ("swim", 1.2, "loop", sampled(1.2, swim)), ("tread", 1.6, "loop", sampled(1.6, tread))]
 MASKED_CLIPS = {"break"}  # an action, layered over another clip on the bones it keys only

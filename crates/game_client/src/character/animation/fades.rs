@@ -26,12 +26,16 @@ pub struct Fades {
     /// What started before, the first at the bottom.
     under: Vec<Playing>,
     top: Playing,
+    /// How far the gaits are in their cycle, from 0 to 1: one for them all, so that a walk turns
+    /// into a run on the same foot.
+    step: f32,
 }
 
 impl Fades {
     pub fn new(anim: Anim) -> Self {
         Self {
             under: Vec::new(),
+            step: 0.0,
             top: Playing {
                 anim,
                 time: 0.0,
@@ -54,6 +58,10 @@ impl Fades {
 
     /// Starts `anim`, over what plays, in `fade`.
     pub fn start(&mut self, anim: Anim, fade: Duration) {
+        if self.stride().is_none() {
+            // Off on the right foot.
+            self.step = 0.0;
+        }
         let next = Playing {
             anim,
             time: 0.0,
@@ -69,7 +77,17 @@ impl Fades {
         self.top.speed = speed;
     }
 
-    pub fn advance(&mut self, seconds: f32, clips: &Clips) {
+    /// The stride of the last gait to start, of those still showing.
+    fn stride(&self) -> Option<f32> {
+        let playing = self.under.iter().chain([&self.top]);
+        playing.rev().find_map(|playing| playing.anim.stride())
+    }
+
+    /// Goes on by `seconds`, in which the body went `travelled` blocks (negative: backward).
+    pub fn advance(&mut self, seconds: f32, travelled: f32, clips: &Clips) {
+        if let Some(stride) = self.stride() {
+            self.step = (self.step + travelled / stride).rem_euclid(1.0);
+        }
         for playing in self.under.iter_mut().chain([&mut self.top]) {
             let length = clips.of(playing.anim).length();
             let time = playing.time + seconds * playing.speed;
@@ -94,7 +112,12 @@ impl Fades {
 
     pub fn lay(&self, clips: &Clips, pose: &mut Pose) {
         for playing in self.under.iter().chain([&self.top]) {
-            pose.lay(clips.of(playing.anim), playing.time, playing.shown);
+            let clip = clips.of(playing.anim);
+            let time = match playing.anim.stride() {
+                Some(_) => self.step * clip.length(),
+                None => playing.time,
+            };
+            pose.lay(clip, time, playing.shown);
         }
     }
 }

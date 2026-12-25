@@ -8,10 +8,12 @@
 //! of the state drawn (`net::players::smoothing`), not of the last one received.
 //! In a fluid (`game_sim::fluid_contact`, read from the fluids this client holds) a body off the
 //! ground swims, or treads when it goes nowhere.
+//! The gaits go on with the distance travelled, never with time, so that a foot on the ground
+//! stays where it is.
 //! The model turns, smoothed, towards its horizontal movement; one that looks elsewhere walks
 //! sideways or backward.
 //!
-//! Clip names, and when the `break` clip touches, are a contract with
+//! Clip names, the gaits' strides, and when the `break` clip touches, are a contract with
 //! `tools/character_models/clips.py` (skill `voxel-character-art`).
 
 mod clips;
@@ -29,6 +31,7 @@ use std::time::Duration;
 use bevy::ecs::system::SystemParam;
 use bevy::gltf::{Gltf, GltfNode};
 use bevy::prelude::*;
+use game_protocol::MoveInput;
 use game_sim::{
     Blocks, Bodies, BodyMotion, BodyState, FluidContact, MoveState, Posture, SimPos, SimVel,
     TICK_HZ, Tick, VoxelWorld, fluid_contact,
@@ -45,6 +48,11 @@ use fades::Fades;
 use stance::{Bearing, Look, Stance};
 use swing::{Mined, Swing, SwingClip};
 
+/// How far a cycle of each gait goes, in blocks: what its feet were drawn for
+/// (`tools/character_models/gait.py`, which prints them).
+const WALK_STRIDE: f32 = 2.0;
+const RUN_STRIDE: f32 = 3.0;
+const SNEAK_STRIDE: f32 = 0.7;
 /// The clip of an arm that mines.
 const SWING: &str = "break";
 /// When it touches, in seconds from its start.
@@ -82,8 +90,8 @@ pub struct AnimationSettings {
     /// A grounded character only starts falling past this downward speed (blocks/s, ≈ 3
     /// ticks of free fall), so stepping down a block does not flash the fall clip.
     pub fall_min_speed: f32,
-    /// Walk, run and swim playback speed follows the actual speed, within `playback_min` to
-    /// `playback_max` (multipliers of the clip's own speed).
+    /// The swim clip follows the actual speed, within `playback_min` to `playback_max`
+    /// (multipliers of the clip's own speed).
     pub playback_min: f32,
     pub playback_max: f32,
     /// The model turns towards its movement only above this speed (blocks/s)...
@@ -123,10 +131,12 @@ pub enum Anim {
     Land,
     Swim,
     Tread,
+    Sneak,
+    SneakIdle,
 }
 
 impl Anim {
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 10] = [
         Self::Idle,
         Self::Walk,
         Self::Run,
@@ -135,6 +145,8 @@ impl Anim {
         Self::Land,
         Self::Swim,
         Self::Tread,
+        Self::Sneak,
+        Self::SneakIdle,
     ];
 
     /// Name of the clip in the skeleton glb.
@@ -148,6 +160,18 @@ impl Anim {
             Self::Land => "land",
             Self::Swim => "swim",
             Self::Tread => "tread",
+            Self::Sneak => "sneak",
+            Self::SneakIdle => "sneak_idle",
+        }
+    }
+
+    /// Blocks a cycle goes, for the clips whose feet walk on the ground.
+    fn stride(self) -> Option<f32> {
+        match self {
+            Self::Walk => Some(WALK_STRIDE),
+            Self::Run => Some(RUN_STRIDE),
+            Self::Sneak => Some(SNEAK_STRIDE),
+            _ => None,
         }
     }
 
@@ -164,14 +188,13 @@ impl Anim {
         }
     }
 
-    /// Clip playback speed: walk, run and swim follow the actual speed (less foot sliding).
+    /// Clip playback speed: the swim follows the actual speed. A gait has none: it goes on with
+    /// the distance ([`Self::stride`]).
     fn playback_speed(self, motion: Motion, settings: &AnimationSettings) -> f32 {
         // `max` then `min`, not `clamp`, which panics if a value set in code has
         // `playback_min > playback_max`.
         let fit = |ratio: f32| ratio.max(settings.playback_min).min(settings.playback_max);
         match self {
-            Self::Walk => fit(motion.speed / motion.gait.walk),
-            Self::Run => fit(motion.speed / motion.gait.run),
             Self::Swim => motion
                 .fluid
                 .filter(|fluid| fluid.swim_speed > 0.0)
@@ -185,7 +208,7 @@ impl Anim {
 #[derive(Clone, Debug)]
 pub struct Clips {
     skeleton: Skeleton,
-    body: [Clip; 8],
+    body: [Clip; 10],
     /// `None` in a model without it: its characters mine with their arms at their sides.
     swing: Option<SwingClip>,
 }
@@ -213,6 +236,8 @@ impl Clips {
             Some(f),
             Some(g),
             Some(h),
+            Some(i),
+            Some(j),
         ] = clips
         else {
             let missing = Anim::ALL.iter().zip(&clips);
@@ -228,7 +253,7 @@ impl Clips {
                 contact: SWING_CONTACT,
             });
         Ok(Self {
-            body: [a, b, c, d, e, f, g, h],
+            body: [a, b, c, d, e, f, g, h, i, j],
             swing,
             skeleton,
         })
@@ -240,7 +265,18 @@ impl Clips {
     }
 
     fn of(&self, anim: Anim) -> &Clip {
-        let [idle, walk, run, jump_start, fall, land, swim, tread] = &self.body;
+        let [
+            idle,
+            walk,
+            run,
+            jump_start,
+            fall,
+            land,
+            swim,
+            tread,
+            sneak,
+            sneak_idle,
+        ] = &self.body;
         match anim {
             Anim::Idle => idle,
             Anim::Walk => walk,
@@ -250,6 +286,8 @@ impl Clips {
             Anim::Land => land,
             Anim::Swim => swim,
             Anim::Tread => tread,
+            Anim::Sneak => sneak,
+            Anim::SneakIdle => sneak_idle,
         }
     }
 }
@@ -262,6 +300,8 @@ pub struct Motion {
     /// Upward speed.
     pub vertical: f32,
     pub on_ground: bool,
+    /// Holds the key that sneaks.
+    pub sneaking: bool,
     /// Its body's own speeds.
     pub gait: Gait,
     /// The fluid its body is in; `None` when dry, or flying (a flier is held by no fluid).
@@ -297,6 +337,7 @@ impl Motion {
             speed: Vec2::new(v.x as f32, v.z as f32).length() * per_second,
             vertical: v.y as f32 * per_second,
             on_ground: state.on_ground,
+            sneaking: state.prev_buttons & MoveInput::SNEAK != 0,
             gait,
             fluid,
         }
@@ -313,7 +354,10 @@ pub fn next_anim(
     motion: Motion,
     settings: &AnimationSettings,
 ) -> Anim {
-    let locomotion = if motion.speed < settings.idle_max_speed {
+    let still = motion.speed < settings.idle_max_speed;
+    let locomotion = if motion.sneaking {
+        if still { Anim::SneakIdle } else { Anim::Sneak }
+    } else if still {
         Anim::Idle
     } else if motion.speed < motion.gait.run_min() {
         Anim::Walk
@@ -328,7 +372,10 @@ pub fn next_anim(
             Anim::Swim
         };
     }
-    let grounded = matches!(current, Anim::Idle | Anim::Walk | Anim::Run | Anim::Land);
+    let grounded = matches!(
+        current,
+        Anim::Idle | Anim::Walk | Anim::Run | Anim::Land | Anim::Sneak | Anim::SneakIdle
+    );
     if !motion.on_ground {
         return match current {
             Anim::JumpStart if !current_done => Anim::JumpStart,
@@ -399,10 +446,10 @@ impl Animator {
         if next != current {
             self.fades.start(next, next.fade(settings));
         }
-        let speed = next.playback_speed(motion, settings);
-        let backward = matches!(next, Anim::Walk | Anim::Run) && self.stance.backward();
-        self.fades.set_speed(if backward { -speed } else { speed });
-        self.fades.advance(seconds, clips);
+        self.fades.set_speed(next.playback_speed(motion, settings));
+        let ahead = if self.stance.backward() { -1.0 } else { 1.0 };
+        self.fades
+            .advance(seconds, motion.speed * seconds * ahead, clips);
         if let Some(swing) = &clips.swing {
             let fades = (
                 Duration::from_millis(settings.jump_fade_ms).as_secs_f32(),
@@ -571,6 +618,7 @@ mod tests {
             speed,
             vertical: 0.0,
             on_ground: true,
+            sneaking: false,
             gait: GAIT,
             fluid: None,
         }
@@ -581,6 +629,7 @@ mod tests {
             speed,
             vertical,
             on_ground: false,
+            sneaking: false,
             gait: GAIT,
             fluid: None,
         }
@@ -603,10 +652,35 @@ mod tests {
     fn ground_speed_picks_idle_walk_or_run() {
         for current in [Anim::Idle, Anim::Walk, Anim::Run] {
             assert_eq!(next(current, false, ground(0.0)), Anim::Idle);
-            assert_eq!(next(current, false, ground(1.28)), Anim::Walk, "sneak");
+            assert_eq!(next(current, false, ground(1.28)), Anim::Walk);
             assert_eq!(next(current, false, ground(WALK_SPEED)), Anim::Walk);
             assert_eq!(next(current, false, ground(RUN_SPEED)), Anim::Run);
         }
+    }
+
+    #[test]
+    fn a_sneaking_body_crouches_still_or_not() {
+        let sneaking = |motion| Motion {
+            sneaking: true,
+            ..motion
+        };
+        for current in [Anim::Idle, Anim::Walk, Anim::Sneak, Anim::Fall] {
+            let still = next(current, false, sneaking(ground(0.0)));
+            assert_eq!(still, Anim::SneakIdle);
+            assert_eq!(next(current, false, sneaking(ground(1.3))), Anim::Sneak);
+        }
+        // Off a step, it stays crouched; a jump is a jump.
+        let step = sneaking(air(1.3, -1.0));
+        assert_eq!(next(Anim::Sneak, false, step), Anim::Sneak);
+        let up = sneaking(air(0.0, 8.0));
+        assert_eq!(next(Anim::SneakIdle, false, up), Anim::JumpStart);
+        // Told by the state every player has, not by this client's keys.
+        let state = MoveState {
+            on_ground: true,
+            prev_buttons: MoveInput::SNEAK,
+            ..MoveState::default()
+        };
+        assert!(Motion::from_sim(SimVel::default(), state, GAIT, None).sneaking);
     }
 
     #[test]

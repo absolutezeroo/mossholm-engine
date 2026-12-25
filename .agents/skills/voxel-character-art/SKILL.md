@@ -18,6 +18,7 @@ description: Use when adding or changing a hairstyle, outfit, face, colour palet
 | Generator (source of truth) | `tools/character_models/blocky.py` (boxes, layout, painters, `player.ron`, `.bbmodel`, `.glb`, review sheets) |
 | Animation clips | `tools/character_models/clips.py` (degrees per bone, ported from the voxel humanoid) |
 | glb writer | `tools/character_models/gltf.py` (no Blockbench needed) |
+| Walk, run and sneak cycles, solved from the feet | `tools/character_models/gait.py` |
 | Software renderer for reviews | `tools/character_models/render.py` |
 | Character file (generated) | `content/mossholm_survival/characters/player.ron` |
 | Skin layers (generated) | `content/mossholm_survival/skins/slim/<category>/<name>.png` |
@@ -64,14 +65,15 @@ description: Use when adding or changing a hairstyle, outfit, face, colour palet
 **Rig and animation**
 - Bones: `root`, `body`, `head`, `arm_*`, `forearm_*`, `leg_*`, `shin_*` (clips), `hair_tail` (for a client spring, not written yet), anchors `head_slot`, `back_slot`, `item_r`, `item_l`. Never rename one: clips and the client address them by name.
 - Pivots at the joint centres (`BONES` in `blocky.py`); the rest pose is at zero.
-- Clips (`clips.py`): `idle`, `walk`, `run`, `jump_start`, `jump_loop`, `land`, `break`, `swim`, `tread`. A rotation (x, y, z) in degrees becomes `qz * qy * qx`; a position is in texels added to the rest translation; the glb is in blocks. Signs: +X swings a hanging limb forward (-Z), -X leans `body` forward, +Z lifts `arm_r` outward. Clips with few keys are resampled with Catmull-Rom at 24 frames per second, sampled ones stay linear.
+- Clips (`clips.py`): `idle`, `walk`, `run`, `sneak`, `sneak_idle`, `jump_start`, `jump_loop`, `land`, `break`, `swim`, `tread`. A rotation (x, y, z) in degrees becomes `qz * qy * qx`; a position is in texels added to the rest translation; the glb is in blocks. Signs: +X swings a hanging limb forward (-Z), -X leans `body` forward, +Z lifts `arm_r` outward. Clips with few keys are resampled with Catmull-Rom at 24 frames per second, sampled ones stay linear.
+- Gaits (`gait.py`, run it to see each stride, hip and knee): never keyed by hand. A foot on the ground goes back at the ground's speed, the leg is solved from it, and `check` refuses a cycle that slides, sinks or jumps. A changed stride changes its constant in `character/animation.rs`.
 - Clips play in place (no X/Z on `root`, but `swim`'s constant offset: it lies down from a pivot at the feet); every full-body clip keys what any other does (`complete`); a looping clip ends on its first key; `break` is an action laid over the others (ADR 0074): it takes `arm_r` and `forearm_r` over, and its `body` and `head` are turned from where the clip below holds them (contact at 0.24 s, `SWING_CONTACT` in the client); idle is a pose with attitude that breathes at irregular times, never a sine.
 
 ## Review checklist
 
 **Automatic** (generator asserts, `game_content` tests)
 - [ ] `player.ron` loads; every layer validates (layout size, alpha 0 or 255, blue 0, channel codes in range).
-- [ ] The glb: unique node names, each box under its bone, the nine clips, looping clips closed, NEAREST sampler, 12 triangles per box.
+- [ ] The glb: unique node names, each box under its bone, every clip of `clips.py`, looping clips closed, NEAREST sampler, 12 triangles per box.
 
 **Visual** (`looks.png`, pose sheet, then the game)
 - [ ] Every look: front, 3/4 and back read; skin, hair, top, bottom and boots distinct in greyscale.

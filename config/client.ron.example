@@ -194,10 +194,10 @@
         // Downward speed (blocks/s) past which a character that left the ground falls.
         // Range: 0 to 50.
         // fall_min_speed: 3.0,
-        // Slowest walk and run playback, as a multiplier of the clip's speed.
+        // Slowest playback of the swim, as a multiplier of the clip's speed.
         // Range: 0.1 to 1.
         // playback_min: 0.5,
-        // Fastest walk and run playback, as a multiplier of the clip's speed.
+        // Fastest playback of the swim, as a multiplier of the clip's speed.
         // Range: 1 to 4.
         // playback_max: 1.5,
         // Speed (blocks/s) above which the model turns towards its movement.
@@ -206,10 +206,10 @@
         // How fast the model turns towards its movement, per second.
         // Range: 0.1 to 100.
         // turn_rate: 12.0,
-        // Crossfade into a walk, run, idle or fall clip, in ms.
+        // Crossfade into a walk, run, idle or fall clip, and out of an arm's swing, in ms.
         // Range: 0 to 2000.
         // fade_ms: 200,
-        // Crossfade into the jump start and landing clips, in ms.
+        // Crossfade into the jump start and landing clips, and into an arm's swing, in ms.
         // Range: 0 to 2000.
         // jump_fade_ms: 80,
     ),
