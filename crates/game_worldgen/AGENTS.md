@@ -60,7 +60,7 @@ worldmap -- --help`.
   (`moved_goldens_ask_for_a_new_generator_version` fails when goldens move without it; a change
   no golden shows needs the bump all the same). Keep the old algorithm
   behind a version switch (`SUPPORTED_GENERATOR_VERSIONS`) only if existing worlds must keep
-  opening; otherwise a build refuses them. Changing a cave proof is a version bump.
+  their land; otherwise each opens once a person agrees to a seam (ADR 0020). Changing a cave proof is a version bump.
 - Any change to the shipped `worldgen.ron` that changes chunks bumps its `version`.
 - Goldens (`tests/generate.rs`) are computed with the **frozen copies** in `tests/data/`: an
   intended generation change updates the copy and the goldens together. The sea, the courses, the

@@ -1,4 +1,4 @@
-//! Completion of command names (step D5-10, ADR 0031 "completion, first phase"): Tab
+//! Completion of command names (ADR 0031 "completion, first phase"): Tab
 //! completes the first word of the line against the names the server says the player may run
 //! (`WorldToClient::CommandNames`). Pure: the console applies the answer to its field.
 

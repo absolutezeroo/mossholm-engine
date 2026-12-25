@@ -30,7 +30,7 @@ struct ShadingLook {
     darkness: f32,
 }
 
-// ADR 0042 step L6: the local held light (`game_client::shading::held_light::HeldLight`, a
+// ADR 0042: the local held light (`game_client::shading::held_light::HeldLight`, a
 // storage buffer at binding 111 of each material). `color.rgb`: the held block's levels over
 // 15 (0: nothing held lights); `origin.xyz`: where it shines from (world blocks).
 struct HeldLight {

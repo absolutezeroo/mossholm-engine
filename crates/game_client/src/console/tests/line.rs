@@ -98,7 +98,7 @@ fn up_and_down_recall_the_lines_sent_then_the_line_being_typed() {
     );
 }
 
-/// Step D5-10: Tab completes the command's name from the server's list (its parts
+/// Tab completes the command's name from the server's list (its parts
 /// assembled, a new first part replacing it): one match whole with a space, several to their
 /// common prefix and listed in the log; nothing past the first word; the focus stays.
 #[test]
@@ -226,7 +226,7 @@ fn a_held_enter_sends_once() {
     assert!(sent(&mut app).is_empty(), "a repeat is not a press");
 }
 
-/// Step D5-10: the list kept for completion stops at `MAX_KNOWN_COMMANDS` whatever a server
+/// The list kept for completion stops at `MAX_KNOWN_COMMANDS` whatever a server
 /// sends, and a first part starts it again.
 #[test]
 fn known_commands_are_capped_and_a_first_part_starts_again() {

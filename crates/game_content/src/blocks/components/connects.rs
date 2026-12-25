@@ -21,7 +21,7 @@ pub(in crate::blocks) fn type_support_on(block: &BlockEntry) -> Vec<String> {
 }
 
 /// The block's connection group, from its root components (what it needs to stand is each
-/// state's, compiled with its shapes since step B3-5a: `shapes::compile`).
+/// state's, compiled with its shapes: `shapes::compile`).
 pub(in crate::blocks) fn type_connects(block: &BlockEntry) -> Option<String> {
     let mut connects = None;
     for placed in &block.components {
@@ -69,7 +69,7 @@ pub(in crate::blocks) fn type_connects(block: &BlockEntry) -> Option<String> {
     connects
 }
 
-/// Its `branching` (forests stage B2, ADR 0034 amendment of 2026-12-21): each state's
+/// Its `branching` (ADR 0034 amendment of 2026-12-21): each state's
 /// radius, read from its `radius` value, and the thinnest radius that collides. `None`
 /// without the component, or when [`check`](super::check()) reports its `solid_from`.
 pub(in crate::blocks) fn type_branching(

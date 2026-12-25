@@ -30,7 +30,7 @@ impl FrameEdits {
             asked_at,
             limiter,
         } = from;
-        // What the server reads when it decides (audit D12 O02-c), only when asked for.
+        // What the server reads when it decides, only when asked for.
         let mut observed = None;
         // A refusal names a cell, with the server's block there: the aimed one (from the
         // message alone) until the checks decided the cell the edit changes, that one after
@@ -52,7 +52,7 @@ impl FrameEdits {
                     Err(EditRejection::NotSaving)
                 } else if let Some(chunk) = uncached {
                     // Checked before anything is applied: an edit is accepted only when its
-                    // change can be broadcast (audit F02-A). Never expected (world and cache
+                    // change can be broadcast. Never expected (world and cache
                     // load together).
                     error!(?chunk, "a loaded chunk has no cached message: edit refused");
                     Err(EditRejection::NotCached(chunk))

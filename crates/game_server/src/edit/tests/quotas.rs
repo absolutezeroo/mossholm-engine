@@ -162,7 +162,7 @@ fn the_global_cap_bounds_modified_chunks_for_everyone() {
     assert_eq!(q.frame.records.len(), 4 + 3);
 }
 
-/// Step S4c-5c (INV-20): the quota is the player's, not the connection's: a player
+/// INV-20: the quota is the player's, not the connection's: a player
 /// reconnecting (a new link and limiter) keeps what it uses, so a reconnect loop cannot fill
 /// the global cap.
 #[test]
@@ -186,7 +186,7 @@ fn a_players_quota_survives_its_reconnection() {
     assert!(!q.residency.is_modified(chunks[2]));
 }
 
-/// Step B3-2b (ADR 0035): the modified-chunk caps are counted on the chunk the placement
+/// ADR 0035: the modified-chunk caps are counted on the chunk the placement
 /// lands in, the resolver's destination, not the aimed block's: aimed in chunk (0, 0, 0),
 /// already modified, the block goes across the border into chunk (1, 0, 0), new, past the
 /// player's quota.

@@ -15,7 +15,7 @@ const STACKS: [ChunkPos; 8] = [
     ChunkPos::new(0, 1, 0),
 ];
 
-/// The oracle with the sky (step L5): `flood_light` over the stacks' box, the sky entering the
+/// The oracle with the sky: `flood_light` over the stacks' box, the sky entering the
 /// top cells of each loaded chunk with no loaded chunk above, in the columns its mask opens.
 fn expected_with_sky(
     cells: &Cells,
@@ -275,7 +275,7 @@ fn airy_chunk(seed: u64) -> Vec<LightCell> {
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(24))]
 
-    /// With the sky (step L5): after any arrivals with any masks, mask changes, cell changes and
+    /// With the sky: after any arrivals with any masks, mask changes, cell changes and
     /// departures, every loaded cell's light is the oracle's.
     #[test]
     fn the_engine_with_the_sky_always_equals_the_oracle(

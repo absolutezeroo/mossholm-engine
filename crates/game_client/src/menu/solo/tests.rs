@@ -144,7 +144,7 @@ fn last_played_reads_as_a_duration() {
     );
 }
 
-/// Step D5-5a: a world that allows cheats says so in its row; the others say nothing of it.
+/// A world that allows cheats says so in its row; the others say nothing of it.
 #[test]
 fn a_world_that_allows_cheats_says_so_in_its_row() {
     let mut app = solo_app();
@@ -165,7 +165,7 @@ fn a_world_that_allows_cheats_says_so_in_its_row() {
     );
 }
 
-/// Step D5-5a2: a world where a cheat was used says so instead of "allowed".
+/// A world where a cheat was used says so instead of "allowed".
 #[test]
 fn a_world_where_a_cheat_was_used_says_so() {
     let mut app = solo_app();
@@ -265,7 +265,7 @@ fn a_world_missing_content_is_played_only_after_its_panel() {
     );
 }
 
-/// A world whose spawn chunks cannot be read (audit A10) says so in its row; its Play opens a
+/// A world whose spawn chunks cannot be read says so in its row; its Play opens a
 /// panel that says what a repair loses; Cancel changes nothing, and only "Back up and repair"
 /// plays it, with the list's token, once.
 #[test]
@@ -372,4 +372,51 @@ fn the_buttons_stay_on_screen_under_a_long_list() {
     );
     let node = app.world().get::<ComputedNode>(list).unwrap();
     assert!(node.content_size().y > node.size().y, "it scrolls");
+}
+
+/// A world an older generator made says so in its row; its Play opens a panel that says what is kept
+/// and what changes; Cancel changes nothing, and only "Back up and play" plays it, with the list's
+/// token, once. Failed before: such a world could not be played at all.
+#[test]
+fn a_world_of_an_older_generator_is_played_only_after_its_panel() {
+    let mut app = solo_app();
+    let land = NewLandSummary {
+        token: "0123456789ab".to_owned(),
+    };
+    app.world_mut().resource_mut::<WorldList>().worlds =
+        vec![world("o", WorldStatus::NewLand(land))];
+    app.update();
+    let rows = texts(&mut app);
+    assert!(
+        rows.iter()
+            .any(|text| text.contains("an older version of the game")),
+        "{rows:?}"
+    );
+    press(&mut app, "play:o");
+    assert!(
+        app.world().resource::<Requests>().0.is_empty(),
+        "nothing yet"
+    );
+    let shown = texts(&mut app);
+    for said in ["explored or built stays", "a seam", "a backup of the world"] {
+        assert!(shown.iter().any(|t| t.contains(said)), "{said}: {shown:?}");
+    }
+    press(&mut app, "cancel-new-land");
+    assert!(app.world().resource::<Requests>().0.is_empty());
+    assert!(button(&mut app, "play:o").is_some(), "the list is back");
+
+    press(&mut app, "play:o");
+    let confirm = button(&mut app, "confirm-new-land").unwrap();
+    for _ in 0..2 {
+        app.world_mut()
+            .trigger(bevy::ui_widgets::Activate { entity: confirm });
+    }
+    app.update();
+    assert_eq!(
+        app.world().resource::<Requests>().0,
+        [SoloRequest::PlayWithNewLand {
+            id: "o".to_owned(),
+            token: "0123456789ab".to_owned(),
+        }]
+    );
 }

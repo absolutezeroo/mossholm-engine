@@ -1,4 +1,4 @@
-//! Recording that a cheat was used in this world (ADR 0031, step D5-5a2): the first use is
+//! Recording that a cheat was used in this world (ADR 0031): the first use is
 //! written once in the world database (`world_meta` `cheats_used`, with its UTC date), which
 //! the world list shows. Two things count as a use: a command whose capability is flagged
 //! `cheat` that succeeded (`commands::run`), and a player flying (flying is a cheat: only a

@@ -3,7 +3,7 @@
 //! ([`worker`], [`engine`]), told of every write of `VoxelWorld` by [`LightWorker`]; the frame
 //! keeps a read-only mirror of what it published, [`TerrainLight`], read by the meshes
 //! ([`TerrainLight::around`]) and the characters. Light is derived, never sent nor saved; only the open
-//! sky's masks come from the server (step L5).
+//! sky's masks come from the server.
 
 pub mod engine;
 pub mod worker;

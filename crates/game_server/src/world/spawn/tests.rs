@@ -40,7 +40,7 @@ fn spawn_stands_on_the_generated_surface() {
     );
 }
 
-/// Step W5: in a wood, the spawn moves to the nearest column no tree covers, standing on its
+/// In a wood, the spawn moves to the nearest column no tree covers, standing on its
 /// ground in air, every nearer column being covered.
 #[test]
 fn spawn_avoids_the_trees_and_takes_the_nearest_clear_column() {
@@ -86,7 +86,7 @@ fn the_nearest_clear_column_is_chosen_in_a_fixed_order() {
     assert_eq!(nearest_clear((40, 40), 4, terrain, top), (40, 18, 40));
 }
 
-/// Step W4: the land nearest the origin, ring by ring; the origin when dry or when all is sea.
+/// The land nearest the origin, ring by ring; the origin when dry or when all is sea.
 #[test]
 fn the_nearest_land_is_found_ring_by_ring() {
     let land = |x: i32, z: i32| (x, z) == (-32, 96) || (x, z) == (64, 64);
@@ -106,7 +106,7 @@ fn the_nearest_land_is_found_ring_by_ring() {
     assert_eq!((count, asked.len()), (49, 49));
 }
 
-/// Step W4: with a sea over the origin, the spawn is on land, out of the sea, in air.
+/// With a sea over the origin, the spawn is on land, out of the sea, in air.
 #[test]
 fn spawn_is_never_in_the_sea() {
     let registry = game_content::test_support::shipped_registry();
@@ -230,7 +230,7 @@ fn spawn_area_shape_and_bounds() {
     );
 }
 
-/// Step C10: the spawn never stands in a cave entrance. Entrances stay inside their chunk
+/// The spawn never stands in a cave entrance. Entrances stay inside their chunk
 /// column, so the origin (a chunk column's corner) is never breached; the search is started on
 /// a breached column instead, and must leave it for a column standing on its terrain.
 #[test]

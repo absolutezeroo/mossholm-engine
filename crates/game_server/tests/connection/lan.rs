@@ -15,7 +15,7 @@ use crate::support::{
     DEADLINE, Net, NetOptions, PreGame, SERVER_ADDR, TempDir, leave, registry, session_player,
 };
 
-/// Step LAN-1 (ADR 0018 amendment of 2026-12-12): a server already started on its in-memory
+/// ADR 0018 amendment of 2026-12-12: a server already started on its in-memory
 /// host link (the integrated server) opens to UDP, and a second client joins it over UDP
 /// while the host stays connected: netcode serves both transports at once. Read in the
 /// lightyear 0.31.0 sources, proved here.
@@ -157,7 +157,7 @@ fn link_identity(net: &mut Net) -> Option<game_persistence::IdentityKey> {
         .map(|id| id.0.clone())
 }
 
-/// Step LAN-2: on a server resolving LAN guests (the integrated server), a guest is the device
+/// On a server resolving LAN guests (the integrated server), a guest is the device
 /// its connect token names; the same token on a dedicated server is still a development client
 /// (anyone with the dev key mints those, user data included). Fails if the server ignores the
 /// user data, or reads it without `LanIdentities`.
@@ -188,7 +188,7 @@ fn a_lan_guest_is_the_device_its_token_names_on_the_integrated_server_only() {
     );
 }
 
-/// Step LAN-2: a LAN guest whose token names no device gets no identity and no player, and is
+/// A LAN guest whose token names no device gets no identity and no player, and is
 /// told why (`NoIdentity`): it never waits for ever.
 #[test]
 fn a_lan_guest_whose_token_names_no_device_is_refused() {
@@ -214,7 +214,7 @@ fn a_lan_guest_whose_token_names_no_device_is_refused() {
     assert_eq!(players, 0);
 }
 
-/// Step LAN-2b, end to end: a token the host's token service hands out for the right code
+/// End to end: a token the host's token service hands out for the right code
 /// connects to a netcode server holding the same key, and the guest is the device it asked
 /// for. Fails if the service signs with another key or protocol id, names no device, or the
 /// server reads another identity.
@@ -264,7 +264,7 @@ fn a_token_from_the_token_service_joins_as_the_device_it_was_asked_for() {
     );
 }
 
-/// Step LAN-2c: on the integrated server a LAN guest is its device, whatever netcode client id
+/// On the integrated server a LAN guest is its device, whatever netcode client id
 /// its token carries (the host's token service draws a new one for every token): the same
 /// device gets its player back in its next session, another device gets another player. Fails
 /// if the identity followed the client id (`dev_client`).

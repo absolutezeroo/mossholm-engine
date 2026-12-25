@@ -1,4 +1,4 @@
-//! Blocks that push others (step K22, ADR 0057): the content's `pushes` and `push` components on
+//! Blocks that push others (ADR 0057): the content's `pushes` and `push` components on
 //! the world's ids ([`PushRules`]), and the pure [`PushRules::judge`] of one mover: is it where its
 //! state wants it, and if not, which blocks go with its next step. The frame applies a plan as one
 //! set of changes ([`frame`]): no block is ever between two cells, so a stop, an unload or a budget

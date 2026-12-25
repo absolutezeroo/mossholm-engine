@@ -40,7 +40,7 @@ impl ChunkSaves {
         true
     }
 
-    /// `change` (a player's role or grant, step D5-5b2) rides the tick's batch, after the
+    /// `change` (a player's role or grant) rides the tick's batch, after the
     /// player rows, with its audit row; its target is unconfirmed until the request carrying
     /// it is confirmed (a join never loads grants older than the server's). Refused (`false`,
     /// nothing recorded) while halted: the change must then not be applied either.
@@ -67,7 +67,7 @@ impl ChunkSaves {
     }
 
     /// `save` (a player's state at the end of the tick, in its current session) rides the
-    /// tick's batch, replacing any save of that player not sent yet (step S4c-7). Refused
+    /// tick's batch, replacing any save of that player not sent yet. Refused
     /// (`false`, nothing recorded) while halted.
     #[must_use]
     pub fn record_player_save(&mut self, save: PlayerSave) -> bool {
@@ -136,7 +136,7 @@ impl ChunkSaves {
         }
     }
 
-    /// What time changed of the chunk `pos` before it came (step K16), at tick `now`: journaled as
+    /// What time changed of the chunk `pos` before it came, at tick `now`: journaled as
     /// edits are, or the chunk saved whole when they are as many as make its checkpoint due, whose
     /// bytes hold them: a field that comes back is one blob, not a row for each of its cells.
     /// Nothing while halted: what is on disk says as much, and the chunk may leave.
@@ -201,7 +201,7 @@ impl ChunkSaves {
         }
     }
 
-    /// The tick's surface rows (`ServerSurface::take_writes`, ADR 0046 step L4): they ride the
+    /// The tick's surface rows (`ServerSurface::take_writes`, ADR 0046): they ride the
     /// tick's batch after its sky rows, one per chunk column (a later one replaces an earlier
     /// one not sent yet). Nothing while halted.
     pub fn record_surface(&mut self, writes: impl IntoIterator<Item = SurfaceWrite>) {

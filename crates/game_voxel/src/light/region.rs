@@ -1,4 +1,4 @@
-//! The light of a box of cells (ADR 0042, step L3): pure, integer, the same on every machine.
+//! The light of a box of cells (ADR 0042): pure, integer, the same on every machine.
 //! [`flood_light`] is the computation; [`reference_light`] is a slow fixpoint kept as the oracle every
 //! faster path is compared with (`mesh_naive`'s role for the greedy mesher).
 //!
@@ -84,7 +84,7 @@ pub struct LightRegion {
     cells: Vec<LightCell>,
     sky_above: Vec<bool>,
     /// Cells the sky enters (at 15, or their cap) through their top face besides the region's
-    /// open top (the top of a held stack of chunks, step L5); empty: none.
+    /// open top (the top of a held stack of chunks); empty: none.
     sky_sources: Vec<bool>,
 }
 

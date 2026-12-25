@@ -308,7 +308,7 @@ fn a_shape_writes_its_materials_group() {
     assert!(!files.iter().any(|f| f.text.contains("{group}")));
 }
 
-/// ADR 0040 (step T4): a shape's `tags` give its members their material's tag (`{group}`), in
+/// ADR 0040: a shape's `tags` give its members their material's tag (`{group}`), in
 /// their block file; a tag that is no id is refused before anything is written.
 #[test]
 fn a_shape_gives_its_members_their_materials_tag() {

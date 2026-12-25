@@ -1,4 +1,4 @@
-//! The dedicated server's operator console (step D5-6, ADR 0031 "Owner and bootstrap"): the
+//! The dedicated server's operator console (ADR 0031 "Owner and bootstrap"): the
 //! lines typed on its stdin run as the owner, through the same parser, registry and handlers
 //! as the players' commands, the issuer being [`Issuer::Console`] (rules: the console acts on
 //! anyone; the owner is changed only from the console or the configuration).

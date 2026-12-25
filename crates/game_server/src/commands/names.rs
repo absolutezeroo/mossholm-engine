@@ -1,4 +1,4 @@
-//! The commands a player may run, sent to its client for completion (step D5-10, ADR 0031
+//! The commands a player may run, sent to its client for completion (ADR 0031
 //! "completion, first phase": names only, the ADR's `CapabilitiesChanged`). When a link's
 //! [`Rights`] change (its player spawned, a command or a grant's end changed them), the names
 //! it may run now (`ServerRights::may_run`, the same test the dispatcher makes) are sent as

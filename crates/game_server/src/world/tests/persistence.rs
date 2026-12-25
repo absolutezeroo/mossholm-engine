@@ -80,7 +80,7 @@ fn a_failed_load_is_retried_after_its_back_off_and_never_generated_over() {
     writer.shutdown().unwrap();
 }
 
-/// Step S4b-6a, failed before (a chunk never edited was never saved, so every visit generated
+/// Failed before (a chunk never edited was never saved, so every visit generated
 /// it again, and a later generator would change what players had seen): the chunks a stream
 /// explores get their first save from the checkpoint scheduler; after a restart they are read
 /// back from the world database, the generator never called.
@@ -324,7 +324,7 @@ fn a_loaded_chunk_owes_its_floating_block_and_forgets_it_when_unloaded() {
     writer.shutdown().unwrap();
 }
 
-/// Step K16: a chunk that leaves the loaded world says when, and comes back where the time it was away
+/// A chunk that leaves the loaded world says when, and comes back where the time it was away
 /// took its blocks, which is then on disk.
 #[test]
 fn time_goes_on_for_a_chunk_that_is_not_loaded() {

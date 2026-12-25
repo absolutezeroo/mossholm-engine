@@ -72,7 +72,7 @@ fn an_ack_frees_at_most_the_chunks_in_flight() {
     assert_eq!(stream.excess_acks, 1000);
 }
 
-/// What the load test judges (audit A07): from everything to nothing, and all of the new view's
+/// What the load test judges: from everything to nothing, and all of the new view's
 /// far edge after a step, never below what is really missing.
 #[test]
 fn the_missing_share_of_the_view_falls_as_the_chunks_are_sent() {
@@ -570,7 +570,7 @@ fn wiggling_links_never_exceed_the_table_caps() {
     assert_eq!(run(), run(), "deterministic");
 }
 
-/// Step M4 (review): a chunk's second layer counts against the byte budget like its blocks.
+/// A chunk's second layer counts against the byte budget like its blocks.
 #[test]
 fn a_second_layer_counts_against_the_byte_budget() {
     let bytes =
@@ -593,7 +593,7 @@ fn a_second_layer_counts_against_the_byte_budget() {
         message_cost(&chunk(uniform.clone(), Some(bytes(40)))),
         message_cost(&chunk(uniform, None)) + 40
     );
-    // Step W5: and the fluid layer.
+    // And the fluid layer.
     let mut wet = chunk(bytes(100), Some(bytes(40)));
     if let WorldToClient::ChunkData { fluids, .. } = &mut wet {
         *fluids = Some(bytes(25));

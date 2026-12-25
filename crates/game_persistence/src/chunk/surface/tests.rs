@@ -1,4 +1,4 @@
-//! Stored surfaces (ADR 0046 step L3): the rows' bytes, the tick's writes and refusals, the
+//! Stored surfaces (ADR 0046): the rows' bytes, the tick's writes and refusals, the
 //! schema's checks, atomicity with the rest of the tick, and the rectangle load, on a real
 //! file.
 

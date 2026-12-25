@@ -54,7 +54,7 @@ fn started(worlds: &TempWorlds) -> App {
     started_on(worlds, std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST))
 }
 
-/// [`started`], on a world that allows cheats if it is created now (step D5-5a).
+/// [`started`], on a world that allows cheats if it is created now.
 fn started_with_cheats(worlds: &TempWorlds) -> App {
     started_with(
         worlds,
@@ -88,7 +88,7 @@ fn started_with(worlds: &TempWorlds, lan_ip: std::net::IpAddr, allow_cheats: boo
             super::plugin,
             crate::lan::client_plugin,
         ))
-        // In a session from the start, as `build_app` (step M0-1).
+        // In a session from the start, as `build_app`.
         .insert_state(game_client::AppState::Session)
         .init_resource::<Assets<Mesh>>();
     let settings = WorldSettings {
@@ -124,7 +124,7 @@ fn take_server(client: &mut App) -> Option<IntegratedServer> {
     world.entity_mut(entity).take::<IntegratedServer>()
 }
 
-/// Stops the server thread and waits for it, as `main` did before step M0-3b.
+/// Stops the server thread and waits for it, as `main` does.
 fn stop(client: &mut App) -> anyhow::Result<()> {
     take_server(client).map_or(Ok(()), IntegratedServer::stop)
 }

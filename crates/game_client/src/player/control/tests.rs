@@ -183,10 +183,10 @@ fn the_fly_bit_is_sent_with_the_ability_even_with_the_free_camera() {
     assert_eq!(buttons(&mut app), 0, "revoked: not sent");
 }
 
-/// Step S4c-8: a local player that appears flying (restored by the server) starts with the
+/// A local player that appears flying (restored by the server) starts with the
 /// toggle on, so the fly bit is sent from the first tick and it does not fall; one that
 /// appears on the ground starts with it off, whatever an earlier session left.
-/// ADR 0031 (step D5-8b): the server's answer to `/noclip` turns the toggle; `on` also
+/// ADR 0031: the server's answer to `/noclip` turns the toggle; `on` also
 /// turns flight on; a refusal changes nothing; without the ability nothing is sent.
 #[test]
 fn the_answer_to_noclip_turns_the_noclip_toggle() {
@@ -304,7 +304,7 @@ fn the_fly_toggle_starts_from_the_appearing_players_flying_mode() {
     assert_eq!(sent.buttons, 0);
 }
 
-/// Failed before (audit A75): a game started at the fly speed of the one before.
+/// Failed before: a game started at the fly speed of the one before.
 #[test]
 fn the_fly_speed_is_forgotten_with_the_session() {
     use crate::app_state::AppState;

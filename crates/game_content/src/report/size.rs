@@ -24,10 +24,10 @@ pub(super) fn type_def_len(
         .iter()
         .map(|v| varint_len(usize::from(*v)))
         .sum();
-    // The connection group as an option (tag byte, then the string); what a state needs to
-    // stand is in its shape set since step B3-5a.
+    // The connection group as an option (tag byte, then the string); what a state needs to stand is
+    // in its shape set.
     let connects = 1 + def.connects.as_deref().map_or(0, string_len);
-    // The blocks it stands on (step B3-5a): a count, then each name.
+    // The blocks it stands on: a count, then each name.
     let support_on = varint_len(def.support_on.len())
         + def.support_on.iter().map(|n| string_len(n)).sum::<usize>();
     let sets: usize = declared_sets
@@ -43,7 +43,7 @@ pub(super) fn type_def_len(
         + support_on
         + varint_len(declared_sets.len())
         + sets
-        // Step B3-6a: the corner variants, a count then eight shape indexes per state.
+        // The corner variants, a count then eight shape indexes per state.
         + varint_len(corners.len())
         + corners
             .iter()
@@ -71,7 +71,7 @@ pub(super) fn type_def_len(
         + 3 * def.light.len()
         // Its sky cap (ADR 0042 amendment of 2026-12-20): an option of one byte.
         + if def.sky_cap.is_some() { 2 } else { 1 }
-        // Its branching (forests stage B2): an option of `solid_from` and a radius per state.
+        // Its branching: an option of `solid_from` and a radius per state.
         + def
             .branching
             .as_ref()
@@ -185,7 +185,7 @@ pub(super) fn shape_table_len(tables: &ShapeTables) -> usize {
                     .iter()
                     .map(|s| varint_len(usize::from(*s)))
                     .sum::<usize>()
-                // The occlusion byte, the needed face byte, the needed area (step B3-5a).
+                // The occlusion byte, the needed face byte, the needed area.
                 + 2
                 + varint_len(usize::from(set.needs_area))
         })

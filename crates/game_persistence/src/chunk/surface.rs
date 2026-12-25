@@ -1,4 +1,4 @@
-//! A chunk column's stored surface (ADR 0046 step L3; migration `20261221120000_column_surface`):
+//! A chunk column's stored surface (ADR 0046; migration `20261221120000_column_surface`):
 //! the block columns whose top an edit made differ from the generator's, as
 //! [`SurfaceEntry`]s, written by a tick ([`SurfaceWrite`] in [`crate::TickBatch::surface`]) and
 //! read for a rectangle of chunk columns by [`crate::ChunkLoads::load_surface`].

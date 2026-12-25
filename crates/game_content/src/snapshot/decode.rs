@@ -128,7 +128,7 @@ pub(super) fn decode_preimage(
             1 => Some(reader.text()?),
             tag => return Err(SnapshotError::BadOption(tag)),
         };
-        // Step B3-5a: the types it may stand on, at most one per type and, all types
+        // The types it may stand on, at most one per type and, all types
         // together, one per id (each names a type: at most the types, which are at most the
         // ids); the registry checks the names.
         let on_count = reader.len("blocks a type stands on", type_count)?;
@@ -160,7 +160,7 @@ pub(super) fn decode_preimage(
             sets.push(reader.take::<u16>()?);
         }
         type_sets.push(sets);
-        // Step B3-6a: its corner variants, none or one per state, all types together at most
+        // Its corner variants, none or one per state, all types together at most
         // one per id.
         let corner_count = reader.len("corner variants of a block type", states)?;
         if corner_count != 0 && corner_count != states {
@@ -206,7 +206,7 @@ pub(super) fn decode_preimage(
             connections.push(reader.take::<[[u16; 2]; CONNECTION_VARIANTS]>()?);
         }
         type_connections.push(connections);
-        // Bit 0 full faces, bit 1 vertical (caves step C7); nothing else.
+        // Bit 0 full faces, bit 1 vertical; nothing else.
         let flags = reader.take::<u8>()?;
         if flags > 0b11 {
             return Err(SnapshotError::BadOption(flags));
@@ -246,7 +246,7 @@ pub(super) fn decode_preimage(
             1 => Some(reader.take::<u8>()?),
             tag => return Err(SnapshotError::BadOption(tag)),
         };
-        // Forests stage B2: its branching, one radius per state (the registry checks their
+        // Its branching, one radius per state (the registry checks their
         // values, `solid_from` and the count).
         let branching = match reader.take::<u8>()? {
             0 => None,

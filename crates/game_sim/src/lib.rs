@@ -114,7 +114,7 @@ impl Plugin for SimCorePlugin {
             .init_resource::<VoxelWorld>()
             .configure_sets(FixedUpdate, (SimSet::Input, SimSet::Movement).chain())
             // A client has no registry until its pre-game handshake installs the server's
-            // (step N8-5, ADR 0012): nothing moves before. A server always has it.
+            // (ADR 0012): nothing moves before. A server always has it.
             .configure_sets(FixedUpdate, SimSet::Movement.run_if(resource_exists::<Blocks>))
             .add_plugins(physics::movement::plugin);
     }

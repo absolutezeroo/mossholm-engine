@@ -11,7 +11,7 @@
 //! ```
 //!
 //! Tests that pin ids (golden hashes) build their own registry instead: adding a block to the
-//! pack shifts the ids sorted after it (step C1 fixes ids per world). A synthetic registry is
+//! pack shifts the ids sorted after it (a world then keeps its own). A synthetic registry is
 //! the engine manifest with its own files: `load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files)`.
 
 use std::path::Path;
@@ -51,7 +51,7 @@ pub static GAME_TAG_FILES: Files = LazyLock::new(|| read("mossholm_survival/bloc
 /// `content/mossholm_survival/items/` (ADR 0023).
 pub static GAME_ITEM_FILES: Files = LazyLock::new(|| read("mossholm_survival/items"));
 
-/// `content/mossholm_survival/families/` (block families, audit D05).
+/// `content/mossholm_survival/families/` (block families).
 pub static GAME_FAMILY_FILES: Files = LazyLock::new(|| read("mossholm_survival/families"));
 
 /// `content/mossholm_survival/bodies/` (ADR 0055).
@@ -225,7 +225,7 @@ pub fn game_looks() -> crate::PackLooks<'static, &'static str> {
 static GAME_TAGS: LazyLock<std::collections::BTreeMap<String, crate::BlockTag>> =
     LazyLock::new(|| shipped().tags);
 
-/// A `worldgen.ron` text without its `features` section (the shipped oaks of step W5) and what
+/// A `worldgen.ron` text without its `features` section (the shipped oaks) and what
 /// follows it (the shipped caves), for tests that build their own or rename the file's names:
 /// everything from `features` to the closing parenthesis goes.
 #[must_use]

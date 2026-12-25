@@ -1,4 +1,5 @@
-//! The content report of a content folder (a game of it with every pack made for it, loaded together), off-game (owner's audit V3, D05, D11 and D12's O01):
+//! The content report of a content folder (a game of it with every pack made for it, loaded
+//! together), off-game (D11 and D12's O01):
 //! ids, preimage bytes, longest keys and texture layers against their caps, per block type and
 //! per state, and what changed since a report written earlier. `cargo xtask content-report`
 //! runs it.
@@ -14,7 +15,7 @@
 //! `game_server::startup::load_content`), its player character (as `load_player_looks`), and the
 //! snapshot encoder (`build_snapshot`, as `insert_world_registry`). A rule the server refuses a
 //! pack for lives in `game_content`, never in the server alone, or the report passes what the
-//! server refuses (audit A76). Errors are printed with their `Display` form (each names its file)
+//! server refuses. Errors are printed with their `Display` form (each names its file)
 //! and the exit code is non-zero; when the blocks load but a later check fails, the report is
 //! still printed (`texture layers: not checked` when the appearances failed), and `--out` is
 //! not written.

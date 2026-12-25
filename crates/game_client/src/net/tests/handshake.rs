@@ -23,7 +23,7 @@ fn impatient(client: &mut App) {
     });
 }
 
-/// Step N8-5: connected to a server that never announces its content, the client runs with
+/// Connected to a server that never announces its content, the client runs with
 /// no registry (nothing that reads it runs, nothing panics), waits in `AwaitingAnnounce`, and
 /// leaves at its pre-game timeout.
 #[test]
@@ -76,14 +76,14 @@ fn the_entry_deadline_ends_once_the_player_is_there() {
     assert_eq!(*net_phase(&net.client), ClientPhase::InGame);
 }
 
-/// Step N8-5: the handshake installs the registry; leaving the server removes it.
+/// The handshake installs the registry; leaving the server removes it.
 #[test]
 fn the_registry_is_installed_in_game_and_removed_when_the_client_leaves() {
     use lightyear::prelude::client::Disconnect;
 
     let mut net = Net::new();
     assert_eq!(*net_phase(&net.client), ClientPhase::InGame);
-    // The snapshot carries no types until step B1-5.
+    // The snapshot carries no aliases.
     assert_eq!(
         net.client.world().resource::<Blocks>().0,
         net.registry.without_aliases()
@@ -152,7 +152,7 @@ fn count_ready(
     }
 }
 
-/// Step N8-5, review: an announcement once the registry is installed is out of turn: the
+/// An announcement once the registry is installed is out of turn: the
 /// client keeps its registry and answers no second `Ready`.
 #[test]
 fn a_second_announcement_is_ignored() {
@@ -173,14 +173,14 @@ fn a_second_announcement_is_ignored() {
     }
     assert_eq!(net.server.world().resource::<ReadyCount>().0, 1);
     assert_eq!(*net_phase(&net.client), ClientPhase::InGame);
-    // The snapshot carries no types until step B1-5.
+    // The snapshot carries no aliases.
     assert_eq!(
         net.client.world().resource::<Blocks>().0,
         net.registry.without_aliases()
     );
 }
 
-/// Step N8-6: a snapshot whose content is not the announced one (a well-formed snapshot of
+/// A snapshot whose content is not the announced one (a well-formed snapshot of
 /// another registry) is refused: the client installs nothing and disconnects itself.
 #[test]
 fn a_tampered_snapshot_disconnects_the_client() {
@@ -282,7 +282,7 @@ fn shipped_handshake(registry: &BlockRegistry) -> (PreGameToClient, PreGameToCli
     )
 }
 
-/// Step N8-6, review: a snapshot nobody requested (no announcement before it) is ignored.
+/// A snapshot nobody requested (no announcement before it) is ignored.
 #[test]
 fn an_unrequested_snapshot_is_ignored() {
     let mut net = Net::connected(|_| {});
@@ -295,7 +295,7 @@ fn an_unrequested_snapshot_is_ignored() {
     assert_eq!(*net_phase(&net.client), ClientPhase::AwaitingAnnounce);
 }
 
-/// Step N8-6, review: once installed, another snapshot changes nothing and gets no second
+/// Once installed, another snapshot changes nothing and gets no second
 /// `Ready`.
 #[test]
 fn a_second_snapshot_after_the_installation_is_ignored() {
@@ -310,14 +310,14 @@ fn a_second_snapshot_after_the_installation_is_ignored() {
         net.step();
     }
     assert_eq!(net.server.world().resource::<ReadyCount>().0, 1);
-    // The snapshot carries no types until step B1-5.
+    // The snapshot carries no aliases.
     assert_eq!(
         net.client.world().resource::<Blocks>().0,
         net.registry.without_aliases()
     );
 }
 
-/// Step N8-6, review: after a refused snapshot nothing more is read from the connection, not
+/// After a refused snapshot nothing more is read from the connection, not
 /// even a valid snapshot right behind it.
 #[test]
 fn a_valid_snapshot_after_a_refused_one_is_ignored() {

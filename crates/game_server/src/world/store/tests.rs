@@ -188,7 +188,7 @@ fn the_list_shows_names_and_status_most_recently_played_first() {
 }
 
 /// A world another version of the generator made is listed with the reason, before anyone tries
-/// to play it. Failed before (audit MONDE-03): it was listed ready, and refused once opened.
+/// to play it. Failed before: it was listed ready, and refused once opened.
 #[test]
 fn a_world_of_another_generator_version_is_listed_with_the_reason() {
     let temp = TempDir::new("store", "generator");
@@ -409,7 +409,7 @@ fn a_kill_during_a_deletion_never_leaves_a_world_that_opens() {
     }
 }
 
-/// Failed before (audit A54): the first refusal of a file another program holds (an antivirus, an
+/// Failed before: the first refusal of a file another program holds (an antivirus, an
 /// indexer) ended the deletion, the world left partly deleted. The elapsed time is a lower bound
 /// of the waits between the attempts, never of the machine's speed.
 #[cfg(windows)]
@@ -466,7 +466,7 @@ proptest! {
 }
 
 /// A world chosen in a list and deleted since is refused when opened, and nothing is made
-/// again in its place (step M0-6).
+/// again in its place.
 #[test]
 fn opening_a_missing_chosen_world_creates_nothing() {
     let temp = TempDir::new("store", "missing");
@@ -489,7 +489,7 @@ fn opening_a_missing_chosen_world_creates_nothing() {
     assert!(!temp.0.join("gone").exists(), "not even a folder");
 }
 
-/// Step D5-5a: a world created with cheats allowed says so in its `world.ron` and in the list;
+/// A world created with cheats allowed says so in its `world.ron` and in the list;
 /// one created without, too.
 #[test]
 fn a_new_worlds_cheats_are_written_and_listed() {
@@ -563,7 +563,7 @@ fn packs_that_make_no_land_leave_no_folder() {
     }
 }
 
-/// Step D5-5a2: the list reads whether a cheat was used from the world's database, without
+/// The list reads whether a cheat was used from the world's database, without
 /// opening the world.
 #[test]
 fn the_list_says_whether_a_cheat_was_used() {

@@ -1,4 +1,4 @@
-//! The menus (ADR 0028, steps M0-4 and M0-6 of `reports/First game menu M0.md`), built from
+//! The menus (ADR 0028 of `reports/First game menu M0.md`), built from
 //! the UI kit (`crate::ui`). The title's screens are a sub-state of `AppState::Title`
 //! ([`MenuScreen`]); each screen is spawned on entering its state with `DespawnOnExit`.
 //!
@@ -44,8 +44,8 @@ pub(crate) use options::SettingRow;
 pub use pause::Pause;
 pub(crate) use pause::show_lan_status;
 pub use solo::{
-    DamagedSummary, MissingSummary, SoloRequest, WorldEntry, WorldList, WorldStatus,
-    last_played_text, missing_panel_text,
+    DamagedSummary, MissingSummary, NewLandSummary, SoloRequest, WorldEntry, WorldList,
+    WorldStatus, last_played_text, missing_panel_text,
 };
 pub use title::{SoloAvailable, TitleAction};
 

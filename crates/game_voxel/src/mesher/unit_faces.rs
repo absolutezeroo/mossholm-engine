@@ -27,7 +27,7 @@ pub(super) struct UnitFace {
     /// The triangulation diagonal (its two corners, sorted), only where it changes the
     /// shading: when the corner AO or a light channel is not affine (`a0 + a2 != a1 + a3`).
     pub diagonal: Option<[Point; 2]>,
-    /// A quad off the block lattice (a box face of a block drawn as boxes, step B3-4; a fluid's
+    /// A quad off the block lattice (a box face of a block drawn as boxes; a fluid's
     /// surface or a side cut at it, ADR 0047), one cell of it ([`fragments`]): the exact bits
     /// of its positions, UVs, AO and light, its indices relative to its first vertex. The other
     /// fields are zero but `normal`, `layer`, `flags` and `tint`. A quad drawn away from its

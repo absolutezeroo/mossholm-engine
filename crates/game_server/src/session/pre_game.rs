@@ -10,7 +10,7 @@
 //! no direction on receipt and warns once per frame for an unread message, so an out-of-turn
 //! message costs a counter ([`PreGameViolations`]), never a log line per frame.
 //!
-//! Refusals (step N8-4): a link still awaiting content past `pre_game_timeout_ms`
+//! Refusals: a link still awaiting content past `pre_game_timeout_ms`
 //! (`Timeout`), one reaching `pre_game_violation_limit` violations (`Violation`, in any phase:
 //! messages out of turn, messages no honest client sends (`game_net::LinkFaults`), and floods
 //! (`lan::limit_connected_links`, `intents`)), a `Ready` while the server stops (`Stopping`) or
@@ -21,7 +21,7 @@
 //! [`despawn_players_of_quarantined_links`]): its join given up, its player (if any) despawned and
 //! saved, its edit limiter, chunk stream and replication taken away, its later messages read
 //! and ignored. The client disconnects itself on `Refused`; the server cannot disconnect one
-//! client on lightyear 0.31.0 (#1812, step X1), so the quarantine, not the disconnection, is
+//! client on lightyear 0.31.0 (#1812), so the quarantine, not the disconnection, is
 //! the rule.
 
 use std::net::IpAddr;
@@ -221,7 +221,7 @@ pub(crate) fn run_pre_game(
             // link that sent nothing yet would never be announced to.
             Option<&mut MessageReceiver<PreGameToServer>>,
             &mut MessageSender<PreGameToClient>,
-            // What the link's connect token carries: a LAN guest's device (step LAN-2).
+            // What the link's connect token carries: a LAN guest's device.
             Option<&TokenUserData>,
             Option<&ChunkStream>,
             Option<&PeerAddr>,
@@ -419,7 +419,7 @@ impl Refusal<'_, '_, '_> {
     ///
     // ponytail: the server never disconnects the link (lightyear 0.31.0 has no server-side
     // `Disconnect`, #1812): the client disconnects itself on `Refused`, and a modified one keeps
-    // a quarantined link (and a `max_players` place) until it leaves. At step X1, disconnect it
+    // a quarantined link (and a `max_players` place) until it leaves. Once lightyear can, disconnect it
     // a few ticks later, once `Refused` went out: a `Disconnect` in this frame would drop the
     // link before its `Refused` is sent, and the client would never know why.
     pub(super) fn refuse(&mut self, reason: RefusalReason, commands: &mut Commands<'_, '_>) {

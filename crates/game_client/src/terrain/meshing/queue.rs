@@ -109,8 +109,8 @@ impl Default for MeshQueue {
     /// Two tasks per `AsyncComputeTaskPool` thread: one running and one queued behind it, so a
     /// thread that finishes between two frames does not idle until `run_meshing` refills it.
     /// More would only queue tasks that a newer change of their chunk may cancel anyway. The
-    /// pool is the client's own since the server generates on a pool of its own (step P2,
-    /// `generation_threads`); `TaskPoolPlugin` sizes it (Bevy's default: a quarter of the
+    /// pool is the client's own since the server generates on a pool of its own
+    /// (`generation_threads`); `TaskPoolPlugin` sizes it (Bevy's default: a quarter of the
     /// logical cores, 1 to 4 threads). One thread if the pool does not exist yet.
     fn default() -> Self {
         let threads = AsyncComputeTaskPool::try_get().map_or(1, |pool| pool.thread_num());

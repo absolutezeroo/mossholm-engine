@@ -45,7 +45,7 @@ fn a_chunk_is_ready_to_mesh_once_its_light_is_published() {
     let landed = worker.exchange(LightMode::Inline, &registry).unwrap();
     assert!(landed.arrived.is_empty());
     assert_eq!(landed.results.len(), 1, "the sky changed");
-    // Step W5: the same blocks with a fluid are another chunk.
+    // The same blocks with a fluid are another chunk.
     let sea = ChunkStorage::Uniform(BlockId(1));
     assert!(worker.store_chunk(
         &mut world,
@@ -144,7 +144,7 @@ fn an_edit_is_shown_at_once_then_relit_where_its_light_changed() {
     assert_eq!(worker.sent, sent);
 }
 
-/// Audit A06: what the server changes is never remeshed in the frame. Each set of chunks is told
+/// What the server changes is never remeshed in the frame. Each set of chunks is told
 /// once, with the event its light comes with.
 #[test]
 fn a_servers_change_is_told_once_and_never_meshed_in_the_frame() {

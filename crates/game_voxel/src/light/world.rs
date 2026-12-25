@@ -5,7 +5,7 @@
 //!
 //! A cell's **seed** is what it holds before anything spreads: its emission in the block
 //! channels; in the sky channel, 15 (or the cell's `sky_cap`) for a top cell of a held
-//! chunk whose chunk above is not held, in a column its open mask (the server's, step L5) says
+//! chunk whose chunk above is not held, in a column its open mask (the server's) says
 //! the sky reaches, unless the cell hides its top face. Below the top of a held stack the sky
 //! falls without loss at 15, or from one capped cell into another.
 //!
@@ -236,7 +236,7 @@ pub struct LightWorld {
     /// Shared with the mesh tasks as the blocks are: a write copies a chunk only while a task
     /// holds it (`Arc::make_mut`).
     chunks: BTreeMap<ChunkPos, Arc<ChunkLight>>,
-    /// Each held chunk's open mask: the columns the sky reaches above its top (step L5).
+    /// Each held chunk's open mask: the columns the sky reaches above its top.
     skies: BTreeMap<ChunkPos, ColumnMask>,
     /// Each held chunk's shields: per face (`Face as usize`), its border cells that hide that
     /// face, so no light enters them from across it (`face_uv` coordinates). A face shielded

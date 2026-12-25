@@ -28,14 +28,14 @@ use crate::texts::Said;
 /// behind the fog a few frames longer.
 ///
 /// A server that keeps to the window never fills `MeshingSettings::max_inbox_mib`; past it the
-/// client disconnects itself (audit A40: a hostile host could take all of a guest's memory).
+/// client disconnects itself (a hostile host could take all of a guest's memory).
 #[derive(Resource, Default, Debug)]
 pub struct WorldInbox {
     /// Messages in arrival order.
     pub(super) queue: Waiting,
     /// Chunks the server unloaded, not removed yet: held ones only, so no more than those.
     pub(super) unloads: BTreeSet<ChunkPos>,
-    /// The structure falling now (ADR 0045, stage X2): opened by a `StructureCollapsed`, the
+    /// The structure falling now (ADR 0045): opened by a `StructureCollapsed`, the
     /// cells the `BlocksChanged` after it remove copied as they were, closed by any other
     /// message or an empty inbox (its changes may span frames under the arrival budget).
     pub(super) fall: Option<StructureFell>,

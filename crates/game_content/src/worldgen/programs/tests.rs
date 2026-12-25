@@ -1,4 +1,4 @@
-//! Programs (forests stage G1): decoding, every refusal at its byte, turning, and the
+//! Programs: decoding, every refusal at its byte, turning, and the
 //! canonical encoding.
 
 use proptest::prelude::*;

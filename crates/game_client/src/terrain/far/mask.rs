@@ -1,4 +1,4 @@
-//! The drawn mask (ADR 0046, stage L7): which chunk columns around the camera hold full chunk
+//! The drawn mask (ADR 0046): which chunk columns around the camera hold full chunk
 //! meshes, one bit per column, so the far material discards its fragments there and a far
 //! tile never shows over (or through) the full chunks drawn in its place.
 //!

@@ -1,4 +1,4 @@
-//! `cargo xtask families [--check]` (the owner's audit D05): expands the pack's family files
+//! `cargo xtask families [--check]`: expands the pack's family files
 //! (`<pack>/families/*.ron`, `game_content::expand`) into ordinary block and appearance files,
 //! then loads the pack as the server does (blocks, strict appearances, `worldgen.ron`, snapshot),
 //! after checking that each material is a block of the pack or of one it depends on. `--check`

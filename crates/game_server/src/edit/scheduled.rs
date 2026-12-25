@@ -1,4 +1,4 @@
-//! Changes blocks are owed at a later tick (steps K8 and K10, ADR 0052): the timed revert of a
+//! Changes blocks are owed at a later tick (ADR 0052): the timed revert of a
 //! press (ADR 0041), and the wait of a state for a rule of its block (ADR 0058), which is told of
 //! it and says what becomes of the block. Each is one cell, when it is due and the state that owes
 //! it: a cell that changed since drops it, so a late change never flips another block. Each part of
@@ -411,7 +411,7 @@ impl FrameEdits {
         {
             return Changing::Later;
         }
-        // Checked before the world changes, as for an edit (audit F02-A).
+        // Checked before the world changes, as for an edit.
         if let Some(chunk) = chunks
             .iter()
             .find(|&&chunk| ctx.messages.revision(chunk).is_none())

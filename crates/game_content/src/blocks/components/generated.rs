@@ -47,7 +47,7 @@ impl Component {
                 values(&["behind", "below", "above"]),
                 "behind",
             )),
-            // Vertical halves (step M1, ADR 0036 amendment of 2026-12-18) after the first three,
+            // Vertical halves (ADR 0036 amendment of 2026-12-18) after the first three,
             // so the keys a world already holds keep their meaning.
             Self::HalfCell => Some((
                 "half_cell",

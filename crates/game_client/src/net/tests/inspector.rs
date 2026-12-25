@@ -1,4 +1,4 @@
-//! The block inspector end to end (owner's audit V3, D12 O02-b and O02-c): the real server
+//! The block inspector end to end: the real server
 //! and two clients in one process. The client's prediction and the server's answer are kept
 //! apart; the server's own reason reaches a client only through the in-process mailbox the
 //! `game` binary installs for its host (`game_server::publish_edit_decisions` into

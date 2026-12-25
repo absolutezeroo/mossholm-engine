@@ -11,7 +11,7 @@ Every important "always" rule must also be enforced by a lint, a test, CI or a h
 - Networking: lightyear 0.31 (prediction; the client smooths the other players itself, a little in the past); postcard on the wire (ADR 0003 and 0004).
 - Solo developer, French-speaking, coming from C#/.NET + Orleans: explain non-obvious Rust idioms in the commit message (in English, like the rest of the repository). Work lands on the main branch by direct pushes, without pull requests: what a review needs is in the commit message.
 - **Language**: everything written into the repository is in **English**: code, identifiers, comments, doc comments, log/error messages, documentation, skills, data files and reports. Conversation and explanations with the developer are in French.
-- Docs: `docs/ROADMAP.md` (what is done and what comes next, in order: read it before picking work, update it when a step finishes), `docs/ARCHITECTURE.md` (architecture and why), `docs/CODEMAP.md` (generated: every module, what it does, what uses what; read it to find where to look before searching), `docs/INVARIANTS.md`, `docs/GLOSSARY.md`, `docs/PITFALLS.md` (defects reviews found, and the rule that prevents each), `docs/adr/`.
+- Docs: `docs/ROADMAP.md` (what is done and what comes next, in order: read it before picking work, update it when a step finishes), `docs/ARCHITECTURE.md` (architecture and why), `docs/CODEMAP.md` (generated: every module, what it does, what uses what; read it to find where to look before searching), `docs/INVARIANTS.md`, `docs/GLOSSARY.md`, `docs/PITFALLS.md` (defects reviews found, and the rule that prevents each), `docs/OWNER_CHECKS.md` (the one list of what waits for the owner's eyes: a step whose result must be seen adds its line there), `docs/adr/`.
 
 ## Commands
 
@@ -27,7 +27,7 @@ Show the command you ran and its output before saying "it passes".
 | A single test | `cargo nextest run -p game_voxel palette::` (filters by module path/name) |
 | Tests the ordinary run leaves out (`#[ignore]`, and many more damaged messages) | `cargo xtask long-tests` (groups `long`, `damaged`, `gpu`, `lan`; `--cases N`), after a change of a decoder, of the saves or of lightyear |
 | insta snapshots | `cargo insta test --check`; never run `cargo insta accept`: review is done by a human |
-| Dependency rules | `cargo xtask deps-check` |
+| Dependency rules between crates, and no new pair of domains of a crate that name each other | `cargo xtask deps-check` |
 | Environment read only by the config layers (INV-22) | `cargo xtask env-check` |
 | Engine code names only the engine pack's built-ins (INV-16, ADR 0039) | `cargo xtask engine-names` |
 | Versioned protocol | `cargo xtask protocol-check origin/mossholm/foundation`; after a new version, `cargo xtask protocol-check --pin` (each format's golden bytes pinned to its version, checked by the tests) |
@@ -71,11 +71,11 @@ Allowed dependencies: only towards the left of the table, as listed in "May depe
 | `game` (bin, ADR 0018) | player executable: client + integrated server on its own thread (single player, open to LAN) | `game_client`, `game_server` (the only crate allowed to depend on both) and the crates they are built on | being a dependency (binary only) |
 | `xtask` (bin) | automation | std only | — |
 
-Each crate but `xtask` has its own `AGENTS.md` with its rules: read it before modifying the crate. It holds rules and pointers only (loaded into every agent's context: keep it short); how a module works goes in its `//!` doc or in the crate's `DESIGN.md`, read on demand (the small crates have none).
+Each crate but `xtask` has its own `AGENTS.md` with its rules: read it before modifying the crate. It holds rules and pointers only (loaded into every agent's context: keep it short); how a module works goes in its `//!` doc or in the crate's `DESIGN.md`, read on demand (the small crates have none). A paragraph of a `DESIGN.md` covers one subject: past about ten lines, split it under its own heading.
 
 **File organization**: in each crate, modules are grouped by domain in subfolders (`game_sim/src/physics/`, `game_voxel/src/chunk/`…), in Rust 2018 style: `physics.rs` declares the submodules of `physics/` (never `mod.rs`, enforced by `clippy::mod_module_files`). A domain that gains a second file becomes a folder; no empty folder "for later". On the Bevy side, one plugin per file.
 
-**Comments** say what a thing does and why, and may name an ADR or an `INV-xx`; never a step of the roadmap or an audit finding (`S4c-5c`, `A42`): only the history explains those, and git keeps it. Take them out of a file you change; no mass rewrite.
+**Comments** say what a thing does and why, and may name an ADR or an `INV-xx`; never a step of the roadmap or an audit finding (`S4c-5c`, `A42`): only the history explains those, and git keeps it. Take them out of a file you change.
 
 ## Non-negotiable invariants
 
@@ -113,7 +113,7 @@ Read `docs/PITFALLS.md` (defects reviews found here, by cause). Then list the st
 
 - `cargo fmt --all --check`, `cargo clippy … -D warnings` and `cargo nextest run --workspace` pass, output shown.
 - A fixed bug comes with a test that failed before. All new logic comes with tests (unit, proptest, or headless Bevy App).
-- Modified snapshots: flag them explicitly for human review.
+- A changed reference (insta snapshot, golden bytes, golden trajectory, pinned hash) is never accepted by an agent (INV-15). The agent may write the new value so that the tests run, and lists it in the commit message, `References moved: <file>: <why>, awaiting the owner's review`, and at the top of its report. The owner reviews them in one pass before the branch is merged; the acceptance is its own commit, `Accept references: ...`.
 - Docs up to date: `cargo xtask codemap` if a module, its `//!` first sentence or a use between modules changed (`cargo xtask ci` checks it), `ARCHITECTURE.md` if the architecture changes, ADR if a decision changes, `GLOSSARY.md` if a new term appears, the crate's `AGENTS.md` if a rule changes, its `DESIGN.md` if a module's behaviour changes.
 - One topic per commit, whatever its size: under 400 lines when the topic allows it, larger rather than cut into parts that do not build or test alone. Its message explains the "why" and the Rust idioms used.
 

@@ -53,15 +53,15 @@ use pools::Pools;
 /// The caves of a generator, resolved.
 pub(crate) struct Caves {
     seed: u64,
-    /// Cave biomes (step C6); none: bare rock, and no cell outside a chunk matters.
+    /// Cave biomes; none: bare rock, and no cell outside a chunk matters.
     biomes: Box<[Biome]>,
     bottom: i32,
     clearance: i32,
     region: Option<(Noise2d, f32)>,
     terms: Box<[Term]>,
-    /// Sited descents from the surface (step C10); `None`: caves stay sealed.
+    /// Sited descents from the surface; `None`: caves stay sealed.
     entrances: Option<Entrances>,
-    /// Still fluid in the caves (step W10a); `None`: they are dry.
+    /// Still fluid in the caves; `None`: they are dry.
     pools: Option<Pools>,
 }
 
@@ -76,7 +76,7 @@ struct Biome {
     formations: Box<[Formation]>,
 }
 
-/// A large formation, resolved (step C8).
+/// A large formation, resolved.
 struct Formation {
     block: BlockId,
     from: CaveSurface,
@@ -169,7 +169,7 @@ pub(crate) struct CaveChunk {
     terms: Box<[TermLattices]>,
     /// How far the field reaches past the chunk up and down: bit `y - origin.y + reach`.
     reach: i32,
-    /// Its chunk column's entrance when it may carve a cell of the field (step C10).
+    /// Its chunk column's entrance when it may carve a cell of the field.
     tube: Option<Arc<Tube>>,
 }
 

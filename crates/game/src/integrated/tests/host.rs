@@ -16,9 +16,9 @@ use super::{TempWorlds, local_abilities, started, started_with_cheats, stop, upd
 use crate::integrated::metrics::{BiomeNames, metrics_sample};
 
 /// ADR 0026: the integrated server's host is the owner, which holds `mossholm.fly` at every fly
-/// speed level (amendment of 2026-12-09; step D5-5d, the roles decide), and the ability reaches
-/// the client's predicted player, without `allow_flight`, in a world that allows cheats (step
-/// D5-5a). Fails without the `insert_world_rules` call (a server that never read its world's
+/// speed level (amendment of 2026-12-09, the roles decide), and the ability reaches
+/// the client's predicted player, without `allow_flight`, in a world that allows cheats. Fails
+/// without the `insert_world_rules` call (a server that never read its world's
 /// rules grants no cheat).
 #[test]
 fn the_host_player_may_fly() {
@@ -30,7 +30,7 @@ fn the_host_player_may_fly() {
         Some(MoveAbilities {
             fly: true,
             max_fly_speed: FLY_SPEED_MAX,
-            // The owner holds every capability, `mossholm.noclip` included (step D5-8b).
+            // The owner holds every capability, `mossholm.noclip` included.
             noclip: true,
         })
     );
@@ -54,7 +54,7 @@ fn the_integrated_server_grants_the_requested_view_distance() {
     stop(&mut client).unwrap();
 }
 
-/// Step D4: the server thread publishes every tick's metrics, the client reads them into
+/// The server thread publishes every tick's metrics, the client reads them into
 /// `LatestServerMetrics` and the `server/...` diagnostics, and the connected player shows as
 /// one client, with the name of the biome under its feet (the debug overlay's `Biome:` line).
 #[test]
@@ -105,7 +105,7 @@ fn keep_flying(
     }
 }
 
-/// Step S4c-8, end to end with the real world database: the host flies up and the server
+/// End to end with the real world database: the host flies up and the server
 /// stops (its leave save records the flight); started again on the same world, its player
 /// comes back where it was, still flying (restored by the server, replicated to the client's
 /// predicted player), not on the ground.
@@ -182,8 +182,8 @@ fn a_player_saved_flying_comes_back_flying() {
     stop(&mut client).unwrap();
 }
 
-/// Step D5-5a (ADR 0031): in a world created without cheats the host does not fly, although
-/// it is the owner (`mossholm.fly` is a cheat, removed from everyone's rights there, step D5-5d).
+/// ADR 0031: in a world created without cheats the host does not fly, although
+/// it is the owner (`mossholm.fly` is a cheat, removed from everyone's rights there).
 #[test]
 fn the_host_of_a_world_without_cheats_may_not_fly() {
     let worlds = TempWorlds::new("no-cheats");

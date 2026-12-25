@@ -151,7 +151,7 @@ fn a_state_key_past_the_name_bound_is_refused() {
     assert!(told.contains("the name of its state"), "{told}");
 }
 
-/// Step B1-4: a value alias maps a removed value to a current one; one whose property, target
+/// A value alias maps a removed value to a current one; one whose property, target
 /// or source is wrong is refused, every one reported.
 #[test]
 fn value_aliases_go_into_the_type_and_bad_ones_are_refused() {

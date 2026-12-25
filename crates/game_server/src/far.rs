@@ -1,4 +1,4 @@
-//! The far view (ADR 0046, stages L4 and L5): the server builds surface tiles of the world
+//! The far view (ADR 0046): the server builds surface tiles of the world
 //! around each player who asks and streams them to it, after the full chunks, on the far
 //! channel (`game_net::FarChannel`).
 //!

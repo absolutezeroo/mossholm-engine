@@ -1,4 +1,4 @@
-//! The fluid layer in both meshers (ADR 0047, water step W3): which faces show, that the greedy
+//! The fluid layer in both meshers (ADR 0047): which faces show, that the greedy
 //! mesh draws the reference's surface, the sizes of a still sea, the buckets and their order.
 
 use std::collections::BTreeMap;

@@ -3,7 +3,7 @@
 use std::num::NonZeroU64;
 
 /// A stack of items of a world, never reused (INV-25): the server takes its ids from blocks the
-/// world database reserved. Never 0. No message carries it yet (step I3), so it is not part of
+/// world database reserved. Never 0. No message carries it yet, so it is not part of
 /// the wire format.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
 pub struct ItemId(NonZeroU64);

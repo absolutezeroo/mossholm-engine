@@ -1,4 +1,4 @@
-//! Structures that fall at once (ADR 0045, forests stage X1): the content's `collapse`
+//! Structures that fall at once (ADR 0045): the content's `collapse`
 //! component resolved against the world's registry ([`CollapseRules`]), and the pure
 //! [`CollapseRules::plan`] of what falls when a member breaks. The edit path applies a plan
 //! as one event of the frame (`FrameEdits::collapse_from`).

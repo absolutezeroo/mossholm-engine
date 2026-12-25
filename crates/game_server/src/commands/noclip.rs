@@ -1,4 +1,4 @@
-//! `/noclip [on|off]` (capability `mossholm.noclip`, a cheat; ADR 0031, step D5-8b): turns the
+//! `/noclip [on|off]` (capability `mossholm.noclip`, a cheat; ADR 0031): turns the
 //! issuer's own noclip on or off. Noclip is a held mode of the client's input
 //! (`MoveInput::NOCLIP`, honoured by the simulation only while flying and with
 //! `MoveAbilities::noclip`), so the server holds no noclip state of its own: the reply says

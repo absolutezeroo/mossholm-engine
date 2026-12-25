@@ -205,7 +205,7 @@ fn unknown_id_is_meshed_and_occludes_like_an_opaque_block() {
     assert_eq!(unknown_ao.ao, stone_ao.ao);
 }
 
-/// Step B3-4: blocks drawn as their selection boxes.
+/// Blocks drawn as their selection boxes.
 mod boxes {
     use super::*;
     use crate::shape::Box16;

@@ -1,4 +1,4 @@
-//! `placement_state` (step B1-6c): the rule table at every boundary, and an exhaustive sweep
+//! `placement_state`: the rule table at every boundary, and an exhaustive sweep
 //! that every output is a legal state of the requested block. The blocks come from real
 //! block files with traits, loaded through `game_content` as the game does.
 
@@ -27,8 +27,8 @@ const FACES: [Face; 6] = [
 
 /// Air, and one block per trait: a furnace (4-way, plus a plain `lit`), a piston (6-way), a
 /// statue (8-way), a sign (16-way, needs the block below), a banner (16-way, the one behind),
-/// a log (axis), a slab (half), stairs (4-way and half), a plain stone; and attached blocks
-/// (step B3-5b): a flower (needs the block below), a sconce (4-way, needs the block behind),
+/// a log (axis), a slab (half), stairs (4-way and half), a plain stone; and attached blocks: a
+/// flower (needs the block below), a sconce (4-way, needs the block behind),
 /// a lamp (6-way, needs the block behind), a switch (4-way and `mount`), a hanging block (half, needs the block above).
 fn registry() -> BlockRegistry {
     let files = [
@@ -392,7 +392,7 @@ fn every_aim_places_a_legal_state_of_the_block() {
                             default,
                             (face, PlaceAim { sneak, ..plain }),
                         );
-                        // Step M1: sneaking changes only a `slab`, never to `double`, and what
+                        // Sneaking changes only a `slab`, never to `double`, and what
                         // turns finely, straight.
                         if let Some(slab) = registry.property_id(block, "half_cell") {
                             assert_ne!(registry.value_name(state, slab), Some("double"), "{name}");
@@ -408,7 +408,7 @@ fn every_aim_places_a_legal_state_of_the_block() {
                         if let Some(lit) = registry.property_id(block, "lit") {
                             assert_eq!(registry.value(state, lit), registry.value(default, lit));
                         }
-                        // Step B3-5b: a state needing a support away from the clicked block
+                        // A state needing a support away from the clicked block
                         // has no orientation (one property changed) that faces it.
                         let toward = face.opposite();
                         if registry
@@ -429,7 +429,7 @@ fn every_aim_places_a_legal_state_of_the_block() {
     assert_eq!(seen, names.len() * 6 * 5 * 27 * 9 * 2);
 }
 
-/// Step B3-2b: a slab is placed as a half, like the `half` trait (the clicked face, else the
+/// A slab is placed as a half, like the `half` trait (the clicked face, else the
 /// hit's height), never `double` (only completing a cell writes it, `resolve_place`).
 #[test]
 fn a_slab_is_placed_as_the_half_its_aim_says() {
@@ -471,7 +471,7 @@ fn a_slab_is_placed_as_the_half_its_aim_says() {
     }
 }
 
-/// Step B3-5b: a block needing a support stands against the block clicked whatever the look:
+/// A block needing a support stands against the block clicked whatever the look:
 /// a sconce on a wall's side has its back to the wall; a six-way lamp also on a floor and a
 /// ceiling; a block with no orientation facing the clicked block keeps the table's state
 /// (a sconce on a floor faces the player, a flower stays as it is).
@@ -633,7 +633,7 @@ fn among_fitting_orientations_the_look_decides() {
     }
 }
 
-/// Step M1 (ADR 0036 amendment of 2026-12-18): sneaking, a slab clicked on a side goes
+/// ADR 0036 amendment of 2026-12-18: sneaking, a slab clicked on a side goes
 /// vertical against the clicked block; on a top or bottom face, or without sneaking, it is a
 /// half as before.
 #[test]

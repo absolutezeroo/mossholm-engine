@@ -1,4 +1,4 @@
-//! The faces of the fluid layer (ADR 0047, step W3), shared by both meshers: which faces
+//! The faces of the fluid layer (ADR 0047), shared by both meshers: which faces
 //! of a fluid cell show, what their vertices carry, and the reference that emits them one cell
 //! at a time ([`push_naive`]; the greedy one is `greedy/fluid.rs`).
 //!
@@ -14,8 +14,8 @@
 //! - Light is smooth, read in front of the face like a cube's (so a surface takes the open
 //!   air's light, not its own cell's capped sky), or the fluid's own cell's when the cell in
 //!   front is closed; never below what the fluid itself emits.
-//! - A surface leans between its corners' heights and its texture runs along its flow (step W8,
-//!   `fluid/slope.rs`), a side ends at the two corners over it. A leaning face is one cell's
+//! - A surface leans between its corners' heights and its texture runs along its flow
+//!   (`fluid/slope.rs`), a side ends at the two corners over it. A leaning face is one cell's
 //!   quad in both meshers: only level ones merge.
 
 mod slope;

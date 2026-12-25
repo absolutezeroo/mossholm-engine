@@ -1,4 +1,4 @@
-//! Movement surfaces in the simulation (ADR 0051, block components step K3): which
+//! Movement surfaces in the simulation (ADR 0051): which
 //! [`Surface`] a body walks and jumps on ([`surface_at`]), and the per-tick constants it gives
 //! ([`GroundMotion`], [`jump_velocity`], [`rebound`]); and how it climbs ([`climbs_at`]).
 //!

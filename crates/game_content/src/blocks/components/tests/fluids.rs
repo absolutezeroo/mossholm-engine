@@ -219,7 +219,7 @@ fn holds_fluid_reaches_the_pair_rule() {
     );
 }
 
-/// Step W7 (ADR 0047): what a fluid makes with another and which fluids wash a block away are
+/// ADR 0047: what a fluid makes with another and which fluids wash a block away are
 /// server data under the block's name, and every name must be a block of the packs of the right
 /// kind.
 #[test]
@@ -303,7 +303,7 @@ fn reactions_and_floodable_name_blocks_of_the_packs() {
             "holds_fluid",
             "which has `holds_fluid`",
         ),
-        // Step W11: a fluid takes the place of a source or a block, never of a flow.
+        // A fluid takes the place of a source or a block, never of a flow.
         (
             with(
                 &good

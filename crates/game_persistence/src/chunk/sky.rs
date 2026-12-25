@@ -1,4 +1,4 @@
-//! A chunk's stored sky columns (ADR 0042, amendment of the open sky, step L5; migration
+//! A chunk's stored sky columns (ADR 0042, amendment of the open sky; migration
 //! `20261220120000_chunk_sky`): [`SkyRow`], written by a tick ([`SkyWrite`] in
 //! [`crate::TickBatch::sky`]) and read for a chunk column by [`crate::ChunkLoads::load_sky`].
 

@@ -17,7 +17,7 @@ use crate::world::{ChunkPayloadError, chunk_data_at};
 #[derive(Resource, Clone)]
 pub struct ChunkGenerator {
     generate: Arc<dyn Fn(ChunkPos) -> ChunkCells + Send + Sync>,
-    /// The top solid block of each column of a chunk column, for the sky (ADR 0042 step L5);
+    /// The top solid block of each column of a chunk column, for the sky (ADR 0042);
     /// `None`: a stand-in whose chunks never loaded block no sky.
     tops: Option<Arc<TopsFn>>,
     /// The biomes of a block (the debug overlay's lines); `None` for a stand-in.

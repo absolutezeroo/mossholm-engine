@@ -11,8 +11,8 @@
 //! player going back and forth cannot fill the queue with reads nobody wants; one that gives
 //! up during its read has its answer dropped. Neither stops the reader.
 //!
-//! Player loads (step S4c-3, `load/player.rs`), the open sky's column reads (ADR 0042 step L5)
-//! and the far view's surface reads (ADR 0046 step L3) share this queue and its readers: one
+//! Player loads (`load/player.rs`), the open sky's column reads (ADR 0042)
+//! and the far view's surface reads (ADR 0046) share this queue and its readers: one
 //! reader lane for every read the tick starts.
 
 use std::path::Path;
@@ -49,7 +49,7 @@ pub use player::{
 };
 
 /// Most journal rows one chunk may have: a bound on what one load allocates from an untrusted
-/// file, far above what the checkpoint scheduler lets a chunk accumulate (step S4b-6).
+/// file, far above what the checkpoint scheduler lets a chunk accumulate.
 pub const MAX_JOURNAL_ROWS: usize = 1 << 16;
 
 /// [`MAX_COMPRESSED_CHUNK_LEN`] as SQL compares it with `length(data)`.
@@ -83,7 +83,7 @@ const _: () = assert!(
 pub struct StoredChunk {
     pub revision: ChunkRevision,
     pub blob: ChunkBlob,
-    /// The checkpoint's second layer (step M5, ADR 0036 amendment), when it has one.
+    /// The checkpoint's second layer (ADR 0036 amendment), when it has one.
     pub parts: Option<ChunkBlob>,
     /// The checkpoint's fluid layer (ADR 0047), when it has one.
     pub fluids: Option<ChunkBlob>,
@@ -190,7 +190,7 @@ impl ChunkLoads {
         answer.recv().await.map_err(|_| DbError::Closed)?
     }
 
-    /// The stored sky rows of `chunk`'s column from it up (ADR 0042 step L5), read like
+    /// The stored sky rows of `chunk`'s column from it up (ADR 0042), read like
     /// [`ChunkLoads::load`]: for a task on a pool, never in a system.
     pub async fn load_sky(&self, chunk: ChunkKey) -> SkyAnswer {
         let (reply, answer) = async_channel::bounded(1);
@@ -210,7 +210,7 @@ impl ChunkLoads {
         answer.recv_blocking().map_err(|_| DbError::Closed)?
     }
 
-    /// The stored surface rows (ADR 0046 step L3) of the chunk columns from `min` to `max`
+    /// The stored surface rows (ADR 0046) of the chunk columns from `min` to `max`
     /// (`(x, z)` in chunks, both inclusive, at most [`MAX_SURFACE_RECT_SIDE`] along each
     /// axis), read like [`ChunkLoads::load`]: for a task on a pool, never in a system. A
     /// rectangle past the bound is [`DbError::InvalidRead`], refused before it is queued.

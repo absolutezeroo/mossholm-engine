@@ -127,8 +127,7 @@ fn the_settings_refuse_what_the_wire_cannot_carry() {
 
 /// A look made for another game may name more categories than the wire carries once this
 /// game's defaults are added: this game's categories come first (the settings' choice, then the
-/// defaults but the body, which no look declares), the foreign ones fill what is left (audit V5
-/// §2).
+/// defaults but the body, which no look declares), the foreign ones fill what is left.
 #[test]
 fn the_declared_look_stays_within_the_wires_caps() {
     let content = crate::content::default_content_dir();

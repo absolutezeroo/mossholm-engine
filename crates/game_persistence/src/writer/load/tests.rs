@@ -256,7 +256,7 @@ fn rows_a_build_never_writes_are_corrupt() {
     });
 }
 
-/// Step M5 (review), and W5 for a fluid layer: a layer past the bound, or a layer's codec without its bytes,
+/// And W5 for a fluid layer: a layer past the bound, or a layer's codec without its bytes,
 /// written by something that ignored the schema's CHECKs, is corrupt (quarantine), never
 /// allocated nor read as no layer.
 #[test]
@@ -352,7 +352,7 @@ fn a_reader_is_read_only_without_a_memory_map() {
     });
 }
 
-/// Step S4b-5b, failed before (the reader stopped when an answer could not be delivered): a
+/// Failed before (the reader stopped when an answer could not be delivered): a
 /// load whose caller gave up is served and its answer dropped; the only reader goes on.
 #[test]
 fn a_load_whose_caller_gave_up_does_not_stop_its_reader() {
@@ -463,7 +463,7 @@ fn an_abandoned_load_is_skipped_unread() {
     writer.shutdown().unwrap();
 }
 
-/// Steps M5 (ADR 0036 amendment) and W5 (ADR 0047): a checkpoint's second and fluid layers, and
+/// ADR 0036 (amendment) and ADR 0047: a checkpoint's second and fluid layers, and
 /// the journal's second parts and fluids, each apart from the others, are written and loaded back; a later checkpoint without a layer clears it.
 #[test]
 fn a_load_answers_the_layers_and_the_journals_parts_and_fluids() {

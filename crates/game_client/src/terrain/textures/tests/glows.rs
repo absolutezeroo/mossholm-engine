@@ -30,7 +30,7 @@ fn a_tile_number_shows_its_image() {
 }
 
 /// A card with too few array layers loses the movements first, then the glows, and the tiles
-/// last. Failed before (audit A68): all went at once, and the log named the animations only.
+/// last. Failed before: all went at once, and the log named the animations only.
 #[test]
 fn a_small_array_keeps_the_tiles_longest() {
     let mut belt = strip_of(&[10, 11]);

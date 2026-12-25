@@ -1,4 +1,4 @@
-//! How long the server has not answered (audit CLIENT-08). The client asks for an answer ten
+//! How long the server has not answered. The client asks for an answer ten
 //! times a second (lightyear's pings), so a silence shows long before the link is given up, and
 //! the game says so (`menu::notices`): until then the player went on in a world that had stopped.
 
@@ -47,17 +47,23 @@ pub fn plugin(app: &mut App) {
     crate::session::reset_on_leave::<ServerSilence>(app);
 }
 
-/// Counts the frames' time (`Time<Virtual>`: a frame that hung counts for a quarter of a second
-/// at most, as the answers were waiting for it).
+/// The time of the last frame, for the waits on the server's answers. A frame that hung counts for a
+/// quarter of a second at most: the answers were waiting for it. Never `Time<Virtual>`: lightyear
+/// slows that clock, down to a stop, to keep the client in step with the server, and a wait must not
+/// last longer because of it.
+pub(super) fn waited(time: &Time<Real>) -> Duration {
+    time.delta().min(Duration::from_millis(250))
+}
+
 fn measure_silence(
-    time: Res<'_, Time<Virtual>>,
+    time: Res<'_, Time<Real>>,
     settings: Res<'_, ConnectionSettings>,
     links: Query<'_, '_, &PingManager, (With<Client>, With<Connected>)>,
     mut silence: ResMut<'_, ServerSilence>,
 ) {
     let answers = links.single().ok().map(|pings| pings.pongs_recv);
     let lasted = match answers {
-        Some(answers) if answers == silence.answers => silence.lasted + time.delta(),
+        Some(answers) if answers == silence.answers => silence.lasted + waited(&time),
         _ => Duration::ZERO,
     };
     *silence = ServerSilence {

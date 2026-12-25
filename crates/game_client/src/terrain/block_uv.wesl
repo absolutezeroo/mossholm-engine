@@ -8,10 +8,10 @@ const FLAG_RANDOM_ROTATION: u32 = 2u;
 // The layer is an overlaid layer (ADR 0022 stage B): alpha is the overlay's mask, not
 // coverage. Only the overlay's texels take the tint; the face is opaque.
 const FLAG_OVERLAY: u32 = 4u;
-// Bits 3 and 4: fixed quarter turns of an oriented block's face (step B1-9, ADR 0033), added
+// Bits 3 and 4: fixed quarter turns of an oriented block's face (ADR 0033), added
 // to the random ones.
 const FLAG_TURNS_SHIFT: u32 = 3u;
-// The texture runs along a flow (ADR 0047, step W8): its fixed quarter turns plus the sixteenths
+// The texture runs along a flow (ADR 0047): its fixed quarter turns plus the sixteenths
 // of a turn in bits 6 and 7 (never sent there: `vertex.wesl` sets them), over the whole chunk.
 const FLAG_FLOWING: u32 = 32u;
 const FLAG_FLOW_FINE_SHIFT: u32 = 6u;
@@ -76,7 +76,7 @@ fn texture_down(n: vec3<i32>) -> vec3<i32> {
 // truth: exact at the world border (f32 spacing 1/256 block at 32768), and the block always
 // agrees with `in_block`, even on a block edge. A `floor` of the world position nudged along
 // the normal would leave the two in-plane axes to rounding there.
-// Along the normal (step B3-4, audit D06): a face of a block drawn as boxes may lie inside its
+// Along the normal: a face of a block drawn as boxes may lie inside its
 // cell (a half cell's top), so the plane is rounded to a sixteenth, and the face
 // belongs to the block it bounds from inside: a face looking +axis to the block below its
 // plane (`ceil - 1`), one looking -axis to the block above it (`floor`). On a cell's boundary

@@ -456,7 +456,7 @@ fn utc_dates() {
     assert_eq!(format_utc(4_107_542_400), "2100-03-01T00:00:00Z");
 }
 
-/// Step D5-5a (ADR 0031): "allow cheats" is chosen at creation, written in `world.ron` and
+/// ADR 0031: "allow cheats" is chosen at creation, written in `world.ron` and
 /// kept: a default (unset) request never changes it.
 #[test]
 fn allow_cheats_is_written_at_creation_and_kept() {
@@ -498,7 +498,7 @@ fn a_set_allow_cheats_that_differs_refuses_the_world() {
     assert!(!world.meta.allow_cheats);
 }
 
-/// ADR 0039 (step E2c): a world made before the engine/game split (`world.ron` format 1 or 2,
+/// ADR 0039: a world made before the engine/game split (`world.ron` format 1 or 2,
 /// no `game_pack`) is refused by its own mismatch, which says to delete it, and is left as it
 /// is; the list says the same.
 #[test]
@@ -705,7 +705,7 @@ fn a_world_without_allow_cheats_is_refused() {
     assert!(error.to_string().contains("allow_cheats"), "{error}");
 }
 
-/// A mod's fragment (forests stage F7): a placement of its own on the plains.
+/// A mod's fragment: a placement of its own on the plains.
 const FRAGMENT: &str = r#"(
     programs: { "mymod:stub": [["uu"]] },
     kinds: [
@@ -759,7 +759,7 @@ fn has_stubs(world: &OpenedWorld) -> bool {
         .any(|p| p.salt == "mymod:plains_stubs")
 }
 
-/// Forests stage F7: a world made with a mod's fragment keeps it in its `world.ron` and
+/// A world made with a mod's fragment keeps it in its `world.ron` and
 /// generates with it, even once the mod is gone; a world made without it never takes a mod
 /// installed later; an edit of the kept fragment is detected.
 #[test]
@@ -822,7 +822,7 @@ fn packs_fragments_that_do_not_merge_refuse_only_a_new_world() {
     assert!(!fresh.0.join(NAME).exists(), "not even a folder");
 }
 
-/// Worldgen step M1: a land past the world's height is refused before anything is written, never
+/// A land past the world's height is refused before anything is written, never
 /// after, which left a world that could not open.
 #[test]
 fn a_land_past_the_worlds_height_writes_no_world() {
@@ -877,7 +877,7 @@ fn a_world_whose_fragments_no_longer_load_names_their_packs() {
     );
 }
 
-/// Failed before (audit A54): the settings of a new world were given up at the first refusal of
+/// Failed before: the settings of a new world were given up at the first refusal of
 /// their file by another program. The elapsed time is a lower bound of the waits between the
 /// attempts.
 #[cfg(windows)]

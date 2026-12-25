@@ -135,7 +135,7 @@ targeted `pub use` in `lib.rs`.
 - `ServerConfig` is not a resource (it holds the netcode key): systems read the narrow limits
   resources `add_server_plugins` inserts. No secret in `server.ron` or a log.
 - An action is a command-line flag (`--remove-missing-content=<token>`,
-  `--regenerate-spawn-chunks=<token>`), never a setting or a variable.
+  `--regenerate-spawn-chunks=<token>`, `--accept-new-land=<token>`), never a setting or a variable.
 
 ## Shared with the `game` binary (ADR 0018, INV-11)
 
@@ -171,7 +171,7 @@ targeted `pub use` in `lib.rs`.
 | Area | Code | `DESIGN.md` section |
 |---|---|---|
 | Settings, variables, file-only fields | `src/config/` | Configuration |
-| World folder, store, database, missing content | `src/world/folder.rs`, `store.rs`, `database.rs`, `started.rs`, `missing_content.rs` and `missing_content/`, `spawn_repair.rs`, `check.rs` | Worlds on disk |
+| World folder, store, database, missing content | `src/world/folder.rs`, `store.rs`, `database.rs`, `started.rs`, `missing_content.rs` and `missing_content/`, `spawn_repair.rs`, `new_land.rs`, `check.rs` | Worlds on disk |
 | The reader of client intents, interest cylinder, send order, acks, view distance | `src/intents.rs`, `src/streaming/` | Client input bounds and chunk streaming |
 | Generation, load, unload, sky, chunk saves, the world's clock | `src/world/` | The world in memory |
 | Edit rules, collapses, block updates, fluid flow, support catch-up | `src/edit.rs`, `src/edit/` (`flow.rs`) | Edits |

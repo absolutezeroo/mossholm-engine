@@ -1,4 +1,4 @@
-//! Items in the world database (ADR 0024, step I2): the stacks each owner holds and what a tick
+//! Items in the world database (ADR 0024): the stacks each owner holds and what a tick
 //! did to them ([`ItemOp`], `item/batch.rs`). Values read back are untrusted: the decoder is at
 //! least as strict as its columns' `CHECK`s and answers [`DbError::Corrupt`] otherwise. Writes
 //! are in the tick batch (`database/items.rs`); a player's stacks come with its load

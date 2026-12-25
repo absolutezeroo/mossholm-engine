@@ -1,4 +1,4 @@
-//! How a flowing fluid's surface leans and where it runs (ADR 0047, step W8): the height of a
+//! How a flowing fluid's surface leans and where it runs (ADR 0047): the height of a
 //! cell's surface at its four corners, and the direction it is drawn flowing.
 //!
 //! A corner's height is a mean over the four cells around it, so cells that share a corner agree

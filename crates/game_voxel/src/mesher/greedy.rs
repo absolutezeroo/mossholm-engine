@@ -4,8 +4,7 @@
 //!    padded coordinate `i` along the axis): one set for the cells drawn as cubes (not air,
 //!    not drawn as boxes), one for cells hiding all their faces (they darken AO), and, per face
 //!    direction, one for cells hiding the face that direction looks at (ids missing from the
-//!    registry hide everything, as in `mesh_naive`). Blocks drawn as boxes (a half, a corner:
-//!    step B3-4) are never merged: their faces come from `push_boxes`, as in `mesh_naive`.
+//!    registry hide everything, as in `mesh_naive`). Blocks drawn as boxes (a half, a corner) are never merged: their faces come from `push_boxes`, as in `mesh_naive`.
 //! 2. **Face culling, 32 cells at a time.** Faces of direction `+axis` are visible where
 //!    `filled & !(covering >> 1)` (`<< 1` for `-axis`), keeping only the chunk's own bits.
 //! 3. **Merge key per visible face**: texture layer, flags (with `RANDOM_ROTATION`), the
@@ -91,7 +90,7 @@ pub fn mesh_greedy(
         );
     }
     for &p in &columns.boxed {
-        // A mixed cell's parts each as their own boxes (step M6b).
+        // A mixed cell's parts each as their own boxes.
         let cell = padded.cell(p);
         for part in cell.parts() {
             let partner = cell.is_mixed().then(|| {
@@ -180,7 +179,7 @@ impl Columns {
                 BlockId::AIR
             };
             let asked = if second != BlockId::AIR {
-                // A mixed cell (step M6b): drawn as its parts' boxes, hiding what its parts
+                // A mixed cell: drawn as its parts' boxes, hiding what its parts
                 // hide together; never in the run cache (rare, and keyed on the block alone).
                 let cell = crate::Cell {
                     first: block,
@@ -396,7 +395,7 @@ impl Slices {
                 // Chunk-local cell, each coordinate in 0..32.
                 let p = q.map(|c| c as i32 - 1);
                 let block = padded.get(p);
-                // Three of the same cutout block in a row (forests step F1c): as `mesh_naive`.
+                // Three of the same cutout block in a row: as `mesh_naive`.
                 if culled_by_its_kind(registry, padded, p, normal, block)
                     || hidden_by_a_join(registry, padded, appearances, p, normal, block)
                 {

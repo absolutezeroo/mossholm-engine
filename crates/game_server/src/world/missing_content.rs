@@ -40,7 +40,8 @@ use crate::ServerConfig;
 
 pub use backup::BACKUPS_DIR;
 use backup::{BACKUP_KIND, removed_row};
-pub(super) use backup::{BACKUP_MANIFEST, folder_id, free_name, manifest, stamp};
+pub(super) use backup::{BACKUP_MANIFEST, back_up_open_world, folder_id};
+use backup::{free_name, manifest, stamp};
 pub use error::MissingContentError;
 use marker::{MARKER_FORMAT, marker_text, read_removed};
 pub(super) use marker::{Marker, Removed, parse_marker, parse_removed};

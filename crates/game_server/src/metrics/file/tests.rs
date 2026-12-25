@@ -264,7 +264,7 @@ fn each_row_counts_the_bytes_each_link_got_during_its_interval() {
     assert_eq!(per_link(&rows[2]), (2.into(), 0.into(), 300.into()));
 }
 
-/// Failed before (audit A07): a run whose players waited for their chunks could not be told from
+/// Failed before: a run whose players waited for their chunks could not be told from
 /// one that delivered them.
 #[test]
 fn a_row_says_how_much_of_its_view_each_link_misses() {

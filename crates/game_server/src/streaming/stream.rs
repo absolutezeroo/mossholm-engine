@@ -1,4 +1,4 @@
-//! The Bevy side of chunk streaming (step S2): each connected client's [`ChunkStream`] follows
+//! The Bevy side of chunk streaming: each connected client's [`ChunkStream`] follows
 //! its player's chunk, sends the queued chunks from the cache, unloads what leaves the retained
 //! cylinder, and frees window slots on `ChunkAck`.
 //!
@@ -110,7 +110,7 @@ pub(crate) struct ViewChange {
 }
 
 /// Bytes a `WorldToClient` message counts against the budget: a chunk's encoded blocks and
-/// its encoded second and fluid layers (step M4, review: a layer the budget did not count would
+/// its encoded second and fluid layers (a layer the budget did not count would
 /// let mixed cells send a chunk's worth of bytes past it).
 pub fn message_cost(message: &WorldToClient) -> usize {
     let encoded = |payload: &ChunkPayload| match payload {

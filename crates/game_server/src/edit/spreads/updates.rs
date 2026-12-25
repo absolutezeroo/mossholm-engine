@@ -1,4 +1,4 @@
-//! What is kept of the cells of the loaded chunks that a cover is to take (step K17): when each is, and
+//! What is kept of the cells of the loaded chunks that a cover is to take: when each is, and
 //! which are to be judged. In memory only: the scan of a chunk that comes back finds them again
 //! ([`super::SpreadRules::scan`]), and they begin again.
 

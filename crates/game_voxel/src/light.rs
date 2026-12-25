@@ -1,5 +1,5 @@
 //! Light (ADR 0042): what a block state emits, and the light of a region of cells
-//! (`region.rs`, step L3). Light is derived from blocks, never stored on disk nor sent (only
+//! (`region.rs`). Light is derived from blocks, never stored on disk nor sent (only
 //! the open sky is, from the server).
 
 mod hood;

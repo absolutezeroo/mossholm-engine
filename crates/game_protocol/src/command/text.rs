@@ -1,5 +1,5 @@
 //! Command replies as text, pure (no I/O): what the client's console shows and what the
-//! dedicated server's operator console prints (step D5-6). A reply is a text key of the
+//! dedicated server's operator console prints. A reply is a text key of the
 //! server's (`game_server::commands`) and its arguments; here is only which text says it, the
 //! words are the caller's `say` (ADR 0073: the client's language files, the engine's English
 //! for the operator). A key it has no words for shows as `key: arg, arg`, so a newer server

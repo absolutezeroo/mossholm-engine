@@ -96,7 +96,7 @@ fn every_mistake_is_refused_at_its_path() {
     assert_eq!(found.len(), 12, "{found:#?}");
 }
 
-/// A rule's blocks are the land's like a biome's (audit A77). Failed before: a rule covered the
+/// A rule's blocks are the land's like a biome's. Failed before: a rule covered the
 /// land with air or with a block that has holes.
 #[test]
 fn a_rule_covers_the_land_with_full_solid_cubes() {

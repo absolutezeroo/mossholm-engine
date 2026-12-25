@@ -99,7 +99,7 @@ fn a_tag_table_past_its_bounds_is_refused() {
     );
 }
 
-/// Forests stage B2: a branching type goes through the snapshot (an option, `solid_from`,
+/// A branching type goes through the snapshot (an option, `solid_from`,
 /// then one radius per state, pinned here), and a hostile one is refused: a radius out of 1 to
 /// 8, a count other than its states', a `solid_from` out of 1 to 9 (by the registry), more
 /// radii than states (by the decoder), a bad option tag.

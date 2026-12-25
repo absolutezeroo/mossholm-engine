@@ -75,7 +75,7 @@ fn stop_during_world_generation_joins_the_thread() {
 fn the_world_is_locked_while_the_server_runs_and_reopens_after() {
     let worlds = TempWorlds::new("relock");
     let mut client = started(&worlds);
-    // The server thread opens the world (step M0-3a): it holds it once it reported its start.
+    // The server thread opens the world: it holds it once it reported its start.
     update_until(&mut client, |app| {
         !app.world()
             .contains_resource::<crate::integrated::PendingConnection>()
@@ -147,9 +147,9 @@ fn dropping_the_server_without_stop_joins_its_thread_before_closing_the_world() 
     assert!(!reopened.created);
 }
 
-/// Step M0-3a: the server thread opens the world, so a world another game holds no longer
+/// The server thread opens the world, so a world another game holds no longer
 /// stops the process before the window: the client goes back to the title with the reason
-/// (`MenuNotice`) and never connects. Failed before (audit A75): the game, closed normally hours
+/// (`MenuNotice`) and never connects. Failed before: the game, closed normally hours
 /// later, still ended with that error and its exit code.
 #[test]
 fn a_world_another_game_holds_brings_the_client_back_to_the_title() {
@@ -207,7 +207,7 @@ fn clients(app: &mut App) -> usize {
         .count()
 }
 
-/// Step M0-3a: a failure once the world is locked (here its database is unreadable) still
+/// A failure once the world is locked (here its database is unreadable) still
 /// closes and unlocks it: the client goes back to the title with the reason, and the world
 /// opens again.
 #[test]
@@ -254,7 +254,7 @@ fn a_damaged_world_database_brings_the_client_back_and_unlocks_the_world() {
     game_server::open_world(&config, &registry, &worldgen).unwrap();
 }
 
-/// Step M0-3b: leaving the session stops the integrated server at runtime. The client waits
+/// Leaving the session stops the integrated server at runtime. The client waits
 /// in `Leaving` while the thread saves and closes the world, polling it (the frames go on:
 /// a blocking join would collect it in the frame that entered `Leaving`), then reaches the
 /// title with no notice; the world is closed and unlocked.
@@ -336,7 +336,7 @@ fn reaches_title(client: &mut App) {
     assert!(take_server(client).is_none(), "the thread is collected");
 }
 
-/// Step M0-3b: a session left while the server still opens and generates its world stops it
+/// A session left while the server still opens and generates its world stops it
 /// through the real path (`stop_servers`, then `collect_servers`): the title is reached once
 /// the world is saved and closed, without a notice, and the client never connects.
 #[test]
@@ -355,7 +355,7 @@ fn leaving_before_the_server_started_stops_it_and_unlocks_the_world() {
     reopens(&worlds);
 }
 
-/// Step M0-3b: a server thread that ends during the session (here it stops by itself) ends
+/// A server thread that ends during the session (here it stops by itself) ends
 /// the session with a notice, never silently (ADR 0028), and nothing waits for it.
 #[test]
 fn a_server_ending_during_the_session_ends_it_with_a_notice() {

@@ -1,4 +1,4 @@
-//! Movement abilities from rights (ADR 0026 and ADR 0031, step D5-5d): a player flies iff its
+//! Movement abilities from rights (ADR 0026 and ADR 0031): a player flies iff its
 //! link's effective capabilities ([`Rights`]) hold `mossholm.fly` (a cheat: held by nobody, the
 //! owner included, where the world forbids cheats), up to its rights' fly speed quota. Set at
 //! spawn (`join.rs`, which also restores a player saved flying only if it may still fly), then
@@ -8,7 +8,7 @@
 //! loses `mossholm.fly` while flying simply stops flying (`game_sim` honours the fly bit only with
 //! the ability).
 //!
-//! Noclip (ADR 0031, step D5-8b): `mossholm.noclip` gives `MoveAbilities::noclip`. A player that
+//! Noclip (ADR 0031): `mossholm.noclip` gives `MoveAbilities::noclip`. A player that
 //! loses noclip (or the flight it needs) while noclipping inside blocks is rescued in the
 //! same pass, before the next simulation step (ADR 0031: "in the same tick"): `placement`'s
 //! rule lifts it out (up to `player_max_rise_blocks`) or sends it to the spawn point. It is

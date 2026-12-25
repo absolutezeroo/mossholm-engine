@@ -1,4 +1,4 @@
-//! Glows in the appearance files (step K5e, ADR 0022): the `<name>_glow.png` beside a texture,
+//! Glows in the appearance files (ADR 0022): the `<name>_glow.png` beside a texture,
 //! its metadata, and a block's `glow` (in which states it is drawn).
 
 use super::*;

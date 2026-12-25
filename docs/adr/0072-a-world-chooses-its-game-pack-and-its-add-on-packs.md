@@ -1,6 +1,6 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Proposed
+status: Accepted (2026-12-25)
 date: 2026-12-25
 decision-makers: project owner
 consulted: second audit of 2026-12 (findings MODULARITE-01, COMPOSANTS-01 and 01b)

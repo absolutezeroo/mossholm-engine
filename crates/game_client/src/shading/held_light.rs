@@ -1,4 +1,4 @@
-//! The local held light (ADR 0042 step L6; the owner's choice of 2026-12-20: purely visual,
+//! The local held light (ADR 0042; the owner's choice of 2026-12-20: purely visual,
 //! the local player first): the block the block bar holds lights the terrain and the
 //! characters around the player's eyes with its emission, one level less per block of
 //! distance, in each channel, as a block light would. Nothing is computed per block nor

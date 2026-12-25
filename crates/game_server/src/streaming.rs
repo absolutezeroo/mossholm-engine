@@ -20,7 +20,7 @@
 //!   [`StreamingLimits::max_view_radius`] and rate limited ([`ChunkStream::request_view`],
 //!   [`ChunkStream::apply_view_request`]); the half-height stays the server's.
 //!
-//! The world is generated on demand (step S3, `crate::world`): a queued chunk the cache does
+//! The world is generated on demand (`crate::world`): a queued chunk the cache does
 //! not hold yet is waited for ([`Availability::Pending`]), the send queue of each client tells
 //! the generator what to generate next, and its retained cylinder what to keep loaded.
 

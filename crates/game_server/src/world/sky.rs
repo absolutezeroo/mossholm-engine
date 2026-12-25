@@ -1,4 +1,4 @@
-//! What the server knows of the open sky (ADR 0042, amendment of the open sky, step L5).
+//! What the server knows of the open sky (ADR 0042, amendment of the open sky).
 //!
 //! A chunk's **blockers** are its columns holding a cell the sky cannot fall through
 //! (`game_voxel::blocker_columns`, computed off the tick by the acquire task). A chunk's
@@ -54,7 +54,7 @@ pub struct SkyFacts {
     /// Its blockers; `None` when the acquire had no registry (tests: computed on the tick
     /// from `Blocks` then).
     pub blockers: Option<ColumnMask>,
-    /// Those it had before time changed its cells (step K16); `None`: the same.
+    /// Those it had before time changed its cells; `None`: the same.
     pub was: Option<ColumnMask>,
     /// Its chunk column's predicted layers (`None` with a stand-in generator without tops).
     pub predicted: Option<PredictedLayers>,
@@ -322,7 +322,7 @@ impl ServerSky {
     }
 
     /// The columns of the loaded chunks that a chunk above theirs opened to the sky or closed since
-    /// the last call: what stands there and looks at the sky may see another one (step K16). Of a
+    /// the last call: what stands there and looks at the sky may see another one. Of a
     /// change in their own chunk, they are told by the change.
     pub(crate) fn take_turned(&mut self) -> BTreeMap<ChunkPos, ColumnMask> {
         std::mem::take(&mut self.turned)

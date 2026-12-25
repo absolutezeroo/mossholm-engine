@@ -349,7 +349,7 @@ impl BlockRegistry {
     }
 
     /// Whether `block`'s connected variants are chosen by the cells below and above it (the
-    /// `tapered` component, caves step C7).
+    /// `tapered` component).
     #[must_use]
     pub fn type_connects_vertically(&self, block: BlockType) -> bool {
         self.types

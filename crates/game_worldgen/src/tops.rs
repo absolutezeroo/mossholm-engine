@@ -15,7 +15,7 @@ impl WorldGenerator {
     /// predicts for a chunk never saved (ADR 0042, the open sky). Every terrain solid stops
     /// the sky, and so does a feature's block that hides a vertical face (an opaque one; a
     /// cutout block that lets light through does not, ADR 0042 amendment of 2026-12-20).
-    /// A column a cave entrance breaches (step C10) has its top where the generated chunks
+    /// A column a cave entrance breaches has its top where the generated chunks
     /// put it: found by generating them, down from its terrain top.
     #[must_use]
     pub fn column_tops(&self, x: i32, z: i32) -> Vec<i32> {

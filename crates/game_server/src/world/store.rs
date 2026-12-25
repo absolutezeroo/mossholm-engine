@@ -89,7 +89,7 @@ pub enum WorldStatus {
     Ready,
     /// Another game or server holds it.
     Locked,
-    /// Its `world.ron` cannot be read by this build, another version of the world generator
+    /// Its `world.ron` cannot be read by this build, a newer version of the world generator
     /// made it, or its lock cannot be checked (the reason).
     Unreadable(String),
     /// A deletion stopped before its end (a file was in use): delete it again.

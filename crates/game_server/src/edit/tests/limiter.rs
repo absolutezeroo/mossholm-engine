@@ -90,7 +90,7 @@ fn bucket_survives_tick_wrap_around() {
     assert!(!limiter.take_token(Tick(4)));
 }
 
-/// Audit A23: the client measured its cooldown between its clicks; the packet of the first came
+/// The client measured its cooldown between its clicks; the packet of the first came
 /// late. Measured between their arrivals, the second was refused.
 #[test]
 fn edits_rightly_spaced_are_accepted_however_close_they_arrive() {

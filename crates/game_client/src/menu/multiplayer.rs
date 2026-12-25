@@ -1,4 +1,4 @@
-//! The Multiplayer screen (`MenuScreen::Multiplayer`, steps M0-9 and LAN-2c): a server's
+//! The Multiplayer screen (`MenuScreen::Multiplayer`): a server's
 //! address (prefilled from `client.ron`'s `connect_addr`, [`JoinDefaults`]), an access code,
 //! and Join, which starts a session over UDP; Back.
 //!
@@ -9,7 +9,7 @@
 //! - Without: a dedicated server, which needs the dev key, so only the `dev` feature until the
 //!   X1 security gate (ADR 0003, INV-20); otherwise the screen asks for a code.
 //!
-//! - The worlds hosts announce on the LAN (`net::discovery`, step LAN-3c) are listed while the
+//! - The worlds hosts announce on the LAN (`net::discovery`) are listed while the
 //!   screen is shown; picking one fills the address (the code is still typed).
 //!
 //! A server that does not answer is retried; the loading screen's Cancel gives up.

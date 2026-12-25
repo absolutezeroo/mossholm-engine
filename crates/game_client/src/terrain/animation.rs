@@ -13,7 +13,7 @@
 //! - slot row: the image, the next one, and the fade between them at the slot's start and end,
 //!   as `f32` bits (0 the image, 1 the next one).
 //!
-//! An image is written with its glow (ADR 0022, step K5e): the image's own number in the low 16
+//! An image is written with its glow (ADR 0022): the image's own number in the low 16
 //! bits, the glow's above them (0: none) and [`TINTED_GLOW`].
 //!
 //! The clock is `f64` on this side, so nothing wraps nor loses precision however long the game

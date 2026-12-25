@@ -1,5 +1,5 @@
 //! Top-down PNG maps of the world generator, to tune `worldgen.ron` on pictures rather than
-//! on walks (report "Voxel procedural generation design", step T1).
+//! on walks (report "Voxel procedural generation design").
 //!
 //! ```text
 //! cargo run --release -p game_worldgen --example worldmap -- --seed 42 --layer height
@@ -88,7 +88,7 @@ enum Layer {
     Height,
     /// One field of the settings, read alone.
     Field,
-    /// The biomes, with the columns a feature covers (step W5) drawn dark.
+    /// The biomes, with the columns a feature covers drawn dark.
     Trees,
     /// A horizontal cut at a height (the caves' C0 preview).
     Slice,

@@ -1,4 +1,4 @@
-//! Blocks that come down when nothing is left under them (step K12, ADR 0045, amendment of
+//! Blocks that come down when nothing is left under them (ADR 0045, amendment of
 //! 2026-12-22): the content's `falls` components on the world's ids ([`FallRules`]), and the
 //! pure [`FallRules::judge`] of one of them: does it stay, and if not, where does the run of the
 //! same block above it land. The frame applies a plan as one set of changes ([`frame`]): no block
@@ -12,7 +12,7 @@
 //! block placed on a post stays there. A cell not loaded stops it until it loads, a player until
 //! they leave.
 //!
-//! A type with a `span` (step K18) stays over nothing while its sides hold it: a cell at most
+//! A type with a `span` stays over nothing while its sides hold it: a cell at most
 //! `span` steps away, through blocks that span too, stands on something or shows the full side of
 //! a block that never falls ([`Fall::beside`]). So a change also has the blocks it may have held
 //! judged ([`FallRules::leaning`]), and a roof wider than its blocks span caves in from there, each

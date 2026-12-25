@@ -1,4 +1,4 @@
-//! Step N8-6: the client plays with the server's registry, never its own pack's order.
+//! The client plays with the server's registry, never its own pack's order.
 
 use bevy::prelude::*;
 use game_server::{Interest, StreamingLimits};

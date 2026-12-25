@@ -202,7 +202,7 @@ fn the_verdict_lists_every_failed_check() {
     );
 }
 
-/// Each of these runs passed before (audit A07): the rows without every bot were dropped, and
+/// Each of these runs passed before: the rows without every bot were dropped, and
 /// neither the ticks' lateness nor the chunks' delivery was looked at.
 #[test]
 fn a_run_that_lost_bots_ran_late_or_starved_its_players_fails() {

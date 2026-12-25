@@ -1,5 +1,5 @@
 //! `cargo xtask long-tests`: the tests the ordinary run leaves out, by what they need. An
-//! `#[ignore = "..."]` nothing starts is a test that has stopped (audit A38), so each one's
+//! `#[ignore = "..."]` nothing starts is a test that has stopped, so each one's
 //! reason begins with a word this file knows, and says who runs it; a test here checks it.
 //!
 //! - `long:` takes minutes; `needs a GPU` and `needs a local network` depend on the machine: the

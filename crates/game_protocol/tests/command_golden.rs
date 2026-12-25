@@ -63,7 +63,7 @@ fn golden_wire_format() {
     for (tag, failure) in failures.into_iter().enumerate() {
         assert!(hex(&failure).starts_with(&format!("{tag:02x}")), "{tag}");
     }
-    // v13 (step D5-10): `WorldToClient` variant 6, `first` (1), two names "help" and "tp"
+    // v13: `WorldToClient` variant 6, `first` (1), two names "help" and "tp"
     // (varint count, then each as varint length and UTF-8).
     let names = ["help", "tp"].map(|name| BoundedText::new(name).unwrap());
     assert_eq!(

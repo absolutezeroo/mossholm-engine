@@ -35,11 +35,11 @@ pub enum WorldToClient {
         pos: ChunkPos,
         revision: ChunkRevision,
         payload: ChunkPayload,
-        /// The chunk's second layer, when one of its cells holds two parts (step M4, ADR 0036
+        /// The chunk's second layer, when one of its cells holds two parts (ADR 0036
         /// amendment: mixed cells): the second part of each cell, air elsewhere. Checked like
         /// `payload`.
         parts: Option<ChunkPayload>,
-        /// The columns the sky reaches above the chunk's top (ADR 0042, step L5): no blocker in
+        /// The columns the sky reaches above the chunk's top (ADR 0042): no blocker in
         /// any chunk above it. The client lights the top of the stack it holds from it.
         sky: SkyMask,
         /// The chunk's fluid layer, when one of its cells holds a fluid (ADR 0047): each cell's
@@ -73,7 +73,7 @@ pub enum WorldToClient {
         request_id: u32,
         outcome: crate::CommandOutcome,
     },
-    /// The commands this client's player may run, for completion (protocol v13, step D5-10,
+    /// The commands this client's player may run, for completion (protocol v13,
     /// ADR 0031 "completion, first phase": names only; the ADR's `CapabilitiesChanged`). Sent
     /// when the player spawns and whenever its rights change what it may run, as one or more
     /// parts in order on this ordered channel: a part with `first` starts a new list (it
@@ -83,7 +83,7 @@ pub enum WorldToClient {
         first: bool,
         names: crate::CommandNamesPart,
     },
-    /// Cell `pos` now holds two parts, `first` and `second` (step M4, ADR 0036 amendment: the
+    /// Cell `pos` now holds two parts, `first` and `second` (ADR 0036 amendment: the
     /// half of another block in a half-cell block's empty half); its chunk is now at
     /// `revision`, as `BlockChanged`. Sent instead of `BlockChanged` when the cell written is
     /// mixed (a `BlockChanged` writes a single block, clearing a second part). Decoding
@@ -94,12 +94,12 @@ pub enum WorldToClient {
         second: BlockId,
         revision: ChunkRevision,
     },
-    /// The columns the sky reaches above chunk `pos`'s top are now `sky` (ADR 0042, step L5): a
+    /// The columns the sky reaches above chunk `pos`'s top are now `sky` (ADR 0042): a
     /// block that stops the sky was placed or taken away above it. Sent to the clients holding
     /// `pos`, in order with its chunk's messages. Decoding validates nothing (any mask is a
     /// mask); a client not holding `pos` ignores it.
     SkyChanged { pos: ChunkPos, sky: SkyMask },
-    /// A structure fell (ADR 0045, forests stage X1): breaking the member at `cut` left parts
+    /// A structure fell (ADR 0045): breaking the member at `cut` left parts
     /// of it without the ground, and the `BlocksChanged` that follow on this channel remove
     /// them (with the cells they owned). Sent to the clients holding a chunk the collapse
     /// changes, before those messages, after the cut's own `BlockChanged`. `toward` is the
@@ -139,7 +139,7 @@ pub enum WorldToClient {
     /// on. Sent once to each client in game (protocol v15); a login is refused meanwhile
     /// (`RefusalReason::NotSaving`). The client tells its player; it changes nothing else.
     SavesStopped,
-    /// Blocks came down (ADR 0045, step K12): what stood in each column's source cells goes to
+    /// Blocks came down (ADR 0045): what stood in each column's source cells goes to
     /// where the changes that follow on this channel put it, or broke there. Sent before those
     /// changes to the clients holding a chunk a column crosses, at most [`MAX_FALLEN_COLUMNS`] a
     /// message (more go in several). Those of a tick and its `BlocksPushed` come in the order they
@@ -253,7 +253,7 @@ pub struct ChangedCell {
     pub block: BlockId,
 }
 
-/// The columns of a chunk the sky reaches above its top (ADR 0042, step L5). Most chunks are
+/// The columns of a chunk the sky reaches above its top (ADR 0042). Most chunks are
 /// open everywhere (above the ground) or nowhere (under it): one byte then.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum SkyMask {

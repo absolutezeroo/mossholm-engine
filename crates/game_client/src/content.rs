@@ -21,7 +21,7 @@ use crate::terrain::textures::{BlockTextures, DecodedTexture, OverlaidTexture};
 /// Loads the registry of every pack of the default folder
 /// ([`default_content_dir`]; ADR 0039: the engine pack and the packs on it, as the server
 /// loads them): tests and tools only. A playing client never builds a registry: it receives
-/// the server's with the pre-game handshake (step N8-6, ADR 0012).
+/// the server's with the pre-game handshake (ADR 0012).
 pub fn load_shipped_registry() -> anyhow::Result<BlockRegistry> {
     let files = pack_files(&default_content_dir())?;
     let loaded = game_content::load_packs(&sources(&files)).context("loading the content packs")?;
@@ -383,8 +383,8 @@ pub fn load_player_skins(
 /// The block appearances and textures of every pack of `content_dir` (`<pack>/assets/`, ADR
 /// 0022; ADR 0039 amendment: the client learns the world's packs only at the handshake, so it
 /// reads them all), checked on their own (every appearance and texture error is reported at
-/// once), with no registry: the pre-game handshake resolves them against the server's (steps
-/// N8-5 and N8-6, decision D11). Layers are named by pack (`ns:block`). The files are kept beside
+/// once), with no registry: the pre-game handshake resolves them against the server's (decision
+/// D11). Layers are named by pack (`ns:block`). The files are kept beside
 /// ([`BlockTextures::files`]): what only the blocks they draw show wrong is told then.
 pub fn load_block_textures(content_dir: &Path) -> anyhow::Result<BlockTextures> {
     let mut packs = Vec::new();
@@ -406,7 +406,7 @@ pub fn load_block_textures(content_dir: &Path) -> anyhow::Result<BlockTextures> 
         });
     }
     let block_files = pack_files(content_dir)?;
-    // Who a block joins may be a tag, which the server's registry says nothing of (audit A32).
+    // Who a block joins may be a tag, which the server's registry says nothing of.
     let tags =
         game_content::block_tags(&sources(&block_files)).context("loading the block tags")?;
     let manifests = block_files.iter().map(|pack| (&*pack.dir, &*pack.manifest));
@@ -617,7 +617,7 @@ mod tests {
             layers + frames + tiles + glow_images
         );
         // A GPU with the 256 layers every one has gives up the movements, a frame of each glow
-        // among them, and nothing else (audit A68).
+        // among them, and nothing else.
         assert_eq!(textures.fit(256), Some("animated textures stay still"));
         assert_eq!(textures.image_count(), layers + tiles + glows);
     }

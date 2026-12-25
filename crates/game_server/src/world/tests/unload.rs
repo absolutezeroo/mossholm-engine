@@ -85,7 +85,7 @@ fn idle_unmodified_chunks_are_unloaded_after_the_delay_and_regenerated_identical
     );
 }
 
-/// Step S4b-6a: an idle chunk is never unloaded before everything about it is confirmed on
+/// An idle chunk is never unloaded before everything about it is confirmed on
 /// disk. The writer is stalled by a write lock another connection holds: the explored chunks
 /// nobody wants any more stay loaded past the delay, waiting for their first save; once the
 /// writer commits them, they are unloaded, and the database holds them.
@@ -179,7 +179,7 @@ fn edit_cell(app: &mut App, cell: BlockPos, block: BlockId) -> ChunkRevision {
         .unwrap()
 }
 
-/// Step S4b-6b: an edited chunk nobody wants unloads once its edits are confirmed on disk,
+/// An edited chunk nobody wants unloads once its edits are confirmed on disk,
 /// never before (the writer is stalled by a write lock another connection holds, so its
 /// journal row stays unconfirmed), leaves the modified set, and a player coming back gets it
 /// from the database with the edit, without a generator call.
@@ -250,7 +250,7 @@ fn an_edited_chunk_unloads_once_its_edits_are_on_disk_and_loads_back_edited() {
     blocker.release();
     tick_until(&mut app, |app| loaded(app).is_empty());
     assert_eq!(app.world().resource::<ChunkResidency>().modified_len(), 0);
-    // Step S4c-5c: unloaded, it is out of the player's quota too.
+    // Unloaded, it is out of the player's quota too.
     assert_eq!(quota(&app), 0);
 
     // Back: every chunk loads from the database, the edit with it.

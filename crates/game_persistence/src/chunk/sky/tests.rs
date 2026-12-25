@@ -1,4 +1,4 @@
-//! Stored sky columns (ADR 0042 step L5): the masks' bytes, the tick's writes, the schema's
+//! Stored sky columns (ADR 0042): the masks' bytes, the tick's writes, the schema's
 //! checks and the column load, on a real file.
 
 use std::time::Duration;

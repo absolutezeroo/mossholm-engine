@@ -1,4 +1,4 @@
-//! How fluids flow (ADR 0047, step W7): the content's `fluid` spread and `floodable` data on the
+//! How fluids flow (ADR 0047): the content's `fluid` spread and `floodable` data on the
 //! world's ids ([`FlowRules`]), and what one cell of fluid does when its turn comes
 //! ([`FlowRules::step`]). Pure: it reads the world and lists writes; the frame applies them
 //! ([`frame`]) and [`Schedule`] says when a cell's turn comes.

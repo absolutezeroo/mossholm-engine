@@ -22,7 +22,7 @@ use crate::texture_meta::TextureAnimation;
 use crate::{BlockTag, Condition, parse_hex_color};
 
 /// The engine pack's appearances, checked on their own and turned into texture layers, before
-/// any registry (step N8-5, ADR 0012 amendment of 2026-12-12, decision D11): a networked
+/// any registry (ADR 0012 amendment of 2026-12-12, decision D11): a networked
 /// client reads them at start-up, builds its texture array from [`textures`](Self::textures),
 /// and gives each block of the registry the server sends its appearance by name
 /// ([`resolve`](Self::resolve)). A block the client has no file for still plays with the

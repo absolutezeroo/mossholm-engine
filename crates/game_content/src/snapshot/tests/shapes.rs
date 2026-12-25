@@ -2,8 +2,8 @@
 
 use super::*;
 
-/// Step B1-10: an option tag the decoder does not know, and a group the registry refuses,
-/// are refused with their typed errors; step B3-5a: a needed face that is no face too.
+/// An option tag the decoder does not know, and a group the registry refuses,
+/// are refused with their typed errors: a needed face that is no face too.
 #[test]
 fn a_bad_need_option_or_group_is_refused() {
     let canonical = preimage_of(&typed_lamp());
@@ -122,7 +122,7 @@ fn a_bad_need_option_or_group_is_refused() {
     }
 }
 
-/// Step B3-1a: a hostile shape table is refused with a typed error: a set naming a shape or a
+/// A hostile shape table is refused with a typed error: a set naming a shape or a
 /// footprint the tables lack, a selection box leaving its cell, more boxes than a shape may
 /// have.
 #[test]
@@ -224,7 +224,7 @@ fn declared_shape_sets_are_bounded_by_states_and_ids() {
     ));
 }
 
-/// Step B3-6a (review): a hostile server's corner variants are refused from their declared
+/// A hostile server's corner variants are refused from their declared
 /// counts: none or one per state, all types together at most one per id, each naming shapes
 /// the tables hold and valid for their role.
 #[test]
@@ -359,7 +359,7 @@ fn connected_variants_are_bounded_and_checked() {
             "group {group}, corners {corners}"
         );
     }
-    // A connection flags byte past its two bits (full faces, vertical: caves step C7).
+    // A connection flags byte past its two bits (full faces, vertical).
     let mut bad_flag = head(true, 0, 4);
     bad_flag.extend([0; 4 * CONNECTION_VARIANTS * 2]);
     bad_flag.push(4);

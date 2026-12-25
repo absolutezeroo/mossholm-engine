@@ -1,4 +1,4 @@
-//! Cave pools (ADR 0047, step W10a): the optional `pools` of the `caves` section.
+//! Cave pools (ADR 0047): the optional `pools` of the `caves` section.
 //! A pool family lays still fluid in the caves at a series of heights. At each height a slow 2D
 //! noise says where: a bowl, deepest where the noise is highest, its fluid held by rock left
 //! uncarved on its sides and under it, so nothing generated can flow (`game_worldgen` keeps

@@ -77,7 +77,7 @@ const fn axis(raw: i64, shift: u32) -> i32 {
     (((raw >> shift) & AXIS_MASK) - OFFSET) as i32
 }
 
-/// The `column_surface.key` of a chunk column (ADR 0046 step L3): `x` then `z`, each offset by
+/// The `column_surface.key` of a chunk column (ADR 0046): `x` then `z`, each offset by
 /// 2^20 and 21 bits wide, as in [`ChunkKey`] without its `y` field (so the column of a chunk
 /// key is that key shifted right by 21 bits). `z` is the lowest field: the chunk columns with
 /// one `x` and `z` in `c..=d` are the consecutive keys from `(x, c)` to `(x, d)`, so a

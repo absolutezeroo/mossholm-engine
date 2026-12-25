@@ -45,7 +45,7 @@ pub struct CharacterExtension {
     /// Written by `shading::lighting::sync_materials` when the settings change.
     #[uniform(110)]
     pub shading: ShadingLook,
-    /// The local held light (ADR 0042 step L6), shared with the terrain's material.
+    /// The local held light (ADR 0042), shared with the terrain's material.
     #[storage(111, read_only)]
     pub held_light: Handle<ShaderBuffer>,
 }

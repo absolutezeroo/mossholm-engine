@@ -87,16 +87,16 @@ pub struct ConnectionSettings {
     pub first_retry_ms: u64,
     /// Longest wait between two UDP connection attempts, in ms.
     pub max_retry_ms: u64,
-    /// Longest wait, once connected, for the server to send its content (step N8-5) and let the
+    /// Longest wait, once connected, for the server to send its content and let the
     /// player into the world; past it the client disconnects itself. Network play and single
     /// player alike.
     pub pre_game_timeout_ms: u64,
-    /// Longest wait for a LAN host's invitation (its token service, step LAN-2c), in ms:
+    /// Longest wait for a LAN host's invitation (its token service), in ms:
     /// connecting, sending the code and reading the answer together.
     pub invitation_timeout_ms: u64,
     /// How long a world heard on the LAN stays listed without being heard again, in ms
     /// (hosts announce at least every 2 s, `lan_announce_interval_ms`: three chances at
-    /// least; step LAN-3c).
+    /// least).
     pub lan_world_expiry_ms: u64,
     /// How long a predicted edit waits for the server's answer before the client undoes it, in
     /// ms (`net::edits`): the server drops some requests without a word.
@@ -308,7 +308,7 @@ fn leave_on_error(In(result): In<Result>, mut commands: Commands<'_, '_>) {
     commands.trigger(crate::session::LeaveSession);
 }
 
-/// A connection with a LAN host's invitation (step LAN-2c), until it is established: never
+/// A connection with a LAN host's invitation, until it is established: never
 /// retried (the token is valid for seconds, and a retry would wait for ever on an expired
 /// one); its failure ends the session with what to check.
 #[derive(Resource)]
@@ -456,7 +456,7 @@ mod tests {
 
     /// The reconnect logic alone: no lightyear plugin, so nothing binds a socket or talks
     /// netcode; failures are `Disconnected` inserted by hand, time advances 100 ms a frame.
-    /// Step LAN-2c (review): a join with a LAN host's invitation is never retried (its token
+    /// A join with a LAN host's invitation is never retried (its token
     /// lives seconds; retries waited for ever on an expired one): a failed attempt ends the
     /// session with a notice saying what to check. Failed with the retries of a dev join.
     #[test]
@@ -566,7 +566,7 @@ mod tests {
         }
     }
 
-    /// Failed before (audit A74): the error of `connect` went to Bevy's handler, which panics,
+    /// Failed before: the error of `connect` went to Bevy's handler, which panics,
     /// and the game closed. netcode refuses no token this client can make, so a system that
     /// fails stands for it.
     #[test]

@@ -250,7 +250,7 @@ fn lifting_stops_at_the_top_of_the_world_and_is_bounded() {
     );
 }
 
-/// Step D5-8c: a player restored noclipping is never lifted (blocks are where it may be),
+/// A player restored noclipping is never lifted (blocks are where it may be),
 /// waits for its own box's chunks, and goes to the spawn point (`Stuck`) next to a chunk that
 /// will never load or out of the world: never frozen for good.
 #[test]
@@ -327,7 +327,7 @@ const SAVED: Placing = Placing {
     at_spawn: false,
 };
 
-/// `place_players` on a restored noclipper (step D5-8c): left in the stone (its mark gone),
+/// `place_players` on a restored noclipper: left in the stone (its mark gone),
 /// where an ordinary returning player is lifted out.
 #[test]
 fn place_players_leaves_a_restored_noclipper_in_blocks() {
@@ -397,7 +397,7 @@ fn a_player_without_room_over_the_spawn_point_waits_then_stays_there() {
     assert_eq!(standing(&app, player), (feet(3), None));
 }
 
-/// Step B3-3: a player saved standing on a slab (feet at its top, half a block up its cell)
+/// A player saved standing on a slab (feet at its top, half a block up its cell)
 /// fits there; one saved inside the slab's half is lifted onto the next free block.
 #[test]
 fn a_player_saved_on_a_slab_fits_on_it() {

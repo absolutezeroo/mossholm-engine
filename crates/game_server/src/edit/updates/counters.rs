@@ -9,7 +9,7 @@ use super::BlockUpdates;
 /// read: a name never changes.
 #[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct BlockCounters {
-    /// Block updates (step B1-10b): blocks broken for want of a support since start, and
+    /// Block updates: blocks broken for want of a support since start, and
     /// cells waiting in the queue.
     pub blocks_broken: u64,
     pub block_updates_queued: usize,

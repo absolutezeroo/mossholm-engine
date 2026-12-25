@@ -269,7 +269,7 @@ impl JoinContext<'_> {
             return Step::Wait;
         }
         self.sessions.know(identity.clone(), stored.player);
-        // Step S4c-6: a saved position outside the world goes to the spawn point; any other
+        // A saved position outside the world goes to the spawn point; any other
         // is checked once its chunks are in the world (`placement.rs`).
         // ponytail: S4c-8 restores the flying mode.
         let saved = stored.snapshot.pos;
@@ -294,7 +294,7 @@ impl JoinContext<'_> {
     }
 
     /// Spawns `player`, controlled and predicted by `link`'s client only, with the movement
-    /// abilities its rights give (step D5-5d: `mossholm.fly` and its role's fly speed quota), and
+    /// abilities its rights give (`mossholm.fly` and its role's fly speed quota), and
     /// gives the link its rights, its edit rate limiter and its [`ChunkStream`] (the client
     /// never asks for chunks, INV-18).
     pub(super) fn spawn_player(
@@ -315,7 +315,7 @@ impl JoinContext<'_> {
             grants,
             inventory,
         } = joined;
-        // Its rights (step D5-5b2): from what the world database holds of it. Without the
+        // Its rights: from what the world database holds of it. Without the
         // server's rights (an app without commands), none: fail closed, no flight.
         let rights = self.rights.as_ref().map(|server| {
             server.rights_for(
@@ -352,7 +352,7 @@ impl JoinContext<'_> {
         {
             commands.entity(entity).insert(PlayerAppearance(look));
         }
-        // Step D5-8c (ADR 0031): a player saved noclipping (it was flying too: noclip only
+        // ADR 0031: a player saved noclipping (it was flying too: noclip only
         // while flying) comes back noclipping only if it may still fly and noclip; then it
         // skips the inside-blocks check (blocks are where a noclipper may be: `Placing`'s
         // noclip variant never lifts it, but still sends it to the spawn point next to a chunk
@@ -371,8 +371,8 @@ impl JoinContext<'_> {
                 at_spawn: false,
             }
         });
-        // Step S4c-8: a player saved flying comes back flying, if it may still fly (the grant
-        // is its rights', never the row's: step D5-5d). It holds the fly bit (and the noclip
+        // A player saved flying comes back flying, if it may still fly (the grant
+        // is its rights', never the row's). It holds the fly bit (and the noclip
         // mode, above) and its heading until its client's inputs cover the simulated ticks
         // (`game_net::held_input` prefills lightyear's input buffer: its first message would
         // otherwise reset the input to the default, and the player fell for the ticks the
@@ -398,7 +398,7 @@ impl JoinContext<'_> {
         if let Some(chunks) = view_request {
             stream.request_view(chunks);
         }
-        // `ReplicationSender` only now (step N8-3, review): a link replicates nothing before
+        // `ReplicationSender` only now (review): a link replicates nothing before
         // its player exists, not even the other players (lightyear admits a link into
         // replication when it gains the sender, and then sends what already exists).
         commands.entity(link).insert((

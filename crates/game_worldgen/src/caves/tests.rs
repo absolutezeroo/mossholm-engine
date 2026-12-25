@@ -365,7 +365,7 @@ fn a_cell_proved_closed_holds_no_cave_air() {
 const SPIKE_UP: BlockId = BlockId(8);
 const SPIKE_DOWN: BlockId = BlockId(9);
 
-/// Speleothems (step C7) stand: every stalactite segment hangs from rock or the segment above
+/// Speleothems stand: every stalactite segment hangs from rock or the segment above
 /// it, every stalagmite segment stands on rock or the one below, a stack ends in cave air or
 /// meets the other kind (a column), and some stacks cross a chunk's vertical border.
 #[test]
@@ -414,10 +414,10 @@ fn speleothems_hang_from_ceilings_and_rise_from_floors() {
     );
 }
 
-/// The oak log of the test registry stands for the formations' rock (step C8).
+/// The oak log of the test registry stands for the formations' rock.
 const CONE: BlockId = BlockId(6);
 
-/// Formations (step C8) fill only cave air, and each cell of one touches another of its cells
+/// Formations fill only cave air, and each cell of one touches another of its cells
 /// or rock: no lone floating block. (That they stay inside their chunk column and match across
 /// chunk borders is the windowless oracle's test.)
 #[test]
@@ -508,7 +508,7 @@ fn whole_field(generator: &WorldGenerator, cx: i32, cz: i32, y0: i32, y1: i32) -
     field
 }
 
-/// The oracle of the decorations (steps C7 and C8), with no window: from each block column's
+/// The oracle of the decorations, with no window: from each block column's
 /// whole gaps between `y0` and `y1`, the formations (cones merged by their largest key) then
 /// the stacks cut to their gap and stopped by an entrance, as the generator's rules say; every
 /// cell of a gap whose decorations it knows whole, with the block it must hold. Compared with

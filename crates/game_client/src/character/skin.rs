@@ -1,4 +1,4 @@
-//! What the character shader reads to draw a look (ADR 0043, step CH3a of
+//! What the character shader reads to draw a look (ADR 0043 of
 //! `docs/specs/characters.md`): every skin layer of a body shape as one layer of an array, every
 //! ramp as one row of a ramp table, and each look as one row of words (its layers in draw order,
 //! then the ramp row of each player channel).

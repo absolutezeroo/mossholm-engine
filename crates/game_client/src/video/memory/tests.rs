@@ -75,7 +75,7 @@ fn a_view_that_fits_is_left_alone() {
     assert_eq!((card.asked, card.lowered.len()), (16, 0));
 }
 
-/// Audit CLIENT-01: the memory stays near the limit, at the price of one smaller view, where it
+/// The memory stays near the limit, at the price of one smaller view, where it
 /// went on to the end of the card.
 #[test]
 fn a_view_too_large_is_lowered_once_and_stays() {

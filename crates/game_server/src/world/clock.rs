@@ -1,4 +1,4 @@
-//! The world's clock (step K7, ADR 0052): the game ticks the world has run for since it was made.
+//! The world's clock (ADR 0052): the game ticks the world has run for since it was made.
 //! It is the time what lasts is counted in. Unlike `game_sim::Tick`, which starts again with the
 //! server, it goes on from where the world was left; unlike the time of day, it stands still while
 //! the world is closed or paused, and by default while nobody plays (`session/presence.rs`), and

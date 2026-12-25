@@ -52,7 +52,7 @@ pub struct StatusJson {
     /// The integrated server (single player only): absent against a remote server.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub server: Option<ServerJson>,
-    /// The block inspector (audit D12 O02): the block under the crosshair and the local
+    /// The block inspector: the block under the crosshair and the local
     /// player's last edits, newest first.
     pub inspector: InspectorJson,
 }

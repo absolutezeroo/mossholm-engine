@@ -10,7 +10,7 @@ use crate::climate::Climate;
 use crate::column::Column;
 use crate::hash;
 
-/// Hashed into a candidate's jitter for its dithered biome lookup (stage F6), apart from the
+/// Hashed into a candidate's jitter for its dithered biome lookup, apart from the
 /// draws that existed before it (a placement without `dither` draws exactly as before).
 const DITHER_SALT: u64 = 0x6469_7468_6572_6564;
 
@@ -22,7 +22,7 @@ pub(crate) trait Surface {
     fn land_biome(&self, x: i32, z: i32) -> Biome;
     /// The biome of block column `(x, z)`, the sea's where it lies under it: its 2D height too.
     fn biome(&self, x: i32, z: i32) -> Biome;
-    /// The climate of block column `(x, z)` (2D noises: stage F6's fits).
+    /// The climate of block column `(x, z)` (2D noises: the fits).
     fn climate(&self, x: i32, z: i32) -> Climate;
     /// Block column `(x, z)` exactly as its chunk column's terrain gives it.
     fn column(&self, x: i32, z: i32) -> Column;
@@ -97,7 +97,7 @@ impl Features {
             (inside(lx) && inside(lz)).then(|| (lx + CHUNK_SIZE * lz) as usize)
         };
         local(x, z)?;
-        // Stage F6: the biome read a hashed offset away from the anchor, so neighbouring
+        // The biome read a hashed offset away from the anchor, so neighbouring
         // biomes' features interleave along their border (the surface keeps it sharp).
         let (bx, bz) = if placement.dither > 0 {
             let bits = splitmix(jitter ^ DITHER_SALT);
@@ -121,7 +121,7 @@ impl Features {
             let n = groves.noise.sample(x, z);
             chance *= ((n - groves.low) / (groves.high - groves.low)).clamp(0.0, 1.0);
         }
-        // Stage F6: denser where the anchor's climate suits the placement.
+        // Denser where the anchor's climate suits the placement.
         if let Some(fit) = placement.density {
             let climate = surface.climate(x, z);
             chance *= fit.at(climate.temperature, climate.humidity);
@@ -163,7 +163,7 @@ impl Features {
         }
         let choice = splitmix(roll);
         let kind_index = if placement.kinds.iter().any(|&(_, _, fit)| fit.is_some()) {
-            // Stage F6: each weight times its kind's fit at the anchor's climate; nothing
+            // Each weight times its kind's fit at the anchor's climate; nothing
             // grows where every kind's weight fell to 0.
             let climate = surface.climate(x, z);
             let weight = |&(_, weight, fit): &(u16, u32, Option<ClimateFit>)| {

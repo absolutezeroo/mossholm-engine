@@ -3,7 +3,7 @@
 
 use super::*;
 
-/// Step M3: two slabs of different materials share a cell. From the side (a slab placed into
+/// Two slabs of different materials share a cell. From the side (a slab placed into
 /// a neighbour cell holding the other's half: here the ceiling's bottom face places an upper
 /// half into the stone slab's cell) and on a vertical slab's open face; a mixed cell is then
 /// full: a click on its top places above, one into it is refused.
@@ -66,7 +66,7 @@ fn slabs_of_two_materials_share_a_cell() {
     );
 }
 
-/// Step M3: the part a hit lands on, and what breaking it leaves. On a mixed cell (stone
+/// The part a hit lands on, and what breaking it leaves. On a mixed cell (stone
 /// below, oak above) a side hit picks the half by height, the top hit the upper half; the
 /// band just above the plane between them (128, the client rounding down) goes to the upper
 /// (review of V4-4a); a hit on no part is refused; a single cell breaks whole.
@@ -117,7 +117,7 @@ fn a_hit_names_the_part_it_breaks() {
     );
 }
 
-/// Step M6d: `try_edit` writes the mixed cell a placement makes (in M3 to M5 it refused it
+/// `try_edit` writes the mixed cell a placement makes (in M3 to M5 it refused it
 /// until the wire, the disk and the client carried them), and the cell holds both parts.
 #[test]
 fn try_edit_places_a_mixed_cell() {
@@ -158,7 +158,7 @@ fn try_edit_places_a_mixed_cell() {
     );
 }
 
-/// Step M4: `try_edit` breaks a mixed cell a part at a time (`Edit::BreakPart`, the part the
+/// `try_edit` breaks a mixed cell a part at a time (`Edit::BreakPart`, the part the
 /// hit lands on), refuses a plain `Break` of it and a hit on no part, and changes nothing
 /// when it refuses.
 #[test]
@@ -210,7 +210,7 @@ fn try_edit_breaks_a_mixed_cell_a_part_at_a_time() {
     assert_eq!(world.second(SLAB_AT), None);
 }
 
-/// Step M4 (review): a `BreakPart` of a single block breaks it whole when its hit lies on its
+/// A `BreakPart` of a single block breaks it whole when its hit lies on its
 /// selection (a slab's top at half height), refuses a hit on its empty half, and arms the
 /// cooldown only when it breaks.
 #[test]
@@ -248,7 +248,7 @@ fn break_part_of_a_single_block_reads_its_selection() {
     assert_eq!(cooldown.last_edit, Some(crate::Tick(100)));
 }
 
-/// Audit V4-4a: near the seam of a mixed cell, the part the hit point is in wins; the
+/// Near the seam of a mixed cell, the part the hit point is in wins; the
 /// tolerance only helps when the point is in neither (just past an edge). The client rounds
 /// its hit down, so 128 is the band just above a half-height seam: the high side's part (127
 /// the low side's), on both machines. Every seam axis (a horizontal pair, a

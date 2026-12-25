@@ -1,4 +1,4 @@
-//! Spreading in a frame (step K17): the cells due are taken after what time changes and before what
+//! Spreading in a frame: the cells due are taken after what time changes and before what
 //! blocks answer ([`FrameEdits::spread`]), so what follows from it is this tick's. Once every change of
 //! the frame is made and the open sky follows them, the cells near them are judged
 //! ([`FrameEdits::judge_spreads`]).
