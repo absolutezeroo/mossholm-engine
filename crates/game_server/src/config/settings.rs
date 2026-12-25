@@ -80,10 +80,12 @@ use crate::player_interest::{
 };
 use crate::roles::DEFAULT_MAX_FLY_SPEED;
 use crate::session::{
-    DEFAULT_MAX_NEW_PLAYERS_PER_HOUR, DEFAULT_MAX_RISE_BLOCKS, DEFAULT_PLAYER_LOAD_TIMEOUT_MS,
-    DEFAULT_PRE_GAME_TIMEOUT_MS, DEFAULT_PRE_GAME_VIOLATION_LIMIT, DEFAULT_SAVE_INTERVAL_TICKS,
-    MAX_NEW_PLAYERS_PER_HOUR_RANGE, MAX_RISE_BLOCKS_RANGE, PLAYER_LOAD_TIMEOUT_MS_RANGE,
-    PRE_GAME_TIMEOUT_MS_RANGE, PRE_GAME_VIOLATION_LIMIT_RANGE, SAVE_INTERVAL_TICKS_RANGE,
+    DEFAULT_MAX_NEW_PLAYERS_PER_HOUR, DEFAULT_MAX_NEW_PLAYERS_PER_HOUR_PER_ADDRESS,
+    DEFAULT_MAX_RISE_BLOCKS, DEFAULT_PLAYER_LOAD_TIMEOUT_MS, DEFAULT_PRE_GAME_TIMEOUT_MS,
+    DEFAULT_PRE_GAME_VIOLATION_LIMIT, DEFAULT_SAVE_INTERVAL_TICKS,
+    MAX_NEW_PLAYERS_PER_HOUR_PER_ADDRESS_RANGE, MAX_NEW_PLAYERS_PER_HOUR_RANGE,
+    MAX_RISE_BLOCKS_RANGE, PLAYER_LOAD_TIMEOUT_MS_RANGE, PRE_GAME_TIMEOUT_MS_RANGE,
+    PRE_GAME_VIOLATION_LIMIT_RANGE, SAVE_INTERVAL_TICKS_RANGE,
 };
 use crate::shutdown::{
     DEFAULT_SHUTDOWN_CLOSE_RESERVE_MS, DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS,
@@ -1148,6 +1150,16 @@ server_settings! {
                  players the world knows always come back. Range: {} to {}.",
                 MAX_NEW_PLAYERS_PER_HOUR_RANGE.start(),
                 MAX_NEW_PLAYERS_PER_HOUR_RANGE.end()
+            );
+        /// Of those, how many from one address (`session/join.rs`).
+        max_new_players_per_hour_per_address: u32 = DEFAULT_MAX_NEW_PLAYERS_PER_HOUR_PER_ADDRESS,
+            range(MAX_NEW_PLAYERS_PER_HOUR_PER_ADDRESS_RANGE),
+            format!(
+                "Of those, how many from one address, so that one machine alone does not\n\
+                 keep every new player out; the programs of this machine are not counted.\n\
+                 Range: {} to {}.",
+                MAX_NEW_PLAYERS_PER_HOUR_PER_ADDRESS_RANGE.start(),
+                MAX_NEW_PLAYERS_PER_HOUR_PER_ADDRESS_RANGE.end()
             );
         /// Blocks a returning player found inside blocks may be lifted (`session/placement.rs`).
         player_max_rise_blocks: u32 = DEFAULT_MAX_RISE_BLOCKS, range(MAX_RISE_BLOCKS_RANGE),

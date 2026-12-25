@@ -321,6 +321,7 @@ impl ServerConfig {
             pre_game_timeout_ticks: ticks_of_ms(self.pre_game_timeout_ms.value),
             pre_game_violation_limit: self.pre_game_violation_limit.value,
             max_new_players_per_hour: self.max_new_players_per_hour.value,
+            max_new_players_per_hour_per_address: self.max_new_players_per_hour_per_address.value,
             ..JoinLimits::from_timeout_ms(self.player_load_timeout_ms.value)
         }
     }

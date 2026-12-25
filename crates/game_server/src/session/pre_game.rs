@@ -24,6 +24,8 @@
 //! client on lightyear 0.31.0 (#1812, step X1), so the quarantine, not the disconnection, is
 //! the rule.
 
+use std::net::IpAddr;
+
 use bevy::prelude::*;
 use game_content::{SnapshotError, build_snapshot};
 use game_net::{LinkFaults, PreGameChannel};
@@ -35,7 +37,8 @@ use game_sim::{Blocks, Tick};
 use game_voxel::{BlockRegistry, MAX_SNAPSHOT_COMPRESSED_LEN};
 use lightyear::prelude::server::{ClientOf, TokenUserData};
 use lightyear::prelude::{
-    Connected, ControlledBy, MessageReceiver, MessageSender, PeerId, RemoteId, ReplicationSender,
+    Connected, ControlledBy, MessageReceiver, MessageSender, PeerAddr, PeerId, RemoteId,
+    ReplicationSender,
 };
 
 use super::identity::{self, Guest, HostLink, LanIdentities, LinkIdentity};
@@ -204,6 +207,7 @@ pub(crate) fn run_pre_game(
             // What the link's connect token carries: a LAN guest's device (step LAN-2).
             Option<&TokenUserData>,
             Option<&ChunkStream>,
+            Option<&PeerAddr>,
         ),
         With<ClientOf>,
     >,
@@ -239,7 +243,7 @@ pub(crate) fn run_pre_game(
             error!("the server has no content snapshot: no client can join");
             *no_content_logged = true;
         }
-        for (.., receiver, _, _, _) in &mut links {
+        for (.., receiver, _, _, _, _) in &mut links {
             if let Some(mut receiver) = receiver {
                 receiver.receive().for_each(drop);
             }
@@ -257,6 +261,7 @@ pub(crate) fn run_pre_game(
         mut sender,
         user_data,
         stream,
+        peer,
     ) in &mut links
     {
         if let LinkPhase::AwaitingContent { announced, .. } = &mut *phase
@@ -351,6 +356,7 @@ pub(crate) fn run_pre_game(
                                         remote.0,
                                         identity,
                                         view_request,
+                                        counted_address(host, peer),
                                     );
                                     if let Err(refused) = begun {
                                         refusal.refuse(refused.reason(), &mut commands);
@@ -495,9 +501,17 @@ fn begin_join(
     peer: PeerId,
     identity: game_persistence::IdentityKey,
     view_request: Option<u8>,
+    address: Option<IpAddr>,
 ) -> Result<(), JoinRefusal> {
     commands.entity(link).insert(LinkIdentity(identity.clone()));
-    join.start(commands, link, peer, identity, view_request)
+    join.start(commands, link, peer, identity, view_request, address)
+}
+
+/// The address whose share of new players (`max_new_players_per_hour_per_address`) a link takes:
+/// none for the world's host, nor for this machine's own programs (the load test's bots).
+fn counted_address(host: bool, peer: Option<&PeerAddr>) -> Option<IpAddr> {
+    peer.map(|peer| peer.0.ip())
+        .filter(|address| !host && !address.is_loopback())
 }
 
 #[cfg(test)]
@@ -511,6 +525,16 @@ mod tests {
             snapshot_sent: false,
             view_request,
         }
+    }
+
+    #[test]
+    fn only_another_machine_has_a_share_of_the_new_players() {
+        let at = |ip: [u8; 4]| PeerAddr(std::net::SocketAddr::from((ip, 5000)));
+        let guest = at([192, 168, 1, 20]);
+        assert_eq!(counted_address(false, Some(&guest)), Some(guest.0.ip()));
+        assert_eq!(counted_address(true, Some(&guest)), None, "the host");
+        assert_eq!(counted_address(false, Some(&at([127, 0, 0, 1]))), None);
+        assert_eq!(counted_address(false, None), None, "a link in memory");
     }
 
     #[test]

@@ -26,6 +26,7 @@ mod steps;
 use crate::appearance::PlayerLooks;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::net::IpAddr;
 
 use bevy::ecs::relationship::Relationship;
 use bevy::ecs::system::SystemParam;
@@ -47,7 +48,8 @@ use crate::streaming::StreamingLimits;
 use crate::world::{ChunkSaves, SpawnPoint, WorldDatabase, WorldLimits, WorldPlayerLoads};
 
 pub use limits::{
-    DEFAULT_MAX_NEW_PLAYERS_PER_HOUR, DEFAULT_PLAYER_LOAD_TIMEOUT_MS, JoinLimits,
+    DEFAULT_MAX_NEW_PLAYERS_PER_HOUR, DEFAULT_MAX_NEW_PLAYERS_PER_HOUR_PER_ADDRESS,
+    DEFAULT_PLAYER_LOAD_TIMEOUT_MS, JoinLimits, MAX_NEW_PLAYERS_PER_HOUR_PER_ADDRESS_RANGE,
     MAX_NEW_PLAYERS_PER_HOUR_RANGE, PLAYER_LOAD_TIMEOUT_MS_RANGE, ticks_of_ms,
 };
 
@@ -69,7 +71,8 @@ pub enum JoinRefusal {
     Corrupt,
     /// The world database stopped.
     DatabaseClosed,
-    /// `max_new_players_per_hour` players were created this hour: no new one for now.
+    /// `max_new_players_per_hour` players were created this hour, or
+    /// `max_new_players_per_hour_per_address` from the link's address: no new one for now.
     TooManyNewPlayers,
     /// Every `PlayerId` was given (or the allocator is missing): no new player.
     NoPlayerIds,
@@ -113,7 +116,9 @@ impl fmt::Display for JoinRefusal {
             Self::Timeout => "the player's load took too long",
             Self::Corrupt => "the player's saved rows cannot be read",
             Self::DatabaseClosed => "the world database stopped",
-            Self::TooManyNewPlayers => "too many new players this hour (max_new_players_per_hour)",
+            Self::TooManyNewPlayers => {
+                "too many new players this hour (max_new_players_per_hour, or its share per address)"
+            }
             Self::NoPlayerIds => "no player id left for a new player",
             Self::LastSession => "the player's sessions are used up",
             Self::NoPlayerLoads => "the server has no player loads",
@@ -237,26 +242,37 @@ impl Sessions {
     }
 }
 
-/// Players created this hour: a window of `max_new_players_per_hour`, on the server's ticks.
-#[derive(Clone, Copy, Debug, Default)]
+/// Players created this hour, on the server's ticks: `max_new_players_per_hour` in all,
+/// `max_new_players_per_hour_per_address` for each address.
+#[derive(Debug, Default)]
 struct CreatedPlayers {
     since: Tick,
     count: u32,
+    /// Of those, how many from each address. Never a zero entry, so no more of them than players
+    /// created.
+    by_address: BTreeMap<IpAddr, u32>,
 }
 
 impl CreatedPlayers {
-    /// Whether one more player may be created at `now`, which it counts.
-    fn take(&mut self, now: Tick, max: u32) -> bool {
+    /// Whether one more player may be created at `now`, which it counts: for `address` too,
+    /// unless there is none to count ([`Joining::address`]).
+    fn take(&mut self, now: Tick, address: Option<IpAddr>, limits: &JoinLimits) -> bool {
         if now.0.wrapping_sub(self.since.0) >= ticks_of_ms(HOUR_MS) {
             *self = Self {
                 since: now,
-                count: 0,
+                ..Self::default()
             };
         }
-        if self.count >= max {
+        let from_there = address.and_then(|address| self.by_address.get(&address));
+        if self.count >= limits.max_new_players_per_hour
+            || from_there.is_some_and(|&n| n >= limits.max_new_players_per_hour_per_address)
+        {
             return false;
         }
         self.count += 1;
+        if let Some(address) = address {
+            *self.by_address.entry(address).or_insert(0) += 1;
+        }
         true
     }
 }
@@ -268,6 +284,8 @@ const HOUR_MS: u32 = 3_600_000;
 #[derive(Component, Debug)]
 pub(crate) struct Joining {
     identity: IdentityKey,
+    /// The address a new player is counted for; none for the host and this machine's programs.
+    address: Option<IpAddr>,
     started: Tick,
     /// The load in progress: dropping it (the link despawned) gives it up.
     load: Option<PendingPlayerLoad>,

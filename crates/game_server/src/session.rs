@@ -21,8 +21,10 @@ pub use identity::{HostLink, LanIdentities, LinkIdentity};
 pub use ids::PlayerIds;
 pub use join::ticks_of_ms;
 pub use join::{
-    DEFAULT_MAX_NEW_PLAYERS_PER_HOUR, DEFAULT_PLAYER_LOAD_TIMEOUT_MS, JoinLimits, JoinRefusal,
-    MAX_NEW_PLAYERS_PER_HOUR_RANGE, PLAYER_LOAD_TIMEOUT_MS_RANGE, SessionPlayer, Sessions,
+    DEFAULT_MAX_NEW_PLAYERS_PER_HOUR, DEFAULT_MAX_NEW_PLAYERS_PER_HOUR_PER_ADDRESS,
+    DEFAULT_PLAYER_LOAD_TIMEOUT_MS, JoinLimits, JoinRefusal,
+    MAX_NEW_PLAYERS_PER_HOUR_PER_ADDRESS_RANGE, MAX_NEW_PLAYERS_PER_HOUR_RANGE,
+    PLAYER_LOAD_TIMEOUT_MS_RANGE, SessionPlayer, Sessions,
 };
 pub(crate) use join::{Joining, LinkControls};
 pub(crate) use placement::place_players;
