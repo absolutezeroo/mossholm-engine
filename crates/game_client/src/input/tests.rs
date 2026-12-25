@@ -95,6 +95,7 @@ fn the_defaults_are_the_keys_the_game_always_had() {
         ("KeyQ", action::PREVIOUS_BLOCK),
         ("F5", action::VIEW),
         ("KeyT", action::CONSOLE),
+        ("KeyI", action::INVENTORY),
         ("Digit1", action::SLOTS[0]),
         ("Digit2", action::SLOTS[1]),
         ("Digit3", action::SLOTS[2]),

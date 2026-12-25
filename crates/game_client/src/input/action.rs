@@ -18,6 +18,7 @@ pub const NEXT_BLOCK: &str = "mossholm.next_block";
 pub const PREVIOUS_BLOCK: &str = "mossholm.previous_block";
 pub const VIEW: &str = "mossholm.view";
 pub const CONSOLE: &str = "mossholm.console";
+pub const INVENTORY: &str = "mossholm.inventory";
 /// The first nine places of the block bar.
 pub const SLOTS: [&str; 9] = [
     "mossholm.slot_1",
@@ -99,4 +100,5 @@ pub const ACTIONS: &[ActionMeta] = &[
     action(SLOTS[8], &[Trigger::Key(KeyCode::Digit9)]),
     action(VIEW, &[Trigger::Key(KeyCode::F5)]),
     action(CONSOLE, &[Trigger::Key(KeyCode::KeyT)]),
+    action(INVENTORY, &[Trigger::Key(KeyCode::KeyI)]),
 ];

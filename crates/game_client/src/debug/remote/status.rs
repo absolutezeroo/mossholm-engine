@@ -13,7 +13,7 @@ use super::{add_method, to_result};
 use crate::debug::inspector::InspectorStatus;
 use crate::debug::overlay::lines::{cardinal, face_name, fly_speed_scale, yaw_degrees};
 use crate::debug::server_metrics::ServerMetricsSample;
-use crate::debug::status::{ConnectionState, DebugStatus, StatusSource};
+use crate::debug::status::{ConnectionState, DebugStatus, InventoryStatus, StatusSource};
 use crate::units::{blocks_per_second, to_blocks};
 
 pub const METHOD: &str = "game/status";
@@ -44,6 +44,8 @@ pub struct StatusJson {
     pub target: Option<TargetJson>,
     /// The block a right click places (the block bar's selection).
     pub holding: Option<String>,
+    /// The inventory as the server told it.
+    pub inventory: InventoryJson,
     pub chunks: ChunksJson,
     pub view_distance: ViewDistanceJson,
     /// The far view (ADR 0046): radius asked and granted, tiles held and drawn.
@@ -55,6 +57,40 @@ pub struct StatusJson {
     /// The block inspector: the block under the crosshair and the local
     /// player's last edits, newest first.
     pub inspector: InspectorJson,
+}
+
+/// The player's inventory: the revision of what the server told (`null` before it told
+/// anything) and each stack.
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct InventoryJson {
+    pub revision: Option<u32>,
+    pub stacks: Vec<StackJson>,
+}
+
+#[derive(Serialize, Clone, Debug, PartialEq, Eq)]
+pub struct StackJson {
+    pub slot: u16,
+    pub name: Option<String>,
+    pub count: u16,
+    pub wear: u16,
+}
+
+impl From<&InventoryStatus> for InventoryJson {
+    fn from(inventory: &InventoryStatus) -> Self {
+        Self {
+            revision: inventory.revision,
+            stacks: inventory
+                .stacks
+                .iter()
+                .map(|stack| StackJson {
+                    slot: stack.slot,
+                    name: stack.name.clone(),
+                    count: stack.count,
+                    wear: stack.wear,
+                })
+                .collect(),
+        }
+    }
 }
 
 /// The block inspector (`debug::inspector`).
@@ -420,6 +456,7 @@ impl From<&DebugStatus> for StatusJson {
                 distance: hit.distance,
             }),
             holding: status.holding.clone(),
+            inventory: InventoryJson::from(&status.inventory),
             chunks: ChunksJson {
                 loaded: status.chunks_loaded,
                 meshed: status.chunks_meshed,
@@ -462,7 +499,8 @@ mod tests {
     use crate::debug::server_metrics::ServerTickTimes;
     use crate::debug::status::tests::status_app;
     use crate::debug::status::{
-        FarViewStatus, FreeCameraStatus, MeshQueueStatus, PlayerStatus, ViewDistanceStatus,
+        FarViewStatus, FreeCameraStatus, MeshQueueStatus, PlayerStatus, StackStatus,
+        ViewDistanceStatus,
     };
 
     fn sample_status() -> DebugStatus {
@@ -501,6 +539,15 @@ mod tests {
             }),
             target_name: Some("mossholm:grass".to_owned()),
             holding: Some("mossholm:cobblestone_slab".to_owned()),
+            inventory: InventoryStatus {
+                revision: Some(2),
+                stacks: vec![StackStatus {
+                    slot: 3,
+                    name: Some("ns:item".to_owned()),
+                    count: 7,
+                    wear: 0,
+                }],
+            },
             chunks_loaded: 10,
             chunks_meshed: 4,
             view_distance: ViewDistanceStatus {
@@ -578,6 +625,13 @@ mod tests {
         assert_eq!(value["target"]["face"], json!("up (+Y)"));
         assert_eq!(value["target"]["name"], json!("mossholm:grass"));
         assert_eq!(value["holding"], json!("mossholm:cobblestone_slab"));
+        assert_eq!(
+            value["inventory"],
+            json!({
+                "revision": 2,
+                "stacks": [{"slot": 3, "name": "ns:item", "count": 7, "wear": 0}]
+            })
+        );
         assert_eq!(value["chunks"], json!({"loaded": 10, "meshed": 4}));
         assert_eq!(
             value["view_distance"],

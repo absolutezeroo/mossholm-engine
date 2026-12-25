@@ -38,6 +38,12 @@ actions! {
     "far view" = ClientIntent::SetFarView { .. },
     "tile ack" = ClientIntent::TileAck { .. },
     "mine" = ClientIntent::Mine { .. },
+    "slot action" = ClientIntent::Slot(_),
+    "open inventory" = ClientIntent::OpenInventory,
+    "screen action" = ClientIntent::ScreenAction { .. },
+    "close screen" = ClientIntent::CloseScreen { .. },
+    "stop mining" = ClientIntent::StopMining { .. },
+    "hold" = ClientIntent::Hold { .. },
 }
 
 /// Actions that no behaviour sends, and why that is right for now.
@@ -59,6 +65,18 @@ const EXCUSED: &[(&str, &str)] = &[
         "mine",
         "needs the block's time: a bot holds no world, the load test's server asks for none",
     ),
+    (
+        "slot action",
+        "the server answers none yet (step I3c), and a bot holds no item",
+    ),
+    (
+        "open inventory",
+        "the server opens no screen yet (step I3d)",
+    ),
+    ("screen action", "the server opens no screen yet (step I3d)"),
+    ("close screen", "the server opens no screen yet (step I3d)"),
+    ("stop mining", "comes after a \"mine\""),
+    ("hold", "a bot holds no item"),
 ];
 
 /// What the bots send in a few minutes, whatever the server answers.

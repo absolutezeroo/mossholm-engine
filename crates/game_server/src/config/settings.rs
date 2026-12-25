@@ -55,8 +55,12 @@ use crate::far::{
     FAR_EDIT_DELAY_MS_RANGE, FAR_MAX_BUILD_TASKS_RANGE, FAR_TILE_CACHE_RANGE,
     FAR_VIEW_RADIUS_RANGE, FAR_WINDOW_RANGE,
 };
+use crate::gaze::{DEFAULT_GAZE_UPDATE_TICKS, GAZE_UPDATE_TICKS_RANGE};
 use crate::intents::{DEFAULT_MAX_INTENTS_PER_FRAME, MAX_INTENTS_PER_FRAME_RANGE};
-use crate::inventory::{DEFAULT_INVENTORY_SLOTS, INVENTORY_SLOTS_RANGE};
+use crate::inventory::{
+    DEFAULT_INVENTORY_SLOTS, DEFAULT_SLOT_ACTION_BURST, DEFAULT_SLOT_ACTION_REFILL_TICKS,
+    INVENTORY_SLOTS_RANGE, SLOT_ACTION_BURST_RANGE, SLOT_ACTION_REFILL_TICKS_RANGE,
+};
 use crate::lan::{
     DEFAULT_LAN_ANNOUNCE_INTERVAL_MS, DEFAULT_LAN_CODE_ATTEMPTS_PER_MINUTE,
     DEFAULT_LAN_CODE_FAILURES_PER_MINUTE, DEFAULT_LAN_CONNECTIONS_PER_MINUTE,
@@ -442,6 +446,15 @@ server_settings! {
                  Range: {} to {}.",
                 FAR_EDIT_DELAY_MS_RANGE.start(),
                 FAR_EDIT_DELAY_MS_RANGE.end()
+            );
+        /// How often the others are told where a player looks (`gaze`, ADR 0074).
+        gaze_update_ticks: u32 = DEFAULT_GAZE_UPDATE_TICKS, range(GAZE_UPDATE_TICKS_RANGE),
+            format!(
+                "Server ticks (30 per second) between two updates of where a player looks, for\n\
+                 the players who see it; nothing is sent while it looks at the same place.\n\
+                 Range: {} to {}.",
+                GAZE_UPDATE_TICKS_RANGE.start(),
+                GAZE_UPDATE_TICKS_RANGE.end()
             );
         max_input_messages_per_frame: usize = MAX_INPUT_MESSAGES_PER_FRAME,
             ceiling(1, MAX_INPUT_MESSAGES_PER_FRAME),
@@ -864,6 +877,25 @@ server_settings! {
                  loads again. Range: 1 to {} (code ceiling).",
                 crate::edit::MAX_SPREADS_PER_CHUNK
             );
+        /// Blocks looked at per tick to work out signals (ADR 0075, `signal`).
+        signal_cells_per_tick: usize = crate::edit::DEFAULT_SIGNAL_CELLS_PER_TICK,
+            ceiling(1, crate::edit::MAX_SIGNAL_CELLS_PER_TICK),
+            format!(
+                "Blocks looked at per tick, in all, to work out how strong the signals that\n\
+                 changed are, in the chunks some player holds; one that changes counts for\n\
+                 several. Past it the others wait for the next ticks. Range: 1 to {} (code\n\
+                 ceiling).",
+                crate::edit::MAX_SIGNAL_CELLS_PER_TICK
+            );
+        /// How many blocks one change of a signal may have looked at.
+        signal_network_max_cells: usize = crate::edit::DEFAULT_SIGNAL_NETWORK_MAX_CELLS,
+            ceiling(1, crate::edit::MAX_SIGNAL_NETWORK_MAX_CELLS),
+            format!(
+                "How many blocks that carry a signal one change of it may have looked at, which\n\
+                 are those within twice as many steps as it goes, however far its wires do. Past\n\
+                 it the signal stays as it was there. Range: 1 to {} (code ceiling).",
+                crate::edit::MAX_SIGNAL_NETWORK_MAX_CELLS
+            );
         /// Ticks a chunk's journal may grow (from its first row) before it gets a checkpoint.
         chunk_checkpoint_age_ticks: u32 = DEFAULT_CHECKPOINT_AGE_TICKS,
             ceiling(1, MAX_CHECKPOINT_AGE_TICKS),
@@ -1202,6 +1234,23 @@ server_settings! {
                  items already past it. Range: {} to {}.",
                 INVENTORY_SLOTS_RANGE.start(),
                 INVENTORY_SLOTS_RANGE.end()
+            );
+        /// Slot actions of a player's bucket (`inventory/requests.rs`).
+        slot_action_burst: u32 = DEFAULT_SLOT_ACTION_BURST, range(SLOT_ACTION_BURST_RANGE),
+            format!(
+                "Inventory actions (move, split, swap...) a player may ask in a burst.\n\
+                 Range: {} to {}.",
+                SLOT_ACTION_BURST_RANGE.start(),
+                SLOT_ACTION_BURST_RANGE.end()
+            );
+        /// Ticks per slot action given back.
+        slot_action_refill_ticks: u32 = DEFAULT_SLOT_ACTION_REFILL_TICKS,
+            range(SLOT_ACTION_REFILL_TICKS_RANGE),
+            format!(
+                "Server ticks (30 per second) per inventory action given back.\n\
+                 Range: {} to {}.",
+                SLOT_ACTION_REFILL_TICKS_RANGE.start(),
+                SLOT_ACTION_REFILL_TICKS_RANGE.end()
             );
         /// From a stop request to the world closed, in ms (`shutdown::run`'s final save).
         shutdown_save_timeout_ms: u32 = DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS,

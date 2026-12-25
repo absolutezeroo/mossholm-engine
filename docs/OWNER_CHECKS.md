@@ -1,6 +1,6 @@
 # What waits for the owner's eyes
 
-One session, in order, about 45 minutes, then a reading of ten. Every line is built and its tests pass: only a look can say
+One session, in order, about 50 minutes, then a reading of ten. Every line is built and its tests pass: only a look can say
 whether it is right. Say "ok" or what is wrong, by number; the line then leaves this file, and what is
 wrong becomes work. A step whose result must be seen is added here, and nowhere else.
 
@@ -26,6 +26,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 10. **Leave and come back.** Quit the world near those blocks and open it again: nothing lost, nothing
     stuck.
 11. **Light.** Coloured lamps, a torch in hand, a deep hole at noon.
+11b. **Signal** (ADR 0075). A lever, a line of `copper_wire` up and down steps, a door and a piston at its
+    end, a `signal_repeater` after 15 blocks: the wire's look (textures borrowed from other blocks), how
+    its arms join, and that its brightness tells its strength.
 
 ## The player (10 minutes)
 
@@ -35,8 +38,14 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     edited one. In third person (ADR 0074): mine while walking; look around standing, then walk back and
     sideways; start, stop and turn; walk, sprint and sneak, the feet hold the ground; fall from high; climb
     a ladder; fly.
-14. **Items.** `/give` a tool; leave and come back.
-15. **Two players.** Open to LAN and join from another machine: the other player's motion is smooth.
+14. **Items.** `/give` a tool; leave and come back. In third person: each tool, a block and a plant in
+    the hand, standing, walking and mining; place a block and see the arm go out. `I` opens the
+    inventory, which shows what was given (no click in it yet); `I` or Escape closes it, and `I`
+    opens it again. A wooden tool is gone from it after 60 blocks mined with it.
+15. **Two players.** Open to LAN and join from another machine: the other player's motion is smooth, its
+    head follows where it looks, and its arm mines, stopping when the button is let go.
+    What it holds is in its hand, and its arm goes out when it places a block.
+    F3+A in the game after a change in `assets/animations/`: the player is drawn anew.
 
 ## Stopping (5 minutes)
 

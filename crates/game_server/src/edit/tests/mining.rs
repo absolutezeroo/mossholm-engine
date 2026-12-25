@@ -2,7 +2,7 @@
 
 use game_protocol::Edit;
 use game_sim::{EditError, part_at};
-use game_voxel::{Cell, Face, Tool};
+use game_voxel::{Cell, Face, ItemTypeId, Tool};
 
 use super::{Fixture, NOW, brk, editor, fixture_with};
 use crate::edit::limiter::MINING_TOLERANCE_TICKS;
@@ -40,7 +40,8 @@ fn pickaxe() -> Tool {
 impl Fixture {
     fn start(&self, limiter: &mut EditLimiter, x: i32, tool: Option<Tool>) {
         let block = BlockPos::new(x, 0, 0);
-        limiter.start_mining(&self.world, editor(self.feet), block, tool, NOW);
+        let held = tool.map(|tool| (ItemTypeId(0), tool));
+        limiter.start_mining(&self.world, editor(self.feet), block, held, NOW);
     }
 
     /// Breaks `(x, 0, 0)`, `after` ticks past [`NOW`].
@@ -101,6 +102,29 @@ fn a_break_waits_for_the_blocks_time_with_what_is_held() {
     }
 }
 
+/// What wears is the tool that does a break's work (ADR 0023): the one held at the start of
+/// that cell's mining, on the block that goes if it takes time; a hand is no tool.
+#[test]
+fn a_mined_cell_names_the_tool_at_work() {
+    let mut f = slow_stone();
+    let mut limiter = limiter();
+    let at = BlockPos::new(3, 0, 0);
+    let dirt = f.registry.id_of("mossholm_survival:dirt").unwrap();
+    let mixed = Cell {
+        first: f.stone,
+        second: dirt,
+    };
+    f.world.set_cell(at, mixed);
+    f.start(&mut limiter, 3, Some(pickaxe()));
+    let tool =
+        |limiter: &EditLimiter, pos, block| limiter.tool_at_work(&f.registry, pos, mixed, block);
+    assert_eq!(tool(&limiter, at, f.stone), Some(ItemTypeId(0)));
+    assert_eq!(tool(&limiter, at, dirt), None, "it takes no time");
+    assert_eq!(tool(&limiter, BlockPos::new(4, 0, 0), f.stone), None);
+    f.start(&mut limiter, 3, None);
+    assert_eq!(tool(&limiter, at, f.stone), None);
+}
+
 /// Its body says how far it reaches (ADR 0055), when it starts as when it breaks: failed before,
 /// a start was measured with the ordinary player's eyes and reach whatever the body.
 #[test]
@@ -120,6 +144,20 @@ fn a_start_is_within_the_bodys_own_reach() {
     let least = far.unwrap() - slack;
     assert!(starts(least));
     assert!(!starts(least - 1));
+}
+
+/// Whoever may not break a block is not seen mining it.
+#[test]
+fn a_player_who_may_not_build_starts_nothing() {
+    let f = slow_stone();
+    let mut asking = editor(f.feet).unwrap();
+    let block = BlockPos::new(3, 0, 0);
+    let mut limiter = limiter();
+    limiter.start_mining(&f.world, Some(asking), block, None, NOW);
+    assert_ne!(limiter.act(&f.registry), game_net::Act::Nothing);
+    asking.may_build = false;
+    limiter.start_mining(&f.world, Some(asking), block, None, NOW);
+    assert_eq!(limiter.act(&f.registry), game_net::Act::Nothing);
 }
 
 #[test]

@@ -7,10 +7,13 @@ use std::num::NonZeroU16;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, Stack as SavedStack};
+use game_protocol::SlotAction;
 use game_sim::Items;
 use game_voxel::ItemTypeId;
 
-use super::{HeldStack, Inventory, InventoryLimits, ItemIds};
+use super::actions::{self, Planned, Rejected, Rules};
+use super::{HeldStack, Inventory, InventoryLimits, ItemIds, SelectedSlot};
+use crate::edit::FrameEdits;
 use crate::session::SessionPlayer;
 use crate::world::ChunkSaves;
 
@@ -38,6 +41,93 @@ pub(crate) struct ItemSystem<'w, 's> {
 }
 
 impl ItemSystem<'_, '_> {
+    /// Does what `action` asks of the inventory of `player`: journaled, then applied, or
+    /// nothing at all. The hotbar slot now held, if it selects one.
+    pub(super) fn act(
+        &mut self,
+        player: Entity,
+        action: &SlotAction,
+    ) -> Result<Option<u16>, Rejected> {
+        if !self.saves.accepts_edits() {
+            return Err(Rejected::NotSaving);
+        }
+        let Ok((session, mut inventory)) = self.players.get_mut(player) else {
+            return Err(Rejected::NoInventory);
+        };
+        let (Some(items), Some(ids)) = (&self.items, &mut self.ids) else {
+            return Err(Rejected::NoInventory);
+        };
+        let rules = Rules {
+            items,
+            slots: self.limits.slots,
+            owner: ItemOwner::Player(session.player),
+        };
+        match actions::plan(&inventory, &rules, action, || ids.allocate())? {
+            Planned::Select(slot) => Ok(Some(slot)),
+            Planned::Ops(ops) => {
+                for op in ops {
+                    // Never refused here: the saves accept edits, and only a reply halts them.
+                    if !self.saves.record_item_op(op.clone()) {
+                        break;
+                    }
+                    actions::apply(&mut inventory, &op);
+                }
+                inventory.revision = inventory.revision.wrapping_add(1);
+                Ok(None)
+            }
+        }
+    }
+
+    /// A tool of type `kind` did a piece of work (ADR 0023): one use more of the stack in
+    /// `selected` if it is one, else of the first that is, destroyed at its last. Nothing for a
+    /// player without one: what the hand holds is still the client's claim.
+    pub(super) fn wear(&mut self, player: Entity, kind: ItemTypeId, selected: u16) {
+        if !self.saves.accepts_edits() {
+            return;
+        }
+        let Ok((session, mut inventory)) = self.players.get_mut(player) else {
+            return;
+        };
+        let Some(kind) = self.items.as_ref().and_then(|items| items.get(kind)) else {
+            return;
+        };
+        let Some(uses) = kind.durability else {
+            return;
+        };
+        let is_one = |held: &HeldStack| held.name == kind.name && held.quantity == NonZeroU16::MIN;
+        let found = inventory
+            .get(selected)
+            .filter(|held| is_one(held))
+            .map(|held| (selected, held))
+            .or_else(|| inventory.iter().find(|(_, held)| is_one(held)));
+        let Some((slot, held)) = found else {
+            return;
+        };
+        let from = SavedStack {
+            item: held.item,
+            at: ItemSlot {
+                owner: ItemOwner::Player(session.player),
+                slot,
+            },
+            quantity: held.quantity,
+        };
+        let op = if held.wear.saturating_add(1) >= uses {
+            ItemOp::Destroy {
+                from,
+                count: held.quantity,
+            }
+        } else {
+            ItemOp::Wear {
+                from,
+                wear: held.wear,
+            }
+        };
+        if self.saves.record_item_op(op.clone()) {
+            actions::apply(&mut inventory, &op);
+            inventory.revision = inventory.revision.wrapping_add(1);
+        }
+    }
+
     /// Gives `count` items of type `kind` to the player `player`: into its stacks of the type
     /// with room first, then into free slots. How many were given, fewer than `count` once the
     /// inventory is full.
@@ -110,14 +200,35 @@ impl ItemSystem<'_, '_> {
                 item,
                 name,
                 quantity,
+                wear: 0,
             };
             inventory.stacks.insert(slot, held);
             left -= u32::from(quantity.get());
         }
         match count - left {
             0 => Err(Refused::Full),
-            given => Ok(given),
+            given => {
+                inventory.revision = inventory.revision.wrapping_add(1);
+                Ok(given)
+            }
         }
+    }
+}
+
+/// Wears the tools the frame's breaks used, in the tick's batch after their blocks.
+pub(super) fn wear_tools(
+    mut frame: ResMut<'_, FrameEdits>,
+    selected: Query<'_, '_, &SelectedSlot>,
+    mut items: ItemSystem<'_, '_>,
+) {
+    let used = frame.take_tools_used();
+    // A frame that never reached the journal stops the saves: nothing more joins them.
+    if frame.is_unjournaled() {
+        return;
+    }
+    for (player, kind) in used {
+        let slot = selected.get(player).map_or(0, |selected| selected.0);
+        items.wear(player, kind, slot);
     }
 }
 

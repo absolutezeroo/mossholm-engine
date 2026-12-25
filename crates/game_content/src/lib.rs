@@ -3,7 +3,9 @@
 //! world generator's settings (`worldgen.ron`, [`WorldgenSettings`]) and the player characters
 //! (`characters/<name>.ron`, the blocky format of ADR 0043, [`SkinsDef`]),
 //! the settings and keys a pack adds to the player's options (`client_settings.ron`,
-//! `client_actions.ron`, [`load_client_settings`]), the words of its language files
+//! `client_actions.ron`, [`load_client_settings`]), the clips its characters play
+//! (`assets/animations/<name>.ron`, [`load_animations`], ADR 0074), what its items look like in the
+//! hand (`assets/items/<name>.ron`, [`load_item_looks`], ADR 0023), the words of its language files
 //! (`assets/lang/<code>.ron`, [`parse_languages`]),
 //! and the client-side block appearances
 //! (`assets/blocks/<name>.ron`, [`load_engine_appearances`], ADR 0022).
@@ -23,6 +25,7 @@
 //! [`config`] holds the shared helpers of the layered configuration (ADR 0020): the same RON
 //! parsing and error collection, applied to `server.ron`, `world.ron` and `client.ron`.
 
+mod animations;
 mod appearance;
 mod blocks;
 mod bodies;
@@ -31,6 +34,7 @@ pub mod config;
 mod content_hash;
 mod describe;
 mod families;
+mod item_looks;
 mod items;
 mod lang;
 mod listing;
@@ -46,6 +50,11 @@ pub mod test_support;
 mod texture_meta;
 mod worldgen;
 
+pub use animations::{
+    AnimationPack, AnimationsFile, BodyClip, BodySlot, CharacterAnimations, Filled, HoldClip,
+    InHand, MAX_ANIMATIONS_FILE_BYTES, MAX_CLIP_FADE_MS, MAX_CLIP_MODEL_BYTES, MAX_CLIP_NAME_BYTES,
+    MAX_HAND_CLIPS, STRIDE_RANGE, StrikeClip, load_animations,
+};
 pub use appearance::{
     AnimatedStates, AppearanceEntry, BlockAnimation, BlockGlow, Connect, ConnectWith, DrawnStates,
     Extra, FaceName, GlowTexture, GlowingStates, MAX_LAYER_NUMBERS, MAX_TEXTURE_LAYERS, MovingPart,
@@ -63,14 +72,16 @@ pub use blocks::{
     MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_COVERS, MAX_FALL_DELAY_MS, MAX_FALL_DISTANCE,
     MAX_FALL_SPAN, MAX_FLUID_DELAY_MS, MAX_NEAR, MAX_NEAR_CELLS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH,
     MAX_PERMUTATIONS, MAX_PUSH_REACH, MAX_PUSH_STRENGTH, MAX_RESPONSE_ACTIONS, MAX_RESPONSE_NAMES,
-    MAX_RESPONSE_TEST_DEPTH, MAX_RESPONSE_TESTS, MAX_RESPONSES, MAX_REVERT_MS, MAX_SPREAD_MS,
-    MAX_SPREAD_READS, MAX_TIMED_JITTER, MAX_TIMED_MS, MAX_TIMED_PERCENT, MAX_TIMED_SPEEDS,
-    MAX_WORD_BYTES, MIN_REVERT_MS, MIN_SPREAD_MS, MIN_TIMED_MS, NamedTags, PackChoice, PackSource,
-    Permutation, Placed, PushReaction, Pushed, PusherRule, PusherState, Pushes, Resolution,
-    Responds, Response, ResponseAction, ResponseChange, ResponseEvent, ResponseRule, ResponseTest,
-    RevertRule, Scope, ScriptParam, ServerRules, ShapeSpec, SpreadReach, SpreadRule, Spreads,
-    Sticks, SupportSide, SupportSpec, Timed, TimedEnd, TimedRule, TimedSpan, TimedSpeed,
-    TypeResponses, UNKNOWN_BLOCK_COLOR, WorldBlocks, add_ons_of, assign_block_ids, block_tags,
+    MAX_RESPONSE_TEST_DEPTH, MAX_RESPONSE_TESTS, MAX_RESPONSES, MAX_REVERT_MS, MAX_SIGNAL,
+    MAX_SIGNAL_CHANGES, MAX_SIGNAL_DELAY_MS, MAX_SIGNAL_GIVES, MAX_SPREAD_MS, MAX_SPREAD_READS,
+    MAX_TIMED_JITTER, MAX_TIMED_MS, MAX_TIMED_PERCENT, MAX_TIMED_SPEEDS, MAX_WORD_BYTES,
+    MIN_REVERT_MS, MIN_SPREAD_MS, MIN_TIMED_MS, NamedTags, PackChoice, PackSource, Permutation,
+    Placed, PushReaction, Pushed, PusherRule, PusherState, Pushes, Resolution, Responds, Response,
+    ResponseAction, ResponseChange, ResponseEvent, ResponseRule, ResponseTest, RevertRule, Scope,
+    ScriptParam, ServerRules, ShapeSpec, SignalCarried, SignalCarries, SignalGiven, SignalGives,
+    SignalRead, SignalReads, SignalRule, Signals, SpreadReach, SpreadRule, Spreads, Sticks,
+    SupportSide, SupportSpec, Timed, TimedEnd, TimedRule, TimedSpan, TimedSpeed, TypeResponses,
+    UNKNOWN_BLOCK_COLOR, WorldBlocks, add_ons_of, assign_block_ids, block_tags,
     build_engine_registry, choose_game, choose_packs, game_pack_of, idle_components,
     load_engine_pack, load_engine_pack_with_sources, load_order, load_packs, pack_set,
     packs_left_out, packs_made_for, parse_manifests, scope, validate,
@@ -90,6 +101,10 @@ pub use describe::{FACE_NAMES, StateDescription, describe_state, flag_names, sup
 pub use families::{
     FamilyError, FamilyFile, GENERATED_MARKER, GeneratedFile, Material, Override, Shape, expand,
     materials_without_block, parse_family, unwritten_members,
+};
+pub use item_looks::{
+    HandPlace, ItemDrawn, ItemLook, ItemLookPack, MAX_ITEM_LOOK_FILE_BYTES, MAX_ITEM_MODEL_BYTES,
+    MAX_ITEM_PICTURE_SIDE, check_item_looks, load_item_looks,
 };
 pub use items::{
     DEFAULT_STACK, ItemError, ItemRegistry, ItemType, MAX_ITEM_FILE_BYTES, MAX_ITEM_TYPES,
@@ -116,8 +131,9 @@ pub use screens::{
     ButtonTextures, Click, Direction, Element, ElementKind, Fill, Flow, Layout, Length,
     MAX_SCREEN_DEPTH, MAX_SCREEN_ELEMENTS, MAX_SCREEN_FILE_BYTES, MAX_SCREEN_NAME_BYTES,
     MAX_SCREEN_NAMES, MAX_SCREEN_SLOTS, MAX_SCREEN_TEXT, MAX_SCREEN_TEXT_SIZE,
-    MAX_SCREEN_TEXTURE_SIDE, Offset, SCREEN_CANVAS, SCREEN_SLOT_SIDE, SCREEN_TEXT_SIZE, Screen,
-    ScreenDef, ScreenLook, ScreenPack, SlotGroup, ValueDef, ValueKind, load_screens,
+    MAX_SCREEN_TEXTURE_SIDE, MAX_SCREENS, Offset, SCREEN_CANVAS, SCREEN_SLOT_SIDE,
+    SCREEN_TEXT_SIZE, Screen, ScreenDef, ScreenDefs, ScreenLook, ScreenPack, SlotGroup, ValueDef,
+    ValueKind, load_screens,
 };
 /// Re-exported so callers build and compare versions with the same `semver` as the manifest.
 pub use semver::{Version, VersionReq};
@@ -241,6 +257,11 @@ pub enum ContentError {
         "pack `{pack}`: `player_body: \"{name}\"` must be a `[a-z0-9_]+` file stem, in a game pack"
     )]
     PlayerBody { pack: String, name: String },
+    #[error(
+        "pack `{pack}`: `inventory_screen: \"{name}\"` must name a file of its `screens/`, in a game \
+         pack"
+    )]
+    InventoryScreen { pack: String, name: String },
     #[error("pack `{0}`: `title` must be 1 to 24 characters on one line")]
     PackTitle(String),
     /// A block names a tag no loaded pack declares (`block_tags/<stem>.ron`, ADR 0040). `file` is
@@ -415,6 +436,12 @@ pub enum ContentError {
     /// A screen file that cannot be (ADR 0071); `at` is the file as shown to the user.
     #[error("{at}: {message}")]
     Screen { at: String, message: String },
+    /// An animations file that cannot be (ADR 0074); `at` is the file as shown to the user.
+    #[error("{at}: {message}")]
+    CharacterAnimation { at: String, message: String },
+    /// An item look that cannot be (ADR 0023); `at` is the file as shown to the user.
+    #[error("{at}: {message}")]
+    ItemLook { at: String, message: String },
     /// A block's `mining` is out of its bounds (`game_voxel::Mining::is_valid`).
     #[error(
         "{file}: `mining` takes 1 to {max} `ticks` and a `wrong_tool` of 100 to 10000 percent; \
@@ -486,6 +513,14 @@ fn file_stem<'a>(file_name: &'a str, extension: &str) -> Option<&'a str> {
         .strip_suffix(extension)
         .and_then(|rest| rest.strip_suffix('.'))
         .filter(|stem| is_valid_pack_id(stem))
+}
+
+/// Whether `path` is a file of a pack with that `extension`, from the pack's folder: lower case and no
+/// `..`, so the same file on every system, inside the pack.
+fn is_pack_path(path: &str, extension: &str) -> bool {
+    (path.strip_suffix(extension))
+        .and_then(|rest| rest.strip_suffix('.'))
+        .is_some_and(|stem| stem.split('/').all(is_valid_pack_id))
 }
 
 /// `#rrggbb`, lowercase (one spelling per colour), as sRGB bytes.

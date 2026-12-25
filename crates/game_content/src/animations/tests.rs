@@ -1,0 +1,271 @@
+use std::collections::BTreeSet;
+
+use super::*;
+use crate::{LoadError, parse_manifest};
+
+struct Files {
+    manifest: PackManifest,
+    files: Vec<(String, String)>,
+}
+
+/// The pack `id`, which depends on `needs`, with one animations file.
+fn pack(id: &str, needs: &[&str], file: &str) -> Files {
+    let depends: String = needs
+        .iter()
+        .map(|dep| format!(r#"(id: "{dep}", version: "*"), "#))
+        .collect();
+    let manifest =
+        format!(r#"(id: "{id}", version: "0.1.0", api_version: 1, depends: [{depends}])"#);
+    Files {
+        manifest: parse_manifest(&manifest).unwrap(),
+        files: vec![("player.ron".to_owned(), file.to_owned())],
+    }
+}
+
+fn load(packs: &[Files]) -> Result<CharacterAnimations, LoadError> {
+    let dirs: Vec<String> = (packs.iter())
+        .map(|pack| format!("content/{}", pack.manifest.id))
+        .collect();
+    let sources: Vec<_> = packs
+        .iter()
+        .zip(&dirs)
+        .map(|(pack, dir)| AnimationPack {
+            dir,
+            manifest: &pack.manifest,
+            files: &pack.files,
+        })
+        .collect();
+    let characters = BTreeSet::from(["base:player".to_owned()]);
+    load_animations(&sources, &characters).map(|mut all| all.remove("base:player").unwrap())
+}
+
+const BASE: &str = r#"(
+    character: "base:player",
+    body: { idle: (clip: "idle"), walk: (clip: "walk", stride: 2.0) },
+    mine: [(clip: "swing", contact: 0.24)],
+)"#;
+
+fn base() -> Files {
+    pack("base", &[], BASE)
+}
+
+/// The one error of `packs`.
+fn refusal(packs: &[Files]) -> String {
+    match load(packs) {
+        Err(LoadError::Invalid(errors)) => match errors.as_slice() {
+            [error] => error.to_string(),
+            _ => panic!("{errors:#?}"),
+        },
+        other => panic!("{other:?}"),
+    }
+}
+
+/// That of one file of the base pack.
+fn refused(file: &str) -> String {
+    refusal(&[pack("base", &[], file)])
+}
+
+#[test]
+fn an_empty_slot_plays_its_neighbour() {
+    let animations = load(&[base()]).unwrap();
+    assert_eq!(animations.played(BodySlot::Walk), Some(BodySlot::Walk));
+    assert_eq!(animations.played(BodySlot::Run), Some(BodySlot::Walk));
+    assert_eq!(animations.played(BodySlot::Swim), Some(BodySlot::Idle));
+    for slot in BodySlot::ALL {
+        assert!(animations.played(slot).is_some(), "{slot:?}");
+    }
+}
+
+/// A second pack changes one tool, and leaves everything else as it was.
+#[test]
+fn a_pack_adds_an_entry_for_a_tool_of_its_own() {
+    let digger = r#"(
+        character: "base:player",
+        mine: [(clip: "dig", model: "models/dig.glb", contact: 0.3, with: class("mod:digger"))],
+    )"#;
+    let animations = load(&[pack("mod", &["base"], digger), base()]).unwrap();
+    assert_eq!(animations.body, load(&[base()]).unwrap().body);
+    let with: Vec<_> = animations.mine.keys().cloned().collect();
+    assert_eq!(with, [InHand::Anything, InHand::Class("mod:digger".into())]);
+    let dig = &animations.mine[&InHand::Class("mod:digger".into())].clip;
+    assert_eq!(dig.model.as_deref(), Some("mod/models/dig.glb"));
+}
+
+/// Mining, using and holding with one item are three entries.
+#[test]
+fn the_hand_has_an_entry_for_each_thing_it_does() {
+    let file = r#"(
+        character: "base:player",
+        mine: [(clip: "dig", contact: 0.3, with: item("base:digger"))],
+        use: [(clip: "put", contact: 0.1, with: item("base:digger"))],
+        hold: [(clip: "carry", model: "models/carry.glb", with: item("base:digger"))],
+    )"#;
+    let mut one = base();
+    one.files.push(("tools.ron".into(), file.into()));
+    let animations = load(&[one]).unwrap();
+    let digger = InHand::Item("base:digger".into());
+    assert_eq!(animations.mine[&digger].clip.clip, "dig");
+    assert_eq!(animations.uses[&digger].clip.clip, "put");
+    assert_eq!(animations.hold[&digger].clip.clip, "carry");
+    let models: Vec<_> = animations.models().into_keys().collect();
+    assert_eq!(models, ["base/models/carry.glb"]);
+    // No item is that: each is told, with its file.
+    let told = animations.about_nothing(&crate::ItemRegistry::default());
+    assert_eq!(told.len(), 3, "{told:?}");
+    for what in ["mine with", "use with", "hold with"] {
+        assert!(told.iter().any(|line| line.contains(what)), "{told:?}");
+    }
+}
+
+/// Whatever the order the packs are given in.
+#[test]
+fn a_pack_replaces_an_entry_of_one_it_depends_on() {
+    let stroll = r#"(character: "base:player", body: { walk: (clip: "stroll", stride: 1.5) })"#;
+    for reversed in [false, true] {
+        let mut packs = [base(), pack("a_mod", &["base"], stroll)];
+        if reversed {
+            packs.reverse();
+        }
+        let animations = load(&packs).unwrap();
+        let walk = &animations.body[&BodySlot::Walk];
+        assert_eq!(walk.clip.clip, "stroll");
+        assert_eq!(walk.replaced, ["content/base/assets/animations/player.ron"]);
+        let line = animations
+            .report()
+            .into_iter()
+            .find(|line| line.starts_with("walk"));
+        assert_eq!(
+            line.as_deref(),
+            Some(
+                "walk: `stroll` (content/a_mod/assets/animations/player.ron, over \
+                 content/base/assets/animations/player.ron)"
+            )
+        );
+    }
+}
+
+#[test]
+fn two_packs_that_fill_one_slot_alike_are_refused_both_named() {
+    let file = r#"(character: "base:player", body: { run: (clip: "run", stride: 3.0) })"#;
+    let error = refusal(&[
+        base(),
+        pack("one", &["base"], file),
+        pack("two", &["base"], file),
+    ]);
+    assert!(error.contains("content/one/"), "{error}");
+    assert!(error.contains("content/two/"), "{error}");
+}
+
+#[test]
+fn two_files_of_one_pack_that_fill_one_slot_are_refused() {
+    let mut twice = base();
+    let file = r#"(character: "base:player", mine: [(clip: "other", contact: 0.1)])"#;
+    twice.files.push(("tools.ron".into(), file.into()));
+    let error = refusal(&[twice]);
+    assert!(error.contains("mine with anything"), "{error}");
+    for (what, entry) in [
+        ("use", r#"clip: "a", contact: 0.1"#),
+        ("hold", r#"clip: "a""#),
+    ] {
+        let mut one = base();
+        let file = format!(r#"(character: "base:player", {what}: [({entry}), ({entry})])"#);
+        one.files.push(("tools.ron".into(), file));
+        let error = refusal(&[one]);
+        assert!(error.contains(&format!("{what} with anything")), "{error}");
+    }
+}
+
+#[test]
+fn what_a_pack_does_not_depend_on_is_out_of_reach() {
+    let error = refusal(&[base(), pack("mod", &[], r#"(character: "base:player")"#)]);
+    assert!(error.contains("does not depend on"), "{error}");
+    let error = refused(
+        r#"(character: "base:player", body: { idle: (clip: "idle") },
+            mine: [(clip: "dig", contact: 0.3, with: item("other:pick"))])"#,
+    );
+    assert!(error.contains("`other:pick`"), "{error}");
+}
+
+#[test]
+fn each_rule_of_a_file_is_told() {
+    let idle = r#"idle: (clip: "idle")"#;
+    let body = |entry: &str| {
+        refused(&format!(
+            r#"(character: "base:player", body: {{ {idle}, {entry} }})"#
+        ))
+    };
+    let mine = |entry: &str| {
+        refused(&format!(
+            r#"(character: "base:player", body: {{ {idle} }}, mine: [({entry})])"#
+        ))
+    };
+    let hand = |entry: &str| {
+        refused(&format!(
+            r#"(character: "base:player", body: {{ {idle} }}, {entry})"#
+        ))
+    };
+    for (error, said) in [
+        (
+            hand(r#"use: [(clip: "a", contact: -1.0)]"#),
+            "a `contact` of -1",
+        ),
+        (hand(r#"use: [(clip: "a")]"#), "contact"),
+        (hand(r#"hold: [(clip: "a", contact: 0.1)]"#), "contact"),
+        (hand(r#"hold: [(clip: "")]"#), "a clip's name"),
+        (
+            hand(r#"hold: [(clip: "a", with: item("other:x"))]"#),
+            "does not depend on",
+        ),
+        (refused(r#"(character: "base:player")"#), "`idle` slot"),
+        (body(r#"walk: (clip: "walk")"#), "expected a `stride`"),
+        (
+            body(r#"fall: (clip: "fall", stride: 1.0)"#),
+            "a `stride` is for",
+        ),
+        (
+            body(r#"walk: (clip: "walk", stride: 0.0)"#),
+            "a `stride` of 0",
+        ),
+        (
+            body(r#"walk: (clip: "walk", stride: NaN)"#),
+            "a `stride` of NaN",
+        ),
+        (body(r#"fall: (clip: "fall", fade_ms: 2001)"#), "`fade_ms`"),
+        (body(r#"fall: (clip: "")"#), "a clip's name"),
+        (
+            body(r#"fall: (clip: "a", model: "../a.glb")"#),
+            "expected a path",
+        ),
+        (
+            body(r#"fall: (clip: "a", model: "/a.glb")"#),
+            "expected a path",
+        ),
+        (
+            body(r#"fall: (clip: "a", model: "a.png")"#),
+            "expected a path",
+        ),
+        (body(r#"dance: (clip: "a")"#), "dance"),
+        (mine(r#"clip: "a", contact: 0.0"#), "a `contact` of 0"),
+        (mine(r#"clip: "a", contact: inf"#), "a `contact` of inf"),
+        (
+            mine(r#"clip: "a", contact: 0.1, with: class("x")"#),
+            "`namespace:name`",
+        ),
+    ] {
+        assert!(error.contains(said), "{error}: expected {said}");
+        assert!(
+            error.contains("content/base/") || error.contains("base:player"),
+            "no place in {error}"
+        );
+    }
+    let long = format!("{BASE}{}", " ".repeat(MAX_ANIMATIONS_FILE_BYTES));
+    let errors = load(&[pack("base", &[], &long)]).unwrap_err().to_string();
+    assert!(errors.contains("at most 65536"), "{errors}");
+}
+
+#[test]
+fn an_unknown_character_is_refused() {
+    let file = r#"(character: "base:nobody")"#;
+    let error = refusal(&[base(), pack("mod", &["base"], file)]);
+    assert!(error.contains("unknown character `base:nobody`"), "{error}");
+}

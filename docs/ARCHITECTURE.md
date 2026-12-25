@@ -75,7 +75,7 @@ Pure voxel data, without Bevy.
 ### `crates/game_protocol`
 Wire format, without Bevy or I/O.
 - `ChunkData` will carry the biome ids of its column (`BiomeId` *(planned)*, paletted 32 × 32 plane, ADR 0019).
-- `PROTOCOL_VERSION`, `MoveInput` (movement input for one tick: `yaw`, `buttons`, `fly_speed`, `modes`), one message enum per (channel, direction): `WorldToClient` (`world.rs`, chunks and edits pushed by the server) `FarToClient` (`far.rs`, the far view's tiles) and `ClientIntent` (`edit.rs`: edits, acknowledgements, view distances, commands, looks). Pre-game messages (`pre_game.rs`, protocol v9, step N8): `PreGameToClient` (`Announce`, `Snapshot`, `Refused`) and `PreGameToServer` (`RequestSnapshot`, `Ready`) on `PreGameChannel`.
+- `PROTOCOL_VERSION`, `MoveInput` (movement input for one tick: `yaw`, `buttons`, `fly_speed`, `modes`, `pitch`), one message enum per (channel, direction): `WorldToClient` (`world.rs`, chunks and edits pushed by the server) `FarToClient` (`far.rs`, the far view's tiles) and `ClientIntent` (`edit.rs`: edits, acknowledgements, view distances, commands, looks). Pre-game messages (`pre_game.rs`, protocol v9, step N8): `PreGameToClient` (`Announce`, `Snapshot`, `Refused`) and `PreGameToServer` (`RequestSnapshot`, `Ready`) on `PreGameChannel`.
 - Positions on the wire: the simulation's `i32` in 1/4096 of a block, sent as is (ADR 0007). Identifiers: `PlayerId` (not on the wire today); `NetEntityId`, `ItemId` *(planned)*.
 - History: `crates/game_protocol/PROTOCOL_CHANGELOG.md`.
 
@@ -108,7 +108,7 @@ Shared deterministic simulation.
 
 ### `crates/game_net`
 Glue with the networking library.
-- `NetClientPlugin` / `NetServerPlugin`: lightyear plugins at the `TICK_DURATION` step, then the protocol (`protocol.rs`): `WorldChannel` channel (`WorldToClient`), `SimPos`/`SimVel`/`MoveState` replicated and predicted, `MoveAction` input (wrapper of `MoveInput`), `authorize_controlled_targets`, `PROTOCOL_ID` for netcode. Intent channel `IntentChannel` (`ClientIntent`), then `MoveAbilities` replicated and predicted (v5), the pre-game messages on `PreGameChannel` (v9), `PlayerAppearance` replicated, the far view on `FarChannel` (ADR 0046), and `BodyState` replicated and predicted (v20, ADR 0055; the packs' bodies are in the registry snapshot since v21).
+- `NetClientPlugin` / `NetServerPlugin`: lightyear plugins at the `TICK_DURATION` step, then the protocol (`protocol.rs`): `WorldChannel` channel (`WorldToClient`), `SimPos`/`SimVel`/`MoveState` replicated and predicted, `MoveAction` input (wrapper of `MoveInput`), `authorize_controlled_targets`, `PROTOCOL_ID` for netcode. Intent channel `IntentChannel` (`ClientIntent`), then `MoveAbilities` replicated and predicted (v5), the pre-game messages on `PreGameChannel` (v9), `PlayerAppearance` replicated, the far view on `FarChannel` (ADR 0046), `BodyState` replicated and predicted (v20, ADR 0055; the packs' bodies are in the registry snapshot since v21), inventories and screens on `UiChannel` (`UiToClient`, v22, ADR 0025), then `PlayerGaze` and `PlayerAction` replicated (v23, ADR 0074).
 - Copies `LocalTimeline` → `game_sim::Tick` in `FixedFirst` (`tick.rs`) and `ActionState<MoveAction>` → `PlayerInput` in `FixedPreUpdate` (`input.rs`, ADR 0002). `replicated_player`: replication components of a player (`ControlledBy`), to be inserted by the server.
 - In-memory client + server tests: `tests/client_server.rs`.
 - `DEFAULT_SERVER_PORT` and `DEV_PRIVATE_KEY` (development netcode key): shared by both binaries.

@@ -66,3 +66,10 @@ Chosen option: **1**.
 
 - `Ui` channel priority versus `World` streaming: measure.
 - Sources: `reports/Item system.md`; Minecraft protocol (Click Container, state id), Minestom `Click`, Valence, Mojira MC-267145.
+
+## Amendment (2026-12-25, step I3a, Proposed)
+
+- The client's slot actions are `ClientIntent` variants and stay on `IntentChannel`, so that a hotbar selection keeps its order with mining and edits. The `Ui` channel is server to client only (`UiToClient`).
+- A screen's container is named with its session number, so that an action sent before a screen closed cannot reach the next one.
+- `Split` spreads a stack over the slots of one drag, `Merge` gathers a type into one slot (a double-click); `Move` with a count covers a partial move.
+- `OpenInventory` was added: a player asks, the server opens the screen its packs name (ADR 0071: only the server opens a screen).

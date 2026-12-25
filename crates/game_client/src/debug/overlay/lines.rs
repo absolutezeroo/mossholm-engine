@@ -9,7 +9,9 @@ use game_voxel::{Face, RayHit, SubBlockPos};
 use super::ConnectionState;
 use crate::debug::chord::key_label;
 use crate::debug::server_metrics::ServerMetricsSample;
-use crate::debug::status::{DebugStatus, FarViewStatus, PlayerStatus, ViewDistanceStatus};
+use crate::debug::status::{
+    DebugStatus, FarViewStatus, InventoryStatus, PlayerStatus, ViewDistanceStatus,
+};
 use crate::debug::{DebugAction, DebugSettings, free_camera};
 use crate::units::{blocks_per_second, to_blocks, top_speed};
 
@@ -44,6 +46,7 @@ pub fn status_lines(status: &DebugStatus) -> Vec<String> {
         "Block: {}",
         status.holding.as_deref().unwrap_or("none")
     ));
+    lines.extend(inventory_lines(&status.inventory));
     // The block inspector: the block aimed at, the last edits.
     lines.extend(crate::debug::inspector::overlay_lines(&status.inspector));
     lines.push(String::new());
@@ -304,6 +307,29 @@ pub fn fly_speed_scale(level: i8) -> f64 {
 /// Display only: the simulation's integer steps land a few units below it.
 pub fn fly_top_speed(fly: &FlyMotion, level: i8) -> f64 {
     top_speed(f64::from(fly.accel) * fly_speed_scale(level), fly.momentum)
+}
+
+/// Stacks listed in the inventory's lines; the others are only counted.
+const INVENTORY_LINES: usize = 12;
+
+/// What the server last told of the inventory: its revision, then its stacks by slot.
+fn inventory_lines(inventory: &InventoryStatus) -> Vec<String> {
+    let Some(revision) = inventory.revision else {
+        return vec!["Inventory: not told yet".to_owned()];
+    };
+    let mut lines = vec![format!(
+        "Inventory: {} stacks (revision {revision})",
+        inventory.stacks.len()
+    )];
+    lines.extend(inventory.stacks.iter().take(INVENTORY_LINES).map(|stack| {
+        let name = stack.name.as_deref().unwrap_or("unknown");
+        format!("  slot {}: {name} x{}", stack.slot, stack.count)
+    }));
+    let more = inventory.stacks.len().saturating_sub(INVENTORY_LINES);
+    if more > 0 {
+        lines.push(format!("  and {more} more"));
+    }
+    lines
 }
 
 pub fn facing_line(yaw: u16) -> String {

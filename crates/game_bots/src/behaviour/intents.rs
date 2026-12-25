@@ -17,16 +17,18 @@ pub enum IntentKind {
     SetAppearance,
     SetFarView,
     Mine,
+    StopMining,
 }
 
 impl IntentKind {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::EditRequest,
         Self::SetViewDistance,
         Self::Command,
         Self::SetAppearance,
         Self::SetFarView,
         Self::Mine,
+        Self::StopMining,
     ];
 
     /// Its name in the stats' rows (the one `serde` writes: a test compares them).
@@ -38,11 +40,13 @@ impl IntentKind {
             Self::SetAppearance => "set_appearance",
             Self::SetFarView => "set_far_view",
             Self::Mine => "mine",
+            Self::StopMining => "stop_mining",
         }
     }
 
     /// `None` for the acknowledgements: they are the bot's own (`bot.rs`), never a
-    /// behaviour's, since a missed or doubled one changes the load of every scenario.
+    /// behaviour's, since a missed or doubled one changes the load of every scenario. `None`
+    /// too for the inventory's and screens' actions, and for what a hand holds: a bot has no item.
     ///
     /// No `_` arm: an action added to the protocol does not compile here until it is placed.
     pub fn of(intent: &ClientIntent) -> Option<Self> {
@@ -53,7 +57,14 @@ impl IntentKind {
             ClientIntent::SetAppearance(_) => Some(Self::SetAppearance),
             ClientIntent::SetFarView { .. } => Some(Self::SetFarView),
             ClientIntent::Mine { .. } => Some(Self::Mine),
-            ClientIntent::ChunkAck { .. } | ClientIntent::TileAck { .. } => None,
+            ClientIntent::StopMining { .. } => Some(Self::StopMining),
+            ClientIntent::ChunkAck { .. }
+            | ClientIntent::TileAck { .. }
+            | ClientIntent::Slot(_)
+            | ClientIntent::Hold { .. }
+            | ClientIntent::OpenInventory
+            | ClientIntent::ScreenAction { .. }
+            | ClientIntent::CloseScreen { .. } => None,
         }
     }
 
@@ -62,8 +73,8 @@ impl IntentKind {
     /// the rules. Beyond, the server refuses them, and a run would measure refusals.
     pub fn interval_ticks(self) -> u64 {
         match self {
-            // One start for each block broken.
-            Self::EditRequest | Self::Mine => u64::from(EDIT_COOLDOWN_TICKS),
+            // One start for each block broken, or one stop.
+            Self::EditRequest | Self::Mine | Self::StopMining => u64::from(EDIT_COOLDOWN_TICKS),
             Self::Command => 10,
             Self::SetViewDistance | Self::SetFarView => 15,
             Self::SetAppearance => 30,

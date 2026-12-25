@@ -16,8 +16,9 @@ use crate::config::Exposure;
 use crate::edit::EditLimits;
 use crate::failures::FailureSettings;
 use crate::far::{FAR_VIEW_RADIUS_RANGE, FarLimits, edit_delay_ticks};
+use crate::gaze::GazeLimits;
 use crate::intents::IntentLimits;
-use crate::inventory::InventoryLimits;
+use crate::inventory::{InventoryLimits, SlotActionLimits};
 use crate::lan::{LanLimits, TokenLimits};
 use crate::metrics::SlowTickSettings;
 use crate::player_interest::PlayerInterestLimits;
@@ -73,6 +74,13 @@ impl ServerConfig {
             max_visible: self.interest_max_visible.value,
             swap_margin: self.interest_swap_margin.value,
             cap_recomputes_per_tick: self.interest_cap_recomputes_per_tick.value,
+        }
+    }
+
+    /// How often the others are told where a player looks (ADR 0074).
+    pub fn gaze_limits(&self) -> GazeLimits {
+        GazeLimits {
+            every: self.gaze_update_ticks.value,
         }
     }
 
@@ -221,6 +229,11 @@ impl ServerConfig {
                 max_per_chunk: self.max_spreads_per_chunk.value,
                 retry_ticks: self.revert_retry_ticks.value,
             },
+            signals: crate::edit::SignalLimits {
+                per_tick: self.signal_cells_per_tick.value,
+                network: self.signal_network_max_cells.value,
+                retry_ticks: self.revert_retry_ticks.value,
+            },
             max_modified_chunks: self.max_modified_chunks.value,
             max_modified_chunks_per_client: self.max_modified_chunks_per_client.value,
         }
@@ -332,6 +345,14 @@ impl ServerConfig {
     /// The inventories' limits (validated by `load`).
     pub fn inventory_limits(&self) -> InventoryLimits {
         InventoryLimits::of(self.inventory_slots.value)
+    }
+
+    /// The rate of a player's slot actions (validated by `load`).
+    pub fn slot_action_limits(&self) -> SlotActionLimits {
+        SlotActionLimits {
+            burst: self.slot_action_burst.value,
+            refill_ticks: self.slot_action_refill_ticks.value,
+        }
     }
 
     /// The slow-tick log's threshold and rate limit (validated by `load`).

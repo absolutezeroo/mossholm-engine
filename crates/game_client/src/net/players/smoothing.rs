@@ -19,14 +19,21 @@
 //!   change, for the server as well;
 //! - it draws a teleport as a very fast walk.
 //!
+//! Where a player looks, what it holds and what it does ([`PlayerGaze`], [`PlayerHand`],
+//! [`PlayerAction`], ADR 0074) are drawn at
+//! the same moment: each change is kept with its tick ([`Changes`]), the look turning from one to
+//! the next.
+//!
 //! The delay must cover the longest time between two updates of a player: one sent less often
 //! stops between them.
 
 use std::collections::VecDeque;
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use bevy::prelude::*;
+use game_net::{Act, PlayerAction, PlayerGaze, PlayerHand};
 use game_sim::{BodyState, MoveState, SimPos, SimVel, TICK_HZ};
-use game_voxel::SubBlockPos;
+use game_voxel::{ItemTypeId, SubBlockPos};
 use lightyear::prelude::{ConfirmHistory, Predicted, ReplicationCheckpointMap};
 
 use crate::coords::sub_block_to_vec3;
@@ -119,6 +126,77 @@ struct Heard {
     body: Body,
 }
 
+/// The values something took, oldest first, each with the server tick it is of.
+#[derive(Debug)]
+struct Changes<T>(VecDeque<(u32, T)>);
+
+impl<T> Default for Changes<T> {
+    fn default() -> Self {
+        Self(VecDeque::new())
+    }
+}
+
+impl<T: Copy + PartialEq> Changes<T> {
+    /// It is `value` at `tick`. The same as the last one, or older, is no change.
+    fn hear(&mut self, tick: u32, value: T) {
+        match self.0.back_mut() {
+            Some((last, held)) if tick < *last || *held == value => {}
+            Some((last, held)) if tick == *last => *held = value,
+            _ => {
+                if self.0.len() == MAX_HEARD {
+                    self.0.pop_front();
+                }
+                self.0.push_back((tick, value));
+            }
+        }
+    }
+
+    /// The value at `now` (the first one before its tick) and the next, each with its tick.
+    fn at(&mut self, now: f64) -> Option<((u32, T), Option<(u32, T)>)> {
+        while (self.0.get(1)).is_some_and(|&(tick, _)| f64::from(tick) <= now) {
+            self.0.pop_front();
+        }
+        Some((*self.0.front()?, self.0.get(1).copied()))
+    }
+}
+
+/// Where a player is drawn looking, in radians: the yaw as `Quat::from_rotation_y`'s, the pitch
+/// positive up.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DrawnGaze {
+    pub yaw: f32,
+    pub pitch: f32,
+}
+
+impl DrawnGaze {
+    fn of(look: PlayerGaze) -> Self {
+        Self {
+            yaw: f32::from(look.yaw) / 256.0 * TAU,
+            pitch: f32::from(look.pitch.max(-127)) / 127.0 * FRAC_PI_2,
+        }
+    }
+
+    /// From `self` (`t` = 0) to `to` (1), the shorter way round.
+    fn mix(self, to: Self, t: f32) -> Self {
+        let turn = (to.yaw - self.yaw + PI).rem_euclid(TAU) - PI;
+        Self {
+            yaw: self.yaw + turn * t,
+            pitch: self.pitch + (to.pitch - self.pitch) * t,
+        }
+    }
+}
+
+/// A block a player is drawn mining, in ticks.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DrawnMining {
+    /// Changes at each start.
+    pub start: u32,
+    /// Since then.
+    pub elapsed: f64,
+    /// What the block takes.
+    pub needed: u16,
+}
+
 /// Another player: the states received, oldest first, and the one drawn.
 #[derive(Component, Debug, Default)]
 pub struct OtherPlayer {
@@ -126,12 +204,77 @@ pub struct OtherPlayer {
     drawn: Option<Body>,
     /// For how long it has been drawn at the same place, in ticks.
     still: f64,
+    gazes: Changes<PlayerGaze>,
+    gaze: Option<DrawnGaze>,
+    actions: Changes<PlayerAction>,
+    /// The action drawn, and the moment.
+    action: Option<(PlayerAction, f64)>,
+    broke: bool,
+    used: bool,
+    hands: Changes<PlayerHand>,
+    hand: PlayerHand,
 }
 
 impl OtherPlayer {
     /// What is drawn this frame; `None` before the first.
     pub fn drawn(&self) -> Option<Body> {
         self.drawn
+    }
+
+    /// Where it is drawn looking; `None` before the server said.
+    pub fn gaze(&self) -> Option<DrawnGaze> {
+        self.gaze
+    }
+
+    /// What it is drawn mining. Past its time by [`Act::MINING_KEPT_TICKS`] it is nothing: whoever
+    /// plays it never said it stopped.
+    pub fn mining(&self) -> Option<DrawnMining> {
+        let (action, now) = self.action?;
+        let Act::Mining { since, needed } = action.act else {
+            return None;
+        };
+        let elapsed = now - f64::from(since);
+        let most = f64::from(needed) + f64::from(Act::MINING_KEPT_TICKS);
+        (elapsed <= most).then_some(DrawnMining {
+            start: since,
+            elapsed: elapsed.max(0.0),
+            needed,
+        })
+    }
+
+    /// Whether a block it broke goes at this frame.
+    pub fn broke(&self) -> bool {
+        self.broke
+    }
+
+    /// Whether it places or uses a block at this frame.
+    pub fn used(&self) -> bool {
+        self.used
+    }
+
+    /// The item it is drawn holding.
+    pub fn item(&self) -> Option<ItemTypeId> {
+        self.hand.item
+    }
+
+    /// Its look, its hand and its action at `now`. A block gone before the first action drawn is not seen
+    /// going.
+    fn act(&mut self, now: f64, delay: f64) {
+        self.gaze = self.gazes.at(now).map(|((start, from), to)| {
+            let from = DrawnGaze::of(from);
+            to.map_or(from, |(end, to)| {
+                let start = way_start(start, end, delay);
+                // Before `end`, or `to` would be the one held; without a delay it is held at once.
+                let t = (now - start) / (f64::from(end) - start).max(f64::EPSILON);
+                from.mix(DrawnGaze::of(to), t.clamp(0.0, 1.0) as f32)
+            })
+        });
+        let action = self.actions.at(now).map(|((_, action), _)| action);
+        let before = self.action.map(|(action, _)| action).zip(action);
+        self.broke = before.is_some_and(|(before, action)| before.broken != action.broken);
+        self.used = before.is_some_and(|(before, action)| before.used != action.used);
+        self.hand = (self.hands.at(now)).map_or_else(PlayerHand::default, |((_, hand), _)| hand);
+        self.action = action.map(|action| (action, now));
     }
 
     /// Its state is `body` at `tick`. An older one than the last is ignored.
@@ -177,14 +320,20 @@ impl OtherPlayer {
     }
 }
 
+/// When the way to a state of tick `to` starts, coming from one of tick `from`: nothing is sent of
+/// what does not change, so the two may be seconds apart, and the way takes the last `delay` ticks
+/// at most.
+fn way_start(from: u32, to: u32, delay: f64) -> f64 {
+    f64::from(from).max(f64::from(to) - delay)
+}
+
 /// The state at `now`, on the way from `from` to `to`; `None` while it is still at `from`.
 ///
-/// The server sends nothing of a player that does not move, so two states may be seconds apart:
-/// the way takes the last `delay` ticks before `to` at most. A distance the player's speed does
+/// The way starts at [`way_start`]. A distance the player's speed does
 /// not explain is a teleport or a respawn: it stays at `from`, then is at `to`.
 fn between(from: &Heard, to: &Heard, now: f64, delay: f64, jump_blocks: f32) -> Option<Body> {
     let end = f64::from(to.tick);
-    let start = f64::from(from.tick).max(end - delay);
+    let start = way_start(from.tick, to.tick, delay);
     if now <= start {
         return None;
     }
@@ -236,7 +385,12 @@ pub(super) fn draw_other_players(
             &SimPos,
             &SimVel,
             &MoveState,
-            Option<&BodyState>,
+            (
+                Option<&BodyState>,
+                Option<&PlayerGaze>,
+                Option<&PlayerAction>,
+                Option<&PlayerHand>,
+            ),
             &ConfirmHistory,
             &mut OtherPlayer,
             &mut Transform,
@@ -245,7 +399,9 @@ pub(super) fn draw_other_players(
     >,
 ) {
     let mut newest = checkpoints.last_confirmed_tick().map(|tick| tick.0);
-    for (&pos, &vel, &movement, held, confirmed, mut player, _) in &mut players {
+    for (&pos, &vel, &movement, (held, look, action, hand), confirmed, mut player, _) in
+        &mut players
+    {
         // Only the last ticks are kept: that of a player long still is gone, and already heard.
         if let Some(tick) = checkpoints.get(confirmed.last_tick()) {
             let held = held.copied();
@@ -258,6 +414,15 @@ pub(super) fn draw_other_players(
                     held,
                 },
             );
+            if let Some(&look) = look {
+                player.gazes.hear(tick.0, look);
+            }
+            if let Some(&action) = action {
+                player.actions.hear(tick.0, action);
+            }
+            if let Some(&hand) = hand {
+                player.hands.hear(tick.0, hand);
+            }
             newest = newest.max(Some(tick.0));
         }
     }
@@ -267,6 +432,7 @@ pub(super) fn draw_other_players(
         return;
     };
     for (.., mut player, mut transform) in &mut players {
+        player.act(now, delay);
         let Some(body) = player.draw(now, elapsed, delay, settings.jump_blocks) else {
             continue;
         };

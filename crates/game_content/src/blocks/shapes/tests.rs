@@ -390,7 +390,13 @@ fn a_fence_is_selected_inside_its_cell_and_its_snapshot_verifies() {
         registry.selection(fence),
         &Shape::selection(vec![bx([6, 0, 6], [10, 16, 10])]).unwrap()
     );
-    crate::build_snapshot(&registry, &Default::default(), &Default::default()).unwrap();
+    crate::build_snapshot(
+        &registry,
+        &Default::default(),
+        &Default::default(),
+        &Default::default(),
+    )
+    .unwrap();
 }
 
 /// A permutation's `shape` replaces the root's whole: a field it leaves out is the flags'

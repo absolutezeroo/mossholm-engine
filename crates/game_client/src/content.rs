@@ -1,16 +1,17 @@
 //! Loading the game content from disk. Kept apart from Bevy code: the Bevy prelude has its own
 //! `context` extension trait, which would clash with `anyhow::Context`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
 use game_content::config::DefaultContentDirs;
 use game_content::{
-    LanguageSource, Languages, MAX_LANGUAGE_FILE_BYTES, MAX_LANGUAGE_FILES,
-    MAX_SCREEN_TEXTURE_SIDE, PackManifest, Screen, ScreenPack, folder_listing, is_texture_meta,
-    parse_languages,
+    AnimationPack, CharacterAnimations, ItemDrawn, ItemLook, ItemLookPack, LanguageSource,
+    Languages, MAX_CLIP_MODEL_BYTES, MAX_ITEM_MODEL_BYTES, MAX_ITEM_PICTURE_SIDE,
+    MAX_LANGUAGE_FILE_BYTES, MAX_LANGUAGE_FILES, MAX_SCREEN_TEXTURE_SIDE, PackManifest, Screen,
+    ScreenPack, folder_listing, is_texture_meta, parse_languages,
 };
 use game_voxel::BlockRegistry;
 
@@ -93,7 +94,7 @@ fn check_screen_texture(path: &Path) -> anyhow::Result<()> {
 }
 
 /// A pack's files that say what its blocks and items are: its folder as messages show it, its
-/// `pack.ron`, its `blocks/`, its `block_tags/`, its `items/` and its `bodies/`.
+/// `pack.ron`, its `blocks/`, its `block_tags/`, its `items/`, its `bodies/` and its `screens/`.
 struct PackFiles {
     dir: String,
     manifest: String,
@@ -101,6 +102,7 @@ struct PackFiles {
     tags: Vec<(String, String)>,
     items: Vec<(String, String)>,
     bodies: Vec<(String, String)>,
+    screens: Vec<(String, String)>,
 }
 
 /// Those of every pack of `content_dir`.
@@ -116,6 +118,7 @@ fn pack_files(content_dir: &Path) -> anyhow::Result<Vec<PackFiles>> {
                 tags: read_optional_folder(&dir.join("block_tags"), read_block_files)?,
                 items: read_optional_folder(&dir.join("items"), read_block_files)?,
                 bodies: read_optional_folder(&dir.join("bodies"), read_block_files)?,
+                screens: read_optional_folder(&dir.join("screens"), read_block_files)?,
             })
         })
         .collect()
@@ -131,6 +134,7 @@ fn sources(files: &[PackFiles]) -> Vec<game_content::PackSource<'_, String>> {
             tag_files: &pack.tags,
             item_files: &pack.items,
             body_files: &pack.bodies,
+            screen_files: &pack.screens,
         })
         .collect()
 }
@@ -162,9 +166,17 @@ pub fn load_player_characters(content_dir: &Path) -> anyhow::Result<PlayerCharac
     games.sort_by_key(|(game, _)| {
         std::cmp::Reverse(game_content::pack_set(&manifests, [game.id.as_str()]).len())
     });
-    let mut characters = games
-        .into_iter()
-        .map(|(game, name)| load_player_skins(content_dir, &game.id, name));
+    let ids = games
+        .iter()
+        .map(|(game, name)| format!("{}:{name}", game.id));
+    let mut animations = load_animations(content_dir, &manifests, &ids.collect())?;
+    let mut characters = games.into_iter().map(|(game, name)| {
+        let mut character = load_player_skins(content_dir, &game.id, name)?;
+        character.animations = animations
+            .remove(&format!("{}:{name}", game.id))
+            .unwrap_or_default();
+        anyhow::Ok(character)
+    });
     let first = characters.next().with_context(|| {
         format!(
             "no game pack of {} names a `player_character` in its pack.ron",
@@ -174,7 +186,124 @@ pub fn load_player_characters(content_dir: &Path) -> anyhow::Result<PlayerCharac
     Ok(PlayerCharacters {
         first,
         others: characters.collect::<anyhow::Result<_>>()?,
+        items: load_items_in_hand(content_dir, &manifests)?,
     })
+}
+
+/// What the items of every pack installed look like in the hand (`assets/items/`, ADR 0023), their
+/// pictures decoded; their models are there, and none is too large to load.
+fn load_items_in_hand(
+    content_dir: &Path,
+    manifests: &[PackManifest],
+) -> anyhow::Result<ItemsInHand> {
+    let files = manifests
+        .iter()
+        .map(|manifest| {
+            let dir = content_dir.join(&manifest.id);
+            let files = read_optional_folder(&dir.join("assets/items"), read_block_files)?;
+            Ok((dir.display().to_string(), files))
+        })
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    let packs: Vec<_> = manifests
+        .iter()
+        .zip(&files)
+        .map(|(manifest, (dir, files))| ItemLookPack {
+            dir,
+            manifest,
+            files,
+        })
+        .collect();
+    let looks = game_content::load_item_looks(&packs).context("loading the looks of the items")?;
+    let mut pictures = BTreeMap::new();
+    for look in looks.values() {
+        match &look.drawn {
+            ItemDrawn::Model(model) => {
+                let path = content_dir.join(model);
+                let size = std::fs::metadata(&path)
+                    .with_context(|| format!("{}: reading {}", look.file, path.display()))?
+                    .len();
+                anyhow::ensure!(
+                    size <= MAX_ITEM_MODEL_BYTES,
+                    "{}: {} has {size} bytes, at most {MAX_ITEM_MODEL_BYTES}",
+                    look.file,
+                    path.display()
+                );
+            }
+            ItemDrawn::Picture(picture) => {
+                let decoded = decode_item_picture(&content_dir.join(picture))
+                    .with_context(|| look.file.clone())?;
+                pictures.insert(picture.clone(), decoded);
+            }
+            ItemDrawn::Block => {}
+        }
+    }
+    Ok(ItemsInHand { looks, pictures })
+}
+
+/// Its size is read from its header, before anything is decoded.
+fn decode_item_picture(path: &Path) -> anyhow::Result<ItemPicture> {
+    let (width, height) = image::ImageReader::open(path)
+        .with_context(|| format!("reading {}", path.display()))?
+        .with_guessed_format()
+        .with_context(|| format!("reading {}", path.display()))?
+        .into_dimensions()
+        .with_context(|| format!("decoding {}", path.display()))?;
+    anyhow::ensure!(
+        width == height && (1..=MAX_ITEM_PICTURE_SIDE).contains(&width),
+        "{}: {width} x {height}, expected a square of at most {MAX_ITEM_PICTURE_SIDE} a side",
+        path.display()
+    );
+    let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+    let image = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
+        .with_context(|| format!("decoding {}", path.display()))?
+        .into_rgba8();
+    Ok(ItemPicture {
+        side: width,
+        rgba: image.into_raw(),
+    })
+}
+
+/// What each of `characters` (`pack:name`) plays (ADR 0074): the `assets/animations/` of every pack
+/// installed, whatever the world, which only the looks of a player follow. The models they name are
+/// there, and none is too large to load.
+fn load_animations(
+    content_dir: &Path,
+    manifests: &[PackManifest],
+    characters: &BTreeSet<String>,
+) -> anyhow::Result<BTreeMap<String, CharacterAnimations>> {
+    let files = manifests
+        .iter()
+        .map(|manifest| {
+            let dir = content_dir.join(&manifest.id);
+            let files = read_optional_folder(&dir.join("assets/animations"), read_block_files)?;
+            Ok((dir.display().to_string(), files))
+        })
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    let packs: Vec<_> = manifests
+        .iter()
+        .zip(&files)
+        .map(|(manifest, (dir, files))| AnimationPack {
+            dir,
+            manifest,
+            files,
+        })
+        .collect();
+    let animations =
+        game_content::load_animations(&packs, characters).context("loading the animations")?;
+    for character in animations.values() {
+        for (model, file) in character.models() {
+            let path = content_dir.join(model);
+            let size = std::fs::metadata(&path)
+                .with_context(|| format!("{file}: reading {}", path.display()))?
+                .len();
+            anyhow::ensure!(
+                size <= MAX_CLIP_MODEL_BYTES,
+                "{file}: {} has {size} bytes, at most {MAX_CLIP_MODEL_BYTES}",
+                path.display()
+            );
+        }
+    }
+    Ok(animations)
 }
 
 /// The settings and actions the packs of `content_dir` add to the options (stage O-13):
@@ -293,16 +422,45 @@ pub struct PlayerCharacter {
     pub def: game_content::SkinsDef,
     /// Layer id -> its decoded image.
     pub images: std::collections::BTreeMap<String, DecodedLayer>,
+    /// What it plays, from every pack.
+    pub animations: CharacterAnimations,
 }
 
-/// The player character of each game installed, a game built on another before it.
+/// An item's picture: RGBA8 sRGB, rows top to bottom.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct ItemPicture {
+    /// Its width and its height.
+    pub side: u32,
+    pub rgba: Vec<u8>,
+}
+
+/// What the items of every pack installed look like in the hand.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct ItemsInHand {
+    /// By item, `pack:name`.
+    pub looks: BTreeMap<String, ItemLook>,
+    /// The pictures they are drawn from, by path from the content folder.
+    pub pictures: BTreeMap<String, ItemPicture>,
+}
+
+/// The player character of each game installed, a game built on another before it, and what they
+/// hold.
 #[derive(Clone, Debug)]
 pub struct PlayerCharacters {
     pub first: PlayerCharacter,
     pub others: Vec<PlayerCharacter>,
+    pub items: ItemsInHand,
 }
 
 impl PlayerCharacters {
+    /// The character of the game `pack`.
+    #[must_use]
+    pub fn of_pack(&self, pack: &str) -> Option<&PlayerCharacter> {
+        std::iter::once(&self.first)
+            .chain(&self.others)
+            .find(|character| character.pack == pack)
+    }
+
     /// The character of the world whose blocks are `registry`: its game's, known by a block of
     /// its namespace. `None` for a game this client has not, or one without a block of its own.
     #[must_use]
@@ -377,6 +535,7 @@ pub fn load_player_skins(
         pack: pack.to_owned(),
         def,
         images,
+        animations: CharacterAnimations::default(),
     })
 }
 
@@ -620,6 +779,52 @@ mod tests {
         // among them, and nothing else.
         assert_eq!(textures.fit(256), Some("animated textures stay still"));
         assert_eq!(textures.image_count(), layers + tiles + glows);
+    }
+
+    /// Each way what an item looks like cannot be used, named with its file.
+    #[test]
+    fn a_picture_or_a_model_that_cannot_be_an_item_is_refused_with_its_file() {
+        let dir = std::env::temp_dir().join(format!("game_client_items_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let pack = dir.join("mymod");
+        std::fs::create_dir_all(pack.join("assets/items")).unwrap();
+        let manifest: PackManifest =
+            ron::from_str(r#"(id: "mymod", version: "1.0.0", api_version: 1)"#).unwrap();
+        let read = |look: &str| {
+            std::fs::write(pack.join("assets/items/tool.ron"), look).unwrap();
+            load_items_in_hand(&dir, std::slice::from_ref(&manifest))
+        };
+        let side = MAX_ITEM_PICTURE_SIDE;
+        for (name, width, height) in [("large", side + 1, side + 1), ("wide", 32, 16)] {
+            let file = pack.join(format!("{name}.png"));
+            image::RgbaImage::new(width, height).save(file).unwrap();
+        }
+        image::RgbaImage::new(side, side)
+            .save(pack.join("right.png"))
+            .unwrap();
+        std::fs::write(pack.join("text.png"), "no picture").unwrap();
+        let heavy = std::fs::File::create(pack.join("heavy.glb")).unwrap();
+        heavy.set_len(MAX_ITEM_MODEL_BYTES + 1).unwrap();
+
+        let right = read(r#"(picture: "right.png")"#).unwrap();
+        let sides: Vec<_> = right
+            .pictures
+            .values()
+            .map(|picture| picture.side)
+            .collect();
+        assert_eq!(sides, [side]);
+        for refused in [
+            r#"(picture: "large.png")"#,
+            r#"(picture: "wide.png")"#,
+            r#"(picture: "text.png")"#,
+            r#"(picture: "none.png")"#,
+            r#"(model: "heavy.glb")"#,
+            r#"(model: "none.glb")"#,
+        ] {
+            let error = read(refused).expect_err(refused);
+            assert!(format!("{error:#}").contains("tool.ron"), "{error:#}");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

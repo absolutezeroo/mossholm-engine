@@ -25,6 +25,7 @@ use super::overlay::lines::fly_top_speed;
 use super::server_metrics::{LatestServerMetrics, ServerMetricsSample};
 use crate::net::edit_trace::EditTrace;
 use crate::net::far_view::GrantedFarView;
+use crate::net::inventory::InventoryMirror;
 use crate::net::view_distance::{GrantedViewDistance, effective_view_distance};
 use crate::player::aim::TargetedBlock;
 use crate::player::camera::OrbitCamera;
@@ -55,6 +56,8 @@ pub struct DebugStatus {
     pub target_name: Option<String>,
     /// Registry name of the block a right click places (the block bar's selection), if any.
     pub holding: Option<String>,
+    /// The inventory as the server told it (`net::inventory`).
+    pub inventory: InventoryStatus,
     pub chunks_loaded: usize,
     /// Chunks with a mesh entity (a chunk with no visible face has none).
     pub chunks_meshed: usize,
@@ -98,6 +101,24 @@ pub struct PlayerStatus {
     pub max_fly_speed: i8,
     /// Its body's horizontal top speed at `fly_speed` without sprint, blocks per second.
     pub fly_top_speed: f64,
+}
+
+/// What the server last told of the player's inventory.
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct InventoryStatus {
+    /// `None` until the server has sent it.
+    pub revision: Option<u32>,
+    /// Every stack, in slot order.
+    pub stacks: Vec<StackStatus>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StackStatus {
+    pub slot: u16,
+    /// Its type's registry name, `None` for a type the client does not know.
+    pub name: Option<String>,
+    pub count: u16,
+    pub wear: u16,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -209,6 +230,7 @@ pub struct StatusSource<'w, 's> {
         Option<Res<'w, GrantedFarView>>,
         Option<Res<'w, FarViewSettings>>,
         Option<Res<'w, RenderAdapterInfo>>,
+        Option<Res<'w, InventoryMirror>>,
     ),
 }
 
@@ -282,6 +304,27 @@ impl StatusSource<'_, '_> {
             Ok((false, true, _)) => (ConnectionState::Connecting, None),
             _ => (ConnectionState::Disconnected, None),
         };
+        let inventory = self
+            .extras
+            .6
+            .as_ref()
+            .map_or_else(InventoryStatus::default, |mirror| InventoryStatus {
+                revision: mirror.revision(),
+                stacks: mirror
+                    .iter()
+                    .map(|(slot, stack)| StackStatus {
+                        slot,
+                        name: self
+                            .hand
+                            .1
+                            .as_deref()
+                            .and_then(|items| items.get(stack.kind))
+                            .map(|item| item.name.clone()),
+                        count: stack.count.get(),
+                        wear: stack.wear,
+                    })
+                    .collect(),
+            });
         DebugStatus {
             fps: smoothed(&FrameTimeDiagnosticsPlugin::FPS),
             frame_time_ms: smoothed(&FrameTimeDiagnosticsPlugin::FRAME_TIME),
@@ -299,6 +342,7 @@ impl StatusSource<'_, '_> {
             target,
             target_name,
             holding,
+            inventory,
             chunks_loaded: self.world.len(),
             chunks_meshed: self.chunk_entities.len(),
             view_distance: ViewDistanceStatus {

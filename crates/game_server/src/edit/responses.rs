@@ -67,6 +67,8 @@ pub(crate) enum Event {
     SteppedOff,
     Entered,
     Left,
+    /// A signal it reads came or went ([`super::signals`]).
+    Signal,
 }
 
 /// The rules of every block that answers, on a world's ids.
@@ -146,7 +148,7 @@ pub(crate) struct Run {
 /// `event` of the block `id` at `pos`, as its first part has it: a block is told once of what happens
 /// to two of its cells. One whose first part is in a chunk not loaded has it where it is, and is
 /// judged once that chunk comes.
-fn whole(
+pub(super) fn whole(
     world: &VoxelWorld,
     registry: &BlockRegistry,
     id: BlockId,

@@ -101,6 +101,7 @@ pub fn server(now: Instant, join: JoinLimits) -> (App, SocketAddr) {
         registry,
         Default::default(),
         &Default::default(),
+        Default::default(),
     )
     .unwrap();
     flat_world(stone).insert_into(&mut server);

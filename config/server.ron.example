@@ -133,6 +133,10 @@
     // edits made meanwhile are sent together.
     // Range: 0 to 60000.
     far_edit_delay_ms: 2000,
+    // Server ticks (30 per second) between two updates of where a player looks, for
+    // the players who see it; nothing is sent while it looks at the same place.
+    // Range: 1 to 30.
+    gaze_update_ticks: 3,
     // Movement input messages read per client and server frame (excess dropped).
     // Range: 1 to 16 (code ceiling).
     max_input_messages_per_frame: 16,
@@ -322,6 +326,15 @@
     // memory. One past it stays as it is until something changes near it or its chunk
     // loads again. Range: 1 to 32768 (code ceiling).
     max_spreads_per_chunk: 4096,
+    // Blocks looked at per tick, in all, to work out how strong the signals that
+    // changed are, in the chunks some player holds; one that changes counts for
+    // several. Past it the others wait for the next ticks. Range: 1 to 65536 (code
+    // ceiling).
+    signal_cells_per_tick: 8192,
+    // How many blocks that carry a signal one change of it may have looked at, which
+    // are those within twice as many steps as it goes, however far its wires do. Past
+    // it the signal stays as it was there. Range: 1 to 16384 (code ceiling).
+    signal_network_max_cells: 4096,
     // Server ticks (30 per second) a chunk's journal may grow, from its first edit
     // after its last checkpoint, before the scheduler saves the chunk whole.
     // Range: 1 to 108000 (code ceiling).
@@ -463,6 +476,12 @@
     // Slots of each player's inventory that new items go into. Lowering it keeps the
     // items already past it. Range: 1 to 1024.
     inventory_slots: 36,
+    // Inventory actions (move, split, swap...) a player may ask in a burst.
+    // Range: 1 to 1000.
+    slot_action_burst: 20,
+    // Server ticks (30 per second) per inventory action given back.
+    // Range: 1 to 3000.
+    slot_action_refill_ticks: 3,
     // Milliseconds a stop request (Ctrl+C, closing the window) gives the final save:
     // it waits for the world database at most this long minus
     // shutdown_close_reserve_ms (what is not saved by then is replayed from the

@@ -8,6 +8,7 @@ use game_voxel::{
     RegistryError, RowState, Surface,
 };
 use serde::de::DeserializeOwned;
+use std::collections::BTreeMap;
 
 use super::shapes::read_shape_tables;
 use super::{ClimbTuple, MAX_BLOCKS, MotionTuple, SnapshotError};
@@ -16,6 +17,10 @@ use game_voxel::Tool;
 
 use crate::bodies::{Body, MAX_BODIES, PackBodies};
 use crate::items::{ItemRegistry, ItemType, MAX_ITEM_TYPES};
+use crate::screens::{
+    MAX_SCREEN_NAMES, MAX_SCREENS, ScreenDef, ScreenDefs, SlotGroup, ValueDef, ValueKind,
+    check_definition,
+};
 
 fn motion_from((drag, carry, lift): MotionTuple) -> Motion {
     Motion {
@@ -51,7 +56,7 @@ fn motion_from((drag, carry, lift): MotionTuple) -> Motion {
 /// the registries' rules, then the canonical re-encoding.
 pub(super) fn decode_preimage(
     preimage: &[u8],
-) -> Result<(BlockRegistry, ItemRegistry, PackBodies), SnapshotError> {
+) -> Result<(BlockRegistry, ItemRegistry, PackBodies, ScreenDefs), SnapshotError> {
     let (&version, body) = preimage.split_first().ok_or(SnapshotError::Empty)?;
     if version != CONTENT_HASH_VERSION {
         return Err(SnapshotError::UnsupportedContentVersion(version));
@@ -536,6 +541,7 @@ pub(super) fn decode_preimage(
         bodies.push((reader.text()?, reader.take::<Body>()?));
     }
     let bodies = PackBodies::new(bodies, reader.take()?)?;
+    let screens = decode_screens(&mut reader)?;
     if !reader.0.is_empty() {
         return Err(SnapshotError::TrailingBytes(reader.0.len()));
     }
@@ -545,10 +551,53 @@ pub(super) fn decode_preimage(
         BlockRegistry::with_states_and_tags(defs, types, tags, rows)?
     };
     let items = ItemRegistry::new(items, &registry)?;
-    if encode_preimage(&registry, &items, &bodies) != preimage {
+    if encode_preimage(&registry, &items, &bodies, &screens) != preimage {
         return Err(SnapshotError::NonCanonical);
     }
-    Ok((registry, items, bodies))
+    Ok((registry, items, bodies, screens))
+}
+
+/// The screen definitions, each list's length checked before it is allocated, and each held to
+/// the loader's rules. Names out of order or twice are caught by the canonical re-encoding.
+fn decode_screens(reader: &mut Reader<'_>) -> Result<ScreenDefs, SnapshotError> {
+    let count = reader.len("screens", MAX_SCREENS)?;
+    let mut screens = BTreeMap::new();
+    for _ in 0..count {
+        let name = reader.text()?;
+        let slot_count = reader.len("slot groups of a screen", MAX_SCREEN_NAMES)?;
+        let mut slots = Vec::with_capacity(slot_count);
+        for _ in 0..slot_count {
+            slots.push(SlotGroup {
+                name: reader.text()?,
+                count: reader.take()?,
+            });
+        }
+        let value_count = reader.len("values of a screen", MAX_SCREEN_NAMES)?;
+        let mut values = Vec::with_capacity(value_count);
+        for _ in 0..value_count {
+            values.push(ValueDef {
+                name: reader.text()?,
+                kind: reader.take::<ValueKind>()?,
+            });
+        }
+        let action_count = reader.len("actions of a screen", MAX_SCREEN_NAMES)?;
+        let mut actions = Vec::with_capacity(action_count);
+        for _ in 0..action_count {
+            actions.push(reader.text()?);
+        }
+        let screen = ScreenDef {
+            slots,
+            values,
+            actions,
+        };
+        let mut errors = Vec::new();
+        check_definition(&name, &screen, &mut errors);
+        if let Some(error) = errors.first() {
+            return Err(SnapshotError::InvalidScreen(error.to_string()));
+        }
+        screens.insert(name, screen);
+    }
+    Ok(ScreenDefs::new(screens))
 }
 
 /// Reads postcard values one at a time from the bytes left.

@@ -24,11 +24,13 @@ pub use components::{
     MAX_FALL_DELAY_MS, MAX_FALL_DISTANCE, MAX_FALL_SPAN, MAX_FLUID_DELAY_MS, MAX_NEAR,
     MAX_NEAR_CELLS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS, MAX_PUSH_REACH,
     MAX_PUSH_STRENGTH, MAX_RESPONSE_ACTIONS, MAX_RESPONSE_NAMES, MAX_RESPONSE_TEST_DEPTH,
-    MAX_RESPONSE_TESTS, MAX_RESPONSES, MAX_REVERT_MS, MAX_SPREAD_MS, MAX_SPREAD_READS,
-    MAX_TIMED_JITTER, MAX_TIMED_MS, MAX_TIMED_PERCENT, MAX_TIMED_SPEEDS, MAX_WORD_BYTES,
-    MIN_REVERT_MS, MIN_SPREAD_MS, MIN_TIMED_MS, Permutation, Placed, PushReaction, Pushed,
-    PusherRule, PusherState, Pushes, Responds, Response, ResponseAction, ResponseChange,
-    ResponseEvent, ResponseRule, ResponseTest, RevertRule, Scope, ScriptParam, SpreadReach,
+    MAX_RESPONSE_TESTS, MAX_RESPONSES, MAX_REVERT_MS, MAX_SIGNAL, MAX_SIGNAL_CHANGES,
+    MAX_SIGNAL_DELAY_MS, MAX_SIGNAL_GIVES, MAX_SPREAD_MS, MAX_SPREAD_READS, MAX_TIMED_JITTER,
+    MAX_TIMED_MS, MAX_TIMED_PERCENT, MAX_TIMED_SPEEDS, MAX_WORD_BYTES, MIN_REVERT_MS,
+    MIN_SPREAD_MS, MIN_TIMED_MS, Permutation, Placed, PushReaction, Pushed, PusherRule,
+    PusherState, Pushes, Responds, Response, ResponseAction, ResponseChange, ResponseEvent,
+    ResponseRule, ResponseTest, RevertRule, Scope, ScriptParam, SignalCarried, SignalCarries,
+    SignalGiven, SignalGives, SignalRead, SignalReads, SignalRule, Signals, SpreadReach,
     SpreadRule, Spreads, Sticks, SupportSide, Timed, TimedEnd, TimedRule, TimedSpan, TimedSpeed,
     TypeResponses, scope,
 };
@@ -453,6 +455,7 @@ pub fn load_engine_pack_with_sources<S: AsRef<str>>(
             tag_files: &[],
             item_files: &[],
             body_files: &[],
+            screen_files: &[],
         };
         positions::placed(error, &[source], std::slice::from_ref(&pack))
     })?;

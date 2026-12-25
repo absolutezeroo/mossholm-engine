@@ -123,6 +123,9 @@ fn no_message_lets_a_client_ask_for_a_chunk() {
             // Server -> client only: the far view's tiles (ADR 0046), which the server alone
             // chooses; the client sends only a radius and acks (`ClientIntent`).
             "game_protocol::far::FarToClient",
+            // Server -> client only: inventories and screens (ADR 0025). What a client asks of
+            // them is a `ClientIntent` naming slots, sessions and indexes, never a chunk.
+            "game_protocol::ui::UiToClient",
         ],
         "{names:#?}"
     );

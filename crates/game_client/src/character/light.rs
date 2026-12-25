@@ -64,8 +64,13 @@ fn tag_the_assembled(
     mut commands: Commands<'_, '_>,
 ) {
     if let Ok(model) = models.get(assembled.entity) {
-        commands.entity(model.parent()).try_remove::<TaggedLight>();
+        tag_again(&mut commands, model.parent());
     }
+}
+
+/// The meshes of `character` changed: they are tagged again.
+pub(super) fn tag_again(commands: &mut Commands<'_, '_>, character: Entity) {
+    commands.entity(character).try_remove::<TaggedLight>();
 }
 
 /// Tags each character's meshes with the light at its eyes and its look's row, when either

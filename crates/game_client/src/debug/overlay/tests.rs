@@ -215,6 +215,7 @@ fn status_lines_follow_the_overlay_layout() {
         target: None,
         target_name: None,
         holding: None,
+        inventory: crate::debug::status::InventoryStatus::default(),
         chunks_loaded: 12,
         chunks_meshed: 5,
         view_distance: ViewDistanceStatus {
@@ -254,6 +255,7 @@ fn status_lines_follow_the_overlay_layout() {
             "Facing: N (yaw 0, 0.0 deg)".to_owned(),
             "Target: none".to_owned(),
             "Block: none".to_owned(),
+            "Inventory: not told yet".to_owned(),
             String::new(),
             "Chunks: 12 loaded, 5 meshed".to_owned(),
             "View distance: 12 chunks  (requested 24)".to_owned(),

@@ -1,0 +1,15 @@
+// How `screens/inventory.ron` looks: the storage above, the hotbar below. Lengths are in the
+// look's pixels: the client scales them by a whole number.
+(
+    root: (
+        kind: Panel,
+        image: "panel",
+        slice: 4,
+        layout: (width: Px(176), height: Px(112), direction: Column, gap: 6, padding: 7),
+        children: [
+            (kind: Text(text: "mossholm_survival.screen.inventory.title", color: "303038")),
+            (kind: SlotGrid(group: "storage", columns: 9)),
+            (kind: SlotGrid(group: "hotbar", columns: 9)),
+        ],
+    ),
+)

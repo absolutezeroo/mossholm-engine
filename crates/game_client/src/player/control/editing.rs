@@ -14,6 +14,7 @@ use lightyear::prelude::client::Client;
 use lightyear::prelude::{Connected, LocalTimelineShift, MessageSender};
 
 use super::LocalPlayer;
+use super::hand::LocalHand;
 use super::mining::{Mining, Step, Target};
 use crate::input::{Actions, action};
 use crate::net::ChunkRevisions;
@@ -104,6 +105,30 @@ pub fn placeable_blocks(registry: &BlockRegistry) -> impl Iterator<Item = BlockI
         .filter(|&id| registry.is(id, BlockFlags::PLACEABLE))
 }
 
+/// The connection the intents go through, if there is one.
+type Senders<'w, 's> =
+    Query<'w, 's, &'static mut MessageSender<ClientIntent>, (With<Client>, With<Connected>)>;
+
+/// Mines no more, and tells the server if it did.
+fn stop_mining(mining: &mut Mining, tick: Tick, senders: &mut Senders<'_, '_>) {
+    if mining.stop()
+        && let Ok(mut sender) = senders.single_mut()
+    {
+        sender.send::<IntentChannel>(ClientIntent::StopMining { tick: tick.0 });
+    }
+}
+
+/// While the player's controls are off (a menu, the free camera), nothing holds the button.
+pub(crate) fn mine_nothing(
+    tick: Option<Res<'_, Tick>>,
+    mut mining: ResMut<'_, Mining>,
+    mut senders: Senders<'_, '_>,
+) {
+    if let Some(tick) = tick {
+        stop_mining(&mut mining, *tick, &mut senders);
+    }
+}
+
 /// Holding the break button breaks the targeted block, at once or after its mining time with
 /// what is in hand (`mining`); right click interacts with a block that has a transition (a gate,
 /// ADR 0041) unless sneaking, else places the selected block (its default state) by clicking the
@@ -114,7 +139,7 @@ pub fn placeable_blocks(registry: &BlockRegistry) -> impl Iterator<Item = BlockI
     clippy::too_many_arguments,
     reason = "a Bevy system: each parameter is a resource it uses"
 )]
-pub(super) fn edit_from_mouse(
+pub(crate) fn edit_from_mouse(
     actions: Actions<'_, '_>,
     windows: Query<'_, '_, &CursorOptions, With<PrimaryWindow>>,
     targeted: Res<'_, TargetedBlock>,
@@ -126,7 +151,7 @@ pub(super) fn edit_from_mouse(
     tick: Res<'_, Tick>,
     cooldown: Res<'_, LocalEditCooldown>,
     mut mining: ResMut<'_, Mining>,
-    mut senders: Query<'_, '_, &mut MessageSender<ClientIntent>, (With<Client>, With<Connected>)>,
+    mut senders: Senders<'_, '_>,
 ) -> Option<Edit> {
     let grabbed = windows
         .single()
@@ -134,7 +159,7 @@ pub(super) fn edit_from_mouse(
     let hit = targeted.0.filter(|_| grabbed);
     let breaking = actions.pressed(action::BREAK);
     if !breaking || hit.is_none() {
-        mining.stop();
+        stop_mining(&mut mining, *tick, &mut senders);
     }
     let hit = hit?;
     if actions.just_pressed(action::USE) && !actions.just_pressed(action::BREAK) {
@@ -166,11 +191,11 @@ pub(super) fn edit_from_mouse(
     let needed = mining_outcome(blocks.mining(block), tool).ticks;
     if needed == 0 {
         // A block that takes no time goes at the press, one for each.
-        mining.stop();
+        stop_mining(&mut mining, *tick, &mut senders);
         if !actions.just_pressed(action::BREAK) {
             return None;
         }
-        mining.block_gone();
+        mining.gone(item);
         return Some(edit);
     }
     let target = Target {
@@ -233,9 +258,10 @@ pub fn predict_edit(
     mut predicted: ResMut<'_, PredictedEdits>,
     mut light: ResMut<'_, crate::terrain::light::LightWorker>,
     mut senders: Query<'_, '_, &mut MessageSender<ClientIntent>, (With<Client>, With<Connected>)>,
-    (trace, revisions): (
+    (trace, revisions, hand): (
         Option<ResMut<'_, EditTrace>>,
         Option<Res<'_, ChunkRevisions>>,
+        Option<ResMut<'_, LocalHand>>,
     ),
 ) {
     let (Some(edit), Ok(mut sender)) = (edit, senders.single_mut()) else {
@@ -303,6 +329,12 @@ pub fn predict_edit(
     for change in applied.cells() {
         let (pos, old, new) = (change.pos, change.old, change.new);
         light.written(CellWritten { pos, old, new }, change.new_fluid);
+    }
+    // A break is seen as `Mining` counts it.
+    if !matches!(edit, Edit::Break { .. } | Edit::BreakPart { .. })
+        && let Some(mut hand) = hand
+    {
+        hand.used = hand.used.wrapping_add(1);
     }
     let seq = predicted.predict(applied);
     // Applied after this tick, before the next one is simulated: so will the server (ADR 0070).

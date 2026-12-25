@@ -3,7 +3,10 @@
 //! from the world database; [`ItemSystem`] alone changes it (INV-23); [`ItemIds`] gives the
 //! never-reused ids of new stacks (INV-25).
 
+mod actions;
 mod ids;
+mod requests;
+mod sync;
 mod system;
 #[cfg(test)]
 mod tests;
@@ -16,7 +19,15 @@ use bevy::prelude::*;
 use game_persistence::{MAX_PLAYER_STACKS, StoredStack};
 use game_protocol::ItemId;
 
+use crate::schedule::ServerSet;
+use crate::screens::{PackScreens, ScreenSession};
+
 pub use ids::ItemIds;
+pub(crate) use requests::{
+    DEFAULT_SLOT_ACTION_BURST, DEFAULT_SLOT_ACTION_REFILL_TICKS, SLOT_ACTION_BURST_RANGE,
+    SLOT_ACTION_REFILL_TICKS_RANGE, UiRequest, UiRequests,
+};
+pub use requests::{SelectedSlot, SlotActionLimits};
 pub(crate) use system::{ItemSystem, Refused};
 
 /// Default of `inventory_slots` in `server.ron`.
@@ -53,12 +64,18 @@ pub struct HeldStack {
     /// Its type's name, what is saved: a type the content no longer has stays as it is.
     pub name: String,
     pub quantity: NonZeroU16,
+    /// Uses taken from a tool that wears, 0 for the rest.
+    pub wear: u16,
 }
 
 /// What a player holds, by slot: on its entity, loaded with it.
 #[derive(Component, Clone, Default, PartialEq, Eq, Debug)]
+#[require(UiRequests, SelectedSlot, ScreenSession)]
 pub struct Inventory {
     stacks: BTreeMap<u16, HeldStack>,
+    /// Raised at each change the item system makes: what a client's slot action names
+    /// (ADR 0025). 0 when the player comes in, never saved.
+    revision: u32,
 }
 
 impl Inventory {
@@ -71,11 +88,19 @@ impl Inventory {
                     item: stored.item,
                     name: stored.name,
                     quantity: stored.quantity,
+                    wear: stored.wear,
                 };
                 (stored.slot, stack)
             })
             .collect();
-        Self { stacks }
+        Self {
+            stacks,
+            revision: 0,
+        }
+    }
+
+    pub fn revision(&self) -> u32 {
+        self.revision
     }
 
     pub fn get(&self, slot: u16) -> Option<&HeldStack> {
@@ -94,7 +119,38 @@ impl Inventory {
 }
 
 pub(crate) fn plugin(app: &mut App) {
-    app.init_resource::<InventoryLimits>().add_systems(
+    app.init_resource::<InventoryLimits>()
+        .init_resource::<SlotActionLimits>()
+        .init_resource::<PackScreens>()
+        .add_systems(
+            Update,
+            // After the edits, whose tick's batch they join, themselves after the intent reader
+            // queued every request.
+            requests::apply_ui_requests
+                .in_set(ServerSet::Intents)
+                .after(crate::edit::send_edit_results)
+                .run_if(crate::shutdown::running),
+        )
+        .add_systems(
+            Update,
+            // After the frame's blocks are journaled, and before the frame is sent and
+            // emptied.
+            system::wear_tools
+                .in_set(ServerSet::Intents)
+                .after(crate::edit::settle_edits)
+                .before(crate::edit::send_edit_results)
+                .run_if(crate::shutdown::running),
+        );
+    app.add_systems(
+        Update,
+        // What the tick's commands and actions changed, told with the rest of the tick. Before
+        // the chunk sends, which write the link's stream it reads.
+        sync::send_inventories
+            .in_set(ServerSet::Send)
+            .before(crate::streaming::stream_chunks)
+            .run_if(crate::shutdown::running),
+    );
+    app.add_systems(
         PostUpdate,
         // Before the tick's commit (both queue requests to the writer), never while stopping:
         // no id is given then.

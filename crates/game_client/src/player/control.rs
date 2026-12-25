@@ -9,6 +9,7 @@
 
 mod editing;
 mod flight;
+mod hand;
 mod mining;
 
 use bevy::prelude::*;
@@ -26,10 +27,12 @@ use crate::player::correction::EasedCorrection;
 use crate::player::input_gate::{PlayerControls, player_controls_active};
 
 pub use editing::{LocalEditCooldown, SelectedBlock, placeable_blocks, predict_edit, tool_in_slot};
-use editing::{edit_from_mouse, select_block, shift_edit_cooldown};
+pub(crate) use editing::{edit_from_mouse, mine_nothing};
+use editing::{select_block, shift_edit_cooldown};
 pub use flight::{FlyControls, FlySpeed, FlyToggle, NoclipToggle};
 pub(crate) use flight::{follow_noclip_replies, scroll_fly_speed, wheel_sets_fly_speed};
 use flight::{seed_fly_toggle, toggle_fly};
+pub use hand::LocalHand;
 pub use mining::Mining;
 
 /// The locally controlled player.
@@ -66,6 +69,7 @@ pub fn plugin(app: &mut App) {
     crate::session::reset_on_leave::<LocalEditCooldown>(app);
     crate::session::reset_on_leave::<SelectedBlock>(app);
     crate::session::reset_on_leave::<Mining>(app);
+    hand::plugin(app);
     app.init_resource::<JumpLatch>()
         .init_resource::<FlyToggle>()
         .init_resource::<NoclipToggle>()
@@ -96,6 +100,13 @@ pub fn plugin(app: &mut App) {
                 // open, or a text field has focus (`input_gate`).
                 .run_if(player_controls_active)
                 .in_set(PlayerControlSystems)
+                .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
+        )
+        .add_systems(
+            RunFixedMainLoop,
+            mine_nothing
+                .run_if(not(player_controls_active))
+                .before(PlayerControlSystems)
                 .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
         )
         // Each tick, after this frame's camera yaw (`mouse_look`, before the fixed loop). Not
@@ -170,6 +181,7 @@ fn write_move_input(
         buttons,
         fly_speed: fly_speed.level(),
         modes: if noclipping { MoveInput::NOCLIP } else { 0 },
+        pitch: orbit.move_pitch(),
     });
 }
 

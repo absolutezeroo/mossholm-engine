@@ -49,6 +49,13 @@ impl Preview {
         }
     }
 
+    /// Whether `root`'s screen is one of these: the preview opened it.
+    fn opened(&self, root: &ScreenRoot) -> bool {
+        self.screens
+            .values()
+            .any(|screen| Arc::ptr_eq(screen, &root.screen))
+    }
+
     /// The first screen with a look after `after` (the first of all without it), by id.
     pub(super) fn next(&self, after: Option<&str>) -> Option<(&String, &Arc<Screen>)> {
         let from = after.map_or(Bound::Unbounded, Bound::Excluded);
@@ -146,15 +153,20 @@ pub(super) fn made_up(screen: &Screen) -> Vec<ScreenOp> {
 }
 
 /// What a server would answer: any action moves every number a tenth of its range on, back to
-/// its minimum past the maximum.
-fn answer(
+/// its minimum past the maximum. Only on a screen the preview opened: the server answers its
+/// own.
+pub(super) fn answer(
     mut actions: MessageReader<'_, '_, ScreenAction>,
+    preview: Res<'_, Preview>,
     mut screens: Query<'_, '_, (&ScreenRoot, &mut ScreenState)>,
 ) {
     for action in actions.read() {
         let Ok((root, mut state)) = screens.get_mut(action.screen) else {
             continue;
         };
+        if !preview.opened(root) {
+            continue;
+        }
         info!("screen {}: action {}", root.id, action.action);
         for value in &root.screen.definition.values {
             let ValueKind::Number { min, max } = value.kind else {

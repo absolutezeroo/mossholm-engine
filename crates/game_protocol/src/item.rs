@@ -2,10 +2,11 @@
 
 use std::num::NonZeroU64;
 
+use serde::{Deserialize, Serialize};
+
 /// A stack of items of a world, never reused (INV-25): the server takes its ids from blocks the
-/// world database reserved. Never 0. No message carries it yet, so it is not part of
-/// the wire format.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
+/// world database reserved. Never 0 (a wire 0 does not decode).
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug, Serialize, Deserialize)]
 pub struct ItemId(NonZeroU64);
 
 impl ItemId {

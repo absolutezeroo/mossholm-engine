@@ -1,10 +1,12 @@
 //! `screens/<name>.ron`: what a screen may exchange. The order of each list is meaningful: a
 //! message will name an entry by its index.
 
-use serde::Deserialize;
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
 
 /// Contents of a definition file.
-#[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ScreenDef {
     #[serde(default)]
@@ -16,7 +18,7 @@ pub struct ScreenDef {
 }
 
 /// A run of slots the screen shows from one container.
-#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SlotGroup {
     pub name: String,
@@ -24,7 +26,7 @@ pub struct SlotGroup {
 }
 
 /// One value the server tells the screen.
-#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ValueDef {
     pub name: String,
@@ -32,11 +34,48 @@ pub struct ValueDef {
 }
 
 /// What a value holds, with its bounds.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum ValueKind {
     Number { min: i32, max: i32 },
     Flag,
     Text { max_length: u16 },
     Item,
+}
+
+/// Every screen's definition by `pack:name`, in name order: a screen's number on the wire is
+/// its place here. The server and its clients hold the same one, from the registry snapshot.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct ScreenDefs(Vec<(String, ScreenDef)>);
+
+impl ScreenDefs {
+    pub fn new(screens: BTreeMap<String, ScreenDef>) -> Self {
+        Self(screens.into_iter().collect())
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn iter(&self) -> impl ExactSizeIterator<Item = (&str, &ScreenDef)> {
+        self.0.iter().map(|(name, screen)| (name.as_str(), screen))
+    }
+
+    /// The screen of that number.
+    pub fn get(&self, number: u16) -> Option<(&str, &ScreenDef)> {
+        let (name, screen) = self.0.get(usize::from(number))?;
+        Some((name, screen))
+    }
+
+    pub fn number_of(&self, name: &str) -> Option<u16> {
+        let at = self
+            .0
+            .binary_search_by(|(held, _)| held.as_str().cmp(name))
+            .ok()?;
+        u16::try_from(at).ok()
+    }
 }

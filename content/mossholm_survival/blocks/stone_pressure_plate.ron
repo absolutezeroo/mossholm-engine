@@ -1,7 +1,7 @@
 // Block `mossholm_survival:stone_pressure_plate`. Format: `BlockEntry` in
 // crates/game_content/src/blocks.rs.
-// The first block that answers who walks on it (ADR 0058): pressed while a player is on it, it is a
-// signal to the blocks beside it. Thin, it stops nobody, and goes with the floor it lies on.
+// The first block that answers who walks on it (ADR 0058): pressed while a player is on it, it gives
+// a signal to the blocks beside it (ADR 0075). Thin, it stops nobody, and goes with the floor it lies on.
 // `color` is only the map colour; the in-game look is in assets/blocks/stone_pressure_plate.ron.
 (
     mining: (ticks: 10),
@@ -12,6 +12,7 @@
     components: [
         shape(collision: empty, selection: boxes([(1, 0, 1, 15, 1, 15)])),
         requires_support(side: below),
+        signal(gives: [(when: { "pressed": true }, level: 15)]),
         // Each rule is read in this order, and the first that answers is the only one that runs:
         // `on`, what happens to the block (`pressed`, `changed`, `fluid_changed`, `beside(sides: [..])`,
         // `told(word: "ns:word", from: [..])`, `after(ms: ..)`, `loaded`, `stepped_on`, `stepped_off`,

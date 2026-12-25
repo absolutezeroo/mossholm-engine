@@ -27,14 +27,17 @@ mod config;
 mod edit;
 mod failures;
 mod far;
+mod gaze;
 mod intents;
 mod inventory;
 mod lan;
 pub mod log_writer;
 mod metrics;
 mod player_interest;
+mod rate;
 mod roles;
 mod schedule;
+mod screens;
 mod session;
 mod shutdown;
 pub mod signals;
@@ -65,7 +68,9 @@ pub use edit::{
 pub use edit::{EditDecision, ObservedEdit, publish_edit_decisions};
 pub use far::{FarLimits, ServerSurface, TileGenerator, TileStream, desired_tiles, tile_columns};
 pub use intents::IntentLimits;
-pub use inventory::{HeldStack, Inventory, InventoryLimits, ItemIds};
+pub use inventory::{
+    HeldStack, Inventory, InventoryLimits, ItemIds, SelectedSlot, SlotActionLimits,
+};
 pub use lan::{
     Announcer, AnnouncerConfig, LanError, TokenLimits, TokenListener, TokenService,
     TokenServiceConfig, access_code, lan_ip, open_lan,
@@ -77,6 +82,7 @@ pub use metrics::{
 pub use player_interest::{PlayerInterest, PlayerInterestLimits};
 pub use roles::DefaultRoleFlight;
 pub use schedule::ServerSet;
+pub use screens::PackScreens;
 pub use session::{
     ContentSnapshot, HostLink, JoinLimits, JoinRefusal, LanIdentities, LastSaved, LinkIdentity,
     LinkPhase, Placing, PlayerIds, PreGameViolations, SessionPlayer, Sessions, WorldContentError,
@@ -163,6 +169,7 @@ impl Plugin for ServerPlugin {
                 edit::plugin,
                 intents::plugin,
                 appearance::plugin,
+                gaze::plugin,
                 commands::plugin,
                 // What players hold, and the ids of new stacks.
                 inventory::plugin,

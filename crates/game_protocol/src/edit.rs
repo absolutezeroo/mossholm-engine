@@ -118,7 +118,8 @@ impl Edit {
 /// Client -> server messages of the intent channel (reliable ordered). Rare, player-driven
 /// actions, stream acks and commands; the server bounds and rate limits each connection.
 /// Encoded size: at most 41 bytes, except `Command`, at most about 520 (its line, 512 bytes
-/// at most), and `SetAppearance`, at most 1,108 (`MAX_SET_APPEARANCE_SIZE` in the tests).
+/// at most), `SetAppearance`, at most 1,108 (`MAX_SET_APPEARANCE_SIZE` in the tests), and a
+/// `Slot` that splits a stack, at most about 480 (`MAX_SPLIT_SLOTS`).
 ///
 /// Wire format: append variants at the end only, and bump `PROTOCOL_VERSION`.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -176,6 +177,27 @@ pub enum ClientIntent {
         block: BlockPos,
         item: Option<ItemTypeId>,
     },
+    /// An action on slots of the player's inventory or of the open screen's container (protocol
+    /// v22, ADR 0025). Ordered with the edits, so that a slot selected before a break is the one
+    /// that breaks. The server computes the result and answers on the `Ui` channel.
+    Slot(crate::SlotAction),
+    /// "Open my inventory" (protocol v22): the server opens the screen its packs name for it
+    /// (ADR 0071: only the server opens a screen).
+    OpenInventory,
+    /// The action of that index in the definition of the screen of `session` (protocol v22).
+    ScreenAction { session: u16, action: u8 },
+    /// "I closed the screen of `session`" (protocol v22). No answer.
+    CloseScreen { session: u16 },
+    /// "I mine no more what I started mining", at `tick` (protocol v23, ADR 0074): the break
+    /// button let go, or nothing breakable aimed at. Needed neither for a block that broke, nor when
+    /// another one is started. Without it (a client that never says so) the others see the player
+    /// mine until some time past what the block takes. No answer.
+    StopMining { tick: u32 },
+    /// "I hold `item`" (`None`: nothing), sent when the player appears and when it changes
+    /// (protocol v25, ADR 0074). What the client says it holds, until the server reads it from the
+    /// inventory: only drawn by the others, no rule reads it. An id that names no item is an empty
+    /// hand. The latest one counts, told to the others a few times a second at most. No answer.
+    Hold { item: Option<ItemTypeId> },
 }
 
 /// Smallest view distance, in chunks, `ClientIntent::SetViewDistance` means: below it the

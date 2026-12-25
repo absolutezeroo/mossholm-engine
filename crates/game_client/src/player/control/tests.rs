@@ -174,6 +174,7 @@ fn the_fly_bit_is_sent_with_the_ability_even_with_the_free_camera() {
             buttons: MoveInput::FLY,
             fly_speed: 3,
             modes: 0,
+            pitch: OrbitCamera::default().move_pitch(),
         },
         "free camera: still flying, at the same speed"
     );

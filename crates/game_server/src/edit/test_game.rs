@@ -19,8 +19,8 @@ use game_voxel::{
 use super::outcome::block_changed;
 use super::{
     ArrivesIn, BlockUpdates, ContentRules, FallLimits, FlowBudget, FlowContext, FrameEdits,
-    ResponseLimits, ScheduleLimits, SettleBudget, SpreadLimits, TimedLimits, TimedRows, TimedRules,
-    TimedWorld,
+    ResponseLimits, ScheduleLimits, SettleBudget, SignalLimits, SpreadLimits, TimedLimits,
+    TimedRows, TimedRules, TimedWorld,
 };
 use crate::world::{
     ChunkCells, ChunkMessages, ChunkOrigin, ChunkResidency, ModifiedCaps, SavedBlocks, ServerSky,
@@ -59,6 +59,7 @@ pub(in crate::edit) struct Game {
     pub aging: game_content::Timed,
     pub timed: TimedLimits,
     pub spreads: SpreadLimits,
+    pub signals: SignalLimits,
     /// The world's clock.
     pub clock: u64,
     /// What the world database would have of the cells time changes.
@@ -86,10 +87,13 @@ pub(in crate::edit) fn told(frame: &FrameEdits) -> Vec<WorldToClient> {
     let mut out = Vec::new();
     if frame.fallen.settled().is_empty() {
         // Nothing moved: each change goes on its own.
-        out.extend(frame.records().map(block_changed));
+        let first = frame.records.len() - frame.signalled.records.len();
+        out.extend(frame.records().take(first).map(block_changed));
     } else {
         frame.fallen.told(|_| true, &mut out);
     }
+    let signalled = frame.signalled.messages.iter();
+    out.extend(signalled.map(|(_, message)| message.clone()));
     out
 }
 
@@ -156,6 +160,7 @@ impl Game {
             tag_files: &[],
             item_files: &[],
             body_files: &[],
+            screen_files: &[],
         }])
         .unwrap();
         Self::with(loaded)
@@ -194,6 +199,7 @@ impl Game {
             aging: loaded.rules.timed,
             timed: TimedLimits::default(),
             spreads: SpreadLimits::default(),
+            signals: SignalLimits::default(),
             clock: 1_000,
             stored: BTreeMap::new(),
         };
@@ -405,6 +411,13 @@ impl Game {
             &bodies,
         );
         frame.settle(&mut ctx, &mut self.updates, self.budget, &bodies);
+        frame.signal(
+            &mut ctx,
+            &mut self.updates,
+            self.signals,
+            self.responses.max_chain,
+            observed,
+        );
         frame.schedule(&mut self.updates.scheduled, self.now);
         frame.notice(
             &self.world,
@@ -458,6 +471,7 @@ impl Game {
             && self.updates.pushes.turns.is_empty()
             && self.updates.responses.is_empty()
             && self.updates.spreads.is_empty()
+            && self.updates.signals.is_empty()
     }
 
     /// Ticks until nothing is left to judge.

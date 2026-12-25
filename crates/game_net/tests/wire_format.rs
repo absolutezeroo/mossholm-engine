@@ -13,10 +13,13 @@
 )]
 
 use bevy::prelude::*;
-use game_net::{MoveAction, NetClientPlugin, NetServerPlugin, PRE_GAME_RESEND_MIN_DELAY};
+use game_net::{
+    Act, MoveAction, NetClientPlugin, NetServerPlugin, PRE_GAME_RESEND_MIN_DELAY, PlayerAction,
+    PlayerGaze, PlayerHand,
+};
 use game_protocol::MoveInput;
 use game_sim::{BodyId, BodyState, MoveAbilities, MoveState, Posture, SimPos, SimVel};
-use game_voxel::{SUB_BLOCK_UNITS, SubBlockPos};
+use game_voxel::{ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos};
 use lightyear::prelude::{ChannelMode, ChannelRegistry, ComponentRegistry, MessageRegistry};
 use serde::Serialize;
 
@@ -131,18 +134,21 @@ fn golden_component_bytes() {
             buttons: MoveInput::FORWARD | MoveInput::SPRINT,
             fly_speed: 0,
             modes: 0,
+            pitch: 0,
         },
         MoveInput {
             yaw: u16::MAX,
             buttons: u8::MAX,
             fly_speed: i8::MIN,
             modes: 0,
+            pitch: 0,
         },
         MoveInput {
             yaw: 0,
             buttons: MoveInput::FLY | MoveInput::JUMP,
             fly_speed: 0,
             modes: 0,
+            pitch: 0,
         },
         // v6: a requested fly speed level (ADR 0026 amendment).
         MoveInput {
@@ -150,6 +156,7 @@ fn golden_component_bytes() {
             buttons: MoveInput::FLY | MoveInput::FORWARD,
             fly_speed: -3,
             modes: 0,
+            pitch: 0,
         },
         // v13 (ADR 0031): held modes, one raw byte (noclip = bit 0).
         MoveInput {
@@ -157,6 +164,15 @@ fn golden_component_bytes() {
             buttons: MoveInput::FLY,
             fly_speed: 0,
             modes: MoveInput::NOCLIP,
+            pitch: 0,
+        },
+        // v23 (ADR 0074): the camera's pitch, one raw byte.
+        MoveInput {
+            yaw: 0,
+            buttons: 0,
+            fly_speed: 0,
+            modes: 0,
+            pitch: -127,
         },
     ];
     for input in inputs {
@@ -184,6 +200,43 @@ fn golden_component_bytes() {
         "PlayerAppearance(slim, hair: hair/long, hair: 3) -> {}\n",
         hex(&look)
     );
+    // v23 (ADR 0074): where a player looks, two raw bytes, and what it does.
+    let looks = [
+        PlayerGaze::default(),
+        PlayerGaze {
+            yaw: 255,
+            pitch: -127,
+        },
+    ];
+    for look in looks {
+        dump += &format!("{look:?} -> {}\n", hex(&look));
+    }
+    let actions = [
+        PlayerAction::default(),
+        PlayerAction {
+            act: Act::Mining {
+                since: 300,
+                needed: 45,
+            },
+            broken: 200,
+            used: 130,
+        },
+        PlayerAction {
+            act: Act::Mining {
+                since: u32::MAX,
+                needed: u16::MAX,
+            },
+            broken: u8::MAX,
+            used: u8::MAX,
+        },
+    ];
+    for action in actions {
+        dump += &format!("{action:?} -> {}\n", hex(&action));
+    }
+    for item in [None, Some(ItemTypeId(300))] {
+        let hand = PlayerHand { item };
+        dump += &format!("{hand:?} -> {}\n", hex(&hand));
+    }
     insta::assert_snapshot!(dump);
 }
 

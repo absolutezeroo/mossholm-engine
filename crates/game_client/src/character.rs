@@ -9,7 +9,8 @@
 //!   `game_content`'s reference compositing.
 //! - `skin_material`: that material and `skin.wesl`.
 //! - `animation`: picks the clip from `SimVel`/`MoveState`, faces the movement direction, lays
-//!   the arm that mines over it.
+//!   the arm that holds, mines and uses over it.
+//! - `held`: the item in each hand, a child of the bone that holds it.
 //! - `material`: the lit material of held items and equipment, shared per source material.
 //! - `light`: each character's meshes tagged with the terrain light at its eyes (ADR 0042);
 //!   the tag's high 16 bits name its look's row (`looks`).
@@ -18,16 +19,18 @@
 
 mod animation;
 mod assets;
+mod held;
 pub mod light;
 pub(crate) mod looks;
 pub(crate) mod material;
+mod reload;
 mod skin;
 pub(crate) mod skin_material;
 mod spawn;
 
 use bevy::prelude::*;
 
-use game_sim::Blocks;
+use game_sim::{Blocks, Items};
 
 use crate::content::{PlayerCharacter, PlayerCharacters};
 
@@ -50,15 +53,24 @@ struct PlayerSkins(PlayerCharacter);
 impl Plugin for CharacterPlugin {
     fn build(&self, app: &mut App) {
         app.insert_resource(PlayerSkins(self.0.first.clone()))
+            .insert_resource(held::ItemLooks(self.0.items.clone()))
             .insert_resource(KnownCharacters(self.0.clone()))
             .add_systems(
                 Update,
                 follow_the_worlds_game
                     .run_if(resource_exists_and_changed::<Blocks>)
                     .in_set(crate::schedule::ClientSet::Scene)
-                    .before(assets::start_loading)
+                    .before(spawn::drop_models)
                     .before(looks::declare_look)
                     .before(looks::wear_looks),
+            )
+            .add_systems(
+                Update,
+                tell_what_plays_for_nothing
+                    .run_if(resource_exists_and_changed::<Items>)
+                    .in_set(crate::schedule::ClientSet::Scene)
+                    .after(follow_the_worlds_game)
+                    .after(reload::take_again),
             )
             .add_plugins((
                 material::plugin,
@@ -67,7 +79,9 @@ impl Plugin for CharacterPlugin {
                 spawn::plugin,
                 animation::plugin,
                 light::plugin,
+                held::plugin,
                 looks::plugin,
+                reload::plugin,
             ));
     }
 }
@@ -85,6 +99,14 @@ fn follow_the_worlds_game(
     {
         info!("players are drawn as `{}` says", character.pack);
         skins.0 = character.clone();
+    }
+}
+
+/// A clip for an item or a class of items this world has none of: a pack it is without, or a
+/// name misspelt.
+fn tell_what_plays_for_nothing(items: Res<'_, Items>, skins: Res<'_, PlayerSkins>) {
+    for line in skins.0.animations.about_nothing(&items.0) {
+        warn!("{line} of this world");
     }
 }
 
@@ -128,6 +150,7 @@ mod tests {
                 tag_files: &[],
                 item_files: &[],
                 body_files: &[],
+                screen_files: &[],
             })
             .collect();
         Blocks(game_content::load_packs(&sources).unwrap().registry)
@@ -150,6 +173,7 @@ mod tests {
             .insert_resource(KnownCharacters(PlayerCharacters {
                 first: of("deluxe"),
                 others: vec![of("creative"), of("survival")],
+                items: crate::content::ItemsInHand::default(),
             }))
             .add_systems(
                 Update,

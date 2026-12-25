@@ -8,6 +8,7 @@ use game_sim::{EDIT_COOLDOWN_TICKS, EditCooldown, Tick};
 
 use super::held::HeldEdits;
 use super::mining::MiningStart;
+use crate::rate::Bucket;
 
 /// Default edit requests one connection may send in a burst. An honest client sends at most
 /// one per [`EDIT_COOLDOWN_TICKS`] (its own cooldown), so a full bucket only absorbs network
@@ -159,46 +160,5 @@ impl EditLimiter {
         };
         let since_last = self.cooldown.last_edit().map_or(late, before);
         Tick(now.0.wrapping_sub(late.min(since_last)))
-    }
-}
-
-/// A token bucket refilled in ticks.
-#[derive(Clone, Copy, Debug)]
-pub(super) struct Bucket {
-    tokens: u32,
-    burst: u32,
-    /// At least 1 (a division).
-    refill_ticks: u32,
-    refilled_at: Tick,
-}
-
-impl Bucket {
-    /// `burst` tokens at `now`.
-    const fn full(now: Tick, burst: u32, refill_ticks: u32) -> Self {
-        Self {
-            tokens: burst,
-            burst,
-            refill_ticks: if refill_ticks == 0 { 1 } else { refill_ticks },
-            refilled_at: now,
-        }
-    }
-
-    /// Refills for the ticks elapsed since the last refill, then takes a token if any.
-    /// `wrapping_sub`: correct across the tick wrap-around.
-    pub(super) fn take(&mut self, now: Tick) -> bool {
-        let refills = now.0.wrapping_sub(self.refilled_at.0) / self.refill_ticks;
-        if refills > 0 {
-            self.tokens = self.tokens.saturating_add(refills).min(self.burst);
-            self.refilled_at = Tick(
-                self.refilled_at
-                    .0
-                    .wrapping_add(refills.wrapping_mul(self.refill_ticks)),
-            );
-        }
-        let Some(left) = self.tokens.checked_sub(1) else {
-            return false;
-        };
-        self.tokens = left;
-        true
     }
 }

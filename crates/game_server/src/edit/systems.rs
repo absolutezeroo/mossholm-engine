@@ -9,13 +9,14 @@
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use game_net::WorldChannel;
-use game_protocol::{PlayerId, WorldToClient};
+use game_net::{Act, PlayerAction, WorldChannel};
+use game_protocol::{Edit, PlayerId, WorldToClient};
 use game_sim::{Blocks, Bodies, BodyState, Items, SimPos, Tick, VoxelWorld};
 use game_voxel::Aabb;
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 
+use super::check::broken;
 use super::{
     BlockUpdates, CollapseRules, EditContext, EditDecisionSink, EditLimiter, Editor, FlowContext,
     FrameEdits, HeldEdit, HeldEdits, HeldRequest, Requester, edit_rights,
@@ -70,26 +71,28 @@ pub(crate) struct Editors<'w, 's> {
 }
 
 impl Editors<'_, '_> {
-    /// The player of `link`, known by `identity`, with what the link's `rights` allow it.
+    /// The player of `link`, known by `identity`, and its entity, with what the link's `rights`
+    /// allow it.
     fn of(
         &self,
         link: Entity,
         identity: Option<&LinkIdentity>,
         rights: Option<&Rights>,
-    ) -> Option<Editor> {
+    ) -> Option<(Entity, Editor)> {
         let player = self.sessions.player_of_link(link, identity, |entity| {
             let (_, _, owner, _) = self.players.get(entity).ok()?;
             owner.map(|owner| owner.owner)
         })?;
         let (pos, body, _, session) = self.players.get(player).ok()?;
         let (may_build, may_interact) = edit_rights(self.server.as_deref(), rights);
-        Some(Editor {
+        let editor = Editor {
             feet: pos.0,
             body: self.bodies.of(body),
             player: session?.player,
             may_build,
             may_interact,
-        })
+        };
+        Some((player, editor))
     }
 
     /// Every player's box.
@@ -107,6 +110,9 @@ impl Editors<'_, '_> {
 /// so the players stand where the client that asked saw its own at that tick. The editor is the
 /// link's own player ([`Sessions::player_of_link`]), never a message field; what it may do comes
 /// from the link's rights (ADR 0041; unknown rights allow nothing).
+///
+/// What a player mines, and each block it breaks, places or uses, is put on it for the others to see
+/// ([`PlayerAction`], ADR 0074).
 pub(crate) fn apply_edit_requests(
     mut frame: ResMut<'_, FrameEdits>,
     mut links: Query<
@@ -123,6 +129,7 @@ pub(crate) fn apply_edit_requests(
         With<ClientOf>,
     >,
     editors: Editors<'_, '_>,
+    mut actions: Query<'_, '_, &mut PlayerAction>,
     items: Option<Res<'_, Items>>,
     chunks: LoadedChunks<'_>,
     blocks: Res<'_, Blocks>,
@@ -144,26 +151,42 @@ pub(crate) fn apply_edit_requests(
     // Every player's box, built at the frame's first edit request only.
     let mut bodies: Option<Vec<Aabb>> = None;
     for (link, mut limiter, mut held, rights, host, identity) in &mut links {
-        let mut editor = None;
+        let mut asking = None;
         while let Some(HeldEdit {
             tick: asked_at,
             request,
         }) = held.take_due(*tick)
         {
             // The same for every request of the link: looked up at its first one.
-            let editor = *editor.get_or_insert_with(|| editors.of(link, identity, rights));
+            let asking = *asking.get_or_insert_with(|| editors.of(link, identity, rights));
+            let (player, editor) = asking.unzip();
+            let mut action = player.and_then(|player| actions.get_mut(player).ok());
+            let mut show = |act: Act, broke: bool| {
+                if let Some(action) = action.as_mut() {
+                    let broken = action.broken.wrapping_add(u8::from(broke));
+                    let used = action.used;
+                    action.set_if_neq(PlayerAction { act, broken, used });
+                }
+            };
             let (seq, edit) = match request {
                 HeldRequest::Edit { seq, edit } => (seq, edit),
+                HeldRequest::StopMining => {
+                    limiter.stop_mining();
+                    show(Act::Nothing, false);
+                    continue;
+                }
                 HeldRequest::Mine { block, item } => {
                     // What it says it holds, until there is an inventory to read it from.
-                    let tool = item
+                    let held = item
                         .zip(items.as_deref())
-                        .and_then(|(item, items)| items.get(item)?.tool.clone());
-                    limiter.start_mining(&world, editor, block, tool, *tick);
+                        .and_then(|(item, items)| Some((item, items.get(item)?.tool.clone()?)));
+                    limiter.start_mining(&world, editor, block, held, *tick);
+                    show(limiter.act(&blocks), false);
                     continue;
                 }
             };
             let bodies = bodies.get_or_insert_with(|| editors.bodies());
+            let breaks = matches!(edit, Edit::Break { .. } | Edit::BreakPart { .. });
             let mut ctx = EditContext {
                 world: &mut world,
                 registry: &blocks,
@@ -177,6 +200,10 @@ pub(crate) fn apply_edit_requests(
                 )),
                 timed: Some(&updates.timed),
             };
+            // Before the break: granted, it ends the mining that says what worked.
+            let at_work = broken(&ctx, edit).and_then(|(cell, block)| {
+                limiter.tool_at_work(&blocks, edit.targeted(), cell, block)
+            });
             let from = Requester {
                 link,
                 host,
@@ -185,6 +212,20 @@ pub(crate) fn apply_edit_requests(
                 limiter: &mut limiter,
             };
             let applied = frame.request(&mut ctx, &mut messages, from, seq, edit);
+            // Granted or not, a break is the end of a mining: refused, its client starts again.
+            if breaks {
+                show(Act::Nothing, applied.is_some());
+                // The tool that did the work is worn by it, once its blocks are journaled.
+                if applied.is_some()
+                    && let Some((player, kind)) = player.zip(at_work)
+                {
+                    frame.used_tool(player, kind);
+                }
+            } else if applied.is_some()
+                && let Some(action) = action.as_mut()
+            {
+                action.used = action.used.wrapping_add(1);
+            }
             // A break may bring a structure down with it (ADR 0045).
             if let (Some(applied), Some(rules)) = (applied, collapse_rules.as_deref_mut()) {
                 frame.collapse_from(
@@ -338,6 +379,15 @@ pub(crate) fn settle_edits(
         &bodies,
     );
     frame.settle(&mut flow, updates, world_limits.settle_budget(), &bodies);
+    // How strong the signals these changes touch are now (ADR 0075): nothing but what reads them follows
+    // from it, at the next tick.
+    frame.signal(
+        &mut flow,
+        updates,
+        world_limits.signal_limits(),
+        world_limits.response_limits().max_chain,
+        observed,
+    );
     frame.wake(&world, &blocks, &mut updates.flow, tick.0);
     frame.schedule(&mut updates.scheduled, tick.0);
     frame.notice(

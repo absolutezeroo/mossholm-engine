@@ -1,0 +1,215 @@
+//! What a character plays in each slot (ADR 0074): the clips its packs name
+//! (`game_content::CharacterAnimations`), read for the bones of its model. An entry that cannot be
+//! played is told and left out: its slot plays its neighbour's clip, as an empty one.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use bevy::gltf::{Gltf, GltfNode};
+use bevy::platform::collections::HashMap;
+use bevy::prelude::*;
+use game_content::{BodySlot, CharacterAnimations, InHand, ItemType};
+
+use super::clips::{Clip, Skeleton};
+use super::swing::SwingClip;
+
+/// The clip of a slot of the body.
+#[derive(Clone, Debug)]
+pub struct SlotClip {
+    pub clip: Clip,
+    /// Blocks a cycle goes, for the clips that go on with the distance; the others go on with time.
+    pub stride: Option<f32>,
+    /// How long it takes to come in; `None`: the player's own setting.
+    pub fade: Option<Duration>,
+}
+
+/// The loaded models that clips are read from.
+#[derive(Clone, Copy)]
+pub struct Models<'a> {
+    /// The character's own.
+    pub body: &'a Gltf,
+    /// Those that only give clips, by path; one that did not load is absent.
+    pub others: &'a HashMap<String, &'a Gltf>,
+    pub nodes: &'a Assets<GltfNode>,
+    pub animations: &'a Assets<AnimationClip>,
+}
+
+impl Models<'_> {
+    fn clip(&self, model: Option<&str>, name: &str, skeleton: &Skeleton) -> Result<Clip, String> {
+        let other = match model {
+            None => None,
+            Some(path) => Some(*self.others.get(path).ok_or("its model is not loaded")?),
+        };
+        let gltf = other.unwrap_or(self.body);
+        let clip = gltf
+            .named_animations
+            .get(name)
+            .and_then(|clip| self.animations.get(clip))
+            .ok_or_else(|| {
+                let mut names: Vec<_> = gltf.named_animations.keys().collect();
+                names.sort();
+                format!("its model has no clip of that name, but {names:?}")
+            })?;
+        match other {
+            None => Clip::read(clip, skeleton),
+            Some(other) => Clip::read(clip, &skeleton.in_model(other, self.nodes)),
+        }
+    }
+}
+
+/// The clips of a character's model, read for its bones.
+#[derive(Clone, Debug)]
+pub struct Clips {
+    pub skeleton: Skeleton,
+    /// In the order of [`BodySlot::ALL`], each its own or its neighbour's.
+    body: Vec<Arc<SlotClip>>,
+    idle: Arc<SlotClip>,
+    /// Without one that fits, a character mines with its arms at its sides.
+    swings: Vec<(Does, InHand, SwingClip)>,
+    holds: Vec<(InHand, Clip)>,
+}
+
+/// What an arm strikes for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Does {
+    Mine,
+    /// Places a block, or uses one.
+    Use,
+}
+
+/// How precisely an entry is about `item` (`None`: the empty hand), more being better; `None` when it
+/// is not about it.
+fn precision(with: &InHand, item: Option<&ItemType>) -> Option<u8> {
+    match with {
+        InHand::Anything => Some(0),
+        InHand::Class(class) => {
+            let tool = item?.tool.as_ref()?;
+            (tool.class == *class).then_some(1)
+        }
+        InHand::Item(name) => (item?.name == *name).then_some(2),
+    }
+}
+
+impl Clips {
+    /// The clips `said` names, for the bones named in `bones`, and what is wrong with those that
+    /// cannot be played. `None` without a clip to stand in: the character is not animated.
+    pub fn read(
+        models: Models<'_>,
+        bones: &[String],
+        said: &CharacterAnimations,
+    ) -> (Option<Self>, Vec<String>) {
+        let skeleton = Skeleton::read(models.body, models.nodes, bones);
+        let mut problems = Vec::new();
+        let mut filled = HashMap::new();
+        for (&slot, entry) in &said.body {
+            let at = format!("{}: {}: `{}`", entry.file, slot.name(), entry.clip.clip);
+            match models.clip(entry.clip.model.as_deref(), &entry.clip.clip, &skeleton) {
+                Ok(clip) => {
+                    if let Some(gap) = clip.gap().filter(|_| loops(slot)) {
+                        problems.push(format!("{at}: it plays in a loop, but {gap}"));
+                    }
+                    let clip = SlotClip {
+                        clip,
+                        stride: entry.clip.stride,
+                        fade: (entry.clip.fade_ms).map(|ms| Duration::from_millis(ms.into())),
+                    };
+                    filled.insert(slot, Arc::new(clip));
+                }
+                Err(problem) => problems.push(format!("{at}: {problem}")),
+            }
+        }
+        let mut swings = Vec::new();
+        let mines = said.mine.iter().map(|entry| ("mine", Does::Mine, entry));
+        let uses = said.uses.iter().map(|entry| ("use", Does::Use, entry));
+        for (what, does, (with, entry)) in mines.chain(uses) {
+            let at = format!("{}: {what} with {with}: `{}`", entry.file, entry.clip.clip);
+            let contact = entry.clip.contact;
+            match models.clip(entry.clip.model.as_deref(), &entry.clip.clip, &skeleton) {
+                Ok(clip) if contact >= clip.length() => problems.push(format!(
+                    "{at}: a contact at {contact} s, but it lasts {} s",
+                    clip.length()
+                )),
+                Ok(clip) => swings.push((does, with.clone(), SwingClip { clip, contact })),
+                Err(problem) => problems.push(format!("{at}: {problem}")),
+            }
+        }
+        let mut holds = Vec::new();
+        for (with, entry) in &said.hold {
+            let at = format!("{}: hold with {with}: `{}`", entry.file, entry.clip.clip);
+            match models.clip(entry.clip.model.as_deref(), &entry.clip.clip, &skeleton) {
+                Ok(clip) => {
+                    if let Some(gap) = clip.gap() {
+                        problems.push(format!("{at}: it plays in a loop, but {gap}"));
+                    }
+                    holds.push((with.clone(), clip));
+                }
+                Err(problem) => problems.push(format!("{at}: {problem}")),
+            }
+        }
+        let Some(idle) = filled.get(&BodySlot::Idle).cloned() else {
+            return (None, problems);
+        };
+        let body = BodySlot::ALL.map(|slot| {
+            slot.nearest(|slot| filled.contains_key(&slot))
+                .and_then(|slot| filled.get(&slot))
+                .unwrap_or(&idle)
+                .clone()
+        });
+        let clips = Self {
+            skeleton,
+            body: body.into(),
+            idle,
+            swings,
+            holds,
+        };
+        (Some(clips), problems)
+    }
+
+    /// The bones the clips move, in the order of a pose's.
+    pub fn bones(&self) -> impl Iterator<Item = &str> {
+        self.skeleton.names()
+    }
+
+    pub fn of(&self, slot: BodySlot) -> &SlotClip {
+        self.body.get(slot as usize).unwrap_or(&self.idle)
+    }
+
+    /// The place, for [`Self::swing`], of the clip that does `does` with `item` (`None`: a hand): the
+    /// most precise one that fits. Without any to use it, an item strikes as it mines.
+    pub fn swing_with(&self, does: Does, item: Option<&ItemType>) -> Option<usize> {
+        let best = |wanted: Does| {
+            let fitting = self.swings.iter().enumerate();
+            fitting
+                .filter(|(_, (does, ..))| *does == wanted)
+                .filter_map(|(place, (_, with, _))| Some((precision(with, item)?, place)))
+                .max()
+                .map(|(_, place)| place)
+        };
+        best(does).or_else(|| best(Does::Mine))
+    }
+
+    pub fn swing(&self, place: usize) -> Option<&SwingClip> {
+        self.swings.get(place).map(|(.., swing)| swing)
+    }
+
+    /// The place, for [`Self::hold`], of the clip `item` is carried with.
+    pub fn hold_with(&self, item: &ItemType) -> Option<usize> {
+        let fitting = self.holds.iter().enumerate();
+        fitting
+            .filter_map(|(place, (with, _))| Some((precision(with, Some(item))?, place)))
+            .max()
+            .map(|(_, place)| place)
+    }
+
+    pub fn hold(&self, place: usize) -> Option<&Clip> {
+        self.holds.get(place).map(|(_, clip)| clip)
+    }
+}
+
+/// Whether the clip of `slot` starts again at its end; the others play once.
+pub fn loops(slot: BodySlot) -> bool {
+    !matches!(slot, BodySlot::JumpStart | BodySlot::Land)
+}
+
+#[cfg(test)]
+mod tests;

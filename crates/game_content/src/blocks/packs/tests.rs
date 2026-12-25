@@ -27,6 +27,7 @@ fn source<'a>(
         tag_files: &[],
         item_files: &[],
         body_files: &[],
+        screen_files: &[],
     }
 }
 
@@ -62,8 +63,18 @@ fn the_engine_pack_holds_only_air_and_the_game_comes_beside_it() {
     // Air makes no item.
     assert!(engine.items.is_empty());
     assert_eq!(
-        content_hash(&engine.registry, &engine.items, &engine.bodies),
-        content_hash(&alone, &Default::default(), &Default::default())
+        content_hash(
+            &engine.registry,
+            &engine.items,
+            &engine.bodies,
+            &engine.screens
+        ),
+        content_hash(
+            &alone,
+            &Default::default(),
+            &Default::default(),
+            &Default::default()
+        )
     );
     let names: Vec<&str> = engine.registry.iter().map(|(_, name, _, _)| name).collect();
     assert_eq!(names, [AIR_NAME]);
@@ -131,7 +142,13 @@ fn a_small_pack_of_plants_names_its_grounds() {
         source("content/plants", &plants, files),
     ])
     .unwrap();
-    crate::build_snapshot(&loaded.registry, &loaded.items, &loaded.bodies).unwrap();
+    crate::build_snapshot(
+        &loaded.registry,
+        &loaded.items,
+        &loaded.bodies,
+        &loaded.screens,
+    )
+    .unwrap();
     let id = |name: &str| loaded.registry.id_of(name).unwrap();
     assert!(
         loaded

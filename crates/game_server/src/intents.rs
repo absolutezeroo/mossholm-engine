@@ -16,6 +16,8 @@ use crate::edit::{
     EditLimiter, EditLimits, HeldEdit, HeldEdits, HeldRequest, MAX_EDIT_REQUESTS_PER_FRAME,
 };
 use crate::far::TileStream;
+use crate::gaze::SaidHand;
+use crate::inventory::{UiRequest, UiRequests};
 use crate::session::{Joining, LinkIdentity, LinkPhase, PreGameViolations, Sessions};
 use crate::streaming::ChunkStream;
 
@@ -96,6 +98,7 @@ pub(crate) fn read_intents(
     intent_limits: Res<'_, IntentLimits>,
     mut frame_commands: ResMut<'_, FrameCommands>,
     mut command_limiters: Query<'_, '_, &mut CommandLimiter>,
+    (mut ui_requests, mut hands): (Query<'_, '_, &mut UiRequests>, Query<'_, '_, &mut SaidHand>),
 ) {
     let max_requests = limits
         .max_requests_per_frame
@@ -106,6 +109,17 @@ pub(crate) fn read_intents(
         }
         let (mut requests, mut acks, mut tile_acks, mut command_lines) =
             (0_usize, 0_usize, 0_usize, 0_usize);
+        // Queued on the link's own player for `inventory::requests`: constant work per message,
+        // a bounded queue.
+        let mut queue_ui = |request: UiRequest| {
+            let player = sessions.player_of_link(link, identity, |entity| {
+                owners.get(entity).ok().map(|owner| owner.owner)
+            });
+            match player.and_then(|player| ui_requests.get_mut(player).ok()) {
+                Some(mut queue) => queue.push(request),
+                None => debug!(?link, "an inventory request without a player ignored"),
+            }
+        };
         let mut messages = receiver.receive();
         for message in messages.by_ref().take(intent_limits.max_per_frame) {
             match message {
@@ -130,6 +144,14 @@ pub(crate) fn read_intents(
                 ClientIntent::Mine { tick, block, item } => {
                     let tick = game_sim::Tick(tick);
                     let request = HeldRequest::Mine { block, item };
+                    if !held.push(HeldEdit { tick, request }) {
+                        limiter.dropped = limiter.dropped.saturating_add(1);
+                    }
+                }
+                // In order with them too, outside the cap for the same reason.
+                ClientIntent::StopMining { tick } => {
+                    let tick = game_sim::Tick(tick);
+                    let request = HeldRequest::StopMining;
                     if !held.push(HeldEdit { tick, request }) {
                         limiter.dropped = limiter.dropped.saturating_add(1);
                     }
@@ -201,6 +223,25 @@ pub(crate) fn read_intents(
                         // A link with a limiter has its player (both come with the spawn).
                         None => debug!(?link, "a look without a player ignored"),
                     }
+                }
+                ClientIntent::Slot(action) => queue_ui(UiRequest::Slot(action)),
+                ClientIntent::OpenInventory => queue_ui(UiRequest::OpenInventory),
+                ClientIntent::ScreenAction { session, action } => {
+                    queue_ui(UiRequest::ScreenAction { session, action });
+                }
+                // Constant work: it takes the place of the last one, on the link's own player.
+                // `gaze::show_hands` reads it at the player's turn.
+                ClientIntent::Hold { item } => {
+                    let player = sessions.player_of_link(link, identity, |entity| {
+                        owners.get(entity).ok().map(|owner| owner.owner)
+                    });
+                    match player.and_then(|player| hands.get_mut(player).ok()) {
+                        Some(mut hand) => hand.0 = item,
+                        None => debug!(?link, "a hand without a player ignored"),
+                    }
+                }
+                ClientIntent::CloseScreen { session } => {
+                    queue_ui(UiRequest::CloseScreen { session });
                 }
                 // Queued for `commands::dispatch_commands` (rate limit, parse, run, reply);
                 // past the per-frame cap, dropped unanswered and counted.
@@ -283,10 +324,16 @@ pub(crate) fn read_intents_without_player(
                     Some(tiles) => tiles.request(chunks),
                     None => dropped += 1,
                 },
-                // A look comes again: the client sends it when its player appears. No tile is
+                // A look and a hand come again: the client sends them when its player appears. No tile is
                 // in flight before the player exists.
-                ClientIntent::EditRequest { .. }
+                ClientIntent::Slot(_)
+                | ClientIntent::OpenInventory
+                | ClientIntent::ScreenAction { .. }
+                | ClientIntent::CloseScreen { .. }
+                | ClientIntent::EditRequest { .. }
                 | ClientIntent::Mine { .. }
+                | ClientIntent::StopMining { .. }
+                | ClientIntent::Hold { .. }
                 | ClientIntent::ChunkAck { .. }
                 | ClientIntent::Command { .. }
                 | ClientIntent::SetAppearance(_)

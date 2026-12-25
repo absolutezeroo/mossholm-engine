@@ -14,6 +14,7 @@ use bevy::world_serialization::WorldInstanceReady;
 use super::PlayerSkins;
 use super::animation::{Animator, ClipBone, Joint, MID};
 use super::assets::CharacterKit;
+use super::looks::LookSlot;
 use super::skin_material::SkinMaterial;
 
 /// An entity drawn as a character; its `Transform` is at the feet. Inserted by
@@ -23,7 +24,7 @@ pub struct Character;
 
 /// The character already has its model child.
 #[derive(Component)]
-struct HasModel;
+pub(super) struct HasModel;
 
 /// The child of a [`Character`] holding the skeleton instance, turned to face the movement.
 #[derive(Component)]
@@ -32,16 +33,7 @@ pub struct CharacterModel;
 /// The skeleton's nodes (bones, secondary bones, attach points) by name, on the
 /// [`CharacterModel`]: where parts, springs and held items attach.
 #[derive(Component, Debug)]
-pub struct CharacterBones(
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "read by the hair spring and held items, next steps"
-        )
-    )]
-    pub BTreeMap<String, Entity>,
-);
+pub struct CharacterBones(pub BTreeMap<String, Entity>);
 
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(
@@ -50,6 +42,25 @@ pub(super) fn plugin(app: &mut App) {
             .run_if(resource_exists::<CharacterKit>)
             .in_set(crate::schedule::ClientSet::Scene),
     );
+}
+
+/// What a pack's model may bring besides its shapes: a camera in it would draw to the window, and
+/// be taken for the player's.
+pub(super) type NotShapes = (Camera3d, Camera, PointLight, SpotLight, DirectionalLight);
+
+/// What was built from the character before goes, with the look row it wore: each player is built
+/// again once the new kit is there.
+pub(super) fn drop_models(
+    mut commands: Commands<'_, '_>,
+    characters: Query<'_, '_, Entity, (With<Character>, With<HasModel>)>,
+    models: Query<'_, '_, Entity, With<CharacterModel>>,
+) {
+    for character in &characters {
+        commands.entity(character).remove::<(HasModel, LookSlot)>();
+    }
+    for model in &models {
+        commands.entity(model).despawn();
+    }
 }
 
 /// Waits for the kit (the body glb loaded and the skin material built).
@@ -100,7 +111,8 @@ fn assemble(
         // every frame, for clips it does not play.
         commands
             .entity(entity)
-            .remove::<(AnimationPlayer, AnimationTargetId, AnimatedBy)>();
+            .remove::<(AnimationPlayer, AnimationTargetId, AnimatedBy)>()
+            .remove::<NotShapes>();
         if let Ok(name) = names.get(entity)
             && is_node(name.as_str())
         {
@@ -139,8 +151,9 @@ fn assemble(
 mod tests {
     use bevy::asset::uuid::Uuid;
     use bevy::platform::collections::HashSet;
+    use game_content::BodySlot;
 
-    use super::super::animation::{Anim, shipped_clips};
+    use super::super::animation::shipped_clips;
     use super::*;
     use crate::content::{default_content_dir, load_player_characters};
 
@@ -224,7 +237,10 @@ mod tests {
             let moved = world.get::<ClipBone>(*entity).is_some();
             assert_eq!(moved, ["root", "body", "head"].contains(name), "{name}");
         }
-        assert_eq!(world.get::<Animator>(model).unwrap().current(), Anim::Idle);
+        assert_eq!(
+            world.get::<Animator>(model).unwrap().current(),
+            BodySlot::Idle
+        );
     }
 
     /// Every player's meshes end up on the one skin material: the number of materials does not

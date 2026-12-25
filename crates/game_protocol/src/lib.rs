@@ -16,6 +16,7 @@ mod item;
 mod lan;
 mod player;
 mod pre_game;
+mod ui;
 mod world;
 
 pub use appearance::{
@@ -27,6 +28,8 @@ pub use command::{
     MAX_ARG_NAME_BYTES, MAX_COMMAND_LINE_BYTES, MAX_COMMAND_NAME_BYTES, MAX_COMMAND_NAMES_PER_PART,
     MAX_REPLY_ARG_BYTES, MAX_REPLY_ARGS, MAX_REPLY_KEY_BYTES, ReplyText,
 };
+/// What the messages name an item by.
+pub use game_voxel::ItemTypeId;
 // The replies in English, for both consoles.
 pub use command::text::{MarkedLine, failure_text, printable, reply_text};
 pub use edit::{ClientIntent, Edit, EditResult, PlaceAim, VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN};
@@ -49,6 +52,10 @@ pub use pre_game::{
     MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN, PreGameToClient, PreGameToServer, RefusalReason,
     RegistrySnapshot, SnapshotPayload, SnapshotTooLarge, WireContentHash,
 };
+pub use ui::{
+    Container, MAX_SCREEN_VALUE_BYTES, MAX_SLOT_CHANGES, MAX_SPLIT_SLOTS, ScreenValue, Seen,
+    SlotAction, SlotChange, SlotRef, UiToClient, WireStack,
+};
 pub use world::{
     BlockPush, ChangedCell, ChunkPayload, EncodedChunk, FallenColumn, MAX_CHANGED_CELLS,
     MAX_CHUNK_PAYLOAD_LEN, MAX_FALLEN_CELLS, MAX_FALLEN_COLUMNS, MAX_PUSHED_CELLS, PayloadTooLarge,
@@ -58,4 +65,4 @@ pub use world::{
 /// Protocol version exchanged during the handshake. Any wire format change (adding, removing
 /// or reordering a variant or field) increments this value and adds an entry to
 /// `PROTOCOL_CHANGELOG.md`. Checked by `cargo xtask protocol-check`.
-pub const PROTOCOL_VERSION: u32 = 21;
+pub const PROTOCOL_VERSION: u32 = 26;

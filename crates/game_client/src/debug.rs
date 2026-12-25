@@ -46,6 +46,8 @@ pub enum DebugAction {
     ScreenPreview,
     /// The packs' language files read again (`crate::texts`).
     Languages,
+    /// The player characters, their models and their clips read again (`crate::character`).
+    Characters,
 }
 
 impl DebugAction {
@@ -64,6 +66,7 @@ impl DebugAction {
             Self::ServerGraph => "server tick graph (single player)",
             Self::ScreenPreview => "preview the packs' screens",
             Self::Languages => "read the language files again",
+            Self::Characters => "read the characters and their animations again",
         }
     }
 }
@@ -164,6 +167,7 @@ impl Default for DebugSettings {
                 (KeyCode::KeyN, DebugAction::ViewNearer),
                 (KeyCode::KeyU, DebugAction::ScreenPreview),
                 (KeyCode::KeyL, DebugAction::Languages),
+                (KeyCode::KeyA, DebugAction::Characters),
             ],
             graph_history: 240,
             graph_size: Vec2::new(240.0, 60.0),

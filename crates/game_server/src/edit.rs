@@ -50,7 +50,7 @@ use std::collections::BTreeSet;
 use bevy::prelude::*;
 use game_protocol::WorldToClient;
 use game_sim::{Tick, VoxelWorld};
-use game_voxel::{BlockPos, ChunkPos};
+use game_voxel::{BlockPos, ChunkPos, ItemTypeId};
 
 mod check;
 mod decisions;
@@ -61,6 +61,7 @@ mod outcome;
 mod requests;
 mod settle;
 mod systems;
+pub(crate) use systems::{send_edit_results, settle_edits};
 
 pub(crate) use decisions::EditDecisionSink;
 pub use decisions::{EditDecision, ObservedEdit, publish_edit_decisions};
@@ -169,6 +170,8 @@ pub(crate) struct FrameEdits {
     touched: BTreeSet<ChunkPos>,
     /// `(link, seq, None)` if accepted, `(link, seq, Some(cell))` if rejected.
     acks: Vec<(Entity, u32, Option<BlockPos>)>,
+    /// The tools the granted breaks used, by player, for the item system to wear.
+    tools_used: Vec<(Entity, ItemTypeId)>,
     /// An edit was applied but could not be journaled (its chunk has no cached message): the
     /// saves must stop, the database would no longer match the world.
     unjournaled: bool,
@@ -197,6 +200,8 @@ pub(crate) struct FrameEdits {
     fallen: Fallen,
     /// What the blocks that answer it are told of the records (ADR 0058).
     answered: Answered,
+    /// How strong signals became where they go (ADR 0075), the last of the records.
+    signalled: Signalled,
     /// What the blocks that change with time have to do with the records (ADR 0053).
     aged: Aged,
     /// The columns above which the sky opened or closed, by the chunk that is under it
@@ -245,6 +250,16 @@ impl FrameEdits {
         }
     }
 
+    /// A granted break of `player` was the work of a tool of type `kind`.
+    pub(crate) fn used_tool(&mut self, player: Entity, kind: ItemTypeId) {
+        self.tools_used.push((player, kind));
+    }
+
+    /// The tools used since the last taking.
+    pub(crate) fn take_tools_used(&mut self) -> Vec<(Entity, ItemTypeId)> {
+        std::mem::take(&mut self.tools_used)
+    }
+
     /// The frame's decisions, in order (empty unless traced, [`FrameEdits::open`]).
     pub(crate) fn take_decisions(&mut self) -> Vec<EditDecision> {
         self.decisions
@@ -287,6 +302,7 @@ mod pushes;
 mod responses;
 mod rules;
 mod scheduled;
+mod signals;
 mod spreads;
 mod timed;
 mod updates;
@@ -319,6 +335,11 @@ pub use scheduled::{
     ScheduleLimits, ScheduledChanges,
 };
 
+use signals::Signalled;
+pub use signals::{
+    DEFAULT_SIGNAL_CELLS_PER_TICK, DEFAULT_SIGNAL_NETWORK_MAX_CELLS, MAX_SIGNAL_CELLS_PER_TICK,
+    MAX_SIGNAL_NETWORK_MAX_CELLS, SignalLimits, SignalRules, SignalUpdates,
+};
 pub use spreads::{
     DEFAULT_MAX_SPREADS_PER_CHUNK, DEFAULT_SPREAD_CHANGES_PER_CHUNK_PER_TICK,
     DEFAULT_SPREAD_CHANGES_PER_TICK, DEFAULT_SPREAD_CHECKS_PER_TICK, MAX_SPREAD_CHANGES_PER_TICK,

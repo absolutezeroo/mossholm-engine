@@ -176,8 +176,14 @@ fn main() -> anyhow::Result<()> {
         new_land: new_land.as_ref(),
     };
     let spawn = game_server::generate_world(&config, &mut world, consents)?;
-    game_server::insert_world_registry(&mut app, world.registry, world.items, &world.bodies)
-        .context("building the registry snapshot clients receive")?;
+    game_server::insert_world_registry(
+        &mut app,
+        world.registry,
+        world.items,
+        &world.bodies,
+        world.screens,
+    )
+    .context("building the registry snapshot clients receive")?;
     game_server::follow_content_change(&mut app, &world.report);
     game_server::insert_content_rules(&mut app, world.content_rules);
     app.insert_resource(world.database)

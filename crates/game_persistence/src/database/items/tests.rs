@@ -327,6 +327,39 @@ fn a_slot_holds_one_stack_and_an_id_is_given_once() {
     });
 }
 
+#[test]
+fn a_tool_wears_one_use_at_a_time_from_the_wear_it_has() {
+    let temp = TempDir::new("items-wear");
+    block_on(async {
+        let db = world(&temp).await;
+        let use_from = |wear| ItemOp::Wear {
+            from: stack(1, 0, 1),
+            wear,
+        };
+        commit(&db, of(vec![create(1, ROD, 0, 1)])).await;
+        commit(&db, of(vec![use_from(0), use_from(1)])).await;
+        assert_eq!(wear_of(&db, 1).await, 2);
+        // A wear the database does not have is a divergence: the whole tick fails.
+        let tick = of(vec![use_from(2), use_from(2)]);
+        let twice = try_commit(&db, tick).await;
+        assert!(
+            matches!(twice, Err(DbError::ItemDiverged { .. })),
+            "{twice:?}"
+        );
+        assert_eq!(wear_of(&db, 1).await, 2);
+        assert_eq!(unbalanced(&db).await, Vec::<i64>::new());
+        db.close().await.unwrap();
+    });
+}
+
+async fn wear_of(db: &Database, item: i64) -> i64 {
+    sqlx::query_scalar("SELECT wear FROM item WHERE item_id = ?1")
+        .bind(item)
+        .fetch_one(db.writer())
+        .await
+        .unwrap()
+}
+
 /// An operation no server could mean is refused before anything is written.
 #[test]
 fn a_meaningless_operation_is_an_invalid_batch() {
@@ -363,6 +396,14 @@ fn a_meaningless_operation_is_an_invalid_batch() {
         ItemOp::Add {
             into: stack(1, 0, u16::MAX),
             count: count(1),
+        },
+        ItemOp::Wear {
+            from: stack(1, 0, 2),
+            wear: 0,
+        },
+        ItemOp::Wear {
+            from: stack(1, 0, 1),
+            wear: u16::MAX,
         },
     ];
     for (case, op) in cases.into_iter().enumerate() {

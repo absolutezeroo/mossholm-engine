@@ -122,6 +122,8 @@ The files in `content/mossholm/` (engine pack) and `content/mossholm_survival/` 
 
 **Spreading** (`components/spreads.rs`, ADR 0060, step K17): `spreads(onto, within, up, down, at_least, after, jitter, needs, target_needs, keeps)` (per type, root list only), written on the cover, makes it take the blocks around it. Server data as `timed`: `Spreads::of` reads it into `ServerRules::spreads`, per cover a `SpreadRule`, its `onto` with the tags read. `Covers`, built once over every pack, knows what each takes: a tag's members no cover takes are left out (`never_taken`: air, a fluid, a block of several cells, `half_cell`, `branching`, `collapse`), one named alone is refused. Refused too: the block itself, covers that take each other round (`Turned::leads`), more than `MAX_COVERS` (8) for one block, a reach past `MAX_NEAR` (4) on an axis, of no cell or of more than `MAX_NEAR_CELLS` (512), a time under a second or over a day, `occupied` and `chance`, and more than `MAX_SPREAD_READS` (4,096) cells read to judge one, `needs` counting once for each cell in reach and the sides of a `beside` counted (`SpreadRule::reads`, what the server charges too). The sides of `needs` are the cover's, those of `target_needs` the world's. Tests: `components/spreads/tests.rs`.
 
+**Signals** (`components/signal.rs`, ADR 0075): `signal(gives, carries, reads)` (per type, root list only). Server data as `spreads`: `Signals::of` reads it into `ServerRules::signals`, a `SignalRule` per type whose lists are in state index order: the states that give, the strength each shows and the state it is with each other one, the state a reader becomes (`responds`' `next_states`). What it writes is declared in `properties` and written by nothing else (`owned_problems`): an `int(0, 15)` for a carrier, a `bool` for a reader. A permutation on a carrier's strength sets its light alone: a line changes in many cells at once, after the tick's other changes. A wire is a `connected` block that `collides: false`. Tests: `components/signal/tests.rs`.
+
 **Swing** (ADR 0041, `components/connects.rs` `type_swing`): `swing(property: "open")` (per type, shared) names an enum of three values the file declares (closed, then open toward the front, then toward the back), on a block with `orientable(family: horizontal)`; compiled into `BlockTypeDef::swing` (the property's index), carried by the snapshot and the hash after the full-faces byte; `BlockRegistry::swung(id, actor_in_front)` is the state an interact makes (closed opens away from the actor, open closes), `front_face(id)` the side the block faces. Each mistake an error at the component's line. Tests `blocks/components/tests/pressed.rs` `a_swing_opens_away_from_the_player_and_closes`, `a_swing_is_refused_where_it_cannot_work`.
 
 ### Joins
@@ -184,7 +186,7 @@ The files in `content/mossholm/` (engine pack) and `content/mossholm_survival/` 
 
 ### Content hash
 
-**Content hash** (`src/content_hash.rs`, ADR 0012): `content_hash(&registry, &items)` (version 16 ends the preimage with the item types, ADR 0023; 17 adds each block type's mining and each item's tool), BLAKE3 of `CONTENT_HASH_VERSION` (2 since step B1-5, 3 since the sky cap, 4 since branching, forests stage B2) and the postcard encoding of `(name, flags, colour)` in id order, then the block types (name, properties and values, default, group, the blocks it stands on (`on`, step B3-5a), the declared shape set of each state, each set with its need since B3-5a, its corner variants' shape indexes since B3-6a) and each id's state (type, state index), then the registry's shape tables (shapes as box lists, footprints, sets; step B3-1a, ADR 0034), never the aliases, written by hand so it cannot fail and checked against `postcard` in a test. Any change to what is hashed bumps `CONTENT_HASH_VERSION`. The hashed bytes are `encode_preimage(&registry)`, pinned by `snapshot::tests::the_preimage_layout_is_pinned`.
+**Content hash** (`src/content_hash.rs`, ADR 0012): `content_hash(&registry, &items, &bodies, &screens)` (version 16 ends the preimage with the item types, ADR 0023; 17 adds each block type's mining and each item's tool; 19 ends it with the screens' definitions, ADR 0071), BLAKE3 of `CONTENT_HASH_VERSION` (2 since step B1-5, 3 since the sky cap, 4 since branching, forests stage B2) and the postcard encoding of `(name, flags, colour)` in id order, then the block types (name, properties and values, default, group, the blocks it stands on (`on`, step B3-5a), the declared shape set of each state, each set with its need since B3-5a, its corner variants' shape indexes since B3-6a) and each id's state (type, state index), then the registry's shape tables (shapes as box lists, footprints, sets; step B3-1a, ADR 0034), never the aliases, written by hand so it cannot fail and checked against `postcard` in a test. Any change to what is hashed bumps `CONTENT_HASH_VERSION`. The hashed bytes are `encode_preimage(&registry, &items, &bodies, &screens)`, pinned by `snapshot::tests::the_preimage_layout_is_pinned`.
 
 ### Registry snapshot
 
@@ -275,16 +277,34 @@ Each value and each key is written by one file (`Written::claim`, by path: `sea_
 - `env_override` errors never echo the value. Secrets do not go through these helpers (ADR 0020: dedicated variables, `secrecy` type).
 - Each type's `template()` (built with `Template`) has a test that the generated file parses back to the defaults with every field present.
 
+## Animations
+
+`load_animations` reads each pack's `assets/animations/` (ADR 0074) for the player characters
+given by the caller, packs in dependency order: an entry of a pack takes the place of one of a
+pack it depends on, whole, and is refused over any other. Every error is collected, each with its file and
+slot. Models are only named: the caller checks that they are there (`CharacterAnimations::models`)
+and reads the clips. An item or a class that no loaded item is (`about_nothing`) is an error of the content
+report and a warning of a client in a world without that pack. `CharacterAnimations::report` says what
+fills each slot and over what. Looks only: in neither the content hash nor the snapshot. Tests:
+`src/animations/tests.rs`.
+
+**Items in the hand** (`src/item_looks.rs`, ADR 0023): `load_item_looks` reads each pack's
+`assets/items/<stem>.ron`, for the pack's own items: a `.glb` model or a square picture, and how the
+hand holds it. `check_item_looks` tells the files of no loaded item, an error of the content report and
+a warning of a client. Looks only, as the animations. Tests: `src/item_looks/tests.rs`.
+
 ## Screens
 
 `load_screens` reads each pack's `screens/` (definitions) and `assets/screens/` (looks), ADR
 0071. A screen's id is `pack:stem`. Caps: the `MAX_SCREEN_*` constants, the file size checked
 before parsing. A look may take textures of its own pack and of the packs it depends on. A
 definition without a look loads; a look without a definition is an error, except when the
-definition is there but is too large or does not parse (one error, not two). Neither file is in the content hash
-or sent: both come with roadmap step I3. A `Text` may set its height (`size`, in look pixels) and its colour
+definition is there but is too large or does not parse (one error, not two). A `Text` may set its height (`size`, in look pixels) and its colour
 (`color`, hex). An `Image` and a textured `Button` set a width and a height (`Px` for a fill);
 `slice` nine-slices an element's textures and needs one. Textures are at most
-`MAX_SCREEN_TEXTURE_SIDE` a side, checked by who reads them. Run by `cargo xtask content-report`
-and by the client's development preview (`game_client` `DESIGN.md`, Mod screens); neither the
-server nor a session loads screens yet. Tests: `src/screens/tests.rs`.
+`MAX_SCREEN_TEXTURE_SIDE` a side, checked by who reads them. The definitions are part of the content
+(`LoadedPacks::screens`, `ScreenDefs` in name order, at most `MAX_SCREENS`): hashed, sent in
+the registry snapshot, and a screen's number is its place among them. A pack may name its
+`inventory_screen` in its manifest; it must be one of its definitions. Looks are each side's
+own files until they are sent (roadmap C5). Run by `cargo xtask content-report`, by the server
+at start-up and by the client (`game_client` `DESIGN.md`, Mod screens). Tests: `src/screens/tests.rs`.

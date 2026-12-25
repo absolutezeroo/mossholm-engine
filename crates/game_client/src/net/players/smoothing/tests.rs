@@ -308,3 +308,110 @@ fn positions_far_from_the_origin_do_not_overflow() {
     );
     assert!(distance(corner(i32::MIN), corner(i32::MAX)).is_finite());
 }
+
+fn mining(since: u32, needed: u16, broken: u8) -> PlayerAction {
+    PlayerAction {
+        act: Act::Mining { since, needed },
+        broken,
+        used: 255,
+    }
+}
+
+/// However often looks come and however late they are drawn, the head turns by an even share each
+/// frame, the shorter way round. Failed before for any delay longer than the time between two: half
+/// of each turn came at once.
+#[test]
+fn a_look_turns_evenly_between_two_updates_across_the_back() {
+    for (every, delay) in [(3, 3.0), (3, 6.0), (3, 15.0), (1, 3.0), (2, 3.0)] {
+        // Past 255 at the eighth step.
+        let look = |tick: u32| PlayerGaze {
+            yaw: 200_u8.wrapping_add((tick / every * 8) as u8),
+            pitch: (tick / every) as i8,
+        };
+        let mut player = OtherPlayer::default();
+        let mut last: Option<DrawnGaze> = None;
+        for quarter in 0..4 * 60 {
+            let tick = quarter / 4;
+            player.gazes.hear(tick, look(tick));
+            player.act(f64::from(quarter) / 4.0 - delay, delay);
+            let drawn = player.gaze().unwrap();
+            if let Some(last) = last.filter(|_| quarter > 4 * 20) {
+                let turn = (drawn.yaw - last.yaw + PI).rem_euclid(TAU) - PI;
+                let share = 8.0 / 256.0 * TAU / (4 * every) as f32;
+                assert!(
+                    (turn - share).abs() < 1e-3,
+                    "every {every}, delay {delay}: {turn} at {quarter}"
+                );
+                assert!(drawn.pitch >= last.pitch);
+            }
+            last = Some(drawn);
+        }
+    }
+}
+
+/// A look long the same turns only when the next one comes, not over the seconds between.
+#[test]
+fn a_look_long_the_same_turns_late() {
+    let mut player = OtherPlayer::default();
+    let turned = PlayerGaze { yaw: 64, pitch: 0 };
+    player.gazes.hear(0, PlayerGaze::default());
+    player.gazes.hear(300, turned);
+    let mut yaw = |now| {
+        player.act(now, 3.0);
+        player.gaze().unwrap().yaw
+    };
+    assert_eq!(yaw(297.0), 0.0);
+    assert!((yaw(298.5) - FRAC_PI_2 / 2.0).abs() < 1e-5);
+    assert_eq!(yaw(300.0), FRAC_PI_2);
+}
+
+/// What it does changes at its own tick, as the block does; a block that went before the first
+/// state drawn, or during a cut, is one swing at most.
+#[test]
+fn an_action_is_drawn_at_its_tick_and_ends_past_its_time() {
+    let mut player = OtherPlayer::default();
+    player.actions.hear(100, mining(100, 20, 7));
+    player.act(97.0, 3.0);
+    assert!(!player.broke(), "gone before anything was drawn");
+    assert_eq!(player.mining().unwrap().elapsed, 0.0);
+    player.act(110.5, 3.0);
+    let half_way = DrawnMining {
+        start: 100,
+        elapsed: 10.5,
+        needed: 20,
+    };
+    assert_eq!(player.mining(), Some(half_way));
+
+    let gone = PlayerAction {
+        act: Act::Nothing,
+        broken: 9,
+        used: 0,
+    };
+    player.actions.hear(120, gone);
+    player.act(119.0, 3.0);
+    assert!(player.mining().is_some() && !player.broke() && !player.used());
+    player.act(120.0, 3.0);
+    assert!(player.mining().is_none() && player.broke() && player.used());
+    player.act(121.0, 3.0);
+    assert!(!player.broke() && !player.used(), "once");
+
+    player.actions.hear(130, mining(130, 20, 9));
+    let end = 150.0 + f64::from(Act::MINING_KEPT_TICKS);
+    player.act(end, 3.0);
+    assert!(player.mining().is_some());
+    player.act(end + 0.5, 3.0);
+    assert_eq!(player.mining(), None);
+}
+
+#[test]
+fn the_changes_kept_are_in_order_and_bounded() {
+    let mut changes = Changes::default();
+    for (tick, value) in [(5, 1), (4, 2), (6, 1), (7, 3), (7, 4)] {
+        changes.hear(tick, value);
+    }
+    assert_eq!(changes.0, [(5, 1), (7, 4)]);
+    for tick in 10..10_000 {
+        changes.hear(tick, tick);
+    }
+    assert_eq!(changes.0.len(), MAX_HEARD);
+}

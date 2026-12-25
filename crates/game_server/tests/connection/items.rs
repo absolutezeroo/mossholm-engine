@@ -1,12 +1,20 @@
 //! Items: given by command, saved with the tick that gave them, there again after the
 //! server restarts.
 
+use std::collections::BTreeMap;
+
+use game_net::IntentChannel;
 use game_persistence::{DbSettings, WorldDb};
-use game_protocol::{CommandOutcome, ReplyText};
+use game_protocol::{ClientIntent, CommandOutcome, Container, ReplyText, UiToClient};
 use game_server::{ChunkSaves, Inventory};
+use game_sim::{Items, Tick};
+use game_voxel::{BlockId, BlockPos};
+use lightyear::prelude::MessageSender;
 
 use crate::commands::{command_replies, send_command};
-use crate::support::{Net, NetOptions, TempDir, leave, session_player};
+use crate::support::{
+    Net, NetOptions, Received, TempDir, leave, send_break, server_block, session_player,
+};
 
 /// Every stack of the one player online, as `(slot, type, quantity)`, and their ids.
 fn stacks(net: &mut Net) -> (Vec<(u16, String, u16)>, Vec<u64>) {
@@ -25,9 +33,50 @@ fn stacks(net: &mut Net) -> (Vec<(u16, String, u16)>, Vec<u64>) {
     (held, ids)
 }
 
+/// What the client's copy of its inventory holds, as the UI channel's messages say: the first
+/// one empties it (and any sent whole again), each one sets or empties slots.
+/// `(slot, id, quantity)`.
+pub(crate) fn told(net: &Net) -> Vec<(u16, u64, u16)> {
+    let received = &net.client.world().resource::<Received>().ui;
+    let mut held = BTreeMap::new();
+    for (index, message) in received.iter().enumerate() {
+        let UiToClient::Slots {
+            container: Container::Player,
+            clear,
+            changes,
+            ..
+        } = message
+        else {
+            continue;
+        };
+        assert!(index > 0 || *clear, "the first empties: {received:?}");
+        if *clear {
+            held.clear();
+        }
+        for change in changes.as_slice() {
+            match change.stack {
+                Some(stack) => held.insert(change.slot, (stack.item.get(), stack.count.get())),
+                None => held.remove(&change.slot),
+            };
+        }
+    }
+    held.into_iter()
+        .map(|(slot, (item, count))| (slot, item, count))
+        .collect()
+}
+
+/// The server's inventory as [`told`] gives the client's.
+pub(crate) fn held_by_server(net: &mut Net) -> Vec<(u16, u64, u16)> {
+    let (held, ids) = stacks(net);
+    held.iter()
+        .zip(ids)
+        .map(|((slot, _, count), id)| (*slot, id, *count))
+        .collect()
+}
+
 /// Runs a server on the file at `path` as its host, in a world that allows cheats, does `play`
 /// once the player is saved, lets it leave, waits for its saves and closes the database.
-fn run(path: &std::path::Path, play: &mut dyn FnMut(&mut Net)) {
+pub(crate) fn run(path: &std::path::Path, play: &mut dyn FnMut(&mut Net)) {
     let db = WorldDb::open(path, DbSettings::default()).unwrap();
     let options = NetOptions {
         host_link: true,
@@ -57,7 +106,7 @@ fn run(path: &std::path::Path, play: &mut dyn FnMut(&mut Net)) {
 }
 
 /// Sends `line` and returns its answer.
-fn command(net: &mut Net, request: u32, line: &str) -> CommandOutcome {
+pub(crate) fn command(net: &mut Net, request: u32, line: &str) -> CommandOutcome {
     let before = command_replies(net).len();
     send_command(net, request, line);
     net.step_until(|net| command_replies(net).len() > before);
@@ -96,10 +145,72 @@ fn a_player_keeps_what_it_was_given_across_restarts() {
         let (held, given_ids) = stacks(net);
         assert_eq!(held, expected);
         ids = given_ids;
+        // The client was told the same, as it happened.
+        let server = held_by_server(net);
+        net.step_until(|net| told(net) == server);
     });
     run(&path, &mut |net| {
         let (held, stored_ids) = stacks(net);
         assert_eq!(held, expected);
         assert_eq!(stored_ids, ids);
+        // On joining, the whole inventory.
+        let server = held_by_server(net);
+        net.step_until(|net| told(net) == server);
     });
+}
+
+/// The uses taken from each stack of the one player online, as the server holds it.
+fn worn(net: &mut Net) -> Vec<u16> {
+    let world = net.server.world_mut();
+    let mut inventories = world.query::<&Inventory>();
+    inventories
+        .iter(world)
+        .flat_map(|inventory| inventory.iter().map(|(_, stack)| stack.wear))
+        .collect()
+}
+
+/// The wear the client was last told of the stack in `slot`.
+fn told_wear(net: &Net, slot: u16) -> Option<u16> {
+    let received = &net.client.world().resource::<Received>().ui;
+    received
+        .iter()
+        .rev()
+        .find_map(|message| {
+            let UiToClient::Slots { changes, .. } = message else {
+                return None;
+            };
+            let change = changes
+                .as_slice()
+                .iter()
+                .find(|change| change.slot == slot)?;
+            Some(change.stack.map(|stack| stack.wear))
+        })
+        .flatten()
+}
+
+/// Through the edit, the item system, the tick's transaction and the client: the tool a block
+/// was mined with loses a use, and still has lost it after a restart.
+#[test]
+fn a_mined_block_wears_the_tool_it_was_mined_with() {
+    const PICK: &str = "mossholm_survival:wooden_pickaxe";
+    let temp = TempDir::new("tool-wear");
+    let path = temp.path().join("world.sqlite");
+    run(&path, &mut |net| {
+        assert_eq!(command(net, 1, "give wooden_pickaxe 1"), given(PICK, "1"));
+        let item = net.server.world().resource::<Items>().id_of(PICK);
+        let (_, feet) = net.server_players()[0];
+        let below = feet.0.block();
+        let block = BlockPos::new(below.x, below.y - 1, below.z);
+        let tick = net.client.world().resource::<Tick>().0;
+        net.client
+            .world_mut()
+            .get_mut::<MessageSender<ClientIntent>>(net.client_entity)
+            .unwrap()
+            .send::<IntentChannel>(ClientIntent::Mine { tick, block, item });
+        send_break(net, 0, block);
+        net.step_until(|net| server_block(net, block) == Some(BlockId::AIR));
+        net.step_until(|net| told_wear(net, 0) == Some(1));
+        assert_eq!(worn(net), [1]);
+    });
+    run(&path, &mut |net| assert_eq!(worn(net), [1]));
 }

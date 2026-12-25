@@ -37,8 +37,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use game_content::{
-    ContentError, ContentReport, LanguageSource, LoadError, LoadedPacks, PackChoice, PackLanguage,
-    Screen, ScreenPack, compare_reports, render_changes,
+    AnimationPack, ContentError, ContentReport, ItemDrawn, ItemLookPack, LanguageSource, LoadError,
+    LoadedPacks, PackChoice, PackLanguage, Screen, ScreenPack, compare_reports, render_changes,
 };
 
 #[path = "support/pack_files.rs"]
@@ -51,7 +51,7 @@ use pack_files::{
 const USAGE: &str = "\
 content_report: the content report of a game and of the packs made for it (ids, preimage bytes, longest keys, texture
 layers, per block type and state), what changed since an earlier report, and the server's
-start-up checks (appearances, worldgen.ron, the player character, the screens, the registry snapshot,
+start-up checks (appearances, worldgen.ron, the player character and what it plays, its items in the hand, the screens, the registry snapshot,
 the packs' options and languages), then warnings: the components that do nothing on their block, the
 families whose blocks are not written, and what the language files miss or hold for nothing.
 
@@ -137,6 +137,14 @@ fn run() -> Result<bool, String> {
             result: check_character(&content, &loaded),
         },
         Check {
+            name: "animations",
+            result: check_animations(&packs, &loaded),
+        },
+        Check {
+            name: "items in the hand",
+            result: check_items_in_hand(&packs, &loaded),
+        },
+        Check {
             name: "screens",
             result: screens
                 .as_ref()
@@ -162,15 +170,20 @@ fn run() -> Result<bool, String> {
         // The start-up encoder, checked as a client would check its bytes.
         Check {
             name: "snapshot",
-            result: game_content::build_snapshot(&loaded.registry, &loaded.items, &loaded.bodies)
-                .map(|built| {
-                    format!(
-                        "ok, {} bytes, {} compressed",
-                        built.preimage_len,
-                        built.compressed.len()
-                    )
-                })
-                .map_err(|e| format!("the registry snapshot does not build: {e}")),
+            result: game_content::build_snapshot(
+                &loaded.registry,
+                &loaded.items,
+                &loaded.bodies,
+                &loaded.screens,
+            )
+            .map(|built| {
+                format!(
+                    "ok, {} bytes, {} compressed",
+                    built.preimage_len,
+                    built.compressed.len()
+                )
+            })
+            .map_err(|e| format!("the registry snapshot does not build: {e}")),
         },
     ];
     // A failed appearance check leaves the layers out: `texture layers: not checked`.
@@ -307,6 +320,89 @@ fn check_character(content: &Path, loaded: &LoadedPacks) -> Result<String, Strin
         Err(e @ LoadError::Character { .. }) => Err(e.to_string()),
         Err(e) => Err(format!("{shown}: {e}")),
     }
+}
+
+/// What each character plays (ADR 0074), slot by slot, from which file and over which ones.
+fn check_animations(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
+    let mut files = Vec::with_capacity(packs.len());
+    let mut characters = BTreeSet::new();
+    for pack in packs {
+        let dir = pack.path.join("assets/animations");
+        let manifest = loaded
+            .manifest(&pack.id)
+            .ok_or_else(|| format!("pack `{}` is not loaded", pack.id))?;
+        if let Some(name) = &manifest.player_character {
+            characters.insert(format!("{}:{name}", pack.id));
+        }
+        let read = if dir.is_dir() {
+            read_folder(&dir)?
+        } else {
+            Vec::new()
+        };
+        files.push((manifest, read));
+    }
+    let sources: Vec<_> = packs
+        .iter()
+        .zip(&files)
+        .map(|(pack, (manifest, files))| AnimationPack {
+            dir: &pack.dir,
+            manifest,
+            files,
+        })
+        .collect();
+    let animations =
+        game_content::load_animations(&sources, &characters).map_err(|e| e.to_string())?;
+    let mut said = "ok".to_owned();
+    for (character, animations) in &animations {
+        if let [line, ..] = animations.about_nothing(&loaded.items).as_slice() {
+            return Err(line.clone());
+        }
+        for line in animations.report() {
+            said.push_str(&format!("\n    {character}: {line}"));
+        }
+    }
+    Ok(said)
+}
+
+/// What the packs' items look like in the hand (ADR 0023), and which have no look. The client reads
+/// the models and pictures themselves.
+fn check_items_in_hand(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
+    let mut files = Vec::with_capacity(packs.len());
+    for pack in packs {
+        let dir = pack.path.join("assets/items");
+        let manifest = loaded
+            .manifest(&pack.id)
+            .ok_or_else(|| format!("pack `{}` is not loaded", pack.id))?;
+        let read = if dir.is_dir() {
+            read_folder(&dir)?
+        } else {
+            Vec::new()
+        };
+        files.push((pack, manifest, read));
+    }
+    let sources: Vec<_> = files
+        .iter()
+        .map(|(pack, manifest, files)| ItemLookPack {
+            dir: &pack.dir,
+            manifest,
+            files,
+        })
+        .collect();
+    let looks = game_content::load_item_looks(&sources).map_err(|e| e.to_string())?;
+    for (name, look) in &looks {
+        if let ItemDrawn::Model(path) | ItemDrawn::Picture(path) = &look.drawn {
+            // Beside the folder of any pack: the content folder.
+            let folder = packs.iter().find_map(|pack| pack.path.parent());
+            if !folder.is_some_and(|folder| folder.join(path).is_file()) {
+                return Err(format!("{}: `{name}`: no file {path}", look.file));
+            }
+        }
+    }
+    let mut said = format!("ok, {} looks", looks.len());
+    for line in game_content::check_item_looks(&looks, &loaded.items) {
+        said.push_str(&format!("\n    {}", line?));
+    }
+    Ok(said)
 }
 
 /// Every pack's screens (ADR 0071) by id: definitions, looks and the textures they name.

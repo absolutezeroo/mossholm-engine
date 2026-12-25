@@ -1,0 +1,400 @@
+//! Wire format tests of inventories and screens (protocol v22, ADR 0025 and 0071): the client's
+//! `ClientIntent::Slot`, `OpenInventory`, `ScreenAction` and `CloseScreen`, and the server's
+//! `UiToClient`. Round trip, golden bytes, maximum size, rejection.
+
+#[path = "support/wire.rs"]
+mod wire;
+
+use std::num::NonZeroU16;
+
+use game_protocol::{
+    BoundedList, BoundedText, ClientIntent, Container, ItemId, MAX_SCREEN_VALUE_BYTES,
+    MAX_SLOT_CHANGES, MAX_SPLIT_SLOTS, ScreenValue, Seen, SlotAction, SlotChange, SlotRef,
+    UiToClient, WireStack,
+};
+use game_voxel::ItemTypeId;
+use proptest::prelude::*;
+use wire::{encode, hex};
+
+/// Largest `SlotRef`: container variant (1) + session (3) + slot (3).
+const MAX_SLOT_REF_SIZE: usize = 1 + 3 + 3;
+/// Largest `Seen`: its slot + item (10) + count (3) + revision (5).
+const MAX_SEEN_SIZE: usize = MAX_SLOT_REF_SIZE + 10 + 3 + 5;
+/// Largest `ClientIntent::Slot`, a split: variant (1) + action (1) + seen + count of slots (1)
+/// + the slots.
+const MAX_SPLIT_SIZE: usize = 1 + 1 + MAX_SEEN_SIZE + 1 + MAX_SPLIT_SLOTS * MAX_SLOT_REF_SIZE;
+/// Largest `SlotChange`: slot (3) + present (1) + type (3) + item (10) + count (3) + wear (3).
+const MAX_SLOT_CHANGE_SIZE: usize = 3 + 1 + 3 + 10 + 3 + 3;
+/// Largest `UiToClient`, a full `Slots`: variant (1) + container (4) + revision (5) + clear (1)
+/// + count of changes (1) + the changes.
+const MAX_UI_SIZE: usize = 1 + 4 + 5 + 1 + 1 + MAX_SLOT_CHANGES * MAX_SLOT_CHANGE_SIZE;
+
+fn container() -> impl Strategy<Value = Container> {
+    prop_oneof![
+        Just(Container::Player),
+        any::<u16>().prop_map(|session| Container::Screen { session }),
+    ]
+}
+
+fn slot_ref() -> impl Strategy<Value = SlotRef> {
+    (container(), any::<u16>()).prop_map(|(container, slot)| SlotRef { container, slot })
+}
+
+fn item_id() -> impl Strategy<Value = ItemId> {
+    any::<u64>().prop_filter_map("an id is never 0", ItemId::new)
+}
+
+fn count() -> impl Strategy<Value = NonZeroU16> {
+    any::<u16>().prop_filter_map("a count is never 0", NonZeroU16::new)
+}
+
+fn seen() -> impl Strategy<Value = Seen> {
+    (slot_ref(), item_id(), count(), any::<u32>()).prop_map(|(at, item, count, revision)| Seen {
+        at,
+        item,
+        count,
+        revision,
+    })
+}
+
+fn slot_action() -> impl Strategy<Value = SlotAction> {
+    let over = proptest::collection::vec(slot_ref(), 0..=MAX_SPLIT_SLOTS)
+        .prop_filter_map("within the bound", BoundedList::new);
+    prop_oneof![
+        (seen(), slot_ref(), count()).prop_map(|(from, to, count)| SlotAction::Move {
+            from,
+            to,
+            count
+        }),
+        (seen(), over).prop_map(|(from, over)| SlotAction::Split { from, over }),
+        seen().prop_map(|into| SlotAction::Merge { into }),
+        seen().prop_map(|from| SlotAction::QuickMove { from }),
+        (seen(), count()).prop_map(|(from, count)| SlotAction::Drop { from, count }),
+        (seen(), slot_ref()).prop_map(|(from, to)| SlotAction::Swap { from, to }),
+        container().prop_map(|container| SlotAction::Sort { container }),
+        Just(SlotAction::QuickStack),
+        any::<u8>().prop_map(|slot| SlotAction::SelectHotbar { slot }),
+        (any::<u16>(), any::<u8>()).prop_map(|(recipe, times)| SlotAction::Craft { recipe, times }),
+    ]
+}
+
+fn client_intent() -> impl Strategy<Value = ClientIntent> {
+    prop_oneof![
+        slot_action().prop_map(ClientIntent::Slot),
+        Just(ClientIntent::OpenInventory),
+        (any::<u16>(), any::<u8>())
+            .prop_map(|(session, action)| ClientIntent::ScreenAction { session, action }),
+        any::<u16>().prop_map(|session| ClientIntent::CloseScreen { session }),
+    ]
+}
+
+fn wire_stack() -> impl Strategy<Value = WireStack> {
+    (any::<u16>(), item_id(), count(), any::<u16>()).prop_map(|(kind, item, count, wear)| {
+        WireStack {
+            kind: ItemTypeId(kind),
+            item,
+            count,
+            wear,
+        }
+    })
+}
+
+fn screen_value() -> impl Strategy<Value = ScreenValue> {
+    prop_oneof![
+        any::<i32>().prop_map(ScreenValue::Number),
+        any::<bool>().prop_map(ScreenValue::Flag),
+        ".{0,64}".prop_map(|text| ScreenValue::Text(BoundedText::truncated(&text))),
+        proptest::option::of((any::<u16>().prop_map(ItemTypeId), count()))
+            .prop_map(ScreenValue::Item),
+    ]
+}
+
+fn ui_message() -> impl Strategy<Value = UiToClient> {
+    let changes = proptest::collection::vec(
+        (any::<u16>(), proptest::option::of(wire_stack()))
+            .prop_map(|(slot, stack)| SlotChange { slot, stack }),
+        0..=MAX_SLOT_CHANGES,
+    )
+    .prop_filter_map("within the bound", BoundedList::new);
+    prop_oneof![
+        (container(), any::<u32>(), any::<bool>(), changes).prop_map(
+            |(container, revision, clear, changes)| UiToClient::Slots {
+                container,
+                revision,
+                clear,
+                changes,
+            }
+        ),
+        (any::<u16>(), any::<u16>())
+            .prop_map(|(session, screen)| UiToClient::OpenScreen { session, screen }),
+        (any::<u16>(), any::<u8>(), screen_value()).prop_map(|(session, value, now)| {
+            UiToClient::ScreenValue {
+                session,
+                value,
+                now,
+            }
+        }),
+        any::<u16>().prop_map(|session| UiToClient::CloseScreen { session }),
+    ]
+}
+
+proptest! {
+    #[test]
+    fn intent_roundtrip(intent in client_intent()) {
+        let bytes = encode(&intent);
+        prop_assert!(bytes.len() <= MAX_SPLIT_SIZE);
+        prop_assert_eq!(postcard::from_bytes::<ClientIntent>(&bytes).unwrap(), intent);
+    }
+
+    #[test]
+    fn ui_roundtrip(message in ui_message()) {
+        let bytes = encode(&message);
+        prop_assert!(bytes.len() <= MAX_UI_SIZE);
+        prop_assert_eq!(postcard::from_bytes::<UiToClient>(&bytes).unwrap(), message);
+    }
+
+    /// Any input decodes to a value or an error, never a panic.
+    #[test]
+    fn arbitrary_bytes_never_panic(bytes in proptest::collection::vec(any::<u8>(), 0..64)) {
+        let _ = postcard::from_bytes::<ClientIntent>(&bytes);
+        let _ = postcard::from_bytes::<UiToClient>(&bytes);
+    }
+}
+
+/// The widest slot of all.
+const FAR_SLOT: SlotRef = SlotRef {
+    container: Container::Screen { session: u16::MAX },
+    slot: u16::MAX,
+};
+
+#[test]
+fn largest_messages_hit_the_max_size() {
+    let from = Seen {
+        at: FAR_SLOT,
+        item: ItemId::new(u64::MAX).unwrap(),
+        count: NonZeroU16::MAX,
+        revision: u32::MAX,
+    };
+    let split = ClientIntent::Slot(SlotAction::Split {
+        from,
+        over: BoundedList::new(vec![FAR_SLOT; MAX_SPLIT_SLOTS]).unwrap(),
+    });
+    assert_eq!(encode(&split).len(), MAX_SPLIT_SIZE);
+    let change = SlotChange {
+        slot: u16::MAX,
+        stack: Some(WireStack {
+            kind: ItemTypeId(u16::MAX),
+            item: from.item,
+            count: NonZeroU16::MAX,
+            wear: u16::MAX,
+        }),
+    };
+    let slots = UiToClient::Slots {
+        container: Container::Screen { session: u16::MAX },
+        revision: u32::MAX,
+        clear: true,
+        changes: BoundedList::new(vec![change; MAX_SLOT_CHANGES]).unwrap(),
+    };
+    assert_eq!(encode(&slots).len(), MAX_UI_SIZE);
+    let text = UiToClient::ScreenValue {
+        session: u16::MAX,
+        value: u8::MAX,
+        now: ScreenValue::Text(BoundedText::truncated(
+            &"x".repeat(2 * MAX_SCREEN_VALUE_BYTES),
+        )),
+    };
+    assert!(encode(&text).len() <= MAX_UI_SIZE);
+    // Under the 1200-byte fragmentation threshold: one packet each.
+    const { assert!(MAX_SPLIT_SIZE < 1200 && MAX_UI_SIZE < 1200) };
+}
+
+#[test]
+fn invalid_bytes_are_rejected() {
+    // A merge into slot 0 of the player, item 42, 5 of it, revision 1: the valid form.
+    assert!(postcard::from_bytes::<ClientIntent>(&[8, 2, 0, 0, 42, 5, 1]).is_ok());
+    // Item 0 does not exist.
+    assert!(postcard::from_bytes::<ClientIntent>(&[8, 2, 0, 0, 0, 5, 1]).is_err());
+    // A count of 0.
+    assert!(postcard::from_bytes::<ClientIntent>(&[8, 2, 0, 0, 42, 0, 1]).is_err());
+    // A throw of 0.
+    assert!(postcard::from_bytes::<ClientIntent>(&[8, 4, 0, 0, 42, 5, 1, 0]).is_err());
+    // Container variant 2 and slot action 10 do not exist.
+    assert!(postcard::from_bytes::<ClientIntent>(&[8, 6, 2]).is_err());
+    assert!(postcard::from_bytes::<ClientIntent>(&[8, 10, 0, 0]).is_err());
+    // UiToClient variant 4 and ScreenValue variant 4 do not exist.
+    assert!(postcard::from_bytes::<UiToClient>(&[4, 0]).is_err());
+    assert!(postcard::from_bytes::<UiToClient>(&[2, 1, 0, 4, 0]).is_err());
+    // A split over one slot more than allowed, every slot whole.
+    let mut split = vec![8, 1, 0, 0, 42, 5, 1, 65];
+    split.extend([0, 0].repeat(MAX_SPLIT_SLOTS + 1));
+    assert!(postcard::from_bytes::<ClientIntent>(&split).is_err());
+    // One slot change more than allowed, every change whole.
+    let mut slots = vec![0, 0, 1, 1, 49];
+    slots.extend([0, 0].repeat(MAX_SLOT_CHANGES + 1));
+    assert!(postcard::from_bytes::<UiToClient>(&slots).is_err());
+    // A text over its bound, its bytes all there.
+    let mut text = vec![2, 1, 0, 2, 0x81, 0x02];
+    text.extend(std::iter::repeat_n(b'x', MAX_SCREEN_VALUE_BYTES + 1));
+    assert!(postcard::from_bytes::<UiToClient>(&text).is_err());
+}
+
+#[test]
+fn golden_wire_format() {
+    let five = NonZeroU16::new(5).unwrap();
+    let one = NonZeroU16::MIN;
+    let player = |slot| SlotRef {
+        container: Container::Player,
+        slot,
+    };
+    let screen = |slot| SlotRef {
+        container: Container::Screen { session: 7 },
+        slot,
+    };
+    let seen = Seen {
+        at: player(0),
+        item: ItemId::new(42).unwrap(),
+        count: five,
+        revision: 1,
+    };
+    let actions = [
+        (
+            "move 2 of the stack to slot 9",
+            SlotAction::Move {
+                from: seen,
+                to: player(9),
+                count: NonZeroU16::new(2).unwrap(),
+            },
+        ),
+        (
+            "split it over slot 1 and slot 2 of screen 7",
+            SlotAction::Split {
+                from: seen,
+                over: BoundedList::new(vec![player(1), screen(2)]).unwrap(),
+            },
+        ),
+        ("merge into it", SlotAction::Merge { into: seen }),
+        ("quick move it", SlotAction::QuickMove { from: seen }),
+        (
+            "throw 1 of it",
+            SlotAction::Drop {
+                from: seen,
+                count: one,
+            },
+        ),
+        (
+            "swap it with slot 0 of screen 7",
+            SlotAction::Swap {
+                from: seen,
+                to: screen(0),
+            },
+        ),
+        (
+            "sort screen 7",
+            SlotAction::Sort {
+                container: Container::Screen { session: 7 },
+            },
+        ),
+        ("quick stack", SlotAction::QuickStack),
+        ("select hotbar slot 3", SlotAction::SelectHotbar { slot: 3 }),
+        (
+            "craft recipe 300 twice",
+            SlotAction::Craft {
+                recipe: 300,
+                times: 2,
+            },
+        ),
+    ];
+    let intents = [
+        ("open my inventory", ClientIntent::OpenInventory),
+        (
+            "action 4 of screen 1",
+            ClientIntent::ScreenAction {
+                session: 1,
+                action: 4,
+            },
+        ),
+        ("close screen 1", ClientIntent::CloseScreen { session: 1 }),
+    ];
+    let value = |value, now| UiToClient::ScreenValue {
+        session: 1,
+        value,
+        now,
+    };
+    let ui = [
+        (
+            "the inventory whole: 5 of type 3 (item 42) in slot 0, slot 1 empty",
+            UiToClient::Slots {
+                container: Container::Player,
+                revision: 1,
+                clear: true,
+                changes: BoundedList::new(vec![
+                    SlotChange {
+                        slot: 0,
+                        stack: Some(WireStack {
+                            kind: ItemTypeId(3),
+                            item: seen.item,
+                            count: five,
+                            wear: 0,
+                        }),
+                    },
+                    SlotChange {
+                        slot: 1,
+                        stack: None,
+                    },
+                ])
+                .unwrap(),
+            },
+        ),
+        (
+            "screen 7's slot 300 changed: 1 of type 200 (item 70000), worn 12",
+            UiToClient::Slots {
+                container: Container::Screen { session: 7 },
+                revision: 300,
+                clear: false,
+                changes: BoundedList::new(vec![SlotChange {
+                    slot: 300,
+                    stack: Some(WireStack {
+                        kind: ItemTypeId(200),
+                        item: ItemId::new(70_000).unwrap(),
+                        count: one,
+                        wear: 12,
+                    }),
+                }])
+                .unwrap(),
+            },
+        ),
+        (
+            "open screen 0 as session 1",
+            UiToClient::OpenScreen {
+                session: 1,
+                screen: 0,
+            },
+        ),
+        ("value 2 is -5", value(2, ScreenValue::Number(-5))),
+        ("value 0 is true", value(0, ScreenValue::Flag(true))),
+        (
+            "value 1 is the text ab",
+            value(1, ScreenValue::Text(BoundedText::truncated("ab"))),
+        ),
+        (
+            "value 3 shows 5 of type 3",
+            value(3, ScreenValue::Item(Some((ItemTypeId(3), five)))),
+        ),
+        ("value 3 shows nothing", value(3, ScreenValue::Item(None))),
+        ("close screen 1", UiToClient::CloseScreen { session: 1 }),
+    ];
+    let mut dump = String::new();
+    for (name, action) in actions {
+        dump += &format!(
+            "ClientIntent {name}: {}\n",
+            hex(&ClientIntent::Slot(action))
+        );
+    }
+    for (name, intent) in intents {
+        dump += &format!("ClientIntent {name}: {}\n", hex(&intent));
+    }
+    for (name, message) in ui {
+        dump += &format!("UiToClient {name}: {}\n", hex(&message));
+    }
+    insta::assert_snapshot!(dump);
+}

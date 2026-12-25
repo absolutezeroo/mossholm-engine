@@ -5,6 +5,35 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v26 — 2026-12-25
+
+- Screen definitions in the registry snapshot (ADR 0071, step I3d; `CONTENT_HASH_VERSION` 19): the preimage ends, after the bodies, with the screens in name order: a count (at most `MAX_SCREENS` = 256), then per screen its `namespace:name` text, its slot groups (name, count), values (name, kind) and actions (name), each list at most 64 long. A screen's number in `UiToClient::OpenScreen` is its place there. The client refuses a definition the loader would refuse, as any other snapshot it cannot use.
+- The server now answers `ClientIntent::OpenInventory`, `ScreenAction` and `CloseScreen` (v22): it opens the screen its game pack names as `inventory_screen` and sends `OpenScreen`.
+- Goldens: `the_preimage_layout_is_pinned` (the version byte `13`, and one byte at the end of each preimage: no screen), for the owner's review; `PROTOCOL_VERSION` 26: the version byte in `lan_golden.rs` becomes `1a`.
+
+## v25 — 2026-12-25
+
+- What the others see in a player's hand (ADR 0074; 24 is not used: it was set aside for a change merged after this one). `ClientIntent::Hold { item }`, appended last (index 13), on the `Intent` channel: an option of an `ItemTypeId`, sent when the player appears and when what it holds changes. No rule reads it. Not answered; the latest one counts.
+- A replicated component, not predicted, registered last (id 8): `PlayerHand { item }`, an option of an `ItemTypeId`, changed every `gaze_update_ticks` at most; an id that names no item is sent as none.
+- `PlayerAction` ends with `used`, one raw byte: a wrapping count of the blocks placed or used.
+- Goldens, for the owner's review: `edit_messages` (two lines added), `wire_format` component bytes (a byte at the end of each `PlayerAction`, `PlayerHand` added) and registration order (id 8 added).
+- `PROTOCOL_VERSION` 25: the LAN token request's and announcement's version byte becomes `19` (`tests/lan_golden.rs`).
+
+## v23 — 2026-12-25
+
+- What the others see a player do (ADR 0074). `MoveInput` ends with `pitch`, one raw byte (`i8`): how far up the camera looks, `127` for straight up and `-127` for straight down (`-128` counts as `-127`). No rule reads it. Every value is valid; an input is now at most 7 bytes.
+- `ClientIntent::StopMining { tick }`, appended last (index 12), on the `Intent` channel: the player mines no more what its last `Mine` started. Not answered; it waits its turn among the edits, as `Mine` does. A client that never sends it is seen to stop one second past the block's time.
+- Two replicated components, not predicted, registered last: `PlayerGaze { yaw: u8, pitch: i8 }` (two raw bytes, the yaw in 256ths of a turn; every `gaze_update_ticks`, 3 by default, while it changes) and `PlayerAction { act, broken }`, `act` being `Nothing` or `Mining { since, needed }` (the server's tick, and the ticks the block takes), `broken` a wrapping count of the blocks gone.
+- Goldens, for the owner's review: `move_input` (a `00` at the end of every line, two lines added), `edit_messages` (one line added), `wire_format` component bytes (a `00` at the end of each `MoveAction`, six lines added) and registration order (ids 6 and 7 added).
+- `PROTOCOL_VERSION` 23: the LAN token request's and announcement's version byte becomes `17` (`tests/lan_golden.rs`).
+
+## v22 — 2026-12-25
+
+- Inventories and screens (ADR 0025 and 0071, step I3). Four `ClientIntent` variants at the end, on the intent channel: `Slot(SlotAction)` (8; ten actions, `Move`, `Split`, `Merge`, `QuickMove`, `Drop`, `Swap`, `Sort`, `QuickStack`, `SelectHotbar`, `Craft`, each source a `Seen`: container, slot, item id, count, revision), `OpenInventory` (9), `ScreenAction { session, action }` (10), `CloseScreen { session }` (11). A split names at most 64 slots. No server answers them yet.
+- A new server-to-client channel, `UiChannel` (10, ordered reliable, default priority), and its message `UiToClient` (10): `Slots` (a container's changed slots at a revision, at most 48 per message, `clear` on the first of a container sent whole), `OpenScreen`, `ScreenValue`, `CloseScreen`. Nothing sends it yet.
+- `ItemId` is now on the wire, a `u64` varint, never 0.
+- Goldens: `ui_messages__golden_wire_format.snap` added, `wire_format__golden_registration_order.snap` (one channel and one message appended), pending human review; the version byte in `lan_golden.rs` becomes `16`.
+
 ## v21 — 2026-12-25
 
 - The packs' bodies (ADR 0055, bodies step 8; `CONTENT_HASH_VERSION` 18): the registry snapshot's preimage ends, after the item types, with the bodies in name order: a count (at most `MAX_BODIES` = 1024), then per body its `namespace:name` text and every field of `game_content::Body` in order, each an option of an integer (lengths in 1/4096 of a block, speeds and shares in thousandths, durations in milliseconds) or of a `bool`; then an option of the number of the body players have. The client refuses names out of order, a value out of its range, a number no body has, and a body the simulation cannot make (`Bodies::of_packs`), as any other snapshot it cannot use. A `BodyId` is now 0 for the engine's body, else 1 plus the body's place in that list.

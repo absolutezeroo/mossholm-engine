@@ -100,6 +100,7 @@ fn keep_flying(
                 buttons: game_protocol::MoveInput::FLY,
                 fly_speed: 0,
                 modes: 0,
+                pitch: 0,
             });
         }
     }
@@ -133,6 +134,7 @@ fn a_player_saved_flying_comes_back_flying() {
                 buttons,
                 fly_speed: 0,
                 modes: 0,
+                pitch: 0,
             });
         }
     };

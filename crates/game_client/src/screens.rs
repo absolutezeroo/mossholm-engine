@@ -5,6 +5,8 @@
 //!   are shown. [`state::ScreenOp`] alone changes it, whoever asks: a click of the look, the
 //!   preview standing for the server, later a mod's script.
 //! - `view`: the nodes of a look, and what keeps them in step with the state.
+//! - `slots`: the player's stacks written into the slots.
+//! - `server`: the screen the server opened.
 //! - `preview`: the development preview (F3+U), which reads the packs' screen files on a task
 //!   and shows them with made-up values.
 //!
@@ -12,6 +14,8 @@
 //! applied at once. Screen widgets are no Tab stops, so a hidden panel stays spawned.
 
 mod preview;
+mod server;
+mod slots;
 mod state;
 #[cfg(test)]
 mod tests;
@@ -54,7 +58,13 @@ pub struct ScreenAction {
 pub(crate) struct ScreenView;
 
 pub fn plugin(app: &mut App) {
+    crate::input::ensure(app);
+    crate::session::reset_on_leave::<server::ServerScreen>(app);
     app.init_resource::<crate::texts::Texts>()
+        .init_resource::<server::ServerScreen>()
+        // Also registered by `net::inventory`, which a headless screen test has not.
+        .add_message::<crate::net::inventory::ScreenTold>()
+        .add_message::<crate::net::inventory::ScreenRequest>()
         .add_message::<ScreenAction>()
         .add_observer(view::click)
         .add_observer(view::close)
@@ -63,10 +73,33 @@ pub fn plugin(app: &mut App) {
             (
                 view::rescale,
                 view::sync.in_set(ScreenView),
+                slots::fill_slots.in_set(ScreenView),
                 view::picture_buttons,
             )
                 .chain()
                 .in_set(ClientSet::Ui),
+        )
+        .add_systems(
+            Update,
+            (
+                (
+                    server::ask_with_key.run_if(crate::player::input_gate::player_controls_active),
+                    server::close_with_key,
+                )
+                    .chain()
+                    .in_set(ClientSet::Controls),
+                (
+                    server::tell_actions,
+                    server::tell_closed,
+                    server::follow_server,
+                    server::draw,
+                )
+                    .chain()
+                    // Both write the open screen's state.
+                    .before(preview::answer)
+                    .before(view::rescale)
+                    .in_set(ClientSet::Ui),
+            ),
         )
         .add_plugins(preview::plugin);
 }

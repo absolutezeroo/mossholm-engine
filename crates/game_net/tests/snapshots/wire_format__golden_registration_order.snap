@@ -13,6 +13,7 @@ channels:
   7: game_net::protocol::IntentChannel OrderedReliable
   8: game_net::protocol::PreGameChannel OrderedReliable
   9: game_net::protocol::FarChannel OrderedReliable
+  10: game_net::protocol::UiChannel OrderedReliable
 messages:
   0: lightyear_sync::ping::message::Ping
   1: lightyear_sync::ping::message::Pong
@@ -24,6 +25,7 @@ messages:
   7: game_protocol::pre_game::PreGameToClient
   8: game_protocol::pre_game::PreGameToServer
   9: game_protocol::far::FarToClient
+  10: game_protocol::ui::UiToClient
 components:
   0: game_sim::physics::movement::SimPos
   1: game_sim::physics::movement::SimVel
@@ -31,3 +33,6 @@ components:
   3: game_sim::physics::player::MoveAbilities
   4: game_net::protocol::PlayerAppearance
   5: game_sim::physics::body::BodyState
+  6: game_net::seen::PlayerGaze
+  7: game_net::seen::PlayerAction
+  8: game_net::seen::PlayerHand
