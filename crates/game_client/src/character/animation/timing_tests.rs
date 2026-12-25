@@ -1,6 +1,6 @@
 //! What posing characters costs, ours against Bevy's graph (ADR 0074's condition): a frame of
-//! each on the same bones, every character changing clip. By hand:
-//! `cargo nextest run -p game_client --run-ignored only posing_costs --no-capture`.
+//! each on the same bones, every character changing clip. By hand, with our crate optimised as Bevy
+//! is: the command and the last times are in `docs/specs/animations.md`.
 
 use std::time::Instant;
 
@@ -122,13 +122,16 @@ fn ours(characters: usize, clips: &Clips) -> f64 {
         for mut animator in &mut animators {
             animator.fades.advance(0.0001, 0.0001, &kit.0);
             animator.build(&kit.0);
-            animator.write(&mut bones);
+            animator.write(&kit.0, &mut bones);
         }
     }
     let mut app = app(characters, clips, |world, bones| {
         let bones = bones.into_iter().map(|(_, bone)| {
             world.entity_mut(bone).insert(ClipBone);
-            Some(bone)
+            Joint {
+                bone: Some(bone),
+                mid: None,
+            }
         });
         let mut animator = Animator::new(bones.collect());
         animator.fades.start(Anim::Walk, Duration::from_secs(3600));

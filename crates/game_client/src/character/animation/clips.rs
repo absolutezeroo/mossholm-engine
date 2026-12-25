@@ -73,6 +73,11 @@ impl Skeleton {
         self.0.iter().map(|bone| bone.name.as_str())
     }
 
+    /// How each bone is held at rest.
+    pub fn rests(&self) -> impl Iterator<Item = &BonePose> {
+        self.0.iter().map(|bone| &bone.rest)
+    }
+
     /// Where the bone that carries the head and the arms is in a pose.
     pub fn torso(&self) -> Option<usize> {
         self.place_of("body")

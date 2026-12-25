@@ -12,7 +12,7 @@ use bevy::prelude::*;
 use bevy::world_serialization::WorldInstanceReady;
 
 use super::PlayerSkins;
-use super::animation::{Animator, ClipBone};
+use super::animation::{Animator, ClipBone, Joint, MID};
 use super::assets::CharacterKit;
 use super::skin_material::SkinMaterial;
 
@@ -91,7 +91,7 @@ fn assemble(
             .iter()
             .chain(&def.secondary_bones)
             .chain(&def.attach_points);
-        nodes.any(|node| node == name)
+        nodes.any(|node| node == name.strip_suffix(MID).unwrap_or(name))
     };
 
     let mut bones = BTreeMap::new();
@@ -117,8 +117,16 @@ fn assemble(
     }
 
     if let Some(clips) = &kit.clips {
-        let moved: Vec<_> = clips.bones().map(|bone| bones.get(bone).copied()).collect();
-        for &bone in moved.iter().flatten() {
+        let joints = clips.bones().map(|bone| Joint {
+            bone: bones.get(bone).copied(),
+            mid: bones.get(&format!("{bone}{MID}")).copied(),
+        });
+        let moved: Vec<_> = joints.collect();
+        for bone in moved
+            .iter()
+            .flat_map(|joint| [joint.bone, joint.mid])
+            .flatten()
+        {
             commands.entity(bone).insert(ClipBone);
         }
         commands.entity(model).insert(Animator::new(moved));

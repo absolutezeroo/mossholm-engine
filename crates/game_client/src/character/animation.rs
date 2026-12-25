@@ -446,7 +446,7 @@ pub struct ClipBone;
 #[derive(Component)]
 pub struct Animator {
     /// In the order of the clips' ([`Clips::bones`]).
-    bones: Vec<Option<Entity>>,
+    bones: Vec<Joint>,
     fades: Fades,
     swing: Swing,
     stance: Stance,
@@ -456,7 +456,7 @@ pub struct Animator {
 
 impl Animator {
     /// Standing still.
-    pub fn new(bones: Vec<Option<Entity>>) -> Self {
+    pub fn new(bones: Vec<Joint>) -> Self {
         Self {
             bones,
             fades: Fades::new(Anim::Idle),
@@ -523,11 +523,16 @@ impl Animator {
         }
     }
 
-    fn write(&self, bones: &mut Query<'_, '_, &mut Transform, BonesOnly>) {
-        for (&entity, held) in self.bones.iter().zip(self.pose.bones()) {
-            if let Some(mut bone) = entity.and_then(|entity| bones.get_mut(entity).ok()) {
+    fn write(&self, clips: &Clips, bones: &mut Query<'_, '_, &mut Transform, BonesOnly>) {
+        let rests = clips.skeleton.rests();
+        for ((joint, held), rest) in self.bones.iter().zip(self.pose.bones()).zip(rests) {
+            if let Some(mut bone) = joint.bone.and_then(|bone| bones.get_mut(bone).ok()) {
                 bone.rotation = held.rotation;
                 bone.translation = held.translation;
+            }
+            if let Some(mut mid) = joint.mid.and_then(|mid| bones.get_mut(mid).ok()) {
+                mid.rotation = rest.rotation.lerp(held.rotation, 0.5);
+                mid.translation = held.translation;
             }
         }
     }
@@ -542,6 +547,18 @@ pub(super) fn plugin(app: &mut App) {
             .run_if(resource_exists::<CharacterKit>)
             .in_set(crate::schedule::ClientSet::Scene),
     );
+}
+
+/// After a bone's name, that of the node beside it that turns by half of what it turns, if the
+/// model has one: it holds the edge that the two halves of a limb share, so that the limb bends in
+/// one piece (ADR 0043).
+pub const MID: &str = "_mid";
+
+/// The entities of a bone the clips move: its own, and the one that turns half as much.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Joint {
+    pub bone: Option<Entity>,
+    pub mid: Option<Entity>,
 }
 
 /// What this client's player mines.
@@ -669,7 +686,7 @@ pub(crate) fn animate(
         let mining = if local { mining } else { (None, false) };
         animator.advance(time.delta_secs(), motion, mining, clips, &settings);
         animator.build(clips);
-        animator.write(&mut bones);
+        animator.write(clips, &mut bones);
     }
 }
 

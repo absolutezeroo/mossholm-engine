@@ -3,11 +3,12 @@
 use std::time::{Duration, Instant};
 
 use bevy::asset::LoadState;
-use bevy::gltf::GltfPlugin;
+use bevy::gltf::{GltfPlugin, GltfSkin};
 use bevy::image::ImagePlugin;
+use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::world_serialization::WorldSerializationPlugin;
 
-use super::super::{Anim, Clips};
+use super::super::{Anim, Animator, BonesOnly, ClipBone, Clips, Joint, MID};
 use super::*;
 use crate::content::{default_content_dir, load_player_characters};
 
@@ -28,6 +29,7 @@ fn shipped_model() -> (App, Handle<Gltf>) {
         GltfPlugin::default(),
     ))
     .init_asset::<Mesh>()
+    .init_asset::<SkinnedMeshInverseBindposes>()
     .init_asset::<AnimationClip>()
     .init_asset::<AnimationGraph>()
     .init_asset::<StandardMaterial>();
@@ -61,6 +63,83 @@ fn read(app: &App, model: &Handle<Gltf>) -> Clips {
         &bones,
     )
     .unwrap()
+}
+
+/// The limbs of the shipped model bend in one piece: each is held by the bone above the joint, the
+/// one below and the one between, which stands where the one below does.
+#[test]
+fn the_shipped_limbs_are_held_by_a_bone_between_their_two() {
+    let (app, model) = shipped_model();
+    let world = app.world();
+    let gltf = world.resource::<Assets<Gltf>>().get(&model).unwrap();
+    let nodes = world.resource::<Assets<GltfNode>>();
+    let skins = world.resource::<Assets<GltfSkin>>();
+    let named = |name: &str| nodes.get(&gltf.named_nodes[name]).unwrap();
+    for (above, below, limb) in [
+        ("arm_r", "forearm_r", "arm_limb_r"),
+        ("arm_l", "forearm_l", "arm_limb_l"),
+        ("leg_r", "shin_r", "leg_limb_r"),
+        ("leg_l", "shin_l", "leg_limb_l"),
+    ] {
+        let mid = format!("{below}{MID}");
+        assert_eq!(named(&mid).transform, named(below).transform, "{below}");
+        let skin = named(limb).skin.as_ref().expect("a limb is held by bones");
+        let skin = skins.get(skin).unwrap();
+        let held: Vec<_> = skin
+            .joints
+            .iter()
+            .map(|joint| nodes.get(joint).unwrap().name.as_str())
+            .collect();
+        assert_eq!(held, [above, &mid, below], "{limb}");
+    }
+}
+
+/// The bone between turns by half of what the one below turns, whatever way that is.
+#[test]
+fn the_bone_between_turns_by_half() {
+    #[derive(Resource)]
+    struct Kit(Clips);
+    let clips = shipped_clips();
+    let mut world = World::new();
+    let joints: Vec<_> = clips
+        .bones()
+        .map(|_| {
+            let [bone, mid] = [(); 2].map(|()| world.spawn((Transform::default(), ClipBone)).id());
+            Joint {
+                bone: Some(bone),
+                mid: Some(mid),
+            }
+        })
+        .collect();
+    let mut animator = Animator::new(joints.clone());
+    animator.build(&clips);
+    let turns = [
+        Quat::from_rotation_x(1.5),
+        Quat::from_rotation_x(-1.5),
+        Quat::from_rotation_z(0.7) * Quat::from_rotation_x(1.0),
+    ];
+    for (held, turn) in animator.pose.0.iter_mut().zip(turns.iter().cycle()) {
+        held.rotation = *turn;
+    }
+    let held = animator.pose.clone();
+    world.insert_resource(Kit(clips));
+    world.spawn(animator);
+    world
+        .run_system_cached(
+            |kit: Res<'_, Kit>,
+             animators: Query<'_, '_, &Animator>,
+             mut bones: Query<'_, '_, &mut Transform, BonesOnly>| {
+                animators.single().unwrap().write(&kit.0, &mut bones);
+            },
+        )
+        .unwrap();
+    for (joint, held) in joints.iter().zip(held.bones()) {
+        let [bone, mid] =
+            [joint.bone, joint.mid].map(|entity| *world.get::<Transform>(entity.unwrap()).unwrap());
+        assert!(apart(bone.rotation, held.rotation) < 0.01);
+        assert!(apart(mid.rotation * mid.rotation, bone.rotation) < 0.01);
+        assert_eq!(mid.translation, bone.translation);
+    }
 }
 
 /// The clips of the player the game ships.

@@ -41,7 +41,7 @@ Chosen option: **our own layers and evaluator**, because a weight per player and
 6. **An action is replicated as a state** (which, since when, a counter), never as an event: a late or lost packet repairs itself. A client never sends a clip's time or a pose. A pose never moves the box, the eyes or the reach.
 7. **Two packs that fill one slot equally are refused**, both files named, unless one depends on the other (as bodies, ADR 0055).
 8. **Emotes come from the server's packs.** Players' own clips would need limits, a permission, muting and reporting: later, off by default.
-9. **Elbows and knees get a small cube** that turns by half the angle, once the owner has seen it; a torso that bends waits, the bone name `chest` reserved for it.
+9. **Limbs bend in one piece**: at the elbow and the knee the two halves share an edge that turns by half the angle. A small cube in the joint was drawn first; the owner found that it stuck out, and chose this one (2026-12-25). A torso that bends waits, the bone name `chest` reserved for it.
 
 No field is parsed before it acts: the format opens once the layers work in code.
 
@@ -49,12 +49,12 @@ No field is parsed before it acts: the format opens once the layers work in code
 
 - Positive: a pack adds clips, never a broken stack; evaluation is a pure function of clips, times and weights; Bevy's coming changes to animation do not reach us, nor packs.
 - Negative: a pack cannot invent a new kind of movement state without an engine change; fades and marks are code of ours.
-- What changes: `game_client::character` (its own section in `DESIGN.md`); an amendment of ADR 0043 for the joint cubes; a protocol version for the look and the action; another, with a content hash version, for emotes. Plan: `docs/specs/animations.md`.
+- What changes: `game_client::character` (its own section in `DESIGN.md`); an amendment of ADR 0043 for the limbs; a protocol version for the look and the action; another, with a content hash version, for emotes. Plan: `docs/specs/animations.md`.
 
 ### Confirmation
 
 - Each of today's clips gives the same pose as Bevy's own evaluation, within a tolerance (test); the pose is the same at 20 and at 240 frames per second.
-- The time to pose 100, 300 and 1,000 players with 8 and 60 clips is measured for both. **If ours costs more than Bevy's, the first choice is reopened.**
+- The time to pose 100, 300 and 1,000 players with 8 and 60 clips is measured for both. **If ours costs more than Bevy's, the first choice is reopened.** Measured on 2026-12-25: 740 µs a frame for 1,000 players, against 1,690 (8 clips) and 3,720 (60 clips) for Bevy's; the table is in the plan.
 - A foot that carries the body stays within 10 % of the ground's speed (test, on every gait and body shipped).
 
 ## Pros and cons of the options

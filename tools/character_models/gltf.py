@@ -1,5 +1,6 @@
-"""Writes a binary glTF 2.0 (.glb) of a rigid box character: one node per bone, one mesh node per
-box under its bone, one NEAREST-sampled texture with alpha cut-out, the animation clips.
+"""Writes a binary glTF 2.0 (.glb) of a box character: one node per bone, one mesh node per box
+under its bone, the limbs that bend as skinned meshes, one NEAREST-sampled texture with alpha
+cut-out, the animation clips.
 
 Units: the glb is in blocks (1 unit = 1 block = 16 Blockbench units), as the game's other glbs.
 Rotations of the clips are Euler degrees turned into the quaternion qz * qy * qx (see clips.py);
@@ -68,9 +69,10 @@ class Buffer:
         return len(self.accessors) - 1
 
 
-def glb_bytes(bones, meshes, skin, clips, smooth):
+def glb_bytes(bones, meshes, limbs, skin, clips, smooth):
     """bones: [(name, parent, pivot in BB units)]; meshes: [(name, bone, [(4 corners relative to the
-    bone's pivot in BB units, 4 uv in texels)])], counter-clockwise seen from outside; skin: PIL RGBA
+    bone's pivot in BB units, 4 uv in texels)])], counter-clockwise seen from outside; limbs: [(name, [bones that hold it], quads)] with the corners
+    from the model's origin and, third in each quad, the bone that holds each corner; skin: PIL RGBA
     image; clips: [(name, length, loop, tracks)] with tracks {bone: {"rotation"|"position": [(t, xyz)]}};
     smooth: names of the clips resampled with Catmull-Rom."""
     buf = Buffer()
@@ -87,10 +89,11 @@ def glb_bytes(bones, meshes, skin, clips, smooth):
     for name, parent, _ in bones:
         if parent:
             nodes[node_of[parent]].setdefault("children", []).append(node_of[name])
-    gl_meshes = []
-    for name, bone, quads in meshes:
+    gl_meshes, skins = [], []
+
+    def primitive(quads):
         pos, nrm, uv, idx = [], [], [], []
-        for corners, uvs in quads:
+        for corners, uvs, *_ in quads:
             a, b, c = corners[0], corners[1], corners[2]
             u = [b[k] - a[k] for k in range(3)]
             v = [c[k] - a[k] for k in range(3)]
@@ -103,13 +106,32 @@ def glb_bytes(bones, meshes, skin, clips, smooth):
                 nrm.append(tuple(n))
                 uv.append((t[0] / w, t[1] / h))
             idx += [base, base + 1, base + 2, base, base + 2, base + 3]
-        prim = {"attributes": {"POSITION": buf.add("f", pos, 5126, "VEC3", 34962, True),
+        return {"attributes": {"POSITION": buf.add("f", pos, 5126, "VEC3", 34962, True),
                                "NORMAL": buf.add("f", nrm, 5126, "VEC3", 34962),
                                "TEXCOORD_0": buf.add("f", uv, 5126, "VEC2", 34962)},
                 "indices": buf.add("H", idx, 5123, "SCALAR", 34963), "material": 0}
-        gl_meshes.append({"name": name, "primitives": [prim]})
+
+    for name, bone, quads in meshes:
+        gl_meshes.append({"name": name, "primitives": [primitive(quads)]})
         nodes.append({"name": name, "mesh": len(gl_meshes) - 1})
         nodes[node_of[bone]].setdefault("children", []).append(len(nodes) - 1)
+    held_by = {}  # the skin of each set of bones
+    roots = [node_of[b] for b, p, _ in bones if p is None]
+    for name, joints, quads in limbs:
+        prim = primitive(quads)
+        holds = [joints.index(bone) for _, _, held in quads for bone in held]
+        prim["attributes"]["JOINTS_0"] = buf.add("B", [(j, 0, 0, 0) for j in holds], 5121, "VEC4", 34962)
+        prim["attributes"]["WEIGHTS_0"] = buf.add("f", [(1.0, 0.0, 0.0, 0.0)] * len(holds), 5126, "VEC4", 34962)
+        gl_meshes.append({"name": name, "primitives": [prim]})
+        if tuple(joints) not in held_by:
+            # From the model's origin to the bone, column by column.
+            back = [(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, *(-c / BB for c in pivot[j]), 1) for j in joints]
+            held_by[tuple(joints)] = len(skins)
+            skins.append({"joints": [node_of[j] for j in joints],
+                          "inverseBindMatrices": buf.add("f", back, 5126, "MAT4")})
+        # Beside the skeleton: only its bones move it.
+        nodes.append({"name": name, "mesh": len(gl_meshes) - 1, "skin": held_by[tuple(joints)]})
+        roots.append(len(nodes) - 1)
 
     animations = []
     for cname, length, _loop, tracks in clips:
@@ -148,8 +170,8 @@ def glb_bytes(bones, meshes, skin, clips, smooth):
     buf.views.append({"buffer": 0, "byteOffset": img_start, "byteLength": len(png.getvalue())})
     doc = {
         "asset": {"version": "2.0", "generator": "mossholm tools/character_models"},
-        "scene": 0, "scenes": [{"nodes": [node_of[b] for b, p, _ in bones if p is None]}],
-        "nodes": nodes, "meshes": gl_meshes,
+        "scene": 0, "scenes": [{"nodes": roots}],
+        "nodes": nodes, "meshes": gl_meshes, "skins": skins,
         "materials": [{"name": "skin", "pbrMetallicRoughness": {"baseColorTexture": {"index": 0},
                                                               "metallicFactor": 0.0, "roughnessFactor": 1.0},
                        "alphaMode": "MASK", "alphaCutoff": 0.5}],

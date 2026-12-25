@@ -39,10 +39,10 @@ description: Use when adding or changing a hairstyle, outfit, face, colour palet
 ## Rules
 
 **Boxes and layout**
-- Inner boxes: `face` (the head box, named apart from its bone), `torso`, `upper_arm_*`, `lower_arm_*`, `thigh_*`, `calf_*`. Each has an overlay box (`*_overlay`) inflated by 0.22 to 0.5 texel for volume (hair, collars, skirts, boot cuffs); an overlay texel that no layer covers is cut out.
+- Inner boxes: `face` (the head box, named apart from its bone), `torso`, `upper_arm_*`, `lower_arm_*`, `thigh_*`, `calf_*`. Each has an overlay box (`*_overlay`) inflated by 0.25 to 0.5 texel for volume (hair, collars, skirts, boot cuffs); an overlay texel that no layer covers is cut out.
 - **Box names never equal bone names** (a glb node name is used once: `face` not `head`, `calf` not `shin`).
 - The layout is **fixed**: every box unfolds as top and bottom above east, north, west and south, packed in a deterministic order into 128 x 64. Changing a box's size moves the layout and **every layer is regenerated**; a pack's own layers would break, so treat it as a format change.
-- Lower arms and calves overlap their parent by one texel (elbow and knee cores), inset by 0.02 so faces never coincide. Their top faces show when the joint bends: paint them with the garment (trousers on the calf's top, skin on a bare forearm).
+- Lower arms and calves have one row of texels in common with the box above; the joint is in the middle of it, and the generator paints it as the upper box's last row (`encode`). In the `.glb` each limb is one mesh that bends (`arm_limb_*`, `leg_limb_*`), held by its two bones and `<below>_mid`, which the game turns by half: never a box or a cube added in a joint (the owner refused it, 2026-12-25).
 
 **Texels and colour**
 - A layer texel is RGBA8: R the shade, G the channel code (the player channels in `CHANNELS` order, then the fixed ramps in name order), B 0, A 255 (covered) or 0. Shade 0.5 lands on the ramp's base colour (index 4 of 8).
@@ -86,7 +86,7 @@ description: Use when adding or changing a hairstyle, outfit, face, colour palet
 | Symptom | Cause | Rule |
 |---|---|---|
 | Stained cloth ("chocolate chips") | Per-texel noise quantized on an 8-step ramp | No random noise; shade in bands |
-| Skin square at the knee when it bends | The calf's top face left to the base layer | Paint a core's top with the garment |
+| Refused: a cube in the elbow or knee, "ça ressort trop", "pas propre" | A box as thick as the limb, turned by half | A limb bends in one piece, its halves sharing an edge |
 | glb with two nodes `head` | A box named like its bone | Boxes named apart from bones (`face`, `calf`) |
 | Rejected: boxes and tubes "partout, pas naturel" | Chamfered tubes, a box torso, stiff pose (faceted prototype) | The owner chose blocky M1 knowingly afterwards: keep it blocky and clean |
 | Rejected: eyes too big / realistic face "horrible" | V1 anime 3 x 3 eyes; V3, V4 small eyes and a modelled nose | Face V2 |
