@@ -21,7 +21,7 @@ use super::slow_tick::{SlowTickLog, SlowTickSettings, log_if_slow};
 use super::{Counters, ServerMetrics, TickTimes};
 use game_net::RejectedInputs;
 
-use crate::edit::EditLimiter;
+use crate::edit::{BlockCounters, EditLimiter};
 use crate::player_interest::PlayerInterest;
 use crate::session::Sessions;
 use crate::streaming::ChunkStream;
@@ -285,54 +285,7 @@ pub(super) fn end_tick(
         counters.joins_refused = sessions.refused();
     }
     if let Some(updates) = updates {
-        counters.blocks_broken = updates.broken;
-        counters.block_updates_queued = updates.len();
-        counters.support_checks = updates.catch_up.checks;
-        counters.support_breaks = updates.catch_up.breaks;
-        counters.support_candidates = updates.catch_up.candidates();
-        counters.support_waiting = updates.catch_up.waiting();
-        counters.support_held = updates.catch_up.held();
-        counters.fluid_steps = updates.flow.steps;
-        counters.fluid_changes = updates.flow.changed;
-        counters.fluid_waiting = updates.flow.schedule.len();
-        counters.fluid_borders_waiting = updates.flow.schedule.borders();
-        counters.fluid_borders_dropped = updates.flow.schedule.borders_dropped;
-        counters.scheduled_made = updates.scheduled.made;
-        counters.scheduled_put_off = updates.scheduled.put_off;
-        counters.scheduled_waiting = updates.scheduled.len();
-        counters.falls_made = updates.falls.made;
-        counters.falls_cells = updates.falls.cells;
-        counters.falls_broken = updates.falls.broken;
-        counters.falls_put_off = updates.falls.put_off;
-        counters.falls_refused = updates.falls.refused;
-        counters.falls_waiting = updates.falls.turns.len();
-        counters.pushes_made = updates.pushes.made;
-        counters.pushes_moved = updates.pushes.moved;
-        counters.pushes_broken = updates.pushes.broken;
-        counters.pushes_put_off = updates.pushes.put_off;
-        counters.pushes_refused = updates.pushes.refused;
-        counters.pushes_forgotten = updates.pushes.forgotten;
-        counters.pushes_waiting = updates.pushes.turns.len();
-        counters.pushes_stopped = updates.pushes.blocked();
-        counters.responses_made = updates.responses.made;
-        counters.responses_told = updates.responses.told;
-        counters.responses_put_off = updates.responses.put_off;
-        counters.responses_dropped = updates.responses.dropped;
-        counters.responses_ended = updates.responses.ended;
-        counters.responses_waiting = updates.responses.len();
-        counters.timed_made = updates.timed.made;
-        counters.timed_caught_up = updates.timed.caught_up;
-        counters.timed_checks = updates.timed.checks;
-        counters.timed_put_off = updates.timed.put_off;
-        counters.timed_dormant = updates.timed.dormant;
-        counters.timed_waiting = updates.timed.len();
-        counters.timed_checking = updates.timed.checking();
-        counters.spreads_made = updates.spreads.made;
-        counters.spreads_checks = updates.spreads.checks;
-        counters.spreads_put_off = updates.spreads.put_off;
-        counters.spreads_dropped = updates.spreads.dropped;
-        counters.spreads_waiting = updates.spreads.len();
-        counters.spreads_checking = updates.spreads.checking();
+        counters.blocks = BlockCounters::of(&updates);
     }
     let (surface, tile_streams) = far;
     if let Some(surface) = surface {

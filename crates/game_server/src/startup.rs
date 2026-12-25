@@ -6,6 +6,7 @@
 //! dedicated binary adds `LogPlugin`, the integrated server relies on the client's.
 
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Instant;
 
 use anyhow::Context as _;
@@ -21,6 +22,7 @@ use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
 
 use crate::cheats::CheatMark;
 use crate::commands::ServerRights;
+use crate::edit::ContentRules;
 use crate::roles::{DefaultRoleFlight, FLY, Roles, builtin_roles};
 use crate::world::{
     LoadedWorld, PackWorldgen, SpawnAreaError, WorldPacks, WorldRules, log_database,
@@ -320,17 +322,7 @@ pub fn load_content(
         path,
         text,
         settings,
-        collapse: loaded.collapse,
-        fluids: crate::world::FluidContent {
-            fluids: loaded.fluids,
-            floodable: loaded.floodable,
-        },
-        reverts: loaded.reverts,
-        falls: loaded.falls,
-        pushes: loaded.pushes,
-        responds: loaded.responds,
-        timed: loaded.timed,
-        spreads: loaded.spreads,
+        rules: loaded.rules,
         fragments,
         merged,
     };
@@ -418,15 +410,9 @@ pub fn generate_world(
     let (seed, radius) = (world.meta.seed, config.spawn_pregen_radius.value);
     let started = Instant::now();
     let (mut generator, mut tiles) = generators(config, world)?;
-    let saved = crate::world::SavedBlocks::of(std::sync::Arc::new(world.registry.clone()))
+    let saved = crate::world::SavedBlocks::of(Arc::new(world.registry.clone()))
         .judging_generated(content_changed(&world.report))
-        .flowing(world.flow.clone())
-        .reverting(world.reverts.clone())
-        .falling(world.falls.clone())
-        .pushing(world.pushes.clone())
-        .answering(world.responds.clone())
-        .aging(world.timed.clone())
-        .spreading(world.spreads.clone());
+        .with_rules(world.content_rules.clone());
     let opened = match ServerWorld::open(generator, radius, &world.loads.0, &saved) {
         Err(SpawnAreaError::Unreadable { chunks }) => {
             crate::world::repair_spawn(world, chunks, regenerate)?;
@@ -443,7 +429,7 @@ pub fn generate_world(
     let mut spawn = opened.context("loading or generating the spawn area")?;
     spawn.generator = spawn
         .generator
-        .with_tiles(crate::far::TileGenerator::new(std::sync::Arc::new(tiles)));
+        .with_tiles(crate::far::TileGenerator::new(Arc::new(tiles)));
     debug!(seed, world = %world.dir.display(), "world seed");
     info!(
         worldgen_version = world.worldgen.version,
@@ -483,49 +469,21 @@ fn content_changed(report: &crate::world::DatabaseReport) -> bool {
     !report.content_as_made
 }
 
-/// The content's rules on the world's ids that only the server reads: structures that fall when
-/// they lose the ground (ADR 0045), how fluids flow (ADR 0047), the presses that go back by
-/// themselves (ADR 0041), the blocks that come down (ADR 0045), those that push (ADR 0057),
-/// what blocks answer to what happens to them (ADR 0058), those that change as time passes
-/// (ADR 0053) and those that spread (ADR 0060). In both binaries, after
-/// [`insert_world_registry`] and before the spawn area enters the app, whose chunks may owe their
-/// fluids a turn.
-pub fn insert_content_rules(
-    app: &mut App,
-    collapse: crate::edit::CollapseRules,
-    flow: std::sync::Arc<crate::edit::FlowRules>,
-    reverts: std::sync::Arc<crate::edit::RevertRules>,
-    falls: std::sync::Arc<crate::edit::FallRules>,
-    pushes: std::sync::Arc<crate::edit::PushRules>,
-    responds: std::sync::Arc<crate::edit::ResponseRules>,
-    timed: std::sync::Arc<crate::edit::TimedRules>,
-    spreads: std::sync::Arc<crate::edit::SpreadRules>,
-) {
+/// The content's rules on the world's ids, which only the server reads: what each chunk that arrives
+/// is judged with, and what the changes of the frames follow. In both binaries, after
+/// [`insert_world_registry`] and before the spawn area enters the app, whose chunks may owe
+/// something by them.
+pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
     let world = app.world_mut();
-    world.insert_resource(collapse);
+    world.insert_resource(rules.collapse.clone());
     let mut distrusts = false;
     if let Some(mut blocks) = world.get_resource_mut::<crate::world::WorldBlocks>() {
-        blocks.0 = blocks
-            .0
-            .clone()
-            .flowing(flow.clone())
-            .reverting(reverts.clone())
-            .falling(falls.clone())
-            .pushing(pushes.clone())
-            .answering(responds.clone())
-            .aging(timed.clone())
-            .spreading(spreads.clone());
+        blocks.0 = blocks.0.clone().with_rules(Arc::clone(&rules));
         distrusts = blocks.0.judges_generated();
     }
-    let mut updates = world.get_resource_or_init::<crate::edit::BlockUpdates>();
-    updates.flow.rules = flow;
-    updates.flow.distrusts_generated = distrusts;
-    updates.scheduled.reverts = reverts;
-    updates.falls.rules = falls;
-    updates.pushes.rules = pushes;
-    updates.responses.rules = responds;
-    updates.timed.rules = timed;
-    updates.spreads.rules = spreads;
+    world
+        .get_resource_or_init::<crate::edit::BlockUpdates>()
+        .follow(&rules, distrusts);
 }
 
 /// After [`insert_world_registry`], in both binaries: when the world's content changed since

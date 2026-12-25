@@ -87,7 +87,7 @@ pub(super) fn load_content(content: &Path) -> Result<Content, Box<dyn Error>> {
     }
     Ok(Content {
         registry: loaded.registry,
-        fluids: loaded.fluids,
+        fluids: loaded.rules.fluids,
         settings,
         fragments,
     })

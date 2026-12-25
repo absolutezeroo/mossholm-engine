@@ -10,19 +10,22 @@ use std::sync::Arc;
 use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_persistence::StoredTimed;
 use game_protocol::{ChangedCell, PlayerId, WorldToClient};
-use game_sim::{VoxelWorld, change_whole};
+use game_sim::{Tick, VoxelWorld, change_whole};
 use game_voxel::{
     Aabb, BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkRevision, ChunkStorage, Face,
-    LocalPos, SupportScan,
+    LocalPos,
 };
 
 use super::outcome::block_changed;
 use super::{
-    BlockUpdates, FallLimits, FallRules, FlowContext, FrameEdits, Layers, PushRules,
-    ResponseLimits, ResponseRules, RevertRules, ScheduleLimits, SettleBudget, SpreadLimits,
-    SpreadRules, TimedLimits, TimedRows, TimedRules, TimedWorld,
+    ArrivesIn, BlockUpdates, ContentRules, FallLimits, FlowBudget, FlowContext, FrameEdits,
+    ResponseLimits, ScheduleLimits, SettleBudget, SpreadLimits, TimedLimits, TimedRows, TimedRules,
+    TimedWorld,
 };
-use crate::world::{ChunkMessages, ChunkResidency, ModifiedCaps, ServerSky, chunk_data};
+use crate::world::{
+    ChunkCells, ChunkMessages, ChunkOrigin, ChunkResidency, ModifiedCaps, SavedBlocks, ServerSky,
+    chunk_data_at,
+};
 
 /// A fluid.
 pub(in crate::edit) const FLOW: &str = "(color: (1, 1, 9), solid: false, opaque: false, breakable: false, placeable: false, components: [fluid(
@@ -33,6 +36,8 @@ pub(in crate::edit) const FLOW: &str = "(color: (1, 1, 9), solid: false, opaque:
 pub(in crate::edit) struct Game {
     pub world: VoxelWorld,
     pub registry: BlockRegistry,
+    /// What the chunks that come are judged with.
+    pub saved: SavedBlocks,
     pub updates: BlockUpdates,
     pub residency: ChunkResidency,
     pub messages: ChunkMessages,
@@ -154,23 +159,17 @@ impl Game {
         Self::with(loaded)
     }
 
-    /// No chunk loaded, and the blocks of these packs.
+    /// No chunk loaded, and the blocks of these packs. Time does nothing before [`Self::time`].
     pub fn with(loaded: game_content::LoadedPacks) -> Self {
-        let mut updates = BlockUpdates::default();
-        updates.falls.rules = Arc::new(FallRules::new(&loaded.falls, &loaded.registry));
-        updates.pushes.rules = Arc::new(PushRules::new(&loaded.pushes, &loaded.registry));
-        let responds = ResponseRules::new(&loaded.responds, &loaded.registry);
-        let reverts = RevertRules::new(&loaded.reverts, &loaded.registry);
-        let reverts = reverts.and_waits(&responds, &loaded.registry);
-        let timed = TimedRules::new(&loaded.timed, &loaded.registry, TimedWorld::default());
-        let spreads = SpreadRules::new(&loaded.spreads, &loaded.registry, &timed, &reverts);
-        updates.spreads.rules = Arc::new(spreads);
-        updates.scheduled.reverts = Arc::new(reverts);
-        updates.responses.rules = Arc::new(responds);
-        Self {
+        let rules = ContentRules {
+            timed: Arc::default(),
+            ..ContentRules::new(&loaded.rules, &loaded.registry, TimedWorld::default())
+        };
+        let mut game = Self {
             world: VoxelWorld::default(),
+            saved: SavedBlocks::of(Arc::new(loaded.registry.clone())),
             registry: loaded.registry,
-            updates,
+            updates: BlockUpdates::default(),
             residency: ChunkResidency::default(),
             messages: ChunkMessages::default(),
             sky: ServerSky::default(),
@@ -190,19 +189,33 @@ impl Game {
             visitors: Vec::new(),
             presses: Vec::new(),
             now: 10,
-            aging: loaded.timed,
+            aging: loaded.rules.timed,
             timed: TimedLimits::default(),
             spreads: SpreadLimits::default(),
             clock: 1_000,
             stored: BTreeMap::new(),
-        }
+        };
+        game.follow(rules);
+        game
+    }
+
+    /// The blocks do what `rules` say, as [`crate::insert_content_rules`] has it.
+    fn follow(&mut self, rules: ContentRules) {
+        self.updates.follow(&rules, false);
+        self.saved = self.saved.clone().with_rules(Arc::new(rules));
     }
 
     /// Time changes the blocks from now on, in `world`. No chunk is loaded.
     pub fn time(&mut self, world: TimedWorld) {
-        let rules = TimedRules::new(&self.aging, &self.registry, world);
+        let SavedBlocks::Of { rules, .. } = &self.saved else {
+            unreachable!("made with its registry");
+        };
+        let rules = ContentRules {
+            timed: Arc::new(TimedRules::new(&self.aging, &self.registry, world)),
+            ..ContentRules::clone(rules)
+        };
         self.updates.timed = super::TimedUpdates::default();
-        self.updates.timed.rules = Arc::new(rules);
+        self.follow(rules);
     }
 
     fn store(&mut self, rows: TimedRows) {
@@ -214,68 +227,42 @@ impl Game {
     }
 
     /// `chunk` enters the world owing what a chunk edited before owes, where the time it was away
-    /// took it.
-    pub fn load(&mut self, chunk: ChunkPos, blocks: ChunkStorage) {
-        let mut blocks = blocks;
+    /// took it: by the functions the server acquires and integrates one with.
+    pub fn load(&mut self, chunk: ChunkPos, cells: impl Into<ChunkCells>) {
+        let mut cells: ChunkCells = cells.into();
+        let mut message = chunk_data_at(chunk, &cells, ChunkRevision(0)).unwrap();
         let stored = self.stored.get(&chunk).cloned().unwrap_or_default();
-        let layers = Layers {
-            blocks: &blocks,
-            parts: None,
-            fluids: None,
-        };
-        let rules = Arc::clone(&self.updates.timed.rules);
-        let revision = ChunkRevision(0);
-        let arrival = rules.arrive(&self.registry, chunk, layers, revision, &stored, self.clock);
-        for edit in &arrival.edits {
-            blocks.set(edit.pos.split().1, edit.block);
+        let saved = self.saved.clone().at(self.clock);
+        let (timed, _) = saved.age(chunk, &mut cells, &mut message, &stored).unwrap();
+        for (revision, edit) in (1..).zip(&timed.edits) {
+            assert_eq!(edit.revision, ChunkRevision(revision));
         }
-        let mut scan = SupportScan::default();
-        self.updates
-            .falls
-            .rules
-            .scan(&self.registry, &blocks, None, None, &mut scan);
-        self.updates.pushes.rules.scan(&blocks, None, &mut scan);
-        let owed = self.updates.scheduled.reverts.scan(&blocks, None);
-        let answers = self.updates.responses.rules.scan(&blocks, None);
-        let bare = self.updates.spreads.rules.scan(&blocks);
-        self.messages
-            .0
-            .insert(chunk, chunk_data(chunk, &blocks).unwrap());
-        for edit in &arrival.edits {
-            assert_eq!(self.messages.bump_revision(chunk), Some(edit.revision));
-        }
-        self.world.insert_chunk(chunk, blocks);
-        self.updates.timed.integrated(chunk, &arrival);
+        let origin = ChunkOrigin::Saved { edited: true };
+        let owes = saved.owes(chunk, &cells, origin, timed);
+        self.messages.0.insert(chunk, message);
+        cells.insert_into(&mut self.world, chunk);
+        self.updates.chunk_arrived(
+            chunk,
+            &owes,
+            ArrivesIn {
+                world: &self.world,
+                messages: &self.messages,
+                waiting_borders: FlowBudget::default().waiting,
+                now: Tick(self.now),
+            },
+            |other| !other.is_in_world(),
+        );
         if let Some(stored) = self.stored.get_mut(&chunk) {
             stored.released = None;
         }
-        self.store(arrival.rows);
-        let world = &self.world;
-        self.updates.catch_up.integrated(
-            chunk,
-            &scan,
-            |other| world.chunk(other).is_some(),
-            |other| !other.is_in_world(),
-        );
-        self.updates.wake_parked_pushes(chunk);
-        let block = |pos| world.block(pos);
-        let scheduled = &mut self.updates.scheduled;
-        scheduled.integrated(chunk, &owed, block, self.now);
-        self.updates.responses.integrated(chunk, &answers, self.now);
-        self.updates.spreads.integrated(chunk, &bare);
+        self.store(owes.timed.rows);
     }
 
     /// `chunk` leaves the world, with all it owes: its blocks.
     pub fn unload(&mut self, chunk: ChunkPos) -> ChunkStorage {
         let blocks = self.world.chunk(chunk).unwrap().clone();
         self.world.remove_chunk(chunk);
-        self.updates.catch_up.unloaded(chunk);
-        self.updates.scheduled.unloaded(chunk);
-        self.updates.falls.unloaded(chunk);
-        self.updates.pushes.unloaded(chunk);
-        self.updates.responses.unloaded(chunk);
-        self.updates.spreads.unloaded(chunk);
-        if self.updates.timed.unloaded(chunk) {
+        if self.updates.chunk_unloaded(chunk) {
             self.stored.entry(chunk).or_default().released = Some(self.clock);
         }
         blocks

@@ -215,17 +215,7 @@ fn run_world(
     game_server::insert_world_registry(&mut app, world.registry)
         .context("building the registry snapshot the client receives")?;
     game_server::follow_content_change(&mut app, &world.report);
-    game_server::insert_content_rules(
-        &mut app,
-        world.collapse,
-        world.flow,
-        world.reverts,
-        world.falls,
-        world.pushes,
-        world.responds,
-        world.timed,
-        world.spreads,
-    );
+    game_server::insert_content_rules(&mut app, world.content_rules);
     let biome_names = BiomeNames::new(&world.worldgen);
     // Never blocks the tick: a latest-wins mailbox (INV-09).
     game_server::publish_metrics(&mut app, move |snapshot| {

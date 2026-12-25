@@ -1,0 +1,160 @@
+//! What the block mechanisms have done and hold, as the metrics read it (`metrics::ServerMetrics`).
+
+use serde::Serialize;
+
+use super::BlockUpdates;
+
+/// The counters of [`BlockUpdates`], read once a tick: those that only grow count since the start,
+/// the others are now's. Each is written under its own name in the metrics file, which the load tests
+/// read: a name never changes.
+#[derive(Serialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct BlockCounters {
+    /// Block updates (step B1-10b): blocks broken for want of a support since start, and
+    /// cells waiting in the queue.
+    pub blocks_broken: u64,
+    pub block_updates_queued: usize,
+    /// Support catch-up (ADR 0038): owed checks judged and blocks they broke since start
+    /// (flat while the world idles), cells to judge, cells waiting for a chunk to load, and
+    /// cells held by the modified-chunk cap.
+    pub support_checks: u64,
+    pub support_breaks: u64,
+    pub support_candidates: usize,
+    pub support_waiting: usize,
+    pub support_held: usize,
+    /// Fluid cells that had their turn and changes they made, since the start; cells waiting
+    /// (ADR 0047), borders between chunks waiting, and those left out for want of room since the
+    /// start.
+    pub fluid_steps: u64,
+    pub fluid_changes: u64,
+    pub fluid_waiting: usize,
+    pub fluid_borders_waiting: usize,
+    pub fluid_borders_dropped: u64,
+    /// Changes blocks were owed made since the start (ADR 0052) and times one was put off (a
+    /// player in the way, no room to save it); those pending.
+    pub scheduled_made: u64,
+    pub scheduled_put_off: u64,
+    pub scheduled_waiting: usize,
+    /// Falls made since the start (ADR 0045), the blocks they brought down and those of them
+    /// that broke; falls put off for a player in the way, and for want of room to save them;
+    /// blocks whose turn is to come.
+    pub falls_made: u64,
+    pub falls_cells: u64,
+    pub falls_broken: u64,
+    pub falls_put_off: u64,
+    pub falls_refused: u64,
+    pub falls_waiting: usize,
+    /// Pushes made since the start (ADR 0057), the blocks they moved and those they broke; pushes
+    /// put off for a player in the way, and for want of room to save them; blocks stopped that
+    /// are not remembered; blocks that push whose turn is to come, and those stopped now.
+    pub pushes_made: u64,
+    pub pushes_moved: u64,
+    pub pushes_broken: u64,
+    pub pushes_put_off: u64,
+    pub pushes_refused: u64,
+    pub pushes_forgotten: u64,
+    pub pushes_waiting: usize,
+    pub pushes_stopped: usize,
+    /// Rules blocks ran since the start (ADR 0058), and the words they told; changes put off for a
+    /// player in the way or for want of room; events lost past the queue's bound, and past the
+    /// longest chain; events waiting to be judged.
+    pub responses_made: u64,
+    pub responses_told: u64,
+    pub responses_put_off: u64,
+    pub responses_dropped: u64,
+    pub responses_ended: u64,
+    pub responses_waiting: usize,
+    /// Stages blocks came to since the start as time passed (ADR 0053), and those they came to before
+    /// their chunk did; how fast they go judged; changes put off for a player in the way or a part not
+    /// loaded; blocks left as they are past what their chunk may hold; blocks something is kept of,
+    /// and chunks with some to judge.
+    pub timed_made: u64,
+    pub timed_caught_up: u64,
+    pub timed_checks: u64,
+    pub timed_put_off: u64,
+    pub timed_dormant: u64,
+    pub timed_waiting: usize,
+    pub timed_checking: usize,
+    /// Cells taken by the blocks around them since the start (ADR 0060), and cells judged; changes put
+    /// off for a player in the way; cells left as they are past what may wait; cells that wait, and
+    /// chunks with some to judge.
+    pub spreads_made: u64,
+    pub spreads_checks: u64,
+    pub spreads_put_off: u64,
+    pub spreads_dropped: u64,
+    pub spreads_waiting: usize,
+    pub spreads_checking: usize,
+}
+
+impl BlockCounters {
+    pub(crate) fn of(updates: &BlockUpdates) -> Self {
+        // Without `..`: a mechanism more is counted, or said not to be.
+        let BlockUpdates {
+            queue,
+            queued: _,
+            broken,
+            // The cells the queue had no room for wait with the catch-up's, and those of the breaks
+            // the cap refused are held there: both are counted with it.
+            dropped: _,
+            capped: _,
+            warned_full: _,
+            catch_up,
+            flow,
+            scheduled,
+            falls,
+            pushes,
+            responses,
+            timed,
+            spreads,
+        } = updates;
+        Self {
+            blocks_broken: *broken,
+            block_updates_queued: queue.len(),
+            support_checks: catch_up.checks,
+            support_breaks: catch_up.breaks,
+            support_candidates: catch_up.candidates(),
+            support_waiting: catch_up.waiting(),
+            support_held: catch_up.held(),
+            fluid_steps: flow.steps,
+            fluid_changes: flow.changed,
+            fluid_waiting: flow.schedule.len(),
+            fluid_borders_waiting: flow.schedule.borders(),
+            fluid_borders_dropped: flow.schedule.borders_dropped,
+            scheduled_made: scheduled.made,
+            scheduled_put_off: scheduled.put_off,
+            scheduled_waiting: scheduled.len(),
+            falls_made: falls.made,
+            falls_cells: falls.cells,
+            falls_broken: falls.broken,
+            falls_put_off: falls.put_off,
+            falls_refused: falls.refused,
+            falls_waiting: falls.turns.len(),
+            pushes_made: pushes.made,
+            pushes_moved: pushes.moved,
+            pushes_broken: pushes.broken,
+            pushes_put_off: pushes.put_off,
+            pushes_refused: pushes.refused,
+            pushes_forgotten: pushes.forgotten,
+            pushes_waiting: pushes.turns.len(),
+            pushes_stopped: pushes.blocked(),
+            responses_made: responses.made,
+            responses_told: responses.told,
+            responses_put_off: responses.put_off,
+            responses_dropped: responses.dropped,
+            responses_ended: responses.ended,
+            responses_waiting: responses.len(),
+            timed_made: timed.made,
+            timed_caught_up: timed.caught_up,
+            timed_checks: timed.checks,
+            timed_put_off: timed.put_off,
+            timed_dormant: timed.dormant,
+            timed_waiting: timed.len(),
+            timed_checking: timed.checking(),
+            spreads_made: spreads.made,
+            spreads_checks: spreads.checks,
+            spreads_put_off: spreads.put_off,
+            spreads_dropped: spreads.dropped,
+            spreads_waiting: spreads.len(),
+            spreads_checking: spreads.checking(),
+        }
+    }
+}

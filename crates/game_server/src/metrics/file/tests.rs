@@ -117,6 +117,28 @@ fn a_run_writes_a_header_its_intervals_and_an_end() {
     assert_eq!(end["phases"]["period"]["samples"], 6);
 }
 
+/// What reads the file (`cargo xtask load-test`) names the block mechanisms' counters as the row's own.
+#[test]
+fn the_block_counters_are_the_rows_own() {
+    let out = Shared::default();
+    let mut app = app(Box::new(out.clone()), 1, QUEUE_ROWS);
+    let mut updates = crate::edit::BlockUpdates::default();
+    updates.broken = 4;
+    updates.flow.steps = 7;
+    app.insert_resource(updates);
+    app.update();
+    drop(app);
+    let rows = out.rows();
+    let interval = &rows[1];
+    assert_eq!(interval["kind"], "interval");
+    assert_eq!(interval["blocks_broken"], 4);
+    assert_eq!(interval["fluid_steps"], 7);
+    let names = serde_json::to_value(BlockCounters::default()).expect("numbers");
+    for name in names.as_object().expect("a struct").keys() {
+        assert!(interval[name].is_u64(), "{name}");
+    }
+}
+
 #[test]
 fn a_stalled_writer_never_holds_the_tick_up() {
     let (release, wait): (Sender<()>, _) = std::sync::mpsc::channel();

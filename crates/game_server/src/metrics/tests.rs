@@ -417,7 +417,7 @@ fn idle_runner_pace_and_recording_cost() {
 fn the_block_update_and_catch_up_counters_are_read() {
     let mut app = app(Duration::ZERO);
     app.update();
-    let m = metrics(&app);
+    let m = metrics(&app).blocks;
     assert_eq!(
         (m.blocks_broken, m.support_checks, m.support_waiting),
         (0, 0, 0)
@@ -434,7 +434,7 @@ fn the_block_update_and_catch_up_counters_are_read() {
     updates.catch_up.hold(game_voxel::BlockPos::new(7, 7, 7));
     app.insert_resource(updates);
     app.update();
-    let m = metrics(&app);
+    let m = metrics(&app).blocks;
     assert_eq!((m.blocks_broken, m.block_updates_queued), (4, 1));
     assert_eq!(
         (

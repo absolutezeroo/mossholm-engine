@@ -315,21 +315,13 @@ pub(crate) fn unload_idle_chunks(
             messages.0.remove(&pos);
             stale.unloaded(pos);
             saves.forget(pos);
-            // Its owed checks go: its next load rebuilds them (ADR 0038).
-            if let Some(updates) = updates.as_deref_mut() {
-                updates.catch_up.unloaded(pos);
-                updates.flow.schedule.unloaded(pos);
-                updates.scheduled.unloaded(pos);
-                updates.falls.unloaded(pos);
-                updates.pushes.unloaded(pos);
-                updates.responses.unloaded(pos);
-                updates.spreads.unloaded(pos);
-                // What time does of its cells from now on is worked out when it comes back.
-                if updates.timed.unloaded(pos)
-                    && let Some(clock) = &clock
-                {
-                    saves.record_release(pos, Some(clock.ticks()));
-                }
+            // What it owed goes: its next load works it out again, with what time does of its cells
+            // from now on.
+            if let Some(updates) = updates.as_deref_mut()
+                && updates.chunk_unloaded(pos)
+                && let Some(clock) = &clock
+            {
+                saves.record_release(pos, Some(clock.ticks()));
             }
             if let Some(sky) = sky.as_deref_mut() {
                 sky.unloaded(pos);

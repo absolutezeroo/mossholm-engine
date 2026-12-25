@@ -15,6 +15,7 @@ use super::{
     Acquired, ChunkCells, Next, RestoreError, SavedBlocks, UnreadableChunk, acquire_blocking,
     decide, finish, restore, sky_rows,
 };
+use crate::edit::{ChunkOwes, ContentRules};
 use crate::test_support::{TempDir, uniform_checkpoint};
 use crate::world::ChunkGenerator;
 
@@ -504,10 +505,14 @@ fn a_chunk_tells_what_it_owes_a_change_back() {
         ..
     } = WorldDb::open(&temp.db(), DbSettings::default()).unwrap();
     let packs = game_content::test_support::shipped();
-    let rules = crate::edit::RevertRules::new(&packs.reverts, &packs.registry);
+    let rules = crate::edit::RevertRules::new(&packs.rules.reverts, &packs.registry);
+    let rules = ContentRules {
+        reverts: Arc::new(rules),
+        ..ContentRules::default()
+    };
     let key = "mossholm_survival:stone_button[facing=east,mount=behind,pressed=true]";
     let pressed = id(&packs.registry, key);
-    let known = SavedBlocks::of(Arc::new(packs.registry)).reverting(Arc::new(rules));
+    let known = SavedBlocks::of(Arc::new(packs.registry)).with_rules(Arc::new(rules));
     let (saved, plain, fresh) = (
         ChunkPos::new(3, 0, 3),
         ChunkPos::new(4, 0, 4),
@@ -535,7 +540,7 @@ fn a_chunk_tells_what_it_owes_a_change_back() {
         blocks
     });
     let owed = |pos| match acquire_blocking(pos, Some(&loads), &generator, &known) {
-        Acquired::Loaded { reverts, .. } | Acquired::Generated { reverts, .. } => reverts,
+        Acquired::Loaded { owes, .. } | Acquired::Generated { owes, .. } => owes.reverts,
         _ => panic!("{pos:?} was not acquired"),
     };
     assert_eq!(owed(saved), [LocalPos::from_index(77).unwrap()]);
@@ -582,9 +587,13 @@ fn a_chunk_comes_where_time_took_it() {
         .collect();
     let packs = game_content::test_support::shipped_with(&files).unwrap();
     let registry = Arc::new(packs.registry);
-    let rules = TimedRules::new(&packs.timed, &registry, TimedWorld::default());
+    let rules = TimedRules::new(&packs.rules.timed, &registry, TimedWorld::default());
+    let rules = ContentRules {
+        timed: Arc::new(rules),
+        ..ContentRules::default()
+    };
     let saved = SavedBlocks::of(Arc::clone(&registry))
-        .aging(Arc::new(rules))
+        .with_rules(Arc::new(rules))
         .at(1_000);
     let known = |name: &str| id(&registry, &format!("mossholm_survival:{name}"));
     let pos = ChunkPos::new(2, 1, -3);
@@ -632,9 +641,8 @@ fn a_chunk_comes_where_time_took_it() {
         chunk,
         message,
         journal_rows,
-        timed,
+        owes: ChunkOwes { timed, .. },
         sky,
-        ..
     } = back
     else {
         panic!("not loaded");
@@ -660,7 +668,7 @@ fn a_chunk_comes_where_time_took_it() {
     let new = finish(pos, Next::Generate, &sprouts, &saved, Ok(Vec::new()));
     let Acquired::Generated {
         message,
-        timed,
+        owes: ChunkOwes { timed, .. },
         sky,
         ..
     } = new
@@ -692,8 +700,12 @@ fn only_an_edited_chunk_is_searched_for_what_waits() {
     let packs = game_content::test_support::shipped();
     let registry = Arc::new(packs.registry);
     let (timed, reverts) = (TimedRules::default(), RevertRules::default());
-    let rules = SpreadRules::new(&packs.spreads, &registry, &timed, &reverts);
-    let saved = SavedBlocks::of(Arc::clone(&registry)).spreading(Arc::new(rules));
+    let rules = SpreadRules::new(&packs.rules.spreads, &registry, &timed, &reverts);
+    let rules = ContentRules {
+        spreads: Arc::new(rules),
+        ..ContentRules::default()
+    };
+    let saved = SavedBlocks::of(Arc::clone(&registry)).with_rules(Arc::new(rules));
     let known = |name: &str| id(&registry, &format!("mossholm_survival:{name}")).0;
     let pos = ChunkPos::new(2, 1, -3);
     // Side by side, far from the chunk's edges.
@@ -708,7 +720,7 @@ fn only_an_edited_chunk_is_searched_for_what_waits() {
         &saved,
         Ok(Vec::new()),
     ) {
-        Acquired::Loaded { bare, .. } => bare,
+        Acquired::Loaded { owes, .. } => owes.bare,
         _ => panic!("not loaded"),
     };
 

@@ -20,7 +20,7 @@ mod meta;
 #[cfg(test)]
 mod tests;
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::fmt::Display;
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, ErrorKind, Write as _};
@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 
 use bevy::log::{info, warn};
 use game_content::config::{ConfigError, ConfigErrors, ConfigOrigin, Sourced};
-use game_content::{CollapseRule, PackChoice, WorldgenSettings};
+use game_content::{PackChoice, ServerRules, WorldgenSettings};
 use game_persistence::{failpoints, retry_refused};
 use game_voxel::BlockRegistry;
 use game_worldgen::WorldGenerator;
@@ -88,14 +88,6 @@ pub fn validate_world_name(name: &str) -> Result<(), String> {
     }
 }
 
-/// The packs' server data on fluids (ADR 0047), by block type name, on its way to the world's
-/// registry ([`super::LoadedWorld::flow`]).
-#[derive(Clone, Debug, Default)]
-pub struct FluidContent {
-    pub fluids: BTreeMap<String, game_content::FluidRule>,
-    pub floodable: BTreeMap<String, game_content::Flooding>,
-}
-
 /// The packs loaded for a world (ADR 0072), for its `world.ron` and the log.
 #[derive(Clone, Debug, Default)]
 pub struct WorldPacks {
@@ -124,23 +116,9 @@ pub struct PackWorldgen {
     pub text: String,
     /// `text`, parsed and validated against the registry.
     pub settings: WorldgenSettings,
-    /// The loaded packs' `collapse` components (ADR 0045), by block type name: server-side
-    /// rules carried with the content to the world's registry ([`super::LoadedWorld::collapse`]).
-    pub collapse: BTreeMap<String, CollapseRule>,
-    /// The loaded packs' fluids and floodable blocks (ADR 0047), as `collapse`.
-    pub fluids: FluidContent,
-    /// The loaded packs' timed reverts (ADR 0041), as `collapse`.
-    pub reverts: BTreeMap<String, game_content::RevertRule>,
-    /// The loaded packs' blocks that come down (ADR 0045), as `collapse`.
-    pub falls: BTreeMap<String, game_content::FallRule>,
-    /// The loaded packs' blocks that push (ADR 0057), as `collapse`.
-    pub pushes: game_content::Pushes,
-    /// What the loaded packs' blocks answer to what happens to them (ADR 0058), as `collapse`.
-    pub responds: game_content::Responds,
-    /// The loaded packs' blocks that change as time passes (ADR 0053), as `collapse`.
-    pub timed: game_content::Timed,
-    /// The loaded packs' blocks that spread (ADR 0060), as `collapse`.
-    pub spreads: game_content::Spreads,
+    /// What the loaded packs' blocks do on their own, by block type name, on its way to the world's
+    /// ids ([`super::LoadedWorld::content_rules`]).
+    pub rules: ServerRules,
     /// The loaded packs' `worldgen/` fragments (forests stage F7), in load order: a new world
     /// snapshots them with `text`; an existing world keeps its own.
     pub fragments: Vec<WorldgenFragmentText>,
@@ -201,16 +179,8 @@ pub struct OpenedWorld {
     /// Moved into the [`super::WorldCloser`] by [`super::open_world_database`], which holds
     /// the world until its database is closed.
     pub lock: WorldLock,
-    /// The content's `collapse` components ([`PackWorldgen::collapse`]).
-    pub collapse: BTreeMap<String, CollapseRule>,
-    pub fluids: FluidContent,
-    pub reverts: BTreeMap<String, game_content::RevertRule>,
-    pub falls: BTreeMap<String, game_content::FallRule>,
-    pub pushes: game_content::Pushes,
-    pub responds: game_content::Responds,
-    pub timed: game_content::Timed,
-    /// The loaded packs' blocks that spread (ADR 0060), as `collapse`.
-    pub spreads: game_content::Spreads,
+    /// What the content's blocks do on their own ([`PackWorldgen::rules`]).
+    pub rules: ServerRules,
 }
 
 /// Why a world could not be opened or created.
@@ -422,14 +392,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 worldgen,
                 created: false,
                 lock,
-                collapse: request.pack.collapse.clone(),
-                fluids: request.pack.fluids.clone(),
-                reverts: request.pack.reverts.clone(),
-                falls: request.pack.falls.clone(),
-                pushes: request.pack.pushes.clone(),
-                responds: request.pack.responds.clone(),
-                timed: request.pack.timed.clone(),
-                spreads: request.pack.spreads.clone(),
+                rules: request.pack.rules.clone(),
             })
         }
         Err(e) if e.kind() == ErrorKind::NotFound => {
@@ -446,7 +409,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 request.seed.value,
                 &worldgen,
                 request.registry,
-                &request.pack.fluids.fluids,
+                &request.pack.rules.fluids,
             )
             .map_err(|e| {
                 refused(
@@ -467,7 +430,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 request.now_utc.clone(),
             )
             .playing_with(&request.pack.packs.add_ons)
-            .spreading(&request.pack.fluids.fluids);
+            .spreading(&request.pack.rules.fluids);
             let text = meta.render().map_err(WorldFolderError::Unwritable)?;
             // What is written must open again: checked before it is written.
             let parsed =
@@ -488,14 +451,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 worldgen,
                 created: true,
                 lock,
-                collapse: request.pack.collapse.clone(),
-                fluids: request.pack.fluids.clone(),
-                reverts: request.pack.reverts.clone(),
-                falls: request.pack.falls.clone(),
-                pushes: request.pack.pushes.clone(),
-                responds: request.pack.responds.clone(),
-                timed: request.pack.timed.clone(),
-                spreads: request.pack.spreads.clone(),
+                rules: request.pack.rules.clone(),
             })
         }
         Err(e) => Err(io_error("reading", &path)(e)),

@@ -24,7 +24,10 @@ fn with(text: &str) -> Result<crate::LoadedPacks, crate::LoadError> {
 
 /// The `timed` of the packs, `one` among them.
 fn read(text: &str) -> Timed {
-    with(text).unwrap_or_else(|error| panic!("{error}")).timed
+    with(text)
+        .unwrap_or_else(|error| panic!("{error}"))
+        .rules
+        .timed
 }
 
 /// That of `mossholm_survival:one`, whose file is `text`.

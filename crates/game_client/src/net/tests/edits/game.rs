@@ -101,12 +101,7 @@ pub(in crate::net::tests) fn flat_world(
             .collect(),
         spawn_area,
         on_disk: Vec::new(),
-        supports: Vec::new(),
-        flow: Vec::new(),
-        reverts: Vec::new(),
-        answers: Vec::new(),
-        timed: Vec::new(),
-        bare: Vec::new(),
+        owes: Vec::new(),
     }
 }
 

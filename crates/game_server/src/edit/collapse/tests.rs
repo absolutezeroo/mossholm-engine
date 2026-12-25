@@ -41,7 +41,7 @@ struct Scene {
 impl Scene {
     fn new() -> Self {
         let loaded = shipped_with(&FILES).unwrap();
-        let rules = CollapseRules::new(&loaded.collapse, &loaded.registry);
+        let rules = CollapseRules::new(&loaded.rules.collapse, &loaded.registry);
         let mut scene = Self {
             registry: loaded.registry,
             rules,
@@ -316,9 +316,9 @@ fn collapse_of_generated_structures_measured() {
     .unwrap();
     let settings = game_content::load_worldgen(&text, &registry).unwrap();
     let generator =
-        game_worldgen::WorldGenerator::with_fluids(42, &settings, &registry, &loaded.fluids)
+        game_worldgen::WorldGenerator::with_fluids(42, &settings, &registry, &loaded.rules.fluids)
             .unwrap();
-    let rules = CollapseRules::new(&loaded.collapse, &registry);
+    let rules = CollapseRules::new(&loaded.rules.collapse, &registry);
     let mut world = game_sim::VoxelWorld::default();
     for x in -66..=-62 {
         for z in 42..=46 {

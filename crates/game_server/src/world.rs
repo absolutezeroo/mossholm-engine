@@ -49,6 +49,8 @@ use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage, CompressError};
 use crate::streaming::{ChunkStream, Interest};
 
 pub(crate) use acquire::ChunkCells;
+#[cfg(test)]
+pub(crate) use acquire::ChunkOrigin;
 pub use acquire::{RestoreError, SavedBlocks, UnreadableChunk};
 pub use check::{MixedCell, PendingRemoval, WorldCheck, WorldCheckError, check_world};
 pub use clock::{AdvanceWorldClock, WorldClock};
@@ -60,9 +62,9 @@ pub use database::{
 };
 pub(crate) use folder::utc_now;
 pub use folder::{
-    DEFAULT_WORLD_NAME, DEFAULT_WORLDS_DIR, FluidContent, LOCK_FILE, MAX_WORLD_NAME_LEN, Mismatch,
-    OpenedWorld, PackWorldgen, WORLD_FILE, WORLD_FORMAT_VERSION, WorldFolderError, WorldLock,
-    WorldMeta, WorldPacks, WorldgenFragmentText, open_existing_world, open_world, packs_of_world,
+    DEFAULT_WORLD_NAME, DEFAULT_WORLDS_DIR, LOCK_FILE, MAX_WORLD_NAME_LEN, Mismatch, OpenedWorld,
+    PackWorldgen, WORLD_FILE, WORLD_FORMAT_VERSION, WorldFolderError, WorldLock, WorldMeta,
+    WorldPacks, WorldgenFragmentText, open_existing_world, open_world, packs_of_world,
     snapshot_hash, validate_world_name,
 };
 pub(crate) use generation::spawn_generation;

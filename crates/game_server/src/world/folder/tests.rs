@@ -27,17 +27,10 @@ fn pack_with(registry: &BlockRegistry, text: String) -> PackWorldgen {
         merged: Ok(settings.clone()),
         settings,
         text,
-        collapse: std::collections::BTreeMap::new(),
-        fluids: super::FluidContent {
+        rules: game_content::ServerRules {
             fluids: game_content::test_support::shipped_fluids(),
             ..Default::default()
         },
-        reverts: std::collections::BTreeMap::new(),
-        falls: std::collections::BTreeMap::new(),
-        pushes: game_content::Pushes::default(),
-        responds: game_content::Responds::default(),
-        timed: game_content::Timed::default(),
-        spreads: game_content::Spreads::default(),
         fragments: Vec::new(),
     }
 }
@@ -123,11 +116,11 @@ fn create_then_reopen_gives_the_same_world() {
         reopened.meta.seed,
         &reopened.worldgen,
         &registry,
-        &pack.fluids.fluids,
+        &pack.rules.fluids,
     )
     .unwrap();
     let fresh =
-        WorldGenerator::with_fluids(42, &pack.settings, &registry, &pack.fluids.fluids).unwrap();
+        WorldGenerator::with_fluids(42, &pack.settings, &registry, &pack.rules.fluids).unwrap();
     assert_eq!(reopened.generate_chunk(pos), fresh.generate_chunk(pos));
 }
 
@@ -160,15 +153,15 @@ fn a_pack_that_changes_how_a_fluid_spreads_does_not_change_an_existing_world() {
     assert!(!made.meta.fluid_spread.is_empty());
     drop(made);
     let mut tuned = pack.clone();
-    for rule in tuned.fluids.fluids.values_mut() {
+    for rule in tuned.rules.fluids.values_mut() {
         rule.spread.drop_off = 5;
         rule.spread.renewable = None;
         rule.spread.delay_ms = 7;
     }
     let world = open(&temp.0, &default_seed(1), &tuned, &registry).unwrap();
-    let read = world.meta.fluids_as_made(world.fluids.fluids.clone());
+    let read = world.meta.fluids_as_made(world.rules.fluids.clone());
     for (name, rule) in &read {
-        let (then, now) = (&pack.fluids.fluids[name].spread, &rule.spread);
+        let (then, now) = (&pack.rules.fluids[name].spread, &rule.spread);
         assert_eq!(
             (now.drop_off, now.renewable),
             (then.drop_off, then.renewable)
@@ -177,7 +170,7 @@ fn a_pack_that_changes_how_a_fluid_spreads_does_not_change_an_existing_world() {
         assert_eq!(now.delay_ms, 7);
     }
     // The server's flow follows the pack.
-    assert_eq!(world.fluids.fluids, tuned.fluids.fluids);
+    assert_eq!(world.rules.fluids, tuned.rules.fluids);
 }
 
 #[test]

@@ -1,0 +1,70 @@
+//! What the content's blocks do on their own, resolved on the world's ids: one value, from the packs
+//! ([`ServerRules`]) to what follows it, the chunks that arrive (`world::SavedBlocks`) and the
+//! frames' changes ([`BlockUpdates::follow`](super::BlockUpdates)).
+
+use std::sync::Arc;
+
+use game_content::ServerRules;
+use game_voxel::BlockRegistry;
+
+use super::{
+    CollapseRules, FallRules, FlowRules, PushRules, ResponseRules, RevertRules, SpreadRules,
+    TimedRules, TimedWorld,
+};
+
+/// Every block mechanism's rules on a world's ids; none of them does anything by default. Whoever
+/// hands them on takes the struct apart without `..`, so that a mechanism more does not compile until
+/// each of them says what it does of it.
+#[derive(Clone, Debug, Default)]
+pub struct ContentRules {
+    /// Structures that fall when they lose the ground (ADR 0045); its counters are the world's
+    /// resource's, never read here.
+    pub collapse: CollapseRules,
+    /// How fluids flow (ADR 0047).
+    pub flow: Arc<FlowRules>,
+    /// The states owed a change back, those of presses (ADR 0041) and those that wait for a rule of
+    /// [`Self::responds`] (ADR 0058).
+    pub reverts: Arc<RevertRules>,
+    /// The blocks that come down when nothing is under them (ADR 0045).
+    pub falls: Arc<FallRules>,
+    /// The blocks that push (ADR 0057).
+    pub pushes: Arc<PushRules>,
+    /// What blocks answer to what happens to them (ADR 0058).
+    pub responds: Arc<ResponseRules>,
+    /// The blocks that change as time passes (ADR 0053).
+    pub timed: Arc<TimedRules>,
+    /// The blocks that take the cells around them (ADR 0060).
+    pub spreads: Arc<SpreadRules>,
+}
+
+impl ContentRules {
+    /// The rules of `content` on `registry`'s ids, in the world `world` says.
+    #[must_use]
+    pub fn new(content: &ServerRules, registry: &BlockRegistry, world: TimedWorld) -> Self {
+        let ServerRules {
+            collapse,
+            fluids,
+            floodable,
+            reverts,
+            falls,
+            pushes,
+            responds,
+            timed,
+            spreads,
+        } = content;
+        let responds = ResponseRules::new(responds, registry);
+        let reverts = RevertRules::new(reverts, registry).and_waits(&responds, registry);
+        let timed = TimedRules::new(timed, registry, world);
+        let spreads = SpreadRules::new(spreads, registry, &timed, &reverts);
+        Self {
+            collapse: CollapseRules::new(collapse, registry),
+            flow: Arc::new(FlowRules::new(fluids, floodable, registry)),
+            reverts: Arc::new(reverts),
+            falls: Arc::new(FallRules::new(falls, registry)),
+            pushes: Arc::new(PushRules::new(pushes, registry)),
+            responds: Arc::new(responds),
+            timed: Arc::new(timed),
+            spreads: Arc::new(spreads),
+        }
+    }
+}
