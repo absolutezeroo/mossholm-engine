@@ -60,8 +60,9 @@ time, bounded by a deadline; they use a temporary `VOXEL_WORLDS_DIR`.
 
 ## Worlds, content and settings
 
-- Content is read once in `main` and handed to both apps; a world made with another game is
-  refused at open, its content never scanned.
+- Each world plays with its own packs (ADR 0072): a set of packs is loaded once per run through
+  `contents::Contents`, never on the client's thread once the window is open. A world whose packs
+  do not load is listed unreadable and refused at open, its content never scanned.
 - A chosen world opens with `WorldSettings::existing_only`: a world deleted since the list was
   shown is refused, never made again. A world missing content, or whose spawn chunks cannot be
   read, plays only with the panel's token.

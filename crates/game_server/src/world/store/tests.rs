@@ -483,6 +483,33 @@ fn a_new_worlds_cheats_are_written_and_listed() {
     assert_eq!(allowed(&plain), Some(false));
 }
 
+/// ADR 0072: the add-on packs of a new world are written and listed; a pack that is not
+/// installed makes no world, and leaves no folder behind.
+#[test]
+fn a_new_worlds_packs_are_written_and_listed() {
+    let temp = TempDir::new("store", "packs");
+    let mut content = shipped_content();
+    let plain = create(&new_world(&temp.0, "Plain", Some(1), &content)).unwrap();
+    content.1.packs.add_ons = std::collections::BTreeSet::from(["lamps".to_owned()]);
+    let modded = create(&new_world(&temp.0, "Modded", Some(1), &content)).unwrap();
+    assert_eq!(meta(&temp.0, &modded).packs, content.1.packs.add_ons);
+    let listed = list(&temp.0).unwrap();
+    let packs = |id: &str| {
+        listed
+            .iter()
+            .find(|world| world.id == id)
+            .unwrap()
+            .packs
+            .len()
+    };
+    assert_eq!((packs(&plain), packs(&modded)), (0, 1));
+
+    content.1.packs.absent = content.1.packs.add_ons.clone();
+    let error = create(&new_world(&temp.0, "Absent", Some(1), &content)).unwrap_err();
+    assert!(error.to_string().contains("`lamps`"), "{error}");
+    assert!(!temp.0.join("absent").exists());
+}
+
 /// Step D5-5a2: the list reads whether a cheat was used from the world's database, without
 /// opening the world.
 #[test]

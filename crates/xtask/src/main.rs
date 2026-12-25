@@ -31,8 +31,8 @@
 //! - `cargo xtask menu-check <game executable> [options]`: the title screen loop on the real
 //!   game over its debug channel (Solo, play, leave, Solo again, Quit), screenshots, then no
 //!   `ERROR` line and the world unlocked ([`menu_check`]).
-//! - `cargo xtask content-report [--content DIR] [--out FILE] [--against FILE]`: the content
-//!   report of a pack (ids, preimage bytes, longest keys, texture layers, per block type) and
+//! - `cargo xtask content-report [--content DIR] [--game ID] [--out FILE] [--against FILE]`: the
+//!   content report of a game and the packs made for it (ids, preimage bytes, longest keys, texture layers, per block type) and
 //!   what changed since an earlier report, through `game_content`'s `content_report` example
 //!   ([`content_report`]).
 //! - `cargo xtask families [--pack DIR] [--check]`: writes (or checks) the block and appearance

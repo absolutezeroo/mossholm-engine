@@ -41,6 +41,14 @@ impl Drop for TempWorlds {
     }
 }
 
+/// The repository's content, as every world of these tests plays with it.
+fn shipped_content(
+    config: &game_server::ServerConfig,
+) -> (game_voxel::BlockRegistry, game_server::PackWorldgen) {
+    let packs = game_content::PackChoice::default();
+    game_server::load_content(&config.content_dir.value, &packs).unwrap()
+}
+
 fn started(worlds: &TempWorlds) -> App {
     // Loopback: a test machine may have no LAN.
     started_on(worlds, std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST))
@@ -71,7 +79,7 @@ fn started_with(worlds: &TempWorlds, lan_ip: std::net::IpAddr, allow_cheats: boo
     };
     let mut config = game_server::ServerConfig::from_env(&env).unwrap().config;
     config.allow_cheats.value = allow_cheats;
-    let content = game_server::load_content(&config.content_dir.value, None).unwrap();
+    let contents = crate::contents::Contents::new(config.content_dir.value.clone());
     let mut client = App::new();
     client
         .add_plugins((
@@ -85,7 +93,7 @@ fn started_with(worlds: &TempWorlds, lan_ip: std::net::IpAddr, allow_cheats: boo
         .init_resource::<Assets<Mesh>>();
     let settings = WorldSettings {
         config,
-        content,
+        contents,
         existing_only: false,
         lan_ip: Some(lan_ip),
         consent: None,

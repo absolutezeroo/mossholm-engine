@@ -30,6 +30,9 @@ pub struct WorldEntry {
     pub name: String,
     pub last_played: Option<SystemTime>,
     pub status: WorldStatus,
+    /// The titles of what it is made of beyond the usual: its game when several are installed,
+    /// then the packs added to it (ADR 0072).
+    pub packs: Vec<String>,
     /// Whether it allows cheats (chosen when it was created, ADR 0031).
     pub allow_cheats: bool,
     /// Whether a cheat was ever used in it (step D5-5a2).
@@ -128,11 +131,14 @@ pub enum SoloRequest {
     /// the panel), then play it. `token` is the one the list showed.
     PlayRegeneratingSpawn { id: String, token: String },
     /// Create a world named `name` (the binary checks it), with `seed` or a random one, that
-    /// allows cheats or not (for good, ADR 0031), then read the folder again.
+    /// allows cheats or not (for good, ADR 0031), of the game pack `game` (the binary's own
+    /// without) and with `packs` added to it (ADR 0072), then read the folder again.
     Create {
         name: String,
         seed: Option<u64>,
         allow_cheats: bool,
+        game: Option<String>,
+        packs: Vec<String>,
     },
 }
 
@@ -366,6 +372,7 @@ fn show_worlds(
         for world in &list.worlds {
             let details = [
                 Some(last_played_text(world.last_played, now)),
+                Some(world.packs.join(", ")),
                 cheats_text(world),
                 status_text(&world.status),
             ]
@@ -450,7 +457,9 @@ pub fn missing_panel_text(name: &str, missing: &MissingSummary) -> Vec<String> {
         "Removing them turns them into air, and what stood on them falls. A backup of the \
          world is saved first, in its backups folder."
             .to_owned(),
-        "To keep them, cancel and enable their packs.".to_owned(),
+        "To keep them, cancel and put these packs back in the content folder. If they are there, \
+         add their names to the packs line of the world.ron in the world's folder."
+            .to_owned(),
     ]
 }
 

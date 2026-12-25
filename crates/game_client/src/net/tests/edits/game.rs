@@ -207,9 +207,9 @@ impl Game {
         // The game's player character, as both binaries load it: players spawn wearing its
         // default look and their declarations are resolved against it.
         let character =
-            crate::content::load_player_character(&crate::content::default_content_dir())
+            crate::content::load_player_characters(&crate::content::default_content_dir())
                 .expect("the shipped player character");
-        server.insert_resource(game_server::appearance::PlayerLooks(character.def));
+        server.insert_resource(game_server::appearance::PlayerLooks(character.first.def));
         server.finish();
         server.cleanup();
         let endpoint = server.world_mut().spawn(netcode_server()).id();

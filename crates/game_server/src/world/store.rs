@@ -23,6 +23,7 @@
 #[cfg(test)]
 mod tests;
 
+use std::collections::BTreeSet;
 use std::fs::{self, OpenOptions, TryLockError};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -73,8 +74,10 @@ pub struct WorldEntry {
     /// Whether it allows cheats (its `world.ron`; `false` when unreadable).
     pub allow_cheats: bool,
     /// The game pack it was made with (its `world.ron`, ADR 0039; `None` when unreadable): a
-    /// caller compares it with the game it loaded before looking at its content.
+    /// caller loads it, with `packs`, before looking at its content.
     pub game_pack: Option<String>,
+    /// The add-on packs it plays with (its `world.ron`, ADR 0072; none when unreadable).
+    pub packs: BTreeSet<String>,
     /// Whether a cheat was ever used in it (its database's `cheats_used`, read without opening
     /// it; `false` when never started or unreadable: one world's database never hides the list).
     pub cheats_used: bool,
@@ -231,7 +234,7 @@ pub fn list(worlds_dir: &Path) -> Result<Vec<WorldEntry>, StoreError> {
         if validate_world_name(&id).is_err() {
             continue;
         }
-        let (name, status, allow_cheats, game_pack) = if dir.join(WORLD_FILE).is_file() {
+        let (name, status, allow_cheats, game_pack, packs) = if dir.join(WORLD_FILE).is_file() {
             match folder::read_meta(&dir) {
                 // One world's lock that cannot be checked never hides the others.
                 Ok(meta) => (
@@ -243,11 +246,24 @@ pub fn list(worlds_dir: &Path) -> Result<Vec<WorldEntry>, StoreError> {
                     },
                     meta.allow_cheats,
                     Some(meta.game_pack),
+                    meta.packs,
                 ),
-                Err(reason) => (id.clone(), WorldStatus::Unreadable(reason), false, None),
+                Err(reason) => (
+                    id.clone(),
+                    WorldStatus::Unreadable(reason),
+                    false,
+                    None,
+                    BTreeSet::new(),
+                ),
             }
         } else if dir.join(DELETING_FILE).is_file() {
-            (id.clone(), WorldStatus::PartlyDeleted, false, None)
+            (
+                id.clone(),
+                WorldStatus::PartlyDeleted,
+                false,
+                None,
+                BTreeSet::new(),
+            )
         } else {
             continue;
         };
@@ -260,6 +276,7 @@ pub fn list(worlds_dir: &Path) -> Result<Vec<WorldEntry>, StoreError> {
             status,
             allow_cheats,
             game_pack,
+            packs,
             cheats_used: allow_cheats && cheats_used(&dir),
         });
     }
@@ -314,6 +331,8 @@ pub struct NewWorld<'a> {
 /// would, and releases it. Returns its id. Nothing is left behind when it fails.
 pub fn create(world: &NewWorld<'_>) -> Result<String, StoreError> {
     let name = validate_display_name(world.name).map_err(StoreError::InvalidName)?;
+    // Before a folder is claimed.
+    folder::refuse_absent_packs(world.pack)?;
     let seed = match world.seed {
         Some(seed) => seed,
         None => random_seed()?,

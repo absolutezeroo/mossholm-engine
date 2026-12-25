@@ -15,6 +15,7 @@ mod load;
 mod table;
 mod text;
 
+use std::collections::BTreeSet;
 use std::fmt::{self, Display};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::ops::RangeInclusive;
@@ -180,6 +181,7 @@ server_settings! {
         pub seed: Option<u64>,
         pub allow_cheats: Option<bool>,
         pub game_pack: Option<String>,
+        pub packs: Option<BTreeSet<String>>,
         /// Deprecated name of `spawn_pregen_radius` (the world was a finite island of this
         /// radius before step S3): read with a warning, `spawn_pregen_radius` wins.
         pub world_radius: Option<i32>,
@@ -219,6 +221,10 @@ server_settings! {
         /// empty: the only game pack of the content folder). An existing world keeps its own
         /// (`world.ron`); a value set in the file that differs refuses the start.
         pub game_pack: Sourced<String>,
+        /// The add-on packs a **new** world plays with (ADR 0072; file only, default none). An
+        /// existing world keeps its own (`world.ron`); a list set in the file that differs
+        /// refuses the start, no list does not.
+        pub packs: Sourced<BTreeSet<String>>,
         /// Radius, in chunks, of the spawn area loaded or generated at startup
         /// (`world::spawn_area`).
         pub spawn_pregen_radius: Sourced<i32>,

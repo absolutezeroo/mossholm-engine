@@ -431,22 +431,24 @@ fn a_former_name_is_claimed_by_one_block_of_all_the_packs() {
     assert!(load((&too, &both_ways), (&b, &[("x.ron", ROCK)])).is_ok());
 }
 
+/// A manifest depending on the engine pack and on `depends`, any version.
+fn with(id: &str, game: bool, depends: &[&str]) -> PackManifest {
+    let mut list = vec![ON_ENGINE.to_owned()];
+    list.extend(
+        depends
+            .iter()
+            .map(|dep| format!(r#"(id: "{dep}", version: "*")"#)),
+    );
+    manifest(&format!(
+        r#"(id: "{id}", version: "1.0.0", api_version: 1, game: {game}, depends: [{}])"#,
+        list.join(", ")
+    ))
+}
+
 /// ADR 0039's amendment: a world loads the engine pack, its game and the game's dependencies,
 /// never another game nor a pack only another game uses; a requested game must be installed.
 #[test]
 fn a_world_loads_its_game_and_what_the_game_needs() {
-    let with = |id: &str, game: bool, depends: &[&str]| {
-        let mut list = vec![ON_ENGINE.to_owned()];
-        list.extend(
-            depends
-                .iter()
-                .map(|dep| format!(r#"(id: "{dep}", version: "*")"#)),
-        );
-        manifest(&format!(
-            r#"(id: "{id}", version: "1.0.0", api_version: 1, game: {game}, depends: [{}])"#,
-            list.join(", ")
-        ))
-    };
     let manifests = [
         manifest(ENGINE),
         with("survival", true, &["trees"]),
@@ -455,15 +457,17 @@ fn a_world_loads_its_game_and_what_the_game_needs() {
         with("creative", true, &["paint"]),
         with("paint", false, &[]),
     ];
-    let set: Vec<String> = pack_set(&manifests, "survival").into_iter().collect();
+    let load = pack_set(&manifests, ["survival"]);
+    let set: Vec<&str> = load.iter().map(String::as_str).collect();
     assert_eq!(set, ["mossholm", "soil", "survival", "trees"]);
     // The others, each with why: the server names them at its start.
-    let left = packs_left_out(&manifests, "survival");
+    let left = packs_left_out(&manifests, "survival", &load);
     let ids: Vec<&str> = left.iter().map(|(id, _)| id.as_str()).collect();
     assert_eq!(ids, ["creative", "paint"]);
     assert!(left[0].1.contains("another game"), "{left:?}");
     assert!(left[1].1.contains("depends on it"), "{left:?}");
-    assert!(packs_left_out(&manifests[..1], "mossholm").is_empty());
+    let engine = pack_set(&manifests[..1], ["mossholm"]);
+    assert!(packs_left_out(&manifests[..1], "mossholm", &engine).is_empty());
     assert_eq!(
         choose_game(&manifests, Some("creative")).map(|m| m.id.as_str()),
         Ok("creative")
@@ -483,4 +487,113 @@ fn a_world_loads_its_game_and_what_the_game_needs() {
             "survival".into()
         ]))
     );
+}
+
+fn choice(game: Option<&str>, add_ons: &[&str]) -> PackChoice {
+    PackChoice {
+        game: game.map(str::to_owned),
+        add_ons: add_ons.iter().map(|id| (*id).to_owned()).collect(),
+    }
+}
+
+fn ids(set: &BTreeSet<String>) -> Vec<&str> {
+    set.iter().map(String::as_str).collect()
+}
+
+/// Two games, a library, and the add-ons of one, the other or both.
+fn folder_of_two_games() -> [PackManifest; 7] {
+    [
+        manifest(ENGINE),
+        with("survival", true, &["library"]),
+        with("library", false, &[]),
+        with("creative", true, &[]),
+        with("lamps", false, &["survival", "wires"]),
+        with("wires", false, &[]),
+        with("easel", false, &["creative"]),
+    ]
+}
+
+/// Audit 2, MODULARITE-01: a world loads the add-on packs it chose with all they depend on.
+/// Failed before: a pack only an author's own pack knew of was never loaded, in any world.
+#[test]
+fn a_world_loads_the_add_ons_it_chose_and_what_they_need() {
+    let manifests = folder_of_two_games();
+    let chosen = choose_packs(&manifests, &choice(Some("survival"), &["lamps"])).unwrap();
+    assert_eq!(chosen.game, "survival");
+    assert_eq!(
+        ids(&chosen.load),
+        ["lamps", "library", "mossholm", "survival", "wires"]
+    );
+    assert!(chosen.absent.is_empty());
+    let plain = choose_packs(&manifests, &choice(Some("survival"), &[])).unwrap();
+    assert_eq!(ids(&plain.load), ["library", "mossholm", "survival"]);
+    // A pack the game loads anyway may be named too.
+    let named = choose_packs(&manifests, &choice(Some("survival"), &["library"])).unwrap();
+    assert_eq!(named.load, plain.load);
+    // One that is not installed is said to be, and loads nothing.
+    let gone = choose_packs(&manifests, &choice(Some("survival"), &["gone", "wires"])).unwrap();
+    assert_eq!(ids(&gone.absent), ["gone"]);
+    assert_eq!(ids(&gone.add_ons), ["gone", "wires"]);
+    assert_eq!(
+        ids(&gone.load),
+        ["library", "mossholm", "survival", "wires"]
+    );
+}
+
+#[test]
+fn an_add_on_is_no_game_and_needs_no_other_game() {
+    let manifests = folder_of_two_games();
+    let wanted = choice(Some("survival"), &["creative", "easel", "wires"]);
+    let Err(LoadError::Invalid(errors)) = choose_packs(&manifests, &wanted) else {
+        panic!("two packs of another game were accepted");
+    };
+    assert_eq!(
+        errors,
+        [
+            ContentError::AddOnIsAGame("creative".into()),
+            ContentError::AddOnOfAnotherGame {
+                pack: "easel".into(),
+                game: "creative".into(),
+                world: "survival".into(),
+            }
+        ]
+    );
+}
+
+/// What the form of a new world offers, and why the rest is not loaded.
+#[test]
+fn a_games_add_ons_are_the_packs_a_world_of_it_can_choose() {
+    let mut manifests = folder_of_two_games().to_vec();
+    manifests.push(with("broken", false, &["nowhere"]));
+    let offered = |game: &str| -> Vec<String> {
+        add_ons_of(&manifests, game)
+            .into_iter()
+            .map(|pack| pack.id.clone())
+            .collect()
+    };
+    assert_eq!(offered("survival"), ["lamps", "wires"]);
+    assert_eq!(offered("creative"), ["easel", "library", "wires"]);
+    // A check of the folder leaves out the other game's packs alone, never a broken one.
+    let checked = packs_made_for(&manifests, "survival");
+    assert_eq!(
+        ids(&checked),
+        [
+            "broken", "lamps", "library", "mossholm", "survival", "wires"
+        ]
+    );
+
+    let load = choose_packs(&manifests, &choice(Some("survival"), &["wires"]))
+        .unwrap()
+        .load;
+    let left = packs_left_out(&manifests, "survival", &load);
+    let why = |id: &str| -> &str {
+        left.iter()
+            .find(|(pack, _)| pack == id)
+            .map_or("", |(_, why)| why)
+    };
+    assert_eq!(left.len(), 4, "{left:?}");
+    assert!(why("broken").contains("nowhere"), "{left:?}");
+    assert!(why("creative").contains("another game"), "{left:?}");
+    assert!(why("easel").contains("`creative`"), "{left:?}");
+    assert!(why("lamps").contains("`packs`"), "{left:?}");
 }

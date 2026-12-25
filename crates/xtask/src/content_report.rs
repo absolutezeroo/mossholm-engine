@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use crate::{Result, cargo};
 
-pub const USAGE: &str = "content-report [--content DIR] [--out FILE] [--against FILE]\n  the content report of a content folder, every pack in it (default content/): ids, preimage bytes, longest keys,\n  texture layers, per block type and state, and the server's start-up checks (appearances,\n  worldgen.ron, player character, snapshot), then warnings (components that do\n  nothing on their block); --out writes it as RON (only when every check passes), --against\n  lists what changed since such a file, risks marked";
+pub const USAGE: &str = "content-report [--content DIR] [--game ID] [--out FILE] [--against FILE]\n  the content report of the game of a content folder (default content/; --game when it holds\n  several) and of every pack made for it: ids, preimage bytes, longest keys,\n  texture layers, per block type and state, and the server's start-up checks (appearances,\n  worldgen.ron, player character, snapshot), then warnings (components that do\n  nothing on their block); --out writes it as RON (only when every check passes), --against\n  lists what changed since such a file, risks marked";
 
 pub fn run(args: &[String]) -> Result<()> {
     let cwd = std::env::current_dir().map_err(|e| format!("current folder: {e}"))?;
@@ -55,6 +55,12 @@ pub(crate) fn example_args(args: &[String], cwd: &Path) -> Result<Vec<String>> {
                 forwarded.push(flag.clone());
                 forwarded.push(absolute(value, cwd));
             }
+            "--game" => {
+                let value = args
+                    .next()
+                    .ok_or(format!("content-report: --game needs a pack id\n{USAGE}"))?;
+                forwarded.extend([flag.clone(), value.clone()]);
+            }
             other => {
                 return Err(format!(
                     "content-report: unknown argument `{other}`\n{USAGE}"
@@ -88,6 +94,9 @@ mod tests {
         );
         assert!(example_args(&[], &cwd).unwrap().is_empty());
         assert!(example_args(&strings(&["--out"]), &cwd).is_err());
+        // A pack id is no path.
+        let game = strings(&["--game", "stone_age"]);
+        assert_eq!(example_args(&game, &cwd).unwrap(), game);
         assert!(example_args(&strings(&["--seed", "1"]), &cwd).is_err());
     }
 }

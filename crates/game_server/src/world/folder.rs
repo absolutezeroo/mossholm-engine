@@ -20,7 +20,7 @@ mod meta;
 #[cfg(test)]
 mod tests;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Display;
 use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, ErrorKind, Write as _};
@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 
 use bevy::log::{info, warn};
 use game_content::config::{ConfigError, ConfigErrors, ConfigOrigin, Sourced};
-use game_content::{CollapseRule, WorldgenSettings};
+use game_content::{CollapseRule, PackChoice, WorldgenSettings};
 use game_persistence::{failpoints, retry_refused};
 use game_voxel::BlockRegistry;
 use game_worldgen::WorldGenerator;
@@ -96,12 +96,28 @@ pub struct FluidContent {
     pub floodable: BTreeMap<String, game_content::Flooding>,
 }
 
+/// The packs loaded for a world (ADR 0072), for its `world.ron` and the log.
+#[derive(Clone, Debug, Default)]
+pub struct WorldPacks {
+    /// The add-on packs asked for, by id: a new world records them.
+    pub add_ons: BTreeSet<String>,
+    /// Those of them that are not installed: a new world is refused, a world made with them
+    /// opens and its blocks of theirs are missing content (ADR 0037).
+    pub absent: BTreeSet<String>,
+    /// What was loaded, `id version`, in load order (ADR 0011).
+    pub loaded: Vec<String>,
+    /// The content folder's other packs, each with why it was not loaded.
+    pub left_out: Vec<(String, String)>,
+}
+
 /// The game pack's `worldgen.ron`, as read by `load_content`: what a new world snapshots, and
 /// what an existing world's snapshot is compared with.
 #[derive(Clone, Debug)]
 pub struct PackWorldgen {
     /// The game pack it comes from (ADR 0039): a new world records it.
     pub pack: String,
+    /// The packs loaded with it.
+    pub packs: WorldPacks,
     /// Where it was read, for messages.
     pub path: PathBuf,
     /// The file as read: a new world stores it verbatim.
@@ -202,6 +218,12 @@ pub struct OpenedWorld {
 pub enum WorldFolderError {
     #[error("invalid world name {0}")]
     InvalidName(String),
+    #[error(
+        "cannot make a world with {}: not installed (a pack is a folder of the content folder, \
+         named after its id)",
+        quoted(.packs)
+    )]
+    PacksAbsent { packs: BTreeSet<String> },
     #[error("there is no world `{name}` in {} (deleted?)", .dir.display())]
     NoSuchWorld { name: String, dir: PathBuf },
     #[error("{action} {}: {source}", .path.display())]
@@ -255,6 +277,22 @@ fn refusal_advice(mismatches: &[Mismatch]) -> &'static str {
         "To create a new world with these settings, set world_name (or VOXEL_WORLD) to a new \
          name; to open this world, set them back."
     }
+}
+
+fn quoted(names: &BTreeSet<String>) -> String {
+    let names: Vec<String> = names.iter().map(|name| format!("`{name}`")).collect();
+    names.join(", ")
+}
+
+/// Refuses a new world whose chosen packs are not all installed: it would record a pack nobody
+/// can read, and miss its blocks and its land for good.
+pub(super) fn refuse_absent_packs(pack: &PackWorldgen) -> Result<(), WorldFolderError> {
+    if pack.packs.absent.is_empty() {
+        return Ok(());
+    }
+    Err(WorldFolderError::PacksAbsent {
+        packs: pack.packs.absent.clone(),
+    })
 }
 
 fn bullet_list<T: Display>(items: &[T]) -> String {
@@ -328,11 +366,14 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
     validate_world_name(request.name).map_err(WorldFolderError::InvalidName)?;
     let dir = request.worlds_dir.join(request.name);
     // Before anything is created: no folder, no lock file.
-    if request.existing_only && !dir.join(WORLD_FILE).is_file() {
-        return Err(WorldFolderError::NoSuchWorld {
-            name: request.name.to_owned(),
-            dir,
-        });
+    if !dir.join(WORLD_FILE).is_file() {
+        if request.existing_only {
+            return Err(WorldFolderError::NoSuchWorld {
+                name: request.name.to_owned(),
+                dir,
+            });
+        }
+        refuse_absent_packs(request.pack)?;
     }
     fs::create_dir_all(&dir).map_err(io_error("creating the world folder", &dir))?;
     let lock = lock(&dir, request.name)?;
@@ -425,6 +466,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 &request.pack.fragments,
                 request.now_utc.clone(),
             )
+            .playing_with(&request.pack.packs.add_ons)
             .spreading(&request.pack.fluids.fluids);
             let text = meta.render().map_err(WorldFolderError::Unwritable)?;
             // What is written must open again: checked before it is written.
@@ -460,15 +502,20 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
     }
 }
 
-/// The game pack of the world in `dir`, read from its `world.ron` without locking it (ADR 0039
-/// step E2c): what to load before the world is opened. `Ok(None)` when there is no
+/// The game pack and the add-on packs of the world in `dir`, read from its `world.ron` without
+/// locking it (ADR 0039 step E2c, ADR 0072): what to load before the world is opened. `Ok(None)` when there is no
 /// `world.ron` (a world not created yet); a `world.ron` this build cannot read is the reason,
 /// so a world made before the split says so before any content is chosen.
-pub fn game_of_world(dir: &Path) -> Result<Option<String>, String> {
+pub fn packs_of_world(dir: &Path) -> Result<Option<PackChoice>, String> {
     if !dir.join(WORLD_FILE).is_file() {
         return Ok(None);
     }
-    read_meta(dir).map(|meta| Some(meta.game_pack))
+    read_meta(dir).map(|meta| {
+        Some(PackChoice {
+            game: Some(meta.game_pack),
+            add_ons: meta.packs,
+        })
+    })
 }
 
 /// Reads `dir/world.ron` without opening the world (no lock, no check): what a world list

@@ -71,3 +71,4 @@ On 2026-12-23 the owner accepted every decision that was built by then, with its
 | 0060 | [A block spreads onto the cells around it, judged on the cell it takes, when something there changes](0060-a-block-spreads-onto-the-cells-around-it-when-one-of-them-changes.md) | Proposed (2026-12-23) |
 | 0070 | [A block edit is applied at the tick its client made it](0070-a-block-edit-is-applied-at-the-tick-its-client-made-it.md) | Accepted (2026-12-23) |
 | 0071 | [Mod screens are free layouts in packs, split from a server-side definition of what they bind](0071-mod-screens-are-free-layouts-in-packs-split-from-a-server-si.md) | Accepted (2026-12-24) |
+| 0072 | [A world chooses its game pack and its add-on packs, in its `world.ron`](0072-a-world-chooses-its-game-pack-and-its-add-on-packs.md) | Proposed (2026-12-25) |

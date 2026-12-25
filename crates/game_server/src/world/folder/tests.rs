@@ -1,6 +1,7 @@
 //! The world folder on a real file system, in a temporary folder per test: creation, reopening,
 //! every refusal, the lock, the atomic write. Plus the pure helpers (names, hash, date).
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -21,6 +22,7 @@ fn pack_with(registry: &BlockRegistry, text: String) -> PackWorldgen {
     let settings = game_content::load_worldgen(&text, registry).unwrap();
     PackWorldgen {
         pack: game_content::test_support::GAME_PACK_ID.to_owned(),
+        packs: WorldPacks::default(),
         path: PathBuf::from("content/mossholm_survival/worldgen.ron"),
         merged: Ok(settings.clone()),
         settings,
@@ -546,6 +548,115 @@ fn a_world_of_another_game_is_refused() {
             loaded: "creative".to_owned(),
         }]
     );
+}
+
+/// `pack` loaded for a world that chose `add_ons`, of which `absent` are not installed.
+fn with_add_ons(pack: &PackWorldgen, add_ons: &[&str], absent: &[&str]) -> PackWorldgen {
+    let set = |ids: &[&str]| ids.iter().map(|id| (*id).to_owned()).collect();
+    PackWorldgen {
+        packs: WorldPacks {
+            add_ons: set(add_ons),
+            absent: set(absent),
+            ..WorldPacks::default()
+        },
+        ..pack.clone()
+    }
+}
+
+/// ADR 0072: a world records the add-on packs it was made with and says so before it is opened;
+/// settings that ask for others are refused, naming both and the line to edit; the line edited
+/// while the world is closed, it opens with the new packs, its land untouched.
+#[test]
+fn a_world_keeps_the_add_ons_it_was_made_with() {
+    let temp = TempDir::new("world", "add-ons");
+    let (registry, plain) = shipped_content();
+    let lamps = with_add_ons(&plain, &["lamps"], &[]);
+    let made = open(&temp.0, &default_seed(5), &lamps, &registry).unwrap();
+    let land = made.worldgen.clone();
+    drop(made);
+    let dir = temp.0.join(NAME);
+    let own = packs_of_world(&dir).unwrap().unwrap();
+    assert_eq!(
+        own.game.as_deref(),
+        Some(game_content::test_support::GAME_PACK_ID)
+    );
+    assert_eq!(own.add_ons, lamps.packs.add_ons);
+    drop(open(&temp.0, &default_seed(5), &lamps, &registry).unwrap());
+
+    let found = mismatches(open(&temp.0, &default_seed(5), &plain, &registry));
+    assert_eq!(
+        found,
+        [Mismatch::Packs {
+            world: lamps.packs.add_ons.clone(),
+            loaded: BTreeSet::new(),
+        }]
+    );
+    let told = found[0].to_string();
+    assert!(
+        told.contains("`lamps`") && told.contains("world.ron"),
+        "{told}"
+    );
+
+    let path = world_file(&temp.0);
+    let text = fs::read_to_string(&path).unwrap();
+    let line = text
+        .lines()
+        .find(|line| line.trim_start().starts_with("packs:"))
+        .unwrap();
+    fs::write(
+        &path,
+        text.replace(line, r#"    packs: ["wires", "lamps"],"#),
+    )
+    .unwrap();
+    let both = with_add_ons(&plain, &["lamps", "wires"], &[]);
+    assert_eq!(
+        packs_of_world(&dir).unwrap().unwrap().add_ons,
+        both.packs.add_ons
+    );
+    let edited = open(&temp.0, &default_seed(5), &both, &registry).unwrap();
+    assert!(!edited.created);
+    assert_eq!(edited.worldgen, land);
+}
+
+/// A world made before ADR 0072 has no `packs` line: it plays with its game alone, as it did.
+#[test]
+fn a_world_without_a_packs_line_plays_with_its_game_alone() {
+    let temp = TempDir::new("world", "no-packs-line");
+    let (registry, plain) = shipped_content();
+    drop(open(&temp.0, &default_seed(5), &plain, &registry).unwrap());
+    let path = world_file(&temp.0);
+    let text: String = fs::read_to_string(&path)
+        .unwrap()
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("packs:"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    fs::write(&path, &text).unwrap();
+    let world = open(&temp.0, &default_seed(5), &plain, &registry).unwrap();
+    assert!(!world.created && world.meta.packs.is_empty());
+    drop(world);
+    assert_eq!(fs::read_to_string(&path).unwrap(), text, "never rewritten");
+}
+
+/// ADR 0072: a pack that is not installed makes no new world, and leaves nothing behind; a world
+/// made with it opens, its blocks missing content for ADR 0037 to handle.
+#[test]
+fn a_pack_not_installed_refuses_only_a_new_world() {
+    let temp = TempDir::new("world", "absent-pack");
+    let (registry, plain) = shipped_content();
+    let gone = with_add_ons(&plain, &["lamps"], &["lamps"]);
+    let error = open(&temp.0, &default_seed(5), &gone, &registry).unwrap_err();
+    assert!(
+        matches!(error, WorldFolderError::PacksAbsent { .. }),
+        "{error:?}"
+    );
+    assert!(error.to_string().contains("`lamps`"), "{error}");
+    assert!(!temp.0.join(NAME).exists(), "not even a folder");
+
+    let installed = with_add_ons(&plain, &["lamps"], &[]);
+    drop(open(&temp.0, &default_seed(5), &installed, &registry).unwrap());
+    let world = open(&temp.0, &default_seed(5), &gone, &registry).unwrap();
+    assert!(!world.created);
 }
 
 /// A file must say whether it allows cheats: a missing `allow_cheats` is refused

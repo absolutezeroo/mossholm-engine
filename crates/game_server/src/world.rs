@@ -62,8 +62,8 @@ pub(crate) use folder::utc_now;
 pub use folder::{
     DEFAULT_WORLD_NAME, DEFAULT_WORLDS_DIR, FluidContent, LOCK_FILE, MAX_WORLD_NAME_LEN, Mismatch,
     OpenedWorld, PackWorldgen, WORLD_FILE, WORLD_FORMAT_VERSION, WorldFolderError, WorldLock,
-    WorldMeta, WorldgenFragmentText, game_of_world, open_existing_world, open_world, snapshot_hash,
-    validate_world_name,
+    WorldMeta, WorldPacks, WorldgenFragmentText, open_existing_world, open_world, packs_of_world,
+    snapshot_hash, validate_world_name,
 };
 pub(crate) use generation::spawn_generation;
 pub use generation::{

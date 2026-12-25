@@ -15,6 +15,10 @@
 // Optional: game_pack: "id" (default: the only game pack of content_dir), the
 // game a NEW world is made with; an existing world keeps its own, and a value set
 // here that differs from it refuses the start.
+// Optional: packs: ["id", "id"] (default: none), the packs of content_dir added to
+// the game in a NEW world, with all they depend on; an existing world keeps its
+// own (the packs line of its world.ron, which may be edited while it is closed),
+// and a list set here that differs from it refuses the start.
 // The netcode key is never written here: VOXEL_NETCODE_KEY (64 hex digits) or
 // VOXEL_NETCODE_KEY_FILE (a file holding them).
 (

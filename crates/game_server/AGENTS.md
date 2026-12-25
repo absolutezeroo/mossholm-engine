@@ -85,8 +85,9 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
 ## Persistence (INV-12, INV-16, INV-28, INV-29, ADR 0006, ADR 0024)
 
 - `world.ron` is written once, at creation: never add a field that changes on open (mutable
-  state goes to the world database). A world that does not match the settings or content (seed,
-  game pack, generator version, fragments, cheats) is refused with every mismatch listed:
+  state goes to the world database); `packs`, its add-on packs, is the one line a person may edit
+  (ADR 0072). A world that does not match the settings or content (seed,
+  game pack, add-on packs, generator version, fragments, cheats) is refused with every mismatch listed:
   never a silent new world, never a regeneration with other settings. A world started before
   (`world.started`) whose database is gone is refused too, never given an empty one.
 - Open a world with `open_world` then `open_world_store` (it handles missing content, ADR 0037);

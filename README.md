@@ -29,7 +29,7 @@ The server writes its settings in `server.ron` at its first start; every setting
 
 ## Make a pack
 
-A pack is a folder with a `pack.ron`, beside the others in `content/`. The two packs there are the examples to read: `content/mossholm` (what the engine needs) and `content/mossholm_survival` (the game). `cargo xtask content-report` loads every pack as the server does, and names each mistake with its file. The block components: `docs/specs/block-components.md`; how packs are loaded: `crates/game_content/DESIGN.md`.
+A pack is a folder with a `pack.ron`, beside the others in `content/`. The two packs there are the examples to read: `content/mossholm` (what the engine needs) and `content/mossholm_survival` (the game). A world loads its game pack, what it depends on, and the packs it chose: tick yours when you make the world (Solo, New world), or name it in `packs` (`server.ron` for a new world of a dedicated server, the world's `world.ron` for one that exists; ADR 0072). `cargo xtask content-report` loads the game with every pack made for it, and names each mistake with its file. The block components: `docs/specs/block-components.md`; how packs are loaded: `crates/game_content/DESIGN.md`.
 
 ## Read the code
 

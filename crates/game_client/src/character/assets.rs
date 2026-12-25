@@ -37,10 +37,13 @@ pub(crate) struct CharacterKit {
 }
 
 pub(super) fn plugin(app: &mut App) {
-    app.add_systems(Startup, start_loading).add_systems(
+    app.add_systems(
         Update,
-        finish_loading
-            .run_if(resource_exists::<Loading>)
+        (
+            start_loading.run_if(resource_changed::<PlayerSkins>),
+            finish_loading.run_if(resource_exists::<Loading>),
+        )
+            .chain()
             .in_set(crate::schedule::ClientSet::Scene),
     );
 }
@@ -50,11 +53,16 @@ fn asset_path(pack: &str, model: &str) -> String {
     format!("{pack}/{model}")
 }
 
-fn start_loading(
+/// At the start, and again when the world entered is of another game: what was built from the
+/// character before is dropped, and players wait for the new one.
+pub(super) fn start_loading(
     mut commands: Commands<'_, '_>,
     server: Res<'_, AssetServer>,
     skins: Res<'_, PlayerSkins>,
 ) {
+    commands.remove_resource::<CharacterKit>();
+    commands.remove_resource::<SkinLooks>();
+    commands.remove_resource::<Loading>();
     let def = &skins.0.def;
     let Some(shape) = def.shapes.get(&def.defaults.shape) else {
         error!("the default body shape `{}` is unknown", def.defaults.shape);

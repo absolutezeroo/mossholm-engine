@@ -126,13 +126,13 @@ fn sources(files: &[PackFiles]) -> Vec<game_content::PackSource<'_, String>> {
         .collect()
 }
 
-/// The player character of the content folder's game pack (ADR 0039 amendment: the game pack's
+/// The player characters of the content folder's game packs (ADR 0039 amendment: a game pack's
 /// `pack.ron` names it, `player_character: "player"` for `<pack>/characters/player.ron`, in
-/// the blocky format of ADR 0043 ([`load_player_skins`]);
-/// engine code never does). Its models are loaded later through Bevy's asset server, rooted
-/// at the same `content_dir` ([`build_app`](crate::build_app)). With several game packs, the
-/// client cannot know the world's before the handshake: an error until a second game exists.
-pub fn load_player_character(content_dir: &Path) -> anyhow::Result<PlayerCharacter> {
+/// the blocky format of ADR 0043 ([`load_player_skins`]); engine code never does). Their models
+/// are loaded later through Bevy's asset server, rooted at the same `content_dir`
+/// ([`build_app`](crate::build_app)). Which game a world is of shows at the handshake
+/// ([`PlayerCharacters::of_world`]). At least one game must name one.
+pub fn load_player_characters(content_dir: &Path) -> anyhow::Result<PlayerCharacters> {
     let mut manifests = Vec::new();
     for id in pack_folders(content_dir)? {
         let path = content_dir.join(&id).join("pack.ron");
@@ -140,20 +140,32 @@ pub fn load_player_character(content_dir: &Path) -> anyhow::Result<PlayerCharact
             .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
         manifests.push(manifest);
     }
-    let game = game_content::game_pack_of(&manifests).with_context(|| {
+    if !manifests.iter().any(|manifest| manifest.game) {
+        return Err(game_content::ContentError::NoGamePack)
+            .with_context(|| format!("looking for a game in {}", content_dir.display()));
+    }
+    let mut games: Vec<_> = manifests
+        .iter()
+        .filter(|manifest| manifest.game)
+        .filter_map(|game| Some((game, game.player_character.as_deref()?)))
+        .collect();
+    // A game built on another holds the other's blocks too: it is looked for first.
+    games.sort_by_key(|(game, _)| {
+        std::cmp::Reverse(game_content::pack_set(&manifests, [game.id.as_str()]).len())
+    });
+    let mut characters = games
+        .into_iter()
+        .map(|(game, name)| load_player_skins(content_dir, &game.id, name));
+    let first = characters.next().with_context(|| {
         format!(
-            "the game needs exactly one game pack in {} (`game_pack` of server.ron chooses for \
-             the server alone)",
+            "no game pack of {} names a `player_character` in its pack.ron",
             content_dir.display()
         )
-    })?;
-    let name = game.player_character.as_deref().with_context(|| {
-        format!(
-            "the game pack `{}` names no `player_character` in its pack.ron",
-            game.id
-        )
-    })?;
-    load_player_skins(content_dir, &game.id, name)
+    })??;
+    Ok(PlayerCharacters {
+        first,
+        others: characters.collect::<anyhow::Result<_>>()?,
+    })
 }
 
 /// The settings and actions the packs of `content_dir` add to the options (stage O-13):
@@ -222,6 +234,29 @@ pub struct PlayerCharacter {
     pub def: game_content::SkinsDef,
     /// Layer id -> its decoded image.
     pub images: std::collections::BTreeMap<String, DecodedLayer>,
+}
+
+/// The player character of each game installed, a game built on another before it.
+#[derive(Clone, Debug)]
+pub struct PlayerCharacters {
+    pub first: PlayerCharacter,
+    pub others: Vec<PlayerCharacter>,
+}
+
+impl PlayerCharacters {
+    /// The character of the world whose blocks are `registry`: its game's, known by a block of
+    /// its namespace. `None` for a game this client has not, or one without a block of its own.
+    #[must_use]
+    pub fn of_world(&self, registry: &BlockRegistry) -> Option<&PlayerCharacter> {
+        std::iter::once(&self.first)
+            .chain(&self.others)
+            .find(|character| {
+                registry.iter().any(|(_, name, _, _)| {
+                    name.strip_prefix(character.pack.as_str())
+                        .is_some_and(|rest| rest.starts_with(':'))
+                })
+            })
+    }
 }
 
 /// Loads `<pack>/characters/<name>.ron` of the blocky format and decodes its layer images
@@ -584,10 +619,10 @@ mod tests {
     #[test]
     fn the_player_character_is_read_from_the_given_content_dir() {
         let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
-        let character = load_player_character(content).unwrap();
+        let character = load_player_characters(content).unwrap().first;
         assert_eq!(character.pack, GAME_PACK_ID);
         let missing = Path::new("no_such_content_dir");
-        let error = format!("{:#}", load_player_character(missing).unwrap_err());
+        let error = format!("{:#}", load_player_characters(missing).unwrap_err());
         assert!(error.contains("no_such_content_dir"), "{error}");
     }
 
@@ -595,7 +630,8 @@ mod tests {
     #[test]
     fn the_client_loads_the_registry_the_server_loads() {
         let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
-        let (server, _) = game_server::load_content(content, None).unwrap();
+        let (server, _) =
+            game_server::load_content(content, &game_content::PackChoice::default()).unwrap();
         let client = load_shipped_registry().unwrap();
         assert_eq!(client, server);
         assert!(client.id_of("mossholm_survival:stone").is_some());

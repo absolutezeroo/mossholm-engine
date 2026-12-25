@@ -15,6 +15,7 @@ fn world(id: &str, status: WorldStatus) -> WorldEntry {
         name: format!("World {id}"),
         last_played: None,
         status,
+        packs: Vec::new(),
         allow_cheats: false,
         cheats_used: false,
     }
