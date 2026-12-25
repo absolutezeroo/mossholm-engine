@@ -140,8 +140,13 @@ pub fn load_player_character(content_dir: &Path) -> anyhow::Result<PlayerCharact
             .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
         manifests.push(manifest);
     }
-    let game = game_content::game_pack_of(&manifests)
-        .with_context(|| format!("choosing the game pack of {}", content_dir.display()))?;
+    let game = game_content::game_pack_of(&manifests).with_context(|| {
+        format!(
+            "the game needs exactly one game pack in {} (`game_pack` of server.ron chooses for \
+             the server alone)",
+            content_dir.display()
+        )
+    })?;
     let name = game.player_character.as_deref().with_context(|| {
         format!(
             "the game pack `{}` names no `player_character` in its pack.ron",

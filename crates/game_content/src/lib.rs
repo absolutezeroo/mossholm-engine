@@ -67,7 +67,7 @@ pub use blocks::{
     Timed, TimedEnd, TimedRule, TimedSpan, TimedSpeed, TypeResponses, UNKNOWN_BLOCK_COLOR,
     WorldBlocks, assign_block_ids, block_tags, build_engine_registry, choose_game, game_pack_of,
     load_engine_pack, load_engine_pack_with_sources, load_order, load_packs, pack_set,
-    parse_manifests, scope, validate,
+    packs_left_out, parse_manifests, scope, validate,
 };
 pub use client_options::{
     ClientAction, ClientActionsDef, ClientSetting, ClientSettingsDef, MAX_ACTION_KEYS,
@@ -173,6 +173,16 @@ pub enum ContentError {
     OpaqueCutout(String),
     #[error("block name `{name}` is {len} bytes, past the {max} a name may have", max = game_voxel::MAX_BLOCK_NAME_LEN)]
     NameTooLong { name: String, len: usize },
+    /// A block's name with its properties (`ns:block[facing=north]`), which is a name too.
+    #[error(
+        "block `{block}`: the name of its state `{key}` is {len} bytes, past the {max} a name may have: the properties count in it, shorten their names or values, or the block's name",
+        max = game_voxel::MAX_BLOCK_NAME_LEN
+    )]
+    StateNameTooLong {
+        block: String,
+        key: String,
+        len: usize,
+    },
     #[error("expected the `{ENGINE_PACK_ID}` pack, found `{0}`")]
     NotEngine(String),
     #[error("the `{ENGINE_PACK_ID}` pack must define `{}`", game_voxel::AIR_NAME)]
@@ -328,12 +338,17 @@ pub enum ContentError {
         first: String,
         second: String,
     },
+    /// `properties`: each one's number of values, those its components add included.
     #[error(
-        "block `{block}` has more than {} properties or {} states",
-        game_voxel::MAX_PROPERTIES,
+        "block `{block}` has {states} states ({}), past the {} a block may have",
+        product(.properties),
         game_voxel::MAX_STATES_PER_BLOCK
     )]
-    TooManyStates { block: String },
+    TooManyStates {
+        block: String,
+        states: usize,
+        properties: Vec<(String, usize)>,
+    },
     #[error("block `{block}`: default of `{property}`: {reason}")]
     InvalidDefault {
         block: String,
@@ -377,6 +392,15 @@ pub enum LoadError {
     Invalid(Vec<ContentError>),
     #[error(transparent)]
     Registry(#[from] RegistryError),
+}
+
+/// `facing 4 × open 2`: the properties whose values multiply into a block's states.
+fn product(properties: &[(String, usize)]) -> String {
+    let factors: Vec<String> = properties
+        .iter()
+        .map(|(name, values)| format!("{name} {values}"))
+        .collect();
+    factors.join(" × ")
 }
 
 fn bullet_list<E: std::fmt::Display>(errors: &[E]) -> String {

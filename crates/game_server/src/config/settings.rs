@@ -952,7 +952,7 @@ server_settings! {
         max_lan_guests: u32 = DEFAULT_MAX_LAN_GUESTS,
             range(MAX_LAN_GUESTS_RANGE),
             format!(
-                "Single player only: how many guests the world can take besides its host once
+                "Single player only: how many guests the world can take besides its host once\n\
                  opened to the local network (fixed when the world starts). Range: {} to {}.",
                 MAX_LAN_GUESTS_RANGE.start(),
                 MAX_LAN_GUESTS_RANGE.end()

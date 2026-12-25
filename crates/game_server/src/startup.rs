@@ -196,6 +196,9 @@ pub fn load_content(
         .id
         .clone();
     let wanted = game_content::pack_set(&manifests, &game);
+    for (pack, why) in game_content::packs_left_out(&manifests, &game) {
+        warn!("the pack `{pack}` of the content folder is not loaded: {why}");
+    }
     let mut files = Vec::with_capacity(wanted.len());
     for (id, text) in ids.iter().zip(texts) {
         if !wanted.contains(id) {

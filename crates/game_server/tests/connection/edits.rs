@@ -578,3 +578,68 @@ fn the_players_are_told_once_when_the_world_stops_saving() {
     // What failed is in the log: only the thread's end matters here.
     let _ = writer.shutdown();
 }
+
+/// ADR 0041, end to end: the server refuses what a link's rights do not allow, whatever the
+/// client asks. A visitor breaks nothing, nor does who may only interact; the same request is
+/// accepted once the link may build (so it was the rights, and not another rule, and building is
+/// not taken for interacting).
+#[test]
+fn a_visitor_breaks_nothing() {
+    use game_persistence::{IdentityProvider, StoredCapability, StoredGrants};
+    use game_protocol::EditResult;
+    use game_server::commands::ServerRights;
+    use game_voxel::{BlockId, BlockPos};
+
+    let mut net = Net::new();
+    net.own_player();
+    let (_, feet) = net.server_players()[0];
+    let below = feet.0.block();
+    let floor = BlockPos::new(below.x, below.y - 1, below.z);
+    let before = server_block(&net, floor);
+    assert!(before.is_some_and(|block| block != BlockId::AIR));
+    let answer = |net: &Net, number: u32| {
+        let received = net.client.world().resource::<Received>();
+        received.messages.iter().find_map(|message| match message {
+            WorldToClient::EditAck { seq, result } if *seq == number => Some(*result),
+            _ => None,
+        })
+    };
+    let cases: [(&[&str], bool); 3] = [
+        (&[], false),
+        (&["mossholm.interact"], false),
+        (&["mossholm.build"], true),
+    ];
+    for (seq, (granted, accepted)) in (0_u32..).zip(cases) {
+        let grants = StoredGrants {
+            role: Some("visitor".to_owned()),
+            capabilities: granted
+                .iter()
+                .map(|name| StoredCapability {
+                    name: (*name).to_owned(),
+                    expires_ms: None,
+                })
+                .collect(),
+        };
+        let rights = net.server.world().resource::<ServerRights>().rights_with(
+            IdentityProvider::DevClient,
+            &grants,
+            0,
+        );
+        net.server.world_mut().entity_mut(net.link).insert(rights);
+        // Past the cooldown of the edit before.
+        net.steps(game_sim::EDIT_COOLDOWN_TICKS as usize);
+        send_break(&mut net, seq, floor);
+        net.step_until(|net| answer(net, seq).is_some());
+        let result = answer(&net, seq);
+        if accepted {
+            assert_eq!(result, Some(EditResult::Accepted), "{granted:?}");
+            assert_eq!(server_block(&net, floor), Some(BlockId::AIR));
+        } else {
+            assert!(
+                matches!(result, Some(EditResult::Rejected { .. })),
+                "{granted:?}: {result:?}"
+            );
+            assert_eq!(server_block(&net, floor), before, "{granted:?}");
+        }
+    }
+}

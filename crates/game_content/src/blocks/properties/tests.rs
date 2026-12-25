@@ -118,6 +118,10 @@ fn too_many_states_are_refused_before_expanding() {
     )
     .unwrap_err();
     assert!(matches!(errors[..], [ContentError::TooManyStates { .. }]));
+    assert_eq!(
+        errors[0].to_string(),
+        "block `mossholm:thing` has 125 states (a 5 × b 5 × c 5), past the 64 a block may have"
+    );
     let wide = typed(
         "mossholm:thing",
         &kinds(&[("a", PropertyKind::Int(0, 255))]),
@@ -137,7 +141,12 @@ fn a_state_key_past_the_name_bound_is_refused() {
         &BTreeMap::new(),
     )
     .unwrap_err();
-    assert!(matches!(errors[..], [ContentError::NameTooLong { .. }]));
+    assert!(matches!(
+        errors[..],
+        [ContentError::StateNameTooLong { .. }]
+    ));
+    let told = errors[0].to_string();
+    assert!(told.contains("the name of its state"), "{told}");
 }
 
 /// Step B1-4: a value alias maps a removed value to a current one; one whose property, target

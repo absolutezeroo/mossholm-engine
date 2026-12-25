@@ -23,12 +23,12 @@ A voxel survival sandbox with realistic mechanics (seasons, food, heat, crafting
                                                               (tokio): DB
 ```
 
-The cycle of a server tick (30 Hz proposed, ADR 0002):
+The cycle of a server tick (30 Hz, ADR 0002):
 
 1. Receive the network's packets.
 2. Run `SimPlugin` in `FixedUpdate` with the inputs of tick N.
 3. Read and validate the intents; a rejection is counted.
-4. Run server-only logic (edits, support checks, collapses, fluid flow; item drops and the catch-up of timed processes *(planned)*).
+4. Run server-only logic (edits, support checks, collapses, fluid flow, the catch-up of timed processes; item drops *(planned)*).
 5. Compute each client's AOI.
 6. Replicate visible changes and push chunks within the bandwidth budget.
 7. Queue persistent writes for the world database's writer thread (`try_send` on a bounded queue), never waiting; its replies are drained once per tick.

@@ -27,3 +27,14 @@ fn a_marked_line_prints_whole_with_its_slash_and_mark() {
 fn printable_text_has_no_control_character() {
     assert_eq!(printable("a\nb\tc\u{1b}[2J"), "a b c [2J");
 }
+
+/// Failed before: a hostile host's reply, or a player's line on the operator's console, could
+/// show its words in another order or hide some.
+#[test]
+fn printable_text_has_no_character_that_changes_how_it_reads() {
+    // Right-to-left override, zero width space, line separator, byte order mark.
+    assert_eq!(
+        printable("op\u{202E}me\u{200B}\u{2028}é\u{FEFF}"),
+        "op me  é "
+    );
+}

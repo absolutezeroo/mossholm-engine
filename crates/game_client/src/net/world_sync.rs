@@ -183,6 +183,7 @@ pub(crate) fn apply_world_messages(
         loaded: 0,
         changed: 0,
         dropped: 0,
+        gaps: 0,
         unknown_block: None,
     };
     let mut invalid_from = None;
@@ -287,8 +288,13 @@ pub(crate) fn apply_world_messages(
                 debug!(chunks, "view distance granted by the server");
             }
             WorldToClient::SavesStopped => {
-                warn!("the server can no longer save this world");
-                commands.insert_resource(crate::session::SavesStopped);
+                // Once a session, however often a hostile host says it.
+                commands.queue(|world: &mut World| {
+                    if !world.contains_resource::<crate::session::SavesStopped>() {
+                        warn!("the server can no longer save this world");
+                        world.insert_resource(crate::session::SavesStopped);
+                    }
+                });
             }
             // Shown by the console, matched to its request by id (`crate::console`).
             WorldToClient::CommandReply {
@@ -339,6 +345,7 @@ pub(crate) fn apply_world_messages(
         loaded,
         changed,
         dropped,
+        gaps,
         ..
     } = arrivals;
     let mut unloaded = 0_usize;
@@ -374,6 +381,12 @@ pub(crate) fn apply_world_messages(
     light.show_now(remesh);
     light.show_together(remesh_later);
     // One line per frame, not per message: a faulty server cannot flood the log.
+    if gaps > 0 {
+        warn!(
+            gaps,
+            "missed chunk revisions: chunks marked stale (details at debug level)"
+        );
+    }
     if dropped > 0 {
         warn!(
             dropped,

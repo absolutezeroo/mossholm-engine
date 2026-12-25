@@ -93,6 +93,14 @@ fn run() -> Result<bool, String> {
     let loaded =
         load_content(&packs).map_err(|e| format!("the blocks do not load, no report: {e}"))?;
 
+    // The report loads every pack; a server only the game's: said, or an author would believe
+    // the pack is in the world.
+    if let Ok(game) = loaded.game_pack() {
+        for (pack, why) in game_content::packs_left_out(&loaded.manifests, &game.id) {
+            eprintln!("note: a server would not load the pack `{pack}`: {why}");
+        }
+    }
+
     // Appearances are client files: every pack's, checked together.
     let appearances = load_appearances(&packs, &loaded);
     let checks = [

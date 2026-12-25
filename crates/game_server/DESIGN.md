@@ -271,7 +271,7 @@ LAN (`src/lan.rs`, step LAN-1 of `reports/First game menu M0.md`, ADR 0018 amend
 
 ### The tick
 
-The tick (30 Hz proposed, ADR 0002) never blocks:
+The tick (30 Hz, ADR 0002) never blocks:
 - the world database goes through its writer thread (`WorldDatabase`: `try_send` on a bounded queue, a full queue is a typed refusal; replies drained once per tick), chunk compression through `AsyncComputeTaskPool`, world generation through the server's own generation pool (never the shared async compute pool, tested by `blocked_generation_never_holds_up_the_async_compute_pool`), polled without waiting (`check_ready`) or with channels drained once per tick (generation: `world/generation.rs`, tested by `ticks_go_on_while_generation_is_pending_and_caps_hold`);
 - each chunk is serialized once per revision at most, when somebody needs its bytes (`world/stale.rs`), then the result is reused for all clients.
 

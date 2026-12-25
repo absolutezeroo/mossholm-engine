@@ -43,7 +43,7 @@ use std::time::{Duration, Instant};
 
 use bevy::log::{debug, info, warn};
 use game_protocol::{
-    ConnectTokenBytes, DeviceId, MAX_REQUEST_LEN, PROTOCOL_VERSION, TokenRefusal, TokenReply,
+    ConnectTokenBytes, DeviceId, LanWireError, MAX_REQUEST_LEN, TokenRefusal, TokenReply,
     decode_request, device_user_data, encode_reply,
 };
 use lightyear::netcode::{ConnectToken, Key};
@@ -435,13 +435,17 @@ impl Served {
 
     /// The reply to a request's bytes.
     fn decide(&self, bytes: &[u8], limits: &mut Limits, now: Instant) -> TokenReply {
-        let Ok(request) = decode_request(bytes) else {
-            limits.failed(now);
-            return TokenReply::Refused(TokenRefusal::WrongCode);
+        let request = match decode_request(bytes) {
+            Ok(request) => request,
+            // Said as such, and no failed code: a guest with another version guesses nothing.
+            Err(LanWireError::OtherVersion(_)) => {
+                return TokenReply::Refused(TokenRefusal::OtherVersion);
+            }
+            Err(_) => {
+                limits.failed(now);
+                return TokenReply::Refused(TokenRefusal::WrongCode);
+            }
         };
-        if request.protocol_version != PROTOCOL_VERSION {
-            return TokenReply::Refused(TokenRefusal::OtherVersion);
-        }
         // Integers compare in constant time; the answer tells whether the code was right anyway.
         if request.access_code != self.config.access_code {
             limits.failed(now);

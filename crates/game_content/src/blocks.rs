@@ -35,7 +35,7 @@ pub use ids::{
 };
 pub use packs::{
     LoadedPacks, PackSource, block_tags, choose_game, game_pack_of, load_order, load_packs,
-    pack_set, parse_manifests,
+    pack_set, packs_left_out, parse_manifests,
 };
 pub use properties::PropertyKind;
 pub use shapes::{LocalFace, ShapeSpec, SupportSpec};
@@ -334,6 +334,10 @@ fn build_registry(
         .zip(&types)
         .flat_map(|((_, block), def)| block.state_defs(def))
         .collect();
+    let entries = sorted.iter().map(|(_, block)| *block);
+    if let Some(error) = validate::too_many_named(entries, types.len(), defs.len()) {
+        return Err(LoadError::Invalid(vec![error]));
+    }
     // ADR 0040: the tags a type's `on` names (`#ns:tag`), which shared code reads, go into the
     // registry (and so its snapshot); the others stay with the loader.
     let named: BTreeSet<&str> = types

@@ -854,35 +854,47 @@ impl Component {
     /// Whether the component is one per block type, never per state (traits, which generate
     /// the properties; `requires_support` and `connects`, carried by the type): root only.
     const fn per_type(&self) -> bool {
-        matches!(
-            self,
+        // No `_` arm: a new component is classed here, or it does not compile.
+        match self {
             Self::Orientable { .. }
-                | Self::Half
-                | Self::Mount
-                | Self::HalfCell
-                | Self::RequiresSupport { .. }
-                | Self::Connects { .. }
-                | Self::Corners
-                | Self::Swing { .. }
-                | Self::Interact { .. }
-                | Self::Joins { .. }
-                | Self::Connected { .. }
-                | Self::Tapered { .. }
-                | Self::SkyCap { .. }
-                | Self::Branching { .. }
-                | Self::Collapse { .. }
-                | Self::Placed
-                | Self::Fluid { .. }
-                | Self::HoldsFluid
-                | Self::Falls { .. }
-                | Self::Floodable { .. }
-                | Self::Becomes { .. }
-                | Self::MultiCell { .. }
-                | Self::Pushes { .. }
-                | Self::Responds { .. }
-                | Self::Timed { .. }
-                | Self::Spreads { .. }
-        )
+            | Self::Half
+            | Self::Mount
+            | Self::HalfCell
+            | Self::RequiresSupport { .. }
+            | Self::Connects { .. }
+            | Self::Corners
+            | Self::Swing { .. }
+            | Self::Interact { .. }
+            | Self::Joins { .. }
+            | Self::Connected { .. }
+            | Self::Tapered { .. }
+            | Self::SkyCap { .. }
+            | Self::Branching { .. }
+            | Self::Collapse { .. }
+            | Self::Placed
+            | Self::Fluid { .. }
+            | Self::HoldsFluid
+            | Self::Falls { .. }
+            | Self::Floodable { .. }
+            | Self::Becomes { .. }
+            | Self::MultiCell { .. }
+            | Self::Pushes { .. }
+            | Self::Responds { .. }
+            | Self::Timed { .. }
+            | Self::Spreads { .. } => true,
+            Self::Replaceable
+            | Self::Shape { .. }
+            | Self::Support { .. }
+            | Self::Light { .. }
+            | Self::Dampens { .. }
+            | Self::Push { .. }
+            | Self::Surface { .. }
+            | Self::Climbable { .. }
+            | Self::Drag { .. }
+            | Self::Carries { .. }
+            | Self::Lift { .. }
+            | Self::Script { .. } => false,
+        }
     }
 }
 

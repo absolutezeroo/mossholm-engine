@@ -1,5 +1,5 @@
-//! Bevy game client: voxel rendering (ADR 0044's plain shading), input, local player prediction,
-//! interpolation of remote entities. The client never decides the world state.
+//! Bevy game client: voxel rendering (ADR 0044's plain shading), input, local player prediction;
+//! the other players at their last replicated position. The client never decides the world state.
 //!
 //! The binary `game_client` (standalone network client) and the `game` binary (client plus
 //! integrated server, ADR 0018) both assemble the app from here.

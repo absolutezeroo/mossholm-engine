@@ -45,6 +45,8 @@ pub(super) struct Arrivals<'a> {
     pub(super) loaded: usize,
     pub(super) changed: usize,
     pub(super) dropped: usize,
+    /// Changes that skipped a revision of their chunk, now stale.
+    pub(super) gaps: usize,
     /// A block id outside the installed registry, in a chunk or a block change: invalid server
     /// data (ADR 0012, decision D11), which ends the connection.
     pub(super) unknown_block: Option<BlockId>,
@@ -125,12 +127,8 @@ impl Arrivals<'_> {
                 return false;
             }
             RevisionCheck::Gap => {
-                warn!(
-                    ?chunk,
-                    ?revision,
-                    ?held,
-                    "missed chunk revisions: chunk marked stale"
-                );
+                debug!(?chunk, ?revision, ?held, "missed chunk revisions");
+                self.gaps += 1;
                 self.revisions.stale.insert(chunk);
             }
             RevisionCheck::Next => {}
