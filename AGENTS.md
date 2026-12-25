@@ -6,7 +6,7 @@ Every important "always" rule must also be enforced by a lint, a test, CI or a h
 
 ## The project in 5 lines
 
-- Voxel survival sandbox with realistic mechanics and a cartoon style, built for large servers (100 players with ease, 1000 as the target), in Rust (edition 2024, toolchain 1.100 pinned in `rust-toolchain.toml`). Every mechanic follows the cost model of ADR 0029 (`docs/ARCHITECTURE.md`): the server's cost follows player activity, never the size of the loaded world.
+- Mossholm: a voxel game engine, and the survival sandbox that is its first game (a pack like any other); realistic mechanics, plain voxel shading (ADR 0044), built for large servers (100 players with ease, 1000 as the target), in Rust (edition 2024, toolchain 1.100 pinned in `rust-toolchain.toml`). Every mechanic follows the cost model of ADR 0029 (`docs/ARCHITECTURE.md`): the server's cost follows player activity, never the size of the loaded world.
 - Bevy 0.20 client (`game_client`) and authoritative headless Bevy server (`game_server`), shared simulation (`game_sim`).
 - Networking: lightyear 0.31 (prediction; other players are not interpolated yet); postcard on the wire (ADR 0003 and 0004).
 - Solo developer, French-speaking, coming from C#/.NET + Orleans: explain non-obvious Rust idioms in the PR (in English, since the PR is part of the repo).
@@ -73,6 +73,8 @@ Allowed dependencies: only towards the left of the table, as listed in "May depe
 Each crate but `xtask` has its own `AGENTS.md` with its rules: read it before modifying the crate. It holds rules and pointers only (loaded into every agent's context: keep it short); how a module works goes in its `//!` doc or in the crate's `DESIGN.md`, read on demand (the small crates have none).
 
 **File organization**: in each crate, modules are grouped by domain in subfolders (`game_sim/src/physics/`, `game_voxel/src/chunk/`…), in Rust 2018 style: `physics.rs` declares the submodules of `physics/` (never `mod.rs`, enforced by `clippy::mod_module_files`). A domain that gains a second file becomes a folder; no empty folder "for later". On the Bevy side, one plugin per file.
+
+**Comments** say what a thing does and why, and may name an ADR or an `INV-xx`; never a step of the roadmap or an audit finding (`S4c-5c`, `A42`): only the history explains those, and git keeps it. Take them out of a file you change; no mass rewrite.
 
 ## Non-negotiable invariants
 

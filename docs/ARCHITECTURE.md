@@ -6,7 +6,7 @@ Names marked *(planned)* do not exist yet. They are the names to use when they a
 
 ## Overview
 
-A voxel survival sandbox with realistic mechanics (seasons, food, heat, crafting in steps), built for large servers: 100 players with ease, 1000 as the target (ADR 0029). The world is a grid of blocks split into 32³ chunks. It is edited by players and simulated by **an authoritative server**.
+A voxel engine and its first game, a survival sandbox meant for realistic mechanics (seasons, food, heat, crafting in steps: none is built yet), for large servers: 100 players with ease, 1000 as the target (ADR 0029). The world is a grid of blocks split into 32³ chunks. It is edited by players and simulated by **an authoritative server**.
 
 ```
                  inputs (unreliable, numbered by tick)

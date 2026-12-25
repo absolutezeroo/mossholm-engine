@@ -82,9 +82,9 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `tube_coral_block.png`
 - `tube_coral_fan.png`
 
-From Faithful, added on 2026-12-23 and not compared with its files yet (the ores in these rocks
-have no block of that name in Minecraft: either Faithful's own for a mod, or made from its ores and
-its rocks):
+From Faithful, unmodified: the rocks from Faithful 32x, their ores from its pack for mods
+(<https://github.com/Faithful-Resource-Pack/Faithful-32x-Mods>, `universal_ores`; compared on
+2026-12-24):
 
 - `andesite.png`, `andesite_coal_ore.png`, `andesite_copper_ore.png`,
   `andesite_gold_ore.png`, `andesite_iron_ore.png`
@@ -179,23 +179,32 @@ Our own, no third-party pixels (painted by `tools/screen_textures/build.py`, in
 
 ## Faithful's 32x textures for mods
 
-32x remakes by Faithful (<https://faithfulpack.net>, licence as above) of the textures of mods,
-whose own designs they follow:
+32x remakes of the textures of mods, whose own designs they follow.
+
+From Faithful 32x for Minecraft 1.12.2 (<https://github.com/F32Organization/Faithful32-1.12.2>),
+under **Creative Commons Attribution-NonCommercial-ShareAlike 4.0**
+(<https://creativecommons.org/licenses/by-nc-sa/4.0/>), not the Faithful License above: no
+commercial use, and a changed copy is shared under the same licence. Changed here in one way only,
+the RGBA format:
 
 - `fan_front.png` and `fan_side.png` (`chisel/textures/blocks/technical/fanfast-side.png`, an
-  animation strip, and `fanstill.png`, unmodified but for the RGBA format), after the mod Chisel by the Chisel Team
+  animation strip, and `fanstill.png`), after the mod Chisel by the Chisel Team
   (<https://github.com/Chisel-Team/Chisel>, GNU GPL version 2)
 - `conveyor_belt_top.png` and `conveyor_belt_side.png`
   (`immersiveengineering/textures/blocks/conveyor.png`, an animation strip, and
-  `storage_steel.png`, unmodified but for the RGBA format), after the mod Immersive Engineering by BluSunrize
+  `storage_steel.png`), after the mod Immersive Engineering by BluSunrize
   (<https://github.com/BluSunrize/ImmersiveEngineering>, Blu's License of Common Sense, which asks
   for permission before its assets are copied)
+
+By Faithful, licence as at the top of this file:
+
 - `amber_block_side.png` and `amber_block_top.png`, after a mod whose name was not written down when
   they were added; `amber_block_side_glow.png` and `amber_block_top_glow.png` are made from them by
   `tools/glow_textures/build.py`
 
 Not checked yet, although the source is now public: whether the mods' licences also bind these
-remakes (Chisel's is the GPL, Immersive Engineering's asks for permission).
+remakes (Chisel's is the GPL, Immersive Engineering's asks for permission). To settle before the
+game is sold or given with anything sold.
 
 ## PrimitiveTools (purchased)
 
