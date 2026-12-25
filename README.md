@@ -1,6 +1,6 @@
 # Mossholm
 
-A voxel survival sandbox engine and its game, written in Rust: a world of blocks with a cartoon look, realistic mechanics, and a server built for many players. The aim is 100 players with ease, then 1000 (ADR 0029); what has been measured so far is in `docs/ROADMAP.md`.
+A voxel game engine and its first game, a survival sandbox, written in Rust: a world of blocks with a plain voxel look, made from content packs, and a server built for many players. Realistic survival mechanics (seasons, food, heat) are the direction of the game, not in it yet. The aim is 100 players with ease, then 1000 (ADR 0029); what has been measured so far is in `docs/ROADMAP.md`.
 
 **It is not finished.** The technical foundations come first: server, network, world generation, saves, mods. Gameplay is thin, and world and network formats still change without notice: a world made today may be refused by a later version.
 

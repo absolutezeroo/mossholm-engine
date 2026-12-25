@@ -6,7 +6,7 @@ Every important "always" rule must also be enforced by a lint, a test, CI or a h
 
 ## The project in 5 lines
 
-- Voxel survival sandbox with realistic mechanics and a cartoon style, built for large servers (100 players with ease, 1000 as the target), in Rust (edition 2024, toolchain 1.100 pinned in `rust-toolchain.toml`). Every mechanic follows the cost model of ADR 0029 (`docs/ARCHITECTURE.md`): the server's cost follows player activity, never the size of the loaded world.
+- Mossholm: a voxel game engine, and the survival sandbox that is its first game (a pack like any other); realistic mechanics, plain voxel shading (ADR 0044), built for large servers (100 players with ease, 1000 as the target), in Rust (edition 2024, toolchain 1.100 pinned in `rust-toolchain.toml`). Every mechanic follows the cost model of ADR 0029 (`docs/ARCHITECTURE.md`): the server's cost follows player activity, never the size of the loaded world.
 - Bevy 0.20 client (`game_client`) and authoritative headless Bevy server (`game_server`), shared simulation (`game_sim`).
 - Networking: lightyear 0.31 (prediction; other players are not interpolated yet); postcard on the wire (ADR 0003 and 0004).
 - Solo developer, French-speaking, coming from C#/.NET + Orleans: explain non-obvious Rust idioms in the PR (in English, since the PR is part of the repo).
