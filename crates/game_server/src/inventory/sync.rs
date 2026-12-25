@@ -95,7 +95,7 @@ fn shown(inventory: &Inventory, items: &ItemRegistry) -> BTreeMap<u16, WireStack
                 kind: items.id_of(&held.name)?,
                 item: held.item,
                 count: held.quantity,
-                wear: 0,
+                wear: held.wear,
             };
             Some((slot, stack))
         })

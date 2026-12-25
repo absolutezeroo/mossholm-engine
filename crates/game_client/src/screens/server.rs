@@ -1,0 +1,261 @@
+//! The screen the server opened (ADR 0071): asked for with the inventory key, drawn from the
+//! server's definition and this client's look, closed by either side. A click that asks for
+//! something and a close by the player (Escape, or the key again) are told to the server; what
+//! the server says of a session that is not the open one is dropped.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use bevy::prelude::*;
+use bevy::tasks::{IoTaskPool, Task, futures::check_ready};
+use game_content::{Screen, ScreenDef};
+use game_protocol::ScreenValue as WireValue;
+
+use super::state::{ScreenOp, ScreenState, ScreenValue};
+use super::view::open;
+use super::{ContentDir, ScreenAction, ScreenRoot};
+use crate::content;
+use crate::input::{Actions, action};
+use crate::net::inventory::{ScreenRequest, ScreenTold, ServerScreens};
+
+/// The session the server opened, until either side closes it.
+#[derive(Resource, Default)]
+pub(super) struct ServerScreen(Option<Opened>);
+
+struct Opened {
+    session: u16,
+    /// `pack:name`.
+    id: String,
+    definition: ScreenDef,
+    stage: Stage,
+}
+
+enum Stage {
+    /// The look is being read; the values told meanwhile are applied when it is drawn.
+    Reading {
+        task: Task<Result<BTreeMap<String, Screen>, String>>,
+        pending: Vec<ScreenOp>,
+    },
+    /// Drawn with this screen, which its root holds.
+    Drawn(Arc<Screen>),
+}
+
+impl Opened {
+    /// Whether `root` is the one drawn for this session.
+    fn drew(&self, root: &ScreenRoot) -> bool {
+        matches!(&self.stage, Stage::Drawn(screen) if Arc::ptr_eq(screen, &root.screen))
+    }
+}
+
+/// Asks the server for the inventory screen. Under the player's controls: an open screen turns
+/// them off.
+pub(super) fn ask_with_key(
+    actions: Actions<'_, '_>,
+    mut requests: MessageWriter<'_, ScreenRequest>,
+) {
+    if actions.just_pressed(action::INVENTORY) {
+        requests.write(ScreenRequest::OpenInventory);
+    }
+}
+
+/// The inventory key closes the server's screen, as Escape does.
+pub(super) fn close_with_key(
+    actions: Actions<'_, '_>,
+    opened: Res<'_, ServerScreen>,
+    roots: Query<'_, '_, (Entity, &ScreenRoot)>,
+    mut commands: Commands<'_, '_>,
+) {
+    let Some(open) = opened.0.as_ref() else {
+        return;
+    };
+    if actions.just_pressed(action::INVENTORY) {
+        for (entity, root) in &roots {
+            if open.drew(root) {
+                commands.entity(entity).despawn();
+            }
+        }
+    }
+}
+
+/// A click on the server's screen is told to it, by the action's place in the definition.
+pub(super) fn tell_actions(
+    mut clicks: MessageReader<'_, '_, ScreenAction>,
+    opened: Res<'_, ServerScreen>,
+    roots: Query<'_, '_, &ScreenRoot>,
+    mut requests: MessageWriter<'_, ScreenRequest>,
+) {
+    for click in clicks.read() {
+        let Some(open) = opened.0.as_ref() else {
+            continue;
+        };
+        if !roots.get(click.screen).is_ok_and(|root| open.drew(root)) {
+            continue;
+        }
+        let action = open
+            .definition
+            .actions
+            .iter()
+            .position(|name| *name == click.action)
+            .and_then(|place| u8::try_from(place).ok());
+        if let Some(action) = action {
+            requests.write(ScreenRequest::Action {
+                session: open.session,
+                action,
+            });
+        }
+    }
+}
+
+/// A drawn screen that is gone was closed by the player: the server is told.
+pub(super) fn tell_closed(
+    mut opened: ResMut<'_, ServerScreen>,
+    roots: Query<'_, '_, &ScreenRoot>,
+    mut requests: MessageWriter<'_, ScreenRequest>,
+) {
+    let closed = opened
+        .0
+        .as_ref()
+        .filter(|open| {
+            matches!(open.stage, Stage::Drawn(_)) && !roots.iter().any(|root| open.drew(root))
+        })
+        .map(|open| open.session);
+    if let Some(session) = closed {
+        requests.write(ScreenRequest::Close { session });
+        opened.0 = None;
+    }
+}
+
+/// Applies what the server told of its screens.
+pub(super) fn follow_server(
+    mut told: MessageReader<'_, '_, ScreenTold>,
+    mut opened: ResMut<'_, ServerScreen>,
+    screens: Option<Res<'_, ServerScreens>>,
+    content: Option<Res<'_, ContentDir>>,
+    mut roots: Query<'_, '_, (Entity, &ScreenRoot, &mut ScreenState)>,
+    mut requests: MessageWriter<'_, ScreenRequest>,
+    mut commands: Commands<'_, '_>,
+) {
+    for message in told.read() {
+        match message {
+            ScreenTold::Open { session, screen } => {
+                let found = screens.as_ref().and_then(|screens| screens.0.get(*screen));
+                let (Some((id, definition)), Some(content)) = (found, content.as_ref()) else {
+                    warn!(screen, "the server opened a screen this client cannot show");
+                    requests.write(ScreenRequest::Close { session: *session });
+                    continue;
+                };
+                // Read again at each opening: an edit shows without a restart.
+                let folder = content.0.clone();
+                let task = IoTaskPool::get().spawn(async move {
+                    content::load_screens(&folder).map_err(|error| format!("{error:#}"))
+                });
+                opened.0 = Some(Opened {
+                    session: *session,
+                    id: id.to_owned(),
+                    definition: definition.clone(),
+                    stage: Stage::Reading {
+                        task,
+                        pending: Vec::new(),
+                    },
+                });
+            }
+            ScreenTold::Value {
+                session,
+                value,
+                now,
+            } => {
+                let Some(open) = opened.0.as_mut().filter(|open| open.session == *session) else {
+                    continue;
+                };
+                let Some(op) = set_value(&open.definition, *value, now) else {
+                    continue;
+                };
+                if let Stage::Reading { pending, .. } = &mut open.stage {
+                    pending.push(op);
+                    continue;
+                }
+                for (_, root, mut state) in &mut roots {
+                    if open.drew(root)
+                        && let Err(error) = state.apply(op.clone())
+                    {
+                        warn!("screen {}: {error}", open.id);
+                    }
+                }
+            }
+            ScreenTold::Close { session } => {
+                let Some(open) = opened.0.take_if(|open| open.session == *session) else {
+                    continue;
+                };
+                for (entity, root, _) in &roots {
+                    if open.drew(root) {
+                        commands.entity(entity).despawn();
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Draws the server's screen once its look is read.
+pub(super) fn draw(mut opened: ResMut<'_, ServerScreen>, mut commands: Commands<'_, '_>) {
+    let Some(state) = opened.0.as_mut() else {
+        return;
+    };
+    let Stage::Reading { task, pending } = &mut state.stage else {
+        return;
+    };
+    let Some(read) = check_ready(task) else {
+        return;
+    };
+    let pending = std::mem::take(pending);
+    let look = match read {
+        Ok(mut screens) => screens.remove(&state.id).and_then(|screen| screen.look),
+        Err(error) => {
+            error!("screens not read: {error}");
+            None
+        }
+    };
+    // Without a look nothing is drawn, and `tell_closed` then closes the session.
+    let screen = Arc::new(Screen {
+        definition: state.definition.clone(),
+        look,
+    });
+    state.stage = Stage::Drawn(screen.clone());
+    open(&mut commands, state.id.clone(), screen, pending);
+}
+
+/// The change of the screen's state that a told value is, by the definition's name for it.
+fn set_value(definition: &ScreenDef, value: u8, now: &WireValue) -> Option<ScreenOp> {
+    let name = definition.values.get(usize::from(value))?.name.clone();
+    let now = match now {
+        WireValue::Number(number) => ScreenValue::Number(*number),
+        WireValue::Flag(flag) => ScreenValue::Flag(*flag),
+        WireValue::Text(text) => ScreenValue::Text(text.as_str().to_owned()),
+        // Items are shown with the slots, later.
+        WireValue::Item(_) => return None,
+    };
+    Some(ScreenOp::Set(name, now))
+}
+
+#[cfg(test)]
+mod tests {
+    use game_content::{ValueDef, ValueKind};
+
+    use super::*;
+
+    #[test]
+    fn a_told_value_is_set_by_its_definitions_name() {
+        let definition = ScreenDef {
+            values: vec![ValueDef {
+                name: "progress".to_owned(),
+                kind: ValueKind::Number { min: 0, max: 10 },
+            }],
+            ..ScreenDef::default()
+        };
+        assert_eq!(
+            set_value(&definition, 0, &WireValue::Number(4)),
+            Some(ScreenOp::Set("progress".to_owned(), ScreenValue::Number(4)))
+        );
+        assert_eq!(set_value(&definition, 1, &WireValue::Number(4)), None);
+    }
+}

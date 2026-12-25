@@ -82,6 +82,27 @@ pub fn load_screens<S: AsRef<str>>(packs: &[ScreenPack<'_, S>]) -> Result<Screen
     }
 }
 
+/// The definitions of one pack's `screens/` files by stem, checked as [`load_screens`] checks
+/// them, every problem added to `errors`: what a world's content holds of its screens.
+pub(crate) fn load_definitions<S: AsRef<str>>(
+    dir: &str,
+    definitions: &[(S, S)],
+    errors: &mut Errors,
+) -> Vec<(String, ScreenDef)> {
+    let dir = format!("{dir}/screens");
+    let mut loaded = Vec::with_capacity(definitions.len());
+    for (name, file, src) in files(&dir, definitions, errors) {
+        match parse::<ScreenDef>(&file, src) {
+            Ok(definition) => {
+                check_definition(&file, &definition, errors);
+                loaded.push((name.to_owned(), definition));
+            }
+            Err(error) => errors.push(error),
+        }
+    }
+    loaded
+}
+
 fn error_at(at: &str, message: String) -> ContentError {
     ContentError::Screen {
         at: at.to_owned(),
@@ -148,7 +169,8 @@ fn check_name(file: &str, name: &str, seen: &mut BTreeSet<String>, errors: &mut 
     }
 }
 
-fn check_definition(file: &str, definition: &ScreenDef, errors: &mut Errors) {
+/// The rules a definition is held to, from a file or from a snapshot.
+pub(crate) fn check_definition(file: &str, definition: &ScreenDef, errors: &mut Errors) {
     for (list, len) in [
         ("slots", definition.slots.len()),
         ("values", definition.values.len()),

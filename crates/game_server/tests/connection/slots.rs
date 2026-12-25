@@ -1,5 +1,6 @@
-//! Slot actions over the real link: what a client asks is done by the server, journaled and
-//! told back; one that no longer matches changes nothing and brings the inventory again.
+//! Slot actions and screens over the real link: what a client asks is done by the server,
+//! journaled and told back; one that no longer matches changes nothing and brings the inventory
+//! again; the inventory screen is opened only by the server, when asked.
 
 use std::num::NonZeroU16;
 
@@ -11,12 +12,30 @@ use lightyear::prelude::MessageSender;
 use crate::items::{command, held_by_server, run, told};
 use crate::support::{Net, Received, TempDir};
 
-fn ask(net: &mut Net, action: SlotAction) {
+fn intent(net: &mut Net, intent: ClientIntent) {
     net.client
         .world_mut()
         .get_mut::<MessageSender<ClientIntent>>(net.client_entity)
         .unwrap()
-        .send::<IntentChannel>(ClientIntent::Slot(action));
+        .send::<IntentChannel>(intent);
+}
+
+fn ask(net: &mut Net, action: SlotAction) {
+    intent(net, ClientIntent::Slot(action));
+}
+
+/// The `(session, screen)` of every screen the client was told to open.
+fn opened(net: &Net) -> Vec<(u16, u16)> {
+    net.client
+        .world()
+        .resource::<Received>()
+        .ui
+        .iter()
+        .filter_map(|message| match *message {
+            UiToClient::OpenScreen { session, screen } => Some((session, screen)),
+            _ => None,
+        })
+        .collect()
 }
 
 fn here(slot: u16) -> SlotRef {
@@ -96,5 +115,24 @@ fn a_clients_slot_actions_are_done_by_the_server_and_a_stale_one_resends() {
     });
     run(&path, &mut |net| {
         net.step_until(|net| counts(net) == [(0, 6), (5, 4)]);
+    });
+}
+
+/// Each asking opens a new session on the pack's inventory screen.
+#[test]
+fn the_inventory_screen_is_opened_by_the_server_when_asked() {
+    let temp = TempDir::new("screens");
+    let path = temp.path().join("world.sqlite");
+    let screens = game_content::test_support::shipped().screens;
+    let inventory = screens.number_of("mossholm_survival:inventory").unwrap();
+    run(&path, &mut |net| {
+        intent(net, ClientIntent::OpenInventory);
+        net.step_until(|net| opened(net).len() == 1);
+        let (session, screen) = opened(net)[0];
+        assert_eq!(screen, inventory);
+        intent(net, ClientIntent::CloseScreen { session });
+        intent(net, ClientIntent::OpenInventory);
+        net.step_until(|net| opened(net).len() == 2);
+        assert_ne!(opened(net)[1].0, session);
     });
 }

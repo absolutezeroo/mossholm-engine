@@ -160,6 +160,7 @@ impl Game {
             tag_files: &[],
             item_files: &[],
             body_files: &[],
+            screen_files: &[],
         }])
         .unwrap();
         Self::with(loaded)

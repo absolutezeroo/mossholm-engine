@@ -37,6 +37,7 @@ use game_voxel::{CONNECTION_VARIANTS, Motion};
 use crate::bodies::{PackBodies, PackBodiesError};
 use crate::content_hash::{CONTENT_HASH_VERSION, ContentHash, encode_preimage, hash_preimage};
 use crate::items::{ItemError, ItemRegistry};
+use crate::screens::ScreenDefs;
 
 use decode::{check_len, decode_preimage};
 
@@ -314,6 +315,7 @@ pub struct VerifiedContent {
     registry: BlockRegistry,
     items: ItemRegistry,
     bodies: PackBodies,
+    screens: ScreenDefs,
     hash: ContentHash,
 }
 
@@ -330,6 +332,10 @@ impl VerifiedContent {
         &self.bodies
     }
 
+    pub fn screens(&self) -> &ScreenDefs {
+        &self.screens
+    }
+
     pub fn hash(&self) -> ContentHash {
         self.hash
     }
@@ -338,9 +344,9 @@ impl VerifiedContent {
         self.registry
     }
 
-    /// The block registry, the item registry and the bodies.
-    pub fn into_parts(self) -> (BlockRegistry, ItemRegistry, PackBodies) {
-        (self.registry, self.items, self.bodies)
+    /// The block registry, the item registry, the bodies and the screen definitions.
+    pub fn into_parts(self) -> (BlockRegistry, ItemRegistry, PackBodies, ScreenDefs) {
+        (self.registry, self.items, self.bodies, self.screens)
     }
 }
 
@@ -402,6 +408,8 @@ pub enum SnapshotError {
     InvalidItems(#[from] ItemError),
     #[error("the snapshot's bodies cannot be: {0}")]
     InvalidBodies(#[from] PackBodiesError),
+    #[error("the snapshot's screen definitions are invalid: {0}")]
+    InvalidScreen(String),
     #[error("the snapshot's bytes are not the canonical encoding of its definitions")]
     NonCanonical,
     #[error("the snapshot's hash is {actual}, not the announced {announced}")]
@@ -411,14 +419,15 @@ pub enum SnapshotError {
     },
 }
 
-/// Server: the snapshot of `registry`, `items` and `bodies`, compressed, then checked as a client would
+/// Server: the snapshot of `registry`, `items`, `bodies` and `screens`, compressed, then checked as a client would
 /// check it (an encoder and decoder that disagree, or content past the caps, stop the start).
 pub fn build_snapshot(
     registry: &BlockRegistry,
     items: &ItemRegistry,
     bodies: &PackBodies,
+    screens: &ScreenDefs,
 ) -> Result<BuiltSnapshot, SnapshotError> {
-    let preimage = encode_preimage(registry, items, bodies);
+    let preimage = encode_preimage(registry, items, bodies, screens);
     check_len("preimage", preimage.len(), MAX_SNAPSHOT_LEN)?;
     let compressed = zstd::bulk::compress(&preimage, SNAPSHOT_ZSTD_LEVEL)
         .map_err(|error| SnapshotError::Compress(error.to_string()))?;
@@ -457,7 +466,7 @@ pub fn verify_snapshot(
             actual: preimage.len(),
         });
     }
-    let (registry, items, bodies) = decode_preimage(&preimage)?;
+    let (registry, items, bodies, screens) = decode_preimage(&preimage)?;
     let actual = hash_preimage(&preimage);
     if actual != announced {
         return Err(SnapshotError::HashMismatch { announced, actual });
@@ -466,6 +475,7 @@ pub fn verify_snapshot(
         registry,
         items,
         bodies,
+        screens,
         hash: actual,
     })
 }
@@ -482,11 +492,12 @@ pub fn verify_cached(
     if actual != announced {
         return Err(SnapshotError::HashMismatch { announced, actual });
     }
-    let (registry, items, bodies) = decode_preimage(preimage)?;
+    let (registry, items, bodies, screens) = decode_preimage(preimage)?;
     Ok(VerifiedContent {
         registry,
         items,
         bodies,
+        screens,
         hash: actual,
     })
 }

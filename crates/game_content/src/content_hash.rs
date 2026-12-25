@@ -17,7 +17,9 @@
 //! of its blocks lie, then. Version 16 (ADR 0023) adds the item types in name order, after the
 //! block tags; version 17 (ADR 0021 and 0023) what mining each block type takes, last of the
 //! type, and each item's tool, last of the item; version 18 (ADR 0055) the bodies in name order,
-//! after the items, and which one players have. Aliases are never hashed nor sent (a registry and its `BlockRegistry::without_aliases` hash alike).
+//! after the items, and which one players have; version 19 (ADR 0071) the screen definitions in
+//! name order, after the bodies. Aliases are never hashed nor sent (a registry and its
+//! `BlockRegistry::without_aliases` hash alike).
 //!
 //! The server stores the hash of a world's registry in the world database and logs when it
 //! changes. The hashed bytes, [`encode_preimage`], are also the registry snapshot's payload
@@ -32,10 +34,11 @@ use game_voxel::{BlockRegistry, BlockType, ShapeTables};
 
 use crate::bodies::PackBodies;
 use crate::items::ItemRegistry;
+use crate::screens::ScreenDefs;
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 18;
+pub const CONTENT_HASH_VERSION: u8 = 19;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -47,7 +50,7 @@ impl fmt::Display for ContentHash {
     }
 }
 
-/// The hash of the definitions of `registry`, `items` and `bodies`, in id order.
+/// The hash of the definitions of `registry`, `items`, `bodies` and `screens`, in id order.
 ///
 /// The bytes hashed after the version are exactly postcard's encoding of a
 /// `Vec<(String, u8, [u8; 3])>` (a varint length, then per block a varint length and the
@@ -57,8 +60,9 @@ pub fn content_hash(
     registry: &BlockRegistry,
     items: &ItemRegistry,
     bodies: &PackBodies,
+    screens: &ScreenDefs,
 ) -> ContentHash {
-    hash_preimage(&encode_preimage(registry, items, bodies))
+    hash_preimage(&encode_preimage(registry, items, bodies, screens))
 }
 
 /// The bytes [`content_hash`] hashes: the version byte, then the definitions (the registry
@@ -67,12 +71,28 @@ pub fn encode_preimage(
     registry: &BlockRegistry,
     items: &ItemRegistry,
     bodies: &PackBodies,
+    screens: &ScreenDefs,
 ) -> Vec<u8> {
     let mut out = vec![CONTENT_HASH_VERSION];
     encode(registry, &mut out);
     encode_items(items, &mut out);
     encode_bodies(bodies, &mut out);
+    encode_screens(screens, &mut out);
     out
+}
+
+/// ADR 0071 (version 19): the screen definitions in name order, each its name then its slot
+/// groups, values and actions as postcard lays [`ScreenDef`] out.
+///
+/// [`ScreenDef`]: crate::ScreenDef
+pub(crate) fn encode_screens(screens: &ScreenDefs, out: &mut Vec<u8>) {
+    varint(screens.len(), out);
+    for (name, screen) in screens.iter() {
+        string(name, out);
+        // Names, numbers and flags: nothing postcard may refuse, and what it left out the
+        // snapshot's own check would not read back.
+        out.extend(postcard::to_stdvec(screen).unwrap_or_default());
+    }
 }
 
 /// ADR 0055 (version 18): the bodies in name order, each its name then its fields as [`Body`]
@@ -638,9 +658,19 @@ mod tests {
     #[test]
     fn same_registry_same_hash_and_any_change_shows() {
         let registry = core();
-        let hash = content_hash(&registry, &ItemRegistry::default(), &PackBodies::default());
+        let hash = content_hash(
+            &registry,
+            &ItemRegistry::default(),
+            &PackBodies::default(),
+            &ScreenDefs::default(),
+        );
         assert_eq!(
-            content_hash(&core(), &ItemRegistry::default(), &PackBodies::default()),
+            content_hash(
+                &core(),
+                &ItemRegistry::default(),
+                &PackBodies::default(),
+                &ScreenDefs::default()
+            ),
             hash
         );
         assert_eq!(hash.to_string().len(), 64);
@@ -662,6 +692,7 @@ mod tests {
                 &BlockRegistry::with_types(list, types).unwrap(),
                 &ItemRegistry::default(),
                 &PackBodies::default(),
+                &ScreenDefs::default(),
             )
         };
         assert_ne!(changed(&|list, _| list[1].color[0] ^= 1), hash);

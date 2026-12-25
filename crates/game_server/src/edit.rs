@@ -50,7 +50,7 @@ use std::collections::BTreeSet;
 use bevy::prelude::*;
 use game_protocol::WorldToClient;
 use game_sim::{Tick, VoxelWorld};
-use game_voxel::{BlockPos, ChunkPos};
+use game_voxel::{BlockPos, ChunkPos, ItemTypeId};
 
 mod check;
 mod decisions;
@@ -61,7 +61,7 @@ mod outcome;
 mod requests;
 mod settle;
 mod systems;
-pub(crate) use systems::send_edit_results;
+pub(crate) use systems::{send_edit_results, settle_edits};
 
 pub(crate) use decisions::EditDecisionSink;
 pub use decisions::{EditDecision, ObservedEdit, publish_edit_decisions};
@@ -170,6 +170,8 @@ pub(crate) struct FrameEdits {
     touched: BTreeSet<ChunkPos>,
     /// `(link, seq, None)` if accepted, `(link, seq, Some(cell))` if rejected.
     acks: Vec<(Entity, u32, Option<BlockPos>)>,
+    /// The tools the granted breaks used, by player, for the item system to wear.
+    tools_used: Vec<(Entity, ItemTypeId)>,
     /// An edit was applied but could not be journaled (its chunk has no cached message): the
     /// saves must stop, the database would no longer match the world.
     unjournaled: bool,
@@ -246,6 +248,16 @@ impl FrameEdits {
         if traced {
             self.decisions.get_or_insert_default();
         }
+    }
+
+    /// A granted break of `player` was the work of a tool of type `kind`.
+    pub(crate) fn used_tool(&mut self, player: Entity, kind: ItemTypeId) {
+        self.tools_used.push((player, kind));
+    }
+
+    /// The tools used since the last taking.
+    pub(crate) fn take_tools_used(&mut self) -> Vec<(Entity, ItemTypeId)> {
+        std::mem::take(&mut self.tools_used)
     }
 
     /// The frame's decisions, in order (empty unless traced, [`FrameEdits::open`]).

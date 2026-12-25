@@ -103,12 +103,17 @@ impl Net {
             ..EditLimits::default()
         });
         // The registry first: the spawn area's sky reads its blockers from it.
-        let items = game_content::test_support::shipped().items;
+        let shipped = game_content::test_support::shipped();
+        let screens = game_server::PackScreens {
+            inventory: shipped.screens.number_of("mossholm_survival:inventory"),
+            defs: shipped.screens,
+        };
         game_server::insert_world_registry(
             &mut server,
             registry.clone(),
-            items,
+            shipped.items,
             &Default::default(),
+            screens,
         )
         .unwrap();
         let generator = WorldGenerator::with_fluids(

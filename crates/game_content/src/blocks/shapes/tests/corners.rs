@@ -205,7 +205,13 @@ fn corners_need_a_horizontal_facing() {
 fn corner_variants_go_through_the_snapshot() {
     use game_voxel::Corner;
     let registry = load("stairs", STAIRS).unwrap();
-    let built = crate::build_snapshot(&registry, &Default::default(), &Default::default()).unwrap();
+    let built = crate::build_snapshot(
+        &registry,
+        &Default::default(),
+        &Default::default(),
+        &Default::default(),
+    )
+    .unwrap();
     let verified =
         crate::verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
     let client = verified.registry();

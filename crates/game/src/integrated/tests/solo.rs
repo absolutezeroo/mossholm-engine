@@ -258,7 +258,14 @@ fn content_with_an_extra_block(dir: &std::path::Path) -> std::path::PathBuf {
         }
         // Its definition folders (`block_tags/`: ADR 0040, `items/`: ADR 0023, `bodies/`:
         // ADR 0055), those it has.
-        for folder in ["blocks", "block_tags", "items", "bodies", "characters"] {
+        for folder in [
+            "blocks",
+            "block_tags",
+            "items",
+            "bodies",
+            "screens",
+            "characters",
+        ] {
             let Ok(entries) = std::fs::read_dir(from.join(folder)) else {
                 continue;
             };
@@ -464,7 +471,7 @@ fn add_game(content: &std::path::Path) {
             .unwrap()
             .replace("mossholm_survival", "creative")
     };
-    for folder in ["blocks", "block_tags", "items", "bodies"] {
+    for folder in ["blocks", "block_tags", "items", "bodies", "screens"] {
         std::fs::create_dir_all(to.join(folder)).unwrap();
         for entry in std::fs::read_dir(from.join(folder)).unwrap() {
             let entry = entry.unwrap();

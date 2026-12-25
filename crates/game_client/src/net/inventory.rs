@@ -1,11 +1,45 @@
 //! The local player's inventory as the server last told it (ADR 0025): a copy, changed only by
-//! the server's messages.
+//! the server's messages. What the server tells of screens (ADR 0071) is passed on to
+//! `screens`, and what the player asks of them is sent from here.
 
 use std::collections::BTreeMap;
 
 use bevy::prelude::*;
-use game_protocol::{Container, UiToClient, WireStack};
-use lightyear::prelude::MessageReceiver;
+use game_content::ScreenDefs;
+use game_net::IntentChannel;
+use game_protocol::{ClientIntent, Container, ScreenValue, UiToClient, WireStack};
+use lightyear::prelude::client::Client;
+use lightyear::prelude::{Connected, MessageReceiver, MessageSender};
+
+/// The definitions of the server's screens, from its registry snapshot: a screen's number is
+/// its place among them.
+#[derive(Resource, Clone, Default, Debug)]
+pub(crate) struct ServerScreens(pub ScreenDefs);
+
+/// What the server told of its screens.
+#[derive(Message, Clone, PartialEq, Eq, Debug)]
+pub(crate) enum ScreenTold {
+    Open {
+        session: u16,
+        screen: u16,
+    },
+    Value {
+        session: u16,
+        value: u8,
+        now: ScreenValue,
+    },
+    Close {
+        session: u16,
+    },
+}
+
+/// What the player asks of screens.
+#[derive(Message, Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum ScreenRequest {
+    OpenInventory,
+    Action { session: u16, action: u8 },
+    Close { session: u16 },
+}
 
 /// What the server last told of this player's inventory.
 #[derive(Resource, Default, Clone, PartialEq, Eq, Debug)]
@@ -31,7 +65,8 @@ impl InventoryMirror {
         self.stacks.iter().map(|(&slot, stack)| (slot, stack))
     }
 
-    fn apply(&mut self, message: UiToClient) {
+    /// Applies what is of the inventory; what is of a screen is given back.
+    fn apply(&mut self, message: UiToClient) -> Option<ScreenTold> {
         match message {
             UiToClient::Slots {
                 container: Container::Player,
@@ -49,37 +84,81 @@ impl InventoryMirror {
                     };
                 }
                 self.revision = Some(revision);
+                None
             }
-            // A screen's container and the screens themselves (ADR 0071): the server opens
-            // none yet.
+            // A screen's own container (a block's, later): nothing opens one yet.
             UiToClient::Slots {
                 container: Container::Screen { .. },
                 ..
+            } => None,
+            UiToClient::OpenScreen { session, screen } => {
+                Some(ScreenTold::Open { session, screen })
             }
-            | UiToClient::OpenScreen { .. }
-            | UiToClient::ScreenValue { .. }
-            | UiToClient::CloseScreen { .. } => {}
+            UiToClient::ScreenValue {
+                session,
+                value,
+                now,
+            } => Some(ScreenTold::Value {
+                session,
+                value,
+                now,
+            }),
+            UiToClient::CloseScreen { session } => Some(ScreenTold::Close { session }),
         }
     }
 }
 
 pub(crate) fn plugin(app: &mut App) {
     crate::session::reset_on_leave::<InventoryMirror>(app);
+    crate::session::reset_on_leave::<ServerScreens>(app);
     // Every frame: lightyear drops unread messages in `Last`.
-    app.init_resource::<InventoryMirror>().add_systems(
-        Update,
-        apply_inventory_messages.in_set(crate::schedule::ClientSet::Receive),
-    );
+    app.init_resource::<InventoryMirror>()
+        .init_resource::<ServerScreens>()
+        .add_message::<ScreenTold>()
+        .add_message::<ScreenRequest>()
+        .add_systems(
+            Update,
+            (
+                apply_inventory_messages.in_set(crate::schedule::ClientSet::Receive),
+                send_screen_requests
+                    .in_set(crate::schedule::ClientSet::Send)
+                    // One message sender: the requests go in a fixed order.
+                    .after(super::appearance::send_appearance),
+            ),
+        );
 }
 
 fn apply_inventory_messages(
     mut links: Query<'_, '_, &mut MessageReceiver<UiToClient>>,
     mut mirror: ResMut<'_, InventoryMirror>,
+    mut told: MessageWriter<'_, ScreenTold>,
 ) {
     for mut receiver in &mut links {
         for message in receiver.receive() {
-            mirror.apply(message);
+            if let Some(screen) = mirror.apply(message) {
+                told.write(screen);
+            }
         }
+    }
+}
+
+/// Sends each request on the connection's intent channel (reliable, ordered).
+fn send_screen_requests(
+    mut requests: MessageReader<'_, '_, ScreenRequest>,
+    mut senders: Query<'_, '_, &mut MessageSender<ClientIntent>, (With<Client>, With<Connected>)>,
+) {
+    for request in requests.read() {
+        let Ok(mut sender) = senders.single_mut() else {
+            debug!(?request, "no connection: screen request not sent");
+            continue;
+        };
+        sender.send::<IntentChannel>(match *request {
+            ScreenRequest::OpenInventory => ClientIntent::OpenInventory,
+            ScreenRequest::Action { session, action } => {
+                ClientIntent::ScreenAction { session, action }
+            }
+            ScreenRequest::Close { session } => ClientIntent::CloseScreen { session },
+        });
     }
 }
 
@@ -147,5 +226,16 @@ mod tests {
             changes: BoundedList::new(Vec::new()).unwrap(),
         });
         assert_eq!((mirror.revision(), held(&mirror)), (Some(2), vec![(1, 4)]));
+        // What is of a screen is passed on.
+        assert_eq!(
+            mirror.apply(UiToClient::OpenScreen {
+                session: 1,
+                screen: 0
+            }),
+            Some(ScreenTold::Open {
+                session: 1,
+                screen: 0
+            })
+        );
     }
 }

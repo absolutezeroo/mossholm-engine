@@ -157,8 +157,18 @@ fn falling_is_read_per_type_into_the_server_table() {
 
     let without = packs(plain, plain);
     assert_eq!(
-        crate::content_hash(&loaded.registry, &loaded.items, &loaded.bodies),
-        crate::content_hash(&without.registry, &without.items, &without.bodies)
+        crate::content_hash(
+            &loaded.registry,
+            &loaded.items,
+            &loaded.bodies,
+            &loaded.screens
+        ),
+        crate::content_hash(
+            &without.registry,
+            &without.items,
+            &without.bodies,
+            &without.screens
+        )
     );
 }
 

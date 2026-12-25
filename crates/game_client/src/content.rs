@@ -94,7 +94,7 @@ fn check_screen_texture(path: &Path) -> anyhow::Result<()> {
 }
 
 /// A pack's files that say what its blocks and items are: its folder as messages show it, its
-/// `pack.ron`, its `blocks/`, its `block_tags/`, its `items/` and its `bodies/`.
+/// `pack.ron`, its `blocks/`, its `block_tags/`, its `items/`, its `bodies/` and its `screens/`.
 struct PackFiles {
     dir: String,
     manifest: String,
@@ -102,6 +102,7 @@ struct PackFiles {
     tags: Vec<(String, String)>,
     items: Vec<(String, String)>,
     bodies: Vec<(String, String)>,
+    screens: Vec<(String, String)>,
 }
 
 /// Those of every pack of `content_dir`.
@@ -117,6 +118,7 @@ fn pack_files(content_dir: &Path) -> anyhow::Result<Vec<PackFiles>> {
                 tags: read_optional_folder(&dir.join("block_tags"), read_block_files)?,
                 items: read_optional_folder(&dir.join("items"), read_block_files)?,
                 bodies: read_optional_folder(&dir.join("bodies"), read_block_files)?,
+                screens: read_optional_folder(&dir.join("screens"), read_block_files)?,
             })
         })
         .collect()
@@ -132,6 +134,7 @@ fn sources(files: &[PackFiles]) -> Vec<game_content::PackSource<'_, String>> {
             tag_files: &pack.tags,
             item_files: &pack.items,
             body_files: &pack.bodies,
+            screen_files: &pack.screens,
         })
         .collect()
 }

@@ -150,6 +150,7 @@ mod tests {
                 tag_files: &[],
                 item_files: &[],
                 body_files: &[],
+                screen_files: &[],
             })
             .collect();
         Blocks(game_content::load_packs(&sources).unwrap().registry)
