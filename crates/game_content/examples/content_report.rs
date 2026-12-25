@@ -20,7 +20,8 @@
 //! not written.
 //!
 //! Then the warnings: the components that do nothing on their block, each with its file and line
-//! (`game_content::idle_components`). They never fail a check: the server takes such a pack.
+//! (`game_content::idle_components`), and the family files whose blocks are not written
+//! (`game_content::unwritten_members`). They never fail a check: the server takes such a pack.
 //!
 //! An example rather than a binary: `game_content` does no I/O (its `AGENTS.md`), and an
 //! example is the crate's own command-line tool without being part of the library, as
@@ -39,13 +40,16 @@ use game_content::{
 #[path = "support/pack_files.rs"]
 mod pack_files;
 
-use pack_files::{PackFolder, load_appearances, load_content, read, read_content, sources};
+use pack_files::{
+    PackFolder, load_appearances, load_content, read, read_content, read_folder, sources,
+};
 
 const USAGE: &str = "\
 content_report: the content report of a game and of the packs made for it (ids, preimage bytes, longest keys, texture
 layers, per block type and state), what changed since an earlier report, and the server's
 start-up checks (appearances, worldgen.ron, the player character, the screens, the registry snapshot),
-then warnings: the components that do nothing on their block.
+then warnings: the components that do nothing on their block, the families whose blocks are not
+written.
 
   --content DIR   content folder: the game and every pack made for it are loaded together, as in
                   a world that chose them all (default the repo's content/)
@@ -149,12 +153,16 @@ fn run() -> Result<bool, String> {
         text.push_str(&format!("  {}: {state}\n", check.name));
     }
     let idle = game_content::idle_components(&sources(&packs), &loaded.registry);
-    if idle.is_empty() {
+    let unwritten = unwritten_families(&packs)?;
+    if idle.is_empty() && unwritten.is_empty() {
         text.push_str("\nwarnings: none\n");
     } else {
         text.push_str("\nwarnings\n");
         for component in &idle {
             text.push_str(&format!("  {component}\n"));
+        }
+        for family in &unwritten {
+            text.push_str(&format!("  {family}\n"));
         }
     }
     if let Some(path) = &against {
@@ -188,6 +196,23 @@ fn run() -> Result<bool, String> {
         }
     }
     Ok(failed.is_empty())
+}
+
+/// The packs' family files whose blocks are not written (`game_content::unwritten_members`).
+fn unwritten_families(packs: &[PackFolder]) -> Result<Vec<String>, String> {
+    let mut found = Vec::new();
+    for pack in packs {
+        let folder = pack.path.join("families");
+        if !folder.is_dir() {
+            continue;
+        }
+        for (name, text) in read_folder(&folder)? {
+            let source = format!("families/{name}");
+            let told = game_content::unwritten_members(&text, &pack.id, &source, &pack.blocks);
+            found.extend(told.map(|told| format!("{}/{told}", pack.dir)));
+        }
+    }
+    Ok(found)
 }
 
 /// The packs of the folder the report is about: the game `asked` (else the only one) and every

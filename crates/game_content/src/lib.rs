@@ -79,7 +79,7 @@ pub use content_hash::{CONTENT_HASH_VERSION, ContentHash, content_hash, encode_p
 pub use describe::{FACE_NAMES, StateDescription, describe_state, flag_names, support_name};
 pub use families::{
     FamilyError, FamilyFile, GENERATED_MARKER, GeneratedFile, Material, Override, Shape, expand,
-    parse_family,
+    materials_without_block, parse_family, unwritten_members,
 };
 pub use listing::{folder_listing, pack_folders};
 pub use missing::{BadToken, ConsentToken, Detection, MissingBlock, MissingContent, TOKEN_LEN};
