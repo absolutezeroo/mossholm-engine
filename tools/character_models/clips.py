@@ -96,6 +96,23 @@ HOLD = keyed([(0.0, {"arm_r": {"rotation": (2, 0, 4)}, "forearm_r": {"rotation":
               (1.0, {"arm_r": {"rotation": (2, 0, 4)}, "forearm_r": {"rotation": (14, 0, 0)}})])
 
 
+# ---- What the player sees of its own arm in first person: held from the eyes, as a character that
+# stands and looks ahead sees its own arm. As long as the clip the others see, touching at the same time.
+def seen(arm, moved, forearm):
+    return {"arm_r": {"rotation": arm, "position": moved}, "forearm_r": {"rotation": forearm}}
+
+
+HOLD_SEEN = seen((62, -6, 0), (1, -1.5, -5), (38, 0, 0))
+HOLD_FP = keyed([(0.0, HOLD_SEEN), (1.0, HOLD_SEEN)])
+# Up to the right, then down to the middle of the view.
+BREAK_LOW = seen((60, -2, 8), (1, -1.8, -5), (36, 0, 0))
+BREAK_FP = keyed([(0.0, BREAK_LOW), (0.08, seen((82, -8, -14), (2, -0.5, -5), (48, 0, 0))),
+                  (0.16, seen((84, -8, -16), (2, -0.4, -5), (50, 0, 0))),
+                  (0.24, seen((66, 12, 30), (0.5, -1.8, -5.5), (18, 0, 0))),
+                  (0.31, seen((58, 14, 40), (0.3, -2.3, -5.7), (14, 0, 0))), (0.45, BREAK_LOW)])
+PLACE_FP = keyed([(0.0, HOLD_SEEN), (0.12, seen((66, 12, 10), (0.5, -2, -7), (10, 0, 0))), (0.3, HOLD_SEEN)])
+
+
 # ---- Emotes (ADR 0074): over whatever the body does, on the bones they key alone.
 def rots(root=None, **bones):
     frame = {bone: {"rotation": turn} for bone, turn in bones.items()}
@@ -215,7 +232,7 @@ def climb(p):
             "shin_r": {"rotation": (-46 + 34 * s, 0, 0)}, "shin_l": {"rotation": (-46 - 34 * s, 0, 0)}}
 
 
-SMOOTH_CLIPS = {"idle", "sneak_idle", "jump_start", "jump_loop", "land", "break", "place", "wave", "cheer"}  # few keys: catmullrom curves
+SMOOTH_CLIPS = {"idle", "sneak_idle", "jump_start", "jump_loop", "land", "break", "place", "break_fp", "place_fp", "wave", "cheer"}  # few keys: catmullrom curves
 # The gaits go one stride forward a cycle (`gait.py`): the game moves them on by the distance
 # travelled, with the strides `blocky.py` writes in `assets/animations/player.ron`.
 SWING_CONTACT = 0.24
@@ -231,11 +248,13 @@ ANIMS = [("idle", 2.5, "loop", IDLE), ("walk", WALK_LENGTH, "loop", WALK), ("run
          ("swim", 1.2, "loop", sampled(1.2, swim)), ("tread", 1.6, "loop", sampled(1.6, tread)),
          ("fly", 2.4, "loop", sampled(2.4, fly, 0.1)), ("climb", 0.6, "loop", sampled(0.6, climb)),
          ("place", 0.3, "loop", PLACE), ("hold", 1.0, "loop", HOLD),
+         ("break_fp", 0.45, "loop", BREAK_FP), ("place_fp", 0.3, "loop", PLACE_FP), ("hold_fp", 1.0, "loop", HOLD_FP),
          ("wave", 0.5, "loop", WAVE), ("cheer", 1.8, "once", CHEER),
          ("sit", 3.0, "loop", sampled(3.0, sit, 0.1)), ("dance", 1.2, "loop", sampled(1.2, dance))]
 # By clip, how it is played: `once`, and how long it takes to come in.
 EMOTES = {"cheer": ", fade_ms: 100, once: true", "dance": ", fade_ms: 250", "sit": ", fade_ms: 350", "wave": ""}
-MASKED_CLIPS = {"break", "place", "hold", *EMOTES}  # layered over another clip on the bones they key only
+FIRST_PERSON = {"break_fp", "place_fp", "hold_fp"}
+MASKED_CLIPS = {"break", "place", "hold", *FIRST_PERSON, *EMOTES}  # layered over another clip on the bones they key only
 
 
 def complete(anims):

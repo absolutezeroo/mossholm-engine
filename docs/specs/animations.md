@@ -25,7 +25,7 @@ Each step is one change with its own gate. "Own" is the local player seen in thi
 | 11 | Held items and holds; place and use | A tool in the hand, for oneself and the others | `reviewer`; item pictures we may share | Written and tested 2026-12-25 (protocol 25); to be seen in the game with two players. Eating waits for food; the server does not check what a hand claims to hold until step I4 of the inventory |
 | 12 | Springs: hair, cape, hanging items | They swing and settle | The same at 20 and 240 frames per second | Put aside: nothing hangs on a player yet |
 | 13 | Emotes: rule and look, an intent, a wheel | A wave others see | Unknown, forbidden and too frequent ones refused; a late arrival joins in step | Written 2026-12-25 (protocol 27); to be seen in the game with two players. No capability is asked yet |
-| 14 | First-person hands, comfort settings | One's own arms | Every slider at 0 stops the motion | |
+| 14 | One's own body in first person (the owner, 2026-12-25: legs and feet, not a floating hand), comfort settings | Looking down: chest, legs, feet, hands. The arm that carries, mines or places comes into view | Every slider at 0 stops the view and what is carried | Written 2026-12-25, neither built nor tested; to be seen in the game |
 | 15 | Attacks, after a combat ADR | Combos | The contact on the server's tick | |
 | 16 | If still wanted: a bending torso, feet on uneven ground | Polish | The owner's choice | |
 
@@ -72,7 +72,22 @@ A pack gives clips to a player character, its own or that of a pack it depends o
 | `mine`, `use` | Clips played once a blow, each with its `contact` |
 | `hold` | Clips that go round, **added** to the other layers: key how far the arm goes from its rest, not where it is |
 | `emote` | By the emote's name, a clip that takes the bones it keys: key the legs too if it sits. `once` holds its end, else it goes round |
+| `first_person` | For `mine`, `use` and `hold`: the clip the player itself sees ("What the player sees of itself" below) |
 | `with` | `item("ns:name")` wins over `class("ns:name")`, which wins over `anything` (the default) |
+
+### What the player sees of itself
+
+In first person a player sees its own body, posed as the others see it, from its eyes: nothing to add. An arm raised to carry or to strike would be out of its sight, so an entry of `mine`, `use` and `hold` may name a second clip for the player itself:
+
+```ron
+    mine: [(clip: "dig", first_person: "dig_seen", contact: 0.3, with: class("mymod:digger"))],
+    hold: [(clip: "carry", first_person: "carry_seen", with: item("mymod:lantern"))],
+```
+
+- It is in the same model, lasts as long as `clip`, and touches at the same `contact`.
+- Draw it on the character that stands, looking from its eyes (1.62 blocks up, straight ahead): key `arm_r` and `forearm_r`, turned and moved so that the hand is at the lower right and the shoulder out of view. Both arms if both work. Other bones it keys are not read.
+- For `hold`, key where the arm **is**, not how far it goes from its rest; two equal keys. The player's steps move it by its own setting (`hand_motion`).
+- Without one, the player sees `clip`, which may be out of its view.
 
 An empty slot plays its neighbour's clip (`run` and `sneak` that of `walk`, `jump_start` and `fly` that of `fall`, `swim` that of `tread`, the others that of `idle`). Two packs that fill the same slot are refused, both files named, unless one depends on the other: then it replaces the whole entry. A clip lasts 10 seconds at most and holds no bone more than a block from its place; a `.glb` has 4 MiB at most. The scale of a bone is not read.
 

@@ -16,9 +16,9 @@
         fly: (clip: "fly"),
         climb: (clip: "climb", stride: 1.2),
     },
-    mine: [(clip: "break", contact: 0.24)],
-    use: [(clip: "place", contact: 0.12)],
-    hold: [(clip: "hold")],
+    mine: [(clip: "break", contact: 0.24, first_person: "break_fp")],
+    use: [(clip: "place", contact: 0.12, first_person: "place_fp")],
+    hold: [(clip: "hold", first_person: "hold_fp")],
     emote: {
         "mossholm_survival:cheer": (clip: "cheer", fade_ms: 100, once: true),
         "mossholm_survival:dance": (clip: "dance", fade_ms: 250),

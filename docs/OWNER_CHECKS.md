@@ -34,6 +34,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 
 12. **Character.** Its look from every side, its face and hair, in the hand and in third person.
     Its arms and legs bend in one piece at the elbow and the knee.
+    In first person: look down (chest, legs and feet, standing, walking, running, sneaking), then ahead
+    with an empty hand, a tool and a block; mine and place; stand against a wall: the hand stays whole.
+    Settings, Controls: the three of first person, each at both ends.
 13. **Movement.** Steps, climbing, slippery and bouncing blocks; `/body` with another body, then an
     edited one. In third person (ADR 0074): mine while walking; look around standing, then walk back and
     sideways; start, stop and turn; walk, sprint and sneak, the feet hold the ground; fall from high; climb

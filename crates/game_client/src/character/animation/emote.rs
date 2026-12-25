@@ -89,6 +89,12 @@ impl Emote {
         });
     }
 
+    /// How much of the pose is an emote's, from 0 to 1.
+    pub fn weight(&self) -> f32 {
+        let shown = self.shown.iter().map(|shown| shown.weight);
+        shown.fold(0.0, f32::max)
+    }
+
     pub fn lay(&self, clips: &Clips, pose: &mut Pose) {
         for shown in &self.shown {
             if let Some(look) = clips.emote(shown.place) {

@@ -63,6 +63,7 @@ description: Use when adding or changing a hairstyle, outfit, face, colour palet
 - **Colors**: equipment colors are fixed, because a different look is a different item. The shades of a fixed color are computed with `ramp()` of `blocky.py`, never by eye.
 
 **Rig and animation**
+- First-person clips (`*_fp`, `FIRST_PERSON` in `clips.py`): the player's own arm, drawn from the eyes of the standing character (1.62 blocks up, looking at -Z). As long as the clip the others see, touching at the same time, the shoulder kept out of view.
 - Bones: `root`, `body`, `head`, `arm_*`, `forearm_*`, `leg_*`, `shin_*` (clips), `hair_tail` (for a client spring, not written yet), anchors `head_slot`, `back_slot`, `item_r`, `item_l`. Never rename one: clips and the client address them by name.
 - Pivots at the joint centres (`BONES` in `blocky.py`); the rest pose is at zero.
 - Clips (`clips.py`): `idle`, `walk`, `run`, `sneak`, `sneak_idle`, `jump_start`, `jump_loop`, `land`, `swim`, `tread`, `fly`, `climb`, and those laid over them on the bones they key: `break`, `place`, `hold`, the emotes (`EMOTES`). A rotation (x, y, z) in degrees becomes `qz * qy * qx`; a position is in texels added to the rest translation; the glb is in blocks. Signs: +X swings a hanging limb forward (-Z), -X leans `body` forward, +Z lifts `arm_r` outward. Clips with few keys are resampled with Catmull-Rom at 24 frames per second, sampled ones stay linear.

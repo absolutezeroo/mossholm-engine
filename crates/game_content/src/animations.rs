@@ -151,7 +151,7 @@ impl BodySlot {
 ///     body: { walk: (clip: "stroll", model: "models/animations/walks.glb", stride: 2.0) },
 ///     mine: [(clip: "dig", contact: 0.3, with: class("mymod:digger"))],
 ///     use: [(clip: "put", contact: 0.1)],
-///     hold: [(clip: "carry", with: item("mymod:banner"))],
+///     hold: [(clip: "carry", first_person: "carry_seen", with: item("mymod:banner"))],
 ///     emote: { "mymod:bow": (clip: "bow", once: true) },
 /// )
 /// ```
@@ -204,6 +204,11 @@ pub struct StrikeClip {
     /// When it touches, in seconds from its start: the engine makes this fall on the tick the
     /// block goes.
     pub contact: f32,
+    /// The clip its own player sees in first person, in the same model and as long: the arms it keys
+    /// are held from the eyes, as a character that stands and looks ahead sees its own. Without one,
+    /// it sees `clip`.
+    #[serde(default)]
+    pub first_person: Option<String>,
     #[serde(default)]
     pub with: InHand,
 }
@@ -218,6 +223,9 @@ pub struct HoldClip {
     /// As [`BodyClip::model`].
     #[serde(default)]
     pub model: Option<String>,
+    /// As [`StrikeClip::first_person`]; not added to what the arms do, but where they are.
+    #[serde(default)]
+    pub first_person: Option<String>,
     /// [`InHand::Anything`] is any item, never the empty hand.
     #[serde(default)]
     pub with: InHand,
