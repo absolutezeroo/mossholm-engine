@@ -29,6 +29,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 11b. **Signal** (ADR 0075). A lever, a line of `copper_wire` up and down steps, a door and a piston at its
     end, a `signal_repeater` after 15 blocks: the wire's look (textures borrowed from other blocks), how
     its arms join, and that its brightness tells its strength.
+11c. **Free models** (ADR 0076). Under the sea: kelp, corals, their fans and the sea grass, near then going
+    away (they stop at 8 chunks: is it too soon?). A cobweb. From afar, land and sea without cubes of plants.
 
 ## The player (10 minutes)
 

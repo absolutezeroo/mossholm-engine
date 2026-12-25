@@ -13,6 +13,7 @@ use game_voxel::{
 
 use super::Picture;
 use crate::terrain::meshing::BuiltMesh;
+use crate::terrain::models::ModelMesh;
 use crate::terrain::moving::quads::{CORNER_ORDER, PartQuads};
 use crate::terrain::vertex::{TERRAIN_VERTEX, TerrainVertex, face_of, moved, sixteenths};
 
@@ -40,7 +41,15 @@ pub fn build_mesh(
         cutout,
         translucent,
         moving,
+        models,
     } = mesh_greedy(&padded, registry, appearances).split_buckets(registry, appearances);
+    if let Some(block) = models.left_out {
+        bevy::log::warn_once!(
+            block = registry.name(block).unwrap_or_default(),
+            "a chunk has more models than can be drawn: some of its blocks show their selection \
+             boxes instead (told once)"
+        );
+    }
     let mesh_of = |mesh: ChunkMesh, render: MovingRender| {
         let parts = PartQuads::new(&moving, render, &picture.parts, appearances);
         bucket_mesh(mesh, parts, appearances)
@@ -54,6 +63,7 @@ pub fn build_mesh(
         opaque: mesh_of(opaque, MovingRender::Opaque),
         cutout: mesh_of(cutout, MovingRender::Cutout),
         translucent: mesh_of(translucent, MovingRender::Translucent),
+        models: ModelMesh::new(&models, appearances),
         sight: Some(sight),
         parts: picture.parts.turn(),
     }
@@ -123,6 +133,11 @@ pub fn bucket_mesh(mesh: ChunkMesh, parts: PartQuads, looks: &BlockAppearances) 
         quads.chain(mesh.indices).collect()
     };
     vertices.extend(parts.vertices);
+    Some(packed_mesh(vertices, indices, aabb))
+}
+
+/// The Bevy mesh of packed `vertices`, all of them inside `aabb`.
+pub fn packed_mesh(vertices: Vec<[u32; 3]>, indices: Vec<u32>, aabb: Option<Aabb3d>) -> Mesh {
     let vertex_count = vertices.len();
     let mut bevy_mesh = Mesh::new(
         PrimitiveTopology::TriangleList,
@@ -136,7 +151,7 @@ pub fn bucket_mesh(mesh: ChunkMesh, parts: PartQuads, looks: &BlockAppearances) 
     // after `AssetEventSystems`, before extraction); extraction then resets it (`take_gpu_data`
     // recomputes it from the positions), which only the sorting of transparent draws reads.
     bevy_mesh.final_aabb = aabb;
-    Some(bevy_mesh)
+    bevy_mesh
 }
 
 /// `indices` into `vertex_count` vertices, in 2 bytes each where they all fit (nearly every

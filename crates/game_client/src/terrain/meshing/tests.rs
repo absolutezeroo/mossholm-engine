@@ -66,6 +66,7 @@ fn some_mesh() -> BuiltMesh {
         )),
         cutout: None,
         translucent: None,
+        models: None,
         sight: None,
         parts: 0,
     }

@@ -230,34 +230,37 @@ fn a_build_that_panics_fails_its_tile_only() {
 fn a_frame_below_the_top_changes_no_surface() {
     let mut world = VoxelWorld::default();
     world.insert_chunk(game_voxel::ChunkPos::new(0, 0, 0), ChunkStorage::default());
+    let registry = game_content::test_support::shipped_registry();
+    let id = |name: &str| registry.id_of(name).unwrap();
+    let (upper, lower) = (id("mossholm_survival:stone"), id("mossholm_survival:dirt"));
     let sky = ServerSky::default();
     let mut surface = ServerSurface::default();
     // A block placed on bare ground: the new top.
-    world.set_block(BlockPos::new(3, 5, 3), BlockId(2));
-    surface.cells_changed(&world, &sky, [BlockPos::new(3, 5, 3)], Tick(0));
+    world.set_block(BlockPos::new(3, 5, 3), upper);
+    surface.cells_changed(&world, &registry, &sky, [BlockPos::new(3, 5, 3)], Tick(0));
     assert_eq!(
         surface.edited_top(3, 3),
         Some(Top {
             height: 5,
-            block: BlockId(2)
+            block: upper
         })
     );
     assert_eq!(surface.dirty_len(), 4);
     surface.age_dirty(Tick(0), 0);
     surface.take_bumped();
     // A block placed under it: nothing changes on the surface.
-    world.set_block(BlockPos::new(3, 2, 3), BlockId(3));
-    surface.cells_changed(&world, &sky, [BlockPos::new(3, 2, 3)], Tick(1));
+    world.set_block(BlockPos::new(3, 2, 3), lower);
+    surface.cells_changed(&world, &registry, &sky, [BlockPos::new(3, 2, 3)], Tick(1));
     assert_eq!(surface.dirty_len(), 0);
     assert_eq!(surface.edited_top(3, 3).map(|top| top.height), Some(5));
     // The top broken: the one under it shows.
     world.set_block(BlockPos::new(3, 5, 3), BlockId::AIR);
-    surface.cells_changed(&world, &sky, [BlockPos::new(3, 5, 3)], Tick(2));
+    surface.cells_changed(&world, &registry, &sky, [BlockPos::new(3, 5, 3)], Tick(2));
     assert_eq!(
         surface.edited_top(3, 3),
         Some(Top {
             height: 2,
-            block: BlockId(3)
+            block: lower
         })
     );
     assert_eq!(surface.dirty_len(), 4);

@@ -28,7 +28,7 @@ use bevy::tasks::futures::check_ready;
 use bevy::tasks::{Task, TaskPool, TaskPoolBuilder};
 use game_persistence::{ChunkLoads, ColumnKey, DbError, SurfaceAnswer, SurfaceEntry, SurfaceWrite};
 use game_sim::{Tick, VoxelWorld};
-use game_voxel::{BlockPos, MAX_TILE_LEVEL, MIN_TILE_LEVEL, TileKey, Top};
+use game_voxel::{BlockPos, BlockRegistry, MAX_TILE_LEVEL, MIN_TILE_LEVEL, TileKey, Top};
 
 use super::FAR_THREAD_NAME;
 use super::build::{BuildOutcome, Built, ColumnEntries, TileGenerator, build_tile};
@@ -308,12 +308,13 @@ impl ServerSurface {
     pub(crate) fn cells_changed(
         &mut self,
         world: &VoxelWorld,
+        registry: &BlockRegistry,
         sky: &ServerSky,
         cells: impl IntoIterator<Item = BlockPos>,
         now: Tick,
     ) {
         for ((x, z), highest_changed) in changed_columns(cells) {
-            let Some(top) = column_top(world, sky, x, z) else {
+            let Some(top) = column_top(world, registry, sky, x, z) else {
                 continue;
             };
             // Every cell above the highest change is as it was: so is the top.

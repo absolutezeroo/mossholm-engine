@@ -21,11 +21,12 @@ use super::culling::GpuCulling;
 use super::fall::columns::Drops;
 use super::material::TerrainMaterial;
 use super::meshing::{BuiltMesh, MeshQueue, known_empty};
+use super::models::ModelMesh;
 use super::moving::MovingParts;
 use super::moving::passages::{CellWritten, LiveParts};
 use crate::coords::chunk_origin;
 
-pub use build::{bucket_mesh, build_mesh, to_bevy_mesh};
+pub use build::{bucket_mesh, build_mesh, packed_mesh, to_bevy_mesh};
 #[cfg(test)]
 pub use cells::block_or_air;
 pub use cells::{collision_cell, ray_cell};
@@ -209,8 +210,18 @@ impl ChunkMeshes<'_, '_> {
         self.apply_bucket(pos, Bucket::Opaque, mesh.opaque);
         self.apply_bucket(pos, Bucket::Cutout, mesh.cutout);
         self.apply_bucket(pos, Bucket::Translucent, mesh.translucent);
+        self.apply_models(pos, mesh.models);
         self.sight.set(pos, mesh.sight);
         self.moving.shown(pos, mesh.parts);
+    }
+
+    fn apply_models(&mut self, pos: ChunkPos, models: Option<ModelMesh>) {
+        let (mesh, until) = models.map(|models| (models.mesh, models.until)).unzip();
+        self.apply_bucket(pos, Bucket::Models, mesh);
+        let entity = self.entities.map.get(&(pos, Bucket::Models));
+        if let (Some(chunk), Some(until)) = (entity, until) {
+            self.commands.entity(chunk.entity).insert(until);
+        }
     }
 
     fn apply_bucket(&mut self, pos: ChunkPos, bucket: Bucket, mesh: Option<Mesh>) {
@@ -244,7 +255,7 @@ impl ChunkMeshes<'_, '_> {
         // Created at startup, before any mesh is ready; absent headless.
         let material = match bucket {
             Bucket::Opaque => self.material.as_ref().map(|material| &material.0),
-            Bucket::Cutout => self.cutout.as_ref().map(|material| &material.0),
+            Bucket::Cutout | Bucket::Models => self.cutout.as_ref().map(|material| &material.0),
             Bucket::Translucent => self.translucent.as_ref().map(|material| &material.0),
         };
         if let Some(material) = material {

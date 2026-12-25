@@ -1,9 +1,20 @@
-use game_voxel::{ChunkStorage, ColumnMask};
+use game_content::test_support::shipped_registry;
+use game_voxel::{BlockDef, BlockFlags, ChunkStorage, ColumnMask};
 
 use super::*;
 use crate::world::{ChunkMessages, SkyFacts};
 
 const BLOCK: BlockId = BlockId(2);
+
+/// Air, and every other id a full block.
+fn full() -> BlockRegistry {
+    BlockRegistry::new(vec![BlockDef {
+        name: "mossholm:air".to_owned(),
+        flags: BlockFlags::default(),
+        color: [0; 3],
+    }])
+    .unwrap()
+}
 
 fn world_with(blocks: &[(BlockPos, BlockId)]) -> VoxelWorld {
     let mut world = VoxelWorld::default();
@@ -27,18 +38,18 @@ fn the_top_is_the_highest_block_of_the_loaded_chunks() {
     ]);
     let sky = ServerSky::default();
     assert_eq!(
-        column_top(&world, &sky, 3, 3),
+        column_top(&world, &full(), &sky, 3, 3),
         Some(Top {
             height: 40,
             block: BlockId(3)
         })
     );
     assert_eq!(
-        column_top(&world, &sky, 4, 3).map(|top| top.height),
+        column_top(&world, &full(), &sky, 4, 3).map(|top| top.height),
         Some(60)
     );
     // An empty column: nothing found, left alone.
-    assert_eq!(column_top(&world, &sky, 5, 3), None);
+    assert_eq!(column_top(&world, &full(), &sky, 5, 3), None);
 }
 
 #[test]
@@ -53,10 +64,10 @@ fn a_column_under_an_unknown_blocker_has_no_known_top() {
         SkyFacts::default(),
         &mut ChunkMessages::default(),
     );
-    assert_eq!(column_top(&world, &sky, -3, 7), None);
+    assert_eq!(column_top(&world, &full(), &sky, -3, 7), None);
     // Without it, the block is the top.
     assert_eq!(
-        column_top(&world, &ServerSky::default(), -3, 7).map(|top| top.height),
+        column_top(&world, &full(), &ServerSky::default(), -3, 7).map(|top| top.height),
         Some(-10)
     );
 }
@@ -94,7 +105,9 @@ fn a_fluid_is_a_columns_top() {
     for y in 3..=9 {
         world.set_fluid(BlockPos::new(3, y, 3), fluid);
     }
-    let top = |world: &VoxelWorld| column_top(world, &sky, 3, 3).map(|top| (top.height, top.block));
+    let top = |world: &VoxelWorld| {
+        column_top(world, &full(), &sky, 3, 3).map(|top| (top.height, top.block))
+    };
     assert_eq!(top(&world), Some((9, fluid)));
     world.set_block(BlockPos::new(3, 2, 3), BlockId::AIR);
     assert_eq!(top(&world), Some((9, fluid)));
@@ -106,4 +119,35 @@ fn a_fluid_is_a_columns_top() {
     world.insert_chunk(ChunkPos::new(0, 1, 0), ChunkStorage::default());
     world.insert_fluid_layer(ChunkPos::new(0, 1, 0), ChunkStorage::Uniform(fluid));
     assert_eq!(top(&world), Some((63, fluid)));
+}
+
+/// What a body walks through is not the land's top, alone in its chunk or not; under a fluid it
+/// is not seen either.
+#[test]
+fn what_one_walks_through_is_no_top() {
+    let registry = shipped_registry();
+    let id = |name: &str| {
+        let name = format!("mossholm_survival:{name}");
+        registry.id_of(&name).unwrap()
+    };
+    let (ground, sheet) = (id("stone"), id("cobweb"));
+    let sky = ServerSky::default();
+    let mut world = world_with(&[
+        (BlockPos::new(3, 31, 3), ground),
+        (BlockPos::new(3, 32, 3), sheet),
+        (BlockPos::new(3, 33, 3), sheet),
+    ]);
+    let top = |world: &VoxelWorld| {
+        column_top(world, &registry, &sky, 3, 3).map(|top| (top.height, top.block))
+    };
+    assert_eq!(top(&world), Some((31, ground)));
+    let fluid = registry
+        .resolve_name("mossholm_survival:water")
+        .and_then(|name| registry.id_of(&name))
+        .unwrap();
+    world.set_fluid(BlockPos::new(3, 32, 3), fluid);
+    assert_eq!(top(&world), Some((32, fluid)));
+    // Nothing else: the column says nothing of the land.
+    let alone = world_with(&[(BlockPos::new(3, 32, 3), sheet)]);
+    assert_eq!(top(&alone), None);
 }

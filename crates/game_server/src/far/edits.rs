@@ -1,7 +1,8 @@
 //! What an edit does to the surface (ADR 0046 "Updates"), pure over the loaded world: the
 //! block columns a frame changed, and the new top of each, found in the loaded chunks.
 //!
-//! A block column's top is its highest block that is not air. It is read from the loaded
+//! A block column's top is its highest block seen from afar (`game_voxel::is_seen_from_afar`: a
+//! fluid, or what stops a body), as in a generated tile. It is read from the loaded
 //! chunks of its chunk column, from the highest loaded layer down, and trusted only where the
 //! open sky says nothing above the chunk read blocks that column (`ServerSky::open_mask`: its
 //! loaded, stored or predicted layers): a dig under a mountain whose top is not loaded never
@@ -15,7 +16,8 @@ use std::collections::BTreeMap;
 
 use game_sim::VoxelWorld;
 use game_voxel::{
-    BlockId, BlockPos, CHUNK_SIZE, ChunkPos, LocalPos, Top, WORLD_MAX_Y, WORLD_MIN_Y,
+    BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, LocalPos, Top, WORLD_MAX_Y,
+    WORLD_MIN_Y, is_seen_from_afar,
 };
 
 use crate::world::ServerSky;
@@ -34,12 +36,18 @@ pub(crate) fn changed_columns(
     columns
 }
 
-/// The top of block column `(x, z)` in `world`: its highest block that is not air, or the fluid there, searched
-/// in the loaded chunks of its chunk column from the highest down; `None` when nothing is
+/// The top of block column `(x, z)` in `world`: its highest block seen from afar, or the fluid
+/// there, searched in the loaded chunks of its chunk column from the highest down; `None` when nothing is
 /// found, or when a layer above the chunk read may block the column (`sky`: not loaded there,
 /// so the top is unknown). At most one lookup per layer, and one column of 32 cells per
 /// loaded chunk not all air.
-pub(crate) fn column_top(world: &VoxelWorld, sky: &ServerSky, x: i32, z: i32) -> Option<Top> {
+pub(crate) fn column_top(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    sky: &ServerSky,
+    x: i32,
+    z: i32,
+) -> Option<Top> {
     let (chunk, local) = BlockPos::new(x, 0, z).split();
     let (lx, lz) = (local.x(), local.z());
     let layers = WORLD_MIN_Y.div_euclid(CHUNK_SIZE)..WORLD_MAX_Y.div_euclid(CHUNK_SIZE);
@@ -53,9 +61,11 @@ pub(crate) fn column_top(world: &VoxelWorld, sky: &ServerSky, x: i32, z: i32) ->
         }
         let fluids = world.fluid_layer(pos);
         if fluids.is_none()
-            && blocks
-                .palette()
-                .is_some_and(|palette| palette.iter().all(|&block| block == BlockId::AIR))
+            && blocks.palette().is_some_and(|palette| {
+                palette
+                    .iter()
+                    .all(|&block| !is_seen_from_afar(registry, block))
+            })
         {
             continue;
         }
@@ -69,7 +79,7 @@ pub(crate) fn column_top(world: &VoxelWorld, sky: &ServerSky, x: i32, z: i32) ->
                 BlockId::AIR => blocks.get(at),
                 fluid => fluid,
             };
-            if block != BlockId::AIR {
+            if is_seen_from_afar(registry, block) {
                 let height = i16::try_from(pos.block(at).y).ok()?;
                 return Some(Top { height, block });
             }

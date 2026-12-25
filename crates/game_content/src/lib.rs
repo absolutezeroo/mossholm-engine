@@ -48,11 +48,12 @@ mod worldgen;
 
 pub use appearance::{
     AnimatedStates, AppearanceEntry, BlockAnimation, BlockGlow, Connect, ConnectWith, DrawnStates,
-    Extra, FaceName, GlowTexture, GlowingStates, MAX_LAYER_NUMBERS, MAX_TEXTURE_LAYERS, MovingPart,
-    PackAppearances, PackLooks, PartAxis, PartBox, PartCurve, PartEase, PartKey, PartMotion,
-    PartMove, PartPose, PartRender, RegistryOf, Replay, ResolvedAppearances, Textures,
-    TiledTexture, Tint, TolerantAppearances, appearance_mistakes, load_appearances,
-    load_engine_appearances, parse_appearances, parse_engine_appearances,
+    ElementFace, Extra, FaceName, GlowTexture, GlowingStates, MAX_LAYER_NUMBERS,
+    MAX_TEXTURE_LAYERS, Model, ModelElement, MovingPart, PackAppearances, PackLooks, PartAxis,
+    PartBox, PartCurve, PartEase, PartKey, PartMotion, PartMove, PartPose, PartRender, RegistryOf,
+    Replay, ResolvedAppearances, Textures, TiledTexture, Tint, TolerantAppearances,
+    appearance_mistakes, load_appearances, load_engine_appearances, parse_appearances,
+    parse_engine_appearances,
 };
 pub use blocks::{
     BadLanding, BlockEntry, BlockItem, BlockTableError, BlockTag, ChosenPacks, CollapseOwns,
