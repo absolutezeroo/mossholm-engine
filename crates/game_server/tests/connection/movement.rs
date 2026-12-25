@@ -108,6 +108,7 @@ fn noclip_goes_through_the_ground_on_the_server_with_its_capability_only() {
                 buttons: MoveInput::FLY | MoveInput::SNEAK,
                 fly_speed: 0,
                 modes: MoveInput::NOCLIP,
+                pitch: 0,
             },
         );
         net.steps(90);
@@ -148,6 +149,7 @@ fn a_noclipper_losing_noclip_underground_is_moved_out_on_the_server() {
             buttons: MoveInput::FLY | MoveInput::SNEAK,
             fly_speed: 0,
             modes: MoveInput::NOCLIP,
+            pitch: 0,
         },
     );
     let inside = |net: &mut Net| {

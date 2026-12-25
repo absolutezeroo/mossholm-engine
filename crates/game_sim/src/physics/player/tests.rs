@@ -44,6 +44,7 @@ pub(crate) fn input(yaw: u16, buttons: u8) -> MoveInput {
         buttons,
         fly_speed: 0,
         modes: 0,
+        pitch: 0,
     }
 }
 
@@ -386,6 +387,7 @@ const FLY: MoveInput = MoveInput {
     buttons: MoveInput::FLY,
     fly_speed: 0,
     modes: 0,
+    pitch: 0,
 };
 
 /// `s` with the fly ability, at the base speed level at most (the default maximum).

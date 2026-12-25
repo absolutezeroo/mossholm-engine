@@ -6,7 +6,7 @@ const FADES: (f32, f32) = (0.08, 0.2);
 const FRAME: f32 = 1.0 / 60.0;
 
 fn clip(clips: &Clips) -> &SwingClip {
-    clips.swing.as_ref().unwrap()
+    clips.swing(0).unwrap()
 }
 
 /// Mines for `needed` seconds then breaks, at 60 frames a second from where `swing` is: the

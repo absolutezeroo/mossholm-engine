@@ -55,6 +55,7 @@ use crate::far::{
     FAR_EDIT_DELAY_MS_RANGE, FAR_MAX_BUILD_TASKS_RANGE, FAR_TILE_CACHE_RANGE,
     FAR_VIEW_RADIUS_RANGE, FAR_WINDOW_RANGE,
 };
+use crate::gaze::{DEFAULT_GAZE_UPDATE_TICKS, GAZE_UPDATE_TICKS_RANGE};
 use crate::intents::{DEFAULT_MAX_INTENTS_PER_FRAME, MAX_INTENTS_PER_FRAME_RANGE};
 use crate::inventory::{
     DEFAULT_INVENTORY_SLOTS, DEFAULT_SLOT_ACTION_BURST, DEFAULT_SLOT_ACTION_REFILL_TICKS,
@@ -445,6 +446,15 @@ server_settings! {
                  Range: {} to {}.",
                 FAR_EDIT_DELAY_MS_RANGE.start(),
                 FAR_EDIT_DELAY_MS_RANGE.end()
+            );
+        /// How often the others are told where a player looks (`gaze`, ADR 0074).
+        gaze_update_ticks: u32 = DEFAULT_GAZE_UPDATE_TICKS, range(GAZE_UPDATE_TICKS_RANGE),
+            format!(
+                "Server ticks (30 per second) between two updates of where a player looks, for\n\
+                 the players who see it; nothing is sent while it looks at the same place.\n\
+                 Range: {} to {}.",
+                GAZE_UPDATE_TICKS_RANGE.start(),
+                GAZE_UPDATE_TICKS_RANGE.end()
             );
         max_input_messages_per_frame: usize = MAX_INPUT_MESSAGES_PER_FRAME,
             ceiling(1, MAX_INPUT_MESSAGES_PER_FRAME),

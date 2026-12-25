@@ -188,6 +188,11 @@ pub enum ClientIntent {
     ScreenAction { session: u16, action: u8 },
     /// "I closed the screen of `session`" (protocol v22). No answer.
     CloseScreen { session: u16 },
+    /// "I mine no more what I started mining", at `tick` (protocol v23, ADR 0074): the break
+    /// button let go, or nothing breakable aimed at. Needed neither for a block that broke, nor when
+    /// another one is started. Without it (a client that never says so) the others see the player
+    /// mine until some time past what the block takes. No answer.
+    StopMining { tick: u32 },
 }
 
 /// Smallest view distance, in chunks, `ClientIntent::SetViewDistance` means: below it the

@@ -8,7 +8,7 @@
 //! Presentation only: the simulation never reads the camera, except its yaw sampled into
 //! `MoveInput` (see [`OrbitCamera::move_yaw`]).
 
-use std::f32::consts::TAU;
+use std::f32::consts::{FRAC_PI_2, TAU};
 
 use bevy::{
     input::mouse::{AccumulatedMouseMotion, AccumulatedMouseScroll, MouseScrollPixelsPerLine},
@@ -144,6 +144,11 @@ impl OrbitCamera {
     /// Camera yaw in the `game_protocol::MoveInput::yaw` convention.
     pub fn move_yaw(&self) -> u16 {
         yaw_to_u16(self.yaw)
+    }
+
+    /// Camera pitch in the `game_protocol::MoveInput::pitch` convention.
+    pub fn move_pitch(&self) -> i8 {
+        pitch_to_i8(self.pitch)
     }
 
     fn rotation(&self) -> Quat {
@@ -405,6 +410,13 @@ pub fn camera_distance<'a>(
     distance.max(0.0)
 }
 
+/// `pitch` (radians, positive up) in the `game_protocol::MoveInput::pitch` convention: 127 for a
+/// quarter turn up.
+pub fn pitch_to_i8(pitch: f32) -> i8 {
+    // An `as` cast saturates, and makes 0 of a NaN.
+    ((pitch / FRAC_PI_2 * 127.0).round() as i8).max(-127)
+}
+
 /// Radians (`Quat::from_rotation_y` convention, 0 = -Z) to the `MoveInput` yaw: one unit is
 /// 2π/65536, wrapping.
 pub fn yaw_to_u16(yaw: f32) -> u16 {
@@ -415,6 +427,21 @@ pub fn yaw_to_u16(yaw: f32) -> u16 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pitch_is_sent_in_127ths_of_a_quarter_turn() {
+        for (pitch, sent) in [
+            (0.0, 0),
+            (FRAC_PI_2, 127),
+            (-FRAC_PI_2, -127),
+            (-10.0, -127),
+            (10.0, 127),
+            (FRAC_PI_2 / 2.0, 64),
+            (f32::NAN, 0),
+        ] {
+            assert_eq!(pitch_to_i8(pitch), sent, "{pitch}");
+        }
+    }
 
     #[test]
     fn inverting_an_axis_turns_it_the_other_way() {

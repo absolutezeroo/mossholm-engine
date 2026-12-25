@@ -10,10 +10,10 @@ use super::game::{Game, NEAR};
 
 /// Ticks a break takes with a tool of the block's class at a hand's speed; three times that by
 /// hand.
-const TICKS: u32 = 24;
+pub(super) const TICKS: u32 = 24;
 
 /// The shipped packs with a stone that takes [`TICKS`].
-fn slow_stone() -> BlockRegistry {
+pub(super) fn slow_stone() -> BlockRegistry {
     let mut files =
         game_content::test_support::without_mining(&game_content::test_support::GAME_BLOCK_FILES);
     for (file, src) in &mut files {

@@ -3,10 +3,9 @@
 //! the clip of what the body does, faded in over the last one ([`fades`]), the arm that mines
 //! ([`swing`]), then the torso and the head turned to the look ([`stance`]) and by the body's
 //! weight ([`weight`]). Bevy loads the clips
-//! ([`clips`]) and evaluates none of them. Only this client's player mines and looks: nobody tells
-//! of the others.
-//! Another player is drawn a little in the past: its clips, heading, body and fluid are those
-//! of the state drawn (`net::players::smoothing`), not of the last one received.
+//! ([`clips`]) and evaluates none of them.
+//! Another player is drawn a little in the past: its clips, heading, body, fluid, look and what it
+//! mines are those of the state drawn (`net::players::smoothing`), not of the last one received.
 //! In a fluid (`game_sim::fluid_contact`, read from the fluids this client holds) a body off the
 //! ground swims, or treads when it goes nowhere.
 //! The gaits go on with the distance travelled, never with time, so that a foot on the ground
@@ -14,11 +13,12 @@
 //! The model turns, smoothed, towards its horizontal movement; one that looks elsewhere walks
 //! sideways or backward.
 //!
-//! Clip names, the gaits' strides, and when the `break` clip touches, are a contract with
-//! `tools/character_models/clips.py` (skill `voxel-character-art`).
+//! Which clip plays for each movement and for what is mined with, the gaits' strides and when an
+//! arm touches are the packs' ([`slots`], `game_content::CharacterAnimations`).
 
 mod clips;
 mod fades;
+mod slots;
 mod stance;
 mod swing;
 #[cfg(test)]
@@ -27,16 +27,17 @@ mod weight;
 
 #[cfg(test)]
 pub(super) use clips::tests::shipped_clips;
+pub use slots::{Clips, Models};
 
 use std::time::Duration;
 
 use bevy::ecs::system::SystemParam;
-use bevy::gltf::{Gltf, GltfNode};
 use bevy::prelude::*;
+use game_content::BodySlot;
 use game_protocol::MoveInput;
 use game_sim::{
-    Blocks, Bodies, BodyMotion, BodyState, FluidContact, Modes, MoveState, Posture, SimPos, SimVel,
-    TICK_HZ, Tick, VoxelWorld, climbs_at, fluid_contact,
+    Blocks, Bodies, BodyMotion, BodyState, FluidContact, Items, Modes, MoveState, Posture, SimPos,
+    SimVel, TICK_HZ, Tick, VoxelWorld, climbs_at, fluid_contact,
 };
 
 use super::assets::CharacterKit;
@@ -45,23 +46,11 @@ use crate::net::players::smoothing::{Body, OtherPlayer};
 use crate::player::camera::OrbitCamera;
 use crate::player::control::{LocalPlayer, Mining};
 use crate::units::{BLOCKS_PER_SECOND_PER_UNIT, top_speed};
-use clips::{Clip, Pose, Skeleton};
+use clips::Pose;
 use fades::Fades;
 use stance::{Bearing, Look, Stance};
-use swing::{Mined, Swing, SwingClip};
+use swing::{Mined, Swing};
 use weight::Weight;
-
-/// How far a cycle of each gait goes, in blocks: what its feet were drawn for
-/// (`tools/character_models/gait.py`, which prints them).
-const WALK_STRIDE: f32 = 2.0;
-const RUN_STRIDE: f32 = 3.0;
-const SNEAK_STRIDE: f32 = 0.7;
-/// The same of a climb, upward.
-const CLIMB_STRIDE: f32 = 1.2;
-/// The clip of an arm that mines.
-const SWING: &str = "break";
-/// When it touches, in seconds from its start.
-const SWING_CONTACT: f32 = 0.24;
 
 /// A body's top speeds on ordinary ground, blocks/s: the clips' reference speeds (derived from
 /// what the simulation moves it with, not tunables).
@@ -125,193 +114,32 @@ impl Default for AnimationSettings {
     }
 }
 
-/// What a character is doing, one clip each.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Anim {
-    Idle,
-    Walk,
-    Run,
-    JumpStart,
-    Fall,
-    Land,
-    Swim,
-    Tread,
-    Sneak,
-    SneakIdle,
-    Fly,
-    Climb,
+/// How long the clip of `slot` takes to come in: what its file says, else short into the jump's
+/// one-shot clips (anticipation that lags feels like input lag), longer between the others.
+fn fade(slot: BodySlot, clips: &Clips, settings: &AnimationSettings) -> Duration {
+    clips.of(slot).fade.unwrap_or(match slot {
+        BodySlot::JumpStart | BodySlot::Land => Duration::from_millis(settings.jump_fade_ms),
+        _ => Duration::from_millis(settings.fade_ms),
+    })
 }
 
-impl Anim {
-    pub const ALL: [Self; 12] = [
-        Self::Idle,
-        Self::Walk,
-        Self::Run,
-        Self::JumpStart,
-        Self::Fall,
-        Self::Land,
-        Self::Swim,
-        Self::Tread,
-        Self::Sneak,
-        Self::SneakIdle,
-        Self::Fly,
-        Self::Climb,
-    ];
-
-    /// Name of the clip in the skeleton glb.
-    pub fn clip(self) -> &'static str {
-        match self {
-            Self::Idle => "idle",
-            Self::Walk => "walk",
-            Self::Run => "run",
-            Self::JumpStart => "jump_start",
-            Self::Fall => "jump_loop",
-            Self::Land => "land",
-            Self::Swim => "swim",
-            Self::Tread => "tread",
-            Self::Sneak => "sneak",
-            Self::SneakIdle => "sneak_idle",
-            Self::Fly => "fly",
-            Self::Climb => "climb",
-        }
-    }
-
-    /// Blocks a cycle goes, for the clips whose feet walk on the ground, or up a wall.
-    fn stride(self) -> Option<f32> {
-        match self {
-            Self::Walk => Some(WALK_STRIDE),
-            Self::Run => Some(RUN_STRIDE),
-            Self::Sneak => Some(SNEAK_STRIDE),
-            Self::Climb => Some(CLIMB_STRIDE),
-            _ => None,
-        }
-    }
-
-    fn looping(self) -> bool {
-        !matches!(self, Self::JumpStart | Self::Land)
-    }
-
-    /// Crossfade into this clip: short into the jump's one-shot clips (anticipation that
-    /// lags feels like input lag), longer between locomotion states.
-    fn fade(self, settings: &AnimationSettings) -> Duration {
-        match self {
-            Self::JumpStart | Self::Land => Duration::from_millis(settings.jump_fade_ms),
-            _ => Duration::from_millis(settings.fade_ms),
-        }
-    }
-
-    /// Clip playback speed: the swim follows the actual speed. A gait has none: it goes on with
-    /// the distance ([`Self::stride`]).
-    fn playback_speed(self, motion: Motion, settings: &AnimationSettings) -> f32 {
-        // `max` then `min`, not `clamp`, which panics if a value set in code has
-        // `playback_min > playback_max`.
-        let fit = |ratio: f32| ratio.max(settings.playback_min).min(settings.playback_max);
-        match self {
-            Self::Swim => {
-                let fluid = motion.fluid.filter(|fluid| fluid.swim_speed > 0.0);
-                match fluid {
-                    Some(fluid) => fit(motion.speed / fluid.swim_speed),
-                    // Lying out of a fluid, under what is too low to stand: it crawls, or lies
-                    // still.
-                    None => (motion.speed / motion.gait.walk).min(settings.playback_max),
-                }
+/// The speed of the clip of `slot`, as a multiplier of its own: the swim follows the actual speed.
+/// A gait has none: it goes on with the distance ([`slots::SlotClip::stride`]).
+fn playback_speed(slot: BodySlot, motion: Motion, settings: &AnimationSettings) -> f32 {
+    // `max` then `min`, not `clamp`, which panics if a value set in code has
+    // `playback_min > playback_max`.
+    let fit = |ratio: f32| ratio.max(settings.playback_min).min(settings.playback_max);
+    match slot {
+        BodySlot::Swim => {
+            let fluid = motion.fluid.filter(|fluid| fluid.swim_speed > 0.0);
+            match fluid {
+                Some(fluid) => fit(motion.speed / fluid.swim_speed),
+                // Lying out of a fluid, under what is too low to stand: it crawls, or lies
+                // still.
+                None => (motion.speed / motion.gait.walk).min(settings.playback_max),
             }
-            _ => 1.0,
         }
-    }
-}
-
-/// The clips of a character's model, read for its bones.
-#[derive(Clone, Debug)]
-pub struct Clips {
-    skeleton: Skeleton,
-    body: [Clip; 12],
-    /// `None` in a model without it: its characters mine with their arms at their sides.
-    swing: Option<SwingClip>,
-}
-
-impl Clips {
-    /// Those of `gltf` for the bones named in `bones`; else the names of the ones it lacks.
-    pub fn read(
-        gltf: &Gltf,
-        nodes: &Assets<GltfNode>,
-        animations: &Assets<AnimationClip>,
-        bones: &[String],
-    ) -> Result<Self, Vec<&'static str>> {
-        let skeleton = Skeleton::read(gltf, nodes, bones);
-        let read = |name: &str| {
-            let clip = animations.get(gltf.named_animations.get(name)?)?;
-            Clip::read(clip, &skeleton)
-        };
-        let clips = Anim::ALL.map(|anim| read(anim.clip()));
-        let [
-            Some(a),
-            Some(b),
-            Some(c),
-            Some(d),
-            Some(e),
-            Some(f),
-            Some(g),
-            Some(h),
-            Some(i),
-            Some(j),
-            Some(k),
-            Some(l),
-        ] = clips
-        else {
-            let missing = Anim::ALL.iter().zip(&clips);
-            return Err(missing
-                .filter(|(_, clip)| clip.is_none())
-                .map(|(anim, _)| anim.clip())
-                .collect());
-        };
-        let swing = read(SWING)
-            .filter(|clip| clip.length() > SWING_CONTACT)
-            .map(|clip| SwingClip {
-                clip,
-                contact: SWING_CONTACT,
-            });
-        Ok(Self {
-            body: [a, b, c, d, e, f, g, h, i, j, k, l],
-            swing,
-            skeleton,
-        })
-    }
-
-    /// The bones the clips move, in the order of a pose's.
-    pub fn bones(&self) -> impl Iterator<Item = &str> {
-        self.skeleton.names()
-    }
-
-    fn of(&self, anim: Anim) -> &Clip {
-        let [
-            idle,
-            walk,
-            run,
-            jump_start,
-            fall,
-            land,
-            swim,
-            tread,
-            sneak,
-            sneak_idle,
-            fly,
-            climb,
-        ] = &self.body;
-        match anim {
-            Anim::Idle => idle,
-            Anim::Walk => walk,
-            Anim::Run => run,
-            Anim::JumpStart => jump_start,
-            Anim::Fall => fall,
-            Anim::Land => land,
-            Anim::Swim => swim,
-            Anim::Tread => tread,
-            Anim::Sneak => sneak,
-            Anim::SneakIdle => sneak_idle,
-            Anim::Fly => fly,
-            Anim::Climb => climb,
-        }
+        _ => 1.0,
     }
 }
 
@@ -380,54 +208,63 @@ impl Motion {
 /// character stops there. A flier hovers, and a body off the ground in what it climbs climbs. Off the ground in a deep fluid it swims or treads, and goes on until it
 /// stands or leaves the fluid: at the surface a swimmer bobs in and out of the depth.
 pub fn next_anim(
-    current: Anim,
+    current: BodySlot,
     current_done: bool,
     motion: Motion,
     settings: &AnimationSettings,
-) -> Anim {
+) -> BodySlot {
     if motion.lying && (motion.on_ground || motion.fluid.is_none()) {
-        return Anim::Swim;
+        return BodySlot::Swim;
     }
     if motion.flying && !motion.on_ground {
-        return Anim::Fly;
+        return BodySlot::Fly;
     }
     if motion.climbing && !motion.on_ground {
-        return Anim::Climb;
+        return BodySlot::Climb;
     }
     let still = motion.speed < settings.idle_max_speed;
     let locomotion = if motion.sneaking {
-        if still { Anim::SneakIdle } else { Anim::Sneak }
+        if still {
+            BodySlot::SneakIdle
+        } else {
+            BodySlot::Sneak
+        }
     } else if still {
-        Anim::Idle
+        BodySlot::Idle
     } else if motion.speed < motion.gait.run_min() {
-        Anim::Walk
+        BodySlot::Walk
     } else {
-        Anim::Run
+        BodySlot::Run
     };
-    let swimming = matches!(current, Anim::Swim | Anim::Tread);
+    let swimming = matches!(current, BodySlot::Swim | BodySlot::Tread);
     if !motion.on_ground && motion.fluid.is_some_and(|fluid| fluid.deep || swimming) {
         return if motion.speed < settings.idle_max_speed {
-            Anim::Tread
+            BodySlot::Tread
         } else {
-            Anim::Swim
+            BodySlot::Swim
         };
     }
     let grounded = matches!(
         current,
-        Anim::Idle | Anim::Walk | Anim::Run | Anim::Land | Anim::Sneak | Anim::SneakIdle
+        BodySlot::Idle
+            | BodySlot::Walk
+            | BodySlot::Run
+            | BodySlot::Land
+            | BodySlot::Sneak
+            | BodySlot::SneakIdle
     );
     if !motion.on_ground {
         return match current {
-            Anim::JumpStart if !current_done => Anim::JumpStart,
-            _ if grounded && motion.vertical > 0.0 => Anim::JumpStart,
+            BodySlot::JumpStart if !current_done => BodySlot::JumpStart,
+            _ if grounded && motion.vertical > 0.0 => BodySlot::JumpStart,
             // Stepping down a block: a few airborne ticks, not a fall.
             _ if grounded && motion.vertical > -settings.fall_min_speed => current,
-            _ => Anim::Fall,
+            _ => BodySlot::Fall,
         };
     }
     match current {
-        Anim::JumpStart | Anim::Fall if locomotion == Anim::Idle => Anim::Land,
-        Anim::Land if !current_done && locomotion == Anim::Idle => Anim::Land,
+        BodySlot::JumpStart | BodySlot::Fall if locomotion == BodySlot::Idle => BodySlot::Land,
+        BodySlot::Land if !current_done && locomotion == BodySlot::Idle => BodySlot::Land,
         _ => locomotion,
     }
 }
@@ -448,7 +285,11 @@ pub struct Animator {
     /// In the order of the clips' ([`Clips::bones`]).
     bones: Vec<Joint>,
     fades: Fades,
+    /// The clip its arm swings, for [`Clips::swing`].
+    swinging: Option<usize>,
     swing: Swing,
+    /// The swing of another clip on its way out: what it mines with changed.
+    leaving: Option<(usize, Swing)>,
     stance: Stance,
     weight: Weight,
     pose: Pose,
@@ -459,8 +300,10 @@ impl Animator {
     pub fn new(bones: Vec<Joint>) -> Self {
         Self {
             bones,
-            fades: Fades::new(Anim::Idle),
+            fades: Fades::new(BodySlot::Idle),
+            swinging: None,
             swing: Swing::default(),
+            leaving: None,
             stance: Stance::default(),
             weight: Weight::default(),
             pose: Pose::default(),
@@ -468,54 +311,66 @@ impl Animator {
     }
 
     fn upright(&self) -> bool {
-        self.fades.current() != Anim::Swim
+        self.fades.current() != BodySlot::Swim
     }
 
     /// The clip of the whole body.
     #[cfg(test)]
-    pub fn current(&self) -> Anim {
+    pub fn current(&self) -> BodySlot {
         self.fades.current()
     }
 
-    /// Goes on by `seconds` in `motion`, the arm at `mining` (what is mined, and whether a block
-    /// just went).
+    /// Goes on by `seconds` in `motion`.
     fn advance(
         &mut self,
         seconds: f32,
         motion: Motion,
-        (mined, broke): (Option<Mined>, bool),
+        arm: Arm,
         clips: &Clips,
         settings: &AnimationSettings,
     ) {
         let current = self.fades.current();
         let next = next_anim(current, self.fades.done(clips), motion, settings);
         if next != current {
-            self.fades.start(next, next.fade(settings));
+            self.fades.start(next, fade(next, clips, settings), clips);
         }
-        self.fades.set_speed(next.playback_speed(motion, settings));
+        self.fades.set_speed(playback_speed(next, motion, settings));
         let speed = match next {
-            Anim::Climb => motion.vertical,
+            BodySlot::Climb => motion.vertical,
             _ if self.stance.backward() => -motion.speed,
             _ => motion.speed,
         };
         self.fades.advance(seconds, speed * seconds, clips);
-        if let Some(swing) = &clips.swing {
-            let fades = (
-                Duration::from_millis(settings.jump_fade_ms).as_secs_f32(),
-                Duration::from_millis(settings.fade_ms).as_secs_f32(),
-            );
-            self.swing.advance(seconds, mined, broke, swing, fades);
+        let fades = (
+            Duration::from_millis(settings.jump_fade_ms).as_secs_f32(),
+            Duration::from_millis(settings.fade_ms).as_secs_f32(),
+        );
+        if arm.swing.is_some() && arm.swing != self.swinging {
+            let before = std::mem::take(&mut self.swing);
+            self.leaving = self.swinging.map(|clip| (clip, before));
+            self.swinging = arm.swing;
         }
+        if let Some(swing) = self.swinging.and_then(|clip| clips.swing(clip)) {
+            (self.swing).advance(seconds, arm.mined, arm.broke, swing, fades);
+        }
+        self.leaving = self.leaving.take().and_then(|(clip, mut leaving)| {
+            leaving.advance(seconds, None, false, clips.swing(clip)?, fades);
+            (leaving.weight() > 0.0).then_some((clip, leaving))
+        });
     }
 
     /// Builds the pose again from the rest up, each layer over the ones before.
     fn build(&mut self, clips: &Clips) {
         self.pose.rest(&clips.skeleton);
         self.fades.lay(clips, &mut self.pose);
-        if let Some(swing) = &clips.swing {
-            self.swing.lay(&clips.skeleton, swing, &mut self.pose);
+        let leaving = self.leaving.iter().map(|(clip, swing)| (*clip, swing));
+        let mut acting: f32 = 0.0;
+        for (clip, swing) in leaving.chain(self.swinging.map(|clip| (clip, &self.swing))) {
+            if let Some(clip) = clips.swing(clip) {
+                swing.lay(&clips.skeleton, clip, &mut self.pose);
+                acting = acting.max(swing.weight());
+            }
         }
-        let acting = self.swing.weight();
         self.stance.lay(&clips.skeleton, acting, &mut self.pose);
         if self.upright() {
             let facing = self.stance.facing();
@@ -561,22 +416,33 @@ pub struct Joint {
     pub mid: Option<Entity>,
 }
 
+/// What an arm does at a frame.
+#[derive(Clone, Copy, Debug, Default)]
+struct Arm {
+    /// What is mined.
+    mined: Option<Mined>,
+    /// A block went since the last frame.
+    broke: bool,
+    /// The clip of what it mines with, for [`Clips::swing`]; `None` while it mines nothing.
+    swing: Option<usize>,
+}
+
 /// What this client's player mines.
 #[derive(SystemParam)]
 pub(crate) struct LocalMining<'w, 's> {
     mining: Option<Res<'w, Mining>>,
     tick: Option<Res<'w, Tick>>,
+    items: Option<Res<'w, Items>>,
     fixed: Res<'w, Time<Fixed>>,
     /// The blocks gone at the last frame, as `Mining` counts them.
     broken: Local<'s, u32>,
 }
 
 impl LocalMining<'_, '_> {
-    /// What is mined, timed between the ticks as the frame is, and whether a block went since the
-    /// last frame.
-    fn read(&mut self) -> (Option<Mined>, bool) {
+    /// Timed between the ticks as the frame is.
+    fn read(&mut self, clips: &Clips) -> Arm {
         let (Some(mining), Some(tick)) = (&self.mining, &self.tick) else {
-            return (None, false);
+            return Arm::default();
         };
         let broke = std::mem::replace(&mut *self.broken, mining.broken()) != mining.broken();
         let second = TICK_HZ as f32;
@@ -585,7 +451,33 @@ impl LocalMining<'_, '_> {
             elapsed: (under_way.spent as f32 + self.fixed.overstep_fraction()) / second,
             needed: under_way.needed as f32 / second,
         });
-        (mined, broke)
+        let item = || self.items.as_deref()?.0.get(mining.item()?);
+        Arm {
+            mined,
+            broke,
+            swing: (mined.is_some() || broke)
+                .then(|| clips.swing_with(item()))
+                .flatten(),
+        }
+    }
+}
+
+/// What the arm of `other` does, as [`LocalMining::read`]. Nobody is told yet what it holds: it
+/// mines as a hand does.
+fn others_arm(other: &OtherPlayer, clips: &Clips) -> Arm {
+    let second = TICK_HZ as f32;
+    let mined = other.mining().map(|mining| Mined {
+        start: mining.start,
+        elapsed: mining.elapsed as f32 / second,
+        needed: f32::from(mining.needed) / second,
+    });
+    let broke = other.broke();
+    Arm {
+        mined,
+        broke,
+        swing: (mined.is_some() || broke)
+            .then(|| clips.swing_with(None))
+            .flatten(),
     }
 }
 
@@ -619,10 +511,10 @@ pub(crate) fn animate(
     mut mining: LocalMining<'_, '_>,
     cameras: Query<'_, '_, &OrbitCamera>,
 ) {
-    let mining = mining.read();
     let Some(clips) = &kit.clips else {
         return;
     };
+    let own_arm = mining.read(clips);
     let own_look = cameras.single().ok().map(|camera| Look {
         yaw: camera.yaw,
         pitch: camera.pitch,
@@ -670,7 +562,13 @@ pub(crate) fn animate(
         let bearing = Bearing {
             heading: (motion.speed > settings.face_min_speed)
                 .then(|| facing_yaw(vel.0.x as f32, vel.0.z as f32)),
-            look: own_look.filter(|_| local),
+            look: match other {
+                Some(other) => other.gaze().map(|look| Look {
+                    yaw: look.yaw,
+                    pitch: look.pitch,
+                }),
+                None => own_look.filter(|_| local),
+            },
             upright: animator.upright(),
         };
         animator
@@ -683,8 +581,12 @@ pub(crate) fn animate(
             .weight
             .advance(time.delta_secs(), velocity, state.on_ground);
 
-        let mining = if local { mining } else { (None, false) };
-        animator.advance(time.delta_secs(), motion, mining, clips, &settings);
+        let arm = match other {
+            Some(other) => others_arm(other, clips),
+            None if local => own_arm,
+            None => Arm::default(),
+        };
+        animator.advance(time.delta_secs(), motion, arm, clips, &settings);
         animator.build(clips);
         animator.write(clips, &mut bones);
     }
@@ -729,7 +631,7 @@ mod tests {
     }
 
     /// [`next_anim`] with the default settings.
-    fn next(current: Anim, current_done: bool, motion: Motion) -> Anim {
+    fn next(current: BodySlot, current_done: bool, motion: Motion) -> BodySlot {
         next_anim(current, current_done, motion, &AnimationSettings::default())
     }
 
@@ -743,11 +645,11 @@ mod tests {
 
     #[test]
     fn ground_speed_picks_idle_walk_or_run() {
-        for current in [Anim::Idle, Anim::Walk, Anim::Run] {
-            assert_eq!(next(current, false, ground(0.0)), Anim::Idle);
-            assert_eq!(next(current, false, ground(1.28)), Anim::Walk);
-            assert_eq!(next(current, false, ground(WALK_SPEED)), Anim::Walk);
-            assert_eq!(next(current, false, ground(RUN_SPEED)), Anim::Run);
+        for current in [BodySlot::Idle, BodySlot::Walk, BodySlot::Run] {
+            assert_eq!(next(current, false, ground(0.0)), BodySlot::Idle);
+            assert_eq!(next(current, false, ground(1.28)), BodySlot::Walk);
+            assert_eq!(next(current, false, ground(WALK_SPEED)), BodySlot::Walk);
+            assert_eq!(next(current, false, ground(RUN_SPEED)), BodySlot::Run);
         }
     }
 
@@ -757,16 +659,21 @@ mod tests {
             sneaking: true,
             ..motion
         };
-        for current in [Anim::Idle, Anim::Walk, Anim::Sneak, Anim::Fall] {
+        for current in [
+            BodySlot::Idle,
+            BodySlot::Walk,
+            BodySlot::Sneak,
+            BodySlot::Fall,
+        ] {
             let still = next(current, false, sneaking(ground(0.0)));
-            assert_eq!(still, Anim::SneakIdle);
-            assert_eq!(next(current, false, sneaking(ground(1.3))), Anim::Sneak);
+            assert_eq!(still, BodySlot::SneakIdle);
+            assert_eq!(next(current, false, sneaking(ground(1.3))), BodySlot::Sneak);
         }
         // Off a step, it stays crouched; a jump is a jump.
         let step = sneaking(air(1.3, -1.0));
-        assert_eq!(next(Anim::Sneak, false, step), Anim::Sneak);
+        assert_eq!(next(BodySlot::Sneak, false, step), BodySlot::Sneak);
         let up = sneaking(air(0.0, 8.0));
-        assert_eq!(next(Anim::SneakIdle, false, up), Anim::JumpStart);
+        assert_eq!(next(BodySlot::SneakIdle, false, up), BodySlot::JumpStart);
         // Told by the state every player has, not by this client's keys.
         let state = MoveState {
             on_ground: true,
@@ -779,28 +686,37 @@ mod tests {
     #[test]
     fn a_jump_starts_loops_then_lands() {
         let up = air(WALK_SPEED, 8.0);
-        assert_eq!(next(Anim::Walk, false, up), Anim::JumpStart);
-        assert_eq!(next(Anim::JumpStart, false, up), Anim::JumpStart);
-        assert_eq!(next(Anim::JumpStart, true, up), Anim::Fall);
+        assert_eq!(next(BodySlot::Walk, false, up), BodySlot::JumpStart);
+        assert_eq!(next(BodySlot::JumpStart, false, up), BodySlot::JumpStart);
+        assert_eq!(next(BodySlot::JumpStart, true, up), BodySlot::Fall);
         let down = air(0.0, -6.0);
-        assert_eq!(next(Anim::Fall, false, down), Anim::Fall);
-        assert_eq!(next(Anim::Fall, false, ground(0.0)), Anim::Land);
-        assert_eq!(next(Anim::Land, false, ground(0.0)), Anim::Land);
-        assert_eq!(next(Anim::Land, true, ground(0.0)), Anim::Idle);
+        assert_eq!(next(BodySlot::Fall, false, down), BodySlot::Fall);
+        assert_eq!(next(BodySlot::Fall, false, ground(0.0)), BodySlot::Land);
+        assert_eq!(next(BodySlot::Land, false, ground(0.0)), BodySlot::Land);
+        assert_eq!(next(BodySlot::Land, true, ground(0.0)), BodySlot::Idle);
     }
 
     #[test]
     fn landing_while_moving_skips_the_landing_clip() {
-        assert_eq!(next(Anim::Fall, false, ground(WALK_SPEED)), Anim::Walk);
-        assert_eq!(next(Anim::Land, false, ground(RUN_SPEED)), Anim::Run);
+        assert_eq!(
+            next(BodySlot::Fall, false, ground(WALK_SPEED)),
+            BodySlot::Walk
+        );
+        assert_eq!(
+            next(BodySlot::Land, false, ground(RUN_SPEED)),
+            BodySlot::Run
+        );
     }
 
     #[test]
     fn stepping_down_is_not_a_fall_but_a_drop_is() {
-        assert_eq!(next(Anim::Walk, false, air(WALK_SPEED, -1.0)), Anim::Walk);
-        assert_eq!(next(Anim::Idle, false, air(0.0, -4.0)), Anim::Fall);
+        assert_eq!(
+            next(BodySlot::Walk, false, air(WALK_SPEED, -1.0)),
+            BodySlot::Walk
+        );
+        assert_eq!(next(BodySlot::Idle, false, air(0.0, -4.0)), BodySlot::Fall);
         // Already falling: stays so whatever the speed.
-        assert_eq!(next(Anim::Fall, false, air(0.0, -0.5)), Anim::Fall);
+        assert_eq!(next(BodySlot::Fall, false, air(0.0, -0.5)), BodySlot::Fall);
     }
 
     #[test]
@@ -809,15 +725,15 @@ mod tests {
             climbing: true,
             ..motion
         };
-        for current in Anim::ALL {
+        for current in BodySlot::ALL {
             for vertical in [2.35, 0.0, -3.0] {
                 let motion = climbing(air(0.0, vertical));
-                assert_eq!(next(current, true, motion), Anim::Climb);
+                assert_eq!(next(current, true, motion), BodySlot::Climb);
             }
         }
         let foot = climbing(ground(WALK_SPEED));
-        assert_eq!(next(Anim::Climb, false, foot), Anim::Walk);
-        assert_eq!(next(Anim::Climb, false, air(0.0, -4.0)), Anim::Fall);
+        assert_eq!(next(BodySlot::Climb, false, foot), BodySlot::Walk);
+        assert_eq!(next(BodySlot::Climb, false, air(0.0, -4.0)), BodySlot::Fall);
     }
 
     #[test]
@@ -832,16 +748,16 @@ mod tests {
             lying: true,
             ..motion
         };
-        for current in Anim::ALL {
+        for current in BodySlot::ALL {
             for (across, up) in [(0.0, 0.0), (10.0, 5.0), (3.0, -8.0)] {
-                assert_eq!(next(current, true, flying(air(across, up))), Anim::Fly);
+                assert_eq!(next(current, true, flying(air(across, up))), BodySlot::Fly);
             }
-            assert_eq!(next(current, true, lying(ground(1.0))), Anim::Swim);
+            assert_eq!(next(current, true, lying(ground(1.0))), BodySlot::Swim);
         }
-        assert_eq!(next(Anim::Fly, false, ground(0.0)), Anim::Idle);
-        assert_eq!(next(Anim::Fly, false, air(0.0, -4.0)), Anim::Fall);
+        assert_eq!(next(BodySlot::Fly, false, ground(0.0)), BodySlot::Idle);
+        assert_eq!(next(BodySlot::Fly, false, air(0.0, -4.0)), BodySlot::Fall);
         // Still under a low ceiling: it does not crawl on the spot.
-        let still = Anim::Swim.playback_speed(lying(ground(0.0)), &settings);
+        let still = playback_speed(BodySlot::Swim, lying(ground(0.0)), &settings);
         assert!(still.abs() < 1e-6);
     }
 
@@ -859,35 +775,85 @@ mod tests {
 
     #[test]
     fn a_body_off_the_ground_in_a_deep_fluid_swims_or_treads() {
-        for current in Anim::ALL {
-            assert_eq!(next(current, true, wet(air(2.0, 0.0), true)), Anim::Swim);
-            assert_eq!(next(current, true, wet(air(0.0, 1.5), true)), Anim::Tread);
+        for current in BodySlot::ALL {
+            assert_eq!(
+                next(current, true, wet(air(2.0, 0.0), true)),
+                BodySlot::Swim
+            );
+            assert_eq!(
+                next(current, true, wet(air(0.0, 1.5), true)),
+                BodySlot::Tread
+            );
         }
         // Wading: a jump is a jump, a walk a walk.
         let hop = wet(air(2.0, 6.0), false);
-        assert_eq!(next(Anim::Walk, false, hop), Anim::JumpStart);
+        assert_eq!(next(BodySlot::Walk, false, hop), BodySlot::JumpStart);
         let walk = wet(ground(WALK_SPEED), true);
-        assert_eq!(next(Anim::Walk, false, walk), Anim::Walk);
+        assert_eq!(next(BodySlot::Walk, false, walk), BodySlot::Walk);
     }
 
     /// At the surface a swimmer rises out of the depth and sinks back: one clip throughout.
     #[test]
     fn a_swimmer_bobbing_at_the_surface_keeps_swimming() {
         let shallow = wet(air(2.0, 1.0), false);
-        assert_eq!(next(Anim::Swim, false, shallow), Anim::Swim);
-        assert_eq!(next(Anim::Tread, false, shallow), Anim::Swim);
+        assert_eq!(next(BodySlot::Swim, false, shallow), BodySlot::Swim);
+        assert_eq!(next(BodySlot::Tread, false, shallow), BodySlot::Swim);
         // Out of it: a fall; on the ground: its locomotion.
-        assert_eq!(next(Anim::Swim, false, air(2.0, -6.0)), Anim::Fall);
-        assert_eq!(next(Anim::Swim, false, ground(WALK_SPEED)), Anim::Walk);
-        assert_eq!(next(Anim::Tread, false, ground(0.0)), Anim::Idle);
+        assert_eq!(next(BodySlot::Swim, false, air(2.0, -6.0)), BodySlot::Fall);
+        assert_eq!(
+            next(BodySlot::Swim, false, ground(WALK_SPEED)),
+            BodySlot::Walk
+        );
+        assert_eq!(next(BodySlot::Tread, false, ground(0.0)), BodySlot::Idle);
     }
 
     #[test]
     fn the_swim_clip_follows_the_fluids_speed() {
         let settings = AnimationSettings::default();
-        let speed = |v| Anim::Swim.playback_speed(wet(air(v, 0.0), true), &settings);
+        let speed = |v| playback_speed(BodySlot::Swim, wet(air(v, 0.0), true), &settings);
         assert!((speed(2.0) - 1.0).abs() < 1e-6);
         assert!((speed(4.0) - settings.playback_max).abs() < 1e-6);
+    }
+
+    /// Another tool in the middle of a swing: the first one's leaves as the second's comes in, and
+    /// the arm never jumps.
+    #[test]
+    fn an_arm_that_changes_what_it_mines_with_does_not_jump() {
+        use game_content::MinedWith;
+        let mut said = clips::tests::shipped_animations();
+        let mut other = said.mine[&MinedWith::Anything].clone();
+        other.clip.clip = "walk".to_owned();
+        other.clip.contact = 0.1;
+        (said.mine).insert(MinedWith::Item("ns:other".to_owned()), other);
+        let clips = clips::tests::shipped_with(&said).0.unwrap();
+        let settings = AnimationSettings::default();
+        let mut animator = Animator::new(Vec::new());
+        let mut last: Option<Vec<clips::BonePose>> = None;
+        for frame in 0..240 {
+            let second = u32::from(frame >= 100);
+            let elapsed = (frame - 100 * second) as f32 / 240.0;
+            let arm = Arm {
+                mined: Some(Mined {
+                    start: second,
+                    elapsed,
+                    needed: 3.0,
+                }),
+                broke: false,
+                swing: Some(second as usize),
+            };
+            animator.advance(1.0 / 240.0, ground(0.0), arm, &clips, &settings);
+            animator.build(&clips);
+            let held = animator.pose.bones().to_vec();
+            for (a, b) in last.iter().flatten().zip(&held) {
+                let turned = clips::tests::apart(a.rotation, b.rotation);
+                assert!(turned < 20.0, "{turned} degrees at {frame}");
+            }
+            // Gone once it is all the way out, a fifth of a second later.
+            if !(146..150).contains(&frame) {
+                assert_eq!(animator.leaving.is_some(), (100..150).contains(&frame));
+            }
+            last = Some(held);
+        }
     }
 
     #[test]

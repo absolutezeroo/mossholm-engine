@@ -147,6 +147,14 @@ pub(crate) fn read_intents(
                         limiter.dropped = limiter.dropped.saturating_add(1);
                     }
                 }
+                // In order with them too, outside the cap for the same reason.
+                ClientIntent::StopMining { tick } => {
+                    let tick = game_sim::Tick(tick);
+                    let request = HeldRequest::StopMining;
+                    if !held.push(HeldEdit { tick, request }) {
+                        limiter.dropped = limiter.dropped.saturating_add(1);
+                    }
+                }
                 ClientIntent::ChunkAck { count } => {
                     // A link without a stream (not connected yet) has nothing in flight.
                     if let Ok((Some(mut stream), _)) = streams.get_mut(link) {
@@ -312,6 +320,7 @@ pub(crate) fn read_intents_without_player(
                 | ClientIntent::CloseScreen { .. }
                 | ClientIntent::EditRequest { .. }
                 | ClientIntent::Mine { .. }
+                | ClientIntent::StopMining { .. }
                 | ClientIntent::ChunkAck { .. }
                 | ClientIntent::Command { .. }
                 | ClientIntent::SetAppearance(_)

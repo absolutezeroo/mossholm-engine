@@ -199,6 +199,7 @@ fn a_snapshot_carries_the_modes_in_effect() {
         buttons: 0,
         fly_speed: 0,
         modes: 0,
+        pitch: 0,
     });
     let state = MoveState {
         prev_buttons: MoveInput::FLY,

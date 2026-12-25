@@ -24,8 +24,8 @@ use game_voxel::{BlockPos, ItemTypeId};
 pub(super) const MAX_EDIT_LEAD_TICKS: u32 = game_sim::TICK_HZ;
 
 /// Requests one link may have waiting: what the cooldown lets a client predict within
-/// [`MAX_EDIT_LEAD_TICKS`], twice over.
-pub(super) const MAX_HELD_EDITS: usize = 2 * (MAX_EDIT_LEAD_TICKS / EDIT_COOLDOWN_TICKS) as usize;
+/// [`MAX_EDIT_LEAD_TICKS`], each edit with a mining started and one let go before it.
+pub(super) const MAX_HELD_EDITS: usize = 3 * (MAX_EDIT_LEAD_TICKS / EDIT_COOLDOWN_TICKS) as usize;
 
 /// One request, as its link sent it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -46,6 +46,15 @@ pub(crate) enum HeldRequest {
         block: BlockPos,
         item: Option<ItemTypeId>,
     },
+    /// `ClientIntent::StopMining` (ADR 0074): not answered.
+    StopMining,
+}
+
+impl HeldRequest {
+    /// Whether it only says what is mined from now on.
+    fn is_mining(&self) -> bool {
+        matches!(self, Self::Mine { .. } | Self::StopMining)
+    }
 }
 
 /// Server, on each connected client's link entity (with its [`EditLimiter`](super::EditLimiter)):
@@ -55,16 +64,18 @@ pub(crate) struct HeldEdits(VecDeque<HeldEdit>);
 
 impl HeldEdits {
     /// Whether there was room for `request`. A mining started right after another takes its
-    /// place: only the last one times anything, and a sweep over many blocks must not fill the
-    /// queue the edits wait in.
+    /// place, and that of its stop: only the last one times anything, and a sweep over many blocks
+    /// must not fill the queue the edits wait in. So at most a start and its stop wait between two
+    /// edits.
     #[must_use]
     pub(crate) fn push(&mut self, request: HeldEdit) -> bool {
-        if matches!(request.request, HeldRequest::Mine { .. })
-            && let Some(last) = self.0.back_mut()
-            && matches!(last.request, HeldRequest::Mine { .. })
-        {
-            *last = request;
-            return true;
+        let replaces = |last: &HeldEdit| match request.request {
+            HeldRequest::Edit { .. } => false,
+            HeldRequest::Mine { .. } => last.request.is_mining(),
+            HeldRequest::StopMining => last.request == HeldRequest::StopMining,
+        };
+        while self.0.back().is_some_and(replaces) {
+            self.0.pop_back();
         }
         let room = self.0.len() < MAX_HELD_EDITS;
         if room {
@@ -127,7 +138,7 @@ mod tests {
         std::iter::from_fn(|| held.take_due(Tick(now)))
             .filter_map(|held| match held.request {
                 HeldRequest::Edit { seq, .. } => Some(seq),
-                HeldRequest::Mine { .. } => None,
+                HeldRequest::Mine { .. } | HeldRequest::StopMining => None,
             })
             .collect()
     }
@@ -177,6 +188,32 @@ mod tests {
         }
         let applied: Vec<_> = std::iter::from_fn(|| held.take_due(Tick(200))).collect();
         assert_eq!(applied, [sent[1], sent[2], sent[4]]);
+    }
+
+    /// A stop never takes the place of the start before it (one still waiting for its tick when the
+    /// button is let go is seen all the same), and a client that
+    /// starts and stops without end fills nothing.
+    #[test]
+    fn a_start_and_its_stop_are_all_that_waits_between_two_edits() {
+        let mine = HeldRequest::Mine {
+            block: BlockPos::new(0, 0, 0),
+            item: None,
+        };
+        let mut held = HeldEdits::default();
+        for tick in 0..1000 {
+            for request in [mine, HeldRequest::StopMining, HeldRequest::StopMining] {
+                let tick = Tick(tick);
+                assert!(held.push(HeldEdit { tick, request }));
+            }
+        }
+        assert!(held.push(request(0, 1000)));
+        let applied: Vec<_> = std::iter::from_fn(|| held.take_due(Tick(1000)))
+            .map(|held| held.request)
+            .collect();
+        assert_eq!(
+            applied,
+            [mine, HeldRequest::StopMining, request(0, 1000).request]
+        );
     }
 
     /// An ack answers every older edit: a request never passes one sent before it.

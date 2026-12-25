@@ -57,6 +57,7 @@ pub(crate) fn hold_input(net: &mut Net, buttons: u8, fly_speed: i8) {
             buttons,
             fly_speed,
             modes: 0,
+            pitch: 0,
         },
     );
 }

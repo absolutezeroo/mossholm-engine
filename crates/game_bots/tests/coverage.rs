@@ -42,6 +42,7 @@ actions! {
     "open inventory" = ClientIntent::OpenInventory,
     "screen action" = ClientIntent::ScreenAction { .. },
     "close screen" = ClientIntent::CloseScreen { .. },
+    "stop mining" = ClientIntent::StopMining { .. },
 }
 
 /// Actions that no behaviour sends, and why that is right for now.
@@ -73,6 +74,7 @@ const EXCUSED: &[(&str, &str)] = &[
     ),
     ("screen action", "the server opens no screen yet (step I3d)"),
     ("close screen", "the server opens no screen yet (step I3d)"),
+    ("stop mining", "comes after a \"mine\""),
 ];
 
 /// What the bots send in a few minutes, whatever the server answers.

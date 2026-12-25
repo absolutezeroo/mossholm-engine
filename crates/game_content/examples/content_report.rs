@@ -37,8 +37,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use game_content::{
-    ContentError, ContentReport, LanguageSource, LoadError, LoadedPacks, PackChoice, PackLanguage,
-    Screen, ScreenPack, compare_reports, render_changes,
+    AnimationPack, ContentError, ContentReport, LanguageSource, LoadError, LoadedPacks, PackChoice,
+    PackLanguage, Screen, ScreenPack, compare_reports, render_changes,
 };
 
 #[path = "support/pack_files.rs"]
@@ -51,7 +51,7 @@ use pack_files::{
 const USAGE: &str = "\
 content_report: the content report of a game and of the packs made for it (ids, preimage bytes, longest keys, texture
 layers, per block type and state), what changed since an earlier report, and the server's
-start-up checks (appearances, worldgen.ron, the player character, the screens, the registry snapshot,
+start-up checks (appearances, worldgen.ron, the player character and what it plays, the screens, the registry snapshot,
 the packs' options and languages), then warnings: the components that do nothing on their block, the
 families whose blocks are not written, and what the language files miss or hold for nothing.
 
@@ -135,6 +135,10 @@ fn run() -> Result<bool, String> {
         Check {
             name: "player character",
             result: check_character(&content, &loaded),
+        },
+        Check {
+            name: "animations",
+            result: check_animations(&packs, &loaded),
         },
         Check {
             name: "screens",
@@ -312,6 +316,48 @@ fn check_character(content: &Path, loaded: &LoadedPacks) -> Result<String, Strin
         Err(e @ LoadError::Character { .. }) => Err(e.to_string()),
         Err(e) => Err(format!("{shown}: {e}")),
     }
+}
+
+/// What each character plays (ADR 0074), slot by slot, from which file and over which ones.
+fn check_animations(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
+    let mut files = Vec::with_capacity(packs.len());
+    let mut characters = BTreeSet::new();
+    for pack in packs {
+        let dir = pack.path.join("assets/animations");
+        let manifest = loaded
+            .manifest(&pack.id)
+            .ok_or_else(|| format!("pack `{}` is not loaded", pack.id))?;
+        if let Some(name) = &manifest.player_character {
+            characters.insert(format!("{}:{name}", pack.id));
+        }
+        let read = if dir.is_dir() {
+            read_folder(&dir)?
+        } else {
+            Vec::new()
+        };
+        files.push((manifest, read));
+    }
+    let sources: Vec<_> = packs
+        .iter()
+        .zip(&files)
+        .map(|(pack, (manifest, files))| AnimationPack {
+            dir: &pack.dir,
+            manifest,
+            files,
+        })
+        .collect();
+    let animations =
+        game_content::load_animations(&sources, &characters).map_err(|e| e.to_string())?;
+    let mut said = "ok".to_owned();
+    for (character, animations) in &animations {
+        if let [(with, file), ..] = animations.about_nothing(&loaded.items).as_slice() {
+            return Err(format!("{file}: mine with {with}: no item is that"));
+        }
+        for line in animations.report() {
+            said.push_str(&format!("\n    {character}: {line}"));
+        }
+    }
+    Ok(said)
 }
 
 /// Every pack's screens (ADR 0071) by id: definitions, looks and the textures they name.

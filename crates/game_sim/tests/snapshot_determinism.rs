@@ -105,6 +105,7 @@ fn input(tick: u32) -> MoveInput {
         buttons,
         fly_speed: 0,
         modes: 0,
+        pitch: 0,
     }
 }
 
