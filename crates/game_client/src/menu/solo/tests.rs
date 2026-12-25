@@ -128,16 +128,17 @@ fn back_returns_to_the_main_screen() {
 #[test]
 fn last_played_reads_as_a_duration() {
     let now = SystemTime::UNIX_EPOCH + Duration::from_secs(100 * 86_400);
-    let ago = |secs: u64| last_played_text(Some(now - Duration::from_secs(secs)), now);
+    let texts = crate::texts::Texts::default();
+    let ago = |secs: u64| last_played_text(Some(now - Duration::from_secs(secs)), now, &texts);
     assert_eq!(ago(5), "played just now");
     assert_eq!(ago(300), "played 5 min ago");
     assert_eq!(ago(7_200), "played 2 h ago");
     assert_eq!(ago(3 * 86_400), "played 3 days ago");
     assert_eq!(ago(65 * 86_400), "played 2 months ago");
-    assert_eq!(last_played_text(None, now), "");
+    assert_eq!(last_played_text(None, now, &texts), "");
     // A clock set back: never a negative duration.
     assert_eq!(
-        last_played_text(Some(now + Duration::from_secs(60)), now),
+        last_played_text(Some(now + Duration::from_secs(60)), now, &texts),
         "played just now"
     );
 }
@@ -149,14 +150,14 @@ fn a_world_that_allows_cheats_says_so_in_its_row() {
     assert!(
         !texts(&mut app)
             .iter()
-            .any(|text| text.contains(CHEATS_ALLOWED))
+            .any(|text| text.contains("Cheats allowed"))
     );
     app.world_mut().resource_mut::<WorldList>().worlds[0].allow_cheats = true;
     app.update();
     let rows = texts(&mut app);
     assert_eq!(
         rows.iter()
-            .filter(|text| text.contains(CHEATS_ALLOWED))
+            .filter(|text| text.contains("Cheats allowed"))
             .count(),
         1,
         "{rows:?}"
@@ -175,11 +176,11 @@ fn a_world_where_a_cheat_was_used_says_so() {
     app.update();
     let rows = texts(&mut app);
     assert!(
-        rows.iter().any(|text| text.contains(CHEATS_USED)),
+        rows.iter().any(|text| text.contains("Cheats used")),
         "{rows:?}"
     );
     assert!(
-        !rows.iter().any(|text| text.contains(CHEATS_ALLOWED)),
+        !rows.iter().any(|text| text.contains("Cheats allowed")),
         "{rows:?}"
     );
 }

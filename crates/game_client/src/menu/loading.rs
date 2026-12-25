@@ -27,6 +27,7 @@ use crate::player::control::LocalPlayer;
 use crate::session::LeaveSession;
 use crate::settings::ViewDistance;
 use crate::terrain::sight::ChunkSight;
+use crate::texts::Texts;
 use crate::ui::button::button;
 use crate::ui::theme::UiTheme;
 
@@ -62,20 +63,21 @@ pub fn plugin(app: &mut App) {
 }
 
 /// What the client waits for once the player is there.
-const LAND_TEXT: &str = "Drawing the land around you...";
+const LAND_TEXT: &str = "mossholm.loading.land";
 
-/// What the client waits for in `phase` (`None`: the session's phase is not known yet).
-pub fn loading_text(phase: Option<ClientPhase>) -> &'static str {
+/// The text of what the client waits for in `phase` (`None`: the session's phase is not known
+/// yet).
+fn loading_text(phase: Option<ClientPhase>) -> &'static str {
     match phase {
-        None | Some(ClientPhase::Offline) => "Preparing the world...",
-        Some(ClientPhase::Connecting) => "Connecting...",
-        Some(ClientPhase::AwaitingAnnounce) => "Waiting for the server...",
-        Some(ClientPhase::LoadingContent) => "Loading the server's content...",
-        Some(ClientPhase::InGame) => "Entering the world...",
+        None | Some(ClientPhase::Offline) => "mossholm.loading.preparing",
+        Some(ClientPhase::Connecting) => "mossholm.loading.connecting",
+        Some(ClientPhase::AwaitingAnnounce) => "mossholm.loading.waiting",
+        Some(ClientPhase::LoadingContent) => "mossholm.loading.content",
+        Some(ClientPhase::InGame) => "mossholm.loading.entering",
     }
 }
 
-fn open_loading(mut commands: Commands<'_, '_>, theme: Res<'_, UiTheme>) {
+fn open_loading(mut commands: Commands<'_, '_>, theme: Res<'_, UiTheme>, texts: Res<'_, Texts>) {
     let theme = theme.clone();
     commands
         .spawn((
@@ -89,11 +91,15 @@ fn open_loading(mut commands: Commands<'_, '_>, theme: Res<'_, UiTheme>) {
         .with_children(|screen| {
             screen.spawn(text(crate::GAME_TITLE, theme.title_font_size, theme.text));
             screen.spawn((
-                text(loading_text(None), theme.button_font_size, theme.text),
+                text(
+                    texts.get(loading_text(None)),
+                    theme.button_font_size,
+                    theme.text,
+                ),
                 LoadingText,
             ));
             screen.spawn((
-                button("cancel-loading", "Cancel", &theme),
+                button("cancel-loading", texts.get("mossholm.menu.cancel"), &theme),
                 CancelLoading,
                 EscapePresses::Screen,
             ));
@@ -141,7 +147,7 @@ impl LandAround<'_, '_> {
 pub(super) fn follow_loading(
     phase: Option<Res<'_, State<ClientPhase>>>,
     land: LandAround<'_, '_>,
-    time: Res<'_, Time<Real>>,
+    (time, texts): (Res<'_, Time<Real>>, Res<'_, Texts>),
     settings: Option<Res<'_, ConnectionSettings>>,
     mut screens: Query<'_, '_, (Entity, &mut LoadingScreen)>,
     mut lines: Query<'_, '_, &mut Text, With<LoadingText>>,
@@ -167,14 +173,14 @@ pub(super) fn follow_loading(
             commands.entity(entity).despawn();
         }
     }
-    let wanted = if drawn.is_some() {
+    let wanted = texts.get(if drawn.is_some() {
         LAND_TEXT
     } else {
         loading_text(phase.map(|phase| *phase.get()))
-    };
+    });
     for mut line in &mut lines {
         if line.0 != wanted {
-            wanted.clone_into(&mut line.0);
+            line.0.clone_from(&wanted);
         }
     }
 }

@@ -16,7 +16,7 @@ use bevy::prelude::{
     Update, World, resource_exists,
 };
 use crossbeam_channel::{Receiver, Sender, TrySendError};
-use game_client::{AppState, LanStatus, OpenLan, SessionReset};
+use game_client::{AppState, LanStatus, OpenLan, Said, SessionReset};
 use game_server::lan::{
     Announcer, AnnouncerConfig, LanError, TokenLimits, TokenListener, TokenService,
     TokenServiceConfig, access_code,
@@ -116,7 +116,7 @@ fn ask_to_open(
     *status = match client.commands.try_send(LanCommand::Open) {
         Ok(()) => LanStatus::Opening,
         Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => {
-            LanStatus::Failed("the world's server does not answer".to_owned())
+            LanStatus::Failed(Said::text("mossholm.pause.lan_no_answer"))
         }
     };
 }
@@ -125,7 +125,7 @@ fn follow_replies(client: Res<'_, LanClient>, mut status: ResMut<'_, LanStatus>)
     while let Ok(reply) = client.replies.try_recv() {
         *status = match reply {
             LanReply::Opened { address, code } => LanStatus::Open { address, code },
-            LanReply::Failed(reason) => LanStatus::Failed(reason),
+            LanReply::Failed(reason) => LanStatus::Failed(reason.into()),
         };
     }
 }

@@ -17,6 +17,7 @@ use bevy::ui_widgets::Activate;
 use super::MenuScreen;
 use super::escape::EscapePresses;
 use super::title::{screen_root, text};
+use crate::texts::Texts;
 use crate::ui::button::{button, compact_button};
 use crate::ui::focus::UiRow;
 use crate::ui::scroll::spawn_list;
@@ -61,17 +62,6 @@ pub struct DamagedSummary {
     pub chunks: usize,
     /// The consent token the server asks for (`SoloRequest::PlayRegeneratingSpawn`).
     pub token: String,
-}
-
-impl DamagedSummary {
-    /// `1 chunk`, `3 chunks`.
-    fn chunks_text(&self) -> String {
-        format!(
-            "{} chunk{}",
-            self.chunks,
-            if self.chunks == 1 { "" } else { "s" }
-        )
-    }
 }
 
 /// A world's missing content as the list and the panel show it.
@@ -136,17 +126,14 @@ pub enum SoloRequest {
     },
 }
 
-/// A row's mention of a world that allows cheats.
-pub const CHEATS_ALLOWED: &str = "Cheats allowed";
-/// A row's mention of a world where a cheat was used.
-pub const CHEATS_USED: &str = "Cheats used";
-
 /// What a row says of a world's cheats: used, else allowed, else nothing.
-fn cheats_text(world: &WorldEntry) -> Option<String> {
+fn cheats_text(world: &WorldEntry, texts: &Texts) -> Option<String> {
     if world.cheats_used {
-        Some(CHEATS_USED.to_owned())
+        Some(texts.get("mossholm.solo.cheats_used"))
     } else {
-        world.allow_cheats.then(|| CHEATS_ALLOWED.to_owned())
+        world
+            .allow_cheats
+            .then(|| texts.get("mossholm.solo.cheats_allowed"))
     }
 }
 
@@ -205,6 +192,7 @@ fn open_solo(
     mut commands: Commands<'_, '_>,
     mut state: ResMut<'_, SoloScreen>,
     theme: Res<'_, UiTheme>,
+    texts: Res<'_, Texts>,
 ) {
     *state = SoloScreen::default();
     commands.trigger(SoloRequest::Refresh);
@@ -212,7 +200,11 @@ fn open_solo(
     commands
         .spawn(screen_root(&theme, MenuScreen::Solo))
         .with_children(|screen| {
-            screen.spawn(text("Solo", theme.title_font_size * 0.6, theme.text));
+            screen.spawn(text(
+                texts.get("mossholm.menu.solo"),
+                theme.title_font_size * 0.6,
+                theme.text,
+            ));
             let rows = Node {
                 row_gap: px(theme.gap * 0.5),
                 min_width: px(theme.button_width * 2.2),
@@ -220,11 +212,11 @@ fn open_solo(
             };
             spawn_list(screen, WorldRows, rows, &theme);
             screen.spawn((
-                button("new-world", "New world", &theme),
+                button("new-world", texts.get("mossholm.solo.new_world"), &theme),
                 SoloAction::NewWorld,
             ));
             screen.spawn((
-                button("back", "Back", &theme),
+                button("back", texts.get("mossholm.menu.back"), &theme),
                 SoloAction::Back,
                 EscapePresses::Screen,
             ));
@@ -232,39 +224,36 @@ fn open_solo(
 }
 
 /// "5 min ago", from the file times: relative, so no time zone is needed.
-pub fn last_played_text(last_played: Option<SystemTime>, now: SystemTime) -> String {
+pub fn last_played_text(last_played: Option<SystemTime>, now: SystemTime, texts: &Texts) -> String {
     let Some(at) = last_played else {
         return String::new();
     };
     let ago = now.duration_since(at).unwrap_or(Duration::ZERO).as_secs();
-    match ago {
-        0..60 => "played just now".to_owned(),
-        60..3_600 => format!("played {} min ago", ago / 60),
-        3_600..86_400 => format!("played {} h ago", ago / 3_600),
-        86_400..2_592_000 => format!("played {} days ago", ago / 86_400),
-        _ => format!("played {} months ago", ago / 2_592_000),
-    }
+    let (key, count) = match ago {
+        0..60 => return texts.get("mossholm.solo.played_now"),
+        60..3_600 => ("mossholm.solo.played_minutes", ago / 60),
+        3_600..86_400 => ("mossholm.solo.played_hours", ago / 3_600),
+        86_400..2_592_000 => ("mossholm.solo.played_days", ago / 86_400),
+        _ => ("mossholm.solo.played_months", ago / 2_592_000),
+    };
+    texts.say(key, &[&count])
 }
 
-fn status_text(status: &WorldStatus) -> Option<String> {
-    match status {
-        WorldStatus::Ready => None,
-        WorldStatus::Locked => Some("open in another game".to_owned()),
-        WorldStatus::Unreadable(reason) => Some(format!("cannot be read: {reason}")),
-        WorldStatus::PartlyDeleted => Some("partly deleted: delete it again".to_owned()),
-        WorldStatus::MissingContent(missing) => Some(format!(
-            "missing content: {} blocks from {}",
-            missing.blocks.len(),
-            missing.packs_text()
-        )),
-        WorldStatus::RemovalInterrupted => {
-            Some("removal of missing content interrupted: resumes on Play".to_owned())
+fn status_text(status: &WorldStatus, texts: &Texts) -> Option<String> {
+    Some(match status {
+        WorldStatus::Ready => return None,
+        WorldStatus::Locked => texts.get("mossholm.solo.locked"),
+        WorldStatus::Unreadable(reason) => texts.say("mossholm.solo.unreadable", &[reason]),
+        WorldStatus::PartlyDeleted => texts.get("mossholm.solo.partly_deleted"),
+        WorldStatus::MissingContent(missing) => texts.say(
+            "mossholm.solo.missing",
+            &[&missing.blocks.len(), &missing.packs_text()],
+        ),
+        WorldStatus::RemovalInterrupted => texts.get("mossholm.solo.removal_interrupted"),
+        WorldStatus::DamagedSpawn(damaged) => {
+            texts.say("mossholm.solo.damaged", &[&damaged.chunks])
         }
-        WorldStatus::DamagedSpawn(damaged) => Some(format!(
-            "damaged: {} around the spawn point cannot be read",
-            damaged.chunks_text()
-        )),
-    }
+    })
 }
 
 fn list_or_screen_changed(list: Res<'_, WorldList>, screen: Res<'_, SoloScreen>) -> bool {
@@ -277,6 +266,7 @@ fn show_worlds(
     list: Res<'_, WorldList>,
     state: Res<'_, SoloScreen>,
     theme: Res<'_, UiTheme>,
+    texts: Res<'_, Texts>,
     mut commands: Commands<'_, '_>,
 ) {
     let Ok((rows, mut scroll)) = rows.single_mut() else {
@@ -300,7 +290,7 @@ fn show_worlds(
         }
         if let Some((_, name)) = &state.confirm {
             rows.spawn(text(
-                format!("Delete \"{name}\"? This cannot be undone."),
+                texts.say("mossholm.solo.delete_question", &[name]),
                 theme.notice_font_size,
                 theme.notice_text,
             ));
@@ -308,13 +298,13 @@ fn show_worlds(
                 spawn_enabled(
                     row,
                     (
-                        compact_button("confirm-delete", "Delete", &theme),
+                        compact_button("confirm-delete", texts.get("mossholm.solo.delete"), &theme),
                         SoloAction::ConfirmDelete,
                     ),
                     idle,
                 );
                 row.spawn((
-                    compact_button("cancel-delete", "Cancel", &theme),
+                    compact_button("cancel-delete", texts.get("mossholm.menu.cancel"), &theme),
                     SoloAction::CancelDelete,
                     EscapePresses::Question,
                 ));
@@ -323,29 +313,37 @@ fn show_worlds(
         }
         if let Some((_, name, missing)) = &state.remove {
             let confirm = (
-                compact_button("confirm-remove-missing", "Back up and remove", &theme),
+                compact_button(
+                    "confirm-remove-missing",
+                    texts.get("mossholm.solo.remove"),
+                    &theme,
+                ),
                 SoloAction::ConfirmRemoveMissing,
             );
             let cancel = (
-                compact_button("cancel-remove-missing", "Cancel", &theme),
+                compact_button(
+                    "cancel-remove-missing",
+                    texts.get("mossholm.menu.cancel"),
+                    &theme,
+                ),
                 SoloAction::CancelRemoveMissing,
                 EscapePresses::Question,
             );
-            let lines = missing_panel_text(name, missing);
+            let lines = missing_panel_text(name, missing, &texts);
             spawn_panel(rows, lines, confirm, cancel, idle, &theme);
             return;
         }
         if let Some((_, name, damaged)) = &state.repair {
             let confirm = (
-                compact_button("confirm-repair", "Back up and repair", &theme),
+                compact_button("confirm-repair", texts.get("mossholm.solo.repair"), &theme),
                 SoloAction::ConfirmRepair,
             );
             let cancel = (
-                compact_button("cancel-repair", "Cancel", &theme),
+                compact_button("cancel-repair", texts.get("mossholm.menu.cancel"), &theme),
                 SoloAction::CancelRepair,
                 EscapePresses::Question,
             );
-            let lines = damaged_panel_text(name, damaged);
+            let lines = damaged_panel_text(name, damaged, &texts);
             spawn_panel(rows, lines, confirm, cancel, idle, &theme);
             return;
         }
@@ -353,7 +351,7 @@ fn show_worlds(
             // A first reading that failed shows its error (above), not a load that never ends.
             if list.error.is_none() {
                 rows.spawn(text(
-                    "Loading worlds...",
+                    texts.get("mossholm.solo.loading"),
                     theme.notice_font_size,
                     theme.text,
                 ));
@@ -361,13 +359,17 @@ fn show_worlds(
             return;
         }
         if list.worlds.is_empty() {
-            rows.spawn(text("No world yet.", theme.notice_font_size, theme.text));
+            rows.spawn(text(
+                texts.get("mossholm.solo.none"),
+                theme.notice_font_size,
+                theme.text,
+            ));
         }
         for world in &list.worlds {
             let details = [
-                Some(last_played_text(world.last_played, now)),
-                cheats_text(world),
-                status_text(&world.status),
+                Some(last_played_text(world.last_played, now, &texts)),
+                cheats_text(world, &texts),
+                status_text(&world.status, &texts),
             ]
             .into_iter()
             .flatten()
@@ -410,7 +412,11 @@ fn show_worlds(
                 spawn_enabled(
                     row,
                     (
-                        compact_button(format!("play:{}", world.id), "Play", &theme),
+                        compact_button(
+                            format!("play:{}", world.id),
+                            texts.get("mossholm.solo.play"),
+                            &theme,
+                        ),
                         play,
                     ),
                     playable,
@@ -418,7 +424,11 @@ fn show_worlds(
                 spawn_enabled(
                     row,
                     (
-                        compact_button(format!("delete:{}", world.id), "Delete", &theme),
+                        compact_button(
+                            format!("delete:{}", world.id),
+                            texts.get("mossholm.solo.delete"),
+                            &theme,
+                        ),
                         SoloAction::Delete(world.id.clone(), world.name.clone()),
                     ),
                     deletable,
@@ -429,47 +439,36 @@ fn show_worlds(
 }
 
 /// The panel's lines: what is missing, what removing it does, how to keep it.
-pub fn missing_panel_text(name: &str, missing: &MissingSummary) -> Vec<String> {
+pub fn missing_panel_text(name: &str, missing: &MissingSummary, texts: &Texts) -> Vec<String> {
     let shown: Vec<&str> = missing
         .blocks
         .iter()
         .take(NAMED_BLOCKS)
         .map(String::as_str)
         .collect();
-    let more = missing.blocks.len().saturating_sub(NAMED_BLOCKS);
     let mut blocks = shown.join(", ");
+    let more = missing.blocks.len().saturating_sub(NAMED_BLOCKS);
     if more > 0 {
-        blocks.push_str(&format!(" and {more} more"));
+        blocks = texts.say("mossholm.menu.and_more", &[&blocks, &more]);
     }
     vec![
-        format!(
-            "\"{name}\" holds blocks from packs that are not loaded: {}.",
-            missing.packs_text()
+        texts.say(
+            "mossholm.solo.missing_panel",
+            &[&name, &missing.packs_text()],
         ),
         blocks,
-        "Removing them turns them into air, and what stood on them falls. A backup of the \
-         world is saved first, in its backups folder."
-            .to_owned(),
-        "To keep them, cancel and enable their packs.".to_owned(),
+        texts.get("mossholm.solo.missing_panel.remove"),
+        texts.get("mossholm.solo.missing_panel.keep"),
     ]
 }
 
 /// The panel's lines for a world whose spawn chunks cannot be read: what a repair does, and
 /// what else can be done.
-fn damaged_panel_text(name: &str, damaged: &DamagedSummary) -> Vec<String> {
+fn damaged_panel_text(name: &str, damaged: &DamagedSummary, texts: &Texts) -> Vec<String> {
     vec![
-        format!(
-            "\"{name}\" cannot open: {} around its spawn point cannot be read.",
-            damaged.chunks_text()
-        ),
-        "Repairing makes that part of the world new again: what was built there is lost, the \
-         rest is kept. A backup of the world is saved first, in its backups folder."
-            .to_owned(),
-        "Nothing is lost if another way works. If you changed a pack since you last played this \
-         world, cancel and put its earlier version back. If you have a backup from before, \
-         cancel and put its world.sqlite in the world's folder, after moving the old one and any \
-         world.sqlite-wal and world.sqlite-shm beside it elsewhere."
-            .to_owned(),
+        texts.say("mossholm.solo.damaged_panel", &[&damaged.chunks, &name]),
+        texts.get("mossholm.solo.damaged_panel.repair"),
+        texts.get("mossholm.solo.damaged_panel.instead"),
     ]
 }
 

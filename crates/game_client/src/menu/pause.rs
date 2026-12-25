@@ -37,6 +37,7 @@ use crate::lan::{LanStatus, OpenLan};
 use crate::player::aim::TargetedBlock;
 use crate::player::input_gate::PlayerControls;
 use crate::session::{LeaveSession, LocalWorld};
+use crate::texts::Texts;
 use crate::ui::button::wide_button;
 use crate::ui::theme::UiTheme;
 
@@ -156,12 +157,13 @@ fn open_pause(
     mut state: ResMut<'_, PauseScreen>,
     theme: Res<'_, UiTheme>,
     local: Option<Res<'_, LocalWorld>>,
+    texts: Res<'_, Texts>,
 ) {
     *state = PauseScreen::default();
     let quit = if local.is_some() {
-        "Save and quit to title"
+        "mossholm.pause.save_and_quit"
     } else {
-        "Disconnect"
+        "mossholm.pause.disconnect"
     };
     let theme = theme.clone();
     commands
@@ -183,21 +185,25 @@ fn open_pause(
         ))
         .with_children(|screen| {
             screen.spawn((
-                text("Paused", theme.title_font_size * 0.6, theme.text),
+                text(
+                    texts.get("mossholm.pause.title"),
+                    theme.title_font_size * 0.6,
+                    theme.text,
+                ),
                 Node {
                     margin: UiRect::bottom(px(theme.gap)),
                     ..default()
                 },
             ));
             screen.spawn((
-                wide_button("resume", "Resume", &theme),
+                wide_button("resume", texts.get("mossholm.pause.resume"), &theme),
                 PauseAction::Resume,
                 AutoFocus,
             ));
             // "Open to LAN" (step LAN-1): only for a world this binary runs.
             if local.is_some() {
                 screen.spawn((
-                    wide_button("open-lan", "Open to LAN", &theme),
+                    wide_button("open-lan", texts.get("mossholm.pause.open_lan"), &theme),
                     PauseAction::OpenLan,
                 ));
                 screen.spawn((
@@ -206,11 +212,11 @@ fn open_pause(
                 ));
             }
             screen.spawn((
-                wide_button("options", "Options", &theme),
+                wide_button("options", texts.get("mossholm.menu.options"), &theme),
                 PauseAction::Options,
             ));
             screen.spawn((
-                wide_button("quit-to-title", quit, &theme),
+                wide_button("quit-to-title", texts.get(quit), &theme),
                 PauseAction::Quit,
             ));
         });
@@ -230,6 +236,7 @@ pub(crate) fn show_lan_status(
     mut lines: Query<'_, '_, &mut Text, With<LanLine>>,
     buttons: Query<'_, '_, (Entity, &PauseAction)>,
     focus: Option<ResMut<'_, InputFocus>>,
+    texts: Res<'_, Texts>,
     mut commands: Commands<'_, '_>,
 ) {
     let resume = buttons
@@ -237,7 +244,7 @@ pub(crate) fn show_lan_status(
         .find(|(_, action)| **action == PauseAction::Resume)
         .map(|(button, _)| button);
     let mut focus = focus;
-    let line = status.line().unwrap_or_default();
+    let line = status.line(&texts).unwrap_or_default();
     for mut text in &mut lines {
         if text.0 != line {
             text.0.clone_from(&line);

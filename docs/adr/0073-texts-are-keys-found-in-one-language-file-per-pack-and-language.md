@@ -115,5 +115,5 @@ A pack's `title` stays in its `pack.ron`: it is a name.
 
 - Rich text (a colour or a key's picture inside a sentence): none today.
 - The names of keyboard keys come from the system's layout or from Bevy's names, in English.
-- The font shows Latin letters only today: a language in another script needs one, which a pack cannot bring yet.
+- The font shows Latin, Greek and Cyrillic letters: a language in another script needs one, which a pack cannot bring yet.
 - Texts right to left: Bevy's text shapes them, no layout is mirrored.

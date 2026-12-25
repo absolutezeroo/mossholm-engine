@@ -230,7 +230,8 @@ fn the_lan_line_and_button_follow_the_status() {
     assert!(app.world().entity(button).contains::<InteractionDisabled>());
     assert_eq!(shown(&app), "Opening to LAN...");
 
-    *app.world_mut().resource_mut::<LanStatus>() = LanStatus::Failed("no network".to_owned());
+    *app.world_mut().resource_mut::<LanStatus>() =
+        LanStatus::Failed("no network".to_owned().into());
     app.update();
     assert!(!app.world().entity(button).contains::<InteractionDisabled>());
     assert_eq!(shown(&app), "Could not open to LAN: no network");

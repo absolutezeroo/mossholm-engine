@@ -37,7 +37,9 @@ fn the_notice_lasts_as_long_as_the_session() {
         assert_eq!(notices(&mut app), 1);
         let shown = texts(&mut app);
         assert!(
-            shown.iter().any(|text| text == unsaved_text(local)),
+            shown
+                .iter()
+                .any(|text| *text == unsaved_text(local, &Texts::default())),
             "{shown:?}"
         );
         app.world_mut()
@@ -65,16 +67,20 @@ fn a_silent_server_is_told_until_it_answers() {
             app.update();
         }
         assert_eq!(notices(&mut app), 1);
-        assert_eq!(told(&mut app, silent_text(local)), 1);
+        assert_eq!(told(&mut app, &silent_text(local, &Texts::default())), 1);
         app.insert_resource(SavesStopped);
         app.update();
         assert_eq!(notices(&mut app), 1, "one column");
-        assert_eq!(told(&mut app, silent_text(local)), 1);
-        assert_eq!(told(&mut app, unsaved_text(local)), 1);
+        assert_eq!(told(&mut app, &silent_text(local, &Texts::default())), 1);
+        assert_eq!(told(&mut app, &unsaved_text(local, &Texts::default())), 1);
         app.insert_resource(ServerSilence::default());
         app.update();
-        assert_eq!(told(&mut app, silent_text(local)), 0);
-        assert_eq!(told(&mut app, unsaved_text(local)), 1, "that one lasts");
+        assert_eq!(told(&mut app, &silent_text(local, &Texts::default())), 0);
+        assert_eq!(
+            told(&mut app, &unsaved_text(local, &Texts::default())),
+            1,
+            "that one lasts"
+        );
     }
 }
 
@@ -95,7 +101,7 @@ fn a_view_distance_lowered_for_the_memory_is_told_for_a_while() {
     let mut limit = ViewLimit::default();
     limit.lower(setting, 22, now);
     app.insert_resource(limit);
-    let told = |app: &mut App| texts(app).contains(&lowered_text(32, 22));
+    let told = |app: &mut App| texts(app).contains(&lowered_text(32, 22, &Texts::default()));
     for _ in 0..4 {
         app.update();
         assert!(told(&mut app));
@@ -110,6 +116,6 @@ fn a_view_distance_lowered_for_the_memory_is_told_for_a_while() {
 /// One tells the player what to do on this computer, the other who has to do it.
 #[test]
 fn a_world_of_ones_own_and_a_servers_have_their_own_text() {
-    assert!(unsaved_text(true).contains("disk"));
-    assert!(unsaved_text(false).contains("server"));
+    assert!(unsaved_text(true, &Texts::default()).contains("disk"));
+    assert!(unsaved_text(false, &Texts::default()).contains("server"));
 }

@@ -11,6 +11,7 @@ use bevy::ui_widgets::Activate;
 
 use super::MenuScreen;
 use crate::session::MenuNotice;
+use crate::texts::Texts;
 use crate::ui::button::button;
 use crate::ui::theme::UiTheme;
 
@@ -80,6 +81,7 @@ fn spawn_title(
     theme: Res<'_, UiTheme>,
     notice: Option<Res<'_, MenuNotice>>,
     solo: Option<Res<'_, SoloAvailable>>,
+    texts: Res<'_, Texts>,
 ) {
     let notice = notice.map(|notice| notice.0.clone());
     let theme = theme.clone();
@@ -105,14 +107,28 @@ fn spawn_title(
                 ));
             }
             if solo.is_some() {
-                screen.spawn((button("solo", "Solo", &theme), TitleAction::Solo, AutoFocus));
+                screen.spawn((
+                    button("solo", texts.get("mossholm.menu.solo"), &theme),
+                    TitleAction::Solo,
+                    AutoFocus,
+                ));
             }
             screen.spawn((
-                button("multiplayer", "Multiplayer", &theme),
+                button(
+                    "multiplayer",
+                    texts.get("mossholm.menu.multiplayer"),
+                    &theme,
+                ),
                 TitleAction::Multiplayer,
             ));
-            screen.spawn((button("options", "Options", &theme), TitleAction::Options));
-            screen.spawn((button("quit", "Quit", &theme), TitleAction::Quit));
+            screen.spawn((
+                button("options", texts.get("mossholm.menu.options"), &theme),
+                TitleAction::Options,
+            ));
+            screen.spawn((
+                button("quit", texts.get("mossholm.menu.quit"), &theme),
+                TitleAction::Quit,
+            ));
         });
 }
 
