@@ -173,9 +173,9 @@ fn a_burst_of_commands_is_rate_limited() {
     assert_eq!((limiter.limited, limiter.dropped), (2, 2));
 }
 
-/// A link cut off for confirming nothing: its command lines are read and dropped, neither run nor
-/// answered. Failed before: the command ran, and its reply was one more message for lightyear to
-/// hold.
+/// A link cut off for confirming nothing, and refused: its command lines are read and dropped,
+/// neither run nor answered. Failed before: the command ran, and its reply was one more message for
+/// lightyear to hold.
 #[test]
 fn a_command_of_a_link_cut_off_is_neither_run_nor_answered() {
     use bevy::prelude::{In, ResMut, Resource};
@@ -212,9 +212,8 @@ fn a_command_of_a_link_cut_off_is_neither_run_nor_answered() {
 
     net.cut_off();
     send_command(&mut net, 2, "count");
-    net.step_until(|net| dropped(net) > 0 || runs(net) > 1);
-    net.steps(5);
-    assert_eq!((runs(&net), dropped(&net)), (1, 1));
+    net.steps(20);
+    assert_eq!(runs(&net), 1);
     assert_eq!(command_replies(&net).len(), 1, "not answered");
 }
 

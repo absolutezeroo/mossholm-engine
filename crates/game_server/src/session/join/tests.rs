@@ -80,6 +80,7 @@ fn joining_app(identity: &IdentityKey) -> (App, game_persistence::ManualPlayerLo
             MessageSender::<PreGameToClient>::default(),
             Joining {
                 identity: identity.clone(),
+                address: None,
                 started: Tick(0),
                 load: None,
                 retry_in: 0,
@@ -310,15 +311,16 @@ fn players_that_left_are_forgotten_once_their_saves_are_confirmed() {
 fn past_the_limit_of_the_hour_a_login_creates_no_player() {
     let identity = IdentityKey::dev_client(1);
     let (mut app, manual, link) = joining_app(&identity);
-    app.insert_resource(JoinLimits {
+    let limits = JoinLimits {
         max_new_players_per_hour: 1,
         ..JoinLimits::default()
-    });
+    };
+    app.insert_resource(limits);
     assert!(
         app.world_mut()
             .resource_mut::<Sessions>()
             .created
-            .take(Tick(0), 1),
+            .take(Tick(0), None, &limits),
         "the hour's first"
     );
     app.update();
@@ -339,12 +341,68 @@ fn new_players_are_counted_by_the_hour() {
     let start = Tick(u32::MAX - 10);
     let mut created = CreatedPlayers {
         since: start,
-        count: 0,
+        ..CreatedPlayers::default()
     };
-    assert!(created.take(start, 2) && created.take(start, 2));
+    let limits = JoinLimits {
+        max_new_players_per_hour: 2,
+        ..JoinLimits::default()
+    };
+    let mut take = |ticks: u32| created.take(Tick(start.0.wrapping_add(ticks)), None, &limits);
+    assert!(take(0) && take(0));
     let hour = ticks_of_ms(HOUR_MS);
-    assert!(!created.take(Tick(start.0.wrapping_add(hour - 1)), 2));
-    assert!(created.take(Tick(start.0.wrapping_add(hour)), 2));
+    assert!(!take(hour - 1));
+    assert!(take(hour));
+}
+
+/// Failed before: the hour's new players were one budget for everybody, so one machine that made
+/// identities up kept every newcomer out.
+#[test]
+fn one_address_has_its_share_of_the_new_players_and_no_more() {
+    let limits = JoinLimits {
+        max_new_players_per_hour: 10,
+        max_new_players_per_hour_per_address: 3,
+        ..JoinLimits::default()
+    };
+    let at = |last: u8| Some(IpAddr::from([192, 168, 1, last]));
+    let mut created = CreatedPlayers::default();
+    let mut take = |address| {
+        (0..100)
+            .filter(|_| created.take(Tick(1), address, &limits))
+            .count()
+    };
+    assert_eq!(take(at(1)), 3);
+    assert_eq!(take(at(2)), 3, "another machine has its own share");
+    assert_eq!(take(None), 4, "no share, within the whole");
+    assert_eq!(take(at(3)), 0, "the whole is used up");
+    // As many entries as addresses that created a player, and none once the hour has passed.
+    assert_eq!(created.by_address.len(), 2);
+    let next = Tick(1 + ticks_of_ms(HOUR_MS));
+    assert!(created.take(next, at(1), &limits));
+    assert_eq!((created.count, created.by_address.len()), (1, 1));
+}
+
+/// The address of the link is the one counted, and past its share the client is told.
+#[test]
+fn past_the_share_of_its_address_a_login_creates_no_player() {
+    let address = Some(IpAddr::from([192, 168, 1, 20]));
+    let (mut app, manual, link) = joining_app(&IdentityKey::dev_client(1));
+    let limits = JoinLimits {
+        max_new_players_per_hour_per_address: 1,
+        ..JoinLimits::default()
+    };
+    app.insert_resource(limits);
+    app.world_mut().get_mut::<Joining>(link).unwrap().address = address;
+    let mut sessions = app.world_mut().resource_mut::<Sessions>();
+    assert!(sessions.created.take(Tick(0), address, &limits));
+    app.update();
+    manual.next().unwrap().answer(Ok(PlayerLookup::Absent));
+    app.update();
+    let sessions = app.world().resource::<Sessions>();
+    assert_eq!(sessions.refused_for(JoinRefusal::TooManyNewPlayers), 1);
+    assert_eq!(
+        app.world().get::<LinkPhase>(link),
+        Some(&LinkPhase::Refused(RefusalReason::PlayerUnavailable))
+    );
 }
 
 /// Step D5-5b2: a returning player gets the rights its stored role and grants give, and the

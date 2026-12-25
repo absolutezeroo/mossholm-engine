@@ -440,6 +440,10 @@
     // database for good. Past it a login that would create one is refused; the
     // players the world knows always come back. Range: 1 to 1000000.
     max_new_players_per_hour: 2000,
+    // Of those, how many from one address, so that one machine alone does not
+    // keep every new player out; the programs of this machine are not counted.
+    // Range: 1 to 1000000.
+    max_new_players_per_hour_per_address: 100,
     // Blocks a returning player may be lifted when blocks were placed where it was
     // saved; past it (or saved outside the world) it goes to the spawn point.
     // Range: 0 to 64.

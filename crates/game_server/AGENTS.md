@@ -36,8 +36,8 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
   have not confirmed (`game_net::UnconfirmedBytes`), not the client's window, are the real
   bounds: whatever new bulk data goes to a link asks `ChunkStream::budget_left` and spends from
   it. Whatever is sent on the `World` or `Far` channel, however small, asks
-  `ChunkStream::cut_off` first (`holds` does), and what a link cut off asks for is dropped before
-  it is owed an answer.
+  `ChunkStream::cut_off` first (`holds` does); a link cut off is refused at the next tick
+  (`run_pre_game`), like every other refusal.
 - Identity comes from the link alone (`HostLink`, the netcode id, the LAN token's user data its
   host signed), never from a message. Never insert `LanIdentities` on a dedicated server.
 - Rights (`Rights`, `MoveAbilities`) come from roles and stored grants, never from a message. An

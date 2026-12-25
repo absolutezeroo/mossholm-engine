@@ -43,9 +43,9 @@ use lightyear::prelude::server::input::InputSystems as ServerInputSystems;
 use lightyear::prelude::server::{NetcodeServer, Start};
 use lightyear::prelude::{
     Authentication, ChannelRegistry, Connected, Controlled, ControlledBy, Disconnected, Lifetime,
-    Link, LinkOf, Linked, LocalTimeline, MessageReceiver, MessageSender, NetworkTarget, PeerAddr,
-    PeerId, PingConfig, PingManager, Predicted, Replicate, ReplicationReceiver, ReplicationSender,
-    Transport,
+    Link, LinkOf, Linked, LocalTimeline, MessageManager, MessageReceiver, MessageSender,
+    NetworkTarget, PeerAddr, PeerId, PingConfig, PingManager, Predicted, Replicate,
+    ReplicationReceiver, ReplicationSender, Transport,
 };
 use lightyear::transport::channel::ChannelKind;
 
@@ -726,6 +726,15 @@ fn send_raw(net: &mut Net, i: usize, channel: ChannelKind, bytes: &[u8]) {
         .unwrap();
 }
 
+/// The channel of lightyear whose name ends with `name`: it does not export their types.
+fn library_channel(net: &Net, name: &str) -> ChannelKind {
+    let registry = net.server.world().resource::<ChannelRegistry>();
+    (0..)
+        .map_while(|id| registry.get_kind_from_net_id(id).copied())
+        .find(|kind| registry.get_name_from_kind(kind).ends_with(name))
+        .unwrap()
+}
+
 /// Server: takes the faults counted for client `i`.
 fn take_faults(net: &mut Net, i: usize) -> u32 {
     let link = net.clients[i].link;
@@ -799,13 +808,8 @@ fn a_message_only_the_server_sends_is_a_fault_of_the_client_that_sends_it() {
 #[test]
 fn what_a_client_sends_on_the_replication_channels_never_reaches_replicon() {
     let mut net = Net::new(1);
-    let registry = net.server.world().resource::<ChannelRegistry>();
-    let channels = ["::RepliconUpdatesChannel", "::RepliconMutationsChannel"].map(|name| {
-        (0..)
-            .map_while(|id| registry.get_kind_from_net_id(id).copied())
-            .find(|kind| registry.get_name_from_kind(kind).ends_with(name))
-            .unwrap()
-    });
+    let channels = ["::RepliconUpdatesChannel", "::RepliconMutationsChannel"]
+        .map(|name| library_channel(&net, name));
     for channel in channels {
         for _ in 0..3 {
             send_raw(&mut net, 0, channel, &[1, 2, 3]);
@@ -816,6 +820,48 @@ fn what_a_client_sends_on_the_replication_channels_never_reaches_replicon() {
     // The server still replicates to it.
     net.spawn_player(0);
     net.own_player(0);
+}
+
+/// lightyear's `SenderMetadata` as it goes on the wire: its number among the messages (the golden
+/// `wire_format__golden_registration_order`), a send interval of zero, then the entity it names (a
+/// varint of two bytes: its index, and a bit for the first generation).
+fn sender_metadata(entity: u16) -> Vec<u8> {
+    let [high, low] = (0x4000 | (entity << 2) | 1).to_be_bytes();
+    vec![3, 0, 0, 0, 0, 0, high, low]
+}
+
+/// lightyear notes for ever the entity each `SenderMetadata` names, whatever the channel it comes
+/// on. Failed before: the link of a client that sent them without end grew without end, and no
+/// fault was counted. The one an honest client sends as it connects is not a fault.
+#[test]
+fn what_lightyear_says_of_itself_is_taken_once_per_link() {
+    let mut net = Net::new(2);
+    net.steps(30);
+    assert_eq!(take_faults(&mut net, 0), 0, "an honest client makes none");
+    let link = net.clients[0].link;
+    let channels = [
+        library_channel(&net, "::MetadataChannel"),
+        ChannelKind::of::<IntentChannel>(),
+    ];
+    for channel in channels {
+        for entity in 0..1_000 {
+            send_raw(&mut net, 0, channel, &sender_metadata(entity));
+        }
+        let mut faults = 0;
+        for _ in 0..30 {
+            net.step();
+            faults += take_faults(&mut net, 0);
+            let manager = net.server.world().get::<MessageManager>(link).unwrap();
+            assert!(manager.entity_mapper.remote_to_local.len() <= 1);
+            assert!(manager.entity_mapper.local_to_remote.len() <= 1);
+        }
+        assert_eq!(faults, 1_000, "each of them: the honest one came before");
+    }
+    // Only the server sends `ProtocolCheck` (three hashes, here none).
+    send_raw(&mut net, 0, channels[0], &[2, 0, 0, 0]);
+    net.steps(3);
+    assert_eq!(take_faults(&mut net, 0), 1);
+    assert_eq!(take_faults(&mut net, 1), 0, "each link has its own");
 }
 
 /// The replication's reliable messages a peer does not confirm are counted, whatever it confirms

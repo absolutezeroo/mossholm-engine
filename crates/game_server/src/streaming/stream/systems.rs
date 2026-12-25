@@ -117,7 +117,7 @@ pub(crate) fn stream_chunks(
                 unconfirmed = unconfirmed.total(),
                 messages = unconfirmed.span(),
                 updates = unconfirmed.updates(),
-                "a client does not confirm what it is sent: it is sent nothing more"
+                "a client does not confirm what it is sent: it is sent nothing more, and refused"
             );
             holders.release(stream.chunks.held());
         }
