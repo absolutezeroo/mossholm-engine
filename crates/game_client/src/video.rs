@@ -6,6 +6,8 @@
 //! - Window mode: "fullscreen" is a borderless window over the monitor the game is on; the
 //!   exclusive mode is apart, as it may leave a black screen: `menu::keep_display` goes back
 //!   unless the player confirms it. Its size is one of the screen's (`screens`).
+//! - Anti-aliasing: the [`Msaa`] of every 3D camera. The interface is drawn after it, once a
+//!   pixel.
 //! - The graphics API: `renderer`, read at start-up.
 //! - A renderer that failed (a lost card, its memory full): `failure`.
 //! - The window's size and place, when it covers no whole screen: `placement`.
@@ -50,6 +52,25 @@ choices! {
     }
 }
 
+choices! {
+    /// How the edges of what is drawn are smoothed. Only what every graphics card must be able
+    /// to do is offered: one sample a pixel, or four (two and eight are up to the card).
+    pub enum AntiAliasing {
+        Off = "off", "Off";
+        #[default]
+        Samples4 = "4x", "4x";
+    }
+}
+
+impl AntiAliasing {
+    fn msaa(self) -> Msaa {
+        match self {
+            Self::Off => Msaa::Off,
+            Self::Samples4 => Msaa::Sample4,
+        }
+    }
+}
+
 /// The `video` section (INV-22): `Default` is the code default.
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct VideoSettings {
@@ -62,6 +83,7 @@ pub struct VideoSettings {
     pub frame_cap: FrameCap,
     /// Frames per second at most, with [`FrameCap::Custom`].
     pub max_fps: u32,
+    pub anti_aliasing: AntiAliasing,
     /// The blocks' animated textures play; off, each stays on one image.
     pub animated_textures: bool,
     /// The blocks' moving parts move (ADR 0059); off, each stays as it is held.
@@ -78,6 +100,7 @@ impl Default for VideoSettings {
             vsync: true,
             frame_cap: FrameCap::default(),
             max_fps: 120,
+            anti_aliasing: AntiAliasing::default(),
             animated_textures: true,
             animated_blocks: true,
             renderer: Renderer::default(),
@@ -175,6 +198,17 @@ pub(crate) fn apply_fov(
     }
 }
 
+/// Every frame, so that a camera spawned later has it too; writes only a difference (Bevy
+/// compiles the pipelines again for a camera whose sample count changed).
+fn apply_anti_aliasing(
+    settings: Res<'_, VideoSettings>,
+    mut cameras: Query<'_, '_, &mut Msaa, With<Camera3d>>,
+) {
+    for mut msaa in &mut cameras {
+        msaa.set_if_neq(settings.anti_aliasing.msaa());
+    }
+}
+
 fn apply_frame_cap(
     settings: Res<'_, VideoSettings>,
     framepace: Option<ResMut<'_, FramepaceSettings>>,
@@ -204,6 +238,7 @@ pub fn plugin(app: &mut App) {
             )
                 .chain(),
             apply_fov.before(crate::terrain::far::camera::fit_far_plane),
+            apply_anti_aliasing,
         )
             .in_set(ClientSet::Scene),
     )

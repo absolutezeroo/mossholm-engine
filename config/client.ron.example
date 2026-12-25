@@ -238,6 +238,9 @@
         // Frames per second at most, when frame_cap is "custom".
         // Range: 30 to 500.
         // max_fps: 120,
+        // Smooths the edges of blocks and characters: "4x" or "off". "off" takes less of the
+        // graphics card, its memory too, most of all on a large screen.
+        // anti_aliasing: "4x",
         // Blocks whose texture moves. Off, each keeps one image.
         // animated_textures: true,
         // Blocks with parts that turn, swing or slide. Off, each part is still, and where its

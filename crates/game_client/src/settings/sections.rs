@@ -30,7 +30,7 @@ use crate::terrain::meshing::{MAX_VIEW_BONUS, MeshingSettings};
 use crate::video::placement::{WindowPlace, WindowSettings};
 use crate::video::renderer::Renderer;
 use crate::video::screens::ScreenSize;
-use crate::video::{DisplayMode, FrameCap, VideoSettings};
+use crate::video::{AntiAliasing, DisplayMode, FrameCap, VideoSettings};
 use game_protocol::FAR_VIEW_MAX;
 
 section! {
@@ -366,6 +366,13 @@ section! {
             label: "Chosen limit",
             unit: "FPS",
             step: 5.0,
+            page: Page::Video,
+            level: Level::Player,
+        },
+        /// Smooths the edges of blocks and characters: "4x" or "off". "off" takes less of the
+        /// graphics card, its memory too, most of all on a large screen.
+        anti_aliasing: AntiAliasing = Any => {
+            label: "Anti-aliasing",
             page: Page::Video,
             level: Level::Player,
         },
