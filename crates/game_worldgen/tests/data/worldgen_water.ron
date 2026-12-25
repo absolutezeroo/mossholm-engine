@@ -1,0 +1,278 @@
+// FROZEN settings of a wet world (the terrain of `worldgen.ron` beside this file, with a sea,
+// watercourses, cave entrances and cave pools): the hashes of tests/generate/water.rs were computed
+// with them. Every value is written, those the code has a default for included. Do not tune here:
+// tune the shipped file. Change this one only for an intentional change of generation, together
+// with the hashes and with human review.
+(
+    version: 1,
+    // Columns whose top block is at most `sea_level + 1` get `shore_block`.
+    sea_level: 0,
+    sea: Some((fluid: "mossholm_survival:water")),
+    // Solid terrain below the surface layers.
+    default_block: "mossholm_survival:stone",
+    // Top and filler of columns whose top block is at most `sea_level + 1`.
+    shore_block: "mossholm_survival:sand",
+    // A solid block right under air gets its biome's `top`, the next `surface_depth - 1`
+    // solid blocks its `filler` (1 to 32). Applies under overhangs too.
+    surface_depth: 4,
+    // World floor: 1 to `max_layers` (at most 32) blocks of `block` from the world's lowest y,
+    // the count chosen per column by hashing `salt` into the seed. `None`: no floor.
+    floor: Some((block: "mossholm_survival:bedrock", max_layers: 3, salt: "core:bedrock")),
+    // The land as data: named 2D functions of the block column, each built from a closed set of
+    // nodes and read by the others, the climate and the shape below, in any order. A noise goes
+    // from -1 to 1; `period` is the wavelength of its first octave in blocks, `salt` a name hashed
+    // into the world seed: every noise needs its own.
+    fields: {
+        "core:continentalness": noise(salt: Some("core:continentalness"), period: 1024.0, octaves: 3, gain: 0.5, lacunarity: 2.0),
+        "core:erosion": noise(salt: Some("core:erosion"), period: 512.0, octaves: 3, gain: 0.5, lacunarity: 2.0),
+        "core:temperature": noise(salt: Some("core:temperature"), period: 1024.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
+        "core:humidity": noise(salt: Some("core:humidity"), period: 1024.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
+        // Hills and hollows, scaled by the roughness.
+        "core:detail": noise(salt: Some("core:height"), period: 128.0, octaves: 4, gain: 0.5, lacunarity: 2.0),
+        // Monotone cubic splines (no overshoot): x strictly increasing, flat beyond the ends.
+        // Continentalness -> base surface height: deep ocean, shelf, shore, low land, hills.
+        "core:base_height": spline(
+            of: field("core:continentalness"),
+            points: [
+                (x: -1.0, y: -48.0),
+                (x: -0.45, y: -32.0),
+                (x: -0.2, y: -6.0),
+                (x: -0.05, y: 4.0),
+                (x: 0.15, y: 10.0),
+                (x: 0.45, y: 28.0),
+                (x: 1.0, y: 48.0),
+            ],
+        ),
+        // Land in two storeys, a cliff of 8 blocks between them: the courses fall down it, and what
+        // it closes fills up.
+        "core:storeys": spline(
+            of: noise(salt: Some("core:storeys"), period: 768.0, octaves: 1, gain: 0.5, lacunarity: 2.0),
+            points: [(x: -0.001, y: 0.0), (x: 0.001, y: 8.0)],
+        ),
+        // What the courses follow: the land without its small relief.
+        "core:course_level": sum([field("core:base_height"), field("core:storeys")]),
+        // Erosion -> height of the detail relief: mountains at low erosion, plains at high.
+        "core:roughness": spline(
+            of: field("core:erosion"),
+            points: [
+                (x: -1.0, y: 72.0),
+                (x: -0.45, y: 48.0),
+                (x: -0.15, y: 16.0),
+                (x: 0.15, y: 6.0),
+                (x: 1.0, y: 3.0),
+            ],
+        ),
+    },
+    // What a biome is chosen from.
+    climate: (
+        temperature: field("core:temperature"),
+        humidity: field("core:humidity"),
+        erosion: field("core:erosion"),
+    ),
+    // A block at height y is solid where height - y + 0.5 + amplitude x overhang > 0. The
+    // generator keeps each value within its `range`, whatever is added to it.
+    shape: (
+        height: (
+            value: sum([
+                field("core:course_level"),
+                product([field("core:detail"), field("core:roughness")]),
+            ]),
+            range: (-512, 512),
+        ),
+        // How far the overhangs move the surface: 26 blocks at roughness 72, < 0.5 in plains.
+        amplitude: (
+            value: product([
+                field("core:roughness"),
+                field("core:roughness"),
+                const(0.005),
+            ]),
+            range: (0, 128),
+        ),
+        // One octave: the 4x8x4 lattice cannot follow a second. y_scale 0.5 stretches the noise
+        // vertically (cliffs rather than blobs).
+        overhang: (
+            noise: (salt: "core:density", period: 48.0, octaves: 1, gain: 0.5, lacunarity: 2.0),
+            y_scale: 0.5,
+        ),
+    ),
+    // Nearest climate point wins (ties: first listed). A biome only picks surface blocks.
+    biomes: [
+        (
+            name: "core:plains",
+            climate: (temperature: 0.0, humidity: 0.1, erosion: 0.2),
+            top: "mossholm_survival:grass_block",
+            filler: "mossholm_survival:dirt",
+        ),
+        (
+            name: "core:desert",
+            climate: (temperature: 0.45, humidity: -0.4, erosion: 0.2),
+            top: "mossholm_survival:sand",
+            filler: "mossholm_survival:sand",
+        ),
+        (
+            name: "core:mountains",
+            climate: (temperature: -0.1, humidity: 0.0, erosion: -0.5),
+            top: "mossholm_survival:stone",
+            filler: "mossholm_survival:stone",
+            shore: Some((block: "mossholm_survival:gravel", depth: 3)),
+        ),
+        (
+            name: "core:sea",
+            climate: (temperature: 0.0, humidity: 0.0, erosion: 0.0, spread: Some((temperature: 2.0, humidity: 2.0, erosion: 2.0))),
+            top: "mossholm_survival:dirt",
+            filler: "mossholm_survival:dirt",
+            depth: Some((min: 3, max: 1024)),
+        ),
+    ],
+    // The beds of the courses above the sea.
+    surface: [
+        (
+            name: "core:course_bed",
+            priority: 0,
+            course: Some((-32.0, 0.0)),
+            height: Some((0, 511)),
+            top: "mossholm_survival:gravel",
+            filler: Some("mossholm_survival:gravel"),
+        ),
+    ],
+    courses: Some((
+        salt: "core:courses",
+        grid: 256,
+        scatter: 1.0,
+        fluid: sea,
+        order: "core:base_height",
+        level: "core:course_level",
+        outlet_area: 1.0,
+        wander: 4.0,
+        // Half a storey: a course runs in a trench through one, or fills up behind it.
+        max_cut: 4.0,
+        catchment: 0.5,
+        min_length: 512,
+        width: [(x: 0.5, y: 5.0), (x: 64.0, y: 30.0)],
+        depth: [(x: 0.5, y: 2.0), (x: 64.0, y: 5.0)],
+        // A trough between two slopes, near a round bed and smooth banks.
+        bed: [(x: 0.0, y: 1.0), (x: 0.5, y: 0.8), (x: 1.0, y: 0.0)],
+        bank: 1.0,
+        blend: 24.0,
+        banks: [(x: 0.0, y: 1.0), (x: 0.5, y: 0.5), (x: 1.0, y: 0.0)],
+        ramp: 7,
+        fall_from: 4,
+        shown_from: 6.0,
+        shore: (
+            uneven: 1.0,
+            period: Some(64.0),
+            octaves: 2,
+            gain: 0.5,
+            lacunarity: 2.0,
+            gap: 1.3,
+            gap_uneven: 0.2,
+            rise: 8.0,
+        ),
+        // Lakes where the land lets them lie, then springs.
+        heads: [
+            (
+                name: "core:lake",
+                priority: 1,
+                chance: 0.7,
+                radius: (16.0, 40.0),
+                depth: 7.0,
+                uneven: 6.0,
+                lobes: 3,
+                lobe_radius: (0.3, 0.55),
+                lobe_depth: 0.7,
+                core: 0.6,
+            ),
+            (
+                name: "core:spring",
+                priority: 0,
+                chance: 1.0,
+                radius: (4.0, 7.0),
+                depth: 2.0,
+                uneven: 64.0,
+                lobes: 3,
+                lobe_radius: (0.3, 0.55),
+                lobe_depth: 0.7,
+                core: 0.6,
+            ),
+        ],
+    )),
+    // What is strewn on the floor of the sea.
+    features: (
+        scatters: [
+            (
+                salt: "core:sea_clay",
+                biomes: ["core:sea"],
+                ground: ["mossholm_survival:dirt"],
+                chance: 0.1,
+                depth: Some((min: 3, max: 1024)),
+                on: ground,
+                stacks: [(block: "mossholm_survival:clay", weight: 1, height: (min: 1, max: 2))],
+            ),
+        ],
+    ),
+    // Every kind of cave everywhere, open to the surface, with two fluids lying in them.
+    caves: Some((
+        band: (bottom: -200, clearance: 8),
+        region: None,
+        terms: [
+            tunnels(
+                a: (salt: "core:tunnel_a", period: 96.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
+                b: (salt: "core:tunnel_b", period: 96.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
+                y_scale: 2.0,
+                width: 0.08,
+            ),
+            noodles(
+                a: (salt: "core:noodle_a", period: 64.0, octaves: 1, gain: 0.5, lacunarity: 2.0),
+                b: (salt: "core:noodle_b", period: 64.0, octaves: 1, gain: 0.5, lacunarity: 2.0),
+                gate: (salt: "core:noodle_gate", period: 256.0, octaves: 1, gain: 0.5, lacunarity: 2.0),
+                gate_threshold: 0.1,
+                y_scale: 1.5,
+                width: 0.05,
+            ),
+            chambers(
+                noise: (salt: "core:chambers", period: 160.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
+                y_scale: 2.0,
+                threshold: 0.4,
+                taper: 64,
+            ),
+            pillars(
+                noise: (salt: "core:pillars", period: 32.0, octaves: 1, gain: 0.5, lacunarity: 2.0),
+                y_scale: 0.25,
+                threshold: 0.55,
+            ),
+        ],
+        entrances: Some((
+            cell: 32,
+            chance: 1.0,
+            mouth: (min: 2, max: 4),
+            throat: (min: 2, max: 3),
+            slope: 0.8,
+            min_run: 6,
+            depth: (min: 4, max: 16),
+            search: 48,
+            above_sea: 3,
+            max_slope: 8,
+            salt: "core:cave_entrances",
+        )),
+        pools: [
+            (
+                fluid: "mossholm_survival:lava",
+                surfaces: (lowest: -176, highest: -152, every: 24),
+                depth: 8,
+                bed: 2,
+                noise: (salt: "core:lava_pools", period: 64.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
+                threshold: 0.0,
+                rim: 0.3,
+            ),
+            (
+                fluid: "mossholm_survival:water",
+                surfaces: (lowest: -110, highest: -86, every: 24),
+                depth: 8,
+                bed: 2,
+                noise: (salt: "core:water_pools", period: 64.0, octaves: 2, gain: 0.5, lacunarity: 2.0),
+                threshold: 0.0,
+                rim: 0.3,
+            ),
+        ],
+    )),
+)
