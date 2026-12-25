@@ -929,9 +929,9 @@ server_settings! {
         failed_system_stop_ticks: u32 = DEFAULT_FAILED_SYSTEM_STOP_TICKS,
             range(FAILED_SYSTEM_STOP_TICKS_RANGE),
             format!(
-                "A part of the server that fails at every tick (a bug) for this many ticks in a\n\
-                 row (30 per second) stops the server: it saves the world, then ends with an\n\
-                 error code. 0 never stops it. Range: {} to {}.",
+                "A part of the server that fails (a bug) in this many ticks (30 per second), never\n\
+                 more than two good ones between two failures, stops the server: it saves the\n\
+                 world, then ends with an error code. 0 never stops it. Range: {} to {}.",
                 FAILED_SYSTEM_STOP_TICKS_RANGE.start(),
                 FAILED_SYSTEM_STOP_TICKS_RANGE.end()
             );
