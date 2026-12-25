@@ -15,12 +15,13 @@ use crate::blocks::components::Component;
 /// (authored toward the front, north) turned toward each side of the mask, **concatenated**
 /// (never `Shape::union`, which would cut the rails apart); an arm and the arm across the
 /// post merge into one rail through it when their sections match and the post spans the gap,
-/// so a block of two rails per arm fits the box cap. Collision and selection alike; nothing may
-/// rise past the cell (one block tall, the owner's choice).
+/// so a block of two rails per arm fits the box cap. Collision, when it `collides`, and selection
+/// alike; nothing may rise past the cell (one block tall, the owner's choice).
 pub(in crate::blocks) fn connected_variants(
     post: &[[u8; 6]],
     arm: &[[u8; 6]],
     straight_post: bool,
+    collides: bool,
 ) -> Result<[CornerShapes; game_voxel::CONNECTION_VARIANTS], String> {
     if post.is_empty() || arm.is_empty() {
         return Err("`connected` needs a `post` and an `arm`, each one box at least".to_owned());
@@ -73,7 +74,11 @@ pub(in crate::blocks) fn connected_variants(
             .map_err(|error| format!("the variant of mask {mask:04b}: {error}"))
         };
         *slot = CornerShapes {
-            collision: shape(false)?,
+            collision: if collides {
+                shape(false)?
+            } else {
+                Shape::default()
+            },
             selection: shape(true)?,
         };
     }

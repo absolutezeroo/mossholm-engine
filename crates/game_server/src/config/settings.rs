@@ -864,6 +864,25 @@ server_settings! {
                  loads again. Range: 1 to {} (code ceiling).",
                 crate::edit::MAX_SPREADS_PER_CHUNK
             );
+        /// Blocks looked at per tick to work out signals (ADR 0075, `signal`).
+        signal_cells_per_tick: usize = crate::edit::DEFAULT_SIGNAL_CELLS_PER_TICK,
+            ceiling(1, crate::edit::MAX_SIGNAL_CELLS_PER_TICK),
+            format!(
+                "Blocks looked at per tick, in all, to work out how strong the signals that\n\
+                 changed are, in the chunks some player holds; one that changes counts for\n\
+                 several. Past it the others wait for the next ticks. Range: 1 to {} (code\n\
+                 ceiling).",
+                crate::edit::MAX_SIGNAL_CELLS_PER_TICK
+            );
+        /// How many blocks one change of a signal may have looked at.
+        signal_network_max_cells: usize = crate::edit::DEFAULT_SIGNAL_NETWORK_MAX_CELLS,
+            ceiling(1, crate::edit::MAX_SIGNAL_NETWORK_MAX_CELLS),
+            format!(
+                "How many blocks that carry a signal one change of it may have looked at, which\n\
+                 are those within twice as many steps as it goes, however far its wires do. Past\n\
+                 it the signal stays as it was there. Range: 1 to {} (code ceiling).",
+                crate::edit::MAX_SIGNAL_NETWORK_MAX_CELLS
+            );
         /// Ticks a chunk's journal may grow (from its first row) before it gets a checkpoint.
         chunk_checkpoint_age_ticks: u32 = DEFAULT_CHECKPOINT_AGE_TICKS,
             ceiling(1, MAX_CHECKPOINT_AGE_TICKS),

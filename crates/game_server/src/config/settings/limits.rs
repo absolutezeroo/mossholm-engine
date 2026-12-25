@@ -221,6 +221,11 @@ impl ServerConfig {
                 max_per_chunk: self.max_spreads_per_chunk.value,
                 retry_ticks: self.revert_retry_ticks.value,
             },
+            signals: crate::edit::SignalLimits {
+                per_tick: self.signal_cells_per_tick.value,
+                network: self.signal_network_max_cells.value,
+                retry_ticks: self.revert_retry_ticks.value,
+            },
             max_modified_chunks: self.max_modified_chunks.value,
             max_modified_chunks_per_client: self.max_modified_chunks_per_client.value,
         }

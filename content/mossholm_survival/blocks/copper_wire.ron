@@ -1,0 +1,25 @@
+// Block `mossholm_survival:copper_wire`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// Carries a signal along the ground (ADR 0075): it shows how strong it is, 1 less at each step from the
+// button, the lever or the plate that gives it, up to 15 blocks away. It climbs and comes down a step
+// of one block, over its edge. It stops nobody, and goes with the block it lies on.
+// `color` is only the map colour; the in-game look is in assets/blocks/copper_wire.ron.
+(
+    mining: (ticks: 1),
+    color: (163, 92, 66),
+    opaque: false,
+    properties: { "power": int(0, 15) },
+    tags: ["mossholm_survival:signals"],
+    components: [
+        // It is drawn towards the blocks of this tag beside it.
+        connects(group: "mossholm_survival:signals"),
+        connected(
+            post: [(6, 0, 6, 10, 1, 10)],
+            arm: [(6, 0, 0, 10, 1, 6)],
+            full_faces: false,
+            collides: false,
+        ),
+        requires_support(side: below),
+        // `loss: 1`, what a step takes of it, and `sides`, where it goes in and out (all), may be said too.
+        signal(carries: (shows: "power", climbs: true)),
+    ],
+)

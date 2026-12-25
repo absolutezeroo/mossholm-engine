@@ -3,7 +3,7 @@
 // broken as one. The lower one stands on a full top; without it the door goes whole.
 // Closed, the leaf stands at the front of its cells, the side of the player who placed it; an
 // interact turns it on its hinge (the front right corner) against the right side, and back, as does a
-// signal beside either cell (ADR 0058), a button or a plate. It never closes on anyone.
+// signal beside either cell (ADR 0075), a button, a plate or a wire. It never closes on anyone.
 // `color` is only the map colour; the in-game look is in assets/blocks/oak_door.ron.
 (
     mining: (ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150),
@@ -11,6 +11,7 @@
     opaque: false,
     render: cutout,
     properties: { "open": bool, "powered": bool },
+    tags: ["mossholm_survival:signals"],
     components: [
         orientable(family: horizontal),
         // The cells beside the first one, in the block's frame (right, up, back). Every other
@@ -23,28 +24,14 @@
         // The leaf moves: nothing is fixed to it.
         support(faces: { front: none, back: none, left: none, right: none }),
         interact(property: "open", action: toggle),
-        // A signal beside it changes it when it comes and when it goes (`powered` remembers which), so a
-        // press by hand holds in between.
-        responds(rules: [
-            (
-                on: [beside(), changed, loaded],
-                when: { "powered": false },
-                if: beside(blocks: ["#mossholm_survival:signals"], when: { "pressed": true }),
-                do: [
-                    change(property: "powered", action: set(value: "true")),
-                    change(property: "open", action: set(value: "true")),
-                ],
-            ),
-            (
-                on: [beside(), changed, loaded],
-                when: { "powered": true },
-                if: not(beside(blocks: ["#mossholm_survival:signals"], when: { "pressed": true })),
-                do: [
-                    change(property: "powered", action: set(value: "false")),
-                    change(property: "open", action: set(value: "false")),
-                ],
-            ),
-        ]),
+        // A signal beside either cell opens it when it comes and closes it when it goes (`powered`
+        // remembers which), so a press by hand holds in between. Also: `at_least: 1`, how strong it
+        // must be; `sides`, where it comes from; `after_ms: 0`, how long it must last to be answered.
+        signal(reads: (
+            remembers: "powered",
+            rises: [change(property: "open", action: set(value: "true"))],
+            falls: [change(property: "open", action: set(value: "false"))],
+        )),
         shape(collision: boxes([(0, 0, 0, 16, 16, 3)])),
     ],
     permutations: [

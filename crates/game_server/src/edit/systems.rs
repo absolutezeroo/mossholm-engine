@@ -338,6 +338,15 @@ pub(crate) fn settle_edits(
         &bodies,
     );
     frame.settle(&mut flow, updates, world_limits.settle_budget(), &bodies);
+    // How strong the signals these changes touch are now (ADR 0075): nothing but what reads them follows
+    // from it, at the next tick.
+    frame.signal(
+        &mut flow,
+        updates,
+        world_limits.signal_limits(),
+        world_limits.response_limits().max_chain,
+        observed,
+    );
     frame.wake(&world, &blocks, &mut updates.flow, tick.0);
     frame.schedule(&mut updates.scheduled, tick.0);
     frame.notice(

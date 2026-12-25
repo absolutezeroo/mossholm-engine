@@ -11,7 +11,7 @@ use super::generated::all_properties;
 use super::surface::{climb_of, surface_problems};
 use super::{
     Component, MAX_COMPONENTS, MAX_PERMUTATIONS, Placed, RESERVED, becomes, falls, motion,
-    multi_cell, pushes, responds, rules, spreads, timed,
+    multi_cell, pushes, responds, rules, signal, spreads, timed,
 };
 use crate::blocks::{BlockEntry, shapes};
 use crate::{ContentError, PackManifest};
@@ -165,6 +165,9 @@ pub(in crate::blocks) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<C
                 errors.push(error(Some(placed), at.clone(), message));
             }
             for message in spreads::problems(block, &placed.component) {
+                errors.push(error(Some(placed), at.clone(), message));
+            }
+            for message in signal::problems(block, &placed.component) {
                 errors.push(error(Some(placed), at.clone(), message));
             }
             for message in motion::problems(&placed.component) {

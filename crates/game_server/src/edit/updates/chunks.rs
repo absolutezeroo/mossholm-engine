@@ -8,6 +8,7 @@ use game_sim::{Tick, VoxelWorld};
 use game_voxel::{ChunkPos, LocalPos, SupportScan};
 
 use super::BlockUpdates;
+use crate::edit::responses::Event;
 use crate::edit::{ContentRules, TimedArrival};
 use crate::world::ChunkMessages;
 
@@ -27,6 +28,8 @@ pub struct ChunkOwes {
     pub answers: Vec<LocalPos>,
     /// Its cells that may wait to be taken by those around them (ADR 0060).
     pub bare: Vec<LocalPos>,
+    /// Its cells that carry or read a signal and may be wrong (ADR 0075).
+    pub signals: Vec<LocalPos>,
     /// Its cells that change as time passes (ADR 0053), and what it did of them before it came.
     pub timed: TimedArrival,
 }
@@ -55,6 +58,7 @@ impl BlockUpdates {
             responds,
             timed,
             spreads,
+            signals,
         } = rules;
         self.flow.rules = Arc::clone(flow);
         self.flow.distrusts_generated = distrusts_generated;
@@ -64,6 +68,7 @@ impl BlockUpdates {
         self.responses.rules = Arc::clone(responds);
         self.timed.rules = Arc::clone(timed);
         self.spreads.rules = Arc::clone(spreads);
+        self.signals.rules = Arc::clone(signals);
     }
 
     /// `chunk` entered the world, owing `owes`. What waited for it, on either side of its borders, is
@@ -88,6 +93,7 @@ impl BlockUpdates {
             reverts,
             answers,
             bare,
+            signals: owed_signals,
             timed: aged,
         } = owes;
         let Self {
@@ -107,6 +113,7 @@ impl BlockUpdates {
             responses,
             timed,
             spreads,
+            signals,
         } = self;
         catch_up.integrated(
             chunk,
@@ -129,6 +136,9 @@ impl BlockUpdates {
         scheduled.integrated(chunk, reverts, |at| world.block(at), now.0);
         responses.integrated(chunk, answers, now.0);
         spreads.integrated(chunk, bare);
+        for (pos, after) in signals.integrated(chunk, owed_signals, |at| world.block(at)) {
+            responses.add(pos, Event::Signal, 0, now.0.saturating_add(after));
+        }
         timed.integrated(chunk, aged);
     }
 
@@ -152,6 +162,7 @@ impl BlockUpdates {
             responses,
             timed,
             spreads,
+            signals,
         } = self;
         catch_up.unloaded(chunk);
         flow.schedule.unloaded(chunk);
@@ -160,6 +171,7 @@ impl BlockUpdates {
         pushes.unloaded(chunk);
         responses.unloaded(chunk);
         spreads.unloaded(chunk);
+        signals.unloaded(chunk);
         timed.unloaded(chunk)
     }
 }

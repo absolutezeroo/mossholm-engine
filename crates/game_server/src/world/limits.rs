@@ -100,6 +100,9 @@ pub struct WorldLimits {
     /// `spread_changes_per_chunk_per_tick`, `spread_checks_per_tick`, `max_spreads_per_chunk`, and
     /// `revert_retry_ticks` before a change of theirs is tried again, ADR 0060).
     pub spreads: crate::edit::SpreadLimits,
+    /// What signals may do (`signal_cells_per_tick`, `signal_network_max_cells`, and
+    /// `revert_retry_ticks` before one that could not be written is tried again, ADR 0075).
+    pub signals: crate::edit::SignalLimits,
 }
 
 impl Default for WorldLimits {
@@ -130,6 +133,7 @@ impl Default for WorldLimits {
             responses: crate::edit::ResponseLimits::default(),
             timed: crate::edit::TimedLimits::default(),
             spreads: crate::edit::SpreadLimits::default(),
+            signals: crate::edit::SignalLimits::default(),
         }
     }
 }
@@ -292,6 +296,19 @@ impl WorldLimits {
             per_chunk: limits.per_chunk.clamp(1, MAX_SPREAD_CHANGES_PER_TICK),
             checks: limits.checks.clamp(1, MAX_SPREAD_CHECKS_PER_TICK),
             max_per_chunk: limits.max_per_chunk.clamp(1, MAX_SPREADS_PER_CHUNK),
+            retry_ticks: limits.retry_ticks.clamp(1, MAX_REVERT_RETRY_TICKS),
+        }
+    }
+
+    pub(crate) fn signal_limits(&self) -> crate::edit::SignalLimits {
+        use crate::edit::{
+            MAX_REVERT_RETRY_TICKS, MAX_SIGNAL_CELLS_PER_TICK, MAX_SIGNAL_NETWORK_MAX_CELLS,
+            SignalLimits,
+        };
+        let limits = self.signals;
+        SignalLimits {
+            per_tick: limits.per_tick.clamp(1, MAX_SIGNAL_CELLS_PER_TICK),
+            network: limits.network.clamp(1, MAX_SIGNAL_NETWORK_MAX_CELLS),
             retry_ticks: limits.retry_ticks.clamp(1, MAX_REVERT_RETRY_TICKS),
         }
     }

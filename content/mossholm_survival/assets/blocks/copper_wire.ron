@@ -1,0 +1,11 @@
+// Appearance of `mossholm_survival:copper_wire` (client side, ADR 0022). Format: `AppearanceEntry` in
+// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/.
+//
+// Dark without a signal, brighter as it is stronger. Textures of other blocks, until it has its own.
+(
+    textures: all("copper_block"),
+    states: [
+        (when: { "power": 0 }, textures: all("coal_block")),
+        (when: { "power": [8, 9, 10, 11, 12, 13, 14, 15] }, textures: all("gold_block")),
+    ],
+)
