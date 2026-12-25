@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
 use game_net::IntentChannel;
-use game_protocol::{ClientIntent, FarToClient, WorldToClient};
+use game_protocol::{ClientIntent, FarToClient, UiToClient, WorldToClient};
 use game_voxel::{ChunkPos, SurfaceTile, TileKey};
 use lightyear::prelude::{MessageReceiver, MessageSender};
 
@@ -12,6 +12,8 @@ use lightyear::prelude::{MessageReceiver, MessageSender};
 #[derive(Resource, Default)]
 pub(crate) struct Received {
     pub(crate) messages: Vec<WorldToClient>,
+    /// Messages of the UI channel received so far, in order.
+    pub(crate) ui: Vec<UiToClient>,
     /// The chunks the client holds: received and not unloaded since.
     pub(crate) held: BTreeSet<ChunkPos>,
     /// `ChunkData` messages received.
@@ -49,12 +51,14 @@ pub(crate) fn drain_world_messages(
         '_,
         (
             &mut MessageReceiver<WorldToClient>,
+            &mut MessageReceiver<UiToClient>,
             &mut MessageSender<ClientIntent>,
         ),
     >,
     mut received: ResMut<'_, Received>,
 ) {
-    for (mut receiver, mut sender) in &mut receivers {
+    for (mut receiver, mut ui, mut sender) in &mut receivers {
+        received.ui.extend(ui.receive());
         let before = received.chunk_data;
         for message in receiver.receive() {
             received.record(message);

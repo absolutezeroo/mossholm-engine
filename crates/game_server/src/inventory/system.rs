@@ -116,7 +116,10 @@ impl ItemSystem<'_, '_> {
         }
         match count - left {
             0 => Err(Refused::Full),
-            given => Ok(given),
+            given => {
+                inventory.revision = inventory.revision.wrapping_add(1);
+                Ok(given)
+            }
         }
     }
 }

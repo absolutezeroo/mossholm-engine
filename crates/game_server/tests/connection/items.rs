@@ -1,12 +1,14 @@
 //! Items: given by command, saved with the tick that gave them, there again after the
 //! server restarts.
 
+use std::collections::BTreeMap;
+
 use game_persistence::{DbSettings, WorldDb};
-use game_protocol::{CommandOutcome, ReplyText};
+use game_protocol::{CommandOutcome, Container, ReplyText, UiToClient};
 use game_server::{ChunkSaves, Inventory};
 
 use crate::commands::{command_replies, send_command};
-use crate::support::{Net, NetOptions, TempDir, leave, session_player};
+use crate::support::{Net, NetOptions, Received, TempDir, leave, session_player};
 
 /// Every stack of the one player online, as `(slot, type, quantity)`, and their ids.
 fn stacks(net: &mut Net) -> (Vec<(u16, String, u16)>, Vec<u64>) {
@@ -23,6 +25,43 @@ fn stacks(net: &mut Net) -> (Vec<(u16, String, u16)>, Vec<u64>) {
         .map(|(_, stack)| stack.item.get())
         .collect();
     (held, ids)
+}
+
+/// What the client's copy of its inventory holds, as the UI channel's messages say: the first
+/// one empties it, each one sets or empties slots. `(slot, id, quantity)`.
+fn told(net: &Net) -> Vec<(u16, u64, u16)> {
+    let received = &net.client.world().resource::<Received>().ui;
+    let mut held = BTreeMap::new();
+    for (index, message) in received.iter().enumerate() {
+        let UiToClient::Slots {
+            container: Container::Player,
+            clear,
+            changes,
+            ..
+        } = message
+        else {
+            continue;
+        };
+        assert_eq!(*clear, index == 0, "only the first empties: {received:?}");
+        for change in changes.as_slice() {
+            match change.stack {
+                Some(stack) => held.insert(change.slot, (stack.item.get(), stack.count.get())),
+                None => held.remove(&change.slot),
+            };
+        }
+    }
+    held.into_iter()
+        .map(|(slot, (item, count))| (slot, item, count))
+        .collect()
+}
+
+/// The server's inventory as [`told`] gives the client's.
+fn held_by_server(net: &mut Net) -> Vec<(u16, u64, u16)> {
+    let (held, ids) = stacks(net);
+    held.iter()
+        .zip(ids)
+        .map(|((slot, _, count), id)| (*slot, id, *count))
+        .collect()
 }
 
 /// Runs a server on the file at `path` as its host, in a world that allows cheats, does `play`
@@ -96,10 +135,16 @@ fn a_player_keeps_what_it_was_given_across_restarts() {
         let (held, given_ids) = stacks(net);
         assert_eq!(held, expected);
         ids = given_ids;
+        // The client was told the same, as it happened.
+        let server = held_by_server(net);
+        net.step_until(|net| told(net) == server);
     });
     run(&path, &mut |net| {
         let (held, stored_ids) = stacks(net);
         assert_eq!(held, expected);
         assert_eq!(stored_ids, ids);
+        // On joining, the whole inventory.
+        let server = held_by_server(net);
+        net.step_until(|net| told(net) == server);
     });
 }

@@ -133,6 +133,10 @@ Predicted edits (`src/net/edits.rs`, ADR 0014): a placement carries the camera's
 
 An edit of a block of several cells (ADR 0056) is one prediction over its cells: they show together, each `BlockChanged` on one of them is held, and the ack settles them all; a refusal, which names one cell, gives the others back what the client remembers of the server's. A chunk sent again ends the prediction in it alone. Tests `net/edits.rs`, `net::tests::edits::presses::a_block_of_two_cells_is_one_for_everyone`.
 
+### Inventory
+
+- `net/inventory.rs` (ADR 0025): `InventoryMirror` is the local player's inventory as the server last told it, changed by `UiToClient::Slots` alone (`clear` empties it first), in the order of the `Ui` channel. Read every frame, emptied when the session ends. The debug channel's status and F3 show it. Screen containers and screen messages are ignored until the server opens screens.
+
 ### Other players
 
 - `net/players/smoothing.rs` (ADR 0003 amendment of 2026-12-25). Each other player keeps the states received with the server tick of each (`OtherPlayer`; the tick comes from the replication: `ConfirmHistory` and `ReplicationCheckpointMap`, nothing added to the wire). One clock for all (`DrawnClock`, in server ticks, real time) is the moment drawn, `other_players.delay_ms` (100 ms, three ticks) behind the newest tick heard. It goes at half to twice the normal speed to stay there, which evens out late and bunched updates, skips ahead when more than six ticks behind, never goes back, and never passes the newest tick: a stalled link stops the players where they were last seen, standing after three ticks.

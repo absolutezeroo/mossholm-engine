@@ -400,6 +400,7 @@ mod tests {
             target: None,
             target_name: None,
             holding: None,
+            inventory: crate::debug::status::InventoryStatus::default(),
             chunks_loaded: 0,
             chunks_meshed: 0,
             view_distance: ViewDistanceStatus {

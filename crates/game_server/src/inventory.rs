@@ -4,6 +4,7 @@
 //! never-reused ids of new stacks (INV-25).
 
 mod ids;
+mod sync;
 mod system;
 #[cfg(test)]
 mod tests;
@@ -15,6 +16,8 @@ use std::ops::RangeInclusive;
 use bevy::prelude::*;
 use game_persistence::{MAX_PLAYER_STACKS, StoredStack};
 use game_protocol::ItemId;
+
+use crate::schedule::ServerSet;
 
 pub use ids::ItemIds;
 pub(crate) use system::{ItemSystem, Refused};
@@ -59,6 +62,9 @@ pub struct HeldStack {
 #[derive(Component, Clone, Default, PartialEq, Eq, Debug)]
 pub struct Inventory {
     stacks: BTreeMap<u16, HeldStack>,
+    /// Raised at each change the item system makes: what a client's slot action names
+    /// (ADR 0025). 0 when the player comes in, never saved.
+    revision: u32,
 }
 
 impl Inventory {
@@ -75,7 +81,14 @@ impl Inventory {
                 (stored.slot, stack)
             })
             .collect();
-        Self { stacks }
+        Self {
+            stacks,
+            revision: 0,
+        }
+    }
+
+    pub fn revision(&self) -> u32 {
+        self.revision
     }
 
     pub fn get(&self, slot: u16) -> Option<&HeldStack> {
@@ -95,6 +108,15 @@ impl Inventory {
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<InventoryLimits>().add_systems(
+        Update,
+        // What the tick's commands and actions changed, told with the rest of the tick. Before
+        // the chunk sends, which write the link's stream it reads.
+        sync::send_inventories
+            .in_set(ServerSet::Send)
+            .before(crate::streaming::stream_chunks)
+            .run_if(crate::shutdown::running),
+    );
+    app.add_systems(
         PostUpdate,
         // Before the tick's commit (both queue requests to the writer), never while stopping:
         // no id is given then.
