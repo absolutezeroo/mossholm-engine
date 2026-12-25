@@ -48,8 +48,12 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     Hold B, point and let go: each of the four emotes, seen by both; walking ends it, but for the wave.
     Is the wheel easy to aim, and do the gestures look right?
     F3+A in the game after a change in `assets/animations/`: the player is drawn anew.
-    **Menus laid out by files** (ADR 0078): the title, the pause, the loading and saving screens
+<<<<<<< HEAD
+    **Menus laid out by files** (ADR 0079): the title, the pause, the loading and saving screens
     and "Keep this display mode?" look as they did; a button's
+=======
+    **Menus laid out by files** (ADR 0079): the title and the pause look as they did; a button's
+>>>>>>> items/menus-in-ron
     words or size changed in `content/mossholm/assets/ui/menus/` show at the next start; a colour
     in `assets/ui/theme.ron` too.
 

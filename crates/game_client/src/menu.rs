@@ -13,8 +13,12 @@
 //! - `loading`: from a session's start until the local player is in the world and the land around
 //!   it is drawn, what the client waits for, over an opaque screen (no empty sky).
 //! - `saving`: while leaving, "Saving world..." until the session's work is done.
-//! - `look`: the menus laid out by packs (ADR 0078): the title, the pause, loading, saving and
+<<<<<<< HEAD
+//! - `look`: the menus laid out by packs (ADR 0079): the title, the pause, loading, saving and
 //!   the display's question.
+=======
+//! - `look`: the menus laid out by packs (ADR 0079): the title and the pause.
+>>>>>>> items/menus-in-ron
 //! - `pause`: in game, Escape's pause menu ([`Pause`], a sub-state of `ClientPhase::InGame`):
 //!   Resume, Options, and "Save and quit to title" or "Disconnect" ([`crate::session::LeaveSession`]).
 //! - `keep_display`: "Keep this display mode?", after a switch to exclusive fullscreen.

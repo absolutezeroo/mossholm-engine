@@ -6,7 +6,7 @@ decision-makers: project owner
 consulted: Claude agent
 ---
 
-# ADR-0078: The game's own menus are looks in packs, filled by a closed list of engine elements
+# ADR-0079: The game's own menus are looks in packs, filled by a closed list of engine elements
 
 ## Context and problem statement
 

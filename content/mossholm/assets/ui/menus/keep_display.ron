@@ -1,4 +1,4 @@
-// The question after a switch to exclusive fullscreen (ADR 0078), over every screen: unanswered,
+// The question after a switch to exclusive fullscreen (ADR 0079), over every screen: unanswered,
 // the display of before comes back. A pack after this one replaces it with its own
 // `assets/ui/menus/keep_display.ron`.
 //

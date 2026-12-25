@@ -1,4 +1,4 @@
-//! The menus as looks of packs (ADR 0078): [`Menus`] holds each menu's look, the engine pack's
+//! The menus as looks of packs (ADR 0079): [`Menus`] holds each menu's look, the engine pack's
 //! built into the program until [`install`] reads the content folder; [`spawn`] builds one
 //! under a menu's root, what its conditions hide never built.
 
