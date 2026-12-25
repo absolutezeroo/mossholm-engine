@@ -27,7 +27,7 @@ pub struct MenuSpec {
 }
 
 /// Every menu a pack may restyle.
-pub const MENUS: [MenuSpec; 2] = [
+pub const MENUS: [MenuSpec; 5] = [
     MenuSpec {
         name: "title",
         actions: &["solo", "multiplayer", "options", "quit"],
@@ -43,6 +43,30 @@ pub const MENUS: [MenuSpec; 2] = [
         conditions: &["local", "remote"],
         cases: &[&["local"], &["remote"]],
         built_in: include_str!("../../../../content/mossholm/assets/ui/menus/pause.ron"),
+    },
+    MenuSpec {
+        name: "loading",
+        actions: &["cancel-loading"],
+        required: &["cancel-loading"],
+        conditions: &[],
+        cases: &[&[]],
+        built_in: include_str!("../../../../content/mossholm/assets/ui/menus/loading.ron"),
+    },
+    MenuSpec {
+        name: "saving",
+        actions: &[],
+        required: &[],
+        conditions: &[],
+        cases: &[&[]],
+        built_in: include_str!("../../../../content/mossholm/assets/ui/menus/saving.ron"),
+    },
+    MenuSpec {
+        name: "keep_display",
+        actions: &["keep-display", "revert-display"],
+        required: &["keep-display", "revert-display"],
+        conditions: &[],
+        cases: &[&[]],
+        built_in: include_str!("../../../../content/mossholm/assets/ui/menus/keep_display.ron"),
     },
 ];
 
@@ -136,7 +160,7 @@ mod tests {
 
     #[test]
     fn a_menu_keeps_its_way_out_and_takes_only_what_the_engine_gives() {
-        let [title, pause] = &MENUS;
+        let [title, pause, ..] = &MENUS;
         for (spec, from, to, expected) in [
             (
                 title,

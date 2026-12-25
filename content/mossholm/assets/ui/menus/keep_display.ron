@@ -1,0 +1,24 @@
+// The question after a switch to exclusive fullscreen (ADR 0078), over every screen: unanswered,
+// the display of before comes back. A pack after this one replaces it with its own
+// `assets/ui/menus/keep_display.ron`.
+//
+// Actions of its buttons: keep-display and revert-display (both required). The engine's
+// element: Status, the countdown.
+(
+    root: (
+        kind: Panel,
+        layout: (direction: Column, gap: 14),
+        children: [
+            (kind: Text(text: "mossholm.display.question", size: 38)),
+            (kind: Status(color: "ffc78c")),
+            (
+                kind: Button(on_click: [Do("keep-display")]),
+                children: [(kind: Text(text: "mossholm.display.keep"))],
+            ),
+            (
+                kind: Button(on_click: [Do("revert-display")]),
+                children: [(kind: Text(text: "mossholm.display.go_back"))],
+            ),
+        ],
+    ),
+)

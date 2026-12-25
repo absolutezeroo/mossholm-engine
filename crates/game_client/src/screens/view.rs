@@ -247,7 +247,7 @@ impl Skin<'_> {
             | ElementKind::GameName { .. }
             | ElementKind::Notice { .. }
             | ElementKind::Version { .. }
-            | ElementKind::LanStatus { .. } => {}
+            | ElementKind::Status { .. } => {}
         }
         entity.with_children(|inner| {
             self.inside(inner, element);
@@ -336,7 +336,7 @@ impl Skin<'_> {
             | ElementKind::GameName { .. }
             | ElementKind::Notice { .. }
             | ElementKind::Version { .. }
-            | ElementKind::LanStatus { .. } => {}
+            | ElementKind::Status { .. } => {}
         }
     }
 }

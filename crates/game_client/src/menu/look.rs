@@ -15,7 +15,6 @@ use game_content::{
     Click, Element, ElementKind, MENUS, PackManifest, ScreenLook, check_menu, menu_texture_ids,
 };
 
-use super::pause::LanLine;
 use crate::content;
 use crate::texts::Texts;
 use crate::ui::button::UiButton;
@@ -139,8 +138,18 @@ pub(super) struct Facts<'a> {
     pub act: &'a dyn Fn(&mut EntityCommands<'_>, &str) -> bool,
     /// Why the last session ended.
     pub notice: Option<&'a str>,
-    /// Whether this game runs a world, which may be opened to the LAN.
-    pub lan: bool,
+    /// The line the menu keeps up to date; `None` where it has none now.
+    pub status: Option<Status<'a>>,
+    /// Whether its first button takes the focus: not where Enter pressed twice would act on it.
+    pub focus: bool,
+    /// What is behind it, where the look says nothing.
+    pub backdrop: Color,
+}
+
+/// A menu's `Status` element: its first words, and what marks it for the menu to follow.
+pub(super) struct Status<'a> {
+    pub words: String,
+    pub mark: &'a dyn Fn(&mut EntityCommands<'_>),
 }
 
 struct Builder<'a> {
@@ -151,26 +160,27 @@ struct Builder<'a> {
     focused: bool,
 }
 
-/// Spawns the menu `name` over the whole window, despawned as `despawn` says.
+/// Spawns the menu `name` over the whole window, despawned as `despawn` says; its root, `None`
+/// for a name that is no menu's.
 pub(super) fn spawn(
     commands: &mut Commands<'_, '_>,
     name: &str,
     despawn: impl Component,
     parts: Parts<'_>,
     facts: Facts<'_>,
-) {
+) -> Option<Entity> {
     let Some(menu) = parts.menus.0.get(name) else {
         error!("no menu `{name}`");
-        return;
+        return None;
     };
     let layout = &menu.look.root.layout;
+    let backdrop = colour(menu.look.backdrop.as_deref(), facts.backdrop);
     let mut builder = Builder {
         parts,
         facts,
         pack: &menu.pack,
         focused: false,
     };
-    let backdrop = colour(menu.look.backdrop.as_deref(), parts.theme.backdrop);
     let root = Node {
         width: percent(100),
         // Not `percent(100)`: Bevy lays a root out in a grid row that grows with it, so a
@@ -184,18 +194,18 @@ pub(super) fn spawn(
         padding: UiRect::all(px(layout.padding)),
         ..default()
     };
-    commands
-        .spawn((
-            root,
-            BackgroundColor(backdrop),
-            TabGroup::default(),
-            despawn,
-        ))
-        .with_children(|screen| {
-            for child in &menu.look.root.children {
-                builder.element(screen, child, false);
-            }
-        });
+    let mut spawned = commands.spawn((
+        root,
+        BackgroundColor(backdrop),
+        TabGroup::default(),
+        despawn,
+    ));
+    spawned.with_children(|screen| {
+        for child in &menu.look.root.children {
+            builder.element(screen, child, false);
+        }
+    });
+    Some(spawned.id())
 }
 
 impl Builder<'_> {
@@ -253,12 +263,12 @@ impl Builder<'_> {
                 color,
                 theme.faint_text,
             )),
-            ElementKind::LanStatus { size, color } => {
-                if !self.facts.lan {
+            ElementKind::Status { size, color } => {
+                let Some(status) = &self.facts.status else {
                     return;
-                }
+                };
                 Some((
-                    String::new(),
+                    status.words.clone(),
                     *size,
                     theme.notice_font_size,
                     color,
@@ -296,8 +306,10 @@ impl Builder<'_> {
             ));
         }
         match &element.kind {
-            ElementKind::LanStatus { .. } => {
-                entity.insert(LanLine);
+            ElementKind::Status { .. } => {
+                if let Some(status) = &self.facts.status {
+                    (status.mark)(&mut entity);
+                }
             }
             ElementKind::Image { texture, .. } => {
                 let picture = picture(self.image(texture), element.slice, 1.0);
@@ -355,7 +367,7 @@ impl Builder<'_> {
         if let Some(texture) = &element.image {
             entity.insert(picture(self.image(texture), element.slice, 1.0));
         }
-        if !self.focused {
+        if self.facts.focus && !self.focused {
             self.focused = true;
             entity.insert(AutoFocus);
         }

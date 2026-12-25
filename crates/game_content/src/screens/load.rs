@@ -339,7 +339,7 @@ impl<'a> LookCheck<'a> {
             ElementKind::GameName { size, color }
             | ElementKind::Notice { size, color }
             | ElementKind::Version { size, color }
-            | ElementKind::LanStatus { size, color } => {
+            | ElementKind::Status { size, color } => {
                 if self.menu.is_none() {
                     self.error("only a menu has the engine's elements".to_owned());
                 }

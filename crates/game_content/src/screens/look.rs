@@ -107,8 +107,9 @@ pub enum ElementKind {
         #[serde(default)]
         color: Option<String>,
     },
-    /// Where a world opened to the LAN is reached, or what stops it.
-    LanStatus {
+    /// What the menu has to report as it goes: what a loading waits for, a countdown, where a
+    /// world opened to the LAN is reached.
+    Status {
         #[serde(default)]
         size: Option<u16>,
         #[serde(default)]

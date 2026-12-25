@@ -3,7 +3,7 @@
 //
 // Actions of its buttons: resume and quit-to-title (required), open-lan (shown only where this
 // game runs the world), options. `visible_if`: "local" where it does, "remote" against a
-// server. The engine's element: LanStatus, the address of a world opened to the LAN.
+// server. The engine's element: Status, the address of a world opened to the LAN.
 (
     root: (
         kind: Panel,
@@ -23,7 +23,7 @@
                 layout: (width: Px(440)),
                 children: [(kind: Text(text: "mossholm.pause.open_lan"))],
             ),
-            (kind: LanStatus()),
+            (kind: Status()),
             (
                 kind: Button(on_click: [Do("options")]),
                 layout: (width: Px(440)),

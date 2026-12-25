@@ -31,7 +31,7 @@ use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
 
-use super::look::{self, Facts, Menus, Parts};
+use super::look::{self, Facts, Menus, Parts, Status};
 use crate::ClientPhase;
 use crate::lan::{LanStatus, OpenLan};
 use crate::player::aim::TargetedBlock;
@@ -180,6 +180,9 @@ fn open_pause(
         button.insert(action);
         true
     };
+    let mark = |line: &mut EntityCommands<'_>| {
+        line.insert(LanLine);
+    };
     let facts = Facts {
         holds: &|condition| match condition {
             "local" => local,
@@ -188,7 +191,13 @@ fn open_pause(
         },
         act: &act,
         notice: None,
-        lan: local,
+        // Only a world this binary runs may be opened to the LAN.
+        status: local.then(|| Status {
+            words: String::new(),
+            mark: &mark,
+        }),
+        focus: true,
+        backdrop: theme.backdrop,
     };
     look::spawn(
         &mut commands,

@@ -107,7 +107,9 @@ fn spawn_title(
         holds: &|condition| condition == "solo" && solo,
         act: &act,
         notice: notice.as_ref().map(|notice| notice.0.as_str()),
-        lan: false,
+        status: None,
+        focus: true,
+        backdrop: theme.backdrop,
     };
     look::spawn(
         &mut commands,
