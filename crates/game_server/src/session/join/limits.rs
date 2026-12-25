@@ -12,6 +12,11 @@ use crate::session::saves::DEFAULT_SAVE_INTERVAL_TICKS;
 pub const DEFAULT_PLAYER_LOAD_TIMEOUT_MS: u32 = 10_000;
 /// Range of `player_load_timeout_ms`.
 pub const PLAYER_LOAD_TIMEOUT_MS_RANGE: std::ops::RangeInclusive<u32> = 100..=120_000;
+/// Default of `max_new_players_per_hour` in `server.ron`: more than a server ever sees, so that
+/// only somebody who makes up identities meets it (each leaves rows in the database for good).
+pub const DEFAULT_MAX_NEW_PLAYERS_PER_HOUR: u32 = 2_000;
+/// Range of `max_new_players_per_hour`.
+pub const MAX_NEW_PLAYERS_PER_HOUR_RANGE: std::ops::RangeInclusive<u32> = 1..=1_000_000;
 
 /// How long a join may take, from `server.ron` (`ServerConfig::join_limits`).
 #[derive(Resource, Clone, Copy, PartialEq, Eq, Debug)]
@@ -32,6 +37,8 @@ pub struct JoinLimits {
     ///
     /// [`PreGameViolations`]: crate::session::PreGameViolations
     pub pre_game_violation_limit: u32,
+    /// Players created per hour for identities never seen (`max_new_players_per_hour`).
+    pub max_new_players_per_hour: u32,
 }
 
 impl Default for JoinLimits {
@@ -51,6 +58,7 @@ impl JoinLimits {
                 crate::session::pre_game::DEFAULT_PRE_GAME_TIMEOUT_MS,
             ),
             pre_game_violation_limit: crate::session::pre_game::DEFAULT_PRE_GAME_VIOLATION_LIMIT,
+            max_new_players_per_hour: DEFAULT_MAX_NEW_PLAYERS_PER_HOUR,
         }
     }
 }

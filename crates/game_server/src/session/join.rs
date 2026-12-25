@@ -24,7 +24,7 @@ mod limits;
 mod steps;
 
 use crate::appearance::PlayerLooks;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use bevy::ecs::system::SystemParam;
@@ -46,7 +46,8 @@ use crate::streaming::StreamingLimits;
 use crate::world::{ChunkSaves, SpawnPoint, WorldDatabase, WorldLimits, WorldPlayerLoads};
 
 pub use limits::{
-    DEFAULT_PLAYER_LOAD_TIMEOUT_MS, JoinLimits, PLAYER_LOAD_TIMEOUT_MS_RANGE, ticks_of_ms,
+    DEFAULT_MAX_NEW_PLAYERS_PER_HOUR, DEFAULT_PLAYER_LOAD_TIMEOUT_MS, JoinLimits,
+    MAX_NEW_PLAYERS_PER_HOUR_RANGE, PLAYER_LOAD_TIMEOUT_MS_RANGE, ticks_of_ms,
 };
 
 #[cfg(test)]
@@ -67,6 +68,8 @@ pub enum JoinRefusal {
     Corrupt,
     /// The world database stopped.
     DatabaseClosed,
+    /// `max_new_players_per_hour` players were created this hour: no new one for now.
+    TooManyNewPlayers,
     /// Every `PlayerId` was given (or the allocator is missing): no new player.
     NoPlayerIds,
     /// The player logged in `u32::MAX` times: its session cannot move on.
@@ -92,6 +95,7 @@ impl JoinRefusal {
             }
             Self::Timeout => RefusalReason::PlayerLoadTimeout,
             Self::Corrupt
+            | Self::TooManyNewPlayers
             | Self::NoPlayerIds
             | Self::LastSession
             | Self::PlayerOfAnotherIdentity => RefusalReason::PlayerUnavailable,
@@ -108,6 +112,7 @@ impl fmt::Display for JoinRefusal {
             Self::Timeout => "the player's load took too long",
             Self::Corrupt => "the player's saved rows cannot be read",
             Self::DatabaseClosed => "the world database stopped",
+            Self::TooManyNewPlayers => "too many new players this hour (max_new_players_per_hour)",
             Self::NoPlayerIds => "no player id left for a new player",
             Self::LastSession => "the player's sessions are used up",
             Self::NoPlayerLoads => "the server has no player loads",
@@ -124,8 +129,15 @@ pub struct Sessions {
     online: BTreeMap<PlayerId, Entity>,
     /// Identities joining, with their link.
     joining: BTreeMap<IdentityKey, Entity>,
-    /// Identities resolved this run (created or loaded), with their player.
+    /// Identities of the players online or whose saves are not all confirmed, with their player
+    /// (without a world database, which holds the others, every identity of the run).
     known: BTreeMap<IdentityKey, PlayerId>,
+    /// The other way round: whose each of these players is.
+    identities: BTreeMap<PlayerId, IdentityKey>,
+    /// Players that left, known until their saves are confirmed ([`forget_players_that_left`]).
+    leaving: BTreeSet<PlayerId>,
+    /// Players created in the current hour (`max_new_players_per_hour`).
+    created: CreatedPlayers,
     /// Ids of a run without a world database (tests): nothing is saved.
     memory_ids: PlayerIds,
     /// Logins refused, by reason.
@@ -149,7 +161,20 @@ impl Sessions {
     /// without a join).
     #[cfg(test)]
     pub(crate) fn mark_known(&mut self, identity: IdentityKey, player: PlayerId) {
+        self.know(identity, player);
+    }
+
+    /// Records that `identity` is `player`.
+    fn know(&mut self, identity: IdentityKey, player: PlayerId) {
+        self.identities.insert(player, identity.clone());
         self.known.insert(identity, player);
+    }
+
+    /// Whether this run knows `player` under another identity than `identity`.
+    fn is_of_another(&self, player: PlayerId, identity: &IdentityKey) -> bool {
+        self.identities
+            .get(&player)
+            .is_some_and(|known| known != identity)
     }
 
     /// The player entity of `player`, if online.
@@ -167,7 +192,7 @@ impl Sessions {
         self.joining.len()
     }
 
-    /// The player `identity` resolved to this run, if it did.
+    /// The player of `identity`, if it is online or left with saves still unconfirmed.
     pub fn player_of(&self, identity: &IdentityKey) -> Option<PlayerId> {
         self.known.get(identity).copied()
     }
@@ -210,6 +235,32 @@ impl Sessions {
         }
     }
 }
+
+/// Players created this hour: a window of `max_new_players_per_hour`, on the server's ticks.
+#[derive(Clone, Copy, Debug, Default)]
+struct CreatedPlayers {
+    since: Tick,
+    count: u32,
+}
+
+impl CreatedPlayers {
+    /// Whether one more player may be created at `now`, which it counts.
+    fn take(&mut self, now: Tick, max: u32) -> bool {
+        if now.0.wrapping_sub(self.since.0) >= ticks_of_ms(HOUR_MS) {
+            *self = Self {
+                since: now,
+                count: 0,
+            };
+        }
+        if self.count >= max {
+            return false;
+        }
+        self.count += 1;
+        true
+    }
+}
+
+const HOUR_MS: u32 = 3_600_000;
 
 /// On a link whose join waits (for its player's confirmations, a room in the load queue or
 /// the load's answer).
@@ -380,7 +431,8 @@ pub(crate) fn forget_join(
     }
 }
 
-/// A player despawned (its client left): its session ends.
+/// A player despawned (its client left): its session ends. It stays known until its saves are
+/// confirmed ([`forget_players_that_left`]).
 pub(crate) fn end_session(
     trigger: On<'_, '_, Remove<SessionPlayer>>,
     players: Query<'_, '_, &SessionPlayer>,
@@ -391,5 +443,40 @@ pub(crate) fn end_session(
     };
     if sessions.online.get(&session.player) == Some(&trigger.entity) {
         sessions.online.remove(&session.player);
+        sessions.leaving.insert(session.player);
     }
+}
+
+/// Every tick: forgets the players that left once the world database holds all of them, so that
+/// what a run remembers follows the players present, not every identity that ever came. A player
+/// that comes back is then loaded like any other; a load started before its last row was
+/// confirmed is thrown away (`ChunkSaves::player_changed_since`). Without a world database
+/// nothing else knows them: they stay.
+pub(crate) fn forget_players_that_left(
+    mut sessions: ResMut<'_, Sessions>,
+    saves: Res<'_, ChunkSaves>,
+    loads: Option<Res<'_, WorldPlayerLoads>>,
+) {
+    if loads.is_none() || sessions.leaving.is_empty() {
+        return;
+    }
+    let Sessions {
+        online,
+        known,
+        identities,
+        leaving,
+        ..
+    } = &mut *sessions;
+    leaving.retain(|player| {
+        if online.contains_key(player) {
+            return false;
+        }
+        if saves.is_player_unconfirmed(*player) {
+            return true;
+        }
+        if let Some(identity) = identities.remove(player) {
+            known.remove(&identity);
+        }
+        false
+    });
 }

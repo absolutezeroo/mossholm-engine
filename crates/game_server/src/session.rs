@@ -22,8 +22,8 @@ pub use ids::PlayerIds;
 pub(crate) use join::Joining;
 pub use join::ticks_of_ms;
 pub use join::{
-    DEFAULT_PLAYER_LOAD_TIMEOUT_MS, JoinLimits, JoinRefusal, PLAYER_LOAD_TIMEOUT_MS_RANGE,
-    SessionPlayer, Sessions,
+    DEFAULT_MAX_NEW_PLAYERS_PER_HOUR, DEFAULT_PLAYER_LOAD_TIMEOUT_MS, JoinLimits, JoinRefusal,
+    MAX_NEW_PLAYERS_PER_HOUR_RANGE, PLAYER_LOAD_TIMEOUT_MS_RANGE, SessionPlayer, Sessions,
 };
 pub(crate) use placement::place_players;
 pub use placement::{DEFAULT_MAX_RISE_BLOCKS, MAX_RISE_BLOCKS_RANGE, Placing};
@@ -61,11 +61,12 @@ pub(crate) fn plugin(app: &mut App) {
             )
                 .chain()
                 .in_set(ServerSet::Join)
-                .before(join::advance_joins),
+                .before(join::forget_players_that_left),
         )
         .add_systems(
             Update,
-            join::advance_joins
+            (join::forget_players_that_left, join::advance_joins)
+                .chain()
                 .in_set(ServerSet::Join)
                 // A chunk acquired this tick (stage `Arrive`) is in the world for its joins.
                 .run_if(crate::shutdown::running),

@@ -424,6 +424,10 @@
     // database (and for its earlier saves to be confirmed). Past it the login is
     // refused, never turned into a new player at the spawn point. Range: 100 to 120000.
     player_load_timeout_ms: 10000,
+    // New players the world takes per hour, all together: each is kept in its
+    // database for good. Past it a login that would create one is refused; the
+    // players the world knows always come back. Range: 1 to 1000000.
+    max_new_players_per_hour: 2000,
     // Blocks a returning player may be lifted when blocks were placed where it was
     // saved; past it (or saved outside the world) it goes to the spawn point.
     // Range: 0 to 64.

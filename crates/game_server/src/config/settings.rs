@@ -79,10 +79,10 @@ use crate::player_interest::{
 };
 use crate::roles::DEFAULT_MAX_FLY_SPEED;
 use crate::session::{
-    DEFAULT_MAX_RISE_BLOCKS, DEFAULT_PLAYER_LOAD_TIMEOUT_MS, DEFAULT_PRE_GAME_TIMEOUT_MS,
-    DEFAULT_PRE_GAME_VIOLATION_LIMIT, DEFAULT_SAVE_INTERVAL_TICKS, MAX_RISE_BLOCKS_RANGE,
-    PLAYER_LOAD_TIMEOUT_MS_RANGE, PRE_GAME_TIMEOUT_MS_RANGE, PRE_GAME_VIOLATION_LIMIT_RANGE,
-    SAVE_INTERVAL_TICKS_RANGE,
+    DEFAULT_MAX_NEW_PLAYERS_PER_HOUR, DEFAULT_MAX_RISE_BLOCKS, DEFAULT_PLAYER_LOAD_TIMEOUT_MS,
+    DEFAULT_PRE_GAME_TIMEOUT_MS, DEFAULT_PRE_GAME_VIOLATION_LIMIT, DEFAULT_SAVE_INTERVAL_TICKS,
+    MAX_NEW_PLAYERS_PER_HOUR_RANGE, MAX_RISE_BLOCKS_RANGE, PLAYER_LOAD_TIMEOUT_MS_RANGE,
+    PRE_GAME_TIMEOUT_MS_RANGE, PRE_GAME_VIOLATION_LIMIT_RANGE, SAVE_INTERVAL_TICKS_RANGE,
 };
 use crate::shutdown::{
     DEFAULT_SHUTDOWN_CLOSE_RESERVE_MS, DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS,
@@ -1132,6 +1132,16 @@ server_settings! {
                  refused, never turned into a new player at the spawn point. Range: {} to {}.",
                 PLAYER_LOAD_TIMEOUT_MS_RANGE.start(),
                 PLAYER_LOAD_TIMEOUT_MS_RANGE.end()
+            );
+        /// Players created per hour for identities the world never saw (`session/join.rs`).
+        max_new_players_per_hour: u32 = DEFAULT_MAX_NEW_PLAYERS_PER_HOUR,
+            range(MAX_NEW_PLAYERS_PER_HOUR_RANGE),
+            format!(
+                "New players the world takes per hour, all together: each is kept in its\n\
+                 database for good. Past it a login that would create one is refused; the\n\
+                 players the world knows always come back. Range: {} to {}.",
+                MAX_NEW_PLAYERS_PER_HOUR_RANGE.start(),
+                MAX_NEW_PLAYERS_PER_HOUR_RANGE.end()
             );
         /// Blocks a returning player found inside blocks may be lifted (`session/placement.rs`).
         player_max_rise_blocks: u32 = DEFAULT_MAX_RISE_BLOCKS, range(MAX_RISE_BLOCKS_RANGE),
