@@ -111,16 +111,86 @@ fn a_reopened_world_keeps_its_block_ids_whatever_the_content() {
     closer.close().unwrap();
 }
 
-/// Whether a chunk generated in `world` has its interior judged, as both binaries set it up.
-fn judges_generated(world: &LoadedWorld) -> bool {
+/// Whether a chunk generated in `world` has its interior judged, and whether its fluid is looked at,
+/// as both binaries set it up.
+fn distrusts(world: &LoadedWorld) -> (bool, bool) {
     let mut app = App::new();
     let blocks = crate::world::SavedBlocks::of(std::sync::Arc::new(world.registry.clone()));
     app.insert_resource(crate::world::WorldBlocks(blocks));
     crate::follow_content_change(&mut app, &world.report);
-    app.world()
-        .resource::<crate::world::WorldBlocks>()
-        .0
-        .judges_generated()
+    let blocks = &app.world().resource::<crate::world::WorldBlocks>().0;
+    (blocks.judges_generated(), blocks.distrusts_fluid())
+}
+
+fn judges_generated(world: &LoadedWorld) -> bool {
+    distrusts(world).0
+}
+
+/// Opens the world with the shipped packs, their fluids thinning by `more` than shipped, and says
+/// what it distrusts of what it generates.
+fn distrusted_with(worlds: &TempDir, content: &BlockRegistry, more: u8) -> (bool, bool) {
+    let config = worlds_config(&worlds.0);
+    let (pack_registry, mut pack) = shipped_content();
+    for rule in pack.rules.fluids.values_mut() {
+        rule.spread.drop_off += more;
+    }
+    let opened = open_world(&config, &pack_registry, &pack).unwrap();
+    let OpenedStore { world, closer } = open_world_database(&config, opened, content).unwrap();
+    let found = distrusts(&world);
+    drop(world);
+    closer.close().unwrap();
+    found
+}
+
+/// Failed before (audit MONDE-01), both ways: a block added made the world look at all the sea it
+/// generates, for good; a changed `drop_off` left it trusting ramps that no longer rest.
+#[test]
+fn only_what_the_land_rests_on_makes_its_fluid_distrusted() {
+    let worlds = TempDir::new("world-db", "fluid-rest");
+    let core = content(&[], &[]);
+    let added = content(&[], &["aaa.ron"]);
+    for (blocks, more, found) in [
+        (&core, 0, (false, false)),
+        (&core, 1, (false, true)),
+        (&core, 0, (false, false)),
+        (&added, 0, (true, false)),
+        (&added, 1, (true, true)),
+    ] {
+        assert_eq!(distrusted_with(&worlds, blocks, more), found);
+    }
+}
+
+/// A world made before the fingerprint was kept: known from its next opening with the content it was
+/// made with, distrusted as before otherwise.
+#[test]
+fn a_world_too_old_to_know_what_its_fluid_rests_on_learns_it_if_it_can() {
+    let core = content(&[], &[]);
+    let added = content(&[], &["aaa.ron"]);
+    let old = |name| {
+        let worlds = TempDir::new("world-db", name);
+        let OpenedStore { mut world, closer } = open(&worlds, &core);
+        let forgotten = Request::Rewrite(Rewrite {
+            meta: vec![MetaChange {
+                key: MetaKey::FluidRestHash,
+                value: None,
+            }],
+            ..Rewrite::default()
+        });
+        world.database.0.call_blocking(forgotten).unwrap();
+        drop(world);
+        closer.close().unwrap();
+        worlds
+    };
+    let same = old("fluid-learnt");
+    assert_eq!(distrusted_with(&same, &core, 0), (false, false));
+    assert_eq!(distrusted_with(&same, &added, 0), (true, false), "learnt");
+    // The packs' fluids changed since, its blocks did not.
+    let spread = old("fluid-spread");
+    assert_eq!(distrusted_with(&spread, &core, 1), (false, true));
+    assert_eq!(distrusted_with(&spread, &core, 0), (false, false));
+    let changed = old("fluid-unknown");
+    assert_eq!(distrusted_with(&changed, &added, 0), (true, true));
+    assert_eq!(distrusted_with(&changed, &added, 0), (true, true));
 }
 
 /// Failed before (audit A45): only the opening that found the change judged what the generator

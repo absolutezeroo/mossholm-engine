@@ -13,24 +13,21 @@
 //! ([`spawn_is_readable`]). Start-up only: blocking calls before the app runs (INV-09).
 
 use std::collections::BTreeSet;
-use std::fs;
 use std::path::{Path, PathBuf};
 
 use bevy::log::{info, warn};
 use game_content::ConsentToken;
 use game_persistence::{
-    Backup, BackupError, ChunkKey, DbError, HOW_TO_RESTORE, MetaChange, MetaKey, Request, Rewrite,
-    WorldProbe, peek_meta,
+    BackupError, ChunkKey, DbError, HOW_TO_RESTORE, MetaChange, MetaKey, Request, Rewrite,
+    peek_meta,
 };
 use game_voxel::ChunkPos;
 use serde::{Deserialize, Serialize};
 
 use super::acquire::UnreadableChunk;
 use super::database::{DATABASE_FILE, LoadedWorld};
-use super::folder::WORLD_FILE;
-use super::missing_content::{BACKUP_MANIFEST, BACKUPS_DIR, folder_id, free_name, manifest, stamp};
+use super::missing_content::{BACKUPS_DIR, back_up_open_world, folder_id};
 use super::spawn::unreadable_text;
-use super::utc_now;
 
 #[cfg(test)]
 mod tests;
@@ -166,7 +163,17 @@ pub(crate) fn repair_spawn(
         }
         Some(_) => {}
     }
-    let backup = back_up(world, &record.unreadable)?;
+    let rows = record
+        .unreadable
+        .iter()
+        .map(|pos| format!("({}, {}, {})", pos.x, pos.y, pos.z))
+        .collect();
+    let backup = back_up_open_world(
+        world,
+        BACKUP_KIND,
+        "unreadable spawn chunks generated again",
+        ("chunks", rows),
+    )?;
     let forgotten = record
         .unreadable
         .iter()
@@ -239,39 +246,6 @@ fn write(
         Ok(_) => Ok(()),
         Err(source) => Err(at_database(&world.dir, source)),
     }
-}
-
-/// The world's verified backup, taken while its own database is open: nothing is written to it
-/// yet (the app does not run), and the backup refuses a world that changed meanwhile.
-fn back_up(world: &LoadedWorld, chunks: &BTreeSet<ChunkPos>) -> Result<Backup, SpawnRepairError> {
-    let path = world.dir.join(DATABASE_FILE);
-    let world_file = world.dir.join(WORLD_FILE);
-    let world_ron = fs::read(&world_file).map_err(|source| BackupError::Io {
-        path: world_file,
-        source,
-    })?;
-    let backups = world.dir.join(BACKUPS_DIR);
-    let name = free_name(&backups, &format!("{}-{BACKUP_KIND}", stamp(&utc_now())));
-    let opened = WorldProbe::open(&path).map_err(|source| at_database(&world.dir, source))?;
-    // The database is open in this process: it is there, with its tables.
-    let Some(mut probe) = opened else {
-        return Err(at_database(&world.dir, DbError::Closed));
-    };
-    let backup = probe.back_up(&backups, &name, |counts| {
-        let rows = chunks
-            .iter()
-            .map(|pos| format!("({}, {}, {})", pos.x, pos.y, pos.z));
-        let text = manifest(
-            "unreadable spawn chunks generated again",
-            ("chunks", rows),
-            counts,
-        );
-        vec![
-            (WORLD_FILE.to_owned(), world_ron),
-            (BACKUP_MANIFEST.to_owned(), text.into_bytes()),
-        ]
-    })?;
-    Ok(backup)
 }
 
 fn at_database(dir: &Path, source: DbError) -> SpawnRepairError {

@@ -37,6 +37,11 @@ impl FirstSaves {
         self.explored.contains(&pos)
     }
 
+    /// How many chunks wait for their first save.
+    pub(super) fn waiting(&self) -> usize {
+        self.explored.len()
+    }
+
     /// `pos` is on disk (read back from the database): no first save. Its place in the unload
     /// class, if any, is freed when the scheduler meets it.
     pub(super) fn saved(&mut self, pos: ChunkPos) {

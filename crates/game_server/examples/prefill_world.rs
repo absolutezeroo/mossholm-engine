@@ -93,6 +93,8 @@ fn main() -> anyhow::Result<()> {
     let (content, worldgen) = game_server::load_content(&config.content_dir.value, &packs)?;
     let opened = game_server::open_world(&config, &content, &worldgen)?;
     let mut store = game_server::open_world_database(&config, opened, &content)?;
+    // Never writes a seam into a world nobody agreed to give one.
+    game_server::new_land::accept_new_land(&mut store.world, None)?;
     let world = &store.world;
     let generator = world
         .generator()

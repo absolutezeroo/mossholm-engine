@@ -53,7 +53,7 @@ use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision};
 use super::{ChunkMessages, CurrentBytes, StaleChunks, WorldClock, WorldDatabase, WorldLimits};
 use crate::edit::TimedRows;
 use crate::schedule::ServerSet;
-use crate::shutdown::{FinalSave, Stopping};
+use crate::shutdown::{FinalSave, SavingExplored, Stopping};
 
 mod batch;
 mod clock;
@@ -253,6 +253,11 @@ impl ChunkSaves {
         self.first_saves.needs(pos)
     }
 
+    /// Explored chunks that wait for their first save.
+    pub(crate) fn explored_waiting(&self) -> usize {
+        self.first_saves.waiting()
+    }
+
     /// Explored chunks unloaded without their first save because `max_unload_waits` chunks
     /// were already held for theirs (generated again identical when needed; a sign the saves
     /// fall behind the players' moves).
@@ -310,7 +315,8 @@ impl ChunkSaves {
 /// Sends the tick's chunk saves, in `PostUpdate`, after every edit of the tick: the changed
 /// chunks they hold are encoded here if no client needed them before. Also in
 /// [`FinalSave`], which runs until its batch is queued; while the server stops, the scheduler
-/// gives no first saves. Without a world database (tests), nothing is kept.
+/// gives no first saves until the world's own changes are in
+/// ([`SavingExplored`]). Without a world database (tests), nothing is kept.
 pub(crate) fn commit_chunk_saves(
     mut saves: ResMut<'_, ChunkSaves>,
     database: Option<ResMut<'_, WorldDatabase>>,
@@ -321,9 +327,13 @@ pub(crate) fn commit_chunk_saves(
     tick: Res<'_, Tick>,
     clock: Option<Res<'_, WorldClock>>,
     stopping: Option<Res<'_, Stopping>>,
+    exploring: Option<Res<'_, SavingExplored>>,
 ) {
     let clock = clock.map(|clock| *clock);
-    let schedule = SaveSchedule::of(&limits, *tick, clock, stopping.is_some());
+    let mut schedule = SaveSchedule::of(&limits, *tick, clock, stopping.is_some());
+    if exploring.is_some() {
+        schedule.budget = limits.checkpoints_per_tick();
+    }
     match database {
         Some(mut database) => {
             let bytes = CurrentBytes::new(&mut messages, &mut stale, &world);

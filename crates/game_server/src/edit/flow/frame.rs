@@ -95,7 +95,7 @@ pub struct FlowUpdates {
     writes: VecDeque<(BlockPos, BlockId)>,
     /// Changes the fluid some cells off is to be told of.
     far: VecDeque<BlockPos>,
-    /// Whether chunks as generated are looked at too: the content changed since they were.
+    /// Whether chunks as generated are looked at too: what they were laid by changed since.
     pub(crate) distrusts_generated: bool,
     /// Cells read where two chunks meet, a judged one counting for several.
     pub border_cells: u64,
@@ -135,8 +135,8 @@ impl FlowUpdates {
     /// `chunk` entered the world: the turns its own cells are owed (`owed`, from
     /// [`FlowRules::scan`]) come at once, and it is to meet the chunks around it where fluid is
     /// and one of the two was changed since it was generated (`revision`, a loaded chunk's):
-    /// nothing generated flows, so sailing over a sea costs nothing. In a world whose content
-    /// changed since it was made, all fluid is, what was changed first ([`Meeting`]): within its
+    /// nothing generated flows, so sailing over a sea costs nothing. In a world whose generated
+    /// fluid is distrusted, all fluid is, what was changed first ([`Meeting`]): within its
     /// budget of borders a tick, a sea takes a while, and at most `most` such borders wait
     /// ([`Schedule::integrated`]).
     pub(crate) fn integrated(

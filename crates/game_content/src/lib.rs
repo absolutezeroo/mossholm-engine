@@ -158,8 +158,8 @@ pub use worldgen::{
     SeaSettings, ShapeChange, ShapeName, ShapeOperation, ShapeRanges, ShapeSettings, ShapeSlot,
     Slots, Span, SplinePoint, SurfaceRule, Warp, WorldgenFragment, WorldgenSettings, cave_floor,
     column_reach, course_heads, cover_offsets, decode_program, decode_program_turned,
-    decoded_library, encode_program, fragment_file, grow_program, load_worldgen, merge_worldgen,
-    parse_worldgen, program_bounds, stem_states, surface_order, validate_worldgen,
+    decoded_library, encode_program, fluid_rest_hash, fragment_file, grow_program, load_worldgen,
+    merge_worldgen, parse_worldgen, program_bounds, stem_states, surface_order, validate_worldgen,
 };
 
 use game_voxel::RegistryError;

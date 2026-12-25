@@ -744,3 +744,38 @@ fn only_an_edited_chunk_is_searched_for_what_waits() {
     assert!(bare(whole(0)).is_empty(), "as it was generated");
     assert!(!bare(whole(1)).is_empty(), "its edges");
 }
+
+/// ADR 0047, amendment of 2026-12-25: what the generator laid is at rest, unless what it was laid by
+/// changed; its own cells are then looked at, not only its borders.
+#[test]
+fn the_fluid_of_a_generated_chunk_is_looked_at_only_when_distrusted() {
+    let packs = game_content::test_support::shipped();
+    let water = id(&packs.registry, "mossholm_survival:water");
+    let rules =
+        crate::edit::FlowRules::new(&packs.rules.fluids, &packs.rules.floodable, &packs.registry);
+    let rules = ContentRules {
+        flow: Arc::new(rules),
+        ..ContentRules::default()
+    };
+    let known = SavedBlocks::of(Arc::new(packs.registry)).with_rules(Arc::new(rules));
+    // A source in the air.
+    let source = LocalPos::new(8, 8, 8).unwrap();
+    let mut fluids = ChunkStorage::default();
+    fluids.set(source, water);
+    let cells = ChunkCells {
+        blocks: ChunkStorage::default(),
+        parts: None,
+        fluids: Some(fluids),
+    };
+    let flow = |blocks: &SavedBlocks| {
+        let pos = ChunkPos::new(0, 0, 0);
+        let origin = super::saved_blocks::ChunkOrigin::Generated;
+        blocks.owes(pos, &cells, origin, Default::default()).flow
+    };
+    assert!(flow(&known).is_empty());
+    assert_eq!(flow(&known.clone().distrusting_fluid(true)), [source]);
+    assert!(
+        flow(&known.judging_generated(true)).is_empty(),
+        "other blocks changed: its supports are judged, its fluid is not"
+    );
+}

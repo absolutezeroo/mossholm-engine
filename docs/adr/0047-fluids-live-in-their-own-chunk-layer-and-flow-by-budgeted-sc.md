@@ -155,9 +155,9 @@ The interaction table writes their mixing results once flow exists. Lava's damag
 - **Damage is not healed.** A ramp or a fall a player disturbs flows like any other fluid; a course is not refilled from upstream, and never runs dry either, since each of its cells is a source.
 - **A course may hold another fluid than the sea** (`courses.fluid`, 2026-12-24, step M4), or none. It then ends against a bank one column before the sea, so that nothing generated has a reaction owed.
 
-### Which worlds distrust the fluid they generated (amendment of 2026-12-25, audit MONDE-01; Proposed, not built)
+### Which worlds distrust the fluid they generated (amendment of 2026-12-25, audit MONDE-01; Accepted by the owner and built the same day)
 
-**Today.** A world distrusts its generated fluid when the hash of its block registry differs from the one it was made with (`creation_content_hash`). It is the test ADR 0038 needs for supports, reused as it is for fluids, and it is wrong for them both ways:
+**Before.** A world distrusted its generated fluid when the hash of its block registry differs from the one it was made with (`creation_content_hash`). It is the test ADR 0038 needs for supports, reused as it is for fluids, and it is wrong for them both ways:
 
 - *It says yes too often.* Any block a pack or the game adds changes the hash, for good. Every wet border of two generated chunks is then queued at each load, for a sea nothing has set in motion.
 - *It misses what does set fluid in motion.* The hash covers the registry, which clients also hold: shapes, `holds_fluid`, how a body swims. `spread`, `reactions` and `floodable` are the server's own data and are not in it. A pack that only lowers `drop_off` leaves the world trusting land whose ramps no longer rest.
@@ -179,9 +179,13 @@ The interaction table writes their mixing results once flow exists. Lava's damag
 - The world distrusts its generated fluid, interiors and borders, when the fingerprint of the day differs. Supports keep ADR 0038's test: they cost a lookup a block, no queue.
 - A world without the key records it at its next opening if its content is still the one it was made with; otherwise it goes on as today.
 
-**Cost.** One and a half to two days. The one flag that `judging_generated` sets becomes two, supports and fluids; the generator must give the names it resolved, features and caves included, which no function does today. Tests: a block added changes nothing; a changed `drop_off`, `reactions`, `floodable` and shape of a generated block each bring the distrust; a world without the key.
+**As built.** `game_content::fluid_rest_hash` hashes it; `world_meta` keeps it as `fluid_rest_hash`.
 
-**When.** Not before the load tests: today's bounds hold for the players expected before 100. The missed `spread` changes matter once packs other than the game's are played with; until then, a change of the game's own fluids is known to whoever makes it.
+- *The names* are every word of the frozen texts that is a block type's name, not a list the generator gives: no place of the settings can be forgotten, and one name too many (a comment's) costs a check that finds nothing.
+- *The states* are told by their properties, not by their ids or their block's name of the day: a renamed block changes nothing.
+- *Two flags* where there was one: `SavedBlocks::judging_generated` (supports, ADR 0038's test) and `SavedBlocks::distrusting_fluid`. The second also makes a generated chunk's own fluid cells be looked at, off the tick, as a saved chunk's are; before, only its borders were.
+- *What a world learns* is hashed with the spread recorded in its `world.ron`, by which its generator lays fluid, not with the packs' of the day. For a world made before the fingerprint, reactions, `floodable` and `slope_search` changed before it was learnt cannot be told.
+- *A land of two generators* (ADR 0020, amendment of 2026-12-25) is distrusted whatever its fingerprint.
 
 **Accepted risk.** A change of the flow's own code is seen by neither test: it asks for a `GENERATOR_VERSION` bump when generated fluid no longer rests (`no_generated_fluid_can_flow`).
 

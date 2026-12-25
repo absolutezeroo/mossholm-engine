@@ -43,6 +43,14 @@ pub enum MetaKey {
     /// blocks still follow the rules they were generated for. Absent in the worlds made before
     /// 2026-12-23.
     CreationContentHash,
+    /// What a flow read of the blocks the land is made of when the world was made
+    /// (`game_content::fluid_rest_hash`, ADR 0047), never changed after. Absent in the worlds made
+    /// before 2026-12-25, until one opens with the content it was made with.
+    FluidRestHash,
+    /// The version of the generator's code, in decimal, that makes the land nobody went to: written
+    /// when a person agrees to another than the one that made the world (ADR 0020, amendment of
+    /// 2026-12-25). Absent: that one, of its `world.ron`.
+    LandVersion,
 }
 
 impl MetaKey {
@@ -56,6 +64,8 @@ impl MetaKey {
             Self::WorldClock => "world_clock",
             Self::ChunkRepairs => "chunk_repairs",
             Self::CreationContentHash => "creation_content_hash",
+            Self::FluidRestHash => "fluid_rest_hash",
+            Self::LandVersion => "land_version",
         }
     }
 }

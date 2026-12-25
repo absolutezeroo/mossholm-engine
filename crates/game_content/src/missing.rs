@@ -26,6 +26,9 @@ const TOKEN_DOMAIN: &[u8] = b"mossholm missing content v1\0";
 /// The same for a set of chunks: a token given for one kind of consent is never one of the other.
 const CHUNKS_TOKEN_DOMAIN: &[u8] = b"mossholm unreadable chunks v1\0";
 
+/// The same for the token of a new version of the generator.
+const LAND_TOKEN_DOMAIN: &[u8] = b"mossholm new land v1\0";
+
 /// One missing row of the table: its id and its stored key.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
 pub struct MissingBlock {
@@ -173,7 +176,8 @@ impl MissingContent {
 }
 
 /// The token a person gives to consent to a removal ([`MissingContent::token`]) or to the
-/// repair of unreadable chunks ([`ConsentToken::for_chunks`]): lowercase hexadecimal,
+/// repair of unreadable chunks ([`ConsentToken::for_chunks`]), or to land made by another version of
+/// the generator ([`ConsentToken::for_new_land`]): lowercase hexadecimal,
 /// [`TOKEN_LEN`] digits.
 #[derive(Clone, PartialEq, Eq, Hash, Debug)]
 pub struct ConsentToken(String);
@@ -207,6 +211,18 @@ impl ConsentToken {
                 hasher.update(&axis.to_le_bytes());
             }
         }
+        Self::of(&hasher)
+    }
+
+    /// The token that consents to going on, in the world whose folder id is `world`, with the land of
+    /// the generator's version `to` where nobody went under its version `from`.
+    #[must_use]
+    pub fn for_new_land(world: &str, from: u32, to: u32) -> Self {
+        let mut hasher = blake3::Hasher::new();
+        hasher.update(LAND_TOKEN_DOMAIN);
+        hash_text(&mut hasher, world);
+        hasher.update(&from.to_le_bytes());
+        hasher.update(&to.to_le_bytes());
         Self::of(&hasher)
     }
 

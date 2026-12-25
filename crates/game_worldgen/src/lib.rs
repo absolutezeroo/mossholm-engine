@@ -55,9 +55,9 @@ use sea::{Beside, Fluid, Sea, Seal};
 
 /// Version of the generator's **code** (passes, noise library, splines, hashing): what the
 /// settings of `worldgen.ron` (and their own `version`) cannot say. A world records the
-/// version it was created with (`world.ron`, ADR 0020 step C2) and a build refuses to open a
-/// world whose version is not in [`SUPPORTED_GENERATOR_VERSIONS`], so unmodified terrain never
-/// silently changes next to saved terrain.
+/// version it was created with (`world.ron`, ADR 0020 step C2), and one whose version is not in
+/// [`SUPPORTED_GENERATOR_VERSIONS`] opens only once a person agreed to a seam (ADR 0020, amendment
+/// of 2026-12-25): unmodified terrain never silently changes next to saved terrain.
 ///
 /// Bump it with any intended change of generated chunks for the same seed and settings (the
 /// goldens of `tests/generate.rs` move, and their test

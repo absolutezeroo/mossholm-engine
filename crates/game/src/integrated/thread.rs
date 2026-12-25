@@ -9,9 +9,10 @@ use bevy::log::{error, info};
 use bevy::prelude::{App, AppExit, IntoScheduleConfigs as _, Update, default};
 use crossbeam_channel::Sender;
 use game_client::server_metrics::ServerMetricsPublisher;
-use game_content::ConsentToken;
 use game_net::PROTOCOL_ID;
-use game_server::{HostLink, LoadedWorld, OpenedStore, ServerConfig, WorldFolderError};
+use game_server::{
+    HostLink, LoadedWorld, OpenedStore, ServerConfig, StartConsents, WorldFolderError,
+};
 use lightyear::prelude::server::NetcodeConfig;
 use lightyear::prelude::{Link, LinkOf, LinkStart};
 
@@ -147,7 +148,7 @@ fn open_and_run(
         config,
         world,
         world_name,
-        consent.and_then(Consent::to_regenerate),
+        consent.map(Consent::to_start).unwrap_or_default(),
         links,
         lan_ip,
         stop,
@@ -172,14 +173,14 @@ fn run_world(
     config: ServerConfig,
     mut world: LoadedWorld,
     world_name: String,
-    regenerate: Option<&ConsentToken>,
+    consents: StartConsents<'_>,
     links: ThreadLinks,
     lan_ip: Option<IpAddr>,
     stop: &AtomicBool,
     progress: &mut ProgressSender,
     mut metrics: ServerMetricsPublisher,
 ) -> anyhow::Result<()> {
-    let spawn = game_server::generate_world(&config, &mut world, regenerate)?;
+    let spawn = game_server::generate_world(&config, &mut world, consents)?;
     let rules = world.rules();
 
     let mut app = App::new();

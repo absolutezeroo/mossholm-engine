@@ -430,6 +430,15 @@ fn folder_entries(dir: &Path) -> anyhow::Result<Vec<(String, bool)>> {
         .collect()
 }
 
+/// The tokens a person gave for what a world does not do unasked as it starts.
+#[derive(Clone, Copy, Default, Debug)]
+pub struct StartConsents<'a> {
+    /// To generating again its unreadable chunks around the spawn point (`world/spawn_repair.rs`).
+    pub regenerate: Option<&'a ConsentToken>,
+    /// To going on with the land of this build's generator (`world/new_land.rs`).
+    pub new_land: Option<&'a ConsentToken>,
+}
+
 /// Builds the world generator of the opened world (the seed and settings of its `world.ron`,
 /// never the configuration's, and the world's own block ids), places the spawn point and
 /// makes the spawn area ready (see [`ServerWorld::open`]: each chunk loaded from the world
@@ -440,17 +449,24 @@ fn folder_entries(dir: &Path) -> anyhow::Result<Vec<(String, bool)>> {
 ///
 /// Saved chunks of the spawn area that cannot be read stop the start, unless `regenerate` is
 /// the consent token of exactly those chunks: the world is then backed up and they are
-/// generated again (`world/spawn_repair.rs`).
+/// generated again (`world/spawn_repair.rs`). So does a land another version of the generator made,
+/// unless `new_land` is its token (`world/new_land.rs`).
 pub fn generate_world(
     config: &ServerConfig,
     world: &mut LoadedWorld,
-    regenerate: Option<&ConsentToken>,
+    consents: StartConsents<'_>,
 ) -> anyhow::Result<ServerWorld> {
+    let StartConsents {
+        regenerate,
+        new_land,
+    } = consents;
+    crate::world::accept_new_land(world, new_land)?;
     let (seed, radius) = (world.meta.seed, config.spawn_pregen_radius.value);
     let started = Instant::now();
     let (mut generator, mut tiles) = generators(config, world)?;
     let saved = crate::world::SavedBlocks::of(Arc::new(world.registry.clone()))
         .judging_generated(content_changed(&world.report))
+        .distrusting_fluid(fluid_may_flow(&world.report))
         .with_rules(world.content_rules.clone());
     let opened = match ServerWorld::open(generator, radius, &world.loads.0, &saved) {
         Err(SpawnAreaError::Unreadable { chunks }) => {
@@ -473,7 +489,7 @@ pub fn generate_world(
     info!(
         worldgen_version = world.worldgen.version,
         spawn_pregen_radius = radius,
-        worldgen_algorithm = world.meta.worldgen_algorithm,
+        worldgen_algorithm = world.report.land_version,
         chunks = spawn.messages.0.len(),
         elapsed_ms = started.elapsed().as_millis(),
         loaded = spawn.on_disk.len(),
@@ -508,6 +524,13 @@ fn content_changed(report: &crate::world::DatabaseReport) -> bool {
     !report.content_as_made
 }
 
+/// Whether the fluid the generator lays may have something to do (ADR 0047, amendment of
+/// 2026-12-25): it was laid by other rules, or two versions of the generator made the land, and
+/// where they meet neither knew the other.
+fn fluid_may_flow(report: &crate::world::DatabaseReport) -> bool {
+    !report.fluid_as_made || report.land_version != report.made_by
+}
+
 /// The content's rules on the world's ids, which only the server reads: what each chunk that arrives
 /// is judged with, and what the changes of the frames follow. In both binaries, after
 /// [`insert_world_registry`] and [`follow_content_change`] (what that says of the generated chunks is
@@ -519,7 +542,7 @@ pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
     let mut distrusts = false;
     if let Some(mut blocks) = world.get_resource_mut::<crate::world::WorldBlocks>() {
         blocks.0 = blocks.0.clone().with_rules(Arc::clone(&rules));
-        distrusts = blocks.0.judges_generated();
+        distrusts = blocks.0.distrusts_fluid();
     }
     world
         .get_resource_or_init::<crate::edit::BlockUpdates>()
@@ -528,13 +551,18 @@ pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
 
 /// After [`insert_world_registry`], in both binaries: when the world's content changed since
 /// it was made, the chunks generated this run have their interiors judged too (ADR 0038: a pack
-/// may have narrowed a rule the generator's blocks follow).
+/// may have narrowed a rule the generator's blocks follow), and their fluid looked at when what it
+/// rests on changed (ADR 0047).
 pub fn follow_content_change(app: &mut App, report: &crate::world::DatabaseReport) {
     if let Some(mut blocks) = app
         .world_mut()
         .get_resource_mut::<crate::world::WorldBlocks>()
     {
-        blocks.0 = blocks.0.clone().judging_generated(content_changed(report));
+        blocks.0 = blocks
+            .0
+            .clone()
+            .judging_generated(content_changed(report))
+            .distrusting_fluid(fluid_may_flow(report));
     }
 }
 

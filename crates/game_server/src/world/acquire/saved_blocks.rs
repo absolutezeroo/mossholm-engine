@@ -29,6 +29,8 @@ pub enum SavedBlocks {
         /// blocks are no longer the generator's promise alone. Without a defect it costs no
         /// save.
         judge_generated: bool,
+        /// Look at the fluid of a generated chunk too: it may no longer be at rest.
+        distrust_fluid: bool,
         /// What the world's blocks do on their own, for what a chunk is owed.
         rules: Arc<ContentRules>,
         /// The tick of the world's clock its chunks come at.
@@ -45,17 +47,30 @@ impl SavedBlocks {
             registry,
             needs,
             judge_generated: false,
+            distrust_fluid: false,
             rules: Arc::default(),
             now: 0,
         }
     }
 
-    /// Whether the content changed since the world was made ([`Self::judging_generated`]).
+    /// Whether the interiors of generated chunks are judged ([`Self::judging_generated`]).
+    #[cfg(test)]
     pub(crate) fn judges_generated(&self) -> bool {
         matches!(
             self,
             Self::Of {
                 judge_generated: true,
+                ..
+            }
+        )
+    }
+
+    /// Whether the fluid of generated chunks is looked at ([`Self::distrusting_fluid`]).
+    pub(crate) fn distrusts_fluid(&self) -> bool {
+        matches!(
+            self,
+            Self::Of {
+                distrust_fluid: true,
                 ..
             }
         )
@@ -89,6 +104,17 @@ impl SavedBlocks {
         } = &mut self
         {
             *judge_generated = content_changed;
+        }
+        self
+    }
+
+    /// The same, looking at the fluid of generated chunks too when it `may_flow` (ADR 0047): what a
+    /// flow reads of the land's blocks changed since the world was made, or its land comes from two
+    /// versions of the generator, which laid each its own.
+    #[must_use]
+    pub fn distrusting_fluid(mut self, may_flow: bool) -> Self {
+        if let Self::Of { distrust_fluid, .. } = &mut self {
+            *distrust_fluid = may_flow;
         }
         self
     }
@@ -188,8 +214,15 @@ impl SavedBlocks {
         timed: TimedArrival,
     ) -> ChunkOwes {
         let (supports, flow, edited) = match origin {
-            // Nothing generated flows.
-            ChunkOrigin::Generated => (self.scan(cells, true), Vec::new(), false),
+            ChunkOrigin::Generated => {
+                // Nothing generated flows, as long as the blocks are those it was laid by.
+                let flow = if self.distrusts_fluid() {
+                    self.owed_flow(pos, cells)
+                } else {
+                    Vec::new()
+                };
+                (self.scan(cells, true), flow, false)
+            }
             ChunkOrigin::Saved { edited } => (
                 self.owed_checks(cells, edited),
                 self.owed_flow(pos, cells),
@@ -295,7 +328,8 @@ impl SavedBlocks {
     }
 
     /// The fluid cells of a saved chunk that a stop or an unload left with something to do
-    /// ([`FlowRules::scan`](crate::edit::FlowRules); nothing generated flows, so a generated chunk is never asked).
+    /// ([`FlowRules::scan`](crate::edit::FlowRules)); a generated chunk is asked only when its fluid is
+    /// distrusted ([`Self::distrusting_fluid`]).
     pub(crate) fn owed_flow(&self, pos: ChunkPos, cells: &ChunkCells) -> Vec<LocalPos> {
         match self {
             Self::Any => Vec::new(),

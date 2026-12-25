@@ -86,7 +86,7 @@ pub use shutdown::{
     FinalSave, FinalSaveReport, RunOutcome, ShutdownSettings, Stopping, run, running,
 };
 pub use startup::{
-    add_server_plugins, follow_content_change, generate_world, insert_content_rules,
+    StartConsents, add_server_plugins, follow_content_change, generate_world, insert_content_rules,
     insert_default_role_flight, insert_initial_admins, insert_world_rules, installed_packs,
     load_content, load_player_looks, log_packs, log_world, packs_to_load, start_netcode,
 };
@@ -121,6 +121,12 @@ pub mod missing_content {
 /// consent after a verified backup (ADR 0037, amendment of 2026-12-23).
 pub mod spawn_repair {
     pub use crate::world::{DamagedSpawn, SpawnRepairError, damaged_spawn};
+}
+
+/// A world whose land another version of the generator made: refused, then gone on with this build's
+/// where nobody went, with consent after a verified backup (ADR 0020, amendment of 2026-12-25).
+pub mod new_land {
+    pub use crate::world::{NewLand, NewLandError, accept_new_land, new_land};
 }
 
 /// The world store the menus use (step M0-5): the worlds of a worlds folder listed, created

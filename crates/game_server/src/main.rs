@@ -10,7 +10,8 @@
 //! removing a world's missing content (ADR 0037): the server refuses to open such a world
 //! without it and prints the token of exactly the blocks it would remove.
 //! `--regenerate-spawn-chunks=<token>` consents the same way to generating again the chunks
-//! around the spawn point that are saved but cannot be read. In a `load_test` build,
+//! around the spawn point that are saved but cannot be read, and `--accept-new-land=<token>` to going
+//! on with this build's land in a world an older generator made. In a `load_test` build,
 //! `--scatter-players=<count>,<blocks>,<first client id>` first saves that many development
 //! players in a world without any, that far from each other (audit A26).
 
@@ -29,11 +30,12 @@ use lightyear::prelude::server::{NetcodeConfig, ServerUdpIo};
 use lightyear::prelude::{Linked, LocalAddr};
 
 fn main() -> anyhow::Result<()> {
-    // `--remove-missing-content=<token>` and `--regenerate-spawn-chunks=<token>` (ADR 0037) are
-    // actions, never settings: the command line only, bound to the exact missing blocks or
-    // unreadable chunks the token was printed for.
+    // `--remove-missing-content=<token>`, `--regenerate-spawn-chunks=<token>` (ADR 0037) and
+    // `--accept-new-land=<token>` (ADR 0020) are actions, never settings: the command line only,
+    // bound to the exact missing blocks, unreadable chunks or versions the token was printed for.
     let mut consent = None;
     let mut regenerate = None;
+    let mut new_land = None;
     #[cfg(feature = "load_test")]
     let mut scatter = None;
     for argument in std::env::args_os().skip(1) {
@@ -53,9 +55,11 @@ fn main() -> anyhow::Result<()> {
         let (consents, token) = match argument.split_once('=') {
             Some(("--remove-missing-content", token)) => (&mut consent, token),
             Some(("--regenerate-spawn-chunks", token)) => (&mut regenerate, token),
+            Some(("--accept-new-land", token)) => (&mut new_land, token),
             _ => anyhow::bail!(
                 "unknown argument `{argument}` (only --print-config-template, \
-                 --remove-missing-content=<token> and --regenerate-spawn-chunks=<token>)"
+                 --remove-missing-content=<token>, --regenerate-spawn-chunks=<token> and \
+                 --accept-new-land=<token>)"
             ),
         };
         let token = game_content::ConsentToken::parse(token)
@@ -167,7 +171,11 @@ fn main() -> anyhow::Result<()> {
         game_server::scatter_players(&mut world, count, spacing, first_client)?;
         info!(count, spacing, "players saved far from each other");
     }
-    let spawn = game_server::generate_world(&config, &mut world, regenerate.as_ref())?;
+    let consents = game_server::StartConsents {
+        regenerate: regenerate.as_ref(),
+        new_land: new_land.as_ref(),
+    };
+    let spawn = game_server::generate_world(&config, &mut world, consents)?;
     game_server::insert_world_registry(&mut app, world.registry, world.items, &world.bodies)
         .context("building the registry snapshot clients receive")?;
     game_server::follow_content_change(&mut app, &world.report);

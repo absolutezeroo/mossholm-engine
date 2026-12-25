@@ -32,7 +32,7 @@ use bevy::ecs::schedule::ScheduleLabel;
 use bevy::log::{error, info, warn};
 use bevy::prelude::{
     App, AppExit, Commands, Entity, First, IntoScheduleConfigs as _, Query, Res, ResMut, Resource,
-    Update, With, resource_added, resource_exists,
+    Update, With, World, resource_added, resource_exists,
 };
 use game_persistence::{Reply, Request, RequestId, SendError};
 use game_sim::TICK_DURATION;
@@ -84,6 +84,11 @@ impl Default for ShutdownSettings {
 /// Present from the stop request on: the server is saving and closing.
 #[derive(Resource, Debug)]
 pub struct Stopping;
+
+/// Present once the final save is answered: the time left goes to the explored chunks that still
+/// wait for their first save ([`save_explored`]).
+#[derive(Resource, Debug)]
+pub(crate) struct SavingExplored;
 
 /// Run condition of everything that changes the world or lets players in: false while
 /// [`Stopping`].
@@ -316,6 +321,7 @@ pub(crate) fn final_save(app: &mut App, deadline: Instant) -> FinalSaveReport {
                 let saved = result.is_ok() && failed_requests == 0;
                 if saved {
                     info!("world saved");
+                    save_explored(world, deadline);
                 }
                 return FinalSaveReport {
                     saved,
@@ -351,6 +357,60 @@ pub(crate) fn final_save(app: &mut App, deadline: Instant) -> FinalSaveReport {
             };
         }
         std::thread::sleep(POLL);
+    }
+}
+
+/// Until `deadline`, saves the explored chunks that wait for their first save. After the world's own
+/// changes, never before: a chunk nobody edited is made again identical, but for a world that goes on
+/// with the land of another version of the generator one day (ADR 0020). What fails here is told
+/// and loses nothing else.
+fn save_explored(world: &mut World, deadline: Instant) {
+    let waiting = |world: &World| {
+        world.get_resource::<ChunkSaves>().map_or(0, |saves| {
+            // A batch a full queue refused holds chunks no longer counted.
+            saves.explored_waiting() + usize::from(saves.has_unsent())
+        })
+    };
+    let first = waiting(world);
+    if first == 0 {
+        return;
+    }
+    world.insert_resource(SavingExplored);
+    let mut left = first;
+    while left > 0 && Instant::now() < deadline {
+        let _ = world.try_run_schedule(FinalSave);
+        let Some(mut database) = world.get_resource_mut::<WorldDatabase>() else {
+            return;
+        };
+        let mut replies = Vec::new();
+        while let Ok(Some(reply)) = database.0.try_recv() {
+            replies.push(reply);
+        }
+        let idle = database.0.pending() == 0;
+        for reply in replies {
+            if let Err(e) = &reply.result {
+                error!(request = reply.id.0, error = %e, "saving explored chunks: a request failed");
+            }
+            if let Some(mut saves) = world.get_resource_mut::<ChunkSaves>() {
+                saves.on_reply(&reply);
+            }
+        }
+        let now = waiting(world);
+        if idle && now >= left {
+            // Chunks whose bytes would have to be made again: there is no tick to do it in.
+            break;
+        }
+        left = now;
+        std::thread::sleep(POLL);
+    }
+    if left > 0 {
+        warn!(
+            left,
+            of = first,
+            "explored chunks left without their first save"
+        );
+    } else {
+        info!(chunks = first, "explored chunks handed to the database");
     }
 }
 

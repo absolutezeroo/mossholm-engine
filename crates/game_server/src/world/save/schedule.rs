@@ -61,9 +61,9 @@ pub(crate) struct SaveSchedule {
 
 impl SaveSchedule {
     /// The schedule of a tick at `now`, the world's clock at `clock`. No checkpoint while the
-    /// server stops: the journal is enough to recover every edit, a chunk never edited is
-    /// generated again identical, and the final save has seconds only (a full queue would let
-    /// optional checkpoints eat them).
+    /// server stops: the journal is enough to recover every edit, and the final save has seconds
+    /// only (a full queue would let optional checkpoints eat them). What is left of them goes to
+    /// the first saves (`shutdown::SavingExplored`).
     pub(crate) fn of(
         limits: &WorldLimits,
         now: Tick,

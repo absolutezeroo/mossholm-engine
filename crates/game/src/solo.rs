@@ -22,12 +22,13 @@ use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
 use bevy::tasks::{IoTaskPool, Task};
 use game_client::{
-    AppState, DamagedSummary, GameChoice, InstalledGames, MissingSummary, Said, SoloRequest,
-    WorldEntry, WorldList, WorldStatus,
+    AppState, DamagedSummary, GameChoice, InstalledGames, MissingSummary, NewLandSummary, Said,
+    SoloRequest, WorldEntry, WorldList, WorldStatus,
 };
 use game_content::{ConsentToken, PackChoice};
 use game_server::ServerConfig;
 use game_server::missing_content::{ContentStatus, content_status};
+use game_server::new_land::new_land;
 use game_server::spawn_repair::damaged_spawn;
 use game_server::world_store;
 use game_voxel::BlockRegistry;
@@ -133,6 +134,10 @@ fn run_store(world: &mut World) {
                 let consent = ConsentToken::parse(&token)
                     .ok()
                     .map(Consent::RegenerateSpawn);
+                play(world, id, consent);
+            }
+            SoloRequest::PlayWithNewLand { id, token } => {
+                let consent = ConsentToken::parse(&token).ok().map(Consent::AcceptNewLand);
                 play(world, id, consent);
             }
             SoloRequest::Refresh => {
@@ -304,7 +309,7 @@ fn content_of(
 /// What the world in `dir` needs before it opens with `registry`'s blocks (ADR 0037).
 fn needs_of(dir: &Path, registry: &BlockRegistry) -> WorldStatus {
     match content_status(dir, registry) {
-        Ok(ContentStatus::Complete) => spawn_status(dir),
+        Ok(ContentStatus::Complete) => land_status(dir),
         Ok(ContentStatus::Missing { missing, token }) => {
             WorldStatus::MissingContent(MissingSummary {
                 packs: missing
@@ -325,7 +330,19 @@ fn needs_of(dir: &Path, registry: &BlockRegistry) -> WorldStatus {
     }
 }
 
-/// The status of a world whose content is complete: ready, unless its last start stopped at
+/// The status of a world whose content is complete: its land may be another version of the
+/// generator's, to agree to before anything else of it is asked.
+fn land_status(dir: &Path) -> WorldStatus {
+    match new_land(dir) {
+        Ok(None) => spawn_status(dir),
+        Ok(Some(land)) => WorldStatus::NewLand(NewLandSummary {
+            token: land.token.to_string(),
+        }),
+        Err(error) => WorldStatus::Unreadable(format!("{error}").into()),
+    }
+}
+
+/// The status of a world whose content is complete and its land this build's: ready, unless its last start stopped at
 /// chunks around its spawn point it could not read.
 fn spawn_status(dir: &Path) -> WorldStatus {
     match damaged_spawn(dir) {

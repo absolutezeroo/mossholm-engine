@@ -53,7 +53,7 @@ use game_client::{
 };
 use game_content::ConsentToken;
 use game_net::PROTOCOL_ID;
-use game_server::ServerConfig;
+use game_server::{ServerConfig, StartConsents};
 use lightyear::crossbeam::CrossbeamIo;
 use lightyear::netcode::{Key, try_generate_key};
 use lightyear::prelude::Authentication;
@@ -97,21 +97,27 @@ pub enum Consent {
     RemoveMissing(ConsentToken),
     /// Generate again its unreadable chunks around the spawn point.
     RegenerateSpawn(ConsentToken),
+    /// Go on with this build's land where nobody went.
+    AcceptNewLand(ConsentToken),
 }
 
 impl Consent {
     fn to_remove(&self) -> Option<&ConsentToken> {
         match self {
             Self::RemoveMissing(token) => Some(token),
-            Self::RegenerateSpawn(_) => None,
+            Self::RegenerateSpawn(_) | Self::AcceptNewLand(_) => None,
         }
     }
 
-    fn to_regenerate(&self) -> Option<&ConsentToken> {
+    /// What the world's start is given.
+    fn to_start(&self) -> StartConsents<'_> {
+        let mut consents = StartConsents::default();
         match self {
-            Self::RegenerateSpawn(token) => Some(token),
-            Self::RemoveMissing(_) => None,
+            Self::RegenerateSpawn(token) => consents.regenerate = Some(token),
+            Self::AcceptNewLand(token) => consents.new_land = Some(token),
+            Self::RemoveMissing(_) => {}
         }
+        consents
     }
 }
 

@@ -15,6 +15,7 @@ mod features;
 mod fields;
 mod fragments;
 mod programs;
+mod rest;
 mod surface;
 mod validate;
 
@@ -52,6 +53,7 @@ pub use programs::{
     MAX_FORK_DEPTH, MAX_PROGRAM_CELLS, MAX_PROGRAM_LEN, ProgramCell, ProgramError, decode_program,
     decode_program_turned, encode_program, program_bounds,
 };
+pub use rest::fluid_rest_hash;
 pub use surface::{MAX_SURFACE_RULES, SurfaceRule, surface_order};
 pub use validate::validate_worldgen;
 use validate::{check_block, check_ground};

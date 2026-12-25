@@ -81,6 +81,7 @@ pub fn scatter_players(
     if world.player_ids.next() != Some(PlayerId::FIRST) {
         bail!("this world already has players: only a world without any is scattered");
     }
+    super::accept_new_land(world, None)?;
     let generator = world.generator().context("world generator")?;
     let places = places(&generator, count, spacing)?;
     let mut new_players = Vec::with_capacity(count);

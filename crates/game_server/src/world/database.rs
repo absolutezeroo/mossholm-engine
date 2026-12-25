@@ -16,13 +16,14 @@
 #[cfg(test)]
 mod tests;
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use bevy::ecs::message::MessageUpdateSystems;
 use bevy::prelude::*;
 use game_content::{
-    BlockTableError, ContentHash, HowResolved, ItemRegistry, PackBodies, Resolution,
+    BlockTableError, ContentHash, FluidRule, HowResolved, ItemRegistry, PackBodies, Resolution,
     WorldgenSettings,
 };
 use game_persistence::{
@@ -128,6 +129,15 @@ pub struct DatabaseReport {
     /// blocks' rules. `false` for good once the content changed (a chunk nobody visited since is
     /// still to be generated and judged), and for a world too old to tell.
     pub content_as_made: bool,
+    /// What a flow reads of the blocks the land is made of is what it read when the world was made
+    /// (`game_content::fluid_rest_hash`): the fluid the generator lays has nothing to do. For a world
+    /// too old to tell, as [`Self::content_as_made`].
+    pub fluid_as_made: bool,
+    /// The version of the generator that made the world (its `world.ron`).
+    pub made_by: u32,
+    /// The one that makes the land nobody went to: another once a person agreed to it
+    /// ([`super::accept_new_land`]).
+    pub land_version: u32,
     /// When a cheat was first used in this world (`world_meta` `cheats_used`, UTC), if ever
     /// (ADR 0031, step D5-5a2).
     pub cheats_used: Option<String>,
@@ -229,7 +239,8 @@ pub enum WorldDatabaseError {
 ///    ([`game_content::assign_block_ids`]: known names keep their id, new ones are appended,
 ///    missing ones become placeholders), the new rows committed before anything uses them;
 /// 3. the content hash of the resulting registry compared with the stored one and stored, and
-///    with the one the world was made with, stored once;
+///    with the one the world was made with, stored once; the same for what keeps its generated
+///    fluid at rest;
 /// 4. the world marked as started ([`super::STARTED_FILE`]).
 ///
 /// A world started before whose database is gone is refused before anything is made
@@ -299,10 +310,26 @@ pub fn open_world_database(
         &PackBodies::default(),
     );
     let blocks_hash = blocks_hash.to_string();
+    let rest_by = |fluids: &BTreeMap<String, FluidRule>| {
+        let texts = meta.worldgen_fragments.iter().map(|part| &*part.text);
+        game_content::fluid_rest_hash(
+            texts.chain([&*meta.worldgen]),
+            &blocks.registry,
+            fluids,
+            &rules.floodable,
+        )
+    };
+    let fluid_rest = rest_by(&rules.fluids);
+    // What a world learns is what its generator lays fluid by: spreading as when it was made, which
+    // may no longer be the packs' way.
+    let made_rest = || rest_by(&meta.fluids_as_made(rules.fluids.clone()));
     let content_as_made = if content_change == ContentChange::First {
         // Before the other hash: stopped in between, the world is still a new one.
         client
             .set_meta_blocking(MetaKey::CreationContentHash, blocks_hash)
+            .map_err(request)?;
+        client
+            .set_meta_blocking(MetaKey::FluidRestHash, made_rest())
             .map_err(request)?;
         true
     } else {
@@ -311,6 +338,27 @@ pub fn open_world_database(
             .map_err(request)?;
         made_with.as_deref() == Some(blocks_hash.as_str())
     };
+    let rested = client
+        .meta_blocking(MetaKey::FluidRestHash)
+        .map_err(request)?;
+    let fluid_as_made = match rested {
+        Some(rested) => rested == fluid_rest,
+        // Made before the fingerprint was kept: known from now on if its blocks are still the first.
+        None if content_as_made => {
+            let made = made_rest();
+            let as_made = made == fluid_rest;
+            client
+                .set_meta_blocking(MetaKey::FluidRestHash, made)
+                .map_err(request)?;
+            as_made
+        }
+        None => false,
+    };
+    let made_by = meta.worldgen_algorithm;
+    let land_version = client
+        .meta_blocking(MetaKey::LandVersion)
+        .and_then(|text| super::new_land::land_version(text.as_deref(), made_by))
+        .map_err(request)?;
     if content_change != ContentChange::Same {
         client
             .set_meta_blocking(MetaKey::ContentHash, hash_text)
@@ -355,6 +403,9 @@ pub fn open_world_database(
                 content_hash,
                 content: content_change,
                 content_as_made,
+                fluid_as_made,
+                made_by,
+                land_version,
                 cheats_used,
             },
         },
@@ -371,6 +422,7 @@ pub(crate) fn log_database(world: &LoadedWorld) {
         clock_ticks = world.clock.ticks(),
         content_hash = %report.content_hash,
         content_as_made = report.content_as_made,
+        fluid_as_made = report.fluid_as_made,
         "world database {}",
         if report.created { "created" } else { "opened" }
     );
