@@ -10,7 +10,10 @@
 //! scatter or grove) is in its pack's namespace, so packs cannot collide by accident; a placement
 //! or a scatter with the salt of one already there replaces it, `disable` removes either by salt,
 //! and two fragments touching one salt (replacing or disabling it) are refused, naming both,
-//! never settled by load order. Fields and surface rules follow the same rules, by name. What packs do to the terrain's
+//! never settled by load order. Biomes, kinds and surface rules follow the same rules, by name;
+//! fields too, but none is removed. What still names a biome or a kind taken away is refused: a
+//! pack that removes one also changes or removes what was made of it. A program library is never
+//! overwritten: a kind is replaced by one that names another. What packs do to the terrain's
 //! shape is a list of changes (`ShapeChange`), applied together in an order the packs' load order
 //! has no part in. The values the land has once, the courses and the caves are written over, added
 //! to or taken away (`land`, step M4 of `docs/specs/worldgen.md`), each by one pack. The merged settings are validated whole (`validate_worldgen`): the
@@ -43,14 +46,16 @@ const MAX_SHAPE_CHANGES: usize = 64;
 #[serde(deny_unknown_fields)]
 pub struct WorldgenFragment {
     /// Biomes added (names in the pack's namespace); a `spread` box keeps them from moving
-    /// the others' borders inside it.
+    /// the others' borders inside it. One with the name of a biome already there replaces it,
+    /// whole.
     #[serde(default)]
     pub biomes: Vec<BiomeSettings>,
     /// Program libraries added, as `worldgen.ron`'s (`cargo xtask grow` can write them
     /// between its markers in a fragment too).
     #[serde(default)]
     pub programs: BTreeMap<String, Vec<Vec<String>>>,
-    /// Feature kinds added.
+    /// Feature kinds added; one with the name of a kind already there replaces it, whole, in
+    /// every placement that names it.
     #[serde(default)]
     pub kinds: Vec<FeatureKind>,
     /// Placements added; one with the salt of a placement already there replaces it.
@@ -60,7 +65,8 @@ pub struct WorldgenFragment {
     /// replaces it.
     #[serde(default)]
     pub scatters: Vec<FeatureScatter>,
-    /// Placements and scatters removed, by salt.
+    /// Placements and scatters removed, by salt; biomes, kinds and surface rules, by name.
+    /// Everything of that name goes.
     #[serde(default)]
     pub disable: Vec<String>,
     /// Fields added (names in the pack's namespace); one with the name of a field of the game
@@ -155,6 +161,57 @@ impl Written {
             }
         }
     }
+
+    /// Claims the removal of `name`, if there is one to remove (`taken`) or a pack loaded before
+    /// wrote or removed it. Whether there was.
+    fn claim_removal(
+        &mut self,
+        what: &str,
+        name: &str,
+        taken: bool,
+        fragment: &FragmentSource<'_>,
+    ) -> Result<bool, String> {
+        if taken || self.0.contains_key(name) {
+            self.claim(what, name, fragment).map(|()| true)
+        } else {
+            Ok(false)
+        }
+    }
+}
+
+/// Puts `new` in `known`: in the place of the one with its key, else at the end.
+fn put<T>(known: &mut Vec<T>, new: T, key: fn(&T) -> &str) {
+    match known.iter_mut().find(|old| key(old) == key(&new)) {
+        Some(old) => *old = new,
+        None => known.push(new),
+    }
+}
+
+/// Takes what has the key `name` out of `known`. Whether there was any.
+fn take_out<T>(known: &mut Vec<T>, name: &str, key: fn(&T) -> &str) -> bool {
+    let before = known.len();
+    known.retain(|old| key(old) != name);
+    known.len() < before
+}
+
+fn placement_key(placement: &FeaturePlacement) -> &str {
+    &placement.salt
+}
+
+fn scatter_key(scatter: &FeatureScatter) -> &str {
+    &scatter.salt
+}
+
+fn biome_key(biome: &BiomeSettings) -> &str {
+    &biome.name
+}
+
+fn kind_key(kind: &FeatureKind) -> &str {
+    &kind.name
+}
+
+fn rule_key(rule: &SurfaceRule) -> &str {
+    &rule.name
 }
 
 /// The name of the pack file `name` of its `worldgen/` folder (`<pack>/worldgen/<name>`), or why
@@ -189,9 +246,11 @@ pub fn merge_worldgen(
     // The pack (and file) that added, replaced or disabled each salt: another pack changing it
     // is a conflict, naming both files, whatever their load order.
     let mut touched: BTreeMap<String, (String, String)> = BTreeMap::new();
-    // The same for each field and each surface rule added or replaced.
+    // The same for each field, and each surface rule, biome and kind.
     let mut written = Written::default();
     let mut covered = Written::default();
+    let mut lived = Written::default();
+    let mut grown = Written::default();
     let mut changes: Vec<(String, ShapeChange)> = Vec::new();
     let mut land = land::LandChanges::default();
     for fragment in fragments {
@@ -237,14 +296,20 @@ pub fn merge_worldgen(
             problem(message);
         }
         let mut names: Vec<(&str, &str)> = Vec::new();
-        names.extend(parsed.biomes.iter().map(|b| ("biome", b.name.as_str())));
+        let known = &merged.biomes;
+        let new = |b: &&BiomeSettings| !known.iter().any(|old| old.name == b.name);
+        let added = parsed.biomes.iter().filter(new);
+        names.extend(added.map(|b| ("biome", b.name.as_str())));
         names.extend(
             parsed
                 .programs
                 .keys()
                 .map(|n| ("program library", n.as_str())),
         );
-        names.extend(parsed.kinds.iter().map(|k| ("kind", k.name.as_str())));
+        let known = &merged.features.kinds;
+        let new = |k: &&FeatureKind| !known.iter().any(|old| old.name == k.name);
+        let added = parsed.kinds.iter().filter(new);
+        names.extend(added.map(|k| ("kind", k.name.as_str())));
         // A new field's salts are the pack's; a replacement may keep those of the field it
         // replaces.
         let mut kept_salts: Vec<(String, &String)> = Vec::new();
@@ -328,17 +393,38 @@ pub fn merge_worldgen(
                 );
             }
         };
-        for salt in &parsed.disable {
+        for name in &parsed.disable {
             let features = &mut merged.features;
-            let before = features.placements.len() + features.scatters.len();
-            features.placements.retain(|p| &p.salt != salt);
-            features.scatters.retain(|s| &s.salt != salt);
-            if features.placements.len() + features.scatters.len() == before {
+            let sown = [
+                take_out(&mut features.placements, name, placement_key),
+                take_out(&mut features.scatters, name, scatter_key),
+            ]
+            .contains(&true);
+            if sown {
+                claim(name, &mut problem);
+            }
+            let kind = take_out(&mut features.kinds, name, kind_key);
+            let biome = take_out(&mut merged.biomes, name, biome_key);
+            let rule = take_out(&mut merged.surface, name, rule_key);
+            let mut there = sown;
+            for (what, taken, by) in [
+                ("biome", biome, &mut lived),
+                ("kind", kind, &mut grown),
+                ("surface rule", rule, &mut covered),
+            ] {
+                match by.claim_removal(what, name, taken, fragment) {
+                    Ok(removed) => there |= removed,
+                    Err(e) => {
+                        there = true;
+                        problem(e);
+                    }
+                }
+            }
+            if !there {
                 problem(format!(
-                    "`disable` names `{salt}`, which no placement and no scatter has"
+                    "`disable` names `{name}`, which no placement, scatter, biome, kind or \
+                     surface rule has"
                 ));
-            } else {
-                claim(salt, &mut problem);
             }
         }
         for name in parsed.fields.keys() {
@@ -346,16 +432,23 @@ pub fn merge_worldgen(
                 problem(e);
             }
         }
-        for rule in &parsed.surface {
+        for rule in parsed.surface {
             if let Err(e) = covered.claim("surface rule", &rule.name, fragment) {
                 problem(e);
             }
+            put(&mut merged.surface, rule, rule_key);
         }
-        for rule in parsed.surface {
-            match merged.surface.iter_mut().find(|r| r.name == rule.name) {
-                Some(existing) => *existing = rule,
-                None => merged.surface.push(rule),
+        for biome in parsed.biomes {
+            if let Err(e) = lived.claim("biome", &biome.name, fragment) {
+                problem(e);
             }
+            put(&mut merged.biomes, biome, biome_key);
+        }
+        for kind in parsed.kinds {
+            if let Err(e) = grown.claim("kind", &kind.name, fragment) {
+                problem(e);
+            }
+            put(&mut merged.features.kinds, kind, kind_key);
         }
         merged.fields.extend(parsed.fields);
         parsed.ranges.widen(&mut merged.shape);
@@ -366,30 +459,16 @@ pub fn merge_worldgen(
                 changes.push((fragment.file.to_owned(), change));
             }
         }
-        merged.biomes.extend(parsed.biomes);
         for (name, library) in parsed.programs {
             merged.features.programs.entry(name).or_insert(library);
         }
-        merged.features.kinds.extend(parsed.kinds);
         for placement in parsed.placements {
             claim(&placement.salt, &mut problem);
-            match merged
-                .features
-                .placements
-                .iter_mut()
-                .find(|p| p.salt == placement.salt)
-            {
-                Some(existing) => *existing = placement,
-                None => merged.features.placements.push(placement),
-            }
+            put(&mut merged.features.placements, placement, placement_key);
         }
         for scatter in parsed.scatters {
             claim(&scatter.salt, &mut problem);
-            let scatters = &mut merged.features.scatters;
-            match scatters.iter_mut().find(|s| s.salt == scatter.salt) {
-                Some(existing) => *existing = scatter,
-                None => scatters.push(scatter),
-            }
+            put(&mut merged.features.scatters, scatter, scatter_key);
         }
     }
     for (file, change) in &changes {

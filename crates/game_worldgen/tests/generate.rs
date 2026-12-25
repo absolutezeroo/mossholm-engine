@@ -3,6 +3,8 @@
 
 #[path = "generate/terrain.rs"]
 mod terrain;
+#[path = "generate/water.rs"]
+mod water;
 #[path = "generate/work.rs"]
 mod work;
 
@@ -262,18 +264,21 @@ fn cave_golden_chunk_hashes() {
     assert_eq!(CAVE_GOLDEN, actual.as_slice());
 }
 
+/// FNV-1a 64 of every golden hash, `water` those of the wet world's.
+fn fingerprint(water: impl Iterator<Item = u64>) -> u64 {
+    let dry = [GOLDEN, TREE_GOLDEN, CAVE_GOLDEN].into_iter().flatten();
+    let hashes = dry.map(|&(_, hash)| hash).chain(water);
+    fnv::fnv1a_64(&hashes.flat_map(u64::to_le_bytes).collect::<Vec<u8>>())
+}
+
 /// Audit A83: the goldens and the version of the code that makes them, pinned together, so that
 /// moving a golden without thinking of the version fails. Nothing did before: a correction of the
 /// generator left it at 1, and a world made before it would have opened with a seam around the
 /// land already generated.
 #[test]
 fn moved_goldens_ask_for_a_new_generator_version() {
-    let goldens: Vec<u8> = [GOLDEN, TREE_GOLDEN, CAVE_GOLDEN]
-        .into_iter()
-        .flatten()
-        .flat_map(|(_, hash)| hash.to_le_bytes())
-        .collect();
-    let pinned = (GENERATOR_VERSION, fnv::fnv1a_64(&goldens));
+    let water = water::GOLDEN.iter().map(|&(.., hash)| hash);
+    let pinned = (GENERATOR_VERSION, fingerprint(water));
     assert_eq!(
         pinned,
         (3, 0x5705_A2CD_9DD9_5DA0),
