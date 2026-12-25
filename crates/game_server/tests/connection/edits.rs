@@ -643,3 +643,41 @@ fn a_visitor_breaks_nothing() {
         }
     }
 }
+
+/// The step that settles a tick's edits fails (here it lacks what it reads; a panic, which Bevy
+/// catches, ends the same way): the edit applied just before is in no journal. It is not sent, the
+/// world stops being saved, and the player is told. Failed before: the change was sent as if it were
+/// saved, and the next one of the chunk was journaled after a hole, so the chunk was refused when
+/// the world opened again.
+#[test]
+fn an_edit_whose_tick_failed_is_not_sent_and_stops_the_saves() {
+    use game_server::WorldClock;
+    use game_server::world::ChunkSaves;
+    use game_voxel::{BlockId, BlockPos};
+
+    let mut net = Net::new();
+    // As `add_server_plugins` does: a system that fails is logged, never a panic of the server.
+    net.server.set_error_handler(bevy::ecs::error::warn);
+    net.own_player();
+    let (_, feet) = net.server_players()[0];
+    let below = feet.0.block();
+    let cell = BlockPos::new(below.x, below.y - 1, below.z);
+    assert!(net.server.world().resource::<ChunkSaves>().accepts_edits());
+    send_break(&mut net, 0, cell);
+    net.server.world_mut().remove_resource::<WorldClock>();
+    net.step_until(|net| server_block(net, cell) == Some(BlockId::AIR));
+    assert!(net.server.world().resource::<ChunkSaves>().halted());
+
+    let received = |net: &Net, wanted: fn(&WorldToClient) -> bool| {
+        let received = net.client.world().resource::<Received>();
+        received.messages.iter().any(wanted)
+    };
+    net.step_until(|net| received(net, |m| matches!(m, WorldToClient::SavesStopped)));
+    assert!(
+        !received(&net, |m| matches!(
+            m,
+            WorldToClient::BlockChanged { .. } | WorldToClient::EditAck { .. }
+        )),
+        "a change in no journal is not told"
+    );
+}
