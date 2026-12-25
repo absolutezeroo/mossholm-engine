@@ -26,8 +26,9 @@ Each step is one change with its own gate. "Own" is the local player seen in thi
 | 12 | Springs: hair, cape, hanging items | They swing and settle | The same at 20 and 240 frames per second | Put aside: nothing hangs on a player yet |
 | 13 | Emotes: rule and look, an intent, a wheel | A wave others see | Unknown, forbidden and too frequent ones refused; a late arrival joins in step | Written 2026-12-25 (protocol 27); to be seen in the game with two players. No capability is asked yet |
 | 14 | One's own body in first person (the owner, 2026-12-25: legs and feet, not a floating hand), comfort settings | Looking down: chest, legs, feet, hands. The arm that carries, mines or places comes into view | Every slider at 0 stops the view and what is carried | Written 2026-12-25, neither built nor tested; to be seen in the game |
+| 14b | A humanoid's skeleton and motions of real people (the owner, 2026-12-26: "a rig for real animations, Mixamo style", chosen on a drawing) | It walks, runs, jumps, swims, mines and dances like a person; the back, the wrists and the ankles bend | The foot test on every gait; a converter for any pack | Written 2026-12-26, neither built nor tested; to be seen in the game |
 | 15 | Attacks, after a combat ADR | Combos | The contact on the server's tick | |
-| 16 | If still wanted: a bending torso, feet on uneven ground | Polish | The owner's choice | |
+| 16 | If still wanted: feet on uneven ground | Polish | The owner's choice | |
 
 Steps 2 to 7 change neither the protocol nor the saves.
 
@@ -74,6 +75,16 @@ A pack gives clips to a player character, its own or that of a pack it depends o
 | `emote` | By the emote's name, a clip that takes the bones it keys: key the legs too if it sits. `once` holds its end, else it goes round |
 | `first_person` | For `mine`, `use` and `hold`: the clip the player itself sees ("What the player sees of itself" below) |
 | `with` | `item("ns:name")` wins over `class("ns:name")`, which wins over `anything` (the default) |
+
+### Motions made for another humanoid
+
+A motion from Mixamo, or from any library whose skeleton has the bone names of Mixamo, Unreal or Rigify, is fitted to the player's body by the repository's `tools/character_models/mocap.py` (Python with NumPy and Pillow):
+
+1. Get it as a `.glb`, resting in a T. Mixamo gives FBX files: open one in Blender, export it as glTF binary.
+2. `python tools/character_models/mocap.py walk.glb "mixamo.com" stroll --gait --glb content/mymod/models/animations/stroll.glb`. `--gait` is for steps: it makes the feet hold the ground. `--loop` joins the ends of any other clip that plays in a loop. A wrong clip name lists those of the file.
+3. It prints the line for your file in `assets/animations/`, its `stride` included.
+
+Fingers, toes and the neck are left out. Read the motion's licence before you give your pack to anyone: Mixamo's lets a game use its motions, not hand out the files.
 
 ### What the player sees of itself
 

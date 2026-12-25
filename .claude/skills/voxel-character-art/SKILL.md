@@ -16,9 +16,11 @@ description: Use when adding or changing a hairstyle, outfit, face, colour palet
 | What | Where |
 |---|---|
 | Generator (source of truth) | `tools/character_models/blocky.py` (boxes, layout, painters, `player.ron`, `.bbmodel`, `.glb`, review sheets) |
-| Animation clips | `tools/character_models/clips.py` (degrees per bone, ported from the voxel humanoid) |
+| Animation clips | `tools/character_models/clips.py` (the fitted motions, and clips keyed in degrees per bone) |
+| Motions of real people, fitted to our body | `tools/character_models/mocap.py`, kept in `motions/` |
+| Clips drawn for review, still or moving | `tools/character_models/play.py` |
 | glb writer | `tools/character_models/gltf.py` (no Blockbench needed) |
-| Walk, run and sneak cycles, solved from the feet | `tools/character_models/gait.py` |
+| The sneak, solved from the feet | `tools/character_models/gait.py` |
 | Software renderer for reviews | `tools/character_models/render.py` |
 | Character file (generated) | `content/mossholm_survival/characters/player.ron` |
 | Skin layers (generated) | `content/mossholm_survival/skins/slim/<category>/<name>.png` |
@@ -64,11 +66,12 @@ description: Use when adding or changing a hairstyle, outfit, face, colour palet
 
 **Rig and animation**
 - First-person clips (`*_fp`, `FIRST_PERSON` in `clips.py`): the player's own arm, drawn from the eyes of the standing character (1.62 blocks up, looking at -Z). As long as the clip the others see, touching at the same time, the shoulder kept out of view.
-- Bones: `root`, `body`, `head`, `arm_*`, `forearm_*`, `leg_*`, `shin_*` (clips), `hair_tail` (for a client spring, not written yet), anchors `head_slot`, `back_slot`, `item_r`, `item_l`. Never rename one: clips and the client address them by name.
+- Bones, a humanoid's: `root` (the ground between the feet), `hips`, `body`, `chest`, `head`, `shoulder_*`, `arm_*`, `forearm_*`, `hand_*`, `leg_*`, `shin_*`, `foot_*` (clips), `hair_tail` (for a client spring, not written yet), anchors `head_slot`, `back_slot`, `item_r`, `item_l`. Never rename one: clips and the client address them by name.
 - Pivots at the joint centres (`BONES` in `blocky.py`); the rest pose is at zero.
-- Clips (`clips.py`): `idle`, `walk`, `run`, `sneak`, `sneak_idle`, `jump_start`, `jump_loop`, `land`, `swim`, `tread`, `fly`, `climb`, and those laid over them on the bones they key: `break`, `place`, `hold`, the emotes (`EMOTES`). A rotation (x, y, z) in degrees becomes `qz * qy * qx`; a position is in texels added to the rest translation; the glb is in blocks. Signs: +X swings a hanging limb forward (-Z), -X leans `body` forward, +Z lifts `arm_r` outward. Clips with few keys are resampled with Catmull-Rom at 24 frames per second, sampled ones stay linear.
-- Gaits (`gait.py`, run it to see each stride, hip and knee): never keyed by hand. A foot on the ground goes back at the ground's speed, the leg is solved from it, and `check` refuses a cycle that slides, sinks or jumps. `blocky.py` writes the strides in `assets/animations/player.ron`, with the clip of each slot (ADR 0074).
-- Clips play in place (no X/Z on `root`, but `swim`'s constant offset: it lies down from a pivot at the feet); every full-body clip keys what any other does (`complete`); a looping clip ends on its first key; `break` is an action laid over the others (ADR 0074): it takes `arm_r` and `forearm_r` over, and its `body` and `head` are turned from where the clip below holds them (contact at 0.24 s, `SWING_CONTACT`, written in the same file); idle is a pose with attitude that breathes at irregular times, never a sine.
+- Clips (`clips.py`): `idle`, `walk`, `run`, `jump_start`, `jump_loop`, `land`, `swim`, `tread`, `dance` and `break` come from motions (below); `sneak`, `sneak_idle`, `fly`, `climb`, `place`, `hold` and the other emotes (`EMOTES`) are keyed. A rotation (x, y, z) in degrees becomes `qz * qy * qx`; a position is in texels added to the rest translation; the glb is in blocks. Signs: +X swings a hanging limb forward (-Z), -X leans `body` forward, +Z lifts `arm_r` outward. Clips with few keys are resampled with Catmull-Rom at 24 frames per second, the others stay linear.
+- **Motions** (`mocap.py`): any `.glb` whose bones have the names of Mixamo's, Unreal's or Rigify's, resting in a T. The trunk and the arms take its turns, the legs the path of its ankles. `--gait` plants the feet (what touches goes back at the ground's speed) and starts where the right foot lands. The shipped ones are CC0 (`CREDITS.md`); **never put a Mixamo file, fitted or not, in the repository**: its terms forbid giving the files out. Look at every one with `play.py`.
+- The sneak (`gait.py`, run it to see each stride): never keyed by hand. A foot on the ground goes back at the ground's speed, the leg and the ankle are solved from it, and `check` refuses a cycle that slides, sinks or jumps. `blocky.py` writes the strides in `assets/animations/player.ron`, with the clip of each slot (ADR 0074).
+- Clips play in place; every full-body clip keys every bone (`complete`); a looping clip ends on its first key; `break` is an action laid over the others (ADR 0074): it takes the right arm over, from the shoulder to the hand, and its `body`, `chest` and `head` are turned from where the clip below holds them (contact at 0.24 s, `SWING_CONTACT`, written in the same file).
 
 ## Review checklist
 

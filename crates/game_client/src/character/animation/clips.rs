@@ -22,7 +22,7 @@ const FARTHEST: f32 = 1.0;
 const GAP: (f32, f32) = (5.0, 0.05);
 /// The bones an action turns from where the layers below hold them, instead of taking them over:
 /// a walker that swings an arm still leans and sways.
-const CORE: [&str; 3] = ["root", "body", "head"];
+const CORE: [&str; 5] = ["root", "hips", "body", "chest", "head"];
 
 /// How a bone is held, from its parent.
 #[derive(Clone, Copy, Debug, PartialEq)]
