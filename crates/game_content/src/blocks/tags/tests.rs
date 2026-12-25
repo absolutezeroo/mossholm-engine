@@ -466,7 +466,11 @@ fn the_shipped_games_tags_are_filled_and_change_no_content() {
     assert!(bare.tags["mossholm_survival:soil"].members.is_empty());
     assert_eq!(bare.registry, shipped.registry);
     assert_eq!(
-        crate::build_snapshot(&bare.registry).unwrap().hash,
-        crate::build_snapshot(&shipped.registry).unwrap().hash
+        crate::build_snapshot(&bare.registry, &bare.items)
+            .unwrap()
+            .hash,
+        crate::build_snapshot(&shipped.registry, &shipped.items)
+            .unwrap()
+            .hash
     );
 }

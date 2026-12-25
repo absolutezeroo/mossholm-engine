@@ -125,7 +125,7 @@ pub(crate) fn read_intents(
                 }
                 // Waits its turn among the edits, under the same per-frame cap: the break it
                 // times comes after it.
-                ClientIntent::Mine { .. } if cut_off || requests >= max_requests => {
+                ClientIntent::Mine { .. } if requests >= max_requests => {
                     limiter.dropped = limiter.dropped.saturating_add(1);
                 }
                 ClientIntent::Mine { tick, block, item } => {
