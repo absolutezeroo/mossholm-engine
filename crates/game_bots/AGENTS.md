@@ -10,7 +10,7 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
   sync, input sending and prediction stop; replication of both lands in one replicon
   resource). Never spawn a second `Client` in a bot's app. No runner plugin: the caller steps
   each app with `update`, one per tick.
-- **No world, and one block of the content.** A bot whose behaviour places blocks
+- **No world, and of the content only the blocks it places.** A bot whose behaviour places blocks
   (`Params::places`) looks in the registry snapshot for one it may place (`Placeable`,
   `Seen::block`), as the real client reads it; no other bot reads the content. A bot never decodes a chunk: it acknowledges `ChunkData` by count
   in the frame it arrives (`acks`, one `ChunkAck` per `u16::MAX`), which is all the
@@ -41,7 +41,7 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
   around what stops it, the streaming and generation worst case; `builder`: breaks the block under
   its feet every `interval_ticks`, never faster than `game_sim::EDIT_COOLDOWN_TICKS`; `commander`: runs a configured command, walking as `spread` does; `settler`: walks as
   `spread` does, breaks what holds it and places blocks where it stood, so its edits fall in
-  chunks never changed before; scenario `config/load-test/play.ron`) and
+  chunks never changed before; scenario `config/load-test/play.ron`; `script`: below) and
   a `BotRng` (SplitMix64, `BotRng::for_bot(seed, index)`): the same seed decides the same way.
   `Behaviour::decide(feet, answers, commands)` is pure; `drive` applies it once per frame in `Update`
   (never in the fixed loop, so a rollback never draws again), only while in game, from the
@@ -86,6 +86,11 @@ generation, saves). Library (`bot.rs`) and a binary (`main.rs`).
   types `grant <player> <capability>` on the server's console (`load_test/grants.rs`), in a world
   that allows cheats. A new mechanism that a command starts needs a scenario file, not a new
   behaviour: `config/load-test/flow.ron` and its control `flow-control.ron`. Test `tests/rights.rs`.
+- **A bot that follows a script** (`script.rs`): stands where it settles and does the steps of its
+  `bots.ron` in cells counted from its feet (`first` once, `then` in a loop: `place`, `break`,
+  `wait`). It names its blocks (`Params::blocks`, found in the snapshot by `Behaviour::learn`). A
+  mechanism that an edit starts needs a scenario file, not a new behaviour:
+  `config/load-test/mechanics.ron` (falls, pushes, answers, spreads; its settlers fell trees).
 - **What a scenario must exercise** (`requires` in `bots.ron`, step B6): a scenario made to
   measure something names a counter that proves it happened. `requires.rs` checks the names it
   can (a behaviour of the mix, an action, `sent`/`accepted`/`rejected`); a `server.` counter is

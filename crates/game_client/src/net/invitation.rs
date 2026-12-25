@@ -7,6 +7,7 @@
 //! The host may be anything on the LAN: its answer is bounded before it is read (at most
 //! `MAX_REPLY_LEN` bytes, within the whole `invitation_timeout_ms`) and decoded strictly.
 
+use std::fmt::Display;
 use std::fs;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
@@ -20,34 +21,49 @@ use game_protocol::{
 };
 use lightyear::netcode::ConnectToken;
 
+use crate::texts::Said;
+
 /// The file, in the player's data folder, that holds this device's id (32 hex digits).
 pub const DEVICE_FILE: &str = "device-id";
 
 /// Why no token came.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug)]
 pub enum InvitationError {
-    #[error(
-        "the host does not answer at {0}: check the address, and that its world is open to LAN"
-    )]
     Unreachable(SocketAddr),
-    #[error("the host did not answer in time")]
     Timeout,
-    #[error("{}", refusal_text(*.0))]
     Refused(TokenRefusal),
-    #[error("the host's answer is not an invitation from this game")]
+    /// The answer is no invitation of this game.
     Invalid,
-    #[error("this device's id could not be read or made: {0}")]
-    Device(String),
+    /// This device's id could not be read or made.
+    Device(Said),
 }
 
-fn refusal_text(refusal: TokenRefusal) -> &'static str {
-    match refusal {
-        TokenRefusal::WrongCode => "wrong access code",
-        TokenRefusal::TooManyAttempts => "too many attempts: wait a minute and try again",
-        TokenRefusal::OtherVersion => "the host runs another version of the game",
-        TokenRefusal::Full => "the host could not make an invitation",
-        TokenRefusal::InvalidDevice => "the host refused this device's id",
+impl InvitationError {
+    /// What the Multiplayer screen says of it.
+    pub fn said(&self) -> Said {
+        match self {
+            Self::Unreachable(address) => Said::with("mossholm.join.unreachable", &[address]),
+            Self::Timeout => Said::text("mossholm.join.timeout"),
+            Self::Refused(refusal) => Said::text(refusal_key(*refusal)),
+            Self::Invalid => Said::text("mossholm.join.invalid"),
+            Self::Device(why) => why.clone(),
+        }
     }
+}
+
+fn refusal_key(refusal: TokenRefusal) -> &'static str {
+    match refusal {
+        TokenRefusal::WrongCode => "mossholm.join.wrong_code",
+        TokenRefusal::TooManyAttempts => "mossholm.join.too_many_attempts",
+        TokenRefusal::OtherVersion => "mossholm.join.other_game_version",
+        TokenRefusal::Full => "mossholm.join.no_invitation",
+        TokenRefusal::InvalidDevice => "mossholm.join.device_refused",
+    }
+}
+
+/// The device's id failed for what the system says.
+fn device_failed(why: &dyn Display) -> InvitationError {
+    InvitationError::Device(Said::with("mossholm.join.device", &[why]))
 }
 
 /// This device's id, read from `folder`'s [`DEVICE_FILE`], or made once from the OS's random
@@ -58,10 +74,10 @@ pub fn device_id(folder: &Path) -> Result<DeviceId, InvitationError> {
     match fs::read_to_string(&path) {
         Ok(text) => return parse_device(&text),
         Err(error) if error.kind() == ErrorKind::NotFound => {}
-        Err(error) => return Err(InvitationError::Device(error.to_string())),
+        Err(error) => return Err(device_failed(&error)),
     }
     let device = random_device()?;
-    let device_error = |error: std::io::Error| InvitationError::Device(error.to_string());
+    let device_error = |error: std::io::Error| device_failed(&error);
     fs::create_dir_all(folder).map_err(device_error)?;
     // Written aside under a name of its own (two requests of this process may race), then
     // linked in place only if no other game made one meanwhile: never a half-written file,
@@ -107,15 +123,13 @@ fn write_new(path: &Path, device: DeviceId) -> std::io::Result<()> {
 
 fn random_device() -> Result<DeviceId, InvitationError> {
     let bytes = lightyear::netcode::try_generate_key()
-        .map_err(|error| InvitationError::Device(format!("random source: {error:?}")))?;
+        .map_err(|error| device_failed(&format!("random source: {error:?}")))?;
     let mut device = [0; 16];
     if let Some(first) = bytes.first_chunk::<16>() {
         device = *first;
     }
     if device == [0; 16] {
-        return Err(InvitationError::Device(
-            "random source gave zeros".to_owned(),
-        ));
+        return Err(device_failed(&"random source gave zeros"));
     }
     Ok(DeviceId(device))
 }
@@ -125,12 +139,8 @@ fn format_device(device: DeviceId) -> String {
 }
 
 fn parse_device(text: &str) -> Result<DeviceId, InvitationError> {
-    let invalid = || {
-        InvitationError::Device(format!(
-            "`{DEVICE_FILE}` is not 32 hex digits (delete it to get a new id: the players this \
-             device has in other people's worlds would be lost)"
-        ))
-    };
+    let invalid =
+        || InvitationError::Device(Said::with("mossholm.join.device_damaged", &[&DEVICE_FILE]));
     let text = text.trim();
     if text.len() != 32 || !text.is_ascii() {
         return Err(invalid());

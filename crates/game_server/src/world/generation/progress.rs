@@ -56,7 +56,7 @@ pub struct ChunkGeneration {
     pub load_retries: u64,
     /// Lookups the world database answered (found or not; failures are `load_retries`) since
     /// startup, by wait: under 1 ms, 1 to 5, 5 to 33 (a tick), 33 and over
-    /// ([`LOOKUP_WAIT_BOUNDS_MS`](super::LOOKUP_WAIT_BOUNDS_MS)). From the task's first poll to its
+    /// ([`LOOKUP_WAIT_BOUNDS_MS`](super::limits::LOOKUP_WAIT_BOUNDS_MS)). From the task's first poll to its
     /// resumption after the answer: the pool's queue before the first poll is not in it, the pool's
     /// wake-up after the answer is. A long tail with a pool busy generating is the pool, not the
     /// database: read it with `chunks_generating` before calling it a slow lookup (trigger T1 of

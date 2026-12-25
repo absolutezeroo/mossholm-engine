@@ -23,6 +23,7 @@
 #[cfg(test)]
 mod tests;
 
+use std::collections::BTreeSet;
 use std::fs::{self, OpenOptions, TryLockError};
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -73,8 +74,10 @@ pub struct WorldEntry {
     /// Whether it allows cheats (its `world.ron`; `false` when unreadable).
     pub allow_cheats: bool,
     /// The game pack it was made with (its `world.ron`, ADR 0039; `None` when unreadable): a
-    /// caller compares it with the game it loaded before looking at its content.
+    /// caller loads it, with `packs`, before looking at its content.
     pub game_pack: Option<String>,
+    /// The add-on packs it plays with (its `world.ron`, ADR 0072; none when unreadable).
+    pub packs: BTreeSet<String>,
     /// Whether a cheat was ever used in it (its database's `cheats_used`, read without opening
     /// it; `false` when never started or unreadable: one world's database never hides the list).
     pub cheats_used: bool,
@@ -86,8 +89,8 @@ pub enum WorldStatus {
     Ready,
     /// Another game or server holds it.
     Locked,
-    /// Its `world.ron` cannot be read by this build, or its lock cannot be checked (the
-    /// reason).
+    /// Its `world.ron` cannot be read by this build, another version of the world generator
+    /// made it, or its lock cannot be checked (the reason).
     Unreadable(String),
     /// A deletion stopped before its end (a file was in use): delete it again.
     PartlyDeleted,
@@ -231,23 +234,40 @@ pub fn list(worlds_dir: &Path) -> Result<Vec<WorldEntry>, StoreError> {
         if validate_world_name(&id).is_err() {
             continue;
         }
-        let (name, status, allow_cheats, game_pack) = if dir.join(WORLD_FILE).is_file() {
+        let (name, status, allow_cheats, game_pack, packs) = if dir.join(WORLD_FILE).is_file() {
             match folder::read_meta(&dir) {
                 // One world's lock that cannot be checked never hides the others.
                 Ok(meta) => (
                     display_name_or(&meta.name, &id).to_owned(),
                     match is_locked(&dir) {
                         Ok(true) => WorldStatus::Locked,
-                        Ok(false) => WorldStatus::Ready,
+                        // Said here, before Play is pressed: opening it would be refused.
+                        Ok(false) => match meta.algorithm_mismatch() {
+                            Some(other) => WorldStatus::Unreadable(other.to_string()),
+                            None => WorldStatus::Ready,
+                        },
                         Err(error) => WorldStatus::Unreadable(error.to_string()),
                     },
                     meta.allow_cheats,
                     Some(meta.game_pack),
+                    meta.packs,
                 ),
-                Err(reason) => (id.clone(), WorldStatus::Unreadable(reason), false, None),
+                Err(reason) => (
+                    id.clone(),
+                    WorldStatus::Unreadable(reason),
+                    false,
+                    None,
+                    BTreeSet::new(),
+                ),
             }
         } else if dir.join(DELETING_FILE).is_file() {
-            (id.clone(), WorldStatus::PartlyDeleted, false, None)
+            (
+                id.clone(),
+                WorldStatus::PartlyDeleted,
+                false,
+                None,
+                BTreeSet::new(),
+            )
         } else {
             continue;
         };
@@ -260,6 +280,7 @@ pub fn list(worlds_dir: &Path) -> Result<Vec<WorldEntry>, StoreError> {
             status,
             allow_cheats,
             game_pack,
+            packs,
             cheats_used: allow_cheats && cheats_used(&dir),
         });
     }
@@ -318,6 +339,9 @@ pub fn create(world: &NewWorld<'_>) -> Result<String, StoreError> {
         Some(seed) => seed,
         None => random_seed()?,
     };
+    // Before a folder is claimed: a refusal of the world to make never needs one removed, and a
+    // `Refused` below can only come from a world another process made there.
+    folder::land_of_a_new_world(seed, world.registry, world.pack)?;
     fs::create_dir_all(world.worlds_dir).map_err(io_error("creating", world.worlds_dir))?;
     let slug = slug(name);
     for id in folder_ids(&slug) {

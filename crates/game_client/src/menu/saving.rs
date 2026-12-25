@@ -9,6 +9,7 @@ use bevy::prelude::*;
 use super::title::{screen_root_in, text};
 use crate::app_state::AppState;
 use crate::session::LeavingWork;
+use crate::texts::Texts;
 use crate::ui::theme::UiTheme;
 
 /// The leaving screen's line.
@@ -28,18 +29,19 @@ pub fn plugin(app: &mut App) {
 }
 
 /// The line for a leave with or without work left behind.
-pub fn leaving_text(saving: bool) -> &'static str {
-    if saving {
-        "Saving world..."
+fn leaving_text(saving: bool, texts: &Texts) -> String {
+    texts.get(if saving {
+        "mossholm.saving.world"
     } else {
-        "Leaving..."
-    }
+        "mossholm.saving.leaving"
+    })
 }
 
 fn open_leaving(
     mut commands: Commands<'_, '_>,
     work: Query<'_, '_, (), With<LeavingWork>>,
     theme: Res<'_, UiTheme>,
+    texts: Res<'_, Texts>,
 ) {
     let theme = theme.clone();
     commands
@@ -51,7 +53,7 @@ fn open_leaving(
         .with_children(|screen| {
             screen.spawn((
                 text(
-                    leaving_text(!work.is_empty()),
+                    leaving_text(!work.is_empty(), &texts),
                     theme.button_font_size,
                     theme.text,
                 ),
@@ -64,11 +66,12 @@ fn open_leaving(
 pub(super) fn follow_leaving(
     work: Query<'_, '_, (), With<LeavingWork>>,
     mut lines: Query<'_, '_, &mut Text, With<LeavingText>>,
+    texts: Res<'_, Texts>,
 ) {
-    let wanted = leaving_text(!work.is_empty());
+    let wanted = leaving_text(!work.is_empty(), &texts);
     for mut line in &mut lines {
         if line.0 != wanted {
-            wanted.clone_into(&mut line.0);
+            line.0.clone_from(&wanted);
         }
     }
 }

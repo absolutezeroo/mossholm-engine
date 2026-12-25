@@ -29,13 +29,18 @@ fn main() -> anyhow::Result<()> {
     let world = world.context("which world? (usage: <world dir> [--content DIR])")?;
     let content_dir = content_dir
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content"));
-    // The world's own game pack and what it depends on (ADR 0039 step E2c).
+    // The world's own game pack and add-on packs, and what they depend on (ADR 0039 step E2c,
+    // ADR 0072).
     // A world.ron this build cannot read (made before the split...) is the answer: never a
     // scan against the wrong game's blocks.
-    let game = game_server::world::game_of_world(&world)
-        .map_err(|reason| anyhow::anyhow!("{}: {reason}", world.display()))?;
-    let (content, _worldgen) = game_server::load_content(&content_dir, game.as_deref())
+    let packs = game_server::packs_of_world(&world)
+        .map_err(|reason| anyhow::anyhow!("{}: {reason}", world.display()))?
+        .unwrap_or_default();
+    let (content, worldgen) = game_server::load_content(&content_dir, &packs)
         .with_context(|| format!("loading the content in {}", content_dir.display()))?;
+    for pack in &worldgen.packs.absent {
+        println!("the pack `{pack}` this world plays with is not in the content folder");
+    }
     let check = game_server::missing_content::check_world(&world, &content)
         .with_context(|| format!("checking {}", world.display()))?;
     print!("{}", check.to_text());

@@ -1,7 +1,8 @@
 //! What fails in the server's systems: Bevy catches it and the server runs on, so it is counted,
 //! logged at most once per interval for each system (a panic also leaves its own line each time, the
-//! panic hook's), and a system of ours that fails tick after tick stops the server in good order (the final save, then an error code). A server whose edits or saves
-//! panic at every tick is only alive in appearance.
+//! panic hook's), and a system of ours that keeps failing stops the server in good order (the final
+//! save, then an error code). A server whose edits or saves panic at every tick is only alive in
+//! appearance.
 //!
 //! Bevy's error handler is a plain function, called from any thread of the executor, with no access
 //! to the world: what it learns goes through one process-wide [`Failures`]. One server runs at a time
@@ -35,11 +36,17 @@ pub const FAILED_SYSTEM_LOG_INTERVAL_MS_RANGE: RangeInclusive<u32> = 0..=3_600_0
 /// run in every update (none when the update came early, several after a late one).
 const QUIET_UPDATES: u32 = 2;
 
+/// How Bevy 0.20.1 reports a panic in what a system left to apply after it, under the system's name
+/// (`schedule/executor`, `apply_deferred`). Not one in a command: the command queue catches it and
+/// reports the command (`world/command_queue.rs`).
+const COMMANDS_PANICKED: &str = "Encountered a panic while applying system buffers";
+
 /// What the server does of a system that fails (`failed_system_stop_ticks`,
 /// `failed_system_log_interval_ms` of `server.ron`).
 #[derive(Resource, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct FailureSettings {
-    /// A system that failed in this many ticks in a row stops the server; 0: never.
+    /// A system that failed in this many ticks, never [`QUIET_UPDATES`] apart by more, stops the
+    /// server; 0: never.
     pub stop_ticks: u32,
     /// At most one line per system and per this much wall time.
     pub log_interval: Duration,
@@ -107,8 +114,8 @@ impl Failures {
         }
     }
 
-    /// The tick ends. The name of a system that has now failed in `stop_ticks` ticks in a row, if
-    /// there is one (never for 0).
+    /// The tick ends. The name of a system whose streak has now reached `stop_ticks`, if there is
+    /// one (never for 0).
     fn end_tick(&mut self, stop_ticks: u32) -> Option<&str> {
         let mut dead = None;
         for (name, failure) in &mut self.by_name {
@@ -156,18 +163,21 @@ pub(crate) fn install(app: &mut App, settings: FailureSettings) {
 /// condition. A library's is not, because a client may make it fail at will (lightyear 0.31.0 panics
 /// on a `Pong` with a time out of range, ADR 0003), and no client stops the server: its failures are
 /// counted and logged. A command or an observer fails for one entity (gone, most often), the next
-/// one has nothing to do with it.
-fn stops_the_server(context: &ErrorContext) -> bool {
+/// one has nothing to do with it, and it fails under its own name, a panic included (a library's hook on
+/// what we despawn, for example). Anything else a system leaves to apply after it fails under the
+/// system's name ([`COMMANDS_PANICKED`]).
+fn stops_the_server(error: &BevyError, context: &ErrorContext) -> bool {
     matches!(
         context,
         ErrorContext::System { .. } | ErrorContext::RunCondition { .. }
     ) && context.name().starts_with("game_")
+        && !error.to_string().contains(COMMANDS_PANICKED)
 }
 
 /// Bevy's error handler of the server: an error a system returned, or a panic it caught.
 fn report(error: BevyError, context: ErrorContext) {
     let name = format!("{} `{}`", context.kind(), context.name());
-    let stops = stops_the_server(&context);
+    let stops = stops_the_server(&error, &context);
     let logged = failures().failed(&name, stops, Instant::now());
     // Written once the lock is free: an error may write a whole backtrace.
     if let Some(unlogged) = logged {
@@ -185,7 +195,7 @@ fn stop_when_a_system_keeps_failing(
     if let Some(name) = dead {
         error!(
             ticks = settings.stop_ticks,
-            "operator alert: {name} failed at every tick; the server saves the world and stops"
+            "operator alert: {name} keeps failing; the server saves the world and stops"
         );
         exit.write(AppExit::error());
     }

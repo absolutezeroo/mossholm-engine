@@ -87,6 +87,7 @@ fn lowered_world_settings_reach_the_world_limits() {
              chunk_checkpoint_edits: 9, chunk_checkpoints_per_tick: 10, \
              chunk_checkpoint_age_ticks: 11, max_journal_rows: 1200, \
              max_unload_waits: 13, world_clock_save_interval_ticks: 31, \
+             world_clock_runs_when_empty: true, \
              block_updates_per_tick: 14, \
              support_catch_up_per_tick: 15, collapse_max_cells: 16, \
              fluid_updates_per_tick: 17, fluid_updates_per_chunk_per_tick: 18, \
@@ -119,6 +120,7 @@ fn lowered_world_settings_reach_the_world_limits() {
             max_journal_rows: 1200,
             max_unload_waits: 13,
             world_clock_save_interval_ticks: 31,
+            world_clock_runs_when_empty: true,
             block_updates_per_tick: 14,
             support_catch_up_per_tick: 15,
             collapse_max_cells: 16,

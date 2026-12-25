@@ -35,7 +35,7 @@ impl Game {
     }
 
     fn of(loaded: game_content::LoadedPacks) -> Self {
-        let rules = RevertRules::new(&loaded.reverts, &loaded.registry);
+        let rules = RevertRules::new(&loaded.rules.reverts, &loaded.registry);
         let mut game = Self {
             world: VoxelWorld::default(),
             registry: loaded.registry,

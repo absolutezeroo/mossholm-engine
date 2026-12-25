@@ -15,7 +15,7 @@ fn load(blocks: &[(&str, &str)], items: &[(&str, &str)]) -> Result<LoadedPacks, 
         PackSource {
             dir: ENGINE_DIR,
             manifest: ENGINE_MANIFEST,
-            block_files: ENGINE_BLOCK_FILES,
+            block_files: &ENGINE_BLOCK_FILES,
             tag_files: &[],
             item_files: &[],
             body_files: &[],

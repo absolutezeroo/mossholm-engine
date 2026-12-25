@@ -5,6 +5,7 @@ mod components;
 mod idle;
 mod ids;
 mod packs;
+mod positions;
 mod properties;
 mod shapes;
 mod tags;
@@ -36,8 +37,9 @@ pub use ids::{
     BlockTableError, HowResolved, Resolution, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids,
 };
 pub use packs::{
-    LoadedPacks, PackSource, block_tags, choose_game, game_pack_of, load_order, load_packs,
-    pack_set, packs_left_out, parse_manifests,
+    ChosenPacks, FormerIds, LoadedPacks, PackChoice, PackSource, ServerRules, add_ons_of,
+    block_tags, choose_game, choose_packs, game_pack_of, load_order, load_packs, pack_set,
+    packs_left_out, packs_made_for, parse_manifests,
 };
 pub use properties::PropertyKind;
 pub use shapes::{LocalFace, ShapeSpec, SupportSpec};
@@ -443,7 +445,17 @@ pub fn load_engine_pack_with_sources<S: AsRef<str>>(
         }])
         .1,
     );
-    let registry = build_engine_registry_after(errors, &pack, &blocks)?;
+    let registry = build_engine_registry_after(errors, &pack, &blocks).map_err(|error| {
+        let source = PackSource {
+            dir: pack_dir,
+            manifest,
+            block_files,
+            tag_files: &[],
+            item_files: &[],
+            body_files: &[],
+        };
+        positions::placed(error, &[source], std::slice::from_ref(&pack))
+    })?;
     let sources = blocks
         .iter()
         .map(|block| {

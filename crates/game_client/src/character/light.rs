@@ -14,6 +14,7 @@ use super::Character;
 use super::looks::LookSlot;
 use super::spawn::CharacterBones;
 use crate::coords::block_at;
+use crate::net::players::smoothing::OtherPlayer;
 use crate::terrain::light::TerrainLight;
 use crate::units::to_blocks_f32;
 
@@ -82,14 +83,18 @@ fn light_characters(
             Option<&TaggedLight>,
             Option<&LookSlot>,
             Option<&BodyState>,
+            Option<&OtherPlayer>,
         ),
         With<Character>,
     >,
     children: Query<'_, '_, &Children>,
     meshes: Query<'_, '_, (), With<Mesh3d>>,
 ) {
-    for (character, transform, tagged, slot, body) in &characters {
-        let eyes = transform.translation() + Vec3::Y * to_blocks_f32(bodies.of(body).eyes);
+    for (character, transform, tagged, slot, held, other) in &characters {
+        // Its body as it is drawn: another player's model stands a little in the past.
+        let drawn = other.and_then(OtherPlayer::drawn);
+        let body = drawn.map_or(held.copied(), |drawn| drawn.held);
+        let eyes = transform.translation() + Vec3::Y * to_blocks_f32(bodies.of(body.as_ref()).eyes);
         let cell = block_at(eyes);
         let value = mesh_tag(
             slot.map_or(0, |slot| slot.0),

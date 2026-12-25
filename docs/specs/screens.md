@@ -12,6 +12,8 @@ plugs into it afterwards.
   The engine handles it today; a mod's script handles the same event later.
 - **Names in files, indexes on the wire**: a script refers to elements, values and actions by
   name.
+- **Texts are keys** (ADR 0073): a look's fixed text is a key of the pack's language files; a text
+  value is shown as the server sent it.
 - S0, which chooses how Luau runs, also checks that the choice could run on the client.
 
 ## Steps

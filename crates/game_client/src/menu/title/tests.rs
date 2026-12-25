@@ -81,7 +81,7 @@ pub(in crate::menu) fn screen(app: &App) -> MenuScreen {
 fn the_first_title_shows_everything_the_start_up_has_to_tell() {
     let mut start_up = App::new();
     for text in ["the settings", "the last run"] {
-        crate::session::tell_at_start(&mut start_up, text.to_owned());
+        crate::session::tell_at_start(&mut start_up, &[text.to_owned().into()]);
     }
     let notice = start_up.world().resource::<MenuNotice>().0.clone();
     let mut app = menu_app(true, Some(&notice));
@@ -108,6 +108,13 @@ fn solo_opens_the_world_list_which_asks_for_the_worlds() {
     assert_eq!(screen(&app), MenuScreen::Solo);
     assert!(button(&mut app, "solo").is_none(), "the main screen left");
     assert_eq!(app.world().resource::<Requests>().0, [SoloRequest::Refresh]);
+}
+
+/// A player who reports a defect reads there which build they have (audit 2, QUALITE-02).
+#[test]
+fn the_title_shows_the_programs_version() {
+    let mut app = menu_app(false, None);
+    assert!(texts(&mut app).contains(&game_content::program_version()));
 }
 
 #[test]

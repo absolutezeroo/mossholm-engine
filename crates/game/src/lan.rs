@@ -16,8 +16,8 @@ use bevy::prelude::{
     Update, World, resource_exists,
 };
 use crossbeam_channel::{Receiver, Sender, TrySendError};
-use game_client::{AppState, LanStatus, OpenLan, SessionReset};
-use game_server::lan::{
+use game_client::{AppState, LanStatus, OpenLan, Said, SessionReset};
+use game_server::{
     Announcer, AnnouncerConfig, LanError, TokenLimits, TokenListener, TokenService,
     TokenServiceConfig, access_code,
 };
@@ -116,7 +116,7 @@ fn ask_to_open(
     *status = match client.commands.try_send(LanCommand::Open) {
         Ok(()) => LanStatus::Opening,
         Err(TrySendError::Full(_) | TrySendError::Disconnected(_)) => {
-            LanStatus::Failed("the world's server does not answer".to_owned())
+            LanStatus::Failed(Said::text("mossholm.pause.lan_no_answer"))
         }
     };
 }
@@ -125,7 +125,7 @@ fn follow_replies(client: Res<'_, LanClient>, mut status: ResMut<'_, LanStatus>)
     while let Ok(reply) = client.replies.try_recv() {
         *status = match reply {
             LanReply::Opened { address, code } => LanStatus::Open { address, code },
-            LanReply::Failed(reason) => LanStatus::Failed(reason),
+            LanReply::Failed(reason) => LanStatus::Failed(reason.into()),
         };
     }
 }
@@ -200,7 +200,7 @@ fn open(world: &mut World, lan: &mut LanServer) -> Result<(SocketAddr, u32), Lan
         // UDP opened by an earlier attempt whose token service failed: same port.
         Some(udp) => TokenListener::bind(udp)?,
         None => {
-            let ip = lan.ip.map_or_else(game_server::lan::lan_ip, Ok)?;
+            let ip = lan.ip.map_or_else(game_server::lan_ip, Ok)?;
             TokenListener::bind(SocketAddr::new(ip, lan.port))?
         }
     };
@@ -208,7 +208,7 @@ fn open(world: &mut World, lan: &mut LanServer) -> Result<(SocketAddr, u32), Lan
         Some(udp) => udp,
         None => {
             let address = listener.address();
-            let udp = game_server::lan::open_lan(world, lan.server, address)?;
+            let udp = game_server::open_lan(world, lan.server, address)?;
             lan.udp = Some(udp);
             udp
         }
@@ -257,7 +257,7 @@ mod tests {
         use std::time::{Duration, Instant};
 
         use bevy::prelude::resource_added;
-        use game_server::shutdown::Stopping;
+        use game_server::Stopping;
 
         let listener =
             TokenListener::bind(SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, 0))).unwrap();
@@ -298,25 +298,34 @@ mod tests {
         app.insert_resource(Stopping);
         let started = Instant::now();
         app.update();
+        // `threads-required` in `.config/nextest.toml` gives this test the machine to itself.
         assert!(started.elapsed() < Duration::from_millis(40), "never waits");
         assert!(!gate.load(Ordering::Acquire));
+        assert!(
+            app.world().resource::<LanServer>().invitations.is_some(),
+            "waiting for the service's thread is for the app's drop"
+        );
 
         // The service's thread ends within its poll: no token for the right code.
-        std::thread::sleep(Duration::from_millis(300));
         let request = game_protocol::encode_request(&game_protocol::TokenRequest::new(
             42,
             game_protocol::DeviceId([2; 16]),
         ))
         .unwrap();
-        let answered = std::net::TcpStream::connect(address).is_ok_and(|mut stream| {
-            let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-            let mut frame = u16::try_from(request.len()).unwrap().to_be_bytes().to_vec();
-            frame.extend_from_slice(&request);
-            let mut reply = Vec::new();
-            stream.write_all(&frame).is_ok()
-                && stream.read_to_end(&mut reply).is_ok()
-                && !reply.is_empty()
-        });
-        assert!(!answered, "no invitation once stopping");
+        let answered = || {
+            std::net::TcpStream::connect(address).is_ok_and(|mut stream| {
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+                let mut frame = u16::try_from(request.len()).unwrap().to_be_bytes().to_vec();
+                frame.extend_from_slice(&request);
+                let mut reply = Vec::new();
+                stream.write_all(&frame).is_ok()
+                    && stream.read_to_end(&mut reply).is_ok()
+                    && !reply.is_empty()
+            })
+        };
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while answered() {
+            assert!(Instant::now() < deadline, "no invitation once stopping");
+        }
     }
 }

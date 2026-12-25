@@ -12,7 +12,8 @@
 //! rise for a fixed time, fly forward with Shift+W for a fixed time (`game/key` with
 //! `duration_ms`: the same real time, so the same ticks, whatever the frame rate), stop
 //! telemetry, kill the game, then print the flight's frame time distribution, distance,
-//! chunks and rendering diagnostics. The flight's telemetry lines are kept in
+//! chunks and rendering diagnostics (and, at 32 chunks, judge them against `perf/budgets.json`).
+//! The flight's telemetry lines are kept in
 //! `target/fly-bench/`; `--compare` prints several such files side by side.
 //!
 //! Std only: the channel is plain HTTP/1.1 on 127.0.0.1 ([`rpc`]), the JSON is read by
@@ -27,12 +28,13 @@ pub(crate) mod rpc;
 
 use std::fs;
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::thread::sleep;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use self::rpc::Client;
 use crate::json::Json;
+use crate::perf::Budgets;
 use crate::{Result, workspace_root};
 use options::parse_args;
 use ready::{bench_world, bench_worlds, enable_flight, open_world, status, wait_ready};
@@ -44,7 +46,11 @@ pub const USAGE: &str = "cargo xtask fly-bench <game executable> [options]
   distance, chunks and rendering diagnostics. The executable must be built with
   `--features debug_remote` (release or `--profile profiling` for frame pacing; dev builds
   only find hot spots). Keep its window focused and the machine idle: an unfocused Bevy
-  window updates at 60 Hz at most.
+  window updates at 60 Hz at most. The game runs with a `client.ron` of the bench's own
+  (`target/fly-bench/client.ron`): no VSync, no frame rate limit. The report says when the
+  frames still kept to a fixed rate: their times are then not the game's work.
+  At --view-distance 32, judges the `fly-bench` budgets of perf/budgets.json and fails when
+  one is passed.
   --seconds N        forward flight time, 1 to 60 (default 60)
   --rise-ms N        time spent rising before the flight, 0 to 60000 (default 4000)
   --descend-ms N     then time spent going down (left Ctrl), 0 to 60000 (default 0): with
@@ -65,6 +71,8 @@ pub const USAGE: &str = "cargo xtask fly-bench <game executable> [options]
                      what earlier ones saved
   --fresh            delete world `bench-N` first: the flight streams freshly generated
                      terrain
+  --offscreen        no window: the game draws into a 1280x720 image (ADR 0054); compare such
+                     flights among themselves only
   --profile          record each system's time over the flight (`game/profile`; the game built
                      with `--features debug_remote,bevy/trace`): prints the top systems and
                      keeps the table in target/fly-bench/profile-<label>-<ms>.json
@@ -80,6 +88,9 @@ cargo xtask fly-bench --compare-profile <a.json> <b.json>
 pub(crate) const TOKEN_FILE: &str = "target/debug-remote/token";
 
 pub(crate) const DEFAULT_PORT: u16 = 15742;
+
+/// The view distance the flight's budgets are set at (`...-vd32`).
+const JUDGED_VIEW_DISTANCE: u8 = 32;
 
 #[derive(Debug, Clone, PartialEq)]
 struct Options {
@@ -97,6 +108,7 @@ struct Options {
     seed: Option<u64>,
     fresh: bool,
     profile: bool,
+    offscreen: bool,
     port: u16,
     ready_timeout: Duration,
 }
@@ -262,7 +274,15 @@ fn fly(options: &Options) -> Result<()> {
         .map_err(|e| format!("writing {}: {e}", flight.display()))?;
     let summary = analysis::summarize(&analysis::parse_lines(&kept.join("\n"))?)?;
     println!();
+    let held_to = summary.frames.and_then(|frames| frames.held_to);
+    let measured = summary.judged();
     print!("{}", analysis::report(&[(options.label.clone(), summary)]));
+    if let Some(rate) = held_to {
+        println!(
+            "fly-bench: the frames kept to {rate} per second: a screen or a limit held them (an \
+             unfocused window, the driver's own VSync), so their times are not the game's work"
+        );
+    }
     println!();
     println!("telemetry (whole run): {}", telemetry.display());
     println!("flight only (for --compare): {}", flight.display());
@@ -274,7 +294,25 @@ fn fly(options: &Options) -> Result<()> {
         print!("{}", profile::report(&profiled));
         println!("profile (for --compare-profile): {}", path.display());
     }
-    Ok(())
+    if options.view_distance == Some(JUDGED_VIEW_DISTANCE) {
+        judge(&root, &measured)
+    } else {
+        Ok(())
+    }
+}
+
+/// Holds a flight to the budgets of `perf/budgets.json`, all of them set at one view distance.
+fn judge(root: &Path, measured: &[(&str, Option<f64>)]) -> Result<()> {
+    let budgets = Budgets::load(&root.join(crate::perf::BUDGETS_FILE))?;
+    let judged = budgets.judge_metrics("fly-bench", measured);
+    println!();
+    for judged in &judged {
+        println!("{}", judged.line);
+    }
+    match judged.iter().filter(|judged| judged.failed).count() {
+        0 => Ok(()),
+        over => Err(format!("fly-bench: {over} budget(s) passed")),
+    }
 }
 
 fn compare(files: &[PathBuf]) -> Result<()> {

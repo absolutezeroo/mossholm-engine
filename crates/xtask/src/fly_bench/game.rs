@@ -15,6 +15,15 @@ use crate::Result;
 pub(crate) const LISTENING: &str = "debug remote listening on";
 const CANNOT_LISTEN: &str = "debug remote: cannot listen";
 
+/// The client's settings for a flight: the defaults, whatever the player's own say, and nothing
+/// that makes a frame wait (no VSync, no limit, the loop without a window at its fastest).
+pub(super) fn client_ron(offscreen: bool) -> String {
+    format!(
+        "(version: 1, video: (vsync: false, frame_cap: \"off\"), \
+         remote: (offscreen: {offscreen}, offscreen_fps: 1000))\n"
+    )
+}
+
 /// The game process, killed when dropped (also on every error path).
 pub(crate) struct Game {
     pub(crate) child: Child,
@@ -27,9 +36,13 @@ impl Game {
         // Every server setting at its default, whatever the repository's `server.ron` says.
         let server = root.join("target").join("fly-bench").join("server.ron");
         fs::write(&server, "()\n").map_err(|e| format!("writing {}: {e}", server.display()))?;
+        let client = root.join("target").join("fly-bench").join("client.ron");
+        fs::write(&client, client_ron(options.offscreen))
+            .map_err(|e| format!("writing {}: {e}", client.display()))?;
         let mut env = vec![
             ("VOXEL_WORLDS_DIR", bench_worlds(root).display().to_string()),
             ("VOXEL_SERVER_CONFIG", server.display().to_string()),
+            ("VOXEL_CLIENT_CONFIG", client.display().to_string()),
         ];
         if let Some(chunks) = options.view_distance {
             env.push(("VOXEL_VIEW_DISTANCE", chunks.to_string()));

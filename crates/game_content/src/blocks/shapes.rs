@@ -420,16 +420,16 @@ pub(super) fn compile(
                 arm,
                 straight_post,
                 ..
-            } => Some((post, arm, *straight_post)),
+            } => Some((placed, post, arm, *straight_post)),
             _ => None,
         });
     let variants = match connected {
-        Some((post, arm, straight_post)) => Some(
+        Some((placed, post, arm, straight_post)) => Some(
             connected_variants(post, arm, straight_post).map_err(|message| {
                 vec![ContentError::Component {
                     file: block.file.clone(),
-                    line: 0,
-                    col: 0,
+                    line: placed.line,
+                    col: placed.col,
                     at: "connected".to_owned(),
                     message,
                 }]

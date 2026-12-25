@@ -6,13 +6,17 @@
 //! - Window mode: "fullscreen" is a borderless window over the monitor the game is on; the
 //!   exclusive mode is apart, as it may leave a black screen: `menu::keep_display` goes back
 //!   unless the player confirms it. Its size is one of the screen's (`screens`).
+//! - Anti-aliasing: the [`Msaa`] of every 3D camera. The interface is drawn after it, once a
+//!   pixel.
 //! - The graphics API: `renderer`, read at start-up.
 //! - A renderer that failed (a lost card, its memory full): `failure`.
+//! - The memory the game takes from the card, and the view lowered before it is full: `memory`.
 //! - The window's size and place, when it covers no whole screen: `placement`.
 //! - Frame cap: `bevy_framepace` 0.23.0. The author withdrew 0.23.1 "pending a macOS
 //!   investigation" (pull request 83 of its repository), not for a security reason.
 
 pub mod failure;
+mod memory;
 pub mod placement;
 pub mod renderer;
 pub mod screens;
@@ -34,9 +38,9 @@ choices! {
     /// How the window covers the screen.
     pub enum DisplayMode {
         #[default]
-        Windowed = "windowed", "Windowed";
-        Fullscreen = "fullscreen", "Fullscreen";
-        Exclusive = "exclusive", "Exclusive fullscreen";
+        Windowed = "windowed";
+        Fullscreen = "fullscreen";
+        Exclusive = "exclusive";
     }
 }
 
@@ -44,9 +48,28 @@ choices! {
     /// What limits the frame rate, besides VSync.
     pub enum FrameCap {
         #[default]
-        Off = "off", "No limit";
-        Display = "display", "The screen's rate";
-        Custom = "custom", "Chosen below";
+        Off = "off";
+        Display = "display";
+        Custom = "custom";
+    }
+}
+
+choices! {
+    /// How the edges of what is drawn are smoothed. Only what every graphics card must be able
+    /// to do is offered: one sample a pixel, or four (two and eight are up to the card).
+    pub enum AntiAliasing {
+        Off = "off";
+        #[default]
+        Samples4 = "4x";
+    }
+}
+
+impl AntiAliasing {
+    fn msaa(self) -> Msaa {
+        match self {
+            Self::Off => Msaa::Off,
+            Self::Samples4 => Msaa::Sample4,
+        }
     }
 }
 
@@ -62,14 +85,23 @@ pub struct VideoSettings {
     pub frame_cap: FrameCap,
     /// Frames per second at most, with [`FrameCap::Custom`].
     pub max_fps: u32,
+    pub anti_aliasing: AntiAliasing,
     /// The blocks' animated textures play; off, each stays on one image.
     pub animated_textures: bool,
     /// The blocks' moving parts move (ADR 0059); off, each stays as it is held.
     pub animated_blocks: bool,
     pub renderer: Renderer,
+    /// Memory, in MiB, the game may take from the graphics card before the view distance is
+    /// lowered (`video::memory`).
+    pub memory_limit_mib: u32,
+    /// Seconds the player is told so.
+    pub memory_notice_s: u32,
 }
 
 impl Default for VideoSettings {
+    /// 3 GiB of the graphics card's memory: what is left of a 4 GiB one, the owner's target,
+    /// beside the desktop; the farthest view takes 2.5 GiB (`reports/Performance baseline.md`,
+    /// 2026-12-24).
     fn default() -> Self {
         Self {
             fov_degrees: 70.0,
@@ -78,9 +110,12 @@ impl Default for VideoSettings {
             vsync: true,
             frame_cap: FrameCap::default(),
             max_fps: 120,
+            anti_aliasing: AntiAliasing::default(),
             animated_textures: true,
             animated_blocks: true,
             renderer: Renderer::default(),
+            memory_limit_mib: 3_072,
+            memory_notice_s: 20,
         }
     }
 }
@@ -119,6 +154,7 @@ impl VideoSettings {
 /// it takes the main one ("the current one" would lose the exclusive mode).
 pub fn first_window(video: &VideoSettings, place: &WindowSettings) -> Window {
     let mut window = Window {
+        title: crate::GAME_TITLE.to_owned(),
         mode: video.window_mode(MonitorSelection::Primary, &Screens::default()),
         present_mode: video.present_mode(),
         ..default()
@@ -175,6 +211,17 @@ pub(crate) fn apply_fov(
     }
 }
 
+/// Every frame, so that a camera spawned later has it too; writes only a difference (Bevy
+/// compiles the pipelines again for a camera whose sample count changed).
+fn apply_anti_aliasing(
+    settings: Res<'_, VideoSettings>,
+    mut cameras: Query<'_, '_, &mut Msaa, With<Camera3d>>,
+) {
+    for mut msaa in &mut cameras {
+        msaa.set_if_neq(settings.anti_aliasing.msaa());
+    }
+}
+
 fn apply_frame_cap(
     settings: Res<'_, VideoSettings>,
     framepace: Option<ResMut<'_, FramepaceSettings>>,
@@ -192,7 +239,7 @@ pub fn plugin(app: &mut App) {
     if app.get_sub_app(RenderApp).is_some() {
         app.add_plugins(FramepacePlugin);
     }
-    app.add_plugins(failure::plugin);
+    app.add_plugins((failure::plugin, memory::plugin));
     app.add_systems(Startup, renderer::warn_of_another).add_systems(
         Update,
         (
@@ -204,6 +251,9 @@ pub fn plugin(app: &mut App) {
             )
                 .chain(),
             apply_fov.before(crate::terrain::far::camera::fit_far_plane),
+            // Bevy's check that no camera has both samples and order-independent transparency, which
+            // none of ours has: a private system, in no set, that reads the same component.
+            apply_anti_aliasing.ambiguous_with_all(),
         )
             .in_set(ClientSet::Scene),
     )

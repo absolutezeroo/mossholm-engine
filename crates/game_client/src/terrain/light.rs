@@ -17,6 +17,7 @@ use game_voxel::{BlockPos, ChunkCells, ChunkLight, ChunkPos, ChunkSource, Light,
 
 use crate::session::LeaveSession;
 use crate::terrain::chunks::ChunkMeshes;
+use crate::texts::Said;
 pub use worker::{LightMode, LightWorker};
 
 /// The light the light thread published for every chunk, shared (each chunk an `Arc`, as the
@@ -25,6 +26,8 @@ pub use worker::{LightMode, LightWorker};
 #[derive(Resource, Default)]
 pub struct TerrainLight {
     chunks: HashMap<ChunkPos, Arc<ChunkLight>>,
+    /// What `chunks` keeps on the heap ([`ChunkLight::heap_bytes`]).
+    bytes: usize,
 }
 
 impl TerrainLight {
@@ -50,11 +53,21 @@ impl TerrainLight {
     /// Takes the chunks a result published: a new light, or `None` for a chunk gone.
     pub fn publish(&mut self, chunks: Vec<(ChunkPos, Option<Arc<ChunkLight>>)>) {
         for (pos, light) in chunks {
-            match light {
-                Some(light) => self.chunks.insert(pos, light),
+            let old = match light {
+                Some(light) => {
+                    self.bytes += light.heap_bytes();
+                    self.chunks.insert(pos, light)
+                }
                 None => self.chunks.remove(&pos),
             };
+            self.bytes -= old.map_or(0, |old| old.heap_bytes());
         }
+    }
+
+    /// The memory the light takes, in bytes: a sum kept, not a walk.
+    #[must_use]
+    pub fn heap_bytes(&self) -> usize {
+        self.bytes
     }
 }
 
@@ -94,7 +107,7 @@ pub fn apply_light_results(
         Ok(landed) => landed,
         Err(error) => {
             error!(%error, "the terrain's light cannot follow its blocks: leaving the session");
-            crate::session::notify(&mut commands, "the light thread stopped".to_owned());
+            crate::session::notify(&mut commands, Said::text("mossholm.lost.light"));
             commands.trigger(LeaveSession);
             return;
         }

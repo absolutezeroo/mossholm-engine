@@ -10,6 +10,7 @@ use game_voxel::{ColumnMask, Face, LocalPos};
 use proptest::prelude::*;
 
 use super::*;
+use crate::edit::BlockCounters;
 use crate::edit::test_game::{Game, START, at, body};
 use crate::world::SkyFacts;
 
@@ -495,12 +496,30 @@ fn a_damaged_row_does_no_harm() {
         ..WORLD
     });
     game.load(HERE, blocks);
+    assert_eq!(game.updates.timed.ahead, 2, "the operator sees them");
     assert_eq!(
         game.rows(HERE).into_keys().collect::<Vec<_>>(),
         [local(0), local(2)]
     );
     assert_eq!(game.stages(AT, 70), [(61, 2)]);
     assert_eq!(game.stage(east(2)), 1);
+}
+
+/// A chunk that left after now, by the world database, left now: counted, where one that left before is
+/// not.
+#[test]
+fn a_chunk_that_left_ahead_of_the_clock_is_counted() {
+    let mut game = Game::aging();
+    game.tick(&[(AT, "bud")]);
+    let blocks = game.unload(HERE);
+    game.load(HERE, blocks);
+    assert_eq!(game.updates.timed.ahead, 0);
+    let blocks = game.unload(HERE);
+    game.stored.get_mut(&HERE).unwrap().released = Some(game.clock + 1_000);
+    game.load(HERE, blocks);
+    assert_eq!(game.updates.timed.ahead, 1);
+    assert_eq!(BlockCounters::of(&game.updates).timed_ahead, 1);
+    assert_eq!(game.stage(AT), 0, "no time went by");
 }
 
 /// A chunk keeps something of so many cells: a player is refused one more, one that comes otherwise

@@ -7,6 +7,22 @@ fail-fast = false
 # No retries: a flaky test must be fixed or quarantined, not hidden.
 retries = 0
 
+# The few tests that measure milliseconds, for a cost nothing else shows: alone on the machine
+# (audit 2, QUALITE-07). First: the first override that matches gives the setting.
+[[profile.default.overrides]]
+filter = '''
+  test(=building_the_client_calibrates_the_link_clock)
+  or test(/once_calibrated_a_new_link_transport_costs_no_calibration$/)
+  or test(/stopping_closes_the_gate_and_the_invitations$/)
+'''
+threads-required = "num-test-threads"
+
+# A real server and real clients on real sockets, in real time: with as many others at once, a
+# loaded machine makes them time out. They take the room of the threads they run.
+[[profile.default.overrides]]
+filter = 'package(game) or package(game_bots) or binary(connection)'
+threads-required = 2
+
 # The long kill test (`--run-ignored only kills_at_many`): 300 child processes, ~100 s on a
 # desktop in debug; the default would end it at 120 s.
 [[profile.default.overrides]]

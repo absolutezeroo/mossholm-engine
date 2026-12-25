@@ -120,7 +120,7 @@ fn the_log_keeps_its_newest_lines_and_request_ids_wrap() {
 
 #[test]
 fn replies_render_the_built_in_keys_in_english_and_others_as_key_and_arguments() {
-    let text = |key: &str, args: &[&str]| reply_text(&ReplyText::new(key, args));
+    let text = |key: &str, args: &[&str]| reply_text(&ReplyText::new(key, args), &Texts::default());
     assert_eq!(
         text("mossholm.help.list", &["help, whoami", "tp"]),
         "Commands: help, whoami, tp"
@@ -173,6 +173,7 @@ fn replies_render_the_built_in_keys_in_english_and_others_as_key_and_arguments()
 
 #[test]
 fn failures_render_in_english() {
+    let failure_text = |failure: &CommandFailure| failure_text(failure, &Texts::default());
     assert_eq!(
         failure_text(&CommandFailure::OutOfRange { min: -5, max: 5 }),
         "Out of range: from -5 to 5."
@@ -224,16 +225,22 @@ fn the_failing_part_is_marked_only_on_a_valid_range_of_the_line() {
         end: 1,
     };
     assert_eq!(
-        outcome_lines(None, &failed),
+        outcome_lines(None, &failed, &Texts::default()),
         [LogLine::one(Tone::Error, "Not one of the accepted values.")]
     );
-    assert_eq!(outcome_lines(Some("x"), &failed).len(), 2);
+    assert_eq!(
+        outcome_lines(Some("x"), &failed, &Texts::default()).len(),
+        2
+    );
 }
 
 #[test]
 fn a_reply_shows_on_one_line() {
     assert_eq!(
-        reply_text(&ReplyText::new("mymod.say", &["a\nb\tc"])),
+        reply_text(
+            &ReplyText::new("mymod.say", &["a\nb\tc"]),
+            &Texts::default()
+        ),
         "mymod.say: a\nb\tc"
     );
     assert_eq!(

@@ -3,10 +3,9 @@
 use bevy::prelude::*;
 use game_net::PreGameChannel;
 use game_protocol::{PreGameToClient, PreGameToServer, WireContentHash};
-use game_server::WorldLimits;
-use game_server::far::{FarLimits, TileGenerator};
-use game_server::roles::DefaultRoleFlight;
-use game_server::streaming::{Interest, StreamingLimits};
+use game_server::{
+    DefaultRoleFlight, FarLimits, Interest, StreamingLimits, TileGenerator, WorldLimits,
+};
 use lightyear::prelude::{MessageReceiver, MessageSender};
 
 /// The server's settings of a test, and how its client acknowledges chunks.

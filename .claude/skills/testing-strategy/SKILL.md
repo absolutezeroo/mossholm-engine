@@ -7,8 +7,8 @@ description: Use when writing or fixing a test, reproducing a bug before fixing 
 
 General rules:
 - **Bug**: first write a failing test and show the failure, then fix. Show the passing test afterwards.
-- **New logic**: it comes with its tests in the same PR.
-- **Snapshots**: an agent may create or update a snapshot, but **never accept it** (`cargo insta accept` and `review` require confirmation). It flags the change for human review.
+- **New logic**: it comes with its tests in the same change.
+- **Snapshots**: an agent may write the snapshot of a new test. A changed one is accepted by a human, never by an agent (INV-15; `cargo insta accept` and `review` require confirmation): the agent says which ones move and why.
 - **Flaky test**: do not rerun it until it goes green and do not weaken it. Find the cause (almost always real time, randomness or an implicit order) and fix it (section 9 lists the only reasons an `#[ignore]` may give).
 
 ## 1. Which test for what?
@@ -85,7 +85,7 @@ Details and commands: `references/network-conditions.md`. Minimal matrix: 50/100
 - Hundreds to thousands of bots per machine against a server in `--profile profiling`. Watch the tick duration (p99), bytes per client, memory and the chunk queue.
 - Run one: `cargo xtask load-test --bots N --threads T --seconds S --label NAME` (ADR 0030; `--dry-run` first): builds the `load_test` server and `game_bots` in `target/load-test`, a fresh world per run, server and bots pinned to the two halves of the cores, then `summary.txt` in the run folder with the plateau's tick p50/p99/p99.9/max by phase, per-link bytes, database queue, memory, the bots' joins and saturation, and the verdict (tick p99 <= 16 ms, no tick over 33.3 ms nor started a tick late, lateness p99 <= 8.3 ms, every bot joined and in game to the end, none refused, the players' chunks delivered, the bots kept up, no database refusal, and every counter the scenario `requires` rose while all the bots played: a scenario made to measure a mechanism names the counter that proves it ran). `--scatter N` starts each bot N blocks from the others in new land (the streaming and generation worst case; with `config/load-test/spread.ron`), instead of all at the spawn. Bots in release only (a debug bot's update costs a large share of a tick).
 - Targets (ADR 0029): 100 players with ease, 1000 as the goal. Also measure the replication cost per client (Replicon's change collection grows with entities × components × clients, lightyear#1350) and the world database writer's queue. The `load_test` build raises our `MAX_PLAYERS` ceiling (16) to 1,024, and netcode's client cap follows `max_players`; raising it for real players waits for the results.
-- Not in the fast CI: scheduled or manual job, results noted in the PR that touches performance.
+- Not in the fast CI: scheduled or manual job, results noted in the commit that touches performance.
 
 ## 9. Damaged messages and long tests
 
@@ -100,7 +100,7 @@ An `#[ignore]` says who runs it: its reason begins with `long:`, `needs a GPU`, 
 
 ## Pitfalls
 
-- `std::time::Instant`, `thread::sleep` or a real wait in a test: slow and flaky. Advance time manually. One exception: lightyear's conditioner and pings run on the wall clock, so the conditioned tests pace each step to at least one tick of real time (`Game::condition_links`), which turns their delays into upper bounds in steps.
+- `std::time::Instant`, `thread::sleep` or a real wait in a test: slow and flaky. Advance time manually. Real time is right only where the thing tested is real (a socket, a thread, a disk, lightyear's clocks), and then: wait for the event (a channel, a condition), with a deadline of a minute that only a hang reaches; to prove that something does not wait, make what it would wait for last far longer than the bound (60 s against 15 s), or compare with the same work measured in the test; a bound in milliseconds only with `threads-required` in `.config/nextest.toml`. Lightyear's conditioner and pings run on the wall clock, so the conditioned tests pace each step to at least one tick of real time (`Game::condition_links`), which turns their delays into upper bounds in steps.
 - `HashMap` iteration order in an assertion or a snapshot.
 - Testing only the nominal case of a server handler: the rejections are what protect the game.
 - Accepting a snapshot without reviewing it.

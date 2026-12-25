@@ -10,6 +10,7 @@ use super::preview::{Preview, made_up};
 use super::state::{OpError, ScreenOp, ScreenState, ScreenValue};
 use super::view::{FillWindow, SlotNode, ViewElement, click, close, open, scale_for, sync};
 use super::{ScreenAction, ScreenRoot};
+use crate::texts::{Texts, texts_of};
 use crate::ui::theme::UiTheme;
 
 const DEFINITION: &str = r#"(
@@ -28,6 +29,7 @@ const LOOK: &str = r#"(root: (
     layout: (width: Px(100), height: Px(60), direction: Column),
     children: [
         (name: "title", kind: Text(value: "label")),
+        (name: "heading", kind: Text(text: "ns.heading")),
         (name: "gauge", kind: Image(texture: "back", fill: (value: "progress", toward: Right)),
             layout: (width: Px(20), height: Px(10))),
         (name: "work", kind: Button(on_click: [Action("work")])),
@@ -59,6 +61,7 @@ fn app() -> App {
     let mut app = App::new();
     app.add_plugins(MinimalPlugins)
         .init_resource::<UiTheme>()
+        .init_resource::<Texts>()
         .add_message::<ScreenAction>()
         .add_observer(click)
         .add_observer(close)
@@ -134,6 +137,30 @@ fn a_screen_opens_with_its_values() {
     assert_eq!(placed, [("bag", 0), ("bag", 1), ("bag", 2), ("bag", 3)]);
     assert_eq!(display(&mut app, "details"), Display::None);
     assert_eq!(display(&mut app, "lamp"), Display::Flex);
+}
+
+/// ADR 0073: a look names its texts; one without words shows its key.
+#[test]
+fn a_fixed_text_is_the_words_of_its_key() {
+    let heading = |app: &mut App| {
+        let entity = element(app, "heading");
+        app.world().get::<Text>(entity).expect("a text").0.clone()
+    };
+    assert_eq!(heading(&mut opened(true)), "ns.heading");
+
+    let mut app = app();
+    app.insert_resource(texts_of(
+        "xx",
+        &[("ns", "xx.ron", r#"(texts: {"ns.heading": "Kop"})"#)],
+    ));
+    open(
+        &mut app.world_mut().commands(),
+        "ns:demo".to_owned(),
+        demo(),
+        Vec::new(),
+    );
+    app.world_mut().flush();
+    assert_eq!(heading(&mut app), "Kop");
 }
 
 /// Seen in the game: a panel's background was drawn inside its padding, its content over its

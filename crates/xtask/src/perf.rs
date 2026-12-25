@@ -11,16 +11,17 @@ mod budgets;
 mod divan;
 pub(crate) mod gate;
 pub(crate) mod history;
-mod machine;
+pub(crate) mod machine;
 mod report;
 
 use crate::{Result, workspace_root};
 
-pub use budgets::Budgets;
+pub use budgets::{Budgets, DEFAULT_TOLERANCE, Judged};
 
 pub const USAGE: &str = "perf budgets --check | gate [--only TEXT] [--force] [--record] | calibrate [RUNS] [--only TEXT] [--force] | accept <id> --reason TEXT | report
-  budgets --check  validates perf/budgets.json: ids unique, numbers in range, every divan source an
-                   existing bench function, every tool metric a known one
+  budgets --check  validates perf/budgets.json: ids unique, numbers in range, every debt dated, every
+                   divan source an existing bench function, every tool metric a known one; lists
+                   the debts. `fly-bench` and `load-test` judge theirs at the end of a run
   gate             runs the `gate` budgets' divan benches (high priority, after checking no compiler
                    runs), judges each median against its budget (and accepted debt) and against the
                    machine's last runs (+10 % warns, +25 % fails, beyond the history's own spread),
@@ -89,6 +90,15 @@ pub fn check_budgets() -> Result<()> {
     let problems = budgets.check_sources(&root);
     if problems.is_empty() {
         println!("perf: {} budgets checked", budgets.entries.len());
+        for budget in &budgets.entries {
+            if let (Some(debt), Some(since)) = (budget.debt, &budget.debt_since) {
+                let (id, unit) = (&budget.id, &budget.unit);
+                println!(
+                    "  debt since {since}: {id}, {debt} {unit} for {}",
+                    budget.budget
+                );
+            }
+        }
         Ok(())
     } else {
         Err(format!(

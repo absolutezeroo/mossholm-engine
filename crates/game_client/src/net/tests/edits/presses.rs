@@ -2,9 +2,7 @@
 
 use bevy::prelude::*;
 use game_protocol::Edit;
-use game_server::chunk_data;
-use game_server::edit::CollapseRules;
-use game_server::streaming::{Interest, StreamingLimits};
+use game_server::{ChunkOwes, ContentRules, Interest, StreamingLimits, chunk_data};
 use game_voxel::{BlockId, BlockPos, Face};
 
 use super::game::SPAWN_AREA;
@@ -160,14 +158,10 @@ fn a_pressed_button_comes_back_for_everyone() {
     let mut game = Game::with_registry(registry.clone());
     game_server::insert_content_rules(
         &mut game.server,
-        CollapseRules::default(),
-        std::sync::Arc::default(),
-        game_server::edit::RevertRules::new(&packs.reverts, &registry).into(),
-        std::sync::Arc::default(),
-        std::sync::Arc::default(),
-        std::sync::Arc::default(),
-        std::sync::Arc::default(),
-        std::sync::Arc::default(),
+        std::sync::Arc::new(ContentRules {
+            reverts: game_server::RevertRules::new(&packs.rules.reverts, &registry).into(),
+            ..ContentRules::default()
+        }),
     );
     // A wall on the floor, the button on its north side.
     let wall = Face::PosY.neighbor(NEAR);
@@ -230,20 +224,16 @@ fn a_block_left_pressed_comes_back_after_a_restart() {
     let (rest, pressed) = (id(false), id(true));
     let cell = BlockPos::new(3, 1, 3);
     let (chunk, local) = cell.split();
-    let reverts = game_server::edit::RevertRules::new(&packs.reverts, &registry);
+    let reverts = game_server::RevertRules::new(&packs.rules.reverts, &registry);
     let mut game = Game::start_with_rules(
         registry.clone(),
         |server| {
             game_server::insert_content_rules(
                 server,
-                CollapseRules::default(),
-                std::sync::Arc::default(),
-                reverts.into(),
-                std::sync::Arc::default(),
-                std::sync::Arc::default(),
-                std::sync::Arc::default(),
-                std::sync::Arc::default(),
-                std::sync::Arc::default(),
+                std::sync::Arc::new(ContentRules {
+                    reverts: reverts.into(),
+                    ..ContentRules::default()
+                }),
             );
         },
         |stone| {
@@ -253,7 +243,11 @@ fn a_block_left_pressed_comes_back_after_a_restart() {
             world.voxels.set_block(cell, pressed);
             let saved = chunk_data(chunk, world.voxels.chunk(chunk).unwrap()).unwrap();
             world.messages.0.insert(chunk, saved);
-            world.reverts = vec![(chunk, vec![local])];
+            let owes = ChunkOwes {
+                reverts: vec![local],
+                ..ChunkOwes::default()
+            };
+            world.owes = vec![(chunk, owes)];
             world
         },
         StreamingLimits {

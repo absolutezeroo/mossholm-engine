@@ -7,15 +7,15 @@ use crate::settings::layer::{read_file, write_file};
 use crate::settings::{ClientSettingsLayer, Save, SettingError, SettingsStore, store_for_tests};
 
 const SETTINGS: &str = r#"(settings: [
-    (name: "glow", label: "Glow", doc: "How it shines.",
+    (name: "glow",
      kind: Decimal(min: 0.0, max: 2.0, default: 1.0, step: 0.5)),
-    (name: "style", label: "Style", page: Video,
-     kind: Choice(options: [("plain", "Plain"), ("round", "Round")], default: "plain")),
+    (name: "style", page: Video,
+     kind: Choice(options: ["plain", "round"], default: "plain")),
 ])"#;
 
 const ACTIONS: &str = r#"(actions: [
-    (name: "map", label: "Open the map", keys: ["KeyM"]),
-    (name: "wave", label: "Wave", keys: ["KeyW", "KeyH"]),
+    (name: "map", keys: ["KeyM"]),
+    (name: "wave", keys: ["KeyW", "KeyH"]),
 ])"#;
 
 /// What the pack `my_mod` adds.
@@ -132,7 +132,7 @@ fn what_no_setting_could_hold_is_dropped_alone() {
 fn a_pack_never_reaches_the_games_settings() {
     let manifest =
         game_content::parse_manifest(r#"(id: "video", version: "1.0.0", api_version: 1)"#).unwrap();
-    let declared = r#"(settings: [(name: "vsync", label: "V", kind: Text())])"#;
+    let declared = r#"(settings: [(name: "vsync", kind: Text())])"#;
     let settings = game_content::load_client_settings("s", declared).unwrap();
     let mut options = PackOptions::default();
     options.add(&manifest, settings, Vec::new()).unwrap();
@@ -148,7 +148,7 @@ fn a_pack_never_reaches_the_games_settings() {
 #[test]
 fn an_actions_keys_are_keys_the_player_could_choose() {
     let refused = |key: &str| {
-        let actions = format!(r#"(actions: [(name: "a", label: "A", keys: ["{key}"])])"#);
+        let actions = format!(r#"(actions: [(name: "a", keys: ["{key}"])])"#);
         options("(settings: [])", &actions).unwrap_err().len()
     };
     for key in ["Key", "F3", "F4", "Escape"] {

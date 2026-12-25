@@ -2,9 +2,13 @@
 //! `cargo tree` and judged against the tables of `main.rs`.
 
 use std::collections::BTreeSet;
+use std::fs;
 
 use crate::json::Json;
-use crate::{ALLOWED_DEPS, DEV_DEP_EXCEPTIONS, FORBIDDEN_DEPS, Result, TEST_ONLY_FEATURES, output};
+use crate::{
+    ALLOWED_DEPS, DEV_DEP_EXCEPTIONS, FORBIDDEN_DEPS, Result, TEST_ONLY_FEATURES, output,
+    workspace_root,
+};
 
 pub(super) fn deps_check() -> Result<()> {
     // `--no-deps`: the workspace members only, with the dependencies they declare.
@@ -14,6 +18,12 @@ pub(super) fn deps_check() -> Result<()> {
     let mut violations =
         layering_violations(&members, &dependencies, ALLOWED_DEPS, DEV_DEP_EXCEPTIONS);
     violations.extend(test_only_feature_violations(&metadata, TEST_ONLY_FEATURES)?);
+    for member in &members {
+        let file = format!("crates/{member}/Cargo.toml");
+        let manifest = fs::read_to_string(workspace_root().join(&file))
+            .map_err(|e| format!("reading {file}: {e}"))?;
+        violations.extend(own_version_violations(&file, &manifest));
+    }
     for (krate, forbidden) in FORBIDDEN_DEPS {
         let tree = output(
             "cargo",
@@ -49,6 +59,39 @@ pub(super) fn deps_check() -> Result<()> {
             violations.join("\n  ")
         ))
     }
+}
+
+/// The dependencies of a member's manifest that are not inherited from `[workspace.dependencies]`
+/// (INV-14): two members could each have their own version of a crate. A crate may name itself
+/// (`path = "."`: its own test-only features).
+fn own_version_violations(file: &str, manifest: &str) -> Vec<String> {
+    let mut violations = Vec::new();
+    let mut in_dependencies = false;
+    for line in manifest.lines() {
+        if let Some(section) = line.strip_prefix('[') {
+            let section = section.split(']').next().unwrap_or_default();
+            in_dependencies = section.ends_with("dependencies");
+            if section.contains("dependencies.") {
+                violations.push(format!(
+                    "{file}: `[{section}]`: write it in the table, with `workspace = true`"
+                ));
+            }
+            continue;
+        }
+        // A dependency starts its line; the rest of a long one is indented, or closes a list.
+        let starts = |c: char| c.is_ascii_alphanumeric() || c == '"';
+        if !in_dependencies || !line.starts_with(starts) {
+            continue;
+        }
+        let compact: String = line.split_whitespace().collect();
+        if !compact.contains("workspace=true") && !compact.contains("path=\".\"") {
+            violations.push(format!(
+                "{file}: `{}` is not inherited from `[workspace.dependencies]` (INV-14)",
+                line.trim_end()
+            ));
+        }
+    }
+    violations
 }
 
 /// How a dependency is declared: `[dependencies]`, `[build-dependencies]` or

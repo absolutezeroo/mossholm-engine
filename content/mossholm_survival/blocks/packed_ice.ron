@@ -2,6 +2,6 @@
 // What icebergs are made of: ice too thick to see through. `color` is only the map colour; the in-
 // game look is in assets/blocks/packed_ice.ron.
 (
-    color: (141, 180, 250), components: [surface(slip: 980)],
+    color: (141, 180, 250), tags: ["mossholm_survival:ice"], components: [surface(slip: 980)],
     mining: (ticks: 9),
 )

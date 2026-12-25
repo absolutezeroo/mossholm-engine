@@ -57,7 +57,7 @@ fn max_delay_steps(config: &LinkConditionerConfig) -> usize {
     usize::try_from(ticks).unwrap() + 2
 }
 
-/// Client 0's held buttons, sent as its input at every tick (yaw 0: forward is −z).
+/// The buttons a client holds, sent as its input at every tick (yaw 0: forward is −z).
 #[derive(Resource, Default)]
 pub(super) struct Held(pub(super) u8);
 

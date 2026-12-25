@@ -1,6 +1,6 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Proposed
+status: Accepted (2026-12-25)
 date: 2026-12-22
 decision-makers: project owner
 consulted: Claude agent (research `reports/Generic block components and behaviours.md`, notes `research_notes/Generic block components and behaviours/falling_and_growth.md` and `surfaces_and_toggles.md`; plan `docs/specs/block-components.md`)
@@ -11,7 +11,9 @@ Keep it to 1 or 2 pages. An accepted ADR is not rewritten: it is superseded by a
 
 # ADR-0052: A persisted world clock and one per-chunk scheduler for scheduled block events
 
-> Proposes to amend ADR 0047 (Proposed): its flow scheduling becomes one kind of the scheduler below. The water work agreed on 2026-12-22, with the `flow` rules below (per-kind sub-cap, type-only `expected`, merge rule); it writes the pointer in ADR 0047 and its W7 row.
+> Accepted on 2026-12-25: asked whether to accept it, the owner left the decision to the agent that day, with thorough research wherever there was a doubt. It was checked against the code first; the differences are in the amendment "As built, checked on 2026-12-25". What is accepted is the clock, and the contract every list of owed changes keeps; not the single scheduler of option 1, which was never built.
+
+> Proposed to amend ADR 0047: its flow scheduling becomes one kind of the scheduler below. The water work agreed on 2026-12-22, with the `flow` rules below (per-kind sub-cap, type-only `expected`, merge rule); it writes the pointer in ADR 0047 and its W7 row.
 
 ## Context and problem statement
 
@@ -131,16 +133,16 @@ Chosen options: **a and 1**.
 
 ## Open points and references
 
-- **Clock with no player online**: it advances while a dedicated server runs empty, so fields ripen. Pausing when empty is the alternative (whether Paper ships such an option is not verified). This is the owner's choice.
-- **Default budgets** (256, 32, 4,096 and the 900-tick save interval) are placeholders until a bench and the load test.
-- **Reverts across a restart**: at once (this ADR), or the press tick stored in ADR 0053's cell record to keep the exact remaining time.
+- **Clock with no player online**: settled by the owner on 2026-12-25, see the amendment of that day: it stands still, unless `world_clock_runs_when_empty` says otherwise.
+- **Default budgets** are placeholders still. What settles them: the load test of the Confirmation (pressed switches and a flood, with a `timed` field), read as the tick's p99 with every list of changes full at once.
+- **Reverts across a restart**: settled on 2026-12-25 as built, at once. A press is over at most `after_ms` early, once, and storing its tick would cost a row for each press; a wait whose length matters is a `timed` block, whose record keeps it (ADR 0053).
 - **Water**: settled with W7 on 2026-12-22 (sub-cap, type-only `expected`, merge rule, who builds); the ADR 0047 pointer is the water work's to write.
-- Sending the clock to clients (day cycle, client-side timing) is left to a later ADR.
+- Sending the clock to clients (day cycle, client-side timing) is left to a later ADR; nothing built needs it.
 - References: ADR 0006, 0018, 0020, 0024, 0028, 0029, 0030, 0033, 0037, 0038, 0041, 0045, 0047, 0053; `crates/game_server/src/edit/updates.rs`; `crates/game_persistence/src/request.rs` (`MetaKey`); Minecraft Wiki, Tick (65,536 scheduled ticks a tick in Java, 100 per chunk in Bedrock, via the research notes); Luanti `lua_api.md` (`get_gametime`, node timers, LBM `dtime_s`); vssurvivalmod `BlockEntityFastForwardGrowth.cs` (game-time stamps, the one-year cap, rollback).
 
-## Amendment (2026-12-22, steps K8 and K10; status Proposed): the fluids keep their own schedule
+## Amendment (2026-12-22, steps K8 and K10): the fluids keep their own schedule
 
-For the owner's reading. The decision above is one scheduler for every kind. As built there are **two**: the water work reached its step W7 first and built `edit/flow/schedule.rs`, and the changes blocks owe by themselves are in `edit/scheduled.rs`.
+The decision above is one scheduler for every kind. As built there are **two**: the water work reached its step W7 first and built `edit/flow/schedule.rs`, and the changes blocks owe by themselves are in `edit/scheduled.rs`.
 
 - **Why not one.** What the two share is small: a due tick per cell, the round-robin over chunks, and dropping a chunk's entries when it unloads. The rest differs. A turn of a fluid has no expected state, keeps the earliest due tick, remembers contacts that last, and meets the borders of chunks that load; a block's change is tied to the state that owes it, is replaced by a later one, and counts its tries. One structure would carry both sets of fields for every entry.
 - **What stays from the decision.** One scheduler for all **block-state** kinds: the revert (K10), then `timed` stages (K16) and a long fall's continuation (K12) if it needs one. A new mechanism joins `edit/scheduled.rs`; it does not bring a third schedule.
@@ -150,13 +152,40 @@ For the owner's reading. The decision above is one scheduler for every kind. As 
 - **A generated chunk is scanned too**, by the same rule as a saved one; its palette answers for almost all of them.
 
 
-## Amendment (2026-12-23, step K7; status Proposed): the world clock as built
+## Amendment (2026-12-23, step K7): the world clock as built
 
-For the owner's reading. The clock is as decided above; this says what was settled while building it.
+The clock is as decided above; this says what was settled while building it.
 
 - **Where it advances.** `WorldClock` (`game_server/src/world/clock.rs`) moves by one in `FixedFirst` (the system set `AdvanceWorldClock`): all a fixed step runs reads that step's time, and all `Update` runs, the edits included, reads the time of the frame's last step. No other code moves it: a world's clock is read when the world opens, and nothing sets it.
 - **How it is saved.** `TickBatch::clock`, written last in the tick's transaction. A batch a full queue refused keeps the clock of its own tick and goes before any later one. `world_clock_save_interval_ticks` is a setting of `server.ron`: 900 by default (30 s), from 30 (a second) to 108,000 (an hour). While the server stops, a clock that moved since its last save counts as something to save, so the final save ends with it.
 - **Never back is checked where it is written**, in the same SQL statement: a batch whose clock is before the stored one fails (`DbError::ClockBack`), which stops the saves as any failed tick does. It means a server that runs a world without the clock it was opened with, a bug this turns into a refusal instead of a world whose times are all in the future.
 - **Read strictly.** Only what a tick writes is taken: a decimal number of at most 2^63 - 1. Anything else refuses the world before anything but the migrations is written to it, a removal of missing content (ADR 0037) before its backup, and `cargo xtask world-check` says so without opening it.
 - **The scheduler of blocks' changes still counts server ticks** (`edit/scheduled.rs`): nothing it holds is stored. A time that is stored (ADR 0053's records, K16) counts in the world's clock and is turned into a tick when it is scheduled.
-- **Still open, the owner's choice**: the clock goes on while a dedicated server runs with nobody in it, so what grows is ripe when players come back. Standing still while empty is one condition on the system.
+- **With nobody in the world** the clock went on as built that day. Changed on 2026-12-25 (last amendment).
+
+## Amendment (2026-12-25): As built, checked on 2026-12-25
+
+What the code does where the text above says otherwise. The clock is as decided. The one scheduler for every kind (option 1) is not what was built; what was kept of it is its shape.
+
+- **One list for each mechanism**, not one, nor the two of the amendment of 2026-12-22, whose rule "it does not bring a third schedule" did not last:
+  - `edit/scheduled.rs`: `interact`'s reverts and the `after` of `responds`, in server ticks;
+  - `edit/flow/schedule.rs`: the turns of the fluids, and of the falls and the pushes that wait, in server ticks;
+  - `edit/timed/updates.rs`: the stages of `timed`, in the world's clock, since one may be due in a year (ADR 0053);
+  - `edit/spreads/updates.rs`: the cells about to be taken, whose bound must never refuse a press (ADR 0060);
+  - `edit/responses/updates.rs`: the events that wait for their rules (ADR 0058).
+- **What they share is the contract**, and a new one has to keep it: nothing stored but what the state cannot say, found again by a scan when the chunk loads; only in chunks some client holds; a budget for the tick and one for a chunk, the chunks in turn; what is late waits and is never given up for being late; an entry whose cell changed is dropped; never a chunk loaded.
+- **So a tick is bounded by the sum of the budgets**, not by one. By default: 256 scheduled changes, 256 turns of fluids, 256 changes of `timed`, 128 of `spreads`, 256 events of `responds`, beside the falls and pushes, held by the block updates' own budget. Each has a ceiling in the code. The con of option 4 ("N budgets whose sum no one bounds") is accepted with its remedy: the sum is what the load test has to measure.
+- **An entry has no `kind` and names no player.** The module it is in says its kind. Nothing attributes a backlog to the player who began it.
+- **A change that needs a cell of a chunk not loaded** is tried again every `revert_retry_ticks`, not parked with ADR 0038's machinery. A cell of two blocks owes nothing.
+- **Metrics**: `scheduled_made`, `scheduled_put_off`, `scheduled_waiting`, and the same kind of numbers for each other list; the clock. Stale entries are `scheduled_stale`; there is no count of refusals or of new scans.
+- **A stored time ahead of the clock** is taken as now, for `timed`'s records, the only ones there are. Counted (`timed_ahead`), and the operator is warned of the first.
+- **The kill test** covers the clock, the blocks and the rows of `timed` (`game_persistence/tests/kill.rs`). That a stopped world owes the same reverts, flows, falls and stages is tested for each mechanism apart, never for all together as the Confirmation describes.
+
+## Amendment (2026-12-25): the world's time waits for the players
+
+Decided by the owner on 2026-12-25. **The clock stands still while nobody plays**, and a setting of `server.ron`, `world_clock_runs_when_empty` (off by default), lets it go on for as long as the server runs.
+
+- **Why.** With the clock going on, players come back to a world that lived without them: all that grows is ripe, all that wears is worn. Others stop too. Minecraft Java stops an empty server after 60 seconds by default (`pause-when-empty-seconds`, [server.properties](https://minecraft.wiki/w/Server.properties)); some modified servers turn that off. Vintage Story's time stands still by default (`"PassTimeWhenEmpty": false`, [Server Config](https://wiki.vintagestory.at/index.php/Server_Config)). Factorio pauses by default. A server that wants a world that lives on its own says so.
+- **Who counts.** A player from its spawn to the end of its session (`Sessions::online`). One whose player is still loading does not. No delay before it stops: only the clock stands still, not the server, so there is nothing to wake.
+- **How.** One run condition on `AdvanceWorldClock` (`game_server/src/session/presence.rs`). What is stored stays at or before the clock either way, so the setting may change from one start to the next.
+- **What does not change.** The rest of an empty server goes on: saves, generation, unloading. Blocks already changed only in chunks a client holds, so none did there. Single player always has its player in, and its pause is the simulation's (ADR 0018, 0028).

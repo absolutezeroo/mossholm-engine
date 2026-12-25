@@ -162,8 +162,8 @@ fn the_shipped_packs_have_none() {
         body_files: &[],
     };
     let packs = [
-        pack(ENGINE_DIR, ENGINE_MANIFEST, ENGINE_BLOCK_FILES),
-        pack(GAME_DIR, GAME_MANIFEST, GAME_BLOCK_FILES),
+        pack(ENGINE_DIR, ENGINE_MANIFEST, &ENGINE_BLOCK_FILES[..]),
+        pack(GAME_DIR, GAME_MANIFEST, &GAME_BLOCK_FILES[..]),
     ];
     let found = idle_components(&packs, &shipped_registry());
     assert!(found.is_empty(), "{found:#?}");

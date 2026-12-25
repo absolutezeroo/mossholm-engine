@@ -3,7 +3,7 @@
 use super::*;
 
 fn setting(kind: &str) -> Result<ClientSetting, String> {
-    let src = format!(r#"(settings: [(name: "a", label: "A", kind: {kind})])"#);
+    let src = format!(r#"(settings: [(name: "a", kind: {kind})])"#);
     load_client_settings("p/client_settings.ron", &src)
         .map(|mut settings| settings.remove(0))
         .map_err(|error| error.to_string())
@@ -20,7 +20,7 @@ fn every_kind_is_read_with_its_default() {
         ),
         ("Text()", SettingValue::Text(String::new())),
         (
-            r#"Choice(options: [("x", "X"), ("y", "Y")], default: "y")"#,
+            r#"Choice(options: ["x", "y"], default: "y")"#,
             SettingValue::Text("y".to_owned()),
         ),
     ] {
@@ -56,16 +56,13 @@ fn a_declaration_that_cannot_hold_is_refused_by_name() {
             "`a`.default: 3 characters",
         ),
         ("Text(max_length: 100000)", "`a`.max_length"),
+        (r#"Choice(options: ["x"], default: "x")"#, "`a`.options"),
         (
-            r#"Choice(options: [("x", "X")], default: "x")"#,
-            "`a`.options",
-        ),
-        (
-            r#"Choice(options: [("x", "X"), ("x", "Y")], default: "x")"#,
+            r#"Choice(options: ["x", "x"], default: "x")"#,
             "already used",
         ),
         (
-            r#"Choice(options: [("x", "X"), ("y", "Y")], default: "z")"#,
+            r#"Choice(options: ["x", "y"], default: "z")"#,
             "`z` is not one of x, y",
         ),
         ("Switch(default: true, colour: 3)", "colour"),
@@ -100,13 +97,13 @@ fn a_value_is_checked_by_the_kinds_own_rule() {
 }
 
 #[test]
-fn names_labels_and_counts_are_bounded_and_every_error_is_reported() {
-    let long = "x".repeat(MAX_OPTION_LABEL + 1);
+fn names_keys_and_counts_are_bounded_and_every_error_is_reported() {
+    let long = "x".repeat(MAX_OPTION_NAME + 1);
     let src = format!(
         r#"(actions: [
-            (name: "Open", label: "Open"),
-            (name: "map", label: ""),
-            (name: "map", label: "{long}", keys: ["KeyA", "KeyB", "KeyC"]),
+            (name: "Open"),
+            (name: "map", keys: ["", "{long}"]),
+            (name: "map", keys: ["KeyA", "KeyB", "KeyC"]),
         ])"#
     );
     let Err(LoadError::Invalid(errors)) = load_client_actions("p/client_actions.ron", &src) else {
@@ -115,9 +112,7 @@ fn names_labels_and_counts_are_bounded_and_every_error_is_reported() {
     assert_eq!(errors.len(), 5, "{errors:?}");
 
     let entries = |count: usize| {
-        let entries: String = (0..count)
-            .map(|i| format!(r#"(name: "a{i}", label: "A"),"#))
-            .collect();
+        let entries: String = (0..count).map(|i| format!(r#"(name: "a{i}"),"#)).collect();
         load_client_actions("f", &format!("(actions: [{entries}])"))
     };
     assert_eq!(
@@ -125,6 +120,30 @@ fn names_labels_and_counts_are_bounded_and_every_error_is_reported() {
         MAX_CLIENT_OPTIONS
     );
     assert!(entries(MAX_CLIENT_OPTIONS + 1).is_err());
+}
+
+/// The words are the language files': written here, they would be in one language for ever.
+#[test]
+fn a_text_written_in_the_declaration_is_refused() {
+    for field in [r#"label: "A""#, r#"doc: "A""#] {
+        let src = format!(r#"(settings: [(name: "a", {field}, kind: Switch(default: true))])"#);
+        assert!(load_client_settings("f", &src).is_err(), "{field}");
+    }
+}
+
+#[test]
+fn an_option_names_the_texts_it_needs() {
+    let choice = setting(r#"Choice(options: ["x", "y"], default: "y")"#).unwrap();
+    assert_eq!(
+        choice.text_keys("p"),
+        [
+            "p.setting.a.choice.x",
+            "p.setting.a.choice.y",
+            "p.setting.a"
+        ]
+    );
+    let actions = load_client_actions("f", r#"(actions: [(name: "map")])"#).unwrap();
+    assert_eq!(actions[0].text_key("p"), "p.action.map");
 }
 
 #[test]

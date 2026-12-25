@@ -63,7 +63,9 @@ worldmap -- --help`.
   opening; otherwise a build refuses them. Changing a cave proof is a version bump.
 - Any change to the shipped `worldgen.ron` that changes chunks bumps its `version`.
 - Goldens (`tests/generate.rs`) are computed with the **frozen copies** in `tests/data/`: an
-  intended generation change updates the copy and the goldens together. Only update goldens for an
+  intended generation change updates the copy and the goldens together. The sea, the courses, the
+  entrances and the pools have theirs in `tests/generate/water.rs`, blocks and fluids: a new kind
+  of water gets its settings in `worldgen_water.ron` and its place there. Only update goldens for an
   **intended** change in generation or format, and flag it for human review. A mismatch on a
   single OS is float drift: investigate it, never copy it over.
 - Work counts (`src/work.rs`, `WORK_GOLDEN`) are pinned like a golden: a change is either
@@ -79,7 +81,7 @@ worldmap -- --help`.
 
 ## Performance and tools
 
-- Before/after numbers in the PR for any optimization; budgets in `perf/budgets.json`
+- Before/after numbers in the commit message for any optimization; budgets in `perf/budgets.json`
   (`worldgen-*`).
 - Judge a setting on the map before committing it; the map's PNGs are never committed.
 

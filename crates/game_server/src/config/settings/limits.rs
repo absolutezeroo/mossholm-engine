@@ -16,6 +16,7 @@ use crate::config::Exposure;
 use crate::edit::EditLimits;
 use crate::failures::FailureSettings;
 use crate::far::{FAR_VIEW_RADIUS_RANGE, FarLimits, edit_delay_ticks};
+use crate::intents::IntentLimits;
 use crate::inventory::InventoryLimits;
 use crate::lan::{LanLimits, TokenLimits};
 use crate::metrics::SlowTickSettings;
@@ -179,6 +180,7 @@ impl ServerConfig {
             max_journal_rows: self.max_journal_rows.value,
             max_unload_waits: self.max_unload_waits.value,
             world_clock_save_interval_ticks: self.world_clock_save_interval_ticks.value,
+            world_clock_runs_when_empty: self.world_clock_runs_when_empty.value,
             block_updates_per_tick: self.block_updates_per_tick.value,
             support_catch_up_per_tick: self.support_catch_up_per_tick.value,
             collapse_max_cells: self.collapse_max_cells.value,
@@ -251,6 +253,12 @@ impl ServerConfig {
         }
     }
 
+    pub fn intent_limits(&self) -> IntentLimits {
+        IntentLimits {
+            max_per_frame: self.max_intents_per_frame.value,
+        }
+    }
+
     pub fn input_limits(&self) -> InputLimits {
         InputLimits {
             max_messages_per_frame: self.max_input_messages_per_frame.value,
@@ -282,6 +290,8 @@ impl ServerConfig {
             max_pending_links: self.max_pending_udp_links.value,
             max_pending_links_per_address: self.max_pending_udp_links_per_address.value,
             pending_packets_per_second: self.pending_link_packets_per_second.value,
+            packets_per_second: self.link_packets_per_second.value,
+            bytes_per_second: self.link_bytes_per_second.value,
         }
     }
 
@@ -313,6 +323,8 @@ impl ServerConfig {
             save_interval_ticks: self.player_save_interval_ticks.value,
             pre_game_timeout_ticks: ticks_of_ms(self.pre_game_timeout_ms.value),
             pre_game_violation_limit: self.pre_game_violation_limit.value,
+            max_new_players_per_hour: self.max_new_players_per_hour.value,
+            max_new_players_per_hour_per_address: self.max_new_players_per_hour_per_address.value,
             ..JoinLimits::from_timeout_ms(self.player_load_timeout_ms.value)
         }
     }

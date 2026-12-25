@@ -22,7 +22,10 @@ fn cover(spreads: &str) -> String {
 /// The covers of the packs, `mossholm_survival:one` among them with this `spreads`.
 fn read(spreads: &str) -> Spreads {
     let loaded = with(&[("one.ron", &cover(spreads))]);
-    loaded.unwrap_or_else(|error| panic!("{error}")).spreads
+    loaded
+        .unwrap_or_else(|error| panic!("{error}"))
+        .rules
+        .spreads
 }
 
 /// That of `mossholm_survival:one`.
@@ -77,7 +80,7 @@ fn a_cover_takes_the_blocks_of_a_tag() {
         ("whole.ron", &member("")),
         ("held.ron", &member(r#"collapse(structure: "a:b", cap: 8)"#)),
     ]);
-    let all = all.unwrap_or_else(|error| panic!("{error}")).spreads;
+    let all = all.unwrap_or_else(|error| panic!("{error}")).rules.spreads;
     let one = &all.types["mossholm_survival:one"];
     for member in ["whole", "stone_wall"] {
         let name = format!("mossholm_survival:{member}");

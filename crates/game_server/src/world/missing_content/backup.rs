@@ -78,7 +78,7 @@ pub(in crate::world) fn manifest(
     let _ = writeln!(text, "    rows: ({}),", rows.join(", "));
     let _ = writeln!(text, "    schema_version: {},", counts.schema_version);
     let _ = writeln!(text, "    chunk_format_version: {CHUNK_FORMAT_VERSION},");
-    let _ = writeln!(text, "    build: {:?},", env!("CARGO_PKG_VERSION"));
+    let _ = writeln!(text, "    build: {:?},", game_content::program_version());
     text.push_str(")\n");
     text
 }

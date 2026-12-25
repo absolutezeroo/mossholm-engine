@@ -81,16 +81,9 @@ impl<K: Copy + Eq + Hash + Ord> InterestGrid<K> {
         }
     }
 
-    pub fn radius(&self) -> u32 {
-        self.radius
-    }
-
+    #[cfg(test)]
     pub fn len(&self) -> usize {
         self.at.len()
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.at.is_empty()
     }
 
     pub fn cell_of(&self, key: K) -> Option<Cell> {

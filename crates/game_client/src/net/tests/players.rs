@@ -3,15 +3,16 @@
 //! refused because another player stands in its cell, and one identity on two connections.
 
 use bevy::prelude::*;
-use game_protocol::Edit;
-use game_server::edit::EditLimiter;
-use game_server::{HostLink, JoinRefusal, LinkIdentity, Sessions};
+use game_net::WriteMoveInput;
+use game_protocol::{Edit, MoveInput};
+use game_server::{EditLimiter, HostLink, JoinRefusal, LinkIdentity, Sessions};
 use game_sim::{EDIT_COOLDOWN_TICKS, SimPos};
 use game_voxel::{BlockId, BlockPos, ChunkRevision, Face, SUB_BLOCK_UNITS, SubBlockPos};
 use lightyear::prelude::{
     Connected, Controlled, ControlledBy, PeerId, Predicted, RemoteId, Replicated,
 };
 
+use super::conditions::{Held, write_held};
 use super::edits::{ExtraClient, Game};
 use super::harness::MAX_STEPS;
 use crate::app_state::AppState;
@@ -46,7 +47,7 @@ fn received(client: &mut App) -> usize {
 }
 
 /// A client: the feet of the players it received and neither predicts nor controls (the
-/// others, drawn at their replicated position).
+/// others), as the server sent them.
 fn others(client: &mut App) -> Vec<SubBlockPos> {
     let world = client.world_mut();
     world
@@ -54,6 +55,16 @@ fn others(client: &mut App) -> Vec<SubBlockPos> {
         .iter(world)
         .map(|pos| pos.0)
         .collect()
+}
+
+/// A client: where the one other player is drawn.
+fn other_drawn(client: &mut App) -> Vec3 {
+    let world = client.world_mut();
+    world
+        .query_filtered::<&Transform, (With<SimPos>, With<Replicated>, Without<Predicted>)>()
+        .single(world)
+        .unwrap()
+        .translation
 }
 
 /// A client: the players it predicts, each with its feet, whether it controls it and whether
@@ -88,9 +99,10 @@ fn is_connected(client: &ExtraClient) -> bool {
 }
 
 /// Each client predicts exactly its own player (the server makes a player predicted for its
-/// owner only, `game_net::replicated_player`) and gets the other one as a replicated copy,
-/// drawn at its replicated `SimPos` (`net::players`). Moved on the server, player 2 reaches
-/// its new place on client 0, drawn there, and client 1's prediction follows the server.
+/// owner only, `game_net::replicated_player`) and gets the other one as a replicated copy.
+/// Teleported on the server, player 2 reaches its new place on client 0, and client 1's
+/// prediction follows the server. Client 0 draws it a little later (`net::players::smoothing`),
+/// at the old place then at the new one, never on the way.
 #[test]
 fn each_client_sees_the_other_player_move_and_predicts_only_its_own() {
     let mut game = Game::new();
@@ -115,26 +127,83 @@ fn each_client_sees_the_other_player_move_and_predicts_only_its_own() {
     }
 
     let target = feet(5, 3);
-    assert_ne!(target, server_feet(&mut game, 2));
+    let before = server_feet(&mut game, 2);
+    assert_ne!(target, before);
+    assert_eq!(
+        other_drawn(&mut game.clients[0].0),
+        sub_block_to_vec3(before)
+    );
     game.teleport(2, target);
+    let mut places = Vec::new();
     step_until(&mut game, |game| {
+        places.push(other_drawn(&mut game.clients[0].0));
         others(&mut game.clients[0].0) == [target]
             && predicted(&mut game.clients[1].0)[0].0 == target
     });
     assert_eq!(server_feet(&mut game, 2), target, "it stays there");
-    let world = game.clients[0].0.world_mut();
-    let drawn: Vec<Vec3> = world
-        .query_filtered::<&Transform, (With<SimPos>, With<Replicated>, Without<Predicted>)>()
-        .iter(world)
-        .map(|transform| transform.translation)
-        .collect();
-    assert_eq!(drawn, [sub_block_to_vec3(target)]);
+    step_until(&mut game, |game| {
+        places.push(other_drawn(&mut game.clients[0].0));
+        places.last() == Some(&sub_block_to_vec3(target))
+    });
+    let ends = [before, target].map(sub_block_to_vec3);
+    assert!(
+        places.iter().all(|place| ends.contains(place)),
+        "{places:?}"
+    );
 
     // Player 1 did not move: both clients agree with the server on it.
     let first = server_feet(&mut game, 1);
     assert_ne!(first, target);
     assert_eq!(predicted(&mut game.clients[0].0)[0].0, first);
     assert_eq!(others(&mut game.clients[1].0), [first]);
+}
+
+/// Player 2 walks; client 0 draws four frames per tick. Between two updates the player drawn
+/// moves on a little at every frame, by about a frame's share of its speed, while its `SimPos`
+/// is always one the server sent: the prediction of client 0's edits reads that one.
+#[test]
+fn another_player_moves_a_little_at_every_frame() {
+    const FRAMES: u32 = 4;
+    /// To reach the walking speed, and for the drawing clock to settle.
+    const WARM_UP: usize = 60;
+    const WATCHED: usize = 30;
+
+    let mut game = Game::new();
+    step_until(&mut game, |game| received(&mut game.clients[0].0) == 2);
+    game.clients[1]
+        .0
+        .insert_resource(Held(MoveInput::FORWARD))
+        .add_systems(FixedPreUpdate, write_held.in_set(WriteMoveInput));
+    // Where the server had player 2 after each tick.
+    let mut sent = Vec::new();
+    for _ in 0..WARM_UP {
+        game.step_in_frames(FRAMES, |_| {});
+        sent.push(server_feet(&mut game, 2));
+    }
+    let [.., before, now] = sent[..] else {
+        panic!("warmed up");
+    };
+    let share = (sub_block_to_vec3(before).z - sub_block_to_vec3(now).z) / FRAMES as f32;
+    assert!(share > 0.02, "it walks: {before:?} to {now:?}");
+
+    let mut last = other_drawn(&mut game.clients[0].0);
+    for _ in 0..WATCHED {
+        game.step_in_frames(FRAMES, |game| {
+            let drawn = other_drawn(&mut game.clients[0].0);
+            // The clock goes at half to twice the normal speed; a tenth more for the rounding.
+            let moved = last.z - drawn.z;
+            assert!(
+                (0.4 * share..2.2 * share).contains(&moved),
+                "a frame moved it by {moved}, its share is {share}"
+            );
+            last = drawn;
+            let [at] = others(&mut game.clients[0].0)[..] else {
+                panic!("one other player");
+            };
+            assert!(sent.contains(&at), "{at:?} was never sent");
+        });
+        sent.push(server_feet(&mut game, 2));
+    }
 }
 
 /// `game_sim::try_edit` never places a block in a player's box, end to end. Player 2 is

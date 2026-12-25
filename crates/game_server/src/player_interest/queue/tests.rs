@@ -60,7 +60,7 @@ fn a_player_back_in_its_cell_is_skipped_without_using_the_budget() {
     assert_eq!(next, Some((2, cell(1))));
     indexed.insert(2, cell(1));
     assert_eq!(queue.next(|p| indexed.get(&p).copied()), None);
-    assert!(queue.is_empty());
+    assert_eq!(queue.len(), 0);
 }
 
 #[test]

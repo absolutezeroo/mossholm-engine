@@ -111,6 +111,7 @@ impl<'a> Tokens<'a> {
 }
 
 /// Every token of `line` (bounded as [`Tokens`]).
+#[cfg(test)]
 pub fn tokenize(line: &str, max_bytes: usize) -> Result<Vec<Token>, CommandError> {
     let mut tokens = Tokens::new(line, max_bytes)?;
     let mut all = Vec::new();

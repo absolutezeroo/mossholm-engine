@@ -94,3 +94,9 @@ Chosen option: **1**.
 - Exact syntax of the accepted semver ranges (that of the `semver` crate, `VersionReq`, 1.0.28 verified on crates.io on 2026-12-07).
 - Initial version of the `core` pack and version policy (does it follow the game's?).
 - Factorio *Data lifecycle* and *Mod structure*; Luanti `lua_api.md` (namespacing, `:` prefix); Fabric `fabric.mod.json`; minecraft.wiki *Data pack*; Vintage Story wiki *Modinfo*, *JSON Patching*.
+
+## Amendment of 2026-12-25 (ADR 0072, Proposed): each world names its packs
+
+The set of packs is not that of the folder, nor recorded in `world_packs`: a world names its game
+pack and its add-on packs in its `world.ron`, and loads them with what they depend on, in the order
+above.

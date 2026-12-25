@@ -146,6 +146,26 @@ fn a_content_change_is_known_at_every_later_opening() {
     }
 }
 
+/// The generator writes no item: a tool changed since the world was made judges nothing. Failed
+/// before: every chunk generated in that world was judged for as long as the tool differed.
+#[test]
+fn a_change_of_the_items_alone_does_not_judge_what_is_generated() {
+    let worlds = TempDir::new("world-db", "items-changed");
+    let config = worlds_config(&worlds.0);
+    let core = content(&[], &[]);
+    let (pack_registry, mut pack) = shipped_content();
+    for change in ["First", "Changed", "Same"] {
+        let opened = open_world(&config, &pack_registry, &pack).unwrap();
+        let OpenedStore { world, closer } = open_world_database(&config, opened, &core).unwrap();
+        let found = format!("{:?}", world.report.content);
+        assert!(found.starts_with(change), "{found}, expected {change}");
+        assert!(!judges_generated(&world), "{change}");
+        drop(world);
+        closer.close().unwrap();
+        pack.items = game_content::ItemRegistry::default();
+    }
+}
+
 /// A world made before the hash of its creation was kept cannot tell: judged.
 #[test]
 fn a_world_too_old_to_know_its_first_content_judges_what_is_generated() {

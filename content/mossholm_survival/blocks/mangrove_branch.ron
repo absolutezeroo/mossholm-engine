@@ -13,7 +13,7 @@
 // its kinds (none yet: the oak's), so a felling takes exactly its own leaves and never a neighbour's.
 (
     mining: (ticks: 30, tool: "mossholm_survival:axe", wrong_tool: 150),
-    color: (83, 67, 41), placeable: false, components: [
+    color: (83, 67, 41), tags: ["mossholm_survival:branches"], placeable: false, components: [
     branching(solid_from: 3),
     // Its roots stand in the sea (water step W10d): a cell not full keeps its water.
     holds_fluid,

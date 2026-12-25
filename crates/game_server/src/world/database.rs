@@ -17,10 +17,14 @@
 mod tests;
 
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use bevy::ecs::message::MessageUpdateSystems;
 use bevy::prelude::*;
-use game_content::{BlockTableError, ContentHash, HowResolved, Resolution, WorldgenSettings};
+use game_content::{
+    BlockTableError, ContentHash, HowResolved, ItemRegistry, PackBodies, Resolution,
+    WorldgenSettings,
+};
 use game_persistence::{
     ChunkLoads, DbClient, DbError, MetaKey, OpenError, PlayerLoads, Reply, WorldDb, WriterThread,
 };
@@ -83,30 +87,14 @@ pub struct LoadedWorld {
     pub item_ids: ItemIds,
     /// What opening found, for [`crate::log_world`].
     pub report: DatabaseReport,
-    /// The content's `collapse` components on the world's ids (ADR 0045): insert it in the
-    /// server app too.
-    pub collapse: crate::edit::CollapseRules,
-    /// The content's fluids on the world's ids (ADR 0047): [`crate::insert_content_rules`].
-    pub flow: std::sync::Arc<crate::edit::FlowRules>,
-    /// The content's timed reverts on the world's ids (ADR 0041), with the states that wait for a
-    /// rule of [`Self::responds`], as `flow`.
-    pub reverts: std::sync::Arc<crate::edit::RevertRules>,
-    /// The content's blocks that come down, on the world's ids (ADR 0045), as `flow`.
-    pub falls: std::sync::Arc<crate::edit::FallRules>,
-    /// The content's blocks that push, on the world's ids (ADR 0057), as `flow`.
-    pub pushes: std::sync::Arc<crate::edit::PushRules>,
-    /// What the content's blocks answer to what happens to them, on the world's ids (ADR 0058), as
-    /// `flow`.
-    pub responds: std::sync::Arc<crate::edit::ResponseRules>,
-    /// The content's blocks that change as time passes, on the world's ids (ADR 0053), as `flow`.
-    pub timed: std::sync::Arc<crate::edit::TimedRules>,
-    /// The content's blocks that spread on the world's ids (ADR 0060), as `reverts`.
-    pub spreads: std::sync::Arc<crate::edit::SpreadRules>,
+    /// What the content's blocks do on their own, on the world's ids: [`crate::insert_content_rules`].
+    pub content_rules: Arc<crate::edit::ContentRules>,
     /// The content's item types (ADR 0023): sent to clients with the registry.
-    pub items: game_content::ItemRegistry,
+    pub items: ItemRegistry,
     /// The content's bodies (ADR 0055), as `items`.
-    pub bodies: game_content::PackBodies,
-    /// The same by block type name, spreading as when the world was made: [`Self::generator`].
+    pub bodies: PackBodies,
+    /// The content's fluids by block type name, spreading as when the world was made:
+    /// [`Self::generator`].
     pub fluids: std::collections::BTreeMap<String, game_content::FluidRule>,
 }
 
@@ -258,14 +246,7 @@ pub fn open_world_database(
         worldgen,
         created,
         lock,
-        collapse,
-        fluids,
-        reverts,
-        falls,
-        pushes,
-        responds,
-        timed,
-        spreads,
+        rules,
         items,
         bodies,
     } = world;
@@ -311,17 +292,24 @@ pub fn open_world_database(
         Some(previous) if previous == hash_text => ContentChange::Same,
         Some(previous) => ContentChange::Changed { previous },
     };
+    // The blocks alone: what the generator writes follows no rule of the items or the bodies.
+    let blocks_hash = game_content::content_hash(
+        &blocks.registry,
+        &ItemRegistry::default(),
+        &PackBodies::default(),
+    );
+    let blocks_hash = blocks_hash.to_string();
     let content_as_made = if content_change == ContentChange::First {
         // Before the other hash: stopped in between, the world is still a new one.
         client
-            .set_meta_blocking(MetaKey::CreationContentHash, hash_text.clone())
+            .set_meta_blocking(MetaKey::CreationContentHash, blocks_hash)
             .map_err(request)?;
         true
     } else {
         let made_with = client
             .meta_blocking(MetaKey::CreationContentHash)
             .map_err(request)?;
-        made_with.as_deref() == Some(hash_text.as_str())
+        made_with.as_deref() == Some(blocks_hash.as_str())
     };
     if content_change != ContentChange::Same {
         client
@@ -331,16 +319,8 @@ pub fn open_world_database(
     let cheats_used = client.meta_blocking(MetaKey::CheatsUsed).map_err(request)?;
     let item_ids = ItemIds::reserve(&mut client).map_err(request)?;
     mark_started(&dir, &mut client);
-    let collapse = crate::edit::CollapseRules::new(&collapse, &blocks.registry);
-    let flow =
-        crate::edit::FlowRules::new(&fluids.fluids, &fluids.floodable, &blocks.registry).into();
-    let responds = crate::edit::ResponseRules::new(&responds, &blocks.registry);
-    let reverts = crate::edit::RevertRules::new(&reverts, &blocks.registry)
-        .and_waits(&responds, &blocks.registry);
-    let falls = crate::edit::FallRules::new(&falls, &blocks.registry).into();
-    let pushes = crate::edit::PushRules::new(&pushes, &blocks.registry).into();
-    let timed = crate::edit::TimedRules::new(
-        &timed,
+    let content_rules = crate::edit::ContentRules::new(
+        &rules,
         &blocks.registry,
         crate::edit::TimedWorld {
             seed: meta.seed,
@@ -349,23 +329,14 @@ pub fn open_world_database(
             max_per_chunk: config.timed_records_per_chunk.value,
         },
     );
-    let spreads =
-        crate::edit::SpreadRules::new(&spreads, &blocks.registry, &timed, &reverts).into();
     Ok(OpenedStore {
         world: LoadedWorld {
-            fluids: meta.fluids_as_made(fluids.fluids),
+            fluids: meta.fluids_as_made(rules.fluids),
             dir,
             meta,
             worldgen,
             created,
-            collapse,
-            flow,
-            reverts: reverts.into(),
-            falls,
-            pushes,
-            responds: responds.into(),
-            timed: timed.into(),
-            spreads,
+            content_rules: Arc::new(content_rules),
             items,
             bodies,
             registry: blocks.registry,
@@ -450,8 +421,8 @@ pub(crate) fn log_database(world: &LoadedWorld) {
         warn!(
             previous = %previous,
             current = %report.content_hash,
-            "the world's content changed since it was last opened (blocks added, removed or \
-             redefined)"
+            "the world's content changed since it was last opened (blocks, items or \
+             bodies added, removed or redefined)"
         );
     }
 }

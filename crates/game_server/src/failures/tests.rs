@@ -80,15 +80,55 @@ fn only_our_own_systems_stop_the_server() {
         name: DebugName::borrowed(name),
         last_run: Tick::new(0),
     };
-    assert!(stops_the_server(&system(
-        "game_server::edit::systems::settle_edits"
-    )));
-    assert!(!stops_the_server(&system(
-        "lightyear_sync::ping::plugin::PingPlugin::receive"
-    )));
-    assert!(!stops_the_server(&ErrorContext::Command {
+    let error = BevyError::error("a test's");
+    assert!(stops_the_server(
+        &error,
+        &system("game_server::edit::systems::settle_edits")
+    ));
+    assert!(!stops_the_server(
+        &error,
+        &system("lightyear_sync::ping::plugin::PingPlugin::receive")
+    ));
+    let command = ErrorContext::Command {
         name: DebugName::borrowed("game_server::session::Leave"),
-    }));
+    };
+    assert!(!stops_the_server(&error, &command));
+}
+
+/// What Bevy says of a panic in our own system, and of one in a command it queued (where a library's
+/// hooks run): the second is the command's. Fails if Bevy says it otherwise.
+#[test]
+fn a_panic_in_a_queued_command_is_not_our_system_failing() {
+    static SEEN: Mutex<Vec<(String, bool)>> = Mutex::new(Vec::new());
+    fn record(error: BevyError, context: ErrorContext) {
+        let stops = stops_the_server(&error, &context);
+        SEEN.lock()
+            .unwrap()
+            .push((context.name().to_string(), stops));
+    }
+    fn queues_a_panic(mut commands: Commands<'_, '_>) {
+        commands.queue(hook_panics);
+    }
+    fn hook_panics(_: &mut World) {
+        panic!("a library's hook, in this test");
+    }
+
+    let mut app = App::new();
+    app.set_error_handler(record)
+        .add_systems(Update, (always_panics, queues_a_panic));
+    app.update();
+    let mut seen = SEEN.lock().unwrap().clone();
+    seen.sort();
+    let of = |name: &str| {
+        let found: Vec<_> = seen.iter().filter(|(who, _)| who.contains(name)).collect();
+        let [(_, stops)] = found[..] else {
+            panic!("{name} once in {seen:?}");
+        };
+        *stops
+    };
+    assert_eq!(seen.len(), 2, "{seen:?}");
+    assert!(of("::always_panics"));
+    assert!(!of("::hook_panics"));
 }
 
 /// An entity gone when its command runs, at every tick for another entity, is no reason to stop;

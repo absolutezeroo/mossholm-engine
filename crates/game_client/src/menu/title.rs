@@ -1,7 +1,7 @@
 //! The title's main screen (`MenuScreen::Main`): the game's name, why the last session ended
 //! ([`MenuNotice`]), Solo when the binary can start a world ([`SoloAvailable`]: it opens the
 //! world list, `MenuScreen::Solo`), Multiplayer (`MenuScreen::Multiplayer`), Options
-//! (`MenuScreen::Options`) and Quit.
+//! (`MenuScreen::Options`), Quit, and in a corner the version of the program.
 
 use bevy::input_focus::AutoFocus;
 use bevy::input_focus::tab_navigation::TabGroup;
@@ -11,6 +11,7 @@ use bevy::ui_widgets::Activate;
 
 use super::MenuScreen;
 use crate::session::MenuNotice;
+use crate::texts::Texts;
 use crate::ui::button::button;
 use crate::ui::theme::UiTheme;
 
@@ -80,14 +81,22 @@ fn spawn_title(
     theme: Res<'_, UiTheme>,
     notice: Option<Res<'_, MenuNotice>>,
     solo: Option<Res<'_, SoloAvailable>>,
+    texts: Res<'_, Texts>,
 ) {
     let notice = notice.map(|notice| notice.0.clone());
     let theme = theme.clone();
+    let version = match game_content::program_commit() {
+        Some(_) => game_content::program_version(),
+        None => texts.say(
+            "mossholm.menu.development_build",
+            &[&env!("CARGO_PKG_VERSION")],
+        ),
+    };
     commands
         .spawn(screen_root(&theme, MenuScreen::Main))
         .with_children(|screen| {
             screen.spawn((
-                text("Voxel MMO", theme.title_font_size, theme.text),
+                text(crate::GAME_TITLE, theme.title_font_size, theme.text),
                 Node {
                     margin: UiRect::bottom(px(theme.gap * 2.0)),
                     ..default()
@@ -105,14 +114,38 @@ fn spawn_title(
                 ));
             }
             if solo.is_some() {
-                screen.spawn((button("solo", "Solo", &theme), TitleAction::Solo, AutoFocus));
+                screen.spawn((
+                    button("solo", texts.get("mossholm.menu.solo"), &theme),
+                    TitleAction::Solo,
+                    AutoFocus,
+                ));
             }
             screen.spawn((
-                button("multiplayer", "Multiplayer", &theme),
+                button(
+                    "multiplayer",
+                    texts.get("mossholm.menu.multiplayer"),
+                    &theme,
+                ),
                 TitleAction::Multiplayer,
             ));
-            screen.spawn((button("options", "Options", &theme), TitleAction::Options));
-            screen.spawn((button("quit", "Quit", &theme), TitleAction::Quit));
+            screen.spawn((
+                button("options", texts.get("mossholm.menu.options"), &theme),
+                TitleAction::Options,
+            ));
+            screen.spawn((
+                button("quit", texts.get("mossholm.menu.quit"), &theme),
+                TitleAction::Quit,
+            ));
+            // What to say when reporting a defect, out of the column's way.
+            screen.spawn((
+                text(version, theme.small_font_size, theme.faint_text),
+                Node {
+                    position_type: PositionType::Absolute,
+                    right: px(theme.gap),
+                    bottom: px(theme.gap),
+                    ..default()
+                },
+            ));
         });
 }
 

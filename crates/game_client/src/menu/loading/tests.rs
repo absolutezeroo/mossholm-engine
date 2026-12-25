@@ -91,7 +91,11 @@ fn draw(app: &mut App, pos: ChunkPos) {
 fn the_screen_waits_for_the_land_around_the_player() {
     let mut app = entered_app();
     assert!(shown(&mut app), "the player alone is not enough");
-    assert!(texts(&mut app).iter().any(|text| text == LAND_TEXT));
+    assert!(
+        texts(&mut app)
+            .iter()
+            .any(|text| text == "Drawing the land around you...")
+    );
     let around = HOME.neighbourhood();
     for pos in around {
         assert!(shown(&mut app), "{pos:?} is not drawn yet");

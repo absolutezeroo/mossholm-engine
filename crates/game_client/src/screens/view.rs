@@ -18,6 +18,7 @@ use game_content::{
 use super::state::{ScreenOp, ScreenState};
 use super::{ScreenAction, ScreenRoot};
 use crate::menu::EscapePresses;
+use crate::texts::Texts;
 use crate::ui::button::UiButton;
 use crate::ui::theme::UiTheme;
 use crate::{ClientPhase, player::camera::release_cursor};
@@ -83,6 +84,7 @@ pub(super) fn scale_for(window: Vec2) -> f32 {
 /// What a look needs to become nodes.
 struct Skin<'a> {
     theme: &'a UiTheme,
+    texts: &'a Texts,
     /// Absent in headless apps: the textures are then empty handles.
     server: Option<&'a AssetServer>,
     screen: &'a Screen,
@@ -229,8 +231,9 @@ impl Skin<'_> {
                     .and_then(|hex| Srgba::hex(hex).ok())
                     .map_or(self.theme.text, Color::from);
                 let size = f32::from(size.unwrap_or(SCREEN_TEXT_SIZE));
+                let words = text.as_ref().map(|key| self.texts.get(key));
                 entity.insert((
-                    Text::new(text.clone().unwrap_or_default()),
+                    Text::new(words.unwrap_or_default()),
                     TextFont {
                         font_size: FontSize::Px(size * self.scale),
                         ..default()
@@ -396,6 +399,7 @@ fn spawn_screen(
     mut commands: Commands<'_, '_>,
     open: Query<'_, '_, Entity, With<ScreenRoot>>,
     theme: Res<'_, UiTheme>,
+    texts: Res<'_, Texts>,
     server: Option<Res<'_, AssetServer>>,
     windows: Query<'_, '_, &Window, With<PrimaryWindow>>,
 ) {
@@ -430,18 +434,16 @@ fn spawn_screen(
             state,
         ))
         .id();
+    let open = ScreenRoot { id, screen, scale };
     build(
         &mut commands,
         root,
-        &id,
-        &screen,
-        scale,
+        &open,
         &theme,
+        &texts,
         server.as_deref(),
     );
-    commands
-        .entity(root)
-        .insert(ScreenRoot { id, screen, scale });
+    commands.entity(root).insert(open);
     commands.run_system_cached(release_cursor);
 }
 
@@ -449,21 +451,21 @@ fn spawn_screen(
 fn build(
     commands: &mut Commands<'_, '_>,
     root: Entity,
-    id: &str,
-    screen: &Screen,
-    scale: f32,
+    open: &ScreenRoot,
     theme: &UiTheme,
+    texts: &Texts,
     server: Option<&AssetServer>,
 ) {
-    let Some(look) = &screen.look else {
+    let Some(look) = &open.screen.look else {
         return;
     };
     let skin = Skin {
         theme,
+        texts,
         server,
-        screen,
-        pack: id.split_once(':').map_or("", |(pack, _)| pack),
-        scale,
+        screen: &open.screen,
+        pack: open.id.split_once(':').map_or("", |(pack, _)| pack),
+        scale: open.scale,
         root,
     };
     commands
@@ -471,12 +473,14 @@ fn build(
         .with_children(|parent| skin.spawn(parent, &look.root));
 }
 
-/// Builds the nodes again when the window's size changes the scale; the state stays.
+/// Builds the nodes again when the window's size changes the scale, or the language changes; the
+/// state stays.
 pub(super) fn rescale(
     mut commands: Commands<'_, '_>,
     mut roots: Query<'_, '_, (Entity, &mut ScreenRoot)>,
     windows: Query<'_, '_, &Window, With<PrimaryWindow>>,
     theme: Res<'_, UiTheme>,
+    texts: Res<'_, Texts>,
     server: Option<Res<'_, AssetServer>>,
 ) {
     let Ok(window) = windows.single() else {
@@ -484,7 +488,7 @@ pub(super) fn rescale(
     };
     let scale = scale_for(window.size());
     for (root, mut open) in &mut roots {
-        if open.scale == scale {
+        if open.scale == scale && !texts.is_changed() {
             continue;
         }
         open.scale = scale;
@@ -492,10 +496,9 @@ pub(super) fn rescale(
         build(
             &mut commands,
             root,
-            &open.id,
-            &open.screen,
-            scale,
+            &open,
             &theme,
+            &texts,
             server.as_deref(),
         );
     }

@@ -4,9 +4,9 @@
 //! same atomic write ([`write_file_atomically`]), off the main thread. A faulty file is told on
 //! the title ([`notice`]).
 //!
-//! Location: `dirs::config_dir()` + `voxel-mmo/client.ron` (Windows
-//! `%APPDATA%\voxel-mmo\client.ron`, Linux `$XDG_CONFIG_HOME` or `~/.config/voxel-mmo/`, macOS
-//! `~/Library/Application Support/voxel-mmo/`). `dirs` 7.0.0 was chosen over `directories`
+//! Location: `dirs::config_dir()` + `mossholm/client.ron` (`player_folder.rs`; Windows
+//! `%APPDATA%\mossholm\client.ron`, Linux `$XDG_CONFIG_HOME` or `~/.config/mossholm/`, macOS
+//! `~/Library/Application Support/mossholm/`). `dirs` 7.0.0 was chosen over `directories`
 //! 6.0.0 (same author and backend, adds a qualifier/organisation naming scheme and a `config`
 //! subfolder on Windows that we do not need) and `etcetera` 0.11.0 (lighter, but its default
 //! strategy picks the XDG layout on macOS, meant for command-line tools): one function, native
@@ -25,13 +25,12 @@ use bevy::log::{debug, info, warn};
 use game_content::config::{ConfigErrors, EnvLookup, env_override};
 
 use super::store::StoreInfo;
-use super::{ClientSettings, PathValue, Reset, Sources, env};
+use super::{ClientSettings, PathValue, Reset, Sources, env, player_folder};
 use crate::content::default_content_dirs;
+use crate::texts::Said;
 
 /// Name of the settings file.
 pub const FILE_NAME: &str = "client.ron";
-/// Folder of the game in the user config folder.
-const APP_DIR: &str = "voxel-mmo";
 /// Added to the name of a faulty file, kept for the player to correct. Not `.bak`, which a later
 /// session's first change replaces.
 const FAULTY_SUFFIX: &str = ".faulty";
@@ -49,13 +48,6 @@ pub fn process_env(name: &str) -> Option<String> {
     }
 }
 
-/// The player's data folder, `dirs::data_dir()` + `voxel-mmo` (Windows `%APPDATA%\voxel-mmo`):
-/// the `game` binary keeps the single-player worlds in its `worlds` folder (step M0-6).
-/// `None` without a home folder.
-pub fn data_dir() -> Option<PathBuf> {
-    dirs::data_dir().map(|dir| dir.join(APP_DIR))
-}
-
 /// Where `client.ron` is: `VOXEL_CLIENT_CONFIG` if set (an empty value is an error), else the
 /// user config folder, else (no home folder) the working directory, with a warning.
 pub fn settings_path(lookup: EnvLookup<'_>) -> Result<(PathBuf, Option<String>), ConfigErrors> {
@@ -67,8 +59,8 @@ pub fn settings_path(lookup: EnvLookup<'_>) -> Result<(PathBuf, Option<String>),
     if !errors.is_empty() {
         return Err(errors);
     }
-    Ok(match dirs::config_dir() {
-        Some(dir) => (dir.join(APP_DIR).join(FILE_NAME), None),
+    Ok(match player_folder::config_dir() {
+        Some(dir) => (dir.join(FILE_NAME), None),
         None => (
             PathBuf::from(FILE_NAME),
             Some(format!(
@@ -236,16 +228,14 @@ fn load(lookup: EnvLookup<'_>) -> anyhow::Result<LoadedClientSettings> {
     })
 }
 
-/// What the title tells of the file at `path`, whose mistakes cost `reset`; `kept`: it was
-/// replaced, and the player's own is beside it.
-fn notice(path: &Path, reset: &Reset, kept: bool) -> Option<String> {
+/// What the title tells of the file at `path`, whose mistakes cost `reset`: the cost, then what
+/// became of the file; `kept`: it was replaced, and the player's own is beside it.
+fn notice(path: &Path, reset: &Reset, kept: bool) -> Option<[Said; 2]> {
     let name = path.file_name().unwrap_or(path.as_os_str());
     let name = name.to_string_lossy();
     let cost = match reset {
         Reset::Nothing => return None,
-        Reset::Everything(why) => {
-            format!("Your settings are back to their default: {name} cannot be read ({why}).")
-        }
+        Reset::Everything(why) => Said::with("mossholm.notice.settings_unread", &[&name, why]),
         Reset::Values(settings) => {
             let named = settings
                 .iter()
@@ -253,25 +243,22 @@ fn notice(path: &Path, reset: &Reset, kept: bool) -> Option<String> {
                 .map(String::as_str)
                 .collect::<Vec<_>>()
                 .join(", ");
-            let more = match settings.len().saturating_sub(MAX_RESET_NAMED) {
-                0 => String::new(),
-                more => format!(" and {more} more"),
-            };
-            format!(
-                "Some settings of {name} are not valid and are back to their default: \
-                 {named}{more}."
-            )
+            match settings.len().saturating_sub(MAX_RESET_NAMED) {
+                0 => Said::with("mossholm.notice.settings_reset", &[&name, &named]),
+                more => Said::with(
+                    "mossholm.notice.settings_reset_more",
+                    &[&name, &named, &more],
+                ),
+            }
         }
     };
     let file = if kept {
-        format!(
-            "Your file is kept beside it as {name}{FAULTY_SUFFIX}: correct it, then give it its \
-             name back."
-        )
+        let kept = format!("{name}{FAULTY_SUFFIX}");
+        Said::with("mossholm.notice.settings_kept", &[&kept])
     } else {
-        "The file is left as it is.".to_owned()
+        Said::text("mossholm.notice.settings_left")
     };
-    Some(format!("{cost} {file}"))
+    Some([cost, file])
 }
 
 /// Writes `text` to `path`; `faulty`, what the player's file held, is kept beside it first. As it

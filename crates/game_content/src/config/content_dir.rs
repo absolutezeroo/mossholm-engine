@@ -14,16 +14,30 @@ const FOLDER: &str = "content";
 pub struct DefaultContentDirs(Vec<PathBuf>);
 
 impl DefaultContentDirs {
-    /// `content/` beside `executable`, where a built game carried to another machine has it, then
-    /// the one of `repository`, the sources the program was compiled from: `cargo run` and the
-    /// tests, whose executable is in a build folder, anywhere on the disk.
+    /// Where a program finds the repository, when no content is beside its executable. A
+    /// development build (`cargo run` and the tests, whose executable is in a build folder, anywhere
+    /// on the disk) knows the sources it was compiled from.
+    #[cfg(debug_assertions)]
+    pub const SOURCES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    /// A release build may be carried to another machine: it holds no path of the one that built it
+    /// (audit 2, QUALITE-11), and looks in the folder it is started from, which is the repository
+    /// for `cargo run --release` and the measuring tools.
+    #[cfg(not(debug_assertions))]
+    pub const SOURCES: &str = ".";
+
+    /// The folders of the program at `executable`: `content/` beside it, where a delivered game has
+    /// it, then the one of [`Self::SOURCES`].
     #[must_use]
-    pub fn new(executable: Option<&Path>, repository: &Path) -> Self {
+    pub fn of(executable: Option<&Path>) -> Self {
+        Self::new(executable, Path::new(Self::SOURCES))
+    }
+
+    fn new(executable: Option<&Path>, sources: &Path) -> Self {
         let beside = executable.and_then(Path::parent);
         Self(
             beside
                 .into_iter()
-                .chain([repository])
+                .chain([sources])
                 .map(|folder| folder.join(FOLDER))
                 .collect(),
         )

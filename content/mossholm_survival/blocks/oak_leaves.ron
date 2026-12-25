@@ -7,7 +7,7 @@
 // a felled tree never takes them; generated leaves are not.
 (
     mining: (ticks: 6),
-    color: (72, 128, 52),
+    color: (72, 128, 52), tags: ["mossholm_survival:leaves"],
     opaque: false,
     render: cutout,
     components: [sky_cap(level: 11), placed],

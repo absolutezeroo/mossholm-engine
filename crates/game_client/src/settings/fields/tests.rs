@@ -27,7 +27,6 @@ fn every_setting_of_the_file_has_its_metadata() {
     for field in &fields {
         let value = defaults.value_of(field.key);
         assert!(!field.doc.is_empty(), "{}", field.key);
-        assert!(!field.label().is_empty(), "{}", field.key);
         assert!(
             matches!(
                 (field.kind, &value),
@@ -38,6 +37,7 @@ fn every_setting_of_the_file_has_its_metadata() {
                         FieldKind::Text
                             | FieldKind::Ron
                             | FieldKind::ScreenSize
+                            | FieldKind::Language
                             | FieldKind::Choice { .. },
                         Some(FieldValue::Text(_))
                     )
@@ -70,6 +70,7 @@ fn both_ends_of_every_range_survive_the_file_and_nothing_past_them() {
             | FieldKind::Text
             | FieldKind::Choice { .. }
             | FieldKind::ScreenSize
+            | FieldKind::Language
             | FieldKind::Ron => {
                 continue;
             }
@@ -152,9 +153,22 @@ fn maps_and_addresses_are_read_from_their_text() {
 }
 
 #[test]
-fn a_label_is_made_from_the_name_when_none_is_given() {
-    let key = SettingKey::new("fog", "min_end");
-    let field = FieldMeta::new(key, &[], FieldKind::Switch);
-    assert_eq!(field.label(), "Min end");
-    assert_eq!(key.to_string(), "fog.min_end");
+fn a_setting_is_named_in_the_file_and_in_the_language_files() {
+    let named = |section, field| {
+        let key = SettingKey::new(section, field);
+        (key.to_string(), key.text_key())
+    };
+    let names = |file: &str, text: &str| (file.to_owned(), text.to_owned());
+    assert_eq!(
+        named("fog", "min_end"),
+        names("fog.min_end", "mossholm.setting.fog.min_end")
+    );
+    assert_eq!(
+        named("", "view_distance"),
+        names("view_distance", "mossholm.setting.view_distance")
+    );
+    assert_eq!(
+        named("mods.my_mod", "glow"),
+        names("mods.my_mod.glow", "my_mod.setting.glow")
+    );
 }

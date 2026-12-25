@@ -35,6 +35,7 @@ use crate::app_state::AppState;
 use crate::player::control::LocalPlayer;
 use crate::terrain::chunks::{Appearances, PackLooks};
 use crate::terrain::look_files::LookFiles;
+use crate::texts::Said;
 
 /// Where the client stands with the server: a sub-state of [`AppState::Session`] (ADR 0028),
 /// absent on the title screen.
@@ -215,7 +216,7 @@ fn answer_pre_game(
                             error!(%error, "the server's registry snapshot is invalid: disconnecting");
                             crate::session::notify(
                                 &mut commands,
-                                format!("the server's content is invalid: {error}"),
+                                Said::with("mossholm.lost.bad_content", &[&error]),
                             );
                             requested.failed = true;
                             commands.trigger(Disconnect { entity: client });
@@ -272,7 +273,7 @@ fn answer_pre_game(
                 }
                 PreGameToClient::Refused(reason) => {
                     error!(?reason, "the server refused this client: disconnecting");
-                    crate::session::notify(&mut commands, refusal_text(reason).to_owned());
+                    crate::session::notify(&mut commands, Said::text(refusal_key(reason)));
                     requested.failed = true;
                     commands.trigger(Disconnect { entity: client });
                 }
@@ -281,38 +282,18 @@ fn answer_pre_game(
     }
 }
 
-/// What the title tells a player the server refused: what happened, and what to do about it.
-fn refusal_text(reason: RefusalReason) -> &'static str {
+/// The text for a player the server refused: what happened, and what to do about it.
+fn refusal_key(reason: RefusalReason) -> &'static str {
     match reason {
-        RefusalReason::Timeout => {
-            "Your game took too long to load the server's content. Try to join again."
-        }
-        RefusalReason::Violation => {
-            "The server did not understand your game and refused it. Check that both run the same \
-             version."
-        }
-        RefusalReason::Stopping => "The server is closing.",
-        RefusalReason::HashMismatch => {
-            "Your game and the server do not have the same content. Try to join again."
-        }
-        RefusalReason::NoIdentity => {
-            "The host could not recognise your device. Join again from the Multiplayer screen."
-        }
-        RefusalReason::AlreadyPlaying => {
-            "You are already in this world. If your game just closed, wait a few seconds, then \
-             join again."
-        }
-        RefusalReason::NotSaving => {
-            "This world can no longer be saved, so nobody can enter it. It has to be closed, then \
-             opened again."
-        }
-        RefusalReason::PlayerUnavailable => {
-            "The server could not load or create your player. Nothing was changed: its log says \
-             why."
-        }
-        RefusalReason::PlayerLoadTimeout => {
-            "The server took too long to load your player. Try to join again."
-        }
+        RefusalReason::Timeout => "mossholm.refused.timeout",
+        RefusalReason::Violation => "mossholm.refused.violation",
+        RefusalReason::Stopping => "mossholm.refused.stopping",
+        RefusalReason::HashMismatch => "mossholm.refused.other_content",
+        RefusalReason::NoIdentity => "mossholm.refused.no_identity",
+        RefusalReason::AlreadyPlaying => "mossholm.refused.already_playing",
+        RefusalReason::NotSaving => "mossholm.refused.not_saving",
+        RefusalReason::PlayerUnavailable => "mossholm.refused.player_unavailable",
+        RefusalReason::PlayerLoadTimeout => "mossholm.refused.player_timeout",
     }
 }
 
@@ -338,12 +319,12 @@ fn leave_a_silent_server(
         return;
     }
     let notice = if *phase.get() == ClientPhase::InGame {
-        "The server did not let you into the world in time. Try to join again."
+        "mossholm.lost.no_player"
     } else {
-        "The server did not send its content in time. Try to join again."
+        "mossholm.lost.no_content"
     };
     error!(phase = ?phase.get(), "the server took too long: disconnecting");
-    crate::session::notify(&mut commands, notice.to_owned());
+    crate::session::notify(&mut commands, Said::text(notice));
     deadline.0 = None;
     for client in &clients {
         commands.trigger(Disconnect { entity: client });

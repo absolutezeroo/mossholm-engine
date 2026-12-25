@@ -1,5 +1,6 @@
 //! Bevy game client: voxel rendering (ADR 0044's plain shading), input, local player prediction;
-//! the other players at their last replicated position. The client never decides the world state.
+//! the other players drawn a little in the past, between the states received. The client never
+//! decides the world state.
 //!
 //! The binary `game_client` (standalone network client) and the `game` binary (client plus
 //! integrated server, ADR 0018) both assemble the app from here.
@@ -24,13 +25,14 @@ pub mod stop;
 mod terrain;
 #[cfg(test)]
 mod test_app;
+pub mod texts;
 mod ui;
 mod units;
 mod video;
 
 use std::path::Path;
 
-use crate::content::PlayerCharacter;
+use crate::content::PlayerCharacters;
 use bevy::app::PluginGroupBuilder;
 use bevy::log::{BoxedLayer, LogPlugin};
 use bevy::prelude::*;
@@ -56,9 +58,9 @@ pub use debug::server_metrics;
 pub use lan::{LanStatus, OpenLan};
 /// The title screen's requests (ADR 0028, step M0-4).
 pub use menu::{
-    CAN_JOIN, DamagedSummary, JoinDefaults, MenuScreen, MissingSummary, SoloAvailable, SoloRequest,
-    TitleAction, UiField, WorldEntry, WorldList, WorldStatus, last_played_text, missing_panel_text,
-    parse_address, read_form,
+    AddOnChoice, CAN_JOIN, DamagedSummary, GameChoice, InstalledGames, JoinDefaults, MenuScreen,
+    MissingSummary, SoloAvailable, SoloRequest, TitleAction, UiField, WorldEntry, WorldList,
+    WorldStatus, last_played_text, missing_panel_text, parse_address, read_form,
 };
 /// The client's phase with the server (step N8-5).
 pub use net::ClientPhase;
@@ -74,9 +76,13 @@ pub use settings::ClientSettings;
 use terrain::chunks::PackLooks;
 pub use terrain::look_files::LookFiles;
 pub use terrain::textures::BlockTextures;
+/// What is told to the player, worded in their language when it is shown (ADR 0073).
+pub use texts::Said;
 /// Why the renderer failed, for the binary that ran the app.
 pub use video::failure::RenderFailure;
 
+/// What the player reads on the title, the loading screen and the window.
+const GAME_TITLE: &str = "Mossholm";
 const SKY: Color = Color::srgb(0.55, 0.78, 0.95);
 
 /// The client minus the platform: network, prediction, chunk storage and meshing. No window,
@@ -155,7 +161,7 @@ fn log_layers(app: &mut App) -> Option<BoxedLayer> {
 pub fn build_app(
     settings: ClientSettings,
     textures: BlockTextures,
-    player_character: PlayerCharacter,
+    player_characters: PlayerCharacters,
     pack_options: settings::PackOptions,
     content_dir: &Path,
     stop_requests: stop::StopRequests,
@@ -193,6 +199,7 @@ pub fn build_app(
         .add_before::<LogPlugin>(move |app: &mut App| {
             app.insert_resource(ExtraLogLayer(log_layer));
         });
+    let settings_notice = settings.notice.clone();
     #[cfg(feature = "debug_remote")]
     let platform = if settings.sections.remote.offscreen {
         debug::remote::offscreen::platform(platform, &settings.sections.remote)
@@ -202,7 +209,7 @@ pub fn build_app(
     let mut app = assemble(
         settings,
         textures,
-        player_character,
+        player_characters,
         pack_options,
         platform,
         stop_requests,
@@ -211,14 +218,19 @@ pub fn build_app(
     // is an error in the log, with its name, each time it does, and the game goes on; Bevy's own
     // handler closes it. In the renderer's world too. Not in `assemble`: a test must fail.
     app.set_error_handler(bevy::ecs::error::error);
+    // The words of the packs (ADR 0073), before anything is told below; read once more on F3+L.
+    texts::install(&mut app, content_dir);
+    if let Some(notice) = settings_notice {
+        session::tell_at_start(&mut app, &notice);
+    }
     // Here, not in `assemble`: a test must not read nor remove the player's own note.
     let failure = RenderFailure::kept_in(settings::data_dir());
     if let Some(note) = failure.take_note() {
         warn!("the last run ended on a failure of the renderer: {note}");
-        session::tell_at_start(&mut app, note);
+        session::tell_at_start(&mut app, &[note.into()]);
     }
     app.insert_resource(failure);
-    // The screen preview reads the packs' files again at each opening.
+    // The screen preview and the language files are read again from there.
     app.insert_resource(screens::ContentDir(content_dir.to_path_buf()));
     app
 }
@@ -228,7 +240,7 @@ pub fn build_app(
 fn assemble(
     settings: ClientSettings,
     mut textures: BlockTextures,
-    player_character: PlayerCharacter,
+    player_characters: PlayerCharacters,
     pack_options: settings::PackOptions,
     platform: PluginGroupBuilder,
     stop_requests: stop::StopRequests,
@@ -256,7 +268,7 @@ fn assemble(
         stop::default_plugins(platform, &stop_requests),
         ClientCorePlugin,
     ))
-    .add_plugins(character::CharacterPlugin(player_character))
+    .add_plugins(character::CharacterPlugin(player_characters))
     // Resolved against the server's registry by the pre-game handshake (step N8-6).
     .insert_resource(looks)
     .insert_resource(look_files)
@@ -278,6 +290,7 @@ fn assemble(
             console::plugin,
             video::plugin,
             screens::plugin,
+            texts::plugin,
         ))
         .insert_resource(ClearColor(SKY))
         .add_systems(Startup, spawn_camera);

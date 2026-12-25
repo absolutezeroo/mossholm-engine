@@ -13,11 +13,13 @@
 //!   past `max_pending_udp_links` waiting ones, or past `max_pending_udp_links_per_address` of
 //!   them from its machine (one alone would keep every guest out), has every packet dropped before
 //!   netcode reads it (despawning it at once would make lightyear log an error per packet and spawn it
-//!   again); a waiting link may send `pending_link_packets_per_second`, the rest is dropped;
-//!   a link that does not authenticate within `lan_link_timeout_ms` is despawned (a peer that
+//!   again); a waiting link may send `pending_link_packets_per_second`, the rest is dropped; a
+//!   connected one `link_packets_per_second` and `link_bytes_per_second`, and one that goes past
+//!   them again and again is refused (`limit_connected_links`); a link that does not
+//!   authenticate within `lan_link_timeout_ms` is despawned (a peer that
 //!   keeps sending is spawned again: about two lightyear log lines per timeout). Bounds
 //!   lightyear still lacks: its UDP endpoint keeps an address entry until that address sends
-//!   again: LAN is for a trusted network until X1. What netcode refuses is counted and told
+//!   again (#1847): LAN is for a trusted network until X1. What netcode refuses is counted and told
 //!   ([`tell_netcode_errors`]) without the identity netcode's own lines name.
 
 use std::collections::BTreeMap;
@@ -33,6 +35,7 @@ use lightyear::prelude::server::{NetcodeServerError, ServerUdpIo};
 use lightyear::prelude::{Connected, Link, LinkOf, LinkStart, Linked, LocalAddr, PeerAddr};
 
 use crate::config::{Exposure, ExposureError, check_exposure};
+use crate::session::PreGameViolations;
 
 mod discovery;
 mod tokens;
@@ -44,10 +47,10 @@ pub use discovery::{
 pub use tokens::{
     DEFAULT_LAN_CODE_ATTEMPTS_PER_MINUTE, DEFAULT_LAN_CODE_FAILURES_PER_MINUTE,
     DEFAULT_LAN_CONNECTIONS_PER_MINUTE, DEFAULT_LAN_REQUEST_TIMEOUT_MS,
-    DEFAULT_LAN_TOKEN_LIFETIME_SECS, HOST_CLIENT_ID, LAN_CODE_ATTEMPTS_PER_MINUTE_RANGE,
+    DEFAULT_LAN_TOKEN_LIFETIME_SECS, LAN_CODE_ATTEMPTS_PER_MINUTE_RANGE,
     LAN_CODE_FAILURES_PER_MINUTE_RANGE, LAN_CONNECTIONS_PER_MINUTE_RANGE,
-    LAN_REQUEST_TIMEOUT_MS_RANGE, LAN_TOKEN_LIFETIME_SECS_RANGE, MAX_TRACKED_SOURCES, TokenLimits,
-    TokenListener, TokenService, TokenServiceConfig, access_code, guest_client_id,
+    LAN_REQUEST_TIMEOUT_MS_RANGE, LAN_TOKEN_LIFETIME_SECS_RANGE, TokenLimits, TokenListener,
+    TokenService, TokenServiceConfig, access_code,
 };
 
 /// Default of `lan_port`: 0, the OS picks a free port when LAN opens.
@@ -72,6 +75,15 @@ pub const MAX_PENDING_UDP_LINKS_PER_ADDRESS_RANGE: std::ops::RangeInclusive<u32>
 pub const DEFAULT_PENDING_LINK_PACKETS_PER_SECOND: u32 = 10;
 /// Range of `pending_link_packets_per_second`.
 pub const PENDING_LINK_PACKETS_PER_SECOND_RANGE: std::ops::RangeInclusive<u32> = 2..=1_000;
+/// Default of `link_packets_per_second`: what a connected link may send netcode. An honest client
+/// sends about one packet per frame it draws, so far fewer.
+pub const DEFAULT_LINK_PACKETS_PER_SECOND: u32 = 4_000;
+/// Range of `link_packets_per_second`: at least the 16 movement messages per tick the server reads.
+pub const LINK_PACKETS_PER_SECOND_RANGE: std::ops::RangeInclusive<u32> = 500..=100_000;
+/// Default of `link_bytes_per_second`: an honest client sends a few tens of KB.
+pub const DEFAULT_LINK_BYTES_PER_SECOND: u32 = 512 * 1024;
+/// Range of `link_bytes_per_second`.
+pub const LINK_BYTES_PER_SECOND_RANGE: std::ops::RangeInclusive<u32> = 64 * 1024..=64 * 1024 * 1024;
 
 /// The UDP guards' limits (`ServerConfig::lan_limits`).
 #[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,6 +98,10 @@ pub struct LanLimits {
     pub max_pending_links_per_address: u32,
     /// Packets a waiting link may send per second (also its burst); the rest is dropped.
     pub pending_packets_per_second: u32,
+    /// Packets a connected link may send per second (also its burst); the rest is dropped.
+    pub packets_per_second: u32,
+    /// Bytes it may send per second (also its burst).
+    pub bytes_per_second: u32,
 }
 
 impl Default for LanLimits {
@@ -95,6 +111,8 @@ impl Default for LanLimits {
             max_pending_links: DEFAULT_MAX_PENDING_UDP_LINKS,
             max_pending_links_per_address: DEFAULT_MAX_PENDING_UDP_LINKS_PER_ADDRESS,
             pending_packets_per_second: DEFAULT_PENDING_LINK_PACKETS_PER_SECOND,
+            packets_per_second: DEFAULT_LINK_PACKETS_PER_SECOND,
+            bytes_per_second: DEFAULT_LINK_BYTES_PER_SECOND,
         }
     }
 }
@@ -110,6 +128,8 @@ pub struct LanGuardCounts {
     pub capped_links: u64,
     /// Packets dropped past a waiting link's budget.
     pub over_budget_packets: u64,
+    /// Packets dropped past a connected link's budget.
+    pub flood_packets: u64,
     /// Links despawned for not authenticating in time.
     pub reaped_links: u64,
     /// Packets and requests netcode refused ([`refused_because`]).
@@ -172,6 +192,60 @@ struct IgnoredPeer;
 struct PacketBudget {
     tokens: u32,
     refilled: Duration,
+}
+
+/// What a connected link may still send: two token buckets, given back as real time passes, never
+/// more than a second's worth.
+#[derive(Component, Clone, Copy, Debug)]
+struct LinkBudget {
+    packets: u32,
+    bytes: u32,
+    refilled: Duration,
+    /// When it last counted as a violation to have gone past it.
+    violation: Option<Duration>,
+}
+
+impl LinkBudget {
+    fn full(limits: &LanLimits, now: Duration) -> Self {
+        Self {
+            packets: limits.packets_per_second,
+            bytes: limits.bytes_per_second,
+            refilled: now,
+            violation: None,
+        }
+    }
+
+    fn refill(&mut self, limits: &LanLimits, now: Duration) {
+        // A second's worth is a full bucket: more time gives no more.
+        let millis = now
+            .saturating_sub(self.refilled)
+            .min(Duration::from_secs(1))
+            .as_millis();
+        if millis == 0 {
+            return;
+        }
+        let refilled = |tokens: u32, rate: u32| {
+            let earned = u32::try_from(u128::from(rate) * millis / 1_000).unwrap_or(rate);
+            tokens.saturating_add(earned).min(rate)
+        };
+        self.packets = refilled(self.packets, limits.packets_per_second);
+        self.bytes = refilled(self.bytes, limits.bytes_per_second);
+        self.refilled = now;
+    }
+
+    /// Whether a packet of `len` bytes is within the budget, which pays for it.
+    fn pay(&mut self, len: usize) -> bool {
+        let left = u32::try_from(len)
+            .ok()
+            .and_then(|len| self.bytes.checked_sub(len));
+        match (self.packets.checked_sub(1), left) {
+            (Some(packets), Some(bytes)) => {
+                (self.packets, self.bytes) = (packets, bytes);
+                true
+            }
+            _ => false,
+        }
+    }
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -279,7 +353,8 @@ pub fn plugin(app: &mut App) {
         .add_observer(count_removed_link)
         .add_systems(
             PreUpdate,
-            drop_unwanted_packets
+            (drop_unwanted_packets, limit_connected_links)
+                .chain()
                 .after(LinkSystems::Receive)
                 .before(ConnectionSystems::Receive),
         )
@@ -360,6 +435,7 @@ fn mark_new_udp_link(
             tokens: limits.pending_packets_per_second,
             refilled: now,
         },
+        LinkBudget::full(&limits, now),
     ));
     let address = peers.get(link).ok().map(|peer| peer.0.ip());
     let crowded = address.is_some_and(|address| {
@@ -443,6 +519,66 @@ fn drop_unwanted_packets(
         counts.over_budget_packets += (packets.len() - kept) as u64;
         for packet in packets.into_iter().take(kept) {
             link.recv.push_raw(packet);
+        }
+    }
+}
+
+/// Before netcode reads them: drops what a connected link sends past its budget. lightyear reads
+/// the socket until it is empty, and decrypts and decodes all of it, so one client's bytes would
+/// take the tick of everybody. The budgets are far above what an honest client sends, a second's
+/// worth at once included (what waited in the socket while the server or the client hung); each
+/// second in which a link goes past them counts as a violation ([`PreGameViolations`]), and
+/// [`run_pre_game`](crate::session) refuses it at the limit.
+fn limit_connected_links(
+    mut links: Query<
+        '_,
+        '_,
+        (
+            Entity,
+            &mut Link,
+            &mut LinkBudget,
+            Option<&mut PreGameViolations>,
+        ),
+        (With<UdpLinkOfIO>, With<Connected>),
+    >,
+    time: Res<'_, Time<Real>>,
+    limits: Res<'_, LanLimits>,
+    mut counts: ResMut<'_, LanGuardCounts>,
+) {
+    let now = time.elapsed();
+    for (entity, mut link, mut budget, violations) in &mut links {
+        if link.recv.len() == 0 {
+            continue;
+        }
+        budget.refill(&limits, now);
+        let sent = link.recv.len();
+        // In arrival order: each packet taken from the front goes to the back if it is paid for.
+        for _ in 0..sent {
+            if let Some(packet) = link.recv.pop()
+                && budget.pay(packet.len())
+            {
+                link.recv.push_raw(packet);
+            }
+        }
+        let dropped = sent - link.recv.len();
+        if dropped == 0 {
+            continue;
+        }
+        counts.flood_packets += dropped as u64;
+        let counted = budget
+            .violation
+            .is_some_and(|last| now.saturating_sub(last) < Duration::from_secs(1));
+        if let Some(mut violations) = violations
+            && !counted
+        {
+            budget.violation = Some(now);
+            violations.add(1);
+            // `debug` only: a client could drive a `warn`.
+            debug!(
+                link = ?entity,
+                dropped,
+                "a client sends more than its link may: the rest is dropped"
+            );
         }
     }
 }

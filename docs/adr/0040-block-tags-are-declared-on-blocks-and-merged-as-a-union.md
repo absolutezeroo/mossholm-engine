@@ -94,4 +94,4 @@ Chosen option: **1**.
 ## Implementation notes
 
 - Step T3 (2026-12-20): the snapshot's tag table holds the tags `on` lists name (a `connects` group stays a hashed text: its members are not read, only its name), and a type keeps the tags it names as indexes into that table, never expanded into its own list (security review of T3: a hostile snapshot of 65,536 types naming one tag of 65,536 members would otherwise cost gigabytes); a tag no `on` names is refused, so the table has one form. The layout change is folded into the unreleased protocol v14, as this version's other content layout changes are, so `CONTENT_HASH_VERSION` stays 2 until v14 ships.
-
+- Shipped materials (2026-12-25, audit 2, COMPOSANTS-06): the game pack declares the conventional tags this ADR counts on, `soil`, `sand`, `rock`, `ores`, `logs`, `branches`, `planks`, `leaves` and `ice`, each holding whole blocks. `stone` and `wood` stay what they were, the shapes that join each other. No shipped component reads the new tags, so ids, snapshot and content hash do not move; a pack whose `on` names one adds that tag, with its members, to the snapshot of the worlds that play with it.

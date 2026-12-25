@@ -5,5 +5,6 @@
 (
     mining: (ticks: 450, tool: "mossholm_survival:pickaxe", requires_tool: true),
     color: (26, 21, 42),
+    tags: ["mossholm_survival:rock"],
     components: [push(reaction: stays)],
 )

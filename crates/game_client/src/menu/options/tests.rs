@@ -368,6 +368,47 @@ fn a_choice_is_applied_shown_and_reset() {
     assert!(texts(&mut app).contains(&"Windowed".to_owned()));
 }
 
+/// ADR 0073: the language is chosen among the files found, each under its own name, and the screen
+/// is made again in its words, with the row still under the player's hand.
+#[test]
+fn a_language_chosen_rewords_the_screen_at_once() {
+    use crate::texts::{InterfaceSettings, texts_of};
+    let language = SettingKey::new("interface", "language");
+    let (mut app, _) = app(Vec::new());
+    app.add_message::<crate::debug::DebugAction>();
+    crate::texts::plugin(&mut app);
+    let src = r#"(name: "Klingon", texts: {"mossholm.options.done": "Rin"})"#;
+    app.insert_resource(texts_of("en", &[("mossholm", "xx.ron", src)]));
+    press(&mut app, "options");
+    press(&mut app, "tab:video");
+    assert!(texts(&mut app).contains(&"English".to_owned()));
+    slide(&mut app, FOG_START, 0.2, true);
+    let row = widget::<crate::ui::cycler::UiCycler>(&mut app, language);
+    focus_on(&mut app, row);
+
+    tap(&mut app, KeyCode::ArrowRight);
+    app.update();
+    app.update();
+    let chosen = app.world().resource::<InterfaceSettings>().language.clone();
+    assert_eq!(String::from(chosen), "xx");
+    let shown = texts(&mut app);
+    assert!(shown.contains(&"Klingon".to_owned()) && shown.contains(&"Rin".to_owned()));
+    assert!(!shown.contains(&"Done".to_owned()), "one screen, not two");
+    assert!(
+        shown.contains(&"Undo changes".to_owned()),
+        "left out: English"
+    );
+    let row = widget::<crate::ui::cycler::UiCycler>(&mut app, language);
+    assert_eq!(focused(&app), Some(row));
+
+    press(&mut app, "undo-changes");
+    app.update();
+    app.update();
+    assert_eq!(value(&app, language), None);
+    assert_eq!(value(&app, FOG_START), None, "changed before the language");
+    assert!(texts(&mut app).contains(&"Done".to_owned()));
+}
+
 /// The server is asked for each view distance: a drag asks once, at its end.
 #[test]
 fn the_view_distance_changes_when_the_slider_is_released() {
@@ -504,6 +545,29 @@ fn the_far_view_is_asked_on_release_and_the_servers_grant_is_said() {
     slide(&mut app, far, 32.0, true);
     app.update();
     assert!(!says(&mut app, Some(32)));
+}
+
+/// Audit CLIENT-01: the row says that the game sees less far than what it shows.
+#[test]
+fn a_view_distance_lowered_for_the_video_memory_is_said() {
+    use crate::net::view_distance::ViewLimit;
+    let (mut app, _) = app(Vec::new());
+    press(&mut app, "options");
+    press(&mut app, "tab:video");
+    let says = |app: &mut App| {
+        app.update();
+        app.update();
+        let found = texts(app);
+        found.iter().any(|text| text.starts_with("Lowered to 5"))
+    };
+    app.insert_resource(ViewLimit::default());
+    assert!(!says(&mut app));
+    let mut limit = ViewLimit::default();
+    limit.lower(ViewDistance::DEFAULT, 5, Duration::ZERO);
+    app.insert_resource(limit);
+    assert!(says(&mut app));
+    app.insert_resource(ViewLimit::default());
+    assert!(!says(&mut app));
 }
 
 /// As `game/menu` does it (stage O-12).

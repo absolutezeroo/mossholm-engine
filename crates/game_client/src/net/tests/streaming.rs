@@ -5,14 +5,19 @@
 use std::collections::BTreeSet;
 
 use bevy::prelude::*;
-use game_server::streaming::{ChunkStream, Interest, StreamingLimits};
+use game_protocol::{VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN};
+use game_server::{ChunkStream, Interest, MAX_BELOW, MAX_HALF_HEIGHT, StreamingLimits};
 use game_sim::VoxelWorld;
 use game_voxel::{ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
 
+use super::app_state;
 use super::edits::{Game, flat_world};
-use crate::net::view_distance::GrantedViewDistance;
+use crate::AppState;
+use crate::net::view_distance::{GrantedViewDistance, ViewLimit, columns_held, most_chunks_held};
+use crate::net::world_sync::WorldInbox;
 use crate::settings::ViewDistance;
 use crate::terrain::chunks::ChunkEntities;
+use crate::terrain::meshing::MeshingSettings;
 
 const WINDOW: usize = 4;
 
@@ -206,4 +211,140 @@ fn each_client_streams_its_own_view_distance() {
     }
     assert_eq!(held_by(&game, 0), near, "the other client is untouched");
     assert_eq!(held_by(&game, 1), kept);
+}
+
+/// Audit CLIENT-01: a view lowered for the graphics card's memory is asked of the server, which
+/// unloads what is past it; the player's next choice is asked as it is.
+#[test]
+fn a_view_lowered_for_the_memory_is_what_the_server_streams() {
+    let setting = ViewDistance::from_clamped(6);
+    let mut game = Game::start_with_views(
+        |stone| flat_world(stone, -1..=1, -1..=1),
+        StreamingLimits {
+            interest: interest(),
+            window: 32,
+            max_view_radius: Some(6),
+            view_cooldown_ticks: 1,
+            ..StreamingLimits::default()
+        },
+        [setting, ViewDistance::from_clamped(2)],
+    );
+    let columns = |game: &Game| {
+        let held = held(game);
+        let columns: BTreeSet<_> = held.iter().map(|pos| (pos.x, pos.z)).collect();
+        columns.len()
+    };
+    let granted = |game: &Game| {
+        let world = game.clients[0].0.world();
+        world.resource::<GrantedViewDistance>().0
+    };
+    game.step_until(|game| granted(game) == Some(6) && columns(game) > columns_held(3));
+    let world = game.clients[0].0.world_mut();
+    let mut limit = world.resource_mut::<ViewLimit>();
+    limit.lower(setting, 3, std::time::Duration::ZERO);
+    game.step_until(|game| granted(game) == Some(3) && columns(game) <= columns_held(3));
+    assert_eq!(
+        *game.clients[0].0.world().resource::<ViewDistance>(),
+        setting,
+        "the setting is the player's"
+    );
+    game.clients[0]
+        .0
+        .insert_resource(ViewDistance::from_clamped(5));
+    game.step_until(|game| granted(game) == Some(5));
+}
+
+/// Audit SERVEUR-03: the most chunks the client lets a server leave with it is what the server's
+/// own cylinder keeps there, at every view distance, for a player whose cylinder reaches the
+/// whole height of the world.
+#[test]
+fn the_most_chunks_held_are_those_the_server_retains() {
+    let centre = ChunkPos::new(0, 0, 0);
+    for radius in VIEW_DISTANCE_MIN..=VIEW_DISTANCE_MAX {
+        let tallest = Interest::new(i32::from(radius), MAX_HALF_HEIGHT)
+            .and_then(|interest| interest.with_below(MAX_BELOW))
+            .unwrap()
+            .retained();
+        let reach = tallest.radius();
+        let retained = (-reach..=reach)
+            .flat_map(|x| (-reach..=reach).map(move |z| (x, z)))
+            .flat_map(|(x, z)| (-20..=20).map(move |y| ChunkPos::new(x, y, z)))
+            .filter(|&pos| tallest.contains(centre, pos))
+            .count();
+        let most = most_chunks_held(GrantedViewDistance(Some(radius)));
+        assert_eq!(most, retained, "view distance {radius}");
+    }
+    let farthest = most_chunks_held(GrantedViewDistance(Some(VIEW_DISTANCE_MAX)));
+    assert_eq!(most_chunks_held(GrantedViewDistance(None)), farthest);
+}
+
+/// Audit SERVEUR-03: the real server never leaves more with a client than the client allows,
+/// the player sent back and forth before the chunks around them arrived, walking, and asking for
+/// another view distance meanwhile, with a client slow to apply and slower to unload.
+#[test]
+fn an_honest_server_never_goes_past_the_chunks_it_may_leave() {
+    let mut game = Game::start_with_views(
+        |stone| flat_world(stone, -1..=1, -1..=1),
+        StreamingLimits {
+            interest: interest(),
+            window: 32,
+            max_view_radius: Some(6),
+            view_cooldown_ticks: 1,
+            ..StreamingLimits::default()
+        },
+        [ViewDistance::from_clamped(6), ViewDistance::from_clamped(2)],
+    );
+    game.clients[0].0.insert_resource(MeshingSettings {
+        arrival_budget_ms: 0.0,
+        min_arrivals_per_frame: 12,
+        max_unloads_per_frame: 12,
+        ..MeshingSettings::default()
+    });
+    // The cylinders of this test are 3 of the world's 32 layers high.
+    let most = |game: &Game| {
+        let world = game.clients[0].0.world();
+        most_chunks_held(*world.resource::<GrantedViewDistance>()) / 32 * 3
+    };
+    let mut full = false;
+    let mut check = |game: &Game| {
+        let app = &game.clients[0].0;
+        assert_eq!(
+            app_state(app),
+            AppState::Session,
+            "an honest server is left"
+        );
+        let pending = app.world().resource::<WorldInbox>().pending_unloads();
+        let (kept, most) = (held(game).len() - pending, most(game));
+        assert!(kept <= most, "{kept} chunks kept, at most {most}");
+        full |= kept == most;
+    };
+    // Where the player is sent, the view distance asked for there, and for how many ticks: a few
+    // are not enough for what was asked to arrive.
+    for (column, view, ticks) in [
+        (0, 6, 90),
+        // What stays fills the smaller cylinder and its hysteresis to the last chunk.
+        (0, 2, 60),
+        (1, 6, 60),
+        (2, 6, 7),
+        (3, 4, 60),
+        (40, 2, 7),
+        (0, 6, 7),
+        (41, 6, 90),
+        (41, 3, 7),
+        (42, 3, 60),
+        (0, 6, 60),
+        (-1, 6, 7),
+        (-2, 4, 60),
+        (5, 2, 60),
+    ] {
+        game.teleport(1, feet_in_chunk(column));
+        game.clients[0]
+            .0
+            .insert_resource(ViewDistance::from_clamped(view));
+        for _ in 0..ticks {
+            game.step();
+            check(&game);
+        }
+    }
+    assert!(full, "the test never reached the bound");
 }

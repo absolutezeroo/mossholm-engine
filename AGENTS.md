@@ -6,10 +6,10 @@ Every important "always" rule must also be enforced by a lint, a test, CI or a h
 
 ## The project in 5 lines
 
-- Voxel survival sandbox with realistic mechanics and a cartoon style, built for large servers (100 players with ease, 1000 as the target), in Rust (edition 2024, toolchain 1.100 pinned in `rust-toolchain.toml`). Every mechanic follows the cost model of ADR 0029 (`docs/ARCHITECTURE.md`): the server's cost follows player activity, never the size of the loaded world.
+- Mossholm: a voxel game engine, and the survival sandbox that is its first game (a pack like any other); realistic mechanics, plain voxel shading (ADR 0044), built for large servers (100 players with ease, 1000 as the target), in Rust (edition 2024, toolchain 1.100 pinned in `rust-toolchain.toml`). Every mechanic follows the cost model of ADR 0029 (`docs/ARCHITECTURE.md`): the server's cost follows player activity, never the size of the loaded world.
 - Bevy 0.20 client (`game_client`) and authoritative headless Bevy server (`game_server`), shared simulation (`game_sim`).
-- Networking: lightyear 0.31 (prediction; other players are not interpolated yet); postcard on the wire (ADR 0003 and 0004).
-- Solo developer, French-speaking, coming from C#/.NET + Orleans: explain non-obvious Rust idioms in the PR (in English, since the PR is part of the repo).
+- Networking: lightyear 0.31 (prediction; the client smooths the other players itself, a little in the past); postcard on the wire (ADR 0003 and 0004).
+- Solo developer, French-speaking, coming from C#/.NET + Orleans: explain non-obvious Rust idioms in the commit message (in English, like the rest of the repository). Work lands on the main branch by direct pushes, without pull requests: what a review needs is in the commit message.
 - **Language**: everything written into the repository is in **English**: code, identifiers, comments, doc comments, log/error messages, documentation, skills, data files and reports. Conversation and explanations with the developer are in French.
 - Docs: `docs/ROADMAP.md` (what is done and what comes next, in order: read it before picking work, update it when a step finishes), `docs/ARCHITECTURE.md` (architecture and why), `docs/CODEMAP.md` (generated: every module, what it does, what uses what; read it to find where to look before searching), `docs/INVARIANTS.md`, `docs/GLOSSARY.md`, `docs/PITFALLS.md` (defects reviews found, and the rule that prevents each), `docs/adr/`.
 
@@ -30,18 +30,19 @@ Show the command you ran and its output before saying "it passes".
 | Dependency rules | `cargo xtask deps-check` |
 | Environment read only by the config layers (INV-22) | `cargo xtask env-check` |
 | Engine code names only the engine pack's built-ins (INV-16, ADR 0039) | `cargo xtask engine-names` |
-| Versioned protocol | `cargo xtask protocol-check origin/mossholm/foundation` |
+| Versioned protocol | `cargo xtask protocol-check origin/mossholm/foundation`; after a new version, `cargo xtask protocol-check --pin` (each format's golden bytes pinned to its version, checked by the tests) |
 | Default config files | `cargo xtask config-template` (check: `--check`) |
 | Code map (`docs/CODEMAP.md` + interactive graph `target/codemap/index.html`) | `cargo xtask codemap` (check: `--check`) |
 | Licenses / CVEs | `cargo deny check` |
-| Full CI locally | `cargo xtask ci` (fmt, clippy, nextest, clippy + debug tests with the dev feature `debug_remote`, clippy + config tests of the `load_test` build in `target/load-test` (ADR 0030), doctests, deny, deps-check, env-check, engine-names, sync-skills, config-template, codemap, perf budgets, families --check, grow --check); `protocol-check` needs a base branch, run it separately |
+| The game as an archive for this system (executables of the `dist` profile, packs, every licence; published nowhere) | `cargo xtask dist` (`--check`, in `cargo xtask ci`: only judges what would go in; `--private`: licences not settled or changes not committed, never to share) |
+| Full CI locally | `cargo xtask ci` (fmt, clippy, nextest, clippy + debug tests with the dev feature `debug_remote`, clippy + config tests of the `load_test` build in `target/load-test` (ADR 0030), doctests, deny, deps-check, env-check, engine-names, sync-skills, config-template, codemap, perf budgets, families --check, grow --check, protocol-check, dist --check), then a reminder of the long tests |
 | Fly benchmark (frame pacing, two builds) | `cargo build -p game --profile profiling --features debug_remote`, then `cargo xtask fly-bench target/profiling/game --label a` (one per build, alternately), then `cargo xtask fly-bench --compare target/fly-bench/fly-a-*.jsonl target/fly-bench/fly-b-*.jsonl`; skill `debug-running-game` |
 | Menu loop on the real game (title, Solo, New world, Play, leave, Play again, Delete, Quit; screenshots) | `cargo build -p game --features debug_remote`, then `cargo xtask menu-check target/debug/game` (opens the window about a minute: ask first; `--offscreen` opens none, ADR 0054); skill `debug-running-game` |
-| Load test (ADR 0030: the `load_test` server and the bots, profiling build in `target/load-test`, pinned to separate cores, a verdict) | `cargo xtask load-test --bots 100 --threads 8 --seconds 180 --label crowd` (`--dry-run` shows the plan; the run folder is `target/load-test/runs/`; `--record` appends its numbers to `perf/history/<machine>.jsonl`, compared with the earlier runs of the same plan); uses most of the CPU for minutes: ask first |
+| Load test (ADR 0030: the `load_test` server and the bots, profiling build in `target/load-test`, pinned to separate cores, a verdict) | `cargo xtask load-test --bots 100 --threads 8 --seconds 180 --label crowd` (`--dry-run` shows the plan; the run folder is `target/load-test/runs/`; `--record` appends its numbers to `perf/history/<machine>.jsonl` and fails on a rise of more than a quarter over the earlier runs of the same plan); uses most of the CPU for minutes: ask first |
 | Mesher bench | `cargo bench -p game_voxel --bench mesher` |
 | Performance budgets (`perf/budgets.json`: each measured quantity, its source, budget, accepted debt and why; `reports/Performance regression tooling.md`) | `cargo xtask perf budgets --check` (in `cargo xtask ci`) |
 | Performance gate (the owner's choice: by hand, after touching `game_voxel`, `game_worldgen`, light, meshing or streaming, before committing; ~2 min, machine idle, no compile running) | `cargo xtask perf gate` (the `gate` budgets' benches at high priority, judged against their budgets and the machine's last runs, a failure measured once more, the run recorded in `perf/history/<machine>.jsonl`); first time on a machine `cargo xtask perf calibrate`; a cost meant to stay `cargo xtask perf accept <id> --reason "..."`; the trend page of every machine's history `cargo xtask perf report` (`target/perf/index.html`, `LATEST.md`) |
-| Content report of the content folder (every pack loaded together; ids, preimage bytes, longest keys, texture layers against their caps, per block type; audit D05/D11) | `cargo xtask content-report` (`--content DIR`, default `content/`; `--out old.ron` saves it, `--against old.ron` lists what an update changed, risks marked); runs `game_content`'s `content_report` example |
+| Content report of the content folder (a game and every pack made for it, loaded together, `--game ID` when several are installed; ids, preimage bytes, longest keys, texture layers against their caps, per block type; audit D05/D11) | `cargo xtask content-report` (`--content DIR`, default `content/`; `--out old.ron` saves it, `--against old.ron` lists what an update changed, risks marked); runs `game_content`'s `content_report` example |
 | Block families (audit D05: a pack's `families/*.ron` written as ordinary block and appearance files; never edit a generated file) | `cargo xtask families` (check: `--check`, in `cargo xtask ci`; orphans are named, never deleted) |
 | Animated textures from an existing pack (`.png.mcmeta` rewritten as our `.mossmeta`, ADR 0022; the game reads only ours) | `cargo xtask mossmeta <files> --out <pack>/assets/textures/blocks`, then copy the PNG strips beside them |
 | What a world needs before it opens with the current content, without opening it (ADR 0037: missing blocks with their cells and chunks and the consent token, mixed cells with a missing half or no rule, unreadable chunks, a removal interrupted, the backups) | `cargo xtask world-check <world dir>` (`--content DIR`, default `content/`; read-only, refuses a world another process holds, non-zero when action is needed; a world on an older schema gets its block table checked, its chunks not scanned); runs `game_server`'s `world_check` example |
@@ -73,6 +74,8 @@ Allowed dependencies: only towards the left of the table, as listed in "May depe
 Each crate but `xtask` has its own `AGENTS.md` with its rules: read it before modifying the crate. It holds rules and pointers only (loaded into every agent's context: keep it short); how a module works goes in its `//!` doc or in the crate's `DESIGN.md`, read on demand (the small crates have none).
 
 **File organization**: in each crate, modules are grouped by domain in subfolders (`game_sim/src/physics/`, `game_voxel/src/chunk/`…), in Rust 2018 style: `physics.rs` declares the submodules of `physics/` (never `mod.rs`, enforced by `clippy::mod_module_files`). A domain that gains a second file becomes a folder; no empty folder "for later". On the Bevy side, one plugin per file.
+
+**Comments** say what a thing does and why, and may name an ADR or an `INV-xx`; never a step of the roadmap or an audit finding (`S4c-5c`, `A42`): only the history explains those, and git keeps it. Take them out of a file you change; no mass rewrite.
 
 ## Non-negotiable invariants
 
@@ -112,7 +115,7 @@ Read `docs/PITFALLS.md` (defects reviews found here, by cause). Then list the st
 - A fixed bug comes with a test that failed before. All new logic comes with tests (unit, proptest, or headless Bevy App).
 - Modified snapshots: flag them explicitly for human review.
 - Docs up to date: `cargo xtask codemap` if a module, its `//!` first sentence or a use between modules changed (`cargo xtask ci` checks it), `ARCHITECTURE.md` if the architecture changes, ADR if a decision changes, `GLOSSARY.md` if a new term appears, the crate's `AGENTS.md` if a rule changes, its `DESIGN.md` if a module's behaviour changes.
-- One topic per commit or PR, whatever its size: under 400 lines when the topic allows it, larger rather than cut into parts that do not build or test alone. Its message explains the "why" and the Rust idioms used.
+- One topic per commit, whatever its size: under 400 lines when the topic allows it, larger rather than cut into parts that do not build or test alone. Its message explains the "why" and the Rust idioms used.
 
 ## Do not
 

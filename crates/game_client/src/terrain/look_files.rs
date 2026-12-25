@@ -72,14 +72,11 @@ impl LookFiles {
             .collect()
     }
 
-    /// Logs each mistake of the packs a world of `game` loads against `registry`, their own
-    /// blocks'. The folder's other packs are left out: none of their blocks is there; they are named,
-    /// with why (`game_server::load_content` does so too, but in `game` before anything is logged).
+    /// Logs each mistake of the packs a world of `game` alone loads against `registry`, their own
+    /// blocks'. The folder's other packs are left out: none of their blocks is there. Theirs are
+    /// told when a world that has them is entered ([`Self::tell_against_server`]).
     pub fn tell_own(&mut self, registry: &BlockRegistry, game: &str) {
-        for (pack, why) in game_content::packs_left_out(&self.manifests, game) {
-            warn!("the pack `{pack}` of the content folder is not loaded: {why}");
-        }
-        let loaded = game_content::pack_set(&self.manifests, game);
+        let loaded = game_content::pack_set(&self.manifests, [game]);
         let looks = self.looks(|id| loaded.contains(id));
         let mistakes = game_content::appearance_mistakes(&looks, registry, RegistryOf::ThesePacks);
         self.tell(&mistakes);

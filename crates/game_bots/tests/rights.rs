@@ -18,10 +18,10 @@ use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
 use game_bots::behaviour::{Behaviour, BehaviourParams, BotRng, IntentCounts, IntentKind, Profile};
 use game_bots::{bot_app, connect, dev_authentication, udp_transport};
-use game_server::JoinLimits;
-use game_server::commands::{ConsoleInput, OperatorConsole, ServerRights, console_channel};
-use game_server::edit::{BlockUpdates, FlowRules, FlowUpdates};
-use game_server::metrics::ServerMetrics;
+use game_server::{
+    BlockUpdates, ConsoleInput, FlowRules, FlowUpdates, JoinLimits, OperatorConsole, ServerMetrics,
+    ServerRights, console_channel,
+};
 use game_sim::TICK_DURATION;
 
 const DEADLINE: Duration = Duration::from_secs(60);
@@ -58,7 +58,11 @@ fn only_the_bot_given_the_right_runs_its_command() {
         .cheats_allowed = true;
     // The flat test world comes without the content's rules: what is poured would stand still.
     let content = game_content::test_support::shipped();
-    let rules = FlowRules::new(&content.fluids, &content.floodable, &content.registry);
+    let rules = FlowRules::new(
+        &content.rules.fluids,
+        &content.rules.floodable,
+        &content.registry,
+    );
     server.world_mut().resource_mut::<BlockUpdates>().flow = FlowUpdates::new(Arc::new(rules));
     let (console, lines) = console_channel();
     server.insert_resource(OperatorConsole::new(lines, Box::new(std::io::sink())));
@@ -103,7 +107,14 @@ fn only_the_bot_given_the_right_runs_its_command() {
     }
     assert_eq!(bots.each_ref().map(commands), asked);
     assert!(asked.iter().all(|counts| counts.rejected == 0), "{asked:?}");
-    assert_eq!(server.world().resource::<ServerMetrics>().fluid_steps, 0);
+    assert_eq!(
+        server
+            .world()
+            .resource::<ServerMetrics>()
+            .blocks
+            .fluid_steps,
+        0
+    );
 
     console
         .try_send(ConsoleInput::Line(format!("grant {first} {RIGHT}")))
@@ -114,6 +125,10 @@ fn only_the_bot_given_the_right_runs_its_command() {
     let [given, other] = bots.each_ref().map(commands);
     assert_eq!((given.rejected, given.held_back), (0, 0), "{given:?}");
     assert_eq!(other, asked[1], "the other bot was given nothing");
-    let flowed = server.world().resource::<ServerMetrics>().fluid_steps;
+    let flowed = server
+        .world()
+        .resource::<ServerMetrics>()
+        .blocks
+        .fluid_steps;
     assert!(flowed > 0, "what it poured flows");
 }

@@ -1,6 +1,6 @@
 [package]
 name = "game_client"
-description = "Bevy client: voxel rendering, input, prediction/interpolation, UI."
+description = "Bevy client: voxel rendering, input, prediction, smoothing of the other players, UI."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

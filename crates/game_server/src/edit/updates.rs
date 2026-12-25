@@ -28,11 +28,18 @@
 //! good, since the next load of the chunk rebuilds what it owes. One exception (step K18): a block
 //! that spans is never judged by a load, and waits for the next change near it.
 
+mod chunks;
+mod counters;
+
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use bevy::prelude::*;
 use game_sim::VoxelWorld;
 use game_voxel::{BlockPos, BlockRegistry, ChunkPos, Face, LocalPos, SupportScan};
+
+pub(crate) use chunks::ArrivesIn;
+pub use chunks::ChunkOwes;
+pub use counters::BlockCounters;
 
 /// Least `block_updates_per_tick`: one for a block whose turn has come, one for the queue.
 pub const MIN_BLOCK_UPDATES_PER_TICK: usize = 2;
@@ -353,13 +360,6 @@ impl BlockUpdates {
         }
     }
 
-    /// `chunk` entered the world: the blocks that push which waited for it are caught up.
-    pub(crate) fn wake_parked_pushes(&mut self, chunk: ChunkPos) {
-        for asked in self.pushes.loaded(chunk) {
-            self.catch_up.add(asked);
-        }
-    }
-
     /// `pos` is to be judged by `judges`.
     pub(crate) fn owe(&mut self, pos: BlockPos, judges: Judges) {
         match judges {
@@ -456,11 +456,14 @@ pub fn support_of(world: &VoxelWorld, registry: &BlockRegistry, pos: BlockPos) -
 }
 
 /// Whether the block at `pos` lost its support ([`support_of`] is [`Support::Lost`]).
+#[cfg(test)]
 pub fn unsupported(world: &VoxelWorld, registry: &BlockRegistry, pos: BlockPos) -> bool {
     support_of(world, registry, pos) == Support::Lost
 }
 
 #[cfg(test)]
 mod catch_up_tests;
+#[cfg(test)]
+mod chunk_tests;
 #[cfg(test)]
 mod tests;

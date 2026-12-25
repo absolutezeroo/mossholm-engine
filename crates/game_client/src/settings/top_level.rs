@@ -22,7 +22,6 @@ pub(crate) const CONTENT_DIR: SettingKey = SettingKey::new("", "content_dir");
 pub(super) fn fields() -> Vec<FieldMeta> {
     vec![
         FieldMeta {
-            label: "Default server",
             level: Level::Advanced,
             apply: Apply::Restart,
             ..FieldMeta::new(
@@ -34,8 +33,6 @@ pub(super) fn fields() -> Vec<FieldMeta> {
             )
         },
         FieldMeta {
-            label: "View distance",
-            unit: "chunks",
             step: 1.0,
             page: Page::Video,
             level: Level::Player,
@@ -45,12 +42,12 @@ pub(super) fn fields() -> Vec<FieldMeta> {
                 &[
                     "How far around the player the world is wanted, in chunks of 32 blocks.",
                     "The server caps it with its own streaming radius.",
+                    "A far one fills the graphics card's memory (the video memory limit lowers it).",
                 ],
                 kind_of::<u32, _>(&ViewDistance::RANGE),
             )
         },
         FieldMeta {
-            label: "Content folder",
             apply: Apply::Restart,
             ..FieldMeta::new(
                 CONTENT_DIR,

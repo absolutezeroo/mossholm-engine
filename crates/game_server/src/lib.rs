@@ -5,6 +5,8 @@
 //! The binary (`main.rs`) reads the settings, binds the UDP socket and runs the app; the
 //! `game` binary runs the same app on a thread with an in-memory link (integrated server,
 //! ADR 0018). This library holds what both share and everything a test can run in-process.
+//! Its modules are private: what the binaries, the other crates' tests and the examples use is
+//! exported here by name, so the compiler names what nothing uses any more.
 //!
 //! Wiring: a [`ServerConfig`] ([`load_dedicated`] / [`load_integrated`]),
 //! [`add_server_plugins`] (or `MinimalPlugins` + [`ServerPlugin`] with default limits), the
@@ -14,46 +16,67 @@
 //! the [`WorldDatabase`] resource, and a [`WorldCloser`] to close after the app returns), a
 //! [`ServerWorld`] ([`generate_world`]: spawn area generated, `insert_into`), then a started
 //! netcode server entity on any transport ([`start_netcode`]). The rest of the
-//! world is generated on demand around the players ([`world`]). Every tick is measured
-//! ([`metrics`]); the `game` binary reads the measurements with [`publish_metrics`].
+//! world is generated on demand around the players (`world.rs`). Every tick is measured
+//! (`metrics.rs`); the `game` binary reads the measurements with [`publish_metrics`].
 
-pub mod appearance;
-pub mod cheats;
-pub mod command;
-pub mod commands;
+mod appearance;
+mod cheats;
+mod command;
+mod commands;
 mod config;
-pub mod edit;
-pub mod failures;
-pub mod far;
+mod edit;
+mod failures;
+mod far;
 mod intents;
 mod inventory;
-pub mod lan;
+mod lan;
 pub mod log_writer;
-pub mod metrics;
-pub mod player_interest;
-pub mod roles;
-pub mod schedule;
+mod metrics;
+mod player_interest;
+mod roles;
+mod schedule;
 mod session;
-pub mod shutdown;
+mod shutdown;
 pub mod signals;
 mod startup;
-pub mod streaming;
+mod streaming;
 #[cfg(test)]
 mod test_support;
-pub mod world;
+mod world;
 
+pub use appearance::{AppearanceRequest, DEFAULT_APPEARANCE_COOLDOWN_TICKS, PlayerLooks};
+pub use command::CommandSpec;
+pub use commands::{
+    AppCommandExt, BASIC, CommandCall, CommandLimiter, CommandLimits, CommandResult, ConsoleInput,
+    DEFAULT_COMMAND_REFILL_TICKS, OperatorConsole, Rights, ServerRights, console_channel,
+    start_operator_console,
+};
 pub use config::{
     DEFAULT_BIND_ADDR, DEFAULT_CONFIG_PATH, DEFAULT_MAX_PLAYERS, Exposure, ExposureError,
     LOAD_TEST_MAX_PLAYERS, LoadedConfig, MAX_PLAYERS, NetcodeKey, ServerConfig, check_exposure,
     env, load_dedicated, load_integrated, process_env,
 };
+pub use edit::{
+    BlockUpdates, ChunkOwes, CollapseRules, ContentRules, EDIT_REFILL_TICKS, EditLimiter,
+    EditLimits, EditRejection, FallRules, FlowRules, FlowUpdates, MAX_EDIT_REQUESTS_PER_FRAME,
+    PushRules, RevertRules,
+};
 /// The server's decisions on edits, for the `game` binary's block inspector (audit D12 O02-c).
 pub use edit::{EditDecision, ObservedEdit, publish_edit_decisions};
+pub use far::{FarLimits, ServerSurface, TileGenerator, TileStream, desired_tiles, tile_columns};
+pub use intents::IntentLimits;
 pub use inventory::{HeldStack, Inventory, InventoryLimits, ItemIds};
+pub use lan::{
+    Announcer, AnnouncerConfig, LanError, TokenLimits, TokenListener, TokenService,
+    TokenServiceConfig, access_code, lan_ip, open_lan,
+};
 pub use metrics::{
     MetricsFile, MetricsFileError, Percentiles, ServerMetrics, SlowTickSettings, TickHistograms,
     TickPhase, TickTimes, TickWork, publish_metrics, start_metrics_file,
 };
+pub use player_interest::{PlayerInterest, PlayerInterestLimits};
+pub use roles::DefaultRoleFlight;
+pub use schedule::ServerSet;
 pub use session::{
     ContentSnapshot, HostLink, JoinLimits, JoinRefusal, LanIdentities, LastSaved, LinkIdentity,
     LinkPhase, Placing, PlayerIds, PreGameViolations, SessionPlayer, Sessions, WorldContentError,
@@ -63,15 +86,26 @@ pub use shutdown::{
     FinalSave, FinalSaveReport, RunOutcome, ShutdownSettings, Stopping, run, running,
 };
 pub use startup::{
-    add_server_plugins, follow_content_change, game_to_load, generate_world, insert_content_rules,
-    insert_default_role_flight, insert_initial_admins, insert_world_rules, load_content,
-    load_player_looks, log_world, start_netcode,
+    add_server_plugins, follow_content_change, generate_world, insert_content_rules,
+    insert_default_role_flight, insert_initial_admins, insert_world_rules, installed_packs,
+    load_content, load_player_looks, log_packs, log_world, packs_to_load, start_netcode,
 };
+pub use streaming::{
+    ChunkHolders, ChunkStream, DEFAULT_VIEW_COOLDOWN_TICKS, HYSTERESIS as STREAMING_HYSTERESIS,
+    Interest, MAX_BELOW, MAX_HALF_HEIGHT, MAX_STREAMING_RADIUS, StreamingLimits, distance_squared,
+    message_cost,
+};
+/// The players of a load test, spread over the land before they join (ADR 0030).
+#[cfg(any(test, feature = "load_test"))]
+pub use world::scatter_players;
 pub use world::{
-    ChunkMessages, ChunkPayloadError, ContentChange, DatabaseReport, LoadedWorld, OpenedStore,
-    OpenedWorld, PackWorldgen, ServerSky, ServerWorld, SkyFacts, SpawnPoint, WorldClock,
-    WorldCloser, WorldDatabase, WorldDatabaseError, WorldFolderError, WorldLimits, WorldLock,
-    WorldRules, chunk_data, open_existing_world, open_world, open_world_database,
+    ChunkGeneration, ChunkGenerator, ChunkMessages, ChunkPayloadError, ChunkResidency, ChunkSaves,
+    ContentChange, DatabaseReport, LoadedWorld, MAX_PREFILL_HALF_HEIGHT, MAX_PREFILL_RADIUS,
+    OpenedStore, OpenedWorld, PackWorldgen, STARTED_FILE, SavedBlocks, ServerSky, ServerWorld,
+    SkyFacts, SpawnPoint, WORLD_FILE, WorldClock, WorldCloser, WorldDatabase, WorldDatabaseError,
+    WorldFolderError, WorldLimits, WorldLoads, WorldLock, WorldPacks, WorldPlayerLoads, WorldRules,
+    chunk_data, open_existing_world, open_world, open_world_database, packs_of_world,
+    prefill_world,
 };
 /// A world's missing content (ADR 0037): checked before its database opens, removed with
 /// consent after a verified backup.
@@ -104,7 +138,7 @@ use game_sim::{LocalTickPlugin, SimPlugin};
 
 /// lightyear's server and the shared protocol, the simulation driven by lightyear's tick, the
 /// client lifecycle (player spawn), edits, chunk streaming, the far view's tiles, on-demand
-/// generation and unloading of the world, and the tick measurement with its slow-tick log ([`metrics`]).
+/// generation and unloading of the world, and the tick measurement with its slow-tick log (`metrics.rs`).
 pub struct ServerPlugin;
 
 impl Plugin for ServerPlugin {

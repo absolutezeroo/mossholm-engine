@@ -3,9 +3,9 @@
 //!
 //! `App` is not `Send` (its runner is a `Box<dyn FnOnce(App) -> AppExit>` without a `Send`
 //! bound, bevy_app 0.20.1), so the server app is built inside its thread: only `Send` data
-//! crosses (settings, the content, the server half of the link, the key, the stop flag, the
+//! crosses (settings, the content folder, the server half of the link, the key, the stop flag, the
 //! publishing end of the server metrics mailbox, the LAN channels and gate). The thread owns its world from open to
-//! close (ADR 0018 amendment of 2026-12-12, step M0-3a): it opens it (lock, database),
+//! close (ADR 0018 amendment of 2026-12-12, step M0-3a): it loads its packs, opens it (lock, database),
 //! generates the spawn area, runs, saves and closes it, so its end means "saved, closed and
 //! unlocked", and no blocking work happens on the client's thread. It reports its progress on
 //! a channel; an error before it started reaches the client, which goes back to the title with
@@ -48,17 +48,17 @@ use crossbeam_channel::{Receiver, Sender, TryRecvError};
 use game_client::edit_decisions::{EditDecisionPublisher, edit_decisions_feed};
 use game_client::server_metrics::{server_metrics_feed, show_server_metrics};
 use game_client::{
-    AppState, LeaveSession, LeavingWork, LocalWorld, ServerConnection, SessionReset, Transport,
-    notify,
+    AppState, LeaveSession, LeavingWork, LocalWorld, Said, ServerConnection, SessionReset,
+    Transport, notify,
 };
 use game_content::ConsentToken;
 use game_net::PROTOCOL_ID;
-use game_server::{PackWorldgen, ServerConfig};
-use game_voxel::BlockRegistry;
+use game_server::ServerConfig;
 use lightyear::crossbeam::CrossbeamIo;
 use lightyear::netcode::{Key, try_generate_key};
 use lightyear::prelude::Authentication;
 
+use crate::contents::Contents;
 use crate::lan::{LanClient, LanCommand, LanReply};
 
 pub use slot::{ServerSlot, ServerSlots};
@@ -76,9 +76,9 @@ pub struct WorldSettings {
     /// bind address and netcode key are not used: the link is in memory and the key is
     /// generated per session.
     pub config: ServerConfig,
-    /// The content's registry and the pack's generator settings
-    /// ([`game_server::load_content`]): the thread opens (or creates) the world with them.
-    pub content: Content,
+    /// The content folder: the thread loads the world's own packs from it (ADR 0072), and opens
+    /// (or creates) the world with them.
+    pub contents: Contents,
     /// Open only, never create (a world chosen in the world list, perhaps deleted since).
     pub existing_only: bool,
     /// Tests only: "Open to LAN" opens on this address instead of the machine's LAN address
@@ -125,9 +125,6 @@ struct ThreadLinks {
     lan_gate: Arc<AtomicBool>,
     edit_decisions: EditDecisionPublisher,
 }
-
-/// The content's registry and the pack's generator settings ([`game_server::load_content`]).
-pub type Content = (BlockRegistry, PackWorldgen);
 
 /// The running server thread, an entity of the client app with `LeavingWork` (step M0-3b).
 /// Entering `AppState::Leaving` stops it and `collect_servers` joins it once finished; never
@@ -188,7 +185,7 @@ pub fn plugin(app: &mut App) {
 pub fn play(
     world: &mut World,
     config: anyhow::Result<ServerConfig>,
-    content: Content,
+    contents: Contents,
     consent: Option<Consent>,
 ) {
     let on_title = world
@@ -204,7 +201,7 @@ pub fn play(
     }
     let settings = |config| WorldSettings {
         config,
-        content,
+        contents,
         existing_only: true,
         lan_ip: None,
         consent,
@@ -249,8 +246,9 @@ fn collect_servers(
         let failure = server.slot.join().map(|error| format!("{error:#}"));
         commands.entity(entity).despawn();
         let in_session = *state.get() == AppState::Session;
-        let reason =
-            failure.or_else(|| in_session.then(|| "the integrated server stopped".to_owned()));
+        let reason = failure
+            .map(Said::from)
+            .or_else(|| in_session.then(|| Said::text("mossholm.lost.local_server")));
         if let Some(reason) = reason {
             notify(&mut commands, reason);
         }
@@ -361,10 +359,8 @@ fn connect_when_started(
             commands.insert_resource(pending.connection.clone());
             None
         }
-        Ok(Progress::Failed(reason)) => Some(reason),
-        Err(TryRecvError::Disconnected) => {
-            Some("the integrated server stopped before it started".to_owned())
-        }
+        Ok(Progress::Failed(reason)) => Some(Said::from(reason)),
+        Err(TryRecvError::Disconnected) => Some(Said::text("mossholm.lost.local_server_start")),
     };
     commands.remove_resource::<PendingConnection>();
     if let Some(reason) = failure {

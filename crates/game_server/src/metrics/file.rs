@@ -33,6 +33,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use bevy::ecs::entity::EntityHashMap;
 use bevy::prelude::*;
 use game_sim::TICK_HZ;
+use lightyear::prelude::{ConnectionSystems, Link, LinkSystems};
 use serde::Serialize;
 use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate, System};
 
@@ -40,6 +41,7 @@ use super::ServerMetrics;
 use super::histogram::{PhaseHistograms, TickHistograms, TickPhase};
 use super::tick::{TickEnd, end_tick};
 use crate::config::ServerConfig;
+use crate::edit::BlockCounters;
 use crate::streaming::ChunkStream;
 
 /// Version of the rows' format: a reader refuses another one.
@@ -124,9 +126,17 @@ fn install(
         started: Instant::now(),
         dropped: 0,
         link_bytes: EntityHashMap::default(),
+        packet_bytes: EntityHashMap::default(),
     };
     file.send(Row::Header(header));
     app.insert_resource(file)
+        // What the connection just sealed, before the socket takes it away.
+        .add_systems(
+            PostUpdate,
+            count_packet_bytes
+                .after(ConnectionSystems::Send)
+                .before(LinkSystems::Send),
+        )
         // Never while stopping: the `end` row, queued before the stopping frames, stays last.
         .add_systems(
             TickEnd,
@@ -153,6 +163,9 @@ pub struct MetricsFile {
     /// of the interval. Rebuilt every row, so a link that left is forgotten (at most
     /// `max_players` entries).
     link_bytes: EntityHashMap<u64>,
+    /// The bytes of the packets each link was sent since the last row, every channel together.
+    /// Emptied every row.
+    packet_bytes: EntityHashMap<u64>,
 }
 
 impl MetricsFile {
@@ -188,6 +201,18 @@ impl MetricsFile {
             .collect();
         self.link_bytes = totals;
         LinkSpread::of(shares)
+    }
+
+    /// The packets' bytes of each streaming link since the last row, as a distribution; starts
+    /// the count again.
+    fn take_packet_bytes(&mut self, streams: &Query<'_, '_, (Entity, &ChunkStream)>) -> LinkSpread {
+        let sent = std::mem::take(&mut self.packet_bytes);
+        LinkSpread::of(
+            streams
+                .iter()
+                .map(|(link, _)| sent.get(&link).copied().unwrap_or(0))
+                .collect(),
+        )
     }
 
     /// Queues `row` without waiting; a row that cannot be queued is counted.
@@ -239,6 +264,27 @@ impl Drop for MetricsFile {
     }
 }
 
+/// Adds up what each link is about to be sent: chunks, replication, messages and the library's own
+/// packets, sealed. The headers of UDP and IP, 28 bytes a packet, are not in it.
+fn count_packet_bytes(
+    mut file: ResMut<'_, MetricsFile>,
+    mut links: Query<'_, '_, (Entity, &mut Link), With<ChunkStream>>,
+) {
+    for (link, mut packets) in &mut links {
+        let sent = file.packet_bytes.entry(link).or_default();
+        let queue = &mut packets.bypass_change_detection().send;
+        // The queue can only be read by taking from it: each packet goes back to its end, so a
+        // whole turn leaves the order as it was.
+        for _ in 0..queue.len() {
+            let Some(packet) = queue.pop() else {
+                break;
+            };
+            *sent = sent.saturating_add(u64::try_from(packet.len()).unwrap_or(u64::MAX));
+            queue.push(packet);
+        }
+    }
+}
+
 /// Every `interval_ticks` ticks: the interval's row, then a new interval.
 fn write_interval(
     mut file: ResMut<'_, MetricsFile>,
@@ -254,20 +300,22 @@ fn write_interval(
     let Some(mut histograms) = histograms else {
         return;
     };
-    let link_bytes = file.link_bytes(&streams);
-    let view_missing = LinkSpread::of(
-        streams
-            .iter()
-            .map(|(_, stream)| stream.view_missing_per_mille())
-            .collect(),
-    );
+    let links = LinkRows {
+        chunk_bytes: file.link_bytes(&streams),
+        packet_bytes: file.take_packet_bytes(&streams),
+        view_missing: LinkSpread::of(
+            streams
+                .iter()
+                .map(|(_, stream)| stream.view_missing_per_mille())
+                .collect(),
+        ),
+    };
     let row = Row::Interval(Box::new(Interval::new(
         &metrics,
         histograms.interval(),
         file.elapsed(),
         file.dropped,
-        link_bytes,
-        view_missing,
+        links,
     )));
     histograms.reset_interval();
     file.send(row);
@@ -342,7 +390,7 @@ enum Row {
 #[derive(Serialize, Debug)]
 struct Header {
     format: u32,
-    package_version: &'static str,
+    package_version: String,
     /// `debug` or `release` (`profiling` is a release build).
     build: &'static str,
     started_unix_ms: u64,
@@ -372,7 +420,7 @@ impl Header {
     fn bare() -> Self {
         Self {
             format: FORMAT_VERSION,
-            package_version: env!("CARGO_PKG_VERSION"),
+            package_version: game_content::program_version(),
             build: if cfg!(debug_assertions) {
                 "debug"
             } else {
@@ -391,6 +439,13 @@ impl Header {
             streaming_bytes_per_tick: 0,
         }
     }
+}
+
+/// An interval's distributions over the connected links.
+struct LinkRows {
+    chunk_bytes: LinkSpread,
+    packet_bytes: LinkSpread,
+    view_missing: LinkSpread,
 }
 
 /// One interval: the counters at its end and its ticks' distributions.
@@ -432,54 +487,11 @@ struct Interval {
     edit_requests_dropped: u64,
     acks_dropped: u64,
     throttled_links: usize,
-    blocks_broken: u64,
-    block_updates_queued: usize,
-    support_checks: u64,
-    support_breaks: u64,
-    support_candidates: usize,
-    support_waiting: usize,
-    support_held: usize,
-    fluid_steps: u64,
-    fluid_changes: u64,
-    fluid_waiting: usize,
-    fluid_borders_waiting: usize,
-    fluid_borders_dropped: u64,
-    scheduled_made: u64,
-    scheduled_put_off: u64,
-    scheduled_waiting: usize,
-    falls_made: u64,
-    falls_cells: u64,
-    falls_broken: u64,
-    falls_put_off: u64,
-    falls_refused: u64,
-    falls_waiting: usize,
-    pushes_made: u64,
-    pushes_moved: u64,
-    pushes_broken: u64,
-    pushes_put_off: u64,
-    pushes_refused: u64,
-    pushes_forgotten: u64,
-    pushes_waiting: usize,
-    pushes_stopped: usize,
-    responses_made: u64,
-    responses_told: u64,
-    responses_put_off: u64,
-    responses_dropped: u64,
-    responses_ended: u64,
-    responses_waiting: usize,
-    timed_made: u64,
-    timed_caught_up: u64,
-    timed_checks: u64,
-    timed_put_off: u64,
-    timed_dormant: u64,
-    timed_waiting: usize,
-    timed_checking: usize,
-    spreads_made: u64,
-    spreads_checks: u64,
-    spreads_put_off: u64,
-    spreads_dropped: u64,
-    spreads_waiting: usize,
-    spreads_checking: usize,
+    /// Its counters are the row's own: each keeps its name there.
+    #[serde(flatten)]
+    blocks: BlockCounters,
+    collapses_made: u64,
+    collapses_cells: u64,
     far_tiles_built: u64,
     far_tiles_cached: usize,
     far_builds: usize,
@@ -487,6 +499,9 @@ struct Interval {
     far_tile_bytes: u64,
     /// Chunk bytes each connected link was sent during the interval.
     chunk_bytes_per_link: LinkSpread,
+    /// Bytes of all the packets each connected link was sent during the interval, without the
+    /// headers of UDP and IP.
+    packet_bytes_per_link: LinkSpread,
     /// The share of its view each connected link has not been sent, in per mille of its send
     /// order (nearest first) from the first missing chunk on.
     view_missing_per_link: LinkSpread,
@@ -503,8 +518,7 @@ impl Interval {
         interval: &PhaseHistograms,
         elapsed: Duration,
         dropped: u64,
-        link_bytes: LinkSpread,
-        view_missing: LinkSpread,
+        links: LinkRows,
     ) -> Self {
         Self {
             t_ms: millis(elapsed),
@@ -539,61 +553,17 @@ impl Interval {
             edit_requests_dropped: metrics.edit_requests_dropped,
             acks_dropped: metrics.acks_dropped,
             throttled_links: metrics.throttled_links,
-            blocks_broken: metrics.blocks_broken,
-            block_updates_queued: metrics.block_updates_queued,
-            support_checks: metrics.support_checks,
-            support_breaks: metrics.support_breaks,
-            support_candidates: metrics.support_candidates,
-            support_waiting: metrics.support_waiting,
-            support_held: metrics.support_held,
-            fluid_steps: metrics.fluid_steps,
-            fluid_changes: metrics.fluid_changes,
-            fluid_waiting: metrics.fluid_waiting,
-            fluid_borders_waiting: metrics.fluid_borders_waiting,
-            fluid_borders_dropped: metrics.fluid_borders_dropped,
-            scheduled_made: metrics.scheduled_made,
-            scheduled_put_off: metrics.scheduled_put_off,
-            scheduled_waiting: metrics.scheduled_waiting,
-            falls_made: metrics.falls_made,
-            falls_cells: metrics.falls_cells,
-            falls_broken: metrics.falls_broken,
-            falls_put_off: metrics.falls_put_off,
-            falls_refused: metrics.falls_refused,
-            falls_waiting: metrics.falls_waiting,
-            pushes_made: metrics.pushes_made,
-            pushes_moved: metrics.pushes_moved,
-            pushes_broken: metrics.pushes_broken,
-            pushes_put_off: metrics.pushes_put_off,
-            pushes_refused: metrics.pushes_refused,
-            pushes_forgotten: metrics.pushes_forgotten,
-            pushes_waiting: metrics.pushes_waiting,
-            pushes_stopped: metrics.pushes_stopped,
-            responses_made: metrics.responses_made,
-            responses_told: metrics.responses_told,
-            responses_put_off: metrics.responses_put_off,
-            responses_dropped: metrics.responses_dropped,
-            responses_ended: metrics.responses_ended,
-            responses_waiting: metrics.responses_waiting,
-            timed_made: metrics.timed_made,
-            timed_caught_up: metrics.timed_caught_up,
-            timed_checks: metrics.timed_checks,
-            timed_put_off: metrics.timed_put_off,
-            timed_dormant: metrics.timed_dormant,
-            timed_waiting: metrics.timed_waiting,
-            timed_checking: metrics.timed_checking,
-            spreads_made: metrics.spreads_made,
-            spreads_checks: metrics.spreads_checks,
-            spreads_put_off: metrics.spreads_put_off,
-            spreads_dropped: metrics.spreads_dropped,
-            spreads_waiting: metrics.spreads_waiting,
-            spreads_checking: metrics.spreads_checking,
+            blocks: metrics.blocks,
+            collapses_made: metrics.collapses_made,
+            collapses_cells: metrics.collapses_cells,
             far_tiles_built: metrics.far_tiles_built,
             far_tiles_cached: metrics.far_tiles_cached,
             far_builds: metrics.far_builds,
             far_tiles_sent: metrics.far_tiles_sent,
             far_tile_bytes: metrics.far_tile_bytes,
-            chunk_bytes_per_link: link_bytes,
-            view_missing_per_link: view_missing,
+            chunk_bytes_per_link: links.chunk_bytes,
+            packet_bytes_per_link: links.packet_bytes,
+            view_missing_per_link: links.view_missing,
             memory: None,
             dropped_rows: dropped,
             phases: phase_rows(interval),
@@ -640,8 +610,9 @@ impl LinkSpread {
     }
 }
 
-/// The process's memory, as `sysinfo` reads it: on Windows the working set and the private
-/// commit (`PrivateUsage`), elsewhere the resident set and the virtual size.
+/// The process's memory: what it holds in RAM (the working set, resident set on Linux), and what is
+/// its own alone. On Windows that is the private commit (`PrivateUsage`), on Linux its anonymous
+/// pages, in RAM or swapped out ([`private_bytes`]); elsewhere the virtual size, which says little.
 #[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq)]
 struct Memory {
     working_set_bytes: u64,
@@ -670,11 +641,29 @@ impl MemorySampler {
             ProcessRefreshKind::nothing().with_memory(),
         );
         let process = self.system.process(pid)?;
+        // Linux gives `sysinfo` no such number: its virtual size counts every reserved address
+        // (1.1 GiB for 80 MiB in RAM at start-up).
+        let own = if cfg!(target_os = "linux") {
+            private_bytes(&std::fs::read_to_string("/proc/self/status").ok()?)?
+        } else {
+            process.virtual_memory()
+        };
         Some(Memory {
             working_set_bytes: process.memory(),
-            private_bytes: process.virtual_memory(),
+            private_bytes: own,
         })
     }
+}
+
+/// The anonymous memory a Linux process holds, in RAM (`RssAnon`) and swapped out (`VmSwap`), from
+/// its `/proc/<pid>/status`.
+fn private_bytes(status: &str) -> Option<u64> {
+    let kib = |name: &str| -> Option<u64> {
+        let line = status.lines().find_map(|line| line.strip_prefix(name))?;
+        line.split_whitespace().next()?.parse().ok()
+    };
+    let pages = kib("RssAnon:")?.checked_add(kib("VmSwap:").unwrap_or(0))?;
+    pages.checked_mul(1024)
 }
 
 /// One phase over a span of ticks, in microseconds.

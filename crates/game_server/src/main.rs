@@ -78,6 +78,7 @@ fn main() -> anyhow::Result<()> {
         fmt_layer: log_writer::fmt_layer,
         ..default()
     });
+    info!("Mossholm server {}", game_content::program_version());
     // Stop requests (Ctrl+C, the console closed, SIGTERM) raise the flag `run` checks after
     // every tick: the world is saved before the process ends (step S4b-8). After logging, so
     // they are logged.
@@ -131,10 +132,14 @@ fn main() -> anyhow::Result<()> {
     // `metrics_file` (ADR 0030): opened now, a file that cannot be written stops the start.
     game_server::start_metrics_file(&mut app, &config)?;
 
-    // ADR 0039 step E2c: the engine pack, the world's game pack and what it depends on.
-    let game = game_server::game_to_load(&config)?;
-    let (content, worldgen) =
-        game_server::load_content(&config.content_dir.value, game.as_deref())?;
+    // ADR 0039 step E2c and ADR 0072: the engine pack, the world's game pack, the add-on packs it
+    // plays with and what they depend on.
+    let packs = game_server::packs_to_load(&config)?;
+    let (content, worldgen) = game_server::load_content(&config.content_dir.value, &packs)?;
+    game_server::log_packs(&worldgen.packs);
+    for (pack, why) in &worldgen.packs.left_out {
+        warn!("the pack `{pack}` of the content folder is not loaded: {why}");
+    }
     // The player character looks are resolved against (ADR 0043 amendment).
     if let Some(looks) = game_server::load_player_looks(&config.content_dir.value, &worldgen.pack)?
     {
@@ -159,24 +164,14 @@ fn main() -> anyhow::Result<()> {
     game_server::insert_initial_admins(&mut app, &config, world.rules());
     #[cfg(feature = "load_test")]
     if let Some((count, spacing, first_client)) = scatter {
-        game_server::world::scatter_players(&mut world, count, spacing, first_client)?;
+        game_server::scatter_players(&mut world, count, spacing, first_client)?;
         info!(count, spacing, "players saved far from each other");
     }
     let spawn = game_server::generate_world(&config, &mut world, regenerate.as_ref())?;
     game_server::insert_world_registry(&mut app, world.registry, world.items, &world.bodies)
         .context("building the registry snapshot clients receive")?;
     game_server::follow_content_change(&mut app, &world.report);
-    game_server::insert_content_rules(
-        &mut app,
-        world.collapse,
-        world.flow,
-        world.reverts,
-        world.falls,
-        world.pushes,
-        world.responds,
-        world.timed,
-        world.spreads,
-    );
+    game_server::insert_content_rules(&mut app, world.content_rules);
     app.insert_resource(world.database)
         .insert_resource(world.clock)
         .insert_resource(world.loads)
@@ -213,7 +208,7 @@ fn main() -> anyhow::Result<()> {
     // The operator console (step D5-6, ADR 0031): the lines typed on stdin run as the owner.
     // Its thread is never joined; a server without a terminal (stdin at `/dev/null`) reads
     // the end of its input at once and the server runs on without it.
-    match game_server::commands::start_operator_console(config.command_limits().max_bytes) {
+    match game_server::start_operator_console(config.command_limits().max_bytes) {
         Ok(console) => {
             app.insert_resource(console);
             info!("operator console: type commands here, as the owner (/help lists them)");

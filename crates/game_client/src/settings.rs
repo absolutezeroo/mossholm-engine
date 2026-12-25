@@ -16,7 +16,7 @@
 //! - [`ClientSettings::insert_into`]: the resources, inserted before the plugins read them.
 //!
 //! The file has one section per settings resource (`debug`, `free_camera`, `meshing`,
-//! `fly`, `orbit_camera`, `animation`, `appearance`, `keys`, `video`, `fog`, `far_view`, `fall`, `connection`,
+//! `fly`, `orbit_camera`, `animation`, `appearance`, `interface`, `keys`, `video`, `fog`, `far_view`, `fall`, `connection`,
 //! `remote`; the `toon` and `lighting` sections of older files are unknown settings, removed
 //! with a warning: ADR 0044),
 //! listed once, in file order, by the `sections!` table in `layer.rs`: each resource's
@@ -31,6 +31,7 @@ pub(crate) mod fields;
 mod layer;
 mod locate;
 pub(crate) mod packs;
+mod player_folder;
 pub(crate) mod read;
 mod sections;
 mod store;
@@ -50,8 +51,8 @@ use game_content::config::{
 use game_net::DEFAULT_SERVER_PORT;
 
 pub use disk::{
-    FILE_NAME, LoadedClientSettings, SettingsReport, data_dir, load_integrated, load_standalone,
-    process_env, settings_path,
+    FILE_NAME, LoadedClientSettings, SettingsReport, load_integrated, load_standalone, process_env,
+    settings_path,
 };
 #[cfg(test)]
 pub(crate) use edit::setting_fields;
@@ -59,10 +60,12 @@ pub use edit::{Save, SettingError, change_setting};
 pub use fields::{Apply, FieldKind, FieldMeta, FieldValue, Level, Page, Scale, SettingKey};
 pub use layer::{ClientSettingsLayer, Reset, SETTINGS_VERSION};
 pub use packs::PackOptions;
+pub use player_folder::{TakenOver, data_dir, take_over_old_folders};
 pub use store::{SaveStatus, SettingsStore};
 pub use view::ViewDistance;
 
 use crate::content::default_content_dir;
+use crate::texts::Said;
 use fields::FieldType;
 use layer::Sections;
 pub(crate) use store::plugin;
@@ -114,8 +117,9 @@ pub struct ClientSettings {
     /// Where the file is and whether the game may write it; `None` without a file (tests,
     /// tools): nothing is saved.
     pub(crate) store: Option<StoreInfo>,
-    /// What the title tells the player of a faulty file.
-    pub(crate) notice: Option<String>,
+    /// What the title tells the player of a faulty file ([`crate::build_app`]: once the language
+    /// files are read).
+    pub(crate) notice: Option<[Said; 2]>,
 }
 
 /// A path from an environment variable: an empty value (also what a non-Unicode one reads as,
@@ -315,8 +319,7 @@ impl ClientSettings {
 
     /// Inserts the settings resources into `app`. Call it before adding the client's plugins:
     /// they only `init_resource` (which keeps an inserted value), and some read a value when
-    /// they are built (`DebugSettings::graph_history`, `gpu_timings`). What a faulty file cost is
-    /// for the first title to tell.
+    /// they are built (`DebugSettings::graph_history`, `gpu_timings`).
     pub fn insert_into(self, app: &mut App) -> &mut App {
         app.insert_resource(self.view_distance.value);
         let forced = self.forced();
@@ -329,9 +332,6 @@ impl ClientSettings {
             );
             store.declare(self.packs);
             app.insert_resource(store);
-        }
-        if let Some(notice) = self.notice {
-            crate::session::tell_at_start(app, notice);
         }
         self.sections.insert_into(app);
         app

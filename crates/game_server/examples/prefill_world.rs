@@ -13,8 +13,9 @@
 //! environment like the `game` binary's (`load_integrated`).
 
 use anyhow::{Context, bail};
-use game_server::world::{MAX_PREFILL_HALF_HEIGHT, MAX_PREFILL_RADIUS};
-use game_server::{env, streaming};
+use game_server::{
+    MAX_PREFILL_HALF_HEIGHT, MAX_PREFILL_RADIUS, MAX_STREAMING_RADIUS, STREAMING_HYSTERESIS, env,
+};
 
 struct Options {
     seed: u64,
@@ -84,11 +85,12 @@ fn main() -> anyhow::Result<()> {
     // its largest view distance and the configured half-height, plus the retained margin.
     let radius = options
         .radius
-        .unwrap_or(streaming::MAX_STREAMING_RADIUS + streaming::HYSTERESIS);
+        .unwrap_or(MAX_STREAMING_RADIUS + STREAMING_HYSTERESIS);
     let half_height = options
         .half_height
-        .unwrap_or(config.streaming_half_height.value + streaming::HYSTERESIS);
-    let (content, worldgen) = game_server::load_content(&config.content_dir.value, None)?;
+        .unwrap_or(config.streaming_half_height.value + STREAMING_HYSTERESIS);
+    let packs = game_server::packs_to_load(&config)?;
+    let (content, worldgen) = game_server::load_content(&config.content_dir.value, &packs)?;
     let opened = game_server::open_world(&config, &content, &worldgen)?;
     let mut store = game_server::open_world_database(&config, opened, &content)?;
     let world = &store.world;
@@ -105,7 +107,7 @@ fn main() -> anyhow::Result<()> {
         folder.display(),
         options.threads
     );
-    let done = game_server::world::prefill_world(
+    let done = game_server::prefill_world(
         &mut store.world,
         generator,
         radius,

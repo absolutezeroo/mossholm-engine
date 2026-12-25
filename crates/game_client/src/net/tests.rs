@@ -19,6 +19,7 @@ mod moving_edits;
 mod players;
 mod registry;
 mod session;
+mod silence;
 mod streaming;
 mod unanswered_edits;
 mod world;

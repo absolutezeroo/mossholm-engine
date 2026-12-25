@@ -35,7 +35,7 @@ pub const MAX_SCREEN_DEPTH: usize = 16;
 pub const MAX_SCREEN_NAMES: usize = 64;
 /// The most slots of one definition, all groups together.
 pub const MAX_SCREEN_SLOTS: u16 = 256;
-/// The most characters of a text, in a look or as a value.
+/// The most characters of a text value.
 pub const MAX_SCREEN_TEXT: u16 = 256;
 /// The most bytes of a screen's names (values, actions, groups, elements).
 pub const MAX_SCREEN_NAME_BYTES: usize = 32;
@@ -71,6 +71,25 @@ pub struct ScreenPack<'a, S> {
 pub struct Screen {
     pub definition: ScreenDef,
     pub look: Option<ScreenLook>,
+}
+
+impl Screen {
+    /// The keys of the language files its look names.
+    #[must_use]
+    pub fn text_keys(&self) -> Vec<&str> {
+        let mut keys = Vec::new();
+        let mut left: Vec<&Element> = self.look.iter().map(|look| &look.root).collect();
+        while let Some(element) = left.pop() {
+            if let ElementKind::Text {
+                text: Some(key), ..
+            } = &element.kind
+            {
+                keys.push(key.as_str());
+            }
+            left.extend(&element.children);
+        }
+        keys
+    }
 }
 
 /// Every error of a set of screens.

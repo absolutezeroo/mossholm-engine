@@ -44,6 +44,7 @@ use crate::net::connection::{
 };
 use crate::net::discovery::LanWorlds;
 use crate::net::invitation::{InvitationError, device_id, request_token};
+use crate::texts::{Said, Texts};
 use crate::ui::button::{button, wide_button};
 use crate::ui::scroll::spawn_list;
 use crate::ui::theme::UiTheme;
@@ -190,6 +191,7 @@ fn open_multiplayer(
     mut joined: ResMut<'_, Joined>,
     defaults: Option<Res<'_, JoinDefaults>>,
     theme: Res<'_, UiTheme>,
+    texts: Res<'_, Texts>,
 ) {
     joined.0 = false;
     let theme = theme.clone();
@@ -201,9 +203,13 @@ fn open_multiplayer(
     commands
         .spawn(screen_root(&theme, MenuScreen::Multiplayer))
         .with_children(|screen| {
-            screen.spawn(text("Multiplayer", theme.title_font_size * 0.6, theme.text));
             screen.spawn(text(
-                "Worlds on your network (check the address against the one the host shows)",
+                texts.get("mossholm.menu.multiplayer"),
+                theme.title_font_size * 0.6,
+                theme.text,
+            ));
+            screen.spawn(text(
+                texts.get("mossholm.join.worlds"),
                 theme.notice_font_size,
                 theme.text,
             ));
@@ -214,7 +220,7 @@ fn open_multiplayer(
             };
             spawn_list(screen, LanWorldRows, rows, &theme);
             screen.spawn(text(
-                "Server address (IP and port)",
+                texts.get("mossholm.join.address"),
                 theme.notice_font_size,
                 theme.text,
             ));
@@ -225,7 +231,7 @@ fn open_multiplayer(
                 AutoFocus,
             ));
             screen.spawn(text(
-                "Access code (a world opened to LAN shows it in its pause menu)",
+                texts.get("mossholm.join.code"),
                 theme.notice_font_size,
                 theme.text,
             ));
@@ -241,9 +247,12 @@ fn open_multiplayer(
                 },
                 JoinError,
             ));
-            screen.spawn((button("join", "Join", &theme), MultiplayerAction::Join));
             screen.spawn((
-                button("back", "Back", &theme),
+                button("join", texts.get("mossholm.join.join"), &theme),
+                MultiplayerAction::Join,
+            ));
+            screen.spawn((
+                button("back", texts.get("mossholm.menu.back"), &theme),
                 MultiplayerAction::Back,
                 EscapePresses::Screen,
             ));
@@ -252,9 +261,9 @@ fn open_multiplayer(
 
 /// A typed server address: an IP and a port (`192.168.1.20:5000`, `[::1]:5000`), or
 /// `localhost` and a port. No name lookup (it would block, and a LAN server has an IP).
-pub fn parse_address(text: &str) -> Result<SocketAddr, String> {
+pub fn parse_address(text: &str) -> Result<SocketAddr, Said> {
     let text = text.trim();
-    let invalid = || format!("`{text}`: an address is an IP and a port, such as 192.168.1.20:5000");
+    let invalid = || Said::with("mossholm.join.bad_address", &[&text]);
     if let Some(port) = text.strip_prefix("localhost:") {
         let port = port.parse::<u16>().map_err(|_| invalid())?;
         return Ok(SocketAddr::from((Ipv4Addr::LOCALHOST, port)));
@@ -263,17 +272,17 @@ pub fn parse_address(text: &str) -> Result<SocketAddr, String> {
 }
 
 /// A typed access code: empty (`None`, a dedicated server), or the host's six digits.
-pub fn parse_code(text: &str) -> Result<Option<u32>, String> {
+pub fn parse_code(text: &str) -> Result<Option<u32>, Said> {
     let text = text.trim();
     if text.is_empty() {
         return Ok(None);
     }
     if text.len() != CODE_DIGITS || !text.bytes().all(|b| b.is_ascii_digit()) {
-        return Err("the access code is the six digits the host's pause menu shows".to_owned());
+        return Err(Said::text("mossholm.join.bad_code"));
     }
     text.parse::<u32>()
         .map(Some)
-        .map_err(|_| "the access code is six digits".to_owned())
+        .map_err(|_| Said::text("mossholm.join.bad_code"))
 }
 
 /// What Join reads and starts.
@@ -286,6 +295,7 @@ struct JoinContext<'w, 's> {
     defaults: Option<Res<'w, JoinDefaults>>,
     settings: Option<Res<'w, ConnectionSettings>>,
     next: ResMut<'w, NextState<AppState>>,
+    texts: Res<'w, Texts>,
     commands: Commands<'w, 's>,
 }
 
@@ -298,10 +308,11 @@ impl JoinContext<'_, '_> {
             .unwrap_or_default()
     }
 
-    fn say(&mut self, line: &str) {
+    fn say(&mut self, said: &Said) {
+        let line = said.word(&self.texts);
         for mut error in self.errors.iter_mut() {
             if error.0 != line {
-                line.clone_into(&mut error.0);
+                error.0.clone_from(&line);
             }
         }
     }
@@ -326,14 +337,14 @@ impl JoinContext<'_, '_> {
 
     fn ask_host(&mut self, address: SocketAddr, code: u32) {
         let Some(folder) = self.defaults.as_ref().and_then(|d| d.device_folder.clone()) else {
-            return self.say("this computer has no data folder to keep this device's id in");
+            return self.say(&Said::text("mossholm.join.no_folder"));
         };
         let timeout = Duration::from_millis(self.settings.as_ref().map_or(
             ConnectionSettings::default().invitation_timeout_ms,
             |settings| settings.invitation_timeout_ms,
         ));
         if self.in_flight.0.swap(true, Ordering::AcqRel) {
-            return self.say("Still waiting for the previous host's answer: try again shortly.");
+            return self.say(&Said::text("mossholm.join.still_waiting"));
         }
         let guard = InFlightGuard(Arc::clone(&self.in_flight.0));
         self.joined.0 = true;
@@ -344,15 +355,12 @@ impl JoinContext<'_, '_> {
         });
         self.commands
             .insert_resource(PendingInvitation { task, address });
-        self.say("Asking the host for an invitation...");
+        self.say(&Said::text("mossholm.join.asking"));
     }
 
     fn join_dedicated(&mut self, address: SocketAddr) {
         if !CAN_JOIN {
-            return self.say(
-                "Type the access code of a world opened to LAN. This version of the game cannot \
-                 join a dedicated server yet.",
-            );
+            return self.say(&Said::text("mossholm.join.needs_code"));
         }
         let target = ServerTarget::new(address, self.defaults.as_ref().and_then(|d| d.client_id));
         match authentication(&target) {
@@ -364,7 +372,7 @@ impl JoinContext<'_, '_> {
                 });
                 self.next.set_if_different(AppState::Session);
             }
-            Err(error) => self.say(&format!("{error:#}")),
+            Err(error) => self.say(&format!("{error:#}").into()),
         }
     }
 }
@@ -375,6 +383,7 @@ fn follow_invitation(
     mut joined: ResMut<'_, Joined>,
     mut errors: Query<'_, '_, &mut Text, With<JoinError>>,
     mut next: ResMut<'_, NextState<AppState>>,
+    texts: Res<'_, Texts>,
     mut commands: Commands<'_, '_>,
 ) {
     let Some(answer) = check_ready(&mut pending.task) else {
@@ -392,7 +401,7 @@ fn follow_invitation(
         Err(error) => {
             joined.0 = false;
             for mut line in &mut errors {
-                line.0 = error.to_string();
+                line.0 = error.said().word(&texts);
             }
         }
     }
@@ -441,6 +450,7 @@ fn show_lan_worlds(
     rows: Query<'_, '_, Entity, With<LanWorldRows>>,
     worlds: Option<Res<'_, LanWorlds>>,
     theme: Res<'_, UiTheme>,
+    texts: Res<'_, Texts>,
     mut commands: Commands<'_, '_>,
 ) {
     let (Ok(rows), Some(worlds)) = (rows.single(), worlds) else {
@@ -451,7 +461,7 @@ fn show_lan_worlds(
     commands.entity(rows).with_children(|rows| {
         if let Some(error) = &worlds.error {
             rows.spawn(text(
-                format!("Cannot look for worlds on your network: {error}"),
+                texts.say("mossholm.join.cannot_look", &[error]),
                 theme.notice_font_size,
                 theme.notice_text,
             ));
@@ -475,7 +485,7 @@ fn show_lan_worlds(
                 }
                 None => {
                     rows.spawn(text(
-                        format!("A world of another version of the game at {}", address.ip()),
+                        texts.say("mossholm.join.other_version", &[&address.ip()]),
                         theme.notice_font_size,
                         theme.notice_text,
                     ));
@@ -484,8 +494,7 @@ fn show_lan_worlds(
         }
         if !any {
             rows.spawn(text(
-                "Looking for worlds on your network. If none shows (a firewall may block \
-                 the game), type the address the host shows.",
+                texts.get("mossholm.join.looking"),
                 theme.notice_font_size,
                 theme.text,
             ));

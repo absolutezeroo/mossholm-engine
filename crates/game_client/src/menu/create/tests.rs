@@ -11,7 +11,17 @@ use super::super::title::tests::{Requests, menu_app, press, screen, texts};
 use super::*;
 
 fn form_app() -> App {
+    form_app_with(InstalledGames::default())
+}
+
+/// [`form_app`], the binary having these games to offer.
+fn form_app_with(installed: InstalledGames) -> App {
     let mut app = menu_app(true, None);
+    app.insert_resource(installed).add_plugins((
+        bevy::ui_widgets::CheckboxPlugin,
+        crate::ui::switch::plugin,
+        crate::ui::cycler::plugin,
+    ));
     press(&mut app, "solo");
     app.update();
     press(&mut app, "new-world");
@@ -64,6 +74,8 @@ fn create_asks_with_the_default_name_and_a_random_seed_then_shows_the_list() {
                 name: "New World".to_owned(),
                 seed: None,
                 allow_cheats: false,
+                game: None,
+                packs: Vec::new(),
             },
             SoloRequest::Refresh
         ]
@@ -121,6 +133,8 @@ fn enter_sends_the_form(key_code: KeyCode) {
                 name: "Viking Bay".to_owned(),
                 seed: Some(123),
                 allow_cheats: false,
+                game: None,
+                packs: Vec::new(),
             },
             SoloRequest::Refresh
         ]
@@ -217,6 +231,8 @@ fn the_cheats_toggle_is_off_by_default_and_asks_with_its_state() {
             name: "New World".to_owned(),
             seed: None,
             allow_cheats: true,
+            game: None,
+            packs: Vec::new(),
         })
     );
     // A new visit starts off again.
@@ -238,4 +254,120 @@ fn the_cheats_toggle_is_off_by_default_and_asks_with_its_state() {
             ..
         })
     ));
+}
+
+/// A game and the packs that can be added to it, each titled after its id.
+fn game(id: &str, add_ons: &[&str]) -> GameChoice {
+    GameChoice {
+        id: id.to_owned(),
+        title: format!("The {id}"),
+        add_ons: add_ons
+            .iter()
+            .map(|id| AddOnChoice {
+                id: (*id).to_owned(),
+                title: format!("The {id}"),
+            })
+            .collect(),
+    }
+}
+
+/// The game and the packs the form asks for.
+fn asked(app: &App) -> (Option<String>, Vec<String>) {
+    match app.world().resource::<Requests>().0.first() {
+        Some(SoloRequest::Create { game, packs, .. }) => (game.clone(), packs.clone()),
+        other => panic!("no world asked for: {other:?}"),
+    }
+}
+
+/// ADR 0072: with one game and nothing to add to it, the form asks nothing more than before.
+#[test]
+fn a_single_game_without_packs_asks_no_question() {
+    let mut app = form_app_with(InstalledGames(vec![game("survival", &[])]));
+    let shown = texts(&mut app);
+    assert!(!shown.iter().any(|text| text == "Game" || text == "Packs"));
+    press(&mut app, "create");
+    assert_eq!(asked(&app), (Some("survival".to_owned()), Vec::new()));
+}
+
+/// ADR 0072: each pack that fits the game is a switch, off until the player says otherwise.
+#[test]
+fn the_packs_switched_on_go_with_the_new_world() {
+    let installed = InstalledGames(vec![game("survival", &["bridges", "lamps", "wires"])]);
+    let mut app = form_app_with(installed);
+    assert!(!texts(&mut app).iter().any(|text| text == "Game"));
+    for pack in ["wires", "bridges", "lamps", "bridges"] {
+        press(&mut app, &format!("pack:{pack}"));
+        app.update();
+    }
+    press(&mut app, "create");
+    assert_eq!(
+        asked(&app),
+        (
+            Some("survival".to_owned()),
+            vec!["lamps".to_owned(), "wires".to_owned()]
+        )
+    );
+    // A new visit starts from none again.
+    app.update();
+    press(&mut app, "new-world");
+    app.update();
+    app.world_mut().resource_mut::<Requests>().0.clear();
+    press(&mut app, "create");
+    assert!(asked(&app).1.is_empty());
+}
+
+/// Audit 2, COMPOSANTS-01b: with two games installed the form asks which; another game takes the
+/// packs chosen for the first off, and shows its own.
+#[test]
+fn several_games_are_asked_for_with_their_own_packs() {
+    use super::super::title::tests::button;
+
+    let installed = InstalledGames(vec![
+        game("survival", &["lamps"]),
+        game("creative", &["easel"]),
+    ]);
+    let mut app = form_app_with(installed);
+    assert!(texts(&mut app).iter().any(|text| text == "The survival"));
+    press(&mut app, "pack:lamps");
+    press(&mut app, "game:next");
+    app.update();
+    assert!(texts(&mut app).iter().any(|text| text == "The creative"));
+    assert!(button(&mut app, "pack:lamps").is_none());
+    press(&mut app, "pack:easel");
+    press(&mut app, "create");
+    assert_eq!(
+        asked(&app),
+        (Some("creative".to_owned()), vec!["easel".to_owned()])
+    );
+}
+
+/// Audit 2, CLIENT-03: the form, its switches and its refusals speak the player's language, its
+/// games and packs keep their titles.
+#[test]
+fn the_form_speaks_the_players_language() {
+    let mut app = menu_app(true, None);
+    let words = r#"(texts: {
+        "mossholm.create.name": "Zu",
+        "mossholm.create.no_name": "Zu ka",
+        "mossholm.create.cheats_on": "Mira ON",
+        "mossholm.create.packs": "Lopa",
+        "mossholm.options.off": "NEP",
+    })"#;
+    app.insert_resource(crate::texts::texts_of(
+        "xx",
+        &[("mossholm", "xx.ron", words)],
+    ))
+    .insert_resource(InstalledGames(vec![game("survival", &["lamps"])]));
+    press(&mut app, "solo");
+    app.update();
+    press(&mut app, "new-world");
+    app.update();
+    press(&mut app, "allow-cheats");
+    type_in(&mut app, "world-name", " ");
+    press(&mut app, "create");
+    app.update();
+    let shown = texts(&mut app);
+    for word in ["Zu", "Zu ka", "Mira ON", "Lopa", "NEP", "The lamps"] {
+        assert!(shown.iter().any(|text| text == word), "{word}: {shown:?}");
+    }
 }

@@ -17,7 +17,7 @@ const TICKS: u32 = 30;
 /// The fixture with a floor of stone that takes time.
 fn slow_stone() -> Fixture {
     let mut files =
-        game_content::test_support::without_mining(game_content::test_support::GAME_BLOCK_FILES);
+        game_content::test_support::without_mining(&game_content::test_support::GAME_BLOCK_FILES);
     for (file, src) in &mut files {
         if file == "stone.ron" {
             *src = format!(

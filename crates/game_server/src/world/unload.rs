@@ -35,6 +35,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_protocol::PlayerId;
 use game_sim::{TICK_HZ, Tick, VoxelWorld};
@@ -44,7 +45,7 @@ use super::{
     ChunkGeneration, ChunkMessages, ChunkSaves, Retained, StaleChunks, WorldLimits, round_robin,
     ticks_since,
 };
-use crate::streaming::ChunkStream;
+use crate::streaming::{ChunkHolders, ChunkStream};
 
 /// Default ticks a chunk nobody wants stays loaded before it may unload (once everything about
 /// it is on disk): 30 s (Luanti: 29 s), so a player turning back finds it without a load or a
@@ -52,7 +53,8 @@ use crate::streaming::ChunkStream;
 pub const DEFAULT_UNLOAD_DELAY_TICKS: u32 = 30 * TICK_HZ;
 /// Code ceiling of `chunk_unload_delay_ticks`: one hour.
 pub const MAX_UNLOAD_DELAY_TICKS: u32 = 3600 * TICK_HZ;
-/// Loaded chunks the sweep looks at per tick: bounded work (each against every stream).
+/// Loaded chunks the sweep looks at per tick: bounded work (each that no client
+/// holds against every stream).
 const SWEEP_PER_TICK: usize = 1024;
 /// Default modified chunks in memory (a modified chunk unloads only once its edits are on
 /// disk): at most 128 KiB each (storage and encoded bytes of a `Direct` chunk), so 512 MiB at
@@ -221,13 +223,24 @@ impl ChunkResidency {
     }
 }
 
+/// The loaded chunks, for a system that changes them: their blocks, the messages a client is given
+/// them with, and which are modified.
+#[derive(SystemParam)]
+pub(crate) struct LoadedChunks<'w> {
+    pub world: ResMut<'w, VoxelWorld>,
+    pub messages: ResMut<'w, ChunkMessages>,
+    pub residency: ResMut<'w, ChunkResidency>,
+}
+
 pub(super) fn plugin(app: &mut App) {
-    app.init_resource::<ChunkResidency>().add_systems(
-        Update,
-        unload_idle_chunks
-            .in_set(crate::schedule::ServerSet::Unload)
-            .run_if(crate::shutdown::running),
-    );
+    app.init_resource::<ChunkResidency>()
+        .init_resource::<ChunkHolders>()
+        .add_systems(
+            Update,
+            unload_idle_chunks
+                .in_set(crate::schedule::ServerSet::Unload)
+                .run_if(crate::shutdown::running),
+        );
 }
 
 /// Whether the idle chunk `pos` (nobody has wanted it for the delay) may be unloaded now:
@@ -260,9 +273,8 @@ pub(crate) fn may_unload(
 /// documentation).
 pub(crate) fn unload_idle_chunks(
     streams: Query<'_, '_, &ChunkStream>,
-    mut residency: ResMut<'_, ChunkResidency>,
-    mut world: ResMut<'_, VoxelWorld>,
-    mut messages: ResMut<'_, ChunkMessages>,
+    holders: Res<'_, ChunkHolders>,
+    chunks: LoadedChunks<'_>,
     mut stale: ResMut<'_, StaleChunks>,
     tick: Res<'_, Tick>,
     limits: Res<'_, WorldLimits>,
@@ -272,6 +284,11 @@ pub(crate) fn unload_idle_chunks(
     generation: Res<'_, ChunkGeneration>,
     clock: Option<Res<'_, super::WorldClock>>,
 ) {
+    let LoadedChunks {
+        mut world,
+        mut messages,
+        mut residency,
+    } = chunks;
     if let Some(sky) = sky.as_deref_mut() {
         sky.forget_idle_columns(|pos| generation.in_progress(pos));
     }
@@ -290,7 +307,8 @@ pub(crate) fn unload_idle_chunks(
     let mut unloaded = 0_u32;
     let mut freed = 0_usize;
     for pos in batch {
-        if retained.wants(pos) {
+        // Held: in its holder's retained cylinder. The cylinders are tried only for the others.
+        if holders.is_held(pos) || retained.wants(pos) {
             residency.idle_since.remove(&pos);
             saves.cancel_unload_wait(pos);
             continue;
@@ -310,21 +328,13 @@ pub(crate) fn unload_idle_chunks(
             messages.0.remove(&pos);
             stale.unloaded(pos);
             saves.forget(pos);
-            // Its owed checks go: its next load rebuilds them (ADR 0038).
-            if let Some(updates) = updates.as_deref_mut() {
-                updates.catch_up.unloaded(pos);
-                updates.flow.schedule.unloaded(pos);
-                updates.scheduled.unloaded(pos);
-                updates.falls.unloaded(pos);
-                updates.pushes.unloaded(pos);
-                updates.responses.unloaded(pos);
-                updates.spreads.unloaded(pos);
-                // What time does of its cells from now on is worked out when it comes back.
-                if updates.timed.unloaded(pos)
-                    && let Some(clock) = &clock
-                {
-                    saves.record_release(pos, Some(clock.ticks()));
-                }
+            // What it owed goes: its next load works it out again, with what time does of its cells
+            // from now on.
+            if let Some(updates) = updates.as_deref_mut()
+                && updates.chunk_unloaded(pos)
+                && let Some(clock) = &clock
+            {
+                saves.record_release(pos, Some(clock.ticks()));
             }
             if let Some(sky) = sky.as_deref_mut() {
                 sky.unloaded(pos);

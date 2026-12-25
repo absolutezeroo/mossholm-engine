@@ -50,11 +50,13 @@ impl CheatMark {
     }
 
     /// Whether the world's database has (or is being sent) the mark.
+    #[cfg(test)]
     pub fn is_recorded(&self) -> bool {
         self.recorded
     }
 
     /// Whether a use waits to be sent.
+    #[cfg(test)]
     pub fn is_due(&self) -> bool {
         self.due
     }

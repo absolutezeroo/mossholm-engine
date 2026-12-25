@@ -1,16 +1,21 @@
 //! Chunk streaming: the interest cylinder, the window and the byte budget, view distance.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use game_protocol::{ChunkPayload, WorldToClient};
-use game_server::streaming::{ChunkStream, Interest, StreamingLimits, message_cost};
-use game_server::world::{ChunkGeneration, ChunkResidency};
-use game_server::{ChunkMessages, SpawnPoint, WorldLimits};
+use bevy::prelude::*;
+use game_net::MAX_UNCONFIRMED_UPDATES;
+use game_protocol::{ChunkPayload, PreGameToClient, RefusalReason, WorldToClient};
+use game_server::{
+    ChunkGeneration, ChunkHolders, ChunkMessages, ChunkResidency, ChunkStream, Interest,
+    SpawnPoint, StreamingLimits, TileStream, WorldLimits, message_cost,
+};
 use game_sim::{SimPos, VoxelWorld};
-use game_voxel::{ChunkPos, ChunkStorage, LocalPos};
-use lightyear::prelude::MessageRegistry;
+use game_voxel::{ChunkPos, ChunkStorage, LocalPos, SUB_BLOCK_UNITS, SubBlockPos};
+use lightyear::connection::ConnectionSystems;
+use lightyear::prelude::{Link, MessageRegistry, NetworkTarget, Replicate, ReplicationSender};
+use lightyear::transport::plugin::TransportSystems;
 
-use crate::support::{Net, NetOptions, Received, session_player};
+use crate::support::{Net, NetOptions, PreGame, Received, TempDir, leave, session_player};
 
 /// Every chunk of the cylinder, generated on demand beyond the spawn area, arrives once,
 /// strictly nearest first (no view bonus: the plain order; the view-aware order is tested in
@@ -65,7 +70,7 @@ fn client_receives_its_chunks_nearest_first_and_its_own_player() {
         );
         positions.push(*pos);
     }
-    let distance = |pos: &ChunkPos| game_server::streaming::distance_squared(centre, *pos);
+    let distance = |pos: &ChunkPos| game_server::distance_squared(centre, *pos);
     assert!(
         positions.is_sorted_by_key(distance),
         "nearest first: {positions:?}"
@@ -220,21 +225,231 @@ fn a_client_whose_packets_confirm_nothing_stops_growing_the_servers_memory() {
 /// A client that only sends edits and commands, and confirms none of the answers: they are a few
 /// bytes each, so lightyear's 65,536 message numbers would come round to messages it still holds
 /// long before the bytes add up. The link is cut off half way. Failed before: only the bytes
-/// counted, and nothing stopped the answers.
+/// counted, and nothing stopped the answers. It is refused like any other: its player leaves the
+/// world, and nothing of the world is kept for it.
 #[test]
 fn a_flood_of_small_messages_never_confirmed_cuts_the_link_off() {
     let mut net = Net::with(NetOptions::near());
     net.step_until(|net| session_player(net).is_some());
     net.cut_off();
-    let sent = net.stream().sent;
-    // Nothing of the world any more: not even the chunks of a new place.
-    let away = net.spawn_chunk().offset(12, 0, 0);
-    net.hold_in(away);
+    net.steps(2);
+    assert!(session_player(&mut net).is_none());
+    // Nothing of the world any more: not even the chunks of a wider view.
+    net.view(&[3]);
     for _ in 0..30 {
         net.step();
         assert_eq!(net.unconfirmed().span(), 0);
     }
-    assert_eq!(net.stream().sent, sent);
+    let link = net.server.world().entity(net.link);
+    assert!(!link.contains::<ReplicationSender>());
+    assert!(!link.contains::<ChunkStream>());
+    assert!(!link.contains::<TileStream>());
+}
+
+/// A link cut off is refused: its client is told, which makes it leave (it may come back), its
+/// player is saved where it was and its session ends, once, and the server lets the chunks around
+/// it go. Failed before: the link kept its streams and nobody told the client, so that the server
+/// generated and kept all of the view it asked for, for as long as the link stayed.
+#[test]
+fn a_link_cut_off_is_refused_and_the_server_lets_its_chunks_go() {
+    use game_persistence::{DbSettings, IdentityKey, PlayerLookup, WorldDb};
+    use game_server::ChunkSaves;
+    use game_server::{SessionPlayer, Sessions};
+
+    #[derive(Resource, Default)]
+    struct Ended(u32);
+
+    let dir = TempDir::new("cut-off");
+    let db = WorldDb::open(&dir.path().join("world.sqlite"), DbSettings::default()).unwrap();
+    let loads = db.player_loads.clone();
+    let interest = Interest::new(4, 1).unwrap();
+    let options = NetOptions {
+        limits: StreamingLimits {
+            interest,
+            ground_layers: 0,
+            ..StreamingLimits::default()
+        },
+        world: WorldLimits {
+            unload_delay_ticks: 15,
+            ..WorldLimits::default()
+        },
+        // Only the leave saves the player.
+        join: game_server::JoinLimits {
+            save_interval_ticks: 18_000,
+            ..game_server::JoinLimits::default()
+        },
+        ..NetOptions::default()
+    };
+    let (mut net, writer) = Net::with_database(db, options);
+    net.server.init_resource::<Ended>().add_observer(
+        |_: On<'_, '_, Remove<SessionPlayer>>, mut ended: ResMut<'_, Ended>| ended.0 += 1,
+    );
+    net.step_until(|net| session_player(net).is_some());
+    let home = net.spawn_chunk();
+    let wanted = Net::wanted(interest, home);
+    net.step_until(|net| wanted.is_subset(&net.received().0));
+    let around: Vec<_> = net
+        .received()
+        .0
+        .into_iter()
+        .filter(|&pos| {
+            let residency = net.server.world().resource::<ChunkResidency>();
+            !residency.is_pinned(pos)
+        })
+        .collect();
+    assert!(!around.is_empty() && around.iter().all(|&pos| net.server_has(pos)));
+
+    // One block aside: somewhere it was never saved.
+    let (session, feet) = session_player(&mut net).unwrap();
+    let aside = SubBlockPos::new(
+        feet.0.x + SUB_BLOCK_UNITS,
+        feet.0.y + SUB_BLOCK_UNITS,
+        feet.0.z,
+    );
+    net.teleport(aside);
+    net.cut_off();
+    net.step_until(|net| {
+        let received = &net.client.world().resource::<PreGame>().received;
+        received.contains(&PreGameToClient::Refused(RefusalReason::Timeout))
+    });
+    assert!(session_player(&mut net).is_none());
+    // All it can ask for is a wider view.
+    net.view(&[32]);
+    net.step_until(|net| around.iter().all(|&pos| !net.server_has(pos)));
+    assert!(net.server.world().resource::<ChunkHolders>().is_empty());
+    assert_eq!(net.server.world().resource::<Sessions>().online(), 0);
+    assert_eq!(net.server.world().resource::<Ended>().0, 1);
+
+    net.step_until(|net| {
+        let saves = net.server.world().resource::<ChunkSaves>();
+        !saves.is_player_unconfirmed(session.player)
+    });
+    let found = loads.load_blocking(IdentityKey::dev_client(1));
+    let Ok(PlayerLookup::Found(stored)) = &found else {
+        panic!("not saved: {found:?}");
+    };
+    assert_eq!(
+        (stored.player, stored.session),
+        (session.player, session.session)
+    );
+    assert_eq!(
+        (stored.snapshot.pos.x, stored.snapshot.pos.z),
+        (aside.x, aside.z)
+    );
+    drop(net);
+    writer.shutdown().unwrap();
+}
+
+/// Client: what its game sends, acknowledgements included, never leaves.
+fn lose_everything(mut links: Query<'_, '_, &mut Link>) {
+    for mut link in &mut links {
+        link.send.drain().for_each(drop);
+    }
+}
+
+/// A client whose packets keep its link up and confirm nothing, while entities come and go: the
+/// replication's messages are few and small, but lightyear keeps each of them and sends it again
+/// for ever. Failed before: nothing counted them, and the link was never cut off.
+#[test]
+fn a_client_that_confirms_nothing_of_the_replication_is_cut_off() {
+    let mut net = Net::with(NetOptions::near());
+    net.step_until(|net| session_player(net).is_some());
+    net.step_until(|net| {
+        net.stream().chunks().queued_len() == 0
+            && net.unconfirmed().span() == 0
+            && net.unconfirmed().updates() == 0
+    });
+    // Netcode's own packets, which keep the link up, still go.
+    net.client.add_systems(
+        PostUpdate,
+        lose_everything
+            .after(TransportSystems::Send)
+            .before(ConnectionSystems::Send),
+    );
+    let feet = SimPos(net.server.world().resource::<SpawnPoint>().0);
+    let mut last = None;
+    let mut come_and_go = |net: &mut Net| {
+        let world = net.server.world_mut();
+        if let Some(gone) = last.take() {
+            world.despawn(gone);
+        }
+        let new = world.spawn((feet, Replicate::to_clients(NetworkTarget::All)));
+        last = Some(new.id());
+    };
+    for _ in 0..MAX_UNCONFIRMED_UPDATES / 2 {
+        come_and_go(&mut net);
+        net.step();
+    }
+    assert!(!net.stream().cut_off(), "half way");
+    net.step_until(|net| {
+        come_and_go(net);
+        net.stream().cut_off()
+    });
+    net.steps(2);
+    assert!(session_player(&mut net).is_none());
+    let link = net.server.world().entity(net.link);
+    assert!(!link.contains::<ReplicationSender>());
+    let held = net.unconfirmed().updates();
+    for _ in 0..30 {
+        come_and_go(&mut net);
+        net.step();
+    }
+    assert_eq!(net.unconfirmed().updates(), held, "nothing more for it");
+}
+
+/// Server: the chunks some client holds, counted by a walk over every stream, are those
+/// `ChunkHolders` gives. How many.
+#[track_caller]
+fn check_holders(net: &mut Net) -> usize {
+    let world = net.server.world_mut();
+    let mut walked: BTreeMap<ChunkPos, u32> = BTreeMap::new();
+    for stream in world.query::<&ChunkStream>().iter(world) {
+        for pos in stream.chunks().held().filter(|_| !stream.cut_off()) {
+            *walked.entry(pos).or_default() += 1;
+        }
+    }
+    let holders = world.resource::<ChunkHolders>();
+    assert_eq!(holders.len(), walked.len());
+    for (pos, count) in &walked {
+        assert_eq!(holders.count(*pos), *count, "{pos:?}");
+    }
+    walked.len()
+}
+
+/// Audit 2, PERFORMANCE-05: the count of the clients that hold each chunk follows what is sent and
+/// unloaded, whatever makes a chunk leave: a move, a teleport, another view distance, the link cut
+/// off, the client gone.
+#[test]
+fn the_holders_of_each_chunk_are_what_a_walk_over_the_streams_finds() {
+    /// Checked at each step, until the client has all of its new view.
+    fn follow(net: &mut Net) {
+        for _ in 0..5 {
+            net.step();
+            check_holders(net);
+        }
+        net.step_until(|net| check_holders(net) > 0 && net.stream().chunks().queued_len() == 0);
+    }
+    let mut options = NetOptions::near();
+    options.limits.max_view_radius = Some(4);
+    let mut net = Net::with(options);
+    let home = net.spawn_chunk();
+    net.step_until(|net| session_player(net).is_some());
+    for away in [0, 1, 2, 12, 11] {
+        net.hold_in(home.offset(away, 0, 0));
+        follow(&mut net);
+    }
+    for radius in [4, 2] {
+        net.view(&[radius]);
+        follow(&mut net);
+    }
+    net.hold = None;
+    leave(&mut net);
+    net.step_until(|net| check_holders(net) == 0);
+
+    let mut net = Net::with(NetOptions::near());
+    net.step_until(|net| session_player(net).is_some() && check_holders(net) > 0);
+    net.cut_off();
+    assert_eq!(check_holders(&mut net), 0);
 }
 
 /// ADR 0014, steps S2 and S3: moving away from the spawn streams the chunks generated on
@@ -323,7 +538,7 @@ fn a_player_high_above_the_ground_receives_it() {
     let ground_near = |net: &Net| {
         net.server
             .world()
-            .resource::<game_server::world::ServerSky>()
+            .resource::<game_server::ServerSky>()
             .ground_near(far.x, far.z)
     };
     net.hold_in(far.offset(0, 10, 0));

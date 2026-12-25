@@ -11,13 +11,13 @@ use crossbeam_channel::Sender;
 use game_client::server_metrics::ServerMetricsPublisher;
 use game_content::ConsentToken;
 use game_net::PROTOCOL_ID;
-use game_server::{HostLink, LoadedWorld, OpenedStore, PackWorldgen, ServerConfig};
-use game_voxel::BlockRegistry;
+use game_server::{HostLink, LoadedWorld, OpenedStore, ServerConfig, WorldFolderError};
 use lightyear::prelude::server::NetcodeConfig;
 use lightyear::prelude::{Link, LinkOf, LinkStart};
 
 use super::metrics::{BiomeNames, host_decision, metrics_sample};
 use super::{Consent, LOCAL_CLIENT_ID, ThreadLinks, WorldSettings};
+use crate::contents::Contents;
 use crate::lan::{LanGate, LanServer, close_lan_on_stop, serve_lan_commands};
 
 /// What the server thread tells the client before it plays.
@@ -59,7 +59,7 @@ impl ProgressSender {
 pub(super) fn run_server(
     WorldSettings {
         config,
-        content: (content, worldgen),
+        contents,
         existing_only,
         lan_ip,
         consent,
@@ -79,8 +79,7 @@ pub(super) fn run_server(
         existing_only,
         lan_ip,
         consent.as_ref(),
-        &content,
-        &worldgen,
+        &contents,
         links,
         &stop,
         &mut progress,
@@ -92,7 +91,7 @@ pub(super) fn run_server(
     result
 }
 
-/// Opens the world (a world another game holds, or one created with other settings, is
+/// Loads the world's packs, opens it (a world another game holds, or one created with other settings, is
 /// refused with every reason), runs it, then closes it: its database flushed and closed, its
 /// lock released, even when running failed.
 #[expect(
@@ -104,13 +103,28 @@ fn open_and_run(
     existing_only: bool,
     lan_ip: Option<IpAddr>,
     consent: Option<&Consent>,
-    content: &BlockRegistry,
-    worldgen: &PackWorldgen,
+    contents: &Contents,
     links: ThreadLinks,
     stop: &AtomicBool,
     progress: &mut ProgressSender,
     metrics: ServerMetricsPublisher,
 ) -> anyhow::Result<()> {
+    if existing_only {
+        // Before its packs are asked for: a world that is gone has none to name.
+        let dir = config.worlds_dir.value.join(&config.world_name.value);
+        if !dir.join(game_server::WORLD_FILE).is_file() {
+            let name = config.world_name.value.clone();
+            return Err(WorldFolderError::NoSuchWorld { name, dir }.into());
+        }
+    }
+    let packs = game_server::packs_to_load(&config)?;
+    let content = if consent.and_then(Consent::to_remove).is_some() {
+        contents.read_now(&packs)?
+    } else {
+        contents.to_play(&packs)?
+    };
+    let (content, worldgen) = &*content;
+    game_server::log_packs(&worldgen.packs);
     let opened = if existing_only {
         game_server::open_existing_world(&config, content, worldgen)?
     } else {
@@ -207,17 +221,7 @@ fn run_world(
     game_server::insert_world_registry(&mut app, world.registry, world.items, &world.bodies)
         .context("building the registry snapshot the client receives")?;
     game_server::follow_content_change(&mut app, &world.report);
-    game_server::insert_content_rules(
-        &mut app,
-        world.collapse,
-        world.flow,
-        world.reverts,
-        world.falls,
-        world.pushes,
-        world.responds,
-        world.timed,
-        world.spreads,
-    );
+    game_server::insert_content_rules(&mut app, world.content_rules);
     let biome_names = BiomeNames::new(&world.worldgen);
     // Never blocks the tick: a latest-wins mailbox (INV-09).
     game_server::publish_metrics(&mut app, move |snapshot| {
@@ -288,9 +292,8 @@ fn run_world(
     app.add_systems(
         Update,
         (
-            serve_lan_commands.run_if(game_server::shutdown::running),
-            close_lan_on_stop
-                .run_if(bevy::prelude::resource_added::<game_server::shutdown::Stopping>),
+            serve_lan_commands.run_if(game_server::running),
+            close_lan_on_stop.run_if(bevy::prelude::resource_added::<game_server::Stopping>),
         ),
     );
 

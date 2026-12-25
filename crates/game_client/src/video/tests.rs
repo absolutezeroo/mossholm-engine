@@ -17,7 +17,7 @@ fn app() -> (App, Entity, Entity) {
 
 fn spawn_camera(app: &mut App) -> Entity {
     app.world_mut()
-        .spawn((Camera3d::default(), Projection::default()))
+        .spawn((Camera3d::default(), Projection::default(), Msaa::default()))
         .id()
 }
 
@@ -42,6 +42,23 @@ fn the_field_of_view_is_applied_in_its_frame_and_to_later_cameras() {
     let later = spawn_camera(&mut app);
     app.update();
     assert!((fov(&app, later) - 90.0).abs() < 1e-3);
+}
+
+/// Audit CLIENT-07: the samples of a pixel are the player's choice, 4 as before by default.
+#[test]
+fn the_anti_aliasing_is_applied_in_its_frame_and_to_later_cameras() {
+    let (mut app, _, camera) = app();
+    let samples = |app: &App, camera| app.world().get::<Msaa>(camera).unwrap().samples();
+    assert_eq!(samples(&app, camera), 4);
+    change(&mut app, |video| video.anti_aliasing = AntiAliasing::Off);
+    assert_eq!(samples(&app, camera), 1);
+    let later = spawn_camera(&mut app);
+    app.update();
+    assert_eq!(samples(&app, later), 1);
+    change(&mut app, |video| {
+        video.anti_aliasing = AntiAliasing::Samples4;
+    });
+    assert_eq!((samples(&app, camera), samples(&app, later)), (4, 4));
 }
 
 #[test]
@@ -94,6 +111,7 @@ fn an_exclusive_window_opens_on_the_main_screen_then_takes_its_size() {
         ..default()
     };
     let first = first_window(&video, &WindowSettings::default());
+    assert_eq!(first.title, crate::GAME_TITLE);
     assert_eq!(
         first.mode,
         WindowMode::Fullscreen(MonitorSelection::Primary, VideoModeSelection::Current)

@@ -25,18 +25,21 @@ mod idle;
 mod intents;
 mod params;
 mod rng;
+mod script;
 mod settler;
 mod spread;
 #[cfg(test)]
 mod tests;
 mod walk;
 
+use std::collections::BTreeMap;
+
 use bevy::prelude::*;
 use game_content::config::{ConfigErrors, ConfigOrigin, Template};
 use game_net::{IntentChannel, LocalInputMarker};
 use game_protocol::{ClientIntent, CommandLine, CommandOutcome};
 use game_sim::{SimPos, Tick};
-use game_voxel::{BlockId, BlockPos};
+use game_voxel::{BlockId, BlockPos, BlockRegistry};
 use lightyear::prelude::MessageSender;
 use serde::{Deserialize, Serialize};
 
@@ -47,6 +50,7 @@ pub use self::commander::CommanderParams;
 pub use self::intents::{Answer, IntentCounts, IntentKind, IntentTable};
 pub use self::params::{Check, Params};
 pub use self::rng::BotRng;
+pub use self::script::{ScriptParams, Step};
 pub use self::settler::SettlerParams;
 use crate::bot::{Answers, BotInput, BotStats, MayRun, Placeable};
 
@@ -64,6 +68,9 @@ pub struct Seen<'a> {
     /// A block of the server's content that it may place, for a behaviour that places some
     /// ([`Params::places`]).
     pub block: Option<BlockId>,
+    /// The blocks its parameters name ([`Params::blocks`]) that the server's content has, in their
+    /// default state.
+    pub named: &'a BTreeMap<String, BlockId>,
 }
 
 impl Seen<'_> {
@@ -201,6 +208,13 @@ macro_rules! behaviours {
                 }
             }
 
+            /// The blocks that `profile`'s actions name.
+            pub(crate) fn blocks(&self, profile: Profile) -> Vec<String> {
+                match profile {
+                    $(Profile::$profile => self.$name.blocks(),)+
+                }
+            }
+
             /// `profile`'s parameters in JSON, its fields in the order of their type.
             pub(crate) fn json(&self, profile: Profile) -> serde_json::Result<String> {
                 match profile {
@@ -247,6 +261,7 @@ behaviours! {
     builder: Builder(builder::Builder), default 10, "digs under its feet";
     commander: Commander(commander::Commander), default 0, "walks away and runs one command";
     settler: Settler(settler::Settler), default 0, "walks away, breaks what holds it and places blocks behind it";
+    script: Script(script::Script), default 0, "stands still and does the steps it is given";
 }
 
 impl Mix {
@@ -278,6 +293,9 @@ pub struct Behaviour {
     desk: Desk,
     needs: Vec<String>,
     places: bool,
+    /// The blocks its parameters name, and those of them the server's content has.
+    blocks: Vec<String>,
+    named: BTreeMap<String, BlockId>,
     /// Its player's number, asked for only if it needs a right.
     player: Option<u32>,
 }
@@ -310,6 +328,8 @@ impl Behaviour {
             desk: Desk::default(),
             needs: params.needs(profile).to_vec(),
             places: params.places(profile),
+            blocks: params.blocks(profile),
+            named: BTreeMap::new(),
             player: None,
         }
     }
@@ -321,6 +341,28 @@ impl Behaviour {
     /// Whether it places blocks: [`Self::decide`] then needs one.
     pub fn places(&self) -> bool {
         self.places
+    }
+
+    /// Whether it reads anything in the server's content.
+    pub fn reads_content(&self) -> bool {
+        self.places || !self.blocks.is_empty()
+    }
+
+    /// Finds the blocks its parameters name in the server's `registry`.
+    pub fn learn(&mut self, registry: &BlockRegistry) {
+        for name in &self.blocks {
+            let found = registry
+                .type_of(name)
+                .and_then(|block| registry.default_state(block));
+            match found {
+                Some(id) => {
+                    self.named.insert(name.clone(), id);
+                }
+                None => {
+                    warn!(block = %name, "the server's content has no such block: never placed");
+                }
+            }
+        }
     }
 
     /// Counts the server's `answers`; the next decision sees them too.
@@ -358,6 +400,7 @@ impl Behaviour {
             answers,
             commands,
             block,
+            named: &self.named,
         };
         let mut act = Act::new(self.tick, &mut self.desk);
         if !self.needs.is_empty()

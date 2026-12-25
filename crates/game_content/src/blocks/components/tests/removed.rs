@@ -22,7 +22,7 @@ fn a_collapse_is_read_per_type_into_the_server_table() {
     );
     let loaded = crate::test_support::shipped_with(&[stem, pillar, cover]).unwrap();
     assert_eq!(
-        loaded.collapse.get("mossholm_survival:stem"),
+        loaded.rules.collapse.get("mossholm_survival:stem"),
         Some(&CollapseRule {
             structure: "test:growth".to_owned(),
             cap: 300,
@@ -36,12 +36,13 @@ fn a_collapse_is_read_per_type_into_the_server_table() {
     );
     assert_eq!(
         loaded
+            .rules
             .collapse
             .get("mossholm_survival:pillar")
             .map(|rule| (rule.cap, rule.owns.is_none())),
         Some((12, true))
     );
-    assert_eq!(loaded.collapse.len(), 2);
+    assert_eq!(loaded.rules.collapse.len(), 2);
     assert_eq!(
         scope(&Component::Collapse {
             structure: String::new(),
@@ -124,7 +125,7 @@ fn falling_is_read_per_type_into_the_server_table() {
         "(color: (1, 1, 1), components: [falls()])",
         r#"(color: (1, 1, 1), components: [falls(area: area([(4, 4, 12, 12)]), delay_ms: 250, max_distance: 40, bad_landing: becomes("mossholm_survival:crust"), in_fluid: becomes("mossholm_survival:crust"), becomes: "mossholm_survival:heap", span: 4, chance: 0.25)])"#,
     );
-    let rule = |name: &str| loaded.falls.get(&format!("mossholm_survival:{name}"));
+    let rule = |name: &str| loaded.rules.falls.get(&format!("mossholm_survival:{name}"));
     assert_eq!(
         rule("heap"),
         Some(&FallRule {

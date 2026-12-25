@@ -1,7 +1,8 @@
 //! The world's clock (step K7, ADR 0052): the game ticks the world has run for since it was made.
 //! It is the time what lasts is counted in. Unlike `game_sim::Tick`, which starts again with the
 //! server, it goes on from where the world was left; unlike the time of day, it stands still while
-//! the world is closed or paused, and never jumps.
+//! the world is closed or paused, and by default while nobody plays (`session/presence.rs`), and
+//! never jumps.
 //!
 //! Opened with the world (`open_world_database`), it advances by one with each fixed step
 //! ([`AdvanceWorldClock`]) and is saved with everything a tick stores (`save/clock.rs`), so no time
@@ -41,7 +42,8 @@ impl WorldClock {
 }
 
 /// Where the clock advances: in `FixedFirst`, so all a fixed step runs reads that step's time, and
-/// all `Update` runs reads the time of the last step of its frame.
+/// all `Update` runs reads the time of the last step of its frame. The sessions put a condition on
+/// it: whether time passes in an empty server.
 #[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct AdvanceWorldClock;
 

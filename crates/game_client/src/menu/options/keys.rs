@@ -24,6 +24,7 @@ use crate::input::{KeyBindings, Keymap};
 use crate::schedule::ClientSet;
 use crate::settings::fields::{FieldType as _, Page};
 use crate::settings::{Save, SettingKey};
+use crate::texts::Texts;
 use crate::ui::button::{UiButton, key_button, row_button};
 use crate::ui::focus::UiRow;
 use crate::ui::theme::UiTheme;
@@ -117,6 +118,7 @@ pub(super) fn spawn_page(
     actions: &ActionList,
     keymap: &Keymap,
     labels: &KeyLabels,
+    texts: &Texts,
     theme: &UiTheme,
 ) {
     let row = || {
@@ -139,12 +141,16 @@ pub(super) fn spawn_page(
     };
     list.spawn(row()).with_children(|row| {
         row.spawn(words()).with_child(text(
-            "Press a key's button, then the new key. Escape, F3 and F4 cannot be changed.",
+            texts.get("mossholm.options.keys.help"),
             theme.small_font_size,
             theme.faint_text,
         ));
         let mut reset = row.spawn((
-            key_button("reset-keys", "Reset all", theme),
+            key_button(
+                "reset-keys",
+                texts.get("mossholm.options.keys.reset_all"),
+                theme,
+            ),
             KeysAction::ResetAll,
         ));
         if !actions
@@ -164,7 +170,7 @@ pub(super) fn spawn_page(
         let triggers = keymap.triggers(action.name);
         let named = |own: &[Trigger]| {
             sharing(actions, keymap, action, own)
-                .map(|other| other.label)
+                .map(|other| texts.get(&other.text_key()))
                 .collect::<Vec<_>>()
                 .join(", ")
         };
@@ -172,18 +178,26 @@ pub(super) fn spawn_page(
         let taken = keymap.taken(action.name);
         list.spawn(row()).with_children(|row| {
             row.spawn(words()).with_children(|words| {
-                words.spawn(text(action.label, theme.row_font_size, theme.text));
+                words.spawn(text(
+                    texts.get(&action.text_key()),
+                    theme.row_font_size,
+                    theme.text,
+                ));
                 if !others.is_empty() {
                     words.spawn(text(
-                        format!("! Same key: {others}"),
+                        texts.say("mossholm.options.keys.shared", &[&others]),
                         theme.small_font_size,
                         theme.notice_text,
                     ));
                 }
                 if !taken.is_empty() {
-                    let keys: Vec<String> = taken.iter().map(|key| labels.of(*key)).collect();
+                    let keys: Vec<String> =
+                        taken.iter().map(|key| labels.of(*key, texts)).collect();
                     words.spawn(text(
-                        format!("! {} is used by: {}", keys.join(", "), named(taken)),
+                        texts.say(
+                            "mossholm.options.keys.taken",
+                            &[&keys.join(", "), &named(taken)],
+                        ),
                         theme.small_font_size,
                         theme.notice_text,
                     ));
@@ -191,21 +205,29 @@ pub(super) fn spawn_page(
             });
             if !others.is_empty() {
                 row.spawn((
-                    key_button(format!("only:{}", action.name), "Keep here", theme),
+                    key_button(
+                        format!("only:{}", action.name),
+                        texts.get("mossholm.options.keys.keep_here"),
+                        theme,
+                    ),
                     KeysAction::KeepHere(place),
                 ));
             }
             for slot in 0..SLOTS {
                 let label = triggers
                     .get(slot)
-                    .map_or_else(|| "-".to_owned(), |trigger| labels.of(*trigger));
+                    .map_or_else(|| "-".to_owned(), |trigger| labels.of(*trigger, texts));
                 row.spawn((
                     key_button(format!("key:{}:{slot}", action.name), label, theme),
                     KeysAction::Ask(place, slot),
                 ));
             }
             let mut reset = row.spawn((
-                row_button(format!("reset-key:{}", action.name), "Reset", theme),
+                row_button(
+                    format!("reset-key:{}", action.name),
+                    texts.get("mossholm.options.reset"),
+                    theme,
+                ),
                 KeysAction::Reset(place),
             ));
             if !keymap.is_changed(action.name) {
@@ -236,6 +258,7 @@ fn refill(world: &mut World) {
         .and_then(InputFocus::get)
         .and_then(|focused| world.get::<UiButton>(focused))
         .map(|button| button.name.clone());
+    let texts = Texts::of(world);
     let (actions, keymap, labels, theme) = (
         world.resource::<ActionList>().clone(),
         world.resource::<Keymap>().clone(),
@@ -246,7 +269,7 @@ fn refill(world: &mut World) {
     world
         .commands()
         .entity(list)
-        .with_children(|list| spawn_page(list, &actions, &keymap, &labels, &theme));
+        .with_children(|list| spawn_page(list, &actions, &keymap, &labels, &texts, &theme));
     world.flush();
     // A button that is gone ("Keep here" once it is kept) gives the focus to its row's first key.
     let Some(name) = focused else {
@@ -309,6 +332,8 @@ fn ask(world: &mut World, action: usize, slot: usize) {
         refused: false,
     });
     let theme = world.resource::<UiTheme>().clone();
+    let texts = Texts::of(world);
+    let asked = texts.get(&meta.text_key());
     world
         .spawn((
             Node {
@@ -327,12 +352,12 @@ fn ask(world: &mut World, action: usize, slot: usize) {
         ))
         .with_children(|screen| {
             screen.spawn(text(
-                format!("{}: press a key", meta.label),
+                texts.say("mossholm.options.keys.press", &[&asked]),
                 theme.button_font_size,
                 theme.text,
             ));
             screen.spawn(text(
-                "Escape: cancel. Delete: no key.",
+                texts.get("mossholm.options.keys.press_help"),
                 theme.row_font_size,
                 theme.faint_text,
             ));
@@ -385,6 +410,7 @@ fn capture_key(
 fn settle_capture(
     mut capture: ResMut<'_, Capture>,
     lines: Query<'_, '_, Entity, With<RefusedLine>>,
+    texts: Res<'_, Texts>,
     mut commands: Commands<'_, '_>,
 ) {
     if let Some(answer) = capture.answer {
@@ -394,11 +420,11 @@ fn settle_capture(
             answered(world, action, slot, answer);
         });
     } else if std::mem::take(&mut capture.refused) {
-        let refusal = "F3 and F4 are the debug tools' keys.";
+        let refusal = texts.get("mossholm.options.keys.reserved");
         for line in &lines {
             commands
                 .entity(line)
-                .insert((Text::new(refusal), line_node(refusal)));
+                .insert((Text::new(refusal.clone()), line_node(&refusal)));
         }
     }
 }

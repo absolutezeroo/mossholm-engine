@@ -105,7 +105,7 @@ fn a_fluid_generates_its_levels_and_is_liquid() {
     // The server's part goes to the pack set's table.
     let file = ("flow.ron", fluid_file(SPREAD, MOTION));
     let loaded = crate::test_support::shipped_with(&[(file.0, file.1.as_str())]).unwrap();
-    let rule = loaded.fluids.get("mossholm_survival:flow").unwrap();
+    let rule = loaded.rules.fluids.get("mossholm_survival:flow").unwrap();
     assert_eq!(
         rule.spread,
         FluidSpreadRule {
@@ -266,7 +266,7 @@ fn reactions_and_floodable_name_blocks_of_the_packs() {
                 gives: [(name: \"mossholm:rock\", weight: 9), (name: \"mossholm:oil\", weight: 1)]), \
                 (with: \"mossholm:rock\", side: beside, turns: other, gives: \"mossholm:oil\")";
     let loaded = load(&files(&with(rich), washed)).unwrap();
-    let [first, second] = loaded.fluids["mossholm:flow"].reactions.as_slice() else {
+    let [first, second] = loaded.rules.fluids["mossholm:flow"].reactions.as_slice() else {
         panic!("two reactions");
     };
     assert_eq!((first.gives.0.len(), first.gives.0[0].weight), (2, 9));

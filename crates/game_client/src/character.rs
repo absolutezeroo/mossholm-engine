@@ -26,13 +26,20 @@ mod spawn;
 
 use bevy::prelude::*;
 
-use crate::content::PlayerCharacter;
+use game_sim::Blocks;
+
+use crate::content::{PlayerCharacter, PlayerCharacters};
 
 pub(crate) use animation::{AnimationSettings, animate};
 pub use spawn::Character;
 
-/// Adds the player characters, built from this definition (the game pack's player character).
-pub struct CharacterPlugin(pub PlayerCharacter);
+/// Adds the player characters, built from the definition of the world's game: the first until a
+/// world says which (`follow_the_worlds_game`).
+pub struct CharacterPlugin(pub PlayerCharacters);
+
+/// Those of every game installed.
+#[derive(Resource)]
+struct KnownCharacters(PlayerCharacters);
 
 /// The character every model is built from: its file, decoded layers, and the pack its
 /// paths are in.
@@ -41,7 +48,17 @@ struct PlayerSkins(PlayerCharacter);
 
 impl Plugin for CharacterPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(PlayerSkins(self.0.clone()))
+        app.insert_resource(PlayerSkins(self.0.first.clone()))
+            .insert_resource(KnownCharacters(self.0.clone()))
+            .add_systems(
+                Update,
+                follow_the_worlds_game
+                    .run_if(resource_exists_and_changed::<Blocks>)
+                    .in_set(crate::schedule::ClientSet::Scene)
+                    .before(assets::start_loading)
+                    .before(looks::declare_look)
+                    .before(looks::wear_looks),
+            )
             .add_plugins((
                 material::plugin,
                 skin_material::plugin,
@@ -51,5 +68,103 @@ impl Plugin for CharacterPlugin {
                 light::plugin,
                 looks::plugin,
             ));
+    }
+}
+
+/// A world entered (its blocks just arrived): its game's character, when this client has it and
+/// draws another (ADR 0072). Its model is then loaded, and the look this player declares made
+/// from it, before any player appears.
+fn follow_the_worlds_game(
+    blocks: Res<'_, Blocks>,
+    known: Res<'_, KnownCharacters>,
+    mut skins: ResMut<'_, PlayerSkins>,
+) {
+    if let Some(character) = known.0.of_world(&blocks.0)
+        && character.pack != skins.0.pack
+    {
+        info!("players are drawn as `{}` says", character.pack);
+        skins.0 = character.clone();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use game_content::PackSource;
+
+    use super::*;
+    use crate::content::{default_content_dir, load_player_characters};
+
+    /// The registry of a game `id` built on `needs`, each pack with one block.
+    fn world_of(id: &str, needs: &[&str]) -> Blocks {
+        let on = |deps: &[&str]| -> String {
+            deps.iter()
+                .map(|dep| format!(r#"(id: "{dep}", version: "*"), "#))
+                .collect()
+        };
+        let manifest = |id: &str, depends: String| {
+            format!(r#"(id: "{id}", version: "1.0.0", api_version: 1, depends: [{depends}])"#)
+        };
+        let mut all = vec!["mossholm"];
+        all.extend(needs);
+        let mut packs = vec![("mossholm", manifest("mossholm", String::new()))];
+        packs.extend(
+            needs
+                .iter()
+                .map(|&dep| (dep, manifest(dep, on(&["mossholm"])))),
+        );
+        packs.push((id, manifest(id, on(&all))));
+        let air = [(
+            "air.ron",
+            "(solid: false, opaque: false, breakable: false, placeable: false, color: (0, 0, 0))",
+        )];
+        let block = [("thing.ron", "(color: (1, 2, 3))")];
+        let sources: Vec<PackSource<'_, &str>> = packs
+            .iter()
+            .map(|(id, manifest)| PackSource {
+                dir: id,
+                manifest,
+                block_files: if *id == "mossholm" { &air } else { &block },
+                tag_files: &[],
+                item_files: &[],
+                body_files: &[],
+            })
+            .collect();
+        Blocks(game_content::load_packs(&sources).unwrap().registry)
+    }
+
+    /// Audit 2, COMPOSANTS-01b: with several games installed, players are drawn as the world's
+    /// game says, once its blocks are known; a game built on another before that other; one this
+    /// client has not changes nothing. Failed before: two games kept the client from starting.
+    #[test]
+    fn players_are_drawn_as_the_worlds_game_says() {
+        let shipped = load_player_characters(&default_content_dir())
+            .unwrap()
+            .first;
+        let of = |pack: &str| PlayerCharacter {
+            pack: pack.to_owned(),
+            ..shipped.clone()
+        };
+        let mut app = App::new();
+        app.insert_resource(PlayerSkins(of("deluxe")))
+            .insert_resource(KnownCharacters(PlayerCharacters {
+                first: of("deluxe"),
+                others: vec![of("creative"), of("survival")],
+            }))
+            .add_systems(
+                Update,
+                follow_the_worlds_game.run_if(resource_exists_and_changed::<Blocks>),
+            );
+        let mut drawn = |world: Option<Blocks>| {
+            if let Some(blocks) = world {
+                app.insert_resource(blocks);
+            }
+            app.update();
+            app.world().resource::<PlayerSkins>().0.pack.clone()
+        };
+        assert_eq!(drawn(None), "deluxe");
+        assert_eq!(drawn(Some(world_of("survival", &[]))), "survival");
+        assert_eq!(drawn(Some(world_of("elsewhere", &[]))), "survival");
+        assert_eq!(drawn(Some(world_of("creative", &[]))), "creative");
+        assert_eq!(drawn(Some(world_of("deluxe", &["survival"]))), "deluxe");
     }
 }

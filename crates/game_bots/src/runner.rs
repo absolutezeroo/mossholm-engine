@@ -423,7 +423,7 @@ enum Row {
 #[derive(Serialize)]
 struct Header {
     format: u32,
-    package_version: &'static str,
+    package_version: String,
     build: &'static str,
     bots: u32,
     threads: u32,
@@ -439,7 +439,7 @@ impl Header {
     fn new(config: &BotsConfig) -> Self {
         Self {
             format: STATS_FORMAT_VERSION,
-            package_version: env!("CARGO_PKG_VERSION"),
+            package_version: game_content::program_version(),
             build: if cfg!(debug_assertions) {
                 "debug"
             } else {

@@ -5,6 +5,7 @@
 //! entities.
 
 use crate::app_state::AppState;
+use crate::texts::Said;
 use std::hash::{BuildHasher, RandomState};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::time::Duration;
@@ -103,6 +104,9 @@ pub struct ConnectionSettings {
     /// Longest wait, once the player is in the world, for the land around it to be drawn before
     /// the loading screen goes anyway, in ms (`menu::loading`).
     pub land_timeout_ms: u64,
+    /// How long the server may stay silent before the game says that it does not answer, in ms
+    /// (`net::silence`).
+    pub silence_notice_ms: u64,
 }
 
 impl Default for ConnectionSettings {
@@ -111,7 +115,9 @@ impl Default for ConnectionSettings {
     /// a few round trips. Shorter, an outage the session survives would undo edits, then do them
     /// again; longer, the player goes on in a world the server does not have. 10 s for the land:
     /// a whole view at the default distance arrives in one or two, so past ten something keeps a
-    /// chunk away, and the player had better see what there is.
+    /// chunk away, and the player had better see what there is. 2 s of silence: twenty answers in
+    /// a row are missing, which neither loss nor a slow moment of the server does, and the link
+    /// is given up after 3 s at the earliest, 15 s on the local network.
     fn default() -> Self {
         Self {
             first_retry_ms: 2_000,
@@ -121,6 +127,7 @@ impl Default for ConnectionSettings {
             lan_world_expiry_ms: 6_000,
             edit_answer_timeout_ms: 5_000,
             land_timeout_ms: 10_000,
+            silence_notice_ms: 2_000,
         }
     }
 }
@@ -296,7 +303,7 @@ fn leave_on_error(In(result): In<Result>, mut commands: Commands<'_, '_>) {
     let cause = error.lines().next().unwrap_or_default();
     crate::session::notify(
         &mut commands,
-        format!("The game could not start a connection to the server: {cause}"),
+        Said::with("mossholm.lost.not_started", &[&cause]),
     );
     commands.trigger(crate::session::LeaveSession);
 }
@@ -327,30 +334,25 @@ fn log_connected(
     }
 }
 
-/// Why a connection ended, or never came to be, in the player's words; the exact reason is in
-/// the log.
+/// The text of why a connection ended, or never came to be; the exact reason is in the log.
 /// netcode's own reasons come as the name of its state (lightyear 0.31.0).
-fn lost_text(reason: &DisconnectedReason) -> &'static str {
+fn lost_key(reason: &DisconnectedReason) -> &'static str {
     match reason {
-        DisconnectedReason::ByPeer(_) => {
-            "You were disconnected: the server closed the connection. It may have stopped."
-        }
+        DisconnectedReason::ByPeer(_) => "mossholm.lost.closed",
         DisconnectedReason::TransportError(state) if state == "ConnectionTimedOut" => {
-            "You were disconnected: the server stopped answering. Check your network, then join \
-             again."
+            "mossholm.lost.silent"
         }
         // The protocol id carries the game's version: a server of another version ignores the
         // request, exactly as an absent one.
         DisconnectedReason::TransportError(state)
             if state == "ConnectionRequestTimedOut" || state == "ChallengeResponseTimedOut" =>
         {
-            "Could not reach the server: it did not answer. Check its address, that it is \
-             running, and that it has the same version of the game as you."
+            "mossholm.lost.unreachable"
         }
         DisconnectedReason::TransportError(state) if state == "ConnectionDenied" => {
-            "The server refused the connection: it is probably full. Try again later."
+            "mossholm.lost.denied"
         }
-        _ => "You were disconnected: the connection to the server was lost.",
+        _ => "mossholm.lost.other",
     }
 }
 
@@ -391,12 +393,11 @@ fn log_disconnected(
                 let notice = if invitation.is_some() {
                     // Never connected with the host's invitation: the host's UDP port blocked
                     // (its firewall), the world full, or the token expired meanwhile.
-                    "Could not join the host: check that its firewall lets the game in on \
-                     private networks and that its world has room, then join again."
+                    "mossholm.lost.invitation"
                 } else {
-                    lost_text(&disconnected.reason)
+                    lost_key(&disconnected.reason)
                 };
-                crate::session::notify(&mut commands, notice.to_owned());
+                crate::session::notify(&mut commands, Said::text(notice));
             }
             next.set_if_different(AppState::Leaving);
         }
@@ -509,6 +510,10 @@ mod tests {
             .map(|notice| notice.0.clone())
             .unwrap_or_default();
         assert!(notice.contains("firewall"), "{notice:?}");
+    }
+
+    fn lost_text(reason: &DisconnectedReason) -> String {
+        crate::texts::Texts::default().get(lost_key(reason))
     }
 
     /// The title says it in words, never netcode's state names, and a silent server is told from

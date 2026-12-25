@@ -8,6 +8,8 @@ use std::net::SocketAddr;
 
 use bevy::prelude::*;
 
+use crate::texts::{Said, Texts};
+
 /// The pause menu's "Open to LAN": the binary that runs the world opens it.
 #[derive(Event, Clone, Copy, Debug, Default)]
 pub struct OpenLan;
@@ -23,24 +25,21 @@ pub enum LanStatus {
     /// the host, who gives them to the guests; step LAN-2).
     Open { address: SocketAddr, code: u32 },
     /// Could not open (the reason); it can be asked again.
-    Failed(String),
+    Failed(Said),
 }
 
 impl LanStatus {
     /// The pause menu's line, `None` while closed.
-    pub fn line(&self) -> Option<String> {
-        match self {
-            Self::Closed => None,
-            Self::Opening => Some("Opening to LAN...".to_owned()),
-            Self::Open { address, code } => Some(format!(
-                "Open to LAN on {address}, access code {code:06}\n\
-                 Give them only to people on your network: anyone on it can read them.\n\
-                 The world's name is announced on your network.\n\
-                 Guests cannot join? Allow the game in your firewall for private networks, \
-                 and set this network's profile to private."
-            )),
-            Self::Failed(reason) => Some(format!("Could not open to LAN: {reason}")),
-        }
+    pub fn line(&self, texts: &Texts) -> Option<String> {
+        Some(match self {
+            Self::Closed => return None,
+            Self::Opening => texts.get("mossholm.pause.lan_opening"),
+            Self::Open { address, code } => texts.say(
+                "mossholm.pause.lan_opened",
+                &[address, &format!("{code:06}")],
+            ),
+            Self::Failed(reason) => texts.say("mossholm.pause.lan_failed", &[&reason.word(texts)]),
+        })
     }
 }
 

@@ -350,7 +350,7 @@ Store a 7-value radius per wood and keep logs as radius 8. Derive a 6-bit connec
 
 ### Cited Findings
 - **Large undertakings** start with research, then a plan in a `SPEC.md` or PR, then crate-by-crate work. A new channel or semantics change requires an ADR. — [CLAUDE.md](CLAUDE.md); [AGENTS.md](AGENTS.md)
-- **"Decided means no choice":** once the owner picks a look, the other options are removed. Tooling and measurements ship with each feature. — `C:/Users/Ctuto/.claude/projects/D--Developpment-voxel-mmo/memory/MEMORY.md` index (owner memory)
+- **"Decided means no choice":** once the owner picks a look, the other options are removed. Tooling and measurements ship with each feature. — `~/.claude/projects/D--Developpment-voxel-mmo/memory/MEMORY.md` index (owner memory)
 - **Forests stages F2 (shape kinds incl. `limbs`, `stubs`) and F8 (decay, saplings after items) already exist.** — [docs/specs/forests.md](docs/specs/forests.md)
 - **Every meshing change keeps the greedy = naive proof and pins `MESH_SIZE_GOLDEN`;** `cargo xtask perf gate` after touching meshing. — [crates/game_voxel/AGENTS.md](crates/game_voxel/AGENTS.md); [AGENTS.md](AGENTS.md)
 

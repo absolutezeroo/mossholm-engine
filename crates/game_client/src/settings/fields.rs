@@ -1,6 +1,6 @@
-//! What the options menu knows of each setting (ADR 0048, stage O-2): its key, its text, its
-//! kind and range, and how a change applies ([`FieldMeta`]); and its value whatever its type
-//! ([`FieldValue`]).
+//! What the options menu knows of each setting (ADR 0048, stage O-2): its key, its kind and
+//! range, and how a change applies ([`FieldMeta`]); and its value whatever its type
+//! ([`FieldValue`]). Its words are a language file's, under [`SettingKey::text_key`] (ADR 0073).
 //!
 //! The metadata is written beside the field, in its `section!` (`sections.rs`), and the kind
 //! and range come from the file reader's own rule, so the menu cannot offer what the file
@@ -11,9 +11,11 @@ use std::fmt;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
+use game_content::ENGINE_PACK_ID;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
+use super::packs::MODS;
 use super::read::Rule;
 
 /// Names one setting of `client.ron`: its section (empty for a top-level value) and its field.
@@ -26,6 +28,18 @@ pub struct SettingKey {
 impl SettingKey {
     pub const fn new(section: &'static str, field: &'static str) -> Self {
         Self { section, field }
+    }
+
+    /// The key of its label in the language files. With `.doc` it is the explanation, with `.unit`
+    /// what follows the value, with `.choice.<name>` one of its choices.
+    pub fn text_key(&self) -> String {
+        let field = self.field;
+        let pack = self.section.strip_prefix(MODS);
+        match (self.section, pack.and_then(|pack| pack.strip_prefix('.'))) {
+            (_, Some(pack)) => format!("{pack}.setting.{field}"),
+            ("", None) => format!("{ENGINE_PACK_ID}.setting.{field}"),
+            (section, None) => format!("{ENGINE_PACK_ID}.setting.{section}.{field}"),
+        }
     }
 }
 
@@ -56,10 +70,12 @@ pub enum FieldKind {
         max: f32,
     },
     Text,
-    /// One of a few names: each with its label.
+    /// One of a few names.
     Choice {
-        options: &'static [(&'static str, &'static str)],
+        options: &'static [&'static str],
     },
+    /// One of the languages found, known only once the packs' files are read (`texts`).
+    Language,
     /// A size of the game's screen, known only once it is (`video::screens`).
     ScreenSize,
     /// A map, edited as its RON text.
@@ -112,13 +128,10 @@ pub enum Apply {
 #[derive(Clone, Debug, PartialEq)]
 pub struct FieldMeta {
     pub key: SettingKey,
-    /// The field's doc in the file, one line per element.
+    /// The field's doc in the file, one line per element; empty for a pack's setting. The options
+    /// show the language file's.
     pub doc: &'static [&'static str],
     pub kind: FieldKind,
-    /// Empty: made from the field's name ([`FieldMeta::label`]).
-    pub label: &'static str,
-    /// Shown after the value; empty for none.
-    pub unit: &'static str,
     /// One step of the row; 0 lets the row choose from the range.
     pub step: f32,
     pub scale: Scale,
@@ -145,8 +158,6 @@ impl FieldMeta {
             key,
             doc,
             kind,
-            label: "",
-            unit: "",
             step: 0.0,
             scale: Scale::default(),
             page: Page::default(),
@@ -157,19 +168,6 @@ impl FieldMeta {
             percent: false,
             pack: "",
         }
-    }
-
-    /// The label given, else the field's name in words: `min_end` is `Min end`.
-    pub fn label(&self) -> String {
-        if !self.label.is_empty() {
-            return self.label.to_owned();
-        }
-        let words = self.key.field.replace('_', " ");
-        let mut chars = words.chars();
-        chars
-            .next()
-            .map(|first| first.to_uppercase().chain(chars).collect())
-            .unwrap_or_default()
     }
 }
 
@@ -344,7 +342,7 @@ macro_rules! choices {
     (
         $(#[doc = $doc:literal])*
         pub enum $choice:ident {
-            $($(#[$attr:meta])* $variant:ident = $name:literal, $label:literal;)*
+            $($(#[$attr:meta])* $variant:ident = $name:literal;)*
         }
     ) => {
         $(#[doc = $doc])*
@@ -354,7 +352,7 @@ macro_rules! choices {
         }
 
         impl $choice {
-            const OPTIONS: &'static [(&'static str, &'static str)] = &[$(($name, $label)),*];
+            const OPTIONS: &'static [&'static str] = &[$($name),*];
 
             /// As the file writes it.
             pub fn name(self) -> &'static str {

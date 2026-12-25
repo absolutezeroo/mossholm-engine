@@ -5,7 +5,7 @@ description: Use when facing a slowdown, stutter, FPS drop, long server tick, or
 
 # Measuring and optimizing performance
 
-Golden rule: **no optimization without a measurement before and after**, with the numbers in the PR. One change at a time.
+Golden rule: **no optimization without a measurement before and after**, with the numbers in the commit message. One change at a time.
 
 ## 1. Budgets
 
@@ -17,9 +17,9 @@ The budgets are data: **`perf/budgets.json`** (validated by `cargo xtask perf bu
 | Client frame at 60 FPS | 16.6 ms; p99 < 20 ms (debt at view distance 32) | smoothness |
 | Meshing a typical 32³ chunk (release) | < 1 ms (accepted debts: `perf/budgets.json`) | smooth streaming |
 | Terrain meshes in video memory at view distance 32 | < 1.5 GB | the owner targets 4 GB graphics cards (2026-12-21) |
-| Bandwidth per client | to be set (for example 256 kbit/s) | hosting cost, low-bandwidth players |
+| Bandwidth per client | no fixed number yet: `cargo xtask load-test` measures it, and `--record` fails when it rises by more than a quarter | hosting cost, low-bandwidth players |
 
-A new measured quantity (a new bench, a new content feature's worst case) gets its entry in the same PR. Telemetry carries the GPU mesh slabs (`mesh_allocator_slabs_size`, bytes) with `debug_remote`, printed by `cargo xtask fly-bench`.
+A new measured quantity (a new bench, a new content feature's worst case) gets its entry in the same change. Telemetry carries the GPU mesh slabs (`mesh_allocator_slabs_size`, bytes) with `debug_remote`, printed by `cargo xtask fly-bench`.
 
 ## 2. Building to measure
 
@@ -52,7 +52,7 @@ These tools and their feature names were not verified by the survey for Bevy 0.2
 3. **Locate** with Tracy or a flamegraph: which system, which function, which allocations?
 4. **Form a hypothesis** and change **only one** thing.
 5. **Re-measure** under the same conditions. Keep the change only if the gain exceeds the noise (repeat the measurement 3 times).
-6. **Lock in the gain**: add or extend a bench (section 5) to prevent regressions. Put the before/after numbers in the PR.
+6. **Lock in the gain**: add or extend a bench (section 5) to prevent regressions. Put the before/after numbers in the commit message.
 
 ### The gate (`cargo xtask perf gate`)
 
@@ -60,7 +60,7 @@ These tools and their feature names were not verified by the survey for Bevy 0.2
 - **What it does**: builds the benches, runs the `gate` entries of `perf/budgets.json` at high priority, judges each median against its budget (warn past `warn_fraction`, fail past the budget or past its accepted `debt`) and against the median of this machine's last 10 runs (warn past `tolerance`, default +10 %, fail past 2.5 tolerances, both only beyond the history's own spread: Q3 + 3 IQR of its run-to-run changes), measures a failing case once more (still failing: fail; else `noisy`), prints the table and appends the run to `perf/history/<machine id>.jsonl` (committed; merged by union) when the measured crates and `Cargo.lock` are committed (`--record` forces it, marked dirty). `--only TEXT` runs the budgets whose id contains it.
 - **A failure** is a regression to fix, or a cost meant to stay: `cargo xtask perf accept <id> --reason "..."` writes the reason in the history and starts the comparison from the next run; raise the budget's `debt` (or its `budget`) in `perf/budgets.json` in the same commit, with its `why`.
 - **Trends**: `cargo xtask perf report` writes `target/perf/index.html` (one offline page: each gate quantity of each machine's history against its budget and debt, each load test plan's tick, send and memory, then the quantities nearest their budget and the largest changes from their baseline) and `target/perf/LATEST.md` (the same tables, for a PR). Look at it weekly, and before and after a roadmap step.
-- **Load tests over time**: `cargo xtask load-test ... --record` appends a `load` line (keyed by its plan: bots, threads, seconds, warm-up, seeds, the scenario's key, pinning) and prints its tick, send and memory against the median of the plan's last runs whose bots kept up; a run whose bots fell behind (`SATURATED`) is recorded but never a baseline.
+- **Load tests over time**: `cargo xtask load-test ... --record` appends a `load` line (keyed by its plan: bots, threads, seconds, warm-up, seeds, the scenario's key, pinning) and compares its tick, send, memory in RAM and bytes per player with the median of the plan's last runs whose bots kept up: with three of them or more, a rise of more than a quarter, and beyond what the runs vary by themselves, fails; a run whose bots fell behind (`SATURATED`) is recorded but never a baseline.
 - **New machine**: `cargo xtask perf calibrate` (10 recorded runs, about 15 minutes, idle) prints each case's spread and the tolerance it suggests; a tolerance under the suggestion makes the gate cry wolf.
 - **Work counts** do not need the gate: `game_worldgen`'s `generation_work_is_pinned` and `game_voxel`'s `mesh_sizes_are_pinned` run with the tests and fail on any change of work (update their tables only for an intended change, with its reason).
 - **Per content feature** (water, a new tree, a biome, a cave kind), before and after on fixed seeds and the feature's worst chunk: generation warm and cold and its work counts, meshing time and quads by bucket, light on arrival, video memory at view distance 16 and 32 (`mesh_allocator_slabs_size`), compressed bytes per chunk, the server's tick per active player; new quantities get their budget entry (`reports/Performance regression tooling.md`, checklist).

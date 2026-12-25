@@ -3,8 +3,7 @@
 
 use game_persistence::{DbSettings, WorldDb};
 use game_protocol::{CommandOutcome, ReplyText};
-use game_server::Inventory;
-use game_server::world::ChunkSaves;
+use game_server::{ChunkSaves, Inventory};
 
 use crate::commands::{command_replies, send_command};
 use crate::support::{Net, NetOptions, TempDir, leave, session_player};

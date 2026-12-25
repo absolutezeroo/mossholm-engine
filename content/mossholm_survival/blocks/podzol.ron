@@ -2,6 +2,6 @@
 // crates/game_content/src/blocks.rs. `color` is only the map colour (world map, minimap). The
 // in-game look is in assets/blocks/podzol.ron (ADR 0022).
 (
-    color: (106, 76, 46),
+    color: (106, 76, 46), tags: ["mossholm_survival:soil"],
     mining: (ticks: 16, tool: "mossholm_survival:shovel", wrong_tool: 150),
 )

@@ -53,7 +53,7 @@ const NOW: Tick = Tick(1_000);
 /// once (`mining` tests the time).
 fn registry() -> BlockRegistry {
     let files =
-        game_content::test_support::without_mining(game_content::test_support::GAME_BLOCK_FILES);
+        game_content::test_support::without_mining(&game_content::test_support::GAME_BLOCK_FILES);
     game_content::test_support::shipped_with(&files)
         .unwrap()
         .registry

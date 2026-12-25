@@ -20,7 +20,9 @@ cargo nextest run -p game_client --features debug_remote --locked
 ## Authority and prediction
 
 - The client predicts only the local player, with the `game_sim` code; the other players
-  are drawn at their last replicated position (not interpolated yet). Never "fix" a divergence by modifying the received server state: find the source
+  are drawn a little in the past between the states received (`net/players/smoothing.rs`): their
+  `SimPos` is what the server sent and is never written; what is drawn of them (heading, clips,
+  a name) reads `OtherPlayer::drawn` or the `Transform`. Never "fix" a divergence by modifying the received server state: find the source
   of non-determinism (skill `netcode-prediction`). The world comes from the server (the client
   generates none of it); flying and the view distance are the server's to grant.
 - Input goes into `MoveActionState` (set `WriteMoveInput`, outside rollback), never directly into
@@ -110,7 +112,7 @@ cargo nextest run -p game_client --features debug_remote --locked
   `tools/character_models/clips.py`.
 - A new shader or material gets something drawn with it in `draw_everything`
   (`src/shading/shader_tests.rs`), or its test fails: no pipeline, so nothing compiled it.
-- Every visual change comes with a before/after screenshot in the PR.
+- Every visual change comes with a before/after screenshot, shown to the owner.
 
 ## Input and UI
 
@@ -128,6 +130,10 @@ cargo nextest run -p game_client --features debug_remote --locked
   Back or Cancel carries `EscapePresses`: never a screen of its own reading Escape.
 - What edits a value is a widget of `src/ui/` (switch, slider, cycler, text field), read from its
   `ValueChange<T>`. A hidden panel is despawned, never `Display::None` (Tab would stop in it).
+- What a player reads is a key of `content/mossholm/assets/lang/en.ron`, found through
+  `texts::Texts` (or carried as a `Said`), never English in the code (ADR 0073); a new setting,
+  choice, section or action has its entries there (`src/texts/tests.rs` names the missing ones).
+  Logs, the F3 tools and `client.ron`'s comments stay English, written in place.
 - A setting's row in the options comes from its `section!` metadata: never a row by hand. A
   slider whose changes are sent to the server says `on_release: true`.
 - Test apps adding `menu::plugin` register `ClientPhase` and `ButtonInput<KeyCode>`.
@@ -182,6 +188,7 @@ cargo nextest run -p game_client --features debug_remote --locked
 | `client.ron`, sections, environment; the picture's settings | `src/settings/`, `src/video.rs` | Settings |
 | App states, leaving, notices | `src/app_state.rs`, `src/session.rs` | App states and session |
 | Title, solo, multiplayer, pause, console | `src/ui/`, `src/menu/`, `src/console.rs` | Menus and console |
+| The words shown, the language | `src/texts.rs` | Texts |
 | Mod screens (ADR 0071) | `src/screens.rs`, `src/screens/` | Mod screens |
 | Connection, pre-game, chunks, edits, LAN | `src/net/` | Network |
 | Meshing, materials, culling, falls | `src/terrain/` | Terrain meshing and rendering |

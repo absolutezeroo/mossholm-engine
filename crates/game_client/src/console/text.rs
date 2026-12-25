@@ -1,15 +1,17 @@
 //! The console's text, pure: the line typed made ready to send ([`prepare_line`]), and the
-//! server's replies turned into English log lines ([`outcome_lines`]). The English of each
-//! reply and failure, and the cut around a failing part, are `game_protocol`'s
-//! ([`reply_text`], [`failure_text`], [`MarkedLine`]; step D5-6: the dedicated server's
-//! operator console prints the same text): a key no one knows is shown as `key: arg, arg`, so
-//! a newer server (or a mod's command) is still readable.
+//! server's replies turned into log lines ([`outcome_lines`]). Which text says a reply, and the
+//! cut around a failing part, are `game_protocol`'s ([`MarkedLine`]; step D5-6: the dedicated
+//! server's operator console answers alike), its words the player's ([`Texts`]).
 //!
 //! Every byte range the server sends is sliced with `str::get` (never indexed): it comes from
 //! the network, and a range off a character boundary or past the end shows no mark.
 
-use game_protocol::{CommandLine, CommandOutcome, MAX_COMMAND_LINE_BYTES, MarkedLine, printable};
-pub use game_protocol::{failure_text, reply_text};
+use game_protocol::{
+    CommandFailure, CommandLine, CommandOutcome, MAX_COMMAND_LINE_BYTES, MarkedLine, ReplyText,
+    printable,
+};
+
+use crate::texts::Texts;
 
 /// What a log segment is, which picks its colour.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -103,13 +105,22 @@ pub fn echo_line(line: &str) -> LogLine {
 }
 
 /// Why a line was not sent.
-pub fn too_long_line(bytes: usize) -> LogLine {
+pub fn too_long_line(bytes: usize, texts: &Texts) -> LogLine {
     LogLine::one(
         Tone::Error,
-        &format!(
-            "Too long to send: {bytes} bytes, at most {MAX_COMMAND_LINE_BYTES}. Nothing was sent."
+        &texts.say(
+            "mossholm.console.too_long",
+            &[&bytes, &MAX_COMMAND_LINE_BYTES],
         ),
     )
+}
+
+pub fn reply_text(reply: &ReplyText, texts: &Texts) -> String {
+    game_protocol::reply_text(reply, |key, args| texts.say(key, args))
+}
+
+pub fn failure_text(failure: &CommandFailure, texts: &Texts) -> String {
+    game_protocol::failure_text(failure, |key, args| texts.say(key, args))
 }
 
 /// `line` (as sent, without its `/`) with `start..end` marked: `/tp 1 [two]`, or
@@ -126,15 +137,15 @@ pub fn marked_line(line: &str, start: u16, end: u16) -> Option<LogLine> {
 
 /// The log lines of a reply. `sent`: the line of the request it answers (without its `/`),
 /// `None` when no request of this session has its id: a failure then shows no mark.
-pub fn outcome_lines(sent: Option<&str>, outcome: &CommandOutcome) -> Vec<LogLine> {
+pub fn outcome_lines(sent: Option<&str>, outcome: &CommandOutcome, texts: &Texts) -> Vec<LogLine> {
     match outcome {
-        CommandOutcome::Done(reply) => vec![LogLine::one(Tone::Reply, &reply_text(reply))],
+        CommandOutcome::Done(reply) => vec![LogLine::one(Tone::Reply, &reply_text(reply, texts))],
         CommandOutcome::Failed {
             failure,
             start,
             end,
         } => {
-            let mut lines = vec![LogLine::one(Tone::Error, &failure_text(failure))];
+            let mut lines = vec![LogLine::one(Tone::Error, &failure_text(failure, texts))];
             if let Some(marked) = sent
                 .filter(|line| !line.is_empty())
                 .and_then(|line| marked_line(line, *start, *end))

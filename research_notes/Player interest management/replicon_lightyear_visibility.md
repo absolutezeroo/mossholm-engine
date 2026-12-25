@@ -1,6 +1,6 @@
 # Visibility / interest management in lightyear 0.31.0 + bevy_replicon 0.45.9 (Bevy 0.20), at source level
 
-Source conventions. `REG` = `C:/Users/Ctuto/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/`. Local citations are `crate/path:lines` under `REG` (read-only sources of the exact locked versions: `Cargo.lock` pins `bevy_replicon 0.45.9`; the workspace asks for `lightyear = "0.31"`). GitHub `main` sources are marked **[main]**. Lightyear's `main` declares workspace version 0.31.0 but may hold unreleased changes. Anything from another version is marked. Nothing was compiled or run. Earlier context, not repeated here: `research_notes/Server load testing with bots/lightyear_bots_and_limits.md` (Q4 there lists the O(entities × clients) paths in general).
+Source conventions. `REG` = `~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/`. Local citations are `crate/path:lines` under `REG` (read-only sources of the exact locked versions: `Cargo.lock` pins `bevy_replicon 0.45.9`; the workspace asks for `lightyear = "0.31"`). GitHub `main` sources are marked **[main]**. Lightyear's `main` declares workspace version 0.31.0 but may hold unreleased changes. Anything from another version is marked. Nothing was compiled or run. Earlier context, not repeated here: `research_notes/Server load testing with bots/lightyear_bots_and_limits.md` (Q4 there lists the O(entities × clients) paths in general).
 
 ## Q1. bevy_replicon 0.45.9 visibility: data model, when filters are evaluated, cost, memory, what the client sees
 

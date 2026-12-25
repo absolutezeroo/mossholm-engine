@@ -3,8 +3,7 @@
 use bevy::prelude::*;
 use game_persistence::IdentityKey;
 use game_protocol::{MoveInput, PreGameToClient, RefusalReason};
-use game_server::roles::DefaultRoleFlight;
-use game_server::{SessionPlayer, SpawnPoint};
+use game_server::{DefaultRoleFlight, SessionPlayer, SpawnPoint};
 use game_sim::{SimPos, VoxelWorld};
 use game_voxel::{BlockPos, SubBlockPos};
 use lightyear::prelude::client::Disconnect;
@@ -219,7 +218,7 @@ fn a_saved_player_rejoins_from_the_world_database() {
     net.step_until(|net| {
         !net.server
             .world()
-            .resource::<game_server::world::ChunkSaves>()
+            .resource::<game_server::ChunkSaves>()
             .is_player_unconfirmed(player)
     });
     let found = loads.load_blocking(IdentityKey::dev_client(1));
@@ -382,7 +381,7 @@ fn a_returning_player_stuck_in_blocks_goes_to_the_spawn_point() {
 #[test]
 fn a_player_that_left_is_saved_where_it_left() {
     use game_persistence::{DbSettings, PlayerLookup, WorldDb};
-    use game_server::world::ChunkSaves;
+    use game_server::ChunkSaves;
 
     let temp = TempDir::new("leave-save");
     let db = WorldDb::open(&temp.path().join("world.sqlite"), DbSettings::default()).unwrap();
@@ -484,7 +483,7 @@ fn move_and_settle(net: &mut Net, blocks: i32) -> SubBlockPos {
 #[test]
 fn players_come_back_where_they_left_across_restarts() {
     use game_persistence::{DbSettings, PlayerLookup, WorldDb};
-    use game_server::world::ChunkSaves;
+    use game_server::ChunkSaves;
 
     let temp = TempDir::new("player-restarts");
     let path = temp.path().join("world.sqlite");

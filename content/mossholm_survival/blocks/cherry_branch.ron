@@ -13,7 +13,7 @@
 // its kinds (cherry), so a felling takes exactly its own leaves and never a neighbour's.
 (
     mining: (ticks: 30, tool: "mossholm_survival:axe", wrong_tool: 150),
-    color: (53, 32, 43), placeable: false, components: [
+    color: (53, 32, 43), tags: ["mossholm_survival:branches"], placeable: false, components: [
     branching(solid_from: 3),
     collapse(structure: "mossholm_survival:tree", cap: 2048, owns: Some((blocks: ["mossholm_survival:cherry_leaves"], around: 3, radius: 3, height: 1))),
 ])

@@ -46,7 +46,7 @@ Bevy 0.20 replaced its WGSL dialect with **WESL**: copy imports from the `shader
 ## 6. Verification
 
 1. `cargo run -p game --features debug_remote`, then `game/screenshot` from fixed `game/camera` positions (skill `debug-running-game`): terrain, a character, a torch-lit cave or wall, fog.
-2. Before/after screenshots in the PR, same cameras; the owner judges the look.
+2. Before/after screenshots, same cameras; the owner judges the look.
 3. `cargo nextest run --workspace -E 'test(shader_tests)'` compiles every shader with the game's own pipelines on wgpu's noop device, without a graphics card (`cargo check` does not see them). What a driver makes of it shows in the client logs: `cargo xtask long-tests gpu`, or the game.
 4. `cargo clippy -p game_client --all-targets -- -D warnings` (and with `debug_remote`).
 

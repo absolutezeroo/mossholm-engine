@@ -90,7 +90,8 @@ fn a_block_with_properties_loads_one_id_per_state() {
 /// The move from the single `blocks.ron` list to one file per block (ADR 0011 amendment,
 /// step B0) changes no id, flag or colour: the registry equals the one built from the
 /// last `blocks.ron`, whose entries are copied here in their file order. Blocks added
-/// since (step B2) are left out.
+/// since (step B2) are left out, and the tags the files name since: the tags are the game pack's, and
+/// the registry holds none.
 #[test]
 fn one_file_per_block_keeps_the_blocks_ron_registry() {
     let full = |name: &str, color| BlockEntry {
@@ -122,14 +123,26 @@ fn one_file_per_block_keeps_the_blocks_ron_registry() {
     let before = build_engine_registry(&core(), &old_blocks_ron).unwrap();
     // The game's files loaded under the engine pack's namespace, as the one pack of B0, which
     // had no mining time.
-    let game = crate::test_support::without_mining(GAME_BLOCK_FILES);
-    let b0_files: Vec<(&str, &str)> = (ENGINE_BLOCK_FILES.iter().copied())
+    let game = crate::test_support::without_mining(&GAME_BLOCK_FILES);
+    let b0_files: Vec<(&str, String)> = (ENGINE_BLOCK_FILES.iter().copied())
         .chain(game.iter().map(|(file, src)| (file.as_str(), src.as_str())))
         .filter(|(file, _)| {
             let name = format!("mossholm:{}", file.trim_end_matches(".ron"));
             old_blocks_ron.iter().any(|b| b.name == name)
         })
+        .map(|(file, src)| {
+            let untagged = match src.split_once("tags: [") {
+                Some((before, tagged)) => {
+                    let (_, after) = tagged.split_once(']').unwrap();
+                    let after = after.strip_prefix(',').unwrap_or(after);
+                    format!("{before}{after}")
+                }
+                None => src.to_owned(),
+            };
+            (file, untagged)
+        })
         .collect();
+    let b0_files: Vec<(&str, &str)> = b0_files.iter().map(|(f, src)| (*f, &**src)).collect();
     assert_eq!(b0_files.len(), old_blocks_ron.len());
     assert_eq!(load(&b0_files).unwrap(), before);
     // Nor does the order of the listing matter.

@@ -38,7 +38,7 @@ pub enum MetaKey {
     /// server's format: how many the world accepted, and the chunks its last start could not
     /// read, which the world list offers to repair.
     ChunkRepairs,
-    /// The content hash of the world's block registry when the world was made, never changed
+    /// The content hash of the world's blocks, without the items, when the world was made, never changed
     /// after: a chunk no one changed is generated again at each visit, so this tells whether its
     /// blocks still follow the rules they were generated for. Absent in the worlds made before
     /// 2026-12-23.

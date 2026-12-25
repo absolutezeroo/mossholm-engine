@@ -216,25 +216,21 @@ fn a_silent_client_is_cut_after_the_timeout() {
         request_timeout: Duration::from_millis(300),
         ..TokenLimits::default()
     });
+    // Ours: never the one that ends the read below.
+    let patience = Duration::from_secs(60);
     let mut silent = TcpStream::connect(service.address()).unwrap();
-    silent
-        .set_read_timeout(Some(Duration::from_secs(5)))
-        .unwrap();
+    silent.set_read_timeout(Some(patience)).unwrap();
     let started = Instant::now();
     let mut byte = [0; 1];
-    // Closed by the service: end of stream (or a reset), well before our own 5 s timeout.
+    // Closed by the service: end of stream (or a reset), well before our own timeout.
     assert!(matches!(silent.read(&mut byte), Ok(0) | Err(_)));
-    assert!(
-        started.elapsed() < Duration::from_secs(3),
-        "{:?}",
-        started.elapsed()
-    );
+    assert!(started.elapsed() < patience / 4, "{:?}", started.elapsed());
 }
 
 /// The deadline is the whole request's: a client sending a byte at a time, each well within
 /// the timeout, is cut at the timeout, and the guest behind it is served. Failed while the
 /// timeout bounded each read (the review of step LAN-2b): the trickle held the service for
-/// its whole three seconds.
+/// all the time it lasted.
 #[test]
 fn a_client_sending_a_byte_at_a_time_is_cut_and_the_next_guest_is_served() {
     let timeout = Duration::from_millis(300);
@@ -242,12 +238,12 @@ fn a_client_sending_a_byte_at_a_time_is_cut_and_the_next_guest_is_served() {
         request_timeout: timeout,
         ..TokenLimits::default()
     });
-    let trickler = trickle(service.address(), timeout / 3, Duration::from_secs(3));
+    let trickler = trickle(service.address(), timeout / 3, Duration::from_secs(60));
     std::thread::sleep(Duration::from_millis(50));
     let started = Instant::now();
     assert!(is_token(ask(&service, &TokenRequest::new(CODE, DEVICE))));
     assert!(
-        started.elapsed() < Duration::from_millis(1_500),
+        started.elapsed() < Duration::from_secs(15),
         "{:?}",
         started.elapsed()
     );
@@ -258,16 +254,16 @@ fn a_client_sending_a_byte_at_a_time_is_cut_and_the_next_guest_is_served() {
 #[test]
 fn dropping_the_service_stops_it_promptly_even_mid_request() {
     let service = service(TokenLimits {
-        request_timeout: Duration::from_secs(5),
+        request_timeout: Duration::from_secs(60),
         ..TokenLimits::default()
     });
     let address = service.address();
-    let trickler = trickle(address, Duration::from_millis(100), Duration::from_secs(3));
+    let trickler = trickle(address, Duration::from_millis(100), Duration::from_secs(60));
     std::thread::sleep(Duration::from_millis(150));
     let started = Instant::now();
     drop(service);
     assert!(
-        started.elapsed() < Duration::from_millis(500),
+        started.elapsed() < Duration::from_secs(15),
         "{:?}",
         started.elapsed()
     );

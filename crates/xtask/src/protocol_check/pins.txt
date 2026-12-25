@@ -1,0 +1,19 @@
+# The golden bytes of every format that leaves the program, pinned to the versions they were written
+# at (audit 2, QUALITE-03): format, versions, fingerprint, file. Written by `cargo xtask
+# protocol-check --pin`, which refuses changed bytes at an unchanged version; never by hand.
+# A version that is not merged yet may change again: take this file back from the main branch first.
+protocol 21 f5f0dc79948c4681 crates/game_protocol/tests/snapshots/edit_messages__golden_wire_format.snap
+protocol 21 8e145f0750a0d0a6 crates/game_protocol/tests/snapshots/far_messages__golden_wire_format.snap
+protocol 21 243e28086b5b6b61 crates/game_protocol/tests/snapshots/move_input__golden_wire_format.snap
+protocol 21 1c31597312cf38d9 crates/game_protocol/tests/snapshots/pre_game__golden_wire_format.snap
+protocol 21 da03093b14be3193 crates/game_protocol/tests/snapshots/world_to_client__golden_wire_format.snap
+protocol 21 676aa57657bddd06 crates/game_protocol/tests/lan_golden.rs
+protocol 21 567489bb8461e1b8 crates/game_protocol/tests/command_golden.rs
+protocol 21 b84cd8127b951362 crates/game_protocol/tests/appearance_golden.rs
+protocol 21 5b9beac7c20b6b67 crates/game_net/tests/snapshots/wire_format__golden_component_bytes.snap
+protocol 21 7d475e133be8eaa0 crates/game_net/tests/snapshots/wire_format__golden_registration_order.snap
+protocol 21 e469d277899dd30d crates/game_content/src/snapshot/snapshots/game_content__snapshot__tests__the_preimage_layout_is_pinned.snap
+chunk 1+21 e89a85e224f9c71b crates/game_voxel/src/chunk/snapshots/game_voxel__chunk__codec__tests__golden_direct.snap
+chunk 1+21 b7077eec7cf96ccc crates/game_voxel/src/chunk/snapshots/game_voxel__chunk__codec__tests__golden_paletted.snap
+chunk 1+21 66f4119f18867724 crates/game_voxel/src/chunk/snapshots/game_voxel__chunk__codec__tests__golden_uniform.snap
+far-tile 1+21 a223f807b461b4f7 crates/game_voxel/tests/far_golden.rs

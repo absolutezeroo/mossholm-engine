@@ -1,5 +1,8 @@
 //! `cargo xtask protocol-check`: a change of the wire format since a base branch must come with a
-//! `PROTOCOL_VERSION` bump and a changelog entry.
+//! `PROTOCOL_VERSION` bump and a changelog entry. And, without any base ([`pins`]): each format's
+//! golden bytes are those its version was given to.
+
+pub(crate) mod pins;
 
 use crate::{Result, output};
 
@@ -9,7 +12,7 @@ pub(super) const MAIN_BRANCH: &str = "origin/mossholm/foundation";
 /// Folders (and files) of "golden" bytes: `game_protocol`'s messages, and `game_net`'s
 /// replicated components, input and lightyear registration order. A changed or deleted golden
 /// means a wire format change.
-const WIRE_SNAPSHOTS: &[&str] = &[
+const PROTOCOL_GOLDENS: &[&str] = &[
     "crates/game_protocol/tests/snapshots",
     // The LAN token exchange's pinned bytes (protocol v10), in a file of their own.
     "crates/game_protocol/tests/lan_golden.rs",
@@ -20,6 +23,9 @@ const WIRE_SNAPSHOTS: &[&str] = &[
     // The registry snapshot's payload is the content hash's preimage (protocol v9).
     "crates/game_content/src/snapshot/snapshots",
 ];
+
+/// The encoded chunk, sent and saved. (The far tile's bytes are only pinned: [`pins`].)
+const CHUNK_GOLDENS: &[&str] = &["crates/game_voxel/src/chunk/snapshots"];
 
 /// Sources that define the wire format. Warning only when they change without a snapshot:
 /// an internal refactor does not necessarily change the format.
@@ -38,6 +44,9 @@ const WIRE_SOURCES: &[&str] = &[
     "crates/game_content/src/snapshot/decode.rs",
     "crates/game_content/src/snapshot/shapes.rs",
     "crates/game_voxel/src/registry.rs",
+    // The chunk and the far tile.
+    "crates/game_voxel/src/chunk/codec.rs",
+    "crates/game_voxel/src/far.rs",
 ];
 
 /// Splits `git diff --name-status` output into (added, changed) paths. A changed, deleted or
@@ -71,9 +80,28 @@ fn git_diff(args: &[&str], range: &str, paths: &[&str]) -> Result<String> {
     output("git", &all)
 }
 
+/// `cargo xtask protocol-check [base | --pins | --pin]`.
+pub(super) fn run(args: &[String]) -> Result<()> {
+    match args.first().map(String::as_str) {
+        Some("--pin") => pins::run(true),
+        Some("--pins") => pins::run(false),
+        base => {
+            pins::run(false)?;
+            protocol_check(base.unwrap_or(MAIN_BRANCH))
+        }
+    }
+}
+
+/// Whether git knows `base`: a fresh copy of the sources may have no remote branch.
+pub(super) fn has_base(base: &str) -> bool {
+    let commit = format!("{base}^{{commit}}");
+    output("git", &["rev-parse", "--verify", "--quiet", &commit]).is_ok()
+}
+
 pub(super) fn protocol_check(base: &str) -> Result<()> {
     let range = format!("{base}...HEAD");
-    let snapshots = git_diff(&["--name-status"], &range, WIRE_SNAPSHOTS)?;
+    let goldens = [PROTOCOL_GOLDENS, CHUNK_GOLDENS].concat();
+    let snapshots = git_diff(&["--name-status"], &range, &goldens)?;
     let (added, wire_changed) = split_name_status(&snapshots);
     let sources = git_diff(&["--name-only"], &range, WIRE_SOURCES)?;
     let sources = sources.trim();
@@ -86,7 +114,7 @@ pub(super) fn protocol_check(base: &str) -> Result<()> {
                 "xtask: warning, wire format sources changed without any change to the golden \
                  snapshots ({}):\n{sources}\nIf the wire format changes, add/update the golden \
                  test then increment PROTOCOL_VERSION.",
-                WIRE_SNAPSHOTS.join(", ")
+                goldens.join(", ")
             );
         }
         println!("xtask: wire format unchanged since {base}");

@@ -2,6 +2,6 @@
 // The carpet of mossy caves (the caves step C6): a full cube covering cave floors in patches.
 // `color` is only the map colour; the in-game look is in assets/blocks/moss_block.ron.
 (
-    color: (88, 128, 60),
+    color: (88, 128, 60), tags: ["mossholm_survival:soil"],
     mining: (ticks: 6, tool: "mossholm_survival:hoe"),
 )

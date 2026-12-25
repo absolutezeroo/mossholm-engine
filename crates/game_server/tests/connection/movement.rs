@@ -2,9 +2,7 @@
 
 use game_persistence::IdentityKey;
 use game_protocol::MoveInput;
-use game_server::commands::ServerRights;
-use game_server::roles::DefaultRoleFlight;
-use game_server::{LinkIdentity, SpawnPoint};
+use game_server::{DefaultRoleFlight, LinkIdentity, ServerRights, SpawnPoint};
 use game_sim::{BodyMotion, FLY_SPEED_MAX, MoveAbilities, MoveState, SimVel};
 
 use crate::support::{Net, NetOptions, hold_buttons, hold_input, hold_move, server_player};

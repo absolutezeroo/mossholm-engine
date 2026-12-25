@@ -12,12 +12,12 @@ mod parse;
 mod spec;
 mod token;
 
-pub use parse::{ArgValue, ParsedCommand, parse};
-pub use spec::{
-    ArgKind, ArgSpec, CommandSpec, CommandSpecs, MAX_ARG_NAME_LEN, MAX_ARGS, MAX_NAME_LEN,
-    SpecError, valid_command_name,
-};
-pub use token::{MAX_TOKENS, Token, Tokens, tokenize};
+pub use parse::{ArgValue, parse};
+pub use spec::{ArgKind, ArgSpec, CommandSpec, CommandSpecs, MAX_NAME_LEN, SpecError};
+#[cfg(test)]
+pub(crate) use spec::{MAX_ARG_NAME_LEN, MAX_ARGS};
+#[cfg(test)]
+pub(crate) use token::{MAX_TOKENS, tokenize};
 
 /// A byte range of the command line (`start..end`), always on character boundaries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

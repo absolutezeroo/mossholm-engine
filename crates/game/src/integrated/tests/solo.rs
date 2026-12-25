@@ -7,7 +7,15 @@ use bevy::prelude::*;
 use game_client::ClientCorePlugin;
 
 use super::{DEADLINE, TempWorlds, take_server, update_until};
+use crate::contents::Contents;
 use crate::integrated::ServerSlot;
+
+fn shipped_contents() -> Contents {
+    Contents::new(std::path::PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../content"
+    )))
+}
 
 /// Steps M0-4 and M0-6, the whole loop the menus drive, through the Solo adapter: an empty
 /// folder lists no world, Create makes one that lists with its display name, Play starts it
@@ -19,11 +27,6 @@ use crate::integrated::ServerSlot;
 fn the_solo_adapter_lists_plays_twice_and_deletes_a_world() {
     let worlds = TempWorlds::new("title");
     let worlds_dir = worlds.0.display().to_string();
-    let content = game_server::load_content(
-        std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content")),
-        None,
-    )
-    .unwrap();
     let mut client = App::new();
     client
         .add_plugins((
@@ -43,7 +46,7 @@ fn the_solo_adapter_lists_plays_twice_and_deletes_a_world() {
                 };
                 Ok(game_server::ServerConfig::from_env(&env)?.config)
             }),
-            content,
+            contents: shipped_contents(),
             worlds_dir: worlds.0.clone(),
         });
     client.finish();
@@ -71,6 +74,8 @@ fn the_solo_adapter_lists_plays_twice_and_deletes_a_world() {
             name: "Mon Monde".to_owned(),
             seed: Some(7),
             allow_cheats: false,
+            game: None,
+            packs: Vec::new(),
         });
     update_until(&mut client, |app| {
         listed(app).is_some_and(|worlds| !worlds.is_empty())
@@ -147,11 +152,7 @@ fn solo_client(worlds: &TempWorlds, failing: bool) -> App {
                 };
                 Ok(game_server::ServerConfig::from_env(&env)?.config)
             }),
-            content: game_server::load_content(
-                std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content")),
-                None,
-            )
-            .unwrap(),
+            contents: shipped_contents(),
             worlds_dir: worlds.0.clone(),
         });
     client.finish();
@@ -191,8 +192,8 @@ fn playing_a_deleted_world_creates_nothing_and_shows_why() {
 /// Plays a world that does not exist, and waits until its server thread has failed.
 fn play_until_the_thread_failed(world: &mut World) {
     let solo = world.resource::<crate::solo::SoloWorld>();
-    let (config, content) = ((solo.config)(), solo.content.clone());
-    crate::integrated::play(world, config, content, None);
+    let (config, contents) = ((solo.config)(), solo.contents.clone());
+    crate::integrated::play(world, config, contents, None);
     let slots = world.resource::<crate::integrated::ServerSlots>().clone();
     let deadline = Instant::now() + DEADLINE;
     while !slots.0.lock().unwrap().iter().all(ServerSlot::is_finished) {
@@ -255,8 +256,9 @@ fn content_with_an_extra_block(dir: &std::path::Path) -> std::path::PathBuf {
             std::fs::create_dir_all(&to).unwrap();
             std::fs::copy(from.join(file), to.join(file)).unwrap();
         }
-        // Its definition folders (`block_tags/`: ADR 0040, `bodies/`: ADR 0055), those it has.
-        for folder in ["blocks", "block_tags", "bodies", "characters"] {
+        // Its definition folders (`block_tags/`: ADR 0040, `items/`: ADR 0023, `bodies/`:
+        // ADR 0055), those it has.
+        for folder in ["blocks", "block_tags", "items", "bodies", "characters"] {
             let Ok(entries) = std::fs::read_dir(from.join(folder)) else {
                 continue;
             };
@@ -283,15 +285,11 @@ fn content_with_an_extra_block(dir: &std::path::Path) -> std::path::PathBuf {
 fn a_world_missing_content_plays_only_with_the_panels_token() {
     let worlds = TempWorlds::new("missing");
     std::fs::create_dir_all(&worlds.0).unwrap();
-    let extra = content_with_an_extra_block(&worlds.0);
-    let with_extra = game_server::load_content(&extra, None).unwrap();
-    let core = game_server::load_content(
-        std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content")),
-        None,
-    )
-    .unwrap();
+    let content = content_with_an_extra_block(&worlds.0);
+    let extra = content.join("mossholm_survival/blocks/zzz.ron");
+    let extra_text = std::fs::read_to_string(&extra).unwrap();
     let worlds_dir = worlds.0.join("worlds");
-    let solo = |content| {
+    let solo = |contents: Contents| {
         let dir = worlds_dir.display().to_string();
         crate::solo::SoloWorld {
             config: Box::new(move || {
@@ -302,7 +300,7 @@ fn a_world_missing_content_plays_only_with_the_panels_token() {
                 };
                 Ok(game_server::ServerConfig::from_env(&env)?.config)
             }),
-            content,
+            contents,
             worlds_dir: worlds_dir.clone(),
         }
     };
@@ -316,7 +314,7 @@ fn a_world_missing_content_plays_only_with_the_panels_token() {
         ))
         .init_resource::<Assets<Mesh>>()
         .insert_resource(game_client::SoloAvailable)
-        .insert_resource(solo(with_extra));
+        .insert_resource(solo(Contents::new(content.clone())));
     client.finish();
     client.cleanup();
     let state = |app: &App| *app.world().resource::<State<game_client::AppState>>().get();
@@ -343,6 +341,8 @@ fn a_world_missing_content_plays_only_with_the_panels_token() {
             name: "Modded".to_owned(),
             seed: Some(3),
             allow_cheats: false,
+            game: None,
+            packs: Vec::new(),
         });
     update_until(&mut client, |app| {
         listed(app).is_some_and(|worlds| !worlds.is_empty())
@@ -353,7 +353,8 @@ fn a_world_missing_content_plays_only_with_the_panels_token() {
     );
 
     // The pack lost: listed as missing content.
-    client.insert_resource(solo(core));
+    std::fs::remove_file(&extra).unwrap();
+    client.insert_resource(solo(Contents::new(content.clone())));
     client
         .world_mut()
         .trigger(game_client::SoloRequest::Refresh);
@@ -391,6 +392,27 @@ fn a_world_missing_content_plays_only_with_the_panels_token() {
     assert_eq!(std::fs::read(&database).unwrap(), before, "nothing written");
     assert!(!worlds_dir.join("modded").join("backups").exists());
 
+    // The block put back while the panel was open: what is removed is judged by the packs there now,
+    // so nothing is (review of ADR 0072; failed before: the block was removed from the world).
+    std::fs::write(&extra, extra_text).unwrap();
+    client
+        .world_mut()
+        .remove_resource::<game_client::MenuNotice>();
+    client
+        .world_mut()
+        .trigger(game_client::SoloRequest::PlayRemovingMissing {
+            id: "modded".to_owned(),
+            token: missing.token.clone(),
+        });
+    update_until(&mut client, |app| {
+        state(app) == game_client::AppState::Title
+            && app.world().contains_resource::<game_client::MenuNotice>()
+    });
+    update_until(&mut client, |app| take_server(app).is_none());
+    assert_eq!(std::fs::read(&database).unwrap(), before, "nothing written");
+    assert!(!worlds_dir.join("modded").join("backups").exists());
+    std::fs::remove_file(&extra).unwrap();
+
     // With the panel's token: backed up, removed, played.
     play_and_leave(
         &mut client,
@@ -412,6 +434,190 @@ fn a_world_missing_content_plays_only_with_the_panels_token() {
         listed(app).is_some_and(|worlds| worlds[0].status == game_client::WorldStatus::Ready)
     });
     // The plain Play's refusal was told on the title: the game itself ends well.
+    client
+        .world()
+        .resource::<crate::integrated::ServerSlots>()
+        .finish()
+        .unwrap();
+}
+
+/// Writes a pack `id` with one block, built on the engine pack, in the content folder `content`.
+fn add_pack(content: &std::path::Path, id: &str, block: &str) {
+    let blocks = content.join(id).join("blocks");
+    std::fs::create_dir_all(&blocks).unwrap();
+    std::fs::write(
+        content.join(id).join("pack.ron"),
+        format!(
+            r#"(id: "{id}", version: "1.0.0", api_version: 1,
+                depends: [(id: "mossholm", version: "*")])"#
+        ),
+    )
+    .unwrap();
+    std::fs::write(blocks.join(block), "(color: (9, 9, 9))").unwrap();
+}
+
+/// A second game in `content`: the shipped one's copy under the id `creative`.
+fn add_game(content: &std::path::Path) {
+    let (from, to) = (content.join("mossholm_survival"), content.join("creative"));
+    let renamed = |file: &std::path::Path| {
+        std::fs::read_to_string(file)
+            .unwrap()
+            .replace("mossholm_survival", "creative")
+    };
+    for folder in ["blocks", "block_tags", "items", "bodies"] {
+        std::fs::create_dir_all(to.join(folder)).unwrap();
+        for entry in std::fs::read_dir(from.join(folder)).unwrap() {
+            let entry = entry.unwrap();
+            let text = renamed(&entry.path());
+            std::fs::write(to.join(folder).join(entry.file_name()), text).unwrap();
+        }
+    }
+    for file in ["pack.ron", "worldgen.ron"] {
+        std::fs::write(to.join(file), renamed(&from.join(file))).unwrap();
+    }
+}
+
+/// Audit 2, MODULARITE-01 and COMPOSANTS-01b, through the Solo adapter: with two games and a
+/// pack in one content folder, a world is made of the game and the packs asked for, is listed with
+/// their names, and opens with them, whatever its neighbours are made of; its pack taken away, it is
+/// listed as missing content, and the other world is still ready. Failed before: two games kept
+/// the game from starting, and the pack was in no world.
+#[test]
+fn each_world_plays_with_its_own_game_and_packs() {
+    let worlds = TempWorlds::new("packs");
+    std::fs::create_dir_all(&worlds.0).unwrap();
+    let content = content_with_an_extra_block(&worlds.0);
+    add_game(&content);
+    add_pack(&content, "lamps", "lamp.ron");
+    let worlds_dir = worlds.0.join("worlds");
+    let solo = || {
+        let dir = worlds_dir.display().to_string();
+        crate::solo::SoloWorld {
+            config: Box::new(move || {
+                let env = |name: &str| match name {
+                    "VOXEL_SPAWN_PREGEN_RADIUS" => Some("1".to_owned()),
+                    "VOXEL_WORLDS_DIR" => Some(dir.clone()),
+                    _ => None,
+                };
+                Ok(game_server::ServerConfig::from_env(&env)?.config)
+            }),
+            // A new one reads the folder again, as the next start of the game does.
+            contents: Contents::new(content.clone()),
+            worlds_dir: worlds_dir.clone(),
+        }
+    };
+    let manifests = game_server::installed_packs(&content).unwrap();
+    let mut client = App::new();
+    client
+        .add_plugins((
+            MinimalPlugins,
+            ClientCorePlugin,
+            crate::integrated::plugin,
+            crate::solo::plugin,
+        ))
+        .init_resource::<Assets<Mesh>>()
+        .insert_resource(game_client::SoloAvailable)
+        .insert_resource(crate::contents::installed_games(&manifests, None))
+        .insert_resource(solo());
+    client.finish();
+    client.cleanup();
+    client.update();
+    let listed = |app: &mut App| {
+        let list = app.world().resource::<game_client::WorldList>();
+        (list.loaded && !list.busy).then(|| list.worlds.clone())
+    };
+    let create = |client: &mut App, name: &str, game: &str, packs: &[&str]| {
+        client
+            .world_mut()
+            .trigger(game_client::SoloRequest::Create {
+                name: name.to_owned(),
+                seed: Some(3),
+                allow_cheats: false,
+                game: Some(game.to_owned()),
+                packs: packs.iter().map(|id| (*id).to_owned()).collect(),
+            });
+    };
+    create(&mut client, "Lit", "mossholm_survival", &["lamps"]);
+    create(&mut client, "Other", "creative", &[]);
+    update_until(&mut client, |app| {
+        listed(app).is_some_and(|worlds| worlds.len() == 2)
+    });
+    let found = |client: &mut App, id: &str| {
+        let worlds = listed(client).unwrap();
+        worlds.into_iter().find(|world| world.id == id).unwrap()
+    };
+    let lit = found(&mut client, "lit");
+    assert_eq!(lit.status, game_client::WorldStatus::Ready);
+    assert_eq!(lit.packs.last().map(String::as_str), Some("Lamps"));
+    let other = found(&mut client, "other");
+    assert_eq!(other.status, game_client::WorldStatus::Ready);
+    assert_eq!(other.packs.len(), 1, "its game alone");
+
+    // Played once: its block table knows the pack's block.
+    client
+        .world_mut()
+        .trigger(game_client::SoloRequest::Play("lit".to_owned()));
+    update_until(&mut client, |app| {
+        app.world()
+            .get_resource::<State<game_client::ClientPhase>>()
+            .is_some_and(|phase| *phase.get() == game_client::ClientPhase::InGame)
+    });
+    client.world_mut().trigger(game_client::LeaveSession);
+    update_until(&mut client, |app| {
+        *app.world().resource::<State<game_client::AppState>>().get()
+            == game_client::AppState::Title
+    });
+    assert!(take_server(&mut client).is_none());
+
+    // The game started again without the pack's folder.
+    std::fs::rename(content.join("lamps"), worlds.0.join("lamps")).unwrap();
+    client.insert_resource(solo());
+    client
+        .world_mut()
+        .trigger(game_client::SoloRequest::Refresh);
+    update_until(&mut client, |app| {
+        listed(app).is_some_and(|worlds| {
+            worlds
+                .iter()
+                .any(|world| world.id == "lit" && world.status != game_client::WorldStatus::Ready)
+        })
+    });
+    let game_client::WorldStatus::MissingContent(missing) = found(&mut client, "lit").status else {
+        panic!("{:?}", found(&mut client, "lit").status);
+    };
+    assert_eq!(missing.blocks, ["lamps:lamp"]);
+    let other = found(&mut client, "other");
+    assert_eq!(other.status, game_client::WorldStatus::Ready);
+
+    // Put back, as the panel says to: found without starting the game again (review of ADR 0072).
+    let lit_is = |app: &mut App, title: &str| {
+        listed(app).is_some_and(|worlds| {
+            worlds.iter().any(|world| {
+                world.id == "lit"
+                    && world.status == game_client::WorldStatus::Ready
+                    && world.packs.last().map(String::as_str) == Some(title)
+            })
+        })
+    };
+    std::fs::rename(worlds.0.join("lamps"), content.join("lamps")).unwrap();
+    client
+        .world_mut()
+        .trigger(game_client::SoloRequest::Refresh);
+    update_until(&mut client, |app| lit_is(app, "Lamps"));
+
+    // Renamed by its author, the game started again: the same pack, under its name of today.
+    std::fs::rename(content.join("lamps"), content.join("lights")).unwrap();
+    let manifest = content.join("lights").join("pack.ron");
+    let text = std::fs::read_to_string(&manifest).unwrap();
+    let text = text.replace(r#"id: "lamps","#, r#"id: "lights", former_ids: ["lamps"],"#);
+    std::fs::write(&manifest, text).unwrap();
+    let manifests = game_server::installed_packs(&content).unwrap();
+    client.insert_resource(crate::contents::installed_games(&manifests, None));
+    client.insert_resource(solo());
+    client
+        .world_mut()
+        .trigger(game_client::SoloRequest::Refresh);
+    update_until(&mut client, |app| lit_is(app, "Lights"));
     client
         .world()
         .resource::<crate::integrated::ServerSlots>()
@@ -441,7 +647,7 @@ fn a_body_edited_between_two_plays_is_the_one_played() {
         .init_resource::<Assets<Mesh>>()
         .insert_resource(game_client::SoloAvailable)
         .insert_resource(crate::solo::SoloWorld {
-            content: game_server::load_content(&content_dir, None).unwrap(),
+            contents: Contents::new(content_dir.clone()),
             config: Box::new(move || {
                 let [worlds, content] = &dirs;
                 let env = |name: &str| match name {
@@ -463,6 +669,8 @@ fn a_body_edited_between_two_plays_is_the_one_played() {
             name: "Bodies".to_owned(),
             seed: Some(7),
             allow_cheats: false,
+            game: None,
+            packs: Vec::new(),
         });
     let idle = |app: &mut App| {
         let list = app.world().resource::<game_client::WorldList>();

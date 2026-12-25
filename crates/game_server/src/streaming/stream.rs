@@ -30,7 +30,7 @@ mod systems;
 use std::collections::VecDeque;
 
 use bevy::prelude::*;
-use game_net::{MAX_UNCONFIRMED_SPAN, UnconfirmedBytes};
+use game_net::{MAX_UNCONFIRMED_SPAN, MAX_UNCONFIRMED_UPDATES, UnconfirmedBytes};
 use game_protocol::{ChunkPayload, VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN, WorldToClient};
 use game_voxel::ChunkPos;
 
@@ -44,7 +44,6 @@ pub use limits::{
     DEFAULT_BYTES_PER_TICK, DEFAULT_GROUND_LAYERS, DEFAULT_VIEW_BONUS, DEFAULT_VIEW_COOLDOWN_TICKS,
     MAX_BURST_BYTES, MAX_BYTES_PER_TICK, MAX_VIEW_COOLDOWN_TICKS, StreamingLimits,
 };
-pub use systems::SendOrders;
 pub(crate) use systems::{plugin, stream_chunks};
 
 /// A throttled link gets this fraction of the byte budget, and no burst.
@@ -343,7 +342,19 @@ impl ChunkStream {
         self.unconfirmed = i64::try_from(bytes).unwrap_or(i64::MAX);
         self.unconfirmed_span = span;
         let bearable = self.unconfirmed < self.cut_off_at() && span < MAX_UNCONFIRMED_SPAN;
-        if self.cut_off || bearable {
+        !bearable && self.cut()
+    }
+
+    /// The same tick: `updates` of the replication's messages are not confirmed
+    /// ([`UnconfirmedBytes::updates`]). From [`MAX_UNCONFIRMED_UPDATES`], the link is cut off.
+    /// Returns whether it just was.
+    pub(crate) fn follow_updates(&mut self, updates: usize) -> bool {
+        updates >= MAX_UNCONFIRMED_UPDATES && self.cut()
+    }
+
+    /// Cuts the link off. Returns whether it was not.
+    fn cut(&mut self) -> bool {
+        if self.cut_off {
             return false;
         }
         self.cut_off = true;
@@ -368,10 +379,10 @@ impl ChunkStream {
         self.leaving.drain(..room.min(self.leaving.len()))
     }
 
-    /// Whether the link was cut off for what it never confirmed (for good: a reconnection
-    /// resets it): it is sent nothing more on the world and far channels, and what it asks for is
-    /// dropped by the intent reader, so nothing is owed an answer. Every sender on these channels
-    /// asks here (or [`Self::holds`]). The chunks stop long before, so only the changes around a
+    /// Whether the link was cut off for what it never confirmed: it is sent nothing more on the
+    /// world and far channels, and the next tick refuses it (`session::pre_game::run_pre_game`),
+    /// which takes this stream with it. Every sender on these channels asks here (or
+    /// [`Self::holds`]): it may run in between. The chunks stop long before, so only the changes around a
     /// client that confirms nothing and the answers to what it asks lead here, and dropping some
     /// of them would leave it with a wrong world.
     pub fn cut_off(&self) -> bool {

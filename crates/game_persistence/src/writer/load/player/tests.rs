@@ -240,9 +240,9 @@ fn a_player_load_is_served_while_a_write_waits_for_the_lock() {
 }
 
 /// A player load given up before a reader took it is skipped: with one reader, 100,000
-/// given-up loads cost no reads, and the next one is answered at once. Each is given up before
-/// it is queued, so no reader can take it first; 100,000 reads (60 to 100 µs each) would take
-/// seconds, far past the bound, while skipping them is channel traffic.
+/// given-up loads cost far less than as many reads, as this machine makes them (60 to 100 µs
+/// each), while skipping them is channel traffic. Each is given up before it is queued, so no
+/// reader can take it first.
 #[test]
 fn an_abandoned_player_load_is_skipped_unread() {
     let temp = TempDir::new("player-load-abandoned");
@@ -255,6 +255,13 @@ fn an_abandoned_player_load_is_skipped_unread() {
         writer,
         ..
     } = open_world(&temp, settings);
+    let started = Instant::now();
+    for client in 0..1_000 {
+        assert!(absent(
+            player_loads.load_blocking(IdentityKey::dev_client(client))
+        ));
+    }
+    let reads = started.elapsed() * 100;
     let started = Instant::now();
     for client in 0..100_000 {
         let (reply, answer) = async_channel::bounded(1);
@@ -271,11 +278,8 @@ fn an_abandoned_player_load_is_skipped_unread() {
     // `try_load` rightly refuses.
     let next = player_loads.load_blocking(IdentityKey::dev_client(1));
     assert!(absent(next));
-    assert!(
-        started.elapsed() < Duration::from_secs(2),
-        "{:?}",
-        started.elapsed()
-    );
+    let skipped = started.elapsed();
+    assert!(skipped < reads / 2, "{skipped:?}, {reads:?} if read");
     writer.shutdown().unwrap();
 }
 

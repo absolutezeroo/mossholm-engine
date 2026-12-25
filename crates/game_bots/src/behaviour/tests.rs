@@ -1,8 +1,11 @@
 //! The behaviours' decisions, pure: the same seed decides the same way, each profile keeps
 //! its promise.
 
-use game_protocol::{CommandLine, CommandOutcome, Edit, EditResult, MoveInput, WorldToClient};
+use game_protocol::{
+    CommandLine, CommandOutcome, Edit, EditResult, MoveInput, PlaceAim, WorldToClient,
+};
 use game_sim::EDIT_COOLDOWN_TICKS;
+use game_voxel::Face;
 
 use super::*;
 
@@ -619,4 +622,84 @@ fn a_settler_places_nothing_out_of_its_hand() {
         BlockPos::new(FEET.x + x, FEET.y - 2 * (x / 3), FEET.z)
     };
     assert_eq!(settler(1, 1_000, ledges), [], "always two blocks lower");
+}
+
+/// A script of these steps, whose blocks the server's content has.
+fn script(first: &[Step], then: &[Step]) -> Behaviour {
+    let params = BehaviourParams {
+        script: ScriptParams {
+            interval_ticks: 10,
+            first: first.to_vec(),
+            then: then.to_vec(),
+        },
+        ..BehaviourParams::default()
+    };
+    let mut behaviour = Behaviour::new(Profile::Script, BotRng::for_bot(1, 1), &params);
+    assert!(behaviour.reads_content() && !behaviour.places());
+    behaviour.named.insert("ns:loose".to_owned(), BLOCK);
+    behaviour
+}
+
+fn placed(at: [i32; 3]) -> Step {
+    Step::Place {
+        block: "ns:loose".to_owned(),
+        at,
+        turn: 1,
+    }
+}
+
+#[test]
+fn a_script_does_its_first_steps_once_then_the_others_again_and_again() {
+    let mut bot = script(
+        &[Step::Break([0, -1, 0])],
+        &[placed([1, -1, 0]), Step::Wait(40), Step::Break([1, -1, 0])],
+    );
+    let mut edits = Vec::new();
+    for tick in 0..260_u64 {
+        // It lands, then falls in what it digs: its cells stay counted from where it landed.
+        let y = match tick {
+            0..=20 => 12,
+            21..=60 => 10,
+            _ => 9,
+        };
+        let (input, edit) = step(&mut bot, Some(BlockPos::new(3, y, -4)));
+        assert_eq!(input, MoveInput::default(), "it stands still");
+        edits.extend(edit.map(|(_, edit)| (tick, edit)));
+    }
+    let broken = |x, y| Edit::Break {
+        block: BlockPos::new(x, y, -4),
+    };
+    let put = Edit::Place {
+        against: BlockPos::new(4, 8, -4),
+        face: Face::PosY,
+        block: BLOCK,
+        aim: PlaceAim {
+            yaw: 0x4000,
+            ..PlaceAim::at_face_centre(Face::PosY)
+        },
+    };
+    let (ticks, edits): (Vec<u64>, Vec<Edit>) = edits.into_iter().unzip();
+    assert_eq!(
+        edits[..5],
+        [broken(3, 9), put, broken(4, 9), put, broken(4, 9)]
+    );
+    // Settled at 21, still for 30 ticks, then its own delay in one interval.
+    assert!((51..61).contains(&ticks[0]), "{ticks:?}");
+    let gaps: Vec<u64> = ticks.windows(2).map(|two| two[1] - two[0]).collect();
+    assert_eq!(gaps[..4], [10, 50, 10, 50]);
+}
+
+#[test]
+fn a_script_goes_on_without_a_block_the_content_lacks() {
+    let unknown = Step::Place {
+        block: "ns:absent".to_owned(),
+        at: [1, 0, 0],
+        turn: 0,
+    };
+    let mut bot = script(&[unknown, Step::Break([0, -1, 0])], &[]);
+    let edits: Vec<Edit> = (0..200)
+        .filter_map(|_| step(&mut bot, Some(FEET)).1)
+        .map(|(_, edit)| edit)
+        .collect();
+    assert_eq!(edits, [below()], "once, and nothing after its last step");
 }

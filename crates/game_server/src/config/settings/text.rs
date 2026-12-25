@@ -26,7 +26,8 @@ impl ServerConfig {
              VOXEL_SEED, VOXEL_SPAWN_PREGEN_RADIUS, VOXEL_CONTENT_DIR; this file's path:\n\
              VOXEL_SERVER_CONFIG.\n\
              Optional: content_dir: \"path/to/content\" (default: the content/ folder beside the\n\
-             executable, else the one of the repository this server was built from).\n\
+             executable, else the one of the folder the server is started from; a development\n\
+             build: of the repository it was built from).\n\
              Optional: seed: 123 (default: {DEFAULT_SEED}), the seed of a NEW world only,\n\
              used when world_name does not exist yet. An existing world keeps its own: a seed\n\
              set here or by VOXEL_SEED that differs refuses the start (never a silent new\n\
@@ -37,6 +38,10 @@ impl ServerConfig {
              Optional: game_pack: \"id\" (default: the only game pack of content_dir), the\n\
              game a NEW world is made with; an existing world keeps its own, and a value set\n\
              here that differs from it refuses the start.\n\
+             Optional: packs: [\"id\", \"id\"] (default: none), the packs of content_dir added to\n\
+             the game in a NEW world, with all they depend on; an existing world keeps its\n\
+             own (the packs line of its world.ron, which may be edited while it is closed),\n\
+             and a list set here that differs from it refuses the start.\n\
              The netcode key is never written here: VOXEL_NETCODE_KEY (64 hex digits) or\n\
              VOXEL_NETCODE_KEY_FILE (a file holding them).",
         ))
@@ -104,6 +109,11 @@ impl Display for ServerConfig {
         line("world_name", &self.world_name)?;
         line("allow_cheats", &self.allow_cheats)?;
         line("game_pack", &self.game_pack)?;
+        let packs: Vec<&str> = self.packs.value.iter().map(String::as_str).collect();
+        line(
+            "packs",
+            &format_args!("[{}] ({})", packs.join(", "), self.packs.origin),
+        )?;
         line(
             "worlds_dir",
             &format_args!(

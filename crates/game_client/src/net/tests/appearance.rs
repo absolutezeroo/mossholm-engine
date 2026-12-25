@@ -7,7 +7,7 @@ use game_net::PlayerAppearance;
 use game_protocol::{Appearance, BoundedList, ColorChoice, LayerChoice, LookName};
 
 use super::edits::Game;
-use crate::content::{default_content_dir, load_player_character};
+use crate::content::{default_content_dir, load_player_characters};
 use crate::net::appearance::DeclaredAppearance;
 use crate::player::control::LocalPlayer;
 
@@ -39,8 +39,9 @@ fn layer_of<'a>(look: &'a Appearance, category: &str) -> Option<&'a str> {
 #[test]
 fn each_client_receives_the_look_the_server_resolved_from_a_declaration() {
     let mut game = Game::new();
-    let def = load_player_character(&default_content_dir())
+    let def = load_player_characters(&default_content_dir())
         .expect("the shipped player character")
+        .first
         .def;
     let declared = Appearance {
         shape: name("giant"),
@@ -106,7 +107,7 @@ fn each_client_receives_the_look_the_server_resolved_from_a_declaration() {
     let request = game
         .server
         .world()
-        .get::<game_server::appearance::AppearanceRequest>(other)
+        .get::<game_server::AppearanceRequest>(other)
         .expect("the player's request");
     assert_eq!(request.superseded, 0);
 }

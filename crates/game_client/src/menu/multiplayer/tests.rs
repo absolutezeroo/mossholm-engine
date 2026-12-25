@@ -6,7 +6,7 @@ use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use game_server::lan::{TokenLimits, TokenListener, TokenService, TokenServiceConfig};
+use game_server::{TokenLimits, TokenListener, TokenService, TokenServiceConfig};
 
 use super::super::title::tests::{button, menu_app, press, screen, texts};
 use super::*;
@@ -215,18 +215,24 @@ fn back_returns_to_the_main_screen() {
     assert_eq!(screen(&app), MenuScreen::Main);
 }
 
-/// A host that accepts and never answers, for `hold`; the receiver hears when it accepted.
-fn silent_host(hold: Duration) -> (SocketAddr, std::sync::mpsc::Receiver<()>) {
+/// A host that accepts and never answers, until the sender is dropped: it then hangs up. The
+/// receiver hears when it accepted.
+fn silent_host() -> (
+    SocketAddr,
+    std::sync::mpsc::Receiver<()>,
+    std::sync::mpsc::Sender<()>,
+) {
     let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let address = listener.local_addr().unwrap();
     let (accepted, asked) = std::sync::mpsc::channel();
+    let (hang_up, held) = std::sync::mpsc::channel::<()>();
     std::thread::spawn(move || {
         if let Ok((_stream, _)) = listener.accept() {
             let _ = accepted.send(());
-            std::thread::sleep(hold);
+            let _ = held.recv();
         }
     });
-    (address, asked)
+    (address, asked, hang_up)
 }
 
 /// Review of step LAN-2c: leaving the screen while a host is asked gives the request up (its
@@ -239,10 +245,11 @@ fn leaving_while_asking_starts_nothing_and_one_request_runs_at_a_time() {
     let folder = temp_dir("join_leave_asking");
     let mut app = multiplayer_app(Some(folder.clone()));
     app.insert_resource(ConnectionSettings {
-        invitation_timeout_ms: 600,
+        // Never reached: the host ends the request, when the test says.
+        invitation_timeout_ms: 60_000,
         ..ConnectionSettings::default()
     });
-    let (host, asked) = silent_host(Duration::from_secs(2));
+    let (host, asked, hang_up) = silent_host();
     type_in(&mut app, "server-address", &host.to_string());
     type_in(&mut app, "access-code", &format!("{CODE:06}"));
     activate(&mut app, "join");
@@ -250,7 +257,7 @@ fn leaving_while_asking_starts_nothing_and_one_request_runs_at_a_time() {
     // Left only once the request runs: given up before its task started, it is cancelled, and
     // the next one rightly does not wait (seen on a busy CI machine).
     asked
-        .recv_timeout(Duration::from_secs(5))
+        .recv_timeout(Duration::from_secs(60))
         .expect("the host is asked");
     press(&mut app, "back");
     app.update();
@@ -265,8 +272,9 @@ fn leaving_while_asking_starts_nothing_and_one_request_runs_at_a_time() {
     assert!(!app.world().contains_resource::<PendingInvitation>());
     assert!(texts(&mut app).iter().any(|t| t.contains("Still waiting")));
 
-    // Once it timed out, nothing happened and Join works again.
-    let deadline = Instant::now() + Duration::from_secs(5);
+    // Once it ended, nothing happened and Join works again.
+    drop(hang_up);
+    let deadline = Instant::now() + Duration::from_secs(60);
     while app
         .world()
         .resource::<InvitationInFlight>()

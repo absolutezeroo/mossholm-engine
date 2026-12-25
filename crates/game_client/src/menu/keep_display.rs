@@ -15,6 +15,7 @@ use super::title::text;
 use crate::schedule::ClientSet;
 use crate::settings::fields::FieldType as _;
 use crate::settings::{Save, SettingKey, SettingsStore, change_setting};
+use crate::texts::Texts;
 use crate::ui::button::button;
 use crate::ui::theme::UiTheme;
 use crate::video::screens::ScreenSize;
@@ -48,11 +49,8 @@ enum Answer {
     Revert,
 }
 
-fn countdown(left: Duration) -> String {
-    format!(
-        "The previous display comes back in {} s",
-        left.as_secs_f32().ceil()
-    )
+fn countdown(left: Duration, texts: &Texts) -> String {
+    texts.say("mossholm.display.countdown", &[&left.as_secs_f32().ceil()])
 }
 
 fn display(video: &VideoSettings) -> Display {
@@ -73,6 +71,7 @@ fn follow_display(
     theme: Res<'_, UiTheme>,
     mut confirmed: ResMut<'_, Confirmed>,
     questions: Query<'_, '_, Entity, With<Question>>,
+    texts: Res<'_, Texts>,
     mut commands: Commands<'_, '_>,
 ) {
     if !video.is_changed() {
@@ -108,17 +107,28 @@ fn follow_display(
         ))
         .with_children(|question| {
             question.spawn(text(
-                "Keep this display mode?",
+                texts.get("mossholm.display.question"),
                 theme.title_font_size * 0.6,
                 theme.text,
             ));
             question.spawn((
-                text(countdown(WAIT), theme.row_font_size, theme.notice_text),
+                text(
+                    countdown(WAIT, &texts),
+                    theme.row_font_size,
+                    theme.notice_text,
+                ),
                 Countdown,
             ));
-            question.spawn((button("keep-display", "Keep", &theme), Answer::Keep));
             question.spawn((
-                button("revert-display", "Go back", &theme),
+                button("keep-display", texts.get("mossholm.display.keep"), &theme),
+                Answer::Keep,
+            ));
+            question.spawn((
+                button(
+                    "revert-display",
+                    texts.get("mossholm.display.go_back"),
+                    &theme,
+                ),
                 Answer::Revert,
                 EscapePresses::Overlay,
             ));
@@ -144,17 +154,18 @@ fn count_down(
     time: Res<'_, Time<Real>>,
     mut questions: Query<'_, '_, (Entity, &mut Question, &Children)>,
     lines: Query<'_, '_, (), With<Countdown>>,
+    texts: Res<'_, Texts>,
     mut commands: Commands<'_, '_>,
 ) {
     for (entity, mut question, children) in &mut questions {
-        let shown = countdown(question.left);
+        let shown = countdown(question.left, &texts);
         question.left = question.left.saturating_sub(time.delta());
         if question.left.is_zero() {
             commands.entity(entity).despawn();
             commands.queue(go_back);
             continue;
         }
-        let now = countdown(question.left);
+        let now = countdown(question.left, &texts);
         if now != shown {
             for line in children.iter().filter(|child| lines.contains(*child)) {
                 commands.entity(line).insert(Text::new(now.clone()));
@@ -187,6 +198,7 @@ fn on_answer(
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<Confirmed>()
+        .init_resource::<Texts>()
         .add_systems(
             Update,
             (follow_display, count_down)

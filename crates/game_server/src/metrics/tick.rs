@@ -11,6 +11,7 @@ use std::time::Instant;
 
 use bevy::app::MainScheduleOrder;
 use bevy::ecs::schedule::{InternedScheduleLabel, ScheduleLabel, SingleThreadedExecutor};
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_sim::{Tick, VoxelWorld};
 use game_voxel::BlockPos;
@@ -21,7 +22,8 @@ use super::slow_tick::{SlowTickLog, SlowTickSettings, log_if_slow};
 use super::{Counters, ServerMetrics, TickTimes};
 use game_net::RejectedInputs;
 
-use crate::edit::EditLimiter;
+use crate::edit::{BlockCounters, BlockUpdates, CollapseRules, EditLimiter};
+use crate::far::{ServerSurface, TileStream};
 use crate::player_interest::PlayerInterest;
 use crate::session::Sessions;
 use crate::streaming::ChunkStream;
@@ -179,34 +181,126 @@ pub(super) fn track_host_biomes(
     *biomes = HostBiomes { at: feet, found };
 }
 
+/// What the world counts. Each is optional so that the measurement works in any app (tests); in the
+/// server they always exist.
+#[derive(SystemParam)]
+pub(super) struct WorldCounts<'w> {
+    tick: Option<Res<'w, Tick>>,
+    clock: Option<Res<'w, WorldClock>>,
+    voxels: Option<Res<'w, VoxelWorld>>,
+    generation: Option<Res<'w, ChunkGeneration>>,
+    updates: Option<Res<'w, BlockUpdates>>,
+    collapses: Option<Res<'w, CollapseRules>>,
+    surface: Option<Res<'w, ServerSurface>>,
+    database: Option<Res<'w, WorldDatabase>>,
+}
+
+impl WorldCounts<'_> {
+    fn add_to(&self, counters: &mut Counters) {
+        counters.tick = self.tick.as_ref().map_or(0, |tick| tick.0);
+        counters.world_clock = self.clock.as_ref().map_or(0, |clock| clock.ticks());
+        counters.chunks_loaded = self.voxels.as_ref().map_or(0, |voxels| voxels.len());
+        if let Some(generation) = &self.generation {
+            counters.chunks_generating = generation.in_progress_len();
+            counters.chunks_generated = generation.generated;
+            counters.chunks_read = generation.loaded;
+            counters.chunk_loads_failed = generation.load_retries;
+            counters.chunks_quarantined = generation.quarantined;
+            counters.lookup_waits = generation.lookup_waits;
+            counters.acquire_updates = generation.acquire_updates;
+        }
+        if let Some(updates) = &self.updates {
+            counters.blocks = BlockCounters::of(updates);
+        }
+        if let Some(collapses) = &self.collapses {
+            counters.collapses_made = collapses.made;
+            counters.collapses_cells = collapses.cells;
+        }
+        if let Some(surface) = &self.surface {
+            counters.far_tiles_built = surface.built;
+            counters.far_tiles_cached = surface.cached_len();
+            counters.far_builds = surface.builds_len();
+        }
+        if let Some(database) = &self.database {
+            counters.db_pending = database.0.pending();
+            counters.db_full_sends = database.0.full_sends();
+        }
+    }
+}
+
+/// What the links and their players count: one of each component per connected link, at most
+/// `max_players`.
+#[derive(SystemParam)]
+pub(super) struct LinkCounts<'w, 's> {
+    streams: Query<'w, 's, &'static ChunkStream>,
+    tiles: Query<'w, 's, &'static TileStream>,
+    limiters: Query<'w, 's, &'static EditLimiter>,
+    rejected_inputs: Query<'w, 's, &'static RejectedInputs>,
+    /// Optional as in [`WorldCounts`].
+    sessions: Option<Res<'w, Sessions>>,
+    interest: Option<Res<'w, PlayerInterest>>,
+}
+
+impl LinkCounts<'_, '_> {
+    fn add_to(&self, counters: &mut Counters) {
+        for stream in &self.streams {
+            counters.clients += 1;
+            counters.chunks_in_flight += stream.chunks().in_flight_len();
+            counters.chunks_sent = counters.chunks_sent.saturating_add(u64::from(stream.sent));
+            counters.bytes_sent = counters.bytes_sent.saturating_add(stream.sent_bytes);
+            counters.acks_dropped = counters
+                .acks_dropped
+                .saturating_add(u64::from(stream.dropped_acks));
+            counters.throttled_links += usize::from(stream.throttled());
+        }
+        for tiles in &self.tiles {
+            counters.far_tiles_sent = counters
+                .far_tiles_sent
+                .saturating_add(u64::from(tiles.sent));
+            counters.far_tile_bytes = counters.far_tile_bytes.saturating_add(tiles.sent_bytes);
+        }
+        for limiter in &self.limiters {
+            counters.edits_accepted = counters
+                .edits_accepted
+                .saturating_add(u64::from(limiter.accepted));
+            counters.edits_rejected = counters
+                .edits_rejected
+                .saturating_add(u64::from(limiter.rejected));
+            counters.edit_requests_dropped = counters
+                .edit_requests_dropped
+                .saturating_add(u64::from(limiter.dropped));
+        }
+        for rejected in &self.rejected_inputs {
+            counters.inputs_rejected = counters
+                .inputs_rejected
+                .saturating_add(u64::from(rejected.0));
+        }
+        if let Some(sessions) = &self.sessions {
+            counters.players_online = sessions.online();
+            counters.players_joining = sessions.joining();
+            counters.joins_refused = sessions.refused();
+        }
+        if let Some(interest) = &self.interest {
+            counters.visible_pairs = interest.visible_pairs();
+            counters.interest_received = interest.received();
+            counters.interest_shown = interest.shown;
+            counters.interest_hidden = interest.hidden;
+            counters.interest_queued = interest.queued();
+        }
+    }
+}
+
 /// Measures the tick that ends, reads the counters, updates [`ServerMetrics`] and logs the
-/// tick if it is slow. The world resources are optional so that the measurement works in any
-/// app (tests); in the server they always exist.
+/// tick if it is slow.
 pub(super) fn end_tick(
     clock: Res<'_, TickClock>,
     mut metrics: ResMut<'_, ServerMetrics>,
     histograms: Option<ResMut<'_, TickHistograms>>,
     settings: Res<'_, SlowTickSettings>,
     mut log: ResMut<'_, SlowTickLog>,
-    // Grouped: a system function takes at most 16 parameters.
-    (tick, world_clock): (Option<Res<'_, Tick>>, Option<Res<'_, WorldClock>>),
-    world: Option<Res<'_, VoxelWorld>>,
-    generation: Option<Res<'_, ChunkGeneration>>,
-    streams: Query<'_, '_, &ChunkStream>,
-    limiters: Query<'_, '_, &EditLimiter>,
-    rejected_inputs: Query<'_, '_, &RejectedInputs>,
-    database: Option<Res<'_, WorldDatabase>>,
-    sessions: Option<Res<'_, Sessions>>,
-    interest: Option<Res<'_, PlayerInterest>>,
-    // Grouped as above.
-    (updates, host_biomes): (
-        Option<Res<'_, crate::edit::BlockUpdates>>,
-        Res<'_, HostBiomes>,
-    ),
-    far: (
-        Option<Res<'_, crate::far::ServerSurface>>,
-        Query<'_, '_, &crate::far::TileStream>,
-    ),
+    host_biomes: Res<'_, HostBiomes>,
+    world: WorldCounts<'_>,
+    links: LinkCounts<'_, '_>,
 ) {
     let now = Instant::now();
     let Some(start) = clock.start else {
@@ -231,129 +325,11 @@ pub(super) fn end_tick(
         histograms.record(&times);
     }
     let mut counters = Counters {
-        tick: tick.map_or(0, |tick| tick.0),
-        world_clock: world_clock.map_or(0, |clock| clock.ticks()),
-        chunks_loaded: world.map_or(0, |world| world.len()),
         system_failures: crate::failures::total(),
-        chunks_generating: generation
-            .as_ref()
-            .map_or(0, |generation| generation.in_progress_len()),
         ..Counters::default()
     };
-    if let Some(generation) = generation {
-        counters.chunks_generated = generation.generated;
-        counters.chunks_read = generation.loaded;
-        counters.chunk_loads_failed = generation.load_retries;
-        counters.chunks_quarantined = generation.quarantined;
-        counters.lookup_waits = generation.lookup_waits;
-        counters.acquire_updates = generation.acquire_updates;
-    }
-    // One of each per connected link: at most `max_players`.
-    for stream in &streams {
-        counters.clients += 1;
-        counters.chunks_in_flight += stream.chunks().in_flight_len();
-        counters.chunks_sent = counters.chunks_sent.saturating_add(u64::from(stream.sent));
-        counters.bytes_sent = counters.bytes_sent.saturating_add(stream.sent_bytes);
-        counters.acks_dropped = counters
-            .acks_dropped
-            .saturating_add(u64::from(stream.dropped_acks));
-        counters.throttled_links += usize::from(stream.throttled());
-    }
-    for limiter in &limiters {
-        counters.edits_accepted = counters
-            .edits_accepted
-            .saturating_add(u64::from(limiter.accepted));
-        counters.edits_rejected = counters
-            .edits_rejected
-            .saturating_add(u64::from(limiter.rejected));
-        counters.edit_requests_dropped = counters
-            .edit_requests_dropped
-            .saturating_add(u64::from(limiter.dropped));
-    }
-    for rejected in &rejected_inputs {
-        counters.inputs_rejected = counters
-            .inputs_rejected
-            .saturating_add(u64::from(rejected.0));
-    }
-    if let Some(database) = database {
-        counters.db_pending = database.0.pending();
-        counters.db_full_sends = database.0.full_sends();
-    }
-    if let Some(sessions) = sessions {
-        counters.players_online = sessions.online();
-        counters.players_joining = sessions.joining();
-        counters.joins_refused = sessions.refused();
-    }
-    if let Some(updates) = updates {
-        counters.blocks_broken = updates.broken;
-        counters.block_updates_queued = updates.len();
-        counters.support_checks = updates.catch_up.checks;
-        counters.support_breaks = updates.catch_up.breaks;
-        counters.support_candidates = updates.catch_up.candidates();
-        counters.support_waiting = updates.catch_up.waiting();
-        counters.support_held = updates.catch_up.held();
-        counters.fluid_steps = updates.flow.steps;
-        counters.fluid_changes = updates.flow.changed;
-        counters.fluid_waiting = updates.flow.schedule.len();
-        counters.fluid_borders_waiting = updates.flow.schedule.borders();
-        counters.fluid_borders_dropped = updates.flow.schedule.borders_dropped;
-        counters.scheduled_made = updates.scheduled.made;
-        counters.scheduled_put_off = updates.scheduled.put_off;
-        counters.scheduled_waiting = updates.scheduled.len();
-        counters.falls_made = updates.falls.made;
-        counters.falls_cells = updates.falls.cells;
-        counters.falls_broken = updates.falls.broken;
-        counters.falls_put_off = updates.falls.put_off;
-        counters.falls_refused = updates.falls.refused;
-        counters.falls_waiting = updates.falls.turns.len();
-        counters.pushes_made = updates.pushes.made;
-        counters.pushes_moved = updates.pushes.moved;
-        counters.pushes_broken = updates.pushes.broken;
-        counters.pushes_put_off = updates.pushes.put_off;
-        counters.pushes_refused = updates.pushes.refused;
-        counters.pushes_forgotten = updates.pushes.forgotten;
-        counters.pushes_waiting = updates.pushes.turns.len();
-        counters.pushes_stopped = updates.pushes.blocked();
-        counters.responses_made = updates.responses.made;
-        counters.responses_told = updates.responses.told;
-        counters.responses_put_off = updates.responses.put_off;
-        counters.responses_dropped = updates.responses.dropped;
-        counters.responses_ended = updates.responses.ended;
-        counters.responses_waiting = updates.responses.len();
-        counters.timed_made = updates.timed.made;
-        counters.timed_caught_up = updates.timed.caught_up;
-        counters.timed_checks = updates.timed.checks;
-        counters.timed_put_off = updates.timed.put_off;
-        counters.timed_dormant = updates.timed.dormant;
-        counters.timed_waiting = updates.timed.len();
-        counters.timed_checking = updates.timed.checking();
-        counters.spreads_made = updates.spreads.made;
-        counters.spreads_checks = updates.spreads.checks;
-        counters.spreads_put_off = updates.spreads.put_off;
-        counters.spreads_dropped = updates.spreads.dropped;
-        counters.spreads_waiting = updates.spreads.len();
-        counters.spreads_checking = updates.spreads.checking();
-    }
-    let (surface, tile_streams) = far;
-    if let Some(surface) = surface {
-        counters.far_tiles_built = surface.built;
-        counters.far_tiles_cached = surface.cached_len();
-        counters.far_builds = surface.builds_len();
-    }
-    // One per connected link: at most `max_players`.
-    for tiles in &tile_streams {
-        counters.far_tiles_sent = counters
-            .far_tiles_sent
-            .saturating_add(u64::from(tiles.sent));
-        counters.far_tile_bytes = counters.far_tile_bytes.saturating_add(tiles.sent_bytes);
-    }
-    if let Some(interest) = interest {
-        counters.visible_pairs = interest.visible_pairs();
-        counters.interest_received = interest.received();
-        counters.interest_shown = interest.shown;
-        counters.interest_hidden = interest.hidden;
-        counters.interest_queued = interest.queued();
-    }
+    world.add_to(&mut counters);
+    links.add_to(&mut counters);
     let slow = times.total > settings.threshold;
     *metrics = metrics.next(times, counters, slow);
     metrics.host_biomes = host_biomes.found;

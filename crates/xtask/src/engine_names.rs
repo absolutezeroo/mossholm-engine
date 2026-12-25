@@ -7,7 +7,7 @@
 //! identifiers read the same) under `crates/` (xtask stays dependency-free, so no `syn`):
 //! comments are skipped and string literals are read, raw ones included. It reports a string
 //! naming a game pack, a `mossholm:` id other than a built-in, or a path into the `content/`
-//! folder, and a `BlockId(n)` literal (only `BlockId::AIR` is a constant). Test code is not
+//! folder (but the engine's own words, `mossholm/assets/lang/`), and a `BlockId(n)` literal (only `BlockId::AIR` is a constant). Test code is not
 //! scanned: `tests/`, `examples/` and `benches/` folders, `tests.rs` and `*_tests.rs` files, an
 //! item under a `cfg` that names `test` without `not` (`#[cfg(test)]`, `#[cfg(any(test, feature =
 //! "test-support"))]`), a file declared by such an item and the folder of its submodules, and
@@ -31,6 +31,9 @@ const ENGINE_NAMESPACE: &str = "mossholm";
 
 /// The blocks the engine pack defines, which engine code may name (`game_voxel::AIR_NAME`).
 const BUILT_IN_BLOCKS: &[&str] = &["air"];
+
+/// The engine pack's language files: its English is built into the game (ADR 0073).
+const BUILT_IN_WORDS: &str = "content/mossholm/assets/lang/";
 
 /// The extensions of the files scanned: Rust and the shaders.
 const SCANNED: &[&str] = &["rs", "wesl", "wgsl"];
@@ -303,7 +306,7 @@ fn string_names(text: &str) -> Vec<String> {
 
 /// Whether `text` holds a path to a pack's folder, `content/<name>`: `content/` not ending a
 /// longer word (`game_content/src` is a crate path) and followed by a folder name (prose such
-/// as "the content/ folder" names no pack).
+/// as "the content/ folder" names no pack). The engine's own words are no pack's content.
 fn names_a_pack_folder(text: &str) -> bool {
     text.match_indices("content/").any(|(start, matched)| {
         let word_before = text[..start]
@@ -314,7 +317,8 @@ fn names_a_pack_folder(text: &str) -> bool {
             .chars()
             .next()
             .is_some_and(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_');
-        !word_before && folder_after
+        let own_words = text[start..].starts_with(BUILT_IN_WORDS);
+        !word_before && folder_after && !own_words
     })
 }
 
@@ -655,6 +659,12 @@ mod tests {
     fn only_paths_to_a_pack_folder_count() {
         assert!(names_a_pack_folder("../../../content/mossholm/pack.ron"));
         assert!(names_a_pack_folder("content/mossholm_survival"));
+        assert!(!names_a_pack_folder(
+            "../../../content/mossholm/assets/lang/en.ron"
+        ));
+        assert!(names_a_pack_folder(
+            "../../../content/mossholm_survival/assets/lang/en.ron"
+        ));
         assert!(!names_a_pack_folder("crates/game_content/src/blocks.rs"));
         assert!(!names_a_pack_folder(
             "the content/ folder of the repository"

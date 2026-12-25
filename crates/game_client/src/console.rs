@@ -30,9 +30,9 @@
 //!   [`KnownCommands`]): one match is written whole with a space, several are completed to
 //!   their common prefix and listed in the log; Tab always keeps the focus in the field.
 //! - Replies (`WorldToClient::CommandReply`, forwarded by `net::world_sync` as
-//!   [`CommandReplied`]) are matched to their request by id and rendered in English
+//!   [`CommandReplied`]) are matched to their request by id and worded in the player's language
 //!   ([`text`]); a failure shows the line sent with its failing part marked. The log keeps the
-//!   last [`LOG_LINES`] lines and is shown while the console is open.
+//!   last [`LOG_LINES`] lines, as worded when they came, and is shown while the console is open.
 //!
 //! The key handlers of the field are an **entity** observer on it: Bevy runs global observers
 //! (the text widget's) before entity ones at each hop of a `FocusedInput`, so this one sees
@@ -67,6 +67,7 @@ use crate::input::trigger::Trigger;
 use crate::input::{Keymap, action};
 use crate::player::input_gate::PlayerControls;
 use crate::session::reset_on_leave;
+use crate::texts::Texts;
 use crate::ui::theme::UiTheme;
 
 /// Opens the console too, matched on the logical key (its place depends on the layout).
@@ -179,7 +180,7 @@ impl ConsoleLog {
 
     /// The server answered `request_id`. A reply to no pending request (sent before the
     /// bound dropped it, or a confused server) is still shown, without a mark.
-    fn reply(&mut self, request_id: u32, outcome: &CommandOutcome) {
+    fn reply(&mut self, request_id: u32, outcome: &CommandOutcome, texts: &Texts) {
         let sent = self
             .pending
             .iter()
@@ -189,7 +190,7 @@ impl ConsoleLog {
         if sent.is_none() {
             debug!(request_id, "a command reply to no pending request");
         }
-        for line in text::outcome_lines(sent.as_deref(), outcome) {
+        for line in text::outcome_lines(sent.as_deref(), outcome, texts) {
             self.push(line);
         }
     }
@@ -246,6 +247,7 @@ pub fn plugin(app: &mut App) {
         .init_resource::<CommandHistory>()
         .init_resource::<ConsoleInput>()
         .init_resource::<ConsoleKeys>()
+        .init_resource::<Texts>()
         .add_systems(
             PreUpdate,
             (open_console, swallow_keys)
@@ -589,6 +591,7 @@ fn complete_line(
     mut state: ResMut<'_, ConsoleInput>,
     mut fields: Query<'_, '_, &mut EditableText, With<ConsoleField>>,
     known: Res<'_, KnownCommands>,
+    texts: Res<'_, Texts>,
     mut log: ResMut<'_, ConsoleLog>,
 ) {
     if !std::mem::take(&mut state.complete) {
@@ -609,10 +612,8 @@ fn complete_line(
                 .collect::<Vec<_>>()
                 .join("  ");
             if names.len() > MAX_LISTED_CHOICES {
-                shown.push_str(&format!(
-                    "  ... ({} more)",
-                    names.len() - MAX_LISTED_CHOICES
-                ));
+                let more = names.len() - MAX_LISTED_CHOICES;
+                shown = texts.say("mossholm.console.more_names", &[&shown, &more]);
             }
             log.push(LogLine::one(Tone::Reply, &shown));
             Some(line)
@@ -635,6 +636,7 @@ fn submit_line(
     mut history: ResMut<'_, CommandHistory>,
     mut log: ResMut<'_, ConsoleLog>,
     mut requests: MessageWriter<'_, CommandRequest>,
+    texts: Res<'_, Texts>,
 ) {
     if !state.submit {
         return;
@@ -647,7 +649,7 @@ fn submit_line(
     match text::prepare_line(&typed) {
         Prepared::Nothing => {}
         // Kept in the field, to be shortened.
-        Prepared::TooLong { bytes } => log.push(text::too_long_line(bytes)),
+        Prepared::TooLong { bytes } => log.push(text::too_long_line(bytes, &texts)),
         Prepared::Ready(line) => {
             let request_id = log.send(line.as_str());
             history.push(&typed);
@@ -680,10 +682,11 @@ fn send_command_requests(
 /// Replies go to the log, open or closed.
 fn read_replies(
     mut replies: MessageReader<'_, '_, CommandReplied>,
+    texts: Res<'_, Texts>,
     mut log: ResMut<'_, ConsoleLog>,
 ) {
     for reply in replies.read() {
-        log.reply(reply.request_id, &reply.outcome);
+        log.reply(reply.request_id, &reply.outcome, &texts);
     }
 }
 

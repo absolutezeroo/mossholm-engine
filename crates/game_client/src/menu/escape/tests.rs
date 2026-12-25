@@ -32,6 +32,7 @@ fn solo_app() -> App {
             name: "World a".to_owned(),
             last_played: None,
             status: WorldStatus::Ready,
+            packs: Vec::new(),
             allow_cheats: false,
             cheats_used: false,
         }],

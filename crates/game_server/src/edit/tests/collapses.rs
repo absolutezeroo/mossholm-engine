@@ -146,7 +146,7 @@ fn a_collapse_is_admitted_whole_or_not_at_all() {
                 .map(|pos| (pos, chunk_data(pos, world.chunk(pos).unwrap()).unwrap()))
                 .collect(),
         );
-        let mut rules = CollapseRules::new(&loaded.collapse, &registry);
+        let mut rules = CollapseRules::new(&loaded.rules.collapse, &registry);
         let mut residency = ChunkResidency::default();
         // The cut, applied as the edit path applies it: its chunk marked first.
         world.set_block(cut, BlockId::AIR);
@@ -245,7 +245,7 @@ fn a_cut_that_leaves_a_block_is_a_cut() {
             chunk,
             chunk_data(chunk, world.chunk(chunk).unwrap()).unwrap(),
         )]));
-        let mut rules = CollapseRules::new(&loaded.collapse, &loaded.registry);
+        let mut rules = CollapseRules::new(&loaded.rules.collapse, &loaded.registry);
         let mut residency = ChunkResidency::default();
         let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
         let mut frame = FrameEdits::default();

@@ -28,7 +28,7 @@ use super::scheduled::ticks;
 mod frame;
 mod updates;
 
-pub use updates::{MAX_WATCHED_CELLS, PushUpdates};
+pub use updates::PushUpdates;
 
 /// Default of `push_retry_ticks`: a third of a second.
 pub const DEFAULT_PUSH_RETRY_TICKS: u32 = TICK_HZ / 3;

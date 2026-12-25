@@ -69,7 +69,9 @@ pub(crate) use held::{HeldEdit, HeldEdits, HeldRequest};
 use crate::world::{ChunkMessages, EditRecord, changed_chunk_payload, layer_payload};
 
 pub(crate) use check::edit_rights;
-pub use check::{EditContext, EditRejection, Editor, REACH_SLACK, check_and_apply, within_reach};
+pub use check::{EditContext, EditRejection, Editor};
+#[cfg(test)]
+pub(crate) use check::{check_and_apply, within_reach};
 pub use limiter::{
     EDIT_BURST, EDIT_BURST_RANGE, EDIT_REFILL_TICKS, EDIT_REFILL_TICKS_RANGE, EditLimiter,
     EditLimits, INTERACT_BURST, INTERACT_REFILL_TICKS, MAX_EDIT_REQUESTS_PER_FRAME,
@@ -283,12 +285,13 @@ mod flow;
 mod marks;
 mod pushes;
 mod responses;
+mod rules;
 mod scheduled;
 mod spreads;
 mod timed;
 mod updates;
 
-pub use collapse::{CollapseRules, Plan};
+pub use collapse::CollapseRules;
 use falls::Fallen;
 pub use falls::{
     DEFAULT_FALL_MAX_COLUMN_CELLS, DEFAULT_FALL_MAX_DISTANCE, DEFAULT_FALL_RETRY_TICKS, FallLimits,
@@ -302,20 +305,18 @@ pub use flow::{
     MAX_WAITING_FLUID_BORDERS,
 };
 
-pub use pushes::{
-    DEFAULT_PUSH_RETRY_TICKS, MAX_PUSH_RETRY_TICKS, MAX_WATCHED_CELLS, PushRules, PushUpdates,
-};
+pub use pushes::{DEFAULT_PUSH_RETRY_TICKS, MAX_PUSH_RETRY_TICKS, PushRules, PushUpdates};
 use responses::Answered;
 pub use responses::{
     DEFAULT_MAX_RESPONSE_CHAIN, DEFAULT_RESPONSES_PER_CHUNK_PER_TICK, DEFAULT_RESPONSES_PER_TICK,
-    MAX_QUEUED_RESPONSES, MAX_QUEUED_RESPONSES_PER_CHUNK, MAX_RESPONSE_CHAIN,
-    MAX_RESPONSES_PER_TICK, ResponseLimits, ResponseRules, ResponseUpdates,
+    MAX_RESPONSE_CHAIN, MAX_RESPONSES_PER_TICK, ResponseLimits, ResponseRules, ResponseUpdates,
 };
+pub use rules::ContentRules;
 pub use scheduled::{
     DEFAULT_MAX_SCHEDULED_PER_CHUNK, DEFAULT_REVERT_RETRY_TICKS,
     DEFAULT_SCHEDULED_CHANGES_PER_CHUNK_PER_TICK, DEFAULT_SCHEDULED_CHANGES_PER_TICK,
-    MAX_REVERT_RETRY_TICKS, MAX_SCHEDULED_CHANGES_PER_TICK, MAX_SCHEDULED_PER_CHUNK, Revert,
-    RevertRules, ScheduleLimits, ScheduledChanges,
+    MAX_REVERT_RETRY_TICKS, MAX_SCHEDULED_CHANGES_PER_TICK, MAX_SCHEDULED_PER_CHUNK, RevertRules,
+    ScheduleLimits, ScheduledChanges,
 };
 
 pub use spreads::{
@@ -336,11 +337,14 @@ pub use timed::{
     MAX_TIMED_MAX_UNLOADED_TICKS, MAX_TIMED_RECORDS_PER_CHUNK, TimedArrival, TimedLimits,
     TimedRules, TimedUpdates, TimedWorld,
 };
+pub(crate) use updates::ArrivesIn;
 pub use updates::{
-    BlockUpdates, DEFAULT_BLOCK_UPDATES_PER_TICK, DEFAULT_SUPPORT_CATCH_UP_PER_TICK,
-    MAX_BLOCK_UPDATES_PER_TICK, MAX_QUEUED_BLOCK_UPDATES, MAX_SUPPORT_CATCH_UP_PER_TICK,
-    MIN_BLOCK_UPDATES_PER_TICK, Support, SupportCatchUp, support_of, unsupported,
+    BlockCounters, BlockUpdates, ChunkOwes, DEFAULT_BLOCK_UPDATES_PER_TICK,
+    DEFAULT_SUPPORT_CATCH_UP_PER_TICK, MAX_BLOCK_UPDATES_PER_TICK, MAX_SUPPORT_CATCH_UP_PER_TICK,
+    MIN_BLOCK_UPDATES_PER_TICK,
 };
+#[cfg(test)]
+pub(crate) use updates::{MAX_QUEUED_BLOCK_UPDATES, Support, support_of, unsupported};
 
 #[cfg(test)]
 mod parts_tests;

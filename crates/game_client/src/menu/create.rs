@@ -1,9 +1,14 @@
 //! The world creation form (`MenuScreen::CreateWorld`, step M0-6): a name (any text, checked
 //! again by the binary), an optional seed (digits only, `EditableTextFilter`; empty =
-//! random), "Allow cheats" (a toggle, off by default: chosen for good, ADR 0031, step D5-5a),
+//! random), "Allow cheats" (a toggle, off by default: chosen for good, ADR 0031, step D5-5a), the
+//! game and its packs when there is something to choose ([`packs`]),
 //! Create (or Enter in a field) and Cancel. Create asks the binary
 //! ([`SoloRequest::Create`]) and returns to the world list, which shows the new world, or why
 //! it could not be made.
+
+mod packs;
+
+use std::collections::BTreeSet;
 
 use bevy::input::ButtonState;
 use bevy::input::keyboard::{KeyCode, KeyboardInput};
@@ -18,15 +23,16 @@ use super::MenuScreen;
 use super::escape::EscapePresses;
 use super::solo::SoloRequest;
 use super::title::{screen_root, text};
+use crate::texts::{Said, Texts};
 use crate::ui::button::{button, wide_button};
 use crate::ui::theme::UiTheme;
+
+pub use packs::{AddOnChoice, GameChoice, InstalledGames};
 
 /// Longest world name typed, in characters (the store's own limit, `MAX_DISPLAY_NAME_CHARS`).
 pub const NAME_CHARS: usize = 32;
 /// Longest seed typed: `u64::MAX` has 20 digits.
 const SEED_DIGITS: usize = 20;
-/// The name a new world is offered.
-const DEFAULT_NAME: &str = "New World";
 
 /// A form field, by name: tools fill it (`game/menu`'s `fill`) and the form reads it.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
@@ -39,17 +45,24 @@ pub struct UiField {
 #[derive(Resource, Default)]
 struct Submitted(bool);
 
-/// Whether the world being made will allow cheats: off on every visit.
+/// What was chosen for the world being made, beside the fields: anew on every visit.
 #[derive(Resource, Default)]
-struct AllowCheats(bool);
+struct Choices {
+    /// Whether it will allow cheats.
+    cheats: bool,
+    /// Its game pack; `None` when the binary named none ([`InstalledGames`]).
+    game: Option<String>,
+    /// The packs added to it, by id.
+    packs: BTreeSet<String>,
+}
 
 /// The cheats toggle's label.
-fn cheats_label(allowed: bool) -> &'static str {
-    if allowed {
-        "Allow cheats: ON"
+fn cheats_label(allowed: bool, texts: &Texts) -> String {
+    texts.get(if allowed {
+        "mossholm.create.cheats_on"
     } else {
-        "Allow cheats: OFF"
-    }
+        "mossholm.create.cheats_off"
+    })
 }
 
 /// The line under the fields saying why the form was not sent.
@@ -66,7 +79,8 @@ enum CreateAction {
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<Submitted>()
-        .init_resource::<AllowCheats>()
+        .init_resource::<Choices>()
+        .add_plugins(packs::plugin)
         .add_systems(OnEnter(MenuScreen::CreateWorld), open_form)
         .add_observer(on_activate)
         .add_observer(submit_on_enter);
@@ -76,7 +90,7 @@ pub fn plugin(app: &mut App) {
 fn field(
     parent: &mut ChildSpawnerCommands<'_>,
     theme: &UiTheme,
-    label: &str,
+    label: String,
     name: &'static str,
     initial: &str,
     max: usize,
@@ -115,29 +129,38 @@ fn field(
 fn open_form(
     mut commands: Commands<'_, '_>,
     mut submitted: ResMut<'_, Submitted>,
-    mut cheats: ResMut<'_, AllowCheats>,
+    mut choices: ResMut<'_, Choices>,
+    installed: Res<'_, InstalledGames>,
     theme: Res<'_, UiTheme>,
+    texts: Res<'_, Texts>,
 ) {
     submitted.0 = false;
-    cheats.0 = false;
+    *choices = Choices {
+        game: installed.0.first().map(|game| game.id.clone()),
+        ..Choices::default()
+    };
     let theme = theme.clone();
     commands
         .spawn(screen_root(&theme, MenuScreen::CreateWorld))
         .with_children(|screen| {
-            screen.spawn(text("New world", theme.title_font_size * 0.6, theme.text));
+            screen.spawn(text(
+                texts.get("mossholm.solo.new_world"),
+                theme.title_font_size * 0.6,
+                theme.text,
+            ));
             let name = field(
                 screen,
                 &theme,
-                "World name",
+                texts.get("mossholm.create.name"),
                 "world-name",
-                DEFAULT_NAME,
+                &texts.get("mossholm.create.default_name"),
                 NAME_CHARS,
             );
             screen.commands().entity(name).insert(AutoFocus);
             let seed = field(
                 screen,
                 &theme,
-                "Seed (digits, leave empty for a random world)",
+                texts.get("mossholm.create.seed"),
                 "seed",
                 "",
                 SEED_DIGITS,
@@ -147,22 +170,25 @@ fn open_form(
                 .entity(seed)
                 .insert(EditableTextFilter::new(|c| c.is_ascii_digit()));
             screen.spawn((
-                wide_button("allow-cheats", cheats_label(false), &theme),
+                wide_button("allow-cheats", cheats_label(false, &texts), &theme),
                 CreateAction::ToggleCheats,
             ));
             screen.spawn(text(
-                "Cheats (flying, teleporting...) are for everyone, the host included,\n\
-                 and cannot be changed once the world is made.",
+                texts.get("mossholm.create.cheats_note"),
                 theme.notice_font_size * 0.8,
                 theme.text,
             ));
+            packs::spawn_choosers(screen, &installed, &texts, &theme);
             screen.spawn((
                 text("", theme.notice_font_size, theme.notice_text),
                 FormError,
             ));
-            screen.spawn((button("create", "Create", &theme), CreateAction::Create));
             screen.spawn((
-                button("cancel", "Cancel", &theme),
+                button("create", texts.get("mossholm.create.create"), &theme),
+                CreateAction::Create,
+            ));
+            screen.spawn((
+                button("cancel", texts.get("mossholm.menu.cancel"), &theme),
                 CreateAction::Cancel,
                 EscapePresses::Screen,
             ));
@@ -171,10 +197,10 @@ fn open_form(
 
 /// The form's values, checked: the name trimmed and not empty (the binary checks the rest),
 /// the seed empty or a `u64`.
-pub fn read_form(name: &str, seed: &str) -> Result<(String, Option<u64>), String> {
+pub fn read_form(name: &str, seed: &str) -> Result<(String, Option<u64>), Said> {
     let name = name.trim();
     if name.is_empty() {
-        return Err("give the world a name".to_owned());
+        return Err(Said::text("mossholm.create.no_name"));
     }
     let seed = seed.trim();
     let seed = if seed.is_empty() {
@@ -182,7 +208,7 @@ pub fn read_form(name: &str, seed: &str) -> Result<(String, Option<u64>), String
     } else {
         Some(
             seed.parse::<u64>()
-                .map_err(|_| format!("the seed is a whole number up to {}", u64::MAX))?,
+                .map_err(|_| Said::with("mossholm.create.bad_seed", &[&u64::MAX]))?,
         )
     };
     Ok((name.to_owned(), seed))
@@ -191,10 +217,11 @@ pub fn read_form(name: &str, seed: &str) -> Result<(String, Option<u64>), String
 /// Sends the form, or says why not.
 fn submit(
     submitted: &mut Submitted,
-    allow_cheats: bool,
+    choices: &Choices,
     fields: &Query<'_, '_, (&UiField, &EditableText)>,
     errors: &mut Query<'_, '_, &mut Text, With<FormError>>,
     next: &mut NextState<MenuScreen>,
+    texts: &Texts,
     commands: &mut Commands<'_, '_>,
 ) {
     let value = |name: &str| {
@@ -213,13 +240,16 @@ fn submit(
             commands.trigger(SoloRequest::Create {
                 name,
                 seed,
-                allow_cheats,
+                allow_cheats: choices.cheats,
+                game: choices.game.clone(),
+                packs: choices.packs.iter().cloned().collect(),
             });
             next.set_if_different(MenuScreen::Solo);
         }
         Err(reason) => {
+            let words = reason.word(texts);
             for mut error in errors {
-                error.0.clone_from(&reason);
+                error.0.clone_from(&words);
             }
         }
     }
@@ -236,9 +266,10 @@ fn on_activate(
     fields: Query<'_, '_, (&UiField, &EditableText)>,
     mut labels: Query<'_, '_, &mut Text, Without<FormError>>,
     mut errors: Query<'_, '_, &mut Text, With<FormError>>,
-    mut cheats: ResMut<'_, AllowCheats>,
+    mut choices: ResMut<'_, Choices>,
     mut submitted: ResMut<'_, Submitted>,
     mut next: ResMut<'_, NextState<MenuScreen>>,
+    texts: Res<'_, Texts>,
     mut commands: Commands<'_, '_>,
 ) {
     let Ok((action, disabled, children)) = actions.get(activate.entity) else {
@@ -249,19 +280,20 @@ fn on_activate(
     }
     match action {
         CreateAction::ToggleCheats => {
-            cheats.0 = !cheats.0;
+            choices.cheats = !choices.cheats;
             for child in children.into_iter().flatten() {
                 if let Ok(mut label) = labels.get_mut(*child) {
-                    label.0 = cheats_label(cheats.0).to_owned();
+                    label.0 = cheats_label(choices.cheats, &texts);
                 }
             }
         }
         CreateAction::Create => submit(
             &mut submitted,
-            cheats.0,
+            &choices,
             &fields,
             &mut errors,
             &mut next,
+            &texts,
             &mut commands,
         ),
         CreateAction::Cancel => next.set_if_different(MenuScreen::Solo),
@@ -274,9 +306,10 @@ fn submit_on_enter(
     screen: Option<Res<'_, State<MenuScreen>>>,
     fields: Query<'_, '_, (&UiField, &EditableText)>,
     mut errors: Query<'_, '_, &mut Text, With<FormError>>,
-    cheats: Res<'_, AllowCheats>,
+    choices: Res<'_, Choices>,
     mut submitted: ResMut<'_, Submitted>,
     mut next: ResMut<'_, NextState<MenuScreen>>,
+    texts: Res<'_, Texts>,
     mut commands: Commands<'_, '_>,
 ) {
     let key = &input.input;
@@ -292,10 +325,11 @@ fn submit_on_enter(
     }
     submit(
         &mut submitted,
-        cheats.0,
+        &choices,
         &fields,
         &mut errors,
         &mut next,
+        &texts,
         &mut commands,
     );
 }

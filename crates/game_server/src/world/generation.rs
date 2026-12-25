@@ -60,7 +60,7 @@ use super::{
     ChunkMessages, ChunkResidency, ChunkSaves, Retained, WorldClock, WorldDatabase, WorldLimits,
     WorldLoads, round_robin,
 };
-use crate::edit::{BlockUpdates, TimedArrival};
+use crate::edit::{ArrivesIn, BlockUpdates, TimedArrival};
 use crate::schedule::ServerSet;
 use crate::streaming::{ChunkStream, GenerationScan};
 
@@ -69,7 +69,7 @@ pub use generator::{BlockBiomes, ChunkGenerator, GenerationError};
 pub use limits::{
     ACQUIRE_UPDATE_BUCKETS, AUTO_GENERATION_THREADS, DEFAULT_GENERATION_MAX_TASKS,
     DEFAULT_GENERATION_RESULTS_PER_TICK, DEFAULT_GENERATION_TASKS_PER_TICK,
-    DEFAULT_LOAD_RETRY_TICKS, GENERATION_THREAD_NAME, LOOKUP_WAIT_BOUNDS_MS, LOOKUP_WAIT_BUCKETS,
+    DEFAULT_LOAD_RETRY_TICKS, GENERATION_THREAD_NAME, LOOKUP_WAIT_BUCKETS,
     MAX_GENERATION_MAX_TASKS, MAX_GENERATION_RESULTS_PER_TICK, MAX_GENERATION_TASKS_PER_TICK,
     MAX_GENERATION_THREADS, MAX_LOAD_RETRY_TICKS, auto_generation_threads,
     integrated_generation_threads,
@@ -379,45 +379,29 @@ pub(crate) fn collect_generated(
             Acquired::Generated {
                 chunk,
                 message,
-                supports,
-                reverts,
-                answers,
-                timed,
+                owes,
                 sky: facts,
             } => {
                 integrate(&mut world, &mut messages, pos, chunk, message);
                 sky.integrate(&world, &mut messages, pos, facts);
-                // Its borders are judged once both sides are known (ADR 0038).
-                updates.catch_up.integrated(
+                updates.chunk_arrived(
                     pos,
-                    &supports,
-                    |chunk| world.chunk(chunk).is_some(),
+                    &owes,
+                    ArrivesIn {
+                        world: &world,
+                        messages: &messages,
+                        waiting_borders: limits.flow_budget().waiting,
+                        now: *tick,
+                    },
                     |chunk| generation.missing(chunk),
-                );
-                updates.wake_parked_pushes(pos);
-                updates
-                    .scheduled
-                    .integrated(pos, &reverts, |at| world.block(at), tick.0);
-                updates.responses.integrated(pos, &answers, tick.0);
-                // What it left bare stays so; it may tell of the cells beside it.
-                updates.spreads.integrated(pos, &[]);
-                // Nothing generated flows, but a saved neighbour may flow into it.
-                updates.flow.integrated(
-                    &world,
-                    pos,
-                    &[],
-                    |at| messages.revision(at),
-                    limits.flow_budget().waiting,
-                    tick.0,
                 );
                 // Explored: the checkpoint scheduler gives it its first save, so a later
                 // generator cannot change what the players saw.
                 saves.mark_explored(pos);
-                age(
-                    &mut updates,
+                save_arrival(
                     &mut saves,
                     pos,
-                    timed,
+                    owes.timed,
                     limits.checkpoint_edits(),
                     *tick,
                 );
@@ -429,46 +413,30 @@ pub(crate) fn collect_generated(
                 chunk,
                 message,
                 journal_rows,
-                supports,
-                flow,
-                reverts,
-                answers,
-                timed,
-                bare,
+                owes,
                 sky: facts,
             } => {
                 integrate(&mut world, &mut messages, pos, chunk, message);
                 sky.integrate(&world, &mut messages, pos, facts);
-                // The checks it owes (ADR 0038): caught up after the queue, under a budget.
-                updates.catch_up.integrated(
+                updates.chunk_arrived(
                     pos,
-                    &supports,
-                    |chunk| world.chunk(chunk).is_some(),
+                    &owes,
+                    ArrivesIn {
+                        world: &world,
+                        messages: &messages,
+                        waiting_borders: limits.flow_budget().waiting,
+                        now: *tick,
+                    },
                     |chunk| generation.missing(chunk),
                 );
-                updates.wake_parked_pushes(pos);
-                updates.flow.integrated(
-                    &world,
-                    pos,
-                    &flow,
-                    |at| messages.revision(at),
-                    limits.flow_budget().waiting,
-                    tick.0,
-                );
-                updates
-                    .scheduled
-                    .integrated(pos, &reverts, |at| world.block(at), tick.0);
-                updates.responses.integrated(pos, &answers, tick.0);
-                updates.spreads.integrated(pos, &bare);
                 // Its checkpoint is on disk: its next edit needs none (until its journal is long).
                 // Its rows' age counts from now, whatever tick the resource saw last.
                 saves.set_now(*tick);
                 saves.mark_on_disk(pos, journal_rows);
-                age(
-                    &mut updates,
+                save_arrival(
                     &mut saves,
                     pos,
-                    timed,
+                    owes.timed,
                     limits.checkpoint_edits(),
                     *tick,
                 );
@@ -517,17 +485,15 @@ pub(crate) fn collect_generated(
     saves.record_sky(sky.sky.take_rows());
 }
 
-/// What time did of the chunk `pos`, just put into the world, before it came (step K16) is saved, and
-/// its cells that change are followed from now on: `saves` knows whether it is on disk.
-pub(super) fn age(
-    updates: &mut BlockUpdates,
+/// What time did of the chunk `pos`, just put into the world, before it came (step K16) is saved:
+/// `saves` knows whether it is on disk.
+pub(super) fn save_arrival(
     saves: &mut ChunkSaves,
     pos: ChunkPos,
     arrival: TimedArrival,
     checkpoint_edits: usize,
     now: Tick,
 ) {
-    updates.timed.integrated(pos, &arrival);
     saves.record_arrival(pos, &arrival.edits, checkpoint_edits, now);
     if arrival.was_away {
         saves.record_release(pos, None);

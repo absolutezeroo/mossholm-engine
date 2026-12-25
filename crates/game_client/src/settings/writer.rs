@@ -191,7 +191,7 @@ fn run(
 
 /// Whether `error` says that another program holds the file for now. Windows answers "access
 /// denied", or "sharing violation" (32) and "lock violation" (33), which `std` gives no kind.
-fn is_held(error: &io::Error) -> bool {
+pub(super) fn is_held(error: &io::Error) -> bool {
     error.kind() == io::ErrorKind::PermissionDenied
         || (cfg!(windows) && matches!(error.raw_os_error(), Some(32 | 33)))
 }

@@ -2,7 +2,9 @@
 //! [`Character`] (modular voxel model, see `crate::character`); the one this client predicts
 //! (`Predicted`: the server predicts a player for its owner only) becomes the local player:
 //! simulated by game_sim, followed by the camera, drawn interpolated between ticks. The others
-//! are drawn at their last replicated position.
+//! are drawn a little in the past, between the states received ([`smoothing`]).
+
+pub mod smoothing;
 
 use bevy::prelude::*;
 use game_sim::{PlayerInput, PrevSimPos, SimPos};
@@ -12,13 +14,18 @@ use crate::character::Character;
 use crate::coords::sub_block_to_vec3;
 use crate::player::camera::CameraTarget;
 use crate::player::control::LocalPlayer;
+use smoothing::{DrawnClock, OtherPlayer, OtherPlayersSettings, draw_other_players};
 
 pub fn plugin(app: &mut App) {
-    app.add_observer(show_player)
+    // A session's ticks: the next server counts its own.
+    crate::session::reset_on_leave::<DrawnClock>(app);
+    app.init_resource::<OtherPlayersSettings>()
+        .init_resource::<DrawnClock>()
+        .add_observer(show_player)
         .add_observer(attach_local_player)
         .add_systems(
             Update,
-            place_remote_players
+            draw_other_players
                 .in_set(crate::schedule::ClientSet::Scene)
                 // The model turns under a player already in its place.
                 .before(crate::character::animate),
@@ -29,17 +36,21 @@ pub fn plugin(app: &mut App) {
 /// `SimPos` and `Predicted` together (bevy_replicon 0.45 `DeferredEntity`).
 fn show_player(
     trigger: On<'_, '_, Add<SimPos>>,
-    players: Query<'_, '_, &SimPos>,
+    players: Query<'_, '_, (&SimPos, Has<Predicted>)>,
     mut commands: Commands<'_, '_>,
 ) {
-    let Ok(pos) = players.get(trigger.entity) else {
+    let Ok((pos, predicted)) = players.get(trigger.entity) else {
         return;
     };
-    commands.entity(trigger.entity).insert((
+    let mut player = commands.entity(trigger.entity);
+    player.insert((
         Transform::from_translation(sub_block_to_vec3(pos.0)),
         Visibility::default(),
         Character,
     ));
+    if !predicted {
+        player.insert(OtherPlayer::default());
+    }
 }
 
 /// The predicted player this client controls is ours (only players are predicted today, but
@@ -64,26 +75,29 @@ fn attach_local_player(
     ));
 }
 
-// ponytail: remote players jump from one replicated position to the next (30 Hz at best);
-// register lightyear interpolation (`Interpolated`, `add_linear_interpolation`) when it shows.
-fn place_remote_players(
-    mut players: Query<
-        '_,
-        '_,
-        (&SimPos, &mut Transform),
-        (Changed<SimPos>, Without<LocalPlayer>, Without<Predicted>),
-    >,
-) {
-    for (pos, mut transform) in &mut players {
-        transform.translation = sub_block_to_vec3(pos.0);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use game_voxel::SubBlockPos;
 
     use super::*;
+
+    /// The states a player's updates give are kept for the others alone.
+    #[test]
+    fn only_a_player_this_client_does_not_predict_is_smoothed() {
+        let mut world = World::new();
+        world.add_observer(show_player);
+        let pos = SimPos(SubBlockPos::new(100, 200, 300));
+        let own = world.spawn((pos, Predicted)).id();
+        let other = world.spawn(pos).id();
+        world.flush();
+
+        assert!(world.get::<OtherPlayer>(own).is_none());
+        assert!(world.get::<OtherPlayer>(other).is_some());
+        for player in [own, other] {
+            let drawn = world.get::<Transform>(player).unwrap().translation;
+            assert_eq!(drawn, sub_block_to_vec3(pos.0));
+        }
+    }
 
     #[test]
     fn the_controlled_predicted_player_is_drawn_from_its_position() {

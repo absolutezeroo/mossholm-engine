@@ -169,3 +169,18 @@ fn a_test_only_feature_may_be_turned_on_by_tests_only() {
     );
     assert_eq!(found.len(), 5, "{found:?}");
 }
+
+/// INV-14: a version of its own is found in every table, and nothing else is.
+#[test]
+fn a_dependency_with_its_own_version_is_refused() {
+    let manifest = "[package]\nversion = \"1.0.0\"\n[dependencies]\n# serde = \"1\"\n\
+                    a.workspace = true\nb = { workspace = true, features = [\n    \"x\",\n] }\n\
+                    c = \"1.2\"\n[target.'cfg(windows)'.dependencies]\nd = { version = \"2\" }\n\
+                    [dev-dependencies]\nitself = { path = \".\", features = [\"t\"] }\n\
+                    [features]\nfast = []\n[dependencies.e]\nversion = \"3\"\n";
+    let found = own_version_violations("m/Cargo.toml", manifest);
+    assert_eq!(found.len(), 3, "{found:?}");
+    for (violation, named) in found.iter().zip(["`c = ", "`d = ", "`[dependencies.e]`"]) {
+        assert!(violation.contains(named), "{violation}");
+    }
+}

@@ -9,7 +9,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
 use bevy::app::ScheduleRunnerPlugin;
 use bevy::prelude::*;
-use game_content::{ContentHash, verify_snapshot};
+use game_content::{ContentHash, VerifiedContent, verify_snapshot};
 use game_net::{
     DEV_PRIVATE_KEY, IntentChannel, LocalInputMarker, MoveAction, MoveActionState, NetClientPlugin,
     PROTOCOL_ID, PreGameChannel, WriteMoveInput,
@@ -19,7 +19,7 @@ use game_protocol::{
     RegistrySnapshot, WireContentHash, WorldToClient,
 };
 use game_sim::{LocalTickPlugin, SimPlugin};
-use game_voxel::{BlockFlags, BlockId};
+use game_voxel::{BlockFlags, BlockId, BlockRegistry};
 use lightyear::prelude::client::{Client, Connect, Disconnect, NetcodeClient};
 use lightyear::prelude::{
     Authentication, Connected, Controlled, LocalAddr, MessageReceiver, MessageSender, PeerAddr,
@@ -42,7 +42,8 @@ pub struct Answers(pub Vec<Answer>);
 pub struct MayRun(pub Vec<String>);
 
 /// A block of the server's content that this bot may place, looked for only if its behaviour
-/// places some. The one thing a bot reads in the content.
+/// places some. With the blocks its parameters name ([`Behaviour::learn`]), all a bot reads in the
+/// content.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Placeable(pub Option<BlockId>);
 
@@ -199,20 +200,22 @@ fn follow_connection(
     }
 }
 
-/// The first whole block of the server's content that a player may place, read in the snapshot
-/// as the real client reads it.
-fn placeable(announced: WireContentHash, snapshot: &RegistrySnapshot) -> Option<BlockId> {
-    let content = verify_snapshot(
+/// The server's content, read in the snapshot as the real client reads it.
+fn content(announced: WireContentHash, snapshot: &RegistrySnapshot) -> Option<VerifiedContent> {
+    verify_snapshot(
         ContentHash(announced.0),
         snapshot.decompressed_len,
         snapshot.payload.as_bytes(),
     )
     .inspect_err(|error| error!(%error, "the server's content is invalid: nothing to place"))
-    .ok()?;
+    .ok()
+}
+
+/// The first whole block of the server's content that a player may place.
+fn placeable(registry: &BlockRegistry) -> Option<BlockId> {
     let whole = BlockFlags::PLACEABLE
         .union(BlockFlags::SOLID)
         .union(BlockFlags::OPAQUE);
-    let registry = content.registry();
     let block = registry.ids().find(|&id| registry.is(id, whole));
     if block.is_none() {
         warn!("no block of the server's content is whole and placeable: this bot places nothing");
@@ -223,7 +226,7 @@ fn placeable(announced: WireContentHash, snapshot: &RegistrySnapshot) -> Option<
 /// The pre-game handshake as the real client plays it, so that each join costs the server
 /// what a player's does: on `Announce`, `RequestSnapshot`; on the snapshot, `Ready` with the
 /// announced hash (a bot has no content to check it against: it only notes that a snapshot
-/// came, and reads one block in it if its behaviour places some). On `Refused` the bot
+/// came, and reads in it the blocks its behaviour places). On `Refused` the bot
 /// disconnects itself, as the real client does: the server cannot disconnect one client
 /// (lightyear #1812), and a refused link left connected would hold a netcode slot no real client
 /// holds.
@@ -238,7 +241,7 @@ fn answer_pre_game(
         ),
     >,
     mut stats: ResMut<'_, BotStats>,
-    behaviour: Option<Res<'_, Behaviour>>,
+    mut behaviour: Option<ResMut<'_, Behaviour>>,
     mut block: ResMut<'_, Placeable>,
     mut announced: Local<'_, Option<WireContentHash>>,
     mut commands: Commands<'_, '_>,
@@ -260,11 +263,14 @@ fn answer_pre_game(
                         && !stats.ready_sent
                     {
                         stats.snapshot_received = true;
-                        if behaviour
-                            .as_ref()
-                            .is_some_and(|behaviour| behaviour.places())
+                        if let Some(behaviour) = &mut behaviour
+                            && behaviour.reads_content()
+                            && let Some(content) = content(content_hash, &snapshot)
                         {
-                            block.0 = placeable(content_hash, &snapshot);
+                            if behaviour.places() {
+                                block.0 = placeable(content.registry());
+                            }
+                            behaviour.learn(content.registry());
                         }
                         sender.send::<PreGameChannel>(PreGameToServer::Ready { content_hash });
                         stats.ready_sent = true;

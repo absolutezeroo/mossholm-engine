@@ -7,7 +7,8 @@ use crate::config_template::config_template;
 use crate::deps_check::deps_check;
 use crate::sync_skills::sync_skills;
 use crate::{
-    Result, cargo, cargo_in_target, codemap, engine_names, env_check, families, grow, perf,
+    Result, cargo, cargo_in_target, codemap, dist, engine_names, env_check, families, grow, perf,
+    protocol_check,
 };
 
 pub(super) fn ci() -> Result<()> {
@@ -36,7 +37,8 @@ pub(super) fn ci() -> Result<()> {
         cargo(&["test", "--workspace", "--locked"])?;
     }
     // Dev-only features are not built by the workspace runs above (features are opt-in):
-    // the agent debug channel (ADR 0027).
+    // the agent debug channel (ADR 0027), and the development client's network play (`dev`), which
+    // nothing else compiled (audit 2, QUALITE-06).
     cargo(&[
         "clippy",
         "-p",
@@ -44,13 +46,14 @@ pub(super) fn ci() -> Result<()> {
         "-p",
         "game",
         "--features",
-        "game_client/debug_remote,game/debug_remote",
+        "game_client/debug_remote,game/debug_remote,game_client/dev,game/dev",
         "--all-targets",
         "--locked",
         "--",
         "-D",
         "warnings",
     ])?;
+    // Every test of the client: those of the channel are not all in `debug`.
     if has_cargo_subcommand("nextest") {
         cargo(&[
             "nextest",
@@ -60,7 +63,6 @@ pub(super) fn ci() -> Result<()> {
             "--features",
             "debug_remote",
             "--locked",
-            "debug::",
         ])?;
     } else {
         cargo(&[
@@ -70,7 +72,6 @@ pub(super) fn ci() -> Result<()> {
             "--features",
             "debug_remote",
             "--locked",
-            "debug::",
         ])?;
     }
     // The load test build (ADR 0030, step LT-3): its player ceiling and the configuration
@@ -128,6 +129,25 @@ pub(super) fn ci() -> Result<()> {
     families::run(&["--check".to_owned()])?;
     // The packs' program libraries are exactly what their growth settings grow (forests G1).
     grow::run(&["--check".to_owned()])?;
+    // The wire format against the main branch, and each format's bytes against its version.
+    let base = protocol_check::MAIN_BRANCH;
+    let compared = protocol_check::has_base(base);
+    protocol_check::pins::run(false)?;
+    if compared {
+        protocol_check::protocol_check(base)?;
+    }
+    // Nothing in a delivered game without a licence that allows it (audit 2, QUALITE-02).
+    dist::run(&["--check".to_owned()])?;
+    println!(
+        "xtask: not run here: `cargo xtask long-tests` (after a change of a decoder, of the saves or \
+         of lightyear), and its groups `gpu` (the drawing) and `lan`"
+    );
+    if !compared {
+        return Err(format!(
+            "local CI incomplete: the wire format was not compared with {base}, which git does \
+             not know (git fetch origin)"
+        ));
+    }
     if !deny {
         return Err(
             "local CI incomplete: every other step passed, but the licences and the known \
@@ -139,7 +159,7 @@ pub(super) fn ci() -> Result<()> {
     Ok(())
 }
 
-fn has_cargo_subcommand(name: &str) -> bool {
+pub(super) fn has_cargo_subcommand(name: &str) -> bool {
     Command::new("cargo")
         .args([name, "--version"])
         .output()

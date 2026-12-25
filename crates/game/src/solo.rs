@@ -14,22 +14,26 @@
 //! worlds' locks (`list`, `delete`), and a world starting while it does could find its lock
 //! briefly taken and be refused as already open.
 
-use std::collections::VecDeque;
-use std::path::PathBuf;
+use std::collections::{BTreeSet, VecDeque};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
 use bevy::tasks::{IoTaskPool, Task};
 use game_client::{
-    AppState, DamagedSummary, MissingSummary, SoloRequest, WorldEntry, WorldList, WorldStatus,
+    AppState, DamagedSummary, GameChoice, InstalledGames, MissingSummary, Said, SoloRequest,
+    WorldEntry, WorldList, WorldStatus,
 };
-use game_content::ConsentToken;
+use game_content::{ConsentToken, PackChoice};
 use game_server::ServerConfig;
 use game_server::missing_content::{ContentStatus, content_status};
 use game_server::spawn_repair::damaged_spawn;
 use game_server::world_store;
+use game_voxel::BlockRegistry;
 
-use crate::integrated::{self, Consent, Content};
+use crate::contents::{Content, Contents};
+use crate::integrated::{self, Consent};
 
 /// What Solo needs, kept for the whole run.
 #[derive(Resource)]
@@ -37,9 +41,8 @@ pub struct SoloWorld {
     /// The server's configuration, read again at each start: `ServerConfig` holds the netcode
     /// key and is not `Clone` (the integrated server never uses that key).
     pub config: Box<dyn Fn() -> anyhow::Result<ServerConfig> + Send + Sync>,
-    /// The content, read once but for the bodies: each Play reads them again, so an author tries a
-    /// value without starting the game again.
-    pub content: Content,
+    /// The content folder, each world's own packs loaded from it (ADR 0072).
+    pub contents: Contents,
     /// The worlds folder the store lists (the configuration's `worlds_dir`).
     pub worlds_dir: PathBuf,
 }
@@ -61,6 +64,7 @@ pub fn plugin(app: &mut App) {
     // The client's menu plugin inits it too; a headless client has no menu.
     app.init_resource::<StoreQueue>()
         .init_resource::<WorldList>()
+        .init_resource::<InstalledGames>()
         .add_observer(queue_request)
         .add_systems(
             Update,
@@ -115,7 +119,8 @@ fn run_store(world: &mut World) {
         let Some(solo) = world.get_resource::<SoloWorld>() else {
             return;
         };
-        let worlds_dir = solo.worlds_dir.clone();
+        let (worlds_dir, contents) = (solo.worlds_dir.clone(), solo.contents.clone());
+        let installed = world.resource::<InstalledGames>().clone();
         match request {
             SoloRequest::Play(id) => play(world, id, None),
             // The tokens came from this binary's own list: a bad one is refused by the server
@@ -131,38 +136,47 @@ fn run_store(world: &mut World) {
                 play(world, id, consent);
             }
             SoloRequest::Refresh => {
-                let (registry, game) = (solo.content.0.clone(), solo.content.1.pack.clone());
                 world.resource_mut::<WorldList>().error = None;
-                spawn_task(world, move || (None, listed(&worlds_dir, &registry, &game)));
+                spawn_task(world, move || {
+                    (None, listed(&worlds_dir, &contents, &installed))
+                });
             }
             SoloRequest::Create {
                 name,
                 seed,
                 allow_cheats,
+                game,
+                packs,
             } => {
-                let (registry, pack) = solo.content.clone();
                 world.resource_mut::<WorldList>().error = None;
                 spawn_task(world, move || {
-                    let created = world_store::create(&world_store::NewWorld {
-                        worlds_dir: &worlds_dir,
-                        name: &name,
-                        seed,
-                        allow_cheats,
-                        registry: &registry,
-                        pack: &pack,
-                    });
-                    let error = created.err().map(|error| format!("{error}"));
-                    (error, listed(&worlds_dir, &registry, &pack.pack))
+                    let choice = PackChoice {
+                        game,
+                        add_ons: packs.into_iter().collect(),
+                    };
+                    let error = match contents.of(&choice) {
+                        Ok(content) => world_store::create(&world_store::NewWorld {
+                            worlds_dir: &worlds_dir,
+                            name: &name,
+                            seed,
+                            allow_cheats,
+                            registry: &content.0,
+                            pack: &content.1,
+                        })
+                        .err()
+                        .map(|error| format!("{error}")),
+                        Err(error) => Some(format!("{error:#}")),
+                    };
+                    (error, listed(&worlds_dir, &contents, &installed))
                 });
             }
             SoloRequest::Delete(id) => {
-                let (registry, game) = (solo.content.0.clone(), solo.content.1.pack.clone());
                 world.resource_mut::<WorldList>().error = None;
                 spawn_task(world, move || {
                     let error = world_store::delete(&worlds_dir, &id)
                         .err()
                         .map(|error| format!("{error}"));
-                    (error, listed(&worlds_dir, &registry, &game))
+                    (error, listed(&worlds_dir, &contents, &installed))
                 });
             }
         }
@@ -181,17 +195,12 @@ fn play(world: &mut World, id: String, consent: Option<Consent>) {
     let Some(solo) = world.get_resource::<SoloWorld>() else {
         return;
     };
-    let (registry, mut pack) = solo.content.clone();
-    let config = (solo.config)().and_then(|mut config| {
+    let config = (solo.config)().map(|mut config| {
         config.choose_world(id);
-        // The bodies alone (ADR 0055): nothing the client read at start depends on them, while it
-        // drew the blocks' looks for the blocks it had then.
-        let (_, fresh) =
-            game_server::load_content(&config.content_dir.value, Some(pack.pack.as_str()))?;
-        pack.bodies = fresh.bodies;
-        Ok(config)
+        config
     });
-    integrated::play(world, config, (registry, pack), consent);
+    let contents = solo.contents.clone();
+    integrated::play(world, config, contents, consent);
 }
 
 fn spawn_task(
@@ -205,85 +214,141 @@ fn spawn_task(
     world.resource_mut::<StoreQueue>().task = Some(task);
 }
 
-/// The store's list as the client shows it. A world of another game than `game` (the one this
-/// binary loaded) is listed unreadable with the reason, its content never looked at: against
-/// this game's blocks every block of its own would read as missing (ADR 0039).
+/// The store's list as the client shows it, each world looked at with its own packs (ADR 0072): one
+/// whose game or packs do not load is listed unreadable with the reason, its content never
+/// looked at (against another game's blocks every block of its own would read as missing, ADR
+/// 0039).
 fn listed(
-    worlds_dir: &std::path::Path,
-    content: &game_voxel::BlockRegistry,
-    game: &str,
+    worlds_dir: &Path,
+    contents: &Contents,
+    installed: &InstalledGames,
 ) -> Result<Vec<WorldEntry>, String> {
     let worlds = world_store::list(worlds_dir).map_err(|error| format!("{error}"))?;
     Ok(worlds
         .into_iter()
-        .map(|world| WorldEntry {
-            status: match world.status {
-                world_store::WorldStatus::Ready
-                    if world
-                        .game_pack
-                        .as_deref()
-                        .is_some_and(|world| world != game) =>
-                {
-                    WorldStatus::Unreadable(
-                        game_server::world::Mismatch::GamePack {
-                            world: world.game_pack.clone().unwrap_or_default(),
-                            loaded: game.to_owned(),
-                        }
-                        .to_string(),
-                    )
-                }
-                // A world ready to open: what its content needs (ADR 0037), read-only.
+        .map(|world| {
+            let choice = PackChoice {
+                game: world.game_pack,
+                add_ons: world.packs,
+            };
+            let (status, content) = match world.status {
+                // A world ready to open: what its content needs, read-only.
                 world_store::WorldStatus::Ready => {
-                    match content_status(&worlds_dir.join(&world.id), content) {
-                        Ok(ContentStatus::Complete) => spawn_status(&worlds_dir.join(&world.id)),
-                        Ok(ContentStatus::Missing { missing, token }) => {
-                            WorldStatus::MissingContent(MissingSummary {
-                                packs: missing
-                                    .packs()
-                                    .into_iter()
-                                    .map(|(pack, blocks)| (pack.to_owned(), blocks))
-                                    .collect(),
-                                blocks: missing
-                                    .block_names()
-                                    .into_iter()
-                                    .map(str::to_owned)
-                                    .collect(),
-                                token: token.to_string(),
-                            })
-                        }
-                        Ok(ContentStatus::RemovalInterrupted) => WorldStatus::RemovalInterrupted,
-                        Err(error) => WorldStatus::Unreadable(format!("{error}")),
-                    }
+                    content_of(&worlds_dir.join(&world.id), &choice, contents)
                 }
-                world_store::WorldStatus::Locked => WorldStatus::Locked,
-                world_store::WorldStatus::Unreadable(reason) => WorldStatus::Unreadable(reason),
-                world_store::WorldStatus::PartlyDeleted => WorldStatus::PartlyDeleted,
-            },
-            id: world.id,
-            name: world.name,
-            last_played: world.last_played,
-            allow_cheats: world.allow_cheats,
-            cheats_used: world.cheats_used,
+                world_store::WorldStatus::Locked => (WorldStatus::Locked, None),
+                world_store::WorldStatus::Unreadable(reason) => {
+                    (WorldStatus::Unreadable(reason.into()), None)
+                }
+                world_store::WorldStatus::PartlyDeleted => (WorldStatus::PartlyDeleted, None),
+            };
+            // By the ids of today once loaded: a pack may have been renamed since.
+            let packs = match &content {
+                Some(content) => titles(
+                    Some(content.1.pack.as_str()),
+                    &content.1.packs.add_ons,
+                    &installed.0,
+                ),
+                None => titles(choice.game.as_deref(), &choice.add_ons, &installed.0),
+            };
+            WorldEntry {
+                packs,
+                status,
+                id: world.id,
+                name: world.name,
+                last_played: world.last_played,
+                allow_cheats: world.allow_cheats,
+                cheats_used: world.cheats_used,
+            }
         })
         .collect())
 }
 
+/// What tells this world from the others: its game when several are installed, then its packs, by
+/// title (the id of one that is not installed).
+fn titles(game: Option<&str>, add_ons: &BTreeSet<String>, games: &[GameChoice]) -> Vec<String> {
+    let game = games
+        .iter()
+        .find(|installed| games.len() > 1 && Some(installed.id.as_str()) == game)
+        .map(|game| game.title.clone());
+    let packs = add_ons.iter().map(|id| {
+        games
+            .iter()
+            .flat_map(|game| &game.add_ons)
+            .find(|pack| pack.id == *id)
+            .map_or_else(|| id.clone(), |pack| pack.title.clone())
+    });
+    game.into_iter().chain(packs).collect()
+}
+
+/// What the world in `dir`, playing with `choice`, needs before it opens, and the content it was
+/// judged by when its packs load.
+fn content_of(
+    dir: &Path,
+    choice: &PackChoice,
+    contents: &Contents,
+) -> (WorldStatus, Option<Arc<Content>>) {
+    match contents.of(choice) {
+        Ok(content) => (needs_of(dir, &content.0), Some(content)),
+        Err(error) => {
+            let game = choice.game.as_deref().unwrap_or_default();
+            let reason = Said::with(
+                "mossholm.solo.packs_not_loaded",
+                &[&game, &format!("{error:#}")],
+            );
+            (WorldStatus::Unreadable(reason), None)
+        }
+    }
+}
+
+/// What the world in `dir` needs before it opens with `registry`'s blocks (ADR 0037).
+fn needs_of(dir: &Path, registry: &BlockRegistry) -> WorldStatus {
+    match content_status(dir, registry) {
+        Ok(ContentStatus::Complete) => spawn_status(dir),
+        Ok(ContentStatus::Missing { missing, token }) => {
+            WorldStatus::MissingContent(MissingSummary {
+                packs: missing
+                    .packs()
+                    .into_iter()
+                    .map(|(pack, blocks)| (pack.to_owned(), blocks))
+                    .collect(),
+                blocks: missing
+                    .block_names()
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect(),
+                token: token.to_string(),
+            })
+        }
+        Ok(ContentStatus::RemovalInterrupted) => WorldStatus::RemovalInterrupted,
+        Err(error) => WorldStatus::Unreadable(format!("{error}").into()),
+    }
+}
+
 /// The status of a world whose content is complete: ready, unless its last start stopped at
 /// chunks around its spawn point it could not read.
-fn spawn_status(dir: &std::path::Path) -> WorldStatus {
+fn spawn_status(dir: &Path) -> WorldStatus {
     match damaged_spawn(dir) {
         Ok(None) => WorldStatus::Ready,
         Ok(Some(damaged)) => WorldStatus::DamagedSpawn(DamagedSummary {
             chunks: damaged.chunks,
             token: damaged.token.to_string(),
         }),
-        Err(error) => WorldStatus::Unreadable(format!("{error}")),
+        Err(error) => WorldStatus::Unreadable(format!("{error}").into()),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use game_client::texts::Texts;
+
+    fn shipped() -> Contents {
+        Contents::new(PathBuf::from(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../content"
+        )))
+    }
 
     /// A world started before whose database is gone is listed unreadable with what to do, so
     /// it is never played. Failed before (audit A09): it was listed as any other, and playing it
@@ -292,29 +357,28 @@ mod tests {
     fn a_world_whose_database_is_gone_is_listed_with_what_to_do() {
         let dir = std::env::temp_dir().join(format!("voxel-solo-lost-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let (registry, pack) = game_server::load_content(
-            std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content")),
-            None,
-        )
-        .unwrap();
+        let contents = shipped();
+        let content = contents.of(&PackChoice::default()).unwrap();
+        let (registry, pack) = &*content;
         let id = world_store::create(&world_store::NewWorld {
             worlds_dir: &dir,
             name: "Lost",
             seed: Some(1),
             allow_cheats: false,
-            registry: &registry,
-            pack: &pack,
+            registry,
+            pack,
         })
         .unwrap();
-        let never_started = listed(&dir, &registry, &pack.pack);
-        std::fs::write(dir.join(id).join(game_server::world::STARTED_FILE), b"").unwrap();
-        let started = listed(&dir, &registry, &pack.pack);
+        let never_started = listed(&dir, &contents, &InstalledGames::default());
+        std::fs::write(dir.join(id).join(game_server::STARTED_FILE), b"").unwrap();
+        let started = listed(&dir, &contents, &InstalledGames::default());
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(never_started.unwrap()[0].status, WorldStatus::Ready);
         let started = started.unwrap();
         let WorldStatus::Unreadable(reason) = &started[0].status else {
             panic!("{:?}", started[0].status);
         };
+        let reason = reason.word(&Texts::default());
         assert!(reason.contains("world.sqlite is missing"), "{reason}");
     }
 
@@ -326,28 +390,26 @@ mod tests {
         let dir =
             std::env::temp_dir().join(format!("voxel-solo-other-game-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let (registry, pack) = game_server::load_content(
-            std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content")),
-            None,
-        )
-        .unwrap();
+        let contents = shipped();
+        let content = contents.of(&PackChoice::default()).unwrap();
+        let (registry, pack) = &*content;
         for name in ["Ours", "Theirs"] {
             world_store::create(&world_store::NewWorld {
                 worlds_dir: &dir,
                 name,
                 seed: Some(1),
                 allow_cheats: false,
-                registry: &registry,
-                pack: &pack,
+                registry,
+                pack,
             })
             .unwrap();
         }
-        let theirs = dir.join("theirs").join(game_server::world::WORLD_FILE);
+        let theirs = dir.join("theirs").join(game_server::WORLD_FILE);
         let text = std::fs::read_to_string(&theirs).unwrap();
         let game_line = format!("game_pack: \"{}\"", pack.pack);
         assert!(text.contains(&game_line), "{text}");
         std::fs::write(&theirs, text.replace(&game_line, "game_pack: \"creative\"")).unwrap();
-        let worlds = listed(&dir, &registry, &pack.pack);
+        let worlds = listed(&dir, &contents, &InstalledGames::default());
         std::fs::remove_dir_all(&dir).unwrap();
         let worlds = worlds.unwrap();
         let status = |id: &str| &worlds.iter().find(|w| w.id == id).unwrap().status;
@@ -355,6 +417,7 @@ mod tests {
         let WorldStatus::Unreadable(reason) = status("theirs") else {
             panic!("{:?}", status("theirs"));
         };
+        let reason = reason.word(&Texts::default());
         assert!(reason.contains("made with `creative`"), "{reason}");
     }
 }

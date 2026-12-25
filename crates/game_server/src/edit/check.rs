@@ -4,7 +4,9 @@ use std::collections::BTreeSet;
 
 use bevy::prelude::*;
 use game_protocol::{Edit, PlayerId};
-use game_sim::{Applied, BodyMotion, EditError, Tick, VoxelWorld, part_at, try_edit_by};
+#[cfg(test)]
+use game_sim::{Applied, try_edit_by};
+use game_sim::{BodyMotion, EditError, Tick, VoxelWorld, part_at};
 use game_voxel::{
     Aabb, BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos,
 };
@@ -112,6 +114,7 @@ pub struct EditContext<'a> {
 /// Checks `edit` from `editor` (`None` if the connection has no player), made at `ctx.now`, and
 /// applies it to `ctx.world`. Pure: the whole rule set of the handler, testable without a
 /// network.
+#[cfg(test)]
 pub fn check_and_apply(
     ctx: &mut EditContext<'_>,
     edit: Edit,

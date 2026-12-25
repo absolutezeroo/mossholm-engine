@@ -12,20 +12,22 @@ How "Open to LAN" works for players, what to check when a guest cannot join, its
 
 Every machine that plays needs the executable and the content folder, from the same sources (a build of another protocol version is refused at Join):
 
-1. On the machine that has the sources: `cargo build --release --locked -p game`. The executable is `game.exe` in the `release` folder of the build folder (`CARGO_TARGET_DIR`, or `target` in the repository).
-2. Make a folder on the other machine and copy `game.exe` into it, with the repository's whole `content` folder beside it:
+1. On a machine that has the sources, on the same system as the other one: `cargo xtask dist`. It makes `target/releases/mossholm-<version>-<commit>-<system>.zip` (`.tar.gz` on Linux). While the licence of some textures is not settled it says which, and only makes an archive to keep to yourself, with `--private`.
+2. Extract it on the other machine:
 
    ```text
-   Mossholm\
+   mossholm-...\
      game.exe
+     game_server.exe
      content\
        mossholm\
        mossholm_survival\
+     README.txt, LICENSE and the third-party notices
    ```
 
 3. Start `game.exe` there. Nothing else is needed but Microsoft's Visual C++ runtime, which most machines already have: when Windows says that `VCRUNTIME140.dll` was not found, install the "Visual C++ Redistributable" for x64 from Microsoft's site.
 
-The game looks for `content` beside its executable first, then in the repository it was built from; `VOXEL_CONTENT_DIR` names another folder. When it finds none it stops, and says which folders it looked at in its console and in `logs\game.log` (in the player's data folder, `%APPDATA%\voxel-mmo`). The worlds, the settings and the log are in that data folder, never beside the executable. A dedicated server is carried the same way (`cargo build --release --locked -p game_server`, `game_server.exe` and `content`), but keeps its `server.ron` and its worlds in the folder it is started from.
+The game looks for `content` beside its executable first, then in the folder it is started from (a development build: in the repository it was built from); `VOXEL_CONTENT_DIR` names another folder. The title screen and the first line of the log say which version and which commit it is: give them with any defect. When it finds none it stops, and says which folders it looked at in its console and in `logs\game.log` (in the player's data folder, `%APPDATA%\mossholm`). The worlds, the settings and the log are in that data folder, never beside the executable. The dedicated server is in the same archive, but keeps its `server.ron` and its worlds in the folder it is started from.
 
 ## When a guest cannot join
 

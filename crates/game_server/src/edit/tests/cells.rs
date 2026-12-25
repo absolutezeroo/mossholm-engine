@@ -16,7 +16,7 @@ fn registry_with_two_slabs() -> BlockRegistry {
     let slab = "(color: (1, 1, 1), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, \
                 16)]))])";
     let mut files =
-        game_content::test_support::without_mining(game_content::test_support::GAME_BLOCK_FILES);
+        game_content::test_support::without_mining(&game_content::test_support::GAME_BLOCK_FILES);
     files.push(("test_oak_slab.ron".to_owned(), slab.to_owned()));
     game_content::test_support::shipped_with(&files)
         .unwrap()

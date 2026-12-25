@@ -1,11 +1,13 @@
 ---
-status: Proposed
+status: Accepted (2026-12-25)
 date: 2026-12-23
 decision-makers: absolutezeroo
 consulted: Claude Code (block components plan, step K5f)
 ---
 
 # ADR-0059: The moving parts of a block stay in its chunk's mesh, and the vertex shader puts them in place
+
+> Accepted on 2026-12-25: asked whether to accept it, the owner left the decision to the agent that day, with thorough research wherever there was a doubt. It was checked against the code first; the differences are in the amendment "As built, checked on 2026-12-25".
 
 ## Context and problem statement
 
@@ -44,7 +46,15 @@ Chosen option: **1**. Option 2 is sound for some hundreds of blocks, but costs a
 
 > Summary: for looks that move, facing worlds full of them, we leave their faces in the chunk's mesh and move them in the vertex shader from a table of poses, to have a cost by motion and not by block, accepting two storage buffers in the vertex stage and a table sent again each frame while anything plays.
 
-**Amendment (2026-12-24, asked by the owner: plants and switches drawn as Minecraft's; status Proposed):** a part need not move. A block drawn by flat sheets (a plant's, crossed from corner to corner or leaning outwards), or thinner than the sixteenth of a block a shape is written in, is `body: false` with still parts: flat boxes turned and stretched. Such a block costs four faces for two sheets, where the two thin boxes of its shape cost twelve. `shaded: false` on a part makes each of its faces as bright as one that looks up: a sheet seen from one side was darker than from another. It goes to the vertex shader in the box table's last free number, so neither the vertex nor the tables grow.
+**Amendment (2026-12-24, asked by the owner: plants and switches drawn as Minecraft's):** a part need not move. A block drawn by flat sheets (a plant's, crossed from corner to corner or leaning outwards), or thinner than the sixteenth of a block a shape is written in, is `body: false` with still parts: flat boxes turned and stretched. Such a block costs four faces for two sheets, where the two thin boxes of its shape cost twelve. `shaded: false` on a part makes each of its faces as bright as one that looks up: a sheet seen from one side was darker than from another. It goes to the vertex shader in the box table's last free number, so neither the vertex nor the tables grow.
+
+**Amendment: As built, checked on 2026-12-25.** The decision is what the code does. Said more exactly:
+
+- **Which mistakes stop a pack.** The client reads the looks before it knows any block, and refuses what is wrong whatever the blocks are: the numbers, the names, tiles on a part, an `offset` beside `moving`. What is wrong for the block itself (a condition on a property it has not, parts on a fluid, `body: false` on a block that hides its neighbours' faces) is a warning in its log, and the line is ignored, since a server's blocks may be anything (ADR 0012). The strict check (`cargo xtask content-report`, and the tests for the shipped packs) refuses both, and the two caps.
+- **`scattered` gives way.** The table has 2,048 rows for the looks. When the 16 rows of each scattered pose do not fit, the poses past them play as one; a part and what carries it always keep together.
+- **A part sets off when it is seen.** What the server changes is meshed off the frame: its time starts with the first mesh that names its slot, or after a second without one.
+- **Another type is no passage.** Only a change of state within a type eases; another block, or a cell of two blocks, is there at once.
+- **A player may turn it all off** (`animated_blocks`): each part then stays as it is held, and gets where its state holds it at once.
 
 ### Consequences
 
@@ -82,6 +92,9 @@ Chosen option: **1**. Option 2 is sound for some hundreds of blocks, but costs a
 
 ## Open points and references
 
-- Sounds and particles at a motion's moment: with their systems.
+- Sounds and particles at a motion's moment: with their systems, neither of which exists.
+- The whole pose table sent at each frame, and a pack that fills the 1,024 poses: open until `fly-bench` compares a hall of moving blocks with the same hall still.
 - Collision that follows a part (a drawbridge, a platform): another decision, in the simulation.
+  - Recommendation of 2026-12-25: never by this table, which only clients have. A collision comes from the state, at once, as built. Minecraft does as much for its doors, and moves what it touches in few cases (a shulker box that opens pushes who is before it, [Shulker Box](https://minecraft.wiki/w/Shulker_Box)).
+  - A platform is a body moved in the shared simulation and predicted: the same ADR as players carried by a push (ADR 0057).
 - What others do: Hytale's blocks have a model and a clip by state ([block animations](https://support.curseforge.com/support/solutions/articles/9000273182-block-animations), [state changing](https://support.curseforge.com/support/solutions/articles/9000273181-block-state-changing)); OptiFine moves the parts of entity models by expressions ([CEM animation](https://optifine.readthedocs.io/cem_animation.html)); Bevy's [automatic instancing](https://bevy.org/examples/shaders/automatic-instancing/) is option 2. Expressions are left out: a closed list of motions has a known cost, as ADR 0058's actions do.

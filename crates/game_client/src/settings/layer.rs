@@ -15,8 +15,8 @@ use super::packs::{MODS, ModValues, read_mods};
 use super::read::{Any, Reader, Section, doc, read_section, unwrap_option, write_section};
 use super::sections::{
     AnimationLayer, AppearanceLayer, ConnectionLayer, DebugLayer, FallLayer, FarViewLayer,
-    FlyLayer, FogLayer, FreeCameraLayer, KeysLayer, MeshingLayer, OrbitCameraLayer, RemoteLayer,
-    VideoLayer, WindowLayer,
+    FlyLayer, FogLayer, FreeCameraLayer, InterfaceLayer, KeysLayer, MeshingLayer, OrbitCameraLayer,
+    OtherPlayersLayer, RemoteLayer, VideoLayer, WindowLayer,
 };
 use super::top_level;
 use super::view::ViewDistance;
@@ -27,12 +27,14 @@ use crate::debug::free_camera::FreeCameraSettings;
 use crate::debug::remote_settings::RemoteSettings;
 use crate::input::KeyBindings;
 use crate::net::connection::ConnectionSettings;
+use crate::net::players::smoothing::OtherPlayersSettings;
 use crate::player::camera::OrbitCameraSettings;
 use crate::player::control::FlyControls;
 use crate::shading::fog::FogSettings;
 use crate::terrain::fall::FallSettings;
 use crate::terrain::far::FarViewSettings;
 use crate::terrain::meshing::MeshingSettings;
+use crate::texts::InterfaceSettings;
 use crate::video::VideoSettings;
 use crate::video::placement::WindowSettings;
 
@@ -206,8 +208,10 @@ sections! {
     meshing: MeshingLayer => MeshingSettings;
     fly: FlyLayer => FlyControls;
     orbit_camera: OrbitCameraLayer => OrbitCameraSettings;
+    other_players: OtherPlayersLayer => OtherPlayersSettings;
     animation: AnimationLayer => AnimationSettings;
     appearance: AppearanceLayer => AppearanceSettings;
+    interface: InterfaceLayer => InterfaceSettings;
     keys: KeysLayer => KeyBindings;
     video: VideoLayer => VideoSettings;
     window: WindowLayer => WindowSettings;
@@ -360,9 +364,9 @@ Precedence: code default < this file < environment variable. Read at start-up.\n
 Overrides: VOXEL_CONNECT_ADDR, VOXEL_VIEW_DISTANCE, VOXEL_CONTENT_DIR, VOXEL_CLIENT_ID;\n\
 this file's path: VOXEL_CLIENT_CONFIG (default: client.ron in the user config folder).\n\
 Optional: content_dir: \"path/to/content\" (default: the content/ folder beside the executable,\n\
-else the one of the repository this client was built from; a relative path is from the\n\
-working directory). Single player (the game executable) ignores it: it uses the content of\n\
-its integrated server.\n\
+else the one of the folder the client is started from; a development build: of the repository\n\
+it was built from; a relative path is from the working directory). Single player (the game\n\
+executable) ignores it: it uses the content of its integrated server.\n\
 Optional: mods: {\"pack_id\": {\"setting\": value}} (the settings the packs add, written once\n\
 one is changed in the options).";
 
@@ -387,6 +391,7 @@ pub fn write_file(layer: &ClientSettingsLayer) -> Result<String, ConfigErrors> {
                 &[
                     "How far around the player the world is wanted, in chunks of 32 blocks.",
                     "The server caps it with its own streaming radius.",
+                    "A far one fills the graphics card's memory (the video memory limit lowers it).",
                 ],
                 &ViewDistance::RANGE,
             ),

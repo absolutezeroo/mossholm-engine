@@ -254,7 +254,7 @@ fn the_shipped_generated_files_are_the_families_expansion() {
         GAME_APPEARANCE_FILES, GAME_BLOCK_FILES, GAME_FAMILY_FILES, GAME_PACK_ID,
     };
     let mut files = Vec::new();
-    for (name, text) in GAME_FAMILY_FILES {
+    for (name, text) in GAME_FAMILY_FILES.iter() {
         let family = parse_family(text).unwrap();
         files.extend(expand(&family, GAME_PACK_ID, &format!("families/{name}")).unwrap());
     }
@@ -262,8 +262,8 @@ fn the_shipped_generated_files_are_the_families_expansion() {
     for file in &files {
         let (folder, name) = file.path.rsplit_once('/').unwrap();
         let shipped = match folder {
-            "blocks" => GAME_BLOCK_FILES,
-            "assets/blocks" => GAME_APPEARANCE_FILES,
+            "blocks" => &GAME_BLOCK_FILES,
+            "assets/blocks" => &GAME_APPEARANCE_FILES,
             other => panic!("unexpected folder {other}"),
         };
         let text = shipped
@@ -275,10 +275,10 @@ fn the_shipped_generated_files_are_the_families_expansion() {
     }
     // And no shipped file claims to be generated without a family producing it.
     for (folder, shipped) in [
-        ("blocks", GAME_BLOCK_FILES),
-        ("assets/blocks", GAME_APPEARANCE_FILES),
+        ("blocks", &GAME_BLOCK_FILES),
+        ("assets/blocks", &GAME_APPEARANCE_FILES),
     ] {
-        for (name, text) in shipped {
+        for (name, text) in shipped.iter() {
             if text.starts_with(GENERATED_MARKER) {
                 let path = format!("{folder}/{name}");
                 assert!(files.iter().any(|f| f.path == path), "{path} is an orphan");
@@ -338,4 +338,52 @@ fn a_shape_gives_its_members_their_materials_tag() {
             .any(|e| matches!(e, FamilyError::InvalidText { .. })),
         "{errors:?}"
     );
+}
+
+/// Audit 2, COMPOSANTS-16: an add-on pack gives shapes to a block of the game it depends on. Only
+/// the pack's own blocks were taken.
+#[test]
+fn a_material_is_a_block_of_the_pack_or_of_one_it_depends_on() {
+    let pack = crate::parse_manifest(
+        r#"(id: "mods", version: "1.0.0", api_version: 1, depends: [(id: "game", version: "*")])"#,
+    )
+    .unwrap();
+    let without = |blocks: &[(&str, &str)]| {
+        materials_without_block(&family(), &pack, |pack, name| {
+            blocks.contains(&(pack, name))
+        })
+        .into_iter()
+        .map(str::to_owned)
+        .collect::<Vec<_>>()
+    };
+    assert!(without(&[("mods", "stone"), ("game", "dirt")]).is_empty());
+    // A pack it does not depend on gives nothing.
+    assert_eq!(
+        without(&[("game", "stone"), ("stranger", "dirt")]),
+        ["dirt"]
+    );
+}
+
+/// Audit 2, COMPOSANTS-16: a pack shipping its families without the files they write had none of
+/// those blocks, and nothing said so.
+#[test]
+fn a_family_whose_blocks_are_not_written_is_told() {
+    let told = |text: &str, blocks: &[(&str, &str)]| {
+        unwritten_members(text, "mods", "families/test.ron", blocks)
+    };
+    assert_eq!(
+        told(FAMILY, &[("dirt_slab.ron", ""), ("stone_slab.ron", "")]),
+        None
+    );
+    let one = told(FAMILY, &[("dirt_slab.ron", "")]).unwrap();
+    assert!(
+        one.starts_with(
+            "families/test.ron: 1 of its blocks are not written (blocks/stone_slab.ron"
+        ),
+        "{one}"
+    );
+    let none = told(FAMILY, &[]).unwrap();
+    assert!(none.contains(": 2 of its blocks"), "{none}");
+    let broken = told("(", &[]).unwrap();
+    assert!(broken.starts_with("families/test.ron:1:"), "{broken}");
 }

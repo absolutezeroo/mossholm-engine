@@ -57,14 +57,15 @@ impl Series {
     }
 }
 
-/// The load test numbers drawn per plan, with the budget a server tick is held to (ADR 0030:
-/// p99 within 16 ms at 30 Hz).
-const LOAD_METRICS: &[(&str, &str, Option<f64>)] = &[
-    ("tick_p99_us", "µs", Some(16_000.0)),
-    ("tick_p50_us", "µs", None),
-    ("send_p99_us", "µs", None),
-    ("private_mib", "MiB", None),
+/// The load test numbers drawn per plan. The first one has a budget, `tick_p99_ms`'s.
+const LOAD_METRICS: &[(&str, &str)] = &[
+    (TICK_P99, "µs"),
+    ("tick_p50_us", "µs"),
+    ("send_p99_us", "µs"),
+    ("working_set_mib", "MiB"),
+    ("packet_bytes_p99", "bytes"),
 ];
+const TICK_P99: &str = "tick_p99_us";
 
 /// Every series of one machine's history: the gate's quantities in the budgets' order, then
 /// each load test plan's metrics.
@@ -83,8 +84,12 @@ pub fn series(budgets: &Budgets, history: &History) -> Vec<Series> {
             plans.push(plan);
         }
     }
+    let tick = budgets.metric("load-test", "tick_p99_ms");
     for plan in plans {
-        for &(name, unit, budget) in LOAD_METRICS {
+        for &(name, unit) in LOAD_METRICS {
+            let budget = tick
+                .filter(|_| name == TICK_P99)
+                .map(|tick| tick.budget * 1_000.0);
             let points: Vec<Point> = history
                 .entries
                 .iter()

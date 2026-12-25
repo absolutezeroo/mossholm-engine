@@ -2,7 +2,7 @@
 
 Research date: 2026-12-22. Nothing was compiled or run. Conventions used below:
 
-- **Cited findings** carry a source. Engine sources were read directly (Quake III Arena and Source SDK 2013, `master` on that date; line numbers are of that date). lightyear was read in the local cargo registry, exact version 0.31.0: `REG` = `C:/Users/Ctuto/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f`.
+- **Cited findings** carry a source. Engine sources were read directly (Quake III Arena and Source SDK 2013, `master` on that date; line numbers are of that date). lightyear was read in the local cargo registry, exact version 0.31.0: `REG` = `~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f`.
 - **[page summary]** marks a web page read through a summarising fetch tool: the meaning is reliable, the wording may not be verbatim.
 - **Inferences** are this note's own engineering reasoning. The formulas there were worked by hand, not executed: turn each into a test.
 - Units: `U` = 4096 units per block, 30 Hz, Q16 factors, `damp(v, m)` = `v*m/65536` truncated towards zero, then set to 0 when the magnitude is below 8 (`crates/game_sim/src/physics/player.rs`).
