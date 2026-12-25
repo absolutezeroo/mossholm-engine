@@ -74,6 +74,8 @@ Each crate but `xtask` has its own `AGENTS.md` with its rules: read it before mo
 
 **File organization**: in each crate, modules are grouped by domain in subfolders (`game_sim/src/physics/`, `game_voxel/src/chunk/`…), in Rust 2018 style: `physics.rs` declares the submodules of `physics/` (never `mod.rs`, enforced by `clippy::mod_module_files`). A domain that gains a second file becomes a folder; no empty folder "for later". On the Bevy side, one plugin per file.
 
+**Comments** say what a thing does and why, and may name an ADR or an `INV-xx`; never a step of the roadmap or an audit finding (`S4c-5c`, `A42`): only the history explains those, and git keeps it. Take them out of a file you change; no mass rewrite.
+
 ## Non-negotiable invariants
 
 The details, and how each rule is checked, are in `docs/INVARIANTS.md`. The numbers below are this list's, not the `INV-xx` ids of that file: cite an invariant by its `INV-xx` id (for example "nothing blocking in the tick" is INV-09).
