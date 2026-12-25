@@ -14,7 +14,7 @@ use std::time::Duration;
 use bevy::animation::ActiveAnimation;
 use bevy::prelude::*;
 use game_sim::{
-    Blocks, BodyMotion, FluidContact, GROUND_MOMENTUM, MoveState, PlayerBody, SimPos, SimVel,
+    Blocks, Bodies, BodyMotion, BodyState, FluidContact, MoveState, Posture, SimPos, SimVel,
     VoxelWorld, fluid_contact,
 };
 
@@ -32,8 +32,8 @@ pub struct Gait {
 impl Gait {
     const fn of(body: &BodyMotion) -> Self {
         Self {
-            walk: top_speed(body.walk.accel as f64, GROUND_MOMENTUM) as f32,
-            run: top_speed(body.walk.sprint_accel as f64, GROUND_MOMENTUM) as f32,
+            walk: top_speed(body.walk.accel as f64, body.walk.momentum) as f32,
+            run: top_speed(body.walk.sprint_accel as f64, body.walk.momentum) as f32,
         }
     }
 
@@ -197,10 +197,12 @@ pub struct InFluid {
 }
 
 impl InFluid {
-    fn new(contact: &FluidContact, body: &BodyMotion) -> Self {
+    /// `lying`: held in its swimming posture, whose box is too low to tell how deep it is.
+    fn new(contact: &FluidContact, body: &BodyMotion, lying: bool) -> Self {
         Self {
-            deep: contact.height > body.swim.wade_depth,
-            swim_speed: f32::from(contact.motion.swim) / 1000.0,
+            deep: lying || contact.height > body.swim.wade_depth,
+            swim_speed: f32::from(contact.motion.swim) / 1000.0 * f32::from(body.swim.speed)
+                / 1000.0,
         }
     }
 }
@@ -288,23 +290,24 @@ pub(crate) fn animate(
     kit: Res<'_, CharacterKit>,
     settings: Res<'_, AnimationSettings>,
     mut models: Query<'_, '_, (&ChildOf, &mut Transform, &mut Animator)>,
-    bodies: Query<'_, '_, (&SimPos, &SimVel, &MoveState)>,
-    (world, blocks, body): (
+    characters: Query<'_, '_, (&SimPos, &SimVel, &MoveState, Option<&BodyState>)>,
+    (world, blocks, bodies): (
         Option<Res<'_, VoxelWorld>>,
         Option<Res<'_, Blocks>>,
-        Res<'_, PlayerBody>,
+        Res<'_, Bodies>,
     ),
     mut players: Query<'_, '_, (&mut AnimationPlayer, &mut AnimationTransitions)>,
 ) {
     let Some(nodes) = kit.anims else {
         return;
     };
-    let gait = Gait::of(&body);
     let turn = 1.0 - (-settings.turn_rate * time.delta_secs()).exp();
     for (parent, mut transform, mut animator) in &mut models {
-        let Ok((pos, &vel, &state)) = bodies.get(parent.parent()) else {
+        let Ok((pos, &vel, &state, body)) = characters.get(parent.parent()) else {
             continue;
         };
+        let lying = body.is_some_and(|body| body.posture == Posture::Swimming);
+        let body = &bodies.of(body);
         // On the ground it walks, whatever it stands in: only a body off it asks.
         let fluid = (!state.on_ground && !state.flying())
             .then(|| {
@@ -312,8 +315,8 @@ pub(crate) fn animate(
                 fluid_contact(world, &blocks.0, body.aabb(pos.0)).flatten()
             })
             .flatten()
-            .map(|contact| InFluid::new(&contact, &body));
-        let motion = Motion::from_sim(vel, state, gait, fluid);
+            .map(|contact| InFluid::new(&contact, body, lying));
+        let motion = Motion::from_sim(vel, state, Gait::of(body), fluid);
         if motion.speed > settings.face_min_speed {
             let target = Quat::from_rotation_y(facing_yaw(vel.0.x as f32, vel.0.z as f32));
             transform.rotation = transform.rotation.slerp(target, turn);
@@ -378,7 +381,7 @@ mod tests {
     fn reference_speeds_match_the_simulation() {
         assert!((WALK_SPEED - 4.31).abs() < 0.02, "{WALK_SPEED}");
         assert!((RUN_SPEED - 5.59).abs() < 0.02, "{RUN_SPEED}");
-        let tall = Gait::of(&crate::units::tall_body());
+        let tall = Gait::of(&crate::units::tall_body().of(None));
         assert!((tall.walk - 2.0 * WALK_SPEED).abs() < 0.02, "{tall:?}");
     }
 

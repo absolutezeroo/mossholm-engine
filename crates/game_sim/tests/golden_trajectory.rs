@@ -38,9 +38,13 @@ fn hash(states: &[PlayerState]) -> u64 {
                     jump_buffer_ticks,
                     prev_buttons,
                     prev_modes,
+                    // Never set by the engine's body: letting go cuts no jump of its own.
+                    jumping: _,
                 },
             // What the server grants: the simulation never writes it.
             abilities: _,
+            // The engine's body has one.
+            posture: _,
         } = *state;
         for value in [pos.x, pos.y, pos.z, vel.x, vel.y, vel.z] {
             bytes.extend(value.to_le_bytes());

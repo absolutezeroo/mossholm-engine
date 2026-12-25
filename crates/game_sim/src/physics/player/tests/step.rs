@@ -22,6 +22,7 @@ const HALF: i32 = U / 2;
 const NO_STEPS: BodyMotion = BodyMotion {
     walk: WalkMotion {
         step_height: 0,
+        step_down: 0,
         ..BodyMotion::DEFAULT.walk
     },
     ..BodyMotion::DEFAULT
@@ -114,6 +115,7 @@ fn standing_at(y: i32) -> PlayerState {
             ..MoveState::default()
         },
         abilities: MoveAbilities::default(),
+        posture: Posture::Standing,
     }
 }
 

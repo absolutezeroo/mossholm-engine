@@ -129,8 +129,14 @@ fn another_body_edits_by_its_own_measures() {
     let far_at = far.targeted();
     assert_eq!(Game::block(&game.server, far_at), Some(stone), "too far");
 
-    // The server's players are tall, and the clients do not know it: it alone refuses, then allows.
-    game.server.insert_resource(crate::units::tall_body());
+    // The server's players are tall, and the clients do not know that body: it alone refuses, then
+    // allows.
+    let tall = crate::units::tall_body();
+    let world = game.server.world_mut();
+    for mut state in world.query::<&mut game_sim::BodyState>().iter_mut(world) {
+        *state = tall.players();
+    }
+    game.server.insert_resource(tall);
     game.edit(0, on_the_head);
     assert_eq!(Game::block(&game.clients[0].0, head), Some(stone));
     settle(&mut game);

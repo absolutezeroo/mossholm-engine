@@ -11,7 +11,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_net::WorldChannel;
 use game_protocol::{PlayerId, WorldToClient};
-use game_sim::{Blocks, PlayerBody, SimPos, Tick, VoxelWorld};
+use game_sim::{Blocks, Bodies, BodyState, SimPos, Tick, VoxelWorld};
 use game_voxel::Aabb;
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, ControlledBy, MessageSender};
@@ -81,11 +81,12 @@ pub(crate) fn apply_edit_requests(
         (
             Entity,
             &SimPos,
+            Option<&BodyState>,
             Option<&ControlledBy>,
             Option<&SessionPlayer>,
         ),
     >,
-    body: Res<'_, PlayerBody>,
+    all_bodies: Res<'_, Bodies>,
     sessions: Res<'_, Sessions>,
     server_rights: Option<Res<'_, ServerRights>>,
     mut world: ResMut<'_, VoxelWorld>,
@@ -118,13 +119,13 @@ pub(crate) fn apply_edit_requests(
                     players
                         .get(entity)
                         .ok()
-                        .and_then(|(_, _, owner, _)| owner.map(|o| o.owner))
+                        .and_then(|(_, _, _, owner, _)| owner.map(|o| o.owner))
                 })?;
-                let (_, pos, _, session) = players.get(player).ok()?;
+                let (_, pos, body, _, session) = players.get(player).ok()?;
                 let (may_build, may_interact) = edit_rights(server_rights.as_deref(), rights);
                 Some(Editor {
                     feet: pos.0,
-                    body: body.0,
+                    body: all_bodies.of(body),
                     player: session?.player,
                     may_build,
                     may_interact,
@@ -133,7 +134,7 @@ pub(crate) fn apply_edit_requests(
             let bodies = bodies.get_or_insert_with(|| {
                 players
                     .iter()
-                    .map(|(_, pos, _, _)| body.aabb(pos.0))
+                    .map(|(_, pos, body, _, _)| all_bodies.of(body).aabb(pos.0))
                     .collect()
             });
             let mut ctx = EditContext {
@@ -175,6 +176,7 @@ pub(crate) fn apply_edit_requests(
 /// A player in the world: where it is, who it is, and the link that plays it.
 type Standing = (
     &'static SimPos,
+    Option<&'static BodyState>,
     &'static SessionPlayer,
     Option<&'static ControlledBy>,
 );
@@ -183,7 +185,7 @@ type Standing = (
 #[derive(SystemParam)]
 pub(crate) struct Standings<'w, 's> {
     players: Query<'w, 's, Standing>,
-    body: Res<'w, PlayerBody>,
+    bodies: Res<'w, Bodies>,
     rights: Query<'w, 's, &'static Rights>,
     server: Option<Res<'w, ServerRights>>,
 }
@@ -191,8 +193,10 @@ pub(crate) struct Standings<'w, 's> {
 impl Standings<'_, '_> {
     /// Every player's box.
     fn bodies(&self) -> Vec<Aabb> {
-        let boxes = self.players.iter().map(|(at, ..)| self.body.aabb(at.0));
-        boxes.collect()
+        let boxes = self.players.iter();
+        boxes
+            .map(|(at, body, ..)| self.bodies.of(body).aabb(at.0))
+            .collect()
     }
 
     /// The players blocks feel (ADR 0058), each with its box: those who may interact, as for a
@@ -206,8 +210,8 @@ impl Standings<'_, '_> {
         };
         self.players
             .iter()
-            .filter(|(_, _, link)| may_interact(*link))
-            .map(|(at, session, _)| (session.player, self.body.aabb(at.0)))
+            .filter(|(.., link)| may_interact(*link))
+            .map(|(at, body, session, _)| (session.player, self.bodies.of(body).aabb(at.0)))
             .collect()
     }
 }

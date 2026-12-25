@@ -1,0 +1,377 @@
+//! What a pack will say of a body (ADR 0055): the outcomes an author reads in the game, not the
+//! per-tick values `game_sim` derives from them (`BodyMotion::of`). A value left out is the
+//! engine's own, exactly. No pack file holds one yet: a field is parsed once it acts
+//! (`docs/specs/bodies.md`, step 8), and those here all act.
+//!
+//! In integers, as they will travel in the snapshot: lengths in 1/4096 of a block, speeds in
+//! thousandths of a block per second, shares in thousandths, durations in milliseconds.
+
+use game_voxel::SUB_BLOCK_UNITS;
+
+/// A body, by what it does. `Body::default()` is the engine's own.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Body {
+    /// Half of its box's width, on X and on Z.
+    pub half_width: Option<i32>,
+    pub height: Option<i32>,
+    /// Its eyes above its feet, inside its box.
+    pub eyes: Option<i32>,
+    /// How far from its eyes it edits.
+    pub reach: Option<i32>,
+    pub postures: BodyPostures,
+    pub walk: BodyWalk,
+    pub air: BodyAir,
+    pub jump: BodyJump,
+    pub fall: BodyFall,
+    pub swim: BodySwim,
+    pub climb: BodyClimb,
+    pub fly: BodyFly,
+    pub feels: BodyFeels,
+    pub can: BodyCan,
+}
+
+/// The postures it has a box for; in the others it keeps the standing one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct BodyPostures {
+    pub sneaking: Option<BodyPosture>,
+    pub swimming: Option<BodyPosture>,
+    pub flying: Option<BodyPosture>,
+}
+
+/// A posture's box and eyes: a value left out is the standing one's.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct BodyPosture {
+    pub half_width: Option<i32>,
+    pub height: Option<i32>,
+    pub eyes: Option<i32>,
+}
+
+/// On ordinary ground: a floor's surface scales it (ADR 0051).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct BodyWalk {
+    /// The speed it reaches.
+    pub speed: Option<u16>,
+    /// The share of `speed` its sprint reaches.
+    pub sprint: Option<u16>,
+    /// The share of `speed` it reaches sneaking; 0: it stands still.
+    pub sneak: Option<u16>,
+    /// How long it takes to lose half of the difference with the speed it aims for.
+    pub half_life_ms: Option<u16>,
+    /// The highest rise it steps onto; 0: none.
+    pub step_up: Option<i32>,
+    /// The deepest drop it follows on its feet instead of falling; 0: none. As `step_up`.
+    pub step_down: Option<i32>,
+    /// The share of its speeds it reaches going backward, and sideways.
+    pub backward: Option<u16>,
+    pub sideways: Option<u16>,
+    /// `half_life_ms` while it asks for no direction: how long it takes to stop.
+    pub stop_half_life_ms: Option<u16>,
+    pub edge_guard: Option<EdgeGuard>,
+}
+
+/// When a body on its feet refuses a move that would leave nothing under it within its
+/// `step_down`. A jump is not refused, nor is what is no walk (swimming, climbing); a floor or a
+/// wind carrying it over an edge is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum EdgeGuard {
+    #[default]
+    Never,
+    Sneaking,
+    Always,
+}
+
+/// Off the ground.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct BodyAir {
+    /// The share of its walk's speed it reaches by its own effort; 0: it does not steer.
+    pub speed: Option<u16>,
+    /// The share of `speed` it reaches holding its sprint, and sneaking; the whole of it when left
+    /// out.
+    pub sprint: Option<u16>,
+    pub sneak: Option<u16>,
+    pub half_life_ms: Option<u16>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct BodyJump {
+    /// How high it rises from ordinary ground; 0: it does not jump.
+    pub height: Option<i32>,
+    /// How long after leaving the ground it may still jump.
+    pub coyote_ms: Option<u16>,
+    /// How long a press is remembered while it cannot jump.
+    pub buffer_ms: Option<u16>,
+    /// How high it rises when JUMP is released at once; as `height` when left out.
+    pub min_height: Option<i32>,
+    /// The speed a sprinting jump adds, the way it goes, over its sprint on that floor.
+    pub sprint_boost: Option<u16>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct BodyFall {
+    /// In thousandths of a block per second, each second.
+    pub gravity: Option<u32>,
+    /// The share of `gravity` that pulls it on its way down: above 1, a jump rises as before and
+    /// ends sooner.
+    pub falling: Option<u16>,
+    /// The fastest it falls.
+    pub max_speed: Option<u16>,
+}
+
+/// In a fluid, whose own motion sets the speeds (ADR 0047).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct BodySwim {
+    /// The shares of the fluid's own speeds: its stroke, sprinting, rising, and what its current
+    /// carries it at.
+    pub speed: Option<u16>,
+    pub sprint: Option<u16>,
+    pub rise: Option<u16>,
+    pub current: Option<u16>,
+    /// The share of the speed it sinks at by itself; below 0, it floats up.
+    pub sink: Option<i16>,
+    /// The deepest fluid it jumps from as on dry ground.
+    pub wade_depth: Option<i32>,
+    /// How far up it looks for a way out of the fluid.
+    pub ledge_reach: Option<i32>,
+    /// The upward speed it leaves the fluid with.
+    pub ledge_kick: Option<u16>,
+}
+
+/// The shares of a block's own climbing speeds (ADR 0051).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct BodyClimb {
+    pub up: Option<u16>,
+    pub down: Option<u16>,
+    pub sideways: Option<u16>,
+    pub sneak_down: Option<u16>,
+}
+
+/// How much of what blocks do to a body it feels (ADR 0051); 0: nothing of it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct BodyFeels {
+    pub slip: Option<u16>,
+    pub bounce: Option<u16>,
+    pub drag: Option<u16>,
+    pub carries: Option<u16>,
+    pub lift: Option<u16>,
+}
+
+/// The modes it is capable of, every one when left out. What a player may do is asked too: a body
+/// that can fly gives nobody the right to.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct BodyCan {
+    pub walk: Option<bool>,
+    pub sprint: Option<bool>,
+    pub sneak: Option<bool>,
+    pub jump: Option<bool>,
+    pub climb: Option<bool>,
+    pub swim: Option<bool>,
+    pub fly: Option<bool>,
+    pub noclip: Option<bool>,
+}
+
+/// Flying at the base speed level, which the others scale (ADR 0026).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct BodyFly {
+    pub speed: Option<u16>,
+    /// The share of `speed` its sprint reaches.
+    pub sprint: Option<u16>,
+    pub vertical: Option<u16>,
+    pub half_life_ms: Option<u16>,
+}
+
+/// A value of a body outside what the engine takes, both in the units of [`Body`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug, thiserror::Error)]
+#[error("`{field}` is {value}, outside {min} to {max}")]
+pub struct BodyRangeError {
+    pub field: &'static str,
+    pub value: i64,
+    pub min: i64,
+    pub max: i64,
+}
+
+impl Body {
+    /// Every value outside its range, in the fields' order. The ranges are those of
+    /// `docs/specs/bodies.md`; widening one later breaks no pack, narrowing one does.
+    pub fn out_of_range(&self) -> Vec<BodyRangeError> {
+        let block = i64::from(SUB_BLOCK_UNITS);
+        let tenth = block / 10;
+        let length = |value: Option<i32>| value.map(i64::from);
+        let number = |value: Option<u16>| value.map(i64::from);
+        let Self {
+            half_width,
+            height,
+            eyes,
+            reach,
+            postures,
+            walk,
+            air,
+            jump,
+            fall,
+            swim,
+            climb,
+            fly,
+            feels,
+            // Nothing to be out of.
+            can: _,
+        } = *self;
+        let standing = BodyPosture {
+            half_width,
+            height,
+            eyes,
+        };
+        let boxes = [
+            (["width", "height", "eyes"], Some(standing)),
+            (
+                [
+                    "postures.sneaking.width",
+                    "postures.sneaking.height",
+                    "postures.sneaking.eyes",
+                ],
+                postures.sneaking,
+            ),
+            (
+                [
+                    "postures.swimming.width",
+                    "postures.swimming.height",
+                    "postures.swimming.eyes",
+                ],
+                postures.swimming,
+            ),
+            (
+                [
+                    "postures.flying.width",
+                    "postures.flying.height",
+                    "postures.flying.eyes",
+                ],
+                postures.flying,
+            ),
+        ];
+        let boxes = boxes.into_iter().flat_map(|(names, posture)| {
+            let [width_name, height_name, eyes_name] = names;
+            let one = posture.unwrap_or_default();
+            [
+                (width_name, length(one.half_width), tenth, 2 * block),
+                (height_name, length(one.height), 2 * tenth, 4 * block),
+                (eyes_name, length(one.eyes), 1, 4 * block),
+            ]
+        });
+        let others = [
+            ("reach", length(reach), block / 2, 8 * block),
+            ("walk.speed", number(walk.speed), 400, 12_000),
+            ("walk.sprint", number(walk.sprint), 1000, 3000),
+            ("walk.sneak", number(walk.sneak), 0, 1000),
+            ("walk.half_life_ms", number(walk.half_life_ms), 15, 1000),
+            ("walk.step_up", length(walk.step_up), 0, 2 * block),
+            ("walk.step_down", length(walk.step_down), 0, 2 * block),
+            ("walk.backward", number(walk.backward), 100, 1000),
+            ("walk.sideways", number(walk.sideways), 100, 1000),
+            (
+                "walk.stop_half_life_ms",
+                number(walk.stop_half_life_ms),
+                15,
+                1000,
+            ),
+            ("air.speed", number(air.speed), 0, 2000),
+            ("air.sprint", number(air.sprint), 0, 3000),
+            ("air.sneak", number(air.sneak), 0, 3000),
+            ("air.half_life_ms", number(air.half_life_ms), 50, 5000),
+            ("jump.height", length(jump.height), 0, 8 * block),
+            ("jump.min_height", length(jump.min_height), 0, 8 * block),
+            ("jump.coyote_ms", number(jump.coyote_ms), 0, 500),
+            ("jump.buffer_ms", number(jump.buffer_ms), 0, 500),
+            ("jump.sprint_boost", number(jump.sprint_boost), 0, 10_000),
+            ("fall.gravity", fall.gravity.map(i64::from), 2000, 100_000),
+            ("fall.falling", number(fall.falling), 500, 3000),
+            ("fall.max_speed", number(fall.max_speed), 1000, 60_000),
+            ("swim.speed", number(swim.speed), 0, 3000),
+            ("swim.sprint", number(swim.sprint), 0, 3000),
+            ("swim.rise", number(swim.rise), 0, 3000),
+            ("swim.current", number(swim.current), 0, 3000),
+            ("swim.sink", swim.sink.map(i64::from), -1000, 3000),
+            ("swim.wade_depth", length(swim.wade_depth), 0, 4 * block),
+            ("swim.ledge_reach", length(swim.ledge_reach), 0, 2 * block),
+            ("swim.ledge_kick", number(swim.ledge_kick), 0, 12_000),
+            ("climb.up", number(climb.up), 0, 3000),
+            ("climb.down", number(climb.down), 0, 3000),
+            ("climb.sideways", number(climb.sideways), 0, 3000),
+            ("climb.sneak_down", number(climb.sneak_down), 0, 3000),
+            ("feels.slip", number(feels.slip), 0, 1000),
+            ("feels.bounce", number(feels.bounce), 0, 1000),
+            ("feels.drag", number(feels.drag), 0, 1000),
+            ("feels.carries", number(feels.carries), 0, 1000),
+            ("feels.lift", number(feels.lift), 0, 1000),
+            ("fly.speed", number(fly.speed), 2500, 12_000),
+            ("fly.sprint", number(fly.sprint), 1000, 2000),
+            ("fly.vertical", number(fly.vertical), 2000, 7500),
+            ("fly.half_life_ms", number(fly.half_life_ms), 30, 2000),
+        ];
+        boxes
+            .chain(others)
+            .filter_map(|(field, value, min, max)| {
+                let value = value?;
+                (!(min..=max).contains(&value)).then_some(BodyRangeError {
+                    field,
+                    value,
+                    min,
+                    max,
+                })
+            })
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_engines_body_says_nothing_so_nothing_is_out_of_range() {
+        assert_eq!(Body::default().out_of_range(), []);
+    }
+
+    /// Each bound is taken, and the first value past it is not; every fault is told at once.
+    #[test]
+    fn a_range_holds_its_bounds_and_nothing_past_them() {
+        let with = |speed, sneak| Body {
+            walk: BodyWalk {
+                speed: Some(speed),
+                sneak: Some(sneak),
+                ..BodyWalk::default()
+            },
+            ..Body::default()
+        };
+        assert_eq!(with(400, 0).out_of_range(), []);
+        assert_eq!(with(12_000, 1000).out_of_range(), []);
+        let faults = with(399, 1001).out_of_range();
+        assert_eq!(
+            faults.iter().map(|fault| fault.field).collect::<Vec<_>>(),
+            ["walk.speed", "walk.sneak"]
+        );
+        assert_eq!(
+            faults.first().unwrap().to_string(),
+            "`walk.speed` is 399, outside 400 to 12000"
+        );
+    }
+
+    /// A length has no upper type bound of its own: a hostile one is refused, not wrapped.
+    #[test]
+    fn extreme_lengths_are_refused() {
+        for value in [i32::MIN, -1, i32::MAX] {
+            let body = Body {
+                half_width: Some(value),
+                height: Some(value),
+                eyes: Some(value),
+                reach: Some(value),
+                postures: BodyPostures {
+                    flying: Some(BodyPosture {
+                        eyes: Some(value),
+                        ..BodyPosture::default()
+                    }),
+                    ..BodyPostures::default()
+                },
+                ..Body::default()
+            };
+            assert_eq!(body.out_of_range().len(), 5, "{value}");
+        }
+    }
+}

@@ -63,7 +63,7 @@ fn joining_app(identity: &IdentityKey) -> (App, game_persistence::ManualPlayerLo
     let mut app = App::new();
     app.insert_resource(Tick(0))
         .insert_resource(JoinLimits::default())
-        .init_resource::<game_sim::PlayerBody>()
+        .init_resource::<game_sim::Bodies>()
         .insert_resource(SpawnPoint(SubBlockPos::new(0, 0, 0)))
         .insert_resource(EditLimits::default())
         .insert_resource(StreamingLimits::default())
@@ -575,6 +575,40 @@ fn a_player_saved_flying_comes_back_flying_only_if_it_may_still_fly() {
         (MoveAbilities::default(), false),
         "no mossholm.fly"
     );
+}
+
+/// ADR 0055: a player enters the world with the body players get, named in what is replicated.
+#[test]
+fn a_player_enters_with_the_players_body() {
+    let mut tall = game_sim::BodyMotion::DEFAULT;
+    tall.height *= 2;
+    for bodies in [
+        game_sim::Bodies::default(),
+        game_sim::Bodies::with_players(tall),
+    ] {
+        let (mut app, manual, _) = joining_app(&IdentityKey::dev_client(1));
+        let expected = bodies.players();
+        app.insert_resource(bodies);
+        app.update();
+        manual
+            .next()
+            .unwrap()
+            .answer(Ok(PlayerLookup::Found(StoredPlayer {
+                player: PlayerId::new(5).unwrap(),
+                session: PlayerSession::FIRST,
+                snapshot: PlayerSnapshot {
+                    pos: SubBlockPos::new(0, 0, 0),
+                    yaw: 0,
+                    flying: false,
+                    noclip: false,
+                },
+                grants: StoredGrants::default(),
+            })));
+        app.update();
+        let world = app.world_mut();
+        let states: Vec<_> = world.query::<&game_sim::BodyState>().iter(world).collect();
+        assert_eq!(states, [&expected]);
+    }
 }
 
 /// Step D5-8c (ADR 0031): a player saved noclipping comes back noclipping, without the

@@ -71,11 +71,75 @@ fn a_taller_body_needs_more_room() {
 
     for (body, expected) in [(BODY, feet(10)), (tall, feet(13))] {
         let mut app = placing_app(world.clone(), registry.clone(), feet(10));
-        app.insert_resource(PlayerBody(body));
+        app.insert_resource(Bodies::with_players(body));
         let player = marked(&mut app, feet(10), SAVED);
         app.update();
         assert_eq!(standing(&app, player), (expected, None));
     }
+}
+
+/// ADR 0055: a player that left low under a ceiling comes back low under it, not on top of it. It
+/// stands where there is room, goes up when even its low box is taken, and is not put in a gap of
+/// what was built over the spawn point.
+#[test]
+fn a_player_saved_low_under_a_ceiling_comes_back_low() {
+    use game_sim::{PostureBox, Postures};
+
+    let (registry, stone) = registry();
+    let low = BodyMotion {
+        postures: Postures {
+            sneaking: Some(PostureBox {
+                half_width: BODY.half_width,
+                height: U - 1,
+                eyes: U / 2,
+            }),
+            ..Postures::default()
+        },
+        ..BODY
+    };
+    // A gap one block high at y = 10, then two blocks of ceiling.
+    let mut gap = world(stone, 10);
+    for y in 11..13 {
+        gap.set_block(BlockPos::new(4, y, 4), stone);
+    }
+    let bodies = Bodies::with_players(low);
+    let come_back = |world: &VoxelWorld, at: SubBlockPos, mark: Placing| {
+        let mut app = placing_app(world.clone(), registry.clone(), feet(10));
+        app.insert_resource(bodies.clone());
+        let player = marked(&mut app, at, mark);
+        app.world_mut().entity_mut(player).insert(bodies.players());
+        app.update();
+        let state = *app.world().get::<BodyState>(player).unwrap();
+        assert_eq!(state.body, bodies.players().body);
+        let (at, mark) = standing(&app, player);
+        assert_eq!(mark, None);
+        (at, state.posture)
+    };
+    let spawned = Placing::at_spawn(Tick(5));
+    let (stands, sneaks) = (Posture::Standing, Posture::Sneaking);
+    assert_eq!(come_back(&gap, feet(10), SAVED), (feet(10), sneaks));
+    assert_eq!(come_back(&gap, feet(13), SAVED), (feet(13), stands));
+    assert_eq!(come_back(&gap, feet(11), SAVED), (feet(13), stands));
+    assert_eq!(come_back(&gap, feet(10), spawned), (feet(13), stands));
+    // The chunk over the ceiling not loaded: it needs none of it. Waiting for it standing, it
+    // could rise into the ceiling meanwhile.
+    let mut under = world(stone, 30);
+    under.set_block(BlockPos::new(4, 31, 4), stone);
+    under.remove_chunk(ChunkPos::new(0, 1, 0));
+    assert_eq!(come_back(&under, feet(30), SAVED), (feet(30), sneaks));
+
+    // Under the world's top, where only the low box is inside.
+    let top = feet(WORLD_MAX_Y - 1);
+    assert!(!in_world(&low, top) && any_in_world(&low, top));
+    let mut high = VoxelWorld::default();
+    high.insert_chunk(
+        ChunkPos::new(0, WORLD_MAX_Y / 32 - 1, 0),
+        ChunkStorage::default(),
+    );
+    assert_eq!(
+        place_held(&high, &registry, &low, |_| false, top, 16),
+        (sneaks, Placement::Fits)
+    );
 }
 
 #[test]
@@ -221,7 +285,7 @@ fn placing_app(world: VoxelWorld, registry: BlockRegistry, spawn: SubBlockPos) -
     let mut app = App::new();
     app.insert_resource(world)
         .insert_resource(Blocks(registry))
-        .init_resource::<PlayerBody>()
+        .init_resource::<Bodies>()
         .insert_resource(ChunkGeneration::default())
         .insert_resource(SpawnPoint(spawn))
         .insert_resource(JoinLimits::default())

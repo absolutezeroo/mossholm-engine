@@ -5,6 +5,12 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v18 — 2026-12-24
+
+- Which body a player has (ADR 0055, bodies step 5): replicated component 5 appended, `BodyState { body: BodyId(u16), posture: Posture }`, a varint and the index of `Standing`, `Sneaking`, `Swimming` or `Flying`. Set by the server, sent to everyone who sees the player, predicted by its owner. Every player has the body 0 (the engine's), standing, until packs define others.
+- A jump that letting go cuts short (ADR 0055, bodies step 7): `MoveState` ends with `jumping`, a `bool`. Only a body whose `jump.min_height` is given sets it: always `00` today.
+- Goldens: `wire_format__golden_component_bytes.snap` (each `MoveState` one byte longer, `BodyState` added) and `wire_format__golden_registration_order.snap` (one component appended), approved by the owner on 2026-12-25; the version byte in `lan_golden.rs` becomes `12`.
+
 ## v17 — 2026-12-23
 
 - Blocks that are pushed (step K22, ADR 0057): `WorldToClient` variant appended, 14 `BlocksPushed { push: BlockPush { mover: BlockPos, toward: Face, ticks: u16, out: BlockId, cells: at most MAX_PUSHED_CELLS = 65 ([i8; 3]) } }`, sent on the `World` channel before the `BlocksChanged` of the same frame that move those blocks: each cell a block left, as an offset from the mover's, the side they all went to, and what came out of the mover's own cell when it is one of them. It says how to draw the changes and nothing else: a client that ignores it holds the same world. At most 219 bytes; one cell more is refused at decode; the client bounds the time and drops a cell out of the world. Golden `world_to_client__golden_wire_format.snap` gains a line, pending the owner's review.

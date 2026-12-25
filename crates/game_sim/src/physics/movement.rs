@@ -8,7 +8,7 @@ use game_protocol::MoveInput;
 use game_voxel::SubBlockPos;
 use serde::{Deserialize, Serialize};
 
-use crate::physics::body::PlayerBody;
+use crate::physics::body::{Bodies, BodyState, Posture};
 use crate::physics::player::{MoveAbilities, MoveState, PlayerState, step_player};
 use crate::{Blocks, VoxelWorld};
 
@@ -32,7 +32,8 @@ pub struct SimVel(pub SubBlockPos);
 pub struct PlayerInput(pub MoveInput);
 
 /// Components of a simulated player standing at `feet`, at rest, with no ability (no flight:
-/// the server grants [`MoveAbilities`] by replacing the component, ADR 0026).
+/// the server grants [`MoveAbilities`] by replacing the component, ADR 0026). Without a
+/// [`BodyState`], which the server adds (`Bodies::players`), it moves as the players' body.
 pub fn player_bundle(feet: SubBlockPos) -> impl Bundle {
     (
         SimPos(feet),
@@ -46,7 +47,7 @@ pub fn player_bundle(feet: SubBlockPos) -> impl Bundle {
 
 /// Registers the movement systems in `SimSet::Movement`.
 pub(crate) fn plugin(app: &mut App) {
-    app.init_resource::<PlayerBody>().add_systems(
+    app.init_resource::<Bodies>().add_systems(
         FixedUpdate,
         (save_prev_pos, move_players)
             .chain()
@@ -61,10 +62,11 @@ fn save_prev_pos(mut players: Query<'_, '_, (&SimPos, &mut PrevSimPos)>) {
 }
 
 /// The simulated components of one player, as [`move_players`] reads them. A missing
-/// [`MoveAbilities`] means none.
+/// [`MoveAbilities`] means none, a missing [`BodyState`] the players' body, standing.
 type PlayerQueryData = (
     &'static PlayerInput,
     Option<&'static MoveAbilities>,
+    Option<&'static mut BodyState>,
     &'static mut SimPos,
     &'static mut SimVel,
     &'static mut MoveState,
@@ -75,21 +77,35 @@ type PlayerQueryData = (
 fn move_players(
     world: Res<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
-    body: Res<'_, PlayerBody>,
+    bodies: Res<'_, Bodies>,
     mut players: Query<'_, '_, PlayerQueryData>,
 ) {
-    for (input, abilities, mut pos, mut vel, mut movement) in &mut players {
+    for (input, abilities, body, mut pos, mut vel, mut movement) in &mut players {
+        let named = body.as_deref().copied();
         let mut state = PlayerState {
             pos: pos.0,
             vel: vel.0,
             movement: *movement,
             abilities: abilities.copied().unwrap_or_default(),
+            posture: named.map_or_else(Posture::default, |named| named.posture),
         };
-        step_player(&mut state, &body, input.0, &world, &blocks);
+        step_player(
+            &mut state,
+            bodies.motion(named.as_ref()),
+            input.0,
+            &world,
+            &blocks,
+        );
         // `set_if_neq`: a frozen or resting player does not trigger change detection.
         pos.set_if_neq(SimPos(state.pos));
         vel.set_if_neq(SimVel(state.vel));
         movement.set_if_neq(state.movement);
+        if let (Some(mut body), Some(named)) = (body, named) {
+            body.set_if_neq(BodyState {
+                posture: state.posture,
+                ..named
+            });
+        }
     }
 }
 
@@ -128,6 +144,7 @@ mod tests {
                 vel: world.get::<SimVel>(player).unwrap().0,
                 movement: *world.get::<MoveState>(player).unwrap(),
                 abilities: *world.get::<MoveAbilities>(player).unwrap(),
+                posture: Posture::Standing,
             });
         }
         states
@@ -244,8 +261,8 @@ mod tests {
         assert_eq!((state.pos, state.movement), (fly_pos, fly_state));
     }
 
-    /// `move_players` moves the players by the [`PlayerBody`] it is given: another one goes another
-    /// way, the pure function's.
+    /// `move_players` moves each player by the body its [`BodyState`] names: another one goes
+    /// another way, the pure function's.
     #[test]
     fn move_players_reads_the_players_body() {
         let mut body = BodyMotion::DEFAULT;
@@ -253,7 +270,7 @@ mod tests {
         body.jump.velocity /= 2;
         let feet = SubBlockPos::new(0, 0, 0);
         let mut app = sim_app();
-        app.insert_resource(PlayerBody(body));
+        app.insert_resource(Bodies::with_players(body));
         let ecs = run_ecs(app, feet, 60, scripted_input);
         assert_ne!(ecs, run_pure(feet, 60, scripted_input));
         let world = floor_world();
@@ -268,6 +285,29 @@ mod tests {
             );
             assert_eq!(state, expected, "tick {tick}");
         }
+    }
+
+    /// Two players of different bodies in one world: each moves by its own.
+    #[test]
+    fn each_player_moves_by_its_own_body() {
+        let mut fast = BodyMotion::DEFAULT;
+        fast.walk.accel *= 2;
+        let mut app = sim_app();
+        app.insert_resource(floor_world())
+            .insert_resource(Bodies::with_players(fast));
+        let walk = PlayerInput(input(0, MoveInput::FORWARD));
+        let feet = SubBlockPos::new(0, 0, 0);
+        let states = [BodyState::default(), Bodies::with_players(fast).players()];
+        let players = states.map(|state| {
+            let mut player = app.world_mut().spawn(player_bundle(feet));
+            player.insert((walk, state)).id()
+        });
+        for _ in 0..30 {
+            app.update();
+        }
+        let speed = players.map(|player| -app.world().get::<SimVel>(player).unwrap().0.z);
+        assert_eq!(speed[0], 588);
+        assert!(speed[1] > 1100, "{speed:?}");
     }
 
     /// `move_players` reads the granted maximum fly speed from [`MoveAbilities`]: the same

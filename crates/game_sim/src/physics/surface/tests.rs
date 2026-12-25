@@ -12,6 +12,7 @@ use crate::physics::player::{
     COYOTE_TICKS, JUMP_VELOCITY, MoveState, PlayerState, SNEAK_ACCEL, SPRINT_ACCEL, WALK_ACCEL,
     step_player,
 };
+use crate::physics::swim::retention;
 
 const U: i32 = SUB_BLOCK_UNITS;
 const BODY: BodyMotion = BodyMotion::DEFAULT;
@@ -180,7 +181,7 @@ fn rise(velocity: i32) -> i32 {
 #[test]
 fn ordinary_ground_gives_the_constants_of_the_player() {
     assert_eq!(momentum(MIN_SLIP), GROUND_MOMENTUM);
-    let ground = GroundMotion::on(Surface::DEFAULT);
+    let ground = GroundMotion::on(&BODY.walk, Surface::DEFAULT);
     assert_eq!(ground.momentum, GROUND_MOMENTUM);
     for accel in [WALK_ACCEL, SPRINT_ACCEL, SNEAK_ACCEL] {
         assert_eq!(ground.accel(accel), accel);
@@ -202,6 +203,82 @@ fn the_momentum_is_exact_for_every_slip() {
         assert!(cube(f64::from(q16) + 0.501) > exact, "{slip}");
         assert!(q16 >= last && q16 < Q16_ONE, "{slip}");
         last = q16;
+    }
+}
+
+/// The logarithm behind a body's own slip: `half_lives` and `kept_after` undo each other.
+#[test]
+fn half_lives_and_what_they_keep_undo_each_other() {
+    assert_eq!(half_lives(Q16_ONE), 0);
+    assert_eq!(half_lives(Q16_ONE / 2), 1 << 32);
+    assert_eq!(half_lives(1), 16 << 32);
+    for kept in (100..Q16_ONE).step_by(97) {
+        let back = kept_after((half_lives(kept) + (1 << 15)) >> 16);
+        assert!((back - kept).abs() <= 1, "{kept}: {back}");
+    }
+}
+
+/// The composition gives the engine's body what its own path gives it, on every floor, so a body
+/// a hair away from it does not jump to another movement.
+#[test]
+fn a_body_like_the_engines_slips_like_it() {
+    for slip in MIN_SLIP..=MAX_SLIP {
+        let engine = momentum(slip);
+        let composed = slipping(GROUND_MOMENTUM, engine);
+        assert!(
+            (composed - engine).abs() <= 1,
+            "{slip}: {composed}, {engine}"
+        );
+    }
+}
+
+/// A slippery floor multiplies every body's half-life by the same number, and leaves it the same
+/// share of its speed, whatever its own half-life.
+#[test]
+fn a_floor_slips_alike_for_every_body() {
+    let engine = GroundMotion::on(&BODY.walk, Surface::DEFAULT);
+    for half_life in [15, 57, 200, 1000] {
+        let walk = WalkMotion {
+            momentum: retention(half_life),
+            ..BODY.walk
+        };
+        let mut last = walk.momentum;
+        for slip in (MIN_SLIP..=MAX_SLIP).step_by(10) {
+            let surface = Surface {
+                slip,
+                ..Surface::DEFAULT
+            };
+            let own = GroundMotion::on(&walk, surface);
+            let ordinary = GroundMotion::on(&BODY.walk, surface);
+            assert!(
+                own.momentum >= last && own.momentum < Q16_ONE,
+                "{half_life} {slip}"
+            );
+            last = own.momentum;
+            let longer =
+                |momentum, on_ground| half_lives(on_ground) as f64 / half_lives(momentum) as f64;
+            let (own_longer, engine_longer) = (
+                longer(own.momentum, walk.momentum),
+                longer(ordinary.momentum, engine.momentum),
+            );
+            assert!(
+                (own_longer / engine_longer - 1.0).abs() < 0.01,
+                "{half_life} {slip}: {own_longer}, {engine_longer}"
+            );
+            // A large acceleration, so that its rounding does not hide the share.
+            let share = |motion: &GroundMotion, on_ground: i32| {
+                let speed = |accel: i32, momentum| f64::from(accel) / f64::from(Q16_ONE - momentum);
+                speed(motion.accel(1 << 20), motion.momentum) / speed(1 << 20, on_ground)
+            };
+            let (own_share, engine_share) = (
+                share(&own, walk.momentum),
+                share(&ordinary, engine.momentum),
+            );
+            assert!(
+                (own_share / engine_share - 1.0).abs() < 0.001,
+                "{half_life} {slip}: {own_share}, {engine_share}"
+            );
+        }
     }
 }
 
@@ -349,11 +426,14 @@ fn an_unknown_floor_freezes_the_walker() {
 fn no_surface_goes_faster_than_its_speed_says() {
     for slip in MIN_SLIP..=MAX_SLIP {
         for speed in (0..=MAX_SURFACE_FACTOR).step_by(250) {
-            let motion = GroundMotion::on(Surface {
-                slip,
-                speed,
-                ..Surface::DEFAULT
-            });
+            let motion = GroundMotion::on(
+                &BODY.walk,
+                Surface {
+                    slip,
+                    speed,
+                    ..Surface::DEFAULT
+                },
+            );
             let accel = i64::from(motion.accel(SPRINT_ACCEL));
             let top = accel * i64::from(Q16_ONE) / i64::from(Q16_ONE - motion.momentum);
             // 2 % for the slipperiest floors, and the rounding of a small acceleration.

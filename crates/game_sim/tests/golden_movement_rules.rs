@@ -20,8 +20,8 @@ use std::sync::LazyLock;
 use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_protocol::MoveInput;
 use game_sim::{
-    AirMotion, BodyMotion, FLY_SPEED_MAX, FallMotion, FlyMotion, JumpMotion, MoveAbilities,
-    MoveState, PlayerState, SwimMotion, VoxelWorld, WalkMotion, step_player,
+    AirMotion, BodyMotion, ClimbMotion, FLY_SPEED_MAX, FallMotion, Feels, FlyMotion, JumpMotion,
+    Modes, MoveAbilities, MoveState, PlayerState, SwimMotion, VoxelWorld, WalkMotion, step_player,
 };
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos,
@@ -770,34 +770,72 @@ fn every_value_of_a_body_moves_it() {
         // What it sees and touches, not how it moves: tested where they are read.
         eyes: _,
         reach: _,
+        // The engine's body has none: tested where one is taken (`player/tests/posture.rs`).
+        postures: _,
         walk:
             WalkMotion {
+                momentum: _,
                 accel: _,
                 sprint_accel: _,
                 sneak_accel: _,
                 sprint_speed: _,
+                stop_momentum: _,
+                backward: _,
+                sideways: _,
                 step_height: _,
+                step_down: _,
+                edge_guard: _,
             },
-        air: AirMotion {
-            momentum: _,
-            accel: _,
-        },
+        air:
+            AirMotion {
+                momentum: _,
+                accel: _,
+                sprint_accel: _,
+                sneak_accel: _,
+            },
         jump:
             JumpMotion {
                 velocity: _,
+                release: _,
                 coyote_ticks: _,
                 buffer_ticks: _,
+                sprint_boost: _,
             },
-        fall: FallMotion {
-            gravity: _,
-            max_speed: _,
-        },
+        fall:
+            FallMotion {
+                gravity: _,
+                falling: _,
+                max_speed: _,
+            },
         swim:
             SwimMotion {
+                speed: _,
+                sprint: _,
+                rise: _,
+                current: _,
+                sink: _,
                 wade_depth: _,
                 ledge_reach: _,
                 ledge_kick: _,
             },
+        climb:
+            ClimbMotion {
+                up: _,
+                down: _,
+                sideways: _,
+                // Of a speed that is 0 on the block climbed here (`player/tests/modes.rs`).
+                sneak_down: _,
+            },
+        feels:
+            Feels {
+                slip: _,
+                bounce: _,
+                drag: _,
+                carries: _,
+                lift: _,
+            },
+        // One bit each, below.
+        can: _,
         fly:
             FlyMotion {
                 momentum: _,
@@ -806,21 +844,69 @@ fn every_value_of_a_body_moves_it() {
                 vertical_accel: _,
             },
     } = BodyMotion::DEFAULT;
-    let changes: [(&str, fn(&mut BodyMotion)); 21] = [
+    let changes: [(&str, fn(&mut BodyMotion)); 53] = [
         ("half_width", |body| body.half_width /= 2),
         ("height", |body| body.height -= U),
+        ("walk.momentum", |body| body.walk.momentum -= 1000),
         ("walk.accel", |body| body.walk.accel += 20),
         ("walk.sprint_accel", |body| body.walk.sprint_accel += 20),
         ("walk.sneak_accel", |body| body.walk.sneak_accel += 20),
         ("walk.sprint_speed", |body| body.walk.sprint_speed /= 2),
+        ("walk.stop_momentum", |body| body.walk.stop_momentum -= 1000),
+        ("walk.backward", |body| body.walk.backward /= 2),
+        ("walk.sideways", |body| body.walk.sideways /= 2),
+        ("walk.step_down", |body| body.walk.step_down = 0),
+        ("walk.edge_guard", |body| {
+            body.walk.edge_guard = game_content::EdgeGuard::Always;
+        }),
         ("walk.step_height", |body| body.walk.step_height = 0),
         ("air.momentum", |body| body.air.momentum -= 1000),
         ("air.accel", |body| body.air.accel += 10),
+        ("air.sprint_accel", |body| body.air.sprint_accel += 10),
+        ("air.sneak_accel", |body| body.air.sneak_accel -= 10),
+        ("jump.sprint_boost", |body| body.jump.sprint_boost = 200),
         ("jump.velocity", |body| body.jump.velocity += 100),
+        ("jump.release", |body| body.jump.release = 0),
         ("jump.coyote_ticks", |body| body.jump.coyote_ticks += 1),
         ("jump.buffer_ticks", |body| body.jump.buffer_ticks += 1),
         ("fall.gravity", |body| body.fall.gravity += 10),
+        ("fall.falling", |body| body.fall.falling *= 2),
         ("fall.max_speed", |body| body.fall.max_speed = U / 4),
+        ("swim.speed", |body| body.swim.speed = 500),
+        ("swim.sprint", |body| body.swim.sprint = 500),
+        ("swim.rise", |body| body.swim.rise = 500),
+        ("swim.current", |body| body.swim.current = 0),
+        ("swim.sink", |body| body.swim.sink = -500),
+        ("climb.up", |body| body.climb.up = 500),
+        ("climb.down", |body| body.climb.down = 500),
+        ("climb.sideways", |body| body.climb.sideways = 500),
+        ("feels.slip", |body| body.feels.slip = 0),
+        ("feels.bounce", |body| body.feels.bounce = 0),
+        ("feels.drag", |body| body.feels.drag = 0),
+        ("feels.carries", |body| body.feels.carries = 0),
+        ("feels.lift", |body| body.feels.lift = 0),
+        ("can.walk", |body| {
+            body.can = Modes::ALL.without(Modes::WALK);
+        }),
+        ("can.sprint", |body| {
+            body.can = Modes::ALL.without(Modes::SPRINT);
+        }),
+        ("can.sneak", |body| {
+            body.can = Modes::ALL.without(Modes::SNEAK);
+        }),
+        ("can.jump", |body| {
+            body.can = Modes::ALL.without(Modes::JUMP);
+        }),
+        ("can.climb", |body| {
+            body.can = Modes::ALL.without(Modes::CLIMB);
+        }),
+        ("can.swim", |body| {
+            body.can = Modes::ALL.without(Modes::SWIM);
+        }),
+        ("can.fly", |body| body.can = Modes::ALL.without(Modes::FLY)),
+        ("can.noclip", |body| {
+            body.can = Modes::ALL.without(Modes::NOCLIP);
+        }),
         ("swim.wade_depth", |body| body.swim.wade_depth = 0),
         ("swim.ledge_reach", |body| body.swim.ledge_reach = 0),
         ("swim.ledge_kick", |body| body.swim.ledge_kick += 100),
@@ -833,13 +919,17 @@ fn every_value_of_a_body_moves_it() {
         .into_iter()
         .map(|scenario| (scenario.run(), scenario))
         .collect();
+    // Not the keys and the modes a state remembers: they may differ and move nothing.
+    let moves = |states: &[PlayerState]| -> Vec<_> {
+        states.iter().map(|state| (state.pos, state.vel)).collect()
+    };
     for (value, change) in changes {
         let mut body = BodyMotion::DEFAULT;
         change(&mut body);
         assert!(
             scenarios
                 .iter()
-                .any(|(ordinary, scenario)| scenario.run_as(&body) != *ordinary),
+                .any(|(ordinary, scenario)| moves(&scenario.run_as(&body)) != moves(ordinary)),
             "{value} moves nothing"
         );
     }

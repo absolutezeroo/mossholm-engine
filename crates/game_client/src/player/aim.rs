@@ -9,7 +9,7 @@ use game_voxel::{BlockId, BlockPos, BlockRegistry, Moved, RayCell, RayHit, Shape
 
 use crate::player::camera::{CameraTarget, OrbitCamera};
 use crate::player::correction::EasedCorrection;
-use game_sim::{Blocks, PlayerBody, VoxelWorld};
+use game_sim::{Blocks, Bodies, BodyState, VoxelWorld};
 
 use crate::coords::block_min;
 use crate::terrain::chunks;
@@ -44,14 +44,20 @@ pub fn plugin(app: &mut App) {
 fn update_target(
     world: Res<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
-    body: Res<'_, PlayerBody>,
+    bodies: Res<'_, Bodies>,
     cameras: Query<'_, '_, &Transform, With<OrbitCamera>>,
-    targets: Query<'_, '_, (&Transform, Option<&EasedCorrection>), With<CameraTarget>>,
+    targets: Query<
+        '_,
+        '_,
+        (&Transform, Option<&EasedCorrection>, Option<&BodyState>),
+        With<CameraTarget>,
+    >,
     mut targeted: ResMut<'_, TargetedBlock>,
 ) {
-    let (Ok(camera), Ok((target, correction))) = (cameras.single(), targets.single()) else {
+    let (Ok(camera), Ok((target, correction, body))) = (cameras.single(), targets.single()) else {
         return;
     };
+    let body = bodies.of(body);
     // The reach is measured from where the player is, not from where it is still drawn.
     let feet = target.translation - correction.map_or(Vec3::ZERO, EasedCorrection::offset);
     targeted.0 = aim(

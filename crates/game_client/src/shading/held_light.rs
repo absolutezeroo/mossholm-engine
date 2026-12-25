@@ -12,7 +12,7 @@
 use bevy::asset::AssetEventSystems;
 use bevy::prelude::*;
 use bevy::render::storage::ShaderBuffer;
-use game_sim::{Blocks, PlayerBody};
+use game_sim::{Blocks, Bodies, BodyState};
 use game_voxel::{Emission, MAX_LIGHT_LEVEL};
 
 use crate::player::control::{LocalPlayer, SelectedBlock, placeable_blocks};
@@ -102,8 +102,8 @@ pub fn follow_held_light(
     buffers: Option<ResMut<'_, Assets<ShaderBuffer>>>,
     blocks: Option<Res<'_, Blocks>>,
     selected: Option<Res<'_, SelectedBlock>>,
-    body: Res<'_, PlayerBody>,
-    players: Query<'_, '_, &GlobalTransform, With<LocalPlayer>>,
+    bodies: Res<'_, Bodies>,
+    players: Query<'_, '_, (&GlobalTransform, Option<&BodyState>), With<LocalPlayer>>,
 ) {
     let (Some(buffer), Some(mut buffers)) = (buffer, buffers) else {
         return;
@@ -115,7 +115,7 @@ pub fn follow_held_light(
     let eyes = players
         .single()
         .ok()
-        .map(|feet| feet.translation() + Vec3::Y * to_blocks_f32(body.eyes));
+        .map(|(feet, body)| feet.translation() + Vec3::Y * to_blocks_f32(bodies.of(body).eyes));
     let data = HeldLight::of(emission, eyes).data();
     let unchanged = buffers
         .get(&buffer.0)

@@ -7,7 +7,7 @@ use bevy::prelude::*;
 use game_persistence::{IdentityProvider, PlayerSession, StoredCapability, StoredGrants};
 use game_protocol::{MoveInput, PlayerId};
 use game_sim::{
-    Blocks, BodyMotion, FLY_SPEED_MAX, MoveAbilities, MoveState, PlayerBody, PrevSimPos, SimPos,
+    Blocks, Bodies, BodyMotion, FLY_SPEED_MAX, MoveAbilities, MoveState, PrevSimPos, SimPos,
     SimVel, Tick, VoxelWorld,
 };
 use game_voxel::{BlockPos, ChunkPos, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos};
@@ -246,7 +246,7 @@ fn rescue_app(stone_top: i32) -> App {
     app.insert_resource(server(true))
         .insert_resource(world)
         .insert_resource(Blocks(registry))
-        .init_resource::<PlayerBody>()
+        .init_resource::<Bodies>()
         .insert_resource(Tick(77))
         .insert_resource(ChunkGeneration::default())
         .insert_resource(SpawnPoint(SPAWN))
@@ -335,7 +335,7 @@ fn a_taller_body_is_lifted_higher() {
     };
     for (body, y) in [(BodyMotion::DEFAULT, 4), (tall, 7)] {
         let mut app = rescue_app(3);
-        app.insert_resource(PlayerBody(body));
+        app.insert_resource(Bodies::with_players(body));
         let mut world = app.world_mut().resource_mut::<VoxelWorld>();
         let stone = world.block(BlockPos::new(5, 0, 8)).unwrap();
         world.set_block(BlockPos::new(5, 6, 8), stone);

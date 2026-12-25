@@ -36,7 +36,7 @@ pub const fn top_speed(accel: f64, momentum: i32) -> f64 {
 /// blocks, walking and flying twice as fast. A reader that
 /// kept the ordinary player's measures would show in the tests that give it to the players.
 #[cfg(test)]
-pub fn tall_body() -> game_sim::PlayerBody {
+pub fn tall_body() -> game_sim::Bodies {
     let mut body = game_sim::BodyMotion {
         height: 3 * SUB_BLOCK_UNITS,
         eyes: 11 * SUB_BLOCK_UNITS / 4,
@@ -45,7 +45,7 @@ pub fn tall_body() -> game_sim::PlayerBody {
     };
     body.walk.accel *= 2;
     body.fly.accel *= 2;
-    game_sim::PlayerBody(body)
+    game_sim::Bodies::with_players(body)
 }
 
 #[cfg(test)]

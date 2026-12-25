@@ -12,7 +12,7 @@
 //!
 //! Those are ordinary ground's: a block's `surface` (ADR 0051) scales the ground momentum, the
 //! ground accelerations and the jump, and may send a landing body back up (`surface.rs`); the
-//! air, gravity and flight never change. All but [`VERTICAL_DRAG`] and [`GROUND_MOMENTUM`] are the
+//! air, gravity and flight never change. All but [`VERTICAL_DRAG`] are the
 //! engine's own body's ([`BodyMotion::DEFAULT`]): the step reads them from the body it moves
 //! (`body.rs`, ADR 0055).
 //!
@@ -28,18 +28,20 @@
 //! while its abilities allow both, so releasing a key never entombs it.
 
 use bevy::prelude::Component;
+use game_content::EdgeGuard;
 use game_protocol::MoveInput;
 use game_voxel::{Aabb, BlockRegistry, Carry, Drag, SubBlockPos, Surface};
 use serde::{Deserialize, Serialize};
 
 use crate::VoxelWorld;
-use crate::physics::body::BodyMotion;
+use crate::physics::body::{BodyMotion, Modes, Posture, WalkMotion};
 use crate::physics::collision::{Collide, move_aabb, overlaps_solid, step_up};
+use crate::physics::edge::kept_on_ground;
 use crate::physics::motion::{Effort, Moving, blown, motion_at};
 use crate::physics::surface::{
     GroundMotion, climbs_at, jump_velocity, per_tick, rebound, surface_at,
 };
-use crate::physics::swim::{fluid_contact, swim};
+use crate::physics::swim::{FluidContact, fluid_contact, swim};
 use crate::physics::trig::{Q16_ONE, cos_q16, sin_q16};
 
 /// Half of the player box width on X and Z: 0.6 block wide = 2457.6 units, rounded to 2458.
@@ -52,7 +54,7 @@ pub(crate) const PLAYER_EYES: i32 = 6636;
 pub(crate) const PLAYER_REACH: i32 = 5 * game_voxel::SUB_BLOCK_UNITS;
 
 /// Horizontal velocity kept per tick on the ground, Q16: `(0.6 × 0.91)^(2/3)` = 0.6680.
-pub const GROUND_MOMENTUM: i32 = 43_780;
+pub(crate) const GROUND_MOMENTUM: i32 = 43_780;
 /// Horizontal velocity kept per tick in the air, Q16: `0.91^(2/3)` = 0.9391.
 pub(crate) const AIR_MOMENTUM: i32 = 61_542;
 /// Vertical velocity kept per tick, Q16: `0.98^(2/3)` = 0.9866.
@@ -187,6 +189,18 @@ pub struct MoveAbilities {
     pub noclip: bool,
 }
 
+impl MoveAbilities {
+    /// What is left of them in `body`: flight and noclip only where it is capable of them.
+    #[must_use]
+    pub const fn within(self, body: &BodyMotion) -> Self {
+        Self {
+            fly: self.fly && body.can.has(Modes::FLY),
+            noclip: self.noclip && body.can.has(Modes::NOCLIP),
+            ..self
+        }
+    }
+}
+
 /// Movement state besides position and velocity. Everything that influences the next tick
 /// lives here (never in a `Local` or a timer), so a rollback restores it: it is replicated and
 /// predicted along with `SimPos` and `SimVel`.
@@ -206,6 +220,9 @@ pub struct MoveState {
     /// only if it was honoured ([`MoveState::noclipping`]). Drives the "stay inside" rule,
     /// and tells the client and the save whether the player noclips.
     pub prev_modes: u8,
+    /// Rising from a jump that releasing JUMP cuts short (protocol v18, ADR 0055): only for a body
+    /// whose `JumpMotion::release` is below its jump.
+    pub jumping: bool,
 }
 
 impl MoveState {
@@ -234,6 +251,8 @@ pub struct PlayerState {
     pub movement: MoveState,
     /// Read only: what the server allows (fly mode).
     pub abilities: MoveAbilities,
+    /// How it holds its body: the box it has.
+    pub posture: Posture,
 }
 
 /// The engine's own body's box, standing at `feet`.
@@ -248,11 +267,16 @@ pub(crate) struct Strokes {
     /// The wish direction, Q16.
     pub wish_x: i32,
     pub wish_z: i32,
+    /// The same, shorter backward and sideways as the body walks that way.
+    pub pace_x: i32,
+    pub pace_z: i32,
     pub jump: bool,
     /// JUMP went down this tick.
     pub jump_pressed: bool,
     pub sneak: bool,
     pub sprint: bool,
+    /// Kept in a posture it does not ask for: there is no room to leave it.
+    pub low: bool,
 }
 
 /// Advances `state`, of a player whose body is `body`, by one tick with `input`.
@@ -297,7 +321,12 @@ pub(crate) struct Strokes {
 ///   `state.abilities.noclip`, and honoured only while flying: solid blocks then stop nothing
 ///   (`Collide::BorderOnly`); a player that noclipped on the previous tick and still overlaps
 ///   a solid (or an unloaded cell) keeps flying and noclipping, whatever it holds, while its
-///   abilities allow both (never entombed by releasing a key; ADR 0031).
+///   abilities allow both (never entombed by releasing a key; ADR 0031);
+/// - the body takes the posture of what it does ([`BodyMotion::wanted`], ADR 0055) before it moves,
+///   its feet where they are: at once when the new box is inside the one it has, else only if the
+///   box is free ([`overlaps_solid`]; an unloaded cell is not). Otherwise it keeps its posture and
+///   asks again on the next tick: a sweep ignores what a box already overlaps, so growing into a
+///   wall would be a way through it. Kept low by a ceiling, it walks at the sneaking speed.
 pub fn step_player(
     state: &mut PlayerState,
     body: &BodyMotion,
@@ -305,20 +334,31 @@ pub fn step_player(
     world: &VoxelWorld,
     registry: &BlockRegistry,
 ) {
+    let whole = body;
+    let body = &whole.held(state.posture);
     let was_on_ground = state.movement.on_ground;
     let mut next = *state;
     let mut buttons = input.buttons & MoveInput::ALL_BUTTONS;
-    if !next.abilities.fly {
+    // What the server allows, and what the body is capable of.
+    let MoveAbilities {
+        fly: may_fly,
+        noclip: may_noclip,
+        ..
+    } = next.abilities.within(body);
+    if !may_fly {
         buttons &= !MoveInput::FLY;
     }
+    if !body.can.has(Modes::SPRINT) {
+        buttons &= !MoveInput::SPRINT;
+    }
     let mut modes = input.modes & MoveInput::ALL_MODES;
-    if !next.abilities.noclip {
+    if !may_noclip {
         modes &= !MoveInput::NOCLIP;
     }
     // Stay inside: leaving noclip (or flight) inside blocks would entomb the player.
     if next.movement.noclipping()
-        && next.abilities.noclip
-        && next.abilities.fly
+        && may_noclip
+        && may_fly
         && overlaps_solid(world, registry, body.aabb(next.pos))
     {
         buttons |= MoveInput::FLY;
@@ -326,6 +366,8 @@ pub fn step_player(
     }
     let held = |button: u8| buttons & button != 0;
     let flying = held(MoveInput::FLY);
+    // On its feet: flying, climbing and swimming, the same key goes down.
+    let sneaks = held(MoveInput::SNEAK) && body.can.has(Modes::SNEAK);
     // Noclip only while flying (Luanti's rule): walking through the floor would fall.
     if !flying {
         modes &= !MoveInput::NOCLIP;
@@ -348,7 +390,7 @@ pub fn step_player(
             state.vel = SubBlockPos::default();
             return;
         };
-        surface
+        body.feels.surface(surface)
     } else {
         Surface::DEFAULT
     };
@@ -360,6 +402,8 @@ pub fn step_player(
             return;
         };
         climbing
+            .filter(|_| body.can.has(Modes::CLIMB))
+            .map(|climb| body.climb.of(climb))
     };
     let moving = if flying {
         Moving::default()
@@ -368,24 +412,41 @@ pub fn step_player(
             state.vel = SubBlockPos::default();
             return;
         };
-        moving
+        body.feels.moving(moving)
     };
-    let start = body.aabb(next.pos);
     // Climbing wins over swimming, and a flier is held by no fluid.
-    let swimming = if flying || climbing.is_some() {
+    let mut swimming = if flying || climbing.is_some() {
         None
     } else {
-        let Some(contact) = fluid_contact(world, registry, start) else {
+        let Some(contact) = fluid_contact(world, registry, body.aabb(next.pos)) else {
             state.vel = SubBlockPos::default();
             return;
         };
         contact
     };
+    let swims = match &mut swimming {
+        Some(contact) if whole.postures.swimming.is_some() && whole.can.has(Modes::SWIM) => {
+            swims_in(world, registry, whole, next.pos, state, contact)
+        }
+        _ => false,
+    };
+    let wanted = whole.wanted(flying, swims, sneaks);
+    let taken = &whole.held(wanted);
+    let inside = taken.half_width <= body.half_width && taken.height <= body.height;
+    let body = if inside || !overlaps_solid(world, registry, taken.aabb(next.pos)) {
+        next.posture = wanted;
+        taken
+    } else {
+        body
+    };
+    let low = next.posture != wanted && next.posture != Posture::Standing;
+    let start = body.aabb(next.pos);
     let mut effort = Effort::default();
     if flying {
         // A jump buffered or allowed before taking off must not fire after landing.
         next.movement.jump_buffer_ticks = 0;
         next.movement.coyote_ticks = 0;
+        next.movement.jumping = false;
         let factor = fly_speed_factor(fly_speed_level(
             input.fly_speed,
             next.abilities.max_fly_speed,
@@ -404,16 +465,33 @@ pub fn step_player(
         next.vel.z = damp(next.vel.z, body.fly.momentum) + mul_q16(accel, wish_z);
         next.vel.y = damp(next.vel.y, body.fly.momentum) + vertical * vertical_accel;
     } else {
+        let WalkMotion {
+            backward, sideways, ..
+        } = body.walk;
+        let (pace_x, pace_z) = if body.can.has(Modes::WALK) {
+            pace_direction(input.yaw, buttons, backward, sideways)
+        } else {
+            (0, 0)
+        };
         let strokes = Strokes {
             wish_x,
             wish_z,
+            pace_x,
+            pace_z,
             jump: held(MoveInput::JUMP),
             jump_pressed: jump_pressed_now && !climbing.is_some_and(|climb| climb.jump),
-            sneak: held(MoveInput::SNEAK),
+            sneak: sneaks,
             sprint: held(MoveInput::SPRINT),
+            low,
         };
         effort = match &swimming {
-            Some(contact) => swim(&mut next, body, contact, surface, strokes, &moving),
+            Some(contact) => {
+                let strokes = Strokes {
+                    sneak: held(MoveInput::SNEAK),
+                    ..strokes
+                };
+                swim(&mut next, body, contact, surface, strokes, &moving)
+            }
             None => walk(&mut next, body, surface, strokes, &moving),
         };
     }
@@ -438,9 +516,13 @@ pub fn step_player(
         }
         // Leaving at the top is no jump.
         next.movement.coyote_ticks = 0;
+        next.movement.jumping = false;
         effort.vertical = true;
     }
+    let own_rise = next.vel.y;
     next.vel = blown(&moving, state.vel, next.vel, effort);
+    // A rise something else gives is not the jump's: letting go does not cut it.
+    next.movement.jumping &= next.vel.y <= own_rise;
 
     // Collision.
     let mut result = move_aabb(world, registry, start, next.vel, collide);
@@ -467,6 +549,34 @@ pub fn step_player(
         result = step;
         stepped = true;
     }
+    // The edge guard (ADR 0055): the walker's move cut where it would leave nothing under it.
+    let guarded = match body.walk.edge_guard {
+        EdgeGuard::Never => false,
+        EdgeGuard::Sneaking => sneaks || low,
+        EdgeGuard::Always => true,
+    };
+    if guarded
+        && !flying
+        && was_on_ground
+        && !jumped
+        && walking_down
+        && climbing.is_none()
+        && swimming.is_none()
+        && !stepped
+    {
+        let sideways = SubBlockPos::new(next.vel.x, 0, next.vel.z);
+        // Its floor is found with no drop allowed too: it touches it.
+        let drop = body.walk.step_down.max(1);
+        let kept = kept_on_ground(world, registry, start, sideways, drop);
+        if kept != sideways {
+            (next.vel.x, next.vel.z) = (kept.x, kept.z);
+            result = move_aabb(world, registry, start, next.vel, collide);
+            if result.frozen {
+                state.vel = SubBlockPos::default();
+                return;
+            }
+        }
+    }
     // Ground snap (the same amendment, step S2): the same walker leaving the ground follows it
     // down by at most a step instead of falling (half a block would otherwise take about six
     // ticks in the air, longer than coyote time). A cell not loaded below: no snap, the fall
@@ -478,9 +588,9 @@ pub fn step_player(
         && climbing.is_none()
         && !stepped
         && !result.hit_y
-        && step_height > 0
+        && body.walk.step_down > 0
     {
-        let reach = step_height + result.moved.y.min(0);
+        let reach = body.walk.step_down + result.moved.y.min(0);
         if reach > 0 {
             let after = start.translated(result.moved);
             let down = move_aabb(
@@ -500,6 +610,7 @@ pub fn step_player(
     // A way out of the fluid (ADR 0008 amendment of 2026-12-22): a swimmer pushing against
     // something is thrown up when it would be free, and dry, a little higher.
     let leaves_fluid = swimming.is_some()
+        && body.can.has(Modes::SWIM)
         && !stepped
         && ((wish_x != 0 && result.hit_x) || (wish_z != 0 && result.hit_z))
         && ledge_above(
@@ -527,7 +638,8 @@ pub fn step_player(
         if next.movement.on_ground && !stepped && !was_on_ground && !flying && climbing.is_none() {
             // The cells under the landing were read by the move: known.
             surface_at(world, registry, next.pos).and_then(|surface| {
-                rebound(-next.vel.y, surface, held(MoveInput::SNEAK), &body.fall)
+                let surface = body.feels.surface(surface);
+                rebound(-next.vel.y, surface, sneaks, &body.fall)
             })
         } else {
             None
@@ -573,6 +685,30 @@ fn ledge_above(
         && fluid_contact(world, registry, lifted.translated(sideways)) == Some(None)
 }
 
+/// Whether a body of `whole`, in the fluid of `contact`, takes its swimming posture: in one deeper
+/// than it wades, then for as long as it floats in it. The depth is asked of the standing box
+/// whatever the body holds, and put in `contact`: a low box sees no more fluid than its own
+/// height, and would stand up and lie down in turn.
+fn swims_in(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    whole: &BodyMotion,
+    feet: SubBlockPos,
+    state: &PlayerState,
+    contact: &mut FluidContact,
+) -> bool {
+    let swam = state.posture == Posture::Swimming;
+    match fluid_contact(world, registry, whole.aabb(feet)) {
+        // Not known up there: as it was.
+        None => swam,
+        Some(None) => false,
+        Some(Some(standing)) => {
+            contact.height = contact.height.max(standing.height);
+            standing.height > whole.swim.wade_depth || (swam && !state.movement.on_ground)
+        }
+    }
+}
+
 /// The walking velocity update of [`step_player`]: ground control on `surface` or air control,
 /// then the jump (edge, buffer, coyote time) or drag and gravity. What the body did itself:
 /// its walk's part of the velocity, and whether the jump fired.
@@ -583,7 +719,12 @@ fn walk(
     strokes: Strokes,
     moving: &Moving,
 ) -> Effort {
-    let Strokes { wish_x, wish_z, .. } = strokes;
+    let Strokes {
+        pace_x: wish_x,
+        pace_z: wish_z,
+        ..
+    } = strokes;
+    let walking = wish_x != 0 || wish_z != 0;
     let sneaking = strokes.sneak;
     let drag = moving
         .drag
@@ -599,21 +740,36 @@ fn walk(
     }
 
     // Horizontal: keep part of the velocity, then accelerate towards the wish direction.
-    let (momentum, accel) = if was_on_ground {
-        let ground = GroundMotion::on(surface);
-        let ordinary = if sneaking {
-            body.walk.sneak_accel
-        } else if strokes.sprint && drag.sprint && surface.sprint {
-            body.walk.sprint_accel
+    let slow = sneaking || strokes.low;
+    let sprints = !slow && strokes.sprint && drag.sprint && surface.sprint;
+    let paced = |walk: i32, sprint: i32, sneak: i32| {
+        if slow {
+            sneak
+        } else if sprints {
+            sprint
         } else {
-            body.walk.accel
-        };
-        (ground.momentum, ground.accel(ordinary))
+            walk
+        }
+    };
+    let (momentum, accel) = if was_on_ground {
+        let own = &body.walk;
+        let ordinary = paced(own.accel, own.sprint_accel, own.sneak_accel);
+        if walking || own.stop_momentum == own.momentum {
+            let ground = GroundMotion::on(own, surface);
+            (ground.momentum, ground.accel(ordinary))
+        } else {
+            let stopping = WalkMotion {
+                momentum: own.stop_momentum,
+                ..*own
+            };
+            (GroundMotion::on(&stopping, surface).momentum, 0)
+        }
     } else {
-        (body.air.momentum, body.air.accel)
+        let own = &body.air;
+        let accel = paced(own.accel, own.sprint_accel, own.sneak_accel);
+        (own.momentum, accel)
     };
     // A floor that carries is the frame the body walks in: its own speed is relative to it.
-    let walking = wish_x != 0 || wish_z != 0;
     let (carry_x, carry_z) = carry_of(moving, was_on_ground, walking, sneaking);
     // A drag keeps the body at once within its share of the fastest run on this floor, then
     // brings it to its share of the walk.
@@ -643,18 +799,38 @@ fn walk(
     next.vel.x = own(next.vel.x, carry_x, walk_x);
     next.vel.z = own(next.vel.z, carry_z, walk_z);
 
-    // Vertical: jump (a surface may allow none), or drag + gravity.
+    // Vertical: jump (a surface or the body may allow none), or drag + gravity.
     let jump = share_of(surface.jump, drag.jump);
-    let jumped = next.movement.jump_buffer_ticks > 0 && can_jump && jump > 0;
+    let jumped = next.movement.jump_buffer_ticks > 0 && can_jump && body.jumps(jump);
     if jumped {
-        // Never lowers a rebound (after which the player may still jump).
-        next.vel.y = jump_velocity(body, jump).max(next.vel.y);
+        // Never lowers a rebound (after which the player may still jump), nor cuts it short.
+        let upward = jump_velocity(body, jump);
+        next.movement.jumping = body.jump.release < body.jump.velocity && upward > next.vel.y;
+        next.vel.y = upward.max(next.vel.y);
         next.movement.jump_buffer_ticks = 0;
         next.movement.coyote_ticks = 0;
+        if sprints && walking && body.jump.sprint_boost > 0 {
+            let boost = share(body.jump.sprint_boost);
+            let (x, z) = boosted(
+                (next.vel.x - carry_x, next.vel.z - carry_z),
+                (wish_x, wish_z),
+                boost,
+                most + boost,
+            );
+            (next.vel.x, next.vel.z) = (x + carry_x, z + carry_z);
+        }
     } else {
         next.movement.jump_buffer_ticks = next.movement.jump_buffer_ticks.saturating_sub(1);
-        next.vel.y =
-            (damp(next.vel.y, VERTICAL_DRAG) - body.fall.gravity).max(-body.fall.max_speed);
+        let gravity = if next.vel.y > 0 {
+            body.fall.gravity
+        } else {
+            body.fall.falling
+        };
+        next.vel.y = (damp(next.vel.y, VERTICAL_DRAG) - gravity).max(-body.fall.max_speed);
+        if next.movement.jumping && !strokes.jump {
+            next.vel.y = next.vel.y.min(body.jump.release);
+        }
+        next.movement.jumping &= strokes.jump && next.vel.y > 0;
     }
     next.vel.y = next.vel.y.clamp(-per_tick(drag.fall), per_tick(drag.rise));
     Effort {
@@ -664,6 +840,28 @@ fn walk(
         vertical: jumped,
         sneaking,
     }
+}
+
+/// `velocity` pushed by `boost` the way of `wish` (Q16), as much less as `wish` is shorter than 1,
+/// and no faster than `most` that way. It is the length that is held, not the part along `wish`: a
+/// body turning between its jumps would gain at each. One already faster keeps its speed.
+fn boosted(velocity: (i32, i32), wish: (i32, i32), boost: i32, most: i32) -> (i32, i32) {
+    let length = |(x, z): (i32, i32)| {
+        let (x, z) = (i64::from(x), i64::from(z));
+        (x * x + z * z).isqrt()
+    };
+    let pushed = (
+        velocity.0 + mul_q16(boost, wish.0),
+        velocity.1 + mul_q16(boost, wish.1),
+    );
+    let limit = (i64::from(most) * length(wish) / i64::from(Q16_ONE)).max(length(velocity));
+    let reached = length(pushed);
+    if reached <= limit {
+        return pushed;
+    }
+    // Shorter than `pushed`: both fit.
+    let held = |value: i32| i32::try_from(i64::from(value) * limit / reached).unwrap_or(value);
+    (held(pushed.0), held(pushed.1))
 }
 
 /// The velocity `(x, z)` a carrying floor gives a body standing on it.
@@ -695,14 +893,24 @@ fn carries(carry: Carry, walking: bool, sneaking: bool) -> bool {
 /// Wish direction `(x, z)` in Q16 (length ≈ 1.0, or 0), from the movement buttons, turned by
 /// `yaw`. Yaw 0 faces −Z, a quarter turn faces −X (see `MoveInput::yaw`).
 fn wish_direction(yaw: u16, buttons: u8) -> (i32, i32) {
+    pace_direction(yaw, buttons, Q16_ONE, Q16_ONE)
+}
+
+/// [`wish_direction`], as long as `backward` (Q16) on its way back and `sideways` to each side.
+fn pace_direction(yaw: u16, buttons: u8, backward: i32, sideways: i32) -> (i32, i32) {
     let axis =
         |plus: u8, minus: u8| i32::from(buttons & plus != 0) - i32::from(buttons & minus != 0);
     let forward = axis(MoveInput::FORWARD, MoveInput::BACK);
     let right = axis(MoveInput::RIGHT, MoveInput::LEFT);
     let (sin, cos) = (sin_q16(yaw), cos_q16(yaw));
     // Forward vector (-sin, -cos), right vector (cos, -sin): rotation of −Z and +X around +Y.
-    let mut x = -forward * sin + right * cos;
-    let mut z = -forward * cos - right * sin;
+    let ahead = |value: i32| {
+        let share = if forward < 0 { backward } else { Q16_ONE };
+        mul_q16(forward * value, share)
+    };
+    let aside = |value: i32| mul_q16(right * value, sideways);
+    let mut x = aside(cos) - ahead(sin);
+    let mut z = -ahead(cos) - aside(sin);
     if forward != 0 && right != 0 {
         x = mul_q16(x, INV_SQRT_2);
         z = mul_q16(z, INV_SQRT_2);

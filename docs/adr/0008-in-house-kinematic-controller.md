@@ -138,7 +138,7 @@ Water step W6 (ADR 0047). A third branch of `step_player`, beside fly and walk
 ADR 0055 (Proposed), bodies steps 2 and 3. The dimensions and speeds of this ADR are no longer
 constants every caller reads: they are the values of the engine's own body
 (`game_sim::BodyMotion::DEFAULT`), which the movement functions take as a parameter and every other
-reader asks of the `PlayerBody` resource. Their values, and how the ordinary player moves, are
+reader asks of the `Bodies` resource. Their values, and how the ordinary player moves, are
 unchanged (`tests/golden_trajectory.rs`, `tests/golden_movement_rules.rs`).
 
 ## Open points and references

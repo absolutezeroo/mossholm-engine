@@ -26,16 +26,18 @@ pub use edit::{
 };
 pub use game_protocol::PlaceAim;
 pub use physics::body::{
-    AirMotion, BodyMotion, FallMotion, FlyMotion, JumpMotion, PlayerBody, SwimMotion, WalkMotion,
+    AirMotion, Bodies, BodyId, BodyMotion, BodyState, ClimbMotion, FallMotion, Feels, FlyMotion,
+    JumpMotion, Modes, Posture, PostureBox, Postures, SwimMotion, WalkMotion,
 };
 pub use physics::collision::{
     Collide, MoveResult, RISE, block_collides, collision_in, move_aabb, overlaps_solid,
     rising_cells, step_up,
 };
+pub use physics::derive::{BodyError, MAX_BODY_SWEEP};
 pub use physics::movement::{PlayerInput, PrevSimPos, SimPos, SimVel, player_bundle};
 pub use physics::player::{
-    FLY_SPEED_FACTORS, FLY_SPEED_MAX, FLY_SPEED_MIN, GROUND_MOMENTUM, MoveAbilities, MoveState,
-    PlayerState, fly_speed_factor, fly_speed_level, step_player,
+    FLY_SPEED_FACTORS, FLY_SPEED_MAX, FLY_SPEED_MIN, MoveAbilities, MoveState, PlayerState,
+    fly_speed_factor, fly_speed_level, step_player,
 };
 #[cfg(test)]
 pub(crate) use physics::player::{

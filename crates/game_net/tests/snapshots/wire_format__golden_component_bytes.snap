@@ -12,15 +12,19 @@ SimVel(SubBlockPos { x: 4096, y: 262144, z: -4096 }) -> 80 40 80 80 20 ff 3f
 SimVel(SubBlockPos { x: -1, y: -64, z: 63 }) -> 01 7f 7e
 SimVel(SubBlockPos { x: -123456789, y: 2000, z: -2049 }) -> a9 b4 de 75 a0 1f 81 20
 SimVel(SubBlockPos { x: 2147483647, y: -2147483648, z: -2147483647 }) -> fe ff ff ff 0f ff ff ff ff 0f fd ff ff ff 0f
-MoveState { on_ground: false, coyote_ticks: 0, jump_buffer_ticks: 0, prev_buttons: 0, prev_modes: 0 } -> 00 00 00 00 00
-MoveState { on_ground: true, coyote_ticks: 3, jump_buffer_ticks: 4, prev_buttons: 17, prev_modes: 0 } -> 01 03 04 11 00
-MoveState { on_ground: true, coyote_ticks: 255, jump_buffer_ticks: 255, prev_buttons: 255, prev_modes: 0 } -> 01 ff ff ff 00
-MoveState { on_ground: false, coyote_ticks: 0, jump_buffer_ticks: 0, prev_buttons: 128, prev_modes: 1 } -> 00 00 00 80 01
+MoveState { on_ground: false, coyote_ticks: 0, jump_buffer_ticks: 0, prev_buttons: 0, prev_modes: 0, jumping: false } -> 00 00 00 00 00 00
+MoveState { on_ground: true, coyote_ticks: 3, jump_buffer_ticks: 4, prev_buttons: 17, prev_modes: 0, jumping: false } -> 01 03 04 11 00 00
+MoveState { on_ground: true, coyote_ticks: 255, jump_buffer_ticks: 255, prev_buttons: 255, prev_modes: 0, jumping: true } -> 01 ff ff ff 00 01
+MoveState { on_ground: false, coyote_ticks: 0, jump_buffer_ticks: 0, prev_buttons: 128, prev_modes: 1, jumping: false } -> 00 00 00 80 01 00
 MoveAbilities { fly: false, max_fly_speed: 0, noclip: false } -> 00 00 00
 MoveAbilities { fly: true, max_fly_speed: 0, noclip: false } -> 01 00 00
 MoveAbilities { fly: true, max_fly_speed: 6, noclip: false } -> 01 06 00
 MoveAbilities { fly: false, max_fly_speed: -4, noclip: false } -> 00 fc 00
 MoveAbilities { fly: true, max_fly_speed: 6, noclip: true } -> 01 06 01
+BodyState { body: BodyId(0), posture: Standing } -> 00 00
+BodyState { body: BodyId(1), posture: Sneaking } -> 01 01
+BodyState { body: BodyId(300), posture: Swimming } -> ac 02 02
+BodyState { body: BodyId(65535), posture: Flying } -> ff ff 03 03
 MoveAction(MoveInput { yaw: 0, buttons: 0, fly_speed: 0, modes: 0 }) -> 00 00 00 00
 MoveAction(MoveInput { yaw: 128, buttons: 33, fly_speed: 0, modes: 0 }) -> 80 01 21 00 00
 MoveAction(MoveInput { yaw: 65535, buttons: 255, fly_speed: -128, modes: 0 }) -> ff ff 03 ff 80 00

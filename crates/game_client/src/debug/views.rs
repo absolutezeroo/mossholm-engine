@@ -14,7 +14,7 @@
 
 use bevy::prelude::*;
 use game_protocol::{VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN};
-use game_sim::{PlayerBody, SimPos};
+use game_sim::{Bodies, BodyState, SimPos};
 use game_voxel::{CHUNK_SIZE, ChunkPos};
 
 use super::{DebugAction, DebugSettings};
@@ -126,12 +126,12 @@ pub fn chunk_box(pos: ChunkPos) -> Transform {
 
 fn draw_collision_boxes(
     mut gizmos: Gizmos<'_, '_, CollisionBoxGizmos>,
-    body: Res<'_, PlayerBody>,
-    bodies: Query<'_, '_, &SimPos>,
+    bodies: Res<'_, Bodies>,
+    players: Query<'_, '_, (&SimPos, Option<&BodyState>)>,
     settings: Res<'_, DebugSettings>,
 ) {
-    for pos in &bodies {
-        let aabb = body.aabb(pos.0);
+    for (pos, body) in &players {
+        let aabb = bodies.of(body).aabb(pos.0);
         let (min, max) = (sub_block_to_vec3(aabb.min), sub_block_to_vec3(aabb.max));
         let transform = Transform::from_translation((min + max) / 2.0).with_scale(max - min);
         gizmos.cube(transform, settings.collision_box_color);

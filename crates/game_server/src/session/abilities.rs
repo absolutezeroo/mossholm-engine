@@ -19,8 +19,8 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_sim::{
-    Blocks, MoveAbilities, MoveState, PlayerBody, PrevSimPos, SimPos, SimVel, Tick, VoxelWorld,
-    overlaps_solid,
+    Blocks, Bodies, BodyState, MoveAbilities, MoveState, PrevSimPos, SimPos, SimVel, Tick,
+    VoxelWorld, overlaps_solid,
 };
 use game_voxel::SubBlockPos;
 use lightyear::prelude::ControlledBy;
@@ -69,13 +69,13 @@ fn needs_rescue(
 }
 
 /// What the rescue reads: the world, its blocks, which chunks will never load, the spawn
-/// point, the players' body, the rise allowed and the tick. Each optional: a server always has them; without one
+/// point, the players' bodies, the rise allowed and the tick. Each optional: a server always has them; without one
 /// (a test), the player is marked [`Placing`] and left to `place_players`.
 #[derive(SystemParam)]
 pub(crate) struct Rescue<'w> {
     world: Option<Res<'w, VoxelWorld>>,
     blocks: Option<Res<'w, Blocks>>,
-    body: Option<Res<'w, PlayerBody>>,
+    bodies: Option<Res<'w, Bodies>>,
     generation: Option<Res<'w, ChunkGeneration>>,
     spawn: Option<Res<'w, SpawnPoint>>,
     limits: Option<Res<'w, JoinLimits>>,
@@ -83,24 +83,31 @@ pub(crate) struct Rescue<'w> {
 }
 
 impl Rescue<'_> {
-    /// Whether a player at `feet` overlaps a solid or unknown cell (without the world,
+    /// What is left of `abilities` in a player of `body`.
+    fn within(&self, body: Option<&BodyState>, abilities: MoveAbilities) -> MoveAbilities {
+        self.bodies
+            .as_ref()
+            .map_or(abilities, |bodies| abilities.within(bodies.motion(body)))
+    }
+
+    /// Whether a player of `body` at `feet` overlaps a solid or unknown cell (without the world,
     /// assumed inside).
-    fn inside(&self, feet: SubBlockPos) -> bool {
-        match (&self.world, &self.blocks, &self.body) {
-            (Some(world), Some(blocks), Some(body)) => {
-                overlaps_solid(world, &blocks.0, body.aabb(feet))
+    fn inside(&self, body: Option<&BodyState>, feet: SubBlockPos) -> bool {
+        match (&self.world, &self.blocks, &self.bodies) {
+            (Some(world), Some(blocks), Some(bodies)) => {
+                overlaps_solid(world, &blocks.0, bodies.of(body).aabb(feet))
             }
             _ => true,
         }
     }
 
-    /// Where a player at `feet` goes now: placement's rule, never timed out here (an unknown
+    /// Where a player of `body` at `feet` goes now: placement's rule, never timed out here (an unknown
     /// cell waits, marked [`Placing`]).
-    fn settle(&self, feet: SubBlockPos) -> Settle {
-        let (Some(world), Some(blocks), Some(body), Some(generation), Some(limits)) = (
+    fn settle(&self, body: Option<&BodyState>, feet: SubBlockPos) -> Settle {
+        let (Some(world), Some(blocks), Some(bodies), Some(generation), Some(limits)) = (
             &self.world,
             &self.blocks,
-            &self.body,
+            &self.bodies,
             &self.generation,
             &self.limits,
         ) else {
@@ -110,7 +117,7 @@ impl Rescue<'_> {
         let placement = place(
             world,
             &blocks.0,
-            body,
+            &bodies.of(body),
             missing,
             feet,
             limits.max_rise_blocks,
@@ -129,6 +136,7 @@ type Body<'a> = (
     &'a mut SimPos,
     &'a mut PrevSimPos,
     &'a mut SimVel,
+    Option<&'a BodyState>,
     Option<&'a Placing>,
 );
 
@@ -170,8 +178,10 @@ pub(crate) fn follow_rights(
             continue;
         }
         let next = move_abilities(&server, &rights);
-        if let Some((state, mut pos, mut prev, mut vel, placing)) = body
-            && needs_rescue(state, &next, || rescue.inside(pos.0))
+        if let Some((state, mut pos, mut prev, mut vel, held, placing)) = body
+            && needs_rescue(state, &rescue.within(held, next), || {
+                rescue.inside(held, pos.0)
+            })
         {
             let player_id = session.player.get();
             // A restored noclipper's mark, if any, is an ordinary one from now on: it never keeps
@@ -180,7 +190,7 @@ pub(crate) fn follow_rights(
                 noclip: false,
                 ..*placing
             });
-            let (feet, mark) = match rescue.settle(pos.0) {
+            let (feet, mark) = match rescue.settle(held, pos.0) {
                 Settle::Stay => (pos.0, ordinary),
                 Settle::MoveTo(feet) => (feet, ordinary),
                 // Without the spawn point (a test), left to placement where it is.

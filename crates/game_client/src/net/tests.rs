@@ -6,6 +6,7 @@
 //! correct server never would (invalid chunks).
 
 mod appearance;
+mod bodies;
 mod conditions;
 mod edits;
 mod freeze;

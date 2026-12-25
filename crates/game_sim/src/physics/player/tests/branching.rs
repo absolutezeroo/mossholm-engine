@@ -81,6 +81,7 @@ fn standing_at(x: i32, y: i32) -> PlayerState {
             ..MoveState::default()
         },
         abilities: MoveAbilities::default(),
+        posture: Posture::Standing,
     }
 }
 

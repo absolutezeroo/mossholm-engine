@@ -24,6 +24,7 @@
 
 mod appearance;
 mod blocks;
+mod bodies;
 mod client_options;
 pub mod config;
 mod content_hash;
@@ -68,6 +69,10 @@ pub use blocks::{
     WorldBlocks, assign_block_ids, block_tags, build_engine_registry, choose_game, game_pack_of,
     load_engine_pack, load_engine_pack_with_sources, load_order, load_packs, pack_set,
     parse_manifests, scope, validate,
+};
+pub use bodies::{
+    Body, BodyAir, BodyCan, BodyClimb, BodyFall, BodyFeels, BodyFly, BodyJump, BodyPosture,
+    BodyPostures, BodyRangeError, BodySwim, BodyWalk, EdgeGuard,
 };
 pub use client_options::{
     ClientAction, ClientActionsDef, ClientSetting, ClientSettingsDef, MAX_ACTION_KEYS,

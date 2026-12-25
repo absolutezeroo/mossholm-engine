@@ -26,14 +26,14 @@ struct Shifts(u32);
 
 /// What lightyear had to do on client 0 to follow the server.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Corrections {
+pub(super) struct Corrections {
     shifts: u32,
-    rollbacks: u32,
+    pub(super) rollbacks: u32,
     /// Ticks simulated again, over all the rollbacks.
     rollback_ticks: u32,
 }
 
-fn corrections(game: &Game) -> Corrections {
+pub(super) fn corrections(game: &Game) -> Corrections {
     let world = game.clients[0].0.world();
     let metrics = world.resource::<PredictionMetrics>();
     Corrections {
@@ -63,7 +63,7 @@ fn assert_connected(game: &Game) {
 }
 
 /// Two clients in a running game, client 0 walking, its corrections counted.
-fn walking() -> Game {
+pub(super) fn walking() -> Game {
     let mut game = Game::new();
     game.clients[0]
         .0
@@ -79,7 +79,7 @@ fn walking() -> Game {
 }
 
 /// Steps the game and gives the least and greatest lead seen.
-fn run(game: &mut Game, steps: usize) -> (i64, i64) {
+pub(super) fn run(game: &mut Game, steps: usize) -> (i64, i64) {
     let mut range = (i64::MAX, i64::MIN);
     for _ in 0..steps {
         game.step();

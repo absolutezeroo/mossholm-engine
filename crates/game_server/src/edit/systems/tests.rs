@@ -38,7 +38,7 @@ fn blocks_feel_those_who_may_interact() {
         height: 9000,
         ..BodyMotion::DEFAULT
     };
-    world.insert_resource(PlayerBody(body));
+    world.insert_resource(Bodies::with_players(body));
     let id = |raw| PlayerId::new(raw).unwrap();
     let mut links = Vec::new();
     for (raw, rights) in [(1, Some(player)), (2, Some(visitor)), (3, None)] {

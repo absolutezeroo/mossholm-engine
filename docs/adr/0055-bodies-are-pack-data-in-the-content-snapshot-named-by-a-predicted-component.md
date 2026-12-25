@@ -90,5 +90,5 @@ Refused at load: values out of bounds, a speed so small that `damp` holds the bo
 ## Open points and references
 
 - lightyear 0.31.0 was read, not run: whether a confirmed value for the replayed tick itself is written before that tick needs a test (`docs/specs/bodies.md`, step 5).
-- How a body's own half-life combines with a slippery surface has no code yet and needs its own proof (step 4).
+- A body's own half-life on a slippery surface: the floor multiplies it by what it multiplies the engine's by, and leaves the same share of the speed (step 4, 2026-12-24). A slow body may then gain too little to leave its rest on such a floor: not refused. The engine's own body has the same fault, sneaking diagonally on the slipperiest floor a pack may write: the mend would move it, so the choice is the owner's (`docs/specs/bodies.md`, step 7).
 - Reports: `reports/Data driven bodies and movement.md`. Related: ADR 0007, 0008, 0012, 0026, 0031, 0039, 0043, 0051.

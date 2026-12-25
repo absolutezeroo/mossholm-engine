@@ -18,6 +18,8 @@
 //! for a chunk it stays where it was saved; when only the space above it waits (lifting), it
 //! may move inside loaded terrain, and the decision is taken at its current position.
 //! Placement runs in the tick that integrates a chunk, before the next simulation step.
+//! A player is saved without its posture (ADR 0055): one that only fits low where it was saved
+//! comes back low ([`place_held`]), or leaving under a low ceiling would be a way through it.
 //! A player restored noclipping (step D5-8c, ADR 0031) is marked with the noclip variant: never
 //! lifted ([`place_noclipper`]), but sent to the spawn point next to a chunk that will never
 //! load, past the timeout, or out of the world, like anyone.
@@ -28,7 +30,9 @@
 use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
-use game_sim::{Blocks, BodyMotion, PlayerBody, PrevSimPos, SimPos, SimVel, Tick, VoxelWorld};
+use game_sim::{
+    Blocks, Bodies, BodyMotion, BodyState, Posture, PrevSimPos, SimPos, SimVel, Tick, VoxelWorld,
+};
 use game_voxel::{
     Aabb, BlockId, BlockPos, BlockRegistry, ChunkPos, Face, SUB_BLOCK_UNITS, SubBlockPos,
 };
@@ -90,6 +94,14 @@ pub(crate) fn in_world(body: &BodyMotion, feet: SubBlockPos) -> bool {
     feet.block().is_in_world() && body.aabb(feet).cells().all(|cell| cell.is_in_world())
 }
 
+/// Whether the box of any posture of `whole` at `feet` is entirely inside the world.
+pub(crate) fn any_in_world(whole: &BodyMotion, feet: SubBlockPos) -> bool {
+    in_world(whole, feet)
+        || Posture::OTHERS
+            .into_iter()
+            .any(|posture| in_world(&whole.held(posture), feet))
+}
+
 /// Where `body` at `feet` may stand in `world`, lifted at most `max_rise` blocks, and never
 /// past the world's top (which bounds the search, whatever a caller passes). A cell in a chunk
 /// the server will never have (`missing`) is solid: such a chunk never ends the wait.
@@ -123,6 +135,50 @@ pub(crate) fn place(
         }
     }
     Placement::Stuck
+}
+
+/// The first posture of `whole` (a body as `Bodies::motion` gives it) that `at` finds to fit,
+/// standing first; else the first it cannot tell of yet; else standing.
+fn first_fit(whole: &BodyMotion, at: impl Fn(&BodyMotion) -> Placement) -> (Posture, Placement) {
+    let mut found = (Posture::Standing, at(whole));
+    for posture in Posture::OTHERS {
+        let body = whole.held(posture);
+        if found.1 == Placement::Fits {
+            break;
+        }
+        if body == *whole {
+            continue;
+        }
+        let placement = at(&body);
+        if placement == Placement::Fits
+            || (placement == Placement::Unknown && found.1 != Placement::Unknown)
+        {
+            found = (posture, placement);
+        }
+    }
+    found
+}
+
+/// Where `whole` at `feet` may stand, and in which posture: where it is in the first of its
+/// postures that fits ([`first_fit`]), before any lift, whose cells may still be loading; else
+/// standing, lifted ([`place`]). It takes the posture while it waits too: in a standing box over
+/// blocks it could rise into them.
+pub(crate) fn place_held(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    whole: &BodyMotion,
+    missing: impl Fn(ChunkPos) -> bool,
+    feet: SubBlockPos,
+    max_rise: u32,
+) -> (Posture, Placement) {
+    let there = first_fit(whole, |body| {
+        place(world, registry, body, &missing, feet, 0)
+    });
+    if matches!(there.1, Placement::Fits | Placement::Unknown) {
+        return there;
+    }
+    let lifted = place(world, registry, whole, missing, feet, max_rise);
+    (Posture::Standing, lifted)
 }
 
 /// Where a player restored noclipping at `feet` may stand: where it is (`Fits`, blocks
@@ -260,6 +316,7 @@ pub(crate) fn place_players(
         (
             Entity,
             &SessionPlayer,
+            Option<&mut BodyState>,
             &mut Placing,
             &mut SimPos,
             &mut PrevSimPos,
@@ -268,7 +325,7 @@ pub(crate) fn place_players(
     >,
     world: Res<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
-    body: Res<'_, PlayerBody>,
+    bodies: Res<'_, Bodies>,
     generation: Res<'_, ChunkGeneration>,
     spawn: Res<'_, SpawnPoint>,
     limits: Res<'_, JoinLimits>,
@@ -276,24 +333,25 @@ pub(crate) fn place_players(
     mut commands: Commands<'_, '_>,
 ) {
     let missing = |chunk: ChunkPos| generation.missing(chunk);
-    let decide = |mark: Placing, feet: SubBlockPos| {
-        let placement = if mark.noclip {
-            place_noclipper(&world, &body, missing, feet)
+    let decide = |body: &BodyMotion, mark: Placing, feet: SubBlockPos| {
+        let (posture, placement) = if mark.noclip {
+            first_fit(body, |body| place_noclipper(&world, body, missing, feet))
+        } else if mark.at_spawn {
+            // Onto what was built there, not into a gap of it.
+            let placement = place(&world, &blocks.0, body, missing, feet, u32::MAX);
+            (Posture::Standing, placement)
         } else {
-            let max_rise = if mark.at_spawn {
-                u32::MAX
-            } else {
-                limits.max_rise_blocks
-            };
-            place(&world, &blocks.0, &body, missing, feet, max_rise)
+            let max_rise = limits.max_rise_blocks;
+            place_held(&world, &blocks.0, body, missing, feet, max_rise)
         };
         let timed_out = tick.0.wrapping_sub(mark.since.0) >= limits.load_timeout_ticks;
-        (placement, settle(placement, timed_out))
+        (posture, placement, settle(placement, timed_out))
     };
-    for (entity, session, mut placing, mut pos, mut prev, mut vel) in &mut players {
+    for (entity, session, state, mut placing, mut pos, mut prev, mut vel) in &mut players {
         let player_id = session.player.get();
+        let body = bodies.motion(state.as_deref());
         let (mut mark, mut feet) = (*placing, pos.0);
-        let (mut placement, mut settled) = decide(mark, feet);
+        let (mut posture, mut placement, mut settled) = decide(body, mark, feet);
         if settled == Settle::ToSpawn && !mark.at_spawn {
             warn!(
                 player_id,
@@ -302,7 +360,7 @@ pub(crate) fn place_players(
                  blocks): moved to the spawn point"
             );
             (mark, feet) = (Placing::at_spawn(*tick), spawn.0);
-            (placement, settled) = decide(mark, feet);
+            (posture, placement, settled) = decide(body, mark, feet);
         }
         match settled {
             Settle::Wait | Settle::Stay => {}
@@ -320,6 +378,10 @@ pub(crate) fn place_players(
             pos.0 = feet;
             prev.0 = feet;
             vel.0 = SubBlockPos::new(0, 0, 0);
+        }
+        if let Some(mut state) = state {
+            let held = BodyState { posture, ..*state };
+            state.set_if_neq(held);
         }
         if settled == Settle::Wait {
             placing.set_if_neq(mark);

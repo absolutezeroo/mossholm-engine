@@ -11,7 +11,7 @@
 use game_voxel::{Aabb, BlockId, BlockPos, BlockRegistry, Drag, FluidMotion, SUB_BLOCK_UNITS};
 use game_voxel::{SubBlockPos, Surface};
 
-use crate::physics::body::BodyMotion;
+use crate::physics::body::{BodyMotion, Modes};
 use crate::physics::motion::{Effort, Moving};
 use crate::physics::player::{PlayerState, Strokes, carry_of, mul_q16, share_of};
 use crate::physics::surface::{jump_velocity, per_tick};
@@ -171,7 +171,8 @@ fn drop_towards(
 /// - The body goes towards its wish at the fluid's swimming speed (`sprint` while it sprints),
 ///   plus the current; JUMP rises, SNEAK sinks as much faster than the body does by itself,
 ///   both cancel; sprinting sideways keeps the depth.
-/// - Standing in a fluid at most as high as the body wades, JUMP jumps as on dry ground.
+/// - Standing in a fluid at most as high as the body wades, JUMP jumps as on dry ground, but for
+///   what only dry ground gives (ADR 0055): no sprint boost, and letting go does not cut it.
 /// - The drag and the carrying floor of the blocks it is in act on it as on a walker.
 pub(crate) fn swim(
     next: &mut PlayerState,
@@ -182,23 +183,37 @@ pub(crate) fn swim(
     moving: &Moving,
 ) -> Effort {
     let motion = &contact.motion;
+    let grounded = next.movement.on_ground;
+    let wading = grounded && contact.height <= body.swim.wade_depth;
+    // Wading it goes on its feet; deeper, a body that cannot swim is left to the fluid.
+    let mode = if wading { Modes::WALK } else { Modes::SWIM };
+    let strokes = if body.can.has(mode) {
+        strokes
+    } else {
+        Strokes {
+            wish_x: 0,
+            wish_z: 0,
+            jump: false,
+            sneak: false,
+            ..strokes
+        }
+    };
+    let own = &body.swim;
     let walking = strokes.wish_x != 0 || strokes.wish_z != 0;
     let drag = moving
         .drag
         .filter(|drag| drag.sneaking || !strokes.sneak)
         .unwrap_or(Drag::NONE);
     let sprinting = strokes.sprint && drag.sprint && walking && !strokes.sneak;
-    let grounded = next.movement.on_ground;
-    let wading = grounded && contact.height <= body.swim.wade_depth;
-
     let momentum = retention(motion.half_life_ms);
     let (speed, momentum_sideways) = if sprinting {
-        (motion.sprint, retention(motion.sprint_half_life_ms))
+        let speed = share_of(motion.sprint, own.sprint);
+        (speed, retention(motion.sprint_half_life_ms))
     } else {
-        (motion.swim, momentum)
+        (share_of(motion.swim, own.speed), momentum)
     };
     let speed = per_tick(share_of(speed, drag.speed));
-    let current = per_tick(motion.current);
+    let current = per_tick(share_of(motion.current, own.current));
     let (carry_x, carry_z) = carry_of(moving, grounded, walking, strokes.sneak);
     let aim =
         |wish: i32, flow: i32, carry: i32| mul_q16(speed, wish) + mul_q16(current, flow) + carry;
@@ -216,24 +231,28 @@ pub(crate) fn swim(
 
     // Nothing to jump from but the ground, and only in a shallow fluid.
     next.movement.coyote_ticks = 0;
+    next.movement.jumping = false;
     if !wading {
         next.movement.jump_buffer_ticks = 0;
     } else if strokes.jump_pressed {
         next.movement.jump_buffer_ticks = body.jump.buffer_ticks;
     }
     let jump = share_of(surface.jump, drag.jump);
-    let jumped = wading && next.movement.jump_buffer_ticks > 0 && jump > 0;
+    let jumped = wading && next.movement.jump_buffer_ticks > 0 && body.jumps(jump);
     if jumped {
         next.vel.y = jump_velocity(body, jump);
         next.movement.jump_buffer_ticks = 0;
     } else {
         next.movement.jump_buffer_ticks = next.movement.jump_buffer_ticks.saturating_sub(1);
-        let (rise, sink) = (per_tick(motion.rise), per_tick(motion.sink));
+        let rise = per_tick(share_of(motion.rise, own.rise));
+        // At most three times 2,731 units.
+        let sink = per_tick(motion.sink) * i32::from(own.sink) / 1000;
         let rises = strokes.jump && !wading;
         let aimed = match (rises, strokes.sneak) {
             (true, false) => rise,
             // The same effort downwards, and the weight.
-            (false, true) => -(rise + 2 * sink),
+            // One that floats up more than it can swim down stays where it is.
+            (false, true) => -(rise + 2 * sink).max(0),
             _ if sprinting => 0,
             _ => -sink,
         };
@@ -257,11 +276,15 @@ fn approach(velocity: i32, aimed: i32, momentum: i32) -> i32 {
 }
 
 /// The share of its speed a body keeps in a tick when it keeps half of it in `half_life_ms`,
-/// Q16, below 1.0: `2^(-1000 / (TICK_HZ × half_life))`, by the binary digits of the exponent, each worth
-/// a square root of the one before. Integers only.
-fn retention(half_life_ms: u16) -> i32 {
-    // The exponent in Q16: at most 1000 / 30 = 33.3 half-lives in a tick.
-    let exponent = (1000_u64 << 16) / (u64::from(TICK_HZ) * u64::from(half_life_ms.max(1)));
+/// Q16, below 1.0: `2^(-1000 / (TICK_HZ × half_life))`.
+pub(crate) fn retention(half_life_ms: u16) -> i32 {
+    // At most 1000 / 30 = 33.3 half-lives in a tick.
+    kept_after((1000_u64 << 16) / (u64::from(TICK_HZ) * u64::from(half_life_ms.max(1))))
+}
+
+/// The share kept after `exponent` half-lives (Q16, at most 40): `2^-exponent` in Q16, below 1.0.
+pub(crate) fn kept_after(exponent: u64) -> i32 {
+    // By the binary digits of the exponent, each worth a square root of the one before.
     let (whole, fraction) = (exponent >> 16, exponent & 0xffff);
     // Q32, from 1.0; `digit` goes through 2^(-1/2), 2^(-1/4)...
     let mut kept = 1_u64 << 32;

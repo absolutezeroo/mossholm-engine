@@ -133,6 +133,7 @@ fn client_and_server_simulate_the_same_from_the_snapshot() {
         vel: SubBlockPos::new(0, 0, 0),
         movement: Default::default(),
         abilities: Default::default(),
+        posture: Default::default(),
     };
     let (mut server, mut client) = (start, start);
     let (mut grounded, mut airborne) = (0, 0);

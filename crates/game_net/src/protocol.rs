@@ -7,7 +7,7 @@ use std::time::Duration;
 use game_protocol::{
     ClientIntent, FarToClient, PROTOCOL_VERSION, PreGameToClient, PreGameToServer, WorldToClient,
 };
-use game_sim::{MoveAbilities, MoveState, SimPos, SimVel};
+use game_sim::{BodyState, MoveAbilities, MoveState, SimPos, SimVel};
 use lightyear::prelude::input::native::InputPlugin;
 use lightyear::prelude::server::input::{InputValidationAppExt, authorize_controlled_targets};
 use lightyear::prelude::{
@@ -159,6 +159,11 @@ impl Plugin for ProtocolPlugin {
         .add_direction(NetworkDirection::ServerToClient);
         app.register_message::<FarToClient>()
             .add_direction(NetworkDirection::ServerToClient);
+
+        // 10. Which body a player has (protocol v18, ADR 0055): set by the server, replicated to
+        //     everyone and predicted by its owner, like the abilities. Appended last so no existing
+        //     id moves.
+        app.component::<BodyState>().replicate().predict();
 
         app.add_plugins((tick::plugin, input::plugin));
     }

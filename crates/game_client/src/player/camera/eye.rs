@@ -11,6 +11,8 @@ pub struct EyeSmoothing {
     offset: f32,
     /// The feet's height last frame, and whether the player stood on the ground then.
     last: Option<(f32, bool)>,
+    /// How high the eyes are shown above the feet: behind the body's when its posture changes.
+    height: Option<f32>,
 }
 
 impl EyeSmoothing {
@@ -21,10 +23,8 @@ impl EyeSmoothing {
     /// the ground on both frames lags: a jump, a fall or a landing is shown as it is.
     pub fn update(&mut self, feet_y: f32, grounded: bool, dt: f32, rate: f32, max: f32) -> f32 {
         if rate <= 0.0 {
-            *self = Self {
-                offset: 0.0,
-                last: Some((feet_y, grounded)),
-            };
+            self.offset = 0.0;
+            self.last = Some((feet_y, grounded));
             return 0.0;
         }
         if let Some((last_y, was_grounded)) = self.last {
@@ -42,6 +42,19 @@ impl EyeSmoothing {
         };
         self.last = Some((feet_y, grounded));
         self.offset
+    }
+
+    /// How high above the feet to show the eyes this frame, given the body's own (`eyes`, blocks),
+    /// the frame's `dt` and the same `rate` as above: a posture taken or left (ADR 0055) moves the
+    /// view, instead of throwing it. The first frame shows them where they are.
+    pub fn height(&mut self, eyes: f32, dt: f32, rate: f32) -> f32 {
+        let step = rate * dt.max(0.0);
+        let shown = match self.height {
+            Some(shown) if rate > 0.0 => shown + (eyes - shown).max(-step).min(step),
+            _ => eyes,
+        };
+        self.height = Some(shown);
+        shown
     }
 }
 
@@ -103,5 +116,17 @@ mod tests {
             let offset = eye.update(0.5 * step as f32, true, DT, RATE, MAX);
             assert!(offset >= -MAX, "{offset}");
         }
+    }
+
+    /// The view follows a posture at the rate, both ways, and never past it.
+    #[test]
+    fn the_eyes_follow_a_posture() {
+        let mut eye = EyeSmoothing::default();
+        assert_eq!(eye.height(1.5, 0.1, 2.5), 1.5, "shown at once at first");
+        assert_eq!(eye.height(1.0, 0.1, 2.5), 1.25);
+        assert_eq!(eye.height(1.0, 0.1, 2.5), 1.0);
+        assert_eq!(eye.height(1.0, 10.0, 2.5), 1.0);
+        assert_eq!(eye.height(1.5, 0.1, 2.5), 1.25);
+        assert_eq!(eye.height(1.5, 0.1, 0.0), 1.5, "no smoothing");
     }
 }

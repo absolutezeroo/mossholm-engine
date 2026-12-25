@@ -13,7 +13,8 @@ use bevy::{
     render::renderer::RenderAdapterInfo,
 };
 use game_sim::{
-    Blocks, MoveAbilities, MoveState, PlayerBody, SimPos, SimVel, Tick, VoxelWorld, fly_speed_level,
+    Blocks, Bodies, BodyState, MoveAbilities, MoveState, SimPos, SimVel, Tick, VoxelWorld,
+    fly_speed_level,
 };
 use game_voxel::{RayHit, SubBlockPos};
 use lightyear::prelude::client::Client;
@@ -176,13 +177,14 @@ pub struct StatusSource<'w, 's> {
             &'static SimVel,
             &'static MoveState,
             Option<&'static MoveAbilities>,
+            Option<&'static BodyState>,
         ),
         With<LocalPlayer>,
     >,
     cameras: Query<'w, 's, &'static OrbitCamera>,
     free_cameras: Query<'w, 's, (&'static Transform, &'static FreeCameraState)>,
-    /// Every player's body, and the fly speed level asked.
-    flight: (Res<'w, PlayerBody>, Res<'w, FlySpeed>),
+    /// The players' bodies, and the fly speed level asked.
+    flight: (Res<'w, Bodies>, Res<'w, FlySpeed>),
     targeted: Res<'w, TargetedBlock>,
     /// The block bar's slot (absent in apps without the player's controls).
     selected: Option<Res<'w, SelectedBlock>>,
@@ -214,7 +216,7 @@ impl StatusSource<'_, '_> {
             .players
             .single()
             .ok()
-            .map(|(pos, vel, movement, abilities)| {
+            .map(|(pos, vel, movement, abilities, body)| {
                 let abilities = abilities.copied().unwrap_or_default();
                 let requested = self.flight.1.level();
                 let level = fly_speed_level(requested, abilities.max_fly_speed);
@@ -229,7 +231,7 @@ impl StatusSource<'_, '_> {
                     fly_speed: level,
                     fly_speed_requested: requested,
                     max_fly_speed: abilities.max_fly_speed,
-                    fly_top_speed: fly_top_speed(&self.flight.0.fly, level),
+                    fly_top_speed: fly_top_speed(&self.flight.0.of(body).fly, level),
                 }
             });
         let free_camera = self
@@ -342,7 +344,7 @@ pub(crate) mod tests {
         ))
         .init_resource::<TargetedBlock>()
         .init_resource::<FlySpeed>()
-        .init_resource::<PlayerBody>()
+        .init_resource::<Bodies>()
         .insert_resource(Blocks(
             crate::content::load_shipped_registry().expect("shipped content loads"),
         ))

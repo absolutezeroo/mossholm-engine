@@ -16,7 +16,7 @@ use crate::appearance::{AppearanceRequest, default_appearance};
 use crate::commands::{SessionGrants, StoredRights};
 use crate::edit::EditLimiter;
 use crate::session::move_abilities;
-use crate::session::placement::{Placing, in_world};
+use crate::session::placement::{Placing, any_in_world};
 use crate::session::saves::LastSaved;
 use crate::streaming::ChunkStream;
 
@@ -266,7 +266,7 @@ impl JoinContext<'_> {
         // is checked once its chunks are in the world (`placement.rs`).
         // ponytail: S4c-8 restores the flying mode.
         let saved = stored.snapshot.pos;
-        let (feet, at_spawn) = if in_world(&self.body, saved) {
+        let (feet, at_spawn) = if any_in_world(self.bodies.motion(None), saved) {
             (saved, false)
         } else {
             warn!(
@@ -325,6 +325,7 @@ impl JoinContext<'_> {
         let entity = commands
             .spawn((
                 player_bundle(feet),
+                self.bodies.players(),
                 replicated_player(link, peer),
                 SessionPlayer { player, session },
                 LastSaved(saved),
@@ -348,7 +349,9 @@ impl JoinContext<'_> {
         // that will never load, or past the timeout), and the simulation's stay-inside rule
         // keeps it noclipping there. Otherwise it is placed like anyone (lifted out, or to the
         // spawn point).
-        let noclip = saved.noclip && saved.flying && abilities.noclip && abilities.fly;
+        // Asked of its body too: one that cannot would be left in the blocks.
+        let able = abilities.within(self.bodies.motion(None));
+        let noclip = saved.noclip && saved.flying && able.noclip && able.fly;
         commands.entity(entity).insert(if at_spawn {
             Placing::at_spawn(*self.tick)
         } else {
@@ -364,7 +367,7 @@ impl JoinContext<'_> {
         // (`game_net::held_input` prefills lightyear's input buffer: its first message would
         // otherwise reset the input to the default, and the player fell for the ticks the
         // client runs ahead); its client seeds its toggles from the replicated `MoveState`.
-        if saved.flying && abilities.fly {
+        if saved.flying && able.fly {
             let modes = if noclip { MoveInput::NOCLIP } else { 0 };
             let input = MoveInput {
                 yaw: saved.yaw,

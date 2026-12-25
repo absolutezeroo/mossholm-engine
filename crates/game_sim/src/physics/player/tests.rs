@@ -1,7 +1,10 @@
 mod borders;
 mod branching;
 mod flight;
+mod modes;
 mod noclip;
+mod posture;
+mod rules;
 mod step;
 
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkStorage, SUB_BLOCK_UNITS};
@@ -86,6 +89,7 @@ pub(crate) fn standing() -> PlayerState {
             ..MoveState::default()
         },
         abilities: MoveAbilities::default(),
+        posture: Posture::Standing,
     }
 }
 
