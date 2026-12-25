@@ -2,6 +2,7 @@
 //! registry; a world's own ids from its persisted name table (`ids.rs`, ADR 0009).
 
 mod components;
+mod idle;
 mod ids;
 mod packs;
 mod properties;
@@ -30,6 +31,7 @@ pub use components::{
     SpreadRule, Spreads, Sticks, SupportSide, Timed, TimedEnd, TimedRule, TimedSpan, TimedSpeed,
     TypeResponses, scope,
 };
+pub use idle::{IdleComponent, idle_components};
 pub use ids::{
     BlockTableError, HowResolved, Resolution, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids,
 };

@@ -72,6 +72,7 @@ pub use session::LocalWorld;
 pub use session::{LeaveSession, LeavingWork, MenuNotice, SessionReset, notify};
 pub use settings::ClientSettings;
 use terrain::chunks::PackLooks;
+pub use terrain::look_files::LookFiles;
 pub use terrain::textures::BlockTextures;
 /// Why the renderer failed, for the binary that ran the app.
 pub use video::failure::RenderFailure;
@@ -236,6 +237,7 @@ fn assemble(
     // Moved out, not cloned: once inserted, `BlockTextures` is only read for its layers
     // (`terrain::material`), then removed.
     let looks = PackLooks(std::mem::take(&mut textures.pack));
+    let look_files = std::mem::take(&mut textures.files);
     // The game computes light on its own thread (ADR 0042 amendment of 2026-12-21); headless
     // apps keep the default, inline in the frame.
     app.insert_resource(terrain::light::LightMode::Thread);
@@ -257,6 +259,7 @@ fn assemble(
     .add_plugins(character::CharacterPlugin(player_character))
     // Resolved against the server's registry by the pre-game handshake (step N8-6).
     .insert_resource(looks)
+    .insert_resource(look_files)
     .insert_resource(textures)
         .add_plugins((
             terrain::material::plugin,

@@ -1,17 +1,17 @@
 //! `cargo xtask content-report`: the content report of a content folder, off-game (owner's audit V3, D05,
 //! D11 and D12's O01): ids, preimage bytes, longest keys and texture layers against their caps,
 //! per block type and per state, with each type's file, what changed since a report written
-//! earlier, and the server's start-up checks (appearances, `worldgen.ron`, the registry
-//! snapshot; a failed one exits non-zero). The report is built by
-//! `game_content`'s `content_report` example (this crate is std only, it cannot load a pack):
-//! this runs it with `cargo run`, paths made absolute first since cargo runs it from the
+//! earlier, the server's start-up checks (appearances, `worldgen.ron`, the registry snapshot; a
+//! failed one exits non-zero) and warnings (components that do nothing on their block). The report
+//! is built by `game_content`'s `content_report` example (this crate is std only, it cannot load a
+//! pack): this runs it with `cargo run`, paths made absolute first since cargo runs it from the
 //! repository root.
 
 use std::path::{Path, PathBuf};
 
 use crate::{Result, cargo};
 
-pub const USAGE: &str = "content-report [--content DIR] [--out FILE] [--against FILE]\n  the content report of a content folder, every pack in it (default content/): ids, preimage bytes, longest keys,\n  texture layers, per block type and state, and the server's start-up checks (appearances,\n  worldgen.ron, player character, snapshot); --out writes it as RON (only when every check passes), --against\n  lists what changed since such a file, risks marked";
+pub const USAGE: &str = "content-report [--content DIR] [--out FILE] [--against FILE]\n  the content report of a content folder, every pack in it (default content/): ids, preimage bytes, longest keys,\n  texture layers, per block type and state, and the server's start-up checks (appearances,\n  worldgen.ron, player character, snapshot), then warnings (components that do\n  nothing on their block); --out writes it as RON (only when every check passes), --against\n  lists what changed since such a file, risks marked";
 
 pub fn run(args: &[String]) -> Result<()> {
     let cwd = std::env::current_dir().map_err(|e| format!("current folder: {e}"))?;

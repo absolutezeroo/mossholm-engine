@@ -45,16 +45,16 @@ pub use appearance::{
     AnimatedStates, AppearanceEntry, BlockAnimation, BlockGlow, Connect, ConnectWith, DrawnStates,
     Extra, FaceName, GlowTexture, GlowingStates, MAX_LAYER_NUMBERS, MAX_TEXTURE_LAYERS, MovingPart,
     PackAppearances, PackLooks, PartAxis, PartBox, PartCurve, PartEase, PartKey, PartMotion,
-    PartMove, PartPose, PartRender, Replay, ResolvedAppearances, Textures, TiledTexture, Tint,
-    TolerantAppearances, load_appearances, load_engine_appearances, parse_appearances,
-    parse_engine_appearances,
+    PartMove, PartPose, PartRender, RegistryOf, Replay, ResolvedAppearances, Textures,
+    TiledTexture, Tint, TolerantAppearances, appearance_mistakes, load_appearances,
+    load_engine_appearances, parse_appearances, parse_engine_appearances,
 };
 pub use blocks::{
     BadLanding, BlockEntry, BlockTableError, BlockTag, CollapseOwns, CollapseRule, Component,
     Condition, EXTENDED, FallRule, Family, Flooding, FluidContact, FluidMotionSpec, FluidOutcome,
     FluidOutcomes, FluidReaction, FluidRenewal, FluidRule, FluidSide, FluidSourceState,
-    FluidSpread, FluidSpreadRule, FluidTurns, HowResolved, InFluid, LoadedPack, LoadedPacks,
-    LocalFace, MAX_COLLAPSE_CELLS, MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_COVERS,
+    FluidSpread, FluidSpreadRule, FluidTurns, HowResolved, IdleComponent, InFluid, LoadedPack,
+    LoadedPacks, LocalFace, MAX_COLLAPSE_CELLS, MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_COVERS,
     MAX_FALL_DELAY_MS, MAX_FALL_DISTANCE, MAX_FALL_SPAN, MAX_FLUID_DELAY_MS, MAX_NEAR,
     MAX_NEAR_CELLS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS, MAX_PUSH_REACH,
     MAX_PUSH_STRENGTH, MAX_RESPONSE_ACTIONS, MAX_RESPONSE_NAMES, MAX_RESPONSE_TEST_DEPTH,
@@ -66,8 +66,8 @@ pub use blocks::{
     ScriptParam, ShapeSpec, SpreadReach, SpreadRule, Spreads, Sticks, SupportSide, SupportSpec,
     Timed, TimedEnd, TimedRule, TimedSpan, TimedSpeed, TypeResponses, UNKNOWN_BLOCK_COLOR,
     WorldBlocks, assign_block_ids, block_tags, build_engine_registry, choose_game, game_pack_of,
-    load_engine_pack, load_engine_pack_with_sources, load_order, load_packs, pack_set,
-    packs_left_out, parse_manifests, scope, validate,
+    idle_components, load_engine_pack, load_engine_pack_with_sources, load_order, load_packs,
+    pack_set, packs_left_out, parse_manifests, scope, validate,
 };
 pub use client_options::{
     ClientAction, ClientActionsDef, ClientSetting, ClientSettingsDef, MAX_ACTION_KEYS,
