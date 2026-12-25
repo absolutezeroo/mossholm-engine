@@ -91,6 +91,8 @@ pub struct BlockUpdates {
     pub timed: super::TimedUpdates,
     /// The cells that the blocks around them take (ADR 0060): budgets of their own.
     pub spreads: super::SpreadUpdates,
+    /// The carriers of signals to look at (ADR 0075): a budget of its own.
+    pub signals: super::SignalUpdates,
 }
 
 /// Where a cell waits to be judged, so under whose budget.

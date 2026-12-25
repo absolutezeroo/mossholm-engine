@@ -299,13 +299,15 @@ pub(super) fn problem(component: &Component) -> Option<String> {
         | Component::Responds { .. }
         | Component::Timed { .. }
         | Component::Spreads { .. }
+        | Component::Signal { .. }
         | Component::Script { .. } => None,
         Component::Connected {
             post,
             arm,
             straight_post,
+            collides,
             ..
-        } => connected_variants(post, arm, *straight_post).err(),
+        } => connected_variants(post, arm, *straight_post, *collides).err(),
         Component::Tapered { base, middle, tip } => tapered_parts(base, middle, tip).err(),
         // The needed area, checked as a `support` face's.
         Component::RequiresSupport { side, area, .. } => match area {
@@ -419,13 +421,14 @@ pub(super) fn compile(
                 post,
                 arm,
                 straight_post,
+                collides,
                 ..
-            } => Some((placed, post, arm, *straight_post)),
+            } => Some((placed, post, arm, [*straight_post, *collides])),
             _ => None,
         });
     let variants = match connected {
-        Some((placed, post, arm, straight_post)) => Some(
-            connected_variants(post, arm, straight_post).map_err(|message| {
+        Some((placed, post, arm, [straight_post, collides])) => Some(
+            connected_variants(post, arm, straight_post, collides).map_err(|message| {
                 vec![ContentError::Component {
                     file: block.file.clone(),
                     line: placed.line,

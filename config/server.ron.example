@@ -322,6 +322,15 @@
     // memory. One past it stays as it is until something changes near it or its chunk
     // loads again. Range: 1 to 32768 (code ceiling).
     max_spreads_per_chunk: 4096,
+    // Blocks looked at per tick, in all, to work out how strong the signals that
+    // changed are, in the chunks some player holds; one that changes counts for
+    // several. Past it the others wait for the next ticks. Range: 1 to 65536 (code
+    // ceiling).
+    signal_cells_per_tick: 8192,
+    // How many blocks that carry a signal one change of it may have looked at, which
+    // are those within twice as many steps as it goes, however far its wires do. Past
+    // it the signal stays as it was there. Range: 1 to 16384 (code ceiling).
+    signal_network_max_cells: 4096,
     // Server ticks (30 per second) a chunk's journal may grow, from its first edit
     // after its last checkpoint, before the scheduler saves the chunk whole.
     // Range: 1 to 108000 (code ceiling).

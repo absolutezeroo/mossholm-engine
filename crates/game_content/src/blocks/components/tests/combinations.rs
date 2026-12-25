@@ -168,6 +168,7 @@ fn one_of_each() -> Vec<Component> {
             arm: Vec::new(),
             full_faces: true,
             straight_post: true,
+            collides: true,
         },
         Component::Tapered {
             base: Vec::new(),
@@ -320,6 +321,11 @@ fn one_of_each() -> Vec<Component> {
             target_needs: Vec::new(),
             keeps: None,
         },
+        Component::Signal {
+            gives: Vec::new(),
+            carries: None,
+            reads: None,
+        },
         Component::Script {
             id: "a:b".to_owned(),
             params: ScriptParam::Bool(true),
@@ -363,7 +369,8 @@ fn one_of_each() -> Vec<Component> {
         Component::Responds { .. } => 34,
         Component::Timed { .. } => 35,
         Component::Spreads { .. } => 36,
-        Component::Script { .. } => 37,
+        Component::Signal { .. } => 37,
+        Component::Script { .. } => 38,
     };
     let orders: Vec<usize> = samples.iter().map(order).collect();
     assert_eq!(orders, (0..samples.len()).collect::<Vec<_>>());

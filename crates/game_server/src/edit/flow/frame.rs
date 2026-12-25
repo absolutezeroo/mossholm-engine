@@ -421,7 +421,9 @@ impl FrameEdits {
             })
         };
         let mut around: BTreeSet<BlockPos> = BTreeSet::new();
+        // How strong a signal is changes nothing a fluid sees: its block and its shape stay.
         let records = self.records.iter().enumerate();
+        let records = records.filter(|(i, _)| !self.signalled.records.contains(i));
         let changed = records.map(|(i, record)| (record.pos, self.flow_records.contains(&i)));
         // Those time changed before their chunk came: no record says them.
         for (pos, flowed) in changed.chain(arrived.iter().map(|&pos| (pos, false))) {

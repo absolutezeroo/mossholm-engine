@@ -48,6 +48,7 @@ mod parse;
 mod pushes;
 mod responds;
 mod rules;
+mod signal;
 mod spreads;
 mod surface;
 mod timed;
@@ -105,6 +106,10 @@ pub use responds::{
 };
 pub(super) use responds::{
     TagValues, name_problems as responds_name_problems, tags_of as responds_tags_of,
+};
+pub use signal::{
+    MAX_SIGNAL, MAX_SIGNAL_CHANGES, MAX_SIGNAL_DELAY_MS, MAX_SIGNAL_GIVES, SignalCarried,
+    SignalCarries, SignalGiven, SignalGives, SignalRead, SignalReads, SignalRule, Signals,
 };
 pub(super) use spreads::{
     Covers, name_problems as spread_name_problems, tags_of as spread_tags_of,
@@ -245,7 +250,8 @@ pub enum Component {
     /// neighbours join (`BlockRegistry::connection_mask`: blocks of its `connects` group, and
     /// full faces unless `full_faces: false`); with `straight_post: false` (a wall, the owner's
     /// choice of 2026-12-19) a straight line, joined on two opposite sides only, drops its
-    /// post and its arms meet in one smooth wall. Needs `connects`; never with `corners`,
+    /// post and its arms meet in one smooth wall; with `collides: false` it stops nobody, and is
+    /// aimed at all the same. Needs `connects`; never with `corners`,
     /// `shape`, `orientable`, `half` or `half_cell`; nothing rises past the cell (one block tall,
     /// the owner's choice). Per type (root list only).
     Connected {
@@ -255,6 +261,8 @@ pub enum Component {
         full_faces: bool,
         #[serde(default = "keeps_its_post")]
         straight_post: bool,
+        #[serde(default = "collides")]
+        collides: bool,
     },
     /// A tapered stack (ADR 0034 amendment): its `base` (the part attached
     /// to the rock), `middle` and `tip` (boxes in sixteenths, authored standing, rising
@@ -644,6 +652,24 @@ pub enum Component {
         #[serde(default)]
         keeps: Option<bool>,
     },
+    /// The block's part in a signal (ADR 0075), of a strength from 1 to 15. `gives`: how strong (`level`)
+    /// it gives one in the states `when` matches, to the blocks across `sides`. `carries`: it takes the
+    /// strongest of what the blocks across its `sides` give, whole, and of what the carriers there show,
+    /// less its `loss` (1), and `shows` it in an `int(0, 15)` of its own; `climbs` (false): also to and
+    /// from a carrier one block up or down, over the edge of the block between them. `reads`: when one of
+    /// `at_least` (1) comes across its `sides` and when it goes, `after_ms` (0) later if it lasted, it
+    /// writes so in `remembers`, a `bool` of its own, and makes the changes of `rises` or of `falls`.
+    /// Sides are the block's own, all when none is named, and two blocks meet when each has the side
+    /// between them. A block that carries neither gives nor reads. A signal reaches only blocks that
+    /// carry or read one: nothing else lets it through. Per type (root list only).
+    Signal {
+        #[serde(default)]
+        gives: Vec<SignalGiven>,
+        #[serde(default)]
+        carries: Option<SignalCarried>,
+        #[serde(default)]
+        reads: Option<SignalRead>,
+    },
     /// A mod's server-side logic (ADR 0013): never read by the client nor by prediction.
     Script {
         id: String,
@@ -794,6 +820,7 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::Responds { .. }
         | Component::Timed { .. }
         | Component::Spreads { .. }
+        | Component::Signal { .. }
         | Component::Floodable { .. } => Scope::Server,
     }
 }
@@ -840,6 +867,7 @@ impl Component {
             Self::Responds { .. } => "responds",
             Self::Timed { .. } => "timed",
             Self::Spreads { .. } => "spreads",
+            Self::Signal { .. } => "signal",
             Self::Script { .. } => "script",
         }
     }
@@ -882,7 +910,8 @@ impl Component {
             | Self::Pushes { .. }
             | Self::Responds { .. }
             | Self::Timed { .. }
-            | Self::Spreads { .. } => true,
+            | Self::Spreads { .. }
+            | Self::Signal { .. } => true,
             Self::Replaceable
             | Self::Shape { .. }
             | Self::Support { .. }
@@ -924,6 +953,11 @@ const fn joins_full_faces() -> bool {
 
 /// The default of `connected`'s `straight_post`: a connected block shows its post everywhere.
 const fn keeps_its_post() -> bool {
+    true
+}
+
+/// The default of `connected`'s `collides`.
+const fn collides() -> bool {
     true
 }
 

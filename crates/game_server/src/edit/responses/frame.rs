@@ -15,7 +15,7 @@ use game_voxel::{Aabb, BlockPos, BlockRegistry, ChunkPos, Face};
 use super::{Around, Event, Judged, ResponseLimits, ResponseRules, ResponseUpdates, whole};
 use crate::edit::scheduled::Changing;
 use crate::edit::updates::Judges;
-use crate::edit::{BlockUpdates, FlowContext, FrameEdits};
+use crate::edit::{BlockUpdates, FlowContext, FrameEdits, SignalRules};
 use crate::world::ServerSky;
 
 /// What the frame knows of its records that they do not say.
@@ -40,8 +40,13 @@ impl Answered {
         self.fluid_alone.insert(index);
     }
 
+    /// Whether the record `index` left the block of its cell as it was.
+    pub(in crate::edit) fn is_fluid_alone(&self, index: usize) -> bool {
+        self.fluid_alone.contains(&index)
+    }
+
     /// How many rules the record `index` comes from.
-    fn generation(&self, index: usize) -> u16 {
+    pub(in crate::edit) fn generation(&self, index: usize) -> u16 {
         let after = self.made.partition_point(|(range, _)| range.end <= index);
         self.made
             .get(after)
@@ -65,7 +70,8 @@ impl FrameEdits {
         players: &[(PlayerId, Aabb)],
         bodies: &[Aabb],
     ) {
-        if self.not_saving || updates.responses.rules.is_empty() {
+        let signals = Arc::clone(&updates.signals.rules);
+        if self.not_saving || (updates.responses.rules.is_empty() && signals.is_empty()) {
             return;
         }
         let rules = Arc::clone(&updates.responses.rules);
@@ -108,7 +114,14 @@ impl FrameEdits {
                 let before = self.records.len();
                 let (pos, event, _) = due;
                 let looks = ctx.world.block(pos).map_or(1, |id| rules.cost(id, event));
-                stands.extend(self.answer(ctx, responses, limits, sky, [&felt, bodies], due));
+                stands.extend(self.answer(
+                    ctx,
+                    (responses, &signals),
+                    limits,
+                    sky,
+                    [&felt, bodies],
+                    due,
+                ));
                 // Each cell it writes counts: a block of several is as many changes.
                 let cost = self.records.len().saturating_sub(before).max(looks);
                 share = share.saturating_sub(cost);
@@ -127,7 +140,7 @@ impl FrameEdits {
     fn answer(
         &mut self,
         ctx: &mut FlowContext<'_>,
-        responses: &mut ResponseUpdates,
+        (responses, signals): (&mut ResponseUpdates, &SignalRules),
         limits: ResponseLimits,
         sky: &ServerSky,
         [felt, bodies]: [&[Aabb]; 2],
@@ -141,7 +154,11 @@ impl FrameEdits {
             now: ctx.now,
         };
         let rules = Arc::clone(&responses.rules);
-        let run = match rules.judge(around, pos, event) {
+        let judged = match event {
+            Event::Signal => signals.judge(around, pos),
+            _ => rules.judge(around, pos, event),
+        };
+        let run = match judged {
             Judged::Nothing => return None,
             Judged::Waits(chunk) => {
                 responses.park(pos, event, generation, chunk);
@@ -217,8 +234,12 @@ impl FrameEdits {
                 })
             })
         };
-        let records = self.records.iter().enumerate().map(|(index, record)| {
-            let own = if self.answered.fluid_alone.contains(&index) {
+        // How strong a signal is where it goes is told to those that read it alone.
+        let signalled = &self.signalled.records;
+        let records = self.records.iter().enumerate();
+        let records = records.filter(|(index, _)| !signalled.contains(index));
+        let records = records.map(|(index, record)| {
+            let own = if self.answered.is_fluid_alone(index) {
                 Event::FluidChanged
             } else {
                 Event::Changed

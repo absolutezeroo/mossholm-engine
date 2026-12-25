@@ -92,7 +92,7 @@ impl ResponseUpdates {
     /// both made of the world, and as the one that comes from fewer rules: what a player does is
     /// never taken for the end of a chain (which ends all the same: none but the players' starts
     /// again from fewer).
-    pub(super) fn add(&mut self, pos: BlockPos, event: Event, generation: u16, due: u32) {
+    pub(in crate::edit) fn add(&mut self, pos: BlockPos, event: Event, generation: u16, due: u32) {
         let (chunk, local) = pos.split();
         let waiting = self.chunks.get_mut(&chunk);
         let held = waiting.as_ref().map_or(0, |waiting| waiting.events.len());
@@ -126,9 +126,24 @@ impl ResponseUpdates {
         waiting.turns.insert((due, local, event));
     }
 
+    /// `event` of the block at `pos` is not to be judged after all.
+    pub(in crate::edit) fn forget(&mut self, pos: BlockPos, event: Event) {
+        let (chunk, local) = pos.split();
+        let Entry::Occupied(mut waiting) = self.chunks.entry(chunk) else {
+            return;
+        };
+        if let Some((due, _)) = waiting.get_mut().events.remove(&(local, event)) {
+            waiting.get_mut().turns.remove(&(due, local, event));
+            self.len = self.len.saturating_sub(1);
+        }
+        if waiting.get().events.is_empty() {
+            waiting.remove();
+        }
+    }
+
     /// Whether an event that comes from `generation` rules goes on, when at most `max` may: past it
     /// blocks answer each other without end.
-    pub(super) fn goes_on(&mut self, pos: BlockPos, generation: u16, max: u16) -> bool {
+    pub(in crate::edit) fn goes_on(&mut self, pos: BlockPos, generation: u16, max: u16) -> bool {
         if generation <= max {
             return true;
         }

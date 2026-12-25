@@ -20,7 +20,7 @@ use crate::blocks::properties::PropertyKind;
 use crate::blocks::shapes::{LocalFace, turn_of};
 use crate::blocks::{BlockEntry, BlockTag, NamedTags};
 
-pub(super) use check::{no_place, problems, test_problems};
+pub(super) use check::{Asked, no_place, problems, side_problems, test_problems};
 pub(super) use names::test_name_problems;
 pub(in crate::blocks) use names::{TagValues, name_problems, tags_of};
 
@@ -413,18 +413,32 @@ fn change_of(
     def: &BlockTypeDef,
     kinds: &BTreeMap<String, PropertyKind>,
 ) -> ResponseChange {
-    let count = def.state_keys().len();
-    let mut next: Vec<usize> = (0..count).collect();
-    for action in &rule.actions {
-        let (property, action) = match action {
-            ResponseAction::TurnInto { block, keeps } => {
-                return ResponseChange::Into {
-                    block: block.clone(),
-                    keeps: keeps.unwrap_or(true),
-                };
-            }
-            ResponseAction::Change { property, action } => (property, action),
-            ResponseAction::Tell { .. } => continue,
+    let turned = rule.actions.iter().find_map(|action| match action {
+        ResponseAction::TurnInto { block, keeps } => Some((block.clone(), keeps.unwrap_or(true))),
+        _ => None,
+    });
+    if let Some((block, keeps)) = turned {
+        return ResponseChange::Into { block, keeps };
+    }
+    let next = next_states(&rule.actions, def, kinds);
+    if next.iter().copied().eq(0..next.len()) {
+        ResponseChange::Stays
+    } else {
+        ResponseChange::State(next)
+    }
+}
+
+/// What the `change`s among `actions`, made together, make of each state of `def`, whose properties
+/// are of these `kinds`.
+pub(super) fn next_states<'a>(
+    actions: impl IntoIterator<Item = &'a ResponseAction>,
+    def: &BlockTypeDef,
+    kinds: &BTreeMap<String, PropertyKind>,
+) -> Vec<usize> {
+    let mut next: Vec<usize> = (0..def.state_keys().len()).collect();
+    for action in actions {
+        let ResponseAction::Change { property, action } = action else {
+            continue;
         };
         let mut known = def.properties.iter().enumerate();
         let known = known.find(|(_, one)| one.name == *property);
@@ -443,11 +457,7 @@ fn change_of(
             }
         }
     }
-    if next.iter().copied().eq(0..count) {
-        ResponseChange::Stays
-    } else {
-        ResponseChange::State(next)
-    }
+    next
 }
 
 #[cfg(test)]

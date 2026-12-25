@@ -8,8 +8,8 @@ use game_content::ServerRules;
 use game_voxel::BlockRegistry;
 
 use super::{
-    CollapseRules, FallRules, FlowRules, PushRules, ResponseRules, RevertRules, SpreadRules,
-    TimedRules, TimedWorld,
+    CollapseRules, FallRules, FlowRules, PushRules, ResponseRules, RevertRules, SignalRules,
+    SpreadRules, TimedRules, TimedWorld,
 };
 
 /// Every block mechanism's rules on a world's ids; none of them does anything by default. Whoever
@@ -35,6 +35,8 @@ pub struct ContentRules {
     pub timed: Arc<TimedRules>,
     /// The blocks that take the cells around them (ADR 0060).
     pub spreads: Arc<SpreadRules>,
+    /// The blocks that give, carry and read a signal (ADR 0075).
+    pub signals: Arc<SignalRules>,
 }
 
 impl ContentRules {
@@ -51,6 +53,7 @@ impl ContentRules {
             responds,
             timed,
             spreads,
+            signals,
         } = content;
         let responds = ResponseRules::new(responds, registry);
         let reverts = RevertRules::new(reverts, registry).and_waits(&responds, registry);
@@ -65,6 +68,7 @@ impl ContentRules {
             responds: Arc::new(responds),
             timed: Arc::new(timed),
             spreads: Arc::new(spreads),
+            signals: Arc::new(SignalRules::new(signals, registry)),
         }
     }
 }

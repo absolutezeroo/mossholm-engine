@@ -197,6 +197,8 @@ pub(crate) struct FrameEdits {
     fallen: Fallen,
     /// What the blocks that answer it are told of the records (ADR 0058).
     answered: Answered,
+    /// How strong signals became where they go (ADR 0075), the last of the records.
+    signalled: Signalled,
     /// What the blocks that change with time have to do with the records (ADR 0053).
     aged: Aged,
     /// The columns above which the sky opened or closed, by the chunk that is under it
@@ -287,6 +289,7 @@ mod pushes;
 mod responses;
 mod rules;
 mod scheduled;
+mod signals;
 mod spreads;
 mod timed;
 mod updates;
@@ -319,6 +322,11 @@ pub use scheduled::{
     ScheduleLimits, ScheduledChanges,
 };
 
+use signals::Signalled;
+pub use signals::{
+    DEFAULT_SIGNAL_CELLS_PER_TICK, DEFAULT_SIGNAL_NETWORK_MAX_CELLS, MAX_SIGNAL_CELLS_PER_TICK,
+    MAX_SIGNAL_NETWORK_MAX_CELLS, SignalLimits, SignalRules, SignalUpdates,
+};
 pub use spreads::{
     DEFAULT_MAX_SPREADS_PER_CHUNK, DEFAULT_SPREAD_CHANGES_PER_CHUNK_PER_TICK,
     DEFAULT_SPREAD_CHANGES_PER_TICK, DEFAULT_SPREAD_CHECKS_PER_TICK, MAX_SPREAD_CHANGES_PER_TICK,

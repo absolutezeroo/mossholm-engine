@@ -125,6 +125,13 @@ impl FrameEdits {
             self.fallen.told(holds, &mut out);
             next = settled.end;
         }
+        let signalled = &self.signalled;
+        if !signalled.records.is_empty() {
+            singles(next..signalled.records.start, &mut out);
+            let held = signalled.messages.iter().filter(|(chunk, _)| holds(*chunk));
+            out.extend(held.map(|(_, message)| message.clone()));
+            next = signalled.records.end;
+        }
         singles(next..self.records.len(), &mut out);
         out.into_iter()
     }
