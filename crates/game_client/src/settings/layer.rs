@@ -15,8 +15,8 @@ use super::packs::{MODS, ModValues, read_mods};
 use super::read::{Any, Reader, Section, doc, read_section, unwrap_option, write_section};
 use super::sections::{
     AnimationLayer, AppearanceLayer, ConnectionLayer, DebugLayer, FallLayer, FarViewLayer,
-    FlyLayer, FogLayer, FreeCameraLayer, KeysLayer, MeshingLayer, OrbitCameraLayer, RemoteLayer,
-    VideoLayer, WindowLayer,
+    FlyLayer, FogLayer, FreeCameraLayer, KeysLayer, MeshingLayer, OrbitCameraLayer,
+    OtherPlayersLayer, RemoteLayer, VideoLayer, WindowLayer,
 };
 use super::top_level;
 use super::view::ViewDistance;
@@ -27,6 +27,7 @@ use crate::debug::free_camera::FreeCameraSettings;
 use crate::debug::remote_settings::RemoteSettings;
 use crate::input::KeyBindings;
 use crate::net::connection::ConnectionSettings;
+use crate::net::players::smoothing::OtherPlayersSettings;
 use crate::player::camera::OrbitCameraSettings;
 use crate::player::control::FlyControls;
 use crate::shading::fog::FogSettings;
@@ -206,6 +207,7 @@ sections! {
     meshing: MeshingLayer => MeshingSettings;
     fly: FlyLayer => FlyControls;
     orbit_camera: OrbitCameraLayer => OrbitCameraSettings;
+    other_players: OtherPlayersLayer => OtherPlayersSettings;
     animation: AnimationLayer => AnimationSettings;
     appearance: AppearanceLayer => AppearanceSettings;
     keys: KeysLayer => KeyBindings;

@@ -55,7 +55,7 @@ When a new term appears in the code or in an ADR, add it here.
 | **Misprediction** / correction | Difference between the prediction and the server state. Frequent mispredictions are a sign of non-determinism or of misplaced server-only logic. Visible corrections are called *rubber-banding*. | — |
 | **Eased correction** | A correction shown over a few frames instead of at once (`EasedCorrection`, ADR 0070): the simulation holds the right position immediately, only the drawn one catches up. | — |
 | **Noclip** | A movement mode that passes through solid blocks (ADR 0031, protocol v13): the held bit `MoveInput::NOCLIP`, honoured by the shared simulation only while flying and with the server-granted `MoveAbilities::noclip` (a `mossholm.noclip` cheat). The world's border and unloaded chunks still stop the player; leaving it inside blocks keeps it on until out (no entombing). Not the *free camera*, which moves no player. | — |
-| **Interpolation** | Remote entities are displayed slightly in the past (1 or 2 snapshots behind), interpolating between two received states, for smooth movement. *(planned)*: today another player is drawn at the last position received. | — |
+| **Interpolation** | Another player is drawn slightly in the past (`other_players.delay_ms`, 100 ms by default), moving between two received states, for smooth movement. Only the drawing: its `SimPos` stays the last position received. | — |
 | **Lag compensation** | *(planned)* To validate a shot or a hit, the server "rewinds" the other entities to the moment the client was seeing, within a capped window. | — |
 | **RTT** | *Round-trip time*: network round trip in ms. | `ping`. |
 | **Snapshot** | Full (or partial) state of a set of entities at a given tick. | — |

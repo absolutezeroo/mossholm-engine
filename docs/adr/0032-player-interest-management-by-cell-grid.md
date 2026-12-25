@@ -69,7 +69,7 @@ The research (`reports/Player interest management.md`, three notes in `research_
 
 - The size of one player's replicated update on the wire, and the bytes per link today (step 1 measures them).
 - Whether lightyear's visibility plugin changes the registration golden.
-- How lightyear's prediction and smoothing of remote players behave with mutations spaced by distance bands.
+- How the client's smoothing of the other players (ADR 0003, amendment of 2026-12-25) behaves with mutations spaced by distance bands: it stops between two updates farther apart than its delay.
 - The frame cost of one character spawn on the client (sets the spawn budget).
 - Vertical interest (caves, towers): horizontal only until measured.
 - Implementation note (IM-4, review): `R` is checked against the drawn radius along the axes only. Interest is a square of columns and the drawn terrain a disc, so in the corners and in the band a player may stay visible up to about `(R + h + 1) × √2` chunks, past the drawn edge, where the fog hides it. A strict bound (`2 (R + h + 1)² ≤ drawn²`) would make the default radius 2 columns: to decide with the measurements.

@@ -33,7 +33,7 @@ The cycle of a server tick (30 Hz, ADR 0002):
 6. Replicate visible changes and push chunks within the bandwidth budget.
 7. Queue persistent writes for the world database's writer thread (`try_send` on a bounded queue), never waiting; its replies are drained once per tick.
 
-On the client side, `game_sim` runs on the same ticks to **predict** the local player. When server state arrives, the client reconciles by replaying unacknowledged inputs. Other entities are shown at their last replicated position (interpolation in the past *(planned)*).
+On the client side, `game_sim` runs on the same ticks to **predict** the local player. When server state arrives, the client reconciles by replaying unacknowledged inputs. The other players are drawn a little in the past (100 ms by default), moving between the states received (`net::players::smoothing`, ADR 0003 amendment of 2026-12-25); their simulated position stays what the server sent.
 
 ### Cost model (ADR 0029)
 
@@ -153,7 +153,7 @@ Bevy library and thin network binary. Always plays through the network stack, th
 - `shading` (ADR 0044): plain Minecraft-like voxel shading. One WESL module (`lighting.wesl`, imported as `game_client::shading::lighting`) whose `shade_lit` lights the terrain and the characters from the `ShadingLook` uniform (binding 110 of every lit material, built from `ShadingSettings`): albedo × face brightness (top 1.0, north/south 0.8, east/west 0.6, bottom 0.5) × the AO curve × the voxel light (coloured block light, sky light and the held light, ADR 0042). No sun, no cast shadow, no outline, no tonemapping, no prepass: those effects left the base game on 2026-12-21 and come back as player-installed shader packs (ROADMAP row "Shader packs"); `held_light` and `fog` live here too.
 - `settings` (ADR 0020, step C5): `ClientSettings` from `client.ron` in the user config folder (`dirs`), `VOXEL_CLIENT_CONFIG`, allowlisted `VOXEL_*` overrides; read as a `ron::Value` then field by field (`read.rs`, `section!` macro per resource section, `locate.rs` for the line and column of a key), so a faulty value is reset with a warning and the file rewritten atomically with a `.bak` (`disk.rs`); `ViewDistance` resource (`view.rs`); `template()` committed as `config/client.ron.example`.
 - `input` (ADR 0049), `console` (the command console), `lan` (worlds found on the network), `video`, `schedule` (`ClientSet`, the stages every `Update` system goes in) and `stop`.
-- *(planned)*: in-game UI (inventory, chat), interpolation of remote players (today displayed at their replicated `SimPos`).
+- *(planned)*: in-game UI (inventory, chat).
 
 ### `crates/game`
 The player's binary (`cargo run -p game`): the only crate that depends on both `game_client` and `game_server`. `src/integrated.rs` and `src/integrated/`:

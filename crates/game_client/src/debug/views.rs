@@ -3,7 +3,9 @@
 //!   `DebugSettings::chunk_border_radius`;
 //! - F3+B collision boxes: the simulation box (`game_sim::player_aabb`) of every entity
 //!   with a `SimPos`. Drawn at `SimPos`, the position the simulation collides with: on the
-//!   local player it steps at the tick rate while the model is interpolated between ticks.
+//!   local player it steps at the tick rate while the model is interpolated between ticks; on
+//!   another player it is ahead of the model, drawn a little in the past
+//!   (`net::players::smoothing`).
 //!
 //! Immediate mode: at the default radius that is 27 boxes (324 segments) per frame, which
 //! Bevy's docs put on the side where `Gizmos` beats a retained `GizmoAsset`.

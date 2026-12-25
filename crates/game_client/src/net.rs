@@ -9,7 +9,7 @@ pub mod edit_trace;
 pub mod edits;
 pub mod far_view;
 pub mod invitation;
-mod players;
+pub mod players;
 mod pre_game;
 
 pub use pre_game::ClientPhase;
