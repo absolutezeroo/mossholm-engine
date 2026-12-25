@@ -24,7 +24,7 @@ use bevy::ecs::message::MessageUpdateSystems;
 use bevy::prelude::*;
 use game_content::{
     BlockTableError, ContentHash, FluidRule, HowResolved, ItemRegistry, PackBodies, Resolution,
-    WorldgenSettings,
+    ScreenDefs, WorldgenSettings,
 };
 use game_persistence::{
     ChunkLoads, DbClient, DbError, MetaKey, OpenError, PlayerLoads, Reply, WorldDb, WriterThread,
@@ -35,7 +35,7 @@ use game_worldgen::{WorldGenError, WorldGenerator};
 
 use super::started::{LostDatabase, mark_started, refuse_lost_database};
 use super::{OpenedWorld, WorldClock, WorldLock, WorldMeta};
-use crate::{ItemIds, PlayerIds, ServerConfig};
+use crate::{ItemIds, PackScreens, PlayerIds, ServerConfig};
 
 /// The world's database file, next to `world.ron`.
 pub const DATABASE_FILE: &str = "world.sqlite";
@@ -94,6 +94,8 @@ pub struct LoadedWorld {
     pub items: ItemRegistry,
     /// The content's bodies (ADR 0055), as `items`.
     pub bodies: PackBodies,
+    /// The content's screens (ADR 0071), as `items`.
+    pub screens: PackScreens,
     /// The content's fluids by block type name, spreading as when the world was made:
     /// [`Self::generator`].
     pub fluids: std::collections::BTreeMap<String, game_content::FluidRule>,
@@ -260,6 +262,7 @@ pub fn open_world_database(
         rules,
         items,
         bodies,
+        screens,
     } = world;
     refuse_lost_database(&dir)?;
     let path = dir.join(DATABASE_FILE);
@@ -293,7 +296,7 @@ pub fn open_world_database(
             .record_block_names_blocking(blocks.new_rows)
             .map_err(request)?;
     }
-    let content_hash = game_content::content_hash(&blocks.registry, &items, &bodies);
+    let content_hash = game_content::content_hash(&blocks.registry, &items, &bodies, &screens.defs);
     let hash_text = content_hash.to_string();
     let content_change = match client
         .meta_blocking(MetaKey::ContentHash)
@@ -303,11 +306,13 @@ pub fn open_world_database(
         Some(previous) if previous == hash_text => ContentChange::Same,
         Some(previous) => ContentChange::Changed { previous },
     };
-    // The blocks alone: what the generator writes follows no rule of the items or the bodies.
+    // The blocks alone: what the generator writes follows no rule of the items, the bodies or the
+    // screens.
     let blocks_hash = game_content::content_hash(
         &blocks.registry,
         &ItemRegistry::default(),
         &PackBodies::default(),
+        &ScreenDefs::default(),
     );
     let blocks_hash = blocks_hash.to_string();
     let rest_by = |fluids: &BTreeMap<String, FluidRule>| {
@@ -387,6 +392,7 @@ pub fn open_world_database(
             content_rules: Arc::new(content_rules),
             items,
             bodies,
+            screens,
             registry: blocks.registry,
             database: WorldDatabase(client),
             clock,

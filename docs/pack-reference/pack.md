@@ -27,6 +27,7 @@ Contents of `pack.ron`.
 | `game` | `true` or `false` | allowed | Whether this pack is a game (ADR 0039 amendment): the pack a world is made with, whose `worldgen.ron` generates it. Never the engine's own name for a game: data says it. |
 | `player_character` | text | allowed | A game pack's player character: the stem of a file in its `characters/` folder (`player` is `characters/player.ron`), never named by engine code. |
 | `player_body` | text | allowed | A game pack's body for its players: the stem of a file in its `bodies/` folder (`player` is `bodies/player.ron`, ADR 0055); the engine's own without. |
+| `inventory_screen` | text | allowed | A game pack's screen of a player's inventory (ADR 0071): the stem of a file in its `screens/` folder (`inventory` is `screens/inventory.ron`); none without. |
 | `title` | text | allowed | The pack's name as players read it (its page in the options); its id in words without. |
 
 ## Dependency

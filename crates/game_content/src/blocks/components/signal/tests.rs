@@ -120,7 +120,13 @@ fn a_signal_is_no_part_of_what_clients_get() {
         [with, without].map(|source| load(&source).unwrap_or_else(|error| panic!("{error}")));
     assert_eq!(with.registry, without.registry);
     let bytes = |loaded: &crate::LoadedPacks| {
-        crate::build_snapshot(&loaded.registry, &loaded.items, &loaded.bodies).unwrap()
+        crate::build_snapshot(
+            &loaded.registry,
+            &loaded.items,
+            &loaded.bodies,
+            &loaded.screens,
+        )
+        .unwrap()
     };
     assert_eq!(bytes(&with), bytes(&without));
 }

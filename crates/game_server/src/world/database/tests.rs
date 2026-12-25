@@ -53,7 +53,8 @@ fn a_reopened_world_keeps_its_block_ids_whatever_the_content() {
         game_content::content_hash(
             &core,
             &shipped_content().1.items,
-            &shipped_content().1.bodies
+            &shipped_content().1.bodies,
+            &shipped_content().1.screens.defs
         )
     );
     assert!(closer.lock_path().ends_with("world.lock"));

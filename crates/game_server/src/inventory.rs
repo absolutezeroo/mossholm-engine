@@ -20,11 +20,12 @@ use game_persistence::{MAX_PLAYER_STACKS, StoredStack};
 use game_protocol::ItemId;
 
 use crate::schedule::ServerSet;
+use crate::screens::{PackScreens, ScreenSession};
 
 pub use ids::ItemIds;
 pub(crate) use requests::{
     DEFAULT_SLOT_ACTION_BURST, DEFAULT_SLOT_ACTION_REFILL_TICKS, SLOT_ACTION_BURST_RANGE,
-    SLOT_ACTION_REFILL_TICKS_RANGE, SlotRequests,
+    SLOT_ACTION_REFILL_TICKS_RANGE, UiRequest, UiRequests,
 };
 pub use requests::{SelectedSlot, SlotActionLimits};
 pub(crate) use system::{ItemSystem, Refused};
@@ -63,11 +64,13 @@ pub struct HeldStack {
     /// Its type's name, what is saved: a type the content no longer has stays as it is.
     pub name: String,
     pub quantity: NonZeroU16,
+    /// Uses taken from a tool that wears, 0 for the rest.
+    pub wear: u16,
 }
 
 /// What a player holds, by slot: on its entity, loaded with it.
 #[derive(Component, Clone, Default, PartialEq, Eq, Debug)]
-#[require(SlotRequests, SelectedSlot)]
+#[require(UiRequests, SelectedSlot, ScreenSession)]
 pub struct Inventory {
     stacks: BTreeMap<u16, HeldStack>,
     /// Raised at each change the item system makes: what a client's slot action names
@@ -85,6 +88,7 @@ impl Inventory {
                     item: stored.item,
                     name: stored.name,
                     quantity: stored.quantity,
+                    wear: stored.wear,
                 };
                 (stored.slot, stack)
             })
@@ -117,13 +121,24 @@ impl Inventory {
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<InventoryLimits>()
         .init_resource::<SlotActionLimits>()
+        .init_resource::<PackScreens>()
         .add_systems(
             Update,
             // After the edits, whose tick's batch they join, themselves after the intent reader
             // queued every request.
-            requests::apply_slot_requests
+            requests::apply_ui_requests
                 .in_set(ServerSet::Intents)
                 .after(crate::edit::send_edit_results)
+                .run_if(crate::shutdown::running),
+        )
+        .add_systems(
+            Update,
+            // After the frame's blocks are journaled, and before the frame is sent and
+            // emptied.
+            system::wear_tools
+                .in_set(ServerSet::Intents)
+                .after(crate::edit::settle_edits)
+                .before(crate::edit::send_edit_results)
                 .run_if(crate::shutdown::running),
         );
     app.add_systems(

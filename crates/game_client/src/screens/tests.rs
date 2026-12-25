@@ -1,16 +1,21 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use bevy::prelude::*;
 use bevy::ui::{InteractionDisabled, VisualBox};
 use bevy::ui_widgets::Activate;
 use game_content::{Screen, ScreenPack, load_screens, parse_manifest};
+use game_protocol::ScreenValue as WireValue;
 
-use super::preview::{Preview, made_up};
+use super::preview::{Preview, answer, made_up};
+use super::server;
 use super::state::{OpError, ScreenOp, ScreenState, ScreenValue};
 use super::view::{FillWindow, SlotNode, ViewElement, click, close, open, scale_for, sync};
-use super::{ScreenAction, ScreenRoot};
+use super::{ContentDir, ScreenAction, ScreenRoot};
+use crate::net::inventory::{ScreenRequest, ScreenTold, ServerScreens};
 use crate::texts::{Texts, texts_of};
+use crate::ui::button::UiButton;
 use crate::ui::theme::UiTheme;
 
 const DEFINITION: &str = r#"(
@@ -279,4 +284,116 @@ fn the_shipped_screens_load() {
     for id in ["mossholm_survival:inventory", "mossholm_survival:preview"] {
         assert!(screens[id].look.is_some(), "{id}");
     }
+}
+
+fn told(app: &mut App, message: ScreenTold) {
+    app.world_mut().write_message(message);
+    app.update();
+}
+
+fn requested(app: &mut App) -> Vec<ScreenRequest> {
+    app.world_mut()
+        .resource_mut::<Messages<ScreenRequest>>()
+        .drain()
+        .collect()
+}
+
+fn roots(app: &mut App) -> Vec<Entity> {
+    app.world_mut()
+        .query_filtered::<Entity, With<ScreenRoot>>()
+        .iter(app.world())
+        .collect()
+}
+
+/// Opens the server's `screen` and waits for the task that reads its look.
+fn opened_by_the_server(app: &mut App, session: u16, screen: u16) {
+    told(app, ScreenTold::Open { session, screen });
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while roots(app).is_empty() {
+        assert!(Instant::now() < deadline, "never drawn");
+        app.update();
+    }
+    app.update();
+}
+
+#[test]
+fn the_servers_screen_follows_its_session() {
+    let screens = game_content::test_support::shipped().screens;
+    let screen = screens
+        .number_of("mossholm_survival:preview")
+        .expect("the shipped screen");
+    let mut app = app();
+    app.add_message::<ScreenTold>()
+        .add_message::<ScreenRequest>()
+        .insert_resource(ContentDir(crate::content::default_content_dir()))
+        .insert_resource(ServerScreens(screens))
+        .init_resource::<server::ServerScreen>()
+        .init_resource::<Preview>()
+        .add_systems(
+            Update,
+            (
+                server::tell_actions,
+                server::tell_closed,
+                server::follow_server,
+                server::draw,
+                answer,
+            )
+                .chain()
+                .before(sync),
+        );
+
+    opened_by_the_server(&mut app, 4, screen);
+    // `ready`, the second value: the button that asks is enabled by it.
+    told(
+        &mut app,
+        ScreenTold::Value {
+            session: 4,
+            value: 1,
+            now: WireValue::Flag(true),
+        },
+    );
+    let work = app
+        .world_mut()
+        .query::<(Entity, &UiButton)>()
+        .iter(app.world())
+        .find(|(_, button)| button.name == "screen:work")
+        .expect("the button")
+        .0;
+    let progress = |app: &mut App| {
+        app.world_mut()
+            .query::<&ScreenState>()
+            .single(app.world())
+            .expect("one screen")
+            .value("progress")
+            .cloned()
+    };
+    let before = progress(&mut app);
+    app.world_mut().trigger(Activate { entity: work });
+    app.update();
+    assert_eq!(
+        requested(&mut app),
+        [ScreenRequest::Action {
+            session: 4,
+            action: 0
+        }]
+    );
+    // The preview answers its own screens alone.
+    assert_eq!(progress(&mut app), before);
+
+    // A close of another session is dropped.
+    told(&mut app, ScreenTold::Close { session: 3 });
+    let open = roots(&mut app);
+    assert_eq!(open.len(), 1);
+    // Closed by the player, as Escape does: the server is told, once.
+    app.world_mut().trigger(Activate { entity: open[0] });
+    app.update();
+    app.update();
+    assert_eq!(requested(&mut app), [ScreenRequest::Close { session: 4 }]);
+
+    // Closed by the server: it is not told back.
+    opened_by_the_server(&mut app, 5, screen);
+    told(&mut app, ScreenTold::Close { session: 5 });
+    app.update();
+    assert!(roots(&mut app).is_empty());
+    assert_eq!(requested(&mut app), []);
 }

@@ -640,6 +640,7 @@ fn two_packs_textures_of_one_name_are_two_layers() {
             tag_files: &[],
             item_files: &[],
             body_files: &[],
+            screen_files: &[],
         },
         crate::PackSource {
             dir: "content/stone_age",
@@ -648,6 +649,7 @@ fn two_packs_textures_of_one_name_are_two_layers() {
             tag_files: &[],
             item_files: &[],
             body_files: &[],
+            screen_files: &[],
         },
     ])
     .unwrap()

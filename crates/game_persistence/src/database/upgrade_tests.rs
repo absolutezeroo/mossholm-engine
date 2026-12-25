@@ -33,11 +33,12 @@ const CHUNK_SKY: i64 = 20_261_220_120_000;
 const COLUMN_SURFACE: i64 = 20_261_221_120_000;
 const TIMED_CELLS: i64 = 20_261_223_120_000;
 const ITEMS: i64 = 20_261_225_120_000;
+const ITEM_WEAR: i64 = 20_261_225_180_000;
 
 /// Each committed migration and the SHA-384 of its text, which every world it was applied to
 /// stores: a single changed byte, and none of them opens again. A new migration adds its line; a
 /// line here never changes.
-const MIGRATIONS: [(i64, &str); 12] = [
+const MIGRATIONS: [(i64, &str); 13] = [
     (
         WORLD,
         "23f3dd868abb19409869a2f5e1096522074e901841971745c0de1bf22a90d308aa29adec39e594817618a89364578b61",
@@ -85,6 +86,10 @@ const MIGRATIONS: [(i64, &str); 12] = [
     (
         ITEMS,
         "0fa06bfd83ba306469e0e46b09d3502f3d33a818a3dd3dbe09b010b432eb0db4d60261bbc44e62d210499bd4542c3503",
+    ),
+    (
+        ITEM_WEAR,
+        "471bbce83a310a8cd02abdd34c7794d09ae0398b5a47a954450e9ba9233ddb2fbb1a1165afe8972dc702bc88307a7f79",
     ),
 ];
 
@@ -258,6 +263,7 @@ fn check(path: &Path, made: Option<i64>, what: &str) {
                     name: "mossholm_survival:stone".to_owned(),
                     quantity: NonZeroU16::new(7).unwrap(),
                     slot: 3,
+                    wear: 0,
                 }]
             } else {
                 Vec::new()

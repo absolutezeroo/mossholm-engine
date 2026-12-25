@@ -35,7 +35,8 @@ use std::collections::BTreeMap;
 use game_voxel::{BlockId, BlockRegistry, BlockType};
 use serde::{Deserialize, Serialize};
 
-use crate::content_hash::{encode_bodies, encode_items};
+use crate::content_hash::{encode_bodies, encode_items, encode_screens};
+use crate::screens::ScreenDefs;
 use crate::{ItemRegistry, LoadedPack, LoadedPacks, PackBodies, ParseError, ResolvedAppearances};
 use size::{shape_table_len, string_len, tag_table_len, varint_len};
 pub(crate) use types::{describe_cells, describe_fluid};
@@ -51,8 +52,9 @@ use types::{keep_longest, type_report};
 /// cap and sprint; 14: the most faces a cell of each type draws box by box; 15: what each type leaves
 /// in its place, ADR 0033; 16: where the cells of each type's blocks lie, ADR 0056; 17: the item
 /// types, ADR 0023; 18: what mining each type takes, ADR 0021; 19: the bodies, ADR 0055; 20: what
-/// each body says; 21: each type's components as written, and a shape digest of shapes alone).
-pub const REPORT_FORMAT: u32 = 21;
+/// each body says; 21: each type's components as written, and a shape digest of shapes alone;
+/// 22: the screen definitions, ADR 0071).
+pub const REPORT_FORMAT: u32 = 22;
 
 /// Bytes one drawn face takes in the graphics card's memory: four vertices of twelve bytes and six
 /// indices of four (`game_client`'s terrain mesh, checked against this figure when it compiles).
@@ -100,6 +102,9 @@ pub struct ContentReport {
     /// The bodies (ADR 0055), by name, and their bytes at the preimage's end.
     pub bodies: Vec<BodyReport>,
     pub body_table_bytes: usize,
+    /// The screen definitions (ADR 0071), and their bytes at the preimage's end.
+    pub screens: usize,
+    pub screen_table_bytes: usize,
     pub shapes: usize,
     pub footprints: usize,
     pub shape_sets: usize,
@@ -338,12 +343,15 @@ impl ContentReport {
         let item_table_bytes = varint_len(0);
         // No body either, nor one players have.
         let body_table_bytes = varint_len(0) + 1;
+        // No screen: the list's length alone (`add_screens`).
+        let screen_table_bytes = varint_len(0);
         let preimage_bytes = shared_bytes
             + untyped_bytes
             + shape_table_bytes
             + tag_table_bytes
             + item_table_bytes
             + body_table_bytes
+            + screen_table_bytes
             + blocks.iter().map(|b| b.preimage_bytes).sum::<usize>();
         Self {
             format: REPORT_FORMAT,
@@ -360,6 +368,8 @@ impl ContentReport {
             item_table_bytes,
             bodies: Vec::new(),
             body_table_bytes,
+            screens: 0,
+            screen_table_bytes,
             item_table_digest: String::new(),
             shapes: tables.shapes().len(),
             footprints: tables.footprints().len(),
@@ -399,12 +409,22 @@ impl ContentReport {
             .collect();
     }
 
+    /// Counts the screen definitions that follow them.
+    fn add_screens(&mut self, screens: &ScreenDefs) {
+        let mut encoded = Vec::new();
+        encode_screens(screens, &mut encoded);
+        self.preimage_bytes = self.preimage_bytes - self.screen_table_bytes + encoded.len();
+        self.screen_table_bytes = encoded.len();
+        self.screens = screens.len();
+    }
+
     /// The report of a set of packs loaded together ([`new`](Self::new)) with its provenance:
     /// the packs and their versions in load order, each type's file.
     pub fn of_packs(packs: &LoadedPacks, appearances: Option<&ResolvedAppearances>) -> Self {
         let mut report = Self::new(&packs.registry, appearances);
         report.add_items(&packs.items);
         report.add_bodies(&packs.bodies);
+        report.add_screens(&packs.screens);
         report.packs = packs
             .manifests
             .iter()

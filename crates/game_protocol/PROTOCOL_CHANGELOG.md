@@ -5,6 +5,12 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v26 — 2026-12-25
+
+- Screen definitions in the registry snapshot (ADR 0071, step I3d; `CONTENT_HASH_VERSION` 19): the preimage ends, after the bodies, with the screens in name order: a count (at most `MAX_SCREENS` = 256), then per screen its `namespace:name` text, its slot groups (name, count), values (name, kind) and actions (name), each list at most 64 long. A screen's number in `UiToClient::OpenScreen` is its place there. The client refuses a definition the loader would refuse, as any other snapshot it cannot use.
+- The server now answers `ClientIntent::OpenInventory`, `ScreenAction` and `CloseScreen` (v22): it opens the screen its game pack names as `inventory_screen` and sends `OpenScreen`.
+- Goldens: `the_preimage_layout_is_pinned` (the version byte `13`, and one byte at the end of each preimage: no screen), for the owner's review; `PROTOCOL_VERSION` 26: the version byte in `lan_golden.rs` becomes `1a`.
+
 ## v25 — 2026-12-25
 
 - What the others see in a player's hand (ADR 0074; 24 is not used: it was set aside for a change merged after this one). `ClientIntent::Hold { item }`, appended last (index 13), on the `Intent` channel: an option of an `ItemTypeId`, sent when the player appears and when what it holds changes. No rule reads it. Not answered; the latest one counts.

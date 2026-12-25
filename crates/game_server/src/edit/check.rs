@@ -167,7 +167,7 @@ impl Editor {
 /// The cell a break is aimed at and the block of it that goes, picked as `try_edit` picks it:
 /// the part a hit lands on only in a mixed cell. A single block goes whole, its hit read there on
 /// the shape its neighbours give it (a connected block's arm), which `part_at` does not know.
-fn broken(ctx: &EditContext<'_>, edit: Edit) -> Option<(Cell, BlockId)> {
+pub(super) fn broken(ctx: &EditContext<'_>, edit: Edit) -> Option<(Cell, BlockId)> {
     let (block, aimed) = match edit {
         Edit::Break { block } => (block, None),
         Edit::BreakPart { block, face, hit } => (block, Some((face, hit))),

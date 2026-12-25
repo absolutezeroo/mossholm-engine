@@ -27,7 +27,7 @@ use crate::roles::{DefaultRoleFlight, FLY, Roles, builtin_roles};
 use crate::world::{
     LoadedWorld, PackWorldgen, SpawnAreaError, WorldPacks, WorldRules, log_database,
 };
-use crate::{ServerConfig, ServerPlugin, ServerWorld};
+use crate::{PackScreens, ServerConfig, ServerPlugin, ServerWorld};
 use game_protocol::PlayerId;
 use std::collections::BTreeSet;
 
@@ -275,12 +275,22 @@ pub fn load_content(
         let (block_files, tag_files) = (optional("blocks")?, optional("block_tags")?);
         // So are `bodies/` (ADR 0055).
         let (item_files, body_files) = (optional("items")?, optional("bodies")?);
-        files.push((shown, text, block_files, tag_files, item_files, body_files));
+        // And `screens/` (ADR 0071): what a screen exchanges, never how it looks.
+        let screen_files = optional("screens")?;
+        files.push((
+            shown,
+            text,
+            block_files,
+            tag_files,
+            item_files,
+            body_files,
+            screen_files,
+        ));
     }
     let sources: Vec<game_content::PackSource<'_, String>> = files
         .iter()
         .map(
-            |(dir, manifest, block_files, tag_files, item_files, body_files)| {
+            |(dir, manifest, block_files, tag_files, item_files, body_files, screen_files)| {
                 game_content::PackSource {
                     dir,
                     manifest,
@@ -288,6 +298,7 @@ pub fn load_content(
                     tag_files,
                     item_files,
                     body_files,
+                    screen_files,
                 }
             },
         )
@@ -347,6 +358,13 @@ pub fn load_content(
         game_content::merge_worldgen(&settings, &sources, &loaded.registry)
             .map_err(|e| format!("{e}"))
     };
+    // The game pack's inventory screen, by its number (`load_packs` checked it is there).
+    let inventory_screen = loaded
+        .manifests
+        .iter()
+        .find(|manifest| manifest.id == game)
+        .and_then(|manifest| manifest.inventory_screen.as_ref())
+        .and_then(|stem| loaded.screens.number_of(&format!("{game}:{stem}")));
     let worldgen = PackWorldgen {
         pack: game,
         packs: WorldPacks {
@@ -366,6 +384,10 @@ pub fn load_content(
         rules: loaded.rules,
         items: loaded.items,
         bodies: loaded.bodies,
+        screens: PackScreens {
+            defs: loaded.screens,
+            inventory: inventory_screen,
+        },
         fragments,
         merged,
     };

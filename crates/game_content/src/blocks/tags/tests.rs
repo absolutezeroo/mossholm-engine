@@ -58,6 +58,7 @@ fn load(packs: &[Pack]) -> Result<LoadedPacks, LoadError> {
         tag_files: &files[0].1,
         item_files: &[],
         body_files: &[],
+        screen_files: &[],
     }];
     for (pack, (blocks, tags)) in packs.iter().zip(&files[1..]) {
         sources.push(PackSource {
@@ -67,6 +68,7 @@ fn load(packs: &[Pack]) -> Result<LoadedPacks, LoadError> {
             tag_files: tags,
             item_files: &[],
             body_files: &[],
+            screen_files: &[],
         });
     }
     load_packs(&sources)
@@ -411,6 +413,7 @@ fn a_pack_aims_at_the_shipped_games_materials_and_extends_them() {
             tag_files: &[],
             item_files: &[],
             body_files: &[],
+            screen_files: &[],
         },
         PackSource {
             dir: "content/mossholm_survival",
@@ -419,6 +422,7 @@ fn a_pack_aims_at_the_shipped_games_materials_and_extends_them() {
             tag_files: &GAME_TAG_FILES,
             item_files: &crate::test_support::GAME_ITEM_FILES,
             body_files: &crate::test_support::GAME_BODY_FILES,
+            screen_files: &crate::test_support::GAME_SCREEN_FILES,
         },
         PackSource {
             dir: "content/bog",
@@ -427,6 +431,7 @@ fn a_pack_aims_at_the_shipped_games_materials_and_extends_them() {
             tag_files: &[],
             item_files: &[],
             body_files: &[],
+            screen_files: &[],
         },
     ])
     .unwrap()
@@ -471,11 +476,16 @@ fn the_shipped_games_tags_are_filled_and_change_no_content() {
     assert!(bare.tags["mossholm_survival:soil"].members.is_empty());
     assert_eq!(bare.registry, shipped.registry);
     assert_eq!(
-        crate::build_snapshot(&bare.registry, &bare.items, &bare.bodies)
+        crate::build_snapshot(&bare.registry, &bare.items, &bare.bodies, &bare.screens)
             .unwrap()
             .hash,
-        crate::build_snapshot(&shipped.registry, &shipped.items, &shipped.bodies)
-            .unwrap()
-            .hash
+        crate::build_snapshot(
+            &shipped.registry,
+            &shipped.items,
+            &shipped.bodies,
+            &shipped.screens
+        )
+        .unwrap()
+        .hash
     );
 }

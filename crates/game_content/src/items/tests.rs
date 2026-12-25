@@ -19,6 +19,7 @@ fn load(blocks: &[(&str, &str)], items: &[(&str, &str)]) -> Result<LoadedPacks, 
             tag_files: &[],
             item_files: &[],
             body_files: &[],
+            screen_files: &[],
         },
         PackSource {
             dir: MOD_DIR,
@@ -27,6 +28,7 @@ fn load(blocks: &[(&str, &str)], items: &[(&str, &str)]) -> Result<LoadedPacks, 
             tag_files: &[],
             item_files: items,
             body_files: &[],
+            screen_files: &[],
         },
     ])
 }
@@ -231,10 +233,21 @@ fn an_item_change_changes_the_content_hash_and_the_snapshot_carries_the_items() 
     )
     .unwrap();
     assert_ne!(
-        crate::content_hash(&loaded.registry, &loaded.items, &loaded.bodies),
-        crate::content_hash(&other.registry, &other.items, &other.bodies)
+        crate::content_hash(
+            &loaded.registry,
+            &loaded.items,
+            &loaded.bodies,
+            &loaded.screens
+        ),
+        crate::content_hash(&other.registry, &other.items, &other.bodies, &other.screens)
     );
-    let built = crate::build_snapshot(&loaded.registry, &loaded.items, &loaded.bodies).unwrap();
+    let built = crate::build_snapshot(
+        &loaded.registry,
+        &loaded.items,
+        &loaded.bodies,
+        &loaded.screens,
+    )
+    .unwrap();
     let verified =
         crate::verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
     assert_eq!(verified.items(), &loaded.items);

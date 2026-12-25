@@ -131,8 +131,9 @@ pub use screens::{
     ButtonTextures, Click, Direction, Element, ElementKind, Fill, Flow, Layout, Length,
     MAX_SCREEN_DEPTH, MAX_SCREEN_ELEMENTS, MAX_SCREEN_FILE_BYTES, MAX_SCREEN_NAME_BYTES,
     MAX_SCREEN_NAMES, MAX_SCREEN_SLOTS, MAX_SCREEN_TEXT, MAX_SCREEN_TEXT_SIZE,
-    MAX_SCREEN_TEXTURE_SIDE, Offset, SCREEN_CANVAS, SCREEN_SLOT_SIDE, SCREEN_TEXT_SIZE, Screen,
-    ScreenDef, ScreenLook, ScreenPack, SlotGroup, ValueDef, ValueKind, load_screens,
+    MAX_SCREEN_TEXTURE_SIDE, MAX_SCREENS, Offset, SCREEN_CANVAS, SCREEN_SLOT_SIDE,
+    SCREEN_TEXT_SIZE, Screen, ScreenDef, ScreenDefs, ScreenLook, ScreenPack, SlotGroup, ValueDef,
+    ValueKind, load_screens,
 };
 /// Re-exported so callers build and compare versions with the same `semver` as the manifest.
 pub use semver::{Version, VersionReq};
@@ -256,6 +257,11 @@ pub enum ContentError {
         "pack `{pack}`: `player_body: \"{name}\"` must be a `[a-z0-9_]+` file stem, in a game pack"
     )]
     PlayerBody { pack: String, name: String },
+    #[error(
+        "pack `{pack}`: `inventory_screen: \"{name}\"` must name a file of its `screens/`, in a game \
+         pack"
+    )]
+    InventoryScreen { pack: String, name: String },
     #[error("pack `{0}`: `title` must be 1 to 24 characters on one line")]
     PackTitle(String),
     /// A block names a tag no loaded pack declares (`block_tags/<stem>.ron`, ADR 0040). `file` is

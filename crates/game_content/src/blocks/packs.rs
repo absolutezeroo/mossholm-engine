@@ -18,7 +18,7 @@ pub use choice::{
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use game_voxel::{AIR_NAME, BlockRegistry};
+use game_voxel::{AIR_NAME, BlockRegistry, MAX_BLOCK_NAME_LEN};
 
 use super::tags::{BlockTag, PackTags, TagDecl, parse_tag_files, resolve_tags};
 use super::{
@@ -27,13 +27,14 @@ use super::{
 };
 use crate::bodies::{BodySource, PackBodies, load_bodies};
 use crate::items::{ItemPack, ItemRegistry, load_items};
+use crate::screens::{MAX_SCREENS, ScreenDefs, load_definitions};
 use crate::{ContentError, ENGINE_PACK_ID, LoadError, PackManifest};
 
 /// One pack's files as the caller read them: its folder as shown in messages
 /// (`content/mossholm_survival`), the text of its `pack.ron`, its `blocks/` files
 /// (`(path relative to blocks/, contents)`, as [`crate::load_engine_pack`] takes them), its
-/// `block_tags/` files (ADR 0040), its `items/` files (ADR 0023) and its `bodies/` files (ADR 0055),
-/// listed the same way; a folder that is not there has none.
+/// `block_tags/` files (ADR 0040), its `items/` files (ADR 0023), its `bodies/` files (ADR 0055)
+/// and its `screens/` files (ADR 0071), listed the same way; a folder that is not there has none.
 #[derive(Clone, Copy, Debug)]
 pub struct PackSource<'a, S> {
     pub dir: &'a str,
@@ -42,6 +43,7 @@ pub struct PackSource<'a, S> {
     pub tag_files: &'a [(S, S)],
     pub item_files: &'a [(S, S)],
     pub body_files: &'a [(S, S)],
+    pub screen_files: &'a [(S, S)],
 }
 
 /// A set of packs loaded together: the registry of all their blocks, the manifests in load
@@ -54,6 +56,8 @@ pub struct LoadedPacks {
     pub items: ItemRegistry,
     /// Every body, and which one players have (ADR 0055).
     pub bodies: PackBodies,
+    /// Every screen's definition (ADR 0071).
+    pub screens: ScreenDefs,
     pub manifests: Vec<PackManifest>,
     pub sources: BTreeMap<String, String>,
     /// Each block type's components as its file writes them, by type name, then by component
@@ -207,6 +211,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
     let mut item_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
     let mut body_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
     let mut sources = BTreeMap::new();
+    let mut screens = BTreeMap::new();
     for index in order {
         let (Some(pack), Some(manifest)) = (packs.get(index), manifests.get(index)) else {
             continue;
@@ -219,6 +224,16 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         dirs.push(pack.dir);
         item_files.push(pack.item_files);
         body_files.push(pack.body_files);
+        for (stem, screen) in load_definitions(pack.dir, pack.screen_files, &mut errors) {
+            let name = format!("{}:{stem}", manifest.id);
+            if name.len() > MAX_BLOCK_NAME_LEN {
+                errors.push(ContentError::Screen {
+                    at: format!("{}/screens/{stem}.ron", pack.dir),
+                    message: format!("`{name}` is past {MAX_BLOCK_NAME_LEN} bytes"),
+                });
+            }
+            screens.insert(name, screen);
+        }
         errors.extend(validate(manifest, &blocks));
         // A block's name is `<pack id>:<file stem>`: only the engine pack can define air.
         if manifest.id == ENGINE_PACK_ID && !blocks.iter().any(|block| block.name == AIR_NAME) {
@@ -304,6 +319,22 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         })
         .collect();
     let items = load_items(&item_packs, &mut errors);
+    for (manifest, _) in &loaded {
+        if let Some(stem) = &manifest.inventory_screen
+            && !screens.contains_key(&format!("{}:{stem}", manifest.id))
+        {
+            errors.push(ContentError::InventoryScreen {
+                pack: manifest.id.clone(),
+                name: stem.clone(),
+            });
+        }
+    }
+    if screens.len() > MAX_SCREENS {
+        errors.push(ContentError::Screen {
+            at: "the screens".to_owned(),
+            message: format!("{} screens, at most {MAX_SCREENS}", screens.len()),
+        });
+    }
     let body_packs: Vec<BodySource<'_, S>> = loaded
         .iter()
         .zip(&dirs)
@@ -393,6 +424,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         registry,
         items,
         bodies,
+        screens: ScreenDefs::new(screens),
         components,
         rules: ServerRules {
             collapse,

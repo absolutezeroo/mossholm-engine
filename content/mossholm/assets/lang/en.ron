@@ -535,6 +535,7 @@
         "mossholm.action.slot_9": "Block 9",
         "mossholm.action.view": "First or third person",
         "mossholm.action.console": "Command console",
+        "mossholm.action.inventory": "Inventory",
         "mossholm.key.mouse_left": "Left click",
         "mossholm.key.mouse_right": "Right click",
         "mossholm.key.mouse_middle": "Middle click",

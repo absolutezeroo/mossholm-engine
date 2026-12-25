@@ -55,12 +55,13 @@ pub(super) fn load_content(content: &Path) -> Result<Content, Box<dyn Error>> {
             optional("block_tags")?,
             optional("items")?,
             optional("bodies")?,
+            optional("screens")?,
         ));
     }
     let sources: Vec<game_content::PackSource<'_, String>> = files
         .iter()
         .map(
-            |(dir, manifest, block_files, tag_files, item_files, body_files)| {
+            |(dir, manifest, block_files, tag_files, item_files, body_files, screen_files)| {
                 game_content::PackSource {
                     dir,
                     manifest,
@@ -68,6 +69,7 @@ pub(super) fn load_content(content: &Path) -> Result<Content, Box<dyn Error>> {
                     tag_files,
                     item_files,
                     body_files,
+                    screen_files,
                 }
             },
         )

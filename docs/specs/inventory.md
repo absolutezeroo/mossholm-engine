@@ -1,8 +1,8 @@
 # Inventory protocol (step I3): build plan
 
 Follows ADR 0025 (closed slot intents with expectations, slot deltas on a `Ui` channel) and ADR
-0071 (screen definitions and sessions). Status: accepted by the owner (2026-12-25). The server already holds and saves
-inventories (step I2); nothing about them is on the wire yet.
+0071 (screen definitions and sessions). Status: accepted by the owner (2026-12-25), built (I3a to
+I3e) on top of the inventories of step I2.
 
 ## Scope
 
