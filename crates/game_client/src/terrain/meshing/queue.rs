@@ -10,11 +10,12 @@ use std::time::Duration;
 
 use bevy::{
     prelude::*,
-    tasks::{AsyncComputeTaskPool, Task, futures::check_ready},
+    tasks::{Task, futures::check_ready},
 };
 use game_sim::VoxelWorld;
 use game_voxel::{BlockRegistry, ChunkPos};
 
+use super::attempts::{Attempts, Ending, Reason};
 use super::pacing::{ViewPoint, next_upload_estimate};
 use super::{known_empty, neighbours};
 use crate::terrain::models::ModelMesh;
@@ -36,6 +37,8 @@ pub struct BuiltMesh {
     pub sight: Option<game_voxel::FaceConnectivity>,
     /// When the moving parts it names were read (`super::super::moving::passages`).
     pub parts: u64,
+    /// When the work began and ended (`game_profiler::now`); zeros when there was none.
+    pub built: [u64; 2],
 }
 
 impl BuiltMesh {
@@ -47,6 +50,7 @@ impl BuiltMesh {
         models: None,
         sight: None,
         parts: 0,
+        built: [0; 2],
     };
 
     /// No visible face, sight through it `sight` (a chunk [`super::known_empty`]).
@@ -96,8 +100,11 @@ pub struct MeshQueue {
     pub(super) finished: HashMap<ChunkPos, BuiltMesh>,
     /// What the server changed and no mesh was started for yet.
     pub(super) changes: Vec<Change>,
+    /// The way of each mesh, for the profiler.
+    attempts: Attempts,
     /// The chunks started together, being meshed or waiting for the others: shown in one frame.
     pub(super) together: Vec<BTreeSet<ChunkPos>>,
+    /// Tasks at once at most ([`Self::limit_in_flight`]).
     max_in_flight: usize,
     /// Meshes taken for upload in the last frame (`run_meshing`), for the debug graphs.
     pub(super) last_uploads: usize,
@@ -110,15 +117,9 @@ pub struct MeshQueue {
 }
 
 impl Default for MeshQueue {
-    /// Two tasks per `AsyncComputeTaskPool` thread: one running and one queued behind it, so a
-    /// thread that finishes between two frames does not idle until `run_meshing` refills it.
-    /// More would only queue tasks that a newer change of their chunk may cancel anyway. The
-    /// pool is the client's own since the server generates on a pool of its own
-    /// (`generation_threads`); `TaskPoolPlugin` sizes it (Bevy's default: a quarter of the
-    /// logical cores, 1 to 4 threads). One thread if the pool does not exist yet.
+    /// One task at once, until `run_meshing` says how many ([`Self::limit_in_flight`]).
     fn default() -> Self {
-        let threads = AsyncComputeTaskPool::try_get().map_or(1, |pool| pool.thread_num());
-        Self::with_max_in_flight(2 * threads.max(1))
+        Self::with_max_in_flight(1)
     }
 }
 
@@ -177,7 +178,6 @@ impl ReadyQueue {
         self.set.len()
     }
 
-    #[cfg(test)]
     fn is_empty(&self) -> bool {
         self.set.is_empty()
     }
@@ -232,6 +232,7 @@ impl MeshQueue {
             in_flight: HashMap::new(),
             finished: HashMap::new(),
             changes: Vec::new(),
+            attempts: Attempts::default(),
             together: Vec::new(),
             max_in_flight,
             last_uploads: 0,
@@ -239,6 +240,16 @@ impl MeshQueue {
             upload_estimate: Duration::ZERO,
             skipped: 0,
         }
+    }
+
+    /// At most `most` tasks at once from now on; those running past it finish.
+    pub fn limit_in_flight(&mut self, most: usize) {
+        self.max_in_flight = most.max(1);
+    }
+
+    /// Whether a chunk that could be meshed waits for a free task.
+    pub fn is_behind(&self) -> bool {
+        !self.ready.is_empty()
     }
 
     /// Chunk `pos` was loaded or replaced in `VoxelWorld`: it and its loaded neighbours
@@ -261,10 +272,10 @@ impl MeshQueue {
             }
             self.missing.insert(pos, absent);
         }
-        self.requeue(pos);
+        self.requeue(pos, Reason::Arrival);
         for n in neighbours(pos) {
             if self.missing.contains_key(&n) {
-                self.requeue(n);
+                self.requeue(n, Reason::Neighbour);
             }
         }
     }
@@ -273,7 +284,7 @@ impl MeshQueue {
     /// missing for its neighbours (a ready one waits again; its running task's result will be
     /// dropped at upload).
     pub fn chunk_unloaded(&mut self, pos: ChunkPos) {
-        self.meshed_now(pos);
+        self.drop_work(pos, Ending::Unloaded);
         if self.missing.remove(&pos).is_none() {
             return;
         }
@@ -281,6 +292,7 @@ impl MeshQueue {
             if let Some(count) = self.missing.get_mut(&n) {
                 *count = count.saturating_add(1);
                 if self.ready.remove(n) {
+                    self.attempts.not_ready(n);
                     self.waiting.insert(n);
                 }
             }
@@ -290,8 +302,9 @@ impl MeshQueue {
     /// The light `pos`'s mesh reads changed (ADR 0042), or a moving part it names got where it
     /// went (ADR 0059): a loaded chunk is meshed again, asynchronously, its old mesh shown
     /// meanwhile (the owner's choice of 2026-12-20).
-    pub fn mesh_again(&mut self, pos: ChunkPos) {
+    pub fn mesh_again(&mut self, pos: ChunkPos, reason: Reason) {
         if self.missing.contains_key(&pos) {
+            self.attempts.wanted(pos, reason);
             self.fresh.insert(pos);
         }
     }
@@ -313,6 +326,9 @@ impl MeshQueue {
             if !change.lit && change.through <= through {
                 change.lit = true;
                 self.fresh.extend(&change.chunks);
+                for &pos in &change.chunks {
+                    self.attempts.wanted(pos, Reason::ServerChange);
+                }
             }
         }
     }
@@ -320,6 +336,11 @@ impl MeshQueue {
     /// `pos` was just meshed synchronously: any older async work on it is stale, and what the
     /// server changed in it shows (the other chunks of that change follow).
     pub fn meshed_now(&mut self, pos: ChunkPos) {
+        self.drop_work(pos, Ending::Edited);
+    }
+
+    fn drop_work(&mut self, pos: ChunkPos, ending: Ending) {
+        self.attempts.give_up(pos, ending);
         self.fresh.remove(&pos);
         self.waiting.remove(&pos);
         self.ready.remove(pos);
@@ -342,11 +363,11 @@ impl MeshQueue {
 
     /// `pos` needs a (new) mesh: older work on it is stale, and it is classified again. The
     /// chunks it was to be shown with start again with it.
-    pub(super) fn requeue(&mut self, pos: ChunkPos) {
+    pub(super) fn requeue(&mut self, pos: ChunkPos, reason: Reason) {
         let shown_with = self.together.iter().position(|set| set.contains(&pos));
         if let Some(set) = shown_with.map(|index| self.together.swap_remove(index)) {
             for &other in &set {
-                self.requeue_alone(other);
+                self.requeue_alone(other, reason);
             }
             self.changes.push(Change {
                 chunks: set,
@@ -354,11 +375,14 @@ impl MeshQueue {
                 lit: true,
             });
         } else {
-            self.requeue_alone(pos);
+            self.requeue_alone(pos, reason);
         }
     }
 
-    fn requeue_alone(&mut self, pos: ChunkPos) {
+    fn requeue_alone(&mut self, pos: ChunkPos, reason: Reason) {
+        self.attempts.finish(pos, Ending::Replaced);
+        self.attempts.wanted(pos, reason);
+        self.attempts.not_ready(pos);
         self.in_flight.remove(&pos);
         self.finished.remove(&pos);
         self.waiting.remove(&pos);
@@ -431,6 +455,7 @@ impl MeshQueue {
         for pos in std::mem::take(&mut self.fresh) {
             if known_empty(world, registry, pos) || self.neighbours_loaded(pos) {
                 self.waiting.remove(&pos);
+                self.attempts.ready(pos);
                 self.ready.insert(pos);
             } else {
                 self.wait_for_neighbours(pos);
@@ -450,6 +475,7 @@ impl MeshQueue {
             let (mut started, mut apart) = (Vec::new(), Vec::new());
             for &pos in &chunks {
                 if known_empty(world, registry, pos) {
+                    self.attempts.known_empty(pos);
                     started.push(NextChunk::Empty(pos));
                 } else if self.neighbours_loaded(pos) {
                     started.push(NextChunk::Mesh(pos));
@@ -493,6 +519,9 @@ impl MeshQueue {
     fn wait_for_neighbours(&mut self, pos: ChunkPos) {
         if self.missing.contains_key(&pos) {
             self.waiting.insert(pos);
+            self.attempts.not_ready(pos);
+        } else {
+            self.attempts.give_up(pos, Ending::Unloaded);
         }
         self.forget_changes(pos);
     }
@@ -500,14 +529,16 @@ impl MeshQueue {
     /// Tracks the meshing task of `pos`, replacing (cancelling) older work on it.
     pub fn start(&mut self, pos: ChunkPos, task: Task<BuiltMesh>) {
         self.finished.remove(&pos);
+        self.attempts.started(pos);
         self.in_flight.insert(pos, task);
     }
 
     /// Moves completed tasks to the upload list, without waiting for the others.
     pub fn collect_finished(&mut self) {
-        let finished = &mut self.finished;
+        let (finished, attempts) = (&mut self.finished, &mut self.attempts);
         self.in_flight.retain(|&pos, task| match check_ready(task) {
             Some(mesh) => {
+                attempts.collected(pos, mesh.built);
                 finished.insert(pos, mesh);
                 false
             }
@@ -540,6 +571,11 @@ impl MeshQueue {
     pub fn take_finished(&mut self, pos: ChunkPos) -> Option<BuiltMesh> {
         self.together.retain(|set| !set.contains(&pos));
         self.finished.remove(&pos)
+    }
+
+    /// The mesh taken for `pos` ([`Self::take_finished`]) was put on screen, or not.
+    pub(super) fn ended(&mut self, pos: ChunkPos, ending: Ending) {
+        self.attempts.finish(pos, ending);
     }
 
     /// Records one upload's main-thread time in the running estimate.
@@ -577,6 +613,11 @@ impl MeshQueue {
             self.in_flight.len(),
             self.finished.len(),
         )
+    }
+
+    /// Chunks waiting for a neighbour.
+    pub fn waiting_len(&self) -> usize {
+        self.waiting.len()
     }
 
     /// Nothing to mesh that could be meshed, nothing meshing or waiting for upload (chunks

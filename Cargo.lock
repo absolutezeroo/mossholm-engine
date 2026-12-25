@@ -3985,6 +3985,7 @@ dependencies = [
  "dirs",
  "game_content",
  "game_net",
+ "game_profiler",
  "game_protocol",
  "game_server",
  "game_sim",
@@ -4045,6 +4046,10 @@ dependencies = [
  "tokio",
  "tracing",
 ]
+
+[[package]]
+name = "game_profiler"
+version = "0.0.0"
 
 [[package]]
 name = "game_protocol"

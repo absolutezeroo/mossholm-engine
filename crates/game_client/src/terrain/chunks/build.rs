@@ -6,9 +6,10 @@ use bevy::mesh::{Indices, VertexAttributeValues};
 use bevy::prelude::*;
 use bevy::render::render_resource::PrimitiveTopology;
 use bevy::shape::{Aabb3d, BoundingVolume};
+use game_profiler::{Measure, now};
 use game_voxel::{
-    BlockAppearances, BlockRegistry, ChunkBuckets, ChunkMesh, ChunkStorage, FaceConnectivity,
-    LightHood, MovingRender, Neighbourhood, PaddedChunk, mesh_greedy,
+    BlockAppearances, BlockRegistry, ChunkBuckets, ChunkMesh, ChunkPos, ChunkStorage,
+    FaceConnectivity, LightHood, MovingRender, Neighbourhood, PaddedChunk, mesh_greedy,
 };
 
 use super::Picture;
@@ -16,6 +17,8 @@ use crate::terrain::meshing::BuiltMesh;
 use crate::terrain::models::ModelMesh;
 use crate::terrain::moving::quads::{CORNER_ORDER, PartQuads};
 use crate::terrain::vertex::{TERRAIN_VERTEX, TerrainVertex, face_of, moved, sixteenths};
+
+static MESH_CHUNK: Measure = Measure::new("mesh.chunk");
 
 /// The whole job of meshing the centre chunk of `hood`: sampling (34³ reads, and as many of
 /// `layers`, the second layers, and of `fluids`, the fluid layers, when one of the 27 chunks has
@@ -30,6 +33,9 @@ pub fn build_mesh(
     registry: &BlockRegistry,
     appearances: &BlockAppearances,
 ) -> BuiltMesh {
+    let ChunkPos { x, y, z } = hood.center();
+    let _scope = MESH_CHUNK.scope_of([x, y, z]);
+    let began = now();
     // The light of the 34³ cells too (ADR 0042), read from the 27 chunks' shared light.
     let padded = PaddedChunk::from_neighbourhood(hood)
         .with_seconds(layers)
@@ -66,6 +72,7 @@ pub fn build_mesh(
         models: ModelMesh::new(&models, appearances),
         sight: Some(sight),
         parts: picture.parts.turn(),
+        built: [began, now()],
     }
 }
 

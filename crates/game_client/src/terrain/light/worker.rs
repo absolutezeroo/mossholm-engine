@@ -11,12 +11,28 @@ use std::thread::JoinHandle;
 
 use bevy::prelude::*;
 use crossbeam_channel::{Receiver, Sender, TryRecvError};
+use game_profiler::{Journey, MAX_STAGES, Measure, Trip, now};
 use game_sim::VoxelWorld;
 use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage, ColumnMask};
 
 use super::engine::{LightEngine, LightEvent, LightResult};
 use crate::terrain::meshing::Together;
 use crate::terrain::moving::passages::CellWritten;
+
+/// The chunks the server sends, until they can be meshed: waiting to be applied, then for their
+/// light.
+static ARRIVALS: Journey = Journey::new(
+    "chunk arrival",
+    &["inbox", "light"],
+    &["sent"],
+    &["lit", "sent again", "unloaded"],
+);
+const LIT: u8 = 0;
+const SENT_AGAIN: u8 = 1;
+const UNLOADED: u8 = 2;
+
+/// The light thread's work: every event waiting when it wakes.
+static BATCH: Measure = Measure::new("light.batch");
 
 /// Where the light runs: the game's windowed client on its own thread, everything headless
 /// inline in the frame (the same engine, deterministic tests).
@@ -42,9 +58,9 @@ pub struct LightWorker {
     sent: u64,
     /// The number of the last event the published light covers.
     through: u64,
-    /// The chunks stored whose arrival's light is not published yet, with their event's
-    /// number: they are meshed only once it is (their neighbours would read them dark).
-    awaiting: HashMap<ChunkPos, u64>,
+    /// The chunks stored whose arrival's light is not published yet: they are meshed only once it
+    /// is (their neighbours would read them dark).
+    awaiting: HashMap<ChunkPos, Arrival>,
     /// Chunks whose blocks the local player changed, shown at once in their frame, each with the
     /// number of the event that changed them: remeshed together when that event's light is
     /// published.
@@ -55,6 +71,28 @@ pub struct LightWorker {
     /// what moves in a block's look follows them too (ADR 0059).
     written: Vec<CellWritten>,
     backend: Backend,
+}
+
+/// A chunk stored, whose light is not published yet.
+struct Arrival {
+    /// The number of its event.
+    sent: u64,
+    /// When it was received and stored, for the profiler.
+    received: u64,
+    stored: u64,
+}
+
+impl Arrival {
+    fn ended(&self, pos: ChunkPos, ending: u8) {
+        let mut moments = [0; MAX_STAGES + 1];
+        [moments[0], moments[1], moments[2]] = [self.received, self.stored, now()];
+        ARRIVALS.ended(Trip {
+            item: [pos.x, pos.y, pos.z],
+            reason: 0,
+            ending,
+            moments,
+        });
+    }
 }
 
 struct Urgent {
@@ -129,8 +167,28 @@ impl LightWorker {
             fluids,
             sky,
         });
-        self.awaiting.insert(pos, self.sent);
+        let (sent, stored) = (self.sent, now());
+        let arrival = Arrival {
+            sent,
+            received: stored,
+            stored,
+        };
+        if let Some(older) = self.awaiting.insert(pos, arrival) {
+            older.ended(pos, SENT_AGAIN);
+        }
         true
+    }
+
+    /// The chunk just stored at `pos` had been received at `at` (`game_profiler::now`).
+    pub fn received(&mut self, pos: ChunkPos, at: u64) {
+        if let Some(arrival) = self.awaiting.get_mut(&pos) {
+            arrival.received = arrival.received.min(at);
+        }
+    }
+
+    /// The chunks stored whose light is not published yet.
+    pub fn awaiting_len(&self) -> usize {
+        self.awaiting.len()
     }
 
     /// A held chunk's open mask is now `sky` (`SkyChanged`).
@@ -163,7 +221,9 @@ impl LightWorker {
     /// Removes chunk `pos` from `world` and tells the light.
     pub fn remove_chunk(&mut self, world: &mut VoxelWorld, pos: ChunkPos) {
         world.remove_chunk(pos);
-        self.awaiting.remove(&pos);
+        if let Some(arrival) = self.awaiting.remove(&pos) {
+            arrival.ended(pos, UNLOADED);
+        }
         self.send(LightEvent::Leave { pos });
     }
 
@@ -254,9 +314,10 @@ impl LightWorker {
         let through = self.through;
         landed.through = through;
         landed.changed = std::mem::take(&mut self.changed);
-        self.awaiting.retain(|&pos, &mut sent| {
-            let lit = sent <= through;
+        self.awaiting.retain(|&pos, arrival| {
+            let lit = arrival.sent <= through;
             if lit {
+                arrival.ended(pos, LIT);
                 landed.arrived.push(pos);
             }
             !lit
@@ -356,6 +417,7 @@ fn run(
     stop: &AtomicBool,
 ) {
     while let Ok(first) = inbox.recv() {
+        let _scope = BATCH.scope();
         let mut through = first.through;
         let mut batch = Some(first);
         while let Some(Batch {

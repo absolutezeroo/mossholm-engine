@@ -38,6 +38,9 @@
         // GPU and CPU time per render pass as diagnostics (read at start-up). Default: on
         // in builds with the debug_remote feature, off otherwise.
         // gpu_timings: false,
+        // Times the game's own work, for the captures of the profiler. Default: on in builds with
+        // the debug_remote feature, off otherwise.
+        // profiler: false,
         // Frames over which the chunks in view are counted (a slice of them per frame).
         // Range: 1 to 240.
         // visible_chunks_frames: 8,
@@ -69,6 +72,14 @@
     ),
     // Chunk meshes: how fast finished meshes are put in the scene, and in which order.
     meshing: (
+        // Threads the chunks are meshed on, theirs alone; 0: three in eight of the machine's
+        // logical cores, at most 8 (read at start-up).
+        // Range: 0 to 64.
+        // mesh_threads: 0,
+        // Chunks handed at once to each of those threads at most: too few and they wait for
+        // the next frame, too many and a chunk is chosen long before it is meshed.
+        // Range: 1 to 256.
+        // mesh_tasks_per_thread: 8,
         // Main-thread milliseconds a frame may spend putting finished meshes in the scene.
         // Range: 0 to 100.
         // upload_budget_ms: 1.0,
@@ -406,6 +417,9 @@
         // Individual frame times kept per telemetry line.
         // Range: 1 to 100000.
         // telemetry_max_frame_times: 1000,
+        // Events a capture (game/capture) keeps per thread; beyond, the oldest go.
+        // Range: 1024 to 4194304.
+        // capture_events: 262144,
         // Longest game/key hold, in frames.
         // Range: 1 to 36000.
         // max_key_frames: 600,

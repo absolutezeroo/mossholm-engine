@@ -1,6 +1,6 @@
 //! Async chunk meshing (ADR 0014): a loaded chunk waits in [`MeshQueue`] until its 26
 //! neighbours are loaded, takes them as shared snapshots on the main thread (27 `Arc`s, no
-//! copy), then is sampled, meshed and turned into a Bevy `Mesh` on the `AsyncComputeTaskPool`,
+//! copy), then is sampled, meshed and turned into a Bevy `Mesh` on the mesh threads,
 //! and uploaded within a per-frame main-thread time budget ([`MeshingSettings`]). Both queues
 //! rank chunks by distance to the player with a bonus for those in front of the camera
 //! ([`ViewPoint`]). A chunk known to have no visible face ([`known_empty`]: all air, buried
@@ -13,23 +13,30 @@
 //! - `together`: [`Together`], the chunks to show in one frame;
 //! - `pacing`: the order ([`ViewPoint`]) and the per-frame budgets of the main thread's
 //!   share: uploads ([`UploadPacing`]) and, for `net::world_sync`, arrivals
-//!   ([`ArrivalPacing`]).
+//!   ([`ArrivalPacing`]);
+//! - `threads`: [`MeshThreads`], the pool the chunks are meshed on;
+//! - `attempts`: [`MESHES`], the way of each mesh, for the profiler.
 
+mod attempts;
 mod pacing;
 mod queue;
 #[cfg(test)]
 mod tests;
+mod threads;
 mod together;
 
 use std::sync::Arc;
 use std::time::Instant;
 
-use bevy::{prelude::*, tasks::AsyncComputeTaskPool};
+use bevy::prelude::*;
+use game_profiler::Measure;
 use game_sim::{Blocks, SimPos, VoxelWorld};
 use game_voxel::{BlockRegistry, ChunkCells, ChunkPos, Neighbourhood, mesh_known_empty};
 
+pub use attempts::{Ending, MESHES, Reason, thrown_away};
 pub use pacing::{ArrivalPacing, UploadPacing, ViewPoint};
 pub use queue::{BuiltMesh, MeshQueue, NextChunk};
+pub use threads::{MESH_POOL, MeshThreads};
 pub use together::Together;
 
 use super::chunks::{ChunkMeshes, Picture, build_mesh};
@@ -41,6 +48,13 @@ use crate::player::control::LocalPlayer;
 /// still clamped where they are used.
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct MeshingSettings {
+    /// Threads chunks are meshed on, theirs alone ([`MeshThreads`]); 0: chosen from the
+    /// machine's cores. Read when the first chunk is meshed.
+    pub mesh_threads: usize,
+    /// Chunks handed to each of those threads at most, the one being meshed included. They are
+    /// handed out once a frame, so a thread without enough of them sits idle until the next
+    /// one; those handed out keep their order whatever the player does since.
+    pub mesh_tasks_per_thread: usize,
     /// Main-thread milliseconds a frame may spend putting finished meshes in the scene (an
     /// asset insert and an entity spawn each, ~0.01 ms in release since the mesh is built in
     /// the task). The loop stops before an upload that a running estimate of one upload's
@@ -125,6 +139,9 @@ impl MeshingSettings {
 }
 
 impl Default for MeshingSettings {
+    /// 8 chunks a thread: a thread meshes one in about 2 ms in release, so 8 last a frame at
+    /// 60 a second. With 2, a flight never meshed more than 2 chunks a thread and a frame,
+    /// however many waited; more would only be chosen earlier than it needs to be.
     /// 1 ms and 4 to 32 uploads: about 100 uploads fit in 1 ms in release (P1 measured at most
     /// 0.08 ms for the former fixed 8), so the ceiling decides in release and the floor in a
     /// slow build, where the former fixed count was 8. A chunk straight ahead ranks at half
@@ -147,6 +164,8 @@ impl Default for MeshingSettings {
     /// from cell to cell (16 KiB more); most chunks are of one block and take next to nothing.
     fn default() -> Self {
         Self {
+            mesh_threads: 0,
+            mesh_tasks_per_thread: 8,
             upload_budget_ms: 1.0,
             min_uploads_per_frame: 4,
             max_uploads_per_frame: 32,
@@ -167,6 +186,11 @@ impl Default for MeshingSettings {
 }
 
 impl MeshingSettings {
+    /// The most chunks being meshed at once.
+    pub fn max_in_flight(&self) -> usize {
+        MeshThreads::wanted(self).saturating_mul(self.mesh_tasks_per_thread.max(1))
+    }
+
     /// The most chunks the changes of the server are joined into to be shown in one frame
     /// ([`Together`]): what a frame uploads at most.
     pub fn max_shown_together(&self) -> usize {
@@ -221,10 +245,21 @@ pub fn plugin(app: &mut App) {
     crate::session::reset_on_leave::<MeshQueue>(app);
     // Chunks are queued by whatever inserts them (`net::world_sync`).
     app.init_resource::<MeshQueue>()
+        .init_resource::<MeshThreads>()
         .init_resource::<MeshingSettings>()
         // Not before the handshake installs the registry.
-        .add_systems(Update, run_meshing.run_if(resource_exists::<Blocks>).in_set(crate::schedule::ClientSet::Terrain));
+        .add_systems(
+            Update,
+            run_meshing
+                .run_if(resource_exists::<Blocks>)
+                .in_set(crate::schedule::ClientSet::Terrain),
+        );
 }
+
+/// The main thread's two shares: the finished meshes put in the scene, and the ready chunks given
+/// to the mesh threads.
+static UPLOAD: Measure = Measure::new("mesh.upload");
+static HAND_OUT: Measure = Measure::new("mesh.hand_out");
 
 /// Uploads what finished since the last frame, then handles the chunks that are ready.
 pub fn run_meshing(
@@ -235,6 +270,7 @@ pub fn run_meshing(
     players: Query<'_, '_, &SimPos, With<LocalPlayer>>,
     cameras: Query<'_, '_, &Transform, With<OrbitCamera>>,
     mut registry: Local<'_, Option<Arc<BlockRegistry>>>,
+    mut threads: ResMut<'_, MeshThreads>,
     mut chunks: ChunkMeshes<'_, '_>,
 ) {
     // The simulated position, not the drawn `Transform` (interpolated between the last two
@@ -249,6 +285,7 @@ pub fn run_meshing(
         .map_or(Vec3::ZERO, |camera| camera.forward().as_vec3());
     let view = ViewPoint::new(center, forward, settings.view_bonus);
 
+    let upload_scope = UPLOAD.scope();
     chunks.queue.collect_finished();
     let pacing = UploadPacing::new(&settings);
     let uploading = Instant::now();
@@ -264,19 +301,26 @@ pub fn run_meshing(
             let started = Instant::now();
             // A chunk or neighbour unloaded while meshing: drop the result. (A chunk known empty
             // needs no neighbour.)
-            if chunks.queue.neighbours_loaded(pos) || known_empty(&world, &blocks, pos) {
+            let ending = if chunks.queue.neighbours_loaded(pos) || known_empty(&world, &blocks, pos)
+            {
                 chunks.apply(pos, mesh);
-            }
+                Ending::Shown
+            } else {
+                Ending::NeighbourLeft
+            };
+            chunks.queue.ended(pos, ending);
             chunks.queue.record_upload(started.elapsed());
             uploaded += 1;
         }
     }
     chunks.queue.last_uploads = uploaded;
     chunks.queue.last_upload_time = uploading.elapsed();
+    drop(upload_scope);
+    let _hand_out = HAND_OUT.scope();
 
     // The moving parts that got where they went leave their slot (ADR 0059).
     for pos in chunks.moving.settle() {
-        chunks.queue.mesh_again(pos);
+        chunks.queue.mesh_again(pos, Reason::MovingPart);
     }
 
     // Shared by the tasks; rebuilt only when the registry changes (server snapshot).
@@ -287,6 +331,7 @@ pub fn run_meshing(
     // `cos` of a turn: a float only ranks this client's own queue (nothing simulated).
     let min_cos = settings.rerank_degrees.clamp(0.0, 180.0).to_radians().cos();
     let most = settings.max_shown_together();
+    chunks.queue.limit_in_flight(settings.max_in_flight());
     for next in chunks
         .queue
         .take_ready(&world, registry, &view, min_cos, most)
@@ -318,7 +363,7 @@ pub fn run_meshing(
                 let picture = Picture::of(pos, &chunks.drops, &chunks.moving);
                 let registry = Arc::clone(registry);
                 let looks = Arc::clone(&chunks.appearances.0);
-                let task = AsyncComputeTaskPool::get().spawn(async move {
+                let task = threads.spawn(&settings, async move {
                     build_mesh(
                         &hood.borrowed(),
                         &layers.borrowed(),

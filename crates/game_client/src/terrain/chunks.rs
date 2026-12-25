@@ -14,6 +14,7 @@ use bevy::camera::visibility::NoCpuCulling;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::tasks::ComputeTaskPool;
+use game_profiler::Measure;
 use game_sim::VoxelWorld;
 use game_voxel::{BlockAppearances, BlockRegistry, ChunkPos, Neighbourhood, ShownCell};
 
@@ -31,6 +32,9 @@ pub use build::{bucket_mesh, build_mesh, packed_mesh, to_bevy_mesh};
 pub use cells::block_or_air;
 pub use cells::{collision_cell, ray_cell};
 pub use entities::{Bucket, ChunkEntities, MeshSize};
+
+/// The meshes made within the frame, for the blocks the player changed.
+static MESH_NOW: Measure = Measure::new("mesh.now");
 
 /// The material shared by every chunk, so draws can be batched. Created at startup by
 /// [`super::material`] in the windowed app; absent headless, where meshes are not drawn.
@@ -167,6 +171,7 @@ impl ChunkMeshes<'_, '_> {
         if jobs.is_empty() {
             return;
         }
+        let _scope = MESH_NOW.scope();
         // Borrowed like `world`: the scope ends before `apply` needs `self` again.
         let looks: &BlockAppearances = &self.appearances.0;
         let (drops, moving): (&Drops, &MovingParts) = (&self.drops, &self.moving);

@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use bevy::asset::RenderAssetUsages;
 use bevy::render::render_resource::PrimitiveTopology;
-use bevy::tasks::{Task, TaskPool};
+use bevy::tasks::{AsyncComputeTaskPool, Task, TaskPool};
 use game_voxel::{BlockId, BlockPos, ChunkStorage, LocalPos, WORLD_MAX_Y};
 
 use super::*;
@@ -69,6 +69,7 @@ fn some_mesh() -> BuiltMesh {
         models: None,
         sight: None,
         parts: 0,
+        built: [0; 2],
     }
 }
 
@@ -134,7 +135,7 @@ fn take(
 impl MeshQueue {
     /// Queues `pos` for a mesh, as a load of it or of a neighbour does.
     fn pend(&mut self, pos: ChunkPos) {
-        self.requeue(pos);
+        self.requeue(pos, Reason::Arrival);
     }
 
     /// Chunks to mesh, waiting for a neighbour or not.
@@ -252,6 +253,31 @@ fn no_new_task_while_all_slots_are_busy() {
     queue.start(ORIGIN, task(BuiltMesh::NONE));
     assert!(take(&mut queue, &world, &registry, &view).is_empty());
     assert_eq!(queue.pending_len(), 1, "the other chunk keeps waiting");
+}
+
+/// The limit follows the settings: more chunks are handed out in one go when it rises, and the
+/// queue is behind only while one that could be meshed is left.
+#[test]
+fn a_raised_limit_hands_out_more_chunks_at_once() {
+    let registry = registry();
+    let world = cube(ORIGIN, 2, &speck(&registry));
+    let mut queue = queue_for(&world, 1);
+    for x in -1..=1 {
+        queue.pend(ChunkPos::new(x, 0, 0));
+    }
+    let view = ViewPoint::nearest(ORIGIN);
+    assert_eq!(take(&mut queue, &world, &registry, &view).len(), 1);
+    assert!(queue.is_behind(), "two are left");
+    queue.limit_in_flight(8);
+    assert_eq!(take(&mut queue, &world, &registry, &view).len(), 2);
+    assert!(!queue.is_behind());
+    queue.limit_in_flight(0);
+    queue.pend(ORIGIN);
+    assert_eq!(
+        take(&mut queue, &world, &registry, &view),
+        [NextChunk::Mesh(ORIGIN)],
+        "never none"
+    );
 }
 
 /// All air: no task, no neighbour wait, no slot needed, and meshed again once edited.
@@ -429,6 +455,28 @@ fn reloading_a_neighbour_discards_older_async_results() {
     queue.chunk_loaded(ChunkPos::new(1, 1, 1));
     assert!(queue.finished.is_empty() && queue.in_flight.is_empty());
     assert!(queue.fresh.contains(&ORIGIN));
+}
+
+#[test]
+fn a_mesh_made_for_nothing_is_counted_with_its_cause() {
+    let ended = |ending: Ending| MESHES.ended_as(ending as u8);
+    let mut queue = MeshQueue::with_max_in_flight(4);
+    queue.chunk_loaded(ORIGIN);
+    queue.start(ORIGIN, task(some_mesh()));
+    // Its light changed: the mesh being made is still shown.
+    queue.mesh_again(ORIGIN, Reason::Light);
+    assert_eq!(thrown_away(), 0);
+    // Its blocks came again.
+    queue.chunk_loaded(ORIGIN);
+    assert_eq!(ended(Ending::Replaced), 1);
+    queue.start(ORIGIN, task(some_mesh()));
+    collect_until_finished(&mut queue);
+    queue.chunk_unloaded(ORIGIN);
+    assert_eq!((ended(Ending::Unloaded), thrown_away()), (1, 2));
+    // Waiting only, then gone: nothing was lost.
+    queue.chunk_loaded(ORIGIN);
+    queue.chunk_unloaded(ORIGIN);
+    assert_eq!((ended(Ending::NeverStarted), thrown_away()), (1, 2));
 }
 
 #[test]
