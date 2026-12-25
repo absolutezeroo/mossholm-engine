@@ -134,6 +134,10 @@ const FORBIDDEN_DEPS: &[(&str, &[&str])] = &[
             "game_worldgen",
             "game_server",
             "game",
+            // Mod code runs on the server only (INV-17).
+            "mlua",
+            "wasmtime",
+            "wasmi",
         ],
     ),
     // Bots are headless clients: no rendering, no database, no server (ADR 0030).
@@ -180,6 +184,10 @@ const FORBIDDEN_DEPS: &[(&str, &[&str])] = &[
             "wgpu",
             "bevy_render",
             "game_net",
+            // Prediction would run mod code on the client too (INV-17).
+            "mlua",
+            "wasmtime",
+            "wasmi",
         ],
     ),
 ];
