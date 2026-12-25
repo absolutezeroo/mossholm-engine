@@ -9,8 +9,9 @@ use game_sim::Items;
 use game_voxel::ItemTypeId;
 
 use super::ScreenRoot;
-use super::view::{SlotNode, SlotStyle, colour};
+use super::view::{SlotNode, SlotStyle};
 use crate::net::inventory::InventoryMirror;
+use crate::ui::look::colour;
 use crate::ui::theme::UiTheme;
 
 /// A stack's text height in look pixels, where the look says none (`SlotLook::count_size`).

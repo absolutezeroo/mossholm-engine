@@ -86,6 +86,34 @@ pub enum ElementKind {
         #[serde(default)]
         slot: Option<SlotLook>,
     },
+    /// The game's name (a menu's, as the three below).
+    GameName {
+        #[serde(default)]
+        size: Option<u16>,
+        #[serde(default)]
+        color: Option<String>,
+    },
+    /// Why the last session ended, when there is something to say.
+    Notice {
+        #[serde(default)]
+        size: Option<u16>,
+        #[serde(default)]
+        color: Option<String>,
+    },
+    /// The version of the program.
+    Version {
+        #[serde(default)]
+        size: Option<u16>,
+        #[serde(default)]
+        color: Option<String>,
+    },
+    /// Where a world opened to the LAN is reached, or what stops it.
+    LanStatus {
+        #[serde(default)]
+        size: Option<u16>,
+        #[serde(default)]
+        color: Option<String>,
+    },
     /// `count` slots of a group from `first` (all the rest without it), in `columns`.
     SlotGrid {
         group: String,
@@ -177,6 +205,8 @@ pub enum Click {
     Show(String),
     Hide(String),
     Toggle(String),
+    /// Something the engine does, in a menu only (`super::MenuSpec::actions`).
+    Do(String),
 }
 
 /// A button's texture in each of its states; the others fall back to `normal`.
@@ -205,6 +235,29 @@ pub struct Layout {
     pub gap: u16,
     pub padding: u16,
     pub center: bool,
+    /// The corner `at` is measured from, inward.
+    pub from: Corner,
+    /// Room kept around it.
+    pub margin: Margin,
+    pub max_width: Option<Length>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
+pub enum Corner {
+    #[default]
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Margin {
+    pub top: u16,
+    pub right: u16,
+    pub bottom: u16,
+    pub left: u16,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]

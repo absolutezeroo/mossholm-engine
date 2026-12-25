@@ -2,17 +2,14 @@
 
 use std::sync::Arc;
 
-use bevy::image::{ImageLoaderSettings, ImageSampler};
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
-use bevy::sprite::{BorderRect, TextureSlicer};
-use bevy::ui::widget::NodeImageMode;
-use bevy::ui::{InteractionDisabled, Pressed, VisualBox};
+use bevy::ui::{InteractionDisabled, Pressed};
 use bevy::ui_widgets::{Activate, Button};
 use bevy::window::PrimaryWindow;
 use game_content::{
-    Click, Direction, Element, ElementKind, Flow, Length, SCREEN_CANVAS, SCREEN_SLOT_SIDE,
-    SCREEN_TEXT_SIZE, Screen, SlotLook,
+    Click, Direction, Element, ElementKind, SCREEN_CANVAS, SCREEN_SLOT_SIDE, SCREEN_TEXT_SIZE,
+    Screen, SlotLook,
 };
 
 use super::state::{ScreenOp, ScreenState};
@@ -20,6 +17,7 @@ use super::{ScreenAction, ScreenRoot};
 use crate::menu::EscapePresses;
 use crate::texts::Texts;
 use crate::ui::button::UiButton;
+use crate::ui::look::{colour, image, length, node, picture};
 use crate::ui::theme::UiTheme;
 use crate::{ClientPhase, player::camera::release_cursor};
 
@@ -75,12 +73,6 @@ pub struct SlotNode {
 #[derive(Component, Debug)]
 pub(super) struct SlotStyle(pub SlotLook);
 
-/// `hex` as a colour, `or` without it.
-pub(super) fn colour(hex: Option<&str>, or: Color) -> Color {
-    hex.and_then(|hex| Srgba::hex(hex).ok())
-        .map_or(or, Color::from)
-}
-
 /// The largest whole number of window pixels a look pixel may take with the whole canvas in
 /// the window, at least 1.
 pub(super) fn scale_for(window: Vec2) -> f32 {
@@ -109,77 +101,13 @@ impl Skin<'_> {
         Val::Px(f32::from(pixels) * self.scale)
     }
 
-    fn length(&self, length: Option<Length>) -> Val {
-        match length {
-            Some(Length::Px(pixels)) => self.px(pixels),
-            Some(Length::Percent(percent)) => Val::Percent(f32::from(percent)),
-            None => Val::Auto,
-        }
-    }
-
     fn image(&self, texture: &str) -> Handle<Image> {
-        let (pack, stem) = texture.split_once(':').unwrap_or((self.pack, texture));
-        let path = format!("{pack}/assets/textures/gui/{stem}.png");
-        self.server.map_or_else(Handle::default, |server| {
-            // Pixel art: scaled without smoothing.
-            server
-                .load_builder()
-                .with_settings(|settings: &mut ImageLoaderSettings| {
-                    settings.sampler = ImageSampler::nearest();
-                })
-                .load(path)
-        })
+        image(self.server, self.pack, texture)
     }
 
     /// `texture` over a node, stretched, or nine-sliced with a border of `slice` texture pixels.
     fn picture(&self, texture: &str, slice: Option<u16>) -> ImageNode {
-        let image_mode = slice.map_or(NodeImageMode::Stretch, |border| {
-            NodeImageMode::Sliced(TextureSlicer {
-                border: BorderRect::all(f32::from(border)),
-                max_corner_scale: self.scale,
-                ..default()
-            })
-        });
-        ImageNode {
-            image: self.image(texture),
-            image_mode,
-            // Over the whole element, its padding included: by default an image is drawn
-            // inside the padding, under the content it is meant to frame.
-            visual_box: VisualBox::BorderBox,
-            ..default()
-        }
-    }
-
-    fn node(&self, element: &Element) -> Node {
-        let layout = &element.layout;
-        let offset = |pixels: i16| Val::Px(f32::from(pixels) * self.scale);
-        let (justify_content, align_items) = if layout.center {
-            (JustifyContent::Center, AlignItems::Center)
-        } else {
-            (JustifyContent::Default, AlignItems::Start)
-        };
-        Node {
-            position_type: if layout.at.is_some() {
-                PositionType::Absolute
-            } else {
-                PositionType::Relative
-            },
-            left: layout.at.map_or(Val::Auto, |at| offset(at.x)),
-            top: layout.at.map_or(Val::Auto, |at| offset(at.y)),
-            width: self.length(layout.width),
-            height: self.length(layout.height),
-            flex_direction: match layout.direction {
-                Some(Flow::Column) => FlexDirection::Column,
-                Some(Flow::Row) | None => FlexDirection::Row,
-            },
-            column_gap: self.px(layout.gap),
-            row_gap: self.px(layout.gap),
-            padding: UiRect::all(self.px(layout.padding)),
-            justify_content,
-            align_items,
-            flex_shrink: 0.0,
-            ..default()
-        }
+        picture(self.image(texture), slice, self.scale)
     }
 
     /// A slot's node and look, at `node`'s place.
@@ -215,7 +143,7 @@ impl Skin<'_> {
 
     /// `element` and those inside it, under `parent`.
     fn spawn(&self, parent: &mut ChildSpawnerCommands<'_>, element: &Element) {
-        let mut node = self.node(element);
+        let mut node = node(&element.layout, self.scale);
         if let ElementKind::SlotGrid {
             columns, ref slot, ..
         } = element.kind
@@ -279,7 +207,7 @@ impl Skin<'_> {
                 let name = element.name.clone().or_else(|| {
                     on_click.iter().find_map(|click| match click {
                         Click::Action(action) => Some(action.clone()),
-                        Click::Show(_) | Click::Hide(_) | Click::Toggle(_) => None,
+                        Click::Show(_) | Click::Hide(_) | Click::Toggle(_) | Click::Do(_) => None,
                     })
                 });
                 entity.insert((
@@ -314,7 +242,12 @@ impl Skin<'_> {
             ElementKind::Panel
             | ElementKind::Image { .. }
             | ElementKind::Slot { .. }
-            | ElementKind::SlotGrid { .. } => {}
+            | ElementKind::SlotGrid { .. }
+            // A menu's (refused in a screen's look).
+            | ElementKind::GameName { .. }
+            | ElementKind::Notice { .. }
+            | ElementKind::Version { .. }
+            | ElementKind::LanStatus { .. } => {}
         }
         entity.with_children(|inner| {
             self.inside(inner, element);
@@ -337,8 +270,8 @@ impl Skin<'_> {
                 // opens from one side.
                 let mut full = Node {
                     position_type: PositionType::Absolute,
-                    width: self.length(element.layout.width),
-                    height: self.length(element.layout.height),
+                    width: length(element.layout.width, self.scale),
+                    height: length(element.layout.height, self.scale),
                     ..default()
                 };
                 let mut window = Node {
@@ -399,7 +332,11 @@ impl Skin<'_> {
             ElementKind::Panel
             | ElementKind::Text { .. }
             | ElementKind::Button { .. }
-            | ElementKind::Slot { .. } => {}
+            | ElementKind::Slot { .. }
+            | ElementKind::GameName { .. }
+            | ElementKind::Notice { .. }
+            | ElementKind::Version { .. }
+            | ElementKind::LanStatus { .. } => {}
         }
     }
 }
@@ -664,6 +601,8 @@ pub(super) fn click(
             Click::Show(name) => ScreenOp::Show(name.clone()),
             Click::Hide(name) => ScreenOp::Hide(name.clone()),
             Click::Toggle(name) => ScreenOp::Toggle(name.clone()),
+            // A menu's (refused in a screen's look).
+            Click::Do(_) => continue,
         };
         if let Err(error) = state.apply(op) {
             warn!("{error}");

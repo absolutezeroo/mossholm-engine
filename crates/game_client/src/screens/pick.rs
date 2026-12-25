@@ -16,8 +16,9 @@ use game_protocol::{Container, ItemId, Seen, SlotAction, SlotRef, WireStack};
 
 use super::ScreenRoot;
 use super::slots::inventory_slot;
-use super::view::{SlotNode, SlotStyle, colour};
+use super::view::{SlotNode, SlotStyle};
 use crate::net::inventory::{InventoryMirror, ScreenRequest};
+use crate::ui::look::colour;
 use crate::ui::theme::UiTheme;
 
 /// The stack picked up on the open screen, if any.

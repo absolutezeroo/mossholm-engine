@@ -1,18 +1,18 @@
 //! The title's main screen (`MenuScreen::Main`): the game's name, why the last session ended
 //! ([`MenuNotice`]), Solo when the binary can start a world ([`SoloAvailable`]: it opens the
 //! world list, `MenuScreen::Solo`), Multiplayer (`MenuScreen::Multiplayer`), Options
-//! (`MenuScreen::Options`), Quit, and in a corner the version of the program.
+//! (`MenuScreen::Options`), Quit, and in a corner the version of the program. Where each is and
+//! how it looks is the menu look `title` (`super::look`).
 
-use bevy::input_focus::AutoFocus;
 use bevy::input_focus::tab_navigation::TabGroup;
 use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
 
 use super::MenuScreen;
+use super::look::{self, Facts, Menus, Parts};
 use crate::session::MenuNotice;
 use crate::texts::Texts;
-use crate::ui::button::button;
 use crate::ui::theme::UiTheme;
 
 /// Inserted by a binary that can start a single-player world (the `game` binary): the title
@@ -78,75 +78,44 @@ pub(super) fn text(value: impl Into<String>, size: f32, colour: Color) -> impl B
 
 fn spawn_title(
     mut commands: Commands<'_, '_>,
+    menus: Res<'_, Menus>,
     theme: Res<'_, UiTheme>,
     notice: Option<Res<'_, MenuNotice>>,
     solo: Option<Res<'_, SoloAvailable>>,
     texts: Res<'_, Texts>,
+    server: Option<Res<'_, AssetServer>>,
 ) {
-    let notice = notice.map(|notice| notice.0.clone());
-    let theme = theme.clone();
-    let version = match game_content::program_commit() {
-        Some(_) => game_content::program_version(),
-        None => texts.say(
-            "mossholm.menu.development_build",
-            &[&env!("CARGO_PKG_VERSION")],
-        ),
+    let solo = solo.is_some();
+    let parts = Parts {
+        menus: &menus,
+        theme: &theme,
+        texts: &texts,
+        server: server.as_deref(),
     };
-    commands
-        .spawn(screen_root(&theme, MenuScreen::Main))
-        .with_children(|screen| {
-            screen.spawn((
-                text(crate::GAME_TITLE, theme.title_font_size, theme.text),
-                Node {
-                    margin: UiRect::bottom(px(theme.gap * 2.0)),
-                    ..default()
-                },
-            ));
-            if let Some(notice) = notice {
-                screen.spawn((
-                    text(notice, theme.notice_font_size, theme.notice_text),
-                    TextLayout::justify(Justify::Center),
-                    Node {
-                        max_width: px(theme.button_width * 3.0),
-                        margin: UiRect::bottom(px(theme.gap)),
-                        ..default()
-                    },
-                ));
-            }
-            if solo.is_some() {
-                screen.spawn((
-                    button("solo", texts.get("mossholm.menu.solo"), &theme),
-                    TitleAction::Solo,
-                    AutoFocus,
-                ));
-            }
-            screen.spawn((
-                button(
-                    "multiplayer",
-                    texts.get("mossholm.menu.multiplayer"),
-                    &theme,
-                ),
-                TitleAction::Multiplayer,
-            ));
-            screen.spawn((
-                button("options", texts.get("mossholm.menu.options"), &theme),
-                TitleAction::Options,
-            ));
-            screen.spawn((
-                button("quit", texts.get("mossholm.menu.quit"), &theme),
-                TitleAction::Quit,
-            ));
-            // What to say when reporting a defect, out of the column's way.
-            screen.spawn((
-                text(version, theme.small_font_size, theme.faint_text),
-                Node {
-                    position_type: PositionType::Absolute,
-                    right: px(theme.gap),
-                    bottom: px(theme.gap),
-                    ..default()
-                },
-            ));
-        });
+    let act = |button: &mut EntityCommands<'_>, action: &str| {
+        let action = match action {
+            "solo" if solo => TitleAction::Solo,
+            "multiplayer" => TitleAction::Multiplayer,
+            "options" => TitleAction::Options,
+            "quit" => TitleAction::Quit,
+            _ => return false,
+        };
+        button.insert(action);
+        true
+    };
+    let facts = Facts {
+        holds: &|condition| condition == "solo" && solo,
+        act: &act,
+        notice: notice.as_ref().map(|notice| notice.0.as_str()),
+        lan: false,
+    };
+    look::spawn(
+        &mut commands,
+        "title",
+        DespawnOnExit(MenuScreen::Main),
+        parts,
+        facts,
+    );
 }
 
 /// A main screen button was activated (click, or Enter or Space while focused).

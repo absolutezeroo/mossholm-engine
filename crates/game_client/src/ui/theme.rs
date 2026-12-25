@@ -2,8 +2,12 @@
 //! `assets/ui/theme.ron` ([`ThemeFile`]), the engine pack's first then the others' over it; what
 //! no file says keeps the value below.
 
+use std::path::Path;
+
 use bevy::prelude::*;
 use serde::Deserialize;
+
+use crate::content;
 
 /// Sizes in logical pixels, colours in sRGB.
 #[derive(Resource, Clone, PartialEq, Debug)]
@@ -322,9 +326,39 @@ impl ThemeFile {
     }
 }
 
-/// Gives the app the theme of the packs of `content`, before its first frame.
-pub(crate) fn install(app: &mut App, content: &std::path::Path) {
-    let (theme, errors) = crate::content::load_theme(content);
+/// The theme of the packs of `content_dir`: the engine pack's file first, any other's over it.
+/// With it, what was left out.
+fn load(content_dir: &Path) -> (UiTheme, Vec<String>) {
+    let mut theme = UiTheme::default();
+    let mut errors = Vec::new();
+    let mut packs = content::pack_folders(content_dir).unwrap_or_else(|error| {
+        errors.push(format!("{error:#}"));
+        Vec::new()
+    });
+    packs.sort_by_key(|id| id != game_content::ENGINE_PACK_ID);
+    for id in packs {
+        let path = content_dir.join(&id).join("assets/ui/theme.ron");
+        if !path.is_file() {
+            continue;
+        }
+        // Bounded as a language file is.
+        let said = content::read_language_file(&path)
+            .and_then(|src| ThemeFile::parse(&src).map_err(anyhow::Error::from));
+        match said {
+            Ok(said) => errors.extend(
+                said.apply(&mut theme)
+                    .into_iter()
+                    .map(|error| format!("{}: {error}", path.display())),
+            ),
+            Err(error) => errors.push(format!("{}: {error:#}", path.display())),
+        }
+    }
+    (theme, errors)
+}
+
+/// Gives the app the theme of the packs, before its first frame.
+pub(crate) fn install(app: &mut App, content: &Path) {
+    let (theme, errors) = load(content);
     for error in &errors {
         warn!("a theme value is left out: {error}");
     }

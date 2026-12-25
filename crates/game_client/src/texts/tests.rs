@@ -144,6 +144,15 @@ fn every_key_the_engine_names_has_its_words_and_no_words_are_left_unused() {
     written_keys(&roles, &mut capabilities);
     assert!(!capabilities.is_empty(), "the capabilities are elsewhere");
     named.retain(|name| !capabilities.contains(name));
+    // The menus' looks name theirs (ADR 0078).
+    for spec in &game_content::MENUS {
+        named.extend(
+            spec.built_in
+                .split('"')
+                .filter(|word| word.starts_with("mossholm.") && is_text_key(word))
+                .map(str::to_owned),
+        );
+    }
     named.extend(ACTIONS.iter().map(ActionMeta::text_key));
     named.insert("mossholm.section.general".to_owned());
     for meta in setting_fields() {

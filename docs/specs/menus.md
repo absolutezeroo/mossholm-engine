@@ -16,7 +16,8 @@ menus as much as the screens of mods. A pack changes it without engine code.
    closed list), a list (worlds, servers, packs), text fields, switches, sliders, cyclers, tabs.
    A menu's logic stays code; where and how each piece shows is the file's. The
    catalogue and the actions are a format packs depend on: ADR 0078. The title and the pause
-   menu first.
+   menu first (**written**); then loading, saving, the confirmations, solo, create,
+   multiplayer and the options.
 4. **Over the game**: the block bar, the crosshair, the emote wheel, the console and the notices,
    each a look file. F3 and F4 are developer tools and stay code.
 
