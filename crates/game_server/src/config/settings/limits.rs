@@ -16,6 +16,7 @@ use crate::config::Exposure;
 use crate::edit::EditLimits;
 use crate::failures::FailureSettings;
 use crate::far::{FAR_VIEW_RADIUS_RANGE, FarLimits, edit_delay_ticks};
+use crate::gaze::GazeLimits;
 use crate::intents::IntentLimits;
 use crate::inventory::{InventoryLimits, SlotActionLimits};
 use crate::lan::{LanLimits, TokenLimits};
@@ -73,6 +74,13 @@ impl ServerConfig {
             max_visible: self.interest_max_visible.value,
             swap_margin: self.interest_swap_margin.value,
             cap_recomputes_per_tick: self.interest_cap_recomputes_per_tick.value,
+        }
+    }
+
+    /// How often the others are told where a player looks (ADR 0074).
+    pub fn gaze_limits(&self) -> GazeLimits {
+        GazeLimits {
+            every: self.gaze_update_ticks.value,
         }
     }
 

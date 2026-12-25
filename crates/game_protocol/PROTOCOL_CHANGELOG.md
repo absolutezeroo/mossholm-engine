@@ -5,6 +5,14 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v23 — 2026-12-25
+
+- What the others see a player do (ADR 0074). `MoveInput` ends with `pitch`, one raw byte (`i8`): how far up the camera looks, `127` for straight up and `-127` for straight down (`-128` counts as `-127`). No rule reads it. Every value is valid; an input is now at most 7 bytes.
+- `ClientIntent::StopMining { tick }`, appended last (index 12), on the `Intent` channel: the player mines no more what its last `Mine` started. Not answered; it waits its turn among the edits, as `Mine` does. A client that never sends it is seen to stop one second past the block's time.
+- Two replicated components, not predicted, registered last: `PlayerGaze { yaw: u8, pitch: i8 }` (two raw bytes, the yaw in 256ths of a turn; every `gaze_update_ticks`, 3 by default, while it changes) and `PlayerAction { act, broken }`, `act` being `Nothing` or `Mining { since, needed }` (the server's tick, and the ticks the block takes), `broken` a wrapping count of the blocks gone.
+- Goldens, for the owner's review: `move_input` (a `00` at the end of every line, two lines added), `edit_messages` (one line added), `wire_format` component bytes (a `00` at the end of each `MoveAction`, six lines added) and registration order (ids 6 and 7 added).
+- `PROTOCOL_VERSION` 23: the LAN token request's and announcement's version byte becomes `17` (`tests/lan_golden.rs`).
+
 ## v22 — 2026-12-25
 
 - Inventories and screens (ADR 0025 and 0071, step I3). Four `ClientIntent` variants at the end, on the intent channel: `Slot(SlotAction)` (8; ten actions, `Move`, `Split`, `Merge`, `QuickMove`, `Drop`, `Swap`, `Sort`, `QuickStack`, `SelectHotbar`, `Craft`, each source a `Seen`: container, slot, item id, count, revision), `OpenInventory` (9), `ScreenAction { session, action }` (10), `CloseScreen { session }` (11). A split names at most 64 slots. No server answers them yet.

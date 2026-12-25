@@ -25,10 +25,16 @@ BodyState { body: BodyId(0), posture: Standing } -> 00 00
 BodyState { body: BodyId(1), posture: Sneaking } -> 01 01
 BodyState { body: BodyId(300), posture: Swimming } -> ac 02 02
 BodyState { body: BodyId(65535), posture: Flying } -> ff ff 03 03
-MoveAction(MoveInput { yaw: 0, buttons: 0, fly_speed: 0, modes: 0 }) -> 00 00 00 00
-MoveAction(MoveInput { yaw: 128, buttons: 33, fly_speed: 0, modes: 0 }) -> 80 01 21 00 00
-MoveAction(MoveInput { yaw: 65535, buttons: 255, fly_speed: -128, modes: 0 }) -> ff ff 03 ff 80 00
-MoveAction(MoveInput { yaw: 0, buttons: 144, fly_speed: 0, modes: 0 }) -> 00 90 00 00
-MoveAction(MoveInput { yaw: 0, buttons: 129, fly_speed: -3, modes: 0 }) -> 00 81 fd 00
-MoveAction(MoveInput { yaw: 0, buttons: 128, fly_speed: 0, modes: 1 }) -> 00 80 00 01
+MoveAction(MoveInput { yaw: 0, buttons: 0, fly_speed: 0, modes: 0, pitch: 0 }) -> 00 00 00 00 00
+MoveAction(MoveInput { yaw: 128, buttons: 33, fly_speed: 0, modes: 0, pitch: 0 }) -> 80 01 21 00 00 00
+MoveAction(MoveInput { yaw: 65535, buttons: 255, fly_speed: -128, modes: 0, pitch: 0 }) -> ff ff 03 ff 80 00 00
+MoveAction(MoveInput { yaw: 0, buttons: 144, fly_speed: 0, modes: 0, pitch: 0 }) -> 00 90 00 00 00
+MoveAction(MoveInput { yaw: 0, buttons: 129, fly_speed: -3, modes: 0, pitch: 0 }) -> 00 81 fd 00 00
+MoveAction(MoveInput { yaw: 0, buttons: 128, fly_speed: 0, modes: 1, pitch: 0 }) -> 00 80 00 01 00
+MoveAction(MoveInput { yaw: 0, buttons: 0, fly_speed: 0, modes: 0, pitch: -127 }) -> 00 00 00 00 81
 PlayerAppearance(slim, hair: hair/long, hair: 3) -> 04 73 6c 69 6d 01 04 68 61 69 72 09 68 61 69 72 2f 6c 6f 6e 67 01 04 68 61 69 72 03
+PlayerGaze { yaw: 0, pitch: 0 } -> 00 00
+PlayerGaze { yaw: 255, pitch: -127 } -> ff 81
+PlayerAction { act: Nothing, broken: 0 } -> 00 00
+PlayerAction { act: Mining { since: 300, needed: 45 }, broken: 200 } -> 01 ac 02 2d c8
+PlayerAction { act: Mining { since: 4294967295, needed: 65535 }, broken: 255 } -> 01 ff ff ff ff 0f ff ff 03 ff

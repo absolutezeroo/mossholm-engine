@@ -20,8 +20,8 @@ Each step is one change with its own gate. "Own" is the local player seen in thi
 | 6 | Limbs that bend in one piece (ADR 0043, amendment of 2026-12-25) | No notch at the elbows and knees | The owner's look at a review sheet | Chosen on a drawing, written and tested 2026-12-25; its cost on a graphics card not measured |
 | 7 | Lean, landing by the fall's speed; lying, climbing, flying | Weight; a swimmer lies down | Stairs stay calm; a teleport leaves no lean | Written and tested 2026-12-25; to be seen in the game |
 | 8 | Other players drawn between the states received | They move smoothly | | Done by the second audit (`net/players/smoothing.rs`) |
-| 9 | One protocol version: pitch, the look, the action, "stopped mining" | Others look, turn and mine | Goldens for the owner's review; `server-authority-review`; a client that never says stop | |
-| 10 | The pack format: slots, item classes, limits, conflicts, report, template, reload | A clip changed without starting the game again | One refusal test per rule; a second pack that changes one tool | |
+| 9 | One protocol version: pitch, the look, the action, "stopped mining" | Others look, turn and mine | Goldens for the owner's review; `server-authority-review`; a client that never says stop | Written and tested 2026-12-25 (protocol 23); to be seen in the game with two players |
+| 10 | The pack format: slots, item classes, limits, conflicts, report, template, reload | A clip changed without starting the game again | One refusal test per rule; a second pack that changes one tool | Written and tested 2026-12-25; to be seen in the game. Another player mines as with a hand until step 11 tells what it holds |
 | 11 | Held items and holds; place, use, eat | A tool in the hand | `reviewer`; item models we may share | |
 | 12 | Springs: hair, cape, hanging items | They swing and settle | The same at 20 and 240 frames per second | |
 | 13 | Emotes: rule and look, an intent, a wheel | A wave others see | Unknown, forbidden and too frequent ones refused; a late arrival joins in step | |
@@ -30,6 +30,42 @@ Each step is one change with its own gate. "Own" is the local player seen in thi
 | 16 | If still wanted: a bending torso, feet on uneven ground | Polish | The owner's choice | |
 
 Steps 2 to 7 change neither the protocol nor the saves.
+
+## Animations of your own
+
+A pack gives clips to a player character, its own or that of a pack it depends on. It writes no code, and changes neither the server nor what a player can do: only what is seen.
+
+1. **Draw.** Open the character's `.bbmodel` in Blockbench (the shipped one is `content/mossholm_survival/models/player/slim.bbmodel`), save it in your pack, and key the bones. Never rename a bone. A clip moves only the bones it keys: for mining, key the arm (`arm_r`, `forearm_r`) and a little of the trunk, and the legs go on walking. Export as `.glb`.
+2. **Say where it plays**, in a file of any name in `assets/animations/`:
+
+```ron
+// content/mymod/assets/animations/player.ron
+(
+    character: "mossholm_survival:player",
+    body: {
+        // How far one cycle goes, in blocks: the feet hold the ground at any speed.
+        walk: (clip: "stroll", model: "models/animations/walks.glb", stride: 2.0),
+        fall: (clip: "drop", model: "models/animations/walks.glb", fade_ms: 120),
+    },
+    mine: [
+        // When it touches, in seconds: this falls on the moment the block breaks.
+        (clip: "dig", model: "models/animations/tools.glb", contact: 0.3, with: class("mymod:digger")),
+    ],
+)
+```
+
+3. **Look.** F3+A in the game reads the files again: every player is drawn anew with them. A file that does not hold changes nothing; the log names it and says why, and lists what fills each slot. `cargo xtask content-report` says the same without the game.
+
+| Field | What it takes |
+|---|---|
+| `body` | `idle`, `walk`, `run`, `jump_start` and `land` (played once), `fall`, `swim`, `tread`, `sneak`, `sneak_idle`, `fly`, `climb` |
+| `clip` | Its name in the model |
+| `model` | A `.glb` of your pack; without it, the character's own |
+| `stride` | For `walk`, `run`, `sneak` and `climb` alone: blocks a cycle goes |
+| `fade_ms` | How long it takes to come in; without it, the player's setting |
+| `mine`, `with` | `item("ns:name")` wins over `class("ns:name")`, which wins over `anything` (the default) |
+
+An empty slot plays its neighbour's clip (`run` and `sneak` that of `walk`, `jump_start` and `fly` that of `fall`, `swim` that of `tread`, the others that of `idle`). Two packs that fill the same slot are refused, both files named, unless one depends on the other: then it replaces the whole entry. A clip lasts 10 seconds at most and holds no bone more than a block from its place; a `.glb` has 4 MiB at most. The scale of a bone is not read.
 
 ## What posing costs
 

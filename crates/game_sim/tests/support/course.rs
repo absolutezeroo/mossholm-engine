@@ -168,6 +168,7 @@ impl Leg {
             buttons,
             fly_speed,
             modes,
+            pitch: 0,
         }
     }
 

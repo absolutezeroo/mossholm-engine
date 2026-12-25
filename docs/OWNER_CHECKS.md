@@ -41,7 +41,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     sideways; start, stop and turn; walk, sprint and sneak, the feet hold the ground; fall from high; climb
     a ladder; fly.
 14. **Items.** `/give` a tool; leave and come back.
-15. **Two players.** Open to LAN and join from another machine: the other player's motion is smooth.
+15. **Two players.** Open to LAN and join from another machine: the other player's motion is smooth, its
+    head follows where it looks, and its arm mines, stopping when the button is let go.
+    F3+A in the game after a change in `assets/animations/`: the player is drawn anew.
 
 ## Stopping (5 minutes)
 

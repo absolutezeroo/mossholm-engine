@@ -110,8 +110,8 @@ cargo nextest run -p game_client --features debug_remote --locked
   shadows are shader pack content, never a base-game effect.
 - One skin material for every player; one `CharacterMaterial` per source material, never per
   player (`LitMaterials::lit_of`, also for anything attached to a bone); per-player colour
-  through a `MeshTag`, never the material. Clip names are a contract with the repository's
-  `tools/character_models/clips.py`.
+  through a `MeshTag`, never the material. Clips, strides and contacts are the packs'
+  (`assets/animations/`), never named in the code.
 - A new shader or material gets something drawn with it in `draw_everything`
   (`src/shading/shader_tests.rs`), or its test fails: no pipeline, so nothing compiled it.
 - Every visual change comes with a before/after screenshot, shown to the owner.

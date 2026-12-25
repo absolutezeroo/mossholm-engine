@@ -71,6 +71,7 @@ pub(super) fn write_held(
             buttons: held.0,
             fly_speed: 0,
             modes: 0,
+            pitch: 0,
         });
     }
 }

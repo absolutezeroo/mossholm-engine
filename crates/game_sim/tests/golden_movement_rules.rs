@@ -695,6 +695,7 @@ fn wandering() -> Vec<Scenario> {
                     buttons: (u8::try_from(draw(256)).unwrap() | often) & mask,
                     fly_speed: i8::try_from(draw(5)).unwrap() - 3,
                     modes: u8::try_from(draw(2)).unwrap() * modes,
+                    pitch: 0,
                 };
                 (1 + draw(12), input)
             })

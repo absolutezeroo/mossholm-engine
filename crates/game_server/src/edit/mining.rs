@@ -5,8 +5,12 @@
 //! tick it applies the break, the two in the order they were sent ([`HeldEdits`]). The client
 //! claims no duration, only what it holds, until there is an inventory to read it from.
 //!
+//! The others see it mine (`game_net::PlayerAction`, ADR 0074): [`EditLimiter::act`] says what, and
+//! `edit::systems` puts it on the player. No rule reads that.
+//!
 //! [`HeldEdits`]: super::held::HeldEdits
 
+use game_net::Act;
 use game_sim::{TICK_HZ, Tick, VoxelWorld, mining_outcome};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, Tool};
 
@@ -29,7 +33,7 @@ pub(super) struct MiningStart {
 
 impl EditLimiter {
     /// `editor` starts mining `pos` at `now` with `tool`, in place of what it mined before; a
-    /// block out of its reach or not loaded is mined by nobody.
+    /// block out of its reach or not loaded, or one it may not break, is mined by nobody.
     pub(super) fn start_mining(
         &mut self,
         world: &VoxelWorld,
@@ -38,9 +42,9 @@ impl EditLimiter {
         tool: Option<Tool>,
         now: Tick,
     ) {
-        // As the break it times (`check`): from its own body's eyes, within its reach.
+        // As the break it times (`check`): with the right to, from its own body's eyes, within its reach.
         let reached = editor.is_some_and(|editor| {
-            within_reach(editor.eyes(), pos, editor.body.reach + REACH_SLACK)
+            editor.may_build && within_reach(editor.eyes(), pos, editor.body.reach + REACH_SLACK)
         });
         self.mining = reached
             .then(|| world.cell(pos))
@@ -51,6 +55,22 @@ impl EditLimiter {
                 tool,
                 at: now,
             });
+    }
+
+    /// It mines no more: what it breaks next is mined from its own start.
+    pub(super) fn stop_mining(&mut self) {
+        self.mining = None;
+    }
+
+    /// What the others see it do, having just started ([`Self::start_mining`]). A mixed cell is
+    /// seen mined for the longest time of its two parts: the request does not say which one is aimed
+    /// at, and the break ends it.
+    pub(super) fn act(&self, registry: &BlockRegistry) -> Act {
+        self.mining.as_ref().map_or(Act::Nothing, |start| {
+            let ticks = |block| mining_outcome(registry.mining(block), start.tool.as_ref()).ticks;
+            let needed = ticks(start.cell.first).max(ticks(start.cell.second));
+            Act::mining(start.at, needed)
+        })
     }
 
     /// Whether `block` (what goes of the cell `pos`, which holds `cell`) may be broken at

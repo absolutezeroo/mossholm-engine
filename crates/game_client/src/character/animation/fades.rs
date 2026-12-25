@@ -2,13 +2,15 @@
 
 use std::time::Duration;
 
+use game_content::BodySlot;
+
 use super::clips::Pose;
-use super::{Anim, Clips};
+use super::slots::{Clips, loops};
 
 /// A clip on its way in, or all the way in.
 #[derive(Clone, Copy, Debug)]
 struct Playing {
-    anim: Anim,
+    anim: BodySlot,
     /// Seconds from the clip's start.
     time: f32,
     /// Multiplier of the clip's own speed.
@@ -32,7 +34,7 @@ pub struct Fades {
 }
 
 impl Fades {
-    pub fn new(anim: Anim) -> Self {
+    pub fn new(anim: BodySlot) -> Self {
         Self {
             under: Vec::new(),
             step: 0.0,
@@ -46,19 +48,19 @@ impl Fades {
         }
     }
 
-    pub fn current(&self) -> Anim {
+    pub fn current(&self) -> BodySlot {
         self.top.anim
     }
 
     /// Whether the current clip plays once and has reached its end.
     pub fn done(&self, clips: &Clips) -> bool {
         let anim = self.top.anim;
-        !anim.looping() && self.top.time >= clips.of(anim).length()
+        !loops(anim) && self.top.time >= clips.of(anim).clip.length()
     }
 
     /// Starts `anim`, over what plays, in `fade`.
-    pub fn start(&mut self, anim: Anim, fade: Duration) {
-        if self.stride().is_none() {
+    pub fn start(&mut self, anim: BodySlot, fade: Duration, clips: &Clips) {
+        if self.stride(clips).is_none() {
             // Off on the right foot.
             self.step = 0.0;
         }
@@ -78,20 +80,22 @@ impl Fades {
     }
 
     /// The stride of the last gait to start, of those still showing.
-    fn stride(&self) -> Option<f32> {
+    fn stride(&self, clips: &Clips) -> Option<f32> {
         let playing = self.under.iter().chain([&self.top]);
-        playing.rev().find_map(|playing| playing.anim.stride())
+        playing
+            .rev()
+            .find_map(|playing| clips.of(playing.anim).stride)
     }
 
     /// Goes on by `seconds`, in which the body went `travelled` blocks (negative: backward).
     pub fn advance(&mut self, seconds: f32, travelled: f32, clips: &Clips) {
-        if let Some(stride) = self.stride() {
+        if let Some(stride) = self.stride(clips) {
             self.step = (self.step + travelled / stride).rem_euclid(1.0);
         }
         for playing in self.under.iter_mut().chain([&mut self.top]) {
-            let length = clips.of(playing.anim).length();
+            let length = clips.of(playing.anim).clip.length();
             let time = playing.time + seconds * playing.speed;
-            playing.time = if playing.anim.looping() {
+            playing.time = if loops(playing.anim) {
                 time.rem_euclid(length)
             } else {
                 time.min(length)
@@ -112,12 +116,12 @@ impl Fades {
 
     pub fn lay(&self, clips: &Clips, pose: &mut Pose) {
         for playing in self.under.iter().chain([&self.top]) {
-            let clip = clips.of(playing.anim);
-            let time = match playing.anim.stride() {
-                Some(_) => self.step * clip.length(),
+            let played = clips.of(playing.anim);
+            let time = match played.stride {
+                Some(_) => self.step * played.clip.length(),
                 None => playing.time,
             };
-            pose.lay(clip, time, playing.shown);
+            pose.lay(&played.clip, time, playing.shown);
         }
     }
 }

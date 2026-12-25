@@ -2,6 +2,7 @@
 //! over another (ADR 0074). Pure: no entity, no clock.
 
 use bevy::animation::{AnimationTargetId, animated_field};
+use bevy::asset::uuid::Uuid;
 use bevy::gltf::{Gltf, GltfNode};
 use bevy::platform::collections::HashSet;
 use bevy::prelude::*;
@@ -10,7 +11,12 @@ use bevy::prelude::*;
 /// or two, for a few milliseconds.
 const RATE: f32 = 240.0;
 /// A clip lasts at most this long: its table is made whole when the model loads.
-const LONGEST: f32 = 60.0;
+const LONGEST: f32 = 10.0;
+/// How far from its place at rest a clip may hold a bone, in blocks: a player is never shown where
+/// it is not.
+const FARTHEST: f32 = 1.0;
+/// How far apart the ends of a loop may be, in degrees and in blocks, before it is told.
+const GAP: (f32, f32) = (5.0, 0.05);
 /// The bones an action turns from where the layers below hold them, instead of taking them over:
 /// a walker that swings an arm still leans and sways.
 const CORE: [&str; 3] = ["root", "body", "head"];
@@ -69,6 +75,21 @@ impl Skeleton {
         Self(found)
     }
 
+    /// These bones as the clips of `gltf` name them: by its own paths, which an editor may have put
+    /// under a node of its own. A bone it lacks is moved by none of its clips.
+    pub fn in_model(&self, gltf: &Gltf, nodes: &Assets<GltfNode>) -> Self {
+        let names: Vec<_> = self.names().map(str::to_owned).collect();
+        let there = Self::read(gltf, nodes, &names);
+        let nowhere = AnimationTargetId(Uuid::nil());
+        let bones = self.0.iter().map(|bone| Bone {
+            target: (there.0.iter())
+                .find(|other| other.name == bone.name)
+                .map_or(nowhere, |other| other.target),
+            ..bone.clone()
+        });
+        Self(bones.collect())
+    }
+
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.0.iter().map(|bone| bone.name.as_str())
     }
@@ -114,11 +135,11 @@ pub struct Clip {
 }
 
 impl Clip {
-    /// `clip` for `skeleton`; `None` when it is empty, endless or too long to hold in a table.
-    pub fn read(clip: &AnimationClip, skeleton: &Skeleton) -> Option<Self> {
+    /// `clip` for `skeleton`, or why it cannot be played.
+    pub fn read(clip: &AnimationClip, skeleton: &Skeleton) -> Result<Self, String> {
         let length = clip.duration();
         if !(length > 0.0 && length <= LONGEST) {
-            return None;
+            return Err(format!("it lasts {length} s, at most {LONGEST}"));
         }
         let steps = (length * RATE).round().max(1.0);
         let times = || (0..=steps as u32).map(|step| step as f32 / steps * length);
@@ -137,10 +158,54 @@ impl Clip {
                 })
                 .collect(),
         });
-        Some(Self {
+        let read = Self {
             length,
             steps,
             tracks: tracks.collect(),
+        };
+        read.check(skeleton)?;
+        Ok(read)
+    }
+
+    fn check(&self, skeleton: &Skeleton) -> Result<(), String> {
+        let mut keyed = false;
+        for (track, bone) in self.tracks.iter().zip(&skeleton.0) {
+            keyed |= track.rotation.is_some() || track.translation.is_some();
+            let turns = track.rotation.iter().flatten();
+            let places = track.translation.iter().flatten();
+            if !turns.clone().all(|turn| turn.is_finite())
+                || !places.clone().all(|place| place.is_finite())
+            {
+                return Err(format!("it holds `{}` by no number", bone.name));
+            }
+            let far = |place: &Vec3| place.distance(bone.rest.translation) > FARTHEST;
+            if places.clone().any(far) {
+                return Err(format!(
+                    "it holds `{}` more than {FARTHEST} block from its place",
+                    bone.name
+                ));
+            }
+        }
+        if keyed {
+            Ok(())
+        } else {
+            Err("it moves no bone of the character".to_owned())
+        }
+    }
+
+    /// Where its two ends are apart, if they are: in a loop, a jolt at each turn.
+    pub fn gap(&self) -> Option<String> {
+        fn ends<T: Copy>(samples: Option<&[T]>) -> Option<(T, T)> {
+            Some((*samples?.first()?, *samples?.last()?))
+        }
+        let (most_turn, most_way) = GAP;
+        self.tracks.iter().find_map(|track| {
+            let turn = ends(track.rotation.as_deref())
+                .map_or(0.0, |(first, last)| first.angle_between(last).to_degrees());
+            let way = ends(track.translation.as_deref())
+                .map_or(0.0, |(first, last)| first.distance(last));
+            (turn > most_turn || way > most_way)
+                .then(|| format!("its ends are {turn:.0} degrees and {way:.2} blocks apart"))
         })
     }
 

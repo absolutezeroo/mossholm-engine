@@ -8,7 +8,9 @@ use bevy::image::ImagePlugin;
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::world_serialization::WorldSerializationPlugin;
 
-use super::super::{Anim, Animator, BonesOnly, ClipBone, Clips, Joint, MID};
+use game_content::{BodySlot, CharacterAnimations, MinedWith};
+
+use super::super::{Animator, BonesOnly, ClipBone, Clips, Joint, MID, Models};
 use super::*;
 use crate::content::{default_content_dir, load_player_characters};
 
@@ -17,6 +19,11 @@ fn shipped_model() -> (App, Handle<Gltf>) {
     let content = default_content_dir();
     let character = load_player_characters(&content).unwrap().first;
     let shape = &character.def.shapes[&character.def.defaults.shape];
+    loaded(&content, format!("{}/{}", character.pack, shape.model))
+}
+
+/// An app that has loaded `model` of the folder `content`, and the model.
+fn loaded(content: &std::path::Path, model: String) -> (App, Handle<Gltf>) {
     let mut app = App::new();
     app.add_plugins((
         MinimalPlugins,
@@ -36,7 +43,7 @@ fn shipped_model() -> (App, Handle<Gltf>) {
     app.finish();
     app.cleanup();
     let server = app.world().resource::<AssetServer>().clone();
-    let model = server.load(format!("{}/{}", character.pack, shape.model));
+    let model = server.load(model);
     let started = Instant::now();
     while !server.is_loaded_with_dependencies(&model) {
         if let LoadState::Failed(error) = server.load_state(&model) {
@@ -49,20 +56,38 @@ fn shipped_model() -> (App, Handle<Gltf>) {
     (app, model)
 }
 
-fn read(app: &App, model: &Handle<Gltf>) -> Clips {
+fn read(
+    app: &App,
+    model: &Handle<Gltf>,
+    said: &CharacterAnimations,
+) -> (Option<Clips>, Vec<String>) {
     let world = app.world();
     let bones = load_player_characters(&default_content_dir())
         .unwrap()
         .first
         .def
         .bones;
-    Clips::read(
-        world.resource::<Assets<Gltf>>().get(model).unwrap(),
-        world.resource::<Assets<GltfNode>>(),
-        world.resource::<Assets<AnimationClip>>(),
-        &bones,
-    )
-    .unwrap()
+    let models = Models {
+        body: world.resource::<Assets<Gltf>>().get(model).unwrap(),
+        others: &default(),
+        nodes: world.resource::<Assets<GltfNode>>(),
+        animations: world.resource::<Assets<AnimationClip>>(),
+    };
+    Clips::read(models, &bones, said)
+}
+
+/// What the game ships says its player plays.
+pub(in crate::character::animation) fn shipped_animations() -> CharacterAnimations {
+    let content = default_content_dir();
+    load_player_characters(&content).unwrap().first.animations
+}
+
+/// The clips `said` names in the shipped player's model.
+pub(in crate::character::animation) fn shipped_with(
+    said: &CharacterAnimations,
+) -> (Option<Clips>, Vec<String>) {
+    let (app, model) = shipped_model();
+    read(&app, &model, said)
 }
 
 /// The limbs of the shipped model bend in one piece: each is held by the bone above the joint, the
@@ -144,8 +169,7 @@ fn the_bone_between_turns_by_half() {
 
 /// The clips of the player the game ships.
 pub(in crate::character) fn shipped_clips() -> Clips {
-    let (app, model) = shipped_model();
-    read(&app, &model)
+    shipped_with(&shipped_animations()).0.unwrap()
 }
 
 /// Degrees between two rotations.
@@ -158,13 +182,19 @@ pub(in crate::character::animation) fn apart(a: Quat, b: Quat) -> f32 {
 #[test]
 fn every_clip_poses_the_bones_as_bevy_does() {
     let (app, model) = shipped_model();
-    let clips = read(&app, &model);
+    let said = shipped_animations();
+    let clips = read(&app, &model, &said).0.unwrap();
     let world = app.world();
     let gltf = world.resource::<Assets<Gltf>>().get(&model).unwrap();
     assert_eq!(clips.bones().count(), 11);
-    let swing = &clips.swing.as_ref().unwrap().clip;
-    let named = Anim::ALL.map(|anim| (anim.clip(), clips.of(anim)));
-    for (name, clip) in named.into_iter().chain([("break", swing)]) {
+    let swing = &clips.swing(0).unwrap().clip;
+    let swung = said.mine[&MinedWith::Anything].clip.clip.as_str();
+    let named = said
+        .body
+        .iter()
+        .map(|(slot, said)| (said.clip.clip.as_str(), &clips.of(*slot).clip));
+    assert_eq!(said.body.len(), 12);
+    for (name, clip) in named.chain([(swung, swing)]) {
         let source = world
             .resource::<Assets<AnimationClip>>()
             .get(&gltf.named_animations[name])
@@ -210,10 +240,10 @@ fn a_swing_keys_the_acting_arm_and_the_trunk_alone() {
         keyed.sort();
         keyed
     };
-    for anim in Anim::ALL {
-        assert_eq!(keyed(clips.of(anim)).len(), 11, "{anim:?}");
+    for anim in BodySlot::ALL {
+        assert_eq!(keyed(&clips.of(anim).clip).len(), 11, "{anim:?}");
     }
-    let swing = &clips.swing.as_ref().unwrap().clip;
+    let swing = &clips.swing(0).unwrap().clip;
     assert_eq!(keyed(swing), ["arm_r", "body", "forearm_r", "head"]);
 }
 
@@ -222,8 +252,8 @@ fn a_swing_keys_the_acting_arm_and_the_trunk_alone() {
 #[test]
 fn an_action_lies_over_the_walk() {
     let clips = shipped_clips();
-    let swing = &clips.swing.as_ref().unwrap().clip;
-    let walk = clips.of(Anim::Walk);
+    let swing = &clips.swing(0).unwrap().clip;
+    let walk = &clips.of(BodySlot::Walk).clip;
     let pose = |weight: f32| {
         let mut pose = Pose::default();
         pose.rest(&clips.skeleton);
@@ -257,4 +287,67 @@ fn an_action_lies_over_the_walk() {
             _ => assert!(apart(whole, walking) < 0.1, "{name}"),
         }
     }
+}
+
+/// The shipped model with every node of its scene under one more, as an editor may export it.
+fn wrapped_model() -> Vec<u8> {
+    let content = default_content_dir();
+    let character = load_player_characters(&content).unwrap().first;
+    let shape = &character.def.shapes[&character.def.defaults.shape];
+    let bytes = std::fs::read(content.join(&character.pack).join(&shape.model)).unwrap();
+    let word = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
+    let (json, binary) = bytes[20..].split_at(word(12));
+    let json = std::str::from_utf8(json).unwrap().trim_end();
+    let (before, rest) = json.split_once(r#""scenes":[{"nodes":["#).unwrap();
+    let (roots, rest) = rest.split_once("]}]").unwrap();
+    let (nodes, after) = rest.split_once(r#"],"meshes""#).unwrap();
+    let count = nodes.matches(r#"{"name":"#).count();
+    let mut json = format!(
+        r#"{before}"scenes":[{{"nodes":[{count}]}}]{nodes},{{"name":"editor","children":[{roots}]}}],"meshes"{after}"#
+    );
+    while json.len() % 4 != 0 {
+        json.push(' ');
+    }
+    let mut wrapped = bytes[..8].to_vec();
+    let length = |length: usize| u32::try_from(length).unwrap().to_le_bytes();
+    wrapped.extend(length(20 + json.len() + binary.len()));
+    wrapped.extend(length(json.len()));
+    wrapped.extend(&bytes[16..20]);
+    wrapped.extend(json.as_bytes());
+    wrapped.extend(binary);
+    wrapped
+}
+
+/// A clip from a model whose bones are under a node of the editor's moves the same bones alike.
+#[test]
+fn a_clip_of_another_model_finds_the_bones_by_name() {
+    let folder = std::env::temp_dir().join(format!("game_client_clips_{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("wrapped.glb"), wrapped_model()).unwrap();
+    let (app, model) = loaded(&folder, "wrapped.glb".to_owned());
+    let world = app.world();
+    let gltf = world.resource::<Assets<Gltf>>().get(&model).unwrap();
+    let source = world.resource::<Assets<AnimationClip>>();
+    let source = source.get(&gltf.named_animations["walk"]).unwrap();
+
+    let clips = shipped_clips();
+    assert!(
+        Clip::read(source, &clips.skeleton).is_err(),
+        "the paths differ"
+    );
+    let bones = clips
+        .skeleton
+        .in_model(gltf, world.resource::<Assets<GltfNode>>());
+    let walk = Clip::read(source, &bones).unwrap();
+    let pose = |clip: &Clip| {
+        let mut pose = Pose::default();
+        pose.rest(&clips.skeleton);
+        pose.lay(clip, 0.1, 1.0);
+        pose
+    };
+    assert_eq!(
+        pose(&walk).bones(),
+        pose(&clips.of(BodySlot::Walk).clip).bones()
+    );
+    std::fs::remove_dir_all(&folder).ok();
 }

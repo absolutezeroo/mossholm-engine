@@ -17,6 +17,7 @@ use lightyear::prelude::{
 };
 
 use crate::input::{self, MoveAction, MoveInputSequence};
+use crate::seen::{PlayerAction, PlayerGaze};
 use crate::tick;
 
 /// "VOXM" in the high 32 bits, so a server of another netcode.io game never accepts us.
@@ -181,6 +182,11 @@ impl Plugin for ProtocolPlugin {
         .add_direction(NetworkDirection::ServerToClient);
         app.register_message::<UiToClient>()
             .add_direction(NetworkDirection::ServerToClient);
+
+        // 12. Where a player looks and what it does (protocol v23, ADR 0074): set by the server,
+        //     for the others to draw, not predicted. Appended last so no existing id moves.
+        app.component::<PlayerGaze>().replicate();
+        app.component::<PlayerAction>().replicate();
 
         app.add_plugins((tick::plugin, input::plugin));
     }

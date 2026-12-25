@@ -71,7 +71,7 @@ LAND = keyed([(0.0, airborne(0)), (0.08, CROUCH), (0.2, SETTLE), (0.35, {})])
 # Layered over whatever the body does: the arm is taken over, the trunk (`body`, `head`) turned from
 # where the clip below holds it. The chest winds up and strikes with the arm, the head looks on.
 # Fast wind-up, a held beat at the top, a snappy strike and a slower recovery. The game fits the pace
-# so that the contact, at 0.24 s (`SWING_CONTACT` in `character/animation.rs`), is the block's break.
+# so that the contact, at 0.24 s (`SWING_CONTACT`, written in `assets/animations/player.ron`), is the block's break.
 BREAK = keyed([
     (0.0, {"arm_r": {"rotation": (40, 0, 0)}, "forearm_r": {"rotation": (20, 0, 0)}}),
     (0.08, {"arm_r": {"rotation": (150, 8, 0)}, "forearm_r": {"rotation": (35, 0, 0)},
@@ -151,7 +151,9 @@ def climb(p):
 
 SMOOTH_CLIPS = {"idle", "sneak_idle", "jump_start", "jump_loop", "land", "break"}  # few keys: catmullrom curves
 # The gaits go one stride forward a cycle (`gait.py`): the game moves them on by the distance
-# travelled, with the strides of `character/animation.rs` (`WALK_STRIDE`...).
+# travelled, with the strides `blocky.py` writes in `assets/animations/player.ron`.
+SWING_CONTACT = 0.24
+CLIMB_STRIDE = 1.2
 WALK_LENGTH, WALK = gait.cycle("walk")
 RUN_LENGTH, RUN = gait.cycle("run")
 SNEAK_LENGTH, SNEAK = gait.cycle("sneak")

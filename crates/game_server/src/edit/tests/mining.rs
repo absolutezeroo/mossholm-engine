@@ -122,6 +122,20 @@ fn a_start_is_within_the_bodys_own_reach() {
     assert!(!starts(least - 1));
 }
 
+/// Whoever may not break a block is not seen mining it.
+#[test]
+fn a_player_who_may_not_build_starts_nothing() {
+    let f = slow_stone();
+    let mut asking = editor(f.feet).unwrap();
+    let block = BlockPos::new(3, 0, 0);
+    let mut limiter = limiter();
+    limiter.start_mining(&f.world, Some(asking), block, None, NOW);
+    assert_ne!(limiter.act(&f.registry), game_net::Act::Nothing);
+    asking.may_build = false;
+    limiter.start_mining(&f.world, Some(asking), block, None, NOW);
+    assert_eq!(limiter.act(&f.registry), game_net::Act::Nothing);
+}
+
 #[test]
 fn a_block_nobody_started_or_another_one_is_refused() {
     let mut f = slow_stone();

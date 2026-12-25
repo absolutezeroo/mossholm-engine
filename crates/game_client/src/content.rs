@@ -1,16 +1,16 @@
 //! Loading the game content from disk. Kept apart from Bevy code: the Bevy prelude has its own
 //! `context` extension trait, which would clash with `anyhow::Context`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
 use game_content::config::DefaultContentDirs;
 use game_content::{
-    LanguageSource, Languages, MAX_LANGUAGE_FILE_BYTES, MAX_LANGUAGE_FILES,
-    MAX_SCREEN_TEXTURE_SIDE, PackManifest, Screen, ScreenPack, folder_listing, is_texture_meta,
-    parse_languages,
+    AnimationPack, CharacterAnimations, LanguageSource, Languages, MAX_CLIP_MODEL_BYTES,
+    MAX_LANGUAGE_FILE_BYTES, MAX_LANGUAGE_FILES, MAX_SCREEN_TEXTURE_SIDE, PackManifest, Screen,
+    ScreenPack, folder_listing, is_texture_meta, parse_languages,
 };
 use game_voxel::BlockRegistry;
 
@@ -162,9 +162,17 @@ pub fn load_player_characters(content_dir: &Path) -> anyhow::Result<PlayerCharac
     games.sort_by_key(|(game, _)| {
         std::cmp::Reverse(game_content::pack_set(&manifests, [game.id.as_str()]).len())
     });
-    let mut characters = games
-        .into_iter()
-        .map(|(game, name)| load_player_skins(content_dir, &game.id, name));
+    let ids = games
+        .iter()
+        .map(|(game, name)| format!("{}:{name}", game.id));
+    let mut animations = load_animations(content_dir, &manifests, &ids.collect())?;
+    let mut characters = games.into_iter().map(|(game, name)| {
+        let mut character = load_player_skins(content_dir, &game.id, name)?;
+        character.animations = animations
+            .remove(&format!("{}:{name}", game.id))
+            .unwrap_or_default();
+        anyhow::Ok(character)
+    });
     let first = characters.next().with_context(|| {
         format!(
             "no game pack of {} names a `player_character` in its pack.ron",
@@ -175,6 +183,49 @@ pub fn load_player_characters(content_dir: &Path) -> anyhow::Result<PlayerCharac
         first,
         others: characters.collect::<anyhow::Result<_>>()?,
     })
+}
+
+/// What each of `characters` (`pack:name`) plays (ADR 0074): the `assets/animations/` of every pack
+/// installed, whatever the world, which only the looks of a player follow. The models they name are
+/// there, and none is too large to load.
+fn load_animations(
+    content_dir: &Path,
+    manifests: &[PackManifest],
+    characters: &BTreeSet<String>,
+) -> anyhow::Result<BTreeMap<String, CharacterAnimations>> {
+    let files = manifests
+        .iter()
+        .map(|manifest| {
+            let dir = content_dir.join(&manifest.id);
+            let files = read_optional_folder(&dir.join("assets/animations"), read_block_files)?;
+            Ok((dir.display().to_string(), files))
+        })
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    let packs: Vec<_> = manifests
+        .iter()
+        .zip(&files)
+        .map(|(manifest, (dir, files))| AnimationPack {
+            dir,
+            manifest,
+            files,
+        })
+        .collect();
+    let animations =
+        game_content::load_animations(&packs, characters).context("loading the animations")?;
+    for character in animations.values() {
+        for (model, file) in character.models() {
+            let path = content_dir.join(model);
+            let size = std::fs::metadata(&path)
+                .with_context(|| format!("{file}: reading {}", path.display()))?
+                .len();
+            anyhow::ensure!(
+                size <= MAX_CLIP_MODEL_BYTES,
+                "{file}: {} has {size} bytes, at most {MAX_CLIP_MODEL_BYTES}",
+                path.display()
+            );
+        }
+    }
+    Ok(animations)
 }
 
 /// The settings and actions the packs of `content_dir` add to the options (stage O-13):
@@ -293,6 +344,8 @@ pub struct PlayerCharacter {
     pub def: game_content::SkinsDef,
     /// Layer id -> its decoded image.
     pub images: std::collections::BTreeMap<String, DecodedLayer>,
+    /// What it plays, from every pack.
+    pub animations: CharacterAnimations,
 }
 
 /// The player character of each game installed, a game built on another before it.
@@ -303,6 +356,14 @@ pub struct PlayerCharacters {
 }
 
 impl PlayerCharacters {
+    /// The character of the game `pack`.
+    #[must_use]
+    pub fn of_pack(&self, pack: &str) -> Option<&PlayerCharacter> {
+        std::iter::once(&self.first)
+            .chain(&self.others)
+            .find(|character| character.pack == pack)
+    }
+
     /// The character of the world whose blocks are `registry`: its game's, known by a block of
     /// its namespace. `None` for a game this client has not, or one without a block of its own.
     #[must_use]
@@ -377,6 +438,7 @@ pub fn load_player_skins(
         pack: pack.to_owned(),
         def,
         images,
+        animations: CharacterAnimations::default(),
     })
 }
 
