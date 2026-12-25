@@ -4047,6 +4047,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "game_profiler"
+version = "0.0.0"
+
+[[package]]
 name = "game_protocol"
 version = "0.0.0"
 dependencies = [

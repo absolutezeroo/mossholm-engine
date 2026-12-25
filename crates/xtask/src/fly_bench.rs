@@ -62,6 +62,9 @@ pub const USAGE: &str = "cargo xtask fly-bench <game executable> [options]
                      (VOXEL_VIEW_DISTANCE; default: its client.ron's). The game runs with a
                      `server.ron` of defaults of its own (`target/fly-bench/server.ron`), so the
                      integrated server grants up to 32 whatever the repository's file says
+  --client SECTIONS  sections added to the bench's client.ron (all but `video` and `remote`,
+                     which it sets), to compare two settings with one build, for example
+                     --client \"meshing: (mesh_threads: 4)\"
   --yaw DEG          heading, 0 = north (-Z), 90 = west (default 0)
   --pitch DEG        camera pitch, -80 to 60 (default -20)
   --interval-ms N    telemetry interval, 10 to 60000 (default 100)
@@ -76,6 +79,9 @@ pub const USAGE: &str = "cargo xtask fly-bench <game executable> [options]
   --profile          record each system's time over the flight (`game/profile`; the game built
                      with `--features debug_remote,bevy/trace`): prints the top systems and
                      keeps the table in target/fly-bench/profile-<label>-<ms>.json
+  --capture          record the flight with the profiler (`game/capture`): prints its summary (where
+                     each frame, each mesh and each thread spent its time) and keeps its timeline;
+                     read it again with `cargo xtask profile`
   --port N           the game's debug channel port (default 15742)
   --ready-timeout-s N  wait for the game to be ready, at most (default 300)
 cargo xtask fly-bench --compare <a.jsonl> [<b.jsonl> ...]
@@ -89,6 +95,9 @@ pub(crate) const TOKEN_FILE: &str = "target/debug-remote/token";
 
 pub(crate) const DEFAULT_PORT: u16 = 15742;
 
+/// How long the game may take to write a capture.
+const CAPTURE_WRITTEN_WITHIN: Duration = Duration::from_secs(60);
+
 /// The view distance the flight's budgets are set at (`...-vd32`).
 const JUDGED_VIEW_DISTANCE: u8 = 32;
 
@@ -101,6 +110,7 @@ struct Options {
     noclip: bool,
     fly_speed: Option<i8>,
     view_distance: Option<u8>,
+    client: Option<String>,
     yaw: f64,
     pitch: f64,
     interval_ms: u32,
@@ -108,6 +118,7 @@ struct Options {
     seed: Option<u64>,
     fresh: bool,
     profile: bool,
+    capture: bool,
     offscreen: bool,
     port: u16,
     ready_timeout: Duration,
@@ -236,6 +247,9 @@ fn fly(options: &Options) -> Result<()> {
     if options.profile {
         client.call("game/profile", r#"{"action":"start"}"#)?;
     }
+    if options.capture {
+        client.call("game/capture", r#"{"action":"start"}"#)?;
+    }
     client.call(
         "game/key",
         &format!(r#"{{"keys":["ShiftLeft","KeyW"],"duration_ms":{hold_ms}}}"#),
@@ -254,6 +268,11 @@ fn fly(options: &Options) -> Result<()> {
             "game/profile",
             &format!(r#"{{"action":"stop","top":{}}}"#, profile::KEPT),
         )?)
+    } else {
+        None
+    };
+    let captured = if options.capture {
+        Some(stop_capture(&mut client)?)
     } else {
         None
     };
@@ -294,10 +313,41 @@ fn fly(options: &Options) -> Result<()> {
         print!("{}", profile::report(&profiled));
         println!("profile (for --compare-profile): {}", path.display());
     }
+    if let Some(captured) = captured {
+        println!();
+        print!("{}", crate::profile::summary_of(&captured)?);
+        println!(
+            "capture (for `cargo xtask profile`): {}",
+            captured.display()
+        );
+    }
     if options.view_distance == Some(JUDGED_VIEW_DISTANCE) {
         judge(&root, &measured)
     } else {
         Ok(())
+    }
+}
+
+/// Ends the capture and waits for its files; the path of its timeline.
+fn stop_capture(client: &mut Client) -> Result<PathBuf> {
+    let mut answer = client.call("game/capture", r#"{"action":"stop"}"#)?;
+    let since = Instant::now();
+    loop {
+        if let Some(error) = answer.get("error").and_then(Json::as_str) {
+            return Err(format!("game/capture: writing it failed: {error}"));
+        }
+        if answer.get("written").and_then(Json::as_bool) == Some(true) {
+            return answer
+                .path(&["files", "trace"])
+                .and_then(Json::as_str)
+                .map(PathBuf::from)
+                .ok_or_else(|| "game/capture did not return a path".to_owned());
+        }
+        if since.elapsed() > CAPTURE_WRITTEN_WITHIN {
+            return Err("game/capture: still being written after a minute".to_owned());
+        }
+        sleep(Duration::from_millis(100));
+        answer = client.call("game/capture", r#"{"action":"status"}"#)?;
     }
 }
 
