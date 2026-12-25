@@ -7,7 +7,7 @@
 
 use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_protocol::MoveInput;
-use game_sim::{FLY_SPEED_MAX, MoveAbilities, PlayerState, VoxelWorld, step_player};
+use game_sim::{BodyMotion, FLY_SPEED_MAX, MoveAbilities, PlayerState, VoxelWorld, step_player};
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos,
 };
@@ -186,7 +186,13 @@ impl Leg {
         };
         let mut states = vec![state];
         for tick in 0..TICKS {
-            step_player(&mut state, self.input(tick), world, registry);
+            step_player(
+                &mut state,
+                &BodyMotion::DEFAULT,
+                self.input(tick),
+                world,
+                registry,
+            );
             states.push(state);
         }
         states

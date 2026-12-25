@@ -2,6 +2,7 @@
 // frozen face of the coldest seas: slippery, and seen through. `color` is only the map colour; the
 // in-game look is in assets/blocks/ice.ron.
 (
+    mining: (ticks: 9),
     color: (145, 183, 253),
     tags: ["mossholm_survival:ice"],
     opaque: false,

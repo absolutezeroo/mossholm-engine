@@ -1,11 +1,10 @@
 //! What the server refuses, in which order, and what a refusal tells.
 
 use game_protocol::Edit;
-use game_sim::{EYE_HEIGHT, EditError, PLAYER_HEIGHT, player_aabb};
+use game_sim::{BodyMotion, EditError};
 use game_voxel::{Face, SubBlockPos, WORLD_MAX_Y};
 
 use super::{Fixture, NO_CAP, NOW, Quotas, U, brk, editor, editor_of, fixture};
-use crate::edit::check::eye;
 use crate::edit::*;
 use crate::world::ChunkResidency;
 
@@ -160,10 +159,16 @@ fn within_reach_is_exact_at_the_bound() {
 }
 
 #[test]
-fn eye_is_above_the_feet_inside_the_player_box() {
-    let feet = SubBlockPos::new(3, -7, 11);
-    assert_eq!(eye(feet), [3, -7 + i64::from(EYE_HEIGHT), 11]);
-    const { assert!(EYE_HEIGHT > 0 && EYE_HEIGHT < PLAYER_HEIGHT) };
+fn the_eyes_are_the_bodys_above_the_feet_inside_its_box() {
+    let mut editor = editor(SubBlockPos::new(3, -7, 11)).unwrap();
+    assert_eq!(editor.eyes(), [3, -7 + 6636, 11]);
+    const { assert!(0 < BodyMotion::DEFAULT.eyes) };
+    const { assert!(BodyMotion::DEFAULT.eyes < BodyMotion::DEFAULT.height) };
+    editor.body.eyes = 100;
+    editor.body.half_width = 50;
+    assert_eq!(editor.eyes(), [3, 93, 11]);
+    assert_eq!(editor.aabb(), editor.body.aabb(editor.feet));
+    assert_eq!(editor.aabb().max.x, 53);
 }
 
 /// Review of B3-2b: a refusal before the reach is passed names the aimed cell, never the
@@ -188,7 +193,7 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
             &mut EditContext {
                 world: &mut q.f.world,
                 registry: &q.f.registry,
-                players: &[player_aabb(feet)],
+                players: &[BodyMotion::DEFAULT.aabb(feet)],
                 residency: &mut q.residency,
                 caps: q.caps,
                 now: q.now,
@@ -228,7 +233,7 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
         &mut EditContext {
             world: &mut q.f.world,
             registry: &q.f.registry,
-            players: &[player_aabb(feet)],
+            players: &[BodyMotion::DEFAULT.aabb(feet)],
             residency: &mut q.residency,
             caps: q.caps,
             now: q.now,
@@ -275,7 +280,7 @@ fn an_editor_without_the_capability_is_refused() {
         who.may_build = may_build;
         who.may_interact = may_interact;
         for edit in [brk(3, 0, 0), interact(&f)] {
-            let players = [player_aabb(f.feet)];
+            let players = [BodyMotion::DEFAULT.aabb(f.feet)];
             let result = check_and_apply(
                 &mut EditContext {
                     world: &mut f.world,

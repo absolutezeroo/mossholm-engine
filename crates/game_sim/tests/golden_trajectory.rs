@@ -8,7 +8,7 @@ mod course;
 
 use course::{HALF_WIDTH, Leg};
 use game_protocol::PROTOCOL_VERSION;
-use game_sim::{MoveState, PlayerState, fluid_contact, player_aabb};
+use game_sim::{BodyMotion, MoveState, PlayerState, fluid_contact};
 use game_voxel::{SUB_BLOCK_UNITS, SubBlockPos};
 
 /// GOLDEN: where each leg ends, and the hash of all its states. Update only on an intended
@@ -52,9 +52,13 @@ fn hash(states: &[PlayerState]) -> u64 {
                     jump_buffer_ticks,
                     prev_buttons,
                     prev_modes,
+                    // Never set by the engine's body: letting go cuts no jump of its own.
+                    jumping: _,
                 },
             // What the server grants: the simulation never writes it.
             abilities: _,
+            // The engine's body has one.
+            posture: _,
         } = *state;
         for value in [pos.x, pos.y, pos.z, vel.x, vel.y, vel.z] {
             bytes.extend(value.to_le_bytes());
@@ -140,7 +144,7 @@ fn the_legs_go_through_what_they_are_for() {
             Leg::Shapes => count(&|state| standing(state) && state.pos.y > 0),
             Leg::Fluid => count(&|state| {
                 matches!(
-                    fluid_contact(&world, &registry, player_aabb(state.pos)),
+                    fluid_contact(&world, &registry, BodyMotion::DEFAULT.aabb(state.pos)),
                     Some(Some(_))
                 )
             }),

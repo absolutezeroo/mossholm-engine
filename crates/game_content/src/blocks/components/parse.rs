@@ -30,6 +30,10 @@ pub(in crate::blocks) struct BlockFile<'a> {
     pub breakable: bool,
     #[serde(default = "yes")]
     pub placeable: bool,
+    #[serde(default)]
+    pub item: crate::blocks::BlockItem,
+    #[serde(default, deserialize_with = "some")]
+    pub mining: Option<MiningFile>,
     /// The render bucket (ADR 0022 stage D): `opaque` when left out.
     #[serde(default)]
     pub render: crate::blocks::Render,
@@ -52,6 +56,42 @@ pub(in crate::blocks) struct BlockFile<'a> {
 
 fn yes() -> bool {
     true
+}
+
+/// A field that may be left out, written without `Some(...)` when it is there.
+fn some<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    value: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(value).map(Some)
+}
+
+/// `mining: (ticks: 40, tool: "ns:class", tier: 1, requires_tool: true, wrong_tool: 300)`.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(in crate::blocks) struct MiningFile {
+    ticks: u16,
+    #[serde(default, deserialize_with = "some")]
+    tool: Option<String>,
+    #[serde(default)]
+    tier: u8,
+    #[serde(default)]
+    requires_tool: bool,
+    #[serde(default, deserialize_with = "some")]
+    wrong_tool: Option<u16>,
+}
+
+impl From<MiningFile> for game_voxel::Mining {
+    fn from(file: MiningFile) -> Self {
+        Self {
+            ticks: file.ticks,
+            tool: file.tool,
+            tier: file.tier,
+            requires_tool: file.requires_tool,
+            wrong_tool: file
+                .wrong_tool
+                .unwrap_or(game_voxel::DEFAULT_WRONG_TOOL_PERCENT),
+        }
+    }
 }
 
 /// A permutation with its components unread.

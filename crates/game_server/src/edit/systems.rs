@@ -11,14 +11,14 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_net::WorldChannel;
 use game_protocol::{PlayerId, WorldToClient};
-use game_sim::{Blocks, SimPos, Tick, VoxelWorld, player_aabb};
+use game_sim::{Blocks, Bodies, BodyState, Items, SimPos, Tick, VoxelWorld};
 use game_voxel::Aabb;
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 
 use super::{
     BlockUpdates, CollapseRules, EditContext, EditDecisionSink, EditLimiter, Editor, FlowContext,
-    FrameEdits, HeldEdit, HeldEdits, Requester, edit_rights,
+    FrameEdits, HeldEdit, HeldEdits, HeldRequest, Requester, edit_rights,
 };
 use crate::commands::{Rights, ServerRights};
 use crate::far::ServerSurface;
@@ -52,9 +52,10 @@ fn another_tick_follows(time: Res<'_, Time<Fixed>>) -> bool {
     time.overstep() >= time.timestep()
 }
 
-/// A player that may ask for an edit: where it is, the link that plays it, and who it is.
+/// A player that may ask for an edit: where it is, its body, the link that plays it, and who it is.
 type Asking = (
     &'static SimPos,
+    Option<&'static BodyState>,
     Option<&'static ControlledBy>,
     Option<&'static SessionPlayer>,
 );
@@ -63,6 +64,7 @@ type Asking = (
 #[derive(SystemParam)]
 pub(crate) struct Editors<'w, 's> {
     players: Query<'w, 's, Asking>,
+    bodies: Res<'w, Bodies>,
     sessions: Res<'w, Sessions>,
     server: Option<Res<'w, ServerRights>>,
 }
@@ -76,13 +78,14 @@ impl Editors<'_, '_> {
         rights: Option<&Rights>,
     ) -> Option<Editor> {
         let player = self.sessions.player_of_link(link, identity, |entity| {
-            let (_, owner, _) = self.players.get(entity).ok()?;
+            let (_, _, owner, _) = self.players.get(entity).ok()?;
             owner.map(|owner| owner.owner)
         })?;
-        let (pos, _, session) = self.players.get(player).ok()?;
+        let (pos, body, _, session) = self.players.get(player).ok()?;
         let (may_build, may_interact) = edit_rights(self.server.as_deref(), rights);
         Some(Editor {
             feet: pos.0,
+            body: self.bodies.of(body),
             player: session?.player,
             may_build,
             may_interact,
@@ -91,8 +94,10 @@ impl Editors<'_, '_> {
 
     /// Every player's box.
     fn bodies(&self) -> Vec<Aabb> {
-        let boxes = self.players.iter().map(|(at, ..)| player_aabb(at.0));
-        boxes.collect()
+        let boxes = self.players.iter();
+        boxes
+            .map(|(at, body, ..)| self.bodies.of(body).aabb(at.0))
+            .collect()
     }
 }
 
@@ -118,6 +123,7 @@ pub(crate) fn apply_edit_requests(
         With<ClientOf>,
     >,
     editors: Editors<'_, '_>,
+    items: Option<Res<'_, Items>>,
     chunks: LoadedChunks<'_>,
     blocks: Res<'_, Blocks>,
     tick: Res<'_, Tick>,
@@ -140,13 +146,23 @@ pub(crate) fn apply_edit_requests(
     for (link, mut limiter, mut held, rights, host, identity) in &mut links {
         let mut editor = None;
         while let Some(HeldEdit {
-            seq,
             tick: asked_at,
-            edit,
+            request,
         }) = held.take_due(*tick)
         {
             // The same for every request of the link: looked up at its first one.
             let editor = *editor.get_or_insert_with(|| editors.of(link, identity, rights));
+            let (seq, edit) = match request {
+                HeldRequest::Edit { seq, edit } => (seq, edit),
+                HeldRequest::Mine { block, item } => {
+                    // What it says it holds, until there is an inventory to read it from.
+                    let tool = item
+                        .zip(items.as_deref())
+                        .and_then(|(item, items)| items.get(item)?.tool.clone());
+                    limiter.start_mining(&world, editor, block, tool, *tick);
+                    continue;
+                }
+            };
             let bodies = bodies.get_or_insert_with(|| editors.bodies());
             let mut ctx = EditContext {
                 world: &mut world,
@@ -187,6 +203,7 @@ pub(crate) fn apply_edit_requests(
 /// A player in the world: where it is, who it is, and the link that plays it.
 type Standing = (
     &'static SimPos,
+    Option<&'static BodyState>,
     &'static SessionPlayer,
     Option<&'static ControlledBy>,
 );
@@ -195,6 +212,7 @@ type Standing = (
 #[derive(SystemParam)]
 pub(crate) struct Standings<'w, 's> {
     players: Query<'w, 's, Standing>,
+    bodies: Res<'w, Bodies>,
     rights: Query<'w, 's, &'static Rights>,
     server: Option<Res<'w, ServerRights>>,
 }
@@ -202,8 +220,10 @@ pub(crate) struct Standings<'w, 's> {
 impl Standings<'_, '_> {
     /// Every player's box.
     fn bodies(&self) -> Vec<Aabb> {
-        let boxes = self.players.iter().map(|(at, ..)| player_aabb(at.0));
-        boxes.collect()
+        let boxes = self.players.iter();
+        boxes
+            .map(|(at, body, ..)| self.bodies.of(body).aabb(at.0))
+            .collect()
     }
 
     /// The players blocks feel (ADR 0058), each with its box: those who may interact, as for a
@@ -217,8 +237,8 @@ impl Standings<'_, '_> {
         };
         self.players
             .iter()
-            .filter(|(_, _, link)| may_interact(*link))
-            .map(|(at, session, _)| (session.player, player_aabb(at.0)))
+            .filter(|(.., link)| may_interact(*link))
+            .map(|(at, body, session, _)| (session.player, self.bodies.of(body).aabb(at.0)))
             .collect()
     }
 }

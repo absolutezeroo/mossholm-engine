@@ -1,7 +1,7 @@
 //! How many chunks a player, and everyone, may have modified in memory.
 
 use game_protocol::Edit;
-use game_sim::player_aabb;
+use game_sim::BodyMotion;
 use game_voxel::{BlockId, Cell, Face, LocalPos, SubBlockPos};
 
 use super::{
@@ -89,7 +89,7 @@ fn a_refused_edit_in_a_new_chunk_uses_no_quota() {
         &mut EditContext {
             world: &mut q.f.world,
             registry: &q.f.registry,
-            players: &[player_aabb(feet)],
+            players: &[BodyMotion::DEFAULT.aabb(feet)],
             residency: &mut q.residency,
             caps: q.caps,
             now: Tick(NOW.0 + EDIT_REFILL_TICKS),
@@ -209,7 +209,7 @@ fn the_caps_are_counted_on_the_destinations_chunk() {
         &mut EditContext {
             world: &mut f.world,
             registry: &f.registry,
-            players: &[player_aabb(feet)],
+            players: &[BodyMotion::DEFAULT.aabb(feet)],
             residency: &mut residency,
             caps: ModifiedCaps {
                 global: 100,

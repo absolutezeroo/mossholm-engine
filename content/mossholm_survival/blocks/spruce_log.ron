@@ -4,4 +4,7 @@
 //
 // `orientable(family: axis)` (ADR 0033, step B1-9): the `axis` property (`x`, `y`, `z`, default
 // `y`), placed along the axis of the face clicked; its appearance turns with it.
-(color: (57, 36, 16), tags: ["mossholm_survival:logs"], components: [orientable(family: axis)])
+(
+    color: (57, 36, 16), tags: ["mossholm_survival:logs"], components: [orientable(family: axis)],
+    mining: (ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150),
+)

@@ -54,6 +54,7 @@ pub(super) fn app(appearances: BlockAppearances) -> App {
     .insert_resource(textures)
     .insert_resource(Appearances(Arc::new(appearances)))
     .init_resource::<crate::shading::ShadingSettings>()
+    .init_resource::<game_sim::Bodies>()
     .insert_resource(super::far::mask::DrawnMask::new(1))
     .add_plugins((
         crate::shading::held_light::plugin,

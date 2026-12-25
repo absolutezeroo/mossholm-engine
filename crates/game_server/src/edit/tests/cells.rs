@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use game_protocol::{Edit, EditResult};
-use game_sim::player_aabb;
+use game_sim::BodyMotion;
 use game_voxel::{BlockId, BlockRegistry, Cell, ChunkRevision, Face};
 
 use super::{Fixture, NO_CAP, NOW, editor, fixture, fixture_with};
@@ -15,11 +15,9 @@ use crate::world::{ChunkResidency, chunk_data};
 fn registry_with_two_slabs() -> BlockRegistry {
     let slab = "(color: (1, 1, 1), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, \
                 16)]))])";
-    let files: Vec<(&str, &str)> = game_content::test_support::GAME_BLOCK_FILES
-        .iter()
-        .copied()
-        .chain([("test_oak_slab.ron", slab)])
-        .collect();
+    let mut files =
+        game_content::test_support::without_mining(&game_content::test_support::GAME_BLOCK_FILES);
+    files.push(("test_oak_slab.ron".to_owned(), slab.to_owned()));
     game_content::test_support::shipped_with(&files)
         .unwrap()
         .registry
@@ -77,7 +75,7 @@ fn a_mixed_cell_is_broken_a_part_at_a_time_and_sent_as_cells() {
             &mut EditContext {
                 world: &mut f.world,
                 registry: &f.registry,
-                players: &[player_aabb(f.feet)],
+                players: &[BodyMotion::DEFAULT.aabb(f.feet)],
                 residency: &mut ChunkResidency::default(),
                 caps: NO_CAP,
                 now: NOW,
@@ -196,7 +194,7 @@ fn an_edit_carries_its_cells_fluid() {
             &mut EditContext {
                 world: &mut f.world,
                 registry: &f.registry,
-                players: &[player_aabb(f.feet)],
+                players: &[BodyMotion::DEFAULT.aabb(f.feet)],
                 residency: &mut ChunkResidency::default(),
                 caps: NO_CAP,
                 now: NOW,

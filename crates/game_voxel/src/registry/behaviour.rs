@@ -8,6 +8,7 @@ use crate::chunk::storage::BlockId;
 use crate::fluid::{FluidMotion, FluidState};
 use crate::interact::Interact;
 use crate::light::{Dampening, Emission, MAX_LIGHT_LEVEL};
+use crate::mining::Mining;
 use crate::motion::Motion;
 use crate::spatial::raycast::Face;
 use crate::surface::{Climb, Surface};
@@ -286,6 +287,18 @@ impl BlockRegistry {
         let property = PropertyId(interact.property);
         let to = *interact.next.get(usize::from(self.value(id, property)?))?;
         self.with_property(id, property, to?.into())
+    }
+
+    /// What mining type `block` takes (ADR 0021); `None`: it breaks at once.
+    #[must_use]
+    pub fn type_mining(&self, block: BlockType) -> Option<&Mining> {
+        self.entry(block).and_then(|entry| entry.mining.as_ref())
+    }
+
+    /// What mining `id` takes, its type's; `None` also for a block without a type.
+    #[must_use]
+    pub fn mining(&self, id: BlockId) -> Option<&Mining> {
+        self.type_mining(self.state_ref(id)?.block)
     }
 
     /// What type `block` leaves in its place, as declared (ADR 0033 amendment of 2026-12-23, the

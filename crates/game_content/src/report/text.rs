@@ -30,10 +30,16 @@ impl ContentReport {
         }
         let _ = writeln!(out, "ids: {} / {MAX_IDS}", self.ids);
         let _ = writeln!(out, "block types: {}", self.types);
+        let _ = writeln!(out, "item types: {}", self.items);
         let _ = writeln!(
             out,
-            "preimage: {} / {MAX_SNAPSHOT_LEN} bytes (shared {}, shape tables {}, tag table {})",
-            self.preimage_bytes, self.shared_bytes, self.shape_table_bytes, self.tag_table_bytes
+            "preimage: {} / {MAX_SNAPSHOT_LEN} bytes (shared {}, shape tables {}, tag table {}, \
+             item table {})",
+            self.preimage_bytes,
+            self.shared_bytes,
+            self.shape_table_bytes,
+            self.tag_table_bytes,
+            self.item_table_bytes
         );
         if self.untyped_rows > 0 {
             let _ = writeln!(
@@ -154,6 +160,9 @@ impl TypeReport {
         }
         if let Some(leaves) = &self.leaves {
             let _ = writeln!(out, "  leaves: {leaves}");
+        }
+        if let Some(mining) = &self.mining {
+            let _ = writeln!(out, "  mining: {mining}");
         }
         if !self.cells.is_empty() {
             let _ = writeln!(

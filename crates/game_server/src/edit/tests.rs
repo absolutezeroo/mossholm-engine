@@ -5,12 +5,13 @@
 mod cells;
 mod collapses;
 mod limiter;
+mod mining;
 mod outcome;
 mod quotas;
 mod refusals;
 
 use game_protocol::{Edit, PlayerId};
-use game_sim::{Applied, EditCooldown, player_aabb};
+use game_sim::{Applied, BodyMotion, EditCooldown};
 use game_voxel::{
     BlockId, BlockRegistry, Cell, ChunkStorage, Face, LocalPos, SUB_BLOCK_UNITS, SubBlockPos,
 };
@@ -33,6 +34,7 @@ fn player(raw: u32) -> PlayerId {
 fn editor_of(link: u32, feet: SubBlockPos) -> Option<Editor> {
     Some(Editor {
         feet,
+        body: game_sim::BodyMotion::DEFAULT,
         player: player(link),
         may_build: true,
         may_interact: true,
@@ -47,8 +49,14 @@ fn editor(feet: SubBlockPos) -> Option<Editor> {
 const U: i32 = SUB_BLOCK_UNITS;
 const NOW: Tick = Tick(1_000);
 
+/// The shipped registry with no block taking time, so that the breaks of these tests come at
+/// once (`mining` tests the time).
 fn registry() -> BlockRegistry {
-    game_content::test_support::shipped_registry()
+    let files =
+        game_content::test_support::without_mining(&game_content::test_support::GAME_BLOCK_FILES);
+    game_content::test_support::shipped_with(&files)
+        .unwrap()
+        .registry
 }
 
 /// Chunks (-1..=1, 0, -1..=1) loaded: stone at y < 1 (a floor), air above; bedrock at
@@ -93,7 +101,7 @@ fn fixture_with(registry: BlockRegistry) -> Fixture {
 
 impl Fixture {
     fn edit(&mut self, edit: Edit, limiter: &mut EditLimiter) -> Result<Applied, EditRejection> {
-        let players = [player_aabb(self.feet)];
+        let players = [BodyMotion::DEFAULT.aabb(self.feet)];
         check_and_apply(
             &mut EditContext {
                 world: &mut self.world,
@@ -175,7 +183,7 @@ impl Quotas {
             &mut EditContext {
                 world: &mut self.f.world,
                 registry: &self.f.registry,
-                players: &[player_aabb(feet)],
+                players: &[BodyMotion::DEFAULT.aabb(feet)],
                 residency: &mut self.residency,
                 caps: self.caps,
                 now: self.now,

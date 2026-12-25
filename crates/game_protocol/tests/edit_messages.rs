@@ -10,7 +10,7 @@ mod wire;
 use game_protocol::{
     ClientIntent, Edit, EditResult, PlaceAim, VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN, WorldToClient,
 };
-use game_voxel::{BlockId, BlockPos, ChunkRevision, Face};
+use game_voxel::{BlockId, BlockPos, ChunkRevision, Face, ItemTypeId};
 use proptest::prelude::*;
 use wire::{encode, hex};
 
@@ -120,6 +120,14 @@ proptest! {
     #[test]
     fn intent_roundtrip(seq in any::<u32>(), tick in any::<u32>(), edit in edit()) {
         let msg = ClientIntent::EditRequest { seq, tick, edit };
+        let bytes = encode(&msg);
+        prop_assert!(bytes.len() <= MAX_INTENT_SIZE);
+        prop_assert_eq!(postcard::from_bytes::<ClientIntent>(&bytes).unwrap(), msg);
+    }
+
+    #[test]
+    fn mine_roundtrip(tick in any::<u32>(), block in block_pos(), item in any::<Option<u16>>()) {
+        let msg = ClientIntent::Mine { tick, block, item: item.map(ItemTypeId) };
         let bytes = encode(&msg);
         prop_assert!(bytes.len() <= MAX_INTENT_SIZE);
         prop_assert_eq!(postcard::from_bytes::<ClientIntent>(&bytes).unwrap(), msg);
@@ -383,6 +391,22 @@ fn golden_wire_format() {
         (
             "view distance 255 (out of range, clamped by the server)",
             ClientIntent::SetViewDistance { chunks: 255 },
+        ),
+        (
+            "mine (-2, 5, 7) from tick 300 with item 4",
+            ClientIntent::Mine {
+                tick: 300,
+                block: BlockPos::new(-2, 5, 7),
+                item: Some(ItemTypeId(4)),
+            },
+        ),
+        (
+            "mine (0, -1, 0) from tick 1 by hand",
+            ClientIntent::Mine {
+                tick: 1,
+                block: BlockPos::new(0, -1, 0),
+                item: None,
+            },
         ),
     ];
     let world = [

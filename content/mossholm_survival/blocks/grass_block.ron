@@ -4,7 +4,9 @@
 //
 // `spreads` (ADR 0060): grass comes back over the dirt beside it, up to a step above it and three
 // below, where the sky is open. Dug dirt is grass again after 2 to 6 minutes beside grass.
-(color: (115, 199, 84), tags: ["mossholm_survival:soil"], components: [
+(
+    mining: (ticks: 16, tool: "mossholm_survival:shovel", wrong_tool: 150),
+    color: (115, 199, 84), tags: ["mossholm_survival:soil"], components: [
     spreads(
         onto: ["mossholm_survival:dirt"],
         down: 3,

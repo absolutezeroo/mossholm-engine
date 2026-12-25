@@ -1,4 +1,5 @@
 // mossholm_survival:iron_block
 (
+    mining: (ticks: 150, tool: "mossholm_survival:pickaxe", requires_tool: true),
     color: (185, 195, 202),
 )

@@ -174,6 +174,7 @@ fn the_terrain_shader_draws_the_animations() {
     .insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(5)))
     .insert_resource(textures)
     .init_resource::<crate::shading::ShadingSettings>()
+    .init_resource::<game_sim::Bodies>()
     .insert_resource(super::far::mask::DrawnMask::new(1))
     .add_plugins((
         crate::shading::held_light::plugin,

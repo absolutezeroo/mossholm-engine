@@ -4,6 +4,7 @@
 // body three sixteenths from the wall, and may stand in a fluid.
 // `color` is only the map colour; the in-game look is in assets/blocks/ladder.ron.
 (
+    mining: (ticks: 12, tool: "mossholm_survival:axe", wrong_tool: 150),
     color: (130, 100, 57),
     opaque: false,
     render: cutout,

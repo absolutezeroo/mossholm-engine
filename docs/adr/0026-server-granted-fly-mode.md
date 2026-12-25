@@ -102,6 +102,12 @@ The owner asked for "a way to set the fly speed with the mouse wheel, like the f
 - **Wire cost**: one raw byte per input (postcard `i8`), so a `MoveInput` is at most 5 bytes instead of 4, sent with lightyear's redundancy; `MoveAbilities` is 2 bytes. Goldens: `move_input__golden_wire_format.snap`, `wire_format__golden_component_bytes.snap` (registration order unchanged).
 - Tests: `game_sim` (table and clamping, speeds scale per level, sprint = two levels, the grant caps the request as a unit test and a proptest, bounds per grant, determinism with levels, the ECS reads the grant), `game_server` (`a_fly_speed_above_the_grant_flies_at_the_grant_only`, `a_granted_fly_speed_is_honoured_on_the_server`, host gets level 6, config bounds), `game` (the host's predicted abilities hold level 6), `game_client` (the wheel sets the level only while flying, zooms otherwise; the level is sent, also with the free camera).
 
+## Amendment (2026-12-24): the base fly speeds are a body's
+
+ADR 0055 (Proposed), bodies steps 2 and 3. `FLY_ACCEL`, `FLY_SPRINT_ACCEL`, `FLY_VERTICAL_ACCEL` and
+`FLY_MOMENTUM` are the values of the engine's own body (`BodyMotion::fly`), unchanged. The table of
+levels stays the engine's, and what a player may do stays `MoveAbilities`, the server's grant.
+
 ## Open points and references
 
 - Fly speed levels (amendment above): is ×8 enough or too much for streaming tests, is ×2 the right dedicated default? Tune with `cargo xtask fly-bench` at several levels; persist the client's level in `client.ron`; a `/flyspeed` command with roles may change `max_fly_speed` live (replicated, one rollback).

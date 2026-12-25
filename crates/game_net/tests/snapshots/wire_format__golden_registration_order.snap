@@ -30,3 +30,4 @@ components:
   2: game_sim::physics::player::MoveState
   3: game_sim::physics::player::MoveAbilities
   4: game_net::protocol::PlayerAppearance
+  5: game_sim::physics::body::BodyState

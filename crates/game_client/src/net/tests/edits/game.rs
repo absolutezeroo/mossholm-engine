@@ -8,21 +8,23 @@ use bevy::ecs::system::RunSystemOnce;
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
-use game_protocol::Edit;
+use game_net::IntentChannel;
+use game_protocol::{ClientIntent, Edit};
 use game_server::{
-    ChunkGenerator, ChunkMessages, Interest, ServerPlugin, ServerWorld, SkyFacts, SpawnPoint,
-    StreamingLimits, chunk_data,
+    ChunkGenerator, ChunkMessages, EditLimits, Interest, ServerPlugin, ServerWorld, SkyFacts,
+    SpawnPoint, StreamingLimits, chunk_data,
 };
-use game_sim::{SimPos, TICK_DURATION, VoxelWorld};
+use game_sim::{SimPos, TICK_DURATION, Tick, VoxelWorld};
 use game_voxel::{
-    BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos,
+    BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, ItemTypeId, SUB_BLOCK_UNITS,
+    SubBlockPos,
 };
 use lightyear::crossbeam::CrossbeamIo;
 use lightyear::prelude::client::LocalTimelineSync;
 use lightyear::prelude::server::{NetcodeServer, Start};
 use lightyear::prelude::{
-    Connected, ControlledBy, Link, LinkConditionerConfig, LinkOf, Linked, PeerAddr, PeerId,
-    PingConfig, PingManager, RecvLinkConditioner, RemoteId,
+    Connected, ControlledBy, Link, LinkConditionerConfig, LinkOf, Linked, MessageSender, PeerAddr,
+    PeerId, PingConfig, PingManager, RecvLinkConditioner, RemoteId,
 };
 
 use crate::net::edits::PredictedEdits;
@@ -129,8 +131,14 @@ impl Game {
     /// [`Game::new`] with the server playing `registry` (the clients get it with the pre-game
     /// handshake).
     pub(in crate::net::tests) fn with_registry(registry: BlockRegistry) -> Self {
-        let mut game = Self::start_with_registry(
+        Self::with_rules(registry, |_| {})
+    }
+
+    /// [`Game::with_registry`], `rules` changing the server's before the world enters it.
+    pub(super) fn with_rules(registry: BlockRegistry, rules: impl FnOnce(&mut App)) -> Self {
+        let mut game = Self::start_with_rules(
             registry,
+            rules,
             |stone| flat_world(stone, SPAWN_AREA, SPAWN_AREA),
             StreamingLimits {
                 interest: Interest::new(2, 1).unwrap(),
@@ -195,8 +203,13 @@ impl Game {
         let mut server = App::new();
         server.add_plugins((MinimalPlugins, ServerPlugin));
         // The registry first: the world's sky reads its blockers from it.
-        game_server::insert_world_registry(&mut server, registry.clone())
+        game_server::insert_world_registry(&mut server, registry.clone(), Default::default())
             .expect("the shipped registry's snapshot builds");
+        // Breaks come at once, mined or not: what is tested here is not the time (`mining`).
+        server.insert_resource(EditLimits {
+            mining_tolerance_ticks: u32::MAX,
+            ..EditLimits::default()
+        });
         rules(&mut server);
         world(stone).insert_into(&mut server);
         server.insert_resource(limits);
@@ -345,6 +358,17 @@ impl Game {
             .world_mut()
             .run_system_once_with(predict_edit, Some(edit))
             .unwrap();
+    }
+
+    /// Client `i` tells the server it starts mining `block` with `item`, as holding the button
+    /// does.
+    pub(super) fn mine(&mut self, i: usize, block: BlockPos, item: Option<ItemTypeId>) {
+        let (app, entity) = &mut self.clients[i];
+        let tick = app.world().resource::<Tick>().0;
+        app.world_mut()
+            .get_mut::<MessageSender<ClientIntent>>(*entity)
+            .unwrap()
+            .send::<IntentChannel>(ClientIntent::Mine { tick, block, item });
     }
 
     /// Server: the connected link of netcode client `client_id` (client `i` is `i + 1`).

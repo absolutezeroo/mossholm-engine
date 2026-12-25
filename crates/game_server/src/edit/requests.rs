@@ -5,7 +5,7 @@ use game_protocol::Edit;
 use game_sim::{Applied, try_edit_by};
 use game_voxel::{BlockId, BlockPos, Cell};
 
-use super::check::{check, editor_box};
+use super::check::check;
 use super::decisions::{EditDecision, ObservedEdit};
 use super::{EditContext, EditRejection, FrameEdits, Requester};
 use crate::world::{ChunkMessages, EditRecord};
@@ -57,7 +57,7 @@ impl FrameEdits {
                     error!(?chunk, "a loaded chunk has no cached message: edit refused");
                     Err(EditRejection::NotCached(chunk))
                 } else {
-                    let actor = editor.map(|editor| editor_box(&editor));
+                    let actor = editor.map(|editor| editor.aabb());
                     let made_at = limiter.made_at(asked_at, ctx.now);
                     try_edit_by(
                         ctx.world,
@@ -99,6 +99,10 @@ impl FrameEdits {
                 }
                 if matches!(edit, Edit::Interact { .. }) {
                     self.answered.pressed(applied.pos);
+                }
+                // The next block is mined from its own start, even one put back here.
+                if matches!(edit, Edit::Break { .. } | Edit::BreakPart { .. }) {
+                    limiter.mining = None;
                 }
                 made = Some(applied);
                 None

@@ -31,6 +31,7 @@ fn pack_with(registry: &BlockRegistry, text: String) -> PackWorldgen {
             fluids: game_content::test_support::shipped_fluids(),
             ..Default::default()
         },
+        items: game_content::ItemRegistry::default(),
         fragments: Vec::new(),
     }
 }

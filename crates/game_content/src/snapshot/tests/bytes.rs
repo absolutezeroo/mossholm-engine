@@ -5,8 +5,8 @@ use super::*;
 #[test]
 fn one_flipped_bit_is_a_hash_mismatch() {
     let core = core();
-    let hash = content_hash(&core);
-    let mut preimage = encode_preimage(&core);
+    let hash = hash_of(&core);
+    let mut preimage = preimage_of(&core);
     // Air's last colour byte (after the version, the block count, the name's length and its
     // 12 bytes, the flags and two colour bytes): the definitions stay valid and canonical.
     assert_eq!(registry_name_len(&core), 12);
@@ -23,7 +23,7 @@ fn one_flipped_bit_is_a_hash_mismatch() {
 
 #[test]
 fn bytes_after_the_definitions_are_refused() {
-    let mut preimage = encode_preimage(&core());
+    let mut preimage = preimage_of(&core());
     preimage.push(0);
     let hash = hash_preimage(&preimage);
     assert_eq!(
@@ -40,7 +40,7 @@ fn a_non_canonical_encoding_is_refused() {
         (AIR_NAME, 0, [0, 0, 0]),
         ("mossholm:stone", 0b11, [1, 2, 3]),
     ]);
-    let canonical = encode_preimage(&registry);
+    let canonical = preimage_of(&registry);
     let (&version, rest) = canonical.split_first().unwrap();
     let (&count, rest) = rest.split_first().unwrap();
     let overlong = [&[version, count | 0x80, 0x00][..], rest].concat();
@@ -52,7 +52,7 @@ fn a_non_canonical_encoding_is_refused() {
 
 #[test]
 fn another_content_version_is_refused() {
-    let mut preimage = encode_preimage(&core());
+    let mut preimage = preimage_of(&core());
     *preimage.first_mut().unwrap() = CONTENT_HASH_VERSION + 1;
     assert_eq!(
         verify_bytes(hash_preimage(&preimage), &preimage),
@@ -86,8 +86,8 @@ fn an_invalid_registry_is_refused() {
             vec![0, 0],
             // Shape tables: the empty and full shapes, nothing else.
             vec![2, 0, 1, 0, 0, 0, 16, 16, 16, 0, 0],
-            // No block tag (ADR 0040).
-            vec![0],
+            // No block tag (ADR 0040), no item type (ADR 0023).
+            vec![0, 0],
         ]
         .concat();
         assert!(
@@ -102,7 +102,7 @@ fn an_invalid_registry_is_refused() {
 
 #[test]
 fn sizes_past_the_caps_are_refused_before_decompressing() {
-    let hash = content_hash(&core());
+    let hash = hash_of(&core());
     let declared = u32::try_from(MAX_SNAPSHOT_LEN + 1).unwrap();
     assert!(matches!(
         verify_snapshot(hash, declared, &[0; 8]),
@@ -142,7 +142,7 @@ fn a_frame_declaring_a_gibibyte_is_refused_without_allocating_it() {
         0x0B, 0x00, 0x00, // last block, RLE, 1 byte
         0x00, // the RLE byte
     ];
-    let hash = content_hash(&core());
+    let hash = hash_of(&core());
     let declared = u32::try_from(MAX_SNAPSHOT_LEN).unwrap();
     assert!(matches!(
         verify_snapshot(hash, declared, &frame),
@@ -152,7 +152,7 @@ fn a_frame_declaring_a_gibibyte_is_refused_without_allocating_it() {
 
 #[test]
 fn a_frame_shorter_than_declared_is_a_length_mismatch() {
-    let preimage = encode_preimage(&core());
+    let preimage = preimage_of(&core());
     let declared = u32::try_from(preimage.len() + 1).unwrap();
     assert_eq!(
         verify_snapshot(hash_preimage(&preimage), declared, &compress(&preimage)),
@@ -189,11 +189,11 @@ fn a_snapshot_is_hashed_last_and_a_cached_file_first() {
         (AIR_NAME, 0, [0, 0, 0]),
         ("mossholm:stone", 0b11, [1, 2, 3]),
     ]);
-    let canonical = encode_preimage(&registry);
+    let canonical = preimage_of(&registry);
     let (&version, rest) = canonical.split_first().unwrap();
     let (&count, rest) = rest.split_first().unwrap();
     let overlong = [&[version, count | 0x80, 0x00][..], rest].concat();
-    let wrong = content_hash(&core());
+    let wrong = hash_of(&core());
     assert_eq!(
         verify_bytes(wrong, &overlong),
         Err(SnapshotError::NonCanonical)
@@ -219,7 +219,7 @@ fn a_registry_past_the_cap_does_not_build() {
     }));
     let big = BlockRegistry::new(defs).unwrap();
     assert!(matches!(
-        build_snapshot(&big),
+        snapshot_of(&big),
         Err(SnapshotError::TooLarge {
             what: "preimage",
             ..

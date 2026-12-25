@@ -13,13 +13,15 @@ use bevy::{
     render::renderer::RenderAdapterInfo,
 };
 use game_sim::{
-    Blocks, MoveAbilities, MoveState, SimPos, SimVel, Tick, VoxelWorld, fly_speed_level,
+    Blocks, Bodies, BodyState, Items, MoveAbilities, MoveState, SimPos, SimVel, Tick, VoxelWorld,
+    fly_speed_level,
 };
 use game_voxel::{RayHit, SubBlockPos};
 use lightyear::prelude::client::Client;
 use lightyear::prelude::{Connected, Connecting, PingManager};
 
 use super::inspector::InspectorStatus;
+use super::overlay::lines::fly_top_speed;
 use super::server_metrics::{LatestServerMetrics, ServerMetricsSample};
 use crate::net::edit_trace::EditTrace;
 use crate::net::far_view::GrantedFarView;
@@ -27,7 +29,7 @@ use crate::net::view_distance::{GrantedViewDistance, effective_view_distance};
 use crate::player::aim::TargetedBlock;
 use crate::player::camera::OrbitCamera;
 use crate::player::control::{FlySpeed, LocalPlayer};
-use crate::player::control::{SelectedBlock, placeable_blocks};
+use crate::player::control::{SelectedBlock, placeable_blocks, tool_in_slot};
 use crate::settings::ViewDistance;
 use crate::terrain::chunks::ChunkEntities;
 use crate::terrain::far::{FarTiles, FarViewSettings};
@@ -94,6 +96,8 @@ pub struct PlayerStatus {
     pub fly_speed_requested: i8,
     /// The fastest level the server grants (replicated `MoveAbilities::max_fly_speed`).
     pub max_fly_speed: i8,
+    /// Its body's horizontal top speed at `fly_speed` without sprint, blocks per second.
+    pub fly_top_speed: f64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -173,15 +177,18 @@ pub struct StatusSource<'w, 's> {
             &'static SimVel,
             &'static MoveState,
             Option<&'static MoveAbilities>,
+            Option<&'static BodyState>,
         ),
         With<LocalPlayer>,
     >,
     cameras: Query<'w, 's, &'static OrbitCamera>,
     free_cameras: Query<'w, 's, (&'static Transform, &'static FreeCameraState)>,
-    fly_speed: Res<'w, FlySpeed>,
+    /// The players' bodies, and the fly speed level asked.
+    flight: (Res<'w, Bodies>, Res<'w, FlySpeed>),
     targeted: Res<'w, TargetedBlock>,
-    /// The block bar's slot (absent in apps without the player's controls).
-    selected: Option<Res<'w, SelectedBlock>>,
+    /// The slot in hand (absent in apps without the player's controls) and the items (absent
+    /// before the handshake).
+    hand: (Option<Res<'w, SelectedBlock>>, Option<Res<'w, Items>>),
     /// Absent before the handshake installs the registry (step N8-5).
     blocks: Option<Res<'w, Blocks>>,
     world: Res<'w, VoxelWorld>,
@@ -210,9 +217,10 @@ impl StatusSource<'_, '_> {
             .players
             .single()
             .ok()
-            .map(|(pos, vel, movement, abilities)| {
+            .map(|(pos, vel, movement, abilities, body)| {
                 let abilities = abilities.copied().unwrap_or_default();
-                let requested = self.fly_speed.level();
+                let requested = self.flight.1.level();
+                let level = fly_speed_level(requested, abilities.max_fly_speed);
                 PlayerStatus {
                     position: pos.0,
                     velocity: vel.0,
@@ -221,9 +229,10 @@ impl StatusSource<'_, '_> {
                     can_fly: abilities.fly,
                     noclipping: movement.noclipping(),
                     can_noclip: abilities.noclip,
-                    fly_speed: fly_speed_level(requested, abilities.max_fly_speed),
+                    fly_speed: level,
                     fly_speed_requested: requested,
                     max_fly_speed: abilities.max_fly_speed,
+                    fly_top_speed: fly_top_speed(&self.flight.0.of(body).fly, level),
                 }
             });
         let free_camera = self
@@ -241,9 +250,14 @@ impl StatusSource<'_, '_> {
             .and_then(|id| self.blocks.as_ref()?.name(id))
             .map(str::to_owned);
         let holding = self.blocks.as_ref().and_then(|blocks| {
-            let slot = self.selected.as_ref()?.0;
-            let block = placeable_blocks(blocks).nth(slot)?;
-            blocks.name(block).map(str::to_owned)
+            let (selected, items) = &self.hand;
+            let slot = selected.as_ref()?.0;
+            if let Some(block) = placeable_blocks(blocks).nth(slot) {
+                return blocks.name(block).map(str::to_owned);
+            }
+            let items = items.as_deref();
+            let tool = tool_in_slot(blocks, items, slot)?;
+            Some(items?.get(tool)?.name.clone())
         });
         let (pending, in_flight, finished) = self.queue.counts();
         let (far_tiles, far_granted, far_settings) =
@@ -319,6 +333,7 @@ impl StatusSource<'_, '_> {
 #[cfg(test)]
 pub(crate) mod tests {
     use bevy::diagnostic::DiagnosticsPlugin;
+    use game_sim::BodyMotion;
 
     use super::*;
 
@@ -335,6 +350,7 @@ pub(crate) mod tests {
         ))
         .init_resource::<TargetedBlock>()
         .init_resource::<FlySpeed>()
+        .init_resource::<Bodies>()
         .insert_resource(Blocks(
             crate::content::load_shipped_registry().expect("shipped content loads"),
         ))
@@ -494,6 +510,8 @@ pub(crate) mod tests {
         app.world_mut()
             .spawn((Transform::from_xyz(1.0, 2.0, 3.0), free));
 
+        // The top speed is its own body's.
+        app.insert_resource(crate::units::tall_body());
         let status = gather(&mut app);
         assert_eq!(status.tick, 42);
         assert_eq!(
@@ -509,6 +527,7 @@ pub(crate) mod tests {
                 fly_speed: 2,
                 fly_speed_requested: 4,
                 max_fly_speed: 2,
+                fly_top_speed: 2.0 * fly_top_speed(&BodyMotion::DEFAULT.fly, 2),
             })
         );
         assert_eq!(

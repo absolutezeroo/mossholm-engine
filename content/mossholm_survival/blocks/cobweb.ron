@@ -3,6 +3,7 @@
 // Drawn as two crossed sheets.
 // `color` is only the map colour; the in-game look is in assets/blocks/cobweb.ron.
 (
+    mining: (ticks: 40),
     color: (220, 224, 228),
     solid: false,
     opaque: false,

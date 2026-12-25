@@ -12,7 +12,9 @@ use lightyear::prelude::{Connected, ControlledBy, MessageReceiver};
 
 use crate::appearance::AppearanceRequest;
 use crate::commands::{CommandLimiter, FrameCommands, MAX_COMMANDS_PER_FRAME};
-use crate::edit::{EditLimiter, EditLimits, HeldEdit, HeldEdits, MAX_EDIT_REQUESTS_PER_FRAME};
+use crate::edit::{
+    EditLimiter, EditLimits, HeldEdit, HeldEdits, HeldRequest, MAX_EDIT_REQUESTS_PER_FRAME,
+};
 use crate::far::TileStream;
 use crate::session::{Joining, LinkIdentity, LinkPhase, PreGameViolations, Sessions};
 use crate::streaming::ChunkStream;
@@ -116,7 +118,21 @@ pub(crate) fn read_intents(
                 ClientIntent::EditRequest { seq, tick, edit } => {
                     requests += 1;
                     let tick = game_sim::Tick(tick);
-                    if !held.push(HeldEdit { seq, tick, edit }) {
+                    let request = HeldRequest::Edit { seq, edit };
+                    if !held.push(HeldEdit { tick, request }) {
+                        limiter.dropped = limiter.dropped.saturating_add(1);
+                    }
+                }
+                // Waits its turn among the edits, under the same per-frame cap: the break it
+                // times comes after it.
+                ClientIntent::Mine { .. } if cut_off || requests >= max_requests => {
+                    limiter.dropped = limiter.dropped.saturating_add(1);
+                }
+                ClientIntent::Mine { tick, block, item } => {
+                    requests += 1;
+                    let tick = game_sim::Tick(tick);
+                    let request = HeldRequest::Mine { block, item };
+                    if !held.push(HeldEdit { tick, request }) {
                         limiter.dropped = limiter.dropped.saturating_add(1);
                     }
                 }
@@ -272,6 +288,7 @@ pub(crate) fn read_intents_without_player(
                 // A look comes again: the client sends it when its player appears. No tile is
                 // in flight before the player exists.
                 ClientIntent::EditRequest { .. }
+                | ClientIntent::Mine { .. }
                 | ClientIntent::ChunkAck { .. }
                 | ClientIntent::Command { .. }
                 | ClientIntent::SetAppearance(_)

@@ -266,18 +266,20 @@ pub fn load_content(
                 Ok(Vec::new())
             }
         };
-        // `block_tags/` (ADR 0040) is listed and read like `blocks/`.
+        // `block_tags/` (ADR 0040) and `items/` (ADR 0023) are listed and read like `blocks/`.
         let (block_files, tag_files) = (optional("blocks")?, optional("block_tags")?);
-        files.push((shown, text, block_files, tag_files));
+        let item_files = optional("items")?;
+        files.push((shown, text, block_files, tag_files, item_files));
     }
     let sources: Vec<game_content::PackSource<'_, String>> = files
         .iter()
         .map(
-            |(dir, manifest, block_files, tag_files)| game_content::PackSource {
+            |(dir, manifest, block_files, tag_files, item_files)| game_content::PackSource {
                 dir,
                 manifest,
                 block_files,
                 tag_files,
+                item_files,
             },
         )
         .collect();
@@ -337,6 +339,7 @@ pub fn load_content(
         text,
         settings,
         rules: loaded.rules,
+        items: loaded.items,
         fragments,
         merged,
     };

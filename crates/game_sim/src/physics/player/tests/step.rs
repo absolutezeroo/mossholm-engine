@@ -13,10 +13,20 @@ use proptest::prelude::*;
 
 use super::super::*;
 use super::input;
+use crate::physics::body::WalkMotion;
 use crate::physics::collision::overlaps_solid;
 
 const U: i32 = SUB_BLOCK_UNITS;
 const HALF: i32 = U / 2;
+/// The engine's body, without its step-up and its ground snap.
+const NO_STEPS: BodyMotion = BodyMotion {
+    walk: WalkMotion {
+        step_height: 0,
+        step_down: 0,
+        ..BodyMotion::DEFAULT.walk
+    },
+    ..BodyMotion::DEFAULT
+};
 
 /// Air, stone, a slab, stairs, a fence and a wall (both connected, one block tall).
 static REGISTRY: LazyLock<BlockRegistry> = LazyLock::new(|| {
@@ -105,6 +115,7 @@ fn standing_at(y: i32) -> PlayerState {
             ..MoveState::default()
         },
         abilities: MoveAbilities::default(),
+        posture: Posture::Standing,
     }
 }
 
@@ -112,7 +123,13 @@ fn standing_at(y: i32) -> PlayerState {
 fn walk_forward(state: &mut PlayerState, world: &VoxelWorld, ticks: usize) {
     for _ in 0..ticks {
         let before = state.pos.y;
-        step_player(state, input(0, MoveInput::FORWARD), world, &REGISTRY);
+        step_player(
+            state,
+            &BodyMotion::DEFAULT,
+            input(0, MoveInput::FORWARD),
+            world,
+            &REGISTRY,
+        );
         assert!(
             state.pos.y - before <= STEP_HEIGHT,
             "rose {}",
@@ -227,6 +244,7 @@ fn no_step_while_airborne_jumping_or_flying() {
     let mut coyote = falling;
     step_player(
         &mut falling,
+        &BodyMotion::DEFAULT,
         input(0, MoveInput::FORWARD),
         &world,
         &REGISTRY,
@@ -234,7 +252,13 @@ fn no_step_while_airborne_jumping_or_flying() {
     assert!(falling.pos.y < HALF / 2, "kept falling: {}", falling.pos.y);
     // Coyote time lets a jump fire, never a step (review of S1).
     coyote.movement.coyote_ticks = COYOTE_TICKS;
-    step_player(&mut coyote, input(0, MoveInput::FORWARD), &world, &REGISTRY);
+    step_player(
+        &mut coyote,
+        &BodyMotion::DEFAULT,
+        input(0, MoveInput::FORWARD),
+        &world,
+        &REGISTRY,
+    );
     assert!(coyote.pos.y < HALF / 2, "kept falling: {}", coyote.pos.y);
 
     // The jump's own rise, not the step's.
@@ -243,6 +267,7 @@ fn no_step_while_airborne_jumping_or_flying() {
     jumping.vel.z = -100;
     step_player(
         &mut jumping,
+        &BodyMotion::DEFAULT,
         input(0, MoveInput::FORWARD | MoveInput::JUMP),
         &world,
         &REGISTRY,
@@ -255,6 +280,7 @@ fn no_step_while_airborne_jumping_or_flying() {
     for _ in 0..40 {
         step_player(
             &mut flying,
+            &BodyMotion::DEFAULT,
             input(0, MoveInput::FORWARD | MoveInput::FLY),
             &world,
             &REGISTRY,
@@ -343,7 +369,7 @@ proptest! {
         s.movement.on_ground = false;
         for input in inputs {
             let before = s;
-            step_player(&mut s, input, &world, &REGISTRY);
+            step_player(&mut s, &BodyMotion::DEFAULT, input, &world, &REGISTRY);
             let inside = |state: &PlayerState| {
                 overlaps_solid(&world, &REGISTRY, player_aabb(state.pos))
             };
@@ -366,8 +392,8 @@ proptest! {
         stepped.movement.on_ground = false;
         let mut plain = stepped;
         for input in inputs {
-            step_player(&mut stepped, input, &world, &REGISTRY);
-            step_player_with(&mut plain, input, &world, &REGISTRY, 0);
+            step_player(&mut stepped, &BodyMotion::DEFAULT, input, &world, &REGISTRY);
+            step_player(&mut plain, &NO_STEPS, input, &world, &REGISTRY);
             prop_assert_eq!(stepped, plain);
         }
     }
@@ -377,7 +403,13 @@ proptest! {
 fn grounded_while_walking(state: &mut PlayerState, world: &VoxelWorld, ticks: usize) -> Vec<bool> {
     (0..ticks)
         .map(|_| {
-            step_player(state, input(0, MoveInput::FORWARD), world, &REGISTRY);
+            step_player(
+                state,
+                &BodyMotion::DEFAULT,
+                input(0, MoveInput::FORWARD),
+                world,
+                &REGISTRY,
+            );
             state.movement.on_ground
         })
         .collect()
@@ -441,6 +473,7 @@ fn a_drop_a_jump_or_a_flight_is_never_snapped() {
     s.vel.z = -300;
     step_player(
         &mut s,
+        &BodyMotion::DEFAULT,
         input(0, MoveInput::FORWARD | MoveInput::JUMP),
         &world,
         &REGISTRY,
@@ -454,6 +487,7 @@ fn a_drop_a_jump_or_a_flight_is_never_snapped() {
     for _ in 0..20 {
         step_player(
             &mut s,
+            &BodyMotion::DEFAULT,
             input(0, MoveInput::FORWARD | MoveInput::FLY),
             &world,
             &REGISTRY,
@@ -476,16 +510,17 @@ fn a_fall_is_never_snapped_and_a_fence_off_the_path_refuses_no_step() {
     let mut plain = falling;
     step_player(
         &mut falling,
+        &BodyMotion::DEFAULT,
         input(0, MoveInput::FORWARD),
         &world,
         &REGISTRY,
     );
-    step_player_with(
+    step_player(
         &mut plain,
+        &NO_STEPS,
         input(0, MoveInput::FORWARD),
         &world,
         &REGISTRY,
-        0,
     );
     assert_eq!(falling, plain, "a fall goes on as without the snap");
 

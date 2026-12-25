@@ -7,14 +7,15 @@
 
 use bevy::mesh::MeshTag;
 use bevy::prelude::*;
+use game_sim::{Bodies, BodyState};
 use game_voxel::{Light, MAX_LIGHT_LEVEL, SKY};
 
 use super::Character;
 use super::looks::LookSlot;
 use super::spawn::CharacterBones;
 use crate::coords::block_at;
-use crate::player::camera::EYE_HEIGHT;
 use crate::terrain::light::TerrainLight;
+use crate::units::to_blocks_f32;
 
 /// The tag a character's meshes were last given (light and look row).
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
@@ -71,6 +72,7 @@ fn tag_the_assembled(
 fn light_characters(
     mut commands: Commands<'_, '_>,
     light: Option<Res<'_, TerrainLight>>,
+    bodies: Res<'_, Bodies>,
     characters: Query<
         '_,
         '_,
@@ -79,14 +81,15 @@ fn light_characters(
             &GlobalTransform,
             Option<&TaggedLight>,
             Option<&LookSlot>,
+            Option<&BodyState>,
         ),
         With<Character>,
     >,
     children: Query<'_, '_, &Children>,
     meshes: Query<'_, '_, (), With<Mesh3d>>,
 ) {
-    for (character, transform, tagged, slot) in &characters {
-        let eyes = transform.translation() + Vec3::Y * EYE_HEIGHT;
+    for (character, transform, tagged, slot, body) in &characters {
+        let eyes = transform.translation() + Vec3::Y * to_blocks_f32(bodies.of(body).eyes);
         let cell = block_at(eyes);
         let value = mesh_tag(
             slot.map_or(0, |slot| slot.0),
@@ -139,7 +142,7 @@ mod tests {
     #[test]
     fn a_characters_meshes_carry_the_light_at_its_eyes() {
         let mut app = App::new();
-        app.add_plugins(MinimalPlugins);
+        app.add_plugins(MinimalPlugins).init_resource::<Bodies>();
         plugin(&mut app);
         let part = app.world_mut().spawn(Mesh3d::default()).id();
         let character = app

@@ -35,7 +35,7 @@ use game_persistence::{
     IdentityKey, PendingPlayerLoad, PlayerSession, PlayerSnapshot, StoredGrants,
 };
 use game_protocol::{PlayerId, PreGameToClient, RefusalReason};
-use game_sim::Tick;
+use game_sim::{Bodies, Tick};
 use game_voxel::SubBlockPos;
 use lightyear::prelude::{ControlledBy, MessageSender};
 
@@ -365,6 +365,7 @@ pub(crate) struct JoinContext<'w> {
     tick: Res<'w, Tick>,
     limits: Res<'w, JoinLimits>,
     spawn: Res<'w, SpawnPoint>,
+    bodies: Res<'w, Bodies>,
     /// This run's roles (`None` in apps without commands: no rights, fail closed).
     rights: Option<Res<'w, ServerRights>>,
     edit_limits: Res<'w, EditLimits>,

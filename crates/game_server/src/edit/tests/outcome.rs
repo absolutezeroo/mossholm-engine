@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use game_protocol::{ChunkPayload, Edit, EditResult};
-use game_sim::{EditError, player_aabb};
+use game_sim::{BodyMotion, EditError};
 use game_voxel::{BlockId, ChunkRevision, ChunkStorage, SubBlockPos};
 
 use super::{NO_CAP, NOW, U, brk, editor, fixture};
@@ -69,7 +69,10 @@ fn a_refusal_ack_carries_the_block_after_the_whole_frame() {
         chunk_data(pos, f.world.chunk(pos).unwrap()).unwrap(),
     )]));
     let near = SubBlockPos::new(19 * U + U / 2, U, U / 2);
-    let players = [player_aabb(f.feet), player_aabb(near)];
+    let players = [
+        BodyMotion::DEFAULT.aabb(f.feet),
+        BodyMotion::DEFAULT.aabb(near),
+    ];
     let (a, b) = (
         Entity::from_raw_u32(1).unwrap(),
         Entity::from_raw_u32(2).unwrap(),
@@ -174,7 +177,7 @@ fn changes_and_acks_go_only_to_clients_holding_the_chunk() {
         &mut EditContext {
             world: &mut f.world,
             registry: &f.registry,
-            players: &[player_aabb(f.feet)],
+            players: &[BodyMotion::DEFAULT.aabb(f.feet)],
             residency: &mut ChunkResidency::default(),
             caps: NO_CAP,
             now: NOW,
@@ -242,7 +245,7 @@ fn accepted_edits_are_journaled_and_nothing_is_accepted_when_not_saving() {
         pos,
         chunk_data(pos, f.world.chunk(pos).unwrap()).unwrap(),
     )]));
-    let players = [player_aabb(f.feet)];
+    let players = [BodyMotion::DEFAULT.aabb(f.feet)];
     let link = Entity::from_raw_u32(1).unwrap();
     let edit = Edit::Break { block: cell };
     for not_saving in [true, false] {
@@ -302,7 +305,7 @@ fn frame_of_three(traced: bool) -> (FrameEdits, VoxelWorld, [Entity; 2]) {
         chunk_data(pos, f.world.chunk(pos).unwrap()).unwrap(),
     )]));
     let near = SubBlockPos::new(19 * U + U / 2, U, U / 2);
-    let players = [player_aabb(near)];
+    let players = [BodyMotion::DEFAULT.aabb(near)];
     let links = [
         Entity::from_raw_u32(1).unwrap(),
         Entity::from_raw_u32(2).unwrap(),

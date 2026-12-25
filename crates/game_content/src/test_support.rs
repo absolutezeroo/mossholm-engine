@@ -48,6 +48,9 @@ pub static GAME_APPEARANCE_FILES: Files = LazyLock::new(|| read("mossholm_surviv
 /// `content/mossholm_survival/block_tags/` (block tags, ADR 0040).
 pub static GAME_TAG_FILES: Files = LazyLock::new(|| read("mossholm_survival/block_tags"));
 
+/// `content/mossholm_survival/items/` (ADR 0023).
+pub static GAME_ITEM_FILES: Files = LazyLock::new(|| read("mossholm_survival/items"));
+
 /// `content/mossholm_survival/families/` (block families, audit D05).
 pub static GAME_FAMILY_FILES: Files = LazyLock::new(|| read("mossholm_survival/families"));
 
@@ -125,12 +128,14 @@ pub fn shipped() -> crate::LoadedPacks {
             manifest: ENGINE_MANIFEST,
             block_files: &ENGINE_BLOCK_FILES,
             tag_files: &[],
+            item_files: &[],
         },
         crate::PackSource {
             dir: GAME_DIR,
             manifest: GAME_MANIFEST,
             block_files: &GAME_BLOCK_FILES,
             tag_files: &GAME_TAG_FILES,
+            item_files: &GAME_ITEM_FILES,
         },
     ])
     .expect("the shipped packs load")
@@ -165,14 +170,35 @@ pub fn shipped_with<S: AsRef<str>>(
             manifest: ENGINE_MANIFEST,
             block_files: &engine,
             tag_files: &[],
+            item_files: &[],
         },
         crate::PackSource {
             dir: GAME_DIR,
             manifest: GAME_MANIFEST,
             block_files: &game,
             tag_files: &GAME_TAG_FILES,
+            item_files: &GAME_ITEM_FILES,
         },
     ])
+}
+
+/// `game_block_files` with every `mining` line left out, so that no block takes time to mine:
+/// for the tests of other rules, whose breaks come at once. A shipped file writes `mining` on a
+/// line of its own.
+#[must_use]
+pub fn without_mining<S: AsRef<str>>(game_block_files: &[(S, S)]) -> Vec<(String, String)> {
+    game_block_files
+        .iter()
+        .map(|(name, src)| {
+            let kept = src
+                .as_ref()
+                .lines()
+                .filter(|line| !line.trim_start().starts_with("mining:"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            (name.as_ref().to_owned(), kept)
+        })
+        .collect()
 }
 
 /// The game pack's looks, as [`crate::PackLooks`] for [`crate::load_appearances`].
@@ -228,6 +254,7 @@ mod tests {
             ("mossholm_survival/blocks", &GAME_BLOCK_FILES),
             ("mossholm_survival/assets/blocks", &GAME_APPEARANCE_FILES),
             ("mossholm_survival/block_tags", &GAME_TAG_FILES),
+            ("mossholm_survival/items", &GAME_ITEM_FILES),
             ("mossholm_survival/families", &GAME_FAMILY_FILES),
             (GAME_TEXTURES, &GAME_TEXTURE_META_FILES),
         ] {

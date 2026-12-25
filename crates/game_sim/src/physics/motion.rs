@@ -4,7 +4,8 @@
 
 use game_voxel::{BlockId, BlockPos, BlockRegistry, Carry, Drag, Face, Lift, SubBlockPos};
 
-use crate::physics::player::{PLAYER_HEIGHT, VERTICAL_DRAG, damp};
+use crate::physics::body::BodyMotion;
+use crate::physics::player::{VERTICAL_DRAG, damp};
 use crate::physics::surface::{floor_below, part_at, per_tick};
 use crate::physics::trig::Q16_ONE;
 use crate::{TICK_HZ, VoxelWorld};
@@ -21,7 +22,7 @@ pub struct Moving {
     pub lifts: [Option<Lift>; 6],
 }
 
-/// What moves a body with its feet at `feet`: the drags of the cells its middle column crosses,
+/// What moves `body` with its feet at `feet`: the drags of the cells its middle column crosses,
 /// the floor's carry, the lifts of those cells and of the blocks reaching them. `None` if one of
 /// its own cells is in an unloaded chunk (the caller freezes the body). A lift is not looked
 /// for past an unloaded cell: a client still missing that chunk mispredicts until it comes,
@@ -29,6 +30,7 @@ pub struct Moving {
 pub fn motion_at(
     world: &VoxelWorld,
     registry: &BlockRegistry,
+    body: &BodyMotion,
     feet: SubBlockPos,
 ) -> Option<Moving> {
     let mut moving = Moving::default();
@@ -36,7 +38,7 @@ pub fn motion_at(
         return Some(moving);
     };
     let bottom = feet.block();
-    let top = SubBlockPos::new(feet.x, feet.y + PLAYER_HEIGHT - 1, feet.z).block();
+    let top = SubBlockPos::new(feet.x, feet.y + body.height - 1, feet.z).block();
     let column = || (bottom.y..=top.y).map(|y| BlockPos::new(bottom.x, y, bottom.z));
     for pos in column() {
         for motion in parts(world, pos)?.map(|part| registry.motion(part)) {

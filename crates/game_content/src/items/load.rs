@@ -1,0 +1,150 @@
+//! Reads the item files of a set of packs and makes the block items, every error collected.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use game_voxel::{AIR_NAME, Tool};
+use serde::Deserialize;
+
+use super::{DEFAULT_STACK, ItemError, ItemType, MAX_ITEM_FILE_BYTES, check};
+use crate::blocks::BlockItem;
+use crate::{BlockEntry, ContentError, PackManifest, file_stem, parse_ron_with};
+
+/// One pack's items as the loader has them.
+pub(crate) struct ItemPack<'a, S> {
+    /// Its folder as messages show it.
+    pub dir: &'a str,
+    pub manifest: &'a PackManifest,
+    pub blocks: &'a [BlockEntry],
+    /// `items/`: `(file name, contents)`.
+    pub item_files: &'a [(S, S)],
+}
+
+/// `items/<name>.ron`: each section optional.
+///
+/// ```ron
+/// // content/mymod/items/pick.ron: the item `mymod:pick`
+/// (durability: (max: 60), tool: (class: "mymod:pick", tier: 1, speed: 200))
+/// ```
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ItemFile {
+    #[serde(default)]
+    stack: Option<Most>,
+    #[serde(default)]
+    durability: Option<Most>,
+    #[serde(default)]
+    places: Option<String>,
+    #[serde(default)]
+    tool: Option<ToolSection>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ToolSection {
+    class: String,
+    #[serde(default)]
+    tier: u8,
+    speed: u16,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Most {
+    max: u16,
+}
+
+/// Every item of `packs` in name order: each placeable block's, then what the item files say,
+/// a file changing the block item of its name. An item that breaks a rule is left out and
+/// reported in `errors`.
+pub(crate) fn load_items<S: AsRef<str>>(
+    packs: &[ItemPack<'_, S>],
+    errors: &mut Vec<ContentError>,
+) -> Vec<ItemType> {
+    let blocks: BTreeSet<&str> = packs
+        .iter()
+        .flat_map(|pack| pack.blocks)
+        .map(|block| block.name.as_str())
+        .collect();
+    let mut items: BTreeMap<String, ItemType> = packs
+        .iter()
+        .flat_map(|pack| pack.blocks)
+        .filter(|block| block.placeable && block.item == BlockItem::Made && block.name != AIR_NAME)
+        .map(|block| {
+            let item = ItemType {
+                name: block.name.clone(),
+                max_stack: DEFAULT_STACK,
+                durability: None,
+                places: Some(block.name.clone()),
+                tool: None,
+            };
+            (block.name.clone(), item)
+        })
+        .collect();
+    for pack in packs {
+        for (path, src) in pack.item_files {
+            let (path, src) = (path.as_ref(), src.as_ref());
+            let file = format!("{}/items/{path}", pack.dir);
+            let Some(stem) = file_stem(path, "ron") else {
+                errors.push(ContentError::InvalidFileName {
+                    file,
+                    extension: "ron",
+                });
+                continue;
+            };
+            let name = format!("{}:{stem}", pack.manifest.id);
+            let item = match parse(&file, src) {
+                Ok(read) => item_of(name.clone(), read, items.get(&name)),
+                Err(error) => {
+                    errors.push(error);
+                    continue;
+                }
+            };
+            match check(&item, |block| blocks.contains(block)) {
+                Ok(()) => {
+                    items.insert(name, item);
+                }
+                Err(error) => errors.push(ContentError::Item { at: file, error }),
+            }
+        }
+    }
+    items.into_values().collect()
+}
+
+fn parse(file: &str, src: &str) -> Result<ItemFile, ContentError> {
+    if src.len() > MAX_ITEM_FILE_BYTES {
+        return Err(ContentError::Item {
+            at: file.to_owned(),
+            error: ItemError::FileTooLarge,
+        });
+    }
+    // `implicit_some`: the file writes `stack: (max: 16)`, not `Some(...)`.
+    let options =
+        ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
+    parse_ron_with(&options, src).map_err(|error| ContentError::Parse {
+        file: file.to_owned(),
+        error,
+    })
+}
+
+/// The item `name` as its file says it, over the block item of that name when there is one:
+/// such a file still places its block unless it names another.
+fn item_of(name: String, file: ItemFile, block_item: Option<&ItemType>) -> ItemType {
+    let durability = file.durability.map(|most| most.max);
+    let stack = match durability {
+        Some(_) => 1,
+        None => DEFAULT_STACK,
+    };
+    ItemType {
+        name,
+        max_stack: file.stack.map_or(stack, |most| most.max),
+        durability,
+        places: file
+            .places
+            .or_else(|| block_item.and_then(|item| item.places.clone())),
+        tool: file.tool.map(|tool| Tool {
+            class: tool.class,
+            tier: tool.tier,
+            speed: tool.speed,
+        }),
+    }
+}

@@ -15,7 +15,7 @@
 use bevy::prelude::*;
 use game_net::{MoveAction, NetClientPlugin, NetServerPlugin, PRE_GAME_RESEND_MIN_DELAY};
 use game_protocol::MoveInput;
-use game_sim::{MoveAbilities, MoveState, SimPos, SimVel};
+use game_sim::{BodyId, BodyState, MoveAbilities, MoveState, Posture, SimPos, SimVel};
 use game_voxel::{SUB_BLOCK_UNITS, SubBlockPos};
 use lightyear::prelude::{ChannelMode, ChannelRegistry, ComponentRegistry, MessageRegistry};
 use serde::Serialize;
@@ -53,6 +53,7 @@ fn golden_component_bytes() {
             jump_buffer_ticks: 4,
             prev_buttons: MoveInput::FORWARD | MoveInput::JUMP,
             prev_modes: 0,
+            jumping: false,
         },
         MoveState {
             on_ground: true,
@@ -60,6 +61,8 @@ fn golden_component_bytes() {
             jump_buffer_ticks: u8::MAX,
             prev_buttons: u8::MAX,
             prev_modes: 0,
+            // v20 (ADR 0055): rising from a jump that letting go cuts short.
+            jumping: true,
         },
         // v13 (ADR 0031): the modes in effect, one raw byte (noclip = bit 0).
         MoveState {
@@ -68,6 +71,7 @@ fn golden_component_bytes() {
             jump_buffer_ticks: 0,
             prev_buttons: MoveInput::FLY,
             prev_modes: MoveInput::NOCLIP,
+            jumping: false,
         },
     ];
     for state in states {
@@ -100,6 +104,25 @@ fn golden_component_bytes() {
     ];
     for abilities in abilities {
         dump += &format!("{abilities:?} -> {}\n", hex(&abilities));
+    }
+    // v20 (ADR 0055): the body's id, a varint, and the posture's index.
+    let bodies = [
+        BodyState::default(),
+        BodyState {
+            body: BodyId(1),
+            posture: Posture::Sneaking,
+        },
+        BodyState {
+            body: BodyId(300),
+            posture: Posture::Swimming,
+        },
+        BodyState {
+            body: BodyId(u16::MAX),
+            posture: Posture::Flying,
+        },
+    ];
+    for body in bodies {
+        dump += &format!("{body:?} -> {}\n", hex(&body));
     }
     let inputs = [
         MoveInput::default(),

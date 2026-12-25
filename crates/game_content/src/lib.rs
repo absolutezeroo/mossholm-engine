@@ -25,11 +25,13 @@
 
 mod appearance;
 mod blocks;
+mod bodies;
 mod client_options;
 pub mod config;
 mod content_hash;
 mod describe;
 mod families;
+mod items;
 mod lang;
 mod listing;
 mod missing;
@@ -53,10 +55,10 @@ pub use appearance::{
     load_engine_appearances, parse_appearances, parse_engine_appearances,
 };
 pub use blocks::{
-    BadLanding, BlockEntry, BlockTableError, BlockTag, ChosenPacks, CollapseOwns, CollapseRule,
-    Component, Condition, EXTENDED, FallRule, Family, Flooding, FluidContact, FluidMotionSpec,
-    FluidOutcome, FluidOutcomes, FluidReaction, FluidRenewal, FluidRule, FluidSide,
-    FluidSourceState, FluidSpread, FluidSpreadRule, FluidTurns, FormerIds, HowResolved,
+    BadLanding, BlockEntry, BlockItem, BlockTableError, BlockTag, ChosenPacks, CollapseOwns,
+    CollapseRule, Component, Condition, EXTENDED, FallRule, Family, Flooding, FluidContact,
+    FluidMotionSpec, FluidOutcome, FluidOutcomes, FluidReaction, FluidRenewal, FluidRule,
+    FluidSide, FluidSourceState, FluidSpread, FluidSpreadRule, FluidTurns, FormerIds, HowResolved,
     IdleComponent, InFluid, LoadedPack, LoadedPacks, LocalFace, MAX_COLLAPSE_CELLS,
     MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_COVERS, MAX_FALL_DELAY_MS, MAX_FALL_DISTANCE,
     MAX_FALL_SPAN, MAX_FLUID_DELAY_MS, MAX_NEAR, MAX_NEAR_CELLS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH,
@@ -73,6 +75,10 @@ pub use blocks::{
     load_engine_pack, load_engine_pack_with_sources, load_order, load_packs, pack_set,
     packs_left_out, packs_made_for, parse_manifests, scope, validate,
 };
+pub use bodies::{
+    Body, BodyAir, BodyCan, BodyClimb, BodyFall, BodyFeels, BodyFly, BodyJump, BodyPosture,
+    BodyPostures, BodyRangeError, BodySwim, BodyWalk, EdgeGuard,
+};
 pub use client_options::{
     ClientAction, ClientActionsDef, ClientSetting, ClientSettingsDef, MAX_ACTION_KEYS,
     MAX_CLIENT_OPTIONS, MAX_OPTION_CHOICES, MAX_OPTION_NAME, MAX_OPTION_TEXT, OptionLevel,
@@ -83,6 +89,10 @@ pub use describe::{FACE_NAMES, StateDescription, describe_state, flag_names, sup
 pub use families::{
     FamilyError, FamilyFile, GENERATED_MARKER, GeneratedFile, Material, Override, Shape, expand,
     materials_without_block, parse_family, unwritten_members,
+};
+pub use items::{
+    DEFAULT_STACK, ItemError, ItemRegistry, ItemType, MAX_ITEM_FILE_BYTES, MAX_ITEM_TYPES,
+    MAX_STACK,
 };
 pub use lang::{
     ENGINE_ENGLISH, FALLBACK_LANGUAGE, LanguageSource, Languages, MAX_LANGUAGE_FILE_BYTES,
@@ -400,6 +410,16 @@ pub enum ContentError {
     /// A screen file that cannot be (ADR 0071); `at` is the file as shown to the user.
     #[error("{at}: {message}")]
     Screen { at: String, message: String },
+    /// A block's `mining` is out of its bounds (`game_voxel::Mining::is_valid`).
+    #[error(
+        "{file}: `mining` takes 1 to {max} `ticks` and a `wrong_tool` of 100 to 10000 percent; \
+         `tool` is `namespace:name`, and `tier`, `requires_tool` and `wrong_tool` need it",
+        max = game_voxel::MAX_MINING_TICKS
+    )]
+    InvalidMining { file: String },
+    /// An item that cannot be (ADR 0023); `at` is its file as shown to the user.
+    #[error("{at}: {error}")]
+    Item { at: String, error: ItemError },
     /// A setting or an action a pack adds to the options (`at`: the file, the entry, the field).
     #[error("{at}: {message}")]
     ClientOption { at: String, message: String },

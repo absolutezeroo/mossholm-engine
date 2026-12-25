@@ -99,8 +99,8 @@ fn a_cover_changes_nothing_of_the_registry() {
     let covers = cover(r#"onto: ["mossholm_survival:stone"], after: min(5)"#);
     let [plain, covers] = [plain, covers.as_str()].map(|text| with(&[("one.ron", text)]).unwrap());
     assert_eq!(
-        crate::content_hash(&plain.registry),
-        crate::content_hash(&covers.registry)
+        crate::content_hash(&plain.registry, &plain.items),
+        crate::content_hash(&covers.registry, &covers.items)
     );
 }
 

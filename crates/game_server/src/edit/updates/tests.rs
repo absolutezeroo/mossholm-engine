@@ -189,6 +189,7 @@ impl Scene {
             };
             let editor = Editor {
                 feet: game_voxel::SubBlockPos::from_block(self.feet),
+                body: game_sim::BodyMotion::DEFAULT,
                 player: game_protocol::PlayerId::new(seq + 1).unwrap(),
                 may_build: true,
                 may_interact: true,
@@ -349,6 +350,7 @@ fn an_edit_in_a_chunk_without_its_cached_message_is_refused_before_anything_chan
             host: false,
             editor: Some(Editor {
                 feet: game_voxel::SubBlockPos::from_block(BlockPos::new(2, 1, 2)),
+                body: game_sim::BodyMotion::DEFAULT,
                 player: game_protocol::PlayerId::new(1).unwrap(),
                 may_build: true,
                 may_interact: true,
@@ -709,7 +711,7 @@ fn nothing_is_left_where_it_cannot_be() {
     let mut feet = game_voxel::SubBlockPos::from_block(over);
     feet.x += half;
     feet.z += half;
-    let inside = game_sim::player_aabb(feet);
+    let inside = game_sim::BodyMotion::DEFAULT.aabb(feet);
     for (name, bodies, left) in [
         ("bud", vec![], "air"),
         ("husk", vec![], "stone"),

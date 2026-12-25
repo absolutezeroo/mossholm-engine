@@ -154,7 +154,9 @@ fn to_u32(value: u64, flag: &str) -> Result<u32> {
 
 /// The run's `server.ron`: loopback only, the bots plus a margin as `max_players`, the
 /// database queue with room for each (`db_queue_capacity >= generation_max_tasks +
-/// max_players`), a metrics row a second, a new world.
+/// max_players`), a metrics row a second, a new world, and no mining time (the bots hold no
+/// world to time a block with, and a refused break would not load the server as a broken one
+/// does).
 ///
 /// `cheats`: some bots need rights that only a world with cheats gives (`grants.rs`).
 fn server_ron(options: &Options, cheats: bool) -> String {
@@ -165,7 +167,7 @@ fn server_ron(options: &Options, cheats: bool) -> String {
          (\n    version: 1,\n    bind_addr: \"127.0.0.1:{port}\",\n    max_players: {max_players},\n    \
          worlds_dir: \"worlds\",\n    world_name: \"load\",\n    seed: {seed},\n    \
          db_queue_capacity: {queue},\n    metrics_file: \"server-metrics.jsonl\",\n    \
-         metrics_interval_ms: 1000,\n{cheats})\n",
+         metrics_interval_ms: 1000,\n    mining_tolerance_ticks: 6000,\n{cheats})\n",
         cheats = if cheats {
             "    allow_cheats: true,\n"
         } else {

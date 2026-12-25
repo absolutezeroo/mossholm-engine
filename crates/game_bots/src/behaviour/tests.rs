@@ -588,7 +588,7 @@ fn a_settler_breaks_on_the_sides_it_walks_to() {
 /// once it fell from a ledge.
 #[test]
 fn a_settler_places_nothing_out_of_its_hand() {
-    use game_sim::{EDIT_REACH, EYE_HEIGHT};
+    use game_sim::BodyMotion;
     use game_voxel::SUB_BLOCK_UNITS;
 
     let diagonal = |tick: u64| {
@@ -604,9 +604,9 @@ fn a_settler_places_nothing_out_of_its_hand() {
         };
         // At worst its feet are at the far edge of their block, and nearly a block above its floor.
         let units = |blocks: i32| i64::from(blocks) * i64::from(SUB_BLOCK_UNITS);
-        let up = units(feet.y + 1 - (against.y + 1)) + i64::from(EYE_HEIGHT);
+        let up = units(feet.y + 1 - (against.y + 1)) + i64::from(BodyMotion::DEFAULT.eyes);
         let (x, z) = (units(feet.x - against.x), units(feet.z - against.z));
-        let reach = i64::from(EDIT_REACH);
+        let reach = i64::from(BodyMotion::DEFAULT.reach);
         // A jump's top is a quarter of a block above a block's floor, not a whole one.
         let up = if feet.y > FEET.y {
             up - units(3) / 4

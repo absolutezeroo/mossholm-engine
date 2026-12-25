@@ -3,6 +3,7 @@
 // faces; upwards, it lifts the player.
 // `color` is only the map colour; the in-game look is in assets/blocks/fan.ron.
 (
+    mining: (ticks: 30, tool: "mossholm_survival:pickaxe", wrong_tool: 150),
     color: (110, 114, 116),
     components: [
         orientable(family: facing),

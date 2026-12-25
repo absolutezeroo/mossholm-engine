@@ -206,6 +206,7 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
         interact: None,
         remains: None,
         multi_cell: None,
+        mining: block.mining.clone(),
     };
     if let Some(key) = def
         .state_keys()

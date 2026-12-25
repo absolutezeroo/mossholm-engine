@@ -71,6 +71,8 @@ Chosen option: **1**.
 ### 3. Scripted items
 - Con: no data validation; client-side code excluded.
 
+**Amendment (2026-12-25, step I1, pending the owner's approval):** how the server times a break. The client sends `ClientIntent::Mine { tick, block, item }` (protocol v19) when it starts on a block that takes time; it waits in the same ordered queue as the edit requests (ADR 0070), and the server measures from applying it to applying the break, on its own ticks, less `mining_tolerance_ticks`; a start counts no longer than the block's time plus 5 s. Until there is an inventory, `item` is what the client says it holds (step I3 reads the held slot). The wrong-tool penalty is per block (`mining.wrong_tool`, percent, 300 when left out), so it is pack data and travels in the registry snapshot; the delay between breaks stays the edit cooldown.
+
 ## Open points and references
 
 - Recipes and loot tables get their own records with steps I5 and I6.

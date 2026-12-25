@@ -17,7 +17,7 @@ use bevy::{
 };
 use game_voxel::{BlockPos, RayCell, raycast_cells};
 
-use game_sim::{Blocks, MoveState, VoxelWorld};
+use game_sim::{Blocks, Bodies, BodyState, MoveState, VoxelWorld};
 
 mod eye;
 
@@ -31,8 +31,6 @@ use crate::player::input_gate::player_controls_active;
 use crate::terrain::chunks;
 use crate::units::to_blocks_f32;
 
-/// Eye (and camera pivot) height above the target's feet, in blocks.
-pub const EYE_HEIGHT: f32 = to_blocks_f32(game_sim::EYE_HEIGHT);
 /// Pitch range; negative looks down. Also the range `game/look` accepts.
 pub const PITCH_MIN: f32 = -80.0 * TAU / 360.0;
 pub const PITCH_MAX: f32 = 60.0 * TAU / 360.0;
@@ -65,8 +63,8 @@ pub struct OrbitCameraSettings {
     pub hide_target_distance: f32,
     /// Whether a session starts in first person (F5 switches during play).
     pub first_person: bool,
-    /// How fast the eye catches up after a step up or down a partial block, in blocks per
-    /// second (ADR 0008 amendment of 2026-12-19, step S3); 0 shows the step as it is.
+    /// How fast the eye catches up after a step up or down a partial block, or a change of
+    /// posture, in blocks per second (ADR 0008 amendment of 2026-12-19, step S3); 0 shows the step as it is.
     pub step_smoothing_rate: f32,
     /// The most the eye lags behind a step, in blocks; a bigger move is shown as it is.
     pub step_smoothing_max: f32,
@@ -211,6 +209,7 @@ pub fn plugin(app: &mut App) {
 fn forget_view(mut cameras: Query<'_, '_, &mut OrbitCamera>) {
     for mut orbit in &mut cameras {
         orbit.first_person = None;
+        orbit.eye = EyeSmoothing::default();
     }
 }
 
@@ -291,6 +290,7 @@ pub fn follow_target(
     time: Res<'_, Time>,
     world: Res<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
+    bodies: Res<'_, Bodies>,
     settings: Res<'_, OrbitCameraSettings>,
     mut cameras: Query<'_, '_, (&mut OrbitCamera, &mut Transform)>,
     mut targets: Query<
@@ -301,11 +301,12 @@ pub fn follow_target(
             &mut Visibility,
             Option<&MoveState>,
             Option<&EasedCorrection>,
+            Option<&BodyState>,
         ),
         (With<CameraTarget>, Without<OrbitCamera>),
     >,
 ) {
-    let (Ok((mut orbit, mut transform)), Ok((target, mut visibility, movement, correction))) =
+    let (Ok((mut orbit, mut transform)), Ok((target, mut visibility, movement, correction, body))) =
         (cameras.single_mut(), targets.single_mut())
     else {
         return;
@@ -322,7 +323,25 @@ pub fn follow_target(
         settings.step_smoothing_rate,
         settings.step_smoothing_max,
     );
-    let pivot = target.translation + Vec3::Y * (EYE_HEIGHT + lag);
+    let eyes = to_blocks_f32(bodies.of(body).eyes);
+    let shown = orbit
+        .eye
+        .height(eyes, time.delta_secs(), settings.step_smoothing_rate);
+    // Behind a step up, a low body's view would lag into the block it stands on.
+    let mut raised = shown - eyes + lag.max(-shown / 2.0);
+    if shown > eyes && raised > 0.0 {
+        // Gone low under a ceiling, the view must not lag inside it: the aim would start there.
+        raised = camera_distance(
+            target.translation + Vec3::Y * eyes,
+            Vec3::Y,
+            Vec3::X,
+            Vec3::Z,
+            raised,
+            &settings,
+            |p| chunks::collision_cell(&world, &blocks, p),
+        );
+    }
+    let pivot = target.translation + Vec3::Y * (eyes + raised);
     if first_person {
         // At the eyes; the player's own model is hidden (we would see inside it).
         *transform = Transform::from_translation(pivot).with_rotation(rotation);
@@ -448,6 +467,7 @@ mod tests {
             .insert_resource(VoxelWorld::default())
             .insert_resource(Blocks(registry))
             .insert_resource(OrbitCameraSettings::default())
+            .insert_resource(crate::units::tall_body())
             // 50 ms a frame: the orbit eases out within a few seconds of updates.
             .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
                 std::time::Duration::from_millis(50),
@@ -468,7 +488,7 @@ mod tests {
             .id();
         app.update();
         let at = app.world().get::<Transform>(camera).unwrap().translation;
-        assert_eq!(at, feet + Vec3::Y * EYE_HEIGHT);
+        assert_eq!(at, feet + Vec3::Y * 2.75);
         assert_eq!(
             app.world().get::<Visibility>(target),
             Some(&Visibility::Hidden)
@@ -486,7 +506,7 @@ mod tests {
             app.update();
         }
         let at = app.world().get::<Transform>(camera).unwrap().translation;
-        assert!(at.distance(feet + Vec3::Y * EYE_HEIGHT) > 1.0, "{at}");
+        assert!(at.distance(feet + Vec3::Y * 2.75) > 1.0, "{at}");
         assert_eq!(
             app.world().get::<Visibility>(target),
             Some(&Visibility::Inherited)

@@ -11,6 +11,7 @@
     materials: [
         (
             name: "acacia_log",
+            mining: r#"(ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150)"#,
             color: (101, 94, 85),
             appearance: [
                 r#"textures: top_bottom_side(top: "acacia_log_top", bottom: "acacia_log_top", side: "acacia_log_side")"#,
@@ -23,12 +24,14 @@
         ),
         (
             name: "acacia_planks",
+            mining: r#"(ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150)"#,
             color: (171, 92, 51),
             appearance: [r#"textures: all("acacia_planks")"#],
             group: "mossholm_survival:wood",
         ),
         (
             name: "birch_log",
+            mining: r#"(ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150)"#,
             color: (226, 225, 221),
             appearance: [
                 r#"textures: top_bottom_side(top: "birch_log_top", bottom: "birch_log_top", side: "birch_log_side")"#,
@@ -41,12 +44,14 @@
         ),
         (
             name: "birch_planks",
+            mining: r#"(ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150)"#,
             color: (197, 179, 123),
             appearance: [r#"textures: all("birch_planks")"#],
             group: "mossholm_survival:wood",
         ),
         (
             name: "cherry_log",
+            mining: r#"(ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150)"#,
             color: (53, 32, 43),
             appearance: [
                 r#"textures: top_bottom_side(top: "cherry_log_top", bottom: "cherry_log_top", side: "cherry_log_side")"#,
@@ -59,12 +64,14 @@
         ),
         (
             name: "cherry_planks",
+            mining: r#"(ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150)"#,
             color: (229, 183, 177),
             appearance: [r#"textures: all("cherry_planks")"#],
             group: "mossholm_survival:wood",
         ),
         (
             name: "dark_oak_log",
+            mining: r#"(ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150)"#,
             color: (59, 45, 25),
             appearance: [
                 r#"textures: top_bottom_side(top: "dark_oak_log_top", bottom: "dark_oak_log_top", side: "dark_oak_log_side")"#,
@@ -77,12 +84,14 @@
         ),
         (
             name: "dark_oak_planks",
+            mining: r#"(ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150)"#,
             color: (70, 45, 21),
             appearance: [r#"textures: all("dark_oak_planks")"#],
             group: "mossholm_survival:wood",
         ),
         (
             name: "jungle_log",
+            mining: r#"(ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150)"#,
             color: (84, 67, 25),
             appearance: [
                 r#"textures: top_bottom_side(top: "jungle_log_top", bottom: "jungle_log_top", side: "jungle_log_side")"#,
@@ -95,12 +104,14 @@
         ),
         (
             name: "jungle_planks",
+            mining: r#"(ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150)"#,
             color: (167, 120, 84),
             appearance: [r#"textures: all("jungle_planks")"#],
             group: "mossholm_survival:wood",
         ),
         (
             name: "mangrove_log",
+            mining: r#"(ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150)"#,
             color: (83, 67, 41),
             appearance: [
                 r#"textures: top_bottom_side(top: "mangrove_log_top", bottom: "mangrove_log_top", side: "mangrove_log_side")"#,
@@ -113,12 +124,14 @@
         ),
         (
             name: "mangrove_planks",
+            mining: r#"(ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150)"#,
             color: (120, 56, 50),
             appearance: [r#"textures: all("mangrove_planks")"#],
             group: "mossholm_survival:wood",
         ),
         (
             name: "spruce_log",
+            mining: r#"(ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150)"#,
             color: (57, 36, 16),
             appearance: [
                 r#"textures: top_bottom_side(top: "spruce_log_top", bottom: "spruce_log_top", side: "spruce_log_side")"#,
@@ -131,12 +144,14 @@
         ),
         (
             name: "spruce_planks",
+            mining: r#"(ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150)"#,
             color: (119, 88, 51),
             appearance: [r#"textures: all("spruce_planks")"#],
             group: "mossholm_survival:wood",
         ),
         (
             name: "cobblestone",
+            mining: r#"(ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true)"#,
             color: (119, 119, 123),
             appearance: [r#"textures: all("cobblestone")"#, "random_rotation: [up, down]"],
             appearance_comment: ["As cobblestone: only the top and bottom turn, sides stay upright."],
@@ -144,6 +159,7 @@
         ),
         (
             name: "oak_log",
+            mining: r#"(ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150)"#,
             color: (158, 117, 69),
             appearance: [
                 r#"textures: top_bottom_side(top: "oak_log_top", bottom: "oak_log_top", side: "oak_log_side")"#,
@@ -157,12 +173,14 @@
         ),
         (
             name: "oak_planks",
+            mining: r#"(ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150)"#,
             color: (162, 130, 78),
             appearance: [r#"textures: all("oak_planks")"#],
             group: "mossholm_survival:wood",
         ),
         (
             name: "stone",
+            mining: r#"(ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true)"#,
             color: (140, 145, 158),
             appearance: [r#"textures: all("stone")"#],
             group: "mossholm_survival:stone",

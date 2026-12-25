@@ -6,7 +6,7 @@ use super::*;
 /// neither empty nor one per state.
 #[test]
 fn a_light_past_its_levels_or_counts_is_refused() {
-    let preimage = encode_preimage(&typed_lamp());
+    let preimage = preimage_of(&typed_lamp());
     let at = preimage
         .windows(7)
         .position(|window| window == [2, 0, 0, 0, 15, 10, 5])
@@ -49,7 +49,7 @@ fn a_light_past_its_levels_or_counts_is_refused() {
 /// typed lamp's cap (9) sitting right after its light.
 #[test]
 fn a_sky_cap_outside_its_levels_or_a_bad_tag_is_refused() {
-    let preimage = encode_preimage(&typed_lamp());
+    let preimage = preimage_of(&typed_lamp());
     let at = preimage
         .windows(6)
         .position(|window| window == [0, 0, 15, 10, 5, 1])
@@ -97,7 +97,7 @@ fn a_dampening_is_bounded_and_checked() {
         ],
     )
     .unwrap();
-    let preimage = encode_preimage(&registry);
+    let preimage = preimage_of(&registry);
     // Two states, the open one taking nothing.
     let dampens = [2, 0, 0, 0, 7, 12, 0];
     let at = preimage

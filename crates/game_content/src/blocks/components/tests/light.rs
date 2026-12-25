@@ -215,7 +215,7 @@ fn a_cutout_block_is_flagged_and_never_opaque() {
             .flags(game_voxel::BlockId::AIR)
             .contains(game_voxel::BlockFlags::CUTOUT)
     );
-    let built = crate::build_snapshot(&registry).unwrap();
+    let built = crate::build_snapshot(&registry, &Default::default()).unwrap();
     let verified =
         crate::verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
     assert_eq!(verified.registry(), &registry.without_aliases());

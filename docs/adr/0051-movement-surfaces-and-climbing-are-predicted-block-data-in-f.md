@@ -125,3 +125,9 @@ At load the registry also derives the content's worst case: the largest horizont
 - **Climbing wins over swimming** when a climbable cell also holds a fluid (open question 2).
 - **`climbable` has parameters from the start** (open question 3, the owner's choice of 2026-12-22): `up`, `down`, `sideways` and `sneak_down` in blocks per second (0 to 20), `push` and `jump`; all optional, the decision's speeds as defaults.
 - **Blocks may slow, carry and blow a body** (the owner's request of 2026-12-22): `drag`, `carries` and `lift`, per state, by the same rules as surfaces: predicted, in the content hash, a body frozen when one of its own cells or its floor is unknown. A lift reaches at most 16 cells, looked for from the body only and only in the directions the content's lifts blow, so the cost follows the players (INV-30); it is not looked for past an unloaded cell, so a client missing that chunk is corrected until it comes. That is more reads than the two or three of the decision's driver, paid only by content that has such blocks. A push acts on what the body does not do itself, its walk and jump add to it, and opposite pushes subtract.
+
+## Amendment (2026-12-24): what a surface scales is a body's
+
+ADR 0055 (Proposed), bodies step 2. The walk, the jump, the gravity and the sprint speed that a
+surface scales are those of the body on it (`BodyMotion`), the engine's own keeping its values bit for
+bit. Ordinary ground's momentum and the vertical drag stay the engine's constants: no body's own.

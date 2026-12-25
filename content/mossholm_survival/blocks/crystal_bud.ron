@@ -5,6 +5,7 @@
 // grows twice as fast. `color` is only the map colour; the in-game look is in
 // assets/blocks/crystal_bud.ron.
 (
+    mining: (ticks: 10),
     color: (176, 128, 236),
     opaque: false,
     properties: { "stage": int(0, 3) },

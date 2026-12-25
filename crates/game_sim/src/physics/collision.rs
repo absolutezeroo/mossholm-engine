@@ -291,7 +291,8 @@ pub fn step_up(
 
 /// Whether `aabb` overlaps a block's collision box (strictly), a cell outside the world or an
 /// unloaded one (read as occupied: unknown is never air); a box rising from the cell under it
-/// counts (step B3-3). Used by noclip's "stay inside" rule (ADR 0031).
+/// counts (step B3-3). Used by noclip's "stay inside" rule (ADR 0031) and by a posture that needs
+/// more room (ADR 0055).
 pub fn overlaps_solid(world: &VoxelWorld, registry: &BlockRegistry, aabb: Aabb) -> bool {
     aabb.cells().any(|cell| {
         !cell.is_in_world()

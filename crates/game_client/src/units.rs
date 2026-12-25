@@ -32,6 +32,22 @@ pub const fn top_speed(accel: f64, momentum: i32) -> f64 {
     accel / (1.0 - momentum as f64 / 65_536.0) / SUB_BLOCK_UNITS as f64 * TICK_HZ as f64
 }
 
+/// A body no constant describes: 3 blocks high, its eyes at 2.75, reaching 7
+/// blocks, walking and flying twice as fast. A reader that
+/// kept the ordinary player's measures would show in the tests that give it to the players.
+#[cfg(test)]
+pub fn tall_body() -> game_sim::Bodies {
+    let mut body = game_sim::BodyMotion {
+        height: 3 * SUB_BLOCK_UNITS,
+        eyes: 11 * SUB_BLOCK_UNITS / 4,
+        reach: 7 * SUB_BLOCK_UNITS,
+        ..game_sim::BodyMotion::DEFAULT
+    };
+    body.walk.accel *= 2;
+    body.fly.accel *= 2;
+    game_sim::Bodies::with_players(body)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

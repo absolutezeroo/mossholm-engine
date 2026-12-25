@@ -41,7 +41,8 @@ use crate::commands::{
 };
 use crate::edit::{
     EDIT_BURST, EDIT_BURST_RANGE, EDIT_REFILL_TICKS, EDIT_REFILL_TICKS_RANGE, INTERACT_BURST,
-    INTERACT_REFILL_TICKS, MAX_EDIT_REQUESTS_PER_FRAME,
+    INTERACT_REFILL_TICKS, MAX_EDIT_REQUESTS_PER_FRAME, MINING_TOLERANCE_RANGE,
+    MINING_TOLERANCE_TICKS,
 };
 use crate::failures::{
     DEFAULT_FAILED_SYSTEM_LOG_INTERVAL_MS, DEFAULT_FAILED_SYSTEM_STOP_TICKS,
@@ -475,6 +476,13 @@ server_settings! {
                  Range: {} to {}.",
                 EDIT_REFILL_TICKS_RANGE.start(),
                 EDIT_REFILL_TICKS_RANGE.end()
+            );
+        mining_tolerance_ticks: u32 = MINING_TOLERANCE_TICKS, range(MINING_TOLERANCE_RANGE),
+            format!(
+                "Server ticks (30 per second) a block may break before its mining time is\n\
+                 over, for a client's late message. Range: {} to {} (all but no check).",
+                MINING_TOLERANCE_RANGE.start(),
+                MINING_TOLERANCE_RANGE.end()
             );
         /// The longest command line run, in bytes (`commands`, ADR 0031).
         command_max_bytes: u32 = DEFAULT_COMMAND_MAX_BYTES, range(COMMAND_MAX_BYTES_RANGE),

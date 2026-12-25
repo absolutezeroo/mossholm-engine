@@ -121,6 +121,22 @@ renamed (b6644ed, 51c1ddc). What is left waits for the owner:
 | P8 | Cave culling (useful once caves exist); far-field LOD, the **far view** (the owner, 2026-12-21: 2 to 4 km, builds visible far away; then delegated whole: research `reports/Far field terrain LOD.md`, prototype P0 measured (`far_tiles` example: estimated tiles 0.32 ms at every level, exact 3.5 ms at level 1; 0.65 to 1.3 KB a tile), ADR 0046: server-chosen surface tiles from the generator corrected by stored edited columns, drawn as scaled chunk meshes; stages L1 to L8 in `docs/specs/far-view.md`; L1 to L7 done 2026-12-22: the server builds tiles on a pool of its own (on the chunk generation pool they delayed the players' chunks) and streams them within each link's byte budget, the client draws them with the terrain material behind the drawn-chunk mask; left for L8: the end-to-end client and server test, screenshots, `fly-bench`, `perf gate`, a load test with tile-acking bots, defaults from the numbers) | Caves |
 | G4 | Plants as blocks: short grass, tall grass, ferns, flowers from the packs, placed by world generation, a render kind declared in their appearance (the blade renderer of the removed decoration as one kind), `replaceable` and `requires_support` from B1; ADR first (`reports/Grass as plant blocks.md`, its 14 open decisions; candidate plants and their tint preparation in `reports/Vegetation cards catalogue.md`; our own plant models, approved by the owner on 2026-12-12: `tools/plants/flora.py`, 75 real species and 6 harvested states (berry bushes need a picked block state), ocean algae need an underwater state; budgets and the six measurements to run in `reports/Plant model rendering budgets.md`; measure chunk sizes and a Bevy spike of 10k to 200k plants before accepting) | B1, A6 if it ships third-party cards |
 
+## Modularity beyond blocks
+
+Asked by the owner on 2026-12-22: blocks have a rich vocabulary of components, while the player's
+body, the sky and the other domains are constants or do not exist. Same recipe for each domain as
+for blocks: definitions in pack files, validated at load, typed components that come with all their
+parameters, mechanism names only. In this order:
+
+| Step | What | Depends on |
+|---|---|---|
+| Body | A pack defines bodies: box, eyes, ground and air movement, jump, gravity, step, swimming, climbing, flight, reach, allowed modes; today's player is the default, unchanged bit for bit; creatures reuse the format. Research `reports/Data driven bodies and movement.md`, ADR 0055 (Proposed 2026-12-22), plan and steps `docs/specs/bodies.md` | B3 |
+| Extra packs | A world lists packs that depend on the game: today `pack_set` never loads them, so no third-party pack reaches a world. Its own ADR (ids, `world.ron`, removal); `body_changes/` waits for it (the owner's order of 2026-12-22) | Body |
+| Sky | Pack-defined environments: day length, colours and light by time of day, sun, moon, stars, clouds, fog, variations by biome, then weather. The server owns the time, an offset kept apart from the world clock (ADR 0052), and the weather; the client draws them. The sky light is already a channel of its own in the meshes (ADR 0042, ADR 0044), so night needs no remesh. This step also adds the per-column biome ids of `ChunkData` (ADR 0019, planned there), filled from the generator's per-column query; environments name biomes and climate fields by their pack names. Research and ADR first | — |
+| Gauges | Generic pack-defined gauges (bounds, regeneration, what happens at an end) and timed effects that change a gauge or a body. The block components `hurts` and `cushions` need them. Research and ADR first | Body |
+| Sounds, particles | One system each, fed by events of blocks, bodies and the environment. The block components `sounds` and `particles` need them. Research and ADR first | Body, Sky |
+| Creatures | Bodies with gauges, a look and behaviours. After items (phase 5). Research and ADR first | Gauges, phase 5 |
+
 ## Owner's engine audit V3: follow-up of every item
 
 `MOSSHOLM_V4/MOSSHOLM_AUDIT_CONCEPTION_V3.md` (the owner's audit of 2026-12-16, at `d59aa75`; version
@@ -415,8 +431,8 @@ waits for phase 6; the modder tools that need no scripting run alongside (X0).
 
 | Step | What | Depends on |
 |---|---|---|
-| I0 | Item definitions, registry, block items, client snapshot (`reports/Item system.md`). No held model: the purchased tools cannot be in the repository (ADR 0023, note of 2026-12-23), so I1 brings models of our own | N8 |
-| I1 | Mining and tools: block `mining`, item `tool`, shared integer formula, crack overlay | I0 |
+| I0 | Item definitions, registry, block items, client snapshot (`reports/Item system.md`; **done 2026-12-25**: `items/<name>.ron` with `stack`, `durability` and `places`, a block item per placeable block unless `item: none`, the types at the end of the snapshot (protocol v18); six wooden tools as data, worn after 60 uses, their `tool` section with I1). No held model: the purchased tools cannot be in the repository (ADR 0023, note of 2026-12-23), so models of our own come with the held items | N8 |
+| I1 | Mining and tools: block `mining`, item `tool`, shared integer formula, crack overlay (**done 2026-12-25**: the server times a break on its ticks from `ClientIntent::Mine` (protocol v19), holding the button mines, the tools follow the blocks in the hotbar, the shipped blocks have their times; the overlay is a square growing on the face until there is a crack texture; harvest waits for drops (I5), the held tool is the client's claim until the inventory (I3)) | I0 |
 | I2 | Inventory persistence: item journal and ledger, one transaction per tick (INV-23 to 27) | S4b, S4c, I0 |
 | U0 | ADR: data-driven UI (**written, ADR 0071, accepted 2026-12-24**: it splits a hashed screen definition from a client-side look, so layouts are not hashed). Screens are pack RON layouts from a closed widget catalogue, validated in `game_content` and covered by the content hash; screen sessions (open, value changes by index, close, events the server validates) on ADR 0025's `Ui` channel; slot grids bound to containers through `SlotAction`; caps in validated config; one interpreter on first-party bevy_ui. Written before I3's code, so the `Ui` channel's messages land in one protocol bump | — |
 | I3 | Inventory protocol (ADR 0025) and the `Ui` channel, slot intents, durability, with U0's screen-session messages | I2, U0 |

@@ -18,6 +18,7 @@ fn idle(files: &[(&str, &str)]) -> Vec<IdleComponent> {
         manifest: ENGINE_MANIFEST,
         block_files: &all,
         tag_files: &[],
+        item_files: &[],
     };
     idle_components(&[pack], &registry)
 }
@@ -156,6 +157,7 @@ fn the_shipped_packs_have_none() {
         manifest,
         block_files,
         tag_files: &[],
+        item_files: &[],
     };
     let packs = [
         pack(ENGINE_DIR, ENGINE_MANIFEST, &ENGINE_BLOCK_FILES[..]),

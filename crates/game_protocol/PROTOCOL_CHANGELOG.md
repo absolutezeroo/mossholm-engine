@@ -5,6 +5,23 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v20 — 2026-12-25
+
+- Which body a player has (ADR 0055, bodies step 5): replicated component 5 appended, `BodyState { body: BodyId(u16), posture: Posture }`, a varint and the index of `Standing`, `Sneaking`, `Swimming` or `Flying`. Set by the server, sent to everyone who sees the player, predicted by its owner. Every player has the body 0 (the engine's), standing, until packs define others.
+- A jump that letting go cuts short (ADR 0055, bodies step 7): `MoveState` ends with `jumping`, a `bool`. Only a body whose `jump.min_height` is given sets it: always `00` today.
+- Goldens: `wire_format__golden_component_bytes.snap` (each `MoveState` one byte longer, `BodyState` added) and `wire_format__golden_registration_order.snap` (one component appended), approved by the owner on 2026-12-25; the version byte in `lan_golden.rs` becomes `14`.
+
+## v19 — 2026-12-25
+
+- Mining and tools (ADR 0021 and 0023, step I1; `CONTENT_HASH_VERSION` 17): in the registry snapshot's preimage each block type ends, after where its cells lie, with an option byte (0: it breaks at once), then its ticks (a `u16` varint), an option of its tool class's name, a tier byte, a `bool` (it requires the tool) and the wrong-tool percent (a `u16` varint); each item type ends, after what it places, with an option of its class's name, a tier byte and its speed (a `u16` varint, percent). The registry refuses values out of bounds (`TypeError::BadMining`, `ItemError::BadTool`). Golden `the_preimage_layout_is_pinned` edited, pending human review.
+- `ClientIntent::Mine { tick, block, item }` (variant 7, at the end): a player starts mining `block` with `item` in hand (`None`: bare hands), after simulating `tick`. It goes on the `Intent` channel before the break it times and is not answered; a break of a block that takes time is refused (`EditResult::Rejected`) unless the server applied this message that long before, less its tolerance (ADR 0023). At most 25 bytes, within `MAX_INTENT_SIZE`. Golden `edit_messages__golden_wire_format` edited, pending human review.
+- `PROTOCOL_VERSION` 19: the LAN token request's and announcement's version byte becomes `13` (`tests/lan_golden.rs`).
+
+## v18 — 2026-12-25
+
+- Item types (ADR 0023, step I0; `CONTENT_HASH_VERSION` 16): the registry snapshot's preimage ends, after the block tags, with the item types in name order: a count (at most 65,536), then per type its `namespace:name` text, the most a stack holds (a `u16` varint, 1 to 999, 1 for an item that wears), an option of the uses it takes before it breaks (a `u16` varint) and an option of the name of the block it places. The client refuses names out of order, a number out of range and a block it was not sent (`SnapshotError::InvalidItems`). No message changes. Golden `the_preimage_layout_is_pinned` edited, pending human review.
+- `PROTOCOL_VERSION` 18: the LAN token request's and announcement's version byte becomes `12` (`tests/lan_golden.rs`).
+
 ## v17 — 2026-12-23
 
 - Blocks that are pushed (step K22, ADR 0057): `WorldToClient` variant appended, 14 `BlocksPushed { push: BlockPush { mover: BlockPos, toward: Face, ticks: u16, out: BlockId, cells: at most MAX_PUSHED_CELLS = 65 ([i8; 3]) } }`, sent on the `World` channel before the `BlocksChanged` of the same frame that move those blocks: each cell a block left, as an offset from the mover's, the side they all went to, and what came out of the mover's own cell when it is one of them. It says how to draw the changes and nothing else: a client that ignores it holds the same world. At most 219 bytes; one cell more is refused at decode; the client bounds the time and drops a cell out of the world. Golden `world_to_client__golden_wire_format.snap` gains a line, pending the owner's review.

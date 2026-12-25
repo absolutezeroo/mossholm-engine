@@ -7,17 +7,14 @@ use bevy::prelude::*;
 use game_protocol::{Edit, PlaceAim};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, Moved, RayCell, RayHit, Shape, raycast_cells};
 
-use crate::player::camera::{CameraTarget, EYE_HEIGHT, OrbitCamera};
+use crate::player::camera::{CameraTarget, OrbitCamera};
+use crate::player::control::Mining;
 use crate::player::correction::EasedCorrection;
-use game_sim::{Blocks, VoxelWorld};
+use game_sim::{Blocks, Bodies, BodyState, Tick, VoxelWorld};
 
 use crate::coords::block_min;
 use crate::terrain::chunks;
 use crate::units::to_blocks_f32;
-
-/// Max distance from the eye to the closest point of a targeted block, in blocks: the shared
-/// `game_sim::EDIT_REACH` (the server allows one more block).
-pub const REACH: f32 = to_blocks_f32(game_sim::EDIT_REACH);
 
 /// Block under the crosshair and the face the ray entered through, if within reach.
 #[derive(Resource, Default)]
@@ -48,19 +45,27 @@ pub fn plugin(app: &mut App) {
 fn update_target(
     world: Res<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
+    bodies: Res<'_, Bodies>,
     cameras: Query<'_, '_, &Transform, With<OrbitCamera>>,
-    targets: Query<'_, '_, (&Transform, Option<&EasedCorrection>), With<CameraTarget>>,
+    targets: Query<
+        '_,
+        '_,
+        (&Transform, Option<&EasedCorrection>, Option<&BodyState>),
+        With<CameraTarget>,
+    >,
     mut targeted: ResMut<'_, TargetedBlock>,
 ) {
-    let (Ok(camera), Ok((target, correction))) = (cameras.single(), targets.single()) else {
+    let (Ok(camera), Ok((target, correction, body))) = (cameras.single(), targets.single()) else {
         return;
     };
+    let body = bodies.of(body);
     // The reach is measured from where the player is, not from where it is still drawn.
     let feet = target.translation - correction.map_or(Vec3::ZERO, EasedCorrection::offset);
     targeted.0 = aim(
         camera.translation,
         *camera.forward(),
-        feet + Vec3::Y * EYE_HEIGHT,
+        feet + Vec3::Y * to_blocks_f32(body.eyes),
+        to_blocks_f32(body.reach),
         |p| chunks::ray_cell(&world, &blocks.0, p),
     );
 }
@@ -72,6 +77,8 @@ fn draw_target(
     world: Res<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
     looks: Option<Res<'_, chunks::Appearances>>,
+    mining: Option<Res<'_, Mining>>,
+    tick: Option<Res<'_, Tick>>,
     mut gizmos: Gizmos<'_, '_>,
 ) {
     let Some(hit) = targeted.0 else {
@@ -80,6 +87,14 @@ fn draw_target(
     let Some(cell) = world.cell(hit.block) else {
         return;
     };
+    let progress = mining
+        .zip(tick)
+        .and_then(|(mining, tick)| mining.progress(*tick));
+    if let Some((block, share)) = progress
+        && block == hit.block
+    {
+        draw_progress(&mut gizmos, &hit, share);
+    }
     // A mixed cell: only the part the hit lands on (step M6b), the one a click breaks.
     if cell.is_mixed() {
         let part = hit
@@ -105,6 +120,26 @@ fn draw_target(
     }
 }
 
+/// A square on the face being mined, growing to most of it as `share` goes from 0 to 1.
+fn draw_progress(gizmos: &mut Gizmos<'_, '_>, hit: &RayHit, share: f32) {
+    let Some(face) = hit.face else {
+        return;
+    };
+    let [x, y, z] = face.offset();
+    let normal = Vec3::new(x as f32, y as f32, z as f32);
+    let middle = block_min(hit.block) + Vec3::splat(0.5);
+    // On the plane the ray met (a half block's face is inside its cell), just off it.
+    let depth = (Vec3::from(hit.point) - middle).dot(normal) + 0.005;
+    gizmos.rect(
+        Isometry3d::new(
+            middle + normal * depth,
+            Quat::from_rotation_arc(Vec3::Z, normal),
+        ),
+        Vec2::splat(0.8 * share),
+        Color::WHITE,
+    );
+}
+
 /// Outlines the boxes of `selection` in the cell `pos`, with what `moved` does to its look.
 fn outline(gizmos: &mut Gizmos<'_, '_>, pos: BlockPos, moved: Moved, selection: &Shape) {
     let middle = block_min(pos) + Vec3::splat(0.5) + Vec3::from(moved.by.map(f32::from)) / 16.0;
@@ -127,19 +162,20 @@ fn outline(gizmos: &mut Gizmos<'_, '_>, pos: BlockPos, moved: Moved, selection: 
 /// First block along the camera ray (`dir`: unit vector) whose cell `cell_of` gives something
 /// to hit (`RayCell::Unknown`, an unloaded cell, stops the ray without a hit), ignoring what
 /// lies between the camera and the character's depth, accepted only if [`within_reach`] of
-/// `eye`. The game passes `chunks::ray_cell` (each block's selection shape, step B3-2a).
+/// `eye`, whose body reaches `reach` blocks away. The game passes `chunks::ray_cell` (each block's selection shape, step B3-2a).
 pub fn aim<'a>(
     camera: Vec3,
     dir: Vec3,
     eye: Vec3,
+    reach: f32,
     cell_of: impl FnMut(BlockPos) -> RayCell<'a>,
 ) -> Option<RayHit> {
     let start = (eye - camera).dot(dir).max(0.0);
     let origin = camera + dir * start;
     // `origin` is the ray point closest to the eye, so a block within reach is entered less
-    // than REACH + √3 (block diagonal) from it.
-    let hit = raycast_cells(origin.into(), dir.into(), REACH + 2.0, cell_of)?;
-    within_reach(eye, hit.block).then_some(hit)
+    // than `reach` + √3 (block diagonal) from it.
+    let hit = raycast_cells(origin.into(), dir.into(), reach + 2.0, cell_of)?;
+    within_reach(eye, hit.block, reach).then_some(hit)
 }
 
 /// The aim of a placement against `hit` with the camera turned by `yaw` and `pitch` (radians,
@@ -232,16 +268,19 @@ pub fn place_edit(hit: &RayHit, block: BlockId, yaw: u16, pitch: f32, sneak: boo
     })
 }
 
-/// Whether the closest point of `block` is at most [`REACH`] from `eye`. The server will
-/// replay the same check from its own eye position (with some slack).
-pub fn within_reach(eye: Vec3, block: BlockPos) -> bool {
+/// Whether the closest point of `block` is at most `reach` blocks from `eye`. The server will
+/// replay the same check from its own eye position (with one more block, for latency).
+pub fn within_reach(eye: Vec3, block: BlockPos, reach: f32) -> bool {
     let min = block_min(block);
-    eye.clamp(min, min + 1.0).distance_squared(eye) <= REACH * REACH
+    eye.clamp(min, min + 1.0).distance_squared(eye) <= reach * reach
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The ordinary player's.
+    const REACH: f32 = to_blocks_f32(game_sim::BodyMotion::DEFAULT.reach);
 
     fn full_if(solid: bool) -> RayCell<'static> {
         if solid { RayCell::Full } else { RayCell::Empty }
@@ -326,9 +365,11 @@ mod tests {
         // The player stands `gap` blocks from the wall, and is drawn a block closer.
         let targeted = |gap: f32| {
             let mut app = App::new();
-            let drawn = Vec3::new(12.0 - gap + 1.0, 5.5 - EYE_HEIGHT, 4.5);
+            let drawn = Vec3::new(12.0 - gap + 1.0, 5.5 - 2.75, 4.5);
             app.insert_resource(world.clone())
                 .insert_resource(Blocks(registry.clone()))
+                // Its own eyes and reach, not the ordinary player's.
+                .insert_resource(crate::units::tall_body())
                 .init_resource::<TargetedBlock>();
             app.world_mut().spawn((
                 CameraTarget,
@@ -337,8 +378,7 @@ mod tests {
             ));
             app.world_mut().spawn((
                 OrbitCamera::default(),
-                Transform::from_translation(drawn + Vec3::Y * EYE_HEIGHT)
-                    .looking_to(Vec3::X, Vec3::Y),
+                Transform::from_translation(drawn + Vec3::Y * 2.75).looking_to(Vec3::X, Vec3::Y),
             ));
             app.world_mut().run_system_once(update_target).unwrap();
             app.world()
@@ -346,8 +386,8 @@ mod tests {
                 .0
                 .map(|hit| hit.block)
         };
-        assert_eq!(targeted(REACH - 0.25), Some(wall));
-        assert_eq!(targeted(REACH + 0.25), None);
+        assert_eq!(targeted(6.75), Some(wall));
+        assert_eq!(targeted(7.25), None);
     }
 
     /// Step B3-2a: the crosshair hits a slab's own top at half height, and goes through its
@@ -382,7 +422,7 @@ mod tests {
         let cell = |p| chunks::ray_cell(&world, &registry, p);
         // Looking down from above the slab: its top, at y = 1.5.
         let eye = Vec3::new(1.5, 3.5, 1.5);
-        let hit = aim(eye, Vec3::NEG_Y, eye, cell).unwrap();
+        let hit = aim(eye, Vec3::NEG_Y, eye, REACH, cell).unwrap();
         assert_eq!(
             (hit.block, hit.face),
             (BlockPos::new(1, 1, 1), Some(Face::PosY))
@@ -390,14 +430,14 @@ mod tests {
         assert!((hit.point[1] - 1.5).abs() < 1e-5, "{hit:?}");
         // Level with its empty upper half: the stone behind it.
         let eye = Vec3::new(0.5, 1.75, 1.5);
-        let hit = aim(eye, Vec3::X, eye, cell).unwrap();
+        let hit = aim(eye, Vec3::X, eye, REACH, cell).unwrap();
         assert_eq!(
             (hit.block, hit.face),
             (BlockPos::new(3, 1, 1), Some(Face::NegX))
         );
         // Level with its lower half: the slab's side.
         let eye = Vec3::new(0.5, 1.25, 1.5);
-        let hit = aim(eye, Vec3::X, eye, cell).unwrap();
+        let hit = aim(eye, Vec3::X, eye, REACH, cell).unwrap();
         assert_eq!(
             (hit.block, hit.face),
             (BlockPos::new(1, 1, 1), Some(Face::NegX))
@@ -424,7 +464,7 @@ mod tests {
         let cell = |p| chunks::ray_cell(&world, &registry, p);
         for x in [0.5, 2.5] {
             let eye = Vec3::new(x, 1.5, 1.5);
-            let hit = aim(eye, Vec3::X, eye, cell).unwrap();
+            let hit = aim(eye, Vec3::X, eye, REACH, cell).unwrap();
             assert_eq!(
                 (hit.block, hit.face),
                 (BlockPos::new(4, 1, 1), Some(Face::NegX))
@@ -436,13 +476,13 @@ mod tests {
     fn reach_is_measured_to_the_closest_point() {
         let eye = Vec3::new(0.5, 1.62, 0.5);
         // Block x in [5, 6): closest point 4.5 away, centre 5 away.
-        assert!(within_reach(eye, BlockPos::new(5, 1, 0)));
+        assert!(within_reach(eye, BlockPos::new(5, 1, 0), REACH));
         // Block x in [6, 7): 5.5 away.
-        assert!(!within_reach(eye, BlockPos::new(6, 1, 0)));
+        assert!(!within_reach(eye, BlockPos::new(6, 1, 0), REACH));
         // Diagonal: closest corner (5, 5) is (4.5, 4.5) away, about 6.36.
-        assert!(!within_reach(eye, BlockPos::new(5, 1, 5)));
+        assert!(!within_reach(eye, BlockPos::new(5, 1, 5), REACH));
         // The block the eye is in.
-        assert!(within_reach(eye, BlockPos::new(0, 1, 0)));
+        assert!(within_reach(eye, BlockPos::new(0, 1, 0), REACH));
     }
 
     #[test]
@@ -453,6 +493,7 @@ mod tests {
             Vec3::new(0.5, 1.5, 10.5),
             Vec3::NEG_Z,
             Vec3::new(0.5, 1.5, 4.5),
+            REACH,
             |p| full_if(p.z == 7 || p.z == 1),
         );
         assert_eq!(hit.map(|h| h.block), Some(BlockPos::new(0, 1, 1)));
@@ -464,6 +505,7 @@ mod tests {
             Vec3::new(0.5, 1.5, 10.5),
             Vec3::NEG_Z,
             Vec3::new(0.5, 1.5, 4.5),
+            REACH,
             |p| full_if(p.z == -2),
         );
         // Closest point z = -1 is 5.5 from the eye.

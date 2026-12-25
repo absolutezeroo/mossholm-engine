@@ -59,6 +59,11 @@ over several seeds. Procedure: skill `add-gameplay-system`. Bench (divan): `carg
 - Movement logic lives in pure functions (`move_aabb`, `step_player`); ECS systems only copy
   components into `PlayerState` and back. Any state that affects the next tick (coyote, jump
   buffer, `prev_buttons`) is in `MoveState`, never in a `Local`.
+- A movement function reads the box, the speeds and the timers from the `BodyMotion` it is given
+  (ADR 0055), never from the constants of `player.rs`: those are the engine's own body's. A new
+  value gets its change in `every_value_of_a_body_moves_it`. Outside `physics/`, in every crate,
+  what measures a player (box, eyes, reach, speeds) asks `Bodies::of` with the player's
+  `BodyState`: never a constant, nor `BodyMotion::DEFAULT` outside tests.
 - Movement, `overlaps_solid` and the server's placement of a player share one collision rule
   (`block_collides`).
 - Fly and noclip (ADR 0026, ADR 0031): a mode bit is honoured only with the server-granted,
@@ -81,8 +86,8 @@ over several seeds. Procedure: skill `add-gameplay-system`. Bench (divan): `carg
 
 - All edit rules go through `edit::try_edit`, a pure function called identically by client
   prediction and by the server. Do not duplicate these rules elsewhere. Range and line of sight
-  are **not** in it: the caller checks them (the server from the server-side eye); only the
-  shared constants `EYE_HEIGHT` and `EDIT_REACH` live here.
+  are **not** in it: the caller checks them (the server from the server-side eye); its
+  eyes and reach are its body's (`BodyMotion`).
 - The `Edit` type is the protocol one (`game_protocol::Edit`), re-exported: the client predicts
   exactly what it sends.
 - `placement_state` is the only author of a placed block's state: pure, integers only; its output
@@ -115,6 +120,7 @@ over several seeds. Procedure: skill `add-gameplay-system`. Bench (divan): `carg
 | Edit rules, placement resolver, traces, interact | `src/edit.rs`, `src/edit/` | Edits |
 | Placed state | `src/placement.rs` | Edits |
 | Stages of a block that changes with time | `src/timed.rs` | Time |
+| Mining time and harvest (its `//!`) | `src/mining.rs` | - |
 | Tick, system sets, ambiguity check, test apps | `src/lib.rs`, `src/ambiguity.rs`, `src/test_app.rs` | Schedule, plugins and tests |
 | Client registry from the snapshot | `tests/snapshot_determinism.rs` | Schedule, plugins and tests |
 | Players' looks | `src/appearance.rs` | Players' looks |

@@ -6,7 +6,9 @@ use std::time::Duration;
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use game_net::{DEV_PRIVATE_KEY, NetClientPlugin, PROTOCOL_ID};
-use game_server::{HostLink, PlayerIds, ServerPlugin, ServerRights, ServerWorld, TileGenerator};
+use game_server::{
+    EditLimits, HostLink, PlayerIds, ServerPlugin, ServerRights, ServerWorld, TileGenerator,
+};
 use game_sim::{Blocks, LocalTickPlugin, SimPlugin};
 use game_worldgen::WorldGenerator;
 use lightyear::crossbeam::CrossbeamIo;
@@ -94,8 +96,15 @@ impl Net {
         let mut server = App::new();
         server.add_plugins((MinimalPlugins, ServerPlugin));
         server.insert_resource(join);
+        // Breaks come at once, mined or not: what is tested here is not the time (the edit
+        // tests and the client's `net::tests::edits::mining` do).
+        server.insert_resource(EditLimits {
+            mining_tolerance_ticks: u32::MAX,
+            ..EditLimits::default()
+        });
         // The registry first: the spawn area's sky reads its blockers from it.
-        game_server::insert_world_registry(&mut server, registry.clone()).unwrap();
+        game_server::insert_world_registry(&mut server, registry.clone(), Default::default())
+            .unwrap();
         let generator = WorldGenerator::with_fluids(
             7,
             &worldgen(&registry),

@@ -1,4 +1,7 @@
 // Block `mossholm_survival:coarse_dirt`: dirt with gravel, where little grows (forests stage F3). Format: `BlockEntry` in
 // crates/game_content/src/blocks.rs. `color` is only the map colour (world map, minimap). The
 // in-game look is in assets/blocks/coarse_dirt.ron (ADR 0022).
-(color: (119, 85, 59), tags: ["mossholm_survival:soil"])
+(
+    color: (119, 85, 59), tags: ["mossholm_survival:soil"],
+    mining: (ticks: 16, tool: "mossholm_survival:shovel", wrong_tool: 150),
+)

@@ -62,6 +62,7 @@ fn lines_are_formatted() {
         "On ground: no  Coyote: 0  Jump buffer: 0  FLY"
     );
     assert_eq!(facing_line(16_384), "Facing: W (yaw 16384, 90.0 deg)");
+    let top = |level| fly_top_speed(&game_sim::BodyMotion::DEFAULT.fly, level);
     let player = PlayerStatus {
         position: SubBlockPos::new(0, 0, 0),
         velocity: SubBlockPos::new(0, 0, 0),
@@ -71,6 +72,7 @@ fn lines_are_formatted() {
         fly_speed: 0,
         fly_speed_requested: 0,
         max_fly_speed: 2,
+        fly_top_speed: top(0),
         can_noclip: false,
         noclipping: false,
     };
@@ -81,13 +83,14 @@ fn lines_are_formatted() {
     let capped = PlayerStatus {
         fly_speed: 2,
         fly_speed_requested: 5,
+        fly_top_speed: top(2),
         ..player
     };
     assert_eq!(
         fly_speed_line(&capped),
         "Fly speed: 2 / 2  x2.00  21.8 blocks/s  (requested 5)"
     );
-    assert_eq!(format!("{:.1}", fly_top_speed(6)), "87.3");
+    assert_eq!(format!("{:.1}", top(6)), "87.3");
     assert_eq!(format!("{:.2}", fly_speed_scale(-4)), "0.25");
     assert_eq!(
         connection_line(

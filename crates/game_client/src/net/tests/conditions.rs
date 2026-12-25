@@ -194,7 +194,7 @@ fn the_prediction_comes_to_rest_on_the_server_state_under_latency_and_jitter() {
 /// about 2e-5 per edit.
 #[test]
 fn no_edit_is_lost_under_loss() {
-    /// Floor blocks around the spawn, in reach of its eye (`game_sim::EDIT_REACH`), across
+    /// Floor blocks around the spawn, in reach of its eye (its body's), across
     /// three chunks, none under a player.
     const TARGETS: [BlockPos; 5] = [
         BlockPos::new(2, 0, 0),

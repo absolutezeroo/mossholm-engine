@@ -65,4 +65,4 @@ ClientIntent::MyIntent { block } => {
 }
 ```
 
-The check is a pure function returning a typed rejection, as `edit::check_and_apply` does (`crates/game_server/src/edit/check.rs`, `EditRejection`): rate, session, rights, reach (`within_reach(eye, block, EDIT_REACH + REACH_SLACK)`, from the server's position), state, then the rule shared through `game_sim`. A link without a player is read by `read_intents_without_player`, which drops and counts what it does not keep: an arm there only if the message matters before the player exists.
+The check is a pure function returning a typed rejection, as `edit::check_and_apply` does (`crates/game_server/src/edit/check.rs`, `EditRejection`): rate, session, rights, reach (`within_reach(editor.eyes(), block, editor.body.reach + REACH_SLACK)`, from the server's position), state, then the rule shared through `game_sim`. A link without a player is read by `read_intents_without_player`, which drops and counts what it does not keep: an arm there only if the message matters before the player exists.

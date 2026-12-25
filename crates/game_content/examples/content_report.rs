@@ -153,7 +153,7 @@ fn run() -> Result<bool, String> {
         // The start-up encoder, checked as a client would check its bytes.
         Check {
             name: "snapshot",
-            result: game_content::build_snapshot(&loaded.registry)
+            result: game_content::build_snapshot(&loaded.registry, &loaded.items)
                 .map(|built| {
                     format!(
                         "ok, {} bytes, {} compressed",

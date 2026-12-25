@@ -16,20 +16,35 @@ use std::time::Duration;
 use bevy::animation::ActiveAnimation;
 use bevy::prelude::*;
 use game_sim::{
-    Blocks, FluidContact, GROUND_MOMENTUM, MoveState, SPRINT_ACCEL, SimPos, SimVel, VoxelWorld,
-    WADE_DEPTH, WALK_ACCEL, fluid_contact, player_aabb,
+    Blocks, Bodies, BodyMotion, BodyState, FluidContact, MoveState, Posture, SimPos, SimVel,
+    VoxelWorld, fluid_contact,
 };
 
 use super::assets::CharacterKit;
 use crate::net::players::smoothing::{Body, OtherPlayer};
 use crate::units::{BLOCKS_PER_SECOND_PER_UNIT, top_speed};
 
-/// Ground top speeds of the simulation, blocks/s: the clips' reference speeds (derived from
-/// `game_sim`, not tunables).
-const WALK_SPEED: f32 = top_speed(WALK_ACCEL as f64, GROUND_MOMENTUM) as f32;
-const RUN_SPEED: f32 = top_speed(SPRINT_ACCEL as f64, GROUND_MOMENTUM) as f32;
-/// From this speed on, the run clip plays: halfway between walking and sprinting.
-const RUN_MIN_SPEED: f32 = (WALK_SPEED + RUN_SPEED) / 2.0;
+/// A body's top speeds on ordinary ground, blocks/s: the clips' reference speeds (derived from
+/// what the simulation moves it with, not tunables).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Gait {
+    pub walk: f32,
+    pub run: f32,
+}
+
+impl Gait {
+    const fn of(body: &BodyMotion) -> Self {
+        Self {
+            walk: top_speed(body.walk.accel as f64, body.walk.momentum) as f32,
+            run: top_speed(body.walk.sprint_accel as f64, body.walk.momentum) as f32,
+        }
+    }
+
+    /// From this speed on, the run clip plays: halfway between walking and sprinting.
+    fn run_min(self) -> f32 {
+        (self.walk + self.run) / 2.0
+    }
+}
 
 /// Animation tunables (INV-22): `Default` is the code default, the `animation` section of the
 /// client's `client.ron` (`crate::settings`) overrides it. The section's ranges of
@@ -129,8 +144,8 @@ impl Anim {
         // `playback_min > playback_max`.
         let fit = |ratio: f32| ratio.max(settings.playback_min).min(settings.playback_max);
         match self {
-            Self::Walk => fit(motion.speed / WALK_SPEED),
-            Self::Run => fit(motion.speed / RUN_SPEED),
+            Self::Walk => fit(motion.speed / motion.gait.walk),
+            Self::Run => fit(motion.speed / motion.gait.run),
             Self::Swim => motion
                 .fluid
                 .filter(|fluid| fluid.swim_speed > 0.0)
@@ -168,6 +183,8 @@ pub struct Motion {
     /// Upward speed.
     pub vertical: f32,
     pub on_ground: bool,
+    /// Its body's own speeds.
+    pub gait: Gait,
     /// The fluid its body is in; `None` when dry, or flying (a flier is held by no fluid).
     pub fluid: Option<InFluid>,
 }
@@ -175,29 +192,33 @@ pub struct Motion {
 /// The fluid around a character.
 #[derive(Clone, Copy, Debug)]
 pub struct InFluid {
-    /// Deep enough for the simulation to swim in it rather than wade ([`WADE_DEPTH`]).
+    /// Deep enough for the simulation to swim in it rather than wade (its body's
+    /// `wade_depth`).
     pub deep: bool,
     /// The fluid's swimming speed, blocks/s: the swim clip's reference.
     pub swim_speed: f32,
 }
 
 impl InFluid {
-    fn new(contact: &FluidContact) -> Self {
+    /// `lying`: held in its swimming posture, whose box is too low to tell how deep it is.
+    fn new(contact: &FluidContact, body: &BodyMotion, lying: bool) -> Self {
         Self {
-            deep: contact.height > WADE_DEPTH,
-            swim_speed: f32::from(contact.motion.swim) / 1000.0,
+            deep: lying || contact.height > body.swim.wade_depth,
+            swim_speed: f32::from(contact.motion.swim) / 1000.0 * f32::from(body.swim.speed)
+                / 1000.0,
         }
     }
 }
 
 impl Motion {
-    fn from_sim(vel: SimVel, state: MoveState, fluid: Option<InFluid>) -> Self {
+    fn from_sim(vel: SimVel, state: MoveState, gait: Gait, fluid: Option<InFluid>) -> Self {
         let per_second = BLOCKS_PER_SECOND_PER_UNIT;
         let v = vel.0;
         Self {
             speed: Vec2::new(v.x as f32, v.z as f32).length() * per_second,
             vertical: v.y as f32 * per_second,
             on_ground: state.on_ground,
+            gait,
             fluid,
         }
     }
@@ -215,7 +236,7 @@ pub fn next_anim(
 ) -> Anim {
     let locomotion = if motion.speed < settings.idle_max_speed {
         Anim::Idle
-    } else if motion.speed < RUN_MIN_SPEED {
+    } else if motion.speed < motion.gait.run_min() {
         Anim::Walk
     } else {
         Anim::Run
@@ -279,8 +300,22 @@ pub(crate) fn animate(
     kit: Res<'_, CharacterKit>,
     settings: Res<'_, AnimationSettings>,
     mut models: Query<'_, '_, (&ChildOf, &mut Transform, &mut Animator)>,
-    bodies: Query<'_, '_, (&SimPos, &SimVel, &MoveState, Option<&OtherPlayer>)>,
-    (world, blocks): (Option<Res<'_, VoxelWorld>>, Option<Res<'_, Blocks>>),
+    characters: Query<
+        '_,
+        '_,
+        (
+            &SimPos,
+            &SimVel,
+            &MoveState,
+            Option<&BodyState>,
+            Option<&OtherPlayer>,
+        ),
+    >,
+    (world, blocks, bodies): (
+        Option<Res<'_, VoxelWorld>>,
+        Option<Res<'_, Blocks>>,
+        Res<'_, Bodies>,
+    ),
     mut players: Query<'_, '_, (&mut AnimationPlayer, &mut AnimationTransitions)>,
 ) {
     let Some(nodes) = kit.anims else {
@@ -288,7 +323,7 @@ pub(crate) fn animate(
     };
     let turn = 1.0 - (-settings.turn_rate * time.delta_secs()).exp();
     for (parent, mut transform, mut animator) in &mut models {
-        let Ok((&pos, &vel, &movement, other)) = bodies.get(parent.parent()) else {
+        let Ok((&pos, &vel, &movement, body, other)) = characters.get(parent.parent()) else {
             continue;
         };
         let simulated = Body { pos, vel, movement };
@@ -297,15 +332,17 @@ pub(crate) fn animate(
             vel,
             movement: state,
         } = other.and_then(OtherPlayer::drawn).unwrap_or(simulated);
+        let lying = body.is_some_and(|body| body.posture == Posture::Swimming);
+        let body = &bodies.of(body);
         // On the ground it walks, whatever it stands in: only a body off it asks.
         let fluid = (!state.on_ground && !state.flying())
             .then(|| {
                 let (world, blocks) = (world.as_deref()?, blocks.as_deref()?);
-                fluid_contact(world, &blocks.0, player_aabb(pos.0)).flatten()
+                fluid_contact(world, &blocks.0, body.aabb(pos.0)).flatten()
             })
             .flatten()
-            .map(|contact| InFluid::new(&contact));
-        let motion = Motion::from_sim(vel, state, fluid);
+            .map(|contact| InFluid::new(&contact, body, lying));
+        let motion = Motion::from_sim(vel, state, Gait::of(body), fluid);
         if motion.speed > settings.face_min_speed {
             transform.rotation = turned(transform.rotation, vel, turn);
         }
@@ -336,11 +373,16 @@ mod tests {
 
     use super::*;
 
+    const GAIT: Gait = Gait::of(&BodyMotion::DEFAULT);
+    const WALK_SPEED: f32 = GAIT.walk;
+    const RUN_SPEED: f32 = GAIT.run;
+
     fn ground(speed: f32) -> Motion {
         Motion {
             speed,
             vertical: 0.0,
             on_ground: true,
+            gait: GAIT,
             fluid: None,
         }
     }
@@ -350,6 +392,7 @@ mod tests {
             speed,
             vertical,
             on_ground: false,
+            gait: GAIT,
             fluid: None,
         }
     }
@@ -363,6 +406,8 @@ mod tests {
     fn reference_speeds_match_the_simulation() {
         assert!((WALK_SPEED - 4.31).abs() < 0.02, "{WALK_SPEED}");
         assert!((RUN_SPEED - 5.59).abs() < 0.02, "{RUN_SPEED}");
+        let tall = Gait::of(&crate::units::tall_body().of(None));
+        assert!((tall.walk - 2.0 * WALK_SPEED).abs() < 0.02, "{tall:?}");
     }
 
     #[test]
@@ -454,7 +499,7 @@ mod tests {
             -4096 / 30,
             4 * 4096 / 30,
         ));
-        let motion = Motion::from_sim(vel, MoveState::default(), None);
+        let motion = Motion::from_sim(vel, MoveState::default(), GAIT, None);
         assert!((motion.speed - 5.0).abs() < 0.01, "{}", motion.speed);
         assert!((motion.vertical + 1.0).abs() < 0.01, "{}", motion.vertical);
         assert!(!motion.on_ground);

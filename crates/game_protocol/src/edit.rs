@@ -5,7 +5,7 @@
 //! prediction until the server acknowledges that `seq` (Minecraft's model, ADR 0014). Every
 //! value here has a fixed size: no length to bound, no float.
 
-use game_voxel::{BlockId, BlockPos, Face};
+use game_voxel::{BlockId, BlockPos, Face, ItemTypeId};
 use serde::{Deserialize, Serialize};
 
 /// A player's edit intent: always a targeted block (and face), never a claimed world state.
@@ -165,6 +165,17 @@ pub enum ClientIntent {
     /// "I applied `count` more `FarToClient::Tile` messages": flow control of the server's
     /// tile window only, like `ChunkAck`; names no tile.
     TileAck { count: u16 },
+    /// "I started mining `block` with `item` in hand", at `tick` (as `EditRequest`'s; protocol
+    /// v19, ADR 0023). The server times the break that follows from when it applies this, on its
+    /// own ticks: a break of a block that takes time is refused unless it was started long
+    /// enough before. Sent only for such a block, and again when the player turns to another or
+    /// changes what it holds. No answer. `item` is what the client says it holds, until there is
+    /// an inventory; an id that names no item is a hand.
+    Mine {
+        tick: u32,
+        block: BlockPos,
+        item: Option<ItemTypeId>,
+    },
 }
 
 /// Smallest view distance, in chunks, `ClientIntent::SetViewDistance` means: below it the

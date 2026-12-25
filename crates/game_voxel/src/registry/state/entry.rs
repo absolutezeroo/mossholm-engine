@@ -8,6 +8,7 @@ use super::{
 use crate::fluid::FluidMotion;
 use crate::interact::Interact;
 use crate::light::{Dampening, Emission};
+use crate::mining::Mining;
 use crate::motion::Motion;
 use crate::registry::multi_cell::{PART, Parts};
 use crate::registry::{
@@ -85,6 +86,7 @@ pub(in crate::registry) struct TypeEntry {
     pub(in crate::registry) motion: Vec<Motion>,
     pub(in crate::registry) interact: Option<Interact>,
     pub(in crate::registry) remains: Option<Remains>,
+    pub(in crate::registry) mining: Option<Mining>,
     pub(in crate::registry) parts: Option<Parts>,
 }
 
@@ -333,6 +335,9 @@ impl TypeEntry {
         {
             return Err(TypeError::BadOcclusion(name));
         }
+        if def.mining.as_ref().is_some_and(|mining| !mining.is_valid()) {
+            return Err(TypeError::BadMining(name));
+        }
         let parts = match def.multi_cell {
             None => None,
             Some(declared) => {
@@ -416,6 +421,7 @@ impl TypeEntry {
             },
             interact: def.interact,
             remains: def.remains,
+            mining: def.mining,
             parts,
         })
     }
@@ -453,6 +459,7 @@ impl TypeEntry {
             interact: self.interact.clone(),
             remains: self.remains.clone(),
             multi_cell: self.parts.as_ref().map(|parts| parts.declared.clone()),
+            mining: self.mining.clone(),
         }
     }
 

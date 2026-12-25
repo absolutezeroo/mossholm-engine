@@ -7,7 +7,8 @@ use bevy::prelude::*;
 use game_persistence::{IdentityProvider, PlayerSession, StoredCapability, StoredGrants};
 use game_protocol::{MoveInput, PlayerId};
 use game_sim::{
-    Blocks, FLY_SPEED_MAX, MoveAbilities, MoveState, PrevSimPos, SimPos, SimVel, Tick, VoxelWorld,
+    Blocks, Bodies, BodyMotion, FLY_SPEED_MAX, MoveAbilities, MoveState, PrevSimPos, SimPos,
+    SimVel, Tick, VoxelWorld,
 };
 use game_voxel::{BlockPos, ChunkPos, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos};
 use lightyear::prelude::{ControlledBy, Lifetime};
@@ -245,6 +246,7 @@ fn rescue_app(stone_top: i32) -> App {
     app.insert_resource(server(true))
         .insert_resource(world)
         .insert_resource(Blocks(registry))
+        .init_resource::<Bodies>()
         .insert_resource(Tick(77))
         .insert_resource(ChunkGeneration::default())
         .insert_resource(SpawnPoint(SPAWN))
@@ -320,6 +322,27 @@ fn a_player_losing_noclip_inside_blocks_is_lifted_out_at_once() {
             SubBlockPos::new(0, 0, 0)
         );
         assert!(app.world().get::<Placing>(player).is_none());
+    }
+}
+
+/// The rescue measures the players' body (ADR 0055): under a block two above the stone, the ordinary
+/// player is lifted between them and one three blocks high above both.
+#[test]
+fn a_taller_body_is_lifted_higher() {
+    let tall = BodyMotion {
+        height: 3 * U,
+        ..BodyMotion::DEFAULT
+    };
+    for (body, y) in [(BodyMotion::DEFAULT, 4), (tall, 7)] {
+        let mut app = rescue_app(3);
+        app.insert_resource(Bodies::with_players(body));
+        let mut world = app.world_mut().resource_mut::<VoxelWorld>();
+        let stone = world.block(BlockPos::new(5, 0, 8)).unwrap();
+        world.set_block(BlockPos::new(5, 6, 8), stone);
+        let (link, player) = admin_player(&mut app, 5, MoveInput::NOCLIP);
+        app.world_mut().entity_mut(link).insert(guest_rights());
+        app.update();
+        assert_eq!(app.world().get::<SimPos>(player).unwrap().0, feet_at(5, y));
     }
 }
 

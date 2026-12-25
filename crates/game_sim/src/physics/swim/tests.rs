@@ -69,7 +69,7 @@ fn step(world: &VoxelWorld, state: &mut PlayerState, buttons: u8) {
         buttons,
         ..MoveInput::default()
     };
-    step_player(state, input, world, &REGISTRY);
+    step_player(state, &BodyMotion::DEFAULT, input, world, &REGISTRY);
 }
 
 fn run(world: &VoxelWorld, mut state: PlayerState, buttons: u8, ticks: usize) -> PlayerState {
@@ -168,7 +168,7 @@ fn a_wader_jumps_and_a_swimmer_rises() {
         assert!(standing.movement.on_ground);
         run(&world, standing, MoveInput::JUMP, 1).vel.y
     };
-    assert_eq!(jump_at(7), jump_velocity(1000));
+    assert_eq!(jump_at(7), jump_velocity(&BodyMotion::DEFAULT, 1000));
     let rising = jump_at(0);
     assert!(0 < rising && rising <= per_tick(3500), "{rising}");
 }
@@ -303,7 +303,7 @@ proptest! {
             let mut states = Vec::new();
             for &(yaw, buttons) in &script {
                 let input = MoveInput { yaw, buttons, ..MoveInput::default() };
-                step_player(&mut state, input, &world, &REGISTRY);
+                step_player(&mut state, &BodyMotion::DEFAULT, input, &world, &REGISTRY);
                 states.push(state);
             }
             states

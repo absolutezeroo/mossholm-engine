@@ -3,4 +3,7 @@
 // assets/blocks/gravel.ron (ADR 0022).
 // Loose: it comes down when nothing is left under it, and breaks where it lands on less than a
 // full top (ADR 0045).
-(color: (115, 103, 92), components: [falls()])
+(
+    color: (115, 103, 92), components: [falls()],
+    mining: (ticks: 16, tool: "mossholm_survival:shovel", wrong_tool: 150),
+)

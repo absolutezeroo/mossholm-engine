@@ -141,6 +141,7 @@ impl Server {
     fn editor(&self, player: u32) -> Editor {
         Editor {
             feet: SubBlockPos::from_block(self.feet),
+            body: game_sim::BodyMotion::DEFAULT,
             player: PlayerId::new(player).unwrap(),
             may_build: true,
             may_interact: true,

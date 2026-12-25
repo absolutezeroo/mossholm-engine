@@ -16,6 +16,7 @@ use std::collections::VecDeque;
 use bevy::prelude::*;
 use game_protocol::Edit;
 use game_sim::{EDIT_COOLDOWN_TICKS, Tick};
+use game_voxel::{BlockPos, ItemTypeId};
 
 /// How far ahead of the server a request's tick may be and still be waited for (one second):
 /// a client leads by its margin only once its messages have travelled, a few ticks on a good
@@ -26,13 +27,25 @@ pub(super) const MAX_EDIT_LEAD_TICKS: u32 = game_sim::TICK_HZ;
 /// [`MAX_EDIT_LEAD_TICKS`], twice over.
 pub(super) const MAX_HELD_EDITS: usize = 2 * (MAX_EDIT_LEAD_TICKS / EDIT_COOLDOWN_TICKS) as usize;
 
-/// One edit request, as its link sent it.
+/// One request, as its link sent it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct HeldEdit {
-    pub seq: u32,
     /// The last tick the client had simulated.
     pub tick: Tick,
-    pub edit: Edit,
+    pub request: HeldRequest,
+}
+
+/// What a link asks, in the order it asked it: a break is judged against the mining started
+/// before it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum HeldRequest {
+    /// `ClientIntent::EditRequest`: answered by an ack of `seq`.
+    Edit { seq: u32, edit: Edit },
+    /// `ClientIntent::Mine` (ADR 0023): not answered.
+    Mine {
+        block: BlockPos,
+        item: Option<ItemTypeId>,
+    },
 }
 
 /// Server, on each connected client's link entity (with its [`EditLimiter`](super::EditLimiter)):
@@ -41,9 +54,18 @@ pub(crate) struct HeldEdit {
 pub(crate) struct HeldEdits(VecDeque<HeldEdit>);
 
 impl HeldEdits {
-    /// Whether there was room for `request`.
+    /// Whether there was room for `request`. A mining started right after another takes its
+    /// place: only the last one times anything, and a sweep over many blocks must not fill the
+    /// queue the edits wait in.
     #[must_use]
     pub(crate) fn push(&mut self, request: HeldEdit) -> bool {
+        if matches!(request.request, HeldRequest::Mine { .. })
+            && let Some(last) = self.0.back_mut()
+            && matches!(last.request, HeldRequest::Mine { .. })
+        {
+            *last = request;
+            return true;
+        }
         let room = self.0.len() < MAX_HELD_EDITS;
         if room {
             self.0.push_back(request);
@@ -76,18 +98,18 @@ fn is_before(tick: Tick, other: Tick) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use game_voxel::BlockPos;
-
     use super::*;
 
     const NONE: [u32; 0] = [];
 
     fn request(seq: u32, tick: u32) -> HeldEdit {
         HeldEdit {
-            seq,
             tick: Tick(tick),
-            edit: Edit::Break {
-                block: BlockPos::new(0, 0, 0),
+            request: HeldRequest::Edit {
+                seq,
+                edit: Edit::Break {
+                    block: BlockPos::new(0, 0, 0),
+                },
             },
         }
     }
@@ -103,7 +125,10 @@ mod tests {
     /// The numbers of the requests due at `now`.
     fn due(held: &mut HeldEdits, now: u32) -> Vec<u32> {
         std::iter::from_fn(|| held.take_due(Tick(now)))
-            .map(|request| request.seq)
+            .filter_map(|held| match held.request {
+                HeldRequest::Edit { seq, .. } => Some(seq),
+                HeldRequest::Mine { .. } => None,
+            })
             .collect()
     }
 
@@ -127,6 +152,31 @@ mod tests {
             NONE,
             "the longest wait"
         );
+    }
+
+    /// A sweep over blocks sends a mining for each: only the last one before an edit waits.
+    #[test]
+    fn a_mining_takes_the_place_of_the_one_queued_just_before_it() {
+        let mine = |x: i32, tick: u32| HeldEdit {
+            tick: Tick(tick),
+            request: HeldRequest::Mine {
+                block: BlockPos::new(x, 0, 0),
+                item: None,
+            },
+        };
+        let mut held = HeldEdits::default();
+        let sent = [
+            mine(0, 100),
+            mine(1, 101),
+            request(0, 102),
+            mine(2, 103),
+            mine(3, 104),
+        ];
+        for one in sent {
+            assert!(held.push(one));
+        }
+        let applied: Vec<_> = std::iter::from_fn(|| held.take_due(Tick(200))).collect();
+        assert_eq!(applied, [sent[1], sent[2], sent[4]]);
     }
 
     /// An ack answers every older edit: a request never passes one sent before it.
