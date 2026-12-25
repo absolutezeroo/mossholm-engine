@@ -32,6 +32,7 @@ mod families;
 mod listing;
 mod missing;
 mod pack;
+mod program;
 mod report;
 mod screens;
 mod skins;
@@ -86,6 +87,7 @@ pub use pack::{
     Dependency, ENGINE_PACK_ID, PackManifest, SUPPORTED_API_VERSIONS, is_valid_pack_id,
     parse_manifest,
 };
+pub use program::program_version;
 pub use report::{
     Change, ContentReport, MAX_IDS, MESH_FACE_BYTES, PropertyReport, REPORT_FORMAT, ReportError,
     TagReport, TypeReport, ValueAliasReport, compare_reports, render_changes,

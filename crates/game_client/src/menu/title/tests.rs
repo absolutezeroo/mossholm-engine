@@ -110,6 +110,13 @@ fn solo_opens_the_world_list_which_asks_for_the_worlds() {
     assert_eq!(app.world().resource::<Requests>().0, [SoloRequest::Refresh]);
 }
 
+/// A player who reports a defect reads there which build they have (audit 2, QUALITE-02).
+#[test]
+fn the_title_shows_the_programs_version() {
+    let mut app = menu_app(false, None);
+    assert!(texts(&mut app).contains(&game_content::program_version()));
+}
+
 #[test]
 fn quit_exits_the_game() {
     let mut app = menu_app(true, None);

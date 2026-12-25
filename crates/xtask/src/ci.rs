@@ -7,7 +7,7 @@ use crate::config_template::config_template;
 use crate::deps_check::deps_check;
 use crate::sync_skills::sync_skills;
 use crate::{
-    Result, cargo, cargo_in_target, codemap, engine_names, env_check, families, grow, perf,
+    Result, cargo, cargo_in_target, codemap, dist, engine_names, env_check, families, grow, perf,
 };
 
 pub(super) fn ci() -> Result<()> {
@@ -128,6 +128,8 @@ pub(super) fn ci() -> Result<()> {
     families::run(&["--check".to_owned()])?;
     // The packs' program libraries are exactly what their growth settings grow (forests G1).
     grow::run(&["--check".to_owned()])?;
+    // Nothing in a delivered game without a licence that allows it (audit 2, QUALITE-02).
+    dist::run(&["--check".to_owned()])?;
     if !deny {
         return Err(
             "local CI incomplete: every other step passed, but the licences and the known \
@@ -139,7 +141,7 @@ pub(super) fn ci() -> Result<()> {
     Ok(())
 }
 
-fn has_cargo_subcommand(name: &str) -> bool {
+pub(super) fn has_cargo_subcommand(name: &str) -> bool {
     Command::new("cargo")
         .args([name, "--version"])
         .output()

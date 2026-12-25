@@ -32,6 +32,9 @@ fn main() -> anyhow::Result<()> {
     // started it by a double click has no console left to read. Dropped last, it waits for the
     // last lines.
     let log_file = game_client::settings::data_dir().map(|dir| log_file::start(&dir.join("logs")));
+    // Its first line, whatever stops the game next: which build a player's log comes from.
+    let version = game_content::program_version();
+    log_writer::note(&format!("Mossholm {version}"));
     let result = listening
         .map_err(anyhow::Error::from)
         .and_then(|()| run(stop, log_file.as_ref()));

@@ -342,7 +342,7 @@ enum Row {
 #[derive(Serialize, Debug)]
 struct Header {
     format: u32,
-    package_version: &'static str,
+    package_version: String,
     /// `debug` or `release` (`profiling` is a release build).
     build: &'static str,
     started_unix_ms: u64,
@@ -372,7 +372,7 @@ impl Header {
     fn bare() -> Self {
         Self {
             format: FORMAT_VERSION,
-            package_version: env!("CARGO_PKG_VERSION"),
+            package_version: game_content::program_version(),
             build: if cfg!(debug_assertions) {
                 "debug"
             } else {

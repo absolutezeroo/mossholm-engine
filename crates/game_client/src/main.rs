@@ -52,6 +52,7 @@ fn main() -> anyhow::Result<()> {
         |_| None,
     );
     // Logging is up once the app is built.
+    bevy::log::info!("Mossholm client {}", game_content::program_version());
     loaded.report.log();
     if let Some((auth, server)) = auto_join {
         // Straight into a session with the configured server.

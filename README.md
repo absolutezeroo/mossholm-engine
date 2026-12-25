@@ -23,6 +23,8 @@ cargo run -p game --release                       # the game: title, Solo, Multi
 cargo run -p game_server --release                # a dedicated server, on 127.0.0.1:5000
 ```
 
+`cargo xtask dist` makes an archive for this system: the two executables, the packs, and the licence of every library in them (`--check` only judges what would go in). The version and the commit it was built from are on the title screen and at the top of the log.
+
 The server writes its settings in `server.ron` at its first start; every setting is described in `config/server.ron.example`, the client's in `config/client.ron.example`. Playing on a local network: `docs/LAN.md`.
 
 **Do not open a server to the Internet.** The network library has known vulnerabilities, and the server refuses any address beyond the local network until they are fixed (ADR 0003, INV-20).

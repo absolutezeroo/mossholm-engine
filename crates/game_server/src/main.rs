@@ -78,6 +78,7 @@ fn main() -> anyhow::Result<()> {
         fmt_layer: log_writer::fmt_layer,
         ..default()
     });
+    info!("Mossholm server {}", game_content::program_version());
     // Stop requests (Ctrl+C, the console closed, SIGTERM) raise the flag `run` checks after
     // every tick: the world is saved before the process ends (step S4b-8). After logging, so
     // they are logged.

@@ -155,7 +155,7 @@ pub fn file_layer(_app: &mut App) -> Option<BoxedLayer> {
 }
 
 /// Writes `text` as a line of its own, whatever the log's filter and even before logging is up:
-/// the error that ends the process. Nothing without a `log` thread.
+/// the program's version, the error that ends the process. Nothing without a `log` thread.
 pub fn note(text: &str) {
     if let Some(queue) = QUEUE.get() {
         queue.push(Kind::Failure, format!("{text}\n").as_bytes());

@@ -1,7 +1,7 @@
 //! The title's main screen (`MenuScreen::Main`): the game's name, why the last session ended
 //! ([`MenuNotice`]), Solo when the binary can start a world ([`SoloAvailable`]: it opens the
 //! world list, `MenuScreen::Solo`), Multiplayer (`MenuScreen::Multiplayer`), Options
-//! (`MenuScreen::Options`) and Quit.
+//! (`MenuScreen::Options`), Quit, and in a corner the version of the program.
 
 use bevy::input_focus::AutoFocus;
 use bevy::input_focus::tab_navigation::TabGroup;
@@ -113,6 +113,20 @@ fn spawn_title(
             ));
             screen.spawn((button("options", "Options", &theme), TitleAction::Options));
             screen.spawn((button("quit", "Quit", &theme), TitleAction::Quit));
+            // What to say when reporting a defect, out of the column's way.
+            screen.spawn((
+                text(
+                    game_content::program_version(),
+                    theme.small_font_size,
+                    theme.faint_text,
+                ),
+                Node {
+                    position_type: PositionType::Absolute,
+                    right: px(theme.gap),
+                    bottom: px(theme.gap),
+                    ..default()
+                },
+            ));
         });
 }
 
