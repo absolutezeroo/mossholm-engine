@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 /// input per server tick (deduplicated by tick number, future or stale ticks rejected) and rate
 /// limit the sender, otherwise extra inputs per tick become a speed hack. There are no
 /// floats on the wire, hence no NaN or infinity, and the client predicts with exactly the bytes
-/// the server simulates. Encoded size: at most 6 bytes with postcard (varint `u16` + `u8` +
-/// `i8` + `u8`, the last three one raw byte each).
+/// the server simulates. Encoded size: at most 7 bytes with postcard (varint `u16` + `u8` +
+/// `i8` + `u8` + `i8`, the last four one raw byte each).
 ///
 /// Wire format: field order is part of the protocol. Adding a field (e.g. analog
 /// `move_x: i8, move_z: i8`) goes at the end and bumps `PROTOCOL_VERSION`.
@@ -39,6 +39,10 @@ pub struct MoveInput {
     /// [`MoveInput::ALL_MODES`] are ignored: seven spare bits, a
     /// meaning given to one later is a protocol bump.
     pub modes: u8,
+    /// How far up the camera looks (protocol v23, ADR 0074): `127` is straight up, `-127`
+    /// straight down, and `-128` counts as `-127`. The simulation never reads it: it moves
+    /// nothing, and is there for the other players to see.
+    pub pitch: i8,
 }
 
 impl MoveInput {
@@ -112,6 +116,7 @@ mod tests {
             buttons: MoveInput::FORWARD | MoveInput::JUMP,
             fly_speed: 0,
             modes: 0,
+            pitch: 0,
         };
         assert!(input.pressed(MoveInput::FORWARD));
         assert!(input.pressed(MoveInput::FORWARD | MoveInput::JUMP));

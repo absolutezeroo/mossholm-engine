@@ -8,6 +8,7 @@ mod light;
 mod mining;
 mod moves;
 mod presses;
+mod seen;
 mod shapes;
 
 use game_protocol::Edit;

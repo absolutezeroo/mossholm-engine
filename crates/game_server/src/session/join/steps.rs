@@ -4,7 +4,7 @@
 use std::net::IpAddr;
 
 use bevy::prelude::*;
-use game_net::{PlayerAppearance, held_input, replicated_player};
+use game_net::{PlayerAction, PlayerAppearance, PlayerGaze, held_input, replicated_player};
 use game_persistence::{
     DbError, IdentityKey, NewPlayer, PlayerJoin, PlayerLoadAnswer, PlayerLookup, PlayerSession,
     PlayerSnapshot, StoredGrants, StoredPlayer, TryLoadError,
@@ -339,6 +339,8 @@ impl JoinContext<'_> {
                 SessionPlayer { player, session },
                 LastSaved(saved),
                 AppearanceRequest::default(),
+                PlayerGaze::default(),
+                PlayerAction::default(),
                 inventory,
             ))
             .insert(abilities)
@@ -384,6 +386,7 @@ impl JoinContext<'_> {
                 buttons: MoveInput::FLY,
                 fly_speed: 0,
                 modes,
+                pitch: 0,
             };
             commands.entity(entity).insert((
                 MoveState {

@@ -27,6 +27,7 @@ mod config;
 mod edit;
 mod failures;
 mod far;
+mod gaze;
 mod intents;
 mod inventory;
 mod lan;
@@ -166,6 +167,7 @@ impl Plugin for ServerPlugin {
                 edit::plugin,
                 intents::plugin,
                 appearance::plugin,
+                gaze::plugin,
                 commands::plugin,
                 // What players hold, and the ids of new stacks.
                 inventory::plugin,

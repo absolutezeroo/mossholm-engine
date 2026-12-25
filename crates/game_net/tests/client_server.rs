@@ -452,12 +452,14 @@ const HONEST: MoveInput = MoveInput {
     buttons: MoveInput::FORWARD,
     fly_speed: 0,
     modes: 0,
+    pitch: 0,
 };
 const FORGED: MoveInput = MoveInput {
     yaw: 4321,
     buttons: MoveInput::BACK | MoveInput::JUMP,
     fly_speed: 0,
     modes: 0,
+    pitch: 0,
 };
 
 /// Client input writer: `HONEST` into the client's own player, `FORGED` into any other entity

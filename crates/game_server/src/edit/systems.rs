@@ -9,8 +9,8 @@
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use game_net::WorldChannel;
-use game_protocol::{PlayerId, WorldToClient};
+use game_net::{Act, PlayerAction, WorldChannel};
+use game_protocol::{Edit, PlayerId, WorldToClient};
 use game_sim::{Blocks, Bodies, BodyState, Items, SimPos, Tick, VoxelWorld};
 use game_voxel::Aabb;
 use lightyear::prelude::server::ClientOf;
@@ -70,26 +70,28 @@ pub(crate) struct Editors<'w, 's> {
 }
 
 impl Editors<'_, '_> {
-    /// The player of `link`, known by `identity`, with what the link's `rights` allow it.
+    /// The player of `link`, known by `identity`, and its entity, with what the link's `rights`
+    /// allow it.
     fn of(
         &self,
         link: Entity,
         identity: Option<&LinkIdentity>,
         rights: Option<&Rights>,
-    ) -> Option<Editor> {
+    ) -> Option<(Entity, Editor)> {
         let player = self.sessions.player_of_link(link, identity, |entity| {
             let (_, _, owner, _) = self.players.get(entity).ok()?;
             owner.map(|owner| owner.owner)
         })?;
         let (pos, body, _, session) = self.players.get(player).ok()?;
         let (may_build, may_interact) = edit_rights(self.server.as_deref(), rights);
-        Some(Editor {
+        let editor = Editor {
             feet: pos.0,
             body: self.bodies.of(body),
             player: session?.player,
             may_build,
             may_interact,
-        })
+        };
+        Some((player, editor))
     }
 
     /// Every player's box.
@@ -107,6 +109,9 @@ impl Editors<'_, '_> {
 /// so the players stand where the client that asked saw its own at that tick. The editor is the
 /// link's own player ([`Sessions::player_of_link`]), never a message field; what it may do comes
 /// from the link's rights (ADR 0041; unknown rights allow nothing).
+///
+/// What a player mines, and each block it breaks, is put on it for the others to see
+/// ([`PlayerAction`], ADR 0074).
 pub(crate) fn apply_edit_requests(
     mut frame: ResMut<'_, FrameEdits>,
     mut links: Query<
@@ -123,6 +128,7 @@ pub(crate) fn apply_edit_requests(
         With<ClientOf>,
     >,
     editors: Editors<'_, '_>,
+    mut actions: Query<'_, '_, &mut PlayerAction>,
     items: Option<Res<'_, Items>>,
     chunks: LoadedChunks<'_>,
     blocks: Res<'_, Blocks>,
@@ -144,22 +150,36 @@ pub(crate) fn apply_edit_requests(
     // Every player's box, built at the frame's first edit request only.
     let mut bodies: Option<Vec<Aabb>> = None;
     for (link, mut limiter, mut held, rights, host, identity) in &mut links {
-        let mut editor = None;
+        let mut asking = None;
         while let Some(HeldEdit {
             tick: asked_at,
             request,
         }) = held.take_due(*tick)
         {
             // The same for every request of the link: looked up at its first one.
-            let editor = *editor.get_or_insert_with(|| editors.of(link, identity, rights));
+            let asking = *asking.get_or_insert_with(|| editors.of(link, identity, rights));
+            let (player, editor) = asking.unzip();
+            let mut action = player.and_then(|player| actions.get_mut(player).ok());
+            let mut show = |act: Act, broke: bool| {
+                if let Some(action) = action.as_mut() {
+                    let broken = action.broken.wrapping_add(u8::from(broke));
+                    action.set_if_neq(PlayerAction { act, broken });
+                }
+            };
             let (seq, edit) = match request {
                 HeldRequest::Edit { seq, edit } => (seq, edit),
+                HeldRequest::StopMining => {
+                    limiter.stop_mining();
+                    show(Act::Nothing, false);
+                    continue;
+                }
                 HeldRequest::Mine { block, item } => {
                     // What it says it holds, until there is an inventory to read it from.
                     let tool = item
                         .zip(items.as_deref())
                         .and_then(|(item, items)| items.get(item)?.tool.clone());
                     limiter.start_mining(&world, editor, block, tool, *tick);
+                    show(limiter.act(&blocks), false);
                     continue;
                 }
             };
@@ -185,6 +205,10 @@ pub(crate) fn apply_edit_requests(
                 limiter: &mut limiter,
             };
             let applied = frame.request(&mut ctx, &mut messages, from, seq, edit);
+            // Granted or not, a break is the end of a mining: refused, its client starts again.
+            if matches!(edit, Edit::Break { .. } | Edit::BreakPart { .. }) {
+                show(Act::Nothing, applied.is_some());
+            }
             // A break may bring a structure down with it (ADR 0045).
             if let (Some(applied), Some(rules)) = (applied, collapse_rules.as_deref_mut()) {
                 frame.collapse_from(

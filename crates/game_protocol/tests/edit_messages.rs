@@ -135,6 +135,14 @@ proptest! {
     }
 
     #[test]
+    fn stop_mining_roundtrip(tick in any::<u32>()) {
+        let msg = ClientIntent::StopMining { tick };
+        let bytes = encode(&msg);
+        prop_assert!(bytes.len() <= MAX_INTENT_SIZE);
+        prop_assert_eq!(postcard::from_bytes::<ClientIntent>(&bytes).unwrap(), msg);
+    }
+
+    #[test]
     fn chunk_ack_roundtrip(count in any::<u16>()) {
         let msg = ClientIntent::ChunkAck { count };
         let bytes = encode(&msg);
@@ -212,10 +220,10 @@ fn largest_messages_hit_the_max_size() {
 
 #[test]
 fn invalid_bytes_are_rejected() {
-    // ClientIntent variant 12 does not exist (yet; 11 is `CloseScreen`, the last): the bytes
+    // ClientIntent variant 13 does not exist (yet; 12 is `StopMining`, the last): the bytes
     // after it are read by the last one, so only the variant is refused.
-    assert!(postcard::from_bytes::<ClientIntent>(&[11, 0]).is_ok());
-    assert!(postcard::from_bytes::<ClientIntent>(&[12, 0]).is_err());
+    assert!(postcard::from_bytes::<ClientIntent>(&[12, 0]).is_ok());
+    assert!(postcard::from_bytes::<ClientIntent>(&[13, 0]).is_err());
     // SetViewDistance without its byte.
     assert!(postcard::from_bytes::<ClientIntent>(&[2]).is_err());
     // WorldToClient::ViewDistance without its byte.
@@ -408,6 +416,10 @@ fn golden_wire_format() {
                 block: BlockPos::new(0, -1, 0),
                 item: None,
             },
+        ),
+        (
+            "stop mining from tick 300",
+            ClientIntent::StopMining { tick: 300 },
         ),
     ];
     let world = [

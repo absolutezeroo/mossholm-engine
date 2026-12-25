@@ -133,6 +133,10 @@
     // edits made meanwhile are sent together.
     // Range: 0 to 60000.
     far_edit_delay_ms: 2000,
+    // Server ticks (30 per second) between two updates of where a player looks, for
+    // the players who see it; nothing is sent while it looks at the same place.
+    // Range: 1 to 30.
+    gaze_update_ticks: 3,
     // Movement input messages read per client and server frame (excess dropped).
     // Range: 1 to 16 (code ceiling).
     max_input_messages_per_frame: 16,

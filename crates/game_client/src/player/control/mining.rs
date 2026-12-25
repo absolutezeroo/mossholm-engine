@@ -1,7 +1,7 @@
 //! Holding the break button on a block that takes time (ADR 0023): since when it is mined, and
 //! when it goes. The server times the same on its own ticks from `ClientIntent::Mine`, so the
 //! client sends one each time what it mines changes, and predicts the break once the time is
-//! over.
+//! over. Letting go before is told too, for the others to see (ADR 0074).
 
 use bevy::prelude::*;
 use game_sim::{TICK_HZ, Tick};
@@ -42,6 +42,8 @@ pub struct Mining {
     progress: Option<Progress>,
     /// The starts so far, wrapping: the last one's number.
     starts: u32,
+    /// The server was told of a start, and not that it ended.
+    told: bool,
     /// The blocks gone so far, those that take no time included, wrapping.
     broken: u32,
 }
@@ -78,6 +80,7 @@ impl Mining {
             }
             _ => {
                 self.starts = self.starts.wrapping_add(1);
+                self.told = true;
                 self.progress = Some(Progress {
                     target,
                     since: now,
@@ -88,8 +91,27 @@ impl Mining {
         }
     }
 
-    pub(crate) fn stop(&mut self) {
+    /// Whether the server is to be told (`ClientIntent::StopMining`): once for the starts it was
+    /// told of. After a break too: it may never have been sent (too many unanswered), and ends the
+    /// mining of a server that got it all the same.
+    #[must_use]
+    pub(crate) fn stop(&mut self) -> bool {
         self.progress = None;
+        std::mem::take(&mut self.told)
+    }
+
+    /// `block` just started, at `now`.
+    #[cfg(test)]
+    pub(crate) fn started(block: BlockPos, now: Tick) -> Self {
+        let target = Target {
+            block,
+            cell: Cell::single(BlockId(1)),
+            part: BlockId(1),
+            item: None,
+        };
+        let mut mining = Self::default();
+        mining.hold(target, u32::from(u16::MAX), now, true);
+        mining
     }
 
     /// A block goes: one more for [`Self::broken`].
@@ -156,6 +178,20 @@ mod tests {
         assert_eq!(mining.hold(target(0), 10, Tick(111), true), Step::Start);
     }
 
+    /// What was started is ended once, whatever became of it: broken, or lost to a clock that went
+    /// back.
+    #[test]
+    fn the_server_is_told_of_an_end_for_every_start() {
+        let mut mining = Mining::default();
+        assert!(!mining.stop());
+        assert_eq!(mining.hold(target(0), 1, Tick(100), true), Step::Start);
+        assert_eq!(mining.hold(target(0), 1, Tick(101), true), Step::Break);
+        assert!(mining.stop());
+        assert_eq!(mining.hold(target(0), 10, Tick(110), true), Step::Start);
+        mining.shift(-20);
+        assert!(mining.stop() && !mining.stop());
+    }
+
     #[test]
     fn another_target_or_another_item_starts_again() {
         let mut mining = Mining::default();
@@ -173,7 +209,8 @@ mod tests {
         };
         assert_eq!(mining.hold(with_tool, 10, Tick(108), true), Step::Start);
         assert_eq!(mining.hold(with_tool, 10, Tick(117), true), Step::Wait);
-        mining.stop();
+        assert!(mining.stop());
+        assert!(!mining.stop(), "told once");
         assert_eq!(mining.hold(with_tool, 10, Tick(130), true), Step::Start);
     }
 

@@ -20,7 +20,7 @@ Each step is one change with its own gate. "Own" is the local player seen in thi
 | 6 | Limbs that bend in one piece (ADR 0043, amendment of 2026-12-25) | No notch at the elbows and knees | The owner's look at a review sheet | Chosen on a drawing, written and tested 2026-12-25; its cost on a graphics card not measured |
 | 7 | Lean, landing by the fall's speed; lying, climbing, flying | Weight; a swimmer lies down | Stairs stay calm; a teleport leaves no lean | Written and tested 2026-12-25; to be seen in the game |
 | 8 | Other players drawn between the states received | They move smoothly | | Done by the second audit (`net/players/smoothing.rs`) |
-| 9 | One protocol version: pitch, the look, the action, "stopped mining" | Others look, turn and mine | Goldens for the owner's review; `server-authority-review`; a client that never says stop | |
+| 9 | One protocol version: pitch, the look, the action, "stopped mining" | Others look, turn and mine | Goldens for the owner's review; `server-authority-review`; a client that never says stop | Written and tested 2026-12-25 (protocol 23); to be seen in the game with two players |
 | 10 | The pack format: slots, item classes, limits, conflicts, report, template, reload | A clip changed without starting the game again | One refusal test per rule; a second pack that changes one tool | |
 | 11 | Held items and holds; place, use, eat | A tool in the hand | `reviewer`; item models we may share | |
 | 12 | Springs: hair, cape, hanging items | They swing and settle | The same at 20 and 240 frames per second | |

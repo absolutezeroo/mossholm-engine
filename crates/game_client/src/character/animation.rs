@@ -3,10 +3,9 @@
 //! the clip of what the body does, faded in over the last one ([`fades`]), the arm that mines
 //! ([`swing`]), then the torso and the head turned to the look ([`stance`]) and by the body's
 //! weight ([`weight`]). Bevy loads the clips
-//! ([`clips`]) and evaluates none of them. Only this client's player mines and looks: nobody tells
-//! of the others.
-//! Another player is drawn a little in the past: its clips, heading, body and fluid are those
-//! of the state drawn (`net::players::smoothing`), not of the last one received.
+//! ([`clips`]) and evaluates none of them.
+//! Another player is drawn a little in the past: its clips, heading, body, fluid, look and what it
+//! mines are those of the state drawn (`net::players::smoothing`), not of the last one received.
 //! In a fluid (`game_sim::fluid_contact`, read from the fluids this client holds) a body off the
 //! ground swims, or treads when it goes nowhere.
 //! The gaits go on with the distance travelled, never with time, so that a foot on the ground
@@ -589,6 +588,17 @@ impl LocalMining<'_, '_> {
     }
 }
 
+/// What `other` mines, and whether a block it mined went, as [`LocalMining::read`].
+fn others_mining(other: &OtherPlayer) -> (Option<Mined>, bool) {
+    let second = TICK_HZ as f32;
+    let mined = other.mining().map(|mining| Mined {
+        start: mining.start,
+        elapsed: mining.elapsed as f32 / second,
+        needed: f32::from(mining.needed) / second,
+    });
+    (mined, other.broke())
+}
+
 #[expect(
     clippy::too_many_arguments,
     reason = "a Bevy system: each parameter is a resource it uses"
@@ -670,7 +680,13 @@ pub(crate) fn animate(
         let bearing = Bearing {
             heading: (motion.speed > settings.face_min_speed)
                 .then(|| facing_yaw(vel.0.x as f32, vel.0.z as f32)),
-            look: own_look.filter(|_| local),
+            look: match other {
+                Some(other) => other.gaze().map(|look| Look {
+                    yaw: look.yaw,
+                    pitch: look.pitch,
+                }),
+                None => own_look.filter(|_| local),
+            },
             upright: animator.upright(),
         };
         animator
@@ -683,7 +699,11 @@ pub(crate) fn animate(
             .weight
             .advance(time.delta_secs(), velocity, state.on_ground);
 
-        let mining = if local { mining } else { (None, false) };
+        let mining = match other {
+            Some(other) => others_mining(other),
+            None if local => mining,
+            None => (None, false),
+        };
         animator.advance(time.delta_secs(), motion, mining, clips, &settings);
         animator.build(clips);
         animator.write(clips, &mut bones);

@@ -368,12 +368,17 @@ impl Game {
     /// Client `i` tells the server it starts mining `block` with `item`, as holding the button
     /// does.
     pub(super) fn mine(&mut self, i: usize, block: BlockPos, item: Option<ItemTypeId>) {
+        self.tell(i, |tick| ClientIntent::Mine { tick, block, item });
+    }
+
+    /// Client `i` tells the server what `intent` says, at its own tick.
+    pub(super) fn tell(&mut self, i: usize, intent: impl FnOnce(u32) -> ClientIntent) {
         let (app, entity) = &mut self.clients[i];
         let tick = app.world().resource::<Tick>().0;
         app.world_mut()
             .get_mut::<MessageSender<ClientIntent>>(*entity)
             .unwrap()
-            .send::<IntentChannel>(ClientIntent::Mine { tick, block, item });
+            .send::<IntentChannel>(intent(tick));
     }
 
     /// Server: the connected link of netcode client `client_id` (client `i` is `i + 1`).
