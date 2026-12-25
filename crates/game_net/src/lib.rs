@@ -12,14 +12,17 @@
 //! [`game_sim::Tick`], so `game_sim`'s own [`LocalTickPlugin`] must be disabled.
 
 mod connection;
+mod faults;
 mod input;
 mod protocol;
+mod replication;
 mod tick;
 mod unconfirmed;
 
 pub use connection::{
     DEFAULT_SERVER_PORT, DEV_PRIVATE_KEY, LIGHTYEAR_LOG_FILTER, calibrate_transport_clock,
 };
+pub use faults::LinkFaults;
 pub use input::{
     InputLimits, LocalInputMarker, MAX_INPUT_MESSAGES_PER_FRAME, MAX_INPUT_TICKS_PER_MESSAGE,
     MoveAction, MoveActionState, MoveInputSequence, RejectedInputs, WriteMoveInput, held_input,
@@ -29,7 +32,7 @@ pub use protocol::{
     FAR_CHANNEL_PRIORITY, FarChannel, IntentChannel, PRE_GAME_RESEND_MIN_DELAY, PROTOCOL_ID,
     PlayerAppearance, PreGameChannel, WORLD_CHANNEL_PRIORITY, WorldChannel, protocol_id,
 };
-pub use unconfirmed::{MAX_UNCONFIRMED_SPAN, UnconfirmedBytes};
+pub use unconfirmed::{MAX_UNCONFIRMED_SPAN, MAX_UNCONFIRMED_UPDATES, UnconfirmedBytes};
 
 use bevy::prelude::*;
 use bevy::state::app::StatesPlugin;
@@ -62,8 +65,8 @@ impl Plugin for NetClientPlugin {
 
 /// Server side: lightyear's server plugins at [`TICK_DURATION`], the shared protocol, the tick
 /// and input bridges, the input-target authorization (a client only drives the entities
-/// it controls, see [`replicated_player`]), and the count of what each link has not confirmed
-/// ([`UnconfirmedBytes`]).
+/// it controls, see [`replicated_player`]), the count of what each link has not confirmed
+/// ([`UnconfirmedBytes`]), and the count of what no honest client sends ([`LinkFaults`]).
 pub struct NetServerPlugin;
 
 impl Plugin for NetServerPlugin {
@@ -72,12 +75,33 @@ impl Plugin for NetServerPlugin {
         app.add_plugins(ServerPlugins {
             tick_duration: TICK_DURATION,
         })
-        .add_plugins((protocol::ProtocolPlugin, unconfirmed::plugin));
+        .add_plugins((
+            protocol::ProtocolPlugin,
+            add_replication_channels,
+            unconfirmed::plugin,
+            faults::plugin,
+        ));
     }
 
     fn finish(&self, app: &mut App) {
         check_tick_owner(app);
     }
+}
+
+/// The channels lightyear replicates on, which its server plugins registered.
+#[expect(
+    clippy::panic,
+    reason = "app wiring error caught at startup, never reachable from network input"
+)]
+fn add_replication_channels(app: &mut App) {
+    let channels = app
+        .world()
+        .get_resource()
+        .and_then(replication::ReplicationChannels::find);
+    let Some(channels) = channels else {
+        panic!("lightyear registers no replication channel of the names game_net knows");
+    };
+    app.insert_resource(channels);
 }
 
 /// lightyear 0.31.0 registers states (`init_state`): `DefaultPlugins` has `StatesPlugin`,

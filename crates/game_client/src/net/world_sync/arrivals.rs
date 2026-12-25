@@ -50,6 +50,9 @@ pub(super) struct Arrivals<'a> {
     /// A block id outside the installed registry, in a chunk or a block change: invalid server
     /// data (ADR 0012, decision D11), which ends the connection.
     pub(super) unknown_block: Option<BlockId>,
+    /// One more chunk than an honest server leaves with the client (audit SERVEUR-03), which ends
+    /// the connection.
+    pub(super) too_much: bool,
 }
 
 /// The layer of a chunk many changes write ([`Arrivals::cells_changed`]).
@@ -63,8 +66,9 @@ impl Arrivals<'_> {
     /// A chunk from the server (already counted for its ack): if valid, it cancels a pending
     /// unload of it, replaces the client's copy and the predictions in it and is queued for
     /// meshing with its neighbours; a block id outside the registry ends the connection
-    /// ([`Self::unknown_block`]); any other invalid one is logged and dropped (the area stays
-    /// as it was: an unload pending for it still happens).
+    /// ([`Self::unknown_block`]), and so does one more chunk than `most` ([`Self::too_much`]);
+    /// any other invalid one is logged and dropped (the area stays as it was: an unload pending
+    /// for it still happens).
     pub(super) fn chunk_data(
         &mut self,
         pos: ChunkPos,
@@ -72,11 +76,18 @@ impl Arrivals<'_> {
         payload: &ChunkPayload,
         layers: [Option<&ChunkPayload>; 2],
         sky: SkyMask,
+        most: usize,
     ) {
         match decode_cells(pos, payload, layers, self.registry) {
             Ok(chunk) => {
                 // Newer than any unload of it received before (ordered channel).
                 self.unloads.remove(&pos);
+                // The chunks held once this one is, those the server unloaded left out.
+                let new = usize::from(self.revisions.get(pos).is_none());
+                if self.revisions.held.len() - self.unloads.len() + new > most {
+                    self.too_much = true;
+                    return;
+                }
                 // Stored, and its light computed on the light thread: the chunk is queued
                 // for meshing once that light is published (`LightWorker::exchange`). The
                 // same blocks again only change the sky (a roof built or broken far above).
@@ -88,7 +99,7 @@ impl Arrivals<'_> {
                     chunk.fluids,
                     sky.columns(),
                 );
-                self.revisions.held.insert(pos, revision);
+                self.revisions.hold(pos, revision, &self.world);
                 self.revisions.stale.remove(&pos);
                 self.predicted.chunk_replaced(pos);
                 if let Some(trace) = self.trace.as_mut() {
@@ -115,7 +126,7 @@ impl Arrivals<'_> {
     /// Whether a change bringing `chunk` to `revision` is to be applied: the chunk is held and
     /// the revision newer than the held one (a gap is applied, the chunk marked stale).
     fn is_news(&mut self, chunk: ChunkPos, revision: ChunkRevision) -> bool {
-        let Some(&held) = self.revisions.held.get(&chunk) else {
+        let Some(held) = self.revisions.get(chunk) else {
             // Never sent by a correct server: it only sends changes of held chunks.
             debug!(?chunk, "change in a chunk the client does not hold");
             self.dropped += 1;
@@ -150,12 +161,13 @@ impl Arrivals<'_> {
     /// `pos` holds `contents` on the server, at `revision` of its chunk: shown unless a
     /// predicted edit covers the cell.
     fn apply_change(&mut self, pos: BlockPos, contents: Contents, revision: ChunkRevision) {
-        self.revisions.held.insert(pos.chunk(), revision);
         if self.predicted.server_changed(pos, contents) {
             self.write(pos, contents);
             self.remesh_later
                 .join(pos.chunks_to_remesh(), self.most_together);
         }
+        // After the write: a chunk of one block takes memory with its second.
+        self.revisions.hold(pos.chunk(), revision, &self.world);
         self.changed += 1;
     }
 

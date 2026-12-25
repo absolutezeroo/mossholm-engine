@@ -14,10 +14,34 @@ use crate::appearance::AppearanceRequest;
 use crate::commands::{CommandLimiter, FrameCommands, MAX_COMMANDS_PER_FRAME};
 use crate::edit::{EditLimiter, EditLimits, HeldEdit, HeldEdits, MAX_EDIT_REQUESTS_PER_FRAME};
 use crate::far::TileStream;
-use crate::session::{Joining, LinkIdentity, LinkPhase, Sessions};
+use crate::session::{Joining, LinkIdentity, LinkPhase, PreGameViolations, Sessions};
 use crate::streaming::ChunkStream;
 
+/// Default of `max_intents_per_frame` in `server.ron`: far more than an honest client sends in a
+/// frame (an ack of the chunks, one of the tiles, a few requests), what waited during a hung frame
+/// included.
+pub const DEFAULT_MAX_INTENTS_PER_FRAME: usize = 1024;
+/// Range of `max_intents_per_frame`.
+pub const MAX_INTENTS_PER_FRAME_RANGE: std::ops::RangeInclusive<usize> = 512..=65_536;
+
+/// How many intents are read (`ServerConfig::intent_limits`).
+#[derive(Resource, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct IntentLimits {
+    /// Intents of every kind read per link and frame; the rest is dropped and the frame counts
+    /// as a violation (`max_intents_per_frame`).
+    pub max_per_frame: usize,
+}
+
+impl Default for IntentLimits {
+    fn default() -> Self {
+        Self {
+            max_per_frame: DEFAULT_MAX_INTENTS_PER_FRAME,
+        }
+    }
+}
+
 pub(crate) fn plugin(app: &mut App) {
+    app.init_resource::<IntentLimits>();
     // Off while stopping: the world being saved stops changing.
     app.add_systems(
         Update,
@@ -45,6 +69,8 @@ pub(crate) fn plugin(app: &mut App) {
 /// The edit requests and command lines of a link cut off ([`ChunkStream::cut_off`]) are read,
 /// dropped and counted on their limiters: each is owed an answer, which lightyear would hold for
 /// a client that confirms nothing.
+///
+/// At most `max_intents_per_frame` intents are read ([`drop_excess`]).
 pub(crate) fn read_intents(
     mut links: Query<
         '_,
@@ -55,6 +81,7 @@ pub(crate) fn read_intents(
             &mut EditLimiter,
             &mut HeldEdits,
             Option<&LinkIdentity>,
+            Option<&mut PreGameViolations>,
         ),
         With<ClientOf>,
     >,
@@ -68,13 +95,14 @@ pub(crate) fn read_intents(
     mut looks: Query<'_, '_, &mut AppearanceRequest>,
     sessions: Res<'_, Sessions>,
     limits: Res<'_, EditLimits>,
+    intent_limits: Res<'_, IntentLimits>,
     mut frame_commands: ResMut<'_, FrameCommands>,
     mut command_limiters: Query<'_, '_, &mut CommandLimiter>,
 ) {
     let max_requests = limits
         .max_requests_per_frame
         .min(MAX_EDIT_REQUESTS_PER_FRAME);
-    for (link, mut receiver, mut limiter, mut held, identity) in &mut links {
+    for (link, mut receiver, mut limiter, mut held, identity, violations) in &mut links {
         if !receiver.has_messages() {
             continue;
         }
@@ -89,7 +117,8 @@ pub(crate) fn read_intents(
         }
         let (mut requests, mut acks, mut tile_acks, mut command_lines) =
             (0_usize, 0_usize, 0_usize, 0_usize);
-        for message in receiver.receive() {
+        let mut messages = receiver.receive();
+        for message in messages.by_ref().take(intent_limits.max_per_frame) {
             match message {
                 ClientIntent::EditRequest { .. } if cut_off || requests >= max_requests => {
                     limiter.dropped = limiter.dropped.saturating_add(1);
@@ -184,7 +213,25 @@ pub(crate) fn read_intents(
                 }
             }
         }
+        drop_excess(link, messages, violations);
     }
+}
+
+/// Drops what a link sent past `max_intents_per_frame`: its frame counts as one violation, which
+/// refuses the link at `pre_game_violation_limit`. `debug` only: a client could drive a `warn`.
+fn drop_excess(
+    link: Entity,
+    rest: impl Iterator<Item = ClientIntent>,
+    violations: Option<Mut<'_, PreGameViolations>>,
+) {
+    let excess = rest.count();
+    if excess == 0 {
+        return;
+    }
+    if let Some(mut violations) = violations {
+        violations.add(1);
+    }
+    debug!(?link, excess, "intents past the frame's limit dropped");
 }
 
 /// The intents of a connected link without a player: a view distance request of a link
@@ -194,7 +241,7 @@ pub(crate) fn read_intents(
 /// player kept the default radius); anything else is dropped, counted at
 /// `debug` only (no chunk is in flight and nothing can be edited yet). Left unread, lightyear
 /// would drop them itself with a `warn` per frame: a log flood a client could drive (review of
-/// S4c-5c). Constant work per message.
+/// S4c-5c). Constant work per message, as many as `max_intents_per_frame`.
 pub(crate) fn read_intents_without_player(
     mut links: Query<
         '_,
@@ -205,16 +252,19 @@ pub(crate) fn read_intents_without_player(
             Option<&mut Joining>,
             Option<&mut LinkPhase>,
             Option<&mut TileStream>,
+            Option<&mut PreGameViolations>,
         ),
         (With<ClientOf>, Without<EditLimiter>),
     >,
+    limits: Res<'_, IntentLimits>,
 ) {
-    for (link, mut receiver, mut joining, mut phase, mut tiles) in &mut links {
+    for (link, mut receiver, mut joining, mut phase, mut tiles, violations) in &mut links {
         if !receiver.has_messages() {
             continue;
         }
         let mut dropped = 0_usize;
-        for message in receiver.receive() {
+        let mut messages = receiver.receive();
+        for message in messages.by_ref().take(limits.max_per_frame) {
             match message {
                 ClientIntent::SetViewDistance { chunks } => {
                     if let Some(joining) = joining.as_mut() {
@@ -241,6 +291,7 @@ pub(crate) fn read_intents_without_player(
                 | ClientIntent::TileAck { .. } => dropped += 1,
             }
         }
+        drop_excess(link, messages, violations);
         if dropped > 0 {
             debug!(?link, dropped, "intents of a link without a player dropped");
         }

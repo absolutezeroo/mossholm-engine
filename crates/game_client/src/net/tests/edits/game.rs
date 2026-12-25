@@ -283,6 +283,25 @@ impl Game {
         self.update_clients(&mut []);
     }
 
+    /// One step during which the clients draw `frames` frames, evenly spaced, and the server
+    /// updates once, at the last; `after` runs after each frame.
+    pub(in crate::net::tests) fn step_in_frames(
+        &mut self,
+        frames: u32,
+        mut after: impl FnMut(&mut Self),
+    ) {
+        let start = self.now;
+        for frame in 1..=frames {
+            self.now = start + TICK_DURATION * frame / frames;
+            if frame == frames {
+                self.update_all(&mut []);
+            } else {
+                self.update_clients(&mut []);
+            }
+            after(self);
+        }
+    }
+
     /// Every app reads the one instant `self.now`: the clients first, then `extra`, then the
     /// server.
     fn update_all(&mut self, extra: &mut [&mut App]) {

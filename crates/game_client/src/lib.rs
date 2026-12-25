@@ -1,5 +1,6 @@
 //! Bevy game client: voxel rendering (ADR 0044's plain shading), input, local player prediction;
-//! the other players at their last replicated position. The client never decides the world state.
+//! the other players drawn a little in the past, between the states received. The client never
+//! decides the world state.
 //!
 //! The binary `game_client` (standalone network client) and the `game` binary (client plus
 //! integrated server, ADR 0018) both assemble the app from here.
@@ -77,6 +78,8 @@ pub use terrain::textures::BlockTextures;
 /// Why the renderer failed, for the binary that ran the app.
 pub use video::failure::RenderFailure;
 
+/// What the player reads on the title, the loading screen and the window.
+const GAME_TITLE: &str = "Mossholm";
 const SKY: Color = Color::srgb(0.55, 0.78, 0.95);
 
 /// The client minus the platform: network, prediction, chunk storage and meshing. No window,

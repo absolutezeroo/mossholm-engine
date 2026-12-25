@@ -20,7 +20,9 @@ cargo nextest run -p game_client --features debug_remote --locked
 ## Authority and prediction
 
 - The client predicts only the local player, with the `game_sim` code; the other players
-  are drawn at their last replicated position (not interpolated yet). Never "fix" a divergence by modifying the received server state: find the source
+  are drawn a little in the past between the states received (`net/players/smoothing.rs`): their
+  `SimPos` is what the server sent and is never written; what is drawn of them (heading, clips,
+  a name) reads `OtherPlayer::drawn` or the `Transform`. Never "fix" a divergence by modifying the received server state: find the source
   of non-determinism (skill `netcode-prediction`). The world comes from the server (the client
   generates none of it); flying and the view distance are the server's to grant.
 - Input goes into `MoveActionState` (set `WriteMoveInput`, outside rollback), never directly into

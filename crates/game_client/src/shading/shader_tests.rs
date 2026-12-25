@@ -31,6 +31,7 @@ use crate::terrain::chunks::{ChunkMaterial, CutoutMaterial, TranslucentMaterial}
 use crate::terrain::far::FarMaterial;
 use crate::terrain::vertex::{TERRAIN_VERTEX, TerrainVertex};
 use crate::test_app::{noop_renderer, whole_client};
+use crate::video::{AntiAliasing, VideoSettings};
 
 /// The top face of a block, in the terrain's packed layout.
 fn terrain_face() -> Mesh {
@@ -114,7 +115,9 @@ struct Pipelines {
     errors: Vec<String>,
 }
 
-fn pipelines(app: &App) -> Pipelines {
+/// `anti_aliasing` off, a pipeline drawing with several samples a pixel is not counted as ready:
+/// it is the one of before the setting changed.
+fn pipelines(app: &App, anti_aliasing: AntiAliasing) -> Pipelines {
     let mut found = Pipelines::default();
     let cache = app.sub_app(RenderApp).world().resource::<PipelineCache>();
     for pipeline in cache.pipelines() {
@@ -130,7 +133,11 @@ fn pipelines(app: &App) -> Pipelines {
             }
             PipelineDescriptor::MeshPipelineDescriptor(_) => [None, None],
         };
+        let of_before = anti_aliasing == AntiAliasing::Off
+            && matches!(&pipeline.descriptor, PipelineDescriptor::RenderPipelineDescriptor(render)
+                if render.multisample.count != 1);
         match &pipeline.state {
+            CachedPipelineState::Ok(_) if of_before => {}
             CachedPipelineState::Ok(_) => found.ready.extend(used.into_iter().flatten()),
             // Bevy tries again: a shader or one of its imports still loads.
             state @ (CachedPipelineState::Err(
@@ -178,7 +185,7 @@ fn entry_shaders(folder: &Path, root: &Path, found: &mut BTreeSet<String>) {
 }
 
 /// Runs the client on a device offering `features` within `limits` until every shader of ours has
-/// a pipeline.
+/// a pipeline, with anti-aliasing then without: the setting changes in the running game.
 fn every_shader_compiles(features: WgpuFeatures, limits: WgpuLimits) {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut expected = BTreeSet::new();
@@ -194,11 +201,19 @@ fn every_shader_compiles(features: WgpuFeatures, limits: WgpuLimits) {
     }));
     app.update();
     draw_everything(&mut app);
+    for anti_aliasing in [AntiAliasing::Samples4, AntiAliasing::Off] {
+        let mut video = app.world_mut().resource_mut::<VideoSettings>();
+        video.anti_aliasing = anti_aliasing;
+        wait_for_pipelines(&mut app, anti_aliasing, &expected);
+    }
+}
+
+fn wait_for_pipelines(app: &mut App, anti_aliasing: AntiAliasing, expected: &BTreeSet<Used>) {
     // The shaders and the player's model load on other threads.
     let limit = Instant::now() + Duration::from_secs(60);
     loop {
         app.update();
-        let found = pipelines(&app);
+        let found = pipelines(app, anti_aliasing);
         assert!(found.errors.is_empty(), "{:#?}", found.errors);
         if found.waiting.is_empty() && expected.is_subset(&found.ready) {
             return;
@@ -206,8 +221,8 @@ fn every_shader_compiles(features: WgpuFeatures, limits: WgpuLimits) {
         let missing: Vec<&Used> = expected.difference(&found.ready).collect();
         assert!(
             Instant::now() < limit,
-            "no pipeline for {missing:?} (path, far view): a new shader needs something drawn with \
-             it in `draw_everything`. Still waiting: {:#?}",
+            "no pipeline for {missing:?} (path, far view), anti-aliasing {anti_aliasing:?}: a new \
+             shader needs something drawn with it in `draw_everything`. Still waiting: {:#?}",
             found.waiting
         );
         std::thread::sleep(Duration::from_millis(5));

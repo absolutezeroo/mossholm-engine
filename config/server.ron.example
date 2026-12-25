@@ -170,6 +170,10 @@
     // Edit requests read per client and server frame (excess dropped).
     // Range: 1 to 8 (code ceiling).
     max_edit_requests_per_frame: 8,
+    // Requests of every kind read per client and server frame (excess dropped); a
+    // client that goes past it again and again is refused.
+    // Range: 512 to 65536.
+    max_intents_per_frame: 1024,
     // Chunk columns the world generator keeps in memory, for the chunks and as many
     // again for the far view (about 80 KiB each).
     // Range: 16 to 65536.
@@ -362,6 +366,13 @@
     // At most one slow-tick warning per this many milliseconds (the next one says
     // how many were not logged). 0 logs every slow tick. Range: 0 to 3600000.
     slow_tick_log_interval_ms: 10000,
+    // A part of the server that fails at every tick (a bug) for this many ticks in a
+    // row (30 per second) stops the server: it saves the world, then ends with an
+    // error code. 0 never stops it. Range: 0 to 108000.
+    failed_system_stop_ticks: 90,
+    // At most one error line per this many milliseconds for each part that fails (the
+    // next one says how many were not logged). 0 logs every failure. Range: 0 to 3600000.
+    failed_system_log_interval_ms: 10000,
     // A JSON Lines file the dedicated server appends its metrics to (tick times by
     // phase as histograms, counters), one row per metrics_interval_ms, for load tests
     // and monitoring. Relative to the working directory. Empty: no file.
@@ -372,11 +383,12 @@
     // Milliseconds a connected client may take to check the server's content and
     // answer that it is ready; past it the client is refused. Range: 1000 to 300000.
     pre_game_timeout_ms: 30000,
-    // A client is refused at its Nth out-of-turn handshake message (an honest
-    // client sends none; 4 tolerates 3). Range: 1 to 64.
+    // A client is refused at its Nth violation: a handshake message out of turn, a
+    // message no client sends or that cannot be read, a second or a frame past its
+    // limits (an honest client has none; 4 tolerates 3). Range: 1 to 64.
     pre_game_violation_limit: 4,
     // Single player only: how many guests the world can take besides its host once
-    //                  opened to the local network (fixed when the world starts). Range: 0 to 15.
+    // opened to the local network (fixed when the world starts). Range: 0 to 15.
     max_lan_guests: 4,
     // Single player only: the UDP port the world opens to the local network on; 0
     // lets the system pick a free one. Range: 0 to 65535.
@@ -393,6 +405,13 @@
     // Packets per second a UDP connection may send while it authenticates; the rest
     // is dropped. Range: 2 to 1000.
     pending_link_packets_per_second: 10,
+    // Packets per second a connected client may send over UDP; the rest is dropped,
+    // and a client that goes past it again and again is refused. A client sends
+    // about one per frame it draws. Range: 500 to 100000.
+    link_packets_per_second: 4000,
+    // Bytes per second a connected client may send over UDP, on the same terms.
+    // Range: 65536 to 67108864.
+    link_bytes_per_second: 524288,
     // Single player only: seconds a guest's invitation (connect token) stays valid
     // once handed out (a token can be replayed meanwhile). Range: 5 to 300.
     lan_token_lifetime_secs: 30,
@@ -416,6 +435,10 @@
     // database (and for its earlier saves to be confirmed). Past it the login is
     // refused, never turned into a new player at the spawn point. Range: 100 to 120000.
     player_load_timeout_ms: 10000,
+    // New players the world takes per hour, all together: each is kept in its
+    // database for good. Past it a login that would create one is refused; the
+    // players the world knows always come back. Range: 1 to 1000000.
+    max_new_players_per_hour: 2000,
     // Blocks a returning player may be lifted when blocks were placed where it was
     // saved; past it (or saved outside the world) it goes to the spawn point.
     // Range: 0 to 64.

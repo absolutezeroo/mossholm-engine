@@ -59,6 +59,7 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
         .insert_resource(config.edit_limits())
         .insert_resource(config.command_limits())
         .insert_resource(config.input_limits())
+        .insert_resource(config.intent_limits())
         .insert_resource(config.streaming_limits())
         .insert_resource(config.far_limits())
         .insert_resource(config.interest_limits())

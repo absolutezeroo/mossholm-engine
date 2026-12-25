@@ -10,9 +10,9 @@ use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 
 use super::limits::StreamingLimits;
 use super::{BELOW_STEP, ChunkStream};
-use crate::streaming::Interest;
 use crate::streaming::interest::MAX_BELOW;
 use crate::streaming::order::{Order, ViewTables};
+use crate::streaming::{ChunkHolders, Interest};
 use crate::world::{ChunkGeneration, ChunkMessages, CurrentBytes, ServerSky, StaleChunks};
 
 /// The view-aware send orders shared by every link ([`ViewTables`]: builds per tick and
@@ -23,6 +23,7 @@ pub struct SendOrders(pub ViewTables);
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<StreamingLimits>()
         .init_resource::<SendOrders>()
+        .add_plugins(crate::streaming::holders::plugin)
         .add_systems(Startup, warm_send_orders)
         .add_systems(
             Update,
@@ -80,8 +81,7 @@ pub(super) fn reachable_below(max: i32) -> impl Iterator<Item = i32> {
 /// unless the player changed chunk), sends `ChunkUnload` for what left the retained
 /// cylinder, then sends the `ChunkData` its byte budget, its window and what it has not
 /// confirmed allow, first in its order (nearest, favouring the heading), up to the first chunk
-/// not generated yet. A link cut off ([`ChunkStream::cut_off`]) still follows its player, and
-/// is sent nothing. After the intent reader (stage `Intents`), so this frame's acks are counted first, and after
+/// not generated yet. A link cut off ([`ChunkStream::cut_off`]) is sent nothing. After the intent reader (stage `Intents`), so this frame's acks are counted first, and after
 /// `collect_generated`, so chunks generated this frame go out at once. A link without a player yet streams nothing. One
 /// server frame is one tick (`add_server_plugins`).
 pub(crate) fn stream_chunks(
@@ -103,18 +103,23 @@ pub(crate) fn stream_chunks(
     generation: Res<'_, ChunkGeneration>,
     mut orders: ResMut<'_, SendOrders>,
     sky: Option<Res<'_, ServerSky>>,
+    mut holders: ResMut<'_, ChunkHolders>,
 ) {
     orders.begin_tick();
     for (link, mut stream, _, unconfirmed) in &mut links {
-        if stream.follow_unconfirmed(unconfirmed.total(), unconfirmed.span()) {
+        let cut_off = stream.follow_unconfirmed(unconfirmed.total(), unconfirmed.span())
+            || stream.follow_updates(unconfirmed.updates());
+        if cut_off {
             // Once per link. Not a disconnection: lightyear 0.31.0 does not reliably
             // disconnect a single client (#1812, barrier X1).
             warn!(
                 ?link,
                 unconfirmed = unconfirmed.total(),
                 messages = unconfirmed.span(),
-                "a client confirms nothing it is sent: its world is no longer sent"
+                updates = unconfirmed.updates(),
+                "a client does not confirm what it is sent: it is sent nothing more"
             );
+            holders.release(stream.chunks.held());
         }
         let Some(change) = stream.apply_view_request() else {
             continue;
@@ -131,6 +136,7 @@ pub(crate) fn stream_chunks(
             superseded = stream.superseded_view_requests,
             "view distance applied"
         );
+        holders.release(change.unload.iter().copied());
         stream.leave(change.unload);
     }
     for (pos, owner, input) in &players {
@@ -169,6 +175,7 @@ pub(crate) fn stream_chunks(
                 "player changed chunk or the cylinder followed the ground"
             );
         }
+        holders.release(unload.iter().copied());
         stream.leave(unload);
     }
     // The changed chunks the links need are encoded here, once for all of them.
@@ -186,6 +193,9 @@ pub(crate) fn stream_chunks(
         }
         let sent = next.len();
         for message in next {
+            if let WorldToClient::ChunkData { pos, .. } = &message {
+                holders.hold(*pos);
+            }
             sender.send::<WorldChannel>(message);
         }
         debug!(

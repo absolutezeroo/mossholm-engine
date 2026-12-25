@@ -117,6 +117,11 @@ impl ChunkEntities {
         self.columns.keys().copied()
     }
 
+    /// How many columns there are in [`Self::columns`].
+    pub fn column_count(&self) -> usize {
+        self.columns.len()
+    }
+
     /// Whether chunk column `(x, z)` holds a chunk mesh entity.
     #[cfg(test)]
     pub fn has_column(&self, x: i32, z: i32) -> bool {

@@ -28,7 +28,8 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
   packet (a DoS vector), never a panic.
 - Nothing a client sends may cause unbounded work: per-link queues bounded, per-frame read caps
   (`MAX_*_PER_FRAME`), and quotas keyed on the `PlayerId`, never the connection (reconnecting
-  frees nothing).
+  frees nothing). Past a limit no honest client reaches, add to the link's `PreGameViolations`:
+  `run_pre_game` refuses it at the limit. Never make our own system fail on what a client sent.
 - The client never names a chunk: the server pushes what the interest cylinder around the
   **validated** position holds. `ChunkAck` and `SetViewDistance` are only recorded by the intent
   reader, bounded and rate-limited; the per-link byte budget and the bytes the client's packets
@@ -64,6 +65,8 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
   budgeted queue; bookkeeping sweeps (unload, checkpoint scheduling) stay bounded per tick.
 - `MAX_PLAYERS` stays 16 until a load test measures more (ADR 0030); the `load_test` feature is
   never turned on by a shipped build (`cargo xtask deps-check`).
+- Whether some client holds a chunk is `streaming::ChunkHolders`, and a link's player
+  `session::LinkControls` or `Sessions::player_of_link`: never a walk over the players.
 - A chunk is encoded once per revision at most and its bytes shared by every client. A change
   never encodes: it marks the chunk stale (`world::StaleChunks`), and who needs the bytes (a
   stream, a checkpoint) reads them through `world::CurrentBytes`, never from `ChunkMessages`

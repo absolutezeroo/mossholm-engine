@@ -185,8 +185,8 @@ impl fmt::Display for Mismatch {
             ),
             Self::Algorithm { found } => write!(
                 f,
-                "world generator algorithm: the world's is version {found}, this build generates \
-                 {SUPPORTED_GENERATOR_VERSIONS:?} only (open it with the build that created it)"
+                "world generator: this world was made by its version {found}, this build has \
+                 {SUPPORTED_GENERATOR_VERSIONS:?} only (open it with the build that made it)"
             ),
             Self::SnapshotHash { stored, computed } => write!(
                 f,
@@ -396,6 +396,16 @@ impl WorldMeta {
         }
     }
 
+    /// Why this build cannot generate the rest of this world, if it cannot: another version of
+    /// the generator made it. The world list asks it too, before a world is opened.
+    pub(crate) fn algorithm_mismatch(&self) -> Option<Mismatch> {
+        (!SUPPORTED_GENERATOR_VERSIONS.contains(&self.worldgen_algorithm)).then_some(
+            Mismatch::Algorithm {
+                found: self.worldgen_algorithm,
+            },
+        )
+    }
+
     /// Checks this world against what the configuration asks for and what this build can do,
     /// listing every mismatch. `Ok` gives the settings to generate with: the snapshot, parsed
     /// and validated against `registry`.
@@ -430,11 +440,7 @@ impl WorldMeta {
                 computed,
             });
         }
-        if !SUPPORTED_GENERATOR_VERSIONS.contains(&self.worldgen_algorithm) {
-            mismatches.push(Mismatch::Algorithm {
-                found: self.worldgen_algorithm,
-            });
-        }
+        mismatches.extend(self.algorithm_mismatch());
         if seed.origin != ConfigOrigin::Default && seed.value != self.seed {
             mismatches.push(Mismatch::Seed {
                 world: self.seed,

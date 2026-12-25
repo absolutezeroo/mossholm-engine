@@ -48,6 +48,7 @@ pub use config::{
 };
 /// The server's decisions on edits, for the `game` binary's block inspector (audit D12 O02-c).
 pub use edit::{EditDecision, ObservedEdit, publish_edit_decisions};
+pub use intents::IntentLimits;
 pub use metrics::{
     MetricsFile, MetricsFileError, Percentiles, ServerMetrics, SlowTickSettings, TickHistograms,
     TickPhase, TickTimes, TickWork, publish_metrics, start_metrics_file,

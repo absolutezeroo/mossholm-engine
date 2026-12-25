@@ -21,6 +21,7 @@ use crate::debug::free_camera::FreeCameraSettings;
 use crate::debug::remote_settings::RemoteSettings;
 use crate::input::{KeyBindings, KeyNames};
 use crate::net::connection::ConnectionSettings;
+use crate::net::players::smoothing::OtherPlayersSettings;
 use crate::player::camera::OrbitCameraSettings;
 use crate::player::control::FlyControls;
 use crate::shading::fog::FogSettings;
@@ -30,7 +31,7 @@ use crate::terrain::meshing::{MAX_VIEW_BONUS, MeshingSettings};
 use crate::video::placement::{WindowPlace, WindowSettings};
 use crate::video::renderer::Renderer;
 use crate::video::screens::ScreenSize;
-use crate::video::{DisplayMode, FrameCap, VideoSettings};
+use crate::video::{AntiAliasing, DisplayMode, FrameCap, VideoSettings};
 use game_protocol::FAR_VIEW_MAX;
 
 section! {
@@ -165,6 +166,12 @@ section! {
             unit: "MiB",
             scale: Scale::Exponential,
         },
+        /// Memory the chunks a server sent may take with their light, in MiB; a server that
+        /// goes past it is left (an honest one never comes near).
+        max_world_mib: u32 = 1_024..=65_536 => {
+            unit: "MiB",
+            scale: Scale::Exponential,
+        },
     }
 }
 
@@ -246,6 +253,25 @@ section! {
         },
         /// The longest correction eased in, in blocks; a longer one is shown as it is.
         correction_smoothing_max: f32 = 0.0..=8.0 => {
+            unit: "blocks",
+            level: Level::Advanced,
+        },
+    }
+}
+
+section! {
+    /// How the other players are drawn: a little in the past, moving between the states the
+    /// server sent.
+    "other_players": OtherPlayersLayer => OtherPlayersSettings {
+        /// How far in the past they are drawn, in ms: longer hides more lost or late updates;
+        /// 0 draws each state as it arrives, in jumps.
+        delay_ms: u64 = 0..=500 => {
+            unit: "ms",
+            level: Level::Advanced,
+        },
+        /// A move longer than this, in blocks, that the player's speed does not explain is a
+        /// teleport: shown at once.
+        jump_blocks: f32 = 0.0..=8.0 => {
             unit: "blocks",
             level: Level::Advanced,
         },
@@ -363,6 +389,13 @@ section! {
             page: Page::Video,
             level: Level::Player,
         },
+        /// Smooths the edges of blocks and characters: "4x" or "off". "off" takes less of the
+        /// graphics card, its memory too, most of all on a large screen.
+        anti_aliasing: AntiAliasing = Any => {
+            label: "Anti-aliasing",
+            page: Page::Video,
+            level: Level::Player,
+        },
         /// Blocks whose texture moves. Off, each keeps one image.
         animated_textures: bool = Any => {
             label: "Animated textures",
@@ -383,6 +416,21 @@ section! {
             page: Page::Video,
             level: Level::Player,
             apply: Apply::Restart,
+        },
+        /// Memory the game may take from the graphics card, in MiB. Past it the view distance is
+        /// lowered until you leave the world: keep it under what the card has, or the game may
+        /// have to close.
+        memory_limit_mib: u32 = 1_024..=24_576 => {
+            label: "Video memory limit",
+            unit: "MiB",
+            step: 256.0,
+            page: Page::Video,
+            level: Level::Player,
+            on_release: true,
+        },
+        /// How long you are told that the view distance was lowered for it, in seconds.
+        memory_notice_s: u32 = 1..=600 => {
+            unit: "s",
         },
     }
 }
@@ -547,6 +595,12 @@ section! {
         /// Longest wait, once in the world, for the land around you to be drawn before the
         /// loading screen goes, in ms.
         land_timeout_ms: u64 = 500..=60_000 => {
+            unit: "ms",
+            scale: Scale::Exponential,
+        },
+        /// How long the server may stay silent before the game says that it does not answer, in
+        /// ms. Under 1 s, a short cut of the network may show it.
+        silence_notice_ms: u64 = 500..=15_000 => {
             unit: "ms",
             scale: Scale::Exponential,
         },

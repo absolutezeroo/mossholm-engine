@@ -6,7 +6,7 @@ Names marked *(planned)* do not exist yet. They are the names to use when they a
 
 ## Overview
 
-A voxel survival sandbox with realistic mechanics (seasons, food, heat, crafting in steps), built for large servers: 100 players with ease, 1000 as the target (ADR 0029). The world is a grid of blocks split into 32³ chunks. It is edited by players and simulated by **an authoritative server**.
+A voxel engine and its first game, a survival sandbox meant for realistic mechanics (seasons, food, heat, crafting in steps: none is built yet), for large servers: 100 players with ease, 1000 as the target (ADR 0029). The world is a grid of blocks split into 32³ chunks. It is edited by players and simulated by **an authoritative server**.
 
 ```
                  inputs (unreliable, numbered by tick)
@@ -33,7 +33,7 @@ The cycle of a server tick (30 Hz, ADR 0002):
 6. Replicate visible changes and push chunks within the bandwidth budget.
 7. Queue persistent writes for the world database's writer thread (`try_send` on a bounded queue), never waiting; its replies are drained once per tick.
 
-On the client side, `game_sim` runs on the same ticks to **predict** the local player. When server state arrives, the client reconciles by replaying unacknowledged inputs. Other entities are shown at their last replicated position (interpolation in the past *(planned)*).
+On the client side, `game_sim` runs on the same ticks to **predict** the local player. When server state arrives, the client reconciles by replaying unacknowledged inputs. The other players are drawn a little in the past (100 ms by default), moving between the states received (`net::players::smoothing`, ADR 0003 amendment of 2026-12-25); their simulated position stays what the server sent.
 
 ### Cost model (ADR 0029)
 
@@ -153,12 +153,12 @@ Bevy library and thin network binary. Always plays through the network stack, th
 - `shading` (ADR 0044): plain Minecraft-like voxel shading. One WESL module (`lighting.wesl`, imported as `game_client::shading::lighting`) whose `shade_lit` lights the terrain and the characters from the `ShadingLook` uniform (binding 110 of every lit material, built from `ShadingSettings`): albedo × face brightness (top 1.0, north/south 0.8, east/west 0.6, bottom 0.5) × the AO curve × the voxel light (coloured block light, sky light and the held light, ADR 0042). No sun, no cast shadow, no outline, no tonemapping, no prepass: those effects left the base game on 2026-12-21 and come back as player-installed shader packs (ROADMAP row "Shader packs"); `held_light` and `fog` live here too.
 - `settings` (ADR 0020, step C5): `ClientSettings` from `client.ron` in the user config folder (`dirs`), `VOXEL_CLIENT_CONFIG`, allowlisted `VOXEL_*` overrides; read as a `ron::Value` then field by field (`read.rs`, `section!` macro per resource section, `locate.rs` for the line and column of a key), so a faulty value is reset with a warning and the file rewritten atomically with a `.bak` (`disk.rs`); `ViewDistance` resource (`view.rs`); `template()` committed as `config/client.ron.example`.
 - `input` (ADR 0049), `console` (the command console), `lan` (worlds found on the network), `video`, `schedule` (`ClientSet`, the stages every `Update` system goes in) and `stop`.
-- *(planned)*: in-game UI (inventory, chat), interpolation of remote players (today displayed at their replicated `SimPos`).
+- *(planned)*: in-game UI (inventory, chat).
 
 ### `crates/game`
 The player's binary (`cargo run -p game`): the only crate that depends on both `game_client` and `game_server`. `src/integrated.rs` and `src/integrated/`:
 - Client `App` on the main thread (built first: it sets the task pools and holds the only `LogPlugin`); it opens on the title (step M0-4). Solo's Play starts a server `App` built **inside** its own thread named `server` (`App` is not `Send`), which opens the world (lock, database), generates the spawn area, runs the dedicated server's plugins at one frame per `TICK_DURATION`, then saves and closes the world, whatever happened (ADR 0018 amendment of 2026-12-12); it is linked to the client by `CrossbeamIo` and reports `Started` or `Failed` on a one-message channel. The client connects once started; a failure returns to the title with the reason. The thread's handle is a client entity with `LeavingWork`: leaving raises its stop flag and polls `is_finished`, so the window never freezes; `main` keeps a `ServerSlot` to join a thread nothing collected. The netcode server is created LAN-ready (`max_clients` = host + `max_lan_guests`, a `LanGate` request filter that lets no guest in until LAN opens).
-- `solo.rs`: the Solo screen's adapter: `SoloRequest`s answered with `game_server::world_store` (list, create, delete: blocking file I/O on `IoTaskPool`, one at a time, a Play only when none runs) in the player's data folder (`%APPDATA%\voxel-mmo\worlds` on Windows).
+- `solo.rs`: the Solo screen's adapter: `SoloRequest`s answered with `game_server::world_store` (list, create, delete: blocking file I/O on `IoTaskPool`, one at a time, a Play only when none runs) in the player's data folder (`%APPDATA%\mossholm\worlds` on Windows).
 - Server metrics (step D4): the server app's `publish_metrics` sink converts each `ServerMetrics` into the client's `ServerMetricsSample` and publishes it into `game_client::server_metrics`' mailbox (never blocks either thread); the client shows it (F3+2, overlay, `game/status`, telemetry).
 - The client gets no registry and receives the world's (its own block ids, ADR 0009) from the integrated server with the pre-game handshake, as any network client (step N8-6).
 - Random netcode key per session (`try_generate_key`, never `DEV_PRIVATE_KEY`), kept in memory; `server_addr_check: false` (the key is this server's alone). The host hands tokens to LAN players against an access code (`game_server` `lan/tokens.rs`).

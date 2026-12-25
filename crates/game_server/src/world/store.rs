@@ -89,8 +89,8 @@ pub enum WorldStatus {
     Ready,
     /// Another game or server holds it.
     Locked,
-    /// Its `world.ron` cannot be read by this build, or its lock cannot be checked (the
-    /// reason).
+    /// Its `world.ron` cannot be read by this build, another version of the world generator
+    /// made it, or its lock cannot be checked (the reason).
     Unreadable(String),
     /// A deletion stopped before its end (a file was in use): delete it again.
     PartlyDeleted,
@@ -241,7 +241,11 @@ pub fn list(worlds_dir: &Path) -> Result<Vec<WorldEntry>, StoreError> {
                     display_name_or(&meta.name, &id).to_owned(),
                     match is_locked(&dir) {
                         Ok(true) => WorldStatus::Locked,
-                        Ok(false) => WorldStatus::Ready,
+                        // Said here, before Play is pressed: opening it would be refused.
+                        Ok(false) => match meta.algorithm_mismatch() {
+                            Some(other) => WorldStatus::Unreadable(other.to_string()),
+                            None => WorldStatus::Ready,
+                        },
                         Err(error) => WorldStatus::Unreadable(error.to_string()),
                     },
                     meta.allow_cheats,

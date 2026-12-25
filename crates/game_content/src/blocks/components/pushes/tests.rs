@@ -279,3 +279,42 @@ fn how_far_out_is_a_property_of_the_block() {
         "{error}"
     );
 }
+
+/// The furthest reaches ADR 0057 gives: `extended` counts in the states a block may have. One cell
+/// more is refused with what makes the count.
+#[test]
+fn the_states_of_a_block_bound_its_reach() {
+    let mover = |family: &str, memory: &str, reach: u8| {
+        let ram = format!(
+            "(color: (1, 1, 1), properties: {{ \"on\": bool{memory} }}, components: [\n  \
+             {family}pushes(when: {{ \"on\": true }}, reach: {reach}),\n])"
+        );
+        shipped_with(&[("ram.ron", ram.as_str())]).map(|_| ())
+    };
+    let (six, four) = (
+        "orientable(family: facing), ",
+        "orientable(family: horizontal), ",
+    );
+    let powered = ", \"powered\": bool";
+    for (family, memory, reach, refused) in [
+        (six, "", 4, "72 states (extended 6 × facing 6 × on 2)"),
+        (
+            six,
+            powered,
+            1,
+            "72 states (extended 3 × facing 6 × on 2 × powered 2)",
+        ),
+        (four, "", 7, "72 states (extended 9 × facing 4 × on 2)"),
+        (
+            four,
+            powered,
+            3,
+            "80 states (extended 5 × facing 4 × on 2 × powered 2)",
+        ),
+    ] {
+        mover(family, memory, reach).unwrap_or_else(|error| panic!("{error}"));
+        let error = mover(family, memory, reach + 1).unwrap_err().to_string();
+        assert!(error.contains(refused), "no `{refused}` in {error}");
+    }
+    mover("", powered, MAX_PUSH_REACH).unwrap_or_else(|error| panic!("{error}"));
+}

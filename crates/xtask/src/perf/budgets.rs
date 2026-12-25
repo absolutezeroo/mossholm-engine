@@ -10,7 +10,7 @@ use crate::json::Json;
 
 /// The metrics the tools of a later stage report, by tool: a `metric` source must name one.
 pub const TOOL_METRICS: &[(&str, &[&str])] = &[
-    ("fly-bench", &["frame_p99_ms", "mesh_slab_bytes"]),
+    ("fly-bench", &["frame_p99_ms", "mesh_allocator_slabs_size"]),
     ("load-test", &["tick_p99_ms"]),
 ];
 

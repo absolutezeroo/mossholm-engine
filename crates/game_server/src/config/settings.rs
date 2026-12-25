@@ -54,17 +54,20 @@ use crate::far::{
     FAR_EDIT_DELAY_MS_RANGE, FAR_MAX_BUILD_TASKS_RANGE, FAR_TILE_CACHE_RANGE,
     FAR_VIEW_RADIUS_RANGE, FAR_WINDOW_RANGE,
 };
+use crate::intents::{DEFAULT_MAX_INTENTS_PER_FRAME, MAX_INTENTS_PER_FRAME_RANGE};
 use crate::lan::{
     DEFAULT_LAN_ANNOUNCE_INTERVAL_MS, DEFAULT_LAN_CODE_ATTEMPTS_PER_MINUTE,
     DEFAULT_LAN_CODE_FAILURES_PER_MINUTE, DEFAULT_LAN_CONNECTIONS_PER_MINUTE,
     DEFAULT_LAN_LINK_TIMEOUT_MS, DEFAULT_LAN_PORT, DEFAULT_LAN_REQUEST_TIMEOUT_MS,
-    DEFAULT_LAN_TOKEN_LIFETIME_SECS, DEFAULT_MAX_PENDING_UDP_LINKS,
+    DEFAULT_LAN_TOKEN_LIFETIME_SECS, DEFAULT_LINK_BYTES_PER_SECOND,
+    DEFAULT_LINK_PACKETS_PER_SECOND, DEFAULT_MAX_PENDING_UDP_LINKS,
     DEFAULT_MAX_PENDING_UDP_LINKS_PER_ADDRESS, DEFAULT_PENDING_LINK_PACKETS_PER_SECOND,
     LAN_ANNOUNCE_INTERVAL_MS_RANGE, LAN_CODE_ATTEMPTS_PER_MINUTE_RANGE,
     LAN_CODE_FAILURES_PER_MINUTE_RANGE, LAN_CONNECTIONS_PER_MINUTE_RANGE,
     LAN_LINK_TIMEOUT_MS_RANGE, LAN_PORT_RANGE, LAN_REQUEST_TIMEOUT_MS_RANGE,
-    LAN_TOKEN_LIFETIME_SECS_RANGE, MAX_PENDING_UDP_LINKS_PER_ADDRESS_RANGE,
-    MAX_PENDING_UDP_LINKS_RANGE, PENDING_LINK_PACKETS_PER_SECOND_RANGE,
+    LAN_TOKEN_LIFETIME_SECS_RANGE, LINK_BYTES_PER_SECOND_RANGE, LINK_PACKETS_PER_SECOND_RANGE,
+    MAX_PENDING_UDP_LINKS_PER_ADDRESS_RANGE, MAX_PENDING_UDP_LINKS_RANGE,
+    PENDING_LINK_PACKETS_PER_SECOND_RANGE,
 };
 use crate::metrics::{
     DEFAULT_METRICS_INTERVAL_MS, DEFAULT_SLOW_TICK_LOG_INTERVAL_MS, DEFAULT_SLOW_TICK_MS,
@@ -77,10 +80,10 @@ use crate::player_interest::{
 };
 use crate::roles::DEFAULT_MAX_FLY_SPEED;
 use crate::session::{
-    DEFAULT_MAX_RISE_BLOCKS, DEFAULT_PLAYER_LOAD_TIMEOUT_MS, DEFAULT_PRE_GAME_TIMEOUT_MS,
-    DEFAULT_PRE_GAME_VIOLATION_LIMIT, DEFAULT_SAVE_INTERVAL_TICKS, MAX_RISE_BLOCKS_RANGE,
-    PLAYER_LOAD_TIMEOUT_MS_RANGE, PRE_GAME_TIMEOUT_MS_RANGE, PRE_GAME_VIOLATION_LIMIT_RANGE,
-    SAVE_INTERVAL_TICKS_RANGE,
+    DEFAULT_MAX_NEW_PLAYERS_PER_HOUR, DEFAULT_MAX_RISE_BLOCKS, DEFAULT_PLAYER_LOAD_TIMEOUT_MS,
+    DEFAULT_PRE_GAME_TIMEOUT_MS, DEFAULT_PRE_GAME_VIOLATION_LIMIT, DEFAULT_SAVE_INTERVAL_TICKS,
+    MAX_NEW_PLAYERS_PER_HOUR_RANGE, MAX_RISE_BLOCKS_RANGE, PLAYER_LOAD_TIMEOUT_MS_RANGE,
+    PRE_GAME_TIMEOUT_MS_RANGE, PRE_GAME_VIOLATION_LIMIT_RANGE, SAVE_INTERVAL_TICKS_RANGE,
 };
 use crate::shutdown::{
     DEFAULT_SHUTDOWN_CLOSE_RESERVE_MS, DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS,
@@ -520,6 +523,16 @@ server_settings! {
                 "Edit requests read per client and server frame (excess dropped).\n\
                  Range: 1 to {MAX_EDIT_REQUESTS_PER_FRAME} (code ceiling)."
             );
+        /// Intents read per client and server frame, of every kind (`intents`).
+        max_intents_per_frame: usize = DEFAULT_MAX_INTENTS_PER_FRAME,
+            range(MAX_INTENTS_PER_FRAME_RANGE),
+            format!(
+                "Requests of every kind read per client and server frame (excess dropped); a\n\
+                 client that goes past it again and again is refused.\n\
+                 Range: {} to {}.",
+                MAX_INTENTS_PER_FRAME_RANGE.start(),
+                MAX_INTENTS_PER_FRAME_RANGE.end()
+            );
         worldgen_column_cache: usize = DEFAULT_COLUMN_CACHE, range(COLUMN_CACHE_RANGE),
             format!(
                 "Chunk columns the world generator keeps in memory, for the chunks and as many\n\
@@ -935,9 +948,9 @@ server_settings! {
         failed_system_stop_ticks: u32 = DEFAULT_FAILED_SYSTEM_STOP_TICKS,
             range(FAILED_SYSTEM_STOP_TICKS_RANGE),
             format!(
-                "A part of the server that fails at every tick (a bug) for this many ticks in a\n\
-                 row (30 per second) stops the server: it saves the world, then ends with an\n\
-                 error code. 0 never stops it. Range: {} to {}.",
+                "A part of the server that fails (a bug) in this many ticks (30 per second), never\n\
+                 more than two good ones between two failures, stops the server: it saves the\n\
+                 world, then ends with an error code. 0 never stops it. Range: {} to {}.",
                 FAILED_SYSTEM_STOP_TICKS_RANGE.start(),
                 FAILED_SYSTEM_STOP_TICKS_RANGE.end()
             );
@@ -977,12 +990,13 @@ server_settings! {
                 PRE_GAME_TIMEOUT_MS_RANGE.start(),
                 PRE_GAME_TIMEOUT_MS_RANGE.end()
             );
-        /// A client is refused at this many out-of-turn pre-game messages (`pre_game.rs`).
+        /// A client is refused at this many violations (`pre_game.rs`).
         pre_game_violation_limit: u32 = DEFAULT_PRE_GAME_VIOLATION_LIMIT,
             range(PRE_GAME_VIOLATION_LIMIT_RANGE),
             format!(
-                "A client is refused at its Nth out-of-turn handshake message (an honest\n\
-                 client sends none; 4 tolerates 3). Range: {} to {}.",
+                "A client is refused at its Nth violation: a handshake message out of turn, a\n\
+                 message no client sends or that cannot be read, a second or a frame past its\n\
+                 limits (an honest client has none; 4 tolerates 3). Range: {} to {}.",
                 PRE_GAME_VIOLATION_LIMIT_RANGE.start(),
                 PRE_GAME_VIOLATION_LIMIT_RANGE.end()
             );
@@ -1040,6 +1054,25 @@ server_settings! {
                  is dropped. Range: {} to {}.",
                 PENDING_LINK_PACKETS_PER_SECOND_RANGE.start(),
                 PENDING_LINK_PACKETS_PER_SECOND_RANGE.end()
+            );
+        /// Packets per second a connected UDP link may send (`lan.rs`).
+        link_packets_per_second: u32 = DEFAULT_LINK_PACKETS_PER_SECOND,
+            range(LINK_PACKETS_PER_SECOND_RANGE),
+            format!(
+                "Packets per second a connected client may send over UDP; the rest is dropped,\n\
+                 and a client that goes past it again and again is refused. A client sends\n\
+                 about one per frame it draws. Range: {} to {}.",
+                LINK_PACKETS_PER_SECOND_RANGE.start(),
+                LINK_PACKETS_PER_SECOND_RANGE.end()
+            );
+        /// Bytes per second a connected UDP link may send (`lan.rs`).
+        link_bytes_per_second: u32 = DEFAULT_LINK_BYTES_PER_SECOND,
+            range(LINK_BYTES_PER_SECOND_RANGE),
+            format!(
+                "Bytes per second a connected client may send over UDP, on the same terms.\n\
+                 Range: {} to {}.",
+                LINK_BYTES_PER_SECOND_RANGE.start(),
+                LINK_BYTES_PER_SECOND_RANGE.end()
             );
         /// How long a LAN guest's connect token stays valid, in seconds (`lan/tokens.rs`).
         lan_token_lifetime_secs: u32 = DEFAULT_LAN_TOKEN_LIFETIME_SECS,
@@ -1105,6 +1138,16 @@ server_settings! {
                  refused, never turned into a new player at the spawn point. Range: {} to {}.",
                 PLAYER_LOAD_TIMEOUT_MS_RANGE.start(),
                 PLAYER_LOAD_TIMEOUT_MS_RANGE.end()
+            );
+        /// Players created per hour for identities the world never saw (`session/join.rs`).
+        max_new_players_per_hour: u32 = DEFAULT_MAX_NEW_PLAYERS_PER_HOUR,
+            range(MAX_NEW_PLAYERS_PER_HOUR_RANGE),
+            format!(
+                "New players the world takes per hour, all together: each is kept in its\n\
+                 database for good. Past it a login that would create one is refused; the\n\
+                 players the world knows always come back. Range: {} to {}.",
+                MAX_NEW_PLAYERS_PER_HOUR_RANGE.start(),
+                MAX_NEW_PLAYERS_PER_HOUR_RANGE.end()
             );
         /// Blocks a returning player found inside blocks may be lifted (`session/placement.rs`).
         player_max_rise_blocks: u32 = DEFAULT_MAX_RISE_BLOCKS, range(MAX_RISE_BLOCKS_RANGE),

@@ -7,12 +7,14 @@
 mod course;
 
 use course::{HALF_WIDTH, Leg};
+use game_protocol::PROTOCOL_VERSION;
 use game_sim::{MoveState, PlayerState, fluid_contact, player_aabb};
 use game_voxel::{SUB_BLOCK_UNITS, SubBlockPos};
 
 /// GOLDEN: where each leg ends, and the hash of all its states. Update only on an intended
 /// change of how bodies move, with human review: it changes what client and server must agree
-/// on. A mismatch on one OS only means that a result depends on the machine.
+/// on, so [`MOVEMENTS`] gets a line. A mismatch on one OS only means that a result depends on the
+/// machine.
 const GOLDEN: [(Leg, [i32; 3], u64); Leg::ALL.len()] = [
     (Leg::Flat, [20655, 2134, 8016], 0x4766_A1E8_50FC_D383),
     (Leg::Shapes, [3762, 4182, 44607], 0x5E82_DDF0_43A6_E180),
@@ -22,8 +24,20 @@ const GOLDEN: [(Leg, [i32; 3], u64); Leg::ALL.len()] = [
     (Leg::Flight, [-6883, -17015, 17606], 0x70DD_6345_FE1D_565D),
 ];
 
-/// FNV-1a 64 of every field of every state: a fixed algorithm, the same on every platform and
-/// Rust version.
+/// Each way bodies have moved, oldest first: the [`PROTOCOL_VERSION`] it came with and the
+/// fingerprint of [`GOLDEN`] then. Client and server exchange that version and no other sign of
+/// how they move bodies: two builds of one version that move them otherwise would connect, and
+/// the player would be pulled back at every step.
+const MOVEMENTS: &[(u32, u64)] = &[(17, 0xFDA3_EE69_87DE_DFA2)];
+
+/// FNV-1a 64: a fixed algorithm, the same on every platform and Rust version.
+fn fnv1a_64(bytes: &[u8]) -> u64 {
+    bytes.iter().fold(0xCBF2_9CE4_8422_2325, |hash, &byte| {
+        (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01B3)
+    })
+}
+
+/// The hash of every field of every state.
 fn hash(states: &[PlayerState]) -> u64 {
     let mut bytes = Vec::new();
     for state in states {
@@ -53,9 +67,7 @@ fn hash(states: &[PlayerState]) -> u64 {
             prev_modes,
         ]);
     }
-    bytes.iter().fold(0xCBF2_9CE4_8422_2325, |hash, &byte| {
-        (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01B3)
-    })
+    fnv1a_64(&bytes)
 }
 
 #[test]
@@ -72,6 +84,33 @@ fn golden_trajectories() {
         }
     }
     assert_eq!(GOLDEN, actual);
+}
+
+/// Bodies that move otherwise come with a new protocol version (audit MONDE-04): nothing asked
+/// for it before, since no byte on the wire changes.
+#[test]
+fn moved_trajectories_ask_for_a_new_protocol_version() {
+    let hashes: Vec<u8> = GOLDEN
+        .iter()
+        .flat_map(|(_, _, hash)| hash.to_le_bytes())
+        .collect();
+    let fingerprint = fnv1a_64(&hashes);
+    let &(version, recorded) = MOVEMENTS.last().unwrap();
+    assert_eq!(
+        recorded, fingerprint,
+        "bodies no longer move as in protocol version {version}: raise `PROTOCOL_VERSION`, say in \
+         PROTOCOL_CHANGELOG.md that no byte changes but the movement does, and add \
+         `(PROTOCOL_VERSION, {fingerprint:#018X})` with its number to `MOVEMENTS` (while no build \
+         of version {version} was given out, change its line instead)"
+    );
+    assert!(
+        MOVEMENTS.is_sorted_by(|a, b| a.0 < b.0),
+        "a line of `MOVEMENTS` for each version, never two ways of moving for one"
+    );
+    assert!(
+        version <= PROTOCOL_VERSION,
+        "`MOVEMENTS` names protocol version {version}, this build is {PROTOCOL_VERSION}"
+    );
 }
 
 /// A golden is worth what its leg goes through: a body stuck, or frozen at the edge of the

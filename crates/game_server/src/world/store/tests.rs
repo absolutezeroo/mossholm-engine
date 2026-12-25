@@ -187,6 +187,37 @@ fn the_list_shows_names_and_status_most_recently_played_first() {
     );
 }
 
+/// A world another version of the generator made is listed with the reason, before anyone tries
+/// to play it. Failed before (audit MONDE-03): it was listed ready, and refused once opened.
+#[test]
+fn a_world_of_another_generator_version_is_listed_with_the_reason() {
+    let temp = TempDir::new("store", "generator");
+    let content = shipped_content();
+    let id = create(&new_world(&temp.0, "Old Land", Some(1), &content)).unwrap();
+    let path = temp.0.join(&id).join(WORLD_FILE);
+    let text = fs::read_to_string(&path).unwrap();
+    let edited = text.replacen(
+        &format!("worldgen_algorithm: {},", game_worldgen::GENERATOR_VERSION),
+        "worldgen_algorithm: 999,",
+        1,
+    );
+    assert_ne!(edited, text);
+    fs::write(&path, edited).unwrap();
+
+    let listed = || list(&temp.0).unwrap().remove(0);
+    let world = listed();
+    assert_eq!(world.name, "Old Land", "its name is still shown");
+    let WorldStatus::Unreadable(reason) = &world.status else {
+        panic!("{:?}", world.status);
+    };
+    assert!(reason.contains("version 999"), "{reason}");
+    // Held by the other build, it is not deletable: that is said first.
+    let held = folder::lock(&temp.0.join(&id), &id).unwrap();
+    assert_eq!(listed().status, WorldStatus::Locked);
+    drop(held);
+    delete(&temp.0, &id).unwrap();
+}
+
 #[test]
 fn a_server_made_world_is_listed_under_its_folder_name() {
     let temp = TempDir::new("store", "server");

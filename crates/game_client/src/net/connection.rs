@@ -103,6 +103,9 @@ pub struct ConnectionSettings {
     /// Longest wait, once the player is in the world, for the land around it to be drawn before
     /// the loading screen goes anyway, in ms (`menu::loading`).
     pub land_timeout_ms: u64,
+    /// How long the server may stay silent before the game says that it does not answer, in ms
+    /// (`net::silence`).
+    pub silence_notice_ms: u64,
 }
 
 impl Default for ConnectionSettings {
@@ -111,7 +114,9 @@ impl Default for ConnectionSettings {
     /// a few round trips. Shorter, an outage the session survives would undo edits, then do them
     /// again; longer, the player goes on in a world the server does not have. 10 s for the land:
     /// a whole view at the default distance arrives in one or two, so past ten something keeps a
-    /// chunk away, and the player had better see what there is.
+    /// chunk away, and the player had better see what there is. 2 s of silence: twenty answers in
+    /// a row are missing, which neither loss nor a slow moment of the server does, and the link
+    /// is given up after 3 s at the earliest, 15 s on the local network.
     fn default() -> Self {
         Self {
             first_retry_ms: 2_000,
@@ -121,6 +126,7 @@ impl Default for ConnectionSettings {
             lan_world_expiry_ms: 6_000,
             edit_answer_timeout_ms: 5_000,
             land_timeout_ms: 10_000,
+            silence_notice_ms: 2_000,
         }
     }
 }

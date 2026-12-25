@@ -34,7 +34,7 @@ Chosen option: **3**, because it is the owner's vision and keeps the scale goal 
 
 > Summary: in the context of a voxel game turning from an MMORPG into a realistic survival sandbox, facing the server cost that realistic mechanics add, we choose large servers (100 players with ease, 1000 as the target) with a simulation whose cost follows player activity, to achieve servers that do not degrade the way common survival servers do, accepting stricter design rules for every mechanic and an unproven 1000-player target until it is measured.
 
-Genre reference only: mechanics, content, names and visuals are our own; nothing is taken from Vintage Story or any other game. The art direction is unchanged (low-poly voxel, toon shading): "realistic" applies to the mechanics, not to the look. *Amended by ADR 0044 (2026-12-21, Proposed): the base rendering is plain voxel shading; the toon look and cast shadows become shader packs.*
+Genre reference only: mechanics, content, names and visuals are our own; nothing is taken from Vintage Story or any other game. The art direction is unchanged (low-poly voxel, toon shading): "realistic" applies to the mechanics, not to the look. *Amended by ADR 0044 (2026-12-21, Proposed): the base rendering is plain voxel shading; the toon look and cast shadows become shader packs.* *Note (2026-12-25): the game pack's block textures are for now those of the Faithful 32x resource pack, and many of its blocks bear common names of the genre; what is third-party, and its licence, is in `content/mossholm_survival/CREDITS.md`. The owner reviews it before any release.*
 
 ### Consequences
 

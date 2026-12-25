@@ -1,10 +1,13 @@
 //! The pre-game handshake: nothing before `Ready`, the snapshot, refusals.
 
-use game_net::PreGameChannel;
+use game_net::{IntentChannel, PreGameChannel};
 use game_protocol::{PreGameToClient, PreGameToServer, RefusalReason};
-use game_server::{ContentSnapshot, LinkPhase, PreGameViolations, Sessions, SpawnPoint};
+use game_server::{
+    ContentSnapshot, IntentLimits, LinkPhase, PreGameViolations, Sessions, SpawnPoint,
+};
 use game_sim::SimPos;
-use lightyear::prelude::{MessageSender, NetworkTarget, Replicate};
+use lightyear::prelude::{MessageSender, NetworkTarget, Replicate, Transport};
+use lightyear::transport::channel::ChannelKind;
 
 use crate::support::{Handshake, Net, NetOptions, PreGame, registry, session_player};
 
@@ -316,6 +319,94 @@ fn a_client_past_the_violation_limit_is_refused_and_quarantined() {
         net.server.world().get::<PreGameViolations>(net.link),
         Some(&PreGameViolations(limit))
     );
+}
+
+/// Steps until the link is refused for its violations, and its player gone.
+fn step_until_refused(net: &mut Net) {
+    net.step_until(|net| link_phase(net) == Some(LinkPhase::Refused(RefusalReason::Violation)));
+    net.step_until(|net| session_player(net).is_none());
+}
+
+/// Audit 2, SERVEUR-02: a client that sends what nobody can read is refused, at the limit of the
+/// pre-game's violations. Failed before: lightyear stopped at the first of them in each frame, and
+/// kept all the others of the link.
+#[test]
+fn a_client_that_sends_unreadable_messages_is_refused() {
+    let mut net = Net::new();
+    net.step_until(|net| session_player(net).is_some());
+    let limit = game_server::JoinLimits::default().pre_game_violation_limit;
+    for frame in 1..=limit {
+        assert_eq!(link_phase(&net), Some(LinkPhase::Ready), "frame {frame}");
+        let transport = net
+            .client
+            .world()
+            .get::<Transport>(net.client_entity)
+            .unwrap();
+        for _ in 0..3 {
+            transport
+                .send_erased(
+                    ChannelKind::of::<IntentChannel>(),
+                    vec![0xff; 9].into(),
+                    1.0,
+                )
+                .unwrap();
+        }
+        // Each in a frame of its own on the server.
+        net.steps(3);
+    }
+    step_until_refused(&mut net);
+}
+
+/// Audit 2, SERVEUR-07: a client that sends messages only the server sends is refused. Failed
+/// before: nobody read them, and each frame of them was a `warn` of lightyear.
+#[test]
+fn a_client_that_sends_messages_of_the_server_is_refused() {
+    let mut net = Net::new();
+    net.step_until(|net| session_player(net).is_some());
+    let client = net.client_entity;
+    net.client
+        .world_mut()
+        .entity_mut(client)
+        .insert(MessageSender::<PreGameToClient>::default());
+    let limit = game_server::JoinLimits::default().pre_game_violation_limit;
+    let mut sender = net
+        .client
+        .world_mut()
+        .get_mut::<MessageSender<PreGameToClient>>(client)
+        .unwrap();
+    for _ in 0..limit {
+        sender.send::<PreGameChannel>(PreGameToClient::Refused(RefusalReason::Timeout));
+    }
+    step_until_refused(&mut net);
+}
+
+/// Audit 2, SERVEUR-05: past `max_intents_per_frame`, a client's intents are dropped, and a client
+/// that goes past it again and again is refused; a burst within it changes nothing. Failed
+/// before: each one was read, however many.
+#[test]
+fn a_client_that_floods_intents_is_refused() {
+    let mut net = Net::new();
+    net.step_until(|net| session_player(net).is_some());
+    let max = IntentLimits::default().max_per_frame;
+    let violations = |net: &Net| {
+        net.server
+            .world()
+            .get::<PreGameViolations>(net.link)
+            .copied()
+    };
+    let received = net.stream().view_requests;
+    net.view(&vec![5; max / 2]);
+    net.steps(10);
+    let read = net.stream().view_requests - received;
+    assert_eq!(usize::try_from(read).unwrap(), max / 2, "all of them");
+    assert_eq!(violations(&net), Some(PreGameViolations(0)));
+
+    let limit = game_server::JoinLimits::default().pre_game_violation_limit;
+    for _ in 0..limit {
+        net.view(&vec![5; 2 * max]);
+        net.steps(3);
+    }
+    step_until_refused(&mut net);
 }
 
 /// Step N8-4, review: without a world database a `Ready` spawns its player in the same frame,

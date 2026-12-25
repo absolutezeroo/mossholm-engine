@@ -17,7 +17,8 @@
 //!   Resume, Options, and "Save and quit to title" or "Disconnect" ([`crate::session::LeaveSession`]).
 //! - `keep_display`: "Keep this display mode?", after a switch to exclusive fullscreen.
 //! - `escape`: Escape presses the Back or Cancel of the screen shown.
-//! - `unsaved`: in game, the lasting notice that the world no longer saves.
+//! - `notices`: in game, what lasts and the player must know: the world no longer saves, the
+//!   server does not answer.
 //! - `options`: the settings, opened from the title and from the pause.
 
 mod create;
@@ -25,12 +26,12 @@ mod escape;
 mod keep_display;
 mod loading;
 mod multiplayer;
+mod notices;
 mod options;
 mod pause;
 mod saving;
 mod solo;
 mod title;
-mod unsaved;
 
 pub use create::{AddOnChoice, GameChoice, InstalledGames, UiField, read_form};
 /// Escape closes a mod screen as it goes back on a menu screen (`crate::screens`).
@@ -68,7 +69,7 @@ pub fn plugin(app: &mut App) {
     app.add_sub_state::<MenuScreen>()
         .add_plugins((title::plugin, solo::plugin, create::plugin))
         .add_plugins((loading::plugin, saving::plugin, multiplayer::plugin))
-        .add_plugins((pause::plugin, unsaved::plugin, escape::plugin))
+        .add_plugins((pause::plugin, notices::plugin, escape::plugin))
         // After the two states it is computed from.
         .add_plugins((options::plugin, keep_display::plugin));
 }

@@ -88,7 +88,7 @@ Other open bugs are not vulnerabilities, but are worth watching: `debug_assert` 
 - **From the first networking PR**: `authorize_controlled_targets` registered; our own input validator (`add_input_validator`: per-client rate, counted rejections); our session handshake (ADR 0012).
 - **`PROTOCOL_VERSION` feeds netcode's `protocol_id: u64`**: a client of another version is refused before the connection is even made. **Not verified**: whether the client sees a reason or a mere timeout (test from the networking PR).
 - `Authentication::Manual` (private key on the client side, "*only useful for testing purposes*") stays behind the client's `dev` feature. In production, connection tokens issued by a login service; their 256 bytes of user data will later carry the account identity, converted to a `PlayerId` (INV-10).
-- **X1 security gate**: **no server is reachable beyond the local machine or the local network** as long as the lightyear version in use does not contain #1808, #1812 and #1818. To lift it (step X1): move to a 0.31.1 if it exists; otherwise pin a git revision of `main` that contains these fixes, declared in `[workspace.dependencies]` (INV-14), with an **`allow-git` entry limited to the lightyear repository** in `deny.toml` (today `unknown-git = "deny"`). In both cases: set the fragment cap, check the state of #1815, and test that an oversized fragmented message is refused without allocation. The #1815 residual remains a known risk to follow upstream. Added 2026-12-23 (full audit A22): the sending side has the same kind of hole, a reliable channel keeps without a limit what a peer never acknowledges; our bulk channels are bounded by `game_net::UnconfirmedBytes` (ADR 0014, amendment of that day). X1 also requires: that bound checked again on the version adopted (its tests, and that `ChannelSend::message_acks` still names what is freed), the reuse of a message number still held looked at (0.31.0 loses the first message, and may panic on its acknowledgement: `MAX_UNCONFIRMED_SPAN` keeps the `World` and `Far` channels from it, not the replication's own channels), a client that confirms nothing disconnected instead of cut off, and the shortest resend delay looked at (`ReliableSettings::rtt_resend_min_delay` is 0 on those channels, so a peer that answers pings at once and acknowledges nothing is sent everything it has not confirmed again every frame).
+- **X1 security gate**: **no server is reachable beyond the local machine or the local network** as long as the lightyear version in use does not contain #1808, #1812 and #1818. To lift it (step X1): move to a 0.31.1 if it exists; otherwise pin a git revision of `main` that contains these fixes, declared in `[workspace.dependencies]` (INV-14), with an **`allow-git` entry limited to the lightyear repository** in `deny.toml` (today `unknown-git = "deny"`). In both cases: set the fragment cap, check the state of #1815, and test that an oversized fragmented message is refused without allocation. The #1815 residual remains a known risk to follow upstream. Added 2026-12-23 (full audit A22): the sending side has the same kind of hole, a reliable channel keeps without a limit what a peer never acknowledges; our bulk channels are bounded by `game_net::UnconfirmedBytes` (ADR 0014, amendment of that day). X1 also requires: that bound checked again on the version adopted (its tests, and that `ChannelSend::message_acks` still names what is freed), the reuse of a message number still held looked at (0.31.0 loses the first message, and may panic on its acknowledgement: `MAX_UNCONFIRMED_SPAN` keeps the `World` and `Far` channels from it, not the replication's own channels), a client that confirms nothing disconnected instead of cut off, and the shortest resend delay looked at (`ReliableSettings::rtt_resend_min_delay` is 0 on those channels, so a peer that answers pings at once and acknowledges nothing is sent everything it has not confirmed again every frame). Added 2026-12-25 (second audit): lightyear's UDP endpoint keeps an entry for every source address it ever heard, for as long as the server runs, whatever our guards do with the link (issue #1847; PR #1848, open on 2026-12-24): the version adopted must contain that fix. The replication's reliable channel is bounded from here on too (`MAX_UNCONFIRMED_UPDATES`, ADR 0014, amendment of that day).
 
 ### Channel map
 
@@ -100,7 +100,7 @@ It replaces the "Channels" bullets of the initial decision. **One enum per (chan
 | Pre-game | both | `OrderedReliable` | Content hash announcement, registry snapshot, `Ready`, typed refusal (ADR 0012). |
 | `World` | server → client | `OrderedReliable`, low priority | `ChunkData`, `ChunkUnload`, `BlockChanged`, `EditAck` (ADR 0014). |
 | Client intents | client → server | `OrderedReliable` | `EditRequest`, `ChunkAck`, later the other intents. |
-| Entity replication | server → client | lightyear/replicon's own path | `SimPos`, `SimVel`, `MoveState` with `.replicate().predict()` for the local player; the other players interpolated or smoothed at render time. |
+| Entity replication | server → client | lightyear/replicon's own path | `SimPos`, `SimVel`, `MoveState` with `.replicate().predict()` for the local player; the other players smoothed at render time (amendment of 2026-12-25). |
 
 - The effective priority of a message is "*`MessagePriority * ChannelPriority`*"; the low priority of `World` lets movement and acknowledgements through ahead of the bulk of streaming.
 - Automatic fragmentation beyond about 1,200 bytes (`DEFAULT_MTU = 1200`).
@@ -152,3 +152,23 @@ was; our code sees no `Pong` and cannot refuse it.
   (`game_server::failures::stops_the_server`): it would hand that stop to any client.
 - Step X1 (reaching beyond the local network) also requires this fixed: check it on the lightyear
   revision chosen, and report it upstream if it is still there, privately first.
+
+## Amendment (2026-12-25): the client smooths the other players itself
+
+The channel map left open whether the other players are interpolated by lightyear or smoothed when
+they are drawn. They are smoothed when drawn, by a small buffer of received states in the client
+(`game_client`, `net::players::smoothing`), about 100 ms in the past. lightyear 0.31.0's feature
+`interpolation` stays off. Read in its sources:
+
+- It registers one more replicated component before others, so replicon's ids on the wire shift, and
+  the server must mark who is interpolated: a protocol change for a matter of drawing.
+- It writes the interpolated value into the component itself. `SimPos` would no longer be what the
+  server sent, while the prediction of the client's edits reads it.
+- It draws a teleport as a very fast move, and takes a player that was not in an update as one that
+  did not move, which would be wrong once distance bands space the updates (ADR 0032).
+
+The server ticks the buffer needs are already on the client: replicon's `ConfirmHistory` and
+lightyear's `ReplicationCheckpointMap`. No wire change. The price is ours to maintain: one module and
+its tests, to check again at each lightyear upgrade. The delay is a client setting; it must cover the
+longest time between two updates of a player, so the distance bands of ADR 0032 must raise it for the
+players they slow down.

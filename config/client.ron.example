@@ -18,6 +18,7 @@
     // connect_addr: "127.0.0.1:5000",
     // How far around the player the world is wanted, in chunks of 32 blocks.
     // The server caps it with its own streaming radius.
+    // A far one fills the graphics card's memory (the video memory limit lowers it).
     // Range: 2 to 32.
     // view_distance: 8,
     // Debug tools (F3 overlay and chords, graphs, gizmo views).
@@ -115,6 +116,10 @@
         // more is left (an honest one never comes near).
         // Range: 128 to 4096.
         // max_inbox_mib: 256,
+        // Memory the chunks a server sent may take with their light, in MiB; a server that
+        // goes past it is left (an honest one never comes near).
+        // Range: 1024 to 65536.
+        // max_world_mib: 4096,
     ),
     // Flight, where the server allows it.
     fly: (
@@ -168,6 +173,18 @@
         // The longest correction eased in, in blocks; a longer one is shown as it is.
         // Range: 0 to 8.
         // correction_smoothing_max: 1.5,
+    ),
+    // How the other players are drawn: a little in the past, moving between the states the
+    // server sent.
+    other_players: (
+        // How far in the past they are drawn, in ms: longer hides more lost or late updates;
+        // 0 draws each state as it arrives, in jumps.
+        // Range: 0 to 500.
+        // delay_ms: 100,
+        // A move longer than this, in blocks, that the player's speed does not explain is a
+        // teleport: shown at once.
+        // Range: 0 to 8.
+        // jump_blocks: 1.5,
     ),
     // Character animation, picked from each character's simulated motion.
     animation: (
@@ -234,6 +251,9 @@
         // Frames per second at most, when frame_cap is "custom".
         // Range: 30 to 500.
         // max_fps: 120,
+        // Smooths the edges of blocks and characters: "4x" or "off". "off" takes less of the
+        // graphics card, its memory too, most of all on a large screen.
+        // anti_aliasing: "4x",
         // Blocks whose texture moves. Off, each keeps one image.
         // animated_textures: true,
         // Blocks with parts that turn, swing or slide. Off, each part is still, and where its
@@ -242,6 +262,14 @@
         // What draws the game: "auto", "vulkan" or "dx12" (Windows). One this machine cannot
         // use gives way to "auto"; F3 shows the one in use.
         // renderer: "auto",
+        // Memory the game may take from the graphics card, in MiB. Past it the view distance is
+        // lowered until you leave the world: keep it under what the card has, or the game may
+        // have to close.
+        // Range: 1024 to 24576.
+        // memory_limit_mib: 3072,
+        // How long you are told that the view distance was lowered for it, in seconds.
+        // Range: 1 to 600.
+        // memory_notice_s: 20,
     ),
     // The window when it does not cover the screen. The game writes the size and the place
     // itself, once the window is still.
@@ -338,6 +366,10 @@
         // loading screen goes, in ms.
         // Range: 500 to 60000.
         // land_timeout_ms: 10000,
+        // How long the server may stay silent before the game says that it does not answer, in
+        // ms. Under 1 s, a short cut of the network may show it.
+        // Range: 500 to 15000.
+        // silence_notice_ms: 2000,
     ),
     // The local agent debug channel (ADR 0027). Read only by builds with the debug_remote
     // feature (never a player build); its address is always 127.0.0.1.
