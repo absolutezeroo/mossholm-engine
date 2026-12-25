@@ -195,9 +195,13 @@ too_many_arguments = "allow"
 
 [profile.dev]
 debug = "line-tables-only"        # usable backtraces, lighter build
+# Our own crates, lightly optimized: the full test run takes about half the time (169 s to 89 s,
+# 3815 tests on 16 threads, 2026-12-25), for a first build of them in a new tree that takes
+# longer (86 s to 195 s). Debug assertions and overflow checks stay.
+opt-level = 1
 
 [profile.dev.package."*"]
-opt-level = 3                     # fast Bevy in debug, our code still compiles fast
+opt-level = 3                     # fast Bevy in debug
 # No debug info for dependencies: every test link writes it (660 of the 774 MB of one test
 # binary were debug info, 2026-12-24, ours included). Backtraces keep the function names
 # everywhere, and the line numbers in our crates.
