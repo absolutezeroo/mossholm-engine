@@ -8,6 +8,9 @@ use crate::json::Json;
 /// A frame longer than this is a visible hitch (two frames at 60 Hz).
 pub const HITCH_MS: f64 = 33.0;
 
+/// The rates something holds a game to: screens' and usual limits, frames per second.
+const RATES: [u16; 10] = [30, 60, 75, 90, 100, 120, 144, 165, 180, 240];
+
 /// Diagnostics reported when present, with what is shown for each: `true` for the mean over
 /// the samples, `false` for the last value (a running total). The max is always shown.
 const DIAGNOSTICS: &[(&str, bool)] = &[
@@ -120,6 +123,18 @@ pub struct FrameStats {
     pub worst: f64,
     /// Frames longer than [`HITCH_MS`].
     pub hitches: usize,
+    /// The rate of [`RATES`] the frames keep to. They then waited for a screen or a limit, and
+    /// their times do not say what the game's own work takes.
+    pub held_to: Option<u16>,
+}
+
+/// The rate `times` keep to: their mean within 1 % of its period, and half of them near it.
+fn held_to(times: &[f64], mean: f64) -> Option<u16> {
+    RATES.into_iter().find(|&rate| {
+        let period = 1_000.0 / f64::from(rate);
+        let near = |time: f64, share: f64| (time / period - 1.0).abs() <= share;
+        near(mean, 0.01) && 2 * times.iter().filter(|&&t| near(t, 0.15)).count() >= times.len()
+    })
 }
 
 /// Nearest-rank percentile of sorted, non-empty `values`.
@@ -138,14 +153,16 @@ impl FrameStats {
         }
         let mut sorted = times.to_vec();
         sorted.sort_by(f64::total_cmp);
+        let mean = times.iter().sum::<f64>() / times.len() as f64;
         Some(Self {
             frames: times.len(),
-            mean: times.iter().sum::<f64>() / times.len() as f64,
+            mean,
             p50: percentile(&sorted, 50.0),
             p95: percentile(&sorted, 95.0),
             p99: percentile(&sorted, 99.0),
             worst: sorted.last().copied().unwrap_or(f64::NAN),
             hitches: times.iter().filter(|&&t| t > HITCH_MS).count(),
+            held_to: held_to(times, mean),
         })
     }
 }
@@ -232,6 +249,22 @@ pub fn summarize(samples: &[Sample]) -> Result<Summary> {
     })
 }
 
+impl Summary {
+    /// The numbers `perf/budgets.json` holds a flight at 32 chunks to, by their names there: `None`
+    /// for frames held to a rate, and for a build that does not give the diagnostic.
+    pub fn judged(&self) -> [(&'static str, Option<f64>); 2] {
+        let frames = self.frames.filter(|frames| frames.held_to.is_none());
+        let slabs = self
+            .diagnostics
+            .iter()
+            .find(|(key, _)| key == "mesh_allocator_slabs_size");
+        [
+            ("frame_p99_ms", frames.map(|frames| frames.p99)),
+            ("mesh_slab_bytes", slabs.map(|(_, bytes)| bytes.max)),
+        ]
+    }
+}
+
 /// A table: one row per metric, one column per run.
 pub fn report(runs: &[(String, Summary)]) -> String {
     let mut rows: Vec<(String, Vec<String>)> = Vec::new();
@@ -258,6 +291,12 @@ pub fn report(runs: &[(String, Summary)]) -> String {
                 f.hitches,
                 100.0 * f.hitches as f64 / f.frames as f64
             )
+        })
+    });
+    row("held to a rate", &|s| {
+        frames(s, &|f| {
+            f.held_to
+                .map_or_else(|| "no".to_owned(), |rate| format!("{rate} per second"))
         })
     });
     row("distance (horizontal)", &|s| {
@@ -429,6 +468,39 @@ mod tests {
         );
         assert_eq!(FrameStats::of(&[7.0]).unwrap().p99, 7.0);
         assert_eq!(FrameStats::of(&[]), None);
+    }
+
+    /// Failed before (audit 2, PERFORMANCE-09): three flights at 16.73 ms were read as the game's
+    /// own pace, and it was the 60 frames per second their loop was set to.
+    #[test]
+    fn frames_that_wait_for_a_rate_are_told_apart() {
+        let held = |times: &[f64]| FrameStats::of(times).unwrap().held_to;
+        assert_eq!(held(&[16.7, 16.1, 17.4, 16.6, 22.6, 11.0]), Some(60));
+        assert_eq!(held(&[6.9, 7.0, 6.9, 6.95]), Some(144));
+        assert_eq!(held(&[12.1, 14.0, 11.5, 13.2]), None);
+        // The mean of a rate, but frames that go their own way.
+        assert_eq!(held(&[8.0, 25.4, 9.0, 24.3]), None);
+    }
+
+    #[test]
+    fn a_flight_gives_what_its_budgets_are_about() {
+        let mut summary = summarize(&parse_lines(FIXTURE).unwrap()).unwrap();
+        let slabs = DiagnosticStats {
+            mean: 1.0,
+            last: 2.0,
+            max: 3.0,
+        };
+        summary.diagnostics = vec![("mesh_allocator_slabs_size".to_owned(), slabs)];
+        assert_eq!(
+            summary.judged(),
+            [("frame_p99_ms", Some(70.0)), ("mesh_slab_bytes", Some(3.0))]
+        );
+        summary.frames = FrameStats::of(&[16.7; 9]);
+        summary.diagnostics.clear();
+        assert_eq!(
+            summary.judged(),
+            [("frame_p99_ms", None), ("mesh_slab_bytes", None)]
+        );
     }
 
     #[test]

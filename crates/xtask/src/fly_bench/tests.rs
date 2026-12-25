@@ -82,6 +82,25 @@ fn options_have_defaults_and_bounds() {
     );
 }
 
+/// A flight measures the game, not the screen, and not the player's own settings.
+#[test]
+fn a_flight_has_its_own_client_settings_without_a_limit() {
+    let Ok(Mode::Fly(options)) = parse_args(&args(&["game.exe", "--offscreen"])) else {
+        panic!("a flight");
+    };
+    assert!(options.offscreen);
+    let settings = game::client_ron(true);
+    for part in [
+        "vsync: false",
+        "frame_cap: \"off\"",
+        "offscreen: true",
+        "offscreen_fps: 1000",
+    ] {
+        assert!(settings.contains(part), "{settings}");
+    }
+    assert!(game::client_ron(false).contains("offscreen: false"));
+}
+
 #[test]
 fn profiling_options_are_read() {
     let Ok(Mode::Fly(options)) = parse_args(&args(&["game.exe", "--profile"])) else {

@@ -39,6 +39,7 @@ pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
         seed: None,
         fresh: false,
         profile: false,
+        offscreen: false,
         port: DEFAULT_PORT,
         ready_timeout: Duration::from_secs(300),
     };
@@ -52,6 +53,10 @@ pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
         }
         if arg == "--fresh" {
             options.fresh = true;
+            continue;
+        }
+        if arg == "--offscreen" {
+            options.offscreen = true;
             continue;
         }
         if arg == "--noclip" {
