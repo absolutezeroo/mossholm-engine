@@ -401,7 +401,7 @@ impl Water {
         let mut places = self.first("the shore of a flooded hollow", hollows, edge);
 
         // The kinds in the order they are tried: lakes, then springs.
-        let pools = |kind| {
+        let pools = |kind: usize| {
             let pools = self.courses.pools().iter();
             pools.filter(move |pool| pool.kind == kind)
         };
