@@ -37,8 +37,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use game_content::{
-    AnimationPack, ContentError, ContentReport, ItemDrawn, ItemLookPack, LanguageSource, LoadError,
-    LoadedPacks, PackChoice, PackLanguage, Screen, ScreenPack, compare_reports, render_changes,
+    AnimationPack, ContentError, ContentReport, EmoteSource, ItemDrawn, ItemLookPack,
+    LanguageSource, LoadError, LoadedPacks, PackChoice, PackEmotes, PackLanguage, Screen,
+    ScreenPack, compare_reports, render_changes,
 };
 
 #[path = "support/pack_files.rs"]
@@ -120,6 +121,7 @@ fn run() -> Result<bool, String> {
         .collect();
     let options = check_options(&packs, &mut texts);
     let mut languages = Vec::new();
+    let emotes = read_emotes(&packs, &loaded);
     let checks = [
         Check {
             name: "appearances",
@@ -138,7 +140,13 @@ fn run() -> Result<bool, String> {
         },
         Check {
             name: "animations",
-            result: check_animations(&packs, &loaded),
+            result: check_animations(&packs, &loaded, emotes.as_ref().ok()),
+        },
+        Check {
+            name: "emotes",
+            result: (emotes.as_ref())
+                .map(|emotes| format!("ok, {}", emotes.iter().len()))
+                .map_err(Clone::clone),
         },
         Check {
             name: "items in the hand",
@@ -322,8 +330,40 @@ fn check_character(content: &Path, loaded: &LoadedPacks) -> Result<String, Strin
     }
 }
 
+/// The packs' emotes, as a server reads them (ADR 0074).
+fn read_emotes(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<PackEmotes, String> {
+    let mut files = Vec::with_capacity(packs.len());
+    for pack in packs {
+        let dir = pack.path.join("emotes");
+        files.push(if dir.is_dir() {
+            read_folder(&dir)?
+        } else {
+            Vec::new()
+        });
+    }
+    let sources = packs
+        .iter()
+        .zip(&files)
+        .map(|(pack, files)| {
+            let manifest = loaded
+                .manifest(&pack.id)
+                .ok_or_else(|| format!("pack `{}` is not loaded", pack.id))?;
+            Ok(EmoteSource {
+                dir: &pack.dir,
+                manifest,
+                files,
+            })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    game_content::load_emotes(&sources).map_err(|e| e.to_string())
+}
+
 /// What each character plays (ADR 0074), slot by slot, from which file and over which ones.
-fn check_animations(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
+fn check_animations(
+    packs: &[PackFolder],
+    loaded: &LoadedPacks,
+    emotes: Option<&PackEmotes>,
+) -> Result<String, String> {
     let mut files = Vec::with_capacity(packs.len());
     let mut characters = BTreeSet::new();
     for pack in packs {
@@ -356,6 +396,12 @@ fn check_animations(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String
     for (character, animations) in &animations {
         if let [line, ..] = animations.about_nothing(&loaded.items).as_slice() {
             return Err(line.clone());
+        }
+        if let Some([line, ..]) = emotes
+            .map(|emotes| animations.unmatched_emotes(emotes))
+            .as_deref()
+        {
+            return Err(format!("{character}: {line}"));
         }
         for line in animations.report() {
             said.push_str(&format!("\n    {character}: {line}"));

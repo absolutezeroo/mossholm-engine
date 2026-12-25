@@ -23,8 +23,8 @@ Each step is one change with its own gate. "Own" is the local player seen in thi
 | 9 | One protocol version: pitch, the look, the action, "stopped mining" | Others look, turn and mine | Goldens for the owner's review; `server-authority-review`; a client that never says stop | Written and tested 2026-12-25 (protocol 23); to be seen in the game with two players |
 | 10 | The pack format: slots, item classes, limits, conflicts, report, template, reload | A clip changed without starting the game again | One refusal test per rule; a second pack that changes one tool | Written and tested 2026-12-25; to be seen in the game. |
 | 11 | Held items and holds; place and use | A tool in the hand, for oneself and the others | `reviewer`; item pictures we may share | Written and tested 2026-12-25 (protocol 25); to be seen in the game with two players. Eating waits for food; the server does not check what a hand claims to hold until step I4 of the inventory |
-| 12 | Springs: hair, cape, hanging items | They swing and settle | The same at 20 and 240 frames per second | |
-| 13 | Emotes: rule and look, an intent, a wheel | A wave others see | Unknown, forbidden and too frequent ones refused; a late arrival joins in step | |
+| 12 | Springs: hair, cape, hanging items | They swing and settle | The same at 20 and 240 frames per second | Put aside: nothing hangs on a player yet |
+| 13 | Emotes: rule and look, an intent, a wheel | A wave others see | Unknown, forbidden and too frequent ones refused; a late arrival joins in step | Written 2026-12-25 (protocol 27); to be seen in the game with two players. No capability is asked yet |
 | 14 | First-person hands, comfort settings | One's own arms | Every slider at 0 stops the motion | |
 | 15 | Attacks, after a combat ADR | Combos | The contact on the server's tick | |
 | 16 | If still wanted: a bending torso, feet on uneven ground | Polish | The owner's choice | |
@@ -55,6 +55,8 @@ A pack gives clips to a player character, its own or that of a pack it depends o
     use: [(clip: "put", model: "models/animations/tools.glb", contact: 0.12)],
     // While something is held, over what the arm does: two equal keys make a pose.
     hold: [(clip: "carry", model: "models/animations/tools.glb", with: item("mymod:lantern"))],
+    // What the emotes of this pack look like ("An emote of your own" below).
+    emote: {"mymod:bow": (clip: "bow", model: "models/animations/emotes.glb", once: true)},
 )
 ```
 
@@ -69,9 +71,28 @@ A pack gives clips to a player character, its own or that of a pack it depends o
 | `fade_ms` | How long it takes to come in; without it, the player's setting |
 | `mine`, `use` | Clips played once a blow, each with its `contact` |
 | `hold` | Clips that go round, **added** to the other layers: key how far the arm goes from its rest, not where it is |
+| `emote` | By the emote's name, a clip that takes the bones it keys: key the legs too if it sits. `once` holds its end, else it goes round |
 | `with` | `item("ns:name")` wins over `class("ns:name")`, which wins over `anything` (the default) |
 
 An empty slot plays its neighbour's clip (`run` and `sneak` that of `walk`, `jump_start` and `fly` that of `fall`, `swim` that of `tread`, the others that of `idle`). Two packs that fill the same slot are refused, both files named, unless one depends on the other: then it replaces the whole entry. A clip lasts 10 seconds at most and holds no bone more than a block from its place; a `.glb` has 4 MiB at most. The scale of a bone is not read.
+
+### An emote of your own
+
+Two files. The rule, `emotes/<name>.ron`, is read by the server and makes the emote `mymod:<name>`:
+
+```ron
+// content/mymod/emotes/bow.ron
+(
+    // How long, in milliseconds; without it, until its player ends it.
+    lasts_ms: 1200,
+    // Goes on while its player moves; without it, moving ends it.
+    while_moving: false,
+)
+```
+
+The look is an `emote` entry of `assets/animations/`, as above. Its words in the wheel are the text `mymod.emote.bow` of your language files; without it, the file's name.
+
+A player holds the emotes key (B unless changed), points with the mouse and lets go. The server plays it for everyone near, or refuses it: unknown, too soon after the last, while its player mines, or while it moves for one without `while_moving`. Mining, placing or using a block ends any emote. A player who comes near in the middle sees it where it is.
 
 ### What an item looks like in the hand
 

@@ -65,7 +65,7 @@ pub(crate) use systems::{send_edit_results, settle_edits};
 
 pub(crate) use decisions::EditDecisionSink;
 pub use decisions::{EditDecision, ObservedEdit, publish_edit_decisions};
-pub(crate) use held::{HeldEdit, HeldEdits, HeldRequest};
+pub(crate) use held::{HeldEdit, HeldEdits, HeldRequest, is_ahead};
 
 use crate::world::{ChunkMessages, EditRecord, changed_chunk_payload, layer_payload};
 

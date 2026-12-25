@@ -129,6 +129,7 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 | Content report, state descriptions, components that do nothing | `src/report.rs`, `src/report/`, `src/describe.rs`, `src/blocks/idle.rs` | Content report |
 | Worldgen fragments, features, programs, caves | `src/worldgen.rs`, `src/worldgen/` | Worldgen settings |
 | What characters play, by slot (ADR 0074) | `src/animations.rs`, `src/animations/` | Animations |
+| Emotes' rules (ADR 0074) | `src/emotes.rs` | Animations |
 | Mod screens: definitions and looks (ADR 0071) | `src/screens.rs`, `src/screens/` | Screens |
 | Player characters, looks | `src/skins.rs`, `src/skins/` | Blocky characters |
 | Layered configuration | `src/config.rs`, `src/config/` | Configuration helpers |

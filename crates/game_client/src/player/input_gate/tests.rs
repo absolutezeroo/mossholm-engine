@@ -2,8 +2,11 @@
 //! writes no movement button (the input is still written, so the player stands still), and
 //! the run condition is false; resumed, or the focus elsewhere, they read the keys again.
 
+use std::time::Duration;
+
 use bevy::ecs::system::RunSystemOnce as _;
 use bevy::input::mouse::{AccumulatedMouseScroll, MouseScrollPixelsPerLine};
+use bevy::time::TimeUpdateStrategy;
 use game_net::{LocalInputMarker, MoveActionState};
 use game_protocol::MoveInput;
 
@@ -90,6 +93,41 @@ fn paused_the_player_stands_still_until_resumed() {
     set_pause(&mut app, Pause::Running);
     assert_eq!(sent(&mut app, player), MoveInput::FORWARD);
     assert!(active(&mut app));
+}
+
+/// The mouse picks, the feet go on.
+#[test]
+fn while_it_picks_an_emote_the_player_walks_on() {
+    let (mut app, player) = game_app();
+    let wheel = app.world_mut().spawn(MouseTaken).id();
+    assert_eq!(sent(&mut app, player), MoveInput::FORWARD);
+    assert!(!active(&mut app));
+    app.world_mut().despawn(wheel);
+    assert!(active(&mut app));
+}
+
+/// A jump shorter than a tick, while an emote is picked, is not lost, nor made twice.
+#[test]
+fn while_it_picks_an_emote_a_short_jump_is_kept() {
+    let (mut app, player) = game_app();
+    // No tick runs in these frames.
+    app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::ZERO));
+    app.world_mut().spawn(MouseTaken);
+    let space = |app: &mut App, down: bool| {
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        // As Bevy's `InputPlugin` does each frame: a key just pressed counts as down.
+        keys.clear();
+        if down {
+            keys.press(KeyCode::Space);
+        } else {
+            keys.release(KeyCode::Space);
+        }
+        app.update();
+    };
+    space(&mut app, true);
+    space(&mut app, false);
+    assert_eq!(sent(&mut app, player), MoveInput::FORWARD | MoveInput::JUMP);
+    assert_eq!(sent(&mut app, player), MoveInput::FORWARD);
 }
 
 /// The player exists before the loading screen goes; it does not walk unseen.

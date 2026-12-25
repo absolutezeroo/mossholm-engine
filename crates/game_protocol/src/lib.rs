@@ -10,6 +10,7 @@
 mod appearance;
 mod command;
 mod edit;
+mod emote;
 mod far;
 mod input;
 mod item;
@@ -33,6 +34,7 @@ pub use game_voxel::ItemTypeId;
 // The replies in English, for both consoles.
 pub use command::text::{MarkedLine, failure_text, printable, reply_text};
 pub use edit::{ClientIntent, Edit, EditResult, PlaceAim, VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN};
+pub use emote::{EmoteName, MAX_EMOTE_NAME_BYTES};
 pub use far::{
     FAR_VIEW_MAX, FarToClient, InvalidTileKey, MAX_TILE_PAYLOAD_LEN, TilePayload,
     TilePayloadTooLarge, WireTileKey,
@@ -65,4 +67,4 @@ pub use world::{
 /// Protocol version exchanged during the handshake. Any wire format change (adding, removing
 /// or reordering a variant or field) increments this value and adds an entry to
 /// `PROTOCOL_CHANGELOG.md`. Checked by `cargo xtask protocol-check`.
-pub const PROTOCOL_VERSION: u32 = 26;
+pub const PROTOCOL_VERSION: u32 = 27;

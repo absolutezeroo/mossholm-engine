@@ -19,9 +19,8 @@
 //!   change, for the server as well;
 //! - it draws a teleport as a very fast walk.
 //!
-//! Where a player looks, what it holds and what it does ([`PlayerGaze`], [`PlayerHand`],
-//! [`PlayerAction`], ADR 0074) are drawn at
-//! the same moment: each change is kept with its tick ([`Changes`]), the look turning from one to
+//! Where a player looks, what it holds, what it does and the emote it plays ([`PlayerGaze`],
+//! [`PlayerHand`], [`PlayerAction`], [`PlayerEmote`], ADR 0074) are drawn at the same moment: each change is kept with its tick ([`Changes`]), the look turning from one to
 //! the next.
 //!
 //! The delay must cover the longest time between two updates of a player: one sent less often
@@ -31,7 +30,7 @@ use std::collections::VecDeque;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use bevy::prelude::*;
-use game_net::{Act, PlayerAction, PlayerGaze, PlayerHand};
+use game_net::{Act, EmotePlayed, PlayerAction, PlayerEmote, PlayerGaze, PlayerHand};
 use game_sim::{BodyState, MoveState, SimPos, SimVel, TICK_HZ};
 use game_voxel::{ItemTypeId, SubBlockPos};
 use lightyear::prelude::{ConfirmHistory, Predicted, ReplicationCheckpointMap};
@@ -136,7 +135,7 @@ impl<T> Default for Changes<T> {
     }
 }
 
-impl<T: Copy + PartialEq> Changes<T> {
+impl<T: Clone + PartialEq> Changes<T> {
     /// It is `value` at `tick`. The same as the last one, or older, is no change.
     fn hear(&mut self, tick: u32, value: T) {
         match self.0.back_mut() {
@@ -153,10 +152,10 @@ impl<T: Copy + PartialEq> Changes<T> {
 
     /// The value at `now` (the first one before its tick) and the next, each with its tick.
     fn at(&mut self, now: f64) -> Option<((u32, T), Option<(u32, T)>)> {
-        while (self.0.get(1)).is_some_and(|&(tick, _)| f64::from(tick) <= now) {
+        while (self.0.get(1)).is_some_and(|(tick, _)| f64::from(*tick) <= now) {
             self.0.pop_front();
         }
-        Some((*self.0.front()?, self.0.get(1).copied()))
+        Some((self.0.front()?.clone(), self.0.get(1).cloned()))
     }
 }
 
@@ -213,6 +212,9 @@ pub struct OtherPlayer {
     used: bool,
     hands: Changes<PlayerHand>,
     hand: PlayerHand,
+    emotes: Changes<PlayerEmote>,
+    /// The emote drawn, and the ticks since it started.
+    emote: Option<(EmotePlayed, f64)>,
 }
 
 impl OtherPlayer {
@@ -257,7 +259,14 @@ impl OtherPlayer {
         self.hand.item
     }
 
-    /// Its look, its hand and its action at `now`. A block gone before the first action drawn is not seen
+    /// The emote it is drawn playing, and the ticks since it started.
+    pub fn emote(&self) -> Option<(&EmotePlayed, f64)> {
+        self.emote
+            .as_ref()
+            .map(|(played, elapsed)| (played, *elapsed))
+    }
+
+    /// Its look, its hand, its emote and its action at `now`. A block gone before the first action drawn is not seen
     /// going.
     fn act(&mut self, now: f64, delay: f64) {
         self.gaze = self.gazes.at(now).map(|((start, from), to)| {
@@ -274,6 +283,12 @@ impl OtherPlayer {
         self.broke = before.is_some_and(|(before, action)| before.broken != action.broken);
         self.used = before.is_some_and(|(before, action)| before.used != action.used);
         self.hand = (self.hands.at(now)).map_or_else(PlayerHand::default, |((_, hand), _)| hand);
+        self.emote = (self.emotes.at(now))
+            .and_then(|((_, emote), _)| emote.played)
+            .map(|played| {
+                let elapsed = (now - f64::from(played.since)).max(0.0);
+                (played, elapsed)
+            });
         self.action = action.map(|action| (action, now));
     }
 
@@ -390,6 +405,7 @@ pub(super) fn draw_other_players(
                 Option<&PlayerGaze>,
                 Option<&PlayerAction>,
                 Option<&PlayerHand>,
+                Option<&PlayerEmote>,
             ),
             &ConfirmHistory,
             &mut OtherPlayer,
@@ -399,7 +415,7 @@ pub(super) fn draw_other_players(
     >,
 ) {
     let mut newest = checkpoints.last_confirmed_tick().map(|tick| tick.0);
-    for (&pos, &vel, &movement, (held, look, action, hand), confirmed, mut player, _) in
+    for (&pos, &vel, &movement, (held, look, action, hand, emote), confirmed, mut player, _) in
         &mut players
     {
         // Only the last ticks are kept: that of a player long still is gone, and already heard.
@@ -422,6 +438,9 @@ pub(super) fn draw_other_players(
             }
             if let Some(&hand) = hand {
                 player.hands.hear(tick.0, hand);
+            }
+            if let Some(emote) = emote {
+                player.emotes.hear(tick.0, emote.clone());
             }
             newest = newest.max(Some(tick.0));
         }
