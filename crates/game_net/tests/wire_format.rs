@@ -15,11 +15,11 @@
 use bevy::prelude::*;
 use game_net::{
     Act, MoveAction, NetClientPlugin, NetServerPlugin, PRE_GAME_RESEND_MIN_DELAY, PlayerAction,
-    PlayerGaze,
+    PlayerGaze, PlayerHand,
 };
 use game_protocol::MoveInput;
 use game_sim::{BodyId, BodyState, MoveAbilities, MoveState, Posture, SimPos, SimVel};
-use game_voxel::{SUB_BLOCK_UNITS, SubBlockPos};
+use game_voxel::{ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos};
 use lightyear::prelude::{ChannelMode, ChannelRegistry, ComponentRegistry, MessageRegistry};
 use serde::Serialize;
 
@@ -219,6 +219,7 @@ fn golden_component_bytes() {
                 needed: 45,
             },
             broken: 200,
+            used: 130,
         },
         PlayerAction {
             act: Act::Mining {
@@ -226,10 +227,15 @@ fn golden_component_bytes() {
                 needed: u16::MAX,
             },
             broken: u8::MAX,
+            used: u8::MAX,
         },
     ];
     for action in actions {
         dump += &format!("{action:?} -> {}\n", hex(&action));
+    }
+    for item in [None, Some(ItemTypeId(300))] {
+        let hand = PlayerHand { item };
+        dump += &format!("{hand:?} -> {}\n", hex(&hand));
     }
     insta::assert_snapshot!(dump);
 }

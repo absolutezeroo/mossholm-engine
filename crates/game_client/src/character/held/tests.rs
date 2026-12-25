@@ -1,0 +1,240 @@
+use std::collections::BTreeMap;
+
+use bevy::mesh::MeshTag;
+use game_content::ItemLook;
+use game_sim::Bodies;
+
+use super::super::Character;
+use super::super::material::CharacterMaterials;
+use super::*;
+use crate::content::{default_content_dir, load_block_textures, load_player_characters};
+use crate::shading::ShadingSettings;
+
+/// This client's player in the shipped world, its hand empty, and the bone it holds with.
+fn world() -> (App, Entity) {
+    let shipped = game_content::test_support::shipped();
+    let looks = load_player_characters(&default_content_dir())
+        .unwrap()
+        .items;
+    let textures = load_block_textures(&default_content_dir()).unwrap();
+    let appearances = Appearances::new(textures.pack.resolve(&shipped.registry).blocks);
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .init_resource::<Assets<Mesh>>()
+        .init_resource::<Assets<Image>>()
+        .init_resource::<Assets<StandardMaterial>>()
+        .init_resource::<Assets<CharacterMaterial>>()
+        .init_resource::<CharacterMaterials>()
+        .init_resource::<ShadingSettings>()
+        .init_resource::<Bodies>()
+        .init_resource::<LocalHand>()
+        .insert_resource(textures.pixels())
+        .insert_resource(appearances)
+        .insert_resource(Blocks(shipped.registry))
+        .insert_resource(Items(shipped.items))
+        .init_resource::<Drawn>()
+        .insert_resource(ItemLooks(looks))
+        .add_systems(Update, (forget_items, hold_items).chain());
+    super::super::light::plugin(&mut app);
+    let character = app
+        .world_mut()
+        .spawn((Character, LocalPlayer, GlobalTransform::default()))
+        .id();
+    let bone = player(&mut app, character);
+    settle(&mut app);
+    (app, bone)
+}
+
+/// Until hands hold again.
+fn settle(app: &mut App) {
+    for _ in 0..=EMPTIED_FRAMES {
+        app.update();
+    }
+}
+
+/// The model of `character`; its hand.
+fn player(app: &mut App, character: Entity) -> Entity {
+    let world = app.world_mut();
+    let model = world.spawn((CharacterModel, ChildOf(character))).id();
+    let bone = world.spawn((Transform::default(), ChildOf(model))).id();
+    let bones = BTreeMap::from([(HAND.to_owned(), bone)]);
+    world.entity_mut(model).insert(CharacterBones(bones));
+    bone
+}
+
+fn item(app: &App, which: impl Fn(&game_content::ItemType) -> bool) -> ItemTypeId {
+    let items = app.world().resource::<Items>();
+    let (id, _) = items.iter().find(|(_, item)| which(item)).unwrap();
+    id
+}
+
+fn hold(app: &mut App, item: Option<ItemTypeId>) {
+    app.world_mut().resource_mut::<LocalHand>().item = item;
+    app.update();
+}
+
+/// What hangs from `bone`: at most one thing, lit, whose tag says so.
+fn in_hand(app: &App, bone: Entity) -> Option<Handle<Mesh>> {
+    let world = app.world();
+    let children = world.get::<Children>(bone).map(|children| &children[..]);
+    match children.unwrap_or_default() {
+        [] => None,
+        [child] => {
+            let drawn = world.entity(*child);
+            assert!(drawn.contains::<MeshMaterial3d<CharacterMaterial>>());
+            assert!(drawn.contains::<MeshTag>(), "it is lit as its player");
+            Some(drawn.get::<Mesh3d>().unwrap().0.clone())
+        }
+        more => panic!("{more:?}"),
+    }
+}
+
+/// A tool, a block, nothing, and an item the world has not: the hand holds the one it says.
+#[test]
+fn a_hand_holds_what_it_says_and_nothing_else() {
+    let (mut app, bone) = world();
+    app.update();
+    assert_eq!(in_hand(&app, bone), None);
+    let tool = item(&app, |item| item.tool.is_some());
+    let block = item(&app, |item| item.places.is_some());
+    hold(&mut app, Some(tool));
+    let first = in_hand(&app, bone).unwrap();
+    hold(&mut app, Some(block));
+    let second = in_hand(&app, bone).unwrap();
+    assert_ne!(first, second);
+    hold(&mut app, Some(ItemTypeId(u16::MAX)));
+    assert_eq!(in_hand(&app, bone), None);
+    hold(&mut app, Some(tool));
+    assert_eq!(in_hand(&app, bone), Some(first), "built once");
+    hold(&mut app, None);
+    assert_eq!(in_hand(&app, bone), None);
+}
+
+/// Two hands with one item share its mesh and its material.
+#[test]
+fn an_item_is_built_once_for_every_hand() {
+    let (mut app, bone) = world();
+    let other = app
+        .world_mut()
+        .spawn((Character, LocalPlayer, GlobalTransform::default()))
+        .id();
+    let other = player(&mut app, other);
+    let tool = item(&app, |item| item.tool.is_some());
+    hold(&mut app, Some(tool));
+    assert_eq!(in_hand(&app, bone), in_hand(&app, other));
+    assert_eq!(app.world().resource::<Assets<CharacterMaterial>>().len(), 1);
+}
+
+/// The packs' files read again, and another world: the hand is drawn anew, and what was built before
+/// is let go.
+#[test]
+fn looks_read_again_are_drawn_and_the_old_ones_let_go() {
+    let (mut app, bone) = world();
+    let tool = item(&app, |item| item.tool.is_some());
+    hold(&mut app, Some(tool));
+    let first = in_hand(&app, bone).unwrap();
+    app.world_mut().resource_mut::<ItemLooks>().set_changed();
+    app.update();
+    assert_eq!(
+        in_hand(&app, bone),
+        None,
+        "until its file can be read again"
+    );
+    settle(&mut app);
+    let second = in_hand(&app, bone).unwrap();
+    assert_ne!(first, second);
+    let kept = app.world().resource::<CharacterMaterials>();
+    assert_eq!(kept.materials().count(), 1);
+
+    // Its look taken away: nothing says how it is drawn.
+    app.world_mut().resource_mut::<ItemLooks>().0.looks.clear();
+    settle(&mut app);
+    assert_eq!(in_hand(&app, bone), None);
+    app.world_mut().remove_resource::<Items>();
+    app.update();
+    let kept = app.world().resource::<CharacterMaterials>();
+    assert_eq!(kept.materials().count(), 0);
+}
+
+/// A pack's model once spawned: lit as its player, without the camera and the light its editor left
+/// in it; its material goes with the others.
+#[test]
+fn a_model_is_lit_and_brings_nothing_but_shapes() {
+    let (mut app, bone) = world();
+    let source = app
+        .world_mut()
+        .resource_mut::<Assets<StandardMaterial>>()
+        .add(StandardMaterial::default());
+    let character = {
+        let mut players = app.world_mut().query_filtered::<Entity, With<Character>>();
+        players.single(app.world()).unwrap()
+    };
+    let world = app.world_mut();
+    let item = world.spawn((Transform::default(), ChildOf(bone))).id();
+    let shape = (Mesh3d::default(), MeshMaterial3d(source), ChildOf(item));
+    let shape = world.spawn(shape).id();
+    let others = [
+        world.spawn((Camera3d::default(), ChildOf(item))).id(),
+        world.spawn((PointLight::default(), ChildOf(shape))).id(),
+    ];
+    world
+        .run_system_cached_with(light_model, (item, character))
+        .unwrap();
+    app.update();
+    let world = app.world();
+    assert!(world.entity(shape).contains::<MeshTag>());
+    assert!(
+        world
+            .get::<MeshMaterial3d<StandardMaterial>>(shape)
+            .is_none()
+    );
+    assert!(
+        world
+            .get::<MeshMaterial3d<CharacterMaterial>>(shape)
+            .is_some()
+    );
+    for other in others {
+        assert!(!world.entity(other).contains::<Camera>());
+        assert!(!world.entity(other).contains::<PointLight>());
+    }
+    let kept = |app: &App| {
+        app.world()
+            .resource::<CharacterMaterials>()
+            .materials()
+            .count()
+    };
+    assert_eq!(kept(&app), 1);
+    app.world_mut().resource_mut::<ItemLooks>().set_changed();
+    app.update();
+    assert_eq!(kept(&app), 0);
+}
+
+/// Every item of the game is seen in the hand: its pack's look, or the block it places.
+#[test]
+fn every_shipped_item_is_drawn() {
+    let (mut app, bone) = world();
+    let items = app.world().resource::<Items>().clone();
+    for (id, item) in items.iter() {
+        hold(&mut app, Some(id));
+        assert!(in_hand(&app, bone).is_some(), "{}", item.name);
+    }
+}
+
+/// How it is held: what its file says over what its kind has.
+#[test]
+fn a_look_changes_only_what_it_says_of_the_hand() {
+    let said = HandPlace {
+        size: Some(2.0),
+        ..HandPlace::default()
+    };
+    let held = place(said, UPRIGHT);
+    assert_eq!(held.scale, Vec3::splat(2.0));
+    // Head up becomes forward, and the edge down.
+    assert!(held.rotation.mul_vec3(Vec3::Y).distance(Vec3::NEG_Z) < 1e-6);
+    assert!(held.rotation.mul_vec3(Vec3::NEG_Z).distance(Vec3::NEG_Y) < 1e-6);
+    let looks: BTreeMap<String, ItemLook> = load_player_characters(&default_content_dir())
+        .unwrap()
+        .items
+        .looks;
+    assert!(!looks.is_empty());
+}

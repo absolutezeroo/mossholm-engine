@@ -114,6 +114,21 @@ pub struct BlockTextures {
     glows: Vec<GlowImages>,
 }
 
+/// The images of the block textures, by layer ([`BlockTextures::pixels`]): each `TEXTURE_SIZE`²
+/// RGBA8 sRGB pixels, rows top to bottom.
+#[derive(Resource, Default, Debug)]
+pub struct BlockPixels(Vec<Vec<u8>>);
+
+impl BlockPixels {
+    pub fn of(layers: Vec<Vec<u8>>) -> Self {
+        Self(layers)
+    }
+
+    pub fn layer(&self, layer: u16) -> Option<&[u8]> {
+        self.0.get(usize::from(layer)).map(Vec::as_slice)
+    }
+}
+
 /// The glow of a texture (`<name>_glow.png`), its strength already in its alpha.
 struct GlowImages {
     /// The texture's layer.
@@ -324,6 +339,20 @@ impl BlockTextures {
         self.layers
             .get(usize::from(layer))
             .map(|layer| layer.rgba.as_slice())
+    }
+
+    /// The mip 0 of every layer, kept past the upload for what is drawn from them outside the
+    /// terrain: a megabyte at most (`MAX_TEXTURE_LAYERS`).
+    #[must_use]
+    pub fn pixels(&self) -> BlockPixels {
+        // A replay's number, after the layers', shows its texture's images.
+        let replays = self.replays.iter().map(|replay| replay.layer);
+        let shown = (0..).take(self.layers.len()).chain(replays);
+        BlockPixels::of(
+            shown
+                .map(|layer| self.layer_rgba(layer).unwrap_or_default().to_vec())
+                .collect(),
+        )
     }
 
     /// Layers of the array, the missing texture included.

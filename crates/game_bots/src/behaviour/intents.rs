@@ -46,7 +46,7 @@ impl IntentKind {
 
     /// `None` for the acknowledgements: they are the bot's own (`bot.rs`), never a
     /// behaviour's, since a missed or doubled one changes the load of every scenario. `None`
-    /// too for the inventory's and screens' actions: the server answers none of them yet.
+    /// too for the inventory's and screens' actions, and for what a hand holds: a bot has no item.
     ///
     /// No `_` arm: an action added to the protocol does not compile here until it is placed.
     pub fn of(intent: &ClientIntent) -> Option<Self> {
@@ -61,6 +61,7 @@ impl IntentKind {
             ClientIntent::ChunkAck { .. }
             | ClientIntent::TileAck { .. }
             | ClientIntent::Slot(_)
+            | ClientIntent::Hold { .. }
             | ClientIntent::OpenInventory
             | ClientIntent::ScreenAction { .. }
             | ClientIntent::CloseScreen { .. } => None,

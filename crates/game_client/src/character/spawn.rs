@@ -33,16 +33,7 @@ pub struct CharacterModel;
 /// The skeleton's nodes (bones, secondary bones, attach points) by name, on the
 /// [`CharacterModel`]: where parts, springs and held items attach.
 #[derive(Component, Debug)]
-pub struct CharacterBones(
-    #[cfg_attr(
-        not(test),
-        expect(
-            dead_code,
-            reason = "read by the hair spring and held items, next steps"
-        )
-    )]
-    pub BTreeMap<String, Entity>,
-);
+pub struct CharacterBones(pub BTreeMap<String, Entity>);
 
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(
@@ -52,6 +43,10 @@ pub(super) fn plugin(app: &mut App) {
             .in_set(crate::schedule::ClientSet::Scene),
     );
 }
+
+/// What a pack's model may bring besides its shapes: a camera in it would draw to the window, and
+/// be taken for the player's.
+pub(super) type NotShapes = (Camera3d, Camera, PointLight, SpotLight, DirectionalLight);
 
 /// What was built from the character before goes, with the look row it wore: each player is built
 /// again once the new kit is there.
@@ -116,7 +111,8 @@ fn assemble(
         // every frame, for clips it does not play.
         commands
             .entity(entity)
-            .remove::<(AnimationPlayer, AnimationTargetId, AnimatedBy)>();
+            .remove::<(AnimationPlayer, AnimationTargetId, AnimatedBy)>()
+            .remove::<NotShapes>();
         if let Ok(name) = names.get(entity)
             && is_node(name.as_str())
         {

@@ -313,6 +313,7 @@ fn mining(since: u32, needed: u16, broken: u8) -> PlayerAction {
     PlayerAction {
         act: Act::Mining { since, needed },
         broken,
+        used: 255,
     }
 }
 
@@ -384,14 +385,15 @@ fn an_action_is_drawn_at_its_tick_and_ends_past_its_time() {
     let gone = PlayerAction {
         act: Act::Nothing,
         broken: 9,
+        used: 0,
     };
     player.actions.hear(120, gone);
     player.act(119.0, 3.0);
-    assert!(player.mining().is_some() && !player.broke());
+    assert!(player.mining().is_some() && !player.broke() && !player.used());
     player.act(120.0, 3.0);
-    assert!(player.mining().is_none() && player.broke());
+    assert!(player.mining().is_none() && player.broke() && player.used());
     player.act(121.0, 3.0);
-    assert!(!player.broke(), "once");
+    assert!(!player.broke() && !player.used(), "once");
 
     player.actions.hear(130, mining(130, 20, 9));
     let end = 150.0 + f64::from(Act::MINING_KEPT_TICKS);

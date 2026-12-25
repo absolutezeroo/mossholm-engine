@@ -1,18 +1,19 @@
-//! What a client sees another player do (ADR 0074): where it looks and what it mines, from the
+//! What a client sees another player do (ADR 0074): where it looks, what it holds, mines and places, from the
 //! client that does it, through the server, to the one that draws it.
 
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 use game_net::{Act, LocalInputMarker, MoveAction, MoveActionState, PlayerAction, WriteMoveInput};
-use game_protocol::{ClientIntent, Edit, MoveInput};
+use game_protocol::{ClientIntent, Edit, MoveInput, PlaceAim};
 use game_server::EditLimits;
-use game_sim::Tick;
+use game_sim::{Items, Tick};
+use game_voxel::{Face, ItemTypeId};
 
 use super::game::{FAR, Game, NEAR};
 use super::mining::{TICKS, slow_stone};
 use crate::net::players::smoothing::{DrawnMining, OtherPlayer};
 use crate::player::aim::TargetedBlock;
-use crate::player::control::{Mining, SelectedBlock, edit_from_mouse, mine_nothing};
+use crate::player::control::{LocalHand, Mining, SelectedBlock, edit_from_mouse, mine_nothing};
 
 /// By hand.
 const NEEDED: u32 = 3 * TICKS;
@@ -221,4 +222,80 @@ fn who_arrives_late_sees_what_goes_on() {
     }
     assert!(!broke);
     assert!(elapsed.is_some_and(|elapsed| elapsed > 15.0), "{elapsed:?}");
+}
+
+/// From the slot picked to the hand the others draw: what is held, its change, and nothing for a
+/// number that names no item, whatever a client says.
+#[test]
+fn the_others_see_what_a_player_holds() {
+    let items = game_content::test_support::shipped().items;
+    let count = u16::try_from(items.len()).unwrap();
+    let mut game = Game::with_rules(slow_stone(), |server| {
+        server.insert_resource(Items(items));
+    });
+    let held = |game: &mut Game, item: Option<u16>| {
+        for _ in 0..20 {
+            game.step();
+        }
+        let seen = other(&mut game.clients[1].0).item();
+        assert_eq!(seen, item.map(ItemTypeId));
+    };
+    held(&mut game, None);
+    for lie in [count, u16::MAX] {
+        game.tell(0, |_| ClientIntent::Hold {
+            item: Some(ItemTypeId(lie)),
+        });
+        held(&mut game, None);
+    }
+    for item in [Some(3), Some(count - 1), None, Some(0)] {
+        game.clients[0].0.insert_resource(LocalHand {
+            item: item.map(ItemTypeId),
+            used: 0,
+        });
+        held(&mut game, item);
+    }
+    let mut late = game.extra_client(3, 6103);
+    for _ in 0..60 {
+        game.step_with(&mut [&mut late.app]);
+    }
+    let world = late.app.world_mut();
+    let seen: Vec<_> = (world.query::<&OtherPlayer>().iter(world))
+        .filter_map(OtherPlayer::item)
+        .collect();
+    assert_eq!(seen, [ItemTypeId(0)], "who arrives late");
+}
+
+/// A block placed is one use for the others, and one for the arm of who places it; a refused one is
+/// none.
+#[test]
+fn the_others_see_a_block_placed() {
+    let mut game = game();
+    game.clients[0].0.init_resource::<LocalHand>();
+    let place = |game: &mut Game, against: game_voxel::BlockPos| {
+        let block = game.stone;
+        game.edit(
+            0,
+            Edit::Place {
+                against,
+                face: Face::PosY,
+                block,
+                aim: PlaceAim::at_face_centre(Face::PosY),
+            },
+        );
+        (0..30)
+            .map(|_| {
+                game.step();
+                u32::from(other(&mut game.clients[1].0).used())
+            })
+            .sum::<u32>()
+    };
+    let own = |game: &Game| game.clients[0].0.world().resource::<LocalHand>().used;
+    assert_eq!(place(&mut game, NEAR), 1);
+    assert_eq!(own(&game), 1);
+    // Its own rules let it reach that far, the server's do not.
+    assert_eq!(place(&mut game, FAR), 0);
+    // Where a block already is: its own rules refuse, nothing is sent.
+    let before = own(&game);
+    assert_eq!(place(&mut game, NEAR), 0);
+    assert_eq!(own(&game), before);
 }

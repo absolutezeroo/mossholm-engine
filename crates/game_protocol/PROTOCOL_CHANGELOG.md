@@ -5,6 +5,14 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v25 — 2026-12-25
+
+- What the others see in a player's hand (ADR 0074; 24 is not used: it was set aside for a change merged after this one). `ClientIntent::Hold { item }`, appended last (index 13), on the `Intent` channel: an option of an `ItemTypeId`, sent when the player appears and when what it holds changes. No rule reads it. Not answered; the latest one counts.
+- A replicated component, not predicted, registered last (id 8): `PlayerHand { item }`, an option of an `ItemTypeId`, changed every `gaze_update_ticks` at most; an id that names no item is sent as none.
+- `PlayerAction` ends with `used`, one raw byte: a wrapping count of the blocks placed or used.
+- Goldens, for the owner's review: `edit_messages` (two lines added), `wire_format` component bytes (a byte at the end of each `PlayerAction`, `PlayerHand` added) and registration order (id 8 added).
+- `PROTOCOL_VERSION` 25: the LAN token request's and announcement's version byte becomes `19` (`tests/lan_golden.rs`).
+
 ## v23 — 2026-12-25
 
 - What the others see a player do (ADR 0074). `MoveInput` ends with `pitch`, one raw byte (`i8`): how far up the camera looks, `127` for straight up and `-127` for straight down (`-128` counts as `-127`). No rule reads it. Every value is valid; an input is now at most 7 bytes.

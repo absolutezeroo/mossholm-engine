@@ -77,3 +77,5 @@ Chosen option: **1**.
 
 - Recipes and loot tables get their own records with steps I5 and I6.
 - Sources: `reports/Item system.md` and the notes in `research_notes/Item system/`.
+
+**Amendment (2026-12-25, step 11 of the animations, pending the owner's approval):** what an item looks like in the hand. `content/<pack>/assets/items/<stem>.ron`, for the pack's own items, says `model: "....glb"` or `picture: "....png"` (a square image of at most 64 pixels a side, given thickness by the client: grip at the lower left, head at the upper right, edge at the upper left), and optionally `hand: (turn, offset, size)`. The purchased models cannot be in the public repository, so the shipped wooden tools are pictures; a model takes their place by changing one line. Without a file, an item that places a block is drawn as that block. Looks only: neither hashed nor sent.

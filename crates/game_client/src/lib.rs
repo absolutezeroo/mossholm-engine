@@ -273,6 +273,7 @@ fn assemble(
     // Resolved against the server's registry by the pre-game handshake.
     .insert_resource(looks)
     .insert_resource(look_files)
+    .insert_resource(textures.pixels())
     .insert_resource(textures)
         .add_plugins((
             terrain::material::plugin,

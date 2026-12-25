@@ -108,7 +108,7 @@ impl Skeleton {
         self.place_of("head")
     }
 
-    /// The arm that mines.
+    /// The arm that mines and holds.
     pub fn acting_arm(&self) -> Option<usize> {
         self.place_of("arm_r")
     }
@@ -246,14 +246,18 @@ impl Pose {
         let bones = self.0.iter_mut().zip(&clip.tracks).zip(&skeleton.0);
         for ((held, track), bone) in bones {
             if bone.core {
-                let mut moved = bone.rest;
-                moved.lay(clip, track, time, weight);
-                held.rotation =
-                    (held.rotation * (bone.rest.rotation.inverse() * moved.rotation)).normalize();
-                held.translation += moved.translation - bone.rest.translation;
+                held.add(bone.rest, clip, track, time, weight);
             } else {
                 held.lay(clip, track, time, weight);
             }
+        }
+    }
+
+    /// What `clip` turns and moves from the rest, by `weight`, added to what is there.
+    pub fn add(&mut self, skeleton: &Skeleton, clip: &Clip, time: f32, weight: f32) {
+        let bones = self.0.iter_mut().zip(&clip.tracks).zip(&skeleton.0);
+        for ((held, track), bone) in bones {
+            held.add(bone.rest, clip, track, time, weight);
         }
     }
 
@@ -270,6 +274,14 @@ impl Pose {
 }
 
 impl BonePose {
+    /// What `clip` turns and moves from `rest`, over how the bone is held.
+    fn add(&mut self, rest: Self, clip: &Clip, track: &Track, time: f32, weight: f32) {
+        let mut moved = rest;
+        moved.lay(clip, track, time, weight);
+        self.rotation = (self.rotation * (rest.rotation.inverse() * moved.rotation)).normalize();
+        self.translation += moved.translation - rest.translation;
+    }
+
     fn lay(&mut self, clip: &Clip, track: &Track, time: f32, weight: f32) {
         let turn = track.rotation.as_deref();
         if let Some(turn) = turn.and_then(|samples| clip.sample(samples, time, Quat::lerp)) {
