@@ -5,11 +5,12 @@ use std::sync::{Arc, Mutex};
 
 use bevy::log::tracing_subscriber::{EnvFilter, fmt, util::SubscriberInitExt as _};
 use bevy::prelude::World;
+use game_persistence::PlayerLookup;
 use game_server::{WorldClock, WorldLimits};
 use lightyear::prelude::client::Disconnect;
 use lightyear::prelude::server::Stopped;
 
-use crate::support::{Net, NetOptions, leave, send_break, server_block, session_player};
+use crate::support::{Net, NetOptions, leave, send_break, server_block, session_player, sessions};
 
 #[test]
 fn disconnect_despawns_the_player() {
@@ -142,26 +143,32 @@ fn a_stopping_server_despawns_a_connected_link_once() {
     assert_eq!(logged.lost_commands(), 1, "the link was despawned twice");
 }
 
-/// ADR 0052: the world's time waits for the players. It stands still before the first of them is in
-/// and once the last has left, and goes on in an empty server that asks for it.
+/// ADR 0052: the world's time waits for the players. It stands still while the first of them loads and
+/// once the last has left, and goes on in an empty server that asks for it.
 #[test]
 fn the_worlds_time_passes_only_while_someone_plays_unless_asked() {
     let clock = |net: &Net| net.server.world().resource::<WorldClock>().ticks();
     for runs_when_empty in [false, true] {
-        let mut net = Net::with(NetOptions {
+        let (mut net, loads) = Net::with_manual_player_loads(NetOptions {
             world: WorldLimits {
                 world_clock_runs_when_empty: runs_when_empty,
                 ..WorldLimits::default()
             },
             ..NetOptions::default()
         });
+        let load = loop {
+            if let Some(load) = loads.next() {
+                break load;
+            }
+            net.steps(1);
+        };
+        net.steps(20);
+        assert_eq!(sessions(&net).joining(), 1, "its player is still loading");
+        assert_eq!(clock(&net) > 0, runs_when_empty, "nobody plays yet");
+
+        load.answer(Ok(PlayerLookup::Absent));
         net.step_until(|net| session_player(net).is_some());
         let joined = clock(&net);
-        assert_eq!(
-            joined > 0,
-            runs_when_empty,
-            "before the first player: {joined}"
-        );
         net.steps(20);
         let played = clock(&net);
         assert!(played > joined, "it passes for a player");

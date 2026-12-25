@@ -36,8 +36,9 @@ pub const FAILED_SYSTEM_LOG_INTERVAL_MS_RANGE: RangeInclusive<u32> = 0..=3_600_0
 /// run in every update (none when the update came early, several after a late one).
 const QUIET_UPDATES: u32 = 2;
 
-/// How Bevy 0.20.1 reports a panic in the commands a system queued, which it runs after the system
-/// and under its name (`schedule/executor`, `apply_deferred`).
+/// How Bevy 0.20.1 reports a panic in what a system left to apply after it, under the system's name
+/// (`schedule/executor`, `apply_deferred`). Not one in a command: the command queue catches it and
+/// reports the command (`world/command_queue.rs`).
 const COMMANDS_PANICKED: &str = "Encountered a panic while applying system buffers";
 
 /// What the server does of a system that fails (`failed_system_stop_ticks`,
@@ -162,8 +163,9 @@ pub(crate) fn install(app: &mut App, settings: FailureSettings) {
 /// condition. A library's is not, because a client may make it fail at will (lightyear 0.31.0 panics
 /// on a `Pong` with a time out of range, ADR 0003), and no client stops the server: its failures are
 /// counted and logged. A command or an observer fails for one entity (gone, most often), the next
-/// one has nothing to do with it; a panic in one, a library's hook on what we despawn for example,
-/// bears the name of our system that queued it ([`COMMANDS_PANICKED`]).
+/// one has nothing to do with it, and it fails under its own name, a panic included (a library's hook on
+/// what we despawn, for example). Anything else a system leaves to apply after it fails under the
+/// system's name ([`COMMANDS_PANICKED`]).
 fn stops_the_server(error: &BevyError, context: &ErrorContext) -> bool {
     matches!(
         context,

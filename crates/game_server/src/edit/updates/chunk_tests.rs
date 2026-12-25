@@ -101,6 +101,15 @@ fn every_rule_goes_where_it_is_read() {
     assert!(Arc::ptr_eq(responds, &updates.responses.rules));
     assert!(Arc::ptr_eq(timed, &updates.timed.rules));
     assert!(Arc::ptr_eq(spreads, &updates.spreads.rules));
+
+    for content_changed in [false, true] {
+        let mut app = App::new();
+        let blocks = SavedBlocks::of(Arc::new(game.registry.clone()));
+        app.insert_resource(WorldBlocks(blocks.judging_generated(content_changed)));
+        crate::insert_content_rules(&mut app, Arc::clone(rules));
+        let updates = app.world().resource::<BlockUpdates>();
+        assert_eq!(updates.flow.distrusts_generated, content_changed);
+    }
 }
 
 /// What waits, mechanism by mechanism.

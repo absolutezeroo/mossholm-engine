@@ -96,7 +96,7 @@ fn only_our_own_systems_stop_the_server() {
 }
 
 /// What Bevy says of a panic in our own system, and of one in a command it queued (where a library's
-/// hooks run): the second bears our system's name too. Fails if Bevy words it otherwise.
+/// hooks run): the second is the command's. Fails if Bevy says it otherwise.
 #[test]
 fn a_panic_in_a_queued_command_is_not_our_system_failing() {
     static SEEN: Mutex<Vec<(String, bool)>> = Mutex::new(Vec::new());
@@ -120,11 +120,15 @@ fn a_panic_in_a_queued_command_is_not_our_system_failing() {
     let mut seen = SEEN.lock().unwrap().clone();
     seen.sort();
     let of = |name: &str| {
-        let found = seen.iter().find(|(system, _)| system.ends_with(name));
-        found.unwrap_or_else(|| panic!("{name} not in {seen:?}")).1
+        let found: Vec<_> = seen.iter().filter(|(who, _)| who.contains(name)).collect();
+        let [(_, stops)] = found[..] else {
+            panic!("{name} once in {seen:?}");
+        };
+        *stops
     };
-    assert!(of("always_panics"));
-    assert!(!of("queues_a_panic"));
+    assert_eq!(seen.len(), 2, "{seen:?}");
+    assert!(of("::always_panics"));
+    assert!(!of("::hook_panics"));
 }
 
 /// An entity gone when its command runs, at every tick for another entity, is no reason to stop;

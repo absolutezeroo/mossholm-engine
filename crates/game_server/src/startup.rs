@@ -485,7 +485,8 @@ fn content_changed(report: &crate::world::DatabaseReport) -> bool {
 
 /// The content's rules on the world's ids, which only the server reads: what each chunk that arrives
 /// is judged with, and what the changes of the frames follow. In both binaries, after
-/// [`insert_world_registry`] and before the spawn area enters the app, whose chunks may owe
+/// [`insert_world_registry`] and [`follow_content_change`] (what that says of the generated chunks is
+/// handed on here) and before the spawn area enters the app, whose chunks may owe
 /// something by them.
 pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
     let world = app.world_mut();
