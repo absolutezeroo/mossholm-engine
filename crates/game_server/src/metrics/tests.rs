@@ -425,6 +425,7 @@ fn the_block_update_and_catch_up_counters_are_read() {
     let mut updates = crate::edit::BlockUpdates::default();
     updates.broken = 4;
     updates.push(game_voxel::BlockPos::new(1, 2, 3));
+    updates.scheduled.stale = 3;
     updates.catch_up.checks = 9;
     updates.catch_up.breaks = 2;
     updates.catch_up.add(game_voxel::BlockPos::new(5, 5, 5));
@@ -436,6 +437,7 @@ fn the_block_update_and_catch_up_counters_are_read() {
     app.update();
     let m = metrics(&app).blocks;
     assert_eq!((m.blocks_broken, m.block_updates_queued), (4, 1));
+    assert_eq!(m.scheduled_stale, 3);
     assert_eq!(
         (
             m.support_checks,

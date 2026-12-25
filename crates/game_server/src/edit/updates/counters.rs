@@ -30,9 +30,11 @@ pub struct BlockCounters {
     pub fluid_borders_waiting: usize,
     pub fluid_borders_dropped: u64,
     /// Changes blocks were owed made since the start (ADR 0052) and times one was put off (a
-    /// player in the way, no room to save it); those pending.
+    /// player in the way, no room to save it) or dropped, its cell holding another state by then;
+    /// those pending.
     pub scheduled_made: u64,
     pub scheduled_put_off: u64,
+    pub scheduled_stale: u64,
     pub scheduled_waiting: usize,
     /// Falls made since the start (ADR 0045), the blocks they brought down and those of them
     /// that broke; falls put off for a player in the way, and for want of room to save them;
@@ -65,13 +67,14 @@ pub struct BlockCounters {
     pub responses_waiting: usize,
     /// Stages blocks came to since the start as time passed (ADR 0053), and those they came to before
     /// their chunk did; how fast they go judged; changes put off for a player in the way or a part not
-    /// loaded; blocks left as they are past what their chunk may hold; blocks something is kept of,
-    /// and chunks with some to judge.
+    /// loaded; blocks left as they are past what their chunk may hold; stored times ahead of the
+    /// world's clock, taken as now; blocks something is kept of, and chunks with some to judge.
     pub timed_made: u64,
     pub timed_caught_up: u64,
     pub timed_checks: u64,
     pub timed_put_off: u64,
     pub timed_dormant: u64,
+    pub timed_ahead: u64,
     pub timed_waiting: usize,
     pub timed_checking: usize,
     /// Cells taken by the blocks around them since the start (ADR 0060), and cells judged; changes put
@@ -121,6 +124,7 @@ impl BlockCounters {
             fluid_borders_dropped: flow.schedule.borders_dropped,
             scheduled_made: scheduled.made,
             scheduled_put_off: scheduled.put_off,
+            scheduled_stale: scheduled.stale,
             scheduled_waiting: scheduled.len(),
             falls_made: falls.made,
             falls_cells: falls.cells,
@@ -147,6 +151,7 @@ impl BlockCounters {
             timed_checks: timed.checks,
             timed_put_off: timed.put_off,
             timed_dormant: timed.dormant,
+            timed_ahead: timed.ahead,
             timed_waiting: timed.len(),
             timed_checking: timed.checking(),
             spreads_made: spreads.made,
