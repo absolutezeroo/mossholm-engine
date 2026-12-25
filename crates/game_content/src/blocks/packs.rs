@@ -12,8 +12,8 @@
 mod choice;
 
 pub use choice::{
-    ChosenPacks, PackChoice, add_ons_of, choose_game, choose_packs, game_pack_of, pack_set,
-    packs_left_out, packs_made_for,
+    ChosenPacks, FormerIds, PackChoice, add_ons_of, choose_game, choose_packs, game_pack_of,
+    pack_set, packs_left_out, packs_made_for,
 };
 
 use std::collections::{BTreeMap, BTreeSet};

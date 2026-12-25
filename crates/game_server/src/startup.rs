@@ -14,7 +14,7 @@ use bevy::app::ScheduleRunnerPlugin;
 use bevy::log::{debug, error, info, warn};
 use bevy::prelude::{App, Bundle, Entity, MinimalPlugins, PluginGroup as _};
 
-use game_content::{ConsentToken, PackChoice, PackManifest};
+use game_content::{ConsentToken, FormerIds, PackChoice, PackManifest};
 use game_voxel::BlockRegistry;
 use game_worldgen::WorldGenerator;
 use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
@@ -166,19 +166,32 @@ pub fn packs_to_load(config: &ServerConfig) -> anyhow::Result<PackChoice> {
         })?
     };
     let mut world = world.unwrap_or_default();
-    if let Some(game) = game
-        && world.game.as_deref() != Some(game)
-    {
-        // The packs of a world of another game mean nothing to this one.
-        world = PackChoice {
-            game: Some(game.to_owned()),
-            add_ons: BTreeSet::new(),
+    if let Some(game) = game {
+        let same = match world.game.as_deref() {
+            Some(own) => is_same_pack(&config.content_dir.value, own, game)?,
+            None => false,
         };
+        if !same {
+            // The packs of a world of another game mean nothing to this one.
+            world = PackChoice {
+                game: Some(game.to_owned()),
+                add_ons: BTreeSet::new(),
+            };
+        }
     }
     if let Some(add_ons) = add_ons {
         world.add_ons.clone_from(add_ons);
     }
     Ok(world)
+}
+
+/// Whether the ids `a` and `b` mean one pack of `content_dir`, renamed from one to the other.
+fn is_same_pack(content_dir: &Path, a: &str, b: &str) -> anyhow::Result<bool> {
+    if a == b {
+        return Ok(true);
+    }
+    let former = FormerIds::of(&installed_packs(content_dir)?);
+    Ok(former.today(a) == former.today(b))
 }
 
 /// The manifests of every pack of `content_dir`, in folder order: what there is to choose from.
@@ -310,6 +323,7 @@ pub fn load_content(
         packs: WorldPacks {
             add_ons: chosen.add_ons,
             absent: chosen.absent,
+            former: FormerIds::of(&manifests),
             loaded: loaded
                 .manifests
                 .iter()
@@ -665,14 +679,14 @@ mod tests {
         // Its blocks and its block tags (ADR 0040: the walls' and fences' groups).
         for folder in ["blocks", "block_tags"] {
             std::fs::create_dir_all(game_dir.join(folder)).unwrap();
-            for entry in std::fs::read_dir(shipped_game_dir.join(folder)).unwrap() {
+            for entry in std::fs::read_dir(shipped_game.join(folder)).unwrap() {
                 let entry = entry.unwrap();
                 let text = std::fs::read_to_string(entry.path()).unwrap();
                 std::fs::write(game_dir.join(folder).join(entry.file_name()), renamed(text))
                     .unwrap();
             }
         }
-        let worldgen = std::fs::read_to_string(shipped_game_dir.join("worldgen.ron")).unwrap();
+        let worldgen = std::fs::read_to_string(shipped_game.join("worldgen.ron")).unwrap();
         std::fs::write(game_dir.join("worldgen.ron"), renamed(worldgen)).unwrap();
 
         let (registry, worldgen) = load_content(content, &PackChoice::default()).unwrap();
@@ -869,6 +883,62 @@ mod tests {
         assert_eq!(missing.block_names(), ["lamps:lamp"]);
         std::fs::rename(folder.0.join("lamps"), content.join("lamps")).unwrap();
         assert_eq!(status(&config), crate::world::ContentStatus::Complete);
+    }
+
+    /// Review of ADR 0072, from the disk to the world's database: a world that names its game and
+    /// its pack by the ids they had before they were renamed opens with them, nothing missing,
+    /// whether the settings say nothing or name them by today's ids.
+    #[test]
+    fn a_world_finds_its_packs_after_they_are_renamed() {
+        let folder = crate::test_support::TempDir::new("content", "pack_renamed");
+        let content = crate::test_support::copied_content(&folder.0);
+        write_pack(&content, "lamps", ON_ENGINE, &[LAMP]);
+        let from_file = || ConfigOrigin::file("server.ron");
+        let mut config = crate::test_support::worlds_config(&folder.0.join("worlds"));
+        config.content_dir = Sourced::new(content.clone(), ConfigOrigin::Default);
+        config.packs = Sourced::new(BTreeSet::from(["lamps".to_owned()]), from_file());
+        let (registry, pack) = load_content(&content, &packs_to_load(&config).unwrap()).unwrap();
+        let opened = crate::world::open_world(&config, &registry, &pack).unwrap();
+        let dir = opened.dir.clone();
+        let store = crate::world::open_world_database(&config, opened, &registry).unwrap();
+        drop(store.world);
+        store.closer.close().unwrap();
+
+        // The pack renamed; the game, as if the world had been made under its former id.
+        std::fs::remove_dir_all(content.join("lamps")).unwrap();
+        write_pack(&content, "lights", ON_ENGINE, &[LAMP]);
+        for (id, former) in [("lights", "lamps"), (GAME, "homestead")] {
+            let path = content.join(id).join("pack.ron");
+            let text = std::fs::read_to_string(&path).unwrap();
+            let line = format!(r#"id: "{id}","#);
+            assert!(text.contains(&line), "{text}");
+            let renamed = format!(r#"{line} former_ids: ["{former}"],"#);
+            std::fs::write(&path, text.replacen(&line, &renamed, 1)).unwrap();
+        }
+        let world_file = dir.join(crate::world::WORLD_FILE);
+        let text = std::fs::read_to_string(&world_file).unwrap();
+        let line = format!(r#"game_pack: "{GAME}""#);
+        assert!(text.contains(&line), "{text}");
+        std::fs::write(
+            &world_file,
+            text.replace(&line, r#"game_pack: "homestead""#),
+        )
+        .unwrap();
+
+        let unset = Sourced::new(BTreeSet::new(), ConfigOrigin::Default);
+        let today = Sourced::new(BTreeSet::from(["lights".to_owned()]), from_file());
+        for (game, packs) in [("", unset.clone()), (GAME, unset), (GAME, today)] {
+            config.game_pack = Sourced::new(game.to_owned(), from_file());
+            config.packs = packs;
+            let choice = packs_to_load(&config).unwrap();
+            let (registry, pack) = load_content(&content, &choice).unwrap();
+            let world = crate::world::open_existing_world(&config, &registry, &pack).unwrap();
+            assert_eq!(world.meta.game_pack, GAME);
+            assert_eq!(world.meta.packs, BTreeSet::from(["lights".to_owned()]));
+            drop(world);
+            let status = crate::world::content_status(&dir, &registry).unwrap();
+            assert_eq!(status, crate::world::ContentStatus::Complete);
+        }
     }
 
     #[test]

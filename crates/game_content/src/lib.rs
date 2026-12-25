@@ -54,10 +54,10 @@ pub use blocks::{
     BadLanding, BlockEntry, BlockTableError, BlockTag, ChosenPacks, CollapseOwns, CollapseRule,
     Component, Condition, EXTENDED, FallRule, Family, Flooding, FluidContact, FluidMotionSpec,
     FluidOutcome, FluidOutcomes, FluidReaction, FluidRenewal, FluidRule, FluidSide,
-    FluidSourceState, FluidSpread, FluidSpreadRule, FluidTurns, HowResolved, IdleComponent,
-    InFluid, LoadedPack, LoadedPacks, LocalFace, MAX_COLLAPSE_CELLS, MAX_COMPONENT_BYTES,
-    MAX_COMPONENTS, MAX_COVERS, MAX_FALL_DELAY_MS, MAX_FALL_DISTANCE, MAX_FALL_SPAN,
-    MAX_FLUID_DELAY_MS, MAX_NEAR, MAX_NEAR_CELLS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH,
+    FluidSourceState, FluidSpread, FluidSpreadRule, FluidTurns, FormerIds, HowResolved,
+    IdleComponent, InFluid, LoadedPack, LoadedPacks, LocalFace, MAX_COLLAPSE_CELLS,
+    MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_COVERS, MAX_FALL_DELAY_MS, MAX_FALL_DISTANCE,
+    MAX_FALL_SPAN, MAX_FLUID_DELAY_MS, MAX_NEAR, MAX_NEAR_CELLS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH,
     MAX_PERMUTATIONS, MAX_PUSH_REACH, MAX_PUSH_STRENGTH, MAX_RESPONSE_ACTIONS, MAX_RESPONSE_NAMES,
     MAX_RESPONSE_TEST_DEPTH, MAX_RESPONSE_TESTS, MAX_RESPONSES, MAX_REVERT_MS, MAX_SPREAD_MS,
     MAX_SPREAD_READS, MAX_TIMED_JITTER, MAX_TIMED_MS, MAX_TIMED_PERCENT, MAX_TIMED_SPEEDS,
@@ -238,6 +238,13 @@ pub enum ContentError {
     NotAPack(String),
     #[error("game pack `{0}` is not installed (no game pack of that id in the content folder)")]
     GamePackAbsent(String),
+    /// An id a world (or the settings) names, that several packs had before being renamed.
+    #[error(
+        "pack `{id}` is not installed, and several installed packs had this id before \
+         (`former_ids` in their pack.ron): {}. Only one of them can be meant",
+        .packs.join(", ")
+    )]
+    SharedPackId { id: String, packs: Vec<String> },
     #[error("pack `{0}` is installed but is not a game pack (no `game: true` in its pack.ron)")]
     NotAGamePack(String),
     #[error(

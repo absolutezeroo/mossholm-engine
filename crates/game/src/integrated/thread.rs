@@ -117,7 +117,12 @@ fn open_and_run(
             return Err(WorldFolderError::NoSuchWorld { name, dir }.into());
         }
     }
-    let content = contents.of(&game_server::packs_to_load(&config)?)?;
+    let packs = game_server::packs_to_load(&config)?;
+    let content = if consent.and_then(Consent::to_remove).is_some() {
+        contents.read_now(&packs)?
+    } else {
+        contents.of(&packs)?
+    };
     let (content, worldgen) = &*content;
     game_server::log_packs(&worldgen.packs);
     let opened = if existing_only {

@@ -90,9 +90,11 @@ fn copy_string(chars: &mut Peekable<Chars<'_>>, out: &mut String) {
         return copy_escaped(chars, '"', out);
     }
     let end = format!("\"{}", "#".repeat(hashes));
+    // Past the opening quote: it is no end, whatever `#` the text starts with.
+    let start = out.len();
     for c in chars.by_ref() {
         out.push(c);
-        if out.ends_with(&end) {
+        if out.get(start..).is_some_and(|text| text.ends_with(&end)) {
             return;
         }
     }
@@ -134,6 +136,7 @@ mod tests {
             r#"script(id: "ns:a, b // c")"#,
             r#"script(id: "say \"hi\", /* no")"#,
             r##"script(id: r#"a "quoted" , word"#, params: {"a": 'b'})"##,
+            r##"script(id: r#"#a,b"#, params: {"a": r#""#})"##,
             r#"script(id: r"a\", params: {"q": '"', "s": '\''})"#,
         ] {
             assert_eq!(canonical(text), text);

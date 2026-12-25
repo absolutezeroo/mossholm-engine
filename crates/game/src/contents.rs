@@ -14,12 +14,16 @@ use game_voxel::BlockRegistry;
 /// ([`game_server::load_content`]).
 pub type Content = (BlockRegistry, PackWorldgen);
 
+type Loaded = BTreeMap<PackChoice, Arc<Content>>;
+
 /// The content folder, each set of packs read from it once: a pack changed while the game runs
-/// is read at its next start, as its looks are. Cloning shares what was loaded.
+/// is read at its next start, as its looks are. A set with a pack that is not installed is read
+/// each time: the pack may be put back at any moment, as the player is told to. Cloning shares what
+/// was loaded.
 #[derive(Clone)]
 pub struct Contents {
     dir: Arc<PathBuf>,
-    loaded: Arc<Mutex<BTreeMap<PackChoice, Arc<Content>>>>,
+    loaded: Arc<Mutex<Loaded>>,
 }
 
 impl Contents {
@@ -38,8 +42,22 @@ impl Contents {
         if let Some(content) = loaded.get(choice) {
             return Ok(Arc::clone(content));
         }
+        self.load(&mut loaded, choice)
+    }
+
+    /// [`Self::of`], read now whatever was kept: what blocks are removed for good by is what the
+    /// folder holds when the player agrees, not when their world was listed.
+    pub fn read_now(&self, choice: &PackChoice) -> anyhow::Result<Arc<Content>> {
+        let mut loaded = self.loaded.lock().unwrap_or_else(PoisonError::into_inner);
+        self.load(&mut loaded, choice)
+    }
+
+    fn load(&self, loaded: &mut Loaded, choice: &PackChoice) -> anyhow::Result<Arc<Content>> {
+        loaded.remove(choice);
         let content = Arc::new(game_server::load_content(&self.dir, choice)?);
-        loaded.insert(choice.clone(), Arc::clone(&content));
+        if content.1.packs.absent.is_empty() {
+            loaded.insert(choice.clone(), Arc::clone(&content));
+        }
         Ok(content)
     }
 }
@@ -150,5 +168,28 @@ mod tests {
         };
         assert!(contents.of(&absent).is_err());
         assert!(contents.of(&absent).is_err());
+        // Read again when asked, and kept from then on.
+        let now = contents.read_now(&PackChoice::default()).unwrap();
+        assert!(!Arc::ptr_eq(&first, &now));
+        assert!(Arc::ptr_eq(
+            &now,
+            &contents.of(&PackChoice::default()).unwrap()
+        ));
+    }
+
+    /// Review of ADR 0072: content read without a pack that is not installed is not kept, so the
+    /// pack put back is found. Failed before: the world missed its blocks until the game was
+    /// started again.
+    #[test]
+    fn a_pack_put_back_is_found() {
+        let shipped = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
+        let contents = Contents::new(shipped);
+        let choice = PackChoice {
+            game: None,
+            add_ons: BTreeSet::from(["gone".to_owned()]),
+        };
+        let first = contents.of(&choice).unwrap();
+        assert!(first.1.packs.absent.contains("gone"));
+        assert!(!Arc::ptr_eq(&first, &contents.of(&choice).unwrap()));
     }
 }

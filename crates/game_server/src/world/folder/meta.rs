@@ -58,8 +58,8 @@ pub struct WorldMeta {
     /// The add-on packs this world plays with, by id (ADR 0072): loaded with its game and all
     /// they depend on. The one field a person may edit while the world is closed: a pack added
     /// brings its blocks, never land (the world generates from its snapshot); one taken out, or no
-    /// longer installed, leaves its blocks missing (ADR 0037). Left out by worlds made before
-    /// it: none.
+    /// longer installed, leaves its blocks missing (ADR 0037). One renamed since is found by its
+    /// `former_ids`, as `game_pack` is. Left out by worlds made before it: none.
     #[serde(default)]
     pub packs: BTreeSet<String>,
     /// [`GENERATOR_VERSION`] of the build that created it.
@@ -421,14 +421,20 @@ impl WorldMeta {
         registry: &BlockRegistry,
     ) -> Result<WorldgenSettings, Vec<Mismatch>> {
         let mut mismatches = Vec::new();
-        if self.game_pack != pack.pack {
+        // A pack renamed since is the same pack.
+        let today = |id: &String| pack.packs.former.today(id).to_owned();
+        let (game, packs): (String, BTreeSet<String>) = (
+            today(&self.game_pack),
+            self.packs.iter().map(today).collect(),
+        );
+        if game != pack.pack {
             mismatches.push(Mismatch::GamePack {
-                world: self.game_pack.clone(),
+                world: game,
                 loaded: pack.pack.clone(),
             });
-        } else if self.packs != pack.packs.add_ons {
+        } else if packs != pack.packs.add_ons {
             mismatches.push(Mismatch::Packs {
-                world: self.packs.clone(),
+                world: packs,
                 loaded: pack.packs.add_ons.clone(),
             });
         }

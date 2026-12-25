@@ -28,7 +28,7 @@ use std::path::{Path, PathBuf};
 
 use bevy::log::{info, warn};
 use game_content::config::{ConfigError, ConfigErrors, ConfigOrigin, Sourced};
-use game_content::{CollapseRule, PackChoice, WorldgenSettings};
+use game_content::{CollapseRule, FormerIds, PackChoice, WorldgenSettings};
 use game_persistence::{failpoints, retry_refused};
 use game_voxel::BlockRegistry;
 use game_worldgen::WorldGenerator;
@@ -99,11 +99,13 @@ pub struct FluidContent {
 /// The packs loaded for a world (ADR 0072), for its `world.ron` and the log.
 #[derive(Clone, Debug, Default)]
 pub struct WorldPacks {
-    /// The add-on packs asked for, by id: a new world records them.
+    /// The add-on packs asked for, by the ids they have today: a new world records them.
     pub add_ons: BTreeSet<String>,
     /// Those of them that are not installed: a new world is refused, a world made with them
     /// opens and its blocks of theirs are missing content (ADR 0037).
     pub absent: BTreeSet<String>,
+    /// The ids the installed packs had before: a world made then names them so.
+    pub former: FormerIds,
     /// What was loaded, `id version`, in load order (ADR 0011).
     pub loaded: Vec<String>,
     /// The content folder's other packs, each with why it was not loaded.
@@ -192,7 +194,7 @@ impl Drop for WorldLock {
 pub struct OpenedWorld {
     /// `worlds_dir/world_name`.
     pub dir: PathBuf,
-    /// Its `world.ron`.
+    /// Its `world.ron`, its packs by the ids they have today.
     pub meta: WorldMeta,
     /// The settings it generates with: its snapshot, parsed (equal to the pack's, checked).
     pub worldgen: WorldgenSettings,
@@ -224,6 +226,10 @@ pub enum WorldFolderError {
         quoted(.packs)
     )]
     PacksAbsent { packs: BTreeSet<String> },
+    /// The packs' land makes no new world ([`Mismatch::PackFragments`] or
+    /// [`Mismatch::PackWorldgen`]).
+    #[error("{0}")]
+    NoLand(Mismatch),
     #[error("there is no world `{name}` in {} (deleted?)", .dir.display())]
     NoSuchWorld { name: String, dir: PathBuf },
     #[error("{action} {}: {source}", .path.display())]
@@ -284,15 +290,30 @@ fn quoted(names: &BTreeSet<String>) -> String {
     names.join(", ")
 }
 
-/// Refuses a new world whose chosen packs are not all installed: it would record a pack nobody
-/// can read, and miss its blocks and its land for good.
-pub(super) fn refuse_absent_packs(pack: &PackWorldgen) -> Result<(), WorldFolderError> {
-    if pack.packs.absent.is_empty() {
-        return Ok(());
+/// The settings a new world of `pack` generates with. Refused, for whoever makes one to ask before
+/// anything is created: packs not all installed (it would record a pack nobody can read, and miss
+/// its blocks and its land for good), fragments that do not merge, a land the generator refuses
+/// (that world could never open).
+pub(super) fn land_of_a_new_world(
+    seed: u64,
+    registry: &BlockRegistry,
+    pack: &PackWorldgen,
+) -> Result<WorldgenSettings, WorldFolderError> {
+    if !pack.packs.absent.is_empty() {
+        return Err(WorldFolderError::PacksAbsent {
+            packs: pack.packs.absent.clone(),
+        });
     }
-    Err(WorldFolderError::PacksAbsent {
-        packs: pack.packs.absent.clone(),
-    })
+    let worldgen = pack
+        .merged
+        .clone()
+        .map_err(|message| WorldFolderError::NoLand(Mismatch::PackFragments { message }))?;
+    WorldGenerator::with_fluids(seed, &worldgen, registry, &pack.fluids.fluids).map_err(|e| {
+        WorldFolderError::NoLand(Mismatch::PackWorldgen {
+            message: e.to_string(),
+        })
+    })?;
+    Ok(worldgen)
 }
 
 fn bullet_list<T: Display>(items: &[T]) -> String {
@@ -366,6 +387,8 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
     validate_world_name(request.name).map_err(WorldFolderError::InvalidName)?;
     let dir = request.worlds_dir.join(request.name);
     // Before anything is created: no folder, no lock file.
+    let new_land = || land_of_a_new_world(request.seed.value, request.registry, request.pack);
+    let mut land = None;
     if !dir.join(WORLD_FILE).is_file() {
         if request.existing_only {
             return Err(WorldFolderError::NoSuchWorld {
@@ -373,7 +396,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 dir,
             });
         }
-        refuse_absent_packs(request.pack)?;
+        land = Some(new_land()?);
     }
     fs::create_dir_all(&dir).map_err(io_error("creating the world folder", &dir))?;
     let lock = lock(&dir, request.name)?;
@@ -416,6 +439,12 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                      since, and only new worlds get it"
                 );
             }
+            // As checked: the same packs, one renamed since by its id of today.
+            let meta = WorldMeta {
+                game_pack: request.pack.pack.clone(),
+                packs: request.pack.packs.add_ons.clone(),
+                ..meta
+            };
             Ok(OpenedWorld {
                 dir,
                 meta,
@@ -434,29 +463,11 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
         }
         Err(e) if e.kind() == ErrorKind::NotFound => {
             refuse_foreign_files(&dir)?;
-            let worldgen = request.pack.merged.clone().map_err(|message| {
-                refused(
-                    request,
-                    dir.clone(),
-                    vec![Mismatch::PackFragments { message }],
-                )
-            })?;
-            // Before `world.ron` is written: a world the generator refuses could never open.
-            WorldGenerator::with_fluids(
-                request.seed.value,
-                &worldgen,
-                request.registry,
-                &request.pack.fluids.fluids,
-            )
-            .map_err(|e| {
-                refused(
-                    request,
-                    dir.clone(),
-                    vec![Mismatch::PackWorldgen {
-                        message: e.to_string(),
-                    }],
-                )
-            })?;
+            // Judged above, unless its `world.ron` went away since.
+            let worldgen = match land {
+                Some(land) => land,
+                None => new_land()?,
+            };
             let meta = WorldMeta::new(
                 request.display_name.unwrap_or(request.name),
                 request.seed.value,

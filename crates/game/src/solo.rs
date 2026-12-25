@@ -14,23 +14,25 @@
 //! worlds' locks (`list`, `delete`), and a world starting while it does could find its lock
 //! briefly taken and be refused as already open.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
 use bevy::tasks::{IoTaskPool, Task};
 use game_client::{
-    AppState, DamagedSummary, InstalledGames, MissingSummary, SoloRequest, WorldEntry, WorldList,
-    WorldStatus,
+    AppState, DamagedSummary, GameChoice, InstalledGames, MissingSummary, SoloRequest, WorldEntry,
+    WorldList, WorldStatus,
 };
 use game_content::{ConsentToken, PackChoice};
 use game_server::ServerConfig;
 use game_server::missing_content::{ContentStatus, content_status};
 use game_server::spawn_repair::damaged_spawn;
 use game_server::world_store;
+use game_voxel::BlockRegistry;
 
-use crate::contents::Contents;
+use crate::contents::{Content, Contents};
 use crate::integrated::{self, Consent};
 
 /// What Solo needs, kept for the whole run.
@@ -224,39 +226,52 @@ fn listed(
     let worlds = world_store::list(worlds_dir).map_err(|error| format!("{error}"))?;
     Ok(worlds
         .into_iter()
-        .map(|world| WorldEntry {
-            packs: titles(&world, installed),
-            status: match world.status {
+        .map(|world| {
+            let choice = PackChoice {
+                game: world.game_pack,
+                add_ons: world.packs,
+            };
+            let (status, content) = match world.status {
                 // A world ready to open: what its content needs, read-only.
                 world_store::WorldStatus::Ready => {
-                    let choice = PackChoice {
-                        game: world.game_pack,
-                        add_ons: world.packs,
-                    };
                     content_of(&worlds_dir.join(&world.id), &choice, contents)
                 }
-                world_store::WorldStatus::Locked => WorldStatus::Locked,
-                world_store::WorldStatus::Unreadable(reason) => WorldStatus::Unreadable(reason),
-                world_store::WorldStatus::PartlyDeleted => WorldStatus::PartlyDeleted,
-            },
-            id: world.id,
-            name: world.name,
-            last_played: world.last_played,
-            allow_cheats: world.allow_cheats,
-            cheats_used: world.cheats_used,
+                world_store::WorldStatus::Locked => (WorldStatus::Locked, None),
+                world_store::WorldStatus::Unreadable(reason) => {
+                    (WorldStatus::Unreadable(reason), None)
+                }
+                world_store::WorldStatus::PartlyDeleted => (WorldStatus::PartlyDeleted, None),
+            };
+            // By the ids of today once loaded: a pack may have been renamed since.
+            let packs = match &content {
+                Some(content) => titles(
+                    Some(content.1.pack.as_str()),
+                    &content.1.packs.add_ons,
+                    &installed.0,
+                ),
+                None => titles(choice.game.as_deref(), &choice.add_ons, &installed.0),
+            };
+            WorldEntry {
+                packs,
+                status,
+                id: world.id,
+                name: world.name,
+                last_played: world.last_played,
+                allow_cheats: world.allow_cheats,
+                cheats_used: world.cheats_used,
+            }
         })
         .collect())
 }
 
 /// What tells this world from the others: its game when several are installed, then its packs, by
 /// title (the id of one that is not installed).
-fn titles(world: &world_store::WorldEntry, installed: &InstalledGames) -> Vec<String> {
-    let games = &installed.0;
+fn titles(game: Option<&str>, add_ons: &BTreeSet<String>, games: &[GameChoice]) -> Vec<String> {
     let game = games
         .iter()
-        .find(|game| games.len() > 1 && Some(&game.id) == world.game_pack.as_ref())
+        .find(|installed| games.len() > 1 && Some(installed.id.as_str()) == game)
         .map(|game| game.title.clone());
-    let packs = world.packs.iter().map(|id| {
+    let packs = add_ons.iter().map(|id| {
         games
             .iter()
             .flat_map(|game| &game.add_ons)
@@ -266,18 +281,27 @@ fn titles(world: &world_store::WorldEntry, installed: &InstalledGames) -> Vec<St
     game.into_iter().chain(packs).collect()
 }
 
-/// What the world in `dir`, playing with `choice`, needs before it opens (ADR 0037).
-fn content_of(dir: &Path, choice: &PackChoice, contents: &Contents) -> WorldStatus {
-    let content = match contents.of(choice) {
-        Ok(content) => content,
+/// What the world in `dir`, playing with `choice`, needs before it opens, and the content it was
+/// judged by when its packs load.
+fn content_of(
+    dir: &Path,
+    choice: &PackChoice,
+    contents: &Contents,
+) -> (WorldStatus, Option<Arc<Content>>) {
+    match contents.of(choice) {
+        Ok(content) => (needs_of(dir, &content.0), Some(content)),
         Err(error) => {
             let game = choice.game.as_deref().unwrap_or_default();
-            return WorldStatus::Unreadable(format!(
-                "this world was made with `{game}`, and its packs do not load: {error:#}"
-            ));
+            let reason =
+                format!("this world was made with `{game}`, and its packs do not load: {error:#}");
+            (WorldStatus::Unreadable(reason), None)
         }
-    };
-    match content_status(dir, &content.0) {
+    }
+}
+
+/// What the world in `dir` needs before it opens with `registry`'s blocks (ADR 0037).
+fn needs_of(dir: &Path, registry: &BlockRegistry) -> WorldStatus {
+    match content_status(dir, registry) {
         Ok(ContentStatus::Complete) => spawn_status(dir),
         Ok(ContentStatus::Missing { missing, token }) => {
             WorldStatus::MissingContent(MissingSummary {

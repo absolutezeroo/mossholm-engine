@@ -541,6 +541,28 @@ fn a_new_worlds_packs_are_written_and_listed() {
     assert!(!temp.0.join("absent").exists());
 }
 
+/// Review of ADR 0072: packs whose land makes no world refuse the new one before a folder is
+/// claimed for it. Failed before: each try left one more folder holding `world.lock` alone, that
+/// no list shows and no delete takes.
+#[test]
+fn packs_that_make_no_land_leave_no_folder() {
+    let temp = TempDir::new("store", "no-land");
+    let shipped = shipped_content();
+    let mut unmerged = shipped.clone();
+    unmerged.1.merged = Err("two packs write `plains`".to_owned());
+    let mut too_high = shipped;
+    let settings = too_high.1.merged.as_mut().unwrap();
+    settings.shape.height.value = game_content::FieldNode::Const(500.0);
+    settings.shape.height.range = (-512.0, 512.0);
+    for content in [&unmerged, &too_high] {
+        for _ in 0..2 {
+            let error = create(&new_world(&temp.0, "New", Some(1), content)).unwrap_err();
+            assert!(error.to_string().contains("no new world"), "{error}");
+            assert!(!temp.0.join("new").exists() && !temp.0.join("new-2").exists());
+        }
+    }
+}
+
 /// Step D5-5a2: the list reads whether a cheat was used from the world's database, without
 /// opening the world.
 #[test]
