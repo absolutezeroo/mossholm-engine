@@ -19,4 +19,10 @@
     mine: [(clip: "break", contact: 0.24)],
     use: [(clip: "place", contact: 0.12)],
     hold: [(clip: "hold")],
+    emote: {
+        "mossholm_survival:cheer": (clip: "cheer", fade_ms: 100, once: true),
+        "mossholm_survival:dance": (clip: "dance", fade_ms: 250),
+        "mossholm_survival:sit": (clip: "sit", fade_ms: 350),
+        "mossholm_survival:wave": (clip: "wave"),
+    },
 )

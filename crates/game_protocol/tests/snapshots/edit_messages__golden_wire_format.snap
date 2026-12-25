@@ -16,6 +16,8 @@ ClientIntent mine (0, -1, 0) from tick 1 by hand: 07 01 00 01 00 00
 ClientIntent stop mining from tick 300: 0c ac 02
 ClientIntent hold item 300: 0d 01 ac 02
 ClientIntent hold nothing: 0d 00
+ClientIntent play an emote: 0e e8 07 01 0a 6d 79 5f 6d 6f 64 3a 62 6f 77
+ClientIntent play no emote: 0e e8 07 00
 WorldToClient block (-2, 5, 7) changed to 3, revision 1: 02 03 0a 0e 03 01
 WorldToClient ack seq 300 accepted: 03 ac 02 00
 WorldToClient ack seq 1 rejected, (0, -1, 0) is block 2 with block 3 as its second part and fluid 4: 03 01 01 00 01 00 02 03 04

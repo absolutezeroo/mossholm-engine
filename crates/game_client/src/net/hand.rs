@@ -21,7 +21,7 @@ pub fn plugin(app: &mut App) {
 }
 
 /// Once for each item: placing a block changes [`LocalHand`] too.
-fn send_hand(
+pub(super) fn send_hand(
     hand: Option<Res<'_, LocalHand>>,
     appeared: Query<'_, '_, (), Added<LocalPlayer>>,
     players: Query<'_, '_, (), With<LocalPlayer>>,

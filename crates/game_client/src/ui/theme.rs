@@ -55,6 +55,9 @@ pub struct UiTheme {
     /// The crosshair's side on screen, in pixels (`player::crosshair`: its look is the pack's
     /// texture; 30 draws the 15-pixel image twice its size, each pixel a 2 × 2 square).
     pub crosshair_size: f32,
+    /// The emotes around the crosshair (`crate::emotes`): how far, and how wide each is.
+    pub wheel_radius: f32,
+    pub wheel_label_width: f32,
 }
 
 impl Default for UiTheme {
@@ -93,6 +96,8 @@ impl Default for UiTheme {
             focus: Color::srgb(1.0, 0.86, 0.45),
             focus_width: 3.0,
             crosshair_size: 30.0,
+            wheel_radius: 170.0,
+            wheel_label_width: 150.0,
         }
     }
 }

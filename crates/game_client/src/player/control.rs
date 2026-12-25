@@ -24,7 +24,7 @@ use crate::input::{Actions, action};
 use crate::player::PlayerControlSystems;
 use crate::player::camera::{self, OrbitCamera, OrbitCameraSettings};
 use crate::player::correction::EasedCorrection;
-use crate::player::input_gate::{PlayerControls, player_controls_active};
+use crate::player::input_gate::{PlayerControls, player_controls_active, player_walks};
 
 pub use editing::{LocalEditCooldown, SelectedBlock, placeable_blocks, predict_edit, tool_in_slot};
 pub(crate) use editing::{edit_from_mouse, mine_nothing};
@@ -92,13 +92,19 @@ pub fn plugin(app: &mut App) {
                     // Not before the handshake installs the registry.
                     .run_if(resource_exists::<Blocks>)
                     .before(camera::grab_cursor),
-                latch_jump,
                 toggle_fly,
                 scroll_fly_speed,
             )
                 // Off while the F4 free camera owns the keys and the mouse, the pause menu is
                 // open, or a text field has focus (`input_gate`).
                 .run_if(player_controls_active)
+                .in_set(PlayerControlSystems)
+                .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
+        )
+        .add_systems(
+            RunFixedMainLoop,
+            latch_jump
+                .run_if(player_walks)
                 .in_set(PlayerControlSystems)
                 .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
         )
@@ -164,7 +170,7 @@ fn write_move_input(
     };
     let flying = fly.wanted(abilities.is_some_and(|abilities| abilities.fly));
     let noclipping = noclip.wanted(abilities.is_some_and(|abilities| abilities.noclip));
-    let active = controls.active();
+    let active = controls.walks();
     // Consumed either way: a tap from before F4 or the pause must not jump after it.
     let jump = latch.take() || actions.pressed(action::JUMP);
     let bit = |held: bool, button: u8| if held && active { button } else { 0 };

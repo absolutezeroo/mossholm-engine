@@ -164,7 +164,7 @@ pub(crate) fn wheel_sets_fly_speed(players: &Query<'_, '_, &MoveState, With<Loca
 }
 
 /// A double tap of Space toggles flight, while the local player may fly (ADR 0026). Under
-/// `player_controls_active` like the jump: the free camera owns Space.
+/// `player_controls_active`: the free camera owns Space.
 pub(super) fn toggle_fly(
     actions: Actions<'_, '_>,
     time: Res<'_, Time<Real>>,

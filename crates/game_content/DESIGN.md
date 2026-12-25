@@ -281,6 +281,11 @@ Each value and each key is written by one file (`Written::claim`, by path: `sea_
 
 ## Animations
 
+`load_emotes` (`src/emotes.rs`) reads each pack's `emotes/<stem>.ron`, the rule of the emote `pack:stem`,
+into `PackEmotes`: for the server alone, so in neither the content hash nor the snapshot. Its look is an
+`emote` entry of `assets/animations/`; the content report names the looks without a rule and the rules
+without a look (`CharacterAnimations::unmatched_emotes`).
+
 `load_animations` reads each pack's `assets/animations/` (ADR 0074) for the player characters
 given by the caller, packs in dependency order: an entry of a pack takes the place of one of a
 pack it depends on, whole, and is refused over any other. Every error is collected, each with its file and

@@ -12,7 +12,7 @@ the module you change, and update it in the same commit when its behaviour chang
 - [Client input bounds and chunk streaming](#client-input-bounds-and-chunk-streaming): No unbounded work triggered by a client, Streaming
 - [The world in memory](#the-world-in-memory): World, Acquire = load, else generate, Open sky, Chunk saves
 - [Edits](#edits): Edit capabilities, Edits, Edit decisions, Mixed cells, Fluids in cells, Changes blocks owe later, Blocks that change with time, Blocks that spread, Fluids that flow, Collapses, Block updates, Adding a block mechanism
-- [Sessions and players](#sessions-and-players): Pre-game, Identity, Joins, Player rows, Player saves, Players' looks, Where players look, Fly, Noclip, Player interest
+- [Sessions and players](#sessions-and-players): Pre-game, Identity, Joins, Player rows, Player saves, Players' looks, Where players look, Emotes, Fly, Noclip, Player interest
 - [Commands and rights](#commands-and-rights): Capabilities and roles, Commands, Command dispatch, Role and grant commands, Operator console, Cheat mark
 - [Far view](#far-view): Far view
 - [LAN](#lan): LAN
@@ -265,6 +265,10 @@ Players' looks (`src/appearance.rs`, ADR 0043 amendment of 2026-12-21, step CH4c
 `src/gaze.rs` (ADR 0074, protocol v23): each player's last input gives its `PlayerGaze` (yaw in 256ths of a turn, pitch), two bytes, every `gaze_update_ticks` (`server.ron`, 3 by default, 1 to 30), each player at its own tick so that a crowd is not sent at once, and only when it changed. It goes to the players who receive that player ([Player interest](#player-interest)). No rule reads it: a placement's aim comes with its own message.
 
 The hand (`src/gaze.rs` too, protocol v25): `ClientIntent::Hold { item }` is kept as `SaidHand`, the last one winning, and shown to the others as `PlayerHand` at the player's turn, so that however often a client changes it, the others hear of it no more often than of its look. An item the world does not have is an empty hand. **It is a claim, only drawn**: no rule reads it (mining reads what `Mine` says, itself a claim until the inventory is the server's, step I4).
+
+### Emotes
+
+`src/emotes.rs` (ADR 0074, protocol v27): `ClientIntent::Emote` is kept as `AskedEmote`, the last one winning, and answered in `FixedPostUpdate`, after the movement, at the tick after the one its client names (`edit::is_ahead`, a second at most: what the client did before is simulated and applied by then): an emote starts when the world's packs have it (`EmoteRules`, read with the content, sent to nobody), `emote_cooldown_ticks` after the last start (`server.ron`, 15 by default, 1 to 600), while its player does not mine and, unless its rule lets it go on then, does not move. A refusal is counted and logged at `debug`; nothing is answered. What plays is `PlayerEmote`, a state with its first tick, sent to the players who receive that player when it starts and ends only. It ends at its time, when its player mines, breaks, places or uses a block, asks for another or for none, and moves unless its rule says otherwise (`EmotePlayed::ends_in`, which its own client reads too). Tests in the file, end to end in `game_client`'s `net/tests/edits/seen.rs`.
 
 ### Fly
 

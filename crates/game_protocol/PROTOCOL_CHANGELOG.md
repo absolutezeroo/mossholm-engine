@@ -5,6 +5,13 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v27 — 2026-12-25
+
+- Emotes (ADR 0074). `ClientIntent::Emote { tick, emote }`, appended last (index 14), on the `Intent` channel: the last tick its client had simulated, which the server waits for (a second at most, as for an edit), and an option of an `EmoteName`, a text `pack:name` of at most `MAX_EMOTE_NAME_BYTES` = 64 bytes, checked at decode. None ends the one played. Not answered; the server refuses what it has no rule for, what comes too soon and what its player's movement would end.
+- A replicated component, not predicted, registered last (id 9): `PlayerEmote { played }`, an option of `EmotePlayed { emote, since, still }`: the name, the server's tick it started at, and whether it ends when its player moves.
+- Goldens, for the owner's review: `edit_messages` (two lines added), `wire_format` component bytes (three lines added) and registration order (id 9 added).
+- `PROTOCOL_VERSION` 27: the LAN token request's and announcement's version byte becomes `1b` (`tests/lan_golden.rs`).
+
 ## v26 — 2026-12-25
 
 - Screen definitions in the registry snapshot (ADR 0071, step I3d; `CONTENT_HASH_VERSION` 19): the preimage ends, after the bodies, with the screens in name order: a count (at most `MAX_SCREENS` = 256), then per screen its `namespace:name` text, its slot groups (name, count), values (name, kind) and actions (name), each list at most 64 long. A screen's number in `UiToClient::OpenScreen` is its place there. The client refuses a definition the loader would refuse, as any other snapshot it cannot use.

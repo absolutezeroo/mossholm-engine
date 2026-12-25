@@ -47,6 +47,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 15. **Two players.** Open to LAN and join from another machine: the other player's motion is smooth, its
     head follows where it looks, and its arm mines, stopping when the button is let go.
     What it holds is in its hand, and its arm goes out when it places a block.
+    Hold B, point and let go: each of the four emotes, seen by both; walking ends it, but for the wave.
+    Is the wheel easy to aim, and do the gestures look right?
     F3+A in the game after a change in `assets/animations/`: the player is drawn anew.
 
 ## Stopping (5 minutes)

@@ -52,22 +52,24 @@ impl Contents {
         self.load(&mut loaded, choice)
     }
 
-    /// [`Self::of`] for a world about to be played, with its packs' bodies as their files are now:
-    /// an author tries a value without starting the game again (ADR 0055). The bodies alone: nothing
-    /// the client read at its start depends on them, while it drew the blocks' looks for the blocks
-    /// there were then.
+    /// [`Self::of`] for a world about to be played, with its packs' bodies and emotes as their files
+    /// are now: an author tries a value without starting the game again (ADR 0055, ADR 0074). These
+    /// alone: nothing the client read at its start depends on them, while it drew the blocks' looks
+    /// for the blocks there were then.
     pub fn to_play(&self, choice: &PackChoice) -> anyhow::Result<Arc<Content>> {
         let mut loaded = self.loaded.lock().unwrap_or_else(PoisonError::into_inner);
         let Some(kept) = loaded.get(choice).cloned() else {
             return self.load(&mut loaded, choice);
         };
         let (_, fresh) = game_server::load_content(&self.dir, choice)?;
-        // A pack taken away since: its blocks are still known here, so are its bodies.
-        if !fresh.packs.absent.is_empty() || fresh.bodies == kept.1.bodies {
+        // A pack taken away since: its blocks are still known here, so are its bodies and emotes.
+        let same = fresh.bodies == kept.1.bodies && fresh.emotes == kept.1.emotes;
+        if !fresh.packs.absent.is_empty() || same {
             return Ok(kept);
         }
         let (registry, mut worldgen) = Content::clone(&kept);
         worldgen.bodies = fresh.bodies;
+        worldgen.emotes = fresh.emotes;
         let content = Arc::new((registry, worldgen));
         loaded.insert(choice.clone(), Arc::clone(&content));
         Ok(content)
