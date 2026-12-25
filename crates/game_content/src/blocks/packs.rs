@@ -89,6 +89,8 @@ pub struct ServerRules {
     pub timed: super::components::Timed,
     /// The blocks that take the cells around them (ADR 0060).
     pub spreads: super::components::Spreads,
+    /// The blocks that give, carry and read a signal (ADR 0075).
+    pub signals: super::components::Signals,
 }
 
 impl LoadedPacks {
@@ -380,6 +382,8 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         &tags,
         &covers,
     );
+    let signals =
+        super::components::Signals::of(loaded.iter().flat_map(|(_, blocks)| blocks), &registry);
     let components = loaded
         .iter()
         .flat_map(|(_, blocks)| blocks)
@@ -400,6 +404,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             responds,
             timed,
             spreads,
+            signals,
         },
         manifests: loaded.into_iter().map(|(manifest, _)| manifest).collect(),
         sources,

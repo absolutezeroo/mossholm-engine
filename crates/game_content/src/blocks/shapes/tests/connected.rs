@@ -267,3 +267,25 @@ fn a_wall_is_smooth_in_line_and_offers_what_every_variant_shares() {
             .face_support(Face::PosY)
     );
 }
+
+/// One that `collides: false` is aimed at and drawn as any, stops nobody, and offers nothing to stand
+/// on nor hides a face.
+#[test]
+fn a_connected_block_may_stop_nobody() {
+    use game_voxel::{Face, ShapeVariant};
+    let source = "(color: (1, 2, 3), opaque: false, components: [connects(group: \"mossholm:wood\"), \
+                  connected(post: [(6, 0, 6, 10, 1, 10)], arm: [(6, 0, 0, 10, 1, 6)], \
+                  collides: false)])";
+    let registry = load("line", source).unwrap();
+    let line = id(&registry, "mossholm:line");
+    for mask in 0..16 {
+        let variant = Some(ShapeVariant::Connected(mask));
+        assert!(registry.collision_at(line, variant).boxes().is_empty());
+        let aimed = registry.selection_at(line, variant);
+        assert!(!aimed.boxes().is_empty(), "{mask}");
+    }
+    assert_eq!(registry.occluded_faces(line), 0);
+    for face in Face::ALL {
+        assert_eq!(registry.support_offered(line, face), FaceSupport::None);
+    }
+}

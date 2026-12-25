@@ -99,7 +99,8 @@ fn lowered_world_settings_reach_the_world_limits() {
              timed_changes_per_tick: 32, timed_changes_per_chunk_per_tick: 33, \
              timed_checks_per_tick: 34, spread_changes_per_tick: 35, \
              spread_changes_per_chunk_per_tick: 36, spread_checks_per_tick: 37, \
-             max_spreads_per_chunk: 38, max_waiting_fluid_borders: 39)",
+             max_spreads_per_chunk: 38, max_waiting_fluid_borders: 39, \
+             signal_cells_per_tick: 40, signal_network_max_cells: 41)",
         ),
         &[],
     );
@@ -159,6 +160,11 @@ fn lowered_world_settings_reach_the_world_limits() {
                 per_chunk: 36,
                 checks: 37,
                 max_per_chunk: 38,
+                retry_ticks: 23,
+            },
+            signals: crate::edit::SignalLimits {
+                per_tick: 40,
+                network: 41,
                 retry_ticks: 23,
             },
         }

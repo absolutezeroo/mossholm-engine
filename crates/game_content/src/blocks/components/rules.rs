@@ -386,6 +386,14 @@ pub(super) const RULES: &[Rule] = &[
         excludes_because: "a cell it takes becomes one block, whole and alone: not a half, a member \
                            of a structure, a fluid or a part of a larger block",
     },
+    // ADR 0075.
+    Rule {
+        subject: "signal",
+        needs: &[],
+        excludes: &["half_cell", "branching", "collapse", "fluid"],
+        excludes_because: "it goes from a whole block to the one beside it: not through a cell two \
+                           halves share, a member of a structure or a fluid",
+    },
     Rule {
         subject: "script",
         needs: &[],

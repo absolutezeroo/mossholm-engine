@@ -123,6 +123,7 @@ pub(super) fn state_shapes(
             | Component::Responds { .. }
             | Component::Timed { .. }
             | Component::Spreads { .. }
+            | Component::Signal { .. }
             | Component::Script { .. } => {}
         }
     }

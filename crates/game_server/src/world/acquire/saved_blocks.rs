@@ -235,6 +235,7 @@ impl SavedBlocks {
             reverts: self.owed_reverts(cells),
             answers: self.answers(cells),
             bare: self.bare(cells, edited),
+            signals: self.signals(pos, cells),
             timed,
         }
     }
@@ -324,6 +325,18 @@ impl SavedBlocks {
         match self {
             Self::Of { rules, .. } if edited => rules.spreads.scan(&cells.blocks),
             Self::Any | Self::Of { .. } => Vec::new(),
+        }
+    }
+
+    /// The cells of the chunk `pos` that carry or read a signal and may be wrong
+    /// ([`SignalRules::scan`](crate::edit::SignalRules)), generated or saved.
+    pub(crate) fn signals(&self, pos: ChunkPos, cells: &ChunkCells) -> Vec<LocalPos> {
+        match self {
+            Self::Any => Vec::new(),
+            Self::Of { rules, .. } => {
+                let parts = cells.parts.as_ref();
+                rules.signals.scan(pos, &cells.blocks, parts)
+            }
         }
     }
 

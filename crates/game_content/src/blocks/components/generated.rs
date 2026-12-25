@@ -93,6 +93,7 @@ impl Component {
             | Self::Responds { .. }
             | Self::Timed { .. }
             | Self::Spreads { .. }
+            | Self::Signal { .. }
             | Self::Script { .. } => None,
         }
     }

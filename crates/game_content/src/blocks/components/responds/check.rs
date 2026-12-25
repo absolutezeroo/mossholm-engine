@@ -61,7 +61,7 @@ pub(in crate::blocks::components) fn problems(
 }
 
 /// What the rules of a block are checked against.
-struct Asked<'a> {
+pub(in crate::blocks::components) struct Asked<'a> {
     block: &'a BlockEntry,
     kinds: BTreeMap<String, PropertyKind>,
     /// The values of its default state that its file or its traits name.
@@ -69,7 +69,7 @@ struct Asked<'a> {
 }
 
 impl<'a> Asked<'a> {
-    fn of(block: &'a BlockEntry) -> Self {
+    pub(in crate::blocks::components) fn of(block: &'a BlockEntry) -> Self {
         Self {
             block,
             kinds: all_properties(block),
@@ -145,7 +145,11 @@ impl<'a> Asked<'a> {
     }
 
     /// What is wrong with the states `when` names of the block.
-    fn state_problems(&self, field: &str, when: &BTreeMap<String, Condition>) -> Vec<String> {
+    pub(in crate::blocks::components) fn state_problems(
+        &self,
+        field: &str,
+        when: &BTreeMap<String, Condition>,
+    ) -> Vec<String> {
         let mut problems = Vec::new();
         for (property, accepted) in when {
             let Some(kind) = self.kinds.get(property) else {
@@ -212,7 +216,11 @@ impl<'a> Asked<'a> {
     }
 
     /// What is wrong with a `change` of `property`: one its file declares, or the way it faces.
-    fn change_problems(&self, property: &str, action: &InteractAction) -> Vec<String> {
+    pub(in crate::blocks::components) fn change_problems(
+        &self,
+        property: &str,
+        action: &InteractAction,
+    ) -> Vec<String> {
         let faces = ["facing", "rotation", "axis"].contains(&property);
         let kind = self.kinds.get(property);
         let Some(kind) = kind.filter(|_| faces || self.block.properties.contains_key(property))
@@ -312,7 +320,10 @@ fn overlap(one: &BTreeMap<String, Condition>, other: &BTreeMap<String, Condition
     })
 }
 
-fn side_problems(field: &str, sides: &[LocalFace]) -> Vec<String> {
+pub(in crate::blocks::components) fn side_problems(
+    field: &str,
+    sides: &[LocalFace],
+) -> Vec<String> {
     let twice = sides
         .iter()
         .enumerate()

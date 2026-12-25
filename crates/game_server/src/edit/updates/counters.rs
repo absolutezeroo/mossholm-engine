@@ -86,6 +86,18 @@ pub struct BlockCounters {
     pub spreads_dropped: u64,
     pub spreads_waiting: usize,
     pub spreads_checking: usize,
+    /// Networks of signals worked out since the start (ADR 0075), the carriers looked at for that and
+    /// those that changed; networks put off for want of room, changes left as they are for a network too
+    /// large, and carriers past what may wait; carriers that wait for their turn, and those that wait
+    /// for a chunk or for a change of a network too large.
+    pub signals_made: u64,
+    pub signals_looked: u64,
+    pub signals_written: u64,
+    pub signals_put_off: u64,
+    pub signals_refused: u64,
+    pub signals_dropped: u64,
+    pub signals_waiting: usize,
+    pub signals_parked: usize,
 }
 
 impl BlockCounters {
@@ -108,6 +120,7 @@ impl BlockCounters {
             responses,
             timed,
             spreads,
+            signals,
         } = updates;
         Self {
             blocks_broken: *broken,
@@ -160,6 +173,14 @@ impl BlockCounters {
             spreads_dropped: spreads.dropped,
             spreads_waiting: spreads.len(),
             spreads_checking: spreads.checking(),
+            signals_made: signals.made,
+            signals_looked: signals.looked,
+            signals_written: signals.written,
+            signals_put_off: signals.put_off,
+            signals_refused: signals.refused,
+            signals_dropped: signals.dropped,
+            signals_waiting: signals.len(),
+            signals_parked: signals.parked(),
         }
     }
 }
