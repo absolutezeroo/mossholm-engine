@@ -78,6 +78,16 @@ Bots all start at the spawn, so they share most of the land they reach: no run s
 
 The bounds of the chunks' delivery are now measured ones (100 bots, 8 logical cores): the middle player misses nothing and the hundredth 0 ‰ (`play`), 184 ‰ (`spread`) or 438 ‰ (`spread`, 2,000 blocks apart). A run passes with at most 100 ‰ for half of the players (350 before) and 600 ‰ for all but one in a hundred (700 before).
 
+### Amendment of 2026-12-25: memory, bytes and trend
+
+The verdict looked at time and delivery only (second audit, PERFORMANCE-02 and 04). It now also holds:
+
+- the tick to `perf/budgets.json`, as before, but read there instead of written twice;
+- the memory to `server-memory-per-chunk` of the same file: what the server holds in RAM beyond its first row, per loaded chunk, judged once 20,000 chunks are loaded. It is a budget of the test, not a limit in the server: the loaded chunks already follow the players;
+- with `--record`, the tick, the sending, the missing chunks, the memory and the bytes per player to the plan's own last runs: with three or more, a rise of more than a quarter fails, unless those runs vary as much. The run is recorded either way, so a cost that is meant becomes the usual one.
+
+The bytes per player (`packet_bytes_per_link`) are every channel's, not the chunks' alone. They have no fixed budget until runs are recorded.
+
 ### Confirmation
 
 - `cargo xtask deps-check` with the `game_bots` rows; a CI check that no shipped binary enables `load_test`; tests per step (listed in the report's plan).

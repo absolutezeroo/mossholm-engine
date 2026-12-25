@@ -603,6 +603,7 @@ mod tests {
             warn_fraction: 0.8,
             tolerance: 0.10,
             debt,
+            debt_since: debt.map(|_| "2026-12-21".to_owned()),
             source: Source::Divan {
                 package: "p".into(),
                 bench: "b".into(),

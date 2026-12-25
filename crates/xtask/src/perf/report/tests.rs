@@ -10,6 +10,7 @@ fn budget(id: &str, budget: f64, debt: Option<f64>) -> Budget {
         warn_fraction: 0.8,
         tolerance: 0.10,
         debt,
+        debt_since: debt.map(|_| "2026-12-21".to_owned()),
         source: Source::Divan {
             package: "p".into(),
             bench: "b".into(),
@@ -59,6 +60,15 @@ fn fixture() -> (Budgets, History) {
             budget("mesh", 1_000.0, Some(2_600.0)),
             budget("gen", 1_500.0, None),
             budget("never-run", 10.0, None),
+            Budget {
+                unit: "ms".into(),
+                suite: Suite::Full,
+                source: Source::Metric {
+                    tool: "load-test".into(),
+                    name: "tick_p99_ms".into(),
+                },
+                ..budget("tick", 16.0, None)
+            },
         ],
     };
     let history = History {

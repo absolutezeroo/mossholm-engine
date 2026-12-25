@@ -1,7 +1,7 @@
 //! The load test's pure parts: options, the run's server.ron and bot flags, the affinity
 //! masks, and the analysis of both JSON Lines files on fixtures.
 
-use super::analysis::{self, TICK_P99_BUDGET_US, TICK_US};
+use super::analysis::{self, TICK_US};
 use super::*;
 
 fn args(text: &str) -> Vec<String> {
@@ -179,13 +179,7 @@ fn the_verdict_lists_every_failed_check() {
     let failed = analysis::failures(10, &fast, &good_end, 5);
     assert!(failed.is_empty(), "{failed:#?}");
 
-    let slow = six_rows(|i| {
-        interval(
-            10,
-            &format!("[[{},30],[{},1]]", TICK_P99_BUDGET_US + 1, TICK_US + 1),
-            i,
-        )
-    });
+    let slow = six_rows(|i| interval(10, &format!("[[16001,30],[{},1]]", TICK_US + 1), i));
     let bad_end = analysis::BotsEnd {
         joined: 9,
         refused: 1,
@@ -193,7 +187,15 @@ fn the_verdict_lists_every_failed_check() {
         ..good_end
     };
     let failed = analysis::failures(10, &slow, &bad_end, 7);
-    assert_eq!(failed.len(), 7, "{failed:#?}");
+    assert_eq!(failed.len(), 6, "{failed:#?}");
+    // The seventh: its p99, against the budget of the file.
+    let budgets = Budgets::load(&crate::workspace_root().join(crate::perf::BUDGETS_FILE)).unwrap();
+    let over = |plateau: &analysis::ServerPlateau| {
+        let judged = budgets.judge_metrics("load-test", &plateau.judged());
+        assert_eq!(judged.len(), 2, "both have their budget: {judged:?}");
+        judged.iter().filter(|judged| judged.failed).count()
+    };
+    assert_eq!((over(&fast), over(&slow)), (0, 1));
     assert!(
         analysis::bots_end("{\"kind\":\"header\"}").is_err(),
         "no end row"
@@ -288,13 +290,83 @@ fn a_recorded_run_is_compared_with_its_plan() {
     let text = comparison(
         "p",
         &[
-            ("tick_p99_us", 11_000.0, vec![9_000.0, 10_000.0, 12_000.0]),
-            ("send_p99_us", 5_000.0, vec![]),
+            compared("tick_p99_us", 11_000.0, &[9_000.0, 10_000.0, 12_000.0]),
+            compared("send_p99_us", 5_000.0, &[]),
         ],
     );
     assert!(text.contains("median of 3 runs"), "{text}");
     assert!(text.contains("+10.0 %"), "{text}");
     assert!(text.contains("(first run of this plan)"), "{text}");
+}
+
+fn compared(name: &'static str, value: f64, past: &[f64]) -> Compared {
+    Compared {
+        name,
+        value,
+        least: 1_000.0,
+        past: past.to_vec(),
+    }
+}
+
+/// Failed before (audit 2, PERFORMANCE-04): a recorded run that doubled was only printed.
+#[test]
+fn a_run_far_over_its_plans_usual_numbers_fails() {
+    let past = [10_000.0, 10_200.0, 9_900.0];
+    let drifted = |value: f64, past: &[f64]| !drifts(&[compared("m", value, past)]).is_empty();
+    assert!(!drifted(12_400.0, &past), "under a quarter");
+    assert!(drifted(12_600.0, &past));
+    assert!(!drifted(5_000.0, &past), "less is no drift");
+    assert!(!drifted(30_000.0, &past[..2]), "too few runs to say");
+    // A quarter more of a small number, and a plan whose runs differ as much by themselves.
+    assert!(!drifted(1_900.0, &[1_000.0, 1_000.0, 1_000.0]));
+    assert!(!drifted(
+        15_000.0,
+        &[10_000.0, 16_000.0, 9_000.0, 17_000.0, 10_000.0]
+    ));
+}
+
+/// The server's memory beyond its start, by chunk, once there are enough of them; and what each
+/// link got, all channels together (audit 2, PERFORMANCE-02 and 04).
+#[test]
+fn the_plateau_says_the_memory_per_chunk_and_the_bytes_per_link() {
+    let row = |chunks: u64, mib: u64, packets: u64| {
+        interval(10, "[[3000,30]]", 0)
+            .replace(
+                "\"clients\":10",
+                &format!(
+                    "\"clients\":10,\"chunks_loaded\":{chunks},\"packet_bytes_per_link\":\
+                     {{\"links\":10,\"p50\":{packets},\"p99\":{}}}",
+                    packets * 3
+                ),
+            )
+            .replace(
+                "\"working_set_bytes\":1048576",
+                &format!("\"working_set_bytes\":{}", mib << 20),
+            )
+    };
+    let read = |rows: &[String]| analysis::server_plateau(&rows.join("\n"), 10, 0).unwrap();
+    let start = interval(0, "[[3000,30]]", 0).replace(
+        "\"working_set_bytes\":1048576",
+        "\"working_set_bytes\":104857600",
+    );
+    let few = read(&[start.clone(), row(19_999, 500, 1_000)]);
+    assert_eq!(few.memory_per_chunk, None);
+    let many = read(&[
+        start,
+        row(20_000, 300, 1_000),
+        row(25_600, 400, 5_000),
+        row(25_600, 400, 2_000),
+    ]);
+    // 300 MiB beyond the start, for 25,600 chunks.
+    assert_eq!(many.memory_per_chunk, Some(12 << 10));
+    assert_eq!(many.chunks_loaded_max, 25_600);
+    assert_eq!(many.packet_bytes_p50, Some(2_000));
+    assert_eq!(many.packet_bytes_p99, Some(6_000));
+    // A server of before says nothing of its packets.
+    assert_eq!(
+        read(&[interval(10, "[[3000,30]]", 0)]).packet_bytes_p50,
+        None
+    );
 }
 
 fn scenario(key: &str) -> Scenario {

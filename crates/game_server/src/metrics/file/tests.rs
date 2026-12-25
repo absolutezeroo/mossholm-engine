@@ -319,3 +319,47 @@ fn no_interval_row_is_written_while_the_server_stops() {
         .collect();
     assert_eq!(kinds, ["header", "interval", "end"]);
 }
+
+/// Every channel's bytes, not the chunks' alone: replication had no number (audit 2,
+/// PERFORMANCE-04).
+#[test]
+fn a_row_counts_every_packet_of_each_link_during_its_interval() {
+    use crate::streaming::{ChunkStream, StreamingLimits};
+
+    let out = Shared::default();
+    let mut app = app(Box::new(out.clone()), 2, QUEUE_ROWS);
+    let mut link = Link::default();
+    link.send(vec![0_u8; 700].into());
+    link.send(vec![0_u8; 300].into());
+    let link = app
+        .world_mut()
+        .spawn((link, ChunkStream::new(&StreamingLimits::default())))
+        .id();
+    // Nothing takes the packets away here: each update counts them again.
+    for _ in 0..4 {
+        app.update();
+    }
+    let mut link = app.world_mut().get_mut::<Link>(link).expect("the link");
+    let queue: Vec<usize> = link.send.drain().map(|packet| packet.len()).collect();
+    assert_eq!(queue, [700, 300], "counted, in the order they were queued");
+    drop(app);
+    let rows = out.rows();
+    let sent = |row: usize| rows[row]["packet_bytes_per_link"]["max"].as_u64().unwrap();
+    assert_eq!(sent(1), 2_000, "{}", rows[1]);
+    assert_eq!(sent(2), 2_000, "only since the last row");
+    assert_eq!(rows[2]["packet_bytes_per_link"]["links"], 1);
+}
+
+/// On Linux `private_bytes` was the virtual size: 1,142 MiB for a server holding 80.
+#[test]
+fn a_linux_process_private_memory_is_its_anonymous_pages() {
+    let status = "Name:\tserver\nVmSize:\t 1169408 kB\nVmRSS:\t   81920 kB\nRssAnon:\t   61440 kB\n\
+                  RssFile:\t   20480 kB\nVmSwap:\t    1024 kB\n";
+    assert_eq!(private_bytes(status), Some(62_464 * 1024));
+    assert_eq!(private_bytes("Name:\tserver\n"), None);
+    let sampled = MemorySampler::new().sample().expect("this process");
+    assert!(sampled.private_bytes > 0);
+    if cfg!(target_os = "linux") {
+        assert!(sampled.private_bytes < 64 * sampled.working_set_bytes.max(1));
+    }
+}
