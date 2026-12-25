@@ -53,6 +53,7 @@ pub(crate) use acquire::ChunkCells;
 pub(crate) use acquire::ChunkOrigin;
 pub use acquire::SavedBlocks;
 pub use check::{MixedCell, PendingRemoval, WorldCheck, WorldCheckError, check_world};
+pub(crate) use clock::AdvanceWorldClock;
 pub use clock::WorldClock;
 pub(crate) use database::log_database;
 pub use database::{

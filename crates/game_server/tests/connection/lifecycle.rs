@@ -5,10 +5,11 @@ use std::sync::{Arc, Mutex};
 
 use bevy::log::tracing_subscriber::{EnvFilter, fmt, util::SubscriberInitExt as _};
 use bevy::prelude::World;
+use game_server::{WorldClock, WorldLimits};
 use lightyear::prelude::client::Disconnect;
 use lightyear::prelude::server::Stopped;
 
-use crate::support::{Net, send_break, server_block};
+use crate::support::{Net, NetOptions, leave, send_break, server_block, session_player};
 
 #[test]
 fn disconnect_despawns_the_player() {
@@ -139,4 +140,35 @@ fn a_stopping_server_despawns_a_connected_link_once() {
     let mut stopped = net.server.world_mut().query::<&Stopped>();
     assert_eq!(stopped.iter(net.server.world()).count(), 1);
     assert_eq!(logged.lost_commands(), 1, "the link was despawned twice");
+}
+
+/// ADR 0052: the world's time waits for the players. It stands still before the first of them is in
+/// and once the last has left, and goes on in an empty server that asks for it.
+#[test]
+fn the_worlds_time_passes_only_while_someone_plays_unless_asked() {
+    let clock = |net: &Net| net.server.world().resource::<WorldClock>().ticks();
+    for runs_when_empty in [false, true] {
+        let mut net = Net::with(NetOptions {
+            world: WorldLimits {
+                world_clock_runs_when_empty: runs_when_empty,
+                ..WorldLimits::default()
+            },
+            ..NetOptions::default()
+        });
+        net.step_until(|net| session_player(net).is_some());
+        let joined = clock(&net);
+        assert_eq!(
+            joined > 0,
+            runs_when_empty,
+            "before the first player: {joined}"
+        );
+        net.steps(20);
+        let played = clock(&net);
+        assert!(played > joined, "it passes for a player");
+
+        leave(&mut net);
+        let left = clock(&net);
+        net.steps(20);
+        assert_eq!(clock(&net) > left, runs_when_empty, "{left}");
+    }
 }

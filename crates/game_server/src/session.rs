@@ -2,7 +2,8 @@
 //! through the pre-game handshake (`pre_game.rs`: the content announced, the registry
 //! snapshot on request, `Ready`), then gets its identity (`identity.rs`), its player (with the
 //! movement abilities its rights give, `abilities.rs`, kept in step with them) and its chunk
-//! stream; a disconnected client loses its player.
+//! stream; a disconnected client loses its player. The world's time passes while someone plays
+//! (`presence.rs`).
 
 mod abilities;
 mod identity;
@@ -10,6 +11,7 @@ mod ids;
 mod join;
 mod placement;
 mod pre_game;
+mod presence;
 mod saves;
 
 use bevy::prelude::*;
@@ -39,6 +41,10 @@ pub use saves::{DEFAULT_SAVE_INTERVAL_TICKS, LastSaved, SAVE_INTERVAL_TICKS_RANG
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<JoinLimits>()
         .init_resource::<Sessions>()
+        .configure_sets(
+            FixedFirst,
+            crate::world::AdvanceWorldClock.run_if(presence::time_passes),
+        )
         .add_observer(pre_game::await_content)
         .add_observer(join::forget_join)
         .add_observer(join::end_session)

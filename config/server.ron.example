@@ -328,6 +328,10 @@
     // server where nothing changes takes from the world's time, at most.
     // Range: 30 to 108000 (code ceiling).
     world_clock_save_interval_ticks: 900,
+    // Let the world's time pass while nobody plays. Off by default: what changes with
+    // time waits for the players, who find the world as the last of them left it.
+    // On, it goes on for as long as the server runs, and they find what it did.
+    world_clock_runs_when_empty: false,
     // Journaled edits of all the loaded chunks together past which the scheduler
     // saves whole the chunks with the longest journals first.
     // Range: 1000 to 10000000 (code ceiling).

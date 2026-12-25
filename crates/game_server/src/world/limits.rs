@@ -65,6 +65,8 @@ pub struct WorldLimits {
     /// Ticks the world's clock goes without being saved while nothing else is
     /// (`world_clock_save_interval_ticks`, ADR 0052).
     pub world_clock_save_interval_ticks: u32,
+    /// The world's clock advances while nobody plays (`world_clock_runs_when_empty`, ADR 0052).
+    pub world_clock_runs_when_empty: bool,
     /// Queued block updates checked per tick (`block_updates_per_tick`, step B1-10b).
     pub block_updates_per_tick: usize,
     /// Owed support checks judged per tick (`support_catch_up_per_tick`, ADR 0038).
@@ -117,6 +119,7 @@ impl Default for WorldLimits {
             max_journal_rows: DEFAULT_MAX_JOURNAL_ROWS,
             max_unload_waits: DEFAULT_MAX_UNLOAD_WAITS,
             world_clock_save_interval_ticks: DEFAULT_WORLD_CLOCK_SAVE_INTERVAL_TICKS,
+            world_clock_runs_when_empty: false,
             block_updates_per_tick: crate::edit::DEFAULT_BLOCK_UPDATES_PER_TICK,
             support_catch_up_per_tick: crate::edit::DEFAULT_SUPPORT_CATCH_UP_PER_TICK,
             collapse_max_cells: crate::edit::MAX_COLLAPSE_CELLS,

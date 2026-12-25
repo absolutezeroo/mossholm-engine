@@ -876,6 +876,11 @@ server_settings! {
                  Range: {MIN_WORLD_CLOCK_SAVE_INTERVAL_TICKS} to \
                  {MAX_WORLD_CLOCK_SAVE_INTERVAL_TICKS} (code ceiling)."
             );
+        /// The world's clock advances while nobody plays.
+        world_clock_runs_when_empty: bool = false, none,
+            "Let the world's time pass while nobody plays. Off by default: what changes with\n\
+             time waits for the players, who find the world as the last of them left it.\n\
+             On, it goes on for as long as the server runs, and they find what it did.";
         /// Journal rows of all the loaded chunks past which the longest journals get checkpoints.
         max_journal_rows: usize = DEFAULT_MAX_JOURNAL_ROWS,
             ceiling(MIN_JOURNAL_ROWS, MAX_JOURNAL_ROWS_TOTAL),

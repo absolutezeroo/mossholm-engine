@@ -179,6 +179,7 @@ impl ServerConfig {
             max_journal_rows: self.max_journal_rows.value,
             max_unload_waits: self.max_unload_waits.value,
             world_clock_save_interval_ticks: self.world_clock_save_interval_ticks.value,
+            world_clock_runs_when_empty: self.world_clock_runs_when_empty.value,
             block_updates_per_tick: self.block_updates_per_tick.value,
             support_catch_up_per_tick: self.support_catch_up_per_tick.value,
             collapse_max_cells: self.collapse_max_cells.value,

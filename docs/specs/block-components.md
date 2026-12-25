@@ -24,7 +24,7 @@ Every new component: a variant of `Component` (`crates/game_content/src/blocks/c
 
 ## Shared foundations
 
-- **World clock**: a persisted game-tick counter in `world_meta`, advancing only while the server runs, committed with every tick saved.
+- **World clock**: a persisted game-tick counter in `world_meta`, advancing only while the server runs and, unless `world_clock_runs_when_empty` is on, someone plays, committed with every tick saved.
 - **Scheduled block events**: one per-chunk scheduler (due tick to cell and expected state, ordered and de-duplicated), a `server.ron` budget dealt round-robin, firing only in observed chunks, rebuilt by a scan in the acquire task where the stored state says what is owed (ADR 0047's `scan_fluids`, ADR 0038's supports). Water W7 uses the same scheduler, agreed with the water session.
 - **One transition core**: a change applied only if the cell still holds the expected state, shared by prediction and the server.
 - **Cell record**: a block's own start tick, rate and seed, stored per chunk, for `timed`.

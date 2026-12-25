@@ -133,9 +133,7 @@ Chosen options: **a and 1**.
 
 ## Open points and references
 
-- **Clock with no player online**: as built, it advances while a dedicated server runs empty, so fields ripen.
-  - Recommendation of 2026-12-25, not built: a `server.ron` setting, the clock standing still while nobody is in the world unless it says otherwise. It is one condition on `AdvanceWorldClock`; stored times stay behind the clock either way, so the decision above holds with both.
-  - Why: Minecraft Java stops an empty server after 60 seconds by default (`pause-when-empty-seconds`, since 1.21.2, [server.properties](https://minecraft.wiki/w/Server.properties)), and Vintage Story's time stands still there by default (`"PassTimeWhenEmpty": false`, [Server Config](https://wiki.vintagestory.at/index.php/Server_Config)). It changes how the game plays, so the default is the owner's to confirm when the setting is written.
+- **Clock with no player online**: settled by the owner on 2026-12-25, see the amendment of that day: it stands still, unless `world_clock_runs_when_empty` says otherwise.
 - **Default budgets** are placeholders still. What settles them: the load test of the Confirmation (pressed switches and a flood, with a `timed` field), read as the tick's p99 with every list of changes full at once.
 - **Reverts across a restart**: settled on 2026-12-25 as built, at once. A press is over at most `after_ms` early, once, and storing its tick would cost a row for each press; a wait whose length matters is a `timed` block, whose record keeps it (ADR 0053).
 - **Water**: settled with W7 on 2026-12-22 (sub-cap, type-only `expected`, merge rule, who builds); the ADR 0047 pointer is the water work's to write.
@@ -163,7 +161,7 @@ The clock is as decided above; this says what was settled while building it.
 - **Never back is checked where it is written**, in the same SQL statement: a batch whose clock is before the stored one fails (`DbError::ClockBack`), which stops the saves as any failed tick does. It means a server that runs a world without the clock it was opened with, a bug this turns into a refusal instead of a world whose times are all in the future.
 - **Read strictly.** Only what a tick writes is taken: a decimal number of at most 2^63 - 1. Anything else refuses the world before anything but the migrations is written to it, a removal of missing content (ADR 0037) before its backup, and `cargo xtask world-check` says so without opening it.
 - **The scheduler of blocks' changes still counts server ticks** (`edit/scheduled.rs`): nothing it holds is stored. A time that is stored (ADR 0053's records, K16) counts in the world's clock and is turned into a tick when it is scheduled.
-- **Still open**: the clock goes on while a dedicated server runs with nobody in it, so what grows is ripe when players come back. Standing still while empty is one condition on the system (recommended, see the open points).
+- **With nobody in the world** the clock went on as built that day. Changed on 2026-12-25 (last amendment).
 
 ## Amendment (2026-12-25): As built, checked on 2026-12-25
 
@@ -182,3 +180,12 @@ What the code does where the text above says otherwise. The clock is as decided.
 - **Metrics**: `scheduled_made`, `scheduled_put_off`, `scheduled_waiting`, and the same kind of numbers for each other list; the clock. Stale entries are `scheduled_stale`; there is no count of refusals or of new scans.
 - **A stored time ahead of the clock** is taken as now, for `timed`'s records, the only ones there are. Counted (`timed_ahead`), and the operator is warned of the first.
 - **The kill test** covers the clock, the blocks and the rows of `timed` (`game_persistence/tests/kill.rs`). That a stopped world owes the same reverts, flows, falls and stages is tested for each mechanism apart, never for all together as the Confirmation describes.
+
+## Amendment (2026-12-25): the world's time waits for the players
+
+Decided by the owner on 2026-12-25. **The clock stands still while nobody plays**, and a setting of `server.ron`, `world_clock_runs_when_empty` (off by default), lets it go on for as long as the server runs.
+
+- **Why.** With the clock going on, players come back to a world that lived without them: all that grows is ripe, all that wears is worn. Others stop too. Minecraft Java stops an empty server after 60 seconds by default (`pause-when-empty-seconds`, [server.properties](https://minecraft.wiki/w/Server.properties)); some modified servers turn that off. Vintage Story's time stands still by default (`"PassTimeWhenEmpty": false`, [Server Config](https://wiki.vintagestory.at/index.php/Server_Config)). Factorio pauses by default. A server that wants a world that lives on its own says so.
+- **Who counts.** A player from its spawn to the end of its session (`Sessions::online`). One whose player is still loading does not. No delay before it stops: only the clock stands still, not the server, so there is nothing to wake.
+- **How.** One run condition on `AdvanceWorldClock` (`game_server/src/session/presence.rs`). What is stored stays at or before the clock either way, so the setting may change from one start to the next.
+- **What does not change.** The rest of an empty server goes on: saves, generation, unloading. Blocks already changed only in chunks a client holds, so none did there. Single player always has its player in, and its pause is the simulation's (ADR 0018, 0028).
