@@ -336,6 +336,13 @@ made on it, and the quick findings go first. Only what has moved is listed here.
 | SERVEUR-14 | A host could fill a guest's log | Done (2026-12-25): once a session, or one line a frame |
 | SERVEUR-15 | A typo in `server.ron.example` | Done (2026-12-25) |
 | CLIENT-04 | Notices and explanations hard to read behind the menus | Done (2026-12-25): a more opaque background, to look at in the game |
+| CLIENT-05 | An edit the server never answers left a block only its player saw | Done (2026-12-25): undone after `edit_answer_timeout_ms` |
+| CLIENT-06 | The loading screen left before the land was drawn | Done (2026-12-25), to look at in the game |
+| MONDE-01 | The queue of fluid borders had no bound and kept those of chunks gone | First part done (2026-12-25): emptied as chunks unload, bounded by `max_waiting_fluid_borders`. Open: which worlds distrust the fluids they generated (an ADR) |
+| COMPOSANTS-04 | A look that does not fit its block was drawn without a word | Done (2026-12-25): each mistake a warning in the game's log |
+| COMPOSANTS-12 | Components without effect were accepted without a word | Done (2026-12-25): warnings of the content report |
+| NOUVEAU-B | A tick that failed before its journal was sent all the same | Done (2026-12-25): not sent, the saves stop, the players are told |
+| SERVEUR-04 | A server whose system failed at every tick went on | Done (2026-12-25): counted, then saved and stopped (`failed_system_stop_ticks`) |
 | QUALITE-12 | A refusal test no longer tested the refusal | Done (2026-12-25) |
 | QUALITE-08 | Documents that contradict each other | Partly done (2026-12-25): other players, chunk format, tick rate |
 | (checks) | No end-to-end test that a visitor breaks nothing | Done (2026-12-25) |
