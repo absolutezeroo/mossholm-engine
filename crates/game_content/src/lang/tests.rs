@@ -51,11 +51,11 @@ fn a_text_is_found_in_its_language_then_in_english_then_by_its_key() {
 
 #[test]
 fn an_argument_is_put_in_once_and_other_braces_stay() {
-    let text = r#""ns.a": "{ {0} {9} {} {x: [1]} {7} é{1}{""#;
+    let text = r#""ns.a": "{ {0} {9} {} {x: [1]} {8} é{1}{""#;
     let languages = Languages::merge(&[good("ns", "en.ron", &texts(text))]);
     assert_eq!(
         languages.say("en", "ns.a", &[&"{1}", &"b"]),
-        "{ {1} {9} {} {x: [1]} {7} éb{"
+        "{ {1} {9} {} {x: [1]} {8} éb{"
     );
 }
 
@@ -76,7 +76,19 @@ fn a_counted_text_follows_the_rule_of_its_file() {
     assert_eq!([0, 1, 2].map(english), ["0 files", "1 file", "2 files"]);
     assert_eq!(languages.say("pl", "ns.n", &[&"1.5"]), "1.5 pliku");
     // English has no `few`: the general form.
-    assert_eq!(languages.say("en", "ns.n", &[]), "{0} files");
+    assert_eq!(languages.say("en", "ns.n", &[&3]), "3 files");
+}
+
+/// A translation that asks for more than the text is given, or a server that gives less.
+#[test]
+fn a_text_that_names_an_argument_it_is_not_given_is_passed_over() {
+    let languages = Languages::merge(&[
+        good("ns", "en.ron", &texts(r#""ns.a": "one {0}""#)),
+        good("ns", "xx.ron", &texts(r#""ns.a": "un {0} {1}""#)),
+    ]);
+    assert_eq!(languages.say("xx", "ns.a", &[&1, &2]), "un 1 2");
+    assert_eq!(languages.say("xx", "ns.a", &[&1]), "one 1");
+    assert_eq!(languages.say("xx", "ns.a", &[]), "ns.a");
 }
 
 /// Each rule against numbers of the Unicode CLDR's table.

@@ -19,6 +19,7 @@ use game_sim::{Blocks, VoxelWorld};
 use lightyear::prelude::client::{Client, Connected, Connecting, Disconnect};
 
 use crate::app_state::AppState;
+use crate::texts::{Said, Texts};
 
 /// Why the last session ended or could not start, shown by the title screen (step M0-4):
 /// a session's error never exits the game, it brings the player back to the title. On the first
@@ -28,21 +29,26 @@ pub struct MenuNotice(pub String);
 
 /// Shows `reason` on the title unless the session already has a reason: the first wins
 /// (the cause, not the disconnection it led to). Applied with the commands.
-pub fn notify(commands: &mut Commands<'_, '_>, reason: String) {
+pub fn notify(commands: &mut Commands<'_, '_>, reason: impl Into<Said>) {
+    let reason = reason.into();
     commands.queue(move |world: &mut World| {
         if !world.contains_resource::<MenuNotice>() {
-            world.insert_resource(MenuNotice(reason));
+            let words = reason.word(&Texts::of(world));
+            world.insert_resource(MenuNotice(words));
         }
     });
 }
 
-/// Shows `text` on the title the game opens on, under what the start-up already has to tell.
-pub(crate) fn tell_at_start(app: &mut App, text: String) {
+/// Shows `said`, one after the other, on the title the game opens on, under what the start-up
+/// already has to tell.
+pub(crate) fn tell_at_start(app: &mut App, said: &[Said]) {
+    let texts = Texts::of(app.world());
+    let words: Vec<String> = said.iter().map(|said| said.word(&texts)).collect();
     let told = app.world_mut().remove_resource::<MenuNotice>();
     let text = told
         .into_iter()
         .map(|notice| notice.0)
-        .chain([text])
+        .chain([words.join(" ")])
         .collect::<Vec<_>>()
         .join("\n\n");
     app.insert_resource(MenuNotice(text));

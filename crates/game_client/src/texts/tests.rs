@@ -110,7 +110,7 @@ fn written_keys(folder: &Path, keys: &mut BTreeSet<String>) {
         }
         let source = std::fs::read_to_string(&path).unwrap();
         let code = source
-            .split("#[cfg(test)]\nmod tests")
+            .split("#[cfg(test)]\nmod tests {")
             .next()
             .unwrap_or_default();
         let words = code.split('"');
@@ -128,10 +128,18 @@ fn written_keys(folder: &Path, keys: &mut BTreeSet<String>) {
 fn every_key_the_engine_names_has_its_words_and_no_words_are_left_unused() {
     let mut named = BTreeSet::new();
     let mut optional = BTreeSet::new();
-    // The game's binary words its own part of the menus with them.
-    for sources in ["src", "../game/src"] {
+    // The game's binary has its part of the menus, the server its replies.
+    for sources in [
+        "src",
+        "../game/src",
+        "../game_protocol/src",
+        "../game_server/src",
+    ] {
         let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join(sources);
         written_keys(&folder, &mut named);
+    }
+    for (capability, ..) in game_server::roles::BUILTIN_CAPABILITIES {
+        named.remove(*capability);
     }
     named.extend(ACTIONS.iter().map(ActionMeta::text_key));
     named.insert("mossholm.section.general".to_owned());

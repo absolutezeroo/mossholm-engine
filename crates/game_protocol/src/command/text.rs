@@ -1,18 +1,20 @@
-//! Command replies as English text, pure (no I/O): what the client's console shows and what
-//! the dedicated server's operator console prints (step D5-6). Message keys are the server's
-//! (`game_server::commands`); a key not known here is shown as `key: arg, arg`, so a newer
-//! server (or a mod's command) is still readable. Translation by key comes later (ADR 0031).
+//! Command replies as text, pure (no I/O): what the client's console shows and what the
+//! dedicated server's operator console prints (step D5-6). A reply is a text key of the
+//! server's (`game_server::commands`) and its arguments; here is only which text says it, the
+//! words are the caller's `say` (ADR 0073: the client's language files, the engine's English
+//! for the operator). A key it has no words for shows as `key: arg, arg`, so a newer server
+//! (or a mod's command) is still readable.
 //!
 //! Every byte range a reply carries is sliced with `str::get` (never indexed): on the client
 //! it comes from the network, and a range off a character boundary or past the end shows no
 //! mark.
 
-use std::fmt;
+use std::fmt::{self, Display};
 
 use super::{BoundedText, CommandFailure, ReplyText};
 
-/// A reply's text in English: the built-in keys by name, any other as `key: arg, arg`.
-pub fn reply_text(reply: &ReplyText) -> String {
+/// The words of a reply. `say`: a text's key and its arguments, worded.
+pub fn reply_text(reply: &ReplyText, say: impl Fn(&str, &[&dyn Display]) -> String) -> String {
     let args: Vec<&str> = reply
         .args
         .as_slice()
@@ -20,119 +22,41 @@ pub fn reply_text(reply: &ReplyText) -> String {
         .map(BoundedText::as_str)
         .collect();
     match (reply.key.as_str(), args.as_slice()) {
-        ("mossholm.help.list", []) => "You may run no command.".to_owned(),
+        ("mossholm.help.list", []) => say("mossholm.help.none", &[]),
         // The names come packed in groups (`help, whoami`), each group one argument.
-        ("mossholm.help.list", names) => format!("Commands: {}", names.join(", ")),
-        ("mossholm.help.command", [name, description]) => format!("/{name}: {description}"),
-        // A command the player may not run reads the same (ADR 0031).
-        ("mossholm.help.unknown", [name]) => format!("Unknown command: /{name}"),
-        ("mossholm.whoami", [role, ""]) => format!("You are {role} (no player yet)."),
-        ("mossholm.whoami", [role, player]) => format!("You are {role}, player {player}."),
-        // The dedicated server's operator console (step D5-6): no player, ever.
-        ("mossholm.whoami.console", [role]) => format!("You are the server console ({role})."),
-        // Noclip (step D5-8b).
-        ("mossholm.noclip.on", []) => "Noclip on: fly through blocks.".to_owned(),
-        ("mossholm.noclip.off", []) => "Noclip off.".to_owned(),
-        ("mossholm.noclip.needs_fly", []) => "Noclip needs the right to fly.".to_owned(),
-        ("mossholm.noclip.no_player", []) => "Noclip needs a player: you have none.".to_owned(),
-        // Fluids poured and drained (ADR 0047).
-        ("mossholm.fluid.poured", [fluid]) => format!("Poured {fluid}."),
-        ("mossholm.fluid.drained", [cells]) => format!("Removed the fluid of {cells} cells."),
-        ("mossholm.fluid.unknown", [name]) => format!("No fluid is called {name}."),
-        ("mossholm.fluid.no_room", []) => "No fluid can go there now.".to_owned(),
-        ("mossholm.fluid.no_player", []) => "Fluids need a player: you have none.".to_owned(),
-        // Roles and grants (step D5-5c1).
-        ("mossholm.role.set", [player, role]) => format!("Player {player} is now {role}."),
-        // A LAN guest's session-only changes and /remember (step D5-5c2b).
-        ("mossholm.role.set.session", [player, role]) => {
-            format!("Player {player} is now {role} for this session (/remember {player} keeps it).")
+        ("mossholm.help.list", names) => say("mossholm.help.list", &[&names.join(", ")]),
+        ("mossholm.whoami", [role, ""]) => say("mossholm.whoami.no_player", &[role]),
+        ("mossholm.whoami", [role, player]) => say("mossholm.whoami.player", &[role, player]),
+        ("mossholm.target.offline", []) => say("mossholm.target.offline.unnamed", &[]),
+        (key, args) => {
+            let args: Vec<&dyn Display> = args.iter().map(|arg| arg as &dyn Display).collect();
+            say(key, &args)
         }
-        ("mossholm.grant.done.session", [player, capability]) => format!(
-            "Player {player} now holds {capability} for this session (/remember {player} keeps it)."
-        ),
-        ("mossholm.remember.done", [player]) => {
-            format!("Player {player}'s role and grants are kept after it leaves.")
-        }
-        ("mossholm.remember.not_guest", [player]) => {
-            format!("Player {player} is not a LAN guest: its changes are always kept.")
-        }
-        ("mossholm.remember.already", [player]) => {
-            format!("Player {player} is already remembered.")
-        }
-        ("mossholm.remember.owner_only", []) => {
-            "Only the world's owner chooses which guests are remembered.".to_owned()
-        }
-        ("mossholm.remember.nothing", [player]) => {
-            format!("Player {player} has no role nor grant to remember.")
-        }
-        ("mossholm.role.unchanged", [player, role]) => {
-            format!("Player {player} is already {role}.")
-        }
-        ("mossholm.role.unknown", [role]) => format!("There is no role {role}."),
-        ("mossholm.grant.done", [player, capability]) => {
-            format!("Player {player} now holds {capability}.")
-        }
-        ("mossholm.grant.full", [player]) => format!("Player {player} holds too many grants."),
-        ("mossholm.revoke.done", [player, capability]) => {
-            format!("Player {player} no longer holds {capability} as a grant.")
-        }
-        ("mossholm.revoke.none", [player, capability]) => {
-            format!("Player {player} was not granted {capability}.")
-        }
-        ("mossholm.capability.unknown", [capability]) => {
-            format!("There is no capability {capability}.")
-        }
-        ("mossholm.target.offline", [player]) => format!("Player {player} is not online."),
-        ("mossholm.target.offline", []) => "That player is not online.".to_owned(),
-        ("mossholm.saves.halted", []) => {
-            "The world cannot be saved right now: nothing was changed.".to_owned()
-        }
-        ("mossholm.rule.role_not_below", []) => "That role ranks at or above your own.".to_owned(),
-        ("mossholm.rule.role_exceeds_actor", []) => {
-            "That role gives rights you do not hold.".to_owned()
-        }
-        ("mossholm.rule.not_held", []) => {
-            "You cannot grant a capability you do not hold.".to_owned()
-        }
-        ("mossholm.rule.may_not_grant", []) => "You may not grant capabilities.".to_owned(),
-        ("mossholm.rule.may_not_assign", []) => "You may not assign roles.".to_owned(),
-        ("mossholm.rule.target_not_below", []) => "That player ranks at or above you.".to_owned(),
-        ("mossholm.rule.self_change", []) => "You cannot change your own rights.".to_owned(),
-        ("mossholm.rule.owner", []) => "The owner is changed only from the console.".to_owned(),
-        ("mossholm.rule.configured_admin", []) => {
-            "That player is an admin by the server's configuration.".to_owned()
-        }
-        ("mossholm.rule.unproven_identity", []) => {
-            "Anybody on the network can join as that player: the server needs a netcode key of \
-             its own before it can give rights."
-                .to_owned()
-        }
-        (key, []) => key.to_owned(),
-        (key, args) => format!("{key}: {}", args.join(", ")),
     }
 }
 
-/// Why a command failed, in English.
-pub fn failure_text(failure: &CommandFailure) -> String {
+/// Why a command failed, worded by `say` as [`reply_text`].
+pub fn failure_text(
+    failure: &CommandFailure,
+    say: impl Fn(&str, &[&dyn Display]) -> String,
+) -> String {
     match failure {
-        CommandFailure::Empty => "Type a command (/help lists them).".to_owned(),
-        CommandFailure::TooLong { max } => {
-            format!("The command is too long (at most {max} bytes).")
-        }
-        CommandFailure::TooManyTokens => "Too many arguments.".to_owned(),
-        CommandFailure::UnterminatedQuote => "A quote is not closed.".to_owned(),
-        CommandFailure::UnknownCommand => "Unknown command (/help lists them).".to_owned(),
+        CommandFailure::Empty => say("mossholm.command.empty", &[]),
+        CommandFailure::TooLong { max } => say("mossholm.command.too_long", &[max]),
+        CommandFailure::TooManyTokens => say("mossholm.command.too_many_arguments", &[]),
+        CommandFailure::UnterminatedQuote => say("mossholm.command.open_quote", &[]),
+        CommandFailure::UnknownCommand => say("mossholm.command.unknown", &[]),
         CommandFailure::MissingArgument(name) => {
-            format!("Missing argument: {}.", name.as_str())
+            say("mossholm.command.missing_argument", &[&name.as_str()])
         }
-        CommandFailure::UnexpectedArgument => "Unexpected argument.".to_owned(),
-        CommandFailure::NotAnInteger => "Expected a whole number.".to_owned(),
+        CommandFailure::UnexpectedArgument => say("mossholm.command.unexpected_argument", &[]),
+        CommandFailure::NotAnInteger => say("mossholm.command.not_a_number", &[]),
         CommandFailure::OutOfRange { min, max } => {
-            format!("Out of range: from {min} to {max}.")
+            say("mossholm.command.out_of_range", &[min, max])
         }
-        CommandFailure::NotAChoice => "Not one of the accepted values.".to_owned(),
-        CommandFailure::Refused(reply) => reply_text(reply),
-        CommandFailure::RateLimited => "Too many commands: wait a moment.".to_owned(),
+        CommandFailure::NotAChoice => say("mossholm.command.not_a_choice", &[]),
+        CommandFailure::Refused(reply) => reply_text(reply, say),
+        CommandFailure::RateLimited => say("mossholm.command.too_fast", &[]),
     }
 }
 
@@ -167,7 +91,7 @@ impl<'a> MarkedLine<'a> {
     }
 }
 
-impl fmt::Display for MarkedLine<'_> {
+impl Display for MarkedLine<'_> {
     /// The whole line with its `/` and its mark: `/tp 1 [two] 3`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "/{}{}{}", self.before, self.mark(), self.after)

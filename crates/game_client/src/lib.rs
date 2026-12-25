@@ -199,6 +199,7 @@ pub fn build_app(
         .add_before::<LogPlugin>(move |app: &mut App| {
             app.insert_resource(ExtraLogLayer(log_layer));
         });
+    let settings_notice = settings.notice.clone();
     #[cfg(feature = "debug_remote")]
     let platform = if settings.sections.remote.offscreen {
         debug::remote::offscreen::platform(platform, &settings.sections.remote)
@@ -219,11 +220,14 @@ pub fn build_app(
     app.set_error_handler(bevy::ecs::error::error);
     // The words of the packs (ADR 0073), before anything is told below; read once more on F3+L.
     texts::install(&mut app, content_dir);
+    if let Some(notice) = settings_notice {
+        session::tell_at_start(&mut app, &notice);
+    }
     // Here, not in `assemble`: a test must not read nor remove the player's own note.
     let failure = RenderFailure::kept_in(settings::data_dir());
     if let Some(note) = failure.take_note() {
         warn!("the last run ended on a failure of the renderer: {note}");
-        session::tell_at_start(&mut app, note);
+        session::tell_at_start(&mut app, &[note.into()]);
     }
     app.insert_resource(failure);
     // The screen preview and the language files are read again from there.

@@ -239,6 +239,12 @@ fn argument(text: &str) -> Option<usize> {
     }
 }
 
+/// The arguments `text` names, in their order there.
+fn arguments(text: &str) -> impl Iterator<Item = usize> {
+    text.match_indices('{')
+        .filter_map(move |(at, _)| argument(text.get(at..)?))
+}
+
 /// `text` with its arguments, in one pass: an argument that holds `{0}` stays as it is.
 fn fill(text: &str, args: &[String]) -> String {
     let mut filled = String::with_capacity(text.len());
@@ -433,22 +439,28 @@ impl Languages {
     /// Whether `key` has a text in `language` or in English.
     #[must_use]
     pub fn has(&self, language: &str, key: &str) -> bool {
-        self.phrase(language, key).is_some()
+        self.phrases(language, key).next().is_some()
     }
 
-    fn phrase(&self, language: &str, key: &str) -> Option<&Phrase> {
+    /// The text `key` in `language`, then in English.
+    fn phrases<'a>(&'a self, language: &'a str, key: &'a str) -> impl Iterator<Item = &'a Phrase> {
         [language, FALLBACK_LANGUAGE]
             .into_iter()
-            .find_map(|code| self.0.get(code)?.texts.get(key))
+            .filter_map(move |code| self.0.get(code)?.texts.get(key))
     }
 
     /// The text `key` in `language` with its arguments, else in English, else the key and its
-    /// arguments as they are.
+    /// arguments as they are. A text that names an argument it is not given (a mistake, or the
+    /// reply of a server of another version) is passed over: it would show its `{1}`.
     #[must_use]
     pub fn say(&self, language: &str, key: &str, args: &[&dyn Display]) -> String {
         let args: Vec<String> = args.iter().map(ToString::to_string).collect();
-        match self.phrase(language, key) {
-            Some(phrase) => fill(phrase.words(&args), &args),
+        let words = self
+            .phrases(language, key)
+            .map(|phrase| phrase.words(&args))
+            .find(|words| arguments(words).all(|index| index < args.len()));
+        match words {
+            Some(words) => fill(words, &args),
             None if args.is_empty() => key.to_owned(),
             None => format!("{key}: {}", args.join(", ")),
         }

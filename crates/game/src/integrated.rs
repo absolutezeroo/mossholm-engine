@@ -48,8 +48,8 @@ use crossbeam_channel::{Receiver, Sender, TryRecvError};
 use game_client::edit_decisions::{EditDecisionPublisher, edit_decisions_feed};
 use game_client::server_metrics::{server_metrics_feed, show_server_metrics};
 use game_client::{
-    AppState, LeaveSession, LeavingWork, LocalWorld, ServerConnection, SessionReset, Transport,
-    notify,
+    AppState, LeaveSession, LeavingWork, LocalWorld, Said, ServerConnection, SessionReset,
+    Transport, notify,
 };
 use game_content::ConsentToken;
 use game_net::PROTOCOL_ID;
@@ -249,8 +249,9 @@ fn collect_servers(
         let failure = server.slot.join().map(|error| format!("{error:#}"));
         commands.entity(entity).despawn();
         let in_session = *state.get() == AppState::Session;
-        let reason =
-            failure.or_else(|| in_session.then(|| "the integrated server stopped".to_owned()));
+        let reason = failure
+            .map(Said::from)
+            .or_else(|| in_session.then(|| Said::text("mossholm.lost.local_server")));
         if let Some(reason) = reason {
             notify(&mut commands, reason);
         }
@@ -361,10 +362,8 @@ fn connect_when_started(
             commands.insert_resource(pending.connection.clone());
             None
         }
-        Ok(Progress::Failed(reason)) => Some(reason),
-        Err(TryRecvError::Disconnected) => {
-            Some("the integrated server stopped before it started".to_owned())
-        }
+        Ok(Progress::Failed(reason)) => Some(Said::from(reason)),
+        Err(TryRecvError::Disconnected) => Some(Said::text("mossholm.lost.local_server_start")),
     };
     commands.remove_resource::<PendingConnection>();
     if let Some(reason) = failure {

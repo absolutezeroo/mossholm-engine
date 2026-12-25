@@ -3,19 +3,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::{FALLBACK_LANGUAGE, Languages, PackLanguage, Phrase, argument, namespace};
+use super::{FALLBACK_LANGUAGE, Languages, PackLanguage, Phrase, arguments, namespace};
 use crate::ENGINE_PACK_ID;
 
 /// The arguments a text names, whatever its form.
-fn arguments(phrase: &Phrase) -> BTreeSet<usize> {
-    let forms = phrase.forms();
-    forms
-        .into_iter()
-        .flat_map(|text| {
-            text.match_indices('{')
-                .filter_map(move |(at, _)| argument(text.get(at..)?))
-        })
-        .collect()
+fn all_arguments(phrase: &Phrase) -> BTreeSet<usize> {
+    phrase.forms().into_iter().flat_map(arguments).collect()
 }
 
 fn listed(arguments: &BTreeSet<usize>) -> String {
@@ -54,7 +47,7 @@ pub fn language_notes(files: &[PackLanguage], needed: &BTreeSet<String>) -> Vec<
             match english.get(key) {
                 None => notes.push(format!("{at}: unknown `{key}`: it has no English text")),
                 Some(source) => {
-                    let (own, expected) = (arguments(phrase), arguments(source));
+                    let (own, expected) = (all_arguments(phrase), all_arguments(source));
                     if own != expected {
                         notes.push(format!(
                             "{at}: `{key}`: arguments {}, the English text has {}",

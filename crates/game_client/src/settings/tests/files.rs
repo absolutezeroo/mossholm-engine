@@ -61,7 +61,9 @@ fn config_at(path: &std::path::Path) -> impl Fn(&str) -> Option<String> {
 /// What the first title shows of the settings a start-up loaded.
 fn told_on_the_title(settings: ClientSettings) -> Option<String> {
     let mut app = App::new();
-    settings.insert_into(&mut app);
+    if let Some(notice) = &settings.notice {
+        crate::session::tell_at_start(&mut app, notice);
+    }
     app.world()
         .get_resource::<crate::MenuNotice>()
         .map(|notice| notice.0.clone())

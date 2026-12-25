@@ -61,7 +61,7 @@ Chosen option: **2**, because it is what the arguments already sent by the serve
 
 A pack's `title` stays in its `pack.ron`: it is a name.
 
-**Arguments** are `{0}` to `{7}`, as many as a reply carries, put in once: an argument that holds `{1}` stays as it is. Any other brace is a brace.
+**Arguments** are `{0}` to `{7}`, as many as a reply carries, put in once: an argument that holds `{1}` stays as it is. Any other brace is a brace. A text that names an argument it is not given (a mistake in a translation, a server of another version) is passed over as if it were missing.
 
 **Plurals.** A text of `plurals` takes the form of its first argument, by the rule the file names, among a closed list taken from the CLDR for whole numbers. `other` is compulsory and stands for any form left out. Whether a text is counted is each language's own business: the code that says it does not change. A text with two numbers counts by its first one.
 
@@ -77,7 +77,7 @@ A pack's `title` stays in its `pack.ron`: it is a name.
 
 **While developing**, F3+L reads the files again. A file that no longer holds keeps its last good words.
 
-**What stays in English**: the logs, the F3 tools, the comments of `client.ron`, and the technical cause that ends some messages (what the system or a parser said).
+**What stays in English**: the logs, the F3 tools, the comments of `client.ron`, and the technical cause that ends some messages (what the system or a parser said). So do the names and descriptions the server sends inside a reply: roles, capabilities, the help line of a command.
 
 ### Consequences
 

@@ -8,6 +8,7 @@ use game_voxel::ChunkPos;
 use lightyear::prelude::client::Disconnect;
 
 use crate::terrain::fall::StructureFell;
+use crate::texts::Said;
 
 /// World messages received and not applied yet, and chunk unloads not done yet.
 ///
@@ -60,11 +61,16 @@ impl Waiting {
         Some((link, message))
     }
 
-    /// Ends the connection to `link` for what its server sent, telling the player `why`:
+    /// Ends the connection to `link` for what its server sent, telling the player the text `why`:
     /// nothing more of it is applied.
-    pub(super) fn refuse(&mut self, link: Entity, why: &str, commands: &mut Commands<'_, '_>) {
+    pub(super) fn refuse(
+        &mut self,
+        link: Entity,
+        why: &'static str,
+        commands: &mut Commands<'_, '_>,
+    ) {
         *self = Self::default();
-        crate::session::notify(commands, why.to_owned());
+        crate::session::notify(commands, Said::text(why));
         commands.trigger(Disconnect { entity: link });
     }
 }

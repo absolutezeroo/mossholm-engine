@@ -18,18 +18,20 @@
 //!   `run_if(shutdown::running)`), at most [`CONSOLE_LINES_PER_TICK`] lines per tick, each run
 //!   with the owner's rights (`ServerRights::rights_of(LocalHost)`). No rate limit: the
 //!   operator is local and trusted, only the lines per tick are bounded.
-//! - Answers go to the operator's output (stdout in the binary) as English text, the client's
-//!   own (`game_protocol::reply_text`, `failure_text`, `MarkedLine`), control characters
+//! - Answers go to the operator's output (stdout in the binary) as the engine's English
+//!   (`game_content::built_in_english`; a pack's own reply shows its key), control characters
 //!   shown as spaces; write errors are ignored (a closed console refuses writes). Only the
 //!   operator's commands write there, so the tick writes nothing unless someone typed.
 //! - Audit: each console command is logged at `info` by `commands::run_as` (`issuer =
 //!   "console"`, the command's name, whether it worked), never the line.
 
+use std::fmt::Display;
 use std::io::{self, BufRead, Write};
 
 use async_channel::{Receiver, Sender};
 use bevy::log::{debug, warn};
 use bevy::prelude::*;
+use game_content::{FALLBACK_LANGUAGE, built_in_english};
 use game_persistence::IdentityProvider;
 use game_protocol::{CommandOutcome, MarkedLine, failure_text, printable, reply_text};
 
@@ -204,17 +206,21 @@ pub fn start_operator_console(max_bytes: usize) -> io::Result<OperatorConsole> {
     Ok(OperatorConsole::new(receiver, Box::new(io::stdout())))
 }
 
+fn english(key: &str, args: &[&dyn Display]) -> String {
+    built_in_english().say(FALLBACK_LANGUAGE, key, args)
+}
+
 /// The answer to `line` (as run, without its `/`): the reply, or the failure and the line
 /// with its failing part marked.
 pub fn answer_lines(line: &str, outcome: &CommandOutcome) -> Vec<String> {
     match outcome {
-        CommandOutcome::Done(reply) => vec![reply_text(reply)],
+        CommandOutcome::Done(reply) => vec![reply_text(reply, english)],
         CommandOutcome::Failed {
             failure,
             start,
             end,
         } => {
-            let mut lines = vec![failure_text(failure)];
+            let mut lines = vec![failure_text(failure, english)];
             if !line.is_empty()
                 && let Some(marked) = MarkedLine::new(line, *start, *end)
             {

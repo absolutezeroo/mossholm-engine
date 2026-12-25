@@ -41,7 +41,7 @@ pub use decode::{ChunkError, decode_cells};
 pub use inbox::WorldInbox;
 
 /// Why the client leaves a server that would fill its memory.
-const TOO_MUCH_WORLD: &str = "the server sent more world data than a game can hold";
+const TOO_MUCH_WORLD: &str = "mossholm.lost.too_much_world";
 
 pub fn plugin(app: &mut App) {
     // Every frame: lightyear drops unread messages in `Last`.
@@ -407,7 +407,7 @@ pub(crate) fn apply_world_messages(
             ?block,
             "the server sent a block id outside its registry: disconnecting"
         );
-        let why = "the server sent invalid world data";
+        let why = "mossholm.lost.bad_world";
         inbox.queue.refuse(link, why, &mut commands);
     }
     if let Some(link) = too_much_from {

@@ -17,6 +17,8 @@ use std::sync::{Arc, OnceLock};
 use bevy::prelude::*;
 use bevy::render::error_handler::{ErrorType, RenderError, RenderErrorHandler, RenderErrorPolicy};
 
+use crate::texts::Texts;
+
 /// What the next start tells, in the player's data folder.
 const NOTE_FILE: &str = "last-failure.txt";
 /// A note is one of our own sentences: no more of the file is read.
@@ -83,21 +85,12 @@ pub fn plugin(app: &mut App) {
         .insert_resource(RenderErrorHandler(close_the_game));
 }
 
-/// What the player reads: what happened, and what may keep it from happening again.
-fn player_text(error: ErrorType) -> &'static str {
+/// The text of what the player reads: what happened, and what may keep it from happening again.
+fn failure_key(error: ErrorType) -> &'static str {
     match error {
-        ErrorType::OutOfMemory => {
-            "The game had to close: the graphics card has no memory left. Lower the view \
-             distance, the far view or the video memory limit in the options, or close the other \
-             programs that use the card."
-        }
-        ErrorType::DeviceLost => {
-            "The game had to close: the graphics card stopped answering. Its driver may have been \
-             updated or have restarted; if it happens again, update the driver."
-        }
-        ErrorType::Validation | ErrorType::Internal => {
-            "The game had to close: it could no longer draw. The log says why."
-        }
+        ErrorType::OutOfMemory => "mossholm.failure.out_of_memory",
+        ErrorType::DeviceLost => "mossholm.failure.device_lost",
+        ErrorType::Validation | ErrorType::Internal => "mossholm.failure.other",
     }
 }
 
@@ -109,12 +102,12 @@ fn close_the_game(
     _render_world: &mut World,
 ) -> RenderErrorPolicy {
     let failure = main_world.get_resource_or_init::<RenderFailure>().clone();
-    let text = player_text(error.ty);
+    let text = Texts::of(main_world).get(failure_key(error.ty));
     let reason = format!("{text} ({:?}: {})", error.ty, error.description);
     if failure.reason.set(reason).is_ok() {
         // The renderer's own words were logged when the error was caught.
         error!("the renderer failed, the game closes: {:?}", error.ty);
-        failure.leave_note(text);
+        failure.leave_note(&text);
         main_world.write_message(AppExit::error());
     }
     RenderErrorPolicy::StopRendering
@@ -192,8 +185,8 @@ mod tests {
         let next = RenderFailure::kept_in(Some(folder.0.join("data")));
         assert_eq!(next.reason(), None);
         assert_eq!(
-            next.take_note().as_deref(),
-            Some(player_text(ErrorType::OutOfMemory))
+            next.take_note(),
+            Some(Texts::default().get(failure_key(ErrorType::OutOfMemory)))
         );
         assert_eq!(next.take_note(), None);
     }

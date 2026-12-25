@@ -1,14 +1,60 @@
-//! The shared reply text: what the operator console adds to the client's (whose own tests,
-//! `game_client` `console::tests`, cover the built-in keys and failures).
+//! Which text says a reply. Its words are tested where they are given: `game_client`
+//! `console::tests`, `game_server` `commands::console::tests`.
 
 use super::*;
 
+/// The text's key and its arguments, as they are.
+fn key_and_args(key: &str, args: &[&dyn Display]) -> String {
+    let args: Vec<String> = args.iter().map(ToString::to_string).collect();
+    format!("{key} [{}]", args.join("|"))
+}
+
 #[test]
-fn the_console_is_told_it_is_the_console() {
-    assert_eq!(
-        reply_text(&ReplyText::new("mossholm.whoami.console", &["owner"])),
-        "You are the server console (owner)."
-    );
+fn a_reply_is_said_by_the_text_of_its_key_with_its_arguments() {
+    let text = |key: &str, args: &[&str]| reply_text(&ReplyText::new(key, args), key_and_args);
+    let replies: [(&str, &[&str], &str); 9] = [
+        (
+            "mossholm.whoami.console",
+            &["owner"],
+            "mossholm.whoami.console [owner]",
+        ),
+        (
+            "mymod.warp.done",
+            &["home", "3"],
+            "mymod.warp.done [home|3]",
+        ),
+        // One reply, several sentences.
+        ("mossholm.help.list", &[], "mossholm.help.none []"),
+        (
+            "mossholm.help.list",
+            &["help, whoami", "tp"],
+            "mossholm.help.list [help, whoami, tp]",
+        ),
+        (
+            "mossholm.whoami",
+            &["owner", ""],
+            "mossholm.whoami.no_player [owner]",
+        ),
+        (
+            "mossholm.whoami",
+            &["owner", "7"],
+            "mossholm.whoami.player [owner|7]",
+        ),
+        ("mossholm.whoami", &["owner"], "mossholm.whoami [owner]"),
+        (
+            "mossholm.target.offline",
+            &[],
+            "mossholm.target.offline.unnamed []",
+        ),
+        (
+            "mossholm.target.offline",
+            &["7"],
+            "mossholm.target.offline [7]",
+        ),
+    ];
+    for (key, args, said) in replies {
+        assert_eq!(text(key, args), said);
+    }
 }
 
 #[test]

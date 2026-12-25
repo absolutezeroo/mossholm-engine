@@ -17,6 +17,7 @@ use game_voxel::{BlockPos, ChunkCells, ChunkLight, ChunkPos, ChunkSource, Light,
 
 use crate::session::LeaveSession;
 use crate::terrain::chunks::ChunkMeshes;
+use crate::texts::Said;
 pub use worker::{LightMode, LightWorker};
 
 /// The light the light thread published for every chunk, shared (each chunk an `Arc`, as the
@@ -106,7 +107,7 @@ pub fn apply_light_results(
         Ok(landed) => landed,
         Err(error) => {
             error!(%error, "the terrain's light cannot follow its blocks: leaving the session");
-            crate::session::notify(&mut commands, "the light thread stopped".to_owned());
+            crate::session::notify(&mut commands, Said::text("mossholm.lost.light"));
             commands.trigger(LeaveSession);
             return;
         }

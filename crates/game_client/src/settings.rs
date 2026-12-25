@@ -65,6 +65,7 @@ pub use store::{SaveStatus, SettingsStore};
 pub use view::ViewDistance;
 
 use crate::content::default_content_dir;
+use crate::texts::Said;
 use fields::FieldType;
 use layer::Sections;
 pub(crate) use store::plugin;
@@ -116,8 +117,9 @@ pub struct ClientSettings {
     /// Where the file is and whether the game may write it; `None` without a file (tests,
     /// tools): nothing is saved.
     pub(crate) store: Option<StoreInfo>,
-    /// What the title tells the player of a faulty file.
-    pub(crate) notice: Option<String>,
+    /// What the title tells the player of a faulty file ([`crate::build_app`]: once the language
+    /// files are read).
+    pub(crate) notice: Option<[Said; 2]>,
 }
 
 /// A path from an environment variable: an empty value (also what a non-Unicode one reads as,
@@ -317,8 +319,7 @@ impl ClientSettings {
 
     /// Inserts the settings resources into `app`. Call it before adding the client's plugins:
     /// they only `init_resource` (which keeps an inserted value), and some read a value when
-    /// they are built (`DebugSettings::graph_history`, `gpu_timings`). What a faulty file cost is
-    /// for the first title to tell.
+    /// they are built (`DebugSettings::graph_history`, `gpu_timings`).
     pub fn insert_into(self, app: &mut App) -> &mut App {
         app.insert_resource(self.view_distance.value);
         let forced = self.forced();
@@ -331,9 +332,6 @@ impl ClientSettings {
             );
             store.declare(self.packs);
             app.insert_resource(store);
-        }
-        if let Some(notice) = self.notice {
-            crate::session::tell_at_start(app, notice);
         }
         self.sections.insert_into(app);
         app
