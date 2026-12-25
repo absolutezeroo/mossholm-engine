@@ -18,7 +18,7 @@ use crate::settings::PackOptions;
 use crate::terrain::look_files::{LookFiles, PackLookFiles};
 use crate::terrain::textures::{BlockTextures, DecodedTexture, OverlaidTexture};
 
-/// Loads the registry of every pack of the repository this client was built from
+/// Loads the registry of every pack of the default folder
 /// ([`default_content_dir`]; ADR 0039: the engine pack and the packs on it, as the server
 /// loads them): tests and tools only. A playing client never builds a registry: it receives
 /// the server's with the pre-game handshake (step N8-6, ADR 0012).
@@ -129,13 +129,13 @@ fn sources(files: &[PackFiles]) -> Vec<game_content::PackSource<'_, String>> {
         .collect()
 }
 
-/// The player character of the content folder's game pack (ADR 0039 amendment: the game pack's
+/// The player characters of the content folder's game packs (ADR 0039 amendment: a game pack's
 /// `pack.ron` names it, `player_character: "player"` for `<pack>/characters/player.ron`, in
-/// the blocky format of ADR 0043 ([`load_player_skins`]);
-/// engine code never does). Its models are loaded later through Bevy's asset server, rooted
-/// at the same `content_dir` ([`build_app`](crate::build_app)). With several game packs, the
-/// client cannot know the world's before the handshake: an error until a second game exists.
-pub fn load_player_character(content_dir: &Path) -> anyhow::Result<PlayerCharacter> {
+/// the blocky format of ADR 0043 ([`load_player_skins`]); engine code never does). Their models
+/// are loaded later through Bevy's asset server, rooted at the same `content_dir`
+/// ([`build_app`](crate::build_app)). Which game a world is of shows at the handshake
+/// ([`PlayerCharacters::of_world`]). At least one game must name one.
+pub fn load_player_characters(content_dir: &Path) -> anyhow::Result<PlayerCharacters> {
     let mut manifests = Vec::new();
     for id in pack_folders(content_dir)? {
         let path = content_dir.join(&id).join("pack.ron");
@@ -143,20 +143,32 @@ pub fn load_player_character(content_dir: &Path) -> anyhow::Result<PlayerCharact
             .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
         manifests.push(manifest);
     }
-    let game = game_content::game_pack_of(&manifests).with_context(|| {
+    if !manifests.iter().any(|manifest| manifest.game) {
+        return Err(game_content::ContentError::NoGamePack)
+            .with_context(|| format!("looking for a game in {}", content_dir.display()));
+    }
+    let mut games: Vec<_> = manifests
+        .iter()
+        .filter(|manifest| manifest.game)
+        .filter_map(|game| Some((game, game.player_character.as_deref()?)))
+        .collect();
+    // A game built on another holds the other's blocks too: it is looked for first.
+    games.sort_by_key(|(game, _)| {
+        std::cmp::Reverse(game_content::pack_set(&manifests, [game.id.as_str()]).len())
+    });
+    let mut characters = games
+        .into_iter()
+        .map(|(game, name)| load_player_skins(content_dir, &game.id, name));
+    let first = characters.next().with_context(|| {
         format!(
-            "the game needs exactly one game pack in {} (`game_pack` of server.ron chooses for \
-             the server alone)",
+            "no game pack of {} names a `player_character` in its pack.ron",
             content_dir.display()
         )
-    })?;
-    let name = game.player_character.as_deref().with_context(|| {
-        format!(
-            "the game pack `{}` names no `player_character` in its pack.ron",
-            game.id
-        )
-    })?;
-    load_player_skins(content_dir, &game.id, name)
+    })??;
+    Ok(PlayerCharacters {
+        first,
+        others: characters.collect::<anyhow::Result<_>>()?,
+    })
 }
 
 /// The settings and actions the packs of `content_dir` add to the options (stage O-13):
@@ -275,6 +287,29 @@ pub struct PlayerCharacter {
     pub def: game_content::SkinsDef,
     /// Layer id -> its decoded image.
     pub images: std::collections::BTreeMap<String, DecodedLayer>,
+}
+
+/// The player character of each game installed, a game built on another before it.
+#[derive(Clone, Debug)]
+pub struct PlayerCharacters {
+    pub first: PlayerCharacter,
+    pub others: Vec<PlayerCharacter>,
+}
+
+impl PlayerCharacters {
+    /// The character of the world whose blocks are `registry`: its game's, known by a block of
+    /// its namespace. `None` for a game this client has not, or one without a block of its own.
+    #[must_use]
+    pub fn of_world(&self, registry: &BlockRegistry) -> Option<&PlayerCharacter> {
+        std::iter::once(&self.first)
+            .chain(&self.others)
+            .find(|character| {
+                registry.iter().any(|(_, name, _, _)| {
+                    name.strip_prefix(character.pack.as_str())
+                        .is_some_and(|rest| rest.starts_with(':'))
+                })
+            })
+    }
 }
 
 /// Loads `<pack>/characters/<name>.ron` of the blocky format and decodes its layer images
@@ -447,12 +482,9 @@ fn decode_texture(content_dir: &Path, name: &str) -> anyhow::Result<DecodedTextu
 }
 
 /// Where the packs are looked for when no setting names their folder: beside the executable (a
-/// built game), else in the repository this build comes from.
+/// built game), else in the repository ([`DefaultContentDirs::SOURCES`]).
 pub(crate) fn default_content_dirs() -> DefaultContentDirs {
-    DefaultContentDirs::new(
-        std::env::current_exe().ok().as_deref(),
-        Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")),
-    )
+    DefaultContentDirs::of(std::env::current_exe().ok().as_deref())
 }
 
 /// The default of the client settings' `content_dir` (overridden by `client.ron` or
@@ -515,33 +547,73 @@ mod tests {
 
     use super::*;
 
-    /// The shipped textures load: every PNG the shipped blocks use is 32×32.
+    /// The images each `.mossmeta` file of the game pack adds to the array, read from its texture's
+    /// height: `(the movements' other frames, the other tiles, the glows' images, the glows)`.
+    /// Each one's texture is drawn by a block.
+    fn images_of_the_meta_files(folder: &Path, textures: &BlockTextures) -> [u32; 4] {
+        let drawn = |stem: &str| {
+            let name = format!("{GAME_PACK_ID}:{stem}");
+            assert!(textures.layer_of(&name).is_some(), "nothing draws {name}");
+        };
+        let [mut frames, mut tiles, mut glow_images, mut glows] = [0; 4];
+        for file in list_files(folder).unwrap() {
+            let Some(stem) = file.strip_suffix(".mossmeta") else {
+                continue;
+            };
+            let png = folder.join(format!("{stem}.png"));
+            let (_, height) = image::image_dimensions(&png).unwrap();
+            let images = height / crate::terrain::textures::TEXTURE_SIZE;
+            let text = read_file(&folder.join(&file)).unwrap();
+            if let Some(base) = stem.strip_suffix("_glow") {
+                drawn(base);
+                glow_images += images;
+                glows += 1;
+            } else if text.lines().any(|line| line.starts_with("(tiles:")) {
+                drawn(stem);
+                tiles += images - 1;
+            } else {
+                drawn(stem);
+                frames += images - 1;
+            }
+        }
+        [frames, tiles, glow_images, glows]
+    }
+
+    /// The shipped textures load: every PNG the shipped blocks use is 32×32, and every movement,
+    /// tile and glow of the pack is in the array. What is expected is counted in the pack's own
+    /// files, so that a texture added there asks for nothing here (audit 2, MODULARITE-05).
     #[test]
     fn the_shipped_block_textures_load() {
         let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
         let mut textures = load_block_textures(content).unwrap();
-        // 126 used by blocks (the 128 shipped include clay, which no block uses yet, and
-        // grass_block_side_overlay, only overlaid; the fluids' still textures since ADR 0047),
-        // plus the missing-texture layer and the grass sides' overlaid layer.
-        assert_eq!(textures.layer_count(), 128);
+        let plain = textures.pack.textures.len();
+        for name in &textures.pack.textures {
+            assert!(textures.layer_of(name).is_some(), "{name} lost its layer");
+        }
+        // Each texture a block draws, each overlaid one, and the missing texture.
+        let layers = u32::try_from(1 + plain + textures.pack.overlaid.len()).unwrap();
+        assert_eq!(textures.layer_count(), layers);
+        // Only overlaid: no layer of its own, one with the texture it is laid over, after the
+        // plain ones.
         assert_eq!(
             textures.layer_of("mossholm_survival:grass_block_side_overlay"),
             None
         );
+        let overlaid =
+            textures.layer_of("mossholm_survival:dirt+mossholm_survival:grass_block_side_overlay");
+        assert!(overlaid.is_some_and(|layer| usize::from(layer) > plain));
+
+        let folder = content.join(GAME_PACK_ID).join("assets/textures/blocks");
+        let [frames, tiles, glow_images, glows] = images_of_the_meta_files(&folder, &textures);
+        assert!(frames > 0 && tiles > 0 && glows > 0, "the pack has each");
         assert_eq!(
-            textures.layer_of("mossholm_survival:dirt+mossholm_survival:grass_block_side_overlay"),
-            Some(127)
+            textures.image_count(),
+            layers + frames + tiles + glow_images
         );
-        // Every shipped animation plays: 16 + 8 + 20 + 32 frames, and 16 + 32 for the fluids'
-        // flows; the sea's plants and its hot rock, 20 + 20 + 18 + 19 + 19 + 3; each texture's
-        // first one in its own layer.
-        // The other tiles of the textures that join: 46 of a pane's, 3 of three more each.
-        // Then the lamp's two glows, of 2 frames each.
-        assert_eq!(textures.image_count(), 128 + 124 + 99 - 12 + 46 + 3 * 3 + 4);
         // A GPU with the 256 layers every one has gives up the movements, a frame of each glow
         // among them, and nothing else (audit A68).
         assert_eq!(textures.fit(256), Some("animated textures stay still"));
-        assert_eq!(textures.image_count(), 128 + 46 + 3 * 3 + 2);
+        assert_eq!(textures.image_count(), layers + tiles + glows);
     }
 
     #[test]
@@ -637,10 +709,10 @@ mod tests {
     #[test]
     fn the_player_character_is_read_from_the_given_content_dir() {
         let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
-        let character = load_player_character(content).unwrap();
+        let character = load_player_characters(content).unwrap().first;
         assert_eq!(character.pack, GAME_PACK_ID);
         let missing = Path::new("no_such_content_dir");
-        let error = format!("{:#}", load_player_character(missing).unwrap_err());
+        let error = format!("{:#}", load_player_characters(missing).unwrap_err());
         assert!(error.contains("no_such_content_dir"), "{error}");
     }
 
@@ -648,7 +720,8 @@ mod tests {
     #[test]
     fn the_client_loads_the_registry_the_server_loads() {
         let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
-        let (server, _) = game_server::load_content(content, None).unwrap();
+        let (server, _) =
+            game_server::load_content(content, &game_content::PackChoice::default()).unwrap();
         let client = load_shipped_registry().unwrap();
         assert_eq!(client, server);
         assert!(client.id_of("mossholm_survival:stone").is_some());

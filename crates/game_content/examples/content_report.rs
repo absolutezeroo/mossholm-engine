@@ -1,4 +1,4 @@
-//! The content report of a content folder (every pack in it, loaded together), off-game (owner's audit V3, D05, D11 and D12's O01):
+//! The content report of a content folder (a game of it with every pack made for it, loaded together), off-game (owner's audit V3, D05, D11 and D12's O01):
 //! ids, preimage bytes, longest keys and texture layers against their caps, per block type and
 //! per state, and what changed since a report written earlier. `cargo xtask content-report`
 //! runs it.
@@ -20,7 +20,8 @@
 //! not written.
 //!
 //! Then the warnings: the components that do nothing on their block, each with its file and line
-//! (`game_content::idle_components`), and what the language files miss or hold for nothing
+//! (`game_content::idle_components`), the family files whose blocks are not written
+//! (`game_content::unwritten_members`), and what the language files miss or hold for nothing
 //! (`game_content::language_notes`, ADR 0073). They never fail a check: the server takes such a
 //! pack.
 //!
@@ -35,24 +36,27 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use game_content::{
-    ContentReport, LanguageSource, LoadError, LoadedPacks, PackLanguage, Screen, ScreenPack,
-    compare_reports, render_changes,
+    ContentError, ContentReport, LanguageSource, LoadError, LoadedPacks, PackChoice, PackLanguage,
+    Screen, ScreenPack, compare_reports, render_changes,
 };
 
 #[path = "support/pack_files.rs"]
 mod pack_files;
 
-use pack_files::{PackFolder, load_appearances, load_content, read, read_content, sources};
+use pack_files::{
+    PackFolder, load_appearances, load_content, read, read_content, read_folder, sources,
+};
 
 const USAGE: &str = "\
-content_report: the content report of a content folder (ids, preimage bytes, longest keys, texture
+content_report: the content report of a game and of the packs made for it (ids, preimage bytes, longest keys, texture
 layers, per block type and state), what changed since an earlier report, and the server's
 start-up checks (appearances, worldgen.ron, the player character, the screens, the registry snapshot,
-the packs' options and languages), then warnings: the components that do nothing on their block, and
-what the language files miss or hold for nothing.
+the packs' options and languages), then warnings: the components that do nothing on their block, the
+families whose blocks are not written, and what the language files miss or hold for nothing.
 
-  --content DIR   content folder: every pack in it is loaded together, as the server does
-                  (default the repo's content/)
+  --content DIR   content folder: the game and every pack made for it are loaded together, as in
+                  a world that chose them all (default the repo's content/)
+  --game ID       the game pack to report on, needed when the folder holds several
   --out FILE      also write the report as RON, for a later --against (only when every
                   check passes)
   --against FILE  a report written with --out: list what changed since, risks first marked";
@@ -79,7 +83,7 @@ struct Check {
 /// report to print (bad arguments, blocks that do not load, an unreadable folder).
 fn run() -> Result<bool, String> {
     let mut content = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
-    let (mut out, mut against) = (None, None);
+    let (mut out, mut against, mut game) = (None, None, None);
     let mut args = std::env::args().skip(1);
     while let Some(flag) = args.next() {
         if flag == "--help" || flag == "-h" {
@@ -91,24 +95,17 @@ fn run() -> Result<bool, String> {
             .ok_or(format!("{flag} needs a value\n\n{USAGE}"))?;
         match flag.as_str() {
             "--content" => content = PathBuf::from(value),
+            "--game" => game = Some(value),
             "--out" => out = Some(PathBuf::from(value)),
             "--against" => against = Some(PathBuf::from(value)),
             _ => return Err(format!("unknown option {flag}\n\n{USAGE}")),
         }
     }
 
-    let packs = read_content(&content)?;
+    let packs = chosen_packs(read_content(&content)?, game)?;
     // Without blocks there is no registry, so no report: the error alone.
     let loaded =
         load_content(&packs).map_err(|e| format!("the blocks do not load, no report: {e}"))?;
-
-    // The report loads every pack; a server only the game's: said, or an author would believe
-    // the pack is in the world.
-    if let Ok(game) = loaded.game_pack() {
-        for (pack, why) in game_content::packs_left_out(&loaded.manifests, &game.id) {
-            eprintln!("note: a server would not load the pack `{pack}`: {why}");
-        }
-    }
 
     // Appearances are client files: every pack's, checked together.
     let appearances = load_appearances(&packs, &loaded);
@@ -180,7 +177,9 @@ fn run() -> Result<bool, String> {
         text.push_str(&format!("  {}: {state}\n", check.name));
     }
     let idle = game_content::idle_components(&sources(&packs), &loaded.registry);
+    let unwritten = unwritten_families(&packs)?;
     let mut warnings: Vec<String> = idle.iter().map(ToString::to_string).collect();
+    warnings.extend(unwritten);
     warnings.extend(game_content::language_notes(&languages, &texts));
     if warnings.is_empty() {
         text.push_str("\nwarnings: none\n");
@@ -221,6 +220,52 @@ fn run() -> Result<bool, String> {
         }
     }
     Ok(failed.is_empty())
+}
+
+/// The packs' family files whose blocks are not written (`game_content::unwritten_members`).
+fn unwritten_families(packs: &[PackFolder]) -> Result<Vec<String>, String> {
+    let mut found = Vec::new();
+    for pack in packs {
+        let folder = pack.path.join("families");
+        if !folder.is_dir() {
+            continue;
+        }
+        for (name, text) in read_folder(&folder)? {
+            let source = format!("families/{name}");
+            let told = game_content::unwritten_members(&text, &pack.id, &source, &pack.blocks);
+            found.extend(told.map(|told| format!("{}/{told}", pack.dir)));
+        }
+    }
+    Ok(found)
+}
+
+/// The packs of the folder the report is about: the game `asked` (else the only one) and every
+/// pack made for it, all as a world can choose them; the others are named. A folder without a game
+/// is taken whole: its report says what it lacks.
+fn chosen_packs(packs: Vec<PackFolder>, asked: Option<String>) -> Result<Vec<PackFolder>, String> {
+    let folders = packs
+        .iter()
+        .map(|pack| (pack.dir.as_str(), pack.manifest.as_str()));
+    let manifests = game_content::parse_manifests(folders)
+        .map_err(|e| format!("the packs do not load, no report: {e}"))?;
+    let game = match game_content::choose_game(&manifests, asked.as_deref()) {
+        Ok(game) => &game.id,
+        Err(ContentError::NoGamePack) => return Ok(packs),
+        Err(e @ ContentError::SeveralGamePacks(_)) => return Err(format!("{e} (--game ID)")),
+        Err(e) => return Err(e.to_string()),
+    };
+    let choice = PackChoice {
+        game: Some(game.clone()),
+        add_ons: game_content::packs_made_for(&manifests, game),
+    };
+    let chosen = game_content::choose_packs(&manifests, &choice).map_err(|e| e.to_string())?;
+    for (pack, why) in game_content::packs_left_out(&manifests, game, &chosen.load) {
+        eprintln!("note: the pack `{pack}` is not in this report: {why}");
+    }
+    Ok(packs
+        .into_iter()
+        .filter(|pack| chosen.load.contains(&pack.id))
+        .collect())
 }
 
 /// The game pack's `worldgen.ron` checked against the registry, as the server does at start-up

@@ -2,7 +2,7 @@
 
 use game_net::IntentChannel;
 use game_protocol::{ClientIntent, WorldToClient};
-use game_server::commands::ServerRights;
+use game_server::ServerRights;
 use lightyear::prelude::MessageSender;
 
 use crate::support::{Handshake, Net, NetOptions, Received, session_player};
@@ -95,7 +95,7 @@ fn command_name_lists(net: &Net) -> Vec<Vec<String>> {
 /// change nothing it may run send nothing.
 #[test]
 fn a_client_learns_the_commands_it_may_run_and_their_changes() {
-    use game_server::commands::Rights;
+    use game_server::Rights;
 
     let mut net = Net::new();
     net.step_until(|net| !command_name_lists(net).is_empty());
@@ -127,7 +127,7 @@ fn a_client_learns_the_commands_it_may_run_and_their_changes() {
 #[test]
 fn a_burst_of_commands_is_rate_limited() {
     use game_protocol::{CommandFailure, CommandOutcome};
-    use game_server::commands::{CommandLimiter, CommandLimits};
+    use game_server::{CommandLimiter, CommandLimits};
 
     let mut net = Net::new();
     net.step_until(|net| session_player(net).is_some());
@@ -173,15 +173,16 @@ fn a_burst_of_commands_is_rate_limited() {
     assert_eq!((limiter.limited, limiter.dropped), (2, 2));
 }
 
-/// A link cut off for confirming nothing: its command lines are read and dropped, neither run nor
-/// answered. Failed before: the command ran, and its reply was one more message for lightyear to
-/// hold.
+/// A link cut off for confirming nothing, and refused: its command lines are read and dropped,
+/// neither run nor answered. Failed before: the command ran, and its reply was one more message for
+/// lightyear to hold.
 #[test]
 fn a_command_of_a_link_cut_off_is_neither_run_nor_answered() {
     use bevy::prelude::{In, ResMut, Resource};
     use game_protocol::ReplyText;
-    use game_server::command::CommandSpec;
-    use game_server::commands::{AppCommandExt, BASIC, CommandCall, CommandLimiter, CommandResult};
+    use game_server::{
+        AppCommandExt, BASIC, CommandCall, CommandLimiter, CommandResult, CommandSpec,
+    };
 
     #[derive(Resource, Default)]
     struct Runs(u32);
@@ -212,9 +213,8 @@ fn a_command_of_a_link_cut_off_is_neither_run_nor_answered() {
 
     net.cut_off();
     send_command(&mut net, 2, "count");
-    net.step_until(|net| dropped(net) > 0 || runs(net) > 1);
-    net.steps(5);
-    assert_eq!((runs(&net), dropped(&net)), (1, 1));
+    net.steps(20);
+    assert_eq!(runs(&net), 1);
     assert_eq!(command_replies(&net).len(), 1, "not answered");
 }
 

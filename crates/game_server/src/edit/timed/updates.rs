@@ -55,6 +55,8 @@ pub struct TimedUpdates {
     pub put_off: u64,
     /// Blocks left as they are because their chunk holds the most it may.
     pub dormant: u64,
+    /// Stored times that were ahead of the world's clock, taken as now (ADR 0052).
+    pub ahead: u64,
 }
 
 /// A chunk's cells.
@@ -365,6 +367,23 @@ impl TimedUpdates {
         self.dormant = self.dormant.saturating_add(blocks);
     }
 
+    /// `times` of those stored of `chunk` were ahead of the world's clock.
+    fn brings_back(&mut self, chunk: ChunkPos, times: usize) {
+        if times == 0 {
+            return;
+        }
+        if self.ahead == 0 {
+            warn!(
+                ?chunk,
+                times,
+                "operator alert: the world database holds times ahead of the world's clock, as when \
+                 part of a backup was put back; they are taken as now"
+            );
+        }
+        let times = u64::try_from(times).unwrap_or(u64::MAX);
+        self.ahead = self.ahead.saturating_add(times);
+    }
+
     /// The chunk where `edit`, which changes `cells`, would put a block that changes with time while
     /// it holds the most it may: refused, so a player does not set one that stays as it is. What is
     /// kept follows the world at the end of the frame: of several set in one, the last may.
@@ -401,6 +420,7 @@ impl TimedUpdates {
             self.check(pos);
         }
         self.leaves(chunk, arrival.dormant);
+        self.brings_back(chunk, arrival.ahead);
         let edits = u64::try_from(arrival.edits.len()).unwrap_or(u64::MAX);
         self.caught_up = self.caught_up.saturating_add(edits);
         if !arrival.edits.is_empty() {

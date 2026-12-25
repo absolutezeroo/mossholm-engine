@@ -1,0 +1,3 @@
+// Block tag `mossholm_survival:ice` (ADR 0040): ice of every kind. A block of any pack joins it
+// with `tags: [...]` in its own file; a component names it `"#mossholm_survival:ice"`.
+(description: "Ice of every kind.")

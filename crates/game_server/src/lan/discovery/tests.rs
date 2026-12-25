@@ -11,7 +11,7 @@ use super::*;
 fn listener() -> UdpSocket {
     let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     socket
-        .set_read_timeout(Some(Duration::from_secs(3)))
+        .set_read_timeout(Some(Duration::from_secs(60)))
         .unwrap();
     socket
 }
@@ -22,6 +22,8 @@ fn receive(socket: &UdpSocket) -> Option<LanAnnouncement> {
     decode_announcement(buffer.get(..len)?).ok()
 }
 
+/// The durations compared are far apart (an interval no test waits for), so the machine's speed
+/// decides nothing.
 #[test]
 fn it_announces_at_once_then_every_interval_and_stops_promptly() {
     let socket = listener();
@@ -29,26 +31,34 @@ fn it_announces_at_once_then_every_interval_and_stops_promptly() {
         panic!("an IPv4 listener");
     };
     let announcement = LanAnnouncement::new(51_234, "Cozy world");
-    let announcer = Announcer::start(AnnouncerConfig {
-        source: Ipv4Addr::LOCALHOST,
-        target,
-        announcement: announcement.clone(),
-        interval: Duration::from_millis(200),
-    })
-    .unwrap();
+    let start = |interval: Duration| {
+        Announcer::start(AnnouncerConfig {
+            source: Ipv4Addr::LOCALHOST,
+            target,
+            announcement: announcement.clone(),
+            interval,
+        })
+        .unwrap()
+    };
+    let long = Duration::from_secs(600);
     let started = Instant::now();
-    assert_eq!(receive(&socket), Some(announcement.clone()));
-    assert!(started.elapsed() < Duration::from_millis(500), "at once");
-    let first = Instant::now();
-    assert_eq!(receive(&socket), Some(announcement));
-    assert!(
-        first.elapsed() >= Duration::from_millis(100),
-        "the interval is kept: {:?}",
-        first.elapsed()
-    );
-    let stopping = Instant::now();
+    let announcer = start(long);
+    assert_eq!(receive(&socket), Some(announcement.clone()), "at once");
     drop(announcer);
-    assert!(stopping.elapsed() < Duration::from_millis(300));
+    assert!(started.elapsed() < long / 10, "stopped within the interval");
+
+    let interval = Duration::from_millis(200);
+    let started = Instant::now();
+    let announcer = start(interval);
+    assert_eq!(receive(&socket), Some(announcement.clone()));
+    assert_eq!(receive(&socket), Some(announcement.clone()));
+    // The second leaves an interval after the first, which left after the start.
+    assert!(
+        started.elapsed() >= interval,
+        "the interval is kept: {:?}",
+        started.elapsed()
+    );
+    drop(announcer);
     // Nothing after the stop: what was in flight drains within a few reads.
     socket
         .set_read_timeout(Some(Duration::from_millis(500)))

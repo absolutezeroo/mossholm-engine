@@ -4,5 +4,6 @@
 // `color` is only the map colour; the in-game look is in assets/blocks/obsidian.ron.
 (
     color: (26, 21, 42),
+    tags: ["mossholm_survival:rock"],
     components: [push(reaction: stays)],
 )

@@ -19,17 +19,18 @@ use game_persistence::{
     ChunkKey, ChunkLoads, DbError, LoadAnswer, SkyAnswer, SkyRow, StoredChunk, StoredTimed,
 };
 use game_protocol::WorldToClient;
-use game_voxel::{ChunkPos, ChunkRevision, ChunkStorage, LocalPos, SupportScan};
+use game_voxel::{ChunkPos, ChunkRevision, ChunkStorage};
 use game_worldgen::Generated;
 
 use super::generation::{GenerationError, generate};
 use super::sky::SkyFacts;
 use super::{ChunkGenerator, EditRecord};
-use crate::edit::TimedArrival;
+use crate::edit::ChunkOwes;
 
 use restore::compacted;
 pub(crate) use restore::{Replayed, replay, restore};
 pub use restore::{RestoreError, UnreadableChunk};
+pub(crate) use saved_blocks::ChunkOrigin;
 pub use saved_blocks::SavedBlocks;
 
 /// What to do with a load's answer.
@@ -125,14 +126,8 @@ pub(crate) enum Acquired {
     Generated {
         chunk: ChunkCells,
         message: WorldToClient,
-        /// The support checks it owes across its borders (ADR 0038).
-        supports: SupportScan,
-        /// The cells it owes a change back (ADR 0041, [`SavedBlocks::owed_reverts`]).
-        reverts: Vec<LocalPos>,
-        /// The cells that answer its coming (ADR 0058, [`SavedBlocks::answers`]).
-        answers: Vec<LocalPos>,
-        /// Its cells that change as time passes (ADR 0053): all begin.
-        timed: TimedArrival,
+        /// What it owes the world it enters.
+        owes: ChunkOwes,
         /// What it tells the sky (ADR 0042 step L5).
         sky: SkyFacts,
     },
@@ -143,20 +138,8 @@ pub(crate) enum Acquired {
         message: WorldToClient,
         /// The journal rows replayed after its checkpoint.
         journal_rows: usize,
-        /// The support checks it owes: its interior cells already unsupported and its
-        /// borders (ADR 0038).
-        supports: SupportScan,
-        /// The fluid cells it owes a turn (ADR 0047, [`SavedBlocks::owed_flow`]).
-        flow: Vec<LocalPos>,
-        /// The cells it owes a change back (ADR 0041, [`SavedBlocks::owed_reverts`]).
-        reverts: Vec<LocalPos>,
-        /// The cells that answer its coming (ADR 0058, [`SavedBlocks::answers`]).
-        answers: Vec<LocalPos>,
-        /// Its cells that change as time passes (ADR 0053), and what it did of them before it came.
-        timed: TimedArrival,
-        /// Its cells that may wait to be taken by those around them (ADR 0060,
-        /// [`SavedBlocks::bare`]).
-        bare: Vec<LocalPos>,
+        /// What it owes the world it enters.
+        owes: ChunkOwes,
         /// What it tells the sky (ADR 0042 step L5).
         sky: SkyFacts,
     },
@@ -300,17 +283,12 @@ fn finish(
                 // It may have come before, and left without its first save: the world database may
                 // still say when.
                 timed.was_away = !timed.rows.is_empty();
-                let supports = saved.scan(&chunk, true);
-                let reverts = saved.owed_reverts(&chunk);
-                let answers = saved.answers(&chunk);
+                let owes = saved.owes(pos, &chunk, ChunkOrigin::Generated, timed);
                 let sky = saved.sky(&chunk, was, pos, generator, rows);
                 Acquired::Generated {
                     chunk,
                     message,
-                    supports,
-                    reverts,
-                    answers,
-                    timed,
+                    owes,
                     sky,
                 }
             }
@@ -334,22 +312,13 @@ fn finish(
                         WorldToClient::ChunkData { revision, .. }
                             if *revision != ChunkRevision::default()
                     );
-                    let supports = saved.owed_checks(&chunk, edited);
-                    let bare = saved.bare(&chunk, edited);
-                    let flow = saved.owed_flow(pos, &chunk);
-                    let reverts = saved.owed_reverts(&chunk);
-                    let answers = saved.answers(&chunk);
+                    let owes = saved.owes(pos, &chunk, ChunkOrigin::Saved { edited }, timed);
                     let sky = saved.sky(&chunk, was, pos, generator, rows);
                     Acquired::Loaded {
                         chunk,
                         message,
                         journal_rows,
-                        supports,
-                        flow,
-                        reverts,
-                        answers,
-                        timed,
-                        bare,
+                        owes,
                         sky,
                     }
                 }

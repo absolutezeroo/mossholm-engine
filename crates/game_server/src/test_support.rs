@@ -110,9 +110,40 @@ pub(crate) fn hold_against_removal(path: &Path) -> std::fs::File {
 pub(crate) fn shipped_content() -> (BlockRegistry, PackWorldgen) {
     crate::load_content(
         Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content")),
-        None,
+        &game_content::PackChoice::default(),
     )
     .unwrap()
+}
+
+/// The repository's content folder copied into `dir`, what a server reads of it (each pack's
+/// `pack.ron`, `worldgen.ron`, `blocks/`, `block_tags/` and `worldgen/`), for a test that adds
+/// packs to it. Returns the copy.
+pub(crate) fn copied_content(dir: &Path) -> PathBuf {
+    let shipped = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
+    let content = dir.join("content");
+    for pack in std::fs::read_dir(shipped).unwrap() {
+        let (from, to) = {
+            let pack = pack.unwrap();
+            (pack.path(), content.join(pack.file_name()))
+        };
+        std::fs::create_dir_all(&to).unwrap();
+        for file in ["pack.ron", "worldgen.ron"] {
+            if from.join(file).is_file() {
+                std::fs::copy(from.join(file), to.join(file)).unwrap();
+            }
+        }
+        for folder in ["blocks", "block_tags", "worldgen"] {
+            let Ok(entries) = std::fs::read_dir(from.join(folder)) else {
+                continue;
+            };
+            std::fs::create_dir_all(to.join(folder)).unwrap();
+            for entry in entries {
+                let entry = entry.unwrap();
+                std::fs::copy(entry.path(), to.join(folder).join(entry.file_name())).unwrap();
+            }
+        }
+    }
+    content
 }
 
 /// The shipped packs' world generator (its shipped `worldgen.ron`, the content's block ids),

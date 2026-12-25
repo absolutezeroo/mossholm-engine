@@ -36,6 +36,9 @@ pub struct TimedArrival {
     pub(crate) was_away: bool,
     /// Its cells left as they are, past the most it may keep something of.
     pub(super) dormant: usize,
+    /// Times the world database had of it that are ahead of the world's clock (part of a backup put
+    /// back, a file changed by hand): taken as now.
+    pub(super) ahead: usize,
 }
 
 /// A cell whose block changes with time.
@@ -60,6 +63,13 @@ impl TimedRules {
     ) -> TimedArrival {
         let mut arrival = TimedArrival {
             was_away: stored.released.is_some(),
+            ahead: stored
+                .cells
+                .iter()
+                .map(|(_, record)| record.anchor)
+                .chain(stored.released)
+                .filter(|&time| time > now)
+                .count(),
             ..TimedArrival::default()
         };
         let mut rows: BTreeMap<LocalPos, TimedRecord> = stored.cells.iter().copied().collect();

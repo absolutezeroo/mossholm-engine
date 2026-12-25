@@ -49,6 +49,8 @@ use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage, CompressError};
 use crate::streaming::{ChunkStream, Interest};
 
 pub(crate) use acquire::ChunkCells;
+#[cfg(test)]
+pub(crate) use acquire::ChunkOrigin;
 pub use acquire::{RestoreError, SavedBlocks, UnreadableChunk};
 pub use check::{MixedCell, PendingRemoval, WorldCheck, WorldCheckError, check_world};
 pub use clock::{AdvanceWorldClock, WorldClock};
@@ -60,10 +62,10 @@ pub use database::{
 };
 pub(crate) use folder::utc_now;
 pub use folder::{
-    DEFAULT_WORLD_NAME, DEFAULT_WORLDS_DIR, FluidContent, LOCK_FILE, MAX_WORLD_NAME_LEN, Mismatch,
-    OpenedWorld, PackWorldgen, WORLD_FILE, WORLD_FORMAT_VERSION, WorldFolderError, WorldLock,
-    WorldMeta, WorldgenFragmentText, game_of_world, open_existing_world, open_world, snapshot_hash,
-    validate_world_name,
+    DEFAULT_WORLD_NAME, DEFAULT_WORLDS_DIR, LOCK_FILE, MAX_WORLD_NAME_LEN, Mismatch, OpenedWorld,
+    PackWorldgen, WORLD_FILE, WORLD_FORMAT_VERSION, WorldFolderError, WorldLock, WorldMeta,
+    WorldPacks, WorldgenFragmentText, open_existing_world, open_world, packs_of_world,
+    snapshot_hash, validate_world_name,
 };
 pub(crate) use generation::spawn_generation;
 pub use generation::{
@@ -112,6 +114,7 @@ pub use store::{
     DELETING_FILE, MAX_DISPLAY_NAME_CHARS, NewWorld, StoreError, WorldEntry, WorldStatus, create,
     delete, display_name_or, folder_ids, list, slug, validate_display_name,
 };
+pub(crate) use unload::LoadedChunks;
 pub use unload::{
     ChunkResidency, DEFAULT_MAX_MODIFIED_CHUNKS, DEFAULT_MAX_MODIFIED_CHUNKS_PER_CLIENT,
     DEFAULT_UNLOAD_DELAY_TICKS, MAX_MODIFIED_CHUNKS, MAX_UNLOAD_DELAY_TICKS, ModifiedCaps,

@@ -236,10 +236,17 @@ impl ClientChunks {
 
     /// Whether the client has `pos` or is receiving it (in flight or sent): what it must be
     /// told about changes of `pos` (a queued chunk goes out at its latest revision anyway).
-    /// Any position: asks the map, not the bits (which tell apart only positions near the
-    /// centre).
+    /// Any position, in constant time: outside the retained cylinder nothing is held, inside it
+    /// the bits tell every position apart. Asked for each change of a tick and each client.
     pub fn holds(&self, pos: ChunkPos) -> bool {
-        self.chunks.contains_key(&pos)
+        self.centre
+            .is_some_and(|centre| self.interest.retained().contains(centre, pos))
+            && self.held.contains(pos)
+    }
+
+    /// The chunks the client has or is receiving.
+    pub fn held(&self) -> impl Iterator<Item = ChunkPos> + '_ {
+        self.chunks.keys().copied()
     }
 
     /// Moves the player to `centre` (its chunk). Call it on every chunk change; same centre
@@ -569,8 +576,8 @@ fn is_adjacent(a: ChunkPos, b: ChunkPos) -> bool {
 /// box, indexed by position modulo its sides. Every held chunk is inside the retained cylinder
 /// around the centre (`set_centre` and `set_interest` unload the others), so two held chunks
 /// never share a bit, and for a position inside that box the bit says exactly whether it is
-/// held. Outside the box a bit can belong to another chunk: ask the map there
-/// ([`ClientChunks::holds`]). About 31 KB at the code ceilings (layers below included).
+/// held. Outside the box a bit can belong to another chunk: [`ClientChunks::holds`] rules those
+/// positions out first. About 31 KB at the code ceilings (layers below included).
 #[derive(Clone)]
 struct HeldBits {
     side: i32,

@@ -1,7 +1,7 @@
 //! Step N8-6: the client plays with the server's registry, never its own pack's order.
 
 use bevy::prelude::*;
-use game_server::streaming::{Interest, StreamingLimits};
+use game_server::{Interest, StreamingLimits};
 use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{BlockDef, BlockRegistry, ChunkPos};
 

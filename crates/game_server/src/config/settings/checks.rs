@@ -58,6 +58,15 @@ impl ServerConfig {
                 message: "a pack id: `[a-z0-9_]+`, or empty for the only game pack".to_owned(),
             });
         }
+        for id in &self.packs.value {
+            if !game_content::is_valid_pack_id(id) {
+                errors.push(ConfigError {
+                    field: "packs".to_owned(),
+                    origin: self.packs.origin.clone(),
+                    message: format!("`{id}` is not a pack id: `[a-z0-9_]+`"),
+                });
+            }
+        }
         if self.worlds_dir.value.as_os_str().is_empty() {
             errors.push(ConfigError {
                 field: "worlds_dir".to_owned(),

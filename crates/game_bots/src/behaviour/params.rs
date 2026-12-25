@@ -34,6 +34,12 @@ pub trait Params: Clone + Debug + Default + Eq + Serialize + DeserializeOwned {
     fn places(&self) -> bool {
         false
     }
+
+    /// The blocks its actions name: its bot looks for them in the server's content
+    /// ([`super::Seen::named`]).
+    fn blocks(&self) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 impl Params for () {

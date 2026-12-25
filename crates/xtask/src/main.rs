@@ -6,6 +6,8 @@
 //! - `cargo xtask deps-check`: checks the layering rules between crates: each crate's direct
 //!   workspace dependencies against its allowlist ([`ALLOWED_DEPS`]), and crates forbidden
 //!   anywhere in a crate's normal dependency tree ([`FORBIDDEN_DEPS`]).
+//! - `cargo xtask dist [--check | --dry-run] [--private]`: the game as an archive for this system,
+//!   with the licences of everything in it; or only what it would hold ([`dist`]).
 //! - `cargo xtask env-check`: environment variables read only by the configuration layers
 //!   (INV-22, [`env_check`]).
 //! - `cargo xtask engine-names`: engine code names only the engine pack's built-ins, never the
@@ -13,10 +15,12 @@
 //! - `cargo xtask sync-skills [--check]`: copies `.agents/skills` to `.claude/skills`
 //!   (or checks that they are identical).
 //! - `cargo xtask protocol-check [base]`: if a wire format golden snapshot
-//!   ([`protocol_check::WIRE_SNAPSHOTS`]) changed or was deleted since `base` (default [`MAIN_BRANCH`]), or was
-//!   added along with a change to a wire source ([`protocol_check::WIRE_SOURCES`]), requires a
+//!   changed or was deleted since `base` (default [`protocol_check::MAIN_BRANCH`]), or was added
+//!   along with a change to a wire source ([`protocol_check::WIRE_SOURCES`]), requires a
 //!   `PROTOCOL_VERSION` bump and a changelog entry; a golden added alone (new coverage)
-//!   requires the changelog entry only.
+//!   requires the changelog entry only. `--pins` compares every format's goldens with the ones
+//!   its version was given to, and needs no base; `--pin` writes them for a new version
+//!   ([`protocol_check::pins`]).
 //! - `cargo xtask config-template [--check]`: writes (or checks) `config/server.ron.example`
 //!   and `config/client.ron.example`, the default server configuration and client settings
 //!   printed by `game_server --print-config-template` and `game_client
@@ -31,8 +35,8 @@
 //! - `cargo xtask menu-check <game executable> [options]`: the title screen loop on the real
 //!   game over its debug channel (Solo, play, leave, Solo again, Quit), screenshots, then no
 //!   `ERROR` line and the world unlocked ([`menu_check`]).
-//! - `cargo xtask content-report [--content DIR] [--out FILE] [--against FILE]`: the content
-//!   report of a pack (ids, preimage bytes, longest keys, texture layers, per block type) and
+//! - `cargo xtask content-report [--content DIR] [--game ID] [--out FILE] [--against FILE]`: the
+//!   content report of a game and the packs made for it (ids, preimage bytes, longest keys, texture layers, per block type) and
 //!   what changed since an earlier report, through `game_content`'s `content_report` example
 //!   ([`content_report`]).
 //! - `cargo xtask families [--pack DIR] [--check]`: writes (or checks) the block and appearance
@@ -60,11 +64,14 @@ mod codemap;
 mod config_template;
 mod content_report;
 mod deps_check;
+mod dist;
 mod engine_names;
 mod env_check;
 mod families;
 mod fly_bench;
 mod grow;
+#[cfg(test)]
+mod home_paths;
 mod json;
 mod load_test;
 mod long_tests;
@@ -80,7 +87,6 @@ mod world_report;
 use ci::ci;
 use config_template::config_template;
 use deps_check::deps_check;
-use protocol_check::{MAIN_BRANCH, protocol_check};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use sync_skills::sync_skills;
@@ -128,6 +134,10 @@ const FORBIDDEN_DEPS: &[(&str, &[&str])] = &[
             "game_worldgen",
             "game_server",
             "game",
+            // Mod code runs on the server only (INV-17).
+            "mlua",
+            "wasmtime",
+            "wasmi",
         ],
     ),
     // Bots are headless clients: no rendering, no database, no server (ADR 0030).
@@ -174,6 +184,10 @@ const FORBIDDEN_DEPS: &[(&str, &[&str])] = &[
             "wgpu",
             "bevy_render",
             "game_net",
+            // Prediction would run mod code on the client too (INV-17).
+            "mlua",
+            "wasmtime",
+            "wasmi",
         ],
     ),
 ];
@@ -271,10 +285,11 @@ fn main() -> ExitCode {
         Some("ci") => ci(),
         Some("check") => cargo(&["check", "--workspace", "--all-targets"]),
         Some("deps-check") => deps_check(),
+        Some("dist") => dist::run(args.get(1..).unwrap_or_default()),
         Some("env-check") => env_check::run(),
         Some("engine-names") => engine_names::run(),
         Some("sync-skills") => sync_skills(args.iter().any(|a| a == "--check")),
-        Some("protocol-check") => protocol_check(args.get(1).map_or(MAIN_BRANCH, String::as_str)),
+        Some("protocol-check") => protocol_check::run(args.get(1..).unwrap_or_default()),
         Some("config-template") => config_template(args.iter().any(|a| a == "--check")),
         Some("codemap") => codemap::run(args.iter().any(|a| a == "--check")),
         Some("fly-bench") => fly_bench::run(args.get(1..).unwrap_or_default()),
@@ -308,7 +323,7 @@ fn main() -> ExitCode {
 
 fn print_help() {
     println!(
-        "cargo xtask <command>\n\n  ci                     all CI checks\n  check                  cargo check --workspace --all-targets\n  deps-check             layering rules between crates\n  env-check              environment read only by the configuration layers (INV-22)\n  engine-names           engine code names only the engine pack's built-ins (INV-16)\n  sync-skills [--check]  .agents/skills -> .claude/skills\n  protocol-check [base]  require a PROTOCOL_VERSION bump if the protocol changed\n  config-template [--check]  write (or check) config/server.ron.example and config/client.ron.example\n  codemap [--check]      write (or check) docs/CODEMAP.md, and the graph target/codemap/index.html\n  fly-bench <game exe> [options]  fixed flight, frame time percentiles (see below)\n  menu-check <game exe> [options]  the title screen loop on the real game (see below)\n  load-test [options]    one load test run: the load_test server and the bots, pinned, a verdict (ADR 0030)\n  long-tests [groups]    the tests the ordinary run leaves out (see below)\n  target-gc [options]    remove build artifacts no build touched for days (see below)\n  content-report [options]  the content report of a pack, and what changed since an earlier one (see below)\n  families [--check]     write (or check) the block files of the pack's families (see below)\n  grow [--check]         grow (or check) the packs' program libraries (see below)\n  world-check <world>    what a world needs before it opens with the pack (see below)\n  world-report [options]  the whole world drawn and measured, settings side by side (see below)\n  mossmeta <files>       .mossmeta files from a Minecraft pack's .mcmeta ones (see below)\n  perf <subcommand>      performance budgets and gate (see below)\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}",
+        "cargo xtask <command>\n\n  ci                     all CI checks\n  check                  cargo check --workspace --all-targets\n  deps-check             layering rules between crates\n  dist [options]         the game as an archive for this system, or what it would hold (see below)\n  env-check              environment read only by the configuration layers (INV-22)\n  engine-names           engine code names only the engine pack's built-ins (INV-16)\n  sync-skills [--check]  .agents/skills -> .claude/skills\n  protocol-check [base]  require a PROTOCOL_VERSION bump if the protocol changed\n                 [--pins | --pin]  each format's golden bytes against its version, without a base (or pin them)\n  config-template [--check]  write (or check) config/server.ron.example and config/client.ron.example\n  codemap [--check]      write (or check) docs/CODEMAP.md, and the graph target/codemap/index.html\n  fly-bench <game exe> [options]  fixed flight, frame time percentiles (see below)\n  menu-check <game exe> [options]  the title screen loop on the real game (see below)\n  load-test [options]    one load test run: the load_test server and the bots, pinned, a verdict (ADR 0030)\n  long-tests [groups]    the tests the ordinary run leaves out (see below)\n  target-gc [options]    remove build artifacts no build touched for days (see below)\n  content-report [options]  the content report of a pack, and what changed since an earlier one (see below)\n  families [--check]     write (or check) the block files of the pack's families (see below)\n  grow [--check]         grow (or check) the packs' program libraries (see below)\n  world-check <world>    what a world needs before it opens with the pack (see below)\n  world-report [options]  the whole world drawn and measured, settings side by side (see below)\n  mossmeta <files>       .mossmeta files from a Minecraft pack's .mcmeta ones (see below)\n  perf <subcommand>      performance budgets and gate (see below)\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}\n\n{}",
         fly_bench::USAGE,
         menu_check::USAGE,
         target_gc::USAGE,
@@ -319,7 +334,8 @@ fn print_help() {
         world_report::USAGE,
         mossmeta::USAGE,
         perf::USAGE,
-        long_tests::USAGE
+        long_tests::USAGE,
+        dist::USAGE
     );
 }
 

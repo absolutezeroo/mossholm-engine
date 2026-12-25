@@ -81,7 +81,7 @@ worldmap -- --help`.
 
 ## Performance and tools
 
-- Before/after numbers in the PR for any optimization; budgets in `perf/budgets.json`
+- Before/after numbers in the commit message for any optimization; budgets in `perf/budgets.json`
   (`worldgen-*`).
 - Judge a setting on the map before committing it; the map's PNGs are never committed.
 

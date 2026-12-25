@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use game_content::config::parse_layer;
+use game_content::config::{DefaultContentDirs, parse_layer};
 
 use super::{PATH, env_of, load, no_env, temp_dir, uncomment_defaults, warned};
 use crate::character::AnimationSettings;
@@ -299,8 +299,7 @@ fn the_content_is_looked_for_beside_the_executable_too() {
         .unwrap_err()
         .to_string();
     let first = error.find(&format!("- {}", beside.display()));
-    let repository = std::path::Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
-    let second = error.find(&format!("- {}", repository.display()));
+    let second = error.find(&format!("- {}", DefaultContentDirs::SOURCES));
     assert!(first.is_some() && first < second, "{error}");
 }
 

@@ -8,10 +8,18 @@ use std::path::Path;
 use crate::Result;
 use crate::json::Json;
 
-/// The metrics the tools of a later stage report, by tool: a `metric` source must name one.
+/// The metrics each tool judges at the end of its run ([`Budgets::judge_metrics`]): a `metric`
+/// source must name one.
 pub const TOOL_METRICS: &[(&str, &[&str])] = &[
-    ("fly-bench", &["frame_p99_ms", "mesh_allocator_slabs_size"]),
-    ("load-test", &["tick_p99_ms"]),
+    ("fly-bench", &["frame_p99_ms", "mesh_slab_bytes"]),
+    (
+        "load-test",
+        &[
+            "tick_p99_ms",
+            "memory_per_chunk_bytes",
+            "simulation_us_per_player",
+        ],
+    ),
 ];
 
 /// Units a budget may be expressed in.
@@ -42,6 +50,8 @@ pub struct Budget {
     /// The value already accepted over budget, if any: until it is paid, the gate fails only
     /// past it (and warns past the budget).
     pub debt: Option<f64>,
+    /// The day the debt was accepted or last changed (`2026-12-24`): a debt has one.
+    pub debt_since: Option<String>,
     pub source: Source,
     pub suite: Suite,
     /// The module whose work it measures.
@@ -160,6 +170,22 @@ impl Budgets {
         problems
     }
 
+    /// The entry a number of `tool` is held to, if one is.
+    pub fn metric(&self, tool: &str, name: &str) -> Option<&Budget> {
+        self.entries.iter().find(|entry| {
+            matches!(&entry.source, Source::Metric { tool: t, name: n } if t == tool && n == name)
+        })
+    }
+
+    /// Judges what `tool` measured, each number by its name; `None` when the run could not say.
+    pub fn judge_metrics(&self, tool: &str, measured: &[(&str, Option<f64>)]) -> Vec<Judged> {
+        measured
+            .iter()
+            .filter_map(|&(name, value)| Some((self.metric(tool, name)?, value)))
+            .map(|(budget, value)| budget.judge_metric(value))
+            .collect()
+    }
+
     /// The entries the gate runs.
     pub fn gate(&self) -> impl Iterator<Item = &Budget> {
         self.entries.iter().filter(|b| b.suite == Suite::Gate)
@@ -181,6 +207,34 @@ fn declares_bench(manifest: &str, bench: &str) -> bool {
 }
 
 impl Budget {
+    fn judge_metric(&self, value: Option<f64>) -> Judged {
+        let Self {
+            id, unit, budget, ..
+        } = self;
+        let Some(value) = value else {
+            return Judged {
+                line: format!("budget {id}: not judged by this run"),
+                failed: false,
+            };
+        };
+        let limit = self.debt.unwrap_or(*budget);
+        let failed = value > limit;
+        let verdict = match (self.debt, &self.debt_since) {
+            _ if value <= *budget => "kept".to_owned(),
+            (Some(debt), Some(since)) if failed => {
+                format!("OVER ITS DEBT of {debt} {unit} (since {since})")
+            }
+            (Some(debt), Some(since)) => {
+                format!("over budget, within its debt of {debt} {unit} (since {since})")
+            }
+            _ => "OVER BUDGET".to_owned(),
+        };
+        Judged {
+            line: format!("budget {id}: {value:.1} {unit} of {budget}: {verdict}"),
+            failed,
+        }
+    }
+
     fn parse(json: &Json) -> Result<Self> {
         let text = |key: &str| -> Result<String> {
             json.get(key)
@@ -227,6 +281,12 @@ impl Budget {
                 "`debt` must be over the budget (or absent once paid)".into(),
             ));
         }
+        let debt_since = json.get("debt_since").and_then(Json::as_str);
+        if debt.is_some() != debt_since.is_some_and(is_date) {
+            return Err(in_id(
+                "a `debt` and its `debt_since` (YYYY-MM-DD) go together".into(),
+            ));
+        }
         let suite = match text("suite").map_err(in_id)?.as_str() {
             "gate" => Suite::Gate,
             "full" => Suite::Full,
@@ -245,6 +305,7 @@ impl Budget {
             warn_fraction,
             tolerance,
             debt,
+            debt_since: debt_since.map(str::to_owned),
             source,
             suite,
             owner: text("owner").map_err(in_id)?,
@@ -252,6 +313,27 @@ impl Budget {
             id,
         })
     }
+}
+
+/// `YYYY-MM-DD`.
+fn is_date(text: &str) -> bool {
+    text.len() == 10
+        && text.bytes().enumerate().all(|(at, byte)| {
+            if at == 4 || at == 7 {
+                byte == b'-'
+            } else {
+                byte.is_ascii_digit()
+            }
+        })
+}
+
+/// What a budget says of a number a tool measured.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Judged {
+    /// The number against its budget, for the tool's report.
+    pub line: String,
+    /// Over its budget, or over its debt when it has one.
+    pub failed: bool,
 }
 
 impl Source {
@@ -427,5 +509,58 @@ mod tests {
             metric.check_sources(&root),
             ["`mesh`: `fly-bench` reports no metric `fps`"]
         );
+    }
+
+    const TICK: &str = r#""id": "tick", "unit": "ms", "budget": 16, "suite": "full",
+        "owner": "game_server", "why": "30 Hz",
+        "source": {"metric": {"tool": "load-test", "name": "tick_p99_ms"}}"#;
+
+    /// Failed before (audit 2, QUALITE-13): the tools' budgets were read by nobody.
+    #[test]
+    fn a_tools_number_is_held_to_its_budget_or_its_debt() {
+        let judge = |fields: &str, value: Option<f64>| {
+            let budgets = Budgets::parse(&entry(fields)).expect("valid");
+            let measured = [("tick_p99_ms", value), ("another", Some(1.0))];
+            let judged = budgets.judge_metrics("load-test", &measured);
+            let [one] = judged.as_slice() else {
+                panic!("only what has a budget: {judged:?}");
+            };
+            one.clone()
+        };
+        assert!(!judge(TICK, Some(16.0)).failed);
+        let over = judge(TICK, Some(16.1));
+        assert!(over.failed && over.line.contains("OVER BUDGET"), "{over:?}");
+        let absent = judge(TICK, None);
+        assert!(
+            !absent.failed && absent.line.contains("not judged"),
+            "{absent:?}"
+        );
+        let debt = TICK.replace(
+            "\"budget\": 16",
+            "\"budget\": 16, \"debt\": 20, \"debt_since\": \"2026-12-24\"",
+        );
+        let within = judge(&debt, Some(18.0));
+        assert!(
+            !within.failed && within.line.contains("since 2026-12-24"),
+            "{within:?}"
+        );
+        assert!(judge(&debt, Some(20.5)).failed);
+    }
+
+    /// A debt without a date could stay for ever unseen (audit 2, PERFORMANCE-07).
+    #[test]
+    fn a_debt_has_its_date() {
+        let with = |more: &str| {
+            let fields = TICK.replace("\"budget\": 16", &format!("\"budget\": 16, {more}"));
+            Budgets::parse(&entry(&fields))
+        };
+        assert!(with(r#""debt": 20, "debt_since": "2026-12-24""#).is_ok());
+        for wrong in [
+            r#""debt": 20"#,
+            r#""debt": 20, "debt_since": "soon""#,
+            r#""debt_since": "2026-12-24""#,
+        ] {
+            assert!(with(wrong).is_err(), "{wrong}");
+        }
     }
 }

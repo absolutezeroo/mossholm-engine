@@ -6,6 +6,7 @@
 //! dedicated binary adds `LogPlugin`, the integrated server relies on the client's.
 
 use std::path::Path;
+use std::sync::Arc;
 use std::time::Instant;
 
 use anyhow::Context as _;
@@ -14,15 +15,18 @@ use bevy::app::ScheduleRunnerPlugin;
 use bevy::log::{debug, error, info, warn};
 use bevy::prelude::{App, Bundle, Entity, MinimalPlugins, PluginGroup as _};
 
-use game_content::ConsentToken;
+use game_content::{ConsentToken, FormerIds, PackChoice, PackManifest};
 use game_voxel::BlockRegistry;
 use game_worldgen::WorldGenerator;
 use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
 
 use crate::cheats::CheatMark;
 use crate::commands::ServerRights;
+use crate::edit::ContentRules;
 use crate::roles::{DefaultRoleFlight, FLY, Roles, builtin_roles};
-use crate::world::{LoadedWorld, PackWorldgen, SpawnAreaError, WorldRules, log_database};
+use crate::world::{
+    LoadedWorld, PackWorldgen, SpawnAreaError, WorldPacks, WorldRules, log_database,
+};
 use crate::{ServerConfig, ServerPlugin, ServerWorld};
 use game_protocol::PlayerId;
 use std::collections::BTreeSet;
@@ -57,6 +61,7 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
         .insert_resource(config.edit_limits())
         .insert_resource(config.command_limits())
         .insert_resource(config.input_limits())
+        .insert_resource(config.intent_limits())
         .insert_resource(config.streaming_limits())
         .insert_resource(config.far_limits())
         .insert_resource(config.interest_limits())
@@ -147,65 +152,112 @@ pub fn insert_world_rules(app: &mut App, rules: WorldRules) {
     }
 }
 
-/// The game pack to load for `config`'s world (ADR 0039 step E2c): `game_pack` when the
-/// configuration sets one (a world of another game is then refused, naming both), else the
-/// world's own when it exists, else none (the only game pack of the content folder). A
-/// `world.ron` this build cannot read (made before the split, another format) is the error.
-pub fn game_to_load(config: &ServerConfig) -> anyhow::Result<Option<String>> {
-    if let Some(game) = config.requested_game_pack() {
-        return Ok(Some(game.to_owned()));
+/// The packs to load for `config`'s world (ADR 0039 step E2c, ADR 0072): `game_pack` and
+/// `packs` when the configuration sets them (a world made with others is then refused, naming
+/// both), else the world's own when it exists, else no add-on pack and the only game pack of the
+/// content folder. A `world.ron` this build cannot read (made before the split, another format)
+/// is the error.
+pub fn packs_to_load(config: &ServerConfig) -> anyhow::Result<PackChoice> {
+    let (game, add_ons) = (config.requested_game_pack(), config.requested_packs());
+    let world = if game.is_some() && add_ons.is_some() {
+        None
+    } else {
+        let dir = config.worlds_dir.value.join(&config.world_name.value);
+        crate::world::packs_of_world(&dir).map_err(|reason| {
+            anyhow::anyhow!("cannot open world `{}`: {reason}", config.world_name.value)
+        })?
+    };
+    let mut world = world.unwrap_or_default();
+    if let Some(game) = game {
+        let same = match world.game.as_deref() {
+            Some(own) => is_same_pack(&config.content_dir.value, own, game)?,
+            None => false,
+        };
+        if !same {
+            // The packs of a world of another game mean nothing to this one.
+            world = PackChoice {
+                game: Some(game.to_owned()),
+                add_ons: BTreeSet::new(),
+            };
+        }
     }
-    let dir = config.worlds_dir.value.join(&config.world_name.value);
-    crate::world::game_of_world(&dir).map_err(|reason| {
-        anyhow::anyhow!("cannot open world `{}`: {reason}", config.world_name.value)
-    })
+    if let Some(add_ons) = add_ons {
+        world.add_ons.clone_from(add_ons);
+    }
+    Ok(world)
 }
 
-/// Loads the content a world of `game` plays with (ADR 0039 and its amendment): the engine
-/// pack, the game pack and every pack it depends on, from the content folder, through
-/// [`game_content::load_packs`] (ADR 0011's order, each pack in the folder named after it),
-/// and the game pack's world generator settings, with their text, which a new world
-/// snapshots. `game` is a world's `game_pack` or the server's setting; `None` takes the only
-/// game pack of the folder. `content_dir` is the server setting (`VOXEL_CONTENT_DIR`, default
-/// the repo's `content/`). An existing world generates with its own snapshot, not with these
-/// settings ([`open_world`](crate::world::open_world)).
-pub fn load_content(
-    content_dir: &Path,
-    game: Option<&str>,
-) -> anyhow::Result<(BlockRegistry, PackWorldgen)> {
-    let read = |path: &Path| {
-        std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))
-    };
+/// Whether the ids `a` and `b` mean one pack of `content_dir`, renamed from one to the other.
+fn is_same_pack(content_dir: &Path, a: &str, b: &str) -> anyhow::Result<bool> {
+    if a == b {
+        return Ok(true);
+    }
+    let former = FormerIds::of(&installed_packs(content_dir)?);
+    Ok(former.today(a) == former.today(b))
+}
+
+/// The manifests of every pack of `content_dir`, in folder order: what there is to choose from.
+pub fn installed_packs(content_dir: &Path) -> anyhow::Result<Vec<PackManifest>> {
+    let texts = manifest_texts(content_dir)?;
+    game_content::parse_manifests(
+        texts
+            .iter()
+            .map(|(_, dir, text)| (dir.as_str(), text.as_str())),
+    )
+    .context("loading the content packs")
+}
+
+/// `(pack id, folder as shown, text of its pack.ron)` for every pack of `content_dir`.
+fn manifest_texts(content_dir: &Path) -> anyhow::Result<Vec<(String, String, String)>> {
     let ids = game_content::pack_folders(folder_entries(content_dir)?).map_err(|errors| {
         let list: String = errors.iter().map(|e| format!("\n  - {e}")).collect();
         anyhow::anyhow!("{}:{list}", content_dir.display())
     })?;
-    let mut dirs = Vec::with_capacity(ids.len());
-    let mut texts = Vec::with_capacity(ids.len());
-    for id in &ids {
-        let dir = content_dir.join(id);
-        texts.push(read(&dir.join("pack.ron"))?);
-        dirs.push(dir.display().to_string());
-    }
+    ids.into_iter()
+        .map(|id| {
+            let dir = content_dir.join(&id);
+            let path = dir.join("pack.ron");
+            let text = std::fs::read_to_string(&path)
+                .with_context(|| format!("reading {}", path.display()))?;
+            Ok((id, dir.display().to_string(), text))
+        })
+        .collect()
+}
+
+/// Loads the content a world of `choice` plays with (ADR 0039 and its amendment, ADR 0072): the
+/// engine pack, the game pack, the add-on packs and every pack they depend on, from the content
+/// folder, through [`game_content::load_packs`] (ADR 0011's order, each pack in the folder named
+/// after it), and the game pack's world generator settings, with their text, which a new world
+/// snapshots. `choice` is a world's or the server's settings' ([`packs_to_load`]). An add-on pack
+/// that is not installed is no error here ([`WorldPacks::absent`]): a new world is refused, one
+/// made with it opens with its blocks missing (ADR 0037). `content_dir` is the server setting
+/// (`VOXEL_CONTENT_DIR`, default the repo's `content/`). An existing world generates with its own
+/// snapshot, not with these settings ([`open_world`](crate::world::open_world)).
+pub fn load_content(
+    content_dir: &Path,
+    choice: &PackChoice,
+) -> anyhow::Result<(BlockRegistry, PackWorldgen)> {
+    let read = |path: &Path| {
+        std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))
+    };
+    let texts = manifest_texts(content_dir)?;
     // Every pack of the folder, loaded or not.
-    let packs = dirs.iter().zip(&texts);
-    let manifests =
-        game_content::parse_manifests(packs.map(|(dir, text)| (dir.as_str(), text.as_str())))
-            .context("loading the content packs")?;
-    let game = game_content::choose_game(&manifests, game)
-        .with_context(|| format!("choosing the game pack of {}", content_dir.display()))?
-        .id
-        .clone();
-    let wanted = game_content::pack_set(&manifests, &game);
-    for (pack, why) in game_content::packs_left_out(&manifests, &game) {
-        warn!("the pack `{pack}` of the content folder is not loaded: {why}");
-    }
+    let manifests = game_content::parse_manifests(
+        texts
+            .iter()
+            .map(|(_, dir, text)| (dir.as_str(), text.as_str())),
+    )
+    .context("loading the content packs")?;
+    let chosen = game_content::choose_packs(&manifests, choice)
+        .with_context(|| format!("choosing the packs of {}", content_dir.display()))?;
+    let left_out = game_content::packs_left_out(&manifests, &chosen.game, &chosen.load);
+    let (game, wanted) = (chosen.game, chosen.load);
     let mut files = Vec::with_capacity(wanted.len());
-    for (id, text) in ids.iter().zip(texts) {
-        if !wanted.contains(id) {
+    for (id, shown, text) in texts {
+        if !wanted.contains(&id) {
             continue;
         }
-        let dir = content_dir.join(id);
+        let dir = content_dir.join(&id);
         let optional = |folder: &str| {
             let path = dir.join(folder);
             if path.is_dir() {
@@ -216,7 +268,7 @@ pub fn load_content(
         };
         // `block_tags/` (ADR 0040) is listed and read like `blocks/`.
         let (block_files, tag_files) = (optional("blocks")?, optional("block_tags")?);
-        files.push((dir.display().to_string(), text, block_files, tag_files));
+        files.push((shown, text, block_files, tag_files));
     }
     let sources: Vec<game_content::PackSource<'_, String>> = files
         .iter()
@@ -270,20 +322,21 @@ pub fn load_content(
     };
     let worldgen = PackWorldgen {
         pack: game,
+        packs: WorldPacks {
+            add_ons: chosen.add_ons,
+            absent: chosen.absent,
+            former: FormerIds::of(&manifests),
+            loaded: loaded
+                .manifests
+                .iter()
+                .map(|manifest| format!("{} {}", manifest.id, manifest.version))
+                .collect(),
+            left_out,
+        },
         path,
         text,
         settings,
-        collapse: loaded.collapse,
-        fluids: crate::world::FluidContent {
-            fluids: loaded.fluids,
-            floodable: loaded.floodable,
-        },
-        reverts: loaded.reverts,
-        falls: loaded.falls,
-        pushes: loaded.pushes,
-        responds: loaded.responds,
-        timed: loaded.timed,
-        spreads: loaded.spreads,
+        rules: loaded.rules,
         fragments,
         merged,
     };
@@ -371,15 +424,9 @@ pub fn generate_world(
     let (seed, radius) = (world.meta.seed, config.spawn_pregen_radius.value);
     let started = Instant::now();
     let (mut generator, mut tiles) = generators(config, world)?;
-    let saved = crate::world::SavedBlocks::of(std::sync::Arc::new(world.registry.clone()))
+    let saved = crate::world::SavedBlocks::of(Arc::new(world.registry.clone()))
         .judging_generated(content_changed(&world.report))
-        .flowing(world.flow.clone())
-        .reverting(world.reverts.clone())
-        .falling(world.falls.clone())
-        .pushing(world.pushes.clone())
-        .answering(world.responds.clone())
-        .aging(world.timed.clone())
-        .spreading(world.spreads.clone());
+        .with_rules(world.content_rules.clone());
     let opened = match ServerWorld::open(generator, radius, &world.loads.0, &saved) {
         Err(SpawnAreaError::Unreadable { chunks }) => {
             crate::world::repair_spawn(world, chunks, regenerate)?;
@@ -396,7 +443,7 @@ pub fn generate_world(
     let mut spawn = opened.context("loading or generating the spawn area")?;
     spawn.generator = spawn
         .generator
-        .with_tiles(crate::far::TileGenerator::new(std::sync::Arc::new(tiles)));
+        .with_tiles(crate::far::TileGenerator::new(Arc::new(tiles)));
     debug!(seed, world = %world.dir.display(), "world seed");
     info!(
         worldgen_version = world.worldgen.version,
@@ -436,49 +483,21 @@ fn content_changed(report: &crate::world::DatabaseReport) -> bool {
     !report.content_as_made
 }
 
-/// The content's rules on the world's ids that only the server reads: structures that fall when
-/// they lose the ground (ADR 0045), how fluids flow (ADR 0047), the presses that go back by
-/// themselves (ADR 0041), the blocks that come down (ADR 0045), those that push (ADR 0057),
-/// what blocks answer to what happens to them (ADR 0058), those that change as time passes
-/// (ADR 0053) and those that spread (ADR 0060). In both binaries, after
-/// [`insert_world_registry`] and before the spawn area enters the app, whose chunks may owe their
-/// fluids a turn.
-pub fn insert_content_rules(
-    app: &mut App,
-    collapse: crate::edit::CollapseRules,
-    flow: std::sync::Arc<crate::edit::FlowRules>,
-    reverts: std::sync::Arc<crate::edit::RevertRules>,
-    falls: std::sync::Arc<crate::edit::FallRules>,
-    pushes: std::sync::Arc<crate::edit::PushRules>,
-    responds: std::sync::Arc<crate::edit::ResponseRules>,
-    timed: std::sync::Arc<crate::edit::TimedRules>,
-    spreads: std::sync::Arc<crate::edit::SpreadRules>,
-) {
+/// The content's rules on the world's ids, which only the server reads: what each chunk that arrives
+/// is judged with, and what the changes of the frames follow. In both binaries, after
+/// [`insert_world_registry`] and before the spawn area enters the app, whose chunks may owe
+/// something by them.
+pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
     let world = app.world_mut();
-    world.insert_resource(collapse);
+    world.insert_resource(rules.collapse.clone());
     let mut distrusts = false;
     if let Some(mut blocks) = world.get_resource_mut::<crate::world::WorldBlocks>() {
-        blocks.0 = blocks
-            .0
-            .clone()
-            .flowing(flow.clone())
-            .reverting(reverts.clone())
-            .falling(falls.clone())
-            .pushing(pushes.clone())
-            .answering(responds.clone())
-            .aging(timed.clone())
-            .spreading(spreads.clone());
+        blocks.0 = blocks.0.clone().with_rules(Arc::clone(&rules));
         distrusts = blocks.0.judges_generated();
     }
-    let mut updates = world.get_resource_or_init::<crate::edit::BlockUpdates>();
-    updates.flow.rules = flow;
-    updates.flow.distrusts_generated = distrusts;
-    updates.scheduled.reverts = reverts;
-    updates.falls.rules = falls;
-    updates.pushes.rules = pushes;
-    updates.responses.rules = responds;
-    updates.timed.rules = timed;
-    updates.spreads.rules = spreads;
+    world
+        .get_resource_or_init::<crate::edit::BlockUpdates>()
+        .follow(&rules, distrusts);
 }
 
 /// After [`insert_world_registry`], in both binaries: when the world's content changed since
@@ -490,6 +509,18 @@ pub fn follow_content_change(app: &mut App, report: &crate::world::DatabaseRepor
         .get_resource_mut::<crate::world::WorldBlocks>()
     {
         blocks.0 = blocks.0.clone().judging_generated(content_changed(report));
+    }
+}
+
+/// Logs the packs loaded for the world, with their versions (ADR 0011), and those it plays with
+/// that are not installed.
+pub fn log_packs(packs: &WorldPacks) {
+    info!("packs loaded: {}", packs.loaded.join(", "));
+    for pack in &packs.absent {
+        warn!(
+            "the pack `{pack}` this world plays with is not installed: the world has none of its \
+             blocks (install it again, or take it out of `packs` in its world.ron)"
+        );
     }
 }
 
@@ -530,11 +561,42 @@ pub fn start_netcode(app: &mut App, config: NetcodeConfig, transport: impl Bundl
 #[cfg(test)]
 mod tests {
     use super::*;
+    use game_content::config::{ConfigOrigin, Sourced};
+
+    const GAME: &str = game_content::test_support::GAME_PACK_ID;
+    const ON_ENGINE: &str = r#"(id: "mossholm", version: "*")"#;
+    const LAMP: (&str, &str) = ("lamp.ron", "(color: (250, 240, 200))");
+
+    /// The choice of the game pack `id`, without add-on packs.
+    fn game(id: &str) -> PackChoice {
+        choice(id, &[])
+    }
+
+    fn choice(game: &str, add_ons: &[&str]) -> PackChoice {
+        PackChoice {
+            game: Some(game.to_owned()),
+            add_ons: add_ons.iter().map(|id| (*id).to_owned()).collect(),
+        }
+    }
+
+    /// Writes the pack `id` in `content`: its `pack.ron`, built on `depends`, and its blocks.
+    fn write_pack(content: &Path, id: &str, depends: &str, blocks: &[(&str, &str)]) {
+        let dir = content.join(id);
+        std::fs::create_dir_all(dir.join("blocks")).unwrap();
+        std::fs::write(
+            dir.join("pack.ron"),
+            format!(r#"(id: "{id}", version: "1.2.0", api_version: 1, depends: [{depends}])"#),
+        )
+        .unwrap();
+        for (file, text) in blocks {
+            std::fs::write(dir.join("blocks").join(file), text).unwrap();
+        }
+    }
 
     #[test]
     fn the_repository_content_loads_from_disk() {
         let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
-        let (registry, _) = load_content(content, None).unwrap();
+        let (registry, _) = load_content(content, &PackChoice::default()).unwrap();
         let embedded = game_content::test_support::shipped_registry();
         assert_eq!(registry, embedded);
     }
@@ -552,9 +614,9 @@ mod tests {
         let folder = crate::test_support::TempDir::new("content", "game_pack");
         let content = &folder.0;
         let engine = content.join("mossholm");
-        let game = content.join("stone_age");
+        let game_dir = content.join("stone_age");
         std::fs::create_dir_all(engine.join("blocks")).unwrap();
-        std::fs::create_dir_all(game.join("blocks")).unwrap();
+        std::fs::create_dir_all(game_dir.join("blocks")).unwrap();
         std::fs::write(
             engine.join("pack.ron"),
             r#"(id: "mossholm", version: "0.1.0", api_version: 1)"#,
@@ -566,7 +628,7 @@ mod tests {
         )
         .unwrap();
         std::fs::write(
-            game.join("pack.ron"),
+            game_dir.join("pack.ron"),
             r#"(id: "stone_age", version: "1.0.0", api_version: 1, game: true,
                 depends: [(id: "mossholm", version: "^0.1")])"#,
         )
@@ -574,28 +636,32 @@ mod tests {
         let renamed = |text: String| text.replace("mossholm_survival:", "stone_age:");
         // Its blocks and its block tags (ADR 0040: the walls' and fences' groups).
         for folder in ["blocks", "block_tags"] {
-            std::fs::create_dir_all(game.join(folder)).unwrap();
+            std::fs::create_dir_all(game_dir.join(folder)).unwrap();
             for entry in std::fs::read_dir(shipped_game.join(folder)).unwrap() {
                 let entry = entry.unwrap();
                 let text = std::fs::read_to_string(entry.path()).unwrap();
-                std::fs::write(game.join(folder).join(entry.file_name()), renamed(text)).unwrap();
+                std::fs::write(game_dir.join(folder).join(entry.file_name()), renamed(text))
+                    .unwrap();
             }
         }
         let worldgen = std::fs::read_to_string(shipped_game.join("worldgen.ron")).unwrap();
-        std::fs::write(game.join("worldgen.ron"), renamed(worldgen)).unwrap();
+        std::fs::write(game_dir.join("worldgen.ron"), renamed(worldgen)).unwrap();
 
-        let (registry, worldgen) = load_content(content, None).unwrap();
+        let (registry, worldgen) = load_content(content, &PackChoice::default()).unwrap();
         assert_eq!(
             registry.id_of(game_voxel::AIR_NAME),
             Some(game_voxel::BlockId::AIR)
         );
         assert!(registry.id_of("stone_age:stone").is_some());
         assert!(registry.id_of("mossholm_survival:stone").is_none());
-        assert_eq!(worldgen.path, game.join("worldgen.ron"));
+        assert_eq!(worldgen.path, game_dir.join("worldgen.ron"));
         assert_eq!(worldgen.settings.default_block, "stone_age:stone");
 
         std::fs::write(content.join("notes.txt"), "").unwrap();
-        let error = format!("{:#}", load_content(content, None).unwrap_err());
+        let error = format!(
+            "{:#}",
+            load_content(content, &PackChoice::default()).unwrap_err()
+        );
         assert!(
             error.contains("`notes.txt` in the content folder is not a pack"),
             "{error}"
@@ -609,19 +675,25 @@ mod tests {
                 depends: [(id: "mossholm", version: "^0.1")])"#,
         )
         .unwrap();
-        let error = format!("{:#}", load_content(content, None).unwrap_err());
+        let error = format!(
+            "{:#}",
+            load_content(content, &PackChoice::default()).unwrap_err()
+        );
         assert!(
             error.contains("several loaded packs are games, choose one: creative, stone_age"),
             "{error}"
         );
         // A world names its game (step E2c): only that game and the engine pack load, the
         // other game is never read (its folder has no blocks/ nor worldgen.ron here).
-        let (registry, worldgen) = load_content(content, Some("stone_age")).unwrap();
+        let (registry, worldgen) = load_content(content, &game("stone_age")).unwrap();
         assert_eq!(worldgen.pack, "stone_age");
         assert!(registry.id_of("stone_age:stone").is_some());
-        let error = format!("{:#}", load_content(content, Some("creative")).unwrap_err());
+        let error = format!(
+            "{:#}",
+            load_content(content, &game("creative")).unwrap_err()
+        );
         assert!(error.contains("creative"), "{error}");
-        let error = format!("{:#}", load_content(content, Some("absent")).unwrap_err());
+        let error = format!("{:#}", load_content(content, &game("absent")).unwrap_err());
         assert!(
             error.contains("game pack `absent` is not installed"),
             "{error}"
@@ -630,33 +702,48 @@ mod tests {
         std::fs::write(content.join("creative/pack.ron"), "(id: 3)").unwrap();
         std::fs::create_dir_all(content.join("other")).unwrap();
         std::fs::write(content.join("other/pack.ron"), "").unwrap();
-        let error = format!("{:#}", load_content(content, None).unwrap_err());
+        let error = format!(
+            "{:#}",
+            load_content(content, &PackChoice::default()).unwrap_err()
+        );
         for pack in ["creative", "other"] {
             let dir = content.join(pack).display().to_string();
             assert!(error.contains(&format!("{dir}/pack.ron:")), "{error}");
         }
     }
 
-    /// ADR 0039 step E2c: a configured `game_pack` wins over the world's own (the world is then
-    /// refused, naming both: `world::folder`'s `a_world_of_another_game_is_refused`); unset,
-    /// the world's game; no world, none (the only game pack); a world this build cannot read
-    /// says why before any content is loaded.
+    /// ADR 0039 step E2c and ADR 0072: a configured `game_pack` wins over the world's own (the
+    /// world is then refused, naming both: `world::folder`'s `a_world_of_another_game_is_refused`),
+    /// as configured `packs` do; unset, the world's game and add-on packs; no world, none (the
+    /// only game pack); a world this build cannot read says why before any content is loaded.
     #[test]
-    fn the_game_to_load_is_the_settings_else_the_worlds() {
+    fn the_packs_to_load_are_the_settings_else_the_worlds() {
+        let from_file = || ConfigOrigin::file("server.ron");
         let folder = crate::test_support::TempDir::new("game", "to_load");
         let mut config = crate::test_support::worlds_config(&folder.0);
-        assert_eq!(game_to_load(&config).unwrap(), None, "no world yet");
-        let (registry, pack) = crate::test_support::shipped_content();
-        drop(crate::world::open_world(&config, &registry, &pack).unwrap());
         assert_eq!(
-            game_to_load(&config).unwrap().as_deref(),
-            Some(game_content::test_support::GAME_PACK_ID)
+            packs_to_load(&config).unwrap(),
+            PackChoice::default(),
+            "no world yet"
         );
-        config.game_pack = game_content::config::Sourced::new(
-            "creative".to_owned(),
-            game_content::config::ConfigOrigin::file("server.ron"),
+        let (registry, mut pack) = crate::test_support::shipped_content();
+        pack.packs.add_ons = BTreeSet::from(["lamps".to_owned()]);
+        drop(crate::world::open_world(&config, &registry, &pack).unwrap());
+        assert_eq!(packs_to_load(&config).unwrap(), choice(GAME, &["lamps"]));
+        config.packs = Sourced::new(BTreeSet::from(["wires".to_owned()]), from_file());
+        assert_eq!(packs_to_load(&config).unwrap(), choice(GAME, &["wires"]));
+        config.packs = Sourced::new(BTreeSet::new(), from_file());
+        assert_eq!(
+            packs_to_load(&config).unwrap(),
+            game(GAME),
+            "none asked for"
         );
-        assert_eq!(game_to_load(&config).unwrap().as_deref(), Some("creative"));
+        config.choose_world(config.world_name.value.clone());
+        // The world's own game asked for by name keeps the world's packs; another drops them.
+        config.game_pack = Sourced::new(GAME.to_owned(), from_file());
+        assert_eq!(packs_to_load(&config).unwrap(), choice(GAME, &["lamps"]));
+        config.game_pack = Sourced::new("creative".to_owned(), from_file());
+        assert_eq!(packs_to_load(&config).unwrap(), game("creative"));
         config.choose_world(config.world_name.value.clone());
         let world_file = folder
             .0
@@ -664,8 +751,152 @@ mod tests {
             .join(crate::world::WORLD_FILE);
         let text = std::fs::read_to_string(&world_file).unwrap();
         std::fs::write(&world_file, text.replace("version: 3,", "version: 2,")).unwrap();
-        let error = format!("{:#}", game_to_load(&config).unwrap_err());
+        let error = format!("{:#}", packs_to_load(&config).unwrap_err());
         assert!(error.contains("engine and game split"), "{error}");
+    }
+
+    /// Audit 2, MODULARITE-01: a pack made for the shipped game is loaded in the worlds that
+    /// chose it, with its blocks and its own dependency, and in no other; the order the choice
+    /// names packs in changes nothing. Failed before: no world ever loaded it.
+    #[test]
+    fn an_add_on_pack_is_loaded_for_a_world_that_chose_it() {
+        let folder = crate::test_support::TempDir::new("content", "add_on");
+        let content = crate::test_support::copied_content(&folder.0);
+        let on_game =
+            format!(r#"{ON_ENGINE}, (id: "{GAME}", version: "*"), (id: "wires", version: "*")"#);
+        write_pack(&content, "lamps", &on_game, &[LAMP]);
+        write_pack(&content, "wires", ON_ENGINE, &[("wire.ron", LAMP.1)]);
+
+        let (plain, worldgen) = load_content(&content, &game(GAME)).unwrap();
+        assert!(plain.id_of("lamps:lamp").is_none());
+        let left: Vec<&str> = worldgen
+            .packs
+            .left_out
+            .iter()
+            .map(|(id, _)| &**id)
+            .collect();
+        assert_eq!(left, ["lamps", "wires"]);
+
+        let (with, worldgen) = load_content(&content, &choice(GAME, &["lamps"])).unwrap();
+        assert!(with.id_of("lamps:lamp").is_some());
+        assert!(with.id_of("wires:wire").is_some());
+        assert!(worldgen.packs.left_out.is_empty());
+        assert!(worldgen.packs.absent.is_empty());
+        let loaded = worldgen.packs.loaded.join(", ");
+        assert!(loaded.starts_with("mossholm "), "{loaded}");
+        assert!(loaded.ends_with("wires 1.2.0, lamps 1.2.0"), "{loaded}");
+        // The game's own blocks are the same with it and without it.
+        for (_, name, _, _) in plain.iter() {
+            assert!(with.id_of(name).is_some(), "{name}");
+        }
+
+        // Not installed: said, for the world's opening to judge.
+        let (_, worldgen) = load_content(&content, &choice(GAME, &["gone"])).unwrap();
+        assert_eq!(worldgen.packs.absent, BTreeSet::from(["gone".to_owned()]));
+        // Installed without what it needs: refused, naming both.
+        std::fs::rename(content.join("wires"), folder.0.join("wires")).unwrap();
+        let error = load_content(&content, &choice(GAME, &["lamps"])).unwrap_err();
+        let error = format!("{error:#}");
+        assert!(
+            error.contains("lamps") && error.contains("wires"),
+            "{error}"
+        );
+        // A world that did not choose it is not touched by it.
+        load_content(&content, &game(GAME)).unwrap();
+    }
+
+    /// ADR 0072, from the disk to the world's database and back: a world made with an add-on pack
+    /// is opened again with it, whatever the settings leave unsaid; the pack's folder gone, the
+    /// world still opens and its blocks are the missing content ADR 0037 asks about; the pack
+    /// back, nothing is missing.
+    #[test]
+    fn a_world_whose_pack_is_gone_goes_through_the_missing_content() {
+        let folder = crate::test_support::TempDir::new("content", "pack_gone");
+        let content = crate::test_support::copied_content(&folder.0);
+        write_pack(&content, "lamps", ON_ENGINE, &[LAMP]);
+        let mut config = crate::test_support::worlds_config(&folder.0.join("worlds"));
+        config.packs = Sourced::new(
+            BTreeSet::from(["lamps".to_owned()]),
+            ConfigOrigin::file("server.ron"),
+        );
+        let (registry, pack) = load_content(&content, &packs_to_load(&config).unwrap()).unwrap();
+        let opened = crate::world::open_world(&config, &registry, &pack).unwrap();
+        let dir = opened.dir.clone();
+        let store = crate::world::open_world_database(&config, opened, &registry).unwrap();
+        drop(store.world);
+        store.closer.close().unwrap();
+
+        // The settings say nothing any more: the world's own packs.
+        config.packs = Sourced::new(BTreeSet::new(), ConfigOrigin::Default);
+        let status = |config: &ServerConfig| {
+            let (registry, pack) = load_content(&content, &packs_to_load(config).unwrap()).unwrap();
+            drop(crate::world::open_existing_world(config, &registry, &pack).unwrap());
+            crate::world::content_status(&dir, &registry).unwrap()
+        };
+        assert_eq!(status(&config), crate::world::ContentStatus::Complete);
+        std::fs::rename(content.join("lamps"), folder.0.join("lamps")).unwrap();
+        let crate::world::ContentStatus::Missing { missing, .. } = status(&config) else {
+            panic!("the pack's block is not missing");
+        };
+        assert_eq!(missing.block_names(), ["lamps:lamp"]);
+        std::fs::rename(folder.0.join("lamps"), content.join("lamps")).unwrap();
+        assert_eq!(status(&config), crate::world::ContentStatus::Complete);
+    }
+
+    /// Review of ADR 0072, from the disk to the world's database: a world that names its game and
+    /// its pack by the ids they had before they were renamed opens with them, nothing missing,
+    /// whether the settings say nothing or name them by today's ids.
+    #[test]
+    fn a_world_finds_its_packs_after_they_are_renamed() {
+        let folder = crate::test_support::TempDir::new("content", "pack_renamed");
+        let content = crate::test_support::copied_content(&folder.0);
+        write_pack(&content, "lamps", ON_ENGINE, &[LAMP]);
+        let from_file = || ConfigOrigin::file("server.ron");
+        let mut config = crate::test_support::worlds_config(&folder.0.join("worlds"));
+        config.content_dir = Sourced::new(content.clone(), ConfigOrigin::Default);
+        config.packs = Sourced::new(BTreeSet::from(["lamps".to_owned()]), from_file());
+        let (registry, pack) = load_content(&content, &packs_to_load(&config).unwrap()).unwrap();
+        let opened = crate::world::open_world(&config, &registry, &pack).unwrap();
+        let dir = opened.dir.clone();
+        let store = crate::world::open_world_database(&config, opened, &registry).unwrap();
+        drop(store.world);
+        store.closer.close().unwrap();
+
+        // The pack renamed; the game, as if the world had been made under its former id.
+        std::fs::remove_dir_all(content.join("lamps")).unwrap();
+        write_pack(&content, "lights", ON_ENGINE, &[LAMP]);
+        for (id, former) in [("lights", "lamps"), (GAME, "homestead")] {
+            let path = content.join(id).join("pack.ron");
+            let text = std::fs::read_to_string(&path).unwrap();
+            let line = format!(r#"id: "{id}","#);
+            assert!(text.contains(&line), "{text}");
+            let renamed = format!(r#"{line} former_ids: ["{former}"],"#);
+            std::fs::write(&path, text.replacen(&line, &renamed, 1)).unwrap();
+        }
+        let world_file = dir.join(crate::world::WORLD_FILE);
+        let text = std::fs::read_to_string(&world_file).unwrap();
+        let line = format!(r#"game_pack: "{GAME}""#);
+        assert!(text.contains(&line), "{text}");
+        std::fs::write(
+            &world_file,
+            text.replace(&line, r#"game_pack: "homestead""#),
+        )
+        .unwrap();
+
+        let unset = Sourced::new(BTreeSet::new(), ConfigOrigin::Default);
+        let today = Sourced::new(BTreeSet::from(["lights".to_owned()]), from_file());
+        for (game, packs) in [("", unset.clone()), (GAME, unset), (GAME, today)] {
+            config.game_pack = Sourced::new(game.to_owned(), from_file());
+            config.packs = packs;
+            let choice = packs_to_load(&config).unwrap();
+            let (registry, pack) = load_content(&content, &choice).unwrap();
+            let world = crate::world::open_existing_world(&config, &registry, &pack).unwrap();
+            assert_eq!(world.meta.game_pack, GAME);
+            assert_eq!(world.meta.packs, BTreeSet::from(["lights".to_owned()]));
+            drop(world);
+            let status = crate::world::content_status(&dir, &registry).unwrap();
+            assert_eq!(status, crate::world::ContentStatus::Complete);
+        }
     }
 
     #[test]

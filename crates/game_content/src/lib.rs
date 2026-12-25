@@ -34,6 +34,7 @@ mod lang;
 mod listing;
 mod missing;
 mod pack;
+mod program;
 mod report;
 mod screens;
 mod skins;
@@ -52,24 +53,25 @@ pub use appearance::{
     load_engine_appearances, parse_appearances, parse_engine_appearances,
 };
 pub use blocks::{
-    BadLanding, BlockEntry, BlockTableError, BlockTag, CollapseOwns, CollapseRule, Component,
-    Condition, EXTENDED, FallRule, Family, Flooding, FluidContact, FluidMotionSpec, FluidOutcome,
-    FluidOutcomes, FluidReaction, FluidRenewal, FluidRule, FluidSide, FluidSourceState,
-    FluidSpread, FluidSpreadRule, FluidTurns, HowResolved, IdleComponent, InFluid, LoadedPack,
-    LoadedPacks, LocalFace, MAX_COLLAPSE_CELLS, MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_COVERS,
-    MAX_FALL_DELAY_MS, MAX_FALL_DISTANCE, MAX_FALL_SPAN, MAX_FLUID_DELAY_MS, MAX_NEAR,
-    MAX_NEAR_CELLS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS, MAX_PUSH_REACH,
-    MAX_PUSH_STRENGTH, MAX_RESPONSE_ACTIONS, MAX_RESPONSE_NAMES, MAX_RESPONSE_TEST_DEPTH,
-    MAX_RESPONSE_TESTS, MAX_RESPONSES, MAX_REVERT_MS, MAX_SPREAD_MS, MAX_SPREAD_READS,
-    MAX_TIMED_JITTER, MAX_TIMED_MS, MAX_TIMED_PERCENT, MAX_TIMED_SPEEDS, MAX_WORD_BYTES,
-    MIN_REVERT_MS, MIN_SPREAD_MS, MIN_TIMED_MS, NamedTags, PackSource, Permutation, Placed,
-    PushReaction, Pushed, PusherRule, PusherState, Pushes, Resolution, Responds, Response,
-    ResponseAction, ResponseChange, ResponseEvent, ResponseRule, ResponseTest, RevertRule, Scope,
-    ScriptParam, ShapeSpec, SpreadReach, SpreadRule, Spreads, Sticks, SupportSide, SupportSpec,
-    Timed, TimedEnd, TimedRule, TimedSpan, TimedSpeed, TypeResponses, UNKNOWN_BLOCK_COLOR,
-    WorldBlocks, assign_block_ids, block_tags, build_engine_registry, choose_game, game_pack_of,
-    idle_components, load_engine_pack, load_engine_pack_with_sources, load_order, load_packs,
-    pack_set, packs_left_out, parse_manifests, scope, validate,
+    BadLanding, BlockEntry, BlockTableError, BlockTag, ChosenPacks, CollapseOwns, CollapseRule,
+    Component, Condition, EXTENDED, FallRule, Family, Flooding, FluidContact, FluidMotionSpec,
+    FluidOutcome, FluidOutcomes, FluidReaction, FluidRenewal, FluidRule, FluidSide,
+    FluidSourceState, FluidSpread, FluidSpreadRule, FluidTurns, FormerIds, HowResolved,
+    IdleComponent, InFluid, LoadedPack, LoadedPacks, LocalFace, MAX_COLLAPSE_CELLS,
+    MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_COVERS, MAX_FALL_DELAY_MS, MAX_FALL_DISTANCE,
+    MAX_FALL_SPAN, MAX_FLUID_DELAY_MS, MAX_NEAR, MAX_NEAR_CELLS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH,
+    MAX_PERMUTATIONS, MAX_PUSH_REACH, MAX_PUSH_STRENGTH, MAX_RESPONSE_ACTIONS, MAX_RESPONSE_NAMES,
+    MAX_RESPONSE_TEST_DEPTH, MAX_RESPONSE_TESTS, MAX_RESPONSES, MAX_REVERT_MS, MAX_SPREAD_MS,
+    MAX_SPREAD_READS, MAX_TIMED_JITTER, MAX_TIMED_MS, MAX_TIMED_PERCENT, MAX_TIMED_SPEEDS,
+    MAX_WORD_BYTES, MIN_REVERT_MS, MIN_SPREAD_MS, MIN_TIMED_MS, NamedTags, PackChoice, PackSource,
+    Permutation, Placed, PushReaction, Pushed, PusherRule, PusherState, Pushes, Resolution,
+    Responds, Response, ResponseAction, ResponseChange, ResponseEvent, ResponseRule, ResponseTest,
+    RevertRule, Scope, ScriptParam, ServerRules, ShapeSpec, SpreadReach, SpreadRule, Spreads,
+    Sticks, SupportSide, SupportSpec, Timed, TimedEnd, TimedRule, TimedSpan, TimedSpeed,
+    TypeResponses, UNKNOWN_BLOCK_COLOR, WorldBlocks, add_ons_of, assign_block_ids, block_tags,
+    build_engine_registry, choose_game, choose_packs, game_pack_of, idle_components,
+    load_engine_pack, load_engine_pack_with_sources, load_order, load_packs, pack_set,
+    packs_left_out, packs_made_for, parse_manifests, scope, validate,
 };
 pub use client_options::{
     ClientAction, ClientActionsDef, ClientSetting, ClientSettingsDef, MAX_ACTION_KEYS,
@@ -80,7 +82,7 @@ pub use content_hash::{CONTENT_HASH_VERSION, ContentHash, content_hash, encode_p
 pub use describe::{FACE_NAMES, StateDescription, describe_state, flag_names, support_name};
 pub use families::{
     FamilyError, FamilyFile, GENERATED_MARKER, GeneratedFile, Material, Override, Shape, expand,
-    parse_family,
+    materials_without_block, parse_family, unwritten_members,
 };
 pub use lang::{
     ENGINE_ENGLISH, FALLBACK_LANGUAGE, LanguageSource, Languages, MAX_LANGUAGE_FILE_BYTES,
@@ -94,6 +96,7 @@ pub use pack::{
     Dependency, ENGINE_PACK_ID, PackManifest, SUPPORTED_API_VERSIONS, is_valid_pack_id,
     parse_manifest,
 };
+pub use program::program_version;
 pub use report::{
     Change, ContentReport, MAX_IDS, MESH_FACE_BYTES, PropertyReport, REPORT_FORMAT, ReportError,
     TagReport, TypeReport, ValueAliasReport, compare_reports, render_changes,
@@ -225,7 +228,8 @@ pub enum ContentError {
     PlayerCharacter { pack: String, name: String },
     #[error("pack `{0}`: `title` must be 1 to 24 characters on one line")]
     PackTitle(String),
-    /// A block names a tag no loaded pack declares (`block_tags/<stem>.ron`, ADR 0040).
+    /// A block names a tag no loaded pack declares (`block_tags/<stem>.ron`, ADR 0040). `file` is
+    /// followed by the line, here and below, once a pack is loaded.
     #[error("{file}: tag `{tag}` is not declared by any loaded pack (a `block_tags/` file)")]
     UnknownTag { file: String, tag: String },
     /// A block names a tag of a pack its own pack does not depend on.
@@ -242,8 +246,27 @@ pub enum ContentError {
     NotAPack(String),
     #[error("game pack `{0}` is not installed (no game pack of that id in the content folder)")]
     GamePackAbsent(String),
+    /// An id a world (or the settings) names, that several packs had before being renamed.
+    #[error(
+        "pack `{id}` is not installed, and several installed packs had this id before \
+         (`former_ids` in their pack.ron): {}. Only one of them can be meant",
+        .packs.join(", ")
+    )]
+    SharedPackId { id: String, packs: Vec<String> },
     #[error("pack `{0}` is installed but is not a game pack (no `game: true` in its pack.ron)")]
     NotAGamePack(String),
+    #[error(
+        "pack `{0}` is a game: a world is made with one game (`game_pack`), never with another added to it"
+    )]
+    AddOnIsAGame(String),
+    #[error(
+        "pack `{pack}` is made for the game `{game}`: it cannot be added to a world of `{world}`"
+    )]
+    AddOnOfAnotherGame {
+        pack: String,
+        game: String,
+        world: String,
+    },
     #[error("no loaded pack is a game (`game: true` in its `pack.ron`)")]
     NoGamePack,
     #[error("several loaded packs are games, choose one: {}", .0.join(", "))]
@@ -321,7 +344,7 @@ pub enum ContentError {
         reason: &'static str,
     },
     /// A component that cannot be (step B1-6a, ADR 0033): where it starts, or where its
-    /// error is (`line` 0 when the rule concerns a whole list).
+    /// error is (`line` 0 when the rule concerns a whole list and the file's text is not at hand).
     #[error("{file}:{line}:{col}: {at}: {message}")]
     Component {
         file: String,
@@ -335,6 +358,14 @@ pub enum ContentError {
         block: String,
         alias: String,
         reason: &'static str,
+    },
+    /// A mistake whose own words name the block alone, where its file writes it.
+    #[error("{file}:{line}:{col}: {error}")]
+    InFile {
+        file: String,
+        line: usize,
+        col: usize,
+        error: Box<ContentError>,
     },
     /// Two blocks claim one former name (`aliases`, or a pack's `former_ids`), here blocks of two
     /// packs in most cases.

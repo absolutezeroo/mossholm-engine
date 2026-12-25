@@ -6,7 +6,8 @@
 //!   [`SoloAvailable`]), Quit, and the last session's notice.
 //! - `solo`: the world list ([`WorldList`], filled by the binary): Play, Delete with a
 //!   confirmation, New world, Back; every action is a [`SoloRequest`] the binary answers.
-//! - `create`: the new world form: a name and an optional seed ([`SoloRequest::Create`]).
+//! - `create`: the new world form: a name, an optional seed, cheats, and the game and packs when
+//!   there is something to choose ([`SoloRequest::Create`], [`InstalledGames`]).
 //! - `multiplayer`: a server's address and Join (a UDP session; the `dev` feature only, until
 //!   connect tokens exist).
 //! - `loading`: from a session's start until the local player is in the world and the land around
@@ -32,7 +33,7 @@ mod saving;
 mod solo;
 mod title;
 
-pub use create::{UiField, read_form};
+pub use create::{AddOnChoice, GameChoice, InstalledGames, UiField, read_form};
 /// Escape closes a mod screen as it goes back on a menu screen (`crate::screens`).
 pub(crate) use escape::EscapePresses;
 /// While it is up the player's controls are off (`crate::player::input_gate`).

@@ -18,6 +18,7 @@ mod inbox;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::time::{Duration, Instant};
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_net::IntentChannel;
 use game_protocol::{ClientIntent, WorldToClient};
@@ -156,6 +157,24 @@ impl RevisionCheck {
     }
 }
 
+/// The world as the client holds it: the server's blocks, their revisions, and the player's edits
+/// shown over them until it answers.
+#[derive(SystemParam)]
+pub(crate) struct HeldWorld<'w> {
+    world: ResMut<'w, VoxelWorld>,
+    revisions: ResMut<'w, ChunkRevisions>,
+    predicted: ResMut<'w, PredictedEdits>,
+    trace: Option<ResMut<'w, EditTrace>>,
+}
+
+/// What the server says beside the blocks, passed on to whoever shows it.
+#[derive(SystemParam)]
+pub(crate) struct News<'w> {
+    replies: MessageWriter<'w, CommandReplied>,
+    command_names: MessageWriter<'w, CommandNamesArrived>,
+    fell: MessageWriter<'w, StructureFell>,
+}
+
 /// Applies the server's world messages in order, under the frame's arrival budget (the rest
 /// waits in the [`WorldInbox`]): a valid chunk replaces the client's copy (and the
 /// predictions in it), cancels a pending unload of it and is queued for meshing with its
@@ -186,24 +205,27 @@ pub(crate) fn apply_world_messages(
     >,
     mut inbox: ResMut<'_, WorldInbox>,
     settings: Res<'_, MeshingSettings>,
-    mut world: ResMut<'_, VoxelWorld>,
+    held: HeldWorld<'_>,
     blocks: Res<'_, Blocks>,
-    mut revisions: ResMut<'_, ChunkRevisions>,
-    mut predicted: ResMut<'_, PredictedEdits>,
     mut granted: ResMut<'_, GrantedViewDistance>,
-    // Together: a system takes 16 parameters at most.
-    (mut replies, mut command_names): (
-        MessageWriter<'_, CommandReplied>,
-        MessageWriter<'_, CommandNamesArrived>,
-    ),
+    news: News<'_>,
     mut chunks: ChunkMeshes<'_, '_>,
     mut light: ResMut<'_, LightWorker>,
     terrain_light: Res<'_, TerrainLight>,
     mut commands: Commands<'_, '_>,
-    mut trace: Option<ResMut<'_, EditTrace>>,
-    mut fell: MessageWriter<'_, StructureFell>,
     falling: DropContext<'_>,
 ) {
+    let HeldWorld {
+        mut world,
+        mut revisions,
+        mut predicted,
+        mut trace,
+    } = held;
+    let News {
+        mut replies,
+        mut command_names,
+        mut fell,
+    } = news;
     for (link, mut receiver, _) in &mut links {
         for message in receiver.receive() {
             inbox.queue.push(link, message);

@@ -138,9 +138,12 @@ fn every_key_the_engine_names_has_its_words_and_no_words_are_left_unused() {
         let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join(sources);
         written_keys(&folder, &mut named);
     }
-    for (capability, ..) in game_server::roles::BUILTIN_CAPABILITIES {
-        named.remove(*capability);
-    }
+    // A capability's name is written the same way.
+    let mut capabilities = BTreeSet::new();
+    let roles = Path::new(env!("CARGO_MANIFEST_DIR")).join("../game_server/src/roles");
+    written_keys(&roles, &mut capabilities);
+    assert!(!capabilities.is_empty(), "the capabilities are elsewhere");
+    named.retain(|name| !capabilities.contains(name));
     named.extend(ACTIONS.iter().map(ActionMeta::text_key));
     named.insert("mossholm.section.general".to_owned());
     for meta in setting_fields() {

@@ -1,6 +1,7 @@
 //! Loading: the file and the allowlisted variables merged into one [`ServerConfig`], and what a
 //! caller may still choose before the world is opened.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::str::FromStr;
 
@@ -189,6 +190,7 @@ impl ServerConfig {
             seed,
             allow_cheats: Sourced::resolve(false, [file.attach(layer.allow_cheats)]),
             game_pack: Sourced::resolve(String::new(), [file.attach(layer.game_pack.take())]),
+            packs: Sourced::resolve(BTreeSet::new(), [file.attach(layer.packs.take())]),
             spawn_pregen_radius,
             pregen_from_world_radius: layer.world_radius.is_some()
                 && layer.spawn_pregen_radius.is_none(),
@@ -224,6 +226,13 @@ impl ServerConfig {
         Some(self.game_pack.value.as_str()).filter(|id| !id.is_empty())
     }
 
+    /// The add-on packs this configuration asks for (`packs`, ADR 0072): an empty list set in the
+    /// file asks for none, no list leaves an existing world its own.
+    #[must_use]
+    pub fn requested_packs(&self) -> Option<&BTreeSet<String>> {
+        Some(&self.packs.value).filter(|_| self.packs.origin != ConfigOrigin::Default)
+    }
+
     /// The world the game's menu chose (step M0-6): replaces `world_name` whatever set it;
     /// the name is checked when the world opens (`validate_world_name`). Its seed is the
     /// world's own: a seed set by `VOXEL_SEED` or a file is dropped, or it would refuse every
@@ -231,9 +240,10 @@ impl ServerConfig {
     pub fn choose_world(&mut self, name: String) {
         self.world_name = Sourced::new(name, ConfigOrigin::Default);
         self.seed = Sourced::new(DEFAULT_SEED, ConfigOrigin::Default);
-        // Its cheats and its game are its own too (chosen when it was created).
+        // Its cheats, its game and its packs are its own too (chosen when it was created).
         self.allow_cheats = Sourced::new(false, ConfigOrigin::Default);
         self.game_pack = Sourced::new(String::new(), ConfigOrigin::Default);
+        self.packs = Sourced::new(BTreeSet::new(), ConfigOrigin::Default);
     }
 
     /// The integrated server's worlds folder, from its caller (the `game` binary: the

@@ -246,7 +246,7 @@ fn a_press_is_refused_when_its_chunk_holds_no_more_changes() {
     f.world.set_block(held, pressed);
     f.world.set_block(cell, rest);
     let mut scheduled = ScheduledChanges::default();
-    scheduled.reverts = RevertRules::new(&packs.reverts, &f.registry).into();
+    scheduled.reverts = RevertRules::new(&packs.rules.reverts, &f.registry).into();
     let (chunk, local) = held.split();
     scheduled.integrated(chunk, &[local], |pos| f.world.block(pos), NOW.0);
     let press = Edit::Interact {

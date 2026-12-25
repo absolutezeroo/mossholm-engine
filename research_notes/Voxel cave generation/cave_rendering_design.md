@@ -4,7 +4,7 @@ Scope: what caves require once the carving exists, for a stylized (toon, low-pol
 RPG on Bevy 0.20, 32³ chunks streamed in a cylinder, authoritative server. Research date
 2026-12-11. Bevy facts were checked against the **bevy_render / bevy_pbr / bevy_light /
 bevy_core_pipeline 0.20.1 sources in the local cargo registry**
-(`C:/Users/Ctuto/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/`), cited as "local
+(`~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/`), cited as "local
 0.20.1 source" with the file path. Web pages are cited by URL. Older information is marked
 with its date.
 

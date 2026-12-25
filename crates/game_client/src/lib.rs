@@ -32,7 +32,7 @@ mod video;
 
 use std::path::Path;
 
-use crate::content::PlayerCharacter;
+use crate::content::PlayerCharacters;
 use bevy::app::PluginGroupBuilder;
 use bevy::log::{BoxedLayer, LogPlugin};
 use bevy::prelude::*;
@@ -58,9 +58,9 @@ pub use debug::server_metrics;
 pub use lan::{LanStatus, OpenLan};
 /// The title screen's requests (ADR 0028, step M0-4).
 pub use menu::{
-    CAN_JOIN, DamagedSummary, JoinDefaults, MenuScreen, MissingSummary, SoloAvailable, SoloRequest,
-    TitleAction, UiField, WorldEntry, WorldList, WorldStatus, last_played_text, missing_panel_text,
-    parse_address, read_form,
+    AddOnChoice, CAN_JOIN, DamagedSummary, GameChoice, InstalledGames, JoinDefaults, MenuScreen,
+    MissingSummary, SoloAvailable, SoloRequest, TitleAction, UiField, WorldEntry, WorldList,
+    WorldStatus, last_played_text, missing_panel_text, parse_address, read_form,
 };
 /// The client's phase with the server (step N8-5).
 pub use net::ClientPhase;
@@ -161,7 +161,7 @@ fn log_layers(app: &mut App) -> Option<BoxedLayer> {
 pub fn build_app(
     settings: ClientSettings,
     textures: BlockTextures,
-    player_character: PlayerCharacter,
+    player_characters: PlayerCharacters,
     pack_options: settings::PackOptions,
     content_dir: &Path,
     stop_requests: stop::StopRequests,
@@ -209,7 +209,7 @@ pub fn build_app(
     let mut app = assemble(
         settings,
         textures,
-        player_character,
+        player_characters,
         pack_options,
         platform,
         stop_requests,
@@ -240,7 +240,7 @@ pub fn build_app(
 fn assemble(
     settings: ClientSettings,
     mut textures: BlockTextures,
-    player_character: PlayerCharacter,
+    player_characters: PlayerCharacters,
     pack_options: settings::PackOptions,
     platform: PluginGroupBuilder,
     stop_requests: stop::StopRequests,
@@ -268,7 +268,7 @@ fn assemble(
         stop::default_plugins(platform, &stop_requests),
         ClientCorePlugin,
     ))
-    .add_plugins(character::CharacterPlugin(player_character))
+    .add_plugins(character::CharacterPlugin(player_characters))
     // Resolved against the server's registry by the pre-game handshake (step N8-6).
     .insert_resource(looks)
     .insert_resource(look_files)

@@ -9,8 +9,6 @@ use crate::json::Json;
 
 type Result<T> = std::result::Result<T, String>;
 
-/// The server's tick budget at the target load: tick work p99 (`performance-profiling` skill).
-pub const TICK_P99_BUDGET_US: u64 = 16_000;
 /// One tick at 30 Hz: no tick of the plateau may take longer.
 pub const TICK_US: u64 = 33_334;
 /// How late a tick may start (p99), a quarter of a tick: work alone hides a server that catches
@@ -22,6 +20,14 @@ pub const LATENESS_P99_BUDGET_US: u64 = TICK_US / 4;
 /// when all run apart in new land.
 pub const VIEW_MISSING_P50_BUDGET: u64 = 100;
 pub const VIEW_MISSING_P99_BUDGET: u64 = 600;
+
+/// Below as many loaded chunks, what the server holds for its players and their links counts more
+/// than the chunks, and the memory per chunk says nothing.
+pub const MIN_CHUNKS_FOR_MEMORY: u64 = 20_000;
+
+/// With fewer players, what the simulation costs without any of them is too large a share of it to
+/// say what one costs.
+pub const MIN_PLAYERS_FOR_COST: u64 = 50;
 
 /// One merged phase: `(value µs, count)` pairs.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -45,6 +51,15 @@ impl Distribution {
 
     pub fn samples(&self) -> u64 {
         self.0.iter().map(|&(_, count)| count).sum()
+    }
+
+    /// `None` when empty.
+    pub fn mean(&self) -> Option<f64> {
+        let samples = self.samples();
+        let sum: f64 = (self.0.iter())
+            .map(|&(value, count)| value as f64 * count as f64)
+            .sum();
+        (samples > 0).then(|| sum / samples as f64)
     }
 
     /// The smallest value at least `quantile` of the samples reach (nearest rank); 0 when
@@ -91,7 +106,10 @@ fn number(row: &Json, key: &str) -> u64 {
 pub struct ServerPlateau {
     /// Interval rows in the plateau.
     pub rows: u64,
+    /// The players of the plateau: every bot.
+    pub players: u64,
     pub total: Distribution,
+    pub simulation: Distribution,
     pub lateness: Distribution,
     pub replication: Distribution,
     pub update: Distribution,
@@ -99,6 +117,10 @@ pub struct ServerPlateau {
     /// The largest per-link chunk bytes of any interval (one second by default) at p50 and p99.
     pub link_bytes_p50_max: u64,
     pub link_bytes_p99_max: u64,
+    /// The bytes of all the packets a link gets in an interval, at p50 and p99 of the links: the
+    /// middle one of the plateau's rows.
+    pub packet_bytes_p50: Option<u64>,
+    pub packet_bytes_p99: Option<u64>,
     /// The share of its view a link misses, in per mille, at p50 and p99 of the links: the middle
     /// one of the plateau's rows. `None` when a row lacks it (a server of before).
     pub view_missing_p50: Option<u64>,
@@ -109,6 +131,10 @@ pub struct ServerPlateau {
     pub slow_ticks: u64,
     pub private_bytes_max: u64,
     pub working_set_max: u64,
+    pub chunks_loaded_max: u64,
+    /// The memory in RAM beyond the server's first row, by loaded chunk, at the plateau's end.
+    /// `None` below [`MIN_CHUNKS_FOR_MEMORY`].
+    pub memory_per_chunk: Option<u64>,
 }
 
 /// The interval rows of the last run in `text` (the server's `metrics_file` or the bots'
@@ -148,14 +174,24 @@ fn middle(mut values: Vec<u64>) -> Option<u64> {
 
 /// Reads `text`, the server's `metrics_file`: its plateau with `bots` clients.
 pub fn server_plateau(text: &str, bots: u64, warmup_rows: usize) -> Result<ServerPlateau> {
-    let mut plateau = ServerPlateau::default();
+    let mut plateau = ServerPlateau {
+        players: bots,
+        ..ServerPlateau::default()
+    };
     let mut first_full_sends = None;
     let (mut missing_p50, mut missing_p99) = (Vec::new(), Vec::new());
+    let (mut packets_p50, mut packets_p99) = (Vec::new(), Vec::new());
+    let working_set = |row: &Json| {
+        let memory = row.get("memory");
+        memory.map_or(0, |memory| number(memory, "working_set_bytes"))
+    };
+    let at_start = interval_rows(text)?.first().map_or(0, working_set);
     for row in &plateau_rows(text, "clients", bots, warmup_rows)? {
         plateau.rows += 1;
         let phases = row.get("phases").ok_or("an interval row without phases")?;
         for (name, target) in [
             ("total", &mut plateau.total),
+            ("simulation", &mut plateau.simulation),
             ("lateness", &mut plateau.lateness),
             ("replication", &mut plateau.replication),
             ("update", &mut plateau.update),
@@ -176,6 +212,14 @@ pub fn server_plateau(text: &str, bots: u64, warmup_rows: usize) -> Result<Serve
             missing_p50.push(number(missing, "p50"));
             missing_p99.push(number(missing, "p99"));
         }
+        if let Some(packets) = row.get("packet_bytes_per_link") {
+            packets_p50.push(number(packets, "p50"));
+            packets_p99.push(number(packets, "p99"));
+        }
+        let chunks = number(row, "chunks_loaded");
+        plateau.chunks_loaded_max = plateau.chunks_loaded_max.max(chunks);
+        plateau.memory_per_chunk = (chunks >= MIN_CHUNKS_FOR_MEMORY)
+            .then(|| working_set(row).saturating_sub(at_start) / chunks);
         plateau.db_pending_max = plateau.db_pending_max.max(number(row, "db_pending"));
         let full = number(row, "db_full_sends");
         let first = *first_full_sends.get_or_insert(full);
@@ -185,10 +229,12 @@ pub fn server_plateau(text: &str, bots: u64, warmup_rows: usize) -> Result<Serve
             plateau.private_bytes_max = plateau
                 .private_bytes_max
                 .max(number(memory, "private_bytes"));
-            plateau.working_set_max = plateau
-                .working_set_max
-                .max(number(memory, "working_set_bytes"));
         }
+        plateau.working_set_max = plateau.working_set_max.max(working_set(row));
+    }
+    if packets_p50.len() as u64 == plateau.rows {
+        plateau.packet_bytes_p50 = middle(packets_p50);
+        plateau.packet_bytes_p99 = middle(packets_p99);
     }
     if missing_p50.len() as u64 == plateau.rows {
         plateau.view_missing_p50 = middle(missing_p50);
@@ -258,7 +304,29 @@ pub fn least_rows(seconds: u32, warmup_seconds: u32) -> u64 {
     u64::from(seconds.saturating_sub(warmup_seconds) / 2).max(1)
 }
 
-/// The pass rule: every check that failed, by name; empty means the run passed.
+impl ServerPlateau {
+    /// The numbers `perf/budgets.json` holds a load test to, by their names there.
+    pub fn judged(&self) -> [(&'static str, Option<f64>); 3] {
+        let tick = self.total.quantile(0.99) as f64 / 1_000.0;
+        let simulation = (self.players >= MIN_PLAYERS_FOR_COST)
+            .then(|| self.simulation.mean())
+            .flatten();
+        [
+            ("tick_p99_ms", Some(tick)),
+            (
+                "memory_per_chunk_bytes",
+                self.memory_per_chunk.map(|bytes| bytes as f64),
+            ),
+            (
+                "simulation_us_per_player",
+                simulation.map(|mean| mean / self.players as f64),
+            ),
+        ]
+    }
+}
+
+/// The pass rule but for the budgets ([`ServerPlateau::judged`]): every check that failed, by name;
+/// empty means the run passed.
 pub fn failures(bots: u64, plateau: &ServerPlateau, end: &BotsEnd, min_rows: u64) -> Vec<String> {
     let mut failed = Vec::new();
     let mut check = |ok: bool, what: String| {
@@ -271,13 +339,6 @@ pub fn failures(bots: u64, plateau: &ServerPlateau, end: &BotsEnd, min_rows: u64
         format!(
             "plateau rows {} < {min_rows} (not every bot connected long enough)",
             plateau.rows
-        ),
-    );
-    check(
-        plateau.total.quantile(0.99) <= TICK_P99_BUDGET_US,
-        format!(
-            "tick p99 {} µs > {TICK_P99_BUDGET_US} µs",
-            plateau.total.quantile(0.99)
         ),
     );
     check(

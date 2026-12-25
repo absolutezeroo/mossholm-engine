@@ -9,9 +9,10 @@ use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
 use game_protocol::Edit;
-use game_server::streaming::{Interest, StreamingLimits};
-use game_server::world::ChunkGenerator;
-use game_server::{ChunkMessages, ServerPlugin, ServerWorld, SkyFacts, SpawnPoint, chunk_data};
+use game_server::{
+    ChunkGenerator, ChunkMessages, Interest, ServerPlugin, ServerWorld, SkyFacts, SpawnPoint,
+    StreamingLimits, chunk_data,
+};
 use game_sim::{SimPos, TICK_DURATION, VoxelWorld};
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos,
@@ -101,12 +102,7 @@ pub(in crate::net::tests) fn flat_world(
             .collect(),
         spawn_area,
         on_disk: Vec::new(),
-        supports: Vec::new(),
-        flow: Vec::new(),
-        reverts: Vec::new(),
-        answers: Vec::new(),
-        timed: Vec::new(),
-        bare: Vec::new(),
+        owes: Vec::new(),
     }
 }
 
@@ -207,9 +203,9 @@ impl Game {
         // The game's player character, as both binaries load it: players spawn wearing its
         // default look and their declarations are resolved against it.
         let character =
-            crate::content::load_player_character(&crate::content::default_content_dir())
+            crate::content::load_player_characters(&crate::content::default_content_dir())
                 .expect("the shipped player character");
-        server.insert_resource(game_server::appearance::PlayerLooks(character.def));
+        server.insert_resource(game_server::PlayerLooks(character.first.def));
         server.finish();
         server.cleanup();
         let endpoint = server.world_mut().spawn(netcode_server()).id();

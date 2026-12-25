@@ -5,8 +5,7 @@
 use bevy::prelude::*;
 use game_net::WriteMoveInput;
 use game_protocol::{Edit, MoveInput};
-use game_server::edit::EditLimiter;
-use game_server::{HostLink, JoinRefusal, LinkIdentity, Sessions};
+use game_server::{EditLimiter, HostLink, JoinRefusal, LinkIdentity, Sessions};
 use game_sim::{EDIT_COOLDOWN_TICKS, SimPos};
 use game_voxel::{BlockId, BlockPos, ChunkRevision, Face, SUB_BLOCK_UNITS, SubBlockPos};
 use lightyear::prelude::{

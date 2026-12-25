@@ -1,0 +1,3 @@
+// Block tag `mossholm_survival:ores` (ADR 0040): rock with a mineral in it. A block of any pack joins it
+// with `tags: [...]` in its own file; a component names it `"#mossholm_survival:ores"`.
+(description: "Rock with a mineral in it.")

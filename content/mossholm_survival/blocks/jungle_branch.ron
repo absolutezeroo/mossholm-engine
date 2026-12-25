@@ -11,7 +11,7 @@
 // `collapse` (ADR 0045, forests stage X1): a tree's wood falls at once when cut from the ground,
 // at most 2,048 cells, with the leaves its thin branches own: the cover world generation gave
 // its kinds (jungle tree, bush and giant: the giant's, the widest), so a felling takes exactly its own leaves and never a neighbour's.
-(color: (84, 67, 25), placeable: false, components: [
+(color: (84, 67, 25), tags: ["mossholm_survival:branches"], placeable: false, components: [
     branching(solid_from: 3),
     collapse(structure: "mossholm_survival:tree", cap: 2048, owns: Some((blocks: ["mossholm_survival:jungle_leaves"], around: 3, radius: 3, height: 1))),
 ])

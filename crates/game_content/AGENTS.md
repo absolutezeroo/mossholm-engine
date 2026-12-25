@@ -86,8 +86,9 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 ## Shipped packs and generated files
 
 - The repository's `content/mossholm/` and `content/mossholm_survival/` are tested as is: they
-  must always load. `test_support` lists every file by hand and a test fails if one differs from its
-  folder: add a new pack file there too.
+  must always load. `test_support` reads their folders: a new pack file needs no line of Rust.
+- `src/blocks/tests/shipped_states.txt` holds the states worlds may have saved: a name never leaves
+  it. A block renamed or taken out needs its `aliases`, or the test fails.
 - Never edit a generated file. Family members (`GENERATED_MARKER`): edit the family
   (a pack's `families/<name>.ron`), then `cargo xtask families`. The programs between
   `// <grow NAME>` markers in `worldgen.ron`: edit the kit (the repository's

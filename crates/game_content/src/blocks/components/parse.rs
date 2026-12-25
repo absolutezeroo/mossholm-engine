@@ -297,6 +297,7 @@ fn placed_list(
                 component,
                 line,
                 col,
+                text: super::written::canonical(text),
             }),
             Err(spanned) => {
                 // A position inside the component, from its own 1:1.

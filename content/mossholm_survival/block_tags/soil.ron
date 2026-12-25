@@ -1,0 +1,3 @@
+// Block tag `mossholm_survival:soil` (ADR 0040): the ground plants root in. A block of any pack joins it
+// with `tags: [...]` in its own file; a component names it `"#mossholm_survival:soil"`.
+(description: "Earth a plant can root in: dirt, grass, podzol, mud, moss.")

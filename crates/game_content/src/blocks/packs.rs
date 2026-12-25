@@ -6,7 +6,15 @@
 //!
 //! This is ADR 0011's minimal subset ADR 0039 needs: hard dependencies with semver ranges, no
 //! optional dependency and no override yet (two packs never define one name: namespaces
-//! differ, and a pack only registers its own).
+//! differ, and a pack only registers its own). Which of the packs of a content folder a world
+//! plays with is [`choice`]'s.
+
+mod choice;
+
+pub use choice::{
+    ChosenPacks, FormerIds, PackChoice, add_ons_of, choose_game, choose_packs, game_pack_of,
+    pack_set, packs_left_out, packs_made_for,
+};
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -39,29 +47,38 @@ pub struct LoadedPacks {
     pub registry: BlockRegistry,
     pub manifests: Vec<PackManifest>,
     pub sources: BTreeMap<String, String>,
+    /// Each block type's components as its file writes them, by type name, then by component
+    /// (with its condition in a permutation): what the content report compares, whichever side
+    /// reads them.
+    pub components: BTreeMap<String, BTreeMap<String, String>>,
     /// Every block tag of the packs with its members, by id (ADR 0040).
     pub tags: BTreeMap<String, BlockTag>,
-    /// Each block type's `collapse` component (ADR 0045), by type name: server-side data,
-    /// never in the registry, its snapshot or its hash (clients see the cells change).
+    /// What the blocks do on their own, for the server alone.
+    pub rules: ServerRules,
+}
+
+/// What the blocks of a set of packs do on their own, by type name: server-side data, never in the
+/// registry, its snapshot or its hash (clients see the cells change). One value from here to the
+/// server's systems: a block mechanism more is a field more, which whoever takes it apart must name.
+#[derive(Clone, Debug, Default)]
+pub struct ServerRules {
+    /// Each block type's `collapse` component (ADR 0045).
     pub collapse: BTreeMap<String, CollapseRule>,
-    /// Each fluid type's spread and contact (ADR 0047), by type name: server-side data, never
-    /// in the registry, its snapshot or its hash (its motion is, shared).
+    /// Each fluid type's spread and contact (ADR 0047); its motion is in the registry, shared.
     pub fluids: BTreeMap<String, FluidRule>,
-    /// Each `floodable` type and the fluids that wash it away (ADR 0047), by type name:
-    /// server-side data, as `fluids`.
+    /// Each `floodable` type and the fluids that wash it away (ADR 0047).
     pub floodable: BTreeMap<String, Flooding>,
-    /// Each type whose press goes back by itself (ADR 0041, `interact`'s `revert`), by type
-    /// name: server-side data, as `collapse`.
+    /// Each type whose press goes back by itself (ADR 0041, `interact`'s `revert`).
     pub reverts: BTreeMap<String, RevertRule>,
-    /// Each type's `falls` component (ADR 0045), by type name: server-side data, as `collapse`.
+    /// Each type's `falls` component (ADR 0045).
     pub falls: BTreeMap<String, FallRule>,
-    /// The blocks that push, and how blocks take it (ADR 0057): server-side data, as `collapse`.
+    /// The blocks that push, and how blocks take it (ADR 0057).
     pub pushes: super::components::Pushes,
-    /// What blocks answer to what happens to them (ADR 0058): server-side data, as `collapse`.
+    /// What blocks answer to what happens to them (ADR 0058).
     pub responds: super::components::Responds,
-    /// The blocks that change as time passes (ADR 0053): server-side data, as `collapse`.
+    /// The blocks that change as time passes (ADR 0053).
     pub timed: super::components::Timed,
-    /// The blocks that take the cells around them (ADR 0060): server-side data, as `collapse`.
+    /// The blocks that take the cells around them (ADR 0060).
     pub spreads: super::components::Spreads,
 }
 
@@ -76,25 +93,6 @@ impl LoadedPacks {
     /// amendment: with none or several, the server is told which).
     pub fn game_pack(&self) -> Result<&PackManifest, ContentError> {
         game_pack_of(&self.manifests)
-    }
-}
-
-/// The one manifest of `manifests` that says `game: true` (ADR 0039 amendment); none or several
-/// is an error naming them. For readers that only list manifests (the client's looks).
-pub fn game_pack_of(manifests: &[PackManifest]) -> Result<&PackManifest, ContentError> {
-    let mut games = manifests.iter().filter(|manifest| manifest.game);
-    match (games.next(), games.next()) {
-        (Some(game), None) => Ok(game),
-        (None, _) => Err(ContentError::NoGamePack),
-        (Some(_), Some(_)) => {
-            let mut ids: Vec<String> = manifests
-                .iter()
-                .filter(|manifest| manifest.game)
-                .map(|manifest| manifest.id.clone())
-                .collect();
-            ids.sort();
-            Err(ContentError::SeveralGamePacks(ids))
-        }
     }
 }
 
@@ -147,68 +145,6 @@ fn check_tag_readers(
         }
     }
     errors
-}
-
-/// The game pack a world takes among `manifests`: `requested` (a world's `game_pack`, or the
-/// server's setting) when given, which must be a game pack there, else the only game pack.
-pub fn choose_game<'a>(
-    manifests: &'a [PackManifest],
-    requested: Option<&str>,
-) -> Result<&'a PackManifest, ContentError> {
-    let Some(id) = requested else {
-        return game_pack_of(manifests);
-    };
-    match manifests.iter().find(|manifest| manifest.id == id) {
-        Some(manifest) if manifest.game => Ok(manifest),
-        Some(_) => Err(ContentError::NotAGamePack(id.to_owned())),
-        None => Err(ContentError::GamePackAbsent(id.to_owned())),
-    }
-}
-
-/// The ids of the packs a world of `game` loads (ADR 0039 amendment): the engine pack, `game`
-/// and every pack it depends on, directly or not; never the content folder's other packs.
-/// A dependency absent from `manifests` is left for [`load_packs`] to report.
-#[must_use]
-pub fn pack_set(manifests: &[PackManifest], game: &str) -> BTreeSet<String> {
-    let mut set = BTreeSet::from([ENGINE_PACK_ID.to_owned()]);
-    let mut todo = vec![game.to_owned()];
-    while let Some(id) = todo.pop() {
-        if !set.insert(id.clone()) && id != ENGINE_PACK_ID {
-            continue;
-        }
-        if let Some(manifest) = manifests.iter().find(|manifest| manifest.id == id) {
-            todo.extend(
-                manifest
-                    .depends
-                    .iter()
-                    .filter(|dep| !set.contains(&dep.id))
-                    .map(|dep| dep.id.clone()),
-            );
-        }
-    }
-    set
-}
-
-/// The packs of `manifests` a world of `game` does not load ([`pack_set`]), in id order, each
-/// with why, in words for whoever put it in the folder: an author's first pack would else do
-/// nothing without a word.
-#[must_use]
-pub fn packs_left_out(manifests: &[PackManifest], game: &str) -> Vec<(String, String)> {
-    let set = pack_set(manifests, game);
-    let mut left: Vec<(String, String)> = manifests
-        .iter()
-        .filter(|manifest| !set.contains(&manifest.id))
-        .map(|manifest| {
-            let why = if manifest.game {
-                format!("it is another game than `{game}`")
-            } else {
-                format!("neither the game pack `{game}` nor a pack it needs depends on it")
-            };
-            (manifest.id.clone(), why)
-        })
-        .collect();
-    left.sort();
-    left
 }
 
 /// Every block tag of `packs` with its members (ADR 0040), read from their files alone: for a
@@ -341,7 +277,8 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             &covers,
         ));
     }
-    let registry = build_registry(errors, &loaded, &tags)?;
+    let registry = build_registry(errors, &loaded, &tags)
+        .map_err(|error| super::positions::placed(error, packs, &manifests))?;
     let collapse = loaded
         .iter()
         .flat_map(|(_, blocks)| blocks)
@@ -393,17 +330,25 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         &tags,
         &covers,
     );
+    let components = loaded
+        .iter()
+        .flat_map(|(_, blocks)| blocks)
+        .map(|block| (block.name.clone(), super::components::written(block)))
+        .collect();
     Ok(LoadedPacks {
         registry,
-        collapse,
-        fluids,
-        floodable,
-        reverts,
-        falls,
-        pushes,
-        responds,
-        timed,
-        spreads,
+        components,
+        rules: ServerRules {
+            collapse,
+            fluids,
+            floodable,
+            reverts,
+            falls,
+            pushes,
+            responds,
+            timed,
+            spreads,
+        },
         manifests: loaded.into_iter().map(|(manifest, _)| manifest).collect(),
         sources,
         tags,

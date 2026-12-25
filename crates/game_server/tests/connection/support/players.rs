@@ -112,7 +112,7 @@ pub(crate) fn server_block(net: &Net, pos: game_voxel::BlockPos) -> Option<game_
 #[track_caller]
 pub(crate) fn break_and_save(net: &mut Net, seq: u32, block: game_voxel::BlockPos) {
     use game_protocol::EditResult;
-    use game_server::world::ChunkSaves;
+    use game_server::ChunkSaves;
     use game_voxel::BlockId;
 
     assert!(

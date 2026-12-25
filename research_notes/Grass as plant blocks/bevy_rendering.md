@@ -2,7 +2,7 @@
 
 Scope: drawing one tuft of geometric blades per plant block (thousands to hundreds of thousands of plants) with our single `GrassMaterial` (`ExtendedMaterial<StandardMaterial, GrassExtension>`, `grass.wesl` main + prepass vertex/fragment), wind/push/fade from the blade root in the vertex shader, rank thinning, receive-but-not-cast shadows, GPU culling, `toon_shade`. No cargo command was run; nothing compiled.
 
-Markers: **[V-src]** read in the local Bevy 0.20.1 sources (`R = C:/Users/Ctuto/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f`), path and lines given; **[V-repo]** read in our repository; **[V-web]** read on the cited page; **[U]** unverified: estimate or reasoning, to be measured. Builds on `research_notes/Rendering performance/render_pipeline.md` §1 (batch set key, slabs, `NoCpuCulling`, retained extraction) and `research_notes/Grass/stylized_grass.md` §4 and §6.2 (bevy_grass, custom instancing rejected): those findings are not redone, only cited.
+Markers: **[V-src]** read in the local Bevy 0.20.1 sources (`R = ~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f`), path and lines given; **[V-repo]** read in our repository; **[V-web]** read on the cited page; **[U]** unverified: estimate or reasoning, to be measured. Builds on `research_notes/Rendering performance/render_pipeline.md` §1 (batch set key, slabs, `NoCpuCulling`, retained extraction) and `research_notes/Grass/stylized_grass.md` §4 and §6.2 (bevy_grass, custom instancing rejected): those findings are not redone, only cited.
 
 ## Q1. The five options compared: CPU per frame, CPU per edit, GPU, memory, culling, prepass/shadows, wind/push/fade, upgrade risk
 

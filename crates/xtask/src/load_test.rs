@@ -13,13 +13,14 @@
 //!    skip, then reported).
 //! 4. Waits for the bots to finish, stops the server (killed: every metrics row is already
 //!    flushed), reads both files and applies the pass rule (`analysis.rs`): `summary.txt` in
-//!    the run folder and on the console. A failed check makes the command fail, and so does a
-//!    counter the scenario requires that did not rise (`requires.rs`).
+//!    the run folder and on the console. A failed check makes the command fail, and so do a
+//!    budget of `perf/budgets.json` that is passed (the tick, the simulation per player, the
+//!    memory per chunk) and a counter the scenario requires that did not rise (`requires.rs`).
 //! 5. With `--record`, appends the run's numbers to this machine's performance history
 //!    (`perf/history/<machine>.jsonl`, a `load` line keyed by its plan: bots, threads,
-//!    seconds, warm-up, seeds, the scenario's key, pinning), after printing how its tick, send and
-//!    memory compare with the median of the plan's last runs whose bots kept up (a saturated
-//!    run is recorded but never a baseline).
+//!    seconds, warm-up, seeds, the scenario's key, pinning), after comparing its tick, send,
+//!    memory and bytes per player with the median of the plan's last runs whose bots kept up (a
+//!    saturated run is recorded but never a baseline): a rise of more than a quarter fails.
 //!
 //! The world is throwaway (a fresh one per run), so killing the server loses nothing that
 //! matters; never point a load test at a world anyone plays.
@@ -42,6 +43,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use self::grants::Grants;
 use self::scenario::Scenario;
 use crate::fly_bench::Game;
+use crate::perf::{Budgets, Judged};
 
 type Result<T> = std::result::Result<T, String>;
 
@@ -368,7 +370,11 @@ pub fn run(args: &[String]) -> Result<()> {
         &scatter,
         &folder,
         folder.join("server.log"),
-        &[],
+        // The server starts in the run folder, where there are no packs.
+        &[(
+            "VOXEL_CONTENT_DIR",
+            root.join("content").display().to_string(),
+        )],
         if scenario.needs_rights {
             Stdio::piped()
         } else {
@@ -422,6 +428,9 @@ pub fn run(args: &[String]) -> Result<()> {
     let end = analysis::bots_end(&bots_rows)?;
     let least_rows = analysis::least_rows(options.seconds, options.warmup_seconds);
     let mut failed = analysis::failures(bots, &plateau, &end, least_rows);
+    let budgets = Budgets::load(&root.join(crate::perf::BUDGETS_FILE))?;
+    let judged = budgets.judge_metrics("load-test", &plateau.judged());
+    failed.extend(judged.iter().filter(|j| j.failed).map(|j| j.line.clone()));
     failed.extend(requires::missed(
         &scenario.requires,
         &server_rows,
@@ -429,14 +438,26 @@ pub fn run(args: &[String]) -> Result<()> {
         bots,
         warmup,
     )?);
-    let summary = summary(
+    let history = if options.record {
+        let compared = compare(&root, &options, &scenario, &plateau, &end)?;
+        // A run whose bots fell behind says nothing of the server.
+        if !end.saturated {
+            failed.extend(drifts(&compared));
+        }
+        comparison(&plan(&options, &scenario), &compared)
+    } else {
+        String::new()
+    };
+    let mut summary = summary(
         &options,
         &scenario,
         &plateau,
         &end,
+        &judged,
         &failed,
         server_pinned && bots_pinned,
     );
+    summary.push_str(&history);
     fs::write(folder.join("summary.txt"), &summary).map_err(|e| format!("summary: {e}"))?;
     println!("{summary}");
     if options.record {
@@ -525,6 +546,15 @@ fn metrics(plateau: &analysis::ServerPlateau, end: &analysis::BotsEnd) -> Vec<(S
         ),
         ("slow_ticks", plateau.slow_ticks),
         ("db_pending_max", plateau.db_pending_max),
+        (
+            "packet_bytes_p50",
+            plateau.packet_bytes_p50.unwrap_or_default(),
+        ),
+        (
+            "packet_bytes_p99",
+            plateau.packet_bytes_p99.unwrap_or_default(),
+        ),
+        ("chunks_loaded_max", plateau.chunks_loaded_max),
         ("private_mib", plateau.private_bytes_max >> 20),
         ("working_set_mib", plateau.working_set_max >> 20),
         ("join_p99_ms", end.join_p99_ms),
@@ -536,17 +566,85 @@ fn metrics(plateau: &analysis::ServerPlateau, end: &analysis::BotsEnd) -> Vec<(S
     metrics
 }
 
-/// The metrics a recorded run is compared on with the earlier runs of its plan.
-const COMPARED: &[&str] = &[
-    "tick_p50_us",
-    "tick_p99_us",
-    "send_p99_us",
-    "view_missing_p99",
-    "private_mib",
+/// The metrics a recorded run is compared on with the earlier runs of its plan, each with the change
+/// that is one: under it, a large share of a small number is only noise.
+const COMPARED: &[(&str, f64)] = &[
+    ("tick_p50_us", 500.0),
+    ("tick_p99_us", 1_000.0),
+    ("send_p99_us", 500.0),
+    ("view_missing_p99", 100.0),
+    ("working_set_mib", 64.0),
+    ("packet_bytes_p50", 1_024.0),
+    ("packet_bytes_p99", 4_096.0),
 ];
 
-/// Appends the run to this machine's history, after printing how it compares with the last
-/// runs of the same plan whose bots kept up.
+/// Earlier runs a plan needs before a run can be said to drift from them.
+const MIN_RUNS_TO_DRIFT: usize = 3;
+
+/// A metric of the run beside the earlier runs of its plan.
+#[derive(Debug, Clone, PartialEq)]
+struct Compared {
+    name: &'static str,
+    value: f64,
+    /// The change that is one ([`COMPARED`]).
+    least: f64,
+    past: Vec<f64>,
+}
+
+/// How the run stands beside the last runs of the same plan whose bots kept up.
+fn compare(
+    root: &Path,
+    options: &Options,
+    scenario: &Scenario,
+    plateau: &analysis::ServerPlateau,
+    end: &analysis::BotsEnd,
+) -> Result<Vec<Compared>> {
+    use crate::perf::history::{History, machine_path};
+
+    let history = History::load(&machine_path(root))?;
+    let plan = plan(options, scenario);
+    let metrics = metrics(plateau, end);
+    Ok(COMPARED
+        .iter()
+        .filter_map(|&(name, least)| {
+            Some(Compared {
+                name,
+                value: metrics.iter().find(|(n, _)| n == name)?.1,
+                least,
+                past: history.load_baseline(&plan, name),
+            })
+        })
+        .collect())
+}
+
+/// What rose by more than a quarter over the plan's earlier runs, and by more than they vary: the
+/// rule of `perf gate`. A cost that is meant passes again once it is the usual one of the last runs.
+fn drifts(compared: &[Compared]) -> Vec<String> {
+    use crate::perf::gate::{FAIL_TOLERANCES, median, spread_band};
+
+    let limit = FAIL_TOLERANCES * crate::perf::DEFAULT_TOLERANCE;
+    compared
+        .iter()
+        .filter(|metric| metric.past.len() >= MIN_RUNS_TO_DRIFT)
+        .filter_map(|metric| {
+            let usual = median(&metric.past)?;
+            let rise = metric.value - usual;
+            let drifted = rise > metric.least
+                && rise > limit * usual
+                && rise > spread_band(&metric.past) * usual;
+            drifted.then(|| {
+                format!(
+                    "{} {:.0}, against {usual:.0} in the last {} runs of this plan",
+                    metric.name,
+                    metric.value,
+                    metric.past.len()
+                )
+            })
+        })
+        .collect()
+}
+
+/// Appends the run to this machine's history.
 fn record(
     root: &Path,
     options: &Options,
@@ -558,17 +656,6 @@ fn record(
     use crate::perf::history::{Entry, History, machine_path, now_utc};
 
     let path = machine_path(root);
-    let history = History::load(&path)?;
-    let plan = plan(options, scenario);
-    let metrics = metrics(plateau, end);
-    let past: Vec<(&str, f64, Vec<f64>)> = COMPARED
-        .iter()
-        .filter_map(|&name| {
-            let value = metrics.iter().find(|(n, _)| n == name)?.1;
-            Some((name, value, history.load_baseline(&plan, name)))
-        })
-        .collect();
-    println!("{}", comparison(&plan, &past));
     if end.saturated {
         println!("load test: the bots fell behind; recorded, but never used as a baseline");
     }
@@ -577,11 +664,11 @@ fn record(
         date: now_utc(),
         commit: crate::perf::gate::git_commit(root),
         dirty: crate::perf::gate::measured_code_is_dirty(root, &measured),
-        plan,
+        plan: plan(options, scenario),
         label: options.label.clone(),
         saturated: end.saturated,
         pass,
-        metrics,
+        metrics: metrics(plateau, end),
     };
     History::append(&path, &entry)?;
     println!("load test: recorded in {}", path.display());
@@ -589,22 +676,26 @@ fn record(
 }
 
 /// How each compared metric stands against the median of the plan's earlier runs.
-fn comparison(plan: &str, past: &[(&str, f64, Vec<f64>)]) -> String {
+fn comparison(plan: &str, compared: &[Compared]) -> String {
     let mut text = format!("history of plan `{plan}`:");
-    for (name, value, baseline) in past {
-        match crate::perf::gate::median(baseline) {
+    for Compared {
+        name, value, past, ..
+    } in compared
+    {
+        match crate::perf::gate::median(past) {
             Some(median) if median > 0.0 => {
                 let change = (value / median - 1.0) * 100.0;
                 text.push_str(&format!(
-                    "\n  {name:<14} {value:>10.0}  median of {} runs {median:>10.0}  {change:+.1} %",
-                    baseline.len()
+                    "\n  {name:<16} {value:>10.0}  median of {} runs {median:>10.0}  {change:+.1} %",
+                    past.len()
                 ));
             }
             _ => text.push_str(&format!(
-                "\n  {name:<14} {value:>10.0}  (first run of this plan)"
+                "\n  {name:<16} {value:>10.0}  (first run of this plan)"
             )),
         }
     }
+    text.push('\n');
     text
 }
 
@@ -646,6 +737,7 @@ fn summary(
     scenario: &Scenario,
     plateau: &analysis::ServerPlateau,
     end: &analysis::BotsEnd,
+    judged: &[Judged],
     failed: &[String],
     pinned: bool,
 ) -> String {
@@ -691,6 +783,17 @@ fn summary(
         "  chunk bytes per link and second: p50 up to {}, p99 up to {}",
         plateau.link_bytes_p50_max, plateau.link_bytes_p99_max
     );
+    let bytes = |bytes: Option<u64>| {
+        bytes.map_or("not measured".to_owned(), |bytes| {
+            format!("{:.1} KiB", bytes as f64 / 1_024.0)
+        })
+    };
+    let _ = writeln!(
+        text,
+        "  all packets per link and second (middle row): p50 {}, p99 {} of the players",
+        bytes(plateau.packet_bytes_p50),
+        bytes(plateau.packet_bytes_p99)
+    );
     let share = |missing: Option<u64>| {
         missing.map_or("not measured".to_owned(), |missing| format!("{missing} ‰"))
     };
@@ -702,13 +805,27 @@ fn summary(
     );
     let _ = writeln!(
         text,
-        "  database queue: up to {} pending, {} refused; slow ticks {}; memory up to {} MiB private, {} MiB working set",
-        plateau.db_pending_max,
-        plateau.db_full_sends,
-        plateau.slow_ticks,
-        plateau.private_bytes_max >> 20,
-        plateau.working_set_max >> 20
+        "  database queue: up to {} pending, {} refused; slow ticks {}",
+        plateau.db_pending_max, plateau.db_full_sends, plateau.slow_ticks
     );
+    let _ = writeln!(
+        text,
+        "  memory: up to {} MiB in RAM, {} MiB private, for {} chunks loaded; per chunk beyond the \
+         start: {}",
+        plateau.working_set_max >> 20,
+        plateau.private_bytes_max >> 20,
+        plateau.chunks_loaded_max,
+        plateau.memory_per_chunk.map_or(
+            format!(
+                "not judged under {} chunks",
+                analysis::MIN_CHUNKS_FOR_MEMORY
+            ),
+            |bytes| format!("{:.1} KiB", bytes as f64 / 1_024.0)
+        )
+    );
+    for judged in judged {
+        let _ = writeln!(text, "  {}", judged.line);
+    }
     let _ = writeln!(
         text,
         "bots: {} joined, {} in game at the end, {} refused, {} failed, join p99 {} ms, edits {} accepted / {} refused, {}",

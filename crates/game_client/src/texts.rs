@@ -66,6 +66,15 @@ impl Texts {
             .then(|| self.get(key))
     }
 
+    /// The state of a switch.
+    pub(crate) fn on_or_off(&self, on: bool) -> String {
+        self.get(if on {
+            "mossholm.options.on"
+        } else {
+            "mossholm.options.off"
+        })
+    }
+
     /// The languages to choose from, by code, each with its own name.
     pub(crate) fn languages(&self) -> impl Iterator<Item = (&str, &str)> {
         self.languages.names()

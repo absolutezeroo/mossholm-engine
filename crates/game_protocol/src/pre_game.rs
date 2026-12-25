@@ -48,7 +48,8 @@ pub enum PreGameToServer {
 /// Why the server refuses a client (`PreGameToClient::Refused`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum RefusalReason {
-    /// The client did not answer `Ready` within the server's pre-game timeout.
+    /// The client did not answer `Ready` within the server's pre-game timeout, or did not confirm
+    /// what the server sent it for too long.
     Timeout,
     /// The client sent pre-game messages out of order or too often.
     Violation,

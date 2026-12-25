@@ -2,6 +2,7 @@
 //! an integrated server on its own thread, linked in memory (ADR 0018). The dedicated server
 //! (`game_server`) and the standalone network client (`game_client`) stay separate binaries.
 
+mod contents;
 mod integrated;
 mod lan;
 mod log_file;
@@ -10,7 +11,9 @@ mod solo;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use anyhow::Context as _;
 use bevy::log::{info, warn};
+use game_content::{ContentError, PackChoice};
 use game_server::log_writer;
 
 fn main() -> anyhow::Result<()> {
@@ -35,6 +38,9 @@ fn main() -> anyhow::Result<()> {
     // started it by a double click has no console left to read. Dropped last, it waits for the
     // last lines.
     let log_file = game_client::settings::data_dir().map(|dir| log_file::start(&dir.join("logs")));
+    // Its first line, whatever stops the game next: which build a player's log comes from.
+    let version = game_content::program_version();
+    log_writer::note(&format!("Mossholm {version}"));
     let result = listening
         .map_err(anyhow::Error::from)
         .and_then(|()| run(stop, log_file.as_ref(), &taken_over));
@@ -70,18 +76,34 @@ fn run(
         game_client::settings::load_integrated(&game_client::settings::process_env)?;
     // Read once, for both sides, from the server's `content_dir` (the client's models too).
     let content_dir = config.content_dir.value.clone();
-    // The game a new world takes: `game_pack` of the server configuration, else the only game
-    // pack (ADR 0039). A world of another game is listed and refused with the reason.
-    let content = game_server::load_content(&content_dir, config.requested_game_pack())?;
+    // The packs there are (ADR 0072): each world plays with its own, chosen in the New world form.
+    // The game offered first is `game_pack` of the server configuration, else the only game pack:
+    // it is loaded now, so that a mistake in its files stops the game before its window. With
+    // several and no preference, each is loaded when a world needs it.
+    let packs = game_server::installed_packs(&content_dir)?;
+    let contents = contents::Contents::new(content_dir.clone());
+    let game = match game_content::choose_game(&packs, config.requested_game_pack()) {
+        Ok(game) => Some(game.id.clone()),
+        Err(ContentError::SeveralGamePacks(_)) => None,
+        Err(error) => {
+            return Err(error)
+                .with_context(|| format!("choosing the game pack of {}", content_dir.display()));
+        }
+    };
+    let own = PackChoice {
+        game: game.clone(),
+        ..PackChoice::default()
+    };
+    let content = game.is_some().then(|| contents.of(&own)).transpose()?;
     // The client app first: it sets up logging for both apps (the server app has no
     // `LogPlugin`), and Bevy's task pools are process-wide, so its settings apply to both.
     let textures = game_client::content::load_block_textures(&content_dir)?;
-    let player_character = game_client::content::load_player_character(&content_dir)?;
+    let player_characters = game_client::content::load_player_characters(&content_dir)?;
     let pack_options = game_client::content::load_pack_options(&content_dir)?;
     let mut client = game_client::build_app(
         client_settings.settings,
         textures,
-        player_character,
+        player_characters,
         pack_options,
         &content_dir,
         game_client::stop::StopRequests::Flag(stop),
@@ -99,11 +121,15 @@ fn run(
     // above: there is no world without its blocks. A wrong look is a warning: the block is there
     // and is drawn, and this program also joins other people's servers, which one line of a pack
     // must not close to the player (ADR 0012, decision D11).
-    if let Some(mut looks) = client
-        .world_mut()
-        .get_resource_mut::<game_client::LookFiles>()
+    if let Some(content) = &content
+        && let Some(mut looks) = client
+            .world_mut()
+            .get_resource_mut::<game_client::LookFiles>()
     {
         looks.tell_own(&content.0, &content.1.pack);
+    }
+    for (pack, why) in contents::never_offered(&packs) {
+        warn!("no world can have the pack `{pack}` of the content folder: {why}");
     }
     for warning in &loaded.warnings {
         warn!("{warning}");
@@ -118,6 +144,7 @@ fn run(
     client
         .add_plugins((integrated::plugin, solo::plugin, lan::client_plugin))
         .insert_resource(game_client::SoloAvailable)
+        .insert_resource(contents::installed_games(&packs, game.as_deref()))
         .insert_resource(solo::SoloWorld {
             // The same layers again: defaults, `VOXEL_*`, the file named by
             // `VOXEL_SERVER_CONFIG` (their warnings were logged above), the data folder.
@@ -128,7 +155,7 @@ fn run(
                 }
                 Ok(config)
             }),
-            content,
+            contents,
             worlds_dir,
         });
     let servers = client.world().resource::<integrated::ServerSlots>().clone();

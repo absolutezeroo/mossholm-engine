@@ -4,8 +4,9 @@
 //! appearance file an author would write by hand. Pure: text in, text out; `cargo xtask
 //! families` (the `families` example) reads the family files, writes the output into the pack
 //! and checks (`--check`) that the pack's files are exactly the expansion. The loader never
-//! reads a family file: ids, the content hash, the snapshot, positioned errors and the
-//! report's provenance are those of the generated files, as for hand-written ones.
+//! reads a family file (the content report tells of one whose blocks are not written): ids, the
+//! content hash, the snapshot, positioned errors and the report's provenance are those of the
+//! generated files, as for hand-written ones.
 //!
 //! A member is named `{material}_{shape}` (`smooth_slab`: the material is the base block's
 //! name, the owner's choice), in the pack's namespace. Names, materials, shapes and overrides
@@ -14,7 +15,7 @@
 
 use serde::Deserialize;
 
-use crate::{ParseError, parse_ron_with};
+use crate::{PackManifest, ParseError, parse_ron_with};
 
 #[cfg(test)]
 mod tests;
@@ -143,6 +144,58 @@ pub fn parse_family(text: &str) -> Result<FamilyFile, ParseError> {
         &ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME),
         text,
     )
+}
+
+/// The materials of `family`, a file of `pack`, that name no block (a typo would make members of
+/// nothing): `has_block(pack id, block's stem)` is asked for the pack itself, then for each pack
+/// it depends on, whose blocks an add-on may give shapes to.
+pub fn materials_without_block<'a>(
+    family: &'a FamilyFile,
+    pack: &PackManifest,
+    has_block: impl Fn(&str, &str) -> bool,
+) -> Vec<&'a str> {
+    family
+        .materials
+        .iter()
+        .map(|material| material.name.as_str())
+        .filter(|name| {
+            !has_block(&pack.id, name) && !pack.depends.iter().any(|dep| has_block(&dep.id, name))
+        })
+        .collect()
+}
+
+/// What a pack's family file (`source`, its path inside the pack) leaves undone, for the content
+/// report: the game reads the written files alone, so a pack shipped without them lacks those
+/// blocks and no load says it. `None` when each of its blocks is in `block_files` (their names
+/// inside `blocks/`).
+pub fn unwritten_members<S: AsRef<str>>(
+    text: &str,
+    pack_id: &str,
+    source: &str,
+    block_files: &[(S, S)],
+) -> Option<String> {
+    let files = match parse_family(text) {
+        Ok(family) => expand(&family, pack_id, source),
+        Err(error) => return Some(format!("{source}:{error}")),
+    };
+    let files = match files {
+        Ok(files) => files,
+        Err(errors) => {
+            let errors: Vec<String> = errors.iter().map(ToString::to_string).collect();
+            return Some(format!("{source}: {}", errors.join("; ")));
+        }
+    };
+    let missing: Vec<&str> = files
+        .iter()
+        .filter_map(|file| file.path.strip_prefix("blocks/"))
+        .filter(|path| !block_files.iter().any(|(name, _)| name.as_ref() == *path))
+        .collect();
+    let first = missing.first()?;
+    Some(format!(
+        "{source}: {} of its blocks are not written (blocks/{first} first), and the game reads \
+         only written files: run `cargo xtask families --pack DIR` on the pack",
+        missing.len()
+    ))
 }
 
 /// The files of every member of `family`, sorted by path: for member `{material}_{shape}`,

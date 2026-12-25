@@ -95,7 +95,7 @@ The recovery above kept the faulty file as `client.ron.bak`, over the last good 
 
 ## Amendment (2026-12-25): the player's folder is `mossholm`
 
-The folder of `client.ron` and of the single-player worlds was `voxel-mmo`, a working name from before the game had one; it is now `mossholm`, in the same places (`crates/game_client/src/settings/player_folder.rs`). The owner's choice of the same day: what an older game left is taken over at the first start, and the old folder is not deleted. It is copied beside its new place and then renamed there at once, so that a stopped copy never passes for the player's folder; until it succeeds the game keeps using the old one. The text the identity of a LAN guest is derived from (`game_persistence::player`) keeps the old name for ever: changing it would make every known guest a new player.
+The folder of `client.ron` and of the single-player worlds was `voxel-mmo`, a working name from before the game had one; it is now `mossholm`, in the same places (`crates/game_client/src/settings/player_folder.rs`). The owner's choice of the same day: what an older game left is taken over at the first start, and the old folder is not deleted. It is copied beside its new place and then renamed there at once, so that a stopped copy never passes for the player's folder; until it succeeds the game keeps using the old one, and no other game copies it meanwhile: what is played there would be lost to the player. The text the identity of a LAN guest is derived from (`game_persistence::player`) keeps the old name for ever: changing it would make every known guest a new player.
 
 ## Pros and cons of the options
 

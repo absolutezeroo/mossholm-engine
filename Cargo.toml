@@ -218,8 +218,8 @@ opt-level = 3
 inherits = "release"
 debug = true
 
-# Distribution. No panic = "abort": on the server, a panic in a system must be caught
-# by Bevy's error handler, not kill the process.
+# Distribution (`cargo xtask dist`). No panic = "abort": on the server, a panic in a system must
+# be caught by Bevy's error handler, not kill the process.
 [profile.dist]
 inherits = "release"
 lto = "thin"

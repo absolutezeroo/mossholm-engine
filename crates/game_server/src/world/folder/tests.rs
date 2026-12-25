@@ -1,6 +1,7 @@
 //! The world folder on a real file system, in a temporary folder per test: creation, reopening,
 //! every refusal, the lock, the atomic write. Plus the pure helpers (names, hash, date).
 
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -21,21 +22,15 @@ fn pack_with(registry: &BlockRegistry, text: String) -> PackWorldgen {
     let settings = game_content::load_worldgen(&text, registry).unwrap();
     PackWorldgen {
         pack: game_content::test_support::GAME_PACK_ID.to_owned(),
+        packs: WorldPacks::default(),
         path: PathBuf::from("content/mossholm_survival/worldgen.ron"),
         merged: Ok(settings.clone()),
         settings,
         text,
-        collapse: std::collections::BTreeMap::new(),
-        fluids: super::FluidContent {
+        rules: game_content::ServerRules {
             fluids: game_content::test_support::shipped_fluids(),
             ..Default::default()
         },
-        reverts: std::collections::BTreeMap::new(),
-        falls: std::collections::BTreeMap::new(),
-        pushes: game_content::Pushes::default(),
-        responds: game_content::Responds::default(),
-        timed: game_content::Timed::default(),
-        spreads: game_content::Spreads::default(),
         fragments: Vec::new(),
     }
 }
@@ -121,11 +116,11 @@ fn create_then_reopen_gives_the_same_world() {
         reopened.meta.seed,
         &reopened.worldgen,
         &registry,
-        &pack.fluids.fluids,
+        &pack.rules.fluids,
     )
     .unwrap();
     let fresh =
-        WorldGenerator::with_fluids(42, &pack.settings, &registry, &pack.fluids.fluids).unwrap();
+        WorldGenerator::with_fluids(42, &pack.settings, &registry, &pack.rules.fluids).unwrap();
     assert_eq!(reopened.generate_chunk(pos), fresh.generate_chunk(pos));
 }
 
@@ -158,15 +153,15 @@ fn a_pack_that_changes_how_a_fluid_spreads_does_not_change_an_existing_world() {
     assert!(!made.meta.fluid_spread.is_empty());
     drop(made);
     let mut tuned = pack.clone();
-    for rule in tuned.fluids.fluids.values_mut() {
+    for rule in tuned.rules.fluids.values_mut() {
         rule.spread.drop_off = 5;
         rule.spread.renewable = None;
         rule.spread.delay_ms = 7;
     }
     let world = open(&temp.0, &default_seed(1), &tuned, &registry).unwrap();
-    let read = world.meta.fluids_as_made(world.fluids.fluids.clone());
+    let read = world.meta.fluids_as_made(world.rules.fluids.clone());
     for (name, rule) in &read {
-        let (then, now) = (&pack.fluids.fluids[name].spread, &rule.spread);
+        let (then, now) = (&pack.rules.fluids[name].spread, &rule.spread);
         assert_eq!(
             (now.drop_off, now.renewable),
             (then.drop_off, then.renewable)
@@ -175,7 +170,7 @@ fn a_pack_that_changes_how_a_fluid_spreads_does_not_change_an_existing_world() {
         assert_eq!(now.delay_ms, 7);
     }
     // The server's flow follows the pack.
-    assert_eq!(world.fluids.fluids, tuned.fluids.fluids);
+    assert_eq!(world.rules.fluids, tuned.rules.fluids);
 }
 
 #[test]
@@ -548,6 +543,143 @@ fn a_world_of_another_game_is_refused() {
     );
 }
 
+/// `pack` loaded for a world that chose `add_ons`, of which `absent` are not installed.
+fn with_add_ons(pack: &PackWorldgen, add_ons: &[&str], absent: &[&str]) -> PackWorldgen {
+    let set = |ids: &[&str]| ids.iter().map(|id| (*id).to_owned()).collect();
+    PackWorldgen {
+        packs: WorldPacks {
+            add_ons: set(add_ons),
+            absent: set(absent),
+            ..WorldPacks::default()
+        },
+        ..pack.clone()
+    }
+}
+
+/// ADR 0072: a world records the add-on packs it was made with and says so before it is opened;
+/// settings that ask for others are refused, naming both and the line to edit; the line edited
+/// while the world is closed, it opens with the new packs, its land untouched.
+#[test]
+fn a_world_keeps_the_add_ons_it_was_made_with() {
+    let temp = TempDir::new("world", "add-ons");
+    let (registry, plain) = shipped_content();
+    let lamps = with_add_ons(&plain, &["lamps"], &[]);
+    let made = open(&temp.0, &default_seed(5), &lamps, &registry).unwrap();
+    let land = made.worldgen.clone();
+    drop(made);
+    let dir = temp.0.join(NAME);
+    let own = packs_of_world(&dir).unwrap().unwrap();
+    assert_eq!(
+        own.game.as_deref(),
+        Some(game_content::test_support::GAME_PACK_ID)
+    );
+    assert_eq!(own.add_ons, lamps.packs.add_ons);
+    drop(open(&temp.0, &default_seed(5), &lamps, &registry).unwrap());
+
+    let found = mismatches(open(&temp.0, &default_seed(5), &plain, &registry));
+    assert_eq!(
+        found,
+        [Mismatch::Packs {
+            world: lamps.packs.add_ons.clone(),
+            loaded: BTreeSet::new(),
+        }]
+    );
+    let told = found[0].to_string();
+    assert!(
+        told.contains("`lamps`") && told.contains("world.ron"),
+        "{told}"
+    );
+
+    let path = world_file(&temp.0);
+    let text = fs::read_to_string(&path).unwrap();
+    let line = text
+        .lines()
+        .find(|line| line.trim_start().starts_with("packs:"))
+        .unwrap();
+    fs::write(
+        &path,
+        text.replace(line, r#"    packs: ["wires", "lamps"],"#),
+    )
+    .unwrap();
+    let both = with_add_ons(&plain, &["lamps", "wires"], &[]);
+    assert_eq!(
+        packs_of_world(&dir).unwrap().unwrap().add_ons,
+        both.packs.add_ons
+    );
+    let edited = open(&temp.0, &default_seed(5), &both, &registry).unwrap();
+    assert!(!edited.created);
+    assert_eq!(edited.worldgen, land);
+}
+
+/// Review of ADR 0072: a world whose game and add-on were renamed since is the world of those
+/// packs, its file left as it is. Failed before: refused as a world of other packs.
+#[test]
+fn a_world_opens_with_its_packs_renamed() {
+    let temp = TempDir::new("world", "renamed-packs");
+    let (registry, plain) = shipped_content();
+    let made = with_add_ons(&plain, &["lamps"], &[]);
+    drop(open(&temp.0, &default_seed(5), &made, &registry).unwrap());
+    let before = fs::read_to_string(world_file(&temp.0)).unwrap();
+    let renamed = |id: &str, former: &str| {
+        game_content::parse_manifest(&format!(
+            r#"(id: "{id}", version: "1.0.0", api_version: 1, former_ids: ["{former}"])"#
+        ))
+        .unwrap()
+    };
+    let mut today = with_add_ons(&plain, &["lights"], &[]);
+    today.pack = "homestead".to_owned();
+    today.packs.former = FormerIds::of(&[
+        renamed("homestead", game_content::test_support::GAME_PACK_ID),
+        renamed("lights", "lamps"),
+    ]);
+    let world = open(&temp.0, &default_seed(5), &today, &registry).unwrap();
+    assert_eq!(world.meta.game_pack, "homestead");
+    assert_eq!(world.meta.packs, today.packs.add_ons);
+    drop(world);
+    assert_eq!(fs::read_to_string(world_file(&temp.0)).unwrap(), before);
+}
+
+/// A world made before ADR 0072 has no `packs` line: it plays with its game alone, as it did.
+#[test]
+fn a_world_without_a_packs_line_plays_with_its_game_alone() {
+    let temp = TempDir::new("world", "no-packs-line");
+    let (registry, plain) = shipped_content();
+    drop(open(&temp.0, &default_seed(5), &plain, &registry).unwrap());
+    let path = world_file(&temp.0);
+    let text: String = fs::read_to_string(&path)
+        .unwrap()
+        .lines()
+        .filter(|line| !line.trim_start().starts_with("packs:"))
+        .collect::<Vec<_>>()
+        .join("\n");
+    fs::write(&path, &text).unwrap();
+    let world = open(&temp.0, &default_seed(5), &plain, &registry).unwrap();
+    assert!(!world.created && world.meta.packs.is_empty());
+    drop(world);
+    assert_eq!(fs::read_to_string(&path).unwrap(), text, "never rewritten");
+}
+
+/// ADR 0072: a pack that is not installed makes no new world, and leaves nothing behind; a world
+/// made with it opens, its blocks missing content for ADR 0037 to handle.
+#[test]
+fn a_pack_not_installed_refuses_only_a_new_world() {
+    let temp = TempDir::new("world", "absent-pack");
+    let (registry, plain) = shipped_content();
+    let gone = with_add_ons(&plain, &["lamps"], &["lamps"]);
+    let error = open(&temp.0, &default_seed(5), &gone, &registry).unwrap_err();
+    assert!(
+        matches!(error, WorldFolderError::PacksAbsent { .. }),
+        "{error:?}"
+    );
+    assert!(error.to_string().contains("`lamps`"), "{error}");
+    assert!(!temp.0.join(NAME).exists(), "not even a folder");
+
+    let installed = with_add_ons(&plain, &["lamps"], &[]);
+    drop(open(&temp.0, &default_seed(5), &installed, &registry).unwrap());
+    let world = open(&temp.0, &default_seed(5), &gone, &registry).unwrap();
+    assert!(!world.created);
+}
+
 /// A file must say whether it allows cheats: a missing `allow_cheats` is refused
 /// with its position, never read as either.
 #[test]
@@ -677,12 +809,15 @@ fn packs_fragments_that_do_not_merge_refuse_only_a_new_world() {
     drop(open(&temp.0, &default_seed(3), &pack, &registry).unwrap());
     assert!(open(&temp.0, &default_seed(3), &broken, &registry).is_ok());
     let fresh = TempDir::new("world", "fragments-broken-new");
-    let found = mismatches(open(&fresh.0, &default_seed(3), &broken, &registry));
+    let error = open(&fresh.0, &default_seed(3), &broken, &registry).unwrap_err();
     assert!(
-        matches!(found.as_slice(), [Mismatch::PackFragments { .. }]),
-        "{found:?}"
+        matches!(
+            error,
+            WorldFolderError::NoLand(Mismatch::PackFragments { .. })
+        ),
+        "{error:?}"
     );
-    assert!(!world_file(&fresh.0).exists(), "nothing written");
+    assert!(!fresh.0.join(NAME).exists(), "not even a folder");
 }
 
 /// Worldgen step M1: a land past the world's height is refused before anything is written, never
@@ -694,12 +829,15 @@ fn a_land_past_the_worlds_height_writes_no_world() {
     settings.shape.height.value = game_content::FieldNode::Const(500.0);
     settings.shape.height.range = (-512.0, 512.0);
     let temp = TempDir::new("world", "land-too-high");
-    let found = mismatches(open(&temp.0, &default_seed(3), &pack, &registry));
+    let error = open(&temp.0, &default_seed(3), &pack, &registry).unwrap_err();
     assert!(
-        matches!(found.as_slice(), [Mismatch::PackWorldgen { .. }]),
-        "{found:?}"
+        matches!(
+            error,
+            WorldFolderError::NoLand(Mismatch::PackWorldgen { .. })
+        ),
+        "{error:?}"
     );
-    assert!(!world_file(&temp.0).exists(), "nothing written");
+    assert!(!temp.0.join(NAME).exists(), "not even a folder");
 }
 
 /// Review of F7b: a world whose own fragments name a block its content no longer has is

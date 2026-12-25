@@ -229,9 +229,10 @@ fn a_cutout_block_is_flagged_and_never_opaque() {
     );
     match opaque {
         Err(LoadError::Invalid(errors)) => assert!(
-            errors.iter().any(
-                |e| matches!(e, ContentError::OpaqueCutout(name) if name == "mossholm:leaves")
-            ),
+            errors
+                .iter()
+                .any(|e| matches!(e, ContentError::InFile { error, .. }
+                    if **error == ContentError::OpaqueCutout("mossholm:leaves".into()))),
             "{errors:?}"
         ),
         other => panic!("expected the opaque cutout refused, got {other:?}"),

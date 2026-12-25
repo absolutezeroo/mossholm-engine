@@ -328,7 +328,7 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A83 | Low | Small points of the content: `GENERATOR_VERSION`, what fragments may add, manifest errors stopping at the first pack, a cache size | Done (2026-12-23) |
 | A84 | Low | `target-gc` does not see the folders of `CARGO_BUILD_BUILD_DIR` | Done (2026-12-23) |
 | A85 | Low | About 20 stale claims in the documents | Done (2026-12-23): every document, rule file and skill read against the code, about 250 claims corrected |
-| A86 | Low | The ADR statuses say little: built decisions still "Proposed" | Done (2026-12-23): the owner accepted the 30 that are built. ADR 0052, 0053 and 0054 stay Proposed |
+| A86 | Low | The ADR statuses say little: built decisions still "Proposed" | Done (2026-12-23): the owner accepted the 30 that are built. Those built since are the second audit's (QUALITE-08) |
 | A87 | Low | Very large files (58 past 800 lines on 2026-12-24, 66 after the block components) | Done (2026-12-24): the 66 split into modules by pure moves (merges `audit/split-files` and `audit/split-files-2`; the big files of every crate, tests included). Three stay past 800 lines on purpose: `game_voxel` `light/world.rs` (one hot loop; what reads a chunk's cells left it), `game_server` `config/settings.rs` (one row per setting), `game_content` `blocks/components.rs` (the closed list of components) |
 | A88 | Low | Commits larger than the rule | Done (2026-12-23): the rule is now one topic per commit; 400 lines is an aim, not a limit (`AGENTS.md`, "Definition of done") |
 | A89 | Low | Hooks and `reviewer.md` in French, a zip in the repository, GitHub actions not pinned, code adapted from Bevy without its licence | Done (2026-12-23): in English, the zip kept in the history only, actions pinned by commit, `THIRD_PARTY_NOTICES.md` |
@@ -341,10 +341,10 @@ made on it, and the quick findings go first. Only what has moved is listed here.
 
 | Item | Finding | Status |
 |---|---|---|
-| MODULARITE-01 | A pack nothing depends on is ignored without a word | First part done (2026-12-25): the server names each pack it leaves out and why, the content report too. Open: a world that chooses its add-on packs |
+| MODULARITE-01, COMPOSANTS-01 | A pack nothing depends on is ignored without a word | Done (2026-12-25): a world has its own list of add-on packs, two games may share the folder (ADR 0072, Proposed). Open: a screen to change the packs of an existing world |
 | MODULARITE-06 | `Component::per_type` had no arm for a new component | Done (2026-12-25) |
 | COMPOSANTS-10 | A small pack of plants was refused for its `on` lists | Done (2026-12-25): judged over the loaded set |
-| COMPOSANTS-11 | Imprecise content errors | Partly done (2026-12-25): the states and what multiplies them, a state's name, two game packs. Open: file and line of the errors that name only the block |
+| COMPOSANTS-11 | Imprecise content errors | Done (2026-12-25): every error of a block names its file and line |
 | SERVEUR-11 | A token request of another version was "wrong code" | Done (2026-12-25): version read from the head alone |
 | SERVEUR-12 | Joining another version by address gave no reason | Done (2026-12-25) for the text; the server still does not answer |
 | SERVEUR-13 | Shown text kept invisible and reordering characters | Done (2026-12-25) |
@@ -353,19 +353,57 @@ made on it, and the quick findings go first. Only what has moved is listed here.
 | CLIENT-04 | Notices and explanations hard to read behind the menus | Done (2026-12-25): a more opaque background, to look at in the game |
 | CLIENT-05 | An edit the server never answers left a block only its player saw | Done (2026-12-25): undone after `edit_answer_timeout_ms` |
 | CLIENT-06 | The loading screen left before the land was drawn | Done (2026-12-25), to look at in the game |
-| MONDE-01 | The queue of fluid borders had no bound and kept those of chunks gone | First part done (2026-12-25): emptied as chunks unload, bounded by `max_waiting_fluid_borders`. Open: which worlds distrust the fluids they generated (an ADR) |
+| MONDE-01 | The queue of fluid borders had no bound and kept those of chunks gone | Done (2026-12-25): emptied as chunks unload, bounded by `max_waiting_fluid_borders`. Waits for the owner: which worlds distrust the fluids they generated (ADR 0047, amendment Proposed) |
 | COMPOSANTS-04 | A look that does not fit its block was drawn without a word | Done (2026-12-25): each mistake a warning in the game's log |
 | COMPOSANTS-12 | Components without effect were accepted without a word | Done (2026-12-25): warnings of the content report |
 | NOUVEAU-B | A tick that failed before its journal was sent all the same | Done (2026-12-25): not sent, the saves stop, the players are told |
 | SERVEUR-04 | A server whose system failed at every tick went on | Done (2026-12-25): counted, then saved and stopped (`failed_system_stop_ticks`) |
 | QUALITE-12 | A refusal test no longer tested the refusal | Done (2026-12-25) |
-| QUALITE-08 | Documents that contradict each other | Partly done (2026-12-25): other players, chunk format, tick rate |
+| QUALITE-08 | Documents that contradict each other | Done (2026-12-25); the statuses of the built ADRs are the owner's |
 | (checks) | No end-to-end test that a visitor breaks nothing | Done (2026-12-25) |
 | DIRECTION-02 | Four textures of machines credited with the wrong licence | Done (2026-12-25): they are CC BY-NC-SA 4.0 (`CREDITS.md`), to review before any sale |
 | DIRECTION-06 | The first item step asked for a purchased pack that left the repository | Done (2026-12-25) |
 | DIRECTION-07 | "Cartoon" still written where agents and visitors read first | Done (2026-12-25) |
 | DIRECTION-09 | The roadmap no longer said what comes next | Done (2026-12-25): "Where we are" at its head |
 | DIRECTION-11 | "Voxel MMO" on the screen and in the player's folder | Done (2026-12-25): Mossholm, the old folder taken over at the first start |
+| SERVEUR-02, SERVEUR-07 | Messages no honest client sends were kept or read without being counted | Done (2026-12-25): counted, then the link is refused |
+| SERVEUR-03 | A host could fill a guest's memory with chunks | Done (2026-12-25): the client leaves past what an honest server can send |
+| SERVEUR-05 | A connected link had no budget of packets | Done (2026-12-25): packets, bytes and intents bounded per link |
+| SERVEUR-06 | The replication was not bounded for a client that confirms nothing | Done (2026-12-25): the link is refused, its player saved, and may come back |
+| SERVEUR-08 | Players seen once stayed in memory; new ones without a limit | Done (2026-12-25): forgotten once saved; bounded per hour, whole server and per address |
+| SERVEUR-10 | A player was looked for among all the links | Done (2026-12-25): found through the link |
+| PERFORMANCE-05, MONDE-05 | Work that walked every player's chunks | Done (2026-12-25): one count of holders per chunk |
+| CLIENT-01 | The game closed when the graphics card was full | Done (2026-12-25): the view distance goes down first (`video.memory_limit_mib`) |
+| CLIENT-02 | The other players moved by jumps | Done (2026-12-25): drawn between the states received, 100 ms late (ADR 0003, amendment) |
+| CLIENT-07 | No choice of anti-aliasing | Done (2026-12-25): `video.anti_aliasing` |
+| CLIENT-08 | A connection that stops answering was told after 15 s | Done (2026-12-25): told after 2 s |
+| MONDE-02 | A change of the generated water moved no reference | Done (2026-12-25): water, fluids and courses recorded; the values are for the owner to look at |
+| MONDE-03 | A world of another generator version was refused only once opened | Done (2026-12-25): listed with the reason. Open: a way to open it all the same |
+| MONDE-04 | Two builds that move bodies otherwise could connect | Done (2026-12-25): the recorded trajectories are tied to `PROTOCOL_VERSION` |
+| MONDE-06 | A pack could not replace or remove a biome of the game | Done (2026-12-25): by name, `disable` for the rest |
+| COMPOSANTS-05 | The content report showed nothing of the components the server alone reads | Done (2026-12-25): every component, and what an update changed of it. Open, with X0: errors on the screen, a check without the repository, a generated reference |
+| COMPOSANTS-06 | A mod could not aim at the game's materials | Done (2026-12-25): nine tags more in the game pack, which a pack may extend |
+| COMPOSANTS-09 | The cap of 64 states | Done (2026-12-25): kept, with its reason |
+| MODULARITE-02 | A block mechanism was wired by hand in 23 files | Done (2026-12-25): one value holds the rules, one function a chunk that arrives and one that leaves, one the counters; the recipe is in `game_server/DESIGN.md` |
+| MODULARITE-04 | Every module of the server was public | Done (2026-12-25): private, what is used outside is exported by name |
+| MODULARITE-05 | Lists of blocks copied by hand in the tests | Done (2026-12-25): the tests read the folders |
+| MODULARITE-07 | Step codes in the code's comments | Done (2026-12-25): rule written in `AGENTS.md`; the old ones go as files are touched |
+| MODULARITE-08 | Systems of 12 to 16 parameters | Done (2026-12-25): grouped by theme |
+| QUALITE-02 | No way to make an archive to give to players | Done (2026-12-25): `cargo xtask dist` |
+| QUALITE-03 | A format could change without its version | Done (2026-12-25): `protocol-check --pins` |
+| QUALITE-05 | The machine's paths in the repository | Done (2026-12-25): written `~`, held by a test; the history is as it was |
+| QUALITE-06 | Builds no check compiled | Done (2026-12-25): in `cargo xtask ci`; the workflow's part waits for the owner |
+| QUALITE-07 | Tests that depended on the machine's speed | Done (2026-12-25): compared with a time measured beside |
+| QUALITE-10 | No check behind INV-14 | Done (2026-12-25): `cargo xtask deps-check` |
+| PERFORMANCE-02, PERFORMANCE-04, PERFORMANCE-10, QUALITE-13 | Budgets written that no tool judged | Done (2026-12-25): the load test and the flight fail past a budget |
+| PERFORMANCE-06 | The block mechanisms were never load tested | Done (2026-12-25): a scenario of falls, pushes, answers and spreads; its first run is with the load tests |
+| PERFORMANCE-07 | Accepted debts without a date | Done (2026-12-25): dated |
+| PERFORMANCE-09 | The flight measured a fixed frame rate | Done (2026-12-25): its own settings, without a limit |
+| MODULARITE-03 | Domains that use each other both ways | Open: every cheap cut was looked at, none is simpler alone |
+| COMPOSANTS-14 | Refusals of `half_cell`, `swing` and `joins` | Choices, kept (`docs/specs/block-components.md`) |
+| COMPOSANTS-16 | Families need the repository's tool | Partly done (2026-12-25): a material may come from a pack it depends on, and the report tells of families not written. Reading them at load is open, against the owner's choice (D05) |
+| COMPOSANTS-02, COMPOSANTS-03, COMPOSANTS-07, COMPOSANTS-13 | Bricks the engine does not have yet | The steps of phases 5 and 6 |
+| SERVEUR-09 | lightyear keeps state of the links gone, and messages behind a gap | Waits for a published release (X1, ADR 0003); the second is fixed on its `main` (#1824, 2026-12-17) |
 | DIRECTION-04, SERVEUR-01, NOUVEAU-A | lightyear's security fixes are only on its `main`; a fourth bug nobody reported yet | Waits for a published release (the owner, 2026-12-25) |
 
 ## Phase 5: items and the first gameplay

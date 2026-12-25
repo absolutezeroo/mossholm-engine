@@ -134,7 +134,7 @@ The server runs it: `game_persistence` keeps the records (migration `timed_cells
 
 What the code does where the text above says otherwise or nothing. The two amendments before this one hold.
 
-- **A time ahead of the clock** (an anchor, or when the chunk left) is brought back to now without a word: neither logged nor counted, as the decision and the Confirmation ask. A gap in the code (`edit/timed/arrival.rs`).
+- **A time ahead of the clock** (an anchor, or when the chunk left) is brought back to now (`edit/timed/arrival.rs`): counted (`timed_ahead`), and the operator is warned of the first.
 - **A chunk past its most records**: the operator is warned once and the cells left out are counted (`timed_dormant`). The content report says nothing of it, nor of `timed` at all.
 - **The bound is judged on the world before the frame.** Of several such blocks placed in one frame, the last may be taken and stay as they are.
 - **Blocks that become one another**: at most 16 ends are followed at one look (`MAX_ENDS`); past them the block begins at now. So blocks of short lives that turn in a circle are not exactly where watching would have them after a long absence. Within one block (`restarts` too) the result stays exact.

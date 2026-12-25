@@ -24,7 +24,7 @@ const OWNED_PER_CAP_CELL: usize = 4;
 
 /// The content's `collapse` components on the world's ids (a resource of the server; none
 /// when no type collapses).
-#[derive(Resource, Debug, Default)]
+#[derive(Resource, Clone, Debug, Default)]
 pub struct CollapseRules {
     /// Each id's rule, by index into `rules`.
     member: Vec<Option<u16>>,
@@ -40,7 +40,7 @@ pub struct CollapseRules {
     pub not_admitted: u64,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Rule {
     /// The structure's name, interned: members of one structure link together.
     structure: u16,
@@ -48,7 +48,7 @@ struct Rule {
     owns: Option<Owns>,
 }
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 struct Owns {
     /// Whether each id is an owned block.
     blocks: Vec<bool>,

@@ -163,6 +163,9 @@ impl TypeReport {
                 self.placed_by
             );
         }
+        for (component, written) in &self.components {
+            let _ = writeln!(out, "  component {component}: {written}");
+        }
         for alias in &self.aliases {
             let _ = writeln!(out, "  alias: {alias}");
         }

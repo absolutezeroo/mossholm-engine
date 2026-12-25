@@ -344,8 +344,11 @@ fn time_goes_on_for_a_chunk_that_is_not_loaded() {
         registry.id_of(&key).unwrap()
     };
     let (first, last) = (stage(0), stage(2));
-    let rules = TimedRules::new(&packs.timed, &registry, TimedWorld::default());
-    let rules = Arc::new(rules);
+    let rules = TimedRules::new(&packs.rules.timed, &registry, TimedWorld::default());
+    let rules = Arc::new(crate::edit::ContentRules {
+        timed: Arc::new(rules),
+        ..Default::default()
+    });
 
     let temp = TempDir::new("world", "timed");
     let centre = ChunkPos::new(0, 0, 0);
@@ -370,11 +373,12 @@ fn time_goes_on_for_a_chunk_that_is_not_loaded() {
         .unwrap();
     let generator = ChunkGenerator::from_fn(|_| ChunkStorage::default());
     let mut app = app(generator, WorldLimits::default());
-    let saved = crate::world::SavedBlocks::of(Arc::new(registry)).aging(Arc::clone(&rules));
+    let saved = crate::world::SavedBlocks::of(Arc::new(registry)).with_rules(Arc::clone(&rules));
     app.insert_resource(WorldDatabase(client))
         .insert_resource(WorldLoads(loads.clone()))
         .insert_resource(crate::world::WorldBlocks(saved));
-    app.world_mut().resource_mut::<BlockUpdates>().timed.rules = rules;
+    let mut updates = app.world_mut().resource_mut::<BlockUpdates>();
+    updates.follow(&rules, false);
     let stored = |_: &App| {
         let key = game_persistence::ChunkKey::of(centre).unwrap();
         loads.load_blocking(key).unwrap().unwrap()

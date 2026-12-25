@@ -1,0 +1,3 @@
+// Block tag `mossholm_survival:sand` (ADR 0040): sand. A block of any pack joins it
+// with `tags: [...]` in its own file; a component names it `"#mossholm_survival:sand"`.
+(description: "Sand, whatever its colour.")

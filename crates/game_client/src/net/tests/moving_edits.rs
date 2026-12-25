@@ -10,7 +10,7 @@ use std::time::Duration;
 use bevy::prelude::*;
 use game_net::WriteMoveInput;
 use game_protocol::{Edit, MoveInput, PlaceAim};
-use game_server::edit::EditLimiter;
+use game_server::EditLimiter;
 use game_sim::{SimPos, Tick};
 use game_voxel::{BlockId, BlockPos, Face, SUB_BLOCK_UNITS, SubBlockPos};
 use lightyear::prelude::LinkConditionerConfig;

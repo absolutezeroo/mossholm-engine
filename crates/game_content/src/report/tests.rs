@@ -176,7 +176,7 @@ fn the_text_is_pinned() {
     let text = without_digests(&report);
     // The test's air keeps the default flags but `solid` (opaque, breakable, placeable).
     let expected = "\
-content report, format 16
+content report, format 17
 packs: mossholm 0.1.0
 ids: 4 / 65536
 block types: 3
@@ -258,10 +258,10 @@ fn the_ron_form_reads_back_and_another_format_is_refused() {
     assert!(
         old.unwrap_err()
             .to_string()
-            .starts_with("report format 1, this build reads format 16: write a new one with --out")
+            .starts_with("report format 1, this build reads format 17: write a new one with --out")
     );
     assert!(matches!(
-        ContentReport::from_ron("(format: 16)"),
+        ContentReport::from_ron("(format: 17)"),
         Err(ReportError::Parse(_))
     ));
     assert!(matches!(
@@ -412,7 +412,7 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
     assert!(text.contains(&format!("texture layers: {layers} / 256\n")));
     // Provenance and per-state lines (O01-b).
     assert!(text.starts_with(
-        "content report, format 16\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
+        "content report, format 17\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
     ));
     assert!(text.contains(
         "\nblock mossholm_survival:cobblestone_slab\n  defined in mossholm_survival/blocks/cobblestone_slab.ron\n"
@@ -777,4 +777,64 @@ fn a_branching_changed_is_a_note() {
         old: Some(3),
         new: Some(5),
     }));
+}
+
+/// Audit 2, COMPOSANTS-05: what the server alone reads is reported too. Each edit below was "no
+/// change since the old report" before, or was said to change shapes.
+#[test]
+fn a_component_only_the_server_reads_is_compared() {
+    let report = |components: &str| {
+        let block = format!(
+            r#"(color: (1, 1, 1), properties: {{ "lit": bool, "age": int(0, 2) }},
+                components: [{components}])"#
+        );
+        let mut files: Vec<(&str, &str)> = GAME_BLOCK_FILES.to_vec();
+        files.push(("probe.ron", &block));
+        ContentReport::of_packs(&shipped_with(&files).unwrap(), None)
+    };
+    let changed = |old: &str, new: &str| -> Vec<String> {
+        let (old, new) = (report(old), report(new));
+        let changes = compare_reports(&old, &new);
+        assert!(
+            changes.iter().all(|change| !change.is_risk()),
+            "{changes:?}"
+        );
+        changes.iter().map(ToString::to_string).collect()
+    };
+    let probe = "mossholm_survival:probe: component";
+    assert_eq!(changed("falls()", ""), [format!("{probe} falls removed")]);
+    assert_eq!(changed("", "falls()"), [format!("{probe} falls added")]);
+    assert_eq!(
+        changed(
+            r#"script(id: "mossholm_survival:a", params: { "every": 2 })"#,
+            "script( // Slower.\n id: \"mossholm_survival:a\", params: { \"every\": 3 }, )",
+        ),
+        [format!(
+            r#"{probe} script: script(id: "mossholm_survival:a", params: {{"every": 2}}) -> script(id: "mossholm_survival:a", params: {{"every": 3}})"#
+        )]
+    );
+    // Long texts are cut to what differs.
+    let timed = |minutes: u8| {
+        format!(
+            r#"timed(property: "age", stages: [min(4), min({minutes})], needs: [sky_open], on_complete: stops)"#
+        )
+    };
+    let said = changed(&timed(5), &timed(50));
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(
+        said[0].starts_with(&format!("{probe} timed: ...")) && said[0].contains("min(50)"),
+        "{said:?}"
+    );
+    // The answer to a press is no shape.
+    assert_eq!(
+        changed(
+            r#"interact(property: "lit", action: toggle, sneaking: either)"#,
+            r#"interact(property: "lit", action: toggle, sneaking: required)"#,
+        ),
+        [format!(
+            r#"{probe} interact: interact(property: "lit", action: toggle, sneaking: either) -> interact(property: "lit", action: toggle, sneaking: required)"#
+        )]
+    );
+    // Comments and layout say nothing.
+    assert!(changed("falls()", "\n    // Loose.\n    falls( ),\n").is_empty());
 }

@@ -1,7 +1,7 @@
 # Lightyear 0.31.0 load-test bots and server-side scaling limits (lightyear 0.31.0, bevy_replicon 0.45.9, Bevy 0.20)
 
 Method: read the exact crate sources in the local cargo registry
-(`C:/Users/Ctuto/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/<crate>-<version>/`), cross-checked
+(`~/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/<crate>-<version>/`), cross-checked
 against docs.rs source pages for the same versions, lightyear issue #1350, and the bevy_replicon
 repository benches. Source links below point at docs.rs `source` pages for the exact version; the
 line numbers are those of the local copy. Nothing was compiled or run.

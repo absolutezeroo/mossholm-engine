@@ -150,14 +150,6 @@ pub(super) fn section_key(section: &str) -> String {
     format!("mossholm.section.{section}")
 }
 
-fn on_or_off(on: bool, texts: &Texts) -> String {
-    texts.get(if on {
-        "mossholm.options.on"
-    } else {
-        "mossholm.options.off"
-    })
-}
-
 /// The value as the row writes it, without its unit.
 fn value_text(value: &FieldValue) -> String {
     match value {
@@ -327,7 +319,7 @@ fn explanation(meta: &FieldMeta, default: Option<&FieldValue>, texts: &Texts) ->
     };
     let default = default.map(|value| {
         let shown = match value {
-            FieldValue::Bool(on) => on_or_off(*on, texts),
+            FieldValue::Bool(on) => texts.on_or_off(*on),
             FieldValue::Text(name) => choice_label(meta, name, texts),
             value => formatted(value, &format),
         };
@@ -495,7 +487,7 @@ pub(super) fn spawn_row(
         } else if meta.kind == FieldKind::Switch {
             edits = Widget::Switch;
             widget = row
-                .spawn(switch(name.clone(), on_or_off(false, texts), theme))
+                .spawn(switch(name.clone(), texts.on_or_off(false), theme))
                 .id();
         } else if let Some(names) = choices_of(meta.kind, &value, screens, texts) {
             edits = Widget::Cycler;
@@ -583,7 +575,7 @@ fn follow_settings(
         }
         match (row.edits, &wanted.value) {
             (Widget::Switch, FieldValue::Bool(on)) => {
-                show_switch(&mut commands, row.widget, *on, on_or_off(*on, &texts));
+                show_switch(&mut commands, row.widget, *on, texts.on_or_off(*on));
             }
             (Widget::Slider { value: line }, value) => {
                 if let Some(at) = position(value) {

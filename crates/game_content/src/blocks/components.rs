@@ -51,6 +51,7 @@ mod rules;
 mod spreads;
 mod surface;
 mod timed;
+mod written;
 
 use std::collections::BTreeMap;
 
@@ -117,6 +118,7 @@ pub use timed::{
     TimedEnd, TimedRule, TimedSpan, TimedSpeed,
 };
 pub(super) use timed::{name_problems as timed_name_problems, tags_of as timed_tags_of};
+pub(super) use written::written;
 
 /// The property `mount` generates (`game_sim::placement_state` writes it, `shapes::orientation_of`
 /// turns by it).
@@ -904,6 +906,8 @@ pub struct Placed {
     pub component: Component,
     pub line: usize,
     pub col: usize,
+    /// What the file says, in one form (`written.rs`), for the content report.
+    pub text: String,
 }
 
 /// A permutation: its condition (property → the values it matches) and its components.

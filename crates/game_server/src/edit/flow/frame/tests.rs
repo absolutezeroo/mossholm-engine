@@ -41,7 +41,11 @@ fn at(x: i32, y: i32, z: i32) -> BlockPos {
 
 /// `loaded` with these reactions as lava's.
 fn with_reactions(mut loaded: LoadedPacks, reactions: &[FluidReaction]) -> LoadedPacks {
-    let lava = loaded.fluids.get_mut("mossholm_survival:lava").unwrap();
+    let lava = loaded
+        .rules
+        .fluids
+        .get_mut("mossholm_survival:lava")
+        .unwrap();
     lava.reactions = reactions.to_vec();
     loaded
 }
@@ -87,7 +91,11 @@ impl Game {
     }
 
     fn of(loaded: LoadedPacks, chunks: &[(i32, i32)]) -> Self {
-        let rules = FlowRules::new(&loaded.fluids, &loaded.floodable, &loaded.registry);
+        let rules = FlowRules::new(
+            &loaded.rules.fluids,
+            &loaded.rules.floodable,
+            &loaded.registry,
+        );
         let mut game = Self {
             world: VoxelWorld::default(),
             registry: loaded.registry,
