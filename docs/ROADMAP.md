@@ -415,7 +415,7 @@ made on it, and the quick findings go first. Only what has moved is listed here.
 | DIRECTION-10 | Nothing said under what terms a contribution comes | Done (2026-12-25): `CONTRIBUTING.md` |
 | DIRECTION-03 | The controls by eye were scattered | Done (2026-12-25): one list, `docs/OWNER_CHECKS.md`; its review is the owner's |
 | QUALITE-04 | References changed without the owner's eye | Done (2026-12-25): the rule is in `AGENTS.md`; the ones changed before wait in `docs/OWNER_CHECKS.md` |
-| QUALITE-09 | The main branches could be deleted or rewritten | Waits for the owner's sign-in to GitHub |
+| QUALITE-09 | The main branches could be deleted or rewritten | Done (2026-12-25): a GitHub ruleset forbids deleting or force-pushing `main` and `mossholm/foundation` |
 | PERFORMANCE-07 | Accepted debts without a date | Done (2026-12-25): dated |
 | PERFORMANCE-09 | The flight measured a fixed frame rate | Done (2026-12-25): its own settings, without a limit |
 | MODULARITE-03 | Domains that use each other both ways | Done (2026-12-25) for what comes: `cargo xtask deps-check` refuses a new pair. The known pairs stay: every cheap cut was looked at, none is simpler alone |
