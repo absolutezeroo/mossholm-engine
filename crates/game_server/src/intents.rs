@@ -123,13 +123,11 @@ pub(crate) fn read_intents(
                         limiter.dropped = limiter.dropped.saturating_add(1);
                     }
                 }
-                // Waits its turn among the edits, under the same per-frame cap: the break it
-                // times comes after it.
-                ClientIntent::Mine { .. } if requests >= max_requests => {
-                    limiter.dropped = limiter.dropped.saturating_add(1);
-                }
+                // Waits its turn among the edits: the break it times comes after it. Outside
+                // their per-frame cap: the last one is the one that counts and nothing answers
+                // it, so the client would mine for nothing and see its break refused. Constant
+                // work, and `HeldEdits` keeps one between two edits.
                 ClientIntent::Mine { tick, block, item } => {
-                    requests += 1;
                     let tick = game_sim::Tick(tick);
                     let request = HeldRequest::Mine { block, item };
                     if !held.push(HeldEdit { tick, request }) {

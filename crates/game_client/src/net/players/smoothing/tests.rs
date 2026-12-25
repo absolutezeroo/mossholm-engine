@@ -18,6 +18,7 @@ fn body(x: i32, vel: i32) -> Body {
         pos: SimPos(SubBlockPos::new(x, 0, 0)),
         vel: SimVel(SubBlockPos::new(vel, 0, 0)),
         movement: MoveState::default(),
+        held: None,
     }
 }
 
@@ -273,17 +274,24 @@ fn the_states_kept_are_bounded() {
     assert_eq!(player.heard.len(), MAX_HEARD);
 }
 
-/// The ground is left when the state that says so is reached, not on the way to it.
+/// The ground is left when the state that says so is reached, not on the way to it; a body lies
+/// down then too. Failed before: the posture drawn was the last one received, on a place in the
+/// past.
 #[test]
-fn the_movement_state_changes_at_its_own_tick() {
+fn the_movement_state_and_the_posture_change_at_their_own_tick() {
     let mut landed = body(100, 0);
     landed.movement.on_ground = true;
+    landed.held = Some(BodyState {
+        posture: game_sim::Posture::Swimming,
+        ..BodyState::default()
+    });
     let mut player = OtherPlayer::default();
     player.hear(10, body(0, 0));
     player.hear(11, landed);
     let half_way = player.draw(10.5, 0.5, 3.0, 1.5).unwrap();
     assert_eq!(half_way.pos.0.x, 50);
     assert!(!half_way.movement.on_ground);
+    assert_eq!(half_way.held, None);
     assert_eq!(player.draw(11.0, 0.5, 3.0, 1.5), Some(landed));
 }
 

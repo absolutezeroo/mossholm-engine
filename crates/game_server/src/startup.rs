@@ -770,9 +770,13 @@ mod tests {
             format!(r#"{ON_ENGINE}, (id: "{GAME}", version: "*"), (id: "wires", version: "*")"#);
         write_pack(&content, "lamps", &on_game, &[LAMP]);
         write_pack(&content, "wires", ON_ENGINE, &[("wire.ron", LAMP.1)]);
+        let items = content.join("lamps").join("items");
+        std::fs::create_dir(&items).unwrap();
+        std::fs::write(items.join("wick.ron"), "(stack: (max: 16))").unwrap();
 
         let (plain, worldgen) = load_content(&content, &game(GAME)).unwrap();
         assert!(plain.id_of("lamps:lamp").is_none());
+        assert!(worldgen.items.id_of("lamps:wick").is_none());
         let left: Vec<&str> = worldgen
             .packs
             .left_out
@@ -784,6 +788,9 @@ mod tests {
         let (with, worldgen) = load_content(&content, &choice(GAME, &["lamps"])).unwrap();
         assert!(with.id_of("lamps:lamp").is_some());
         assert!(with.id_of("wires:wire").is_some());
+        // Its items too: its own, and the one that places its block.
+        assert!(worldgen.items.id_of("lamps:wick").is_some());
+        assert!(worldgen.items.id_of("lamps:lamp").is_some());
         assert!(worldgen.packs.left_out.is_empty());
         assert!(worldgen.packs.absent.is_empty());
         let loaded = worldgen.packs.loaded.join(", ");

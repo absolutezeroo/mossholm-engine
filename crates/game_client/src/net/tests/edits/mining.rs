@@ -4,7 +4,7 @@
 use game_protocol::Edit;
 use game_server::EditLimits;
 use game_sim::{Items, VoxelWorld};
-use game_voxel::{BlockId, BlockRegistry};
+use game_voxel::{BlockId, BlockPos, BlockRegistry};
 
 use super::game::{Game, NEAR};
 
@@ -42,6 +42,24 @@ fn wait(game: &mut Game, ticks: u32) {
     for _ in 0..ticks {
         game.step();
     }
+}
+
+/// Whoever breaks a block and starts the next at once sends both in one frame. Failed before: past
+/// the edit requests a frame may hold, the start was dropped unsaid, and the block refused once
+/// mined for its whole time.
+#[test]
+fn a_start_is_heard_past_the_edit_requests_of_a_frame() {
+    let mut game = Game::with_rules(slow_stone(), |server| {
+        server.insert_resource(EditLimits {
+            max_requests_per_frame: 1,
+            ..EditLimits::default()
+        });
+    });
+    let beside = BlockPos::new(NEAR.x, NEAR.y, NEAR.z + 1);
+    game.mine(0, beside, None);
+    game.mine(0, NEAR, None);
+    wait(&mut game, 3 * TICKS);
+    assert!(broke(&mut game));
 }
 
 #[test]

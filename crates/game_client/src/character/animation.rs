@@ -1,7 +1,7 @@
 //! Drives every character's clips from its simulated motion (`SimVel`, `MoveState`, both
 //! replicated, so remote players animate like the local one), with one `AnimationGraph`
 //! shared by all characters (`many_foxes` pattern) and `AnimationTransitions` crossfades.
-//! Another player is drawn a little in the past: its clips, its heading and its fluid are those
+//! Another player is drawn a little in the past: its clips, heading, body and fluid are those
 //! of the state drawn (`net::players::smoothing`), not of the last one received.
 //! In a fluid (`game_sim::fluid_contact`, read from the fluids this client holds) a body off the
 //! ground swims, or treads when it goes nowhere.
@@ -323,17 +323,23 @@ pub(crate) fn animate(
     };
     let turn = 1.0 - (-settings.turn_rate * time.delta_secs()).exp();
     for (parent, mut transform, mut animator) in &mut models {
-        let Ok((&pos, &vel, &movement, body, other)) = characters.get(parent.parent()) else {
+        let Ok((&pos, &vel, &movement, held, other)) = characters.get(parent.parent()) else {
             continue;
         };
-        let simulated = Body { pos, vel, movement };
+        let simulated = Body {
+            pos,
+            vel,
+            movement,
+            held: held.copied(),
+        };
         let Body {
             pos,
             vel,
             movement: state,
+            held,
         } = other.and_then(OtherPlayer::drawn).unwrap_or(simulated);
-        let lying = body.is_some_and(|body| body.posture == Posture::Swimming);
-        let body = &bodies.of(body);
+        let lying = held.is_some_and(|held| held.posture == Posture::Swimming);
+        let body = &bodies.of(held.as_ref());
         // On the ground it walks, whatever it stands in: only a body off it asks.
         let fluid = (!state.on_ground && !state.flying())
             .then(|| {

@@ -7,9 +7,9 @@
 //! drawn: `delay_ms` behind the newest tick heard. Nothing is ever drawn past the last state
 //! received: when the link stalls, the players stop where they were last seen.
 //!
-//! Presentation only: `SimPos`, `SimVel` and `MoveState` stay what the server sent. The
+//! Presentation only: `SimPos`, `SimVel`, `MoveState` and `BodyState` stay what the server sent. The
 //! prediction of this client's edits reads them (a block is never placed in a body), and so do
-//! the collision boxes of the debug view. The model, its heading and its clips follow
+//! the collision boxes of the debug view. The model, its heading, its clips and its light follow
 //! [`OtherPlayer::drawn`].
 //!
 //! Why not lightyear 0.31.0's own interpolation (feature `interpolation`):
@@ -25,7 +25,7 @@
 use std::collections::VecDeque;
 
 use bevy::prelude::*;
-use game_sim::{MoveState, SimPos, SimVel, TICK_HZ};
+use game_sim::{BodyState, MoveState, SimPos, SimVel, TICK_HZ};
 use game_voxel::SubBlockPos;
 use lightyear::prelude::{ConfirmHistory, Predicted, ReplicationCheckpointMap};
 
@@ -108,6 +108,8 @@ pub struct Body {
     pub pos: SimPos,
     pub vel: SimVel,
     pub movement: MoveState,
+    /// Which body it has and how it holds it; `None` before the server said.
+    pub held: Option<BodyState>,
 }
 
 /// A state received, and the server tick it is of.
@@ -198,6 +200,7 @@ fn between(from: &Heard, to: &Heard, now: f64, delay: f64, jump_blocks: f32) -> 
         vel: SimVel(mix(from.body.vel.0, to.body.vel.0, t)),
         // Flags and counters have no in-between.
         movement: from.body.movement,
+        held: from.body.held,
     })
 }
 
@@ -233,6 +236,7 @@ pub(super) fn draw_other_players(
             &SimPos,
             &SimVel,
             &MoveState,
+            Option<&BodyState>,
             &ConfirmHistory,
             &mut OtherPlayer,
             &mut Transform,
@@ -241,10 +245,19 @@ pub(super) fn draw_other_players(
     >,
 ) {
     let mut newest = checkpoints.last_confirmed_tick().map(|tick| tick.0);
-    for (&pos, &vel, &movement, confirmed, mut player, _) in &mut players {
+    for (&pos, &vel, &movement, held, confirmed, mut player, _) in &mut players {
         // Only the last ticks are kept: that of a player long still is gone, and already heard.
         if let Some(tick) = checkpoints.get(confirmed.last_tick()) {
-            player.hear(tick.0, Body { pos, vel, movement });
+            let held = held.copied();
+            player.hear(
+                tick.0,
+                Body {
+                    pos,
+                    vel,
+                    movement,
+                    held,
+                },
+            );
             newest = newest.max(Some(tick.0));
         }
     }

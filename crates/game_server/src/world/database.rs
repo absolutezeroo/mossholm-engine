@@ -21,7 +21,9 @@ use std::sync::Arc;
 
 use bevy::ecs::message::MessageUpdateSystems;
 use bevy::prelude::*;
-use game_content::{BlockTableError, ContentHash, HowResolved, Resolution, WorldgenSettings};
+use game_content::{
+    BlockTableError, ContentHash, HowResolved, ItemRegistry, Resolution, WorldgenSettings,
+};
 use game_persistence::{
     ChunkLoads, DbClient, DbError, MetaKey, OpenError, PlayerLoads, Reply, WorldDb, WriterThread,
 };
@@ -85,7 +87,7 @@ pub struct LoadedWorld {
     /// What the content's blocks do on their own, on the world's ids: [`crate::insert_content_rules`].
     pub content_rules: Arc<crate::edit::ContentRules>,
     /// The content's item types (ADR 0023): sent to clients with the registry.
-    pub items: game_content::ItemRegistry,
+    pub items: ItemRegistry,
     /// The content's fluids by block type name, spreading as when the world was made:
     /// [`Self::generator`].
     pub fluids: std::collections::BTreeMap<String, game_content::FluidRule>,
@@ -284,17 +286,20 @@ pub fn open_world_database(
         Some(previous) if previous == hash_text => ContentChange::Same,
         Some(previous) => ContentChange::Changed { previous },
     };
+    // The blocks alone: what the generator writes follows no rule of the items.
+    let blocks_hash = game_content::content_hash(&blocks.registry, &ItemRegistry::default());
+    let blocks_hash = blocks_hash.to_string();
     let content_as_made = if content_change == ContentChange::First {
         // Before the other hash: stopped in between, the world is still a new one.
         client
-            .set_meta_blocking(MetaKey::CreationContentHash, hash_text.clone())
+            .set_meta_blocking(MetaKey::CreationContentHash, blocks_hash)
             .map_err(request)?;
         true
     } else {
         let made_with = client
             .meta_blocking(MetaKey::CreationContentHash)
             .map_err(request)?;
-        made_with.as_deref() == Some(hash_text.as_str())
+        made_with.as_deref() == Some(blocks_hash.as_str())
     };
     if content_change != ContentChange::Same {
         client
@@ -403,8 +408,8 @@ pub(crate) fn log_database(world: &LoadedWorld) {
         warn!(
             previous = %previous,
             current = %report.content_hash,
-            "the world's content changed since it was last opened (blocks added, removed or \
-             redefined)"
+            "the world's content changed since it was last opened (blocks or items added, \
+             removed or redefined)"
         );
     }
 }
