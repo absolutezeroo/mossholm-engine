@@ -15,7 +15,7 @@ use bevy::app::ScheduleRunnerPlugin;
 use bevy::log::{debug, error, info, warn};
 use bevy::prelude::{App, Bundle, Entity, MinimalPlugins, PluginGroup as _};
 
-use game_content::{ConsentToken, FormerIds, PackChoice, PackManifest};
+use game_content::{ConsentToken, EmoteSource, FormerIds, PackChoice, PackEmotes, PackManifest};
 use game_voxel::BlockRegistry;
 use game_worldgen::WorldGenerator;
 use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
@@ -23,6 +23,7 @@ use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
 use crate::cheats::CheatMark;
 use crate::commands::ServerRights;
 use crate::edit::ContentRules;
+use crate::emotes::EmoteRules;
 use crate::roles::{DefaultRoleFlight, FLY, Roles, builtin_roles};
 use crate::world::{
     LoadedWorld, PackWorldgen, SpawnAreaError, WorldPacks, WorldRules, log_database,
@@ -66,6 +67,7 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
         .insert_resource(config.far_limits())
         .insert_resource(config.interest_limits())
         .insert_resource(config.gaze_limits())
+        .insert_resource(config.emote_limits())
         .insert_resource(config.world_limits())
         .insert_resource(config.join_limits())
         .insert_resource(config.inventory_limits())
@@ -256,6 +258,7 @@ pub fn load_content(
     let left_out = game_content::packs_left_out(&manifests, &chosen.game, &chosen.load);
     let (game, wanted) = (chosen.game, chosen.load);
     let mut files = Vec::with_capacity(wanted.len());
+    let mut emote_files = Vec::with_capacity(wanted.len());
     for (id, shown, text) in texts {
         if !wanted.contains(&id) {
             continue;
@@ -284,6 +287,8 @@ pub fn load_content(
             body_files,
             screen_files,
         ));
+        // Read here alone (ADR 0074): the rest of the content does not know them.
+        emote_files.push((id, optional("emotes")?));
     }
     let sources: Vec<game_content::PackSource<'_, String>> = files
         .iter()
@@ -318,6 +323,7 @@ pub fn load_content(
             .collect();
         anyhow::bail!("loading the content packs:{list}");
     }
+    let emotes = load_emotes(content_dir, &emote_files, &loaded)?;
     let path = content_dir.join(&game).join("worldgen.ron");
     let text = read(&path)?;
     let settings = game_content::load_worldgen(&text, &loaded.registry)
@@ -382,6 +388,7 @@ pub fn load_content(
         rules: loaded.rules,
         items: loaded.items,
         bodies: loaded.bodies,
+        emotes,
         screens: PackScreens {
             defs: loaded.screens,
             inventory: inventory_screen,
@@ -390,6 +397,30 @@ pub fn load_content(
         merged,
     };
     Ok((loaded.registry, worldgen))
+}
+
+/// The emotes of `loaded`, from each pack's `emotes/` files, by its id.
+fn load_emotes(
+    content_dir: &Path,
+    files: &[(String, Vec<(String, String)>)],
+    loaded: &game_content::LoadedPacks,
+) -> anyhow::Result<PackEmotes> {
+    let packs: Vec<_> = files
+        .iter()
+        .filter_map(|(id, files)| {
+            let dir = content_dir.join(id).display().to_string();
+            Some((dir, loaded.manifest(id)?, files))
+        })
+        .collect();
+    let sources: Vec<_> = packs
+        .iter()
+        .map(|(dir, manifest, files)| EmoteSource {
+            dir,
+            manifest,
+            files,
+        })
+        .collect();
+    game_content::load_emotes(&sources).context("loading the packs' emotes")
 }
 
 /// The player character `game` names in its `pack.ron` (`player_character`, the blocky format
@@ -553,6 +584,12 @@ fn content_changed(report: &crate::world::DatabaseReport) -> bool {
 /// where they meet neither knew the other.
 fn fluid_may_flow(report: &crate::world::DatabaseReport) -> bool {
     !report.fluid_as_made || report.land_version != report.made_by
+}
+
+/// The emotes players may play (ADR 0074), which only the server knows the rules of. Call it after
+/// [`add_server_plugins`].
+pub fn insert_emotes(app: &mut App, emotes: PackEmotes) {
+    app.insert_resource(EmoteRules(emotes));
 }
 
 /// The content's rules on the world's ids, which only the server reads: what each chunk that arrives

@@ -137,6 +137,10 @@
     // the players who see it; nothing is sent while it looks at the same place.
     // Range: 1 to 30.
     gaze_update_ticks: 3,
+    // Server ticks (30 per second) before a player may start another emote: each one is
+    // sent to the players who see it.
+    // Range: 1 to 600.
+    emote_cooldown_ticks: 15,
     // Movement input messages read per client and server frame (excess dropped).
     // Range: 1 to 16 (code ceiling).
     max_input_messages_per_frame: 16,

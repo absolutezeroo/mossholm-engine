@@ -1,13 +1,15 @@
 //! What the other players see of one besides its movement (ADR 0074): where it looks
-//! ([`PlayerGaze`]), what it holds ([`PlayerHand`]) and what it does ([`PlayerAction`]). Set by the server only, from the inputs
-//! and the intents it accepted; replicated, not predicted, and read by no rule.
+//! ([`PlayerGaze`]), what it holds ([`PlayerHand`]), what it does ([`PlayerAction`]) and the emote it
+//! plays ([`PlayerEmote`]). Set by the server only, from the inputs and the intents it accepted;
+//! replicated, not predicted, and read by no rule.
 //!
-//! An action is a state, never an event: which one, since when, and a count of the blocks gone. A
+//! An action is a state, never an event: which one, since when, and a count of the blocks gone; so
+//! is an emote. A
 //! client that missed updates, or sees the player only from now on, has it right at the next one.
 
 use bevy::prelude::*;
-use game_protocol::{ItemTypeId, MoveInput};
-use game_sim::{TICK_HZ, Tick};
+use game_protocol::{EmoteName, ItemTypeId, MoveInput};
+use game_sim::{MoveState, TICK_HZ, Tick};
 
 use serde::{Deserialize, Serialize};
 
@@ -54,6 +56,43 @@ pub struct PlayerHand {
     pub item: Option<ItemTypeId>,
 }
 
+/// The emote a player plays, for itself and the others to draw.
+///
+/// Wire format: postcard, field order is part of the protocol.
+#[derive(Component, Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub struct PlayerEmote {
+    pub played: Option<EmotePlayed>,
+}
+
+/// Wire format: postcard, field order is part of the protocol.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct EmotePlayed {
+    pub emote: EmoteName,
+    /// The server's tick it started at: another one is another start.
+    pub since: u32,
+    /// Ends when its player moves ([`Self::ends_in`]): its own client shows that at once.
+    pub still: bool,
+}
+
+impl EmotePlayed {
+    /// Whether the movement `state` ends it.
+    pub fn ends_in(&self, state: &MoveState) -> bool {
+        self.still && asks_to_move(state)
+    }
+}
+
+/// Whether its player asked a body in `state` to go somewhere, or to crouch, or it is off the ground.
+/// What carries a body that stands still does not make it move.
+pub fn asks_to_move(state: &MoveState) -> bool {
+    const ASKED: u8 = MoveInput::FORWARD
+        | MoveInput::BACK
+        | MoveInput::LEFT
+        | MoveInput::RIGHT
+        | MoveInput::JUMP
+        | MoveInput::SNEAK;
+    !state.on_ground || state.prev_buttons & ASKED != 0
+}
+
 /// What a player is busy with. Wire format: variants are added **at the end** only.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub enum Act {
@@ -73,6 +112,17 @@ impl Act {
     /// message may hold it, no more. A client that never says it stopped is seen to stop then,
     /// by whoever draws it: nothing has to watch it.
     pub const MINING_KEPT_TICKS: u32 = TICK_HZ;
+
+    /// Whether it still shows at `tick` ([`Self::MINING_KEPT_TICKS`]).
+    pub fn shows_at(self, tick: Tick) -> bool {
+        match self {
+            Self::Nothing => false,
+            Self::Mining { since, needed } => {
+                let most = u32::from(needed).saturating_add(Self::MINING_KEPT_TICKS);
+                tick.0.saturating_sub(since) <= most
+            }
+        }
+    }
 
     /// Mining since `now` what takes `needed` ticks; nothing when it takes none.
     pub fn mining(now: Tick, needed: u32) -> Self {
@@ -115,6 +165,43 @@ mod tests {
                 }
             );
         }
+    }
+
+    #[test]
+    fn a_mining_shows_a_while_past_its_time() {
+        let mining = Act::mining(Tick(100), 20);
+        for (tick, shows) in [(90, true), (100, true), (150, true), (151, false)] {
+            assert_eq!(mining.shows_at(Tick(tick)), shows, "{tick}");
+        }
+        assert!(!Act::Nothing.shows_at(Tick(0)));
+        let last = Act::mining(Tick(u32::MAX), u32::MAX);
+        assert!(last.shows_at(Tick(u32::MAX)));
+    }
+
+    #[test]
+    fn a_body_moves_when_asked_to_or_off_the_ground() {
+        let state = |on_ground, prev_buttons| MoveState {
+            on_ground,
+            prev_buttons,
+            ..MoveState::default()
+        };
+        // Sprinting or ready to fly, it goes nowhere yet.
+        let nowhere = MoveInput::SPRINT | MoveInput::FLY;
+        assert!(!asks_to_move(&state(true, nowhere)));
+        assert!(asks_to_move(&state(false, nowhere)));
+        for button in 0..8 {
+            let button = 1 << button;
+            assert_eq!(asks_to_move(&state(true, button)), nowhere & button == 0);
+        }
+        let played = |still| EmotePlayed {
+            emote: EmoteName::new("a:b").unwrap(),
+            since: 0,
+            still,
+        };
+        let walks = state(true, MoveInput::FORWARD);
+        assert!(played(true).ends_in(&walks));
+        assert!(!played(false).ends_in(&walks));
+        assert!(!played(true).ends_in(&state(true, 0)));
     }
 
     #[test]

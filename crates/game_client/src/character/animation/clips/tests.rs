@@ -168,7 +168,7 @@ fn the_bone_between_turns_by_half() {
 }
 
 /// The clips of the player the game ships.
-pub(in crate::character) fn shipped_clips() -> Clips {
+pub(crate) fn shipped_clips() -> Clips {
     shipped_with(&shipped_animations()).0.unwrap()
 }
 

@@ -34,7 +34,10 @@ use game_sim::{Blocks, Items};
 
 use crate::content::{PlayerCharacter, PlayerCharacters};
 
+#[cfg(test)]
+pub(crate) use animation::shipped_clips;
 pub(crate) use animation::{AnimationSettings, animate};
+pub(crate) use assets::CharacterKit;
 pub use spawn::Character;
 
 /// Adds the player characters, built from the definition of the world's game: the first until a

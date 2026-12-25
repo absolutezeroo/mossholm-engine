@@ -62,6 +62,7 @@ impl IntentKind {
             | ClientIntent::TileAck { .. }
             | ClientIntent::Slot(_)
             | ClientIntent::Hold { .. }
+            | ClientIntent::Emote { .. }
             | ClientIntent::OpenInventory
             | ClientIntent::ScreenAction { .. }
             | ClientIntent::CloseScreen { .. } => None,

@@ -1,0 +1,2 @@
+// Hello, from afar and even on the way (ADR 0074). What it looks like: `assets/animations/player.ron`.
+(lasts_ms: 2000, while_moving: true)

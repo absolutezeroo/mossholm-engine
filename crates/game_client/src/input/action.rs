@@ -18,6 +18,8 @@ pub const NEXT_BLOCK: &str = "mossholm.next_block";
 pub const PREVIOUS_BLOCK: &str = "mossholm.previous_block";
 pub const VIEW: &str = "mossholm.view";
 pub const CONSOLE: &str = "mossholm.console";
+/// Shows the emotes while it is held.
+pub const EMOTES: &str = "mossholm.emotes";
 pub const INVENTORY: &str = "mossholm.inventory";
 /// The first nine places of the block bar.
 pub const SLOTS: [&str; 9] = [
@@ -100,5 +102,6 @@ pub const ACTIONS: &[ActionMeta] = &[
     action(SLOTS[8], &[Trigger::Key(KeyCode::Digit9)]),
     action(VIEW, &[Trigger::Key(KeyCode::F5)]),
     action(CONSOLE, &[Trigger::Key(KeyCode::KeyT)]),
+    action(EMOTES, &[Trigger::Key(KeyCode::KeyB)]),
     action(INVENTORY, &[Trigger::Key(KeyCode::KeyI)]),
 ];

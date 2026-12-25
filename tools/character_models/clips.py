@@ -96,6 +96,60 @@ HOLD = keyed([(0.0, {"arm_r": {"rotation": (2, 0, 4)}, "forearm_r": {"rotation":
               (1.0, {"arm_r": {"rotation": (2, 0, 4)}, "forearm_r": {"rotation": (14, 0, 0)}})])
 
 
+# ---- Emotes (ADR 0074): over whatever the body does, on the bones they key alone.
+def rots(root=None, **bones):
+    frame = {bone: {"rotation": turn} for bone, turn in bones.items()}
+    if root:
+        frame["root"] = {"position": root}
+    return frame
+
+
+# The arm goes up beside the head (raised sideways: a head is wide), the forearm waves from the elbow,
+# the head leans away: the legs may walk.
+WAVE_UP = dict(arm_r=(0, 0, 118), head=(2, -6, 5))
+WAVE = keyed([
+    (0.0, rots(forearm_r=(0, 0, 18), **WAVE_UP)),
+    (0.25, rots(forearm_r=(0, 0, 66), **WAVE_UP)),
+    (0.5, rots(forearm_r=(0, 0, 18), **WAVE_UP)),
+])
+
+# Gathers low, leaps to the tips of its feet with both arms up, pumps them twice, settles.
+CHEER_LOW = rots((0, -1.0, 0), body=(-14, 0, 0), head=(8, 0, 0), arm_r=(-30, 0, 14), arm_l=(-30, 0, -14),
+                 forearm_r=(40, 0, 0), forearm_l=(40, 0, 0), leg_r=(38, 0, 0), leg_l=(38, 0, 0),
+                 shin_r=(-66, 0, 0), shin_l=(-66, 0, 0))
+CHEER_UP = rots((0, 1.4, 0), body=(4, 0, 0), head=(10, 0, 0), arm_r=(0, 0, 146), arm_l=(0, 0, -146),
+                forearm_r=(0, 0, 4), forearm_l=(0, 0, -4), leg_r=(-4, 0, 3), leg_l=(-4, 0, -3),
+                shin_r=(-8, 0, 0), shin_l=(-8, 0, 0))
+CHEER_PUMP = rots((0, 0, 0), body=(0, 0, 0), head=(8, 0, 0), arm_r=(0, 0, 98), arm_l=(0, 0, -98),
+                  forearm_r=(0, 0, 78), forearm_l=(0, 0, -78), leg_r=(10, 0, 3), leg_l=(10, 0, -3),
+                  shin_r=(-18, 0, 0), shin_l=(-18, 0, 0))
+CHEER = keyed([(0.0, rots(arm_r=(0, 0, 4), arm_l=(0, 0, -4), forearm_r=(10, 0, 0), forearm_l=(10, 0, 0))),
+               (0.22, CHEER_LOW), (0.42, CHEER_UP), (0.72, CHEER_PUMP), (0.92, CHEER_UP),
+               (1.2, CHEER_PUMP), (1.4, CHEER_UP), (1.8, CHEER_UP)])
+
+# On the ground, the legs out in front and a little apart, leaning back on the hands. The hips are
+# 11 units up and a thigh 4 thick: 9 down, it rests.
+def sit(p):
+    s = math.sin(p)
+    return rots((0, -8.8, 2), body=(12 + 1.2 * s, 0, 0), head=(-8 - 1.5 * s, 0, 0),
+                arm_r=(-42, 0, 14), arm_l=(-42, 0, -14), forearm_r=(4, 0, 0), forearm_l=(4, 0, 0),
+                leg_r=(98, 0, 9), leg_l=(110, 0, -9), shin_r=(-10, 0, 0), shin_l=(-38, 0, 0))
+
+
+# Two beats a cycle: the knees give on each, the hips go from side to side, the fists swing across the
+# chest in turn, and the head follows.
+def dance(p):
+    side, beat = math.sin(p), 0.5 - 0.5 * math.cos(2 * p)
+    bend = 10 + 14 * beat
+    return {"root": {"position": (1.4 * side, -0.1 - 0.5 * beat, 0), "rotation": (0, 14 * side, 0)},
+            "body": {"rotation": (-4 - 4 * beat, 10 * side, -6 * side)},
+            "head": {"rotation": (4 + 5 * beat, -8 * side, 6 * side)},
+            "arm_r": {"rotation": (32 + 28 * side, 0, 26)}, "arm_l": {"rotation": (32 - 28 * side, 0, -26)},
+            "forearm_r": {"rotation": (84, 0, 0)}, "forearm_l": {"rotation": (84, 0, 0)},
+            "leg_r": {"rotation": (bend, 0, 4 + 4 * side)}, "leg_l": {"rotation": (bend, 0, -4 + 4 * side)},
+            "shin_r": {"rotation": (-1.9 * bend, 0, 0)}, "shin_l": {"rotation": (-1.9 * bend, 0, 0)}}
+
+
 def pose(**over):
     """Idle base pose with attitude (head down and turned, asymmetric arms, toes out), plus overrides."""
     base = {"head": (3, -4, 0), "body": (0, 0, 1), "arm_r": (0, 0, 4), "arm_l": (2, 0, -6),
@@ -161,7 +215,7 @@ def climb(p):
             "shin_r": {"rotation": (-46 + 34 * s, 0, 0)}, "shin_l": {"rotation": (-46 - 34 * s, 0, 0)}}
 
 
-SMOOTH_CLIPS = {"idle", "sneak_idle", "jump_start", "jump_loop", "land", "break", "place"}  # few keys: catmullrom curves
+SMOOTH_CLIPS = {"idle", "sneak_idle", "jump_start", "jump_loop", "land", "break", "place", "wave", "cheer"}  # few keys: catmullrom curves
 # The gaits go one stride forward a cycle (`gait.py`): the game moves them on by the distance
 # travelled, with the strides `blocky.py` writes in `assets/animations/player.ron`.
 SWING_CONTACT = 0.24
@@ -176,8 +230,12 @@ ANIMS = [("idle", 2.5, "loop", IDLE), ("walk", WALK_LENGTH, "loop", WALK), ("run
          ("jump_loop", 0.6, "loop", JUMP_LOOP), ("land", 0.35, "once", LAND), ("break", 0.45, "loop", BREAK),
          ("swim", 1.2, "loop", sampled(1.2, swim)), ("tread", 1.6, "loop", sampled(1.6, tread)),
          ("fly", 2.4, "loop", sampled(2.4, fly, 0.1)), ("climb", 0.6, "loop", sampled(0.6, climb)),
-         ("place", 0.3, "loop", PLACE), ("hold", 1.0, "loop", HOLD)]
-MASKED_CLIPS = {"break", "place", "hold"}  # layered over another clip on the bones they key only
+         ("place", 0.3, "loop", PLACE), ("hold", 1.0, "loop", HOLD),
+         ("wave", 0.5, "loop", WAVE), ("cheer", 1.8, "once", CHEER),
+         ("sit", 3.0, "loop", sampled(3.0, sit, 0.1)), ("dance", 1.2, "loop", sampled(1.2, dance))]
+# By clip, how it is played: `once`, and how long it takes to come in.
+EMOTES = {"cheer": ", fade_ms: 100, once: true", "dance": ", fade_ms: 250", "sit": ", fade_ms: 350", "wave": ""}
+MASKED_CLIPS = {"break", "place", "hold", *EMOTES}  # layered over another clip on the bones they key only
 
 
 def complete(anims):
