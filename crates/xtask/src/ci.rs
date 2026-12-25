@@ -37,7 +37,8 @@ pub(super) fn ci() -> Result<()> {
         cargo(&["test", "--workspace", "--locked"])?;
     }
     // Dev-only features are not built by the workspace runs above (features are opt-in):
-    // the agent debug channel (ADR 0027).
+    // the agent debug channel (ADR 0027), and the development client's network play (`dev`), which
+    // nothing else compiled (audit 2, QUALITE-06).
     cargo(&[
         "clippy",
         "-p",
@@ -45,13 +46,14 @@ pub(super) fn ci() -> Result<()> {
         "-p",
         "game",
         "--features",
-        "game_client/debug_remote,game/debug_remote",
+        "game_client/debug_remote,game/debug_remote,game_client/dev,game/dev",
         "--all-targets",
         "--locked",
         "--",
         "-D",
         "warnings",
     ])?;
+    // Every test of the client: those of the channel are not all in `debug`.
     if has_cargo_subcommand("nextest") {
         cargo(&[
             "nextest",
@@ -61,7 +63,6 @@ pub(super) fn ci() -> Result<()> {
             "--features",
             "debug_remote",
             "--locked",
-            "debug::",
         ])?;
     } else {
         cargo(&[
@@ -71,7 +72,6 @@ pub(super) fn ci() -> Result<()> {
             "--features",
             "debug_remote",
             "--locked",
-            "debug::",
         ])?;
     }
     // The load test build (ADR 0030, step LT-3): its player ceiling and the configuration
@@ -138,6 +138,10 @@ pub(super) fn ci() -> Result<()> {
     }
     // Nothing in a delivered game without a licence that allows it (audit 2, QUALITE-02).
     dist::run(&["--check".to_owned()])?;
+    println!(
+        "xtask: not run here: `cargo xtask long-tests` (after a change of a decoder, of the saves or \
+         of lightyear), and its groups `gpu` (the drawing) and `lan`"
+    );
     if !compared {
         return Err(format!(
             "local CI incomplete: the wire format was not compared with {base}, which git does \
