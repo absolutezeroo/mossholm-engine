@@ -109,6 +109,7 @@ struct ModelStack {
     at: ItemSlot,
     name: &'static str,
     quantity: NonZeroU16,
+    wear: u16,
 }
 
 /// The workload: what the database holds after each tick, and each tick's batch.
@@ -244,6 +245,7 @@ impl Workload {
                     name: stack.name.to_owned(),
                     quantity: stack.quantity,
                     slot: stack.at.slot,
+                    wear: stack.wear,
                 })
                 .collect();
             held.sort_by_key(|stack| stack.slot);
@@ -253,12 +255,18 @@ impl Workload {
 
     /// One operation applied to the model, `None` when the draw has no valid one.
     fn next_item_op(&mut self) -> Option<ItemOp> {
-        let kind = self.item_rng.below(7);
+        let kind = self.item_rng.below(8);
         if kind == 0 || self.items.is_empty() {
             let at = self.free_slot()?;
             let name = ITEM_NAMES[self.item_rng.below(ITEM_NAMES.len() as u64) as usize];
             let quantity = count(1 + self.item_rng.below(NEW_STACK));
-            let item = self.new_item(ModelStack { at, name, quantity });
+            let wear = 0;
+            let item = self.new_item(ModelStack {
+                at,
+                name,
+                quantity,
+                wear,
+            });
             let stack = Stack { item, at, quantity };
             let name = name.to_owned();
             return Some(ItemOp::Create { stack, name });
@@ -282,12 +290,13 @@ impl Workload {
                 }
                 let to = self.free_slot()?;
                 let moved = count(1 + self.item_rng.below(u64::from(held - 1)));
-                let name = self.items.get(&from.item)?.name;
+                let &ModelStack { name, wear, .. } = self.items.get(&from.item)?;
                 self.take(from.item, moved);
                 let into = self.new_item(ModelStack {
                     at: to,
                     name,
                     quantity: moved,
+                    wear,
                 });
                 Some(ItemOp::Split {
                     from,
@@ -320,6 +329,16 @@ impl Workload {
                 self.items.get_mut(&from.item)?.at = other.at;
                 self.items.get_mut(&other.item)?.at = from.at;
                 Some(ItemOp::Swap { a: from, b: other })
+            }
+            // Only a stack of one wears.
+            6 => {
+                if held != 1 {
+                    return None;
+                }
+                let stack = self.items.get_mut(&from.item)?;
+                let wear = stack.wear;
+                stack.wear = wear.checked_add(1)?;
+                Some(ItemOp::Wear { from, wear })
             }
             _ => {
                 let added = count(1 + self.item_rng.below(NEW_STACK));

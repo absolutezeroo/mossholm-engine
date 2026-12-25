@@ -161,9 +161,10 @@ pub(super) async fn load_player_with(
     .fetch_all(&mut *tx)
     .await?;
     // Bounded the same way; a name is fetched only once its length is one a type can have.
-    let stacks: Vec<(i64, Option<String>, i64, i64)> = sqlx::query_as(
+    let stacks: Vec<(i64, Option<String>, i64, i64, i64)> = sqlx::query_as(
         "SELECT item_id, \
-         CASE WHEN length(CAST(type_name AS BLOB)) <= ?3 THEN type_name END, quantity, slot \
+         CASE WHEN length(CAST(type_name AS BLOB)) <= ?3 THEN type_name END, quantity, slot, \
+         wear \
          FROM item WHERE owner_kind = 0 AND owner_id = ?1 ORDER BY slot LIMIT ?2",
     )
     .bind(player)

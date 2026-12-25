@@ -459,6 +459,17 @@ fn a_players_stacks_come_with_it_in_slot_order() {
         items: vec![
             create(first, 9, 3, "ns:late"),
             create(second, 2, 1, "ns:early"),
+            ItemOp::Wear {
+                from: Stack {
+                    item: second,
+                    at: ItemSlot {
+                        owner: ItemOwner::Player(id(1)),
+                        slot: 2,
+                    },
+                    quantity: NonZeroU16::MIN,
+                },
+                wear: 0,
+            },
         ],
         ..Default::default()
     };
@@ -468,11 +479,15 @@ fn a_players_stacks_come_with_it_in_slot_order() {
         name: name.to_owned(),
         quantity: NonZeroU16::new(quantity).unwrap(),
         slot,
+        wear: 0,
     };
     assert_eq!(
         found(load(&player_loads, IdentityKey::dev_client(7))).items,
         [
-            stored(second, 2, 1, "ns:early"),
+            StoredStack {
+                wear: 1,
+                ..stored(second, 2, 1, "ns:early")
+            },
             stored(first, 9, 3, "ns:late")
         ]
     );

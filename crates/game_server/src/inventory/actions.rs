@@ -294,6 +294,7 @@ pub(super) fn apply(inventory: &mut Inventory, op: &ItemOp) {
                 item: stack.item,
                 name: name.clone(),
                 quantity: stack.quantity,
+                wear: 0,
             };
             inventory.stacks.insert(stack.at.slot, held);
         }
@@ -309,10 +310,10 @@ pub(super) fn apply(inventory: &mut Inventory, op: &ItemOp) {
             into,
             to,
         } => {
-            let Some(name) = inventory
+            let Some((name, wear)) = inventory
                 .stacks
                 .get(&from.at.slot)
-                .map(|held| held.name.clone())
+                .map(|held| (held.name.clone(), held.wear))
             else {
                 return;
             };
@@ -321,6 +322,7 @@ pub(super) fn apply(inventory: &mut Inventory, op: &ItemOp) {
                 item: into,
                 name,
                 quantity: count,
+                wear,
             };
             inventory.stacks.insert(to.slot, held);
         }
@@ -338,6 +340,11 @@ pub(super) fn apply(inventory: &mut Inventory, op: &ItemOp) {
                 .extend(second.map(|held| (a.at.slot, held)));
         }
         ItemOp::Add { into, count } => grow(inventory, into.at.slot, count),
+        ItemOp::Wear { from, wear } => {
+            if let Some(held) = inventory.stacks.get_mut(&from.at.slot) {
+                held.wear = wear.saturating_add(1);
+            }
+        }
     }
 }
 

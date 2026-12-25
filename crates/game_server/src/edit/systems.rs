@@ -175,15 +175,21 @@ pub(crate) fn apply_edit_requests(
                 }
                 HeldRequest::Mine { block, item } => {
                     // What it says it holds, until there is an inventory to read it from.
-                    let tool = item
+                    let held = item
                         .zip(items.as_deref())
-                        .and_then(|(item, items)| items.get(item)?.tool.clone());
-                    limiter.start_mining(&world, editor, block, tool, *tick);
+                        .and_then(|(item, items)| Some((item, items.get(item)?.tool.clone()?)));
+                    limiter.start_mining(&world, editor, block, held, *tick);
                     show(limiter.act(&blocks), false);
                     continue;
                 }
             };
             let bodies = bodies.get_or_insert_with(|| editors.bodies());
+            let breaks = matches!(edit, Edit::Break { .. } | Edit::BreakPart { .. });
+            // Before the break: granted, it ends the mining that says what worked.
+            let at_work = world
+                .cell(edit.targeted())
+                .filter(|_| breaks)
+                .and_then(|cell| limiter.tool_at_work(&blocks, edit.targeted(), cell));
             let mut ctx = EditContext {
                 world: &mut world,
                 registry: &blocks,
@@ -206,8 +212,14 @@ pub(crate) fn apply_edit_requests(
             };
             let applied = frame.request(&mut ctx, &mut messages, from, seq, edit);
             // Granted or not, a break is the end of a mining: refused, its client starts again.
-            if matches!(edit, Edit::Break { .. } | Edit::BreakPart { .. }) {
+            if breaks {
                 show(Act::Nothing, applied.is_some());
+                // The tool that did the work is worn by it, once its blocks are journaled.
+                if applied.is_some()
+                    && let Some((player, kind)) = player.zip(at_work)
+                {
+                    frame.used_tool(player, kind);
+                }
             }
             // A break may bring a structure down with it (ADR 0045).
             if let (Some(applied), Some(rules)) = (applied, collapse_rules.as_deref_mut()) {

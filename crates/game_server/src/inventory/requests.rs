@@ -214,6 +214,7 @@ mod tests {
             name: "mossholm_survival:amethyst_block".to_owned(),
             quantity: NonZeroU16::new(10).unwrap(),
             slot: 0,
+            wear: 0,
         }]);
         let player = app.world_mut().spawn((session, inventory)).id();
         (app, player)

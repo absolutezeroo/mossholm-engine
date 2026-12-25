@@ -61,14 +61,16 @@ pub struct StoredStack {
     pub name: String,
     pub quantity: NonZeroU16,
     pub slot: u16,
+    /// Uses taken from a tool that wears, 0 for the rest.
+    pub wear: u16,
 }
 
 impl StoredStack {
     /// A stack read from `table`'s `item_id`, `type_name` (`None` once longer than
-    /// [`MAX_ITEM_NAME_LEN`]), `quantity` and `slot`.
+    /// [`MAX_ITEM_NAME_LEN`]), `quantity`, `slot` and `wear`.
     pub(crate) fn from_db(
         table: &'static str,
-        (item, name, quantity, slot): (i64, Option<String>, i64, i64),
+        (item, name, quantity, slot, wear): (i64, Option<String>, i64, i64, i64),
     ) -> Result<Self, DbError> {
         let item = item_id_from_db(table, item)?;
         let corrupt = |what: &str| DbError::corrupt(table, format!("item {}: {what}", item.get()));
@@ -80,11 +82,13 @@ impl StoredStack {
             .and_then(NonZeroU16::new)
             .ok_or_else(|| corrupt("not a quantity"))?;
         let slot = u16::try_from(slot).map_err(|_| corrupt("not a slot"))?;
+        let wear = u16::try_from(wear).map_err(|_| corrupt("not a wear"))?;
         Ok(Self {
             item,
             name,
             quantity,
             slot,
+            wear,
         })
     }
 }

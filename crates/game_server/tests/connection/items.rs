@@ -3,12 +3,18 @@
 
 use std::collections::BTreeMap;
 
+use game_net::IntentChannel;
 use game_persistence::{DbSettings, WorldDb};
-use game_protocol::{CommandOutcome, Container, ReplyText, UiToClient};
+use game_protocol::{ClientIntent, CommandOutcome, Container, ReplyText, UiToClient};
 use game_server::{ChunkSaves, Inventory};
+use game_sim::{Items, Tick};
+use game_voxel::{BlockId, BlockPos};
+use lightyear::prelude::MessageSender;
 
 use crate::commands::{command_replies, send_command};
-use crate::support::{Net, NetOptions, Received, TempDir, leave, session_player};
+use crate::support::{
+    Net, NetOptions, Received, TempDir, leave, send_break, server_block, session_player,
+};
 
 /// Every stack of the one player online, as `(slot, type, quantity)`, and their ids.
 fn stacks(net: &mut Net) -> (Vec<(u16, String, u16)>, Vec<u64>) {
@@ -151,4 +157,58 @@ fn a_player_keeps_what_it_was_given_across_restarts() {
         let server = held_by_server(net);
         net.step_until(|net| told(net) == server);
     });
+}
+
+/// The uses taken from each stack of the one player online, as the server holds it.
+fn worn(net: &mut Net) -> Vec<u16> {
+    let world = net.server.world_mut();
+    let mut inventories = world.query::<&Inventory>();
+    let inventory = inventories.single(world).expect("one player");
+    inventory.iter().map(|(_, stack)| stack.wear).collect()
+}
+
+/// The wear the client was last told of the stack in `slot`.
+fn told_wear(net: &Net, slot: u16) -> Option<u16> {
+    let received = &net.client.world().resource::<Received>().ui;
+    received
+        .iter()
+        .rev()
+        .find_map(|message| {
+            let UiToClient::Slots { changes, .. } = message else {
+                return None;
+            };
+            let change = changes
+                .as_slice()
+                .iter()
+                .find(|change| change.slot == slot)?;
+            Some(change.stack.map(|stack| stack.wear))
+        })
+        .flatten()
+}
+
+/// Through the edit, the item system, the tick's transaction and the client: the tool a block
+/// was mined with loses a use, and still has lost it after a restart.
+#[test]
+fn a_mined_block_wears_the_tool_it_was_mined_with() {
+    const PICK: &str = "mossholm_survival:wooden_pickaxe";
+    let temp = TempDir::new("tool-wear");
+    let path = temp.path().join("world.sqlite");
+    run(&path, &mut |net| {
+        assert_eq!(command(net, 1, "give wooden_pickaxe 1"), given(PICK, "1"));
+        let item = net.server.world().resource::<Items>().id_of(PICK);
+        let (_, feet) = net.server_players()[0];
+        let below = feet.0.block();
+        let block = BlockPos::new(below.x, below.y - 1, below.z);
+        let tick = net.client.world().resource::<Tick>().0;
+        net.client
+            .world_mut()
+            .get_mut::<MessageSender<ClientIntent>>(net.client_entity)
+            .unwrap()
+            .send::<IntentChannel>(ClientIntent::Mine { tick, block, item });
+        send_break(net, 0, block);
+        net.step_until(|net| server_block(net, block) == Some(BlockId::AIR));
+        net.step_until(|net| told_wear(net, 0) == Some(1));
+        assert_eq!(worn(net), [1]);
+    });
+    run(&path, &mut |net| assert_eq!(worn(net), [1]));
 }

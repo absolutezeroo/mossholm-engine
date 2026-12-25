@@ -64,6 +64,8 @@ pub struct HeldStack {
     /// Its type's name, what is saved: a type the content no longer has stays as it is.
     pub name: String,
     pub quantity: NonZeroU16,
+    /// Uses taken from a tool that wears, 0 for the rest.
+    pub wear: u16,
 }
 
 /// What a player holds, by slot: on its entity, loaded with it.
@@ -86,6 +88,7 @@ impl Inventory {
                     item: stored.item,
                     name: stored.name,
                     quantity: stored.quantity,
+                    wear: stored.wear,
                 };
                 (stored.slot, stack)
             })
@@ -126,6 +129,16 @@ pub(crate) fn plugin(app: &mut App) {
             requests::apply_ui_requests
                 .in_set(ServerSet::Intents)
                 .after(crate::edit::send_edit_results)
+                .run_if(crate::shutdown::running),
+        )
+        .add_systems(
+            Update,
+            // After the frame's blocks are journaled, and before the frame is sent and
+            // emptied.
+            system::wear_tools
+                .in_set(ServerSet::Intents)
+                .after(crate::edit::settle_edits)
+                .before(crate::edit::send_edit_results)
                 .run_if(crate::shutdown::running),
         );
     app.add_systems(

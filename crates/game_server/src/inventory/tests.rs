@@ -17,6 +17,7 @@ use crate::session::SessionPlayer;
 use crate::world::ChunkSaves;
 
 const PICK: &str = "mossholm_survival:wooden_pickaxe";
+const AXE: &str = "mossholm_survival:wooden_axe";
 const BLOCK: &str = "mossholm_survival:amethyst_block";
 const OTHER: &str = "mossholm_survival:amber_lamp";
 
@@ -95,6 +96,53 @@ fn a_give_tops_the_stacks_up_then_fills_free_slots() {
     );
 }
 
+fn wear(app: &mut App, player: Entity, name: &str, selected: u16) {
+    let kind = app.world().resource::<Items>().id_of(name).unwrap();
+    app.world_mut()
+        .run_system_once(move |mut system: ItemSystem<'_, '_>| system.wear(player, kind, selected))
+        .unwrap();
+}
+
+/// `(slot, uses taken)` in slot order.
+fn worn(app: &App, player: Entity) -> Vec<(u16, u16)> {
+    app.world()
+        .get::<Inventory>(player)
+        .unwrap()
+        .iter()
+        .map(|(slot, stack)| (slot, stack.wear))
+        .collect()
+}
+
+#[test]
+fn a_tool_loses_a_use_at_a_time_and_goes_at_its_last() {
+    let (mut app, player) = app(3);
+    let uses = ITEMS
+        .id_of(AXE)
+        .and_then(|kind| ITEMS.get(kind)?.durability);
+    let uses = uses.expect("a tool that wears");
+    assert_eq!(give(&mut app, player, AXE, 2), Ok(2));
+    // The stack in the selected slot, else the first of the type.
+    wear(&mut app, player, AXE, 1);
+    wear(&mut app, player, AXE, 2);
+    assert_eq!(worn(&app, player), [(0, 1), (1, 1)]);
+    for _ in 1..uses - 1 {
+        wear(&mut app, player, AXE, 0);
+    }
+    assert_eq!(worn(&app, player), [(0, uses - 1), (1, 1)]);
+    wear(&mut app, player, AXE, 0);
+    assert_eq!(worn(&app, player), [(1, 1)]);
+    assert!(matches!(
+        recorded(&app).last(),
+        Some(ItemOp::Destroy { .. })
+    ));
+    // A tool the player has none of, and an item that does not wear: nothing.
+    let before = recorded(&app).len();
+    wear(&mut app, player, PICK, 0);
+    assert_eq!(give(&mut app, player, BLOCK, 1), Ok(1));
+    wear(&mut app, player, BLOCK, 0);
+    assert_eq!(recorded(&app).len(), before + 1, "the give alone");
+}
+
 #[test]
 fn a_type_the_content_no_longer_has_is_kept_and_never_added_to() {
     let (mut app, player) = app(3);
@@ -103,6 +151,7 @@ fn a_type_the_content_no_longer_has_is_kept_and_never_added_to() {
         name: "ns:gone".to_owned(),
         quantity: std::num::NonZeroU16::new(4).unwrap(),
         slot: 0,
+        wear: 0,
     };
     app.world_mut()
         .entity_mut(player)

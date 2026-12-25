@@ -37,6 +37,7 @@ fn inventory(stacks: &[(u16, &str, u16)]) -> Inventory {
                 name: name.to_owned(),
                 quantity: count(quantity),
                 slot,
+                wear: 0,
             })
             .collect(),
     )
@@ -368,7 +369,10 @@ fn replay(rows: &mut BTreeMap<u16, (ItemId, String, u16)>, op: &ItemOp) {
             rows.insert(b.at.slot, first);
             rows.insert(a.at.slot, second);
         }
-        ItemOp::Create { .. } | ItemOp::Destroy { .. } | ItemOp::Add { .. } => {
+        ItemOp::Create { .. }
+        | ItemOp::Destroy { .. }
+        | ItemOp::Add { .. }
+        | ItemOp::Wear { .. } => {
             panic!("no slot action makes or destroys items: {op:?}")
         }
     }

@@ -9,7 +9,8 @@ use game_voxel::is_valid_name;
 
 use super::{ItemOwner, ItemSlot, MAX_ITEM_NAME_LEN, Stack};
 
-/// One change to the stacks. Only `Create`, `Add` and `Destroy` change how many items there are.
+/// One change to the stacks. Only `Create`, `Add` and `Destroy` change how many items there are,
+/// only `Wear` how worn one is.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum ItemOp {
     /// A stack that did not exist: granted by a command, or made by a block or a recipe.
@@ -35,6 +36,9 @@ pub enum ItemOp {
     Swap { a: Stack, b: Stack },
     /// `count` new items join `into`, a stack of their type: no free slot is needed.
     Add { into: Stack, count: NonZeroU16 },
+    /// The tool `from`, one item that had taken `wear` uses, takes one more. Its last use is a
+    /// `Destroy`, not this.
+    Wear { from: Stack, wear: u16 },
 }
 
 impl ItemOp {
@@ -47,6 +51,7 @@ impl ItemOp {
             Self::Merge { from, into, .. } => [from.at.owner, into.at.owner],
             Self::Swap { a, b } => [a.at.owner, b.at.owner],
             Self::Add { into, .. } => [into.at.owner; 2],
+            Self::Wear { from, .. } => [from.at.owner; 2],
         }
     }
 
@@ -60,6 +65,7 @@ impl ItemOp {
             Self::Merge { .. } => 4,
             Self::Swap { .. } => 5,
             Self::Add { .. } => 6,
+            Self::Wear { .. } => 7,
         }
     }
 
@@ -91,6 +97,8 @@ impl ItemOp {
                 .checked_add(count.get())
                 .is_none()
                 .then_some("items added past what a stack can count"),
+            Self::Wear { from, wear } => (from.quantity.get() != 1 || *wear == u16::MAX)
+                .then_some("a worn stack that is not one item, or past what can be counted"),
         }
     }
 }

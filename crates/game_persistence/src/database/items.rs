@@ -109,6 +109,10 @@ async fn apply(
             record(tx, event(a.item, 0, a.quantity.get(), b.at, false)).await?;
             record(tx, event(b.item, 0, b.quantity.get(), a.at, false)).await
         }
+        ItemOp::Wear { from, wear } => {
+            use_once(tx, from, wear).await?;
+            record(tx, event(from.item, 0, from.quantity.get(), from.at, false)).await
+        }
     }
 }
 
@@ -183,8 +187,8 @@ async fn split_off(
     let (from_kind, from_owner) = from.at.owner.columns();
     let (to_kind, to_owner) = to.owner.columns();
     let done = sqlx::query(
-        "INSERT INTO item (item_id, type_name, quantity, owner_kind, owner_id, slot) \
-         SELECT ?1, type_name, ?2, ?3, ?4, ?5 FROM item \
+        "INSERT INTO item (item_id, type_name, quantity, owner_kind, owner_id, slot, wear) \
+         SELECT ?1, type_name, ?2, ?3, ?4, ?5, wear FROM item \
          WHERE item_id = ?6 AND owner_kind = ?7 AND owner_id = ?8 AND slot = ?9 \
          AND quantity = ?10 \
          AND ?1 < (SELECT next FROM id_blocks WHERE name = 'item') \
@@ -275,6 +279,28 @@ async fn grow(
     .await?;
     one(&done, into.item)?;
     Ok(held)
+}
+
+/// One use more of the tool `from`, found with `wear` uses.
+async fn use_once(
+    tx: &mut Transaction<'static, Sqlite>,
+    from: Stack,
+    wear: u16,
+) -> Result<(), DbError> {
+    let (owner_kind, owner_id) = from.at.owner.columns();
+    let done = sqlx::query(
+        "UPDATE item SET wear = wear + 1 WHERE item_id = ?1 AND owner_kind = ?2 \
+         AND owner_id = ?3 AND slot = ?4 AND quantity = ?5 AND wear = ?6",
+    )
+    .bind(id(from.item)?)
+    .bind(owner_kind)
+    .bind(owner_id)
+    .bind(i64::from(from.at.slot))
+    .bind(i64::from(from.quantity.get()))
+    .bind(i64::from(wear))
+    .execute(&mut **tx)
+    .await?;
+    one(&done, from.item)
 }
 
 /// Two stacks exchange their places: `a` waits aside while `b` takes its slot, since a slot
