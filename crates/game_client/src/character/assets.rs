@@ -1,16 +1,16 @@
 //! Loads the player's body model through the asset server (its root is the content dir, see
 //! `main.rs`), then, once it is loaded, builds what each spawn reuses: the body scene, the
-//! shared animation graph, and the one material every player is drawn with
+//! tables of its clips, and the one material every player is drawn with
 //! (`super::skin_material`: the glTF's `StandardMaterial` extended with the skin layers, the
 //! ramps and the looks buffer, ADR 0043).
 
 use bevy::asset::LoadState;
-use bevy::gltf::{Gltf, GltfMaterial};
+use bevy::gltf::{Gltf, GltfMaterial, GltfNode};
 use bevy::prelude::*;
 use bevy::render::storage::ShaderBuffer;
 
 use super::PlayerSkins;
-use super::animation::{Anim, AnimNodes};
+use super::animation::Clips;
 use super::looks::{LookTable, buffer_bytes};
 use super::skin::SkinData;
 use super::skin_material::{
@@ -29,9 +29,8 @@ struct Loading {
 #[derive(Resource)]
 pub(crate) struct CharacterKit {
     pub scene: Handle<WorldAsset>,
-    pub graph: Handle<AnimationGraph>,
     /// `None` when a clip is missing from the model: characters then keep their rest pose.
-    pub anims: Option<AnimNodes>,
+    pub clips: Option<Clips>,
     /// The material of every player's meshes.
     pub material: Handle<SkinMaterial>,
 }
@@ -81,7 +80,7 @@ fn finish_loading(
     skins: Res<'_, PlayerSkins>,
     gltfs: Res<'_, Assets<Gltf>>,
     sources: Res<'_, Assets<StandardMaterial>>,
-    mut graphs: ResMut<'_, Assets<AnimationGraph>>,
+    (nodes, animations): (Res<'_, Assets<GltfNode>>, Res<'_, Assets<AnimationClip>>),
     mut gpu: SkinAssets<'_, '_>,
 ) {
     if let LoadState::Failed(err) = server.load_state(&loading.body) {
@@ -103,32 +102,12 @@ fn finish_loading(
         return;
     };
 
-    let mut clips: Vec<_> = body.named_animations.keys().collect();
-    clips.sort();
-    info!("Character body `{shape}` loaded, clips {clips:?}");
-    let mut graph = AnimationGraph::new();
-    let nodes = Anim::ALL.map(|anim| {
-        let clip = body.named_animations.get(anim.clip())?;
-        Some(graph.add_clip(clip.clone(), 1.0, graph.root))
-    });
-    let anims = match nodes {
-        [
-            Some(a),
-            Some(b),
-            Some(c),
-            Some(d),
-            Some(e),
-            Some(f),
-            Some(g),
-            Some(h),
-        ] => Some(AnimNodes([a, b, c, d, e, f, g, h])),
-        _ => {
-            let missing: Vec<_> = Anim::ALL
-                .iter()
-                .zip(nodes)
-                .filter(|(_, node)| node.is_none())
-                .map(|(anim, _)| anim.clip())
-                .collect();
+    let mut names: Vec<_> = body.named_animations.keys().collect();
+    names.sort();
+    info!("Character body `{shape}` loaded, clips {names:?}");
+    let clips = match Clips::read(body, &nodes, &animations, &def.bones) {
+        Ok(clips) => Some(clips),
+        Err(missing) => {
             error!("body shape `{shape}`: missing clips {missing:?}, characters are not animated");
             None
         }
@@ -157,8 +136,7 @@ fn finish_loading(
     let material = gpu.material(base, data, row);
     commands.insert_resource(CharacterKit {
         scene,
-        graph: graphs.add(graph),
-        anims,
+        clips,
         material,
     });
 }

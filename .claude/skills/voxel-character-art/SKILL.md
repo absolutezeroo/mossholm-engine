@@ -18,6 +18,7 @@ description: Use when adding or changing a hairstyle, outfit, face, colour palet
 | Generator (source of truth) | `tools/character_models/blocky.py` (boxes, layout, painters, `player.ron`, `.bbmodel`, `.glb`, review sheets) |
 | Animation clips | `tools/character_models/clips.py` (degrees per bone, ported from the voxel humanoid) |
 | glb writer | `tools/character_models/gltf.py` (no Blockbench needed) |
+| Walk, run and sneak cycles, solved from the feet | `tools/character_models/gait.py` |
 | Software renderer for reviews | `tools/character_models/render.py` |
 | Character file (generated) | `content/mossholm_survival/characters/player.ron` |
 | Skin layers (generated) | `content/mossholm_survival/skins/slim/<category>/<name>.png` |
@@ -38,10 +39,10 @@ description: Use when adding or changing a hairstyle, outfit, face, colour palet
 ## Rules
 
 **Boxes and layout**
-- Inner boxes: `face` (the head box, named apart from its bone), `torso`, `upper_arm_*`, `lower_arm_*`, `thigh_*`, `calf_*`. Each has an overlay box (`*_overlay`) inflated by 0.22 to 0.5 texel for volume (hair, collars, skirts, boot cuffs); an overlay texel that no layer covers is cut out.
+- Inner boxes: `face` (the head box, named apart from its bone), `torso`, `upper_arm_*`, `lower_arm_*`, `thigh_*`, `calf_*`. Each has an overlay box (`*_overlay`) inflated by 0.25 to 0.5 texel for volume (hair, collars, skirts, boot cuffs); an overlay texel that no layer covers is cut out.
 - **Box names never equal bone names** (a glb node name is used once: `face` not `head`, `calf` not `shin`).
 - The layout is **fixed**: every box unfolds as top and bottom above east, north, west and south, packed in a deterministic order into 128 x 64. Changing a box's size moves the layout and **every layer is regenerated**; a pack's own layers would break, so treat it as a format change.
-- Lower arms and calves overlap their parent by one texel (elbow and knee cores), inset by 0.02 so faces never coincide. Their top faces show when the joint bends: paint them with the garment (trousers on the calf's top, skin on a bare forearm).
+- Lower arms and calves have one row of texels in common with the box above; the joint is in the middle of it, and the generator paints it as the upper box's last row (`encode`). In the `.glb` each limb is one mesh that bends (`arm_limb_*`, `leg_limb_*`), held by its two bones and `<below>_mid`, which the game turns by half: never a box or a cube added in a joint (the owner refused it, 2026-12-25).
 
 **Texels and colour**
 - A layer texel is RGBA8: R the shade, G the channel code (the player channels in `CHANNELS` order, then the fixed ramps in name order), B 0, A 255 (covered) or 0. Shade 0.5 lands on the ramp's base colour (index 4 of 8).
@@ -64,14 +65,15 @@ description: Use when adding or changing a hairstyle, outfit, face, colour palet
 **Rig and animation**
 - Bones: `root`, `body`, `head`, `arm_*`, `forearm_*`, `leg_*`, `shin_*` (clips), `hair_tail` (for a client spring, not written yet), anchors `head_slot`, `back_slot`, `item_r`, `item_l`. Never rename one: clips and the client address them by name.
 - Pivots at the joint centres (`BONES` in `blocky.py`); the rest pose is at zero.
-- Clips (`clips.py`): `idle`, `walk`, `run`, `jump_start`, `jump_loop`, `land`, `break`, `swim`, `tread`. A rotation (x, y, z) in degrees becomes `qz * qy * qx`; a position is in texels added to the rest translation; the glb is in blocks. Signs: +X swings a hanging limb forward (-Z), -X leans `body` forward, +Z lifts `arm_r` outward. Clips with few keys are resampled with Catmull-Rom at 24 frames per second, sampled ones stay linear.
-- Clips play in place (no X/Z on `root`, but `swim`'s constant offset: it lies down from a pivot at the feet); every full-body clip keys what any other does (`complete`); a looping clip ends on its first key; `break` touches only `arm_r` and `forearm_r` (contact at 0.24 s); idle is a pose with attitude that breathes at irregular times, never a sine.
+- Clips (`clips.py`): `idle`, `walk`, `run`, `sneak`, `sneak_idle`, `jump_start`, `jump_loop`, `land`, `break`, `swim`, `tread`, `fly`, `climb`. A rotation (x, y, z) in degrees becomes `qz * qy * qx`; a position is in texels added to the rest translation; the glb is in blocks. Signs: +X swings a hanging limb forward (-Z), -X leans `body` forward, +Z lifts `arm_r` outward. Clips with few keys are resampled with Catmull-Rom at 24 frames per second, sampled ones stay linear.
+- Gaits (`gait.py`, run it to see each stride, hip and knee): never keyed by hand. A foot on the ground goes back at the ground's speed, the leg is solved from it, and `check` refuses a cycle that slides, sinks or jumps. A changed stride changes its constant in `character/animation.rs`.
+- Clips play in place (no X/Z on `root`, but `swim`'s constant offset: it lies down from a pivot at the feet); every full-body clip keys what any other does (`complete`); a looping clip ends on its first key; `break` is an action laid over the others (ADR 0074): it takes `arm_r` and `forearm_r` over, and its `body` and `head` are turned from where the clip below holds them (contact at 0.24 s, `SWING_CONTACT` in the client); idle is a pose with attitude that breathes at irregular times, never a sine.
 
 ## Review checklist
 
 **Automatic** (generator asserts, `game_content` tests)
 - [ ] `player.ron` loads; every layer validates (layout size, alpha 0 or 255, blue 0, channel codes in range).
-- [ ] The glb: unique node names, each box under its bone, the nine clips, looping clips closed, NEAREST sampler, 12 triangles per box.
+- [ ] The glb: unique node names, each box under its bone, every clip of `clips.py`, looping clips closed, NEAREST sampler, 12 triangles per box.
 
 **Visual** (`looks.png`, pose sheet, then the game)
 - [ ] Every look: front, 3/4 and back read; skin, hair, top, bottom and boots distinct in greyscale.
@@ -84,7 +86,7 @@ description: Use when adding or changing a hairstyle, outfit, face, colour palet
 | Symptom | Cause | Rule |
 |---|---|---|
 | Stained cloth ("chocolate chips") | Per-texel noise quantized on an 8-step ramp | No random noise; shade in bands |
-| Skin square at the knee when it bends | The calf's top face left to the base layer | Paint a core's top with the garment |
+| Refused: a cube in the elbow or knee, "ça ressort trop", "pas propre" | A box as thick as the limb, turned by half | A limb bends in one piece, its halves sharing an edge |
 | glb with two nodes `head` | A box named like its bone | Boxes named apart from bones (`face`, `calf`) |
 | Rejected: boxes and tubes "partout, pas naturel" | Chamfered tubes, a box torso, stiff pose (faceted prototype) | The owner chose blocky M1 knowingly afterwards: keep it blocky and clean |
 | Rejected: eyes too big / realistic face "horrible" | V1 anime 3 x 3 eyes; V3, V4 small eyes and a modelled nose | Face V2 |

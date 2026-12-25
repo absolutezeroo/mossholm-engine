@@ -1,14 +1,15 @@
 //! Player characters (ADR 0043): the body shape's glb is spawned once per player through
-//! `WorldAssetRoot`, its meshes drawn by the one skin material every player shares, and one
-//! shared `AnimationGraph` drives every character from its simulated motion.
+//! `WorldAssetRoot`, its meshes drawn by the one skin material every player shares, and its bones
+//! posed by our own layers of clips from its simulated motion (ADR 0074).
 //!
 //! - `assets`: loads the default body shape's glb (asset root = the content dir), then builds
-//!   the shared graph and the skin material once it is loaded.
+//!   the tables of its clips and the skin material once it is loaded.
 //! - `spawn`: gives each [`Character`] its model and switches its meshes to the skin material.
 //! - `skin`: the data the shader reads (layer array, ramp table, look rows), proven equal to
 //!   `game_content`'s reference compositing.
 //! - `skin_material`: that material and `skin.wesl`.
-//! - `animation`: picks the clip from `SimVel`/`MoveState`, faces the movement direction.
+//! - `animation`: picks the clip from `SimVel`/`MoveState`, faces the movement direction, lays
+//!   the arm that mines over it.
 //! - `material`: the lit material of held items and equipment, shared per source material.
 //! - `light`: each character's meshes tagged with the terrain light at its eyes (ADR 0042);
 //!   the tag's high 16 bits name its look's row (`looks`).

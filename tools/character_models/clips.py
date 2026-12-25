@@ -8,6 +8,8 @@ Blockbench export wrote (checked on its body.glb). Signs: +X on a hanging limb s
 """
 import math
 
+import gait
+
 def sampled(length, fn, step=0.05):
     n = round(length / step)
     tracks = {}
@@ -28,28 +30,6 @@ def keyed(frames):
 
 
 pos = lambda v: max(0.0, v)
-
-
-def walk(p):
-    s, c = math.sin(p), math.cos(p)
-    return {"root": {"position": (0, -0.5 * s * s, 0)}, "body": {"rotation": (-2, 5 * s, 2 * s)},
-            "head": {"rotation": (2, -5 * s, -1.5 * s)},
-            "leg_r": {"rotation": (38 * s, 0, 0)}, "leg_l": {"rotation": (-38 * s, 0, 0)},
-            "shin_r": {"rotation": (-40 * pos(c), 0, 0)}, "shin_l": {"rotation": (-40 * pos(-c), 0, 0)},
-            # a forward-swinging arm also comes in across the body (z), the torso rolls over the
-            # stance leg and the head counter-rolls (workshop study: walk cycles)
-            "arm_r": {"rotation": (-30 * s, 0, 3 + 6 * s)}, "arm_l": {"rotation": (30 * s, 0, -3 + 6 * s)},
-            "forearm_r": {"rotation": (12 + 18 * pos(-s), 0, 0)}, "forearm_l": {"rotation": (12 + 18 * pos(s), 0, 0)}}
-
-
-def run(p):
-    s, c = math.sin(p), math.cos(p)
-    return {"root": {"position": (0, 0.8 - 1.6 * s * s, 0)}, "body": {"rotation": (-14, 8 * s, 0)},
-            "head": {"rotation": (12, -8 * s, 0)},
-            "leg_r": {"rotation": (52 * s, 0, 0)}, "leg_l": {"rotation": (-52 * s, 0, 0)},
-            "shin_r": {"rotation": (-15 - 75 * pos(c), 0, 0)}, "shin_l": {"rotation": (-15 - 75 * pos(-c), 0, 0)},
-            "arm_r": {"rotation": (-55 * s, 0, 6)}, "arm_l": {"rotation": (55 * s, 0, -6)},
-            "forearm_r": {"rotation": (80, 0, 0)}, "forearm_l": {"rotation": (80, 0, 0)}}
 
 
 def idle(p):
@@ -88,13 +68,18 @@ SETTLE = {"root": {"position": (0, 0.4, 0)}, "body": {"rotation": (3, 0, 0)},
           "shin_r": {"rotation": (-3, 0, 0)}, "shin_l": {"rotation": (-3, 0, 0)},
           "arm_r": {"rotation": (5, 0, 4)}, "arm_l": {"rotation": (5, 0, -4)}}
 LAND = keyed([(0.0, airborne(0)), (0.08, CROUCH), (0.2, SETTLE), (0.35, {})])
-# Right arm only: layered over locomotion with a bone mask. Fast wind-up, a held beat at the top,
-# a snappy strike (contact at 0.24 s = the server's break tick) and a slower recovery.
+# Layered over whatever the body does: the arm is taken over, the trunk (`body`, `head`) turned from
+# where the clip below holds it. The chest winds up and strikes with the arm, the head looks on.
+# Fast wind-up, a held beat at the top, a snappy strike and a slower recovery. The game fits the pace
+# so that the contact, at 0.24 s (`SWING_CONTACT` in `character/animation.rs`), is the block's break.
 BREAK = keyed([
     (0.0, {"arm_r": {"rotation": (40, 0, 0)}, "forearm_r": {"rotation": (20, 0, 0)}}),
-    (0.08, {"arm_r": {"rotation": (150, 8, 0)}, "forearm_r": {"rotation": (35, 0, 0)}}),
-    (0.16, {"arm_r": {"rotation": (155, 8, 0)}, "forearm_r": {"rotation": (38, 0, 0)}}),
-    (0.24, {"arm_r": {"rotation": (25, -12, 0)}, "forearm_r": {"rotation": (0, 0, 0)}}),
+    (0.08, {"arm_r": {"rotation": (150, 8, 0)}, "forearm_r": {"rotation": (35, 0, 0)},
+            "body": {"rotation": (3, -10, 0)}, "head": {"rotation": (-2, 9, 0)}}),
+    (0.16, {"arm_r": {"rotation": (155, 8, 0)}, "forearm_r": {"rotation": (38, 0, 0)},
+            "body": {"rotation": (3.5, -11, 0)}, "head": {"rotation": (-2.5, 10, 0)}}),
+    (0.24, {"arm_r": {"rotation": (25, -12, 0)}, "forearm_r": {"rotation": (0, 0, 0)},
+            "body": {"rotation": (-6, 10, 0)}, "head": {"rotation": (4, -9, 0)}}),
     (0.45, {"arm_r": {"rotation": (40, 0, 0)}, "forearm_r": {"rotation": (20, 0, 0)}}),
 ])
 
@@ -142,17 +127,46 @@ def tread(p):
             "shin_r": {"rotation": (-48 - 26 * c, 0, 0)}, "shin_l": {"rotation": (-48 + 26 * c, 0, 0)}}
 
 
-SMOOTH_CLIPS = {"idle", "jump_start", "jump_loop", "land", "break"}  # few keys: catmullrom curves
-ANIMS = [("idle", 2.5, "loop", IDLE), ("walk", 0.45, "loop", sampled(0.45, walk)),
-         ("run", 0.45, "loop", sampled(0.45, run)), ("jump_start", 0.2, "once", JUMP_START),
+def fly(p):
+    """Hovering upright: the legs trail, one a little behind the other, the arms hold the balance."""
+    s = math.sin(p)
+    return {"root": {"position": (0, 0.6 * s, 0)}, "body": {"rotation": (-7, 0, 0)}, "head": {"rotation": (6, 0, 0)},
+            "arm_r": {"rotation": (-10, 0, 20 + 4 * s)}, "arm_l": {"rotation": (-10, 0, -20 - 4 * s)},
+            "forearm_r": {"rotation": (18, 0, 0)}, "forearm_l": {"rotation": (18, 0, 0)},
+            "leg_r": {"rotation": (4 + 3 * s, 0, 2)}, "leg_l": {"rotation": (-12 - 3 * s, 0, -2)},
+            "shin_r": {"rotation": (-26 - 4 * s, 0, 0)}, "shin_l": {"rotation": (-16 + 4 * s, 0, 0)}}
+
+
+def climb(p):
+    """Up a wall in front: a hand reaches over the head as the foot of the other side steps up. The
+    game moves it on by the height climbed, back when going down (`CLIMB_STRIDE`)."""
+    s = math.sin(p)
+    return {"root": {"position": (0, 0.3 * math.sin(2 * p), 0)}, "body": {"rotation": (-3, -5 * s, 0)},
+            "head": {"rotation": (10, 5 * s, 0)},
+            "arm_r": {"rotation": (128 + 30 * s, 0, 4)}, "arm_l": {"rotation": (128 - 30 * s, 0, -4)},
+            "forearm_r": {"rotation": (34 - 22 * s, 0, 0)}, "forearm_l": {"rotation": (34 + 22 * s, 0, 0)},
+            "leg_r": {"rotation": (34 - 26 * s, 0, 2)}, "leg_l": {"rotation": (34 + 26 * s, 0, -2)},
+            "shin_r": {"rotation": (-46 + 34 * s, 0, 0)}, "shin_l": {"rotation": (-46 - 34 * s, 0, 0)}}
+
+
+SMOOTH_CLIPS = {"idle", "sneak_idle", "jump_start", "jump_loop", "land", "break"}  # few keys: catmullrom curves
+# The gaits go one stride forward a cycle (`gait.py`): the game moves them on by the distance
+# travelled, with the strides of `character/animation.rs` (`WALK_STRIDE`...).
+WALK_LENGTH, WALK = gait.cycle("walk")
+RUN_LENGTH, RUN = gait.cycle("run")
+SNEAK_LENGTH, SNEAK = gait.cycle("sneak")
+ANIMS = [("idle", 2.5, "loop", IDLE), ("walk", WALK_LENGTH, "loop", WALK), ("run", RUN_LENGTH, "loop", RUN),
+         ("sneak", SNEAK_LENGTH, "loop", SNEAK), ("sneak_idle", 2.5, "loop", keyed(gait.crouched())),
+         ("jump_start", 0.2, "once", JUMP_START),
          ("jump_loop", 0.6, "loop", JUMP_LOOP), ("land", 0.35, "once", LAND), ("break", 0.45, "loop", BREAK),
-         ("swim", 1.2, "loop", sampled(1.2, swim)), ("tread", 1.6, "loop", sampled(1.6, tread))]
-MASKED_CLIPS = {"break"}  # layered over another clip, on the bones it keys only
+         ("swim", 1.2, "loop", sampled(1.2, swim)), ("tread", 1.6, "loop", sampled(1.6, tread)),
+         ("fly", 2.4, "loop", sampled(2.4, fly, 0.1)), ("climb", 0.6, "loop", sampled(0.6, climb))]
+MASKED_CLIPS = {"break"}  # an action, layered over another clip on the bones it keys only
 
 
 def complete(anims):
-    """Every full-body clip keys what any other does, at rest where it said nothing: the game leaves
-    a bone no playing clip keys where the last one put it (a walker would keep swimming flat)."""
+    """Every full-body clip keys what any other does, at rest where it said nothing: a bone it does
+    not key shows how the clip it fades over holds it (a walker would keep swimming flat)."""
     full = [tracks for name, _, _, tracks in anims if name not in MASKED_CLIPS]
     keyed_channels = {(bone, chan) for tracks in full for bone, chans in tracks.items() for chan in chans}
     for name, length, _, tracks in anims:

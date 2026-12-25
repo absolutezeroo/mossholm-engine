@@ -248,17 +248,17 @@ section! {
         idle_max_speed: f32 = 0.0..=5.0,
         /// Downward speed (blocks/s) past which a character that left the ground falls.
         fall_min_speed: f32 = 0.0..=50.0,
-        /// Slowest walk and run playback, as a multiplier of the clip's speed.
+        /// Slowest playback of the swim, as a multiplier of the clip's speed.
         playback_min: f32 = 0.1..=1.0,
-        /// Fastest walk and run playback, as a multiplier of the clip's speed.
+        /// Fastest playback of the swim, as a multiplier of the clip's speed.
         playback_max: f32 = 1.0..=4.0,
         /// Speed (blocks/s) above which the model turns towards its movement.
         face_min_speed: f32 = 0.0..=5.0,
         /// How fast the model turns towards its movement, per second.
         turn_rate: f32 = 0.1..=100.0,
-        /// Crossfade into a walk, run, idle or fall clip, in ms.
+        /// Crossfade into a walk, run, idle or fall clip, and out of an arm's swing, in ms.
         fade_ms: u64 = 0..=2000,
-        /// Crossfade into the jump start and landing clips, in ms.
+        /// Crossfade into the jump start and landing clips, and into an arm's swing, in ms.
         jump_fade_ms: u64 = 0..=2000,
     }
 }

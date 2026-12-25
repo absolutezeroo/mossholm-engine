@@ -1,0 +1,190 @@
+use super::super::clips::BonePose;
+use super::super::clips::tests::{apart, shipped_clips};
+use super::*;
+use bevy::math::{Isometry3d, Vec3};
+
+const FADE: Duration = Duration::from_millis(200);
+
+fn pose(fades: &Fades, clips: &Clips) -> Vec<BonePose> {
+    let mut pose = Pose::default();
+    pose.rest(&clips.skeleton);
+    fades.lay(clips, &mut pose);
+    pose.bones().to_vec()
+}
+
+/// The widest turn of a bone between two poses, in degrees.
+fn widest(a: &[BonePose], b: &[BonePose]) -> f32 {
+    assert_eq!(a.len(), b.len());
+    assert!(!a.is_empty());
+    a.iter()
+        .zip(b)
+        .map(|(a, b)| apart(a.rotation, b.rotation))
+        .fold(0.0, f32::max)
+}
+
+/// Walk, jump, walk again before the jump is in, at `rate` frames a second for `seconds`.
+fn played(rate: u32, clips: &Clips) -> Vec<Vec<BonePose>> {
+    let mut fades = Fades::new(Anim::Idle);
+    let mut poses = Vec::new();
+    for frame in 0..rate {
+        // At 0 s, 0.3 s and 0.4 s: whole frames at every rate used.
+        if frame == 0 {
+            fades.start(Anim::Walk, FADE);
+        } else if frame * 10 == rate * 3 {
+            fades.start(Anim::JumpStart, FADE);
+        } else if frame * 10 == rate * 4 {
+            fades.start(Anim::Run, FADE);
+        }
+        let seconds = 1.0 / rate as f32;
+        fades.advance(seconds, 4.0 * seconds, clips);
+        if (frame + 1) * 20 % rate == 0 {
+            poses.push(pose(&fades, clips));
+        }
+    }
+    poses
+}
+
+#[test]
+fn the_pose_does_not_depend_on_the_frame_rate() {
+    let clips = shipped_clips();
+    let (slow, fast) = (played(20, &clips), played(240, &clips));
+    assert_eq!(slow.len(), 20);
+    for (at, (slow, fast)) in slow.iter().zip(&fast).enumerate() {
+        let off = widest(slow, fast);
+        assert!(off < 0.5, "{at}: {off} degrees apart");
+    }
+}
+
+/// A clip that starts while the last one is still coming in: the pose goes on from where it was
+/// (Bevy's transitions drop the older one there, and the pose jumps).
+#[test]
+fn a_change_in_the_middle_of_a_change_does_not_jump() {
+    let clips = shipped_clips();
+    let mut fades = Fades::new(Anim::Tread);
+    fades.start(Anim::Run, FADE);
+    fades.advance(0.05, 0.0, &clips);
+    let before = pose(&fades, &clips);
+    fades.start(Anim::Fall, FADE);
+    assert!(widest(&before, &pose(&fades, &clips)) < 0.1);
+    fades.advance(0.001, 0.0, &clips);
+    assert!(widest(&before, &pose(&fades, &clips)) < 3.0);
+}
+
+#[test]
+fn what_is_hidden_is_forgotten_and_a_clip_played_once_ends() {
+    let clips = shipped_clips();
+    let mut fades = Fades::new(Anim::Idle);
+    fades.start(Anim::JumpStart, FADE);
+    assert!(!fades.done(&clips));
+    fades.advance(0.1, 0.0, &clips);
+    assert_eq!(fades.under.len(), 1);
+    fades.advance(0.15, 0.0, &clips);
+    assert!(fades.under.is_empty());
+    assert!(fades.done(&clips));
+    // No fade: at once.
+    fades.start(Anim::Walk, Duration::ZERO);
+    fades.advance(0.0, 0.0, &clips);
+    assert!(fades.under.is_empty());
+    fades.advance(100.0, 0.0, &clips);
+    assert!(!fades.done(&clips), "a loop never ends");
+}
+
+/// Changing every frame, faster than anything comes in, never piles clips up without end.
+#[test]
+fn changes_at_every_frame_stay_bounded() {
+    let clips = shipped_clips();
+    let mut fades = Fades::new(Anim::Idle);
+    for frame in 0..1000 {
+        fades.start(Anim::ALL[frame % 12], FADE);
+        fades.advance(1.0 / 60.0, 0.0, &clips);
+        assert!(fades.under.len() <= 13, "{}", fades.under.len());
+    }
+}
+
+/// The middle of each sole and its lowest edge, `[right, left]`, from between the feet at rest.
+fn soles(clips: &Clips, held: &[BonePose]) -> [(Vec3, f32); 2] {
+    const TEXEL: f32 = 1.0 / 16.0;
+    let bone = |name: &str| {
+        let bone = held[clips.bones().position(|bone| bone == name).unwrap()];
+        Isometry3d::new(bone.translation, bone.rotation)
+    };
+    ["r", "l"].map(|side| {
+        let shin = bone("root") * bone(&format!("leg_{side}")) * bone(&format!("shin_{side}"));
+        let [heel, middle, toe] =
+            [2.0, 0.0, -2.0].map(|z| shin * Vec3::new(0.0, -5.5 * TEXEL, z * TEXEL));
+        (middle, heel.y.min(toe.y))
+    })
+}
+
+/// ADR 0074's condition for the gaits: a foot that carries the body is on the ground and stays
+/// where it landed, within a tenth of the ground's speed, forward and backward, at the speeds of
+/// the shipped bodies and at any frame rate.
+#[test]
+fn a_foot_that_carries_the_body_does_not_slide() {
+    let clips = shipped_clips();
+    // The share of a cycle each foot carries (`gait.py`).
+    for (gait, carries, speeds) in [
+        (Anim::Walk, 0.35, [3.0, 4.31, 5.0]),
+        (Anim::Run, 0.25, [3.9, 5.59, 6.5]),
+        (Anim::Sneak, 0.625, [0.9, 1.3, 1.5]),
+    ] {
+        for (speed, rate) in speeds
+            .into_iter()
+            .flat_map(|speed| [(speed, 60.0), (-speed, 144.0)])
+        {
+            let mut fades = Fades::new(Anim::Idle);
+            fades.start(gait, Duration::ZERO);
+            fades.advance(0.0, 0.0, &clips);
+            let mut carried = 0;
+            let mut before = (fades.step, soles(&clips, &pose(&fades, &clips)));
+            for _ in 0..300 {
+                fades.advance(1.0 / rate, speed / rate, &clips);
+                let now = (fades.step, soles(&clips, &pose(&fades, &clips)));
+                for (side, landed) in [(0, 0.0), (1, 0.5)] {
+                    let on_ground = |step: f32| {
+                        let since = (step - landed).rem_euclid(1.0);
+                        (0.0..carries).contains(&since)
+                    };
+                    if !on_ground(before.0) || !on_ground(now.0) {
+                        continue;
+                    }
+                    carried += 1;
+                    let ((was, _), (is, lowest)) = (before.1[side], now.1[side]);
+                    // The body goes to -Z: a foot that stays goes back under it.
+                    let slid = (is.z - was.z) * rate - speed;
+                    assert!(
+                        slid.abs() < 0.1 * speed.abs(),
+                        "{gait:?} at {speed}: slides at {slid} at {}",
+                        now.0
+                    );
+                    assert!(
+                        lowest.abs() < 0.3 / 16.0,
+                        "{gait:?}: {lowest} off the ground"
+                    );
+                }
+                before = now;
+            }
+            assert!(carried > 100, "{gait:?}: {carried}");
+        }
+    }
+}
+
+/// From a walk to a run and to a sneak, the same foot stays in front; from standing, the right
+/// foot leaves first.
+#[test]
+fn the_gaits_share_their_steps() {
+    let clips = shipped_clips();
+    let mut fades = Fades::new(Anim::Idle);
+    fades.start(Anim::Walk, FADE);
+    fades.advance(0.1, 0.5, &clips);
+    assert!((fades.step - 0.5 / super::super::WALK_STRIDE).abs() < 1e-6);
+    let step = fades.step;
+    fades.start(Anim::Run, FADE);
+    assert_eq!(fades.step, step);
+    fades.advance(1.0, 0.0, &clips);
+    assert_eq!(fades.step, step, "still: the feet too");
+    fades.start(Anim::Idle, FADE);
+    fades.advance(1.0, 0.0, &clips);
+    fades.start(Anim::Walk, FADE);
+    assert_eq!(fades.step, 0.0);
+}

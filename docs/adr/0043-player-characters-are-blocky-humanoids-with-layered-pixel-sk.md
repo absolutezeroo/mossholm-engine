@@ -121,3 +121,13 @@ The owner's decision: "a character must always be visible"; "these are a kind of
 - Imported player skins (option 3) as a later extra, behind moderation.
 - Prototypes and lineups the owner chose from: `target/study/blocky_proto/blocky_variants.png` (M1 chosen), `target/study/anime_proto/variants.png`; generator `proto/blocky.py` (session scratchpad, to be moved into `tools/`).
 - Research: `reports/Modular low poly pixel character.md` (texel density, tint ramps, modular systems, tools).
+
+## Amendment (2026-12-25, the look chosen by the owner the same day, the rest proposed): limbs bend in one piece
+
+**Why.** An arm or a leg was two boxes that turned apart: bent, a notch opened outside the elbow or knee, and the lower box's top showed inside it.
+
+**Options.** (1) *One mesh per limb, its two halves sharing an edge at the joint (chosen).* (2) *A cube in the joint, turned by half the angle*: drawn at two sizes, refused by the owner: it sticks out, or leaves patches of cloth. (3) *Our own vertex shader*: needs an angle per limb and player where a mesh has only its `MeshTag`, already full.
+
+**Decision.** The mesh of a limb is held by three bones with a weight of 1 each: the one above the joint, the one below, and `<below>_mid`, which holds the shared edge and which the game turns by half of what the bone below turns. Bevy's own skinning draws it, with the one material of every player. Same texels, same layout: standing straight, nothing changes. The boxes of the limbs lose their names in the model; a part that `hides` one names the limb (`arm_limb_overlay_r`).
+
+**Consequences.** 12 meshes a player instead of 20, 8 of them held by bones, 208 triangles instead of 240. A limb is a little thinner where it bends. The lower box's first row of texels repeats the last of the upper: the joint is in the middle of that row. What the bones cost with many players has not been measured on a graphics card yet.

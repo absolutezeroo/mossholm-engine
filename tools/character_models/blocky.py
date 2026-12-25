@@ -4,6 +4,7 @@ Outputs (under <repo>/content/mossholm_survival/):
   characters/player.ron                 shapes, channels, fixed ramps, palettes, categories, layers, defaults
   skins/slim/<category>/<name>.png      skin layers, encoded: R shade, G channel code, B 0, A coverage
   models/player/slim.bbmodel            the boxes on the bones, UVs on the skin layout, the default look
+  models/player/slim.glb                the same for the game, each limb one mesh that bends
 and, for review only (git-ignored), target/character_models/:
   looks/<look>.bbmodel                  assembled looks with their composited skin
   looks.png                             contact sheet: looks from the front, at 3/4 and from the back
@@ -45,6 +46,13 @@ CLIP_BONES = ["root", "body", "head", "arm_r", "forearm_r", "arm_l", "forearm_l"
 SECONDARY = ["hair_tail"]
 ATTACH = ["head_slot", "back_slot", "item_r", "item_l"]
 PIVOT = {b: p for b, _, p in BONES}
+# The limbs that bend in one piece (ADR 0043): the bone above the joint and the one below. Between
+# them `<below>_mid`, which the game turns by half of what the bone below turns
+# (`character/animation.rs`), holds the edge the two halves share.
+LIMBS = [(f"{limb}_{s}", up + s, down + s) for s in "rl" for limb, up, down in
+         (("arm_limb", "arm_", "forearm_"), ("leg_limb", "leg_", "shin_"))]
+MID = "_mid"
+MIDS = [(down + MID, up, PIVOT[down]) for _, up, down in LIMBS]
 
 # ------------------------------------------------------------------ boxes
 # name, bone, (x0, x1, y0, y1, z0, z1), geometry inset (overlap cores) or overlay inflation
@@ -95,16 +103,34 @@ def boxes():
     add("face", "head", "head", (-4, 4, 21, 29, -4, 4))  # named apart from its bone
     add("torso", "body", "torso", (-4, 4, 11, 21, -2, 2))
     add("upper_arm_r", "arm_r", "upper_arm", (4, 7, 16, 21, -2, 2), mirror=True)
-    add("lower_arm_r", "forearm_r", "lower_arm", (4, 7, 11, 17, -2, 2), grow=-0.02, mirror=True)  # elbow core
+    add("lower_arm_r", "forearm_r", "lower_arm", (4, 7, 11, 17, -2, 2), mirror=True)  # one row more than shows
     add("thigh_r", "leg_r", "thigh", (0, 4, 5, 11, -2, 2), mirror=True)
-    add("calf_r", "shin_r", "shin", (0, 4, 0, 6, -2, 2), grow=-0.02, mirror=True)  # knee core
+    add("calf_r", "shin_r", "shin", (0, 4, 0, 6, -2, 2), mirror=True)
     add("head_overlay", "head", "head", (-4, 4, 21, 29, -4, 4), grow=0.5, overlay=True)
     add("torso_overlay", "body", "torso", (-4, 4, 11, 21, -2, 2), grow=0.25, overlay=True)
     add("upper_arm_overlay_r", "arm_r", "upper_arm", (4, 7, 16, 21, -2, 2), grow=0.25, overlay=True, mirror=True)
-    add("lower_arm_overlay_r", "forearm_r", "lower_arm", (4, 7, 11, 17, -2, 2), grow=0.22, overlay=True, mirror=True)
+    add("lower_arm_overlay_r", "forearm_r", "lower_arm", (4, 7, 11, 17, -2, 2), grow=0.25, overlay=True, mirror=True)
     add("thigh_overlay_r", "leg_r", "thigh", (0, 4, 5, 11, -2, 2), grow=0.25, overlay=True, mirror=True)
-    add("calf_overlay_r", "shin_r", "shin", (0, 4, 0, 6, -2, 2), grow=0.22, overlay=True, mirror=True)
+    add("calf_overlay_r", "shin_r", "shin", (0, 4, 0, 6, -2, 2), grow=0.25, overlay=True, mirror=True)
     return out
+
+
+SIDES = ("east", "north", "west", "south")
+
+
+def limb_boxes(bxs):
+    """[(mesh name, the box above the joint, the one below)], the overlays' too."""
+    out = []
+    for overlay in (False, True):
+        for name, up, down in LIMBS:
+            upper, lower = (next(b for b in bxs if b.bone == bone and b.overlay == overlay) for bone in (up, down))
+            out.append((name[:-2] + ("_overlay" if overlay else "") + name[-2:], upper, lower))
+    return out
+
+
+def rigid_boxes(bxs):
+    bent = {b.name for _, *pair in limb_boxes(bxs) for b in pair}
+    return [b for b in bxs if b.name not in bent]
 
 
 def layout(bxs, width=128):
@@ -377,13 +403,19 @@ DEFAULTS = {"base": "base/default", "face": "face/default", "legs": "legs/trouse
 def encode(painter, bxs, place, size):
     """The layer image: R shade, G channel code, B 0, A 255 where the painter covers."""
     img = Image.new("RGBA", size, (0, 0, 0, 0))
+    above = {}  # the box above the joint, of the box below
+    for _, upper, lower in limb_boxes(bxs):
+        above[lower.name] = upper
     for b in bxs:
         U, V = place[b.name]
         for f, (fu, fv) in b.unfolded().items():
             w, h = b.face_size(f)
             for j in range(h):
                 for i in range(w):
-                    res = painter(Texel(b, f, i, j))
+                    # The joint is in the middle of the row both boxes have: one paint for both.
+                    shared = j == 0 and f in SIDES and b.name in above
+                    over = above[b.name] if shared else b
+                    res = painter(Texel(over, f, i, over.h - 1 if shared else j))
                     if res is None:
                         continue
                     channel, t = res
@@ -432,6 +464,33 @@ def box_quads(b, place):
         uvs = [(0, 0), (tw, 0), (tw, th), (0, th)]
         quads.append(([[round(corners[k][c] - piv[c], 4) for c in range(3)] for k in (0, 3, 2, 1)],
                       [(U + fu + uvs[k][0], V + fv + uvs[k][1]) for k in (0, 3, 2, 1)]))
+    return quads
+
+
+def limb_quads(upper, lower, place):
+    """A limb in one piece: the sides of both boxes down to the joint and on from it, and its two
+    ends. The corners from the model's origin, the texture, and the bone that holds each corner."""
+    joint = PIVOT[lower.bone]
+    mid = lower.bone + MID
+    quads = []
+    for b, kept in ((upper, "up"), (lower, "down")):
+        piv, (_, V) = PIVOT[b.bone], place[b.name]
+        for (corners, uvs), f in zip(box_quads(b, place), b.unfolded()):
+            if f not in SIDES:
+                if f == kept:
+                    quads.append(([[c + p for c, p in zip(corner, piv)] for corner in corners], uvs, [b.bone] * 4))
+                continue
+            cut_v = V + b.d + (b.b["y1"] - joint[1])
+            ends = (b.geometry()["y1"], b.geometry()["y0"])
+            cut = ends[1] if b is upper else ends[0]
+            out = ([], [], [])
+            for corner, (u, v) in zip(corners, uvs):
+                at = [round(c + p, 4) for c, p in zip(corner, piv)]
+                shared = abs(at[1] - cut) < 1e-3
+                out[0].append([at[0], joint[1], at[2]] if shared else at)
+                out[1].append((u, cut_v) if shared else (u, v))
+                out[2].append(mid if shared else b.bone)
+            quads.append(out)
     return quads
 
 
@@ -497,7 +556,9 @@ def ron_ramp(colors, indent):
 
 def player_ron(size):
     w, h = size
-    overlays = [b.name for b in boxes() if b.overlay]
+    bxs = boxes()
+    overlays = [b.name for b in rigid_boxes(bxs) if b.overlay]
+    overlays += [name for name, upper, _ in limb_boxes(bxs) if upper.overlay]
     lines = ["// Generated by tools/character_models/blocky.py: edit the generator, never this file.",
              "// The blocky player character (ADR 0043, docs/specs/characters.md).", "("]
     lines.append("    bones: [" + ", ".join(f'"{b}"' for b in CLIP_BONES) + "],")
@@ -545,20 +606,30 @@ LOOKS = {
 }
 
 
+def triangles(bxs):
+    return 12 * len(rigid_boxes(bxs)) + 20 * len(limb_boxes(bxs))
+
+
 def check_glb(glb, bxs):
-    """What the client relies on: every bone and box named once, each box under its bone, the
-    clips by name with equal first and last keys when they loop, the NEAREST sampler, the triangle
-    count; and the rotation convention measured on the voxel humanoid's Blockbench export."""
+    """What the client relies on: every bone and mesh named once, each rigid box under its bone, the
+    limbs held by their two bones and the one between, the clips by name with equal first and last
+    keys when they loop, the NEAREST sampler, the triangle count; and the rotation convention measured on the voxel humanoid's Blockbench export."""
     js, _ = read_glb(glb)
     names = [n["name"] for n in js["nodes"]]
     assert len(names) == len(set(names)), "a node name is used twice"
     index = {n: i for i, n in enumerate(names)}
-    for b in bxs:
+    for b in rigid_boxes(bxs):
         assert index[b.name] in js["nodes"][index[b.bone]].get("children", []), f"{b.name} not under {b.bone}"
+    for name, upper, lower in limb_boxes(bxs):
+        joints = js["skins"][js["nodes"][index[name]]["skin"]]["joints"]
+        assert [names[j] for j in joints] == [upper.bone, lower.bone + MID, lower.bone], name
+        mid, below = (js["nodes"][index[bone]] for bone in (lower.bone + MID, lower.bone))
+        assert mid["translation"] == below["translation"], name
+        assert {index[lower.bone + MID], index[lower.bone]} <= set(js["nodes"][index[upper.bone]]["children"])
     assert [a["name"] for a in js["animations"]] == [a[0] for a in clips.ANIMS]
     assert js["samplers"] == [{"magFilter": 9728, "minFilter": 9728, "wrapS": 33071, "wrapT": 33071}]
     tris = sum(js["accessors"][p["indices"]]["count"] // 3 for m in js["meshes"] for p in m["primitives"])
-    assert tris == 12 * len(bxs), tris
+    assert tris == triangles(bxs), tris
     # break, arm_r at 0.08 s: (150, 8, 0) was exported by Blockbench as this quaternion
     assert all(abs(a - b) < 1e-3 for a, b in zip(quat(150, 8, 0), (0.9636, 0.0181, -0.0674, 0.2582)))
     for name, length, loop, tracks in clips.ANIMS:
@@ -586,8 +657,10 @@ def main():
     write_if_changed(os.path.join(PACK, "models", "player", "slim.bbmodel"),
                      (json.dumps(doc, indent=1) + "\n").encode())
 
-    glb = glb_bytes(BONES, [(b.name, b.bone, box_quads(b, place)) for b in bxs], default_skin, clips.ANIMS,
-                    clips.SMOOTH_CLIPS)
+    limbs = [(name, [upper.bone, lower.bone + MID, lower.bone], limb_quads(upper, lower, place))
+             for name, upper, lower in limb_boxes(bxs)]
+    glb = glb_bytes(BONES + MIDS, [(b.name, b.bone, box_quads(b, place)) for b in rigid_boxes(bxs)], limbs,
+                    default_skin, clips.ANIMS, clips.SMOOTH_CLIPS)
     check_glb(glb, bxs)
     write_if_changed(os.path.join(PACK, "models", "player", "slim.glb"), glb)
 
@@ -605,7 +678,7 @@ def main():
     R.column(rows).save(os.path.join(SCRATCH, "looks.png"))
     big = default_skin.resize((size[0] * 4, size[1] * 4), Image.NEAREST)
     big.save(os.path.join(SCRATCH, "default_skin_x4.png"))
-    tris = 12 * len(bxs)
+    tris = triangles(bxs)
     print(f"clips {len(clips.ANIMS)}, boxes {len(bxs)} ({sum(b.overlay for b in bxs)} overlays), triangles {tris}, layout {size[0]}x{size[1]}, "
           f"layers {len(LAYERS)}")
 
