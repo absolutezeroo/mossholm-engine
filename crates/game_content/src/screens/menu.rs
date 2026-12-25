@@ -1,4 +1,4 @@
-//! The game's own menus (ADR 0078): `assets/ui/menus/<menu>.ron` is a look like a screen's
+//! The game's own menus (ADR 0079): `assets/ui/menus/<menu>.ron` is a look like a screen's
 //! ([`ScreenLook`]), filled by what the engine gives that menu ([`MenuSpec`]): its actions
 //! (`Do`), the conditions its elements may be shown on, and the engine's elements. A menu has no
 //! definition, values nor slots, and what its condition hides is not built.

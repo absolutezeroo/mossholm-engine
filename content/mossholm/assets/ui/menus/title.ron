@@ -1,4 +1,4 @@
-// The title screen (ADR 0078). A pack after this one replaces the whole menu with its own
+// The title screen (ADR 0079). A pack after this one replaces the whole menu with its own
 // `assets/ui/menus/title.ron`. Lengths are pixels.
 //
 // Actions of its buttons: solo, multiplayer, options, quit (required). `visible_if: "solo"`

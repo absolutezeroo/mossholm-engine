@@ -1,4 +1,4 @@
-// The pause menu (ADR 0078), over the world. A pack after this one replaces the whole menu with
+// The pause menu (ADR 0079), over the world. A pack after this one replaces the whole menu with
 // its own `assets/ui/menus/pause.ron`. Lengths are pixels.
 //
 // Actions of its buttons: resume and quit-to-title (required), open-lan (shown only where this
