@@ -335,12 +335,13 @@ pub struct NewWorld<'a> {
 /// would, and releases it. Returns its id. Nothing is left behind when it fails.
 pub fn create(world: &NewWorld<'_>) -> Result<String, StoreError> {
     let name = validate_display_name(world.name).map_err(StoreError::InvalidName)?;
-    // Before a folder is claimed.
-    folder::refuse_absent_packs(world.pack)?;
     let seed = match world.seed {
         Some(seed) => seed,
         None => random_seed()?,
     };
+    // Before a folder is claimed: a refusal of the world to make never needs one removed, and a
+    // `Refused` below can only come from a world another process made there.
+    folder::land_of_a_new_world(seed, world.registry, world.pack)?;
     fs::create_dir_all(world.worlds_dir).map_err(io_error("creating", world.worlds_dir))?;
     let slug = slug(name);
     for id in folder_ids(&slug) {

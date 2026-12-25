@@ -61,14 +61,21 @@ registry loaded, so it covers the add-ons without a new rule.
   fragments it was made with.
 - A pack removed from the line, or whose folder is gone, leaves blocks without a definition: ADR
   0037's missing content, with its list, its consent and its backup. A **new** world asked with a
-  pack that is not installed is refused instead, before anything is written.
+  pack that is not installed is refused instead, before anything is written, and so is one whose
+  packs' land does not merge or cannot be generated: no folder is made for it.
+- A pack **renamed** is the same pack: an id that is not installed is looked for in the installed
+  packs' `former_ids`, for the game pack as for the add-ons. An installed id always wins. When
+  several packs had the id, the worlds that name it are refused, naming those packs. `world.ron` is
+  not rewritten; a new world records today's ids.
 - A pack that changed is what an update of content already is: names kept by aliases, the rest is
   missing content.
 
 There is no screen to change the packs of an existing world.
 
 **Several games installed.** The `game` program lists each world with the packs it was made with
-and loads them when the world needs them, once per run. A world whose packs do not load is listed
+and loads them when the world needs them, once per run. Two exceptions, so that a pack put back is
+found: packs of which one is not installed are read each time, and the removal of missing blocks
+is judged by the packs read when the player agrees to it. A world whose packs do not load is listed
 as unreadable, with the reason; the others play. The client reads the looks of every pack of its
 folder, as before, and draws players as the world's game says: the installed game a block of the
 server's registry belongs to (ADR 0039 amendment, point 4).
@@ -92,6 +99,9 @@ server's registry belongs to (ADR 0039 amendment, point 4).
   whole folder too.
 - Limit: the server sends no looks yet: a client joining a server needs the look files of its packs
   in its own folder, else their blocks are drawn with the missing texture.
+- Limit: a pack put back while the game runs gives its blocks at once, but its looks, read at the
+  start of the client, only at the next one.
+- Limit: a dependency (`depends`) names a pack by its id of today: `former_ids` is not looked at.
 - Limit: a game that defines no block of its own cannot be recognised by a client, which then
   draws players as the last game it knew.
 - What changes for the code: `packs` is the exception to "`world.ron` never changes" (a person may

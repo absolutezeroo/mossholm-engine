@@ -2,7 +2,7 @@
 //! the add-on packs the world chose, and everything those depend on. The folder's other packs
 //! are never loaded with it. Pure: the caller reads the manifests, and stores the choice.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::load_order;
 use crate::{ContentError, ENGINE_PACK_ID, LoadError, PackManifest};
@@ -21,7 +21,7 @@ pub struct PackChoice {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChosenPacks {
     pub game: String,
-    /// The add-on packs asked for, installed or not.
+    /// The add-on packs asked for, installed or not, by the ids they have today.
     pub add_ons: BTreeSet<String>,
     /// Those of `add_ons` that are not installed: a new world is refused, a world made before
     /// opens without them, its blocks of theirs missing (ADR 0037).
@@ -29,6 +29,61 @@ pub struct ChosenPacks {
     /// The ids of the packs to load, dependencies included. One no pack has (a dependency not
     /// installed) is there too: [`load_packs`](super::load_packs) then names who needs it.
     pub load: BTreeSet<String>,
+}
+
+/// The pack `id` means among `manifests`: the one installed under it, else the one that had it
+/// before (`former_ids`). `None` when there is neither; several that had it are an error naming
+/// them.
+fn pack_named<'a>(
+    manifests: &'a [PackManifest],
+    id: &str,
+) -> Result<Option<&'a PackManifest>, ContentError> {
+    if let Some(pack) = manifests.iter().find(|manifest| manifest.id == id) {
+        return Ok(Some(pack));
+    }
+    let had_it: Vec<&PackManifest> = manifests
+        .iter()
+        .filter(|manifest| manifest.former_ids.iter().any(|former| former == id))
+        .collect();
+    match had_it.as_slice() {
+        [] => Ok(None),
+        &[pack] => Ok(Some(pack)),
+        several => {
+            let mut packs: Vec<String> = several.iter().map(|pack| pack.id.clone()).collect();
+            packs.sort();
+            Err(ContentError::SharedPackId {
+                id: id.to_owned(),
+                packs,
+            })
+        }
+    }
+}
+
+/// The ids installed packs had before, with the one each has today: a world made before a pack was
+/// renamed still names it by the old one. An id that is installed, or that several packs had, is
+/// not among them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FormerIds(BTreeMap<String, String>);
+
+impl FormerIds {
+    #[must_use]
+    pub fn of(manifests: &[PackManifest]) -> Self {
+        let formers = manifests.iter().flat_map(|manifest| &manifest.former_ids);
+        Self(
+            formers
+                .filter_map(|former| {
+                    let pack = pack_named(manifests, former).ok()??;
+                    (pack.id != *former).then(|| (former.clone(), pack.id.clone()))
+                })
+                .collect(),
+        )
+    }
+
+    /// The id the pack `id` has today: itself unless its pack was renamed.
+    #[must_use]
+    pub fn today<'a>(&'a self, id: &'a str) -> &'a str {
+        self.0.get(id).map_or(id, String::as_str)
+    }
 }
 
 /// The one manifest of `manifests` that says `game: true` (ADR 0039 amendment); none or several
@@ -51,7 +106,8 @@ pub fn game_pack_of(manifests: &[PackManifest]) -> Result<&PackManifest, Content
 }
 
 /// The game pack a world takes among `manifests`: `requested` (a world's `game_pack`, or the
-/// server's setting) when given, which must be a game pack there, else the only game pack.
+/// server's setting) when given, which must be a game pack there, by its id or one it had before,
+/// else the only game pack.
 pub fn choose_game<'a>(
     manifests: &'a [PackManifest],
     requested: Option<&str>,
@@ -59,15 +115,16 @@ pub fn choose_game<'a>(
     let Some(id) = requested else {
         return game_pack_of(manifests);
     };
-    match manifests.iter().find(|manifest| manifest.id == id) {
+    match pack_named(manifests, id)? {
         Some(manifest) if manifest.game => Ok(manifest),
-        Some(_) => Err(ContentError::NotAGamePack(id.to_owned())),
+        Some(manifest) => Err(ContentError::NotAGamePack(manifest.id.clone())),
         None => Err(ContentError::GamePackAbsent(id.to_owned())),
     }
 }
 
 /// The packs a world of `choice` loads among `manifests`. An add-on that is itself a game, or
-/// that needs another game than the world's, is refused; every such mistake is reported at once.
+/// that needs another game than the world's, is refused, and so is an id that is not installed and
+/// that several packs had before; every such mistake is reported at once.
 pub fn choose_packs(
     manifests: &[PackManifest],
     choice: &PackChoice,
@@ -75,26 +132,33 @@ pub fn choose_packs(
     let game = choose_game(manifests, choice.game.as_deref())
         .map_err(|error| LoadError::Invalid(vec![error]))?;
     let mut errors = Vec::new();
-    let mut absent = BTreeSet::new();
+    let (mut add_ons, mut absent) = (BTreeSet::new(), BTreeSet::new());
     for id in &choice.add_ons {
-        match manifests.iter().find(|manifest| manifest.id == *id) {
-            Some(pack) => errors.extend(foreign_game(manifests, &game.id, pack)),
-            None => {
+        match pack_named(manifests, id) {
+            Ok(Some(pack)) => {
+                if add_ons.insert(pack.id.clone()) {
+                    errors.extend(foreign_game(manifests, &game.id, pack));
+                }
+            }
+            Ok(None) => {
+                add_ons.insert(id.clone());
                 absent.insert(id.clone());
             }
+            Err(error) => errors.push(error),
         }
     }
     if !errors.is_empty() {
         return Err(LoadError::Invalid(errors));
     }
-    let installed = choice.add_ons.difference(&absent).map(String::as_str);
+    let installed = add_ons.difference(&absent).map(String::as_str);
+    let load = pack_set(
+        manifests,
+        std::iter::once(game.id.as_str()).chain(installed),
+    );
     Ok(ChosenPacks {
         game: game.id.clone(),
-        load: pack_set(
-            manifests,
-            std::iter::once(game.id.as_str()).chain(installed),
-        ),
-        add_ons: choice.add_ons.clone(),
+        load,
+        add_ons,
         absent,
     })
 }

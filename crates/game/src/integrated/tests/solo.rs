@@ -284,8 +284,9 @@ fn content_with_an_extra_block(dir: &std::path::Path) -> std::path::PathBuf {
 fn a_world_missing_content_plays_only_with_the_panels_token() {
     let worlds = TempWorlds::new("missing");
     std::fs::create_dir_all(&worlds.0).unwrap();
-    let extra = content_with_an_extra_block(&worlds.0);
-    let (with_extra, core) = (Contents::new(extra), shipped_contents());
+    let content = content_with_an_extra_block(&worlds.0);
+    let extra = content.join("mossholm_survival/blocks/zzz.ron");
+    let extra_text = std::fs::read_to_string(&extra).unwrap();
     let worlds_dir = worlds.0.join("worlds");
     let solo = |contents: Contents| {
         let dir = worlds_dir.display().to_string();
@@ -312,7 +313,7 @@ fn a_world_missing_content_plays_only_with_the_panels_token() {
         ))
         .init_resource::<Assets<Mesh>>()
         .insert_resource(game_client::SoloAvailable)
-        .insert_resource(solo(with_extra));
+        .insert_resource(solo(Contents::new(content.clone())));
     client.finish();
     client.cleanup();
     let state = |app: &App| *app.world().resource::<State<game_client::AppState>>().get();
@@ -351,7 +352,8 @@ fn a_world_missing_content_plays_only_with_the_panels_token() {
     );
 
     // The pack lost: listed as missing content.
-    client.insert_resource(solo(core));
+    std::fs::remove_file(&extra).unwrap();
+    client.insert_resource(solo(Contents::new(content.clone())));
     client
         .world_mut()
         .trigger(game_client::SoloRequest::Refresh);
@@ -388,6 +390,27 @@ fn a_world_missing_content_plays_only_with_the_panels_token() {
     update_until(&mut client, |app| take_server(app).is_none());
     assert_eq!(std::fs::read(&database).unwrap(), before, "nothing written");
     assert!(!worlds_dir.join("modded").join("backups").exists());
+
+    // The block put back while the panel was open: what is removed is judged by the packs there now,
+    // so nothing is (review of ADR 0072; failed before: the block was removed from the world).
+    std::fs::write(&extra, extra_text).unwrap();
+    client
+        .world_mut()
+        .remove_resource::<game_client::MenuNotice>();
+    client
+        .world_mut()
+        .trigger(game_client::SoloRequest::PlayRemovingMissing {
+            id: "modded".to_owned(),
+            token: missing.token.clone(),
+        });
+    update_until(&mut client, |app| {
+        state(app) == game_client::AppState::Title
+            && app.world().contains_resource::<game_client::MenuNotice>()
+    });
+    update_until(&mut client, |app| take_server(app).is_none());
+    assert_eq!(std::fs::read(&database).unwrap(), before, "nothing written");
+    assert!(!worlds_dir.join("modded").join("backups").exists());
+    std::fs::remove_file(&extra).unwrap();
 
     // With the panel's token: backed up, removed, played.
     play_and_leave(
@@ -564,6 +587,36 @@ fn each_world_plays_with_its_own_game_and_packs() {
     assert_eq!(missing.blocks, ["lamps:lamp"]);
     let other = found(&mut client, "other");
     assert_eq!(other.status, game_client::WorldStatus::Ready);
+
+    // Put back, as the panel says to: found without starting the game again (review of ADR 0072).
+    let lit_is = |app: &mut App, title: &str| {
+        listed(app).is_some_and(|worlds| {
+            worlds.iter().any(|world| {
+                world.id == "lit"
+                    && world.status == game_client::WorldStatus::Ready
+                    && world.packs.last().map(String::as_str) == Some(title)
+            })
+        })
+    };
+    std::fs::rename(worlds.0.join("lamps"), content.join("lamps")).unwrap();
+    client
+        .world_mut()
+        .trigger(game_client::SoloRequest::Refresh);
+    update_until(&mut client, |app| lit_is(app, "Lamps"));
+
+    // Renamed by its author, the game started again: the same pack, under its name of today.
+    std::fs::rename(content.join("lamps"), content.join("lights")).unwrap();
+    let manifest = content.join("lights").join("pack.ron");
+    let text = std::fs::read_to_string(&manifest).unwrap();
+    let text = text.replace(r#"id: "lamps","#, r#"id: "lights", former_ids: ["lamps"],"#);
+    std::fs::write(&manifest, text).unwrap();
+    let manifests = game_server::installed_packs(&content).unwrap();
+    client.insert_resource(crate::contents::installed_games(&manifests, None));
+    client.insert_resource(solo());
+    client
+        .world_mut()
+        .trigger(game_client::SoloRequest::Refresh);
+    update_until(&mut client, |app| lit_is(app, "Lights"));
     client
         .world()
         .resource::<crate::integrated::ServerSlots>()

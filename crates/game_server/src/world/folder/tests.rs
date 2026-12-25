@@ -618,6 +618,34 @@ fn a_world_keeps_the_add_ons_it_was_made_with() {
     assert_eq!(edited.worldgen, land);
 }
 
+/// Review of ADR 0072: a world whose game and add-on were renamed since is the world of those
+/// packs, its file left as it is. Failed before: refused as a world of other packs.
+#[test]
+fn a_world_opens_with_its_packs_renamed() {
+    let temp = TempDir::new("world", "renamed-packs");
+    let (registry, plain) = shipped_content();
+    let made = with_add_ons(&plain, &["lamps"], &[]);
+    drop(open(&temp.0, &default_seed(5), &made, &registry).unwrap());
+    let before = fs::read_to_string(world_file(&temp.0)).unwrap();
+    let renamed = |id: &str, former: &str| {
+        game_content::parse_manifest(&format!(
+            r#"(id: "{id}", version: "1.0.0", api_version: 1, former_ids: ["{former}"])"#
+        ))
+        .unwrap()
+    };
+    let mut today = with_add_ons(&plain, &["lights"], &[]);
+    today.pack = "homestead".to_owned();
+    today.packs.former = FormerIds::of(&[
+        renamed("homestead", game_content::test_support::GAME_PACK_ID),
+        renamed("lights", "lamps"),
+    ]);
+    let world = open(&temp.0, &default_seed(5), &today, &registry).unwrap();
+    assert_eq!(world.meta.game_pack, "homestead");
+    assert_eq!(world.meta.packs, today.packs.add_ons);
+    drop(world);
+    assert_eq!(fs::read_to_string(world_file(&temp.0)).unwrap(), before);
+}
+
 /// A world made before ADR 0072 has no `packs` line: it plays with its game alone, as it did.
 #[test]
 fn a_world_without_a_packs_line_plays_with_its_game_alone() {
@@ -788,12 +816,15 @@ fn packs_fragments_that_do_not_merge_refuse_only_a_new_world() {
     drop(open(&temp.0, &default_seed(3), &pack, &registry).unwrap());
     assert!(open(&temp.0, &default_seed(3), &broken, &registry).is_ok());
     let fresh = TempDir::new("world", "fragments-broken-new");
-    let found = mismatches(open(&fresh.0, &default_seed(3), &broken, &registry));
+    let error = open(&fresh.0, &default_seed(3), &broken, &registry).unwrap_err();
     assert!(
-        matches!(found.as_slice(), [Mismatch::PackFragments { .. }]),
-        "{found:?}"
+        matches!(
+            error,
+            WorldFolderError::NoLand(Mismatch::PackFragments { .. })
+        ),
+        "{error:?}"
     );
-    assert!(!world_file(&fresh.0).exists(), "nothing written");
+    assert!(!fresh.0.join(NAME).exists(), "not even a folder");
 }
 
 /// Worldgen step M1: a land past the world's height is refused before anything is written, never
@@ -805,12 +836,15 @@ fn a_land_past_the_worlds_height_writes_no_world() {
     settings.shape.height.value = game_content::FieldNode::Const(500.0);
     settings.shape.height.range = (-512.0, 512.0);
     let temp = TempDir::new("world", "land-too-high");
-    let found = mismatches(open(&temp.0, &default_seed(3), &pack, &registry));
+    let error = open(&temp.0, &default_seed(3), &pack, &registry).unwrap_err();
     assert!(
-        matches!(found.as_slice(), [Mismatch::PackWorldgen { .. }]),
-        "{found:?}"
+        matches!(
+            error,
+            WorldFolderError::NoLand(Mismatch::PackWorldgen { .. })
+        ),
+        "{error:?}"
     );
-    assert!(!world_file(&temp.0).exists(), "nothing written");
+    assert!(!temp.0.join(NAME).exists(), "not even a folder");
 }
 
 /// Review of F7b: a world whose own fragments name a block its content no longer has is

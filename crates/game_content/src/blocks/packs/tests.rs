@@ -557,6 +557,62 @@ fn a_world_loads_the_add_ons_it_chose_and_what_they_need() {
     );
 }
 
+/// Review of ADR 0072: a world made before a pack was renamed names it by its former id, its game
+/// as an add-on. Failed before: the pack read as not installed, and the removal of its blocks was
+/// offered. An installed id always wins, and one that two packs had is refused naming them, to the
+/// worlds that name it alone.
+#[test]
+fn a_renamed_pack_is_found_by_its_former_id() {
+    let renamed = |id: &str, game: bool, former: &str| {
+        let mut pack = with(id, game, &[]);
+        pack.former_ids.push(former.to_owned());
+        pack
+    };
+    let mut manifests = vec![
+        manifest(ENGINE),
+        renamed("survival", true, "base"),
+        renamed("lights", false, "lamps"),
+    ];
+    let old = choice(Some("base"), &["gone", "lamps"]);
+    let chosen = choose_packs(&manifests, &old).unwrap();
+    assert_eq!(chosen.game, "survival");
+    assert_eq!(ids(&chosen.add_ons), ["gone", "lights"]);
+    assert_eq!(ids(&chosen.absent), ["gone"]);
+    assert_eq!(ids(&chosen.load), ["lights", "mossholm", "survival"]);
+    let former = FormerIds::of(&manifests);
+    assert_eq!(former.today("lamps"), "lights");
+    assert_eq!(former.today("lights"), "lights");
+    assert_eq!(former.today("gone"), "gone");
+
+    // Another pack took the id over: it is the one meant.
+    manifests.push(with("lamps", false, &[]));
+    let chosen = choose_packs(&manifests, &old).unwrap();
+    assert_eq!(ids(&chosen.add_ons), ["gone", "lamps"]);
+    assert_eq!(FormerIds::of(&manifests).today("lamps"), "lamps");
+
+    // Two packs had it.
+    manifests.pop();
+    manifests.push(renamed("bulbs", false, "lamps"));
+    manifests.push(renamed("creative", true, "base"));
+    let shared = |id: &str, packs: [&str; 2]| ContentError::SharedPackId {
+        id: id.into(),
+        packs: packs.map(str::to_owned).to_vec(),
+    };
+    assert_eq!(
+        choose_game(&manifests, Some("base")),
+        Err(shared("base", ["creative", "survival"]))
+    );
+    assert_eq!(
+        choose_packs(&manifests, &choice(Some("survival"), &["lamps"])),
+        Err(LoadError::Invalid(vec![shared(
+            "lamps",
+            ["bulbs", "lights"]
+        )]))
+    );
+    assert_eq!(FormerIds::of(&manifests).today("lamps"), "lamps");
+    assert!(choose_packs(&manifests, &choice(Some("survival"), &["lights"])).is_ok());
+}
+
 #[test]
 fn an_add_on_is_no_game_and_needs_no_other_game() {
     let manifests = folder_of_two_games();
