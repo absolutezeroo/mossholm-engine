@@ -16,6 +16,10 @@
 //! Format 2 (owner's audit V3, O01-b) adds the provenance the registry does not keep (the
 //! pack and its version, each type's file: [`ContentReport::of_pack`]) and one line per state
 //! (canonical key, id, flags, the support each face offers: [`describe_state`](crate::describe_state)).
+//!
+//! Format 17 (audit 2, COMPOSANTS-05) adds each block's components as its file writes them: the
+//! registry holds only what clients share, so what the server alone reads (`timed`, `responds`,
+//! `falls`, half of `fluid`, `pushes` and `interact`...) changed without a word.
 
 mod compare;
 mod size;
@@ -44,8 +48,9 @@ use types::{keep_longest, type_report};
 /// type holds fluid, ADR 0047's pair rule; 10: each state's movement surface, ADR 0051;
 /// 12: how each state is climbed and moves bodies, ADR 0051; 13: a surface's sneaking bounce,
 /// cap and sprint; 14: the most faces a cell of each type draws box by box; 15: what each type leaves
-/// in its place, ADR 0033; 16: where the cells of each type's blocks lie, ADR 0056).
-pub const REPORT_FORMAT: u32 = 16;
+/// in its place, ADR 0033; 16: where the cells of each type's blocks lie, ADR 0056; 17: each type's
+/// components as written, and a shape digest of shapes alone).
+pub const REPORT_FORMAT: u32 = 17;
 
 /// Bytes one drawn face takes in the graphics card's memory: four vertices of twelve bytes and six
 /// indices of four (`game_client`'s terrain mesh, checked against this figure when it compiles).
@@ -162,6 +167,10 @@ pub struct TypeReport {
     /// How such a block is placed, as printed; empty: one cell.
     #[serde(default)]
     pub placed_by: String,
+    /// Its components as its file writes them, comments and layout aside, by name (`timed`, or
+    /// `light when lit=true` in a permutation); empty when the report was made from a registry
+    /// alone. Since format 17.
+    pub components: BTreeMap<String, String>,
     /// Block names it replaces, sorted.
     pub aliases: Vec<String>,
     /// Removed values mapped to current ones, sorted.
@@ -336,6 +345,11 @@ impl ContentReport {
             .collect();
         for block in &mut report.blocks {
             block.defined_in = packs.sources.get(&block.name).cloned();
+            block.components = packs
+                .components
+                .get(&block.name)
+                .cloned()
+                .unwrap_or_default();
         }
         report.tags = packs
             .tags

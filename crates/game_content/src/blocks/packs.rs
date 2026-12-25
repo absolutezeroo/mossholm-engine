@@ -47,6 +47,10 @@ pub struct LoadedPacks {
     pub registry: BlockRegistry,
     pub manifests: Vec<PackManifest>,
     pub sources: BTreeMap<String, String>,
+    /// Each block type's components as its file writes them, by type name, then by component
+    /// (with its condition in a permutation): what the content report compares, whichever side
+    /// reads them.
+    pub components: BTreeMap<String, BTreeMap<String, String>>,
     /// Every block tag of the packs with its members, by id (ADR 0040).
     pub tags: BTreeMap<String, BlockTag>,
     /// Each block type's `collapse` component (ADR 0045), by type name: server-side data,
@@ -320,8 +324,14 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         &tags,
         &covers,
     );
+    let components = loaded
+        .iter()
+        .flat_map(|(_, blocks)| blocks)
+        .map(|block| (block.name.clone(), super::components::written(block)))
+        .collect();
     Ok(LoadedPacks {
         registry,
+        components,
         collapse,
         fluids,
         floodable,

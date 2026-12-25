@@ -88,4 +88,4 @@ Chosen option: **1**. Option 2 puts the table in the content hash and the wire f
 
 - Whether rules of a block in a chunk no client holds should run while another chunk of the same machine is held: today the machine stops at the edge of what players see.
 - Whether `max_response_chain` should count in blocks of a line, once a signal exists.
-- Whether the operator should see each block's rules in `cargo xtask content-report` with their cost: planned with the report's next format.
+- Whether the operator should see each block's rules in `cargo xtask content-report` with their cost: the rules are listed as written since format 17 (2026-12-25), their cost is not.
