@@ -28,13 +28,16 @@ fn main() -> anyhow::Result<()> {
             bevy::app::TerminalCtrlCHandlerPlugin::gracefully_exit();
         }
     });
+    // Then the folders an older game left under their old name, before anything opens a file in
+    // them.
+    let taken_over = game_client::settings::take_over_old_folders();
     // Then the log file, so that whatever stops the game from here is in it: a player who
     // started it by a double click has no console left to read. Dropped last, it waits for the
     // last lines.
     let log_file = game_client::settings::data_dir().map(|dir| log_file::start(&dir.join("logs")));
     let result = listening
         .map_err(anyhow::Error::from)
-        .and_then(|()| run(stop, log_file.as_ref()));
+        .and_then(|()| run(stop, log_file.as_ref(), &taken_over));
     if let Err(error) = &result {
         log_writer::note(&format!("the game stopped on an error: {error:#}"));
     }
@@ -46,12 +49,13 @@ fn main() -> anyhow::Result<()> {
 fn run(
     stop: Arc<AtomicBool>,
     log_file: Option<&std::io::Result<log_file::LogFile>>,
+    taken_over: &game_client::settings::TakenOver,
 ) -> anyhow::Result<()> {
     // The server's configuration: defaults and `VOXEL_*` overrides, plus the file named by
     // `VOXEL_SERVER_CONFIG` if any (solo needs no file).
     let loaded = game_server::load_integrated(&game_server::process_env)?;
     let mut config = loaded.config;
-    // The worlds are in the player's data folder (step M0-6: `%APPDATA%\voxel-mmo\worlds` on
+    // The worlds are in the player's data folder (step M0-6: `%APPDATA%\mossholm\worlds` on
     // Windows), unless `server.ron` or `VOXEL_WORLDS_DIR` names another; the working
     // directory's `worlds/` without a home folder.
     let data_worlds = game_client::settings::data_dir().map(|dir| dir.join("worlds"));
@@ -89,6 +93,7 @@ fn run(
         Some(Err(error)) => warn!(%error, "no log file: the console alone has the log"),
         None => warn!("no log file: this user has no data folder"),
     }
+    taken_over.log();
     client_settings.report.log();
     // What the packs' looks say that their blocks have not. A wrong block file stopped the game
     // above: there is no world without its blocks. A wrong look is a warning: the block is there

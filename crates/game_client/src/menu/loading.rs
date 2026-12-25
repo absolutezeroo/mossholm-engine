@@ -87,7 +87,7 @@ fn open_loading(mut commands: Commands<'_, '_>, theme: Res<'_, UiTheme>) {
             LoadingScreen::default(),
         ))
         .with_children(|screen| {
-            screen.spawn(text("Voxel MMO", theme.title_font_size, theme.text));
+            screen.spawn(text(crate::GAME_TITLE, theme.title_font_size, theme.text));
             screen.spawn((
                 text(loading_text(None), theme.button_font_size, theme.text),
                 LoadingText,

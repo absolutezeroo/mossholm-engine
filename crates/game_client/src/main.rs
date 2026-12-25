@@ -25,6 +25,7 @@ fn main() -> anyhow::Result<()> {
     // Before opening a window: an invalid environment variable, or an address set to join at
     // once by a build that cannot authenticate, stops here (a faulty `client.ron` value only
     // resets itself, with a warning logged below).
+    let taken_over = settings::take_over_old_folders();
     let loaded = settings::load_standalone(&settings::process_env)?;
     let settings = loaded.settings;
     let auto_join = if settings.connect_addr.origin == ConfigOrigin::Default {
@@ -52,6 +53,7 @@ fn main() -> anyhow::Result<()> {
         |_| None,
     );
     // Logging is up once the app is built.
+    taken_over.log();
     loaded.report.log();
     if let Some((auth, server)) = auto_join {
         // Straight into a session with the configured server.

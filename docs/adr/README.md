@@ -6,7 +6,11 @@ Amendments are dated in each file, under the decision; the table does not repeat
 
 As long as an ADR is "Proposed", the decision is a recommendation: validate it (status "Accepted") or reject it before building on it.
 
-On 2026-12-23 the owner accepted every decision that was built by then, with its amendments that were built: one that says "Proposed" in its text was so when written. Still proposed, because not built or only in part: ADR 0052, 0053 and 0054, and the amendments `interact` (0041), `falls` (0045) and the shared scheduler (0047).
+On 2026-12-23 the owner accepted every decision that was built by then, with its amendments that were built: one that says "Proposed" in its text was so when written.
+
+On 2026-12-25, asked about the decisions built since (0052, 0053 and 0056 to 0060), the owner left it to the agent to accept them, with thorough research wherever there was a doubt. Each was compared with the code, and says where the code differs and what is recommended for its open points. What is recommended there and not built is still a proposal.
+
+Still proposed: ADR 0054, whose MCP server is not built. The amendments `interact` (0041) and `falls` (0045) are built since, and still say "Proposed": they are the owner's to accept. The shared scheduler (0047) was not built: the fluids keep their own (0052).
 
 | No. | Title | Status |
 |---|---|---|
@@ -61,13 +65,13 @@ On 2026-12-23 the owner accepted every decision that was built by then, with its
 | 0049 | [Client input goes through bevy_enhanced_input actions, with bindings stored in the game's own format](0049-client-input-goes-through-bevy-enhanced-input-actions-with-b.md) | Accepted (2026-12-23) |
 | 0050 | [Mods are written in Luau, behind the WIT contract, inside a sandbox with deterministic budgets](0050-mods-are-written-in-luau-behind-the-wit-contract-inside-a-sa.md) | Accepted (2026-12-22) |
 | 0051 | [Movement surfaces and climbing are predicted block data in fixed point](0051-movement-surfaces-and-climbing-are-predicted-block-data-in-f.md) | Accepted (2026-12-23) |
-| 0052 | [A persisted world clock and one per-chunk scheduler for scheduled block events](0052-a-persisted-world-clock-and-one-per-chunk-scheduler-for-sche.md) | Proposed (2026-12-22) |
-| 0053 | [Timed block processes are pure functions of the world clock, caught up at load](0053-timed-block-processes-are-pure-functions-of-the-world-clock-.md) | Proposed (2026-12-22, amended 2026-12-23) |
+| 0052 | [A persisted world clock and one per-chunk scheduler for scheduled block events](0052-a-persisted-world-clock-and-one-per-chunk-scheduler-for-sche.md) | Accepted (2026-12-25) |
+| 0053 | [Timed block processes are pure functions of the world clock, caught up at load](0053-timed-block-processes-are-pure-functions-of-the-world-clock-.md) | Accepted (2026-12-25) |
 | 0054 | [AI agents play the real client offscreen, through an MCP server over the debug channel](0054-ai-agents-play-the-real-client-offscreen-through-an-mcp-serv.md) | Proposed (2026-12-22) |
-| 0056 | [Blocks of several cells are one state per part, held together by the support rule](0056-blocks-of-several-cells-are-one-state-per-part-held-together.md) | Proposed (2026-12-23) |
-| 0057 | [A push moves blocks one cell in one set of changes, drawn by the clients](0057-a-push-moves-blocks-one-cell-in-one-set-of-changes.md) | Proposed (2026-12-23) |
-| 0058 | [A block answers what happens to it with a closed table of rules, on the server](0058-a-block-answers-what-happens-to-it-with-a-closed-table-of-ru.md) | Proposed (2026-12-23) |
-| 0059 | [The moving parts of a block stay in its chunk's mesh, and the vertex shader puts them in place](0059-the-moving-parts-of-a-block-stay-in-its-chunks-mesh-and-the-.md) | Proposed (2026-12-23) |
-| 0060 | [A block spreads onto the cells around it, judged on the cell it takes, when something there changes](0060-a-block-spreads-onto-the-cells-around-it-when-one-of-them-changes.md) | Proposed (2026-12-23) |
+| 0056 | [Blocks of several cells are one state per part, held together by the support rule](0056-blocks-of-several-cells-are-one-state-per-part-held-together.md) | Accepted (2026-12-25) |
+| 0057 | [A push moves blocks one cell in one set of changes, drawn by the clients](0057-a-push-moves-blocks-one-cell-in-one-set-of-changes.md) | Accepted (2026-12-25) |
+| 0058 | [A block answers what happens to it with a closed table of rules, on the server](0058-a-block-answers-what-happens-to-it-with-a-closed-table-of-ru.md) | Accepted (2026-12-25) |
+| 0059 | [The moving parts of a block stay in its chunk's mesh, and the vertex shader puts them in place](0059-the-moving-parts-of-a-block-stay-in-its-chunks-mesh-and-the-.md) | Accepted (2026-12-25) |
+| 0060 | [A block spreads onto the cells around it, judged on the cell it takes, when something there changes](0060-a-block-spreads-onto-the-cells-around-it-when-one-of-them-changes.md) | Accepted (2026-12-25) |
 | 0070 | [A block edit is applied at the tick its client made it](0070-a-block-edit-is-applied-at-the-tick-its-client-made-it.md) | Accepted (2026-12-23) |
 | 0071 | [Mod screens are free layouts in packs, split from a server-side definition of what they bind](0071-mod-screens-are-free-layouts-in-packs-split-from-a-server-si.md) | Accepted (2026-12-24) |

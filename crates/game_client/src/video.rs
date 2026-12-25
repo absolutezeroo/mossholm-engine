@@ -119,6 +119,7 @@ impl VideoSettings {
 /// it takes the main one ("the current one" would lose the exclusive mode).
 pub fn first_window(video: &VideoSettings, place: &WindowSettings) -> Window {
     let mut window = Window {
+        title: crate::GAME_TITLE.to_owned(),
         mode: video.window_mode(MonitorSelection::Primary, &Screens::default()),
         present_mode: video.present_mode(),
         ..default()

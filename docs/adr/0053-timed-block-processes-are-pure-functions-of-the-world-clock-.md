@@ -1,6 +1,6 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Proposed
+status: Accepted (2026-12-25)
 date: 2026-12-22
 decision-makers: project owner (choices of 2026-12-22 recorded in `docs/specs/block-components.md`)
 consulted: Claude agent (research `reports/Generic block components and behaviours.md`, notes in `research_notes/Generic block components and behaviours/`, chiefly `falling_and_growth.md` part D)
@@ -10,6 +10,8 @@ consulted: Claude agent (research `reports/Generic block components and behaviou
 Keep it to 1 or 2 pages. An accepted ADR is not rewritten: it is superseded by a new one. -->
 
 # ADR-0053: Timed block processes are pure functions of the world clock, caught up at load
+
+> Accepted on 2026-12-25: asked whether to accept it, the owner left the decision to the agent that day, with thorough research wherever there was a doubt. It was checked against the code first; the differences are in the amendment "As built, checked on 2026-12-25".
 
 Applies ADR 0029's rule 2 (lasting processes are caught up, bounded) to blocks; builds on ADR 0052 (world clock, per-chunk scheduler), ADR 0033 (components, properties) and ADR 0041 (one owner per property). Step K1-E of `docs/specs/block-components.md`; built at K15 and K16.
 
@@ -128,6 +130,18 @@ The server runs it: `game_persistence` keeps the records (migration `timed_cells
 - **No edit quota.** Growth does not count among a player's modified chunks, and a chunk generated and never saved loses what grew in it on a crash, as it would its other changes that no one made.
 - **Not measured yet**: the bench of a 10,000-cell field, and with it the defaults above.
 
+## Amendment of 2026-12-25: As built, checked on 2026-12-25
+
+What the code does where the text above says otherwise or nothing. The two amendments before this one hold.
+
+- **A time ahead of the clock** (an anchor, or when the chunk left) is brought back to now without a word: neither logged nor counted, as the decision and the Confirmation ask. A gap in the code (`edit/timed/arrival.rs`).
+- **A chunk past its most records**: the operator is warned once and the cells left out are counted (`timed_dormant`). The content report says nothing of it, nor of `timed` at all.
+- **The bound is judged on the world before the frame.** Of several such blocks placed in one frame, the last may be taken and stay as they are.
+- **Blocks that become one another**: at most 16 ends are followed at one look (`MAX_ENDS`); past them the block begins at now. So blocks of short lives that turn in a circle are not exactly where watching would have them after a long absence. Within one block (`restarts` too) the result stays exact.
+- **The seed** is drawn again when a press or a rule puts the block in another stage, which begins a new record; never when a test starts or stops holding.
+- **A block that is pushed** keeps its stage and begins it again where it arrives.
+- **A generated cell** has its record from the first time its chunk is acquired, made after the generator's bytes, which it does not change.
+
 ## Pros and cons of the options
 
 ### 1. Pure function of the clock and a record
@@ -152,10 +166,11 @@ The server runs it: `game_persistence` keeps the records (migration `timed_cells
 
 ## Open points and references
 
-- Default of the unloaded cap (Vintage Story uses one game year) and of the per-chunk record cap: the owner's call after the K16 bench.
-- Geometric spread (Minecraft's statistics, about 38 % coefficient of variation over 7 stages, from the research's derivation) through an integer quantile table of `−ln(1−u)` generated offline, instead of the uniform jitter chosen for v1.
-- Whether to store the tick at which a chunk's sky columns last changed (`chunk_sky`), so a condition change while unloaded is dated exactly instead of at load.
-- Block light as a condition: needs ADR 0042's light function on the server (step L7), an owner decision.
-- Client-side stage prediction from replicated records and the synced clock, to save one message per transition: would make `timed` a shared component (content hash).
-- Generated timed cells: records anchored at generation are not part of worldgen's pure bytes (ADR 0015). Check that the generated chunk goldens do not move.
+- **The time away that counts** (`timed_max_unloaded_ticks`, seven days of the running world). Recommendation of 2026-12-25: keep it, as built. Catching up costs the stages passed, not the time, so the bound is a rule of play and no bench decides it; Vintage Story, whose catch-up walks through the time in steps, stops at one game year ([source](https://github.com/anegostudios/vssurvivalmod/blob/master/BlockEntity/BlockEntityFastForwardGrowth.cs)).
+- **The most records of a chunk** and the budgets of a tick stay defaults to measure: a field of 10,000 cells caught up in the acquire task, full chunks that come back past the bound (every row written again), and the rows written while something toggles beside a dense field.
+- Geometric spread (Minecraft's statistics, about 38 % coefficient of variation over 7 stages, from the research's derivation) through an integer quantile table of `−ln(1−u)` generated offline, instead of the uniform jitter chosen for v1. Recommendation of 2026-12-25: keep the uniform jitter. It gives a pack a longest time it can count on; the other spread is what random ticks happen to give, not a wish of a game.
+- Whether to store the tick at which a chunk's sky columns last changed (`chunk_sky`), so a condition change while unloaded is dated exactly instead of at load. Recommendation of 2026-12-25: do not store it. It takes a roof built in a loaded chunk above one that is not, and the error is at most the time away, itself bounded. Vintage Story reads the light once, as it is on return, for the whole time away (same source).
+- Block light as a condition: needs ADR 0042's light function on the server (step L7). Recommendation of 2026-12-25: stay with the open sky until a pack needs lamps to grow by, then compute the light of that one cell when it is judged (INV-31), never a lit world on the server. Minecraft's plants take any light ([Light](https://minecraft.wiki/w/Light)); Vintage Story's fields take only the sun's unless a world allows growing underground.
+- Client-side stage prediction from replicated records and the synced clock, to save one message per transition: would make `timed` a shared component (content hash). Recommendation of 2026-12-25: not before the load test shows these messages as a real part of the bytes sent to a client.
+- Generated timed cells: settled as built, see the amendment of 2026-12-25.
 - References: `reports/Generic block components and behaviours.md` (section "`timed` makes growth a pure function of a world clock"); `research_notes/Generic block components and behaviours/falling_and_growth.md` (D1 to D3) and `vs_luanti_hytale_catalog.md`; Luanti's LBM `dtime_s` and node timers ([lua_api.md](https://github.com/luanti-org/luanti/blob/master/doc/lua_api.md)); ADR 0015, 0024, 0029, 0033, 0038, 0039, 0041, 0042, 0045, 0047, 0052.

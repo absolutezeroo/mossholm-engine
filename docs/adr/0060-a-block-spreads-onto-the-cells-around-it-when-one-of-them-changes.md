@@ -1,6 +1,6 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Proposed
+status: Accepted (2026-12-25)
 date: 2026-12-23
 decision-makers: project owner
 consulted: Claude agent (notes in `research_notes/Generic block components and behaviours/`, searches of 2026-12-23)
@@ -9,6 +9,8 @@ consulted: Claude agent (notes in `research_notes/Generic block components and b
 # ADR-0060: A block spreads onto the cells around it, judged on the cell it takes, when something there changes
 
 Applies ADR 0029 (no random ticks) to blocks that cover their neighbours; builds on ADR 0052 (scheduled changes), ADR 0053 (`timed`) and ADR 0058 (the tests of `responds`). Step K17 of `docs/specs/block-components.md`.
+
+> Accepted on 2026-12-25: asked whether to accept it, the owner left the decision to the agent that day, with thorough research wherever there was a doubt. It was checked against the code first; the differences are in the amendment "As built, checked on 2026-12-25".
 
 ## Context and problem statement
 
@@ -73,7 +75,16 @@ Chosen option: **1**. A change exposes a few cells and may touch hundreds of cov
 - A due cell becomes the nearest cover of that moment, which may not be the one that made it wait; it keeps the time it had.
 - The survival pack's `grass_block` comes back over `dirt` under the open sky, in 2 to 6 minutes.
 
+## As built, checked on 2026-12-25
+
+The decision and "As built at K17" are what the code does. To add:
+
+- The time a cell waits counts in the server's ticks, in memory alone: a restart begins it again, as a load does.
+- `onto` has at most 16 names. At most 4,096 cells wait for one chunk that is not loaded (`MAX_PARKED`); past them a cell is left, as past the bound of its own chunk.
+- The defaults (128 cells a tick, 16 in a chunk, 1,024 judged) are not measured.
+
 ## Open points
 
-- Whether time away should move a front, in the chunks loaded together.
-- Light as a test: only the open sky today (ADR 0042, ADR 0053).
+- Whether time away should move a front, in the chunks loaded together. Recommendation of 2026-12-25: no, as built. What a front does depends on the chunks around it, which come back at other times. None of the games looked at catches this up: Minecraft's grass needs a random tick ([Grass Block](https://minecraft.wiki/w/Grass_Block)), Vintage Story's a server tick ([BlockSoil](https://github.com/anegostudios/vssurvivalmod/blob/master/Block/BlockSoil.cs)), and Luanti's game turns catching up off for it (`catch_up = false`, [functions.lua](https://github.com/luanti-org/minetest_game/blob/master/mods/default/functions.lua)).
+- Light as a test: only the open sky today (ADR 0042, ADR 0053). Recommendation of 2026-12-25: the same answer as for `timed`, and at the same time: one cell's light, worked out when it is judged, once a pack asks. The three games above ask for light, from a lamp too.
+- The budgets of a tick, and whether the marks near a front weigh on it: open until the load test runs a wide front.
