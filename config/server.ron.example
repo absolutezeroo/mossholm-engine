@@ -476,6 +476,12 @@
     // Slots of each player's inventory that new items go into. Lowering it keeps the
     // items already past it. Range: 1 to 1024.
     inventory_slots: 36,
+    // Inventory actions (move, split, swap...) a player may ask in a burst.
+    // Range: 1 to 1000.
+    slot_action_burst: 20,
+    // Server ticks (30 per second) per inventory action given back.
+    // Range: 1 to 3000.
+    slot_action_refill_ticks: 3,
     // Milliseconds a stop request (Ctrl+C, closing the window) gives the final save:
     // it waits for the world database at most this long minus
     // shutdown_close_reserve_ms (what is not saved by then is replayed from the
