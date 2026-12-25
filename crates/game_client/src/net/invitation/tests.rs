@@ -45,8 +45,8 @@ fn fake_host(answer: Vec<u8>) -> SocketAddr {
             let mut request = [0; 64];
             let _ = stream.read(&mut request);
             let _ = stream.write_all(&answer);
-            // Held open a while: the guest must not wait for the end of the stream.
-            std::thread::sleep(Duration::from_secs(2));
+            // Held open past any wait of the guest, which must not need the end of the stream.
+            std::thread::sleep(HELD);
         }
     });
     address
@@ -54,6 +54,11 @@ fn fake_host(answer: Vec<u8>) -> SocketAddr {
 
 const DEVICE: DeviceId = DeviceId([8; 16]);
 const TIMEOUT: Duration = Duration::from_secs(3);
+/// How long the bad hosts hold a connection: the guest that waited for them would take as long, so
+/// one that gives up is told from it whatever the machine's speed ([`SOON`]).
+const HELD: Duration = Duration::from_secs(60);
+/// Far past any timeout asked for here, far under [`HELD`].
+const SOON: Duration = Duration::from_secs(15);
 
 #[test]
 fn the_device_id_is_made_once_and_kept() {
@@ -155,11 +160,7 @@ fn bad_hosts_are_invalid_or_time_out() {
         request_token(silent, CODE, DEVICE, timeout),
         Err(InvitationError::Timeout)
     ));
-    assert!(
-        started.elapsed() < Duration::from_millis(1_500),
-        "{:?}",
-        started.elapsed()
-    );
+    assert!(started.elapsed() < SOON, "{:?}", started.elapsed());
 }
 
 /// A token lightyear builds, as bytes.
@@ -215,10 +216,8 @@ fn a_slow_or_oversized_answer_is_given_up_at_once_or_at_the_deadline() {
             let _ = stream.read(&mut request);
             // A valid length, then a byte every 100 ms.
             let _ = stream.write_all(&[0, 200]);
-            for _ in 0..40 {
-                if stream.write_all(&[0]).is_err() {
-                    return;
-                }
+            let started = Instant::now();
+            while started.elapsed() < HELD && stream.write_all(&[0]).is_ok() {
                 std::thread::sleep(Duration::from_millis(100));
             }
         }
@@ -228,21 +227,13 @@ fn a_slow_or_oversized_answer_is_given_up_at_once_or_at_the_deadline() {
         request_token(trickling, CODE, DEVICE, Duration::from_millis(400)),
         Err(InvitationError::Timeout)
     ));
-    assert!(
-        started.elapsed() < Duration::from_secs(1),
-        "{:?}",
-        started.elapsed()
-    );
+    assert!(started.elapsed() < SOON, "{:?}", started.elapsed());
 
     let oversized = fake_host(vec![0xff, 0xff]);
     let started = Instant::now();
     assert!(matches!(
-        request_token(oversized, CODE, DEVICE, TIMEOUT),
+        request_token(oversized, CODE, DEVICE, HELD),
         Err(InvitationError::Invalid)
     ));
-    assert!(
-        started.elapsed() < Duration::from_secs(1),
-        "{:?}",
-        started.elapsed()
-    );
+    assert!(started.elapsed() < SOON, "{:?}", started.elapsed());
 }

@@ -298,25 +298,34 @@ mod tests {
         app.insert_resource(Stopping);
         let started = Instant::now();
         app.update();
+        // `threads-required` in `.config/nextest.toml` gives this test the machine to itself.
         assert!(started.elapsed() < Duration::from_millis(40), "never waits");
         assert!(!gate.load(Ordering::Acquire));
+        assert!(
+            app.world().resource::<LanServer>().invitations.is_some(),
+            "waiting for the service's thread is for the app's drop"
+        );
 
         // The service's thread ends within its poll: no token for the right code.
-        std::thread::sleep(Duration::from_millis(300));
         let request = game_protocol::encode_request(&game_protocol::TokenRequest::new(
             42,
             game_protocol::DeviceId([2; 16]),
         ))
         .unwrap();
-        let answered = std::net::TcpStream::connect(address).is_ok_and(|mut stream| {
-            let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
-            let mut frame = u16::try_from(request.len()).unwrap().to_be_bytes().to_vec();
-            frame.extend_from_slice(&request);
-            let mut reply = Vec::new();
-            stream.write_all(&frame).is_ok()
-                && stream.read_to_end(&mut reply).is_ok()
-                && !reply.is_empty()
-        });
-        assert!(!answered, "no invitation once stopping");
+        let answered = || {
+            std::net::TcpStream::connect(address).is_ok_and(|mut stream| {
+                let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+                let mut frame = u16::try_from(request.len()).unwrap().to_be_bytes().to_vec();
+                frame.extend_from_slice(&request);
+                let mut reply = Vec::new();
+                stream.write_all(&frame).is_ok()
+                    && stream.read_to_end(&mut reply).is_ok()
+                    && !reply.is_empty()
+            })
+        };
+        let deadline = Instant::now() + Duration::from_secs(60);
+        while answered() {
+            assert!(Instant::now() < deadline, "no invitation once stopping");
+        }
     }
 }

@@ -428,8 +428,8 @@ fn shutdown_ends_with_loads_queued_and_waiting() {
     assert!(answers > 0);
 }
 
-/// An abandoned load is not read: with one reader, 20,000 abandoned loads cost no reads, and
-/// the next real load is answered at once.
+/// An abandoned load is not read: with one reader, 20,000 abandoned loads cost far less than as
+/// many reads, as this machine makes them.
 #[test]
 fn an_abandoned_load_is_skipped_unread() {
     let temp = TempDir::new("load-abandoned");
@@ -438,6 +438,11 @@ fn an_abandoned_load_is_skipped_unread() {
         ..DbSettings::default()
     };
     let WorldDb { loads, writer, .. } = open_world(&temp, settings);
+    let started = Instant::now();
+    for x in 0..1_000 {
+        assert_eq!(loads.load_blocking(key(x % 64)).unwrap(), None);
+    }
+    let reads = started.elapsed() * 20;
     let started = Instant::now();
     for x in 0..20_000 {
         let (reply, answer) = async_channel::bounded(1);
@@ -451,13 +456,10 @@ fn an_abandoned_load_is_skipped_unread() {
             .unwrap();
     }
     assert_eq!(load(&loads, key(9)).unwrap(), None);
-    // 20,000 reads would take about 2 s at ~100 µs each (the load bench); skipped, a few
-    // milliseconds of channel traffic.
-    assert!(
-        started.elapsed() < Duration::from_secs(1),
-        "{:?}",
-        started.elapsed()
-    );
+    // 20,000 reads take about 2 s at ~100 µs each (the load bench); skipped, a few milliseconds
+    // of channel traffic.
+    let skipped = started.elapsed();
+    assert!(skipped < reads / 2, "{skipped:?}, {reads:?} if read");
     writer.shutdown().unwrap();
 }
 
