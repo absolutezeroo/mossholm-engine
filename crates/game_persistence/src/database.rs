@@ -16,6 +16,7 @@
 
 mod chunks;
 pub(crate) mod clock;
+mod items;
 mod permissions;
 mod players;
 pub(crate) mod rewrite;
@@ -148,6 +149,9 @@ impl Database {
                 self.chunk_keys(after, limit).await.map(Outcome::ChunkKeys)
             }
             Request::Rewrite(rewrite) => self.rewrite(&rewrite).await.map(Outcome::Rewritten),
+            Request::ReserveItemIds { count } => items::reserve(&self.writer, count)
+                .await
+                .map(Outcome::ItemIds),
             Request::ReleaseTimed { at } => {
                 let released = self.release_timed(at).await;
                 released.map(|()| Outcome::ReleasedTimed)

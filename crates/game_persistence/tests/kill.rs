@@ -39,6 +39,9 @@
 //!   loader's checks: rows in revision sequence);
 //! - `PRAGMA foreign_key_check` is empty, and no `player_state` without its `player`, no
 //!   `player` without its state, no identity without its state;
+//! - every item stack's ledger adds up to what it holds, and the stacks of each player (made,
+//!   split, merged, moved, swapped and destroyed by the ticks, step I2) and their count are the
+//!   model's at that same `N`;
 //! - every player of the model after `acked` ticks is there, its session never behind;
 //! - the database is exactly the model after `N` ticks for some `N` with
 //!   `acked <= N <= sent`, chunks, players and clock at the **same** `N`: every block of every chunk
@@ -82,13 +85,14 @@ mod workload;
 
 use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, IsTerminal, Read, Write};
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
 
 use game_persistence::failpoints::{
-    TICK_BEFORE_COMMIT, TICK_CHUNKS_WRITTEN, TICK_COMMITTED, TICK_EDITS_WRITTEN,
+    TICK_BEFORE_COMMIT, TICK_CHUNKS_WRITTEN, TICK_COMMITTED, TICK_EDITS_WRITTEN, TICK_ITEMS_WRITTEN,
 };
 use game_persistence::{
     DbClient, DbSettings, OpenInfo, Outcome, Request, SendError, WorldDb, failpoints,
@@ -120,9 +124,10 @@ const DEADLINE: Duration = Duration::from_secs(60);
 const MIN_PLAYERS: u64 = 2;
 const MAX_PLAYERS: u64 = 4;
 /// The kill points, and whether a kill there comes after the tick's `COMMIT`.
-const POINTS: [(&str, bool); 4] = [
+const POINTS: [(&str, bool); 5] = [
     (TICK_EDITS_WRITTEN, false),
     (TICK_CHUNKS_WRITTEN, false),
+    (TICK_ITEMS_WRITTEN, false),
     (TICK_BEFORE_COMMIT, false),
     (TICK_COMMITTED, true),
 ];
@@ -162,6 +167,9 @@ fn kill_child() {
     } = WorldDb::open(&Path::new(dir).join("world.sqlite"), settings).unwrap();
     // The workload gives ids from a new world's floor up.
     assert_eq!(next_player, Some(PlayerId::FIRST));
+    // Its item ids come from one block, far more than its ticks can use.
+    let block = NonZeroU32::new(1_000_000).unwrap();
+    assert_eq!(client.reserve_item_ids_blocking(block).unwrap().get(), 1);
     let mut workload = Workload::new(seed);
     let mut ticks = BTreeMap::new();
     let drain = |client: &mut DbClient, ticks: &mut BTreeMap<_, u32>| {
@@ -407,6 +415,12 @@ fn check(seed: u64, dir: &Path, acked: u32, sent: u32) {
                 "seed {seed}: after {ticks} ticks, the chunks and players are right and the \
                  clock wrong"
             );
+            // Its stacks, no other (the players' loads compared what each holds).
+            assert_eq!(
+                found.stacks,
+                workload.stacks() as i64,
+                "seed {seed}: stacks in the database"
+            );
             // Its permission changes too.
             assert!(
                 same_permissions(&workload, &found),
@@ -461,14 +475,18 @@ fn kills_at_each_kill_point_leave_whole_ticks() {
     }
 }
 
+/// Seeds tried for a tick with every kind of row: nine of them in one tick is rare, and the
+/// search writes nothing.
+const SEEDS_SEARCHED: u64 = 1_000;
+
 /// The first seed from `from` (and its first tick within 150) whose tick creates a player,
 /// joins another, saves one, writes journal rows and checkpoints, and changes a player's
 /// permissions (step D5-5b: written last, in the same transaction), sky rows (ADR 0042 step
-/// L5) and a surface row (ADR 0046 step L3): a kill inside it must
+/// L5), a surface row (ADR 0046 step L3) and item operations (step I2): a kill inside it must
 /// show none of them, a kill after its `COMMIT` all of them. Every tick passes every kill
 /// point once (no batch is empty), so the tick is the pass.
 fn tick_with_every_row(from: u64) -> (u64, u32) {
-    for seed in from..from + 100 {
+    for seed in from..from + SEEDS_SEARCHED {
         let mut workload = Workload::new(seed);
         for tick in 1..=150 {
             let batch = workload.next_batch();
@@ -480,6 +498,7 @@ fn tick_with_every_row(from: u64) -> (u64, u32) {
                 && !batch.permissions.is_empty()
                 && !batch.sky.is_empty()
                 && !batch.surface.is_empty()
+                && !batch.items.is_empty()
             {
                 return (seed, tick);
             }
@@ -487,7 +506,7 @@ fn tick_with_every_row(from: u64) -> (u64, u32) {
     }
     panic!(
         "no seed in {from}..{} makes a tick with every kind of row",
-        from + 100
+        from + SEEDS_SEARCHED
     );
 }
 

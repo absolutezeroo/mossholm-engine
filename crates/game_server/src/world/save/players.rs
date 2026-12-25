@@ -1,14 +1,16 @@
 //! The player rows of the tick's batch (steps S4c-5a and S4c-7 of `reports/Player persistence
 //! S4c.md`; ADR 0006 amendment "player persistence design"): players created, joined and saved
-//! this tick, and changes of their roles and grants (step D5-5b2, ADR 0031),
-//! committed in the same `CommitTick` as the tick's chunk rows (never a separate request: a
+//! this tick, changes of their roles and grants (step D5-5b2, ADR 0031) and of their stacks
+//! (step I2, ADR 0024), committed in the same `CommitTick` as the tick's chunk rows (never a separate request: a
 //! player must never be durable without the chunks it acted on, nor the reverse), and which
 //! of them the writer has not confirmed yet. A player's row is loaded back only once every
 //! save of it is confirmed (INV-28): a load would read an older row.
 
 use std::collections::BTreeMap;
 
-use game_persistence::{NewPlayer, PermissionChange, PlayerJoin, PlayerSave, TickBatch};
+use game_persistence::{
+    ItemOp, ItemOwner, NewPlayer, PermissionChange, PlayerJoin, PlayerSave, TickBatch,
+};
 use game_protocol::PlayerId;
 
 use super::confirm::Confirmations;
@@ -28,6 +30,8 @@ pub(super) struct PlayerRows {
     /// Permission changes, in the order they were made (each with its audit row; written
     /// after the player rows).
     permissions: Vec<PermissionChange>,
+    /// Item operations, in the order the server applied them.
+    items: Vec<ItemOp>,
     /// Players with a row the writer has not confirmed (a permission change counts for its
     /// target: its grants must never be loaded while one is in flight).
     pub(super) confirmations: Confirmations<PlayerId>,
@@ -77,6 +81,15 @@ impl PlayerRows {
         self.permissions.push(change);
     }
 
+    /// An operation on players' stacks: their stacks are never loaded while it is in flight.
+    pub(super) fn item(&mut self, op: ItemOp) {
+        for player in holders(&op) {
+            self.touch(player);
+            self.confirmations.recorded(player);
+        }
+        self.items.push(op);
+    }
+
     /// `save` replaces any save of its player not taken into a batch yet.
     pub(super) fn save(&mut self, save: PlayerSave) {
         self.touch(save.player);
@@ -90,6 +103,13 @@ impl PlayerRows {
             || !self.joins.is_empty()
             || !self.saves.is_empty()
             || !self.permissions.is_empty()
+            || !self.items.is_empty()
+    }
+
+    /// The item operations not taken into a batch yet (tests).
+    #[cfg(test)]
+    pub(super) fn pending_items(&self) -> Vec<ItemOp> {
+        self.items.clone()
     }
 
     /// The saves not taken into a batch yet (tests).
@@ -106,6 +126,7 @@ impl PlayerRows {
             .player_saves
             .extend(std::mem::take(&mut self.saves).into_values());
         batch.permissions.append(&mut self.permissions);
+        batch.items.append(&mut self.items);
     }
 
     /// A player is created at most once per batch, and two new players never share an
@@ -125,6 +146,7 @@ impl PlayerRows {
             .chain(self.joins.iter().map(|join| join.player()))
             .chain(self.saves.keys().copied())
             .chain(self.permissions.iter().map(PermissionChange::target))
+            .chain(self.items.iter().flat_map(holders))
     }
 
     /// Drops the pending rows (halted: nothing more is saved; or no world database).
@@ -133,7 +155,13 @@ impl PlayerRows {
         self.joins.clear();
         self.saves.clear();
         self.permissions.clear();
+        self.items.clear();
     }
+}
+
+/// The players whose stacks `op` changes.
+fn holders(op: &ItemOp) -> [PlayerId; 2] {
+    op.owners().map(|ItemOwner::Player(player)| player)
 }
 
 /// Every player `batch` holds a row of, once each.
@@ -145,6 +173,7 @@ pub(super) fn batch_players(batch: &TickBatch) -> Vec<PlayerId> {
         .chain(batch.joins.iter().map(|join| join.player()))
         .chain(batch.player_saves.iter().map(|save| save.player))
         .chain(batch.permissions.iter().map(PermissionChange::target))
+        .chain(batch.items.iter().flat_map(holders))
         .collect();
     players.sort_unstable();
     players.dedup();

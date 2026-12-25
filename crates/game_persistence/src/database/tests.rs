@@ -14,10 +14,13 @@ async fn int_pragma(db: &Database, pragma: &'static str) -> i64 {
 }
 
 /// The tables [`world_tables`] looks for, in name order.
-const WORLD_TABLES: [&str; 6] = [
+const WORLD_TABLES: [&str; 9] = [
     "block_names",
     "chunk_sky",
     "column_surface",
+    "id_blocks",
+    "item",
+    "item_events",
     "timed_cell",
     "timed_chunk",
     "world_meta",
@@ -28,8 +31,8 @@ const WORLD_TABLES: [&str; 6] = [
 async fn world_tables(db: &Database) -> Vec<String> {
     sqlx::query_scalar::<_, String>(
         "SELECT name FROM sqlite_master WHERE type = 'table' \
-         AND name IN ('block_names', 'chunk_sky', 'column_surface', 'timed_cell', \
-         'timed_chunk', 'world_meta') \
+         AND name IN ('block_names', 'chunk_sky', 'column_surface', 'id_blocks', 'item', \
+         'item_events', 'timed_cell', 'timed_chunk', 'world_meta') \
          ORDER BY name",
     )
     .fetch_all(db.writer())

@@ -117,6 +117,13 @@ targeted `pub use` in `lib.rs`.
 - `ChunkGeneration` declares `tasks` before `pool`: keep that field order (the drop order
   cancels the tasks, then joins the threads).
 
+## Items (ADR 0024, INV-23 to INV-27)
+
+- A stack is changed by `inventory::ItemSystem` alone: what changes it records the `ItemOp` in
+  the tick's batch first, and does nothing when that is refused. Never write `Inventory` from
+  anywhere else, never create an item without an id from `ItemIds`.
+- Items are kept by type name: a type the content lost is kept, never turned into another.
+
 ## Configuration (ADR 0020, INV-22)
 
 - Code default < `server.ron` < allowlisted `VOXEL_*` variable < command line, validated once
@@ -169,6 +176,7 @@ targeted `pub use` in `lib.rs`.
 | Generation, load, unload, sky, chunk saves, the world's clock | `src/world/` | The world in memory |
 | Edit rules, collapses, block updates, fluid flow, support catch-up | `src/edit.rs`, `src/edit/` (`flow.rs`) | Edits |
 | Pre-game, identity, joins, player rows and saves, fly, noclip | `src/session/`, `src/world/save/players.rs` | Sessions and players |
+| Inventories, the item system, item ids, `/give` | `src/inventory.rs`, `src/inventory/`, `src/commands/give.rs` | Inventories |
 | Replication of players by distance | `src/player_interest/` | Sessions and players |
 | Roles, commands, operator console, cheat mark | `src/roles.rs`, `src/command.rs`, `src/commands/`, `src/cheats.rs` | Commands and rights |
 | LAN opening, guards, tokens, discovery | `src/lan/` | LAN |

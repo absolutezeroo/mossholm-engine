@@ -1,0 +1,203 @@
+//! The item system headless: what a give does to an inventory, what it records, and that no
+//! item appears or goes without its operation.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::LazyLock;
+
+use bevy::ecs::system::RunSystemOnce as _;
+use bevy::prelude::*;
+use game_content::ItemRegistry;
+use game_persistence::{ItemOp, PlayerSession, StoredStack};
+use game_protocol::{ItemId, PlayerId};
+use game_sim::Items;
+use proptest::prelude::*;
+
+use super::{Inventory, InventoryLimits, ItemIds, ItemSystem, Refused};
+use crate::session::SessionPlayer;
+use crate::world::ChunkSaves;
+
+const PICK: &str = "mossholm_survival:wooden_pickaxe";
+const BLOCK: &str = "mossholm_survival:amethyst_block";
+const OTHER: &str = "mossholm_survival:amber_lamp";
+
+/// The shipped items, read once: every case of the proptest needs them.
+static ITEMS: LazyLock<ItemRegistry> =
+    LazyLock::new(|| game_content::test_support::shipped().items);
+
+/// A player with an empty inventory of `slots` slots.
+fn app(slots: u16) -> (App, Entity) {
+    let mut app = App::new();
+    app.insert_resource(Items(ITEMS.clone()))
+        .insert_resource(ItemIds::default())
+        .insert_resource(InventoryLimits { slots })
+        .init_resource::<ChunkSaves>();
+    let session = SessionPlayer {
+        player: PlayerId::new(1).unwrap(),
+        session: PlayerSession::FIRST,
+    };
+    let player = app.world_mut().spawn((session, Inventory::default())).id();
+    (app, player)
+}
+
+fn give(app: &mut App, player: Entity, name: &str, count: u32) -> Result<u32, Refused> {
+    let kind = app.world().resource::<Items>().id_of(name).unwrap();
+    app.world_mut()
+        .run_system_once(move |mut system: ItemSystem<'_, '_>| system.give(player, kind, count))
+        .unwrap()
+}
+
+/// `(slot, type, quantity)` in slot order.
+fn held(app: &App, player: Entity) -> Vec<(u16, String, u16)> {
+    app.world()
+        .get::<Inventory>(player)
+        .unwrap()
+        .iter()
+        .map(|(slot, stack)| (slot, stack.name.clone(), stack.quantity.get()))
+        .collect()
+}
+
+fn recorded(app: &App) -> Vec<ItemOp> {
+    app.world().resource::<ChunkSaves>().pending_item_ops()
+}
+
+#[test]
+fn a_give_tops_the_stacks_up_then_fills_free_slots() {
+    let (mut app, player) = app(3);
+    assert_eq!(give(&mut app, player, BLOCK, 150), Ok(150));
+    assert_eq!(give(&mut app, player, BLOCK, 10), Ok(10));
+    assert_eq!(
+        held(&app, player),
+        [(0, BLOCK.to_owned(), 99), (1, BLOCK.to_owned(), 61)]
+    );
+    let ops = recorded(&app);
+    assert!(
+        matches!(
+            ops.as_slice(),
+            [ItemOp::Create { .. }, ItemOp::Create { .. }, ItemOp::Add { count, .. }]
+                if count.get() == 10
+        ),
+        "{ops:?}"
+    );
+
+    // A tool takes a slot each: one fits, the rest of the command does not.
+    assert_eq!(give(&mut app, player, PICK, 2), Ok(1));
+    assert_eq!(give(&mut app, player, PICK, 1), Err(Refused::Full));
+    assert_eq!(recorded(&app).len(), 4, "nothing recorded for nothing");
+    // With every slot taken, only the stacks with room grow.
+    assert_eq!(give(&mut app, player, BLOCK, 200), Ok(38));
+    assert_eq!(
+        held(&app, player),
+        [
+            (0, BLOCK.to_owned(), 99),
+            (1, BLOCK.to_owned(), 99),
+            (2, PICK.to_owned(), 1)
+        ]
+    );
+}
+
+#[test]
+fn a_type_the_content_no_longer_has_is_kept_and_never_added_to() {
+    let (mut app, player) = app(3);
+    let gone = StoredStack {
+        item: ItemId::new(7).unwrap(),
+        name: "ns:gone".to_owned(),
+        quantity: std::num::NonZeroU16::new(4).unwrap(),
+        slot: 0,
+    };
+    app.world_mut()
+        .entity_mut(player)
+        .insert(Inventory::from_stored(vec![gone]));
+    assert_eq!(give(&mut app, player, BLOCK, 1), Ok(1));
+    assert_eq!(
+        held(&app, player),
+        [(0, "ns:gone".to_owned(), 4), (1, BLOCK.to_owned(), 1)]
+    );
+}
+
+#[test]
+fn nothing_is_given_while_the_world_saves_nothing() {
+    let (mut app, player) = app(3);
+    app.world_mut().resource_mut::<ChunkSaves>().halt("a test");
+    assert_eq!(give(&mut app, player, BLOCK, 1), Err(Refused::NotSaving));
+    assert!(held(&app, player).is_empty());
+}
+
+#[test]
+fn a_run_out_of_ids_is_not_told_as_a_full_inventory() {
+    let (mut app, player) = app(3);
+    app.insert_resource(ItemIds::of(1..2));
+    assert_eq!(give(&mut app, player, BLOCK, 200), Ok(99));
+    assert_eq!(give(&mut app, player, PICK, 1), Err(Refused::NoIds));
+}
+
+/// INV-27: an entity that left takes no item.
+#[test]
+fn an_entity_without_an_inventory_takes_nothing() {
+    let (mut app, player) = app(3);
+    app.world_mut().despawn(player);
+    assert_eq!(give(&mut app, player, BLOCK, 1), Err(Refused::NoInventory));
+    assert!(recorded(&app).is_empty());
+}
+
+/// The stacks as the operations alone would leave them: `(type, quantity)` by id and slot.
+fn replay(ops: &[ItemOp]) -> BTreeMap<u16, (ItemId, String, u16)> {
+    let mut stacks: BTreeMap<ItemId, (u16, String, u16)> = BTreeMap::new();
+    for op in ops {
+        match op {
+            ItemOp::Create { stack, name } => {
+                let made = (stack.at.slot, name.clone(), stack.quantity.get());
+                assert!(stacks.insert(stack.item, made).is_none(), "an id twice");
+            }
+            ItemOp::Add { into, count } => {
+                let stack = stacks.get_mut(&into.item).unwrap();
+                assert_eq!(stack.2, into.quantity.get(), "the stack as it was");
+                stack.2 += count.get();
+            }
+            other => panic!("a give does not record {other:?}"),
+        }
+    }
+    stacks
+        .into_iter()
+        .map(|(item, (slot, name, quantity))| (slot, (item, name, quantity)))
+        .collect()
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    /// Every item given is in the inventory, once, and the recorded operations alone make it.
+    #[test]
+    fn gives_conserve_items_and_the_journal_says_the_same(
+        gives in prop::collection::vec((0..3_usize, 1..400_u32), 1..24),
+    ) {
+        let (mut app, player) = app(5);
+        let mut given: BTreeMap<&str, u32> = BTreeMap::new();
+        for (kind, count) in gives {
+            let name = [PICK, BLOCK, OTHER][kind];
+            match give(&mut app, player, name, count) {
+                Ok(many) => {
+                    prop_assert!(many >= 1 && many <= count);
+                    *given.entry(name).or_default() += many;
+                }
+                Err(refused) => prop_assert_eq!(refused, Refused::Full),
+            }
+        }
+        let held = held(&app, player);
+        let mut totals: BTreeMap<&str, u32> = BTreeMap::new();
+        let mut slots = BTreeSet::new();
+        for (slot, name, quantity) in &held {
+            prop_assert!(*slot < 5);
+            prop_assert!(slots.insert(*slot));
+            let max = if name == PICK { 1 } else { 99 };
+            prop_assert!(*quantity >= 1 && *quantity <= max);
+            let name = [PICK, BLOCK, OTHER].into_iter().find(|known| known == name).unwrap();
+            *totals.entry(name).or_default() += u32::from(*quantity);
+        }
+        prop_assert_eq!(totals, given);
+        let replayed: Vec<(u16, String, u16)> = replay(&recorded(&app))
+            .into_iter()
+            .map(|(slot, (_, name, quantity))| (slot, name, quantity))
+            .collect();
+        prop_assert_eq!(replayed, held);
+    }
+}

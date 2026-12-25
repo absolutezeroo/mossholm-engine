@@ -17,6 +17,7 @@ use crate::edit::EditLimits;
 use crate::failures::FailureSettings;
 use crate::far::{FAR_VIEW_RADIUS_RANGE, FarLimits, edit_delay_ticks};
 use crate::intents::IntentLimits;
+use crate::inventory::InventoryLimits;
 use crate::lan::{LanLimits, TokenLimits};
 use crate::metrics::SlowTickSettings;
 use crate::player_interest::PlayerInterestLimits;
@@ -326,6 +327,11 @@ impl ServerConfig {
             max_new_players_per_hour_per_address: self.max_new_players_per_hour_per_address.value,
             ..JoinLimits::from_timeout_ms(self.player_load_timeout_ms.value)
         }
+    }
+
+    /// The inventories' limits (validated by `load`).
+    pub fn inventory_limits(&self) -> InventoryLimits {
+        InventoryLimits::of(self.inventory_slots.value)
     }
 
     /// The slow-tick log's threshold and rate limit (validated by `load`).

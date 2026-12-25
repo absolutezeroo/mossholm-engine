@@ -12,6 +12,7 @@ mod command;
 mod edit;
 mod far;
 mod input;
+mod item;
 mod lan;
 mod player;
 mod pre_game;
@@ -34,6 +35,7 @@ pub use far::{
     TilePayloadTooLarge, WireTileKey,
 };
 pub use input::MoveInput;
+pub use item::ItemId;
 pub use lan::{
     ANNOUNCEMENT_MAGIC, CONNECT_TOKEN_LEN, ConnectTokenBytes, DISCOVERY_GROUP, DISCOVERY_PORT,
     DeviceId, LanAnnouncement, LanWireError, MAX_ACCESS_CODE, MAX_ANNOUNCED_NAME_CHARS,

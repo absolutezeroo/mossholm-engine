@@ -1,0 +1,105 @@
+//! The server's inventories (step I2, ADR 0024): what each player holds, authoritative while the
+//! server runs and journaled in the tick that changed it. A player's [`Inventory`] comes with it
+//! from the world database; [`ItemSystem`] alone changes it (INV-23); [`ItemIds`] gives the
+//! never-reused ids of new stacks (INV-25).
+
+mod ids;
+mod system;
+#[cfg(test)]
+mod tests;
+
+use std::collections::BTreeMap;
+use std::num::NonZeroU16;
+use std::ops::RangeInclusive;
+
+use bevy::prelude::*;
+use game_persistence::{MAX_PLAYER_STACKS, StoredStack};
+use game_protocol::ItemId;
+
+pub use ids::ItemIds;
+pub(crate) use system::{ItemSystem, Refused};
+
+/// Default of `inventory_slots` in `server.ron`.
+pub const DEFAULT_INVENTORY_SLOTS: u32 = 36;
+/// Range of `inventory_slots`: never more than a player's load reads back.
+pub const INVENTORY_SLOTS_RANGE: RangeInclusive<u32> = 1..=MAX_PLAYER_STACKS as u32;
+
+/// The limits of an inventory (`server.ron`).
+#[derive(Resource, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct InventoryLimits {
+    /// The slots new stacks go into, from 0. Stacks already past them (the setting was lowered)
+    /// are kept where they are.
+    pub slots: u16,
+}
+
+impl Default for InventoryLimits {
+    fn default() -> Self {
+        Self::of(DEFAULT_INVENTORY_SLOTS)
+    }
+}
+
+impl InventoryLimits {
+    pub(crate) fn of(slots: u32) -> Self {
+        Self {
+            slots: u16::try_from(slots).unwrap_or(u16::MAX),
+        }
+    }
+}
+
+/// One stack held.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct HeldStack {
+    pub item: ItemId,
+    /// Its type's name, what is saved: a type the content no longer has stays as it is.
+    pub name: String,
+    pub quantity: NonZeroU16,
+}
+
+/// What a player holds, by slot: on its entity, loaded with it.
+#[derive(Component, Clone, Default, PartialEq, Eq, Debug)]
+pub struct Inventory {
+    stacks: BTreeMap<u16, HeldStack>,
+}
+
+impl Inventory {
+    /// As the world database held it.
+    pub(crate) fn from_stored(stored: Vec<StoredStack>) -> Self {
+        let stacks = stored
+            .into_iter()
+            .map(|stored| {
+                let stack = HeldStack {
+                    item: stored.item,
+                    name: stored.name,
+                    quantity: stored.quantity,
+                };
+                (stored.slot, stack)
+            })
+            .collect();
+        Self { stacks }
+    }
+
+    pub fn get(&self, slot: u16) -> Option<&HeldStack> {
+        self.stacks.get(&slot)
+    }
+
+    /// Every stack, in slot order.
+    pub fn iter(&self) -> impl Iterator<Item = (u16, &HeldStack)> {
+        self.stacks.iter().map(|(&slot, stack)| (slot, stack))
+    }
+
+    /// The first slot below `slots` with nothing in it.
+    fn free_slot(&self, slots: u16) -> Option<u16> {
+        (0..slots).find(|slot| !self.stacks.contains_key(slot))
+    }
+}
+
+pub(crate) fn plugin(app: &mut App) {
+    app.init_resource::<InventoryLimits>().add_systems(
+        PostUpdate,
+        // Before the tick's commit (both queue requests to the writer), never while stopping:
+        // no id is given then.
+        ids::refill_item_ids
+            .before(crate::world::commit_chunk_saves)
+            .run_if(crate::shutdown::running),
+    );
+}

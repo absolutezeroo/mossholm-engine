@@ -201,6 +201,7 @@ fn run_world(
         .insert_resource(world.loads)
         .insert_resource(world.player_loads)
         .insert_resource(world.player_ids)
+        .insert_resource(world.item_ids)
         // Guests are the devices their tokens name (step LAN-2): every token of this server
         // comes from its own token service, signed with the per-session key. Never on a
         // dedicated server, whose tokens anyone with the dev key mints.

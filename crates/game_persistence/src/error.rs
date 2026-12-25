@@ -4,7 +4,7 @@
 
 use std::path::PathBuf;
 
-use game_protocol::PlayerId;
+use game_protocol::{ItemId, PlayerId};
 
 use crate::{PlayerSession, Request};
 
@@ -123,6 +123,11 @@ pub enum DbError {
     /// tick fails and the journal halts, never a silent repair.
     #[error("world database: player {} has no {what} to remove", .player.get())]
     NotGranted { player: PlayerId, what: String },
+    /// An item operation found its stack not as the server holds it, or a new one whose id was
+    /// not reserved, was used before, or whose owner is not there: the server and the database
+    /// diverged, the tick fails and the journal halts, never a silent repair.
+    #[error("world database: item {} is not as the server holds it", .item.get())]
+    ItemDiverged { item: ItemId },
     /// The world's clock would go back (ADR 0052): a server that runs a world without the clock
     /// it was opened with. The tick fails and the journal halts: every time stored so far would be
     /// ahead of the clock.

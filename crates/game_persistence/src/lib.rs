@@ -13,14 +13,16 @@
 //! [`peek_meta`]), the chunk tables ([`ChunkKey`], [`ChunkBlob`]: written by each tick's
 //! [`TickBatch`], read by [`ChunkLoads`], step S4b; with the chunks' stored sky columns, the
 //! chunk columns' stored surface, ADR 0046 step L3, and what time makes of their cells, ADR 0053) and the player tables (written by the
-//! same [`TickBatch`], step S4c-2; read by [`PlayerLoads`] on the same readers, step S4c-3). Items (ADR 0023 to
-//! 0025) follow on the same writer and the same ordered stream.
+//! same [`TickBatch`], step S4c-2; read by [`PlayerLoads`] on the same readers, step S4c-3) and
+//! the item tables (ADR 0024, step I2: what a tick did to items, [`ItemOp`], in the same
+//! [`TickBatch`]; a player's stacks come with its load).
 
 mod batch;
 mod chunk;
 mod database;
 mod error;
 pub mod failpoints;
+mod item;
 #[cfg(all(feature = "failpoints", any(test, feature = "test-support")))]
 pub mod kill_harness;
 mod peek;
@@ -42,6 +44,9 @@ pub use chunk::{
 pub use database::OpenInfo;
 pub use database::clock::MAX_WORLD_CLOCK;
 pub use error::{DbError, HOW_TO_RESTORE, OpenError, SendError};
+pub use item::{
+    ItemOp, ItemOwner, ItemSlot, MAX_ITEM_NAME_LEN, MAX_PLAYER_STACKS, Stack, StoredStack,
+};
 pub use peek::peek_meta;
 pub use permission::{
     MAX_CAPABILITY_LEN, MAX_GRANTS, MAX_ROLE_LEN, PermissionActor, PermissionChange,

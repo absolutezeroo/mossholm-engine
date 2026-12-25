@@ -103,10 +103,11 @@ impl Net {
             ..EditLimits::default()
         });
         // The registry first: the spawn area's sky reads its blockers from it.
+        let items = game_content::test_support::shipped().items;
         game_server::insert_world_registry(
             &mut server,
             registry.clone(),
-            Default::default(),
+            items,
             &Default::default(),
         )
         .unwrap();
@@ -120,6 +121,7 @@ impl Net {
         match database {
             Some((mut client, loads, (player_loads, player_ids))) => {
                 let clock = game_server::WorldClock::saved(&mut client).unwrap();
+                let item_ids = game_server::ItemIds::reserve(&mut client).unwrap();
                 let saved = game_server::SavedBlocks::of(std::sync::Arc::new(registry.clone()));
                 ServerWorld::open(generator, PREGEN_RADIUS, &loads, &saved)
                     .unwrap()
@@ -129,12 +131,14 @@ impl Net {
                     .insert_resource(game_server::WorldDatabase(client))
                     .insert_resource(game_server::WorldLoads(loads))
                     .insert_resource(game_server::WorldPlayerLoads(player_loads))
-                    .insert_resource(player_ids);
+                    .insert_resource(player_ids)
+                    .insert_resource(item_ids);
             }
             None => {
                 ServerWorld::new(generator, PREGEN_RADIUS)
                     .unwrap()
                     .insert_into(&mut server);
+                server.insert_resource(game_server::ItemIds::default());
                 if let Some(loads) = manual_player_loads {
                     server
                         .insert_resource(game_server::WorldPlayerLoads(loads))

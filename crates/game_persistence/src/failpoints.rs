@@ -17,7 +17,10 @@
 //!
 //! - [`TICK_EDITS_WRITTEN`]: inside the transaction, its new players, joins and journal rows
 //!   written, no checkpoint yet;
-//! - [`TICK_CHUNKS_WRITTEN`]: inside the transaction, everything but its player saves;
+//! - [`TICK_CHUNKS_WRITTEN`]: inside the transaction, everything but its item operations and
+//!   player saves;
+//! - [`TICK_ITEMS_WRITTEN`]: inside the transaction, its item operations written too, not its
+//!   player saves;
 //! - [`TICK_BEFORE_COMMIT`]: inside the transaction, everything written, before `COMMIT`;
 //! - [`TICK_COMMITTED`]: after `COMMIT`, before the reply is sent.
 //!
@@ -42,8 +45,10 @@
 /// checkpoint yet.
 pub const TICK_EDITS_WRITTEN: &str = "tick.edits_written";
 /// Inside a tick's transaction: its new players, joins, journal rows and checkpoints
-/// written, not its player saves.
+/// written, not its item operations nor its player saves.
 pub const TICK_CHUNKS_WRITTEN: &str = "tick.chunks_written";
+/// Inside a tick's transaction: its item operations written, not its player saves.
+pub const TICK_ITEMS_WRITTEN: &str = "tick.items_written";
 /// Inside a tick's transaction: everything written, before `COMMIT`.
 pub const TICK_BEFORE_COMMIT: &str = "tick.before_commit";
 /// After a tick's `COMMIT`, before its reply is sent.

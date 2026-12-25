@@ -8,7 +8,7 @@ use lightyear::prelude::MessageSender;
 use crate::support::{Handshake, Net, NetOptions, Received, session_player};
 
 /// Client: sends the command `line` as request `request_id`.
-fn send_command(net: &mut Net, request_id: u32, line: &str) {
+pub(crate) fn send_command(net: &mut Net, request_id: u32, line: &str) {
     net.client
         .world_mut()
         .get_mut::<MessageSender<ClientIntent>>(net.client_entity)
@@ -20,7 +20,7 @@ fn send_command(net: &mut Net, request_id: u32, line: &str) {
 }
 
 /// Client: the command replies received so far, in order.
-fn command_replies(net: &Net) -> Vec<(u32, game_protocol::CommandOutcome)> {
+pub(crate) fn command_replies(net: &Net) -> Vec<(u32, game_protocol::CommandOutcome)> {
     net.client
         .world()
         .resource::<Received>()

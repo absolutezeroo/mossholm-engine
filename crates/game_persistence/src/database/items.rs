@@ -1,0 +1,376 @@
+//! Items in a tick's transaction (ADR 0024, step I2): the operations checked before anything is
+//! written, then applied in order, each statement finding the stacks as the server holds them
+//! (one row affected, else the tick fails and the journal halts) and adding to `item_events`; and
+//! the blocks of ids.
+
+use std::num::{NonZeroU16, NonZeroU32};
+
+use game_protocol::ItemId;
+use sqlx::sqlite::SqliteQueryResult;
+use sqlx::{Sqlite, SqlitePool, Transaction};
+
+use super::rollback;
+use crate::item::{ItemOp, ItemOwner, ItemSlot, Stack, item_id_from_db};
+use crate::{DbError, TickBatch};
+
+#[cfg(test)]
+mod tests;
+
+/// Where a swapped stack waits for the other to leave its slot (`item.slot`).
+const PARKED: i64 = -1;
+
+/// Every operation of the batch is one a server could mean.
+pub(super) fn check(batch: &TickBatch) -> Result<(), DbError> {
+    match batch.items.iter().find_map(ItemOp::fault) {
+        Some(fault) => Err(DbError::InvalidBatch(format!("item operation: {fault}"))),
+        None => Ok(()),
+    }
+}
+
+/// The tick's item operations, in the order the server applied them.
+pub(super) async fn write(
+    tx: &mut Transaction<'static, Sqlite>,
+    ops: &[ItemOp],
+    now_ms: i64,
+) -> Result<(), DbError> {
+    for op in ops {
+        apply(tx, op, now_ms).await?;
+    }
+    Ok(())
+}
+
+async fn apply(
+    tx: &mut Transaction<'static, Sqlite>,
+    op: &ItemOp,
+    now_ms: i64,
+) -> Result<(), DbError> {
+    let code = op.code();
+    let event = |item, delta: i64, quantity: u16, at, makes| Event {
+        now_ms,
+        code,
+        item,
+        delta,
+        quantity,
+        at,
+        makes,
+    };
+    match *op {
+        ItemOp::Create {
+            ref stack,
+            ref name,
+        } => {
+            create(tx, *stack, name).await?;
+            let held = stack.quantity.get();
+            record(tx, event(stack.item, held.into(), held, stack.at, true)).await
+        }
+        ItemOp::Destroy { from, count } => {
+            let left = take(tx, from, count).await?;
+            let taken = -i64::from(count.get());
+            record(tx, event(from.item, taken, left, from.at, false)).await
+        }
+        ItemOp::Move { from, to } => {
+            place(tx, from, i64::from(from.at.slot), to.owner, to.slot.into()).await?;
+            record(tx, event(from.item, 0, from.quantity.get(), to, false)).await
+        }
+        ItemOp::Split {
+            from,
+            count,
+            into,
+            to,
+        } => {
+            // The new stack first: it takes its type from the one it leaves.
+            split_off(tx, from, count, into, to).await?;
+            let left = take(tx, from, count).await?;
+            let moved = count.get();
+            record(tx, event(into, moved.into(), moved, to, true)).await?;
+            record(
+                tx,
+                event(from.item, -i64::from(moved), left, from.at, false),
+            )
+            .await
+        }
+        ItemOp::Add { into, count } => {
+            let held = grow(tx, into, count, into.item).await?;
+            record(
+                tx,
+                event(into.item, count.get().into(), held, into.at, false),
+            )
+            .await
+        }
+        ItemOp::Merge { from, into, count } => {
+            let held = grow(tx, into, count, from.item).await?;
+            let left = take(tx, from, count).await?;
+            let moved = i64::from(count.get());
+            record(tx, event(into.item, moved, held, into.at, false)).await?;
+            record(tx, event(from.item, -moved, left, from.at, false)).await
+        }
+        ItemOp::Swap { a, b } => {
+            swap(tx, a, b).await?;
+            record(tx, event(a.item, 0, a.quantity.get(), b.at, false)).await?;
+            record(tx, event(b.item, 0, b.quantity.get(), a.at, false)).await
+        }
+    }
+}
+
+/// One row of the ledger: what an operation did to one stack.
+struct Event {
+    now_ms: i64,
+    code: i64,
+    item: ItemId,
+    delta: i64,
+    /// What the stack holds after.
+    quantity: u16,
+    at: ItemSlot,
+    /// The row that makes the stack also says its type.
+    makes: bool,
+}
+
+async fn record(tx: &mut Transaction<'static, Sqlite>, event: Event) -> Result<(), DbError> {
+    let (owner_kind, owner_id) = event.at.owner.columns();
+    sqlx::query(
+        "INSERT INTO item_events \
+         (at_ms, op, item_id, delta, quantity, owner_kind, owner_id, slot, type_name) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, \
+         CASE WHEN ?9 THEN (SELECT type_name FROM item WHERE item_id = ?3) END)",
+    )
+    .bind(event.now_ms)
+    .bind(event.code)
+    .bind(id(event.item)?)
+    .bind(event.delta)
+    .bind(i64::from(event.quantity))
+    .bind(owner_kind)
+    .bind(owner_id)
+    .bind(i64::from(event.at.slot))
+    .bind(event.makes)
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// A new stack: its id reserved and never used, its owner there, its slot free (the `UNIQUE`).
+async fn create(
+    tx: &mut Transaction<'static, Sqlite>,
+    stack: Stack,
+    name: &str,
+) -> Result<(), DbError> {
+    let (owner_kind, owner_id) = stack.at.owner.columns();
+    let done = sqlx::query(
+        "INSERT INTO item (item_id, type_name, quantity, owner_kind, owner_id, slot) \
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6 \
+         WHERE ?1 < (SELECT next FROM id_blocks WHERE name = 'item') \
+         AND NOT EXISTS (SELECT 1 FROM item_events WHERE item_id = ?1) \
+         AND (?4 <> 0 OR EXISTS (SELECT 1 FROM player WHERE id = ?5))",
+    )
+    .bind(id(stack.item)?)
+    .bind(name)
+    .bind(i64::from(stack.quantity.get()))
+    .bind(owner_kind)
+    .bind(owner_id)
+    .bind(i64::from(stack.at.slot))
+    .execute(&mut **tx)
+    .await?;
+    one(&done, stack.item)
+}
+
+/// The new stack of a split, of the type of `from` as the server holds it.
+async fn split_off(
+    tx: &mut Transaction<'static, Sqlite>,
+    from: Stack,
+    count: NonZeroU16,
+    into: ItemId,
+    to: ItemSlot,
+) -> Result<(), DbError> {
+    let (from_kind, from_owner) = from.at.owner.columns();
+    let (to_kind, to_owner) = to.owner.columns();
+    let done = sqlx::query(
+        "INSERT INTO item (item_id, type_name, quantity, owner_kind, owner_id, slot) \
+         SELECT ?1, type_name, ?2, ?3, ?4, ?5 FROM item \
+         WHERE item_id = ?6 AND owner_kind = ?7 AND owner_id = ?8 AND slot = ?9 \
+         AND quantity = ?10 \
+         AND ?1 < (SELECT next FROM id_blocks WHERE name = 'item') \
+         AND NOT EXISTS (SELECT 1 FROM item_events WHERE item_id = ?1) \
+         AND (?3 <> 0 OR EXISTS (SELECT 1 FROM player WHERE id = ?4))",
+    )
+    .bind(id(into)?)
+    .bind(i64::from(count.get()))
+    .bind(to_kind)
+    .bind(to_owner)
+    .bind(i64::from(to.slot))
+    .bind(id(from.item)?)
+    .bind(from_kind)
+    .bind(from_owner)
+    .bind(i64::from(from.at.slot))
+    .bind(i64::from(from.quantity.get()))
+    .execute(&mut **tx)
+    .await?;
+    one(&done, into)
+}
+
+/// Takes `count` from `from`, deleting its row when that is all of it; what is left.
+async fn take(
+    tx: &mut Transaction<'static, Sqlite>,
+    from: Stack,
+    count: NonZeroU16,
+) -> Result<u16, DbError> {
+    let Some(left) = from.quantity.get().checked_sub(count.get()) else {
+        return Err(DbError::InvalidBatch(
+            "item operation: more taken than the stack holds".to_owned(),
+        ));
+    };
+    let (owner_kind, owner_id) = from.at.owner.columns();
+    let statement = if left == 0 {
+        sqlx::query(
+            "DELETE FROM item WHERE item_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 \
+             AND slot = ?4 AND quantity = ?5",
+        )
+    } else {
+        sqlx::query(
+            "UPDATE item SET quantity = ?6 WHERE item_id = ?1 AND owner_kind = ?2 \
+             AND owner_id = ?3 AND slot = ?4 AND quantity = ?5",
+        )
+    };
+    let statement = statement
+        .bind(id(from.item)?)
+        .bind(owner_kind)
+        .bind(owner_id)
+        .bind(i64::from(from.at.slot))
+        .bind(i64::from(from.quantity.get()));
+    let done = if left == 0 {
+        statement
+    } else {
+        statement.bind(i64::from(left))
+    }
+    .execute(&mut **tx)
+    .await?;
+    one(&done, from.item)?;
+    Ok(left)
+}
+
+/// Adds `count` to `into`, only if `from` is of its type; what it holds then.
+async fn grow(
+    tx: &mut Transaction<'static, Sqlite>,
+    into: Stack,
+    count: NonZeroU16,
+    from: ItemId,
+) -> Result<u16, DbError> {
+    let Some(held) = into.quantity.get().checked_add(count.get()) else {
+        return Err(DbError::InvalidBatch(
+            "item operation: a stack past what it can count".to_owned(),
+        ));
+    };
+    let (owner_kind, owner_id) = into.at.owner.columns();
+    let done = sqlx::query(
+        "UPDATE item SET quantity = ?6 WHERE item_id = ?1 AND owner_kind = ?2 \
+         AND owner_id = ?3 AND slot = ?4 AND quantity = ?5 \
+         AND type_name = (SELECT type_name FROM item WHERE item_id = ?7)",
+    )
+    .bind(id(into.item)?)
+    .bind(owner_kind)
+    .bind(owner_id)
+    .bind(i64::from(into.at.slot))
+    .bind(i64::from(into.quantity.get()))
+    .bind(i64::from(held))
+    .bind(id(from)?)
+    .execute(&mut **tx)
+    .await?;
+    one(&done, into.item)?;
+    Ok(held)
+}
+
+/// Two stacks exchange their places: `a` waits aside while `b` takes its slot, since a slot
+/// never holds two, not even inside a transaction.
+async fn swap(tx: &mut Transaction<'static, Sqlite>, a: Stack, b: Stack) -> Result<(), DbError> {
+    place(tx, a, a.at.slot.into(), a.at.owner, PARKED).await?;
+    place(tx, b, b.at.slot.into(), a.at.owner, a.at.slot.into()).await?;
+    place(tx, a, PARKED, b.at.owner, b.at.slot.into()).await
+}
+
+/// Moves `stack`, found at slot `found` of its owner, to `slot` of `owner`.
+async fn place(
+    tx: &mut Transaction<'static, Sqlite>,
+    stack: Stack,
+    found: i64,
+    owner: ItemOwner,
+    slot: i64,
+) -> Result<(), DbError> {
+    let (from_kind, from_owner) = stack.at.owner.columns();
+    let (to_kind, to_owner) = owner.columns();
+    let done = sqlx::query(
+        "UPDATE item SET owner_kind = ?6, owner_id = ?7, slot = ?8 \
+         WHERE item_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 AND slot = ?4 \
+         AND quantity = ?5 \
+         AND (?6 <> 0 OR EXISTS (SELECT 1 FROM player WHERE id = ?7))",
+    )
+    .bind(id(stack.item)?)
+    .bind(from_kind)
+    .bind(from_owner)
+    .bind(found)
+    .bind(i64::from(stack.quantity.get()))
+    .bind(to_kind)
+    .bind(to_owner)
+    .bind(slot)
+    .execute(&mut **tx)
+    .await?;
+    one(&done, stack.item)
+}
+
+/// `item` as its column. The ids of a block end at `i64::MAX`, the column's.
+fn id(item: ItemId) -> Result<i64, DbError> {
+    i64::try_from(item.get())
+        .map_err(|_| DbError::InvalidBatch(format!("item id {} past what is stored", item.get())))
+}
+
+/// The statement found its stack.
+fn one(done: &SqliteQueryResult, item: ItemId) -> Result<(), DbError> {
+    if done.rows_affected() == 1 {
+        Ok(())
+    } else {
+        Err(DbError::ItemDiverged { item })
+    }
+}
+
+/// Reserves the next `count` item ids and answers the first: committed before any of them is
+/// used, so none is ever given twice.
+pub(super) async fn reserve(writer: &SqlitePool, count: NonZeroU32) -> Result<ItemId, DbError> {
+    let mut tx = writer.begin_with("BEGIN IMMEDIATE").await?;
+    match reserve_in(&mut tx, count).await {
+        Ok(first) => {
+            tx.commit().await?;
+            Ok(first)
+        }
+        Err(e) => {
+            rollback(tx).await;
+            Err(e)
+        }
+    }
+}
+
+async fn reserve_in(
+    tx: &mut Transaction<'static, Sqlite>,
+    count: NonZeroU32,
+) -> Result<ItemId, DbError> {
+    let first: Option<i64> = sqlx::query_scalar(
+        "UPDATE id_blocks SET next = next + ?1 WHERE name = 'item' RETURNING next - ?1",
+    )
+    .bind(i64::from(count.get()))
+    .fetch_optional(&mut **tx)
+    .await?;
+    let Some(first) = first else {
+        return Err(DbError::corrupt(
+            "id_blocks",
+            "no block of item ids".to_owned(),
+        ));
+    };
+    let first = item_id_from_db("id_blocks", first)?;
+    // A mark behind the ids already given (a file changed by hand) would give one twice.
+    let given: Option<i64> = sqlx::query_scalar("SELECT max(item_id) FROM item_events")
+        .fetch_one(&mut **tx)
+        .await?;
+    if given.is_some_and(|given| u64::try_from(given).is_ok_and(|given| given >= first.get())) {
+        return Err(DbError::corrupt(
+            "id_blocks",
+            format!("item id {} was given already", first.get()),
+        ));
+    }
+    Ok(first)
+}

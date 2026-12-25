@@ -2,6 +2,7 @@
 //! snapshot per load, a load served while a write waits for a lock, a given-up load skipped,
 //! polling without waiting, and a closed database.
 
+use std::num::{NonZeroU16, NonZeroU32};
 use std::time::{Duration, Instant};
 
 use game_protocol::PlayerId;
@@ -16,8 +17,9 @@ use crate::test_support::{
 };
 use crate::writer::load::LoadRequest;
 use crate::{
-    DbError, DbSettings, IdentityKey, NewPlayer, PlayerJoin, PlayerLoads, PlayerSave,
-    PlayerSession, PlayerSnapshot, Request, StoredGrants, TickBatch, TryLoadError, WorldDb,
+    DbError, DbSettings, IdentityKey, ItemOp, ItemOwner, ItemSlot, NewPlayer, PlayerJoin,
+    PlayerLoads, PlayerSave, PlayerSession, PlayerSnapshot, Request, Stack, StoredGrants,
+    StoredStack, TickBatch, TryLoadError, WorldDb,
 };
 
 fn id(raw: u32) -> PlayerId {
@@ -117,6 +119,7 @@ fn a_player_load_answers_absent_found_or_corrupt() {
         session: PlayerSession::FIRST,
         snapshot: at(10, false),
         grants: StoredGrants::default(),
+        items: Vec::new(),
     };
     assert_eq!(found(load(&player_loads, dev(7))), created);
     // Another identity is another player, or nobody.
@@ -187,6 +190,7 @@ fn a_join_committed_during_a_load_does_not_reach_it() {
                 session: PlayerSession::FIRST,
                 snapshot: at(10, false),
                 grants: StoredGrants::default(),
+                items: Vec::new(),
             }
         );
         // The next load sees the join.
@@ -422,4 +426,77 @@ fn a_player_with_too_many_grants_is_corrupt() {
         reader.close().await.unwrap();
         db.close().await.unwrap();
     });
+}
+
+#[test]
+fn a_players_stacks_come_with_it_in_slot_order() {
+    let temp = TempDir::new("player-load-items");
+    let WorldDb {
+        mut client,
+        player_loads,
+        writer,
+        ..
+    } = open_world(&temp, DbSettings::default());
+    client
+        .call_blocking(Request::CommitTick(creating(1, 7, 10)))
+        .unwrap();
+    let first = client
+        .reserve_item_ids_blocking(NonZeroU32::new(4).unwrap())
+        .unwrap();
+    let second = first.next().unwrap();
+    let create = |item, slot, quantity, name: &str| ItemOp::Create {
+        stack: Stack {
+            item,
+            at: ItemSlot {
+                owner: ItemOwner::Player(id(1)),
+                slot,
+            },
+            quantity: NonZeroU16::new(quantity).unwrap(),
+        },
+        name: name.to_owned(),
+    };
+    let batch = TickBatch {
+        items: vec![
+            create(first, 9, 3, "ns:late"),
+            create(second, 2, 1, "ns:early"),
+        ],
+        ..Default::default()
+    };
+    client.call_blocking(Request::CommitTick(batch)).unwrap();
+    let stored = |item, slot, quantity, name: &str| StoredStack {
+        item,
+        name: name.to_owned(),
+        quantity: NonZeroU16::new(quantity).unwrap(),
+        slot,
+    };
+    assert_eq!(
+        found(load(&player_loads, IdentityKey::dev_client(7))).items,
+        [
+            stored(second, 2, 1, "ns:early"),
+            stored(first, 9, 3, "ns:late")
+        ]
+    );
+    drop((client, player_loads));
+    writer.shutdown().unwrap();
+
+    // What no build writes refuses the load: the player is never taken for one with nothing.
+    for spoil in [
+        "UPDATE item SET type_name = 'Not A Name' WHERE slot = 9",
+        "UPDATE item SET type_name = 'ns:late', slot = -1 WHERE slot = 9",
+    ] {
+        execute(&temp, spoil);
+        let WorldDb {
+            client,
+            player_loads,
+            writer,
+            ..
+        } = open_world(&temp, DbSettings::default());
+        let answer = load(&player_loads, IdentityKey::dev_client(7));
+        assert!(
+            matches!(answer, Err(DbError::Corrupt { table: "item", .. })),
+            "{spoil}: {answer:?}"
+        );
+        drop((client, player_loads));
+        writer.shutdown().unwrap();
+    }
 }

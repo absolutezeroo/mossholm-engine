@@ -220,6 +220,7 @@ fn a_player_known_under_another_identity_is_refused() {
         .next()
         .unwrap()
         .answer(Ok(PlayerLookup::Found(StoredPlayer {
+            items: Vec::new(),
             player,
             session: PlayerSession::FIRST,
             snapshot: PlayerSnapshot {
@@ -433,6 +434,7 @@ fn a_returning_player_gets_its_stored_role_and_grants() {
             .next()
             .unwrap()
             .answer(Ok(PlayerLookup::Found(StoredPlayer {
+                items: Vec::new(),
                 player: PlayerId::new(5).unwrap(),
                 session: PlayerSession::FIRST,
                 snapshot: PlayerSnapshot {
@@ -500,6 +502,7 @@ fn a_load_that_predates_a_permission_change_is_loaded_again() {
     let player = PlayerId::new(5).unwrap();
     let found = |grants: StoredGrants| {
         Ok(PlayerLookup::Found(StoredPlayer {
+            items: Vec::new(),
             player,
             session: PlayerSession::FIRST,
             snapshot: PlayerSnapshot {
@@ -576,6 +579,7 @@ fn a_load_that_predates_the_commit_of_an_earlier_change_is_loaded_again() {
     let player = PlayerId::new(5).unwrap();
     let found = |grants: StoredGrants| {
         Ok(PlayerLookup::Found(StoredPlayer {
+            items: Vec::new(),
             player,
             session: PlayerSession::FIRST,
             snapshot: PlayerSnapshot {
@@ -655,6 +659,7 @@ fn a_configured_admin_spawns_admin() {
         .next()
         .unwrap()
         .answer(Ok(PlayerLookup::Found(StoredPlayer {
+            items: Vec::new(),
             player: PlayerId::new(5).unwrap(),
             session: PlayerSession::FIRST,
             snapshot: PlayerSnapshot {
@@ -693,6 +698,7 @@ fn a_player_saved_flying_comes_back_flying_only_if_it_may_still_fly() {
             .next()
             .unwrap()
             .answer(Ok(PlayerLookup::Found(StoredPlayer {
+                items: Vec::new(),
                 player: PlayerId::new(5).unwrap(),
                 session: PlayerSession::FIRST,
                 snapshot: PlayerSnapshot {
@@ -760,6 +766,7 @@ fn a_player_enters_with_the_players_body() {
             .next()
             .unwrap()
             .answer(Ok(PlayerLookup::Found(StoredPlayer {
+                items: Vec::new(),
                 player: PlayerId::new(5).unwrap(),
                 session: PlayerSession::FIRST,
                 snapshot: PlayerSnapshot {
@@ -799,6 +806,7 @@ fn a_player_saved_noclipping_comes_back_noclipping_only_if_it_may_still() {
             .next()
             .unwrap()
             .answer(Ok(PlayerLookup::Found(StoredPlayer {
+                items: Vec::new(),
                 player: PlayerId::new(5).unwrap(),
                 session: PlayerSession::FIRST,
                 snapshot: PlayerSnapshot {

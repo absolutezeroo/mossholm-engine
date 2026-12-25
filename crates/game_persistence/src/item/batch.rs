@@ -1,0 +1,96 @@
+//! What one server tick did to items (the item part of `crate::TickBatch`, ADR 0024): the
+//! operations in the order the server applied them. Each names the stacks as they were, so that
+//! the writer can tell a database that is not where the server thinks it is.
+
+use std::num::NonZeroU16;
+
+use game_protocol::ItemId;
+use game_voxel::is_valid_name;
+
+use super::{ItemOwner, ItemSlot, MAX_ITEM_NAME_LEN, Stack};
+
+/// One change to the stacks. Only `Create`, `Add` and `Destroy` change how many items there are.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum ItemOp {
+    /// A stack that did not exist: granted by a command, or made by a block or a recipe.
+    Create { stack: Stack, name: String },
+    /// `count` of `from` are gone, the stack with them when it is all it holds.
+    Destroy { from: Stack, count: NonZeroU16 },
+    /// The whole stack goes to an empty slot.
+    Move { from: Stack, to: ItemSlot },
+    /// `count` of `from`, not all of it, make a new stack in an empty slot.
+    Split {
+        from: Stack,
+        count: NonZeroU16,
+        into: ItemId,
+        to: ItemSlot,
+    },
+    /// `count` of `from` join `into`, a stack of the same type.
+    Merge {
+        from: Stack,
+        into: Stack,
+        count: NonZeroU16,
+    },
+    /// Two stacks exchange their places.
+    Swap { a: Stack, b: Stack },
+    /// `count` new items join `into`, a stack of their type: no free slot is needed.
+    Add { into: Stack, count: NonZeroU16 },
+}
+
+impl ItemOp {
+    /// Who holds the stacks it changes (twice the same when it changes one owner's).
+    pub fn owners(&self) -> [ItemOwner; 2] {
+        match self {
+            Self::Create { stack, .. } => [stack.at.owner; 2],
+            Self::Destroy { from, .. } => [from.at.owner; 2],
+            Self::Move { from, to } | Self::Split { from, to, .. } => [from.at.owner, to.owner],
+            Self::Merge { from, into, .. } => [from.at.owner, into.at.owner],
+            Self::Swap { a, b } => [a.at.owner, b.at.owner],
+            Self::Add { into, .. } => [into.at.owner; 2],
+        }
+    }
+
+    /// Its number in `item_events.op`: append only.
+    pub(crate) const fn code(&self) -> i64 {
+        match self {
+            Self::Create { .. } => 0,
+            Self::Destroy { .. } => 1,
+            Self::Move { .. } => 2,
+            Self::Split { .. } => 3,
+            Self::Merge { .. } => 4,
+            Self::Swap { .. } => 5,
+            Self::Add { .. } => 6,
+        }
+    }
+
+    /// What makes it an operation no server could mean, whatever the database holds.
+    pub(crate) fn fault(&self) -> Option<&'static str> {
+        match self {
+            Self::Create { name, .. } => (name.len() > MAX_ITEM_NAME_LEN || !is_valid_name(name))
+                .then_some("a stack of no item type name"),
+            Self::Destroy { from, count } => {
+                (*count > from.quantity).then_some("more destroyed than the stack holds")
+            }
+            Self::Move { from, to } => (*to == from.at).then_some("a stack moved where it is"),
+            Self::Split {
+                from,
+                count,
+                into,
+                to,
+            } => (*count >= from.quantity || *into == from.item || *to == from.at)
+                .then_some("a split that leaves nothing, or makes no second stack"),
+            Self::Merge { from, into, count } => (*count > from.quantity
+                || from.item == into.item
+                || into.quantity.checked_add(count.get()).is_none())
+            .then_some("a merge of more than there is, or past what a stack can count"),
+            Self::Swap { a, b } => {
+                (a.item == b.item || a.at == b.at).then_some("a stack swapped with itself")
+            }
+            Self::Add { into, count } => into
+                .quantity
+                .checked_add(count.get())
+                .is_none()
+                .then_some("items added past what a stack can count"),
+        }
+    }
+}

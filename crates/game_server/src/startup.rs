@@ -67,6 +67,7 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
         .insert_resource(config.interest_limits())
         .insert_resource(config.world_limits())
         .insert_resource(config.join_limits())
+        .insert_resource(config.inventory_limits())
         .insert_resource(config.slow_tick_settings())
         .insert_resource(config.lan_limits())
         .insert_resource(config.appearance_limits())

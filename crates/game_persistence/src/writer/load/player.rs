@@ -14,6 +14,7 @@ use sqlx::Connection;
 use sqlx::sqlite::SqliteConnection;
 
 use super::LoadRequest;
+use crate::item::{MAX_ITEM_NAME_LEN, MAX_PLAYER_STACKS, StoredStack};
 use crate::permission::{MAX_GRANTS, StoredGrants, capability_from_db, role_from_db};
 use crate::player::player_id_from_db;
 use crate::{DbError, IdentityKey, PlayerSession, PlayerSnapshot};
@@ -31,6 +32,8 @@ pub struct StoredPlayer {
     pub snapshot: PlayerSnapshot,
     /// What it holds beyond the server's default role (none: the default).
     pub grants: StoredGrants,
+    /// Its stacks of items, in slot order (step I2).
+    pub items: Vec<StoredStack>,
 }
 
 /// What the database knows of an identity.
@@ -114,10 +117,9 @@ impl PendingPlayerLoad {
     }
 }
 
-/// `identity`'s player, state and grants, read in **one** read transaction: the state and the
-/// grants are the ones committed with the identity seen, never a later tick's rows beside an
-/// earlier one (the same rule as a chunk's checkpoint and journal; items, step I2, will be
-/// read in it too).
+/// `identity`'s player, state, grants and items, read in **one** read transaction: they are the
+/// ones committed with the identity seen, never a later tick's rows beside an earlier one (the
+/// same rule as a chunk's checkpoint and journal).
 ///
 /// `between` runs after the identity is read, inside the transaction, when it was found (a
 /// test commits a join there to prove the snapshot holds); nothing otherwise.
@@ -158,6 +160,17 @@ pub(super) async fn load_player_with(
     .bind(i64::try_from(MAX_GRANTS + 1).unwrap_or(i64::MAX))
     .fetch_all(&mut *tx)
     .await?;
+    // Bounded the same way; a name is fetched only once its length is one a type can have.
+    let stacks: Vec<(i64, Option<String>, i64, i64)> = sqlx::query_as(
+        "SELECT item_id, \
+         CASE WHEN length(CAST(type_name AS BLOB)) <= ?3 THEN type_name END, quantity, slot \
+         FROM item WHERE owner_kind = 0 AND owner_id = ?1 ORDER BY slot LIMIT ?2",
+    )
+    .bind(player)
+    .bind(i64::try_from(MAX_PLAYER_STACKS + 1).unwrap_or(i64::MAX))
+    .bind(i64::try_from(MAX_ITEM_NAME_LEN).unwrap_or(i64::MAX))
+    .fetch_all(&mut *tx)
+    .await?;
     tx.commit().await?;
     let player = player_id_from_db("player_identity", player)?;
     let Some((session, x, y, z, yaw, flying, noclip)) = state else {
@@ -172,6 +185,19 @@ pub(super) async fn load_player_with(
             format!("player {} has more than {MAX_GRANTS} grants", player.get()),
         ));
     }
+    if stacks.len() > MAX_PLAYER_STACKS {
+        return Err(DbError::corrupt(
+            "item",
+            format!(
+                "player {} holds more than {MAX_PLAYER_STACKS} stacks",
+                player.get()
+            ),
+        ));
+    }
+    let items = stacks
+        .into_iter()
+        .map(|row| StoredStack::from_db("item", row))
+        .collect::<Result<Vec<_>, _>>()?;
     let grants = StoredGrants {
         role: role.map(role_from_db).transpose()?,
         capabilities: capabilities
@@ -184,5 +210,6 @@ pub(super) async fn load_player_with(
         session: PlayerSession::from_db("player_state", session)?,
         snapshot: PlayerSnapshot::from_db("player_state", (x, y, z), yaw, (flying, noclip))?,
         grants,
+        items,
     }))
 }

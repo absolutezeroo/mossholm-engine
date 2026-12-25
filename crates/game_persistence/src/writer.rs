@@ -16,11 +16,13 @@
 
 mod load;
 
+use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::thread::JoinHandle;
 
 use async_channel::{Receiver, Sender, TryRecvError, TrySendError};
+use game_protocol::ItemId;
 use game_voxel::BlockNameRow;
 use tokio::time::{Instant, timeout_at};
 
@@ -244,6 +246,14 @@ impl DbClient {
         match self.call_blocking(Request::ReleaseTimed { at })? {
             Outcome::ReleasedTimed => Ok(()),
             other => Err(unexpected("ReleasedTimed", &other)),
+        }
+    }
+
+    /// Reserves `count` item ids and answers the first (start-up).
+    pub fn reserve_item_ids_blocking(&mut self, count: NonZeroU32) -> Result<ItemId, DbError> {
+        match self.call_blocking(Request::ReserveItemIds { count })? {
+            Outcome::ItemIds(first) => Ok(first),
+            other => Err(unexpected("ItemIds", &other)),
         }
     }
 

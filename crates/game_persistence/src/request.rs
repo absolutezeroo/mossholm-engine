@@ -2,6 +2,9 @@
 //! The writer thread serves requests one at a time, in the order they were sent: a request
 //! sees everything committed by the requests before it.
 
+use std::num::NonZeroU32;
+
+use game_protocol::ItemId;
 use game_voxel::BlockNameRow;
 
 use crate::chunk::{Checkpoint, ChunkKey, SavedChunk, SkyWrite};
@@ -132,6 +135,9 @@ pub enum Request {
     /// ([`crate::TimedRecord`]) that the last run left loaded, stopped or killed, is out of the loaded
     /// world since then. At start-up, before anything is loaded. [`Outcome::ReleasedTimed`].
     ReleaseTimed { at: u64 },
+    /// Reserves the next `count` item ids, committed before the answer: [`Outcome::ItemIds`].
+    /// A tick commit may then use them, in the order the requests were sent.
+    ReserveItemIds { count: NonZeroU32 },
 }
 
 /// What a request did, when it succeeded.
@@ -148,6 +154,8 @@ pub enum Outcome {
     /// The checkpoints of a [`Request::Rewrite`], each at the exact revision saved.
     Rewritten(Vec<SavedChunk>),
     ReleasedTimed,
+    /// The first id of the block [`Request::ReserveItemIds`] reserved.
+    ItemIds(ItemId),
 }
 
 impl Outcome {
@@ -163,6 +171,7 @@ impl Outcome {
             Self::ChunkKeys(_) => "ChunkKeys",
             Self::Rewritten(_) => "Rewritten",
             Self::ReleasedTimed => "ReleasedTimed",
+            Self::ItemIds(_) => "ItemIds",
         }
     }
 }

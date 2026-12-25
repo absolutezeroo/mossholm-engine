@@ -56,6 +56,7 @@ use crate::far::{
     FAR_VIEW_RADIUS_RANGE, FAR_WINDOW_RANGE,
 };
 use crate::intents::{DEFAULT_MAX_INTENTS_PER_FRAME, MAX_INTENTS_PER_FRAME_RANGE};
+use crate::inventory::{DEFAULT_INVENTORY_SLOTS, INVENTORY_SLOTS_RANGE};
 use crate::lan::{
     DEFAULT_LAN_ANNOUNCE_INTERVAL_MS, DEFAULT_LAN_CODE_ATTEMPTS_PER_MINUTE,
     DEFAULT_LAN_CODE_FAILURES_PER_MINUTE, DEFAULT_LAN_CONNECTIONS_PER_MINUTE,
@@ -1193,6 +1194,14 @@ server_settings! {
                  Range: {} to {}.",
                 SAVE_INTERVAL_TICKS_RANGE.start(),
                 SAVE_INTERVAL_TICKS_RANGE.end()
+            );
+        /// Slots of a player's inventory that new stacks go into (`inventory.rs`).
+        inventory_slots: u32 = DEFAULT_INVENTORY_SLOTS, range(INVENTORY_SLOTS_RANGE),
+            format!(
+                "Slots of each player's inventory that new items go into. Lowering it keeps the\n\
+                 items already past it. Range: {} to {}.",
+                INVENTORY_SLOTS_RANGE.start(),
+                INVENTORY_SLOTS_RANGE.end()
             );
         /// From a stop request to the world closed, in ms (`shutdown::run`'s final save).
         shutdown_save_timeout_ms: u32 = DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS,

@@ -28,6 +28,7 @@ mod edit;
 mod failures;
 mod far;
 mod intents;
+mod inventory;
 mod lan;
 pub mod log_writer;
 mod metrics;
@@ -64,6 +65,7 @@ pub use edit::{
 pub use edit::{EditDecision, ObservedEdit, publish_edit_decisions};
 pub use far::{FarLimits, ServerSurface, TileGenerator, TileStream, desired_tiles, tile_columns};
 pub use intents::IntentLimits;
+pub use inventory::{HeldStack, Inventory, InventoryLimits, ItemIds};
 pub use lan::{
     Announcer, AnnouncerConfig, LanError, TokenLimits, TokenListener, TokenService,
     TokenServiceConfig, access_code, lan_ip, open_lan,
@@ -156,6 +158,8 @@ impl Plugin for ServerPlugin {
                 intents::plugin,
                 appearance::plugin,
                 commands::plugin,
+                // What players hold, and the ids of new stacks.
+                inventory::plugin,
                 streaming::plugin,
                 // The far view (ADR 0046): after the chunks, from what they leave.
                 far::plugin,

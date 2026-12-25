@@ -18,6 +18,7 @@ mod support;
 mod commands;
 mod edits;
 mod far;
+mod items;
 mod lan;
 mod lifecycle;
 mod movement;
