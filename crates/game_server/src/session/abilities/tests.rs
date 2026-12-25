@@ -4,18 +4,19 @@
 //! a player that loses it inside blocks.
 
 use bevy::prelude::*;
+use game_content::{Body, PackBodies};
 use game_persistence::{IdentityProvider, PlayerSession, StoredCapability, StoredGrants};
 use game_protocol::{MoveInput, PlayerId};
 use game_sim::{
-    Blocks, Bodies, BodyMotion, FLY_SPEED_MAX, MoveAbilities, MoveState, PrevSimPos, SimPos,
-    SimVel, Tick, VoxelWorld,
+    Blocks, Bodies, BodyId, BodyMotion, BodyState, FLY_SPEED_MAX, MoveAbilities, MoveState,
+    PrevSimPos, SimPos, SimVel, Tick, VoxelWorld,
 };
 use game_voxel::{BlockPos, ChunkPos, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos};
 use lightyear::prelude::{ControlledBy, Lifetime};
 
 use super::{follow_rights, move_abilities};
 use crate::commands::{Rights, ServerRights};
-use crate::roles::{ADMIN, DEFAULT_MAX_FLY_SPEED, FLY, MODERATOR, NOCLIP};
+use crate::roles::{ADMIN, BODY, DEFAULT_MAX_FLY_SPEED, FLY, MODERATOR, NOCLIP};
 use crate::session::{JoinLimits, Placing, SessionPlayer};
 use crate::world::{ChunkGeneration, SpawnPoint};
 
@@ -463,4 +464,76 @@ fn a_restored_noclippers_mark_becomes_ordinary_when_it_loses_noclip() {
             at_spawn: false,
         })
     );
+}
+
+/// A player of an admin link at `at` in `modes`, in a pack's body less than a block high, the
+/// players' own being the engine's: returns the link and the player.
+fn small_player(app: &mut App, at: SubBlockPos, modes: u8) -> (Entity, Entity) {
+    let small = Body {
+        height: Some(U * 9 / 10),
+        eyes: Some(U / 2),
+        ..Body::default()
+    };
+    let bodies = PackBodies::new(vec![("a:small".to_owned(), small)], None).unwrap();
+    app.insert_resource(Bodies::of_packs(&bodies).unwrap());
+    let (link, player) = admin_player_at(app, at, modes);
+    app.world_mut().entity_mut(player).insert(BodyState {
+        body: BodyId(1),
+        ..BodyState::default()
+    });
+    (link, player)
+}
+
+/// ADR 0055: the body goes with the right that gave it, at once; where it was if the players' own
+/// fits there, else out of the blocks.
+#[test]
+fn a_player_losing_the_right_to_its_body_has_the_players_again() {
+    // In the open, then in a gap one block high under the stone's top.
+    for (at, to) in [(feet(12), feet(12)), (feet(5), feet_at(5, 4))] {
+        let mut app = rescue_app(3);
+        app.world_mut()
+            .resource_mut::<VoxelWorld>()
+            .set_block(BlockPos::new(5, 1, 8), game_voxel::BlockId::AIR);
+        let (link, player) = small_player(&mut app, at, 0);
+        app.world_mut().entity_mut(link).insert(guest_rights());
+        app.update();
+        let world = app.world();
+        assert_eq!(
+            *world.get::<BodyState>(player).unwrap(),
+            world.resource::<Bodies>().players()
+        );
+        assert_eq!(world.get::<SimPos>(player).unwrap().0, to);
+        assert!(world.get::<Placing>(player).is_none());
+    }
+}
+
+#[test]
+fn a_change_of_rights_that_leaves_the_body_leaves_it() {
+    let mut app = rescue_app(3);
+    let (link, player) = small_player(&mut app, feet(12), 0);
+    let body_only =
+        server(true).rights_with(IdentityProvider::DevClient, &stored(None, &[BODY]), 0);
+    app.world_mut().entity_mut(link).insert(body_only);
+    app.update();
+    assert_eq!(
+        app.world().get::<BodyState>(player).unwrap().body,
+        BodyId(1)
+    );
+}
+
+/// Still going through blocks, it is not moved out of them.
+#[test]
+fn a_noclipper_losing_only_its_body_stays_where_it_is() {
+    let mut app = rescue_app(3);
+    let (link, player) = small_player(&mut app, feet(5), MoveInput::NOCLIP);
+    let still_noclips = server(true).rights_with(
+        IdentityProvider::DevClient,
+        &stored(None, &[FLY, NOCLIP]),
+        0,
+    );
+    app.world_mut().entity_mut(link).insert(still_noclips);
+    app.update();
+    let world = app.world();
+    assert_eq!(world.get::<BodyState>(player).unwrap().body, BodyId(0));
+    assert_eq!(world.get::<SimPos>(player).unwrap().0, feet(5));
 }

@@ -543,6 +543,11 @@ mod tests {
         ] {
             assert_eq!(bodies.named(name), id.map(BodyId), "{name}");
         }
+        // The end of two names is neither.
+        let twice = ["a:x", "b:x"].map(|name| (name.to_owned(), Body::default()));
+        let twice = Bodies::of_packs(&PackBodies::new(twice.to_vec(), None).unwrap()).unwrap();
+        assert_eq!(twice.named("x"), None);
+        assert_eq!(twice.named("b:x"), Some(BodyId(2)));
         assert_eq!(
             Bodies::of_packs(&PackBodies::default()).unwrap(),
             Bodies::default()

@@ -7,7 +7,7 @@ use game_sim::{BodyId, Posture, Tick};
 use game_voxel::{BlockId, BlockPos, ChunkStorage, SUB_BLOCK_UNITS as U, SubBlockPos};
 use lightyear::prelude::Lifetime;
 
-use super::super::{Rights, ServerRights, plugin, run};
+use super::super::{Issuer, Rights, ServerRights, plugin, run, run_as};
 use super::*;
 use crate::session::SessionPlayer;
 use crate::world::ChunkSaves;
@@ -192,4 +192,63 @@ fn a_world_without_cheats_knows_no_such_command() {
         "{outcome:?}"
     );
     assert_eq!(held(&app, player).body, BodyId(1));
+}
+
+/// The players' own is refused where it does not fit too: only a smaller one stands there.
+#[test]
+fn the_players_body_is_not_taken_back_where_it_does_not_fit() {
+    let list = vec![
+        ("a:big".to_owned(), Body::default()),
+        (
+            "a:small".to_owned(),
+            Body {
+                height: Some(U),
+                eyes: Some(U / 2),
+                ..Body::default()
+            },
+        ),
+    ];
+    let bodies = Bodies::of_packs(&PackBodies::new(list, Some(0)).unwrap()).unwrap();
+    let small = BodyState {
+        body: BodyId(2),
+        ..BodyState::default()
+    };
+    let (mut app, link, player) = owner_app(true, 3, bodies);
+    app.world_mut().entity_mut(player).insert(small);
+    let outcome = command(&mut app, link, "body");
+    assert!(
+        refused_with(&outcome, "mossholm.body.no_room"),
+        "{outcome:?}"
+    );
+    assert_eq!(held(&app, player), small);
+}
+
+/// A box reaching into a chunk not loaded is refused: a player there could not move.
+#[test]
+fn a_body_reaching_an_unloaded_chunk_is_not_taken() {
+    let (mut app, link, player) = owner_app(true, 32, bodies(false));
+    let near_the_top = SubBlockPos::new(3 * U / 2, 30 * U, 3 * U / 2);
+    app.world_mut().get_mut::<SimPos>(player).unwrap().0 = near_the_top;
+    let outcome = command(&mut app, link, "body tall");
+    assert!(
+        refused_with(&outcome, "mossholm.body.no_room"),
+        "{outcome:?}"
+    );
+}
+
+#[test]
+fn the_console_and_a_link_without_a_player_have_no_body() {
+    let (mut app, link, player) = owner_app(true, 10, bodies(false));
+    let rights = app.world().get::<Rights>(link).unwrap().clone();
+    let outcome = run_as(app.world_mut(), Issuer::Console, &rights, "body tall", 256);
+    assert!(
+        refused_with(&outcome, "mossholm.body.no_player"),
+        "{outcome:?}"
+    );
+    app.world_mut().entity_mut(player).despawn();
+    let outcome = command(&mut app, link, "body tall");
+    assert!(
+        refused_with(&outcome, "mossholm.body.no_player"),
+        "{outcome:?}"
+    );
 }
