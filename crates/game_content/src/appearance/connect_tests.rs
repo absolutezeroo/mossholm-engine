@@ -164,6 +164,7 @@ fn a_tag_joins_its_members_for_a_client_too() {
             ("third.ron", "(color: (1, 2, 3))"),
         ],
         tag_files: &[("clear.ron", "()"), ("empty.ron", "()")],
+        item_files: &[],
     }];
     let loaded = crate::load_packs(&sources).unwrap();
     let registry = &loaded.registry;

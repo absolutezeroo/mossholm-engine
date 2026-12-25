@@ -4,6 +4,7 @@
 // signal to the blocks beside it. Thin, it stops nobody, and goes with the floor it lies on.
 // `color` is only the map colour; the in-game look is in assets/blocks/stone_pressure_plate.ron.
 (
+    mining: (ticks: 10),
     color: (125, 125, 125),
     opaque: false,
     properties: { "pressed": bool },

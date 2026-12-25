@@ -61,7 +61,7 @@ fn golden_component_bytes() {
             jump_buffer_ticks: u8::MAX,
             prev_buttons: u8::MAX,
             prev_modes: 0,
-            // v18 (ADR 0055): rising from a jump that letting go cuts short.
+            // v20 (ADR 0055): rising from a jump that letting go cuts short.
             jumping: true,
         },
         // v13 (ADR 0031): the modes in effect, one raw byte (noclip = bit 0).
@@ -105,7 +105,7 @@ fn golden_component_bytes() {
     for abilities in abilities {
         dump += &format!("{abilities:?} -> {}\n", hex(&abilities));
     }
-    // v18 (ADR 0055): the body's id, a varint, and the posture's index.
+    // v20 (ADR 0055): the body's id, a varint, and the posture's index.
     let bodies = [
         BodyState::default(),
         BodyState {

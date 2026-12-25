@@ -9,6 +9,7 @@
 
 mod editing;
 mod flight;
+mod mining;
 
 use bevy::prelude::*;
 use game_net::{LocalInputMarker, MoveAction, MoveActionState, WriteMoveInput};
@@ -24,11 +25,12 @@ use crate::player::camera::{self, OrbitCamera, OrbitCameraSettings};
 use crate::player::correction::EasedCorrection;
 use crate::player::input_gate::{PlayerControls, player_controls_active};
 
-pub use editing::{LocalEditCooldown, SelectedBlock, placeable_blocks, predict_edit};
+pub use editing::{LocalEditCooldown, SelectedBlock, placeable_blocks, predict_edit, tool_in_slot};
 use editing::{edit_from_mouse, select_block, shift_edit_cooldown};
 pub use flight::{FlyControls, FlySpeed, FlyToggle, NoclipToggle};
 pub(crate) use flight::{follow_noclip_replies, scroll_fly_speed, wheel_sets_fly_speed};
 use flight::{seed_fly_toggle, toggle_fly};
+pub use mining::Mining;
 
 /// The locally controlled player.
 #[derive(Component)]
@@ -63,6 +65,7 @@ pub fn plugin(app: &mut App) {
     crate::session::reset_on_leave::<FlySpeed>(app);
     crate::session::reset_on_leave::<LocalEditCooldown>(app);
     crate::session::reset_on_leave::<SelectedBlock>(app);
+    crate::session::reset_on_leave::<Mining>(app);
     app.init_resource::<JumpLatch>()
         .init_resource::<FlyToggle>()
         .init_resource::<NoclipToggle>()
@@ -74,6 +77,7 @@ pub fn plugin(app: &mut App) {
         .add_observer(shift_edit_cooldown)
         .init_resource::<OrbitCameraSettings>()
         .init_resource::<SelectedBlock>()
+        .init_resource::<Mining>()
         .add_systems(
             RunFixedMainLoop,
             (

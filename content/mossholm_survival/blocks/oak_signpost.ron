@@ -5,6 +5,7 @@
 // drawn, whole. It stands on whatever holds its post.
 // `color` is only the map colour; the in-game look is in assets/blocks/oak_signpost.ron.
 (
+    mining: (ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150),
     color: (162, 130, 78),
     opaque: false,
     components: [

@@ -149,6 +149,7 @@ impl Game {
             manifest: ENGINE_MANIFEST,
             block_files: &files,
             tag_files: &[],
+            item_files: &[],
         }])
         .unwrap();
         Self::with(loaded)

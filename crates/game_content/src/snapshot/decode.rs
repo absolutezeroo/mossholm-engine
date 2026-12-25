@@ -1,5 +1,5 @@
-//! Decodes a snapshot's payload, the bytes of a possibly hostile server, into a registry: every
-//! length is checked before its list is allocated.
+//! Decodes a snapshot's payload, the bytes of a possibly hostile server, into the block and item
+//! registries: every length is checked before its list is allocated.
 
 use game_voxel::{
     BlockDef, BlockFlags, BlockRegistry, BlockTagDef, BlockType, BlockTypeDef, Branching,
@@ -12,6 +12,9 @@ use serde::de::DeserializeOwned;
 use super::shapes::read_shape_tables;
 use super::{ClimbTuple, MAX_BLOCKS, MotionTuple, SnapshotError};
 use crate::content_hash::{CONTENT_HASH_VERSION, encode_preimage};
+use game_voxel::Tool;
+
+use crate::items::{ItemRegistry, ItemType, MAX_ITEM_TYPES};
 
 fn motion_from((drag, carry, lift): MotionTuple) -> Motion {
     Motion {
@@ -43,9 +46,11 @@ fn motion_from((drag, carry, lift): MotionTuple) -> Motion {
     }
 }
 
-/// The registry a preimage describes: the version byte, a bounded decode with nothing left,
-/// the registry's rules, then the canonical re-encoding.
-pub(super) fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, SnapshotError> {
+/// The registries a preimage describes: the version byte, a bounded decode with nothing left,
+/// the registries' rules, then the canonical re-encoding.
+pub(super) fn decode_preimage(
+    preimage: &[u8],
+) -> Result<(BlockRegistry, ItemRegistry), SnapshotError> {
     let (&version, body) = preimage.split_first().ok_or(SnapshotError::Empty)?;
     if version != CONTENT_HASH_VERSION {
         return Err(SnapshotError::UnsupportedContentVersion(version));
@@ -396,6 +401,22 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, Snapshot
             }
             tag => return Err(SnapshotError::BadOption(tag)),
         };
+        // ADR 0021: what mining it takes (the registry checks its bounds).
+        let mining = match reader.take::<u8>()? {
+            0 => None,
+            1 => Some(game_voxel::Mining {
+                ticks: reader.take()?,
+                tool: match reader.take::<u8>()? {
+                    0 => None,
+                    1 => Some(reader.text()?),
+                    tag => return Err(SnapshotError::BadOption(tag)),
+                },
+                tier: reader.take()?,
+                requires_tool: reader.take()?,
+                wrong_tool: reader.take()?,
+            }),
+            tag => return Err(SnapshotError::BadOption(tag)),
+        };
         shape_refs = shape_refs
             .saturating_add(set_count.saturating_mul(2))
             .saturating_add(corner_count.saturating_mul(8))
@@ -422,6 +443,7 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, Snapshot
             dampens,
             remains,
             multi_cell,
+            mining,
             ..BlockTypeDef::default()
         });
     }
@@ -481,6 +503,31 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, Snapshot
         }
         tags.push(BlockTagDef { name, members });
     }
+    let item_count = reader.len("item types", MAX_ITEM_TYPES)?;
+    // Not reserved ahead: each entry takes bytes of the preimage, so the list only grows with
+    // what was really sent.
+    let mut items = Vec::new();
+    for _ in 0..item_count {
+        items.push(ItemType {
+            name: reader.text()?,
+            max_stack: reader.take()?,
+            durability: reader.take()?,
+            places: match reader.take::<u8>()? {
+                0 => None,
+                1 => Some(reader.text()?),
+                tag => return Err(SnapshotError::BadOption(tag)),
+            },
+            tool: match reader.take::<u8>()? {
+                0 => None,
+                1 => Some(Tool {
+                    class: reader.text()?,
+                    tier: reader.take()?,
+                    speed: reader.take()?,
+                }),
+                tag => return Err(SnapshotError::BadOption(tag)),
+            },
+        });
+    }
     if !reader.0.is_empty() {
         return Err(SnapshotError::TrailingBytes(reader.0.len()));
     }
@@ -489,10 +536,11 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<BlockRegistry, Snapshot
     } else {
         BlockRegistry::with_states_and_tags(defs, types, tags, rows)?
     };
-    if encode_preimage(&registry) != preimage {
+    let items = ItemRegistry::new(items, &registry)?;
+    if encode_preimage(&registry, &items) != preimage {
         return Err(SnapshotError::NonCanonical);
     }
-    Ok(registry)
+    Ok((registry, items))
 }
 
 /// Reads postcard values one at a time from the bytes left.

@@ -1,4 +1,7 @@
 // Block `mossholm_survival:jungle_planks`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
 // `color` is only the map colour (world map, minimap). The in-game look (textures, tint) is in
 // assets/blocks/jungle_planks.ron (ADR 0022).
-(color: (167, 120, 84))
+(
+    color: (167, 120, 84),
+    mining: (ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150),
+)

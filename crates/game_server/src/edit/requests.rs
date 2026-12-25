@@ -100,6 +100,10 @@ impl FrameEdits {
                 if matches!(edit, Edit::Interact { .. }) {
                     self.answered.pressed(applied.pos);
                 }
+                // The next block is mined from its own start, even one put back here.
+                if matches!(edit, Edit::Break { .. } | Edit::BreakPart { .. }) {
+                    limiter.mining = None;
+                }
                 made = Some(applied);
                 None
             }

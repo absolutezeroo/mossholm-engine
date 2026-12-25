@@ -3,6 +3,7 @@
 // heavy for anything to push (ADR 0057).
 // `color` is only the map colour; the in-game look is in assets/blocks/obsidian.ron.
 (
+    mining: (ticks: 450, tool: "mossholm_survival:pickaxe", requires_tool: true),
     color: (26, 21, 42),
     components: [push(reaction: stays)],
 )

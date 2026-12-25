@@ -90,6 +90,10 @@ fn defaults_without_any_source() {
         config.slow_tick_settings(),
         crate::metrics::SlowTickSettings::default()
     );
+    assert_eq!(
+        config.failure_settings(),
+        crate::failures::FailureSettings::default()
+    );
 }
 
 #[test]

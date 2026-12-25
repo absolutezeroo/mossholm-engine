@@ -6,7 +6,7 @@ use super::*;
 /// are refused with their typed errors; step B3-5a: a needed face that is no face too.
 #[test]
 fn a_bad_need_option_or_group_is_refused() {
-    let canonical = encode_preimage(&typed_lamp());
+    let canonical = preimage_of(&typed_lamp());
     // The lamp's group, `01 0a "core:lamps"`, found by its bytes; its default value is right
     // before, its declared shape sets right after.
     let name_at = canonical
@@ -88,7 +88,7 @@ fn a_bad_need_option_or_group_is_refused() {
     // Each list within the types (two), but the lists together past the ids (three): the
     // air type and the lamp both name both types.
     let air_type: &[u8] =
-        b"\x08core:air\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x09";
+        b"\x08core:air\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x09";
     let air_at = canonical
         .windows(air_type.len())
         .position(|window| window == air_type)
@@ -127,7 +127,7 @@ fn a_bad_need_option_or_group_is_refused() {
 /// have.
 #[test]
 fn a_bad_shape_table_is_refused() {
-    let canonical = encode_preimage(&typed_lamp());
+    let canonical = preimage_of(&typed_lamp());
     let find = |bytes: &[u8]| {
         canonical
             .windows(bytes.len())
@@ -172,7 +172,7 @@ fn a_bad_shape_table_is_refused() {
 /// allocate past its ids.
 #[test]
 fn declared_shape_sets_are_bounded_by_states_and_ids() {
-    let canonical = encode_preimage(&typed_lamp());
+    let canonical = preimage_of(&typed_lamp());
     // The lamp's two declared sets, `02 00 01`, right after its group.
     let name_at = canonical
         .windows(10)
@@ -211,9 +211,9 @@ fn declared_shape_sets_are_bounded_by_states_and_ids() {
     // No default, group, `on`; four sets, no corners, no connected variants, no full faces,
     // no swing, no joined group, no light, no sky cap, not branching, no fluid, holds none,
     // no surface, not climbed, no motion, not pressed, dampening nothing, leaving nothing,
-    // of one cell.
+    // of one cell, mined at once.
     hostile.extend([0, 0, 0, 4]);
-    hostile.extend([0; 21]);
+    hostile.extend([0; 22]);
     hostile.extend([1, b'u', 0, 0, 0, 0, 1, 0]); // no property; one set past the budget
     assert!(matches!(
         refused(&hostile),
@@ -254,8 +254,9 @@ fn corner_variants_are_bounded_and_checked() {
     let mut over = head(4);
     over.extend([0; 4 * 8]);
     // No connected variants, full faces, swing, joined group, light, sky cap, branching, fluid
-    // nor held fluid, nor surface, climb, motion, press, dampening, remains or cells.
-    over.extend([0; 16]);
+    // nor held fluid, nor surface, climb, motion, press, dampening, remains, cells or mining
+    // time.
+    over.extend([0; 17]);
     over.extend([1, b'u', 0, 0, 0, 0, 0, 1]); // no property, sets; one corner entry
     assert!(matches!(
         refused(&over),
@@ -280,7 +281,7 @@ fn corner_variants_are_bounded_and_checked() {
         ],
     )
     .unwrap();
-    let canonical = encode_preimage(&registry);
+    let canonical = preimage_of(&registry);
     // The stairs' type: its name, then `facing` and its values, its default, group, `on`, its
     // four sets, then its four corner entries.
     let name = b"\x0fmossholm:stairs\x01";
@@ -367,8 +368,8 @@ fn connected_variants_are_bounded_and_checked() {
     let mut over = head(true, 0, 4);
     over.extend([0; 4 * CONNECTION_VARIANTS * 2]);
     // No full faces, swing, joined group, light, sky cap, branching, fluid, held fluid,
-    // surface, climb, motion, press, dampening, remains nor cells.
-    over.extend([0; 15]);
+    // surface, climb, motion, press, dampening, remains, cells nor mining time.
+    over.extend([0; 16]);
     over.extend([1, b'u', 0, 0, 1, 3, b'a', b':', b'g', 0, 0, 0, 1]); // one entry
     assert!(matches!(
         refused(&over),
@@ -398,7 +399,7 @@ fn connected_variants_are_bounded_and_checked() {
         ],
     )
     .unwrap();
-    let canonical = encode_preimage(&registry);
+    let canonical = preimage_of(&registry);
     let tall = registry
         .shape_tables()
         .shapes()
@@ -435,7 +436,7 @@ fn connected_variants_are_bounded_and_checked() {
 /// sets, plus the empty and full shapes), and one shape past it is refused from the count.
 #[test]
 fn the_shape_table_is_bounded_by_what_the_types_declare() {
-    let canonical = encode_preimage(&typed_lamp());
+    let canonical = preimage_of(&typed_lamp());
     // The rows (three ids, each a type and state), then the shape count (3).
     let rows: &[u8] = &[3, 1, 0, 0, 1, 1, 0, 1, 1, 1, 3];
     let count_at = canonical

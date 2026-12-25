@@ -20,6 +20,7 @@ mod players;
 mod registry;
 mod session;
 mod streaming;
+mod unanswered_edits;
 mod world;
 
 use bevy::platform::time::Instant;
@@ -53,6 +54,7 @@ struct Net {
     link: Entity,
     now: Instant,
     registry: BlockRegistry,
+    items: game_content::ItemRegistry,
 }
 
 impl Net {
@@ -128,6 +130,7 @@ impl Net {
             link,
             now,
             registry,
+            items: game_content::test_support::shipped().items,
         };
         net.step_until(|net| {
             net.client
@@ -149,7 +152,7 @@ impl Net {
     /// verifies it, installs it and answers `Ready` (steps N8-5 and N8-6). Before that the
     /// client reads no world message.
     fn complete_handshake(&mut self) {
-        let built = game_content::build_snapshot(&self.registry).unwrap();
+        let built = game_content::build_snapshot(&self.registry, &self.items).unwrap();
         let content_hash = WireContentHash(built.hash.0);
         self.send_pre_game(PreGameToClient::Announce { content_hash });
         // Ordered channel: the snapshot arrives after the announcement, so after the

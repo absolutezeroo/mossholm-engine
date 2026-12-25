@@ -334,6 +334,36 @@ it moves, never drop one. A "Done" line's details are in its commit and in the c
 | A88 | Low | Commits larger than the rule | Done (2026-12-23): the rule is now one topic per commit; 400 lines is an aim, not a limit (`AGENTS.md`, "Definition of done") |
 | A89 | Low | Hooks and `reviewer.md` in French, a zip in the repository, GitHub actions not pinned, code adapted from Bevy without its licence | Done (2026-12-23): in English, the zip kept in the history only, actions pinned by commit, `THIRD_PARTY_NOTICES.md` |
 
+## Second full audit, of 2026-12-24: follow-up
+
+Made on commit `0ce9218d` in eight areas, each finding then checked by another reviewer; the whole
+of it is in the owner's audit page. Owner, 2026-12-24: the engine must be solid before any game is
+made on it, and the quick findings go first. Only what has moved is listed here.
+
+| Item | Finding | Status |
+|---|---|---|
+| MODULARITE-01 | A pack nothing depends on is ignored without a word | First part done (2026-12-25): the server names each pack it leaves out and why, the content report too. Open: a world that chooses its add-on packs |
+| MODULARITE-06 | `Component::per_type` had no arm for a new component | Done (2026-12-25) |
+| COMPOSANTS-10 | A small pack of plants was refused for its `on` lists | Done (2026-12-25): judged over the loaded set |
+| COMPOSANTS-11 | Imprecise content errors | Partly done (2026-12-25): the states and what multiplies them, a state's name, two game packs. Open: file and line of the errors that name only the block |
+| SERVEUR-11 | A token request of another version was "wrong code" | Done (2026-12-25): version read from the head alone |
+| SERVEUR-12 | Joining another version by address gave no reason | Done (2026-12-25) for the text; the server still does not answer |
+| SERVEUR-13 | Shown text kept invisible and reordering characters | Done (2026-12-25) |
+| SERVEUR-14 | A host could fill a guest's log | Done (2026-12-25): once a session, or one line a frame |
+| SERVEUR-15 | A typo in `server.ron.example` | Done (2026-12-25) |
+| CLIENT-04 | Notices and explanations hard to read behind the menus | Done (2026-12-25): a more opaque background, to look at in the game |
+| CLIENT-05 | An edit the server never answers left a block only its player saw | Done (2026-12-25): undone after `edit_answer_timeout_ms` |
+| CLIENT-06 | The loading screen left before the land was drawn | Done (2026-12-25), to look at in the game |
+| MONDE-01 | The queue of fluid borders had no bound and kept those of chunks gone | First part done (2026-12-25): emptied as chunks unload, bounded by `max_waiting_fluid_borders`. Open: which worlds distrust the fluids they generated (an ADR) |
+| COMPOSANTS-04 | A look that does not fit its block was drawn without a word | Done (2026-12-25): each mistake a warning in the game's log |
+| COMPOSANTS-12 | Components without effect were accepted without a word | Done (2026-12-25): warnings of the content report |
+| NOUVEAU-B | A tick that failed before its journal was sent all the same | Done (2026-12-25): not sent, the saves stop, the players are told |
+| SERVEUR-04 | A server whose system failed at every tick went on | Done (2026-12-25): counted, then saved and stopped (`failed_system_stop_ticks`) |
+| QUALITE-12 | A refusal test no longer tested the refusal | Done (2026-12-25) |
+| QUALITE-08 | Documents that contradict each other | Partly done (2026-12-25): other players, chunk format, tick rate |
+| (checks) | No end-to-end test that a visitor breaks nothing | Done (2026-12-25) |
+| DIRECTION-04, SERVEUR-01 | lightyear's security fixes are only on its `main` | Put after the quick findings by the owner (2026-12-25) |
+
 ## Phase 5: items and the first gameplay
 
 Reordered on 2026-12-22 (research `reports/Modding language and platform design.md`): the game's
@@ -342,8 +372,8 @@ waits for phase 6; the modder tools that need no scripting run alongside (X0).
 
 | Step | What | Depends on |
 |---|---|---|
-| I0 | Item definitions, registry, block items, client snapshot; the six PrimitiveTools as data (`reports/Item system.md`) | N8 |
-| I1 | Mining and tools: block `mining`, item `tool`, shared integer formula, crack overlay | I0 |
+| I0 | Item definitions, registry, block items, client snapshot; the six PrimitiveTools as data (`reports/Item system.md`; **done 2026-12-25**: `items/<name>.ron` with `stack`, `durability` and `places`, a block item per placeable block unless `item: none`, the types at the end of the snapshot (protocol v18); the six wooden tools wear after 60 uses, their `tool` section comes with I1 and their models with the held items) | N8 |
+| I1 | Mining and tools: block `mining`, item `tool`, shared integer formula, crack overlay (**done 2026-12-25**: the server times a break on its ticks from `ClientIntent::Mine` (protocol v19), holding the button mines, the tools follow the blocks in the hotbar, the shipped blocks have their times; the overlay is a square growing on the face until there is a crack texture; harvest waits for drops (I5), the held tool is the client's claim until the inventory (I3)) | I0 |
 | I2 | Inventory persistence: item journal and ledger, one transaction per tick (INV-23 to 27) | S4b, S4c, I0 |
 | U0 | ADR: data-driven UI (**written, ADR 0071, accepted 2026-12-24**: it splits a hashed screen definition from a client-side look, so layouts are not hashed). Screens are pack RON layouts from a closed widget catalogue, validated in `game_content` and covered by the content hash; screen sessions (open, value changes by index, close, events the server validates) on ADR 0025's `Ui` channel; slot grids bound to containers through `SlotAction`; caps in validated config; one interpreter on first-party bevy_ui. Written before I3's code, so the `Ui` channel's messages land in one protocol bump | — |
 | I3 | Inventory protocol (ADR 0025) and the `Ui` channel, slot intents, durability, with U0's screen-session messages | I2, U0 |

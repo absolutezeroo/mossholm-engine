@@ -160,7 +160,7 @@ impl Plugin for ProtocolPlugin {
         app.register_message::<FarToClient>()
             .add_direction(NetworkDirection::ServerToClient);
 
-        // 10. Which body a player has (protocol v18, ADR 0055): set by the server, replicated to
+        // 10. Which body a player has (protocol v20, ADR 0055): set by the server, replicated to
         //     everyone and predicted by its owner, like the abilities. Appended last so no existing
         //     id moves.
         app.component::<BodyState>().replicate().predict();

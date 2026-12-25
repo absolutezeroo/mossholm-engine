@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use game_sim::{EDIT_COOLDOWN_TICKS, EditCooldown, Tick};
 
 use super::held::HeldEdits;
+use super::mining::MiningStart;
 
 /// Default edit requests one connection may send in a burst. An honest client sends at most
 /// one per [`EDIT_COOLDOWN_TICKS`] (its own cooldown), so a full bucket only absorbs network
@@ -32,10 +33,20 @@ pub const INTERACT_BURST: u32 = 10;
 /// other edits.
 pub const INTERACT_REFILL_TICKS: u32 = EDIT_COOLDOWN_TICKS;
 
+/// Default ticks a break may come before its mining time is over (ADR 0023): what a late
+/// `ClientIntent::Mine` costs an honest client (200 ms). Server setting
+/// `mining_tolerance_ticks`.
+pub const MINING_TOLERANCE_TICKS: u32 = 6;
+
+/// Range of `mining_tolerance_ticks`: its largest, the longest a block takes with its tool,
+/// all but stops the check.
+pub const MINING_TOLERANCE_RANGE: RangeInclusive<u32> = 0..=game_voxel::MAX_MINING_TICKS as u32;
+
 /// Edit requests read per connection and per server frame; the rest are dropped unanswered
 /// and counted (bounded work whatever a client floods; a frame applies at most what a link may
 /// have waiting, `MAX_HELD_EDITS`). The
-/// client resolves a dropped request with the ack of a later one. Default and code ceiling
+/// client resolves a dropped request with the ack of a later one, or by itself after a while
+/// (its setting `edit_answer_timeout_ms`). Default and code ceiling
 /// of the server setting `max_edit_requests_per_frame` (it may lower it, never raise it).
 pub const MAX_EDIT_REQUESTS_PER_FRAME: usize = 8;
 
@@ -53,6 +64,8 @@ pub struct EditLimits {
     pub interact_refill_ticks: u32,
     /// Requests read per connection and frame, capped by [`MAX_EDIT_REQUESTS_PER_FRAME`].
     pub max_requests_per_frame: usize,
+    /// Ticks a break may come before its mining time is over.
+    pub mining_tolerance_ticks: u32,
 }
 
 impl Default for EditLimits {
@@ -63,6 +76,7 @@ impl Default for EditLimits {
             interact_burst: INTERACT_BURST,
             interact_refill_ticks: INTERACT_REFILL_TICKS,
             max_requests_per_frame: MAX_EDIT_REQUESTS_PER_FRAME,
+            mining_tolerance_ticks: MINING_TOLERANCE_TICKS,
         }
     }
 }
@@ -83,6 +97,10 @@ pub struct EditLimiter {
     pub(super) cooldown: EditCooldown,
     /// The last request's `seq`.
     last_seq: Option<u32>,
+    /// What it mines, since when (`mining`).
+    pub(super) mining: Option<MiningStart>,
+    /// [`EditLimits::mining_tolerance_ticks`].
+    pub(super) mining_tolerance: u32,
     /// Edits applied.
     pub accepted: u32,
     /// Edits refused (and answered with `EditResult::Rejected`).
@@ -100,6 +118,8 @@ impl EditLimiter {
             presses: Bucket::full(now, limits.interact_burst, limits.interact_refill_ticks),
             cooldown: EditCooldown::default(),
             last_seq: None,
+            mining: None,
+            mining_tolerance: limits.mining_tolerance_ticks,
             accepted: 0,
             rejected: 0,
             dropped: 0,

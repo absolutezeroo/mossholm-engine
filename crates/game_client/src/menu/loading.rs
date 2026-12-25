@@ -1,9 +1,18 @@
 //! The loading screen (step M0-7): from the start of a session until the local player is in
-//! the world, an opaque screen says what the client waits for (the world starting, the
-//! connection, the server's content, the player), so the empty sky before the first chunks
-//! and the player is never seen. It goes when the local player appears, or with the session.
+//! the world and the land around it is drawn, an opaque screen says what the client waits for
+//! (the world starting, the connection, the server's content, the player, the land), so the
+//! empty sky before the first chunks and the player is never seen.
+//!
+//! The player comes before the first chunk, so the screen then waits for the player's chunk and
+//! those around it (`ChunkSight::is_drawn_around`), and goes anyway after
+//! `ConnectionSettings::land_timeout_ms`: a chunk may never come. It also goes with the session.
+//! While it is up the player's controls are off (`player::input_gate`).
 
+use std::time::Duration;
+
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
+use game_sim::SimPos;
 
 use super::escape::EscapePresses;
 use super::title::{screen_root_in, text};
@@ -12,14 +21,21 @@ use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
 
 use crate::app_state::AppState;
+use crate::net::connection::ConnectionSettings;
+use crate::net::view_distance::{GrantedViewDistance, effective_view_distance};
 use crate::player::control::LocalPlayer;
 use crate::session::LeaveSession;
+use crate::settings::ViewDistance;
+use crate::terrain::sight::ChunkSight;
 use crate::ui::button::button;
 use crate::ui::theme::UiTheme;
 
 /// The loading screen's root.
-#[derive(Component)]
-pub(super) struct LoadingScreen;
+#[derive(Component, Default)]
+pub struct LoadingScreen {
+    /// How long the land has been awaited, the player being there.
+    waited: Duration,
+}
 
 /// The loading screen's Cancel.
 #[derive(Component)]
@@ -45,6 +61,9 @@ pub fn plugin(app: &mut App) {
         .add_observer(cancel_loading);
 }
 
+/// What the client waits for once the player is there.
+const LAND_TEXT: &str = "Drawing the land around you...";
+
 /// What the client waits for in `phase` (`None`: the session's phase is not known yet).
 pub fn loading_text(phase: Option<ClientPhase>) -> &'static str {
     match phase {
@@ -65,7 +84,7 @@ fn open_loading(mut commands: Commands<'_, '_>, theme: Res<'_, UiTheme>) {
                 theme.loading_backdrop,
                 DespawnOnExit(AppState::Session),
             ),
-            LoadingScreen,
+            LoadingScreen::default(),
         ))
         .with_children(|screen| {
             screen.spawn(text("Voxel MMO", theme.title_font_size, theme.text));
@@ -92,21 +111,67 @@ fn cancel_loading(
     }
 }
 
-/// Keeps the line in step with the phase; removes the screen once the local player exists.
+/// The land around the local player, as far as the scene shows it.
+#[derive(SystemParam)]
+pub(super) struct LandAround<'w, 's> {
+    players: Query<'w, 's, Option<&'static SimPos>, With<LocalPlayer>>,
+    /// Absent where no terrain is drawn: nothing to wait for.
+    sight: Option<Res<'w, ChunkSight>>,
+    asked: Option<Res<'w, ViewDistance>>,
+    granted: Option<Res<'w, GrantedViewDistance>>,
+}
+
+impl LandAround<'_, '_> {
+    /// Whether the land is drawn around the local player; `None` while there is no player.
+    fn is_drawn(&self) -> Option<bool> {
+        let feet = self.players.iter().next()?;
+        let Some(sight) = &self.sight else {
+            return Some(true);
+        };
+        let view = effective_view_distance(
+            self.asked.as_deref().copied().unwrap_or_default(),
+            self.granted.as_deref().copied().unwrap_or_default(),
+        );
+        Some(feet.is_some_and(|feet| sight.is_drawn_around(feet.0.block().chunk(), view)))
+    }
+}
+
+/// Keeps the line in step with what is awaited; removes the screen once the local player exists
+/// and the land around it is drawn, or has been awaited for `land_timeout_ms`.
 pub(super) fn follow_loading(
     phase: Option<Res<'_, State<ClientPhase>>>,
-    players: Query<'_, '_, (), With<LocalPlayer>>,
-    screens: Query<'_, '_, Entity, With<LoadingScreen>>,
+    land: LandAround<'_, '_>,
+    time: Res<'_, Time<Real>>,
+    settings: Option<Res<'_, ConnectionSettings>>,
+    mut screens: Query<'_, '_, (Entity, &mut LoadingScreen)>,
     mut lines: Query<'_, '_, &mut Text, With<LoadingText>>,
     mut commands: Commands<'_, '_>,
 ) {
-    if !players.is_empty() {
-        for screen in &screens {
-            commands.entity(screen).despawn();
+    let drawn = land.is_drawn();
+    if let Some(drawn) = drawn {
+        let longest = Duration::from_millis(
+            settings
+                .as_ref()
+                .map_or(ConnectionSettings::default().land_timeout_ms, |settings| {
+                    settings.land_timeout_ms
+                }),
+        );
+        for (entity, mut screen) in &mut screens {
+            screen.waited += time.delta();
+            if !drawn && screen.waited < longest {
+                continue;
+            }
+            if !drawn {
+                warn!(waited = ?screen.waited, "the land around the player is not drawn yet");
+            }
+            commands.entity(entity).despawn();
         }
-        return;
     }
-    let wanted = loading_text(phase.map(|phase| *phase.get()));
+    let wanted = if drawn.is_some() {
+        LAND_TEXT
+    } else {
+        loading_text(phase.map(|phase| *phase.get()))
+    };
     for mut line in &mut lines {
         if line.0 != wanted {
             wanted.clone_into(&mut line.0);

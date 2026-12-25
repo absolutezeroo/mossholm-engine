@@ -8,8 +8,9 @@ use game_protocol::{Edit, PlaceAim};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, Moved, RayCell, RayHit, Shape, raycast_cells};
 
 use crate::player::camera::{CameraTarget, OrbitCamera};
+use crate::player::control::Mining;
 use crate::player::correction::EasedCorrection;
-use game_sim::{Blocks, Bodies, BodyState, VoxelWorld};
+use game_sim::{Blocks, Bodies, BodyState, Tick, VoxelWorld};
 
 use crate::coords::block_min;
 use crate::terrain::chunks;
@@ -76,6 +77,8 @@ fn draw_target(
     world: Res<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
     looks: Option<Res<'_, chunks::Appearances>>,
+    mining: Option<Res<'_, Mining>>,
+    tick: Option<Res<'_, Tick>>,
     mut gizmos: Gizmos<'_, '_>,
 ) {
     let Some(hit) = targeted.0 else {
@@ -84,6 +87,14 @@ fn draw_target(
     let Some(cell) = world.cell(hit.block) else {
         return;
     };
+    let progress = mining
+        .zip(tick)
+        .and_then(|(mining, tick)| mining.progress(*tick));
+    if let Some((block, share)) = progress
+        && block == hit.block
+    {
+        draw_progress(&mut gizmos, &hit, share);
+    }
     // A mixed cell: only the part the hit lands on (step M6b), the one a click breaks.
     if cell.is_mixed() {
         let part = hit
@@ -107,6 +118,26 @@ fn draw_target(
         let selection = game_sim::selection_in(&world, &blocks.0, block, pos);
         outline(&mut gizmos, pos, moved, &selection);
     }
+}
+
+/// A square on the face being mined, growing to most of it as `share` goes from 0 to 1.
+fn draw_progress(gizmos: &mut Gizmos<'_, '_>, hit: &RayHit, share: f32) {
+    let Some(face) = hit.face else {
+        return;
+    };
+    let [x, y, z] = face.offset();
+    let normal = Vec3::new(x as f32, y as f32, z as f32);
+    let middle = block_min(hit.block) + Vec3::splat(0.5);
+    // On the plane the ray met (a half block's face is inside its cell), just off it.
+    let depth = (Vec3::from(hit.point) - middle).dot(normal) + 0.005;
+    gizmos.rect(
+        Isometry3d::new(
+            middle + normal * depth,
+            Quat::from_rotation_arc(Vec3::Z, normal),
+        ),
+        Vec2::splat(0.8 * share),
+        Color::WHITE,
+    );
 }
 
 /// Outlines the boxes of `selection` in the cell `pos`, with what `moved` does to its look.

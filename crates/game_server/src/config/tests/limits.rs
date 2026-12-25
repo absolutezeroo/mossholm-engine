@@ -98,7 +98,7 @@ fn lowered_world_settings_reach_the_world_limits() {
              timed_changes_per_tick: 32, timed_changes_per_chunk_per_tick: 33, \
              timed_checks_per_tick: 34, spread_changes_per_tick: 35, \
              spread_changes_per_chunk_per_tick: 36, spread_checks_per_tick: 37, \
-             max_spreads_per_chunk: 38)",
+             max_spreads_per_chunk: 38, max_waiting_fluid_borders: 39)",
         ),
         &[],
     );
@@ -126,6 +126,7 @@ fn lowered_world_settings_reach_the_world_limits() {
                 updates: 17,
                 per_chunk: 18,
                 borders: 19,
+                waiting: 39,
             },
             schedule: crate::edit::ScheduleLimits {
                 per_tick: 20,

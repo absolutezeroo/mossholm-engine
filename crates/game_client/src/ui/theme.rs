@@ -7,7 +7,8 @@ use bevy::prelude::*;
 /// Sizes in logical pixels, colours in sRGB.
 #[derive(Resource, Clone, Debug)]
 pub struct UiTheme {
-    /// The screen behind the menus.
+    /// The screen behind the menus, over the sky or the world: opaque enough for the smallest
+    /// text to be read over the sky (tests below).
     pub backdrop: Color,
     /// The loading and saving screens: opaque, they hide the world while it is not ready.
     pub loading_backdrop: Color,
@@ -59,7 +60,7 @@ pub struct UiTheme {
 impl Default for UiTheme {
     fn default() -> Self {
         Self {
-            backdrop: Color::srgba(0.08, 0.12, 0.2, 0.55),
+            backdrop: Color::srgba(0.08, 0.12, 0.2, 0.85),
             loading_backdrop: Color::srgb(0.16, 0.24, 0.34),
             text: Color::srgb(0.97, 0.96, 0.92),
             notice_text: Color::srgb(1.0, 0.78, 0.55),
@@ -98,4 +99,39 @@ impl Default for UiTheme {
 
 pub fn plugin(app: &mut App) {
     app.init_resource::<UiTheme>();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// WCAG 2.1's contrast between two opaque colours, 1 to 21.
+    fn contrast(a: LinearRgba, b: LinearRgba) -> f32 {
+        let (a, b) = (a.luminance() + 0.05, b.luminance() + 0.05);
+        a.max(b) / a.min(b)
+    }
+
+    /// Every text of the menus is readable over the title's sky: 4.5 to 1, WCAG 2.1's least for
+    /// small text. Failed before: notices, errors among them, were at 2.3 and explanations at 2.2.
+    #[test]
+    fn the_menus_texts_stand_out_from_their_background() {
+        let theme = UiTheme::default();
+        // Blended in linear space, as the renderer does.
+        let over = theme.backdrop.to_linear();
+        let sky = crate::SKY.to_linear();
+        let mix = |over: f32, under: f32, alpha: f32| over * alpha + under * (1.0 - alpha);
+        let behind = LinearRgba::rgb(
+            mix(over.red, sky.red, over.alpha),
+            mix(over.green, sky.green, over.alpha),
+            mix(over.blue, sky.blue, over.alpha),
+        );
+        for (name, colour) in [
+            ("text", theme.text),
+            ("notice", theme.notice_text),
+            ("explanation", theme.faint_text),
+        ] {
+            let found = contrast(colour.to_linear(), behind);
+            assert!(found >= 4.5, "{name}: {found:.2} to 1");
+        }
+    }
 }

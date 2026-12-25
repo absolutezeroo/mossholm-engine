@@ -90,6 +90,16 @@ fn run(
         None => warn!("no log file: this user has no data folder"),
     }
     client_settings.report.log();
+    // What the packs' looks say that their blocks have not. A wrong block file stopped the game
+    // above: there is no world without its blocks. A wrong look is a warning: the block is there
+    // and is drawn, and this program also joins other people's servers, which one line of a pack
+    // must not close to the player (ADR 0012, decision D11).
+    if let Some(mut looks) = client
+        .world_mut()
+        .get_resource_mut::<game_client::LookFiles>()
+    {
+        looks.tell_own(&content.0, &content.1.pack);
+    }
     for warning in &loaded.warnings {
         warn!("{warning}");
     }

@@ -56,6 +56,7 @@ fn load(packs: &[Pack]) -> Result<LoadedPacks, LoadError> {
         manifest: ENGINE,
         block_files: &files[0].0,
         tag_files: &files[0].1,
+        item_files: &[],
     }];
     for (pack, (blocks, tags)) in packs.iter().zip(&files[1..]) {
         sources.push(PackSource {
@@ -63,6 +64,7 @@ fn load(packs: &[Pack]) -> Result<LoadedPacks, LoadError> {
             manifest: &pack.manifest,
             block_files: blocks,
             tag_files: tags,
+            item_files: &[],
         });
     }
     load_packs(&sources)

@@ -11,14 +11,14 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_net::WorldChannel;
 use game_protocol::{PlayerId, WorldToClient};
-use game_sim::{Blocks, Bodies, BodyState, SimPos, Tick, VoxelWorld};
+use game_sim::{Blocks, Bodies, BodyState, Items, SimPos, Tick, VoxelWorld};
 use game_voxel::Aabb;
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 
 use super::{
     BlockUpdates, CollapseRules, EditContext, EditDecisionSink, EditLimiter, Editor, FlowContext,
-    FrameEdits, HeldEdit, HeldEdits, Requester, edit_rights,
+    FrameEdits, HeldEdit, HeldEdits, HeldRequest, Requester, edit_rights,
 };
 use crate::commands::{Rights, ServerRights};
 use crate::far::ServerSurface;
@@ -86,13 +86,12 @@ pub(crate) fn apply_edit_requests(
             Option<&SessionPlayer>,
         ),
     >,
-    all_bodies: Res<'_, Bodies>,
     sessions: Res<'_, Sessions>,
     server_rights: Option<Res<'_, ServerRights>>,
     mut world: ResMut<'_, VoxelWorld>,
     mut messages: ResMut<'_, ChunkMessages>,
     mut residency: ResMut<'_, ChunkResidency>,
-    blocks: Res<'_, Blocks>,
+    (blocks, items, all_bodies): (Res<'_, Blocks>, Option<Res<'_, Items>>, Res<'_, Bodies>),
     tick: Res<'_, Tick>,
     world_limits: Res<'_, WorldLimits>,
     saves: Res<'_, ChunkSaves>,
@@ -108,9 +107,8 @@ pub(crate) fn apply_edit_requests(
     for (link, mut limiter, mut held, rights, host, identity) in &mut links {
         let mut editor = None;
         while let Some(HeldEdit {
-            seq,
             tick: asked_at,
-            edit,
+            request,
         }) = held.take_due(*tick)
         {
             // The same for every request of the link: looked up at its first one.
@@ -131,6 +129,17 @@ pub(crate) fn apply_edit_requests(
                     may_interact,
                 })
             });
+            let (seq, edit) = match request {
+                HeldRequest::Edit { seq, edit } => (seq, edit),
+                HeldRequest::Mine { block, item } => {
+                    // What it says it holds, until there is an inventory to read it from.
+                    let tool = item
+                        .zip(items.as_deref())
+                        .and_then(|(item, items)| items.get(item)?.tool.clone());
+                    limiter.start_mining(&world, editor, block, tool, *tick);
+                    continue;
+                }
+            };
             let bodies = bodies.get_or_insert_with(|| {
                 players
                     .iter()
@@ -238,6 +247,7 @@ pub(crate) fn settle_edits(
     standings: Standings<'_, '_>,
     clock: Res<'_, WorldClock>,
 ) {
+    frame.begin_settling();
     // The changes blocks were owed by now (ADR 0052), those time makes (ADR 0053), the cells covers take
     // (ADR 0060), what blocks answer to what happened to them (ADR 0058), then the fluids whose turn has come (ADR 0047), before the
     // blocks settle: what they make is a change of this frame.
@@ -342,9 +352,16 @@ pub(crate) fn settle_edits(
 /// The frame's changes to every connected client holding their chunk, then each editor its
 /// acks: on the ordered `World` channel an editor sees the change of its edit before the
 /// edit's ack. Then the frame's decisions to the binary that asked for them.
+///
+/// Nothing of a frame that never reached the journal ([`FrameEdits::is_unjournaled`]): a panic in
+/// [`settle_edits`] is caught and this system runs all the same. Its changes sent, the next change
+/// of the same chunk would be journaled after a hole, and the chunk refused when the world opens
+/// again; the saves stop instead, and the players are told.
 pub(crate) fn send_edit_results(
     mut frame: ResMut<'_, FrameEdits>,
     world: Res<'_, VoxelWorld>,
+    mut stale: ResMut<'_, StaleChunks>,
+    mut saves: ResMut<'_, ChunkSaves>,
     mut senders: Query<
         '_,
         '_,
@@ -355,6 +372,12 @@ pub(crate) fn send_edit_results(
 ) {
     // Taken: a frame is sent once, and the next starts empty.
     let mut frame = std::mem::take(&mut *frame);
+    if frame.is_unjournaled() {
+        // Whoever comes later is given the chunks as they are.
+        frame.mark_stale(&mut stale);
+        saves.halt("the changes of a tick failed before they were journaled");
+        return;
+    }
     // ponytail: no disconnection past a rejection threshold yet: lightyear 0.31.0 does not
     // reliably disconnect a single client (#1812, barrier X1). The counters are there for it.
     if frame.has_changes() {

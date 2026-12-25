@@ -163,7 +163,7 @@ fn main() -> anyhow::Result<()> {
         info!(count, spacing, "players saved far from each other");
     }
     let spawn = game_server::generate_world(&config, &mut world, regenerate.as_ref())?;
-    game_server::insert_world_registry(&mut app, world.registry)
+    game_server::insert_world_registry(&mut app, world.registry, world.items)
         .context("building the registry snapshot clients receive")?;
     game_server::follow_content_change(&mut app, &world.report);
     game_server::insert_content_rules(

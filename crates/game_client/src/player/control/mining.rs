@@ -1,0 +1,155 @@
+//! Holding the break button on a block that takes time (ADR 0023): since when it is mined, and
+//! when it goes. The server times the same on its own ticks from `ClientIntent::Mine`, so the
+//! client sends one each time what it mines changes, and predicts the break once the time is
+//! over.
+
+use bevy::prelude::*;
+use game_sim::{TICK_HZ, Tick};
+use game_voxel::{BlockId, BlockPos, Cell, ItemTypeId};
+
+/// What is being mined. A change of any of these starts again.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Target {
+    pub block: BlockPos,
+    /// What the cell holds.
+    pub cell: Cell,
+    /// The block of it that goes: a mixed cell's halves take their own times.
+    pub part: BlockId,
+    pub item: Option<ItemTypeId>,
+}
+
+/// What one frame of holding the button does.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Step {
+    /// It starts: the server is told.
+    Start,
+    Wait,
+    /// The time is over: the block goes.
+    Break,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Progress {
+    target: Target,
+    since: Tick,
+    /// Ticks the block takes, at least 1.
+    needed: u32,
+}
+
+/// The block being mined, if the button is held on one that takes time.
+#[derive(Resource, Default, Debug)]
+pub struct Mining(Option<Progress>);
+
+impl Mining {
+    /// The button is held on `target`, which takes `needed` ticks, at `now`; `ready` when an edit
+    /// may be made (the cooldown between breaks).
+    pub(crate) fn hold(&mut self, target: Target, needed: u32, now: Tick, ready: bool) -> Step {
+        match self.0 {
+            // One held long past its time was not being driven (the controls were off): the
+            // server no longer counts its start.
+            Some(progress)
+                if progress.target == target
+                    && now.0.wrapping_sub(progress.since.0) <= progress.needed + TICK_HZ =>
+            {
+                if ready && now.0.wrapping_sub(progress.since.0) >= progress.needed {
+                    // Should the block stay (the server refuses it), it is mined again.
+                    self.0 = None;
+                    Step::Break
+                } else {
+                    Step::Wait
+                }
+            }
+            _ => {
+                self.0 = Some(Progress {
+                    target,
+                    since: now,
+                    needed: needed.max(1),
+                });
+                Step::Start
+            }
+        }
+    }
+
+    pub(crate) fn stop(&mut self) {
+        self.0 = None;
+    }
+
+    /// The block being mined and how far it is along, from 0 to 1, at `now`.
+    pub fn progress(&self, now: Tick) -> Option<(BlockPos, f32)> {
+        let progress = self.0?;
+        let spent = now.0.wrapping_sub(progress.since.0).min(progress.needed);
+        let share = spent as f32 / progress.needed as f32;
+        Some((progress.target.block, share))
+    }
+
+    /// The client's clock jumped by `delta` ticks. Forward, the start moves with it. Back, the
+    /// server has timed less than the client has: it starts again.
+    pub(crate) fn shift(&mut self, delta: i32) {
+        if delta < 0 {
+            self.0 = None;
+        } else if let Some(progress) = self.0.as_mut() {
+            progress.since = Tick(progress.since.0.wrapping_add_signed(delta));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn target(x: i32) -> Target {
+        Target {
+            block: BlockPos::new(x, 0, 0),
+            cell: Cell::single(BlockId(1)),
+            part: BlockId(1),
+            item: None,
+        }
+    }
+
+    #[test]
+    fn a_block_goes_after_its_time_and_the_next_one_starts_again() {
+        let mut mining = Mining::default();
+        assert_eq!(mining.hold(target(0), 10, Tick(100), true), Step::Start);
+        assert_eq!(mining.hold(target(0), 10, Tick(109), true), Step::Wait);
+        assert_eq!(mining.progress(Tick(105)), Some((target(0).block, 0.5)));
+        assert_eq!(mining.hold(target(0), 10, Tick(110), true), Step::Break);
+        assert_eq!(mining.progress(Tick(110)), None);
+        assert_eq!(mining.hold(target(0), 10, Tick(111), true), Step::Start);
+    }
+
+    #[test]
+    fn another_target_or_another_item_starts_again() {
+        let mut mining = Mining::default();
+        assert_eq!(mining.hold(target(0), 10, Tick(100), true), Step::Start);
+        assert_eq!(mining.hold(target(1), 10, Tick(105), true), Step::Start);
+        let with_tool = Target {
+            item: Some(ItemTypeId(3)),
+            ..target(1)
+        };
+        assert_eq!(mining.hold(with_tool, 10, Tick(108), true), Step::Start);
+        assert_eq!(mining.hold(with_tool, 10, Tick(117), true), Step::Wait);
+        mining.stop();
+        assert_eq!(mining.hold(with_tool, 10, Tick(130), true), Step::Start);
+    }
+
+    #[test]
+    fn the_break_waits_for_the_cooldown_and_the_time_follows_the_clock() {
+        let mut mining = Mining::default();
+        assert_eq!(mining.hold(target(0), 4, Tick(100), false), Step::Start);
+        assert_eq!(mining.hold(target(0), 4, Tick(104), false), Step::Wait);
+        mining.shift(50);
+        assert_eq!(mining.hold(target(0), 4, Tick(154), true), Step::Break);
+        // Back: the server has seen less time than this clock says.
+        assert_eq!(mining.hold(target(0), 4, Tick(200), true), Step::Start);
+        mining.shift(-50);
+        assert_eq!(mining.hold(target(0), 4, Tick(154), true), Step::Start);
+    }
+
+    #[test]
+    fn a_start_left_alone_past_its_time_starts_again() {
+        let mut mining = Mining::default();
+        assert_eq!(mining.hold(target(0), 4, Tick(100), true), Step::Start);
+        let long_after = Tick(100 + 4 + TICK_HZ + 1);
+        assert_eq!(mining.hold(target(0), 4, long_after, true), Step::Start);
+    }
+}

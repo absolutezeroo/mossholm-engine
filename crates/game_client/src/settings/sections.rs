@@ -508,7 +508,7 @@ section! {
 }
 
 section! {
-    /// Joining a server (single player ignores the retries).
+    /// Joining a server and playing on it (single player ignores the retries).
     "connection": ConnectionLayer => ConnectionSettings {
         /// Wait before the second attempt to reach the server, in ms; it doubles after each
         /// failure.
@@ -534,6 +534,19 @@ section! {
         },
         /// How long a world heard on the LAN stays listed without being heard again, in ms.
         lan_world_expiry_ms: u64 = 6_000..=60_000 => {
+            unit: "ms",
+            scale: Scale::Exponential,
+        },
+        /// How long a block you changed waits for the server's answer before it is put back as
+        /// the server has it, in ms. Under 5 s, a short cut of the network may show changes undone,
+        /// then done again.
+        edit_answer_timeout_ms: u64 = 4_000..=60_000 => {
+            unit: "ms",
+            scale: Scale::Exponential,
+        },
+        /// Longest wait, once in the world, for the land around you to be drawn before the
+        /// loading screen goes, in ms.
+        land_timeout_ms: u64 = 500..=60_000 => {
             unit: "ms",
             scale: Scale::Exponential,
         },

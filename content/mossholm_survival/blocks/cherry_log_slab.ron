@@ -6,6 +6,7 @@
 // `color` is only the map colour; the in-game look is in assets/blocks/cherry_log_slab.ron.
 (
     color: (53, 32, 43),
+    mining: (ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150),
     components: [
         half_cell,
         shape(collision: boxes([(0, 0, 0, 16, 8, 16)])),

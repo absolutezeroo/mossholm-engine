@@ -8,6 +8,7 @@
 // `color` is only the map colour; the in-game look is in assets/blocks/cobblestone_slab.ron.
 (
     color: (119, 119, 123),
+    mining: (ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true),
     components: [
         half_cell,
         shape(collision: boxes([(0, 0, 0, 16, 8, 16)])),

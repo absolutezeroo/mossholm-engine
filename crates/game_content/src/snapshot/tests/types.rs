@@ -39,7 +39,7 @@ fn a_block_tag_goes_through_the_snapshot() {
     let stone = server.id_of("mossholm_survival:stone").unwrap();
     assert!(server.stands_on(flower, boulder));
     assert!(!server.stands_on(flower, stone), "stone is not in the tag");
-    let built = build_snapshot(server).unwrap();
+    let built = snapshot_of(server).unwrap();
     let verified = verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
     assert_eq!(verified.registry(), &server.without_aliases());
     assert_eq!(verified.registry().tag_defs(), server.tag_defs());
@@ -49,12 +49,14 @@ fn a_block_tag_goes_through_the_snapshot() {
 /// while decoding, before anything is allocated from them.
 #[test]
 fn a_tag_table_past_its_bounds_is_refused() {
-    let canonical = encode_preimage(&typed_lamp());
-    let ends_without_tags = canonical.last() == Some(&0);
+    let canonical = preimage_of(&typed_lamp());
+    // No block tag, then no item type: the two bytes a table takes the place of.
+    let ends_without_tags = canonical.ends_with(&[0, 0]);
     assert!(ends_without_tags);
     let with = |table: &[u8]| {
-        let mut bytes = canonical[..canonical.len() - 1].to_vec();
+        let mut bytes = canonical[..canonical.len() - 2].to_vec();
         bytes.extend_from_slice(table);
+        bytes.push(0);
         bytes
     };
     // One tag `core:t` naming type 9, which the snapshot does not hold.
@@ -115,7 +117,7 @@ fn a_branching_type_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
         ],
     )
     .unwrap();
-    let built = build_snapshot(&registry).unwrap();
+    let built = snapshot_of(&registry).unwrap();
     let verified = verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
     assert_eq!(verified.registry(), &registry.without_aliases());
     let thin = verified
@@ -123,7 +125,7 @@ fn a_branching_type_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
         .id_of("mossholm:vine[radius=2]")
         .unwrap();
     assert_eq!(verified.registry().branch(thin), Some((2, 3)));
-    let preimage = encode_preimage(&registry);
+    let preimage = preimage_of(&registry);
     let pinned = [1, 3, 8, 1, 2, 3, 4, 5, 6, 7, 8];
     let at = preimage
         .windows(pinned.len())
@@ -242,7 +244,7 @@ fn a_surface_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
     .unwrap();
     let wet = registry.id_of("core:floor[wet=true]").unwrap();
     assert_eq!(registry.surface(wet), sliding);
-    let built = build_snapshot(&registry).unwrap();
+    let built = snapshot_of(&registry).unwrap();
     let verified = verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
     assert_eq!(verified.registry().surface(wet), sliding);
     assert_eq!(verified.registry(), &registry.without_aliases());
@@ -255,7 +257,7 @@ fn a_surface_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
 
     // The list: a count of 2, then (600, 1000, 1000, 0) and (980, 1000, 1000, 0) as varints
     // and a byte, each with no sneaking bounce, no cap and sprinting.
-    let preimage = encode_preimage(&registry);
+    let preimage = preimage_of(&registry);
     let list = [
         2, 0xD8, 0x04, 0xE8, 0x07, 0xE8, 0x07, 0, 0, 0xFF, 0xFF, 0x03, 1, 0xD4, 0x07, 0xE8, 0x07,
         0xE8, 0x07, 0, 0, 0xFF, 0xFF, 0x03, 1,
@@ -354,7 +356,7 @@ fn a_press_is_bounded_and_checked() {
         ],
     )
     .unwrap();
-    let preimage = encode_preimage(&registry);
+    let preimage = preimage_of(&registry);
     // Present, property 0, three values each to the next, a face mask (+Y) per state, sneaking.
     let press = [1, 0, 3, 1, 1, 1, 2, 1, 0, 3, 8, 8, 8, 2];
     let at = preimage
@@ -412,7 +414,7 @@ fn what_a_type_leaves_is_bounded_and_checked() {
         ],
     )
     .unwrap();
-    let preimage = encode_preimage(&registry);
+    let preimage = preimage_of(&registry);
     // Named for a break alone, its properties kept.
     let remains = [&[1, 1, 13][..], b"mossholm:rind", &[0, 0, 1]].concat();
     let at = preimage
@@ -467,7 +469,7 @@ fn the_cells_of_a_block_are_bounded_and_checked() {
         ],
     )
     .unwrap();
-    let preimage = encode_preimage(&registry);
+    let preimage = preimage_of(&registry);
     // Its two states, the parts tried, and into air alone.
     let written = [1, 2, 0, 0, 0, 0, 1, 0, 2, 1, 0, 0];
     let at = preimage

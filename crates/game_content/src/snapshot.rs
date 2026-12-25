@@ -35,6 +35,7 @@ use game_voxel::{
 use game_voxel::{CONNECTION_VARIANTS, Motion};
 
 use crate::content_hash::{CONTENT_HASH_VERSION, ContentHash, encode_preimage, hash_preimage};
+use crate::items::{ItemError, ItemRegistry};
 
 use decode::{check_len, decode_preimage};
 
@@ -78,8 +79,9 @@ fn motion_tuple(motion: &Motion) -> MotionTuple {
     )
 }
 
-/// The definitions after the version byte, as postcard lays them out: exactly what
-/// [`encode_preimage`] writes by hand (`content_hash`'s test holds them equal). Decoding
+/// The block definitions after the version byte, as postcard lays them out: exactly what
+/// [`encode_preimage`] writes by hand before the item types (`content_hash`'s tests hold them
+/// equal). Decoding
 /// never goes through it: [`decode_preimage`] reads the same layout with a bound on every
 /// list.
 #[cfg(test)]
@@ -122,6 +124,8 @@ pub(crate) struct ContentPreimage {
             // Where the cells of its blocks lie (ADR 0056), the parts placed first, whether the
             // others replace.
             Option<(Vec<[i8; 3]>, Vec<u8>, bool)>,
+            // What mining it takes (ADR 0021): ticks, tool, tier, required, wrong-tool percent.
+            Option<(u16, Option<String>, u8, bool, u16)>,
         ),
     )>,
     rows: Vec<Option<(u16, u16)>>,
@@ -236,6 +240,15 @@ impl ContentPreimage {
                                     multi_cell.replaces,
                                 )
                             }),
+                            registry.type_mining(number).map(|mining| {
+                                (
+                                    mining.ticks,
+                                    mining.tool.clone(),
+                                    mining.tier,
+                                    mining.requires_tool,
+                                    mining.wrong_tool,
+                                )
+                            }),
                         ),
                     )
                 })
@@ -293,11 +306,12 @@ pub struct BuiltSnapshot {
     pub compressed: Vec<u8>,
 }
 
-/// A registry checked from a snapshot, with its hash. The only way to a networked client's
-/// registry: nothing else builds one from a server's bytes.
+/// The registries checked from a snapshot, with their hash. The only way to a networked
+/// client's content: nothing else builds one from a server's bytes.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct VerifiedContent {
     registry: BlockRegistry,
+    items: ItemRegistry,
     hash: ContentHash,
 }
 
@@ -306,12 +320,21 @@ impl VerifiedContent {
         &self.registry
     }
 
+    pub fn items(&self) -> &ItemRegistry {
+        &self.items
+    }
+
     pub fn hash(&self) -> ContentHash {
         self.hash
     }
 
     pub fn into_registry(self) -> BlockRegistry {
         self.registry
+    }
+
+    /// The block registry and the item registry.
+    pub fn into_parts(self) -> (BlockRegistry, ItemRegistry) {
+        (self.registry, self.items)
     }
 }
 
@@ -369,6 +392,8 @@ pub enum SnapshotError {
     TrailingBytes(usize),
     #[error("the snapshot's registry is invalid: {0}")]
     InvalidRegistry(#[from] RegistryError),
+    #[error("the snapshot's item types are invalid: {0}")]
+    InvalidItems(#[from] ItemError),
     #[error("the snapshot's bytes are not the canonical encoding of its definitions")]
     NonCanonical,
     #[error("the snapshot's hash is {actual}, not the announced {announced}")]
@@ -378,10 +403,13 @@ pub enum SnapshotError {
     },
 }
 
-/// Server: the snapshot of `registry`, compressed, then checked as a client would check it
-/// (an encoder and decoder that disagree, or a registry past the caps, stop the start).
-pub fn build_snapshot(registry: &BlockRegistry) -> Result<BuiltSnapshot, SnapshotError> {
-    let preimage = encode_preimage(registry);
+/// Server: the snapshot of `registry` and `items`, compressed, then checked as a client would
+/// check it (an encoder and decoder that disagree, or content past the caps, stop the start).
+pub fn build_snapshot(
+    registry: &BlockRegistry,
+    items: &ItemRegistry,
+) -> Result<BuiltSnapshot, SnapshotError> {
+    let preimage = encode_preimage(registry, items);
     check_len("preimage", preimage.len(), MAX_SNAPSHOT_LEN)?;
     let compressed = zstd::bulk::compress(&preimage, SNAPSHOT_ZSTD_LEVEL)
         .map_err(|error| SnapshotError::Compress(error.to_string()))?;
@@ -420,13 +448,14 @@ pub fn verify_snapshot(
             actual: preimage.len(),
         });
     }
-    let registry = decode_preimage(&preimage)?;
+    let (registry, items) = decode_preimage(&preimage)?;
     let actual = hash_preimage(&preimage);
     if actual != announced {
         return Err(SnapshotError::HashMismatch { announced, actual });
     }
     Ok(VerifiedContent {
         registry,
+        items,
         hash: actual,
     })
 }
@@ -443,8 +472,10 @@ pub fn verify_cached(
     if actual != announced {
         return Err(SnapshotError::HashMismatch { announced, actual });
     }
+    let (registry, items) = decode_preimage(preimage)?;
     Ok(VerifiedContent {
-        registry: decode_preimage(preimage)?,
+        registry,
+        items,
         hash: actual,
     })
 }

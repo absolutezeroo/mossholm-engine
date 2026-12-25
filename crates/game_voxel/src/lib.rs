@@ -10,8 +10,10 @@ mod chunk;
 mod far;
 mod fluid;
 mod interact;
+mod item;
 mod light;
 mod mesher;
+mod mining;
 mod motion;
 mod registry;
 mod shape;
@@ -44,6 +46,7 @@ pub use fluid::{
     MAX_FLUID_LEVEL, MAX_FLUID_SPEED, check_fluid_layers,
 };
 pub use interact::{Interact, SneakPress};
+pub use item::ItemTypeId;
 pub use light::{
     CellSource, ChunkCells, ChunkLight, ChunkLightCells, ChunkSource, Dampening, Emission, Light,
     LightCell, LightHood, LightRegion, LightWorld, MAX_LIGHT_LEVEL, MAX_REGION_CELLS, SKY,
@@ -52,6 +55,10 @@ pub use light::{
 pub use mesher::{
     ChunkBuckets, ChunkMesh, MovingCell, Neighbourhood, PaddedChunk, ShownCell, SurfaceSlice,
     mesh_greedy, mesh_known_empty, mesh_naive, mesh_surface_tile, most_box_faces, texture_axes,
+};
+pub use mining::{
+    DEFAULT_WRONG_TOOL_PERCENT, MAX_MINING_PERCENT, MAX_MINING_TICKS, MIN_MINING_PERCENT, Mining,
+    Tool,
 };
 pub use motion::{
     Carry, Drag, Lift, MAX_DRAG_SPEED, MAX_LIFT_REACH, MAX_LIFT_TIME_MS, MAX_MOTION_SPEED, Motion,

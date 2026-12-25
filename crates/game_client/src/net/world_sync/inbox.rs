@@ -115,6 +115,14 @@ fn memory_of(message: &WorldToClient) -> usize {
 }
 
 impl WorldInbox {
+    /// Whether the answer to an edit arrived and waits its turn.
+    pub(super) fn holds_an_ack(&self) -> bool {
+        self.queue
+            .messages
+            .iter()
+            .any(|(_, message)| matches!(message, WorldToClient::EditAck { .. }))
+    }
+
     /// Unloads received and not done yet.
     #[cfg(test)]
     pub fn pending_unloads(&self) -> usize {

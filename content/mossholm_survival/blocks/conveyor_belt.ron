@@ -4,6 +4,7 @@
 // A plate two sixteenths thick laid on the ground: a walker steps onto it.
 // `color` is only the map colour; the in-game look is in assets/blocks/conveyor_belt.ron.
 (
+    mining: (ticks: 30, tool: "mossholm_survival:pickaxe", wrong_tool: 150),
     color: (150, 78, 50),
     opaque: false,
     components: [

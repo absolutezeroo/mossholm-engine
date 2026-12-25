@@ -1,7 +1,7 @@
 # game_content: local rules
 
 Pure content crate: loads the packs (`content/<pack>/pack.ron`, one `blocks/<name>.ron` per
-block) into a `BlockRegistry`, the generator settings (`worldgen.ron`) into `WorldgenSettings`
+block, one `items/<name>.ron` per item) into a `BlockRegistry` and an `ItemRegistry`, the generator settings (`worldgen.ron`) into `WorldgenSettings`
 and the player characters (`characters/<name>.ron`) into `SkinsDef`, with no generation or
 assembly logic; it also holds the shared helpers of the layered configuration (`src/config/`).
 This file holds the crate's **rules**. How each module works, and the tests that pin it, is in
@@ -74,8 +74,8 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 
 - Any change to what `content_hash` hashes bumps `CONTENT_HASH_VERSION`. The snapshot payload
   **is** the hashed preimage: a layout change of `src/content_hash.rs`, `src/snapshot.rs` (read
-  back by `src/snapshot/decode.rs`) or `game_voxel`'s `registry.rs` is a protocol bump
-  (`cargo xtask protocol-check`).
+  back by `src/snapshot/decode.rs`), `src/items.rs`' `ItemType` or `game_voxel`'s `registry.rs`
+  and `mining.rs` is a protocol bump (`cargo xtask protocol-check`).
 - Never in the registry, its snapshot or its hash: aliases, server-scoped components
   (`collapse`, `floodable`, scripts), the source files of a type, appearances (`assets/blocks/`, client
   side).
@@ -117,11 +117,12 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 | Properties, aliases, world ids, missing content | `src/blocks/properties.rs`, `src/blocks/ids.rs`, `src/missing.rs` | Block properties, ids and missing content |
 | Components, shapes, support, connections | `src/blocks/components.rs`, `src/blocks/components/` (one file per kind), `src/blocks/shapes.rs`, `src/blocks/shapes/` | Components and shapes |
 | Block tags | `src/blocks/tags.rs` | Block tags |
+| Item types, block items (ADR 0023) | `src/items.rs`, `src/items/` | Items |
 | Block appearances, textures (`.mossmeta`), orientation | `src/appearance.rs`, `src/appearance/`, `src/texture_meta.rs` | Block appearances |
 | Families (generated block files) | `src/families.rs`, `examples/families.rs` | Block families |
 | Content hash, registry snapshot | `src/content_hash.rs`, `src/snapshot.rs`, `src/snapshot/` | Content hash and registry snapshot |
 | A pack's own options and actions | `src/client_options.rs` | Client options |
-| Content report, state descriptions | `src/report.rs`, `src/report/`, `src/describe.rs` | Content report |
+| Content report, state descriptions, components that do nothing | `src/report.rs`, `src/report/`, `src/describe.rs`, `src/blocks/idle.rs` | Content report |
 | Worldgen fragments, features, programs, caves | `src/worldgen.rs`, `src/worldgen/` | Worldgen settings |
 | Mod screens: definitions and looks (ADR 0071) | `src/screens.rs`, `src/screens/` | Screens |
 | Player characters, looks | `src/skins.rs`, `src/skins/` | Blocky characters |

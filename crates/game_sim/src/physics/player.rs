@@ -220,7 +220,7 @@ pub struct MoveState {
     /// only if it was honoured ([`MoveState::noclipping`]). Drives the "stay inside" rule,
     /// and tells the client and the save whether the player noclips.
     pub prev_modes: u8,
-    /// Rising from a jump that releasing JUMP cuts short (protocol v18, ADR 0055): only for a body
+    /// Rising from a jump that releasing JUMP cuts short (protocol v20, ADR 0055): only for a body
     /// whose `JumpMotion::release` is below its jump.
     pub jumping: bool,
 }

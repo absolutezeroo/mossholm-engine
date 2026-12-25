@@ -21,6 +21,8 @@ fn entry(name: &str) -> BlockEntry {
         opaque: true,
         breakable: true,
         placeable: true,
+        item: crate::BlockItem::Made,
+        mining: None,
         render: crate::blocks::Render::Opaque,
         color: [1, 2, 3],
         file: format!("{ENGINE_DIR}/blocks/test.ron"),
@@ -101,6 +103,8 @@ fn one_file_per_block_keeps_the_blocks_ron_registry() {
             opaque: false,
             breakable: false,
             placeable: false,
+            item: crate::BlockItem::Made,
+            mining: None,
             ..full("mossholm:air", [0, 0, 0])
         },
         full("mossholm:stone", [140, 145, 158]),
@@ -110,13 +114,17 @@ fn one_file_per_block_keeps_the_blocks_ron_registry() {
         BlockEntry {
             breakable: false,
             placeable: false,
+            item: crate::BlockItem::Made,
+            mining: None,
             ..full("mossholm:bedrock", [48, 48, 52])
         },
     ];
     let before = build_engine_registry(&core(), &old_blocks_ron).unwrap();
-    // The game's files loaded under the engine pack's namespace, as the one pack of B0.
-    let b0_files: Vec<(&str, &str)> = (ENGINE_BLOCK_FILES.iter().chain(GAME_BLOCK_FILES))
-        .copied()
+    // The game's files loaded under the engine pack's namespace, as the one pack of B0, which
+    // had no mining time.
+    let game = crate::test_support::without_mining(GAME_BLOCK_FILES);
+    let b0_files: Vec<(&str, &str)> = (ENGINE_BLOCK_FILES.iter().copied())
+        .chain(game.iter().map(|(file, src)| (file.as_str(), src.as_str())))
         .filter(|(file, _)| {
             let name = format!("mossholm:{}", file.trim_end_matches(".ron"));
             old_blocks_ron.iter().any(|b| b.name == name)

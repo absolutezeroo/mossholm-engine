@@ -13,7 +13,9 @@
 //! 0041's amendment of 2026-12-22) what a press does, then; version 13 (ADR 0042's amendment
 //! of 2026-12-23) what each state takes from block light, then; version 14 (ADR 0033's amendment
 //! of 2026-12-23) what the type leaves in its place, then; version 15 (ADR 0056) where the cells
-//! of its blocks lie, last. Aliases are never hashed nor sent (a registry and its `BlockRegistry::without_aliases` hash alike).
+//! of its blocks lie, then. Version 16 (ADR 0023) adds the item types in name order, after the
+//! block tags; version 17 (ADR 0021 and 0023) what mining each block type takes, last of the
+//! type, and each item's tool, last of the item. Aliases are never hashed nor sent (a registry and its `BlockRegistry::without_aliases` hash alike).
 //!
 //! The server stores the hash of a world's registry in the world database and logs when it
 //! changes. The hashed bytes, [`encode_preimage`], are also the registry snapshot's payload
@@ -26,9 +28,11 @@ use std::fmt;
 
 use game_voxel::{BlockRegistry, BlockType, ShapeTables};
 
+use crate::items::ItemRegistry;
+
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 15;
+pub const CONTENT_HASH_VERSION: u8 = 17;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -40,22 +44,56 @@ impl fmt::Display for ContentHash {
     }
 }
 
-/// The hash of `registry`'s definitions, in id order.
+/// The hash of the definitions of `registry` and `items`, in id order.
 ///
 /// The bytes hashed after the version are exactly postcard's encoding of a
 /// `Vec<(String, u8, [u8; 3])>` (a varint length, then per block a varint length and the
 /// name's bytes, the flags byte and the three colour bytes; arrays have no length), written
 /// here directly so hashing cannot fail; a test checks them against postcard.
-pub fn content_hash(registry: &BlockRegistry) -> ContentHash {
-    hash_preimage(&encode_preimage(registry))
+pub fn content_hash(registry: &BlockRegistry, items: &ItemRegistry) -> ContentHash {
+    hash_preimage(&encode_preimage(registry, items))
 }
 
 /// The bytes [`content_hash`] hashes: the version byte, then the definitions (the registry
 /// snapshot's payload, and the content cache's files).
-pub fn encode_preimage(registry: &BlockRegistry) -> Vec<u8> {
+pub fn encode_preimage(registry: &BlockRegistry, items: &ItemRegistry) -> Vec<u8> {
     let mut out = vec![CONTENT_HASH_VERSION];
     encode(registry, &mut out);
+    encode_items(items, &mut out);
     out
+}
+
+/// ADR 0023 (version 16): the item types, in name order: name, most per stack, then an option
+/// of the uses it takes and one of the name of the block it places.
+pub(crate) fn encode_items(items: &ItemRegistry, out: &mut Vec<u8>) {
+    varint(items.len(), out);
+    for (_, item) in items.iter() {
+        string(&item.name, out);
+        varint(usize::from(item.max_stack), out);
+        match item.durability {
+            None => out.push(0),
+            Some(uses) => {
+                out.push(1);
+                varint(usize::from(uses), out);
+            }
+        }
+        match &item.places {
+            None => out.push(0),
+            Some(block) => {
+                out.push(1);
+                string(block, out);
+            }
+        }
+        match &item.tool {
+            None => out.push(0),
+            Some(tool) => {
+                out.push(1);
+                string(&tool.class, out);
+                out.push(tool.tier);
+                varint(usize::from(tool.speed), out);
+            }
+        }
+    }
 }
 
 /// BLAKE3 of a preimage.
@@ -222,6 +260,8 @@ fn encode(registry: &BlockRegistry, out: &mut Vec<u8>) {
         write_remains(registry.type_remains(number), out);
         // ADR 0056 (version 15): where the cells of its blocks lie.
         write_multi_cell(registry.type_multi_cell(number), out);
+        // ADR 0021 (version 17): what mining it takes.
+        write_mining(registry.type_mining(number), out);
     }
     // The state each id names: none for an untyped registry (no row list at all).
     if types.is_empty() {
@@ -351,6 +391,27 @@ pub(crate) fn write_multi_cell(multi_cell: Option<&game_voxel::MultiCell>, out: 
     out.push(u8::from(multi_cell.replaces));
 }
 
+/// What mining a type takes (ADR 0021): an option of its ticks (a varint), an option of its tool
+/// class, the tier (a byte), whether it needs that tool (a `bool`) and the wrong-tool percent (a
+/// varint).
+pub(crate) fn write_mining(mining: Option<&game_voxel::Mining>, out: &mut Vec<u8>) {
+    let Some(mining) = mining else {
+        out.push(0);
+        return;
+    };
+    out.push(1);
+    varint(usize::from(mining.ticks), out);
+    match &mining.tool {
+        None => out.push(0),
+        Some(class) => {
+            out.push(1);
+            string(class, out);
+        }
+    }
+    out.extend_from_slice(&[mining.tier, u8::from(mining.requires_tool)]);
+    varint(usize::from(mining.wrong_tool), out);
+}
+
 /// A motion (ADR 0051): an option each of its drag (four `u16` varints, two `bool`s), its carry
 /// (the direction's index, a varint, two `bool`s) and its lift (the direction's index, two
 /// varints, the reach's byte, three `bool`s).
@@ -423,6 +484,7 @@ pub(crate) fn connection_flags(registry: &BlockRegistry, number: game_voxel::Blo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::items::ItemType;
     use game_voxel::{AIR_NAME, BlockDef, BlockFlags, BlockId, BlockTypeDef, PropertyDef};
 
     fn core() -> BlockRegistry {
@@ -474,6 +536,37 @@ mod tests {
         assert_eq!(ours, postcard::to_stdvec(&preimage).unwrap());
     }
 
+    type ToolTuple = (String, u8, u16);
+
+    #[test]
+    fn the_items_encoding_is_postcards() {
+        let shipped = crate::test_support::shipped();
+        let mut ours = Vec::new();
+        encode_items(&shipped.items, &mut ours);
+        let mirror: Vec<(String, u16, Option<u16>, Option<String>, Option<ToolTuple>)> = shipped
+            .items
+            .iter()
+            .map(
+                |(
+                    _,
+                    ItemType {
+                        name,
+                        max_stack,
+                        durability,
+                        places,
+                        tool,
+                    },
+                )| {
+                    let tool = tool
+                        .as_ref()
+                        .map(|tool| (tool.class.clone(), tool.tier, tool.speed));
+                    (name.clone(), *max_stack, *durability, places.clone(), tool)
+                },
+            )
+            .collect();
+        assert_eq!(ours, postcard::to_stdvec(&mirror).unwrap());
+    }
+
     #[test]
     fn varints_match_postcard() {
         for value in [0_usize, 1, 127, 128, 300, 16_383, 16_384, 65_536, 2_097_152] {
@@ -491,8 +584,8 @@ mod tests {
     #[test]
     fn same_registry_same_hash_and_any_change_shows() {
         let registry = core();
-        let hash = content_hash(&registry);
-        assert_eq!(content_hash(&core()), hash);
+        let hash = content_hash(&registry, &ItemRegistry::default());
+        assert_eq!(content_hash(&core(), &ItemRegistry::default()), hash);
         assert_eq!(hash.to_string().len(), 64);
         let defs = |registry: &BlockRegistry| -> Vec<BlockDef> {
             registry
@@ -508,7 +601,10 @@ mod tests {
         let changed = |change: &dyn Fn(&mut Vec<BlockDef>, &mut Vec<BlockTypeDef>)| {
             let (mut list, mut types) = (defs(&registry), types.clone());
             change(&mut list, &mut types);
-            content_hash(&BlockRegistry::with_types(list, types).unwrap())
+            content_hash(
+                &BlockRegistry::with_types(list, types).unwrap(),
+                &ItemRegistry::default(),
+            )
         };
         assert_ne!(changed(&|list, _| list[1].color[0] ^= 1), hash);
         assert_ne!(

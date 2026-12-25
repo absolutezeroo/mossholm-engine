@@ -5,7 +5,8 @@
 //! verifies it (`game_content::verify_snapshot`: sizes, bounded zstd, canonical encoding, the
 //! announced BLAKE3 hash), then installs the **server's** registry as `Blocks`, resolves its
 //! local appearance files against it ([`PackLooks`]: a block it has no file for keeps the
-//! server's flags and shows the tinted missing texture), and answers `Ready`. Single player
+//! server's flags and shows the tinted missing texture; what a file says that its block has not is
+//! logged once, [`LookFiles`]), and answers `Ready`. Single player
 //! does the same over its in-memory link. A snapshot that fails a check disconnects the client
 //! with the reason, and nothing of it is used.
 //!
@@ -25,7 +26,7 @@ use bevy::prelude::*;
 use game_content::{ContentHash, verify_snapshot};
 use game_net::PreGameChannel;
 use game_protocol::{PreGameToClient, PreGameToServer, RefusalReason, WireContentHash};
-use game_sim::Blocks;
+use game_sim::{Blocks, Items};
 use lightyear::prelude::client::{Client, Connected, Connecting, Disconnect};
 use lightyear::prelude::{MessageReceiver, MessageSender, MessageSystems};
 
@@ -33,6 +34,7 @@ use super::connection::ConnectionSettings;
 use crate::app_state::AppState;
 use crate::player::control::LocalPlayer;
 use crate::terrain::chunks::{Appearances, PackLooks};
+use crate::terrain::look_files::LookFiles;
 
 /// Where the client stands with the server: a sub-state of [`AppState::Session`] (ADR 0028),
 /// absent on the title screen.
@@ -128,6 +130,7 @@ fn follow_phase(
     // must not leave it for the next connection (which would skip its handshake).
     if now != ClientPhase::InGame && installed.is_some() {
         commands.remove_resource::<Blocks>();
+        commands.remove_resource::<Items>();
     }
     if !connected {
         *requested = RequestedSnapshot::default();
@@ -163,6 +166,7 @@ fn answer_pre_game(
     >,
     installed: Option<Res<'_, Blocks>>,
     looks: Option<Res<'_, PackLooks>>,
+    mut look_files: Option<ResMut<'_, LookFiles>>,
     mut requested: ResMut<'_, RequestedSnapshot>,
     mut appearances: ResMut<'_, Appearances>,
     mut commands: Commands<'_, '_>,
@@ -210,7 +214,7 @@ fn answer_pre_game(
                             continue;
                         }
                     };
-                    let registry = verified.into_registry();
+                    let (registry, items) = verified.into_parts();
                     if let Some(looks) = looks.as_ref() {
                         let resolved = looks.0.resolve(&registry);
                         if !resolved.missing.is_empty() {
@@ -243,11 +247,15 @@ fn answer_pre_game(
                         }
                         *appearances = Appearances::new(resolved.blocks);
                     }
+                    if let Some(files) = look_files.as_mut() {
+                        files.tell_against_server(&registry);
+                    }
                     info!(
                         blocks = registry.len(),
                         "the server's block registry is installed"
                     );
                     commands.insert_resource(Blocks(registry));
+                    commands.insert_resource(Items(items));
                     installed = true;
                     sender.send::<PreGameChannel>(PreGameToServer::Ready {
                         content_hash: announced,

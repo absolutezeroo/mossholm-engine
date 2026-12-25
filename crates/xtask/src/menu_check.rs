@@ -161,7 +161,10 @@ pub fn run(args: &[String]) -> Result<()> {
     for round in 1..=2 {
         run.press(&play)?;
         run.step(&format!("round {round}: in game"), |view| {
-            view.state == "session" && view.phase.as_deref() == Some("in_game")
+            // Not behind the loading screen, whose Cancel takes Escape.
+            view.state == "session"
+                && view.phase.as_deref() == Some("in_game")
+                && !view.has_button("cancel-loading")
         })?;
         run.wait_terrain()?;
         run.screenshot(&format!("menu-{}-in-game", 3 + round))?;

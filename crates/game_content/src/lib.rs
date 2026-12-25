@@ -30,6 +30,7 @@ pub mod config;
 mod content_hash;
 mod describe;
 mod families;
+mod items;
 mod listing;
 mod missing;
 mod pack;
@@ -46,29 +47,29 @@ pub use appearance::{
     AnimatedStates, AppearanceEntry, BlockAnimation, BlockGlow, Connect, ConnectWith, DrawnStates,
     Extra, FaceName, GlowTexture, GlowingStates, MAX_LAYER_NUMBERS, MAX_TEXTURE_LAYERS, MovingPart,
     PackAppearances, PackLooks, PartAxis, PartBox, PartCurve, PartEase, PartKey, PartMotion,
-    PartMove, PartPose, PartRender, Replay, ResolvedAppearances, Textures, TiledTexture, Tint,
-    TolerantAppearances, load_appearances, load_engine_appearances, parse_appearances,
-    parse_engine_appearances,
+    PartMove, PartPose, PartRender, RegistryOf, Replay, ResolvedAppearances, Textures,
+    TiledTexture, Tint, TolerantAppearances, appearance_mistakes, load_appearances,
+    load_engine_appearances, parse_appearances, parse_engine_appearances,
 };
 pub use blocks::{
-    BadLanding, BlockEntry, BlockTableError, BlockTag, CollapseOwns, CollapseRule, Component,
-    Condition, EXTENDED, FallRule, Family, Flooding, FluidContact, FluidMotionSpec, FluidOutcome,
-    FluidOutcomes, FluidReaction, FluidRenewal, FluidRule, FluidSide, FluidSourceState,
-    FluidSpread, FluidSpreadRule, FluidTurns, HowResolved, InFluid, LoadedPack, LoadedPacks,
-    LocalFace, MAX_COLLAPSE_CELLS, MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_COVERS,
-    MAX_FALL_DELAY_MS, MAX_FALL_DISTANCE, MAX_FALL_SPAN, MAX_FLUID_DELAY_MS, MAX_NEAR,
-    MAX_NEAR_CELLS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS, MAX_PUSH_REACH,
-    MAX_PUSH_STRENGTH, MAX_RESPONSE_ACTIONS, MAX_RESPONSE_NAMES, MAX_RESPONSE_TEST_DEPTH,
-    MAX_RESPONSE_TESTS, MAX_RESPONSES, MAX_REVERT_MS, MAX_SPREAD_MS, MAX_SPREAD_READS,
-    MAX_TIMED_JITTER, MAX_TIMED_MS, MAX_TIMED_PERCENT, MAX_TIMED_SPEEDS, MAX_WORD_BYTES,
-    MIN_REVERT_MS, MIN_SPREAD_MS, MIN_TIMED_MS, NamedTags, PackSource, Permutation, Placed,
-    PushReaction, Pushed, PusherRule, PusherState, Pushes, Resolution, Responds, Response,
+    BadLanding, BlockEntry, BlockItem, BlockTableError, BlockTag, CollapseOwns, CollapseRule,
+    Component, Condition, EXTENDED, FallRule, Family, Flooding, FluidContact, FluidMotionSpec,
+    FluidOutcome, FluidOutcomes, FluidReaction, FluidRenewal, FluidRule, FluidSide,
+    FluidSourceState, FluidSpread, FluidSpreadRule, FluidTurns, HowResolved, IdleComponent,
+    InFluid, LoadedPack, LoadedPacks, LocalFace, MAX_COLLAPSE_CELLS, MAX_COMPONENT_BYTES,
+    MAX_COMPONENTS, MAX_COVERS, MAX_FALL_DELAY_MS, MAX_FALL_DISTANCE, MAX_FALL_SPAN,
+    MAX_FLUID_DELAY_MS, MAX_NEAR, MAX_NEAR_CELLS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH,
+    MAX_PERMUTATIONS, MAX_PUSH_REACH, MAX_PUSH_STRENGTH, MAX_RESPONSE_ACTIONS, MAX_RESPONSE_NAMES,
+    MAX_RESPONSE_TEST_DEPTH, MAX_RESPONSE_TESTS, MAX_RESPONSES, MAX_REVERT_MS, MAX_SPREAD_MS,
+    MAX_SPREAD_READS, MAX_TIMED_JITTER, MAX_TIMED_MS, MAX_TIMED_PERCENT, MAX_TIMED_SPEEDS,
+    MAX_WORD_BYTES, MIN_REVERT_MS, MIN_SPREAD_MS, MIN_TIMED_MS, NamedTags, PackSource, Permutation,
+    Placed, PushReaction, Pushed, PusherRule, PusherState, Pushes, Resolution, Responds, Response,
     ResponseAction, ResponseChange, ResponseEvent, ResponseRule, ResponseTest, RevertRule, Scope,
     ScriptParam, ShapeSpec, SpreadReach, SpreadRule, Spreads, Sticks, SupportSide, SupportSpec,
     Timed, TimedEnd, TimedRule, TimedSpan, TimedSpeed, TypeResponses, UNKNOWN_BLOCK_COLOR,
     WorldBlocks, assign_block_ids, block_tags, build_engine_registry, choose_game, game_pack_of,
-    load_engine_pack, load_engine_pack_with_sources, load_order, load_packs, pack_set,
-    parse_manifests, scope, validate,
+    idle_components, load_engine_pack, load_engine_pack_with_sources, load_order, load_packs,
+    pack_set, packs_left_out, parse_manifests, scope, validate,
 };
 pub use bodies::{
     Body, BodyAir, BodyCan, BodyClimb, BodyFall, BodyFeels, BodyFly, BodyJump, BodyPosture,
@@ -84,6 +85,10 @@ pub use describe::{FACE_NAMES, StateDescription, describe_state, flag_names, sup
 pub use families::{
     FamilyError, FamilyFile, GENERATED_MARKER, GeneratedFile, Material, Override, Shape, expand,
     parse_family,
+};
+pub use items::{
+    DEFAULT_STACK, ItemError, ItemRegistry, ItemType, MAX_ITEM_FILE_BYTES, MAX_ITEM_TYPES,
+    MAX_STACK,
 };
 pub use listing::{folder_listing, pack_folders};
 pub use missing::{BadToken, ConsentToken, Detection, MissingBlock, MissingContent, TOKEN_LEN};
@@ -178,6 +183,16 @@ pub enum ContentError {
     OpaqueCutout(String),
     #[error("block name `{name}` is {len} bytes, past the {max} a name may have", max = game_voxel::MAX_BLOCK_NAME_LEN)]
     NameTooLong { name: String, len: usize },
+    /// A block's name with its properties (`ns:block[facing=north]`), which is a name too.
+    #[error(
+        "block `{block}`: the name of its state `{key}` is {len} bytes, past the {max} a name may have: the properties count in it, shorten their names or values, or the block's name",
+        max = game_voxel::MAX_BLOCK_NAME_LEN
+    )]
+    StateNameTooLong {
+        block: String,
+        key: String,
+        len: usize,
+    },
     #[error("expected the `{ENGINE_PACK_ID}` pack, found `{0}`")]
     NotEngine(String),
     #[error("the `{ENGINE_PACK_ID}` pack must define `{}`", game_voxel::AIR_NAME)]
@@ -333,12 +348,17 @@ pub enum ContentError {
         first: String,
         second: String,
     },
+    /// `properties`: each one's number of values, those its components add included.
     #[error(
-        "block `{block}` has more than {} properties or {} states",
-        game_voxel::MAX_PROPERTIES,
+        "block `{block}` has {states} states ({}), past the {} a block may have",
+        product(.properties),
         game_voxel::MAX_STATES_PER_BLOCK
     )]
-    TooManyStates { block: String },
+    TooManyStates {
+        block: String,
+        states: usize,
+        properties: Vec<(String, usize)>,
+    },
     #[error("block `{block}`: default of `{property}`: {reason}")]
     InvalidDefault {
         block: String,
@@ -351,6 +371,16 @@ pub enum ContentError {
     /// A screen file that cannot be (ADR 0071); `at` is the file as shown to the user.
     #[error("{at}: {message}")]
     Screen { at: String, message: String },
+    /// A block's `mining` is out of its bounds (`game_voxel::Mining::is_valid`).
+    #[error(
+        "{file}: `mining` takes 1 to {max} `ticks` and a `wrong_tool` of 100 to 10000 percent; \
+         `tool` is `namespace:name`, and `tier`, `requires_tool` and `wrong_tool` need it",
+        max = game_voxel::MAX_MINING_TICKS
+    )]
+    InvalidMining { file: String },
+    /// An item that cannot be (ADR 0023); `at` is its file as shown to the user.
+    #[error("{at}: {error}")]
+    Item { at: String, error: ItemError },
     /// A setting or an action a pack adds to the options (`at`: the file, the entry, the field).
     #[error("{at}: {message}")]
     ClientOption { at: String, message: String },
@@ -382,6 +412,15 @@ pub enum LoadError {
     Invalid(Vec<ContentError>),
     #[error(transparent)]
     Registry(#[from] RegistryError),
+}
+
+/// `facing 4 × open 2`: the properties whose values multiply into a block's states.
+fn product(properties: &[(String, usize)]) -> String {
+    let factors: Vec<String> = properties
+        .iter()
+        .map(|(name, values)| format!("{name} {values}"))
+        .collect();
+    factors.join(" × ")
 }
 
 fn bullet_list<E: std::fmt::Display>(errors: &[E]) -> String {

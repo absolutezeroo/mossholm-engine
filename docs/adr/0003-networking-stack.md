@@ -138,3 +138,17 @@ The load test measured what the 2026-12-12 amendment expected: replication grows
 - Does lightyear's netcode layer encrypt and authenticate? Check before any public exposure.
 - ~~Does the built-in network conditioner (latency/loss) still exist in 0.31?~~ Yes: `LinkConditionerConfig` (amendment of 2026-12-07).
 - Research notes: `rust_networking.md` (crates.io, docs.rs, Gaffer On Games, Gambetta).
+
+## Amendment (2026-12-25): a forged `Pong` panics lightyear's ping system
+
+Found by reading, while reviewing the server's stop on a system that keeps failing; not reproduced yet.
+A `Pong` carries the time its sender took to answer, any `u32` of ticks. From `0x8000_0000` on it
+becomes negative (`TickDelta::from(PositiveTickDelta)`), and `PingManager::process_pong` multiplies
+the tick's duration by it, which panics (`Duration::mul_f32`). Any connected client can send one.
+Bevy catches the panic, so the effect is a line in the log and that link's round-trip time left as it
+was; our code sees no `Pong` and cannot refuse it.
+
+- The server never stops because a library's system fails, however often
+  (`game_server::failures::stops_the_server`): it would hand that stop to any client.
+- Step X1 (reaching beyond the local network) also requires this fixed: check it on the lightyear
+  revision chosen, and report it upstream if it is still there, privately first.

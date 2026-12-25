@@ -10,7 +10,7 @@ mod wire;
 use game_protocol::{
     ClientIntent, Edit, EditResult, PlaceAim, VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN, WorldToClient,
 };
-use game_voxel::{BlockId, BlockPos, ChunkRevision, Face};
+use game_voxel::{BlockId, BlockPos, ChunkRevision, Face, ItemTypeId};
 use proptest::prelude::*;
 use wire::{encode, hex};
 
@@ -126,6 +126,14 @@ proptest! {
     }
 
     #[test]
+    fn mine_roundtrip(tick in any::<u32>(), block in block_pos(), item in any::<Option<u16>>()) {
+        let msg = ClientIntent::Mine { tick, block, item: item.map(ItemTypeId) };
+        let bytes = encode(&msg);
+        prop_assert!(bytes.len() <= MAX_INTENT_SIZE);
+        prop_assert_eq!(postcard::from_bytes::<ClientIntent>(&bytes).unwrap(), msg);
+    }
+
+    #[test]
     fn chunk_ack_roundtrip(count in any::<u16>()) {
         let msg = ClientIntent::ChunkAck { count };
         let bytes = encode(&msg);
@@ -203,8 +211,10 @@ fn largest_messages_hit_the_max_size() {
 
 #[test]
 fn invalid_bytes_are_rejected() {
-    // ClientIntent variant 4 does not exist (yet; 3 is `Command`, protocol v12).
-    assert!(postcard::from_bytes::<ClientIntent>(&[4, 0, 0, 0, 0, 0]).is_err());
+    // ClientIntent variant 7 does not exist (yet; 6 is `TileAck`, the last): the bytes after it
+    // are read by the last one, so only the variant is refused.
+    assert!(postcard::from_bytes::<ClientIntent>(&[6, 0]).is_ok());
+    assert!(postcard::from_bytes::<ClientIntent>(&[7, 0]).is_err());
     // SetViewDistance without its byte.
     assert!(postcard::from_bytes::<ClientIntent>(&[2]).is_err());
     // WorldToClient::ViewDistance without its byte.
@@ -381,6 +391,22 @@ fn golden_wire_format() {
         (
             "view distance 255 (out of range, clamped by the server)",
             ClientIntent::SetViewDistance { chunks: 255 },
+        ),
+        (
+            "mine (-2, 5, 7) from tick 300 with item 4",
+            ClientIntent::Mine {
+                tick: 300,
+                block: BlockPos::new(-2, 5, 7),
+                item: Some(ItemTypeId(4)),
+            },
+        ),
+        (
+            "mine (0, -1, 0) from tick 1 by hand",
+            ClientIntent::Mine {
+                tick: 1,
+                block: BlockPos::new(0, -1, 0),
+                item: None,
+            },
         ),
     ];
     let world = [

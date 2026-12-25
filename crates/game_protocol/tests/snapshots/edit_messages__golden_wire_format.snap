@@ -11,6 +11,8 @@ ClientIntent chunk ack of 1: 01 01
 ClientIntent chunk ack of 300: 01 ac 02
 ClientIntent view distance 12: 02 0c
 ClientIntent view distance 255 (out of range, clamped by the server): 02 ff
+ClientIntent mine (-2, 5, 7) from tick 300 with item 4: 07 ac 02 03 0a 0e 01 04
+ClientIntent mine (0, -1, 0) from tick 1 by hand: 07 01 00 01 00 00
 WorldToClient block (-2, 5, 7) changed to 3, revision 1: 02 03 0a 0e 03 01
 WorldToClient ack seq 300 accepted: 03 ac 02 00
 WorldToClient ack seq 1 rejected, (0, -1, 0) is block 2 with block 3 as its second part and fluid 4: 03 01 01 00 01 00 02 03 04

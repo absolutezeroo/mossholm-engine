@@ -37,11 +37,12 @@ impl FrameEdits {
     /// Hands the frame's accepted edits to `saves`, before anything is sent: they are
     /// committed with this tick (`commit_chunk_saves`). An edit applied but not journaled
     /// halts the saves.
-    pub(crate) fn journal(&self, saves: &mut ChunkSaves, checkpoint_edits: usize, now: Tick) {
+    pub(crate) fn journal(&mut self, saves: &mut ChunkSaves, checkpoint_edits: usize, now: Tick) {
         saves.record(self.records.iter().copied(), checkpoint_edits, now);
         if self.unjournaled {
             saves.halt("an applied edit could not be journaled");
         }
+        self.journaled = true;
     }
 
     /// Tells the sky the frame's changed cells (ADR 0042 step L5): a column that starts or

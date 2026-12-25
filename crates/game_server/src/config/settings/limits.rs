@@ -14,6 +14,7 @@ use crate::appearance::AppearanceLimits;
 use crate::commands::CommandLimits;
 use crate::config::Exposure;
 use crate::edit::EditLimits;
+use crate::failures::FailureSettings;
 use crate::far::{FAR_VIEW_RADIUS_RANGE, FarLimits, edit_delay_ticks};
 use crate::lan::{LanLimits, TokenLimits};
 use crate::metrics::SlowTickSettings;
@@ -184,6 +185,7 @@ impl ServerConfig {
                 updates: self.fluid_updates_per_tick.value,
                 per_chunk: self.fluid_updates_per_chunk_per_tick.value,
                 borders: self.fluid_borders_per_tick.value,
+                waiting: self.max_waiting_fluid_borders.value,
             },
             schedule: crate::edit::ScheduleLimits {
                 per_tick: self.scheduled_changes_per_tick.value,
@@ -244,6 +246,7 @@ impl ServerConfig {
             interact_burst: self.interact_burst.value,
             interact_refill_ticks: self.interact_refill_ticks.value,
             max_requests_per_frame: self.max_edit_requests_per_frame.value,
+            mining_tolerance_ticks: self.mining_tolerance_ticks.value,
         }
     }
 
@@ -318,6 +321,16 @@ impl ServerConfig {
         SlowTickSettings {
             threshold: Duration::from_millis(u64::from(self.slow_tick_ms.value)),
             log_interval: Duration::from_millis(u64::from(self.slow_tick_log_interval_ms.value)),
+        }
+    }
+
+    /// What a system that fails does to the server (validated by `load`).
+    pub fn failure_settings(&self) -> FailureSettings {
+        FailureSettings {
+            stop_ticks: self.failed_system_stop_ticks.value,
+            log_interval: Duration::from_millis(u64::from(
+                self.failed_system_log_interval_ms.value,
+            )),
         }
     }
 

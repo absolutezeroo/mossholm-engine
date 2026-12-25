@@ -16,6 +16,7 @@ use super::{MAX_BLOCK_NAME_LEN, MAX_PROPERTIES};
 use crate::fluid::FluidMotion;
 use crate::interact::Interact;
 use crate::light::{Dampening, Emission};
+use crate::mining::Mining;
 use crate::motion::Motion;
 #[cfg(doc)]
 use crate::shape::Corner;
@@ -133,6 +134,8 @@ pub struct BlockTypeDef {
     /// has one. Its type then has the reserved [`PART`](crate::PART) property. Never beside a
     /// `half_cell`, corners, connected variants, branching or a fluid.
     pub multi_cell: Option<MultiCell>,
+    /// What mining it takes (ADR 0021 and 0023); `None`: it breaks at once.
+    pub mining: Option<Mining>,
 }
 
 /// What takes a block away, by which it may leave another in its place ([`Remains`]).
@@ -327,6 +330,9 @@ pub enum TypeError {
     /// come on a type whose cells are shared or take a shape of their own (ADR 0056).
     #[error("block type {0:?}: its cells are not one block of 2 to 16 parts that touch")]
     BadMultiCell(String),
+    /// [`Mining::is_valid`] refuses it.
+    #[error("block type {0:?}: its mining is out of bounds")]
+    BadMining(String),
 }
 
 /// A block tag as the registry keeps it (ADR 0040): only the tags shared code reads (those a

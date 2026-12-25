@@ -7,6 +7,7 @@
 mod ambiguity;
 mod appearance;
 mod edit;
+mod mining;
 mod physics;
 mod placement;
 mod timed;
@@ -25,6 +26,7 @@ pub use edit::{
     writes_obstruct,
 };
 pub use game_protocol::PlaceAim;
+pub use mining::{MiningOutcome, mining_outcome};
 pub use physics::body::{
     AirMotion, Bodies, BodyId, BodyMotion, BodyState, ClimbMotion, FallMotion, Feels, FlyMotion,
     JumpMotion, Modes, Posture, PostureBox, Postures, SwimMotion, WalkMotion,
@@ -48,7 +50,7 @@ pub use physics::swim::{FluidContact, fluid_contact};
 pub use physics::trig::{cos_q16, sin_q16};
 pub use placement::{STEEP_PITCH, look_quarter, placement_state};
 pub use timed::{FULL_SPEED, Process, ProcessEnd, ProcessRecord, Reached, process_seed, speed_of};
-pub use world::{Blocks, VoxelWorld};
+pub use world::{Blocks, Items, VoxelWorld};
 
 use std::time::Duration;
 

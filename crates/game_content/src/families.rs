@@ -53,6 +53,10 @@ pub struct Material {
     /// writes `{group}` needs one.
     #[serde(default)]
     pub group: Option<String>,
+    /// Its members' `mining`, as a block file writes it (`(ticks: 60, tool: "ns:class")`), when
+    /// their break takes time.
+    #[serde(default)]
+    pub mining: Option<String>,
 }
 
 /// A shape: its name (the member's suffix), the comment lines its block files carry (`{block}`
@@ -286,6 +290,7 @@ pub fn expand(
                 comment,
                 color,
                 &tags,
+                material.mining.as_deref(),
                 &components,
             ),
         });
@@ -345,6 +350,15 @@ fn check_texts(family: &FamilyFile, errors: &mut Vec<FamilyError>) {
             field(what.clone(), text, errors);
         }
         comment(&what, &material.appearance_comment, errors);
+        if let Some(text) = &material.mining
+            && let Some(reason) = value_problem(text)
+        {
+            errors.push(invalid(
+                format!("material `{}`'s mining", material.name),
+                text,
+                reason,
+            ));
+        }
     }
     for shape in &family.shapes {
         for text in &shape.components {
@@ -405,6 +419,7 @@ fn block_file(
     comment: &[String],
     color: (u8, u8, u8),
     tags: &[String],
+    mining: Option<&str>,
     components: &[String],
 ) -> String {
     let mut text = format!(
@@ -421,6 +436,9 @@ fn block_file(
     if !tags.is_empty() {
         let quoted: Vec<String> = tags.iter().map(|tag| format!("\"{tag}\"")).collect();
         text.push_str(&format!("    tags: [{}],\n", quoted.join(", ")));
+    }
+    if let Some(mining) = mining {
+        text.push_str(&format!("    mining: {mining},\n"));
     }
     text.push_str("    components: [\n");
     for component in components {

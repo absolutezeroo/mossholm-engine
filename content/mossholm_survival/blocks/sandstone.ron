@@ -1,3 +1,6 @@
 // Block `mossholm_survival:sandstone`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
 // `color` is only the map colour; the in-game look is in assets/blocks/sandstone.ron.
-(color: (222, 210, 160))
+(
+    color: (222, 210, 160),
+    mining: (ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true),
+)

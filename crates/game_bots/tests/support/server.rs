@@ -7,6 +7,7 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use game_net::{DEV_PRIVATE_KEY, PROTOCOL_ID};
+use game_server::edit::EditLimits;
 use game_server::streaming::{Interest, StreamingLimits};
 use game_server::world::ChunkGenerator;
 use game_server::{
@@ -88,6 +89,11 @@ pub fn server(now: Instant, join: JoinLimits) -> (App, SocketAddr) {
     server.add_plugins((MinimalPlugins, ServerPlugin));
     // As `add_server_plugins` does: a failed bind is logged, never a panic.
     server.set_error_handler(bevy::ecs::error::warn);
+    // The bots hold no world, so they time no block: breaks come at once.
+    server.insert_resource(EditLimits {
+        mining_tolerance_ticks: u32::MAX,
+        ..EditLimits::default()
+    });
     // A small interest cylinder, as the client's own tests use: a test bot built in debug
     // need not receive a full view's worth of chunks to prove the protocol.
     server
@@ -97,7 +103,7 @@ pub fn server(now: Instant, join: JoinLimits) -> (App, SocketAddr) {
             ..StreamingLimits::default()
         });
     // The registry first: the world's sky reads its blockers from it.
-    game_server::insert_world_registry(&mut server, registry).unwrap();
+    game_server::insert_world_registry(&mut server, registry, Default::default()).unwrap();
     flat_world(stone).insert_into(&mut server);
     server.finish();
     server.cleanup();

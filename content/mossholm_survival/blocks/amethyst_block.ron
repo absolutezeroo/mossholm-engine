@@ -1,4 +1,5 @@
 // mossholm_survival:amethyst_block
 (
+    mining: (ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true),
     color: (152, 111, 212),
 )

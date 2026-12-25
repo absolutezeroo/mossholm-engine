@@ -19,6 +19,9 @@
 //! still printed (`texture layers: not checked` when the appearances failed), and `--out` is
 //! not written.
 //!
+//! Then the warnings: the components that do nothing on their block, each with its file and line
+//! (`game_content::idle_components`). They never fail a check: the server takes such a pack.
+//!
 //! An example rather than a binary: `game_content` does no I/O (its `AGENTS.md`), and an
 //! example is the crate's own command-line tool without being part of the library, as
 //! `game_worldgen`'s `worldmap`. The folder is read as the server and the client read it:
@@ -35,12 +38,13 @@ use game_content::{
 #[path = "support/pack_files.rs"]
 mod pack_files;
 
-use pack_files::{PackFolder, load_appearances, load_content, read, read_content};
+use pack_files::{PackFolder, load_appearances, load_content, read, read_content, sources};
 
 const USAGE: &str = "\
 content_report: the content report of a content folder (ids, preimage bytes, longest keys, texture
 layers, per block type and state), what changed since an earlier report, and the server's
-start-up checks (appearances, worldgen.ron, the player character, the screens, the registry snapshot).
+start-up checks (appearances, worldgen.ron, the player character, the screens, the registry snapshot),
+then warnings: the components that do nothing on their block.
 
   --content DIR   content folder: every pack in it is loaded together, as the server does
                   (default the repo's content/)
@@ -93,6 +97,14 @@ fn run() -> Result<bool, String> {
     let loaded =
         load_content(&packs).map_err(|e| format!("the blocks do not load, no report: {e}"))?;
 
+    // The report loads every pack; a server only the game's: said, or an author would believe
+    // the pack is in the world.
+    if let Ok(game) = loaded.game_pack() {
+        for (pack, why) in game_content::packs_left_out(&loaded.manifests, &game.id) {
+            eprintln!("note: a server would not load the pack `{pack}`: {why}");
+        }
+    }
+
     // Appearances are client files: every pack's, checked together.
     let appearances = load_appearances(&packs, &loaded);
     let checks = [
@@ -118,7 +130,7 @@ fn run() -> Result<bool, String> {
         // The start-up encoder, checked as a client would check its bytes.
         Check {
             name: "snapshot",
-            result: game_content::build_snapshot(&loaded.registry)
+            result: game_content::build_snapshot(&loaded.registry, &loaded.items)
                 .map(|built| {
                     format!(
                         "ok, {} bytes, {} compressed",
@@ -140,6 +152,15 @@ fn run() -> Result<bool, String> {
             Err(_) => "FAILED (below)",
         };
         text.push_str(&format!("  {}: {state}\n", check.name));
+    }
+    let idle = game_content::idle_components(&sources(&packs), &loaded.registry);
+    if idle.is_empty() {
+        text.push_str("\nwarnings: none\n");
+    } else {
+        text.push_str("\nwarnings\n");
+        for component in &idle {
+            text.push_str(&format!("  {component}\n"));
+        }
     }
     if let Some(path) = &against {
         let old = ContentReport::from_ron(&read(path)?)

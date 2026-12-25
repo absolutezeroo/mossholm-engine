@@ -14,24 +14,26 @@
 //!    chunk loaded on the server (an edit never loads or generates anything);
 //! 4. reach: the closest point of the targeted block is within its body's reach
 //!    (ADR 0055) + [`REACH_SLACK`] of the eyes of the **server's** player;
-//! 5. the cells the edit changes, from the shared resolver (`game_sim::edit_cells`: the aimed
+//! 5. a break of a block that takes time was started long enough before
+//!    ([`EditRejection::NotMined`], ADR 0023; `mining`);
+//! 6. the cells the edit changes, from the shared resolver (`game_sim::edit_cells`: the aimed
 //!    cell, or its neighbour for a placement beside it, then the others of a block of several
 //!    cells, ADR 0056), inside the world and loaded; a
 //!    refusal names the first only from here on, the aimed cell before (review of B3-2b: the world
 //!    beyond the reach is never described), and no other cell;
-//! 6. each changed cell's chunk is already modified (by anyone), or there is room for all the new
+//! 7. each changed cell's chunk is already modified (by anyone), or there is room for all the new
 //!    ones both under `max_modified_chunks` and under the
 //!    `max_modified_chunks_per_client` of those in memory first modified by this
 //!    **player** (`ChunkResidency::modified_by`, step S4c-5c: keyed on the `PlayerId`, so a
 //!    reconnection frees nothing, INV-20; a modified chunk stays in memory until its edits are
 //!    on disk, then unloads and frees its place: `world/unload.rs`);
-//! 7. room in the chunk for what the edit makes it owe: a change later
+//! 8. room in the chunk for what the edit makes it owe: a change later
 //!    ([`EditRejection::ScheduleFull`]), a block that changes with time
 //!    ([`EditRejection::TimedFull`]);
-//! 8. saves on and the chunks' cached messages present ([`EditRejection::NotSaving`],
+//! 9. saves on and the chunks' cached messages present ([`EditRejection::NotSaving`],
 //!    [`EditRejection::NotCached`]);
-//! 9. `try_edit` with every player's box and the per-connection cooldown, between the ticks the
-//!    edits were made at ([`EditLimiter::made_at`]).
+//! 10. `try_edit` with every player's box and the per-connection cooldown, between the ticks the
+//!     edits were made at ([`EditLimiter::made_at`]).
 //!
 //! Line of sight is not checked. A placement beside a block needs that block `SOLID`, but one
 //! into a `REPLACEABLE` cell needs nothing of it (ADR 0035), so within reach a modified client
@@ -54,6 +56,7 @@ mod check;
 mod decisions;
 mod held;
 mod limiter;
+mod mining;
 mod outcome;
 mod requests;
 mod settle;
@@ -61,7 +64,7 @@ mod systems;
 
 pub(crate) use decisions::EditDecisionSink;
 pub use decisions::{EditDecision, ObservedEdit, publish_edit_decisions};
-pub(crate) use held::{HeldEdit, HeldEdits};
+pub(crate) use held::{HeldEdit, HeldEdits, HeldRequest};
 
 use crate::world::{ChunkMessages, EditRecord, changed_chunk_payload, layer_payload};
 
@@ -70,6 +73,7 @@ pub use check::{EditContext, EditRejection, Editor, REACH_SLACK, check_and_apply
 pub use limiter::{
     EDIT_BURST, EDIT_BURST_RANGE, EDIT_REFILL_TICKS, EDIT_REFILL_TICKS_RANGE, EditLimiter,
     EditLimits, INTERACT_BURST, INTERACT_REFILL_TICKS, MAX_EDIT_REQUESTS_PER_FRAME,
+    MINING_TOLERANCE_RANGE, MINING_TOLERANCE_TICKS,
 };
 
 /// Re-encodes the cached message of chunk `pos` from `world`, its revision unchanged
@@ -166,6 +170,11 @@ pub(crate) struct FrameEdits {
     /// An edit was applied but could not be journaled (its chunk has no cached message): the
     /// saves must stop, the database would no longer match the world.
     unjournaled: bool,
+    /// Settling began ([`FrameEdits::begin_settling`]), and it ended: the frame was handed to the
+    /// journal ([`FrameEdits::journal`]). A panic between the two skips the rest of the system, not
+    /// of the frame ([`FrameEdits::is_unjournaled`]).
+    settling: bool,
+    journaled: bool,
     /// The world cannot be saved now (`ChunkSaves::accepts_edits`): every edit is refused
     /// (an edit that is not journaled would be lost, or worse, half saved).
     not_saving: bool,
@@ -252,6 +261,19 @@ impl FrameEdits {
     pub(crate) fn has_changes(&self) -> bool {
         !self.records.is_empty()
     }
+
+    /// Its consequences are being worked out: until [`Self::journal`], the world may hold changes
+    /// the journal does not.
+    pub(crate) fn begin_settling(&mut self) {
+        self.settling = true;
+        self.journaled = false;
+    }
+
+    /// Whether the frame changed the world, or may have, and never reached the journal: the
+    /// system that settles it failed on the way, or did not run.
+    pub(crate) fn is_unjournaled(&self) -> bool {
+        !self.journaled && (self.settling || self.has_changes())
+    }
 }
 
 mod around;
@@ -275,8 +297,9 @@ pub use falls::{
 pub(crate) use flow::FlowContext;
 pub use flow::{
     DEFAULT_FLUID_BORDERS_PER_TICK, DEFAULT_FLUID_UPDATES_PER_CHUNK_PER_TICK,
-    DEFAULT_FLUID_UPDATES_PER_TICK, FlowBudget, FlowRules, FlowUpdates, Layers,
-    MAX_FLUID_BORDERS_PER_TICK, MAX_FLUID_UPDATES_PER_TICK,
+    DEFAULT_FLUID_UPDATES_PER_TICK, DEFAULT_MAX_WAITING_FLUID_BORDERS, FlowBudget, FlowRules,
+    FlowUpdates, Layers, MAX_FLUID_BORDERS_PER_TICK, MAX_FLUID_UPDATES_PER_TICK,
+    MAX_WAITING_FLUID_BORDERS,
 };
 
 pub use pushes::{

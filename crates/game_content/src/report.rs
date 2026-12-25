@@ -31,7 +31,8 @@ use std::collections::BTreeMap;
 use game_voxel::{BlockId, BlockRegistry, BlockType};
 use serde::{Deserialize, Serialize};
 
-use crate::{LoadedPack, LoadedPacks, ParseError, ResolvedAppearances};
+use crate::content_hash::encode_items;
+use crate::{ItemRegistry, LoadedPack, LoadedPacks, ParseError, ResolvedAppearances};
 use size::{shape_table_len, string_len, tag_table_len, varint_len};
 pub(crate) use types::{describe_cells, describe_fluid};
 use types::{keep_longest, type_report};
@@ -44,8 +45,9 @@ use types::{keep_longest, type_report};
 /// type holds fluid, ADR 0047's pair rule; 10: each state's movement surface, ADR 0051;
 /// 12: how each state is climbed and moves bodies, ADR 0051; 13: a surface's sneaking bounce,
 /// cap and sprint; 14: the most faces a cell of each type draws box by box; 15: what each type leaves
-/// in its place, ADR 0033; 16: where the cells of each type's blocks lie, ADR 0056).
-pub const REPORT_FORMAT: u32 = 16;
+/// in its place, ADR 0033; 16: where the cells of each type's blocks lie, ADR 0056; 17: the item
+/// types, ADR 0023; 18: what mining each type takes, ADR 0021).
+pub const REPORT_FORMAT: u32 = 18;
 
 /// Bytes one drawn face takes in the graphics card's memory: four vertices of twelve bytes and six
 /// indices of four (`game_client`'s terrain mesh, checked against this figure when it compiles).
@@ -78,6 +80,9 @@ pub struct ContentReport {
     pub shape_table_bytes: usize,
     /// The block tags shared code reads (ADR 0040), their bytes at the preimage's end.
     pub tag_table_bytes: usize,
+    /// Item types (ADR 0023), and their bytes at the preimage's end.
+    pub items: usize,
+    pub item_table_bytes: usize,
     pub shapes: usize,
     pub footprints: usize,
     pub shape_sets: usize,
@@ -155,6 +160,9 @@ pub struct TypeReport {
     /// What it leaves in its place (`becomes`, ADR 0033), as printed; `None`: nothing.
     #[serde(default)]
     pub leaves: Option<String>,
+    /// What mining it takes (ADR 0021), as printed; `None`: it breaks at once.
+    #[serde(default)]
+    pub mining: Option<String>,
     /// Where the other cells of its blocks lie from the first one, its default state's
     /// (`multi_cell`, ADR 0056), in the order of its `part`s; empty: one cell.
     #[serde(default)]
@@ -294,10 +302,13 @@ impl ContentReport {
             1 + varint_len(registry.len()) + varint_len(defs.len()) + varint_len(rows_listed);
         let shape_table_bytes = shape_table_len(tables);
         let tag_table_bytes = tag_table_len(registry);
+        // No item type: the list's length alone (`add_items`).
+        let item_table_bytes = varint_len(0);
         let preimage_bytes = shared_bytes
             + untyped_bytes
             + shape_table_bytes
             + tag_table_bytes
+            + item_table_bytes
             + blocks.iter().map(|b| b.preimage_bytes).sum::<usize>();
         Self {
             format: REPORT_FORMAT,
@@ -310,6 +321,8 @@ impl ContentReport {
             untyped_bytes,
             shape_table_bytes,
             tag_table_bytes,
+            items: 0,
+            item_table_bytes,
             shapes: tables.shapes().len(),
             footprints: tables.footprints().len(),
             shape_sets: tables.sets().len(),
@@ -322,10 +335,20 @@ impl ContentReport {
         }
     }
 
+    /// Counts the item types the preimage ends with.
+    fn add_items(&mut self, items: &ItemRegistry) {
+        let mut encoded = Vec::new();
+        encode_items(items, &mut encoded);
+        self.preimage_bytes = self.preimage_bytes - self.item_table_bytes + encoded.len();
+        self.item_table_bytes = encoded.len();
+        self.items = items.len();
+    }
+
     /// The report of a set of packs loaded together ([`new`](Self::new)) with its provenance:
     /// the packs and their versions in load order, each type's file.
     pub fn of_packs(packs: &LoadedPacks, appearances: Option<&ResolvedAppearances>) -> Self {
         let mut report = Self::new(&packs.registry, appearances);
+        report.add_items(&packs.items);
         report.packs = packs
             .manifests
             .iter()

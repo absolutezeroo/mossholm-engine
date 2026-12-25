@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bevy::prelude::{Deref, Resource};
+use game_content::ItemRegistry;
 use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage};
 
 /// The block registry as a simulation resource: every block property the simulation reads
@@ -13,6 +14,10 @@ use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage}
 /// packs (server) or received from the server (client) before the first tick.
 #[derive(Resource, Deref, Clone, PartialEq, Eq, Debug)]
 pub struct Blocks(pub BlockRegistry);
+
+/// The item types (ADR 0023), from the same source as [`Blocks`] and inserted with it.
+#[derive(Resource, Deref, Clone, PartialEq, Eq, Default, Debug)]
+pub struct Items(pub ItemRegistry);
 
 /// Loaded chunks. A missing chunk is *unknown*, never air: the controller freezes entities there.
 ///

@@ -1,3 +1,6 @@
 // Block `mossholm_survival:glass`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
 // `color` is only the map colour; the in-game look is in assets/blocks/glass.ron.
-(color: (200, 225, 230), opaque: false, render: cutout)
+(
+    color: (200, 225, 230), opaque: false, render: cutout,
+    mining: (ticks: 9),
+)

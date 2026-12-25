@@ -89,7 +89,7 @@ semver = { version = "1.0.28", features = ["serde"] }
 # binary-greedy-meshing: 0.6.4 (MIT) accepts 32^3 chunks since 0.5.0 (the README's "62^3" is
 # stale), but merges on a u16 voxel value only: at most a bench baseline for our own mesher
 # (`game_voxel::mesh_greedy`, ADR 0005, note of 2026-12-09). Not declared.
-# Character and object outlines (skill `toon-rendering`, game_client AGENTS.md).
+# Character and object outlines (not in use: ADR 0044).
 # bevy_mod_outline = "0.14"
 # The client's rebindable actions (ADR 0049). 0.27.2 (MIT OR Apache-2.0), for Bevy 0.20.
 bevy_enhanced_input = "0.27.2"

@@ -6,6 +6,7 @@
 // signal beside either cell (ADR 0058), a button or a plate. It never closes on anyone.
 // `color` is only the map colour; the in-game look is in assets/blocks/oak_door.ron.
 (
+    mining: (ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150),
     color: (162, 130, 78),
     opaque: false,
     render: cutout,

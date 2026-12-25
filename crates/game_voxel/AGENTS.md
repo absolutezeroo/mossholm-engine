@@ -42,8 +42,8 @@ Tests: `cargo nextest run -p game_voxel`. Benches (divan, `benches/`): `cargo be
 
 - Index order in a chunk `x + z * 32 + y * 32 * 32`, as `u16`: never change it without an ADR
   (disk and network format).
-- Any change to the encoded bytes increments `CHUNK_FORMAT_VERSION` (distinct from
-  `PROTOCOL_VERSION`) and updates the golden snapshots (human review).
+- Any change to the encoded bytes increments `CHUNK_FORMAT_VERSION`, and `PROTOCOL_VERSION` too
+  (the same bytes go over the network, INV-06), and updates the golden snapshots (human review).
 - `decode` (chunks and far-view tiles) receives untrusted bytes: no panic, no indexing on the
   bytes, a typed error. Decompression caps the size (`MAX_ENCODED_CHUNK_LEN`,
   `MAX_ENCODED_TILE_LEN`) before allocating.
@@ -101,6 +101,6 @@ Tests: `cargo nextest run -p game_voxel`. Benches (divan, `benches/`): `cargo be
 | Mixed cells, content removal, support scans, face connectivity | `src/cell.rs`, `src/chunk/removal.rs`, `supports.rs`, `connectivity.rs` | Cells of two parts and chunk scans |
 | Flags, shapes, corners, connected and branching blocks | `src/registry.rs`, `src/registry/`, `src/shape.rs` | Block registry and shapes |
 | Appearances, connected textures, naive and greedy meshers, unit faces | `src/appearance.rs`, `src/tiles.rs`, `src/mesher.rs`, `src/mesher/` | Appearance and meshing |
-| Fluids, surfaces and motion of a body (their `//!`) | `src/fluid.rs`, `src/surface.rs`, `src/motion.rs` | - |
+| Fluids, surfaces and motion of a body, mining and tools (their `//!`) | `src/fluid.rs`, `src/surface.rs`, `src/motion.rs`, `src/mining.rs` | - |
 | Light regions, per-chunk engine, sky | `src/light.rs`, `src/light/` | Light |
 | Far-view tiles and their mesh | `src/far.rs`, `src/mesher/surface.rs` | Far view |

@@ -3,7 +3,7 @@
 use bevy::ecs::system::RunSystemOnce;
 use game_persistence::{IdentityProvider, PlayerSession, StoredGrants};
 use game_sim::BodyMotion;
-use game_voxel::{BlockPos, SubBlockPos};
+use game_voxel::{BlockId, BlockPos, Cell, ChunkStorage, SubBlockPos};
 use lightyear::prelude::Lifetime;
 
 use super::*;
@@ -72,4 +72,32 @@ fn blocks_feel_those_who_may_interact() {
         (felt.collect::<Vec<_>>(), standings.bodies())
     });
     assert_eq!(boxes.unwrap(), (vec![at], vec![at; 4]));
+}
+
+/// A frame is lost when the world changed and the journal was not told: settling failed on the way
+/// (a caught panic), or did not run at all.
+#[test]
+fn a_frame_that_did_not_reach_the_journal_is_known() {
+    let mut saves = ChunkSaves::default();
+    let mut calm = FrameEdits::default();
+    assert!(!calm.is_unjournaled(), "nothing happened");
+    calm.begin_settling();
+    assert!(calm.is_unjournaled(), "stopped on the way");
+    calm.journal(&mut saves, 16, Tick(1));
+    assert!(!calm.is_unjournaled());
+    assert!(saves.accepts_edits());
+    calm.begin_settling();
+    assert!(
+        calm.is_unjournaled(),
+        "settled again, and stopped on the way"
+    );
+
+    let pos = BlockPos::new(1, 2, 3);
+    let mut messages = ChunkMessages::default();
+    let message = crate::chunk_data(pos.chunk(), &ChunkStorage::default()).unwrap();
+    messages.0.insert(pos.chunk(), message);
+    let mut changed = FrameEdits::default();
+    changed.record(&mut messages, pos, Cell::default(), BlockId::AIR);
+    assert!(changed.has_changes());
+    assert!(changed.is_unjournaled(), "never settled");
 }

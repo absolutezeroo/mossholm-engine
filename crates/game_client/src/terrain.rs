@@ -9,6 +9,7 @@ pub mod far;
 #[cfg(test)]
 mod fluid_gpu_tests;
 pub mod light;
+pub mod look_files;
 pub mod material;
 pub mod meshing;
 pub mod moving;

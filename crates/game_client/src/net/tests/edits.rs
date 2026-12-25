@@ -5,6 +5,7 @@
 
 mod game;
 mod light;
+mod mining;
 mod moves;
 mod presses;
 mod shapes;

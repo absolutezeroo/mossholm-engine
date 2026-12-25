@@ -2,6 +2,7 @@
 //! registry; a world's own ids from its persisted name table (`ids.rs`, ADR 0009).
 
 mod components;
+mod idle;
 mod ids;
 mod packs;
 mod properties;
@@ -30,12 +31,13 @@ pub use components::{
     SpreadRule, Spreads, Sticks, SupportSide, Timed, TimedEnd, TimedRule, TimedSpan, TimedSpeed,
     TypeResponses, scope,
 };
+pub use idle::{IdleComponent, idle_components};
 pub use ids::{
     BlockTableError, HowResolved, Resolution, UNKNOWN_BLOCK_COLOR, WorldBlocks, assign_block_ids,
 };
 pub use packs::{
     LoadedPacks, PackSource, block_tags, choose_game, game_pack_of, load_order, load_packs,
-    pack_set, parse_manifests,
+    pack_set, packs_left_out, parse_manifests,
 };
 pub use properties::PropertyKind;
 pub use shapes::{LocalFace, ShapeSpec, SupportSpec};
@@ -53,6 +55,16 @@ pub enum Render {
     #[default]
     Opaque,
     Cutout,
+}
+
+/// Whether a block's file makes an item of it (ADR 0023): one that is placeable does, unless it
+/// says `item: none`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BlockItem {
+    #[default]
+    Made,
+    None,
 }
 
 /// One block, the contents of `blocks/<name>.ron` (ADR 0011, amendment of 2026-12-08):
@@ -78,6 +90,10 @@ pub struct BlockEntry {
     pub opaque: bool,
     pub breakable: bool,
     pub placeable: bool,
+    /// Whether it makes a block item (ADR 0023).
+    pub item: BlockItem,
+    /// What mining it takes (ADR 0021 and 0023); `None`: it breaks at once.
+    pub mining: Option<game_voxel::Mining>,
     /// The render bucket (ADR 0022 stage D): `BlockFlags::CUTOUT` on every state when cutout.
     pub render: Render,
     /// Map colour, sRGB 0-255: one colour per block for maps (the `worldmap` example, a
@@ -198,6 +214,11 @@ fn parse_block_files<S: AsRef<str>>(
                 continue;
             }
         };
+        let mining = shell.mining.map(game_voxel::Mining::from);
+        if mining.as_ref().is_some_and(|mining| !mining.is_valid()) {
+            errors.push(ContentError::InvalidMining { file });
+            continue;
+        }
         match components::components_of(&file, src, &shell.components, shell.permutations) {
             Ok((components, permutations)) => blocks.push(BlockEntry {
                 name: format!("{}:{stem}", pack.id),
@@ -206,6 +227,8 @@ fn parse_block_files<S: AsRef<str>>(
                 opaque: shell.opaque,
                 breakable: shell.breakable,
                 placeable: shell.placeable,
+                item: shell.item,
+                mining,
                 render: shell.render,
                 color: shell.color,
                 properties: shell.properties,
@@ -334,6 +357,10 @@ fn build_registry(
         .zip(&types)
         .flat_map(|((_, block), def)| block.state_defs(def))
         .collect();
+    let entries = sorted.iter().map(|(_, block)| *block);
+    if let Some(error) = validate::too_many_named(entries, types.len(), defs.len()) {
+        return Err(LoadError::Invalid(vec![error]));
+    }
     // ADR 0040: the tags a type's `on` names (`#ns:tag`), which shared code reads, go into the
     // registry (and so its snapshot); the others stay with the loader.
     let named: BTreeSet<&str> = types

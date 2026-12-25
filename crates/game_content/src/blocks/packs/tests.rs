@@ -25,6 +25,7 @@ fn source<'a>(
         manifest,
         block_files,
         tag_files: &[],
+        item_files: &[],
     }
 }
 
@@ -46,7 +47,12 @@ fn the_engine_pack_holds_only_air_and_the_game_comes_beside_it() {
     let alone = crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, ENGINE_BLOCK_FILES).unwrap();
     let engine = load_packs(&[source(ENGINE_DIR, ENGINE_MANIFEST, ENGINE_BLOCK_FILES)]).unwrap();
     assert_eq!(engine.registry, alone);
-    assert_eq!(content_hash(&engine.registry), content_hash(&alone));
+    // Air makes no item.
+    assert!(engine.items.is_empty());
+    assert_eq!(
+        content_hash(&engine.registry, &engine.items),
+        content_hash(&alone, &Default::default())
+    );
     let names: Vec<&str> = engine.registry.iter().map(|(_, name, _, _)| name).collect();
     assert_eq!(names, [AIR_NAME]);
 
@@ -91,6 +97,35 @@ fn a_game_pack_loads_after_the_engine_its_blocks_sorted_after_air() {
         Some("survival/blocks/dirt.ron")
     );
     assert!(loaded.manifest("survival").is_some());
+}
+
+/// A small pack of plants may name more blocks in its `on` lists than it has: the bound is the
+/// snapshot's, one per block state of the whole set. Failed before: refused at the pack's own
+/// count of blocks.
+#[test]
+fn a_small_pack_of_plants_names_its_grounds() {
+    let plant = r#"(solid: false, color: (1, 1, 1), components: [requires_support(side: below, on: ["plants:clay", "plants:soil"])])"#;
+    let plants = game("plants", ON_ENGINE);
+    let files: &[(&str, &str)] = &[
+        ("clay.ron", ROCK),
+        ("soil.ron", ROCK),
+        ("fern.ron", plant),
+        ("reed.ron", plant),
+        ("rose.ron", plant),
+    ];
+    // 6 names for 5 blocks: with the engine's air, 6 states.
+    let loaded = load_packs(&[
+        source("content/mossholm", ENGINE, ENGINE_FILES),
+        source("content/plants", &plants, files),
+    ])
+    .unwrap();
+    crate::build_snapshot(&loaded.registry, &loaded.items).unwrap();
+    let id = |name: &str| loaded.registry.id_of(name).unwrap();
+    assert!(
+        loaded
+            .registry
+            .stands_on(id("plants:rose"), id("plants:soil"))
+    );
 }
 
 #[test]
@@ -428,6 +463,13 @@ fn a_world_loads_its_game_and_what_the_game_needs() {
     ];
     let set: Vec<String> = pack_set(&manifests, "survival").into_iter().collect();
     assert_eq!(set, ["mossholm", "soil", "survival", "trees"]);
+    // The others, each with why: the server names them at its start.
+    let left = packs_left_out(&manifests, "survival");
+    let ids: Vec<&str> = left.iter().map(|(id, _)| id.as_str()).collect();
+    assert_eq!(ids, ["creative", "paint"]);
+    assert!(left[0].1.contains("another game"), "{left:?}");
+    assert!(left[1].1.contains("depends on it"), "{left:?}");
+    assert!(packs_left_out(&manifests[..1], "mossholm").is_empty());
     assert_eq!(
         choose_game(&manifests, Some("creative")).map(|m| m.id.as_str()),
         Ok("creative")

@@ -37,6 +37,7 @@ actions! {
     "appearance" = ClientIntent::SetAppearance(_),
     "far view" = ClientIntent::SetFarView { .. },
     "tile ack" = ClientIntent::TileAck { .. },
+    "mine" = ClientIntent::Mine { .. },
 }
 
 /// Actions that no behaviour sends, and why that is right for now.
@@ -54,6 +55,10 @@ const EXCUSED: &[(&str, &str)] = &[
         "needs a cell of two halves: a bot holds no world",
     ),
     ("interact", "names the state it sees: a bot holds no world"),
+    (
+        "mine",
+        "needs the block's time: a bot holds no world, the load test's server asks for none",
+    ),
 ];
 
 /// What the bots send in a few minutes, whatever the server answers.

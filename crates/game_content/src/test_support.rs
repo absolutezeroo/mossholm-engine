@@ -344,6 +344,16 @@ pub const GAME_TAG_FILES: &[(&str, &str)] = embed!("mossholm_survival", "block_t
     "wood.ron",
 );
 
+/// `content/mossholm_survival/items/` (ADR 0023), sorted; kept equal to the folder.
+pub const GAME_ITEM_FILES: &[(&str, &str)] = embed!("mossholm_survival", "items":
+    "wooden_axe.ron",
+    "wooden_hammer.ron",
+    "wooden_hoe.ron",
+    "wooden_pickaxe.ron",
+    "wooden_shovel.ron",
+    "wooden_sword.ron",
+);
+
 /// `content/mossholm_survival/families/` (block families, audit D05), sorted; kept equal to
 /// the folder.
 pub const GAME_FAMILY_FILES: &[(&str, &str)] = embed!("mossholm_survival", "families":
@@ -631,12 +641,14 @@ pub fn shipped() -> crate::LoadedPacks {
             manifest: ENGINE_MANIFEST,
             block_files: ENGINE_BLOCK_FILES,
             tag_files: &[],
+            item_files: &[],
         },
         crate::PackSource {
             dir: GAME_DIR,
             manifest: GAME_MANIFEST,
             block_files: GAME_BLOCK_FILES,
             tag_files: GAME_TAG_FILES,
+            item_files: GAME_ITEM_FILES,
         },
     ])
     .expect("the shipped packs load")
@@ -671,14 +683,35 @@ pub fn shipped_with<S: AsRef<str>>(
             manifest: ENGINE_MANIFEST,
             block_files: &engine,
             tag_files: &[],
+            item_files: &[],
         },
         crate::PackSource {
             dir: GAME_DIR,
             manifest: GAME_MANIFEST,
             block_files: &game,
             tag_files: GAME_TAG_FILES,
+            item_files: GAME_ITEM_FILES,
         },
     ])
+}
+
+/// `game_block_files` with every `mining` line left out, so that no block takes time to mine:
+/// for the tests of other rules, whose breaks come at once. A shipped file writes `mining` on a
+/// line of its own.
+#[must_use]
+pub fn without_mining<S: AsRef<str>>(game_block_files: &[(S, S)]) -> Vec<(String, String)> {
+    game_block_files
+        .iter()
+        .map(|(name, src)| {
+            let kept = src
+                .as_ref()
+                .lines()
+                .filter(|line| !line.trim_start().starts_with("mining:"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            (name.as_ref().to_owned(), kept)
+        })
+        .collect()
 }
 
 /// The game pack's looks, as [`crate::PackLooks`] for [`crate::load_appearances`].
@@ -778,6 +811,14 @@ mod tests {
         assert_eq!(
             owned(GAME_TAG_FILES),
             on_disk("mossholm_survival/block_tags", true)
+        );
+    }
+
+    #[test]
+    fn embeds_every_shipped_item_file() {
+        assert_eq!(
+            owned(GAME_ITEM_FILES),
+            on_disk("mossholm_survival/items", true)
         );
     }
 

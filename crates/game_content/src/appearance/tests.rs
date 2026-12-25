@@ -524,6 +524,89 @@ fn a_server_registry_resolves_tolerantly() {
     assert_eq!(resolved.blocks.get(BlockId::AIR), BlockAppearance::MISSING);
 }
 
+/// Audit 2, COMPOSANTS-04: a look that asks for what its block has not is a mistake whoever's the
+/// registry is, named with its file and line, though the look resolves; what another server may
+/// lack (decision D11) is one for the packs' own blocks only.
+#[test]
+fn a_look_that_does_not_fit_its_block_is_told() {
+    let blocks = [
+        ("air.ron", "(solid: false, color: (0, 0, 0))"),
+        (
+            "gate.ron",
+            r#"(color: (1, 2, 3), properties: { "open": bool, "tone": enum(["low", "high"]) })"#,
+        ),
+        ("bare.ron", "(color: (1, 2, 3))"),
+    ];
+    let registry = crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &blocks).unwrap();
+    let files = [
+        (
+            "gate.ron",
+            r#"(
+    textures: all("stone"),
+    translucent: true,
+    connect: (with: blocks(["mossholm:other"])),
+    states: [
+        (when: { "opened": true }, textures: all("dirt")),
+        (when: { "tone": "loud" }, textures: all("dirt")),
+        (when: { "open": true }, textures: all("dirt")),
+    ],
+)"#,
+        ),
+        ("stray.ron", r#"(textures: all("stone"))"#),
+    ];
+    let looks = [PackLooks {
+        dir: ENGINE_DIR,
+        id: ENGINE_PACK_ID,
+        appearance_files: &files,
+        texture_files: TEXTURES,
+        texture_meta_files: &[],
+        tags: &BTreeMap::new(),
+    }];
+    // What a client does with them: no error, no word.
+    parse_appearances(&looks).unwrap().resolve(&registry);
+    let told = |of| -> Vec<String> {
+        let mistakes = appearance_mistakes(&looks, &registry, of);
+        mistakes.iter().map(ToString::to_string).collect()
+    };
+    let gate = format!("{ENGINE_DIR}/assets/blocks/gate.ron");
+    let fits = "expected a property of the block and values it has";
+    let translucent = format!(
+        "{gate}:3: translucent: expected `translucent` only on a block with `opaque: false` and \
+         without `render: cutout`; a fluid says it in its `fluid`"
+    );
+    let opened = format!("{gate}:6: states[0].when: {fits}");
+    let tone = format!("{gate}:7: states[1].when: {fits}");
+    assert_eq!(
+        told(RegistryOf::AServer),
+        [translucent.clone(), opened.clone(), tone.clone()]
+    );
+    assert_eq!(
+        told(RegistryOf::ThesePacks),
+        [
+            translucent,
+            opened,
+            tone,
+            format!("{gate}:4: connect.with: no loaded pack defines block `mossholm:other`"),
+            format!(
+                "{ENGINE_DIR}/assets/blocks/stray.ron: no loaded pack defines block \
+                 `mossholm:stray`"
+            ),
+            format!("{ENGINE_DIR}/assets/blocks: missing entry for `mossholm:bare`"),
+        ]
+    );
+    // The strict load refuses the same ones.
+    match load_appearances(&looks, &registry) {
+        Err(LoadError::Invalid(errors)) => assert_eq!(
+            errors,
+            appearance_mistakes(&looks, &registry, RegistryOf::ThesePacks)
+        ),
+        other => panic!("expected content errors, got {other:?}"),
+    }
+    // The shipped looks fit the shipped blocks.
+    let shipped = appearance_mistakes(&[game_looks()], &shipped_registry(), RegistryOf::ThesePacks);
+    assert!(shipped.is_empty(), "{shipped:?}");
+}
+
 /// The pack's own rules still hold without a registry: an unknown texture is an error.
 #[test]
 fn appearance_files_are_checked_without_a_registry() {
@@ -555,12 +638,14 @@ fn two_packs_textures_of_one_name_are_two_layers() {
             manifest: engine,
             block_files: &engine_blocks,
             tag_files: &[],
+            item_files: &[],
         },
         crate::PackSource {
             dir: "content/stone_age",
             manifest: game,
             block_files: &game_blocks,
             tag_files: &[],
+            item_files: &[],
         },
     ])
     .unwrap()
