@@ -103,19 +103,26 @@ fn a_break_waits_for_the_blocks_time_with_what_is_held() {
 }
 
 /// What wears is the tool that does a break's work (ADR 0023): the one held at the start of
-/// that cell's mining; a hand is no tool.
+/// that cell's mining, on the block that goes if it takes time; a hand is no tool.
 #[test]
 fn a_mined_cell_names_the_tool_at_work() {
-    let f = slow_stone();
+    let mut f = slow_stone();
     let mut limiter = limiter();
     let at = BlockPos::new(3, 0, 0);
-    let cell = f.world.cell(at).unwrap();
+    let dirt = f.registry.id_of("mossholm_survival:dirt").unwrap();
+    let mixed = Cell {
+        first: f.stone,
+        second: dirt,
+    };
+    f.world.set_cell(at, mixed);
     f.start(&mut limiter, 3, Some(pickaxe()));
-    let tool = |limiter: &EditLimiter, pos| limiter.tool_at_work(&f.registry, pos, cell);
-    assert_eq!(tool(&limiter, at), Some(ItemTypeId(0)));
-    assert_eq!(tool(&limiter, BlockPos::new(4, 0, 0)), None);
+    let tool =
+        |limiter: &EditLimiter, pos, block| limiter.tool_at_work(&f.registry, pos, mixed, block);
+    assert_eq!(tool(&limiter, at, f.stone), Some(ItemTypeId(0)));
+    assert_eq!(tool(&limiter, at, dirt), None, "it takes no time");
+    assert_eq!(tool(&limiter, BlockPos::new(4, 0, 0), f.stone), None);
     f.start(&mut limiter, 3, None);
-    assert_eq!(tool(&limiter, at), None);
+    assert_eq!(tool(&limiter, at, f.stone), None);
 }
 
 /// Its body says how far it reaches (ADR 0055), when it starts as when it breaks: failed before,

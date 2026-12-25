@@ -172,6 +172,15 @@ fn nothing_is_given_while_the_world_saves_nothing() {
 }
 
 #[test]
+fn nothing_wears_while_the_world_saves_nothing() {
+    let (mut app, player) = app(3);
+    assert_eq!(give(&mut app, player, AXE, 1), Ok(1));
+    app.world_mut().resource_mut::<ChunkSaves>().halt("a test");
+    wear(&mut app, player, AXE, 0);
+    assert_eq!(worn(&app, player), [(0, 0)]);
+}
+
+#[test]
 fn a_run_out_of_ids_is_not_told_as_a_full_inventory() {
     let (mut app, player) = app(3);
     app.insert_resource(ItemIds::of(1..2));

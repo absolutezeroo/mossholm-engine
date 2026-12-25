@@ -16,6 +16,7 @@ use game_voxel::Aabb;
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 
+use super::check::broken;
 use super::{
     BlockUpdates, CollapseRules, EditContext, EditDecisionSink, EditLimiter, Editor, FlowContext,
     FrameEdits, HeldEdit, HeldEdits, HeldRequest, Requester, edit_rights,
@@ -185,11 +186,6 @@ pub(crate) fn apply_edit_requests(
             };
             let bodies = bodies.get_or_insert_with(|| editors.bodies());
             let breaks = matches!(edit, Edit::Break { .. } | Edit::BreakPart { .. });
-            // Before the break: granted, it ends the mining that says what worked.
-            let at_work = world
-                .cell(edit.targeted())
-                .filter(|_| breaks)
-                .and_then(|cell| limiter.tool_at_work(&blocks, edit.targeted(), cell));
             let mut ctx = EditContext {
                 world: &mut world,
                 registry: &blocks,
@@ -203,6 +199,10 @@ pub(crate) fn apply_edit_requests(
                 )),
                 timed: Some(&updates.timed),
             };
+            // Before the break: granted, it ends the mining that says what worked.
+            let at_work = broken(&ctx, edit).and_then(|(cell, block)| {
+                limiter.tool_at_work(&blocks, edit.targeted(), cell, block)
+            });
             let from = Requester {
                 link,
                 host,

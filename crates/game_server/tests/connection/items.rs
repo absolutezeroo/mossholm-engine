@@ -163,8 +163,10 @@ fn a_player_keeps_what_it_was_given_across_restarts() {
 fn worn(net: &mut Net) -> Vec<u16> {
     let world = net.server.world_mut();
     let mut inventories = world.query::<&Inventory>();
-    let inventory = inventories.single(world).expect("one player");
-    inventory.iter().map(|(_, stack)| stack.wear).collect()
+    inventories
+        .iter(world)
+        .flat_map(|inventory| inventory.iter().map(|(_, stack)| stack.wear))
+        .collect()
 }
 
 /// The wear the client was last told of the stack in `slot`.

@@ -83,24 +83,22 @@ impl EditLimiter {
         })
     }
 
-    /// The tool whose work a break of the cell `pos`, holding `cell`, would be: held at the
-    /// start of its mining, on a block that takes time. Read before the break is applied, which
-    /// ends that mining.
+    /// The tool whose work a break of `block` (what goes of the cell `pos`, which holds `cell`)
+    /// would be: held at the start of its mining, on a block that takes time. Read before the
+    /// break is applied, which ends that mining.
     pub(super) fn tool_at_work(
         &self,
         registry: &BlockRegistry,
         pos: BlockPos,
         cell: Cell,
+        block: BlockId,
     ) -> Option<ItemTypeId> {
         let start = self
             .mining
             .as_ref()
             .filter(|start| start.pos == pos && start.cell == cell)?;
         let &(kind, _) = start.held.as_ref()?;
-        let timed = [cell.first, cell.second]
-            .into_iter()
-            .any(|block| mining_outcome(registry.mining(block), start.tool()).ticks > 0);
-        timed.then_some(kind)
+        (mining_outcome(registry.mining(block), start.tool()).ticks > 0).then_some(kind)
     }
 
     /// Whether `block` (what goes of the cell `pos`, which holds `cell`) may be broken at
