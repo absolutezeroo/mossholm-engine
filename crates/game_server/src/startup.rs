@@ -665,14 +665,14 @@ mod tests {
         // Its blocks and its block tags (ADR 0040: the walls' and fences' groups).
         for folder in ["blocks", "block_tags"] {
             std::fs::create_dir_all(game_dir.join(folder)).unwrap();
-            for entry in std::fs::read_dir(shipped_game_dir.join(folder)).unwrap() {
+            for entry in std::fs::read_dir(shipped_game.join(folder)).unwrap() {
                 let entry = entry.unwrap();
                 let text = std::fs::read_to_string(entry.path()).unwrap();
                 std::fs::write(game_dir.join(folder).join(entry.file_name()), renamed(text))
                     .unwrap();
             }
         }
-        let worldgen = std::fs::read_to_string(shipped_game_dir.join("worldgen.ron")).unwrap();
+        let worldgen = std::fs::read_to_string(shipped_game.join("worldgen.ron")).unwrap();
         std::fs::write(game_dir.join("worldgen.ron"), renamed(worldgen)).unwrap();
 
         let (registry, worldgen) = load_content(content, &PackChoice::default()).unwrap();
