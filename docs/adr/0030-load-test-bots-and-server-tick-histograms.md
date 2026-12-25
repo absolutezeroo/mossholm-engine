@@ -84,6 +84,7 @@ The verdict looked at time and delivery only (second audit, PERFORMANCE-02 and 0
 
 - the tick to `perf/budgets.json`, as before, but read there instead of written twice;
 - the memory to `server-memory-per-chunk` of the same file: what the server holds in RAM beyond its first row, per loaded chunk, judged once 20,000 chunks are loaded. It is a budget of the test, not a limit in the server: the loaded chunks already follow the players;
+- the simulation to `server-simulation-per-player`: its mean per player, from 50 players on, which the bench of the movement alone puts 4 to 10 times too low;
 - with `--record`, the tick, the sending, the missing chunks, the memory and the bytes per player to the plan's own last runs: with three or more, a rise of more than a quarter fails, unless those runs vary as much. The run is recorded either way, so a cost that is meant becomes the usual one.
 
 The bytes per player (`packet_bytes_per_link`) are every channel's, not the chunks' alone. They have no fixed budget until runs are recorded.

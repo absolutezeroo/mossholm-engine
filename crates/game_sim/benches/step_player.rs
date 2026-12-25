@@ -1,7 +1,8 @@
 //! `cargo bench -p game_sim --bench step_player`: what a server's tick spends on moving its
 //! players (audit A59). One iteration steps [`PLAYERS`] players once, one after the other as the
 //! movement system does, each at another moment of the leg: the median over [`PLAYERS`] is the
-//! cost of one.
+//! cost of one's movement, caches warm. What a player costs a server's whole simulation is measured by
+//! `cargo xtask load-test` (`server-simulation-per-player` in `perf/budgets.json`).
 
 #[path = "../tests/support/course.rs"]
 mod course;

@@ -25,6 +25,10 @@ pub const VIEW_MISSING_P99_BUDGET: u64 = 600;
 /// than the chunks, and the memory per chunk says nothing.
 pub const MIN_CHUNKS_FOR_MEMORY: u64 = 20_000;
 
+/// With fewer players, what the simulation costs without any of them is too large a share of it to
+/// say what one costs.
+pub const MIN_PLAYERS_FOR_COST: u64 = 50;
+
 /// One merged phase: `(value µs, count)` pairs.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct Distribution(Vec<(u64, u64)>);
@@ -47,6 +51,15 @@ impl Distribution {
 
     pub fn samples(&self) -> u64 {
         self.0.iter().map(|&(_, count)| count).sum()
+    }
+
+    /// `None` when empty.
+    pub fn mean(&self) -> Option<f64> {
+        let samples = self.samples();
+        let sum: f64 = (self.0.iter())
+            .map(|&(value, count)| value as f64 * count as f64)
+            .sum();
+        (samples > 0).then(|| sum / samples as f64)
     }
 
     /// The smallest value at least `quantile` of the samples reach (nearest rank); 0 when
@@ -93,7 +106,10 @@ fn number(row: &Json, key: &str) -> u64 {
 pub struct ServerPlateau {
     /// Interval rows in the plateau.
     pub rows: u64,
+    /// The players of the plateau: every bot.
+    pub players: u64,
     pub total: Distribution,
+    pub simulation: Distribution,
     pub lateness: Distribution,
     pub replication: Distribution,
     pub update: Distribution,
@@ -158,7 +174,10 @@ fn middle(mut values: Vec<u64>) -> Option<u64> {
 
 /// Reads `text`, the server's `metrics_file`: its plateau with `bots` clients.
 pub fn server_plateau(text: &str, bots: u64, warmup_rows: usize) -> Result<ServerPlateau> {
-    let mut plateau = ServerPlateau::default();
+    let mut plateau = ServerPlateau {
+        players: bots,
+        ..ServerPlateau::default()
+    };
     let mut first_full_sends = None;
     let (mut missing_p50, mut missing_p99) = (Vec::new(), Vec::new());
     let (mut packets_p50, mut packets_p99) = (Vec::new(), Vec::new());
@@ -172,6 +191,7 @@ pub fn server_plateau(text: &str, bots: u64, warmup_rows: usize) -> Result<Serve
         let phases = row.get("phases").ok_or("an interval row without phases")?;
         for (name, target) in [
             ("total", &mut plateau.total),
+            ("simulation", &mut plateau.simulation),
             ("lateness", &mut plateau.lateness),
             ("replication", &mut plateau.replication),
             ("update", &mut plateau.update),
@@ -286,13 +306,20 @@ pub fn least_rows(seconds: u32, warmup_seconds: u32) -> u64 {
 
 impl ServerPlateau {
     /// The numbers `perf/budgets.json` holds a load test to, by their names there.
-    pub fn judged(&self) -> [(&'static str, Option<f64>); 2] {
+    pub fn judged(&self) -> [(&'static str, Option<f64>); 3] {
         let tick = self.total.quantile(0.99) as f64 / 1_000.0;
+        let simulation = (self.players >= MIN_PLAYERS_FOR_COST)
+            .then(|| self.simulation.mean())
+            .flatten();
         [
             ("tick_p99_ms", Some(tick)),
             (
                 "memory_per_chunk_bytes",
                 self.memory_per_chunk.map(|bytes| bytes as f64),
+            ),
+            (
+                "simulation_us_per_player",
+                simulation.map(|mean| mean / self.players as f64),
             ),
         ]
     }

@@ -12,7 +12,14 @@ use crate::json::Json;
 /// source must name one.
 pub const TOOL_METRICS: &[(&str, &[&str])] = &[
     ("fly-bench", &["frame_p99_ms", "mesh_slab_bytes"]),
-    ("load-test", &["tick_p99_ms", "memory_per_chunk_bytes"]),
+    (
+        "load-test",
+        &[
+            "tick_p99_ms",
+            "memory_per_chunk_bytes",
+            "simulation_us_per_player",
+        ],
+    ),
 ];
 
 /// Units a budget may be expressed in.

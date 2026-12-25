@@ -118,7 +118,7 @@ fn interval(clients: u64, total: &str, full_sends: u64) -> String {
          \"slow_ticks\":0,\"chunk_bytes_per_link\":{{\"links\":{clients},\"p50\":100,\"p99\":900,\"max\":1000}},\
          \"view_missing_per_link\":{{\"links\":{clients},\"p50\":100,\"p99\":300,\"max\":400}},\
          \"memory\":{{\"working_set_bytes\":1048576,\"private_bytes\":2097152}},\
-         \"phases\":{{\"total\":{t},\"lateness\":{z},\"replication\":{z},\"update\":{z},\"send\":{z}}}}}",
+         \"phases\":{{\"total\":{t},\"simulation\":{z},\"lateness\":{z},\"replication\":{z},\"update\":{z},\"send\":{z}}}}}",
         t = phase(total),
         z = phase("[[1,30]]"),
     )
@@ -192,7 +192,7 @@ fn the_verdict_lists_every_failed_check() {
     let budgets = Budgets::load(&crate::workspace_root().join(crate::perf::BUDGETS_FILE)).unwrap();
     let over = |plateau: &analysis::ServerPlateau| {
         let judged = budgets.judge_metrics("load-test", &plateau.judged());
-        assert_eq!(judged.len(), 2, "both have their budget: {judged:?}");
+        assert_eq!(judged.len(), 3, "each has their budget: {judged:?}");
         judged.iter().filter(|judged| judged.failed).count()
     };
     assert_eq!((over(&fast), over(&slow)), (0, 1));
@@ -367,6 +367,26 @@ fn the_plateau_says_the_memory_per_chunk_and_the_bytes_per_link() {
         read(&[interval(10, "[[3000,30]]", 0)]).packet_bytes_p50,
         None
     );
+}
+
+/// What a player costs in the simulation as it runs, which the bench of the movement alone does
+/// not say (audit 2, PERFORMANCE-10).
+#[test]
+fn the_simulation_is_judged_per_player_once_there_are_enough() {
+    let cost = |bots: u64| {
+        let row = interval(bots, "[[3000,30]]", 0).replace(
+            "\"simulation\":{\"samples\":1,\"values\":[[1,30]]}",
+            "\"simulation\":{\"samples\":30,\"values\":[[400,20],[700,10]]}",
+        );
+        let plateau = analysis::server_plateau(&row, bots, 0).unwrap();
+        let judged = plateau.judged();
+        let found = judged
+            .iter()
+            .find(|(name, _)| *name == "simulation_us_per_player");
+        found.expect("measured").1
+    };
+    assert_eq!(cost(100), Some(5.0), "500 µs on average");
+    assert_eq!(cost(49), None);
 }
 
 fn scenario(key: &str) -> Scenario {
