@@ -159,10 +159,15 @@ impl Swing {
         }
     }
 
+    /// How much the arm is the swing's, from 0 to 1: eased, so that it leaves and joins the walk
+    /// without a jolt.
+    pub fn weight(&self) -> f32 {
+        self.shown * self.shown * (3.0 - 2.0 * self.shown)
+    }
+
     pub fn lay(&self, skeleton: &Skeleton, swing: &SwingClip, pose: &mut Pose) {
-        if self.shown > 0.0 {
-            // Eased, so that the arm leaves and joins the walk without a jolt.
-            let weight = self.shown * self.shown * (3.0 - 2.0 * self.shown);
+        let weight = self.weight();
+        if weight > 0.0 {
             let time = self.cycle.fract() * swing.clip.length();
             pose.act(skeleton, &swing.clip, time, weight);
         }

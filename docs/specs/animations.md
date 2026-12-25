@@ -14,7 +14,7 @@ Each step is one change with its own gate. "Own" is the local player seen in thi
 |---|---|---|---|---|
 | 1 | ADR 0074, this plan, the time Bevy's evaluation takes | A table of times | Recorded below | ADR and plan written 2026-12-25 |
 | 2 | Our evaluator plays today's eight clips | Nothing changes | Each clip's pose equals Bevy's; timed on the same scene | |
-| 3 | Layers, fades, masks, in code; breath; the `break` swing on the own player | It mines while walking | The last contact falls on the break's tick; a layer cut in the middle leaves no trace | |
+| 3 | Layers, fades, masks, in code; the `break` swing on the own player. Breath on a walker joins step 7's additions: `idle` already breathes | It mines while walking | The last contact falls on the break's tick; a layer cut in the middle leaves no trace | |
 | 4 | Head, chest and hips on the own player; legs backward and sideways | It looks around, and walks back without turning round | Straight up and down, at 180°, with a fast camera; no flicker near 90° | |
 | 5 | Walk and sprint rebuilt, a sneak, the phase by distance | Feet hold the ground | The foot test on every gait and shipped body | |
 | 6 | Joint cubes | No notch at the elbows and knees | The owner's look at a review sheet | |

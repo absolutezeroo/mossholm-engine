@@ -1,19 +1,22 @@
 //! Poses every character from its simulated motion (`SimVel`, `MoveState`, both replicated, so
 //! remote players animate like the local one) in layers of our own (ADR 0074): the bones at rest,
-//! the clip of what the body does, faded in over the last one ([`fades`]), then the arm that
-//! mines ([`swing`], this client's player only). Bevy loads the clips ([`clips`]) and evaluates
-//! none of them.
+//! the clip of what the body does, faded in over the last one ([`fades`]), the arm that mines
+//! ([`swing`]), then the chest and the head turned to the look ([`stance`]). Bevy loads the clips
+//! ([`clips`]) and evaluates none of them. Only this client's player mines and looks: nobody tells
+//! of the others.
 //! Another player is drawn a little in the past: its clips, heading, body and fluid are those
 //! of the state drawn (`net::players::smoothing`), not of the last one received.
 //! In a fluid (`game_sim::fluid_contact`, read from the fluids this client holds) a body off the
 //! ground swims, or treads when it goes nowhere.
-//! The model also turns, smoothed, towards its horizontal movement direction.
+//! The model turns, smoothed, towards its horizontal movement; one that looks elsewhere walks
+//! sideways or backward.
 //!
 //! Clip names, and when the `break` clip touches, are a contract with
 //! `tools/character_models/clips.py` (skill `voxel-character-art`).
 
 mod clips;
 mod fades;
+mod stance;
 mod swing;
 #[cfg(test)]
 mod timing_tests;
@@ -34,10 +37,12 @@ use game_sim::{
 use super::assets::CharacterKit;
 use super::spawn::CharacterModel;
 use crate::net::players::smoothing::{Body, OtherPlayer};
+use crate::player::camera::OrbitCamera;
 use crate::player::control::{LocalPlayer, Mining};
 use crate::units::{BLOCKS_PER_SECOND_PER_UNIT, top_speed};
 use clips::{Clip, Pose, Skeleton};
 use fades::Fades;
+use stance::{Bearing, Look, Stance};
 use swing::{Mined, Swing, SwingClip};
 
 /// The clip of an arm that mines.
@@ -346,13 +351,6 @@ pub fn facing_yaw(x: f32, z: f32) -> f32 {
     f32::atan2(-x, -z)
 }
 
-/// `rotation` turned towards the horizontal movement `vel` by the fraction `turn` of the way,
-/// always the short way round.
-fn turned(rotation: Quat, vel: SimVel, turn: f32) -> Quat {
-    let target = Quat::from_rotation_y(facing_yaw(vel.0.x as f32, vel.0.z as f32));
-    rotation.slerp(target, turn)
-}
-
 /// A bone the clips move: its `Transform` is written here, every frame.
 #[derive(Component)]
 pub struct ClipBone;
@@ -364,6 +362,7 @@ pub struct Animator {
     bones: Vec<Option<Entity>>,
     fades: Fades,
     swing: Swing,
+    stance: Stance,
     pose: Pose,
 }
 
@@ -374,6 +373,7 @@ impl Animator {
             bones,
             fades: Fades::new(Anim::Idle),
             swing: Swing::default(),
+            stance: Stance::default(),
             pose: Pose::default(),
         }
     }
@@ -399,7 +399,9 @@ impl Animator {
         if next != current {
             self.fades.start(next, next.fade(settings));
         }
-        self.fades.set_speed(next.playback_speed(motion, settings));
+        let speed = next.playback_speed(motion, settings);
+        let backward = matches!(next, Anim::Walk | Anim::Run) && self.stance.backward();
+        self.fades.set_speed(if backward { -speed } else { speed });
         self.fades.advance(seconds, clips);
         if let Some(swing) = &clips.swing {
             let fades = (
@@ -417,6 +419,8 @@ impl Animator {
         if let Some(swing) = &clips.swing {
             self.swing.lay(&clips.skeleton, swing, &mut self.pose);
         }
+        let acting = self.swing.weight();
+        self.stance.lay(&clips.skeleton, acting, &mut self.pose);
     }
 
     fn write(&self, bones: &mut Query<'_, '_, &mut Transform, BonesOnly>) {
@@ -496,12 +500,16 @@ pub(crate) fn animate(
     ),
     mut bones: Query<'_, '_, &mut Transform, BonesOnly>,
     mut mining: LocalMining<'_, '_>,
+    cameras: Query<'_, '_, &OrbitCamera>,
 ) {
     let mining = mining.read();
     let Some(clips) = &kit.clips else {
         return;
     };
-    let turn = 1.0 - (-settings.turn_rate * time.delta_secs()).exp();
+    let own_look = cameras.single().ok().map(|camera| Look {
+        yaw: camera.yaw,
+        pitch: camera.pitch,
+    });
     for (parent, mut transform, mut animator) in &mut models {
         let Ok((&pos, &vel, &movement, held, other, local)) = characters.get(parent.parent())
         else {
@@ -530,9 +538,16 @@ pub(crate) fn animate(
             .flatten()
             .map(|contact| InFluid::new(&contact, body, lying));
         let motion = Motion::from_sim(vel, state, Gait::of(body), fluid);
-        if motion.speed > settings.face_min_speed {
-            transform.rotation = turned(transform.rotation, vel, turn);
-        }
+        let bearing = Bearing {
+            heading: (motion.speed > settings.face_min_speed)
+                .then(|| facing_yaw(vel.0.x as f32, vel.0.z as f32)),
+            look: own_look.filter(|_| local),
+            upright: animator.fades.current() != Anim::Swim,
+        };
+        animator
+            .stance
+            .follow(time.delta_secs(), bearing, settings.turn_rate);
+        transform.rotation = animator.stance.facing();
 
         let mining = if local { mining } else { (None, false) };
         animator.advance(time.delta_secs(), motion, mining, clips, &settings);
@@ -677,23 +692,6 @@ mod tests {
         assert!((motion.speed - 5.0).abs() < 0.01, "{}", motion.speed);
         assert!((motion.vertical + 1.0).abs() < 0.01, "{}", motion.vertical);
         assert!(!motion.on_ground);
-    }
-
-    /// From 170° to 190° (−170°): through 180°, not back through 0°.
-    #[test]
-    fn the_model_turns_the_short_way_round() {
-        let heading = |degrees: f32| {
-            let (x, z) = (-degrees.to_radians().sin(), -degrees.to_radians().cos());
-            SimVel(game_voxel::SubBlockPos::new(
-                (x * 600.0) as i32,
-                0,
-                (z * 600.0) as i32,
-            ))
-        };
-        let start = Quat::from_rotation_y(170_f32.to_radians());
-        let half_way = turned(start, heading(-170.0), 0.5);
-        let expected = Quat::from_rotation_y(180_f32.to_radians());
-        assert!(half_way.angle_between(expected) < 0.01, "{half_way}");
     }
 
     #[test]

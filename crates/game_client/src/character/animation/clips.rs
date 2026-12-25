@@ -72,6 +72,24 @@ impl Skeleton {
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.0.iter().map(|bone| bone.name.as_str())
     }
+
+    /// Where the bone that carries the head and the arms is in a pose.
+    pub fn chest(&self) -> Option<usize> {
+        self.place_of("body")
+    }
+
+    pub fn head(&self) -> Option<usize> {
+        self.place_of("head")
+    }
+
+    /// The arm that mines.
+    pub fn acting_arm(&self) -> Option<usize> {
+        self.place_of("arm_r")
+    }
+
+    fn place_of(&self, name: &str) -> Option<usize> {
+        self.names().position(|bone| bone == name)
+    }
 }
 
 /// What a clip says of one bone: nothing of a channel it does not key.
@@ -166,6 +184,13 @@ impl Pose {
             } else {
                 held.lay(clip, track, time, weight);
             }
+        }
+    }
+
+    /// Turns a bone by `turn`, about the axes of the bone it hangs from.
+    pub fn turn(&mut self, bone: Option<usize>, turn: Quat) {
+        if let Some(held) = bone.and_then(|bone| self.0.get_mut(bone)) {
+            held.rotation = (turn * held.rotation).normalize();
         }
     }
 
