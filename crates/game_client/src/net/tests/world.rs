@@ -9,6 +9,7 @@ use super::{CENTER, Net, app_state, one_block_world, uniform};
 use crate::AppState;
 use crate::net::view_distance::GrantedViewDistance;
 use crate::terrain::chunks::ChunkEntities;
+use crate::terrain::light::TerrainLight;
 use crate::terrain::meshing::{MeshQueue, MeshingSettings};
 use crate::terrain::sight::ChunkSight;
 
@@ -264,6 +265,135 @@ fn a_server_that_floods_the_inbox_is_left() {
     assert!(notice.0.contains("more world data"), "{notice:?}");
 }
 
+/// Steps until the client has left the server for sending too much, and returns the most chunks
+/// it held on the way.
+fn most_held_until_left(net: &mut Net) -> usize {
+    let mut most = 0;
+    net.step_until(|net| {
+        most = most.max(net.client_world().len());
+        app_state(&net.client) == AppState::Title
+    });
+    let notice = net.client.world().resource::<crate::MenuNotice>();
+    assert!(notice.0.contains("more world data"), "{notice:?}");
+    most
+}
+
+/// Audit SERVEUR-03: a host that never unloads what it sends is left at the first chunk past
+/// what the view distance it granted can hold; up to there it is an honest one. Failed before:
+/// the client kept every chunk it was sent.
+#[test]
+fn a_server_that_leaves_more_chunks_than_its_view_distance_holds_is_left() {
+    let mut net = Net::new();
+    // The columns within 2 + 2 chunks of the player's, 32 layers high.
+    let most = 49 * 32;
+    net.send([WorldToClient::ViewDistance { chunks: 2 }]);
+    // Ever farther from the player, in one layer.
+    let far = |i: usize| ChunkPos::new((i % 1_000) as i32, 0, (i / 1_000) as i32);
+    net.send((0..most).map(|i| uniform(far(i), BlockId::AIR)));
+    net.step_until(|net| net.client_world().len() == most);
+    for _ in 0..10 {
+        net.step();
+    }
+    assert_eq!(
+        app_state(&net.client),
+        AppState::Session,
+        "still an honest server"
+    );
+    // A chunk held already is one more message, not one more chunk; one unloaded makes room.
+    net.send([
+        uniform(far(0), BlockId::AIR),
+        WorldToClient::ChunkUnload { pos: far(1) },
+        uniform(far(most), BlockId::AIR),
+    ]);
+    net.step_until(|net| net.client_world().chunk(far(most)).is_some());
+    for _ in 0..10 {
+        net.step();
+    }
+    assert_eq!(app_state(&net.client), AppState::Session);
+    net.send([uniform(far(most + 1), BlockId::AIR)]);
+    assert!(most_held_until_left(&mut net) <= most);
+}
+
+/// `count` chunks of one block each, too far from each other to touch, from column `first` on.
+fn one_block_chunks(stone: BlockId, first: i32, count: i32) -> Vec<WorldToClient> {
+    let mut chunk = game_voxel::ChunkStorage::default();
+    chunk.set(BlockPos::new(5, 5, 5).split().1, stone);
+    let bytes = EncodedChunk::try_from(chunk.encode_compressed().unwrap()).unwrap();
+    (first..first + count)
+        .map(|i| WorldToClient::ChunkData {
+            pos: ChunkPos::new(i * 2, 0, 0),
+            revision: ChunkRevision(0),
+            payload: ChunkPayload::Encoded(bytes.clone()),
+            parts: None,
+            sky: game_protocol::SkyMask::Open,
+            fluids: None,
+        })
+        .collect()
+}
+
+/// The light of `chunks` chunks lit cell by cell in one channel: the sky, under their block.
+fn sky_bytes(chunks: usize) -> usize {
+    chunks * 16 * 1024
+}
+
+fn light_bytes(net: &Net) -> usize {
+    let light = net.client.world().resource::<TerrainLight>();
+    light.heap_bytes()
+}
+
+/// Audit SERVEUR-03: few enough chunks, but heavy ones: their blocks and their light count, and
+/// the host is left once they take more than the client gives a world.
+#[test]
+fn a_server_whose_chunks_take_too_much_memory_is_left() {
+    let mut net = Net::new();
+    let stone = net.block("mossholm_survival:stone");
+    net.client.insert_resource(MeshingSettings {
+        max_world_mib: 1,
+        arrival_budget_ms: 0.0,
+        min_arrivals_per_frame: 8,
+        ..MeshingSettings::default()
+    });
+    net.send(one_block_chunks(stone, 0, 400));
+    let most = most_held_until_left(&mut net);
+    // About 21 KiB each, the light counted from the frame after: 49 of them, and a frame's.
+    assert!((40..=64).contains(&most), "{most} chunks held");
+}
+
+/// The memory of chunks the server has unloaded is given back a few chunks a frame: meanwhile
+/// the messages wait, and an honest server is not left for what it took back.
+#[test]
+fn chunks_being_unloaded_make_the_next_ones_wait() {
+    let mut net = Net::new();
+    let stone = net.block("mossholm_survival:stone");
+    net.client.insert_resource(MeshingSettings {
+        max_world_mib: 1,
+        arrival_budget_ms: 100.0,
+        min_arrivals_per_frame: 1,
+        max_unloads_per_frame: 1,
+        ..MeshingSettings::default()
+    });
+    let count = 48;
+    net.send(one_block_chunks(stone, 0, count));
+    net.step_until(|net| light_bytes(net) >= sky_bytes(48));
+    assert_eq!(net.client_world().len(), 48);
+    // The player is sent far away: everything goes, and as much comes.
+    net.send((0..count).map(|i| WorldToClient::ChunkUnload {
+        pos: ChunkPos::new(i * 2, 0, 0),
+    }));
+    net.send(one_block_chunks(stone, 100, count));
+    let mut most = 0;
+    net.step_until(|net| {
+        most = most.max(net.client_world().len());
+        assert_eq!(app_state(&net.client), AppState::Session);
+        let first_left = net.client_world().chunk(ChunkPos::new(0, 0, 0)).is_none();
+        first_left && net.client_world().len() == 48 && light_bytes(net) <= sky_bytes(48)
+    });
+    assert!(
+        most < 96,
+        "the new chunks waited for the old ones to go: {most}"
+    );
+}
+
 /// The unloads wait for their turn, a few per frame: those of chunks never sent would pile up
 /// without end (audit A40).
 #[test]
@@ -409,7 +539,7 @@ fn a_cell_change_with_parts_that_make_no_cell_is_dropped() {
 }
 
 /// The server said that the world no longer saves: the client knows it for the rest of the session
-/// (`menu::unsaved` shows it) and plays on; the next session starts without it.
+/// (`menu::notices` shows it) and plays on; the next session starts without it.
 #[test]
 fn a_world_that_no_longer_saves_is_known_until_the_session_ends() {
     use crate::session::SavesStopped;

@@ -389,6 +389,7 @@ pub fn write_file(layer: &ClientSettingsLayer) -> Result<String, ConfigErrors> {
                 &[
                     "How far around the player the world is wanted, in chunks of 32 blocks.",
                     "The server caps it with its own streaming radius.",
+                    "A far one fills the graphics card's memory (the video memory limit lowers it).",
                 ],
                 &ViewDistance::RANGE,
             ),
