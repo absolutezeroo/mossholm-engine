@@ -63,10 +63,13 @@ const LOOK: &str = r#"(
             (kind: Button(on_click: [Action("start"), Toggle("more")]), visible_if: "lit"),
             (name: "more", kind: Panel, children: [
                 (kind: Slot(group: "input", index: 0), layout: (at: (x: 4, y: 8))),
-                (kind: SlotGrid(group: "input", columns: 2, first: 1, count: 3)),
+                (kind: SlotGrid(group: "input", columns: 2, first: 1, count: 3,
+                    slot: (border: "ff0000", wear_edge: Left))),
             ]),
         ],
     ),
+    backdrop: "00000080",
+    slot: (side: 20, image: "back", background: "202020", picked: "ffffff", count_at: (x: 2, y: 12)),
 )"#;
 
 fn good() -> Files {
@@ -303,4 +306,33 @@ fn an_oversized_definition_is_one_error() {
     let error = load(&[pack]).expect_err("refused").to_string();
     assert!(error.contains("bytes, at most"), "{error}");
     assert!(!error.contains("no definition"), "{error}");
+}
+
+#[test]
+fn a_slots_look_is_checked_and_falls_back_on_the_screens() {
+    let screens = load(&[good()]).expect("loads");
+    let look = screens["ns:press"].look.as_ref().expect("a look");
+    assert_eq!(look.slot.side, Some(20));
+    let own = SlotLook {
+        border: Some("ff0000".to_owned()),
+        side: Some(8),
+        ..SlotLook::default()
+    };
+    let merged = own.over(&look.slot);
+    assert_eq!(merged.side, Some(8));
+    assert_eq!(merged.border.as_deref(), Some("ff0000"));
+    assert_eq!(merged.background.as_deref(), Some("202020"));
+    for (from, to, expected) in [
+        (r#"border: "ff0000""#, r#"border: "red""#, "color `red`"),
+        (r#"backdrop: "00000080""#, r#"backdrop: "0""#, "color `0`"),
+        ("side: 20", "side: 0", "side: expected 1 to"),
+        (
+            r#"image: "back", background"#,
+            r#"image: "none", background"#,
+            "unknown texture `none`",
+        ),
+    ] {
+        let errors = errors_with(from, to);
+        assert!(errors.contains(expected), "{expected}: {errors}");
+    }
 }

@@ -1,5 +1,10 @@
 // How `screens/inventory.ron` looks: the storage above, the hotbar below. Lengths are in the
 // look's pixels: the client scales them by a whole number.
+//
+// A slot's look is set by `slot: (...)`, here for every slot or on one `SlotGrid` or `Slot`, every
+// field optional: side, image, background, border, border_width, picked, item_inset, count_size,
+// count_color, count_at: (x, y), name_chars, wear_color, wear_height, wear_edge (Up, Down, Left,
+// Right). `backdrop` colours what is behind the screen. Colours are "RRGGBB" or "RRGGBBAA".
 (
     root: (
         kind: Panel,

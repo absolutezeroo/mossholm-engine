@@ -24,7 +24,7 @@ pub use load::load_screens;
 pub(crate) use load::{check_definition, load_definitions};
 pub use look::{
     ButtonTextures, Click, Direction, Element, ElementKind, Fill, Flow, Layout, Length, Offset,
-    ScreenLook,
+    ScreenLook, SlotLook,
 };
 
 /// The most screens of a set of packs.

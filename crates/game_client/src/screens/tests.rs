@@ -397,3 +397,61 @@ fn the_servers_screen_follows_its_session() {
     assert!(roots(&mut app).is_empty());
     assert_eq!(requested(&mut app), []);
 }
+
+#[test]
+fn a_slot_looks_as_the_screens_file_says() {
+    let manifest = parse_manifest(r#"(id: "ns", version: "0.1.0", api_version: 1, depends: [])"#)
+        .expect("test manifest");
+    let look = r#"(
+        backdrop: "102030",
+        slot: (side: 20, background: "000000", border: "ff0000", border_width: 2),
+        root: (kind: Panel, children: [
+            (name: "plain", kind: SlotGrid(group: "bag", columns: 2, count: 2), layout: (gap: 3)),
+            (kind: Slot(group: "bag", index: 2, slot: (border: "00ff00"))),
+        ]),
+    )"#;
+    let screen = load_screens(&[ScreenPack {
+        dir: "dir",
+        manifest: &manifest,
+        definitions: &[("demo.ron", DEFINITION)],
+        looks: &[("demo.ron", look)],
+        textures: &[] as &[&str],
+    }])
+    .expect("test screen")
+    .remove("ns:demo")
+    .expect("the screen");
+    let mut app = app();
+    open(
+        &mut app.world_mut().commands(),
+        "ns:demo".to_owned(),
+        Arc::new(screen),
+        Vec::new(),
+    );
+    app.world_mut().flush();
+    app.update();
+    // Two slots of 20 and the gap between them.
+    let grid = element(&mut app, "plain");
+    assert_eq!(
+        app.world().get::<Node>(grid).expect("a node").width,
+        Val::Px(43.0)
+    );
+    let mut slots = app
+        .world_mut()
+        .query::<(&SlotNode, &Node, &BorderColor, &BackgroundColor)>();
+    let mut borders: Vec<(u16, Color)> = Vec::new();
+    for (slot, node, border, background) in slots.iter(app.world()) {
+        assert_eq!(node.width, Val::Px(20.0));
+        assert_eq!(node.border, UiRect::all(Val::Px(2.0)));
+        assert_eq!(
+            background.0,
+            Color::from(Srgba::hex("000000").expect("a colour"))
+        );
+        borders.push((slot.index, border.top));
+    }
+    borders.sort_by_key(|(index, _)| *index);
+    let of = |hex| Color::from(Srgba::hex(hex).expect("a colour"));
+    assert_eq!(
+        borders,
+        [(0, of("ff0000")), (1, of("ff0000")), (2, of("00ff00"))]
+    );
+}

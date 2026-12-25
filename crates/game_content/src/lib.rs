@@ -138,8 +138,8 @@ pub use screens::{
     MAX_SCREEN_DEPTH, MAX_SCREEN_ELEMENTS, MAX_SCREEN_FILE_BYTES, MAX_SCREEN_NAME_BYTES,
     MAX_SCREEN_NAMES, MAX_SCREEN_SLOTS, MAX_SCREEN_TEXT, MAX_SCREEN_TEXT_SIZE,
     MAX_SCREEN_TEXTURE_SIDE, MAX_SCREENS, Offset, SCREEN_CANVAS, SCREEN_SLOT_SIDE,
-    SCREEN_TEXT_SIZE, Screen, ScreenDef, ScreenDefs, ScreenLook, ScreenPack, SlotGroup, ValueDef,
-    ValueKind, load_screens,
+    SCREEN_TEXT_SIZE, Screen, ScreenDef, ScreenDefs, ScreenLook, ScreenPack, SlotGroup, SlotLook,
+    ValueDef, ValueKind, load_screens,
 };
 /// Re-exported so callers build and compare versions with the same `semver` as the manifest.
 pub use semver::{Version, VersionReq};

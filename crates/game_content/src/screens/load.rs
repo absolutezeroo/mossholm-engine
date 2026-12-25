@@ -7,8 +7,8 @@ use serde::de::DeserializeOwned;
 use super::{
     Click, Element, ElementKind, Errors, Length, MAX_SCREEN_DEPTH, MAX_SCREEN_ELEMENTS,
     MAX_SCREEN_FILE_BYTES, MAX_SCREEN_NAME_BYTES, MAX_SCREEN_NAMES, MAX_SCREEN_SLOTS,
-    MAX_SCREEN_TEXT, MAX_SCREEN_TEXT_SIZE, Screen, ScreenDef, ScreenLook, ScreenPack, Screens,
-    ValueKind,
+    MAX_SCREEN_TEXT, MAX_SCREEN_TEXT_SIZE, SCREEN_CANVAS, Screen, ScreenDef, ScreenLook,
+    ScreenPack, Screens, SlotLook, ValueKind,
 };
 use crate::{ContentError, LoadError, file_stem, is_text_key, is_valid_pack_id, parse_ron_with};
 
@@ -259,6 +259,8 @@ impl<'a> LookCheck<'a> {
             elements: 0,
             errors,
         };
+        check.color(look.backdrop.as_deref());
+        check.slot_look(&look.slot);
         check.element(&look.root, 1);
         if check.elements > MAX_SCREEN_ELEMENTS {
             let message = format!("{} elements, at most {MAX_SCREEN_ELEMENTS}", check.elements);
@@ -324,12 +326,7 @@ impl<'a> LookCheck<'a> {
                 {
                     self.error(format!("size: expected 1 to {MAX_SCREEN_TEXT_SIZE}"));
                 }
-                if let Some(color) = color
-                    && !(matches!(color.len(), 6 | 8)
-                        && color.bytes().all(|byte| byte.is_ascii_hexdigit()))
-                {
-                    self.error(format!("color `{color}`: expected `RRGGBB` or `RRGGBBAA`"));
-                }
+                self.color(color.as_deref());
                 match (text, value) {
                     (Some(text), None) => {
                         if !is_text_key(text) {
@@ -382,13 +379,22 @@ impl<'a> LookCheck<'a> {
                     }
                 }
             }
-            ElementKind::Slot { group, index } => self.slots(group, *index, Some(1)),
+            ElementKind::Slot { group, index, slot } => {
+                if let Some(slot) = slot {
+                    self.slot_look(slot);
+                }
+                self.slots(group, *index, Some(1));
+            }
             ElementKind::SlotGrid {
                 group,
                 columns,
                 first,
                 count,
+                slot,
             } => {
+                if let Some(slot) = slot {
+                    self.slot_look(slot);
+                }
                 if !(1..=MAX_SCREEN_SLOTS).contains(columns) {
                     self.error(format!("columns: expected 1 to {MAX_SCREEN_SLOTS}"));
                 }
@@ -428,6 +434,41 @@ impl<'a> LookCheck<'a> {
                 self.error("`slice` needs a texture to slice".to_owned());
             } else if slice == 0 {
                 self.error("`slice`: expected at least 1".to_owned());
+            }
+        }
+    }
+
+    fn color(&mut self, color: Option<&str>) {
+        if let Some(color) = color
+            && !(matches!(color.len(), 6 | 8) && color.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        {
+            self.error(format!("color `{color}`: expected `RRGGBB` or `RRGGBBAA`"));
+        }
+    }
+
+    fn slot_look(&mut self, slot: &SlotLook) {
+        for color in [
+            &slot.background,
+            &slot.border,
+            &slot.picked,
+            &slot.count_color,
+            &slot.wear_color,
+        ] {
+            self.color(color.as_deref());
+        }
+        if let Some(texture) = &slot.image {
+            self.texture(texture);
+        }
+        for (field, value, least, most) in [
+            ("side", slot.side, 1, SCREEN_CANVAS.1),
+            ("border_width", slot.border_width, 0, 16),
+            ("item_inset", slot.item_inset, 0, 64),
+            ("count_size", slot.count_size, 1, MAX_SCREEN_TEXT_SIZE),
+            ("name_chars", slot.name_chars, 0, MAX_SCREEN_TEXT),
+            ("wear_height", slot.wear_height, 1, 64),
+        ] {
+            if value.is_some_and(|value| !(least..=most).contains(&value)) {
+                self.error(format!("{field}: expected {least} to {most}"));
             }
         }
     }

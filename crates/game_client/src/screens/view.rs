@@ -12,7 +12,7 @@ use bevy::ui_widgets::{Activate, Button};
 use bevy::window::PrimaryWindow;
 use game_content::{
     Click, Direction, Element, ElementKind, Flow, Length, SCREEN_CANVAS, SCREEN_SLOT_SIDE,
-    SCREEN_TEXT_SIZE, Screen,
+    SCREEN_TEXT_SIZE, Screen, SlotLook,
 };
 
 use super::state::{ScreenOp, ScreenState};
@@ -69,6 +69,16 @@ pub(super) struct ButtonPictures {
 pub struct SlotNode {
     pub group: String,
     pub index: u16,
+}
+
+/// How a slot looks: its element's look over the screen's.
+#[derive(Component, Debug)]
+pub(super) struct SlotStyle(pub SlotLook);
+
+/// `hex` as a colour, `or` without it.
+pub(super) fn colour(hex: Option<&str>, or: Color) -> Color {
+    hex.and_then(|hex| Srgba::hex(hex).ok())
+        .map_or(or, Color::from)
 }
 
 /// The largest whole number of window pixels a look pixel may take with the whole canvas in
@@ -173,34 +183,49 @@ impl Skin<'_> {
     }
 
     /// A slot's node and look, at `node`'s place.
-    fn slot(&self, mut node: Node, group: &str, index: u16) -> impl Bundle {
+    fn slot(&self, mut node: Node, group: &str, index: u16, style: SlotLook) -> impl Bundle {
+        let side = self.px(style.side.unwrap_or(SCREEN_SLOT_SIDE));
         if node.width == Val::Auto {
-            node.width = self.px(SCREEN_SLOT_SIDE);
+            node.width = side;
         }
         if node.height == Val::Auto {
-            node.height = self.px(SCREEN_SLOT_SIDE);
+            node.height = side;
         }
-        node.border = UiRect::all(self.px(1));
+        node.border = UiRect::all(self.px(style.border_width.unwrap_or(1)));
+        let background = colour(style.background.as_deref(), self.theme.field);
+        let border = colour(style.border.as_deref(), self.theme.button_border_color);
         (
             node,
             SlotNode {
                 group: group.to_owned(),
                 index,
             },
-            BackgroundColor(self.theme.field),
-            BorderColor::all(self.theme.button_border_color),
+            SlotStyle(style),
+            BackgroundColor(background),
+            BorderColor::all(border),
         )
+    }
+
+    /// The look of a slot whose element says `own`.
+    fn slot_look(&self, own: Option<&SlotLook>) -> SlotLook {
+        let screen = self.screen.look.as_ref().map(|look| &look.slot);
+        let screen = screen.cloned().unwrap_or_default();
+        own.map_or_else(|| screen.clone(), |own| own.over(&screen))
     }
 
     /// `element` and those inside it, under `parent`.
     fn spawn(&self, parent: &mut ChildSpawnerCommands<'_>, element: &Element) {
         let mut node = self.node(element);
-        if let ElementKind::SlotGrid { columns, .. } = element.kind {
+        if let ElementKind::SlotGrid {
+            columns, ref slot, ..
+        } = element.kind
+        {
             node.flex_wrap = FlexWrap::Wrap;
-            node.column_gap = Val::ZERO;
-            node.row_gap = Val::ZERO;
             if node.width == Val::Auto {
-                node.width = self.px(SCREEN_SLOT_SIDE.saturating_mul(columns));
+                let side = self.slot_look(slot.as_ref()).side;
+                let side = side.unwrap_or(SCREEN_SLOT_SIDE);
+                let gaps = element.layout.gap.saturating_mul(columns.saturating_sub(1));
+                node.width = self.px(side.saturating_mul(columns).saturating_add(gaps));
             }
         }
         let view = ViewElement {
@@ -211,8 +236,14 @@ impl Skin<'_> {
             enabled_if: element.enabled_if.clone(),
         };
         let mut entity = match &element.kind {
-            ElementKind::Slot { group, index } => {
-                parent.spawn((self.slot(node, group, *index), view))
+            ElementKind::Slot { group, index, slot } => {
+                let style = self.slot_look(slot.as_ref());
+                let picture = style.image.clone();
+                let mut entity = parent.spawn((self.slot(node, group, *index, style), view));
+                if let Some(texture) = picture {
+                    entity.insert(self.picture(&texture, None));
+                }
+                entity
             }
             _ => parent.spawn((node, view)),
         };
@@ -226,10 +257,7 @@ impl Skin<'_> {
                 size,
                 color,
             } => {
-                let color = color
-                    .as_deref()
-                    .and_then(|hex| Srgba::hex(hex).ok())
-                    .map_or(self.theme.text, Color::from);
+                let color = colour(color.as_deref(), self.theme.text);
                 let size = f32::from(size.unwrap_or(SCREEN_TEXT_SIZE));
                 let words = text.as_ref().map(|key| self.texts.get(key));
                 entity.insert((
@@ -348,6 +376,7 @@ impl Skin<'_> {
                 group,
                 first,
                 count,
+                slot,
                 ..
             } => {
                 let size = self
@@ -358,8 +387,13 @@ impl Skin<'_> {
                     .find(|found| found.name == *group)
                     .map_or(0, |found| found.count);
                 let end = count.map_or(size, |count| first.saturating_add(count));
+                let style = self.slot_look(slot.as_ref());
                 for index in *first..end.min(size) {
-                    parent.spawn(self.slot(Node::default(), group, index));
+                    let mut entity =
+                        parent.spawn(self.slot(Node::default(), group, index, style.clone()));
+                    if let Some(texture) = &style.image {
+                        entity.insert(self.picture(texture, None));
+                    }
                 }
             }
             ElementKind::Panel
@@ -428,7 +462,13 @@ fn spawn_screen(
                 align_items: AlignItems::Center,
                 ..default()
             },
-            BackgroundColor(theme.backdrop),
+            BackgroundColor(colour(
+                screen
+                    .look
+                    .as_ref()
+                    .and_then(|look| look.backdrop.as_deref()),
+                theme.backdrop,
+            )),
             EscapePresses::Screen,
             DespawnOnExit(ClientPhase::InGame),
             state,
