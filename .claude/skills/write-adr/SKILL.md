@@ -16,7 +16,7 @@ Mandatory for:
 - any exception to an invariant in `docs/INVARIANTS.md` (for example an `unsafe` crate);
 - changing the tick rate, the chunk size, the authority model.
 
-No ADR needed for an implementation detail that is reversible in one PR.
+No ADR needed for an implementation detail that is reversible in one change.
 
 ## Procedure
 

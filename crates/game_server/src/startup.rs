@@ -684,9 +684,9 @@ mod tests {
 
         // Every body no simulation can move is told at its file, before any world is made (ADR
         // 0055): each value alone is within its range.
-        std::fs::create_dir_all(game.join("bodies")).unwrap();
+        std::fs::create_dir_all(game_dir.join("bodies")).unwrap();
         for stem in ["blind", "giant"] {
-            let file = game.join("bodies").join(format!("{stem}.ron"));
+            let file = game_dir.join("bodies").join(format!("{stem}.ron"));
             std::fs::write(file, "(height: 1, eyes: 2)").unwrap();
         }
         let error = format!(
@@ -694,7 +694,7 @@ mod tests {
             load_content(content, &PackChoice::default()).unwrap_err()
         );
         for stem in ["blind", "giant"] {
-            let file = game.join("bodies").join(format!("{stem}.ron"));
+            let file = game_dir.join("bodies").join(format!("{stem}.ron"));
             assert!(
                 error.contains(&format!("{}: `eyes` (2.000)", file.display())),
                 "{error}"
