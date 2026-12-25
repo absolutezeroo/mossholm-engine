@@ -374,10 +374,17 @@ impl ServerWorld {
                 |chunk| !chunk.is_in_world(),
             );
         }
+        // All their borders wait, whatever the bound on those: a spawn chunk never unloads, so
+        // one left out would never come back, and the area is small.
         for (pos, owed) in &self.flow {
-            updates
-                .flow
-                .integrated(&self.voxels, *pos, owed, |at| self.messages.revision(at), 0);
+            updates.flow.integrated(
+                &self.voxels,
+                *pos,
+                owed,
+                |at| self.messages.revision(at),
+                usize::MAX,
+                0,
+            );
         }
         for (pos, owed) in &self.reverts {
             updates

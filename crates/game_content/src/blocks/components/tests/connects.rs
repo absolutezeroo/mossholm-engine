@@ -110,9 +110,8 @@ fn the_blocks_a_type_stands_on_are_blocks_of_the_pack() {
         &found,
         "`on` names `mossholm:moss`, which is no block of the pack",
     );
-    // All lists together name at most one block per block of the pack (the snapshot's bound,
-    // review of B3-5a): three blocks with air, four names in all, refused at the list that
-    // crosses it.
+    // All lists together name at most one block per block id (the snapshot's bound, review of
+    // B3-5a): three ids with air, four names in all, refused at the list that crosses it.
     let found = errors(&[
         block(
             "dirt",
@@ -126,7 +125,7 @@ fn the_blocks_a_type_stands_on_are_blocks_of_the_pack() {
     assert_has(&found, &format!("{ENGINE_DIR}/blocks/flower.ron:2:"));
     assert_has(
         &found,
-        "the `on` lists of the pack name more blocks in all than the pack has (3)",
+        "the `on` lists name more blocks in all than the loaded packs have block states (3)",
     );
 }
 

@@ -194,6 +194,28 @@ pub fn pack_set(manifests: &[PackManifest], game: &str) -> BTreeSet<String> {
     set
 }
 
+/// The packs of `manifests` a world of `game` does not load ([`pack_set`]), in id order, each
+/// with why, in words for whoever put it in the folder: an author's first pack would else do
+/// nothing without a word.
+#[must_use]
+pub fn packs_left_out(manifests: &[PackManifest], game: &str) -> Vec<(String, String)> {
+    let set = pack_set(manifests, game);
+    let mut left: Vec<(String, String)> = manifests
+        .iter()
+        .filter(|manifest| !set.contains(&manifest.id))
+        .map(|manifest| {
+            let why = if manifest.game {
+                format!("it is another game than `{game}`")
+            } else {
+                format!("neither the game pack `{game}` nor a pack it needs depends on it")
+            };
+            (manifest.id.clone(), why)
+        })
+        .collect();
+    left.sort();
+    left
+}
+
 /// Every block tag of `packs` with its members (ADR 0040), read from their files alone: for a
 /// client, which gets the registry of the server and never builds one. The same as
 /// [`LoadedPacks::tags`] for packs that load; only what tags need is checked here.

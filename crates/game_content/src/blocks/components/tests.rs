@@ -517,7 +517,8 @@ fn the_audit_fixture_uses_every_component_and_its_limits_hold() {
     // One independent bool more: 128 states, refused without raising the cap.
     let more = FIXTURE.replace(r#""active": bool,"#, r#""active": bool, "wet": bool,"#);
     let found = errors(&[block("fixture", &more)]);
-    assert_has(&found, "has more than 16 properties or 64 states");
+    assert_has(&found, "has 128 states (");
+    assert_has(&found, "wet 2");
     // Two active permutations setting the same component: refused where it is.
     let clash = FIXTURE.replace(
         r#"(when: { "active": false }, components: [replaceable]),"#,

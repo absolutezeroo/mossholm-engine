@@ -178,6 +178,29 @@ fn another_version_and_an_invalid_device_are_refused() {
     );
 }
 
+/// A later version whose request has more fields: told so, and never counted as a failed code,
+/// which would lock every guest out. Failed before: "wrong code", and a lockout.
+#[test]
+fn a_longer_request_of_another_version_is_no_wrong_code() {
+    let service = service(TokenLimits {
+        attempts_per_source: 60,
+        failures_overall: 2,
+        ..TokenLimits::default()
+    });
+    let mut later = TokenRequest::new(CODE, DEVICE);
+    later.protocol_version += 1;
+    let mut bytes = encode_request(&later).unwrap();
+    bytes.extend_from_slice(&[7; 4]);
+    for _ in 0..3 {
+        assert_eq!(
+            send_raw(&service, &bytes),
+            Some(TokenReply::Refused(TokenRefusal::OtherVersion))
+        );
+    }
+    assert!(is_token(ask(&service, &TokenRequest::new(CODE, DEVICE))));
+    assert_eq!(service.lockouts(), 0);
+}
+
 /// A frame past the request bound gets no reply and never stops the service.
 #[test]
 fn a_frame_too_long_gets_no_reply_and_the_next_guest_is_served() {

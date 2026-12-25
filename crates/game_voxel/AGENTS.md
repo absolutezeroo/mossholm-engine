@@ -42,8 +42,8 @@ Tests: `cargo nextest run -p game_voxel`. Benches (divan, `benches/`): `cargo be
 
 - Index order in a chunk `x + z * 32 + y * 32 * 32`, as `u16`: never change it without an ADR
   (disk and network format).
-- Any change to the encoded bytes increments `CHUNK_FORMAT_VERSION` (distinct from
-  `PROTOCOL_VERSION`) and updates the golden snapshots (human review).
+- Any change to the encoded bytes increments `CHUNK_FORMAT_VERSION`, and `PROTOCOL_VERSION` too
+  (the same bytes go over the network, INV-06), and updates the golden snapshots (human review).
 - `decode` (chunks and far-view tiles) receives untrusted bytes: no panic, no indexing on the
   bytes, a typed error. Decompression caps the size (`MAX_ENCODED_CHUNK_LEN`,
   `MAX_ENCODED_TILE_LEN`) before allocating.

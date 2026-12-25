@@ -122,7 +122,7 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 | Families (generated block files) | `src/families.rs`, `examples/families.rs` | Block families |
 | Content hash, registry snapshot | `src/content_hash.rs`, `src/snapshot.rs`, `src/snapshot/` | Content hash and registry snapshot |
 | A pack's own options and actions | `src/client_options.rs` | Client options |
-| Content report, state descriptions | `src/report.rs`, `src/report/`, `src/describe.rs` | Content report |
+| Content report, state descriptions, components that do nothing | `src/report.rs`, `src/report/`, `src/describe.rs`, `src/blocks/idle.rs` | Content report |
 | Worldgen fragments, features, programs, caves | `src/worldgen.rs`, `src/worldgen/` | Worldgen settings |
 | Mod screens: definitions and looks (ADR 0071) | `src/screens.rs`, `src/screens/` | Screens |
 | Player characters, looks | `src/skins.rs`, `src/skins/` | Blocky characters |

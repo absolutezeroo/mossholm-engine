@@ -73,7 +73,8 @@ pub struct WorldLimits {
     /// own cap may be lower, never higher.
     pub collapse_max_cells: usize,
     /// What the fluids of a tick may do (`fluid_updates_per_tick`,
-    /// `fluid_updates_per_chunk_per_tick`, `fluid_borders_per_tick`, ADR 0047).
+    /// `fluid_updates_per_chunk_per_tick`, `fluid_borders_per_tick`,
+    /// `max_waiting_fluid_borders`, ADR 0047).
     pub flow: crate::edit::FlowBudget,
     /// What the scheduled changes may do and hold (`scheduled_changes_per_tick` and the three
     /// settings after it, ADR 0052).
@@ -229,6 +230,10 @@ impl WorldLimits {
                 .flow
                 .borders
                 .clamp(1, crate::edit::MAX_FLUID_BORDERS_PER_TICK),
+            waiting: self
+                .flow
+                .waiting
+                .clamp(1, crate::edit::MAX_WAITING_FLUID_BORDERS),
         }
     }
 

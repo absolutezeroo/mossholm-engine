@@ -233,6 +233,11 @@
     // counts for several and takes several ticks. Range: 1 to 1024 (code
     // ceiling).
     fluid_borders_per_tick: 16,
+    // Borders between two generated chunks that may wait to be looked at, in a world
+    // whose content changed since it was made: past it one is looked at when one of its
+    // chunks loads again. Those of a chunk somebody changed always wait their turn.
+    // Range: 1 to 1048576 (code ceiling).
+    max_waiting_fluid_borders: 65536,
     // Changes blocks owe by themselves (a press that goes back after a while) made per
     // tick, in all: past it they come in the next ticks. Range: 1 to 4096 (code
     // ceiling).
@@ -356,6 +361,13 @@
     // At most one slow-tick warning per this many milliseconds (the next one says
     // how many were not logged). 0 logs every slow tick. Range: 0 to 3600000.
     slow_tick_log_interval_ms: 10000,
+    // A part of the server that fails at every tick (a bug) for this many ticks in a
+    // row (30 per second) stops the server: it saves the world, then ends with an
+    // error code. 0 never stops it. Range: 0 to 108000.
+    failed_system_stop_ticks: 90,
+    // At most one error line per this many milliseconds for each part that fails (the
+    // next one says how many were not logged). 0 logs every failure. Range: 0 to 3600000.
+    failed_system_log_interval_ms: 10000,
     // A JSON Lines file the dedicated server appends its metrics to (tick times by
     // phase as histograms, counters), one row per metrics_interval_ms, for load tests
     // and monitoring. Relative to the working directory. Empty: no file.
@@ -370,7 +382,7 @@
     // client sends none; 4 tolerates 3). Range: 1 to 64.
     pre_game_violation_limit: 4,
     // Single player only: how many guests the world can take besides its host once
-    //                  opened to the local network (fixed when the world starts). Range: 0 to 15.
+    // opened to the local network (fixed when the world starts). Range: 0 to 15.
     max_lan_guests: 4,
     // Single player only: the UDP port the world opens to the local network on; 0
     // lets the system pick a free one. Range: 0 to 65535.

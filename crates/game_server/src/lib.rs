@@ -23,6 +23,7 @@ pub mod command;
 pub mod commands;
 mod config;
 pub mod edit;
+pub mod failures;
 pub mod far;
 mod intents;
 pub mod lan;

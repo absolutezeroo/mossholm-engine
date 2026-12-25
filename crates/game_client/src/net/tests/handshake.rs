@@ -99,6 +99,38 @@ fn the_registry_is_installed_in_game_and_removed_when_the_client_leaves() {
     assert!(!net.client.world().contains_resource::<Items>());
 }
 
+/// Audit 2, COMPOSANTS-04: a client says what its files get wrong about the blocks of the server,
+/// when their registry arrives; a file for a block the server lacks is no mistake (ADR 0012,
+/// decision D11), and the client plays on.
+#[test]
+fn a_look_that_does_not_fit_the_servers_block_is_told() {
+    use crate::terrain::look_files::{LookFiles, tests::look_files};
+    use game_content::test_support::{GAME_DIR, GAME_PACK_ID};
+
+    // The door's property is `open`.
+    let door = r#"(textures: all("stone"), states: [
+        (when: { "opened": true }, textures: all("dirt")),
+        (when: { "open": true }, textures: all("dirt")),
+    ])"#;
+    let stray = r#"(textures: all("stone"))"#;
+    let looks = [("no_such_block.ron", stray), ("oak_door.ron", door)];
+    let files = LookFiles::new(
+        vec![look_files(GAME_DIR, GAME_PACK_ID, &looks)],
+        Vec::new(),
+        std::collections::BTreeMap::new(),
+    );
+    let net = Net::with_client(|client| {
+        client.insert_resource(files);
+    });
+    assert_eq!(*net_phase(&net.client), ClientPhase::InGame);
+    let told = &net.client.world().resource::<LookFiles>().told;
+    let expected = format!(
+        "{GAME_DIR}/assets/blocks/oak_door.ron:2: states[0].when: expected a property of the \
+         block and values it has"
+    );
+    assert_eq!(told.iter().collect::<Vec<_>>(), [&expected]);
+}
+
 /// Server: the `Ready`s received.
 #[derive(Resource, Default)]
 struct ReadyCount(usize);

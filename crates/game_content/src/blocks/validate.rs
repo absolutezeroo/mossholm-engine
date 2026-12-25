@@ -8,6 +8,42 @@ use super::components::{self, Component};
 use super::{BlockEntry, Render};
 use crate::{ContentError, PackManifest};
 
+/// The `on` lists of `blocks`, every loaded pack's in id order, against what a client accepts of
+/// a snapshot (`snapshot/decode.rs`): a list names at most as many blocks as there are block
+/// types, and all lists together at most one per block id. The first list past a bound, `None`
+/// when all fit. Judged over the set and not per pack: a small pack may well name more
+/// blocks than it has.
+pub(super) fn too_many_named<'a>(
+    blocks: impl Iterator<Item = &'a BlockEntry>,
+    types: usize,
+    ids: usize,
+) -> Option<ContentError> {
+    let mut left = ids;
+    for block in blocks {
+        for placed in &block.components {
+            let Component::RequiresSupport { on, .. } = &placed.component else {
+                continue;
+            };
+            let after = left.checked_sub(on.len()).filter(|_| on.len() <= types);
+            if let Some(after) = after {
+                left = after;
+                continue;
+            }
+            return Some(ContentError::Component {
+                file: block.file.clone(),
+                line: placed.line,
+                col: placed.col,
+                at: "requires_support".to_owned(),
+                message: format!(
+                    "the `on` lists name more blocks in all than the loaded packs have block \
+                     states ({ids}): name a tag instead"
+                ),
+            });
+        }
+    }
+    None
+}
+
 /// Checks the rules serde cannot, and returns **every** violation (empty = valid):
 /// manifest and dependency ids, block names, namespace = pack id, duplicates.
 #[must_use]
@@ -42,10 +78,7 @@ pub fn validate(pack: &PackManifest, blocks: &[BlockEntry]) -> Vec<ContentError>
         errors.extend(components::check(pack, block));
     }
     // The blocks a `requires_support` names in `on` (step B3-5a): blocks of the pack, each
-    // once, and all lists together at most one name per block of the pack (the snapshot's
-    // bound is one per id, and a pack has at least one id per block: what loads here always
-    // makes a snapshot clients accept).
-    let mut on_left = blocks.len();
+    // once. How many all lists may name is judged once every pack is read (`too_many_named`).
     for block in blocks {
         for placed in &block.components {
             let Component::RequiresSupport { on, .. } = &placed.component else {
@@ -82,22 +115,6 @@ pub fn validate(pack: &PackManifest, blocks: &[BlockEntry]) -> Vec<ContentError>
                         message,
                     });
                 }
-            }
-            if let Some(left) = on_left.checked_sub(on.len()) {
-                on_left = left;
-            } else {
-                on_left = 0;
-                errors.push(ContentError::Component {
-                    file: block.file.clone(),
-                    line: placed.line,
-                    col: placed.col,
-                    at: "requires_support".to_owned(),
-                    message: format!(
-                        "the `on` lists of the pack name more blocks in all than the pack has \
-                         ({}): name fewer",
-                        blocks.len()
-                    ),
-                });
             }
         }
     }

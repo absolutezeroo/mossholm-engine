@@ -84,9 +84,9 @@ pub fn read_content(content: &Path) -> Result<Vec<PackFolder>, String> {
         .collect()
 }
 
-/// The packs loaded together, as the server loads them (`game_content::load_packs`).
-pub fn load_content(packs: &[PackFolder]) -> Result<LoadedPacks, LoadError> {
-    let sources: Vec<PackSource<'_, String>> = packs
+/// The packs as `game_content` takes them.
+pub fn sources(packs: &[PackFolder]) -> Vec<PackSource<'_, String>> {
+    packs
         .iter()
         .map(|pack| PackSource {
             dir: &pack.dir,
@@ -95,8 +95,12 @@ pub fn load_content(packs: &[PackFolder]) -> Result<LoadedPacks, LoadError> {
             tag_files: &pack.tags,
             item_files: &pack.items,
         })
-        .collect();
-    game_content::load_packs(&sources)
+        .collect()
+}
+
+/// The packs loaded together, as the server loads them (`game_content::load_packs`).
+pub fn load_content(packs: &[PackFolder]) -> Result<LoadedPacks, LoadError> {
+    game_content::load_packs(&sources(packs))
 }
 
 /// The packs' strict appearance check (`load_appearances`), its error as shown. A pack without

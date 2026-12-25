@@ -6,8 +6,9 @@
 
 use game_protocol::{
     CONNECT_TOKEN_LEN, ConnectTokenBytes, DeviceId, LanWireError, MAX_ACCESS_CODE, MAX_REPLY_LEN,
-    MAX_REQUEST_LEN, TokenRefusal, TokenReply, TokenRequest, USER_DATA_LEN, decode_reply,
-    decode_request, device_from_user_data, device_user_data, encode_reply, encode_request,
+    MAX_REQUEST_LEN, PROTOCOL_VERSION, TokenRefusal, TokenReply, TokenRequest, USER_DATA_LEN,
+    decode_reply, decode_request, device_from_user_data, device_user_data, encode_reply,
+    encode_request,
 };
 use proptest::prelude::*;
 
@@ -33,10 +34,16 @@ proptest! {
         version in prop_oneof![any::<u32>(), Just(u32::MAX)],
     ) {
         let mut request = TokenRequest::new(code, DeviceId(device));
-        request.protocol_version = version;
         let bytes = encode_request(&request).unwrap();
         prop_assert!(bytes.len() <= MAX_REQUEST_LEN);
         prop_assert_eq!(decode_request(&bytes).unwrap(), request);
+        // Another version's: named, whatever its number.
+        request.protocol_version = version;
+        let bytes = encode_request(&request).unwrap();
+        prop_assert!(bytes.len() <= MAX_REQUEST_LEN);
+        if version != PROTOCOL_VERSION {
+            prop_assert_eq!(decode_request(&bytes), Err(LanWireError::OtherVersion(version)));
+        }
     }
 
     #[test]
@@ -106,6 +113,24 @@ fn hostile_requests_are_refused() {
         decode_request(&[0; MAX_REQUEST_LEN + 1]),
         Err(LanWireError::TooLong { .. })
     ));
+}
+
+/// Another version is read from the head alone, whatever follows it. Failed before: a longer
+/// request was `Trailing`, which the host answered as a wrong code.
+#[test]
+fn another_version_is_read_from_the_head_alone() {
+    let good = encode_request(&TokenRequest::new(42, DeviceId([1; 16]))).unwrap();
+    let head = |version: u32| postcard::to_stdvec(&(*b"VXLN", version)).unwrap();
+    assert!(good.starts_with(&head(PROTOCOL_VERSION)));
+    let mut later = head(PROTOCOL_VERSION + 1);
+    later.extend_from_slice(&[0xff; 40]);
+    let short = head(PROTOCOL_VERSION + 1);
+    for bytes in [later, short] {
+        assert_eq!(
+            decode_request(&bytes),
+            Err(LanWireError::OtherVersion(PROTOCOL_VERSION + 1))
+        );
+    }
 }
 
 #[test]

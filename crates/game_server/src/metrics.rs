@@ -97,6 +97,9 @@ pub struct ServerMetrics {
     pub edits_rejected: u64,
     /// Ticks slower than `slow_tick_ms` since start (logged or not).
     pub slow_ticks: u64,
+    /// Failures of the server's systems, commands and observers since start (`failures.rs`), logged
+    /// or not: should stay 0.
+    pub system_failures: u64,
     /// Requests to the world database's writer not answered yet (`DbClient::pending`).
     pub db_pending: usize,
     /// Requests the writer's queue refused since start because it was full (the writer
@@ -138,10 +141,13 @@ pub struct ServerMetrics {
     pub support_waiting: usize,
     pub support_held: usize,
     /// Fluid cells that had their turn and changes they made, since the start; cells waiting
-    /// (ADR 0047).
+    /// (ADR 0047), borders between chunks waiting, and those left out for want of room since the
+    /// start.
     pub fluid_steps: u64,
     pub fluid_changes: u64,
     pub fluid_waiting: usize,
+    pub fluid_borders_waiting: usize,
+    pub fluid_borders_dropped: u64,
     /// Changes blocks were owed made since the start (ADR 0052) and times one was put off (a
     /// player in the way, no room to save it); those pending.
     pub scheduled_made: u64,
@@ -292,6 +298,7 @@ pub(crate) struct Counters {
     pub bytes_sent: u64,
     pub edits_accepted: u64,
     pub edits_rejected: u64,
+    pub system_failures: u64,
     pub db_pending: usize,
     pub db_full_sends: u64,
     pub visible_pairs: usize,
@@ -314,10 +321,13 @@ pub(crate) struct Counters {
     pub support_waiting: usize,
     pub support_held: usize,
     /// Fluid cells that had their turn and changes they made, since the start; cells waiting
-    /// (ADR 0047).
+    /// (ADR 0047), borders between chunks waiting, and those left out for want of room since the
+    /// start.
     pub fluid_steps: u64,
     pub fluid_changes: u64,
     pub fluid_waiting: usize,
+    pub fluid_borders_waiting: usize,
+    pub fluid_borders_dropped: u64,
     /// Changes blocks were owed made since the start (ADR 0052) and times one was put off (a
     /// player in the way, no room to save it); those pending.
     pub scheduled_made: u64,
@@ -418,6 +428,7 @@ impl ServerMetrics {
             edits_accepted: now.edits_accepted,
             edits_rejected: now.edits_rejected,
             slow_ticks: self.slow_ticks.saturating_add(u64::from(slow)),
+            system_failures: now.system_failures,
             db_pending: now.db_pending,
             db_full_sends: now.db_full_sends,
             visible_pairs: now.visible_pairs,
@@ -442,6 +453,8 @@ impl ServerMetrics {
             fluid_steps: now.fluid_steps,
             fluid_changes: now.fluid_changes,
             fluid_waiting: now.fluid_waiting,
+            fluid_borders_waiting: now.fluid_borders_waiting,
+            fluid_borders_dropped: now.fluid_borders_dropped,
             scheduled_made: now.scheduled_made,
             scheduled_put_off: now.scheduled_put_off,
             scheduled_waiting: now.scheduled_waiting,

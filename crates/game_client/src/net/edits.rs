@@ -10,16 +10,24 @@
 //! On the ordered `World` channel the server sends an edit's `BlockChanged` before its
 //! `EditAck`, so after an accepted ack the remembered block *is* the prediction (nothing
 //! flickers), and after a rejected one it is the server's block (the prediction is undone).
+//!
+//! The server drops some requests without a word (its cap per frame), counting on the ack of a
+//! later edit to end them here. When no later edit comes, the client ends the prediction itself
+//! after `ConnectionSettings::edit_answer_timeout_ms` ([`PredictedEdits::overdue`]) and shows the
+//! server's contents. An ack that comes later still names an edit no longer known: it changes
+//! nothing, and what the server changed is shown by its own messages.
+//!
 //! Lives outside `FixedMain`: lightyear's rollback replays `FixedMain` (ADR 0014).
 
 use std::collections::{HashMap, VecDeque};
+use std::time::Duration;
 
 use bevy::prelude::*;
 use game_sim::Applied;
 use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ChunkPos};
 
 /// Edits awaiting their ack. The client's cooldown allows one edit per 6 ticks, so a full
-/// list means the server stopped answering: the client stops predicting.
+/// list means the server stopped answering: the client stops predicting until the oldest end.
 pub const MAX_PENDING_EDITS: usize = 64;
 
 /// All a cell holds: its block or two parts, and its fluid (ADR 0047), air for none.
@@ -57,6 +65,8 @@ struct Pending {
     seq: u32,
     /// The cells it changed, never empty.
     cells: Vec<BlockPos>,
+    /// How long it has waited for its ack.
+    waited: Duration,
 }
 
 impl PredictedEdits {
@@ -82,8 +92,34 @@ impl PredictedEdits {
             });
         }
         let cells = applied.cells().map(|change| change.pos).collect();
-        self.pending.push_back(Pending { seq, cells });
+        self.pending.push_back(Pending {
+            seq,
+            cells,
+            waited: Duration::ZERO,
+        });
         seq
+    }
+
+    /// Whether an edit awaits its ack.
+    pub fn is_waiting(&self) -> bool {
+        !self.pending.is_empty()
+    }
+
+    /// The edits awaiting their ack have waited `passed` longer.
+    pub fn wait(&mut self, passed: Duration) {
+        for edit in &mut self.pending {
+            edit.waited = edit.waited.saturating_add(passed);
+        }
+    }
+
+    /// The last edit that has waited `longest` for its ack, if any: every older one has too.
+    /// [`Self::acknowledge`] with no refusal ends them all on the server's contents.
+    pub fn overdue(&self, longest: Duration) -> Option<u32> {
+        self.pending
+            .iter()
+            .take_while(|edit| edit.waited >= longest)
+            .last()
+            .map(|edit| edit.seq)
     }
 
     /// The server's contents of `pos` while a prediction covers it.
@@ -240,6 +276,37 @@ mod tests {
         let restored = edits.acknowledge(answered, None);
         assert_eq!(restored, [(P, one(STONE)), (Q, one(STONE))]);
         assert_eq!(edits.acknowledge(dropped, None), []);
+    }
+
+    /// Audit CLIENT-05: an edit the server never answers ends by itself, with those before it
+    /// and no other; a cell a later edit covers waits for that one, and an ack that comes at
+    /// last changes nothing.
+    #[test]
+    fn an_edit_never_answered_ends_after_its_wait() {
+        const LONGEST: Duration = Duration::from_secs(5);
+        let mut edits = PredictedEdits::default();
+        assert!(!edits.is_waiting());
+        let first = edits.predict(&whole(&[Q], STONE, BlockId::AIR));
+        edits.wait(Duration::from_secs(1));
+        let second = edits.predict(&applied(P, STONE, BlockId::AIR));
+        edits.wait(Duration::from_secs(1));
+        let last = edits.predict(&applied(Q, BlockId::AIR, DIRT));
+        edits.wait(Duration::from_millis(2_999));
+        assert_eq!(edits.overdue(LONGEST), None);
+        edits.wait(Duration::from_millis(1));
+        assert_eq!(edits.overdue(LONGEST), Some(first));
+        edits.wait(Duration::from_secs(1));
+        assert_eq!(edits.overdue(LONGEST), Some(second), "and the first");
+        assert_eq!(edits.acknowledge(second, None), [(P, one(STONE))]);
+        assert_eq!(edits.overdue(LONGEST), None);
+        assert_eq!(edits.pending(), 1);
+
+        // Both acks at last, one of them a refusal.
+        assert_eq!(edits.acknowledge(first, None), []);
+        assert_eq!(edits.acknowledge(second, Some((P, one(DIRT)))), []);
+        assert_eq!(edits.server_contents(Q), Some(one(STONE)));
+        assert_eq!(edits.acknowledge(last, None), [(Q, one(STONE))]);
+        assert!(!edits.is_waiting());
     }
 
     #[test]

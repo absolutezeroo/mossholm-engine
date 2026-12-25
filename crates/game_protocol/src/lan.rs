@@ -57,7 +57,8 @@ impl fmt::Debug for DeviceId {
 
 /// Guest -> host, once per connection.
 ///
-/// Wire format: postcard, field order fixed; change it only with `PROTOCOL_VERSION`.
+/// Wire format: postcard, field order fixed, `magic` and `protocol_version` first, forever;
+/// change the rest only with `PROTOCOL_VERSION`.
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TokenRequest {
     /// [`TOKEN_REQUEST_MAGIC`].
@@ -216,13 +217,39 @@ pub fn encode_request(request: &TokenRequest) -> Result<Vec<u8>, LanWireError> {
     encode(request, MAX_REQUEST_LEN)
 }
 
-/// A request's payload (the frame's length already checked against [`MAX_REQUEST_LEN`]); a
-/// wrong magic is refused here, before anything else is looked at.
-pub fn decode_request(bytes: &[u8]) -> Result<TokenRequest, LanWireError> {
-    let request: TokenRequest = decode(bytes, MAX_REQUEST_LEN)?;
-    if request.magic != TOKEN_REQUEST_MAGIC {
+/// The two fields every version of a request and of an announcement keeps first.
+#[derive(Deserialize)]
+struct Head {
+    magic: [u8; 4],
+    protocol_version: u32,
+}
+
+/// Refuses a message whose head has not `magic`, then one of another version, before anything
+/// after the head is read: the rest may have another layout.
+fn check_head(bytes: &[u8], magic: [u8; 4]) -> Result<(), LanWireError> {
+    let (head, _): (Head, _) = postcard::take_from_bytes(bytes)
+        .map_err(|error| LanWireError::Invalid(error.to_string()))?;
+    if head.magic != magic {
         return Err(LanWireError::WrongMagic);
     }
+    if head.protocol_version != PROTOCOL_VERSION {
+        return Err(LanWireError::OtherVersion(head.protocol_version));
+    }
+    Ok(())
+}
+
+/// A request's payload (the frame's length already checked against [`MAX_REQUEST_LEN`]).
+/// Another game's bytes, then another version ([`LanWireError::OtherVersion`]), are read from
+/// the head alone.
+pub fn decode_request(bytes: &[u8]) -> Result<TokenRequest, LanWireError> {
+    if bytes.len() > MAX_REQUEST_LEN {
+        return Err(LanWireError::TooLong {
+            len: bytes.len(),
+            max: MAX_REQUEST_LEN,
+        });
+    }
+    check_head(bytes, TOKEN_REQUEST_MAGIC)?;
+    let request: TokenRequest = decode(bytes, MAX_REQUEST_LEN)?;
     if request.access_code > MAX_ACCESS_CODE {
         return Err(LanWireError::CodeOutOfRange);
     }

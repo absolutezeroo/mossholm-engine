@@ -20,8 +20,7 @@
 //! block (the count is checked with `checked_mul` before anything is expanded).
 
 use game_voxel::{
-    BlockTypeDef, MAX_BLOCK_NAME_LEN, MAX_PROPERTIES, MAX_STATES_PER_BLOCK, PropertyDef,
-    is_valid_name_part,
+    BlockTypeDef, MAX_BLOCK_NAME_LEN, MAX_STATES_PER_BLOCK, PropertyDef, is_valid_name_part,
 };
 use serde::Deserialize;
 
@@ -73,12 +72,9 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
         property: property.to_owned(),
         reason,
     };
-    if properties.len() > MAX_PROPERTIES {
-        errors.push(ContentError::TooManyStates {
-            block: name.to_owned(),
-        });
-    }
-    let mut count: Option<usize> = Some(1);
+    // Counted before anything is expanded. Past the 16 properties a type may have, the states are too many as well:
+    // every property has two values or more (checked below).
+    let mut states: usize = 1;
     for (property, kind) in properties {
         if !is_valid_name_part(property) {
             errors.push(invalid(property, "its name is not `[a-z0-9_]+`"));
@@ -103,13 +99,16 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
             }
             PropertyKind::Bool | PropertyKind::Int(..) => {}
         }
-        count = count
-            .and_then(|count| count.checked_mul(kind.count()))
-            .filter(|count| *count <= MAX_STATES_PER_BLOCK);
+        states = states.saturating_mul(kind.count().max(1));
     }
-    if count.is_none() {
+    if states > MAX_STATES_PER_BLOCK {
         errors.push(ContentError::TooManyStates {
             block: name.to_owned(),
+            states,
+            properties: properties
+                .iter()
+                .map(|(property, kind)| (property.clone(), kind.count()))
+                .collect(),
         });
     }
     for (property, value) in default {
@@ -214,9 +213,10 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
         .into_iter()
         .find(|key| key.len() > MAX_BLOCK_NAME_LEN)
     {
-        return Err(vec![ContentError::NameTooLong {
+        return Err(vec![ContentError::StateNameTooLong {
+            block: name.to_owned(),
             len: key.len(),
-            name: key,
+            key,
         }]);
     }
     // ADR 0041: the property an interact swings.

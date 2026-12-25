@@ -402,9 +402,14 @@ pub(crate) fn collect_generated(
                 // What it left bare stays so; it may tell of the cells beside it.
                 updates.spreads.integrated(pos, &[]);
                 // Nothing generated flows, but a saved neighbour may flow into it.
-                updates
-                    .flow
-                    .integrated(&world, pos, &[], |at| messages.revision(at), tick.0);
+                updates.flow.integrated(
+                    &world,
+                    pos,
+                    &[],
+                    |at| messages.revision(at),
+                    limits.flow_budget().waiting,
+                    tick.0,
+                );
                 // Explored: the checkpoint scheduler gives it its first save, so a later
                 // generator cannot change what the players saw.
                 saves.mark_explored(pos);
@@ -442,9 +447,14 @@ pub(crate) fn collect_generated(
                     |chunk| generation.missing(chunk),
                 );
                 updates.wake_parked_pushes(pos);
-                updates
-                    .flow
-                    .integrated(&world, pos, &flow, |at| messages.revision(at), tick.0);
+                updates.flow.integrated(
+                    &world,
+                    pos,
+                    &flow,
+                    |at| messages.revision(at),
+                    limits.flow_budget().waiting,
+                    tick.0,
+                );
                 updates
                     .scheduled
                     .integrated(pos, &reverts, |at| world.block(at), tick.0);
