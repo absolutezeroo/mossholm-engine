@@ -179,7 +179,7 @@ Our own, no third-party pixels (painted by `tools/screen_textures/build.py`, in
 
 ## Faithful's 32x textures for mods
 
-32x remakes by Faithful (<https://faithfulpack.net>, licence as above) of the textures of two mods,
+32x remakes by Faithful (<https://faithfulpack.net>, licence as above) of the textures of mods,
 whose own designs they follow:
 
 - `fan_front.png` and `fan_side.png` (`chisel/textures/blocks/technical/fanfast-side.png`, an
@@ -190,6 +190,9 @@ whose own designs they follow:
   `storage_steel.png`, unmodified but for the RGBA format), after the mod Immersive Engineering by BluSunrize
   (<https://github.com/BluSunrize/ImmersiveEngineering>, Blu's License of Common Sense, which asks
   for permission before its assets are copied)
+- `amber_block_side.png` and `amber_block_top.png`, after a mod whose name was not written down when
+  they were added; `amber_block_side_glow.png` and `amber_block_top_glow.png` are made from them by
+  `tools/glow_textures/build.py`
 
 Not checked yet, although the source is now public: whether the mods' licences also bind these
 remakes (Chisel's is the GPL, Immersive Engineering's asks for permission).
