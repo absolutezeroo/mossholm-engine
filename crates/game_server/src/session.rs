@@ -25,12 +25,12 @@ pub use join::{
     DEFAULT_PLAYER_LOAD_TIMEOUT_MS, JoinLimits, JoinRefusal, PLAYER_LOAD_TIMEOUT_MS_RANGE,
     SessionPlayer, Sessions,
 };
-pub(crate) use placement::place_players;
 pub use placement::{DEFAULT_MAX_RISE_BLOCKS, MAX_RISE_BLOCKS_RANGE, Placing};
+pub(crate) use placement::{place_players, posture_at};
 pub use pre_game::{
     ContentSnapshot, DEFAULT_PRE_GAME_TIMEOUT_MS, DEFAULT_PRE_GAME_VIOLATION_LIMIT, LinkPhase,
     PRE_GAME_TIMEOUT_MS_RANGE, PRE_GAME_VIOLATION_LIMIT_RANGE, PreGameViolations,
-    insert_world_registry,
+    WorldContentError, insert_world_registry,
 };
 pub use saves::{DEFAULT_SAVE_INTERVAL_TICKS, LastSaved, SAVE_INTERVAL_TICKS_RANGE};
 

@@ -21,6 +21,7 @@
 //!   run after the players', at most [`CONSOLE_LINES_PER_TICK`] per tick, through the same
 //!   parser, registry and handlers, as the owner, the issuer being [`Issuer::Console`].
 
+mod body;
 mod builtin;
 mod console;
 mod fluid;
@@ -453,6 +454,7 @@ pub(crate) fn plugin(app: &mut App) {
     permissions::register(app);
     noclip::register(app);
     fluid::register(app);
+    body::register(app);
 }
 
 /// A link's identity is resolved: its command bucket. Its rights come with its player

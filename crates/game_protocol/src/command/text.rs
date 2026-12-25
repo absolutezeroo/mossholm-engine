@@ -41,6 +41,12 @@ pub fn reply_text(reply: &ReplyText) -> String {
         ("mossholm.fluid.unknown", [name]) => format!("No fluid is called {name}."),
         ("mossholm.fluid.no_room", []) => "No fluid can go there now.".to_owned(),
         ("mossholm.fluid.no_player", []) => "Fluids need a player: you have none.".to_owned(),
+        // Another body (ADR 0055).
+        ("mossholm.body.taken", [name]) => format!("You now have the body {name}."),
+        ("mossholm.body.players", []) => "You have the players' body again.".to_owned(),
+        ("mossholm.body.unknown", [name]) => format!("No body is called {name}."),
+        ("mossholm.body.no_room", []) => "There is no room here for that body.".to_owned(),
+        ("mossholm.body.no_player", []) => "A body needs a player: you have none.".to_owned(),
         // Roles and grants (step D5-5c1).
         ("mossholm.role.set", [player, role]) => format!("Player {player} is now {role}."),
         // A LAN guest's session-only changes and /remember (step D5-5c2b).

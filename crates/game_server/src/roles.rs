@@ -11,7 +11,7 @@ mod role;
 pub mod rules;
 
 pub use capability::{
-    BUILD, BUILTIN_CAPABILITIES, Capabilities, CapabilityDef, CapabilityError, CapabilityId,
+    BODY, BUILD, BUILTIN_CAPABILITIES, Capabilities, CapabilityDef, CapabilityError, CapabilityId,
     CapabilitySet, FLUID, FLY, INTERACT, MAX_CAPABILITY_NAME_LEN, NOCLIP, valid_capability_name,
 };
 pub use role::{
