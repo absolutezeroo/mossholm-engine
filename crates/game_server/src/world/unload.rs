@@ -35,6 +35,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_protocol::PlayerId;
 use game_sim::{TICK_HZ, Tick, VoxelWorld};
@@ -222,6 +223,15 @@ impl ChunkResidency {
     }
 }
 
+/// The loaded chunks, for a system that changes them: their blocks, the messages a client is given
+/// them with, and which are modified.
+#[derive(SystemParam)]
+pub(crate) struct LoadedChunks<'w> {
+    pub world: ResMut<'w, VoxelWorld>,
+    pub messages: ResMut<'w, ChunkMessages>,
+    pub residency: ResMut<'w, ChunkResidency>,
+}
+
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<ChunkResidency>()
         .init_resource::<ChunkHolders>()
@@ -264,9 +274,7 @@ pub(crate) fn may_unload(
 pub(crate) fn unload_idle_chunks(
     streams: Query<'_, '_, &ChunkStream>,
     holders: Res<'_, ChunkHolders>,
-    mut residency: ResMut<'_, ChunkResidency>,
-    mut world: ResMut<'_, VoxelWorld>,
-    mut messages: ResMut<'_, ChunkMessages>,
+    chunks: LoadedChunks<'_>,
     mut stale: ResMut<'_, StaleChunks>,
     tick: Res<'_, Tick>,
     limits: Res<'_, WorldLimits>,
@@ -276,6 +284,11 @@ pub(crate) fn unload_idle_chunks(
     generation: Res<'_, ChunkGeneration>,
     clock: Option<Res<'_, super::WorldClock>>,
 ) {
+    let LoadedChunks {
+        mut world,
+        mut messages,
+        mut residency,
+    } = chunks;
     if let Some(sky) = sky.as_deref_mut() {
         sky.forget_idle_columns(|pos| generation.in_progress(pos));
     }
