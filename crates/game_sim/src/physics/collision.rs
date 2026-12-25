@@ -41,7 +41,7 @@ pub struct MoveResult {
 /// so the box slides along walls. A box already overlapping a block (e.g. a block placed on it)
 /// ignores that block and can walk out of it.
 ///
-/// Each block collides as the boxes of its state's collision shape (step B3-3, ADR 0034: a
+/// Each block collides as the boxes of its state's collision shape (ADR 0034: a
 /// half-cell block as its half, a passable block not at all, a full cube with the cube's fast
 /// path; ids missing from `registry` are full cubes). A box rising past its cell (a connected
 /// block, up to [`MAX_COLLISION_TOP`]) is found from the cells just under the swept region,
@@ -291,7 +291,7 @@ pub fn step_up(
 
 /// Whether `aabb` overlaps a block's collision box (strictly), a cell outside the world or an
 /// unloaded one (read as occupied: unknown is never air); a box rising from the cell under it
-/// counts (step B3-3). Used by noclip's "stay inside" rule (ADR 0031) and by a posture that needs
+/// counts. Used by noclip's "stay inside" rule (ADR 0031) and by a posture that needs
 /// more room (ADR 0055).
 pub fn overlaps_solid(world: &VoxelWorld, registry: &BlockRegistry, aabb: Aabb) -> bool {
     aabb.cells().any(|cell| {
@@ -307,7 +307,7 @@ pub fn overlaps_solid(world: &VoxelWorld, registry: &BlockRegistry, aabb: Aabb) 
 }
 
 /// Whether `block` in `cell` has a collision box strictly overlapping `aabb` (a box rising past
-/// the cell included): the one rule every "is this box free" check uses (step B3-3). A cell
+/// the cell included): the one rule every "is this box free" check uses. A cell
 /// under `aabb` matters only through a rising box: check the cells of [`rising_cells`] too.
 #[must_use]
 pub fn block_collides(
@@ -318,7 +318,7 @@ pub fn block_collides(
     aabb: Aabb,
 ) -> bool {
     // No allocation: called per cell, every tick for a noclipper and per candidate height.
-    // A mixed cell (step M2) collides with both its parts' boxes.
+    // A mixed cell collides with both its parts' boxes.
     std::iter::once(block)
         .chain(world.second(cell))
         .any(|part| {
@@ -334,7 +334,7 @@ pub fn block_collides(
 }
 
 /// The collision shape of `block` in `cell`: the corner it forms with its front and back
-/// neighbours when it forms corners (step B3-6b, ADR 0034: derived when read, as the client
+/// neighbours when it forms corners (ADR 0034: derived when read, as the client
 /// reads it; an unloaded neighbour counts as none), else its own. One lookup for a block
 /// forming none.
 #[must_use]
@@ -387,7 +387,7 @@ fn push_boxes(
     out: &mut Vec<Aabb>,
     mut connected: Option<&mut Vec<Aabb>>,
 ) {
-    // A mixed cell (step M2): both its parts' boxes.
+    // A mixed cell: both its parts' boxes.
     for part in std::iter::once(block).chain(world.second(cell)) {
         let shape = collision_in(world, registry, part, cell);
         if shape.is_full() {

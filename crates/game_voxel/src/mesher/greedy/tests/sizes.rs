@@ -12,7 +12,7 @@ const MESH_SIZE_GOLDEN: &[(&str, usize, usize)] = &[
     ("bumpy", 8704, 6592),
     // Every tunnel face has its own AO corners: nothing merges.
     ("tunnels", 18432, 18432),
-    // Forests stage B3: branches on stone (stems tapering 6 to 4, limbs along x and z),
+    // Branches on stone (stems tapering 6 to 4, limbs along x and z),
     // drawn as boxes, never merged: a straight segment is one box through its cell (its
     // four sides), the stone merges into one quad.
     ("branches", 3152, 2129),

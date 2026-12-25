@@ -94,7 +94,7 @@ fn a_repair_accepted_for_chunks_that_can_be_read_again_opens_the_world() {
     );
 }
 
-/// Failed before (audit A10): one unreadable chunk among those around the spawn point closed
+/// Failed before: one unreadable chunk among those around the spawn point closed
 /// the world for good, "restore a backup of the world" being the only way out.
 #[test]
 fn unreadable_spawn_chunks_are_generated_again_with_their_token_after_a_backup() {

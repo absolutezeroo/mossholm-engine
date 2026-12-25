@@ -79,7 +79,7 @@ fn record_version(worlds: &TempDir, value: &str) {
     });
 }
 
-/// Failed before (audit MONDE-03): a world of an older generator could never be opened again.
+/// Failed before: a world of an older generator could never be opened again.
 #[test]
 fn a_world_of_an_older_generator_goes_on_with_its_token_after_a_backup() {
     let worlds = TempDir::new("new-land", "accepted");

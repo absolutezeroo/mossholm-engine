@@ -1,6 +1,6 @@
 //! End to end, in one process (the [`Game`] harness of `edits.rs`): the look a client declares
 //! reaches the server, which resolves it against its own player character, and every client
-//! receives the result on that player (ADR 0043 amendment of 2026-12-21, step CH4d).
+//! receives the result on that player (ADR 0043 amendment of 2026-12-21).
 
 use bevy::prelude::*;
 use game_net::PlayerAppearance;

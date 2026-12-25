@@ -1,4 +1,4 @@
-//! The registry's shape tables (ADR 0034, step B3-1a): every state's [`StateShapes`],
+//! The registry's shape tables (ADR 0034): every state's [`StateShapes`],
 //! deduplicated. Shapes, footprints and whole shape sets are each stored once; an id holds
 //! the index of its set. A type that declares shapes gives one set per state (its aliases
 //! share their canonical state's, as they share its type); any other id, a placeholder or a
@@ -7,7 +7,7 @@
 //! The order is deterministic, so a registry rebuilt from the same definitions (a client's,
 //! from the snapshot) has the same tables: [`Shape::EMPTY`] and the full cube first (indexes
 //! [`EMPTY_SHAPE`] and [`FULL_SHAPE`], the fast paths), then type by type its declared sets
-//! in state order followed by its corner variants' shapes (step B3-6a: per state, per corner,
+//! in state order followed by its corner variants' shapes (per state, per corner,
 //! collision then selection), then the flags' sets in id order.
 
 use std::collections::BTreeMap;
@@ -33,7 +33,7 @@ pub struct ShapeSet {
     /// Per face: [`SUPPORT_NONE`], [`SUPPORT_FULL`] or 2 + a footprint index.
     pub support: [u16; 6],
     pub occludes: u8,
-    /// What the state needs to stand (step B3-5a): 0 nothing, else 1 + the `Face` index.
+    /// What the state needs to stand: 0 nothing, else 1 + the `Face` index.
     pub needs: u8,
     /// The needed area as a support reference ([`SUPPORT_FULL`] or 2 + a footprint index);
     /// [`SUPPORT_NONE`] when `needs` is 0.

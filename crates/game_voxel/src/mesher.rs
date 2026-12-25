@@ -69,7 +69,7 @@ pub struct PaddedChunk {
     /// for it.
     origin: BlockPos,
     blocks: Vec<BlockId>,
-    /// The second parts of the same cells (step M6b, ADR 0036 amendment: mixed cells),
+    /// The second parts of the same cells (ADR 0036 amendment: mixed cells),
     /// in the same order; empty when none of the 27 chunks has a second layer (the rule: no
     /// cost for a world without mixed cells).
     seconds: Vec<BlockId>,
@@ -136,7 +136,7 @@ impl PaddedChunk {
 
     /// Adds the light of every cell of the sample from the 27 chunks'. Not generic, unlike
     /// [`Self::with_light`], for the reason [`Self::from_neighbourhood`] gives: 39,304 cells that a
-    /// development build would write unoptimised in the client (audit A63).
+    /// development build would write unoptimised in the client.
     #[must_use]
     pub fn with_light_hood(mut self, hood: &LightHood) -> Self {
         self.light = hood.sample();
@@ -363,7 +363,7 @@ const FACES: [FaceAxes; 6] = [
 ];
 
 /// The directions of `face`'s texture in the world, as the faces they point to: (image right,
-/// image down), as the mesher draws it (step B3-5c: an oriented block's appearance turns its
+/// image down), as the mesher draws it (an oriented block's appearance turns its
 /// faces' images with the same turn as its shapes, `game_content`'s `oriented`).
 #[must_use]
 pub fn texture_axes(face: Face) -> (Face, Face) {
@@ -546,15 +546,15 @@ fn vertex_light(light: Light) -> [u8; 4] {
     light.map(|level| level.min(MAX_LIGHT_LEVEL) * 17)
 }
 
-/// Whether `block` is drawn as the boxes of its selection shape rather than as a cube (step
-/// B3-4, ADR 0034): any block but air whose selection is not the whole cell (a half, a corner).
+/// Whether `block` is drawn as the boxes of its selection shape rather than as a cube (ADR 0034):
+/// any block but air whose selection is not the whole cell (a half, a corner).
 /// Its faces come from [`push_boxes`], in both meshers; the greedy mesher never merges them.
 pub(super) fn drawn_as_boxes(registry: &BlockRegistry, block: BlockId) -> bool {
     block != BlockId::AIR && !registry.selection(block).is_full()
 }
 
 /// Whether the face of cutout `block` at chunk-local cell `p` looking along `normal` is culled
-/// by its own kind (forests step F1c, ADR 0022 amendment of 2026-12-21: the owner's choice,
+/// by its own kind (ADR 0022 amendment of 2026-12-21: the owner's choice,
 /// one inner layer kept): the cell in front holds the same block, and so does the cell behind
 /// that one. A mass of such blocks then draws its outer faces and, seen through their holes,
 /// the layer just inside, never the faces between deeper cells (a closed mass drew up to
@@ -582,13 +582,13 @@ pub(super) fn culled_by_its_kind(
 
 /// Whether `block` hides every face touching its cell and darkens AO: it occludes all six of
 /// its faces (an opaque full cube; an unknown id). A block occluding some faces only (a bottom
-/// half its bottom) hides the faces those touch, never AO (step B3-4).
+/// half its bottom) hides the faces those touch, never AO.
 pub(super) fn occludes_all(registry: &BlockRegistry, block: BlockId) -> bool {
     registry.occluded_faces(block) == crate::shape::ALL_FACES
 }
 
 /// The faces of the cell at `p` that hide the neighbour face they touch: its block's, or a
-/// mixed cell's parts together (step M6b: two halves filling the cell hide all six).
+/// mixed cell's parts together (two halves filling the cell hide all six).
 pub(super) fn hidden_faces(registry: &BlockRegistry, padded: &PaddedChunk, p: [i32; 3]) -> u8 {
     let cell = padded.cell(p);
     if cell.is_mixed() {
@@ -615,7 +615,7 @@ pub fn mesh_known_empty<'a>(
     registry: &BlockRegistry,
     mut face_neighbour: impl FnMut(Face) -> Option<ChunkCells<'a>>,
 ) -> bool {
-    // A uniform chunk of a block hiding all its faces: none shows (step B3-4: a uniform chunk
+    // A uniform chunk of a block hiding all its faces: none shows (a uniform chunk
     // of bottom halves shows their tops, so `OPAQUE` alone no longer says it).
     let uniform_opaque = |chunk: &ChunkStorage| {
         matches!(*chunk, ChunkStorage::Uniform(block)

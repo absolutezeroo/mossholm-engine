@@ -1,4 +1,4 @@
-//! Tests of the far view's client side (ADR 0046, stages L6 and L7): the inbox (order,
+//! Tests of the far view's client side (ADR 0046): the inbox (order,
 //! revisions, refused tiles, acknowledgements), the store's mesh results, headless apps that
 //! mesh, replace, unload and reset tiles, the drawn mask, the camera's far plane, and the
 //! shader's mirror of the mask.

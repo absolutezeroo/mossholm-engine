@@ -47,7 +47,7 @@ use crate::world::{ChunkGeneration, ChunkSaves, WorldDatabase};
 pub const DEFAULT_SHUTDOWN_SAVE_TIMEOUT_MS: u32 = 4_000;
 pub const SHUTDOWN_SAVE_TIMEOUT_MS_RANGE: RangeInclusive<u32> = 100..=60_000;
 /// Default `shutdown_close_reserve_ms`: kept for closing the database (its last WAL
-/// checkpoint) inside the timeout. Provisional until measured (step S4b-10).
+/// checkpoint) inside the timeout. Provisional until measured.
 pub const DEFAULT_SHUTDOWN_CLOSE_RESERVE_MS: u32 = 500;
 pub const SHUTDOWN_CLOSE_RESERVE_MS_RANGE: RangeInclusive<u32> = 0..=10_000;
 /// `shutdown_save_timeout_ms - shutdown_close_reserve_ms` is at least this: the two stopping
@@ -153,7 +153,7 @@ fn close_servers(
 /// persistence owner adds a system that queues what it still holds (`try_send` on
 /// `WorldDatabase`). The barrier is queued after it. The players are already gone then
 /// (lightyear despawned them with their links in the first stopping frame): their state is
-/// queued on `Disconnected` (step S4c), or in `stop_server` before the `Stop`.
+/// queued on `Disconnected`, or in `stop_server` before the `Stop`.
 #[derive(ScheduleLabel, Clone, Debug, PartialEq, Eq, Hash)]
 pub struct FinalSave;
 

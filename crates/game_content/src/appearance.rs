@@ -203,7 +203,7 @@ fn missing_files<S>(
     let mut reported = BTreeSet::new();
     for (id, _, flags, _) in registry.iter().skip(1) {
         // A placeholder has no file: it is drawn with the missing texture. A block with states
-        // has one file for all of them, named after its type (step B1-9).
+        // has one file for all of them, named after its type.
         let name = file_name_of(registry, id);
         if !files_of.contains(name) && !flags.contains(BlockFlags::UNKNOWN) && reported.insert(name)
         {

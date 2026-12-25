@@ -9,7 +9,7 @@ use crate::support::{
     Net, NetOptions, Received, TempDir, break_and_save, send_break, server_block, session_player,
 };
 
-/// Step S4b-4, end to end: a client breaks a block, and the server journals it in its world
+/// End to end: a client breaks a block, and the server journals it in its world
 /// database (with the chunk's first checkpoint in one transaction, unless the checkpoint
 /// scheduler saved the explored chunk before); read back, the chunk has the block broken at
 /// the revision the client was told.
@@ -47,7 +47,7 @@ fn a_client_edit_is_saved_in_the_world_database() {
         .unwrap()
         .unwrap();
     let storage = stored.blob.decode().unwrap();
-    // Since step S4b-6a the spawn chunks are explored: the checkpoint scheduler may have
+    // The spawn chunks are explored: the checkpoint scheduler may have
     // given this one its first save before the edit, which is then a journal row; otherwise
     // the edit's tick carried the chunk's first checkpoint, with the edit in it.
     let (block, revision) = match stored.edits.as_slice() {
@@ -132,7 +132,7 @@ fn a_changed_chunk_is_encoded_when_a_client_needs_it() {
     assert_eq!(storage.get(cell.split().1), BlockId::AIR);
 }
 
-/// Step S4b-5c, failed before (the server regenerated every chunk at each start, so an edit
+/// Failed before (the server regenerated every chunk at each start, so an edit
 /// was lost at the restart): edits in the spawn area and in a chunk acquired on demand survive
 /// a restart, read back from the world database (never generated over), and a reloaded chunk
 /// edited again survives the next restart (its revision was restored, so its journal replays).
@@ -226,7 +226,7 @@ fn edits_survive_restarts_in_the_spawn_area_and_beyond() {
     writer.shutdown().unwrap();
 }
 
-/// ADR 0042 step L5, end to end on a real file: a player's edit that takes the only blocker
+/// ADR 0042, end to end on a real file: a player's edit that takes the only blocker
 /// out of a chunk's column writes that chunk's stored sky row in the tick's batch (its
 /// columns now and as generated), read back by the column's sky load (review of L5c: no test
 /// covered the server's rows).
@@ -314,7 +314,7 @@ fn received_since(net: &Net, from: usize) -> Vec<WorldToClient> {
     net.client.world().resource::<Received>().messages[from..].to_vec()
 }
 
-/// Steps S4b-6b and S4b-6c, end to end: a client edits a chunk out of the spawn area, walks
+/// End to end: a client edits a chunk out of the spawn area, walks
 /// away past its retained cylinder, the server unloads the chunk (its edit saved and
 /// confirmed), the client comes back and receives it again from the world database, with
 /// the edit and at the same revision; a later edit there goes

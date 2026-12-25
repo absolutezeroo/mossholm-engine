@@ -13,7 +13,7 @@
 //! Before any of that, the world's folder is opened or created (`folder.rs`): its
 //! `world.ron`, written once, gives the seed and the generator settings, and its `world.lock`
 //! keeps a second process out (`store.rs` lists, creates and deletes world folders for the
-//! menus, step M0-5). Then its database (`database.rs`, `world.sqlite`): the
+//! menus). Then its database (`database.rs`, `world.sqlite`): the
 //! world's block ids and content hash, its clock ([`WorldClock`], `clock.rs`), its writer thread
 //! closed with the lock after the app.
 
@@ -278,7 +278,7 @@ pub fn chunk_data(pos: ChunkPos, chunk: &ChunkStorage) -> Result<WorldToClient, 
 }
 
 /// [`chunk_data`] at revision `revision` (a chunk read back from the world database).
-/// Every layer of `cells` compacted (a second one when it holds mixed cells, step M5; a fluid
+/// Every layer of `cells` compacted (a second one when it holds mixed cells; a fluid
 /// one when a cell holds a fluid, ADR 0047).
 pub(crate) fn chunk_data_at(
     pos: ChunkPos,
@@ -290,15 +290,15 @@ pub(crate) fn chunk_data_at(
         revision,
         payload: chunk_payload(&cells.blocks)?,
         parts: cells.parts.as_ref().map(chunk_payload).transpose()?,
-        // Open until the server's sky integrates the chunk (`ServerSky::integrate`, ADR 0042
-        // step L5): every chunk entering `ChunkMessages` goes through it.
+        // Open until the server's sky integrates the chunk (`ServerSky::integrate`, ADR 0042):
+        // every chunk entering `ChunkMessages` goes through it.
         sky: game_protocol::SkyMask::Open,
         fluids: cells.fluids.as_ref().map(chunk_payload).transpose()?,
     })
 }
 
-/// A loaded chunk's layer beside its blocks as `ChunkData` carries it (its second parts, step
-/// M4; its fluids, ADR 0047): `None` when it holds nothing but air.
+/// A loaded chunk's layer beside its blocks as `ChunkData` carries it (its second parts; its
+/// fluids, ADR 0047): `None` when it holds nothing but air.
 pub(crate) fn layer_payload(
     layer: Option<&Arc<ChunkStorage>>,
 ) -> Result<Option<ChunkPayload>, ChunkPayloadError> {

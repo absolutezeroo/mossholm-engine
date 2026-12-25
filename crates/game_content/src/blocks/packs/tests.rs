@@ -249,7 +249,7 @@ fn the_engine_pack_must_define_air_and_every_packs_errors_are_listed() {
     );
 }
 
-/// Audit A83: every bad manifest of the folder is named at once, with its file. Failed before:
+/// Every bad manifest of the folder is named at once, with its file. Failed before:
 /// loading stopped at the first one, so a folder of mods was mended one start at a time.
 #[test]
 fn every_bad_manifest_is_named_with_its_file() {
@@ -350,7 +350,7 @@ fn the_game_pack_is_the_one_pack_saying_so() {
     );
 }
 
-/// Audit A81: every pack of the set is checked, not the engine's alone.
+/// Every pack of the set is checked, not the engine's alone.
 #[test]
 fn a_pack_for_another_api_is_refused() {
     let later =
@@ -367,7 +367,7 @@ fn a_pack_for_another_api_is_refused() {
     );
 }
 
-/// Audit A79: a former name belongs to one block of the whole set. Failed before: each pack was
+/// A former name belongs to one block of the whole set. Failed before: each pack was
 /// checked alone, so two packs claiming one name loaded, and a world's blocks of that name became
 /// the ones of the pack loaded first.
 #[test]

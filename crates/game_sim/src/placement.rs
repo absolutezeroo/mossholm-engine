@@ -1,4 +1,4 @@
-//! The state a placed block takes (ADR 0033 decision 5, step B1-6c): a placement names the
+//! The state a placed block takes (ADR 0033 decision 5): a placement names the
 //! block's **default** state and how the player aimed; [`placement_state`] chooses the state.
 //! The client runs it to predict, the server to decide: the same pure function on the same
 //! integers gives the same state on both (no float, ADR 0007).
@@ -13,13 +13,14 @@
 //! | `mount` | `behind`, `below`, `above` | `below` on a top face, `above` on a bottom face, else `behind`; on the first two, `facing` is the way the player looks |
 //! | `axis` | `x`, `y`, `z` | the axis of the face clicked |
 //! | `half` | `bottom`, `top` | `bottom` on a top face, `top` on a bottom face, else the hit point's half |
-//! | `half_cell` | `bottom`, `top`, `double`, `north`, `south`, `east`, `west` | as `half`, never `double`; sneaking on a side (`PlaceAim::sneak`, step M1), the vertical half against the clicked block |
+//! | `half_cell` | `bottom`, `top`, `double`, `north`, `south`, `east`, `west` | as `half`, never
+//! `double`; sneaking on a side (`PlaceAim::sneak`), the vertical half against the clicked block |
 //!
 //! Every other property keeps its default value: only its owner system writes it. A property
 //! or value a registry lacks (a hostile or modified one) leaves the default: the output is
 //! always a state of the requested block.
 //!
-//! Attached blocks (step B3-5b, ADR 0034): when the state the table gives needs a support
+//! Attached blocks (ADR 0034): when the state the table gives needs a support
 //! (`requires_support`) on another face than `face.opposite()` (from the cell written: the
 //! clicked block when placing beside it, the cell behind a replaced block when placing into
 //! it), the state changes one orientation property (`facing`, then `rotation`, `axis`, `half`)
@@ -99,10 +100,10 @@ pub fn placement_state(
                 }
             }
             "axis" => axis(face),
-            // `half_cell` (step B3-2b) is placed as a half; `double` only by completing a cell
+            // `half_cell` is placed as a half; `double` only by completing a cell
             // (`resolve_place`).
             "half" => half(face, aim),
-            // Step M1 (ADR 0036 amendment): sneaking on a side, a vertical half against the
+            // ADR 0036 amendment: sneaking on a side, a vertical half against the
             // clicked block; otherwise a half as for `half`.
             "half_cell" if aim.sneak && face.offset()[1] == 0 => side_name(face.opposite()),
             "half_cell" => half(face, aim),
@@ -130,7 +131,7 @@ pub fn placement_state(
 const ORIENTATIONS: [&str; 4] = ["facing", "rotation", "axis", "half"];
 
 /// `state`, or the state of the same block differing in one orientation property whose need
-/// faces `face`'s opposite (step B3-5b; module doc).
+/// faces `face`'s opposite (module doc).
 fn attach(
     registry: &BlockRegistry,
     block_type: BlockType,

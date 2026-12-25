@@ -152,7 +152,7 @@ fn replies_render_the_built_in_keys_in_english_and_others_as_key_and_arguments()
         text("mossholm.help.command", &["tp"]),
         "mossholm.help.command: tp"
     );
-    // Roles and grants (step D5-5c1).
+    // Roles and grants.
     assert_eq!(
         text("mossholm.role.set", &["2", "moderator"]),
         "Player 2 is now moderator."

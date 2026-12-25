@@ -1,4 +1,4 @@
-//! Audit CLIENT-08: a server that stops answering is told well before the link is given up, and
+//! A server that stops answering is told well before the link is given up, and
 //! never while it answers.
 
 use std::time::Duration;

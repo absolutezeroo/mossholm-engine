@@ -1,7 +1,8 @@
 //! The player rows of the tick's batch (steps S4c-5a and S4c-7 of `reports/Player persistence
 //! S4c.md`; ADR 0006 amendment "player persistence design"): players created, joined and saved
-//! this tick, changes of their roles and grants (step D5-5b2, ADR 0031) and of their stacks
-//! (step I2, ADR 0024), committed in the same `CommitTick` as the tick's chunk rows (never a separate request: a
+//! this tick, changes of their roles and grants (ADR 0031) and of their stacks
+//! (ADR 0024), committed in the same `CommitTick` as the tick's chunk rows (never a separate
+//! request: a
 //! player must never be durable without the chunks it acted on, nor the reverse), and which
 //! of them the writer has not confirmed yet. A player's row is loaded back only once every
 //! save of it is confirmed (INV-28): a load would read an older row.

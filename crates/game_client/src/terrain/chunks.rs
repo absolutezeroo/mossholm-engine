@@ -64,7 +64,7 @@ impl Appearances {
     }
 }
 
-/// The local pack's appearances, by block name (step N8-6): resolved into [`Appearances`]
+/// The local pack's appearances, by block name: resolved into [`Appearances`]
 /// against the registry the pre-game handshake installs, so each block of the server's
 /// registry gets its local look (or the tinted missing texture). Absent headless.
 #[derive(Resource, Clone, Debug, Default)]
@@ -78,7 +78,7 @@ pub fn plugin(app: &mut App) {
         .init_resource::<MovingParts>()
         .init_resource::<Appearances>();
     // Chunk entities carry `DespawnOnExit(AppState::Session)`; their table and the looks
-    // (resolved against the session's registry) go too (ADR 0028, step M0-2).
+    // (resolved against the session's registry) go too (ADR 0028).
     crate::session::reset_on_leave::<ChunkEntities>(app);
     crate::session::reset_on_leave::<Drops>(app);
     crate::session::reset_on_leave::<Appearances>(app);

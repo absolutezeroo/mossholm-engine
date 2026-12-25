@@ -1,7 +1,7 @@
 //! Watercourse settings (`docs/specs/worldgen.md` step R1, ADR 0016 amended): what the one pass
 //! over the whole world reads to decide where fluid runs down to the sea, how high it stands and
-//! how wide it gets (`game_worldgen::Courses`), then how each course shapes the land it crosses
-//! (step R3) and what it springs from (step R4a). A course holds the sea's fluid, another one or
+//! how wide it gets (`game_worldgen::Courses`), then how each course shapes the land it crosses and
+//! what it springs from. A course holds the sea's fluid, another one or
 //! none.
 //!
 //! Every shape is a setting, left out for the ordinary one: what a pack does not write stays as

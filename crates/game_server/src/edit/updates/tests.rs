@@ -1,4 +1,4 @@
-//! Block updates (step B1-10b): the queue, the support rule, and a frame's settling.
+//! Block updates: the queue, the support rule, and a frame's settling.
 
 use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_sim::{Edit, Tick};
@@ -13,7 +13,7 @@ use crate::edit::{
 use crate::world::{ChunkResidency, ModifiedCaps};
 
 /// Air, a flower that needs a support, a lantern hanging when `half=top`, a sconce needing the
-/// upper part of the face behind it, two slabs (step M6a: a mixed cell), stairs, stone.
+/// upper part of the face behind it, two slabs (a mixed cell), stairs, stone.
 fn registry() -> BlockRegistry {
     game_content::load_engine_pack(
         ENGINE_DIR,
@@ -293,7 +293,7 @@ fn digging_out_a_support_breaks_the_column_it_held() {
     }
 }
 
-/// Audit D03, the owner's choice: a direct consequence is judged at the end of its frame.
+/// The owner's choice: a direct consequence is judged at the end of its frame.
 /// A support removed and put back within one frame holds its flower; removed in one frame,
 /// the flower falls in that frame, even with a full queue and no budget, and putting the
 /// support back later changes nothing.
@@ -321,7 +321,7 @@ fn a_direct_consequence_is_judged_at_the_end_of_its_frame_whatever_the_load() {
     assert_eq!(scene.world.block(flower_at), Some(BlockId::AIR));
 }
 
-/// Audit F02-A: an edit is accepted only if its change can be broadcast. A loaded chunk
+/// An edit is accepted only if its change can be broadcast. A loaded chunk
 /// without a cached message (an invariant broken) refuses the edit before anything changes:
 /// no record, the world unchanged, the saves not halted.
 #[test]
@@ -455,7 +455,7 @@ fn a_break_never_modifies_a_new_chunk_past_the_cap() {
     }
 }
 
-/// Audit F03-A: a support at the top of one chunk holding a block at the bottom of the chunk
+/// A support at the top of one chunk holding a block at the bottom of the chunk
 /// above: digging it breaks the block in the other chunk in the same frame, each chunk
 /// modified and bumped once, so each journals its own change.
 #[test]
@@ -479,7 +479,7 @@ fn a_support_across_a_chunk_border_holds_and_drops_its_block() {
     }
 }
 
-/// Audit F03-B: a queued cell whose block was replaced before its check is judged as the
+/// A queued cell whose block was replaced before its check is judged as the
 /// block it now holds: a stone put where a falling flower was is never broken.
 #[test]
 fn a_block_replaced_before_its_check_is_judged_as_itself() {
@@ -497,7 +497,7 @@ fn a_block_replaced_before_its_check_is_judged_as_itself() {
     assert_eq!(scene.updates.broken, 1);
 }
 
-/// Audit D05: removing a pack never cascades. A world's block whose pack is gone is a solid
+/// Removing a pack never cascades. A world's block whose pack is gone is a solid
 /// placeholder (`BlockFlags::UNKNOWN_BLOCK`), and an id outside the registry reads the same:
 /// a supported block standing on one is not broken when the cell below is checked.
 #[test]
@@ -517,7 +517,7 @@ fn a_missing_packs_block_still_holds_what_stands_on_it() {
     );
 }
 
-/// Step B3-5a: the rule is the offered support, not `SOLID`: a flower on stone breaks when the
+/// The rule is the offered support, not `SOLID`: a flower on stone breaks when the
 /// stone becomes a bottom slab (solid, but its top offers nothing); a change beside it queues
 /// nothing (the flower needs only the face below).
 #[test]
@@ -541,7 +541,7 @@ fn a_support_turned_into_a_slab_drops_its_flower() {
     assert_eq!(scene.world.block(flower_at), Some(BlockId::AIR));
 }
 
-/// Step B3-5a, review: a need on another face than the one below. A lantern hung under a
+/// A need on another face than the one below. A lantern hung under a
 /// ceiling (`half=top` flips `requires_support(side: below)` to the face above) is the
 /// ceiling's dependent, not the floor's, and falls in the frame its ceiling is dug out.
 #[test]
@@ -570,7 +570,7 @@ fn a_hanging_lantern_falls_with_its_ceiling() {
     assert_eq!(scene.world.block(lantern_at), Some(BlockId::AIR));
 }
 
-/// The audit's witness T3 (step B3-5b): a wall mount needs a footprint of the face behind it.
+/// The audit's witness T3: a wall mount needs a footprint of the face behind it.
 /// On the back of stairs (a full face) it holds; when the stairs turn round, that face becomes
 /// their front (its lower half only), the needed area is no longer covered, and it falls.
 #[test]
@@ -601,7 +601,7 @@ fn a_wall_mount_falls_when_its_support_turns_away() {
     assert_eq!(scene.world.block(mount_at), Some(BlockId::AIR));
 }
 
-/// Step M6a (review of M4): a flower stands on a mixed cell by its two parts together (the
+/// A flower stands on a mixed cell by its two parts together (the
 /// top half offers the full top face); breaking that top half (`BreakPart`) leaves the bottom
 /// slab, whose top does not hold the flower: it falls in the same frame.
 #[test]

@@ -2,7 +2,7 @@
 //! ([`ChunkKey`]) and the stored bytes ([`ChunkBlob`], [`ChunkCodec`]) of the `chunk` and
 //! `chunk_edits` tables (migration `20261210180000_chunks`), and the tick's chunk rows
 //! ([`JournalEdit`], [`Checkpoint`]) that a [`crate::TickBatch`] commits
-//! (`Request::CommitTick`, step S4b-2). Reads are in `writer/load.rs` (step S4b-3). Beside
+//! (`Request::CommitTick`). Reads are in `writer/load.rs`. Beside
 //! them, two summaries stored only where an edit made them differ from the generator: a
 //! chunk's sky columns (`sky.rs`) and a chunk column's surface (`surface.rs`, [`ColumnKey`]); and
 //! what its cells keep of the processes time takes them through (`timed.rs`).

@@ -80,7 +80,7 @@ pub(in crate::blocks) fn connected_variants(
     Ok(variants)
 }
 
-/// A tapered stack's three parts (caves step C7), each one box at least, inside the cell and
+/// A tapered stack's three parts, each one box at least, inside the cell and
 /// valid for both roles; `(base, middle, tip)`, authored standing on the floor.
 pub(in crate::blocks) fn tapered_parts(
     base: &[[u8; 6]],
@@ -228,7 +228,7 @@ pub(super) fn common_support(
     })
 }
 
-/// Step B3-6a: the corner variants of a state of a block with `corners`, in `Corner::ALL`'s
+/// The corner variants of a state of a block with `corners`, in `Corner::ALL`'s
 /// order, made in the local frame from its shapes (an outer corner on a side: the shape and
 /// itself turned so its back is on that side, in common; an inner one: both together), then
 /// turned as the state is. `state`'s occlusion and offered support are narrowed to what every

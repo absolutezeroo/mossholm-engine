@@ -229,7 +229,7 @@ fn a_silent_client_is_cut_after_the_timeout() {
 
 /// The deadline is the whole request's: a client sending a byte at a time, each well within
 /// the timeout, is cut at the timeout, and the guest behind it is served. Failed while the
-/// timeout bounded each read (the review of step LAN-2b): the trickle held the service for
+/// timeout bounded each read: the trickle held the service for
 /// all the time it lasted.
 #[test]
 fn a_client_sending_a_byte_at_a_time_is_cut_and_the_next_guest_is_served() {

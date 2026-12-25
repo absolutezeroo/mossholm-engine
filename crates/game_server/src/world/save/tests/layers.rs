@@ -12,7 +12,7 @@ use super::{DUE_ONLY, checkpointed, chunk_x, committed, messages_of, messages_wi
 use crate::test_support::TempDir;
 use crate::world::save::*;
 
-/// Step M5: a mixed cell's change is journaled with its second part (in M4, before the
+/// A mixed cell's change is journaled with its second part (in M4, before the
 /// journal carried one, the saves halted instead).
 #[test]
 fn a_mixed_cell_is_journaled_with_its_second_part() {
@@ -106,7 +106,7 @@ fn rows_read_back_age_from_the_tick_they_are_loaded_at() {
     assert_eq!(saves.journal.dirty_since(chunk_x(0)), Some(Tick(500)));
 }
 
-/// Steps M5 (review) and W5: a checkpoint taken from a cached `ChunkData` with a second and a
+/// A checkpoint taken from a cached `ChunkData` with a second and a
 /// fluid layer carries them to the database and back: committed, loaded, restored, the cells
 /// are whole. Without them, the checkpoint would delete the journal rows that held them.
 #[test]
@@ -154,7 +154,7 @@ fn a_checkpoint_carries_every_layer_to_the_database_and_back() {
     writer.shutdown().unwrap();
 }
 
-/// A stored sky row (ADR 0042 step L5) rides the tick's batch, keeps its chunk unconfirmed
+/// A stored sky row (ADR 0042) rides the tick's batch, keeps its chunk unconfirmed
 /// until that batch is confirmed (review of L5c: as a journal row, whatever else the batch
 /// holds), counts as unsent, goes whole into a batch a full queue refused, and nothing is
 /// kept once the saves halted.
@@ -249,7 +249,7 @@ fn a_sky_row_rides_the_batch_and_keeps_its_chunk_unconfirmed() {
     assert!(!saves.is_unconfirmed(chunk_x(1)));
 }
 
-/// Step K16: what time changed of a chunk before it came is journaled when it is little, and saved with
+/// What time changed of a chunk before it came is journaled when it is little, and saved with
 /// the whole chunk when it would fill its journal; never twice.
 #[test]
 fn what_time_changed_before_a_chunk_came_is_saved_once() {
@@ -292,7 +292,7 @@ fn what_time_changed_before_a_chunk_came_is_saved_once() {
     );
 }
 
-/// Step K16: the rows of the cells time changes and the chunks that leave with some ride the tick's
+/// The rows of the cells time changes and the chunks that leave with some ride the tick's
 /// batch, and keep their chunk from being unloaded or loaded until the request that carries the last
 /// of them is confirmed.
 #[test]

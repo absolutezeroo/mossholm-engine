@@ -415,7 +415,7 @@ fn grounded_while_walking(state: &mut PlayerState, world: &VoxelWorld, ticks: us
         .collect()
 }
 
-/// Ground snap (ADR 0008 amendment of 2026-12-19, step S2): walking off a slab onto the floor,
+/// Ground snap (ADR 0008 amendment of 2026-12-19): walking off a slab onto the floor,
 /// or down stairs, the walker follows the ground: never a tick in the air.
 #[test]
 fn walking_down_a_slab_or_stairs_follows_the_ground() {

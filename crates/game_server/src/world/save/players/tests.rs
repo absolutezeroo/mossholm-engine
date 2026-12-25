@@ -181,7 +181,7 @@ fn created(item: u16, player: u32) -> ItemOp {
     }
 }
 
-/// Step I2 (review): an item operation leaves its holder unconfirmed until the request carrying
+/// An item operation leaves its holder unconfirmed until the request carrying
 /// it is committed, one recorded behind a carried batch included: a join would otherwise read
 /// stacks without it, and the next give would create into a taken slot.
 #[test]
@@ -263,7 +263,7 @@ fn save(raw: u32, x: i32) -> game_persistence::PlayerSave {
     }
 }
 
-/// Step S4c-7: two saves of one player before a batch keep the newest only (the writer refuses
+/// Two saves of one player before a batch keep the newest only (the writer refuses
 /// two saves of a player in a batch, which would halt every save).
 #[test]
 fn a_later_save_of_a_player_replaces_the_pending_one() {
@@ -275,7 +275,7 @@ fn a_later_save_of_a_player_replaces_the_pending_one() {
     assert_eq!(batch.player_saves, [save(1, 7), save(2, 1)]);
 }
 
-/// Step S4c-7: a player leaving while an earlier batch of it is carried (the queue full): its
+/// A player leaving while an earlier batch of it is carried (the queue full): its
 /// leave save goes in the next batch, never merged with the carried one, and the player stays
 /// unconfirmed until that later batch is confirmed.
 #[test]
@@ -304,7 +304,7 @@ fn a_leave_save_while_a_batch_is_carried_goes_in_the_next_one() {
     assert!(!saves.is_player_unconfirmed(id(1)));
 }
 
-/// Step D5-5b2: a permission change rides the batch after the player rows and keeps its
+/// A permission change rides the batch after the player rows and keeps its
 /// target unconfirmed until the request carrying it is confirmed; a full queue carries it;
 /// nothing is recorded once halted.
 #[test]

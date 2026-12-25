@@ -1,4 +1,4 @@
-//! First saves (step S4b-6a): the explored chunks (generated and integrated with nothing on
+//! First saves: the explored chunks (generated and integrated with nothing on
 //! disk) waiting for their first checkpoint, those of them the unload sweep waits for (served
 //! first, at most `max_unload_waits`), and the two round robin cursors the scheduler serves
 //! them with.

@@ -155,7 +155,7 @@ fn derived_uv(vertex: &TerrainVertex) -> [f32; 2] {
     [along(u), along(v)]
 }
 
-/// Audit D06, step B3-4: positions in sixteenths of a block (box models: a slab's top at
+/// Positions in sixteenths of a block (box models: a slab's top at
 /// half height) go through the packed vertex exactly, every one from 0 to 32.
 #[test]
 fn sixteenths_go_through_the_packed_vertex_exactly() {
@@ -182,7 +182,7 @@ fn sixteenths_go_through_the_packed_vertex_exactly() {
     assert_eq!(unpacked, positions);
 }
 
-/// Step B3-4 on the shipped packs: a cobblestone slab meshed by the greedy mesher and
+/// On the shipped packs: a cobblestone slab meshed by the greedy mesher and
 /// packed shows its top at half a block.
 #[test]
 fn a_shipped_slab_is_drawn_at_half_height() {

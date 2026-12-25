@@ -50,7 +50,7 @@ fn received_chunks_are_stored_meshed_and_unloaded() {
     assert_eq!(meshes, 0, "the mesh entity is despawned");
 }
 
-/// Audit CLIENT-06: what the loading screen waits for comes true with chunks that get no mesh,
+/// What the loading screen waits for comes true with chunks that get no mesh,
 /// all air or buried, as with the one that has faces.
 #[test]
 fn chunks_with_nothing_to_draw_count_as_drawn() {
@@ -151,7 +151,7 @@ fn the_view_distance_answer_is_recorded() {
     assert_eq!(granted(&net), Some(12), "the latest answer stays");
 }
 
-/// Step N8-6b (ADR 0012, decision D11): the registry is the server's, so a block id outside
+/// ADR 0012, decision D11: the registry is the server's, so a block id outside
 /// it, in a chunk, a block change or an edit refusal, is invalid server data: nothing of it is written, nothing
 /// after it is applied, and the client disconnects itself.
 #[test]
@@ -189,14 +189,14 @@ fn a_block_id_outside_the_registry_disconnects_the_client() {
                     actual_fluid: BlockId::AIR,
                 },
             },
-            // Step M4: a second part is checked like a block.
+            // A second part is checked like a block.
             "cell change" => WorldToClient::CellChanged {
                 pos: BlockPos::new(5, 5, 5),
                 first: stone,
                 second: unknown,
                 revision: ChunkRevision(1),
             },
-            // Step W5: and a fluid.
+            // And a fluid.
             "fluid change" => WorldToClient::FluidsChanged {
                 chunk: CENTER,
                 revision: ChunkRevision(1),
@@ -245,8 +245,8 @@ fn a_block_id_outside_the_registry_disconnects_the_client() {
     }
 }
 
-/// A host that ignores the window is left, the player told why, before it takes all the memory
-/// (audit A40). Failed before: the queue had no bound.
+/// A host that ignores the window is left, the player told why, before it takes all the memory.
+/// Failed before: the queue had no bound.
 #[test]
 fn a_server_that_floods_the_inbox_is_left() {
     let mut net = Net::new();
@@ -278,7 +278,7 @@ fn most_held_until_left(net: &mut Net) -> usize {
     most
 }
 
-/// Audit SERVEUR-03: a host that never unloads what it sends is left at the first chunk past
+/// A host that never unloads what it sends is left at the first chunk past
 /// what the view distance it granted can hold; up to there it is an honest one. Failed before:
 /// the client kept every chunk it was sent.
 #[test]
@@ -341,7 +341,7 @@ fn light_bytes(net: &Net) -> usize {
     light.heap_bytes()
 }
 
-/// Audit SERVEUR-03: few enough chunks, but heavy ones: their blocks and their light count, and
+/// Few enough chunks, but heavy ones: their blocks and their light count, and
 /// the host is left once they take more than the client gives a world.
 #[test]
 fn a_server_whose_chunks_take_too_much_memory_is_left() {
@@ -395,7 +395,7 @@ fn chunks_being_unloaded_make_the_next_ones_wait() {
 }
 
 /// The unloads wait for their turn, a few per frame: those of chunks never sent would pile up
-/// without end (audit A40).
+/// without end.
 #[test]
 fn an_unload_of_a_chunk_not_held_is_not_kept() {
     let mut net = Net::new();
@@ -430,7 +430,7 @@ fn fluid_cells(
     game_protocol::BoundedList::new(cells.collect()).unwrap()
 }
 
-/// Step W5 (ADR 0047): a chunk arrives with its fluids; a block change displaces the fluid of
+/// ADR 0047: a chunk arrives with its fluids; a block change displaces the fluid of
 /// its cell without a message for it, and a break leaves it; `FluidsChanged` writes the layer,
 /// its cells each one revision; a fluid the cell cannot hold is dropped and the chunk stale.
 #[test]
@@ -512,7 +512,7 @@ fn the_servers_fluids_are_applied() {
     );
 }
 
-/// Step M4: a `CellChanged` whose two known parts make no cell (two stone blocks) is
+/// A `CellChanged` whose two known parts make no cell (two stone blocks) is
 /// dropped: the cell keeps its block, the connection lives, and later messages apply.
 #[test]
 fn a_cell_change_with_parts_that_make_no_cell_is_dropped() {

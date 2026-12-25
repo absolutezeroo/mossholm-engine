@@ -50,7 +50,7 @@ pub enum EditRejection {
     NotSaving,
     /// The server holds the chunk but no cached message for it: an invariant broken (the two
     /// are loaded together). Refused **before** anything is applied, so an accepted edit is
-    /// always one whose change can be broadcast and journaled (audit F02-A).
+    /// always one whose change can be broadcast and journaled.
     #[error("chunk {0:?} has no cached message on the server")]
     NotCached(ChunkPos),
     /// The edit would leave a state owed a later change in a chunk that holds the most it may

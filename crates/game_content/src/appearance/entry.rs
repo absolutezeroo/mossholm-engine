@@ -260,8 +260,8 @@ pub struct FluidEntry {
     pub fog_color: String,
     /// Where nothing shows any more, in blocks from the eye: 1 to [`MAX_FLUID_FOG_DISTANCE`].
     pub fog_distance: u16,
-    /// The texture of its sides and of a surface that runs, drawn along the current (ADR 0047,
-    /// step W8): painted running down. It repeats over neighbouring blocks. Without it the
+    /// The texture of its sides and of a surface that runs, drawn along the current (ADR 0047):
+    /// painted running down. It repeats over neighbouring blocks. Without it the
     /// fluid's `textures` stay everywhere.
     #[serde(default)]
     pub flow: Option<String>,
@@ -339,7 +339,7 @@ pub struct Overlay {
 /// Which texture goes on which face. Compass names follow Minecraft: north is -Z, south +Z,
 /// east +X, west -X, up +Y, down -Y. They name the block's default orientation, which is its
 /// local frame (ADR 0034: front -Z, right +X), so `front`, `back`, `right` and `left` may be
-/// written for `north`, `south`, `east` and `west` (step B3-5c); every state shows them turned
+/// written for `north`, `south`, `east` and `west`; every state shows them turned
 /// as its shapes are (`oriented`).
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]

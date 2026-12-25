@@ -200,7 +200,7 @@ fn the_pause_and_local_world_end_with_the_session() {
 
 /// The LAN line and button follow `LanStatus` (LAN-1b review): the button waits while opening,
 /// comes back after a failure, goes once open (the focus moving to Resume), and the line says
-/// each state. Any build offers it for a world this process runs (step LAN-2c).
+/// each state. Any build offers it for a world this process runs.
 #[test]
 fn the_lan_line_and_button_follow_the_status() {
     use crate::lan::LanStatus;

@@ -5,7 +5,7 @@ use crate::{WorldgenSettings, load_worldgen, parse_worldgen, validate_worldgen};
 const SHIPPED_WORLDGEN: &str =
     include_str!("../../../../../content/mossholm_survival/worldgen.ron");
 
-/// A cave section of every kind, as the shipped file will write it (step C6).
+/// A cave section of every kind, as the shipped file will write it.
 const CAVES: &str = r#"
     caves: Some((
         band: (bottom: -200, clearance: 8),

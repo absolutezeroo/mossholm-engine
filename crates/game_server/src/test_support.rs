@@ -164,7 +164,7 @@ pub(crate) fn shipped_generator() -> WorldGenerator {
     .unwrap()
 }
 
-/// The shipped world with a cave entrance tried in every chunk column (step C10): many
+/// The shipped world with a cave entrance tried in every chunk column: many
 /// columns breached around the spawn, with the shipped blocks (leaves and speleothems let the
 /// sky through).
 pub(crate) fn entrance_generator() -> WorldGenerator {
@@ -192,7 +192,7 @@ pub(crate) fn entrance_generator() -> WorldGenerator {
     .unwrap()
 }
 
-/// The shipped terrain under a dense wood of oaks on every biome (step W5): a tree in most
+/// The shipped terrain under a dense wood of oaks on every biome: a tree in most
 /// 4-block cells, so the spawn column and its neighbours are covered.
 pub(crate) fn grove_generator() -> WorldGenerator {
     let registry = game_content::test_support::shipped_registry();

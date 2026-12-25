@@ -1,4 +1,4 @@
-//! When the world's clock is saved (step K7, ADR 0052): with everything a tick stores, so no time
+//! When the world's clock is saved (ADR 0052): with everything a tick stores, so no time
 //! stored is ever ahead of it, and alone once it has gone `world_clock_save_interval_ticks`
 //! without, so a crash of a server where nothing changes takes no more than that from the world's
 //! time. A server that stops saves it as it is.

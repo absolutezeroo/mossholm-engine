@@ -144,7 +144,7 @@ fn last_played_reads_as_a_duration() {
     );
 }
 
-/// Step D5-5a: a world that allows cheats says so in its row; the others say nothing of it.
+/// A world that allows cheats says so in its row; the others say nothing of it.
 #[test]
 fn a_world_that_allows_cheats_says_so_in_its_row() {
     let mut app = solo_app();
@@ -165,7 +165,7 @@ fn a_world_that_allows_cheats_says_so_in_its_row() {
     );
 }
 
-/// Step D5-5a2: a world where a cheat was used says so instead of "allowed".
+/// A world where a cheat was used says so instead of "allowed".
 #[test]
 fn a_world_where_a_cheat_was_used_says_so() {
     let mut app = solo_app();
@@ -265,7 +265,7 @@ fn a_world_missing_content_is_played_only_after_its_panel() {
     );
 }
 
-/// A world whose spawn chunks cannot be read (audit A10) says so in its row; its Play opens a
+/// A world whose spawn chunks cannot be read says so in its row; its Play opens a
 /// panel that says what a repair loses; Cancel changes nothing, and only "Back up and repair"
 /// plays it, with the list's token, once.
 #[test]
@@ -376,7 +376,7 @@ fn the_buttons_stay_on_screen_under_a_long_list() {
 
 /// A world an older generator made says so in its row; its Play opens a panel that says what is kept
 /// and what changes; Cancel changes nothing, and only "Back up and play" plays it, with the list's
-/// token, once. Failed before (audit MONDE-03): such a world could not be played at all.
+/// token, once. Failed before: such a world could not be played at all.
 #[test]
 fn a_world_of_an_older_generator_is_played_only_after_its_panel() {
     let mut app = solo_app();

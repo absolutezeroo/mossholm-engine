@@ -26,13 +26,13 @@ mod tests;
 use bevy::prelude::*;
 
 pub fn plugin(app: &mut App) {
-    // A session's world state (ADR 0028, step M0-2).
+    // A session's world state (ADR 0028).
     crate::session::reset_on_leave::<world_sync::WorldInbox>(app);
     crate::session::reset_on_leave::<world_sync::ChunkRevisions>(app);
     crate::session::reset_on_leave::<edits::PredictedEdits>(app);
     crate::session::reset_on_leave::<view_distance::GrantedViewDistance>(app);
     crate::session::reset_on_leave::<view_distance::ViewLimit>(app);
-    // The block inspector's edits (audit D12 O02-b): emptied, its capacity kept.
+    // The block inspector's edits: emptied, its capacity kept.
     app.init_resource::<edit_trace::EditTrace>()
         .add_systems(
             OnExit(crate::app_state::AppState::Session),
@@ -46,8 +46,8 @@ pub fn plugin(app: &mut App) {
             )
                 .in_set(crate::session::SessionReset),
         )
-        // Single player: the integrated server's decisions on the host's edits (audit D12
-        // O02-c), whose feed the `game` binary inserts with each session.
+        // Single player: the integrated server's decisions on the host's edits, whose feed the
+        // `game` binary inserts with each session.
         .add_systems(
             PreUpdate,
             crate::debug::edit_decisions::read_edit_decisions

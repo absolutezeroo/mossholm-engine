@@ -1,4 +1,4 @@
-//! Block families generated offline (the owner's audit D05, `reports/Generated block
+//! Block families generated offline (`reports/Generated block
 //! families.md`, the owner's choices of 2026-12-19): one family file describes materials and
 //! shapes, and [`expand`] writes, for each member a family lists, the ordinary block file and
 //! appearance file an author would write by hand. Pure: text in, text out; `cargo xtask

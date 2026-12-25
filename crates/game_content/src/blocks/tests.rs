@@ -9,7 +9,7 @@ use game_voxel::BlockId;
 use game_voxel::MAX_BLOCK_NAME_LEN;
 
 fn core() -> PackManifest {
-    // As the shipped manifest: the base pack was `core` before step B1-4b.
+    // As the shipped manifest: the base pack was `core` once.
     parse_manifest(r#"(id: "mossholm", former_ids: ["core"], version: "0.1.0", api_version: 1)"#)
         .unwrap()
 }
@@ -43,7 +43,7 @@ fn load(files: &[(&str, &str)]) -> Result<BlockRegistry, LoadError> {
 
 const AIR: (&str, &str) = ("air.ron", "(solid: false, color: (0, 0, 0))");
 
-/// Step B1-3: a block file with properties loads as one id per state, its states
+/// A block file with properties loads as one id per state, its states
 /// together in state index order, typed; a bad property fails with the others' errors.
 #[test]
 fn a_block_with_properties_loads_one_id_per_state() {
@@ -87,10 +87,10 @@ fn a_block_with_properties_loads_one_id_per_state() {
     assert_eq!(errors.len(), 2, "{errors:?}");
 }
 
-/// The move from the single `blocks.ron` list to one file per block (ADR 0011 amendment,
-/// step B0) changes no id, flag or colour: the registry equals the one built from the
+/// The move from the single `blocks.ron` list to one file per block (ADR 0011 amendment) changes no
+/// id, flag or colour: the registry equals the one built from the
 /// last `blocks.ron`, whose entries are copied here in their file order. Blocks added
-/// since (step B2) are left out, and the tags the files name since: the tags are the game pack's, and
+/// since are left out, and the tags the files name since: the tags are the game pack's, and
 /// the registry holds none.
 #[test]
 fn one_file_per_block_keeps_the_blocks_ron_registry() {

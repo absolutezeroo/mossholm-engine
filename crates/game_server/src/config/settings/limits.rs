@@ -42,7 +42,7 @@ const _: () = assert!(INTEGRATED_BYTES_PER_TICK <= MAX_BYTES_PER_TICK);
 const _: () = assert!(INTEGRATED_BURST_BYTES <= MAX_BURST_BYTES);
 
 impl ServerConfig {
-    /// The players `admins` lists (step D5-5c2), for [`ServerRights::initial_admins`]
+    /// The players `admins` lists, for [`ServerRights::initial_admins`]
     /// (`add_server_plugins` sets it).
     ///
     /// [`ServerRights::initial_admins`]: crate::commands::ServerRights::initial_admins
@@ -274,7 +274,7 @@ impl ServerConfig {
             .min(self.max_players.value)
     }
 
-    /// The default role's flight (step D5-5d): `mossholm.fly` if `allow_flight`, and the
+    /// The default role's flight: `mossholm.fly` if `allow_flight`, and the
     /// `max_fly_speed` quota (`startup::insert_default_role_flight`).
     pub fn default_role_flight(&self) -> DefaultRoleFlight {
         DefaultRoleFlight {

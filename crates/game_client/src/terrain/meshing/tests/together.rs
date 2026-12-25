@@ -42,7 +42,7 @@ fn uploaded(queue: &mut MeshQueue) -> Option<BTreeSet<ChunkPos>> {
     Some(first.into_iter().collect())
 }
 
-/// Audit A06: what the server changes is meshed off the frame. The chunks one change shows on
+/// What the server changes is meshed off the frame. The chunks one change shows on
 /// start in one frame, whatever the free slots, and are uploaded in one: a change seen on one
 /// chunk and not on its neighbour would show a hole.
 #[test]

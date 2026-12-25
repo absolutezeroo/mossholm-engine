@@ -78,7 +78,7 @@ fn main() -> anyhow::Result<()> {
         other => game_server::process_env(other),
     };
     let mut config = game_server::load_integrated(&lookup)?.config;
-    // `fly-bench` flies through this world: it must allow cheats (step D5-5a). A world made
+    // `fly-bench` flies through this world: it must allow cheats. A world made
     // before the setting already does.
     config.allow_cheats.value = true;
     // The cylinder the integrated server keeps around a player standing at the spawn point:

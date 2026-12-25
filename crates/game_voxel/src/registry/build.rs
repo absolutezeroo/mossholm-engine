@@ -91,7 +91,7 @@ impl BlockRegistry {
     }
 
     /// Fills the shape tables (`registry/shapes.rs` for the order): type by type, its declared
-    /// sets then its corner variants' shapes (step B3-6a), then each id's set (its state's, or
+    /// sets then its corner variants' shapes, then each id's set (its state's, or
     /// its flags'). Run again when the types are attached.
     fn build_shapes(&mut self) -> Result<(), RegistryError> {
         let mut tables = ShapeTables::default();
@@ -101,7 +101,7 @@ impl BlockRegistry {
                 .iter()
                 .map(|shapes| tables.intern(shapes))
                 .collect::<Result<_, _>>()?;
-            // Step B3-6a: each state's corner variants, right after its type's sets.
+            // Each state's corner variants, right after its type's sets.
             let mut corner_shapes = Vec::with_capacity(entry.corners.len());
             for corners in &entry.corners {
                 let mut state = [[0; 2]; 4];
@@ -157,7 +157,7 @@ impl BlockRegistry {
         Ok(())
     }
 
-    /// A typed registry (step B1-2, ADR 0033): `defs` as [`BlockRegistry::new`], and `types`
+    /// A typed registry (ADR 0033): `defs` as [`BlockRegistry::new`], and `types`
     /// the block types the content declares. Every key must name one state of its type (its
     /// properties exactly the type's, each with one of its values), except a placeholder
     /// (`UNKNOWN`, a block no pack defines any more); every state of every type must have an
@@ -206,7 +206,7 @@ impl BlockRegistry {
         Ok(registry)
     }
 
-    /// A typed registry whose rows' states are given (step B1-4, ADR 0033: a world's rows
+    /// A typed registry whose rows' states are given (ADR 0033: a world's rows
     /// resolved by the current content, `game_content::assign_block_ids`): `rows[i]` is the
     /// state id `i` names (`None` for a placeholder, and only for one). Several rows may name
     /// one state: the smallest id is its canonical one, the others are aliases. Every state of
@@ -309,7 +309,7 @@ impl BlockRegistry {
                 _ => return Err(TypeError::InvalidTag(tag.name.clone()).into()),
             }
         }
-        // Step B3-5a: the types each one stands on, by name, and the tags it names by index
+        // The types each one stands on, by name, and the tags it names by index
         // (never expanded), once every type is known.
         let mut named = vec![false; tags.len()];
         for entry in &mut registry.types {
@@ -453,7 +453,7 @@ impl BlockRegistry {
         }
     }
 
-    /// This registry without its types' aliases (step B1-5): what a snapshot carries, so what
+    /// This registry without its types' aliases: what a snapshot carries, so what
     /// a network client runs with. Aliases (`aliases`, `value_aliases`) only serve the
     /// resolution of a world's rows (`game_content::assign_block_ids`); a world's registry
     /// keeps the content's, read by nothing, so it equals a snapshot's registry only

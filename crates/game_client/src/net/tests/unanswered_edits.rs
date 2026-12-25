@@ -1,4 +1,4 @@
-//! Predicted edits the server never answers (audit CLIENT-05): it drops the requests past its
+//! Predicted edits the server never answers: it drops the requests past its
 //! cap per frame without a word, and no later edit may come whose ack would end them.
 
 use bevy::ecs::system::RunSystemOnce;

@@ -84,7 +84,7 @@ pub struct TerrainExtension {
     /// At `shading::lighting::SHADING_LOOK_BINDING`, written by `shading::lighting::sync_materials`.
     #[uniform(110)]
     pub shading: ShadingLook,
-    /// The local held light (ADR 0042 step L6), at `shading::held_light::HELD_LIGHT_BINDING`:
+    /// The local held light (ADR 0042), at `shading::held_light::HELD_LIGHT_BINDING`:
     /// written in place by `shading::held_light::follow_held_light`, never through the material.
     #[storage(111, read_only, visibility(fragment))]
     pub held_light: Handle<ShaderBuffer>,
@@ -205,7 +205,7 @@ pub fn plugin(app: &mut App) {
 }
 
 /// Writes every block's tint into the table when the appearances change (a new server's
-/// registry, step N8-6): in place, the buffer's size never changing.
+/// registry): in place, the buffer's size never changing.
 pub(crate) fn follow_tints(
     appearances: Option<Res<'_, Appearances>>,
     tints: Option<Res<'_, BlockTints>>,
@@ -450,7 +450,7 @@ mod tests {
             let line = format!("const {name}: u32 = {}u;", flag.0);
             assert!(SOURCE.contains(&line), "terrain.wesl must declare `{line}`");
         }
-        // The fixed quarter turns (step B1-9): bits 3 and 4 of the flags, read by a shift.
+        // The fixed quarter turns: bits 3 and 4 of the flags, read by a shift.
         let line = format!(
             "const FLAG_TURNS_SHIFT: u32 = {}u;",
             FaceFlags::QUARTER_TURNS_SHIFT
@@ -532,7 +532,7 @@ mod tests {
         }
     }
 
-    /// Step B3-4 (audit D06): the shader's `face_block` along the normal, mirrored here: the
+    /// The shader's `face_block` along the normal, mirrored here: the
     /// plane rounded to a sixteenth, a face looking +axis belonging to the block below its plane,
     /// one looking -axis to the block above. A slab's top at half height (an interior face)
     /// belongs to the slab's cell, where rounding the plane minus a whole block would go to the

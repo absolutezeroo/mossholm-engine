@@ -51,9 +51,9 @@ pub(crate) const WRITER_THREAD_NAME: &str = "world-db";
 #[derive(Debug)]
 pub struct WorldDb {
     pub client: DbClient,
-    /// The chunk load queue, served beside the writer (step S4b-3).
+    /// The chunk load queue, served beside the writer.
     pub loads: ChunkLoads,
-    /// Player loads, on the same queue and readers (step S4c-3).
+    /// Player loads, on the same queue and readers.
     pub player_loads: PlayerLoads,
     pub writer: WriterThread,
     pub info: OpenInfo,

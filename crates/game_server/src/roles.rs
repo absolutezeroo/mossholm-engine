@@ -1,8 +1,8 @@
-//! Capabilities and ranked roles (step D5-2, ADR 0031): the pure core, without Bevy or
+//! Capabilities and ranked roles (ADR 0031): the pure core, without Bevy or
 //! storage. A capability is a namespaced right (`mossholm.build`, `mymod.warp.use`) registered at
 //! start-up ([`Capabilities`]); a role bundles capabilities and has a rank ([`Roles`], built
 //! from [`RoleDef`]s: the built-in ones, later overridable by configuration), and quotas
-//! (its fly speed, step D5-5d); a player's effective rights are a [`CapabilitySet`], checked
+//! (its fly speed); a player's effective rights are a [`CapabilitySet`], checked
 //! in constant time. Who may change whose
 //! rights is decided by the five rules of [`rules`], the only behaviour (never opt-in).
 

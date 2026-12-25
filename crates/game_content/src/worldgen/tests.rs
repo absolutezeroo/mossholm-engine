@@ -94,7 +94,7 @@ fn a_block_of_several_cells_is_not_generated() {
     assert_eq!(validate_worldgen(&s, &registry()), refused("default_block"));
 }
 
-/// Audit A77. Failed before: any known block was taken, so a land of air (a hollow world,
+/// Failed before: any known block was taken, so a land of air (a hollow world,
 /// found on the first visit) or of a block with holes, whose columns' sky is wrong, loaded
 /// without a word.
 #[test]
@@ -157,7 +157,7 @@ fn the_land_is_made_of_full_solid_cubes() {
     );
 }
 
-/// Step W4 (ADR 0047): a sea names a fluid's source; anything else is refused at its field.
+/// ADR 0047: a sea names a fluid's source; anything else is refused at its field.
 #[test]
 fn a_sea_names_a_fluid() {
     let errors = |name: &str| {
@@ -191,7 +191,7 @@ fn a_sea_names_a_fluid() {
     assert!(parse_worldgen(&src).unwrap_err().message.contains("depth"));
 }
 
-/// Forests stage F7: a biome's box is read when given and its half widths bounded.
+/// A biome's box is read when given and its half widths bounded.
 #[test]
 fn a_biome_box_is_bounded() {
     let mut s = core();
@@ -222,7 +222,7 @@ fn a_biome_box_is_bounded() {
     );
 }
 
-/// Step R5: a biome of the sea says how deep it lies; it has no shore, a field may not read it
+/// A biome of the sea says how deep it lies; it has no shore, a field may not read it
 /// (the depth depends on the height, which reads the fields), and the land keeps one.
 #[test]
 fn a_biome_of_the_sea_is_bounded() {
@@ -349,7 +349,7 @@ fn reports_every_error_at_once() {
     assert!(matches!(errors[2], ContentError::EmptyTable(_)));
 }
 
-/// Audit A76: the land and what stands on it fit in the world's height, or the file is
+/// The land and what stands on it fit in the world's height, or the file is
 /// refused. Failed before: only the generator looked, so `content-report` passed a pack whose
 /// world then failed to start.
 #[test]
@@ -381,7 +381,7 @@ fn a_land_taller_than_the_world_is_refused() {
     assert!(*highest > 512, "{highest}");
 }
 
-/// Audit A78: every number the terrain's heights are computed from is taken up to its bound
+/// Every number the terrain's heights are computed from is taken up to its bound
 /// and refused past it (`game_worldgen`'s `the_widest_relief_*` tests generate at the
 /// bounds). Failed before for `y_scale`: any finite positive number passed, and a height
 /// multiplied by a huge one left the integers of the noise's grid.

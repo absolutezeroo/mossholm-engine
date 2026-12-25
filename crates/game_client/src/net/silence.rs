@@ -1,4 +1,4 @@
-//! How long the server has not answered (audit CLIENT-08). The client asks for an answer ten
+//! How long the server has not answered. The client asks for an answer ten
 //! times a second (lightyear's pings), so a silence shows long before the link is given up, and
 //! the game says so (`menu::notices`): until then the player went on in a world that had stopped.
 

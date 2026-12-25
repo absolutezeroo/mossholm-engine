@@ -25,7 +25,7 @@ pub(super) fn client_app(extra: impl FnOnce(&mut App)) -> App {
         game_content::parse_appearances(&[game_content::test_support::game_looks()]).unwrap();
     client
         .add_plugins((MinimalPlugins, crate::ClientCorePlugin))
-        // In a session from the start, as `build_app` (step M0-1).
+        // In a session from the start, as `build_app`.
         .insert_state(crate::AppState::Session)
         // The game pack's looks, resolved against the server's registry at the handshake,
         // as the windowed client's (`build_app`).

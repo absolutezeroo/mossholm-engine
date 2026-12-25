@@ -1,6 +1,6 @@
 //! Roles: ranked bundles of capabilities, built once from their definitions with their
 //! parents' capabilities and the capabilities registered with them by default, and their
-//! quotas (the fly speed, step D5-5d), inherited from the nearest role that sets one.
+//! quotas (the fly speed), inherited from the nearest role that sets one.
 
 use std::collections::BTreeMap;
 
@@ -15,8 +15,8 @@ pub const ADMIN: &str = "admin";
 /// The implicit owner's rank: above every role, which may not reach it.
 pub const OWNER_RANK: i32 = i32::MAX;
 
-/// The fly speed quota of a role that sets none, nor any of its parents (ADR 0026 amendment,
-/// step D5-5d), and the default of `max_fly_speed` in `server.ron` (the default role's). Level
+/// The fly speed quota of a role that sets none, nor any of its parents (ADR 0026 amendment), and
+/// the default of `max_fly_speed` in `server.ron` (the default role's). Level
 /// 2 is twice the base fly speed (about 21.8 m/s, today's sprint flight; about 43.6 m/s
 /// sprinting): a little above the base, so the wheel is useful to whoever may fly, while the
 /// chunk streaming and generation load per player stays within twice what sprint flight
@@ -61,7 +61,7 @@ pub fn builtin_roles() -> Vec<RoleDef> {
     ]
 }
 
-/// `server.ron`'s `allow_flight` and `max_fly_speed` (step D5-5d): flight for the default role,
+/// `server.ron`'s `allow_flight` and `max_fly_speed`: flight for the default role,
 /// so for everyone ranking above it through inheritance. Flying is a cheat (`mossholm.fly`): it
 /// counts only in a world that allows cheats, like any capability flagged so.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -140,7 +140,7 @@ impl Roles {
     ) -> Result<(Self, Vec<String>), RoleError> {
         let mut by_id: BTreeMap<&str, &RoleDef> = BTreeMap::new();
         for def in defs {
-            // A role assigned to a player is stored by its id (step D5-5b): an id the table
+            // A role assigned to a player is stored by its id: an id the table
             // refuses would halt the world's saves at the first assignment.
             if !game_persistence::valid_role(&def.id) {
                 return Err(RoleError::InvalidId(def.id.clone()));

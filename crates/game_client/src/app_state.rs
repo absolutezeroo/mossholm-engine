@@ -1,4 +1,4 @@
-//! The client's top-level state (ADR 0028, step M0-1): the title menu, a session with a
+//! The client's top-level state (ADR 0028): the title menu, a session with a
 //! server, or leaving one. Everything that belongs to a session hangs below
 //! [`AppState::Session`]: the connection's [`ClientPhase`](crate::ClientPhase) is its
 //! sub-state, so it does not exist on the title screen.
@@ -15,7 +15,7 @@ pub enum AppState {
     /// Connected or connecting to a server (solo, network or LAN): `ClientPhase` exists.
     Session,
     /// Leaving a session: the integrated server saves and closes its world, the client's
-    /// session state is reset; then back to `Title` (step M0-3b).
+    /// session state is reset; then back to `Title`.
     Leaving,
 }
 

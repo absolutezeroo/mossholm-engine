@@ -1,5 +1,5 @@
-//! `cargo xtask menu-check`: the menu loop on the real game, not a test harness (steps M0-4b,
-//! M0-6 and M0-8 of `reports/First game menu M0.md`): the given executable (built with
+//! `cargo xtask menu-check`: the menu loop on the real game, not a test harness (M0-6 and M0-8 of
+//! `reports/First game menu M0.md`): the given executable (built with
 //! `--features debug_remote`) is started on a throwaway worlds folder and driven through its
 //! debug channel (ADR 0027) as a player would through the menus: Solo (an empty list), New
 //! world (a name and a seed typed), Create, Play, Escape and the pause menu's "Save and quit to

@@ -43,33 +43,33 @@ use game_sim::{LocalTickPlugin, SimPlugin};
 /// The client's top-level state: title menu, session, leaving (ADR 0028).
 pub use app_state::AppState;
 /// The integrated server's decisions on the host's edits, for the block inspector (single
-/// player, audit D12 O02-c): the `game` binary publishes them.
+/// player): the `game` binary publishes them.
 pub use debug::edit_decisions;
 /// The local agent debug channel (ADR 0027): the `game` binary adds its integrated server's
-/// methods with `debug_remote::add_method` (step D4).
+/// methods with `debug_remote::add_method`.
 #[cfg(feature = "debug_remote")]
 pub use debug::remote as debug_remote;
-/// The integrated server's metrics, shown by this client in single player (step D4): the
+/// The integrated server's metrics, shown by this client in single player: the
 /// `game` binary makes the mailbox, publishes from its server thread and calls
 /// `server_metrics::show_server_metrics`.
 pub use debug::server_metrics;
-/// Leaving a session and the reset that ends it (ADR 0028, step M0-2).
-/// Open to LAN on the client side (step LAN-1).
+/// Leaving a session and the reset that ends it (ADR 0028).
+/// Open to LAN on the client side.
 pub use lan::{LanStatus, OpenLan};
-/// The title screen's requests (ADR 0028, step M0-4).
+/// The title screen's requests (ADR 0028).
 pub use menu::{
     AddOnChoice, CAN_JOIN, DamagedSummary, GameChoice, InstalledGames, JoinDefaults, MenuScreen,
     MissingSummary, NewLandSummary, SoloAvailable, SoloRequest, TitleAction, UiField, WorldEntry,
     WorldList, WorldStatus, last_played_text, missing_panel_text, parse_address, read_form,
 };
-/// The client's phase with the server (step N8-5).
+/// The client's phase with the server.
 pub use net::ClientPhase;
 pub use net::connection::{ServerConnection, ServerTarget, Transport, authentication};
 pub use net::discovery::LanWorlds;
 /// The view distance the server granted (single player's tests read it).
 pub use net::view_distance::GrantedViewDistance;
 use player::camera::OrbitCamera;
-/// Inserted by the `game` binary when its integrated server plays the session (step M0-8).
+/// Inserted by the `game` binary when its integrated server plays the session.
 pub use session::LocalWorld;
 pub use session::{LeaveSession, LeavingWork, MenuNotice, SessionReset, notify};
 pub use settings::ClientSettings;
@@ -88,7 +88,8 @@ const SKY: Color = Color::srgb(0.55, 0.78, 0.95);
 /// The client minus the platform: network, prediction, chunk storage and meshing. No window,
 /// input, camera or debug UI, so a headless app (`MinimalPlugins`) can run it. Needs
 /// `Assets<Mesh>` (from `DefaultPlugins`, or `init_resource` headless); the block registry is
-/// the server's, installed as `game_sim::Blocks` by the pre-game handshake (step N8-6). Chunk meshes get no material headless, and every block shows the missing
+/// the server's, installed as `game_sim::Blocks` by the pre-game handshake. Chunk meshes get no
+/// material headless, and every block shows the missing
 /// texture unless block appearances are inserted (the windowed app does).
 /// Connects once a [`ServerConnection`] resource is inserted.
 pub struct ClientCorePlugin;
@@ -253,7 +254,7 @@ fn assemble(
     // The game computes light on its own thread (ADR 0042 amendment of 2026-12-21); headless
     // apps keep the default, inline in the frame.
     app.insert_resource(terrain::light::LightMode::Thread);
-    // The Multiplayer screen's starting point (step M0-9).
+    // The Multiplayer screen's starting point.
     app.insert_resource(menu::JoinDefaults {
         address: settings.connect_addr.value,
         client_id: settings.client_id.as_ref().map(|id| id.value),
@@ -269,7 +270,7 @@ fn assemble(
         ClientCorePlugin,
     ))
     .add_plugins(character::CharacterPlugin(player_characters))
-    // Resolved against the server's registry by the pre-game handshake (step N8-6).
+    // Resolved against the server's registry by the pre-game handshake.
     .insert_resource(looks)
     .insert_resource(look_files)
     .insert_resource(textures)

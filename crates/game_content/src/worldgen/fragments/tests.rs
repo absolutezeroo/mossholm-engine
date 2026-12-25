@@ -1,4 +1,4 @@
-//! Worldgen fragments (forests stage F7): merged in order, namespaced, replacing and disabling
+//! Worldgen fragments: merged in order, namespaced, replacing and disabling
 //! by salt, conflicts naming both packs, the whole validated.
 
 use super::*;
@@ -183,7 +183,7 @@ const BIRCH: &str = r#"(kinds: [(
     limb_radius: 4,
 )])"#;
 
-/// Audit MONDE-06: a biome and a kind of the game pack are replaced by name, where they stand in
+/// A biome and a kind of the game pack are replaced by name, where they stand in
 /// their list (of two biomes as near to a climate, the first has it). Failed before: a pack could
 /// only add its own.
 #[test]
@@ -219,7 +219,7 @@ fn a_biome_and_a_kind_are_replaced_by_name() {
     );
 }
 
-/// Audit MONDE-06: `disable` takes a biome, a kind or a surface rule away by name. What still
+/// `disable` takes a biome, a kind or a surface rule away by name. What still
 /// names one that is gone is refused, never dropped unseen.
 #[test]
 fn a_biome_a_kind_and_a_surface_rule_are_disabled_by_name() {
@@ -255,7 +255,7 @@ fn a_biome_a_kind_and_a_surface_rule_are_disabled_by_name() {
     }
 }
 
-/// Audit MONDE-06: a biome or a kind is changed by one pack, whatever the load order, as a
+/// A biome or a kind is changed by one pack, whatever the load order, as a
 /// placement is.
 #[test]
 fn a_biome_and_a_kind_are_changed_by_one_pack() {

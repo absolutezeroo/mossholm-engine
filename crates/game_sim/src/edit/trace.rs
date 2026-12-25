@@ -1,4 +1,4 @@
-//! A placement's decision, step by step (owner's audit V3, D12 O02-a): what [`resolve_place`]
+//! A placement's decision, step by step: what [`resolve_place`]
 //! read and which branch it took, for the block inspector (the client's own prediction) and
 //! the server's decisions. The rule stays in the resolver: an observer only receives facts,
 //! never changes the result.
@@ -21,7 +21,7 @@ pub enum PlaceBranch {
     /// takes the block's `double` state.
     CompleteAimed,
     /// A half of another block clicked on a half's open face: the two share the aimed cell (a
-    /// mixed cell, step M3).
+    /// mixed cell).
     PairAimed,
     /// Beside the aimed block, in air or a replaceable block.
     Beside,

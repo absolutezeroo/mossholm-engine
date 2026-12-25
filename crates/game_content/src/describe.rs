@@ -1,4 +1,4 @@
-//! What the registry says of one block state (owner's audit V3, D12: O01-b, reused by O02's
+//! What the registry says of one block state (O01-b, reused by O02's
 //! block inspector): its canonical key, id, flags and the support each face offers. Pure and
 //! read-only, from the registry alone, so the off-game content report and the client (which
 //! holds the server's registry) describe a state with the same words, without recoding a rule.

@@ -1,4 +1,4 @@
-//! Which fluid cells have their turn, and when (step W7, ADR 0047, in the shape of ADR 0052's
+//! Which fluid cells have their turn, and when (ADR 0047, in the shape of ADR 0052's
 //! scheduled events): each chunk's pending cells by due tick, each cell once, at its earliest
 //! due. In memory only: a chunk that unloads drops its cells, and the scan of its next load
 //! finds them again. Nothing pending costs nothing.

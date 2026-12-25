@@ -1,4 +1,4 @@
-//! Blocks on their way (step K13, ADR 0045 amendment of 2026-12-22): the client's picture of a
+//! Blocks on their way (ADR 0045 amendment of 2026-12-22): the client's picture of a
 //! `WorldToClient::ColumnsFell`, and what [`super::pushes`] draws a push with. The changes sent
 //! after it put the blocks where they landed at once, for collision, aim and edits alike; until
 //! their copies get there ([`Drops`]), every chunk mesh draws the cells they landed in as they

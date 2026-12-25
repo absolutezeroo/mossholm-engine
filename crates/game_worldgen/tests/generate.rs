@@ -136,7 +136,7 @@ fn golden_chunk_hashes() {
     assert_eq!(GOLDEN, actual.as_slice());
 }
 
-/// The second frozen file (step W5): the frozen terrain with oaks on the plains. Its goldens
+/// The second frozen file: the frozen terrain with oaks on the plains. Its goldens
 /// move only with an intended change of the trees' placement or shape, with human review;
 /// the terrain's goldens above stay as they were (no feature: no change).
 #[expect(clippy::unwrap_used, reason = "test fixture: a panic fails the test")]
@@ -162,7 +162,7 @@ fn tree_generator() -> WorldGenerator {
     WorldGenerator::new(SEED, &settings, &registry).unwrap()
 }
 
-/// GOLDEN (step W5): chunks of the second frozen file, each holding trees (checked), with
+/// GOLDEN: chunks of the second frozen file, each holding trees (checked), with
 /// canopies crossing their borders. Same rules as [`GOLDEN`].
 const TREE_GOLDEN: &[((i32, i32, i32), u64)] = &[
     // Plains around the origin and two of its neighbours.
@@ -178,7 +178,7 @@ const TREE_GOLDEN: &[((i32, i32, i32), u64)] = &[
 #[test]
 fn tree_golden_chunk_hashes() {
     let generator = tree_generator();
-    // The stem's states of radius 1 to 8 (forests stage G2), after air and the seven blocks.
+    // The stem's states of radius 1 to 8, after air and the seven blocks.
     let stem = |id: BlockId| (8..=15).contains(&id.0);
     let actual: Vec<_> = TREE_GOLDEN
         .iter()
@@ -271,7 +271,7 @@ fn fingerprint(water: impl Iterator<Item = u64>) -> u64 {
     fnv::fnv1a_64(&hashes.flat_map(u64::to_le_bytes).collect::<Vec<u8>>())
 }
 
-/// Audit A83: the goldens and the version of the code that makes them, pinned together, so that
+/// The goldens and the version of the code that makes them, pinned together, so that
 /// moving a golden without thinking of the version fails. Nothing did before: a correction of the
 /// generator left it at 1, and a world made before it would have opened with a seam around the
 /// land already generated.

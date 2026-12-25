@@ -1,4 +1,4 @@
-//! The frame's flow (step W7, ADR 0047): the fluid cells whose turn has come, at most
+//! The frame's flow (ADR 0047): the fluid cells whose turn has come, at most
 //! `fluid_updates_per_tick`, each a change like an edit (modified chunk, revision, journal row,
 //! message), before the frame's blocks settle ([`FrameEdits::flow`]); then every change of the
 //! frame, a player's or the flow's, gives the fluid around it a turn ([`FrameEdits::wake`]).
@@ -328,7 +328,7 @@ impl FrameEdits {
         if !ctx.residency.admits_flow(chunk, ctx.caps) {
             return false;
         }
-        // Checked before the world changes, as for an edit (audit F02-A).
+        // Checked before the world changes, as for an edit.
         if ctx.messages.revision(chunk).is_none() {
             if ctx.world.chunk(chunk).is_some() {
                 error!(

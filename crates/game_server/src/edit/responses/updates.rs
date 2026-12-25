@@ -1,4 +1,4 @@
-//! The events waiting to be judged (step K21): each chunk's by the tick they are due, each once
+//! The events waiting to be judged: each chunk's by the tick they are due, each once
 //! until it is judged, and those that wait for a chunk not loaded. So a tick that cannot judge them
 //! all leaves no more than its blocks can be told, however fast they answer each other, and one
 //! chunk leaves room to the others. In memory only: a stop, or an unload of their chunk,

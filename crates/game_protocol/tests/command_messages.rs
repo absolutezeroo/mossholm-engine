@@ -133,7 +133,7 @@ fn the_largest_messages_fit_a_packet() {
         },
     });
     assert!(message.len() < 1_200, "{}", message.len());
-    // The fullest part of the command names (step D5-10).
+    // The fullest part of the command names.
     let name = BoundedText::new(&"n".repeat(MAX_COMMAND_NAME_BYTES)).unwrap();
     let names = encode(&WorldToClient::CommandNames {
         first: true,
@@ -143,7 +143,7 @@ fn the_largest_messages_fit_a_packet() {
 }
 
 proptest! {
-    /// Step D5-10: any part of command names round trips.
+    /// Any part of command names round trips.
     #[test]
     fn command_names_round_trip(
         first in any::<bool>(),
@@ -160,7 +160,7 @@ proptest! {
     }
 }
 
-/// Step D5-10: a part past its count of names, or a name past its length, is refused at
+/// A part past its count of names, or a name past its length, is refused at
 /// decode; a valid part round trips.
 #[test]
 fn command_name_bounds_are_checked_at_decode() {

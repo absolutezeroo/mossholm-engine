@@ -13,7 +13,7 @@ pub(crate) struct NetOptions {
     pub(crate) limits: StreamingLimits,
     pub(crate) world: WorldLimits,
     /// The default role's flight (`allow_flight`, `max_fly_speed`), as `add_server_plugins`
-    /// applies it (step D5-5d).
+    /// applies it.
     pub(crate) flight: DefaultRoleFlight,
     /// The world allows cheats (its `world.ron`, as `insert_world_rules` applies it): flying
     /// is one, so nobody flies without it.
@@ -21,22 +21,22 @@ pub(crate) struct NetOptions {
     /// The server-side link is marked [`HostLink`](game_server::HostLink), as the `game` binary
     /// marks its own.
     pub(crate) host_link: bool,
-    /// How long a join may wait (step S4c-5b), set before the client connects.
+    /// How long a join may wait, set before the client connects.
     pub(crate) join: game_server::JoinLimits,
     /// The client acknowledges every chunk it receives, as the real client does.
     pub(crate) auto_ack: bool,
-    /// The client's netcode id: its identity is `dev_client(client_id)` (step S4c-9).
+    /// The client's netcode id: its identity is `dev_client(client_id)`.
     pub(crate) client_id: u64,
-    /// How the client answers the server's content announcement (step N8-3).
+    /// How the client answers the server's content announcement.
     pub(crate) handshake: Handshake,
-    /// The client connects with a connect token carrying this user data (step LAN-2), instead
+    /// The client connects with a connect token carrying this user data, instead
     /// of building its own from the key.
     pub(crate) user_data: Option<[u8; 256]>,
     /// The client connects with this connect token as it is (one the host's token service
-    /// handed out, step LAN-2b); it wins over `user_data` and `client_id`.
+    /// handed out); it wins over `user_data` and `client_id`.
     pub(crate) token: Option<lightyear::netcode::ConnectToken>,
     /// The server resolves LAN guests from their token's user data, as the `game` binary's
-    /// integrated server does (`LanIdentities`, step LAN-2).
+    /// integrated server does (`LanIdentities`).
     pub(crate) lan_identities: bool,
     /// The far view's settings (ADR 0046).
     pub(crate) far: FarLimits,
@@ -45,7 +45,7 @@ pub(crate) struct NetOptions {
     pub(crate) tiles: Option<TileGenerator>,
 }
 
-/// How the test client answers the server's `Announce` (step N8-3).
+/// How the test client answers the server's `Announce`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Handshake {
     /// `Ready` with the announced hash: a client with the server's content.

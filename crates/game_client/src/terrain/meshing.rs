@@ -96,7 +96,7 @@ pub struct MeshingSettings {
     /// leaves the server (`net::world_sync::WorldInbox`).
     pub max_inbox_mib: u32,
     /// Memory, in MiB, the chunks the server sent may take with their light; past it the client
-    /// leaves the server (`net::world_sync`, audit SERVEUR-03).
+    /// leaves the server (`net::world_sync`).
     pub max_world_mib: u32,
 }
 
@@ -217,12 +217,12 @@ fn neighbours(pos: ChunkPos) -> impl Iterator<Item = ChunkPos> {
 
 pub fn plugin(app: &mut App) {
     // A new queue at a session's end: its in-flight tasks are dropped (cancelled), so no old
-    // mesh reaches the next session's world (ADR 0028, step M0-2).
+    // mesh reaches the next session's world (ADR 0028).
     crate::session::reset_on_leave::<MeshQueue>(app);
     // Chunks are queued by whatever inserts them (`net::world_sync`).
     app.init_resource::<MeshQueue>()
         .init_resource::<MeshingSettings>()
-        // Not before the handshake installs the registry (step N8-5).
+        // Not before the handshake installs the registry.
         .add_systems(Update, run_meshing.run_if(resource_exists::<Blocks>).in_set(crate::schedule::ClientSet::Terrain));
 }
 
@@ -309,7 +309,7 @@ pub fn run_meshing(
                 // build while flying (Chrome trace, `reports/Debug tooling.md`, "First
                 // finding").
                 let hood = Neighbourhood::collect(pos, |p| world.shared_chunk(p).cloned());
-                // The second layers too (step M6b), shared the same way; usually none.
+                // The second layers too, shared the same way; usually none.
                 let layers = Neighbourhood::collect(pos, |p| world.second_layer(p).cloned());
                 // And the fluid layers (ADR 0047).
                 let fluids = Neighbourhood::collect(pos, |p| world.fluid_layer(p).cloned());

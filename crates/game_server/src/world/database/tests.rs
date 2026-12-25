@@ -142,7 +142,7 @@ fn distrusted_with(worlds: &TempDir, content: &BlockRegistry, more: u8) -> (bool
     found
 }
 
-/// Failed before (audit MONDE-01), both ways: a block added made the world look at all the sea it
+/// Failed before, both ways: a block added made the world look at all the sea it
 /// generates, for good; a changed `drop_off` left it trusting ramps that no longer rest.
 #[test]
 fn only_what_the_land_rests_on_makes_its_fluid_distrusted() {
@@ -193,7 +193,7 @@ fn a_world_too_old_to_know_what_its_fluid_rests_on_learns_it_if_it_can() {
     assert_eq!(distrusted_with(&changed, &added, 0), (true, true));
 }
 
-/// Failed before (audit A45): only the opening that found the change judged what the generator
+/// Failed before: only the opening that found the change judged what the generator
 /// writes. A chunk nobody visited in that session kept its unsupported blocks for good, since it
 /// is generated again at each visit and every later opening found the same content.
 #[test]
@@ -277,7 +277,7 @@ fn the_lock_is_held_until_the_database_is_closed() {
     closer.close().unwrap();
 }
 
-/// Step K7 (ADR 0052): a world opens with the clock it was left at, and a clock nobody can read
+/// ADR 0052: a world opens with the clock it was left at, and a clock nobody can read
 /// refuses the world with nothing written to it, instead of starting again at 0.
 #[test]
 fn a_world_opens_with_its_clock_or_not_at_all() {
@@ -347,7 +347,7 @@ fn the_tick_drains_the_database_replies() {
     closer.close().unwrap();
 }
 
-/// Step S4c-5a: the opened world gives its `PlayerId` allocator the database's floor, past
+/// The opened world gives its `PlayerId` allocator the database's floor, past
 /// every id ever written (INV-29), and its player loads read what the ticks committed.
 #[test]
 fn a_reopened_world_allocates_player_ids_past_the_saved_ones() {
@@ -394,7 +394,7 @@ fn a_reopened_world_allocates_player_ids_past_the_saved_ones() {
     closer.close().unwrap();
 }
 
-/// Step B1-5: the start-up report lists each resolved row in words, bounded.
+/// The start-up report lists each resolved row in words, bounded.
 #[test]
 fn resolutions_are_reported_in_words_and_bounded() {
     let resolution = |id: u16, how: Vec<HowResolved>| Resolution {
@@ -442,7 +442,7 @@ fn resolutions_are_reported_in_words_and_bounded() {
     assert_eq!((lines.len(), omitted), (1, 1));
 }
 
-/// Step B1-5: a world of the `core` era opened with the renamed pack reports its rows as
+/// A world of the `core` era opened with the renamed pack reports its rows as
 /// resolved through the block aliases, and nothing else.
 #[test]
 fn a_core_era_world_reports_its_rows_resolved_through_aliases() {

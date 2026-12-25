@@ -10,7 +10,7 @@ use crate::column::{COLUMNS, Column, ColumnData};
 use crate::hash;
 
 impl Caves {
-    /// The large formations of the chunk at `origin` (step C8): each gap of cave air of each
+    /// The large formations of the chunk at `origin`: each gap of cave air of each
     /// block column at least a formation's radius from its chunk column's sides gets the
     /// formation its floor's (rising) or ceiling's (hanging) biome grows there, chosen by a hash
     /// of the anchor cell, its height cut to the gap as a tapered stack's; a stepped cone, its
@@ -56,8 +56,8 @@ impl Caves {
                 }
                 let (floor, ceiling) = (y - 1, top + 1);
                 y = top + 1;
-                // A ceiling above the column's terrain top is the open sky over an entrance (step
-                // C10): no ceiling, and a gap as long as an unseen one.
+                // A ceiling above the column's terrain top is the open sky over an entrance: no
+                // ceiling, and a gap as long as an unseen one.
                 let (floor_seen, ceiling_seen) = (
                     floor >= base,
                     ceiling < base + window && ceiling <= column.height,
@@ -100,7 +100,7 @@ impl Caves {
                                     continue;
                                 }
                                 let j = ((lx + dx) + CHUNK_SIZE * (lz + dz)) as usize;
-                                // Never into an entrance (step C10).
+                                // Never into an entrance.
                                 let in_tube =
                                     chunk.tube.as_ref().is_some_and(|t| t.contains(j, at));
                                 if !cave_air(j, at) || in_tube {
@@ -165,7 +165,7 @@ impl Caves {
             })
     }
 
-    /// The tapered stacks of the chunk at `origin` (step C7): in each block column, every gap
+    /// The tapered stacks of the chunk at `origin`: in each block column, every gap
     /// of cave air the field holds whole (a ceiling and a floor of rock inside its reach) gets
     /// the stack its ceiling's biome hangs there, then the stack its floor's biome raises in
     /// what is left; each chosen by a hash of its anchor cell, its length cut to the gap.
@@ -216,8 +216,8 @@ impl Caves {
                 // An end outside the window: its stack cannot reach this chunk, and the gap is
                 // at least twice the longest stack (the window reaches that far), so nothing
                 // is cut: every chunk the stacks cross computes them alike.
-                // A ceiling above the column's terrain top is the open sky over an entrance (step
-                // C10): no ceiling, and a gap as long as an unseen one.
+                // A ceiling above the column's terrain top is the open sky over an entrance: no
+                // ceiling, and a gap as long as an unseen one.
                 let (floor_seen, ceiling_seen) = (
                     floor >= base,
                     ceiling < base + window && ceiling <= column.height,
@@ -236,7 +236,7 @@ impl Caves {
                     .then(|| self.column_at(column, floor, x, z, CaveSurface::Floor))
                     .flatten()
                     .map(|(deco, length)| (deco.bottom, length.min(gap - hung)));
-                // Into the air the formations left (step C8).
+                // Into the air the formations left.
                 let mut write = |at: i32, block: BlockId| {
                     let dy = at - origin.y;
                     if (0..CHUNK_SIZE).contains(&dy)
@@ -246,7 +246,7 @@ impl Caves {
                         *cell = block;
                     }
                 };
-                // A stack stops where an entrance passes (step C10): it never plugs one, and
+                // A stack stops where an entrance passes: it never plugs one, and
                 // what it keeps still stands on its rock.
                 let in_tube = |y: i32| chunk.tube.as_ref().is_some_and(|t| t.contains(i, y));
                 if let Some((block, length)) = hang {

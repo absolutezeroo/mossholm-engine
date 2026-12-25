@@ -5,7 +5,7 @@
 //!
 //! Deliberately no "last opened" or "opened by" history in it (ADR 0020 amendment of
 //! 2026-12-10): the file would change on every start. Mutable world state goes to the world's
-//! database (step S4a-2).
+//! database.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -21,8 +21,8 @@ use serde::{Deserialize, Serialize};
 
 use super::{PackWorldgen, WorldgenFragmentText};
 
-/// Version of the `world.ron` format this build writes and reads. Version 3 (ADR 0039, step
-/// E2c) adds `game_pack`: the world records the game it was made with. Versions 1 and 2 are
+/// Version of the `world.ron` format this build writes and reads. Version 3 (ADR 0039) adds
+/// `game_pack`: the world records the game it was made with. Versions 1 and 2 are
 /// worlds made before the engine/game split (their game blocks had `mossholm:` keys, which no
 /// pack defines any more): refused by their own [`Mismatch::BeforeTheSplit`], never migrated (ADR
 /// 0039). Any other version is [`Mismatch::FormatVersion`].
@@ -41,7 +41,7 @@ const HASH_PREFIX: &str = "fnv1a64:";
 pub struct WorldMeta {
     /// [`WORLD_FORMAT_VERSION`] of the build that created it.
     pub version: u32,
-    /// The name the menus show (step M0-5): the player's text for a world made from the menu
+    /// The name the menus show: the player's text for a world made from the menu
     /// (`world::store`, `validate_display_name`), its folder's name for one a server created.
     /// Read as is: a list shows a hand-edited one through `display_name_or`.
     pub name: String,
@@ -70,8 +70,8 @@ pub struct WorldMeta {
     /// settings this world generates with, whatever the pack says later. Text rather than the
     /// parsed settings, so that no float goes through a write and a read.
     pub worldgen: String,
-    /// The packs' `worldgen/` fragments at creation, verbatim, in load order (forests stage
-    /// F7): merged into `worldgen` to generate; a mod installed later is not among them, so
+    /// The packs' `worldgen/` fragments at creation, verbatim, in load order: merged into
+    /// `worldgen` to generate; a mod installed later is not among them, so
     /// it never changes this world's generation. Left out by worlds made before them: none.
     #[serde(default)]
     pub worldgen_fragments: Vec<WorldgenFragmentText>,
@@ -132,7 +132,7 @@ pub enum Mismatch {
     /// The snapshot no longer loads with this build's content (a block it names is gone, a
     /// key was renamed).
     SnapshotInvalid { message: String },
-    /// The worldgen fragments the world was made with (forests stage F7) no longer load: the
+    /// The worldgen fragments the world was made with no longer load: the
     /// packs that wrote them are gone or changed their blocks. Reinstalling them opens it.
     WorldFragments { packs: Vec<String>, message: String },
     /// The loaded packs' worldgen fragments do not merge, so no new world can be made with
@@ -469,7 +469,7 @@ impl WorldMeta {
                 None
             }
         };
-        // Its own fragments merged (forests stage F7): the pack's are never compared, so a
+        // Its own fragments merged: the pack's are never compared, so a
         // mod installed or removed since changes nothing here.
         let settings = settings.and_then(|settings| {
             let sources: Vec<game_content::FragmentSource<'_>> = self
@@ -520,7 +520,7 @@ pub fn snapshot_hash(text: &str) -> String {
     format!("{HASH_PREFIX}{:016x}", fnv1a64(text.as_bytes()))
 }
 
-/// [`snapshot_hash`] of a `worldgen.ron` text, its fragments (forests stage F7) and its fluids'
+/// [`snapshot_hash`] of a `worldgen.ron` text, its fragments and its fluids'
 /// spread: of the text alone when there is neither (so a world made before them keeps its
 /// hash), else of the text then each fragment's pack, file and text, then each fluid's name and
 /// numbers, separated by NUL bytes.

@@ -24,7 +24,7 @@ mod tests;
 
 /// A player as the database holds it: who the identity is, the session its last join
 /// started (the next join moves from it, [`crate::PlayerJoin::new`]), what its last save
-/// (or its creation) wrote, and its stored role and grants (step D5-5b2).
+/// (or its creation) wrote, and its stored role and grants.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct StoredPlayer {
     pub player: PlayerId,
@@ -32,7 +32,7 @@ pub struct StoredPlayer {
     pub snapshot: PlayerSnapshot,
     /// What it holds beyond the server's default role (none: the default).
     pub grants: StoredGrants,
-    /// Its stacks of items, in slot order (step I2).
+    /// Its stacks of items, in slot order.
     pub items: Vec<StoredStack>,
 }
 

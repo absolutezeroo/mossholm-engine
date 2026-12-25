@@ -138,7 +138,7 @@ pub(crate) fn apply_edit_requests(
         mut messages,
         mut residency,
     } = chunks;
-    // The decisions when a binary asked for them (audit D12 O02-c: the `game` binary's
+    // The decisions when a binary asked for them (the `game` binary's
     // inspector).
     frame.open(!saves.accepts_edits(), decision_sink.is_some());
     // Every player's box, built at the frame's first edit request only.

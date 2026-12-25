@@ -61,7 +61,7 @@ pub use edit::{
     EditLimits, EditRejection, FallRules, FlowRules, FlowUpdates, MAX_EDIT_REQUESTS_PER_FRAME,
     PushRules, RevertRules,
 };
-/// The server's decisions on edits, for the `game` binary's block inspector (audit D12 O02-c).
+/// The server's decisions on edits, for the `game` binary's block inspector.
 pub use edit::{EditDecision, ObservedEdit, publish_edit_decisions};
 pub use far::{FarLimits, ServerSurface, TileGenerator, TileStream, desired_tiles, tile_columns};
 pub use intents::IntentLimits;
@@ -129,7 +129,7 @@ pub mod new_land {
     pub use crate::world::{NewLand, NewLandError, accept_new_land, new_land};
 }
 
-/// The world store the menus use (step M0-5): the worlds of a worlds folder listed, created
+/// The world store the menus use: the worlds of a worlds folder listed, created
 /// and deleted, without Bevy.
 pub mod world_store {
     pub use crate::world::{

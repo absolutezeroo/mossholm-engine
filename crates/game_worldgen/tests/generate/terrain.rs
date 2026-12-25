@@ -179,7 +179,7 @@ fn widest(height: (f32, f32), y_scale: f32) -> WorldgenSettings {
     settings
 }
 
-/// Audit A78: at the bounds of the validated ranges, the land's heights are computed exactly and
+/// At the bounds of the validated ranges, the land's heights are computed exactly and
 /// refused as such (`game_content`'s `the_relief_is_bounded_at_both_ends` refuses anything
 /// wider). Failed before the ranges existed: a height past the integers wrapped, and a world
 /// that fits nowhere was taken.
@@ -194,8 +194,8 @@ fn the_widest_relief_is_refused_with_its_exact_heights() {
     );
 }
 
-/// The widest land that fits in the world, from its floor to its ceiling, generates whole
-/// (audit A78). This crate is built with overflow checks for its tests: an integer that leaves
+/// The widest land that fits in the world, from its floor to its ceiling, generates whole. This
+/// crate is built with overflow checks for its tests: an integer that leaves
 /// its type stops the test here, where it wraps in a release build.
 #[test]
 fn the_widest_relief_that_fits_generates() {

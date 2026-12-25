@@ -1,5 +1,5 @@
 //! `cargo bench -p game_voxel --bench light`: `flood_light` over the 64³ region a mesh job
-//! lights (ADR 0042 step L3: the chunk and 16 cells beyond each face). The decision's
+//! lights (ADR 0042: the chunk and 16 cells beyond each face). The decision's
 //! measurement: if the light more than doubles the median mesh job (`--bench greedy`), the
 //! client keeps per-chunk light instead (ADR 0042, Confirmation). Prints each fixture's lit
 //! cells first (deterministic).
@@ -485,7 +485,7 @@ fn canopy_arrive(bencher: Bencher<'_, '_>) {
         });
 }
 
-/// A sea's surface chunk arriving under the open sky (ADR 0047, water step W9): bumpy ground at
+/// A sea's surface chunk arriving under the open sky (ADR 0047): bumpy ground at
 /// 2 to 10, fluid up to 27, air above, its neighbours the same. What light under a fluid costs:
 ///
 /// - `dry`: the same ground without fluid, the sky filling its columns;

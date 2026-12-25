@@ -1,4 +1,4 @@
-//! The sea (ADR 0047, step W4): where it lies, that nothing generated can flow, that a
+//! The sea (ADR 0047): where it lies, that nothing generated can flow, that a
 //! world without one is untouched, and that its early exits and tiles agree with its cells.
 
 use std::collections::BTreeMap;

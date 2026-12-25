@@ -2,7 +2,7 @@
 
 use super::*;
 
-/// Forests stage B3: a limb of four cells along x draws only its outside (no core face its
+/// A limb of four cells along x draws only its outside (no core face its
 /// arm covers, no arm face against the core, no arm end against the next cell's), and
 /// every box of it, the cores included, lies along x.
 #[test]
@@ -31,7 +31,7 @@ fn a_limb_draws_its_outside_only_with_its_bark_along_it() {
     assert_eq!(quads(&apart), 12);
 }
 
-/// Forests stage B3: a stem standing on stone keeps its bark upright, its end against the
+/// A stem standing on stone keeps its bark upright, its end against the
 /// stone hidden, while the limb leaving it lies along x from the stem's arm on.
 #[test]
 fn a_stem_stands_upright_and_its_limb_lies_along_its_axis() {
@@ -72,7 +72,7 @@ fn a_stem_stands_upright_and_its_limb_lies_along_its_axis() {
     );
 }
 
-/// Forests step F1c (ADR 0022 amendment of 2026-12-21): a leaf's face toward the same leaf
+/// ADR 0022 amendment of 2026-12-21: a leaf's face toward the same leaf
 /// is drawn only when no third such leaf lies behind that one, so a canopy keeps its hull
 /// and one inner layer.
 #[test]

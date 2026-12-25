@@ -113,7 +113,7 @@ const _: () = assert!(
 ///         (name: "ns:biome", climate: (temperature: 0.0, humidity: 0.1, erosion: 0.2),
 ///          top: "ns:top", filler: "ns:filler"),
 ///     ],
-///     // Optional (step W5): feature species and where they are placed (`FeatureSettings`).
+///     // Optional: feature species and where they are placed (`FeatureSettings`).
 ///     features: (programs: {}, kinds: [], placements: []),
 /// )
 /// ```
@@ -157,7 +157,7 @@ pub struct WorldgenSettings {
     /// Where fluid runs down to the sea; left out, no course.
     #[serde(default)]
     pub courses: Option<CourseSettings>,
-    /// Features (ADR 0015 amendment of 2026-12-20, step W5); left out, none.
+    /// Features (ADR 0015 amendment of 2026-12-20); left out, none.
     #[serde(default)]
     pub features: FeatureSettings,
     /// Caves (ADR 0015 caves amendment, `docs/specs/caves.md`); left out, none: chunks are the
@@ -300,7 +300,7 @@ pub struct BiomeClimate {
     pub temperature: f32,
     pub humidity: f32,
     pub erosion: f32,
-    /// A box around the point (forests stage F7, Minecraft's climate intervals): its half
+    /// A box around the point (Minecraft's climate intervals): its half
     /// width on each axis, 0 to 2; a climate inside the box is at distance 0 from the biome,
     /// one outside at its distance to the box. Left out: the point alone (what every biome
     /// was before), so a biome a mod adds with a box keeps its region without moving the
@@ -309,7 +309,7 @@ pub struct BiomeClimate {
     pub spread: Option<BiomeSpread>,
 }
 
-/// A biome's half widths around its climate point (forests stage F7), each 0 to 2; an axis
+/// A biome's half widths around its climate point, each 0 to 2; an axis
 /// left out is 0.
 #[derive(Clone, Copy, PartialEq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]

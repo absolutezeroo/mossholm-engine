@@ -162,7 +162,7 @@ async fn delete_forgotten(
     Ok(())
 }
 
-/// Deletes the stored surface (ADR 0046 step L3) of every chunk column the rewrite changes a
+/// Deletes the stored surface (ADR 0046) of every chunk column the rewrite changes a
 /// chunk of: a stored top may name a block that is gone or a height that is no longer the top.
 /// The server finds the surface again from the chunks when they load; until then the column
 /// reads as generated.

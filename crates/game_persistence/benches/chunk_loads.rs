@@ -1,6 +1,5 @@
-//! `cargo bench -p game_persistence --bench chunk_loads`: the chunk load path of step S4b-3,
-//! measured through the public API (`WorldDb`, `ChunkLoads`) on a real file, for the
-//! existence-index decision of step S4b-5 (`research_notes/Chunk existence index/`).
+//! `cargo bench -p game_persistence --bench chunk_loads`: the chunk load path, measured through the public API (`WorldDb`, `ChunkLoads`) on a real file, for the
+//! existence-index decision (`research_notes/Chunk existence index/`).
 //!
 //! Fixture: `CHUNKS` checkpoints of a realistic paletted chunk (zstd level 1, the wire's
 //! bytes) committed in ticks of `PER_TICK`, in a temporary folder. Then, for 1, 2 and 4
@@ -11,7 +10,7 @@
 //! - throughput with `WINDOW` load tasks in flight (`load`, each awaiting its own answer, as
 //!   the server's acquire tasks do), hits then misses, in loads/s.
 //!
-//! Then (step S4b-10), with 2 readers, the same one-at-a-time hits while the writer commits a
+//! Then, with 2 readers, the same one-at-a-time hits while the writer commits a
 //! tick of `PER_TICK` checkpoints every `TICK` (the checkpoint scheduler's default budget, at
 //! the server's rate): what a load costs while explored chunks are being saved.
 //!

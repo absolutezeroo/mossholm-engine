@@ -1,4 +1,4 @@
-//! The players' material (ADR 0043, step CH3b of `docs/specs/characters.md`): Bevy's
+//! The players' material (ADR 0043 of `docs/specs/characters.md`): Bevy's
 //! `StandardMaterial` as the glTF loader imports it from the body shape's model (normals,
 //! alpha mask), extended with the skin data `character::skin` builds and lit by the embedded
 //! `skin.wesl` through the shared `shade_lit` (ADR 0044: no prepass, no shadow pass).
@@ -38,7 +38,7 @@ pub struct SkinExtension {
     /// Written by `shading::lighting::sync_materials` when the settings change.
     #[uniform(110)]
     pub shading: ShadingLook,
-    /// The local held light (ADR 0042 step L6), shared with the other lit materials.
+    /// The local held light (ADR 0042), shared with the other lit materials.
     #[storage(111, read_only)]
     pub held_light: Handle<ShaderBuffer>,
     /// Every layer of the shape, one per array layer, RGBA8 integers (shade, channel code, 0,
@@ -206,7 +206,7 @@ mod tests {
 
     /// `SkinInfo` in the shader has the Rust struct's fields, in order and with matching
     /// types, and none is a WGSL reserved word: a reserved word only fails when the game
-    /// builds the pipeline (`layout` did, found on the real game in step CH3d).
+    /// builds the pipeline (`layout` did, found on the real game).
     #[test]
     fn the_skin_info_struct_matches_and_uses_no_reserved_word() {
         use crate::shading::shader_struct_fields;

@@ -1,4 +1,4 @@
-//! Block shapes from components (step B3-1b, ADR 0034): the `shape` and `support` components,
+//! Block shapes from components (ADR 0034): the `shape` and `support` components,
 //! checked where they are written, then compiled per state into
 //! [`game_voxel::StateShapes`], turned from the block's local frame by the state's
 //! orientation.
@@ -20,7 +20,7 @@
 //! - **Each state turns** by its reserved properties ([`turn_of`]): `half=top` flips it top to
 //!   bottom, then `facing` turns it about the vertical (`north` unturned, `west`, `south`,
 //!   `east`) or tips its front up or down, and `axis` lays its up along x or z; a vertical
-//!   half (`half_cell` of `north`...`west`, step M1) turns its lower half against that side. A
+//!   half (`half_cell` of `north`...`west`) turns its lower half against that side. A
 //!   collision box rising past the cell (a post 1.5 blocks tall) may only keep the vertical: a
 //!   state that would tip it is an error.
 //! - **Defaults keep today's meaning**: collision the full cube when the file's `solid` is true
@@ -307,7 +307,7 @@ pub(super) fn problem(component: &Component) -> Option<String> {
             ..
         } => connected_variants(post, arm, *straight_post).err(),
         Component::Tapered { base, middle, tip } => tapered_parts(base, middle, tip).err(),
-        // Step B3-5a: the needed area, checked as a `support` face's.
+        // The needed area, checked as a `support` face's.
         Component::RequiresSupport { side, area, .. } => match area {
             Some(SupportSpec::None) => Some(
                 "`requires_support` with `area: none` needs nothing: drop the component".to_owned(),
@@ -380,7 +380,7 @@ pub(super) fn compile(
     if invalid {
         return Ok(Compiled::default());
     }
-    // Branching (forests stage B2): each state is its core; its arms are derived when read.
+    // Branching: each state is its core; its arms are derived when read.
     if block
         .components
         .iter()
@@ -437,7 +437,7 @@ pub(super) fn compile(
         ),
         None => None,
     };
-    // A tapered stack (caves step C7): its three parts, turned per state.
+    // A tapered stack: its three parts, turned per state.
     let tapered = block
         .components
         .iter()
@@ -518,7 +518,7 @@ pub(super) fn compile(
     }
 }
 
-/// A type's compiled shapes: one set per state, and its corner variants (step B3-6a), both
+/// A type's compiled shapes: one set per state, and its corner variants, both
 /// empty when it declares none.
 #[derive(Default)]
 pub(super) struct Compiled {

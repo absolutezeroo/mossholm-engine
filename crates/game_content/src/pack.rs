@@ -5,7 +5,7 @@ use serde::Deserialize;
 
 use crate::{ContentError, ParseError, parse_ron_with};
 
-/// Id of the engine pack, the game's name (step B1-4b; `core` before; ADR 0039). It defines
+/// Id of the engine pack, the game's name (`core` before; ADR 0039). It defines
 /// `mossholm:air` and the engine's built-ins.
 pub const ENGINE_PACK_ID: &str = "mossholm";
 
@@ -38,7 +38,7 @@ pub struct PackManifest {
     pub api_version: u32,
     #[serde(default)]
     pub depends: Vec<Dependency>,
-    /// Ids this pack had before (step B1-4b, ADR 0033): every block `id:path` of the pack also
+    /// Ids this pack had before (ADR 0033): every block `id:path` of the pack also
     /// claims `former:path` as a block alias, so a world's rows written under a former id
     /// resolve to it. Never the pack's own id.
     #[serde(default)]
@@ -232,7 +232,7 @@ mod tests {
         }
     }
 
-    /// Audit A81. Failed before: any number was taken, so a pack written for another API loaded
+    /// Failed before: any number was taken, so a pack written for another API loaded
     /// and failed later, or not at all.
     #[test]
     fn an_api_version_this_build_does_not_know_is_refused() {

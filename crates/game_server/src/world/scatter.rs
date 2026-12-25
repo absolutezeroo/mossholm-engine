@@ -1,4 +1,4 @@
-//! Scattered players (audit A26): development players saved far from each other in a world
+//! Scattered players: development players saved far from each other in a world
 //! without players, before anyone joins, so that a load test measures players who share no chunk. Walking away
 //! from the spawn never gets there: after two minutes a hundred bots still see each other's
 //! land.

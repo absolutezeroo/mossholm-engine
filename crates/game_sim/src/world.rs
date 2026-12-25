@@ -30,7 +30,7 @@ pub struct Items(pub ItemRegistry);
 /// task keeps the snapshot it started from. Sharing changes no result: equality compares the
 /// blocks, and a `Clone` shares the chunks until either side edits one (which copies it).
 ///
-/// A cell may hold a second part (step M2, ADR 0036 amendment: the half of another block in a
+/// A cell may hold a second part (ADR 0036 amendment: the half of another block in a
 /// half-cell block's empty half), kept in a second layer of its chunk, created with the first
 /// mixed cell and absent otherwise: [`Self::cell`] reads both, [`Self::block`] the first part
 /// only.
@@ -56,7 +56,7 @@ impl VoxelWorld {
         self.chunks.get(&chunk).map(|c| c.get(local))
     }
 
-    /// The second part of the cell at `pos` (step M2), if it holds one.
+    /// The second part of the cell at `pos`, if it holds one.
     pub fn second(&self, pos: BlockPos) -> Option<BlockId> {
         let (chunk, local) = pos.split();
         self.seconds
@@ -187,7 +187,7 @@ impl VoxelWorld {
     }
 
     /// The second layer of chunk `pos`, if one of its cells is (or was) mixed: what a chunk's
-    /// encoding and meshing read (steps M4 to M6).
+    /// encoding and meshing read.
     pub fn second_layer(&self, pos: ChunkPos) -> Option<&Arc<ChunkStorage>> {
         self.seconds.get(&pos)
     }
@@ -218,7 +218,7 @@ impl VoxelWorld {
         self.chunks.insert(pos, chunk.into())
     }
 
-    /// Loads a chunk and its second layer (step M2: a chunk holding mixed cells).
+    /// Loads a chunk and its second layer (a chunk holding mixed cells).
     pub fn insert_chunk_with_parts(
         &mut self,
         pos: ChunkPos,
@@ -260,7 +260,7 @@ mod tests {
 
     const STONE: BlockId = BlockId(1);
 
-    /// Step W4 (ADR 0047): a block written into a fluid keeps it when it can hold it, displaces
+    /// ADR 0047: a block written into a fluid keeps it when it can hold it, displaces
     /// it when it cannot, whole or mixed; a block broken leaves it.
     #[test]
     fn a_block_written_into_a_fluid_shares_or_displaces() {
@@ -350,7 +350,7 @@ mod tests {
         BlockRegistry::with_types(defs, types).unwrap()
     }
 
-    /// Step M2: a cell's second part lives in the second layer, read by `cell` and
+    /// A cell's second part lives in the second layer, read by `cell` and
     /// `second`, never by `block`; writing a whole block clears it; loading or unloading the
     /// chunk drops it; a snapshot of the layer is copied on write, never changed.
     #[test]

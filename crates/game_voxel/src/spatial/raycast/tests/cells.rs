@@ -95,7 +95,7 @@ fn the_nearest_box_of_a_cell_is_hit() {
     assert!((hit.distance - 1.0).abs() < 1e-6, "{hit:?}");
 }
 
-/// A collision box rising past its cell (a fence's post, the camera's rays: step B3-3) is
+/// A collision box rising past its cell (a fence's post, the camera's rays) is
 /// hit only while the ray is in its own cell.
 #[test]
 fn a_rising_box_is_hit_in_its_own_cell_only() {

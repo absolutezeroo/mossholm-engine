@@ -1,5 +1,5 @@
-//! What the tests of a block read of the world around it: those of its `responds` rules (step K21,
-//! ADR 0058) and of its `timed` (step K16, ADR 0053), on the world's ids. A test is pure and its cost
+//! What the tests of a block read of the world around it: those of its `responds` rules (ADR 0058)
+//! and of its `timed` (ADR 0053), on the world's ids. A test is pure and its cost
 //! is known when the pack loads; one that needs a chunk not loaded names it instead of guessing
 //! ([`Said`]).
 

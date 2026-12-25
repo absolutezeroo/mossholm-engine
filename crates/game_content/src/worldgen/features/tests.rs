@@ -1,4 +1,4 @@
-//! The `features` section (forests stage G2): programs, kinds and placements, every rule at its
+//! The `features` section: programs, kinds and placements, every rule at its
 //! path, the exact bounds measured from the programs, the work bound and salts.
 
 use super::*;
@@ -203,7 +203,7 @@ fn programs_are_checked_at_their_path() {
 }
 
 /// A stem past 10 blocks sideways (features could not yield exactly), a feature 32 blocks tall:
-/// refused; at the edge: kept. The cover counts in how far a chunk must look (audit A82).
+/// refused; at the edge: kept. The cover counts in how far a chunk must look.
 /// Failed before: arms of 10 under a cover of 4 were taken, and a chunk the cover alone reached
 /// could draw a limb the next one had dropped.
 #[test]
@@ -346,7 +346,7 @@ fn a_cover_is_a_round_slab_with_its_rim() {
     assert!(cover_offsets(0, 0) == vec![([0, 0, 0], false)]);
 }
 
-/// Forests stage F6: climate weights, density and dithering are optional (the shipped tests'
+/// Climate weights, density and dithering are optional (the shipped tests'
 /// sections leave them out and load), read when given, and refused at their path when out of
 /// bounds; a bump is 1 at its centre and 0 from its half width on.
 #[test]
@@ -401,7 +401,7 @@ fn climate_fits_and_dithering_are_read_and_bounded() {
     }
 }
 
-/// ADR 0015, step W10d: a program below its origin needs a `lift`, a `lift` a placement with an
+/// ADR 0015: a program below its origin needs a `lift`, a `lift` a placement with an
 /// `above_sea`, and each stays in its range.
 #[test]
 fn a_lifted_kind_stands_on_roots_in_its_band() {

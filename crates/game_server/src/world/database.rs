@@ -52,8 +52,8 @@ pub struct WorldDatabase(pub DbClient);
 #[derive(Resource, Clone, Debug)]
 pub struct WorldLoads(pub ChunkLoads);
 
-/// The world database's player loads (step S4c-3), started by the joins without waiting and
-/// polled once per tick (step S4c-5). Absent (tests), players are never loaded: each identity
+/// The world database's player loads, started by the joins without waiting and
+/// polled once per tick. Absent (tests), players are never loaded: each identity
 /// is a new player for the run.
 #[derive(Resource, Clone, Debug)]
 pub struct WorldPlayerLoads(pub PlayerLoads);
@@ -74,17 +74,17 @@ pub struct LoadedWorld {
     pub registry: BlockRegistry,
     /// Insert it in the server app.
     pub database: WorldDatabase,
-    /// The world's clock where it was left (step K7): insert it with the database. Without it the
+    /// The world's clock where it was left: insert it with the database. Without it the
     /// clock would start again at 0, and the first tick saved would stop the saves
     /// (`DbError::ClockBack`).
     pub clock: WorldClock,
-    /// The chunk load queue (step S4b-5c): insert it in the server app too.
+    /// The chunk load queue: insert it in the server app too.
     pub loads: WorldLoads,
-    /// The player loads (step S4c-3) and the `PlayerId` allocator, from the database's floor
-    /// (step S4c-5a): insert both in the server app too.
+    /// The player loads and the `PlayerId` allocator, from the database's floor: insert both in the
+    /// server app too.
     pub player_loads: WorldPlayerLoads,
     pub player_ids: PlayerIds,
-    /// The ids of new item stacks, from a block the database reserved (step I2): insert it too.
+    /// The ids of new item stacks, from a block the database reserved: insert it too.
     pub item_ids: ItemIds,
     /// What opening found, for [`crate::log_world`].
     pub report: DatabaseReport,
@@ -117,8 +117,8 @@ pub struct DatabaseReport {
     pub new_blocks: Vec<String>,
     /// Names of the world no pack defines anymore, kept as placeholders.
     pub placeholders: Vec<String>,
-    /// Rows of the world's block table that resolve to another key than their own (step B1-5,
-    /// ADR 0033: a renamed block, a property added, removed or changed, a row sharing a
+    /// Rows of the world's block table that resolve to another key than their own (ADR 0033: a
+    /// renamed block, a property added, removed or changed, a row sharing a
     /// state), in id order.
     pub resolutions: Vec<Resolution>,
     /// The content hash of the world's registry, stored in `world_meta`.
@@ -139,7 +139,7 @@ pub struct DatabaseReport {
     /// ([`super::accept_new_land`]).
     pub land_version: u32,
     /// When a cheat was first used in this world (`world_meta` `cheats_used`, UTC), if ever
-    /// (ADR 0031, step D5-5a2).
+    /// (ADR 0031).
     pub cheats_used: Option<String>,
 }
 

@@ -119,7 +119,7 @@ impl SavedBlocks {
         self
     }
 
-    /// The open sky's facts of `cells` in chunk `pos` (ADR 0042 step L5): its blocker
+    /// The open sky's facts of `cells` in chunk `pos` (ADR 0042): its blocker
     /// columns (only with a registry: without one, computed on the tick), those it had before
     /// time changed its cells (`was`), its chunk column's predicted layers from `generator`'s
     /// tops, and the stored `rows` of its column.

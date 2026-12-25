@@ -93,8 +93,8 @@ pub fn effective_view_distance(requested: ViewDistance, granted: GrantedViewDist
 /// hysteresis (ADR 0014: loaded within `R`, unloaded past `R + 2`).
 const KEPT_BEYOND_VIEW: usize = 2;
 
-/// The most chunks a server keeping to its answer leaves with this client at once (audit
-/// SERVEUR-03): every column within the granted radius and its hysteresis, the whole world high.
+/// The most chunks a server keeping to its answer leaves with this client at once: every column
+/// within the granted radius and its hysteresis, the whole world high.
 /// The farthest radius there is until the first answer, as the server streams its own default
 /// meanwhile. Exact whatever the player does (fast, sent far away, another view distance): on
 /// the one ordered channel the unloads of what is left behind, then the answer to a request,

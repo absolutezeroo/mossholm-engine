@@ -77,7 +77,7 @@ pub fn validate(pack: &PackManifest, blocks: &[BlockEntry]) -> Vec<ContentError>
         }
         errors.extend(components::check(pack, block));
     }
-    // The blocks a `requires_support` names in `on` (step B3-5a): blocks of the pack, each
+    // The blocks a `requires_support` names in `on`: blocks of the pack, each
     // once. How many all lists may name is judged once every pack is read (`too_many_named`).
     for block in blocks {
         for placed in &block.components {
@@ -170,7 +170,7 @@ pub fn validate(pack: &PackManifest, blocks: &[BlockEntry]) -> Vec<ContentError>
         }
     }
     errors.extend(components::fall_name_problems(blocks));
-    // Block aliases (step B1-4): valid names, never a defined block, claimed once.
+    // Block aliases: valid names, never a defined block, claimed once.
     let mut claimed: BTreeMap<&str, &str> = BTreeMap::new();
     for block in blocks {
         for alias in &block.aliases {

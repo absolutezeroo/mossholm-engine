@@ -50,7 +50,7 @@ fn the_notice_lasts_as_long_as_the_session() {
     }
 }
 
-/// Audit CLIENT-08: a silent server is told while it is silent, beside what lasts.
+/// A silent server is told while it is silent, beside what lasts.
 #[test]
 fn a_silent_server_is_told_until_it_answers() {
     for local in [false, true] {
@@ -84,7 +84,7 @@ fn a_silent_server_is_told_until_it_answers() {
     }
 }
 
-/// Audit CLIENT-01: said when it happens, then left to the options' row.
+/// Said when it happens, then left to the options' row.
 #[test]
 fn a_view_distance_lowered_for_the_memory_is_told_for_a_while() {
     let mut app = session_app();

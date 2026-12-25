@@ -3,7 +3,7 @@
 
 use super::*;
 
-/// Step B3-6b: the aim's hit is checked against the corner the aimed stairs form. Facing
+/// The aim's hit is checked against the corner the aimed stairs form. Facing
 /// north with one facing east behind it, the upper step is only the back left quarter: a hit
 /// on the upper step's top at the back right is off the shape (`TargetChanged`), one at the
 /// back left is on it; straight, both are.
@@ -65,7 +65,7 @@ fn the_hit_is_checked_against_the_corner_the_stairs_form() {
     );
 }
 
-/// Step B3-6b (review of B3-6a): an edit changing the corner a neighbour forms is refused when
+/// An edit changing the corner a neighbour forms is refused when
 /// that neighbour would then hold a player. Stairs facing north with one facing east behind
 /// are an outer corner (upper step only on the back left); breaking the one behind makes them
 /// straight, whose upper step covers the back right, where a player stands: refused. A stair
@@ -504,7 +504,7 @@ fn a_mixed_cell_written_beside_a_fence_checks_the_arm_it_grows() {
     );
 }
 
-/// Speleothems (caves step C7) take their part from the cells above and below: a segment
+/// Speleothems take their part from the cells above and below: a segment
 /// placed on a lone stalagmite's tip turns it into a wide base, so the edit is refused when
 /// that base would hold a player standing against the thin tip (review of C6 to C8).
 #[test]

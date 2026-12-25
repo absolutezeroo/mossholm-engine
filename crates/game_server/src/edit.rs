@@ -24,7 +24,7 @@
 //! 7. each changed cell's chunk is already modified (by anyone), or there is room for all the new
 //!    ones both under `max_modified_chunks` and under the
 //!    `max_modified_chunks_per_client` of those in memory first modified by this
-//!    **player** (`ChunkResidency::modified_by`, step S4c-5c: keyed on the `PlayerId`, so a
+//!    **player** (`ChunkResidency::modified_by`: keyed on the `PlayerId`, so a
 //!    reconnection frees nothing, INV-20; a modified chunk stays in memory until its edits are
 //!    on disk, then unloads and frees its place: `world/unload.rs`);
 //! 8. room in the chunk for what the edit makes it owe: a change later
@@ -161,7 +161,7 @@ pub(crate) struct Requester<'a> {
 /// ([`systems`]): the last of them leaves it empty.
 #[derive(Default, Resource)]
 pub(crate) struct FrameEdits {
-    /// The accepted edits, in order: the journal rows for `ChunkSaves` (step S4b-4) and the
+    /// The accepted edits, in order: the journal rows for `ChunkSaves` and the
     /// `BlockChanged` messages, built when sent ([`block_changed`](outcome::block_changed)).
     records: Vec<EditRecord>,
     /// The chunks the frame changed: their cached bytes are old from now on
@@ -181,7 +181,7 @@ pub(crate) struct FrameEdits {
     /// (an edit that is not journaled would be lost, or worse, half saved).
     not_saving: bool,
     /// Every request's decision, in order, when a binary asked for them
-    /// ([`FrameEdits::open`], audit D12 O02-c); `None`: nothing recorded.
+    /// ([`FrameEdits::open`]); `None`: nothing recorded.
     decisions: Option<Vec<EditDecision>>,
     /// The frame's collapses (ADR 0045), in order: each a run of `records`, sent as one
     /// `StructureCollapsed` then `BlocksChanged` per chunk ([`FrameEdits::changes_for`]).
@@ -193,11 +193,11 @@ pub(crate) struct FrameEdits {
     /// Cells where the flow made a block or a source, or took one away: the fluid some cells
     /// off may now find another way down.
     reshaped: Vec<BlockPos>,
-    /// What came down as the frame settled (ADR 0045, step K12), after the flow.
+    /// What came down as the frame settled (ADR 0045), after the flow.
     fallen: Fallen,
     /// What the blocks that answer it are told of the records (ADR 0058).
     answered: Answered,
-    /// What the blocks that change with time have to do with the records (ADR 0053, step K16).
+    /// What the blocks that change with time have to do with the records (ADR 0053).
     aged: Aged,
     /// The columns above which the sky opened or closed, by the chunk that is under it
     /// ([`FrameEdits::update_sky`]): of the frame, and of the chunks that came since the last one.

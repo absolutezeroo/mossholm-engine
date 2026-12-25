@@ -1,4 +1,4 @@
-//! The LAN token service (step LAN-2b, ADR 0018 amendment of 2026-12-12): a TCP listener on
+//! The LAN token service (ADR 0018 amendment of 2026-12-12): a TCP listener on
 //! the host's LAN address and the game's UDP port number, on a thread of its own (blocking
 //! I/O, never in the tick, INV-09). A guest sends one `TokenRequest` with the access code the
 //! host shows; the service answers one `TokenReply` and closes: a connect token signed with

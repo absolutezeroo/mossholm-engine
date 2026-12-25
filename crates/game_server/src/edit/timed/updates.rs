@@ -1,4 +1,4 @@
-//! What is kept of the cells of the loaded chunks whose blocks change with time (step K16): when each
+//! What is kept of the cells of the loaded chunks whose blocks change with time: when each
 //! is next to change, and which are to have their speed judged again. It follows the world: whatever
 //! made a cell what it is ([`TimedUpdates::settled`]), what is kept of it is of the block that stands
 //! there. What the world database is to know of it is taken once a tick

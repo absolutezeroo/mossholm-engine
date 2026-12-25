@@ -73,7 +73,7 @@ impl Net {
     }
 
     /// Connected and synchronized, before the pre-game handshake: the client has no registry
-    /// yet (step N8-5).
+    /// yet.
     fn connected(extra: impl FnOnce(&mut App)) -> Self {
         let now = Instant::now();
         let registry = crate::content::load_shipped_registry().expect("shipped content loads");
@@ -153,7 +153,7 @@ impl Net {
 
     /// The server's half of the pre-game handshake, by hand (this server is lightyear alone):
     /// it announces the registry's hash and sends its snapshot; the client requests it,
-    /// verifies it, installs it and answers `Ready` (steps N8-5 and N8-6). Before that the
+    /// verifies it, installs it and answers `Ready`. Before that the
     /// client reads no world message.
     fn complete_handshake(&mut self) {
         let built =

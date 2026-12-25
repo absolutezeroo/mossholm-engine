@@ -145,7 +145,7 @@ fn a_servers_registry_joins_the_same_blocks() {
 }
 
 /// A tag joins its members, for a networked client too: the server's registry holds only the tags
-/// its rules read, so nobody was ever joined (audit A32).
+/// its rules read, so nobody was ever joined.
 #[test]
 fn a_tag_joins_its_members_for_a_client_too() {
     let sources = [crate::PackSource {

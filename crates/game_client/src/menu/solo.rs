@@ -1,4 +1,4 @@
-//! The world list (`MenuScreen::Solo`, step M0-6): the worlds of the binary's worlds folder
+//! The world list (`MenuScreen::Solo`): the worlds of the binary's worlds folder
 //! ([`WorldList`], filled by the binary that offers Solo), each with Play and Delete (after a
 //! confirmation), and Back. A world holding blocks no loaded pack defines (ADR 0037) is
 //! listed as such, and its Play opens a panel that names them and says what removing them
@@ -36,7 +36,7 @@ pub struct WorldEntry {
     pub packs: Vec<String>,
     /// Whether it allows cheats (chosen when it was created, ADR 0031).
     pub allow_cheats: bool,
-    /// Whether a cheat was ever used in it (step D5-5a2).
+    /// Whether a cheat was ever used in it.
     pub cheats_used: bool,
 }
 

@@ -128,7 +128,7 @@ pub(crate) enum Acquired {
         message: WorldToClient,
         /// What it owes the world it enters.
         owes: ChunkOwes,
-        /// What it tells the sky (ADR 0042 step L5).
+        /// What it tells the sky (ADR 0042).
         sky: SkyFacts,
     },
     /// Read from the database: its `ChunkData` carries the saved revision, or a later one when time
@@ -140,7 +140,7 @@ pub(crate) enum Acquired {
         journal_rows: usize,
         /// What it owes the world it enters.
         owes: ChunkOwes,
-        /// What it tells the sky (ADR 0042 step L5).
+        /// What it tells the sky (ADR 0042).
         sky: SkyFacts,
     },
     /// The generator panicked or the chunk could not be encoded (bugs): never loaded.

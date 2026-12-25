@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 /// The longest capability name, in bytes.
 pub const MAX_CAPABILITY_NAME_LEN: usize = 64;
 
-/// The capability to fly (ADR 0026, step D5-5d): a player flies iff its effective
+/// The capability to fly (ADR 0026): a player flies iff its effective
 /// capabilities hold it, at its role's fly speed quota (`ResolvedRole::max_fly_speed`). A
 /// cheat: held by nobody in a world that forbids cheats.
 pub const FLY: &str = "mossholm.fly";
@@ -18,7 +18,7 @@ pub const BUILD: &str = "mossholm.build";
 /// owner's choice of 2026-12-20).
 pub const INTERACT: &str = "mossholm.interact";
 
-/// The capability to noclip (ADR 0031, step D5-8b): `/noclip`, and the simulation honours
+/// The capability to noclip (ADR 0031): `/noclip`, and the simulation honours
 /// `MoveInput::NOCLIP` while flying. A cheat; useless without [`FLY`] (noclip only while
 /// flying).
 pub const NOCLIP: &str = "mossholm.noclip";

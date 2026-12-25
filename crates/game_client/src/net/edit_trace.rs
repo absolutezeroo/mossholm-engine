@@ -1,4 +1,4 @@
-//! The block inspector's history of the local player's edits (owner's audit V3, D12 O02-b):
+//! The block inspector's history of the local player's edits:
 //! for each click, what the client predicted (and, for a placement, every step of the shared
 //! resolver, `game_sim::try_edit_traced`) and what the server answered, kept apart. The
 //! prediction is always labelled as one; the server's answer is "unknown" until its ack
@@ -247,7 +247,7 @@ mod tests {
         assert_eq!(answers(&trace)[2], ServerAnswer::Accepted);
     }
 
-    /// Audit CLIENT-05: given up, an edit and those before it had no answer; one that comes at
+    /// Given up, an edit and those before it had no answer; one that comes at
     /// last is still told.
     #[test]
     fn an_edit_given_up_had_no_answer_until_one_comes() {

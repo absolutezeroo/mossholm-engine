@@ -1,4 +1,4 @@
-//! Step N8-6b (ADR 0012): a client and a server simulate identically from the same registry
+//! ADR 0012: a client and a server simulate identically from the same registry
 //! snapshot bytes, along the real path: the server plays with a world whose block ids differ
 //! from the content's order, the client with the registry it verified from the snapshot and
 //! the chunks it decoded from the server's encoded bytes.

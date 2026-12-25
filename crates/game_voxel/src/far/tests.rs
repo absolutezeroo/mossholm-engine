@@ -126,7 +126,7 @@ proptest! {
         let _ = SurfaceTile::decode_compressed(&bytes);
     }
 
-    /// A tile of ours with some bytes changed or its end cut (audit A38): refused, or a tile
+    /// A tile of ours with some bytes changed or its end cut: refused, or a tile
     /// that round-trips and that the client can mesh.
     #[test]
     fn damaged_tiles_are_refused_or_drawn(
@@ -162,7 +162,7 @@ proptest! {
     /// slice; each in one piece, and nothing else is drawn; every position lies inside its
     /// slice. Failed before: the border stopped a sample under the lowest one, so a cliff
     /// between two tiles showed a gap, and so did the edge of the full chunks wherever their
-    /// ground is lower than the tile's samples (audit A66).
+    /// ground is lower than the tile's samples.
     #[test]
     fn the_mesh_is_watertight(heights in heights(), blocks in blocks(), level in 1_u8..=4) {
         let tile = tile(&heights, &blocks);

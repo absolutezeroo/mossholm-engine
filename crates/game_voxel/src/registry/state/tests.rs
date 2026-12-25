@@ -424,7 +424,7 @@ fn a_placeholder_of_a_typed_block_stays_a_placeholder() {
     );
 }
 
-/// Every text of a type is bounded first, and the error never carries it (step B1-5: a
+/// Every text of a type is bounded first, and the error never carries it (a
 /// hostile snapshot's types reach this check).
 #[test]
 fn a_types_long_text_is_refused_without_being_echoed() {
@@ -449,7 +449,7 @@ fn a_types_long_text_is_refused_without_being_echoed() {
     }
 }
 
-/// Step B1-10: a connection group is a `namespace:name` id within the name bound, refused
+/// A connection group is a `namespace:name` id within the name bound, refused
 /// without being echoed otherwise.
 #[test]
 fn a_bad_connection_group_is_refused() {
@@ -476,7 +476,7 @@ fn a_bad_connection_group_is_refused() {
     assert!(long.to_string().len() < 200);
 }
 
-/// Step B3-6a: a type's corner variants are none or one per state.
+/// A type's corner variants are none or one per state.
 #[test]
 fn corner_variants_are_one_per_state() {
     use crate::CornerShapes;

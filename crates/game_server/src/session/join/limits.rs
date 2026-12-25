@@ -36,7 +36,7 @@ pub struct JoinLimits {
     /// `saves.rs`).
     pub save_interval_ticks: u32,
     /// Server ticks a connected client may take to answer `Ready` (`pre_game_timeout_ms`,
-    /// `pre_game.rs`, step N8-4).
+    /// `pre_game.rs`).
     pub pre_game_timeout_ticks: u32,
     /// A link is refused at this many violations ([`PreGameViolations`],
     /// `pre_game_violation_limit`).

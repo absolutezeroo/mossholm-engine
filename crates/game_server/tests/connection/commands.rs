@@ -36,7 +36,7 @@ pub(crate) fn command_replies(net: &Net) -> Vec<(u32, game_protocol::CommandOutc
         .collect()
 }
 
-/// Step D5-4, over the real link: a player's commands are parsed, checked against its rights
+/// Over the real link: a player's commands are parsed, checked against its rights
 /// (a development client has the default role) and answered in order; an unknown one names
 /// its span.
 #[test]
@@ -90,7 +90,7 @@ fn command_name_lists(net: &Net) -> Vec<Vec<String>> {
     lists
 }
 
-/// Step D5-10 (ADR 0031, completion's first phase): the client gets the names its player may
+/// ADR 0031, completion's first phase: the client gets the names its player may
 /// run when it spawns, and a new list when its rights change what it may run; rights that
 /// change nothing it may run send nothing.
 #[test]
@@ -121,7 +121,7 @@ fn a_client_learns_the_commands_it_may_run_and_their_changes() {
     );
 }
 
-/// Step D5-4: at most four lines read per frame (the rest dropped unanswered), and past the
+/// At most four lines read per frame (the rest dropped unanswered), and past the
 /// bucket the rest of a burst is answered `RateLimited`, never run. The link's bucket is set
 /// to two tokens refilled every 600 ticks, so no refill happens while the test runs.
 #[test]
@@ -218,7 +218,7 @@ fn a_command_of_a_link_cut_off_is_neither_run_nor_answered() {
     assert_eq!(command_replies(&net).len(), 1, "not answered");
 }
 
-/// Step D5-4 (review): a link without a player (here still in the pre-game, never `Ready`)
+/// A link without a player (here still in the pre-game, never `Ready`)
 /// gets no answer to a command: nothing runs before its player exists.
 #[test]
 fn a_link_without_a_player_gets_no_command_answer() {
@@ -232,5 +232,5 @@ fn a_link_without_a_player_gets_no_command_answer() {
     assert!(command_replies(&net).is_empty());
 }
 
-// The far view (ADR 0046, stages L4 and L5): the server streams surface tiles to the clients
+// The far view (ADR 0046): the server streams surface tiles to the clients
 // that ask, after their chunks, and sends a newer revision when an edit changes one.

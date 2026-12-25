@@ -1,4 +1,4 @@
-//! The grower (forests stage G1): one kit and one seed give one program byte for byte, every
+//! The grower: one kit and one seed give one program byte for byte, every
 //! program it grows passes the decoder's checks and stays inside the kit's bounds.
 
 use proptest::prelude::*;
@@ -104,7 +104,7 @@ proptest! {
     }
 }
 
-/// A cone (forests stage F3): sideways reach shrinks from `reach` at the lowest side height to
+/// A cone: sideways reach shrinks from `reach` at the lowest side height to
 /// none at the top, so the highest cells stay on the stem's column.
 #[test]
 fn a_narrow_kit_grows_a_cone() {

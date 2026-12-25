@@ -1,4 +1,4 @@
-//! Step S4b-6c: a model of chunks' life on the server, run against a fake writer. Random
+//! A model of chunks' life on the server, run against a fake writer. Random
 //! sequences explore, edit, run ticks (the real `ChunkSaves` and its checkpoint scheduler),
 //! let the writer commit or fail requests one at a time, deliver its replies, and try to
 //! unload (the real `may_unload`). The fake writer keeps what a real one commits (checkpoints
@@ -19,7 +19,7 @@
 //! - every read back passes the real loader's checks (`StoredChunk::check`: journal rows in
 //!   revision sequence, bounded): the loader would never quarantine a saved chunk.
 //!
-//! Step S4c-9 adds players to the same batches (the real `ChunkSaves` player rows and their
+//! Players are in the same batches (the real `ChunkSaves` player rows and their
 //! guards): they join (created, or loaded and joined again), move, are saved on an interval
 //! and on leave. The fake writer applies their rows as the real one does and refuses what it
 //! refuses (a join or a save at another session than the row's: `StaleSession`). Checked:

@@ -1,4 +1,4 @@
-//! The falls of a frame (step K12): a block found with nothing under it, as its blocks settle
+//! The falls of a frame: a block found with nothing under it, as its blocks settle
 //! ([`FrameEdits::settle`]), comes down with the run above it in one set of changes, or not at
 //! all ([`FrameEdits::come_down`]); then what clients are told of it
 //! ([`FrameEdits::tell_falls`]).
@@ -296,7 +296,7 @@ impl FrameEdits {
         if !ctx.residency.admits_flows(chunks.iter().copied(), ctx.caps) {
             return Err(NotMade::NoRoom);
         }
-        // Checked before the world changes, as for an edit (audit F02-A).
+        // Checked before the world changes, as for an edit.
         if let Some(chunk) = chunks
             .iter()
             .find(|&&chunk| ctx.messages.revision(chunk).is_none())

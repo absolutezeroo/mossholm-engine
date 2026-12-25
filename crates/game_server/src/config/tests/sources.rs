@@ -10,20 +10,20 @@ use crate::config::*;
 use crate::world::{DEFAULT_WORLD_NAME, DEFAULT_WORLDS_DIR};
 
 /// A world chosen in the menu opens with its own seed: a configured seed is dropped, or it
-/// would refuse every world made with another (step M0-6).
+/// would refuse every world made with another.
 #[test]
 fn a_chosen_world_drops_a_configured_seed() {
     let mut config = load(Some("(seed: 99)"), &[]).unwrap().config;
     config.choose_world("viking-bay".to_owned());
     assert_eq!(config.world_name.value, "viking-bay");
     assert_eq!(config.seed.origin, ConfigOrigin::Default);
-    // Its cheats too: a chosen world opens with its own (step D5-5a).
+    // Its cheats too: a chosen world opens with its own.
     let mut config = load(Some("(allow_cheats: true)"), &[]).unwrap().config;
     config.choose_world("viking-bay".to_owned());
     assert_eq!(config.allow_cheats.origin, ConfigOrigin::Default);
 }
 
-/// `game_pack` (ADR 0039 step E2c) is read from the file only, empty by default (the only
+/// `game_pack` (ADR 0039) is read from the file only, empty by default (the only
 /// game pack), checked as a pack id, never written in the template, and dropped for a chosen
 /// world (it opens with its own game).
 #[test]
@@ -72,7 +72,7 @@ fn packs_is_a_file_setting_dropped_for_a_chosen_world() {
     assert!(template.contains("packs: [\"id\", \"id\"]"), "{template}");
 }
 
-/// `allow_cheats` (step D5-5a) is read from the file only, defaults to `false`, and is never
+/// `allow_cheats` is read from the file only, defaults to `false`, and is never
 /// written in the template (a written one would be a request every world must match).
 #[test]
 fn allow_cheats_is_read_from_the_file_only_and_not_written_in_the_template() {

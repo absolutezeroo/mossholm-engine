@@ -1,5 +1,5 @@
-//! What an update of a pack changes, from the reports of its old and new versions (audit D11,
-//! "Que risque une mise à jour ?"): totals, block types added or removed (and whether an
+//! What an update of a pack changes, from the reports of its old and new versions ("Que risque une
+//! mise à jour ?"): totals, block types added or removed (and whether an
 //! alias claims the removed one), properties and values (how stored keys will resolve, as
 //! `assign_block_ids` does), states, shapes, supports, connections, aliases, per-state flags (a
 //! note), and every component as its file writes it (a note). A change a world's stored rows may
@@ -152,7 +152,7 @@ pub enum Change {
         old: Option<u8>,
         new: Option<u8>,
     },
-    /// It became branching, stopped being it, or its `solid_from` changed (forests stage B2):
+    /// It became branching, stopped being it, or its `solid_from` changed:
     /// a note, since what placed blocks may lose is their collision, which `ShapesChanged`
     /// reports as a risk.
     BranchingChanged {

@@ -73,7 +73,7 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
         .insert_resource(config.appearance_limits())
 }
 
-/// `server.ron`'s `admins` (step D5-5c2, ADR 0031 "Owner and bootstrap"): the **dedicated**
+/// `server.ron`'s `admins` (ADR 0031 "Owner and bootstrap"): the **dedicated**
 /// server's initial admins, on the rights the commands plugin inserted. Only players this
 /// world already gave a number to (below `rules.next_player`): a number belongs to a world,
 /// and one not given yet would make admin whoever joins next (after a world was reset, or
@@ -98,7 +98,7 @@ pub fn insert_initial_admins(app: &mut App, config: &ServerConfig, rules: WorldR
     }
 }
 
-/// `server.ron`'s `allow_flight` and `max_fly_speed` (step D5-5d, ADR 0026 folded into ADR
+/// `server.ron`'s `allow_flight` and `max_fly_speed` (ADR 0026 folded into ADR
 /// 0031's roles): the default role holds `mossholm.fly` when `flight.fly`, and its fly speed quota
 /// is `flight.max_fly_speed` (the roles above it inherit both unless they set their own). The
 /// roles are built again from the built-in definitions, on the rights the commands plugin
@@ -121,13 +121,13 @@ pub fn insert_default_role_flight(app: &mut App, flight: DefaultRoleFlight) {
     }
 }
 
-/// The opened world's own rules, from its `world.ron`: whether it allows cheats (ADR 0031,
-/// step D5-5a). Call after [`add_server_plugins`], in both binaries, before the app runs:
+/// The opened world's own rules, from its `world.ron`: whether it allows cheats (ADR 0031). Call
+/// after [`add_server_plugins`], in both binaries, before the app runs:
 /// without it the server grants no cheat command (fail closed). In a world without cheats
 /// nobody flies (flying is a cheat, `mossholm.fly`), the owner included and whatever
 /// `allow_flight` says (one `warn` when the default role holds `mossholm.fly`).
 ///
-/// Also whether a cheat was ever used here (step D5-5a2, [`CheatMark`]): a world already
+/// Also whether a cheat was ever used here ([`CheatMark`]): a world already
 /// marked is not marked again.
 pub fn insert_world_rules(app: &mut App, rules: WorldRules) {
     let world = app.world_mut();
@@ -153,7 +153,7 @@ pub fn insert_world_rules(app: &mut App, rules: WorldRules) {
     }
 }
 
-/// The packs to load for `config`'s world (ADR 0039 step E2c, ADR 0072): `game_pack` and
+/// The packs to load for `config`'s world (ADR 0039, ADR 0072): `game_pack` and
 /// `packs` when the configuration sets them (a world made with others is then refused, naming
 /// both), else the world's own when it exists, else no add-on pack and the only game pack of the
 /// content folder. A `world.ron` this build cannot read (made before the split, another format)
@@ -309,7 +309,7 @@ pub fn load_content(
     let text = read(&path)?;
     let settings = game_content::load_worldgen(&text, &loaded.registry)
         .with_context(|| format!("loading {}", path.display()))?;
-    // Forests stage F7: each loaded pack's `worldgen/` fragments, in load order, merged into
+    // Each loaded pack's `worldgen/` fragments, in load order, merged into
     // the game pack's settings (validated whole) for a new world.
     let mut fragments = Vec::new();
     for manifest in &loaded.manifests {
@@ -655,7 +655,7 @@ mod tests {
         assert_eq!(registry, embedded);
     }
 
-    /// The engine pack and a game pack side by side, as ADR 0039's step E3 lays them out: the
+    /// The engine pack and a game pack side by side, as ADR 0039 lays them out: the
     /// game's blocks under its own namespace, its `worldgen.ron` naming them, air from the
     /// engine pack; a stray file or a second game in the folder stops the start.
     #[test]
@@ -757,7 +757,7 @@ mod tests {
             error.contains("several loaded packs are games, choose one: creative, stone_age"),
             "{error}"
         );
-        // A world names its game (step E2c): only that game and the engine pack load, the
+        // A world names its game: only that game and the engine pack load, the
         // other game is never read (its folder has no blocks/ nor worldgen.ron here).
         let (registry, worldgen) = load_content(content, &game("stone_age")).unwrap();
         assert_eq!(worldgen.pack, "stone_age");
@@ -772,7 +772,7 @@ mod tests {
             error.contains("game pack `absent` is not installed"),
             "{error}"
         );
-        // Audit A83: every bad manifest of the folder is named. Failed before: the first alone.
+        // Every bad manifest of the folder is named. Failed before: the first alone.
         std::fs::write(content.join("creative/pack.ron"), "(id: 3)").unwrap();
         std::fs::create_dir_all(content.join("other")).unwrap();
         std::fs::write(content.join("other/pack.ron"), "").unwrap();
@@ -786,7 +786,7 @@ mod tests {
         }
     }
 
-    /// ADR 0039 step E2c and ADR 0072: a configured `game_pack` wins over the world's own (the
+    /// ADR 0039 and ADR 0072: a configured `game_pack` wins over the world's own (the
     /// world is then refused, naming both: `world::folder`'s `a_world_of_another_game_is_refused`),
     /// as configured `packs` do; unset, the world's game and add-on packs; no world, none (the
     /// only game pack); a world this build cannot read says why before any content is loaded.

@@ -1,4 +1,4 @@
-//! Components (step B1-6a): the three `ron` behaviours the two-pass read relies on, the file
+//! Components: the three `ron` behaviours the two-pass read relies on, the file
 //! syntax, every rule, and positioned errors.
 
 mod bodies;
@@ -276,7 +276,7 @@ fn scopes_classify_every_component() {
     );
 }
 
-/// Step B1-6b: a trait's property name is reserved even without the trait.
+/// A trait's property name is reserved even without the trait.
 #[test]
 fn trait_property_names_are_reserved() {
     let found = errors(&[block(
@@ -297,7 +297,7 @@ fn trait_property_names_are_reserved() {
     );
 }
 
-/// Step K6: a block of eight or sixteen ways has a `rotation` whose values mean the same in both,
+/// A block of eight or sixteen ways has a `rotation` whose values mean the same in both,
 /// and its shapes make the nearest quarter turn.
 #[test]
 fn a_block_turns_by_eighths_or_sixteenths() {
@@ -379,7 +379,7 @@ fn a_block_that_fills_its_cell_never_turns_finely() {
     }
 }
 
-/// Step B1-6b: per-state flags. `replaceable` reaches the states its list holds it for
+/// Per-state flags. `replaceable` reaches the states its list holds it for
 /// (root, or a matching permutation); `PLACEABLE` is on the default state only.
 #[test]
 fn components_compile_into_per_state_flags() {
@@ -475,7 +475,7 @@ fn the_audit_fixture_uses_every_component_and_its_limits_hold() {
         registry.required_support(states[0]).map(|need| need.face),
         Some(game_voxel::Face::NegY)
     );
-    // Step B3-1b: every state declares shapes; a slab collides, so all stay solid; its top is
+    // Every state declares shapes; a slab collides, so all stay solid; its top is
     // offered where the slab is flipped up (32) or the permutation names it (levels 2 and 3
     // of the bottom half: 16).
     assert_eq!(registry.type_shape_sets(fixture).len(), 64);

@@ -1,4 +1,4 @@
-//! The far view (ADR 0046, stages L6 and L7): the surface tiles the server pushes beyond the
+//! The far view (ADR 0046): the surface tiles the server pushes beyond the
 //! full chunks, drawn as scaled chunk meshes. Tiles never enter `VoxelWorld`: nothing collides
 //! with them, aims at them or lights them.
 //!

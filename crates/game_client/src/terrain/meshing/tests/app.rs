@@ -213,7 +213,7 @@ fn an_edit_remeshes_its_chunks_in_the_same_frame_as_before() {
     );
 }
 
-/// Step K13: a block that came down shows where it landed when its copy gets there, not before:
+/// A block that came down shows where it landed when its copy gets there, not before:
 /// until then the chunk is meshed as if it were in neither place, now and by an async task.
 #[test]
 fn a_block_shows_where_it_landed_once_its_copy_is_there() {
@@ -303,7 +303,7 @@ fn a_block_shows_where_it_landed_once_its_copy_is_there() {
     assert!(shown_mesh(&app, ORIGIN) != without[0].1, "it landed");
 }
 
-/// Audit A06. Failed before: a block the server changed was meshed in its frame, up to 8 chunks
+/// Failed before: a block the server changed was meshed in its frame, up to 8 chunks
 /// while the frame waited, and again when its light landed. It now shows a few frames later, in
 /// one frame on every chunk it touches, as the mesh of the world it left.
 #[test]

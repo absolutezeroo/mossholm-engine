@@ -14,8 +14,8 @@ use serde::Serialize;
 use wire::{encode, hex};
 
 /// Largest encoded message: variant (1) + 3 × i32 varint (5 each) + u32 varint (5) +
-/// payload variant (1) + length varint of 65 825 (3) + 65 825 bytes, then the second layer
-/// (step M4): option tag (1) and a payload as large, then the sky (ADR 0042 step L5): its
+/// payload variant (1) + length varint of 65 825 (3) + 65 825 bytes, then the second layer: option
+/// tag (1) and a payload as large, then the sky (ADR 0042): its
 /// variant (1) and 32 × u32 varint (5 each), then the fluid layer (ADR 0047), as the second.
 const MAX_ENCODED_SIZE: usize = 1
     + 15
@@ -262,7 +262,7 @@ fn raw_chunk_data(len: usize) -> Vec<u8> {
     })
 }
 
-/// A chunk whose second layer (step M4) is `len` bytes long, the blocks one byte.
+/// A chunk whose second layer is `len` bytes long, the blocks one byte.
 fn raw_chunk_data_with_parts(len: usize) -> Vec<u8> {
     encode(&RawWorldToClient::ChunkData {
         pos: ChunkPos { x: -1, y: 2, z: -3 },
@@ -309,7 +309,7 @@ fn payload_over_the_bound_is_rejected() {
     );
 }
 
-/// Step M4, and W5 for the fluids: each layer is bounded like the blocks.
+/// And W5 for the fluids: each layer is bounded like the blocks.
 #[test]
 fn a_layer_over_the_bound_is_rejected() {
     for forge in [raw_chunk_data_with_parts, raw_chunk_data_with_fluids] {
@@ -352,9 +352,9 @@ fn truncated_message_is_an_error_not_a_panic() {
 
 #[test]
 fn unknown_variants_are_rejected() {
-    // WorldToClient variant 15 does not exist (2, 3, 4 and 7, `CellChanged` since step M4:
+    // WorldToClient variant 15 does not exist (2, 3, 4 and 7, `CellChanged`:
     // `tests/edit_messages.rs`; 5 is `CommandReply`, protocol v12, and 6 `CommandNames`,
-    // v13: `tests/command_messages.rs`; 8 `SkyChanged`, ADR 0042 step L5; 9
+    // v13: `tests/command_messages.rs`; 8 `SkyChanged`, ADR 0042; 9
     // `StructureCollapsed` and 10 `BlocksChanged`, ADR 0045; 11 `FluidsChanged`, ADR 0047;
     // 12 `SavesStopped`, protocol v15; 13 `ColumnsFell`, ADR 0045; 14 `BlocksPushed`, ADR 0057).
     assert!(postcard::from_bytes::<WorldToClient>(&[15, 0, 0, 0, 0, 0, 0, 0]).is_err());
@@ -673,7 +673,7 @@ fn a_push_names_the_cells_near_its_mover() {
     assert_eq!(push.left().count(), 0);
 }
 
-/// ADR 0042 step L5: one byte when every column or none is open, the columns otherwise, and
+/// ADR 0042: one byte when every column or none is open, the columns otherwise, and
 /// back to the same columns.
 #[test]
 fn a_sky_mask_is_one_byte_when_even() {

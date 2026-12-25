@@ -19,7 +19,7 @@ use game_server::log_writer;
 fn main() -> anyhow::Result<()> {
     // Stop requests from the system (Ctrl+C, the console closed) from the very start: they
     // close the client app like the window does, then the integrated server saves the world
-    // (step S4b-8; Bevy's own Ctrl+C handler is off, `game_client::stop`). Windows sends no
+    // (Bevy's own Ctrl+C handler is off, `game_client::stop`). Windows sends no
     // logoff or shutdown event to a process with a window: the journal covers those.
     let stop = Arc::new(AtomicBool::new(false));
     let listening = game_server::signals::listen({
@@ -61,7 +61,7 @@ fn run(
     // `VOXEL_SERVER_CONFIG` if any (solo needs no file).
     let loaded = game_server::load_integrated(&game_server::process_env)?;
     let mut config = loaded.config;
-    // The worlds are in the player's data folder (step M0-6: `%APPDATA%\mossholm\worlds` on
+    // The worlds are in the player's data folder (`%APPDATA%\mossholm\worlds` on
     // Windows), unless `server.ron` or `VOXEL_WORLDS_DIR` names another; the working
     // directory's `worlds/` without a home folder.
     let data_worlds = game_client::settings::data_dir().map(|dir| dir.join("worlds"));
@@ -136,8 +136,8 @@ fn run(
     }
     info!("integrated server configuration:\n{config}");
     info!(worlds = %worlds_dir.display(), "single-player worlds folder");
-    // The game opens on the title screen (step M0-4); Solo lists the worlds folder (step
-    // M0-6, `solo`), and Play starts the server thread, which opens the world (a world another
+    // The game opens on the title screen; Solo lists the worlds folder (`solo`), and Play starts
+    // the server thread, which opens the world (a world another
     // game holds, or one created with other settings, brings the player back to the title
     // with the reason), generates, runs, saves and closes it (ADR 0018 amendment of
     // 2026-12-12).

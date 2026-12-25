@@ -1,4 +1,4 @@
-//! The menus (ADR 0028, steps M0-4 and M0-6 of `reports/First game menu M0.md`), built from
+//! The menus (ADR 0028 of `reports/First game menu M0.md`), built from
 //! the UI kit (`crate::ui`). The title's screens are a sub-state of `AppState::Title`
 //! ([`MenuScreen`]); each screen is spawned on entering its state with `DespawnOnExit`.
 //!

@@ -31,7 +31,7 @@ pub(super) fn session(app: &App, link: Entity) -> StoredGrants {
     app.world().get::<SessionGrants>(link).unwrap().0.clone()
 }
 
-/// Step D5-5c2b: a LAN guest's changes last its session: they count at once, nothing is
+/// A LAN guest's changes last its session: they count at once, nothing is
 /// recorded, nothing stored; a revoke and a clear work on the session's too.
 #[test]
 fn a_lan_guests_changes_last_its_session() {

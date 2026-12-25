@@ -109,7 +109,7 @@ pub(super) fn census(
     Ok(out)
 }
 
-/// The climate survey (forests step F1a, `docs/specs/forests.md`): `side` × `side` block
+/// The climate survey (`docs/specs/forests.md`): `side` × `side` block
 /// columns `step` blocks apart around `center`, each read from its 2D noises alone
 /// (`WorldGenerator::estimate`), land being a surface above `sea_level`. Prints the
 /// quantiles of each climate value over the land and over every column, each biome's share

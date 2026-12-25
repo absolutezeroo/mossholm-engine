@@ -119,7 +119,7 @@ fn an_open_world_is_backed_up_with_its_wal() {
     assert_eq!(backup.counts.rows["block_names"], 2);
 }
 
-/// Every table of the schema is compared. Failed before (audit A52): only the block names, the
+/// Every table of the schema is compared. Failed before: only the block names, the
 /// chunks and their journal were, so a copy without its players, their rights or `world_meta`
 /// passed for a whole one.
 #[test]

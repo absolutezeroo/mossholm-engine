@@ -210,7 +210,7 @@ fn a_commit_failed_during_the_final_save_halts_the_chunk_saves() {
     let _ = writer.shutdown();
 }
 
-/// Failed before (audit A51): when the deadline of the final save passed with a batch the full
+/// Failed before: when the deadline of the final save passed with a batch the full
 /// queue had refused, the log and the program's error said the rest was in the journal.
 #[test]
 fn a_final_save_that_could_not_send_everything_says_it_is_lost() {

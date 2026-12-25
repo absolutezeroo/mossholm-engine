@@ -5,7 +5,7 @@ use super::*;
 const STAIRS: &str = "(color: (1, 1, 1), components: [orientable(family: horizontal), half, corners, \
      shape(collision: boxes([(0, 0, 0, 16, 8, 16), (0, 8, 8, 16, 16, 16)]))])";
 
-/// Step B3-6a: a block with `corners` gets four variants per state, made from its shape: an
+/// A block with `corners` gets four variants per state, made from its shape: an
 /// outer corner keeps the high part in one back quarter, an inner one adds a side's half;
 /// each turns with its state, and the state's occlusion and support are what every variant
 /// shares.
@@ -99,7 +99,7 @@ fn corner_variants_are_made_from_the_straight_shape() {
     );
 }
 
-/// Step B3-6a: the corner a block forms, read from its front and back neighbours.
+/// The corner a block forms, read from its front and back neighbours.
 #[test]
 fn a_corner_is_read_from_the_front_and_back_neighbours() {
     use game_voxel::Corner;
@@ -177,7 +177,7 @@ fn a_corner_is_read_from_the_front_and_back_neighbours() {
     assert_eq!(plain.corner_at(plain_north, |_| Some(plain_north)), None);
 }
 
-/// Step B3-6a: `corners` needs a horizontal facing, and holds only in the root list.
+/// `corners` needs a horizontal facing, and holds only in the root list.
 #[test]
 fn corners_need_a_horizontal_facing() {
     assert_has(
@@ -200,7 +200,7 @@ fn corners_need_a_horizontal_facing() {
     );
 }
 
-/// Step B3-6a: corner variants go through the snapshot: a client's registry has them.
+/// Corner variants go through the snapshot: a client's registry has them.
 #[test]
 fn corner_variants_go_through_the_snapshot() {
     use game_voxel::Corner;
@@ -223,7 +223,7 @@ fn corner_variants_go_through_the_snapshot() {
     );
 }
 
-/// Step B3-6c: both meshers draw stairs forming corners as the corner their neighbours make,
+/// Both meshers draw stairs forming corners as the corner their neighbours make,
 /// read from the padded sample. Facing north with one facing east behind: the upper step's
 /// top is only over the back left quarter.
 #[test]

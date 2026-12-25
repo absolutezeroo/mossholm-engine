@@ -64,7 +64,7 @@ pub struct OrbitCameraSettings {
     /// Whether a session starts in first person (F5 switches during play).
     pub first_person: bool,
     /// How fast the eye catches up after a step up or down a partial block, or a change of
-    /// posture, in blocks per second (ADR 0008 amendment of 2026-12-19, step S3); 0 shows the step as it is.
+    /// posture, in blocks per second (ADR 0008 amendment of 2026-12-19); 0 shows the step as it is.
     pub step_smoothing_rate: f32,
     /// The most the eye lags behind a step, in blocks; a bigger move is shown as it is.
     pub step_smoothing_max: f32,
@@ -189,7 +189,7 @@ pub fn plugin(app: &mut App) {
             (grab_cursor, switch_view, mouse_look)
                 .chain()
                 .run_if(player_controls_active)
-                // The menus own the mouse outside a session (step M0-4).
+                // The menus own the mouse outside a session.
                 .run_if(in_state(crate::app_state::AppState::Session))
                 .in_set(PlayerControlSystems)
                 .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
@@ -199,7 +199,7 @@ pub fn plugin(app: &mut App) {
             // After the fixed loop: follows the (future) interpolated target position.
             follow_target
                 .run_if(camera_attached)
-                // Not before the handshake installs the registry (step N8-5).
+                // Not before the handshake installs the registry.
                 .run_if(resource_exists::<Blocks>)
                 .in_set(RunFixedMainLoopSystems::AfterFixedMainLoop),
         );
@@ -313,7 +313,7 @@ pub fn follow_target(
     };
     let first_person = *orbit.first_person.get_or_insert(settings.first_person);
     let rotation = orbit.rotation();
-    // The eye lags over a step (step S3); the aim's reach still reads the real eye. A correction
+    // The eye lags over a step; the aim's reach still reads the real eye. A correction
     // eased in is no step: its way back would be smoothed twice.
     let eased = correction.map_or(0.0, |correction| correction.offset().y);
     let lag = orbit.eye.update(
@@ -375,7 +375,7 @@ pub fn follow_target(
 /// towards the corners of a small square around the camera (`right`, `up`: unit vectors of
 /// the camera; half size [`OrbitCameraSettings::collision_spread`]), like Veloren, and stops
 /// [`OrbitCameraSettings::collision_margin`] in front of a hit. Each cell stops the rays with
-/// its block's collision shape (`chunks::collision_cell`, step B3-3). Unknown blocks do not
+/// its block's collision shape (`chunks::collision_cell`). Unknown blocks do not
 /// block.
 pub fn camera_distance<'a>(
     pivot: Vec3,
@@ -517,7 +517,7 @@ mod tests {
         if solid { RayCell::Full } else { RayCell::Empty }
     }
 
-    /// Step B3-3: the camera sees past a slab's empty half and stops at its half.
+    /// The camera sees past a slab's empty half and stops at its half.
     #[test]
     fn the_camera_stops_at_a_slabs_half_only() {
         const SLAB: [game_voxel::Box16; 1] = [game_voxel::Box16 {

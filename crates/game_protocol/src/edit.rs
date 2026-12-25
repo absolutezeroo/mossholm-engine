@@ -26,7 +26,7 @@ pub enum Edit {
     /// to predict and on the server to decide. `block` names the block's **default** state (the
     /// only `PLACEABLE` one, ADR 0033); `aim` says how the player aimed (its hit point must lie
     /// on `face` of the aimed block's selection), from which `game_sim::placement_state`
-    /// chooses the state placed (step B1-7).
+    /// chooses the state placed.
     Place {
         against: BlockPos,
         face: Face,
@@ -34,7 +34,7 @@ pub enum Edit {
         aim: PlaceAim,
     },
     /// Break the part of the cell `block` a hit on `face` at `hit` (1/256 of the cell per
-    /// axis, as `PlaceAim::hit`) lands on (step M4, ADR 0036 amendment: a cell holding two
+    /// axis, as `PlaceAim::hit`) lands on (ADR 0036 amendment: a cell holding two
     /// halves of two different blocks, each broken on its own; `game_sim::part_at`). Sent for
     /// a mixed cell; a plain `Break` of a mixed cell is refused.
     BreakPart {
@@ -55,11 +55,11 @@ pub enum Edit {
     },
 }
 
-/// How a placement was aimed (protocol v14, step B1-7, ADR 0033): the player's choice; the
+/// How a placement was aimed (protocol v14, ADR 0033): the player's choice; the
 /// server computes the state from it, never takes one from the client. Every value decodes;
 /// the rules check only that `hit` lies on the clicked face of the aimed block's selection
-/// (ADR 0035, step B3-2b: else the target changed since the click). 10 bytes at most on the
-/// wire (`sneak` included, step M1).
+/// (ADR 0035: else the target changed since the click). 10 bytes at most on the
+/// wire (`sneak` included).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
 pub struct PlaceAim {
     /// Where the ray entered the clicked block, in 1/256 of a block per axis (x, y, z) from
@@ -71,7 +71,7 @@ pub struct PlaceAim {
     /// The look's pitch: `0` level, positive up, 16,384 straight up (a quarter turn per
     /// 16,384, like the yaw); values past ±16,384 read as straight up or down.
     pub pitch: i16,
-    /// Whether the player sneaked while clicking (step M1, ADR 0036 amendment of
+    /// Whether the player sneaked while clicking (ADR 0036 amendment of
     /// 2026-12-18): a half-cell block clicked on a side is then placed vertical, against that
     /// side.
     pub sneak: bool,
@@ -197,7 +197,7 @@ pub enum EditResult {
     /// restores the cells it predicted itself. `actual` is air when the server holds no block at
     /// `pos` (outside the world or not loaded) or the client was not sent that chunk: the
     /// client holds none either, so it writes nothing. `actual_second` is the second part of
-    /// a mixed cell there (step M4, ADR 0036 amendment), air otherwise, and `actual_fluid` the
+    /// a mixed cell there (ADR 0036 amendment), air otherwise, and `actual_fluid` the
     /// fluid the cell holds (ADR 0047), air for none.
     Rejected {
         pos: BlockPos,

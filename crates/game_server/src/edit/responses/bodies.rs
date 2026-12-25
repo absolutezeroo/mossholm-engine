@@ -1,4 +1,4 @@
-//! What players touch of the blocks that answer their steps (step K21): the blocks their feet rest
+//! What players touch of the blocks that answer their steps: the blocks their feet rest
 //! on, and those whose outline they are in, compared with the tick before. Looked at only when some
 //! block of the content answers a step; a few cells for each player.
 

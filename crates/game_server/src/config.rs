@@ -43,8 +43,7 @@ pub mod env {
     pub const SEED: &str = "VOXEL_SEED";
     /// `spawn_pregen_radius`, in chunks.
     pub const SPAWN_PREGEN_RADIUS: &str = "VOXEL_SPAWN_PREGEN_RADIUS";
-    /// Deprecated alias of [`SPAWN_PREGEN_RADIUS`] (the radius of the finite world before
-    /// step S3), read with a warning for one release.
+    /// Deprecated alias of [`SPAWN_PREGEN_RADIUS`] (the radius of the finite world there was once), read with a warning for one release.
     pub const WORLD_RADIUS: &str = "VOXEL_WORLD_RADIUS";
     /// `content_dir`: the folder holding the content packs.
     pub const CONTENT_DIR: &str = "VOXEL_CONTENT_DIR";

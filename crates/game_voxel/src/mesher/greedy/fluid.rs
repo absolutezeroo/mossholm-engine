@@ -1,4 +1,4 @@
-//! The fluid layer's faces merged (ADR 0047, step W3): the surface `mesher/fluid.rs`
+//! The fluid layer's faces merged (ADR 0047): the surface `mesher/fluid.rs`
 //! defines, found with bit columns and merged slice by slice as the blocks' faces are, one
 //! fluid type at a time. A still sea's top is then one quad a chunk under even light, where a
 //! quad per cell would be 1,024.

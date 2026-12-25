@@ -1,11 +1,12 @@
 //! The content hash of a block registry (ADR 0012): BLAKE3 of one [`CONTENT_HASH_VERSION`]
 //! byte followed by the postcard encoding of the definitions in id order (name, flags, map
-//! colour), then (version 2, step B1-5, ADR 0033) the block types (name, properties with their
-//! values, default, connection group, step B1-10, the blocks it stands on, step B3-5a, the
-//! declared shape set of each state, step B3-1a, and its corner variants' shapes, step B3-6a), the state each id names, and the shape tables (ADR 0034). Built from the registry's lists, never from a
+//! colour), then (version 2, ADR 0033) the block types (name, properties with their
+//! values, default, connection group, the blocks it stands on, the
+//! declared shape set of each state, and its corner variants' shapes), the state each id names, and
+//! the shape tables (ADR 0034). Built from the registry's lists, never from a
 //! `HashMap`: the same registry always gives the same hash, on every machine. Version 3 (ADR
 //! 0042 amendment of 2026-12-20) adds each block type's sky cap after its light; version 4
-//! (forests stage B2, ADR 0034 amendment of 2026-12-21) its branching after the sky cap;
+//! (ADR 0034 amendment of 2026-12-21) its branching after the sky cap;
 //! version 5 (ADR 0047) its fluid motion after the branching; version 6 (ADR 0047's pair
 //! rule) whether it holds fluid, after its fluid motion; version 7 (ADR 0051) each state's
 //! movement surface after it; version 9 (ADR 0051; 8 had one bit per state) how each
@@ -20,7 +21,7 @@
 //!
 //! The server stores the hash of a world's registry in the world database and logs when it
 //! changes. The hashed bytes, [`encode_preimage`], are also the registry snapshot's payload
-//! (`snapshot.rs`, step N8): a change of their layout bumps [`CONTENT_HASH_VERSION`] (and
+//! (`snapshot.rs`): a change of their layout bumps [`CONTENT_HASH_VERSION`] (and
 //! `PROTOCOL_VERSION`), and `the_preimage_layout_is_pinned` fails until it does. Block
 //! appearances (client-side files) never enter it. The tint fields of ADR 0019 join it later,
 //! as a new [`CONTENT_HASH_VERSION`].
@@ -158,8 +159,7 @@ fn encode(registry: &BlockRegistry, out: &mut Vec<u8>) {
         for value in &def.default {
             varint(usize::from(*value), out);
         }
-        // Step B1-10: its connection group (an option). What a state needs to stand is in its
-        // shape set since step B3-5a.
+        // Its connection group (an option). What a state needs to stand is in its shape set.
         match &def.connects {
             None => out.push(0),
             Some(group) => {
@@ -167,18 +167,18 @@ fn encode(registry: &BlockRegistry, out: &mut Vec<u8>) {
                 string(group, out);
             }
         }
-        // Step B3-5a: the block types it may stand on (sorted names; none: any).
+        // The block types it may stand on (sorted names; none: any).
         varint(def.support_on.len(), out);
         for name in &def.support_on {
             string(name, out);
         }
-        // Step B3-1a: each state's declared shape set (none: the flags' meaning).
+        // Each state's declared shape set (none: the flags' meaning).
         let sets = registry.type_shape_sets(number);
         varint(sets.len(), out);
         for set in sets {
             varint(usize::from(*set), out);
         }
-        // Step B3-6a: each state's corner variants (none: it forms no corners), the collision
+        // Each state's corner variants (none: it forms no corners), the collision
         // then the selection shape of each corner.
         let corners = registry.type_corner_shapes(number);
         varint(corners.len(), out);
@@ -222,7 +222,7 @@ fn encode(registry: &BlockRegistry, out: &mut Vec<u8>) {
             None => out.push(0),
             Some(level) => out.extend_from_slice(&[1, level]),
         }
-        // Forests stage B2 (version 4): its branching, an option of `solid_from` and each
+        // Its branching, an option of `solid_from` and each
         // state's radius.
         match registry.type_branching(number) {
             None => out.push(0),
@@ -326,10 +326,10 @@ fn encode(registry: &BlockRegistry, out: &mut Vec<u8>) {
     }
 }
 
-/// The shape tables (step B3-1a, ADR 0034), as the registry built them: the shapes (each a
+/// The shape tables (ADR 0034), as the registry built them: the shapes (each a
 /// list of boxes, six raw bytes per box: `min` then `max`), the footprints (16 rows, each a
 /// `u16` varint) and the sets (collision, selection, six supports as varints, the occlusion
-/// byte, then the needed face byte and the needed area as a varint, step B3-5a).
+/// byte, then the needed face byte and the needed area as a varint).
 fn encode_shape_tables(tables: &ShapeTables, out: &mut Vec<u8>) {
     varint(tables.shapes().len(), out);
     for shape in tables.shapes() {
@@ -353,7 +353,7 @@ fn encode_shape_tables(tables: &ShapeTables, out: &mut Vec<u8>) {
             varint(usize::from(support), out);
         }
         out.push(set.occludes);
-        // Step B3-5a: what the state needs to stand (0, or 1 + a face) and the area.
+        // What the state needs to stand (0, or 1 + a face) and the area.
         out.push(set.needs);
         varint(usize::from(set.needs_area), out);
     }
@@ -506,7 +506,7 @@ fn varint(mut value: usize, out: &mut Vec<u8>) {
 }
 
 /// A type's connection flags, one byte: bit 0 its sides join full faces (`connected`), bit 1
-/// its variants read the cells below and above (`tapered`, caves step C7). A `connected`
+/// its variants read the cells below and above (`tapered`). A `connected`
 /// type's byte is what it was (0 or 1): no layout moved.
 pub(crate) fn connection_flags(registry: &BlockRegistry, number: game_voxel::BlockType) -> u8 {
     u8::from(registry.type_connects_full_faces(number))

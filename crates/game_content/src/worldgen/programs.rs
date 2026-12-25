@@ -1,4 +1,4 @@
-//! Feature programs (forests stage G1, ADR 0015 amendment of 2026-12-21: pre-grown programs):
+//! Feature programs (ADR 0015 amendment of 2026-12-21: pre-grown programs):
 //! a feature's branching cells as a short text, decoded at load into cells and their parents.
 //!
 //! A program walks from its origin cell (the cell above the ground the feature stands on): `u`

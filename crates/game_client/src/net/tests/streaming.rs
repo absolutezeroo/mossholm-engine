@@ -1,5 +1,6 @@
-//! End to end, in one process: the real server streams the chunks around each player (ADR 0014,
-//! steps S2 and S3: generated on demand) and the real client acknowledges them. Moving the player streams the new chunks
+//! End to end, in one process: the real server streams the chunks around each player (ADR 0014:
+//! generated on demand) and the real client acknowledges them. Moving the player streams the new
+//! chunks
 //! nearest first and unloads the far ones past the hysteresis, client meshes included.
 
 use std::collections::BTreeSet;
@@ -213,7 +214,7 @@ fn each_client_streams_its_own_view_distance() {
     assert_eq!(held_by(&game, 1), kept);
 }
 
-/// Audit CLIENT-01: a view lowered for the graphics card's memory is asked of the server, which
+/// A view lowered for the graphics card's memory is asked of the server, which
 /// unloads what is past it; the player's next choice is asked as it is.
 #[test]
 fn a_view_lowered_for_the_memory_is_what_the_server_streams() {
@@ -254,7 +255,7 @@ fn a_view_lowered_for_the_memory_is_what_the_server_streams() {
     game.step_until(|game| granted(game) == Some(5));
 }
 
-/// Audit SERVEUR-03: the most chunks the client lets a server leave with it is what the server's
+/// The most chunks the client lets a server leave with it is what the server's
 /// own cylinder keeps there, at every view distance, for a player whose cylinder reaches the
 /// whole height of the world.
 #[test]
@@ -278,7 +279,7 @@ fn the_most_chunks_held_are_those_the_server_retains() {
     assert_eq!(most_chunks_held(GrantedViewDistance(None)), farthest);
 }
 
-/// Audit SERVEUR-03: the real server never leaves more with a client than the client allows,
+/// The real server never leaves more with a client than the client allows,
 /// the player sent back and forth before the chunks around them arrived, walking, and asking for
 /// another view distance meanwhile, with a client slow to apply and slower to unload.
 #[test]

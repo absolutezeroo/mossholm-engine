@@ -68,7 +68,7 @@ impl FrameEdits {
         });
         let admitted = within_quota
             && ctx.residency.modified_len().saturating_add(new) <= ctx.caps.global
-            // Checked before anything changes, as for an edit (audit F02-A).
+            // Checked before anything changes, as for an edit.
             && chunks.iter().all(|&chunk| messages.revision(chunk).is_some());
         if !admitted {
             rules.not_admitted = rules.not_admitted.saturating_add(1);
@@ -112,9 +112,9 @@ impl FrameEdits {
         });
     }
 
-    /// The frame's consequences (step B1-10b, audit D03 "end of the tick", owner's choice of
+    /// The frame's consequences (the owner's choice of
     /// 2026-12-17): the cells standing on each **direct** change of the frame (the players'
-    /// edits; `updates::dependents`, step B3-5a) are judged now, after every edit of the frame,
+    /// edits; `updates::dependents`) are judged now, after every edit of the frame,
     /// whatever the budget, so whether a block breaks never depends on the server's load (and a
     /// support removed and put back within one frame holds it); this is bounded by the edits,
     /// themselves rate limited. A break queues the cells standing on it: the longer cascades go
@@ -122,9 +122,9 @@ impl FrameEdits {
     /// break is a change of the frame (chunk marked modified, revision bumped, journal row,
     /// `BlockChanged`). Nothing while the world cannot be saved: every cell waits in the queue.
     ///
-    /// A block that falls (step K12, ADR 0045) is judged from the queue only, each block brought
+    /// A block that falls (ADR 0045) is judged from the queue only, each block brought
     /// down counting as one check: those whose turn has come first, with half of the
-    /// checks, then the queue. So is a block that pushes (step K22, ADR 0057), each cell it changes
+    /// checks, then the queue. So is a block that pushes (ADR 0057), each cell it changes
     /// counting as one: those whose turn has come take half of what the falls left, and the queue
     /// has one check at least. `bodies`: the players' boxes, which no block comes in.
     pub(crate) fn settle(
@@ -142,7 +142,7 @@ impl FrameEdits {
             }
             return;
         }
-        // The cells whose needed face touches a direct change (step B3-5a), judged on the
+        // The cells whose needed face touches a direct change, judged on the
         // frame's final world.
         let direct: BTreeSet<BlockPos> = self
             .records
@@ -293,7 +293,7 @@ impl FrameEdits {
             updates.catch_up.hold(pos);
             return false;
         }
-        // Checked before the world changes, as for an edit (audit F02-A).
+        // Checked before the world changes, as for an edit.
         if ctx.messages.revision(chunk).is_none() {
             error!(
                 ?chunk,

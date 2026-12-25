@@ -179,7 +179,7 @@ fn token_bytes(addresses: &[SocketAddr], expire_seconds: i32, timeout_seconds: i
 
 /// The token check reads lightyear's own layout (a lightyear upgrade that moves a field fails
 /// here), and refuses a token that would send the guest elsewhere than it typed, live too long
-/// or never time out (review of step LAN-2c).
+/// or never time out.
 #[test]
 fn the_token_check_reads_lightyears_layout() {
     let v4 = SocketAddr::from(([192, 168, 1, 20], 51_234));

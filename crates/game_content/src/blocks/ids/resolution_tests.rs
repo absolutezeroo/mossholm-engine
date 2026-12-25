@@ -1,4 +1,4 @@
-//! Step B1-4: a world's rows resolved by typed content, each pack edit of the report's table
+//! A world's rows resolved by typed content, each pack edit of the report's table
 //! (`reports/Block states B1.md`) worked on `mossholm:oak_log`, and a proptest over successive
 //! random edits (ids never reused nor rewritten, an edit then its revert gives the original
 //! resolution exactly).
@@ -346,7 +346,7 @@ proptest! {
 }
 
 /// A pack holding the blocks the shipped `worldgen.ron` names, under the engine pack's
-/// manifest (`former_ids: ["core"]`): the mechanism of step B1-4b, which ADR 0039 keeps for the
+/// manifest (`former_ids: ["core"]`): the mechanism ADR 0039 keeps for the
 /// engine pack's own blocks, on a pack of game-like blocks.
 fn core_era_pack() -> (BlockRegistry, String) {
     use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
@@ -374,7 +374,7 @@ fn core_era_pack() -> (BlockRegistry, String) {
     (registry, worldgen)
 }
 
-/// Step B1-4b: a world made when the base pack was `core` (its rows `core:air` at 0,
+/// A world made when the base pack was `core` (its rows `core:air` at 0,
 /// `core:stone`...) opens with the `mossholm` pack: the same ids, every row resolved through
 /// the pack's `former_ids`, nothing appended, no placeholder.
 #[test]
@@ -409,7 +409,7 @@ fn a_world_of_the_core_pack_keeps_its_ids_under_mossholm() {
     );
 }
 
-/// Step B1-4b: a world's worldgen snapshot of the `core` era (`core:stone`...) names its blocks
+/// A world's worldgen snapshot of the `core` era (`core:stone`...) names its blocks
 /// through the world's registry, so the world still opens.
 #[test]
 fn a_core_era_worldgen_snapshot_loads_through_the_worlds_registry() {

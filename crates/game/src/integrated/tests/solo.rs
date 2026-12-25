@@ -17,7 +17,7 @@ fn shipped_contents() -> Contents {
     )))
 }
 
-/// Steps M0-4 and M0-6, the whole loop the menus drive, through the Solo adapter: an empty
+/// The whole loop the menus drive, through the Solo adapter: an empty
 /// folder lists no world, Create makes one that lists with its display name, Play starts it
 /// and plays, leaving saves it
 /// and returns to the title, Play again plays the same world (reopened: it was closed and

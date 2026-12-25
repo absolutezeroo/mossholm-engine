@@ -1,6 +1,6 @@
 //! The trajectories of scripted bodies, pinned (INV-05, ADR 0007): the simulation gives the same
 //! state on every machine. The tests that run it twice in one process cannot see a result that
-//! depends on the machine, since both runs share it (audit A58); CI compares these with one
+//! depends on the machine, since both runs share it; CI compares these with one
 //! recorded value on Windows and on Linux.
 
 #[path = "support/course.rs"]
@@ -90,7 +90,7 @@ fn golden_trajectories() {
     assert_eq!(GOLDEN, actual);
 }
 
-/// Bodies that move otherwise come with a new protocol version (audit MONDE-04): nothing asked
+/// Bodies that move otherwise come with a new protocol version: nothing asked
 /// for it before, since no byte on the wire changes.
 #[test]
 fn moved_trajectories_ask_for_a_new_protocol_version() {

@@ -54,7 +54,7 @@ impl EditCooldown {
 
 /// An accepted edit: callers remesh `pos.chunks_to_remesh()` of each of its
 /// [`cells`](Self::cells). The cell it names before and after
-/// (step M4, ADR 0036 amendment: a cell may hold the halves of two blocks), then the others.
+/// (ADR 0036 amendment: a cell may hold the halves of two blocks), then the others.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Applied {
     pub pos: BlockPos,
@@ -116,12 +116,12 @@ pub enum EditError {
     Occupied,
     /// A player's box overlaps the collision boxes of the state the placement writes (with
     /// the corner it forms there), or those a neighbour forming corners would take after the
-    /// edit, a placement's or a break's (step B3-6b).
+    /// edit, a placement's or a break's.
     #[error("a player is in the way of the block placed")]
     ObstructedByPlayer,
     /// The aimed surface is not on the aimed block any more (it changed since the click, or
     /// the aim names no face of its selection shape): refused as it is, never redirected
-    /// (step B3-2b, ADR 0035).
+    /// (ADR 0035).
     #[error("the aimed surface is not on the aimed block")]
     TargetChanged,
     /// An interact on a block no transition changes (ADR 0041).
@@ -137,11 +137,11 @@ pub enum EditError {
 ///
 /// Rules, from `registry`: only [`BlockFlags::BREAKABLE`] blocks break, each leaving what its
 /// type names in its place where that stands ([`BlockRegistry::left_by`]); a placement goes where
-/// [`resolve_place`] decides (ADR 0035, step B3-2b: the aimed cell when the block replaces or
+/// [`resolve_place`] decides (ADR 0035: the aimed cell when the block replaces or
 /// completes it, else its neighbour; the state from [`crate::placement_state`] or the `double`
 /// state of a completed cell; the incoming block's support; no player inside the collision
 /// boxes of the state written); neither a placement nor a break may turn a neighbour forming
-/// corners into a shape around a player (step B3-6b: `writes::obstruction`). Ids
+/// corners into a shape around a player (`writes::obstruction`). Ids
 /// missing from the registry behave as [`BlockFlags::UNKNOWN_BLOCK`]: solid, never broken.
 ///
 /// A block of several cells (ADR 0056) is placed, pressed and broken whole: every cell is judged
@@ -184,7 +184,7 @@ pub fn try_edit_by(
 }
 
 /// [`try_edit_by`], telling `observer` the steps a placement's resolver takes
-/// ([`resolve_place_traced`]; owner's audit V3, D12 O02-a). The result never depends on the
+/// ([`resolve_place_traced`]). The result never depends on the
 /// observer: the client's block inspector traces its own prediction with it.
 #[expect(
     clippy::too_many_arguments,
@@ -209,7 +209,7 @@ pub fn try_edit_traced<O: PlaceObserver>(
             if old == BlockId::AIR {
                 return Err(EditError::BreakAir);
             }
-            // A mixed cell is broken a part at a time (`BreakPart`, step M4): a plain break
+            // A mixed cell is broken a part at a time (`BreakPart`): a plain break
             // names no part.
             if world.second(block).is_some() {
                 return Err(EditError::TargetChanged);
@@ -217,8 +217,7 @@ pub fn try_edit_traced<O: PlaceObserver>(
             if !registry.is(old, BlockFlags::BREAKABLE) {
                 return Err(EditError::Unbreakable);
             }
-            // A neighbour forming corners may become straight again around a player (step
-            // B3-6b).
+            // A neighbour forming corners may become straight again around a player.
             writes::resolve_break(world, registry, block, old, players)?
         }
         Edit::BreakPart { block, face, hit } => {
@@ -257,7 +256,7 @@ pub fn try_edit_traced<O: PlaceObserver>(
             block,
             aim,
         } => {
-            // The cell written: a mixed one too since step M6d (the wire, the disk and the
+            // The cell written: a mixed one too (the wire, the disk and the
             // client carry them).
             resolve_place_traced(
                 world, registry, against, face, block, &aim, players, observer,

@@ -330,7 +330,7 @@ fn a_second_connection_of_a_connected_client_id_gets_no_player() {
 /// marker on both (`HostLink`: the `game` binary marks only its own link, so this is not a
 /// production path but the fence that LAN devices and accounts will rely on). The first link
 /// joins, the second gets no player, counted as `JoinRefusal::AlreadyOnline`, and its client
-/// receives nothing: a link replicates only once its player exists (step N8-3, review; before
+/// receives nothing: a link replicates only once its player exists (before
 /// it, the refused client received every player). It is told why and goes back to the title (it
 /// stayed on the loading screen for ever), while the first link keeps its player.
 #[test]
@@ -420,7 +420,7 @@ fn a_second_link_of_an_online_identity_gets_no_player() {
     assert_eq!(players_of(&mut game, host.link), 1);
 }
 
-/// Step N8-4 (ADR 0012, decision D12; lightyear #1812): of two playing clients, one sends
+/// ADR 0012, decision D12; lightyear #1812: of two playing clients, one sends
 /// pre-game messages out of turn until the server refuses it. It disconnects itself (the shim
 /// reacts to `Refused`; the server cannot disconnect one client on 0.31.0), the server takes
 /// its player away, and the other client keeps playing: still connected, its player still

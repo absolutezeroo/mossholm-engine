@@ -32,7 +32,7 @@ tracing.workspace = true
 blake3.workspace = true
 
 [features]
-# The kill tests' exact kill points (`src/failpoints.rs`, step S4b-9b): a hook a test installs,
+# The kill tests' exact kill points (`src/failpoints.rs`): a hook a test installs,
 # called at named places of a commit, a backup, or a world's creation or deletion. Enabled by
 # dev-dependencies only (this crate's on itself below, the server's): any cargo invocation building this crate's tests, benches or examples has it (feature
 # unification), a shipped build (no `--all-targets`) never does.
@@ -49,13 +49,13 @@ game_persistence = { path = ".", features = ["failpoints"] }
 proptest.workspace = true
 
 # `cargo bench -p game_persistence --bench chunk_loads`: hit and miss load latency and
-# throughput for 1, 2 and 4 readers (step S4b-5's existence-index decision).
+# throughput for 1, 2 and 4 readers.
 [[bench]]
 name = "chunk_loads"
 harness = false
 
 # `cargo bench -p game_persistence --bench chunk_commits`: tick commit time for 1, 16 and 64
-# checkpoints per tick under NORMAL and FULL, shutdown time, file size (step S4b-10).
+# checkpoints per tick under NORMAL and FULL, shutdown time, file size.
 [[bench]]
 name = "chunk_commits"
 harness = false

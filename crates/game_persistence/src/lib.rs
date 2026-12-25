@@ -11,10 +11,11 @@
 //! Today the database holds the world's block name table (ADR 0009), `world_meta` (the
 //! content hash, the first cheat used, the world's clock; read without opening the world by
 //! [`peek_meta`]), the chunk tables ([`ChunkKey`], [`ChunkBlob`]: written by each tick's
-//! [`TickBatch`], read by [`ChunkLoads`], step S4b; with the chunks' stored sky columns, the
-//! chunk columns' stored surface, ADR 0046 step L3, and what time makes of their cells, ADR 0053) and the player tables (written by the
-//! same [`TickBatch`], step S4c-2; read by [`PlayerLoads`] on the same readers, step S4c-3) and
-//! the item tables (ADR 0024, step I2: what a tick did to items, [`ItemOp`], in the same
+//! [`TickBatch`], read by [`ChunkLoads`]; with the chunks' stored sky columns, the
+//! chunk columns' stored surface, ADR 0046, and what time makes of their cells, ADR 0053) and the
+//! player tables (written by the
+//! same [`TickBatch`]; read by [`PlayerLoads`] on the same readers) and
+//! the item tables (ADR 0024: what a tick did to items, [`ItemOp`], in the same
 //! [`TickBatch`]; a player's stacks come with its load).
 
 mod batch;

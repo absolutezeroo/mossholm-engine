@@ -368,7 +368,7 @@ mod tests {
     }
 
     /// A world started before whose database is gone is listed unreadable with what to do, so
-    /// it is never played. Failed before (audit A09): it was listed as any other, and playing it
+    /// it is never played. Failed before: it was listed as any other, and playing it
     /// made a new, empty database.
     #[test]
     fn a_world_whose_database_is_gone_is_listed_with_what_to_do() {
@@ -399,7 +399,7 @@ mod tests {
         assert!(reason.contains("world.sqlite is missing"), "{reason}");
     }
 
-    /// ADR 0039 step E2c (review): a world made with another game is listed unreadable with
+    /// ADR 0039 (review): a world made with another game is listed unreadable with
     /// the reason, its content never scanned against this game's blocks (which would offer to
     /// back up and remove all of them); a world of the loaded game is ready.
     #[test]

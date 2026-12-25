@@ -1,4 +1,4 @@
-//! Bodies in fluids (ADR 0047, step W6; ADR 0008 amendment): what fluid a body is in and where
+//! Bodies in fluids (ADR 0047; ADR 0008 amendment): what fluid a body is in and where
 //! it flows ([`fluid_contact`]), and how it moves a swimmer ([`swim`]). Pure and in integers,
 //! read from the fluid layer alone: the simulation never computes a flow, it reads levels.
 //!

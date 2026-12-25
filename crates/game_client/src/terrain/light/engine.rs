@@ -18,7 +18,7 @@ use super::WorldChunks;
 #[derive(Clone)]
 pub enum LightEvent {
     /// A chunk stored, new or replacing one with other blocks: its blocks, its second layer,
-    /// its fluid layer (ADR 0047) and its open mask (step L5).
+    /// its fluid layer (ADR 0047) and its open mask.
     Arrive {
         pos: ChunkPos,
         blocks: Arc<ChunkStorage>,

@@ -1,4 +1,4 @@
-//! What generated water looks like, pinned (audit MONDE-02): the sea, the courses with all they
+//! What generated water looks like, pinned: the sea, the courses with all they
 //! are made of, the cave entrances and the cave pools, blocks and fluids, with the fourth frozen
 //! file. The other frozen files have none of them.
 //!

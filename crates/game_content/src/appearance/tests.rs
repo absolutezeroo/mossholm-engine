@@ -97,8 +97,8 @@ fn shipped_appearances_load() {
     assert_eq!(log.face(Face::NegY).layer, layer("oak_log_top"));
     assert_eq!(log.face(Face::PosZ).layer, layer("oak_log_side"));
     assert_eq!(log.random_rotation, [false; 6], "bark has a vertical grain");
-    // Step B1-9: a lying log shows its rings on the ends of its axis and its bark, its grain
-    // along the axis, on the four other faces; since step B3-5c the images turn as the
+    // A lying log shows its rings on the ends of its axis and its bark, its grain
+    // along the axis, on the four other faces; the images turn as the
     // log's shape does (`oriented`), so opposite faces turn opposite ways.
     let (top, side) = (layer("oak_log_top"), layer("oak_log_side"));
     let faces = |log: BlockAppearance| -> Vec<(u16, u8)> {
@@ -226,7 +226,7 @@ fn layers_are_the_used_textures_sorted_after_the_missing_one() {
     assert_eq!(resolved.blocks.get(BlockId::AIR), BlockAppearance::MISSING);
 }
 
-/// The audit's witness T1 (step B3-5c, ADR 0034 decision 4): an oriented block's front
+/// The audit's witness T1 (ADR 0034 decision 4): an oriented block's front
 /// texture, its front shape and its front support turn together, in the four facings; its
 /// top turns with it. The file names its faces in the local frame (`front`, `left`...).
 #[test]
@@ -429,7 +429,7 @@ fn random_rotation_marks_only_the_listed_faces() {
     assert_eq!(a.faces, b.faces);
 }
 
-/// Step N8-5: the tolerant path gives the shipped registry exactly what the strict one does.
+/// The tolerant path gives the shipped registry exactly what the strict one does.
 #[test]
 fn the_shipped_packs_resolve_the_same_both_ways() {
     let registry = shipped_registry();
@@ -441,7 +441,7 @@ fn the_shipped_packs_resolve_the_same_both_ways() {
     assert!(tolerant.missing.is_empty());
 }
 
-/// Forests stage B3 (ADR 0022 amendment of 2026-12-21, bark along each box): a branching
+/// ADR 0022 amendment of 2026-12-21, bark along each box: a branching
 /// state lying along x or z looks exactly as its wood's log lying on that axis (the same
 /// files, turned by the same rule), and stands upright as the log's `axis=y`; a block that
 /// is not branching has no lying look.
@@ -465,7 +465,7 @@ fn a_branch_lies_along_each_axis_as_its_log_does() {
     assert_eq!(resolved.blocks.get_along(log, 0), resolved.blocks.get(log));
 }
 
-/// Step N8-5 (decision D11): against the server's registry, a block the client has no
+/// Against the server's registry, a block the client has no
 /// file for is drawn with the missing texture tinted by its map colour and listed; a file
 /// for a block the registry lacks is ignored; a world's placeholder keeps the plain
 /// missing texture and is not listed.

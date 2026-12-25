@@ -15,11 +15,11 @@
 //! (any `i32` position, any yaw, flying or not), every batch valid (one creation or join and
 //! one save per player a tick, a save at the session the player ends the tick in); most ticks
 //! carry players and blocks, some blocks only, a few players only. One tick in three with
-//! players also carries a permission change (step D5-5b, a sequence of its own): a role set,
+//! players also carries a permission change (a sequence of its own): a role set,
 //! replaced or cleared, a grant given, renewed or revoked, by the console or a player,
-//! always valid. A tick with edits also sets or deletes a stored sky row (ADR 0042 step L5, a
+//! always valid. A tick with edits also sets or deletes a stored sky row (ADR 0042, a
 //! sequence of its own) of a chunk it edits, compared through the real sky load, and sets or
-//! deletes the stored surface (ADR 0046 step L3, a sequence of its own) of that chunk's
+//! deletes the stored surface (ADR 0046, a sequence of its own) of that chunk's
 //! column, compared through the real surface load and the table's row count; and it sets or deletes
 //! the records (ADR 0053, a sequence of its own) of a few cells of a chunk it edits, and says when
 //! that chunk left the loaded world or that it is back, compared through the real chunk load. Every
@@ -40,7 +40,7 @@
 //! - `PRAGMA foreign_key_check` is empty, and no `player_state` without its `player`, no
 //!   `player` without its state, no identity without its state;
 //! - every item stack's ledger adds up to what it holds, and the stacks of each player (made,
-//!   split, merged, moved, swapped and destroyed by the ticks, step I2) and their count are the
+//!   split, merged, moved, swapped and destroyed by the ticks) and their count are the
 //!   model's at that same `N`;
 //! - every player of the model after `acked` ticks is there, its session never behind;
 //! - the database is exactly the model after `N` ticks for some `N` with
@@ -48,14 +48,14 @@
 //!   and its revision, as many chunks as the model saved, and every player (its id, identity,
 //!   session and snapshot, read through `PlayerLoads` as the server does) and no other
 //!   (`player` and `player_identity` rows counted), and its roles, grants and audit rows at
-//!   that same `N` (step D5-5b): whole ticks, in order, none lost once
+//!   that same `N`: whole ticks, in order, none lost once
 //!   acknowledged (WAL makes a commit durable across a process crash whatever `synchronous`
 //!   says).
 //!
 //! What random kills cannot do: choose their moment. The seed sets when the parent kills,
 //! not where the child is then, so a failure names its seed but may not reproduce; and a kill
 //! lands inside a transaction's few milliseconds only by chance. So the child can also stop
-//! at an exact kill point (step S4b-9b, `game_persistence::failpoints`, enabled for this
+//! at an exact kill point (`game_persistence::failpoints`, enabled for this
 //! crate's tests): at the k-th pass of a named point it prints `at <point>` and parks the
 //! writer thread there, and the parent kills it then. The oracle is exact: killed inside tick
 //! k's transaction (its new players, joins and journal rows written, then its checkpoints,
@@ -481,8 +481,8 @@ const SEEDS_SEARCHED: u64 = 1_000;
 
 /// The first seed from `from` (and its first tick within 150) whose tick creates a player,
 /// joins another, saves one, writes journal rows and checkpoints, and changes a player's
-/// permissions (step D5-5b: written last, in the same transaction), sky rows (ADR 0042 step
-/// L5), a surface row (ADR 0046 step L3) and item operations (step I2): a kill inside it must
+/// permissions (written last, in the same transaction), sky rows (ADR 0042), a surface row (ADR
+/// 0046) and item operations: a kill inside it must
 /// show none of them, a kill after its `COMMIT` all of them. Every tick passes every kill
 /// point once (no batch is empty), so the tick is the pass.
 fn tick_with_every_row(from: u64) -> (u64, u32) {

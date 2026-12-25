@@ -86,5 +86,5 @@ lightyear = { workspace = true, features = ["server"] }
 # its normal dependencies never include it.
 game_server.workspace = true
 # The shipped packs' appearance files embedded, so test clients resolve appearances like the
-# windowed one (`net/tests/harness.rs`, step N8-6).
+# windowed one (`net/tests/harness.rs`).
 game_content = { workspace = true, features = ["test-support"] }

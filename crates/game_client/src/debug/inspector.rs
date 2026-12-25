@@ -1,4 +1,4 @@
-//! The block inspector (owner's audit V3, D12 O02): what the client knows of the block under
+//! The block inspector: what the client knows of the block under
 //! the crosshair, and of the local player's last edits, in the F3 overlay and `game/status`.
 //!
 //! The block: the registry's own description of its state (`game_content::describe_state`,
