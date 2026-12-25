@@ -115,7 +115,7 @@ fn one_file_per_block_keeps_the_blocks_ron_registry() {
     ];
     let before = build_engine_registry(&core(), &old_blocks_ron).unwrap();
     // The game's files loaded under the engine pack's namespace, as the one pack of B0.
-    let b0_files: Vec<(&str, &str)> = (ENGINE_BLOCK_FILES.iter().chain(GAME_BLOCK_FILES))
+    let b0_files: Vec<(&str, &str)> = (ENGINE_BLOCK_FILES.iter().chain(GAME_BLOCK_FILES.iter()))
         .copied()
         .filter(|(file, _)| {
             let name = format!("mossholm:{}", file.trim_end_matches(".ron"));

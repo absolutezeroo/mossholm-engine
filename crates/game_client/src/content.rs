@@ -462,33 +462,73 @@ mod tests {
 
     use super::*;
 
-    /// The shipped textures load: every PNG the shipped blocks use is 32×32.
+    /// The images each `.mossmeta` file of the game pack adds to the array, read from its texture's
+    /// height: `(the movements' other frames, the other tiles, the glows' images, the glows)`.
+    /// Each one's texture is drawn by a block.
+    fn images_of_the_meta_files(folder: &Path, textures: &BlockTextures) -> [u32; 4] {
+        let drawn = |stem: &str| {
+            let name = format!("{GAME_PACK_ID}:{stem}");
+            assert!(textures.layer_of(&name).is_some(), "nothing draws {name}");
+        };
+        let [mut frames, mut tiles, mut glow_images, mut glows] = [0; 4];
+        for file in list_files(folder).unwrap() {
+            let Some(stem) = file.strip_suffix(".mossmeta") else {
+                continue;
+            };
+            let png = folder.join(format!("{stem}.png"));
+            let (_, height) = image::image_dimensions(&png).unwrap();
+            let images = height / crate::terrain::textures::TEXTURE_SIZE;
+            let text = read_file(&folder.join(&file)).unwrap();
+            if let Some(base) = stem.strip_suffix("_glow") {
+                drawn(base);
+                glow_images += images;
+                glows += 1;
+            } else if text.lines().any(|line| line.starts_with("(tiles:")) {
+                drawn(stem);
+                tiles += images - 1;
+            } else {
+                drawn(stem);
+                frames += images - 1;
+            }
+        }
+        [frames, tiles, glow_images, glows]
+    }
+
+    /// The shipped textures load: every PNG the shipped blocks use is 32×32, and every movement,
+    /// tile and glow of the pack is in the array. What is expected is counted in the pack's own
+    /// files, so that a texture added there asks for nothing here (audit 2, MODULARITE-05).
     #[test]
     fn the_shipped_block_textures_load() {
         let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
         let mut textures = load_block_textures(content).unwrap();
-        // 126 used by blocks (the 128 shipped include clay, which no block uses yet, and
-        // grass_block_side_overlay, only overlaid; the fluids' still textures since ADR 0047),
-        // plus the missing-texture layer and the grass sides' overlaid layer.
-        assert_eq!(textures.layer_count(), 128);
+        let plain = textures.pack.textures.len();
+        for name in &textures.pack.textures {
+            assert!(textures.layer_of(name).is_some(), "{name} lost its layer");
+        }
+        // Each texture a block draws, each overlaid one, and the missing texture.
+        let layers = u32::try_from(1 + plain + textures.pack.overlaid.len()).unwrap();
+        assert_eq!(textures.layer_count(), layers);
+        // Only overlaid: no layer of its own, one with the texture it is laid over, after the
+        // plain ones.
         assert_eq!(
             textures.layer_of("mossholm_survival:grass_block_side_overlay"),
             None
         );
+        let overlaid =
+            textures.layer_of("mossholm_survival:dirt+mossholm_survival:grass_block_side_overlay");
+        assert!(overlaid.is_some_and(|layer| usize::from(layer) > plain));
+
+        let folder = content.join(GAME_PACK_ID).join("assets/textures/blocks");
+        let [frames, tiles, glow_images, glows] = images_of_the_meta_files(&folder, &textures);
+        assert!(frames > 0 && tiles > 0 && glows > 0, "the pack has each");
         assert_eq!(
-            textures.layer_of("mossholm_survival:dirt+mossholm_survival:grass_block_side_overlay"),
-            Some(127)
+            textures.image_count(),
+            layers + frames + tiles + glow_images
         );
-        // Every shipped animation plays: 16 + 8 + 20 + 32 frames, and 16 + 32 for the fluids'
-        // flows; the sea's plants and its hot rock, 20 + 20 + 18 + 19 + 19 + 3; each texture's
-        // first one in its own layer.
-        // The other tiles of the textures that join: 46 of a pane's, 3 of three more each.
-        // Then the lamp's two glows, of 2 frames each.
-        assert_eq!(textures.image_count(), 128 + 124 + 99 - 12 + 46 + 3 * 3 + 4);
         // A GPU with the 256 layers every one has gives up the movements, a frame of each glow
         // among them, and nothing else (audit A68).
         assert_eq!(textures.fit(256), Some("animated textures stay still"));
-        assert_eq!(textures.image_count(), 128 + 46 + 3 * 3 + 2);
+        assert_eq!(textures.image_count(), layers + tiles + glows);
     }
 
     #[test]

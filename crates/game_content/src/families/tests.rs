@@ -254,7 +254,7 @@ fn the_shipped_generated_files_are_the_families_expansion() {
         GAME_APPEARANCE_FILES, GAME_BLOCK_FILES, GAME_FAMILY_FILES, GAME_PACK_ID,
     };
     let mut files = Vec::new();
-    for (name, text) in GAME_FAMILY_FILES {
+    for (name, text) in GAME_FAMILY_FILES.iter() {
         let family = parse_family(text).unwrap();
         files.extend(expand(&family, GAME_PACK_ID, &format!("families/{name}")).unwrap());
     }
@@ -262,8 +262,8 @@ fn the_shipped_generated_files_are_the_families_expansion() {
     for file in &files {
         let (folder, name) = file.path.rsplit_once('/').unwrap();
         let shipped = match folder {
-            "blocks" => GAME_BLOCK_FILES,
-            "assets/blocks" => GAME_APPEARANCE_FILES,
+            "blocks" => &GAME_BLOCK_FILES,
+            "assets/blocks" => &GAME_APPEARANCE_FILES,
             other => panic!("unexpected folder {other}"),
         };
         let text = shipped
@@ -275,10 +275,10 @@ fn the_shipped_generated_files_are_the_families_expansion() {
     }
     // And no shipped file claims to be generated without a family producing it.
     for (folder, shipped) in [
-        ("blocks", GAME_BLOCK_FILES),
-        ("assets/blocks", GAME_APPEARANCE_FILES),
+        ("blocks", &GAME_BLOCK_FILES),
+        ("assets/blocks", &GAME_APPEARANCE_FILES),
     ] {
-        for (name, text) in shipped {
+        for (name, text) in shipped.iter() {
             if text.starts_with(GENERATED_MARKER) {
                 let path = format!("{folder}/{name}");
                 assert!(files.iter().any(|f| f.path == path), "{path} is an orphan");
