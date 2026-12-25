@@ -32,13 +32,16 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`(crate root)`** `crates/game_voxel/src/lib.rs`
 - **`appearance`** `crates/game_voxel/src/appearance.rs`: What each `BlockId` *looks like* to the mesher: one texture array layer and shading flags per face (ADR 0022).
   - uses: `chunk::storage`, `mesher`, `shape`, `spatial::coords`, `spatial::raycast`, `tiles`
-  - used by: `appearance::moving`, `appearance::offset`, `mesher::boxes`, `mesher::fluid`, `mesher::greedy`, `mesher::greedy::fluid`, `mesher::joins`, `mesher::mesh`, `mesher::moving`, `mesher::naive`, `mesher::surface`, `game_content::appearance` and 15 more
+  - used by: `appearance::model`, `appearance::moving`, `appearance::offset`, `mesher::boxes`, `mesher::fluid`, `mesher::greedy`, `mesher::greedy::fluid`, `mesher::joins`, `mesher::mesh`, `mesher::models`, `mesher::moving`, `mesher::naive` and 20 more
+- **`appearance::model`** `crates/game_voxel/src/appearance/model.rs`: A look drawn from a free model (ADR 0076): quads anywhere in the cell and a little out of it, turned by any angle, each with its own part of an image.
+  - uses: `appearance`, `appearance::offset`, `chunk::storage`, `spatial::raycast`
+  - used by: `mesher::models`, `game_content::appearance::model::placed`, `game_client::terrain::models`, `game_client::terrain::models::table`, `game_client::terrain::vertex::model`
 - **`appearance::moving`** `crates/game_voxel/src/appearance/moving.rs`: What moves of a block's look (ADR 0059): parts of it, each a few boxes, turned, slid and scaled as its state says and as time goes.
   - uses: `appearance`, `chunk::storage`, `shape`
   - used by: `game_content::appearance::moving`, `game_content::appearance::moving::check`, `game_content::appearance::moving::placed`, `game_client::terrain::chunks::build`, `game_client::terrain::fall`, `game_client::terrain::moving::passages`, `game_client::terrain::moving::pose`, `game_client::terrain::moving::quads`, `game_client::terrain::moving::table`, `game_client::terrain::vertex::part`
 - **`appearance::offset`** `crates/game_voxel/src/appearance/offset.rs`: A block's look moved and turned in its cell by the cell's position (`offset`, ADR 0022 amendment of 2026-12-23), so that many of one block do not stand in rows.
   - uses: `appearance`, `chunk::storage`, `registry`, `shape`, `spatial::coords`
-  - used by: `mesher::boxes`, `mesher::joins`, `mesher::mesh`, `game_content::appearance::entry`, `game_content::appearance::moving::placed`, `game_content::appearance::pack`, `game_content::appearance::turned`, `game_client::player::aim`, `game_client::terrain::vertex`, `game_client::terrain::vertex::part`
+  - used by: `appearance::model`, `mesher::boxes`, `mesher::joins`, `mesher::mesh`, `mesher::models`, `game_content::appearance::entry`, `game_content::appearance::model::placed`, `game_content::appearance::moving::placed`, `game_content::appearance::pack`, `game_content::appearance::turned`, `game_client::player::aim`, `game_client::terrain::models` and 3 more
 - **`cell`** `crates/game_voxel/src/cell.rs`: Cells of two parts (ADR 0036 and its amendment of 2026-12-18): a cell holds one block, or two halves of different materials on opposite sides of it (one material's half below, another's above), each breakable on its own.
   - uses: `chunk::storage`, `registry`, `shape`, `spatial::raycast`
   - used by: `chunk::connectivity`, `chunk::supports`, `fluid::layer`, `light::sky`, `light::world::cells`, `mesher`, `mesher::greedy`, `registry::behaviour`, `registry::geometry`, `registry::multi_cell`, `game_content::blocks::idle`, `game_content::worldgen::features::scatter` and 46 more
@@ -60,13 +63,13 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `game_server::world::missing_content::removal`
 - **`chunk::storage`** `crates/game_voxel/src/chunk/storage.rs`: Paletted chunk storage (ADR 0005).
   - uses: `spatial::coords`
-  - used by: `appearance`, `appearance::moving`, `appearance::offset`, `cell`, `chunk::codec`, `chunk::compression`, `chunk::connectivity`, `chunk::removal`, `chunk::supports`, `far`, `fluid::layer`, `light::sky` and 125 more
+  - used by: `appearance`, `appearance::model`, `appearance::moving`, `appearance::offset`, `cell`, `chunk::codec`, `chunk::compression`, `chunk::connectivity`, `chunk::removal`, `chunk::supports`, `far`, `fluid::layer` and 128 more
 - **`chunk::supports`** `crates/game_voxel/src/chunk/supports.rs`: The support checks a chunk owes (ADR 0038): which of its cells need a support, judged against what the chunk itself holds, and which wait for a neighbour across one of its faces.
   - uses: `cell`, `chunk::storage`, `registry`, `spatial::coords`, `spatial::raycast`
   - used by: `game_server::edit::falls`, `game_server::edit::pushes`, `game_server::edit::updates`, `game_server::edit::updates::chunks`, `game_server::world::acquire::saved_blocks`, `game_server::world::check`
 - **`far`** `crates/game_voxel/src/far.rs`: The far view's data (ADR 0046): **surface tiles**, 32 × 32 samples of a level L, a sample every 2^L blocks, each the top height and top block of its block column; keyed by `TileKey`, encoded by a bounded codec (heights, a palette of blocks, one index per sample) and compressed with zstd.
-  - uses: `chunk::compression`, `chunk::storage`, `spatial::coords`
-  - used by: `mesher::surface`, `game_protocol::far`, `game_persistence::chunk::surface`, `game_worldgen::far`, `game_client::coords`, `game_client::terrain::far::camera`, `game_client::terrain::far::inbox`, `game_client::terrain::far::meshing`, `game_client::terrain::far::tiles`, `game_server::far::build`, `game_server::far::cache`, `game_server::far::edits` and 4 more
+  - uses: `chunk::compression`, `chunk::storage`, `registry`, `spatial::coords`
+  - used by: `mesher::surface`, `game_protocol::far`, `game_persistence::chunk::surface`, `game_worldgen::build`, `game_worldgen::far`, `game_client::coords`, `game_client::terrain::far::camera`, `game_client::terrain::far::inbox`, `game_client::terrain::far::meshing`, `game_client::terrain::far::tiles`, `game_server::far::build`, `game_server::far::cache` and 5 more
 - **`fluid`** `crates/game_voxel/src/fluid.rs`: Fluids (ADR 0047): what every reader of a fluid needs, shared by the server, the client and the predicted simulation.
   - used by: `registry`, `registry::behaviour`, `registry::build`, `registry::state`, `registry::state::entry`, `game_content::blocks::components`, `game_content::blocks::components::fluid`, `game_content::blocks::components::generated`, `game_content::content_hash`, `game_content::snapshot::decode`, `game_content::worldgen::courses`, `game_content::worldgen::features::scatter` and 9 more
 - **`fluid::layer`** `crates/game_voxel/src/fluid/layer.rs`: The rules a chunk's layers keep about fluids (ADR 0047), checked where layers enter from outside (a decoded chunk, a restored one, a received one): the block layers never hold a fluid state, the fluid layer holds only fluid states (or air), and each fluid lies in a cell that holds fluid.
@@ -83,7 +86,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `mesher`, `game_client::terrain::chunks::build`, `game_client::terrain::light`
 - **`light::region`** `crates/game_voxel/src/light/region.rs`: The light of a box of cells (ADR 0042): pure, integer, the same on every machine.
   - uses: `light`, `shape`, `spatial::raycast`
-  - used by: `light::hood`, `light::world`, `light::world::cells`, `light::world::window`, `mesher`, `mesher::fluid`, `mesher::greedy`, `mesher::greedy::fluid`, `game_client::character::light`, `game_client::terrain::fall`, `game_client::terrain::fall::columns`, `game_client::terrain::fall::pushes` and 1 more
+  - used by: `light::hood`, `light::world`, `light::world::cells`, `light::world::window`, `mesher`, `mesher::fluid`, `mesher::greedy`, `mesher::greedy::fluid`, `mesher::moving`, `game_client::character::light`, `game_client::terrain::fall`, `game_client::terrain::fall::columns` and 2 more
 - **`light::sky`** `crates/game_voxel/src/light/sky.rs`: What the server knows of the sky (ADR 0042, amendment of the open sky): which columns of a chunk hold a **blocker**, a cell the sky cannot fall through (it hides its top or its bottom face: a full opaque cube, a bottom or top half; not a thin connected post nor a transparent block).
   - uses: `cell`, `chunk::columns`, `chunk::storage`, `registry`, `spatial::coords`, `spatial::raycast`
   - used by: `game_worldgen::build`, `game_worldgen::features`, `game_worldgen::features::scatter`, `game_server::edit::timed`, `game_server::edit::timed::arrival`, `game_server::world::acquire::saved_blocks`, `game_server::world::generation`, `game_server::world::missing_content::removal`, `game_server::world::sky`
@@ -97,7 +100,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - uses: `light`, `light::region`, `light::world`, `light::world::cells`, `spatial::coords`, `spatial::raycast`
 - **`mesher`** `crates/game_voxel/src/mesher.rs`: Chunk meshers, with 0fps per-vertex ambient occlusion and per-face texture coordinates (ADR 0022).
   - uses: `cell`, `chunk::storage`, `light`, `light::hood`, `light::region`, `light::world::cells`, `mesher::fluid`, `registry`, `shape`, `spatial::coords`, `spatial::raycast`
-  - used by: `appearance`, `mesher::boxes`, `mesher::cost`, `mesher::fluid`, `mesher::fluid::slope`, `mesher::greedy`, `mesher::joins`, `mesher::moving`, `mesher::naive`, `mesher::surface`, `game_client::character::held::shape`, `game_client::terrain::chunks` and 5 more
+  - used by: `appearance`, `mesher::boxes`, `mesher::cost`, `mesher::fluid`, `mesher::fluid::slope`, `mesher::greedy`, `mesher::joins`, `mesher::models`, `mesher::moving`, `mesher::naive`, `mesher::surface`, `game_content::appearance::model` and 7 more
 - **`mesher::boxes`** `crates/game_voxel/src/mesher/boxes.rs`: Draws the blocks that are not whole cells: the faces of the boxes of their selection shape, those a neighbour or the branch itself hides left out.
   - uses: `appearance`, `appearance::offset`, `chunk::storage`, `mesher`, `mesher::joins`, `mesher::mesh`, `registry`, `shape`, `spatial::raycast`
   - used by: `mesher::cost`, `mesher::fluid`, `mesher::greedy`, `mesher::naive`
@@ -111,7 +114,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - uses: `chunk::storage`, `mesher`, `mesher::fluid`, `registry`, `registry::state`, `shape`, `spatial::raycast`
   - used by: `mesher::greedy::fluid`
 - **`mesher::greedy`** `crates/game_voxel/src/mesher/greedy.rs`: Binary greedy mesher: the visible surface of `mesh_naive`, drawn with merged quads.
-  - uses: `appearance`, `cell`, `chunk::storage`, `light::region`, `mesher`, `mesher::boxes`, `mesher::greedy::fluid`, `mesher::joins`, `mesher::mesh`, `mesher::moving`, `registry`, `shape`
+  - uses: `appearance`, `cell`, `chunk::storage`, `light::region`, `mesher`, `mesher::boxes`, `mesher::greedy::fluid`, `mesher::joins`, `mesher::mesh`, `mesher::models`, `mesher::moving`, `registry`, `shape`
   - used by: `mesher::greedy::fluid`, `game_client::terrain::chunks::build`, `game_client::terrain::fall`
 - **`mesher::greedy::fluid`** `crates/game_voxel/src/mesher/greedy/fluid.rs`: The fluid layer's faces merged (ADR 0047): the surface `mesher/fluid.rs` defines, found with bit columns and merged slice by slice as the blocks' faces are, one fluid type at a time.
   - uses: `appearance`, `chunk::storage`, `light::region`, `mesher::fluid`, `mesher::fluid::slope`, `mesher::greedy`, `registry`, `registry::state`, `spatial::raycast`
@@ -120,13 +123,16 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - uses: `appearance`, `appearance::offset`, `chunk::storage`, `mesher`, `registry`, `shape`, `spatial::raycast`, `tiles`
   - used by: `mesher::boxes`, `mesher::fluid`, `mesher::greedy`, `mesher::naive`
 - **`mesher::mesh`** `crates/game_voxel/src/mesher/mesh.rs`: The mesh of a chunk as plain vertex arrays, and its parts by how they are drawn: opaque, with holes, blended.
-  - uses: `appearance`, `appearance::offset`, `chunk::storage`, `mesher::moving`, `registry`
-  - used by: `mesher::boxes`, `mesher::fluid`, `mesher::greedy`, `mesher::moving`, `mesher::naive`, `mesher::surface`, `game_client::terrain::chunks::build`, `game_client::terrain::fall`
+  - uses: `appearance`, `appearance::offset`, `chunk::storage`, `mesher::models`, `mesher::moving`, `registry`
+  - used by: `mesher::boxes`, `mesher::fluid`, `mesher::greedy`, `mesher::models`, `mesher::moving`, `mesher::naive`, `mesher::surface`, `game_client::terrain::chunks::build`, `game_client::terrain::fall`
+- **`mesher::models`** `crates/game_voxel/src/mesher/models.rs`: The cells whose look has a free model (ADR 0076): both meshers list them beside the mesh, with how each stands and which of its sides its neighbours cover, and the client draws their quads in a mesh of their own.
+  - uses: `appearance`, `appearance::model`, `appearance::offset`, `chunk::storage`, `mesher`, `mesher::mesh`, `mesher::moving`, `registry`, `shape`, `spatial::coords`, `spatial::raycast`
+  - used by: `mesher::greedy`, `mesher::mesh`, `mesher::naive`, `game_client::terrain::fall`, `game_client::terrain::models`
 - **`mesher::moving`** `crates/game_voxel/src/mesher/moving.rs`: The cells whose look has moving parts (ADR 0059): both meshers list them beside the mesh, and draw nothing of those parts.
-  - uses: `appearance`, `chunk::storage`, `mesher`, `mesher::mesh`, `registry`, `spatial::coords`, `spatial::raycast`
-  - used by: `mesher::greedy`, `mesher::mesh`, `mesher::naive`, `game_client::terrain::fall`, `game_client::terrain::moving::quads`
+  - uses: `appearance`, `chunk::storage`, `light::region`, `mesher`, `mesher::mesh`, `registry`, `spatial::coords`, `spatial::raycast`
+  - used by: `mesher::greedy`, `mesher::mesh`, `mesher::models`, `mesher::naive`, `game_client::terrain::fall`, `game_client::terrain::moving::quads`
 - **`mesher::naive`** `crates/game_voxel/src/mesher/naive.rs`: The naive mesher, one quad per visible face: the reference the greedy one is checked against.
-  - uses: `appearance`, `chunk::storage`, `mesher`, `mesher::boxes`, `mesher::fluid`, `mesher::joins`, `mesher::mesh`, `mesher::moving`, `registry`, `shape`, `spatial::coords`
+  - uses: `appearance`, `chunk::storage`, `mesher`, `mesher::boxes`, `mesher::fluid`, `mesher::joins`, `mesher::mesh`, `mesher::models`, `mesher::moving`, `registry`, `shape`, `spatial::coords`
 - **`mesher::neighbourhood`** `crates/game_voxel/src/mesher/neighbourhood.rs`: A chunk and the 26 around it, as a mesher samples them.
   - uses: `chunk::storage`, `spatial::coords`
   - used by: `game_client::terrain::chunks`, `game_client::terrain::chunks::build`, `game_client::terrain::fall`, `game_client::terrain::meshing`
@@ -141,7 +147,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `registry::behaviour`, `registry::state`, `registry::state::entry`, `game_content::blocks::components::motion`, `game_content::content_hash`, `game_content::describe`, `game_content::snapshot::decode`, `game_sim::physics::derive`, `game_sim::physics::feels`, `game_sim::physics::motion`, `game_sim::physics::player`, `game_sim::physics::swim`
 - **`registry`** `crates/game_voxel/src/registry.rs`: Block registry: what each `BlockId` *is*, loaded from content packs instead of hard-coded (report "Modular content and voxel mods", ADR 0009).
   - uses: `chunk::storage`, `fluid`, `registry::state::entry`, `spatial::raycast`
-  - used by: `appearance::offset`, `cell`, `chunk::connectivity`, `chunk::supports`, `fluid::layer`, `light::sky`, `light::world`, `light::world::cells`, `mesher`, `mesher::boxes`, `mesher::cost`, `mesher::fluid` and 160 more
+  - used by: `appearance::offset`, `cell`, `chunk::connectivity`, `chunk::supports`, `far`, `fluid::layer`, `light::sky`, `light::world`, `light::world::cells`, `mesher`, `mesher::boxes`, `mesher::cost` and 166 more
 - **`registry::behaviour`** `crates/game_voxel/src/registry/behaviour.rs`: What a block does in the world, read by its state: its light, how it moves a body, its fluid, what a press or its removal makes of it.
   - uses: `cell`, `chunk::storage`, `fluid`, `interact`, `light`, `mining`, `motion`, `registry`, `registry::state`, `spatial::raycast`, `surface`
 - **`registry::build`** `crates/game_voxel/src/registry/build.rs`: Builds a registry from its definitions, its types and its tags, or says why it cannot.
@@ -166,17 +172,17 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `registry::build`, `registry::state`, `registry::state::entry`, `game_content::blocks::ids`, `game_content::snapshot::decode`
 - **`shape`** `crates/game_voxel/src/shape.rs`: Block shapes (ADR 0034): boxes on a 1/16 grid of a cell, and the four shapes a state has, one per consumer: what stops a body (**collision**), what the aiming ray hits (**selection**), what each face offers a neighbour to stand on (**support**), and which faces fully hide a neighbour's face (**occlusion**).
   - uses: `spatial::coords`, `spatial::fixed`, `spatial::raycast`
-  - used by: `appearance`, `appearance::moving`, `appearance::offset`, `cell`, `chunk::connectivity`, `light::region`, `mesher`, `mesher::boxes`, `mesher::cost`, `mesher::fluid`, `mesher::fluid::slope`, `mesher::greedy` and 56 more
+  - used by: `appearance`, `appearance::moving`, `appearance::offset`, `cell`, `chunk::connectivity`, `light::region`, `mesher`, `mesher::boxes`, `mesher::cost`, `mesher::fluid`, `mesher::fluid::slope`, `mesher::greedy` and 59 more
 - **`spatial`** `crates/game_voxel/src/spatial.rs`: Where things are: block, chunk and local coordinates, fixed-point sub-block positions and boxes, and the block raycast.
 - **`spatial::coords`** `crates/game_voxel/src/spatial/coords.rs`: World, chunk and local block coordinates.
   - uses: `spatial::raycast`
-  - used by: `appearance`, `appearance::offset`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `fluid::layer`, `light::hood`, `light::sky` and 171 more
+  - used by: `appearance`, `appearance::offset`, `chunk::codec`, `chunk::columns`, `chunk::connectivity`, `chunk::removal`, `chunk::storage`, `chunk::supports`, `far`, `fluid::layer`, `light::hood`, `light::sky` and 174 more
 - **`spatial::fixed`** `crates/game_voxel/src/spatial/fixed.rs`: Fixed-point sub-block positions and integer boxes, for the deterministic simulation.
   - uses: `spatial::coords`
   - used by: `shape`, `game_content::bodies`, `game_content::bodies::units`, `game_persistence::player`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::edit::writes`, `game_sim::physics::body`, `game_sim::physics::collision`, `game_sim::physics::derive`, `game_sim::physics::edge`, `game_sim::physics::motion` and 26 more
 - **`spatial::raycast`** `crates/game_voxel/src/spatial/raycast.rs`: Voxel raycast (Amanatides & Woo DDA), modeled on fenomas/fast-voxel-raycast.
   - uses: `shape`, `spatial::coords`
-  - used by: `appearance`, `cell`, `chunk::connectivity`, `chunk::supports`, `light::region`, `light::sky`, `light::world`, `light::world::window`, `mesher`, `mesher::boxes`, `mesher::cost`, `mesher::fluid` and 68 more
+  - used by: `appearance`, `appearance::model`, `cell`, `chunk::connectivity`, `chunk::supports`, `light::region`, `light::sky`, `light::world`, `light::world::window`, `mesher`, `mesher::boxes`, `mesher::cost` and 71 more
 - **`surface`** `crates/game_voxel/src/surface.rs`: Movement surfaces and climbing (ADR 0051): how a block state moves a body that walks, jumps or lands on it, or climbs it, as a pack writes it.
   - used by: `registry::behaviour`, `registry::state`, `registry::state::entry`, `game_content::blocks::components::surface`, `game_content::describe`, `game_content::snapshot::decode`, `game_sim::physics::derive`, `game_sim::physics::feels`, `game_sim::physics::player`, `game_sim::physics::surface`, `game_sim::physics::swim`
 - **`tiles`** `crates/game_voxel/src/tiles.rs`: Connected textures (ADR 0022 stage C): which tile of its texture a face shows, from which of the eight cells around it, in its plane, join it.
@@ -336,7 +342,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
 
 - **`(crate root)`** `crates/game_content/src/lib.rs`
   - uses: `game_voxel::registry`
-  - used by: `animations::load`, `appearance`, `appearance::check`, `appearance::entry`, `appearance::files`, `appearance::layers`, `appearance::moving::check`, `appearance::pack`, `appearance::states`, `blocks`, `blocks::components::becomes`, `blocks::components::check` and 53 more
+  - used by: `animations::load`, `appearance`, `appearance::check`, `appearance::entry`, `appearance::files`, `appearance::layers`, `appearance::model::check`, `appearance::moving::check`, `appearance::pack`, `appearance::states`, `blocks`, `blocks::components::becomes` and 54 more
 - **`animations`** `crates/game_content/src/animations.rs`: Which clip a character plays for each of its movements, and for what it does with an item in hand (ADR 0074), read from packs.
   - uses: `items`, `pack`
   - used by: `animations::load`, `game_client::character::animation`, `game_client::character::animation::fades`, `game_client::character::animation::slots`, `game_client::content`
@@ -345,22 +351,31 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `game_client::content`
 - **`appearance`** `crates/game_content/src/appearance.rs`: `assets/blocks/<name>.ron`: how each block looks (ADR 0022), client-side data kept apart from the gameplay definition in `blocks/<name>.ron`.
   - uses: `game_voxel::appearance`, `game_voxel::registry`, `(crate root)`, `appearance::files`, `appearance::layers`, `appearance::pack`, `appearance::turned`, `blocks::tags`, `pack`
-  - used by: `appearance::files`, `appearance::layers`, `appearance::moving::check`, `appearance::moving::placed`, `appearance::pack`, `report`, `report::text`, `test_support`, `game_client::content`, `game_client::terrain::animation`, `game_client::terrain::look_files`, `game_client::terrain::textures` and 1 more
+  - used by: `appearance::files`, `appearance::layers`, `appearance::model::check`, `appearance::model::placed`, `appearance::moving::check`, `appearance::moving::placed`, `appearance::pack`, `report`, `report::text`, `test_support`, `game_client::content`, `game_client::terrain::animation` and 3 more
 - **`appearance::check`** `crates/game_content/src/appearance/check.rs`: The rules of an appearance file that serde cannot check, each error with its file, line and field.
-  - uses: `game_voxel::registry`, `(crate root)`, `appearance::entry`, `appearance::files`, `appearance::moving`, `appearance::moving::check`, `appearance::states`, `blocks::components::parse`, `blocks::tags`, `texture_meta`
-  - used by: `appearance::files`, `appearance::moving::check`, `appearance::states`
+  - uses: `game_voxel::registry`, `(crate root)`, `appearance::entry`, `appearance::files`, `appearance::model`, `appearance::model::check`, `appearance::moving`, `appearance::moving::check`, `appearance::states`, `blocks::components::parse`, `blocks::tags`, `texture_meta`
+  - used by: `appearance::files`, `appearance::model::check`, `appearance::moving::check`, `appearance::states`
 - **`appearance::entry`** `crates/game_content/src/appearance/entry.rs`: What an appearance file writes: a block's textures, tint, rotations, overlay, parts, offset, connections and fluid look.
-  - uses: `game_voxel::appearance`, `game_voxel::appearance::offset`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::raycast`, `game_voxel::tiles`, `(crate root)`, `appearance::layers`, `appearance::moving`, `appearance::playing`, `appearance::states`, `appearance::turned`, `blocks::tags`
-  - used by: `appearance::check`, `appearance::files`, `appearance::layers`, `appearance::moving`, `appearance::moving::check`, `appearance::moving::placed`, `appearance::pack`, `appearance::states`
+  - uses: `game_voxel::appearance`, `game_voxel::appearance::offset`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::raycast`, `game_voxel::tiles`, `(crate root)`, `appearance::layers`, `appearance::model`, `appearance::moving`, `appearance::playing`, `appearance::states`, `appearance::turned`, `blocks::tags`
+  - used by: `appearance::check`, `appearance::files`, `appearance::layers`, `appearance::model`, `appearance::model::check`, `appearance::model::placed`, `appearance::moving`, `appearance::moving::check`, `appearance::moving::placed`, `appearance::pack`, `appearance::states`
 - **`appearance::files`** `crates/game_content/src/appearance/files.rs`: Reads the packs' appearance and texture files, every error collected.
-  - uses: `game_voxel::registry`, `(crate root)`, `appearance`, `appearance::check`, `appearance::entry`, `appearance::moving`, `appearance::moving::check`, `appearance::playing`, `appearance::turned`, `blocks::tags`, `texture_meta`
-  - used by: `appearance`, `appearance::check`, `appearance::layers`, `appearance::moving::check`, `appearance::pack`, `appearance::states`
+  - uses: `game_voxel::registry`, `(crate root)`, `appearance`, `appearance::check`, `appearance::entry`, `appearance::model`, `appearance::model::check`, `appearance::moving`, `appearance::moving::check`, `appearance::playing`, `appearance::turned`, `blocks::tags`, `texture_meta`
+  - used by: `appearance`, `appearance::check`, `appearance::layers`, `appearance::model::check`, `appearance::moving::check`, `appearance::pack`, `appearance::states`
 - **`appearance::layers`** `crates/game_content/src/appearance/layers.rs`: The layers of the texture array: which textures, overlaid textures and replays the files use, in order, against the caps.
   - uses: `game_voxel::appearance`, `(crate root)`, `appearance`, `appearance::entry`, `appearance::files`, `appearance::playing`, `appearance::states`, `texture_meta`
-  - used by: `appearance`, `appearance::entry`, `appearance::moving::placed`, `appearance::pack`, `game_client::terrain::textures`
+  - used by: `appearance`, `appearance::entry`, `appearance::model::placed`, `appearance::moving::placed`, `appearance::pack`, `game_client::terrain::textures`
+- **`appearance::model`** `crates/game_content/src/appearance/model.rs`: `model` in an appearance file (ADR 0076): a look drawn from thin sheets and boxes turned by any angle, each face with its own part of an image, where a `shape` has only upright boxes.
+  - uses: `game_voxel::mesher`, `game_voxel::shape`, `game_voxel::spatial::raycast`, `appearance::entry`, `appearance::moving`, `blocks::components::parse`
+  - used by: `appearance::check`, `appearance::entry`, `appearance::files`, `appearance::model::check`, `appearance::model::placed`, `appearance::pack`, `appearance::states`
+- **`appearance::model::check`** `crates/game_content/src/appearance/model/check.rs`: The rules of `model` and `until` that serde cannot check.
+  - uses: `game_voxel::registry`, `(crate root)`, `appearance`, `appearance::check`, `appearance::entry`, `appearance::files`, `appearance::model`, `appearance::turned`
+  - used by: `appearance::check`, `appearance::files`
+- **`appearance::model::placed`** `crates/game_content/src/appearance/model/placed.rs`: The checked model as the mesher's plain numbers, for every state of a registry.
+  - uses: `game_voxel::appearance`, `game_voxel::appearance::model`, `game_voxel::appearance::offset`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::shape`, `appearance`, `appearance::entry`, `appearance::layers`, `appearance::model`, `appearance::pack`, `appearance::playing`, `appearance::turned`, `blocks::components::parse`, `blocks::shapes::turn`
+  - used by: `appearance::pack`
 - **`appearance::moving`** `crates/game_content/src/appearance/moving.rs`: `moving` in an appearance file (ADR 0059): the parts of a block's look that turn, slide or grow, by its state and as time goes.
   - uses: `game_voxel::appearance::moving`, `appearance::entry`, `blocks::components::parse`
-  - used by: `appearance::check`, `appearance::entry`, `appearance::files`, `appearance::moving::check`, `appearance::moving::placed`, `appearance::pack`, `appearance::states`
+  - used by: `appearance::check`, `appearance::entry`, `appearance::files`, `appearance::model`, `appearance::moving::check`, `appearance::moving::placed`, `appearance::pack`, `appearance::states`
 - **`appearance::moving::check`** `crates/game_content/src/appearance/moving/check.rs`: The rules of `moving` and `body` that serde cannot check.
   - uses: `game_voxel::appearance::moving`, `game_voxel::registry`, `(crate root)`, `appearance`, `appearance::check`, `appearance::entry`, `appearance::files`, `appearance::moving`, `appearance::turned`
   - used by: `appearance::check`, `appearance::files`
@@ -368,17 +383,17 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `game_voxel::appearance::moving`, `game_voxel::appearance::offset`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::raycast`, `appearance`, `appearance::entry`, `appearance::layers`, `appearance::moving`, `appearance::pack`, `appearance::playing`, `appearance::states`, `appearance::turned`, `blocks::components::parse`, `blocks::shapes::turn`
   - used by: `appearance::pack`
 - **`appearance::pack`** `crates/game_content/src/appearance/pack.rs`: The packs' appearances resolved into the mesher's tables, for every state of a registry.
-  - uses: `game_voxel::appearance`, `game_voxel::appearance::offset`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::tiles`, `(crate root)`, `appearance`, `appearance::entry`, `appearance::files`, `appearance::layers`, `appearance::moving`, `appearance::moving::placed`, `appearance::playing`, `appearance::states`, `appearance::turned`, `blocks::components::parse`, `blocks::tags`, `texture_meta`
-  - used by: `appearance`, `appearance::moving::placed`, `appearance::turned`, `game_client::terrain::chunks`, `game_client::terrain::textures`
+  - uses: `game_voxel::appearance`, `game_voxel::appearance::offset`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::tiles`, `(crate root)`, `appearance`, `appearance::entry`, `appearance::files`, `appearance::layers`, `appearance::model`, `appearance::model::placed`, `appearance::moving`, `appearance::moving::placed`, `appearance::playing`, `appearance::states`, `appearance::turned`, `blocks::components::parse`, `blocks::tags`, `texture_meta`
+  - used by: `appearance`, `appearance::model::placed`, `appearance::moving::placed`, `appearance::turned`, `game_client::terrain::chunks`, `game_client::terrain::textures`
 - **`appearance::playing`** `crates/game_content/src/appearance/playing.rs`: How fast a block plays its textures' animations and in which states they glow: a texture played otherwise than its own way takes a layer number of its own.
   - uses: `blocks::components::parse`, `texture_meta`
-  - used by: `appearance::entry`, `appearance::files`, `appearance::layers`, `appearance::moving::placed`, `appearance::pack`, `game_client::terrain::textures`
+  - used by: `appearance::entry`, `appearance::files`, `appearance::layers`, `appearance::model::placed`, `appearance::moving::placed`, `appearance::pack`, `game_client::terrain::textures`
 - **`appearance::states`** `crates/game_content/src/appearance/states.rs`: `states` in an appearance file (ADR 0022, amendment of 2026-12-23): some states of a block drawn with textures of their own.
-  - uses: `(crate root)`, `appearance::check`, `appearance::entry`, `appearance::files`, `appearance::moving`, `blocks::components::parse`
+  - uses: `(crate root)`, `appearance::check`, `appearance::entry`, `appearance::files`, `appearance::model`, `appearance::moving`, `blocks::components::parse`
   - used by: `appearance::check`, `appearance::entry`, `appearance::layers`, `appearance::moving::placed`, `appearance::pack`
 - **`appearance::turned`** `crates/game_content/src/appearance/turned.rs`: What a state makes of its file's look: its turn, its offset, its lying and its part variants.
   - uses: `game_voxel::appearance`, `game_voxel::appearance::offset`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::raycast`, `appearance::pack`, `blocks::shapes::turn`, `blocks::shapes::variants`
-  - used by: `appearance`, `appearance::entry`, `appearance::files`, `appearance::moving::check`, `appearance::moving::placed`, `appearance::pack`
+  - used by: `appearance`, `appearance::entry`, `appearance::files`, `appearance::model::check`, `appearance::model::placed`, `appearance::moving::check`, `appearance::moving::placed`, `appearance::pack`
 - **`blocks`** `crates/game_content/src/blocks.rs`: `blocks/<name>.ron`: block definitions (one per file), their validation, and the `core` registry; a world's own ids from its persisted name table (`ids.rs`, ADR 0009).
   - uses: `game_voxel::mining`, `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::shape`, `(crate root)`, `blocks::components`, `blocks::components::fluid`, `blocks::components::parse`, `blocks::positions`, `blocks::properties`, `blocks::tags`, `blocks::validate`, `pack`
   - used by: `blocks::components`, `blocks::components::becomes`, `blocks::components::check`, `blocks::components::collapse`, `blocks::components::connects`, `blocks::components::falls`, `blocks::components::fluid`, `blocks::components::generated`, `blocks::components::interact`, `blocks::components::light`, `blocks::components::motion`, `blocks::components::multi_cell` and 22 more
@@ -423,7 +438,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `blocks::components::becomes`, `blocks::components::fluid`, `blocks::components::pushes`, `blocks::components::responds::check`, `blocks::components::responds::names`, `blocks::components::spreads`, `blocks::components::timed`, `blocks::packs`
 - **`blocks::components::parse`** `crates/game_content/src/blocks/components/parse.rs`: The two-pass read of a block file: the file once, with each component kept as its raw text (a slice of the file, `ron::value::RawValue`), then each component parsed alone, its error's position moved back into the file. serde stops at a document's first error; this way every bad component of a file is reported, each at its own line and column.
   - uses: `game_voxel::mining`, `game_voxel::registry::state`, `(crate root)`, `blocks`, `blocks::components`, `blocks::components::fluid`, `blocks::components::written`, `blocks::properties`
-  - used by: `appearance::check`, `appearance::moving`, `appearance::moving::placed`, `appearance::pack`, `appearance::playing`, `appearance::states`, `blocks`, `blocks::components::pushes`, `blocks::components::responds`, `blocks::components::responds::check`, `blocks::components::signal`, `game_server::edit::around`
+  - used by: `appearance::check`, `appearance::model`, `appearance::model::placed`, `appearance::moving`, `appearance::moving::placed`, `appearance::pack`, `appearance::playing`, `appearance::states`, `blocks`, `blocks::components::pushes`, `blocks::components::responds`, `blocks::components::responds::check` and 2 more
 - **`blocks::components::pushes`** `crates/game_content/src/blocks/components/pushes.rs`: Blocks that push others (ADR 0057): the `pushes` trait, a block that moves the ones before it a cell at a time, and the `push` component, how a block takes it.
   - uses: `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::spatial::raycast`, `(crate root)`, `blocks`, `blocks::components`, `blocks::components::generated`, `blocks::components::multi_cell`, `blocks::components::named`, `blocks::components::parse`, `blocks::properties`, `blocks::shapes`, `blocks::shapes::turn`, `blocks::tags`
   - used by: `blocks::components::check`, `blocks::components::generated`, `blocks::components::responds::check`, `blocks::idle`, `blocks::packs`, `game_server::edit::pushes`, `game_server::edit::pushes::frame`
@@ -479,7 +494,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `blocks::shapes`, `blocks::shapes::variants`
 - **`blocks::shapes::turn`** `crates/game_content/src/blocks/shapes/turn.rs`: The turn and the orientation a state's properties give it.
   - uses: `game_voxel::shape`, `blocks`, `blocks::components`
-  - used by: `appearance::moving::placed`, `appearance::turned`, `blocks::components::interact`, `blocks::components::motion`, `blocks::components::multi_cell`, `blocks::components::pushes`, `blocks::components::responds`, `blocks::shapes`, `blocks::shapes::states`, `blocks::shapes::variants`
+  - used by: `appearance::model::placed`, `appearance::moving::placed`, `appearance::turned`, `blocks::components::interact`, `blocks::components::motion`, `blocks::components::multi_cell`, `blocks::components::pushes`, `blocks::components::responds`, `blocks::shapes`, `blocks::shapes::states`, `blocks::shapes::variants`
 - **`blocks::shapes::variants`** `crates/game_content/src/blocks/shapes/variants.rs`: The variants of connected, tapered and corner blocks, made from the shapes their file writes.
   - uses: `game_voxel::shape`, `game_voxel::spatial::raycast`, `blocks`, `blocks::components`, `blocks::shapes`, `blocks::shapes::states`, `blocks::shapes::turn`
   - used by: `appearance::turned`, `blocks::shapes`
@@ -879,7 +894,7 @@ Procedural world generation: a pure function of (seed, settings, block registry,
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_content::worldgen`, `(crate root)`
   - used by: `(crate root)`, `build`, `column`, `features`, `features::anchors`, `features::scatter`, `surface`
 - **`build`** `crates/game_worldgen/src/build.rs`: A generator built from its settings: their check against the block registry, every name resolved once, and the heights the land may take.
-  - uses: `game_voxel::light::sky`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::blocks::components::fluid`, `game_content::worldgen`, `game_content::worldgen::surface`, `game_content::worldgen::validate`, `(crate root)`, `biome`, `caves`, `column`, `courses::settle`, `features`, `hash`, `sea`, `work`
+  - uses: `game_voxel::far`, `game_voxel::light::sky`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::blocks::components::fluid`, `game_content::worldgen`, `game_content::worldgen::surface`, `game_content::worldgen::validate`, `(crate root)`, `biome`, `caves`, `column`, `courses::settle`, `features`, `hash`, `sea`, `work`
 - **`caves`** `crates/game_worldgen/src/caves.rs`: Caves (ADR 0015 caves amendment, plan `docs/specs/caves.md`, steps C2 to C4): carved after stratification, from `worldgen.ron`'s `caves` (`game_content::CaveSettings`).
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::worldgen::caves`, `game_content::worldgen::caves::biomes`, `(crate root)`, `caves::entrances`, `caves::pools`, `column`, `density`, `hash`, `noise`, `sea`
   - used by: `(crate root)`, `build`, `caves::biomes`, `caves::entrances`, `caves::field`, `chunk`
@@ -1446,11 +1461,11 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_content::appearance`, `game_content::texture_meta`, `video`
   - used by: `terrain::material`, `terrain::textures::array`
 - **`terrain::chunks`** `crates/game_client/src/terrain/chunks.rs`: Chunk meshes: one entity per non-empty chunk and render bucket (ADR 0022 stage D: opaque faces, and cutout faces of leaves; ADR 0047: translucent fluids), each bucket's entities sharing one material.
-  - uses: `game_voxel::appearance`, `game_voxel::mesher`, `game_voxel::mesher::neighbourhood`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::appearance::pack`, `game_sim::world`, `app_state`, `coords`, `session`, `terrain::culling`, `terrain::fall::columns`, `terrain::light`, `terrain::material`, `terrain::meshing`, `terrain::meshing::queue`, `terrain::moving`, `terrain::moving::passages`, `terrain::sight`
-  - used by: `(crate root)`, `character::held`, `net::pre_game`, `net::world_sync`, `player::aim`, `player::camera`, `shading::fog`, `shading::lighting`, `terrain::chunks::build`, `terrain::culling`, `terrain::fall`, `terrain::far::meshing` and 4 more
+  - uses: `game_voxel::appearance`, `game_voxel::mesher`, `game_voxel::mesher::neighbourhood`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::appearance::pack`, `game_sim::world`, `app_state`, `coords`, `session`, `terrain::culling`, `terrain::fall::columns`, `terrain::light`, `terrain::material`, `terrain::meshing`, `terrain::meshing::queue`, `terrain::models`, `terrain::moving`, `terrain::moving::passages`, `terrain::sight`
+  - used by: `(crate root)`, `character::held`, `net::pre_game`, `net::world_sync`, `player::aim`, `player::camera`, `shading::fog`, `shading::lighting`, `terrain::chunks::build`, `terrain::culling`, `terrain::fall`, `terrain::far::meshing` and 5 more
 - **`terrain::chunks::build`** `crates/game_client/src/terrain/chunks/build.rs`: A chunk's mesh built from the world, and turned into Bevy's.
-  - uses: `game_voxel::appearance`, `game_voxel::appearance::moving`, `game_voxel::chunk::connectivity`, `game_voxel::chunk::storage`, `game_voxel::light::hood`, `game_voxel::mesher`, `game_voxel::mesher::greedy`, `game_voxel::mesher::mesh`, `game_voxel::mesher::neighbourhood`, `game_voxel::registry`, `terrain::chunks`, `terrain::meshing::queue`, `terrain::moving::quads`, `terrain::vertex`
-  - used by: `terrain::fall`, `terrain::far::meshing`, `terrain::meshing`
+  - uses: `game_voxel::appearance`, `game_voxel::appearance::moving`, `game_voxel::chunk::connectivity`, `game_voxel::chunk::storage`, `game_voxel::light::hood`, `game_voxel::mesher`, `game_voxel::mesher::greedy`, `game_voxel::mesher::mesh`, `game_voxel::mesher::neighbourhood`, `game_voxel::registry`, `terrain::chunks`, `terrain::meshing::queue`, `terrain::models`, `terrain::moving::quads`, `terrain::vertex`
+  - used by: `terrain::fall`, `terrain::far::meshing`, `terrain::meshing`, `terrain::models`
 - **`terrain::chunks::cells`** `crates/game_client/src/terrain/chunks/cells.rs`: A cell of the world as bodies hit it and as the aim meets it.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_sim::edit::resolve`, `game_sim::physics::collision`, `game_sim::world`
   - used by: `player::aim`, `player::camera`
@@ -1461,7 +1476,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `schedule`, `terrain::chunks`, `terrain::far::tiles`
   - used by: `(crate root)`, `terrain::chunks`, `terrain::far::meshing`
 - **`terrain::fall`** `crates/game_client/src/terrain/fall.rs`: Structures falling (ADR 0045): the client's animation of a collapse.
-  - uses: `game_voxel::appearance`, `game_voxel::appearance::moving`, `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::light`, `game_voxel::light::region`, `game_voxel::mesher`, `game_voxel::mesher::greedy`, `game_voxel::mesher::mesh`, `game_voxel::mesher::moving`, `game_voxel::mesher::neighbourhood`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_sim::world`, `app_state`, `character::animation`, `schedule`, `terrain::chunks`, `terrain::chunks::build`, `terrain::fall::columns`, `terrain::light`, `terrain::material`, `terrain::moving::passages`, `terrain::moving::quads`
+  - uses: `game_voxel::appearance`, `game_voxel::appearance::moving`, `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::light`, `game_voxel::light::region`, `game_voxel::mesher`, `game_voxel::mesher::greedy`, `game_voxel::mesher::mesh`, `game_voxel::mesher::models`, `game_voxel::mesher::moving`, `game_voxel::mesher::neighbourhood`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_sim::world`, `app_state`, `character::animation`, `schedule`, `terrain::chunks`, `terrain::chunks::build`, `terrain::fall::columns`, `terrain::light`, `terrain::material`, `terrain::models`, `terrain::moving::passages`, `terrain::moving::quads`
   - used by: `(crate root)`, `net::world_sync`, `net::world_sync::arrivals`, `net::world_sync::inbox`, `settings::layer`, `settings::sections`, `terrain::fall::columns`, `terrain::fall::pushes`
 - **`terrain::fall::columns`** `crates/game_client/src/terrain/fall/columns.rs`: Blocks on their way (ADR 0045 amendment of 2026-12-22): the client's picture of a `WorldToClient::ColumnsFell`, and what `super::pushes` draws a push with.
   - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::light`, `game_voxel::light::region`, `game_voxel::mesher`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_protocol::world`, `game_sim::world`, `app_state`, `terrain::fall`, `terrain::light`, `terrain::light::worker`
@@ -1499,7 +1514,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_voxel::registry`, `game_content`, `game_content::appearance`, `game_content::blocks::packs::choice`, `game_content::blocks::tags`, `game_content::pack`
   - used by: `content`, `net::pre_game`, `terrain::textures`, `game`
 - **`terrain::material`** `crates/game_client/src/terrain/material.rs`: The terrain material: Bevy's `StandardMaterial` (its fog and alpha mode) extended with the block texture array (ADR 0022) and the shared shading's `ShadingLook` (ADR 0044, `crate::shading::lighting`).
-  - uses: `shading::held_light`, `shading::lighting`, `terrain::animation`, `terrain::chunks`, `terrain::far`, `terrain::far::mask`, `terrain::moving`, `terrain::textures`, `terrain::vertex`
+  - uses: `shading::held_light`, `shading::lighting`, `terrain::animation`, `terrain::chunks`, `terrain::far`, `terrain::far::mask`, `terrain::models::table`, `terrain::moving`, `terrain::textures`, `terrain::vertex`
   - used by: `(crate root)`, `debug::diagnostics`, `shading::lighting`, `terrain::chunks`, `terrain::fall`, `terrain::far`, `terrain::far::tiles`, `terrain::textures::mips`
 - **`terrain::meshing`** `crates/game_client/src/terrain/meshing.rs`: Async chunk meshing (ADR 0014): a loaded chunk waits in `MeshQueue` until its 26 neighbours are loaded, takes them as shared snapshots on the main thread (27 `Arc`s, no copy), then is sampled, meshed and turned into a Bevy `Mesh` on the `AsyncComputeTaskPool`, and uploaded within a per-frame main-thread time budget (`MeshingSettings`).
   - uses: `game_voxel::light::world::cells`, `game_voxel::mesher`, `game_voxel::mesher::neighbourhood`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_sim::physics::movement`, `game_sim::world`, `player::camera`, `player::control`, `schedule`, `session`, `terrain::chunks`, `terrain::chunks::build`, `terrain::light`, `terrain::sight`, `terrain::slabs`
@@ -1508,11 +1523,17 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_voxel::spatial::coords`, `terrain::meshing`
   - used by: `net::world_sync`, `terrain::meshing::queue`
 - **`terrain::meshing::queue`** `crates/game_client/src/terrain/meshing/queue.rs`: `MeshQueue`: the chunks waiting for a mesh, being meshed, or meshed and waiting for upload, with the per-chunk counters of missing neighbours and the ready heap.
-  - uses: `game_voxel::chunk::connectivity`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_sim::world`, `terrain::meshing`, `terrain::meshing::pacing`
+  - uses: `game_voxel::chunk::connectivity`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_sim::world`, `terrain::meshing`, `terrain::meshing::pacing`, `terrain::models`
   - used by: `debug::diagnostics`, `debug::status`, `terrain::chunks`, `terrain::chunks::build`
 - **`terrain::meshing::together`** `crates/game_client/src/terrain/meshing/together.rs`: `Together`: sets of chunks to be shown in one frame.
   - uses: `game_voxel::spatial::coords`
   - used by: `net::world_sync`, `net::world_sync::arrivals`, `terrain::light::worker`
+- **`terrain::models`** `crates/game_client/src/terrain/models.rs`: The free models of blocks' looks (ADR 0076, `model` in an appearance file): thin sheets and boxes turned by any angle.
+  - uses: `game_voxel::appearance`, `game_voxel::appearance::model`, `game_voxel::appearance::offset`, `game_voxel::mesher::models`, `game_voxel::spatial::coords`, `terrain::chunks::build`, `terrain::moving::quads`, `terrain::vertex::model`
+  - used by: `terrain::chunks`, `terrain::chunks::build`, `terrain::fall`, `terrain::meshing::queue`, `terrain::sight`
+- **`terrain::models::table`** `crates/game_client/src/terrain/models/table.rs`: The table the terrain's vertex shader puts the models in place with (ADR 0076): every corner of every different quad (`CORNERS_BINDING`).
+  - uses: `game_voxel::appearance::model`, `terrain::chunks`
+  - used by: `terrain::material`
 - **`terrain::moving`** `crates/game_client/src/terrain/moving.rs`: The parts of blocks that move (ADR 0059, `moving` in an appearance file): blades that turn, a panel that swings open, what hovers inside a block.
   - uses: `game_voxel::registry`, `game_voxel::spatial::coords`, `terrain::chunks`, `terrain::moving::passages`, `terrain::moving::table`, `video`
   - used by: `(crate root)`, `terrain::chunks`, `terrain::material`
@@ -1524,12 +1545,12 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `terrain::moving::passages`, `terrain::moving::table`
 - **`terrain::moving::quads`** `crates/game_client/src/terrain/moving/quads.rs`: The faces of the moving parts in a chunk's mesh, or in a copy of blocks on their way: each names its box and its corners, and the vertex shader does the rest, so they stay as they are while the parts move.
   - uses: `game_voxel::appearance`, `game_voxel::appearance::moving`, `game_voxel::mesher`, `game_voxel::mesher::moving`, `game_voxel::shape`, `game_voxel::spatial::raycast`, `terrain::moving::passages`, `terrain::vertex`, `terrain::vertex::part`
-  - used by: `terrain::chunks::build`, `terrain::fall`
+  - used by: `terrain::chunks::build`, `terrain::fall`, `terrain::models`
 - **`terrain::moving::table`** `crates/game_client/src/terrain/moving/table.rs`: The two tables the terrain's vertex shader puts the moving parts in place with (ADR 0059): every moving box (`BOXES_BINDING`) and how each pose is held now (`POSES_BINDING`).
   - uses: `game_voxel::appearance::moving`, `terrain::moving::passages`, `terrain::moving::pose`
   - used by: `terrain::moving`, `terrain::moving::passages`
 - **`terrain::sight`** `crates/game_client/src/terrain/sight.rs`: Cave culling (roadmap P8, caves step C5 of `docs/specs/caves.md`; Tommaso Checchi's "Advanced Cave Culling", 2014): chunk meshes no sight line from the camera can reach are hidden.
-  - uses: `game_voxel::chunk::connectivity`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_sim::world`, `session`, `terrain::chunks::entities`, `terrain::meshing`
+  - uses: `game_voxel::chunk::connectivity`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_sim::world`, `session`, `terrain::chunks::entities`, `terrain::meshing`, `terrain::models`
   - used by: `(crate root)`, `menu::loading`, `terrain::chunks`, `terrain::meshing`
 - **`terrain::slabs`** `crates/game_client/src/terrain/slabs.rs`: GPU mesh slabs (stage 4 of `research_notes/Rendering performance/view_distance_scaling.md`): the size and growth of the shared vertex and index buffers every chunk mesh lives in.
   - uses: `terrain::meshing`
@@ -1547,10 +1568,13 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `terrain::textures`
 - **`terrain::vertex`** `crates/game_client/src/terrain/vertex.rs`: The packed terrain vertex (ADR 0022 amendment of 2026-12-21, the performance baseline's first step: video memory at a view distance of 32 chunks): **12 bytes** in one `Uint32x3` attribute, where the P6 layout took 28 in six attributes.
   - uses: `game_voxel::appearance`, `game_voxel::appearance::offset`, `game_voxel::spatial::raycast`, `game_content::appearance`, `game_content::report`
-  - used by: `terrain::chunks::build`, `terrain::chunks::entities`, `terrain::material`, `terrain::moving::quads`, `terrain::vertex::part`
+  - used by: `terrain::chunks::build`, `terrain::chunks::entities`, `terrain::material`, `terrain::moving::quads`, `terrain::vertex::model`, `terrain::vertex::part`
+- **`terrain::vertex::model`** `crates/game_client/src/terrain/vertex/model.rs`: A vertex of a free model (ADR 0076): a corner of the table of `terrain::models::table`, that the vertex shader puts in its cell.
+  - uses: `game_voxel::appearance`, `game_voxel::appearance::model`, `game_voxel::appearance::offset`, `game_voxel::spatial::coords`, `terrain::vertex`, `terrain::vertex::part`
+  - used by: `terrain::models`
 - **`terrain::vertex::part`** `crates/game_client/src/terrain/vertex/part.rs`: A vertex of a moving part (ADR 0059): a corner of a box that the vertex shader puts in place.
   - uses: `game_voxel::appearance`, `game_voxel::appearance::moving`, `game_voxel::appearance::offset`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `terrain::moving::passages`, `terrain::vertex`
-  - used by: `terrain::moving::quads`
+  - used by: `terrain::moving::quads`, `terrain::vertex::model`
 - **`texts`** `crates/game_client/src/texts.rs`: The words the player reads (ADR 0073): every text of the game is a key, found in the language files of the packs (`Texts`) in the language the player chose (`InterfaceSettings`).
   - uses: `game_content::client_options`, `game_content::lang`, `content`, `debug`, `schedule`, `screens`, `settings::fields`
   - used by: `(crate root)`, `console`, `console::text`, `input::label`, `lan`, `menu`, `menu::create`, `menu::create::packs`, `menu::keep_display`, `menu::loading`, `menu::multiplayer`, `menu::notices` and 23 more
@@ -1826,7 +1850,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_voxel::far`, `game_protocol::far`
   - used by: `far::surface`
 - **`far::edits`** `crates/game_server/src/far/edits.rs`: What an edit does to the surface (ADR 0046 "Updates"), pure over the loaded world: the block columns a frame changed, and the new top of each, found in the loaded chunks.
-  - uses: `game_voxel::chunk::storage`, `game_voxel::far`, `game_voxel::spatial::coords`, `game_sim::world`, `world::sky`
+  - uses: `game_voxel::chunk::storage`, `game_voxel::far`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_sim::world`, `world::sky`
   - used by: `far::surface`
 - **`far::rings`** `crates/game_server/src/far/rings.rs`: Which tiles a player's far view holds (ADR 0046 "Rings"), pure: the disc of chunk columns within its radius, cut into tiles by quadtree refinement.
   - uses: `game_voxel::far`
@@ -1835,7 +1859,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_voxel::far`, `game_protocol::far`, `far`, `far::rings`
   - used by: `far::surface`, `far::systems`, `intents`, `metrics::tick`, `session::pre_game`
 - **`far::surface`** `crates/game_server/src/far/surface.rs`: What the server knows of the far view's tiles (ADR 0046): `ServerSurface`.
-  - uses: `game_voxel::far`, `game_voxel::spatial::coords`, `game_persistence::chunk::key`, `game_persistence::chunk::surface`, `game_persistence::error`, `game_persistence::writer::load`, `game_sim`, `game_sim::world`, `far`, `far::build`, `far::cache`, `far::edits`, `far::rings`, `far::stream`, `world::sky`
+  - uses: `game_voxel::far`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_persistence::chunk::key`, `game_persistence::chunk::surface`, `game_persistence::error`, `game_persistence::writer::load`, `game_sim`, `game_sim::world`, `far`, `far::build`, `far::cache`, `far::edits`, `far::rings`, `far::stream`, `world::sky`
   - used by: `edit::outcome`, `edit::systems`, `far::systems`, `metrics::tick`
 - **`far::systems`** `crates/game_server/src/far/systems.rs`: The far view's systems (ADR 0046), in `Update` after `spawn_generation` (so after `stream_chunks`: tiles get what the full chunks left of each link's budget) and before `unload_idle_chunks`, off while stopping: `update_surface` (builds collected, stored rows read and written, dirty tiles bumped), `stream_tiles` (each link's tiles sent), then `spawn_tile_builds` (the tiles the streams wait for, nearest first).
   - uses: `game_voxel::far`, `game_protocol::far`, `game_sim`, `game_sim::physics::movement`, `game_net::protocol`, `far`, `far::build`, `far::stream`, `far::surface`, `shutdown`, `streaming::stream`, `streaming::stream::limits`, `world::database`, `world::limits`, `world::save`
