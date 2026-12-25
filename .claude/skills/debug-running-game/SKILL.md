@@ -168,7 +168,7 @@ Reading the results:
 - Run the builds alternately (A B A B A B) on an idle machine and keep a change only if its gain exceeds the spread between runs of the same build (skill `performance-profiling`).
 - Keep the game window focused and leave the mouse alone: an unfocused Bevy window updates at 60 Hz at most (`WinitSettings::game`). The row `held to a rate` says when the frames kept to a fixed one (that, or a driver that forces VSync): their mean and percentiles are then not the game's work, and only the frames over 33 ms still say something. Telemetry files of before 2026-12-25 were recorded with the player's own settings, or at 60 per second without a window.
 - Compare the distance: the same `duration_ms` gives the same ticks, so the same distance, unless the player hit terrain or an unloaded chunk (flight stops there, collisions stay on). A shorter distance means the two runs did not cross the same terrain.
-- Dev builds (`opt-level = 0` for our crates but `game_voxel` and `game_worldgen`) multiply main-thread costs: use them to find hot spots, not to judge pacing.
+- Dev builds (`opt-level = 1` for our crates but `game_voxel` and `game_worldgen`) multiply main-thread costs: use them to find hot spots, not to judge pacing.
 
 ## 4b. Menu check: the title screen loop on the real game (`cargo xtask menu-check`)
 
