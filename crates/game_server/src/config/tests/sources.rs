@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use game_content::config::{ConfigOrigin, Sourced};
+use game_content::config::{ConfigOrigin, DefaultContentDirs, Sourced};
 
 use super::{PATH, addr, config, errors, load, lookup};
 use crate::config::*;
@@ -292,8 +292,7 @@ fn the_content_is_looked_for_beside_the_executable_too() {
         .unwrap_err()
         .to_string();
     let first = error.find(&format!("- {}", beside.display()));
-    let repository = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../.."));
-    let second = error.find(&format!("- {}", repository.display()));
+    let second = error.find(&format!("- {}", DefaultContentDirs::SOURCES));
     assert!(first.is_some() && first < second, "{error}");
 }
 

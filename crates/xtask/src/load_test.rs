@@ -368,7 +368,11 @@ pub fn run(args: &[String]) -> Result<()> {
         &scatter,
         &folder,
         folder.join("server.log"),
-        &[],
+        // The server starts in the run folder, where there are no packs.
+        &[(
+            "VOXEL_CONTENT_DIR",
+            root.join("content").display().to_string(),
+        )],
         if scenario.needs_rights {
             Stdio::piped()
         } else {

@@ -26,12 +26,9 @@ pub fn process_env(name: &str) -> Option<String> {
 }
 
 /// Where the packs are looked for when no setting names their folder: beside the executable (a
-/// built server or game), else in the repository this build comes from.
+/// built server or game), else in the repository ([`DefaultContentDirs::SOURCES`]).
 pub(super) fn default_content_dirs() -> DefaultContentDirs {
-    DefaultContentDirs::new(
-        std::env::current_exe().ok().as_deref(),
-        Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")),
-    )
+    DefaultContentDirs::of(std::env::current_exe().ok().as_deref())
 }
 
 /// The default `content_dir`.

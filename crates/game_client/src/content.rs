@@ -15,7 +15,7 @@ use crate::settings::PackOptions;
 use crate::terrain::look_files::{LookFiles, PackLookFiles};
 use crate::terrain::textures::{BlockTextures, DecodedTexture, OverlaidTexture};
 
-/// Loads the registry of every pack of the repository this client was built from
+/// Loads the registry of every pack of the default folder
 /// ([`default_content_dir`]; ADR 0039: the engine pack and the packs on it, as the server
 /// loads them): tests and tools only. A playing client never builds a registry: it receives
 /// the server's with the pre-game handshake (step N8-6, ADR 0012).
@@ -394,12 +394,9 @@ fn decode_texture(content_dir: &Path, name: &str) -> anyhow::Result<DecodedTextu
 }
 
 /// Where the packs are looked for when no setting names their folder: beside the executable (a
-/// built game), else in the repository this build comes from.
+/// built game), else in the repository ([`DefaultContentDirs::SOURCES`]).
 pub(crate) fn default_content_dirs() -> DefaultContentDirs {
-    DefaultContentDirs::new(
-        std::env::current_exe().ok().as_deref(),
-        Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../..")),
-    )
+    DefaultContentDirs::of(std::env::current_exe().ok().as_deref())
 }
 
 /// The default of the client settings' `content_dir` (overridden by `client.ron` or

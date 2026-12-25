@@ -4,7 +4,8 @@
 // VOXEL_SEED, VOXEL_SPAWN_PREGEN_RADIUS, VOXEL_CONTENT_DIR; this file's path:
 // VOXEL_SERVER_CONFIG.
 // Optional: content_dir: "path/to/content" (default: the content/ folder beside the
-// executable, else the one of the repository this server was built from).
+// executable, else the one of the folder the server is started from; a development
+// build: of the repository it was built from).
 // Optional: seed: 123 (default: 6219286698157670401), the seed of a NEW world only,
 // used when world_name does not exist yet. An existing world keeps its own: a seed
 // set here or by VOXEL_SEED that differs refuses the start (never a silent new
