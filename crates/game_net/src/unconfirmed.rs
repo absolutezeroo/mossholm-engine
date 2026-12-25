@@ -1,28 +1,36 @@
-//! What of the bulk channels a peer has not confirmed: the bytes the networking library still
-//! holds, and sends again, for its link, and how far the numbers of its messages have run on.
+//! What a peer has not confirmed: the bytes of the bulk channels the networking library still
+//! holds, and sends again, for its link, how far the numbers of its messages have run on, and the
+//! replication's messages.
 
 use std::collections::{HashMap, VecDeque};
 
 use bevy::prelude::*;
+use lightyear::link::LinkSystems;
 use lightyear::prelude::{Linked, MessageSystems, Transport};
 use lightyear::transport::channel::ChannelKind;
 use lightyear::transport::packet::message::MessageId;
 use lightyear::transport::plugin::TransportSystems;
 
 use crate::protocol::{FarChannel, WorldChannel};
+use crate::replication::ReplicationChannels;
 
 /// Server, on a link entity: the bytes of [`WorldChannel`] and [`FarChannel`] sent to the peer
-/// whose packets it has not acknowledged. lightyear keeps every reliable message until then,
+/// whose packets it has not acknowledged, and how many of the replication's messages
+/// ([`Self::updates`]). lightyear keeps every reliable message until then,
 /// without a limit, and sends it again each resend delay. A peer cannot lower this number
 /// without lightyear freeing the messages: unlike a `ChunkAck`, which is a message of the game,
 /// it is what the server's memory holds.
 ///
 /// Counted from the moment the component is on the link. Its owner gives the link up at
-/// [`MAX_UNCONFIRMED_SPAN`], whatever the bytes.
+/// [`MAX_UNCONFIRMED_SPAN`] or [`MAX_UNCONFIRMED_UPDATES`], whatever the bytes.
 #[derive(Component, Default, Debug)]
 pub struct UnconfirmedBytes {
     channels: HashMap<ChannelKind, Held>,
     total: u64,
+    /// The replication's reliable channel, apart: its messages are counted, not weighed.
+    updates: Held,
+    /// The last number seen on it.
+    newest_update: Option<MessageId>,
 }
 
 /// The largest [`UnconfirmedBytes::span`] a link may reach: half of the 65,536 numbers a channel
@@ -35,6 +43,13 @@ pub struct UnconfirmedBytes {
 ///   stops the whole server.
 pub const MAX_UNCONFIRMED_SPAN: usize = 1 << 15;
 
+/// The largest [`UnconfirmedBytes::updates`] a link may reach. The server sends at most one such
+/// message per tick, and only when something appears, disappears or gains a component for the
+/// peer: at least 34 seconds of them at 30 ticks per second. An honest peer confirms what it
+/// receives at each of its frames; one that confirms the rest and not these would have all of them
+/// sent again at each resend delay.
+pub const MAX_UNCONFIRMED_UPDATES: usize = 1 << 10;
+
 /// What a channel holds for the peer.
 #[derive(Default, Debug)]
 struct Held {
@@ -42,6 +57,29 @@ struct Held {
     sizes: HashMap<MessageId, u64>,
     /// The numbers given since the oldest message held, that one first.
     since_oldest: VecDeque<MessageId>,
+}
+
+impl Held {
+    /// Returns the size of the message this one replaces, 0 for none.
+    fn sent(&mut self, id: MessageId, bytes: u64) -> u64 {
+        self.since_oldest.push_back(id);
+        self.sizes.insert(id, bytes).unwrap_or(0)
+    }
+
+    /// Returns the size of the message confirmed, 0 when it is not held.
+    fn confirmed(&mut self, id: MessageId) -> u64 {
+        let Some(bytes) = self.sizes.remove(&id) else {
+            return 0;
+        };
+        while self
+            .since_oldest
+            .front()
+            .is_some_and(|oldest| !self.sizes.contains_key(oldest))
+        {
+            self.since_oldest.pop_front();
+        }
+        bytes
+    }
 }
 
 impl UnconfirmedBytes {
@@ -60,29 +98,42 @@ impl UnconfirmedBytes {
             .unwrap_or(0)
     }
 
+    /// How many messages the replication has sent on its reliable channel since the oldest one the
+    /// peer has not confirmed, that one included; 0 when it confirmed everything.
+    pub fn updates(&self) -> usize {
+        self.updates.since_oldest.len()
+    }
+
     fn sent(&mut self, channel: ChannelKind, id: MessageId, bytes: usize) {
         let bytes = u64::try_from(bytes).unwrap_or(u64::MAX);
-        let held = self.channels.entry(channel).or_default();
         // Replaced: never while the span is bounded; lightyear forgets the first one too.
-        let replaced = held.sizes.insert(id, bytes).unwrap_or(0);
-        held.since_oldest.push_back(id);
+        let replaced = self.channels.entry(channel).or_default().sent(id, bytes);
         self.total = self.total.saturating_sub(replaced).saturating_add(bytes);
     }
 
     fn confirmed(&mut self, channel: ChannelKind, id: MessageId) {
-        let Some(held) = self.channels.get_mut(&channel) else {
-            return;
-        };
-        let Some(bytes) = held.sizes.remove(&id) else {
-            return;
-        };
-        self.total = self.total.saturating_sub(bytes);
-        while held
-            .since_oldest
-            .front()
-            .is_some_and(|oldest| !held.sizes.contains_key(oldest))
-        {
-            held.since_oldest.pop_front();
+        if let Some(held) = self.channels.get_mut(&channel) {
+            self.total = self.total.saturating_sub(held.confirmed(id));
+        }
+    }
+
+    /// The numbers lightyear put in this frame's packets on the replication's reliable channel, in
+    /// any order, those sent again and those of several fragments among them. It gives the numbers
+    /// one after the other: up to a new one, every number is a message.
+    fn updates_sent(&mut self, ids: &[MessageId]) {
+        for &id in ids {
+            let newest = *self
+                .newest_update
+                .get_or_insert(MessageId(id.0.wrapping_sub(1)));
+            let ahead = id.0.wrapping_sub(newest.0);
+            if usize::from(ahead) >= MAX_UNCONFIRMED_SPAN {
+                // Sent before, and sent again.
+                continue;
+            }
+            for next in 1..=ahead {
+                self.updates.sent(MessageId(newest.0.wrapping_add(next)), 0);
+            }
+            self.newest_update = Some(id);
         }
     }
 }
@@ -96,6 +147,12 @@ pub(crate) fn plugin(app: &mut App) {
             // Whoever else puts messages in a transport meanwhile: each channel keeps their
             // order whether they are read here or by lightyear just after.
             .ambiguous_with_all(),
+    )
+    .add_systems(
+        PostUpdate,
+        count_updates
+            .after(TransportSystems::Send)
+            .before(LinkSystems::Send),
     );
 }
 
@@ -140,6 +197,26 @@ fn count_unconfirmed(
     }
 }
 
+/// Follows the replication's reliable channel. Its messages reach the transport between
+/// [`count_unconfirmed`] and lightyear's sending, in a system nothing public orders ours after: so
+/// they are counted by the numbers lightyear just sent, which it tells without the sizes.
+fn count_updates(
+    channels: Res<'_, ReplicationChannels>,
+    mut links: Query<'_, '_, (&Transport, &mut UnconfirmedBytes), With<Linked>>,
+) {
+    for (transport, mut unconfirmed) in &mut links {
+        let Some(channel) = transport.channel_send(channels.updates) else {
+            continue;
+        };
+        for &id in channel.message_acks() {
+            unconfirmed.updates.confirmed(id);
+        }
+        if !channel.messages_sent().is_empty() {
+            unconfirmed.updates_sent(channel.messages_sent());
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -167,6 +244,28 @@ mod tests {
         assert_eq!((unconfirmed.total(), unconfirmed.span()), (5, 1_001));
         unconfirmed.confirmed(world, first);
         unconfirmed.confirmed(world, first);
+        assert_eq!((unconfirmed.total(), unconfirmed.span()), (0, 0));
+    }
+
+    /// The replication's messages are told by number, each time they are sent: counted once,
+    /// whatever their order in the frame, across the last number, until confirmed.
+    #[test]
+    fn a_replication_message_counts_once_until_it_is_confirmed() {
+        let ids = |ids: &[u16]| ids.iter().map(|&id| MessageId(id)).collect::<Vec<_>>();
+        let mut unconfirmed = UnconfirmedBytes::default();
+        unconfirmed.updates_sent(&ids(&[u16::MAX - 1]));
+        assert_eq!(unconfirmed.updates(), 1);
+        // Two new ones, the older after the newer, and the first sent again in two fragments.
+        unconfirmed.updates_sent(&ids(&[0, u16::MAX, u16::MAX - 1, u16::MAX - 1]));
+        assert_eq!(unconfirmed.updates(), 3);
+        unconfirmed.updates.confirmed(MessageId(u16::MAX));
+        assert_eq!(unconfirmed.updates(), 3, "the oldest is still held");
+        unconfirmed.updates.confirmed(MessageId(u16::MAX - 1));
+        assert_eq!(unconfirmed.updates(), 1);
+        unconfirmed.updates.confirmed(MessageId(0));
+        unconfirmed.updates_sent(&ids(&[1]));
+        assert_eq!(unconfirmed.updates(), 1);
+        // Neither the bytes nor the numbers of our channels.
         assert_eq!((unconfirmed.total(), unconfirmed.span()), (0, 0));
     }
 }
