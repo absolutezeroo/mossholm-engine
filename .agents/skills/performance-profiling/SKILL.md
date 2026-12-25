@@ -5,7 +5,7 @@ description: Use when facing a slowdown, stutter, FPS drop, long server tick, or
 
 # Measuring and optimizing performance
 
-Golden rule: **no optimization without a measurement before and after**, with the numbers in the PR. One change at a time.
+Golden rule: **no optimization without a measurement before and after**, with the numbers in the commit message. One change at a time.
 
 ## 1. Budgets
 
@@ -19,7 +19,7 @@ The budgets are data: **`perf/budgets.json`** (validated by `cargo xtask perf bu
 | Terrain meshes in video memory at view distance 32 | < 1.5 GB | the owner targets 4 GB graphics cards (2026-12-21) |
 | Bandwidth per client | to be set (for example 256 kbit/s) | hosting cost, low-bandwidth players |
 
-A new measured quantity (a new bench, a new content feature's worst case) gets its entry in the same PR. Telemetry carries the GPU mesh slabs (`mesh_allocator_slabs_size`, bytes) with `debug_remote`, printed by `cargo xtask fly-bench`.
+A new measured quantity (a new bench, a new content feature's worst case) gets its entry in the same change. Telemetry carries the GPU mesh slabs (`mesh_allocator_slabs_size`, bytes) with `debug_remote`, printed by `cargo xtask fly-bench`.
 
 ## 2. Building to measure
 
@@ -52,7 +52,7 @@ These tools and their feature names were not verified by the survey for Bevy 0.2
 3. **Locate** with Tracy or a flamegraph: which system, which function, which allocations?
 4. **Form a hypothesis** and change **only one** thing.
 5. **Re-measure** under the same conditions. Keep the change only if the gain exceeds the noise (repeat the measurement 3 times).
-6. **Lock in the gain**: add or extend a bench (section 5) to prevent regressions. Put the before/after numbers in the PR.
+6. **Lock in the gain**: add or extend a bench (section 5) to prevent regressions. Put the before/after numbers in the commit message.
 
 ### The gate (`cargo xtask perf gate`)
 

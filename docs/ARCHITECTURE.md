@@ -212,4 +212,4 @@ Full list and how they are checked: `docs/INVARIANTS.md`. The most structural on
   - client and server in the same process, over in-memory transport, for network tests;
   - bots and netem for load.
 - **Configuration** (ADR 0020, INV-22): RON files per scope, loaded and validated once at startup (code default < file < allowlisted `VOXEL_*` variable < command line), safe defaults. Secrets in dedicated environment variables or files, never in a config file or a log.
-- **Version upgrades**: Bevy ships a major version every 3 to 5 months. Bevy and its whole ecosystem are upgraded together, in a dedicated PR (`bevy-upgrade` skill).
+- **Version upgrades**: Bevy ships a major version every 3 to 5 months. Bevy and its whole ecosystem are upgraded together, on a dedicated branch (`bevy-upgrade` skill).

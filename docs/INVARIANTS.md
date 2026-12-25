@@ -1,6 +1,6 @@
 # Invariants
 
-Rules that are not negotiated in a PR. Changing one requires an ADR.
+Rules that are not negotiated in a change. Changing one requires an ADR.
 The "Checked by" column separates what is **enforced mechanically** (lint, test, CI, hook) from what relies on **review**. The goal is to move as many rows as possible to mechanical checks. A check marked *(planned)* does not exist yet: until it does, review is the only safeguard.
 
 | ID | Invariant | Why | Checked by |

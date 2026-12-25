@@ -5,7 +5,7 @@ description: Use when moving to a new Bevy version or ecosystem release, updatin
 
 # Upgrade Bevy
 
-Bevy ships a major version roughly every 3 to 5 months, each with about 80 migration items (0.18 in January 2026, 0.19 around June 2026, 0.20 on 2026-10-08). Bevy tracks the latest stable Rust release. An upgrade is done **in a dedicated PR**, with no functional change at all.
+Bevy ships a major version roughly every 3 to 5 months, each with about 80 migration items (0.18 in January 2026, 0.19 around June 2026, 0.20 on 2026-10-08). Bevy tracks the latest stable Rust release. An upgrade is done **on a dedicated branch**, with no functional change at all.
 
 ## 1. Prerequisite: is the ecosystem ready?
 
@@ -18,7 +18,7 @@ For each Bevy dependency in the root `Cargo.toml`, check on crates.io (*Dependen
 | `bevy_framepace` | the frame limiter |
 | any other `bevy_*` crate added since | — |
 
-If a blocking crate is not ready: **we wait**. Note the date in the PR or an issue, and do not fork without an ADR. Networking often decides the timing of the upgrade.
+If a blocking crate is not ready: **we wait**. Note the date in `docs/ROADMAP.md`, and do not fork without an ADR. Networking often decides the timing of the upgrade.
 
 ## 2. Prepare
 
@@ -67,7 +67,7 @@ cargo xtask deps-check            # the server has not picked up a rendering fea
 ## Pitfalls
 
 - Upgrading Bevy without waiting for the network library: two Bevy versions in the graph, incomprehensible type errors ("expected `bevy_ecs::Entity`, found `bevy_ecs::Entity`").
-- Mixing the upgrade with features: the PR becomes impossible to review and to revert.
+- Mixing the upgrade with features: the change becomes impossible to review and to revert.
 - Relying on a tutorial or on memory for API names: they change with every version.
 - Forgetting `rust-toolchain.toml`: CI fails on a Rust version that is too old.
 - Not launching the client: broken shaders, black terrain, while `cargo check` is green.

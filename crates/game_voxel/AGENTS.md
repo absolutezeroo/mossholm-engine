@@ -17,7 +17,7 @@ Tests: `cargo nextest run -p game_voxel`. Benches (divan, `benches/`): `cargo be
   float functions of the platform's libm, `game_sim`'s lists): only what is drawn may `#[expect]`
   it.
 - Every meshing or storage optimization comes with a before/after bench (`benches/`, divan),
-  numbers in the PR. Changing the chunk codec or its zstd level is measured first (the
+  numbers in the commit message. Changing the chunk codec or its zstd level is measured first (the
   `chunk_codec` bench above).
 - Hot loops keep non-generic entry points (`PaddedChunk::from_neighbourhood`, `mesh_greedy`,
   `LightWorld`'s `arrive`, `change`, `leave`): generic code compiles at the opt-level of the crate

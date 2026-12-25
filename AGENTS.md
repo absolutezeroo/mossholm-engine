@@ -9,7 +9,7 @@ Every important "always" rule must also be enforced by a lint, a test, CI or a h
 - Voxel survival sandbox with realistic mechanics and a cartoon style, built for large servers (100 players with ease, 1000 as the target), in Rust (edition 2024, toolchain 1.100 pinned in `rust-toolchain.toml`). Every mechanic follows the cost model of ADR 0029 (`docs/ARCHITECTURE.md`): the server's cost follows player activity, never the size of the loaded world.
 - Bevy 0.20 client (`game_client`) and authoritative headless Bevy server (`game_server`), shared simulation (`game_sim`).
 - Networking: lightyear 0.31 (prediction; other players are not interpolated yet); postcard on the wire (ADR 0003 and 0004).
-- Solo developer, French-speaking, coming from C#/.NET + Orleans: explain non-obvious Rust idioms in the PR (in English, since the PR is part of the repo).
+- Solo developer, French-speaking, coming from C#/.NET + Orleans: explain non-obvious Rust idioms in the commit message (in English, like the rest of the repository). Work lands on the main branch by direct pushes, without pull requests: what a review needs is in the commit message.
 - **Language**: everything written into the repository is in **English**: code, identifiers, comments, doc comments, log/error messages, documentation, skills, data files and reports. Conversation and explanations with the developer are in French.
 - Docs: `docs/ROADMAP.md` (what is done and what comes next, in order: read it before picking work, update it when a step finishes), `docs/ARCHITECTURE.md` (architecture and why), `docs/CODEMAP.md` (generated: every module, what it does, what uses what; read it to find where to look before searching), `docs/INVARIANTS.md`, `docs/GLOSSARY.md`, `docs/PITFALLS.md` (defects reviews found, and the rule that prevents each), `docs/adr/`.
 
@@ -113,7 +113,7 @@ Read `docs/PITFALLS.md` (defects reviews found here, by cause). Then list the st
 - A fixed bug comes with a test that failed before. All new logic comes with tests (unit, proptest, or headless Bevy App).
 - Modified snapshots: flag them explicitly for human review.
 - Docs up to date: `cargo xtask codemap` if a module, its `//!` first sentence or a use between modules changed (`cargo xtask ci` checks it), `ARCHITECTURE.md` if the architecture changes, ADR if a decision changes, `GLOSSARY.md` if a new term appears, the crate's `AGENTS.md` if a rule changes, its `DESIGN.md` if a module's behaviour changes.
-- One topic per commit or PR, whatever its size: under 400 lines when the topic allows it, larger rather than cut into parts that do not build or test alone. Its message explains the "why" and the Rust idioms used.
+- One topic per commit, whatever its size: under 400 lines when the topic allows it, larger rather than cut into parts that do not build or test alone. Its message explains the "why" and the Rust idioms used.
 
 ## Do not
 

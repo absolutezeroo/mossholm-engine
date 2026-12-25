@@ -89,7 +89,7 @@ cargo bench -p game_voxel --bench greedy         # greedy vs naive: time, quads,
 
 - proptest: `get(set(s, p, b), p) == b`; serialization round-trip; compaction changes no block; the world ↔ chunk ↔ local conversions are inverses of each other, including for negatives.
 - Pinned mesh sizes (`MESH_SIZE_GOLDEN`) and unit-face equality with `mesh_naive`.
-- Before/after bench for any optimization (meshing a typical terrain chunk, a full chunk, a worst-case checkerboard). Numbers in the PR.
+- Before/after bench for any optimization (meshing a typical terrain chunk, a full chunk, a worst-case checkerboard). Numbers in the commit message.
 
 ## Pitfalls
 

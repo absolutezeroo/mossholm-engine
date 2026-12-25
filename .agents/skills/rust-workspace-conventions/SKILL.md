@@ -120,7 +120,7 @@ Rules:
 | NuGet `PackageReference` | `[workspace.dependencies]` + `dep.workspace = true` |
 | xUnit / FsCheck / Verify | `#[test]` + nextest / proptest / insta |
 
-When you use a non-obvious idiom (explicit lifetime, `Arc<Mutex<_>>`, generic trait, `impl Trait`), explain it in one or two sentences in the PR.
+When you use a non-obvious idiom (explicit lifetime, `Arc<Mutex<_>>`, generic trait, `impl Trait`), explain it in one or two sentences in the commit message.
 
 ## Final check
 

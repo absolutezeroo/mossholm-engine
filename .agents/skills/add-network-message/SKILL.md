@@ -9,7 +9,7 @@ A message crosses four crates: `game_protocol` (type and format), `game_net` (re
 
 ## 0. Before coding: qualify the message
 
-Answer these questions in writing (in the PR):
+Answer these questions in writing (in the commit message):
 
 | Question | Consequence |
 |---|---|

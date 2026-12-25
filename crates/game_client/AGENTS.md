@@ -110,7 +110,7 @@ cargo nextest run -p game_client --features debug_remote --locked
   `tools/character_models/clips.py`.
 - A new shader or material gets something drawn with it in `draw_everything`
   (`src/shading/shader_tests.rs`), or its test fails: no pipeline, so nothing compiled it.
-- Every visual change comes with a before/after screenshot in the PR.
+- Every visual change comes with a before/after screenshot, shown to the owner.
 
 ## Input and UI
 
