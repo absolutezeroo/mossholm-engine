@@ -10,7 +10,7 @@ use super::{
     MAX_SCREEN_TEXT, MAX_SCREEN_TEXT_SIZE, Screen, ScreenDef, ScreenLook, ScreenPack, Screens,
     ValueKind,
 };
-use crate::{ContentError, LoadError, file_stem, is_valid_pack_id, parse_ron_with};
+use crate::{ContentError, LoadError, file_stem, is_text_key, is_valid_pack_id, parse_ron_with};
 
 /// Every screen of `packs` by `pack:name`.
 pub fn load_screens<S: AsRef<str>>(packs: &[ScreenPack<'_, S>]) -> Result<Screens, LoadError> {
@@ -310,8 +310,12 @@ impl<'a> LookCheck<'a> {
                 }
                 match (text, value) {
                     (Some(text), None) => {
-                        if text.chars().count() > usize::from(MAX_SCREEN_TEXT) {
-                            self.error(format!("a text of at most {MAX_SCREEN_TEXT} characters"));
+                        if !is_text_key(text) {
+                            self.error(format!(
+                                "text `{text}`: expected a key of the language files, as \
+                                 `{}.screen.name`",
+                                self.pack
+                            ));
                         }
                     }
                     (None, Some(value)) => {

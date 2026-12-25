@@ -22,7 +22,6 @@ pub(crate) const CONTENT_DIR: SettingKey = SettingKey::new("", "content_dir");
 pub(super) fn fields() -> Vec<FieldMeta> {
     vec![
         FieldMeta {
-            label: "Default server",
             level: Level::Advanced,
             apply: Apply::Restart,
             ..FieldMeta::new(
@@ -34,8 +33,6 @@ pub(super) fn fields() -> Vec<FieldMeta> {
             )
         },
         FieldMeta {
-            label: "View distance",
-            unit: "chunks",
             step: 1.0,
             page: Page::Video,
             level: Level::Player,
@@ -51,7 +48,6 @@ pub(super) fn fields() -> Vec<FieldMeta> {
             )
         },
         FieldMeta {
-            label: "Content folder",
             apply: Apply::Restart,
             ..FieldMeta::new(
                 CONTENT_DIR,

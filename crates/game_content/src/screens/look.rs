@@ -50,6 +50,7 @@ pub enum ElementKind {
     Panel,
     /// Exactly one of a fixed text and a value (a text or a number).
     Text {
+        /// A key of the language files (ADR 0073).
         #[serde(default)]
         text: Option<String>,
         #[serde(default)]

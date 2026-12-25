@@ -15,7 +15,7 @@ use super::packs::{MODS, ModValues, read_mods};
 use super::read::{Any, Reader, Section, doc, read_section, unwrap_option, write_section};
 use super::sections::{
     AnimationLayer, AppearanceLayer, ConnectionLayer, DebugLayer, FallLayer, FarViewLayer,
-    FlyLayer, FogLayer, FreeCameraLayer, KeysLayer, MeshingLayer, OrbitCameraLayer,
+    FlyLayer, FogLayer, FreeCameraLayer, InterfaceLayer, KeysLayer, MeshingLayer, OrbitCameraLayer,
     OtherPlayersLayer, RemoteLayer, VideoLayer, WindowLayer,
 };
 use super::top_level;
@@ -34,6 +34,7 @@ use crate::shading::fog::FogSettings;
 use crate::terrain::fall::FallSettings;
 use crate::terrain::far::FarViewSettings;
 use crate::terrain::meshing::MeshingSettings;
+use crate::texts::InterfaceSettings;
 use crate::video::VideoSettings;
 use crate::video::placement::WindowSettings;
 
@@ -210,6 +211,7 @@ sections! {
     other_players: OtherPlayersLayer => OtherPlayersSettings;
     animation: AnimationLayer => AnimationSettings;
     appearance: AppearanceLayer => AppearanceSettings;
+    interface: InterfaceLayer => InterfaceSettings;
     keys: KeysLayer => KeyBindings;
     video: VideoLayer => VideoSettings;
     window: WindowLayer => WindowSettings;

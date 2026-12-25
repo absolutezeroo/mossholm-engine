@@ -25,6 +25,7 @@ pub mod stop;
 mod terrain;
 #[cfg(test)]
 mod test_app;
+pub mod texts;
 mod ui;
 mod units;
 mod video;
@@ -75,6 +76,8 @@ pub use settings::ClientSettings;
 use terrain::chunks::PackLooks;
 pub use terrain::look_files::LookFiles;
 pub use terrain::textures::BlockTextures;
+/// What is told to the player, worded in their language when it is shown (ADR 0073).
+pub use texts::Said;
 /// Why the renderer failed, for the binary that ran the app.
 pub use video::failure::RenderFailure;
 
@@ -214,6 +217,8 @@ pub fn build_app(
     // is an error in the log, with its name, each time it does, and the game goes on; Bevy's own
     // handler closes it. In the renderer's world too. Not in `assemble`: a test must fail.
     app.set_error_handler(bevy::ecs::error::error);
+    // The words of the packs (ADR 0073), before anything is told below; read once more on F3+L.
+    texts::install(&mut app, content_dir);
     // Here, not in `assemble`: a test must not read nor remove the player's own note.
     let failure = RenderFailure::kept_in(settings::data_dir());
     if let Some(note) = failure.take_note() {
@@ -221,7 +226,7 @@ pub fn build_app(
         session::tell_at_start(&mut app, note);
     }
     app.insert_resource(failure);
-    // The screen preview reads the packs' files again at each opening.
+    // The screen preview and the language files are read again from there.
     app.insert_resource(screens::ContentDir(content_dir.to_path_buf()));
     app
 }
@@ -281,6 +286,7 @@ fn assemble(
             console::plugin,
             video::plugin,
             screens::plugin,
+            texts::plugin,
         ))
         .insert_resource(ClearColor(SKY))
         .add_systems(Startup, spawn_camera);

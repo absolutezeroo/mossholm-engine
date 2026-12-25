@@ -1,7 +1,8 @@
 //! What a pack adds to the player's options (options menu stage O-13): `client_settings.ron`,
 //! its settings, and `client_actions.ron`, its actions and their default keys. Data only
 //! (INV-17): neither says what a setting or an action does, only what the menu shows and which
-//! values hold.
+//! values hold. Their words are the pack's language files' (ADR 0073), under a key made from the
+//! name ([`ClientSetting::text_key`], [`ClientAction::text_key`]).
 //!
 //! A pack is untrusted: counts and texts are capped, and [`SettingKind::check`] is the one rule
 //! of what a value may be, for the default, the player's file and the menu alike. Key names are
@@ -20,10 +21,8 @@ pub const MAX_CLIENT_OPTIONS: usize = 64;
 pub const MAX_OPTION_CHOICES: usize = 32;
 /// Default keys of one action: as many as the menu shows.
 pub const MAX_ACTION_KEYS: usize = 2;
-/// Longest label, unit or key name, in characters.
-pub const MAX_OPTION_LABEL: usize = 48;
-/// Longest explanation, in characters.
-pub const MAX_OPTION_DOC: usize = 400;
+/// Longest name of a setting, an action, a choice or a key, in characters.
+pub const MAX_OPTION_NAME: usize = 48;
 /// Longest text a text setting may hold, in characters.
 pub const MAX_OPTION_TEXT: usize = 256;
 /// Whole numbers stay where every one of them is exact on a slider.
@@ -59,19 +58,15 @@ impl SettingValue {
 /// ```ron
 /// (
 ///     settings: [
-///         (
-///             name: "glow",
-///             label: "Glow",
-///             doc: "How strongly the marks shine.",
-///             kind: Decimal(min: 0.0, max: 2.0, default: 1.0, step: 0.1),
-///         ),
-///         (name: "style", label: "Style", kind: Choice(
-///             options: [("plain", "Plain"), ("round", "Round")],
-///             default: "plain",
-///         )),
+///         (name: "glow", kind: Decimal(min: 0.0, max: 2.0, default: 1.0, step: 0.1)),
+///         (name: "style", kind: Choice(options: ["plain", "round"], default: "plain")),
 ///     ],
 /// )
 /// ```
+///
+/// and their words in `assets/lang/en.ron`: `my_mod.setting.glow`, with `.doc` for the explanation
+/// under it and `.unit` for what follows the value, both optional, and
+/// `my_mod.setting.style.choice.plain`.
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ClientSettingsDef {
@@ -84,10 +79,6 @@ pub struct ClientSettingsDef {
 pub struct ClientSetting {
     /// `[a-z0-9_]+`, unique in the pack: its name in the player's file, under the pack's id.
     pub name: String,
-    pub label: String,
-    /// The explanation under the label.
-    #[serde(default)]
-    pub doc: String,
     pub kind: SettingKind,
     /// The game's page that shows it too, besides the pack's own.
     #[serde(default)]
@@ -95,6 +86,33 @@ pub struct ClientSetting {
     /// Whom it is for.
     #[serde(default)]
     pub level: OptionLevel,
+}
+
+impl ClientSetting {
+    /// The key of its label, for the pack `pack`.
+    #[must_use]
+    pub fn text_key(&self, pack: &str) -> String {
+        format!("{pack}.setting.{}", self.name)
+    }
+
+    /// The keys a language file has to give: its label and those of its choices.
+    #[must_use]
+    pub fn text_keys(&self, pack: &str) -> Vec<String> {
+        let label = self.text_key(pack);
+        let choices: &[String] = match &self.kind {
+            SettingKind::Choice { options, .. } => options,
+            SettingKind::Switch { .. }
+            | SettingKind::Integer { .. }
+            | SettingKind::Decimal { .. }
+            | SettingKind::Text { .. } => &[],
+        };
+        let mut keys: Vec<String> = choices
+            .iter()
+            .map(|choice| format!("{label}.choice.{choice}"))
+            .collect();
+        keys.push(label);
+        keys
+    }
 }
 
 /// The pages a pack's setting may be on.
@@ -130,9 +148,6 @@ pub enum SettingKind {
         /// One step of the slider.
         #[serde(default = "one")]
         step: i64,
-        /// Shown after the value.
-        #[serde(default)]
-        unit: String,
     },
     Decimal {
         min: f32,
@@ -141,8 +156,6 @@ pub enum SettingKind {
         /// One step of the slider; 0 lets the menu choose.
         #[serde(default)]
         step: f32,
-        #[serde(default)]
-        unit: String,
         /// Shown as a percentage of the default.
         #[serde(default)]
         percent: bool,
@@ -157,9 +170,9 @@ pub enum SettingKind {
         #[serde(default = "longest_text")]
         max_length: usize,
     },
-    /// One of a few names, each with its label.
+    /// One of a few names.
     Choice {
-        options: Vec<(String, String)>,
+        options: Vec<String>,
         default: String,
     },
 }
@@ -215,11 +228,10 @@ impl SettingKind {
                 };
             }
             (Self::Choice { options, .. }, SettingValue::Text(name)) => {
-                return if options.iter().any(|(option, _)| *option == name) {
+                return if options.contains(&name) {
                     Ok(SettingValue::Text(name))
                 } else {
-                    let names: Vec<&str> = options.iter().map(|(name, _)| name.as_str()).collect();
-                    Err(format!("`{name}` is not one of {}", names.join(", ")))
+                    Err(format!("`{name}` is not one of {}", options.join(", ")))
                 };
             }
             (Self::Switch { .. }, found) => ("true or false", found),
@@ -249,10 +261,12 @@ fn in_range<T: PartialOrd + std::fmt::Display>(value: &T, min: &T, max: &T) -> R
 /// ```ron
 /// (
 ///     actions: [
-///         (name: "open_map", label: "Open the map", keys: ["KeyM"]),
+///         (name: "open_map", keys: ["KeyM"]),
 ///     ],
 /// )
 /// ```
+///
+/// with its label in the language files: `my_mod.action.open_map`.
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ClientActionsDef {
@@ -265,11 +279,18 @@ pub struct ClientActionsDef {
 pub struct ClientAction {
     /// `[a-z0-9_]+`, unique in the pack.
     pub name: String,
-    pub label: String,
     /// The default keys, by position (`KeyW`) or mouse button (`MouseBack`); none leaves the
     /// choice to the player.
     #[serde(default)]
     pub keys: Vec<String>,
+}
+
+impl ClientAction {
+    /// The key of its label, for the pack `pack`.
+    #[must_use]
+    pub fn text_key(&self, pack: &str) -> String {
+        format!("{pack}.action.{}", self.name)
+    }
 }
 
 /// Parses and checks a pack's `client_settings.ron`; `file` is its path as shown to the user.
@@ -277,8 +298,7 @@ pub fn load_client_settings(file: &str, src: &str) -> Result<Vec<ClientSetting>,
     let def: ClientSettingsDef = parse(file, src)?;
     let mut check = Check::new(file, "settings", def.settings.len());
     for setting in def.settings.iter().take(MAX_CLIENT_OPTIONS) {
-        check.option(&setting.name, &setting.label);
-        check.text("doc", &setting.doc, 0..=MAX_OPTION_DOC);
+        check.option(&setting.name);
         check.kind(&setting.kind);
     }
     check.finish(def.settings)
@@ -289,12 +309,12 @@ pub fn load_client_actions(file: &str, src: &str) -> Result<Vec<ClientAction>, L
     let def: ClientActionsDef = parse(file, src)?;
     let mut check = Check::new(file, "actions", def.actions.len());
     for action in def.actions.iter().take(MAX_CLIENT_OPTIONS) {
-        check.option(&action.name, &action.label);
+        check.option(&action.name);
         if action.keys.len() > MAX_ACTION_KEYS {
             check.error("keys", format!("at most {MAX_ACTION_KEYS} keys"));
         }
         for key in action.keys.iter().take(MAX_ACTION_KEYS) {
-            check.text("keys", key, 1..=MAX_OPTION_LABEL);
+            check.key(key);
         }
     }
     check.finish(def.actions)
@@ -341,59 +361,44 @@ impl<'a> Check<'a> {
     }
 
     /// What a setting and an action share; the next errors are about this entry.
-    fn option(&mut self, name: &str, label: &str) {
+    fn option(&mut self, name: &str) {
         self.entry = format!("`{name}`");
-        if !is_valid_pack_id(name) || name.len() > MAX_OPTION_LABEL {
+        if !is_valid_pack_id(name) || name.len() > MAX_OPTION_NAME {
             self.error(
                 "name",
-                format!("expected 1 to {MAX_OPTION_LABEL} of `[a-z0-9_]`"),
+                format!("expected 1 to {MAX_OPTION_NAME} of `[a-z0-9_]`"),
             );
         }
         if !self.names.insert(name.to_owned()) {
             self.error("name", "is already used".to_owned());
         }
-        self.text("label", label, 1..=MAX_OPTION_LABEL);
     }
 
-    fn text(&mut self, field: &str, text: &str, length: RangeInclusive<usize>) {
-        let count = text.chars().count();
-        if !length.contains(&count) {
+    /// Its length only: the client knows which keys there are.
+    fn key(&mut self, key: &str) {
+        let count = key.chars().count();
+        if !(1..=MAX_OPTION_NAME).contains(&count) {
             self.error(
-                field,
-                format!(
-                    "{count} characters, expected {} to {}",
-                    length.start(),
-                    length.end()
-                ),
+                "keys",
+                format!("{count} characters, expected 1 to {MAX_OPTION_NAME}"),
             );
-        }
-        if text.chars().any(char::is_control) {
-            self.error(field, "a text of one line only".to_owned());
         }
     }
 
     fn kind(&mut self, kind: &SettingKind) {
         match kind {
             SettingKind::Switch { .. } => {}
-            SettingKind::Integer {
-                min,
-                max,
-                step,
-                unit,
-                ..
-            } => {
+            SettingKind::Integer { min, max, step, .. } => {
                 self.range(min, max, &WHOLE);
                 if *step < 1 {
                     self.error("step", "expected 1 or more".to_owned());
                 }
-                self.text("unit", unit, 0..=MAX_OPTION_LABEL);
             }
             SettingKind::Decimal {
                 min,
                 max,
                 default,
                 step,
-                unit,
                 percent,
                 exponential,
             } => {
@@ -401,7 +406,6 @@ impl<'a> Check<'a> {
                 if !(step.is_finite() && *step >= 0.0) {
                     self.error("step", "expected 0 or more".to_owned());
                 }
-                self.text("unit", unit, 0..=MAX_OPTION_LABEL);
                 if *percent && *default == 0.0 {
                     self.error("percent", "needs a default that is not 0".to_owned());
                 }
@@ -419,14 +423,13 @@ impl<'a> Check<'a> {
                     self.error("options", format!("expected 2 to {MAX_OPTION_CHOICES}"));
                 }
                 let mut names = BTreeSet::new();
-                for (name, label) in options.iter().take(MAX_OPTION_CHOICES) {
-                    if !is_valid_pack_id(name) || name.len() > MAX_OPTION_LABEL {
+                for name in options.iter().take(MAX_OPTION_CHOICES) {
+                    if !is_valid_pack_id(name) || name.len() > MAX_OPTION_NAME {
                         self.error("options", format!("`{name}`: expected `[a-z0-9_]+`"));
                     }
                     if !names.insert(name) {
                         self.error("options", format!("`{name}` is already used"));
                     }
-                    self.text("options", label, 1..=MAX_OPTION_LABEL);
                 }
             }
         }

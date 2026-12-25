@@ -2,12 +2,15 @@
 //! `context` extension trait, which would clash with `anyhow::Context`.
 
 use std::collections::BTreeMap;
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
 use game_content::config::DefaultContentDirs;
 use game_content::{
+    LanguageSource, Languages, MAX_LANGUAGE_FILE_BYTES, MAX_LANGUAGE_FILES,
     MAX_SCREEN_TEXTURE_SIDE, PackManifest, Screen, ScreenPack, folder_listing, is_texture_meta,
+    parse_languages,
 };
 use game_voxel::BlockRegistry;
 
@@ -204,6 +207,56 @@ pub fn load_pack_options(content_dir: &Path) -> anyhow::Result<PackOptions> {
         }
     }
     Ok(options)
+}
+
+/// The words of every pack of `content_dir` (`<pack>/assets/lang/`, ADR 0073), and why a file is
+/// left out: a translation never stops the game.
+pub(crate) fn load_languages(content_dir: &Path) -> (Languages, Vec<String>) {
+    let mut errors = Vec::new();
+    let packs = pack_folders(content_dir).unwrap_or_else(|error| {
+        errors.push(format!("{error:#}"));
+        Vec::new()
+    });
+    let mut read = Vec::with_capacity(packs.len());
+    for id in packs {
+        let dir = content_dir.join(&id);
+        let folder = dir.join("assets/lang");
+        let names = read_optional_folder(&folder, list_files).unwrap_or_else(|error| {
+            errors.push(format!("{error:#}"));
+            Vec::new()
+        });
+        let mut files = Vec::with_capacity(names.len());
+        // One past what a pack may have, for `parse_languages` to say so.
+        for name in names.into_iter().take(MAX_LANGUAGE_FILES + 1) {
+            if name.ends_with('/') {
+                files.push((name, String::new()));
+                continue;
+            }
+            match read_language_file(&folder.join(&name)) {
+                Ok(text) => files.push((name, text)),
+                Err(error) => errors.push(format!("{error:#}")),
+            }
+        }
+        read.push((dir.display().to_string(), id, files));
+    }
+    let sources: Vec<LanguageSource<'_, String>> = read
+        .iter()
+        .map(|(dir, pack, files)| LanguageSource { dir, pack, files })
+        .collect();
+    let (languages, refused) = parse_languages(&sources);
+    errors.extend(refused.iter().map(ToString::to_string));
+    (Languages::merge(&languages), errors)
+}
+
+/// A language file, one byte past what one may have at most: `parse_languages` refuses it.
+fn read_language_file(path: &Path) -> anyhow::Result<String> {
+    let reading = || format!("reading {}", path.display());
+    let file = std::fs::File::open(path).with_context(reading)?;
+    let mut bytes = Vec::new();
+    file.take(MAX_LANGUAGE_FILE_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)
+        .with_context(reading)?;
+    String::from_utf8(bytes).with_context(reading)
 }
 
 /// A decoded skin layer (ADR 0043): RGBA8 texels, row by row.
@@ -618,18 +671,18 @@ mod tests {
         assert!(load_pack_options(&root).unwrap().settings.is_empty());
         write(
             "client_settings.ron",
-            r#"(settings: [(name: "on", label: "On", kind: Switch(default: true))])"#,
+            r#"(settings: [(name: "on", kind: Switch(default: true))])"#,
         );
         write(
             "client_actions.ron",
-            r#"(actions: [(name: "map", label: "Map", keys: ["KeyM"])])"#,
+            r#"(actions: [(name: "map", keys: ["KeyM"])])"#,
         );
         let options = load_pack_options(&root).unwrap();
         assert_eq!(options.settings[0].meta.pack, "Big Mod");
         assert_eq!(options.actions[0].name, "my_mod.map");
         write(
             "client_actions.ron",
-            r#"(actions: [(name: "map", label: "Map", keys: ["Nope"])])"#,
+            r#"(actions: [(name: "map", keys: ["Nope"])])"#,
         );
         let error = format!("{:#}", load_pack_options(&root).unwrap_err());
         assert!(
@@ -640,6 +693,31 @@ mod tests {
         let error = format!("{:#}", load_pack_options(&root).unwrap_err());
         assert!(error.contains("client_settings.ron:1:"), "{error}");
         std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// A language file that does not hold is told and left out; the others give their words.
+    #[test]
+    fn a_faulty_language_file_never_takes_the_others_away() {
+        let (shipped, errors) = load_languages(&default_content_dir());
+        assert_eq!(errors, Vec::<String>::new());
+        assert_eq!(shipped.names().next(), Some(("en", "English")));
+
+        let root = std::env::temp_dir().join(format!("pack-languages-{}", std::process::id()));
+        let dir = root.join("my_mod/assets/lang");
+        std::fs::create_dir_all(dir.join("old")).unwrap();
+        let write = |name: &str, text: &[u8]| std::fs::write(dir.join(name), text).unwrap();
+        write("en.ron", br#"(texts: {"my_mod.hello": "Hello"})"#);
+        write("xx.ron", b"(texts: 3)");
+        write("yy.ron", b"\xff\xfe");
+        write("zz.ron", &vec![b' '; MAX_LANGUAGE_FILE_BYTES + 100]);
+        let (languages, errors) = load_languages(&root);
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(languages.say("xx", "my_mod.hello", &[]), "Hello");
+        for file in ["old/", "xx.ron:1:", "yy.ron", "zz.ron: 1048577 bytes"] {
+            let named = errors.iter().filter(|error| error.contains(file)).count();
+            assert_eq!(named, 1, "{file}: {errors:?}");
+        }
+        assert_eq!(errors.len(), 4, "{errors:?}");
     }
 
     /// A pack that gives itself another's id would share its settings and its keys.

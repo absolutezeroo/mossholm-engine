@@ -130,6 +130,10 @@ cargo nextest run -p game_client --features debug_remote --locked
   Back or Cancel carries `EscapePresses`: never a screen of its own reading Escape.
 - What edits a value is a widget of `src/ui/` (switch, slider, cycler, text field), read from its
   `ValueChange<T>`. A hidden panel is despawned, never `Display::None` (Tab would stop in it).
+- What a player reads is a key of `content/mossholm/assets/lang/en.ron`, found through
+  `texts::Texts` (or carried as a `Said`), never English in the code (ADR 0073); a new setting,
+  choice, section or action has its entries there (`src/texts/tests.rs` names the missing ones).
+  Logs, the F3 tools and `client.ron`'s comments stay English, written in place.
 - A setting's row in the options comes from its `section!` metadata: never a row by hand. A
   slider whose changes are sent to the server says `on_release: true`.
 - Test apps adding `menu::plugin` register `ClientPhase` and `ButtonInput<KeyCode>`.
@@ -184,6 +188,7 @@ cargo nextest run -p game_client --features debug_remote --locked
 | `client.ron`, sections, environment; the picture's settings | `src/settings/`, `src/video.rs` | Settings |
 | App states, leaving, notices | `src/app_state.rs`, `src/session.rs` | App states and session |
 | Title, solo, multiplayer, pause, console | `src/ui/`, `src/menu/`, `src/console.rs` | Menus and console |
+| The words shown, the language | `src/texts.rs` | Texts |
 | Mod screens (ADR 0071) | `src/screens.rs`, `src/screens/` | Mod screens |
 | Connection, pre-game, chunks, edits, LAN | `src/net/` | Network |
 | Meshing, materials, culling, falls | `src/terrain/` | Terrain meshing and rendering |

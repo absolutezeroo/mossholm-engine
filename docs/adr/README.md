@@ -75,3 +75,4 @@ Still proposed: ADR 0054, whose MCP server is not built. The amendments `interac
 | 0060 | [A block spreads onto the cells around it, judged on the cell it takes, when something there changes](0060-a-block-spreads-onto-the-cells-around-it-when-one-of-them-changes.md) | Accepted (2026-12-25) |
 | 0070 | [A block edit is applied at the tick its client made it](0070-a-block-edit-is-applied-at-the-tick-its-client-made-it.md) | Accepted (2026-12-23) |
 | 0071 | [Mod screens are free layouts in packs, split from a server-side definition of what they bind](0071-mod-screens-are-free-layouts-in-packs-split-from-a-server-si.md) | Accepted (2026-12-24) |
+| 0073 | [Texts are keys, found in one language file per pack and language](0073-texts-are-keys-found-in-one-language-file-per-pack-and-language.md) | Proposed (2026-12-25) |

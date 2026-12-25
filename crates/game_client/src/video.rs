@@ -38,9 +38,9 @@ choices! {
     /// How the window covers the screen.
     pub enum DisplayMode {
         #[default]
-        Windowed = "windowed", "Windowed";
-        Fullscreen = "fullscreen", "Fullscreen";
-        Exclusive = "exclusive", "Exclusive fullscreen";
+        Windowed = "windowed";
+        Fullscreen = "fullscreen";
+        Exclusive = "exclusive";
     }
 }
 
@@ -48,9 +48,9 @@ choices! {
     /// What limits the frame rate, besides VSync.
     pub enum FrameCap {
         #[default]
-        Off = "off", "No limit";
-        Display = "display", "The screen's rate";
-        Custom = "custom", "Chosen below";
+        Off = "off";
+        Display = "display";
+        Custom = "custom";
     }
 }
 
@@ -58,9 +58,9 @@ choices! {
     /// How the edges of what is drawn are smoothed. Only what every graphics card must be able
     /// to do is offered: one sample a pixel, or four (two and eight are up to the card).
     pub enum AntiAliasing {
-        Off = "off", "Off";
+        Off = "off";
         #[default]
-        Samples4 = "4x", "4x";
+        Samples4 = "4x";
     }
 }
 

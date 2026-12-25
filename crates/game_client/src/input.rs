@@ -132,8 +132,8 @@ impl Keymap {
                     continue;
                 }
                 Some(Err(name)) => warnings.push(format!(
-                    "keys.bindings: `{name}` is not a key; {} ({}) keeps its default",
-                    action.label, action.name
+                    "keys.bindings: `{name}` is not a key; `{}` keeps its default",
+                    action.name
                 )),
                 None => {}
             }

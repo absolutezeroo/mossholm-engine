@@ -24,9 +24,9 @@ choices! {
     /// The graphics API.
     pub enum Renderer {
         #[default]
-        Auto = "auto", "Automatic";
-        Vulkan = "vulkan", "Vulkan";
-        Dx12 = "dx12", "DirectX 12";
+        Auto = "auto";
+        Vulkan = "vulkan";
+        Dx12 = "dx12";
     }
 }
 

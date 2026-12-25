@@ -6,6 +6,8 @@
 //! A number of the Video and Controls pages is a slider; the others are typed, since a slider
 //! over a developer setting's range could not reach every value.
 
+use std::fmt::Display;
+
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
@@ -20,6 +22,7 @@ use crate::settings::{
     Apply, FieldKind, FieldMeta, FieldValue, Page, Save, Scale, SettingKey, SettingsStore,
     ViewDistance,
 };
+use crate::texts::{Said, Texts};
 use crate::ui::button::row_button;
 use crate::ui::cycler::{cycler, show_choice};
 use crate::ui::focus::UiRow;
@@ -100,11 +103,9 @@ impl Grants<'_> {
 
     /// Said under the row when there is less than `value`: the client asked for less, or the
     /// server grants less.
-    fn note(&self, key: SettingKey, value: &FieldValue) -> Option<String> {
+    fn note(&self, key: SettingKey, value: &FieldValue, texts: &Texts) -> Option<String> {
         if let Some(chunks) = self.lowered(key, value) {
-            return Some(format!(
-                "Lowered to {chunks} chunks for now: the game reached the video memory limit"
-            ));
+            return Some(texts.say("mossholm.options.lowered", &[&chunks]));
         }
         let granted = match (key.section, key.field) {
             ("", "view_distance") => self.view.as_ref()?.0,
@@ -113,7 +114,7 @@ impl Grants<'_> {
         }?;
         match value {
             FieldValue::Int(asked) if i64::from(granted) < *asked => {
-                Some(format!("The server grants {granted} chunks"))
+                Some(texts.say("mossholm.options.granted", &[&granted]))
             }
             _ => None,
         }
@@ -139,14 +140,22 @@ pub(super) fn plugin(app: &mut App) {
     .add_observer(on_reset);
 }
 
-/// `far_view` is `Far view`; the values outside any section are `General`.
-pub(super) fn section_title(section: &str) -> String {
-    let words = section.replace('_', " ");
-    let mut chars = words.chars();
-    match chars.next() {
-        None => "General".to_owned(),
-        Some(first) => first.to_uppercase().chain(chars).collect(),
-    }
+/// The key of a section's title; the values outside any section have one too.
+pub(super) fn section_key(section: &str) -> String {
+    let section = if section.is_empty() {
+        "general"
+    } else {
+        section
+    };
+    format!("mossholm.section.{section}")
+}
+
+fn on_or_off(on: bool, texts: &Texts) -> String {
+    texts.get(if on {
+        "mossholm.options.on"
+    } else {
+        "mossholm.options.off"
+    })
 }
 
 /// The value as the row writes it, without its unit.
@@ -160,17 +169,19 @@ fn value_text(value: &FieldValue) -> String {
 }
 
 /// How a row writes its number.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 struct Format {
-    unit: &'static str,
+    /// Written after the number; empty for none.
+    unit: String,
     /// The value that is 100 %, for a setting shown as a percentage.
     whole: Option<f64>,
 }
 
 impl Format {
-    fn of(meta: &FieldMeta, default: Option<&FieldValue>) -> Self {
+    fn of(meta: &FieldMeta, default: Option<&FieldValue>, texts: &Texts) -> Self {
+        let unit = texts.find(&format!("{}.unit", meta.key.text_key()));
         Self {
-            unit: meta.unit,
+            unit: unit.unwrap_or_default(),
             whole: default
                 .filter(|_| meta.percent)
                 .and_then(position)
@@ -179,11 +190,11 @@ impl Format {
     }
 }
 
-fn formatted(value: &FieldValue, format: Format) -> String {
+fn formatted(value: &FieldValue, format: &Format) -> String {
     if let Some((whole, value)) = format.whole.zip(position(value)) {
         return format!("{:.0} %", value / whole * 100.0);
     }
-    let unit = format.unit;
+    let unit = &format.unit;
     let value = value_text(value);
     if unit.is_empty() {
         value
@@ -194,25 +205,40 @@ fn formatted(value: &FieldValue, format: Format) -> String {
 
 /// What was typed, as a value of `kind`. A comma is a decimal point too: the numeric pad of
 /// many keyboards has no other.
-fn read_text(typed: &str, kind: FieldKind) -> Result<FieldValue, String> {
+fn read_text(typed: &str, kind: FieldKind) -> Result<FieldValue, Said> {
     let number = typed.trim();
     match kind {
-        FieldKind::Integer { .. } => number
-            .parse()
-            .map(FieldValue::Int)
-            .map_err(|_| format!("\"{number}\" is not a whole number")),
-        FieldKind::Decimal { .. } => number
+        FieldKind::Integer { min, max } => number
+            .parse::<i64>()
+            .map_err(|_| Said::with("mossholm.options.not_whole", &[&number]))
+            .and_then(|number| in_range(number, min, max))
+            .map(FieldValue::Int),
+        FieldKind::Decimal { min, max } => number
             .replace(',', ".")
-            .parse()
+            .parse::<f32>()
             .ok()
-            .filter(|number: &f32| number.is_finite())
-            .map(FieldValue::Float)
-            .ok_or_else(|| format!("\"{number}\" is not a number")),
+            .filter(|number| number.is_finite())
+            .ok_or_else(|| Said::with("mossholm.options.not_number", &[&number]))
+            .and_then(|number| in_range(number, min, max))
+            .map(FieldValue::Float),
         FieldKind::Switch
         | FieldKind::Text
         | FieldKind::Choice { .. }
         | FieldKind::ScreenSize
+        | FieldKind::Language
         | FieldKind::Ron => Ok(FieldValue::Text(typed.to_owned())),
+    }
+}
+
+/// The setting's own rule refuses it too, in the words of the log.
+fn in_range<T: PartialOrd + Display + Copy>(number: T, min: T, max: T) -> Result<T, Said> {
+    if (min..=max).contains(&number) {
+        Ok(number)
+    } else {
+        Err(Said::with(
+            "mossholm.options.out_of_range",
+            &[&number, &min, &max],
+        ))
     }
 }
 
@@ -259,6 +285,7 @@ fn slider_of(meta: &FieldMeta) -> Option<UiSlider> {
         | FieldKind::Text
         | FieldKind::Choice { .. }
         | FieldKind::ScreenSize
+        | FieldKind::Language
         | FieldKind::Ron => {
             return None;
         }
@@ -276,32 +303,35 @@ fn slider_of(meta: &FieldMeta) -> Option<UiSlider> {
 }
 
 /// The line under the label: the setting's explanation, its range and default.
-fn explanation(meta: &FieldMeta, default: Option<&FieldValue>) -> String {
-    let doc = meta.doc.iter().map(|line| line.trim()).collect::<Vec<_>>();
-    let doc = doc.join(" ");
-    let format = Format::of(meta, default);
+fn explanation(meta: &FieldMeta, default: Option<&FieldValue>, texts: &Texts) -> String {
+    let doc = texts
+        .find(&format!("{}.doc", meta.key.text_key()))
+        .unwrap_or_default();
+    let format = Format::of(meta, default, texts);
+    let from_to = |min: &dyn Display, max: &dyn Display| {
+        Some(texts.say("mossholm.options.range", &[min, max]))
+    };
     let range = match meta.kind {
-        FieldKind::Decimal { min, max } if format.whole.is_some() => Some(format!(
-            "{} to {}",
-            formatted(&FieldValue::Float(min), format),
-            formatted(&FieldValue::Float(max), format)
-        )),
-        FieldKind::Integer { min, max } => Some(format!("{min} to {max}")),
-        FieldKind::Decimal { min, max } => Some(format!("{min} to {max}")),
+        FieldKind::Decimal { min, max } if format.whole.is_some() => from_to(
+            &formatted(&FieldValue::Float(min), &format),
+            &formatted(&FieldValue::Float(max), &format),
+        ),
+        FieldKind::Integer { min, max } => from_to(&min, &max),
+        FieldKind::Decimal { min, max } => from_to(&min, &max),
         FieldKind::Switch
         | FieldKind::Text
         | FieldKind::Choice { .. }
         | FieldKind::ScreenSize
+        | FieldKind::Language
         | FieldKind::Ron => None,
     };
-    let default = default.map(|value| match value {
-        FieldValue::Bool(on) => format!("default {}", if *on { "ON" } else { "OFF" }),
-        FieldValue::Text(name) => match meta.kind {
-            FieldKind::Choice { options } => format!("default {}", label_of(options, name)),
-            FieldKind::ScreenSize => format!("default {}", size_label(name)),
-            _ => format!("default {name}"),
-        },
-        value => format!("default {}", formatted(value, format)),
+    let default = default.map(|value| {
+        let shown = match value {
+            FieldValue::Bool(on) => on_or_off(*on, texts),
+            FieldValue::Text(name) => choice_label(meta, name, texts),
+            value => formatted(value, &format),
+        };
+        texts.say("mossholm.options.default", &[&shown])
     });
     let facts = [range, default].into_iter().flatten().collect::<Vec<_>>();
     if facts.is_empty() {
@@ -310,66 +340,68 @@ fn explanation(meta: &FieldMeta, default: Option<&FieldValue>) -> String {
     format!("{doc} ({})", facts.join(", ")).trim().to_owned()
 }
 
-/// The label of the choice `name`.
-fn label_of(options: &[(&'static str, &'static str)], name: &str) -> String {
-    options
-        .iter()
-        .find(|(option, _)| *option == name)
-        .map_or(name, |(_, label)| label)
-        .to_owned()
-}
-
-/// `1920x1080` is `1920 x 1080`.
-fn size_label(name: &str) -> String {
-    match name.split_once('x') {
-        Some((width, height)) => format!("{width} x {height}"),
-        None => "The screen's own".to_owned(),
+/// What the choice `name` of a setting is called.
+fn choice_label(meta: &FieldMeta, name: &str, texts: &Texts) -> String {
+    match meta.kind {
+        FieldKind::Choice { .. } => texts.get(&format!("{}.choice.{name}", meta.key.text_key())),
+        // `1920x1080` is `1920 x 1080`.
+        FieldKind::ScreenSize => match name.split_once('x') {
+            Some((width, height)) => format!("{width} x {height}"),
+            None => texts.get("mossholm.options.screen_size"),
+        },
+        // As its speakers call it; the code of one no pack has.
+        FieldKind::Language => texts
+            .languages()
+            .find_map(|(code, own_name)| (code == name).then_some(own_name))
+            .unwrap_or(name)
+            .to_owned(),
+        _ => name.to_owned(),
     }
 }
 
-/// The names and labels a cycler goes through, for a kind that has one. A size of another
-/// screen stays offered while it is the setting's.
+/// The names a cycler goes through, for a kind that has one. A size of another screen, or a
+/// language no pack has any more, stays offered while it is the setting's.
 fn choices_of(
     kind: FieldKind,
     value: &FieldValue,
     screens: Option<&Screens>,
-) -> Option<Vec<(String, String)>> {
-    match kind {
-        FieldKind::Choice { options } => Some(
-            options
-                .iter()
-                .map(|(name, label)| ((*name).to_owned(), (*label).to_owned()))
-                .collect(),
-        ),
+    texts: &Texts,
+) -> Option<Vec<String>> {
+    let mut names: Vec<String> = match kind {
+        FieldKind::Choice { options } => options.iter().map(|name| (*name).to_owned()).collect(),
         FieldKind::ScreenSize => {
             let sizes = screens.map(Screens::sizes).unwrap_or_default();
-            let mut names = vec![String::from(ScreenSize(None))];
-            names.extend(sizes.into_iter().map(|size| ScreenSize(Some(size)).into()));
-            if let FieldValue::Text(name) = value
-                && !names.contains(name)
-            {
-                names.push(name.clone());
-            }
-            let label = |name: String| (name.clone(), size_label(&name));
-            Some(names.into_iter().map(label).collect())
+            let sizes = sizes.into_iter().map(Some);
+            [None]
+                .into_iter()
+                .chain(sizes)
+                .map(|size| ScreenSize(size).into())
+                .collect()
         }
-        _ => None,
+        FieldKind::Language => texts.languages().map(|(code, _)| code.to_owned()).collect(),
+        _ => return None,
+    };
+    if let FieldValue::Text(name) = value
+        && !names.contains(name)
+    {
+        names.push(name.clone());
     }
+    Some(names)
 }
 
 /// What the row says beside its label: who forces the setting, or when a change takes effect.
-fn badge(meta: &FieldMeta, forced_by: Option<&str>) -> Option<String> {
+fn badge(meta: &FieldMeta, forced_by: Option<&str>, texts: &Texts) -> Option<String> {
     if let Some(variable) = forced_by {
-        return Some(format!("set by {variable}"));
+        return Some(texts.say("mossholm.options.forced", &[&variable]));
     }
     match meta.apply {
         // On its pack's page the name would be everywhere.
         Apply::Live if !meta.pack.is_empty() && meta.page != Page::Pack => {
-            Some(format!("from {}", meta.pack))
+            Some(texts.say("mossholm.options.from_pack", &[&meta.pack]))
         }
         Apply::Live => None,
-        Apply::NextSession => Some("from the next world joined".to_owned()),
-        Apply::Restart => Some("after a restart".to_owned()),
+        Apply::NextSession => Some(texts.get("mossholm.options.next_session")),
+        Apply::Restart => Some(texts.get("mossholm.options.restart")),
     }
 }
 
@@ -379,6 +411,7 @@ pub(super) fn spawn_row(
     meta: FieldMeta,
     store: &SettingsStore,
     screens: Option<&Screens>,
+    texts: &Texts,
     theme: &UiTheme,
 ) {
     let default_value = store.default_value(meta.key);
@@ -388,7 +421,7 @@ pub(super) fn spawn_row(
     let forced_by = store.forced_by(meta.key);
     let forced = forced_by.is_some();
     let name = meta.key.to_string();
-    let format = Format::of(&meta, default_value.as_ref());
+    let format = Format::of(&meta, default_value.as_ref(), texts);
     let mut row = list.spawn((
         Node {
             flex_shrink: 0.0,
@@ -421,13 +454,17 @@ pub(super) fn spawn_row(
                     ..default()
                 })
                 .with_children(|title| {
-                    title.spawn(text(meta.label(), theme.row_font_size, theme.text));
-                    if let Some(badge) = badge(&meta, forced_by) {
+                    title.spawn(text(
+                        texts.get(&meta.key.text_key()),
+                        theme.row_font_size,
+                        theme.text,
+                    ));
+                    if let Some(badge) = badge(&meta, forced_by, texts) {
                         title.spawn(text(badge, theme.small_font_size, theme.notice_text));
                     }
                 });
             words.spawn(text(
-                explanation(&meta, default_value.as_ref()),
+                explanation(&meta, default_value.as_ref(), texts),
                 theme.small_font_size,
                 theme.faint_text,
             ));
@@ -442,7 +479,7 @@ pub(super) fn spawn_row(
         if let Some((range, at)) = slider_here {
             let shown = row
                 .spawn((
-                    text(formatted(&value, format), theme.row_font_size, theme.text),
+                    text(formatted(&value, &format), theme.row_font_size, theme.text),
                     TextLayout::justify(Justify::Right),
                     // One width for every value: the words beside it do not move in a drag.
                     Node {
@@ -457,10 +494,15 @@ pub(super) fn spawn_row(
             widget = row.spawn(slider(range, at, mark, theme)).id();
         } else if meta.kind == FieldKind::Switch {
             edits = Widget::Switch;
-            widget = row.spawn(switch(name.clone(), theme)).id();
-        } else if let Some(options) = choices_of(meta.kind, &value, screens) {
+            widget = row
+                .spawn(switch(name.clone(), on_or_off(false, texts), theme))
+                .id();
+        } else if let Some(names) = choices_of(meta.kind, &value, screens, texts) {
             edits = Widget::Cycler;
-            let (names, labels) = options.into_iter().unzip();
+            let labels = names
+                .iter()
+                .map(|name| choice_label(&meta, name, texts))
+                .collect();
             choices = names;
             widget = row.spawn(cycler(&name, labels, 0, theme)).id();
         } else {
@@ -470,7 +512,11 @@ pub(super) fn spawn_row(
         }
         reset = row
             .spawn((
-                row_button(format!("reset:{name}"), "Reset", theme),
+                row_button(
+                    format!("reset:{name}"),
+                    texts.get("mossholm.options.reset"),
+                    theme,
+                ),
                 Reset,
                 OfRow(id),
             ))
@@ -512,6 +558,7 @@ fn follow_settings(
     store: Option<Res<'_, SettingsStore>>,
     screen: Res<'_, OptionsScreen>,
     grants: Grants<'_>,
+    texts: Res<'_, Texts>,
     mut rows: Query<'_, '_, &mut SettingRow>,
     mut commands: Commands<'_, '_>,
 ) {
@@ -527,7 +574,7 @@ fn follow_settings(
             continue;
         };
         let wanted = Shown {
-            note: grants.note(row.key, &value),
+            note: grants.note(row.key, &value, &texts),
             value,
             error: row.error.clone(),
         };
@@ -535,14 +582,16 @@ fn follow_settings(
             continue;
         }
         match (row.edits, &wanted.value) {
-            (Widget::Switch, FieldValue::Bool(on)) => show_switch(&mut commands, row.widget, *on),
+            (Widget::Switch, FieldValue::Bool(on)) => {
+                show_switch(&mut commands, row.widget, *on, on_or_off(*on, &texts));
+            }
             (Widget::Slider { value: line }, value) => {
                 if let Some(at) = position(value) {
                     show_slider(&mut commands, row.widget, at);
                 }
                 commands
                     .entity(line)
-                    .insert(Text::new(formatted(value, row.format)));
+                    .insert(Text::new(formatted(value, &row.format)));
             }
             (Widget::Cycler, FieldValue::Text(name)) => {
                 let selected = row.choices.iter().position(|choice| choice == name);
@@ -566,13 +615,14 @@ fn follow_settings(
 }
 
 /// Changes the setting of `row`.
-fn apply(world: &mut World, row: Entity, value: Result<Option<FieldValue>, String>, save: Save) {
+fn apply(world: &mut World, row: Entity, value: Result<Option<FieldValue>, Said>, save: Save) {
     let Some(key) = world.get::<SettingRow>(row).map(|row| row.key) else {
         return;
     };
-    let outcome = value.and_then(|value| change(world, key, value, save));
+    let outcome = value.and_then(|value| change(world, key, value, save).map_err(Said::from));
+    let refused = outcome.err().map(|error| error.word(&Texts::of(world)));
     if let Some(mut row) = world.get_mut::<SettingRow>(row) {
-        row.error = outcome.err();
+        row.error = refused;
         // Even refused or unchanged: what was typed gives way to the setting's value.
         row.shown = None;
     }
@@ -616,11 +666,24 @@ impl SettingRow {
             FieldKind::Switch => typed
                 .parse()
                 .map(FieldValue::Bool)
-                .map_err(|_| format!("\"{typed}\" is neither true nor false")),
+                .map_err(|_| Said::Plain(format!("\"{typed}\" is neither true nor false"))),
             kind => read_text(typed, kind),
         };
         apply(world, row, value.map(Some), Save::Now);
     }
+}
+
+/// The setting whose row holds the widget `entity`.
+pub(super) fn setting_of(world: &World, entity: Entity) -> Option<SettingKey> {
+    let OfRow(row) = world.get::<OfRow>(entity)?;
+    world.get::<SettingRow>(*row).map(|row| row.key)
+}
+
+/// The widget that edits the setting `key`, on the page shown.
+pub(super) fn widget_of(world: &mut World, key: SettingKey) -> Option<Entity> {
+    let mut rows = world.query::<&SettingRow>();
+    let row = rows.iter(world).find(|row| row.key == key)?;
+    Some(row.widget)
 }
 
 /// Shows every row again, without its refusal.
@@ -658,7 +721,7 @@ fn on_slider(
     if let Widget::Slider { value: line } = row.edits {
         commands
             .entity(line)
-            .insert(Text::new(formatted(&value, row.format)));
+            .insert(Text::new(formatted(&value, &row.format)));
     }
     let save = if change.is_final {
         Save::Now

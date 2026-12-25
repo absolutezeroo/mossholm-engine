@@ -65,7 +65,8 @@ pub enum MenuScreen {
 }
 
 pub fn plugin(app: &mut App) {
-    app.add_sub_state::<MenuScreen>()
+    app.init_resource::<crate::texts::Texts>()
+        .add_sub_state::<MenuScreen>()
         .add_plugins((title::plugin, solo::plugin, create::plugin))
         .add_plugins((loading::plugin, saving::plugin, multiplayer::plugin))
         .add_plugins((pause::plugin, notices::plugin, escape::plugin))

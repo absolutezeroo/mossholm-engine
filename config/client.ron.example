@@ -226,6 +226,12 @@
         // At most 16 channels, each an entry of its palette, e.g. {"hair": 2}.
         // colors: {},
     ),
+    // What you read in the game.
+    interface: (
+        // The language of the menus and messages, named as its file in the packs: "en", "pt_br".
+        // A text it does not have is shown in English.
+        // language: "en",
+    ),
     // Your keys.
     keys: (
         // The keys of each action you changed, by its name; the others keep theirs. For

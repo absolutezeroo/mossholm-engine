@@ -5,8 +5,9 @@
 //!
 //! A value is checked when its pack is known; the others are kept as they are, so removing a
 //! pack, or joining without it, loses nothing. The declarations are read once, before the app
-//! is built, and live as long as the game: their texts are leaked into the `&'static str` the
-//! game's own metadata holds, so there is one kind of metadata and one code path.
+//! is built, and live as long as the game: their names are leaked into the `&'static str` the
+//! game's own metadata holds, so there is one kind of metadata and one code path. Their words are
+//! in the pack's language files, like the game's (ADR 0073).
 
 use std::collections::BTreeMap;
 
@@ -88,7 +89,6 @@ impl PackOptions {
             }
             self.actions.push(ActionMeta {
                 name,
-                label: leaked(action.label),
                 defaults: defaults.leak(),
                 pack,
             });
@@ -104,20 +104,14 @@ impl PackOptions {
 impl PackSetting {
     fn new(setting: ClientSetting, section: &'static str, pack: &'static str) -> Self {
         let key = SettingKey::new(section, leaked(setting.name));
-        let mut unit = "";
         let mut step = 0.0;
         let mut percent = false;
         let mut scale = Scale::Linear;
         let kind = match &setting.kind {
             SettingKind::Switch { .. } => FieldKind::Switch,
             SettingKind::Integer {
-                min,
-                max,
-                step: by,
-                unit: of,
-                ..
+                min, max, step: by, ..
             } => {
-                unit = leaked(of.clone());
                 #[expect(
                     clippy::cast_precision_loss,
                     reason = "a step of the slider, far below the range's own 1e9"
@@ -134,12 +128,10 @@ impl PackSetting {
                 min,
                 max,
                 step: by,
-                unit: of,
                 percent: as_percent,
                 exponential,
                 ..
             } => {
-                unit = leaked(of.clone());
                 step = *by;
                 percent = *as_percent;
                 if *exponential {
@@ -154,20 +146,13 @@ impl PackSetting {
             SettingKind::Choice { options, .. } => FieldKind::Choice {
                 options: options
                     .iter()
-                    .map(|(name, label)| (leaked(name.clone()), leaked(label.clone())))
+                    .map(|name| leaked(name.clone()))
                     .collect::<Vec<_>>()
                     .leak(),
             },
         };
-        let doc: &'static [&'static str] = if setting.doc.is_empty() {
-            &[]
-        } else {
-            vec![leaked(setting.doc)].leak()
-        };
         Self {
             meta: FieldMeta {
-                label: leaked(setting.label),
-                unit,
                 step,
                 scale,
                 percent,
@@ -182,7 +167,7 @@ impl PackSetting {
                     OptionLevel::Developer => Level::Developer,
                 },
                 pack,
-                ..FieldMeta::new(key, doc, kind)
+                ..FieldMeta::new(key, &[], kind)
             },
             kind: setting.kind,
         }

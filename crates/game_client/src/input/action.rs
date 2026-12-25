@@ -1,4 +1,4 @@
-//! The game's own actions, their names and what the options say of them ([`ACTIONS`]); with
+//! The game's own actions, their names and their default keys ([`ACTIONS`]); with
 //! the packs' ([`ActionList`]).
 
 use bevy::prelude::{KeyCode, MouseButton, Resource};
@@ -31,15 +31,23 @@ pub const SLOTS: [&str; 9] = [
     "mossholm.slot_9",
 ];
 
-/// One action: its name in `client.ron`, its label, its default keys (physical ones: `KeyW` is
-/// the key labelled Z on an AZERTY keyboard).
+/// One action: its name in `client.ron`, its default keys (physical ones: `KeyW` is the key
+/// labelled Z on an AZERTY keyboard).
 #[derive(Clone, Copy, Debug)]
 pub struct ActionMeta {
     pub name: &'static str,
-    pub label: &'static str,
     pub defaults: &'static [Trigger],
     /// The name of the pack that declares it; empty for the game's own.
     pub pack: &'static str,
+}
+
+impl ActionMeta {
+    /// The key of its label in the language files (ADR 0073): `my_mod.wave` is
+    /// `my_mod.action.wave`.
+    pub fn text_key(&self) -> String {
+        let (pack, name) = self.name.split_once('.').unwrap_or(("", self.name));
+        format!("{pack}.action.{name}")
+    }
 }
 
 /// Every action, the game's then the packs' (`settings::packs`), in the order the options list
@@ -59,14 +67,9 @@ impl Default for ActionList {
     }
 }
 
-const fn action(
-    name: &'static str,
-    label: &'static str,
-    defaults: &'static [Trigger],
-) -> ActionMeta {
+const fn action(name: &'static str, defaults: &'static [Trigger]) -> ActionMeta {
     ActionMeta {
         name,
-        label,
         defaults,
         pack: "",
     }
@@ -74,34 +77,26 @@ const fn action(
 
 /// The game's own actions, in the order the options list them.
 pub const ACTIONS: &[ActionMeta] = &[
-    action(FORWARD, "Walk forward", &[Trigger::Key(KeyCode::KeyW)]),
-    action(BACK, "Walk backward", &[Trigger::Key(KeyCode::KeyS)]),
-    action(LEFT, "Walk left", &[Trigger::Key(KeyCode::KeyA)]),
-    action(RIGHT, "Walk right", &[Trigger::Key(KeyCode::KeyD)]),
-    action(JUMP, "Jump, twice to fly", &[Trigger::Key(KeyCode::Space)]),
-    action(SPRINT, "Sprint", &[Trigger::Key(KeyCode::ShiftLeft)]),
-    action(SNEAK, "Sneak", &[Trigger::Key(KeyCode::ControlLeft)]),
-    action(BREAK, "Break a block", &[Trigger::Mouse(MouseButton::Left)]),
-    action(
-        USE,
-        "Use or place a block",
-        &[Trigger::Mouse(MouseButton::Right)],
-    ),
-    action(NEXT_BLOCK, "Next block", &[Trigger::Key(KeyCode::KeyE)]),
-    action(
-        PREVIOUS_BLOCK,
-        "Previous block",
-        &[Trigger::Key(KeyCode::KeyQ)],
-    ),
-    action(SLOTS[0], "Block 1", &[Trigger::Key(KeyCode::Digit1)]),
-    action(SLOTS[1], "Block 2", &[Trigger::Key(KeyCode::Digit2)]),
-    action(SLOTS[2], "Block 3", &[Trigger::Key(KeyCode::Digit3)]),
-    action(SLOTS[3], "Block 4", &[Trigger::Key(KeyCode::Digit4)]),
-    action(SLOTS[4], "Block 5", &[Trigger::Key(KeyCode::Digit5)]),
-    action(SLOTS[5], "Block 6", &[Trigger::Key(KeyCode::Digit6)]),
-    action(SLOTS[6], "Block 7", &[Trigger::Key(KeyCode::Digit7)]),
-    action(SLOTS[7], "Block 8", &[Trigger::Key(KeyCode::Digit8)]),
-    action(SLOTS[8], "Block 9", &[Trigger::Key(KeyCode::Digit9)]),
-    action(VIEW, "First or third person", &[Trigger::Key(KeyCode::F5)]),
-    action(CONSOLE, "Command console", &[Trigger::Key(KeyCode::KeyT)]),
+    action(FORWARD, &[Trigger::Key(KeyCode::KeyW)]),
+    action(BACK, &[Trigger::Key(KeyCode::KeyS)]),
+    action(LEFT, &[Trigger::Key(KeyCode::KeyA)]),
+    action(RIGHT, &[Trigger::Key(KeyCode::KeyD)]),
+    action(JUMP, &[Trigger::Key(KeyCode::Space)]),
+    action(SPRINT, &[Trigger::Key(KeyCode::ShiftLeft)]),
+    action(SNEAK, &[Trigger::Key(KeyCode::ControlLeft)]),
+    action(BREAK, &[Trigger::Mouse(MouseButton::Left)]),
+    action(USE, &[Trigger::Mouse(MouseButton::Right)]),
+    action(NEXT_BLOCK, &[Trigger::Key(KeyCode::KeyE)]),
+    action(PREVIOUS_BLOCK, &[Trigger::Key(KeyCode::KeyQ)]),
+    action(SLOTS[0], &[Trigger::Key(KeyCode::Digit1)]),
+    action(SLOTS[1], &[Trigger::Key(KeyCode::Digit2)]),
+    action(SLOTS[2], &[Trigger::Key(KeyCode::Digit3)]),
+    action(SLOTS[3], &[Trigger::Key(KeyCode::Digit4)]),
+    action(SLOTS[4], &[Trigger::Key(KeyCode::Digit5)]),
+    action(SLOTS[5], &[Trigger::Key(KeyCode::Digit6)]),
+    action(SLOTS[6], &[Trigger::Key(KeyCode::Digit7)]),
+    action(SLOTS[7], &[Trigger::Key(KeyCode::Digit8)]),
+    action(SLOTS[8], &[Trigger::Key(KeyCode::Digit9)]),
+    action(VIEW, &[Trigger::Key(KeyCode::F5)]),
+    action(CONSOLE, &[Trigger::Key(KeyCode::KeyT)]),
 ];

@@ -3,7 +3,8 @@
 //! world generator's settings (`worldgen.ron`, [`WorldgenSettings`]) and the player characters
 //! (`characters/<name>.ron`, the blocky format of ADR 0043, [`SkinsDef`]),
 //! the settings and keys a pack adds to the player's options (`client_settings.ron`,
-//! `client_actions.ron`, [`load_client_settings`]),
+//! `client_actions.ron`, [`load_client_settings`]), the words of its language files
+//! (`assets/lang/<code>.ron`, [`parse_languages`]),
 //! and the client-side block appearances
 //! (`assets/blocks/<name>.ron`, [`load_engine_appearances`], ADR 0022).
 //! Plan and format rationale: report "Modular content and voxel mods"; rules: `AGENTS.md`.
@@ -29,6 +30,7 @@ pub mod config;
 mod content_hash;
 mod describe;
 mod families;
+mod lang;
 mod listing;
 mod missing;
 mod pack;
@@ -71,14 +73,20 @@ pub use blocks::{
 };
 pub use client_options::{
     ClientAction, ClientActionsDef, ClientSetting, ClientSettingsDef, MAX_ACTION_KEYS,
-    MAX_CLIENT_OPTIONS, MAX_OPTION_CHOICES, MAX_OPTION_DOC, MAX_OPTION_LABEL, MAX_OPTION_TEXT,
-    OptionLevel, OptionPage, SettingKind, SettingValue, load_client_actions, load_client_settings,
+    MAX_CLIENT_OPTIONS, MAX_OPTION_CHOICES, MAX_OPTION_NAME, MAX_OPTION_TEXT, OptionLevel,
+    OptionPage, SettingKind, SettingValue, load_client_actions, load_client_settings,
 };
 pub use content_hash::{CONTENT_HASH_VERSION, ContentHash, content_hash, encode_preimage};
 pub use describe::{FACE_NAMES, StateDescription, describe_state, flag_names, support_name};
 pub use families::{
     FamilyError, FamilyFile, GENERATED_MARKER, GeneratedFile, Material, Override, Shape, expand,
     parse_family,
+};
+pub use lang::{
+    ENGINE_ENGLISH, FALLBACK_LANGUAGE, LanguageSource, Languages, MAX_LANGUAGE_FILE_BYTES,
+    MAX_LANGUAGE_FILES, MAX_LANGUAGE_TEXTS, MAX_TEXT_CHARS, MAX_TEXT_KEY_BYTES, PackLanguage,
+    PluralRule, built_in as built_in_english, is_language_code, is_text_key, language_notes,
+    parse_languages,
 };
 pub use listing::{folder_listing, pack_folders};
 pub use missing::{BadToken, ConsentToken, Detection, MissingBlock, MissingContent, TOKEN_LEN};
@@ -364,6 +372,9 @@ pub enum ContentError {
     /// A setting or an action a pack adds to the options (`at`: the file, the entry, the field).
     #[error("{at}: {message}")]
     ClientOption { at: String, message: String },
+    /// A language file that cannot be (ADR 0073), left out alone; `at` as shown to the user.
+    #[error("{at}: {message}")]
+    Language { at: String, message: String },
     /// An appearance file names a texture the pack does not have (owner's audit V3, O01-a):
     /// `at` is `file:line: field`, `block` the block the file draws, `expected` the resource
     /// that would provide it (`content/ns/assets/textures/blocks/base.png`).

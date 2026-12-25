@@ -54,7 +54,8 @@ pub struct ScreenAction {
 pub(crate) struct ScreenView;
 
 pub fn plugin(app: &mut App) {
-    app.add_message::<ScreenAction>()
+    app.init_resource::<crate::texts::Texts>()
+        .add_message::<ScreenAction>()
         .add_observer(view::click)
         .add_observer(view::close)
         .add_systems(

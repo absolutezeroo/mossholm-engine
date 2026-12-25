@@ -20,8 +20,8 @@ mod rows;
 pub(crate) use rows::SettingRow;
 
 use bevy::input::InputSystems;
-use bevy::input_focus::InputFocusSystems;
 use bevy::input_focus::tab_navigation::TabGroup;
+use bevy::input_focus::{FocusCause, InputFocus, InputFocusSystems};
 use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::{Activate, ScrollArea, ValueChange};
@@ -36,6 +36,7 @@ use crate::schedule::ClientSet;
 use crate::settings::{
     FieldValue, Level, Page, Save, SettingError, SettingKey, SettingsStore, change_setting,
 };
+use crate::texts::Texts;
 use crate::ui::button::button;
 use crate::ui::cycler::cycler;
 use crate::ui::focus::{RowNavigation, UiRow};
@@ -45,13 +46,21 @@ use crate::ui::text_field::take_edits;
 use crate::ui::theme::UiTheme;
 use crate::video::screens::Screens;
 
-/// The game's own pages, in the tab strip's order: button name, label. The packs' come before
-/// the last one.
+/// The game's own pages, in the tab strip's order: button name, key of the label. The packs' come
+/// before the last one.
 const PAGES: [(Page, &str, &str); 4] = [
-    (Page::Video, "tab:video", "Video"),
-    (Page::Controls, "tab:controls", "Controls"),
-    (Page::Keys, "tab:keys", "Keys"),
-    (Page::Advanced, "tab:advanced", "Advanced"),
+    (Page::Video, "tab:video", "mossholm.options.page.video"),
+    (
+        Page::Controls,
+        "tab:controls",
+        "mossholm.options.page.controls",
+    ),
+    (Page::Keys, "tab:keys", "mossholm.options.page.keys"),
+    (
+        Page::Advanced,
+        "tab:advanced",
+        "mossholm.options.page.advanced",
+    ),
 ];
 
 /// A page as the strip shows it.
@@ -65,12 +74,12 @@ struct OptionsTab {
 }
 
 /// The game's pages and those of the packs that declare settings.
-fn tabs(store: Option<&SettingsStore>) -> Vec<OptionsTab> {
+fn tabs(store: Option<&SettingsStore>, texts: &Texts) -> Vec<OptionsTab> {
     let own = |(page, name, label): (Page, &str, &str)| OptionsTab {
         page,
         section: "",
         name: name.to_owned(),
-        label: label.to_owned(),
+        label: texts.get(label),
     };
     let mut tabs = PAGES.map(own).to_vec();
     let advanced = tabs.pop();
@@ -89,11 +98,11 @@ fn tabs(store: Option<&SettingsStore>) -> Vec<OptionsTab> {
     tabs
 }
 
-/// What Advanced shows: the settings up to a level.
+/// What Advanced shows: the settings up to a level, by the key of its label.
 const LEVELS: [(Level, &str); 3] = [
-    (Level::Player, "Main settings"),
-    (Level::Advanced, "With advanced"),
-    (Level::Developer, "Everything"),
+    (Level::Player, "mossholm.options.level.player"),
+    (Level::Advanced, "mossholm.options.level.advanced"),
+    (Level::Developer, "mossholm.options.level.developer"),
 ];
 
 /// The options screen is shown, from the title or from the pause.
@@ -111,7 +120,7 @@ impl ComputedStates for OptionsOpen {
 /// The screen's own state. The page and level stay for the next opening.
 #[derive(Resource, Debug)]
 struct OptionsScreen {
-    /// Made when the screen opens; the packs do not change while the game runs.
+    /// Made with the nodes; the packs do not change while the game runs.
     tabs: Vec<OptionsTab>,
     /// Places in `tabs` and [`LEVELS`].
     page: usize,
@@ -125,7 +134,7 @@ struct OptionsScreen {
 impl Default for OptionsScreen {
     fn default() -> Self {
         Self {
-            tabs: tabs(None),
+            tabs: tabs(None, &Texts::default()),
             page: 0,
             // Everything: the owner's choice is an Advanced page that hides nothing.
             level: LEVELS.len() - 1,
@@ -182,7 +191,7 @@ enum OptionsAction {
 pub fn plugin(app: &mut App) {
     app.init_resource::<OptionsScreen>()
         .add_computed_state::<OptionsOpen>()
-        .add_systems(OnEnter(OptionsOpen), (open_options, fill_panel).chain())
+        .add_systems(OnEnter(OptionsOpen), (start, spawn_screen, fill_panel).chain())
         // Not `DespawnOnExit`: what is still typed is read first.
         .add_systems(OnExit(OptionsOpen), close_options)
         .add_systems(
@@ -202,21 +211,28 @@ pub fn plugin(app: &mut App) {
                 .run_if(in_state(OptionsOpen))
                 .in_set(ClientSet::Ui),
         )
+        // Always run, so that a change made before the screen opened is not news once it does.
+        .add_systems(Update, follow_texts.in_set(ClientSet::Ui))
         .add_observer(on_activate)
         .add_observer(choose_page)
         .add_observer(choose_level)
         .add_plugins((rows::plugin, keys::plugin));
 }
 
-fn open_options(
+/// Nothing to undo yet.
+fn start(mut screen: ResMut<'_, OptionsScreen>) {
+    screen.before.clear();
+    screen.held = None;
+}
+
+fn spawn_screen(
     mut commands: Commands<'_, '_>,
     theme: Res<'_, UiTheme>,
     store: Option<Res<'_, SettingsStore>>,
+    texts: Res<'_, Texts>,
     mut screen: ResMut<'_, OptionsScreen>,
 ) {
-    screen.tabs = tabs(store.as_deref());
-    screen.before.clear();
-    screen.held = None;
+    screen.tabs = tabs(store.as_deref(), &texts);
     let theme = theme.clone();
     let page = screen.page;
     let strip = screen.tabs.clone();
@@ -238,7 +254,11 @@ fn open_options(
             OptionsRoot,
         ))
         .with_children(|root| {
-            root.spawn(text("Options", theme.title_font_size * 0.6, theme.text));
+            root.spawn(text(
+                texts.get("mossholm.options.title"),
+                theme.title_font_size * 0.6,
+                theme.text,
+            ));
             let strip: Vec<(&str, &str)> = strip
                 .iter()
                 .map(|tab| (tab.name.as_str(), tab.label.as_str()))
@@ -272,9 +292,12 @@ fn open_options(
                 UiRow,
             ))
             .with_children(|footer| {
-                footer.spawn((button("done", "Done", &theme), OptionsAction::Done));
                 footer.spawn((
-                    button("undo-changes", "Undo changes", &theme),
+                    button("done", texts.get("mossholm.options.done"), &theme),
+                    OptionsAction::Done,
+                ));
+                footer.spawn((
+                    button("undo-changes", texts.get("mossholm.options.undo"), &theme),
                     OptionsAction::Undo,
                     InteractionDisabled,
                 ));
@@ -285,7 +308,7 @@ fn open_options(
 /// Fills the empty panel with the chosen page.
 fn fill_panel(
     mut commands: Commands<'_, '_>,
-    theme: Res<'_, UiTheme>,
+    (theme, texts): (Res<'_, UiTheme>, Res<'_, Texts>),
     screen: Res<'_, OptionsScreen>,
     panel: Single<'_, '_, Entity, With<Panel>>,
     store: Option<Res<'_, SettingsStore>>,
@@ -307,11 +330,15 @@ fn fill_panel(
                     UiRow,
                 ))
                 .with_children(|row| {
-                    row.spawn(text("Show", theme.row_font_size, theme.text));
+                    row.spawn(text(
+                        texts.get("mossholm.options.show"),
+                        theme.row_font_size,
+                        theme.text,
+                    ));
                     row.spawn((
                         cycler(
                             "level",
-                            LEVELS.map(|(_, label)| label.to_owned()).to_vec(),
+                            LEVELS.map(|(_, label)| texts.get(label)).to_vec(),
                             screen.level,
                             &theme,
                         ),
@@ -322,9 +349,9 @@ fn fill_panel(
         list = spawn_scroll(panel, RowList, &theme);
     });
     if screen.page() == Page::Keys {
-        commands
-            .entity(list)
-            .with_children(|list| keys::spawn_page(list, &actions, &keymap, &labels, &theme));
+        commands.entity(list).with_children(|list| {
+            keys::spawn_page(list, &actions, &keymap, &labels, &texts, &theme)
+        });
         return;
     }
     if let Some(store) = store {
@@ -334,6 +361,7 @@ fn fill_panel(
             &screen,
             &store,
             screens.as_deref(),
+            &texts,
             &theme,
         );
     }
@@ -347,6 +375,7 @@ fn refill_rows(
     list: Single<'_, '_, Entity, (With<RowList>, With<ScrollArea>)>,
     store: Option<Res<'_, SettingsStore>>,
     screens: Option<Res<'_, Screens>>,
+    texts: Res<'_, Texts>,
 ) {
     commands
         .entity(*list)
@@ -359,6 +388,7 @@ fn refill_rows(
             &screen,
             &store,
             screens.as_deref(),
+            &texts,
             &theme,
         );
     }
@@ -372,6 +402,7 @@ fn spawn_rows(
     screen: &OptionsScreen,
     store: &SettingsStore,
     screens: Option<&Screens>,
+    texts: &Texts,
     theme: &UiTheme,
 ) {
     let page = screen.page();
@@ -391,13 +422,13 @@ fn spawn_rows(
             if advanced && section != Some(meta.key.section) {
                 section = Some(meta.key.section);
                 let title = if meta.pack.is_empty() {
-                    rows::section_title(meta.key.section)
+                    texts.get(&rows::section_key(meta.key.section))
                 } else {
                     meta.pack.to_owned()
                 };
                 list.spawn(text(title, theme.button_font_size, theme.text));
             }
-            rows::spawn_row(list, meta, store, screens, theme);
+            rows::spawn_row(list, meta, store, screens, texts, theme);
         }
     });
 }
@@ -455,6 +486,42 @@ fn finish_edits(world: &mut World) {
 fn close_options(world: &mut World) {
     keys::stop_asking(world);
     finish_edits(world);
+    despawn_screen(world);
+}
+
+/// Another language, or its files read again: the screen is made again in the new words.
+fn follow_texts(
+    texts: Res<'_, Texts>,
+    open: Option<Res<'_, State<OptionsOpen>>>,
+    mut commands: Commands<'_, '_>,
+) {
+    if texts.is_changed() && open.is_some() {
+        commands.queue(reword);
+    }
+}
+
+/// The page, its scroll and the focused setting stay, and what "Undo changes" puts back.
+fn reword(world: &mut World) {
+    let focused = world
+        .get_resource::<InputFocus>()
+        .and_then(InputFocus::get)
+        .and_then(|focused| rows::setting_of(world, focused));
+    let mut scrolls = world.query_filtered::<&ScrollPosition, With<RowList>>();
+    let scroll = scrolls.single(world).ok().cloned();
+    close_options(world);
+    run(world, spawn_screen);
+    run(world, fill_panel);
+    let mut lists = world.query_filtered::<&mut ScrollPosition, With<RowList>>();
+    if let (Some(scroll), Ok(mut list)) = (scroll, lists.single_mut(world)) {
+        *list = scroll;
+    }
+    let widget = focused.and_then(|setting| rows::widget_of(world, setting));
+    if let (Some(widget), Some(mut focus)) = (widget, world.get_resource_mut::<InputFocus>()) {
+        focus.set(widget, FocusCause::Navigated);
+    }
+}
+
+fn despawn_screen(world: &mut World) {
     let mut roots = world.query_filtered::<Entity, With<OptionsRoot>>();
     let roots: Vec<Entity> = roots.iter(world).collect();
     for root in roots {
@@ -566,14 +633,15 @@ fn line_node(said: &str) -> Node {
 /// Says why changes are not saved, if they are not.
 fn follow_saves(
     store: Option<Res<'_, SettingsStore>>,
+    texts: Res<'_, Texts>,
     mut notices: Query<'_, '_, (Entity, &mut SaveNotice)>,
     mut commands: Commands<'_, '_>,
 ) {
     let said = match store {
-        None => "The settings have no file: they cannot be changed here.".to_owned(),
+        None => texts.get("mossholm.options.no_file"),
         Some(store) => match (store.read_only(), &store.status().error) {
-            (Some(reason), _) => format!("Changes last until the game closes: {reason}"),
-            (None, Some(error)) => format!("The last change is not saved: {error}"),
+            (Some(reason), _) => texts.say("mossholm.options.not_kept", &[&reason]),
+            (None, Some(error)) => texts.say("mossholm.options.not_saved", &[&error]),
             (None, None) => String::new(),
         },
     };

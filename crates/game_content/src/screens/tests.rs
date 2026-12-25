@@ -56,7 +56,7 @@ const LOOK: &str = r#"(
         image: "back",
         layout: (width: Px(176), height: Percent(50), direction: Column, gap: 2),
         children: [
-            (kind: Text(text: "A title")),
+            (kind: Text(text: "ns.screen.title")),
             (kind: Text(value: "label")),
             (kind: Image(texture: "ns:back", fill: (value: "progress", toward: Right)),
                 layout: (width: Px(24), height: Px(16))),
@@ -99,6 +99,7 @@ fn a_definition_and_its_look_load() {
     assert_eq!(screen.definition.actions, ["start"]);
     assert_eq!(screen.definition.slots[0].count, 4);
     assert!(screen.look.is_some());
+    assert_eq!(screen.text_keys(), ["ns.screen.title"]);
 }
 
 #[test]
@@ -156,7 +157,12 @@ fn unknown_and_wrong_references_are_refused() {
         ("columns: 2", "columns: 0", "columns"),
         (r#""ns:back""#, r#""ns:gone""#, "unknown texture `ns:gone`"),
         (r#""ns:back""#, r#""other:back""#, "does not depend on"),
-        ("Text(text: \"A title\")", "Text()", "exactly one of"),
+        (
+            "Text(text: \"ns.screen.title\")",
+            "Text()",
+            "exactly one of",
+        ),
+        ("ns.screen.title", "A title", "a key of the language files"),
         ("Percent(50)", "Percent(101)", "0 to 100"),
         (
             r#"(name: "more", kind: Panel"#,
@@ -253,13 +259,13 @@ fn drawing_a_look_needs_sizes_and_textures() {
             "at least 1",
         ),
         (
-            r#"Text(text: "A title")"#,
-            r#"Text(text: "A title", size: 65)"#,
+            r#"Text(text: "ns.screen.title")"#,
+            r#"Text(text: "ns.screen.title", size: 65)"#,
             "size: expected",
         ),
         (
-            r#"Text(text: "A title")"#,
-            r#"Text(text: "A title", color: "red")"#,
+            r#"Text(text: "ns.screen.title")"#,
+            r#"Text(text: "ns.screen.title", color: "red")"#,
             "color `red`",
         ),
     ] {

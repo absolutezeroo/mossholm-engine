@@ -28,6 +28,7 @@ use crate::shading::fog::FogSettings;
 use crate::terrain::fall::FallSettings;
 use crate::terrain::far::FarViewSettings;
 use crate::terrain::meshing::{MAX_VIEW_BONUS, MeshingSettings};
+use crate::texts::{InterfaceSettings, LanguageCode};
 use crate::video::placement::{WindowPlace, WindowSettings};
 use crate::video::renderer::Renderer;
 use crate::video::screens::ScreenSize;
@@ -43,22 +44,17 @@ section! {
         },
         /// Font size of the graph labels, in logical pixels.
         graph_font_size: f32 = 4.0..=64.0 => {
-            unit: "px",
             apply: Apply::Restart,
         },
         /// Font size of the F3 text overlay, in logical pixels (read at start-up).
         overlay_font_size: f32 = 4.0..=64.0 => {
-            unit: "px",
             apply: Apply::Restart,
         },
         /// Chunks drawn around the player's chunk by F3+G (1 = the 26 neighbours).
-        chunk_border_radius: i32 = 0..=8 => {
-            unit: "chunks",
-        },
+        chunk_border_radius: i32 = 0..=8,
         /// GPU and CPU time per render pass as diagnostics (read at start-up). Default: on
         /// in builds with the debug_remote feature, off otherwise.
         gpu_timings: bool = Any => {
-            label: "GPU timings",
             apply: Apply::Restart,
         },
         /// Frames over which the chunks in view are counted (a slice of them per frame).
@@ -76,12 +72,10 @@ section! {
     "free_camera": FreeCameraLayer => FreeCameraSettings {
         /// Speed in blocks per second, before the scroll scale.
         walk_speed: f32 = 0.1..=1000.0 => {
-            unit: "blocks/s",
             scale: Scale::Exponential,
         },
         /// Speed with Left Shift held, in blocks per second, before the scroll scale.
         run_speed: f32 = 0.1..=5000.0 => {
-            unit: "blocks/s",
             scale: Scale::Exponential,
         },
         /// Lowest scroll speed scale (a multiplier of both speeds).
@@ -105,9 +99,7 @@ section! {
     /// Chunk meshes: how fast finished meshes are put in the scene, and in which order.
     "meshing": MeshingLayer => MeshingSettings {
         /// Main-thread milliseconds a frame may spend putting finished meshes in the scene.
-        upload_budget_ms: f32 = 0.0..=100.0 => {
-            unit: "ms",
-        },
+        upload_budget_ms: f32 = 0.0..=100.0,
         /// Uploads done every frame whatever the time.
         min_uploads_per_frame: usize = 1..=1024 => {
             scale: Scale::Exponential,
@@ -120,14 +112,10 @@ section! {
         /// chunk straight ahead ranks as if half as far.
         view_bonus: f32 = 0.0..=MAX_VIEW_BONUS,
         /// Degrees the camera turns before the chunks waiting for a mesh are ranked again.
-        rerank_degrees: f32 = 0.0..=180.0 => {
-            unit: "degrees",
-        },
+        rerank_degrees: f32 = 0.0..=180.0,
         /// Main-thread milliseconds a frame may spend applying the chunks and changes
         /// received from the server; the rest waits for the next frames.
-        arrival_budget_ms: f32 = 0.0..=100.0 => {
-            unit: "ms",
-        },
+        arrival_budget_ms: f32 = 0.0..=100.0,
         /// Received messages applied every frame whatever the time.
         min_arrivals_per_frame: usize = 1..=4096 => {
             scale: Scale::Exponential,
@@ -138,12 +126,10 @@ section! {
         },
         /// First size of the GPU buffers chunk meshes share, in MiB (read at start-up).
         mesh_slab_min_mib: u32 = 1..=256 => {
-            unit: "MiB",
             apply: Apply::Restart,
         },
         /// Largest such buffer, in MiB; a full one is never copied (read at start-up).
         mesh_slab_max_mib: u32 = 8..=512 => {
-            unit: "MiB",
             apply: Apply::Restart,
         },
         /// Factor such a buffer grows by, copying it whole (read at start-up).
@@ -152,9 +138,7 @@ section! {
         },
         /// Shortest time between two walks of cave culling when only chunks changed, in ms
         /// (the camera entering another chunk walks at once).
-        sight_rewalk_ms: u32 = 0..=5_000 => {
-            unit: "ms",
-        },
+        sight_rewalk_ms: u32 = 0..=5_000,
         /// Light events the light thread may have waiting before world messages wait too
         /// (chunks stay unacknowledged, so the server slows down; nothing is dropped).
         max_light_backlog: u32 = 1..=1_000_000 => {
@@ -163,13 +147,11 @@ section! {
         /// Memory the messages waiting to be applied may take, in MiB; a server that sends
         /// more is left (an honest one never comes near).
         max_inbox_mib: u32 = 128..=4_096 => {
-            unit: "MiB",
             scale: Scale::Exponential,
         },
         /// Memory the chunks a server sent may take with their light, in MiB; a server that
         /// goes past it is left (an honest one never comes near).
         max_world_mib: u32 = 1_024..=65_536 => {
-            unit: "MiB",
             scale: Scale::Exponential,
         },
     }
@@ -180,7 +162,6 @@ section! {
     "orbit_camera": OrbitCameraLayer => OrbitCameraSettings {
         /// Radians the camera turns per mouse count.
         mouse_sensitivity: f32 = 0.0001..=0.1 => {
-            label: "Mouse sensitivity",
             scale: Scale::Exponential,
             page: Page::Controls,
             level: Level::Player,
@@ -188,48 +169,36 @@ section! {
         },
         /// Moving the mouse right looks left.
         invert_x: bool = Any => {
-            label: "Invert left and right",
             page: Page::Controls,
             level: Level::Player,
         },
         /// Moving the mouse up looks down.
         invert_y: bool = Any => {
-            label: "Invert up and down",
             page: Page::Controls,
             level: Level::Player,
         },
         /// Nearest scroll zoom, in blocks behind the player's eyes.
         zoom_min: f32 = 0.5..=10.0 => {
-            unit: "blocks",
             level: Level::Advanced,
         },
         /// Farthest scroll zoom, in blocks behind the player's eyes.
         zoom_max: f32 = 10.0..=100.0 => {
-            unit: "blocks",
             level: Level::Advanced,
         },
         /// Blocks of zoom per scroll line.
         zoom_per_line: f32 = 0.1..=10.0 => {
-            unit: "blocks",
             level: Level::Advanced,
         },
         /// How fast the camera eases to the zoom and back out after a wall, per second.
         distance_lambda: f32 = 0.1..=100.0,
         /// Blocks kept between the camera and the first solid block behind it.
-        collision_margin: f32 = 0.0..=1.0 => {
-            unit: "blocks",
-        },
+        collision_margin: f32 = 0.0..=1.0,
         /// Half size of the square of extra collision rays around the camera, in blocks.
-        collision_spread: f32 = 0.0..=1.0 => {
-            unit: "blocks",
-        },
+        collision_spread: f32 = 0.0..=1.0,
         /// Below this camera distance, in blocks, the player's model is hidden.
-        hide_target_distance: f32 = 0.0..=5.0 => {
-            unit: "blocks",
-        },
+        hide_target_distance: f32 = 0.0..=5.0,
         /// Whether a session starts in first person (F5 switches to third person and back).
         first_person: bool = Any => {
-            label: "Start in first person",
             page: Page::Controls,
             level: Level::Player,
             apply: Apply::NextSession,
@@ -237,23 +206,19 @@ section! {
         /// How fast the eye catches up after a step up or down a partial block, in blocks per
         /// second; 0 shows the step as it is.
         step_smoothing_rate: f32 = 0.0..=20.0 => {
-            unit: "blocks/s",
             level: Level::Advanced,
         },
         /// The most the eye lags behind a step, in blocks.
         step_smoothing_max: f32 = 0.0..=1.0 => {
-            unit: "blocks",
             level: Level::Advanced,
         },
         /// How fast the player drawn joins its real position when the server corrects it, per
         /// second; 0 shows the correction as it is.
         correction_smoothing_rate: f32 = 0.0..=60.0 => {
-            unit: "/s",
             level: Level::Advanced,
         },
         /// The longest correction eased in, in blocks; a longer one is shown as it is.
         correction_smoothing_max: f32 = 0.0..=8.0 => {
-            unit: "blocks",
             level: Level::Advanced,
         },
     }
@@ -266,13 +231,11 @@ section! {
         /// How far in the past they are drawn, in ms: longer hides more lost or late updates;
         /// 0 draws each state as it arrives, in jumps.
         delay_ms: u64 = 0..=500 => {
-            unit: "ms",
             level: Level::Advanced,
         },
         /// A move longer than this, in blocks, that the player's speed does not explain is a
         /// teleport: shown at once.
         jump_blocks: f32 = 0.0..=8.0 => {
-            unit: "blocks",
             level: Level::Advanced,
         },
     }
@@ -282,31 +245,21 @@ section! {
     /// Character animation, picked from each character's simulated motion.
     "animation": AnimationLayer => AnimationSettings {
         /// Below this horizontal speed (blocks/s) a character on the ground idles.
-        idle_max_speed: f32 = 0.0..=5.0 => {
-            unit: "blocks/s",
-        },
+        idle_max_speed: f32 = 0.0..=5.0,
         /// Downward speed (blocks/s) past which a character that left the ground falls.
-        fall_min_speed: f32 = 0.0..=50.0 => {
-            unit: "blocks/s",
-        },
+        fall_min_speed: f32 = 0.0..=50.0,
         /// Slowest walk and run playback, as a multiplier of the clip's speed.
         playback_min: f32 = 0.1..=1.0,
         /// Fastest walk and run playback, as a multiplier of the clip's speed.
         playback_max: f32 = 1.0..=4.0,
         /// Speed (blocks/s) above which the model turns towards its movement.
-        face_min_speed: f32 = 0.0..=5.0 => {
-            unit: "blocks/s",
-        },
+        face_min_speed: f32 = 0.0..=5.0,
         /// How fast the model turns towards its movement, per second.
         turn_rate: f32 = 0.1..=100.0,
         /// Crossfade into a walk, run, idle or fall clip, in ms.
-        fade_ms: u64 = 0..=2000 => {
-            unit: "ms",
-        },
+        fade_ms: u64 = 0..=2000,
         /// Crossfade into the jump start and landing clips, in ms.
-        jump_fade_ms: u64 = 0..=2000 => {
-            unit: "ms",
-        },
+        jump_fade_ms: u64 = 0..=2000,
     }
 }
 
@@ -330,13 +283,24 @@ section! {
 }
 
 section! {
+    /// What you read in the game.
+    "interface": InterfaceLayer => InterfaceSettings {
+        /// The language of the menus and messages, named as its file in the packs: "en", "pt_br".
+        /// A text it does not have is shown in English.
+        language: LanguageCode = Any => {
+            page: Page::Video,
+            level: Level::Player,
+        },
+    }
+}
+
+section! {
     /// Your keys.
     "keys": KeysLayer => KeyBindings {
         /// The keys of each action you changed, by its name; the others keep theirs. For
         /// example { "mossholm.jump": ["Space", "MouseBack"], "mossholm.sneak": [] }: [] is no
         /// key. A key is named by its place on a US keyboard (KeyW is Z on an AZERTY one).
         bindings: BTreeMap<String, KeyNames> = Any => {
-            label: "Changed keys",
             level: Level::Advanced,
         },
     }
@@ -347,8 +311,6 @@ section! {
     "video": VideoLayer => VideoSettings {
         /// How wide you see, measured from top to bottom.
         fov_degrees: f32 = 30.0..=110.0 => {
-            label: "Field of view",
-            unit: "degrees",
             step: 1.0,
             page: Page::Video,
             level: Level::Player,
@@ -356,7 +318,6 @@ section! {
         /// "windowed", "fullscreen" (a borderless window over the screen) or "exclusive" (the
         /// game alone on the screen).
         display_mode: DisplayMode = Any => {
-            label: "Display mode",
             page: Page::Video,
             level: Level::Player,
             confirm: true,
@@ -364,27 +325,22 @@ section! {
         /// The picture's size in exclusive fullscreen, at the screen's highest rate for it:
         /// "auto" (the screen's own) or a size such as "1920x1080".
         exclusive_size: ScreenSize = Any => {
-            label: "Exclusive resolution",
             page: Page::Video,
             level: Level::Player,
             confirm: true,
         },
         /// Waits for the screen before each frame: no torn picture, a little more delay.
         vsync: bool = Any => {
-            label: "VSync",
             page: Page::Video,
             level: Level::Player,
         },
         /// "off", "display" (the screen's own rate) or "custom" (max_fps).
         frame_cap: FrameCap = Any => {
-            label: "Frame rate limit",
             page: Page::Video,
             level: Level::Player,
         },
         /// Frames per second at most, when frame_cap is "custom".
         max_fps: u32 = 30..=500 => {
-            label: "Chosen limit",
-            unit: "FPS",
             step: 5.0,
             page: Page::Video,
             level: Level::Player,
@@ -392,27 +348,23 @@ section! {
         /// Smooths the edges of blocks and characters: "4x" or "off". "off" takes less of the
         /// graphics card, its memory too, most of all on a large screen.
         anti_aliasing: AntiAliasing = Any => {
-            label: "Anti-aliasing",
             page: Page::Video,
             level: Level::Player,
         },
         /// Blocks whose texture moves. Off, each keeps one image.
         animated_textures: bool = Any => {
-            label: "Animated textures",
             page: Page::Video,
             level: Level::Player,
         },
         /// Blocks with parts that turn, swing or slide. Off, each part is still, and where its
         /// block's state puts it at once.
         animated_blocks: bool = Any => {
-            label: "Animated blocks",
             page: Page::Video,
             level: Level::Player,
         },
         /// What draws the game: "auto", "vulkan" or "dx12" (Windows). One this machine cannot
         /// use gives way to "auto"; F3 shows the one in use.
         renderer: Renderer = Any => {
-            label: "Graphics API",
             page: Page::Video,
             level: Level::Player,
             apply: Apply::Restart,
@@ -421,17 +373,13 @@ section! {
         /// lowered until you leave the world: keep it under what the card has, or the game may
         /// have to close.
         memory_limit_mib: u32 = 1_024..=24_576 => {
-            label: "Video memory limit",
-            unit: "MiB",
             step: 256.0,
             page: Page::Video,
             level: Level::Player,
             on_release: true,
         },
         /// How long you are told that the view distance was lowered for it, in seconds.
-        memory_notice_s: u32 = 1..=600 => {
-            unit: "s",
-        },
+        memory_notice_s: u32 = 1..=600,
     }
 }
 
@@ -441,19 +389,16 @@ section! {
     "window": WindowLayer => WindowSettings {
         /// Opens the window where it was left.
         remember: bool = Any => {
-            label: "Remember the window's place",
             page: Page::Video,
             level: Level::Player,
         },
         /// Width inside the borders.
         width: u32 = 320..=16384 => {
-            unit: "px",
             apply: Apply::Restart,
             level: Level::Advanced,
         },
         /// Height inside the borders.
         height: u32 = 240..=16384 => {
-            unit: "px",
             apply: Apply::Restart,
             level: Level::Advanced,
         },
@@ -475,14 +420,11 @@ section! {
     "fog": FogLayer => FogSettings {
         /// Where the fog starts, as a fraction of where it is opaque.
         start_fraction: f32 = 0.0..=1.0 => {
-            label: "Fog start",
             page: Page::Video,
             level: Level::Player,
         },
         /// The fog is opaque no nearer than this, in blocks, whatever the view distance.
         min_end: f32 = 1.0..=1024.0 => {
-            label: "Nearest fog end",
-            unit: "blocks",
             level: Level::Advanced,
         },
     }
@@ -493,8 +435,6 @@ section! {
     "far_view": FarViewLayer => FarViewSettings {
         /// How far to see, in chunks around your chunk (0: no far view); the server caps it.
         chunks: u8 = 0..=FAR_VIEW_MAX => {
-            label: "Far view",
-            unit: "chunks",
             step: 1.0,
             page: Page::Video,
             level: Level::Player,
@@ -502,9 +442,7 @@ section! {
         },
         /// Main-thread milliseconds a frame may spend applying the tiles received; the rest
         /// waits for the next frames.
-        inbox_budget_ms: f32 = 0.0..=100.0 => {
-            unit: "ms",
-        },
+        inbox_budget_ms: f32 = 0.0..=100.0,
         /// Tile meshes built at once on the background threads.
         max_tile_meshes_in_flight: usize = 1..=256,
         /// Finished tile meshes put in the scene per frame at most.
@@ -514,7 +452,6 @@ section! {
         /// Chunks around the camera, on each side, where full chunks hide the far view (read
         /// at start-up); must reach the farthest full chunk drawn.
         drawn_mask_radius: u32 = 1..=FarViewSettings::MAX_DRAWN_MASK_RADIUS => {
-            unit: "chunks",
             apply: Apply::Restart,
         },
         /// Far messages waiting to be applied at most; the rest is dropped.
@@ -534,22 +471,18 @@ section! {
     "fall": FallLayer => FallSettings {
         /// How long a structure takes to reach the ground, in milliseconds.
         fall_ms: u64 = 100..=10_000 => {
-            unit: "ms",
             level: Level::Advanced,
         },
         /// How long a structure lies there before it goes, in milliseconds.
         rest_ms: u64 = 0..=10_000 => {
-            unit: "ms",
             level: Level::Advanced,
         },
         /// How long a block takes to come down one block, in milliseconds: four take twice that.
         drop_ms: u64 = 20..=2_000 => {
-            unit: "ms",
             level: Level::Advanced,
         },
         /// The longest a block takes to come down, however far, in milliseconds.
         drop_max_ms: u64 = 50..=10_000 => {
-            unit: "ms",
             level: Level::Advanced,
         },
     }
@@ -561,47 +494,39 @@ section! {
         /// Wait before the second attempt to reach the server, in ms; it doubles after each
         /// failure.
         first_retry_ms: u64 = 100..=60_000 => {
-            unit: "ms",
             scale: Scale::Exponential,
         },
         /// Longest wait between two attempts, in ms.
         max_retry_ms: u64 = 1_000..=600_000 => {
-            unit: "ms",
             scale: Scale::Exponential,
         },
         /// Longest wait, once connected, for the server to send its content and let the player
         /// into the world, in ms.
         pre_game_timeout_ms: u64 = 1_000..=600_000 => {
-            unit: "ms",
             scale: Scale::Exponential,
         },
         /// Longest wait for a LAN host's invitation (the access code's answer), in ms.
         invitation_timeout_ms: u64 = 500..=30_000 => {
-            unit: "ms",
             scale: Scale::Exponential,
         },
         /// How long a world heard on the LAN stays listed without being heard again, in ms.
         lan_world_expiry_ms: u64 = 6_000..=60_000 => {
-            unit: "ms",
             scale: Scale::Exponential,
         },
         /// How long a block you changed waits for the server's answer before it is put back as
         /// the server has it, in ms. Under 5 s, a short cut of the network may show changes undone,
         /// then done again.
         edit_answer_timeout_ms: u64 = 4_000..=60_000 => {
-            unit: "ms",
             scale: Scale::Exponential,
         },
         /// Longest wait, once in the world, for the land around you to be drawn before the
         /// loading screen goes, in ms.
         land_timeout_ms: u64 = 500..=60_000 => {
-            unit: "ms",
             scale: Scale::Exponential,
         },
         /// How long the server may stay silent before the game says that it does not answer, in
         /// ms. Under 1 s, a short cut of the network may show it.
         silence_notice_ms: u64 = 500..=15_000 => {
-            unit: "ms",
             scale: Scale::Exponential,
         },
     }
@@ -622,24 +547,20 @@ section! {
         },
         /// Width of the image.
         offscreen_width: u32 = 320..=3840 => {
-            unit: "pixels",
             apply: Apply::Restart,
         },
         /// Height of the image.
         offscreen_height: u32 = 240..=2160 => {
-            unit: "pixels",
             apply: Apply::Restart,
         },
         /// Frames per second at most without a window.
         offscreen_fps: u32 = 1..=1000 => {
-            unit: "fps",
             apply: Apply::Restart,
         },
         /// Folder of screenshots and telemetry files, relative to the working directory.
         capture_dir: PathBuf = Any,
         /// Telemetry sample interval when game/telemetry does not give one.
         telemetry_interval_ms: u32 = 10..=60_000 => {
-            unit: "ms",
             scale: Scale::Exponential,
         },
         /// Telemetry lines waiting for the writer thread; beyond, lines are dropped.
@@ -650,7 +571,6 @@ section! {
         max_key_frames: u32 = 1..=36_000,
         /// Longest game/key hold given in milliseconds.
         max_key_duration_ms: u32 = 1..=600_000 => {
-            unit: "ms",
             scale: Scale::Exponential,
         },
         /// Keys in one game/key request.
@@ -663,19 +583,16 @@ section! {
         },
         /// Largest request body accepted, in bytes.
         max_body_bytes: usize = 1024..=1_048_576 => {
-            unit: "bytes",
             scale: Scale::Exponential,
             apply: Apply::Restart,
         },
         /// How long a request waits for the game to answer.
         request_timeout_ms: u64 = 100..=60_000 => {
-            unit: "ms",
             scale: Scale::Exponential,
             apply: Apply::Restart,
         },
         /// Socket read and write timeout.
         socket_timeout_ms: u64 = 100..=60_000 => {
-            unit: "ms",
             scale: Scale::Exponential,
             apply: Apply::Restart,
         },
@@ -741,8 +658,6 @@ impl Section for FlyLayer {
 
     fn fields() -> Vec<FieldMeta> {
         vec![FieldMeta {
-            label: "Double tap to fly",
-            unit: "ms",
             page: Page::Controls,
             level: Level::Player,
             ..FieldMeta::new(

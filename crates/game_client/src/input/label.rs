@@ -7,6 +7,7 @@ use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 
 use super::trigger::Trigger;
+use crate::texts::Texts;
 
 /// What the pressed keys typed, for this run of the game.
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
@@ -21,13 +22,15 @@ impl KeyLabels {
         self.0.insert(press.key_code, typed.clone()) != Some(typed)
     }
 
-    pub fn of(&self, trigger: Trigger) -> String {
+    pub fn of(&self, trigger: Trigger, texts: &Texts) -> String {
         match trigger {
             Trigger::Key(key) => self.0.get(&key).cloned().unwrap_or_else(|| us_name(key)),
-            Trigger::Mouse(MouseButton::Left) => "Left click".to_owned(),
-            Trigger::Mouse(MouseButton::Right) => "Right click".to_owned(),
-            Trigger::Mouse(MouseButton::Middle) => "Middle click".to_owned(),
-            Trigger::Mouse(button) => format!("Mouse {button:?}"),
+            Trigger::Mouse(MouseButton::Left) => texts.get("mossholm.key.mouse_left"),
+            Trigger::Mouse(MouseButton::Right) => texts.get("mossholm.key.mouse_right"),
+            Trigger::Mouse(MouseButton::Middle) => texts.get("mossholm.key.mouse_middle"),
+            Trigger::Mouse(button) => {
+                texts.say("mossholm.key.mouse_other", &[&format!("{button:?}")])
+            }
         }
     }
 }
@@ -105,13 +108,14 @@ mod tests {
     #[test]
     fn a_key_is_called_by_what_it_typed() {
         let mut labels = KeyLabels::default();
+        let texts = Texts::default();
         let at_w = Trigger::Key(KeyCode::KeyW);
-        assert_eq!(labels.of(at_w), "W");
+        assert_eq!(labels.of(at_w, &texts), "W");
         assert!(labels.learn(&press(KeyCode::KeyW, "z")));
-        assert_eq!(labels.of(at_w), "Z");
+        assert_eq!(labels.of(at_w, &texts), "Z");
         assert!(!labels.learn(&press(KeyCode::KeyW, "Z")), "nothing new");
         assert!(!labels.learn(&press(KeyCode::Digit1, "&")));
-        assert_eq!(labels.of(Trigger::Key(KeyCode::Digit1)), "1");
+        assert_eq!(labels.of(Trigger::Key(KeyCode::Digit1), &texts), "1");
         assert!(!labels.learn(&press(KeyCode::Space, " ")));
     }
 
