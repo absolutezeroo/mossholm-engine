@@ -25,7 +25,7 @@ Every machine that plays needs the executable and the content folder, from the s
 
 3. Start `game.exe` there. Nothing else is needed but Microsoft's Visual C++ runtime, which most machines already have: when Windows says that `VCRUNTIME140.dll` was not found, install the "Visual C++ Redistributable" for x64 from Microsoft's site.
 
-The game looks for `content` beside its executable first, then in the repository it was built from; `VOXEL_CONTENT_DIR` names another folder. When it finds none it stops, and says which folders it looked at in its console and in `logs\game.log` (in the player's data folder, `%APPDATA%\voxel-mmo`). The worlds, the settings and the log are in that data folder, never beside the executable. A dedicated server is carried the same way (`cargo build --release --locked -p game_server`, `game_server.exe` and `content`), but keeps its `server.ron` and its worlds in the folder it is started from.
+The game looks for `content` beside its executable first, then in the repository it was built from; `VOXEL_CONTENT_DIR` names another folder. When it finds none it stops, and says which folders it looked at in its console and in `logs\game.log` (in the player's data folder, `%APPDATA%\mossholm`). The worlds, the settings and the log are in that data folder, never beside the executable. A dedicated server is carried the same way (`cargo build --release --locked -p game_server`, `game_server.exe` and `content`), but keeps its `server.ron` and its worlds in the folder it is started from.
 
 ## When a guest cannot join
 

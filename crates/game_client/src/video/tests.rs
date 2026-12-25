@@ -94,6 +94,7 @@ fn an_exclusive_window_opens_on_the_main_screen_then_takes_its_size() {
         ..default()
     };
     let first = first_window(&video, &WindowSettings::default());
+    assert_eq!(first.title, crate::GAME_TITLE);
     assert_eq!(
         first.mode,
         WindowMode::Fullscreen(MonitorSelection::Primary, VideoModeSelection::Current)

@@ -77,6 +77,8 @@ pub use terrain::textures::BlockTextures;
 /// Why the renderer failed, for the binary that ran the app.
 pub use video::failure::RenderFailure;
 
+/// What the player reads on the title, the loading screen and the window.
+const GAME_TITLE: &str = "Mossholm";
 const SKY: Color = Color::srgb(0.55, 0.78, 0.95);
 
 /// The client minus the platform: network, prediction, chunk storage and meshing. No window,
