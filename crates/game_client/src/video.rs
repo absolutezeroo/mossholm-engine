@@ -251,7 +251,9 @@ pub fn plugin(app: &mut App) {
             )
                 .chain(),
             apply_fov.before(crate::terrain::far::camera::fit_far_plane),
-            apply_anti_aliasing,
+            // Bevy's check that no camera has both samples and order-independent transparency, which
+            // none of ours has: a private system, in no set, that reads the same component.
+            apply_anti_aliasing.ambiguous_with_all(),
         )
             .in_set(ClientSet::Scene),
     )

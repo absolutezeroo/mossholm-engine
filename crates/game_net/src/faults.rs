@@ -8,6 +8,7 @@
 use bevy::prelude::*;
 use game_protocol::{FarToClient, PreGameToClient, WorldToClient};
 use lightyear::prelude::server::ClientOf;
+use lightyear::prelude::server::input::InputSystems;
 use lightyear::prelude::{
     Connected, MessageManager, MessageReceiver, MessageSystems, RemoteEvent, RemoteId,
     SenderMetadata, Transport,
@@ -60,7 +61,13 @@ pub(crate) fn plugin(app: &mut App) {
     app.register_required_components::<ClientOf, LinkFaults>()
         .add_observer(drop_library_messages)
         .add_observer(forget_misplaced_metadata)
-        .add_systems(PreUpdate, drop_unread.after(MessageSystems::Receive));
+        .add_systems(
+            PreUpdate,
+            // Both ask for the link's `Transport`: this one to empty it, the inputs' to send them on.
+            drop_unread
+                .after(MessageSystems::Receive)
+                .before(InputSystems::ReceiveInputs),
+        );
 }
 
 /// Throws away what a client sent on the server's replication channels, and on lightyear's metadata

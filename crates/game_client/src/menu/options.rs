@@ -212,7 +212,14 @@ pub fn plugin(app: &mut App) {
                 .in_set(ClientSet::Ui),
         )
         // Always run, so that a change made before the screen opened is not news once it does.
-        .add_systems(Update, follow_texts.in_set(ClientSet::Ui))
+        .add_systems(
+            Update,
+            // Last: it makes the screen again, and what the others change would be gone.
+            follow_texts
+                .after(follow_saves)
+                .after(follow_undo)
+                .in_set(ClientSet::Ui),
+        )
         .add_observer(on_activate)
         .add_observer(choose_page)
         .add_observer(choose_level)
