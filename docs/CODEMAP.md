@@ -75,7 +75,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`interact`** `crates/game_voxel/src/interact.rs`: What a press on a block does to its state (ADR 0041, amendment of 2026-12-22, the `interact` component): one property goes from each of its values to the one named, or stays.
   - used by: `registry::behaviour`, `registry::state`, `registry::state::entry`, `game_content::blocks::components::interact`, `game_content::content_hash`, `game_content::snapshot::decode`
 - **`item`** `crates/game_voxel/src/item.rs`: An item type's number (ADR 0023): here beside the block ids because the protocol will name it, and the protocol depends on this crate alone.
-  - used by: `game_content::items`, `game_protocol::edit`, `game_client::player::control::editing`, `game_client::player::control::mining`, `game_server::commands::give`, `game_server::edit::held`, `game_server::inventory::system`
+  - used by: `game_content::items`, `game_protocol::edit`, `game_protocol::ui`, `game_client::player::control::editing`, `game_client::player::control::mining`, `game_server::commands::give`, `game_server::edit::held`, `game_server::inventory::system`
 - **`light`** `crates/game_voxel/src/light.rs`: Light (ADR 0042): what a block state emits, and the light of a region of cells (`region.rs`, step L3).
   - used by: `light::hood`, `light::region`, `light::world`, `light::world::window`, `mesher`, `mesher::surface`, `registry::behaviour`, `registry::state`, `registry::state::entry`, `game_content::blocks::components::check`, `game_content::blocks::components::light`, `game_content::describe` and 7 more
 - **`light::hood`** `crates/game_voxel/src/light/hood.rs`: The light around a chunk, as its mesh reads it (`LightHood`).
@@ -653,12 +653,12 @@ Client <-> server network protocol: message types and versioning.
   - uses: `command`
   - used by: `edit`, `game_sim::appearance`, `game_net::protocol`, `game_bots::session`, `game_client::character::looks`, `game_client::net::appearance`, `game_server::appearance`
 - **`command`** `crates/game_protocol/src/command.rs`: Commands on the wire (step D5-3, ADR 0031; protocol v12): the client sends the raw line it typed, `ClientIntent::Command`, and the server answers `WorldToClient::CommandReply`.
-  - used by: `appearance`, `command::text`, `edit`, `world`, `game_sim::appearance`, `game_bots::behaviour`, `game_bots::behaviour::act`, `game_bots::behaviour::commander`, `game_bots::behaviour::intents`, `game_client::console`, `game_client::console::text`, `game_client::net::world_sync::inbox` and 15 more
+  - used by: `appearance`, `command::text`, `edit`, `ui`, `world`, `game_sim::appearance`, `game_bots::behaviour`, `game_bots::behaviour::act`, `game_bots::behaviour::commander`, `game_bots::behaviour::intents`, `game_client::console`, `game_client::console::text` and 16 more
 - **`command::text`** `crates/game_protocol/src/command/text.rs`: Command replies as text, pure (no I/O): what the client's console shows and what the dedicated server's operator console prints (step D5-6).
   - uses: `command`, `lan::discovery`
   - used by: `game_client::console::text`, `game_server::commands::console`
 - **`edit`** `crates/game_protocol/src/edit.rs`: Block edits: the client's intent (client -> server, reliable ordered intent channel) and the server's answer (`WorldToClient::EditAck`, `WorldToClient::BlockChanged`).
-  - uses: `game_voxel::chunk::storage`, `game_voxel::item`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `appearance`, `command`
+  - uses: `game_voxel::chunk::storage`, `game_voxel::item`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `appearance`, `command`, `ui`
   - used by: `world`, `game_sim::edit::resolve`, `game_sim::placement`, `game_net::protocol`, `game_bots::behaviour`, `game_bots::behaviour::act`, `game_bots::behaviour::builder`, `game_bots::behaviour::intents`, `game_bots::behaviour::script`, `game_bots::behaviour::settler`, `game_bots::bot`, `game_bots::session` and 24 more
 - **`far`** `crates/game_protocol/src/far.rs`: The far view's messages (ADR 0046): server to client on the far channel, the surface tiles the server chose for the player's position, their removal, and the far view it granted.
   - uses: `game_voxel::far`
@@ -666,7 +666,7 @@ Client <-> server network protocol: message types and versioning.
 - **`input`** `crates/game_protocol/src/input.rs`: Per-tick player inputs (client -> server, unreliable and redundant channel).
   - used by: `game_sim::physics::movement`, `game_sim::physics::player`, `game_net::input`, `game_bots::behaviour::act`, `game_bots::behaviour::crowd`, `game_bots::behaviour::walk`, `game_bots::bot`, `game_client::player::control`, `game_server::commands::noclip`, `game_server::session::join::steps`
 - **`item`** `crates/game_protocol/src/item.rs`: Ids of item stacks (ADR 0024): a stack's own id, kept for as long as it lives.
-  - used by: `game_persistence::database::items`, `game_persistence::error`, `game_persistence::item`, `game_persistence::item::batch`, `game_persistence::request`, `game_persistence::writer`, `game_server::inventory`, `game_server::inventory::ids`
+  - used by: `ui`, `game_persistence::database::items`, `game_persistence::error`, `game_persistence::item`, `game_persistence::item::batch`, `game_persistence::request`, `game_persistence::writer`, `game_server::inventory`, `game_server::inventory::ids`
 - **`lan`** `crates/game_protocol/src/lan.rs`: The LAN token exchange (step LAN-2 of `reports/First game menu M0.md`, ADR 0018 amendment of 2026-12-12; protocol v10).
   - uses: `(crate root)`
   - used by: `lan::discovery`, `game_client::net::discovery`, `game_client::net::invitation`, `game_server::lan::tokens`, `game_server::session::identity`, `game_server::session::pre_game`
@@ -677,6 +677,9 @@ Client <-> server network protocol: message types and versioning.
   - used by: `game_persistence::database`, `game_persistence::database::players`, `game_persistence::error`, `game_persistence::item`, `game_persistence::permission`, `game_persistence::player`, `game_persistence::player::batch`, `game_persistence::writer::load::player`, `game_server::commands`, `game_server::commands::permissions`, `game_server::config::settings::limits`, `game_server::edit::check` and 14 more
 - **`pre_game`** `crates/game_protocol/src/pre_game.rs`: The pre-game handshake (ADR 0012, amendments of 2026-12-07 and 2026-12-12; protocol v9): on the bidirectional, reliable ordered `PreGameChannel`, before the server creates the client's player.
   - used by: `game_net::faults`, `game_net::protocol`, `game_bots::bot`, `game_client::net::pre_game`, `game_server::session::join`, `game_server::session::pre_game`
+- **`ui`** `crates/game_protocol/src/ui.rs`: Inventory and screen messages (ADR 0025 and 0071, protocol v22): the slot actions a client asks for, and what the server sends on the `Ui` channel.
+  - uses: `game_voxel::item`, `command`, `item`
+  - used by: `edit`, `game_net::protocol`
 - **`world`** `crates/game_protocol/src/world.rs`: World streaming (server -> client, reliable ordered `World` channel).
   - uses: `game_voxel::chunk::columns`, `game_voxel::chunk::compression`, `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `command`, `edit`
   - used by: `game_persistence::chunk::blob`, `game_net::faults`, `game_net::protocol`, `game_bots::behaviour::intents`, `game_bots::bot`, `game_client::net::world_sync`, `game_client::net::world_sync::arrivals`, `game_client::net::world_sync::decode`, `game_client::net::world_sync::inbox`, `game_client::terrain::fall::columns`, `game_client::terrain::fall::pushes`, `game_server::commands` and 21 more
@@ -956,7 +959,7 @@ Networking glue shared by client and server: channels, messages, replicated comp
   - uses: `game_protocol::input`, `game_sim`, `game_sim::physics::movement`
   - used by: `protocol`, `game_bots::behaviour`, `game_bots::bot`, `game_bots::session`, `game_client::player::control`, `game_server::config::settings`, `game_server::config::settings::limits`, `game_server::metrics::tick`, `game_server::session::join::steps`
 - **`protocol`** `crates/game_net/src/protocol.rs`: The shared protocol: channels, messages, replicated components and the input type, registered in a fixed order on both sides.
-  - uses: `game_protocol`, `game_protocol::appearance`, `game_protocol::edit`, `game_protocol::far`, `game_protocol::pre_game`, `game_protocol::world`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::player`, `input`, `tick`
+  - uses: `game_protocol`, `game_protocol::appearance`, `game_protocol::edit`, `game_protocol::far`, `game_protocol::pre_game`, `game_protocol::ui`, `game_protocol::world`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::player`, `input`, `tick`
   - used by: `(crate root)`, `unconfirmed`, `game_bots::behaviour`, `game_bots::bot`, `game_bots::session`, `game_client::character::looks`, `game_client::console`, `game_client::net::appearance`, `game_client::net::connection`, `game_client::net::far_view`, `game_client::net::pre_game`, `game_client::net::view_distance` and 17 more
 - **`replication`** `crates/game_net/src/replication.rs`: The channels lightyear replicates on, found by their names: lightyear re-exports neither their types nor the map it keeps of them, and a dependency on its replication crate would be a second version to keep in step.
   - used by: `(crate root)`, `faults`, `unconfirmed`

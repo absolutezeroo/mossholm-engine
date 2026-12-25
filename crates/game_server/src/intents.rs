@@ -202,6 +202,14 @@ pub(crate) fn read_intents(
                         None => debug!(?link, "a look without a player ignored"),
                     }
                 }
+                // Not answered yet: slot actions come with step I3c, screens with I3d. Dropped
+                // and counted like any intent the server refuses, at constant cost.
+                ClientIntent::Slot(_)
+                | ClientIntent::OpenInventory
+                | ClientIntent::ScreenAction { .. }
+                | ClientIntent::CloseScreen { .. } => {
+                    limiter.dropped = limiter.dropped.saturating_add(1);
+                }
                 // Queued for `commands::dispatch_commands` (rate limit, parse, run, reply);
                 // past the per-frame cap, dropped unanswered and counted.
                 ClientIntent::Command { request_id, line } => {
@@ -285,7 +293,11 @@ pub(crate) fn read_intents_without_player(
                 },
                 // A look comes again: the client sends it when its player appears. No tile is
                 // in flight before the player exists.
-                ClientIntent::EditRequest { .. }
+                ClientIntent::Slot(_)
+                | ClientIntent::OpenInventory
+                | ClientIntent::ScreenAction { .. }
+                | ClientIntent::CloseScreen { .. }
+                | ClientIntent::EditRequest { .. }
                 | ClientIntent::Mine { .. }
                 | ClientIntent::ChunkAck { .. }
                 | ClientIntent::Command { .. }

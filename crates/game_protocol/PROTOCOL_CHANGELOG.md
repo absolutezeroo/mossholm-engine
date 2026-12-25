@@ -5,6 +5,13 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v22 — 2026-12-25
+
+- Inventories and screens (ADR 0025 and 0071, step I3). Four `ClientIntent` variants at the end, on the intent channel: `Slot(SlotAction)` (8; ten actions, `Move`, `Split`, `Merge`, `QuickMove`, `Drop`, `Swap`, `Sort`, `QuickStack`, `SelectHotbar`, `Craft`, each source a `Seen`: container, slot, item id, count, revision), `OpenInventory` (9), `ScreenAction { session, action }` (10), `CloseScreen { session }` (11). A split names at most 64 slots. No server answers them yet.
+- A new server-to-client channel, `UiChannel` (10, ordered reliable, default priority), and its message `UiToClient` (10): `Slots` (a container's changed slots at a revision, at most 48 per message, `clear` on the first of a container sent whole), `OpenScreen`, `ScreenValue`, `CloseScreen`. Nothing sends it yet.
+- `ItemId` is now on the wire, a `u64` varint, never 0.
+- Goldens: `ui_messages__golden_wire_format.snap` added, `wire_format__golden_registration_order.snap` (one channel and one message appended), pending human review; the version byte in `lan_golden.rs` becomes `16`.
+
 ## v21 — 2026-12-25
 
 - The packs' bodies (ADR 0055, bodies step 8; `CONTENT_HASH_VERSION` 18): the registry snapshot's preimage ends, after the item types, with the bodies in name order: a count (at most `MAX_BODIES` = 1024), then per body its `namespace:name` text and every field of `game_content::Body` in order, each an option of an integer (lengths in 1/4096 of a block, speeds and shares in thousandths, durations in milliseconds) or of a `bool`; then an option of the number of the body players have. The client refuses names out of order, a value out of its range, a number no body has, and a body the simulation cannot make (`Bodies::of_packs`), as any other snapshot it cannot use. A `BodyId` is now 0 for the engine's body, else 1 plus the body's place in that list.

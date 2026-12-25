@@ -211,10 +211,10 @@ fn largest_messages_hit_the_max_size() {
 
 #[test]
 fn invalid_bytes_are_rejected() {
-    // ClientIntent variant 7 does not exist (yet; 6 is `TileAck`, the last): the bytes after it
-    // are read by the last one, so only the variant is refused.
-    assert!(postcard::from_bytes::<ClientIntent>(&[6, 0]).is_ok());
-    assert!(postcard::from_bytes::<ClientIntent>(&[7, 0]).is_err());
+    // ClientIntent variant 12 does not exist (yet; 11 is `CloseScreen`, the last): the bytes
+    // after it are read by the last one, so only the variant is refused.
+    assert!(postcard::from_bytes::<ClientIntent>(&[11, 0]).is_ok());
+    assert!(postcard::from_bytes::<ClientIntent>(&[12, 0]).is_err());
     // SetViewDistance without its byte.
     assert!(postcard::from_bytes::<ClientIntent>(&[2]).is_err());
     // WorldToClient::ViewDistance without its byte.

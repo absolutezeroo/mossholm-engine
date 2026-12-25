@@ -1,0 +1,131 @@
+//! Inventory and screen messages (ADR 0025 and 0071, protocol v22): the slot actions a client
+//! asks for, and what the server sends on the `Ui` channel.
+
+use std::num::NonZeroU16;
+
+use game_voxel::ItemTypeId;
+use serde::{Deserialize, Serialize};
+
+use crate::{BoundedList, BoundedText, ItemId};
+
+/// Slots one [`SlotAction::Split`] spreads a stack over.
+pub const MAX_SPLIT_SLOTS: usize = 64;
+/// Slot changes of one [`UiToClient::Slots`]: the largest message stays under 1200 bytes. A
+/// whole inventory is several of them.
+pub const MAX_SLOT_CHANGES: usize = 48;
+/// Bytes of a screen's text value.
+pub const MAX_SCREEN_VALUE_BYTES: usize = 256;
+
+/// A container the client may name a slot of.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+pub enum Container {
+    /// The player's own inventory.
+    Player,
+    /// The container the screen of that session was opened on. The session is named so that an
+    /// action sent before a screen closed never reaches the next one.
+    Screen { session: u16 },
+}
+
+/// A slot of a container.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Serialize, Deserialize)]
+pub struct SlotRef {
+    pub container: Container,
+    pub slot: u16,
+}
+
+/// A stack as the client sees it (ADR 0025's `expect`): if the server holds anything else, or
+/// its container changed since `revision`, nothing happens and the client is sent the container
+/// again.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct Seen {
+    pub at: SlotRef,
+    pub item: ItemId,
+    pub count: NonZeroU16,
+    /// The revision of its container the client saw.
+    pub revision: u32,
+}
+
+/// What a client asks to do with slots (ADR 0025): closed, and whole from the start because
+/// variants can only be appended. The server computes every result.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum SlotAction {
+    /// `count` of `from` to `to`, which is empty or holds the same type.
+    Move {
+        from: Seen,
+        to: SlotRef,
+        count: NonZeroU16,
+    },
+    /// `from` spread evenly over the slots of one drag.
+    Split {
+        from: Seen,
+        over: BoundedList<SlotRef, MAX_SPLIT_SLOTS>,
+    },
+    /// Every stack of the type of `into` gathered into it, up to what it holds.
+    Merge { into: Seen },
+    /// The server picks where `from` goes (a shift-click).
+    QuickMove { from: Seen },
+    /// `count` of `from` thrown into the world.
+    Drop { from: Seen, count: NonZeroU16 },
+    /// The stacks of `from` and `to` exchange their slots.
+    Swap { from: Seen, to: SlotRef },
+    /// The container's stacks put in order.
+    Sort { container: Container },
+    /// What of the player's inventory the open container already holds goes into it.
+    QuickStack,
+    /// The hotbar slot the player holds.
+    SelectHotbar { slot: u8 },
+    /// The recipe of that number, `times` times.
+    Craft { recipe: u16, times: u8 },
+}
+
+/// A stack as the server sends it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct WireStack {
+    pub kind: ItemTypeId,
+    pub item: ItemId,
+    pub count: NonZeroU16,
+    /// Uses taken from a tool that wears, 0 for the rest.
+    pub wear: u16,
+}
+
+/// What a slot holds after a change, `None` when it was emptied.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct SlotChange {
+    pub slot: u16,
+    pub stack: Option<WireStack>,
+}
+
+/// A value of an open screen, of the kind its definition gives it.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum ScreenValue {
+    Number(i32),
+    Flag(bool),
+    Text(BoundedText<MAX_SCREEN_VALUE_BYTES>),
+    /// An item type and how many, to show: no stack of anyone's.
+    Item(Option<(ItemTypeId, NonZeroU16)>),
+}
+
+/// Server -> client messages of the `Ui` channel (reliable ordered): inventories and screens.
+/// Each is under 1200 bytes.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum UiToClient {
+    /// The slots of a container that changed, at its new `revision`. With `clear`, every slot
+    /// not named is empty: the first message of a container sent whole.
+    Slots {
+        container: Container,
+        revision: u32,
+        clear: bool,
+        changes: BoundedList<SlotChange, MAX_SLOT_CHANGES>,
+    },
+    /// Open the screen of that number (its place among the screens of the snapshot) as
+    /// `session`. It replaces the screen open before, if any.
+    OpenScreen { session: u16, screen: u16 },
+    /// The value of that index of the screen of `session` is now `now`.
+    ScreenValue {
+        session: u16,
+        value: u8,
+        now: ScreenValue,
+    },
+    /// The server closed the screen of `session`.
+    CloseScreen { session: u16 },
+}

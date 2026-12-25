@@ -30,7 +30,7 @@ pub use input::{
 };
 pub use protocol::{
     FAR_CHANNEL_PRIORITY, FarChannel, IntentChannel, PRE_GAME_RESEND_MIN_DELAY, PROTOCOL_ID,
-    PlayerAppearance, PreGameChannel, WORLD_CHANNEL_PRIORITY, WorldChannel, protocol_id,
+    PlayerAppearance, PreGameChannel, UiChannel, WORLD_CHANNEL_PRIORITY, WorldChannel, protocol_id,
 };
 pub use unconfirmed::{MAX_UNCONFIRMED_SPAN, MAX_UNCONFIRMED_UPDATES, UnconfirmedBytes};
 

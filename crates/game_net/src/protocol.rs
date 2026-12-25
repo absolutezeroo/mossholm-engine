@@ -5,7 +5,8 @@ use bevy::prelude::*;
 use std::time::Duration;
 
 use game_protocol::{
-    ClientIntent, FarToClient, PROTOCOL_VERSION, PreGameToClient, PreGameToServer, WorldToClient,
+    ClientIntent, FarToClient, PROTOCOL_VERSION, PreGameToClient, PreGameToServer, UiToClient,
+    WorldToClient,
 };
 use game_sim::{BodyState, MoveAbilities, MoveState, SimPos, SimVel};
 use lightyear::prelude::input::native::InputPlugin;
@@ -57,6 +58,11 @@ pub struct FarChannel;
 
 /// Priority of [`FarChannel`]: half the world channel's.
 pub const FAR_CHANNEL_PRIORITY: f32 = 0.25;
+
+/// Server -> client, reliable ordered: `UiToClient` only, inventories and screens (ADR 0025).
+/// Default priority: above the chunks', so that a screen answers while they stream. Send with
+/// `MessageSender<UiToClient>::send::<UiChannel>`.
+pub struct UiChannel;
 
 /// Shortest wait before [`PreGameChannel`] resends an unacknowledged message. lightyear 0.31.0
 /// resends a reliable message only when its resend delay (`rtt × factor`, at least this) is
@@ -164,6 +170,17 @@ impl Plugin for ProtocolPlugin {
         //     everyone and predicted by its owner, like the abilities. Appended last so no existing
         //     id moves.
         app.component::<BodyState>().replicate().predict();
+
+        // 11. Inventories and screens (protocol v22, ADR 0025): one server-to-client channel
+        //     and its message enum, appended last so no existing id moves. What the client asks
+        //     for goes on `IntentChannel`, in order with its edits.
+        app.add_channel::<UiChannel>(ChannelSettings {
+            mode: ChannelMode::OrderedReliable(ReliableSettings::default()),
+            ..default()
+        })
+        .add_direction(NetworkDirection::ServerToClient);
+        app.register_message::<UiToClient>()
+            .add_direction(NetworkDirection::ServerToClient);
 
         app.add_plugins((tick::plugin, input::plugin));
     }

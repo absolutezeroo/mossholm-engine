@@ -42,7 +42,8 @@ impl IntentKind {
     }
 
     /// `None` for the acknowledgements: they are the bot's own (`bot.rs`), never a
-    /// behaviour's, since a missed or doubled one changes the load of every scenario.
+    /// behaviour's, since a missed or doubled one changes the load of every scenario. `None`
+    /// too for the inventory's and screens' actions: the server answers none of them yet.
     ///
     /// No `_` arm: an action added to the protocol does not compile here until it is placed.
     pub fn of(intent: &ClientIntent) -> Option<Self> {
@@ -53,7 +54,12 @@ impl IntentKind {
             ClientIntent::SetAppearance(_) => Some(Self::SetAppearance),
             ClientIntent::SetFarView { .. } => Some(Self::SetFarView),
             ClientIntent::Mine { .. } => Some(Self::Mine),
-            ClientIntent::ChunkAck { .. } | ClientIntent::TileAck { .. } => None,
+            ClientIntent::ChunkAck { .. }
+            | ClientIntent::TileAck { .. }
+            | ClientIntent::Slot(_)
+            | ClientIntent::OpenInventory
+            | ClientIntent::ScreenAction { .. }
+            | ClientIntent::CloseScreen { .. } => None,
         }
     }
 
