@@ -642,6 +642,16 @@ server_settings! {
                  ceiling).",
                 crate::edit::MAX_FLUID_BORDERS_PER_TICK
             );
+        /// Of the borders to look at, those between two generated chunks that may wait.
+        max_waiting_fluid_borders: usize = crate::edit::DEFAULT_MAX_WAITING_FLUID_BORDERS,
+            ceiling(1, crate::edit::MAX_WAITING_FLUID_BORDERS),
+            format!(
+                "Borders between two generated chunks that may wait to be looked at, in a world\n\
+                 whose content changed since it was made: past it one is looked at when one of its\n\
+                 chunks loads again. Those of a chunk somebody changed always wait their turn.\n\
+                 Range: 1 to {} (code ceiling).",
+                crate::edit::MAX_WAITING_FLUID_BORDERS
+            );
         /// Scheduled block changes made or judged per tick (ADR 0052).
         scheduled_changes_per_tick: usize = crate::edit::DEFAULT_SCHEDULED_CHANGES_PER_TICK,
             ceiling(1, crate::edit::MAX_SCHEDULED_CHANGES_PER_TICK),

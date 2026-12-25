@@ -294,6 +294,8 @@ pub(super) fn end_tick(
         counters.fluid_steps = updates.flow.steps;
         counters.fluid_changes = updates.flow.changed;
         counters.fluid_waiting = updates.flow.schedule.len();
+        counters.fluid_borders_waiting = updates.flow.schedule.borders();
+        counters.fluid_borders_dropped = updates.flow.schedule.borders_dropped;
         counters.scheduled_made = updates.scheduled.made;
         counters.scheduled_put_off = updates.scheduled.put_off;
         counters.scheduled_waiting = updates.scheduled.len();

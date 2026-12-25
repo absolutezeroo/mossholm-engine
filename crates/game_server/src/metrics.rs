@@ -138,10 +138,13 @@ pub struct ServerMetrics {
     pub support_waiting: usize,
     pub support_held: usize,
     /// Fluid cells that had their turn and changes they made, since the start; cells waiting
-    /// (ADR 0047).
+    /// (ADR 0047), borders between chunks waiting, and those left out for want of room since the
+    /// start.
     pub fluid_steps: u64,
     pub fluid_changes: u64,
     pub fluid_waiting: usize,
+    pub fluid_borders_waiting: usize,
+    pub fluid_borders_dropped: u64,
     /// Changes blocks were owed made since the start (ADR 0052) and times one was put off (a
     /// player in the way, no room to save it); those pending.
     pub scheduled_made: u64,
@@ -314,10 +317,13 @@ pub(crate) struct Counters {
     pub support_waiting: usize,
     pub support_held: usize,
     /// Fluid cells that had their turn and changes they made, since the start; cells waiting
-    /// (ADR 0047).
+    /// (ADR 0047), borders between chunks waiting, and those left out for want of room since the
+    /// start.
     pub fluid_steps: u64,
     pub fluid_changes: u64,
     pub fluid_waiting: usize,
+    pub fluid_borders_waiting: usize,
+    pub fluid_borders_dropped: u64,
     /// Changes blocks were owed made since the start (ADR 0052) and times one was put off (a
     /// player in the way, no room to save it); those pending.
     pub scheduled_made: u64,
@@ -442,6 +448,8 @@ impl ServerMetrics {
             fluid_steps: now.fluid_steps,
             fluid_changes: now.fluid_changes,
             fluid_waiting: now.fluid_waiting,
+            fluid_borders_waiting: now.fluid_borders_waiting,
+            fluid_borders_dropped: now.fluid_borders_dropped,
             scheduled_made: now.scheduled_made,
             scheduled_put_off: now.scheduled_put_off,
             scheduled_waiting: now.scheduled_waiting,

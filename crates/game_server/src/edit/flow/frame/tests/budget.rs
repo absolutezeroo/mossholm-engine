@@ -47,6 +47,7 @@ fn a_flood_keeps_to_its_budget() {
         updates: 5,
         per_chunk: 3,
         borders: 1,
+        ..FlowBudget::default()
     };
     assert_eq!(run(small), run(FlowBudget::default()));
 }

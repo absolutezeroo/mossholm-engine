@@ -230,6 +230,11 @@
     // counts for several and takes several ticks. Range: 1 to 1024 (code
     // ceiling).
     fluid_borders_per_tick: 16,
+    // Borders between two generated chunks that may wait to be looked at, in a world
+    // whose content changed since it was made: past it one is looked at when one of its
+    // chunks loads again. Those of a chunk somebody changed always wait their turn.
+    // Range: 1 to 1048576 (code ceiling).
+    max_waiting_fluid_borders: 65536,
     // Changes blocks owe by themselves (a press that goes back after a while) made per
     // tick, in all: past it they come in the next ticks. Range: 1 to 4096 (code
     // ceiling).

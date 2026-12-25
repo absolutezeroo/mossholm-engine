@@ -2,9 +2,14 @@
 //! scheduled events): each chunk's pending cells by due tick, each cell once, at its earliest
 //! due. In memory only: a chunk that unloads drops its cells, and the scan of its next load
 //! finds them again. Nothing pending costs nothing.
+//!
+//! The borders where two loaded chunks are to meet wait here too, those somebody changed first. A
+//! chunk that unloads takes its own with it, and its next load queues them again
+//! ([`Schedule::integrated`]), so none waits for a chunk that is gone.
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet};
 
+use bevy::log::warn;
 use game_voxel::{BlockPos, ChunkPos, LocalPos};
 
 use super::Contact;
@@ -41,6 +46,9 @@ const AHEAD: [[i32; 3]; 13] = [
     [1, -1, -1],
 ];
 
+/// Two chunks side by side, as one key: a chunk, and which of [`AHEAD`] the other is.
+type Pair = (ChunkPos, usize);
+
 /// The chunk at `offset` of `chunk`, `sign` 1 or -1.
 fn beyond(chunk: ChunkPos, offset: [i32; 3], sign: i32) -> ChunkPos {
     let [dx, dy, dz] = offset;
@@ -51,6 +59,20 @@ fn beyond(chunk: ChunkPos, offset: [i32; 3], sign: i32) -> ChunkPos {
     )
 }
 
+/// The 26 pairs `chunk` is one of, each with the other chunk.
+fn pairs(chunk: ChunkPos) -> impl Iterator<Item = (Pair, ChunkPos)> {
+    AHEAD
+        .into_iter()
+        .enumerate()
+        .flat_map(move |(index, offset)| {
+            let behind = beyond(chunk, offset, -1);
+            [
+                ((chunk, index), beyond(chunk, offset, 1)),
+                ((behind, index), behind),
+            ]
+        })
+}
+
 /// The cells waiting for their turn. Ticks count from the server's start.
 #[derive(Default, Debug)]
 pub struct Schedule {
@@ -58,13 +80,19 @@ pub struct Schedule {
     chunks: BTreeMap<ChunkPos, Pending>,
     len: usize,
     cursor: Option<ChunkPos>,
-    /// Loaded chunks whose sides have not met yet, each pair once: a chunk and which of
-    /// [`AHEAD`] the other is. In order, the changed ones first, and to find one.
-    borders: VecDeque<(ChunkPos, usize)>,
-    generated_borders: VecDeque<(ChunkPos, usize)>,
-    waiting: BTreeSet<(ChunkPos, usize)>,
+    /// Loaded chunks whose sides have not met yet, each pair once, by the number it was queued
+    /// under ([`Self::queued`]): the changed ones, first, then the generated ones.
+    borders: BTreeMap<u64, Pair>,
+    generated_borders: BTreeMap<u64, Pair>,
+    /// Where each of them waits, and the one being read ([`Self::meeting`]): to find a chunk's
+    /// without a look at the others.
+    waiting: BTreeMap<Pair, (Meeting, u64)>,
+    /// Borders queued since the start.
+    queued: u64,
     /// The border being read, taken from its queue, and how many of its cells were.
-    meeting: Option<((ChunkPos, usize), usize)>,
+    meeting: Option<(Pair, usize)>,
+    /// Generated borders left out since the start, as many as may wait being there already.
+    pub borders_dropped: u64,
     /// Contacts that are to last before they act: each cell's reaction and when it does. The
     /// cell has a turn by then. Never an empty entry.
     contacts: BTreeMap<ChunkPos, BTreeMap<LocalPos, (u16, u32)>>,
@@ -184,42 +212,58 @@ impl Schedule {
         due
     }
 
-    /// `chunk` entered the world: it is to meet the chunks around it that `meets` accepts.
+    /// `chunk` entered the world: it is to meet the chunks around it that `meets` accepts. A
+    /// generated border that finds `most` of them waiting is left out and counted: its fluid
+    /// stays as it was made until one of the two chunks loads again, or something changes near it.
+    /// A changed one always waits: there are at most 13 for each loaded chunk.
     pub(crate) fn integrated(
         &mut self,
         chunk: ChunkPos,
+        most: usize,
         meets: impl Fn(ChunkPos) -> Option<Meeting>,
     ) {
-        for (index, offset) in AHEAD.into_iter().enumerate() {
-            for (sign, side) in [(1, chunk), (-1, beyond(chunk, offset, -1))] {
-                let other = beyond(chunk, offset, sign);
-                let Some(meeting) = meets(other) else {
-                    continue;
-                };
-                let border = (side, index);
-                if self.waiting.insert(border) {
-                    match meeting {
-                        Meeting::Changed => self.borders.push_back(border),
-                        Meeting::Generated => self.generated_borders.push_back(border),
-                    }
-                } else if let Some((under_way, read)) = &mut self.meeting
-                    && *under_way == border
-                {
-                    // It left and came back meanwhile, its turns forgotten: read from the start.
-                    *read = 0;
-                }
+        for (pair, other) in pairs(chunk) {
+            let Some(meeting) = meets(other) else {
+                continue;
+            };
+            if self.waiting.contains_key(&pair) {
+                continue;
             }
+            if meeting == Meeting::Generated && self.generated_borders.len() >= most {
+                if self.borders_dropped == 0 {
+                    warn!(
+                        ?chunk,
+                        most,
+                        "operator alert: too many borders between generated chunks wait to have \
+                         their fluids compared; those past the bound are compared when one of \
+                         their chunks loads again (see `max_waiting_fluid_borders`)"
+                    );
+                }
+                self.borders_dropped = self.borders_dropped.saturating_add(1);
+                continue;
+            }
+            let number = self.queued;
+            self.queued = self.queued.saturating_add(1);
+            self.waiting.insert(pair, (meeting, number));
+            self.queue(meeting).insert(number, pair);
+        }
+    }
+
+    fn queue(&mut self, meeting: Meeting) -> &mut BTreeMap<u64, Pair> {
+        match meeting {
+            Meeting::Changed => &mut self.borders,
+            Meeting::Generated => &mut self.generated_borders,
         }
     }
 
     /// The two chunks to meet, until [`Self::met`]: one begun is finished before another, even
-    /// before a changed one. One of the chunks may have left since.
+    /// before a changed one. Both chunks are loaded: one that leaves takes its borders with it.
     pub(crate) fn border(&mut self) -> Option<Border> {
         if self.meeting.is_none() {
-            let next = self
+            let (_, next) = self
                 .borders
-                .pop_front()
-                .or_else(|| self.generated_borders.pop_front())?;
+                .pop_first()
+                .or_else(|| self.generated_borders.pop_first())?;
             self.meeting = Some((next, 0));
         }
         let ((chunk, index), read) = self.meeting?;
@@ -240,15 +284,26 @@ impl Schedule {
         }
     }
 
-    /// [`Self::border`] is done with: read to its end, or one of its chunks left.
+    /// [`Self::border`] is done with.
     pub(crate) fn met(&mut self) {
         if let Some((border, _)) = self.meeting.take() {
             self.waiting.remove(&border);
         }
     }
 
-    /// `chunk` left the world: its cells go. Its borders are passed over when they come.
+    /// `chunk` left the world: its cells go, and its borders, the one being read too. Its next
+    /// load finds them again, and they are read from the start: the turns their first cells were
+    /// given here are forgotten. The cost is 26 lookups, however many borders wait.
     pub(crate) fn unloaded(&mut self, chunk: ChunkPos) {
+        for (pair, _) in pairs(chunk) {
+            let Some((meeting, number)) = self.waiting.remove(&pair) else {
+                continue;
+            };
+            self.queue(meeting).remove(&number);
+            if self.meeting.is_some_and(|(under_way, _)| under_way == pair) {
+                self.meeting = None;
+            }
+        }
         self.contacts.remove(&chunk);
         if let Some(pending) = self.chunks.remove(&chunk) {
             self.len = self.len.saturating_sub(pending.due.len());
@@ -276,6 +331,9 @@ impl Schedule {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A bound on the generated borders that none of these reaches.
+    const MANY: usize = 1000;
 
     fn at(x: i32, y: i32, z: i32) -> BlockPos {
         BlockPos::new(x, y, z)
@@ -339,8 +397,8 @@ mod tests {
     fn changed_chunks_meet_before_the_generated_ones() {
         let (sea, flood) = (ChunkPos::new(0, 0, 0), ChunkPos::new(9, 0, 0));
         let mut schedule = Schedule::default();
-        schedule.integrated(sea, |_| Some(Meeting::Generated));
-        schedule.integrated(flood, |_| Some(Meeting::Changed));
+        schedule.integrated(sea, MANY, |_| Some(Meeting::Generated));
+        schedule.integrated(flood, MANY, |_| Some(Meeting::Changed));
         assert_eq!(schedule.borders(), 52);
         let next = |schedule: &mut Schedule| {
             let border = schedule.border()?;
@@ -356,16 +414,16 @@ mod tests {
     fn two_chunks_meet_once() {
         let (a, b) = (ChunkPos::new(0, 0, 0), ChunkPos::new(1, 0, 0));
         let mut schedule = Schedule::default();
-        schedule.integrated(a, |_| None);
+        schedule.integrated(a, MANY, |_| None);
         assert_eq!(schedule.borders(), 0);
         let with = |one| move |chunk| (chunk == one).then_some(Meeting::Changed);
-        schedule.integrated(b, with(a));
-        schedule.integrated(a, with(b));
+        schedule.integrated(b, MANY, with(a));
+        schedule.integrated(a, MANY, with(b));
         assert_eq!(schedule.borders(), 1);
         schedule.add(at(40, 0, 0), 0);
         schedule.unloaded(b);
-        assert_eq!((schedule.borders(), schedule.len()), (1, 0));
-        schedule.integrated(b, with(a));
+        assert_eq!((schedule.borders(), schedule.len()), (0, 0));
+        schedule.integrated(b, MANY, with(a));
         let border = Border {
             chunk: a,
             other: b,
@@ -376,7 +434,7 @@ mod tests {
         assert_eq!(schedule.borders(), 1, "until it is met");
         schedule.met();
         assert_eq!((schedule.border(), schedule.borders()), (None, 0));
-        schedule.integrated(a, |_| Some(Meeting::Changed));
+        schedule.integrated(a, MANY, |_| Some(Meeting::Changed));
         assert_eq!(schedule.borders(), 26);
         let mut around = BTreeSet::new();
         while let Some(Border { chunk, other, .. }) = schedule.border() {
@@ -387,6 +445,56 @@ mod tests {
         assert_eq!(around.len(), 26);
     }
 
+    /// A chunk that leaves takes its borders with it, whatever else waits: a player who travels
+    /// leaves nothing behind to go through first. Failed before: each stayed until its turn.
+    #[test]
+    fn a_chunk_that_leaves_takes_its_borders() {
+        let chunk = |x| ChunkPos::new(x, 0, 0);
+        let mut schedule = Schedule::default();
+        for x in 0..500 {
+            // Both queues, in turn.
+            let meeting = if x % 2 == 0 {
+                Meeting::Changed
+            } else {
+                Meeting::Generated
+            };
+            schedule.integrated(chunk(x), MANY, |other| {
+                (other == chunk(x - 1)).then_some(meeting)
+            });
+            schedule.unloaded(chunk(x - 3));
+            assert!(schedule.borders() <= 2, "chunk {x}");
+        }
+        assert_eq!(schedule.waiting.len(), 2);
+        // The two between the three still there, the changed one first.
+        let next = |schedule: &mut Schedule| {
+            let border = schedule.border()?;
+            schedule.met();
+            Some([border.chunk, border.other])
+        };
+        let met: Vec<_> = std::iter::from_fn(|| next(&mut schedule)).collect();
+        assert_eq!(met, [[chunk(497), chunk(498)], [chunk(498), chunk(499)]]);
+        assert!(schedule.waiting.is_empty());
+    }
+
+    /// As many generated borders wait as may, the others counted; what somebody changed waits
+    /// whatever the generated ones do, and a border left out comes back with its chunk.
+    #[test]
+    fn the_generated_borders_are_bounded_and_the_changed_ones_never_left_out() {
+        let (sea, flood) = (ChunkPos::new(0, 0, 0), ChunkPos::new(9, 0, 0));
+        let counts = |schedule: &Schedule| (schedule.borders(), schedule.borders_dropped);
+        let mut schedule = Schedule::default();
+        schedule.integrated(sea, 10, |_| Some(Meeting::Generated));
+        assert_eq!(counts(&schedule), (10, 16));
+        schedule.integrated(flood, 10, |_| Some(Meeting::Changed));
+        assert_eq!(counts(&schedule), (36, 16));
+        let first = schedule.border().unwrap();
+        assert!([first.chunk, first.other].contains(&flood));
+        schedule.unloaded(sea);
+        assert_eq!(counts(&schedule), (26, 16));
+        schedule.integrated(sea, 26, |_| Some(Meeting::Generated));
+        assert_eq!(counts(&schedule), (52, 16));
+    }
+
     /// A border read in several ticks goes on where it stopped, unless one of its chunks came
     /// anew meanwhile: an unload forgot the turns its first cells were given. The next border
     /// starts at its own first cell.
@@ -395,15 +503,19 @@ mod tests {
         let (a, b) = (ChunkPos::new(0, 0, 0), ChunkPos::new(1, 0, 0));
         let mut schedule = Schedule::default();
         let with = |one| move |chunk| (chunk == one).then_some(Meeting::Generated);
-        schedule.integrated(b, with(a));
-        schedule.integrated(b, with(ChunkPos::new(2, 0, 0)));
+        let arrives = |schedule: &mut Schedule| {
+            schedule.integrated(b, MANY, with(a));
+            schedule.integrated(b, MANY, with(ChunkPos::new(2, 0, 0)));
+        };
+        arrives(&mut schedule);
         assert_eq!(schedule.borders(), 2);
         let read = |schedule: &mut Schedule| schedule.border().map(|border| border.read);
         assert_eq!(read(&mut schedule), Some(0));
         schedule.read_up_to(700);
         assert_eq!(read(&mut schedule), Some(700));
         schedule.unloaded(b);
-        schedule.integrated(b, with(a));
+        assert_eq!((schedule.borders(), read(&mut schedule)), (0, None));
+        arrives(&mut schedule);
         assert_eq!(schedule.borders(), 2);
         assert_eq!(read(&mut schedule), Some(0));
         schedule.read_up_to(700);
@@ -412,7 +524,7 @@ mod tests {
         // A changed one that comes meanwhile starts at its first cell, and never at this one's.
         schedule.read_up_to(300);
         let flood = ChunkPos::new(9, 0, 0);
-        schedule.integrated(flood, |chunk| {
+        schedule.integrated(flood, MANY, |chunk| {
             (chunk == ChunkPos::new(10, 0, 0)).then_some(Meeting::Changed)
         });
         assert_eq!(read(&mut schedule), Some(300), "what is begun is finished");
