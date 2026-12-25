@@ -1,4 +1,11 @@
 ---
+# Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
+status: Accepted (2026-12-26)
+date: 2026-12-26
+decision-makers: project owner
+consulted: Claude agent
+---
+
 # ADR-0078: The game's own menus are looks in packs, filled by a closed list of engine elements
 
 ## Context and problem statement
@@ -74,8 +81,8 @@ The widgets (switch, slider, cycler, text field, scrollbar) stay engine code, st
 - Pro: any behaviour.
 - Con: no mod runtime yet (roadmap S0 to S6); a menu must work before any server or mod code runs.
 
-## Open questions
+## Settled when accepted
 
-- Units: menus stay in logical pixels as today (recommended), or are scaled by a whole number as screen looks are?
-- Should a server ever be allowed to restyle the pause menu? Refused here.
-- Order of the menus: title and pause first (recommended), since they use only buttons and texts.
+- Units: menus stay in logical pixels.
+- A server never restyles a menu, the pause menu included.
+- The title and the pause menu are moved first, since they use only buttons and texts.
