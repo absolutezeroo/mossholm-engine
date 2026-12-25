@@ -31,7 +31,7 @@ impl ContentReport {
         let _ = writeln!(out, "ids: {} / {MAX_IDS}", self.ids);
         let _ = writeln!(out, "block types: {}", self.types);
         let _ = writeln!(out, "item types: {}", self.items);
-        let _ = writeln!(out, "bodies: {}", self.bodies);
+        let _ = writeln!(out, "bodies: {}", self.bodies.len());
         let _ = writeln!(
             out,
             "preimage: {} / {MAX_SNAPSHOT_LEN} bytes (shared {}, shape tables {}, tag table {}, \
@@ -79,6 +79,18 @@ impl ContentReport {
         }
         for block in &self.blocks {
             block.write_text(&mut out);
+        }
+        for body in &self.bodies {
+            let _ = writeln!(out, "\nbody {}", body.name);
+            if body.players {
+                out.push_str("  the players' body\n");
+            }
+            if body.values.is_empty() {
+                out.push_str("  the engine's own in everything\n");
+            }
+            for (value, said) in &body.values {
+                let _ = writeln!(out, "  {value}: {said}");
+            }
         }
         for tag in &self.tags {
             let _ = writeln!(out, "\ntag {}\n  declared in {}", tag.id, tag.declared_in);

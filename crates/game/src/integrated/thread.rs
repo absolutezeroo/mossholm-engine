@@ -121,7 +121,7 @@ fn open_and_run(
     let content = if consent.and_then(Consent::to_remove).is_some() {
         contents.read_now(&packs)?
     } else {
-        contents.of(&packs)?
+        contents.to_play(&packs)?
     };
     let (content, worldgen) = &*content;
     game_server::log_packs(&worldgen.packs);

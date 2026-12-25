@@ -17,9 +17,9 @@ pub type Content = (BlockRegistry, PackWorldgen);
 type Loaded = BTreeMap<PackChoice, Arc<Content>>;
 
 /// The content folder, each set of packs read from it once: a pack changed while the game runs
-/// is read at its next start, as its looks are. A set with a pack that is not installed is read
-/// each time: the pack may be put back at any moment, as the player is told to. Cloning shares what
-/// was loaded.
+/// is read at its next start, as its looks are, but for its bodies ([`Contents::to_play`]). A set
+/// with a pack that is not installed is read each time: the pack may be put back at any moment, as
+/// the player is told to. Cloning shares what was loaded.
 #[derive(Clone)]
 pub struct Contents {
     dir: Arc<PathBuf>,
@@ -50,6 +50,27 @@ impl Contents {
     pub fn read_now(&self, choice: &PackChoice) -> anyhow::Result<Arc<Content>> {
         let mut loaded = self.loaded.lock().unwrap_or_else(PoisonError::into_inner);
         self.load(&mut loaded, choice)
+    }
+
+    /// [`Self::of`] for a world about to be played, with its packs' bodies as their files are now:
+    /// an author tries a value without starting the game again (ADR 0055). The bodies alone: nothing
+    /// the client read at its start depends on them, while it drew the blocks' looks for the blocks
+    /// there were then.
+    pub fn to_play(&self, choice: &PackChoice) -> anyhow::Result<Arc<Content>> {
+        let mut loaded = self.loaded.lock().unwrap_or_else(PoisonError::into_inner);
+        let Some(kept) = loaded.get(choice).cloned() else {
+            return self.load(&mut loaded, choice);
+        };
+        let (_, fresh) = game_server::load_content(&self.dir, choice)?;
+        // A pack taken away since: its blocks are still known here, so are its bodies.
+        if !fresh.packs.absent.is_empty() || fresh.bodies == kept.1.bodies {
+            return Ok(kept);
+        }
+        let (registry, mut worldgen) = Content::clone(&kept);
+        worldgen.bodies = fresh.bodies;
+        let content = Arc::new((registry, worldgen));
+        loaded.insert(choice.clone(), Arc::clone(&content));
+        Ok(content)
     }
 
     fn load(&self, loaded: &mut Loaded, choice: &PackChoice) -> anyhow::Result<Arc<Content>> {

@@ -61,7 +61,8 @@ time, bounded by a deadline; they use a temporary `VOXEL_WORLDS_DIR`.
 ## Worlds, content and settings
 
 - Each world plays with its own packs (ADR 0072): a set of packs is loaded once per run through
-  `contents::Contents`, never on the client's thread once the window is open. Never keep one with
+  `contents::Contents`, but for the bodies, which each Play reads again (`to_play`, ADR 0055),
+  never on the client's thread once the window is open. Never keep one with
   a pack missing, and never remove blocks by a kept one (`read_now`). A world whose packs
   do not load is listed unreadable and refused at open, its content never scanned.
 - A chosen world opens with `WorldSettings::existing_only`: a world deleted since the list was

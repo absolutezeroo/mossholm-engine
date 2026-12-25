@@ -181,7 +181,7 @@ fn the_text_is_pinned() {
     let text = without_digests(&report);
     // The test's air keeps the default flags but `solid` (opaque, breakable, placeable).
     let expected = "\
-content report, format 20
+content report, format 21
 packs: mossholm 0.1.0
 ids: 4 / 65536
 block types: 3
@@ -265,10 +265,10 @@ fn the_ron_form_reads_back_and_another_format_is_refused() {
     assert!(
         old.unwrap_err()
             .to_string()
-            .starts_with("report format 1, this build reads format 20: write a new one with --out")
+            .starts_with("report format 1, this build reads format 21: write a new one with --out")
     );
     assert!(matches!(
-        ContentReport::from_ron("(format: 20)"),
+        ContentReport::from_ron("(format: 21)"),
         Err(ReportError::Parse(_))
     ));
     assert!(matches!(
@@ -406,7 +406,7 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
         encode_preimage(&registry, &packs.items, &packs.bodies).len()
     );
     assert_eq!(report.items, packs.items.len());
-    assert_eq!(report.bodies, packs.bodies.iter().len());
+    assert_eq!(report.bodies.len(), packs.bodies.iter().len());
     let layers = report.texture_layers.unwrap();
     assert_eq!(
         layers,
@@ -424,7 +424,7 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
     assert!(text.contains(&format!("texture layers: {layers} / 256\n")));
     // Provenance and per-state lines (O01-b).
     assert!(text.starts_with(
-        "content report, format 20\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
+        "content report, format 21\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
     ));
     assert!(text.contains(
         "\nblock mossholm_survival:cobblestone_slab\n  defined in mossholm_survival/blocks/cobblestone_slab.ron\n"
@@ -855,22 +855,52 @@ fn a_component_only_the_server_reads_is_compared() {
     assert!(changed("falls()", "\n    // Loose.\n    falls( ),\n").is_empty());
 }
 
-/// Another value of the same length: no total tells it.
+/// Value by value, in the author's units; another value of the same length changes no total.
 #[test]
-fn a_body_changed_is_told_though_every_total_is_the_same() {
-    let with = |height: i32| {
+fn what_a_body_says_is_written_and_compared() {
+    let with = |height: i32, more: Option<&str>, players| {
         let body = crate::Body {
             height: Some(height),
             ..Default::default()
         };
+        let mut bodies = vec![("a:a".to_owned(), body)];
+        bodies.extend(more.map(|name| (name.to_owned(), crate::Body::default())));
         let mut packs = crate::test_support::shipped();
-        packs.bodies = PackBodies::new(vec![("a:a".to_owned(), body)], None).unwrap();
+        packs.bodies = PackBodies::new(bodies, players).unwrap();
         ContentReport::of_packs(&packs, None)
     };
-    let (old, new) = (with(4096), with(4097));
+    let (old, new) = (with(4096, None, None), with(4097, None, None));
+    assert!(new.to_text().contains("\nbody a:a\n  height: 1.0002\n"));
     assert_eq!(old.preimage_bytes, new.preimage_bytes);
+    let changes = compare_reports(&old, &new);
     assert_eq!(
-        compare_reports(&old, &new),
-        [Change::TableChanged { what: "bodies" }]
+        changes,
+        [Change::BodyChanged {
+            body: "a:a".to_owned(),
+            value: "height".to_owned(),
+            old: Some("1".to_owned()),
+            new: Some("1.0002".to_owned()),
+        }]
+    );
+    assert!(!changes[0].is_risk());
+    assert_eq!(changes[0].to_string(), "a:a: height 1 -> 1.0002");
+
+    let more = with(4096, Some("a:b"), Some(1));
+    assert!(
+        more.to_text()
+            .contains("\nbody a:b\n  the players' body\n  the engine's own in everything\n")
+    );
+    let told = |old, new| -> Vec<String> {
+        let changes = compare_reports(old, new);
+        // The first is the preimage's size.
+        changes.iter().skip(1).map(ToString::to_string).collect()
+    };
+    assert_eq!(
+        told(&old, &more),
+        ["players' body: the engine's -> a:b", "body added: a:b"]
+    );
+    assert_eq!(
+        told(&more, &old),
+        ["players' body: a:b -> the engine's", "body removed: a:b"]
     );
 }

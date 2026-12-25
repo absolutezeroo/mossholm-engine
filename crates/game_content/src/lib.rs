@@ -109,8 +109,8 @@ pub use pack::{
 };
 pub use program::{program_commit, program_version};
 pub use report::{
-    Change, ContentReport, MAX_IDS, MESH_FACE_BYTES, PropertyReport, REPORT_FORMAT, ReportError,
-    TagReport, TypeReport, ValueAliasReport, compare_reports, render_changes,
+    BodyReport, Change, ContentReport, MAX_IDS, MESH_FACE_BYTES, PropertyReport, REPORT_FORMAT,
+    ReportError, TagReport, TypeReport, ValueAliasReport, compare_reports, render_changes,
 };
 pub use screens::{
     ButtonTextures, Click, Direction, Element, ElementKind, Fill, Flow, Layout, Length,

@@ -133,7 +133,8 @@ fn one_file_per_block_keeps_the_blocks_ron_registry() {
         .map(|(file, src)| {
             let untagged = match src.split_once("tags: [") {
                 Some((before, tagged)) => {
-                    let (_, after) = tagged.split_once("], ").or(tagged.split_once(']')).unwrap();
+                    let (_, after) = tagged.split_once(']').unwrap();
+                    let after = after.strip_prefix(',').unwrap_or(after);
                     format!("{before}{after}")
                 }
                 None => src.to_owned(),

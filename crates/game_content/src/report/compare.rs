@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use super::{ContentReport, PropertyReport, TypeReport};
+use super::{BodyReport, ContentReport, PropertyReport, TypeReport};
 
 /// One difference between two reports ([`compare_reports`]).
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -19,9 +19,26 @@ pub enum Change {
         old: usize,
         new: usize,
     },
-    /// The item types or the bodies (`what`) are not what they were, whatever their count.
-    TableChanged {
-        what: &'static str,
+    /// The item types are not what they were, whatever their count.
+    ItemsChanged,
+    BodyAdded {
+        body: String,
+    },
+    /// A note, as every change of a body: a world stores none.
+    BodyRemoved {
+        body: String,
+    },
+    /// One value of a body (ADR 0055); `None`: the engine's own.
+    BodyChanged {
+        body: String,
+        value: String,
+        old: Option<String>,
+        new: Option<String>,
+    },
+    /// The body players have; `None`: the engine's own.
+    PlayersBodyChanged {
+        old: Option<String>,
+        new: Option<String>,
     },
     LongestKey {
         old: String,
@@ -224,7 +241,11 @@ impl Change {
             | Self::SupportChanged { .. }
             | Self::PropertyRemoved { .. } => true,
             Self::Total { .. }
-            | Self::TableChanged { .. }
+            | Self::ItemsChanged
+            | Self::BodyAdded { .. }
+            | Self::BodyRemoved { .. }
+            | Self::BodyChanged { .. }
+            | Self::PlayersBodyChanged { .. }
             | Self::LongestKey { .. }
             | Self::TypeAdded { .. }
             | Self::PropertyAdded { .. }
@@ -248,6 +269,11 @@ impl Change {
     }
 }
 
+/// What a pack says of a body, or that it leaves it to the engine.
+fn engines(said: &Option<String>) -> &str {
+    said.as_deref().unwrap_or("the engine's")
+}
+
 impl fmt::Display for Change {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -256,7 +282,18 @@ impl fmt::Display for Change {
                     - i128::try_from(*old).unwrap_or(i128::MAX);
                 write!(f, "{what}: {old} -> {new} ({delta:+})")
             }
-            Self::TableChanged { what } => write!(f, "the {what} changed"),
+            Self::ItemsChanged => f.write_str("the item types changed"),
+            Self::BodyAdded { body } => write!(f, "body added: {body}"),
+            Self::BodyRemoved { body } => write!(f, "body removed: {body}"),
+            Self::BodyChanged {
+                body,
+                value,
+                old,
+                new,
+            } => write!(f, "{body}: {value} {} -> {}", engines(old), engines(new)),
+            Self::PlayersBodyChanged { old, new } => {
+                write!(f, "players' body: {} -> {}", engines(old), engines(new))
+            }
             Self::LongestKey { old, new } => write!(
                 f,
                 "longest key: {} -> {} bytes, {new}",
@@ -490,6 +527,50 @@ fn what_differs(old: &str, new: &str) -> (String, String) {
     (cut(&old), cut(&new))
 }
 
+/// What changed in the bodies: whose the players have, then each by name, value by value.
+fn compare_bodies(old: &[BodyReport], new: &[BodyReport], changes: &mut Vec<Change>) {
+    let players = |bodies: &[BodyReport]| {
+        let own = bodies.iter().find(|body| body.players);
+        own.map(|body| body.name.clone())
+    };
+    let (before, after) = (players(old), players(new));
+    if before != after {
+        changes.push(Change::PlayersBodyChanged {
+            old: before,
+            new: after,
+        });
+    }
+    let by_name = |bodies: &'_ [BodyReport]| -> BTreeMap<String, BTreeMap<String, String>> {
+        let values = |body: &BodyReport| body.values.iter().cloned().collect();
+        bodies
+            .iter()
+            .map(|body| (body.name.clone(), values(body)))
+            .collect()
+    };
+    let (before, after) = (by_name(old), by_name(new));
+    let names: BTreeSet<&String> = before.keys().chain(after.keys()).collect();
+    for name in names {
+        let body = name.clone();
+        match (before.get(name), after.get(name)) {
+            (None, _) => changes.push(Change::BodyAdded { body }),
+            (_, None) => changes.push(Change::BodyRemoved { body }),
+            (Some(old), Some(new)) => {
+                let values: BTreeSet<&String> = old.keys().chain(new.keys()).collect();
+                for value in values {
+                    if old.get(value) != new.get(value) {
+                        changes.push(Change::BodyChanged {
+                            body: body.clone(),
+                            value: value.clone(),
+                            old: old.get(value).cloned(),
+                            new: new.get(value).cloned(),
+                        });
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// What changed from `old` to `new`: totals first, then each block type by name, each in a
 /// fixed order of checks.
 #[must_use]
@@ -503,20 +584,15 @@ pub fn compare_reports<'a>(old: &'a ContentReport, new: &'a ContentReport) -> Ve
     total("ids", old.ids, new.ids);
     total("block types", old.types, new.types);
     total("item types", old.items, new.items);
-    total("bodies", old.bodies, new.bodies);
     total("preimage bytes", old.preimage_bytes, new.preimage_bytes);
     total("shape sets", old.shape_sets, new.shape_sets);
     if let (Some(old), Some(new)) = (old.texture_layers, new.texture_layers) {
         total("texture layers", old, new);
     }
-    for (what, old, new) in [
-        ("item types", &old.item_table_digest, &new.item_table_digest),
-        ("bodies", &old.body_table_digest, &new.body_table_digest),
-    ] {
-        if old != new {
-            changes.push(Change::TableChanged { what });
-        }
+    if old.item_table_digest != new.item_table_digest {
+        changes.push(Change::ItemsChanged);
     }
+    compare_bodies(&old.bodies, &new.bodies, &mut changes);
     if old.longest_key != new.longest_key {
         changes.push(Change::LongestKey {
             old: old.longest_key.clone(),

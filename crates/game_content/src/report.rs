@@ -50,9 +50,9 @@ use types::{keep_longest, type_report};
 /// 12: how each state is climbed and moves bodies, ADR 0051; 13: a surface's sneaking bounce,
 /// cap and sprint; 14: the most faces a cell of each type draws box by box; 15: what each type leaves
 /// in its place, ADR 0033; 16: where the cells of each type's blocks lie, ADR 0056; 17: the item
-/// types, ADR 0023; 18: what mining each type takes, ADR 0021; 19: the bodies, ADR 0055; 20: each
-/// type's components as written, and a shape digest of shapes alone).
-pub const REPORT_FORMAT: u32 = 20;
+/// types, ADR 0023; 18: what mining each type takes, ADR 0021; 19: the bodies, ADR 0055; 20: what
+/// each body says; 21: each type's components as written, and a shape digest of shapes alone).
+pub const REPORT_FORMAT: u32 = 21;
 
 /// Bytes one drawn face takes in the graphics card's memory: four vertices of twelve bytes and six
 /// indices of four (`game_client`'s terrain mesh, checked against this figure when it compiles).
@@ -95,12 +95,11 @@ pub struct ContentReport {
     /// Item types (ADR 0023), and their bytes at the preimage's end.
     pub items: usize,
     pub item_table_bytes: usize,
-    /// Bodies (ADR 0055), and their bytes at the preimage's end.
-    pub bodies: usize,
-    pub body_table_bytes: usize,
-    /// What the two tables say, as digests: a change may keep every total.
+    /// What the item table says, as a digest: a change may keep every total.
     pub item_table_digest: String,
-    pub body_table_digest: String,
+    /// The bodies (ADR 0055), by name, and their bytes at the preimage's end.
+    pub bodies: Vec<BodyReport>,
+    pub body_table_bytes: usize,
     pub shapes: usize,
     pub footprints: usize,
     pub shape_sets: usize,
@@ -114,6 +113,17 @@ pub struct ContentReport {
     /// Every block tag (ADR 0040), by id; empty when the report was made from a registry
     /// alone. Since format 4.
     pub tags: Vec<TagReport>,
+}
+
+/// One body of a [`ContentReport`] (ADR 0055).
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BodyReport {
+    pub name: String,
+    /// Whether players enter the world in it.
+    pub players: bool,
+    /// What it says, `based_on` included, in its file's units; the rest is the engine's own.
+    pub values: Vec<(String, String)>,
 }
 
 /// One block tag of a [`ContentReport`] (ADR 0040).
@@ -348,10 +358,9 @@ impl ContentReport {
             tag_table_bytes,
             items: 0,
             item_table_bytes,
-            bodies: 0,
+            bodies: Vec::new(),
             body_table_bytes,
             item_table_digest: String::new(),
-            body_table_digest: String::new(),
             shapes: tables.shapes().len(),
             footprints: tables.footprints().len(),
             shape_sets: tables.sets().len(),
@@ -380,8 +389,14 @@ impl ContentReport {
         encode_bodies(bodies, &mut encoded);
         self.preimage_bytes = self.preimage_bytes - self.body_table_bytes + encoded.len();
         self.body_table_bytes = encoded.len();
-        self.bodies = bodies.iter().len();
-        self.body_table_digest = table_digest(&encoded);
+        self.bodies = (0_u16..)
+            .zip(bodies.iter())
+            .map(|(index, (name, body))| BodyReport {
+                name: name.to_owned(),
+                players: bodies.players() == Some(index),
+                values: body.said(),
+            })
+            .collect();
     }
 
     /// The report of a set of packs loaded together ([`new`](Self::new)) with its provenance:

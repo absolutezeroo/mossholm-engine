@@ -116,7 +116,7 @@ pub(crate) fn shipped_content() -> (BlockRegistry, PackWorldgen) {
 }
 
 /// The repository's content folder copied into `dir`, what a server reads of it (each pack's
-/// `pack.ron`, `worldgen.ron`, `blocks/`, `block_tags/` and `worldgen/`), for a test that adds
+/// `pack.ron`, `worldgen.ron` and the folders it lists), for a test that adds
 /// packs to it. Returns the copy.
 pub(crate) fn copied_content(dir: &Path) -> PathBuf {
     let shipped = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
@@ -132,7 +132,7 @@ pub(crate) fn copied_content(dir: &Path) -> PathBuf {
                 std::fs::copy(from.join(file), to.join(file)).unwrap();
             }
         }
-        for folder in ["blocks", "block_tags", "worldgen"] {
+        for folder in ["blocks", "block_tags", "items", "bodies", "worldgen"] {
             let Ok(entries) = std::fs::read_dir(from.join(folder)) else {
                 continue;
             };
