@@ -24,7 +24,7 @@ use crate::commands::{Rights, ServerRights};
 use crate::far::ServerSurface;
 use crate::schedule::ServerSet;
 use crate::session::{HostLink, LinkIdentity, SessionPlayer, Sessions};
-use crate::streaming::ChunkStream;
+use crate::streaming::{ChunkHolders, ChunkStream};
 use crate::world::{
     ChunkMessages, ChunkResidency, ChunkSaves, ServerSky, StaleChunks, WorldClock, WorldLimits,
 };
@@ -227,7 +227,7 @@ pub(crate) fn settle_edits(
     mut saves: ResMut<'_, ChunkSaves>,
     mut surface: Option<ResMut<'_, ServerSurface>>,
     tick: Res<'_, Tick>,
-    streams: Query<'_, '_, &ChunkStream>,
+    holders: Res<'_, ChunkHolders>,
     standings: Standings<'_, '_>,
     clock: Res<'_, WorldClock>,
 ) {
@@ -247,7 +247,7 @@ pub(crate) fn settle_edits(
         messages: &mut messages,
         now: tick.0,
     };
-    let observed = |chunk| streams.iter().any(|stream| stream.holds(chunk));
+    let observed = |chunk| holders.is_held(chunk);
     frame.fire(
         &mut flow,
         &mut updates.scheduled,

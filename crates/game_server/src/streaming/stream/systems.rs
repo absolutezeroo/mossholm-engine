@@ -10,9 +10,9 @@ use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 
 use super::limits::StreamingLimits;
 use super::{BELOW_STEP, ChunkStream};
-use crate::streaming::Interest;
 use crate::streaming::interest::MAX_BELOW;
 use crate::streaming::order::{Order, ViewTables};
+use crate::streaming::{ChunkHolders, Interest};
 use crate::world::{ChunkGeneration, ChunkMessages, CurrentBytes, ServerSky, StaleChunks};
 
 /// The view-aware send orders shared by every link ([`ViewTables`]: builds per tick and
@@ -23,6 +23,7 @@ pub struct SendOrders(pub ViewTables);
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<StreamingLimits>()
         .init_resource::<SendOrders>()
+        .add_plugins(crate::streaming::holders::plugin)
         .add_systems(Startup, warm_send_orders)
         .add_systems(
             Update,
@@ -102,6 +103,7 @@ pub(crate) fn stream_chunks(
     generation: Res<'_, ChunkGeneration>,
     mut orders: ResMut<'_, SendOrders>,
     sky: Option<Res<'_, ServerSky>>,
+    mut holders: ResMut<'_, ChunkHolders>,
 ) {
     orders.begin_tick();
     for (link, mut stream, _, unconfirmed) in &mut links {
@@ -117,6 +119,7 @@ pub(crate) fn stream_chunks(
                 updates = unconfirmed.updates(),
                 "a client does not confirm what it is sent: it is sent nothing more"
             );
+            holders.release(stream.chunks.held());
         }
         let Some(change) = stream.apply_view_request() else {
             continue;
@@ -133,6 +136,7 @@ pub(crate) fn stream_chunks(
             superseded = stream.superseded_view_requests,
             "view distance applied"
         );
+        holders.release(change.unload.iter().copied());
         stream.leave(change.unload);
     }
     for (pos, owner, input) in &players {
@@ -171,6 +175,7 @@ pub(crate) fn stream_chunks(
                 "player changed chunk or the cylinder followed the ground"
             );
         }
+        holders.release(unload.iter().copied());
         stream.leave(unload);
     }
     // The changed chunks the links need are encoded here, once for all of them.
@@ -188,6 +193,9 @@ pub(crate) fn stream_chunks(
         }
         let sent = next.len();
         for message in next {
+            if let WorldToClient::ChunkData { pos, .. } = &message {
+                holders.hold(*pos);
+            }
             sender.send::<WorldChannel>(message);
         }
         debug!(

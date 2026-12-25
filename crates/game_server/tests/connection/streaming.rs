@@ -1,11 +1,11 @@
 //! Chunk streaming: the interest cylinder, the window and the byte budget, view distance.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
 use game_net::MAX_UNCONFIRMED_UPDATES;
 use game_protocol::{ChunkPayload, WorldToClient};
-use game_server::streaming::{ChunkStream, Interest, StreamingLimits, message_cost};
+use game_server::streaming::{ChunkHolders, ChunkStream, Interest, StreamingLimits, message_cost};
 use game_server::world::{ChunkGeneration, ChunkResidency};
 use game_server::{ChunkMessages, SpawnPoint, WorldLimits};
 use game_sim::{SimPos, VoxelWorld};
@@ -14,7 +14,7 @@ use lightyear::connection::ConnectionSystems;
 use lightyear::prelude::{Link, MessageRegistry, NetworkTarget, Replicate, ReplicationSender};
 use lightyear::transport::plugin::TransportSystems;
 
-use crate::support::{Net, NetOptions, Received, session_player};
+use crate::support::{Net, NetOptions, Received, leave, session_player};
 
 /// Every chunk of the cylinder, generated on demand beyond the spawn area, arrives once,
 /// strictly nearest first (no view bonus: the plain order; the view-aware order is tested in
@@ -299,6 +299,61 @@ fn a_client_that_confirms_nothing_of_the_replication_is_cut_off() {
         net.step();
     }
     assert_eq!(net.unconfirmed().updates(), held, "nothing more for it");
+}
+
+/// Server: the chunks some client holds, counted by a walk over every stream, are those
+/// `ChunkHolders` gives. How many.
+#[track_caller]
+fn check_holders(net: &mut Net) -> usize {
+    let world = net.server.world_mut();
+    let mut walked: BTreeMap<ChunkPos, u32> = BTreeMap::new();
+    for stream in world.query::<&ChunkStream>().iter(world) {
+        for pos in stream.chunks().held().filter(|_| !stream.cut_off()) {
+            *walked.entry(pos).or_default() += 1;
+        }
+    }
+    let holders = world.resource::<ChunkHolders>();
+    assert_eq!(holders.len(), walked.len());
+    for (pos, count) in &walked {
+        assert_eq!(holders.count(*pos), *count, "{pos:?}");
+    }
+    walked.len()
+}
+
+/// Audit 2, PERFORMANCE-05: the count of the clients that hold each chunk follows what is sent and
+/// unloaded, whatever makes a chunk leave: a move, a teleport, another view distance, the link cut
+/// off, the client gone.
+#[test]
+fn the_holders_of_each_chunk_are_what_a_walk_over_the_streams_finds() {
+    /// Checked at each step, until the client has all of its new view.
+    fn follow(net: &mut Net) {
+        for _ in 0..5 {
+            net.step();
+            check_holders(net);
+        }
+        net.step_until(|net| check_holders(net) > 0 && net.stream().chunks().queued_len() == 0);
+    }
+    let mut options = NetOptions::near();
+    options.limits.max_view_radius = Some(4);
+    let mut net = Net::with(options);
+    let home = net.spawn_chunk();
+    net.step_until(|net| session_player(net).is_some());
+    for away in [0, 1, 2, 12, 11] {
+        net.hold_in(home.offset(away, 0, 0));
+        follow(&mut net);
+    }
+    for radius in [4, 2] {
+        net.view(&[radius]);
+        follow(&mut net);
+    }
+    net.hold = None;
+    leave(&mut net);
+    net.step_until(|net| check_holders(net) == 0);
+
+    let mut net = Net::with(NetOptions::near());
+    net.step_until(|net| session_player(net).is_some() && check_holders(net) > 0);
+    net.cut_off();
+    assert_eq!(check_holders(&mut net), 0);
 }
 
 /// ADR 0014, steps S2 and S3: moving away from the spawn streams the chunks generated on
