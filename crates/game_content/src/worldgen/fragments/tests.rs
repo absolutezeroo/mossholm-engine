@@ -164,8 +164,142 @@ fn placements_are_replaced_or_disabled_by_salt_and_a_conflict_names_both() {
             "mymod/worldgen/quiet.ron",
             r#"(disable: ["mymod:nothing"])"#,
         )]),
-        "`disable` names `mymod:nothing`, which no placement and no scatter has",
+        "`disable` names `mymod:nothing`, which no placement, scatter, biome, kind or surface rule has",
     );
+}
+
+/// A desert elsewhere and otherwise made, and a birch of other boughs.
+const DESERT: &str = r#"(biomes: [(
+    name: "core:desert",
+    climate: (temperature: 0.8, humidity: -0.6, erosion: 0.25),
+    top: "mossholm_survival:stone",
+    filler: "mossholm_survival:stone",
+)])"#;
+const BIRCH: &str = r#"(kinds: [(
+    name: "mossholm_survival:birch",
+    programs: "mossholm_survival:birch",
+    stem: "mossholm_survival:oak_branch",
+    taper: 2,
+    limb_radius: 4,
+)])"#;
+
+/// Audit MONDE-06: a biome and a kind of the game pack are replaced by name, where they stand in
+/// their list (of two biomes as near to a climate, the first has it). Failed before: a pack could
+/// only add its own.
+#[test]
+fn a_biome_and_a_kind_are_replaced_by_name() {
+    let base = base();
+    let desert = source("mymod", "mymod/worldgen/desert.ron", DESERT);
+    let birch = source("othermod", "othermod/worldgen/birch.ron", BIRCH);
+    let merged = merge_worldgen(&base, &[desert, birch], &registry()).unwrap();
+
+    let names = |settings: &WorldgenSettings| -> (Vec<String>, Vec<String>) {
+        (
+            settings.biomes.iter().map(|b| b.name.clone()).collect(),
+            settings
+                .features
+                .kinds
+                .iter()
+                .map(|k| k.name.clone())
+                .collect(),
+        )
+    };
+    assert_eq!(names(&merged), names(&base), "one for one, in place");
+    for (old, new) in base.biomes.iter().zip(&merged.biomes) {
+        assert_eq!(old != new, old.name == "core:desert", "{}", old.name);
+    }
+    for (old, new) in base.features.kinds.iter().zip(&merged.features.kinds) {
+        let theirs = old.name == "mossholm_survival:birch";
+        assert_eq!(old != new, theirs, "{}", old.name);
+    }
+    assert_eq!(
+        merge_worldgen(&base, &[birch, desert], &registry()).unwrap(),
+        merged,
+        "the load order has no part in it"
+    );
+}
+
+/// Audit MONDE-06: `disable` takes a biome, a kind or a surface rule away by name. What still
+/// names one that is gone is refused, never dropped unseen.
+#[test]
+fn a_biome_a_kind_and_a_surface_rule_are_disabled_by_name() {
+    let base = base();
+    let off = |names: &str| format!("(disable: [{names}])");
+    let whole = off(
+        r#""core:cherry_grove", "mossholm_survival:cherry_trees", "mossholm_survival:cherry", "mossholm_survival:sea_gravel""#,
+    );
+    let merged = merge_worldgen(
+        &base,
+        &[source("mymod", "mymod/worldgen/no_cherry.ron", &whole)],
+        &registry(),
+    )
+    .unwrap();
+    assert_eq!(merged.biomes.len(), base.biomes.len() - 1);
+    assert!(merged.biomes.iter().all(|b| b.name != "core:cherry_grove"));
+    assert_eq!(merged.features.kinds.len(), base.features.kinds.len() - 1);
+    assert_eq!(merged.surface.len(), base.surface.len() - 1);
+    assert!(
+        merged
+            .features
+            .kinds
+            .iter()
+            .all(|k| k.name != "mossholm_survival:cherry")
+    );
+
+    // The trees of the grove still stand in it.
+    for gone in ["core:cherry_grove", "mossholm_survival:cherry"] {
+        let text = off(&format!("{gone:?}"));
+        let found = refused(&[source("mymod", "mymod/worldgen/off.ron", &text)]);
+        has(&found, gone);
+        has(&found, "features.placements");
+    }
+}
+
+/// Audit MONDE-06: a biome or a kind is changed by one pack, whatever the load order, as a
+/// placement is.
+#[test]
+fn a_biome_and_a_kind_are_changed_by_one_pack() {
+    let off = |name: &str| format!("(disable: [{name:?}])");
+    for (what, name, replace) in [
+        ("biome", "core:desert", DESERT),
+        ("kind", "mossholm_survival:birch", BIRCH),
+    ] {
+        let off = off(name);
+        let mine = source("mymod", "mymod/worldgen/mine.ron", replace);
+        for theirs in [replace, off.as_str()] {
+            let theirs = source("othermod", "othermod/worldgen/theirs.ron", theirs);
+            for (first, second) in [(mine, theirs), (theirs, mine)] {
+                has(
+                    &refused(&[first, second]),
+                    &format!(
+                        "{what} `{name}` is written by both {} and {}",
+                        first.file, second.file
+                    ),
+                );
+            }
+        }
+        // Twice by one pack is a mistake too.
+        let again = source("mymod", "mymod/worldgen/again.ron", replace);
+        has(
+            &refused(&[mine, again]),
+            &format!("{what} `{name}` is already written in mymod/worldgen/mine.ron"),
+        );
+    }
+
+    // What a pack adds is its own.
+    let glade = source("mymod", "mymod/worldgen/glade.ron", GLADE);
+    for name in ["mymod:glade", "mymod:stub"] {
+        let off = off(name);
+        let theirs = source("othermod", "othermod/worldgen/off.ron", &off);
+        has(
+            &refused(&[glade, theirs]),
+            "is written by both mymod/worldgen/glade.ron and othermod/worldgen/off.ron",
+        );
+        has(
+            &refused(&[theirs, glade]),
+            &format!("`disable` names `{name}`, which no placement"),
+        );
+    }
 }
 
 /// The merged settings are validated whole: a kind two packs both call the same, an unknown
