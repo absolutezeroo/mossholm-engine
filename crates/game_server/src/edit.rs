@@ -263,6 +263,7 @@ impl FrameEdits {
     /// the journal does not.
     pub(crate) fn begin_settling(&mut self) {
         self.settling = true;
+        self.journaled = false;
     }
 
     /// Whether the frame changed the world, or may have, and never reached the journal: the

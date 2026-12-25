@@ -133,11 +133,11 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
 - Never depend on `game_client`; no rendering dependency, Bevy without default features
   (`cargo xtask deps-check`).
 - Keep the server's own Bevy error handler (`failures::install`, in `add_server_plugins`): an error
-  or a panic in a system does not kill the server, it is counted and logged once per interval; the
-  same system failing at every tick saves the world and stops the server
-  (`failed_system_stop_ticks`). A command handler runs inside `catch_unwind`.
+  or a panic in a system does not kill the server, it is counted and logged once per interval; one
+  of our own systems failing at every tick saves the world and stops the server
+  (`failed_system_stop_ticks`), never a library's, which a client may make fail at will. A command handler runs inside `catch_unwind`.
 - A caught panic skips the rest of its system, not the systems after it: one that needs the earlier
-  to have finished checks it (`FrameEdits::is_unjournaled`: nothing unjournaled is ever sent).
+  to have finished checks it (`FrameEdits::is_unjournaled`: a tick's changes that are in no journal are not told).
 
 ## Logs and privacy (INV-13)
 

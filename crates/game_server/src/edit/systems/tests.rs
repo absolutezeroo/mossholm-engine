@@ -72,6 +72,11 @@ fn a_frame_that_did_not_reach_the_journal_is_known() {
     calm.journal(&mut saves, 16, Tick(1));
     assert!(!calm.is_unjournaled());
     assert!(saves.accepts_edits());
+    calm.begin_settling();
+    assert!(
+        calm.is_unjournaled(),
+        "settled again, and stopped on the way"
+    );
 
     let pos = BlockPos::new(1, 2, 3);
     let mut messages = ChunkMessages::default();

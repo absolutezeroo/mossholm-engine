@@ -1,6 +1,6 @@
 //! What fails in the server's systems: Bevy catches it and the server runs on, so it is counted,
-//! logged at most once per interval for each system, and a system that fails tick after tick stops
-//! the server in good order (the final save, then an error code). A server whose edits or saves
+//! logged at most once per interval for each system (a panic also leaves its own line each time, the
+//! panic hook's), and a system of ours that fails tick after tick stops the server in good order (the final save, then an error code). A server whose edits or saves
 //! panic at every tick is only alive in appearance.
 //!
 //! Bevy's error handler is a plain function, called from any thread of the executor, with no access
@@ -65,8 +65,7 @@ struct Failure {
     /// Ticks it failed in, and the updates without a failure since the last of them.
     streak: u32,
     quiet: u32,
-    /// Failing tick after tick stops the server: a system or its run condition. A command or an
-    /// observer fails for one entity (gone, most often), the next one has nothing to do with it.
+    /// Failing tick after tick stops the server ([`stops_the_server`]).
     stops: bool,
 }
 
@@ -153,13 +152,22 @@ pub(crate) fn install(app: &mut App, settings: FailureSettings) {
         );
 }
 
+/// Whether what failed, tick after tick, is a reason to stop: one of our own systems, or its run
+/// condition. A library's is not, because a client may make it fail at will (lightyear 0.31.0 panics
+/// on a `Pong` with a time out of range, ADR 0003), and no client stops the server: its failures are
+/// counted and logged. A command or an observer fails for one entity (gone, most often), the next
+/// one has nothing to do with it.
+fn stops_the_server(context: &ErrorContext) -> bool {
+    matches!(
+        context,
+        ErrorContext::System { .. } | ErrorContext::RunCondition { .. }
+    ) && context.name().starts_with("game_")
+}
+
 /// Bevy's error handler of the server: an error a system returned, or a panic it caught.
 fn report(error: BevyError, context: ErrorContext) {
     let name = format!("{} `{}`", context.kind(), context.name());
-    let stops = matches!(
-        context,
-        ErrorContext::System { .. } | ErrorContext::RunCondition { .. }
-    );
+    let stops = stops_the_server(&context);
     let logged = failures().failed(&name, stops, Instant::now());
     // Written once the lock is free: an error may write a whole backtrace.
     if let Some(unlogged) = logged {

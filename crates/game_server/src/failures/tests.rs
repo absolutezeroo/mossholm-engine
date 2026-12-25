@@ -69,6 +69,28 @@ fn a_system_that_works_again_starts_from_zero() {
     }
 }
 
+/// A client can make a library's system panic at every tick (a forged `Pong`): it must not be able
+/// to stop the server with it.
+#[test]
+fn only_our_own_systems_stop_the_server() {
+    use bevy::ecs::change_detection::Tick;
+    use bevy::utils::prelude::DebugName;
+
+    let system = |name| ErrorContext::System {
+        name: DebugName::borrowed(name),
+        last_run: Tick::new(0),
+    };
+    assert!(stops_the_server(&system(
+        "game_server::edit::systems::settle_edits"
+    )));
+    assert!(!stops_the_server(&system(
+        "lightyear_sync::ping::plugin::PingPlugin::receive"
+    )));
+    assert!(!stops_the_server(&ErrorContext::Command {
+        name: DebugName::borrowed("game_server::session::Leave"),
+    }));
+}
+
 /// An entity gone when its command runs, at every tick for another entity, is no reason to stop;
 /// nor is anything when the setting says never.
 #[test]
