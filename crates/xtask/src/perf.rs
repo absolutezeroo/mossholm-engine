@@ -11,7 +11,7 @@ mod budgets;
 mod divan;
 pub(crate) mod gate;
 pub(crate) mod history;
-mod machine;
+pub(crate) mod machine;
 mod report;
 
 use crate::{Result, workspace_root};

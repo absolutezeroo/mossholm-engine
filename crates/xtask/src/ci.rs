@@ -8,6 +8,7 @@ use crate::deps_check::deps_check;
 use crate::sync_skills::sync_skills;
 use crate::{
     Result, cargo, cargo_in_target, codemap, dist, engine_names, env_check, families, grow, perf,
+    protocol_check,
 };
 
 pub(super) fn ci() -> Result<()> {
@@ -128,8 +129,21 @@ pub(super) fn ci() -> Result<()> {
     families::run(&["--check".to_owned()])?;
     // The packs' program libraries are exactly what their growth settings grow (forests G1).
     grow::run(&["--check".to_owned()])?;
+    // The wire format against the main branch, and each format's bytes against its version.
+    let base = protocol_check::MAIN_BRANCH;
+    let compared = protocol_check::has_base(base);
+    protocol_check::pins::run(false)?;
+    if compared {
+        protocol_check::protocol_check(base)?;
+    }
     // Nothing in a delivered game without a licence that allows it (audit 2, QUALITE-02).
     dist::run(&["--check".to_owned()])?;
+    if !compared {
+        return Err(format!(
+            "local CI incomplete: the wire format was not compared with {base}, which git does \
+             not know (git fetch origin)"
+        ));
+    }
     if !deny {
         return Err(
             "local CI incomplete: every other step passed, but the licences and the known \

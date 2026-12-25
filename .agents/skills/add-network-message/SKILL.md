@@ -88,6 +88,7 @@ cargo xtask long-tests damaged
 cargo check -p game_protocol && cargo check -p game_net
 cargo nextest run -p game_protocol -p game_server
 cargo insta test --check -p game_protocol     # snapshot changed: flag it for human review
+cargo xtask protocol-check --pin              # after the bump and the goldens: pins them to the version
 cargo xtask protocol-check origin/mossholm/foundation
 cargo clippy --workspace --all-targets --locked -- -D warnings
 ```
