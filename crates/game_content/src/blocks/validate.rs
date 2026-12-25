@@ -11,7 +11,7 @@ use crate::{ContentError, PackManifest};
 /// The `on` lists of `blocks`, every loaded pack's in id order, against what a client accepts of
 /// a snapshot (`snapshot/decode.rs`): a list names at most as many blocks as there are block
 /// types, and all lists together at most one per block id. The first list past a bound, `None`
-/// when all fit. Judged over the set and not per pack: a small pack of plants may name more
+/// when all fit. Judged over the set and not per pack: a small pack may well name more
 /// blocks than it has.
 pub(super) fn too_many_named<'a>(
     blocks: impl Iterator<Item = &'a BlockEntry>,
