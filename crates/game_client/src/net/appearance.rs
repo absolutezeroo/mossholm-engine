@@ -29,7 +29,7 @@ pub struct DeclaredAppearance(pub Appearance);
 
 /// Sends the declared look when the local player appears (the server keeps nothing between
 /// connections) and when it changes while the player exists. One message per change.
-fn send_appearance(
+pub(super) fn send_appearance(
     declared: Option<Res<'_, DeclaredAppearance>>,
     appeared: Query<'_, '_, (), Added<LocalPlayer>>,
     players: Query<'_, '_, (), With<LocalPlayer>>,

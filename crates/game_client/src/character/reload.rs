@@ -1,12 +1,14 @@
 //! Reads the player characters again while the game runs, for who draws them: F3+A
 //! ([`DebugAction::Characters`]) takes the character's file, its skins, its model and the clips
-//! of the packs (`assets/animations/`) as they are on the disk now. On a task; when a file does not
+//! of the packs (`assets/animations/`), and what their items look like (`assets/items/`), as they are on
+//! the disk now. On a task; when a file does not
 //! hold, everything stays as it was and the log says why.
 
 use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
 use bevy::tasks::{IoTaskPool, Task};
 
+use super::held::ItemLooks;
 use super::{KnownCharacters, PlayerSkins};
 use crate::content::{PlayerCharacters, load_player_characters};
 use crate::debug::DebugAction;
@@ -52,6 +54,7 @@ pub(super) fn take_again(
     mut reading: ResMut<'_, Reading>,
     mut known: ResMut<'_, KnownCharacters>,
     mut skins: ResMut<'_, PlayerSkins>,
+    mut looks: ResMut<'_, ItemLooks>,
 ) {
     let Some(read) = reading.0.as_mut().and_then(check_ready) else {
         return;
@@ -68,6 +71,7 @@ pub(super) fn take_again(
             for line in character.animations.report() {
                 info!("  {line}");
             }
+            looks.0 = read.items.clone();
             known.0 = read;
             skins.0 = character;
         }
@@ -94,6 +98,7 @@ mod tests {
         let mut app = App::new();
         app.insert_resource(PlayerSkins(known.first.clone()))
             .insert_resource(KnownCharacters(known))
+            .insert_resource(ItemLooks::default())
             .insert_resource(ContentDir(content))
             .init_resource::<Reading>()
             .add_message::<DebugAction>()
@@ -116,6 +121,7 @@ mod tests {
         assert!(!world.resource::<PlayerSkins>().0.animations.mine.is_empty());
         let known = &world.resource::<KnownCharacters>().0;
         assert!(!known.first.animations.mine.is_empty());
+        assert!(!world.resource::<ItemLooks>().0.looks.is_empty());
     }
 
     #[test]

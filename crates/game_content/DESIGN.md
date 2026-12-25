@@ -290,6 +290,11 @@ report and a warning of a client in a world without that pack. `CharacterAnimati
 fills each slot and over what. Looks only: in neither the content hash nor the snapshot. Tests:
 `src/animations/tests.rs`.
 
+**Items in the hand** (`src/item_looks.rs`, ADR 0023): `load_item_looks` reads each pack's
+`assets/items/<stem>.ron`, for the pack's own items: a `.glb` model or a square picture, and how the
+hand holds it. `check_item_looks` tells the files of no loaded item, an error of the content report and
+a warning of a client. Looks only, as the animations. Tests: `src/item_looks/tests.rs`.
+
 ## Screens
 
 `load_screens` reads each pack's `screens/` (definitions) and `assets/screens/` (looks), ADR

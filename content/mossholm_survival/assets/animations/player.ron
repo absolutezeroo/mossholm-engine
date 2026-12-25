@@ -17,4 +17,6 @@
         climb: (clip: "climb", stride: 1.2),
     },
     mine: [(clip: "break", contact: 0.24)],
+    use: [(clip: "place", contact: 0.12)],
+    hold: [(clip: "hold")],
 )

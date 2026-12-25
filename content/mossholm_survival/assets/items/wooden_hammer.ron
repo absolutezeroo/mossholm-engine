@@ -1,0 +1,3 @@
+// What the item `mossholm_survival:wooden_hammer` looks like in the hand (ADR 0023). Its picture is ours
+// (tools/item_pictures/hammer.py).
+(picture: "assets/textures/items/wooden_hammer.png")

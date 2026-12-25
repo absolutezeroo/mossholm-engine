@@ -8,6 +8,7 @@ pub mod discovery;
 pub mod edit_trace;
 pub mod edits;
 pub mod far_view;
+mod hand;
 pub mod inventory;
 pub mod invitation;
 pub mod players;
@@ -63,6 +64,7 @@ pub fn plugin(app: &mut App) {
         view_distance::plugin,
         far_view::plugin,
         appearance::plugin,
+        hand::plugin,
         inventory::plugin,
     ));
 }

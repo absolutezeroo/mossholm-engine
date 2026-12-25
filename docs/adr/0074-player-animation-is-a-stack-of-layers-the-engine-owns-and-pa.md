@@ -80,3 +80,10 @@ No field is parsed before it acts: the format opens once the layers work in code
 - Speeds, angles and fades are starting values of the report, set in play.
 - How the server rewinds moving targets belongs to a combat ADR.
 - The three packs named are All Rights Reserved: nothing of theirs is copied.
+
+## Amendment (2026-12-25, step 11, pending the owner's approval)
+
+- **What a hand holds is the client's claim**, sent as `ClientIntent::Hold` and shown to the others as `PlayerHand` (protocol v25). It is only drawn. The server takes it over when the inventory is its own (step I4).
+- **A hold is added** to what the layers under it do, rather than winning on its bones: an arm that carries still swings with the walk.
+- **`use` fills the arm for a block placed as for a block used**, from one counter (`PlayerAction::used`).
+- **An item is drawn from its pack's `assets/items/` file**, a model or a picture given thickness, else as the block it places; an item with neither is not drawn.

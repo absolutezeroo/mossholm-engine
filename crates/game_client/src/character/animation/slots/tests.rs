@@ -1,4 +1,4 @@
-use game_content::{Filled, MineClip};
+use game_content::{Filled, StrikeClip};
 use game_voxel::Tool;
 
 use super::super::clips::tests::{shipped_animations, shipped_with};
@@ -18,9 +18,9 @@ fn item(name: &str, class: &str) -> ItemType {
     }
 }
 
-fn mine(clip: &str, contact: f32, with: MinedWith) -> (MinedWith, Filled<MineClip>) {
+fn mine(clip: &str, contact: f32, with: InHand) -> (InHand, Filled<StrikeClip>) {
     let entry = Filled {
-        clip: MineClip {
+        clip: StrikeClip {
             clip: clip.to_owned(),
             model: None,
             contact,
@@ -37,17 +37,17 @@ fn mine(clip: &str, contact: f32, with: MinedWith) -> (MinedWith, Filled<MineCli
 fn the_most_precise_swing_is_played() {
     let mut said = shipped_animations();
     said.mine.extend([
-        mine("land", 0.1, MinedWith::Class("mod:digger".into())),
-        mine("walk", 0.2, MinedWith::Item("mod:gold_digger".into())),
+        mine("land", 0.1, InHand::Class("mod:digger".into())),
+        mine("walk", 0.2, InHand::Item("mod:gold_digger".into())),
     ]);
     let (clips, problems) = shipped_with(&said);
     let clips = clips.unwrap();
     assert!(problems.is_empty(), "{problems:?}");
     let contact = |item: Option<&ItemType>| {
-        let place = clips.swing_with(item).unwrap();
+        let place = clips.swing_with(Does::Mine, item).unwrap();
         clips.swing(place).unwrap().contact
     };
-    let own = said.mine[&MinedWith::Anything].clip.contact;
+    let own = said.mine[&InHand::Anything].clip.contact;
     for (item, expected) in [
         (None, own),
         (Some(item("mod:cutter", "mod:cutter")), own),
@@ -68,7 +68,7 @@ fn an_entry_that_cannot_be_played_is_told_and_left_out() {
     let fly = said.body.get_mut(&BodySlot::Fly).unwrap();
     fly.clip.model = Some("mod/models/none.glb".to_owned());
     said.mine
-        .extend([mine("land", 9.0, MinedWith::Item("mod:late".into()))]);
+        .extend([mine("land", 9.0, InHand::Item("mod:late".into()))]);
     let (clips, problems) = shipped_with(&said);
     let clips = clips.unwrap();
     assert_eq!(problems.len(), 3, "{problems:?}");
@@ -79,7 +79,7 @@ fn an_entry_that_cannot_be_played_is_told_and_left_out() {
     assert_eq!(clips.of(BodySlot::Run).stride, walk);
     assert!(
         clips
-            .swing_with(Some(&item("mod:late", "mod:none")))
+            .swing_with(Does::Mine, Some(&item("mod:late", "mod:none")))
             .is_some()
     );
 
@@ -93,4 +93,26 @@ fn the_shipped_animations_hold() {
     let (clips, problems) = shipped_with(&shipped_animations());
     assert!(clips.is_some());
     assert!(problems.is_empty(), "{problems:?}");
+}
+
+/// An item with a clip to mine and none to use strikes with the one there is for any use; without
+/// one at all, as it mines.
+#[test]
+fn an_item_is_used_as_its_most_precise_use_says_or_as_it_mines() {
+    let mut said = shipped_animations();
+    let own = said.uses[&InHand::Anything].clip.contact;
+    let digger = item("mod:digger", "mod:digger");
+    said.mine
+        .extend([mine("land", 0.1, InHand::Item("mod:digger".into()))]);
+    let contact = |said: &game_content::CharacterAnimations| {
+        let clips = shipped_with(said).0.unwrap();
+        let place = clips.swing_with(Does::Use, Some(&digger)).unwrap();
+        clips.swing(place).unwrap().contact
+    };
+    assert!((contact(&said) - own).abs() < 1e-6);
+    said.uses
+        .extend([mine("walk", 0.2, InHand::Class("mod:digger".into()))]);
+    assert!((contact(&said) - 0.2).abs() < 1e-6);
+    said.uses.clear();
+    assert!((contact(&said) - 0.1).abs() < 1e-6);
 }

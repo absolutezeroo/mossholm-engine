@@ -75,9 +75,9 @@ struct SharedMaterial {
     material: Handle<CharacterMaterial>,
 }
 
-/// Every [`CharacterMaterial`], by the `StandardMaterial` it was built from. Never shrinks:
-/// it holds one entry per distinct source material (the part catalogue), whatever the number
-/// of players.
+/// Every [`CharacterMaterial`], by the `StandardMaterial` it was built from: one entry per distinct
+/// source material (the models of the packs, and the items drawn, which go with the session:
+/// [`LitMaterials::forget`]), whatever the number of players.
 #[derive(Resource, Default, Debug)]
 pub struct CharacterMaterials(BTreeMap<AssetId<StandardMaterial>, SharedMaterial>);
 
@@ -90,29 +90,29 @@ impl CharacterMaterials {
 
 /// Turns imported `StandardMaterial`s into the shared [`CharacterMaterial`]s.
 #[derive(SystemParam)]
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "held items and equipment go through it (roadmap I3)"
-    )
-)]
 pub(super) struct LitMaterials<'w> {
     cache: ResMut<'w, CharacterMaterials>,
-    sources: Res<'w, Assets<StandardMaterial>>,
+    sources: ResMut<'w, Assets<StandardMaterial>>,
     materials: ResMut<'w, Assets<CharacterMaterial>>,
     settings: Res<'w, ShadingSettings>,
     held_light: Option<Res<'w, HeldLightBuffer>>,
 }
 
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "held items and equipment go through it (roadmap I3)"
-    )
-)]
 impl LitMaterials<'_> {
+    /// The character material of values made here, and its source, for [`Self::forget`].
+    pub(super) fn lit(
+        &mut self,
+        base: StandardMaterial,
+    ) -> (AssetId<StandardMaterial>, Handle<CharacterMaterial>) {
+        let source = self.sources.add(base);
+        (source.id(), self.lit_of(&source))
+    }
+
+    /// The material built from `source` is drawn no more.
+    pub(super) fn forget(&mut self, source: AssetId<StandardMaterial>) {
+        self.cache.0.remove(&source);
+    }
+
     /// The character material of `source`, built on its first use: a copy of the source's
     /// values (its texture handles included, so the image and its sampler are shared, not
     /// copied) with the current [`ShadingLook`]. A source not loaded (never expected: the glbs

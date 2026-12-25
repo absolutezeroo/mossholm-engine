@@ -14,6 +14,7 @@ use lightyear::prelude::client::Client;
 use lightyear::prelude::{Connected, LocalTimelineShift, MessageSender};
 
 use super::LocalPlayer;
+use super::hand::LocalHand;
 use super::mining::{Mining, Step, Target};
 use crate::input::{Actions, action};
 use crate::net::ChunkRevisions;
@@ -257,9 +258,10 @@ pub fn predict_edit(
     mut predicted: ResMut<'_, PredictedEdits>,
     mut light: ResMut<'_, crate::terrain::light::LightWorker>,
     mut senders: Query<'_, '_, &mut MessageSender<ClientIntent>, (With<Client>, With<Connected>)>,
-    (trace, revisions): (
+    (trace, revisions, hand): (
         Option<ResMut<'_, EditTrace>>,
         Option<Res<'_, ChunkRevisions>>,
+        Option<ResMut<'_, LocalHand>>,
     ),
 ) {
     let (Some(edit), Ok(mut sender)) = (edit, senders.single_mut()) else {
@@ -327,6 +329,12 @@ pub fn predict_edit(
     for change in applied.cells() {
         let (pos, old, new) = (change.pos, change.old, change.new);
         light.written(CellWritten { pos, old, new }, change.new_fluid);
+    }
+    // A break is seen as `Mining` counts it.
+    if !matches!(edit, Edit::Break { .. } | Edit::BreakPart { .. })
+        && let Some(mut hand) = hand
+    {
+        hand.used = hand.used.wrapping_add(1);
     }
     let seq = predicted.predict(applied);
     // Applied after this tick, before the next one is simulated: so will the server (ADR 0070).

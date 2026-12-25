@@ -84,6 +84,18 @@ BREAK = keyed([
 ])
 
 
+# A block goes down in front: the hand reaches out at half height, and comes back.
+PLACE = keyed([
+    (0.0, {"arm_r": {"rotation": (30, 0, 0)}, "forearm_r": {"rotation": (45, 0, 0)}}),
+    (0.12, {"arm_r": {"rotation": (72, 6, 0)}, "forearm_r": {"rotation": (8, 0, 0)},
+            "body": {"rotation": (-4, 7, 0)}, "head": {"rotation": (3, -6, 0)}}),
+    (0.3, {"arm_r": {"rotation": (30, 0, 0)}, "forearm_r": {"rotation": (45, 0, 0)}}),
+])
+# Added to what the arm does: the forearm up, so that what the hand holds clears the leg.
+HOLD = keyed([(0.0, {"arm_r": {"rotation": (2, 0, 4)}, "forearm_r": {"rotation": (14, 0, 0)}}),
+              (1.0, {"arm_r": {"rotation": (2, 0, 4)}, "forearm_r": {"rotation": (14, 0, 0)}})])
+
+
 def pose(**over):
     """Idle base pose with attitude (head down and turned, asymmetric arms, toes out), plus overrides."""
     base = {"head": (3, -4, 0), "body": (0, 0, 1), "arm_r": (0, 0, 4), "arm_l": (2, 0, -6),
@@ -149,10 +161,11 @@ def climb(p):
             "shin_r": {"rotation": (-46 + 34 * s, 0, 0)}, "shin_l": {"rotation": (-46 - 34 * s, 0, 0)}}
 
 
-SMOOTH_CLIPS = {"idle", "sneak_idle", "jump_start", "jump_loop", "land", "break"}  # few keys: catmullrom curves
+SMOOTH_CLIPS = {"idle", "sneak_idle", "jump_start", "jump_loop", "land", "break", "place"}  # few keys: catmullrom curves
 # The gaits go one stride forward a cycle (`gait.py`): the game moves them on by the distance
 # travelled, with the strides `blocky.py` writes in `assets/animations/player.ron`.
 SWING_CONTACT = 0.24
+PLACE_CONTACT = 0.12
 CLIMB_STRIDE = 1.2
 WALK_LENGTH, WALK = gait.cycle("walk")
 RUN_LENGTH, RUN = gait.cycle("run")
@@ -162,8 +175,9 @@ ANIMS = [("idle", 2.5, "loop", IDLE), ("walk", WALK_LENGTH, "loop", WALK), ("run
          ("jump_start", 0.2, "once", JUMP_START),
          ("jump_loop", 0.6, "loop", JUMP_LOOP), ("land", 0.35, "once", LAND), ("break", 0.45, "loop", BREAK),
          ("swim", 1.2, "loop", sampled(1.2, swim)), ("tread", 1.6, "loop", sampled(1.6, tread)),
-         ("fly", 2.4, "loop", sampled(2.4, fly, 0.1)), ("climb", 0.6, "loop", sampled(0.6, climb))]
-MASKED_CLIPS = {"break"}  # an action, layered over another clip on the bones it keys only
+         ("fly", 2.4, "loop", sampled(2.4, fly, 0.1)), ("climb", 0.6, "loop", sampled(0.6, climb)),
+         ("place", 0.3, "loop", PLACE), ("hold", 1.0, "loop", HOLD)]
+MASKED_CLIPS = {"break", "place", "hold"}  # layered over another clip on the bones they key only
 
 
 def complete(anims):
