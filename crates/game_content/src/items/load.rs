@@ -28,12 +28,16 @@ pub(crate) struct ItemPack<'a, S> {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ItemFile {
+    /// The most one stack holds, up to 999 (99); 1 for an item that wears.
     #[serde(default)]
     stack: Option<Most>,
+    /// How much it may be used before it is worn out; left out, it never wears.
     #[serde(default)]
     durability: Option<Most>,
+    /// The block it places, by full name.
     #[serde(default)]
     places: Option<String>,
+    /// The tool it is.
     #[serde(default)]
     tool: Option<ToolSection>,
 }
@@ -41,9 +45,12 @@ struct ItemFile {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct ToolSection {
+    /// The class that the `mining` of a block names (`namespace:name`).
     class: String,
+    /// It does for the blocks of its class that ask for this tier or less.
     #[serde(default)]
     tier: u8,
+    /// Its speed on those blocks, in percent of a hand's, 100 to 10000.
     speed: u16,
 }
 

@@ -78,6 +78,10 @@ fn defaults_without_any_source() {
         DEFAULT_SPAWN_PREGEN_RADIUS
     );
     assert_eq!(config.world_limits(), WorldLimits::default());
+    assert_eq!(
+        config.mechanism_limits(),
+        crate::mechanisms::MechanismLimits::default()
+    );
     assert_eq!(config.netcode_key(), DEV_PRIVATE_KEY);
     assert_eq!(config.interest(), Interest::DEFAULT);
     assert_eq!(config.edit_limits(), crate::edit::EditLimits::default());

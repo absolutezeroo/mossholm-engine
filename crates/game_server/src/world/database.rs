@@ -89,7 +89,7 @@ pub struct LoadedWorld {
     /// What opening found, for [`crate::log_world`].
     pub report: DatabaseReport,
     /// What the content's blocks do on their own, on the world's ids: [`crate::insert_content_rules`].
-    pub content_rules: Arc<crate::edit::ContentRules>,
+    pub content_rules: Arc<crate::mechanisms::ContentRules>,
     /// The content's item types (ADR 0023): sent to clients with the registry.
     pub items: ItemRegistry,
     /// The content's bodies (ADR 0055), as `items`.
@@ -375,10 +375,10 @@ pub fn open_world_database(
     let cheats_used = client.meta_blocking(MetaKey::CheatsUsed).map_err(request)?;
     let item_ids = ItemIds::reserve(&mut client).map_err(request)?;
     mark_started(&dir, &mut client);
-    let content_rules = crate::edit::ContentRules::new(
+    let content_rules = crate::mechanisms::ContentRules::new(
         &rules,
         &blocks.registry,
-        crate::edit::TimedWorld {
+        crate::mechanisms::TimedWorld {
             seed: meta.seed,
             opened: clock.ticks(),
             max_unloaded_ticks: config.timed_max_unloaded_ticks.value.into(),

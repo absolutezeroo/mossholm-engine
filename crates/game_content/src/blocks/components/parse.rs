@@ -17,39 +17,54 @@ use super::{
 use crate::ContentError;
 use crate::blocks::properties::PropertyKind;
 
-/// The block file with its components unread: what serde checks in one pass (fields, types,
-/// unknown fields), positioned by `ron` as before.
+/// `blocks/<name>.ron`: the block `pack:name`.
+// Its components are unread: what serde checks in one pass (fields, types, unknown fields),
+// positioned by `ron` as before.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(in crate::blocks) struct BlockFile<'a> {
+    /// Whether it stops bodies and holds what is placed on it.
     #[serde(default = "yes")]
     pub solid: bool,
+    /// Whether it hides the faces of the blocks it touches, and darkens the corners beside it.
     #[serde(default = "yes")]
     pub opaque: bool,
+    /// Whether players may break it.
     #[serde(default = "yes")]
     pub breakable: bool,
+    /// Whether players may place it.
     #[serde(default = "yes")]
     pub placeable: bool,
+    /// Whether an item places it.
     #[serde(default)]
     pub item: crate::blocks::BlockItem,
+    /// What mining it takes; left out, it breaks at once.
     #[serde(default, deserialize_with = "some")]
     pub mining: Option<MiningFile>,
     /// The render bucket (ADR 0022 stage D): `opaque` when left out.
     #[serde(default)]
     pub render: crate::blocks::Render,
+    /// Its colour on maps, red, green and blue; in the world its textures show.
     pub color: [u8; 3],
+    /// Its properties and the values of each: a state for every combination.
     #[serde(default)]
     pub properties: BTreeMap<String, PropertyKind>,
+    /// The value of each property in the state it is placed in.
     #[serde(default)]
     pub default: BTreeMap<String, String>,
+    /// Full names of the blocks it replaces, in worlds saved with an older pack.
     #[serde(default)]
     pub aliases: Vec<String>,
+    /// For a property, its values that are gone and the one that takes the place of each.
     #[serde(default)]
     pub value_aliases: BTreeMap<String, BTreeMap<String, String>>,
+    /// The groups of blocks it is in (`namespace:name`).
     #[serde(default)]
     pub tags: Vec<String>,
+    /// What it does, in every state.
     #[serde(default, borrow)]
     pub components: Vec<&'a RawValue>,
+    /// What some of its states do differently.
     #[serde(default, borrow)]
     pub permutations: Vec<PermutationFile<'a>>,
 }
@@ -69,13 +84,18 @@ fn some<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(in crate::blocks) struct MiningFile {
+    /// How long it takes by hand, in ticks (30 a second), 1 to 6000.
     ticks: u16,
+    /// The class of tool it wants (`namespace:name`); left out, a hand is as good as any.
     #[serde(default, deserialize_with = "some")]
     tool: Option<String>,
+    /// The least tier of that class it yields to, with `requires_tool`.
     #[serde(default)]
     tier: u8,
+    /// Without such a tool it still breaks, and yields nothing.
     #[serde(default)]
     requires_tool: bool,
+    /// What `ticks` is multiplied by without a tool of its class, in percent, 100 to 10000 (300).
     #[serde(default, deserialize_with = "some")]
     wrong_tool: Option<u16>,
 }

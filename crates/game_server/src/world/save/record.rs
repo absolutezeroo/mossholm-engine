@@ -8,8 +8,9 @@ use game_persistence::{
 use game_sim::Tick;
 use game_voxel::ChunkPos;
 
-use super::{ChunkSaves, EditRecord};
-use crate::edit::TimedRows;
+use super::ChunkSaves;
+use crate::mechanisms::EditRecord;
+use crate::mechanisms::TimedRows;
 
 impl ChunkSaves {
     /// `row`'s player was created this tick (its first login): its rows ride the tick's

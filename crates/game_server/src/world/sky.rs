@@ -348,25 +348,6 @@ impl ServerSky {
         self.blocked(pos, self.above(pos)).complement()
     }
 
-    /// Whether nothing above `pos`, in its chunk of `world` or in those above, stops the sky's fall:
-    /// as of the last [`Self::flush`] for the chunks above. `None`: its chunk is not loaded.
-    pub(crate) fn sees(
-        &self,
-        world: &VoxelWorld,
-        registry: &BlockRegistry,
-        pos: BlockPos,
-    ) -> Option<bool> {
-        let (chunk, local) = pos.split();
-        let (x, z) = (local.x(), local.z());
-        world.chunk(chunk)?;
-        let blocked = (local.y() + 1..CHUNK_SIZE as u16).any(|y| {
-            LocalPos::new(x, y, z)
-                .and_then(|above| world.cell(chunk.block(above)))
-                .is_some_and(|cell| cell_blocks(registry, cell))
-        });
-        Some(!blocked && !self.column_covered(chunk, x, z))
-    }
-
     /// Whether a layer above `pos` blocks its column `(x, z)`: what [`Self::open_mask`] says of one
     /// column, without the masks of the others.
     fn column_covered(&self, pos: ChunkPos, x: u16, z: u16) -> bool {
@@ -478,6 +459,22 @@ impl ServerSky {
             }
             self.add(&mut above, below);
         }
+    }
+}
+
+impl crate::mechanisms::OpenSky for ServerSky {
+    /// Whether nothing above `pos`, in its chunk of `world` or in those above, stops the sky's fall:
+    /// as of the last [`ServerSky::flush`] for the chunks above. `None`: its chunk is not loaded.
+    fn sees(&self, world: &VoxelWorld, registry: &BlockRegistry, pos: BlockPos) -> Option<bool> {
+        let (chunk, local) = pos.split();
+        let (x, z) = (local.x(), local.z());
+        world.chunk(chunk)?;
+        let blocked = (local.y() + 1..CHUNK_SIZE as u16).any(|y| {
+            LocalPos::new(x, y, z)
+                .and_then(|above| world.cell(chunk.block(above)))
+                .is_some_and(|cell| cell_blocks(registry, cell))
+        });
+        Some(!blocked && !self.column_covered(chunk, x, z))
     }
 }
 

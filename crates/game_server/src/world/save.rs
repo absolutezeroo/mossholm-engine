@@ -48,10 +48,10 @@ use bevy::prelude::*;
 use game_persistence::{ColumnKey, JournalEdit, SkyRow, SurfaceWrite, TickBatch};
 use game_protocol::PlayerId;
 use game_sim::{Tick, VoxelWorld};
-use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision};
+use game_voxel::ChunkPos;
 
 use super::{ChunkMessages, CurrentBytes, StaleChunks, WorldClock, WorldDatabase, WorldLimits};
-use crate::edit::TimedRows;
+use crate::mechanisms::TimedRows;
 use crate::schedule::ServerSet;
 use crate::shutdown::{FinalSave, SavingExplored, Stopping};
 
@@ -91,21 +91,6 @@ pub const DEFAULT_CHECKPOINT_EDITS: usize = 256;
 /// chunk's journal never reaches it.
 pub const MAX_CHECKPOINT_EDITS: usize = 4_096;
 const _: () = assert!(MAX_CHECKPOINT_EDITS < game_persistence::MAX_JOURNAL_ROWS);
-
-/// One accepted edit, as the edit handler hands it over.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct EditRecord {
-    pub pos: BlockPos,
-    /// The chunk's revision once the edit is applied.
-    pub revision: ChunkRevision,
-    pub block: BlockId,
-    /// The cell's second part (ADR 0036 amendment: a mixed cell), air for a
-    /// single block; journaled with the block.
-    pub second: BlockId,
-    /// The cell's fluid once the edit is applied (ADR 0047), air for none; journaled with the
-    /// block.
-    pub fluid: BlockId,
-}
 
 /// The tick's side of world persistence: chunk rows and, in the same batch, the player rows.
 #[derive(Resource, Debug, Default)]

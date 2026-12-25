@@ -42,9 +42,9 @@ use game_sim::{TICK_HZ, Tick, VoxelWorld};
 use game_voxel::ChunkPos;
 
 use super::{
-    ChunkGeneration, ChunkMessages, ChunkSaves, Retained, StaleChunks, WorldLimits, round_robin,
-    ticks_since,
+    ChunkGeneration, ChunkMessages, ChunkSaves, Retained, StaleChunks, WorldLimits, ticks_since,
 };
+use crate::round_robin::round_robin;
 use crate::streaming::{ChunkHolders, ChunkStream};
 
 /// Default ticks a chunk nobody wants stays loaded before it may unload (once everything about
@@ -279,7 +279,7 @@ pub(crate) fn unload_idle_chunks(
     tick: Res<'_, Tick>,
     limits: Res<'_, WorldLimits>,
     mut saves: ResMut<'_, ChunkSaves>,
-    mut updates: Option<ResMut<'_, crate::edit::BlockUpdates>>,
+    mut updates: Option<ResMut<'_, crate::mechanisms::BlockUpdates>>,
     mut sky: Option<ResMut<'_, super::ServerSky>>,
     generation: Res<'_, ChunkGeneration>,
     clock: Option<Res<'_, super::WorldClock>>,
