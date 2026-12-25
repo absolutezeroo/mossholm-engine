@@ -49,6 +49,10 @@ Chosen option: **1, surface tiles**, because only the surface is sent (no caves,
 
 Tests per stage (`docs/specs/far-view.md`): tile codec round trip and arbitrary bytes, the mesher watertight and its quads within the slice, the exact path equal to a scan of generated chunks, the estimated path's error bounded, an edit updating a distant player's tile at every level, an idle world building nothing, the server choosing every tile (a hostile client's requests ignored), window and cap tests. Measured with `fly-bench` (radius 32 against 12 plus far 64 and 128) and the load test with tile-acking bots. Called into question if a ring costs more than 300 MB of video memory after L7's levers, more than 1 core-second per fresh join, or more than 50 KiB/s per flying player.
 
+### Amendment (2026-12-25, with ADR 0076): what one walks through is no top
+
+A sample's top is its highest block with a collision box, or a fluid (`game_voxel::is_seen_from_afar`), for the generator's tiles and for the edited columns alike. A plant or a web was a full cube of its colour from afar. The rows of `column_surface` written before keep their top until the column changes again.
+
 ## Pros and cons of the options
 
 ### 1. Surface tiles

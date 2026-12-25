@@ -114,6 +114,17 @@ impl Fades {
         }
     }
 
+    /// How far the legs are in their cycle, and how much they step, both from 0 to 1.
+    pub fn steps(&self, clips: &Clips) -> (f32, f32) {
+        let playing = self.under.iter().chain([&self.top]);
+        let stepping = playing.fold(0.0, |stepping, playing| {
+            let steps = playing.anim != BodySlot::Climb && clips.of(playing.anim).stride.is_some();
+            let into = if steps { 1.0 } else { 0.0 };
+            stepping + (into - stepping) * playing.shown
+        });
+        (self.step, stepping)
+    }
+
     pub fn lay(&self, clips: &Clips, pose: &mut Pose) {
         for playing in self.under.iter().chain([&self.top]) {
             let played = clips.of(playing.anim);

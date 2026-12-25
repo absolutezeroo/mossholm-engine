@@ -4,8 +4,11 @@
 use bevy::animation::{AnimationTargetId, animated_field};
 use bevy::asset::uuid::Uuid;
 use bevy::gltf::{Gltf, GltfNode};
+use bevy::math::Affine3A;
 use bevy::platform::collections::HashSet;
 use bevy::prelude::*;
+
+use super::first_person::Limb;
 
 /// Samples a second of a clip's table: fine enough that a sharp turn at a key is cut by a degree
 /// or two, for a few milliseconds.
@@ -19,7 +22,7 @@ const FARTHEST: f32 = 1.0;
 const GAP: (f32, f32) = (5.0, 0.05);
 /// The bones an action turns from where the layers below hold them, instead of taking them over:
 /// a walker that swings an arm still leans and sways.
-const CORE: [&str; 3] = ["root", "body", "head"];
+const CORE: [&str; 5] = ["root", "hips", "body", "chest", "head"];
 
 /// How a bone is held, from its parent.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -35,6 +38,9 @@ struct Bone {
     target: AnimationTargetId,
     rest: BonePose,
     core: bool,
+    /// The bone it hangs from, before it in the skeleton, and where the nodes between them put it.
+    parent: Option<usize>,
+    from: Affine3A,
 }
 
 /// The bones of a model that its clips move. A clip's tracks and a pose follow their order.
@@ -45,16 +51,17 @@ impl Skeleton {
     /// Those of `gltf` named in `bones`, held as the model is at rest.
     pub fn read(gltf: &Gltf, nodes: &Assets<GltfNode>, bones: &[String]) -> Self {
         // A clip names a bone by the path to it, as the loader does.
-        let mut open: Vec<(Vec<String>, &GltfNode)> = gltf
+        let mut open: Vec<(Vec<String>, &GltfNode, Option<usize>, Affine3A)> = gltf
             .nodes
             .iter()
             .filter_map(|node| nodes.get(node))
             .filter(|node| node.is_animation_root)
-            .map(|node| (vec![node.name.clone()], node))
+            .map(|node| (vec![node.name.clone()], node, None, Affine3A::IDENTITY))
             .collect();
         let mut found = Vec::new();
         let mut names = HashSet::new();
-        while let Some((path, node)) = open.pop() {
+        while let Some((path, node, parent, from)) = open.pop() {
+            let mut hangs = (parent, from * node.transform.compute_affine());
             if bones.contains(&node.name) && names.insert(node.name.clone()) {
                 found.push(Bone {
                     name: node.name.clone(),
@@ -64,12 +71,15 @@ impl Skeleton {
                         translation: node.transform.translation,
                     },
                     core: CORE.contains(&node.name.as_str()),
+                    parent,
+                    from,
                 });
+                hangs = (Some(found.len() - 1), Affine3A::IDENTITY);
             }
             for child in node.children.iter().filter_map(|child| nodes.get(child)) {
                 let mut path = path.clone();
                 path.push(child.name.clone());
-                open.push((path, child));
+                open.push((path, child, hangs.0, hangs.1));
             }
         }
         Self(found)
@@ -111,6 +121,32 @@ impl Skeleton {
     /// The arm that mines and holds.
     pub fn acting_arm(&self) -> Option<usize> {
         self.place_of("arm_r")
+    }
+
+    /// The right arm, then the left one.
+    pub fn arms(&self) -> [Option<Limb>; 2] {
+        [("arm_r", "forearm_r"), ("arm_l", "forearm_l")].map(|(upper, lower)| {
+            Some(Limb {
+                upper: self.place_of(upper)?,
+                lower: self.place_of(lower),
+            })
+        })
+    }
+
+    /// Where the bone at `bone` is in the model, held as `pose` says.
+    pub fn place(&self, pose: &[BonePose], bone: usize) -> Affine3A {
+        let held = pose.get(bone).map_or(Affine3A::IDENTITY, BonePose::affine);
+        self.under(pose, bone) * held
+    }
+
+    /// Where the bone at `bone` hangs from: what its own pose is counted from.
+    pub fn under(&self, pose: &[BonePose], bone: usize) -> Affine3A {
+        let Some(bone) = self.0.get(bone) else {
+            return Affine3A::IDENTITY;
+        };
+        // Each parent comes before.
+        let parent = bone.parent.map(|parent| self.place(pose, parent));
+        parent.unwrap_or(Affine3A::IDENTITY) * bone.from
     }
 
     fn place_of(&self, name: &str) -> Option<usize> {
@@ -209,6 +245,12 @@ impl Clip {
         })
     }
 
+    /// Whether it says anything of the bone at `bone`.
+    pub fn keys(&self, bone: usize) -> bool {
+        (self.tracks.get(bone))
+            .is_some_and(|track| track.rotation.is_some() || track.translation.is_some())
+    }
+
     /// Seconds from its start to its end.
     pub fn length(&self) -> f32 {
         self.length
@@ -268,12 +310,44 @@ impl Pose {
         }
     }
 
+    /// As [`Self::lay`], on the bone at `bone` alone.
+    pub fn lay_bone(&mut self, bone: usize, clip: &Clip, time: f32, weight: f32) {
+        if let (Some(held), Some(track)) = (self.0.get_mut(bone), clip.tracks.get(bone)) {
+            held.lay(clip, track, time, weight);
+        }
+    }
+
+    /// Turns the bone at `bone` by `turn`, about its own axes.
+    pub fn turn_within(&mut self, bone: usize, turn: Quat) {
+        if let Some(held) = self.0.get_mut(bone) {
+            held.rotation = (held.rotation * turn).normalize();
+        }
+    }
+
+    pub fn put(&mut self, bone: usize, held: BonePose) {
+        if let Some(bone) = self.0.get_mut(bone) {
+            *bone = held;
+        }
+    }
+
+    /// Brings the bone at `bone` to where `other` holds it, by `weight`.
+    pub fn mix(&mut self, bone: usize, other: &Self, weight: f32) {
+        if let (Some(held), Some(other)) = (self.0.get_mut(bone), other.0.get(bone)) {
+            held.rotation = held.rotation.lerp(other.rotation, weight);
+            held.translation = held.translation.lerp(other.translation, weight);
+        }
+    }
+
     pub fn bones(&self) -> &[BonePose] {
         &self.0
     }
 }
 
 impl BonePose {
+    pub fn affine(&self) -> Affine3A {
+        Affine3A::from_rotation_translation(self.rotation, self.translation)
+    }
+
     /// What `clip` turns and moves from `rest`, over how the bone is held.
     fn add(&mut self, rest: Self, clip: &Clip, track: &Track, time: f32, weight: f32) {
         let mut moved = rest;

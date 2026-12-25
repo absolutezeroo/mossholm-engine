@@ -82,4 +82,5 @@ Still proposed: ADR 0054, whose MCP server is not built. The shared scheduler (0
 | 0072 | [A world chooses its game pack and its add-on packs, in its `world.ron`](0072-a-world-chooses-its-game-pack-and-its-add-on-packs.md) | Accepted (2026-12-25) |
 | 0074 | [Player animation is a stack of layers the engine owns and packs fill](0074-player-animation-is-a-stack-of-layers-the-engine-owns-and-pa.md) | Proposed (2026-12-25) |
 | 0075 | [A signal is worked out from its sources, one network at a time](0075-a-signal-is-worked-out-from-its-sources-one-network-at-a-tim.md) | Proposed (2026-12-25) |
+| 0076 | [A block may be drawn from a free model of turned quads](0076-a-block-may-be-drawn-from-a-free-model-of-turned-quads.md) | Proposed (2026-12-25) |
 | 0077 | [The game's own profiler records, and Perfetto shows](0077-the-games-own-profiler-records-and-perfetto-shows.md) | Proposed (2026-12-25) |
