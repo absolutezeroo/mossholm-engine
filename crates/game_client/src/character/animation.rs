@@ -1,28 +1,49 @@
-//! Drives every character's clips from its simulated motion (`SimVel`, `MoveState`, both
-//! replicated, so remote players animate like the local one), with one `AnimationGraph`
-//! shared by all characters (`many_foxes` pattern) and `AnimationTransitions` crossfades.
+//! Poses every character from its simulated motion (`SimVel`, `MoveState`, both replicated, so
+//! remote players animate like the local one) in layers of our own (ADR 0074): the bones at rest,
+//! the clip of what the body does, faded in over the last one ([`fades`]), then the arm that
+//! mines ([`swing`], this client's player only). Bevy loads the clips ([`clips`]) and evaluates
+//! none of them.
 //! Another player is drawn a little in the past: its clips, heading, body and fluid are those
 //! of the state drawn (`net::players::smoothing`), not of the last one received.
 //! In a fluid (`game_sim::fluid_contact`, read from the fluids this client holds) a body off the
 //! ground swims, or treads when it goes nowhere.
 //! The model also turns, smoothed, towards its horizontal movement direction.
 //!
-//! Clip names are a contract with `tools/character_models/clips.py` (skill
-//! `voxel-character-art`). Every full-body clip must key all the bones it may inherit from
-//! another clip: Bevy leaves a property no active clip animates at its last value.
+//! Clip names, and when the `break` clip touches, are a contract with
+//! `tools/character_models/clips.py` (skill `voxel-character-art`).
+
+mod clips;
+mod fades;
+mod swing;
+#[cfg(test)]
+mod timing_tests;
+
+#[cfg(test)]
+pub(super) use clips::tests::shipped_clips;
 
 use std::time::Duration;
 
-use bevy::animation::ActiveAnimation;
+use bevy::ecs::system::SystemParam;
+use bevy::gltf::{Gltf, GltfNode};
 use bevy::prelude::*;
 use game_sim::{
     Blocks, Bodies, BodyMotion, BodyState, FluidContact, MoveState, Posture, SimPos, SimVel,
-    VoxelWorld, fluid_contact,
+    TICK_HZ, Tick, VoxelWorld, fluid_contact,
 };
 
 use super::assets::CharacterKit;
+use super::spawn::CharacterModel;
 use crate::net::players::smoothing::{Body, OtherPlayer};
+use crate::player::control::{LocalPlayer, Mining};
 use crate::units::{BLOCKS_PER_SECOND_PER_UNIT, top_speed};
+use clips::{Clip, Pose, Skeleton};
+use fades::Fades;
+use swing::{Mined, Swing, SwingClip};
+
+/// The clip of an arm that mines.
+const SWING: &str = "break";
+/// When it touches, in seconds from its start.
+const SWING_CONTACT: f32 = 0.24;
 
 /// A body's top speeds on ordinary ground, blocks/s: the clips' reference speeds (derived from
 /// what the simulation moves it with, not tunables).
@@ -155,13 +176,66 @@ impl Anim {
     }
 }
 
-/// The shared graph node of each clip.
-#[derive(Clone, Copy, Debug)]
-pub struct AnimNodes(pub [AnimationNodeIndex; 8]);
+/// The clips of a character's model, read for its bones.
+#[derive(Clone, Debug)]
+pub struct Clips {
+    skeleton: Skeleton,
+    body: [Clip; 8],
+    /// `None` in a model without it: its characters mine with their arms at their sides.
+    swing: Option<SwingClip>,
+}
 
-impl AnimNodes {
-    pub fn get(&self, anim: Anim) -> AnimationNodeIndex {
-        let Self([idle, walk, run, jump_start, fall, land, swim, tread]) = *self;
+impl Clips {
+    /// Those of `gltf` for the bones named in `bones`; else the names of the ones it lacks.
+    pub fn read(
+        gltf: &Gltf,
+        nodes: &Assets<GltfNode>,
+        animations: &Assets<AnimationClip>,
+        bones: &[String],
+    ) -> Result<Self, Vec<&'static str>> {
+        let skeleton = Skeleton::read(gltf, nodes, bones);
+        let read = |name: &str| {
+            let clip = animations.get(gltf.named_animations.get(name)?)?;
+            Clip::read(clip, &skeleton)
+        };
+        let clips = Anim::ALL.map(|anim| read(anim.clip()));
+        let [
+            Some(a),
+            Some(b),
+            Some(c),
+            Some(d),
+            Some(e),
+            Some(f),
+            Some(g),
+            Some(h),
+        ] = clips
+        else {
+            let missing = Anim::ALL.iter().zip(&clips);
+            return Err(missing
+                .filter(|(_, clip)| clip.is_none())
+                .map(|(anim, _)| anim.clip())
+                .collect());
+        };
+        let swing = read(SWING)
+            .filter(|clip| clip.length() > SWING_CONTACT)
+            .map(|clip| SwingClip {
+                clip,
+                contact: SWING_CONTACT,
+            });
+        Ok(Self {
+            body: [a, b, c, d, e, f, g, h],
+            swing,
+            skeleton,
+        })
+    }
+
+    /// The bones the clips move, in the order of a pose's.
+    pub fn bones(&self) -> impl Iterator<Item = &str> {
+        self.skeleton.names()
+    }
+
+    fn of(&self, anim: Anim) -> &Clip {
+        let [idle, walk, run, jump_start, fall, land, swim, tread] = &self.body;
         match anim {
             Anim::Idle => idle,
             Anim::Walk => walk,
@@ -279,12 +353,83 @@ fn turned(rotation: Quat, vel: SimVel, turn: f32) -> Quat {
     rotation.slerp(target, turn)
 }
 
-/// Links a character model to the entity playing its clips.
+/// A bone the clips move: its `Transform` is written here, every frame.
+#[derive(Component)]
+pub struct ClipBone;
+
+/// What a character model plays, and the bones it moves.
 #[derive(Component)]
 pub struct Animator {
-    pub player: Entity,
-    pub current: Anim,
+    /// In the order of the clips' ([`Clips::bones`]).
+    bones: Vec<Option<Entity>>,
+    fades: Fades,
+    swing: Swing,
+    pose: Pose,
 }
+
+impl Animator {
+    /// Standing still.
+    pub fn new(bones: Vec<Option<Entity>>) -> Self {
+        Self {
+            bones,
+            fades: Fades::new(Anim::Idle),
+            swing: Swing::default(),
+            pose: Pose::default(),
+        }
+    }
+
+    /// The clip of the whole body.
+    #[cfg(test)]
+    pub fn current(&self) -> Anim {
+        self.fades.current()
+    }
+
+    /// Goes on by `seconds` in `motion`, the arm at `mining` (what is mined, and whether a block
+    /// just went).
+    fn advance(
+        &mut self,
+        seconds: f32,
+        motion: Motion,
+        (mined, broke): (Option<Mined>, bool),
+        clips: &Clips,
+        settings: &AnimationSettings,
+    ) {
+        let current = self.fades.current();
+        let next = next_anim(current, self.fades.done(clips), motion, settings);
+        if next != current {
+            self.fades.start(next, next.fade(settings));
+        }
+        self.fades.set_speed(next.playback_speed(motion, settings));
+        self.fades.advance(seconds, clips);
+        if let Some(swing) = &clips.swing {
+            let fades = (
+                Duration::from_millis(settings.jump_fade_ms).as_secs_f32(),
+                Duration::from_millis(settings.fade_ms).as_secs_f32(),
+            );
+            self.swing.advance(seconds, mined, broke, swing, fades);
+        }
+    }
+
+    /// Builds the pose again from the rest up, each layer over the ones before.
+    fn build(&mut self, clips: &Clips) {
+        self.pose.rest(&clips.skeleton);
+        self.fades.lay(clips, &mut self.pose);
+        if let Some(swing) = &clips.swing {
+            self.swing.lay(&clips.skeleton, swing, &mut self.pose);
+        }
+    }
+
+    fn write(&self, bones: &mut Query<'_, '_, &mut Transform, BonesOnly>) {
+        for (&entity, held) in self.bones.iter().zip(self.pose.bones()) {
+            if let Some(mut bone) = entity.and_then(|entity| bones.get_mut(entity).ok()) {
+                bone.rotation = held.rotation;
+                bone.translation = held.translation;
+            }
+        }
+    }
+}
+
+type BonesOnly = (With<ClipBone>, Without<CharacterModel>);
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<AnimationSettings>().add_systems(
@@ -295,11 +440,43 @@ pub(super) fn plugin(app: &mut App) {
     );
 }
 
+/// What this client's player mines.
+#[derive(SystemParam)]
+pub(crate) struct LocalMining<'w, 's> {
+    mining: Option<Res<'w, Mining>>,
+    tick: Option<Res<'w, Tick>>,
+    fixed: Res<'w, Time<Fixed>>,
+    /// The blocks gone at the last frame, as `Mining` counts them.
+    broken: Local<'s, u32>,
+}
+
+impl LocalMining<'_, '_> {
+    /// What is mined, timed between the ticks as the frame is, and whether a block went since the
+    /// last frame.
+    fn read(&mut self) -> (Option<Mined>, bool) {
+        let (Some(mining), Some(tick)) = (&self.mining, &self.tick) else {
+            return (None, false);
+        };
+        let broke = std::mem::replace(&mut *self.broken, mining.broken()) != mining.broken();
+        let second = TICK_HZ as f32;
+        let mined = mining.under_way(**tick).map(|under_way| Mined {
+            start: under_way.start,
+            elapsed: (under_way.spent as f32 + self.fixed.overstep_fraction()) / second,
+            needed: under_way.needed as f32 / second,
+        });
+        (mined, broke)
+    }
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a Bevy system: each parameter is a resource it uses"
+)]
 pub(crate) fn animate(
     time: Res<'_, Time>,
     kit: Res<'_, CharacterKit>,
     settings: Res<'_, AnimationSettings>,
-    mut models: Query<'_, '_, (&ChildOf, &mut Transform, &mut Animator)>,
+    mut models: Query<'_, '_, (&ChildOf, &mut Transform, &mut Animator), With<CharacterModel>>,
     characters: Query<
         '_,
         '_,
@@ -309,6 +486,7 @@ pub(crate) fn animate(
             &MoveState,
             Option<&BodyState>,
             Option<&OtherPlayer>,
+            Has<LocalPlayer>,
         ),
     >,
     (world, blocks, bodies): (
@@ -316,14 +494,17 @@ pub(crate) fn animate(
         Option<Res<'_, Blocks>>,
         Res<'_, Bodies>,
     ),
-    mut players: Query<'_, '_, (&mut AnimationPlayer, &mut AnimationTransitions)>,
+    mut bones: Query<'_, '_, &mut Transform, BonesOnly>,
+    mut mining: LocalMining<'_, '_>,
 ) {
-    let Some(nodes) = kit.anims else {
+    let mining = mining.read();
+    let Some(clips) = &kit.clips else {
         return;
     };
     let turn = 1.0 - (-settings.turn_rate * time.delta_secs()).exp();
     for (parent, mut transform, mut animator) in &mut models {
-        let Ok((&pos, &vel, &movement, held, other)) = characters.get(parent.parent()) else {
+        let Ok((&pos, &vel, &movement, held, other, local)) = characters.get(parent.parent())
+        else {
             continue;
         };
         let simulated = Body {
@@ -353,23 +534,10 @@ pub(crate) fn animate(
             transform.rotation = turned(transform.rotation, vel, turn);
         }
 
-        let Ok((mut player, mut transitions)) = players.get_mut(animator.player) else {
-            continue;
-        };
-        let done = player
-            .animation(nodes.get(animator.current))
-            .is_none_or(ActiveAnimation::is_finished);
-        let next = next_anim(animator.current, done, motion, &settings);
-        if next != animator.current {
-            let active = transitions.play(&mut player, nodes.get(next), next.fade(&settings));
-            if next.looping() {
-                active.repeat();
-            }
-            animator.current = next;
-        }
-        if let Some(active) = player.animation_mut(nodes.get(next)) {
-            active.set_speed(next.playback_speed(motion, &settings));
-        }
+        let mining = if local { mining } else { (None, false) };
+        animator.advance(time.delta_secs(), motion, mining, clips, &settings);
+        animator.build(clips);
+        animator.write(&mut bones);
     }
 }
 

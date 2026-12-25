@@ -65,7 +65,7 @@ description: Use when adding or changing a hairstyle, outfit, face, colour palet
 - Bones: `root`, `body`, `head`, `arm_*`, `forearm_*`, `leg_*`, `shin_*` (clips), `hair_tail` (for a client spring, not written yet), anchors `head_slot`, `back_slot`, `item_r`, `item_l`. Never rename one: clips and the client address them by name.
 - Pivots at the joint centres (`BONES` in `blocky.py`); the rest pose is at zero.
 - Clips (`clips.py`): `idle`, `walk`, `run`, `jump_start`, `jump_loop`, `land`, `break`, `swim`, `tread`. A rotation (x, y, z) in degrees becomes `qz * qy * qx`; a position is in texels added to the rest translation; the glb is in blocks. Signs: +X swings a hanging limb forward (-Z), -X leans `body` forward, +Z lifts `arm_r` outward. Clips with few keys are resampled with Catmull-Rom at 24 frames per second, sampled ones stay linear.
-- Clips play in place (no X/Z on `root`, but `swim`'s constant offset: it lies down from a pivot at the feet); every full-body clip keys what any other does (`complete`); a looping clip ends on its first key; `break` touches only `arm_r` and `forearm_r` (contact at 0.24 s); idle is a pose with attitude that breathes at irregular times, never a sine.
+- Clips play in place (no X/Z on `root`, but `swim`'s constant offset: it lies down from a pivot at the feet); every full-body clip keys what any other does (`complete`); a looping clip ends on its first key; `break` is an action laid over the others (ADR 0074): it takes `arm_r` and `forearm_r` over, and its `body` and `head` are turned from where the clip below holds them (contact at 0.24 s, `SWING_CONTACT` in the client); idle is a pose with attitude that breathes at irregular times, never a sine.
 
 ## Review checklist
 

@@ -167,7 +167,11 @@ pub(super) fn edit_from_mouse(
     if needed == 0 {
         // A block that takes no time goes at the press, one for each.
         mining.stop();
-        return actions.just_pressed(action::BREAK).then_some(edit);
+        if !actions.just_pressed(action::BREAK) {
+            return None;
+        }
+        mining.block_gone();
+        return Some(edit);
     }
     let target = Target {
         block: hit.block,

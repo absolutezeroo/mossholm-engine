@@ -1,0 +1,103 @@
+//! The clips of the whole body, each fading in over the one before (ADR 0074's locomotion layer).
+
+use std::time::Duration;
+
+use super::clips::Pose;
+use super::{Anim, Clips};
+
+/// A clip on its way in, or all the way in.
+#[derive(Clone, Copy, Debug)]
+struct Playing {
+    anim: Anim,
+    /// Seconds from the clip's start.
+    time: f32,
+    /// Multiplier of the clip's own speed.
+    speed: f32,
+    /// How far in it is, from 0 to 1.
+    shown: f32,
+    /// Seconds it takes to come in; 0: at once.
+    fade: f32,
+}
+
+/// The clips playing, the last to start on top. One still coming in keeps its place when another
+/// starts: nothing jumps.
+#[derive(Clone, Debug)]
+pub struct Fades {
+    /// What started before, the first at the bottom.
+    under: Vec<Playing>,
+    top: Playing,
+}
+
+impl Fades {
+    pub fn new(anim: Anim) -> Self {
+        Self {
+            under: Vec::new(),
+            top: Playing {
+                anim,
+                time: 0.0,
+                speed: 1.0,
+                shown: 1.0,
+                fade: 0.0,
+            },
+        }
+    }
+
+    pub fn current(&self) -> Anim {
+        self.top.anim
+    }
+
+    /// Whether the current clip plays once and has reached its end.
+    pub fn done(&self, clips: &Clips) -> bool {
+        let anim = self.top.anim;
+        !anim.looping() && self.top.time >= clips.of(anim).length()
+    }
+
+    /// Starts `anim`, over what plays, in `fade`.
+    pub fn start(&mut self, anim: Anim, fade: Duration) {
+        let next = Playing {
+            anim,
+            time: 0.0,
+            speed: 1.0,
+            shown: 0.0,
+            fade: fade.as_secs_f32(),
+        };
+        self.under.push(std::mem::replace(&mut self.top, next));
+    }
+
+    /// The current clip plays at `speed` times its own from now on.
+    pub fn set_speed(&mut self, speed: f32) {
+        self.top.speed = speed;
+    }
+
+    pub fn advance(&mut self, seconds: f32, clips: &Clips) {
+        for playing in self.under.iter_mut().chain([&mut self.top]) {
+            let length = clips.of(playing.anim).length();
+            let time = playing.time + seconds * playing.speed;
+            playing.time = if playing.anim.looping() {
+                time.rem_euclid(length)
+            } else {
+                time.min(length)
+            };
+            playing.shown = if playing.fade > 0.0 {
+                (playing.shown + seconds / playing.fade).min(1.0)
+            } else {
+                1.0
+            };
+        }
+        // What is all the way in hides the ones under it.
+        if self.top.shown >= 1.0 {
+            self.under.clear();
+        } else if let Some(hiding) = self.under.iter().rposition(|under| under.shown >= 1.0) {
+            self.under.drain(..hiding);
+        }
+    }
+
+    pub fn lay(&self, clips: &Clips, pose: &mut Pose) {
+        for playing in self.under.iter().chain([&self.top]) {
+            pose.lay(clips.of(playing.anim), playing.time, playing.shown);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

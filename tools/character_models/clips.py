@@ -88,13 +88,18 @@ SETTLE = {"root": {"position": (0, 0.4, 0)}, "body": {"rotation": (3, 0, 0)},
           "shin_r": {"rotation": (-3, 0, 0)}, "shin_l": {"rotation": (-3, 0, 0)},
           "arm_r": {"rotation": (5, 0, 4)}, "arm_l": {"rotation": (5, 0, -4)}}
 LAND = keyed([(0.0, airborne(0)), (0.08, CROUCH), (0.2, SETTLE), (0.35, {})])
-# Right arm only: layered over locomotion with a bone mask. Fast wind-up, a held beat at the top,
-# a snappy strike (contact at 0.24 s = the server's break tick) and a slower recovery.
+# Layered over whatever the body does: the arm is taken over, the trunk (`body`, `head`) turned from
+# where the clip below holds it. The chest winds up and strikes with the arm, the head looks on.
+# Fast wind-up, a held beat at the top, a snappy strike and a slower recovery. The game fits the pace
+# so that the contact, at 0.24 s (`SWING_CONTACT` in `character/animation.rs`), is the block's break.
 BREAK = keyed([
     (0.0, {"arm_r": {"rotation": (40, 0, 0)}, "forearm_r": {"rotation": (20, 0, 0)}}),
-    (0.08, {"arm_r": {"rotation": (150, 8, 0)}, "forearm_r": {"rotation": (35, 0, 0)}}),
-    (0.16, {"arm_r": {"rotation": (155, 8, 0)}, "forearm_r": {"rotation": (38, 0, 0)}}),
-    (0.24, {"arm_r": {"rotation": (25, -12, 0)}, "forearm_r": {"rotation": (0, 0, 0)}}),
+    (0.08, {"arm_r": {"rotation": (150, 8, 0)}, "forearm_r": {"rotation": (35, 0, 0)},
+            "body": {"rotation": (3, -10, 0)}, "head": {"rotation": (-2, 9, 0)}}),
+    (0.16, {"arm_r": {"rotation": (155, 8, 0)}, "forearm_r": {"rotation": (38, 0, 0)},
+            "body": {"rotation": (3.5, -11, 0)}, "head": {"rotation": (-2.5, 10, 0)}}),
+    (0.24, {"arm_r": {"rotation": (25, -12, 0)}, "forearm_r": {"rotation": (0, 0, 0)},
+            "body": {"rotation": (-6, 10, 0)}, "head": {"rotation": (4, -9, 0)}}),
     (0.45, {"arm_r": {"rotation": (40, 0, 0)}, "forearm_r": {"rotation": (20, 0, 0)}}),
 ])
 
@@ -147,12 +152,12 @@ ANIMS = [("idle", 2.5, "loop", IDLE), ("walk", 0.45, "loop", sampled(0.45, walk)
          ("run", 0.45, "loop", sampled(0.45, run)), ("jump_start", 0.2, "once", JUMP_START),
          ("jump_loop", 0.6, "loop", JUMP_LOOP), ("land", 0.35, "once", LAND), ("break", 0.45, "loop", BREAK),
          ("swim", 1.2, "loop", sampled(1.2, swim)), ("tread", 1.6, "loop", sampled(1.6, tread))]
-MASKED_CLIPS = {"break"}  # layered over another clip, on the bones it keys only
+MASKED_CLIPS = {"break"}  # an action, layered over another clip on the bones it keys only
 
 
 def complete(anims):
-    """Every full-body clip keys what any other does, at rest where it said nothing: the game leaves
-    a bone no playing clip keys where the last one put it (a walker would keep swimming flat)."""
+    """Every full-body clip keys what any other does, at rest where it said nothing: a bone it does
+    not key shows how the clip it fades over holds it (a walker would keep swimming flat)."""
     full = [tracks for name, _, _, tracks in anims if name not in MASKED_CLIPS]
     keyed_channels = {(bone, chan) for tracks in full for bone, chans in tracks.items() for chan in chans}
     for name, length, _, tracks in anims:

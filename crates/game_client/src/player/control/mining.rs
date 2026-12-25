@@ -38,13 +38,29 @@ struct Progress {
 
 /// The block being mined, if the button is held on one that takes time.
 #[derive(Resource, Default, Debug)]
-pub struct Mining(Option<Progress>);
+pub struct Mining {
+    progress: Option<Progress>,
+    /// The starts so far, wrapping: the last one's number.
+    starts: u32,
+    /// The blocks gone so far, those that take no time included, wrapping.
+    broken: u32,
+}
+
+/// How far the block being mined is along.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct UnderWay {
+    /// The number of its start: the same block started again has another.
+    pub start: u32,
+    /// Ticks since then. Past `needed` while the cooldown between breaks holds it.
+    pub spent: u32,
+    pub needed: u32,
+}
 
 impl Mining {
     /// The button is held on `target`, which takes `needed` ticks, at `now`; `ready` when an edit
     /// may be made (the cooldown between breaks).
     pub(crate) fn hold(&mut self, target: Target, needed: u32, now: Tick, ready: bool) -> Step {
-        match self.0 {
+        match self.progress {
             // One held long past its time was not being driven (the controls were off): the
             // server no longer counts its start.
             Some(progress)
@@ -53,14 +69,16 @@ impl Mining {
             {
                 if ready && now.0.wrapping_sub(progress.since.0) >= progress.needed {
                     // Should the block stay (the server refuses it), it is mined again.
-                    self.0 = None;
+                    self.progress = None;
+                    self.block_gone();
                     Step::Break
                 } else {
                     Step::Wait
                 }
             }
             _ => {
-                self.0 = Some(Progress {
+                self.starts = self.starts.wrapping_add(1);
+                self.progress = Some(Progress {
                     target,
                     since: now,
                     needed: needed.max(1),
@@ -71,23 +89,43 @@ impl Mining {
     }
 
     pub(crate) fn stop(&mut self) {
-        self.0 = None;
+        self.progress = None;
+    }
+
+    /// A block goes: one more for [`Self::broken`].
+    pub(crate) fn block_gone(&mut self) {
+        self.broken = self.broken.wrapping_add(1);
+    }
+
+    /// The blocks gone so far: a change is a break.
+    pub fn broken(&self) -> u32 {
+        self.broken
+    }
+
+    /// `None` too once it is held long past its time: the controls are off, nobody mines.
+    pub fn under_way(&self, now: Tick) -> Option<UnderWay> {
+        let progress = self.progress?;
+        let spent = now.0.wrapping_sub(progress.since.0);
+        (spent <= progress.needed + TICK_HZ).then_some(UnderWay {
+            start: self.starts,
+            spent,
+            needed: progress.needed,
+        })
     }
 
     /// The block being mined and how far it is along, from 0 to 1, at `now`.
     pub fn progress(&self, now: Tick) -> Option<(BlockPos, f32)> {
-        let progress = self.0?;
-        let spent = now.0.wrapping_sub(progress.since.0).min(progress.needed);
-        let share = spent as f32 / progress.needed as f32;
-        Some((progress.target.block, share))
+        let block = self.progress?.target.block;
+        let UnderWay { spent, needed, .. } = self.under_way(now)?;
+        Some((block, spent.min(needed) as f32 / needed as f32))
     }
 
     /// The client's clock jumped by `delta` ticks. Forward, the start moves with it. Back, the
     /// server has timed less than the client has: it starts again.
     pub(crate) fn shift(&mut self, delta: i32) {
         if delta < 0 {
-            self.0 = None;
-        } else if let Some(progress) = self.0.as_mut() {
+            self.progress = None;
+        } else if let Some(progress) = self.progress.as_mut() {
             progress.since = Tick(progress.since.0.wrapping_add_signed(delta));
         }
     }
@@ -114,6 +152,7 @@ mod tests {
         assert_eq!(mining.progress(Tick(105)), Some((target(0).block, 0.5)));
         assert_eq!(mining.hold(target(0), 10, Tick(110), true), Step::Break);
         assert_eq!(mining.progress(Tick(110)), None);
+        assert_eq!(mining.broken(), 1);
         assert_eq!(mining.hold(target(0), 10, Tick(111), true), Step::Start);
     }
 
@@ -122,6 +161,12 @@ mod tests {
         let mut mining = Mining::default();
         assert_eq!(mining.hold(target(0), 10, Tick(100), true), Step::Start);
         assert_eq!(mining.hold(target(1), 10, Tick(105), true), Step::Start);
+        let under_way = UnderWay {
+            start: 2,
+            spent: 3,
+            needed: 10,
+        };
+        assert_eq!(mining.under_way(Tick(108)), Some(under_way));
         let with_tool = Target {
             item: Some(ItemTypeId(3)),
             ..target(1)
@@ -150,6 +195,7 @@ mod tests {
         let mut mining = Mining::default();
         assert_eq!(mining.hold(target(0), 4, Tick(100), true), Step::Start);
         let long_after = Tick(100 + 4 + TICK_HZ + 1);
+        assert_eq!(mining.under_way(long_after), None);
         assert_eq!(mining.hold(target(0), 4, long_after, true), Step::Start);
     }
 }

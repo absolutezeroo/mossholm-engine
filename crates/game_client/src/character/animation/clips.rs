@@ -1,0 +1,191 @@
+//! The clips of a character's model, read once into tables, and the pose they are laid in, one
+//! over another (ADR 0074). Pure: no entity, no clock.
+
+use bevy::animation::{AnimationTargetId, animated_field};
+use bevy::gltf::{Gltf, GltfNode};
+use bevy::platform::collections::HashSet;
+use bevy::prelude::*;
+
+/// Samples a second of a clip's table: fine enough that a sharp turn between two keys is cut by a
+/// few degrees for a few milliseconds.
+const RATE: f32 = 120.0;
+/// A clip lasts at most this long: its table is made whole when the model loads.
+const LONGEST: f32 = 60.0;
+/// The bones an action turns from where the layers below hold them, instead of taking them over:
+/// a walker that swings an arm still leans and sways.
+const TRUNK: [&str; 3] = ["root", "body", "head"];
+
+/// How a bone is held, from its parent.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BonePose {
+    pub rotation: Quat,
+    pub translation: Vec3,
+}
+
+/// A bone the clips move.
+#[derive(Clone, Debug)]
+struct Bone {
+    name: String,
+    target: AnimationTargetId,
+    rest: BonePose,
+    trunk: bool,
+}
+
+/// The bones of a model that its clips move. A clip's tracks and a pose follow their order.
+#[derive(Clone, Debug, Default)]
+pub struct Skeleton(Vec<Bone>);
+
+impl Skeleton {
+    /// Those of `gltf` named in `bones`, held as the model is at rest.
+    pub fn read(gltf: &Gltf, nodes: &Assets<GltfNode>, bones: &[String]) -> Self {
+        // A clip names a bone by the path to it, as the loader does.
+        let mut open: Vec<(Vec<String>, &GltfNode)> = gltf
+            .nodes
+            .iter()
+            .filter_map(|node| nodes.get(node))
+            .filter(|node| node.is_animation_root)
+            .map(|node| (vec![node.name.clone()], node))
+            .collect();
+        let mut found = Vec::new();
+        let mut names = HashSet::new();
+        while let Some((path, node)) = open.pop() {
+            if bones.contains(&node.name) && names.insert(node.name.clone()) {
+                found.push(Bone {
+                    name: node.name.clone(),
+                    target: AnimationTargetId::from_iter(&path),
+                    rest: BonePose {
+                        rotation: node.transform.rotation,
+                        translation: node.transform.translation,
+                    },
+                    trunk: TRUNK.contains(&node.name.as_str()),
+                });
+            }
+            for child in node.children.iter().filter_map(|child| nodes.get(child)) {
+                let mut path = path.clone();
+                path.push(child.name.clone());
+                open.push((path, child));
+            }
+        }
+        Self(found)
+    }
+
+    pub fn names(&self) -> impl Iterator<Item = &str> {
+        self.0.iter().map(|bone| bone.name.as_str())
+    }
+}
+
+/// What a clip says of one bone: nothing of a channel it does not key.
+#[derive(Clone, Debug, Default)]
+struct Track {
+    rotation: Option<Box<[Quat]>>,
+    translation: Option<Box<[Vec3]>>,
+}
+
+/// A clip, sampled evenly from its start to its end.
+#[derive(Clone, Debug)]
+pub struct Clip {
+    length: f32,
+    /// Steps between two samples over the whole clip.
+    steps: f32,
+    tracks: Vec<Track>,
+}
+
+impl Clip {
+    /// `clip` for `skeleton`; `None` when it is empty, endless or too long to hold in a table.
+    pub fn read(clip: &AnimationClip, skeleton: &Skeleton) -> Option<Self> {
+        let length = clip.duration();
+        if !(length > 0.0 && length <= LONGEST) {
+            return None;
+        }
+        let steps = (length * RATE).round().max(1.0);
+        let times = || (0..=steps as u32).map(|step| step as f32 / steps * length);
+        let tracks = skeleton.0.iter().map(|bone| Track {
+            // The first missing sample ends it: a channel is keyed for the whole clip or not.
+            rotation: times()
+                .map(|at| {
+                    let turn = animated_field!(Transform::rotation);
+                    clip.sample_clamped(turn, bone.target, at)
+                })
+                .collect(),
+            translation: times()
+                .map(|at| {
+                    let place = animated_field!(Transform::translation);
+                    clip.sample_clamped(place, bone.target, at)
+                })
+                .collect(),
+        });
+        Some(Self {
+            length,
+            steps,
+            tracks: tracks.collect(),
+        })
+    }
+
+    /// Seconds from its start to its end.
+    pub fn length(&self) -> f32 {
+        self.length
+    }
+
+    /// The samples around `time` in `samples`, mixed.
+    fn sample<T: Copy>(&self, samples: &[T], time: f32, mix: impl Fn(T, T, f32) -> T) -> Option<T> {
+        let at = (time / self.length * self.steps).clamp(0.0, self.steps);
+        let first = samples.get(at as usize)?;
+        let second = samples.get(at as usize + 1).unwrap_or(first);
+        Some(mix(*first, *second, at.fract()))
+    }
+}
+
+/// How every bone of a skeleton is held, built again each frame from the rest up.
+#[derive(Clone, Debug, Default)]
+pub struct Pose(Vec<BonePose>);
+
+impl Pose {
+    pub fn rest(&mut self, skeleton: &Skeleton) {
+        self.0.clear();
+        self.0.extend(skeleton.0.iter().map(|bone| bone.rest));
+    }
+
+    /// `clip` at `time` over what is there, on the bones it keys, by `weight` (0 to 1).
+    pub fn lay(&mut self, clip: &Clip, time: f32, weight: f32) {
+        for (bone, track) in self.0.iter_mut().zip(&clip.tracks) {
+            bone.lay(clip, track, time, weight);
+        }
+    }
+
+    /// An action over what is there: the limbs `clip` keys follow it, and the trunk turns by what
+    /// it says from where the layers below hold it.
+    pub fn act(&mut self, skeleton: &Skeleton, clip: &Clip, time: f32, weight: f32) {
+        let bones = self.0.iter_mut().zip(&clip.tracks).zip(&skeleton.0);
+        for ((held, track), bone) in bones {
+            if bone.trunk {
+                let mut moved = bone.rest;
+                moved.lay(clip, track, time, weight);
+                held.rotation =
+                    (held.rotation * (bone.rest.rotation.inverse() * moved.rotation)).normalize();
+                held.translation += moved.translation - bone.rest.translation;
+            } else {
+                held.lay(clip, track, time, weight);
+            }
+        }
+    }
+
+    pub fn bones(&self) -> &[BonePose] {
+        &self.0
+    }
+}
+
+impl BonePose {
+    fn lay(&mut self, clip: &Clip, track: &Track, time: f32, weight: f32) {
+        let turn = track.rotation.as_deref();
+        if let Some(turn) = turn.and_then(|samples| clip.sample(samples, time, Quat::lerp)) {
+            self.rotation = self.rotation.lerp(turn, weight);
+        }
+        let place = track.translation.as_deref();
+        if let Some(place) = place.and_then(|samples| clip.sample(samples, time, Vec3::lerp)) {
+            self.translation = self.translation.lerp(place, weight);
+        }
+    }
+}
+
+#[cfg(test)]
+pub(super) mod tests;
