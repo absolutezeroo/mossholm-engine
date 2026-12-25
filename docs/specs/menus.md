@@ -7,8 +7,9 @@ menus as much as the screens of mods. A pack changes it without engine code.
 
 1. **Theme** (written): every colour and size of `UiTheme` in a pack's `assets/ui/theme.ron`,
    the engine pack's first.
-2. **The menus' remaining values**: the lengths written in `src/menu/` and `src/ui/`, into the
-   theme.
+2. **The widgets' values** (written): the lengths of `src/ui/` and the console's colours and
+   sizes, in the theme. The lengths of each menu in `src/menu/` go with its look file (step 3),
+   so they are not moved twice.
 3. **Menu layouts**: each menu (title, pause, loading, saving, solo, create, multiplayer,
    options) laid out by a look file. The screen catalogue has panels, texts, images and buttons;
    the menus also need what an engine fills: a button that asks an engine action (by name, from a

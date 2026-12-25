@@ -38,4 +38,28 @@
     crosshair_size: 30.0,
     wheel_radius: 170.0,
     wheel_label_width: 150.0,
+    // Inside the widgets: buttons, lists, sliders, tabs, text fields.
+    button_padding: 7.0,
+    focus_offset: 1.0,
+    list_gap: 9.8,
+    scroll_padding: 7.0,
+    scrollbar_min_thumb: 24.0,
+    slider_mark_width: 2.0,
+    slider_thumb_border: 2.0,
+    slider_thumb_radius: 4.0,
+    tab_gap: 7.0,
+    field_padding_x: 8.4,
+    field_padding_y: 3.5,
+    field_radius: 7.0,
+    // The console: its colours (a line sent, a failed one, the mark of a failure, the
+    // background) and its sizes, the first two in percent of the window.
+    console_echo: "b8bdc7",
+    console_error: "ff9e8c",
+    console_mark: "ff5c4c",
+    console_background: "0d142499",
+    console_width_percent: 60.0,
+    console_height_percent: 45.0,
+    console_row_gap: 5.6,
+    console_padding: 7.0,
+    console_radius: 7.0,
 )

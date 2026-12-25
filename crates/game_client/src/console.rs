@@ -81,12 +81,6 @@ const LOG_LINES: usize = 50;
 /// safety bound (the server answers each in order; past it, the oldest reply shows no mark).
 const PENDING_REQUESTS: usize = 32;
 
-/// Colours of the log, code values until the art pass, like `UiTheme`'s.
-const ECHO_COLOR: Color = Color::srgb(0.72, 0.74, 0.78);
-const ERROR_COLOR: Color = Color::srgb(1.0, 0.62, 0.55);
-const MARK_COLOR: Color = Color::srgb(1.0, 0.36, 0.3);
-const LOG_BACKGROUND: Color = Color::srgba(0.05, 0.08, 0.14, 0.6);
-
 /// Whether the console is open: a sub-state of [`ClientPhase::InGame`], so it exists only in
 /// game, starts `Closed` in each game, and closes (with its screen) when the game ends.
 #[derive(SubStates, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
@@ -426,9 +420,9 @@ fn open_screen(
                 position_type: PositionType::Absolute,
                 left: px(theme.gap),
                 bottom: px(theme.gap),
-                width: percent(60),
+                width: percent(theme.console_width_percent),
                 flex_direction: FlexDirection::Column,
-                row_gap: px(theme.gap * 0.4),
+                row_gap: px(theme.console_row_gap),
                 ..default()
             },
             ConsoleRoot,
@@ -440,20 +434,20 @@ fn open_screen(
                     flex_direction: FlexDirection::Column,
                     // The newest lines at the bottom; the oldest are clipped at the top.
                     justify_content: JustifyContent::FlexEnd,
-                    max_height: Val::Vh(45.0),
+                    max_height: Val::Vh(theme.console_height_percent),
                     overflow: Overflow::clip_y(),
-                    padding: UiRect::all(px(theme.gap * 0.5)),
+                    padding: UiRect::all(px(theme.console_padding)),
                     ..default()
                 },
-                BackgroundColor(LOG_BACKGROUND),
+                BackgroundColor(theme.console_background),
                 ConsoleLogPanel,
             ));
             root.spawn((
                 Node {
                     width: percent(100),
                     border: UiRect::all(px(theme.button_border)),
-                    padding: UiRect::all(px(theme.gap * 0.5)),
-                    border_radius: BorderRadius::all(px(theme.button_radius * 0.5)),
+                    padding: UiRect::all(px(theme.console_padding)),
+                    border_radius: BorderRadius::all(px(theme.console_radius)),
                     ..default()
                 },
                 ConsoleField,
@@ -749,10 +743,10 @@ fn show_log(
 
 fn tone_color(tone: Tone, theme: &UiTheme) -> Color {
     match tone {
-        Tone::Echo => ECHO_COLOR,
+        Tone::Echo => theme.console_echo,
         Tone::Reply => theme.text,
-        Tone::Error => ERROR_COLOR,
-        Tone::Mark => MARK_COLOR,
+        Tone::Error => theme.console_error,
+        Tone::Mark => theme.console_mark,
     }
 }
 

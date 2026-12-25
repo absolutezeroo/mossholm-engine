@@ -92,7 +92,7 @@ fn outline_focused(
     if entity == gained.original_event_target() && visible.0 && widgets.contains(entity) {
         commands.entity(entity).try_insert(Outline {
             width: px(theme.focus_width),
-            offset: px(1),
+            offset: px(theme.focus_offset),
             color: theme.focus,
         });
     }
