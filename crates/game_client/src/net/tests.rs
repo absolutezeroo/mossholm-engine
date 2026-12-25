@@ -56,6 +56,7 @@ struct Net {
     now: Instant,
     registry: BlockRegistry,
     items: game_content::ItemRegistry,
+    bodies: game_content::PackBodies,
 }
 
 impl Net {
@@ -124,6 +125,7 @@ impl Net {
             .resource_mut::<Time<Real>>()
             .update_with_instant(now);
 
+        let shipped = game_content::test_support::shipped();
         let mut net = Self {
             server,
             client,
@@ -131,7 +133,8 @@ impl Net {
             link,
             now,
             registry,
-            items: game_content::test_support::shipped().items,
+            items: shipped.items,
+            bodies: shipped.bodies,
         };
         net.step_until(|net| {
             net.client
@@ -153,7 +156,8 @@ impl Net {
     /// verifies it, installs it and answers `Ready` (steps N8-5 and N8-6). Before that the
     /// client reads no world message.
     fn complete_handshake(&mut self) {
-        let built = game_content::build_snapshot(&self.registry, &self.items).unwrap();
+        let built =
+            game_content::build_snapshot(&self.registry, &self.items, &self.bodies).unwrap();
         let content_hash = WireContentHash(built.hash.0);
         self.send_pre_game(PreGameToClient::Announce { content_hash });
         // Ordered channel: the snapshot arrives after the announcement, so after the

@@ -48,7 +48,7 @@ fn assert_attributed(registry: &BlockRegistry) -> ContentReport {
     let report = ContentReport::new(registry, None);
     assert_eq!(
         report.preimage_bytes,
-        encode_preimage(registry, &ItemRegistry::default()).len()
+        encode_preimage(registry, &ItemRegistry::default(), &PackBodies::default()).len()
     );
     let blocks: usize = report.blocks.iter().map(|b| b.preimage_bytes).sum();
     assert_eq!(
@@ -57,6 +57,7 @@ fn assert_attributed(registry: &BlockRegistry) -> ContentReport {
             + report.shape_table_bytes
             + report.tag_table_bytes
             + report.item_table_bytes
+            + report.body_table_bytes
             + blocks,
         report.preimage_bytes
     );
@@ -180,12 +181,13 @@ fn the_text_is_pinned() {
     let text = without_digests(&report);
     // The test's air keeps the default flags but `solid` (opaque, breakable, placeable).
     let expected = "\
-content report, format 19
+content report, format 20
 packs: mossholm 0.1.0
 ids: 4 / 65536
 block types: 3
 item types: 0
-preimage: 278 / 4194304 bytes (shared 4, shape tables 33, tag table 1, item table 1)
+bodies: 0
+preimage: 280 / 4194304 bytes (shared 4, shape tables 33, tag table 1, item table 1, body table 2)
 longest key: 24 / 96 bytes, mossholm:lamp[lit=false]
 shape tables: 2 shapes, 0 footprints, 2 sets
 texture layers: not checked
@@ -263,10 +265,10 @@ fn the_ron_form_reads_back_and_another_format_is_refused() {
     assert!(
         old.unwrap_err()
             .to_string()
-            .starts_with("report format 1, this build reads format 19: write a new one with --out")
+            .starts_with("report format 1, this build reads format 20: write a new one with --out")
     );
     assert!(matches!(
-        ContentReport::from_ron("(format: 19)"),
+        ContentReport::from_ron("(format: 20)"),
         Err(ReportError::Parse(_))
     ));
     assert!(matches!(
@@ -401,9 +403,10 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
     assert_eq!(report.ids, registry.len());
     assert_eq!(
         report.preimage_bytes,
-        encode_preimage(&registry, &packs.items).len()
+        encode_preimage(&registry, &packs.items, &packs.bodies).len()
     );
     assert_eq!(report.items, packs.items.len());
+    assert_eq!(report.bodies, packs.bodies.iter().len());
     let layers = report.texture_layers.unwrap();
     assert_eq!(
         layers,
@@ -421,7 +424,7 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
     assert!(text.contains(&format!("texture layers: {layers} / 256\n")));
     // Provenance and per-state lines (O01-b).
     assert!(text.starts_with(
-        "content report, format 19\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
+        "content report, format 20\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
     ));
     assert!(text.contains(
         "\nblock mossholm_survival:cobblestone_slab\n  defined in mossholm_survival/blocks/cobblestone_slab.ron\n"
@@ -486,6 +489,7 @@ fn tags_are_reported_and_a_member_leaving_is_a_risk() {
                 block_files: &engine.map(|(n, s)| (n.to_owned(), s.to_owned())),
                 tag_files: &[],
                 item_files: &[],
+                body_files: &[],
             },
             crate::PackSource {
                 dir: "content/game",
@@ -493,6 +497,7 @@ fn tags_are_reported_and_a_member_leaving_is_a_risk() {
                 block_files: &blocks,
                 tag_files: &tags,
                 item_files: &[],
+                body_files: &[],
             },
         ])
         .unwrap();
@@ -590,8 +595,8 @@ fn a_dampening_changed_is_a_note() {
         [
             Change::Total {
                 what: "preimage bytes",
-                old: 278,
-                new: 284,
+                old: 280,
+                new: 286,
             },
             Change::LightChanged {
                 block: "mossholm:lamp".to_owned(),
@@ -623,8 +628,8 @@ fn what_a_block_leaves_is_a_note() {
         [
             Change::Total {
                 what: "preimage bytes",
-                old: 278,
-                new: 297,
+                old: 280,
+                new: 299,
             },
             Change::LeavesChanged {
                 block: "mossholm:lamp".to_owned(),
@@ -715,8 +720,8 @@ fn a_sky_cap_changed_is_a_note() {
         [
             Change::Total {
                 what: "preimage bytes",
-                old: 278,
-                new: 279,
+                old: 280,
+                new: 281,
             },
             Change::SkyCapChanged {
                 block: "mossholm:lamp".to_owned(),
@@ -848,4 +853,24 @@ fn a_component_only_the_server_reads_is_compared() {
     );
     // Comments and layout say nothing.
     assert!(changed("falls()", "\n    // Loose.\n    falls( ),\n").is_empty());
+}
+
+/// Another value of the same length: no total tells it.
+#[test]
+fn a_body_changed_is_told_though_every_total_is_the_same() {
+    let with = |height: i32| {
+        let body = crate::Body {
+            height: Some(height),
+            ..Default::default()
+        };
+        let mut packs = crate::test_support::shipped();
+        packs.bodies = PackBodies::new(vec![("a:a".to_owned(), body)], None).unwrap();
+        ContentReport::of_packs(&packs, None)
+    };
+    let (old, new) = (with(4096), with(4097));
+    assert_eq!(old.preimage_bytes, new.preimage_bytes);
+    assert_eq!(
+        compare_reports(&old, &new),
+        [Change::TableChanged { what: "bodies" }]
+    );
 }

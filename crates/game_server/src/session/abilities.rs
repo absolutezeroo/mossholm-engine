@@ -15,6 +15,10 @@
 //! marked [`Placing`], for `place_players` to finish at the next tick, in two cases: at the
 //! spawn point, where something may be built, and while a chunk it needs is not loaded (an
 //! existing mark then keeps its start, so the timeout is never restarted).
+//!
+//! Another body (ADR 0055): `mossholm.body` gives `/body`. A player that loses it has the players'
+//! body again in the same pass, in the posture that fits where it is; where none does, it is
+//! rescued as above.
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
@@ -27,23 +31,17 @@ use lightyear::prelude::ControlledBy;
 
 use super::SessionPlayer;
 use super::join::JoinLimits;
-use super::placement::{Placing, Settle, place, settle};
+use super::placement::{Placing, Settle, place, posture_at, settle};
 use crate::commands::{Rights, ServerRights};
-use crate::roles::{FLY, NOCLIP};
+use crate::roles::{BODY, FLY, NOCLIP};
 use crate::world::{ChunkGeneration, SpawnPoint};
 
 /// The movement abilities `rights` give: flight at the rights' quota with `mossholm.fly`, else
 /// the default abilities (no flight, the base level: the quota of a player who may not fly is
 /// never sent); noclip with `mossholm.noclip` (inert without flight).
 pub fn move_abilities(server: &ServerRights, rights: &Rights) -> MoveAbilities {
-    let holds = |name: &str| {
-        server
-            .capabilities
-            .id(name)
-            .is_some_and(|id| rights.capabilities.contains(id))
-    };
-    let noclip = holds(NOCLIP);
-    if holds(FLY) {
+    let noclip = holds(server, rights, NOCLIP);
+    if holds(server, rights, FLY) {
         MoveAbilities {
             fly: true,
             max_fly_speed: rights.max_fly_speed,
@@ -55,6 +53,14 @@ pub fn move_abilities(server: &ServerRights, rights: &Rights) -> MoveAbilities {
             ..MoveAbilities::default()
         }
     }
+}
+
+/// Whether `rights` hold the capability `name`.
+fn holds(server: &ServerRights, rights: &Rights, name: &str) -> bool {
+    server
+        .capabilities
+        .id(name)
+        .is_some_and(|id| rights.capabilities.contains(id))
 }
 
 /// Whether a player in `state` at `pos`, now with `abilities`, must be rescued: it noclipped
@@ -88,6 +94,26 @@ impl Rescue<'_> {
         self.bodies
             .as_ref()
             .map_or(abilities, |bodies| abilities.within(bodies.motion(body)))
+    }
+
+    /// The players' body for one at `feet` that holds another; `None` when it has it already.
+    fn players_own(&self, held: Option<&BodyState>, feet: SubBlockPos) -> Option<BodyState> {
+        let bodies = self.bodies.as_ref()?;
+        let own = bodies.players();
+        if held?.body == own.body {
+            return None;
+        }
+        let posture = self
+            .world
+            .as_ref()
+            .zip(self.blocks.as_ref())
+            .and_then(|(world, blocks)| {
+                posture_at(world, &blocks.0, bodies.motion(Some(&own)), feet)
+            });
+        Some(BodyState {
+            posture: posture.unwrap_or(own.posture),
+            ..own
+        })
     }
 
     /// Whether a player of `body` at `feet` overlaps a solid or unknown cell (without the world,
@@ -136,7 +162,7 @@ type Body<'a> = (
     &'a mut SimPos,
     &'a mut PrevSimPos,
     &'a mut SimVel,
-    Option<&'a BodyState>,
+    Option<&'a mut BodyState>,
     Option<&'a Placing>,
 );
 
@@ -144,7 +170,8 @@ type Body<'a> = (
 /// last run (inserted at spawn, replaced by a command or at a grant's end). Nothing to do on a
 /// tick without a change; on one with, one pass over the players (bounded by who is online,
 /// never by the world). A value unchanged is not written, so nothing is replicated for it. A
-/// player losing noclip inside blocks is rescued at once (see the module).
+/// player losing noclip inside blocks is rescued at once, and one losing the right to another body
+/// has the players' again (see the module).
 pub(crate) fn follow_rights(
     changed: Query<'_, '_, (), Changed<Rights>>,
     links: Query<'_, '_, Ref<'_, Rights>>,
@@ -178,11 +205,30 @@ pub(crate) fn follow_rights(
             continue;
         }
         let next = move_abilities(&server, &rights);
-        if let Some((state, mut pos, mut prev, mut vel, held, placing)) = body
-            && needs_rescue(state, &rescue.within(held, next), || {
-                rescue.inside(held, pos.0)
-            })
+        let Some((state, mut pos, mut prev, mut vel, mut held, placing)) = body else {
+            abilities.set_if_neq(next);
+            continue;
+        };
+        // `/body` alone gives another body today: whoever may not run it has the players'.
+        let own = (!holds(&server, &rights, BODY))
+            .then(|| rescue.players_own(held.as_deref(), pos.0))
+            .flatten();
+        // Written only when it changes: a write is replicated.
+        if let Some(own) = own
+            && let Some(held) = held.as_deref_mut()
         {
+            *held = own;
+        }
+        let held = held.as_deref();
+        let within = rescue.within(held, next);
+        let inside = || rescue.inside(held, pos.0);
+        let stuck = if own.is_some() {
+            // Its box may have grown into blocks, unless it still goes through them.
+            !(state.noclipping() && within.noclip && within.fly) && inside()
+        } else {
+            needs_rescue(state, &within, inside)
+        };
+        if stuck {
             let player_id = session.player.get();
             // A restored noclipper's mark, if any, is an ordinary one from now on: it never keeps
             // a player in blocks again.
@@ -211,7 +257,7 @@ pub(crate) fn follow_rights(
                 ),
             };
             if feet != pos.0 {
-                debug!(player_id, "noclip revoked inside blocks: moved out");
+                debug!(player_id, "a right revoked inside blocks: moved out");
                 pos.0 = feet;
                 prev.0 = feet;
                 vel.0 = SubBlockPos::new(0, 0, 0);

@@ -203,8 +203,13 @@ impl Game {
         let mut server = App::new();
         server.add_plugins((MinimalPlugins, ServerPlugin));
         // The registry first: the world's sky reads its blockers from it.
-        game_server::insert_world_registry(&mut server, registry.clone(), Default::default())
-            .expect("the shipped registry's snapshot builds");
+        game_server::insert_world_registry(
+            &mut server,
+            registry.clone(),
+            Default::default(),
+            &Default::default(),
+        )
+        .expect("the shipped registry's snapshot builds");
         // Breaks come at once, mined or not: what is tested here is not the time (`mining`).
         server.insert_resource(EditLimits {
             mining_tolerance_ticks: u32::MAX,

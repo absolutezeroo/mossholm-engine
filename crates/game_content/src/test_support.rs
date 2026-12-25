@@ -54,6 +54,9 @@ pub static GAME_ITEM_FILES: Files = LazyLock::new(|| read("mossholm_survival/ite
 /// `content/mossholm_survival/families/` (block families, audit D05).
 pub static GAME_FAMILY_FILES: Files = LazyLock::new(|| read("mossholm_survival/families"));
 
+/// `content/mossholm_survival/bodies/` (ADR 0055).
+pub static GAME_BODY_FILES: Files = LazyLock::new(|| read("mossholm_survival/bodies"));
+
 /// The folder of the game pack's block textures.
 const GAME_TEXTURES: &str = "mossholm_survival/assets/textures/blocks";
 
@@ -129,6 +132,7 @@ pub fn shipped() -> crate::LoadedPacks {
             block_files: &ENGINE_BLOCK_FILES,
             tag_files: &[],
             item_files: &[],
+            body_files: &[],
         },
         crate::PackSource {
             dir: GAME_DIR,
@@ -136,6 +140,7 @@ pub fn shipped() -> crate::LoadedPacks {
             block_files: &GAME_BLOCK_FILES,
             tag_files: &GAME_TAG_FILES,
             item_files: &GAME_ITEM_FILES,
+            body_files: &GAME_BODY_FILES,
         },
     ])
     .expect("the shipped packs load")
@@ -171,6 +176,7 @@ pub fn shipped_with<S: AsRef<str>>(
             block_files: &engine,
             tag_files: &[],
             item_files: &[],
+            body_files: &[],
         },
         crate::PackSource {
             dir: GAME_DIR,
@@ -178,6 +184,7 @@ pub fn shipped_with<S: AsRef<str>>(
             block_files: &game,
             tag_files: &GAME_TAG_FILES,
             item_files: &GAME_ITEM_FILES,
+            body_files: &GAME_BODY_FILES,
         },
     ])
 }
@@ -255,6 +262,7 @@ mod tests {
             ("mossholm_survival/assets/blocks", &GAME_APPEARANCE_FILES),
             ("mossholm_survival/block_tags", &GAME_TAG_FILES),
             ("mossholm_survival/items", &GAME_ITEM_FILES),
+            ("mossholm_survival/bodies", &GAME_BODY_FILES),
             ("mossholm_survival/families", &GAME_FAMILY_FILES),
             (GAME_TEXTURES, &GAME_TEXTURE_META_FILES),
         ] {

@@ -27,13 +27,13 @@
 use std::net::IpAddr;
 
 use bevy::prelude::*;
-use game_content::{ItemRegistry, SnapshotError, build_snapshot};
+use game_content::{ItemRegistry, PackBodies, SnapshotError, build_snapshot};
 use game_net::{LinkFaults, PreGameChannel};
 use game_protocol::{
     PreGameToClient, PreGameToServer, RefusalReason, RegistrySnapshot, SnapshotPayload,
     WireContentHash,
 };
-use game_sim::{Blocks, Items, Tick};
+use game_sim::{Blocks, Bodies, Items, Tick};
 use game_voxel::{BlockRegistry, MAX_SNAPSHOT_COMPRESSED_LEN};
 use lightyear::prelude::server::{ClientOf, TokenUserData};
 use lightyear::prelude::{
@@ -77,16 +77,27 @@ impl ContentSnapshot {
     }
 }
 
-/// Inserts the world's content: [`Blocks`], [`Items`] and their [`ContentSnapshot`],
+/// Why the content of a world cannot be served.
+#[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
+pub enum WorldContentError {
+    #[error(transparent)]
+    Snapshot(#[from] SnapshotError),
+    #[error(transparent)]
+    Body(#[from] game_sim::PackBodyErrors),
+}
+
+/// Inserts the world's content: [`Blocks`], [`Items`], [`Bodies`] and their [`ContentSnapshot`],
 /// together, so what the server plays with and what its clients receive can never differ. Both
 /// binaries and every test server call it. Fails when the snapshot does not build or does not
-/// check (content past the snapshot's caps: the start stops).
+/// check (content past the snapshot's caps), or a body cannot be: the start stops.
 pub fn insert_world_registry(
     app: &mut App,
     registry: BlockRegistry,
     items: ItemRegistry,
-) -> Result<(), SnapshotError> {
-    let built = build_snapshot(&registry, &items)?;
+    pack_bodies: &PackBodies,
+) -> Result<(), WorldContentError> {
+    let bodies = Bodies::of_packs(pack_bodies)?;
+    let built = build_snapshot(&registry, &items, pack_bodies)?;
     let len = built.compressed.len();
     // `build_snapshot` already checks this cap: never refused here.
     let payload =
@@ -106,7 +117,8 @@ pub fn insert_world_registry(
         std::sync::Arc::new(registry.clone()),
     )))
     .insert_resource(Blocks(registry))
-    .insert_resource(Items(items));
+    .insert_resource(Items(items))
+    .insert_resource(bodies);
     Ok(())
 }
 
@@ -592,9 +604,13 @@ mod tests {
             &mut app,
             BlockRegistry::new(defs).unwrap(),
             Default::default(),
+            &PackBodies::default(),
         );
         assert!(
-            matches!(result, Err(SnapshotError::TooLarge { .. })),
+            matches!(
+                result,
+                Err(WorldContentError::Snapshot(SnapshotError::TooLarge { .. }))
+            ),
             "{result:?}"
         );
         assert!(app.world().get_resource::<Blocks>().is_none());

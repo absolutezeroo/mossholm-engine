@@ -11,7 +11,7 @@ mod role;
 pub mod rules;
 
 pub use capability::{
-    BUILD, Capabilities, CapabilityId, CapabilitySet, FLUID, FLY, INTERACT, NOCLIP,
+    BODY, BUILD, Capabilities, CapabilityId, CapabilitySet, FLUID, FLY, INTERACT, NOCLIP,
     valid_capability_name,
 };
 #[cfg(test)]

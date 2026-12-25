@@ -77,7 +77,7 @@ pub use roles::DefaultRoleFlight;
 pub use schedule::ServerSet;
 pub use session::{
     ContentSnapshot, HostLink, JoinLimits, JoinRefusal, LanIdentities, LastSaved, LinkIdentity,
-    LinkPhase, Placing, PlayerIds, PreGameViolations, SessionPlayer, Sessions,
+    LinkPhase, Placing, PlayerIds, PreGameViolations, SessionPlayer, Sessions, WorldContentError,
     insert_world_registry,
 };
 pub use shutdown::{

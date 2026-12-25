@@ -77,7 +77,8 @@ pub use blocks::{
 };
 pub use bodies::{
     Body, BodyAir, BodyCan, BodyClimb, BodyFall, BodyFeels, BodyFly, BodyJump, BodyPosture,
-    BodyPostures, BodyRangeError, BodySwim, BodyWalk, EdgeGuard,
+    BodyPostures, BodyRangeError, BodySource, BodySwim, BodyWalk, EdgeGuard, MAX_BODIES,
+    MAX_BODY_FILE_BYTES, PackBodies, PackBodiesError, load_bodies,
 };
 pub use client_options::{
     ClientAction, ClientActionsDef, ClientSetting, ClientSettingsDef, MAX_ACTION_KEYS,
@@ -236,6 +237,10 @@ pub enum ContentError {
         "pack `{pack}`: `player_character: \"{name}\"` must be a `[a-z0-9_]+` file stem, in a game pack"
     )]
     PlayerCharacter { pack: String, name: String },
+    #[error(
+        "pack `{pack}`: `player_body: \"{name}\"` must be a `[a-z0-9_]+` file stem, in a game pack"
+    )]
+    PlayerBody { pack: String, name: String },
     #[error("pack `{0}`: `title` must be 1 to 24 characters on one line")]
     PackTitle(String),
     /// A block names a tag no loaded pack declares (`block_tags/<stem>.ron`, ADR 0040). `file` is
@@ -420,6 +425,9 @@ pub enum ContentError {
     /// An item that cannot be (ADR 0023); `at` is its file as shown to the user.
     #[error("{at}: {error}")]
     Item { at: String, error: ItemError },
+    /// A body that cannot be (ADR 0055); `at` is its file as shown to the user.
+    #[error("{at}: {message}")]
+    Body { at: String, message: String },
     /// A setting or an action a pack adds to the options (`at`: the file, the entry, the field).
     #[error("{at}: {message}")]
     ClientOption { at: String, message: String },

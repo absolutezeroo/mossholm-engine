@@ -15,7 +15,8 @@
 //! of 2026-12-23) what the type leaves in its place, then; version 15 (ADR 0056) where the cells
 //! of its blocks lie, then. Version 16 (ADR 0023) adds the item types in name order, after the
 //! block tags; version 17 (ADR 0021 and 0023) what mining each block type takes, last of the
-//! type, and each item's tool, last of the item. Aliases are never hashed nor sent (a registry and its `BlockRegistry::without_aliases` hash alike).
+//! type, and each item's tool, last of the item; version 18 (ADR 0055) the bodies in name order,
+//! after the items, and which one players have. Aliases are never hashed nor sent (a registry and its `BlockRegistry::without_aliases` hash alike).
 //!
 //! The server stores the hash of a world's registry in the world database and logs when it
 //! changes. The hashed bytes, [`encode_preimage`], are also the registry snapshot's payload
@@ -28,11 +29,12 @@ use std::fmt;
 
 use game_voxel::{BlockRegistry, BlockType, ShapeTables};
 
+use crate::bodies::PackBodies;
 use crate::items::ItemRegistry;
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 17;
+pub const CONTENT_HASH_VERSION: u8 = 18;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -44,23 +46,53 @@ impl fmt::Display for ContentHash {
     }
 }
 
-/// The hash of the definitions of `registry` and `items`, in id order.
+/// The hash of the definitions of `registry`, `items` and `bodies`, in id order.
 ///
 /// The bytes hashed after the version are exactly postcard's encoding of a
 /// `Vec<(String, u8, [u8; 3])>` (a varint length, then per block a varint length and the
 /// name's bytes, the flags byte and the three colour bytes; arrays have no length), written
 /// here directly so hashing cannot fail; a test checks them against postcard.
-pub fn content_hash(registry: &BlockRegistry, items: &ItemRegistry) -> ContentHash {
-    hash_preimage(&encode_preimage(registry, items))
+pub fn content_hash(
+    registry: &BlockRegistry,
+    items: &ItemRegistry,
+    bodies: &PackBodies,
+) -> ContentHash {
+    hash_preimage(&encode_preimage(registry, items, bodies))
 }
 
 /// The bytes [`content_hash`] hashes: the version byte, then the definitions (the registry
 /// snapshot's payload, and the content cache's files).
-pub fn encode_preimage(registry: &BlockRegistry, items: &ItemRegistry) -> Vec<u8> {
+pub fn encode_preimage(
+    registry: &BlockRegistry,
+    items: &ItemRegistry,
+    bodies: &PackBodies,
+) -> Vec<u8> {
     let mut out = vec![CONTENT_HASH_VERSION];
     encode(registry, &mut out);
     encode_items(items, &mut out);
+    encode_bodies(bodies, &mut out);
     out
+}
+
+/// ADR 0055 (version 18): the bodies in name order, each its name then its fields as [`Body`]
+/// lays them out, then an option of the number of the one players have.
+///
+/// [`Body`]: crate::Body
+pub(crate) fn encode_bodies(bodies: &PackBodies, out: &mut Vec<u8>) {
+    varint(bodies.iter().len(), out);
+    for (name, body) in bodies.iter() {
+        string(name, out);
+        // Options of numbers and flags: nothing postcard may refuse, and what it left out the
+        // snapshot's own check would not read back.
+        out.extend(postcard::to_stdvec(body).unwrap_or_default());
+    }
+    match bodies.players() {
+        None => out.push(0),
+        Some(number) => {
+            out.push(1);
+            varint(usize::from(number), out);
+        }
+    }
 }
 
 /// ADR 0023 (version 16): the item types, in name order: name, most per stack, then an option
@@ -484,6 +516,7 @@ pub(crate) fn connection_flags(registry: &BlockRegistry, number: game_voxel::Blo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Body;
     use crate::items::ItemType;
     use game_voxel::{AIR_NAME, BlockDef, BlockFlags, BlockId, BlockTypeDef, PropertyDef};
 
@@ -567,6 +600,27 @@ mod tests {
         assert_eq!(ours, postcard::to_stdvec(&mirror).unwrap());
     }
 
+    /// Which one players have included: a `u16` postcard writes as our varint.
+    #[test]
+    fn the_bodies_encoding_is_postcards() {
+        let body = Body {
+            height: Some(4096),
+            ..Body::default()
+        };
+        let names = ["a:a", "a:b"].map(|name| (name.to_owned(), body));
+        for players in [None, Some(1)] {
+            let mut ours = Vec::new();
+            encode_bodies(
+                &PackBodies::new(names.to_vec(), players).unwrap(),
+                &mut ours,
+            );
+            assert_eq!(
+                ours,
+                postcard::to_stdvec(&(names.to_vec(), players)).unwrap()
+            );
+        }
+    }
+
     #[test]
     fn varints_match_postcard() {
         for value in [0_usize, 1, 127, 128, 300, 16_383, 16_384, 65_536, 2_097_152] {
@@ -584,8 +638,11 @@ mod tests {
     #[test]
     fn same_registry_same_hash_and_any_change_shows() {
         let registry = core();
-        let hash = content_hash(&registry, &ItemRegistry::default());
-        assert_eq!(content_hash(&core(), &ItemRegistry::default()), hash);
+        let hash = content_hash(&registry, &ItemRegistry::default(), &PackBodies::default());
+        assert_eq!(
+            content_hash(&core(), &ItemRegistry::default(), &PackBodies::default()),
+            hash
+        );
         assert_eq!(hash.to_string().len(), 64);
         let defs = |registry: &BlockRegistry| -> Vec<BlockDef> {
             registry
@@ -604,6 +661,7 @@ mod tests {
             content_hash(
                 &BlockRegistry::with_types(list, types).unwrap(),
                 &ItemRegistry::default(),
+                &PackBodies::default(),
             )
         };
         assert_ne!(changed(&|list, _| list[1].color[0] ^= 1), hash);

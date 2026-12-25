@@ -31,15 +31,17 @@ impl ContentReport {
         let _ = writeln!(out, "ids: {} / {MAX_IDS}", self.ids);
         let _ = writeln!(out, "block types: {}", self.types);
         let _ = writeln!(out, "item types: {}", self.items);
+        let _ = writeln!(out, "bodies: {}", self.bodies);
         let _ = writeln!(
             out,
             "preimage: {} / {MAX_SNAPSHOT_LEN} bytes (shared {}, shape tables {}, tag table {}, \
-             item table {})",
+             item table {}, body table {})",
             self.preimage_bytes,
             self.shared_bytes,
             self.shape_table_bytes,
             self.tag_table_bytes,
-            self.item_table_bytes
+            self.item_table_bytes,
+            self.body_table_bytes
         );
         if self.untyped_rows > 0 {
             let _ = writeln!(

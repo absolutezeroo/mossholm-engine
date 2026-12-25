@@ -1,22 +1,36 @@
-//! What a pack will say of a body (ADR 0055): the outcomes an author reads in the game, not the
+//! What a pack says of a body (ADR 0055): the outcomes an author reads in the game, not the
 //! per-tick values `game_sim` derives from them (`BodyMotion::of`). A value left out is the
-//! engine's own, exactly. No pack file holds one yet: a field is parsed once it acts
-//! (`docs/specs/bodies.md`, step 8), and those here all act.
+//! engine's own, exactly. A pack writes one in `bodies/<name>.ron` (`load`), in blocks, blocks per
+//! second and shares (`units`).
 //!
-//! In integers, as they will travel in the snapshot: lengths in 1/4096 of a block, speeds in
+//! In integers, as they travel in the snapshot: lengths in 1/4096 of a block, speeds in
 //! thousandths of a block per second, shares in thousandths, durations in milliseconds.
 
+mod load;
+mod units;
+
 use game_voxel::SUB_BLOCK_UNITS;
+use serde::{Deserialize, Serialize};
+
+pub use load::{
+    BodySource, MAX_BODIES, MAX_BODY_FILE_BYTES, PackBodies, PackBodiesError, load_bodies,
+};
+use units::{blocks, half_blocks, thousandths};
 
 /// A body, by what it does. `Body::default()` is the engine's own.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
 pub struct Body {
     /// Half of its box's width, on X and on Z.
+    #[serde(rename = "width", deserialize_with = "half_blocks")]
     pub half_width: Option<i32>,
+    #[serde(deserialize_with = "blocks")]
     pub height: Option<i32>,
     /// Its eyes above its feet, inside its box.
+    #[serde(deserialize_with = "blocks")]
     pub eyes: Option<i32>,
     /// How far from its eyes it edits.
+    #[serde(deserialize_with = "blocks")]
     pub reach: Option<i32>,
     pub postures: BodyPostures,
     pub walk: BodyWalk,
@@ -31,7 +45,8 @@ pub struct Body {
 }
 
 /// The postures it has a box for; in the others it keeps the standing one.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
 pub struct BodyPostures {
     pub sneaking: Option<BodyPosture>,
     pub swimming: Option<BodyPosture>,
@@ -39,30 +54,42 @@ pub struct BodyPostures {
 }
 
 /// A posture's box and eyes: a value left out is the standing one's.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
 pub struct BodyPosture {
+    #[serde(rename = "width", deserialize_with = "half_blocks")]
     pub half_width: Option<i32>,
+    #[serde(deserialize_with = "blocks")]
     pub height: Option<i32>,
+    #[serde(deserialize_with = "blocks")]
     pub eyes: Option<i32>,
 }
 
 /// On ordinary ground: a floor's surface scales it (ADR 0051).
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
 pub struct BodyWalk {
     /// The speed it reaches.
+    #[serde(deserialize_with = "thousandths")]
     pub speed: Option<u16>,
     /// The share of `speed` its sprint reaches.
+    #[serde(deserialize_with = "thousandths")]
     pub sprint: Option<u16>,
     /// The share of `speed` it reaches sneaking; 0: it stands still.
+    #[serde(deserialize_with = "thousandths")]
     pub sneak: Option<u16>,
     /// How long it takes to lose half of the difference with the speed it aims for.
     pub half_life_ms: Option<u16>,
     /// The highest rise it steps onto; 0: none.
+    #[serde(deserialize_with = "blocks")]
     pub step_up: Option<i32>,
     /// The deepest drop it follows on its feet instead of falling; 0: none. As `step_up`.
+    #[serde(deserialize_with = "blocks")]
     pub step_down: Option<i32>,
     /// The share of its speeds it reaches going backward, and sideways.
+    #[serde(deserialize_with = "thousandths")]
     pub backward: Option<u16>,
+    #[serde(deserialize_with = "thousandths")]
     pub sideways: Option<u16>,
     /// `half_life_ms` while it asks for no direction: how long it takes to stop.
     pub stop_half_life_ms: Option<u16>,
@@ -72,7 +99,8 @@ pub struct BodyWalk {
 /// When a body on its feet refuses a move that would leave nothing under it within its
 /// `step_down`. A jump is not refused, nor is what is no walk (swimming, climbing); a floor or a
 /// wind carrying it over an edge is.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum EdgeGuard {
     #[default]
     Never,
@@ -81,83 +109,116 @@ pub enum EdgeGuard {
 }
 
 /// Off the ground.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
 pub struct BodyAir {
     /// The share of its walk's speed it reaches by its own effort; 0: it does not steer.
+    #[serde(deserialize_with = "thousandths")]
     pub speed: Option<u16>,
     /// The share of `speed` it reaches holding its sprint, and sneaking; the whole of it when left
     /// out.
+    #[serde(deserialize_with = "thousandths")]
     pub sprint: Option<u16>,
+    #[serde(deserialize_with = "thousandths")]
     pub sneak: Option<u16>,
     pub half_life_ms: Option<u16>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
 pub struct BodyJump {
     /// How high it rises from ordinary ground; 0: it does not jump.
+    #[serde(deserialize_with = "blocks")]
     pub height: Option<i32>,
     /// How long after leaving the ground it may still jump.
     pub coyote_ms: Option<u16>,
     /// How long a press is remembered while it cannot jump.
     pub buffer_ms: Option<u16>,
     /// How high it rises when JUMP is released at once; as `height` when left out.
+    #[serde(deserialize_with = "blocks")]
     pub min_height: Option<i32>,
     /// The speed a sprinting jump adds, the way it goes, over its sprint on that floor.
+    #[serde(deserialize_with = "thousandths")]
     pub sprint_boost: Option<u16>,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
 pub struct BodyFall {
     /// In thousandths of a block per second, each second.
+    #[serde(deserialize_with = "thousandths")]
     pub gravity: Option<u32>,
     /// The share of `gravity` that pulls it on its way down: above 1, a jump rises as before and
     /// ends sooner.
+    #[serde(deserialize_with = "thousandths")]
     pub falling: Option<u16>,
     /// The fastest it falls.
+    #[serde(deserialize_with = "thousandths")]
     pub max_speed: Option<u16>,
 }
 
 /// In a fluid, whose own motion sets the speeds (ADR 0047).
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
 pub struct BodySwim {
     /// The shares of the fluid's own speeds: its stroke, sprinting, rising, and what its current
     /// carries it at.
+    #[serde(deserialize_with = "thousandths")]
     pub speed: Option<u16>,
+    #[serde(deserialize_with = "thousandths")]
     pub sprint: Option<u16>,
+    #[serde(deserialize_with = "thousandths")]
     pub rise: Option<u16>,
+    #[serde(deserialize_with = "thousandths")]
     pub current: Option<u16>,
     /// The share of the speed it sinks at by itself; below 0, it floats up.
+    #[serde(deserialize_with = "thousandths")]
     pub sink: Option<i16>,
     /// The deepest fluid it jumps from as on dry ground.
+    #[serde(deserialize_with = "blocks")]
     pub wade_depth: Option<i32>,
     /// How far up it looks for a way out of the fluid.
+    #[serde(deserialize_with = "blocks")]
     pub ledge_reach: Option<i32>,
     /// The upward speed it leaves the fluid with.
+    #[serde(deserialize_with = "thousandths")]
     pub ledge_kick: Option<u16>,
 }
 
 /// The shares of a block's own climbing speeds (ADR 0051).
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
 pub struct BodyClimb {
+    #[serde(deserialize_with = "thousandths")]
     pub up: Option<u16>,
+    #[serde(deserialize_with = "thousandths")]
     pub down: Option<u16>,
+    #[serde(deserialize_with = "thousandths")]
     pub sideways: Option<u16>,
+    #[serde(deserialize_with = "thousandths")]
     pub sneak_down: Option<u16>,
 }
 
 /// How much of what blocks do to a body it feels (ADR 0051); 0: nothing of it.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
 pub struct BodyFeels {
+    #[serde(deserialize_with = "thousandths")]
     pub slip: Option<u16>,
+    #[serde(deserialize_with = "thousandths")]
     pub bounce: Option<u16>,
+    #[serde(deserialize_with = "thousandths")]
     pub drag: Option<u16>,
+    #[serde(deserialize_with = "thousandths")]
     pub carries: Option<u16>,
+    #[serde(deserialize_with = "thousandths")]
     pub lift: Option<u16>,
 }
 
 /// The modes it is capable of, every one when left out. What a player may do is asked too: a body
 /// that can fly gives nobody the right to.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
 pub struct BodyCan {
     pub walk: Option<bool>,
     pub sprint: Option<bool>,
@@ -170,23 +231,42 @@ pub struct BodyCan {
 }
 
 /// Flying at the base speed level, which the others scale (ADR 0026).
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
 pub struct BodyFly {
+    #[serde(deserialize_with = "thousandths")]
     pub speed: Option<u16>,
     /// The share of `speed` its sprint reaches.
+    #[serde(deserialize_with = "thousandths")]
     pub sprint: Option<u16>,
+    #[serde(deserialize_with = "thousandths")]
     pub vertical: Option<u16>,
     pub half_life_ms: Option<u16>,
 }
 
-/// A value of a body outside what the engine takes, both in the units of [`Body`].
+/// A value of a body outside what the engine takes, in the units of [`Body`]; shown in those of its
+/// author.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, thiserror::Error)]
-#[error("`{field}` is {value}, outside {min} to {max}")]
+#[error(
+    "`{field}` is {}, outside {} to {}",
+    shown(*value, *units),
+    shown(*min, *units),
+    shown(*max, *units)
+)]
 pub struct BodyRangeError {
     pub field: &'static str,
     pub value: i64,
     pub min: i64,
     pub max: i64,
+    /// How many of these units its author's own one is.
+    pub units: i32,
+}
+
+/// `value` in units of which there are `units` in the author's one, to the thousandth.
+fn shown(value: i64, units: i32) -> String {
+    #[expect(clippy::cast_precision_loss, reason = "a message, to the thousandth")]
+    let text = format!("{:.3}", value as f64 / f64::from(units));
+    text.trim_end_matches('0').trim_end_matches('.').to_owned()
 }
 
 impl Body {
@@ -195,8 +275,11 @@ impl Body {
     pub fn out_of_range(&self) -> Vec<BodyRangeError> {
         let block = i64::from(SUB_BLOCK_UNITS);
         let tenth = block / 10;
-        let length = |value: Option<i32>| value.map(i64::from);
-        let number = |value: Option<u16>| value.map(i64::from);
+        // Each value with how many of its units its author's one is.
+        let length = |value: Option<i32>| (value.map(i64::from), SUB_BLOCK_UNITS);
+        let width = |half: Option<i32>| (half.map(i64::from), SUB_BLOCK_UNITS / 2);
+        let number = |value: Option<u16>| (value.map(i64::from), 1000);
+        let ms = |value: Option<u16>| (value.map(i64::from), 1);
         let Self {
             half_width,
             height,
@@ -250,7 +333,7 @@ impl Body {
             let [width_name, height_name, eyes_name] = names;
             let one = posture.unwrap_or_default();
             [
-                (width_name, length(one.half_width), tenth, 2 * block),
+                (width_name, width(one.half_width), tenth, 2 * block),
                 (height_name, length(one.height), 2 * tenth, 4 * block),
                 (eyes_name, length(one.eyes), 1, 4 * block),
             ]
@@ -260,34 +343,39 @@ impl Body {
             ("walk.speed", number(walk.speed), 400, 12_000),
             ("walk.sprint", number(walk.sprint), 1000, 3000),
             ("walk.sneak", number(walk.sneak), 0, 1000),
-            ("walk.half_life_ms", number(walk.half_life_ms), 15, 1000),
+            ("walk.half_life_ms", ms(walk.half_life_ms), 15, 1000),
             ("walk.step_up", length(walk.step_up), 0, 2 * block),
             ("walk.step_down", length(walk.step_down), 0, 2 * block),
             ("walk.backward", number(walk.backward), 100, 1000),
             ("walk.sideways", number(walk.sideways), 100, 1000),
             (
                 "walk.stop_half_life_ms",
-                number(walk.stop_half_life_ms),
+                ms(walk.stop_half_life_ms),
                 15,
                 1000,
             ),
             ("air.speed", number(air.speed), 0, 2000),
             ("air.sprint", number(air.sprint), 0, 3000),
             ("air.sneak", number(air.sneak), 0, 3000),
-            ("air.half_life_ms", number(air.half_life_ms), 50, 5000),
+            ("air.half_life_ms", ms(air.half_life_ms), 50, 5000),
             ("jump.height", length(jump.height), 0, 8 * block),
             ("jump.min_height", length(jump.min_height), 0, 8 * block),
-            ("jump.coyote_ms", number(jump.coyote_ms), 0, 500),
-            ("jump.buffer_ms", number(jump.buffer_ms), 0, 500),
+            ("jump.coyote_ms", ms(jump.coyote_ms), 0, 500),
+            ("jump.buffer_ms", ms(jump.buffer_ms), 0, 500),
             ("jump.sprint_boost", number(jump.sprint_boost), 0, 10_000),
-            ("fall.gravity", fall.gravity.map(i64::from), 2000, 100_000),
+            (
+                "fall.gravity",
+                (fall.gravity.map(i64::from), 1000),
+                2000,
+                100_000,
+            ),
             ("fall.falling", number(fall.falling), 500, 3000),
             ("fall.max_speed", number(fall.max_speed), 1000, 60_000),
             ("swim.speed", number(swim.speed), 0, 3000),
             ("swim.sprint", number(swim.sprint), 0, 3000),
             ("swim.rise", number(swim.rise), 0, 3000),
             ("swim.current", number(swim.current), 0, 3000),
-            ("swim.sink", swim.sink.map(i64::from), -1000, 3000),
+            ("swim.sink", (swim.sink.map(i64::from), 1000), -1000, 3000),
             ("swim.wade_depth", length(swim.wade_depth), 0, 4 * block),
             ("swim.ledge_reach", length(swim.ledge_reach), 0, 2 * block),
             ("swim.ledge_kick", number(swim.ledge_kick), 0, 12_000),
@@ -303,17 +391,18 @@ impl Body {
             ("fly.speed", number(fly.speed), 2500, 12_000),
             ("fly.sprint", number(fly.sprint), 1000, 2000),
             ("fly.vertical", number(fly.vertical), 2000, 7500),
-            ("fly.half_life_ms", number(fly.half_life_ms), 30, 2000),
+            ("fly.half_life_ms", ms(fly.half_life_ms), 30, 2000),
         ];
         boxes
             .chain(others)
-            .filter_map(|(field, value, min, max)| {
+            .filter_map(|(field, (value, units), min, max)| {
                 let value = value?;
                 (!(min..=max).contains(&value)).then_some(BodyRangeError {
                     field,
                     value,
                     min,
                     max,
+                    units,
                 })
             })
             .collect()
@@ -349,7 +438,7 @@ mod tests {
         );
         assert_eq!(
             faults.first().unwrap().to_string(),
-            "`walk.speed` is 399, outside 400 to 12000"
+            "`walk.speed` is 0.399, outside 0.4 to 12"
         );
     }
 

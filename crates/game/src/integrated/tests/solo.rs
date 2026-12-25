@@ -256,8 +256,8 @@ fn content_with_an_extra_block(dir: &std::path::Path) -> std::path::PathBuf {
             std::fs::create_dir_all(&to).unwrap();
             std::fs::copy(from.join(file), to.join(file)).unwrap();
         }
-        // Its definition folders (`block_tags/`: ADR 0040), those it has.
-        for folder in ["blocks", "block_tags"] {
+        // Its definition folders (`block_tags/`: ADR 0040, `bodies/`: ADR 0055), those it has.
+        for folder in ["blocks", "block_tags", "bodies"] {
             let Ok(entries) = std::fs::read_dir(from.join(folder)) else {
                 continue;
             };

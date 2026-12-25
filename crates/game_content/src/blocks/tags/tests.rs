@@ -57,6 +57,7 @@ fn load(packs: &[Pack]) -> Result<LoadedPacks, LoadError> {
         block_files: &files[0].0,
         tag_files: &files[0].1,
         item_files: &[],
+        body_files: &[],
     }];
     for (pack, (blocks, tags)) in packs.iter().zip(&files[1..]) {
         sources.push(PackSource {
@@ -65,6 +66,7 @@ fn load(packs: &[Pack]) -> Result<LoadedPacks, LoadError> {
             block_files: blocks,
             tag_files: tags,
             item_files: &[],
+            body_files: &[],
         });
     }
     load_packs(&sources)
@@ -408,6 +410,7 @@ fn a_pack_aims_at_the_shipped_games_materials_and_extends_them() {
             block_files: &ENGINE_BLOCK_FILES,
             tag_files: &[],
             item_files: &[],
+            body_files: &[],
         },
         PackSource {
             dir: "content/mossholm_survival",
@@ -415,6 +418,7 @@ fn a_pack_aims_at_the_shipped_games_materials_and_extends_them() {
             block_files: &GAME_BLOCK_FILES,
             tag_files: &GAME_TAG_FILES,
             item_files: &crate::test_support::GAME_ITEM_FILES,
+            body_files: &crate::test_support::GAME_BODY_FILES,
         },
         PackSource {
             dir: "content/bog",
@@ -422,6 +426,7 @@ fn a_pack_aims_at_the_shipped_games_materials_and_extends_them() {
             block_files: &[("fern.ron", plant), ("peat.ron", peat)],
             tag_files: &[],
             item_files: &[],
+            body_files: &[],
         },
     ])
     .unwrap()
@@ -466,10 +471,10 @@ fn the_shipped_games_tags_are_filled_and_change_no_content() {
     assert!(bare.tags["mossholm_survival:soil"].members.is_empty());
     assert_eq!(bare.registry, shipped.registry);
     assert_eq!(
-        crate::build_snapshot(&bare.registry, &bare.items)
+        crate::build_snapshot(&bare.registry, &bare.items, &bare.bodies)
             .unwrap()
             .hash,
-        crate::build_snapshot(&shipped.registry, &shipped.items)
+        crate::build_snapshot(&shipped.registry, &shipped.items, &shipped.bodies)
             .unwrap()
             .hash
     );

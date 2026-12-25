@@ -452,6 +452,7 @@ pub fn load_engine_pack_with_sources<S: AsRef<str>>(
             block_files,
             tag_files: &[],
             item_files: &[],
+            body_files: &[],
         };
         positions::placed(error, &[source], std::slice::from_ref(&pack))
     })?;

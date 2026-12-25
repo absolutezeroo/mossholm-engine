@@ -51,6 +51,10 @@ pub struct PackManifest {
     /// (`player` is `characters/player.ron`), never named by engine code.
     #[serde(default)]
     pub player_character: Option<String>,
+    /// A game pack's body for its players: the stem of a file in its `bodies/` folder (`player` is
+    /// `bodies/player.ron`, ADR 0055); the engine's own without.
+    #[serde(default)]
+    pub player_body: Option<String>,
     /// The pack's name as players read it (its page in the options); its id in words without.
     #[serde(default)]
     pub title: Option<String>,
@@ -137,6 +141,14 @@ impl PackManifest {
             errors.push(ContentError::PackTitle(self.id.clone()));
         }
         errors.extend(self.character_file().err());
+        if let Some(name) = &self.player_body
+            && !(self.game && is_valid_pack_id(name))
+        {
+            errors.push(ContentError::PlayerBody {
+                pack: self.id.clone(),
+                name: name.clone(),
+            });
+        }
     }
 }
 
@@ -176,6 +188,28 @@ mod tests {
             ),
             [refused("survival", "../elf")]
         );
+    }
+
+    /// Only a game pack names its players' body, by a file stem (ADR 0055).
+    #[test]
+    fn a_game_pack_names_its_players_body() {
+        let errors = |rest: &str| {
+            let src = format!(r#"(id: "pack", version: "1.0.0", api_version: 1, {rest})"#);
+            let mut errors = Vec::new();
+            parse_manifest(&src).unwrap().check(&mut errors);
+            errors
+        };
+        assert_eq!(errors(r#"game: true, player_body: "small""#), []);
+        for (rest, name) in [
+            (r#"player_body: "small""#, "small"),
+            (r#"game: true, player_body: "../small""#, "../small"),
+        ] {
+            let refused = ContentError::PlayerBody {
+                pack: "pack".into(),
+                name: name.into(),
+            };
+            assert_eq!(errors(rest), [refused]);
+        }
     }
 
     #[test]

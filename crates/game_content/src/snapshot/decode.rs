@@ -14,6 +14,7 @@ use super::{ClimbTuple, MAX_BLOCKS, MotionTuple, SnapshotError};
 use crate::content_hash::{CONTENT_HASH_VERSION, encode_preimage};
 use game_voxel::Tool;
 
+use crate::bodies::{Body, MAX_BODIES, PackBodies};
 use crate::items::{ItemRegistry, ItemType, MAX_ITEM_TYPES};
 
 fn motion_from((drag, carry, lift): MotionTuple) -> Motion {
@@ -50,7 +51,7 @@ fn motion_from((drag, carry, lift): MotionTuple) -> Motion {
 /// the registries' rules, then the canonical re-encoding.
 pub(super) fn decode_preimage(
     preimage: &[u8],
-) -> Result<(BlockRegistry, ItemRegistry), SnapshotError> {
+) -> Result<(BlockRegistry, ItemRegistry, PackBodies), SnapshotError> {
     let (&version, body) = preimage.split_first().ok_or(SnapshotError::Empty)?;
     if version != CONTENT_HASH_VERSION {
         return Err(SnapshotError::UnsupportedContentVersion(version));
@@ -528,6 +529,13 @@ pub(super) fn decode_preimage(
             },
         });
     }
+    let body_count = reader.len("bodies", MAX_BODIES)?;
+    // Not reserved ahead, as the items.
+    let mut bodies = Vec::new();
+    for _ in 0..body_count {
+        bodies.push((reader.text()?, reader.take::<Body>()?));
+    }
+    let bodies = PackBodies::new(bodies, reader.take()?)?;
     if !reader.0.is_empty() {
         return Err(SnapshotError::TrailingBytes(reader.0.len()));
     }
@@ -537,10 +545,10 @@ pub(super) fn decode_preimage(
         BlockRegistry::with_states_and_tags(defs, types, tags, rows)?
     };
     let items = ItemRegistry::new(items, &registry)?;
-    if encode_preimage(&registry, &items) != preimage {
+    if encode_preimage(&registry, &items, &bodies) != preimage {
         return Err(SnapshotError::NonCanonical);
     }
-    Ok((registry, items))
+    Ok((registry, items, bodies))
 }
 
 /// Reads postcard values one at a time from the bytes left.

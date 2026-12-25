@@ -50,7 +50,11 @@ fn a_reopened_world_keeps_its_block_ids_whatever_the_content() {
     assert_eq!(world.report.content, ContentChange::First);
     assert_eq!(
         world.report.content_hash,
-        game_content::content_hash(&core, &shipped_content().1.items)
+        game_content::content_hash(
+            &core,
+            &shipped_content().1.items,
+            &shipped_content().1.bodies
+        )
     );
     assert!(closer.lock_path().ends_with("world.lock"));
     let stone = world.registry.id_of("mossholm_survival:stone").unwrap();

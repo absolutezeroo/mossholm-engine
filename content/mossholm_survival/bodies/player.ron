@@ -1,0 +1,4 @@
+// The player's body (ADR 0055): what is left out is the engine's own. Lengths in blocks, speeds in
+// blocks per second, times in milliseconds, the rest shares of another value. For example:
+//     height: 1.8, walk: (speed: 4.3, edge_guard: sneaking), jump: (height: 1.25)
+()

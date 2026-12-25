@@ -181,6 +181,20 @@ pub(crate) fn place_held(
     (Posture::Standing, lifted)
 }
 
+/// The posture `whole` may take at `feet` as it is there, standing first; `None` when none fits, or
+/// a cell it needs is not loaded.
+pub(crate) fn posture_at(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    whole: &BodyMotion,
+    feet: SubBlockPos,
+) -> Option<Posture> {
+    let (posture, placement) = first_fit(whole, |body| {
+        place(world, registry, body, |_| false, feet, 0)
+    });
+    (placement == Placement::Fits).then_some(posture)
+}
+
 /// Where a player restored noclipping at `feet` may stand: where it is (`Fits`, blocks
 /// included), once every cell of its box is loaded; `Stuck` if one is in a chunk the server
 /// will never have (it would freeze there for good: `move_aabb` never moves a box touching an
