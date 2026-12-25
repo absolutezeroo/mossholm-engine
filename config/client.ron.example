@@ -170,6 +170,11 @@
         // hide_target_distance: 0.7,
         // Whether a session starts in first person (F5 switches to third person and back).
         // first_person: true,
+        // See your own body in first person.
+        // first_person_body: true,
+        // How much the view moves with your steps in first person; 0 keeps it still.
+        // Range: 0 to 1.
+        // view_bob: 0.0,
         // How fast the eye catches up after a step up or down a partial block, in blocks per
         // second; 0 shows the step as it is.
         // Range: 0 to 20.
@@ -223,6 +228,10 @@
         // Crossfade into the jump start and landing clips, and into an arm's swing, in ms.
         // Range: 0 to 2000.
         // jump_fade_ms: 80,
+        // How much the arm that carries something moves with your steps in first person; 0 keeps
+        // it still.
+        // Range: 0 to 1.
+        // hand_motion: 0.3,
     ),
     // Your character's look, over the game's defaults (sent to the server at each connection;
     // names it does not know are replaced by its defaults).
