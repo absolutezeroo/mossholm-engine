@@ -22,7 +22,8 @@
     // - builder: digs under its feet
     // - commander: walks away and runs one command
     // - settler: walks away, breaks what holds it and places blocks behind it
-    mix: (idle:10,crowd:50,spread:30,builder:10,commander:0,settler:0),
+    // - script: stands still and does the steps it is given
+    mix: (idle:10,crowd:50,spread:30,builder:10,commander:0,settler:0,script:0),
     // Parameters of the profiles that have some, checked even for one nobody plays.
     behaviours: (
         // It digs under its feet.
@@ -47,6 +48,18 @@
         settler: (
             // Ticks between two blocks it places. Range: 30 to 3600.
             interval_ticks: 90,
+        ),
+        // It stands still and does the steps it is given.
+        script: (
+            // Ticks between two steps. Range: 6 to 3600.
+            interval_ticks: 10,
+            // What it does once, where it settled. Cells are (x, y, z) from its feet:
+            // place(block: "ns:block", at: (1, 0, 0), turn: 0), on the cell below, looking
+            // that many quarter turns from -Z, counter-clockwise; break((0, -1, 0));
+            // wait(30), in ticks.
+            first: [],
+            // What it does after that, again and again.
+            then: [],
         ),
     ),
     // What every bot asks for when it joins, as a player's client does. By default

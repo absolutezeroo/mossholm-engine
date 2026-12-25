@@ -199,8 +199,9 @@ pub(super) fn end_tick(
     sessions: Option<Res<'_, Sessions>>,
     interest: Option<Res<'_, PlayerInterest>>,
     // Grouped as above.
-    (updates, host_biomes): (
+    (updates, collapses, host_biomes): (
         Option<Res<'_, crate::edit::BlockUpdates>>,
+        Option<Res<'_, crate::edit::CollapseRules>>,
         Res<'_, HostBiomes>,
     ),
     far: (
@@ -333,6 +334,10 @@ pub(super) fn end_tick(
         counters.spreads_dropped = updates.spreads.dropped;
         counters.spreads_waiting = updates.spreads.len();
         counters.spreads_checking = updates.spreads.checking();
+    }
+    if let Some(collapses) = collapses {
+        counters.collapses_made = collapses.made;
+        counters.collapses_cells = collapses.cells;
     }
     let (surface, tile_streams) = far;
     if let Some(surface) = surface {

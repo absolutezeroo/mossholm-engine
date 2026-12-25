@@ -1,6 +1,9 @@
 //! `bots.ron`: defaults, layering, every check, the profiles' draw and the example file.
 
+use game_voxel::BlockFlags;
+
 use super::*;
+use crate::behaviour::Step;
 
 fn load(text: Option<&str>, line: &CommandLine) -> Result<BotsConfig, ConfigErrors> {
     BotsConfig::load(text.map(|text| ("bots.ron", text)), line)
@@ -251,4 +254,51 @@ fn what_the_bots_ask_for_when_they_join_is_checked() {
     );
     // A shape is not left out by mistake.
     assert_eq!(refused("looks: [()]").len(), 1);
+}
+
+#[test]
+fn a_scripts_steps_are_checked() {
+    let refused = |params: &str| {
+        let text = format!("(behaviours: (script: ({params})))");
+        fields(&load(Some(&text), &CommandLine::default()).expect_err("refused"))
+    };
+    for steps in [
+        "place(block: \"loose\", at: (1, 0, 0))",
+        "place(block: \"ns:loose\", at: (1, 0, 0), turn: 4)",
+        "place(block: \"ns:loose\", at: (7, 0, 0))",
+        "break((0, -7, 0))",
+        "wait(0)",
+    ] {
+        let first = format!("first: [break((0, -1, 0)), {steps}]");
+        assert_eq!(refused(&first), ["behaviours.script.first"], "{steps}");
+        let then = format!("then: [{steps}]");
+        assert_eq!(refused(&then), ["behaviours.script.then"], "{steps}");
+    }
+    assert_eq!(
+        refused("interval_ticks: 5"),
+        ["behaviours.script.interval_ticks"]
+    );
+}
+
+/// A block renamed in the pack would leave the scenario running without it: the run would fail
+/// on what it requires, minutes later and without saying why.
+#[test]
+fn the_shipped_script_names_blocks_a_player_may_place() {
+    let text = include_str!("../../../../config/load-test/mechanics.ron");
+    let config = load(Some(text), &CommandLine::default()).expect("valid");
+    let registry = game_content::test_support::shipped_registry();
+    let script = &config.behaviours.value.script;
+    let mut placed = 0;
+    for step in script.first.iter().chain(&script.then) {
+        let Step::Place { block, .. } = step else {
+            continue;
+        };
+        let state = registry
+            .type_of(block)
+            .and_then(|block| registry.default_state(block));
+        let state = state.unwrap_or_else(|| panic!("no block {block}"));
+        assert!(registry.is(state, BlockFlags::PLACEABLE), "{block}");
+        placed += 1;
+    }
+    assert!(placed > 0);
 }

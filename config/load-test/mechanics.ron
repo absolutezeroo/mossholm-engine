@@ -1,0 +1,57 @@
+// Load-test mix: what changes the world by itself, kept busy (ADR 0045, 0052, 0057, 0058, 0060).
+// Most bots each dig a pit of their own and, again and again, let a loose block fall in it, then
+// stand on a plate that makes a piston push a block. Bare dirt is left beside the grass, which
+// takes it back after some minutes. The others cross the land and break what stops them: the
+// trunk of a tree brings the tree down.
+// Far apart, so that each has its pit; long, for the grass; two minutes of warm-up, to dig.
+// Use: cargo xtask load-test --bots 100 --scatter 128 --warmup 120 --seconds 600
+//      --bots-config config/load-test/mechanics.ron --label mechanics
+(
+    mix: (settler: 40, script: 60),
+    behaviours: (
+        script: (
+            interval_ticks: 10,
+            first: [
+                // Down three blocks, then the pit before it: 3 x 3 cells, open to the sky.
+                break((0, -1, 0)), break((0, -2, 0)), break((0, -3, 0)),
+                break((1, -1, -1)), break((1, -1, 0)), break((1, -1, 1)),
+                break((2, -1, -1)), break((2, -1, 0)), break((2, -1, 1)),
+                break((3, -1, -1)), break((3, -1, 0)), break((3, -1, 1)),
+                break((1, -2, -1)), break((1, -2, 0)), break((1, -2, 1)),
+                break((2, -2, -1)), break((2, -2, 0)), break((2, -2, 1)),
+                break((3, -2, -1)), break((3, -2, 0)), break((3, -2, 1)),
+                break((1, -3, -1)), break((1, -3, 0)), break((1, -3, 1)),
+                break((2, -3, -1)), break((2, -3, 0)), break((2, -3, 1)),
+                break((3, -3, -1)), break((3, -3, 0)), break((3, -3, 1)),
+                place(block: "mossholm_survival:dirt", at: (3, -3, -1)),
+                place(block: "mossholm_survival:dirt", at: (3, -3, 1)),
+            ],
+            then: [
+                // A loose block loses what held it.
+                place(block: "mossholm_survival:stone", at: (1, -3, 1)),
+                place(block: "mossholm_survival:sand", at: (1, -2, 1)),
+                break((1, -3, 1)),
+                wait(15),
+                break((1, -3, 1)),
+                // A piston that faces +X, and the plate behind it, under the bot's feet.
+                place(block: "mossholm_survival:piston", at: (1, -3, 0), turn: 1),
+                place(block: "mossholm_survival:stone", at: (2, -3, 0)),
+                place(block: "mossholm_survival:stone_pressure_plate", at: (0, -3, 0)),
+                wait(15),
+                break((0, -3, 0)),
+                wait(15),
+                break((3, -3, 0)),
+                break((1, -3, 0)),
+            ],
+        ),
+    ),
+    // Where the land is loose, flooded or steep, a pit fails: far less than what they all ask for.
+    requires: {
+        "server.falls_made": 1000,
+        "server.pushes_moved": 1000,
+        "server.responses_made": 2000,
+        "server.spreads_made": 20,
+        "server.collapses_made": 1,
+        "script.edit_request.accepted": 10000,
+    },
+)

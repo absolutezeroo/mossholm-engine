@@ -153,6 +153,9 @@ pub struct ServerMetrics {
     pub scheduled_made: u64,
     pub scheduled_put_off: u64,
     pub scheduled_waiting: usize,
+    /// Structures brought down since the start (ADR 0045), and their cells.
+    pub collapses_made: u64,
+    pub collapses_cells: u64,
     /// Falls made since the start (ADR 0045), the blocks they brought down and those of them
     /// that broke; falls put off for a player in the way, and for want of room to save them;
     /// blocks whose turn is to come.
@@ -333,6 +336,9 @@ pub(crate) struct Counters {
     pub scheduled_made: u64,
     pub scheduled_put_off: u64,
     pub scheduled_waiting: usize,
+    /// Structures brought down since the start (ADR 0045), and their cells.
+    pub collapses_made: u64,
+    pub collapses_cells: u64,
     /// Falls made since the start (ADR 0045), the blocks they brought down and those of them
     /// that broke; falls put off for a player in the way, and for want of room to save them;
     /// blocks whose turn is to come.
@@ -458,6 +464,8 @@ impl ServerMetrics {
             scheduled_made: now.scheduled_made,
             scheduled_put_off: now.scheduled_put_off,
             scheduled_waiting: now.scheduled_waiting,
+            collapses_made: now.collapses_made,
+            collapses_cells: now.collapses_cells,
             falls_made: now.falls_made,
             falls_cells: now.falls_cells,
             falls_broken: now.falls_broken,
