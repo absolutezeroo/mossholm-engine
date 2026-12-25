@@ -127,10 +127,18 @@ fn run() -> Result<bool, String> {
             name: "screens",
             result: check_screens(&packs, &loaded),
         },
+        // This crate knows no simulation: a server's start is what makes each body.
+        Check {
+            name: "bodies",
+            result: Ok(format!(
+                "{} read; whether each can move is told when a server starts",
+                loaded.bodies.iter().len()
+            )),
+        },
         // The start-up encoder, checked as a client would check its bytes.
         Check {
             name: "snapshot",
-            result: game_content::build_snapshot(&loaded.registry, &loaded.items)
+            result: game_content::build_snapshot(&loaded.registry, &loaded.items, &loaded.bodies)
                 .map(|built| {
                     format!(
                         "ok, {} bytes, {} compressed",

@@ -150,6 +150,7 @@ impl Game {
             block_files: &files,
             tag_files: &[],
             item_files: &[],
+            body_files: &[],
         }])
         .unwrap();
         Self::with(loaded)

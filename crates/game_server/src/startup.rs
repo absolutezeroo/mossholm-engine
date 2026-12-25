@@ -216,23 +216,43 @@ pub fn load_content(
         };
         // `block_tags/` (ADR 0040) and `items/` (ADR 0023) are listed and read like `blocks/`.
         let (block_files, tag_files) = (optional("blocks")?, optional("block_tags")?);
-        let item_files = optional("items")?;
+        // So are `bodies/` (ADR 0055).
+        let (item_files, body_files) = (optional("items")?, optional("bodies")?);
         let dir = dir.display().to_string();
-        files.push((dir, text, block_files, tag_files, item_files));
+        files.push((dir, text, block_files, tag_files, item_files, body_files));
     }
     let sources: Vec<game_content::PackSource<'_, String>> = files
         .iter()
         .map(
-            |(dir, manifest, block_files, tag_files, item_files)| game_content::PackSource {
-                dir,
-                manifest,
-                block_files,
-                tag_files,
-                item_files,
+            |(dir, manifest, block_files, tag_files, item_files, body_files)| {
+                game_content::PackSource {
+                    dir,
+                    manifest,
+                    block_files,
+                    tag_files,
+                    item_files,
+                    body_files,
+                }
             },
         )
         .collect();
     let loaded = game_content::load_packs(&sources).context("loading the content packs")?;
+    // What only the simulation can tell of a body (ADR 0055), told here at its file and before a
+    // world is made of this content.
+    if let Err(game_sim::PackBodyErrors(errors)) = game_sim::Bodies::of_packs(&loaded.bodies) {
+        let list: String = errors
+            .iter()
+            .map(|error| {
+                let (pack, stem) = error.name.split_once(':').unwrap_or((&game, &error.name));
+                let file = content_dir
+                    .join(pack)
+                    .join("bodies")
+                    .join(format!("{stem}.ron"));
+                format!("\n  - {}: {}", file.display(), error.problems())
+            })
+            .collect();
+        anyhow::bail!("loading the content packs:{list}");
+    }
     let path = content_dir.join(&game).join("worldgen.ron");
     let text = read(&path)?;
     let settings = game_content::load_worldgen(&text, &loaded.registry)
@@ -288,6 +308,7 @@ pub fn load_content(
         timed: loaded.timed,
         spreads: loaded.spreads,
         items: loaded.items,
+        bodies: loaded.bodies,
         fragments,
         merged,
     };
@@ -597,6 +618,23 @@ mod tests {
         assert!(registry.id_of("mossholm_survival:stone").is_none());
         assert_eq!(worldgen.path, game.join("worldgen.ron"));
         assert_eq!(worldgen.settings.default_block, "stone_age:stone");
+
+        // Every body no simulation can move is told at its file, before any world is made (ADR
+        // 0055): each value alone is within its range.
+        std::fs::create_dir_all(game.join("bodies")).unwrap();
+        for stem in ["blind", "giant"] {
+            let file = game.join("bodies").join(format!("{stem}.ron"));
+            std::fs::write(file, "(height: 1, eyes: 2)").unwrap();
+        }
+        let error = format!("{:#}", load_content(content, None).unwrap_err());
+        for stem in ["blind", "giant"] {
+            let file = game.join("bodies").join(format!("{stem}.ron"));
+            assert!(
+                error.contains(&format!("{}: `eyes` (2.000)", file.display())),
+                "{error}"
+            );
+            std::fs::remove_file(file).unwrap();
+        }
 
         std::fs::write(content.join("notes.txt"), "").unwrap();
         let error = format!("{:#}", load_content(content, None).unwrap_err());

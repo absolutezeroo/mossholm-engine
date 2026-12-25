@@ -104,8 +104,13 @@ impl Net {
             ..EditLimits::default()
         });
         // The registry first: the spawn area's sky reads its blockers from it.
-        game_server::insert_world_registry(&mut server, registry.clone(), Default::default())
-            .unwrap();
+        game_server::insert_world_registry(
+            &mut server,
+            registry.clone(),
+            Default::default(),
+            &Default::default(),
+        )
+        .unwrap();
         let generator = WorldGenerator::with_fluids(
             7,
             &worldgen(&registry),

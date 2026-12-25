@@ -102,6 +102,8 @@ pub struct LoadedWorld {
     pub spreads: std::sync::Arc<crate::edit::SpreadRules>,
     /// The content's item types (ADR 0023): sent to clients with the registry.
     pub items: game_content::ItemRegistry,
+    /// The content's bodies (ADR 0055), as `items`.
+    pub bodies: game_content::PackBodies,
     /// The same by block type name, spreading as when the world was made: [`Self::generator`].
     pub fluids: std::collections::BTreeMap<String, game_content::FluidRule>,
 }
@@ -263,6 +265,7 @@ pub fn open_world_database(
         timed,
         spreads,
         items,
+        bodies,
     } = world;
     refuse_lost_database(&dir)?;
     let path = dir.join(DATABASE_FILE);
@@ -296,7 +299,7 @@ pub fn open_world_database(
             .record_block_names_blocking(blocks.new_rows)
             .map_err(request)?;
     }
-    let content_hash = game_content::content_hash(&blocks.registry, &items);
+    let content_hash = game_content::content_hash(&blocks.registry, &items, &bodies);
     let hash_text = content_hash.to_string();
     let content_change = match client
         .meta_blocking(MetaKey::ContentHash)
@@ -361,6 +364,7 @@ pub fn open_world_database(
             timed: timed.into(),
             spreads,
             items,
+            bodies,
             registry: blocks.registry,
             database: WorldDatabase(client),
             clock,

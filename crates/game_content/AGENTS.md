@@ -1,7 +1,8 @@
 # game_content: local rules
 
 Pure content crate: loads the packs (`content/<pack>/pack.ron`, one `blocks/<name>.ron` per
-block, one `items/<name>.ron` per item) into a `BlockRegistry` and an `ItemRegistry`, the generator settings (`worldgen.ron`) into `WorldgenSettings`
+block, one `items/<name>.ron` per item, one `bodies/<name>.ron` per body) into a `BlockRegistry`,
+an `ItemRegistry` and `PackBodies`, the generator settings (`worldgen.ron`) into `WorldgenSettings`
 and the player characters (`characters/<name>.ron`) into `SkinsDef`, with no generation or
 assembly logic; it also holds the shared helpers of the layered configuration (`src/config/`).
 This file holds the crate's **rules**. How each module works, and the tests that pin it, is in
@@ -118,6 +119,7 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 | Components, shapes, support, connections | `src/blocks/components.rs`, `src/blocks/components/` (one file per kind), `src/blocks/shapes.rs`, `src/blocks/shapes/` | Components and shapes |
 | Block tags | `src/blocks/tags.rs` | Block tags |
 | Item types, block items (ADR 0023) | `src/items.rs`, `src/items/` | Items |
+| Bodies (ADR 0055) | `src/bodies.rs`, `src/bodies/` | Bodies |
 | Block appearances, textures (`.mossmeta`), orientation | `src/appearance.rs`, `src/appearance/`, `src/texture_meta.rs` | Block appearances |
 | Families (generated block files) | `src/families.rs`, `examples/families.rs` | Block families |
 | Content hash, registry snapshot | `src/content_hash.rs`, `src/snapshot.rs`, `src/snapshot/` | Content hash and registry snapshot |

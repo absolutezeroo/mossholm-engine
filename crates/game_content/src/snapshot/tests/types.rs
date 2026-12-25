@@ -50,13 +50,13 @@ fn a_block_tag_goes_through_the_snapshot() {
 #[test]
 fn a_tag_table_past_its_bounds_is_refused() {
     let canonical = preimage_of(&typed_lamp());
-    // No block tag, then no item type: the two bytes a table takes the place of.
-    let ends_without_tags = canonical.ends_with(&[0, 0]);
+    // No block tag, no item type, no body nor one players have: a table takes the first one's place.
+    let ends_without_tags = canonical.ends_with(&[0, 0, 0, 0]);
     assert!(ends_without_tags);
     let with = |table: &[u8]| {
-        let mut bytes = canonical[..canonical.len() - 2].to_vec();
+        let mut bytes = canonical[..canonical.len() - 4].to_vec();
         bytes.extend_from_slice(table);
-        bytes.push(0);
+        bytes.extend_from_slice(&[0, 0, 0]);
         bytes
     };
     // One tag `core:t` naming type 9, which the snapshot does not hold.

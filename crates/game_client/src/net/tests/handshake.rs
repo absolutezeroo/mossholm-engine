@@ -91,6 +91,11 @@ fn the_registry_is_installed_in_game_and_removed_when_the_client_leaves() {
     // The item types are the server's too (ADR 0023).
     assert!(!net.items.is_empty());
     assert_eq!(net.client.world().resource::<Items>().0, net.items);
+    // And the bodies (ADR 0055), numbered as the server numbers them.
+    assert_eq!(
+        *net.client.world().resource::<game_sim::Bodies>(),
+        game_sim::Bodies::of_packs(&net.bodies).unwrap()
+    );
     let entity = net.client_entity;
     net.client.world_mut().trigger(Disconnect { entity });
     net.step_until(|net| app_state(&net.client) == AppState::Title);
@@ -182,14 +187,15 @@ fn a_tampered_snapshot_disconnects_the_client() {
     use lightyear::prelude::client::Disconnected;
 
     let mut net = Net::connected(|_| {});
-    let announced = game_content::content_hash(&net.registry, &net.items);
+    let announced = game_content::content_hash(&net.registry, &net.items, &net.bodies);
     let air_only = BlockRegistry::new(vec![game_voxel::BlockDef {
         name: game_voxel::AIR_NAME.to_owned(),
         flags: game_voxel::BlockFlags::default(),
         color: [0; 3],
     }])
     .unwrap();
-    let other = game_content::build_snapshot(&air_only, &Default::default()).unwrap();
+    let other =
+        game_content::build_snapshot(&air_only, &Default::default(), &Default::default()).unwrap();
     net.send_pre_game(PreGameToClient::Announce {
         content_hash: WireContentHash(announced.0),
     });
@@ -208,6 +214,43 @@ fn a_tampered_snapshot_disconnects_the_client() {
     net.step_until(|net| app_state(&net.client) == AppState::Title);
 }
 
+/// Each of its values may be, but no body can be made of them (its eyes above it, ADR 0055): refused
+/// as the rest of a snapshot, nothing of it installed.
+#[test]
+fn a_body_that_cannot_be_disconnects_the_client() {
+    use lightyear::prelude::client::Disconnected;
+
+    let mut net = Net::connected(|_| {});
+    let blind = game_content::Body {
+        height: Some(4096),
+        eyes: Some(8192),
+        ..Default::default()
+    };
+    let bodies =
+        game_content::PackBodies::new(vec![("a:blind".to_owned(), blind)], Some(0)).unwrap();
+    let built = game_content::build_snapshot(&net.registry, &net.items, &bodies).unwrap();
+    net.send_pre_game(PreGameToClient::Announce {
+        content_hash: WireContentHash(built.hash.0),
+    });
+    net.send_pre_game(PreGameToClient::Snapshot(RegistrySnapshot {
+        decompressed_len: built.preimage_len,
+        payload: SnapshotPayload::try_from(built.compressed).unwrap(),
+    }));
+    net.step_until(|net| {
+        net.client
+            .world()
+            .get::<Disconnected>(net.client_entity)
+            .is_some()
+    });
+    net.step();
+    let world = net.client.world();
+    assert!(!world.contains_resource::<Blocks>() && !world.contains_resource::<Items>());
+    assert_eq!(
+        *world.resource::<game_sim::Bodies>(),
+        game_sim::Bodies::default()
+    );
+}
+
 /// The snapshot of a registry holding air alone: well formed, and never the core's.
 fn air_only_snapshot() -> RegistrySnapshot {
     let air_only = BlockRegistry::new(vec![game_voxel::BlockDef {
@@ -216,7 +259,8 @@ fn air_only_snapshot() -> RegistrySnapshot {
         color: [0; 3],
     }])
     .unwrap();
-    let built = game_content::build_snapshot(&air_only, &Default::default()).unwrap();
+    let built =
+        game_content::build_snapshot(&air_only, &Default::default(), &Default::default()).unwrap();
     RegistrySnapshot {
         decompressed_len: built.preimage_len,
         payload: SnapshotPayload::try_from(built.compressed).unwrap(),
@@ -225,7 +269,8 @@ fn air_only_snapshot() -> RegistrySnapshot {
 
 /// The shipped registry's announcement and snapshot.
 fn shipped_handshake(registry: &BlockRegistry) -> (PreGameToClient, PreGameToClient) {
-    let built = game_content::build_snapshot(registry, &Default::default()).unwrap();
+    let built =
+        game_content::build_snapshot(registry, &Default::default(), &Default::default()).unwrap();
     (
         PreGameToClient::Announce {
             content_hash: WireContentHash(built.hash.0),

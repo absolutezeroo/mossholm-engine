@@ -128,6 +128,8 @@ pub struct PackWorldgen {
     /// The loaded packs' item types (ADR 0023): they name blocks, so no id of the world's
     /// moves them.
     pub items: game_content::ItemRegistry,
+    /// The loaded packs' bodies (ADR 0055), as `items`.
+    pub bodies: game_content::PackBodies,
     /// The loaded packs' `worldgen/` fragments (forests stage F7), in load order: a new world
     /// snapshots them with `text`; an existing world keeps its own.
     pub fragments: Vec<WorldgenFragmentText>,
@@ -200,6 +202,8 @@ pub struct OpenedWorld {
     pub spreads: game_content::Spreads,
     /// The loaded packs' item types (ADR 0023).
     pub items: game_content::ItemRegistry,
+    /// Their bodies (ADR 0055).
+    pub bodies: game_content::PackBodies,
 }
 
 /// Why a world could not be opened or created.
@@ -395,6 +399,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 timed: request.pack.timed.clone(),
                 spreads: request.pack.spreads.clone(),
                 items: request.pack.items.clone(),
+                bodies: request.pack.bodies.clone(),
             })
         }
         Err(e) if e.kind() == ErrorKind::NotFound => {
@@ -461,6 +466,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 timed: request.pack.timed.clone(),
                 spreads: request.pack.spreads.clone(),
                 items: request.pack.items.clone(),
+                bodies: request.pack.bodies.clone(),
             })
         }
         Err(e) => Err(io_error("reading", &path)(e)),

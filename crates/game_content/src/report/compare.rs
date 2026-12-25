@@ -19,6 +19,10 @@ pub enum Change {
         old: usize,
         new: usize,
     },
+    /// The item types or the bodies (`what`) are not what they were, whatever their count.
+    TableChanged {
+        what: &'static str,
+    },
     LongestKey {
         old: String,
         new: String,
@@ -211,6 +215,7 @@ impl Change {
             | Self::SupportChanged { .. }
             | Self::PropertyRemoved { .. } => true,
             Self::Total { .. }
+            | Self::TableChanged { .. }
             | Self::LongestKey { .. }
             | Self::TypeAdded { .. }
             | Self::PropertyAdded { .. }
@@ -241,6 +246,7 @@ impl fmt::Display for Change {
                     - i128::try_from(*old).unwrap_or(i128::MAX);
                 write!(f, "{what}: {old} -> {new} ({delta:+})")
             }
+            Self::TableChanged { what } => write!(f, "the {what} changed"),
             Self::LongestKey { old, new } => write!(
                 f,
                 "longest key: {} -> {} bytes, {new}",
@@ -431,10 +437,20 @@ pub fn compare_reports<'a>(old: &'a ContentReport, new: &'a ContentReport) -> Ve
     };
     total("ids", old.ids, new.ids);
     total("block types", old.types, new.types);
+    total("item types", old.items, new.items);
+    total("bodies", old.bodies, new.bodies);
     total("preimage bytes", old.preimage_bytes, new.preimage_bytes);
     total("shape sets", old.shape_sets, new.shape_sets);
     if let (Some(old), Some(new)) = (old.texture_layers, new.texture_layers) {
         total("texture layers", old, new);
+    }
+    for (what, old, new) in [
+        ("item types", &old.item_table_digest, &new.item_table_digest),
+        ("bodies", &old.body_table_digest, &new.body_table_digest),
+    ] {
+        if old != new {
+            changes.push(Change::TableChanged { what });
+        }
     }
     if old.longest_key != new.longest_key {
         changes.push(Change::LongestKey {

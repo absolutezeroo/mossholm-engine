@@ -40,7 +40,7 @@ fn a_swing_opens_away_from_the_player_and_closes() {
         assert_eq!(registry.swung(state, false), Some(closed));
     }
     assert_eq!(registry.swung(game_voxel::BlockId::AIR, true), None);
-    let built = crate::build_snapshot(&registry, &Default::default()).unwrap();
+    let built = crate::build_snapshot(&registry, &Default::default(), &Default::default()).unwrap();
     let verified =
         crate::verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
     assert_eq!(verified.registry(), &registry.without_aliases());
@@ -100,7 +100,8 @@ fn a_press_changes_one_property() {
     // From each mode, unlit and facing east, what a press on the top makes of the block.
     let after = |interact: &str| {
         let registry = pressed_block(interact).unwrap();
-        let built = crate::build_snapshot(&registry, &Default::default()).unwrap();
+        let built =
+            crate::build_snapshot(&registry, &Default::default(), &Default::default()).unwrap();
         let client =
             crate::verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
         assert_eq!(client.registry(), &registry.without_aliases());
@@ -187,7 +188,11 @@ fn a_press_that_goes_back_answers_at_rest_only() {
     let hash = |after: u32| {
         let interact =
             format!(r#"interact(property: "lit", action: toggle, revert: (after_ms: {after}))"#);
-        crate::content_hash(&pressed_block(&interact).unwrap(), &Default::default())
+        crate::content_hash(
+            &pressed_block(&interact).unwrap(),
+            &Default::default(),
+            &Default::default(),
+        )
     };
     assert_eq!(hash(500), hash(5000));
 }

@@ -32,13 +32,22 @@ use crate::physics::trig::Q16_ONE;
 /// some of the same cells again. Provisional, until benched.
 pub const MAX_BODY_SWEEP: i32 = 512;
 
+/// Blocks, for a message.
+fn to_blocks(units: i32) -> f64 {
+    f64::from(units) / f64::from(SUB_BLOCK_UNITS)
+}
+
 /// Why a body cannot be.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, thiserror::Error)]
 pub enum BodyError {
     #[error(transparent)]
     Range(#[from] BodyRangeError),
-    /// In 1/4096 of a block, the engine's own value where the body gives none.
-    #[error("`{field}` ({value}) is not below the height it goes with ({height})")]
+    /// In 1/4096 of a block (shown in blocks), the engine's own value where the body gives none.
+    #[error(
+        "`{field}` ({:.3}) is not below the height it goes with ({:.3})",
+        to_blocks(*value),
+        to_blocks(*height)
+    )]
     NotBelowHeight {
         field: &'static str,
         value: i32,

@@ -31,8 +31,8 @@ use std::collections::BTreeMap;
 use game_voxel::{BlockId, BlockRegistry, BlockType};
 use serde::{Deserialize, Serialize};
 
-use crate::content_hash::encode_items;
-use crate::{ItemRegistry, LoadedPack, LoadedPacks, ParseError, ResolvedAppearances};
+use crate::content_hash::{encode_bodies, encode_items};
+use crate::{ItemRegistry, LoadedPack, LoadedPacks, PackBodies, ParseError, ResolvedAppearances};
 use size::{shape_table_len, string_len, tag_table_len, varint_len};
 pub(crate) use types::{describe_cells, describe_fluid};
 use types::{keep_longest, type_report};
@@ -46,12 +46,19 @@ use types::{keep_longest, type_report};
 /// 12: how each state is climbed and moves bodies, ADR 0051; 13: a surface's sneaking bounce,
 /// cap and sprint; 14: the most faces a cell of each type draws box by box; 15: what each type leaves
 /// in its place, ADR 0033; 16: where the cells of each type's blocks lie, ADR 0056; 17: the item
-/// types, ADR 0023; 18: what mining each type takes, ADR 0021).
-pub const REPORT_FORMAT: u32 = 18;
+/// types, ADR 0023; 18: what mining each type takes, ADR 0021; 19: the bodies, ADR 0055).
+pub const REPORT_FORMAT: u32 = 19;
 
 /// Bytes one drawn face takes in the graphics card's memory: four vertices of twelve bytes and six
 /// indices of four (`game_client`'s terrain mesh, checked against this figure when it compiles).
 pub const MESH_FACE_BYTES: usize = 72;
+
+/// The first 12 hex digits of the BLAKE3 of a table's bytes.
+fn table_digest(encoded: &[u8]) -> String {
+    let mut digest = blake3::hash(encoded).to_hex().to_string();
+    digest.truncate(12);
+    digest
+}
 
 /// Most ids a registry may have: every `BlockId` (a `u16`).
 pub const MAX_IDS: usize = u16::MAX as usize + 1;
@@ -83,6 +90,12 @@ pub struct ContentReport {
     /// Item types (ADR 0023), and their bytes at the preimage's end.
     pub items: usize,
     pub item_table_bytes: usize,
+    /// Bodies (ADR 0055), and their bytes at the preimage's end.
+    pub bodies: usize,
+    pub body_table_bytes: usize,
+    /// What the two tables say, as digests: a change may keep every total.
+    pub item_table_digest: String,
+    pub body_table_digest: String,
     pub shapes: usize,
     pub footprints: usize,
     pub shape_sets: usize,
@@ -304,11 +317,14 @@ impl ContentReport {
         let tag_table_bytes = tag_table_len(registry);
         // No item type: the list's length alone (`add_items`).
         let item_table_bytes = varint_len(0);
+        // No body either, nor one players have.
+        let body_table_bytes = varint_len(0) + 1;
         let preimage_bytes = shared_bytes
             + untyped_bytes
             + shape_table_bytes
             + tag_table_bytes
             + item_table_bytes
+            + body_table_bytes
             + blocks.iter().map(|b| b.preimage_bytes).sum::<usize>();
         Self {
             format: REPORT_FORMAT,
@@ -323,6 +339,10 @@ impl ContentReport {
             tag_table_bytes,
             items: 0,
             item_table_bytes,
+            bodies: 0,
+            body_table_bytes,
+            item_table_digest: String::new(),
+            body_table_digest: String::new(),
             shapes: tables.shapes().len(),
             footprints: tables.footprints().len(),
             shape_sets: tables.sets().len(),
@@ -342,6 +362,17 @@ impl ContentReport {
         self.preimage_bytes = self.preimage_bytes - self.item_table_bytes + encoded.len();
         self.item_table_bytes = encoded.len();
         self.items = items.len();
+        self.item_table_digest = table_digest(&encoded);
+    }
+
+    /// Counts the bodies that follow them.
+    fn add_bodies(&mut self, bodies: &PackBodies) {
+        let mut encoded = Vec::new();
+        encode_bodies(bodies, &mut encoded);
+        self.preimage_bytes = self.preimage_bytes - self.body_table_bytes + encoded.len();
+        self.body_table_bytes = encoded.len();
+        self.bodies = bodies.iter().len();
+        self.body_table_digest = table_digest(&encoded);
     }
 
     /// The report of a set of packs loaded together ([`new`](Self::new)) with its provenance:
@@ -349,6 +380,7 @@ impl ContentReport {
     pub fn of_packs(packs: &LoadedPacks, appearances: Option<&ResolvedAppearances>) -> Self {
         let mut report = Self::new(&packs.registry, appearances);
         report.add_items(&packs.items);
+        report.add_bodies(&packs.bodies);
         report.packs = packs
             .manifests
             .iter()

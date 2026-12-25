@@ -140,8 +140,8 @@ fn a_push_component_changes_nothing_clients_receive() {
     let with = |heap: &str| load(&[("press.ron", &press), ("heap.ron", heap)]);
     let heavy = with("(color: (1, 1, 1), components: [push(weight: 9, sticks: all)])");
     assert_eq!(
-        crate::content_hash(&heavy.registry, &heavy.items),
-        crate::content_hash(&with(PLAIN).registry, &heavy.items)
+        crate::content_hash(&heavy.registry, &heavy.items, &heavy.bodies),
+        crate::content_hash(&with(PLAIN).registry, &heavy.items, &heavy.bodies)
     );
 }
 

@@ -9,6 +9,7 @@ use game_voxel::{AIR_NAME, BlockDef, BlockTypeDef, MAX_BLOCK_NAME_LEN, PropertyD
 use proptest::prelude::*;
 
 use super::*;
+use crate::Body;
 use crate::content_hash::content_hash;
 use game_voxel::BlockFlags;
 
@@ -18,15 +19,15 @@ fn core() -> BlockRegistry {
 
 // These tests are about the blocks: a registry with no item type.
 fn preimage_of(registry: &BlockRegistry) -> Vec<u8> {
-    encode_preimage(registry, &ItemRegistry::default())
+    encode_preimage(registry, &ItemRegistry::default(), &PackBodies::default())
 }
 
 fn hash_of(registry: &BlockRegistry) -> ContentHash {
-    content_hash(registry, &ItemRegistry::default())
+    content_hash(registry, &ItemRegistry::default(), &PackBodies::default())
 }
 
 fn snapshot_of(registry: &BlockRegistry) -> Result<BuiltSnapshot, SnapshotError> {
-    build_snapshot(registry, &ItemRegistry::default())
+    build_snapshot(registry, &ItemRegistry::default(), &PackBodies::default())
 }
 
 fn registry(defs: &[(&str, u8, [u8; 3])]) -> BlockRegistry {
@@ -191,11 +192,11 @@ fn the_preimage_layout_is_pinned() {
         // Each set ends with what it needs to stand (B3-5a): nothing here.
         &[2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         &[1, 1, 1, 1, 1, 1, 1, 1, 0x3f, 0, 0],
-        // No block tag (ADR 0040), no item type (ADR 0023).
-        &[0, 0],
+        // No block tag (ADR 0040), no item type (ADR 0023), no body nor one players have (ADR 0055).
+        &[0, 0, 0, 0],
     ]
     .concat();
-    assert_eq!(CONTENT_HASH_VERSION, 17);
+    assert_eq!(CONTENT_HASH_VERSION, 18);
     assert_eq!(preimage_of(&registry), untyped);
     // Typed (version 2, step B1-5): the blocks, the types (name, properties with their values,
     // default value numbers, connection group since B1-10, declared shape sets since B3-1a;
@@ -254,8 +255,9 @@ fn the_preimage_layout_is_pinned() {
         &[3, 2, 2, 0, 0, 1, 0, 0, 0, 4, 3, 1],
         &[1, 1, 1, 1, 1, 2, 1, 1, 0x3f, 3, 2],
         &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        // No block tag (ADR 0040): its `on` names a block, not a tag. No item type (ADR 0023).
-        &[0, 0],
+        // No block tag (ADR 0040): its `on` names a block, not a tag. No item type (ADR 0023),
+        // no body nor one players have (ADR 0055).
+        &[0, 0, 0, 0],
     ]
     .concat();
     assert_eq!(preimage_of(&typed_lamp()), typed);
@@ -449,9 +451,66 @@ fn the_typed_encoding_is_postcards() {
     let expected = [
         vec![CONTENT_HASH_VERSION],
         postcard::to_stdvec(&ContentPreimage::of(&lamp)).unwrap(),
-        // No item type (ADR 0023).
-        vec![0],
+        // No item type (ADR 0023), no body nor one players have (ADR 0055).
+        vec![0, 0, 0],
     ]
     .concat();
     assert_eq!(preimage_of(&lamp), expected);
+}
+
+/// The bodies travel whole, and a server's are held to what a pack could say (ADR 0055).
+#[test]
+fn bodies_go_through_the_snapshot_and_hostile_ones_are_refused() {
+    let blocks = typed_lamp();
+    let items = ItemRegistry::default();
+    let tall = Body {
+        half_width: Some(1500),
+        height: Some(9000),
+        walk: crate::BodyWalk {
+            speed: Some(3000),
+            edge_guard: Some(crate::EdgeGuard::Sneaking),
+            ..Default::default()
+        },
+        swim: crate::BodySwim {
+            sink: Some(-250),
+            ..Default::default()
+        },
+        can: crate::BodyCan {
+            fly: Some(false),
+            ..Default::default()
+        },
+        ..Body::default()
+    };
+    let list = vec![
+        ("a:a".to_owned(), Body::default()),
+        ("a:b".to_owned(), tall),
+    ];
+    let bodies = PackBodies::new(list, Some(1)).unwrap();
+    let built = build_snapshot(&blocks, &items, &bodies).unwrap();
+    let verified = verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
+    assert_eq!(verified.bodies(), &bodies);
+    assert_ne!(built.hash, hash_of(&blocks));
+
+    let canonical = encode_preimage(&blocks, &items, &bodies);
+    let refused = |at: usize, byte: u8| {
+        let mut bytes = canonical.clone();
+        let at = bytes.len() - at;
+        *bytes.get_mut(at).unwrap() = byte;
+        verify_cached(hash_preimage(&bytes), &bytes)
+    };
+    // The players' body, last: one that is not there.
+    assert_eq!(
+        refused(1, 2),
+        Err(SnapshotError::InvalidBodies(PackBodiesError::Players(2)))
+    );
+    // Neither no body nor one: postcard's own refusal.
+    assert!(matches!(refused(2, 7), Err(SnapshotError::Decode(_))));
+    // More bodies than there may be, refused at their count.
+    let mut many = preimage_of(&blocks);
+    many.truncate(many.len() - 2);
+    many.extend_from_slice(&[0xff, 0xff, 0x03]);
+    assert!(matches!(
+        verify_cached(hash_preimage(&many), &many),
+        Err(SnapshotError::TooMany { what: "bodies", .. })
+    ));
 }

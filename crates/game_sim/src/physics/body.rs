@@ -8,10 +8,11 @@
 //! no body's own.
 
 use bevy::prelude::*;
-use game_content::EdgeGuard;
+use game_content::{EdgeGuard, PackBodies};
 use game_voxel::{Aabb, SubBlockPos};
 use serde::{Deserialize, Serialize};
 
+use crate::physics::derive::BodyError;
 use crate::physics::player::{
     AIR_ACCEL, AIR_MOMENTUM, COYOTE_TICKS, FLY_ACCEL, FLY_MOMENTUM, FLY_SPRINT_ACCEL,
     FLY_VERTICAL_ACCEL, GRAVITY, GROUND_MOMENTUM, JUMP_BUFFER_TICKS, JUMP_VELOCITY, PLAYER_EYES,
@@ -363,12 +364,14 @@ impl Posture {
 }
 
 /// Every body there is, by [`BodyId`]. The client and the server must hold the same ones, as they
-/// must the same blocks; only the engine's exists yet (packs will add theirs, bodies step 8).
+/// must the same blocks: both make them of the content they share ([`Self::of_packs`]).
 #[derive(Resource, Clone, PartialEq, Eq, Debug)]
 pub struct Bodies {
     engine: BodyMotion,
     /// Those after it, from the id 1.
     others: Vec<BodyMotion>,
+    /// Their names (`pack:name`), in the same order.
+    names: Vec<String>,
     /// The one players get.
     players: BodyId,
 }
@@ -378,12 +381,73 @@ impl Default for Bodies {
         Self {
             engine: BodyMotion::DEFAULT,
             others: Vec::new(),
+            names: Vec::new(),
             players: BodyId::default(),
         }
     }
 }
 
+/// A body of a pack that no body can be, with everything wrong with it.
+#[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
+#[error("body `{name}`: {}", self.problems())]
+pub struct PackBodyError {
+    pub name: String,
+    pub errors: Vec<BodyError>,
+}
+
+impl PackBodyError {
+    /// What is wrong with it, on one line.
+    pub fn problems(&self) -> String {
+        let problems: Vec<String> = self.errors.iter().map(ToString::to_string).collect();
+        problems.join("; ")
+    }
+}
+
+/// Every body of the packs that cannot be, at least one. Shown by the first alone: a server may
+/// have sent many.
+#[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
+#[error("{}", self.shown())]
+pub struct PackBodyErrors(pub Vec<PackBodyError>);
+
+impl PackBodyErrors {
+    fn shown(&self) -> String {
+        match self.0.as_slice() {
+            [] => String::new(),
+            [one] => one.to_string(),
+            [first, others @ ..] => format!("{first} (and {} more)", others.len()),
+        }
+    }
+}
+
 impl Bodies {
+    /// The engine's body, then those of `packs` in their order, so with the same ids wherever the
+    /// same content is loaded; else every one of them that cannot be.
+    pub fn of_packs(packs: &PackBodies) -> Result<Self, PackBodyErrors> {
+        let mut others = Vec::with_capacity(packs.iter().len());
+        let mut bad = Vec::new();
+        for (name, body) in packs.iter() {
+            match BodyMotion::of(body) {
+                Ok(motion) => others.push(motion),
+                Err(errors) => bad.push(PackBodyError {
+                    name: name.to_owned(),
+                    errors,
+                }),
+            }
+        }
+        if !bad.is_empty() {
+            return Err(PackBodyErrors(bad));
+        }
+        Ok(Self {
+            others,
+            names: packs.iter().map(|(name, _)| name.to_owned()).collect(),
+            // `MAX_BODIES` is far below the last id.
+            players: packs
+                .players()
+                .map_or_else(BodyId::default, |index| BodyId(index.saturating_add(1))),
+            ..Self::default()
+        })
+    }
+
     /// The engine's body and `body`, which players get.
     pub fn with_players(body: BodyMotion) -> Self {
         Self {
@@ -391,6 +455,15 @@ impl Bodies {
             players: BodyId(1),
             ..Self::default()
         }
+    }
+
+    /// The body `name` names: its full name, or the part after the pack when one body alone has it.
+    pub fn named(&self, name: &str) -> Option<BodyId> {
+        let mut found = (1_u16..).zip(&self.names).filter(|(_, full)| {
+            *full == name || full.split_once(':').is_some_and(|(_, path)| path == name)
+        });
+        let (id, _) = found.next()?;
+        found.next().is_none().then_some(BodyId(id))
     }
 
     /// The state of a player entering the world.
@@ -431,6 +504,66 @@ impl FallMotion {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Numbered from 1 in the packs' order, the engine's own at 0; one that cannot be is named.
+    #[test]
+    fn the_bodies_of_packs_are_numbered_after_the_engines() {
+        use game_content::{Body, BodyWalk};
+        let slow = Body {
+            walk: BodyWalk {
+                speed: Some(2000),
+                ..BodyWalk::default()
+            },
+            ..Body::default()
+        };
+        let list = |last| {
+            vec![
+                ("a:a".to_owned(), Body::default()),
+                ("a:b".to_owned(), last),
+            ]
+        };
+        let packs = PackBodies::new(list(slow), Some(1)).unwrap();
+        let bodies = Bodies::of_packs(&packs).unwrap();
+        let named = |id| {
+            *bodies.motion(Some(&BodyState {
+                body: BodyId(id),
+                posture: Posture::Standing,
+            }))
+        };
+        assert_eq!(bodies.players().body, BodyId(2));
+        assert_eq!(named(0), BodyMotion::DEFAULT);
+        // One that says nothing is the engine's, exactly.
+        assert_eq!(named(1), BodyMotion::DEFAULT);
+        assert_eq!(named(2), BodyMotion::of(&slow).unwrap());
+        for (name, id) in [
+            ("a:b", Some(2)),
+            ("b", Some(2)),
+            ("a", Some(1)),
+            ("c", None),
+        ] {
+            assert_eq!(bodies.named(name), id.map(BodyId), "{name}");
+        }
+        assert_eq!(
+            Bodies::of_packs(&PackBodies::default()).unwrap(),
+            Bodies::default()
+        );
+        let blind = Body {
+            eyes: Some(16_384),
+            ..Body::default()
+        };
+        let packs = PackBodies::new(list(blind), None).unwrap();
+        let PackBodyErrors(errors) = Bodies::of_packs(&packs).unwrap_err();
+        let [error] = errors.as_slice() else {
+            panic!("{errors:?}");
+        };
+        assert_eq!(error.name, "a:b");
+        assert!(
+            error
+                .to_string()
+                .starts_with("body `a:b`: `eyes` (4.000) is not below"),
+            "{error}"
+        );
+    }
 
     /// The id 0 is the engine's body whatever players get, and an id past the table is no panic.
     #[test]

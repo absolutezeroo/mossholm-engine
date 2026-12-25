@@ -104,7 +104,7 @@ fn a_connected_block_is_refused_where_its_shape_would_be_ambiguous() {
 fn fences_go_through_the_snapshot_and_many_fit_its_bound() {
     use game_voxel::ShapeVariant;
     let registry = load("fence", FENCE).unwrap();
-    let built = crate::build_snapshot(&registry, &Default::default()).unwrap();
+    let built = crate::build_snapshot(&registry, &Default::default(), &Default::default()).unwrap();
     let verified =
         crate::verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
     let client = verified.registry();
@@ -132,7 +132,7 @@ fn fences_go_through_the_snapshot_and_many_fit_its_bound() {
     files.sort();
     let many = load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap();
     assert!(many.shape_tables().shapes().len() > 10 * many.len() + 2);
-    let built = crate::build_snapshot(&many, &Default::default()).unwrap();
+    let built = crate::build_snapshot(&many, &Default::default(), &Default::default()).unwrap();
     crate::verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
 }
 

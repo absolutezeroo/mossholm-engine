@@ -17,14 +17,15 @@ use super::{
     BlockEntry, CollapseRule, Component, FallRule, Flooding, FluidRule, RevertRule, build_registry,
     parse_block_files, validate,
 };
+use crate::bodies::{BodySource, PackBodies, load_bodies};
 use crate::items::{ItemPack, ItemRegistry, load_items};
 use crate::{ContentError, ENGINE_PACK_ID, LoadError, PackManifest};
 
 /// One pack's files as the caller read them: its folder as shown in messages
 /// (`content/mossholm_survival`), the text of its `pack.ron`, its `blocks/` files
 /// (`(path relative to blocks/, contents)`, as [`crate::load_engine_pack`] takes them), its
-/// `block_tags/` files (ADR 0040) and its `items/` files (ADR 0023), listed the same way; a
-/// folder that is not there has none.
+/// `block_tags/` files (ADR 0040), its `items/` files (ADR 0023) and its `bodies/` files (ADR 0055),
+/// listed the same way; a folder that is not there has none.
 #[derive(Clone, Copy, Debug)]
 pub struct PackSource<'a, S> {
     pub dir: &'a str,
@@ -32,6 +33,7 @@ pub struct PackSource<'a, S> {
     pub block_files: &'a [(S, S)],
     pub tag_files: &'a [(S, S)],
     pub item_files: &'a [(S, S)],
+    pub body_files: &'a [(S, S)],
 }
 
 /// A set of packs loaded together: the registry of all their blocks, the manifests in load
@@ -42,6 +44,8 @@ pub struct LoadedPacks {
     pub registry: BlockRegistry,
     /// Every item type: the block items and those of the `items/` files (ADR 0023).
     pub items: ItemRegistry,
+    /// Every body, and which one players have (ADR 0055).
+    pub bodies: PackBodies,
     pub manifests: Vec<PackManifest>,
     pub sources: BTreeMap<String, String>,
     /// Every block tag of the packs with its members, by id (ADR 0040).
@@ -263,6 +267,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
     let mut declared: Vec<Vec<TagDecl>> = Vec::with_capacity(order.len());
     let mut dirs: Vec<&str> = Vec::with_capacity(order.len());
     let mut item_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
+    let mut body_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
     let mut sources = BTreeMap::new();
     for index in order {
         let (Some(pack), Some(manifest)) = (packs.get(index), manifests.get(index)) else {
@@ -275,6 +280,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         declared.push(tags);
         dirs.push(pack.dir);
         item_files.push(pack.item_files);
+        body_files.push(pack.body_files);
         errors.extend(validate(manifest, &blocks));
         // A block's name is `<pack id>:<file stem>`: only the engine pack can define air.
         if manifest.id == ENGINE_PACK_ID && !blocks.iter().any(|block| block.name == AIR_NAME) {
@@ -360,6 +366,24 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         })
         .collect();
     let items = load_items(&item_packs, &mut errors);
+    let body_packs: Vec<BodySource<'_, S>> = loaded
+        .iter()
+        .zip(&dirs)
+        .zip(&body_files)
+        .map(|(((manifest, _), dir), files)| BodySource {
+            dir,
+            manifest,
+            files,
+        })
+        .collect();
+    let bodies = match load_bodies(&body_packs) {
+        Ok(bodies) => bodies,
+        Err(LoadError::Invalid(found)) => {
+            errors.extend(found);
+            PackBodies::default()
+        }
+        Err(other) => return Err(other),
+    };
     let registry = build_registry(errors, &loaded, &tags)?;
     // Every item was held to the same rules as it was read, against the same blocks.
     let items = ItemRegistry::new(items, &registry).map_err(|error| {
@@ -422,6 +446,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
     Ok(LoadedPacks {
         registry,
         items,
+        bodies,
         collapse,
         fluids,
         floodable,

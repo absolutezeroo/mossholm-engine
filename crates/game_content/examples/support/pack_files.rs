@@ -51,6 +51,8 @@ pub struct PackFolder {
     pub tags: Vec<(String, String)>,
     /// Its `items/` files (ADR 0023; none without the folder).
     pub items: Vec<(String, String)>,
+    /// Its `bodies/` files (ADR 0055; none without the folder).
+    pub bodies: Vec<(String, String)>,
 }
 
 /// Every pack of `content` (`game_content::pack_folders`), read as `game_server::startup`
@@ -77,6 +79,7 @@ pub fn read_content(content: &Path) -> Result<Vec<PackFolder>, String> {
                 blocks: optional("blocks")?,
                 tags: optional("block_tags")?,
                 items: optional("items")?,
+                bodies: optional("bodies")?,
                 id,
                 path,
             })
@@ -94,6 +97,7 @@ pub fn sources(packs: &[PackFolder]) -> Vec<PackSource<'_, String>> {
             block_files: &pack.blocks,
             tag_files: &pack.tags,
             item_files: &pack.items,
+            body_files: &pack.bodies,
         })
         .collect()
 }

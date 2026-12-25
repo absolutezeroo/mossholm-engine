@@ -29,7 +29,8 @@ pub use game_protocol::PlaceAim;
 pub use mining::{MiningOutcome, mining_outcome};
 pub use physics::body::{
     AirMotion, Bodies, BodyId, BodyMotion, BodyState, ClimbMotion, FallMotion, Feels, FlyMotion,
-    JumpMotion, Modes, Posture, PostureBox, Postures, SwimMotion, WalkMotion,
+    JumpMotion, Modes, PackBodyError, PackBodyErrors, Posture, PostureBox, Postures, SwimMotion,
+    WalkMotion,
 };
 pub use physics::collision::{
     Collide, MoveResult, RISE, block_collides, collision_in, move_aabb, overlaps_solid,

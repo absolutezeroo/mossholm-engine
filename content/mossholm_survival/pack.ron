@@ -9,4 +9,6 @@
     game: true,
     // The player's character: `characters/player.ron` (ADR 0043).
     player_character: "player",
+    // What the player's body can do: `bodies/player.ron` (ADR 0055).
+    player_body: "player",
 )

@@ -5,6 +5,12 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v21 — 2026-12-25
+
+- The packs' bodies (ADR 0055, bodies step 8; `CONTENT_HASH_VERSION` 18): the registry snapshot's preimage ends, after the item types, with the bodies in name order: a count (at most `MAX_BODIES` = 1024), then per body its `namespace:name` text and every field of `game_content::Body` in order, each an option of an integer (lengths in 1/4096 of a block, speeds and shares in thousandths, durations in milliseconds) or of a `bool`; then an option of the number of the body players have. The client refuses names out of order, a value out of its range, a number no body has, and a body the simulation cannot make (`Bodies::of_packs`), as any other snapshot it cannot use. A `BodyId` is now 0 for the engine's body, else 1 plus the body's place in that list.
+- Golden: `the_preimage_layout_is_pinned` (the version byte `12`, and two bytes at the end of each preimage: no body, none for players), for the owner's review.
+- `PROTOCOL_VERSION` 21: the LAN token request's and announcement's version byte becomes `15` (`tests/lan_golden.rs`).
+
 ## v20 — 2026-12-25
 
 - Which body a player has (ADR 0055, bodies step 5): replicated component 5 appended, `BodyState { body: BodyId(u16), posture: Posture }`, a varint and the index of `Standing`, `Sneaking`, `Swimming` or `Flying`. Set by the server, sent to everyone who sees the player, predicted by its owner. Every player has the body 0 (the engine's), standing, until packs define others.

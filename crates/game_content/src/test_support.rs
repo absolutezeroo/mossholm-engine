@@ -354,6 +354,11 @@ pub const GAME_ITEM_FILES: &[(&str, &str)] = embed!("mossholm_survival", "items"
     "wooden_sword.ron",
 );
 
+/// `content/mossholm_survival/bodies/` (ADR 0055), sorted; kept equal to the folder.
+pub const GAME_BODY_FILES: &[(&str, &str)] = embed!("mossholm_survival", "bodies":
+    "player.ron",
+);
+
 /// `content/mossholm_survival/families/` (block families, audit D05), sorted; kept equal to
 /// the folder.
 pub const GAME_FAMILY_FILES: &[(&str, &str)] = embed!("mossholm_survival", "families":
@@ -642,6 +647,7 @@ pub fn shipped() -> crate::LoadedPacks {
             block_files: ENGINE_BLOCK_FILES,
             tag_files: &[],
             item_files: &[],
+            body_files: &[],
         },
         crate::PackSource {
             dir: GAME_DIR,
@@ -649,6 +655,7 @@ pub fn shipped() -> crate::LoadedPacks {
             block_files: GAME_BLOCK_FILES,
             tag_files: GAME_TAG_FILES,
             item_files: GAME_ITEM_FILES,
+            body_files: GAME_BODY_FILES,
         },
     ])
     .expect("the shipped packs load")
@@ -684,6 +691,7 @@ pub fn shipped_with<S: AsRef<str>>(
             block_files: &engine,
             tag_files: &[],
             item_files: &[],
+            body_files: &[],
         },
         crate::PackSource {
             dir: GAME_DIR,
@@ -691,6 +699,7 @@ pub fn shipped_with<S: AsRef<str>>(
             block_files: &game,
             tag_files: GAME_TAG_FILES,
             item_files: GAME_ITEM_FILES,
+            body_files: GAME_BODY_FILES,
         },
     ])
 }
@@ -819,6 +828,14 @@ mod tests {
         assert_eq!(
             owned(GAME_ITEM_FILES),
             on_disk("mossholm_survival/items", true)
+        );
+    }
+
+    #[test]
+    fn embeds_every_shipped_body_file() {
+        assert_eq!(
+            owned(GAME_BODY_FILES),
+            on_disk("mossholm_survival/bodies", true)
         );
     }
 

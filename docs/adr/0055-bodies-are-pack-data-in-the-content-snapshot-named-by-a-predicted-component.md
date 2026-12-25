@@ -56,8 +56,8 @@ Refused at load: values out of bounds, a speed so small that `damp` holds the bo
 
 ### Consequences
 
-- Positive: a pack or a mod shapes the player and later creatures without code; every reader of the size, eyes and reach asks the body, so none can disagree; the container is ready for the sky and gauges.
-- Negative: a new `CONTENT_HASH_VERSION` and a protocol change (the next free numbers when each lands); about forty call sites move from a registry to the container; retuning a body changes the content hash, which makes a world judge its chunks again when it opens.
+- Positive: a pack or a mod shapes the player and later creatures without code; every reader of the size, eyes and reach asks the body, so none can disagree; the snapshot can take the sky and the gauges the same way.
+- Negative: a new `CONTENT_HASH_VERSION` and a protocol change (the next free numbers when each lands); the callers of the hash and the snapshot take the bodies beside the items (no container: three arguments are clear enough); retuning a body changes the content hash, which makes a world judge its chunks again when it opens.
 - Negative: a pack that depends on the game is not loaded today (`pack_set`), so `body_changes/` waits for a world's list of extra packs, a separate ADR after this work (the owner's choice of 2026-12-22).
 - The survival pack's player keeps today's movement. The lower sneaking box, the edge guard and the flat swimming box ship off, then the owner tries them one at a time.
 - For agents and code: amends ADR 0008 (box and step height are no longer fixed constants), ADR 0026 (fly speeds belong to the body; the level table stays the engine's) and ADR 0051 (ordinary ground's constants are the engine body's); each gets its dated amendment with the step that applies it. `crates/game_sim/AGENTS.md`, `DESIGN.md` and the glossary follow with each step.
