@@ -13,6 +13,7 @@
         "mossholm.menu.back": "Back",
         "mossholm.menu.cancel": "Cancel",
         "mossholm.menu.and_more": "{0} and {1} more",
+        "mossholm.menu.development_build": "{0} (development build)",
         // The world list.
         "mossholm.solo.new_world": "New world",
         "mossholm.solo.loading": "Loading worlds...",
@@ -39,6 +40,19 @@
         "mossholm.solo.damaged_panel.repair": "Repairing makes that part of the world new again: what was built there is lost, the rest is kept. A backup of the world is saved first, in its backups folder.",
         "mossholm.solo.damaged_panel.instead": "Nothing is lost if another way works. If you changed a pack since you last played this world, cancel and put its earlier version back. If you have a backup from before, cancel and put its world.sqlite in the world's folder, after moving the old one and any world.sqlite-wal and world.sqlite-shm beside it elsewhere.",
         "mossholm.solo.repair": "Back up and repair",
+        "mossholm.solo.packs_not_loaded": "this world was made with `{0}`, and its packs do not load: {1}",
+        // The New world form.
+        "mossholm.create.name": "World name",
+        "mossholm.create.default_name": "New World",
+        "mossholm.create.seed": "Seed (digits, leave empty for a random world)",
+        "mossholm.create.cheats_on": "Allow cheats: ON",
+        "mossholm.create.cheats_off": "Allow cheats: OFF",
+        "mossholm.create.cheats_note": "Cheats (flying, teleporting...) are for everyone, the host included,\nand cannot be changed once the world is made.",
+        "mossholm.create.game": "Game",
+        "mossholm.create.packs": "Packs",
+        "mossholm.create.create": "Create",
+        "mossholm.create.no_name": "give the world a name",
+        "mossholm.create.bad_seed": "the seed is a whole number up to {0}",
         // The Multiplayer screen.
         "mossholm.join.worlds": "Worlds on your network (check the address against the one the host shows)",
         "mossholm.join.address": "Server address (IP and port)",

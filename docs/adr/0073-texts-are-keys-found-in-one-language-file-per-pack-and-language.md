@@ -77,7 +77,7 @@ A pack's `title` stays in its `pack.ron`: it is a name.
 
 **While developing**, F3+L reads the files again. A file that no longer holds keeps its last good words.
 
-**What stays in English**: the logs, the F3 tools, the comments of `client.ron`, and the technical cause that ends some messages (what the system or a parser said). So do the names and descriptions the server sends inside a reply: roles, capabilities, the help line of a command.
+**What stays in English**: the logs, the F3 tools, the comments of `client.ron`, and the technical cause that ends some messages (what the system, a parser or the world store said). So do the names and descriptions the server sends inside a reply: roles, capabilities, the help line of a command.
 
 ### Consequences
 

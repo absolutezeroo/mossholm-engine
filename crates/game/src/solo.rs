@@ -22,8 +22,8 @@ use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
 use bevy::tasks::{IoTaskPool, Task};
 use game_client::{
-    AppState, DamagedSummary, GameChoice, InstalledGames, MissingSummary, SoloRequest, WorldEntry,
-    WorldList, WorldStatus,
+    AppState, DamagedSummary, GameChoice, InstalledGames, MissingSummary, Said, SoloRequest,
+    WorldEntry, WorldList, WorldStatus,
 };
 use game_content::{ConsentToken, PackChoice};
 use game_server::ServerConfig;
@@ -238,7 +238,7 @@ fn listed(
                 }
                 world_store::WorldStatus::Locked => (WorldStatus::Locked, None),
                 world_store::WorldStatus::Unreadable(reason) => {
-                    (WorldStatus::Unreadable(reason), None)
+                    (WorldStatus::Unreadable(reason.into()), None)
                 }
                 world_store::WorldStatus::PartlyDeleted => (WorldStatus::PartlyDeleted, None),
             };
@@ -292,8 +292,10 @@ fn content_of(
         Ok(content) => (needs_of(dir, &content.0), Some(content)),
         Err(error) => {
             let game = choice.game.as_deref().unwrap_or_default();
-            let reason =
-                format!("this world was made with `{game}`, and its packs do not load: {error:#}");
+            let reason = Said::with(
+                "mossholm.solo.packs_not_loaded",
+                &[&game, &format!("{error:#}")],
+            );
             (WorldStatus::Unreadable(reason), None)
         }
     }
@@ -319,7 +321,7 @@ fn needs_of(dir: &Path, registry: &BlockRegistry) -> WorldStatus {
             })
         }
         Ok(ContentStatus::RemovalInterrupted) => WorldStatus::RemovalInterrupted,
-        Err(error) => WorldStatus::Unreadable(format!("{error}")),
+        Err(error) => WorldStatus::Unreadable(format!("{error}").into()),
     }
 }
 
@@ -332,13 +334,14 @@ fn spawn_status(dir: &Path) -> WorldStatus {
             chunks: damaged.chunks,
             token: damaged.token.to_string(),
         }),
-        Err(error) => WorldStatus::Unreadable(format!("{error}")),
+        Err(error) => WorldStatus::Unreadable(format!("{error}").into()),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use game_client::texts::Texts;
 
     fn shipped() -> Contents {
         Contents::new(PathBuf::from(concat!(
@@ -375,6 +378,7 @@ mod tests {
         let WorldStatus::Unreadable(reason) = &started[0].status else {
             panic!("{:?}", started[0].status);
         };
+        let reason = reason.word(&Texts::default());
         assert!(reason.contains("world.sqlite is missing"), "{reason}");
     }
 
@@ -413,6 +417,7 @@ mod tests {
         let WorldStatus::Unreadable(reason) = status("theirs") else {
             panic!("{:?}", status("theirs"));
         };
+        let reason = reason.word(&Texts::default());
         assert!(reason.contains("made with `creative`"), "{reason}");
     }
 }

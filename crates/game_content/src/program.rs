@@ -17,6 +17,12 @@ fn version_of(commit: Option<&str>) -> String {
     format!("{} ({commit})", env!("CARGO_PKG_VERSION"))
 }
 
+/// The commit this build was made from, if it is a delivered one.
+#[must_use]
+pub fn program_commit() -> Option<&'static str> {
+    COMMIT
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

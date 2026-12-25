@@ -350,6 +350,7 @@ made on it, and the quick findings go first. Only what has moved is listed here.
 | SERVEUR-13 | Shown text kept invisible and reordering characters | Done (2026-12-25) |
 | SERVEUR-14 | A host could fill a guest's log | Done (2026-12-25): once a session, or one line a frame |
 | SERVEUR-15 | A typo in `server.ron.example` | Done (2026-12-25) |
+| CLIENT-03 | No language layer, and plain English labels in the pack formats | Done (2026-12-25): every text of the engine and of a pack is a key, found in one language file per pack and language (ADR 0073, Proposed); English alone is written. Open: the causes the server and the system give, and the names of roles, stay in English |
 | CLIENT-04 | Notices and explanations hard to read behind the menus | Done (2026-12-25): a more opaque background, to look at in the game |
 | CLIENT-05 | An edit the server never answers left a block only its player saw | Done (2026-12-25): undone after `edit_answer_timeout_ms` |
 | CLIENT-06 | The loading screen left before the land was drawn | Done (2026-12-25), to look at in the game |

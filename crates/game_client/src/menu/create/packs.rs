@@ -63,7 +63,11 @@ pub(super) fn spawn_choosers(
     let games = &installed.0;
     if games.len() > 1 {
         let titles = games.iter().map(|game| game.title.clone()).collect();
-        screen.spawn(text("Game", theme.notice_font_size, theme.text));
+        screen.spawn(text(
+            texts.get("mossholm.create.game"),
+            theme.notice_font_size,
+            theme.text,
+        ));
         screen.spawn((cycler("game", titles, 0, theme), GameChooser));
     }
     if games.iter().all(|game| game.add_ons.is_empty()) {
@@ -91,7 +95,11 @@ fn spawn_rows(
     if game.add_ons.is_empty() {
         return;
     }
-    rows.spawn(text("Packs", theme.notice_font_size, theme.text));
+    rows.spawn(text(
+        texts.get("mossholm.create.packs"),
+        theme.notice_font_size,
+        theme.text,
+    ));
     for pack in &game.add_ons {
         rows.spawn((
             Node {

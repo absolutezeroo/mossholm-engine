@@ -340,3 +340,34 @@ fn several_games_are_asked_for_with_their_own_packs() {
         (Some("creative".to_owned()), vec!["easel".to_owned()])
     );
 }
+
+/// Audit 2, CLIENT-03: the form, its switches and its refusals speak the player's language, its
+/// games and packs keep their titles.
+#[test]
+fn the_form_speaks_the_players_language() {
+    let mut app = menu_app(true, None);
+    let words = r#"(texts: {
+        "mossholm.create.name": "Zu",
+        "mossholm.create.no_name": "Zu ka",
+        "mossholm.create.cheats_on": "Mira ON",
+        "mossholm.create.packs": "Lopa",
+        "mossholm.options.off": "NEP",
+    })"#;
+    app.insert_resource(crate::texts::texts_of(
+        "xx",
+        &[("mossholm", "xx.ron", words)],
+    ))
+    .insert_resource(InstalledGames(vec![game("survival", &["lamps"])]));
+    press(&mut app, "solo");
+    app.update();
+    press(&mut app, "new-world");
+    app.update();
+    press(&mut app, "allow-cheats");
+    type_in(&mut app, "world-name", " ");
+    press(&mut app, "create");
+    app.update();
+    let shown = texts(&mut app);
+    for word in ["Zu", "Zu ka", "Mira ON", "Lopa", "NEP", "The lamps"] {
+        assert!(shown.iter().any(|text| text == word), "{word}: {shown:?}");
+    }
+}

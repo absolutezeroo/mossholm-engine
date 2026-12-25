@@ -85,6 +85,13 @@ fn spawn_title(
 ) {
     let notice = notice.map(|notice| notice.0.clone());
     let theme = theme.clone();
+    let version = match game_content::program_commit() {
+        Some(_) => game_content::program_version(),
+        None => texts.say(
+            "mossholm.menu.development_build",
+            &[&env!("CARGO_PKG_VERSION")],
+        ),
+    };
     commands
         .spawn(screen_root(&theme, MenuScreen::Main))
         .with_children(|screen| {
@@ -131,11 +138,7 @@ fn spawn_title(
             ));
             // What to say when reporting a defect, out of the column's way.
             screen.spawn((
-                text(
-                    game_content::program_version(),
-                    theme.small_font_size,
-                    theme.faint_text,
-                ),
+                text(version, theme.small_font_size, theme.faint_text),
                 Node {
                     position_type: PositionType::Absolute,
                     right: px(theme.gap),

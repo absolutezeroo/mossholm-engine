@@ -17,7 +17,7 @@ use bevy::ui_widgets::Activate;
 use super::MenuScreen;
 use super::escape::EscapePresses;
 use super::title::{screen_root, text};
-use crate::texts::Texts;
+use crate::texts::{Said, Texts};
 use crate::ui::button::{button, compact_button};
 use crate::ui::focus::UiRow;
 use crate::ui::scroll::spawn_list;
@@ -47,7 +47,7 @@ pub enum WorldStatus {
     /// Open in another game or server: neither played nor deleted.
     Locked,
     /// This build cannot read it (the reason): deleted only.
-    Unreadable(String),
+    Unreadable(Said),
     /// A deletion stopped half way: deleted only.
     PartlyDeleted,
     /// Blocks no loaded pack defines (ADR 0037): Play asks before they are removed.
@@ -249,7 +249,9 @@ fn status_text(status: &WorldStatus, texts: &Texts) -> Option<String> {
     Some(match status {
         WorldStatus::Ready => return None,
         WorldStatus::Locked => texts.get("mossholm.solo.locked"),
-        WorldStatus::Unreadable(reason) => texts.say("mossholm.solo.unreadable", &[reason]),
+        WorldStatus::Unreadable(reason) => {
+            texts.say("mossholm.solo.unreadable", &[&reason.word(texts)])
+        }
         WorldStatus::PartlyDeleted => texts.get("mossholm.solo.partly_deleted"),
         WorldStatus::MissingContent(missing) => texts.say(
             "mossholm.solo.missing",
