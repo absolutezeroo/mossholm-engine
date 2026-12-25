@@ -22,7 +22,7 @@ use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
 
 use crate::cheats::CheatMark;
 use crate::commands::ServerRights;
-use crate::edit::ContentRules;
+use crate::mechanisms::ContentRules;
 use crate::roles::{DefaultRoleFlight, FLY, Roles, builtin_roles};
 use crate::world::{
     LoadedWorld, PackWorldgen, SpawnAreaError, WorldPacks, WorldRules, log_database,
@@ -38,6 +38,7 @@ use std::collections::BTreeSet;
 /// [`InputLimits`](game_net::InputLimits),
 /// [`StreamingLimits`](crate::streaming::StreamingLimits),
 /// [`WorldLimits`](crate::WorldLimits),
+/// [`MechanismLimits`](crate::mechanisms::MechanismLimits),
 /// [`SlowTickSettings`](crate::SlowTickSettings)), its default role's flight
 /// ([`insert_default_role_flight`]) and whether its identities prove anything. No `LogPlugin`,
 /// no transport.
@@ -67,6 +68,7 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
         .insert_resource(config.interest_limits())
         .insert_resource(config.gaze_limits())
         .insert_resource(config.world_limits())
+        .insert_resource(config.mechanism_limits())
         .insert_resource(config.join_limits())
         .insert_resource(config.inventory_limits())
         .insert_resource(config.slot_action_limits())
@@ -547,7 +549,7 @@ pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
         distrusts = blocks.0.distrusts_fluid();
     }
     world
-        .get_resource_or_init::<crate::edit::BlockUpdates>()
+        .get_resource_or_init::<crate::mechanisms::BlockUpdates>()
         .follow(&rules, distrusts);
 }
 

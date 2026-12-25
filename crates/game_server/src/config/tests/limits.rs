@@ -6,6 +6,7 @@ use super::{config, errors, load};
 use crate::config::settings::{
     INTEGRATED_BURST_BYTES, INTEGRATED_BYTES_PER_TICK, INTEGRATED_WINDOW,
 };
+use crate::mechanisms::MechanismLimits;
 use crate::streaming::{
     DEFAULT_BURST_BYTES, DEFAULT_BYTES_PER_TICK, DEFAULT_WINDOW, Interest, MAX_STREAMING_RADIUS,
 };
@@ -75,7 +76,7 @@ fn lowered_streaming_settings_reach_the_streaming_limits() {
     assert!(load(Some("(streaming_radius: 1)"), &[]).is_err());
 }
 
-/// Every world limit, lowered, reaches `WorldLimits`.
+/// Every world limit, lowered, reaches `WorldLimits`, and every mechanism's its `MechanismLimits`.
 #[test]
 fn lowered_world_settings_reach_the_world_limits() {
     let lowered = config(
@@ -122,47 +123,52 @@ fn lowered_world_settings_reach_the_world_limits() {
             max_unload_waits: 13,
             world_clock_save_interval_ticks: 31,
             world_clock_runs_when_empty: true,
+        }
+    );
+    assert_eq!(
+        lowered.mechanism_limits(),
+        MechanismLimits {
             block_updates_per_tick: 14,
             support_catch_up_per_tick: 15,
             collapse_max_cells: 16,
-            flow: crate::edit::FlowBudget {
+            flow: crate::mechanisms::FlowBudget {
                 updates: 17,
                 per_chunk: 18,
                 borders: 19,
                 waiting: 39,
             },
-            schedule: crate::edit::ScheduleLimits {
+            schedule: crate::mechanisms::ScheduleLimits {
                 per_tick: 20,
                 per_chunk: 21,
                 max_per_chunk: 22,
                 retry_ticks: 23,
             },
-            falls: crate::edit::FallLimits {
+            falls: crate::mechanisms::FallLimits {
                 column: 24,
                 distance: 25,
                 retry_ticks: 26,
             },
             push_retry_ticks: 27,
-            responses: crate::edit::ResponseLimits {
+            responses: crate::mechanisms::ResponseLimits {
                 per_tick: 28,
                 per_chunk: 29,
                 max_chain: 30,
                 retry_ticks: 23,
             },
-            timed: crate::edit::TimedLimits {
+            timed: crate::mechanisms::TimedLimits {
                 per_tick: 32,
                 per_chunk: 33,
                 checks: 34,
                 retry_ticks: 23,
             },
-            spreads: crate::edit::SpreadLimits {
+            spreads: crate::mechanisms::SpreadLimits {
                 per_tick: 35,
                 per_chunk: 36,
                 checks: 37,
                 max_per_chunk: 38,
                 retry_ticks: 23,
             },
-            signals: crate::edit::SignalLimits {
+            signals: crate::mechanisms::SignalLimits {
                 per_tick: 40,
                 network: 41,
                 retry_ticks: 23,

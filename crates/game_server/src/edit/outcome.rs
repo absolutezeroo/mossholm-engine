@@ -7,10 +7,11 @@ use game_sim::{Tick, VoxelWorld};
 use game_voxel::{BlockId, BlockRegistry, Cell, ChunkPos};
 
 use super::FrameEdits;
-#[cfg(test)]
-use super::refresh_cached_payload;
+use crate::mechanisms::EditRecord;
 use crate::streaming::ChunkStream;
-use crate::world::{ChunkMessages, ChunkSaves, EditRecord, StaleChunks};
+#[cfg(test)]
+use crate::world::refresh_cached_payload;
+use crate::world::{ChunkMessages, ChunkSaves, StaleChunks};
 
 impl FrameEdits {
     /// Marks each chunk the frame changed (after `settle`, before the journal and any send): its

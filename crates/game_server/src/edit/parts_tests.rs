@@ -1,6 +1,7 @@
 //! Blocks of several cells (ADR 0056) on the server: one request, one ack and a change per cell,
 //! within the bounds of every chunk it touches; and whatever takes one part, the others follow.
 
+use crate::mechanisms::{FallLimits, SettleBudget, Support, support_of, unsupported};
 use std::collections::BTreeMap;
 
 use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
