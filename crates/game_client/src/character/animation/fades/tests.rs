@@ -109,8 +109,7 @@ fn soles(clips: &Clips, held: &[BonePose]) -> [(Vec3, f32); 2] {
         Isometry3d::new(bone.translation, bone.rotation)
     };
     ["r", "l"].map(|side| {
-        let shin =
-            bone("root") * bone(&format!("leg_{side}")) * bone(&format!("shin_{side}"));
+        let shin = bone("root") * bone(&format!("leg_{side}")) * bone(&format!("shin_{side}"));
         let [heel, middle, toe] =
             [2.0, 0.0, -2.0].map(|z| shin * Vec3::new(0.0, -5.5 * TEXEL, z * TEXEL));
         (middle, heel.y.min(toe.y))
@@ -129,7 +128,10 @@ fn a_foot_that_carries_the_body_does_not_slide() {
         (Anim::Run, 0.25, [3.9, 5.59, 6.5]),
         (Anim::Sneak, 0.625, [0.9, 1.3, 1.5]),
     ] {
-        for (speed, rate) in speeds.into_iter().flat_map(|speed| [(speed, 60.0), (-speed, 144.0)]) {
+        for (speed, rate) in speeds
+            .into_iter()
+            .flat_map(|speed| [(speed, 60.0), (-speed, 144.0)])
+        {
             let mut fades = Fades::new(Anim::Idle);
             fades.start(gait, Duration::ZERO);
             fades.advance(0.0, 0.0, &clips);
@@ -155,7 +157,10 @@ fn a_foot_that_carries_the_body_does_not_slide() {
                         "{gait:?} at {speed}: slides at {slid} at {}",
                         now.0
                     );
-                    assert!(lowest.abs() < 0.3 / 16.0, "{gait:?}: {lowest} off the ground");
+                    assert!(
+                        lowest.abs() < 0.3 / 16.0,
+                        "{gait:?}: {lowest} off the ground"
+                    );
                 }
                 before = now;
             }

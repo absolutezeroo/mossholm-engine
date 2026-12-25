@@ -37,7 +37,8 @@ fn the_last_contact_falls_on_the_break() {
     let clips = shipped_clips();
     let clip = clip(&clips);
     let contact = clip.contact_share();
-    for ticks in 4..=300 {
+    // Under 6 ticks the arm may be too far round to be on time at its fastest: the next test.
+    for ticks in 6..=300 {
         let needed = ticks as f32 / 30.0;
         let mut swing = Swing::default();
         for start in 0..3 {

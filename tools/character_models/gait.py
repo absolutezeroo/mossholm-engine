@@ -129,14 +129,15 @@ GAITS = {
 
 
 def cycle(name):
-    """(length, tracks) of a gait: as long as it lasts at the speed it is made for. A key falls on
-    each landing and each leaving: between two keys the game goes straight."""
+    """(length, tracks) of a gait. Its length means nothing, the game going on with the distance;
+    but each key falls on a sample of the game's (240 a second, `RATE` in `animation/clips.rs`), and
+    one on each landing and leaving: between two of them the game goes straight."""
     steps = {"walk": 20, "run": 24, "sneak": 24}[name]
     assert abs(GAITS[name].carries * steps % 1) < 1e-9 and steps % 2 == 0
     gait = GAITS[name]
     gait.check(name)
-    speed = {"walk": 4.31, "run": 5.59, "sneak": 1.3}[name]
-    length = round(gait.stride / 16 / speed, 2)
+    length = 0.5
+    assert length * 240 / steps % 1 == 0
     tracks = {}
     for k in range(steps + 1):
         for bone, chans in gait.pose((k % steps) / steps).items():
@@ -165,7 +166,7 @@ def crouched():
 if __name__ == "__main__":
     for name, gait in GAITS.items():
         gait.check(name)
-        print(f"{name}: {gait.stride / 16:.3f} blocks a cycle, {cycle(name)[0]} s")
+        print(f"{name}: {gait.stride / 16:.3f} blocks a cycle")
         for k in range(12):
             hips = gait.hips(k / 12)
             print(f"  {k / 12:.2f} hips {hips:5.2f} sole %5.2f %4.2f  hip %6.1f knee %6.1f" % (*gait.sole(k / 12), *gait.leg(k / 12, hips)))

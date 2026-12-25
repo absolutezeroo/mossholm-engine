@@ -1,5 +1,5 @@
-//! Where a character's hips, chest and head point (ADR 0074's look layer): the hips follow the
-//! movement, the chest and the head the look. Code, not clips: laid over them all.
+//! Where a character's hips, torso and head point (ADR 0074's look layer): the hips follow the
+//! movement, the torso and the head the look. Code, not clips: laid over them all.
 //!
 //! Angles are radians in `Quat::from_rotation_y`'s convention (0 faces -Z, positive to the left),
 //! pitches positive up.
@@ -19,13 +19,13 @@ const ROUND: f32 = 2.0 * PI / 180.0;
 /// How far past the side a movement has to go for the legs to change between forward and
 /// backward: walking straight to the side, they keep to one.
 const EITHER_WAY: f32 = 10.0 * PI / 180.0;
-/// The chest's share of the way from the hips to the look, and the most it takes.
-const CHEST_SHARE: f32 = 0.4;
-const CHEST_MOST: f32 = 35.0 * PI / 180.0;
-/// The most the head turns from the chest, and up or down.
+/// The torso's share of the way from the hips to the look, and the most it takes.
+const TORSO_SHARE: f32 = 0.4;
+const TORSO_MOST: f32 = 35.0 * PI / 180.0;
+/// The most the head turns from the torso, and up or down.
 const HEAD_MOST: f32 = 60.0 * PI / 180.0;
 const HEAD_PITCH_MOST: f32 = 75.0 * PI / 180.0;
-/// How much faster than the hips the chest and the head join the look.
+/// How much faster than the hips the torso and the head join the look.
 const HEAD_RATE: f32 = 2.5;
 
 /// Where a player looks.
@@ -50,7 +50,7 @@ pub struct Bearing {
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Stance {
     hips: f32,
-    /// From the hips to the look, as far as the chest and the head can go.
+    /// From the hips to the look, as far as the torso and the head can go.
     twist: f32,
     pitch: f32,
     /// Its legs walk backward.
@@ -102,7 +102,7 @@ impl Stance {
 
         // Held within what the neck allows before it is eased: looking right behind, from one side
         // to the other, the head comes round through the front.
-        let most = CHEST_MOST + HEAD_MOST;
+        let most = TORSO_MOST + HEAD_MOST;
         let (twist, pitch) = look.map_or((0.0, 0.0), |look| {
             let twist = wrapped(look.yaw - self.hips).clamp(-most, most);
             (twist, look.pitch.clamp(-HEAD_PITCH_MOST, HEAD_PITCH_MOST))
@@ -135,18 +135,18 @@ impl Stance {
         if self.stepping { look } else { self.hips }
     }
 
-    /// The chest's and the head's turns, each from the bone under it.
+    /// The torso's and the head's turns, each from the bone under it.
     fn shares(&self) -> (f32, f32) {
-        let chest = (self.twist * CHEST_SHARE).clamp(-CHEST_MOST, CHEST_MOST);
-        (chest, (self.twist - chest).clamp(-HEAD_MOST, HEAD_MOST))
+        let torso = (self.twist * TORSO_SHARE).clamp(-TORSO_MOST, TORSO_MOST);
+        (torso, (self.twist - torso).clamp(-HEAD_MOST, HEAD_MOST))
     }
 
-    /// Turns the chest and the head to the look, and the acting arm with them by `acting` (0 to
+    /// Turns the torso and the head to the look, and the acting arm with them by `acting` (0 to
     /// 1). The legs never tilt.
     pub fn lay(&self, skeleton: &Skeleton, acting: f32, pose: &mut Pose) {
-        let (chest, head) = self.shares();
+        let (torso, head) = self.shares();
         let look = Quat::from_euler(EulerRot::YXZ, head, self.pitch, 0.0);
-        pose.turn(skeleton.chest(), Quat::from_rotation_y(chest));
+        pose.turn(skeleton.torso(), Quat::from_rotation_y(torso));
         pose.turn(skeleton.head(), look);
         pose.turn(skeleton.acting_arm(), Quat::IDENTITY.lerp(look, acting));
     }

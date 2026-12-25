@@ -22,7 +22,7 @@ const HARD: f32 = 25.0;
 /// How fast it unfolds, and folds (1/s).
 const UNFOLD: f32 = 7.0;
 const FOLD: f32 = 30.0;
-/// How far the chest folds, and how much the head keeps up.
+/// How far the torso folds, and how much the head keeps up.
 const FOLDED: f32 = 24.0 * PI / 180.0;
 const HEAD_KEEPS: f32 = 0.6;
 
@@ -59,13 +59,13 @@ impl Weight {
         self.landing *= 1.0 - part(UNFOLD);
     }
 
-    /// `facing`: the way the model faces. The chest leans and folds; the head keeps up part of the
+    /// `facing`: the way the model faces. The torso leans and folds; the head keeps up part of the
     /// way; the feet stay where they are.
     pub fn lay(&self, skeleton: &Skeleton, facing: Quat, pose: &mut Pose) {
         let to = facing.inverse() * self.lean;
         let turn = Quat::from_scaled_axis(Vec3::Y.cross(to))
             * Quat::from_rotation_x(-FOLDED * self.folded);
-        pose.turn(skeleton.chest(), turn);
+        pose.turn(skeleton.torso(), turn);
         pose.turn(
             skeleton.head(),
             Quat::IDENTITY.lerp(turn.inverse(), HEAD_KEEPS),

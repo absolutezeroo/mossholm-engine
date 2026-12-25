@@ -34,7 +34,7 @@ fn assert_near(actual: f32, expected: f32) {
 }
 
 /// Every way to move around the look: never more than the hips can turn from it, the legs forward
-/// in front and backward behind, and the whole look reached by the chest and the head.
+/// in front and backward behind, and the whole look reached by the torso and the head.
 #[test]
 fn the_hips_follow_the_movement_and_the_head_the_look() {
     for look in [-170.0, 0.0, 90.0, 180.0] {
@@ -51,8 +51,8 @@ fn the_hips_follow_the_movement_and_the_head_the_look() {
             settled(&mut stance, look, Some(look + aside));
             assert_near(degrees(stance.hips), look + hips);
             assert_eq!(stance.backward(), backward, "{aside}");
-            let (chest, head) = stance.shares();
-            assert_near(degrees(stance.hips + chest + head), look);
+            let (torso, head) = stance.shares();
+            assert_near(degrees(stance.hips + torso + head), look);
         }
     }
 }
@@ -80,8 +80,8 @@ fn the_feet_stay_planted_until_the_look_goes_too_far() {
     settled(&mut stance, 0.0, None);
     settled(&mut stance, 50.0, None);
     assert_near(degrees(stance.hips), 0.0);
-    let (chest, head) = stance.shares();
-    assert_near(degrees(chest + head), 50.0);
+    let (torso, head) = stance.shares();
+    assert_near(degrees(torso + head), 50.0);
     settled(&mut stance, 60.0, None);
     assert!((degrees(stance.hips) - 60.0).abs() <= 2.5, "{stance:?}");
 }
@@ -104,13 +104,13 @@ fn a_fast_camera_never_breaks_the_neck() {
             upright: true,
         };
         stance.follow(FRAME, bearing, RATE);
-        let (chest, head) = stance.shares();
-        assert!(chest.abs() <= CHEST_MOST + 1e-4 && head.abs() <= HEAD_MOST + 1e-4);
+        let (torso, head) = stance.shares();
+        assert!(torso.abs() <= TORSO_MOST + 1e-4 && head.abs() <= HEAD_MOST + 1e-4);
         assert!(stance.pitch.abs() <= HEAD_PITCH_MOST + 1e-4);
         assert!(stance.hips.is_finite() && stance.hips.abs() <= PI + 1e-4);
-        let turned = (chest + head - before.0 - before.1).abs();
+        let turned = (torso + head - before.0 - before.1).abs();
         assert!(turned.to_degrees() < 80.0, "{number}: {turned}");
-        before = (chest, head);
+        before = (torso, head);
     }
 }
 

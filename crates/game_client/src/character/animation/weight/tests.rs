@@ -51,9 +51,9 @@ fn a_landing_shows_by_the_speed_of_the_fall() {
     assert!(high <= 1.0);
 }
 
-/// Whatever way the model faces, it is the chest that leans, towards the movement; the legs stay.
+/// Whatever way the model faces, it is the torso that leans, towards the movement; the legs stay.
 #[test]
-fn the_chest_leans_towards_the_movement() {
+fn the_torso_leans_towards_the_movement() {
     let clips = shipped_clips();
     let mut rest = Pose::default();
     rest.rest(&clips.skeleton);
@@ -67,8 +67,8 @@ fn the_chest_leans_towards_the_movement() {
             let leans = matches!(name, "body" | "head");
             assert_eq!(turned > 1.0, leans, "{name}: {turned}");
         }
-        let chest = clips.skeleton.chest().unwrap();
-        let top = facing * (pose.bones()[chest].rotation * Vec3::Y);
+        let torso = clips.skeleton.torso().unwrap();
+        let top = facing * (pose.bones()[torso].rotation * Vec3::Y);
         assert!(top.z < -0.03 && top.x.abs() < 0.01, "{top}");
     }
 }

@@ -6,14 +6,14 @@ use bevy::gltf::{Gltf, GltfNode};
 use bevy::platform::collections::HashSet;
 use bevy::prelude::*;
 
-/// Samples a second of a clip's table: fine enough that a sharp turn between two keys is cut by a
-/// few degrees for a few milliseconds.
-const RATE: f32 = 120.0;
+/// Samples a second of a clip's table: fine enough that a sharp turn at a key is cut by a degree
+/// or two, for a few milliseconds.
+const RATE: f32 = 240.0;
 /// A clip lasts at most this long: its table is made whole when the model loads.
 const LONGEST: f32 = 60.0;
 /// The bones an action turns from where the layers below hold them, instead of taking them over:
 /// a walker that swings an arm still leans and sways.
-const TRUNK: [&str; 3] = ["root", "body", "head"];
+const CORE: [&str; 3] = ["root", "body", "head"];
 
 /// How a bone is held, from its parent.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -28,7 +28,7 @@ struct Bone {
     name: String,
     target: AnimationTargetId,
     rest: BonePose,
-    trunk: bool,
+    core: bool,
 }
 
 /// The bones of a model that its clips move. A clip's tracks and a pose follow their order.
@@ -57,7 +57,7 @@ impl Skeleton {
                         rotation: node.transform.rotation,
                         translation: node.transform.translation,
                     },
-                    trunk: TRUNK.contains(&node.name.as_str()),
+                    core: CORE.contains(&node.name.as_str()),
                 });
             }
             for child in node.children.iter().filter_map(|child| nodes.get(child)) {
@@ -74,7 +74,7 @@ impl Skeleton {
     }
 
     /// Where the bone that carries the head and the arms is in a pose.
-    pub fn chest(&self) -> Option<usize> {
+    pub fn torso(&self) -> Option<usize> {
         self.place_of("body")
     }
 
@@ -170,12 +170,12 @@ impl Pose {
         }
     }
 
-    /// An action over what is there: the limbs `clip` keys follow it, and the trunk turns by what
+    /// An action over what is there: the limbs `clip` keys follow it, and the core bones turn by what
     /// it says from where the layers below hold it.
     pub fn act(&mut self, skeleton: &Skeleton, clip: &Clip, time: f32, weight: f32) {
         let bones = self.0.iter_mut().zip(&clip.tracks).zip(&skeleton.0);
         for ((held, track), bone) in bones {
-            if bone.trunk {
+            if bone.core {
                 let mut moved = bone.rest;
                 moved.lay(clip, track, time, weight);
                 held.rotation =

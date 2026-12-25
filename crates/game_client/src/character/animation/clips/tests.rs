@@ -75,7 +75,7 @@ pub(in crate::character::animation) fn apart(a: Quat, b: Quat) -> f32 {
 }
 
 /// ADR 0074's condition for posing our own way: every clip, all along, holds each bone as Bevy's
-/// own curves do; between two of our samples a sharp key is cut by a few degrees at most.
+/// own curves do; between two of our samples a sharp key is cut by two degrees at most.
 #[test]
 fn every_clip_poses_the_bones_as_bevy_does() {
     let (app, model) = shipped_model();
@@ -101,7 +101,7 @@ fn every_clip_poses_the_bones_as_bevy_does() {
                 let turn = source.sample_clamped(turn, bone.target, time);
                 keyed += u32::from(turn.is_some());
                 let off = apart(held.rotation, turn.unwrap_or(bone.rest.rotation));
-                let most = if quarter % 4 == 0 { 0.1 } else { 3.5 };
+                let most = if quarter % 4 == 0 { 0.1 } else { 2.0 };
                 assert!(off < most, "{name} {} at {time}: {off} degrees", bone.name);
                 let place = animated_field!(Transform::translation);
                 let place = source.sample_clamped(place, bone.target, time);

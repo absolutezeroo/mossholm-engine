@@ -1,7 +1,7 @@
 //! Poses every character from its simulated motion (`SimVel`, `MoveState`, both replicated, so
 //! remote players animate like the local one) in layers of our own (ADR 0074): the bones at rest,
 //! the clip of what the body does, faded in over the last one ([`fades`]), the arm that mines
-//! ([`swing`]), then the chest and the head turned to the look ([`stance`]) and by the body's
+//! ([`swing`]), then the torso and the head turned to the look ([`stance`]) and by the body's
 //! weight ([`weight`]). Bevy loads the clips
 //! ([`clips`]) and evaluates none of them. Only this client's player mines and looks: nobody tells
 //! of the others.
