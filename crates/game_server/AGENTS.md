@@ -28,7 +28,8 @@ linking the whole server: add a module instead); schedule order: `tests/schedule
   packet (a DoS vector), never a panic.
 - Nothing a client sends may cause unbounded work: per-link queues bounded, per-frame read caps
   (`MAX_*_PER_FRAME`), and quotas keyed on the `PlayerId`, never the connection (reconnecting
-  frees nothing).
+  frees nothing). Past a limit no honest client reaches, add to the link's `PreGameViolations`:
+  `run_pre_game` refuses it at the limit. Never make our own system fail on what a client sent.
 - The client never names a chunk: the server pushes what the interest cylinder around the
   **validated** position holds. `ChunkAck` and `SetViewDistance` are only recorded by the intent
   reader, bounded and rate-limited; the per-link byte budget and the bytes the client's packets

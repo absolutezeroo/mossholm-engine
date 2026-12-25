@@ -57,7 +57,7 @@ pub(crate) fn plugin(app: &mut App) {
             (
                 pre_game::run_pre_game,
                 // After its commands (a player spawned this frame is seen), before the joins.
-                pre_game::despawn_players_of_refused_links,
+                pre_game::despawn_players_of_quarantined_links,
             )
                 .chain()
                 .in_set(ServerSet::Join)

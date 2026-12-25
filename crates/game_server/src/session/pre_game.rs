@@ -11,11 +11,13 @@
 //! message costs a counter ([`PreGameViolations`]), never a log line per frame.
 //!
 //! Refusals (step N8-4): a link still awaiting content past `pre_game_timeout_ms`
-//! (`Timeout`), one reaching `pre_game_violation_limit` out-of-turn messages (`Violation`, in
-//! any phase), a `Ready` while the server stops (`Stopping`) or naming another content
+//! (`Timeout`), one reaching `pre_game_violation_limit` violations (`Violation`, in any phase:
+//! messages out of turn, messages no honest client sends (`game_net::LinkFaults`), and floods
+//! (`lan::limit_connected_links`, `intents`)), a `Ready` while the server stops (`Stopping`) or
+//! naming another content
 //! (`HashMismatch`), and a login refused after its `Ready` (`join::JoinRefusal::reason`), at once
 //! or once its player's load answered (`join::advance_joins`). A refused link is told why and **quarantined** (`Refusal::refuse` and
-//! [`despawn_players_of_refused_links`]): its join given up, its player (if any) despawned and
+//! [`despawn_players_of_quarantined_links`]): its join given up, its player (if any) despawned and
 //! saved, its edit limiter, chunk stream and replication taken away, its later messages read
 //! and ignored. The client disconnects itself on `Refused`; the server cannot disconnect one
 //! client on lightyear 0.31.0 (#1812, step X1), so the quarantine, not the disconnection, is
@@ -23,7 +25,7 @@
 
 use bevy::prelude::*;
 use game_content::{SnapshotError, build_snapshot};
-use game_net::PreGameChannel;
+use game_net::{LinkFaults, PreGameChannel};
 use game_protocol::{
     PreGameToClient, PreGameToServer, RefusalReason, RegistrySnapshot, SnapshotPayload,
     WireContentHash,
@@ -46,7 +48,7 @@ pub const DEFAULT_PRE_GAME_TIMEOUT_MS: u32 = 30_000;
 /// Range of `pre_game_timeout_ms`.
 pub const PRE_GAME_TIMEOUT_MS_RANGE: std::ops::RangeInclusive<u32> = 1_000..=300_000;
 /// Default of `pre_game_violation_limit` in `server.ron`: a link is refused at its N-th
-/// out-of-turn pre-game message (3 are tolerated by default). An honest client sends none.
+/// violation ([`PreGameViolations`]; 3 are tolerated by default). An honest client has none.
 pub const DEFAULT_PRE_GAME_VIOLATION_LIMIT: u32 = 4;
 /// Range of `pre_game_violation_limit`.
 pub const PRE_GAME_VIOLATION_LIMIT_RANGE: std::ops::RangeInclusive<u32> = 1..=64;
@@ -132,10 +134,19 @@ impl LinkPhase {
     }
 }
 
-/// Pre-game messages a link sent out of turn (a second `RequestSnapshot`, `Ready` twice,
-/// anything after `Ready`). Counted only, at `debug`.
+/// What a link did that no honest client does: pre-game messages out of turn (a second
+/// `RequestSnapshot`, `Ready` twice, anything after `Ready`), messages nobody can read or that
+/// only the server sends (`game_net::LinkFaults`), each second past its packet budget (`lan`),
+/// each frame past its intents (`intents`). Counted at `debug`; at `pre_game_violation_limit`
+/// `run_pre_game` refuses the link.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct PreGameViolations(pub u32);
+
+impl PreGameViolations {
+    pub(crate) fn add(&mut self, count: u32) {
+        self.0 = self.0.saturating_add(count);
+    }
+}
 
 /// On `Connected` (netcode accepted the connect token): the link awaits content. Its player
 /// waits for `Ready` ([`run_pre_game`]).
@@ -169,7 +180,8 @@ pub(crate) fn await_content(
 
 /// Every frame: announces the content to links that await it, answers `RequestSnapshot`
 /// once, starts the join of a link whose `Ready` names the announced hash (refuses it
-/// otherwise), and reads every other pre-game message, counting the out-of-turn ones.
+/// otherwise), and reads every other pre-game message, counting the out-of-turn ones. Refuses
+/// the links at `pre_game_violation_limit`, whatever their violations are.
 /// Runs while stopping too (reading only: no join starts).
 pub(crate) fn run_pre_game(
     mut links: Query<
@@ -181,6 +193,7 @@ pub(crate) fn run_pre_game(
             Has<HostLink>,
             &mut LinkPhase,
             &mut PreGameViolations,
+            &mut LinkFaults,
             // lightyear inserts a receiver with the first message received: optional, or a
             // link that sent nothing yet would never be announced to.
             Option<&mut MessageReceiver<PreGameToServer>>,
@@ -229,8 +242,17 @@ pub(crate) fn run_pre_game(
         }
         return;
     };
-    for (link, remote, host, mut phase, mut violations, receiver, mut sender, user_data) in
-        &mut links
+    for (
+        link,
+        remote,
+        host,
+        mut phase,
+        mut violations,
+        mut faults,
+        receiver,
+        mut sender,
+        user_data,
+    ) in &mut links
     {
         if let LinkPhase::AwaitingContent { announced, .. } = &mut *phase
             && !*announced
@@ -249,6 +271,27 @@ pub(crate) fn run_pre_game(
                 sender: &mut sender,
             };
             refusal.refuse(RefusalReason::Timeout, &mut commands);
+        }
+        // Before its messages, and without any: most violations are not pre-game messages.
+        let faults = faults.take();
+        if !matches!(*phase, LinkPhase::Refused(_)) {
+            if faults > 0 {
+                violations.add(faults);
+                debug!(
+                    ?link,
+                    faults,
+                    count = violations.0,
+                    "messages no client sends"
+                );
+            }
+            if violations.0 >= limits.pre_game_violation_limit {
+                let mut refusal = Refusal {
+                    link,
+                    phase: &mut phase,
+                    sender: &mut sender,
+                };
+                refusal.refuse(RefusalReason::Violation, &mut commands);
+            }
         }
         let Some(mut receiver) = receiver else {
             continue;
@@ -334,7 +377,7 @@ pub(super) struct Refusal<'a, 'p, 's> {
 impl Refusal<'_, '_, '_> {
     /// Refuses the link for `reason` and quarantines it: told why (`Refused`), its join given
     /// up, its edits (waiting and limiter), chunk stream and replication removed; its player is despawned by
-    /// [`despawn_players_of_refused_links`] (its leave save rides this tick). Its later
+    /// [`despawn_players_of_quarantined_links`] (its leave save rides this tick). Its later
     /// pre-game messages are read and ignored, its intents dropped
     /// (`read_intents_without_player`). Once per link: one `info`.
     ///
@@ -365,16 +408,25 @@ impl Refusal<'_, '_, '_> {
 
 /// Every frame, after [`run_pre_game`]'s commands: despawns the player of every refused link,
 /// whenever it was created (a join without a world database spawns its player in the same
-/// frame as the `Ready`, through commands the refusal could not see). Its leave save rides the
-/// tick (`saves::save_on_leave`), its session ends (`join::end_session`). At most
-/// `max_players` players: constant work.
-pub(crate) fn despawn_players_of_refused_links(
+/// frame as the `Ready`, through commands the refusal could not see), and of every link cut off
+/// ([`ChunkStream::cut_off`]), which also leaves the replication: lightyear would keep, without
+/// a limit, each message of it the client does not confirm. The leave save rides the
+/// tick (`saves::save_on_leave`), the session ends (`join::end_session`): the client may come back
+/// on another link. At most `max_players` players: constant work.
+pub(crate) fn despawn_players_of_quarantined_links(
     players: Query<'_, '_, (Entity, &ControlledBy), With<SessionPlayer>>,
-    phases: Query<'_, '_, &LinkPhase>,
+    links: Query<'_, '_, (Option<&LinkPhase>, Option<&ChunkStream>)>,
     mut commands: Commands<'_, '_>,
 ) {
     for (player, owner) in &players {
-        if matches!(phases.get(owner.owner), Ok(LinkPhase::Refused(_))) {
+        let Ok((phase, stream)) = links.get(owner.owner) else {
+            continue;
+        };
+        let cut_off = stream.is_some_and(ChunkStream::cut_off);
+        if cut_off {
+            commands.entity(owner.owner).remove::<ReplicationSender>();
+        }
+        if cut_off || matches!(phase, Some(LinkPhase::Refused(_))) {
             commands.entity(player).despawn();
         }
     }
@@ -414,7 +466,7 @@ fn on_ready(
 }
 
 fn violation(violations: &mut PreGameViolations, link: Entity, what: &str) {
-    violations.0 = violations.0.saturating_add(1);
+    violations.add(1);
     // `debug` only: a `warn` per packet would be a log flood a client could drive.
     debug!(
         ?link,

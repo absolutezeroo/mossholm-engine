@@ -27,8 +27,10 @@ pub struct JoinLimits {
     /// Server ticks a connected client may take to answer `Ready` (`pre_game_timeout_ms`,
     /// `pre_game.rs`, step N8-4).
     pub pre_game_timeout_ticks: u32,
-    /// A link is refused at this many out-of-turn pre-game messages
-    /// (`pre_game_violation_limit`).
+    /// A link is refused at this many violations ([`PreGameViolations`],
+    /// `pre_game_violation_limit`).
+    ///
+    /// [`PreGameViolations`]: crate::session::PreGameViolations
     pub pre_game_violation_limit: u32,
 }
 

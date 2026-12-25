@@ -166,6 +166,10 @@
     // Edit requests read per client and server frame (excess dropped).
     // Range: 1 to 8 (code ceiling).
     max_edit_requests_per_frame: 8,
+    // Requests of every kind read per client and server frame (excess dropped); a
+    // client that goes past it again and again is refused.
+    // Range: 512 to 65536.
+    max_intents_per_frame: 1024,
     // Chunk columns the world generator keeps in memory, for the chunks and as many
     // again for the far view (about 80 KiB each).
     // Range: 16 to 65536.
@@ -368,8 +372,9 @@
     // Milliseconds a connected client may take to check the server's content and
     // answer that it is ready; past it the client is refused. Range: 1000 to 300000.
     pre_game_timeout_ms: 30000,
-    // A client is refused at its Nth out-of-turn handshake message (an honest
-    // client sends none; 4 tolerates 3). Range: 1 to 64.
+    // A client is refused at its Nth violation: a handshake message out of turn, a
+    // message no client sends or that cannot be read, a second or a frame past its
+    // limits (an honest client has none; 4 tolerates 3). Range: 1 to 64.
     pre_game_violation_limit: 4,
     // Single player only: how many guests the world can take besides its host once
     //                  opened to the local network (fixed when the world starts). Range: 0 to 15.
@@ -389,6 +394,13 @@
     // Packets per second a UDP connection may send while it authenticates; the rest
     // is dropped. Range: 2 to 1000.
     pending_link_packets_per_second: 10,
+    // Packets per second a connected client may send over UDP; the rest is dropped,
+    // and a client that goes past it again and again is refused. A client sends
+    // about one per frame it draws. Range: 500 to 100000.
+    link_packets_per_second: 4000,
+    // Bytes per second a connected client may send over UDP, on the same terms.
+    // Range: 65536 to 67108864.
+    link_bytes_per_second: 524288,
     // Single player only: seconds a guest's invitation (connect token) stays valid
     // once handed out (a token can be replayed meanwhile). Range: 5 to 300.
     lan_token_lifetime_secs: 30,

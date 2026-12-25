@@ -80,8 +80,7 @@ pub(super) fn reachable_below(max: i32) -> impl Iterator<Item = i32> {
 /// unless the player changed chunk), sends `ChunkUnload` for what left the retained
 /// cylinder, then sends the `ChunkData` its byte budget, its window and what it has not
 /// confirmed allow, first in its order (nearest, favouring the heading), up to the first chunk
-/// not generated yet. A link cut off ([`ChunkStream::cut_off`]) still follows its player, and
-/// is sent nothing. After the intent reader (stage `Intents`), so this frame's acks are counted first, and after
+/// not generated yet. A link cut off ([`ChunkStream::cut_off`]) is sent nothing. After the intent reader (stage `Intents`), so this frame's acks are counted first, and after
 /// `collect_generated`, so chunks generated this frame go out at once. A link without a player yet streams nothing. One
 /// server frame is one tick (`add_server_plugins`).
 pub(crate) fn stream_chunks(
@@ -106,14 +105,17 @@ pub(crate) fn stream_chunks(
 ) {
     orders.begin_tick();
     for (link, mut stream, _, unconfirmed) in &mut links {
-        if stream.follow_unconfirmed(unconfirmed.total(), unconfirmed.span()) {
+        let cut_off = stream.follow_unconfirmed(unconfirmed.total(), unconfirmed.span())
+            || stream.follow_updates(unconfirmed.updates());
+        if cut_off {
             // Once per link. Not a disconnection: lightyear 0.31.0 does not reliably
             // disconnect a single client (#1812, barrier X1).
             warn!(
                 ?link,
                 unconfirmed = unconfirmed.total(),
                 messages = unconfirmed.span(),
-                "a client confirms nothing it is sent: its world is no longer sent"
+                updates = unconfirmed.updates(),
+                "a client does not confirm what it is sent: it is sent nothing more"
             );
         }
         let Some(change) = stream.apply_view_request() else {
