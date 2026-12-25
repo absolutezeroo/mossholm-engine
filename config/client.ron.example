@@ -169,6 +169,18 @@
         // Range: 0 to 8.
         // correction_smoothing_max: 1.5,
     ),
+    // How the other players are drawn: a little in the past, moving between the states the
+    // server sent.
+    other_players: (
+        // How far in the past they are drawn, in ms: longer hides more lost or late updates;
+        // 0 draws each state as it arrives, in jumps.
+        // Range: 0 to 500.
+        // delay_ms: 100,
+        // A move longer than this, in blocks, that the player's speed does not explain is a
+        // teleport: shown at once.
+        // Range: 0 to 8.
+        // jump_blocks: 1.5,
+    ),
     // Character animation, picked from each character's simulated motion.
     animation: (
         // Below this horizontal speed (blocks/s) a character on the ground idles.

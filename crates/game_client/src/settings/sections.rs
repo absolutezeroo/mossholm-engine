@@ -21,6 +21,7 @@ use crate::debug::free_camera::FreeCameraSettings;
 use crate::debug::remote_settings::RemoteSettings;
 use crate::input::{KeyBindings, KeyNames};
 use crate::net::connection::ConnectionSettings;
+use crate::net::players::smoothing::OtherPlayersSettings;
 use crate::player::camera::OrbitCameraSettings;
 use crate::player::control::FlyControls;
 use crate::shading::fog::FogSettings;
@@ -246,6 +247,25 @@ section! {
         },
         /// The longest correction eased in, in blocks; a longer one is shown as it is.
         correction_smoothing_max: f32 = 0.0..=8.0 => {
+            unit: "blocks",
+            level: Level::Advanced,
+        },
+    }
+}
+
+section! {
+    /// How the other players are drawn: a little in the past, moving between the states the
+    /// server sent.
+    "other_players": OtherPlayersLayer => OtherPlayersSettings {
+        /// How far in the past they are drawn, in ms: longer hides more lost or late updates;
+        /// 0 draws each state as it arrives, in jumps.
+        delay_ms: u64 = 0..=500 => {
+            unit: "ms",
+            level: Level::Advanced,
+        },
+        /// A move longer than this, in blocks, that the player's speed does not explain is a
+        /// teleport: shown at once.
+        jump_blocks: f32 = 0.0..=8.0 => {
             unit: "blocks",
             level: Level::Advanced,
         },

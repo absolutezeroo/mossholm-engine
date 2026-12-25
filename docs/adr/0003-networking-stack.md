@@ -100,7 +100,7 @@ It replaces the "Channels" bullets of the initial decision. **One enum per (chan
 | Pre-game | both | `OrderedReliable` | Content hash announcement, registry snapshot, `Ready`, typed refusal (ADR 0012). |
 | `World` | server → client | `OrderedReliable`, low priority | `ChunkData`, `ChunkUnload`, `BlockChanged`, `EditAck` (ADR 0014). |
 | Client intents | client → server | `OrderedReliable` | `EditRequest`, `ChunkAck`, later the other intents. |
-| Entity replication | server → client | lightyear/replicon's own path | `SimPos`, `SimVel`, `MoveState` with `.replicate().predict()` for the local player; the other players interpolated or smoothed at render time. |
+| Entity replication | server → client | lightyear/replicon's own path | `SimPos`, `SimVel`, `MoveState` with `.replicate().predict()` for the local player; the other players smoothed at render time (amendment of 2026-12-25). |
 
 - The effective priority of a message is "*`MessagePriority * ChannelPriority`*"; the low priority of `World` lets movement and acknowledgements through ahead of the bulk of streaming.
 - Automatic fragmentation beyond about 1,200 bytes (`DEFAULT_MTU = 1200`).
@@ -152,3 +152,23 @@ was; our code sees no `Pong` and cannot refuse it.
   (`game_server::failures::stops_the_server`): it would hand that stop to any client.
 - Step X1 (reaching beyond the local network) also requires this fixed: check it on the lightyear
   revision chosen, and report it upstream if it is still there, privately first.
+
+## Amendment (2026-12-25): the client smooths the other players itself
+
+The channel map left open whether the other players are interpolated by lightyear or smoothed when
+they are drawn. They are smoothed when drawn, by a small buffer of received states in the client
+(`game_client`, `net::players::smoothing`), about 100 ms in the past. lightyear 0.31.0's feature
+`interpolation` stays off. Read in its sources:
+
+- It registers one more replicated component before others, so replicon's ids on the wire shift, and
+  the server must mark who is interpolated: a protocol change for a matter of drawing.
+- It writes the interpolated value into the component itself. `SimPos` would no longer be what the
+  server sent, while the prediction of the client's edits reads it.
+- It draws a teleport as a very fast move, and takes a player that was not in an update as one that
+  did not move, which would be wrong once distance bands space the updates (ADR 0032).
+
+The server ticks the buffer needs are already on the client: replicon's `ConfirmHistory` and
+lightyear's `ReplicationCheckpointMap`. No wire change. The price is ours to maintain: one module and
+its tests, to check again at each lightyear upgrade. The delay is a client setting; it must cover the
+longest time between two updates of a player, so the distance bands of ADR 0032 must raise it for the
+players they slow down.

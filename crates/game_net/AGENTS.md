@@ -4,7 +4,7 @@ The only crate that knows the network library (lightyear 0.31.0, ADR 0003). Swit
 
 - This crate registers channels, messages, replicated, predicted or interpolated components, and the input type. It contains **no** gameplay logic.
 - **Wiring**: client = `NetClientPlugin`, server = `NetServerPlugin` (each adds the lightyear plugins at the `TICK_DURATION` step, then the protocol: order matters). Both then add `SimPlugin.build().disable::<LocalTickPlugin>()`; keeping `LocalTickPlugin` panics at startup (two clocks).
-- **lightyear features**: `std, client, server, netcode, udp, input_native, replication, prediction` (+ `crossbeam` as a dev-dependency). No `compression_lz4`, no `interpolation` as long as we smooth at render time, nothing that renders: `cargo xtask deps-check` forbids `wgpu`/`bevy_render`/`winit` under `game_net`. The workspace dependency uses `default-features = false`.
+- **lightyear features**: `std, client, server, netcode, udp, input_native, replication, prediction` (+ `crossbeam` as a dev-dependency). No `compression_lz4`, no `interpolation` (it changes the ids on the wire and writes into `SimPos`: the client smooths the other players when it draws them, ADR 0003 amendment of 2026-12-25), nothing that renders: `cargo xtask deps-check` forbids `wgpu`/`bevy_render`/`winit` under `game_net`. The workspace dependency uses `default-features = false`.
 - Channels (ADR 0003, amendment of 2026-12-07):
   - inputs: `InputPlugin::<MoveAction>` (lightyear's internal channel);
   - `WorldChannel`, server → client, reliable ordered, priority `WORLD_CHANNEL_PRIORITY` (0.5): `WorldToClient` (chunks, block, fluid and sky changes, answers to the client's intents; ADR 0014);
