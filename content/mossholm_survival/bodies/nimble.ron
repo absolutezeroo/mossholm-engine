@@ -1,0 +1,15 @@
+// A body to try the movement rules no shipped player has (ADR 0055): `/body nimble` in a world with
+// cheats. Change a value, leave the world and play it again to feel it.
+(
+    walk: (
+        speed: 5.0,
+        // Stops sooner than it starts.
+        stop_half_life_ms: 30,
+        // Sneaking, it does not walk off an edge.
+        edge_guard: sneaking,
+    ),
+    // A short press jumps low, a long one high; a sprinting jump goes further.
+    jump: (height: 1.6, min_height: 0.6, sprint_boost: 1.5),
+    // Falls faster than it rises.
+    fall: (falling: 1.4),
+)

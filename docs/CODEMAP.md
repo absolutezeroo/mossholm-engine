@@ -1800,7 +1800,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - used by: `game_server (bin)`, `game`
 - **`startup`** `crates/game_server/src/startup.rs`: Startup steps shared by the dedicated binary (`main.rs`) and the integrated server of the `game` binary (ADR 0018): content loading, the spawn area's generation, the app's plugins, and the started netcode server entity.
   - uses: `game_voxel::registry`, `game_content::blocks::packs`, `game_content::listing`, `game_content::missing`, `game_content::pack`, `game_content::skins`, `game_content::worldgen`, `game_content::worldgen::fragments`, `game_protocol::player`, `game_sim::physics::body`, `game_worldgen`, `game_net::connection`, `(crate root)`, `appearance`, `cheats`, `commands`, `config::settings`, `edit::collapse`, `edit::falls`, `edit::flow`, `edit::pushes`, `edit::responses`, `edit::scheduled::reverts`, `edit::spreads`, `edit::timed`, `edit::updates`, `failures`, `far::build`, `roles::capability`, `roles::role`, `world::acquire::saved_blocks`, `world::database`, `world::folder`, `world::generation`, `world::spawn`, `world::spawn_repair`
-  - used by: `game_server (bin)`, `game`, `game::integrated::thread`
+  - used by: `game_server (bin)`, `game`, `game::integrated::thread`, `game::solo`
 - **`streaming`** `crates/game_server/src/streaming.rs`: Chunk streaming (ADR 0014, INV-18): the server alone picks the chunks a client gets, from its validated chunk, in a cylinder with hysteresis, nearest first, through a bounded in-flight window freed by the client's cumulative `ChunkAck`.
 - **`streaming::client_state`** `crates/game_server/src/streaming/client_state.rs`: What one client has, is receiving and still needs, and the in-flight window.
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `streaming::interest`, `streaming::order`
@@ -1958,5 +1958,5 @@ The player's executable.
   - uses: `game_server::log_writer`
   - used by: `(crate root)`
 - **`solo`** `crates/game/src/solo.rs`: The Solo screen's adapter (step M0-6 of `reports/First game menu M0.md`, ADR 0028): the client's menu asks (`SoloRequest`), this answers with the server's world store (`game_server::world_store`) and the integrated server, and fills the client's `WorldList`.
-  - uses: `game_voxel::registry`, `game_content::missing`, `game_client::app_state`, `game_client::menu::solo`, `game_server`, `game_server::config::settings`, `game_server::world::folder::meta`, `integrated`
+  - uses: `game_voxel::registry`, `game_content::missing`, `game_client::app_state`, `game_client::menu::solo`, `game_server`, `game_server::config::settings`, `game_server::startup`, `game_server::world::folder::meta`, `integrated`
   - used by: `(crate root)`

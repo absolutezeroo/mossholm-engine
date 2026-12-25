@@ -256,7 +256,7 @@ fn content_with_an_extra_block(dir: &std::path::Path) -> std::path::PathBuf {
             std::fs::copy(from.join(file), to.join(file)).unwrap();
         }
         // Its definition folders (`block_tags/`: ADR 0040, `bodies/`: ADR 0055), those it has.
-        for folder in ["blocks", "block_tags", "bodies"] {
+        for folder in ["blocks", "block_tags", "bodies", "characters"] {
             let Ok(entries) = std::fs::read_dir(from.join(folder)) else {
                 continue;
             };
@@ -412,6 +412,100 @@ fn a_world_missing_content_plays_only_with_the_panels_token() {
         listed(app).is_some_and(|worlds| worlds[0].status == game_client::WorldStatus::Ready)
     });
     // The plain Play's refusal was told on the title: the game itself ends well.
+    client
+        .world()
+        .resource::<crate::integrated::ServerSlots>()
+        .finish()
+        .unwrap();
+}
+
+/// Bodies step 9 (ADR 0055): an author changes a body's file, leaves the world and plays it again:
+/// both sides move by the new values, the game not started again. A value that cannot be is told on
+/// the title, at its file, and nothing starts.
+#[test]
+fn a_body_edited_between_two_plays_is_the_one_played() {
+    let worlds = TempWorlds::new("bodies");
+    std::fs::create_dir_all(&worlds.0).unwrap();
+    let content_dir = content_with_an_extra_block(&worlds.0);
+    let players_file = content_dir.join("mossholm_survival/bodies/player.ron");
+    let worlds_dir = worlds.0.join("worlds");
+    let dirs = [&worlds_dir, &content_dir].map(|dir| dir.display().to_string());
+    let mut client = App::new();
+    client
+        .add_plugins((
+            MinimalPlugins,
+            ClientCorePlugin,
+            crate::integrated::plugin,
+            crate::solo::plugin,
+        ))
+        .init_resource::<Assets<Mesh>>()
+        .insert_resource(game_client::SoloAvailable)
+        .insert_resource(crate::solo::SoloWorld {
+            content: game_server::load_content(&content_dir, None).unwrap(),
+            config: Box::new(move || {
+                let [worlds, content] = &dirs;
+                let env = |name: &str| match name {
+                    "VOXEL_SPAWN_PREGEN_RADIUS" => Some("1".to_owned()),
+                    "VOXEL_WORLDS_DIR" => Some(worlds.clone()),
+                    "VOXEL_CONTENT_DIR" => Some(content.clone()),
+                    _ => None,
+                };
+                Ok(game_server::ServerConfig::from_env(&env)?.config)
+            }),
+            worlds_dir,
+        });
+    client.finish();
+    client.cleanup();
+    client.update();
+    client
+        .world_mut()
+        .trigger(game_client::SoloRequest::Create {
+            name: "Bodies".to_owned(),
+            seed: Some(7),
+            allow_cheats: false,
+        });
+    let idle = |app: &mut App| {
+        let list = app.world().resource::<game_client::WorldList>();
+        list.loaded && !list.busy
+    };
+    update_until(&mut client, idle);
+    let id = client.world().resource::<game_client::WorldList>().worlds[0]
+        .id
+        .clone();
+    let play = |client: &mut App| {
+        client
+            .world_mut()
+            .trigger(game_client::SoloRequest::Play(id.clone()));
+    };
+    for (text, reach) in [("()", None), ("(reach: 3.0)", Some(3))] {
+        std::fs::write(&players_file, text).unwrap();
+        play(&mut client);
+        update_until(&mut client, |app| {
+            let notice = app.world().get_resource::<game_client::MenuNotice>();
+            assert!(notice.is_none(), "{:?}", notice.map(|notice| &notice.0));
+            app.world()
+                .get_resource::<State<game_client::ClientPhase>>()
+                .is_some_and(|phase| *phase.get() == game_client::ClientPhase::InGame)
+        });
+        let players = client.world().resource::<game_sim::Bodies>().of(None);
+        let wanted = reach.map_or(game_sim::BodyMotion::DEFAULT.reach, |blocks| {
+            blocks * game_voxel::SUB_BLOCK_UNITS
+        });
+        assert_eq!(players.reach, wanted, "{text}");
+        client.world_mut().trigger(game_client::LeaveSession);
+        update_until(&mut client, |app| {
+            *app.world().resource::<State<game_client::AppState>>().get()
+                == game_client::AppState::Title
+        });
+        assert!(take_server(&mut client).is_none(), "{text}");
+    }
+    std::fs::write(&players_file, "(height: 1, eyes: 2)").unwrap();
+    play(&mut client);
+    update_until(&mut client, |app| {
+        app.world().contains_resource::<game_client::MenuNotice>()
+    });
+    let notice = &client.world().resource::<game_client::MenuNotice>().0;
+    assert!(notice.contains("player.ron"), "{notice}");
     client
         .world()
         .resource::<crate::integrated::ServerSlots>()

@@ -262,17 +262,101 @@ pub struct BodyRangeError {
     pub units: i32,
 }
 
-/// `value` in units of which there are `units` in the author's one, to the thousandth.
+/// `value` in units of which there are `units` in the author's one: to the thousandth, or as many
+/// digits as it takes to be that value again when read.
 fn shown(value: i64, units: i32) -> String {
-    #[expect(clippy::cast_precision_loss, reason = "a message, to the thousandth")]
-    let text = format!("{:.3}", value as f64 / f64::from(units));
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a value of a body, far below 2^52"
+    )]
+    let (exact, units) = (value as f64 / f64::from(units), f64::from(units));
+    let written = |digits: usize| format!("{exact:.digits$}");
+    let reads_back = |text: &String| {
+        text.parse::<f64>().is_ok_and(|read| {
+            #[expect(
+                clippy::cast_possible_truncation,
+                reason = "the value above, or near it"
+            )]
+            let read = (read * units).round() as i64;
+            read == value
+        })
+    };
+    let text = (3..6)
+        .map(written)
+        .find(reads_back)
+        .unwrap_or_else(|| written(6));
     text.trim_end_matches('0').trim_end_matches('.').to_owned()
+}
+
+/// A number a body may say, its bounds included, in the units of [`Body`].
+struct BodyValue {
+    field: &'static str,
+    value: Option<i64>,
+    min: i64,
+    max: i64,
+    /// How many of these units its author's own one is.
+    units: i32,
 }
 
 impl Body {
     /// Every value outside its range, in the fields' order. The ranges are those of
     /// `docs/specs/bodies.md`; widening one later breaks no pack, narrowing one does.
     pub fn out_of_range(&self) -> Vec<BodyRangeError> {
+        self.values()
+            .filter_map(|one| {
+                let value = one.value?;
+                (!(one.min..=one.max).contains(&value)).then_some(BodyRangeError {
+                    field: one.field,
+                    value,
+                    min: one.min,
+                    max: one.max,
+                    units: one.units,
+                })
+            })
+            .collect()
+    }
+
+    /// What it says that is not left to the engine, as its author writes it, in the fields' order.
+    pub(crate) fn said(&self) -> Vec<(String, String)> {
+        let numbers = self.values().filter_map(|one| {
+            let value = one.value?;
+            Some((one.field.to_owned(), shown(value, one.units)))
+        });
+        let guard = self.walk.edge_guard.map(|guard| {
+            let guard = match guard {
+                EdgeGuard::Never => "never",
+                EdgeGuard::Sneaking => "sneaking",
+                EdgeGuard::Always => "always",
+            };
+            ("walk.edge_guard".to_owned(), guard.to_owned())
+        });
+        let BodyCan {
+            walk,
+            sprint,
+            sneak,
+            jump,
+            climb,
+            swim,
+            fly,
+            noclip,
+        } = self.can;
+        let can = [
+            ("can.walk", walk),
+            ("can.sprint", sprint),
+            ("can.sneak", sneak),
+            ("can.jump", jump),
+            ("can.climb", climb),
+            ("can.swim", swim),
+            ("can.fly", fly),
+            ("can.noclip", noclip),
+        ]
+        .into_iter()
+        .filter_map(|(field, can)| Some((field.to_owned(), can?.to_string())));
+        numbers.chain(guard).chain(can).collect()
+    }
+
+    /// Every number it may say, said or not. `walk.edge_guard` and `can` are none.
+    fn values(&self) -> impl Iterator<Item = BodyValue> + use<> {
         let block = i64::from(SUB_BLOCK_UNITS);
         let tenth = block / 10;
         // Each value with how many of its units its author's one is.
@@ -294,7 +378,7 @@ impl Body {
             climb,
             fly,
             feels,
-            // Nothing to be out of.
+            // No number.
             can: _,
         } = *self;
         let standing = BodyPosture {
@@ -329,7 +413,7 @@ impl Body {
                 postures.flying,
             ),
         ];
-        let boxes = boxes.into_iter().flat_map(|(names, posture)| {
+        let boxes = boxes.into_iter().flat_map(move |(names, posture)| {
             let [width_name, height_name, eyes_name] = names;
             let one = posture.unwrap_or_default();
             [
@@ -395,17 +479,13 @@ impl Body {
         ];
         boxes
             .chain(others)
-            .filter_map(|(field, (value, units), min, max)| {
-                let value = value?;
-                (!(min..=max).contains(&value)).then_some(BodyRangeError {
-                    field,
-                    value,
-                    min,
-                    max,
-                    units,
-                })
+            .map(|(field, (value, units), min, max)| BodyValue {
+                field,
+                value,
+                min,
+                max,
+                units,
             })
-            .collect()
     }
 }
 
@@ -439,6 +519,38 @@ mod tests {
         assert_eq!(
             faults.first().unwrap().to_string(),
             "`walk.speed` is 0.399, outside 0.4 to 12"
+        );
+    }
+
+    /// What an author reads back is what the file gives when it is read, to the last unit.
+    #[test]
+    fn what_a_body_says_is_told_in_its_authors_units() {
+        assert_eq!(Body::default().said(), []);
+        let body = Body {
+            half_width: Some(1229),
+            height: Some(7373),
+            reach: Some(4097),
+            walk: BodyWalk {
+                edge_guard: Some(EdgeGuard::Sneaking),
+                ..BodyWalk::default()
+            },
+            can: BodyCan {
+                fly: Some(false),
+                ..BodyCan::default()
+            },
+            ..Body::default()
+        };
+        let said = body.said();
+        let said: Vec<(&str, &str)> = said.iter().map(|(a, b)| (&**a, &**b)).collect();
+        assert_eq!(
+            said,
+            [
+                ("width", "0.6"),
+                ("height", "1.8"),
+                ("reach", "1.0002"),
+                ("walk.edge_guard", "sneaking"),
+                ("can.fly", "false"),
+            ]
         );
     }
 

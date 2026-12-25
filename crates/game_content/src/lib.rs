@@ -98,8 +98,8 @@ pub use pack::{
     parse_manifest,
 };
 pub use report::{
-    Change, ContentReport, MAX_IDS, MESH_FACE_BYTES, PropertyReport, REPORT_FORMAT, ReportError,
-    TagReport, TypeReport, ValueAliasReport, compare_reports, render_changes,
+    BodyReport, Change, ContentReport, MAX_IDS, MESH_FACE_BYTES, PropertyReport, REPORT_FORMAT,
+    ReportError, TagReport, TypeReport, ValueAliasReport, compare_reports, render_changes,
 };
 pub use screens::{
     ButtonTextures, Click, Direction, Element, ElementKind, Fill, Flow, Layout, Length,
