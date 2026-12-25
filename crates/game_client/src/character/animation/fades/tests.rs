@@ -95,7 +95,7 @@ fn changes_at_every_frame_stay_bounded() {
     let clips = shipped_clips();
     let mut fades = Fades::new(Anim::Idle);
     for frame in 0..1000 {
-        fades.start(Anim::ALL[frame % 10], FADE);
+        fades.start(Anim::ALL[frame % 12], FADE);
         fades.advance(1.0 / 60.0, 0.0, &clips);
         assert!(fades.under.len() <= 13, "{}", fades.under.len());
     }

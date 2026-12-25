@@ -1,7 +1,8 @@
 //! Poses every character from its simulated motion (`SimVel`, `MoveState`, both replicated, so
 //! remote players animate like the local one) in layers of our own (ADR 0074): the bones at rest,
 //! the clip of what the body does, faded in over the last one ([`fades`]), the arm that mines
-//! ([`swing`]), then the chest and the head turned to the look ([`stance`]). Bevy loads the clips
+//! ([`swing`]), then the chest and the head turned to the look ([`stance`]) and by the body's
+//! weight ([`weight`]). Bevy loads the clips
 //! ([`clips`]) and evaluates none of them. Only this client's player mines and looks: nobody tells
 //! of the others.
 //! Another player is drawn a little in the past: its clips, heading, body and fluid are those
@@ -22,6 +23,7 @@ mod stance;
 mod swing;
 #[cfg(test)]
 mod timing_tests;
+mod weight;
 
 #[cfg(test)]
 pub(super) use clips::tests::shipped_clips;
@@ -33,8 +35,8 @@ use bevy::gltf::{Gltf, GltfNode};
 use bevy::prelude::*;
 use game_protocol::MoveInput;
 use game_sim::{
-    Blocks, Bodies, BodyMotion, BodyState, FluidContact, MoveState, Posture, SimPos, SimVel,
-    TICK_HZ, Tick, VoxelWorld, fluid_contact,
+    Blocks, Bodies, BodyMotion, BodyState, FluidContact, Modes, MoveState, Posture, SimPos, SimVel,
+    TICK_HZ, Tick, VoxelWorld, climbs_at, fluid_contact,
 };
 
 use super::assets::CharacterKit;
@@ -47,12 +49,15 @@ use clips::{Clip, Pose, Skeleton};
 use fades::Fades;
 use stance::{Bearing, Look, Stance};
 use swing::{Mined, Swing, SwingClip};
+use weight::Weight;
 
 /// How far a cycle of each gait goes, in blocks: what its feet were drawn for
 /// (`tools/character_models/gait.py`, which prints them).
 const WALK_STRIDE: f32 = 2.0;
 const RUN_STRIDE: f32 = 3.0;
 const SNEAK_STRIDE: f32 = 0.7;
+/// The same of a climb, upward.
+const CLIMB_STRIDE: f32 = 1.2;
 /// The clip of an arm that mines.
 const SWING: &str = "break";
 /// When it touches, in seconds from its start.
@@ -133,10 +138,12 @@ pub enum Anim {
     Tread,
     Sneak,
     SneakIdle,
+    Fly,
+    Climb,
 }
 
 impl Anim {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 12] = [
         Self::Idle,
         Self::Walk,
         Self::Run,
@@ -147,6 +154,8 @@ impl Anim {
         Self::Tread,
         Self::Sneak,
         Self::SneakIdle,
+        Self::Fly,
+        Self::Climb,
     ];
 
     /// Name of the clip in the skeleton glb.
@@ -162,15 +171,18 @@ impl Anim {
             Self::Tread => "tread",
             Self::Sneak => "sneak",
             Self::SneakIdle => "sneak_idle",
+            Self::Fly => "fly",
+            Self::Climb => "climb",
         }
     }
 
-    /// Blocks a cycle goes, for the clips whose feet walk on the ground.
+    /// Blocks a cycle goes, for the clips whose feet walk on the ground, or up a wall.
     fn stride(self) -> Option<f32> {
         match self {
             Self::Walk => Some(WALK_STRIDE),
             Self::Run => Some(RUN_STRIDE),
             Self::Sneak => Some(SNEAK_STRIDE),
+            Self::Climb => Some(CLIMB_STRIDE),
             _ => None,
         }
     }
@@ -195,10 +207,15 @@ impl Anim {
         // `playback_min > playback_max`.
         let fit = |ratio: f32| ratio.max(settings.playback_min).min(settings.playback_max);
         match self {
-            Self::Swim => motion
-                .fluid
-                .filter(|fluid| fluid.swim_speed > 0.0)
-                .map_or(1.0, |fluid| fit(motion.speed / fluid.swim_speed)),
+            Self::Swim => {
+                let fluid = motion.fluid.filter(|fluid| fluid.swim_speed > 0.0);
+                match fluid {
+                    Some(fluid) => fit(motion.speed / fluid.swim_speed),
+                    // Lying out of a fluid, under what is too low to stand: it crawls, or lies
+                    // still.
+                    None => (motion.speed / motion.gait.walk).min(settings.playback_max),
+                }
+            }
             _ => 1.0,
         }
     }
@@ -208,7 +225,7 @@ impl Anim {
 #[derive(Clone, Debug)]
 pub struct Clips {
     skeleton: Skeleton,
-    body: [Clip; 10],
+    body: [Clip; 12],
     /// `None` in a model without it: its characters mine with their arms at their sides.
     swing: Option<SwingClip>,
 }
@@ -238,6 +255,8 @@ impl Clips {
             Some(h),
             Some(i),
             Some(j),
+            Some(k),
+            Some(l),
         ] = clips
         else {
             let missing = Anim::ALL.iter().zip(&clips);
@@ -253,7 +272,7 @@ impl Clips {
                 contact: SWING_CONTACT,
             });
         Ok(Self {
-            body: [a, b, c, d, e, f, g, h, i, j],
+            body: [a, b, c, d, e, f, g, h, i, j, k, l],
             swing,
             skeleton,
         })
@@ -276,6 +295,8 @@ impl Clips {
             tread,
             sneak,
             sneak_idle,
+            fly,
+            climb,
         ] = &self.body;
         match anim {
             Anim::Idle => idle,
@@ -288,6 +309,8 @@ impl Clips {
             Anim::Tread => tread,
             Anim::Sneak => sneak,
             Anim::SneakIdle => sneak_idle,
+            Anim::Fly => fly,
+            Anim::Climb => climb,
         }
     }
 }
@@ -302,6 +325,11 @@ pub struct Motion {
     pub on_ground: bool,
     /// Holds the key that sneaks.
     pub sneaking: bool,
+    pub flying: bool,
+    /// Held in its swimming posture.
+    pub lying: bool,
+    /// Its feet are in a cell it climbs.
+    pub climbing: bool,
     /// Its body's own speeds.
     pub gait: Gait,
     /// The fluid its body is in; `None` when dry, or flying (a flier is held by no fluid).
@@ -338,6 +366,9 @@ impl Motion {
             vertical: v.y as f32 * per_second,
             on_ground: state.on_ground,
             sneaking: state.prev_buttons & MoveInput::SNEAK != 0,
+            flying: state.flying(),
+            lying: false,
+            climbing: false,
             gait,
             fluid,
         }
@@ -346,7 +377,7 @@ impl Motion {
 
 /// The clip to play next, given the current one (and whether that one-shot clip has ended).
 /// A jump plays `jump_start` once, then `jump_loop` until the ground, then `land` if the
-/// character stops there. Off the ground in a deep fluid it swims or treads, and goes on until it
+/// character stops there. A flier hovers, and a body off the ground in what it climbs climbs. Off the ground in a deep fluid it swims or treads, and goes on until it
 /// stands or leaves the fluid: at the surface a swimmer bobs in and out of the depth.
 pub fn next_anim(
     current: Anim,
@@ -354,6 +385,15 @@ pub fn next_anim(
     motion: Motion,
     settings: &AnimationSettings,
 ) -> Anim {
+    if motion.lying && (motion.on_ground || motion.fluid.is_none()) {
+        return Anim::Swim;
+    }
+    if motion.flying && !motion.on_ground {
+        return Anim::Fly;
+    }
+    if motion.climbing && !motion.on_ground {
+        return Anim::Climb;
+    }
     let still = motion.speed < settings.idle_max_speed;
     let locomotion = if motion.sneaking {
         if still { Anim::SneakIdle } else { Anim::Sneak }
@@ -410,6 +450,7 @@ pub struct Animator {
     fades: Fades,
     swing: Swing,
     stance: Stance,
+    weight: Weight,
     pose: Pose,
 }
 
@@ -421,8 +462,13 @@ impl Animator {
             fades: Fades::new(Anim::Idle),
             swing: Swing::default(),
             stance: Stance::default(),
+            weight: Weight::default(),
             pose: Pose::default(),
         }
+    }
+
+    fn upright(&self) -> bool {
+        self.fades.current() != Anim::Swim
     }
 
     /// The clip of the whole body.
@@ -447,9 +493,12 @@ impl Animator {
             self.fades.start(next, next.fade(settings));
         }
         self.fades.set_speed(next.playback_speed(motion, settings));
-        let ahead = if self.stance.backward() { -1.0 } else { 1.0 };
-        self.fades
-            .advance(seconds, motion.speed * seconds * ahead, clips);
+        let speed = match next {
+            Anim::Climb => motion.vertical,
+            _ if self.stance.backward() => -motion.speed,
+            _ => motion.speed,
+        };
+        self.fades.advance(seconds, speed * seconds, clips);
         if let Some(swing) = &clips.swing {
             let fades = (
                 Duration::from_millis(settings.jump_fade_ms).as_secs_f32(),
@@ -468,6 +517,10 @@ impl Animator {
         }
         let acting = self.swing.weight();
         self.stance.lay(&clips.skeleton, acting, &mut self.pose);
+        if self.upright() {
+            let facing = self.stance.facing();
+            self.weight.lay(&clips.skeleton, facing, &mut self.pose);
+        }
     }
 
     fn write(&self, bones: &mut Query<'_, '_, &mut Transform, BonesOnly>) {
@@ -584,17 +637,34 @@ pub(crate) fn animate(
             })
             .flatten()
             .map(|contact| InFluid::new(&contact, body, lying));
-        let motion = Motion::from_sim(vel, state, Gait::of(body), fluid);
+        let climbing = !state.on_ground
+            && !state.flying()
+            && body.can.has(Modes::CLIMB)
+            && world
+                .as_deref()
+                .zip(blocks.as_deref())
+                .and_then(|(world, blocks)| climbs_at(world, &blocks.0, pos.0).flatten())
+                .is_some();
+        let motion = Motion {
+            lying,
+            climbing,
+            ..Motion::from_sim(vel, state, Gait::of(body), fluid)
+        };
         let bearing = Bearing {
             heading: (motion.speed > settings.face_min_speed)
                 .then(|| facing_yaw(vel.0.x as f32, vel.0.z as f32)),
             look: own_look.filter(|_| local),
-            upright: animator.fades.current() != Anim::Swim,
+            upright: animator.upright(),
         };
         animator
             .stance
             .follow(time.delta_secs(), bearing, settings.turn_rate);
         transform.rotation = animator.stance.facing();
+        let velocity =
+            Vec3::new(vel.0.x as f32, vel.0.y as f32, vel.0.z as f32) * BLOCKS_PER_SECOND_PER_UNIT;
+        animator
+            .weight
+            .advance(time.delta_secs(), velocity, state.on_ground);
 
         let mining = if local { mining } else { (None, false) };
         animator.advance(time.delta_secs(), motion, mining, clips, &settings);
@@ -619,6 +689,9 @@ mod tests {
             vertical: 0.0,
             on_ground: true,
             sneaking: false,
+            flying: false,
+            lying: false,
+            climbing: false,
             gait: GAIT,
             fluid: None,
         }
@@ -630,6 +703,9 @@ mod tests {
             vertical,
             on_ground: false,
             sneaking: false,
+            flying: false,
+            lying: false,
+            climbing: false,
             gait: GAIT,
             fluid: None,
         }
@@ -708,6 +784,48 @@ mod tests {
         assert_eq!(next(Anim::Idle, false, air(0.0, -4.0)), Anim::Fall);
         // Already falling: stays so whatever the speed.
         assert_eq!(next(Anim::Fall, false, air(0.0, -0.5)), Anim::Fall);
+    }
+
+    #[test]
+    fn a_body_in_what_it_climbs_climbs_off_the_ground_only() {
+        let climbing = |motion| Motion {
+            climbing: true,
+            ..motion
+        };
+        for current in Anim::ALL {
+            for vertical in [2.35, 0.0, -3.0] {
+                let motion = climbing(air(0.0, vertical));
+                assert_eq!(next(current, true, motion), Anim::Climb);
+            }
+        }
+        let foot = climbing(ground(WALK_SPEED));
+        assert_eq!(next(Anim::Climb, false, foot), Anim::Walk);
+        assert_eq!(next(Anim::Climb, false, air(0.0, -4.0)), Anim::Fall);
+    }
+
+    #[test]
+    fn a_flier_hovers_and_a_lying_body_lies() {
+        let settings = AnimationSettings::default();
+        let flying = |motion| Motion {
+            flying: true,
+            sneaking: true,
+            ..motion
+        };
+        let lying = |motion| Motion {
+            lying: true,
+            ..motion
+        };
+        for current in Anim::ALL {
+            for (across, up) in [(0.0, 0.0), (10.0, 5.0), (3.0, -8.0)] {
+                assert_eq!(next(current, true, flying(air(across, up))), Anim::Fly);
+            }
+            assert_eq!(next(current, true, lying(ground(1.0))), Anim::Swim);
+        }
+        assert_eq!(next(Anim::Fly, false, ground(0.0)), Anim::Idle);
+        assert_eq!(next(Anim::Fly, false, air(0.0, -4.0)), Anim::Fall);
+        // Still under a low ceiling: it does not crawl on the spot.
+        let still = Anim::Swim.playback_speed(lying(ground(0.0)), &settings);
+        assert!(still.abs() < 1e-6);
     }
 
     /// `motion` in a fluid of swimming speed 2, `deep` or not.

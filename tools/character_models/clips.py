@@ -127,6 +127,28 @@ def tread(p):
             "shin_r": {"rotation": (-48 - 26 * c, 0, 0)}, "shin_l": {"rotation": (-48 + 26 * c, 0, 0)}}
 
 
+def fly(p):
+    """Hovering upright: the legs trail, one a little behind the other, the arms hold the balance."""
+    s = math.sin(p)
+    return {"root": {"position": (0, 0.6 * s, 0)}, "body": {"rotation": (-7, 0, 0)}, "head": {"rotation": (6, 0, 0)},
+            "arm_r": {"rotation": (-10, 0, 20 + 4 * s)}, "arm_l": {"rotation": (-10, 0, -20 - 4 * s)},
+            "forearm_r": {"rotation": (18, 0, 0)}, "forearm_l": {"rotation": (18, 0, 0)},
+            "leg_r": {"rotation": (4 + 3 * s, 0, 2)}, "leg_l": {"rotation": (-12 - 3 * s, 0, -2)},
+            "shin_r": {"rotation": (-26 - 4 * s, 0, 0)}, "shin_l": {"rotation": (-16 + 4 * s, 0, 0)}}
+
+
+def climb(p):
+    """Up a wall in front: a hand reaches over the head as the foot of the other side steps up. The
+    game moves it on by the height climbed, back when going down (`CLIMB_STRIDE`)."""
+    s = math.sin(p)
+    return {"root": {"position": (0, 0.3 * math.sin(2 * p), 0)}, "body": {"rotation": (-3, -5 * s, 0)},
+            "head": {"rotation": (10, 5 * s, 0)},
+            "arm_r": {"rotation": (128 + 30 * s, 0, 4)}, "arm_l": {"rotation": (128 - 30 * s, 0, -4)},
+            "forearm_r": {"rotation": (34 - 22 * s, 0, 0)}, "forearm_l": {"rotation": (34 + 22 * s, 0, 0)},
+            "leg_r": {"rotation": (34 - 26 * s, 0, 2)}, "leg_l": {"rotation": (34 + 26 * s, 0, -2)},
+            "shin_r": {"rotation": (-46 + 34 * s, 0, 0)}, "shin_l": {"rotation": (-46 - 34 * s, 0, 0)}}
+
+
 SMOOTH_CLIPS = {"idle", "sneak_idle", "jump_start", "jump_loop", "land", "break"}  # few keys: catmullrom curves
 # The gaits go one stride forward a cycle (`gait.py`): the game moves them on by the distance
 # travelled, with the strides of `character/animation.rs` (`WALK_STRIDE`...).
@@ -137,7 +159,8 @@ ANIMS = [("idle", 2.5, "loop", IDLE), ("walk", WALK_LENGTH, "loop", WALK), ("run
          ("sneak", SNEAK_LENGTH, "loop", SNEAK), ("sneak_idle", 2.5, "loop", keyed(gait.crouched())),
          ("jump_start", 0.2, "once", JUMP_START),
          ("jump_loop", 0.6, "loop", JUMP_LOOP), ("land", 0.35, "once", LAND), ("break", 0.45, "loop", BREAK),
-         ("swim", 1.2, "loop", sampled(1.2, swim)), ("tread", 1.6, "loop", sampled(1.6, tread))]
+         ("swim", 1.2, "loop", sampled(1.2, swim)), ("tread", 1.6, "loop", sampled(1.6, tread)),
+         ("fly", 2.4, "loop", sampled(2.4, fly, 0.1)), ("climb", 0.6, "loop", sampled(0.6, climb))]
 MASKED_CLIPS = {"break"}  # an action, layered over another clip on the bones it keys only
 
 
