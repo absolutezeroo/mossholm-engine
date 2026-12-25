@@ -1,5 +1,5 @@
 ---
-status: Proposed
+status: Accepted
 date: 2026-12-25
 decision-makers: the owner
 consulted: Claude (research of 2026-12-25, `reports/Professional in game profiler.md`)
