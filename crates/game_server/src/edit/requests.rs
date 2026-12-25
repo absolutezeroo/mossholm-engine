@@ -28,6 +28,7 @@ impl FrameEdits {
             host,
             editor,
             asked_at,
+            stocked,
             limiter,
         } = from;
         // What the server reads when it decides, only when asked for.
@@ -50,6 +51,8 @@ impl FrameEdits {
                 });
                 let result = if self.not_saving {
                     Err(EditRejection::NotSaving)
+                } else if !stocked && matches!(edit, Edit::Place { .. }) {
+                    Err(EditRejection::NotHeld(cell))
                 } else if let Some(chunk) = uncached {
                     // Checked before anything is applied: an edit is accepted only when its
                     // change can be broadcast. Never expected (world and cache

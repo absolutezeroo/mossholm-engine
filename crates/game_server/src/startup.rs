@@ -23,6 +23,7 @@ use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
 use crate::cheats::CheatMark;
 use crate::commands::ServerRights;
 use crate::edit::ContentRules;
+use crate::edit::PaidBuilding;
 use crate::emotes::EmoteRules;
 use crate::roles::{DefaultRoleFlight, FLY, Roles, builtin_roles};
 use crate::world::{
@@ -129,7 +130,8 @@ pub fn insert_default_role_flight(app: &mut App, flight: DefaultRoleFlight) {
 /// after [`add_server_plugins`], in both binaries, before the app runs:
 /// without it the server grants no cheat command (fail closed). In a world without cheats
 /// nobody flies (flying is a cheat, `mossholm.fly`), the owner included and whatever
-/// `allow_flight` says (one `warn` when the default role holds `mossholm.fly`).
+/// `allow_flight` says (one `warn` when the default role holds `mossholm.fly`), and placed blocks
+/// come out of the player's inventory ([`PaidBuilding`]).
 ///
 /// Also whether a cheat was ever used here ([`CheatMark`]): a world already
 /// marked is not marked again.
@@ -144,6 +146,7 @@ pub fn insert_world_rules(app: &mut App, rules: WorldRules) {
     if rules.allow_cheats {
         return;
     }
+    world.init_resource::<PaidBuilding>();
     let default_flies = world.get_resource::<ServerRights>().is_some_and(|rights| {
         let fly = rights.capabilities.id(FLY);
         rights

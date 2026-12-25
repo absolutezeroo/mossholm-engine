@@ -192,6 +192,7 @@ impl Quotas {
             },
             &mut self.messages,
             Requester {
+                stocked: true,
                 asked_at: self.now,
                 link: Entity::from_raw_u32(link).unwrap(),
                 host: false,

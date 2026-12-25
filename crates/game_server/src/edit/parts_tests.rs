@@ -168,6 +168,7 @@ impl Server {
                 },
                 &mut self.messages,
                 Requester {
+                    stocked: true,
                     asked_at: Tick(100),
                     link: Entity::PLACEHOLDER,
                     host: false,

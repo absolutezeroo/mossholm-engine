@@ -9,10 +9,11 @@ use bevy::prelude::*;
 use game_content::ItemRegistry;
 use game_persistence::{ItemOp, PlayerSession, StoredStack};
 use game_protocol::{ItemId, PlayerId};
-use game_sim::Items;
+use game_sim::{Blocks, Items};
 use proptest::prelude::*;
 
-use super::{Inventory, InventoryLimits, ItemIds, ItemSystem, Refused};
+use super::{Inventory, InventoryLimits, ItemIds, ItemSystem, Refused, SelectedSlot};
+use crate::edit::{BlockStock, FrameEdits};
 use crate::session::SessionPlayer;
 use crate::world::ChunkSaves;
 
@@ -93,6 +94,63 @@ fn a_give_tops_the_stacks_up_then_fills_free_slots() {
             (1, BLOCK.to_owned(), 99),
             (2, PICK.to_owned(), 1)
         ]
+    );
+}
+
+/// Counts the stock of `player`, then takes the item of one `block` it placed.
+fn place(app: &mut App, player: Entity, name: &str, selected: u16) {
+    let blocks = app.world().resource::<Blocks>();
+    let block = blocks.default_state(blocks.type_of(name).unwrap()).unwrap();
+    app.world_mut()
+        .resource_mut::<FrameEdits>()
+        .placed_block(player, block);
+    app.world_mut()
+        .entity_mut(player)
+        .insert(SelectedSlot(selected));
+    app.world_mut()
+        .run_system_once(super::system::take_placed)
+        .unwrap();
+}
+
+fn stock(app: &mut App, player: Entity) -> Vec<u32> {
+    app.world_mut()
+        .run_system_once(super::system::count_stocks)
+        .unwrap();
+    let stock = app.world().get::<BlockStock>(player).unwrap();
+    stock.0.values().copied().collect()
+}
+
+#[test]
+fn a_placement_takes_from_the_selected_stack_else_the_first() {
+    let (mut app, player) = app(9);
+    app.insert_resource(Blocks(game_content::test_support::shipped_registry()))
+        .init_resource::<FrameEdits>();
+    // Two stacks of the block, a tool between nothing: 99 then 2.
+    give(&mut app, player, BLOCK, 101).unwrap();
+    give(&mut app, player, PICK, 1).unwrap();
+    assert_eq!(stock(&mut app, player), [101]);
+    place(&mut app, player, BLOCK, 1);
+    place(&mut app, player, BLOCK, 2);
+    assert_eq!(
+        held(&app, player),
+        [
+            (0, BLOCK.to_owned(), 98),
+            (1, BLOCK.to_owned(), 1),
+            (2, PICK.to_owned(), 1)
+        ]
+    );
+    assert_eq!(stock(&mut app, player), [99]);
+    let taken = recorded(&app)
+        .iter()
+        .filter(|op| matches!(op, ItemOp::Destroy { count, .. } if count.get() == 1))
+        .count();
+    assert_eq!(taken, 2);
+    // The last of a stack empties its slot; a block no stack places takes nothing.
+    place(&mut app, player, BLOCK, 1);
+    place(&mut app, player, OTHER, 0);
+    assert_eq!(
+        held(&app, player),
+        [(0, BLOCK.to_owned(), 98), (2, PICK.to_owned(), 1)]
     );
 }
 

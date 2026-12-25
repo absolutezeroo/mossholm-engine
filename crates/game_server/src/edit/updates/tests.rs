@@ -198,6 +198,7 @@ impl Scene {
                 &mut ctx,
                 &mut self.messages,
                 Requester {
+                    stocked: true,
                     asked_at: Tick(100),
                     link: Entity::PLACEHOLDER,
                     host: false,
@@ -345,6 +346,7 @@ fn an_edit_in_a_chunk_without_its_cached_message_is_refused_before_anything_chan
         &mut ctx,
         &mut scene.messages,
         Requester {
+            stocked: true,
             asked_at: Tick(100),
             link: Entity::PLACEHOLDER,
             host: false,
