@@ -37,7 +37,8 @@ pub struct SoloWorld {
     /// The server's configuration, read again at each start: `ServerConfig` holds the netcode
     /// key and is not `Clone` (the integrated server never uses that key).
     pub config: Box<dyn Fn() -> anyhow::Result<ServerConfig> + Send + Sync>,
-    /// The content, read once.
+    /// The content, read once but for the bodies: each Play reads them again, so an author tries a
+    /// value without starting the game again.
     pub content: Content,
     /// The worlds folder the store lists (the configuration's `worlds_dir`).
     pub worlds_dir: PathBuf,
@@ -180,12 +181,17 @@ fn play(world: &mut World, id: String, consent: Option<Consent>) {
     let Some(solo) = world.get_resource::<SoloWorld>() else {
         return;
     };
-    let config = (solo.config)().map(|mut config| {
+    let (registry, mut pack) = solo.content.clone();
+    let config = (solo.config)().and_then(|mut config| {
         config.choose_world(id);
-        config
+        // The bodies alone (ADR 0055): nothing the client read at start depends on them, while it
+        // drew the blocks' looks for the blocks it had then.
+        let (_, fresh) =
+            game_server::load_content(&config.content_dir.value, Some(pack.pack.as_str()))?;
+        pack.bodies = fresh.bodies;
+        Ok(config)
     });
-    let content = solo.content.clone();
-    integrated::play(world, config, content, consent);
+    integrated::play(world, config, (registry, pack), consent);
 }
 
 fn spawn_task(

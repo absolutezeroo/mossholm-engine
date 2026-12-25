@@ -1,0 +1,8 @@
+// A body that goes through a gap one block high: `/body small` in a world with cheats.
+(
+    width: 0.4,
+    height: 0.9,
+    eyes: 0.75,
+    reach: 3.0,
+    walk: (speed: 3.0),
+)

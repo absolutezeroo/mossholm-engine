@@ -60,7 +60,8 @@ time, bounded by a deadline; they use a temporary `VOXEL_WORLDS_DIR`.
 
 ## Worlds, content and settings
 
-- Content is read once in `main` and handed to both apps; a world made with another game is
+- Content is read once in `main` and handed to both apps, but for the bodies, which each Solo Play
+  reads again (ADR 0055); a world made with another game is
   refused at open, its content never scanned.
 - A chosen world opens with `WorldSettings::existing_only`: a world deleted since the list was
   shown is refused, never made again. A world missing content, or whose spawn chunks cannot be

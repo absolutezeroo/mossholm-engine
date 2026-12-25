@@ -356,7 +356,9 @@ pub const GAME_ITEM_FILES: &[(&str, &str)] = embed!("mossholm_survival", "items"
 
 /// `content/mossholm_survival/bodies/` (ADR 0055), sorted; kept equal to the folder.
 pub const GAME_BODY_FILES: &[(&str, &str)] = embed!("mossholm_survival", "bodies":
+    "nimble.ron",
     "player.ron",
+    "small.ron",
 );
 
 /// `content/mossholm_survival/families/` (block families, audit D05), sorted; kept equal to
