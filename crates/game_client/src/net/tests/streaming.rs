@@ -13,7 +13,7 @@ use game_voxel::{ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
 use super::app_state;
 use super::edits::{Game, flat_world};
 use crate::AppState;
-use crate::net::view_distance::{GrantedViewDistance, most_chunks_held};
+use crate::net::view_distance::{GrantedViewDistance, ViewLimit, columns_held, most_chunks_held};
 use crate::net::world_sync::WorldInbox;
 use crate::settings::ViewDistance;
 use crate::terrain::chunks::ChunkEntities;
@@ -211,6 +211,47 @@ fn each_client_streams_its_own_view_distance() {
     }
     assert_eq!(held_by(&game, 0), near, "the other client is untouched");
     assert_eq!(held_by(&game, 1), kept);
+}
+
+/// Audit CLIENT-01: a view lowered for the graphics card's memory is asked of the server, which
+/// unloads what is past it; the player's next choice is asked as it is.
+#[test]
+fn a_view_lowered_for_the_memory_is_what_the_server_streams() {
+    let setting = ViewDistance::from_clamped(6);
+    let mut game = Game::start_with_views(
+        |stone| flat_world(stone, -1..=1, -1..=1),
+        StreamingLimits {
+            interest: interest(),
+            window: 32,
+            max_view_radius: Some(6),
+            view_cooldown_ticks: 1,
+            ..StreamingLimits::default()
+        },
+        [setting, ViewDistance::from_clamped(2)],
+    );
+    let columns = |game: &Game| {
+        let held = held(game);
+        let columns: BTreeSet<_> = held.iter().map(|pos| (pos.x, pos.z)).collect();
+        columns.len()
+    };
+    let granted = |game: &Game| {
+        let world = game.clients[0].0.world();
+        world.resource::<GrantedViewDistance>().0
+    };
+    game.step_until(|game| granted(game) == Some(6) && columns(game) > columns_held(3));
+    let world = game.clients[0].0.world_mut();
+    let mut limit = world.resource_mut::<ViewLimit>();
+    limit.lower(setting, 3, std::time::Duration::ZERO);
+    game.step_until(|game| granted(game) == Some(3) && columns(game) <= columns_held(3));
+    assert_eq!(
+        *game.clients[0].0.world().resource::<ViewDistance>(),
+        setting,
+        "the setting is the player's"
+    );
+    game.clients[0]
+        .0
+        .insert_resource(ViewDistance::from_clamped(5));
+    game.step_until(|game| granted(game) == Some(5));
 }
 
 /// Audit SERVEUR-03: the most chunks the client lets a server leave with it is what the server's

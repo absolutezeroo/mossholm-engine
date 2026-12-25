@@ -10,11 +10,13 @@
 //!   pixel.
 //! - The graphics API: `renderer`, read at start-up.
 //! - A renderer that failed (a lost card, its memory full): `failure`.
+//! - The memory the game takes from the card, and the view lowered before it is full: `memory`.
 //! - The window's size and place, when it covers no whole screen: `placement`.
 //! - Frame cap: `bevy_framepace` 0.23.0. The author withdrew 0.23.1 "pending a macOS
 //!   investigation" (pull request 83 of its repository), not for a security reason.
 
 pub mod failure;
+mod memory;
 pub mod placement;
 pub mod renderer;
 pub mod screens;
@@ -89,9 +91,17 @@ pub struct VideoSettings {
     /// The blocks' moving parts move (ADR 0059); off, each stays as it is held.
     pub animated_blocks: bool,
     pub renderer: Renderer,
+    /// Memory, in MiB, the game may take from the graphics card before the view distance is
+    /// lowered (`video::memory`).
+    pub memory_limit_mib: u32,
+    /// Seconds the player is told so.
+    pub memory_notice_s: u32,
 }
 
 impl Default for VideoSettings {
+    /// 3 GiB of the graphics card's memory: what is left of a 4 GiB one, the owner's target,
+    /// beside the desktop; the farthest view takes 2.5 GiB (`reports/Performance baseline.md`,
+    /// 2026-12-24).
     fn default() -> Self {
         Self {
             fov_degrees: 70.0,
@@ -104,6 +114,8 @@ impl Default for VideoSettings {
             animated_textures: true,
             animated_blocks: true,
             renderer: Renderer::default(),
+            memory_limit_mib: 3_072,
+            memory_notice_s: 20,
         }
     }
 }
@@ -226,7 +238,7 @@ pub fn plugin(app: &mut App) {
     if app.get_sub_app(RenderApp).is_some() {
         app.add_plugins(FramepacePlugin);
     }
-    app.add_plugins(failure::plugin);
+    app.add_plugins((failure::plugin, memory::plugin));
     app.add_systems(Startup, renderer::warn_of_another).add_systems(
         Update,
         (

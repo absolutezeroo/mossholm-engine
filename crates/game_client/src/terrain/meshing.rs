@@ -113,6 +113,11 @@ impl MeshingSettings {
         mib_bytes(self.max_inbox_mib)
     }
 
+    /// The size, in MiB, of the blocks of the graphics card's memory the chunk meshes fill.
+    pub fn gpu_block_mib(&self) -> u64 {
+        super::slabs::block_mib(self)
+    }
+
     /// [`max_world_mib`](Self::max_world_mib) in bytes.
     pub fn max_world_bytes(&self) -> usize {
         mib_bytes(self.max_world_mib)

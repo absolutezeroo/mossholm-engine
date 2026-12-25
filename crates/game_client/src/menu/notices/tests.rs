@@ -1,6 +1,8 @@
 //! The notices headless: absent while all is well, each there for as long as what it says is true,
 //! gone with the session.
 
+use bevy::time::TimeUpdateStrategy;
+
 use super::super::title::tests::{menu_app, texts};
 use super::*;
 
@@ -74,6 +76,35 @@ fn a_silent_server_is_told_until_it_answers() {
         assert_eq!(told(&mut app, silent_text(local)), 0);
         assert_eq!(told(&mut app, unsaved_text(local)), 1, "that one lasts");
     }
+}
+
+/// Audit CLIENT-01: said when it happens, then left to the options' row.
+#[test]
+fn a_view_distance_lowered_for_the_memory_is_told_for_a_while() {
+    let mut app = session_app();
+    let setting = ViewDistance::from_clamped(32);
+    app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_millis(
+        200,
+    )))
+    .insert_resource(setting)
+    .insert_resource(VideoSettings {
+        memory_notice_s: 1,
+        ..VideoSettings::default()
+    });
+    let now = app.world().resource::<Time<Virtual>>().elapsed();
+    let mut limit = ViewLimit::default();
+    limit.lower(setting, 22, now);
+    app.insert_resource(limit);
+    let told = |app: &mut App| texts(app).contains(&lowered_text(32, 22));
+    for _ in 0..4 {
+        app.update();
+        assert!(told(&mut app));
+    }
+    for _ in 0..2 {
+        app.update();
+    }
+    assert!(!told(&mut app));
+    assert_eq!(notices(&mut app), 0);
 }
 
 /// One tells the player what to do on this computer, the other who has to do it.

@@ -397,6 +397,21 @@ section! {
             level: Level::Player,
             apply: Apply::Restart,
         },
+        /// Memory the game may take from the graphics card, in MiB. Past it the view distance is
+        /// lowered until you leave the world: keep it under what the card has, or the game may
+        /// have to close.
+        memory_limit_mib: u32 = 1_024..=24_576 => {
+            label: "Video memory limit",
+            unit: "MiB",
+            step: 256.0,
+            page: Page::Video,
+            level: Level::Player,
+            on_release: true,
+        },
+        /// How long you are told that the view distance was lowered for it, in seconds.
+        memory_notice_s: u32 = 1..=600 => {
+            unit: "s",
+        },
     }
 }
 
