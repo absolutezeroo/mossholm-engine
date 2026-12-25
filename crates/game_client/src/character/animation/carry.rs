@@ -3,7 +3,8 @@
 //! one's goes out.
 
 use super::clips::Pose;
-use super::slots::Clips;
+use super::first_person::Raised;
+use super::slots::{Clips, HoldClip};
 
 /// The holds that show, each its place for [`Clips::hold`] and how much of it shows, from 0 to 1.
 #[derive(Clone, Debug, Default)]
@@ -37,12 +38,30 @@ impl Carry {
 
     pub fn lay(&self, clips: &Clips, pose: &mut Pose) {
         for &(hold, shown) in &self.shown {
-            if let Some(clip) = clips.hold(hold) {
-                let weight = shown * shown * (3.0 - 2.0 * shown);
-                pose.add(&clips.skeleton, clip, self.time % clip.length(), weight);
+            if let Some(HoldClip { clip, .. }) = clips.hold(hold) {
+                pose.add(
+                    &clips.skeleton,
+                    clip,
+                    self.time % clip.length(),
+                    eased(shown),
+                );
             }
         }
     }
+
+    /// As [`Self::lay`], for its own player.
+    pub fn raise(&self, clips: &Clips, raised: &mut Raised) {
+        for &(hold, shown) in &self.shown {
+            if let Some(clip) = clips.hold(hold).and_then(|hold| hold.first_person.as_ref()) {
+                let time = self.time % clip.length();
+                raised.over(&clips.skeleton, clip, time, eased(shown));
+            }
+        }
+    }
+}
+
+fn eased(shown: f32) -> f32 {
+    shown * shown * (3.0 - 2.0 * shown)
 }
 
 #[cfg(test)]

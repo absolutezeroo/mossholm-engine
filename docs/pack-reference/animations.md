@@ -15,7 +15,7 @@ Contents of an `assets/animations/<name>.ron` file.
     body: { walk: (clip: "stroll", model: "models/animations/walks.glb", stride: 2.0) },
     mine: [(clip: "dig", contact: 0.3, with: class("mymod:digger"))],
     use: [(clip: "put", contact: 0.1)],
-    hold: [(clip: "carry", with: item("mymod:banner"))],
+    hold: [(clip: "carry", first_person: "carry_seen", with: item("mymod:banner"))],
     emote: { "mymod:bow": (clip: "bow", once: true) },
 )
 ```
@@ -68,6 +68,7 @@ The clip of an arm that strikes once, or again and again: it mines, places or us
 | `clip` | text | refused |  |
 | `model` | text | allowed | As `BodyClip::model`. |
 | `contact` | number | refused | When it touches, in seconds from its start: the engine makes this fall on the tick the block goes. |
+| `first_person` | text | allowed | The clip its own player sees in first person, in the same model and as long: the arms it keys are held from the eyes, as a character that stands and looks ahead sees its own. Without one, it sees `clip`. |
 | `with` | [InHand](#inhand) | allowed |  |
 
 ## InHand
@@ -102,6 +103,7 @@ make a pose.
 |---|---|---|---|
 | `clip` | text | refused |  |
 | `model` | text | allowed | As `BodyClip::model`. |
+| `first_person` | text | allowed | As `StrikeClip::first_person`; not added to what the arms do, but where they are. |
 | `with` | [InHand](#inhand) | allowed | `InHand::Anything` is any item, never the empty hand. |
 
 ## EmoteClip

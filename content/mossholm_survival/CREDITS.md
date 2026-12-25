@@ -2,6 +2,17 @@
 
 Third-party work in the `mossholm_survival` pack, with its licence.
 
+## Universal Animation Library 1 and 2
+
+Motions of the player by **Quaternius**: <https://quaternius.com/packs/universalanimationlibrary.html>,
+<https://quaternius.com/packs/universalanimationlibrary2.html>. Licence: CC0 1.0 (public domain),
+<https://creativecommons.org/publicdomain/zero/1.0/>.
+
+Fitted to our body and changed (`tools/character_models/mocap.py`, `clips.py`), in
+`models/player/slim.glb`: `idle`, `walk`, `run`, `jump_start`, `jump_loop`, `land`, `swim`, `tread`, `dance`
+and `break`, from `Idle_Loop`, `Jog_Fwd_Loop`, `Sprint_Loop`, `Jump_Start`, `Jump_Loop`, `Jump_Land`,
+`Swim_Fwd_Loop`, `Swim_Idle_Loop`, `Dance_Loop` and `TreeChopping_Loop`.
+
 ## Faithful 32x
 
 Block textures from the **Faithful 32x** resource pack by the Faithful Resource Pack team:
