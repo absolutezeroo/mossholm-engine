@@ -162,15 +162,20 @@ fn run() -> Result<bool, String> {
         // The start-up encoder, checked as a client would check its bytes.
         Check {
             name: "snapshot",
-            result: game_content::build_snapshot(&loaded.registry, &loaded.items, &loaded.bodies)
-                .map(|built| {
-                    format!(
-                        "ok, {} bytes, {} compressed",
-                        built.preimage_len,
-                        built.compressed.len()
-                    )
-                })
-                .map_err(|e| format!("the registry snapshot does not build: {e}")),
+            result: game_content::build_snapshot(
+                &loaded.registry,
+                &loaded.items,
+                &loaded.bodies,
+                &loaded.screens,
+            )
+            .map(|built| {
+                format!(
+                    "ok, {} bytes, {} compressed",
+                    built.preimage_len,
+                    built.compressed.len()
+                )
+            })
+            .map_err(|e| format!("the registry snapshot does not build: {e}")),
         },
     ];
     // A failed appearance check leaves the layers out: `texture layers: not checked`.

@@ -132,7 +132,14 @@ pub(crate) fn copied_content(dir: &Path) -> PathBuf {
                 std::fs::copy(from.join(file), to.join(file)).unwrap();
             }
         }
-        for folder in ["blocks", "block_tags", "items", "bodies", "worldgen"] {
+        for folder in [
+            "blocks",
+            "block_tags",
+            "items",
+            "bodies",
+            "screens",
+            "worldgen",
+        ] {
             let Ok(entries) = std::fs::read_dir(from.join(folder)) else {
                 continue;
             };

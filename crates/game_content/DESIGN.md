@@ -186,7 +186,7 @@ The files in `content/mossholm/` (engine pack) and `content/mossholm_survival/` 
 
 ### Content hash
 
-**Content hash** (`src/content_hash.rs`, ADR 0012): `content_hash(&registry, &items)` (version 16 ends the preimage with the item types, ADR 0023; 17 adds each block type's mining and each item's tool), BLAKE3 of `CONTENT_HASH_VERSION` (2 since step B1-5, 3 since the sky cap, 4 since branching, forests stage B2) and the postcard encoding of `(name, flags, colour)` in id order, then the block types (name, properties and values, default, group, the blocks it stands on (`on`, step B3-5a), the declared shape set of each state, each set with its need since B3-5a, its corner variants' shape indexes since B3-6a) and each id's state (type, state index), then the registry's shape tables (shapes as box lists, footprints, sets; step B3-1a, ADR 0034), never the aliases, written by hand so it cannot fail and checked against `postcard` in a test. Any change to what is hashed bumps `CONTENT_HASH_VERSION`. The hashed bytes are `encode_preimage(&registry)`, pinned by `snapshot::tests::the_preimage_layout_is_pinned`.
+**Content hash** (`src/content_hash.rs`, ADR 0012): `content_hash(&registry, &items, &bodies, &screens)` (version 16 ends the preimage with the item types, ADR 0023; 17 adds each block type's mining and each item's tool; 19 ends it with the screens' definitions, ADR 0071), BLAKE3 of `CONTENT_HASH_VERSION` (2 since step B1-5, 3 since the sky cap, 4 since branching, forests stage B2) and the postcard encoding of `(name, flags, colour)` in id order, then the block types (name, properties and values, default, group, the blocks it stands on (`on`, step B3-5a), the declared shape set of each state, each set with its need since B3-5a, its corner variants' shape indexes since B3-6a) and each id's state (type, state index), then the registry's shape tables (shapes as box lists, footprints, sets; step B3-1a, ADR 0034), never the aliases, written by hand so it cannot fail and checked against `postcard` in a test. Any change to what is hashed bumps `CONTENT_HASH_VERSION`. The hashed bytes are `encode_preimage(&registry, &items, &bodies, &screens)`, pinned by `snapshot::tests::the_preimage_layout_is_pinned`.
 
 ### Registry snapshot
 
@@ -283,10 +283,12 @@ Each value and each key is written by one file (`Written::claim`, by path: `sea_
 0071. A screen's id is `pack:stem`. Caps: the `MAX_SCREEN_*` constants, the file size checked
 before parsing. A look may take textures of its own pack and of the packs it depends on. A
 definition without a look loads; a look without a definition is an error, except when the
-definition is there but is too large or does not parse (one error, not two). Neither file is in the content hash
-or sent: both come with roadmap step I3. A `Text` may set its height (`size`, in look pixels) and its colour
+definition is there but is too large or does not parse (one error, not two). A `Text` may set its height (`size`, in look pixels) and its colour
 (`color`, hex). An `Image` and a textured `Button` set a width and a height (`Px` for a fill);
 `slice` nine-slices an element's textures and needs one. Textures are at most
-`MAX_SCREEN_TEXTURE_SIDE` a side, checked by who reads them. Run by `cargo xtask content-report`
-and by the client's development preview (`game_client` `DESIGN.md`, Mod screens); neither the
-server nor a session loads screens yet. Tests: `src/screens/tests.rs`.
+`MAX_SCREEN_TEXTURE_SIDE` a side, checked by who reads them. The definitions are part of the content
+(`LoadedPacks::screens`, `ScreenDefs` in name order, at most `MAX_SCREENS`): hashed, sent in
+the registry snapshot, and a screen's number is its place among them. A pack may name its
+`inventory_screen` in its manifest; it must be one of its definitions. Looks are each side's
+own files until they are sent (roadmap C5). Run by `cargo xtask content-report`, by the server
+at start-up and by the client (`game_client` `DESIGN.md`, Mod screens). Tests: `src/screens/tests.rs`.

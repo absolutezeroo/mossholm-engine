@@ -6,7 +6,8 @@
 //! and placed freely, which name them. A definition may have no look; a look without its definition is
 //! an error. Textures are `assets/textures/gui/<stem>.png`.
 //!
-//! Neither file is in the content hash yet, nor sent to clients (`docs/specs/screens.md`).
+//! The definitions are in the content hash and the registry snapshot ([`ScreenDefs`]); the looks
+//! are not yet sent to clients, which read their own (`docs/specs/screens.md`).
 
 use std::collections::BTreeMap;
 
@@ -18,13 +19,16 @@ mod look;
 #[cfg(test)]
 mod tests;
 
-pub use definition::{ScreenDef, SlotGroup, ValueDef, ValueKind};
+pub use definition::{ScreenDef, ScreenDefs, SlotGroup, ValueDef, ValueKind};
 pub use load::load_screens;
+pub(crate) use load::{check_definition, load_definitions};
 pub use look::{
     ButtonTextures, Click, Direction, Element, ElementKind, Fill, Flow, Layout, Length, Offset,
     ScreenLook,
 };
 
+/// The most screens of a set of packs.
+pub const MAX_SCREENS: usize = 256;
 /// The most bytes one screen file may have, checked before it is parsed.
 pub const MAX_SCREEN_FILE_BYTES: usize = 256 * 1024;
 /// The most elements one look may have.

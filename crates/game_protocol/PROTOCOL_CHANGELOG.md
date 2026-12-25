@@ -5,6 +5,12 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v24 — 2026-12-25
+
+- Screen definitions in the registry snapshot (ADR 0071, step I3d; `CONTENT_HASH_VERSION` 19): the preimage ends, after the bodies, with the screens in name order: a count (at most `MAX_SCREENS` = 256), then per screen its `namespace:name` text, its slot groups (name, count), values (name, kind) and actions (name), each list at most 64 long. A screen's number in `UiToClient::OpenScreen` is its place there. The client refuses a definition the loader would refuse, as any other snapshot it cannot use.
+- The server now answers `ClientIntent::OpenInventory`, `ScreenAction` and `CloseScreen` (v22): it opens the screen its game pack names as `inventory_screen` and sends `OpenScreen`.
+- Goldens: `the_preimage_layout_is_pinned` (the version byte `13`, and one byte at the end of each preimage: no screen), for the owner's review; `PROTOCOL_VERSION` 24: the version byte in `lan_golden.rs` becomes `18`.
+
 ## v22 — 2026-12-25
 
 - Inventories and screens (ADR 0025 and 0071, step I3). Four `ClientIntent` variants at the end, on the intent channel: `Slot(SlotAction)` (8; ten actions, `Move`, `Split`, `Merge`, `QuickMove`, `Drop`, `Swap`, `Sort`, `QuickStack`, `SelectHotbar`, `Craft`, each source a `Seen`: container, slot, item id, count, revision), `OpenInventory` (9), `ScreenAction { session, action }` (10), `CloseScreen { session }` (11). A split names at most 64 slots. No server answers them yet.

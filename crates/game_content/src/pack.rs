@@ -55,6 +55,10 @@ pub struct PackManifest {
     /// `bodies/player.ron`, ADR 0055); the engine's own without.
     #[serde(default)]
     pub player_body: Option<String>,
+    /// A game pack's screen of a player's inventory (ADR 0071): the stem of a file in its
+    /// `screens/` folder (`inventory` is `screens/inventory.ron`); none without.
+    #[serde(default)]
+    pub inventory_screen: Option<String>,
     /// The pack's name as players read it (its page in the options); its id in words without.
     #[serde(default)]
     pub title: Option<String>,
@@ -145,6 +149,14 @@ impl PackManifest {
             && !(self.game && is_valid_pack_id(name))
         {
             errors.push(ContentError::PlayerBody {
+                pack: self.id.clone(),
+                name: name.clone(),
+            });
+        }
+        if let Some(name) = &self.inventory_screen
+            && !(self.game && is_valid_pack_id(name))
+        {
+            errors.push(ContentError::InventoryScreen {
                 pack: self.id.clone(),
                 name: name.clone(),
             });

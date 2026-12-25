@@ -1,16 +1,20 @@
-//! The slot actions a player's client asked for (ADR 0025): queued by the intent reader and
-//! applied the same tick, at a bounded rate.
+//! What a player's client asked of its inventory and screens (ADR 0025 and 0071): queued by
+//! the intent reader and applied the same tick, in the order asked, at a bounded rate.
 
 use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
-use game_protocol::SlotAction;
+use game_net::UiChannel;
+use game_protocol::{SlotAction, UiToClient};
 use game_sim::Tick;
+use lightyear::prelude::{ControlledBy, MessageSender};
 
 use super::actions::Rejected;
 use super::sync::Told;
 use super::system::ItemSystem;
 use crate::rate::Bucket;
+use crate::screens::{PackScreens, ScreenSession};
+use crate::streaming::ChunkStream;
 
 /// Default of `slot_action_burst` in `server.ron`.
 pub const DEFAULT_SLOT_ACTION_BURST: u32 = 20;
@@ -20,10 +24,19 @@ pub const DEFAULT_SLOT_ACTION_REFILL_TICKS: u32 = 3;
 pub const SLOT_ACTION_BURST_RANGE: RangeInclusive<u32> = 1..=1_000;
 /// Range of `slot_action_refill_ticks`.
 pub const SLOT_ACTION_REFILL_TICKS_RANGE: RangeInclusive<u32> = 1..=3_000;
-/// Slot actions kept per player and frame, the rest dropped: far more than a person asks.
-pub const MAX_SLOT_ACTIONS_PER_FRAME: usize = 8;
+/// Requests kept per player and frame, the rest dropped: far more than a person asks.
+pub const MAX_UI_REQUESTS_PER_FRAME: usize = 8;
 
-/// The rate of one player's slot actions (`server.ron`).
+/// One thing a client asked.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) enum UiRequest {
+    Slot(SlotAction),
+    OpenInventory,
+    ScreenAction { session: u16, action: u8 },
+    CloseScreen { session: u16 },
+}
+
+/// The rate of one player's slot actions and screen requests (`server.ron`).
 #[derive(Resource, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct SlotActionLimits {
     /// Actions in a burst (the bucket's size).
@@ -41,23 +54,23 @@ impl Default for SlotActionLimits {
     }
 }
 
-/// On a player: the slot actions read this frame, and what became of the others. They go with
-/// the player: what waits when it leaves is done to nothing.
+/// On a player: the requests read this frame, and what became of the others. They go with the
+/// player: what waits when it leaves is done to nothing.
 #[derive(Component, Default, Debug)]
-pub struct SlotRequests {
-    queue: Vec<SlotAction>,
-    /// Full at the first action.
+pub struct UiRequests {
+    queue: Vec<UiRequest>,
+    /// Full at the first request.
     bucket: Option<Bucket>,
-    /// Actions past the frame's or the rate's limit, dropped unanswered.
+    /// Requests past the frame's or the rate's limit, dropped unanswered.
     pub dropped: u32,
-    /// Actions that changed nothing.
+    /// Requests that did nothing.
     pub refused: u32,
 }
 
-impl SlotRequests {
-    pub(crate) fn push(&mut self, action: SlotAction) {
-        if self.queue.len() < MAX_SLOT_ACTIONS_PER_FRAME {
-            self.queue.push(action);
+impl UiRequests {
+    pub(crate) fn push(&mut self, request: UiRequest) {
+        if self.queue.len() < MAX_UI_REQUESTS_PER_FRAME {
+            self.queue.push(request);
         } else {
             self.dropped = self.dropped.saturating_add(1);
         }
@@ -69,23 +82,32 @@ impl SlotRequests {
 pub struct SelectedSlot(pub u16);
 
 /// Does what each player asked, in the order asked. One whose view was not what the server
-/// holds is sent its inventory again, once however many actions said so.
-pub(super) fn apply_slot_requests(
+/// holds is sent its inventory again, once however many actions said so; one whose screen
+/// opened is told which, once.
+#[expect(
+    clippy::type_complexity,
+    reason = "a Bevy query's tuple of components and filters"
+)]
+pub(super) fn apply_ui_requests(
     mut players: Query<
         '_,
         '_,
         (
             Entity,
-            &mut SlotRequests,
+            &mut UiRequests,
             &mut SelectedSlot,
+            &mut ScreenSession,
             Option<&mut Told>,
+            Option<&ControlledBy>,
         ),
     >,
+    mut links: Query<'_, '_, (&mut MessageSender<UiToClient>, Option<&ChunkStream>)>,
     mut items: ItemSystem<'_, '_>,
+    screens: Res<'_, PackScreens>,
     limits: Res<'_, SlotActionLimits>,
     tick: Res<'_, Tick>,
 ) {
-    for (player, mut requests, mut selected, told) in &mut players {
+    for (player, mut requests, mut selected, mut session, told, controlled) in &mut players {
         if requests.queue.is_empty() {
             continue;
         }
@@ -94,24 +116,59 @@ pub(super) fn apply_slot_requests(
             .bucket
             .get_or_insert_with(|| Bucket::full(*tick, limits.burst, limits.refill_ticks));
         let mut stale = false;
-        for action in requests.queue.drain(..) {
+        let mut opened = None;
+        for request in requests.queue.drain(..) {
             if !bucket.take(*tick) {
                 requests.dropped = requests.dropped.saturating_add(1);
                 continue;
             }
-            match items.act(player, &action) {
-                Ok(Some(slot)) => selected.0 = slot,
-                Ok(None) => {}
-                Err(why) => {
-                    requests.refused = requests.refused.saturating_add(1);
-                    stale |= why == Rejected::Stale;
-                    // `debug` only: a client could drive a `warn`.
-                    debug!(?why, ?action, "slot action refused");
-                }
+            let done = match request {
+                UiRequest::Slot(ref action) => match items.act(player, action) {
+                    Ok(Some(slot)) => {
+                        selected.0 = slot;
+                        true
+                    }
+                    Ok(None) => true,
+                    Err(why) => {
+                        stale |= why == Rejected::Stale;
+                        // `debug` only: a client could drive a `warn`.
+                        debug!(?why, ?action, "slot action refused");
+                        false
+                    }
+                },
+                UiRequest::OpenInventory => screens.inventory.is_some_and(|screen| {
+                    opened = Some((session.open(screen), screen));
+                    true
+                }),
+                // Nothing runs a screen's actions yet (mod code does, later): one the open
+                // screen lists is taken, any other counted.
+                UiRequest::ScreenAction {
+                    session: number,
+                    action,
+                } => session
+                    .screen(number)
+                    .and_then(|screen| screens.defs.get(screen))
+                    .is_some_and(|(_, screen)| usize::from(action) < screen.actions.len()),
+                UiRequest::CloseScreen { session: number } => session.close(number),
+            };
+            if !done {
+                requests.refused = requests.refused.saturating_add(1);
             }
         }
         if stale && let Some(mut told) = told {
             told.forget();
+        }
+        // Not one closed again since, and never to a link cut off.
+        if let Some((number, screen)) = opened
+            && session.screen(number).is_some()
+            && let Some(controlled) = controlled
+            && let Ok((mut sender, stream)) = links.get_mut(controlled.owner)
+            && !stream.is_some_and(ChunkStream::cut_off)
+        {
+            sender.send::<UiChannel>(UiToClient::OpenScreen {
+                session: number,
+                screen,
+            });
         }
     }
 }
@@ -146,7 +203,8 @@ mod tests {
             })
             .init_resource::<ChunkSaves>()
             .init_resource::<Tick>()
-            .add_systems(Update, apply_slot_requests);
+            .init_resource::<PackScreens>()
+            .add_systems(Update, apply_ui_requests);
         let session = SessionPlayer {
             player: PlayerId::new(1).unwrap(),
             session: PlayerSession::FIRST,
@@ -162,16 +220,63 @@ mod tests {
     }
 
     fn ask(app: &mut App, player: Entity, action: &SlotAction, times: usize) {
-        let mut requests = app.world_mut().get_mut::<SlotRequests>(player).unwrap();
+        let mut requests = app.world_mut().get_mut::<UiRequests>(player).unwrap();
         for _ in 0..times {
-            requests.push(action.clone());
+            requests.push(UiRequest::Slot(action.clone()));
         }
     }
 
     /// `(dropped, refused)`.
     fn counted(app: &App, player: Entity) -> (u32, u32) {
-        let requests = app.world().get::<SlotRequests>(player).unwrap();
+        let requests = app.world().get::<UiRequests>(player).unwrap();
         (requests.dropped, requests.refused)
+    }
+
+    fn request(app: &mut App, player: Entity, request: UiRequest) {
+        let mut requests = app.world_mut().get_mut::<UiRequests>(player).unwrap();
+        requests.push(request);
+        app.update();
+    }
+
+    fn open_screen(app: &App, player: Entity, session: u16) -> Option<u16> {
+        app.world()
+            .get::<ScreenSession>(player)
+            .unwrap()
+            .screen(session)
+    }
+
+    /// The shipped inventory screen lists no action: every action is refused, as anything asked
+    /// of a session never opened or closed.
+    #[test]
+    fn screens_are_opened_and_closed_by_session() {
+        let (mut app, player) = app();
+        let screens = game_content::test_support::shipped().screens;
+        let inventory = screens.number_of("mossholm_survival:inventory").unwrap();
+        app.insert_resource(PackScreens {
+            defs: screens,
+            inventory: Some(inventory),
+        });
+        let action = |session| UiRequest::ScreenAction { session, action: 0 };
+        request(&mut app, player, action(1));
+        request(&mut app, player, UiRequest::OpenInventory);
+        assert_eq!(open_screen(&app, player, 1), Some(inventory));
+        assert_eq!(counted(&app, player), (0, 1));
+        // The action index is past what the screen lists.
+        request(&mut app, player, action(1));
+        app.world_mut().resource_mut::<Tick>().0 = 100;
+        request(&mut app, player, UiRequest::CloseScreen { session: 2 });
+        assert_eq!(open_screen(&app, player, 1), Some(inventory));
+        request(&mut app, player, UiRequest::CloseScreen { session: 1 });
+        assert_eq!(open_screen(&app, player, 1), None);
+        assert_eq!(counted(&app, player), (0, 3));
+    }
+
+    #[test]
+    fn nothing_opens_without_an_inventory_screen() {
+        let (mut app, player) = app();
+        request(&mut app, player, UiRequest::OpenInventory);
+        assert_eq!(open_screen(&app, player, 1), None);
+        assert_eq!(counted(&app, player), (0, 1));
     }
 
     #[test]

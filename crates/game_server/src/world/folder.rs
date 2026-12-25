@@ -33,7 +33,7 @@ use game_persistence::{failpoints, retry_refused};
 use game_voxel::BlockRegistry;
 use game_worldgen::WorldGenerator;
 
-use crate::ServerConfig;
+use crate::{PackScreens, ServerConfig};
 
 use meta::ReadError;
 pub(crate) use meta::utc_now;
@@ -128,6 +128,8 @@ pub struct PackWorldgen {
     pub items: game_content::ItemRegistry,
     /// The loaded packs' bodies (ADR 0055), as `items`.
     pub bodies: game_content::PackBodies,
+    /// The loaded packs' screens (ADR 0071), as `items`.
+    pub screens: PackScreens,
     /// The loaded packs' `worldgen/` fragments, in load order: a new world
     /// snapshots them with `text`; an existing world keeps its own.
     pub fragments: Vec<WorldgenFragmentText>,
@@ -194,6 +196,8 @@ pub struct OpenedWorld {
     pub items: game_content::ItemRegistry,
     /// Their bodies (ADR 0055).
     pub bodies: game_content::PackBodies,
+    /// Their screens (ADR 0071).
+    pub screens: PackScreens,
 }
 
 /// Why a world could not be opened or created.
@@ -435,6 +439,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 rules: request.pack.rules.clone(),
                 items: request.pack.items.clone(),
                 bodies: request.pack.bodies.clone(),
+                screens: request.pack.screens.clone(),
             })
         }
         Err(e) if e.kind() == ErrorKind::NotFound => {
@@ -478,6 +483,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 rules: request.pack.rules.clone(),
                 items: request.pack.items.clone(),
                 bodies: request.pack.bodies.clone(),
+                screens: request.pack.screens.clone(),
             })
         }
         Err(e) => Err(io_error("reading", &path)(e)),

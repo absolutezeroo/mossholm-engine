@@ -111,9 +111,13 @@ fn input(tick: u32) -> MoveInput {
 #[test]
 fn client_and_server_simulate_the_same_from_the_snapshot() {
     let server_registry = server_registry();
-    let built =
-        game_content::build_snapshot(&server_registry, &Default::default(), &Default::default())
-            .unwrap();
+    let built = game_content::build_snapshot(
+        &server_registry,
+        &Default::default(),
+        &Default::default(),
+        &Default::default(),
+    )
+    .unwrap();
     let client_registry =
         game_content::verify_snapshot(built.hash, built.preimage_len, &built.compressed)
             .unwrap()

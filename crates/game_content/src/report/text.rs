@@ -35,13 +35,14 @@ impl ContentReport {
         let _ = writeln!(
             out,
             "preimage: {} / {MAX_SNAPSHOT_LEN} bytes (shared {}, shape tables {}, tag table {}, \
-             item table {}, body table {})",
+             item table {}, body table {}, screen table {})",
             self.preimage_bytes,
             self.shared_bytes,
             self.shape_table_bytes,
             self.tag_table_bytes,
             self.item_table_bytes,
-            self.body_table_bytes
+            self.body_table_bytes,
+            self.screen_table_bytes
         );
         if self.untyped_rows > 0 {
             let _ = writeln!(

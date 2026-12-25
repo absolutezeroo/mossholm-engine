@@ -208,6 +208,7 @@ impl Game {
             registry.clone(),
             Default::default(),
             &Default::default(),
+            Default::default(),
         )
         .expect("the shipped registry's snapshot builds");
         // Breaks come at once, mined or not: what is tested here is not the time (`mining`).

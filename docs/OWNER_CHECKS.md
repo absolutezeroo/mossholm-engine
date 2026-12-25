@@ -38,7 +38,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     edited one. In third person (ADR 0074): mine while walking; look around standing, then walk back and
     sideways; start, stop and turn; walk, sprint and sneak, the feet hold the ground; fall from high; climb
     a ladder; fly.
-14. **Items.** `/give` a tool; leave and come back.
+14. **Items.** `/give` a tool; leave and come back. `I` opens the inventory, which shows what was given
+    (no click in it yet); `I` or Escape closes it, and `I` opens it again.
 15. **Two players.** Open to LAN and join from another machine: the other player's motion is smooth.
 
 ## Stopping (5 minutes)

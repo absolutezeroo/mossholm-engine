@@ -48,7 +48,13 @@ fn assert_attributed(registry: &BlockRegistry) -> ContentReport {
     let report = ContentReport::new(registry, None);
     assert_eq!(
         report.preimage_bytes,
-        encode_preimage(registry, &ItemRegistry::default(), &PackBodies::default()).len()
+        encode_preimage(
+            registry,
+            &ItemRegistry::default(),
+            &PackBodies::default(),
+            &Default::default()
+        )
+        .len()
     );
     let blocks: usize = report.blocks.iter().map(|b| b.preimage_bytes).sum();
     assert_eq!(
@@ -58,6 +64,7 @@ fn assert_attributed(registry: &BlockRegistry) -> ContentReport {
             + report.tag_table_bytes
             + report.item_table_bytes
             + report.body_table_bytes
+            + report.screen_table_bytes
             + blocks,
         report.preimage_bytes
     );
@@ -181,13 +188,13 @@ fn the_text_is_pinned() {
     let text = without_digests(&report);
     // The test's air keeps the default flags but `solid` (opaque, breakable, placeable).
     let expected = "\
-content report, format 21
+content report, format 22
 packs: mossholm 0.1.0
 ids: 4 / 65536
 block types: 3
 item types: 0
 bodies: 0
-preimage: 280 / 4194304 bytes (shared 4, shape tables 33, tag table 1, item table 1, body table 2)
+preimage: 281 / 4194304 bytes (shared 4, shape tables 33, tag table 1, item table 1, body table 2, screen table 1)
 longest key: 24 / 96 bytes, mossholm:lamp[lit=false]
 shape tables: 2 shapes, 0 footprints, 2 sets
 texture layers: not checked
@@ -265,10 +272,10 @@ fn the_ron_form_reads_back_and_another_format_is_refused() {
     assert!(
         old.unwrap_err()
             .to_string()
-            .starts_with("report format 1, this build reads format 21: write a new one with --out")
+            .starts_with("report format 1, this build reads format 22: write a new one with --out")
     );
     assert!(matches!(
-        ContentReport::from_ron("(format: 21)"),
+        ContentReport::from_ron("(format: 22)"),
         Err(ReportError::Parse(_))
     ));
     assert!(matches!(
@@ -403,7 +410,7 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
     assert_eq!(report.ids, registry.len());
     assert_eq!(
         report.preimage_bytes,
-        encode_preimage(&registry, &packs.items, &packs.bodies).len()
+        encode_preimage(&registry, &packs.items, &packs.bodies, &packs.screens).len()
     );
     assert_eq!(report.items, packs.items.len());
     assert_eq!(report.bodies.len(), packs.bodies.iter().len());
@@ -424,7 +431,7 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
     assert!(text.contains(&format!("texture layers: {layers} / 256\n")));
     // Provenance and per-state lines (O01-b).
     assert!(text.starts_with(
-        "content report, format 21\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
+        "content report, format 22\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
     ));
     assert!(text.contains(
         "\nblock mossholm_survival:cobblestone_slab\n  defined in mossholm_survival/blocks/cobblestone_slab.ron\n"
@@ -490,6 +497,7 @@ fn tags_are_reported_and_a_member_leaving_is_a_risk() {
                 tag_files: &[],
                 item_files: &[],
                 body_files: &[],
+                screen_files: &[],
             },
             crate::PackSource {
                 dir: "content/game",
@@ -498,6 +506,7 @@ fn tags_are_reported_and_a_member_leaving_is_a_risk() {
                 tag_files: &tags,
                 item_files: &[],
                 body_files: &[],
+                screen_files: &[],
             },
         ])
         .unwrap();

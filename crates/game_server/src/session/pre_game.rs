@@ -44,6 +44,7 @@ use lightyear::prelude::{
 use super::identity::{self, Guest, HostLink, LanIdentities, LinkIdentity};
 use super::join::{JoinContext, JoinLimits, JoinRefusal, Joining, SessionPlayer};
 use crate::edit::EditLimiter;
+use crate::screens::PackScreens;
 use crate::streaming::ChunkStream;
 
 /// Default of `pre_game_timeout_ms` in `server.ron`: how long a connected client may take to
@@ -86,7 +87,8 @@ pub enum WorldContentError {
     Body(#[from] game_sim::PackBodyErrors),
 }
 
-/// Inserts the world's content: [`Blocks`], [`Items`], [`Bodies`] and their [`ContentSnapshot`],
+/// Inserts the world's content: [`Blocks`], [`Items`], [`Bodies`], [`PackScreens`] and their
+/// [`ContentSnapshot`],
 /// together, so what the server plays with and what its clients receive can never differ. Both
 /// binaries and every test server call it. Fails when the snapshot does not build or does not
 /// check (content past the snapshot's caps), or a body cannot be: the start stops.
@@ -95,9 +97,10 @@ pub fn insert_world_registry(
     registry: BlockRegistry,
     items: ItemRegistry,
     pack_bodies: &PackBodies,
+    screens: PackScreens,
 ) -> Result<(), WorldContentError> {
     let bodies = Bodies::of_packs(pack_bodies)?;
-    let built = build_snapshot(&registry, &items, pack_bodies)?;
+    let built = build_snapshot(&registry, &items, pack_bodies, &screens.defs)?;
     let len = built.compressed.len();
     // `build_snapshot` already checks this cap: never refused here.
     let payload =
@@ -118,6 +121,7 @@ pub fn insert_world_registry(
     )))
     .insert_resource(Blocks(registry))
     .insert_resource(Items(items))
+    .insert_resource(screens)
     .insert_resource(bodies);
     Ok(())
 }
@@ -605,6 +609,7 @@ mod tests {
             BlockRegistry::new(defs).unwrap(),
             Default::default(),
             &PackBodies::default(),
+            Default::default(),
         );
         assert!(
             matches!(
