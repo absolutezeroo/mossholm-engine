@@ -58,7 +58,7 @@ Chosen option: **1**. A change exposes a few cells and may touch hundreds of cov
 
 - Positive: no new table, no new clock; a pack's cover works on the blocks of another; option 3 stays for a block that turns by itself.
 - Negative: a world's generated bare cell beside a cover stays bare until something changes near it; a cell left past the bound begins again at the next change, or at the next load of an edited chunk.
-- For the code: a `Component` variant and its `RULES` row, `LoadedPacks::spreads` (server data, outside the hash), `edit/spreads.rs` beside `timed.rs`, its marks shared (`edit/marks.rs`), a scan in the acquire task.
+- For the code: a `Component` variant and its `RULES` row, `ServerRules::spreads` (server data, outside the hash), `edit/spreads.rs` beside `timed.rs`, its marks shared (`edit/marks.rs`), a scan in the acquire task.
 
 ### Confirmation
 
