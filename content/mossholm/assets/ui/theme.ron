@@ -1,0 +1,41 @@
+// The colours and sizes of the game's menus. A pack after this one sets any of them in its own
+// `assets/ui/theme.ron`; a field left out keeps the value before it. Colours are "RRGGBB" or
+// "RRGGBBAA", sizes are pixels.
+(
+    // Behind the menus and the loading screens, and the texts.
+    backdrop: "141f33d9",
+    loading_backdrop: "293d57",
+    text: "f7f5eb",
+    notice_text: "ffc78c",
+    button: "4275ad",
+    button_hovered: "548fcc",
+    button_pressed: "335c8c",
+    button_disabled: "595e66",
+    button_border_color: "1a2942",
+    field: "1f3352",
+    faint_text: "c7ccd1",
+    focus: "ffdb73",
+    // Fonts, buttons, settings rows, and the pieces over the game.
+    title_font_size: 64.0,
+    notice_font_size: 20.0,
+    button_font_size: 28.0,
+    button_width: 280.0,
+    compact_button_width: 140.0,
+    wide_button_width: 440.0,
+    button_height: 60.0,
+    button_border: 3.0,
+    button_radius: 14.0,
+    row_height: 38.0,
+    row_font_size: 20.0,
+    small_font_size: 15.0,
+    row_widget_width: 300.0,
+    row_button_width: 90.0,
+    page_width: 1000.0,
+    slider_thumb_width: 14.0,
+    scrollbar_width: 10.0,
+    gap: 14.0,
+    focus_width: 3.0,
+    crosshair_size: 30.0,
+    wheel_radius: 170.0,
+    wheel_label_width: 150.0,
+)

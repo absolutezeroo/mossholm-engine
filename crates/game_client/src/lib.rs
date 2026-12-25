@@ -222,6 +222,7 @@ pub fn build_app(
     app.set_error_handler(bevy::ecs::error::error);
     // The words of the packs (ADR 0073), before anything is told below; read once more on F3+L.
     texts::install(&mut app, content_dir);
+    ui::theme::install(&mut app, content_dir);
     if let Some(notice) = settings_notice {
         session::tell_at_start(&mut app, &notice);
     }

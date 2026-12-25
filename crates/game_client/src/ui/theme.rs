@@ -1,11 +1,12 @@
-//! [`UiTheme`]: the sizes and colours of the menu widgets, in one place. Code values for now
-//! (colours are not in `client.ron` yet, like the debug colours); the art pass restyles the
-//! menu here.
+//! [`UiTheme`]: the sizes and colours of the menus, in one place. A pack sets any of them in
+//! `assets/ui/theme.ron` ([`ThemeFile`]), the engine pack's first then the others' over it; what
+//! no file says keeps the value below.
 
 use bevy::prelude::*;
+use serde::Deserialize;
 
 /// Sizes in logical pixels, colours in sRGB.
-#[derive(Resource, Clone, Debug)]
+#[derive(Resource, Clone, PartialEq, Debug)]
 pub struct UiTheme {
     /// The screen behind the menus, over the sky or the world: opaque enough for the smallest
     /// text to be read over the sky (tests below).
@@ -102,6 +103,140 @@ impl Default for UiTheme {
     }
 }
 
+/// The largest size a theme may give, in logical pixels.
+pub const MAX_THEME_SIZE: f32 = 4096.0;
+
+/// The contents of a pack's `assets/ui/theme.ron`: each field of [`UiTheme`], left out to keep
+/// it. Colours are `"RRGGBB"` or `"RRGGBBAA"`, sizes are logical pixels from 0 to
+/// [`MAX_THEME_SIZE`].
+#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ThemeFile {
+    pub backdrop: Option<String>,
+    pub loading_backdrop: Option<String>,
+    pub text: Option<String>,
+    pub notice_text: Option<String>,
+    pub button: Option<String>,
+    pub button_hovered: Option<String>,
+    pub button_pressed: Option<String>,
+    pub button_disabled: Option<String>,
+    pub button_border_color: Option<String>,
+    pub field: Option<String>,
+    pub faint_text: Option<String>,
+    pub focus: Option<String>,
+    pub title_font_size: Option<f32>,
+    pub notice_font_size: Option<f32>,
+    pub button_font_size: Option<f32>,
+    pub button_width: Option<f32>,
+    pub compact_button_width: Option<f32>,
+    pub wide_button_width: Option<f32>,
+    pub button_height: Option<f32>,
+    pub button_border: Option<f32>,
+    pub button_radius: Option<f32>,
+    pub row_height: Option<f32>,
+    pub row_font_size: Option<f32>,
+    pub small_font_size: Option<f32>,
+    pub row_widget_width: Option<f32>,
+    pub row_button_width: Option<f32>,
+    pub page_width: Option<f32>,
+    pub slider_thumb_width: Option<f32>,
+    pub scrollbar_width: Option<f32>,
+    pub gap: Option<f32>,
+    pub focus_width: Option<f32>,
+    pub crosshair_size: Option<f32>,
+    pub wheel_radius: Option<f32>,
+    pub wheel_label_width: Option<f32>,
+}
+
+impl ThemeFile {
+    /// Reads a theme file's text.
+    pub fn parse(src: &str) -> Result<Self, ron::error::SpannedError> {
+        ron::Options::default()
+            .with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME)
+            .from_str(src)
+    }
+
+    /// Writes what the file says over `theme`; a value that does not hold is left out and told.
+    pub fn apply(&self, theme: &mut UiTheme) -> Vec<String> {
+        let mut errors = Vec::new();
+        macro_rules! colours {
+            ($($name:ident),+) => {$(
+                if let Some(hex) = &self.$name {
+                    match Srgba::hex(hex) {
+                        Ok(colour) if matches!(hex.len(), 6 | 8) => theme.$name = colour.into(),
+                        _ => errors.push(format!(
+                            "{} `{hex}`: expected `RRGGBB` or `RRGGBBAA`",
+                            stringify!($name)
+                        )),
+                    }
+                }
+            )+};
+        }
+        macro_rules! sizes {
+            ($($name:ident),+) => {$(
+                if let Some(size) = self.$name {
+                    if (0.0..=MAX_THEME_SIZE).contains(&size) {
+                        theme.$name = size;
+                    } else {
+                        errors.push(format!(
+                            "{} {size}: expected 0 to {MAX_THEME_SIZE}",
+                            stringify!($name)
+                        ));
+                    }
+                }
+            )+};
+        }
+        colours!(
+            backdrop,
+            loading_backdrop,
+            text,
+            notice_text,
+            button,
+            button_hovered,
+            button_pressed,
+            button_disabled,
+            button_border_color,
+            field,
+            faint_text,
+            focus
+        );
+        sizes!(
+            title_font_size,
+            notice_font_size,
+            button_font_size,
+            button_width,
+            compact_button_width,
+            wide_button_width,
+            button_height,
+            button_border,
+            button_radius,
+            row_height,
+            row_font_size,
+            small_font_size,
+            row_widget_width,
+            row_button_width,
+            page_width,
+            slider_thumb_width,
+            scrollbar_width,
+            gap,
+            focus_width,
+            crosshair_size,
+            wheel_radius,
+            wheel_label_width
+        );
+        errors
+    }
+}
+
+/// Gives the app the theme of the packs of `content`, before its first frame.
+pub(crate) fn install(app: &mut App, content: &std::path::Path) {
+    let (theme, errors) = crate::content::load_theme(content);
+    for error in &errors {
+        warn!("a theme value is left out: {error}");
+    }
+    app.insert_resource(theme);
+}
+
 pub fn plugin(app: &mut App) {
     app.init_resource::<UiTheme>();
 }
@@ -138,5 +273,59 @@ mod tests {
             let found = contrast(colour.to_linear(), behind);
             assert!(found >= 4.5, "{name}: {found:.2} to 1");
         }
+    }
+
+    /// The engine pack's file names every field, each at the code's value: a mod author reads
+    /// there what can be set.
+    #[test]
+    fn the_shipped_theme_says_every_value_and_changes_none() {
+        let path = crate::content::default_content_dir().join("mossholm/assets/ui/theme.ron");
+        let file = ThemeFile::parse(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let said = format!("{file:?}");
+        assert!(!said.contains("None"), "a field is left out: {said}");
+        let mut theme = UiTheme::default();
+        assert_eq!(file.apply(&mut theme), Vec::<String>::new());
+        let own = UiTheme::default();
+        for (name, found, expected) in [
+            ("backdrop", theme.backdrop, own.backdrop),
+            ("text", theme.text, own.text),
+            ("button", theme.button, own.button),
+            ("focus", theme.focus, own.focus),
+        ] {
+            let (found, expected) = (found.to_srgba(), expected.to_srgba());
+            for (found, expected) in [
+                (found.red, expected.red),
+                (found.green, expected.green),
+                (found.blue, expected.blue),
+                (found.alpha, expected.alpha),
+            ] {
+                assert!(
+                    (found - expected).abs() < 0.003,
+                    "{name}: {found} {expected}"
+                );
+            }
+        }
+        assert_eq!(theme.button_width.to_bits(), own.button_width.to_bits());
+        assert_eq!(theme.wheel_radius.to_bits(), own.wheel_radius.to_bits());
+    }
+
+    #[test]
+    fn a_theme_file_changes_what_it_says_and_refuses_what_does_not_hold() {
+        let file = ThemeFile::parse(r#"(text: "ff0000", gap: 3, button: "red", row_height: -1.0)"#)
+            .unwrap();
+        let mut theme = UiTheme::default();
+        let errors = file.apply(&mut theme);
+        assert_eq!(theme.text, Color::from(Srgba::hex("ff0000").unwrap()));
+        assert_eq!(theme.gap.to_bits(), 3.0_f32.to_bits());
+        assert_eq!(theme.button, UiTheme::default().button);
+        assert_eq!(
+            theme.row_height.to_bits(),
+            UiTheme::default().row_height.to_bits()
+        );
+        assert_eq!(errors.len(), 2, "{errors:?}");
+        assert!(
+            ThemeFile::parse("(colour: \"ff0000\")").is_err(),
+            "an unknown field"
+        );
     }
 }

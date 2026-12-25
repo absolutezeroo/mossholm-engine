@@ -18,6 +18,7 @@ use game_voxel::BlockRegistry;
 use crate::settings::PackOptions;
 use crate::terrain::look_files::{LookFiles, PackLookFiles};
 use crate::terrain::textures::{BlockTextures, DecodedTexture, OverlaidTexture};
+use crate::ui::theme::{ThemeFile, UiTheme};
 
 /// Loads the registry of every pack of the default folder
 /// ([`default_content_dir`]; ADR 0039: the engine pack and the packs on it, as the server
@@ -358,6 +359,34 @@ pub fn load_pack_options(content_dir: &Path) -> anyhow::Result<PackOptions> {
 
 /// The words of every pack of `content_dir` (`<pack>/assets/lang/`, ADR 0073), and why a file is
 /// left out: a translation never stops the game.
+pub(crate) fn load_theme(content_dir: &Path) -> (UiTheme, Vec<String>) {
+    let mut theme = UiTheme::default();
+    let mut errors = Vec::new();
+    let mut packs = pack_folders(content_dir).unwrap_or_else(|error| {
+        errors.push(format!("{error:#}"));
+        Vec::new()
+    });
+    // The engine's first, so that any other pack's values are over its own.
+    packs.sort_by_key(|id| id != game_content::ENGINE_PACK_ID);
+    for id in packs {
+        let path = content_dir.join(&id).join("assets/ui/theme.ron");
+        if !path.is_file() {
+            continue;
+        }
+        let said = read_language_file(&path)
+            .and_then(|src| ThemeFile::parse(&src).map_err(anyhow::Error::from));
+        match said {
+            Ok(said) => errors.extend(
+                said.apply(&mut theme)
+                    .into_iter()
+                    .map(|error| format!("{}: {error}", path.display())),
+            ),
+            Err(error) => errors.push(format!("{}: {error:#}", path.display())),
+        }
+    }
+    (theme, errors)
+}
+
 pub(crate) fn load_languages(content_dir: &Path) -> (Languages, Vec<String>) {
     let mut errors = Vec::new();
     let packs = pack_folders(content_dir).unwrap_or_else(|error| {

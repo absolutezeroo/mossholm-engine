@@ -459,6 +459,7 @@ waits for phase 6; the modder tools that need no scripting run alongside (X0).
 | U1 | `game_content`: the screen definition and look schemas, validation and caps (**built 2026-12-24**, checked by `content-report`; the definitions enter the content hash with I3; plan `docs/specs/screens.md`) | U0 |
 | U2 | `game_client`: the layout interpreter on bevy_ui, the slot-grid widget, layouts reloaded while developing (**built 2026-12-24** with a development preview, F3+U; empty slots; the server opens screens with I3) | U1 |
 | I4 | Inventory UI and hotbar **written as layouts in the game pack**, the format's first user | U2 |
+| U3 | **Everything the player sees of the interface is set in `.ron`** (the owner's rule of 2026-12-26): the menus' colours and sizes (`assets/ui/theme.ron`, **written**), then each menu's layout as a screen look, then the game's own overlays (plan `docs/specs/menus.md`) | U2 |
 | I5 | Tags, recipes, loot tables as data (no longer waits for phase 6; scripted item hooks move to S7) | I4 |
 | B5 | Block entities: doors as states, signs, chests with sessions, furnace; chest and furnace screens as layouts | I3, U2 |
 | X0 (alongside) | Modder tools without scripts: content errors with file, line and column, all reported at once and shown in game; generated content reference and JSON Schema; `cargo xtask mod-check`; declarative renames (`migrations/*.ron`) | ADR 0033's two-pass parse |
