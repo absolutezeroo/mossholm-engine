@@ -1,0 +1,82 @@
+---
+# Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
+status: Proposed
+date: 2026-12-25
+decision-makers: owner (the choices of "Decision" agreed on 2026-12-25, on the report's advice)
+consulted: Claude (report `reports/Layered data driven player animation.md`, notes in `research_notes/Layered data driven player animation/`)
+---
+
+# ADR-0074: Player animation is a stack of layers the engine owns and packs fill
+
+## Context and problem statement
+
+One clip drives a player's whole body, chosen among eight by an enum of the client (`character/animation.rs`). So nobody can walk and mine at once, the head never looks anywhere, the feet slide, sneaking plays a slowed walk, and a pack can change nothing of it. The owner asked on 2026-12-25 for smooth players, in the spirit of three Minecraft packs (Smooth Player Animations, Fresh Animations: Player Extension, Better Combat), and for packs to add their own animations. What composes a player's pose, who writes what in it, and what does the server know of it?
+
+## Decision drivers
+
+- A pack's author writes no code and cannot break the composition: elsewhere each mod wrote whole poses, and the community rebuilt "legs from the walk, arms from the action" several times.
+- The server decides, a client is sent data and never code (INV-01, INV-17).
+- What is only seen must not change the content hash or the protocol (ADR 0022).
+- Tested without a window or an `App`; one developer maintains it.
+- Up to a hundred players drawn, more with distance tiers (ADR 0032).
+
+## Considered options
+
+1. **Our own layers and evaluator**, Bevy still loading the `.glb` clips.
+2. **Bevy's `AnimationGraph`**, with masks and one graph shared by every player.
+3. **An expression per bone**, as OptiFine's models or Molang.
+4. **Change nothing** but the clips.
+
+## Decision
+
+Chosen option: **our own layers and evaluator**, because a weight per player and layer, partial masks and any number of clips are what the stack needs, and Bevy 0.20.1 has none of the three (a blend's weight is the shared asset's, a mask is on or off, and each bone visits every clip of the graph, playing or not).
+
+> Summary: in the context of players animated by packs, facing clips that own the whole body, we choose a fixed stack of layers evaluated by our own code to let packs add clips without breaking the composition, accepting that blending, fades and marks are ours to maintain.
+
+1. **The stack**, lowest first: rest pose, locomotion, hold (per hand), emote, action (mine, use, place, eat, attack), additions (breath, landing), then look, lean and aim by engine code, then springs. Every frame starts from the rest pose. A layer wins on the bones its clip keys, in proportion to its weight.
+2. **Locomotion's phase advances with the distance travelled**, one phase for every gait. The hips follow the movement, the chest and the head the look; walking backward or sideways turns the hips and does not slow the player.
+3. **Clips fill named slots** the engine computes (walking, sneaking, falling...), and items choose their action by precision: this item, its class, any. Where a slot must choose, closed conditions; no expression language, as for screens (ADR 0071).
+4. **Two files where the server must know something** (ADR 0022, ADR 0071): the rule of an emote or an attack (how long, when it hits) is hashed and sent; its look (clips, loops, marks, fades) is the client's alone. Locomotion, holds and mining have no rule file.
+5. **The server's tick is the truth.** A clip marks where it touches; the engine stretches it so that the mark falls on the tick of the break or the hit. Whatever proves a hit waits for the server.
+6. **An action is replicated as a state** (which, since when, a counter), never as an event: a late or lost packet repairs itself. A client never sends a clip's time or a pose. A pose never moves the box, the eyes or the reach.
+7. **Two packs that fill one slot equally are refused**, both files named, unless one depends on the other (as bodies, ADR 0055).
+8. **Emotes come from the server's packs.** Players' own clips would need limits, a permission, muting and reporting: later, off by default.
+9. **Elbows and knees get a small cube** that turns by half the angle, once the owner has seen it; a torso that bends waits, the bone name `chest` reserved for it.
+
+No field is parsed before it acts: the format opens once the layers work in code.
+
+### Consequences
+
+- Positive: a pack adds clips, never a broken stack; evaluation is a pure function of clips, times and weights; Bevy's coming changes to animation do not reach us, nor packs.
+- Negative: a pack cannot invent a new kind of movement state without an engine change; fades and marks are code of ours.
+- What changes: `game_client::character` (its own section in `DESIGN.md`); an amendment of ADR 0043 for the joint cubes; a protocol version for the look and the action; another, with a content hash version, for emotes. Plan: `docs/specs/animations.md`.
+
+### Confirmation
+
+- Each of today's clips gives the same pose as Bevy's own evaluation, within a tolerance (test); the pose is the same at 20 and at 240 frames per second.
+- The time to pose 100, 300 and 1,000 players with 8 and 60 clips is measured for both. **If ours costs more than Bevy's, the first choice is reopened.**
+- A foot that carries the body stays within 10 % of the ground's speed (test, on every gait and body shipped).
+
+## Pros and cons of the options
+
+### 1. Our own layers and evaluator
+- Pro: exactly the stack; cost follows what plays; testable without an `App`.
+- Con: some hundreds of lines to write and keep.
+
+### 2. Bevy's `AnimationGraph`
+- Pro: exists, maintained by others, events included.
+- Con: the three limits above; its types and schedule change in the next version; one main clip per player in `AnimationTransitions`.
+
+### 3. An expression per bone
+- Pro: anything can be written.
+- Con: a misspelt name silently gives 0, authors need mathematics, cost has no bound, and no layers.
+
+### 4. Change nothing but the clips
+- Pro: no code.
+- Con: cannot mine and walk, look, nor be extended.
+
+## Open points and references
+
+- Speeds, angles and fades are starting values of the report, set in play.
+- How the server rewinds moving targets belongs to a combat ADR.
+- The three packs named are All Rights Reserved: nothing of theirs is copied.
