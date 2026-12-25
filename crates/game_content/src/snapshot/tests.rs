@@ -195,7 +195,7 @@ fn the_preimage_layout_is_pinned() {
         &[0, 0],
     ]
     .concat();
-    assert_eq!(CONTENT_HASH_VERSION, 16);
+    assert_eq!(CONTENT_HASH_VERSION, 17);
     assert_eq!(preimage_of(&registry), untyped);
     // Typed (version 2, step B1-5): the blocks, the types (name, properties with their values,
     // default value numbers, connection group since B1-10, declared shape sets since B3-1a;
@@ -217,9 +217,10 @@ fn the_preimage_layout_is_pinned() {
         // not branching (forests stage B2), no fluid (ADR 0047), holds no fluid (its pair rule),
         // no surface (ADR 0051).
         // Nor climbed, nor moving bodies (ADR 0051), nor pressed (ADR 0041), nor dampening light
-        // (ADR 0042), nor leaving anything in its place (ADR 0033); of one cell (ADR 0056).
+        // (ADR 0042), nor leaving anything in its place (ADR 0033); of one cell (ADR 0056), mined
+        // at once (ADR 0021).
         &[
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9,
         ],
         b"core:lamp",
         &[1, 3],
@@ -237,9 +238,9 @@ fn the_preimage_layout_is_pinned() {
         // Its two states' sets, no corners, no connected variants, no full faces, no swing, no
         // joined group, then its two states' light (ADR 0042: dark, then 15 10 5), its sky cap 9,
         // not branching, no fluid, holds no fluid, no surface, not climbed, no motion, not
-        // pressed, dampening nothing, leaving nothing, of one cell.
+        // pressed, dampening nothing, leaving nothing, of one cell, mined at once.
         &[
-            2, 0, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 15, 10, 5, 1, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            2, 0, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 15, 10, 5, 1, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         ],
         &[3, 1, 0, 0, 1, 1, 0, 1, 1, 1],
         // The shape tables: empty, full, the lower half; one footprint (rows 7 and 8 hold
@@ -313,6 +314,7 @@ fn a_typed_snapshot_past_its_bounds_is_refused_while_decoding() {
         + 1 // dampening no light (ADR 0042)
         + 1 // leaving nothing (ADR 0033)
         + 1 // of one cell (ADR 0056)
+        + 1 // mined at once (ADR 0023)
         + (1 + 8 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1)
         + (1 + 9);
     assert_eq!(canonical.get(properties_at), Some(&1));

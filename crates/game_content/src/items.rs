@@ -10,7 +10,7 @@ mod load;
 #[cfg(test)]
 mod tests;
 
-use game_voxel::{AIR_NAME, BlockRegistry, ItemTypeId, MAX_BLOCK_NAME_LEN, is_valid_name};
+use game_voxel::{AIR_NAME, BlockRegistry, ItemTypeId, MAX_BLOCK_NAME_LEN, Tool, is_valid_name};
 
 pub(crate) use load::{ItemPack, load_items};
 
@@ -34,6 +34,8 @@ pub struct ItemType {
     pub durability: Option<u16>,
     /// The block it places, by name: placing picks the state (ADR 0035).
     pub places: Option<String>,
+    /// What it gives to mining (ADR 0023); `None`: it mines as a hand does.
+    pub tool: Option<Tool>,
 }
 
 /// Every item type of the loaded content, in name order.
@@ -61,6 +63,11 @@ pub enum ItemError {
     NoDurability(String),
     #[error("item `{name}`: places `{block}`, which is no block")]
     NotABlock { name: String, block: String },
+    #[error(
+        "item `{0}`: a `tool` takes a `class` named `namespace:name` and a `speed` of 100 to \
+         10000 percent"
+    )]
+    BadTool(String),
     #[error("an item file of more than {MAX_ITEM_FILE_BYTES} bytes")]
     FileTooLarge,
 }
@@ -82,6 +89,9 @@ fn check(item: &ItemType, is_block: impl Fn(&str) -> bool) -> Result<(), ItemErr
         Some(0) => return Err(ItemError::NoDurability(name())),
         Some(_) if item.max_stack != 1 => return Err(ItemError::WearsAndStacks(name())),
         _ => {}
+    }
+    if item.tool.as_ref().is_some_and(|tool| !tool.is_valid()) {
+        return Err(ItemError::BadTool(name()));
     }
     match &item.places {
         Some(block) if block == AIR_NAME || !is_valid_name(block) || !is_block(block) => {

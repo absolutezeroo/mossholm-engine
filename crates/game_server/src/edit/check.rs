@@ -4,8 +4,12 @@ use std::collections::BTreeSet;
 
 use bevy::prelude::*;
 use game_protocol::{Edit, PlayerId};
-use game_sim::{Applied, EDIT_REACH, EYE_HEIGHT, EditError, Tick, VoxelWorld, try_edit_by};
-use game_voxel::{Aabb, BlockPos, BlockRegistry, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
+use game_sim::{
+    Applied, EDIT_REACH, EYE_HEIGHT, EditError, Tick, VoxelWorld, part_at, try_edit_by,
+};
+use game_voxel::{
+    Aabb, BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos,
+};
 
 use super::EditLimiter;
 use super::scheduled::ScheduledChanges;
@@ -33,6 +37,9 @@ pub enum EditRejection {
     NotLoaded(BlockPos),
     #[error("block {0:?} is out of reach")]
     OutOfReach(BlockPos),
+    /// The break of a block that takes time, not started long enough before (ADR 0023).
+    #[error("block {0:?} was not mined long enough")]
+    NotMined(BlockPos),
     #[error("chunk {0:?} would be modified past the server's cap of modified chunks")]
     ModifiedChunksFull(ChunkPos),
     #[error("chunk {0:?} would be modified past the player's quota of modified chunks")]
@@ -158,7 +165,25 @@ pub(super) fn editor_box(editor: &Editor) -> Aabb {
     )
 }
 
-/// The checks of `edit` up to the modified-chunk caps (module doc, 1 to 6), nothing applied;
+/// The cell a break is aimed at and the block of it that goes, picked as `try_edit` picks it:
+/// the part a hit lands on only in a mixed cell. A single block goes whole, its hit read there on
+/// the shape its neighbours give it (a connected block's arm), which `part_at` does not know.
+fn broken(ctx: &EditContext<'_>, edit: Edit) -> Option<(Cell, BlockId)> {
+    let (block, aimed) = match edit {
+        Edit::Break { block } => (block, None),
+        Edit::BreakPart { block, face, hit } => (block, Some((face, hit))),
+        Edit::Place { .. } | Edit::Interact { .. } => return None,
+    };
+    let cell = ctx.world.cell(block)?;
+    if !cell.is_mixed() {
+        return Some((cell, cell.first));
+    }
+    // A plain break of a mixed cell is the rules' to refuse.
+    let (face, hit) = aimed?;
+    Some((cell, part_at(ctx.registry, cell, face, hit)?))
+}
+
+/// The checks of `edit` up to the modified-chunk caps (module doc, 1 to 7), nothing applied;
 /// the cell it changes when they pass (of a block of several cells, the one it names), and the
 /// chunks of all of them. That cell (a placement's destination, ADR 0035) depends
 /// on the world: it is decided only **after** the reach, so a refusal before it names nothing
@@ -198,6 +223,13 @@ pub(super) fn check(
     }
     if !within_reach(eye(editor.feet), targeted, EDIT_REACH + REACH_SLACK) {
         return Err(EditRejection::OutOfReach(targeted));
+    }
+    // ADR 0023: a block that takes time breaks only once it has been mined. A break of no block
+    // (a part not hit, a plain break of a mixed cell) is the rules' to refuse.
+    if let Some((cell, block)) = broken(ctx, edit)
+        && !limiter.has_mined(ctx.registry, targeted, cell, block, ctx.now)
+    {
+        return Err(EditRejection::NotMined(targeted));
     }
     // The cells the edit changes (ADR 0035: a placement's destination, the aimed cell or its
     // neighbour, decided by the shared resolver, which also checks it is in the world and

@@ -1,4 +1,5 @@
 // mossholm_survival:gold_block
 (
+    mining: (ticks: 150, tool: "mossholm_survival:pickaxe", requires_tool: true),
     color: (239, 186, 63),
 )

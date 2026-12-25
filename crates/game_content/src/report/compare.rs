@@ -160,6 +160,12 @@ pub enum Change {
         old: Option<String>,
         new: Option<String>,
     },
+    /// What mining it takes changed (ADR 0021): a note, nothing stored depends on it.
+    MiningChanged {
+        block: String,
+        old: Option<String>,
+        new: Option<String>,
+    },
     /// Where the cells of its blocks lie changed (ADR 0056): a risk, since a block placed before
     /// misses a part where the new one has it, and breaks when its chunk loads.
     CellsChanged {
@@ -220,6 +226,7 @@ impl Change {
             | Self::BranchingChanged { .. }
             | Self::FluidChanged { .. }
             | Self::LeavesChanged { .. }
+            | Self::MiningChanged { .. }
             | Self::PlacingChanged { .. }
             | Self::SurfaceChanged { .. } => false,
         }
@@ -386,6 +393,11 @@ impl fmt::Display for Change {
                 let old = old.as_deref().unwrap_or("nothing");
                 let new = new.as_deref().unwrap_or("nothing");
                 write!(f, "{block}: leaves {old} -> {new}")
+            }
+            Self::MiningChanged { block, old, new } => {
+                let old = old.as_deref().unwrap_or("at once");
+                let new = new.as_deref().unwrap_or("at once");
+                write!(f, "{block}: mining {old} -> {new}")
             }
             Self::CellsChanged { block, old, new } => {
                 let (old, new) = (super::describe_cells(old), super::describe_cells(new));
@@ -678,6 +690,13 @@ fn compare_type(old: &TypeReport, new: &TypeReport, changes: &mut Vec<Change>) {
             block: block(),
             old: old.leaves.clone(),
             new: new.leaves.clone(),
+        });
+    }
+    if old.mining != new.mining {
+        changes.push(Change::MiningChanged {
+            block: block(),
+            old: old.mining.clone(),
+            new: new.mining.clone(),
         });
     }
     if old.cells != new.cells {

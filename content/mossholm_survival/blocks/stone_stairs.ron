@@ -9,6 +9,7 @@
 // `color` is only the map colour; the in-game look is in assets/blocks/stone_stairs.ron.
 (
     color: (140, 145, 158),
+    mining: (ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true),
     components: [
         orientable(family: horizontal),
         half,

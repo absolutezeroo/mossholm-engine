@@ -5,6 +5,7 @@
 mod cells;
 mod collapses;
 mod limiter;
+mod mining;
 mod outcome;
 mod quotas;
 mod refusals;
@@ -47,8 +48,14 @@ fn editor(feet: SubBlockPos) -> Option<Editor> {
 const U: i32 = SUB_BLOCK_UNITS;
 const NOW: Tick = Tick(1_000);
 
+/// The shipped registry with no block taking time, so that the breaks of these tests come at
+/// once (`mining` tests the time).
 fn registry() -> BlockRegistry {
-    game_content::test_support::shipped_registry()
+    let files =
+        game_content::test_support::without_mining(game_content::test_support::GAME_BLOCK_FILES);
+    game_content::test_support::shipped_with(&files)
+        .unwrap()
+        .registry
 }
 
 /// Chunks (-1..=1, 0, -1..=1) loaded: stone at y < 1 (a floor), air above; bedrock at

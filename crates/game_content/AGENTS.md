@@ -75,7 +75,7 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 - Any change to what `content_hash` hashes bumps `CONTENT_HASH_VERSION`. The snapshot payload
   **is** the hashed preimage: a layout change of `src/content_hash.rs`, `src/snapshot.rs` (read
   back by `src/snapshot/decode.rs`), `src/items.rs`' `ItemType` or `game_voxel`'s `registry.rs`
-  is a protocol bump (`cargo xtask protocol-check`).
+  and `mining.rs` is a protocol bump (`cargo xtask protocol-check`).
 - Never in the registry, its snapshot or its hash: aliases, server-scoped components
   (`collapse`, `floodable`, scripts), the source files of a type, appearances (`assets/blocks/`, client
   side).

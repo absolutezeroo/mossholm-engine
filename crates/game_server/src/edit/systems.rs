@@ -11,14 +11,14 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_net::WorldChannel;
 use game_protocol::{PlayerId, WorldToClient};
-use game_sim::{Blocks, SimPos, Tick, VoxelWorld, player_aabb};
+use game_sim::{Blocks, Items, SimPos, Tick, VoxelWorld, player_aabb};
 use game_voxel::Aabb;
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 
 use super::{
     BlockUpdates, CollapseRules, EditContext, EditDecisionSink, EditLimiter, Editor, FlowContext,
-    FrameEdits, HeldEdit, HeldEdits, Requester, edit_rights,
+    FrameEdits, HeldEdit, HeldEdits, HeldRequest, Requester, edit_rights,
 };
 use crate::commands::{Rights, ServerRights};
 use crate::far::ServerSurface;
@@ -91,6 +91,7 @@ pub(crate) fn apply_edit_requests(
     mut messages: ResMut<'_, ChunkMessages>,
     mut residency: ResMut<'_, ChunkResidency>,
     blocks: Res<'_, Blocks>,
+    items: Option<Res<'_, Items>>,
     tick: Res<'_, Tick>,
     world_limits: Res<'_, WorldLimits>,
     saves: Res<'_, ChunkSaves>,
@@ -106,9 +107,8 @@ pub(crate) fn apply_edit_requests(
     for (link, mut limiter, mut held, rights, host, identity) in &mut links {
         let mut editor = None;
         while let Some(HeldEdit {
-            seq,
             tick: asked_at,
-            edit,
+            request,
         }) = held.take_due(*tick)
         {
             // The same for every request of the link: looked up at its first one.
@@ -128,6 +128,17 @@ pub(crate) fn apply_edit_requests(
                     may_interact,
                 })
             });
+            let (seq, edit) = match request {
+                HeldRequest::Edit { seq, edit } => (seq, edit),
+                HeldRequest::Mine { block, item } => {
+                    // What it says it holds, until there is an inventory to read it from.
+                    let tool = item
+                        .zip(items.as_deref())
+                        .and_then(|(item, items)| items.get(item)?.tool.clone());
+                    limiter.start_mining(&world, editor, block, tool, *tick);
+                    continue;
+                }
+            };
             let bodies = bodies.get_or_insert_with(|| {
                 players
                     .iter()

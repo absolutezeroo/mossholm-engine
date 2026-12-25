@@ -8,6 +8,7 @@
 // `color` is only the map colour; the in-game look is in assets/blocks/spruce_planks_slab.ron.
 (
     color: (119, 88, 51),
+    mining: (ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150),
     components: [
         half_cell,
         shape(collision: boxes([(0, 0, 0, 16, 8, 16)])),

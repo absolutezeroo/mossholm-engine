@@ -9,6 +9,7 @@
 // `color` is only the map colour; the in-game look is in assets/blocks/cobblestone_stairs.ron.
 (
     color: (119, 119, 123),
+    mining: (ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true),
     components: [
         orientable(family: horizontal),
         half,

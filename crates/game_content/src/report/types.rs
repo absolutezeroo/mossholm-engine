@@ -171,6 +171,7 @@ pub(super) fn type_report(
         fluid: def.fluid.as_ref().map(crate::content_hash::fluid_values),
         holds_fluid: def.holds_fluid,
         leaves: def.remains.as_ref().map(describe_remains),
+        mining: def.mining.as_ref().map(describe_mining),
         cells: registry
             .default_state(block)
             .into_iter()
@@ -240,6 +241,23 @@ fn describe_remains(remains: &game_voxel::Remains) -> String {
         text.push_str(" (its default state)");
     }
     text
+}
+
+/// What mining a type takes as the report prints it (ADR 0021).
+fn describe_mining(mining: &game_voxel::Mining) -> String {
+    let ticks = mining.ticks;
+    let Some(tool) = &mining.tool else {
+        return format!("{ticks} ticks");
+    };
+    let required = if mining.requires_tool {
+        " required"
+    } else {
+        ""
+    };
+    format!(
+        "{ticks} ticks with {tool} (tier {}{required}), {} % without",
+        mining.tier, mining.wrong_tool
+    )
 }
 
 /// Cells as the report prints them (ADR 0056).

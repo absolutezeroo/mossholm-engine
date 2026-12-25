@@ -90,6 +90,8 @@ pub struct BlockEntry {
     pub placeable: bool,
     /// Whether it makes a block item (ADR 0023).
     pub item: BlockItem,
+    /// What mining it takes (ADR 0021 and 0023); `None`: it breaks at once.
+    pub mining: Option<game_voxel::Mining>,
     /// The render bucket (ADR 0022 stage D): `BlockFlags::CUTOUT` on every state when cutout.
     pub render: Render,
     /// Map colour, sRGB 0-255: one colour per block for maps (the `worldmap` example, a
@@ -210,6 +212,11 @@ fn parse_block_files<S: AsRef<str>>(
                 continue;
             }
         };
+        let mining = shell.mining.map(game_voxel::Mining::from);
+        if mining.as_ref().is_some_and(|mining| !mining.is_valid()) {
+            errors.push(ContentError::InvalidMining { file });
+            continue;
+        }
         match components::components_of(&file, src, &shell.components, shell.permutations) {
             Ok((components, permutations)) => blocks.push(BlockEntry {
                 name: format!("{}:{stem}", pack.id),
@@ -219,6 +226,7 @@ fn parse_block_files<S: AsRef<str>>(
                 breakable: shell.breakable,
                 placeable: shell.placeable,
                 item: shell.item,
+                mining,
                 render: shell.render,
                 color: shell.color,
                 properties: shell.properties,

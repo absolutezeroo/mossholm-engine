@@ -114,6 +114,7 @@ over several seeds. Procedure: skill `add-gameplay-system`. Bench (divan): `carg
 | Edit rules, placement resolver, traces, interact | `src/edit.rs`, `src/edit/` | Edits |
 | Placed state | `src/placement.rs` | Edits |
 | Stages of a block that changes with time | `src/timed.rs` | Time |
+| Mining time and harvest (its `//!`) | `src/mining.rs` | - |
 | Tick, system sets, ambiguity check, test apps | `src/lib.rs`, `src/ambiguity.rs`, `src/test_app.rs` | Schedule, plugins and tests |
 | Client registry from the snapshot | `tests/snapshot_determinism.rs` | Schedule, plugins and tests |
 | Players' looks | `src/appearance.rs` | Players' looks |

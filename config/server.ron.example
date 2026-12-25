@@ -144,6 +144,9 @@
     // Server ticks (30 per second) per press given back.
     // Range: 1 to 3000.
     interact_refill_ticks: 6,
+    // Server ticks (30 per second) a block may break before its mining time is
+    // over, for a client's late message. Range: 0 to 6000 (all but no check).
+    mining_tolerance_ticks: 6,
     // The longest command line a player may run, in bytes.
     // Range: 32 to 512.
     command_max_bytes: 256,

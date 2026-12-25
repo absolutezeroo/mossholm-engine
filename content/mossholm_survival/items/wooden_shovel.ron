@@ -1,2 +1,5 @@
 // The item `mossholm_survival:wooden_shovel`. It wears, so it never stacks.
-(durability: (max: 60))
+(
+    durability: (max: 60),
+    tool: (class: "mossholm_survival:shovel", tier: 1, speed: 200),
+)

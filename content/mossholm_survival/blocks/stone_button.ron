@@ -5,6 +5,7 @@
 // nobody. Everything here is written as it hangs on a wall.
 // `color` is only the map colour; the in-game look is in assets/blocks/stone_button.ron.
 (
+    mining: (ticks: 10),
     color: (125, 125, 125),
     opaque: false,
     properties: { "pressed": bool },

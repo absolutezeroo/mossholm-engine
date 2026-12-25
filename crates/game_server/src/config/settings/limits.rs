@@ -244,6 +244,7 @@ impl ServerConfig {
             interact_burst: self.interact_burst.value,
             interact_refill_ticks: self.interact_refill_ticks.value,
             max_requests_per_frame: self.max_edit_requests_per_frame.value,
+            mining_tolerance_ticks: self.mining_tolerance_ticks.value,
         }
     }
 

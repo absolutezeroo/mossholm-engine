@@ -127,6 +127,8 @@ pub(super) fn type_def_len(
             crate::content_hash::write_remains(def.remains.as_ref(), &mut bytes);
             // Where the cells of its blocks lie (ADR 0056).
             crate::content_hash::write_multi_cell(def.multi_cell.as_ref(), &mut bytes);
+            // What mining it takes (ADR 0021).
+            crate::content_hash::write_mining(def.mining.as_ref(), &mut bytes);
             bytes.len()
         }
         // What each state takes from block light (ADR 0042): three bytes a state, or none.

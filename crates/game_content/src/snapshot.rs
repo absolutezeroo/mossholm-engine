@@ -124,6 +124,8 @@ pub(crate) struct ContentPreimage {
             // Where the cells of its blocks lie (ADR 0056), the parts placed first, whether the
             // others replace.
             Option<(Vec<[i8; 3]>, Vec<u8>, bool)>,
+            // What mining it takes (ADR 0021): ticks, tool, tier, required, wrong-tool percent.
+            Option<(u16, Option<String>, u8, bool, u16)>,
         ),
     )>,
     rows: Vec<Option<(u16, u16)>>,
@@ -236,6 +238,15 @@ impl ContentPreimage {
                                     multi_cell.cells.clone(),
                                     multi_cell.anchors.clone(),
                                     multi_cell.replaces,
+                                )
+                            }),
+                            registry.type_mining(number).map(|mining| {
+                                (
+                                    mining.ticks,
+                                    mining.tool.clone(),
+                                    mining.tier,
+                                    mining.requires_tool,
+                                    mining.wrong_tool,
                                 )
                             }),
                         ),

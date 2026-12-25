@@ -161,6 +161,9 @@ impl TypeReport {
         if let Some(leaves) = &self.leaves {
             let _ = writeln!(out, "  leaves: {leaves}");
         }
+        if let Some(mining) = &self.mining {
+            let _ = writeln!(out, "  mining: {mining}");
+        }
         if !self.cells.is_empty() {
             let _ = writeln!(
                 out,

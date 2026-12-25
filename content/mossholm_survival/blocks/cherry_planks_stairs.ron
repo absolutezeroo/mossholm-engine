@@ -9,6 +9,7 @@
 // `color` is only the map colour; the in-game look is in assets/blocks/cherry_planks_stairs.ron.
 (
     color: (229, 183, 177),
+    mining: (ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150),
     components: [
         orientable(family: horizontal),
         half,

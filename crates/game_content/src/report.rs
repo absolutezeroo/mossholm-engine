@@ -46,8 +46,8 @@ use types::{keep_longest, type_report};
 /// 12: how each state is climbed and moves bodies, ADR 0051; 13: a surface's sneaking bounce,
 /// cap and sprint; 14: the most faces a cell of each type draws box by box; 15: what each type leaves
 /// in its place, ADR 0033; 16: where the cells of each type's blocks lie, ADR 0056; 17: the item
-/// types, ADR 0023).
-pub const REPORT_FORMAT: u32 = 17;
+/// types, ADR 0023; 18: what mining each type takes, ADR 0021).
+pub const REPORT_FORMAT: u32 = 18;
 
 /// Bytes one drawn face takes in the graphics card's memory: four vertices of twelve bytes and six
 /// indices of four (`game_client`'s terrain mesh, checked against this figure when it compiles).
@@ -160,6 +160,9 @@ pub struct TypeReport {
     /// What it leaves in its place (`becomes`, ADR 0033), as printed; `None`: nothing.
     #[serde(default)]
     pub leaves: Option<String>,
+    /// What mining it takes (ADR 0021), as printed; `None`: it breaks at once.
+    #[serde(default)]
+    pub mining: Option<String>,
     /// Where the other cells of its blocks lie from the first one, its default state's
     /// (`multi_cell`, ADR 0056), in the order of its `part`s; empty: one cell.
     #[serde(default)]

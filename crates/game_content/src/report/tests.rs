@@ -180,12 +180,12 @@ fn the_text_is_pinned() {
     let text = without_digests(&report);
     // The test's air keeps the default flags but `solid` (opaque, breakable, placeable).
     let expected = "\
-content report, format 17
+content report, format 18
 packs: mossholm 0.1.0
 ids: 4 / 65536
 block types: 3
 item types: 0
-preimage: 275 / 4194304 bytes (shared 4, shape tables 33, tag table 1, item table 1)
+preimage: 278 / 4194304 bytes (shared 4, shape tables 33, tag table 1, item table 1)
 longest key: 24 / 96 bytes, mossholm:lamp[lit=false]
 shape tables: 2 shapes, 0 footprints, 2 sets
 texture layers: not checked
@@ -195,7 +195,7 @@ block mossholm:air
   states: 1
   ids: 1
   longest key: 12 bytes, mossholm:air
-  preimage: 55 bytes
+  preimage: 56 bytes
   shape sets: 1, from flags, digest <digest>
   support: none
   alias: core:air
@@ -207,7 +207,7 @@ block mossholm:lamp
   property lit: false true (default true)
   ids: 2
   longest key: 24 bytes, mossholm:lamp[lit=false]
-  preimage: 122 bytes
+  preimage: 123 bytes
   shape sets: 1, from flags, digest <digest>
   support: none
   alias: core:lamp
@@ -219,7 +219,7 @@ block mossholm:stone
   states: 1
   ids: 1
   longest key: 14 bytes, mossholm:stone
-  preimage: 59 bytes
+  preimage: 60 bytes
   shape sets: 1, from flags, digest <digest>
   support: none
   alias: core:stone
@@ -263,10 +263,10 @@ fn the_ron_form_reads_back_and_another_format_is_refused() {
     assert!(
         old.unwrap_err()
             .to_string()
-            .starts_with("report format 1, this build reads format 17: write a new one with --out")
+            .starts_with("report format 1, this build reads format 18: write a new one with --out")
     );
     assert!(matches!(
-        ContentReport::from_ron("(format: 17)"),
+        ContentReport::from_ron("(format: 18)"),
         Err(ReportError::Parse(_))
     ));
     assert!(matches!(
@@ -421,7 +421,7 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
     assert!(text.contains(&format!("texture layers: {layers} / 256\n")));
     // Provenance and per-state lines (O01-b).
     assert!(text.starts_with(
-        "content report, format 17\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
+        "content report, format 18\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
     ));
     assert!(text.contains(
         "\nblock mossholm_survival:cobblestone_slab\n  defined in mossholm_survival/blocks/cobblestone_slab.ron\n"
@@ -590,8 +590,8 @@ fn a_dampening_changed_is_a_note() {
         [
             Change::Total {
                 what: "preimage bytes",
-                old: 275,
-                new: 281,
+                old: 278,
+                new: 284,
             },
             Change::LightChanged {
                 block: "mossholm:lamp".to_owned(),
@@ -623,8 +623,8 @@ fn what_a_block_leaves_is_a_note() {
         [
             Change::Total {
                 what: "preimage bytes",
-                old: 275,
-                new: 294,
+                old: 278,
+                new: 297,
             },
             Change::LeavesChanged {
                 block: "mossholm:lamp".to_owned(),
@@ -715,8 +715,8 @@ fn a_sky_cap_changed_is_a_note() {
         [
             Change::Total {
                 what: "preimage bytes",
-                old: 275,
-                new: 276,
+                old: 278,
+                new: 279,
             },
             Change::SkyCapChanged {
                 block: "mossholm:lamp".to_owned(),

@@ -351,6 +351,13 @@ pub enum ContentError {
     /// A screen file that cannot be (ADR 0071); `at` is the file as shown to the user.
     #[error("{at}: {message}")]
     Screen { at: String, message: String },
+    /// A block's `mining` is out of its bounds (`game_voxel::Mining::is_valid`).
+    #[error(
+        "{file}: `mining` takes 1 to {max} `ticks` and a `wrong_tool` of 100 to 10000 percent; \
+         `tool` is `namespace:name`, and `tier`, `requires_tool` and `wrong_tool` need it",
+        max = game_voxel::MAX_MINING_TICKS
+    )]
+    InvalidMining { file: String },
     /// An item that cannot be (ADR 0023); `at` is its file as shown to the user.
     #[error("{at}: {error}")]
     Item { at: String, error: ItemError },

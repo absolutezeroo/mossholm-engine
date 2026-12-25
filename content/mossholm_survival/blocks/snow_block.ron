@@ -1,4 +1,7 @@
 // Block `mossholm_survival:snow_block`: packed snow, the cold taiga's ground (forests stage F3). Format: `BlockEntry` in
 // crates/game_content/src/blocks.rs. `color` is only the map colour (world map, minimap). The
 // in-game look is in assets/blocks/snow_block.ron (ADR 0022).
-(color: (240, 246, 246))
+(
+    color: (240, 246, 246),
+    mining: (ticks: 16, tool: "mossholm_survival:shovel", wrong_tool: 150),
+)

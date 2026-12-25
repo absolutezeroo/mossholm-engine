@@ -7,6 +7,7 @@
 mod ambiguity;
 mod appearance;
 mod edit;
+mod mining;
 mod physics;
 mod placement;
 mod timed;
@@ -25,6 +26,7 @@ pub use edit::{
     try_edit_by, try_edit_traced, without_part, writes_obstruct,
 };
 pub use game_protocol::PlaceAim;
+pub use mining::{MiningOutcome, mining_outcome};
 pub use physics::collision::{
     Collide, MoveResult, RISE, block_collides, collision_in, move_aabb, overlaps_solid,
     rising_cells, step_up,

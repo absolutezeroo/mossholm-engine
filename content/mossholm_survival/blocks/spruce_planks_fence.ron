@@ -9,6 +9,7 @@
 (
     color: (119, 88, 51),
     tags: ["mossholm_survival:wood"],
+    mining: (ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150),
     components: [
         connects(group: "mossholm_survival:wood"),
         connected(post: [(6, 0, 6, 10, 16, 10)], arm: [(7, 6, 0, 9, 9, 6), (7, 12, 0, 9, 15, 6)]),

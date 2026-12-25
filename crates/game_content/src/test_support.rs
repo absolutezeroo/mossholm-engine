@@ -695,6 +695,25 @@ pub fn shipped_with<S: AsRef<str>>(
     ])
 }
 
+/// `game_block_files` with every `mining` line left out, so that no block takes time to mine:
+/// for the tests of other rules, whose breaks come at once. A shipped file writes `mining` on a
+/// line of its own.
+#[must_use]
+pub fn without_mining<S: AsRef<str>>(game_block_files: &[(S, S)]) -> Vec<(String, String)> {
+    game_block_files
+        .iter()
+        .map(|(name, src)| {
+            let kept = src
+                .as_ref()
+                .lines()
+                .filter(|line| !line.trim_start().starts_with("mining:"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            (name.as_ref().to_owned(), kept)
+        })
+        .collect()
+}
+
 /// The game pack's looks, as [`crate::PackLooks`] for [`crate::load_appearances`].
 #[must_use]
 pub fn game_looks() -> crate::PackLooks<'static, &'static str> {

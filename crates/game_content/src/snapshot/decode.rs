@@ -12,6 +12,8 @@ use serde::de::DeserializeOwned;
 use super::shapes::read_shape_tables;
 use super::{ClimbTuple, MAX_BLOCKS, MotionTuple, SnapshotError};
 use crate::content_hash::{CONTENT_HASH_VERSION, encode_preimage};
+use game_voxel::Tool;
+
 use crate::items::{ItemRegistry, ItemType, MAX_ITEM_TYPES};
 
 fn motion_from((drag, carry, lift): MotionTuple) -> Motion {
@@ -399,6 +401,22 @@ pub(super) fn decode_preimage(
             }
             tag => return Err(SnapshotError::BadOption(tag)),
         };
+        // ADR 0021: what mining it takes (the registry checks its bounds).
+        let mining = match reader.take::<u8>()? {
+            0 => None,
+            1 => Some(game_voxel::Mining {
+                ticks: reader.take()?,
+                tool: match reader.take::<u8>()? {
+                    0 => None,
+                    1 => Some(reader.text()?),
+                    tag => return Err(SnapshotError::BadOption(tag)),
+                },
+                tier: reader.take()?,
+                requires_tool: reader.take()?,
+                wrong_tool: reader.take()?,
+            }),
+            tag => return Err(SnapshotError::BadOption(tag)),
+        };
         shape_refs = shape_refs
             .saturating_add(set_count.saturating_mul(2))
             .saturating_add(corner_count.saturating_mul(8))
@@ -425,6 +443,7 @@ pub(super) fn decode_preimage(
             dampens,
             remains,
             multi_cell,
+            mining,
             ..BlockTypeDef::default()
         });
     }
@@ -496,6 +515,15 @@ pub(super) fn decode_preimage(
             places: match reader.take::<u8>()? {
                 0 => None,
                 1 => Some(reader.text()?),
+                tag => return Err(SnapshotError::BadOption(tag)),
+            },
+            tool: match reader.take::<u8>()? {
+                0 => None,
+                1 => Some(Tool {
+                    class: reader.text()?,
+                    tier: reader.take()?,
+                    speed: reader.take()?,
+                }),
                 tag => return Err(SnapshotError::BadOption(tag)),
             },
         });

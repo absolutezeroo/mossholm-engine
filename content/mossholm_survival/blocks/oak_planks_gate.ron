@@ -7,6 +7,7 @@
 // whether open or closed. Written by hand: the families cannot declare properties yet.
 // `color` is only the map colour; the in-game look is in assets/blocks/oak_planks_gate.ron.
 (
+    mining: (ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150),
     color: (162, 130, 78),
     properties: { "open": enum(["closed", "front", "back"]) },
     components: [

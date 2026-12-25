@@ -13,7 +13,7 @@ use bevy::{
     render::renderer::RenderAdapterInfo,
 };
 use game_sim::{
-    Blocks, MoveAbilities, MoveState, SimPos, SimVel, Tick, VoxelWorld, fly_speed_level,
+    Blocks, Items, MoveAbilities, MoveState, SimPos, SimVel, Tick, VoxelWorld, fly_speed_level,
 };
 use game_voxel::{RayHit, SubBlockPos};
 use lightyear::prelude::client::Client;
@@ -27,7 +27,7 @@ use crate::net::view_distance::{GrantedViewDistance, effective_view_distance};
 use crate::player::aim::TargetedBlock;
 use crate::player::camera::OrbitCamera;
 use crate::player::control::{FlySpeed, LocalPlayer};
-use crate::player::control::{SelectedBlock, placeable_blocks};
+use crate::player::control::{SelectedBlock, placeable_blocks, tool_in_slot};
 use crate::settings::ViewDistance;
 use crate::terrain::chunks::ChunkEntities;
 use crate::terrain::far::{FarTiles, FarViewSettings};
@@ -180,8 +180,9 @@ pub struct StatusSource<'w, 's> {
     free_cameras: Query<'w, 's, (&'static Transform, &'static FreeCameraState)>,
     fly_speed: Res<'w, FlySpeed>,
     targeted: Res<'w, TargetedBlock>,
-    /// The block bar's slot (absent in apps without the player's controls).
-    selected: Option<Res<'w, SelectedBlock>>,
+    /// The slot in hand (absent in apps without the player's controls) and the items (absent
+    /// before the handshake).
+    hand: (Option<Res<'w, SelectedBlock>>, Option<Res<'w, Items>>),
     /// Absent before the handshake installs the registry (step N8-5).
     blocks: Option<Res<'w, Blocks>>,
     world: Res<'w, VoxelWorld>,
@@ -241,9 +242,14 @@ impl StatusSource<'_, '_> {
             .and_then(|id| self.blocks.as_ref()?.name(id))
             .map(str::to_owned);
         let holding = self.blocks.as_ref().and_then(|blocks| {
-            let slot = self.selected.as_ref()?.0;
-            let block = placeable_blocks(blocks).nth(slot)?;
-            blocks.name(block).map(str::to_owned)
+            let (selected, items) = &self.hand;
+            let slot = selected.as_ref()?.0;
+            if let Some(block) = placeable_blocks(blocks).nth(slot) {
+                return blocks.name(block).map(str::to_owned);
+            }
+            let items = items.as_deref();
+            let tool = tool_in_slot(blocks, items, slot)?;
+            Some(items?.get(tool)?.name.clone())
         });
         let (pending, in_flight, finished) = self.queue.counts();
         let (far_tiles, far_granted, far_settings) =

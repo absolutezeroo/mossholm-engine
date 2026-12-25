@@ -16,15 +16,17 @@ pub enum IntentKind {
     Command,
     SetAppearance,
     SetFarView,
+    Mine,
 }
 
 impl IntentKind {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::EditRequest,
         Self::SetViewDistance,
         Self::Command,
         Self::SetAppearance,
         Self::SetFarView,
+        Self::Mine,
     ];
 
     /// Its name in the stats' rows (the one `serde` writes: a test compares them).
@@ -35,6 +37,7 @@ impl IntentKind {
             Self::Command => "command",
             Self::SetAppearance => "set_appearance",
             Self::SetFarView => "set_far_view",
+            Self::Mine => "mine",
         }
     }
 
@@ -49,6 +52,7 @@ impl IntentKind {
             ClientIntent::Command { .. } => Some(Self::Command),
             ClientIntent::SetAppearance(_) => Some(Self::SetAppearance),
             ClientIntent::SetFarView { .. } => Some(Self::SetFarView),
+            ClientIntent::Mine { .. } => Some(Self::Mine),
             ClientIntent::ChunkAck { .. } | ClientIntent::TileAck { .. } => None,
         }
     }
@@ -58,7 +62,8 @@ impl IntentKind {
     /// the rules. Beyond, the server refuses them, and a run would measure refusals.
     pub fn interval_ticks(self) -> u64 {
         match self {
-            Self::EditRequest => u64::from(EDIT_COOLDOWN_TICKS),
+            // One start for each block broken.
+            Self::EditRequest | Self::Mine => u64::from(EDIT_COOLDOWN_TICKS),
             Self::Command => 10,
             Self::SetViewDistance | Self::SetFarView => 15,
             Self::SetAppearance => 30,

@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use game_voxel::AIR_NAME;
+use game_voxel::{AIR_NAME, Tool};
 use serde::Deserialize;
 
 use super::{DEFAULT_STACK, ItemError, ItemType, MAX_ITEM_FILE_BYTES, check};
@@ -23,7 +23,7 @@ pub(crate) struct ItemPack<'a, S> {
 ///
 /// ```ron
 /// // content/mymod/items/pick.ron: the item `mymod:pick`
-/// (durability: (max: 60))
+/// (durability: (max: 60), tool: (class: "mymod:pick", tier: 1, speed: 200))
 /// ```
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -34,6 +34,17 @@ struct ItemFile {
     durability: Option<Most>,
     #[serde(default)]
     places: Option<String>,
+    #[serde(default)]
+    tool: Option<ToolSection>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ToolSection {
+    class: String,
+    #[serde(default)]
+    tier: u8,
+    speed: u16,
 }
 
 #[derive(Deserialize)]
@@ -64,6 +75,7 @@ pub(crate) fn load_items<S: AsRef<str>>(
                 max_stack: DEFAULT_STACK,
                 durability: None,
                 places: Some(block.name.clone()),
+                tool: None,
             };
             (block.name.clone(), item)
         })
@@ -129,5 +141,10 @@ fn item_of(name: String, file: ItemFile, block_item: Option<&ItemType>) -> ItemT
         places: file
             .places
             .or_else(|| block_item.and_then(|item| item.places.clone())),
+        tool: file.tool.map(|tool| Tool {
+            class: tool.class,
+            tier: tool.tier,
+            speed: tool.speed,
+        }),
     }
 }

@@ -2,4 +2,7 @@
 // crates/game_content/src/blocks.rs. The body of the reefs of the warm seas (step R5 of
 // docs/specs/worldgen.md): yellow horns. `color` is only the map colour; the in-game look is in
 // assets/blocks/horn_coral_block.ron.
-(color: (216, 199, 66))
+(
+    color: (216, 199, 66),
+    mining: (ticks: 45, tool: "mossholm_survival:pickaxe", requires_tool: true),
+)

@@ -53,6 +53,7 @@ fn a_placeable_block_makes_the_item_that_places_it() {
             max_stack: DEFAULT_STACK,
             durability: None,
             places: Some("mymod:floor".to_owned()),
+            tool: None,
         }
     );
 }
@@ -112,6 +113,8 @@ fn every_wrong_item_file_is_reported_at_once() {
             ("nowhere.ron", r#"(places: "mymod:absent")"#),
             ("air.ron", r#"(places: "mossholm:air")"#),
             ("huge.ron", &huge),
+            ("slow.ron", r#"(tool: (class: "mymod:pick", speed: 99))"#),
+            ("no_class.ron", r#"(tool: (class: "pick", speed: 100))"#),
         ],
     )
     .unwrap_err();
@@ -144,10 +147,15 @@ fn every_wrong_item_file_is_reported_at_once() {
         item("nowhere.ron", not_a_block("nowhere", "mymod:absent")),
         item("air.ron", not_a_block("air", AIR_NAME)),
         item("huge.ron", ItemError::FileTooLarge),
+        item("slow.ron", ItemError::BadTool("mymod:slow".to_owned())),
+        item(
+            "no_class.ron",
+            ItemError::BadTool("mymod:no_class".to_owned()),
+        ),
     ] {
         assert!(errors.contains(&expected), "{expected} not in {errors:?}");
     }
-    assert_eq!(errors.len(), 9, "{errors:?}");
+    assert_eq!(errors.len(), 11, "{errors:?}");
 }
 
 /// What a server's snapshot may hold is held to the same rules.
@@ -159,6 +167,7 @@ fn a_registry_refuses_types_out_of_order_or_placing_nothing() {
         max_stack: 1,
         durability: None,
         places: places.map(str::to_owned),
+        tool: None,
     };
     assert_eq!(
         ItemRegistry::new(vec![item("a:b", None), item("a:a", None)], &blocks),
@@ -194,6 +203,11 @@ fn the_shipped_tools_wear_and_blocks_stack() {
             (item.max_stack, item.durability, &item.places),
             (1, Some(60), &None)
         );
+        // Four of them mine faster, each its own class of blocks.
+        let class = item.tool.as_ref().map(|tool| tool.class.as_str());
+        let expected = format!("mossholm_survival:{tool}");
+        let mines = !matches!(tool, "hammer" | "sword");
+        assert_eq!(class, mines.then_some(expected.as_str()), "{tool}");
     }
     let block = get("mossholm_survival:stone");
     assert_eq!(block.places.as_deref(), Some("mossholm_survival:stone"));

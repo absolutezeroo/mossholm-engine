@@ -3,6 +3,7 @@
 // sticks to it.
 // `color` is only the map colour; the in-game look is in assets/blocks/sticky_piston.ron.
 (
+    mining: (ticks: 30, tool: "mossholm_survival:pickaxe", wrong_tool: 150),
     color: (154, 140, 116),
     opaque: false,
     properties: { "on": bool, "powered": bool },

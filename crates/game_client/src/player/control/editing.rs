@@ -1,18 +1,20 @@
-//! The block in hand, and the edits the mouse makes, predicted at once.
+//! What is in hand, and the edits the mouse makes, predicted at once: a block that takes time
+//! is mined by holding the button (`mining`).
 
 use bevy::prelude::*;
 use bevy::window::{CursorGrabMode, CursorOptions, PrimaryWindow};
 use game_net::IntentChannel;
 use game_protocol::ClientIntent;
 use game_sim::{
-    Blocks, Edit, EditCooldown, PlaceTrace, SimPos, Tick, VoxelWorld, player_aabb, try_edit_by,
-    try_edit_traced,
+    Blocks, Edit, EditCooldown, Items, PlaceTrace, SimPos, Tick, VoxelWorld, mining_outcome,
+    part_at, player_aabb, try_edit_by, try_edit_traced,
 };
-use game_voxel::{BlockFlags, BlockId, BlockRegistry};
+use game_voxel::{BlockFlags, BlockId, BlockRegistry, Cell, ItemTypeId, RayHit};
 use lightyear::prelude::client::Client;
 use lightyear::prelude::{Connected, LocalTimelineShift, MessageSender};
 
 use super::LocalPlayer;
+use super::mining::{Mining, Step, Target};
 use crate::input::{Actions, action};
 use crate::net::ChunkRevisions;
 use crate::net::edit_trace::{EditTrace, ServerAnswer, TracedEdit};
@@ -21,8 +23,9 @@ use crate::player::aim::TargetedBlock;
 use crate::player::camera::OrbitCamera;
 use crate::terrain::moving::passages::CellWritten;
 
-/// Slot of the block placed by right click, among the placeable blocks of the loaded content
-/// in registry order; the slot actions pick the first nine, the previous and next ones step back and forth through all of them, wrapping (until there is an inventory).
+/// Slot of what is in hand: the placeable blocks of the loaded content in registry order, then
+/// its tools in item order (until there is an inventory). The slot actions pick the first nine,
+/// the previous and next ones step back and forth through all of them, wrapping.
 #[derive(Resource, Default)]
 pub struct SelectedBlock(pub usize);
 
@@ -32,9 +35,11 @@ pub struct LocalEditCooldown(pub(super) EditCooldown);
 pub(super) fn select_block(
     actions: Actions<'_, '_>,
     blocks: Res<'_, Blocks>,
+    items: Option<Res<'_, Items>>,
     mut selected: ResMut<'_, SelectedBlock>,
 ) {
-    let count = placeable_blocks(&blocks).count();
+    let items = items.as_deref();
+    let count = placeable_blocks(&blocks).count() + tool_items(items).count();
     let slot = if let Some(slot) = action::SLOTS
         .iter()
         .position(|slot| actions.just_pressed(slot))
@@ -50,7 +55,31 @@ pub(super) fn select_block(
     selected.0 = slot;
     if let Some(block) = placeable_blocks(&blocks).nth(slot) {
         info!("Selected block: {}", blocks.name(block).unwrap_or("?"));
+    } else if let Some(tool) = tool_in_slot(&blocks, items, slot)
+        && let Some(item) = items.and_then(|items| items.get(tool))
+    {
+        info!("Selected tool: {}", item.name);
     }
+}
+
+/// The tools there are, in item order: the slots after the blocks.
+fn tool_items(items: Option<&Items>) -> impl Iterator<Item = ItemTypeId> + '_ {
+    items.into_iter().flat_map(|items| {
+        items
+            .iter()
+            .filter(|(_, item)| item.tool.is_some())
+            .map(|(id, _)| id)
+    })
+}
+
+/// The tool in `slot`, if the slot is one of the tools'.
+pub fn tool_in_slot(
+    blocks: &BlockRegistry,
+    items: Option<&Items>,
+    slot: usize,
+) -> Option<ItemTypeId> {
+    let past_the_blocks = slot.checked_sub(placeable_blocks(blocks).count())?;
+    tool_items(items).nth(past_the_blocks)
 }
 
 /// The slot after (`forward`) or before `current` among `count` placeable blocks, wrapping; a
@@ -75,27 +104,40 @@ pub fn placeable_blocks(registry: &BlockRegistry) -> impl Iterator<Item = BlockI
         .filter(|&id| registry.is(id, BlockFlags::PLACEABLE))
 }
 
-/// Left click breaks the targeted block, right click interacts with a block that has a
-/// transition (a gate, ADR 0041) unless sneaking, else places the selected block (its default
-/// state) by clicking the targeted face, with the camera's aim (`aim::place_edit`; where it
-/// goes is the shared resolver's call, ADR 0035): the edit for [`predict_edit`]. Reach was
-/// already checked by the aiming.
+/// Holding the break button breaks the targeted block, at once or after its mining time with
+/// what is in hand (`mining`); right click interacts with a block that has a transition (a gate,
+/// ADR 0041) unless sneaking, else places the selected block (its default state) by clicking the
+/// targeted face, with the camera's aim (`aim::place_edit`; where it goes is the shared
+/// resolver's call, ADR 0035): the edit for [`predict_edit`]. Reach was already checked by the
+/// aiming.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a Bevy system: each parameter is a resource it uses"
+)]
 pub(super) fn edit_from_mouse(
     actions: Actions<'_, '_>,
     windows: Query<'_, '_, &CursorOptions, With<PrimaryWindow>>,
     targeted: Res<'_, TargetedBlock>,
     selected: Res<'_, SelectedBlock>,
     blocks: Res<'_, Blocks>,
+    items: Option<Res<'_, Items>>,
     cameras: Query<'_, '_, &OrbitCamera>,
     world: Res<'_, VoxelWorld>,
+    tick: Res<'_, Tick>,
+    cooldown: Res<'_, LocalEditCooldown>,
+    mut mining: ResMut<'_, Mining>,
+    mut senders: Query<'_, '_, &mut MessageSender<ClientIntent>, (With<Client>, With<Connected>)>,
 ) -> Option<Edit> {
     let grabbed = windows
         .single()
         .is_ok_and(|cursor| cursor.grab_mode != CursorGrabMode::None);
-    let hit = targeted.0.filter(|_| grabbed)?;
-    if actions.just_pressed(action::BREAK) {
-        crate::player::aim::break_edit(&world, &hit)
-    } else if actions.just_pressed(action::USE) {
+    let hit = targeted.0.filter(|_| grabbed);
+    let breaking = actions.pressed(action::BREAK);
+    if !breaking || hit.is_none() {
+        mining.stop();
+    }
+    let hit = hit?;
+    if actions.just_pressed(action::USE) && !actions.just_pressed(action::BREAK) {
         // Sneaking (the movement's key): placing against an interactive block (unless its
         // `interact` answers a sneaking player), and a
         // `half_cell` block clicked on a side goes vertical (step M1).
@@ -104,16 +146,66 @@ pub(super) fn edit_from_mouse(
             return Some(interact);
         }
         let orbit = cameras.single().ok()?;
-        crate::player::aim::place_edit(
+        return crate::player::aim::place_edit(
             &hit,
             placeable_blocks(&blocks).nth(selected.0)?,
             orbit.move_yaw(),
             orbit.pitch,
             sneak,
-        )
-    } else {
-        None
+        );
     }
+    if !breaking {
+        return None;
+    }
+    let edit = crate::player::aim::break_edit(&world, &hit)?;
+    let (cell, block) = broken(&world, &blocks, &hit, edit)?;
+    let item = tool_in_slot(&blocks, items.as_deref(), selected.0);
+    let tool = item
+        .zip(items.as_deref())
+        .and_then(|(item, items)| items.get(item)?.tool.as_ref());
+    let needed = mining_outcome(blocks.mining(block), tool).ticks;
+    if needed == 0 {
+        // A block that takes no time goes at the press, one for each.
+        mining.stop();
+        return actions.just_pressed(action::BREAK).then_some(edit);
+    }
+    let target = Target {
+        block: hit.block,
+        cell,
+        part: block,
+        item,
+    };
+    match mining.hold(target, needed, *tick, cooldown.0.is_ready(*tick)) {
+        Step::Start => {
+            // Before the break, on the same ordered channel: the server times from it.
+            if let Ok(mut sender) = senders.single_mut() {
+                sender.send::<IntentChannel>(ClientIntent::Mine {
+                    tick: tick.0,
+                    block: hit.block,
+                    item,
+                });
+            }
+            None
+        }
+        Step::Wait => None,
+        Step::Break => Some(edit),
+    }
+}
+
+/// The cell `edit`, a break of `hit`, is aimed at, and the block of it that goes: the cell's, or
+/// the part of a mixed cell the hit lands on.
+fn broken(
+    world: &VoxelWorld,
+    blocks: &BlockRegistry,
+    hit: &RayHit,
+    edit: Edit,
+) -> Option<(Cell, BlockId)> {
+    let cell = world.cell(hit.block)?;
+    let block = match edit {
+        Edit::BreakPart { face, hit, .. } => part_at(blocks, cell, face, hit)?,
+        _ => cell.first,
+    };
+    Some((cell, block))
 }
 
 /// Predicts `edit`: applies it now if the shared rules (`game_sim::try_edit`, the function
@@ -228,7 +320,9 @@ pub fn predict_edit(
 pub(super) fn shift_edit_cooldown(
     shift: On<'_, '_, LocalTimelineShift>,
     mut cooldown: ResMut<'_, LocalEditCooldown>,
+    mut mining: ResMut<'_, Mining>,
 ) {
+    mining.shift(shift.delta);
     if let Some(last) = cooldown.0.last_edit() {
         cooldown.0 = EditCooldown::armed_at(Tick(last.0.wrapping_add_signed(shift.delta)));
     }

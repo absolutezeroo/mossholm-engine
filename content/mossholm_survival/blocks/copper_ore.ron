@@ -1,4 +1,7 @@
 // Block `mossholm_survival:copper_ore`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
 // `color` is only the map colour (world map, minimap). The in-game look (textures, tint) is in
 // assets/blocks/copper_ore.ron (ADR 0022).
-(color: (139, 127, 120))
+(
+    color: (139, 127, 120),
+    mining: (ticks: 90, tool: "mossholm_survival:pickaxe", requires_tool: true),
+)
