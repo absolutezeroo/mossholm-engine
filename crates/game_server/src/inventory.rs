@@ -157,7 +157,7 @@ pub(crate) fn plugin(app: &mut App) {
                 .after(crate::edit::apply_edit_requests)
                 .run_if(crate::shutdown::running),
         );
-    app.add_systems(PostUpdate, system::count_stocks);
+    app.add_systems(PostUpdate, (system::count_stocks, system::mark_paying));
     app.add_systems(
         Update,
         // What the tick's commands and actions changed, told with the rest of the tick. Before

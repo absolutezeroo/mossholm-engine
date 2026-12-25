@@ -6,6 +6,7 @@ use std::num::NonZeroU16;
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
+use game_net::PaysForBlocks;
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, Stack as SavedStack};
 use game_protocol::SlotAction;
 use game_sim::{Blocks, Items};
@@ -13,7 +14,7 @@ use game_voxel::{BlockId, BlockRegistry, ItemTypeId};
 
 use super::actions::{self, Planned, Rejected, Rules};
 use super::{HeldStack, Inventory, InventoryLimits, ItemIds, SelectedSlot};
-use crate::edit::{BlockStock, FrameEdits};
+use crate::edit::{BlockStock, FrameEdits, PaidBuilding};
 use crate::session::SessionPlayer;
 use crate::world::ChunkSaves;
 
@@ -298,6 +299,20 @@ pub(super) fn take_placed(
 fn placed_by(items: &Items, blocks: &BlockRegistry, name: &str) -> Option<BlockId> {
     let item = items.get(items.id_of(name)?)?;
     blocks.default_state(blocks.type_of(item.places.as_deref()?)?)
+}
+
+/// Tells each new player's client that placed blocks are paid for here.
+pub(super) fn mark_paying(
+    paid: Option<Res<'_, PaidBuilding>>,
+    players: Query<'_, '_, Entity, Added<Inventory>>,
+    mut commands: Commands<'_, '_>,
+) {
+    if paid.is_none() {
+        return;
+    }
+    for player in &players {
+        commands.entity(player).insert(PaysForBlocks);
+    }
 }
 
 /// Counts anew what each player whose inventory changed may place.

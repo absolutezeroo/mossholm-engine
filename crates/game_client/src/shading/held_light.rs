@@ -15,7 +15,7 @@ use bevy::render::storage::ShaderBuffer;
 use game_sim::{Blocks, Bodies, BodyState};
 use game_voxel::{Emission, MAX_LIGHT_LEVEL};
 
-use crate::player::control::{LocalPlayer, SelectedBlock, placeable_blocks};
+use crate::player::control::{Hotbar, LocalPlayer, SelectedBlock};
 use crate::units::to_blocks_f32;
 
 /// The binding of the held light's buffer in the terrain and character materials (after
@@ -102,6 +102,7 @@ pub fn follow_held_light(
     buffers: Option<ResMut<'_, Assets<ShaderBuffer>>>,
     blocks: Option<Res<'_, Blocks>>,
     selected: Option<Res<'_, SelectedBlock>>,
+    hotbar: Option<Res<'_, Hotbar>>,
     bodies: Res<'_, Bodies>,
     players: Query<'_, '_, (&GlobalTransform, Option<&BodyState>), With<LocalPlayer>>,
 ) {
@@ -109,7 +110,7 @@ pub fn follow_held_light(
         return;
     };
     let emission = blocks.as_ref().and_then(|blocks| {
-        let block = placeable_blocks(&blocks.0).nth(selected.as_ref()?.0)?;
+        let block = hotbar.as_ref()?.get(selected.as_ref()?.0).block?;
         Some(blocks.0.emission(block))
     });
     let eyes = players
@@ -135,6 +136,7 @@ pub fn follow_held_light(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::player::control::HotbarSlot;
 
     /// A lamp held lights at its levels over 15 from the eyes; nothing held, a block that
     /// emits nothing or no player gives no light.
@@ -174,9 +176,6 @@ mod tests {
         let lamp = registry
             .id_of("mossholm_survival:amber_lamp[lit=true]")
             .unwrap();
-        let slot = placeable_blocks(&registry)
-            .position(|block| block == lamp)
-            .unwrap();
         let emission = registry.emission(lamp);
         let mut app = App::new();
         app.add_plugins(MinimalPlugins)
@@ -203,8 +202,16 @@ mod tests {
         app.update();
         assert_eq!(held(&app), (32, vec![[0.0; 4]; 2]), "no block bar yet");
 
+        let bar = vec![HotbarSlot {
+            block: Some(lamp),
+            item: None,
+        }];
         app.insert_resource(Blocks(registry))
-            .insert_resource(SelectedBlock(slot));
+            .insert_resource(Hotbar {
+                slots: bar,
+                paid: false,
+            })
+            .insert_resource(SelectedBlock(0));
         app.update();
         let expected = HeldLight::of(Some(emission), Some(feet + Vec3::Y * 2.75));
         assert_ne!(expected, HeldLight::default());

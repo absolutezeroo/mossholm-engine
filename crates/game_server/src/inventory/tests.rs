@@ -7,13 +7,14 @@ use std::sync::LazyLock;
 use bevy::ecs::system::RunSystemOnce as _;
 use bevy::prelude::*;
 use game_content::ItemRegistry;
+use game_net::PaysForBlocks;
 use game_persistence::{ItemOp, PlayerSession, StoredStack};
 use game_protocol::{ItemId, PlayerId};
 use game_sim::{Blocks, Items};
 use proptest::prelude::*;
 
 use super::{Inventory, InventoryLimits, ItemIds, ItemSystem, Refused, SelectedSlot};
-use crate::edit::{BlockStock, FrameEdits};
+use crate::edit::{BlockStock, FrameEdits, PaidBuilding};
 use crate::session::SessionPlayer;
 use crate::world::ChunkSaves;
 
@@ -152,6 +153,20 @@ fn a_placement_takes_from_the_selected_stack_else_the_first() {
         held(&app, player),
         [(0, BLOCK.to_owned(), 98), (2, PICK.to_owned(), 1)]
     );
+}
+
+/// Only a world where blocks are paid for tells its players so.
+#[test]
+fn the_players_of_a_paid_world_are_told() {
+    let (mut app, player) = app(9);
+    app.add_systems(Update, super::system::mark_paying);
+    app.update();
+    assert!(app.world().get::<PaysForBlocks>(player).is_none());
+    app.init_resource::<PaidBuilding>();
+    let session = *app.world().get::<SessionPlayer>(player).unwrap();
+    let newcomer = app.world_mut().spawn((session, Inventory::default())).id();
+    app.update();
+    assert!(app.world().get::<PaysForBlocks>(newcomer).is_some());
 }
 
 fn wear(app: &mut App, player: Entity, name: &str, selected: u16) {

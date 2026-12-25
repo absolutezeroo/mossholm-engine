@@ -1,11 +1,10 @@
-//! What this client's player holds, as an item: that of the slot picked, until the inventory rules the
-//! hand. Told to the server for the others to see (`net::hand`), and drawn (`character::held`).
+//! What this client's player holds, as an item: that of the place picked in the block bar. Told to the server for the others to see (`net::hand`), and drawn (`character::held`).
 
 use bevy::prelude::*;
-use game_sim::{Blocks, Items};
-use game_voxel::{BlockRegistry, ItemTypeId};
+use game_voxel::ItemTypeId;
 
-use super::editing::{SelectedBlock, placeable_blocks, tool_in_slot};
+use super::editing::SelectedBlock;
+use super::hotbar::Hotbar;
 
 /// The hand of this client's player.
 #[derive(Resource, Clone, Copy, PartialEq, Eq, Default, Debug)]
@@ -20,44 +19,29 @@ pub(super) fn plugin(app: &mut App) {
     crate::session::reset_on_leave::<LocalHand>(app);
     app.init_resource::<LocalHand>().add_systems(
         Update,
-        follow_slot
-            .run_if(resource_exists::<Blocks>)
-            .in_set(crate::schedule::ClientSet::Controls),
+        follow_slot.in_set(crate::schedule::ClientSet::Controls),
     );
 }
 
-/// Only when the slot or the world's content changes: it goes through every block.
+/// Only when the place picked or what the bar holds changes.
 fn follow_slot(
     selected: Res<'_, SelectedBlock>,
-    blocks: Res<'_, Blocks>,
-    items: Option<Res<'_, Items>>,
+    hotbar: Res<'_, Hotbar>,
     mut hand: ResMut<'_, LocalHand>,
 ) {
-    let changed = selected.is_changed()
-        || blocks.is_changed()
-        || items.as_ref().is_some_and(DetectChanges::is_changed);
-    if changed {
-        let item = item_in_slot(&blocks, items.as_deref(), selected.0);
+    if selected.is_changed() || hotbar.is_changed() {
+        let item = hotbar.get(selected.0).item;
         let used = hand.used;
         hand.set_if_neq(LocalHand { item, used });
     }
 }
 
-/// The tool of the slot, or the item that places its block.
-fn item_in_slot(blocks: &BlockRegistry, items: Option<&Items>, slot: usize) -> Option<ItemTypeId> {
-    let Some(block) = placeable_blocks(blocks).nth(slot) else {
-        return tool_in_slot(blocks, items, slot);
-    };
-    let key = blocks.state_key(block)?;
-    let name = key.split('[').next()?;
-    items?
-        .iter()
-        .find(|(_, item)| item.places.as_deref() == Some(name))
-        .map(|(id, _)| id)
-}
-
 #[cfg(test)]
 mod tests {
+    use game_sim::{Blocks, Items};
+
+    use super::super::editing::placeable_blocks;
+    use super::super::hotbar::fill_hotbar;
     use super::*;
 
     /// Each slot holds the item that places its block, or its tool; past the last, nothing.
@@ -67,9 +51,10 @@ mod tests {
         let mut app = App::new();
         app.init_resource::<SelectedBlock>()
             .init_resource::<LocalHand>()
+            .init_resource::<Hotbar>()
             .insert_resource(Blocks(shipped.registry.clone()))
             .insert_resource(Items(shipped.items.clone()))
-            .add_systems(Update, follow_slot);
+            .add_systems(Update, (fill_hotbar, follow_slot).chain());
         let blocks = placeable_blocks(&shipped.registry).count();
         let tools = (shipped.items.iter())
             .filter(|(_, item)| item.tool.is_some())

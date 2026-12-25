@@ -10,6 +10,7 @@
 mod editing;
 mod flight;
 mod hand;
+mod hotbar;
 mod mining;
 
 use bevy::prelude::*;
@@ -26,13 +27,15 @@ use crate::player::camera::{self, OrbitCamera, OrbitCameraSettings};
 use crate::player::correction::EasedCorrection;
 use crate::player::input_gate::{PlayerControls, player_controls_active, player_walks};
 
-pub use editing::{LocalEditCooldown, SelectedBlock, placeable_blocks, predict_edit, tool_in_slot};
+pub use editing::{LocalEditCooldown, SelectedBlock, placeable_blocks, predict_edit};
 pub(crate) use editing::{edit_from_mouse, mine_nothing};
 use editing::{select_block, shift_edit_cooldown};
 pub use flight::{FlyControls, FlySpeed, FlyToggle, NoclipToggle};
 pub(crate) use flight::{follow_noclip_replies, scroll_fly_speed, wheel_sets_fly_speed};
 use flight::{seed_fly_toggle, toggle_fly};
 pub use hand::LocalHand;
+pub use hotbar::{Hotbar, HotbarSlot};
+use hotbar::{fill_hotbar, tell_selected};
 pub use mining::Mining;
 
 /// The locally controlled player.
@@ -68,6 +71,7 @@ pub fn plugin(app: &mut App) {
     crate::session::reset_on_leave::<FlySpeed>(app);
     crate::session::reset_on_leave::<LocalEditCooldown>(app);
     crate::session::reset_on_leave::<SelectedBlock>(app);
+    crate::session::reset_on_leave::<Hotbar>(app);
     crate::session::reset_on_leave::<Mining>(app);
     hand::plugin(app);
     app.init_resource::<JumpLatch>()
@@ -81,12 +85,22 @@ pub fn plugin(app: &mut App) {
         .add_observer(shift_edit_cooldown)
         .init_resource::<OrbitCameraSettings>()
         .init_resource::<SelectedBlock>()
+        .init_resource::<Hotbar>()
         .init_resource::<Mining>()
+        .add_systems(
+            RunFixedMainLoop,
+            // With the controls off too: the inventory changes while its screen is open, and
+            // what is in hand follows.
+            fill_hotbar
+                .run_if(resource_exists::<Blocks>)
+                .before(PlayerControlSystems)
+                .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
+        )
         .add_systems(
             RunFixedMainLoop,
             (
                 // Before `grab_cursor`, so the click that grabs the cursor edits nothing.
-                (select_block, edit_from_mouse.pipe(predict_edit))
+                (select_block, tell_selected, edit_from_mouse.pipe(predict_edit))
                     // A block picked in the frame of the click is the one placed.
                     .chain()
                     // Not before the handshake installs the registry.

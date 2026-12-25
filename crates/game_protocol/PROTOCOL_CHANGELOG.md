@@ -5,6 +5,12 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v28 — 2026-12-25
+
+- Placing costs the block in a world without cheats (ADR 0024, step I4). A replicated component with no field, not predicted, registered last (id 10): `PaysForBlocks`, on each player of such a world; its client shows the first places of the inventory as the block bar and sends `ClientIntent::Slot(SlotAction::SelectHotbar)` (v22) with the place picked.
+- Goldens, for the owner's review: `wire_format` component bytes (one line added) and registration order (id 10 added).
+- `PROTOCOL_VERSION` 28: the LAN token request's and announcement's version byte becomes `1c` (`tests/lan_golden.rs`).
+
 ## v27 — 2026-12-25
 
 - Emotes (ADR 0074). `ClientIntent::Emote { tick, emote }`, appended last (index 14), on the `Intent` channel: the last tick its client had simulated, which the server waits for (a second at most, as for an edit), and an option of an `EmoteName`, a text `pack:name` of at most `MAX_EMOTE_NAME_BYTES` = 64 bytes, checked at decode. None ends the one played. Not answered; the server refuses what it has no rule for, what comes too soon and what its player's movement would end.

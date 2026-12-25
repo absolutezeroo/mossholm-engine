@@ -15,7 +15,7 @@
 use bevy::prelude::*;
 use game_net::{
     Act, EmotePlayed, MoveAction, NetClientPlugin, NetServerPlugin, PRE_GAME_RESEND_MIN_DELAY,
-    PlayerAction, PlayerEmote, PlayerGaze, PlayerHand,
+    PaysForBlocks, PlayerAction, PlayerEmote, PlayerGaze, PlayerHand,
 };
 use game_protocol::{EmoteName, MoveInput};
 use game_sim::{BodyId, BodyState, MoveAbilities, MoveState, Posture, SimPos, SimVel};
@@ -246,6 +246,8 @@ fn golden_component_bytes() {
         let emote = PlayerEmote { played };
         dump += &format!("{emote:?} -> {}\n", hex(&emote));
     }
+    assert!(hex(&PaysForBlocks).is_empty());
+    dump += &format!("{PaysForBlocks:?} -> no byte\n");
     insta::assert_snapshot!(dump);
 }
 
