@@ -1,11 +1,11 @@
 //! Poses every character from its simulated motion (`SimVel`, `MoveState`, both replicated, so
 //! remote players animate like the local one) in layers of our own (ADR 0074): the bones at rest,
 //! the clip of what the body does, faded in over the last one ([`fades`]), the arm that carries an
-//! item ([`carry`]), the arm that mines, places or uses ([`swing`]), then the torso and the head turned to the look ([`stance`]) and by the body's
-//! weight ([`weight`]). Bevy loads the clips
+//! item ([`carry`]), the emote ([`emote`]), the arm that mines, places or uses ([`swing`]), then the
+//! torso and the head turned to the look ([`stance`]) and by the body's weight ([`weight`]). Bevy loads the clips
 //! ([`clips`]) and evaluates none of them.
-//! Another player is drawn a little in the past: its clips, heading, body, fluid, look, item and
-//! what it does are those of the state drawn (`net::players::smoothing`), not of the last one received.
+//! Another player is drawn a little in the past: its clips, heading, body, fluid, look, item, emote
+//! and what it does are those of the state drawn (`net::players::smoothing`), not of the last one received.
 //! In a fluid (`game_sim::fluid_contact`, read from the fluids this client holds) a body off the
 //! ground swims, or treads when it goes nowhere.
 //! The gaits go on with the distance travelled, never with time, so that a foot on the ground
@@ -13,11 +13,12 @@
 //! The model turns, smoothed, towards its horizontal movement; one that looks elsewhere walks
 //! sideways or backward.
 //!
-//! Which clip plays for each movement and for what is mined with, the gaits' strides and when an
+//! Which clip plays for each movement, for what is mined with and for each emote, the gaits' strides and when an
 //! arm touches are the packs' ([`slots`], `game_content::CharacterAnimations`).
 
 mod carry;
 mod clips;
+mod emote;
 mod fades;
 mod slots;
 mod stance;
@@ -27,7 +28,7 @@ mod timing_tests;
 mod weight;
 
 #[cfg(test)]
-pub(super) use clips::tests::shipped_clips;
+pub(crate) use clips::tests::shipped_clips;
 pub use slots::{Clips, Models};
 
 use std::time::Duration;
@@ -35,6 +36,7 @@ use std::time::Duration;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::{BodySlot, ItemType};
+use game_net::{EmotePlayed, PlayerEmote};
 use game_protocol::MoveInput;
 use game_sim::{
     Blocks, Bodies, BodyMotion, BodyState, FluidContact, Items, Modes, MoveState, Posture, SimPos,
@@ -50,6 +52,7 @@ use crate::player::control::{LocalHand, LocalPlayer, Mining};
 use crate::units::{BLOCKS_PER_SECOND_PER_UNIT, top_speed};
 use carry::Carry;
 use clips::Pose;
+use emote::{Emote, Playing};
 use fades::Fades;
 use slots::Does;
 use stance::{Bearing, Look, Stance};
@@ -295,6 +298,7 @@ pub struct Animator {
     /// The swing of another clip on its way out: what it mines with changed.
     leaving: Option<(usize, Swing)>,
     carry: Carry,
+    emote: Emote,
     stance: Stance,
     weight: Weight,
     pose: Pose,
@@ -310,6 +314,7 @@ impl Animator {
             swing: Swing::default(),
             leaving: None,
             carry: Carry::default(),
+            emote: Emote::default(),
             stance: Stance::default(),
             weight: Weight::default(),
             pose: Pose::default(),
@@ -331,7 +336,7 @@ impl Animator {
         &mut self,
         seconds: f32,
         motion: Motion,
-        arm: Arm,
+        (arm, emote): (Arm, Option<Playing>),
         clips: &Clips,
         settings: &AnimationSettings,
     ) {
@@ -352,6 +357,8 @@ impl Animator {
             Duration::from_millis(settings.fade_ms).as_secs_f32(),
         );
         self.carry.advance(seconds, arm.hold, fades.1);
+        let fade = Duration::from_millis(settings.fade_ms);
+        self.emote.advance(seconds, emote, clips, fade);
         if arm.swing.is_some() && arm.swing != self.swinging {
             let before = std::mem::take(&mut self.swing);
             self.leaving = self.swinging.map(|clip| (clip, before));
@@ -371,6 +378,7 @@ impl Animator {
         self.pose.rest(&clips.skeleton);
         self.fades.lay(clips, &mut self.pose);
         self.carry.lay(clips, &mut self.pose);
+        self.emote.lay(clips, &mut self.pose);
         let leaving = self.leaving.iter().map(|(clip, swing)| (*clip, swing));
         let mut acting: f32 = 0.0;
         for (clip, swing) in leaving.chain(self.swinging.map(|clip| (clip, &self.swing))) {
@@ -495,6 +503,18 @@ impl LocalArm<'_, '_> {
         Arm::new(mined, struck, of(mining.item()), of(hand.item), clips)
     }
 
+    /// The emote this client's player plays, whose body is in `state`: as the server says, but for a
+    /// movement that ends it, which shows at once.
+    fn emote(&self, played: &EmotePlayed, state: &MoveState, clips: &Clips) -> Option<Playing> {
+        let ticks = (self.tick.as_deref()?.0).saturating_sub(played.since) as f32;
+        Some(Playing {
+            place: clips.emote_named(played.emote.as_str())?,
+            since: played.since,
+            elapsed: (ticks + self.fixed.overstep_fraction()) / TICK_HZ as f32,
+            ended: played.ends_in(state),
+        })
+    }
+
     /// What the arm of `other` does, as [`Self::read`].
     fn of_other(&self, other: &OtherPlayer, clips: &Clips) -> Arm {
         let second = TICK_HZ as f32;
@@ -506,6 +526,17 @@ impl LocalArm<'_, '_> {
         let item = (self.items.as_deref()).and_then(|items| items.0.get(other.item()?));
         Arm::new(mined, (other.broke(), other.used()), item, item, clips)
     }
+}
+
+/// The emote `other` is drawn playing: its server ends it in the state it is drawn in.
+fn emote_of_other(other: &OtherPlayer, clips: &Clips) -> Option<Playing> {
+    let (played, elapsed) = other.emote()?;
+    Some(Playing {
+        place: clips.emote_named(played.emote.as_str())?,
+        since: played.since,
+        elapsed: elapsed as f32 / TICK_HZ as f32,
+        ended: false,
+    })
 }
 
 #[expect(
@@ -526,6 +557,7 @@ pub(crate) fn animate(
             &MoveState,
             Option<&BodyState>,
             Option<&OtherPlayer>,
+            Option<&PlayerEmote>,
             Has<LocalPlayer>,
         ),
     >,
@@ -547,7 +579,8 @@ pub(crate) fn animate(
         pitch: camera.pitch,
     });
     for (parent, mut transform, mut animator) in &mut models {
-        let Ok((&pos, &vel, &movement, held, other, local)) = characters.get(parent.parent())
+        let Ok((&pos, &vel, &movement, held, other, emote, local)) =
+            characters.get(parent.parent())
         else {
             continue;
         };
@@ -613,7 +646,13 @@ pub(crate) fn animate(
             None if local => own_arm,
             None => Arm::default(),
         };
-        animator.advance(time.delta_secs(), motion, arm, clips, &settings);
+        let emote = match other {
+            Some(other) => emote_of_other(other, clips),
+            None => emote
+                .filter(|_| local)
+                .and_then(|emote| arms.emote(emote.played.as_ref()?, &state, clips)),
+        };
+        animator.advance(time.delta_secs(), motion, (arm, emote), clips, &settings);
         animator.build(clips);
         animator.write(clips, &mut bones);
     }
@@ -869,7 +908,7 @@ mod tests {
                 hold: None,
                 swing: Some(second as usize),
             };
-            animator.advance(1.0 / 240.0, ground(0.0), arm, &clips, &settings);
+            animator.advance(1.0 / 240.0, ground(0.0), (arm, None), &clips, &settings);
             animator.build(&clips);
             let held = animator.pose.bones().to_vec();
             for (a, b) in last.iter().flatten().zip(&held) {

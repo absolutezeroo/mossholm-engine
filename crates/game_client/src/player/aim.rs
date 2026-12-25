@@ -22,24 +22,28 @@ pub struct TargetedBlock(pub Option<RayHit>);
 
 pub fn plugin(app: &mut App) {
     crate::session::reset_on_leave::<TargetedBlock>(app);
-    app.init_resource::<TargetedBlock>()
-        .add_systems(
-            RunFixedMainLoop,
-            // After the camera has been placed for this frame. No aiming from the F4 free
-            // camera (the ray would not start behind the player), nor while the pause menu is
-            // open or a text field has focus.
-            update_target
-                .run_if(crate::player::input_gate::player_controls_active)
-                .run_if(resource_exists::<Blocks>)
-                .in_set(RunFixedMainLoopSystems::AfterFixedMainLoop)
-                .after(crate::player::camera::follow_target),
-        )
-        .add_systems(
-            Update,
-            draw_target
-                .run_if(resource_exists::<Blocks>)
-                .in_set(crate::schedule::ClientSet::Scene),
-        );
+    keep_aiming(app);
+    app.add_systems(
+        Update,
+        draw_target
+            .run_if(resource_exists::<Blocks>)
+            .in_set(crate::schedule::ClientSet::Scene),
+    );
+}
+
+fn keep_aiming(app: &mut App) {
+    app.init_resource::<TargetedBlock>().add_systems(
+        RunFixedMainLoop,
+        // After the camera has been placed for this frame. No aiming from the F4 free
+        // camera (the ray would not start behind the player), nor while the pause menu is
+        // open or a text field has focus. While an emote is picked the player walks on: so does
+        // what it aims at, or the first click after it would be for a block left behind.
+        update_target
+            .run_if(crate::player::input_gate::player_walks)
+            .run_if(resource_exists::<Blocks>)
+            .in_set(RunFixedMainLoopSystems::AfterFixedMainLoop)
+            .after(crate::player::camera::follow_target),
+    );
 }
 
 fn update_target(
@@ -389,6 +393,37 @@ mod tests {
         };
         assert_eq!(targeted(6.75), Some(wall));
         assert_eq!(targeted(7.25), None);
+    }
+
+    /// The player walks on while it picks an emote: the block it aimed at when the wheel opened is
+    /// not the one its next click is for. A menu clears the aim itself.
+    #[test]
+    fn the_aim_follows_the_player_while_it_picks_an_emote() {
+        let mut app = App::new();
+        app.init_resource::<VoxelWorld>()
+            .insert_resource(Blocks(
+                BlockRegistry::new(vec![game_voxel::BlockDef {
+                    name: game_voxel::AIR_NAME.to_owned(),
+                    flags: game_voxel::BlockFlags::default(),
+                    color: [0; 3],
+                }])
+                .unwrap(),
+            ))
+            .insert_resource(crate::units::tall_body());
+        keep_aiming(&mut app);
+        let behind = RayHit {
+            block: BlockPos::new(0, 0, 0),
+            face: None,
+            point: [0.0; 3],
+            distance: 0.0,
+        };
+        app.insert_resource(TargetedBlock(Some(behind)));
+        app.world_mut().spawn((CameraTarget, Transform::default()));
+        app.world_mut()
+            .spawn((OrbitCamera::default(), Transform::default()));
+        app.world_mut().spawn(crate::player::input_gate::MouseTaken);
+        app.world_mut().run_schedule(RunFixedMainLoop);
+        assert!(app.world().resource::<TargetedBlock>().0.is_none());
     }
 
     /// The crosshair hits a slab's own top at half height, and goes through its

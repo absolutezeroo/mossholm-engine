@@ -409,7 +409,7 @@ pub(crate) fn settle_edits(
     // The far view's surface (ADR 0046): the new tops of the changed columns, their tiles
     // dirty, and the rows whose stored row is known in this tick's batch too.
     if let Some(surface) = surface.as_deref_mut() {
-        frame.update_surface(surface, &world, &sky, *tick);
+        frame.update_surface(surface, &world, &blocks, &sky, *tick);
         saves.record_surface(surface.take_writes());
     }
     frame.journal(&mut saves, world_limits.checkpoint_edits(), *tick);

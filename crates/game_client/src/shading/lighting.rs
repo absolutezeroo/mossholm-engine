@@ -317,6 +317,7 @@ mod tests {
                     frames: Handle::default(),
                     moving_boxes: Handle::default(),
                     moving_poses: Handle::default(),
+                    model_corners: Handle::default(),
                     far: false,
                 },
             });

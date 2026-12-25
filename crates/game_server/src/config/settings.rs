@@ -44,6 +44,7 @@ use crate::edit::{
     INTERACT_REFILL_TICKS, MAX_EDIT_REQUESTS_PER_FRAME, MINING_TOLERANCE_RANGE,
     MINING_TOLERANCE_TICKS,
 };
+use crate::emotes::{DEFAULT_EMOTE_COOLDOWN_TICKS, EMOTE_COOLDOWN_TICKS_RANGE};
 use crate::failures::{
     DEFAULT_FAILED_SYSTEM_LOG_INTERVAL_MS, DEFAULT_FAILED_SYSTEM_STOP_TICKS,
     FAILED_SYSTEM_LOG_INTERVAL_MS_RANGE, FAILED_SYSTEM_STOP_TICKS_RANGE,
@@ -455,6 +456,15 @@ server_settings! {
                  Range: {} to {}.",
                 GAZE_UPDATE_TICKS_RANGE.start(),
                 GAZE_UPDATE_TICKS_RANGE.end()
+            );
+        /// How often a player may start an emote (`emotes`, ADR 0074).
+        emote_cooldown_ticks: u32 = DEFAULT_EMOTE_COOLDOWN_TICKS, range(EMOTE_COOLDOWN_TICKS_RANGE),
+            format!(
+                "Server ticks (30 per second) before a player may start another emote: each one is\n\
+                 sent to the players who see it.\n\
+                 Range: {} to {}.",
+                EMOTE_COOLDOWN_TICKS_RANGE.start(),
+                EMOTE_COOLDOWN_TICKS_RANGE.end()
             );
         max_input_messages_per_frame: usize = MAX_INPUT_MESSAGES_PER_FRAME,
             ceiling(1, MAX_INPUT_MESSAGES_PER_FRAME),

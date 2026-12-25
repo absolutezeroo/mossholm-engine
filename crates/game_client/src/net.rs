@@ -7,6 +7,7 @@ pub mod connection;
 pub mod discovery;
 pub mod edit_trace;
 pub mod edits;
+pub(crate) mod emotes;
 pub mod far_view;
 mod hand;
 pub mod inventory;
@@ -66,6 +67,7 @@ pub fn plugin(app: &mut App) {
         far_view::plugin,
         appearance::plugin,
         hand::plugin,
+        emotes::plugin,
         inventory::plugin,
     ));
 }

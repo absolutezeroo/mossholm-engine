@@ -87,3 +87,11 @@ No field is parsed before it acts: the format opens once the layers work in code
 - **A hold is added** to what the layers under it do, rather than winning on its bones: an arm that carries still swings with the walk.
 - **`use` fills the arm for a block placed as for a block used**, from one counter (`PlayerAction::used`).
 - **An item is drawn from its pack's `assets/items/` file**, a model or a picture given thickness, else as the block it places; an item with neither is not drawn.
+
+## Amendment (2026-12-25, step 13, pending the owner's approval)
+
+- **An emote's rule stays on the server.** Point 4 wanted it hashed and sent; no client needs it. `emotes/<name>.ron` is in neither the content hash nor the snapshot, so a server adds an emote without its clients' content changing, and one a client has no look for is not seen there.
+- **An emote travels by its name**, `pack:name` (64 bytes at most, protocol v27): a number would need a table both sides agree on. It is sent when it starts and when it ends, not each tick.
+- **`PlayerEmote` says when it started and whether moving ends it**, so that a late arrival joins in step and its own player sees it end at once.
+- **A wheel picks it**: held key, mouse movement, let go. The player walks on meanwhile.
+- **No capability is asked yet**: every player may play every emote of the server's packs, half a second apart (`emote_cooldown_ticks`).

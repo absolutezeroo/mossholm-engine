@@ -94,6 +94,8 @@ pub struct LoadedWorld {
     pub items: ItemRegistry,
     /// The content's bodies (ADR 0055), as `items`.
     pub bodies: PackBodies,
+    /// The content's emotes (ADR 0074): [`crate::insert_emotes`].
+    pub emotes: game_content::PackEmotes,
     /// The content's screens (ADR 0071), as `items`.
     pub screens: PackScreens,
     /// The content's fluids by block type name, spreading as when the world was made:
@@ -262,6 +264,7 @@ pub fn open_world_database(
         rules,
         items,
         bodies,
+        emotes,
         screens,
     } = world;
     refuse_lost_database(&dir)?;
@@ -392,6 +395,7 @@ pub fn open_world_database(
             content_rules: Arc::new(content_rules),
             items,
             bodies,
+            emotes,
             screens,
             registry: blocks.registry,
             database: WorldDatabase(client),

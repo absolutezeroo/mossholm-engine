@@ -186,6 +186,7 @@ fn main() -> anyhow::Result<()> {
     .context("building the registry snapshot clients receive")?;
     game_server::follow_content_change(&mut app, &world.report);
     game_server::insert_content_rules(&mut app, world.content_rules);
+    game_server::insert_emotes(&mut app, world.emotes);
     app.insert_resource(world.database)
         .insert_resource(world.clock)
         .insert_resource(world.loads)

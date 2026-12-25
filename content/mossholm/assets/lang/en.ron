@@ -543,11 +543,16 @@
         "mossholm.action.slot_9": "Block 9",
         "mossholm.action.view": "First or third person",
         "mossholm.action.console": "Command console",
+        "mossholm.action.emotes": "Emotes, while held",
         "mossholm.action.inventory": "Inventory",
         "mossholm.key.mouse_left": "Left click",
         "mossholm.key.mouse_right": "Right click",
         "mossholm.key.mouse_middle": "Middle click",
         "mossholm.key.mouse_other": "Mouse {0}",
+        // The emotes, while their key is held.
+        "mossholm.emotes.stop": "Stop",
+        "mossholm.emotes.hint": "Point, then let go",
+        "mossholm.emotes.page": "Page {0} of {1}: turn the mouse's wheel",
         // The command console, and why a command failed.
         "mossholm.console.more_names": "{0}  ... ({1} more)",
         "mossholm.console.too_long": "Too long to send: {0} bytes, at most {1}. Nothing was sent.",

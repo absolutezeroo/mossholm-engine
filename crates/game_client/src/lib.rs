@@ -11,6 +11,7 @@ mod console;
 pub mod content;
 mod coords;
 mod debug;
+mod emotes;
 mod input;
 mod lan;
 mod menu;
@@ -292,6 +293,7 @@ fn assemble(
             console::plugin,
             video::plugin,
             screens::plugin,
+            emotes::plugin,
             texts::plugin,
         ))
         .insert_resource(ClearColor(SKY))

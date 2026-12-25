@@ -44,6 +44,7 @@ actions! {
     "close screen" = ClientIntent::CloseScreen { .. },
     "stop mining" = ClientIntent::StopMining { .. },
     "hold" = ClientIntent::Hold { .. },
+    "emote" = ClientIntent::Emote { .. },
 }
 
 /// Actions that no behaviour sends, and why that is right for now.
@@ -77,6 +78,10 @@ const EXCUSED: &[(&str, &str)] = &[
     ("close screen", "the server opens no screen yet (step I3d)"),
     ("stop mining", "comes after a \"mine\""),
     ("hold", "a bot holds no item"),
+    (
+        "emote",
+        "a pack's, and a bot reads no pack; it costs what a look does, which bots send",
+    ),
 ];
 
 /// What the bots send in a few minutes, whatever the server answers.

@@ -8,7 +8,8 @@
 mod wire;
 
 use game_protocol::{
-    ClientIntent, Edit, EditResult, PlaceAim, VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN, WorldToClient,
+    ClientIntent, Edit, EditResult, EmoteName, MAX_EMOTE_NAME_BYTES, PlaceAim, VIEW_DISTANCE_MAX,
+    VIEW_DISTANCE_MIN, WorldToClient,
 };
 use game_voxel::{BlockId, BlockPos, ChunkRevision, Face, ItemTypeId};
 use proptest::prelude::*;
@@ -143,6 +144,18 @@ proptest! {
     }
 
     #[test]
+    fn emote_roundtrip(
+        tick in any::<u32>(),
+        name in proptest::option::of("[a-z0-9_]{1,31}:[a-z0-9_]{1,32}"),
+    ) {
+        let emote = name.map(|name| EmoteName::new(&name).unwrap());
+        let msg = ClientIntent::Emote { tick, emote };
+        let bytes = encode(&msg);
+        prop_assert!(bytes.len() <= 8 + MAX_EMOTE_NAME_BYTES);
+        prop_assert_eq!(postcard::from_bytes::<ClientIntent>(&bytes).unwrap(), msg);
+    }
+
+    #[test]
     fn stop_mining_roundtrip(tick in any::<u32>()) {
         let msg = ClientIntent::StopMining { tick };
         let bytes = encode(&msg);
@@ -228,10 +241,23 @@ fn largest_messages_hit_the_max_size() {
 
 #[test]
 fn invalid_bytes_are_rejected() {
-    // ClientIntent variant 14 does not exist (yet; 13 is `Hold`, the last): the bytes
+    // ClientIntent variant 15 does not exist (yet; 14 is `Emote`, the last): the bytes
     // after it are read by the last one, so only the variant is refused.
-    assert!(postcard::from_bytes::<ClientIntent>(&[13, 0]).is_ok());
-    assert!(postcard::from_bytes::<ClientIntent>(&[14, 0]).is_err());
+    assert!(postcard::from_bytes::<ClientIntent>(&[14, 0, 0]).is_ok());
+    assert!(postcard::from_bytes::<ClientIntent>(&[15, 0, 0]).is_err());
+    // An emote's name: no pack, a character no name has, too long, longer than what follows.
+    let emote = |name: &[u8]| {
+        let length = u8::try_from(name.len()).unwrap();
+        postcard::from_bytes::<ClientIntent>(&[&[14, 0, 1, length], name].concat())
+    };
+    assert!(emote(b"a:b").is_ok());
+    let longest = [b"a:", [b'b'; MAX_EMOTE_NAME_BYTES - 2].as_slice()].concat();
+    assert!(emote(&longest).is_ok());
+    let longer = [longest.as_slice(), b"b"].concat();
+    for name in [&b""[..], b"b", b"a:", b"a:B", b"a:b:c", b"a:\xFF", &longer] {
+        assert!(emote(name).is_err(), "{name:?}");
+    }
+    assert!(postcard::from_bytes::<ClientIntent>(&[14, 1, 200, b'a', b':', b'b']).is_err());
     // SetViewDistance without its byte.
     assert!(postcard::from_bytes::<ClientIntent>(&[2]).is_err());
     // WorldToClient::ViewDistance without its byte.
@@ -436,6 +462,20 @@ fn golden_wire_format() {
             },
         ),
         ("hold nothing", ClientIntent::Hold { item: None }),
+        (
+            "play an emote",
+            ClientIntent::Emote {
+                tick: 1000,
+                emote: EmoteName::new("my_mod:bow"),
+            },
+        ),
+        (
+            "play no emote",
+            ClientIntent::Emote {
+                tick: 1000,
+                emote: None,
+            },
+        ),
     ];
     let world = [
         (

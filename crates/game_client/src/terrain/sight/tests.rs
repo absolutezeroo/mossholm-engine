@@ -248,3 +248,45 @@ fn a_camera_out_of_the_known_chunks_hides_nothing() {
         assert_eq!(shown, Some(&wanted), "from {eye}");
     }
 }
+
+/// What is drawn up to a distance goes past it and comes back, though sight reaches its chunk.
+#[test]
+fn what_is_drawn_up_to_a_distance_is_hidden_past_it() {
+    use super::super::chunks::{Bucket, MeshSize};
+
+    let mut app = App::new();
+    app.add_plugins(MinimalPlugins)
+        .add_plugins(plugin)
+        .init_resource::<ChunkEntities>();
+    let camera = app.world_mut().spawn(Camera3d::default()).id();
+    let mut spawn = |bucket, until: Option<DrawnUntil>| {
+        let mut entity = app.world_mut().spawn(Visibility::default());
+        if let Some(until) = until {
+            entity.insert(until);
+        }
+        let entity = entity.id();
+        app.world_mut().resource_mut::<ChunkEntities>().insert(
+            (ChunkPos::new(3, 0, 0), bucket),
+            entity,
+            Handle::default(),
+            MeshSize::default(),
+        );
+        entity
+    };
+    let land = spawn(Bucket::Cutout, None);
+    let models = spawn(Bucket::Models, Some(DrawnUntil(Some(2))));
+    // Nothing is known of the chunks: sight goes anywhere.
+    for (x, wanted) in [
+        (0.5, Visibility::Hidden),
+        (32.5, Visibility::Inherited),
+        (96.5, Visibility::Inherited),
+        (192.5, Visibility::Hidden),
+    ] {
+        let eye = GlobalTransform::from_translation(Vec3::new(x, 0.5, 0.5));
+        app.world_mut().entity_mut(camera).insert(eye);
+        app.update();
+        let shown = |entity| app.world().get::<Visibility>(entity).copied();
+        assert_eq!(shown(models), Some(wanted), "from {x}");
+        assert_eq!(shown(land), Some(Visibility::Inherited), "from {x}");
+    }
+}

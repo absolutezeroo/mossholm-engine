@@ -14,6 +14,7 @@ use crate::appearance::AppearanceLimits;
 use crate::commands::CommandLimits;
 use crate::config::Exposure;
 use crate::edit::EditLimits;
+use crate::emotes::EmoteLimits;
 use crate::failures::FailureSettings;
 use crate::far::{FAR_VIEW_RADIUS_RANGE, FarLimits, edit_delay_ticks};
 use crate::gaze::GazeLimits;
@@ -85,6 +86,13 @@ impl ServerConfig {
     pub fn gaze_limits(&self) -> GazeLimits {
         GazeLimits {
             every: self.gaze_update_ticks.value,
+        }
+    }
+
+    /// How often a player may start an emote (ADR 0074).
+    pub fn emote_limits(&self) -> EmoteLimits {
+        EmoteLimits {
+            cooldown: self.emote_cooldown_ticks.value,
         }
     }
 

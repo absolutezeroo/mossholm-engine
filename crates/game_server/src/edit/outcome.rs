@@ -70,13 +70,14 @@ impl FrameEdits {
         &self,
         surface: &mut crate::far::ServerSurface,
         world: &VoxelWorld,
+        registry: &BlockRegistry,
         sky: &crate::world::ServerSky,
         now: game_sim::Tick,
     ) {
         let changed = self.records.iter().map(|record| record.pos);
         // And those time changed before their chunk came, which no record says.
         let arrived = self.aged.arrived().iter().copied();
-        surface.cells_changed(world, sky, changed.chain(arrived), now);
+        surface.cells_changed(world, registry, sky, changed.chain(arrived), now);
     }
 
     /// The changes of the frame for a client with `stream`: those in chunks it holds (has

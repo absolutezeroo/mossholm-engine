@@ -13,6 +13,7 @@ A file is in RON. A field that is not listed is refused with its line and column
 | [`items/<name>.ron`](items.md) | An item. |
 | [`bodies/<name>.ron`](bodies.md) | A body: its size and how it moves. |
 | [`characters/<name>.ron`](characters.md) | A player character: its shapes, skins and colours. |
+| [`emotes/<name>.ron`](emotes.md) | What a player may play for the others to see. |
 | [`screens/<name>.ron`](screens.md) | A screen, on the server's side: what it binds. |
 | [`worldgen.ron`](worldgen.md) | The land of a game pack. |
 | [`worldgen/<name>.ron`](worldgen-fragments.md) | What a pack adds to the land of another. |

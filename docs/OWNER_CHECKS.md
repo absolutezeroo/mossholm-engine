@@ -29,6 +29,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 11b. **Signal** (ADR 0075). A lever, a line of `copper_wire` up and down steps, a door and a piston at its
     end, a `signal_repeater` after 15 blocks: the wire's look (textures borrowed from other blocks), how
     its arms join, and that its brightness tells its strength.
+11c. **Free models** (ADR 0076). Under the sea: kelp, corals, their fans and the sea grass, near then going
+    away (they stop at 8 chunks: is it too soon?). A cobweb. From afar, land and sea without cubes of plants.
 
 ## The player (10 minutes)
 
@@ -45,6 +47,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 15. **Two players.** Open to LAN and join from another machine: the other player's motion is smooth, its
     head follows where it looks, and its arm mines, stopping when the button is let go.
     What it holds is in its hand, and its arm goes out when it places a block.
+    Hold B, point and let go: each of the four emotes, seen by both; walking ends it, but for the wave.
+    Is the wheel easy to aim, and do the gestures look right?
     F3+A in the game after a change in `assets/animations/`: the player is drawn anew.
 
 ## Stopping (5 minutes)

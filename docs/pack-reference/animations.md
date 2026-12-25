@@ -16,6 +16,7 @@ Contents of an `assets/animations/<name>.ron` file.
     mine: [(clip: "dig", contact: 0.3, with: class("mymod:digger"))],
     use: [(clip: "put", contact: 0.1)],
     hold: [(clip: "carry", with: item("mymod:banner"))],
+    emote: { "mymod:bow": (clip: "bow", once: true) },
 )
 ```
 
@@ -26,6 +27,7 @@ Contents of an `assets/animations/<name>.ron` file.
 | `mine` | list of [StrikeClip](#strikeclip) | allowed |  |
 | `use` | list of [StrikeClip](#strikeclip) | allowed | Placing a block, or using one. An item without one strikes as it mines. |
 | `hold` | list of [HoldClip](#holdclip) | allowed | Added to what the arms do, as long as an item is in hand. |
+| `emote` | map from text to [EmoteClip](#emoteclip) | allowed | By the emote's name, `pack:name` of `emotes/<name>.ron`: this pack's, or one it depends on. |
 
 ## BodySlot
 
@@ -101,3 +103,15 @@ make a pose.
 | `clip` | text | refused |  |
 | `model` | text | allowed | As `BodyClip::model`. |
 | `with` | [InHand](#inhand) | allowed | `InHand::Anything` is any item, never the empty hand. |
+
+## EmoteClip
+
+What an emote looks like: over what the body does on the bones it keys, under what an arm strikes
+for.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `clip` | text | refused |  |
+| `model` | text | allowed | As `BodyClip::model`. |
+| `fade_ms` | whole number, 0 to 65535 | allowed | How long it takes to come in and to leave; without it, the player's own setting. |
+| `once` | `true` or `false` | allowed | Stays at its end rather than starting again there. |

@@ -1,6 +1,7 @@
 //! The mesh of a chunk as plain vertex arrays, and its parts by how they are drawn: opaque, with
 //! holes, blended.
 
+use super::models::ChunkModels;
 use super::moving::MovingCell;
 use crate::appearance::{Away, BlockAppearances, FaceTexture};
 use crate::chunk::storage::BlockId;
@@ -42,10 +43,12 @@ pub struct ChunkMesh {
     /// The cells whose look has moving parts (ADR 0059), in their order in the chunk: no quad
     /// here is one of a moving part's.
     pub moving: Vec<MovingCell>,
+    /// The cells whose look has a free model (ADR 0076): no quad here is one of a model's.
+    pub models: ChunkModels,
 }
 
 impl ChunkMesh {
-    /// Whether it has no quad: moving parts are not among them.
+    /// Whether it has no quad: moving parts and models are not among them.
     pub fn is_empty(&self) -> bool {
         self.indices.is_empty()
     }
@@ -55,7 +58,7 @@ impl ChunkMesh {
     /// of one block (a greedy quad merges one look and one bucket only), so a quad goes where
     /// its first vertex's block draws: a fluid whose look is translucent (ADR 0047) and a block
     /// whose look is (ADR 0022) to `translucent`, a cutout block (ADR 0022 stage D) to `cutout`,
-    /// any other to `opaque`. The cells with moving parts go apart.
+    /// any other to `opaque`. The cells with moving parts go apart, and so do those with a model.
     #[must_use]
     pub fn split_buckets(
         mut self,
@@ -63,6 +66,7 @@ impl ChunkMesh {
         appearances: &BlockAppearances,
     ) -> ChunkBuckets {
         let moving = std::mem::take(&mut self.moving);
+        let models = std::mem::take(&mut self.models);
         let is_fluid = |block: BlockId| registry.is(block, BlockFlags::LIQUID);
         let bucket = |block: BlockId| {
             let blended = if is_fluid(block) {
@@ -80,6 +84,7 @@ impl ChunkMesh {
             return ChunkBuckets {
                 opaque: self,
                 moving,
+                models,
                 ..ChunkBuckets::default()
             };
         }
@@ -95,6 +100,7 @@ impl ChunkMesh {
             cutout: self.take_quads(&cutout),
             translucent: self.take_quads(&translucent).blended(is_fluid),
             moving,
+            models,
         }
     }
 
@@ -194,6 +200,7 @@ impl ChunkMesh {
             indices,
             moved,
             moving: Vec::new(),
+            models: ChunkModels::default(),
         }
     }
 }
@@ -209,6 +216,8 @@ pub struct ChunkBuckets {
     pub translucent: ChunkMesh,
     /// The cells whose look has moving parts: each part's boxes go to the bucket they say.
     pub moving: Vec<MovingCell>,
+    /// The cells whose look has a free model: a mesh of their own.
+    pub models: ChunkModels,
 }
 
 /// The two triangles of a quad whose corners c0..c3 have AO `aos` and light `lights`, as

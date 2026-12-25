@@ -384,15 +384,31 @@ impl ServerSky {
             .copied()
     }
 
+    /// Whether a layer above `pos` that is not loaded in `world` stops the sky's fall in its column
+    /// `(x, z)`, as far as the server knows: something stands there that no walk down the loaded
+    /// chunks has seen.
+    pub(crate) fn hidden_above(&self, world: &VoxelWorld, pos: ChunkPos, x: u16, z: u16) -> bool {
+        let above = self.above_where(pos, |layer| world.chunk(layer).is_none());
+        self.blocked(pos, above).contains(x, z)
+    }
+
     /// The layers strictly above `pos` to the world's top.
     fn above(&self, pos: ChunkPos) -> Above {
+        self.above_where(pos, |_| true)
+    }
+
+    /// Those of the layers strictly above `pos` that `counts` keeps.
+    fn above_where(&self, pos: ChunkPos, counts: impl Fn(ChunkPos) -> bool) -> Above {
         let (_, top) = layers();
         let mut above = Above {
             known: ColumnMask::EMPTY,
             lowest_unknown: None,
         };
         for y in (pos.y.saturating_add(1)..=top).rev() {
-            self.add(&mut above, ChunkPos::new(pos.x, y, pos.z));
+            let layer = ChunkPos::new(pos.x, y, pos.z);
+            if counts(layer) {
+                self.add(&mut above, layer);
+            }
         }
         above
     }

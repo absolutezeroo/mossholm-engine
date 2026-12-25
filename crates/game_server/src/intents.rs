@@ -15,6 +15,7 @@ use crate::commands::{CommandLimiter, FrameCommands, MAX_COMMANDS_PER_FRAME};
 use crate::edit::{
     EditLimiter, EditLimits, HeldEdit, HeldEdits, HeldRequest, MAX_EDIT_REQUESTS_PER_FRAME,
 };
+use crate::emotes::AskedEmote;
 use crate::far::TileStream;
 use crate::gaze::SaidHand;
 use crate::inventory::{UiRequest, UiRequests};
@@ -98,7 +99,11 @@ pub(crate) fn read_intents(
     intent_limits: Res<'_, IntentLimits>,
     mut frame_commands: ResMut<'_, FrameCommands>,
     mut command_limiters: Query<'_, '_, &mut CommandLimiter>,
-    (mut ui_requests, mut hands): (Query<'_, '_, &mut UiRequests>, Query<'_, '_, &mut SaidHand>),
+    (mut ui_requests, mut hands, mut emotes): (
+        Query<'_, '_, &mut UiRequests>,
+        Query<'_, '_, &mut SaidHand>,
+        Query<'_, '_, &mut AskedEmote>,
+    ),
 ) {
     let max_requests = limits
         .max_requests_per_frame
@@ -240,6 +245,16 @@ pub(crate) fn read_intents(
                         None => debug!(?link, "a hand without a player ignored"),
                     }
                 }
+                // As a hand: `emotes::play_emotes` answers the last one of a tick.
+                ClientIntent::Emote { tick, emote } => {
+                    let player = sessions.player_of_link(link, identity, |entity| {
+                        owners.get(entity).ok().map(|owner| owner.owner)
+                    });
+                    match player.and_then(|player| emotes.get_mut(player).ok()) {
+                        Some(mut asked) => asked.ask(game_sim::Tick(tick), emote),
+                        None => debug!(?link, "an emote without a player ignored"),
+                    }
+                }
                 ClientIntent::CloseScreen { session } => {
                     queue_ui(UiRequest::CloseScreen { session });
                 }
@@ -334,6 +349,7 @@ pub(crate) fn read_intents_without_player(
                 | ClientIntent::Mine { .. }
                 | ClientIntent::StopMining { .. }
                 | ClientIntent::Hold { .. }
+                | ClientIntent::Emote { .. }
                 | ClientIntent::ChunkAck { .. }
                 | ClientIntent::Command { .. }
                 | ClientIntent::SetAppearance(_)

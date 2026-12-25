@@ -128,6 +128,8 @@ pub struct PackWorldgen {
     pub items: game_content::ItemRegistry,
     /// The loaded packs' bodies (ADR 0055), as `items`.
     pub bodies: game_content::PackBodies,
+    /// The content's emotes (ADR 0074).
+    pub emotes: game_content::PackEmotes,
     /// The loaded packs' screens (ADR 0071), as `items`.
     pub screens: PackScreens,
     /// The loaded packs' `worldgen/` fragments, in load order: a new world
@@ -196,6 +198,8 @@ pub struct OpenedWorld {
     pub items: game_content::ItemRegistry,
     /// Their bodies (ADR 0055).
     pub bodies: game_content::PackBodies,
+    /// The content's emotes (ADR 0074).
+    pub emotes: game_content::PackEmotes,
     /// Their screens (ADR 0071).
     pub screens: PackScreens,
 }
@@ -439,6 +443,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 rules: request.pack.rules.clone(),
                 items: request.pack.items.clone(),
                 bodies: request.pack.bodies.clone(),
+                emotes: request.pack.emotes.clone(),
                 screens: request.pack.screens.clone(),
             })
         }
@@ -483,6 +488,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 rules: request.pack.rules.clone(),
                 items: request.pack.items.clone(),
                 bodies: request.pack.bodies.clone(),
+                emotes: request.pack.emotes.clone(),
                 screens: request.pack.screens.clone(),
             })
         }

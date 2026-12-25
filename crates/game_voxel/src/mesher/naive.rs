@@ -5,7 +5,7 @@ use super::joins::{face_texture, hidden_by_a_join, joined_texture};
 use super::mesh::{ChunkMesh, quad_indices};
 use super::{
     FACES, FaceAxes, PaddedChunk, add, corner_shading, culled_by_its_kind, drawn_as_boxes, fluid,
-    hidden_faces, moving, tex_coord,
+    hidden_faces, models, moving, tex_coord,
 };
 use crate::appearance::BlockAppearances;
 use crate::chunk::storage::BlockId;
@@ -21,8 +21,8 @@ use crate::spatial::coords::LocalPos;
 /// listed in its `random_rotation` gets [`FaceFlags::RANDOM_ROTATION`](crate::FaceFlags::RANDOM_ROTATION) and unrotated UVs:
 /// the terrain shader turns it by [`random_quarter_turns`] of the block's world position
 /// (ADR 0022, amendment of 2026-12-09), so the mesh does not depend on the position hash. The
-/// moving parts of a look are only listed ([`ChunkMesh::moving`]), beside its shape or, when they
-/// are the whole of it, in place of it.
+/// moving parts of a look and its free model are only listed ([`ChunkMesh::moving`],
+/// [`ChunkMesh::models`]), beside its shape or, when they are the whole of it, in place of it.
 ///
 /// [`random_quarter_turns`]: crate::random_quarter_turns
 // ponytail: two touching non-opaque blocks keep their shared faces, but for a cutout block's
@@ -64,10 +64,12 @@ pub fn mesh_naive(
             continue;
         }
         moving::list(&mut mesh, padded, registry, appearances, p);
-        if appearances.moving().is_alone(block) {
+        let has_room = models::list(&mut mesh, padded, registry, appearances, p);
+        let hides_shape = appearances.hides_shape(block);
+        if hides_shape && has_room {
             continue;
         }
-        if drawn_as_boxes(registry, block) {
+        if hides_shape || drawn_as_boxes(registry, block) {
             push_boxes(&mut mesh, padded, registry, appearances, p, block, None);
             continue;
         }

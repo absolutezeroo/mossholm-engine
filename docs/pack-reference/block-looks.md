@@ -36,7 +36,9 @@ texture name is the stem of a PNG in the pack's `assets/textures/blocks/` (`"bas
 | `offset` | [OffsetEntry](#offsetentry) | allowed | `offset: (sideways: 2, rotate: true)`: each block of it drawn a little beside its place, or turned, by its position (`OffsetEntry`), so that many of them do not stand in rows. |
 | `states` | list of [DrawnStates](#drawnstates) | allowed | `states: [(when: {"part": "1"}, textures: all("block_upper"))]`: states drawn otherwise (`DrawnStates`). The first entry whose condition a state meets gives its look. |
 | `moving` | list of [MovingPart](#movingpart) | allowed | `moving: [(name: "blades", boxes: [..], motions: [(does: turn(axis: z, ms: 400))])]`: its parts that turn, slide or grow (`MovingPart`, ADR 0059), by its state and as time goes; at most `8`. |
-| `body` | `true` or `false` | `true` | `body: false`: its `shape` is not drawn, its `moving` parts are all there is to see of it. For a block that hides none of its neighbours' faces. |
+| `model` | [Model](#model) | allowed | `model: cross(planes: 2)`: free sheets and boxes drawn beside its `shape` (`Model`, ADR 0076). |
+| `until` | whole number, 0 to 65535 | allowed | `until: 8`: how many chunks away the `model` is still drawn. The models of a chunk go together, as far as the farthest of them says; one that says nothing is drawn everywhere. |
+| `body` | `true` or `false` | `true` | `body: false`: its `shape` is not drawn, its `moving` parts or its `model` are all there is to see of it. For a block that hides none of its neighbours' faces. |
 
 ## Textures
 
@@ -435,3 +437,66 @@ first's being no move at all.
 | `slide` | `(…)` of 3 × number | allowed |  |
 | `scale` | `(…)` of 3 × number | allowed |  |
 | `curve` | [PartCurve](#partcurve) | `PartCurve::Linear` | The way to the next key; the last one's leads to the first, unless it is at the very end. |
+
+## Model
+
+What a block's look is drawn from beside its `shape` (or in place of it, with `body: false`),
+see `AppearanceEntry::model`. Lengths and places are in
+sixteenths of a block from the lowest corner of the block's cell, in the block's own frame (its
+front to the north, ADR 0034), and may have decimals. Its textures have holes where their alpha
+says so; it is never blended.
+
+```ron
+model: cross(planes: 2),
+
+model: elements([
+    (
+        from: (0, 0, 8), to: (16, 16, 8),
+        turn: (22.5, 45, 0), about: (8, 0, 8),
+        both_sides: true, shaded: false,
+        faces: { front: (texture: "sheet", uv: (0, 0, 16, 16)) },
+    ),
+]),
+```
+
+### `cross`
+
+`cross()`: upright sheets through the middle of the cell, evenly turned from each other,
+the first an eighth of a turn from the cell's sides. Each shows the whole image of the
+block's front, from both sides, and is lit as the ground under it.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `planes` | whole number, 0 to 255 | `2` |  |
+| `width` | number | `20.0` | How long each sheet is, and how high from the bottom of the cell. |
+| `height` | number | `16.0` |  |
+
+### `elements`
+
+Written `elements(…)`, with list of [ModelElement](#modelelement).
+
+## ModelElement
+
+A box of a `Model::Elements`, or a sheet when it is flat along one axis.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `when` | map from text to [Condition](blocks.md#condition) | allowed | The states that have it (as a permutation's condition); every one, without it. |
+| `from` | `(…)` of 3 × number | refused | Its corners before it is turned. |
+| `to` | `(…)` of 3 × number | refused |  |
+| `turn` | `(…)` of 3 × number | allowed | Degrees about the block's own x (to its right), y (up) and z (to its back), each counter-clockwise seen from where the axis points to: about z first, then x, then y. |
+| `about` | `(…)` of 3 × number | allowed | What it turns about: the middle of the cell, without it. |
+| `texture` | text | allowed | The texture of the faces that write none; the block's own of that face in that state, without it. |
+| `faces` | map from [FaceName](#facename) to [ElementFace](#elementface) | allowed | The faces drawn, named as they are before it is turned. Without it, all those that are more than a line; of a sheet seen from `both_sides`, one. |
+| `both_sides` | `true` or `false` | allowed | Each face is seen from behind too: what a sheet needs that has one image. |
+| `shaded` | `true` or `false` | `true` | `false`: lit as the ground under it whichever way it is turned. For thin sheets, which no light falls on more from one side than from the other. |
+
+## ElementFace
+
+A face of a `ModelElement`; each value is optional.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `texture` | text | allowed |  |
+| `uv` | `(…)` of 4 × number | allowed | The part of its image it shows: left, top, right and bottom, in sixteenths of the image from its upper left; a right before its left, or a bottom before its top, mirrors it. Without it, what lies over the face were the image filling the cell, as on a block. |
+| `tinted` | `true` or `false` | allowed | Whether it takes the colour of the block's `tint`. Without it, a face with the block's own texture does as the block's, one with a texture of its own does not. |

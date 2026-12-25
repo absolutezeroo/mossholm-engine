@@ -14,10 +14,10 @@
 
 use bevy::prelude::*;
 use game_net::{
-    Act, MoveAction, NetClientPlugin, NetServerPlugin, PRE_GAME_RESEND_MIN_DELAY, PlayerAction,
-    PlayerGaze, PlayerHand,
+    Act, EmotePlayed, MoveAction, NetClientPlugin, NetServerPlugin, PRE_GAME_RESEND_MIN_DELAY,
+    PlayerAction, PlayerEmote, PlayerGaze, PlayerHand,
 };
-use game_protocol::MoveInput;
+use game_protocol::{EmoteName, MoveInput};
 use game_sim::{BodyId, BodyState, MoveAbilities, MoveState, Posture, SimPos, SimVel};
 use game_voxel::{ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos};
 use lightyear::prelude::{ChannelMode, ChannelRegistry, ComponentRegistry, MessageRegistry};
@@ -236,6 +236,15 @@ fn golden_component_bytes() {
     for item in [None, Some(ItemTypeId(300))] {
         let hand = PlayerHand { item };
         dump += &format!("{hand:?} -> {}\n", hex(&hand));
+    }
+    let played = |since, still| EmotePlayed {
+        emote: EmoteName::new("my_mod:bow").unwrap(),
+        since,
+        still,
+    };
+    for played in [None, Some(played(300, false)), Some(played(u32::MAX, true))] {
+        let emote = PlayerEmote { played };
+        dump += &format!("{emote:?} -> {}\n", hex(&emote));
     }
     insta::assert_snapshot!(dump);
 }

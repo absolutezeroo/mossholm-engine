@@ -25,6 +25,7 @@ mod command;
 mod commands;
 mod config;
 mod edit;
+mod emotes;
 mod failures;
 mod far;
 mod gaze;
@@ -66,6 +67,7 @@ pub use edit::{
 };
 /// The server's decisions on edits, for the `game` binary's block inspector.
 pub use edit::{EditDecision, ObservedEdit, publish_edit_decisions};
+pub use emotes::{EmoteLimits, EmoteRules};
 pub use far::{FarLimits, ServerSurface, TileGenerator, TileStream, desired_tiles, tile_columns};
 pub use intents::IntentLimits;
 pub use inventory::{
@@ -97,8 +99,9 @@ pub use shutdown::{
 };
 pub use startup::{
     StartConsents, add_server_plugins, follow_content_change, generate_world, insert_content_rules,
-    insert_default_role_flight, insert_initial_admins, insert_world_rules, installed_packs,
-    load_content, load_player_looks, log_packs, log_world, packs_to_load, start_netcode,
+    insert_default_role_flight, insert_emotes, insert_initial_admins, insert_world_rules,
+    installed_packs, load_content, load_player_looks, log_packs, log_world, packs_to_load,
+    start_netcode,
 };
 pub use streaming::{
     ChunkHolders, ChunkStream, DEFAULT_VIEW_COOLDOWN_TICKS, HYSTERESIS as STREAMING_HYSTERESIS,
@@ -174,6 +177,7 @@ impl Plugin for ServerPlugin {
                 intents::plugin,
                 appearance::plugin,
                 gaze::plugin,
+                emotes::plugin,
                 commands::plugin,
                 // What players hold, and the ids of new stacks.
                 inventory::plugin,
