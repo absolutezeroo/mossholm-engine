@@ -44,6 +44,9 @@ with it; one unreadable chunk among the 203 around the spawn closed a world for 
   the Solo screen. Set the sub-state itself (`MenuScreen::Main`).
 - **Every run condition of a system is evaluated**, even when an earlier one is false: one that
   reads a resource must take it as `Option`.
+- **A caught panic ends its system, not the chain.** The systems chained after it run on what it left
+  half done: the one that sends a tick's edits sent changes the failed one had not journaled, and
+  the chunk no longer opened. What must not happen without the step before asks whether it finished.
 - **`On<Add<T>>`**, not `On<Add, T>`; a plugin cannot be added after `App::finish`.
 - **Event propagation** (`FocusedInput`) bubbles up to a `Window`; a test with a fake window
   entity loops for ever.

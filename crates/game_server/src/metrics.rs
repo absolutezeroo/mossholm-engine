@@ -97,6 +97,9 @@ pub struct ServerMetrics {
     pub edits_rejected: u64,
     /// Ticks slower than `slow_tick_ms` since start (logged or not).
     pub slow_ticks: u64,
+    /// Failures of the server's systems, commands and observers since start (`failures.rs`), logged
+    /// or not: should stay 0.
+    pub system_failures: u64,
     /// Requests to the world database's writer not answered yet (`DbClient::pending`).
     pub db_pending: usize,
     /// Requests the writer's queue refused since start because it was full (the writer
@@ -292,6 +295,7 @@ pub(crate) struct Counters {
     pub bytes_sent: u64,
     pub edits_accepted: u64,
     pub edits_rejected: u64,
+    pub system_failures: u64,
     pub db_pending: usize,
     pub db_full_sends: u64,
     pub visible_pairs: usize,
@@ -418,6 +422,7 @@ impl ServerMetrics {
             edits_accepted: now.edits_accepted,
             edits_rejected: now.edits_rejected,
             slow_ticks: self.slow_ticks.saturating_add(u64::from(slow)),
+            system_failures: now.system_failures,
             db_pending: now.db_pending,
             db_full_sends: now.db_full_sends,
             visible_pairs: now.visible_pairs,

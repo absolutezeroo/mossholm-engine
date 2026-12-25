@@ -42,6 +42,10 @@ use crate::edit::{
     EDIT_BURST, EDIT_BURST_RANGE, EDIT_REFILL_TICKS, EDIT_REFILL_TICKS_RANGE, INTERACT_BURST,
     INTERACT_REFILL_TICKS, MAX_EDIT_REQUESTS_PER_FRAME,
 };
+use crate::failures::{
+    DEFAULT_FAILED_SYSTEM_LOG_INTERVAL_MS, DEFAULT_FAILED_SYSTEM_STOP_TICKS,
+    FAILED_SYSTEM_LOG_INTERVAL_MS_RANGE, FAILED_SYSTEM_STOP_TICKS_RANGE,
+};
 use crate::far::{
     DEFAULT_FAR_BUILD_THREADS, DEFAULT_FAR_BUILDS_PER_TICK, DEFAULT_FAR_EDIT_DELAY_MS,
     DEFAULT_FAR_MAX_BUILD_TASKS, DEFAULT_FAR_TILE_CACHE, DEFAULT_FAR_VIEW_RADIUS,
@@ -910,6 +914,25 @@ server_settings! {
                  how many were not logged). 0 logs every slow tick. Range: {} to {}.",
                 SLOW_TICK_LOG_INTERVAL_MS_RANGE.start(),
                 SLOW_TICK_LOG_INTERVAL_MS_RANGE.end()
+            );
+        /// Ticks in a row a system may fail in before the server stops (`failures.rs`).
+        failed_system_stop_ticks: u32 = DEFAULT_FAILED_SYSTEM_STOP_TICKS,
+            range(FAILED_SYSTEM_STOP_TICKS_RANGE),
+            format!(
+                "A part of the server that fails at every tick (a bug) for this many ticks in a\n\
+                 row (30 per second) stops the server: it saves the world, then ends with an\n\
+                 error code. 0 never stops it. Range: {} to {}.",
+                FAILED_SYSTEM_STOP_TICKS_RANGE.start(),
+                FAILED_SYSTEM_STOP_TICKS_RANGE.end()
+            );
+        /// At most one line per failing system per this many ms; 0 logs every failure.
+        failed_system_log_interval_ms: u32 = DEFAULT_FAILED_SYSTEM_LOG_INTERVAL_MS,
+            range(FAILED_SYSTEM_LOG_INTERVAL_MS_RANGE),
+            format!(
+                "At most one error line per this many milliseconds for each part that fails (the\n\
+                 next one says how many were not logged). 0 logs every failure. Range: {} to {}.",
+                FAILED_SYSTEM_LOG_INTERVAL_MS_RANGE.start(),
+                FAILED_SYSTEM_LOG_INTERVAL_MS_RANGE.end()
             );
         /// A JSON Lines file the dedicated server appends its metrics to; empty: none
         /// (`metrics/file.rs`, ADR 0030 step LT-2a).

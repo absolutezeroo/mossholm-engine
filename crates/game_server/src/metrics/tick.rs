@@ -234,6 +234,7 @@ pub(super) fn end_tick(
         tick: tick.map_or(0, |tick| tick.0),
         world_clock: world_clock.map_or(0, |clock| clock.ticks()),
         chunks_loaded: world.map_or(0, |world| world.len()),
+        system_failures: crate::failures::total(),
         chunks_generating: generation
             .as_ref()
             .map_or(0, |generation| generation.in_progress_len()),
