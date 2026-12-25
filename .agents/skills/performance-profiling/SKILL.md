@@ -23,7 +23,7 @@ A new measured quantity (a new bench, a new content feature's worst case) gets i
 
 ## 2. Building to measure
 
-- **Never measure in debug.** The dev profile compiles our code without optimization (only dependencies, `game_voxel` and `game_worldgen` are at `opt-level = 3`).
+- **Never measure in debug.** The dev profile compiles our code with little optimization (`opt-level = 1`; only dependencies, `game_voxel` and `game_worldgen` are at `opt-level = 3`).
 - Dedicated profile, already defined in the root `Cargo.toml`: `--profile profiling` (release + symbols).
   ```sh
   cargo build -p game_server --profile profiling

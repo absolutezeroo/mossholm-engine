@@ -23,7 +23,7 @@ Show the command you ran and its output before saying "it passes".
 | Check everything quickly | `cargo xtask check` |
 | Format | `cargo fmt --all` (check: `cargo fmt --all --check`) |
 | Lint (blocking in CI) | `cargo clippy --workspace --all-targets --locked -- -D warnings` |
-| Tests | `cargo nextest run --workspace --locked` then `cargo test --doc --workspace` (nextest skips doctests) |
+| Tests | `cargo nextest run --workspace --locked` then `cargo test --doc --workspace` (nextest skips doctests). While working, run only the changed crate's: `cargo nextest run --workspace --locked -E 'package(game_sim)'` (same features, so no new Bevy build; the crates that use it are not tested: run everything once, at the end) |
 | A single test | `cargo nextest run -p game_voxel palette::` (filters by module path/name) |
 | Tests the ordinary run leaves out (`#[ignore]`, and many more damaged messages) | `cargo xtask long-tests` (groups `long`, `damaged`, `gpu`, `lan`; `--cases N`), after a change of a decoder, of the saves or of lightyear |
 | insta snapshots | `cargo insta test --check`; never run `cargo insta accept`: review is done by a human |
