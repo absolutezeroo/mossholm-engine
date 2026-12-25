@@ -4,7 +4,7 @@
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 use game_protocol::{Edit, EditResult, WorldToClient};
-use game_server::edit::EditLimits;
+use game_server::EditLimits;
 use game_sim::EDIT_COOLDOWN_TICKS;
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision};
 

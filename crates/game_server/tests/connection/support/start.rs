@@ -6,9 +6,7 @@ use std::time::Duration;
 use bevy::platform::time::Instant;
 use bevy::prelude::*;
 use game_net::{DEV_PRIVATE_KEY, NetClientPlugin, PROTOCOL_ID};
-use game_server::commands::ServerRights;
-use game_server::far::TileGenerator;
-use game_server::{HostLink, PlayerIds, ServerPlugin, ServerWorld};
+use game_server::{HostLink, PlayerIds, ServerPlugin, ServerRights, ServerWorld, TileGenerator};
 use game_sim::{Blocks, LocalTickPlugin, SimPlugin};
 use game_worldgen::WorldGenerator;
 use lightyear::crossbeam::CrossbeamIo;
@@ -108,16 +106,15 @@ impl Net {
         match database {
             Some((mut client, loads, (player_loads, player_ids))) => {
                 let clock = game_server::WorldClock::saved(&mut client).unwrap();
-                let saved =
-                    game_server::world::SavedBlocks::of(std::sync::Arc::new(registry.clone()));
+                let saved = game_server::SavedBlocks::of(std::sync::Arc::new(registry.clone()));
                 ServerWorld::open(generator, PREGEN_RADIUS, &loads, &saved)
                     .unwrap()
                     .insert_into(&mut server);
                 server
                     .insert_resource(clock)
-                    .insert_resource(game_server::world::WorldDatabase(client))
-                    .insert_resource(game_server::world::WorldLoads(loads))
-                    .insert_resource(game_server::world::WorldPlayerLoads(player_loads))
+                    .insert_resource(game_server::WorldDatabase(client))
+                    .insert_resource(game_server::WorldLoads(loads))
+                    .insert_resource(game_server::WorldPlayerLoads(player_loads))
                     .insert_resource(player_ids);
             }
             None => {
@@ -126,7 +123,7 @@ impl Net {
                     .insert_into(&mut server);
                 if let Some(loads) = manual_player_loads {
                     server
-                        .insert_resource(game_server::world::WorldPlayerLoads(loads))
+                        .insert_resource(game_server::WorldPlayerLoads(loads))
                         .insert_resource(PlayerIds::default());
                 }
             }

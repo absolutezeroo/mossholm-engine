@@ -367,7 +367,7 @@ mod tests {
         })
         .unwrap();
         let never_started = listed(&dir, &contents, &InstalledGames::default());
-        std::fs::write(dir.join(id).join(game_server::world::STARTED_FILE), b"").unwrap();
+        std::fs::write(dir.join(id).join(game_server::STARTED_FILE), b"").unwrap();
         let started = listed(&dir, &contents, &InstalledGames::default());
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(never_started.unwrap()[0].status, WorldStatus::Ready);
@@ -400,7 +400,7 @@ mod tests {
             })
             .unwrap();
         }
-        let theirs = dir.join("theirs").join(game_server::world::WORLD_FILE);
+        let theirs = dir.join("theirs").join(game_server::WORLD_FILE);
         let text = std::fs::read_to_string(&theirs).unwrap();
         let game_line = format!("game_pack: \"{}\"", pack.pack);
         assert!(text.contains(&game_line), "{text}");

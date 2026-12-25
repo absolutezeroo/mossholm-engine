@@ -12,6 +12,8 @@ repository's `config/server.ron.example` (generated: `cargo xtask config-templat
 In-process client and server tests: `tests/connection/`, one test binary with one module per
 topic and the shared harness in `support.rs` and `support/` (a new file under `tests/` is one more binary
 linking the whole server: add a module instead); schedule order: `tests/schedule.rs`.
+The library's modules are private: what a binary, an example or a test outside `src/` needs gets a
+targeted `pub use` in `lib.rs`.
 
 ## Client input (INV-01, INV-02, INV-18, INV-28)
 

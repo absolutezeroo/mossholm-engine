@@ -92,7 +92,7 @@ fn the_host_learns_why_the_server_refused_and_others_do_not() {
         .expect("the host's decision arrived");
     assert_eq!(
         confirmed.refusal,
-        Some(game_server::edit::EditRejection::OutOfReach(FAR).to_string())
+        Some(game_server::EditRejection::OutOfReach(FAR).to_string())
     );
     assert_eq!(
         confirmed.observed, None,

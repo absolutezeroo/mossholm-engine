@@ -53,27 +53,32 @@ pub struct LoadedPacks {
     pub components: BTreeMap<String, BTreeMap<String, String>>,
     /// Every block tag of the packs with its members, by id (ADR 0040).
     pub tags: BTreeMap<String, BlockTag>,
-    /// Each block type's `collapse` component (ADR 0045), by type name: server-side data,
-    /// never in the registry, its snapshot or its hash (clients see the cells change).
+    /// What the blocks do on their own, for the server alone.
+    pub rules: ServerRules,
+}
+
+/// What the blocks of a set of packs do on their own, by type name: server-side data, never in the
+/// registry, its snapshot or its hash (clients see the cells change). One value from here to the
+/// server's systems: a block mechanism more is a field more, which whoever takes it apart must name.
+#[derive(Clone, Debug, Default)]
+pub struct ServerRules {
+    /// Each block type's `collapse` component (ADR 0045).
     pub collapse: BTreeMap<String, CollapseRule>,
-    /// Each fluid type's spread and contact (ADR 0047), by type name: server-side data, never
-    /// in the registry, its snapshot or its hash (its motion is, shared).
+    /// Each fluid type's spread and contact (ADR 0047); its motion is in the registry, shared.
     pub fluids: BTreeMap<String, FluidRule>,
-    /// Each `floodable` type and the fluids that wash it away (ADR 0047), by type name:
-    /// server-side data, as `fluids`.
+    /// Each `floodable` type and the fluids that wash it away (ADR 0047).
     pub floodable: BTreeMap<String, Flooding>,
-    /// Each type whose press goes back by itself (ADR 0041, `interact`'s `revert`), by type
-    /// name: server-side data, as `collapse`.
+    /// Each type whose press goes back by itself (ADR 0041, `interact`'s `revert`).
     pub reverts: BTreeMap<String, RevertRule>,
-    /// Each type's `falls` component (ADR 0045), by type name: server-side data, as `collapse`.
+    /// Each type's `falls` component (ADR 0045).
     pub falls: BTreeMap<String, FallRule>,
-    /// The blocks that push, and how blocks take it (ADR 0057): server-side data, as `collapse`.
+    /// The blocks that push, and how blocks take it (ADR 0057).
     pub pushes: super::components::Pushes,
-    /// What blocks answer to what happens to them (ADR 0058): server-side data, as `collapse`.
+    /// What blocks answer to what happens to them (ADR 0058).
     pub responds: super::components::Responds,
-    /// The blocks that change as time passes (ADR 0053): server-side data, as `collapse`.
+    /// The blocks that change as time passes (ADR 0053).
     pub timed: super::components::Timed,
-    /// The blocks that take the cells around them (ADR 0060): server-side data, as `collapse`.
+    /// The blocks that take the cells around them (ADR 0060).
     pub spreads: super::components::Spreads,
 }
 
@@ -333,15 +338,17 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
     Ok(LoadedPacks {
         registry,
         components,
-        collapse,
-        fluids,
-        floodable,
-        reverts,
-        falls,
-        pushes,
-        responds,
-        timed,
-        spreads,
+        rules: ServerRules {
+            collapse,
+            fluids,
+            floodable,
+            reverts,
+            falls,
+            pushes,
+            responds,
+            timed,
+            spreads,
+        },
         manifests: loaded.into_iter().map(|(manifest, _)| manifest).collect(),
         sources,
         tags,

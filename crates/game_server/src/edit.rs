@@ -280,6 +280,7 @@ mod flow;
 mod marks;
 mod pushes;
 mod responses;
+mod rules;
 mod scheduled;
 mod spreads;
 mod timed;
@@ -308,6 +309,7 @@ pub use responses::{
     MAX_QUEUED_RESPONSES, MAX_QUEUED_RESPONSES_PER_CHUNK, MAX_RESPONSE_CHAIN,
     MAX_RESPONSES_PER_TICK, ResponseLimits, ResponseRules, ResponseUpdates,
 };
+pub use rules::ContentRules;
 pub use scheduled::{
     DEFAULT_MAX_SCHEDULED_PER_CHUNK, DEFAULT_REVERT_RETRY_TICKS,
     DEFAULT_SCHEDULED_CHANGES_PER_CHUNK_PER_TICK, DEFAULT_SCHEDULED_CHANGES_PER_TICK,
@@ -333,10 +335,12 @@ pub use timed::{
     MAX_TIMED_MAX_UNLOADED_TICKS, MAX_TIMED_RECORDS_PER_CHUNK, TimedArrival, TimedLimits,
     TimedRules, TimedUpdates, TimedWorld,
 };
+pub(crate) use updates::ArrivesIn;
 pub use updates::{
-    BlockUpdates, DEFAULT_BLOCK_UPDATES_PER_TICK, DEFAULT_SUPPORT_CATCH_UP_PER_TICK,
-    MAX_BLOCK_UPDATES_PER_TICK, MAX_QUEUED_BLOCK_UPDATES, MAX_SUPPORT_CATCH_UP_PER_TICK,
-    MIN_BLOCK_UPDATES_PER_TICK, Support, SupportCatchUp, support_of, unsupported,
+    BlockCounters, BlockUpdates, ChunkOwes, DEFAULT_BLOCK_UPDATES_PER_TICK,
+    DEFAULT_SUPPORT_CATCH_UP_PER_TICK, MAX_BLOCK_UPDATES_PER_TICK, MAX_QUEUED_BLOCK_UPDATES,
+    MAX_SUPPORT_CATCH_UP_PER_TICK, MIN_BLOCK_UPDATES_PER_TICK, Support, SupportCatchUp, support_of,
+    unsupported,
 };
 
 #[cfg(test)]

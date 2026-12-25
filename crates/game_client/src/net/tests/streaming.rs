@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 use bevy::prelude::*;
 use game_protocol::{VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN};
-use game_server::streaming::{ChunkStream, Interest, MAX_BELOW, MAX_HALF_HEIGHT, StreamingLimits};
+use game_server::{ChunkStream, Interest, MAX_BELOW, MAX_HALF_HEIGHT, StreamingLimits};
 use game_sim::VoxelWorld;
 use game_voxel::{ChunkPos, SUB_BLOCK_UNITS, SubBlockPos};
 

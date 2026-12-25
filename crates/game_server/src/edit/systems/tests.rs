@@ -6,6 +6,7 @@ use game_voxel::{BlockId, BlockPos, Cell, ChunkStorage, SubBlockPos};
 use lightyear::prelude::Lifetime;
 
 use super::*;
+use crate::world::ChunkMessages;
 
 /// Whom the blocks of `world` feel.
 fn who(world: &mut World) -> Vec<PlayerId> {

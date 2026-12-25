@@ -2,9 +2,9 @@
 
 use game_net::IntentChannel;
 use game_protocol::{ClientIntent, FarToClient};
-use game_server::SpawnPoint;
-use game_server::far::{FarLimits, ServerSurface, TileGenerator, TileStream};
-use game_server::streaming::{Interest, StreamingLimits};
+use game_server::{
+    FarLimits, Interest, ServerSurface, SpawnPoint, StreamingLimits, TileGenerator, TileStream,
+};
 use game_voxel::{SubBlockPos, SurfaceTile, TileKey};
 use game_worldgen::WorldGenerator;
 use lightyear::prelude::MessageSender;
@@ -95,7 +95,7 @@ fn flat_tiles() -> TileGenerator {
 /// them all.
 #[test]
 fn a_far_view_streams_the_generators_tiles_nearest_first() {
-    use game_server::far::desired_tiles;
+    use game_server::desired_tiles;
 
     let mut net = Net::new();
     net.own_player();
@@ -167,7 +167,7 @@ fn an_idle_world_without_far_views_builds_nothing() {
 /// none).
 #[test]
 fn a_hostile_far_view_client_is_clamped_counted_and_throttled() {
-    use game_server::far::desired_tiles;
+    use game_server::desired_tiles;
 
     let window = 8;
     let mut net = Net::with(NetOptions {
@@ -225,7 +225,7 @@ fn a_hostile_far_view_client_is_clamped_counted_and_throttled() {
 /// harness has one client) gets the coarser tile holding it with the edit too.
 #[test]
 fn an_edit_reaches_the_far_view_as_a_newer_tile_at_every_level() {
-    use game_server::far::tile_columns;
+    use game_server::tile_columns;
     use game_voxel::{BlockId, BlockPos, SUB_BLOCK_UNITS, Top};
 
     let mut net = Net::with(NetOptions {

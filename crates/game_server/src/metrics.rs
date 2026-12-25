@@ -34,6 +34,7 @@ use std::time::Duration;
 
 use bevy::prelude::*;
 
+use crate::edit::BlockCounters;
 use crate::world::{ACQUIRE_UPDATE_BUCKETS, LOOKUP_WAIT_BUCKETS};
 
 pub use file::{
@@ -128,83 +129,11 @@ pub struct ServerMetrics {
     pub acks_dropped: u64,
     /// Connected clients whose chunk stream is throttled for abusing acks.
     pub throttled_links: usize,
-    /// Block updates (step B1-10b): blocks broken for want of a support since start, and
-    /// cells waiting in the queue.
-    pub blocks_broken: u64,
-    pub block_updates_queued: usize,
-    /// Support catch-up (ADR 0038): owed checks judged and blocks they broke since start
-    /// (flat while the world idles), cells to judge, cells waiting for a chunk to load, and
-    /// cells held by the modified-chunk cap.
-    pub support_checks: u64,
-    pub support_breaks: u64,
-    pub support_candidates: usize,
-    pub support_waiting: usize,
-    pub support_held: usize,
-    /// Fluid cells that had their turn and changes they made, since the start; cells waiting
-    /// (ADR 0047), borders between chunks waiting, and those left out for want of room since the
-    /// start.
-    pub fluid_steps: u64,
-    pub fluid_changes: u64,
-    pub fluid_waiting: usize,
-    pub fluid_borders_waiting: usize,
-    pub fluid_borders_dropped: u64,
-    /// Changes blocks were owed made since the start (ADR 0052) and times one was put off (a
-    /// player in the way, no room to save it); those pending.
-    pub scheduled_made: u64,
-    pub scheduled_put_off: u64,
-    pub scheduled_waiting: usize,
+    /// What blocks do on their own, since start and now (`edit::BlockUpdates`).
+    pub blocks: BlockCounters,
     /// Structures brought down since the start (ADR 0045), and their cells.
     pub collapses_made: u64,
     pub collapses_cells: u64,
-    /// Falls made since the start (ADR 0045), the blocks they brought down and those of them
-    /// that broke; falls put off for a player in the way, and for want of room to save them;
-    /// blocks whose turn is to come.
-    pub falls_made: u64,
-    pub falls_cells: u64,
-    pub falls_broken: u64,
-    pub falls_put_off: u64,
-    pub falls_refused: u64,
-    pub falls_waiting: usize,
-    /// Pushes made since the start (ADR 0057), the blocks they moved and those they broke; pushes
-    /// put off for a player in the way, and for want of room to save them; blocks stopped that
-    /// are not remembered; blocks that push whose turn is to come, and those stopped now.
-    pub pushes_made: u64,
-    pub pushes_moved: u64,
-    pub pushes_broken: u64,
-    pub pushes_put_off: u64,
-    pub pushes_refused: u64,
-    pub pushes_forgotten: u64,
-    pub pushes_waiting: usize,
-    pub pushes_stopped: usize,
-    /// Rules blocks ran since the start (ADR 0058), and the words they told; changes put off for a
-    /// player in the way or for want of room; events lost past the queue's bound, and past the
-    /// longest chain; events waiting to be judged.
-    pub responses_made: u64,
-    pub responses_told: u64,
-    pub responses_put_off: u64,
-    pub responses_dropped: u64,
-    pub responses_ended: u64,
-    pub responses_waiting: usize,
-    /// Stages blocks came to since the start as time passed (ADR 0053), and those they came to before
-    /// their chunk did; how fast they go judged; changes put off for a player in the way or a part not
-    /// loaded; blocks left as they are past what their chunk may hold; blocks something is kept of,
-    /// and chunks with some to judge.
-    pub timed_made: u64,
-    pub timed_caught_up: u64,
-    pub timed_checks: u64,
-    pub timed_put_off: u64,
-    pub timed_dormant: u64,
-    pub timed_waiting: usize,
-    pub timed_checking: usize,
-    /// Cells taken by the blocks around them since the start (ADR 0060), and cells judged; changes put
-    /// off for a player in the way; cells left as they are past what may wait; cells that wait, and
-    /// chunks with some to judge.
-    pub spreads_made: u64,
-    pub spreads_checks: u64,
-    pub spreads_put_off: u64,
-    pub spreads_dropped: u64,
-    pub spreads_waiting: usize,
-    pub spreads_checking: usize,
     /// The biomes where the host's player is (single player's `HostLink`), by their indices in
     /// the world's settings: the client's debug overlay names them. None without a host or a
     /// generator that knows biomes.
@@ -316,78 +245,10 @@ pub(crate) struct Counters {
     pub edit_requests_dropped: u64,
     pub acks_dropped: u64,
     pub throttled_links: usize,
-    pub blocks_broken: u64,
-    pub block_updates_queued: usize,
-    pub support_checks: u64,
-    pub support_breaks: u64,
-    pub support_candidates: usize,
-    pub support_waiting: usize,
-    pub support_held: usize,
-    /// Fluid cells that had their turn and changes they made, since the start; cells waiting
-    /// (ADR 0047), borders between chunks waiting, and those left out for want of room since the
-    /// start.
-    pub fluid_steps: u64,
-    pub fluid_changes: u64,
-    pub fluid_waiting: usize,
-    pub fluid_borders_waiting: usize,
-    pub fluid_borders_dropped: u64,
-    /// Changes blocks were owed made since the start (ADR 0052) and times one was put off (a
-    /// player in the way, no room to save it); those pending.
-    pub scheduled_made: u64,
-    pub scheduled_put_off: u64,
-    pub scheduled_waiting: usize,
+    pub blocks: BlockCounters,
     /// Structures brought down since the start (ADR 0045), and their cells.
     pub collapses_made: u64,
     pub collapses_cells: u64,
-    /// Falls made since the start (ADR 0045), the blocks they brought down and those of them
-    /// that broke; falls put off for a player in the way, and for want of room to save them;
-    /// blocks whose turn is to come.
-    pub falls_made: u64,
-    pub falls_cells: u64,
-    pub falls_broken: u64,
-    pub falls_put_off: u64,
-    pub falls_refused: u64,
-    pub falls_waiting: usize,
-    /// Pushes made since the start (ADR 0057), the blocks they moved and those they broke; pushes
-    /// put off for a player in the way, and for want of room to save them; blocks stopped that
-    /// are not remembered; blocks that push whose turn is to come, and those stopped now.
-    pub pushes_made: u64,
-    pub pushes_moved: u64,
-    pub pushes_broken: u64,
-    pub pushes_put_off: u64,
-    pub pushes_refused: u64,
-    pub pushes_forgotten: u64,
-    pub pushes_waiting: usize,
-    pub pushes_stopped: usize,
-    /// Rules blocks ran since the start (ADR 0058), and the words they told; changes put off for a
-    /// player in the way or for want of room; events lost past the queue's bound, and past the
-    /// longest chain; events waiting to be judged.
-    pub responses_made: u64,
-    pub responses_told: u64,
-    pub responses_put_off: u64,
-    pub responses_dropped: u64,
-    pub responses_ended: u64,
-    pub responses_waiting: usize,
-    /// Stages blocks came to since the start as time passed (ADR 0053), and those they came to before
-    /// their chunk did; how fast they go judged; changes put off for a player in the way or a part not
-    /// loaded; blocks left as they are past what their chunk may hold; blocks something is kept of,
-    /// and chunks with some to judge.
-    pub timed_made: u64,
-    pub timed_caught_up: u64,
-    pub timed_checks: u64,
-    pub timed_put_off: u64,
-    pub timed_dormant: u64,
-    pub timed_waiting: usize,
-    pub timed_checking: usize,
-    /// Cells taken by the blocks around them since the start (ADR 0060), and cells judged; changes put
-    /// off for a player in the way; cells left as they are past what may wait; cells that wait, and
-    /// chunks with some to judge.
-    pub spreads_made: u64,
-    pub spreads_checks: u64,
-    pub spreads_put_off: u64,
-    pub spreads_dropped: u64,
-    pub spreads_waiting: usize,
-    pub spreads_checking: usize,
     pub far_tiles_built: u64,
     pub far_tiles_cached: usize,
     pub far_builds: usize,
@@ -449,56 +310,9 @@ impl ServerMetrics {
             edit_requests_dropped: now.edit_requests_dropped,
             acks_dropped: now.acks_dropped,
             throttled_links: now.throttled_links,
-            blocks_broken: now.blocks_broken,
-            block_updates_queued: now.block_updates_queued,
-            support_checks: now.support_checks,
-            support_breaks: now.support_breaks,
-            support_candidates: now.support_candidates,
-            support_waiting: now.support_waiting,
-            support_held: now.support_held,
-            fluid_steps: now.fluid_steps,
-            fluid_changes: now.fluid_changes,
-            fluid_waiting: now.fluid_waiting,
-            fluid_borders_waiting: now.fluid_borders_waiting,
-            fluid_borders_dropped: now.fluid_borders_dropped,
-            scheduled_made: now.scheduled_made,
-            scheduled_put_off: now.scheduled_put_off,
-            scheduled_waiting: now.scheduled_waiting,
+            blocks: now.blocks,
             collapses_made: now.collapses_made,
             collapses_cells: now.collapses_cells,
-            falls_made: now.falls_made,
-            falls_cells: now.falls_cells,
-            falls_broken: now.falls_broken,
-            falls_put_off: now.falls_put_off,
-            falls_refused: now.falls_refused,
-            falls_waiting: now.falls_waiting,
-            pushes_made: now.pushes_made,
-            pushes_moved: now.pushes_moved,
-            pushes_broken: now.pushes_broken,
-            pushes_put_off: now.pushes_put_off,
-            pushes_refused: now.pushes_refused,
-            pushes_forgotten: now.pushes_forgotten,
-            pushes_waiting: now.pushes_waiting,
-            pushes_stopped: now.pushes_stopped,
-            responses_made: now.responses_made,
-            responses_told: now.responses_told,
-            responses_put_off: now.responses_put_off,
-            responses_dropped: now.responses_dropped,
-            responses_ended: now.responses_ended,
-            responses_waiting: now.responses_waiting,
-            timed_made: now.timed_made,
-            timed_caught_up: now.timed_caught_up,
-            timed_checks: now.timed_checks,
-            timed_put_off: now.timed_put_off,
-            timed_dormant: now.timed_dormant,
-            timed_waiting: now.timed_waiting,
-            timed_checking: now.timed_checking,
-            spreads_made: now.spreads_made,
-            spreads_checks: now.spreads_checks,
-            spreads_put_off: now.spreads_put_off,
-            spreads_dropped: now.spreads_dropped,
-            spreads_waiting: now.spreads_waiting,
-            spreads_checking: now.spreads_checking,
             // Set by `end_tick` from the host's position, after this.
             host_biomes: self.host_biomes,
             far_tiles_built: now.far_tiles_built,

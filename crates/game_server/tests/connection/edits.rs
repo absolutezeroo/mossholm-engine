@@ -1,8 +1,7 @@
 //! Edits: saved in the world database, across restarts and unloads, capped per frame.
 
 use game_protocol::WorldToClient;
-use game_server::streaming::{Interest, StreamingLimits};
-use game_server::{ChunkMessages, WorldLimits};
+use game_server::{ChunkMessages, Interest, StreamingLimits, WorldLimits};
 use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{ChunkPos, LocalPos, SubBlockPos};
 
@@ -17,7 +16,7 @@ use crate::support::{
 #[test]
 fn a_client_edit_is_saved_in_the_world_database() {
     use game_persistence::{ChunkKey, DbSettings, WorldDb};
-    use game_server::world::ChunkSaves;
+    use game_server::ChunkSaves;
     use game_voxel::{BlockId, BlockPos};
 
     let dir = TempDir::new("save");
@@ -140,7 +139,7 @@ fn a_changed_chunk_is_encoded_when_a_client_needs_it() {
 #[test]
 fn edits_survive_restarts_in_the_spawn_area_and_beyond() {
     use game_persistence::{DbSettings, WorldDb};
-    use game_server::world::ChunkGeneration;
+    use game_server::ChunkGeneration;
     use game_voxel::{BlockId, BlockPos};
 
     let clock = |net: &Net| *net.server.world().resource::<game_server::WorldClock>();
@@ -203,7 +202,7 @@ fn edits_survive_restarts_in_the_spawn_area_and_beyond() {
     assert!(
         net.server
             .world()
-            .resource::<game_server::world::ChunkSaves>()
+            .resource::<game_server::ChunkSaves>()
             .journal_rows(far_chunk)
             > 0,
         "a chunk read back from disk needs no new checkpoint for its next edit"
@@ -292,7 +291,7 @@ fn an_edit_opening_a_column_stores_its_chunks_sky_row() {
     let loads = net
         .server
         .world()
-        .resource::<game_server::world::WorldLoads>()
+        .resource::<game_server::WorldLoads>()
         .0
         .clone();
     let rows = loads
@@ -323,7 +322,7 @@ fn received_since(net: &Net, from: usize) -> Vec<WorldToClient> {
 #[test]
 fn an_edited_chunk_left_behind_unloads_and_comes_back_edited() {
     use game_persistence::{DbSettings, WorldDb};
-    use game_server::world::ChunkMessages;
+    use game_server::ChunkMessages;
     use game_voxel::{BlockId, ChunkRevision};
 
     let dir = TempDir::new("unload");
@@ -405,7 +404,7 @@ fn an_edited_chunk_left_behind_unloads_and_comes_back_edited() {
 /// limiter, and every queued request is answered by the edit systems.
 #[test]
 fn edit_requests_past_the_frame_cap_are_dropped_and_the_others_answered() {
-    use game_server::edit::{EditLimiter, MAX_EDIT_REQUESTS_PER_FRAME};
+    use game_server::{EditLimiter, MAX_EDIT_REQUESTS_PER_FRAME};
 
     let mut net = Net::new();
     net.step_until(|net| session_player(net).is_some());
@@ -446,7 +445,7 @@ fn edit_requests_past_the_frame_cap_are_dropped_and_the_others_answered() {
 /// answered twice; the next one is.
 #[test]
 fn an_edit_request_sent_again_is_dropped() {
-    use game_server::edit::EditLimiter;
+    use game_server::EditLimiter;
 
     let mut net = Net::new();
     net.step_until(|net| session_player(net).is_some());
@@ -482,7 +481,7 @@ fn an_edit_request_sent_again_is_dropped() {
 /// `EditAck` went to the client, one more message for lightyear to hold, for each request.
 #[test]
 fn an_edit_of_a_link_cut_off_changes_nothing_and_is_not_answered() {
-    use game_server::edit::EditLimiter;
+    use game_server::EditLimiter;
     use game_voxel::{BlockId, BlockPos};
 
     let mut net = Net::with(NetOptions::near());
@@ -513,7 +512,7 @@ fn the_players_are_told_once_when_the_world_stops_saving() {
         Checkpoint, ChunkBlob, ChunkKey, DbSettings, Request, TickBatch, WorldDb,
     };
     use game_protocol::{ChunkPayload, EditResult};
-    use game_server::world::{ChunkSaves, WorldDatabase};
+    use game_server::{ChunkSaves, WorldDatabase};
     use game_voxel::{BlockId, BlockPos, ChunkRevision};
 
     fn told(net: &Net) -> usize {
@@ -582,7 +581,7 @@ fn the_players_are_told_once_when_the_world_stops_saving() {
 fn a_visitor_breaks_nothing() {
     use game_persistence::{IdentityProvider, StoredCapability, StoredGrants};
     use game_protocol::EditResult;
-    use game_server::commands::ServerRights;
+    use game_server::ServerRights;
     use game_voxel::{BlockId, BlockPos};
 
     let mut net = Net::new();
@@ -646,8 +645,7 @@ fn a_visitor_breaks_nothing() {
 /// the world opened again.
 #[test]
 fn an_edit_whose_tick_failed_is_not_sent_and_stops_the_saves() {
-    use game_server::WorldClock;
-    use game_server::world::ChunkSaves;
+    use game_server::{ChunkSaves, WorldClock};
     use game_voxel::{BlockId, BlockPos};
 
     let mut net = Net::new();

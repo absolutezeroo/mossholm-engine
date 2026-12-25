@@ -11,7 +11,11 @@ use super::*;
 #[test]
 fn the_packs_rules_are_resolved_on_the_worlds_ids() {
     let loaded = game_content::test_support::shipped();
-    let rules = FlowRules::new(&loaded.fluids, &loaded.floodable, &loaded.registry);
+    let rules = FlowRules::new(
+        &loaded.rules.fluids,
+        &loaded.rules.floodable,
+        &loaded.registry,
+    );
     assert_eq!(rules.fluids.len(), 2);
     let id = |name: &str| {
         let key = loaded.registry.resolve_name(name).unwrap();
@@ -35,11 +39,11 @@ fn the_packs_rules_are_resolved_on_the_worlds_ids() {
 #[test]
 fn a_world_without_the_fluids_never_flows() {
     let loaded = game_content::test_support::shipped();
-    let empty = FlowRules::new(&BTreeMap::new(), &loaded.floodable, &loaded.registry);
+    let empty = FlowRules::new(&BTreeMap::new(), &loaded.rules.floodable, &loaded.registry);
     assert!(empty.is_empty());
     let bare = BlockRegistry::new(Vec::new());
     if let Ok(bare) = bare {
-        assert!(FlowRules::new(&loaded.fluids, &loaded.floodable, &bare).is_empty());
+        assert!(FlowRules::new(&loaded.rules.fluids, &loaded.rules.floodable, &bare).is_empty());
     }
 }
 
@@ -54,16 +58,24 @@ struct Shipped {
 /// `change` moves its settings first.
 fn shipped_land(change: impl FnOnce(&mut game_content::WorldgenSettings)) -> Shipped {
     let loaded = game_content::test_support::shipped();
-    let rules = FlowRules::new(&loaded.fluids, &loaded.floodable, &loaded.registry);
+    let rules = FlowRules::new(
+        &loaded.rules.fluids,
+        &loaded.rules.floodable,
+        &loaded.registry,
+    );
     let mut settings = game_content::load_worldgen(
         include_str!("../../../../../content/mossholm_survival/worldgen.ron"),
         &loaded.registry,
     )
     .unwrap();
     change(&mut settings);
-    let generator =
-        game_worldgen::WorldGenerator::with_fluids(42, &settings, &loaded.registry, &loaded.fluids)
-            .unwrap();
+    let generator = game_worldgen::WorldGenerator::with_fluids(
+        42,
+        &settings,
+        &loaded.registry,
+        &loaded.rules.fluids,
+    )
+    .unwrap();
     Shipped {
         registry: loaded.registry,
         rules,

@@ -29,7 +29,7 @@ fn a_mover_is_read_state_by_state() {
         ("plate.ron", PLAIN),
         ("rod.ron", PLAIN),
     ]);
-    let rule = |name: &str| &loaded.pushes.pushers[&format!("mossholm_survival:{name}")];
+    let rule = |name: &str| &loaded.rules.pushes.pushers[&format!("mossholm_survival:{name}")];
     let state = |name: &str, key: &str| {
         let full = format!("mossholm_survival:{name}[{key}]");
         let id = loaded.registry.id_of(&full).expect("a state");
@@ -91,6 +91,7 @@ fn how_a_block_takes_a_push_is_read_state_by_state() {
     let loaded = load(&files);
     let pushed = |name: &str| {
         loaded
+            .rules
             .pushes
             .pushed
             .get(&format!("mossholm_survival:{name}"))
@@ -107,7 +108,7 @@ fn how_a_block_takes_a_push_is_read_state_by_state() {
             ]),
         })
     );
-    let tags = &loaded.pushes.tags;
+    let tags = &loaded.rules.pushes.tags;
     assert!(tags.names().eq(["mossholm_survival:wood"]));
     let wood = tags.blocks("#mossholm_survival:wood");
     assert!(wood.eq(["mossholm_survival:plank"]));
@@ -130,7 +131,7 @@ fn how_a_block_takes_a_push_is_read_state_by_state() {
             .map(|&(name, src)| (name, if name == "glue.ron" { PLAIN } else { src }))
             .collect::<Vec<_>>(),
     );
-    assert_eq!(without.pushes, Pushes::default());
+    assert_eq!(without.rules.pushes, Pushes::default());
 }
 
 /// How blocks take a push stays on the server: clients receive the same blocks.

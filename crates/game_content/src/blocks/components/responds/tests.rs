@@ -23,6 +23,7 @@ fn with(text: &str) -> Result<crate::LoadedPacks, crate::LoadError> {
 fn read(text: &str) -> Responds {
     with(text)
         .unwrap_or_else(|error| panic!("{error}"))
+        .rules
         .responds
 }
 

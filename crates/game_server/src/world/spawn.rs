@@ -8,21 +8,19 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use game_persistence::{ChunkLoads, DbError};
 use game_sim::{Blocks, Tick, VoxelWorld};
-use game_voxel::{
-    BlockPos, ChunkPos, ColumnMask, LocalPos, SUB_BLOCK_UNITS, SubBlockPos, SupportScan,
-};
+use game_voxel::{BlockPos, ChunkPos, ColumnMask, SUB_BLOCK_UNITS, SubBlockPos};
 use game_worldgen::WorldGenerator;
 
 use super::acquire::SavedBlocks;
 use super::acquire::{Acquired, UnreadableChunk, acquire_blocking};
-use super::generation::{GenerationError, age, world_blockers};
+use super::generation::{GenerationError, save_arrival, world_blockers};
 use super::prefill::cylinder;
 use super::sky::{ServerSky, SkyFacts};
 use super::{
     ChunkGenerator, ChunkMessages, ChunkResidency, ChunkSaves, DEFAULT_CHECKPOINT_EDITS,
     WorldLimits,
 };
-use crate::edit::TimedArrival;
+use crate::edit::{ArrivesIn, BlockUpdates, ChunkOwes};
 
 /// Block column players spawn on: the world origin.
 // ponytail: a constant, computed again at every start (same seed and settings, same spot);
@@ -61,20 +59,8 @@ pub struct ServerWorld {
     pub spawn_area: BTreeSet<ChunkPos>,
     /// The spawn chunks read back from the world database, with their journal rows.
     pub on_disk: Vec<(ChunkPos, usize)>,
-    /// The support checks each spawn chunk owes (ADR 0038), in `ChunkPos` order: caught up in
-    /// the first ticks.
-    pub supports: Vec<(ChunkPos, SupportScan)>,
-    /// The fluid cells each saved spawn chunk owes a turn (ADR 0047), for each spawn chunk.
-    pub flow: Vec<(ChunkPos, Vec<LocalPos>)>,
-    /// The cells each spawn chunk owes a change back (ADR 0041), for each spawn chunk.
-    pub reverts: Vec<(ChunkPos, Vec<LocalPos>)>,
-    /// The cells of each spawn chunk that answer its coming (ADR 0058), for each spawn chunk.
-    pub answers: Vec<(ChunkPos, Vec<LocalPos>)>,
-    /// The cells of each spawn chunk that change as time passes (ADR 0053), and what it did of them
-    /// while the world was closed or its chunk away, for each spawn chunk.
-    pub timed: Vec<(ChunkPos, TimedArrival)>,
-    /// The cells each saved spawn chunk has that those around may take (ADR 0060), for each spawn chunk.
-    pub bare: Vec<(ChunkPos, Vec<LocalPos>)>,
+    /// What each spawn chunk owes the world it enters, in `ChunkPos` order.
+    pub owes: Vec<(ChunkPos, ChunkOwes)>,
     /// What each spawn chunk tells the sky (ADR 0042 step L5), in `ChunkPos` order: given to
     /// the [`ServerSky`] when the world goes into the app.
     pub sky: Vec<(ChunkPos, SkyFacts)>,
@@ -260,12 +246,7 @@ impl ServerWorld {
         let mut voxels = VoxelWorld::default();
         let mut messages = BTreeMap::new();
         let mut on_disk = Vec::new();
-        let mut supports = Vec::new();
-        let mut flow = Vec::new();
-        let mut reverts = Vec::new();
-        let mut answers = Vec::new();
-        let mut timed = Vec::new();
-        let mut bare = Vec::new();
+        let mut owes = Vec::new();
         let mut sky = Vec::new();
         let mut unreadable = Vec::new();
         let area = spawn_area(feet.block().chunk(), pregen_radius);
@@ -275,38 +256,18 @@ impl ServerWorld {
                     Acquired::Generated {
                         chunk,
                         message,
-                        supports,
-                        reverts: owed_reverts,
-                        answers: answering,
-                        timed: arrival,
+                        owes,
                         sky,
-                    } => {
-                        flow.push((pos, Vec::new()));
-                        bare.push((pos, Vec::new()));
-                        reverts.push((pos, owed_reverts));
-                        answers.push((pos, answering));
-                        timed.push((pos, arrival));
-                        (chunk, message, supports, sky)
-                    }
+                    } => (chunk, message, owes, sky),
                     Acquired::Loaded {
                         chunk,
                         message,
                         journal_rows,
-                        supports,
-                        flow: owed_flow,
-                        reverts: owed_reverts,
-                        answers: answering,
-                        timed: arrival,
-                        bare: waiting,
+                        owes,
                         sky,
                     } => {
-                        flow.push((pos, owed_flow));
-                        bare.push((pos, waiting));
-                        reverts.push((pos, owed_reverts));
-                        answers.push((pos, answering));
-                        timed.push((pos, arrival));
                         on_disk.push((pos, journal_rows));
-                        (chunk, message, supports, sky)
+                        (chunk, message, owes, sky)
                     }
                     Acquired::Failed(error) => {
                         return Err(SpawnAreaError::Generation { pos, error });
@@ -321,9 +282,7 @@ impl ServerWorld {
                 };
             messages.insert(pos, message);
             chunk.insert_into(&mut voxels, pos);
-            if !owed.is_empty() {
-                supports.push((pos, owed));
-            }
+            owes.push((pos, owed));
             sky.push((pos, facts));
         }
         if !unreadable.is_empty() {
@@ -336,12 +295,7 @@ impl ServerWorld {
             generator,
             spawn_area: area.into_iter().collect(),
             on_disk,
-            supports,
-            flow,
-            reverts,
-            answers,
-            timed,
-            bare,
+            owes,
             sky,
         })
     }
@@ -360,62 +314,34 @@ impl ServerWorld {
         for &pos in &self.spawn_area {
             saves.mark_explored(pos);
         }
-        // The checks the spawn chunks owe (ADR 0038), every spawn chunk already in: each
-        // border between two of them is judged on both sides, the others wait for their
-        // neighbour. Caught up in the first ticks, under the catch-up budget.
-        let mut updates = app
-            .world_mut()
-            .get_resource_or_init::<crate::edit::BlockUpdates>();
-        for (pos, owed) in &self.supports {
-            updates.catch_up.integrated(
-                *pos,
-                owed,
-                |chunk| self.voxels.chunk(chunk).is_some(),
-                |chunk| !chunk.is_in_world(),
-            );
-        }
-        // All their borders wait, whatever the bound on those: a spawn chunk never unloads, so
-        // one left out would never come back, and the area is small.
-        for (pos, owed) in &self.flow {
-            updates.flow.integrated(
-                &self.voxels,
-                *pos,
-                owed,
-                |at| self.messages.revision(at),
-                usize::MAX,
-                0,
-            );
-        }
-        for (pos, owed) in &self.reverts {
-            updates
-                .scheduled
-                .integrated(*pos, owed, |at| self.voxels.block(at), 0);
-        }
-        for (pos, answering) in &self.answers {
-            updates.responses.integrated(*pos, answering, 0);
-        }
-        for (pos, bare) in &self.bare {
-            updates.spreads.integrated(*pos, bare);
-        }
-        let (candidates, waiting) = (updates.catch_up.candidates(), updates.catch_up.waiting());
-        // Their cells that change as time passes; what it did of them is saved with the first tick.
+        // What the spawn chunks owe, every one of them already in: a border between two of them is
+        // judged on both sides (ADR 0038), the others wait for their neighbour. Caught up in the
+        // first ticks, under the budgets; what time did of them is saved with the first tick.
         let limits = app.world().get_resource::<WorldLimits>();
         let checkpoint_edits =
             limits.map_or(DEFAULT_CHECKPOINT_EDITS, WorldLimits::checkpoint_edits);
-        app.world_mut()
-            .resource_scope(|world, mut saves: Mut<'_, ChunkSaves>| {
-                let mut updates = world.resource_mut::<crate::edit::BlockUpdates>();
-                for (pos, arrival) in self.timed {
-                    age(
-                        &mut updates,
-                        &mut saves,
-                        pos,
-                        arrival,
-                        checkpoint_edits,
-                        Tick::default(),
-                    );
-                }
-            });
+        let now = Tick::default();
+        let mut updates = app.world_mut().get_resource_or_init::<BlockUpdates>();
+        for (pos, owed) in &self.owes {
+            updates.chunk_arrived(
+                *pos,
+                owed,
+                ArrivesIn {
+                    world: &self.voxels,
+                    messages: &self.messages,
+                    // Whatever the bound on them: a spawn chunk never unloads, so a border left
+                    // out would never come back, and the area is small.
+                    waiting_borders: usize::MAX,
+                    now,
+                },
+                |chunk| !chunk.is_in_world(),
+            );
+        }
+        let (candidates, waiting) = (updates.catch_up.candidates(), updates.catch_up.waiting());
+        let mut saves = app.world_mut().resource_mut::<ChunkSaves>();
+        for (pos, owed) in self.owes {
+            save_arrival(&mut saves, pos, owed.timed, checkpoint_edits, now);
+        }
         if candidates > 0 {
             // Blocks that stopped standing while the world was closed (a stop before their
             // consequences, a content change): they fall in the first ticks.

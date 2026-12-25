@@ -11,10 +11,7 @@ use game_voxel::{
 };
 
 use super::ChunkCells;
-use crate::edit::{
-    FallRules, FlowRules, Layers, PushRules, ResponseRules, RevertRules, SpreadRules, TimedArrival,
-    TimedRules,
-};
+use crate::edit::{ChunkOwes, ContentRules, Layers, TimedArrival};
 use crate::world::sky::{SkyFacts, predicted_layers};
 use crate::world::{ChunkGenerator, ChunkPayloadError, chunk_data_at};
 
@@ -32,25 +29,8 @@ pub enum SavedBlocks {
         /// blocks are no longer the generator's promise alone. Without a defect it costs no
         /// save.
         judge_generated: bool,
-        /// How the world's fluids flow (ADR 0047), for the turns a saved chunk is owed.
-        flow: Arc<FlowRules>,
-        /// The states owed a change back (ADR 0041), for what a chunk is owed.
-        reverts: Arc<RevertRules>,
-        /// The blocks that come down when nothing is under them (ADR 0045), for those a saved
-        /// chunk still holds in the air.
-        falls: Arc<FallRules>,
-        /// The blocks that push (ADR 0057), for those a chunk holds that are not where they want
-        /// to be.
-        pushes: Arc<PushRules>,
-        /// What blocks answer to what happens to them (ADR 0058), for those that answer their
-        /// chunk's coming.
-        responds: Arc<ResponseRules>,
-        /// The blocks that change as time passes (ADR 0053), for what it did of a chunk before it
-        /// came.
-        timed: Arc<TimedRules>,
-        /// The blocks that take the cells around them (ADR 0060), for those of a saved chunk that
-        /// waited to be taken.
-        spreads: Arc<SpreadRules>,
+        /// What the world's blocks do on their own, for what a chunk is owed.
+        rules: Arc<ContentRules>,
         /// The tick of the world's clock its chunks come at.
         now: u64,
     },
@@ -65,13 +45,7 @@ impl SavedBlocks {
             registry,
             needs,
             judge_generated: false,
-            flow: Arc::default(),
-            reverts: Arc::default(),
-            falls: Arc::default(),
-            pushes: Arc::default(),
-            responds: Arc::default(),
-            timed: Arc::default(),
-            spreads: Arc::default(),
+            rules: Arc::default(),
             now: 0,
         }
     }
@@ -87,67 +61,13 @@ impl SavedBlocks {
         )
     }
 
-    /// The same, with the world's fluids.
+    /// The same, with what the world's blocks do on their own, its chunks coming as the world opens
+    /// until [`Self::at`] says when.
     #[must_use]
-    pub fn flowing(mut self, rules: Arc<FlowRules>) -> Self {
-        if let Self::Of { flow, .. } = &mut self {
-            *flow = rules;
-        }
-        self
-    }
-
-    /// The same, with the states owed a change back (ADR 0041).
-    #[must_use]
-    pub fn reverting(mut self, rules: Arc<RevertRules>) -> Self {
-        if let Self::Of { reverts, .. } = &mut self {
-            *reverts = rules;
-        }
-        self
-    }
-
-    /// The same, with the blocks that come down (ADR 0045).
-    #[must_use]
-    pub fn falling(mut self, rules: Arc<FallRules>) -> Self {
-        if let Self::Of { falls, .. } = &mut self {
-            *falls = rules;
-        }
-        self
-    }
-
-    /// The same, with the blocks that push (ADR 0057).
-    #[must_use]
-    pub fn pushing(mut self, rules: Arc<PushRules>) -> Self {
-        if let Self::Of { pushes, .. } = &mut self {
-            *pushes = rules;
-        }
-        self
-    }
-
-    /// The same, with what blocks answer (ADR 0058).
-    #[must_use]
-    pub fn answering(mut self, rules: Arc<ResponseRules>) -> Self {
-        if let Self::Of { responds, .. } = &mut self {
-            *responds = rules;
-        }
-        self
-    }
-
-    /// The same, with the blocks that change as time passes (ADR 0053), its chunks coming as the
-    /// world opens until [`Self::at`] says when.
-    #[must_use]
-    pub fn aging(mut self, rules: Arc<TimedRules>) -> Self {
-        if let Self::Of { timed, now, .. } = &mut self {
-            *now = rules.opened();
-            *timed = rules;
-        }
-        self
-    }
-
-    /// The same, with the blocks that spread (ADR 0060).
-    #[must_use]
-    pub fn spreading(mut self, rules: Arc<SpreadRules>) -> Self {
-        if let Self::Of { spreads, .. } = &mut self {
-            *spreads = rules;
+    pub fn with_rules(mut self, content: Arc<ContentRules>) -> Self {
+        if let Self::Of { rules, now, .. } = &mut self {
+            *now = content.timed.opened();
+            *rules = content;
         }
         self
     }
@@ -220,7 +140,7 @@ impl SavedBlocks {
     /// registry). A `generated` chunk's interior is not judged (ADR 0038: a generator writing
     /// an unsupported block is a generator bug, tested in `game_worldgen`), unless the content
     /// changed since the world was made (`judging_generated`). With them, generated or saved, the blocks
-    /// that push and are not where they want to be ([`PushRules::scan`]).
+    /// that push and are not where they want to be ([`PushRules::scan`](crate::edit::PushRules)).
     pub(crate) fn scan(&self, cells: &ChunkCells, generated: bool) -> SupportScan {
         match self {
             Self::Any => SupportScan::default(),
@@ -228,7 +148,7 @@ impl SavedBlocks {
                 registry,
                 needs,
                 judge_generated,
-                pushes,
+                rules,
                 ..
             } => {
                 let mut scan = scan_supports(
@@ -238,25 +158,65 @@ impl SavedBlocks {
                     registry,
                     !generated || *judge_generated,
                 );
-                pushes.scan(&cells.blocks, cells.parts.as_ref(), &mut scan);
+                rules
+                    .pushes
+                    .scan(&cells.blocks, cells.parts.as_ref(), &mut scan);
                 scan
             }
         }
     }
 }
 
+/// Where a chunk that arrives comes from: what it may have been left with depends on it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum ChunkOrigin {
+    Generated,
+    /// Read from the world database, and `edited` since it was generated or not.
+    Saved {
+        edited: bool,
+    },
+}
+
 impl SavedBlocks {
+    /// All that the chunk `pos` owes as it comes, `timed` being what time did of it ([`Self::age`]):
+    /// what [`BlockUpdates::chunk_arrived`](crate::edit::BlockUpdates) takes.
+    pub(crate) fn owes(
+        &self,
+        pos: ChunkPos,
+        cells: &ChunkCells,
+        origin: ChunkOrigin,
+        timed: TimedArrival,
+    ) -> ChunkOwes {
+        let (supports, flow, edited) = match origin {
+            // Nothing generated flows.
+            ChunkOrigin::Generated => (self.scan(cells, true), Vec::new(), false),
+            ChunkOrigin::Saved { edited } => (
+                self.owed_checks(cells, edited),
+                self.owed_flow(pos, cells),
+                edited,
+            ),
+        };
+        ChunkOwes {
+            supports,
+            flow,
+            reverts: self.owed_reverts(cells),
+            answers: self.answers(cells),
+            bare: self.bare(cells, edited),
+            timed,
+        }
+    }
+
     /// The checks the saved chunk `cells` owes ([`Self::scan`]), with its blocks that fall and
-    /// hang in the air ([`FallRules::scan`]) when it was `edited` since it was generated: what
+    /// hang in the air ([`FallRules::scan`](crate::edit::FallRules)) when it was `edited` since it was generated: what
     /// the generator left hanging stays until something near it changes.
     pub(super) fn owed_checks(&self, cells: &ChunkCells, edited: bool) -> SupportScan {
         let mut scan = self.scan(cells, false);
         if edited
             && let Self::Of {
-                registry, falls, ..
+                registry, rules, ..
             } = self
         {
-            falls.scan(
+            rules.falls.scan(
                 registry,
                 &cells.blocks,
                 cells.parts.as_ref(),
@@ -267,10 +227,10 @@ impl SavedBlocks {
         scan
     }
 
-    /// What time did of the chunk `pos` before it came ([`TimedRules::arrive`]), `stored` being what
+    /// What time did of the chunk `pos` before it came ([`TimedRules::arrive`](crate::edit::TimedRules)), `stored` being what
     /// was kept of its cells, done: its cells follow, and its `ChunkData` when they are others. With
     /// the columns that stopped the sky before, when they may not be the ones that do now.
-    pub(super) fn age(
+    pub(crate) fn age(
         &self,
         pos: ChunkPos,
         cells: &mut ChunkCells,
@@ -280,7 +240,7 @@ impl SavedBlocks {
         let (
             Self::Of {
                 registry,
-                timed,
+                rules,
                 now,
                 ..
             },
@@ -294,7 +254,9 @@ impl SavedBlocks {
             parts: cells.parts.as_ref(),
             fluids: cells.fluids.as_ref(),
         };
-        let arrival = timed.arrive(registry, pos, layers, *revision, stored, *now);
+        let arrival = rules
+            .timed
+            .arrive(registry, pos, layers, *revision, stored, *now);
         let Some(last) = arrival.edits.last() else {
             return Ok((arrival, None));
         };
@@ -306,38 +268,40 @@ impl SavedBlocks {
         Ok((arrival, was))
     }
 
-    /// The cells owed a change back ([`RevertRules::scan`]), generated or saved: one rule.
+    /// The cells owed a change back ([`RevertRules::scan`](crate::edit::RevertRules)), generated or saved: one rule.
     pub(crate) fn owed_reverts(&self, cells: &ChunkCells) -> Vec<LocalPos> {
         match self {
             Self::Any => Vec::new(),
-            Self::Of { reverts, .. } => reverts.scan(&cells.blocks, cells.parts.as_ref()),
+            Self::Of { rules, .. } => rules.reverts.scan(&cells.blocks, cells.parts.as_ref()),
         }
     }
 
-    /// The cells that answer their chunk's coming ([`ResponseRules::scan`]), generated or saved.
+    /// The cells that answer their chunk's coming ([`ResponseRules::scan`](crate::edit::ResponseRules)), generated or saved.
     pub(crate) fn answers(&self, cells: &ChunkCells) -> Vec<LocalPos> {
         match self {
             Self::Any => Vec::new(),
-            Self::Of { responds, .. } => responds.scan(&cells.blocks, cells.parts.as_ref()),
+            Self::Of { rules, .. } => rules.responds.scan(&cells.blocks, cells.parts.as_ref()),
         }
     }
 
-    /// The cells of the saved chunk `cells` that may wait to be taken ([`SpreadRules::scan`]) when it
+    /// The cells of the saved chunk `cells` that may wait to be taken ([`SpreadRules::scan`](crate::edit::SpreadRules)) when it
     /// was `edited` since it was generated: what the generator left bare stays so until something near
     /// it changes.
     pub(crate) fn bare(&self, cells: &ChunkCells, edited: bool) -> Vec<LocalPos> {
         match self {
-            Self::Of { spreads, .. } if edited => spreads.scan(&cells.blocks),
+            Self::Of { rules, .. } if edited => rules.spreads.scan(&cells.blocks),
             Self::Any | Self::Of { .. } => Vec::new(),
         }
     }
 
     /// The fluid cells of a saved chunk that a stop or an unload left with something to do
-    /// ([`FlowRules::scan`]; nothing generated flows, so a generated chunk is never asked).
+    /// ([`FlowRules::scan`](crate::edit::FlowRules); nothing generated flows, so a generated chunk is never asked).
     pub(crate) fn owed_flow(&self, pos: ChunkPos, cells: &ChunkCells) -> Vec<LocalPos> {
         match self {
             Self::Any => Vec::new(),
-            Self::Of { registry, flow, .. } => flow.scan(
+            Self::Of {
+                registry, rules, ..
+            } => rules.flow.scan(
                 registry,
                 pos,
                 Layers {

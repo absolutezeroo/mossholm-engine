@@ -203,7 +203,7 @@ fn a_guest_joins_over_udp_once_the_world_is_open_to_lan() {
 #[test]
 #[ignore = "needs a local network"]
 fn a_world_open_to_lan_is_announced_and_heard_by_guests() {
-    let lan_ip = game_server::lan::lan_ip().unwrap();
+    let lan_ip = game_server::lan_ip().unwrap();
     let worlds = TempWorlds::new("announced");
     let mut host = started_on(&worlds, lan_ip);
     update_until(&mut host, |app| {

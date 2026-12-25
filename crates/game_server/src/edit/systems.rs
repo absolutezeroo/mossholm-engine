@@ -25,9 +25,7 @@ use crate::far::ServerSurface;
 use crate::schedule::ServerSet;
 use crate::session::{HostLink, LinkIdentity, SessionPlayer, Sessions};
 use crate::streaming::{ChunkHolders, ChunkStream};
-use crate::world::{
-    ChunkMessages, ChunkResidency, ChunkSaves, ServerSky, StaleChunks, WorldClock, WorldLimits,
-};
+use crate::world::{ChunkSaves, LoadedChunks, ServerSky, StaleChunks, WorldClock, WorldLimits};
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<FrameEdits>().add_systems(
@@ -54,6 +52,50 @@ fn another_tick_follows(time: Res<'_, Time<Fixed>>) -> bool {
     time.overstep() >= time.timestep()
 }
 
+/// A player that may ask for an edit: where it is, the link that plays it, and who it is.
+type Asking = (
+    &'static SimPos,
+    Option<&'static ControlledBy>,
+    Option<&'static SessionPlayer>,
+);
+
+/// Who asks for the edits, and what each may do.
+#[derive(SystemParam)]
+pub(crate) struct Editors<'w, 's> {
+    players: Query<'w, 's, Asking>,
+    sessions: Res<'w, Sessions>,
+    server: Option<Res<'w, ServerRights>>,
+}
+
+impl Editors<'_, '_> {
+    /// The player of `link`, known by `identity`, with what the link's `rights` allow it.
+    fn of(
+        &self,
+        link: Entity,
+        identity: Option<&LinkIdentity>,
+        rights: Option<&Rights>,
+    ) -> Option<Editor> {
+        let player = self.sessions.player_of_link(link, identity, |entity| {
+            let (_, owner, _) = self.players.get(entity).ok()?;
+            owner.map(|owner| owner.owner)
+        })?;
+        let (pos, _, session) = self.players.get(player).ok()?;
+        let (may_build, may_interact) = edit_rights(self.server.as_deref(), rights);
+        Some(Editor {
+            feet: pos.0,
+            player: session?.player,
+            may_build,
+            may_interact,
+        })
+    }
+
+    /// Every player's box.
+    fn bodies(&self) -> Vec<Aabb> {
+        let boxes = self.players.iter().map(|(at, ..)| player_aabb(at.0));
+        boxes.collect()
+    }
+}
+
 /// Applies the edit requests whose tick has come ([`HeldEdits`]), link by link in arrival order,
 /// through the edit rules (refusing everything while the world cannot be saved), each accepted
 /// break followed by the collapse it may bring (ADR 0045). This runs after the tick is simulated,
@@ -75,21 +117,8 @@ pub(crate) fn apply_edit_requests(
         ),
         With<ClientOf>,
     >,
-    players: Query<
-        '_,
-        '_,
-        (
-            Entity,
-            &SimPos,
-            Option<&ControlledBy>,
-            Option<&SessionPlayer>,
-        ),
-    >,
-    sessions: Res<'_, Sessions>,
-    server_rights: Option<Res<'_, ServerRights>>,
-    mut world: ResMut<'_, VoxelWorld>,
-    mut messages: ResMut<'_, ChunkMessages>,
-    mut residency: ResMut<'_, ChunkResidency>,
+    editors: Editors<'_, '_>,
+    chunks: LoadedChunks<'_>,
     blocks: Res<'_, Blocks>,
     tick: Res<'_, Tick>,
     world_limits: Res<'_, WorldLimits>,
@@ -98,6 +127,11 @@ pub(crate) fn apply_edit_requests(
     decision_sink: Option<Res<'_, EditDecisionSink>>,
     updates: Res<'_, BlockUpdates>,
 ) {
+    let LoadedChunks {
+        mut world,
+        mut messages,
+        mut residency,
+    } = chunks;
     // The decisions when a binary asked for them (audit D12 O02-c: the `game` binary's
     // inspector).
     frame.open(!saves.accepts_edits(), decision_sink.is_some());
@@ -112,28 +146,8 @@ pub(crate) fn apply_edit_requests(
         }) = held.take_due(*tick)
         {
             // The same for every request of the link: looked up at its first one.
-            let editor = *editor.get_or_insert_with(|| {
-                let player = sessions.player_of_link(link, identity, |entity| {
-                    players
-                        .get(entity)
-                        .ok()
-                        .and_then(|(_, _, owner, _)| owner.map(|o| o.owner))
-                })?;
-                let (_, pos, _, session) = players.get(player).ok()?;
-                let (may_build, may_interact) = edit_rights(server_rights.as_deref(), rights);
-                Some(Editor {
-                    feet: pos.0,
-                    player: session?.player,
-                    may_build,
-                    may_interact,
-                })
-            });
-            let bodies = bodies.get_or_insert_with(|| {
-                players
-                    .iter()
-                    .map(|(_, pos, _, _)| player_aabb(pos.0))
-                    .collect()
-            });
+            let editor = *editor.get_or_insert_with(|| editors.of(link, identity, rights));
+            let bodies = bodies.get_or_insert_with(|| editors.bodies());
             let mut ctx = EditContext {
                 world: &mut world,
                 registry: &blocks,
@@ -209,6 +223,16 @@ impl Standings<'_, '_> {
     }
 }
 
+/// What follows the world's changes: the chunks whose bytes are to be made again, the open sky, the
+/// far view's surface, and the saves.
+#[derive(SystemParam)]
+pub(crate) struct Followers<'w> {
+    stale: ResMut<'w, StaleChunks>,
+    sky: ResMut<'w, ServerSky>,
+    surface: Option<ResMut<'w, ServerSurface>>,
+    saves: ResMut<'w, ChunkSaves>,
+}
+
 /// Every frame, edits or not: what time does, the changes' consequences (blocks losing their support
 /// or coming down, the queued cascade and the support catch-up, within the tick's budgets), each
 /// changed chunk marked stale (its bytes are made when read), the open sky and the far view's surface
@@ -216,21 +240,27 @@ impl Standings<'_, '_> {
 /// `commit_chunk_saves`).
 pub(crate) fn settle_edits(
     mut frame: ResMut<'_, FrameEdits>,
-    mut world: ResMut<'_, VoxelWorld>,
+    chunks: LoadedChunks<'_>,
     blocks: Res<'_, Blocks>,
-    mut residency: ResMut<'_, ChunkResidency>,
-    mut messages: ResMut<'_, ChunkMessages>,
-    mut stale: ResMut<'_, StaleChunks>,
     mut updates: ResMut<'_, BlockUpdates>,
     world_limits: Res<'_, WorldLimits>,
-    mut sky: ResMut<'_, ServerSky>,
-    mut saves: ResMut<'_, ChunkSaves>,
-    mut surface: Option<ResMut<'_, ServerSurface>>,
+    followers: Followers<'_>,
     tick: Res<'_, Tick>,
     holders: Res<'_, ChunkHolders>,
     standings: Standings<'_, '_>,
     clock: Res<'_, WorldClock>,
 ) {
+    let LoadedChunks {
+        mut world,
+        mut messages,
+        mut residency,
+    } = chunks;
+    let Followers {
+        mut stale,
+        mut sky,
+        mut surface,
+        mut saves,
+    } = followers;
     frame.begin_settling();
     // The changes blocks were owed by now (ADR 0052), those time makes (ADR 0053), the cells covers take
     // (ADR 0060), what blocks answer to what happened to them (ADR 0058), then the fluids whose turn has come (ADR 0047), before the

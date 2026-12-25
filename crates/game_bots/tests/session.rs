@@ -18,10 +18,10 @@ use bevy::time::TimeUpdateStrategy;
 use game_bots::session::{LookParams, Session, SessionParams};
 use game_bots::{BotStats, bot_app, connect, dev_authentication, udp_transport};
 use game_net::PlayerAppearance;
-use game_server::JoinLimits;
-use game_server::appearance::PlayerLooks;
-use game_server::far::{FarLimits, TileGenerator, TileStream};
-use game_server::streaming::{ChunkStream, Interest, StreamingLimits};
+use game_server::{
+    ChunkStream, FarLimits, Interest, JoinLimits, PlayerLooks, StreamingLimits, TileGenerator,
+    TileStream,
+};
 use game_sim::TICK_DURATION;
 use game_voxel::{BlockId, SurfaceTile, Top};
 

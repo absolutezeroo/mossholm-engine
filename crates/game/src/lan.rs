@@ -17,7 +17,7 @@ use bevy::prelude::{
 };
 use crossbeam_channel::{Receiver, Sender, TrySendError};
 use game_client::{AppState, LanStatus, OpenLan, SessionReset};
-use game_server::lan::{
+use game_server::{
     Announcer, AnnouncerConfig, LanError, TokenLimits, TokenListener, TokenService,
     TokenServiceConfig, access_code,
 };
@@ -200,7 +200,7 @@ fn open(world: &mut World, lan: &mut LanServer) -> Result<(SocketAddr, u32), Lan
         // UDP opened by an earlier attempt whose token service failed: same port.
         Some(udp) => TokenListener::bind(udp)?,
         None => {
-            let ip = lan.ip.map_or_else(game_server::lan::lan_ip, Ok)?;
+            let ip = lan.ip.map_or_else(game_server::lan_ip, Ok)?;
             TokenListener::bind(SocketAddr::new(ip, lan.port))?
         }
     };
@@ -208,7 +208,7 @@ fn open(world: &mut World, lan: &mut LanServer) -> Result<(SocketAddr, u32), Lan
         Some(udp) => udp,
         None => {
             let address = listener.address();
-            let udp = game_server::lan::open_lan(world, lan.server, address)?;
+            let udp = game_server::open_lan(world, lan.server, address)?;
             lan.udp = Some(udp);
             udp
         }
@@ -257,7 +257,7 @@ mod tests {
         use std::time::{Duration, Instant};
 
         use bevy::prelude::resource_added;
-        use game_server::shutdown::Stopping;
+        use game_server::Stopping;
 
         let listener =
             TokenListener::bind(SocketAddr::from((std::net::Ipv4Addr::LOCALHOST, 0))).unwrap();
