@@ -318,7 +318,7 @@ impl StatusSource<'_, '_> {
                         slot,
                         name: self
                             .hand
-                            .1
+                            .2
                             .as_deref()
                             .and_then(|items| items.get(stack.kind))
                             .map(|item| item.name.clone()),

@@ -51,7 +51,7 @@ use std::collections::BTreeSet;
 use bevy::prelude::*;
 use game_protocol::WorldToClient;
 use game_sim::{Tick, VoxelWorld};
-use game_voxel::{BlockPos, ChunkPos, ItemTypeId};
+use game_voxel::{BlockId, BlockPos, ChunkPos, ItemTypeId};
 
 mod check;
 mod decisions;

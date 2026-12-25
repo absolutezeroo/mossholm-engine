@@ -9,7 +9,7 @@ use game_sim::{
     Blocks, Bodies, BodyState, Edit, EditCooldown, Items, PlaceTrace, SimPos, Tick, VoxelWorld,
     mining_outcome, part_at, try_edit_by, try_edit_traced,
 };
-use game_voxel::{BlockFlags, BlockId, BlockRegistry, Cell, ItemTypeId, RayHit};
+use game_voxel::{BlockFlags, BlockId, BlockRegistry, Cell, RayHit};
 use lightyear::prelude::client::Client;
 use lightyear::prelude::{Connected, LocalTimelineShift, MessageSender};
 

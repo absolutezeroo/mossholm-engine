@@ -27,14 +27,18 @@ use crate::player::camera::{self, OrbitCamera, OrbitCameraSettings};
 use crate::player::correction::EasedCorrection;
 use crate::player::input_gate::{PlayerControls, player_controls_active, player_walks};
 
-pub use editing::{LocalEditCooldown, SelectedBlock, placeable_blocks, predict_edit};
+#[cfg(test)]
+pub use editing::placeable_blocks;
+pub use editing::{LocalEditCooldown, SelectedBlock, predict_edit};
 pub(crate) use editing::{edit_from_mouse, mine_nothing};
 use editing::{select_block, shift_edit_cooldown};
 pub use flight::{FlyControls, FlySpeed, FlyToggle, NoclipToggle};
 pub(crate) use flight::{follow_noclip_replies, scroll_fly_speed, wheel_sets_fly_speed};
 use flight::{seed_fly_toggle, toggle_fly};
 pub use hand::LocalHand;
-pub use hotbar::{Hotbar, HotbarSlot};
+pub use hotbar::Hotbar;
+#[cfg(test)]
+pub use hotbar::HotbarSlot;
 use hotbar::{fill_hotbar, tell_selected};
 pub use mining::Mining;
 
