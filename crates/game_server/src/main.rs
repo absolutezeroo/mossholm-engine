@@ -2,7 +2,7 @@
 //! locked) and its database (block ids, content hash), world generation, UDP + netcode, then
 //! the tick loop (`game_server::run`, then its bounded final save); after it, the database is
 //! flushed and closed and the world unlocked. Lines typed on its stdin run as the owner (the
-//! operator console, step D5-6, `game_server::commands::start_operator_console`). The
+//! operator console, `game_server::commands::start_operator_console`). The
 //! steps shared with the `game` binary's integrated server are in the library (`startup.rs`).
 //!
 //! `game_server --print-config-template` writes the default `server.ron` to stdout and exits
@@ -10,9 +10,10 @@
 //! removing a world's missing content (ADR 0037): the server refuses to open such a world
 //! without it and prints the token of exactly the blocks it would remove.
 //! `--regenerate-spawn-chunks=<token>` consents the same way to generating again the chunks
-//! around the spawn point that are saved but cannot be read. In a `load_test` build,
+//! around the spawn point that are saved but cannot be read, and `--accept-new-land=<token>` to going
+//! on with this build's land in a world an older generator made. In a `load_test` build,
 //! `--scatter-players=<count>,<blocks>,<first client id>` first saves that many development
-//! players in a world without any, that far from each other (audit A26).
+//! players in a world without any, that far from each other.
 
 use std::io::Write as _;
 use std::sync::Arc;
@@ -29,11 +30,12 @@ use lightyear::prelude::server::{NetcodeConfig, ServerUdpIo};
 use lightyear::prelude::{Linked, LocalAddr};
 
 fn main() -> anyhow::Result<()> {
-    // `--remove-missing-content=<token>` and `--regenerate-spawn-chunks=<token>` (ADR 0037) are
-    // actions, never settings: the command line only, bound to the exact missing blocks or
-    // unreadable chunks the token was printed for.
+    // `--remove-missing-content=<token>`, `--regenerate-spawn-chunks=<token>` (ADR 0037) and
+    // `--accept-new-land=<token>` (ADR 0020) are actions, never settings: the command line only,
+    // bound to the exact missing blocks, unreadable chunks or versions the token was printed for.
     let mut consent = None;
     let mut regenerate = None;
+    let mut new_land = None;
     #[cfg(feature = "load_test")]
     let mut scatter = None;
     for argument in std::env::args_os().skip(1) {
@@ -53,9 +55,11 @@ fn main() -> anyhow::Result<()> {
         let (consents, token) = match argument.split_once('=') {
             Some(("--remove-missing-content", token)) => (&mut consent, token),
             Some(("--regenerate-spawn-chunks", token)) => (&mut regenerate, token),
+            Some(("--accept-new-land", token)) => (&mut new_land, token),
             _ => anyhow::bail!(
                 "unknown argument `{argument}` (only --print-config-template, \
-                 --remove-missing-content=<token> and --regenerate-spawn-chunks=<token>)"
+                 --remove-missing-content=<token>, --regenerate-spawn-chunks=<token> and \
+                 --accept-new-land=<token>)"
             ),
         };
         let token = game_content::ConsentToken::parse(token)
@@ -80,7 +84,7 @@ fn main() -> anyhow::Result<()> {
     });
     info!("Mossholm server {}", game_content::program_version());
     // Stop requests (Ctrl+C, the console closed, SIGTERM) raise the flag `run` checks after
-    // every tick: the world is saved before the process ends (step S4b-8). After logging, so
+    // every tick: the world is saved before the process ends. After logging, so
     // they are logged.
     let stop = Arc::new(AtomicBool::new(false));
     game_server::signals::listen({
@@ -115,7 +119,7 @@ fn main() -> anyhow::Result<()> {
             env::NETCODE_KEY_FILE
         );
     }
-    // Step S4c-4: until LAN devices and accounts exist, a network client is identified by its
+    // Until LAN devices and accounts exist, a network client is identified by its
     // netcode client id, which anyone holding the key can put in a token.
     warn!(
         "players are identified by their netcode client id (development identities): anyone \
@@ -132,7 +136,7 @@ fn main() -> anyhow::Result<()> {
     // `metrics_file` (ADR 0030): opened now, a file that cannot be written stops the start.
     game_server::start_metrics_file(&mut app, &config)?;
 
-    // ADR 0039 step E2c and ADR 0072: the engine pack, the world's game pack, the add-on packs it
+    // ADR 0039 and ADR 0072: the engine pack, the world's game pack, the add-on packs it
     // plays with and what they depend on.
     let packs = game_server::packs_to_load(&config)?;
     let (content, worldgen) = game_server::load_content(&config.content_dir.value, &packs)?;
@@ -167,7 +171,11 @@ fn main() -> anyhow::Result<()> {
         game_server::scatter_players(&mut world, count, spacing, first_client)?;
         info!(count, spacing, "players saved far from each other");
     }
-    let spawn = game_server::generate_world(&config, &mut world, regenerate.as_ref())?;
+    let consents = game_server::StartConsents {
+        regenerate: regenerate.as_ref(),
+        new_land: new_land.as_ref(),
+    };
+    let spawn = game_server::generate_world(&config, &mut world, consents)?;
     game_server::insert_world_registry(&mut app, world.registry, world.items, &world.bodies)
         .context("building the registry snapshot clients receive")?;
     game_server::follow_content_change(&mut app, &world.report);
@@ -205,7 +213,7 @@ fn main() -> anyhow::Result<()> {
         "could not bind UDP {addr} (see the error above)"
     );
     info!(%bound, protocol_id = PROTOCOL_ID, "server listening");
-    // The operator console (step D5-6, ADR 0031): the lines typed on stdin run as the owner.
+    // The operator console (ADR 0031): the lines typed on stdin run as the owner.
     // Its thread is never joined; a server without a terminal (stdin at `/dev/null`) reads
     // the end of its input at once and the server runs on without it.
     match game_server::start_operator_console(config.command_limits().max_bytes) {

@@ -1,4 +1,4 @@
-//! Blocks that cover what is around them (step K17, ADR 0060): the content's `spreads` components on
+//! Blocks that cover what is around them (ADR 0060): the content's `spreads` components on
 //! the world's ids ([`SpreadRules`]). What is judged is the cell to take, never the cover: nearly every
 //! cell of a ground is a cover with nothing to take, and costs nothing (INV-30). A cell is looked at:
 //!

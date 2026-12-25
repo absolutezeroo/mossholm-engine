@@ -328,7 +328,7 @@ fn a_pending_load_is_given_back_until_it_answers() {
     assert!(matches!(dropped.try_answer(), Ok(Err(DbError::Closed))));
 }
 
-/// Step D5-5b2: a player's role and grants come with it, read in the same transaction as its
+/// A player's role and grants come with it, read in the same transaction as its
 /// identity: a change committed between the reads is not seen, the next load sees it.
 #[test]
 fn grants_are_loaded_with_the_player_in_one_transaction() {

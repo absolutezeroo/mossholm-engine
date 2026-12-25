@@ -6,7 +6,7 @@
 //!    `server.ron` (the bots' `max_players`, a database queue with room for them, a metrics
 //!    file, a new world of the given seed): every run starts from the same state.
 //!    With `--scatter N`, the server first saves the bots' players N blocks apart in that new
-//!    world: nobody shares a chunk, the worst case of generation and streaming (audit A26).
+//!    world: nobody shares a chunk, the worst case of generation and streaming.
 //! 3. Asks the bots what they will play (`scenario.rs`), then starts the server there, waits for its first metrics interval (the spawn area ready),
 //!    pins it to the first half of the physical cores, starts the bots pinned to the other
 //!    half (PowerShell's `ProcessorAffinity` on Windows, `taskset` elsewhere; `--no-pin` to

@@ -5,7 +5,7 @@
 //! same inputs always give the same bytes (checked by golden hashes). The only shared state
 //! is a cache of per-column data, itself a pure function of the seed.
 //!
-//! Plan steps W1-W3 of the report "Network server and procedural generation": per block
+//! Plan of the report "Network server and procedural generation": per block
 //! column, the pack's fields (`fields`) give a climate, a surface height and an amplitude; a 3D
 //! density in a band around that surface, sampled on a coarse lattice, adds overhangs and
 //! small cliffs (`density`). The nearest climate point picks the biome, which picks the
@@ -55,9 +55,9 @@ use sea::{Beside, Fluid, Sea, Seal};
 
 /// Version of the generator's **code** (passes, noise library, splines, hashing): what the
 /// settings of `worldgen.ron` (and their own `version`) cannot say. A world records the
-/// version it was created with (`world.ron`, ADR 0020 step C2) and a build refuses to open a
-/// world whose version is not in [`SUPPORTED_GENERATOR_VERSIONS`], so unmodified terrain never
-/// silently changes next to saved terrain.
+/// version it was created with (`world.ron`, ADR 0020), and one whose version is not in
+/// [`SUPPORTED_GENERATOR_VERSIONS`] opens only once a person agreed to a seam (ADR 0020, amendment
+/// of 2026-12-25): unmodified terrain never silently changes next to saved terrain.
 ///
 /// Bump it with any intended change of generated chunks for the same seed and settings (the
 /// goldens of `tests/generate.rs` move, and their test
@@ -107,7 +107,7 @@ pub struct WorldGenerator {
     surface_depth: i32,
     /// Biome names, indexed by `Biome`.
     biome_names: Box<[String]>,
-    /// Features (step W5); `None` when the settings place none: chunks are then exactly the
+    /// Features; `None` when the settings place none: chunks are then exactly the
     /// terrain, as before features existed.
     features: Option<Features>,
     /// Caves (`caves`); `None` without a `caves` section: chunks are then exactly as before.
@@ -122,7 +122,7 @@ pub struct WorldGenerator {
     besides: ColumnCache<Box<[Beside]>>,
     /// Per chunk column, the features anchored there (`Features::anchors`).
     anchors: ColumnCache<Box<[Anchor]>>,
-    /// Per chunk column, the cave entrance anchored there (`Caves::entrance`, step C10).
+    /// Per chunk column, the cave entrance anchored there (`Caves::entrance`).
     entrances: ColumnCache<Option<Arc<Tube>>>,
     /// Per chunk column, its tops once entrances lowered the breached ones (sky, then any).
     tops: ColumnCache<(Box<[i32]>, Box<[i32]>)>,
@@ -241,7 +241,7 @@ impl WorldGenerator {
         self.column_data(chunk).columns[local.index() % COLUMNS]
     }
 
-    /// The cave entrance anchored in chunk column `pos` (step C10), `None` without one.
+    /// The cave entrance anchored in chunk column `pos`, `None` without one.
     fn entrance(&self, pos: ChunkPos) -> Option<Arc<Tube>> {
         let caves = self.caves.as_ref()?;
         self.entrances
@@ -281,7 +281,7 @@ impl WorldGenerator {
         own.or_else(|| self.sea.as_ref().map(Sea::fluid))
     }
 
-    /// Whether a cave entrance breaches block column `(x, z)`'s top (step C10): its top cell
+    /// Whether a cave entrance breaches block column `(x, z)`'s top: its top cell
     /// is carved, so no feature grows there and its top is found in the generated chunks.
     #[must_use]
     pub fn breached(&self, x: i32, z: i32) -> bool {

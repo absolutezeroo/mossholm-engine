@@ -1,4 +1,4 @@
-//! Items (step I2): given by command, saved with the tick that gave them, there again after the
+//! Items: given by command, saved with the tick that gave them, there again after the
 //! server restarts.
 
 use game_persistence::{DbSettings, WorldDb};

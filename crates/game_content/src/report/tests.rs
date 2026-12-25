@@ -144,9 +144,9 @@ fn states_are_the_product_of_the_properties_and_the_longest_key_is_kept() {
         .unwrap();
     assert_eq!(slab.states, 7);
     assert!(slab.declared_shapes);
-    // Bottom, top, the double slab's full cube and the four vertical halves (step M1).
+    // Bottom, top, the double slab's full cube and the four vertical halves.
     assert_eq!(slab.shape_sets, 7);
-    // Audit A64: a half is one box, never merged with the next cell's; full cubes say nothing.
+    // A half is one box, never merged with the next cell's; full cubes say nothing.
     assert_eq!(slab.box_faces, Some(6));
     let mesh = "6 faces a cell at most, 15 MB for a chunk full of it\n";
     let text = report.to_text();
@@ -734,7 +734,7 @@ fn a_sky_cap_changed_is_a_note() {
     assert_eq!(changes[1].to_string(), "mossholm:lamp: sky cap none -> 9");
 }
 
-/// Forests stage B2: a type becoming branching is printed with its `solid_from` and noted
+/// A type becoming branching is printed with its `solid_from` and noted
 /// (its stored rows take radius 8, the cube they were), the report reads back with it, and a
 /// changed `solid_from` is a note beside the shapes' risk it brings.
 #[test]

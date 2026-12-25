@@ -1,4 +1,4 @@
-//! State keys (step B1-1, ADR 0033): the text that names one block state, the block's name
+//! State keys (ADR 0033): the text that names one block state, the block's name
 //! followed by its properties, `ns:block[axis=y]`. A world's name table stores these keys
 //! (ADR 0009); a block without properties keeps its bare name (`ns:block`).
 //!

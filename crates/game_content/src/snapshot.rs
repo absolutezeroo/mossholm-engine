@@ -8,7 +8,7 @@
 //! a typed [`SnapshotError`]: the sizes against [`MAX_SNAPSHOT_COMPRESSED_LEN`] and
 //! [`MAX_SNAPSHOT_LEN`] before anything is allocated, zstd with exactly the declared length,
 //! the version byte, a bounded decode with nothing left over (at most 65,536 blocks; since
-//! version 2, step B1-5, the block types and each id's state, every list's length checked
+//! version 2, the block types and each id's state, every list's length checked
 //! before it is allocated, the property values of all types together at most one per block id:
 //! a hostile server makes the client allocate in proportion to its ids, never more), the
 //! registry's own rules ([`BlockRegistry::new`]: air first, valid names of at most

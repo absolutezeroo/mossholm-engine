@@ -113,7 +113,7 @@ fn key_from_a_file() {
     assert!(found.contains("/missing"), "{found}");
 }
 
-/// Step D5-5c2: `admins` lists player numbers, file only, checked at load.
+/// `admins` lists player numbers, file only, checked at load.
 #[test]
 fn admins_are_player_numbers_listed_once() {
     let config = load(Some("(admins: [3, 7])"), &[]).unwrap().config;

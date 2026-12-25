@@ -115,7 +115,7 @@ fn the_saved_chunks_are_walked_page_by_page_in_key_order() {
 }
 
 /// Each page starts at its key instead of reading the table again from its first row. Failed
-/// before (audit A48): the plan was `SCAN chunk`, and walking 400,000 chunks took 7.9 s instead
+/// before: the plan was `SCAN chunk`, and walking 400,000 chunks took 7.9 s instead
 /// of 0.5 s.
 #[test]
 fn a_page_of_the_key_walk_starts_at_its_key() {
@@ -430,7 +430,7 @@ fn a_rewrite_changes_the_sky_of_its_chunks_with_them() {
     });
 }
 
-/// The stored surface rows (ADR 0046 step L3), in key order.
+/// The stored surface rows (ADR 0046), in key order.
 async fn surface_columns(db: &Database) -> Vec<i64> {
     sqlx::query_scalar("SELECT key FROM column_surface ORDER BY key")
         .fetch_all(db.writer())

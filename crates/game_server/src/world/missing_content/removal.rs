@@ -204,7 +204,7 @@ fn remove(
     Ok(report)
 }
 
-/// What the stored sky of `chunk` becomes (`chunk_sky`, ADR 0042 step L5) when a removal changes
+/// What the stored sky of `chunk` becomes (`chunk_sky`, ADR 0042) when a removal changes
 /// the columns its blocks shade from `before` to `after`; nothing when no row told of it and
 /// none is needed. Without it the layers below stay in the shadow of a roof that is gone, for as
 /// long as the chunk is not loaded with them.

@@ -1,5 +1,5 @@
-//! `game/menu`: the menus as a player sees them, and their buttons pressed as a click would
-//! (steps M0-4b, M0-6 and M0-8): `cargo xtask menu-check` drives the real game through it.
+//! `game/menu`: the menus as a player sees them, and their buttons pressed as a click would: `cargo
+//! xtask menu-check` drives the real game through it.
 //! Parameters, all optional: `fill` (`{"field": name, "text": text}`: replaces a form field's
 //! text, as typing would; applied first), `set` (`{"setting": "video.fov_degrees", "value":
 //! "90"}`: the options' row of that setting takes the value, as if typed), `activate` (a button's `UiButton` name, e.g.

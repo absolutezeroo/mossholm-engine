@@ -1,4 +1,4 @@
-//! The frame's flow (step W7, ADR 0047): the fluid cells whose turn has come, at most
+//! The frame's flow (ADR 0047): the fluid cells whose turn has come, at most
 //! `fluid_updates_per_tick`, each a change like an edit (modified chunk, revision, journal row,
 //! message), before the frame's blocks settle ([`FrameEdits::flow`]); then every change of the
 //! frame, a player's or the flow's, gives the fluid around it a turn ([`FrameEdits::wake`]).
@@ -95,7 +95,7 @@ pub struct FlowUpdates {
     writes: VecDeque<(BlockPos, BlockId)>,
     /// Changes the fluid some cells off is to be told of.
     far: VecDeque<BlockPos>,
-    /// Whether chunks as generated are looked at too: the content changed since they were.
+    /// Whether chunks as generated are looked at too: what they were laid by changed since.
     pub(crate) distrusts_generated: bool,
     /// Cells read where two chunks meet, a judged one counting for several.
     pub border_cells: u64,
@@ -135,8 +135,8 @@ impl FlowUpdates {
     /// `chunk` entered the world: the turns its own cells are owed (`owed`, from
     /// [`FlowRules::scan`]) come at once, and it is to meet the chunks around it where fluid is
     /// and one of the two was changed since it was generated (`revision`, a loaded chunk's):
-    /// nothing generated flows, so sailing over a sea costs nothing. In a world whose content
-    /// changed since it was made, all fluid is, what was changed first ([`Meeting`]): within its
+    /// nothing generated flows, so sailing over a sea costs nothing. In a world whose generated
+    /// fluid is distrusted, all fluid is, what was changed first ([`Meeting`]): within its
     /// budget of borders a tick, a sea takes a while, and at most `most` such borders wait
     /// ([`Schedule::integrated`]).
     pub(crate) fn integrated(
@@ -328,7 +328,7 @@ impl FrameEdits {
         if !ctx.residency.admits_flow(chunk, ctx.caps) {
             return false;
         }
-        // Checked before the world changes, as for an edit (audit F02-A).
+        // Checked before the world changes, as for an edit.
         if ctx.messages.revision(chunk).is_none() {
             if ctx.world.chunk(chunk).is_some() {
                 error!(

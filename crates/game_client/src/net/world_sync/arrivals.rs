@@ -26,7 +26,7 @@ pub(super) struct Arrivals<'a> {
     pub(super) registry: &'a BlockRegistry,
     pub(super) revisions: &'a mut ChunkRevisions,
     pub(super) predicted: Mut<'a, PredictedEdits>,
-    /// The block inspector's edits (audit D12 O02-b), told each answer and replaced chunk.
+    /// The block inspector's edits, told each answer and replaced chunk.
     pub(super) trace: Option<Mut<'a, EditTrace>>,
     /// The inbox's pending unloads ([`WorldInbox`](super::WorldInbox)).
     pub(super) unloads: &'a mut BTreeSet<ChunkPos>,
@@ -50,7 +50,7 @@ pub(super) struct Arrivals<'a> {
     /// A block id outside the installed registry, in a chunk or a block change: invalid server
     /// data (ADR 0012, decision D11), which ends the connection.
     pub(super) unknown_block: Option<BlockId>,
-    /// One more chunk than an honest server leaves with the client (audit SERVEUR-03), which ends
+    /// One more chunk than an honest server leaves with the client, which ends
     /// the connection.
     pub(super) too_much: bool,
 }
@@ -117,7 +117,7 @@ impl Arrivals<'_> {
         }
     }
 
-    /// The open mask of chunk `pos` is now `sky` (ADR 0042 step L5): its stack top re-seeded
+    /// The open mask of chunk `pos` is now `sky` (ADR 0042): its stack top re-seeded
     /// when it is held; the meshes whose light changed are rebuilt with the frame's others.
     pub(super) fn sky_changed(&mut self, pos: ChunkPos, sky: SkyMask) {
         self.light.set_sky(pos, sky.columns());
@@ -177,7 +177,7 @@ impl Arrivals<'_> {
         self.dropped += 1;
     }
 
-    /// A cell change (`BlockChanged`, a single block; `CellChanged`, two parts, step M4):
+    /// A cell change (`BlockChanged`, a single block; `CellChanged`, two parts):
     /// checked against the held revision ([`Self::is_news`]), then against the registry (an
     /// unknown id is never written and ends the connection; two parts making no cell are
     /// dropped and the chunk marked stale), then applied. The cell's fluid stays or is
@@ -190,7 +190,7 @@ impl Arrivals<'_> {
             .into_iter()
             .find(|&block| !self.registry.contains(block))
         {
-            // The registry is the server's (step N8-6): an id outside it is invalid server
+            // The registry is the server's: an id outside it is invalid server
             // data, never written (INV-16), and ends the connection.
             self.unknown_block = Some(unknown);
             return;
@@ -281,7 +281,7 @@ impl Arrivals<'_> {
                 return;
             };
             let pos = chunk.block(local);
-            // The open fall's copy of what goes (stage X2), as it was before the change.
+            // The open fall's copy of what goes, as it was before the change.
             if layer == Layer::Blocks
                 && changed.block == BlockId::AIR
                 && let Some(fall) = self.fall.as_mut()

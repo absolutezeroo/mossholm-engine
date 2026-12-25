@@ -57,8 +57,8 @@ fn unloaded_chunk_is_rejected() {
     let far = BlockPos::new(64, 0, 0);
     f.assert_rejected(Edit::Break { block: far }, EditRejection::NotLoaded(far));
     // Placing from a loaded block into an unloaded chunk (above y = 31: chunk (0, 1, 0)); the
-    // player stands within reach of the aimed block, which reach is measured to first (step
-    // B3-2b: the destination is the resolver's, after the reach).
+    // player stands within reach of the aimed block, which reach is measured to first (the
+    // destination is the resolver's, after the reach).
     let top = BlockPos::new(0, 31, 0);
     f.world.set_block(top, f.stone);
     f.feet = SubBlockPos::new(U / 2, 30 * U, U / 2);
@@ -88,7 +88,7 @@ fn reach_is_measured_from_the_server_eye_with_one_block_of_slack() {
         aim: game_protocol::PlaceAim::at_face_centre(Face::NegX),
     };
     f.assert_rejected(place, EditRejection::OutOfReach(far));
-    // Breaking a part (step M4): measured to its cell, as a break.
+    // Breaking a part: measured to its cell, as a break.
     let part = Edit::BreakPart {
         block: far,
         face: Face::PosY,

@@ -14,7 +14,7 @@
 //! line and column), then [`validate`] checks the cross-cutting rules and reports every
 //! violation at once.
 //!
-//! [`ContentReport`] is the off-game content report (owner's audit V3, D05 and D11): ids,
+//! [`ContentReport`] is the off-game content report: ids,
 //! preimage bytes and longest keys against the format's caps, per block type, and
 //! [`compare_reports`] lists what an update of a pack risks. [`describe_state`] is what the
 //! registry says of one state (key, flags, offered support per face): the report's per-state
@@ -158,8 +158,8 @@ pub use worldgen::{
     SeaSettings, ShapeChange, ShapeName, ShapeOperation, ShapeRanges, ShapeSettings, ShapeSlot,
     Slots, Span, SplinePoint, SurfaceRule, Warp, WorldgenFragment, WorldgenSettings, cave_floor,
     column_reach, course_heads, cover_offsets, decode_program, decode_program_turned,
-    decoded_library, encode_program, fragment_file, grow_program, load_worldgen, merge_worldgen,
-    parse_worldgen, program_bounds, stem_states, surface_order, validate_worldgen,
+    decoded_library, encode_program, fluid_rest_hash, fragment_file, grow_program, load_worldgen,
+    merge_worldgen, parse_worldgen, program_bounds, stem_states, surface_order, validate_worldgen,
 };
 
 use game_voxel::RegistryError;
@@ -337,11 +337,11 @@ pub enum ContentError {
     /// A blocky character's look that does not hold (its defaults, ADR 0043).
     #[error("{at}: {error}")]
     InvalidLook { at: String, error: LookError },
-    /// A worldgen fragment of a pack (forests stage F7) that does not parse or breaks a merge
+    /// A worldgen fragment of a pack that does not parse or breaks a merge
     /// rule (`merge_worldgen`); `file` as shown to the user.
     #[error("{file}: {message}")]
     WorldgenFragment { file: String, message: String },
-    /// A feature program that does not decode (forests stage G2, `decode_program`).
+    /// A feature program that does not decode (`decode_program`).
     #[error("{at}: {error}")]
     InvalidProgram { at: String, error: ProgramError },
     /// `file` is the path shown to the user, such as `content/ns/blocks/Block.ron`;
@@ -351,14 +351,14 @@ pub enum ContentError {
         file: String,
         extension: &'static str,
     },
-    /// A block property that cannot be (step B1-3, ADR 0033).
+    /// A block property that cannot be (ADR 0033).
     #[error("block `{block}`: property `{property}`: {reason}")]
     InvalidProperty {
         block: String,
         property: String,
         reason: &'static str,
     },
-    /// A component that cannot be (step B1-6a, ADR 0033): where it starts, or where its
+    /// A component that cannot be (ADR 0033): where it starts, or where its
     /// error is (`line` 0 when the rule concerns a whole list and the file's text is not at hand).
     #[error("{file}:{line}:{col}: {at}: {message}")]
     Component {
@@ -434,7 +434,7 @@ pub enum ContentError {
     /// A language file that cannot be (ADR 0073), left out alone; `at` as shown to the user.
     #[error("{at}: {message}")]
     Language { at: String, message: String },
-    /// An appearance file names a texture the pack does not have (owner's audit V3, O01-a):
+    /// An appearance file names a texture the pack does not have:
     /// `at` is `file:line: field`, `block` the block the file draws, `expected` the resource
     /// that would provide it (`content/ns/assets/textures/blocks/base.png`).
     #[error("{at}: block `{block}`: unknown texture `{texture}`, expected the file `{expected}`")]

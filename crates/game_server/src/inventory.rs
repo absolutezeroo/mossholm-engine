@@ -1,4 +1,4 @@
-//! The server's inventories (step I2, ADR 0024): what each player holds, authoritative while the
+//! The server's inventories (ADR 0024): what each player holds, authoritative while the
 //! server runs and journaled in the tick that changed it. A player's [`Inventory`] comes with it
 //! from the world database; [`ItemSystem`] alone changes it (INV-23); [`ItemIds`] gives the
 //! never-reused ids of new stacks (INV-25).

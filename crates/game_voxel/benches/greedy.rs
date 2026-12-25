@@ -2,7 +2,7 @@
 //! padded chunks (step P5 of `reports/Rendering performance.md`). Before the timings, prints
 //! the quads and vertices of both meshers per fixture (deterministic: the size gain does not
 //! depend on the machine). `client_job` is what the client does for a chunk, light and fluids
-//! sampled (audit A29).
+//! sampled.
 
 use std::sync::LazyLock;
 
@@ -19,7 +19,7 @@ use game_voxel::{
 const STONE: BlockId = BlockId(1);
 const GRASS: BlockId = BlockId(2);
 
-/// A branching block of `radius` (forests stage B3): ids 3 to 10.
+/// A branching block of `radius`: ids 3 to 10.
 const fn branch(radius: u16) -> BlockId {
     BlockId(2 + radius)
 }
@@ -184,7 +184,7 @@ enum Fixture {
     Caves,
     /// 3D checkerboard: nothing merges (worst case for both).
     Checkerboard,
-    /// Forests stage B3: grass at y = 8, a branching stem every 6 blocks tapering from 7 to 4
+    /// Grass at y = 8, a branching stem every 6 blocks tapering from 7 to 4
     /// over 16 cells, with a limb along x and one along z thinning to 1: every branch drawn
     /// as boxes.
     Branches,

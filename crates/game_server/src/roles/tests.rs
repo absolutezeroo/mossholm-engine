@@ -112,7 +112,7 @@ fn bad_role_definitions_are_refused_and_unknown_capabilities_inert() {
         Roles::build(&capabilities, &[role("a", None, &[]), role("a", None, &[])]).unwrap_err(),
         RoleError::Duplicate("a".to_owned())
     );
-    // Step D5-5b: an id the database could not store (it would halt the saves at the first
+    // An id the database could not store (it would halt the saves at the first
     // assignment) is refused at start-up.
     let too_long = "a".repeat(game_persistence::MAX_ROLE_LEN + 1);
     for id in ["Vip", "vip-gold", "", too_long.as_str()] {
@@ -413,7 +413,7 @@ fn a_capability_set_holds_ids_past_one_word() {
     assert!(!set.contains(CapabilityId(64)) && set.contains(CapabilityId(200)));
 }
 
-/// Step D5-5d: a role's fly speed quota is its own, else its nearest parent's, else
+/// A role's fly speed quota is its own, else its nearest parent's, else
 /// `DEFAULT_MAX_FLY_SPEED`, clamped to the level table; built in, `admin` flies at every level
 /// and the others at the default.
 #[test]
@@ -467,7 +467,7 @@ fn fly_speed_quotas_are_inherited_clamped_and_built_in() {
     assert_eq!(quota(&roles, "crawl"), FLY_SPEED_MIN, "clamped");
 }
 
-/// Step D5-5d: `server.ron`'s `allow_flight` and `max_fly_speed` are the default role's, so
+/// `server.ron`'s `allow_flight` and `max_fly_speed` are the default role's, so
 /// the roles above it inherit them unless they set their own; the roles below keep theirs.
 #[test]
 fn the_default_role_flight_settings_are_the_default_roles() {

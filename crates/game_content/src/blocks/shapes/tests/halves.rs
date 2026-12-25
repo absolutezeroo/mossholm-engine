@@ -44,7 +44,7 @@ fn a_slab_has_its_four_shapes_in_each_half() {
     assert!(registry.is(bottom, BlockFlags::SOLID) && registry.is(top, BlockFlags::SOLID));
 }
 
-/// Step B3-2b: the `half_cell` trait's three states from one lower half: `top` flipped, `double`
+/// The `half_cell` trait's three states from one lower half: `top` flipped, `double`
 /// both halves as one full cube (its fast path), solid and hiding every face.
 #[test]
 fn a_slab_has_a_bottom_a_top_and_a_double_state() {
@@ -161,7 +161,7 @@ fn a_slab_row_from_before_the_trait_resolves_to_its_bottom_state() {
     );
 }
 
-/// Step M1 (ADR 0036 amendment of 2026-12-18): a slab's vertical halves are its lower half
+/// ADR 0036 amendment of 2026-12-18: a slab's vertical halves are its lower half
 /// turned against each side, hiding and supporting only that side.
 #[test]
 fn a_slab_has_four_vertical_halves() {
@@ -195,7 +195,7 @@ fn a_slab_has_four_vertical_halves() {
     }
 }
 
-/// Step M2 (ADR 0036 amendment): a mixed cell of two slabs is, to its neighbours, the union
+/// ADR 0036 amendment: a mixed cell of two slabs is, to its neighbours, the union
 /// of its halves: a full cube that collides, hides and supports on every face; one opposite
 /// pair of halves, of two slabs, makes it.
 #[test]
@@ -228,8 +228,7 @@ fn a_mixed_cell_is_its_halves_together() {
         for face in Face::ALL {
             assert_eq!(registry.cell_support_offered(cell, face), FaceSupport::Full);
         }
-        // Together the halves fill the cell; aiming at one is the parts' own selections
-        // (step M3).
+        // Together the halves fill the cell; aiming at one is the parts' own selections.
         assert!(registry.cell_selection(cell).is_full(), "{low}");
     }
     // A single cell reads as its block.
@@ -244,7 +243,7 @@ fn a_mixed_cell_is_its_halves_together() {
     );
 }
 
-/// Step M6a (review of M4): a block that needs a support stands on a mixed cell by its two
+/// A block that needs a support stands on a mixed cell by its two
 /// parts together: a flower on a cell holding a bottom and a top slab stands (the top half
 /// offers the full top face), while on the bottom slab alone it does not; a block that may
 /// stand only on named blocks needs each part offering a support there to be one of them.
@@ -298,7 +297,7 @@ fn a_block_stands_on_a_mixed_cell_by_its_parts_together() {
     assert!(!registry.stands_on_cell(moss, side_by_side));
 }
 
-/// Step M6b: both meshers draw a mixed cell as its two halves, each with its own block (so
+/// Both meshers draw a mixed cell as its two halves, each with its own block (so
 /// its own look), and a cube beside it hides its face against it (the halves together fill
 /// the cell); against a lone bottom slab that face shows.
 #[test]
@@ -433,7 +432,7 @@ fn a_mixed_cell_is_drawn_as_its_two_halves() {
     assert!(cube_west(&lone));
 }
 
-/// Audit V4-4b: a lone mixed cell of two opaque halves is drawn as its outer hull only: ten
+/// A lone mixed cell of two opaque halves is drawn as its outer hull only: ten
 /// faces (eight half sides and the two ends), never the two at the seam; with a transparent
 /// half the seam stays drawn (twelve); each half alone keeps its open face. Every seam axis,
 /// both meshers.

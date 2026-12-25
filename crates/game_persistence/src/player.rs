@@ -3,8 +3,8 @@
 //! `player_state` tables (migration `20261211120000_players`) as types, and their decoding.
 //! Values read back are untrusted: each decoder is at least as strict as its column's
 //! `CHECK`s (a session must also fit in a `u32`) and answers [`DbError::Corrupt`] otherwise.
-//! Writes (players in the tick batch, `database/players.rs`) came with step S4c-2; reads (on
-//! the reader lane, `writer/load/player.rs`) with S4c-3.
+//! Writes (players in the tick batch, `database/players.rs`) go through the tick's transaction;
+//! reads through the reader lane (`writer/load/player.rs`).
 
 mod batch;
 
@@ -32,7 +32,7 @@ pub enum IdentityProvider {
     /// A development client, identified by its netcode client id: anyone with the dev key can
     /// claim any of them, so it is a throwaway identity.
     DevClient,
-    /// A LAN guest's device (step LAN-2): the random id its host signed into its token.
+    /// A LAN guest's device: the random id its host signed into its token.
     LanDevice,
     /// Reserved for accounts (X1).
     Account,
@@ -98,7 +98,7 @@ impl IdentityKey {
         }
     }
 
-    /// A LAN guest's device (step LAN-2), from its 16-byte random id, read by the integrated
+    /// A LAN guest's device, from its 16-byte random id, read by the integrated
     /// server from the connect token its host signed (never from a message, INV-28). Stored as
     /// a keyed BLAKE3 hash of the id, never the id: the id is what the guest presents to join,
     /// so a copy of the world's database must not let anyone pose as its guests (the schema's
@@ -227,7 +227,7 @@ pub struct PlayerSnapshot {
     pub yaw: u16,
     /// `MoveState::flying`: the mode, not the right to fly.
     pub flying: bool,
-    /// `MoveState::noclipping` (step D5-8c, ADR 0031): the mode, not the right to noclip.
+    /// `MoveState::noclipping` (ADR 0031): the mode, not the right to noclip.
     pub noclip: bool,
 }
 

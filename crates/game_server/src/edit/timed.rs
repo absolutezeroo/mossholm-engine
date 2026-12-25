@@ -1,4 +1,4 @@
-//! Blocks that change by themselves as time passes (step K16, ADR 0053): the content's `timed`
+//! Blocks that change by themselves as time passes (ADR 0053): the content's `timed`
 //! components on the world's ids ([`TimedRules`]). What stage a cell is at is a pure function of the
 //! world's clock and of the little that is kept of it (`game_sim::Process`), so nothing counts and
 //! nothing sweeps the world (INV-30). A cell costs something:

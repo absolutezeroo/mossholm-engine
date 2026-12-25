@@ -87,7 +87,7 @@ pub struct RayHit {
 /// Beyond 2^24, `f32` has no fractional bits left: a block position is meaningless.
 const MAX_ORIGIN: f32 = 16_777_216.0;
 
-/// What the ray meets in one cell (step B3-2a, ADR 0034): the selection shape of its block.
+/// What the ray meets in one cell (ADR 0034): the selection shape of its block.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum RayCell<'a> {
     /// Not loaded: the ray stops there without a hit instead of going through.

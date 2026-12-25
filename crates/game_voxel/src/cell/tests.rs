@@ -1,4 +1,4 @@
-//! Cells of two parts (step M2, ADR 0036 amendment): which pairs exist, in one form.
+//! Cells of two parts (ADR 0036 amendment): which pairs exist, in one form.
 
 use proptest::prelude::*;
 

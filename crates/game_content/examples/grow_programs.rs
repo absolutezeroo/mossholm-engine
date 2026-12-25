@@ -1,4 +1,4 @@
-//! `cargo xtask grow [--check]` (forests stages G1 and G2, ADR 0015 amendment of 2026-12-21):
+//! `cargo xtask grow [--check]` (ADR 0015 amendment of 2026-12-21):
 //! grows the program libraries the growth settings in `tools/grower/*.ron` describe and writes
 //! each into its `worldgen.ron`, between its markers (`// <grow NAME>` and `// </grow NAME>`,
 //! inside `features.programs`), every program checked by the decoder. A world keeps the

@@ -125,7 +125,7 @@ pub(super) fn ci() -> Result<()> {
     codemap::run(true)?;
     // The performance budgets are valid and name existing benches.
     perf::check_budgets()?;
-    // The pack's generated block files are exactly its families' expansion (audit D05).
+    // The pack's generated block files are exactly its families' expansion.
     families::run(&["--check".to_owned()])?;
     // The packs' program libraries are exactly what their growth settings grow (forests G1).
     grow::run(&["--check".to_owned()])?;

@@ -1,4 +1,4 @@
-//! Time in a frame (step K16): the cells due change after the frame's edits and the changes owed,
+//! Time in a frame: the cells due change after the frame's edits and the changes owed,
 //! before what blocks answer ([`FrameEdits::age`]), so what follows from it is this tick's. Once every
 //! change of the frame is made and the open sky follows them, what is kept of the cells follows too,
 //! and the speeds that may have changed are judged ([`FrameEdits::judge_time`]).

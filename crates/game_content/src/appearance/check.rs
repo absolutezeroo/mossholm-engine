@@ -120,8 +120,7 @@ impl EntryAt<'_> {
         }
     }
 
-    /// An unknown texture `name` written at `at`: the block and the PNG that would provide it
-    /// (owner's audit V3, O01-a).
+    /// An unknown texture `name` written at `at`: the block and the PNG that would provide it.
     pub(super) fn unknown_texture(&self, at: String, name: &str) -> ContentError {
         ContentError::UnknownTexture {
             at,

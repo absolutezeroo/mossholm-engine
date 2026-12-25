@@ -32,7 +32,7 @@ fn new_generator() -> WorldGenerator {
 /// Shared generator: its column cache is warm after the first iteration.
 static GENERATOR: LazyLock<WorldGenerator> = LazyLock::new(|| warmed(new_generator()));
 
-/// The shipped settings with a forest of oaks on the plains (step W5): a tree in most 8-block
+/// The shipped settings with a forest of oaks on the plains: a tree in most 8-block
 /// cells, denser than the shipped plains will be, to bound the cost from above.
 #[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
 static FOREST: LazyLock<WorldgenSettings> = LazyLock::new(|| {

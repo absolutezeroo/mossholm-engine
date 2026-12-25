@@ -1,6 +1,6 @@
-//! The world creation form (`MenuScreen::CreateWorld`, step M0-6): a name (any text, checked
+//! The world creation form (`MenuScreen::CreateWorld`): a name (any text, checked
 //! again by the binary), an optional seed (digits only, `EditableTextFilter`; empty =
-//! random), "Allow cheats" (a toggle, off by default: chosen for good, ADR 0031, step D5-5a), the
+//! random), "Allow cheats" (a toggle, off by default: chosen for good, ADR 0031), the
 //! game and its packs when there is something to choose ([`packs`]),
 //! Create (or Enter in a field) and Cancel. Create asks the binary
 //! ([`SoloRequest::Create`]) and returns to the world list, which shows the new world, or why

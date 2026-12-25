@@ -1,4 +1,4 @@
-//! What bots ask for because they join (`session`, step B9), against the real server: each gets
+//! What bots ask for because they join (`session`), against the real server: each gets
 //! the view distance and the far view it asked for, takes every tile of it, and wears the look
 //! it declared.
 

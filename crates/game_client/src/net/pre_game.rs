@@ -1,5 +1,5 @@
 //! The client's side of the pre-game handshake (ADR 0012, amendments of 2026-12-07 and
-//! 2026-12-12) and its phases ([`ClientPhase`], steps N8-5 and N8-6).
+//! 2026-12-12) and its phases ([`ClientPhase`]).
 //!
 //! The client has no registry of its own: on `Announce` it requests the registry snapshot,
 //! verifies it (`game_content::verify_snapshot`: sizes, bounded zstd, canonical encoding, the

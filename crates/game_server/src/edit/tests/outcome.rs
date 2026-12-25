@@ -234,7 +234,7 @@ fn changes_and_acks_go_only_to_clients_holding_the_chunk() {
     assert_eq!(actual(false), BlockId::AIR);
 }
 
-/// Step S4b-4: an accepted edit is journaled with its chunk's new revision; a frame that
+/// An accepted edit is journaled with its chunk's new revision; a frame that
 /// cannot save (`not_saving`) refuses every edit and journals nothing.
 #[test]
 fn accepted_edits_are_journaled_and_nothing_is_accepted_when_not_saving() {
@@ -345,7 +345,7 @@ fn frame_of_three(traced: bool) -> (FrameEdits, VoxelWorld, [Entity; 2]) {
     (frame, f.world, links)
 }
 
-/// Audit D12 O02-c: a decision keeps its typed reason and what the server read when it
+/// A decision keeps its typed reason and what the server read when it
 /// decided (the cell and its chunk's revision then), which the ack cannot tell: A's second
 /// edit is refused while C still holds stone at revision 1, though its ack, built after the
 /// frame, says air. Recording decisions changes nothing else in the frame.

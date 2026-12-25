@@ -88,7 +88,7 @@ fn a_half_placed_into_a_cell_with_the_other_half_completes_it() {
     );
 }
 
-/// Step M3 (ADR 0036 amendment of 2026-12-18): a slab of another material clicked on a
+/// ADR 0036 amendment of 2026-12-18: a slab of another material clicked on a
 /// slab's open face fills its empty half, the two making a mixed cell (it was placed above
 /// before, as Minecraft does); a double slab is a full block to place on.
 #[test]
@@ -161,7 +161,7 @@ fn a_second_click_on_a_slab_completed_meanwhile_is_refused() {
     );
 }
 
-/// Step M1: vertical halves complete as top and bottom do: a click on a vertical slab's open
+/// Vertical halves complete as top and bottom do: a click on a vertical slab's open
 /// face, or a vertical slab placed into the cell beside it against the other side, gives the
 /// double slab.
 #[test]

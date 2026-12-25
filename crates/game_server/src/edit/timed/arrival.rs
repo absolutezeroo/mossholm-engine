@@ -1,4 +1,4 @@
-//! What time did of a chunk's cells before the chunk came (step K16): worked out off the tick, by the
+//! What time did of a chunk's cells before the chunk came: worked out off the tick, by the
 //! task that acquires it, from what the world database kept of them. A chunk that was away for long
 //! costs what one that was away for a second does, and is what it would be had someone looked at it
 //! all along, but for the time a pack or the server says does not count

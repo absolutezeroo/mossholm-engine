@@ -20,7 +20,7 @@
 //! Placement runs in the tick that integrates a chunk, before the next simulation step.
 //! A player is saved without its posture (ADR 0055): one that only fits low where it was saved
 //! comes back low ([`place_held`]), or leaving under a low ceiling would be a way through it.
-//! A player restored noclipping (step D5-8c, ADR 0031) is marked with the noclip variant: never
+//! A player restored noclipping (ADR 0031) is marked with the noclip variant: never
 //! lifted ([`place_noclipper`]), but sent to the spawn point next to a chunk that will never
 //! load, past the timeout, or out of the world, like anyone.
 // ponytail: lifting goes straight up through whatever is above (a floor of a closed base),
@@ -54,7 +54,7 @@ pub const MAX_RISE_BLOCKS_RANGE: RangeInclusive<u32> = 0..=64;
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Placing {
     pub since: Tick,
-    /// Restored noclipping (step D5-8c, ADR 0031): blocks are where it may be, so it is never
+    /// Restored noclipping (ADR 0031): blocks are where it may be, so it is never
     /// lifted ([`place_noclipper`]); a chunk that will never load, or the timeout, still sends
     /// it to the spawn point (never stuck for good). A rescue (noclip revoked) clears it.
     pub noclip: bool,
@@ -234,7 +234,7 @@ enum Room {
     Never,
 }
 
-/// What `aabb` finds, with the simulation's own rule (`game_sim::block_collides`, step B3-3: a
+/// What `aabb` finds, with the simulation's own rule (`game_sim::block_collides`: a
 /// player saved standing on a bottom half fits on it, a box rising from the cell below
 /// counts). Cells outside the world are solid, as in the simulation's collisions, and so are
 /// those of a chunk the server will never have.
@@ -252,7 +252,7 @@ fn room(
             None if missing(cell.chunk()) => return Room::Taken,
             None => return Room::Wait,
             // A block forming corners is judged once the neighbours its corner reads are
-            // known (step B3-6b, review): one that will never load counts as none.
+            // known (review): one that will never load counts as none.
             Some(block) if corner_unknown(world, registry, missing, block, cell) => {
                 return Room::Wait;
             }

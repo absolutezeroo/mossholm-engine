@@ -57,7 +57,7 @@ pub(super) fn metrics_sample(metrics: &ServerMetrics, names: &BiomeNames) -> Ser
     }
 }
 
-/// The client's view of a server decision on one of its host's edits (audit D12 O02-c):
+/// The client's view of a server decision on one of its host's edits:
 /// the reason in the server's words, what it read when it decided.
 pub(super) fn host_decision(decision: &EditDecision) -> ServerEditDecision {
     ServerEditDecision {

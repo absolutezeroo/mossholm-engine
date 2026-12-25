@@ -1,4 +1,4 @@
-//! Cells of two parts (ADR 0036 and its amendment of 2026-12-18, step M2): a cell holds one
+//! Cells of two parts (ADR 0036 and its amendment of 2026-12-18): a cell holds one
 //! block, or two halves of different materials on opposite sides of it (one material's half
 //! below, another's above), each breakable on its own. The second part lives in a second
 //! layer of the chunk, absent where no cell is mixed.
@@ -137,7 +137,7 @@ impl BlockRegistry {
     }
 
     /// Whether `cell` is in its one form (`normalize_cell` gives it back unchanged): what a
-    /// receiver checks a cell from the network against (step M4).
+    /// receiver checks a cell from the network against.
     #[must_use]
     pub fn is_normal_cell(&self, cell: Cell) -> bool {
         self.normalize_cell(cell.first, cell.second) == Some(cell)
@@ -202,7 +202,7 @@ impl BlockRegistry {
         self.cell_collision(cell).face_support(face)
     }
 
-    /// [`BlockRegistry::stands_on`] against a whole cell (step M6a, review of M4): the support
+    /// [`BlockRegistry::stands_on`] against a whole cell (review of M4): the support
     /// `cell` offers on the face touching `id` (its parts' together) covers the needed area,
     /// and every part offering a support on that face is a block `id` may stand on. A single
     /// cell is exactly `stands_on` its block.

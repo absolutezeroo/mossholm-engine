@@ -25,7 +25,7 @@ serde.workspace = true
 # rand_chacha.workspace = true
 
 [dev-dependencies]
-# The registry snapshot determinism test (`tests/snapshot_determinism.rs`, step N8-6b): the
+# The registry snapshot determinism test (`tests/snapshot_determinism.rs`): the
 # shipped packs embedded, and the snapshot built and verified.
 game_content = { workspace = true, features = ["test-support"] }
 # `debug` exposes `ScheduleBuildSettings::shuffle_seed` for the schedule-shuffle tests.

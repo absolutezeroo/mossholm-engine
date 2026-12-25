@@ -119,7 +119,7 @@ pub enum DbError {
         session: PlayerSession,
     },
     /// A permission change expected a row that is not there (clearing a role nobody stored,
-    /// revoking a grant nobody holds, step D5-5b): the server and the database diverged, the
+    /// revoking a grant nobody holds): the server and the database diverged, the
     /// tick fails and the journal halts, never a silent repair.
     #[error("world database: player {} has no {what} to remove", .player.get())]
     NotGranted { player: PlayerId, what: String },

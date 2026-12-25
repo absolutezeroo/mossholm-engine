@@ -1,5 +1,4 @@
-//! `cargo bench -p game_persistence --bench chunk_commits`: the tick commit of steps S4b-2 and
-//! S4b-6 measured through the public API on a real file (step S4b-10 of
+//! `cargo bench -p game_persistence --bench chunk_commits`: the tick commit measured through the public API on a real file (step S4b-10 of
 //! `reports/Chunk persistence S4b.md`), for the checkpoint scheduler's budget
 //! (`chunk_checkpoints_per_tick`, default 64) and `shutdown_close_reserve_ms`.
 //!

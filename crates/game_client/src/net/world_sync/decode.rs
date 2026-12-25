@@ -16,8 +16,7 @@ pub enum ChunkError {
     Decode(#[from] DecodeError),
     #[error("block id {} is not in the client's registry", .0.0)]
     UnknownBlock(BlockId),
-    /// A cell of the chunk and its second layer make no cell (`BlockRegistry::is_normal_cell`,
-    /// step M4).
+    /// A cell of the chunk and its second layer make no cell (`BlockRegistry::is_normal_cell`).
     #[error("a cell holds two parts that make no cell")]
     InvalidCell,
     /// Its layers break the fluid rules (ADR 0047).
@@ -34,7 +33,7 @@ pub struct ReceivedChunk {
     pub fluids: Option<ChunkStorage>,
 }
 
-/// [`decode_chunk`] for a chunk and its optional layers, `[parts, fluids]` (step M4, ADR 0036
+/// [`decode_chunk`] for a chunk and its optional layers, `[parts, fluids]` (ADR 0036
 /// amendment; ADR 0047): all decoded and checked the same way, then every cell with a second
 /// part must be a cell in its one form, and the layers must keep the fluid rules
 /// (`check_fluid_layers`); a layer of air only is no layer. The cells are walked only when a

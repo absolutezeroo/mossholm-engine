@@ -1,4 +1,4 @@
-//! The resolver (step B3-2b): the study's tests (`reports/Slab placement study.md`, "Tests that
+//! The resolver: the study's tests (`reports/Slab placement study.md`, "Tests that
 //! decide between A and B") on one slab type, and the rules around them.
 
 mod gates;
@@ -284,7 +284,7 @@ fn nothing_is_placed_against_a_block_that_is_not_solid() {
     );
 }
 
-/// Step B3-5a: a block that needs a support stands only where the neighbour's face offers it:
+/// A block that needs a support stands only where the neighbour's face offers it:
 /// a flower needs the whole face below (not a bottom slab's top, which offers nothing), a
 /// torch needing only the centre stands on a fence post's top.
 #[test]
@@ -389,7 +389,7 @@ fn a_needed_support_is_compared_with_the_offered_one() {
         place(stone_at, "mossholm:torch", 255),
         Ok(Face::PosY.neighbor(stone_at))
     );
-    // Step B3-5b: a sconce goes on a wall's side, its back against it; on a bottom slab's side
+    // A sconce goes on a wall's side, its back against it; on a bottom slab's side
     // (its lower half) only the small one, whose needed area lies in that half.
     let side = |against: BlockPos, block: &str, hit_y: u8| {
         resolve_place(

@@ -62,13 +62,13 @@ pub struct CaveSettings {
     /// Caves only where this noise is above its threshold; `None`: everywhere in the band.
     pub region: Option<CaveRegion>,
     pub terms: Vec<CaveTerm>,
-    /// What caves look like by depth and climate (step C6); none: bare rock everywhere.
+    /// What caves look like by depth and climate; none: bare rock everywhere.
     #[serde(default)]
     pub biomes: Vec<CaveBiome>,
-    /// Sited descents from the surface into the caves (step C10); none: caves stay sealed.
+    /// Sited descents from the surface into the caves; none: caves stay sealed.
     #[serde(default)]
     pub entrances: Option<CaveEntrances>,
-    /// Still fluid lying in the caves (step W10a); none: dry caves.
+    /// Still fluid lying in the caves; none: dry caves.
     #[serde(default)]
     pub pools: Vec<CavePools>,
 }

@@ -325,9 +325,9 @@ struct Joined {
     saved: PlayerSnapshot,
     /// The view distance the client asked for while joining.
     view_request: Option<u8>,
-    /// Its stored role and grants (step D5-5b2): its rights at spawn.
+    /// Its stored role and grants: its rights at spawn.
     grants: StoredGrants,
-    /// Its stored stacks (step I2).
+    /// Its stored stacks.
     inventory: Inventory,
 }
 

@@ -17,7 +17,7 @@
 //! normal system parameters. The HTTP transport ([`http`]) is ours, on its own thread: nothing
 //! blocks the frame. How to use it: skill `debug-running-game`.
 //!
-//! **Adding a method** (step D4 adds the integrated server's): [`add_method`] after
+//! **Adding a method** (the `game` binary adds the integrated server's): [`add_method`] after
 //! [`plugin`]. A method is reachable only once added this way; the built-ins are filtered
 //! by [`READ_ONLY_BUILTINS`] when the plugin is built.
 //!
@@ -105,7 +105,7 @@ pub fn methods_plugin(app: &mut App) {
 /// Makes `handler` reachable as `name`. Call it after [`plugin`] (it needs bevy_remote's
 /// method table). The handler is a system: its input is the request's `params`, its output
 /// the result or a JSON-RPC error. It runs on the main thread once per frame, so it must not
-/// block (step D4: a server method forwards to the integrated server through a channel).
+/// block (a server method forwards to the integrated server through a channel).
 pub fn add_method<M>(
     app: &mut App,
     name: &str,

@@ -93,7 +93,7 @@ fn features_past_the_ceiling_are_refused() {
     assert!(WorldGenerator::new(SEED, &settings, &registry()).is_ok());
 }
 
-/// A flat world for stage F6's rules, read through `Surface`: the frozen file's biome 0 west
+/// A flat world for the rules of placement, read through `Surface`: the frozen file's biome 0 west
 /// of x = 0 and biome 1 east of it, the temperature `x / 100`, every column at height 10 on
 /// grass, nothing breached.
 struct Stripes;
@@ -195,7 +195,7 @@ fn striped_anchors(features: &Features) -> Vec<(i32, &'static str)> {
         .collect()
 }
 
-/// Stage F6, dithering: without it, features stop at the border (x = 0); with it they cross
+/// Dithering: without it, features stop at the border (x = 0); with it they cross
 /// it by at most the dither, both ways, and no farther.
 #[test]
 fn dithered_features_interleave_along_a_border_and_no_farther() {
@@ -225,7 +225,7 @@ fn dithered_features_interleave_along_a_border_and_no_farther() {
     assert_eq!(deep(&plain), deep(&dithered));
 }
 
-/// Stage F6, climate weights: a kind whose fit is 0 is never drawn there, and each kind takes
+/// Climate weights: a kind whose fit is 0 is never drawn there, and each kind takes
 /// the side of the climate it suits; density by climate thins features to nothing where its
 /// fit is 0.
 #[test]
@@ -297,7 +297,7 @@ fn rooted_section() -> String {
     )
 }
 
-/// ADR 0015, step W10d: a lifted kind stands in its band over the sea level, its roots end on the
+/// ADR 0015: a lifted kind stands in its band over the sea level, its roots end on the
 /// ground of the column they meet, never under it, bare or covered as the kind says, and every
 /// chunk is what the slow oracle gives.
 #[test]

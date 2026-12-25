@@ -41,7 +41,7 @@ pub(super) struct Found {
     pub(super) stacks: i64,
 }
 
-/// Whether the permission tables are the model's (step D5-5b): roles, grants and as many
+/// Whether the permission tables are the model's: roles, grants and as many
 /// audit rows as changes.
 pub(super) fn same_permissions(workload: &Workload, found: &Found) -> bool {
     let roles: Vec<(i64, String)> = workload
@@ -245,7 +245,7 @@ struct PlayerRows {
     players: i64,
     /// Every `player_identity` row (provider, subject, player), in player id order.
     identities: Vec<(String, Vec<u8>, i64)>,
-    /// The permission tables (step D5-5b), in key order, and the audit rows.
+    /// The permission tables, in key order, and the audit rows.
     roles: Vec<(i64, String)>,
     grants: Vec<(i64, String, Option<i64>)>,
     audit_rows: i64,
@@ -329,7 +329,7 @@ pub(super) fn same_players(model: &[ModelPlayer], found: &Found) -> bool {
             })
 }
 
-/// Whether every block, second part (step M5) and fluid (step W5) of every saved chunk is the model's.
+/// Whether every block, second part and fluid of every saved chunk is the model's.
 pub(super) fn same_blocks(
     model: &[ModelChunk],
     found: &[Option<([ChunkStorage; 3], ChunkRevision)>],

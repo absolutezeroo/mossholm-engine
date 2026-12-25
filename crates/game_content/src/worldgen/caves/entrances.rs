@@ -1,4 +1,4 @@
-//! Cave entrances (step C10, `docs/specs/caves.md`): the optional `entrances` of the `caves`
+//! Cave entrances (`docs/specs/caves.md`): the optional `entrances` of the `caves`
 //! section. Caves are sealed from above; an entrance is a winding descent from a surface
 //! column down into the caves, sited sparsely on a grid and kept only where it ends in cave
 //! air (the generator checks that). It stays inside one chunk column, so no chunk ever needs

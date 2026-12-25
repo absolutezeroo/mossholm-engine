@@ -61,7 +61,7 @@ pub struct ServerWorld {
     pub on_disk: Vec<(ChunkPos, usize)>,
     /// What each spawn chunk owes the world it enters, in `ChunkPos` order.
     pub owes: Vec<(ChunkPos, ChunkOwes)>,
-    /// What each spawn chunk tells the sky (ADR 0042 step L5), in `ChunkPos` order: given to
+    /// What each spawn chunk tells the sky (ADR 0042), in `ChunkPos` order: given to
     /// the [`ServerSky`] when the world goes into the app.
     pub sky: Vec<(ChunkPos, SkyFacts)>,
 }
@@ -72,7 +72,7 @@ pub struct ServerWorld {
 const SPAWN_SEARCH_RADIUS: i32 = game_content::MAX_FEATURE_REACH;
 
 /// The spawn point, at the centre of its block, standing on the generated surface of the
-/// column nearest [`SPAWN_COLUMN`] that no feature covers ([`nearest_clear`], step W5): never
+/// column nearest [`SPAWN_COLUMN`] that no feature covers ([`nearest_clear`]): never
 /// inside a generated feature.
 pub fn spawn_feet(generator: &WorldGenerator) -> SubBlockPos {
     spawn_feet_near(generator, SPAWN_COLUMN)
@@ -107,7 +107,7 @@ fn nearest_land(
 
 /// [`spawn_feet`] searching around `origin`, or around the land nearest to it when it lies under
 /// the sea: a column under the sea, one a feature covers or a cave entrance breaches (its top is
-/// not its terrain's, step C10) is never taken.
+/// not its terrain's) is never taken.
 pub(super) fn spawn_feet_near(generator: &WorldGenerator, origin: (i32, i32)) -> SubBlockPos {
     // The generated surface, whatever players built over it since: `session::placement` looks at
     // the blocks of the moment when it puts a player here.
@@ -221,7 +221,7 @@ impl ServerWorld {
         Self::build(generator, pregen_radius, None, &SavedBlocks::Any)
     }
 
-    /// [`ServerWorld::new`] for a world with a database (step S4b-5c): each chunk of the
+    /// [`ServerWorld::new`] for a world with a database: each chunk of the
     /// spawn area is loaded first (`load_blocking`, start-up only), at its saved revision, and
     /// generated only when it was never saved, by the acquire rule (`acquire.rs`). Chunks
     /// that cannot be read stop the start, all named: never generated over. `saved`: the world's

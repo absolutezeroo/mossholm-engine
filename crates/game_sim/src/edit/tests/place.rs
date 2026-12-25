@@ -56,7 +56,7 @@ fn place_rejected_when_player_inside() {
     }
 }
 
-/// Step B3-2b: `against` is the aimed cell; air has no surface to aim at, so a placement
+/// `against` is the aimed cell; air has no surface to aim at, so a placement
 /// naming it is a target that changed (it was a block when clicked), never a placement in
 /// mid-air.
 #[test]
@@ -216,7 +216,7 @@ fn place_rejected_when_target_chunk_not_loaded() {
     assert_rejected(edit, &[], EditCooldown::default(), expected);
 }
 
-/// Step B1-7: a placement writes the state `placement_state` chooses from the aim, into
+/// A placement writes the state `placement_state` chooses from the aim, into
 /// air or a `replaceable` cell; any state but the block's default is refused.
 #[test]
 fn a_placement_writes_the_aimed_state_into_air_or_a_replaceable_cell() {
@@ -278,7 +278,7 @@ fn a_placement_writes_the_aimed_state_into_air_or_a_replaceable_cell() {
     );
 }
 
-/// Step B1-7: a `replaceable` cell is taken even when its block is not breakable (the
+/// A `replaceable` cell is taken even when its block is not breakable (the
 /// liquids' rule: a pack protects a block by not making it replaceable), but never while a
 /// player stands in it.
 #[test]
@@ -341,7 +341,7 @@ fn a_replaceable_cell_is_taken_whatever_breakable_says_but_never_from_a_player()
     );
 }
 
-/// Step B1-10: a block that needs a support is placed only on a solid block (here on the
+/// A block that needs a support is placed only on a solid block (here on the
 /// stone floor, not against a wall with air below).
 #[test]
 fn a_block_that_needs_support_stands_only_on_a_solid_block() {

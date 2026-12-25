@@ -476,10 +476,10 @@ struct Interval {
     lateness_p99_us: u64,
     lateness_max_us: u64,
     saturated: bool,
-    /// By profile, what its bots sent and what the server answered (step B4). The `edits_*`
+    /// By profile, what its bots sent and what the server answered. The `edits_*`
     /// above are its sums, kept for the rows' readers.
     behaviours: BTreeMap<Profile, BehaviourCounts>,
-    /// The rights to give: `cargo xtask load-test` reads them here (step B7).
+    /// The rights to give: `cargo xtask load-test` reads them here.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     wants: BTreeMap<u32, Vec<String>>,
 }

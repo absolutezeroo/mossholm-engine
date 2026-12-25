@@ -93,7 +93,7 @@ fn generation_is_nearest_first_across_clients() {
     assert_eq!(*calls.lock().unwrap(), expected);
 }
 
-/// The layers of a chunk column are generated together (audit A26): what the generator works out
+/// The layers of a chunk column are generated together: what the generator works out
 /// for the whole column is most of a chunk's cost, and with a hundred players apart its cache
 /// has forgotten it by the time the send order comes to the next layer. The nearest chunk to a
 /// client still goes first.
@@ -425,7 +425,7 @@ fn blocked_generation_never_holds_up_the_async_compute_pool() {
     gate.open();
 }
 
-/// Step S4b-7b: the first stopping frame cancels every generation task (counted), and while
+/// The first stopping frame cancels every generation task (counted), and while
 /// stopping nothing is generated or loaded any more, even once the generator could answer.
 #[test]
 fn stopping_cancels_generation_and_loads_nothing_more() {

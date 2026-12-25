@@ -262,8 +262,7 @@ impl ColumnSampler {
     /// The block column `(x, z)`, where no course comes near, exactly as [`Self::chunk_column`]
     /// gives it (its real top after the density, biome and climate), without its chunk column's
     /// lattice: its own four node columns over its own band (`Lattice::column_alone`,
-    /// bit-identical). What a feature's anchor tests read in a neighbouring chunk column (forests
-    /// step F1b).
+    /// bit-identical). What a feature's anchor tests read in a neighbouring chunk column.
     pub(crate) fn exact_column(&self, x: i32, z: i32) -> Column {
         let (climate, shape) = self.sample(x, z);
         let height = self.top_alone(x, z, &shape);
@@ -734,7 +733,7 @@ mod tests {
         ColumnSampler::new(seed, &settings, &settings.field_graph().unwrap(), None)
     }
 
-    /// Audit A83: what [`DEFAULT_COLUMN_CACHE`] and the server's configuration say a chunk column
+    /// What [`DEFAULT_COLUMN_CACHE`] and the server's configuration say a chunk column
     /// weighs, lattice and features aside. Failed before: they said 32 KiB.
     #[test]
     fn a_cached_chunk_column_weighs_what_is_documented() {

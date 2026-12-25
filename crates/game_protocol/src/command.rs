@@ -1,4 +1,4 @@
-//! Commands on the wire (step D5-3, ADR 0031; protocol v12): the client sends the raw line it
+//! Commands on the wire (ADR 0031; protocol v12): the client sends the raw line it
 //! typed, `ClientIntent::Command`, and the server answers `WorldToClient::CommandReply`. The
 //! server parses and checks everything, so new commands, mods' included, never change these
 //! types. Every text is bounded at decode, before any allocation. [`text`] renders the
@@ -25,13 +25,13 @@ pub const MAX_REPLY_ARGS: usize = 8;
 /// The longest argument name in a `MissingArgument` failure.
 pub const MAX_ARG_NAME_BYTES: usize = 32;
 /// The longest command name (the server's rule: `[a-z0-9_-]`, one optional `namespace:`,
-/// 32 bytes; protocol v13, step D5-10).
+/// 32 bytes; protocol v13).
 pub const MAX_COMMAND_NAME_BYTES: usize = 32;
 /// The most command names in one `WorldToClient::CommandNames` part: a longer list goes in
 /// several parts, so a part stays under 1,200 bytes (1 + 1 + 1 + 32 × 33 = 1,059).
 pub const MAX_COMMAND_NAMES_PER_PART: usize = 32;
 
-/// One part of the list of the commands a player may run (step D5-10, ADR 0031 "completion,
+/// One part of the list of the commands a player may run (ADR 0031 "completion,
 /// first phase"): names only, no grammar.
 pub type CommandNamesPart =
     BoundedList<BoundedText<MAX_COMMAND_NAME_BYTES>, MAX_COMMAND_NAMES_PER_PART>;

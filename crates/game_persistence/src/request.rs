@@ -20,7 +20,7 @@ pub enum MetaKey {
     /// The content hash of the world's block registry (ADR 0012) when the world was last
     /// opened, as `game_content::ContentHash` displays it: a change is logged.
     ContentHash,
-    /// When a cheat was first used in this world (ADR 0031, step D5-5a2), UTC
+    /// When a cheat was first used in this world (ADR 0031), UTC
     /// `YYYY-MM-DDTHH:MM:SSZ`; absent while none ever was. Written once, by the server; the
     /// world list shows it ([`peek_meta`](crate::peek_meta)).
     CheatsUsed,
@@ -43,6 +43,14 @@ pub enum MetaKey {
     /// blocks still follow the rules they were generated for. Absent in the worlds made before
     /// 2026-12-23.
     CreationContentHash,
+    /// What a flow read of the blocks the land is made of when the world was made
+    /// (`game_content::fluid_rest_hash`, ADR 0047), never changed after. Absent in the worlds made
+    /// before 2026-12-25, until one opens with the content it was made with.
+    FluidRestHash,
+    /// The version of the generator's code, in decimal, that makes the land nobody went to: written
+    /// when a person agrees to another than the one that made the world (ADR 0020, amendment of
+    /// 2026-12-25). Absent: that one, of its `world.ron`.
+    LandVersion,
 }
 
 impl MetaKey {
@@ -56,6 +64,8 @@ impl MetaKey {
             Self::WorldClock => "world_clock",
             Self::ChunkRepairs => "chunk_repairs",
             Self::CreationContentHash => "creation_content_hash",
+            Self::FluidRestHash => "fluid_rest_hash",
+            Self::LandVersion => "land_version",
         }
     }
 }
@@ -79,7 +89,7 @@ pub struct Rewrite {
     /// Chunks deleted with their journal: generated again when next acquired. What players
     /// built in them is lost: only with a person's consent, after a backup.
     pub forgotten: Vec<ChunkKey>,
-    /// Their stored sky (ADR 0042 step L5), as a tick writes it: a row left as it was would keep
+    /// Their stored sky (ADR 0042), as a tick writes it: a row left as it was would keep
     /// the layers below in the shadow of blocks the rewrite removed.
     pub sky: Vec<SkyWrite>,
     pub meta: Vec<MetaChange>,
@@ -117,7 +127,7 @@ pub enum Request {
     /// [`Outcome::Flushed`].
     Flush,
     /// Commits one tick's [`TickBatch`] in one transaction: its new players, joins, chunk
-    /// journal rows, checkpoints, what is stored beside them, player saves (steps S4b-2 and S4c-2)
+    /// journal rows, checkpoints, what is stored beside them, player saves
     /// and the world's clock.
     /// [`Outcome::TickCommitted`] with the checkpoints now on disk. A failure writes nothing
     /// of the tick.

@@ -286,7 +286,7 @@ fn the_schema_refuses_player_rows_the_code_would_never_write() {
         ] {
             assert!(execute(&db, STATE, values).await.is_err(), "state: {why}");
         }
-        // Step D5-8c's column: 0 by default, 0 or 1 only.
+        // The noclip column: 0 by default, 0 or 1 only.
         let noclip = "UPDATE player_state SET noclip = ?2 WHERE player = ?1";
         assert!(execute(&db, noclip, vec![Int(1), Int(2)]).await.is_err());
         assert!(execute(&db, noclip, vec![Int(1), Int(-1)]).await.is_err());
@@ -303,7 +303,7 @@ fn the_schema_refuses_player_rows_the_code_would_never_write() {
 
 /// `AUTOINCREMENT` keeps the largest id ever written in `sqlite_sequence`, even once its row
 /// is deleted (by hand: the code never deletes): the floor the allocator reads at open
-/// (`max(MAX(id), sqlite_sequence.seq) + 1`, step S4c-2) never gives an id twice.
+/// (`max(MAX(id), sqlite_sequence.seq) + 1`) never gives an id twice.
 #[test]
 fn the_ledger_never_gives_an_id_twice() {
     use Value::Int;
@@ -362,7 +362,7 @@ fn the_players_migration_goes_down_and_up_again() {
     let temp = TempDir::new("player-migration");
     block_on(async {
         let db = open(&temp).await;
-        // The permissions' tables (step D5-5b) cite players: undone with them.
+        // The permissions' tables cite players: undone with them.
         let all = [
             "player",
             "player_capability",

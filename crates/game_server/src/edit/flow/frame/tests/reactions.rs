@@ -59,7 +59,7 @@ pub(super) fn reaction(with: &str, gives: &[(&str, u32)]) -> FluidReaction {
     }
 }
 
-/// Step W11: a fluid reacts with a block it lies against, whole or not, and with no other.
+/// A fluid reacts with a block it lies against, whole or not, and with no other.
 #[test]
 fn a_fluid_reacts_with_a_block() {
     for (with, reacts) in [

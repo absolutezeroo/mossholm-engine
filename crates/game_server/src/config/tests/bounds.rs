@@ -134,7 +134,7 @@ fn shutdown_settings_are_read_from_the_file_and_the_reserve_fits_the_timeout() {
 /// Every acquire in flight may queue a load: the queue holds at least `generation_max_tasks`.
 #[test]
 fn the_database_queue_holds_every_acquire_and_join_in_flight() {
-    // Step S4c-5c: the chunk acquires and one player load per player share the queue, and the
+    // The chunk acquires and one player load per player share the queue, and the
     // far view's builds and stored row reads (ADR 0046: 2 x `far_max_build_tasks`, 32).
     let found = errors(
         Some("(generation_max_tasks: 200, max_players: 8, db_queue_capacity: 271)"),
@@ -213,7 +213,7 @@ fn every_bounded_file_setting_accepts_its_range_and_refuses_one_past_it() {
             bound("shutdown_close_reserve_ms").min,
         ),
         ("generation_max_tasks", bound("generation_max_tasks").min),
-        // With the queue's floor (`generation_max_tasks + max_players`, step S4c-5c, plus two
+        // With the queue's floor (`generation_max_tasks + max_players`, plus two
         // far view loads per far build task, ADR 0046).
         ("max_players", 1),
         ("far_max_build_tasks", bound("far_max_build_tasks").min),

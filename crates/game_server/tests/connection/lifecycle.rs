@@ -26,7 +26,7 @@ fn disconnect_despawns_the_player() {
     );
 }
 
-/// Step S4b-7b: a stopping server triggers lightyear's `Stop` inside a frame, so its client
+/// A stopping server triggers lightyear's `Stop` inside a frame, so its client
 /// is told by the disconnect packets themselves (the harness keeps the channel to the client
 /// open, as UDP would) within a few frames, not by netcode's 3 s timeout; and while stopping,
 /// an edit is not applied (the world being saved stops changing). A `Stop` triggered between

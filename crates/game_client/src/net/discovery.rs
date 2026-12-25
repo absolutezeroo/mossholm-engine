@@ -1,4 +1,4 @@
-//! LAN discovery, the guest's side (step LAN-3c, ADR 0018 amendment of 2026-12-12): while the
+//! LAN discovery, the guest's side (ADR 0018 amendment of 2026-12-12): while the
 //! Multiplayer screen is shown, a socket that joined `DISCOVERY_GROUP` on `DISCOVERY_PORT`
 //! hears the worlds hosts announce (`game_server::lan::Announcer`), and [`LanWorlds`] lists
 //! them: the world's name and the address to join (the datagram's source and the announced

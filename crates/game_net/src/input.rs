@@ -50,7 +50,7 @@ pub type MoveInputSequence = NativeStateSequence<MoveAction>;
 pub struct WriteMoveInput;
 
 /// Server: the input a player entity holds from its spawn at `now` until its client's inputs
-/// cover the ticks being simulated (step S4c-8: a player restored flying keeps the fly bit).
+/// cover the ticks being simulated (a player restored flying keeps the fly bit).
 /// It prefills lightyear's input buffer at `now`: on the client's first input message,
 /// lightyear then keeps this buffer instead of inserting a default action state, and fills the
 /// ticks between `now` and the client's first tick (the client runs ahead) with this input

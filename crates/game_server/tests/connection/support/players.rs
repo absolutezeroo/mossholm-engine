@@ -165,7 +165,7 @@ pub(crate) fn break_and_save(net: &mut Net, seq: u32, block: game_voxel::BlockPo
     assert!(net.server.world().resource::<ChunkSaves>().accepts_edits());
 }
 
-/// Step S4c-5b: the server's `SessionPlayer` (id and session) and feet, `None` before the
+/// The server's `SessionPlayer` (id and session) and feet, `None` before the
 /// player is spawned.
 pub(crate) fn session_player(net: &mut Net) -> Option<(SessionPlayer, SimPos)> {
     let world = net.server.world_mut();

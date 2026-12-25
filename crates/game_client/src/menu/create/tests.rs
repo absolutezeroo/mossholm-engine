@@ -98,7 +98,7 @@ fn an_empty_name_says_why_and_asks_nothing() {
     );
 }
 
-/// Either Enter key: the numeric keypad's did nothing before (audit A75).
+/// Either Enter key: the numeric keypad's did nothing before.
 #[test]
 fn enter_in_a_field_sends_the_form() {
     for key in [KeyCode::Enter, KeyCode::NumpadEnter] {
@@ -206,7 +206,7 @@ fn clicking_a_field_focuses_it() {
     }
 }
 
-/// Step D5-5a: "Allow cheats" is off on every visit; the toggle says its state and the world
+/// "Allow cheats" is off on every visit; the toggle says its state and the world
 /// is asked with it.
 #[test]
 fn the_cheats_toggle_is_off_by_default_and_asks_with_its_state() {

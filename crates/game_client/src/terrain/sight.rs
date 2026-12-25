@@ -115,7 +115,7 @@ pub fn sight_of_unmeshed(
 ///
 /// A chunk is crossed once per face it is entered by, not once in all: what it lets through
 /// depends on that face, so a tunnel first reached through its closed side must still be
-/// crossed from its open end (audit V5 §1). Keying the visits by (chunk, entry face) loses
+/// crossed from its open end. Keying the visits by (chunk, entry face) loses
 /// nothing: since sight never turns back, each axis is taken in one sign only, so the
 /// directions taken on the way to a chunk follow from its offset to `start`.
 pub fn reachable(

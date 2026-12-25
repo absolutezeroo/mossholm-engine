@@ -29,7 +29,7 @@ fn main() -> anyhow::Result<()> {
     let world = world.context("which world? (usage: <world dir> [--content DIR])")?;
     let content_dir = content_dir
         .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content"));
-    // The world's own game pack and add-on packs, and what they depend on (ADR 0039 step E2c,
+    // The world's own game pack and add-on packs, and what they depend on (ADR 0039,
     // ADR 0072).
     // A world.ron this build cannot read (made before the split...) is the answer: never a
     // scan against the wrong game's blocks.

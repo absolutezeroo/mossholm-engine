@@ -1,4 +1,4 @@
-//! The `fluid` look of an appearance file (ADR 0047, water step W3).
+//! The `fluid` look of an appearance file (ADR 0047).
 
 use game_voxel::{BlockId, FluidLook};
 

@@ -11,7 +11,7 @@ use crate::edit::outcome::block_changed;
 use crate::edit::*;
 use crate::world::{ChunkResidency, chunk_data};
 
-/// The shipped packs plus an oak slab: two slabs of different materials (step M4).
+/// The shipped packs plus an oak slab: two slabs of different materials.
 fn registry_with_two_slabs() -> BlockRegistry {
     let slab = "(color: (1, 1, 1), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, \
                 16)]))])";
@@ -23,7 +23,7 @@ fn registry_with_two_slabs() -> BlockRegistry {
         .registry
 }
 
-/// Step M4 (ADR 0036 amendment): a cell holding two slabs is sent with its second layer, a
+/// ADR 0036 amendment: a cell holding two slabs is sent with its second layer, a
 /// plain break of it is refused and its refusal carries both parts, a `BreakPart` breaks
 /// the part its hit lands on, leaving the other one (a single block again: `BlockChanged`,
 /// the layer gone); a change that leaves two parts is sent as `CellChanged`.
@@ -162,7 +162,7 @@ fn source(registry: &BlockRegistry) -> BlockId {
         .unwrap()
 }
 
-/// Step W5 (ADR 0047): a block placed into a fluid that cannot share its cell displaces it, a
+/// ADR 0047: a block placed into a fluid that cannot share its cell displaces it, a
 /// block broken under a fluid leaves it: the record, the cached `ChunkData` and a refusal all
 /// carry the cell's fluid, and the `BlockChanged` alone tells the clients.
 #[test]

@@ -11,7 +11,7 @@ use lightyear::prelude::{Controlled, Predicted};
 
 use super::{DEADLINE, TempWorlds, finish, started, started_on, update_until};
 
-/// Step LAN-1: in game, "Open to LAN" makes the server thread open its started netcode server
+/// In game, "Open to LAN" makes the server thread open its started netcode server
 /// to UDP (on loopback here: a test machine may have no LAN), the client shows the address,
 /// the port is really bound, and the status is closed again once the session ends.
 #[test]
@@ -91,7 +91,7 @@ fn invitation(
     game_protocol::decode_reply(reply.get(2..).unwrap()).unwrap()
 }
 
-/// Steps LAN-1 and LAN-2: once the world is open to LAN, a guest asks the host's token service
+/// Once the world is open to LAN, a guest asks the host's token service
 /// with the code the host shows, gets a token (a wrong code gets none) and joins the
 /// integrated server over UDP next to the host: the netcode server serves both transports,
 /// `LanGate` lets the guest through and the server resolves it as the device it asked for.
@@ -196,7 +196,7 @@ fn a_guest_joins_over_udp_once_the_world_is_open_to_lan() {
     finish(&host).unwrap();
 }
 
-/// Step LAN-3, end to end on a real network (ignored: it needs one; run with `cargo nextest
+/// End to end on a real network (ignored: it needs one; run with `cargo nextest
 /// run -p game --run-ignored only announced`): a world opened to LAN on this machine's LAN
 /// address is heard by a guest's discovery listener under its display name, at the port its
 /// pause menu shows.

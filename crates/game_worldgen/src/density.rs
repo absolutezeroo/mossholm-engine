@@ -186,7 +186,7 @@ impl Lattice {
     }
 
     /// [`Self::column`] for one block column without a chunk column's lattice (the features'
-    /// anchors in neighbouring chunk columns, forests step F1b): the same node values, each a
+    /// anchors in neighbouring chunk columns): the same node values, each a
     /// pure function of its world position (x and z multiples of `CELL_XZ` from the chunk
     /// column's corner, itself a multiple of 32; y multiples of `CELL_Y`), combined in the same
     /// order (along x, then z), over the same layers (the one at or below `lo` up to the one
@@ -222,7 +222,7 @@ impl Lattice {
     /// The lowest and highest of the 8 nodes around lattice cell `(ix, iy, iz)` (x and z cells
     /// 0 to 7, `iy` from the lowest layer): every interpolated value of the cell lies between
     /// them up to rounding, trilinear interpolation being a convex combination of its corners
-    /// (the caves' proofs, step C3). `None` past the lattice.
+    /// (the caves' proofs). `None` past the lattice.
     pub(crate) fn cell_range(&self, ix: usize, iy: usize, iz: usize) -> Option<(f32, f32)> {
         let at = |x: usize, y: usize, z: usize| {
             self.values.get(x + NODES_XZ * (z + NODES_XZ * y)).copied()

@@ -11,7 +11,7 @@
 //!   keyed on its netcode client id. That id is in a connect token anyone holding the key can
 //!   mint: a throwaway identity for trusted networks, announced by a warning on a dedicated
 //!   server, until accounts bring real ones.
-//! - On the integrated server (`LanIdentities`, step LAN-2), any other link is a LAN guest
+//! - On the integrated server (`LanIdentities`), any other link is a LAN guest
 //!   (`lan_device`): the device id its connect token's user data names, which its host signed
 //!   after checking the access code. A bearer value too: the guest chooses it, and whoever
 //!   steals another guest's id (sniffing the LAN, or from its files) and has the code gets that
@@ -24,7 +24,7 @@ use game_persistence::IdentityKey;
 use game_protocol::DeviceId;
 use lightyear::prelude::PeerId;
 
-/// Inserted by the `game` binary's integrated server (step LAN-2): every link but the host's is
+/// Inserted by the `game` binary's integrated server: every link but the host's is
 /// a LAN guest, identified by the device its connect token names (`TokenUserData`). The host
 /// mints every token there with its per-session key, so the user data is the host's word.
 /// Never on a dedicated server: anyone with the dev key mints tokens for it, user data
@@ -49,7 +49,7 @@ pub(crate) enum Guest {
 pub struct HostLink;
 
 /// The identity the server resolved for a connected link, on the link entity. Read by the
-/// joins (step S4c-5); its `Debug` never shows the subject.
+/// joins; its `Debug` never shows the subject.
 #[derive(Component, Clone, PartialEq, Eq, Debug)]
 pub struct LinkIdentity(pub IdentityKey);
 
@@ -121,7 +121,7 @@ mod lan_tests {
 
     use super::*;
 
-    /// Step LAN-2: on the integrated server, a guest is the device its token names; a token
+    /// On the integrated server, a guest is the device its token names; a token
     /// naming none gets no identity (never a throwaway one); the host stays the host.
     #[test]
     fn a_lan_guest_is_the_device_its_token_names() {

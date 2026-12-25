@@ -71,7 +71,7 @@ fn help(
 }
 
 /// `/whoami`: the issuer's role and player number (none before its player exists); the
-/// operator console (step D5-6) is told it is the console (its role, no player).
+/// operator console is told it is the console (its role, no player).
 fn whoami(
     In(call): In<CommandCall>,
     links: Query<'_, '_, &LinkControls>,

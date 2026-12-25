@@ -13,7 +13,7 @@
 //! Before any of that, the world's folder is opened or created (`folder.rs`): its
 //! `world.ron`, written once, gives the seed and the generator settings, and its `world.lock`
 //! keeps a second process out (`store.rs` lists, creates and deletes world folders for the
-//! menus, step M0-5). Then its database (`database.rs`, `world.sqlite`): the
+//! menus). Then its database (`database.rs`, `world.sqlite`): the
 //! world's block ids and content hash, its clock ([`WorldClock`], `clock.rs`), its writer thread
 //! closed with the lock after the app.
 
@@ -25,6 +25,7 @@ mod folder;
 mod generation;
 mod limits;
 mod missing_content;
+mod new_land;
 mod prefill;
 mod save;
 #[cfg(any(test, feature = "load_test"))]
@@ -82,6 +83,7 @@ pub use missing_content::{
     BACKUPS_DIR, ContentStatus, MissingContentError, RemovalPlan, RemovalReport, apply_removal,
     check_missing_content, content_status, open_world_store,
 };
+pub use new_land::{NewLand, NewLandError, accept_new_land, new_land};
 pub use prefill::{MAX_PREFILL_HALF_HEIGHT, MAX_PREFILL_RADIUS, prefill_world};
 /// The checkpoint scheduler's settings, for the join tests that drive the saves by hand.
 #[cfg(test)]
@@ -276,7 +278,7 @@ pub fn chunk_data(pos: ChunkPos, chunk: &ChunkStorage) -> Result<WorldToClient, 
 }
 
 /// [`chunk_data`] at revision `revision` (a chunk read back from the world database).
-/// Every layer of `cells` compacted (a second one when it holds mixed cells, step M5; a fluid
+/// Every layer of `cells` compacted (a second one when it holds mixed cells; a fluid
 /// one when a cell holds a fluid, ADR 0047).
 pub(crate) fn chunk_data_at(
     pos: ChunkPos,
@@ -288,15 +290,15 @@ pub(crate) fn chunk_data_at(
         revision,
         payload: chunk_payload(&cells.blocks)?,
         parts: cells.parts.as_ref().map(chunk_payload).transpose()?,
-        // Open until the server's sky integrates the chunk (`ServerSky::integrate`, ADR 0042
-        // step L5): every chunk entering `ChunkMessages` goes through it.
+        // Open until the server's sky integrates the chunk (`ServerSky::integrate`, ADR 0042):
+        // every chunk entering `ChunkMessages` goes through it.
         sky: game_protocol::SkyMask::Open,
         fluids: cells.fluids.as_ref().map(chunk_payload).transpose()?,
     })
 }
 
-/// A loaded chunk's layer beside its blocks as `ChunkData` carries it (its second parts, step
-/// M4; its fluids, ADR 0047): `None` when it holds nothing but air.
+/// A loaded chunk's layer beside its blocks as `ChunkData` carries it (its second parts; its
+/// fluids, ADR 0047): `None` when it holds nothing but air.
 pub(crate) fn layer_payload(
     layer: Option<&Arc<ChunkStorage>>,
 ) -> Result<Option<ChunkPayload>, ChunkPayloadError> {

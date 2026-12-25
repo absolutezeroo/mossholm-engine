@@ -1,4 +1,4 @@
-//! `cargo xtask grow [--check]` (forests stage G1, ADR 0015 amendment of 2026-12-21): grows the
+//! `cargo xtask grow [--check]` (ADR 0015 amendment of 2026-12-21): grows the
 //! program libraries `tools/grower/*.ron` describe into their packs, or checks them, through
 //! `game_content`'s `grow_programs` example (this crate is std only), as `families` does. Part
 //! of `cargo xtask ci` (`--check`): a library is exactly what its settings grow.

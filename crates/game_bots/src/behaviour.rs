@@ -1,4 +1,4 @@
-//! What a bot does (ADR 0030, step LT-5; one file per behaviour since step B3 of
+//! What a bot does (ADR 0030; one file per behaviour since step B3 of
 //! `docs/specs/ai-control-and-bots.md`): a profile and a seeded random source decide its input
 //! and its edits, the same way for the same seed, so that two runs load the server the same
 //! way.
@@ -8,7 +8,7 @@
 //! weight in the [`Mix`] of `bots.ron`, its section of parameters ([`Params`]) and its lines in
 //! the template. Its default weight is 0: the runs recorded before it must keep their bots.
 //!
-//! **What a behaviour does goes through [`Act`]** (step B4): a movement input, and any action of
+//! **What a behaviour does goes through [`Act`]**: a movement input, and any action of
 //! the protocol. `Act` numbers the edits and commands, holds back what would exceed the
 //! server's pace, and counts what is sent and answered, per behaviour and per action
 //! ([`IntentTable`], in the run's rows). The answers come back in [`Seen::answers`].

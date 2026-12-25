@@ -101,13 +101,13 @@ pub struct BlockEntry {
     /// Map colour, sRGB 0-255: one colour per block for maps (the `worldmap` example, a
     /// future minimap) and other flat uses; terrain rendering uses the textures instead.
     pub color: [u8; 3],
-    /// The block's properties (step B1-3, ADR 0033), by name; none for a block without states.
+    /// The block's properties (ADR 0033), by name; none for a block without states.
     /// Those its traits generate are not here ([`Component`]).
     pub properties: BTreeMap<String, PropertyKind>,
     /// The default state's values, by property name; a property left out takes its first
     /// value.
     pub default: BTreeMap<String, String>,
-    /// Block names (`namespace:path`, any namespace) this block replaces (step B1-4): rows of a
+    /// Block names (`namespace:path`, any namespace) this block replaces: rows of a
     /// world's table under these names resolve to this block. Never a block a loaded pack
     /// defines, never claimed by two blocks, of one pack or of two.
     pub aliases: Vec<String>,
@@ -117,7 +117,7 @@ pub struct BlockEntry {
     /// The block tags it joins (ADR 0040): tags of its own pack or of a pack it hard-depends
     /// on, each declared by a `block_tags/` file; checked by the pack set's loader.
     pub tags: Vec<String>,
-    /// The block's components (step B1-6a, ADR 0033), in file order.
+    /// The block's components (ADR 0033), in file order.
     pub components: Vec<Placed>,
     /// Components for some states only.
     pub permutations: Vec<Permutation>,
@@ -131,10 +131,10 @@ impl BlockEntry {
 
     /// The definitions of every state of `def` (this block's type), in state index order:
     /// the block's flags and colour, `REPLACEABLE` where the state's components hold
-    /// `replaceable`, `PLACEABLE` only on the default state (step B1-6b, ADR 0033); `SOLID`
-    /// from the state's collision when the type declares shapes (step B3-1b, ADR 0034
+    /// `replaceable`, `PLACEABLE` only on the default state (ADR 0033); `SOLID`
+    /// from the state's collision when the type declares shapes (ADR 0034
     /// decision 3), else from the file's `solid`; `OPAQUE` from the file's `opaque`, except on
-    /// a branching block thinner than its cell (forests stage B2).
+    /// a branching block thinner than its cell.
     fn state_defs(&self, def: &BlockTypeDef) -> Vec<BlockDef> {
         let flag = |on: bool, f: BlockFlags| if on { f } else { BlockFlags::default() };
         let default = default_index(def);
@@ -173,7 +173,7 @@ impl BlockEntry {
 }
 
 /// Whether state `index` of `def` may be opaque: any state but a branching block thinner
-/// than its cell (forests stage B2: light, the sky and sight pass beside it).
+/// than its cell (light, the sky and sight pass beside it).
 fn fills_its_cell(def: &BlockTypeDef, index: usize) -> bool {
     def.branching.as_ref().is_none_or(|branching| {
         branching.radii.get(index).copied() == Some(game_voxel::MAX_BRANCH_RADIUS)
@@ -334,7 +334,7 @@ fn build_registry(
     for (pack, block) in &sorted {
         match block.block_type() {
             Ok(mut def) => {
-                // The pack's former ids (step B1-4b): `former:path` resolves to this block.
+                // The pack's former ids: `former:path` resolves to this block.
                 if let Some((_, path)) = block.name.split_once(':') {
                     for former in &pack.former_ids {
                         let alias = format!("{former}:{path}");
@@ -410,7 +410,7 @@ pub fn load_engine_pack<S: AsRef<str>>(
     load_engine_pack_with_sources(pack_dir, manifest, block_files).map(|loaded| loaded.registry)
 }
 
-/// A pack loaded with what its registry does not keep (owner's audit V3, O01-b): its manifest
+/// A pack loaded with what its registry does not keep: its manifest
 /// and each block type's source file. Never part of the registry, its snapshot or its content
 /// hash: a client holds the server's registry and only learns the namespace; this is for
 /// off-game tools (the content report).

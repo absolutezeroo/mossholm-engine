@@ -1,4 +1,4 @@
-//! The content report (owner's audit V3, D05 and D11): what a loaded pack costs against the
+//! The content report: what a loaded pack costs against the
 //! format's caps, per block type, in a canonical text that diffs well, and what changed since
 //! an earlier report (`compare.rs`). Pure: the `content_report` example reads the pack folder
 //! (`cargo xtask content-report`).
@@ -13,7 +13,7 @@
 //! exactly (test `every_preimage_byte_is_attributed`): a layout change that forgets this
 //! module fails there.
 //!
-//! Format 2 (owner's audit V3, O01-b) adds the provenance the registry does not keep (the
+//! Format 2 adds the provenance the registry does not keep (the
 //! pack and its version, each type's file: [`ContentReport::of_pack`]) and one line per state
 //! (canonical key, id, flags, the support each face offers: [`describe_state`](crate::describe_state)).
 //!
@@ -43,9 +43,9 @@ use types::{keep_longest, type_report};
 
 /// Version of the report's RON form: a file of another version is refused, never misread
 /// (2: packs, each type's file and per-state lines, O01-b; 3: what states need to stand as
-/// `face area` and the blocks a type stands on, step B3-5a; 4: block tags, ADR 0040; 5: each
+/// `face area` and the blocks a type stands on; 4: block tags, ADR 0040; 5: each
 /// state's light, ADR 0042; 6: each type's sky cap, ADR 0042's amendment of 2026-12-20; 7: each
-/// type's branching, forests stage B2; 8: each fluid type's motion, ADR 0047; 9: whether each
+/// type's branching; 8: each fluid type's motion, ADR 0047; 9: whether each
 /// type holds fluid, ADR 0047's pair rule; 10: each state's movement surface, ADR 0051;
 /// 12: how each state is climbed and moves bodies, ADR 0051; 13: a surface's sneaking bounce,
 /// cap and sprint; 14: the most faces a cell of each type draws box by box; 15: what each type leaves
@@ -166,7 +166,7 @@ pub struct TypeReport {
     /// BLAKE3 (12 hex digits) of every state's collision, selection, offered support and
     /// occlusion, in state order: any change to a state's geometry changes it.
     pub shapes_digest: String,
-    /// What its states need to stand (step B3-5a): `none`, or each distinct need as `face
+    /// What its states need to stand: `none`, or each distinct need as `face
     /// area` (`down full`, `up footprint`), comma-separated.
     pub support: String,
     /// The block types it may stand on (`requires_support`'s `on`), sorted; empty: any.
@@ -174,7 +174,7 @@ pub struct TypeReport {
     pub connects: Option<String>,
     /// The sky light its states let through at most (`sky_cap`: leaves); `None`: no cap.
     pub sky_cap: Option<u8>,
-    /// Its branching's `solid_from`, the thinnest radius that collides (forests stage B2; its
+    /// Its branching's `solid_from`, the thinnest radius that collides (its
     /// radii are its `radius` values); `None`: not branching.
     pub branching: Option<u8>,
     /// Its fluid motion (ADR 0047), in the encoded order: half-life and sprint half-life in

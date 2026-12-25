@@ -5,13 +5,13 @@
 //! bound, bevy_app 0.20.1), so the server app is built inside its thread: only `Send` data
 //! crosses (settings, the content folder, the server half of the link, the key, the stop flag, the
 //! publishing end of the server metrics mailbox, the LAN channels and gate). The thread owns its world from open to
-//! close (ADR 0018 amendment of 2026-12-12, step M0-3a): it loads its packs, opens it (lock, database),
+//! close (ADR 0018 amendment of 2026-12-12): it loads its packs, opens it (lock, database),
 //! generates the spawn area, runs, saves and closes it, so its end means "saved, closed and
 //! unlocked", and no blocking work happens on the client's thread. It reports its progress on
 //! a channel; an error before it started reaches the client, which goes back to the title with
 //! a [`game_client::MenuNotice`] instead of exiting.
 //!
-//! Runtime stop (step M0-3b, ADR 0028): the thread's handle is an entity of the client app,
+//! Runtime stop (ADR 0028): the thread's handle is an entity of the client app,
 //! [`IntegratedServer`] with `game_client::LeavingWork`. Entering `AppState::Leaving` raises
 //! its stop flag; `collect_servers` polls `JoinHandle::is_finished` every frame (never a
 //! blocking join on the main thread), joins the finished thread, turns its error into the
@@ -53,7 +53,7 @@ use game_client::{
 };
 use game_content::ConsentToken;
 use game_net::PROTOCOL_ID;
-use game_server::ServerConfig;
+use game_server::{ServerConfig, StartConsents};
 use lightyear::crossbeam::CrossbeamIo;
 use lightyear::netcode::{Key, try_generate_key};
 use lightyear::prelude::Authentication;
@@ -97,21 +97,27 @@ pub enum Consent {
     RemoveMissing(ConsentToken),
     /// Generate again its unreadable chunks around the spawn point.
     RegenerateSpawn(ConsentToken),
+    /// Go on with this build's land where nobody went.
+    AcceptNewLand(ConsentToken),
 }
 
 impl Consent {
     fn to_remove(&self) -> Option<&ConsentToken> {
         match self {
             Self::RemoveMissing(token) => Some(token),
-            Self::RegenerateSpawn(_) => None,
+            Self::RegenerateSpawn(_) | Self::AcceptNewLand(_) => None,
         }
     }
 
-    fn to_regenerate(&self) -> Option<&ConsentToken> {
+    /// What the world's start is given.
+    fn to_start(&self) -> StartConsents<'_> {
+        let mut consents = StartConsents::default();
         match self {
-            Self::RegenerateSpawn(token) => Some(token),
-            Self::RemoveMissing(_) => None,
+            Self::RegenerateSpawn(token) => consents.regenerate = Some(token),
+            Self::AcceptNewLand(token) => consents.new_land = Some(token),
+            Self::RemoveMissing(_) => {}
         }
+        consents
     }
 }
 
@@ -126,7 +132,7 @@ struct ThreadLinks {
     edit_decisions: EditDecisionPublisher,
 }
 
-/// The running server thread, an entity of the client app with `LeavingWork` (step M0-3b).
+/// The running server thread, an entity of the client app with `LeavingWork`.
 /// Entering `AppState::Leaving` stops it and `collect_servers` joins it once finished; never
 /// join it from the server thread (it would wait for itself). Dropped first (the client app
 /// dropped, or panicked), it still stops and joins the thread. The thread closes its world
@@ -151,8 +157,8 @@ impl Drop for IntegratedServer {
     }
 }
 
-/// The client side of the integrated server, added once to the client app (`start` may run
-/// once per session from step M0-6).
+/// The client side of the integrated server, added once to the client app (`start` may run once per
+/// session).
 pub fn plugin(app: &mut App) {
     show_server_metrics(app);
     app.init_resource::<ServerSlots>()
@@ -179,7 +185,7 @@ pub fn plugin(app: &mut App) {
 }
 
 /// Starts the world `id` of the worlds folder and enters its session (the Solo screen's
-/// Play, step M0-6): only on the title and when no server thread runs (a Play repeated
+/// Play): only on the title and when no server thread runs (a Play repeated
 /// before the state changed starts nothing more). A failure shows the title again with the
 /// reason.
 pub fn play(
@@ -277,9 +283,9 @@ pub fn start(client: &mut World, settings: WorldSettings) -> anyhow::Result<Serv
     let (started, started_rx) = crossbeam_channel::bounded(1);
     let stop = Arc::new(AtomicBool::new(false));
     let (metrics, metrics_feed) = server_metrics_feed();
-    // The host's edit decisions, for its block inspector (audit D12 O02-c).
+    // The host's edit decisions, for its block inspector.
     let (edit_decisions, edit_decisions_feed) = edit_decisions_feed();
-    // "Open to LAN" (step LAN-1): requests one way, answers the other, never waited on.
+    // "Open to LAN": requests one way, answers the other, never waited on.
     let (lan_commands, lan_commands_rx) = crossbeam_channel::bounded(4);
     let (lan_replies_tx, lan_replies) = crossbeam_channel::bounded(4);
     let links = ThreadLinks {

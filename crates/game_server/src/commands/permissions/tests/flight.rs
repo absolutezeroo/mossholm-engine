@@ -8,7 +8,7 @@ use crate::commands::{Rights, ServerRights, SessionGrants, StoredRights};
 use crate::roles::MODERATOR;
 use crate::session::Sessions;
 
-/// Step D5-5d (ADR 0031: a change applies at once): `/grant` of `mossholm.fly` to an online player
+/// ADR 0031: a change applies at once: `/grant` of `mossholm.fly` to an online player
 /// in a world that allows cheats makes it fly at the next update, at its role's quota, and
 /// `/revoke` takes the flight away as fast (`session::follow_rights`, which runs after the
 /// dispatcher). Fails if the abilities are set at spawn only.

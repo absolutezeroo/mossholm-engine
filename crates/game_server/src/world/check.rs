@@ -9,7 +9,8 @@
 //! per block and the consent token the server would ask for, the mixed cells with a missing
 //! half (naming the cell and both keys), the mixed cells no rule allows although both their
 //! blocks exist (a half-cell type turned into another shape: reported only, ADR 0037's open
-//! point), unreadable chunks, a removal interrupted, and the backups. Run by the `world_check`
+//! point), unreadable chunks, a removal interrupted, a land another version of the generator made, and
+//! the backups. Run by the `world_check`
 //! example (`cargo xtask world-check`).
 
 use std::collections::BTreeMap;
@@ -26,9 +27,11 @@ use game_voxel::{
     BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, FluidLayerError, LocalPos, SupportNeeds,
     check_fluid_layers, scan_supports,
 };
+use game_worldgen::GENERATOR_VERSION;
 
 use super::acquire::{Replayed, replay};
 use super::missing_content::{folder_id, parse_marker, parse_removed};
+use super::new_land::{NewLand, new_land};
 use super::started::{LostDatabase, refuse_lost_database};
 use super::{BACKUPS_DIR, DATABASE_FILE, LOCK_FILE, validate_world_name};
 
@@ -80,6 +83,10 @@ pub struct WorldCheck {
     pub unreadable: Vec<(String, String)>,
     pub chunks: u64,
     pub pending: Option<PendingRemoval>,
+    /// Another version of the generator made its land (ADR 0020, amendment of 2026-12-25).
+    pub new_land: Option<NewLand>,
+    /// Why this build cannot go on with its land at all: a newer one's, or a record it cannot read.
+    pub land_refused: Option<String>,
     /// The world's schema when older than this build's (`(world, build)`): migrated at its
     /// next open, its chunks are not scanned until then (the block table check still runs).
     pub older_schema: Option<(i64, i64)>,
@@ -97,6 +104,8 @@ impl WorldCheck {
     pub fn needs_action(&self) -> bool {
         !self.missing.is_empty()
             || self.pending.is_some()
+            || self.new_land.is_some()
+            || self.land_refused.is_some()
             || !self.unreadable.is_empty()
             || self.invalid_pairs_total > 0
     }
@@ -190,6 +199,18 @@ impl WorldCheck {
                     "no chunk done yet"
                 },
                 pending.backup
+            );
+        }
+        if let Some(reason) = &self.land_refused {
+            let _ = writeln!(text, "{reason}");
+        }
+        if let Some(NewLand { from, token }) = &self.new_land {
+            let _ = writeln!(
+                text,
+                "its land was made by version {from} of the world generator, this build has version \
+                 {GENERATOR_VERSION}: what was explored is kept, the rest will be the new version's; to \
+                 agree, after a backup: start the dedicated server with --accept-new-land={token}, or \
+                 confirm in the single player's world list"
             );
         }
         if self.backups.is_empty() {
@@ -310,6 +331,12 @@ pub fn check_world(dir: &Path, content: &BlockRegistry) -> Result<WorldCheck, Wo
         key: key.as_str(),
         detail,
     };
+    // Under its real name, as the server's token is bound to it; what refuses its land is said with
+    // the rest, not instead of it.
+    match new_land(&fs::canonicalize(dir).unwrap_or_else(|_| dir.to_owned())) {
+        Ok(land) => check.new_land = land,
+        Err(error) => check.land_refused = Some(error.to_string()),
+    }
     if let Some(text) = probe.meta(MetaKey::ContentRemoval).map_err(db_error)? {
         let marker =
             parse_marker(&text).map_err(|e| record(MetaKey::ContentRemoval, e.to_string()))?;

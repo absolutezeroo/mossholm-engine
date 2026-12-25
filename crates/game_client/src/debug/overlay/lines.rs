@@ -44,7 +44,7 @@ pub fn status_lines(status: &DebugStatus) -> Vec<String> {
         "Block: {}",
         status.holding.as_deref().unwrap_or("none")
     ));
-    // The block inspector (audit D12 O02): the block aimed at, the last edits.
+    // The block inspector: the block aimed at, the last edits.
     lines.extend(crate::debug::inspector::overlay_lines(&status.inspector));
     lines.push(String::new());
 

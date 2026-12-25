@@ -137,7 +137,7 @@ fn an_event_stream_gives_the_light_of_the_direct_calls() {
                 for _ in 0..stream.next(3) {
                     blocks.set(stream.local(), lamp);
                 }
-                // Step W5: a glowing fluid in some of its air.
+                // A glowing fluid in some of its air.
                 let mut wet = ChunkStorage::default();
                 for _ in 0..stream.next(3) {
                     let local = stream.local();

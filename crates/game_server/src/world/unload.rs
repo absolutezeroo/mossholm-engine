@@ -13,7 +13,7 @@
 //! Modified chunks are tracked here, not read from revisions: an edit marks its chunk before
 //! anything else, so no failure further on can let it be unloaded before its edits are saved.
 //!
-//! An idle chunk waits for its saves (`ChunkSaves`, steps S4b-6a and S4b-6b): one whose last
+//! An idle chunk waits for its saves (`ChunkSaves`): one whose last
 //! save the writer has not confirmed stays loaded; a modified one also needs a checkpoint
 //! (`ChunkSaves::is_on_disk`), so it stays loaded for good without a world database (nothing
 //! saves edits) or once the saves halted; an explored one waits for its first save (the
@@ -85,7 +85,7 @@ pub struct ChunkResidency {
     /// unloaded only once the edits are on disk, and then removed. At most
     /// [`ModifiedCaps::global`].
     modified: BTreeMap<ChunkPos, Option<PlayerId>>,
-    /// Each player's modified chunks in memory, those it edited first (step S4c-5c: the
+    /// Each player's modified chunks in memory, those it edited first (the
     /// quota `max_modified_chunks_per_client` is the player's, released as they unload).
     modified_by: BTreeMap<PlayerId, usize>,
     /// The modified chunks a flowing fluid (ADR 0047) was the first to change: their own quota.
@@ -214,7 +214,7 @@ impl ChunkResidency {
         !std::mem::replace(&mut self.warned_full, true)
     }
 
-    /// Modified chunks unload once saved (step S4b-6b), so the global cap can be reached
+    /// Modified chunks unload once saved, so the global cap can be reached
     /// again: back under `global`, the next time alerts again.
     pub(crate) fn rearm_full_alert(&mut self, global: usize) {
         if self.modified.len() < global {

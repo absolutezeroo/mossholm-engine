@@ -97,6 +97,24 @@ The recovery above kept the faulty file as `client.ron.bak`, over the last good 
 
 The folder of `client.ron` and of the single-player worlds was `voxel-mmo`, a working name from before the game had one; it is now `mossholm`, in the same places (`crates/game_client/src/settings/player_folder.rs`). The owner's choice of the same day: what an older game left is taken over at the first start, and the old folder is not deleted. It is copied beside its new place and then renamed there at once, so that a stopped copy never passes for the player's folder; until it succeeds the game keeps using the old one, and no other game copies it meanwhile: what is played there would be lost to the player. The text the identity of a LAN guest is derived from (`game_persistence::player`) keeps the old name for ever: changing it would make every known guest a new player.
 
+## Amendment (2026-12-25): a world of an older generator opens once a person agrees to its new land
+
+A world records the version of the generator's code that made it, and a build only has its own: until now a correction of the generator closed every world made before it, for good (audit MONDE-03). The owner's choice, among keeping it closed, converting it and shipping the old generators: **it opens after consent**.
+
+- **What is kept, what changes.** Every chunk a player went to is saved as it is, blocks and fluids, and stays. The land nobody went to is made by the build's generator from the world's own settings and seed. A seam may show where the two meet, underground too.
+- **Asked first, as for missing content (ADR 0037).** Refused with a token bound to the world and to both versions; with it (the Solo screen's panel, or the dedicated server's `--accept-new-land=<token>`), a verified backup, then the version whose land the world goes on with is recorded in `world_meta` (`land_version`). `world.ron` is still written once: it keeps the version that made the world. Asked once for each new version, never for a world that was never started.
+- **A newer land never opens in an older build**, whether it made the world or the world went on with it: that would be a second seam, with blocks the build may not know.
+- **Its fluid is looked at** where chunks meet, for good (ADR 0047, amendment of the same day): neither generator knew what the other laid.
+- **Known limits.**
+  - *Explored, yet not saved*: a chunk whose first save had not left when the server was killed, or that found `max_unload_waits` others waiting, is new land. A normal stop saves those left, in what remains of its `shutdown_save_timeout_ms` once the world itself is saved.
+  - *Seen from afar only*: never explored. The far view, and the light predicted under chunks not loaded, come from the new generator until the saved chunks arrive; what is dug under an old, unedited mountain not loaded above may keep a wrong surface in the far view until it is edited again.
+  - *The spawn point* is computed from the generator: it may move by a little with the land.
+  - *A build made before this amendment* knows nothing of `land_version`: it would go on with its own land beside the new one.
+  - *A start refused after the consent* (chunks around the spawn point that cannot be read) leaves the world with its new version: the next start goes on; the backup is the way back.
+- **What a version of the generator still owes.** `GENERATOR_VERSION` goes up with any change of what is generated, as before. An old algorithm kept behind a switch (`SUPPORTED_GENERATOR_VERSIONS`) opens its worlds without asking.
+
+Rejected: **every old generator shipped** (each correction would keep its defect in the code for ever); **generating the whole world before the switch** (it has no end); **opening without asking** (a seam nobody chose).
+
 ## Pros and cons of the options
 
 ### 1. Keep environment variables and constants

@@ -9,9 +9,10 @@ use bevy::log::{error, info};
 use bevy::prelude::{App, AppExit, IntoScheduleConfigs as _, Update, default};
 use crossbeam_channel::Sender;
 use game_client::server_metrics::ServerMetricsPublisher;
-use game_content::ConsentToken;
 use game_net::PROTOCOL_ID;
-use game_server::{HostLink, LoadedWorld, OpenedStore, ServerConfig, WorldFolderError};
+use game_server::{
+    HostLink, LoadedWorld, OpenedStore, ServerConfig, StartConsents, WorldFolderError,
+};
 use lightyear::prelude::server::NetcodeConfig;
 use lightyear::prelude::{Link, LinkOf, LinkStart};
 
@@ -30,8 +31,8 @@ pub(super) enum Progress {
 
 /// Server side: the thread's end of the progress channel. Never blocks the server for the
 /// client: the channel holds one message, `Started` is the first, and `Failed` is sent only
-/// when `Started` was not (after it, the client no longer reads the channel; at step M0-3b
-/// the client app outlives the server, and a blocking send would never return).
+/// when `Started` was not (after it, the client no longer reads the channel; the client app
+/// outlives the server, and a blocking send would never return).
 struct ProgressSender {
     sender: Sender<Progress>,
     started: bool,
@@ -130,7 +131,7 @@ fn open_and_run(
     } else {
         game_server::open_world(&config, content, worldgen)?
     };
-    // The name LAN discovery announces (step LAN-3b).
+    // The name LAN discovery announces.
     let world_name =
         game_server::world_store::display_name_or(&opened.meta.name, &config.world_name.value)
             .to_owned();
@@ -147,7 +148,7 @@ fn open_and_run(
         config,
         world,
         world_name,
-        consent.and_then(Consent::to_regenerate),
+        consent.map(Consent::to_start).unwrap_or_default(),
         links,
         lan_ip,
         stop,
@@ -172,20 +173,20 @@ fn run_world(
     config: ServerConfig,
     mut world: LoadedWorld,
     world_name: String,
-    regenerate: Option<&ConsentToken>,
+    consents: StartConsents<'_>,
     links: ThreadLinks,
     lan_ip: Option<IpAddr>,
     stop: &AtomicBool,
     progress: &mut ProgressSender,
     mut metrics: ServerMetricsPublisher,
 ) -> anyhow::Result<()> {
-    let spawn = game_server::generate_world(&config, &mut world, regenerate)?;
+    let spawn = game_server::generate_world(&config, &mut world, consents)?;
     let rules = world.rules();
 
     let mut app = App::new();
     // The host is the owner (its link is marked `HostLink`): it flies at every speed level
     // whatever `allow_flight` and `max_fly_speed` say, in a world that allows cheats (ADR 0026
-    // folded into ADR 0031's roles, step D5-5d; `insert_world_rules` below).
+    // folded into ADR 0031's roles; `insert_world_rules` below).
     game_server::add_server_plugins(&mut app, &config)
         // The player's view distance is capped by the code ceiling, not by the default
         // `streaming_radius` (ADR 0014, amendment of 2026-12-10), like Minecraft's single
@@ -202,7 +203,7 @@ fn run_world(
         .insert_resource(world.player_loads)
         .insert_resource(world.player_ids)
         .insert_resource(world.item_ids)
-        // Guests are the devices their tokens name (step LAN-2): every token of this server
+        // Guests are the devices their tokens name: every token of this server
         // comes from its own token service, signed with the per-session key. Never on a
         // dedicated server, whose tokens anyone with the dev key mints.
         .insert_resource(game_server::LanIdentities);
@@ -227,7 +228,7 @@ fn run_world(
     game_server::publish_metrics(&mut app, move |snapshot| {
         metrics.publish(metrics_sample(snapshot, &biome_names));
     });
-    // The host's edit decisions go to its block inspector (audit D12 O02-c); a guest's
+    // The host's edit decisions go to its block inspector; a guest's
     // `seq`s are its own, never shown here. Never blocks the tick either.
     let mut edit_decisions = links.edit_decisions;
     game_server::publish_edit_decisions(&mut app, move |decision| {
@@ -259,7 +260,7 @@ fn run_world(
     );
     // The server-side mirror of the client's link (lightyear_crossbeam's documented setup):
     // a UDP server would spawn it when a new address writes to its socket. Marked as the
-    // host's (step S4c-4): the world's `local_host` player, whatever its client id; no UDP
+    // host's: the world's `local_host` player, whatever its client id; no UDP
     // link can carry the marker.
     let world = app.world_mut();
     let mirror = world
@@ -272,7 +273,7 @@ fn run_world(
         .id();
     world.trigger(LinkStart { entity: mirror });
     world.flush();
-    // "Open to LAN" on request (step LAN-1).
+    // "Open to LAN" on request.
     world.insert_resource(LanServer {
         commands: links.lan_commands,
         replies: links.lan_replies,

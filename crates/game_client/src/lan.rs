@@ -1,4 +1,4 @@
-//! Open to LAN on the client side (steps LAN-1 and LAN-2c, ADR 0018 amendment of
+//! Open to LAN on the client side (ADR 0018 amendment of
 //! 2026-12-12): the pause menu asks ([`OpenLan`]) and shows [`LanStatus`] (the address and
 //! the access code guests type in their Multiplayer screen, any build); the `game` binary,
 //! whose server thread owns the world, opens it and writes the status. The client never opens
@@ -22,7 +22,7 @@ pub enum LanStatus {
     /// Asked; the server thread has not answered yet.
     Opening,
     /// Open on this address, guests asking with this six-digit access code (both shown to
-    /// the host, who gives them to the guests; step LAN-2).
+    /// the host, who gives them to the guests).
     Open { address: SocketAddr, code: u32 },
     /// Could not open (the reason); it can be asked again.
     Failed(Said),

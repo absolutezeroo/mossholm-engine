@@ -1,4 +1,4 @@
-//! Branching blocks in the simulation (forests stage B4, ADR 0034 amendment of 2026-12-21): a
+//! Branching blocks in the simulation (ADR 0034 amendment of 2026-12-21): a
 //! branch as thick as its type's `solid_from` collides and carries a walker along it, a
 //! thinner one is walked through and never carries anyone, the aim still selects both, and a
 //! branch is never a step (as fences are not). The registry is content's, so the shapes are

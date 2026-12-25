@@ -1,4 +1,4 @@
-//! The registry's shape tables (step B3-1a): the flags' meaning by default, declared shapes
+//! The registry's shape tables: the flags' meaning by default, declared shapes
 //! per state, aliases and placeholders, deduplication, the checks.
 
 use super::super::{

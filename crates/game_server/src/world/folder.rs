@@ -1,4 +1,4 @@
-//! The world folder (ADR 0020 step C2, `reports/Persistence.md` step S4a-1):
+//! The world folder (ADR 0020, `reports/Persistence.md` step S4a-1):
 //! `<worlds_dir>/<world_name>/` holds
 //!
 //! - `world.ron` ([`WorldMeta`]): written **once**, when the world is created (temporary file,
@@ -12,7 +12,7 @@
 //!   single player game) never open the same world. The OS releases it when the process dies:
 //!   no stale lock after a crash. The file stays empty.
 //!
-//! The world's database sits next to them (`world.sqlite`, `super::database`, step S4a-2), with
+//! The world's database sits next to them (`world.sqlite`, `super::database`), with
 //! the mark that it was made (`world.started`, `super::started`).
 //! Start-up only: blocking file I/O, never in the tick (INV-09).
 
@@ -128,7 +128,7 @@ pub struct PackWorldgen {
     pub items: game_content::ItemRegistry,
     /// The loaded packs' bodies (ADR 0055), as `items`.
     pub bodies: game_content::PackBodies,
-    /// The loaded packs' `worldgen/` fragments (forests stage F7), in load order: a new world
+    /// The loaded packs' `worldgen/` fragments, in load order: a new world
     /// snapshots them with `text`; an existing world keeps its own.
     pub fragments: Vec<WorldgenFragmentText>,
     /// `settings` with `fragments` merged (`game_content::merge_worldgen`): what a new world
@@ -137,7 +137,7 @@ pub struct PackWorldgen {
     pub merged: Result<WorldgenSettings, String>,
 }
 
-/// One `worldgen/<name>.ron` fragment of a pack (forests stage F7), as read: kept verbatim in
+/// One `worldgen/<name>.ron` fragment of a pack, as read: kept verbatim in
 /// a world's `world.ron`, as the game pack's `worldgen.ron` is.
 #[derive(Clone, PartialEq, Eq, Debug, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -344,8 +344,8 @@ pub fn open_world(
     })
 }
 
-/// [`open_world`] for a world that must exist (one chosen in the game's world list, step
-/// M0-6): a missing one is [`WorldFolderError::NoSuchWorld`], and nothing is created.
+/// [`open_world`] for a world that must exist (one chosen in the game's world list): a missing one
+/// is [`WorldFolderError::NoSuchWorld`], and nothing is created.
 pub fn open_existing_world(
     config: &ServerConfig,
     registry: &BlockRegistry,
@@ -485,7 +485,8 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
 }
 
 /// The game pack and the add-on packs of the world in `dir`, read from its `world.ron` without
-/// locking it (ADR 0039 step E2c, ADR 0072): what to load before the world is opened. `Ok(None)` when there is no
+/// locking it (ADR 0039, ADR 0072): what to load before the world is opened. `Ok(None)` when there
+/// is no
 /// `world.ron` (a world not created yet); a `world.ron` this build cannot read is the reason,
 /// so a world made before the split says so before any content is chosen.
 pub fn packs_of_world(dir: &Path) -> Result<Option<PackChoice>, String> {

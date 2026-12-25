@@ -1,4 +1,4 @@
-//! Running fluids drawn for real (ADR 0047, step W8), into an image, without a window: whether a
+//! Running fluids drawn for real (ADR 0047), into an image, without a window: whether a
 //! shader compiles, and which way a texture turns, show only on a GPU. Ignored by default;
 //! after touching a terrain shader or the packed vertex:
 //!

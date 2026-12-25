@@ -36,7 +36,7 @@ fn told(net: &Net) -> Option<RefusalReason> {
     })
 }
 
-/// Step S4c-5b: a join waits for its player's load while the ticks go on, then spawns the
+/// A join waits for its player's load while the ticks go on, then spawns the
 /// saved player where it was, in its next session; the load asked for the link's identity.
 #[test]
 fn a_join_waits_for_its_load_then_spawns_the_saved_player_where_it_was() {
@@ -69,7 +69,7 @@ fn a_join_waits_for_its_load_then_spawns_the_saved_player_where_it_was() {
     net.own_player();
 }
 
-/// Step S4c-5b: a first login (`Absent`) gets a new id and spawns at the spawn point in its
+/// A first login (`Absent`) gets a new id and spawns at the spawn point in its
 /// first session; a transient error is retried with a new load first.
 #[test]
 fn a_first_login_gets_a_new_player_and_a_transient_error_is_retried() {
@@ -100,7 +100,7 @@ fn a_first_login_gets_a_new_player_and_a_transient_error_is_retried() {
     );
 }
 
-/// Step S4c-5b: a player whose rows cannot be read is refused, never replaced by a new
+/// A player whose rows cannot be read is refused, never replaced by a new
 /// player at the spawn point (its next save would overwrite the real row), and its client is told
 /// (it waited for ever).
 #[test]
@@ -128,7 +128,7 @@ fn a_corrupt_player_is_refused_never_created_afresh() {
     assert_eq!(sessions(&net).player_of(&IdentityKey::dev_client(1)), None);
 }
 
-/// Step S4c-5b: past `player_load_timeout_ms` the login is refused and its client told; an
+/// Past `player_load_timeout_ms` the login is refused and its client told; an
 /// answer coming later spawns nothing.
 #[test]
 fn a_join_past_its_timeout_is_refused_and_a_late_answer_spawns_nothing() {
@@ -157,7 +157,7 @@ fn a_join_past_its_timeout_is_refused_and_a_late_answer_spawns_nothing() {
     assert!(session_player(&mut net).is_none());
 }
 
-/// Step S4c-5b: a link that leaves during its join gives its load up (a reader would skip
+/// A link that leaves during its join gives its load up (a reader would skip
 /// it) and frees its identity; nothing is spawned.
 #[test]
 fn a_link_that_leaves_during_its_join_gives_its_load_up() {
@@ -178,7 +178,7 @@ fn a_link_that_leaves_during_its_join_gives_its_load_up() {
     assert_eq!(sessions(&net).online(), 0);
 }
 
-/// Step S4c-5b, end to end on a real world database: a player saved before (here written by
+/// End to end on a real world database: a player saved before (here written by
 /// hand at session 1) rejoins in session 2 with the same id where it was, and once the
 /// writer confirms the join, a load reads session 2.
 #[test]
@@ -275,7 +275,7 @@ fn placing(net: &mut Net) -> bool {
         .is_some()
 }
 
-/// Step S4c-6: a player saved where blocks stand now (here three blocks under the spawn
+/// A player saved where blocks stand now (here three blocks under the spawn
 /// point's surface, in the loaded spawn area) is lifted out, onto the surface, before any
 /// simulation step: never stuck inside the ground.
 #[test]
@@ -322,7 +322,7 @@ fn a_new_player_stands_on_what_was_built_over_the_spawn_point() {
     assert!(!placing(&mut net));
 }
 
-/// Step S4c-6: a position saved outside the world (the bounds changed, or a bad row) goes
+/// A position saved outside the world (the bounds changed, or a bad row) goes
 /// to the spawn point, never placed.
 #[test]
 fn a_returning_player_saved_outside_the_world_goes_to_the_spawn_point() {
@@ -335,7 +335,7 @@ fn a_returning_player_saved_outside_the_world_goes_to_the_spawn_point() {
     assert!(!placing(&mut net));
 }
 
-/// Step S4c-6: a player saved far from anything loaded stays exactly where it was saved
+/// A player saved far from anything loaded stays exactly where it was saved
 /// (the simulation freezes it next to unloaded chunks) until its chunks arrive and it is
 /// placed: it never falls through terrain that is not there yet.
 #[test]
@@ -356,7 +356,7 @@ fn a_returning_player_waits_unmoved_until_its_chunks_are_loaded() {
     });
 }
 
-/// Step S4c-6, review: a player buried deeper than it may be lifted (here `player_max_rise_
+/// A player buried deeper than it may be lifted (here `player_max_rise_
 /// blocks` 0) goes to the spawn point, unmoving there: never left inside blocks.
 #[test]
 fn a_returning_player_stuck_in_blocks_goes_to_the_spawn_point() {
@@ -375,7 +375,7 @@ fn a_returning_player_stuck_in_blocks_goes_to_the_spawn_point() {
     assert_eq!(feet.0, spawn);
 }
 
-/// Step S4c-7, end to end on a real world database: a player that moved and left is saved
+/// End to end on a real world database: a player that moved and left is saved
 /// where it left, and once the writer confirms the leave save, a load reads that position
 /// (the `Remove` observer reads the player's components during lightyear's despawn).
 #[test]
@@ -417,7 +417,7 @@ fn a_player_that_left_is_saved_where_it_left() {
     writer.shutdown().unwrap();
 }
 
-/// Step S4c-8, review: a player saved flying keeps flying on the server at every tick from its
+/// A player saved flying keeps flying on the server at every tick from its
 /// spawn, through its client's first input message (which reset the input to the default
 /// before `game_net::held_input` prefilled lightyear's buffer: the player fell for the ticks
 /// the client runs ahead), its client holding the fly bit as its seeded toggle does.
@@ -477,7 +477,7 @@ fn move_and_settle(net: &mut Net, blocks: i32) -> SubBlockPos {
     rest
 }
 
-/// Step S4c-9: three runs of the server on one world database. The first identity moves and
+/// Three runs of the server on one world database. The first identity moves and
 /// leaves; a second identity gets a player of its own (a second row); the first comes back,
 /// after a restart, exactly where it left, in its next session.
 #[test]

@@ -187,3 +187,21 @@ fn a_repair_token_is_bound_to_its_chunks_world_and_count() {
         MissingContent::default().token("alpha", 0)
     );
 }
+
+/// The token of a new version of the generator names the world and both versions, and is never
+/// another consent's.
+#[test]
+fn a_new_land_token_is_bound_to_its_world_and_versions() {
+    let token = ConsentToken::for_new_land("alpha", 3, 4);
+    assert_eq!(ConsentToken::parse(token.as_str()), Ok(token.clone()));
+    for other in [
+        ConsentToken::for_new_land("beta", 3, 4),
+        ConsentToken::for_new_land("alpha", 2, 4),
+        ConsentToken::for_new_land("alpha", 3, 5),
+        ConsentToken::for_new_land("alpha", 4, 3),
+        ConsentToken::for_chunks("alpha", 0, &BTreeSet::new()),
+        MissingContent::default().token("alpha", 0),
+    ] {
+        assert_ne!(token, other);
+    }
+}

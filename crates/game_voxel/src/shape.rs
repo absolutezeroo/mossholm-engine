@@ -1,4 +1,4 @@
-//! Block shapes (ADR 0034, step B3-1a): boxes on a 1/16 grid of a cell, and the four shapes a
+//! Block shapes (ADR 0034): boxes on a 1/16 grid of a cell, and the four shapes a
 //! state has, one per consumer: what stops a body (**collision**), what the aiming ray hits
 //! (**selection**), what each face offers a neighbour to stand on (**support**), and which
 //! faces fully hide a neighbour's face (**occlusion**).
@@ -32,7 +32,7 @@ pub struct Box16 {
 }
 
 impl Box16 {
-    /// The common part of two boxes, if they overlap with some volume (step B3-6a).
+    /// The common part of two boxes, if they overlap with some volume.
     #[must_use]
     pub fn intersection(self, other: Self) -> Option<Self> {
         let min = [0, 1, 2].map(|axis| self.min[axis].max(other.min[axis]));
@@ -44,7 +44,7 @@ impl Box16 {
     }
 
     /// The parts of this box outside `other`: itself when they do not overlap, else at most
-    /// six disjoint boxes (step B3-6a: a union drawn without overlapping faces).
+    /// six disjoint boxes (a union drawn without overlapping faces).
     #[must_use]
     pub fn minus(self, other: Self) -> Vec<Self> {
         if self.intersection(other).is_none() {
@@ -70,8 +70,8 @@ impl Box16 {
     }
 
     /// The box placed in `block`'s cell, in simulation units (1/4096 of a block; a sixteenth is
-    /// 256 of them, so the conversion is exact): what a player's box is tested against (step
-    /// B3-2b). `block` is inside the world (`is_in_world`): no overflow.
+    /// 256 of them, so the conversion is exact): what a player's box is tested against. `block` is
+    /// inside the world (`is_in_world`): no overflow.
     #[must_use]
     pub fn aabb_in(self, block: BlockPos) -> Aabb {
         const SIXTEENTH: i32 = 1 << (SUB_BLOCK_SHIFT - 4);
@@ -204,7 +204,7 @@ impl Shape {
     /// together (a block's two halves make one cube, with its fast path); `TooManyBoxes` past
     /// [`MAX_BOXES_PER_SHAPE`].
     pub fn union(&self, other: &Self) -> Result<Self, ShapeError> {
-        // Each of `other`'s boxes without what the union already covers (step B3-6a: no two
+        // Each of `other`'s boxes without what the union already covers (no two
         // boxes of it overlap when `self`'s do not, so no face is drawn twice; two halves
         // never overlapped). A box rising past the cell (collision only, never drawn) is kept
         // whole: a part cut from it could lie wholly above the cell, which no collision box
@@ -240,7 +240,7 @@ impl Shape {
 }
 
 impl Shape {
-    /// The common part of two shapes of one role (step B3-6a: an outer corner is the
+    /// The common part of two shapes of one role (an outer corner is the
     /// straight shape and the same turned a quarter); `TooManyBoxes` past
     /// [`MAX_BOXES_PER_SHAPE`].
     pub fn intersection(&self, other: &Self) -> Result<Self, ShapeError> {
@@ -263,7 +263,7 @@ impl Shape {
     }
 }
 
-/// A corner a block forms with its neighbours (step B3-6a, ADR 0034's connections, derived
+/// A corner a block forms with its neighbours (ADR 0034's connections, derived
 /// when read, never stored): seen from its front, the side (`Left` −X, `Right` +X of the local
 /// frame) where its back meets a perpendicular one. An outer corner keeps its high part only
 /// in the back quarter of that side; an inner corner adds that side's half to its back.
@@ -286,7 +286,7 @@ impl Corner {
 }
 
 /// The variant of a state's shape its neighbours choose when it is read, never stored (ADR
-/// 0033 decision 4): the corner of a block forming corners (step B3-6a), or a connected
+/// 0033 decision 4): the corner of a block forming corners, or a connected
 /// block's mask (ADR 0034 amendment of 2026-12-19: bit `i` set when the side
 /// [`CONNECTION_FACES`]`[i]` connects).
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -309,7 +309,7 @@ pub const MAX_BRANCH_RADIUS: u8 = 8;
 /// half-width `radius`, and toward each face whose arm is non-zero a box of half-width
 /// `arms[face]` from the core's face to the cell's face. When both arms along the core's axis
 /// ([`branch_core_axis`]) are as wide as the core, the core runs through the cell along it in
-/// place of those two arms (forests stage B3: a straight stem or limb is one box, four faces
+/// place of those two arms (a straight stem or limb is one box, four faces
 /// drawn instead of twelve). A part narrower than `min_radius` is left out (thin branches
 /// without collision: the collision shape passes the type's `solid_from`, the selection 1).
 /// At most seven boxes, each inside the cell; an arm whose half-width exceeds the core's is
@@ -351,7 +351,7 @@ pub fn branch_boxes(radius: u8, arms: [u8; 6], min_radius: u8) -> Vec<Box16> {
     boxes
 }
 
-/// Which part of a branching block of `radius` the box `one` is (forests stage B3): `None`
+/// Which part of a branching block of `radius` the box `one` is: `None`
 /// for its core, else the face of the cell its arm reaches (an arm lies wholly beyond the
 /// core along one axis). Read from the geometry, since a [`Shape`] keeps its boxes sorted.
 #[must_use]
@@ -368,8 +368,8 @@ pub fn branch_arm_face(radius: u8, one: &Box16) -> Option<crate::Face> {
     })
 }
 
-/// The axis (0 x, 1 y, 2 z) a branching block's core lies along, for its look (forests stage
-/// B3, ADR 0022 amendment of 2026-12-21): the axis of its thickest arm, so a horizontal limb's
+/// The axis (0 x, 1 y, 2 z) a branching block's core lies along, for its look (ADR 0022 amendment
+/// of 2026-12-21): the axis of its thickest arm, so a horizontal limb's
 /// cells lie along it; upright (y) on a tie or without arms, then x before z.
 #[must_use]
 pub fn branch_core_axis(arms: [u8; 6]) -> usize {
@@ -396,7 +396,7 @@ pub const CONNECTION_FACES: [crate::Face; 4] = [
 /// The number of a connected block's variants: one per mask of [`CONNECTION_FACES`].
 pub const CONNECTION_VARIANTS: usize = 16;
 
-/// The shapes a corner changes (step B3-6a): what collides and what is aimed at and drawn.
+/// The shapes a corner changes: what collides and what is aimed at and drawn.
 /// Occlusion and offered support stay the state's, shared by its corners (they never read a
 /// neighbour's neighbours).
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]
@@ -406,8 +406,8 @@ pub struct CornerShapes {
 }
 
 /// The area of a face a support covers or needs: 16 rows of 16 sixteenths, bit `u` of row
-/// `v` set for the square `(u, v)` of the face, in **world axes** of the face's plane (step
-/// B3-1b): ±X faces `u` = z, `v` = y; ±Y faces `u` = x, `v` = z; ±Z faces `u` = x, `v` = y,
+/// `v` set for the square `(u, v)` of the face, in **world axes** of the face's plane: ±X faces `u`
+/// = z, `v` = y; ±Y faces `u` = x, `v` = z; ±Z faces `u` = x, `v` = y,
 /// each from the cell's low corner. Two faces that touch (a block's top, the block above's
 /// bottom) share one frame, so they compare without any mirroring.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
@@ -477,12 +477,12 @@ pub struct StateShapes {
     pub support: [FaceSupport; 6],
     /// Bit `f` set: face `f` fully hides the neighbour's face it touches.
     pub occludes: u8,
-    /// What the state needs to stand, if anything (step B3-5a): the `requires_support`
+    /// What the state needs to stand, if anything: the `requires_support`
     /// component, turned with the state.
     pub needs: Option<Need>,
 }
 
-/// What a state needs to stand (step B3-5a, ADR 0034 decision 2): the neighbour across its
+/// What a state needs to stand (ADR 0034 decision 2): the neighbour across its
 /// `face` (world axes, after the state's turn) must offer, on the face touching it, a support
 /// covering `area` (a footprint in the face plane's world axes, which touching faces share).
 /// Checked when the block is placed (shared, predicted) and when that neighbour changes (the

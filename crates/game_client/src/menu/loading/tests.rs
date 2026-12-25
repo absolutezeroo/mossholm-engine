@@ -86,7 +86,7 @@ fn draw(app: &mut App, pos: ChunkPos) {
         .set(pos, Some(FaceConnectivity::ALL));
 }
 
-/// Audit CLIENT-06. Failed before: the screen went with the player's arrival, on an empty sky.
+/// Failed before: the screen went with the player's arrival, on an empty sky.
 #[test]
 fn the_screen_waits_for_the_land_around_the_player() {
     let mut app = entered_app();

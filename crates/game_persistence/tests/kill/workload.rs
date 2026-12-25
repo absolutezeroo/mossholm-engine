@@ -49,9 +49,9 @@ impl Rng {
 #[derive(Clone)]
 pub(super) struct ModelChunk {
     pub(super) storage: ChunkStorage,
-    /// Its second layer (step M5): the second part of each cell, air for a single block.
+    /// Its second layer: the second part of each cell, air for a single block.
     pub(super) parts: ChunkStorage,
-    /// Its fluid layer (step W5), air for none.
+    /// Its fluid layer, air for none.
     pub(super) fluids: ChunkStorage,
     pub(super) revision: ChunkRevision,
     /// A checkpoint of it is in the database.
@@ -65,7 +65,7 @@ pub(super) struct ModelChunk {
 pub(super) struct ModelPlayer {
     pub(super) identity: IdentityKey,
     pub(super) stored: StoredPlayer,
-    /// Its stored role and grants (step D5-5b), as the permission tables hold them.
+    /// Its stored role and grants, as the permission tables hold them.
     pub(super) role: Option<String>,
     pub(super) grants: BTreeMap<String, Option<i64>>,
 }
@@ -124,20 +124,20 @@ pub(super) struct Workload {
     planned_players: usize,
     /// The next id to give (`OpenInfo::next_player` of a new world).
     next_player: PlayerId,
-    /// The permission changes' own sequence (step D5-5b): the chunk and player parts draw
+    /// The permission changes' own sequence: the chunk and player parts draw
     /// the same numbers as before they were added.
     permission_rng: Rng,
     /// Rows of `permission_audit`: one per change.
     pub(super) audit_rows: i64,
-    /// The second parts' own sequence (step M5): the other parts draw the same numbers as
+    /// The second parts' own sequence: the other parts draw the same numbers as
     /// before it was added.
     parts_rng: Rng,
-    /// The fluids' own sequence (step W5), for the same reason.
+    /// The fluids' own sequence, for the same reason.
     fluids_rng: Rng,
-    /// The stored sky rows' own sequence (ADR 0042 step L5), and each chunk's row.
+    /// The stored sky rows' own sequence (ADR 0042), and each chunk's row.
     sky_rng: Rng,
     pub(super) sky: Vec<Option<SkyRow>>,
-    /// The stored surfaces' own sequence (ADR 0046 step L3), and each chunk column's row (the
+    /// The stored surfaces' own sequence (ADR 0046), and each chunk column's row (the
     /// workload's chunks are one a column).
     surface_rng: Rng,
     pub(super) surface: Vec<Option<Vec<SurfaceEntry>>>,
@@ -147,7 +147,7 @@ pub(super) struct Workload {
     /// The world's clock (ADR 0052), and its own sequence.
     clock_rng: Rng,
     pub(super) clock: u64,
-    /// The item operations' own sequence (step I2), the stacks, and the next id of the block
+    /// The item operations' own sequence, the stacks, and the next id of the block
     /// the child reserved (a new world's first is 1).
     item_rng: Rng,
     items: BTreeMap<ItemId, ModelStack>,
@@ -410,7 +410,7 @@ impl Workload {
         }
     }
 
-    /// The tick's stored surface (ADR 0046 step L3, on its own sequence): in a tick with
+    /// The tick's stored surface (ADR 0046, on its own sequence): in a tick with
     /// edits, the column of the first chunk it edited gets its row set (1 to 8 random block
     /// columns, sorted, any height of the world, any block) or, when it has one, now and then
     /// deleted; as the server, at most one write per column.
@@ -446,7 +446,7 @@ impl Workload {
             .push(SurfaceWrite::new(ColumnKey::of_chunk(first.chunk), entries).unwrap());
     }
 
-    /// The tick's sky rows (ADR 0042 step L5, on their own sequence): in a tick with edits,
+    /// The tick's sky rows (ADR 0042, on their own sequence): in a tick with edits,
     /// the first chunk it edited gets its row set (random masks) or, when it has one, now and
     /// then deleted; as the server, at most one write per chunk.
     fn next_sky(&mut self, batch: &mut TickBatch) {
@@ -579,7 +579,7 @@ impl Workload {
                 }
             }
         };
-        // What a load answers: the role, the grants by name (step D5-5b2).
+        // What a load answers: the role, the grants by name.
         model.stored.grants = StoredGrants {
             role: model.role.clone(),
             capabilities: model

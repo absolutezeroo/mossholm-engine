@@ -1,4 +1,4 @@
-//! The camera's far plane follows the far view (ADR 0046, stage L7). Bevy 0.20.1's
+//! The camera's far plane follows the far view (ADR 0046). Bevy 0.20.1's
 //! `PerspectiveProjection` stops at 1,000 blocks by default and its far plane bounds the
 //! culling frustum (the clip matrix itself is infinite reverse-Z), so the far view's tiles past
 //! it would never be drawn. With a far view granted, the plane goes past the farthest tile the

@@ -1,5 +1,5 @@
-//! A look declared elsewhere made valid on this content (ADR 0043 amendment of 2026-12-21, step
-//! CH4a): a player's look travels by names from its client (later its account) to servers whose
+//! A look declared elsewhere made valid on this content (ADR 0043 amendment of 2026-12-21): a
+//! player's look travels by names from its client (later its account) to servers whose
 //! packs differ, so the server, and each client again, turns it into the nearest look its own
 //! character file can draw, never refusing it.
 
@@ -10,7 +10,7 @@ use super::{Look, MAX_SKIN_LAYERS, SkinsDef};
 /// - an unknown shape becomes the default shape;
 /// - the shape's body comes first, whatever was declared in its categories: no look changes or
 ///   removes it (the owner, 2026-12-21: the base is the player's body), and the cap below never
-///   drops it, so a character is always drawn (audit V5 §2);
+///   drops it, so a character is always drawn;
 /// - per other category, in draw order: a layer of that category and shape is kept; a category left
 ///   out stays bare (the player's choice); a layer unknown, of another category or of another
 ///   shape takes the default's layer of that category, if it fits the shape, else none;

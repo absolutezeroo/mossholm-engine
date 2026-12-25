@@ -250,7 +250,7 @@ fn layers_past_the_cap_are_dropped_in_draw_order() {
 
 /// The owner, 2026-12-21: the base is the player's body, as a Minecraft skin's model. Whatever
 /// is declared (nothing, another base, a layer of another category, eight foreign categories),
-/// the shape's body is worn (audit V5 §2: a look of no layer was drawn as nothing, and a
+/// the shape's body is worn (a look of no layer was drawn as nothing, and a
 /// hostile client could make itself invisible).
 #[test]
 fn the_body_is_worn_whatever_is_declared() {

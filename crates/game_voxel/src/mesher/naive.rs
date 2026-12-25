@@ -13,7 +13,7 @@ use crate::registry::BlockRegistry;
 use crate::spatial::coords::LocalPos;
 
 /// Meshes every non-air block of `padded`: as a cube, or as its selection boxes when it is not
-/// a whole cell ([`push_boxes`], step B3-4). A face is hidden only by a neighbour that occludes
+/// a whole cell ([`push_boxes`]). A face is hidden only by a neighbour that occludes
 /// the face it touches (an opaque cube hides every face against it, a bottom half only the face
 /// under its bottom), and only blocks occluding all their faces darken the AO, so a non-opaque
 /// block shows the faces behind it. Ids missing from `registry` are opaque cubes. Each face
@@ -43,7 +43,7 @@ pub fn mesh_naive(
         if block == BlockId::AIR {
             continue;
         }
-        // A mixed cell: each part drawn as its own boxes, with its own look (step M6b).
+        // A mixed cell: each part drawn as its own boxes, with its own look.
         if cell.is_mixed() {
             for part in cell.parts() {
                 let partner = if part == cell.first {

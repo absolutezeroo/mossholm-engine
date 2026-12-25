@@ -123,7 +123,7 @@ pub struct FluidContact {
     pub resets_fall: bool,
 }
 
-/// What a fluid makes where it touches another fluid or a block (ADR 0047, steps W7 and W11):
+/// What a fluid makes where it touches another fluid or a block (ADR 0047):
 /// server data. The first of a fluid's reactions that applies acts.
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]

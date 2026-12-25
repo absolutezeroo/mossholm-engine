@@ -1,4 +1,4 @@
-//! The answers of a frame (step K21): the events due are judged after the frame's edits and the
+//! The answers of a frame: the events due are judged after the frame's edits and the
 //! changes owed, before its flow ([`FrameEdits::respond`]), each on the world as it then is, and
 //! what the whole frame changed is told to the blocks that answer it once the frame is over
 //! ([`FrameEdits::notice`]), for the next tick. So nothing answers in the tick of what it answers,

@@ -1,4 +1,4 @@
-//! Blocks that answer what happens to them (step K21, ADR 0058): the content's `responds` rules on
+//! Blocks that answer what happens to them (ADR 0058): the content's `responds` rules on
 //! the world's ids ([`ResponseRules`]), and the pure [`ResponseRules::judge`] of one event: which
 //! rule answers it, what its block becomes and who is told what. The frame makes it
 //! ([`frame`]), from a queue of events ([`updates`]), the players' steps among them ([`bodies`]).

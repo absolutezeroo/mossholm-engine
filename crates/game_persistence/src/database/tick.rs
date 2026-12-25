@@ -1,4 +1,4 @@
-//! The tick commit (steps S4b-2, S4c-2 and D5-5b): one [`TickBatch`] in one `BEGIN IMMEDIATE`
+//! The tick commit: one [`TickBatch`] in one `BEGIN IMMEDIATE`
 //! transaction, in the order new players, joins, journal rows, checkpoints, stored sky
 //! columns, stored surfaces, records of the cells time changes, item operations, player saves,
 //! permission changes, the world's clock; the commit tried again while its failure may pass (a lock, a full disk), the journal halted by any

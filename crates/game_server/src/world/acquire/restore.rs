@@ -19,7 +19,7 @@ pub enum RestoreError {
     /// It holds a block id the world's registry does not have.
     #[error("block id {0} is not one of the world's")]
     UnknownBlock(u16),
-    /// A cell and its second part make no cell (`BlockRegistry::is_normal_cell`, step M5).
+    /// A cell and its second part make no cell (`BlockRegistry::is_normal_cell`).
     #[error("a cell holds two parts that make no cell")]
     InvalidCell,
     /// Its layers break the fluid rules (`game_voxel::check_fluid_layers`, ADR 0047).
@@ -55,7 +55,7 @@ impl UnreadableChunk {
 }
 
 /// The saved chunk: its checkpoint decoded (bounded, like a network chunk) with its second
-/// layer (step M5) and its fluid layer (ADR 0047), its journal rows replayed in order (both parts
+/// layer and its fluid layer (ADR 0047), its journal rows replayed in order (both parts
 /// and the fluid of each), compacted (a layer of air only is no layer), and its `ChunkData` at the revision of the last row (or of
 /// the checkpoint). Every block id must be one of the world's and every mixed cell one its
 /// registry allows (`saved`; the file is untrusted): checked here, off the tick (a direct

@@ -70,15 +70,15 @@ pub struct CaveBiome {
     /// Blocks scattered over the floor or the ceiling, replacing the cover there.
     #[serde(default)]
     pub scatter: Vec<CaveScatter>,
-    /// Tapered stacks hanging from the ceiling or rising from the floor (step C7).
+    /// Tapered stacks hanging from the ceiling or rising from the floor.
     #[serde(default)]
     pub columns: Vec<CaveColumn>,
-    /// Large formations: stepped cones of a block, such as clusters (step C8).
+    /// Large formations: stepped cones of a block, such as clusters.
     #[serde(default)]
     pub formations: Vec<CaveFormation>,
 }
 
-/// A large formation (step C8): from a floor (rising) or a ceiling (hanging), a stepped cone of
+/// A large formation: from a floor (rising) or a ceiling (hanging), a stepped cone of
 /// `block` into the cave air: as wide as its `tiers` say, then one column to its height, its
 /// foundation sunk into the surface's dips; cut to its gap, written only into cave air, inside one chunk column (anchored at least its radius from
 /// the column's sides). Where two meet, a fixed priority of their hashes decides each cell.
@@ -350,8 +350,8 @@ pub(super) fn validate(
         }
         for (j, column) in biome.columns.iter().enumerate() {
             let at = |what: &str| at(&format!("columns[{j}].{what}"));
-            // Both states, each a `tapered` one (its part read from its stack, ADR 0034
-            // amendment of step C7); whether either glows (review of C6 to C8).
+            // Both states, each a `tapered` one (its part read from its stack, ADR 0034 amendment);
+            // whether either glows.
             let (mut glows, mut found, mut tapered) = (false, true, true);
             for half in ["bottom", "top"] {
                 let state = format!("{}[half={half}]", column.block);

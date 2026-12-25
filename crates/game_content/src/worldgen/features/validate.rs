@@ -17,7 +17,7 @@ use crate::worldgen::BiomeSettings;
 use crate::worldgen::programs::decode_program;
 use crate::worldgen::validate::check_noise;
 
-/// A climate fit's rules (forests stage F6): at least one bump, each centred in -2 to 2 with a
+/// A climate fit's rules: at least one bump, each centred in -2 to 2 with a
 /// half width over 0 and at most 4, all finite.
 fn check_fit(errors: &mut Vec<ContentError>, at: impl Fn(&str) -> String, fit: &ClimateFit) {
     if fit.temperature.is_none() && fit.humidity.is_none() {

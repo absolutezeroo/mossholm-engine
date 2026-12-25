@@ -1,4 +1,4 @@
-//! Escape on each screen, headless. Failed before (audit A75): it did nothing on any of these.
+//! Escape on each screen, headless. Failed before: it did nothing on any of these.
 
 use super::super::MenuScreen;
 use super::super::pause::Pause;

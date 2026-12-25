@@ -140,7 +140,7 @@ pub(super) fn edit_from_mouse(
     if actions.just_pressed(action::USE) && !actions.just_pressed(action::BREAK) {
         // Sneaking (the movement's key): placing against an interactive block (unless its
         // `interact` answers a sneaking player), and a
-        // `half_cell` block clicked on a side goes vertical (step M1).
+        // `half_cell` block clicked on a side goes vertical.
         let sneak = actions.pressed(action::SNEAK);
         if let Some(interact) = crate::player::aim::interact_edit(&world, &blocks, &hit, sneak) {
             return Some(interact);
@@ -211,7 +211,7 @@ fn broken(
 /// Predicts `edit`: applies it now if the shared rules (`game_sim::try_edit`, the function
 /// the server runs) accept it, remeshes, sends it as an `EditRequest`, and lets the server's
 /// ack settle it (`net::edits`). Without a connection, or with too many unanswered edits,
-/// nothing is edited. The block inspector's [`EditTrace`] keeps each click (audit D12 O02-b):
+/// nothing is edited. The block inspector's [`EditTrace`] keeps each click:
 /// the prediction with a placement's resolver steps (`game_sim::try_edit_traced`, the same
 /// rules), or the client's own refusal, which is never sent.
 #[expect(

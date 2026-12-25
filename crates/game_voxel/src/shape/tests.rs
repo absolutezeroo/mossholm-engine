@@ -1,4 +1,4 @@
-//! Shapes (step B3-1a): boxes on the grid, shapes canonical, footprints, the flags' default.
+//! Shapes: boxes on the grid, shapes canonical, footprints, the flags' default.
 
 use proptest::prelude::*;
 
@@ -255,7 +255,7 @@ proptest! {
     }
 }
 
-/// Step B3-2b: two halves make the full cube (its fast path); a gap or a box rising past the
+/// Two halves make the full cube (its fast path); a gap or a box rising past the
 /// cell does not.
 #[test]
 fn a_union_filling_the_cell_is_the_full_cube() {
@@ -299,7 +299,7 @@ fn a_box_is_placed_in_its_cell_exactly() {
     );
 }
 
-/// Step B3-5a: an offered support covers a need when it holds every square of it.
+/// An offered support covers a need when it holds every square of it.
 #[test]
 fn a_support_covers_the_needs_inside_it() {
     let rows = |pattern: u16, from: usize, to: usize| {
@@ -333,7 +333,7 @@ fn volume(one: Box16) -> u32 {
 }
 
 proptest! {
-    /// Step B3-6a: a box minus another is the parts of it outside the other, disjoint, and
+    /// A box minus another is the parts of it outside the other, disjoint, and
     /// together with the common part they make the whole box.
     #[test]
     fn a_box_minus_another_keeps_exactly_what_lies_outside(one in any_box(), other in any_box()) {
@@ -350,7 +350,7 @@ proptest! {
         }
     }
 
-    /// Step B3-6a: a union's boxes never overlap, and it covers both shapes exactly.
+    /// A union's boxes never overlap, and it covers both shapes exactly.
     #[test]
     fn a_union_is_drawn_from_disjoint_boxes(a in any_box(), b in any_box()) {
         let (one, two) = (

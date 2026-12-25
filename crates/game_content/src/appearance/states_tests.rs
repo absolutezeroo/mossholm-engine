@@ -1,4 +1,4 @@
-//! `states` in the appearance files (step K20, ADR 0022 amendment of 2026-12-23): each state drawn
+//! `states` in the appearance files (ADR 0022 amendment of 2026-12-23): each state drawn
 //! with the look of its entry, completed by the block's; the shipped pistons' looks.
 
 use game_voxel::ShapeVariant;

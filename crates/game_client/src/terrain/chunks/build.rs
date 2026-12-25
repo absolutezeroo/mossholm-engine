@@ -17,8 +17,8 @@ use crate::terrain::moving::quads::{CORNER_ORDER, PartQuads};
 use crate::terrain::vertex::{TERRAIN_VERTEX, TerrainVertex, face_of, moved, sixteenths};
 
 /// The whole job of meshing the centre chunk of `hood`: sampling (34³ reads, and as many of
-/// `layers`, the second layers, and of `fluids`, the fluid layers, when one of the 27 chunks
-/// has one: step M6b, ADR 0047), what `picture` shows in place of what they hold, greedy meshing
+/// `layers`, the second layers, and of `fluids`, the fluid layers, when one of the 27 chunks has
+/// one: ADR 0047), what `picture` shows in place of what they hold, greedy meshing
 /// and the Bevy mesh, off the main thread (an async task, or a scoped task for an edit).
 pub fn build_mesh(
     hood: &Neighbourhood<&ChunkStorage>,

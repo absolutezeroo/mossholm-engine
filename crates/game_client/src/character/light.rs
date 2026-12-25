@@ -1,6 +1,6 @@
 //! Characters lit by the terrain (ADR 0042): each [`Character`]'s meshes carry, in their
 //! `MeshTag`, the light of the cell at the character's eyes (`TerrainLight`), which
-//! `character.wesl` reads; with the local held light (step L6) they light as the terrain
+//! `character.wesl` reads; with the local held light they light as the terrain
 //! does, dark in a cave, lit by a light-emitting block. One material per source material stays (never per
 //! player): the tag is per mesh entity. Written only when a character's light or look changes,
 //! or when its model is assembled (its meshes come with its glb, after the character).
@@ -143,7 +143,7 @@ mod tests {
 
     /// A character's meshes are tagged with the light at its eyes (the open sky where none is
     /// held), and those of its model once it is assembled. A mesh of anything else tags nothing
-    /// again: failed before (audit A67), every chunk mesh tagged every character.
+    /// again: failed before, every chunk mesh tagged every character.
     #[test]
     fn a_characters_meshes_carry_the_light_at_its_eyes() {
         let mut app = App::new();

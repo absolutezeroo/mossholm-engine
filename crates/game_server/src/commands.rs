@@ -1,8 +1,8 @@
-//! Commands, the server's side (step D5-4, ADR 0031): who may run what, and running it.
+//! Commands, the server's side (ADR 0031): who may run what, and running it.
 //!
 //! - Each link gets a [`CommandLimiter`] (a token bucket in ticks) when its identity is
 //!   resolved (`LinkIdentity`), and its [`Rights`] when its player spawns
-//!   (`session::join`, step D5-5b2): the host is the owner (every capability), anyone else its
+//!   (`session::join`): the host is the owner (every capability), anyone else its
 //!   stored role and grants ([`ServerRights::rights_for`], with its number: a configured admin
 //!   of a dedicated server is at least admin; what the database holds is kept on the link as
 //!   [`StoredRights`]), else the default role (`player`).
@@ -17,7 +17,7 @@
 //!   player's number and the command's name, never the line; the rest at `debug`. A handler
 //!   that panics is answered as failed. Past `command_silence_after` refusals in a row, a
 //!   flooding link is no longer answered (one `warn`) until it takes a token again.
-//! - The dedicated server's operator console ([`OperatorConsole`], step D5-6): its stdin lines
+//! - The dedicated server's operator console ([`OperatorConsole`]): its stdin lines
 //!   run after the players', at most [`CONSOLE_LINES_PER_TICK`] per tick, through the same
 //!   parser, registry and handlers, as the owner, the issuer being [`Issuer::Console`].
 
@@ -75,7 +75,7 @@ pub struct ServerRights {
     /// The role of anyone without a stored one.
     pub default_role: String,
     /// Players who are at least `admin` on this server whatever their stored role
-    /// (`server.ron`'s `admins`, step D5-5c2): applied at run time, never stored; the owner
+    /// (`server.ron`'s `admins`): applied at run time, never stored; the owner
     /// changes them through the configuration.
     pub initial_admins: BTreeSet<PlayerId>,
     /// Whether the world allows cheats (ADR 0031): its `world.ron`, set by
@@ -237,7 +237,7 @@ impl ServerRights {
     }
 }
 
-/// `server.ron`'s `admins` (step D5-5c2): player numbers, each at least `admin` on this
+/// `server.ron`'s `admins`: player numbers, each at least `admin` on this
 /// server whatever its stored role. Checked at load (`ServerConfig::initial_admins`): at most
 /// [`MAX_INITIAL_ADMINS`], none 0, no duplicate.
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
@@ -254,14 +254,14 @@ impl std::fmt::Display for AdminList {
     }
 }
 
-/// What the world database holds of a link's player's role and grants (step D5-5b2), as
+/// What the world database holds of a link's player's role and grants, as
 /// loaded at its join and kept in step with the changes recorded since: whether a clear or a
 /// revoke has a row to remove is decided from it, never from a fresh read (a change in flight
 /// would not be seen; a clear without its row halts the saves).
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
 pub struct StoredRights(pub StoredGrants);
 
-/// Changes of a link's role and grants that last its session only (step D5-5c2b, ADR 0031):
+/// Changes of a link's role and grants that last its session only (ADR 0031):
 /// a LAN guest's, unless the host remembers it (`/remember`). Never stored; they count on top
 /// of [`StoredRights`] ([`merged_grants`]) and go with the link.
 #[derive(Component, Clone, Debug, Default, PartialEq, Eq)]
@@ -306,7 +306,7 @@ pub fn now_ms() -> i64 {
 }
 
 /// A link's rights: its role, rank, effective capabilities and quotas. Its player's movement
-/// abilities follow them whenever they change (`session::follow_rights`, step D5-5d).
+/// abilities follow them whenever they change (`session::follow_rights`).
 #[derive(Component, Clone, Debug, PartialEq, Eq)]
 pub struct Rights {
     pub role: String,
@@ -316,7 +316,7 @@ pub struct Rights {
     /// computed again from [`StoredRights`] before the link's next command (review of
     /// D5-5b2: a grant must stop counting at its end, not at the next login).
     pub until_ms: Option<i64>,
-    /// The fastest fly speed level it allows (step D5-5d): its role's quota, every level for
+    /// The fastest fly speed level it allows: its role's quota, every level for
     /// the owner. Counts only while `mossholm.fly` is held (`session::move_abilities`).
     pub max_fly_speed: i8,
 }
@@ -326,7 +326,7 @@ pub struct Rights {
 pub enum Issuer {
     /// A player's link (its player is the one it controls).
     Link(Entity),
-    /// The dedicated server's operator console (step D5-6): the owner, without a player, so
+    /// The dedicated server's operator console: the owner, without a player, so
     /// never the target of a command.
     Console,
 }
@@ -552,7 +552,7 @@ pub(crate) fn dispatch_commands(world: &mut World) {
             });
         }
     }
-    // The operator console's lines after the players' (step D5-6).
+    // The operator console's lines after the players'.
     console::run_console_lines(world, max_bytes);
 }
 
@@ -709,7 +709,7 @@ fn run_as(
         world.run_system_with(handler, call)
     }));
     let ok = matches!(result, Ok(Ok(Ok(_))));
-    // A cheat command that did what it was asked marks the world (step D5-5a2).
+    // A cheat command that did what it was asked marks the world.
     if ok
         && cheat
         && let Some(mut mark) = world.get_resource_mut::<CheatMark>()

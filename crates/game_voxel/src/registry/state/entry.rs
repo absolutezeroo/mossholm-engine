@@ -183,7 +183,7 @@ impl TypeEntry {
             let mut values: Vec<&str> = property.values.iter().map(String::as_str).collect();
             values.sort_unstable();
             values.dedup();
-            // At least two values (step B1-5): a property of one value adds no state, and
+            // At least two values: a property of one value adds no state, and
             // with two or more the values of a type never outnumber its states, which bounds
             // what a snapshot decoder allocates (`game_content::snapshot`).
             let valid = property.values.len() >= 2

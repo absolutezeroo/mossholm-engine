@@ -1,4 +1,4 @@
-//! The grower (forests stage G1, ADR 0015 amendment of 2026-12-21): grows a structure of
+//! The grower (ADR 0015 amendment of 2026-12-21): grows a structure of
 //! branching cells by signals, as Dynamic Trees' growth does, seeded and in integers only, so
 //! one kit and one seed always give one program, byte for byte.
 //!
@@ -42,11 +42,11 @@ pub struct GrowthKit {
     pub reach: u8,
     /// The highest a cell may lie above the origin.
     pub height: u8,
-    /// A cone (forests stage F3): the reach allowed shrinks with height, from `reach` at
+    /// A cone: the reach allowed shrinks with height, from `reach` at
     /// `lowest_side` to 0 at `height` (integers, rounded down). Left out: a column of `reach`.
     #[serde(default)]
     pub narrow: bool,
-    /// Roots under the origin (ADR 0015, step W10d), for a kind with a `lift`. Left out: none.
+    /// Roots under the origin (ADR 0015), for a kind with a `lift`. Left out: none.
     #[serde(default)]
     pub roots: Option<RootKit>,
 }

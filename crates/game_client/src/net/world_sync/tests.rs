@@ -36,7 +36,7 @@ fn a_refusal_with_an_unknown_block_is_not_trusted() {
         actual_fluid: BlockId::AIR,
     };
     assert_eq!(trusted_ack(unknown, 5), Err(BlockId(5)));
-    // Step M4: the second part is checked too.
+    // The second part is checked too.
     let unknown_second = EditResult::Rejected {
         pos,
         actual: BlockId(4),
@@ -44,7 +44,7 @@ fn a_refusal_with_an_unknown_block_is_not_trusted() {
         actual_fluid: BlockId::AIR,
     };
     assert_eq!(trusted_ack(unknown_second, 5), Err(BlockId(9)));
-    // Step W5: and the fluid.
+    // And the fluid.
     let unknown_fluid = EditResult::Rejected {
         pos,
         actual: BlockId(4),
@@ -54,7 +54,7 @@ fn a_refusal_with_an_unknown_block_is_not_trusted() {
     assert_eq!(trusted_ack(unknown_fluid, 5), Err(BlockId(7)));
 }
 
-/// Step W5 (ADR 0047): a fluid layer is decoded and checked with the chunk: its ids known,
+/// ADR 0047: a fluid layer is decoded and checked with the chunk: its ids known,
 /// fluids only, each in a cell that holds one, and no fluid among the blocks.
 #[test]
 fn a_fluid_layer_is_checked_with_its_chunk() {
@@ -128,7 +128,7 @@ fn uniform_and_encoded_chunks_decode() {
     assert_eq!(decoded, Ok(chunk));
 }
 
-/// Step M4: a chunk with a second layer decodes when each of its pairs is a cell in its
+/// A chunk with a second layer decodes when each of its pairs is a cell in its
 /// one form; a layer of air only is no layer; a pair making no cell refuses the chunk,
 /// and an unknown id in the layer is an unknown block.
 #[test]

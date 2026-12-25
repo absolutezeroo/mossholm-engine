@@ -8,7 +8,7 @@ description: Use when writing or fixing a test, reproducing a bug before fixing 
 General rules:
 - **Bug**: first write a failing test and show the failure, then fix. Show the passing test afterwards.
 - **New logic**: it comes with its tests in the same change.
-- **Snapshots**: an agent may write the snapshot of a new test. A changed one is accepted by a human, never by an agent (INV-15; `cargo insta accept` and `review` require confirmation): the agent says which ones move and why.
+- **Snapshots**: an agent may write the snapshot of a new test. A changed one is accepted by a human, never by an agent (INV-15; `cargo insta accept` and `review` require confirmation): the agent says which ones move and why. The same holds for golden bytes, golden trajectories and pinned hashes: write the new value, list it under `References moved: <file>: <why>, awaiting the owner's review` in the commit message and the report; the acceptance is the owner's, in a commit of its own.
 - **Flaky test**: do not rerun it until it goes green and do not weaken it. Find the cause (almost always real time, randomness or an implicit order) and fix it (section 9 lists the only reasons an `#[ignore]` may give).
 
 ## 1. Which test for what?

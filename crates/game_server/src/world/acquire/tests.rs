@@ -34,7 +34,7 @@ fn stored(revision: u32, edits: Vec<JournalEdit>) -> StoredChunk {
     }
 }
 
-/// The shipped packs plus an oak slab: two slabs of different materials (step M5).
+/// The shipped packs plus an oak slab: two slabs of different materials.
 fn two_slabs() -> Arc<game_voxel::BlockRegistry> {
     let slab = "(color: (1, 1, 1), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, \
                 16)]))])";
@@ -143,7 +143,7 @@ fn a_saved_chunk_with_an_id_the_world_does_not_have_is_refused() {
     assert!(restore(pos, stored(1, vec![edit(pos, 2, 0, 2)]), &saved).is_ok());
 }
 
-/// Step M5: a saved chunk comes back with its second layer, from its checkpoint's layer and
+/// A saved chunk comes back with its second layer, from its checkpoint's layer and
 /// its journal's second parts (a part broken since: air again; a layer of air only is no
 /// layer), checked pair by pair against the world's registry; the `ChunkData` carries it.
 #[test]
@@ -228,7 +228,7 @@ fn a_saved_chunk_comes_back_with_its_mixed_cells() {
     }
 }
 
-/// The owner's audit V4-1, resolved by ADR 0037: a mixed cell whose material left the pack
+/// ADR 0037: a mixed cell whose material left the pack
 /// is still never restored as is (`InvalidCell`: an unresolved half is never discarded
 /// silently), and putting the pack back restores it whole; once the person accepts the
 /// removal, the missing half goes and the cell that remains is one the world's registry allows,
@@ -286,7 +286,7 @@ fn a_mixed_cell_whose_material_left_the_pack_is_refused_until_its_half_is_remove
     }
 }
 
-/// Step W5 (ADR 0047): a saved chunk comes back with its fluid layer, from its checkpoint and
+/// ADR 0047: a saved chunk comes back with its fluid layer, from its checkpoint and
 /// its journal, checked against the world's registry: a fluid whose cell no longer holds one is
 /// displaced (a pack may have changed the block's type), while a block in the fluid layer or a
 /// fluid among the blocks is corruption.
@@ -438,7 +438,7 @@ fn a_saved_chunk_is_loaded_an_unreadable_one_quarantined_and_neither_is_generate
     writer.shutdown().unwrap();
 }
 
-/// ADR 0042 step L5: a sky load that failed for a while is acquired again, never generated
+/// ADR 0042: a sky load that failed for a while is acquired again, never generated
 /// without its rows; an unreadable row is ignored (the chunk still loads); rows read come with
 /// the chunk.
 #[test]
@@ -551,7 +551,7 @@ fn a_chunk_tells_what_it_owes_a_change_back() {
     writer.shutdown().unwrap();
 }
 
-/// Step K16: a chunk that comes back is where the time it was away took it, in its cells, its message
+/// A chunk that comes back is where the time it was away took it, in its cells, its message
 /// and what it tells the sky, with what is to be saved of it; one just generated only begins.
 #[test]
 fn a_chunk_comes_where_time_took_it() {
@@ -691,7 +691,7 @@ fn a_chunk_comes_where_time_took_it() {
     );
 }
 
-/// Step K17: the cells that may wait to be taken are looked for in a saved chunk that was changed since
+/// The cells that may wait to be taken are looked for in a saved chunk that was changed since
 /// it was generated, and in no other.
 #[test]
 fn only_an_edited_chunk_is_searched_for_what_waits() {
@@ -743,4 +743,39 @@ fn only_an_edited_chunk_is_searched_for_what_waits() {
     };
     assert!(bare(whole(0)).is_empty(), "as it was generated");
     assert!(!bare(whole(1)).is_empty(), "its edges");
+}
+
+/// ADR 0047, amendment of 2026-12-25: what the generator laid is at rest, unless what it was laid by
+/// changed; its own cells are then looked at, not only its borders.
+#[test]
+fn the_fluid_of_a_generated_chunk_is_looked_at_only_when_distrusted() {
+    let packs = game_content::test_support::shipped();
+    let water = id(&packs.registry, "mossholm_survival:water");
+    let rules =
+        crate::edit::FlowRules::new(&packs.rules.fluids, &packs.rules.floodable, &packs.registry);
+    let rules = ContentRules {
+        flow: Arc::new(rules),
+        ..ContentRules::default()
+    };
+    let known = SavedBlocks::of(Arc::new(packs.registry)).with_rules(Arc::new(rules));
+    // A source in the air.
+    let source = LocalPos::new(8, 8, 8).unwrap();
+    let mut fluids = ChunkStorage::default();
+    fluids.set(source, water);
+    let cells = ChunkCells {
+        blocks: ChunkStorage::default(),
+        parts: None,
+        fluids: Some(fluids),
+    };
+    let flow = |blocks: &SavedBlocks| {
+        let pos = ChunkPos::new(0, 0, 0);
+        let origin = super::saved_blocks::ChunkOrigin::Generated;
+        blocks.owes(pos, &cells, origin, Default::default()).flow
+    };
+    assert!(flow(&known).is_empty());
+    assert_eq!(flow(&known.clone().distrusting_fluid(true)), [source]);
+    assert!(
+        flow(&known.judging_generated(true)).is_empty(),
+        "other blocks changed: its supports are judged, its fluid is not"
+    );
 }

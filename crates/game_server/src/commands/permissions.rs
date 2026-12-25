@@ -1,4 +1,4 @@
-//! `/role`, `/grant` and `/revoke` (step D5-5c1, ADR 0031): a player's role and its single
+//! `/role`, `/grant` and `/revoke` (ADR 0031): a player's role and its single
 //! grants, on an **online** player named by its number (`/whoami` shows it). The five rules
 //! (`roles::rules`) decide, from the issuer's rights and the target's rank; a change is
 //! recorded in the tick's batch (`ChunkSaves::record_permission_change`, after the player
@@ -7,10 +7,10 @@
 //! database holds plus what this run recorded, never from a fresh read. While the saves are
 //! halted nothing changes. Replies are keys the client renders (`mossholm.role.*`,
 //! `mossholm.grant.*`, `mossholm.revoke.*`, `mossholm.remember.*`, `mossholm.rule.*`, `mossholm.target.*`). The
-//! dedicated server's operator console (step D5-6) acts as `Actor::Console` (on anyone) and is
+//! dedicated server's operator console acts as `Actor::Console` (on anyone) and is
 //! recorded as `PermissionActor::Console`.
 //!
-//! A LAN guest's changes last its session (step D5-5c2b, ADR 0031): while nothing of it is
+//! A LAN guest's changes last its session (ADR 0031): while nothing of it is
 //! stored, they go to its [`SessionGrants`], never recorded, gone when it leaves (a device id
 //! read on the LAN must not keep a role for good). `/remember <player>` records its session
 //! changes; from then on (something of it stored) its changes are recorded like anyone's.
@@ -141,7 +141,7 @@ impl PermissionContext<'_, '_> {
     }
 
     /// The issuer as the rules see it and as the audit row names it: a player by its number,
-    /// or the operator console (step D5-6), which acts on anyone and has no player.
+    /// or the operator console, which acts on anyone and has no player.
     fn actor<'c>(&self, call: &'c CommandCall) -> Result<(Actor<'c>, PermissionActor), ReplyText> {
         let Some(link) = call.link() else {
             return Ok((Actor::Console, PermissionActor::Console));
@@ -176,7 +176,7 @@ impl PermissionContext<'_, '_> {
     }
 
     /// Whether `link`'s changes last its session only: a LAN guest with nothing stored (not
-    /// remembered, step D5-5c2b).
+    /// remembered).
     fn session_only(&self, link: Entity) -> bool {
         self.links.get(link).is_ok_and(|(_, stored, identity, _)| {
             identity.0.provider() == IdentityProvider::LanDevice

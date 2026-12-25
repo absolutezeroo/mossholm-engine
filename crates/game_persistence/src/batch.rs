@@ -1,8 +1,9 @@
 //! [`TickBatch`]: what one server tick saves, committed in one `BEGIN IMMEDIATE` transaction
 //! (ADR 0024's ordered stream; ADR 0006 amendments "chunk persistence design" and "player
 //! persistence design"): its new players, their joins, its chunk edits and checkpoints, its
-//! stored sky columns and surfaces, what time makes of its cells, what was done to items (step
-//! I2), its player saves, then its permission changes, each with its audit row (step D5-5b). After a crash the database holds every
+//! stored sky columns and surfaces, what time makes of its cells, what was done to items, its
+//! player saves, then its permission changes, each with its audit row. After a crash the database
+//! holds every
 //! tick up to some tick, whole, and none after it, so a player is never saved in a world state that
 //! was not saved. The rows themselves are chunk types (`chunk/batch.rs`) and player types
 //! (`player/batch.rs`).
@@ -24,10 +25,10 @@ pub struct TickBatch {
     pub joins: Vec<PlayerJoin>,
     pub edits: Vec<JournalEdit>,
     pub checkpoints: Vec<Checkpoint>,
-    /// The chunks whose stored sky columns change (ADR 0042 step L5), at most one write per
+    /// The chunks whose stored sky columns change (ADR 0042), at most one write per
     /// chunk, written after the checkpoints.
     pub sky: Vec<SkyWrite>,
-    /// The chunk columns whose stored surface changes (ADR 0046 step L3), at most one write
+    /// The chunk columns whose stored surface changes (ADR 0046), at most one write
     /// per chunk column, written after the sky columns.
     pub surface: Vec<SurfaceWrite>,
     /// The cells whose process begins, changes speed or is gone (ADR 0053), at most one write per
@@ -39,10 +40,10 @@ pub struct TickBatch {
     /// What was done to items (ADR 0024), with the blocks of the same tick.
     pub items: Vec<ItemOp>,
     pub player_saves: Vec<PlayerSave>,
-    /// Changes of players' roles and grants (step D5-5b), in the order the server made them,
+    /// Changes of players' roles and grants, in the order the server made them,
     /// each with its audit row.
     pub permissions: Vec<PermissionChange>,
-    /// The world's clock at the end of the tick, in game ticks (step K7, ADR 0052): no time the
+    /// The world's clock at the end of the tick, in game ticks (ADR 0052): no time the
     /// batch stores is later. It never goes back from one batch to the next.
     pub clock: Option<u64>,
 }

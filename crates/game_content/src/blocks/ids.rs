@@ -2,7 +2,7 @@
 //! and the world's persisted name table into the registry the world runs with. Pure: the
 //! server reads the table from the world database and stores the new rows.
 //!
-//! The table is a record, never rewritten (step B1-4): at every open each stored key is
+//! The table is a record, never rewritten: at every open each stored key is
 //! interpreted by the current content. Its block name goes to a definition, else to a block
 //! declaring it among its `aliases`, else to a named placeholder; each current property takes
 //! the key's value (through the block's `value_aliases`), else its default; properties the key
@@ -33,7 +33,7 @@ pub struct WorldBlocks {
     /// [`UNKNOWN_BLOCK_COLOR`], same name), so their blocks stay in the world untouched and
     /// come back when the pack does.
     pub placeholders: Vec<String>,
-    /// The rows resolved otherwise than to exactly their own key (step B1-4), in id order: for
+    /// The rows resolved otherwise than to exactly their own key, in id order: for
     /// the start-up report (a changed default or a value without its alias shows here).
     pub resolutions: Vec<Resolution>,
 }

@@ -1,4 +1,4 @@
-//! Wire format tests for the LAN token exchange (protocol v10, step LAN-2): round trip, pinned
+//! Wire format tests for the LAN token exchange (protocol v10): round trip, pinned
 //! bytes, sizes, rejection of hostile input, the device's user data.
 //!
 //! The golden (the exact bytes) is `tests/lan_golden.rs`, watched by `cargo xtask

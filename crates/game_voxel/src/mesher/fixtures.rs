@@ -27,7 +27,7 @@ pub(super) fn registry(blocks: &[(&str, BlockFlags)]) -> BlockRegistry {
     BlockRegistry::new(defs).unwrap()
 }
 
-/// [`registry`] where a block may declare its selection and collision boxes (step B3-4): an
+/// [`registry`] where a block may declare its selection and collision boxes: an
 /// opaque block with boxes occludes the faces those boxes cover whole, as content compiles
 /// it (`StateShapes`: support from the collision, occlusion of an opaque block).
 pub(super) fn shaped_registry(
@@ -36,7 +36,7 @@ pub(super) fn shaped_registry(
     shaped_registry_with_branches(blocks, &[])
 }
 
-/// [`shaped_registry`], then each of `branches` as a branching type (forests stage B3, as
+/// [`shaped_registry`], then each of `branches` as a branching type (as
 /// content compiles one: radius 1 to 8 in state order, `solid_from: 3`, each state's own
 /// shapes its core, opaque at radius 8 only), its states' ids following the blocks'.
 pub(super) fn shaped_registry_with_branches(

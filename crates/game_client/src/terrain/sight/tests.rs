@@ -119,7 +119,7 @@ fn the_second_entrance_to_a_chunk_can_see_through_it() {
     );
 }
 
-/// The scene above turned every way (audit V5 §1: 24 orientations, half of which a walk
+/// The scene above turned every way (24 orientations, half of which a walk
 /// visiting each chunk once misses): the camera's chunk, its neighbours along `first` and
 /// `second` open, the chunk at `first + second` a tube along `first`'s axis, and the wall one
 /// chunk further along `first`. The tube's side faces the camera along `second` only: the wall
@@ -206,7 +206,7 @@ fn walks_are_spaced_unless_the_camera_moves() {
 }
 
 /// The free camera above or below the world, or past the loaded chunks, sees the terrain: with
-/// nothing known of its chunk, nothing is hidden. Failed before (audit A69): everything was.
+/// nothing known of its chunk, nothing is hidden. Failed before: everything was.
 #[test]
 fn a_camera_out_of_the_known_chunks_hides_nothing() {
     use super::super::chunks::{Bucket, MeshSize};

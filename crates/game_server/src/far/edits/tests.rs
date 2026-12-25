@@ -81,7 +81,7 @@ fn a_column_index_is_its_place_in_its_chunk_column() {
     assert_eq!(column_index(-1, -1), ((-1, -1), 31 + 31 * 32));
 }
 
-/// Step W5 (ADR 0047): a fluid over the ground is the column's top, as in a generated tile, so
+/// ADR 0047: a fluid over the ground is the column's top, as in a generated tile, so
 /// an edit under it leaves the far view as it was; in a cell it shares, the fluid is
 /// seen, and a block alone in its cell once more.
 #[test]

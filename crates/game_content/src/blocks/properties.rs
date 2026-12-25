@@ -1,4 +1,4 @@
-//! Block properties (step B1-3, ADR 0033): the `properties` and `default` fields of a block
+//! Block properties (ADR 0033): the `properties` and `default` fields of a block
 //! file, checked (every error collected) and expanded into the block's type for the registry.
 //!
 //! ```ron
@@ -60,7 +60,7 @@ impl PropertyKind {
 
 /// The type of `block` from its `properties`, `default` and aliases, or every error found.
 pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<ContentError>> {
-    // The file's properties and those its traits generate (step B1-6a).
+    // The file's properties and those its traits generate.
     let (properties, default) = (
         super::components::all_properties(block),
         super::components::all_defaults(block),
@@ -128,7 +128,7 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
             Some(_) => {}
         }
     }
-    // Value aliases (step B1-4): a removed value of a property going to a current one.
+    // Value aliases: a removed value of a property going to a current one.
     let mut value_aliases = Vec::new();
     for (property, map) in &block.value_aliases {
         for (from, to) in map {
@@ -226,7 +226,7 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
     // ADR 0042: each state's light.
     let light = super::components::type_light(block, &def);
     let dampens = super::components::type_dampens(block, &def);
-    // Step B3-1b: the states' shapes, once the states are known.
+    // The states' shapes, once the states are known.
     let compiled = super::shapes::compile(block, &def)?;
     Ok(BlockTypeDef {
         shapes: compiled.shapes,
@@ -240,7 +240,7 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
         light,
         sky_cap: super::components::type_sky_cap(block),
         dampens,
-        // Forests stage B2: each state's radius, from its `radius` value.
+        // Each state's radius, from its `radius` value.
         branching: super::components::type_branching(block, &def),
         // ADR 0047: how the fluid moves a body in it.
         fluid: super::components::type_fluid(block),

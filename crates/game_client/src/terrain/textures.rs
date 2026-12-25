@@ -92,7 +92,7 @@ pub enum TextureError {
 /// layer per face) and the pixels of each layer, layer 0 being the engine's missing-texture
 /// pattern. Inserted by [`build_app`](crate::build_app), turned into the GPU array at startup
 /// ([`super::material`]). No registry: the appearances are resolved against the server's
-/// when the pre-game handshake installs it (step N8-6).
+/// when the pre-game handshake installs it.
 #[derive(Resource)]
 pub struct BlockTextures {
     /// Each appearance file's look, by block name: `build_app` moves it into the

@@ -1,4 +1,4 @@
-//! The loading screen (step M0-7): from the start of a session until the local player is in
+//! The loading screen: from the start of a session until the local player is in
 //! the world and the land around it is drawn, an opaque screen says what the client waits for
 //! (the world starting, the connection, the server's content, the player, the land), so the
 //! empty sky before the first chunks and the player is never seen.

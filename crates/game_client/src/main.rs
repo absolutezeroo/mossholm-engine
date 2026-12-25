@@ -1,6 +1,6 @@
 //! Standalone network client: opens on the title (Multiplayer: a server's address, then Join);
 //! with `connect_addr` set (the player's `client.ron` or `VOXEL_CONNECT_ADDR`) it joins that
-//! server at once, as the development loop expects (step M0-9). Single player with an
+//! server at once, as the development loop expects. Single player with an
 //! integrated server is the `game` binary (ADR 0018).
 //!
 //! `game_client --print-config-template` writes the default `client.ron` to stdout and exits
@@ -38,7 +38,7 @@ fn main() -> anyhow::Result<()> {
         Some((authentication(&target)?, target.server))
     };
     let content_dir = settings.content_dir.value.clone();
-    // No registry: the server's arrives with the pre-game handshake (step N8-6).
+    // No registry: the server's arrives with the pre-game handshake.
     let textures = content::load_block_textures(&content_dir)?;
     let player_characters = content::load_player_characters(&content_dir)?;
     let pack_options = content::load_pack_options(&content_dir)?;

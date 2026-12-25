@@ -11,12 +11,12 @@ use lightyear::transport::channel::ChannelKind;
 
 use crate::support::{Handshake, Net, NetOptions, PreGame, registry, session_player};
 
-/// Step N8-3: the server's phase of the test link.
+/// The server's phase of the test link.
 fn link_phase(net: &Net) -> Option<LinkPhase> {
     net.server.world().get::<LinkPhase>(net.link).cloned()
 }
 
-/// Step N8-3: a connected client gets the content announced and nothing else: no player is
+/// A connected client gets the content announced and nothing else: no player is
 /// created, nothing is replicated and no chunk is sent until it answers `Ready` with the
 /// announced hash; then its player spawns and the chunks come. A view distance asked before
 /// `Ready` is kept for the spawn.
@@ -70,7 +70,7 @@ fn nothing_is_replicated_nor_streamed_before_ready() {
     );
 }
 
-/// Step N8-3: a client whose `Ready` names another content is refused (it disconnects
+/// A client whose `Ready` names another content is refused (it disconnects
 /// itself, #1812) and never gets a player.
 #[test]
 fn a_ready_with_another_content_is_refused() {
@@ -94,7 +94,7 @@ fn a_ready_with_another_content_is_refused() {
     assert_eq!(net.received().1, 0);
 }
 
-/// Step N8-3: the snapshot is sent once, on request, and is the server's registry: it
+/// The snapshot is sent once, on request, and is the server's registry: it
 /// verifies against the announced hash. A second request is ignored and counted.
 #[test]
 fn the_snapshot_is_sent_once_on_request_and_verifies() {
@@ -138,7 +138,7 @@ fn the_snapshot_is_sent_once_on_request_and_verifies() {
         snapshot.payload.as_bytes(),
     )
     .unwrap();
-    // The snapshot carries no types until step B1-5.
+    // The snapshot carries no aliases.
     assert_eq!(verified.registry(), &registry().without_aliases());
 }
 
@@ -151,7 +151,7 @@ fn client_bodies(net: &mut Net) -> usize {
         .count()
 }
 
-/// Step N8-3, review: a link replicates nothing before `Ready`, not even the other players
+/// A link replicates nothing before `Ready`, not even the other players
 /// (an entity replicated to every client stands in for one here). Failed while every link got
 /// its `ReplicationSender` when created.
 #[test]
@@ -193,7 +193,7 @@ fn send_pre_game(net: &mut Net, messages: &[PreGameToServer]) {
     }
 }
 
-/// Step N8-3, review: messages out of turn are counted and change nothing: a second `Ready`
+/// Messages out of turn are counted and change nothing: a second `Ready`
 /// starts no second join, a snapshot request after `Ready` gets no snapshot, and a refused
 /// link stays refused whatever it sends next.
 #[test]
@@ -245,7 +245,7 @@ fn out_of_turn_pre_game_messages_are_counted_and_change_nothing() {
     assert!(session_player(&mut refused).is_none());
 }
 
-/// Step N8-4: a client that never answers `Ready` is refused at the pre-game timeout.
+/// A client that never answers `Ready` is refused at the pre-game timeout.
 #[test]
 fn a_client_silent_past_the_pre_game_timeout_is_refused() {
     let mut net = Net::with(NetOptions {
@@ -284,7 +284,7 @@ fn a_client_silent_past_the_pre_game_timeout_is_refused() {
     assert!(session_player(&mut net).is_none());
 }
 
-/// Step N8-4: a playing client that sends pre-game messages out of turn up to the limit is
+/// A playing client that sends pre-game messages out of turn up to the limit is
 /// refused and quarantined: its player despawned (its session ended), its link no longer
 /// edits, streams nor replicates.
 #[test]
@@ -409,7 +409,7 @@ fn a_client_that_floods_intents_is_refused() {
     step_until_refused(&mut net);
 }
 
-/// Step N8-4, review: without a world database a `Ready` spawns its player in the same frame,
+/// Without a world database a `Ready` spawns its player in the same frame,
 /// through commands; violations that arrive with it refuse the link, and the player spawned
 /// that frame is despawned too (it survived while the refusal looked for players itself).
 #[test]
@@ -430,7 +430,7 @@ fn a_player_spawned_in_the_frame_of_its_refusal_is_despawned() {
     assert_eq!(net.server.world().resource::<Sessions>().online(), 0);
 }
 
-/// Step N8-4, review: a link refused while its player loads gets no player when the load
+/// A link refused while its player loads gets no player when the load
 /// answers, and its identity is free again.
 #[test]
 fn a_link_refused_while_its_player_loads_gets_no_player() {

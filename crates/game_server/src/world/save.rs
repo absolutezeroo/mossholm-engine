@@ -7,7 +7,7 @@
 //! gets one **in the same transaction as its first edit**, so the journal never holds rows
 //! of a chunk the database has no bytes for (those would be quarantined at load).
 //!
-//! The **checkpoint scheduler** (step S4b-6a) adds up to `chunk_checkpoints_per_tick`
+//! The **checkpoint scheduler** adds up to `chunk_checkpoints_per_tick`
 //! optional checkpoints to each tick's batch, never two of one chunk, in this order: chunks
 //! the unload sweep waits to drop that still need a first save, then the longest journals
 //! while all the loaded chunks' rows together exceed `max_journal_rows`, then journals older
@@ -31,12 +31,12 @@
 //! game's history. The writer itself tries a commit again first when the disk or a lock refused
 //! it (`db_commit_retry_ms`): only what lasted comes here.
 //!
-//! The tick's player rows (step S4c-5a: players created and joined) ride the same batch
+//! The tick's player rows (players created and joined) ride the same batch
 //! (`players.rs`), with their own confirmations: a player's row is loaded back only once
 //! every save of it is confirmed (INV-28), and a halt stops them with the chunks.
 //!
 //! The world's clock rides every batch, and goes alone when nothing else is saved for a while
-//! (`clock.rs`, step K7).
+//! (`clock.rs`).
 //!
 //! [`ChunkSaves`] is made of four parts with their own invariants: the journal index
 //! (`journal.rs`), the confirmations (`confirm.rs`, one map for chunks, one for players), the
@@ -53,7 +53,7 @@ use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision};
 use super::{ChunkMessages, CurrentBytes, StaleChunks, WorldClock, WorldDatabase, WorldLimits};
 use crate::edit::TimedRows;
 use crate::schedule::ServerSet;
-use crate::shutdown::{FinalSave, Stopping};
+use crate::shutdown::{FinalSave, SavingExplored, Stopping};
 
 mod batch;
 mod clock;
@@ -99,8 +99,8 @@ pub struct EditRecord {
     /// The chunk's revision once the edit is applied.
     pub revision: ChunkRevision,
     pub block: BlockId,
-    /// The cell's second part (step M4, ADR 0036 amendment: a mixed cell), air for a
-    /// single block; journaled with the block (step M5).
+    /// The cell's second part (ADR 0036 amendment: a mixed cell), air for a
+    /// single block; journaled with the block.
     pub second: BlockId,
     /// The cell's fluid once the edit is applied (ADR 0047), air for none; journaled with the
     /// block.
@@ -112,17 +112,17 @@ pub struct EditRecord {
 pub struct ChunkSaves {
     /// The tick's journal rows, in the order the edits were applied.
     edits: Vec<JournalEdit>,
-    /// The tick's stored sky rows (ADR 0042 step L5): each chunk's latest, `None` to delete.
+    /// The tick's stored sky rows (ADR 0042): each chunk's latest, `None` to delete.
     /// Each comes from an edit of its chunk in the same tick, so it is confirmed with it.
     sky: BTreeMap<ChunkPos, Option<SkyRow>>,
-    /// The tick's stored surface rows (ADR 0046 step L4): each chunk column's latest. Derived
+    /// The tick's stored surface rows (ADR 0046): each chunk column's latest. Derived
     /// data like the sky rows: a lost row only makes the far view show the generated land
     /// there, so it keeps no chunk unconfirmed.
     surface: BTreeMap<ColumnKey, SurfaceWrite>,
     /// Chunk columns with a surface row the writer has not confirmed (the far view keeps
     /// their entries in memory until then: `ServerSurface::release_written`).
     surface_unconfirmed: Confirmations<ColumnKey>,
-    /// The tick's rows of cells that change with time (ADR 0053, step K16): each cell's latest,
+    /// The tick's rows of cells that change with time (ADR 0053): each cell's latest,
     /// `None` to delete.
     timed: TimedRows,
     /// When chunks with such cells left the loaded world, `None` for one that is back: each one's
@@ -253,6 +253,11 @@ impl ChunkSaves {
         self.first_saves.needs(pos)
     }
 
+    /// Explored chunks that wait for their first save.
+    pub(crate) fn explored_waiting(&self) -> usize {
+        self.first_saves.waiting()
+    }
+
     /// Explored chunks unloaded without their first save because `max_unload_waits` chunks
     /// were already held for theirs (generated again identical when needed; a sign the saves
     /// fall behind the players' moves).
@@ -310,7 +315,8 @@ impl ChunkSaves {
 /// Sends the tick's chunk saves, in `PostUpdate`, after every edit of the tick: the changed
 /// chunks they hold are encoded here if no client needed them before. Also in
 /// [`FinalSave`], which runs until its batch is queued; while the server stops, the scheduler
-/// gives no first saves. Without a world database (tests), nothing is kept.
+/// gives no first saves until the world's own changes are in
+/// ([`SavingExplored`]). Without a world database (tests), nothing is kept.
 pub(crate) fn commit_chunk_saves(
     mut saves: ResMut<'_, ChunkSaves>,
     database: Option<ResMut<'_, WorldDatabase>>,
@@ -321,9 +327,13 @@ pub(crate) fn commit_chunk_saves(
     tick: Res<'_, Tick>,
     clock: Option<Res<'_, WorldClock>>,
     stopping: Option<Res<'_, Stopping>>,
+    exploring: Option<Res<'_, SavingExplored>>,
 ) {
     let clock = clock.map(|clock| *clock);
-    let schedule = SaveSchedule::of(&limits, *tick, clock, stopping.is_some());
+    let mut schedule = SaveSchedule::of(&limits, *tick, clock, stopping.is_some());
+    if exploring.is_some() {
+        schedule.budget = limits.checkpoints_per_tick();
+    }
     match database {
         Some(mut database) => {
             let bytes = CurrentBytes::new(&mut messages, &mut stale, &world);
