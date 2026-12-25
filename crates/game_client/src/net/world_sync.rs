@@ -519,10 +519,10 @@ pub(crate) fn apply_world_messages(
 /// Ends the predicted edits the server has left unanswered for
 /// `ConnectionSettings::edit_answer_timeout_ms` (it drops requests past its cap per frame): the
 /// server's contents are shown again, as after a refusal. The wait counts the frames' time
-/// (`Time<Virtual>`: a frame that hung counts for a quarter of a second at most), and an answer
+/// ([`waited`](super::silence::waited)), and an answer
 /// already received is never late: while one waits in the [`WorldInbox`], nothing ends here.
 pub(crate) fn settle_unanswered_edits(
-    time: Res<'_, Time<Virtual>>,
+    time: Res<'_, Time<Real>>,
     settings: Res<'_, ConnectionSettings>,
     inbox: Res<'_, WorldInbox>,
     mut predicted: ResMut<'_, PredictedEdits>,
@@ -533,7 +533,7 @@ pub(crate) fn settle_unanswered_edits(
     if !predicted.is_waiting() {
         return;
     }
-    predicted.wait(time.delta());
+    predicted.wait(super::silence::waited(&time));
     let longest = Duration::from_millis(settings.edit_answer_timeout_ms);
     let Some(seq) = predicted.overdue(longest) else {
         return;

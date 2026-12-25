@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use bevy::prelude::{Time, Virtual};
 use game_sim::TICK_DURATION;
 use lightyear::prelude::Connected;
 
@@ -51,4 +52,21 @@ fn a_server_that_stops_answering_is_told_until_it_answers() {
     assert!(is_connected(&game), "told before the link is given up");
     game.step_until(|game| !told(game));
     assert!(is_connected(&game));
+}
+
+/// Failed before, now and then on a loaded machine: the silence was measured on the clock lightyear
+/// slows to keep the client in step with the server, so the player was told late, or never.
+#[test]
+fn a_slowed_clock_does_not_delay_the_notice() {
+    let mut game = Game::new();
+    game.step();
+    let notice = Duration::from_millis(ConnectionSettings::default().silence_notice_ms);
+    for _ in 0..steps_in(notice) + 5 {
+        let world = game.clients[0].0.world_mut();
+        world
+            .resource_mut::<Time<Virtual>>()
+            .set_relative_speed(0.5);
+        game.step_server_late();
+    }
+    assert!(told(&game));
 }

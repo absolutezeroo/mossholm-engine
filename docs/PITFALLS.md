@@ -74,6 +74,10 @@ with it; one unreadable chunk among the 203 around the spawn closed a world for 
   grows with its content: the options' last button stood 7,000 pixels down and nothing scrolled,
   while the same column in a parent of a fixed height passed its test. A root is `vh(100)` tall, and
   a screen's layout is tested whole, on a real layout (`ui::test_support::add_layout`).
+- **On the client, `Time<Virtual>` is lightyear's**: it slows it by up to a tenth, and may stop it, to
+  stay in step with the server. A wait that a person or a limit counts reads `Time<Real>`, its frames
+  bounded (`net::silence::waited`). Real case: the notice of a silent server came late, and its test
+  failed only on a loaded machine.
 
 ## 3. Track state explicitly, never infer it
 
