@@ -1,0 +1,141 @@
+//! Item types (ADR 0023), as data. A file `items/<name>.ron` is the item `pack:name`, with
+//! optional sections. Every placeable block also makes an item of its own name that places it,
+//! unless its file says `item: none`; an item file of that name changes that item.
+//!
+//! [`ItemRegistry`] holds the types in name order. A type's [`ItemTypeId`] is its place in that
+//! order, the same for a server and its clients (it travels in the registry snapshot) and never
+//! stored: a save writes the name.
+
+mod load;
+#[cfg(test)]
+mod tests;
+
+use game_voxel::{AIR_NAME, BlockRegistry, ItemTypeId, MAX_BLOCK_NAME_LEN, is_valid_name};
+
+pub(crate) use load::{ItemPack, load_items};
+
+/// The most item types one registry holds: every [`ItemTypeId`].
+pub const MAX_ITEM_TYPES: usize = u16::MAX as usize + 1;
+/// The most one stack holds.
+pub const MAX_STACK: u16 = 999;
+/// What a stack holds when its item's file does not say.
+pub const DEFAULT_STACK: u16 = 99;
+/// The most bytes one item file may have, checked before it is parsed.
+pub const MAX_ITEM_FILE_BYTES: usize = 16 * 1024;
+
+/// What one item type is.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct ItemType {
+    /// `pack:name`, what files and saves say.
+    pub name: String,
+    /// The most one stack holds: 1 to [`MAX_STACK`], 1 for an item that wears.
+    pub max_stack: u16,
+    /// How many uses it takes before it breaks; `None` for an item that does not wear.
+    pub durability: Option<u16>,
+    /// The block it places, by name: placing picks the state (ADR 0035).
+    pub places: Option<String>,
+}
+
+/// Every item type of the loaded content, in name order.
+#[derive(Clone, PartialEq, Eq, Default, Debug)]
+pub struct ItemRegistry {
+    types: Vec<ItemType>,
+}
+
+/// Why item types were refused.
+#[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
+pub enum ItemError {
+    #[error(
+        "item `{0}`: expected `namespace:name` with `[a-z0-9_]` parts, at most {MAX_BLOCK_NAME_LEN} bytes"
+    )]
+    InvalidName(String),
+    #[error("item `{0}`: out of name order, or given twice")]
+    Unordered(String),
+    #[error("more than {MAX_ITEM_TYPES} item types")]
+    TooMany,
+    #[error("item `{name}`: a stack of {stack}, expected 1 to {MAX_STACK}")]
+    StackRange { name: String, stack: u16 },
+    #[error("item `{0}`: an item with `durability` stacks to 1")]
+    WearsAndStacks(String),
+    #[error("item `{0}`: a `durability` of 0, expected 1 or more")]
+    NoDurability(String),
+    #[error("item `{name}`: places `{block}`, which is no block")]
+    NotABlock { name: String, block: String },
+    #[error("an item file of more than {MAX_ITEM_FILE_BYTES} bytes")]
+    FileTooLarge,
+}
+
+/// The rules one item type obeys, whoever made it: a pack's files or a server's snapshot.
+/// `is_block` says whether a name is a block it may place.
+fn check(item: &ItemType, is_block: impl Fn(&str) -> bool) -> Result<(), ItemError> {
+    let name = || item.name.clone();
+    if item.name.len() > MAX_BLOCK_NAME_LEN || !is_valid_name(&item.name) {
+        return Err(ItemError::InvalidName(name()));
+    }
+    if !(1..=MAX_STACK).contains(&item.max_stack) {
+        return Err(ItemError::StackRange {
+            name: name(),
+            stack: item.max_stack,
+        });
+    }
+    match item.durability {
+        Some(0) => return Err(ItemError::NoDurability(name())),
+        Some(_) if item.max_stack != 1 => return Err(ItemError::WearsAndStacks(name())),
+        _ => {}
+    }
+    match &item.places {
+        Some(block) if block == AIR_NAME || !is_valid_name(block) || !is_block(block) => {
+            Err(ItemError::NotABlock {
+                name: name(),
+                block: block.clone(),
+            })
+        }
+        _ => Ok(()),
+    }
+}
+
+impl ItemRegistry {
+    /// `types`, checked: in name order with no name twice, each one's rules held, what it places
+    /// a block of `blocks`.
+    pub fn new(types: Vec<ItemType>, blocks: &BlockRegistry) -> Result<Self, ItemError> {
+        if types.len() > MAX_ITEM_TYPES {
+            return Err(ItemError::TooMany);
+        }
+        let is_block = |name: &str| blocks.type_of(name).is_some() || blocks.id_of(name).is_some();
+        let mut previous: Option<&str> = None;
+        for item in &types {
+            check(item, is_block)?;
+            if previous.is_some_and(|previous| previous >= item.name.as_str()) {
+                return Err(ItemError::Unordered(item.name.clone()));
+            }
+            previous = Some(&item.name);
+        }
+        Ok(Self { types })
+    }
+
+    pub fn len(&self) -> usize {
+        self.types.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.types.is_empty()
+    }
+
+    pub fn get(&self, id: ItemTypeId) -> Option<&ItemType> {
+        self.types.get(usize::from(id.0))
+    }
+
+    /// The type named `name` (`pack:name`).
+    pub fn id_of(&self, name: &str) -> Option<ItemTypeId> {
+        let index = self
+            .types
+            .binary_search_by(|item| item.name.as_str().cmp(name))
+            .ok()?;
+        u16::try_from(index).ok().map(ItemTypeId)
+    }
+
+    /// Every type, in id (and name) order.
+    pub fn iter(&self) -> impl Iterator<Item = (ItemTypeId, &ItemType)> {
+        (0..=u16::MAX).map(ItemTypeId).zip(&self.types)
+    }
+}

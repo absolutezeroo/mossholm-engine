@@ -6,7 +6,7 @@ use game_net::PreGameChannel;
 use game_protocol::{
     PreGameToClient, PreGameToServer, RegistrySnapshot, SnapshotPayload, WireContentHash,
 };
-use game_sim::Blocks;
+use game_sim::{Blocks, Items};
 use game_voxel::BlockRegistry;
 use lightyear::prelude::MessageSender;
 
@@ -88,11 +88,15 @@ fn the_registry_is_installed_in_game_and_removed_when_the_client_leaves() {
         net.client.world().resource::<Blocks>().0,
         net.registry.without_aliases()
     );
+    // The item types are the server's too (ADR 0023).
+    assert!(!net.items.is_empty());
+    assert_eq!(net.client.world().resource::<Items>().0, net.items);
     let entity = net.client_entity;
     net.client.world_mut().trigger(Disconnect { entity });
     net.step_until(|net| app_state(&net.client) == AppState::Title);
     net.step();
     assert!(!net.client.world().contains_resource::<Blocks>());
+    assert!(!net.client.world().contains_resource::<Items>());
 }
 
 /// Server: the `Ready`s received.
@@ -146,14 +150,14 @@ fn a_tampered_snapshot_disconnects_the_client() {
     use lightyear::prelude::client::Disconnected;
 
     let mut net = Net::connected(|_| {});
-    let announced = game_content::content_hash(&net.registry);
+    let announced = game_content::content_hash(&net.registry, &net.items);
     let air_only = BlockRegistry::new(vec![game_voxel::BlockDef {
         name: game_voxel::AIR_NAME.to_owned(),
         flags: game_voxel::BlockFlags::default(),
         color: [0; 3],
     }])
     .unwrap();
-    let other = game_content::build_snapshot(&air_only).unwrap();
+    let other = game_content::build_snapshot(&air_only, &Default::default()).unwrap();
     net.send_pre_game(PreGameToClient::Announce {
         content_hash: WireContentHash(announced.0),
     });
@@ -180,7 +184,7 @@ fn air_only_snapshot() -> RegistrySnapshot {
         color: [0; 3],
     }])
     .unwrap();
-    let built = game_content::build_snapshot(&air_only).unwrap();
+    let built = game_content::build_snapshot(&air_only, &Default::default()).unwrap();
     RegistrySnapshot {
         decompressed_len: built.preimage_len,
         payload: SnapshotPayload::try_from(built.compressed).unwrap(),
@@ -189,7 +193,7 @@ fn air_only_snapshot() -> RegistrySnapshot {
 
 /// The shipped registry's announcement and snapshot.
 fn shipped_handshake(registry: &BlockRegistry) -> (PreGameToClient, PreGameToClient) {
-    let built = game_content::build_snapshot(registry).unwrap();
+    let built = game_content::build_snapshot(registry, &Default::default()).unwrap();
     (
         PreGameToClient::Announce {
             content_hash: WireContentHash(built.hash.0),

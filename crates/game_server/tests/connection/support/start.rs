@@ -97,7 +97,8 @@ impl Net {
         server.add_plugins((MinimalPlugins, ServerPlugin));
         server.insert_resource(join);
         // The registry first: the spawn area's sky reads its blockers from it.
-        game_server::insert_world_registry(&mut server, registry.clone()).unwrap();
+        game_server::insert_world_registry(&mut server, registry.clone(), Default::default())
+            .unwrap();
         let generator = WorldGenerator::with_fluids(
             7,
             &worldgen(&registry),

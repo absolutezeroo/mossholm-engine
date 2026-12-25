@@ -326,7 +326,7 @@ waits for phase 6; the modder tools that need no scripting run alongside (X0).
 
 | Step | What | Depends on |
 |---|---|---|
-| I0 | Item definitions, registry, block items, client snapshot; the six PrimitiveTools as data (`reports/Item system.md`) | N8 |
+| I0 | Item definitions, registry, block items, client snapshot; the six PrimitiveTools as data (`reports/Item system.md`; **done 2026-12-25**: `items/<name>.ron` with `stack`, `durability` and `places`, a block item per placeable block unless `item: none`, the types at the end of the snapshot (protocol v18); the six wooden tools wear after 60 uses, their `tool` section comes with I1 and their models with the held items) | N8 |
 | I1 | Mining and tools: block `mining`, item `tool`, shared integer formula, crack overlay | I0 |
 | I2 | Inventory persistence: item journal and ledger, one transaction per tick (INV-23 to 27) | S4b, S4c, I0 |
 | U0 | ADR: data-driven UI (**written, ADR 0071, accepted 2026-12-24**: it splits a hashed screen definition from a client-side look, so layouts are not hashed). Screens are pack RON layouts from a closed widget catalogue, validated in `game_content` and covered by the content hash; screen sessions (open, value changes by index, close, events the server validates) on ADR 0025's `Ui` channel; slot grids bound to containers through `SlotAction`; caps in validated config; one interpreter on first-party bevy_ui. Written before I3's code, so the `Ui` channel's messages land in one protocol bump | — |

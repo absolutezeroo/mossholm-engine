@@ -29,6 +29,7 @@ pub mod config;
 mod content_hash;
 mod describe;
 mod families;
+mod items;
 mod listing;
 mod missing;
 mod pack;
@@ -50,11 +51,11 @@ pub use appearance::{
     parse_engine_appearances,
 };
 pub use blocks::{
-    BadLanding, BlockEntry, BlockTableError, BlockTag, CollapseOwns, CollapseRule, Component,
-    Condition, EXTENDED, FallRule, Family, Flooding, FluidContact, FluidMotionSpec, FluidOutcome,
-    FluidOutcomes, FluidReaction, FluidRenewal, FluidRule, FluidSide, FluidSourceState,
-    FluidSpread, FluidSpreadRule, FluidTurns, HowResolved, InFluid, LoadedPack, LoadedPacks,
-    LocalFace, MAX_COLLAPSE_CELLS, MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_COVERS,
+    BadLanding, BlockEntry, BlockItem, BlockTableError, BlockTag, CollapseOwns, CollapseRule,
+    Component, Condition, EXTENDED, FallRule, Family, Flooding, FluidContact, FluidMotionSpec,
+    FluidOutcome, FluidOutcomes, FluidReaction, FluidRenewal, FluidRule, FluidSide,
+    FluidSourceState, FluidSpread, FluidSpreadRule, FluidTurns, HowResolved, InFluid, LoadedPack,
+    LoadedPacks, LocalFace, MAX_COLLAPSE_CELLS, MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_COVERS,
     MAX_FALL_DELAY_MS, MAX_FALL_DISTANCE, MAX_FALL_SPAN, MAX_FLUID_DELAY_MS, MAX_NEAR,
     MAX_NEAR_CELLS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS, MAX_PUSH_REACH,
     MAX_PUSH_STRENGTH, MAX_RESPONSE_ACTIONS, MAX_RESPONSE_NAMES, MAX_RESPONSE_TEST_DEPTH,
@@ -79,6 +80,10 @@ pub use describe::{FACE_NAMES, StateDescription, describe_state, flag_names, sup
 pub use families::{
     FamilyError, FamilyFile, GENERATED_MARKER, GeneratedFile, Material, Override, Shape, expand,
     parse_family,
+};
+pub use items::{
+    DEFAULT_STACK, ItemError, ItemRegistry, ItemType, MAX_ITEM_FILE_BYTES, MAX_ITEM_TYPES,
+    MAX_STACK,
 };
 pub use listing::{folder_listing, pack_folders};
 pub use missing::{BadToken, ConsentToken, Detection, MissingBlock, MissingContent, TOKEN_LEN};
@@ -346,6 +351,9 @@ pub enum ContentError {
     /// A screen file that cannot be (ADR 0071); `at` is the file as shown to the user.
     #[error("{at}: {message}")]
     Screen { at: String, message: String },
+    /// An item that cannot be (ADR 0023); `at` is its file as shown to the user.
+    #[error("{at}: {error}")]
+    Item { at: String, error: ItemError },
     /// A setting or an action a pack adds to the options (`at`: the file, the entry, the field).
     #[error("{at}: {message}")]
     ClientOption { at: String, message: String },

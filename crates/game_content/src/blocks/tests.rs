@@ -21,6 +21,7 @@ fn entry(name: &str) -> BlockEntry {
         opaque: true,
         breakable: true,
         placeable: true,
+        item: crate::BlockItem::Made,
         render: crate::blocks::Render::Opaque,
         color: [1, 2, 3],
         file: format!("{ENGINE_DIR}/blocks/test.ron"),
@@ -101,6 +102,7 @@ fn one_file_per_block_keeps_the_blocks_ron_registry() {
             opaque: false,
             breakable: false,
             placeable: false,
+            item: crate::BlockItem::Made,
             ..full("mossholm:air", [0, 0, 0])
         },
         full("mossholm:stone", [140, 145, 158]),
@@ -110,6 +112,7 @@ fn one_file_per_block_keeps_the_blocks_ron_registry() {
         BlockEntry {
             breakable: false,
             placeable: false,
+            item: crate::BlockItem::Made,
             ..full("mossholm:bedrock", [48, 48, 52])
         },
     ];

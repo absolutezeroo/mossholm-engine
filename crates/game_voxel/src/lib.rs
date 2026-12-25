@@ -10,6 +10,7 @@ mod chunk;
 mod far;
 mod fluid;
 mod interact;
+mod item;
 mod light;
 mod mesher;
 mod motion;
@@ -44,6 +45,7 @@ pub use fluid::{
     MAX_FLUID_LEVEL, MAX_FLUID_SPEED, check_fluid_layers,
 };
 pub use interact::{Interact, SneakPress};
+pub use item::ItemTypeId;
 pub use light::{
     CellSource, ChunkCells, ChunkLight, ChunkLightCells, ChunkSource, Dampening, Emission, Light,
     LightCell, LightHood, LightRegion, LightWorld, MAX_LIGHT_LEVEL, MAX_REGION_CELLS, SKY,

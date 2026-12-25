@@ -16,6 +16,19 @@ fn core() -> BlockRegistry {
     crate::test_support::shipped_registry()
 }
 
+// These tests are about the blocks: a registry with no item type.
+fn preimage_of(registry: &BlockRegistry) -> Vec<u8> {
+    encode_preimage(registry, &ItemRegistry::default())
+}
+
+fn hash_of(registry: &BlockRegistry) -> ContentHash {
+    content_hash(registry, &ItemRegistry::default())
+}
+
+fn snapshot_of(registry: &BlockRegistry) -> Result<BuiltSnapshot, SnapshotError> {
+    build_snapshot(registry, &ItemRegistry::default())
+}
+
 fn registry(defs: &[(&str, u8, [u8; 3])]) -> BlockRegistry {
     BlockRegistry::new(
         defs.iter()
@@ -47,13 +60,13 @@ fn verify_bytes(announced: ContentHash, preimage: &[u8]) -> Result<VerifiedConte
 #[test]
 fn the_shipped_snapshot_round_trips_to_the_same_registry_and_hash() {
     let core = core();
-    let built = build_snapshot(&core).unwrap();
-    assert_eq!(built.hash, content_hash(&core));
+    let built = snapshot_of(&core).unwrap();
+    assert_eq!(built.hash, hash_of(&core));
     let verified = verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
     // The snapshot carries the types (step B1-5), never their aliases.
     assert_eq!(verified.registry(), &core.without_aliases());
     assert_eq!(verified.hash(), built.hash);
-    let cached = verify_cached(built.hash, &encode_preimage(&core)).unwrap();
+    let cached = verify_cached(built.hash, &preimage_of(&core)).unwrap();
     assert_eq!(cached, verified);
 }
 
@@ -178,12 +191,12 @@ fn the_preimage_layout_is_pinned() {
         // Each set ends with what it needs to stand (B3-5a): nothing here.
         &[2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         &[1, 1, 1, 1, 1, 1, 1, 1, 0x3f, 0, 0],
-        // No block tag (ADR 0040).
-        &[0],
+        // No block tag (ADR 0040), no item type (ADR 0023).
+        &[0, 0],
     ]
     .concat();
-    assert_eq!(CONTENT_HASH_VERSION, 15);
-    assert_eq!(encode_preimage(&registry), untyped);
+    assert_eq!(CONTENT_HASH_VERSION, 16);
+    assert_eq!(preimage_of(&registry), untyped);
     // Typed (version 2, step B1-5): the blocks, the types (name, properties with their values,
     // default value numbers, connection group since B1-10, declared shape sets since B3-1a;
     // never the aliases), then each id's type and state index, then the shape tables (each set
@@ -240,11 +253,11 @@ fn the_preimage_layout_is_pinned() {
         &[3, 2, 2, 0, 0, 1, 0, 0, 0, 4, 3, 1],
         &[1, 1, 1, 1, 1, 2, 1, 1, 0x3f, 3, 2],
         &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-        // No block tag (ADR 0040): its `on` names a block, not a tag.
-        &[0],
+        // No block tag (ADR 0040): its `on` names a block, not a tag. No item type (ADR 0023).
+        &[0, 0],
     ]
     .concat();
-    assert_eq!(encode_preimage(&typed_lamp()), typed);
+    assert_eq!(preimage_of(&typed_lamp()), typed);
     // The same bytes as a golden `cargo xtask protocol-check` watches.
     insta::assert_snapshot!(format!("{}\n{}", hex(&untyped), hex(&typed)));
 }
@@ -252,7 +265,7 @@ fn the_preimage_layout_is_pinned() {
 #[test]
 fn a_typed_snapshot_round_trips_without_its_aliases() {
     let lamp = typed_lamp();
-    let built = build_snapshot(&lamp).unwrap();
+    let built = snapshot_of(&lamp).unwrap();
     let verified = verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
     let registry = verified.registry();
     assert_eq!(registry, &lamp.without_aliases());
@@ -262,13 +275,13 @@ fn a_typed_snapshot_round_trips_without_its_aliases() {
         .unwrap();
     assert_eq!(registry.value_name(lit, property), Some("true"));
     // Aliases never reach the hash: a content that only adds one keeps its hash.
-    assert_eq!(content_hash(&lamp), content_hash(&lamp.without_aliases()));
+    assert_eq!(hash_of(&lamp), hash_of(&lamp.without_aliases()));
 }
 
 /// The decoder's bounds: a hostile server's lists are refused from their declared length.
 #[test]
 fn a_typed_snapshot_past_its_bounds_is_refused_while_decoding() {
-    let canonical = encode_preimage(&typed_lamp());
+    let canonical = preimage_of(&typed_lamp());
     // Offset of the type count: version, block count, then the three blocks.
     let types_at = 1 + 1 + (1 + 8 + 4) + (1 + 20 + 4) + (1 + 19 + 4);
     assert_eq!(canonical.get(types_at), Some(&2));
@@ -377,11 +390,11 @@ fn arbitrary_registry() -> impl Strategy<Value = BlockRegistry> {
 proptest! {
     #[test]
     fn any_registry_round_trips_through_its_snapshot(registry in arbitrary_registry()) {
-        let built = build_snapshot(&registry).unwrap();
-        prop_assert_eq!(built.hash, content_hash(&registry));
+        let built = snapshot_of(&registry).unwrap();
+        prop_assert_eq!(built.hash, hash_of(&registry));
         let verified = verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
         prop_assert_eq!(verified.registry(), &registry);
-        prop_assert_eq!(verify_cached(built.hash, &encode_preimage(&registry)).unwrap(), verified);
+        prop_assert_eq!(verify_cached(built.hash, &preimage_of(&registry)).unwrap(), verified);
     }
 
     /// Hostile bytes, compressed or not: a typed error or a registry, never a panic, and never
@@ -410,7 +423,7 @@ proptest! {
         cut in prop::option::of(any::<prop::sample::Index>()),
     ) {
         static EXACT: LazyLock<[Vec<u8>; 2]> =
-            LazyLock::new(|| [typed_lamp(), core()].map(|registry| encode_preimage(&registry)));
+            LazyLock::new(|| [typed_lamp(), core()].map(|registry| preimage_of(&registry)));
         for exact in &*EXACT {
             let mut bytes = exact.clone();
             for (at, value) in &changes {
@@ -420,7 +433,7 @@ proptest! {
                 bytes.truncate(cut.index(bytes.len()));
             }
             if let Ok(verified) = verify_cached(hash_preimage(&bytes), &bytes) {
-                prop_assert_eq!(encode_preimage(verified.registry()), bytes);
+                prop_assert_eq!(preimage_of(verified.registry()), bytes);
             }
         }
     }
@@ -434,7 +447,9 @@ fn the_typed_encoding_is_postcards() {
     let expected = [
         vec![CONTENT_HASH_VERSION],
         postcard::to_stdvec(&ContentPreimage::of(&lamp)).unwrap(),
+        // No item type (ADR 0023).
+        vec![0],
     ]
     .concat();
-    assert_eq!(encode_preimage(&lamp), expected);
+    assert_eq!(preimage_of(&lamp), expected);
 }

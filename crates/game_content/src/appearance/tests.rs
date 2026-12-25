@@ -555,12 +555,14 @@ fn two_packs_textures_of_one_name_are_two_layers() {
             manifest: engine,
             block_files: &engine_blocks,
             tag_files: &[],
+            item_files: &[],
         },
         crate::PackSource {
             dir: "content/stone_age",
             manifest: game,
             block_files: &game_blocks,
             tag_files: &[],
+            item_files: &[],
         },
     ])
     .unwrap()

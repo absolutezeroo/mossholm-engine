@@ -25,7 +25,7 @@ use bevy::prelude::*;
 use game_content::{ContentHash, verify_snapshot};
 use game_net::PreGameChannel;
 use game_protocol::{PreGameToClient, PreGameToServer, RefusalReason, WireContentHash};
-use game_sim::Blocks;
+use game_sim::{Blocks, Items};
 use lightyear::prelude::client::{Client, Connected, Connecting, Disconnect};
 use lightyear::prelude::{MessageReceiver, MessageSender, MessageSystems};
 
@@ -128,6 +128,7 @@ fn follow_phase(
     // must not leave it for the next connection (which would skip its handshake).
     if now != ClientPhase::InGame && installed.is_some() {
         commands.remove_resource::<Blocks>();
+        commands.remove_resource::<Items>();
     }
     if !connected {
         *requested = RequestedSnapshot::default();
@@ -210,7 +211,7 @@ fn answer_pre_game(
                             continue;
                         }
                     };
-                    let registry = verified.into_registry();
+                    let (registry, items) = verified.into_parts();
                     if let Some(looks) = looks.as_ref() {
                         let resolved = looks.0.resolve(&registry);
                         if !resolved.missing.is_empty() {
@@ -248,6 +249,7 @@ fn answer_pre_game(
                         "the server's block registry is installed"
                     );
                     commands.insert_resource(Blocks(registry));
+                    commands.insert_resource(Items(items));
                     installed = true;
                     sender.send::<PreGameChannel>(PreGameToServer::Ready {
                         content_hash: announced,

@@ -52,6 +52,7 @@ fn content(blocks: &[Block<'_>]) -> BlockRegistry {
                 opaque: block.name != "air",
                 breakable: block.name != "air",
                 placeable: block.name != "air",
+                item: crate::BlockItem::Made,
                 render: crate::blocks::Render::Opaque,
                 color: [1, 2, 3],
                 properties: block

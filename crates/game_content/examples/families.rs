@@ -244,7 +244,7 @@ fn validate(pack: &Path) -> Result<(), String> {
         game_content::load_worldgen(&read(&worldgen)?, &loaded.registry)
             .map_err(|e| format!("{pack_dir}/worldgen.ron: {e}"))?;
     }
-    game_content::build_snapshot(&loaded.registry)
+    game_content::build_snapshot(&loaded.registry, &loaded.items)
         .map_err(|e| format!("the registry snapshot does not build: {e}"))?;
     Ok(())
 }

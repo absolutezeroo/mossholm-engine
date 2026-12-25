@@ -55,6 +55,16 @@ pub enum Render {
     Cutout,
 }
 
+/// Whether a block's file makes an item of it (ADR 0023): one that is placeable does, unless it
+/// says `item: none`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BlockItem {
+    #[default]
+    Made,
+    None,
+}
+
 /// One block, the contents of `blocks/<name>.ron` (ADR 0011, amendment of 2026-12-08):
 ///
 /// ```ron
@@ -78,6 +88,8 @@ pub struct BlockEntry {
     pub opaque: bool,
     pub breakable: bool,
     pub placeable: bool,
+    /// Whether it makes a block item (ADR 0023).
+    pub item: BlockItem,
     /// The render bucket (ADR 0022 stage D): `BlockFlags::CUTOUT` on every state when cutout.
     pub render: Render,
     /// Map colour, sRGB 0-255: one colour per block for maps (the `worldmap` example, a
@@ -206,6 +218,7 @@ fn parse_block_files<S: AsRef<str>>(
                 opaque: shell.opaque,
                 breakable: shell.breakable,
                 placeable: shell.placeable,
+                item: shell.item,
                 render: shell.render,
                 color: shell.color,
                 properties: shell.properties,

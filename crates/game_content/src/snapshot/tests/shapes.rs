@@ -6,7 +6,7 @@ use super::*;
 /// are refused with their typed errors; step B3-5a: a needed face that is no face too.
 #[test]
 fn a_bad_need_option_or_group_is_refused() {
-    let canonical = encode_preimage(&typed_lamp());
+    let canonical = preimage_of(&typed_lamp());
     // The lamp's group, `01 0a "core:lamps"`, found by its bytes; its default value is right
     // before, its declared shape sets right after.
     let name_at = canonical
@@ -127,7 +127,7 @@ fn a_bad_need_option_or_group_is_refused() {
 /// have.
 #[test]
 fn a_bad_shape_table_is_refused() {
-    let canonical = encode_preimage(&typed_lamp());
+    let canonical = preimage_of(&typed_lamp());
     let find = |bytes: &[u8]| {
         canonical
             .windows(bytes.len())
@@ -172,7 +172,7 @@ fn a_bad_shape_table_is_refused() {
 /// allocate past its ids.
 #[test]
 fn declared_shape_sets_are_bounded_by_states_and_ids() {
-    let canonical = encode_preimage(&typed_lamp());
+    let canonical = preimage_of(&typed_lamp());
     // The lamp's two declared sets, `02 00 01`, right after its group.
     let name_at = canonical
         .windows(10)
@@ -280,7 +280,7 @@ fn corner_variants_are_bounded_and_checked() {
         ],
     )
     .unwrap();
-    let canonical = encode_preimage(&registry);
+    let canonical = preimage_of(&registry);
     // The stairs' type: its name, then `facing` and its values, its default, group, `on`, its
     // four sets, then its four corner entries.
     let name = b"\x0fmossholm:stairs\x01";
@@ -398,7 +398,7 @@ fn connected_variants_are_bounded_and_checked() {
         ],
     )
     .unwrap();
-    let canonical = encode_preimage(&registry);
+    let canonical = preimage_of(&registry);
     let tall = registry
         .shape_tables()
         .shapes()
@@ -435,7 +435,7 @@ fn connected_variants_are_bounded_and_checked() {
 /// sets, plus the empty and full shapes), and one shape past it is refused from the count.
 #[test]
 fn the_shape_table_is_bounded_by_what_the_types_declare() {
-    let canonical = encode_preimage(&typed_lamp());
+    let canonical = preimage_of(&typed_lamp());
     // The rows (three ids, each a type and state), then the shape count (3).
     let rows: &[u8] = &[3, 1, 0, 0, 1, 1, 0, 1, 1, 1, 3];
     let count_at = canonical

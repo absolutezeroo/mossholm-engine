@@ -22,13 +22,13 @@
 //! the rule.
 
 use bevy::prelude::*;
-use game_content::{SnapshotError, build_snapshot};
+use game_content::{ItemRegistry, SnapshotError, build_snapshot};
 use game_net::PreGameChannel;
 use game_protocol::{
     PreGameToClient, PreGameToServer, RefusalReason, RegistrySnapshot, SnapshotPayload,
     WireContentHash,
 };
-use game_sim::{Blocks, Tick};
+use game_sim::{Blocks, Items, Tick};
 use game_voxel::{BlockRegistry, MAX_SNAPSHOT_COMPRESSED_LEN};
 use lightyear::prelude::server::{ClientOf, TokenUserData};
 use lightyear::prelude::{
@@ -71,12 +71,16 @@ impl ContentSnapshot {
     }
 }
 
-/// Inserts the world's block registry: [`Blocks`] and its [`ContentSnapshot`], together, so
-/// what the server plays with and what its clients receive can never differ. Both binaries
-/// and every test server call it. Fails when the snapshot does not build or does not check
-/// (the registry past the snapshot's caps: the start stops).
-pub fn insert_world_registry(app: &mut App, registry: BlockRegistry) -> Result<(), SnapshotError> {
-    let built = build_snapshot(&registry)?;
+/// Inserts the world's content: [`Blocks`], [`Items`] and their [`ContentSnapshot`],
+/// together, so what the server plays with and what its clients receive can never differ. Both
+/// binaries and every test server call it. Fails when the snapshot does not build or does not
+/// check (content past the snapshot's caps: the start stops).
+pub fn insert_world_registry(
+    app: &mut App,
+    registry: BlockRegistry,
+    items: ItemRegistry,
+) -> Result<(), SnapshotError> {
+    let built = build_snapshot(&registry, &items)?;
     let len = built.compressed.len();
     // `build_snapshot` already checks this cap: never refused here.
     let payload =
@@ -95,7 +99,8 @@ pub fn insert_world_registry(app: &mut App, registry: BlockRegistry) -> Result<(
     .insert_resource(crate::world::WorldBlocks(crate::world::SavedBlocks::of(
         std::sync::Arc::new(registry.clone()),
     )))
-    .insert_resource(Blocks(registry));
+    .insert_resource(Blocks(registry))
+    .insert_resource(Items(items));
     Ok(())
 }
 
@@ -503,7 +508,11 @@ mod tests {
             color: [0; 3],
         }));
         let mut app = App::new();
-        let result = insert_world_registry(&mut app, BlockRegistry::new(defs).unwrap());
+        let result = insert_world_registry(
+            &mut app,
+            BlockRegistry::new(defs).unwrap(),
+            Default::default(),
+        );
         assert!(
             matches!(result, Err(SnapshotError::TooLarge { .. })),
             "{result:?}"

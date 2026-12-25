@@ -199,7 +199,7 @@ impl Game {
         let mut server = App::new();
         server.add_plugins((MinimalPlugins, ServerPlugin));
         // The registry first: the world's sky reads its blockers from it.
-        game_server::insert_world_registry(&mut server, registry.clone())
+        game_server::insert_world_registry(&mut server, registry.clone(), Default::default())
             .expect("the shipped registry's snapshot builds");
         rules(&mut server);
         world(stone).insert_into(&mut server);

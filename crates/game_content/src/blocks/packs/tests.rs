@@ -25,6 +25,7 @@ fn source<'a>(
         manifest,
         block_files,
         tag_files: &[],
+        item_files: &[],
     }
 }
 
@@ -46,7 +47,12 @@ fn the_engine_pack_holds_only_air_and_the_game_comes_beside_it() {
     let alone = crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, ENGINE_BLOCK_FILES).unwrap();
     let engine = load_packs(&[source(ENGINE_DIR, ENGINE_MANIFEST, ENGINE_BLOCK_FILES)]).unwrap();
     assert_eq!(engine.registry, alone);
-    assert_eq!(content_hash(&engine.registry), content_hash(&alone));
+    // Air makes no item.
+    assert!(engine.items.is_empty());
+    assert_eq!(
+        content_hash(&engine.registry, &engine.items),
+        content_hash(&alone, &Default::default())
+    );
     let names: Vec<&str> = engine.registry.iter().map(|(_, name, _, _)| name).collect();
     assert_eq!(names, [AIR_NAME]);
 

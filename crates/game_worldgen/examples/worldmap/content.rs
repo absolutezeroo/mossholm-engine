@@ -53,16 +53,18 @@ pub(super) fn load_content(content: &Path) -> Result<Content, Box<dyn Error>> {
             read(&dir.join("pack.ron"))?,
             optional("blocks")?,
             optional("block_tags")?,
+            optional("items")?,
         ));
     }
     let sources: Vec<game_content::PackSource<'_, String>> = files
         .iter()
         .map(
-            |(dir, manifest, block_files, tag_files)| game_content::PackSource {
+            |(dir, manifest, block_files, tag_files, item_files)| game_content::PackSource {
                 dir,
                 manifest,
                 block_files,
                 tag_files,
+                item_files,
             },
         )
         .collect();
