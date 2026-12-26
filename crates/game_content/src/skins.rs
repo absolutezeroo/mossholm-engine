@@ -25,8 +25,8 @@ pub use resolve::resolve_look;
 pub use validate::{LookError, validate_layer_pixels, validate_look, validate_skins};
 pub use wardrobe::{
     AddedCategory, MAX_CHARACTER_CATEGORIES, MAX_CHARACTER_CHANNELS, MAX_CHARACTER_LAYERS,
-    MAX_CHARACTER_PARTS, MAX_CHARACTER_RAMPS, MAX_WARDROBE_FILE_BYTES, WardrobeFile, WardrobePack,
-    add_wardrobes, added_by,
+    MAX_CHARACTER_PARTS, MAX_CHARACTER_RAMPS, MAX_CHARACTER_SHAPES, MAX_WARDROBE_FILE_BYTES,
+    WardrobeFile, WardrobePack, add_wardrobes, added_by,
 };
 
 /// Colours in a ramp, dark to light. A layer texel's shade picks one of them.
@@ -37,6 +37,8 @@ pub const MAX_SKIN_LAYERS: usize = 8;
 pub const MAX_LOOK_PARTS: usize = 6;
 /// The most bytes of a part's `.glb`, checked before it is loaded.
 pub const MAX_PART_MODEL_BYTES: u64 = 4 * 1024 * 1024;
+/// The most bytes of a body shape's `.glb`, checked before it is loaded.
+pub const MAX_BODY_MODEL_BYTES: u64 = 8 * 1024 * 1024;
 /// Channels of a character's own file, and the colours a look names: one palette choice each.
 pub const MAX_TINT_CHANNELS: usize = 16;
 /// Largest side of a skin layout, in texels.
@@ -91,7 +93,7 @@ pub struct SkinsDef {
     pub secondary_bones: Vec<String>,
     /// Empty nodes where equipment attaches.
     pub attach_points: Vec<String>,
-    /// Shape id -> body shape.
+    /// Shape id -> body shape. Other packs add theirs in `wardrobes/`.
     pub shapes: BTreeMap<String, BodyShape>,
     /// The channels a player colours, in texel-code order (`0..`).
     pub channels: Vec<String>,
@@ -113,7 +115,8 @@ pub struct SkinsDef {
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BodyShape {
-    /// glb of the boxes (and the clips), relative to the pack directory.
+    /// glb of the boxes, relative to the pack directory. That of the default shape has the clips too: they
+    /// play on every other shape, whose model has the same bones, each under the same one.
     pub model: String,
     /// Size of the skin image, in texels: (width, height).
     pub layout: (u16, u16),
@@ -293,12 +296,14 @@ impl SkinsDef {
         parts.flat_map(|part| part.hides.iter().map(String::as_str))
     }
 
-    /// `look` without the layers its parts hide: what is drawn of it. The layers stay in the look, and
+    /// `look` without the layers its parts hide, but for its body: what is drawn of it. The layers stay in the look, and
     /// are seen again once the part is off.
     #[must_use]
     pub fn drawn(&self, look: &Look) -> Look {
         let mut drawn = look.clone();
-        for hidden in self.hidden_by(look) {
+        let body = self.shapes.get(&look.shape).map(|shape| &shape.body);
+        let hidden = self.hidden_by(look);
+        for hidden in hidden.filter(|hidden| !body.is_some_and(|body| body.contains_key(*hidden))) {
             drawn.layers.remove(hidden);
         }
         drawn

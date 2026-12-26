@@ -16,7 +16,9 @@ use game_content::{
     listing::folder_listing,
     pack::PackManifest,
     screens::{MAX_SCREEN_TEXTURE_SIDE, Screen, ScreenPack},
-    skins::{MAX_PART_MODEL_BYTES, SkinsDef, WardrobePack, add_wardrobes, added_by},
+    skins::{
+        MAX_BODY_MODEL_BYTES, MAX_PART_MODEL_BYTES, SkinsDef, WardrobePack, add_wardrobes, added_by,
+    },
     texture_meta::is_texture_meta,
 };
 use game_voxel::BlockRegistry;
@@ -242,6 +244,13 @@ fn character_of(
             .join(added_by(id).unwrap_or(game))
             .join(&part.model);
         check_model(&model, MAX_PART_MODEL_BYTES).with_context(|| format!("the part `{id}`"))?;
+    }
+    for (id, shape) in &def.shapes {
+        let model = content_dir
+            .join(added_by(id).unwrap_or(game))
+            .join(&shape.model);
+        check_model(&model, MAX_BODY_MODEL_BYTES)
+            .with_context(|| format!("the body shape `{id}`"))?;
     }
     let mut character = decode_skins(content_dir, game, def)?;
     character.animations = animations.remove(&id).unwrap_or_default();

@@ -150,14 +150,17 @@ pub fn sync_materials(
             }
         }
     }
-    // The players' one skin material (ADR 0043).
-    if let (Some(skin), Some(mut materials)) = (skin, skin_materials)
-        && materials
-            .get(&skin.material)
-            .is_some_and(|material| material.extension.shading != look)
-        && let Some(mut material) = materials.get_mut(&skin.material)
-    {
-        material.extension.shading = look;
+    // The players' skin materials, one per body shape (ADR 0043).
+    if let (Some(skin), Some(mut materials)) = (skin, skin_materials) {
+        for handle in &skin.materials {
+            if materials
+                .get(handle)
+                .is_some_and(|material| material.extension.shading != look)
+                && let Some(mut material) = materials.get_mut(handle)
+            {
+                material.extension.shading = look;
+            }
+        }
     }
 }
 

@@ -656,11 +656,11 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `skins`, `skins::wardrobe`
   - used by: `game_sim::appearance`, `game_client::character::looks`, `game_server::appearance`
 - **`skins::validate`** `crates/game_content/src/skins/validate.rs`: The rules of a blocky character file, of its layer images and of a look (`docs/specs/characters.md`, "Rules checked").
-  - uses: `(crate root)`, `animations`, `skins`, `skins::composite`
+  - uses: `(crate root)`, `animations`, `skins`, `skins::composite`, `skins::wardrobe`
   - used by: `(crate root)`, `skins::wardrobe`, `game_client::character::skin`, `game_client::content`
-- **`skins::wardrobe`** `crates/game_content/src/skins/wardrobe.rs`: `wardrobes/<name>.ron`: the skin layers, geometry parts, layer categories and colours a pack adds to a character of another pack, usually the game's (ADR 0043, ADR 0082).
+- **`skins::wardrobe`** `crates/game_content/src/skins/wardrobe.rs`: `wardrobes/<name>.ron`: the skin layers, geometry parts, layer categories, colours and body shapes a pack adds to a character of another pack, usually the game's (ADR 0043, ADR 0082).
   - uses: `(crate root)`, `blocks::packs::choice`, `pack`, `skins`, `skins::validate`
-  - used by: `skins::resolve`, `game_client::character::parts`, `game_client::character::skin`, `game_client::content`, `game_server::startup`
+  - used by: `skins::resolve`, `skins::validate`, `game_client::character::assets`, `game_client::character::parts`, `game_client::character::skin`, `game_client::content`, `game_server::startup`
 - **`snapshot`** `crates/game_content/src/snapshot.rs`: The registry snapshot (ADR 0012, amendment of 2026-12-12): what a server sends a client so it plays with the world's block ids, and how the client checks it.
   - uses: `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::raycast`, `bodies::load`, `content_hash`, `items`, `screens::definition`, `snapshot::decode`
   - used by: `snapshot::decode`, `snapshot::shapes`, `game_bots::bot`, `game_client::net::pre_game`, `game_server::session::pre_game`
@@ -1185,7 +1185,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_content::animations`, `game_content::animations::poise`, `character::animation::clips`
   - used by: `character::animation`, `character::animation::slots`
 - **`character::assets`** `crates/game_client/src/character/assets.rs`: Loads the player's body model through the asset server (its root is the content dir, see `main.rs`), then, once it is loaded, builds what each spawn reuses: the body scene, the tables of its clips, and the one material every player is drawn with (`super::skin_material`: the glTF's `StandardMaterial` extended with the skin layers, the ramps and the looks buffer, ADR 0043).
-  - uses: `character`, `character::animation::slots`, `character::looks`, `character::skin`, `character::skin_material`, `character::spawn`, `schedule`, `shading`, `shading::held_light`, `shading::lighting`
+  - uses: `game_content::skins::wardrobe`, `character`, `character::animation::slots`, `character::looks`, `character::skin`, `character::skin_material`, `character::spawn`, `schedule`, `shading`, `shading::held_light`, `shading::lighting`
   - used by: `character`, `character::animation`, `character::spawn`, `emotes`
 - **`character::held`** `crates/game_client/src/character/held.rs`: The item in each player's hand (ADR 0023, ADR 0074): a child of the bone that holds it (`item_r`), so that it follows every layer of the pose.
   - uses: `game_voxel::item`, `game_content::item_looks`, `game_sim::world`, `character::held::icons`, `character::held::shape`, `character::light`, `character::material`, `character::reload`, `character::spawn`, `content`, `net::players::smoothing`, `player::control`, `player::control::hand`, `schedule`, `shading::lighting`, `terrain::chunks`, `terrain::textures`
@@ -1220,7 +1220,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
 - **`character::skin_material`** `crates/game_client/src/character/skin_material.rs`: The players' material (ADR 0043 of `docs/specs/characters.md`): Bevy's `StandardMaterial` as the glTF loader imports it from the body shape's model (normals, alpha mask), extended with the skin data `character::skin` builds and lit by the embedded `skin.wesl` through the shared `shade_lit` (ADR 0044: no prepass, no shadow pass).
   - uses: `game_content::skins`, `character::looks`, `character::skin`, `shading::lighting`
   - used by: `character`, `character::assets`, `character::looks`, `character::spawn`, `shading::lighting`
-- **`character::spawn`** `crates/game_client/src/character/spawn.rs`: Gives each `Character` its model: a child entity spawning the skeleton glb (`WorldAssetRoot`, which also carries the facing rotation), then, when that instance is ready, the assembly: bones stored by name, what the loader left to play the clips taken off (ours are posed by `super::animation`), the body's meshes switched to the one skin material every player shares (`super::skin_material`, ADR 0043: a look is data behind the `MeshTag`, never a material or a mesh), and the character stood still.
+- **`character::spawn`** `crates/game_client/src/character/spawn.rs`: Gives each `Character` its model: a child entity spawning the skeleton glb (`WorldAssetRoot`, which also carries the facing rotation), then, when that instance is ready, the assembly: bones stored by name, what the loader left to play the clips taken off (ours are posed by `super::animation`), the body's meshes switched to the one skin material every player of its shape shares (`super::skin_material`, ADR 0043: a look is data behind the `MeshTag`, never a material or a mesh), and the character stood still.
   - uses: `character`, `character::animation`, `character::assets`, `character::looks`, `character::material`, `character::parts`, `character::skin_material`, `schedule`
   - used by: `character`, `character::animation`, `character::assets`, `character::held`, `character::light`, `character::looks`, `character::own_view`, `character::parts`, `character::reload`, `net::players`
 - **`console`** `crates/game_client/src/console.rs`: The in-game command console, client side (ADR 0031): a one-line field to type a command, sent as `ClientIntent::Command` for the server to parse and check, and a log of the server's replies.

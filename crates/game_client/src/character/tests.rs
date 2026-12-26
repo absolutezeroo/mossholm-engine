@@ -216,6 +216,18 @@ fn a_worlds_packs_dress_its_players() {
         );
     }
     packs.write("winged/models/wings.glb", "");
+    packs.add_on("broad");
+    packs.write(
+        "broad/wardrobes/player.ron",
+        format!(
+            r#"(character: "{GAME_PACK_ID}:player",
+                shapes: {{"giant": (model: "models/giant.glb", layout: (128, 64), overlays: [],
+                    body: {{"base": "broad:body"}})}},
+                layers: {{"body": (category: "base", shape: "broad:giant", image: "skins/body.png")}})"#
+        ),
+    );
+    packs.write("broad/models/giant.glb", "");
+    packs.write("broad/skins/body.png", long.clone());
     packs.write("barber/skins/tail.png", long);
     let mut small = std::io::Cursor::new(Vec::new());
     image::RgbaImage::new(2, 2)
@@ -246,6 +258,10 @@ fn a_worlds_packs_dress_its_players() {
     assert_eq!(winged.def.parts["winged:wings"].attach, "back_slot");
     let clipped = enter(&mut app, &[&game[..], &["clipped"]].concat());
     assert_eq!(clipped.def, own.def);
+    // And bodies, each with the layers laid out for it.
+    let broad = enter(&mut app, &[&game[..], &["broad"]].concat());
+    let data = skin::SkinData::build(&broad.def, "broad:giant", &broad.images).unwrap();
+    assert_eq!(data.layer_ids, ["broad:body"]);
     assert_eq!(enter(&mut app, &game).def, own.def);
 }
 

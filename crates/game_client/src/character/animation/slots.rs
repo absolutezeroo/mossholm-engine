@@ -134,6 +134,21 @@ impl Slots {
         }
     }
 
+    /// These with each clip as `other` makes it.
+    fn map(&self, other: impl Fn(&Clip) -> Clip) -> Self {
+        let made = |slot: &SlotClip| {
+            Arc::new(SlotClip {
+                clip: other(&slot.clip),
+                ..*slot
+            })
+        };
+        let clips = self.clips.iter().map(|(owner, slot)| (*owner, made(slot)));
+        Self {
+            clips: clips.collect(),
+            idle: made(&self.idle),
+        }
+    }
+
     pub fn of(&self, slot: BodySlot) -> &SlotClip {
         let clip = self.clips.get(slot as usize);
         clip.map_or(&self.idle, |(_, clip)| clip)
@@ -301,6 +316,44 @@ impl Clips {
     /// The bones the clips move, in the order of a pose's.
     pub fn bones(&self) -> impl Iterator<Item = &str> {
         self.skeleton.names()
+    }
+
+    /// These for another body, whose bones are `skeleton` ([`Skeleton::of_body`]).
+    pub fn on(&self, skeleton: Skeleton) -> Self {
+        let moved = |clip: &Clip| clip.on(&self.skeleton, &skeleton);
+        let slots = self.slots.map(moved);
+        let swings = self.swings.iter().map(|(does, with, swing)| {
+            let swing = SwingClip {
+                clip: moved(&swing.clip),
+                first_person: swing.first_person.as_ref().map(moved),
+                ..*swing
+            };
+            (*does, with.clone(), swing)
+        });
+        let holds = self.holds.iter().map(|(with, hold)| {
+            let hold = HoldClip {
+                clip: moved(&hold.clip),
+                first_person: hold.first_person.as_ref().map(moved),
+            };
+            (with.clone(), hold)
+        });
+        let emotes = self.emotes.iter().map(|(name, look)| {
+            let look = EmoteLook {
+                clip: moved(&look.clip),
+                ..*look
+            };
+            (name.clone(), look)
+        });
+        Self {
+            slots,
+            swings: swings.collect(),
+            holds: holds.collect(),
+            emotes: emotes.collect(),
+            turns: self.turns,
+            heft: self.heft,
+            eyes_ahead: self.eyes_ahead,
+            skeleton,
+        }
     }
 
     #[cfg(test)]

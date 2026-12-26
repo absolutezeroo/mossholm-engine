@@ -69,7 +69,15 @@ A pack adds hairstyles, clothes and parts (wings, a tail, a hat) to a character 
 - **A colour of its own**: `channels: {"glow": [[8 colours, dark to light], ...]}`. A layer paints with it through `codes`, what each channel code of its image names from 0: `codes: ["cloth_a", "mymod:glow"]` makes code 0 the character's `cloth_a` and code 1 the pack's `glow`. Prefer `codes` everywhere: an image without them breaks if the game adds a colour. A look picks an entry: `colors: {"mymod:glow": 1}`; left out, it is the first.
 - **More choices for a colour of the character**: `palettes: {"hair": [[8 colours], ...]}`. A look picks one by the pack, `colors: {"mymod:hair": 0}`, over its own `hair`, which is seen again without the pack: the numbers of two packs never mix.
 - In all these files a name without a pack is the character's own, and `pack:name` what that pack adds, one this one depends on or this one itself.
-- Not possible yet: a part tinted by a look's colours, a new body shape (steps MC3b to MC5 below).
+- **Another body**: a shape is a `.glb`, 8 MiB at most, with a skin layout of its own and the layers of its body:
+
+  ```ron
+  shapes: {"giant": (model: "models/giant.glb", layout: (128, 64), overlays: [], body: {"base": "mymod:giant_skin"})},
+  layers: {"giant_skin": (category: "base", shape: "mymod:giant", image: "skins/giant.png")},
+  ```
+
+  Its model has every bone of the character, by the same names, each under the same one and turned the same way at rest; where each is, and what is drawn on it, is free. It needs no clip: the character's play on it, each bone moving as far from its own place as it does from the character's. A look wears only the layers laid out for its shape (`appearance: (shape: "mymod:giant")`), so a new body starts with its own skin alone. What a player walks into stays the size of its body in the simulation (ADR 0055): a shape is only seen. One whose model cannot be used is told in the client's log, and drawn as the default shape.
+- Not possible yet: a part tinted by a look's colours, a character with other bones (steps MC3b and MC5 below).
 
 ## Rules checked (CH1), each with a test
 
@@ -82,6 +90,7 @@ A pack adds hairstyles, clothes and parts (wings, a tail, a hat) to a character 
 - Defaults: a known shape, each layer of its category and of that shape, at most `MAX_SKIN_LAYERS`, a colour in range for every channel and none for an unknown one.
 - Layer pixels (`validate_layer_pixels`): size equals the layout, A in {0, 255}, B = 0, G below the channel count.
 - Wardrobes (`add_wardrobes`, every error at once): file name, at most 64 KiB; a known character of a pack this one depends on; names of `[a-z0-9_/]`, 32 bytes with the pack's id, once per pack; a category and a shape the character has, never a category of the shape's body; an image inside the pack; at most `MAX_CHARACTER_LAYERS` = 256 layers and `MAX_CHARACTER_PARTS` = 256 parts with the character's own.
+- Shapes of packs: as the character's own, named as layers are; at most `MAX_CHARACTER_SHAPES` = 16 in all; their body's layers laid out for them.
 - Categories and colours of packs: named as layers are; `over` a category of the character's own; a channel whose name is not one of its colours, a palette for one of its channels; palettes of 1 to 256 ramps; at most 64 categories, 48 channels and 2048 ramps in all; `codes` that name channels or fixed ramps there are.
 - Looks (`validate_look`): known shape, layers known, of that shape, under their category, at most `MAX_SKIN_LAYERS`; a colour in range for every channel of the character's own and for those of packs it names, at most `MAX_TINT_CHANNELS` in all, one palette to a channel; known parts, one to a slot, at most `MAX_LOOK_PARTS`.
 
@@ -105,5 +114,5 @@ The owner's goal of 2026-12-26: a pack can add anything that is seen of a charac
 | MC2 | Parts that move: `plays`, a clip of the part's own model for each movement of the body (the slots of ADR 0074) | a pose follows the body's slot (test); the cost of 100 players with 3 moving parts measured |
 | MC3 | Categories, channels and palettes of packs: `categories`, `channels`, `palettes` in `wardrobes/`, `codes` in a layer; a look's row on the graphics card grows to 64 words | a layer of a pack's category in a pack's colour equals `composite_texel` (test) |
 | MC3b | Parts tinted by a look's colours: a shader of its own, written once the rest is built and seen | a part in a look's colour, in the real game |
-| MC4 | Body shapes of packs, several drawn at once: a model, a skin layout and a body each, on the character's skeleton | two players of two shapes, each with its layers and the same clips (test) |
+| MC4 | Body shapes of packs, several drawn at once: `shapes` in `wardrobes/`, a model, a skin layout and a body each; the character's clips moved to its bones (`Clips::on`); one material per shape, one looks buffer for all | a clip moves each bone as far on another body, a character's model is that of its look's shape (tests); two shapes side by side (owner check) |
 | MC5 | What each bone is for (head, hand, chest...) said by the character's file | no bone name left in `game_client` (search) |

@@ -1,6 +1,6 @@
 //! What a pack's wardrobes add to a character, and what they may not.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::fixture;
 use crate::LoadError;
@@ -470,4 +470,94 @@ fn each_rule_of_a_category_and_a_colour_is_told_with_its_file() {
     let many = format!(r#"(character: "game:player", channels: {{{many}}})"#);
     let errors = dressed(&[("mod_a", "player.ron", many.as_str())]).unwrap_err();
     assert!(errors[0].contains("50 channels"), "{errors:?}");
+}
+
+const BROAD: &str = r#"(
+    character: "game:player",
+    shapes: {"broad": (model: "models/broad.glb", layout: (8, 4), overlays: ["mane"], body: {"base": "mod_a:body"})},
+    layers: {
+        "body": (category: "base", shape: "mod_a:broad", image: "skins/body.png"),
+        "hair": (category: "hair", shape: "mod_a:broad", image: "skins/hair.png"),
+    },
+)"#;
+
+/// Another body, with its own layers: a look has those of its shape alone, and the character's own shape
+/// without the pack.
+#[test]
+fn a_pack_adds_a_body_shape() {
+    let def = dressed(&[("mod_a", "player.ron", BROAD)]).unwrap();
+    let mut look = fixture().defaults;
+    look.shape = "mod_a:broad".to_owned();
+    let worn = resolve_look(&def, &look);
+    // The default hair is not laid out for it.
+    let body = ("base".to_owned(), "mod_a:body".to_owned());
+    assert_eq!(worn.layers, BTreeMap::from([body.clone()]));
+    assert_eq!(validate_look(&def, &worn), Ok(()));
+    look.layers
+        .insert("hair".to_owned(), "mod_a:hair".to_owned());
+    let hair = ("hair".to_owned(), "mod_a:hair".to_owned());
+    assert_eq!(
+        resolve_look(&def, &look).layers,
+        BTreeMap::from([body, hair])
+    );
+    assert_eq!(resolve_look(&fixture(), &look), fixture().defaults);
+}
+
+/// A shape whose body is of a category another pack's part hides goes with it: its body stays drawn.
+#[test]
+fn no_part_hides_the_body_of_a_shape() {
+    let furry = BROAD.replace(
+        r#"{"base": "mod_a:body"}"#,
+        r#"{"base": "mod_a:body", "hair": "mod_a:hair"}"#,
+    );
+    let hood = WINGS.replace("hair_overlay", "hair");
+    let def = dressed(&[
+        ("mod_a", "player.ron", furry.as_str()),
+        ("mod_b", "player.ron", hood.as_str()),
+    ])
+    .unwrap();
+    let mut look = fixture().defaults;
+    look.parts.insert("mod_b:wings".to_owned());
+    assert!(!def.drawn(&look).layers.contains_key("hair"));
+    look.shape = "mod_a:broad".to_owned();
+    let look = resolve_look(&def, &look);
+    assert!(def.drawn(&look).layers.contains_key("hair"));
+}
+
+#[test]
+fn each_rule_of_a_shape_is_told_with_its_file() {
+    for (from, to, said) in [
+        ("broad.glb", "broad.gltf", "broad.gltf"),
+        ("(8, 4)", "(8, 257)", "sides from 1 to 256"),
+        (r#"["mane"]"#, r#"["mane", "mane"]"#, "mane"),
+        (r#"{"base": "mod_a:body"}"#, "{}", "body"),
+        (
+            r#""base": "mod_a:body""#,
+            r#""base": "mod_a:hair""#,
+            "not of category `base`",
+        ),
+        (
+            r#""base": "mod_a:body""#,
+            r#""base": "base/default""#,
+            "not drawn on body shape",
+        ),
+        (
+            r#""base": "mod_a:body""#,
+            r#""tail": "mod_a:body""#,
+            "unknown category `tail`",
+        ),
+        (
+            r#"shape: "mod_a:broad""#,
+            r#"shape: "broad""#,
+            "no body shape `broad`",
+        ),
+    ] {
+        let text = BROAD.replace(from, to);
+        assert_ne!(text, BROAD, "{from}");
+        let errors = dressed(&[("mod_a", "player.ron", text.as_str())]).unwrap_err();
+        assert!(
+            errors.iter().any(|error| error.contains(said)),
+            "{said}: {errors:#?}"
+        );
+    }
 }

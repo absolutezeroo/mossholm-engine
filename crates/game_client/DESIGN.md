@@ -328,6 +328,12 @@ The pose is the one the others see, but for an arm that carries, mines or places
 
 A part with `plays` gets a `PartAnimator` once its model is there. `animation/part.rs` reads its clips with the model, once for every wearer (`PartClips`), and poses it after its wearer's body, from which it takes two things: the slot the body plays and how far it went in the frame. It has the body's own slots and fades (`Slots`, `Fades`), so a part comes in and steps as the body does. Its clips hold at rest every node they do not key (`Clip::whole`): none keeps the place the last clip gave it.
 
+### Body shapes
+
+`assets.rs` loads every body shape of the character at once and builds one `BodyKit` for each but the default, whose own is the `CharacterKit`: its scene, its skin material and the clips on its bones. The clips are read once, on the default shape; `Skeleton::of_body` finds the same bones in another model, in the same order, and `Clips::on` moves what the clips say of places by how far apart the two bodies hold each bone (the turns are shared, not copied). So the place of a swing or an emote in the lists is the same whatever the body, and `animate` only asks a model for its own clips (`PlaysOn`).
+
+The looks buffer and the ramps are shared by the materials of all shapes; a look's row counts layers in its own shape's array (`SkinLooks::bodies`). `wear_looks` writes the shape on the character (`Worn::shape`), the default when its body could not be drawn; `spawn_models` gives the character the model of that shape, in place of the one it had.
+
 ### Reading the files again
 
 F3+A (`DebugAction::Characters`, `character/reload.rs`) reads the characters again, the one drawn with the world's packs, on an `IoTaskPool` task: files that hold replace `PlayerSkins`, and every model is dropped and built again (`spawn::drop_models`), as when a world of another game is entered; else nothing changes and the log says why.

@@ -8,7 +8,7 @@
 //!   one row of the looks buffer per distinct look ([`LookTable`]: shared, counted, freed when
 //!   no character wears it; row 0 is the default and never freed). A character's row is its
 //!   [`LookSlot`], which `light` writes in the high 16 bits of its meshes' `MeshTag`. The parts of its
-//!   look are its [`Worn`], which `parts` hangs from its bones.
+//!   look are its [`Worn`], which `parts` hangs from its bones, with its body shape, which `spawn` builds.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -323,7 +323,7 @@ pub(super) fn declare_look(
     }
 }
 
-/// Gives each character the row of the look it wears, and its parts: the replicated one resolved
+/// Gives each character the row of the look it wears, its body shape and its parts: the replicated one resolved
 /// against this client's files, the default without one. The default's row (0) when the skin cannot be
 /// drawn here.
 pub(super) fn wear_looks(
@@ -346,7 +346,15 @@ pub(super) fn wear_looks(
             || def.defaults.clone(),
             |appearance| game_content::skins::resolve_look(def, &game_sim::look_of(&appearance.0)),
         );
-        let row = looks.data.look_row(def, &def.drawn(&look)).ok();
+        // A shape whose model cannot be drawn here, told when it was loaded, is the default one.
+        let look = if looks.bodies.contains_key(&look.shape) {
+            look
+        } else {
+            let shape = def.defaults.shape.clone();
+            game_content::skins::resolve_look(def, &game_content::skins::Look { shape, ..look })
+        };
+        let row = (looks.bodies.get(&look.shape))
+            .and_then(|body| body.look_row(def, &def.drawn(&look)).ok());
         // Acquired now, the old slot given back by `release_look` when this one replaces it
         // (later): a look worn again keeps its row.
         let index = row.map_or(0, |row| looks.table.acquire(&row));
@@ -354,6 +362,7 @@ pub(super) fn wear_looks(
         // go in `PreUpdate`) keeps its row counted: a row, never a wrong look.
         let worn = Worn {
             overlays_hidden: def.hidden_by(&look).map(str::to_owned).collect(),
+            shape: look.shape,
             parts: look.parts,
         };
         commands

@@ -1,5 +1,5 @@
-//! `wardrobes/<name>.ron`: the skin layers, geometry parts, layer categories and colours a pack adds to a
-//! character of another pack, usually the game's (ADR 0043, ADR 0082). Each becomes `pack:name` in that
+//! `wardrobes/<name>.ron`: the skin layers, geometry parts, layer categories, colours and body shapes a pack
+//! adds to a character of another pack, usually the game's (ADR 0043, ADR 0082). Each becomes `pack:name` in that
 //! character's definition: a look wears it as any other. Where the pack is not loaded, [`resolve_look`](super::resolve_look) puts
 //! the character's own layer in the place of a layer, and nothing in that of a part.
 //!
@@ -11,9 +11,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
 
 use super::validate::{
-    check_codes, check_palette, check_part, check_part_on, check_path, is_look_name,
+    check_body, check_codes, check_palette, check_part, check_part_on, check_path, check_shape,
+    is_look_name,
 };
-use super::{GeometryPart, MAX_LOOK_NAME_BYTES, MAX_RAMPS, SkinLayer, SkinsDef};
+use super::{BodyShape, GeometryPart, MAX_LOOK_NAME_BYTES, MAX_RAMPS, SkinLayer, SkinsDef};
 use crate::{ContentError, LoadError, blocks::pack_set, file_stem, pack::PackManifest};
 
 /// The most layers a character may have, those added to it included: what every graphics card holds
@@ -21,6 +22,9 @@ use crate::{ContentError, LoadError, blocks::pack_set, file_stem, pack::PackMani
 pub const MAX_CHARACTER_LAYERS: usize = 256;
 /// The most geometry parts a character may have, those added to it included.
 pub const MAX_CHARACTER_PARTS: usize = 256;
+/// The most body shapes a character may have, those added to it included: each is a model and a texture
+/// array loaded with the world.
+pub const MAX_CHARACTER_SHAPES: usize = 16;
 /// The most layer categories a character may have, those added to it included.
 pub const MAX_CHARACTER_CATEGORIES: usize = 64;
 /// The most channels a character may have, those added to it included: a look's row on the graphics card
@@ -43,7 +47,7 @@ pub struct WardrobePack<'a, S> {
 }
 
 /// Contents of a `wardrobes/<name>.ron` file: layers for the skin of a character of another pack, the
-/// categories and colours they need, and parts hung from its bones.
+/// categories and colours they need, parts hung from its bones, and other bodies.
 ///
 /// What a pack adds is named with its pack before, `mymod:gloves`, here too: a name without one is of the
 /// character's own file.
@@ -99,6 +103,10 @@ pub struct WardrobeFile {
     /// hides is the character's.
     #[serde(default)]
     pub parts: BTreeMap<String, GeometryPart>,
+    /// Name -> body shape: another body on the character's bones, which every clip plays on. Its model is
+    /// of this pack; the layers of its `body` are of this pack too, named `mymod:...`, laid out for it.
+    #[serde(default)]
+    pub shapes: BTreeMap<String, BodyShape>,
 }
 
 /// A layer category a pack adds to a character.
@@ -153,9 +161,16 @@ pub fn add_wardrobes<S: AsRef<str>>(
         id
     };
 
-    // Categories and colours first: the layers and parts of any pack may name them.
+    // Shapes, categories and colours first: the layers and parts of any pack may name them.
     for from in &opened {
         let own = from.says.character == character;
+        for (name, shape) in &from.says.shapes {
+            let id = check_names(&mut errors, from, "shape", name);
+            check_shape(&mut errors, &format!("{}: shapes.{name}", from.file), shape);
+            if own {
+                dressed.shapes.insert(id, shape.clone());
+            }
+        }
         for (name, category) in &from.says.categories {
             let id = check_names(&mut errors, from, "category", name);
             if own {
@@ -206,7 +221,7 @@ pub fn add_wardrobes<S: AsRef<str>>(
             let id = check_names(&mut errors, from, "layer", name);
             check_path(&mut errors, format!("{at}.image"), &layer.image, ".png");
             if worn {
-                if let Err(message) = check_place(&dressed, layer, &from.needs) {
+                if let Err(message) = check_place(&dressed, &id, layer, &from.needs) {
                     errors.push(error_at(&at, message));
                 }
                 check_codes(&mut errors, &dressed, &at, layer);
@@ -221,6 +236,19 @@ pub fn add_wardrobes<S: AsRef<str>>(
                 check_part_on(&mut errors, &dressed, &at, part);
                 dressed.parts.insert(id, part.clone());
             }
+        }
+    }
+    // The bodies last: their layers are there.
+    for from in opened
+        .iter()
+        .filter(|from| from.says.character == character)
+    {
+        for (name, shape) in &from.says.shapes {
+            let (at, id) = (
+                format!("{}: shapes.{name}", from.file),
+                format!("{}:{name}", from.pack),
+            );
+            check_body(&mut errors, &dressed, &at, &id, shape);
         }
     }
     check_counts(&mut errors, character, &dressed);
@@ -283,6 +311,7 @@ fn check_counts(errors: &mut Vec<ContentError>, character: &str, def: &SkinsDef)
     let ramps = def.fixed.len() + def.palettes.values().map(Vec::len).sum::<usize>();
     for (what, count, most) in [
         ("layers", def.layers.len(), MAX_CHARACTER_LAYERS),
+        ("body shapes", def.shapes.len(), MAX_CHARACTER_SHAPES),
         ("parts", def.parts.len(), MAX_CHARACTER_PARTS),
         ("categories", def.categories.len(), MAX_CHARACTER_CATEGORIES),
         ("channels", def.channels.len(), MAX_CHARACTER_CHANNELS),
@@ -354,10 +383,15 @@ fn check_name(what: &str, name: &str, id: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Whether a look of `def` can wear `layer`, of a pack that depends on `needs`.
-fn check_place(def: &SkinsDef, layer: &SkinLayer, needs: &BTreeSet<String>) -> Result<(), String> {
+/// Whether a look of `def` can wear `layer`, its layer `id`, of a pack that depends on `needs`.
+fn check_place(
+    def: &SkinsDef,
+    id: &str,
+    layer: &SkinLayer,
+    needs: &BTreeSet<String>,
+) -> Result<(), String> {
     let (category, shape) = (&layer.category, &layer.shape);
-    for name in std::iter::once(category).chain(&layer.codes) {
+    for name in [category, shape].into_iter().chain(&layer.codes) {
         if added_by(name).is_some_and(|pack| !needs.contains(pack)) {
             return Err(format!("`{name}` is of a pack this one does not depend on"));
         }
@@ -368,7 +402,7 @@ fn check_place(def: &SkinsDef, layer: &SkinLayer, needs: &BTreeSet<String>) -> R
     let Some(body) = def.shapes.get(shape).map(|shape| &shape.body) else {
         return Err(format!("the character has no body shape `{shape}`"));
     };
-    if body.contains_key(category) {
+    if body.get(category).is_some_and(|own| own != id) {
         return Err(format!(
             "`{category}` is the body of the shape `{shape}`: no look changes it"
         ));

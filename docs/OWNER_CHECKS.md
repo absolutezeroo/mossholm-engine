@@ -63,7 +63,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     The same with a part (`parts`, a `.glb` hung from `back_slot`): it is on the back and follows it, lit as
     the player, and gone in a world without the pack. With `plays`, it folds and flaps as the player stands,
     walks, falls and flies, without a jolt between two. A colour of hair a pack adds is there with the pack,
-    and the game's own without it.
+    and the game's own without it. A body shape of a pack beside the game's: each has its skin, and walks,
+    mines and waves without its limbs coming apart.
     F3+A in the game after a change in `assets/animations/`: the player is drawn anew. Try `poise`:
     with `head_most: 10` and `lean: 0` the neck is stiff and the body stays straight.
     **Menus laid out by files** (ADR 0079): the title, the pause, the loading and saving screens

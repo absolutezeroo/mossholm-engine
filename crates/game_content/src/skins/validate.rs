@@ -4,8 +4,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
-    GeometryPart, LayerPixels, Look, MAX_LAYOUT_SIDE, MAX_LOOK_NAME_BYTES, MAX_LOOK_PARTS,
-    MAX_RAMPS, MAX_SKIN_LAYERS, MAX_TINT_CHANNELS, RAMP_LEN, SkinLayer, SkinsDef,
+    BodyShape, GeometryPart, LayerPixels, Look, MAX_LAYOUT_SIDE, MAX_LOOK_NAME_BYTES,
+    MAX_LOOK_PARTS, MAX_RAMPS, MAX_SKIN_LAYERS, MAX_TINT_CHANNELS, RAMP_LEN, SkinLayer, SkinsDef,
+    added_by,
 };
 use crate::animations::{MAX_CLIP_FADE_MS, MAX_CLIP_NAME_BYTES, STRIDE_RANGE};
 use crate::{ContentError, parse_hex_color};
@@ -271,28 +272,7 @@ pub fn validate_skins(def: &SkinsDef) -> Vec<ContentError> {
         errors.push(ContentError::EmptyTable("shapes".into()));
     }
     for (id, shape) in &def.shapes {
-        check_path(
-            &mut errors,
-            format!("shapes.{id}.model"),
-            &shape.model,
-            ".glb",
-        );
-        let (w, h) = shape.layout;
-        if !(1..=MAX_LAYOUT_SIDE).contains(&w) || !(1..=MAX_LAYOUT_SIDE).contains(&h) {
-            errors.push(ContentError::OutOfRange {
-                at: format!("shapes.{id}.layout"),
-                expected: "sides from 1 to 256 texels",
-            });
-        }
-        let mut own = BTreeSet::new();
-        for overlay in &shape.overlays {
-            if !own.insert(overlay.as_str()) {
-                errors.push(ContentError::DuplicateId {
-                    at: format!("shapes.{id}.overlays"),
-                    name: overlay.clone(),
-                });
-            }
-        }
+        check_shape(&mut errors, &format!("shapes.{id}"), shape);
     }
 
     // Channels and fixed ramps.
@@ -388,37 +368,7 @@ pub fn validate_skins(def: &SkinsDef) -> Vec<ContentError> {
 
     // Bodies: each shape wears at least one layer, of its own, in a known category.
     for (id, shape) in &def.shapes {
-        let at = format!("shapes.{id}.body");
-        if shape.body.is_empty() {
-            errors.push(ContentError::EmptyTable(at.clone()));
-        }
-        if shape.body.len() > MAX_SKIN_LAYERS {
-            errors.push(ContentError::OutOfRange {
-                at: at.clone(),
-                expected: "at most 8 layers, the most a look holds",
-            });
-        }
-        for (category, layer_id) in &shape.body {
-            let at = format!("{at}.{category}");
-            if !categories.contains(category.as_str()) {
-                unknown(&mut errors, at.clone(), "category", category);
-            }
-            let error = match def.layers.get(layer_id) {
-                None => Some(LookError::UnknownLayer(layer_id.clone())),
-                Some(layer) if layer.category != *category => Some(LookError::WrongCategory {
-                    layer: layer_id.clone(),
-                    category: category.clone(),
-                }),
-                Some(layer) if layer.shape != *id => Some(LookError::WrongShape {
-                    layer: layer_id.clone(),
-                    shape: id.clone(),
-                }),
-                Some(_) => None,
-            };
-            if let Some(error) = error {
-                errors.push(ContentError::InvalidLook { at, error });
-            }
-        }
+        check_body(&mut errors, def, &format!("shapes.{id}"), id, shape);
     }
 
     // Geometry parts.
@@ -436,6 +386,72 @@ pub fn validate_skins(def: &SkinsDef) -> Vec<ContentError> {
         });
     }
     errors
+}
+
+/// What a shape says of itself, whatever character has it.
+pub(super) fn check_shape(errors: &mut Vec<ContentError>, at: &str, shape: &BodyShape) {
+    check_path(errors, format!("{at}.model"), &shape.model, ".glb");
+    let (w, h) = shape.layout;
+    if !(1..=MAX_LAYOUT_SIDE).contains(&w) || !(1..=MAX_LAYOUT_SIDE).contains(&h) {
+        errors.push(ContentError::OutOfRange {
+            at: format!("{at}.layout"),
+            expected: "sides from 1 to 256 texels",
+        });
+    }
+    let mut own = BTreeSet::new();
+    for overlay in &shape.overlays {
+        if !own.insert(overlay.as_str()) {
+            errors.push(ContentError::DuplicateId {
+                at: format!("{at}.overlays"),
+                name: overlay.clone(),
+            });
+        }
+    }
+}
+
+/// The body of the shape `id`: at least one layer, of its own, in categories the character `def` has.
+pub(super) fn check_body(
+    errors: &mut Vec<ContentError>,
+    def: &SkinsDef,
+    at: &str,
+    id: &str,
+    shape: &BodyShape,
+) {
+    let at = format!("{at}.body");
+    if shape.body.is_empty() {
+        errors.push(ContentError::EmptyTable(at.clone()));
+    }
+    if shape.body.len() > MAX_SKIN_LAYERS {
+        errors.push(ContentError::OutOfRange {
+            at: at.clone(),
+            expected: "at most 8 layers, the most a look holds",
+        });
+    }
+    for (category, layer_id) in &shape.body {
+        let at = format!("{at}.{category}");
+        if !def.categories.contains(category) {
+            errors.push(ContentError::UnknownName {
+                at: at.clone(),
+                kind: "category",
+                name: category.clone(),
+            });
+        }
+        let error = match def.layers.get(layer_id) {
+            None => Some(LookError::UnknownLayer(layer_id.clone())),
+            Some(layer) if layer.category != *category => Some(LookError::WrongCategory {
+                layer: layer_id.clone(),
+                category: category.clone(),
+            }),
+            Some(layer) if layer.shape != id => Some(LookError::WrongShape {
+                layer: layer_id.clone(),
+                shape: id.to_owned(),
+            }),
+            Some(_) => None,
+        };
+        if let Some(error) = error {
+            errors.push(ContentError::InvalidLook { at, error });
+        }
+    }
 }
 
 /// A layer's codes: channels and fixed ramps there are, as many as a byte counts.
@@ -530,8 +546,10 @@ pub(super) fn check_part_on(
         });
     }
     let shapes = || def.shapes.values();
+    // A shape of a pack may wear anything as its body, which `SkinsDef::drawn` keeps: it forbids no part.
+    let own = || def.shapes.iter().filter(|(id, _)| added_by(id).is_none());
     for hidden in &part.hides {
-        if shapes().any(|shape| shape.body.contains_key(hidden)) {
+        if own().any(|(_, shape)| shape.body.contains_key(hidden)) {
             errors.push(ContentError::OutOfRange {
                 at: format!("{at}.hides"),
                 expected: "overlays or categories outside every shape's body: nothing hides the body",

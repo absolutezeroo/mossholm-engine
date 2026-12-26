@@ -41,7 +41,7 @@ full format):
 | `bones` | list of text | refused | Bones driven by the animation clips. Names are an API contract: clips address them by name path. |
 | `secondary_bones` | list of text | refused | Bones the client drives itself (springs), never the clips. |
 | `attach_points` | list of text | refused | Empty nodes where equipment attaches. |
-| `shapes` | map from text to [BodyShape](#bodyshape) | refused | Shape id -> body shape. |
+| `shapes` | map from text to [BodyShape](#bodyshape) | refused | Shape id -> body shape. Other packs add theirs in `wardrobes/`. |
 | `channels` | list of text | refused | The channels a player colours, in texel-code order (`0..`). |
 | `fixed` | map from text to list of text | refused | Name -> a ramp no player chooses; its texel code follows the channels, in name order. |
 | `palettes` | map from text to list of list of text | refused | Channel -> the closed list of ramps a player picks from. |
@@ -56,7 +56,7 @@ Boxes on the bones with one skin layout.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `model` | text | refused | glb of the boxes (and the clips), relative to the pack directory. |
+| `model` | text | refused | glb of the boxes, relative to the pack directory. That of the default shape has the clips too: they play on every other shape, whose model has the same bones, each under the same one. |
 | `layout` | `(…)` of whole number, 0 to 65535, whole number, 0 to 65535 | refused | Size of the skin image, in texels: (width, height). |
 | `overlays` | list of text | refused | Names of the overlay meshes (inflated boxes with cut-out texels) a part may hide. |
 | `body` | map from text to text | refused | The body: category -> the layer every look on this shape wears there. No look changes or removes it and no part hides it, so every character is drawn (the owner, 2026-12-21: the base is the player's body, as a Minecraft skin's model; ADR 0043 amendment "a look always wears its shape's body"). Never empty. |

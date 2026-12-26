@@ -82,13 +82,14 @@ impl MaterialExtension for SkinExtension {
     }
 }
 
-/// The players' material, its looks buffer and what fills it.
+/// The players' materials, the looks buffer they share and what fills it.
 #[derive(Resource, Debug)]
 pub struct SkinLooks {
-    pub material: Handle<SkinMaterial>,
+    /// One per body shape that can be drawn.
+    pub materials: Vec<Handle<SkinMaterial>>,
     pub buffer: Handle<ShaderBuffer>,
-    /// The loaded body shape's data, each look's row is computed from.
-    pub data: super::skin::SkinData,
+    /// The data of each of those shapes, by its name: a look's row is computed from its own.
+    pub bodies: std::collections::BTreeMap<String, super::skin::SkinData>,
     /// The rows written in the buffer; row 0 is the default look.
     pub table: super::looks::LookTable,
 }

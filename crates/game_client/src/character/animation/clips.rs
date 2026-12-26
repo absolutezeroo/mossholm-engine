@@ -1,6 +1,8 @@
 //! The clips of a character's model, read once into tables, and the pose they are laid in, one
 //! over another (ADR 0074). Pure: no entity, no clock.
 
+use std::sync::Arc;
+
 use bevy::animation::{AnimationTargetId, animated_field};
 use bevy::asset::uuid::Uuid;
 use bevy::gltf::{Gltf, GltfNode};
@@ -20,6 +22,9 @@ const LONGEST: f32 = 10.0;
 const FARTHEST: f32 = 1.0;
 /// How far apart the ends of a loop may be, in degrees and in blocks, before it is told.
 const GAP: (f32, f32) = (5.0, 0.05);
+/// How far another body may turn a bone at rest from where the character does, in degrees: the clips say
+/// how a bone is turned, whatever its rest.
+const TURNED: f32 = 1.0;
 /// The bones an action turns from where the layers below hold them, instead of taking them over:
 /// a walker that swings an arm still leans and sways.
 const CORE: [&str; 5] = ["root", "hips", "body", "chest", "head"];
@@ -110,6 +115,43 @@ impl Skeleton {
         Self(bones.collect())
     }
 
+    /// These bones as the body `gltf` holds them, in the same order; or why the clips of these cannot play
+    /// on it: a bone that is not there, hangs from another, or is turned otherwise at rest.
+    pub fn of_body(&self, gltf: &Gltf, nodes: &Assets<GltfNode>) -> Result<Self, String> {
+        let names: Vec<_> = self.names().map(str::to_owned).collect();
+        self.held_as(&Self::read(gltf, nodes, &names))
+    }
+
+    fn held_as(&self, body: &Self) -> Result<Self, String> {
+        fn above<'a>(skeleton: &'a Skeleton, bone: &Bone) -> Option<&'a str> {
+            Some(skeleton.0.get(bone.parent?)?.name.as_str())
+        }
+        let bones = self.0.iter().map(|bone| {
+            let name = &bone.name;
+            let found = (body.0.iter().find(|other| other.name == *name))
+                .ok_or_else(|| format!("its model has no bone `{name}`"))?;
+            let (from, expected) = (above(body, found), above(self, bone));
+            if from != expected {
+                return Err(format!(
+                    "its bone `{name}` hangs from {from:?}, expected {expected:?}"
+                ));
+            }
+            let turned = found.rest.rotation.angle_between(bone.rest.rotation);
+            if turned.to_degrees() > TURNED {
+                return Err(format!(
+                    "its bone `{name}` is turned by {:.0} degrees at rest from the character's",
+                    turned.to_degrees()
+                ));
+            }
+            Ok(Bone {
+                rest: found.rest,
+                from: found.from,
+                ..bone.clone()
+            })
+        });
+        bones.collect::<Result<_, _>>().map(Self)
+    }
+
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.0.iter().map(|bone| bone.name.as_str())
     }
@@ -165,11 +207,12 @@ impl Skeleton {
     }
 }
 
-/// What a clip says of one bone: nothing of a channel it does not key.
+/// What a clip says of one bone: nothing of a channel it does not key. The samples are shared by the
+/// bodies that play it.
 #[derive(Clone, Debug, Default)]
 struct Track {
-    rotation: Option<Box<[Quat]>>,
-    translation: Option<Box<[Vec3]>>,
+    rotation: Option<Arc<[Quat]>>,
+    translation: Option<Arc<[Vec3]>>,
 }
 
 /// A clip, sampled evenly from its start to its end.
@@ -224,6 +267,28 @@ impl Clip {
         empty.whole(skeleton)
     }
 
+    /// This clip of `from` for `to`, the same bones as another body holds them: a bone it moves goes as far
+    /// from its place there.
+    pub fn on(&self, from: &Skeleton, to: &Skeleton) -> Self {
+        let bones = self.tracks.iter().zip(&from.0).zip(&to.0);
+        let tracks = bones.map(|((track, from), to)| {
+            let by = to.rest.translation - from.rest.translation;
+            let moved = |places: &Arc<[Vec3]>| places.iter().map(|place| *place + by).collect();
+            Track {
+                rotation: track.rotation.clone(),
+                translation: if by == Vec3::ZERO {
+                    track.translation.clone()
+                } else {
+                    track.translation.as_ref().map(moved)
+                },
+            }
+        });
+        Self {
+            tracks: tracks.collect(),
+            ..*self
+        }
+    }
+
     /// This clip, holding at rest what it does not key: no bone is left where the last clip had it.
     pub fn whole(mut self, skeleton: &Skeleton) -> Self {
         let samples = self.steps as usize + 1;
@@ -238,8 +303,8 @@ impl Clip {
         let mut keyed = false;
         for (track, bone) in self.tracks.iter().zip(&skeleton.0) {
             keyed |= track.rotation.is_some() || track.translation.is_some();
-            let turns = track.rotation.iter().flatten();
-            let places = track.translation.iter().flatten();
+            let turns = track.rotation.iter().flat_map(|turns| turns.iter());
+            let places = track.translation.iter().flat_map(|places| places.iter());
             if !turns.clone().all(|turn| turn.is_finite())
                 || !places.clone().all(|place| place.is_finite())
             {

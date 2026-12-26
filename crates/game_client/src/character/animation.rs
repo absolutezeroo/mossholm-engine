@@ -38,6 +38,7 @@ pub(crate) use clips::tests::shipped_clips;
 pub use part::{PartAnimator, PartBone, PartClips};
 pub use slots::{Clips, Models};
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use bevy::ecs::system::SystemParam;
@@ -297,6 +298,11 @@ pub fn facing_yaw(x: f32, z: f32) -> f32 {
 /// A bone the clips move: its `Transform` is written here, every frame.
 #[derive(Component)]
 pub struct ClipBone;
+
+/// On the model of another body shape than the default: the clips on its own bones
+/// ([`Clips::on`]).
+#[derive(Component)]
+pub struct PlaysOn(pub Arc<Clips>);
 
 /// What a character model plays, and the bones it moves.
 #[derive(Component)]
@@ -622,7 +628,12 @@ pub(crate) fn animate(
     time: Res<'_, Time>,
     kit: Res<'_, CharacterKit>,
     settings: Res<'_, AnimationSettings>,
-    mut models: Query<'_, '_, (&ChildOf, &mut Transform, &mut Animator), With<CharacterModel>>,
+    mut models: Query<
+        '_,
+        '_,
+        (&ChildOf, &mut Transform, &mut Animator, Option<&PlaysOn>),
+        With<CharacterModel>,
+    >,
     characters: Query<
         '_,
         '_,
@@ -663,7 +674,8 @@ pub(crate) fn animate(
             look,
             ahead: clips.eyes_ahead,
         });
-    for (parent, mut transform, mut animator) in &mut models {
+    for (parent, mut transform, mut animator, own) in &mut models {
+        let clips = own.map_or(clips, |own| own.0.as_ref());
         let Ok((&pos, &vel, &movement, held, other, emote, local)) =
             characters.get(parent.parent())
         else {

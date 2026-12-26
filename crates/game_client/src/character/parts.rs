@@ -23,9 +23,12 @@ use super::light::tag_again;
 use super::material::{LitMaterials, Spawned};
 use super::spawn::{CharacterBones, CharacterModel};
 
-/// On a character: the parts its look wears, by id, all known here.
+/// On a character: what its look asks of its model, all known here.
 #[derive(Component, Clone, PartialEq, Eq, Default, Debug)]
 pub(super) struct Worn {
+    /// Its body shape, one that can be drawn.
+    pub shape: String,
+    /// The parts it wears, by id.
     pub parts: BTreeSet<String>,
     /// The overlays of its body they hide.
     pub overlays_hidden: BTreeSet<String>,

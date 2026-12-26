@@ -386,3 +386,56 @@ fn a_clip_of_another_model_finds_the_bones_by_name() {
     );
     std::fs::remove_dir_all(&folder).ok();
 }
+
+/// On another body, a bone moves as far from its own place as it does on the character's, and turns the same.
+#[test]
+fn a_clip_plays_on_a_body_of_other_proportions() {
+    let clips = shipped_clips();
+    let mut body = clips.skeleton.clone();
+    let longer = Vec3::new(0.0, 0.25, 0.0);
+    for bone in &mut body.0 {
+        bone.rest.translation += longer;
+    }
+    // As an editor may write them, in any order.
+    let mut shuffled = Skeleton(body.0.iter().rev().cloned().collect());
+    let last = shuffled.0.len() - 1;
+    for bone in &mut shuffled.0 {
+        bone.parent = bone.parent.map(|parent| last - parent);
+    }
+    let skeleton = clips.skeleton.held_as(&shuffled).unwrap();
+    assert!(skeleton.names().eq(clips.skeleton.names()));
+    let there = clips.on(skeleton);
+    for slot in BodySlot::ALL {
+        let held = |clips: &Clips| {
+            let (mut pose, clip) = (Pose::default(), &clips.of(slot).clip);
+            pose.rest(&clips.skeleton);
+            pose.lay(clip, clip.length() / 3.0, 1.0);
+            pose.bones().to_vec()
+        };
+        for (own, other) in held(&clips).iter().zip(held(&there)) {
+            assert!(own.rotation == other.rotation, "{slot:?}");
+            let off = other.translation - own.translation - longer;
+            assert!(off.length() < 1e-5, "{slot:?}: {off}");
+        }
+    }
+}
+
+#[test]
+fn a_body_with_other_bones_is_refused() {
+    let own = shipped_clips().skeleton;
+    let place = own.head().unwrap();
+    let told = |edit: &dyn Fn(&mut Skeleton)| {
+        let mut body = own.clone();
+        edit(&mut body);
+        own.held_as(&body).unwrap_err()
+    };
+    let lost = told(&|body| body.0[place].name = "crest".to_owned());
+    assert!(lost.contains("no bone `head`"), "{lost}");
+    let moved = told(&|body| body.0[place].parent = None);
+    assert!(moved.contains("`head` hangs from None"), "{moved}");
+    let turned = told(&|body| body.0[place].rest.rotation *= Quat::from_rotation_x(0.5));
+    assert!(
+        turned.contains("`head` is turned by 29 degrees"),
+        "{turned}"
+    );
+}
