@@ -119,7 +119,7 @@ fn face(
             max_width: percent(100),
             min_height: px(min_height),
             flex_shrink: 0.0,
-            padding: UiRect::axes(px(theme.gap * 0.5), px(0)),
+            padding: UiRect::axes(px(theme.button_padding), px(0)),
             border: UiRect::all(px(theme.button_border)),
             // Rounded like the tall buttons, never past a half circle.
             border_radius: BorderRadius::all(px(theme.button_radius.min(min_height / 2.0))),

@@ -13,9 +13,6 @@ use bevy::ui_widgets::{ControlOrientation, ScrollArea, ScrollIntoView, Scrollbar
 use super::focus::UiRow;
 use super::theme::UiTheme;
 
-/// The shortest the bar's thumb gets, in logical pixels.
-const MIN_THUMB: f32 = 24.0;
-
 /// Spawns an empty scrolled column carrying `marker`, filling what its parent leaves; its rows
 /// are the children of the entity returned.
 pub fn spawn_scroll(
@@ -30,7 +27,7 @@ pub fn spawn_scroll(
         ..default()
     };
     let rows = Node {
-        row_gap: px(theme.gap * 0.7),
+        row_gap: px(theme.list_gap),
         ..default()
     };
     spawn_in(parent, frame, rows, marker, theme)
@@ -48,7 +45,7 @@ pub fn spawn_list(
     let frame = Node {
         max_width: percent(100),
         // As much as the bar takes on the other side: the rows stay centred.
-        padding: UiRect::left(px(theme.gap * 0.5 + theme.scrollbar_width)),
+        padding: UiRect::left(px(theme.scroll_padding + theme.scrollbar_width)),
         ..default()
     };
     spawn_in(parent, frame, rows, marker, theme)
@@ -66,7 +63,7 @@ fn spawn_in(
         .spawn(Node {
             // A flex item is otherwise at least as tall as its content: nothing would scroll.
             min_height: px(0),
-            column_gap: px(theme.gap * 0.5),
+            column_gap: px(theme.scroll_padding),
             ..frame
         })
         .with_children(|frame| {
@@ -92,7 +89,11 @@ fn spawn_in(
                     border_radius: BorderRadius::all(px(theme.scrollbar_width / 2.0)),
                     ..default()
                 },
-                Scrollbar::new(area, ControlOrientation::Vertical, MIN_THUMB),
+                Scrollbar::new(
+                    area,
+                    ControlOrientation::Vertical,
+                    theme.scrollbar_min_thumb,
+                ),
                 BackgroundColor(theme.field),
                 children![(
                     ScrollbarThumb {
