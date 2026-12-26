@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::de::DeserializeOwned;
 
-use super::menu::MenuSpec;
+use super::menu::{ListSpec, MenuSpec};
 use super::{
     Click, Element, ElementKind, Errors, Length, MAX_SCREEN_DEPTH, MAX_SCREEN_ELEMENTS,
     MAX_SCREEN_FILE_BYTES, MAX_SCREEN_NAME_BYTES, MAX_SCREEN_NAMES, MAX_SCREEN_SLOTS,
@@ -234,6 +234,8 @@ pub(super) struct LookCheck<'a> {
     definition: &'a ScreenDef,
     /// Set while a menu's look is checked.
     menu: Option<&'a MenuSpec>,
+    /// The list whose item the elements checked are of.
+    item: Option<&'a ListSpec>,
     names: BTreeSet<String>,
     /// The elements clicks refer to, checked once every name is known.
     referred: Vec<&'a str>,
@@ -262,6 +264,7 @@ impl<'a> LookCheck<'a> {
             textures,
             definition,
             menu,
+            item: None,
             names: BTreeSet::new(),
             referred: Vec::new(),
             placed: BTreeMap::new(),
@@ -331,14 +334,37 @@ impl<'a> LookCheck<'a> {
             self.error(format!("more than {MAX_SCREEN_DEPTH} elements deep"));
             return;
         }
+        let outer = self.item;
+        if let ElementKind::List { of } = &element.kind {
+            let found = self
+                .menu
+                .and_then(|menu| menu.lists.iter().find(|list| list.name == of));
+            self.item = found.or(outer);
+        }
         for child in &element.children {
             self.element(child, depth + 1);
         }
+        self.item = outer;
     }
 
     fn kind(&mut self, kind: &'a ElementKind) {
         match kind {
             ElementKind::Panel => {}
+            ElementKind::Scroll => {
+                if self.menu.is_none() {
+                    self.error("only a menu has the engine's elements".to_owned());
+                }
+            }
+            ElementKind::List { of } => {
+                let known = self
+                    .menu
+                    .is_some_and(|menu| menu.lists.iter().any(|list| list.name == of));
+                if !known {
+                    self.error(format!("unknown list `{of}`"));
+                } else if self.item.is_some() {
+                    self.error("a List in a List".to_owned());
+                }
+            }
             ElementKind::GameName { size, color }
             | ElementKind::Notice { size, color }
             | ElementKind::Version { size, color }
@@ -365,6 +391,17 @@ impl<'a> LookCheck<'a> {
                                  `{}.screen.name`",
                                 self.pack
                             ));
+                        }
+                    }
+                    (None, Some(value)) if self.menu.is_some() => {
+                        let of_item = self
+                            .item
+                            .is_some_and(|list| list.values.contains(&value.as_str()));
+                        let of_menu = self
+                            .menu
+                            .is_some_and(|menu| menu.values.contains(&value.as_str()));
+                        if !of_item && !of_menu {
+                            self.error(format!("unknown menu value `{value}`"));
                         }
                     }
                     (None, Some(value)) => {
@@ -403,10 +440,17 @@ impl<'a> LookCheck<'a> {
                                 self.error(format!("unknown action `{action}`"));
                             }
                         }
-                        Click::Do(action) => match self.menu {
-                            Some(menu) if menu.actions.contains(&action.as_str()) => {}
-                            _ => self.error(format!("unknown menu action `{action}`")),
-                        },
+                        Click::Do(action) => {
+                            let of_item = self
+                                .item
+                                .is_some_and(|list| list.actions.contains(&action.as_str()));
+                            let of_menu = self
+                                .menu
+                                .is_some_and(|menu| menu.actions.contains(&action.as_str()));
+                            if !of_item && !of_menu {
+                                self.error(format!("unknown menu action `{action}`"));
+                            }
+                        }
                         Click::Show(name) | Click::Hide(name) | Click::Toggle(name) => {
                             if self.menu.is_some() {
                                 self.error("a menu's button only does actions".to_owned());

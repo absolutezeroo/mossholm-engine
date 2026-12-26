@@ -72,7 +72,8 @@ pub(crate) fn node(layout: &Layout, scale: f32) -> Node {
         padding: UiRect::all(px(layout.padding)),
         justify_content,
         align_items,
-        flex_shrink: 0.0,
+        flex_grow: if layout.grow { 1.0 } else { 0.0 },
+        flex_shrink: if layout.grow { 1.0 } else { 0.0 },
         ..default()
     }
 }

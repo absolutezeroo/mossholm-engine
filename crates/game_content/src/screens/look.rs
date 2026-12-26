@@ -58,12 +58,21 @@ const fn shown() -> bool {
 pub enum ElementKind {
     /// Holds its children, nothing else.
     Panel,
+    /// A column that scrolls when its children do not fit, which the game fills again as what it
+    /// shows changes. A menu's only, one in a menu. Its `width` is the least width of the column.
+    Scroll,
+    /// Its children, once for each item the game lists under the name `of`. A menu's only.
+    List {
+        /// The name of what is listed, among those the menu has.
+        of: String,
+    },
     /// Exactly one of a fixed text and a value (a text or a number).
     Text {
         /// A key of the language files (ADR 0073).
         #[serde(default)]
         text: Option<String>,
-        /// The name of one of the screen's values, a number or a text, shown as it changes.
+        /// The name of one of the screen's values, a number or a text, shown as it changes. In a
+        /// menu, a text the game gives the menu, or the item of the `List` it is in.
         #[serde(default)]
         value: Option<String>,
         /// Its height in look pixels.
@@ -265,6 +274,8 @@ pub struct Layout {
     pub margin: Margin,
     /// The widest it may be, written as `width`.
     pub max_width: Option<Length>,
+    /// It takes the room its siblings leave, and gives it back when there is less.
+    pub grow: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]

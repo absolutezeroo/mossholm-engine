@@ -66,6 +66,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     **The block bar** (`assets/ui/menus/block_bar.ron`): nine places at the bottom, the picked one
     framed, the item's picture in each; the wheel past the ninth turns the page where blocks are
     free; in a world without cheats it shows the inventory's counts and follows a placement.
+    **The world list** (`assets/ui/menus/solo.ron`): Solo looks as it did, the rows with their
+    name, what is said of them, Play and Delete; Delete asks and Escape cancels; many worlds or a
+    small window scroll, with New world and Back staying below; a long line wraps.
 
 ## Stopping (5 minutes)
 

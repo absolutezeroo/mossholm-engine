@@ -22,7 +22,9 @@ use crate::content;
 use crate::screens::{SlotStyle, slot_grid, slot_node};
 use crate::texts::Texts;
 use crate::ui::button::UiButton;
+use crate::ui::focus::UiRow;
 use crate::ui::look::{colour, image, node, picture};
+use crate::ui::scroll::spawn_list;
 use crate::ui::theme::UiTheme;
 
 /// One menu's look and the pack it is of, whose textures a bare name means.
@@ -146,8 +148,13 @@ pub(super) struct Parts<'a> {
 pub(super) struct Facts<'a> {
     /// Whether the condition of a `visible_if` holds.
     pub holds: &'a dyn Fn(&str) -> bool,
-    /// Whether this action is offered now, and if so what its button carries.
-    pub act: &'a dyn Fn(&mut EntityCommands<'_>, &str) -> bool,
+    /// Whether this action is offered now, and if so what its button carries (disabled where it
+    /// waits). The item is that of the list the button is in.
+    pub act: &'a dyn Fn(&mut EntityCommands<'_>, &str, Option<&Item>) -> bool,
+    /// A text of the menu that a `Text` shows by name.
+    pub value: &'a dyn Fn(&str) -> Option<String>,
+    /// What the list of this name shows.
+    pub items: &'a dyn Fn(&str) -> Vec<Item>,
     /// Why the last session ended.
     pub notice: Option<&'a str>,
     /// The line the menu keeps up to date; `None` where it has none now.
@@ -157,6 +164,18 @@ pub(super) struct Facts<'a> {
     /// What is behind it, where the look says nothing.
     pub backdrop: Color,
 }
+
+/// One item of a list.
+pub(super) struct Item {
+    /// What its buttons' names end with and tell it apart by; empty where it has no button.
+    pub id: String,
+    /// Its texts, by the names the menu declares.
+    pub values: Vec<(&'static str, String)>,
+}
+
+/// The scrolled column of a menu: what changes is in it, and is built again ([`refill`]).
+#[derive(Component)]
+pub(super) struct MenuScroll;
 
 /// A menu's `Status` element: its first words, and what marks it for the menu to follow.
 pub(super) struct Status<'a> {
@@ -220,7 +239,7 @@ pub(super) fn spawn(
     ));
     spawned.with_children(|screen| {
         for child in &menu.look.root.children {
-            builder.element(screen, child, false);
+            builder.element(screen, child, Within::default());
         }
     });
     Some(spawned.id())
@@ -252,7 +271,9 @@ pub(super) fn spawn_over_game(
         parts,
         facts: Facts {
             holds: &|_| false,
-            act: &|_, _| false,
+            act: &|_, _, _| false,
+            value: &|_| None,
+            items: &|_| Vec::new(),
             notice: None,
             status: None,
             focus: false,
@@ -272,10 +293,59 @@ pub(super) fn spawn_over_game(
     ));
     spawned.with_children(|screen| {
         for child in &menu.look.root.children {
-            builder.element(screen, child, false);
+            builder.element(screen, child, Within::default());
         }
     });
     Some(spawned.id())
+}
+
+/// Builds what changes of the menu `name` again, in its scrolled column `scroll`.
+pub(super) fn refill(
+    commands: &mut Commands<'_, '_>,
+    scroll: Entity,
+    name: &str,
+    parts: Parts<'_>,
+    facts: Facts<'_>,
+) {
+    let Some(menu) = parts.menus.0.get(name) else {
+        error!("no menu `{name}`");
+        return;
+    };
+    let Some(column) = scroll_of(&menu.look.root) else {
+        return;
+    };
+    let mut builder = Builder {
+        parts,
+        facts,
+        look: &menu.look,
+        pack: &menu.pack,
+        focused: false,
+        over_game: false,
+    };
+    commands.entity(scroll).despawn_children();
+    commands.entity(scroll).with_children(|rows| {
+        for child in &column.children {
+            builder.element(rows, child, Within::default());
+        }
+    });
+}
+
+/// The `Scroll` of `element` or inside it.
+fn scroll_of(element: &Element) -> Option<&Element> {
+    if element.kind == ElementKind::Scroll {
+        return Some(element);
+    }
+    element.children.iter().find_map(scroll_of)
+}
+
+/// Where an element being built is.
+#[derive(Clone, Copy, Default)]
+struct Within<'a> {
+    button: bool,
+    /// The item of the list it is in.
+    item: Option<&'a Item>,
+    /// It is a row of that list: the keyboard on one of its buttons shows it whole.
+    row: bool,
 }
 
 impl Builder<'_> {
@@ -317,8 +387,9 @@ impl Builder<'_> {
         &mut self,
         parent: &mut ChildSpawnerCommands<'_>,
         element: &Element,
-        in_button: bool,
+        within: Within<'_>,
     ) {
+        let in_button = within.button;
         if element
             .visible_if
             .as_deref()
@@ -337,14 +408,34 @@ impl Builder<'_> {
                 let style = self.style(slot.as_ref());
                 slot_grid(&mut node, *columns, element.layout.gap, 1.0, &style);
             }
+            ElementKind::Scroll => {
+                self.scroll(parent, element, node);
+                return;
+            }
             _ => {}
         }
         // The words of the element, with the size and colour of what says nothing.
         let words = match &element.kind {
             ElementKind::Text {
-                text, size, color, ..
+                text,
+                value,
+                size,
+                color,
             } => {
-                let words = text.as_ref().map(|key| self.parts.texts.get(key));
+                let words = match value {
+                    // An item's text, else the menu's; nothing to show is not built.
+                    Some(name) => {
+                        let of_item = within.item.and_then(|item| {
+                            let found = item.values.iter().find(|(own, _)| own == name);
+                            found.map(|(_, value)| value.clone())
+                        });
+                        let Some(value) = of_item.or_else(|| (self.facts.value)(name)) else {
+                            return;
+                        };
+                        Some(value)
+                    }
+                    None => text.as_ref().map(|key| self.parts.texts.get(key)),
+                };
                 let own = if in_button {
                     theme.button_font_size
                 } else {
@@ -393,18 +484,26 @@ impl Builder<'_> {
             _ => None,
         };
         let mut entity = parent.spawn(node.clone());
+        if within.row {
+            entity.insert(UiRow);
+        }
         if let ElementKind::Button { on_click, .. } = &element.kind {
             let action = on_click.iter().find_map(|click| match click {
                 Click::Do(action) => Some(action.as_str()),
                 _ => None,
             });
-            let offered = action.is_some_and(|action| (self.facts.act)(&mut entity, action));
+            let offered =
+                action.is_some_and(|action| (self.facts.act)(&mut entity, action, within.item));
             if !offered {
                 entity.despawn();
                 return;
             }
             let name = element.name.as_deref().or(action).unwrap_or_default();
-            self.button(&mut entity, element, node, name);
+            let name = match within.item.map(|item| item.id.as_str()) {
+                Some(id) if !id.is_empty() => format!("{name}:{id}"),
+                _ => name.to_owned(),
+            };
+            self.button(&mut entity, element, node, &name);
         } else if let Some(texture) = &element.image {
             entity.insert(picture(self.image(texture), element.slice, 1.0));
         }
@@ -435,8 +534,25 @@ impl Builder<'_> {
         if self.over_game {
             entity.insert(Pickable::IGNORE);
         }
-        let inside = in_button || matches!(element.kind, ElementKind::Button { .. });
+        let inside = Within {
+            button: in_button || matches!(element.kind, ElementKind::Button { .. }),
+            item: within.item,
+            row: false,
+        };
         entity.with_children(|children| {
+            if let ElementKind::List { of } = &element.kind {
+                for item in (self.facts.items)(of) {
+                    let row = Within {
+                        item: Some(&item),
+                        row: true,
+                        ..inside
+                    };
+                    for child in &element.children {
+                        self.element(children, child, row);
+                    }
+                }
+                return;
+            }
             if let ElementKind::SlotGrid {
                 group,
                 first,
@@ -456,6 +572,28 @@ impl Builder<'_> {
             }
             for child in &element.children {
                 self.element(children, child, inside);
+            }
+        });
+    }
+
+    /// The kit's scrolled column, with the children of `element` in it.
+    fn scroll(&mut self, parent: &mut ChildSpawnerCommands<'_>, element: &Element, node: Node) {
+        let rows = Node {
+            // The column is at least as wide as the look says, and as its rows.
+            min_width: node.width,
+            width: Val::Auto,
+            // Its rows are as wide as it, unless the look centres them.
+            align_items: if element.layout.center {
+                node.align_items
+            } else {
+                AlignItems::Default
+            },
+            ..node
+        };
+        let column = spawn_list(parent, MenuScroll, rows, self.parts.theme);
+        parent.commands().entity(column).with_children(|rows| {
+            for child in &element.children {
+                self.element(rows, child, Within::default());
             }
         });
     }

@@ -31,7 +31,7 @@ use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
 
-use super::look::{self, Facts, Menus, Parts, Status};
+use super::look::{self, Facts, Item, Menus, Parts, Status};
 use crate::ClientPhase;
 use crate::lan::{LanStatus, OpenLan};
 use crate::player::aim::TargetedBlock;
@@ -168,7 +168,7 @@ fn open_pause(
         texts: &texts,
         server: server.as_deref(),
     };
-    let act = |button: &mut EntityCommands<'_>, action: &str| {
+    let act = |button: &mut EntityCommands<'_>, action: &str, _: Option<&Item>| {
         let action = match action {
             "resume" => PauseAction::Resume,
             // Only for a world this binary runs.
@@ -190,6 +190,8 @@ fn open_pause(
             _ => false,
         },
         act: &act,
+        value: &|_| None,
+        items: &|_| Vec::new(),
         notice: None,
         // Only a world this binary runs may be opened to the LAN.
         status: local.then(|| Status {

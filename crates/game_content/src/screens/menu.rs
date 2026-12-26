@@ -19,8 +19,15 @@ pub struct MenuSpec {
     pub name: &'static str,
     /// What its buttons may do.
     pub actions: &'static [&'static str],
-    /// What a look must offer whatever the conditions: a player is never stuck.
+    /// What a look must offer whatever the conditions: a player is never stuck. An action, a
+    /// list (`list:name`) or a value (`value:name`).
     pub required: &'static [&'static str],
+    /// What a look must offer too while a condition holds, as `required` names it.
+    pub answers: &'static [(&'static str, &'static str)],
+    /// The texts the game gives the menu, which a `Text` shows by name.
+    pub values: &'static [&'static str],
+    /// What a `List` may show.
+    pub lists: &'static [ListSpec],
     /// What `visible_if` may name.
     pub conditions: &'static [&'static str],
     /// The sets of conditions that may hold together.
@@ -31,15 +38,30 @@ pub struct MenuSpec {
     pub built_in: &'static str,
 }
 
+/// One source of a menu's `List`.
+#[derive(Debug)]
+pub struct ListSpec {
+    pub name: &'static str,
+    /// The texts each item has.
+    pub values: &'static [&'static str],
+    /// What the buttons of an item may do.
+    pub actions: &'static [&'static str],
+    /// What the children of the list must offer, as `MenuSpec::required` names it.
+    pub required: &'static [&'static str],
+}
+
 /// The places of the block bar shown at once: what the keys of the places pick among.
 pub const BLOCK_BAR_PLACES: u16 = 9;
 
 /// Every menu a pack may restyle, and what it draws over the game.
-pub const MENUS: [MenuSpec; 6] = [
+pub const MENUS: [MenuSpec; 7] = [
     MenuSpec {
         name: "title",
         actions: &["solo", "multiplayer", "options", "quit"],
         required: &["quit"],
+        answers: &[],
+        values: &[],
+        lists: &[],
         conditions: &["solo"],
         cases: &[&[], &["solo"]],
         slots: &[],
@@ -49,6 +71,9 @@ pub const MENUS: [MenuSpec; 6] = [
         name: "pause",
         actions: &["resume", "open-lan", "options", "quit-to-title"],
         required: &["resume", "quit-to-title"],
+        answers: &[],
+        values: &[],
+        lists: &[],
         conditions: &["local", "remote"],
         cases: &[&["local"], &["remote"]],
         slots: &[],
@@ -58,6 +83,9 @@ pub const MENUS: [MenuSpec; 6] = [
         name: "loading",
         actions: &["cancel-loading"],
         required: &["cancel-loading"],
+        answers: &[],
+        values: &[],
+        lists: &[],
         conditions: &[],
         cases: &[&[]],
         slots: &[],
@@ -67,6 +95,9 @@ pub const MENUS: [MenuSpec; 6] = [
         name: "saving",
         actions: &[],
         required: &[],
+        answers: &[],
+        values: &[],
+        lists: &[],
         conditions: &[],
         cases: &[&[]],
         slots: &[],
@@ -76,6 +107,9 @@ pub const MENUS: [MenuSpec; 6] = [
         name: "keep_display",
         actions: &["keep-display", "revert-display"],
         required: &["keep-display", "revert-display"],
+        answers: &[],
+        values: &[],
+        lists: &[],
         conditions: &[],
         cases: &[&[]],
         slots: &[],
@@ -85,10 +119,83 @@ pub const MENUS: [MenuSpec; 6] = [
         name: "block_bar",
         actions: &[],
         required: &[],
+        answers: &[],
+        values: &[],
+        lists: &[],
         conditions: &[],
         cases: &[&[]],
         slots: &[("bar", BLOCK_BAR_PLACES)],
         built_in: include_str!("../../../../content/mossholm/assets/ui/menus/block_bar.ron"),
+    },
+    MenuSpec {
+        name: "solo",
+        actions: &[
+            "new-world",
+            "back",
+            "confirm-delete",
+            "cancel-delete",
+            "confirm-remove-missing",
+            "cancel-remove-missing",
+            "confirm-repair",
+            "cancel-repair",
+            "confirm-new-land",
+            "cancel-new-land",
+        ],
+        required: &["new-world", "back"],
+        answers: &[
+            ("error", "value:error"),
+            ("list", "list:worlds"),
+            ("ask-delete", "list:question"),
+            ("ask-delete", "confirm-delete"),
+            ("ask-delete", "cancel-delete"),
+            ("ask-remove-missing", "list:question"),
+            ("ask-remove-missing", "confirm-remove-missing"),
+            ("ask-remove-missing", "cancel-remove-missing"),
+            ("ask-repair", "list:question"),
+            ("ask-repair", "confirm-repair"),
+            ("ask-repair", "cancel-repair"),
+            ("ask-new-land", "list:question"),
+            ("ask-new-land", "confirm-new-land"),
+            ("ask-new-land", "cancel-new-land"),
+        ],
+        values: &["error"],
+        lists: &[
+            ListSpec {
+                name: "worlds",
+                values: &["name", "details"],
+                actions: &["play", "delete"],
+                required: &["value:name", "play", "delete"],
+            },
+            // The lines of a question before it is answered.
+            ListSpec {
+                name: "question",
+                values: &["line"],
+                actions: &[],
+                required: &["value:line"],
+            },
+        ],
+        conditions: &[
+            "error",
+            "loading",
+            "empty",
+            "list",
+            "ask-delete",
+            "ask-remove-missing",
+            "ask-repair",
+            "ask-new-land",
+        ],
+        cases: &[
+            &["error"],
+            &["loading"],
+            &["list"],
+            &["list", "empty"],
+            &["ask-delete"],
+            &["ask-remove-missing"],
+            &["ask-repair"],
+            &["ask-new-land"],
+        ],
+        slots: &[],
+        built_in: include_str!("../../../../content/mossholm/assets/ui/menus/solo.ron"),
     },
 ];
 
@@ -139,11 +246,29 @@ pub fn check_menu(
         &mut errors,
     );
     for case in spec.cases {
-        for required in spec.required {
+        let answers = spec
+            .answers
+            .iter()
+            .filter(|(condition, _)| case.contains(condition))
+            .map(|(_, required)| required);
+        for required in spec.required.iter().chain(answers) {
             if !offers(&look.root, case, required) {
-                let message = format!("no button does `{required}` when {case:?} holds");
+                let message = format!("nothing offers `{required}` when {case:?} holds");
                 errors.push(error_at(file, message));
             }
+        }
+    }
+    for list in spec.lists {
+        check_list(&look.root, list, file, &mut errors);
+    }
+    // What the game shows anew is what it fills again: the rest is built once.
+    if !spec.lists.is_empty() {
+        if count(&look.root, &|element| element.kind == ElementKind::Scroll) != 1 {
+            errors.push(error_at(file, "one Scroll holds what changes".to_owned()));
+        }
+        if changes_outside_scroll(&look.root) {
+            let message = "`visible_if`, `List` and `value` go inside the Scroll".to_owned();
+            errors.push(error_at(file, message));
         }
     }
     // A place left out could be the one picked, and the player would not see it.
@@ -180,8 +305,9 @@ fn placed(element: &Element, group: &str, count: u16) -> u32 {
     })
 }
 
-/// Whether a button shown in `case` does `action`.
-fn offers(element: &Element, case: &[&str], action: &str) -> bool {
+/// Whether what is shown in `case` offers `required`: a button's action, `list:name` or
+/// `value:name`.
+fn offers(element: &Element, case: &[&str], required: &str) -> bool {
     if element
         .visible_if
         .as_deref()
@@ -189,12 +315,61 @@ fn offers(element: &Element, case: &[&str], action: &str) -> bool {
     {
         return false;
     }
-    let does = matches!(&element.kind, ElementKind::Button { on_click, .. }
-        if on_click.iter().any(|click| matches!(click, Click::Do(done) if done == action)));
-    does || element
+    let own = match &element.kind {
+        ElementKind::Button { on_click, .. } => on_click
+            .iter()
+            .any(|click| matches!(click, Click::Do(done) if done == required)),
+        ElementKind::List { of } => required.strip_prefix("list:") == Some(of.as_str()),
+        ElementKind::Text {
+            value: Some(value), ..
+        } => required.strip_prefix("value:") == Some(value.as_str()),
+        _ => false,
+    };
+    own || element
         .children
         .iter()
-        .any(|child| offers(child, case, action))
+        .any(|child| offers(child, case, required))
+}
+
+/// Every `List` of `list` offers what an item needs.
+fn check_list(element: &Element, list: &ListSpec, file: &str, errors: &mut Errors) {
+    if matches!(&element.kind, ElementKind::List { of } if of == list.name) {
+        for required in list.required {
+            let offered = element
+                .children
+                .iter()
+                .any(|child| offers(child, &[], required));
+            if !offered {
+                let message = format!("the list `{}` offers no `{required}`", list.name);
+                errors.push(error_at(file, message));
+            }
+        }
+    }
+    for child in &element.children {
+        check_list(child, list, file, errors);
+    }
+}
+
+/// How many elements from `element` are `such`.
+fn count(element: &Element, such: &dyn Fn(&Element) -> bool) -> usize {
+    element
+        .children
+        .iter()
+        .fold(usize::from(such(element)), |sum, child| {
+            sum.saturating_add(count(child, such))
+        })
+}
+
+fn changes_outside_scroll(element: &Element) -> bool {
+    if element.kind == ElementKind::Scroll {
+        return element.visible_if.is_some();
+    }
+    let changes = element.visible_if.is_some()
+        || matches!(
+            element.kind,
+            ElementKind::List { .. } | ElementKind::Text { value: Some(_), .. }
+        );
+    changes || element.children.iter().any(changes_outside_scroll)
 }
 
 #[cfg(test)]
@@ -225,7 +400,7 @@ mod tests {
                 title,
                 r#"Do("quit")"#,
                 r#"Do("options")"#,
-                "no button does `quit`",
+                "nothing offers `quit`",
             ),
             (
                 title,
@@ -249,7 +424,7 @@ mod tests {
                 title,
                 "kind: Button(on_click: [Do(\"quit\")])",
                 "visible_if: \"solo\", kind: Button(on_click: [Do(\"quit\")])",
-                "no button does `quit`",
+                "nothing offers `quit`",
             ),
             (
                 title,
@@ -261,7 +436,7 @@ mod tests {
                 pause,
                 r#"visible_if: "remote""#,
                 r#"visible_if: "local""#,
-                "no button does `quit-to-title`",
+                "nothing offers `quit-to-title`",
             ),
         ] {
             assert!(spec.built_in.contains(from), "{}: no `{from}`", spec.name);
@@ -269,6 +444,33 @@ mod tests {
             assert!(error.contains(expected), "{expected}: {error}");
         }
         assert!(check(title, "(root: (kind: Text(text: \"ns.a\")))").is_err());
+    }
+
+    #[test]
+    fn the_world_list_keeps_what_playing_and_deciding_need() {
+        let solo = MENUS
+            .iter()
+            .find(|spec| spec.name == "solo")
+            .expect("the world list");
+        for (from, to, expected) in [
+            (r#"Do("play")"#, r#"Do("delete")"#, "offers no `play`"),
+            (
+                r#"Do("confirm-delete")"#,
+                r#"Do("cancel-delete")"#,
+                "nothing offers `confirm-delete`",
+            ),
+            (
+                r#"value: "line""#,
+                r#"value: "name""#,
+                "offers no `value:line`",
+            ),
+            (r#"of: "worlds""#, r#"of: "players""#, "unknown list"),
+            ("kind: Scroll,", "kind: Panel,", "one Scroll"),
+        ] {
+            assert!(solo.built_in.contains(from), "no `{from}`");
+            let error = check(solo, &solo.built_in.replace(from, to)).expect_err("refused");
+            assert!(error.contains(expected), "{expected}: {error}");
+        }
     }
 
     #[test]

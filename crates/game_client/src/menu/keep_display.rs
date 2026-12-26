@@ -11,7 +11,7 @@ use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 
 use super::escape::EscapePresses;
-use super::look::{self, Facts, Menus, Parts, Status};
+use super::look::{self, Facts, Item, Menus, Parts, Status};
 use crate::schedule::ClientSet;
 use crate::settings::fields::FieldType as _;
 use crate::settings::{Save, SettingKey, SettingsStore, change_setting};
@@ -96,7 +96,7 @@ fn follow_display(
         texts: &texts,
         server: server.as_deref(),
     };
-    let act = |button: &mut EntityCommands<'_>, action: &str| {
+    let act = |button: &mut EntityCommands<'_>, action: &str, _: Option<&Item>| {
         match action {
             "keep-display" => button.insert(Answer::Keep),
             "revert-display" => button.insert((Answer::Revert, EscapePresses::Overlay)),
@@ -110,6 +110,8 @@ fn follow_display(
     let facts = Facts {
         holds: &|_| false,
         act: &act,
+        value: &|_| None,
+        items: &|_| Vec::new(),
         notice: None,
         status: Some(Status {
             words: countdown(WAIT, &texts),

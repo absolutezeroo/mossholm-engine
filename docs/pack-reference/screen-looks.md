@@ -38,6 +38,19 @@ The closed catalogue: a new element is added when a real screen needs it.
 
 Holds its children, nothing else.
 
+### `Scroll`
+
+A column that scrolls when its children do not fit, which the game fills again as what it
+shows changes. A menu's only, one in a menu. Its `width` is the least width of the column.
+
+### `List`
+
+Its children, once for each item the game lists under the name `of`. A menu's only.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `of` | text | refused | The name of what is listed, among those the menu has. |
+
 ### `Text`
 
 Exactly one of a fixed text and a value (a text or a number).
@@ -45,7 +58,7 @@ Exactly one of a fixed text and a value (a text or a number).
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `text` | text | allowed | A key of the language files (ADR 0073). |
-| `value` | text | allowed | The name of one of the screen's values, a number or a text, shown as it changes. |
+| `value` | text | allowed | The name of one of the screen's values, a number or a text, shown as it changes. In a menu, a text the game gives the menu, or the item of the `List` it is in. |
 | `size` | whole number, 0 to 65535 | allowed | Its height in look pixels. |
 | `color` | text | allowed | `RRGGBB` or `RRGGBBAA`. |
 
@@ -226,6 +239,7 @@ Where an element is and how it lays out its children. Lengths are in the look's 
 | `from` | [Corner](#corner) | allowed | The corner `at` is measured from, inward. |
 | `margin` | [Margin](#margin) | allowed | Room kept around it. |
 | `max_width` | [Length](#length) | allowed | The widest it may be, written as `width`. |
+| `grow` | `true` or `false` | allowed | It takes the room its siblings leave, and gives it back when there is less. |
 
 ## Length
 

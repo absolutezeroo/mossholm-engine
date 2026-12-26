@@ -10,7 +10,7 @@ use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
 
 use super::MenuScreen;
-use super::look::{self, Facts, Menus, Parts};
+use super::look::{self, Facts, Item, Menus, Parts};
 use crate::session::MenuNotice;
 use crate::texts::Texts;
 use crate::ui::theme::UiTheme;
@@ -92,7 +92,7 @@ fn spawn_title(
         texts: &texts,
         server: server.as_deref(),
     };
-    let act = |button: &mut EntityCommands<'_>, action: &str| {
+    let act = |button: &mut EntityCommands<'_>, action: &str, _: Option<&Item>| {
         let action = match action {
             "solo" if solo => TitleAction::Solo,
             "multiplayer" => TitleAction::Multiplayer,
@@ -106,6 +106,8 @@ fn spawn_title(
     let facts = Facts {
         holds: &|condition| condition == "solo" && solo,
         act: &act,
+        value: &|_| None,
+        items: &|_| Vec::new(),
         notice: notice.as_ref().map(|notice| notice.0.as_str()),
         status: None,
         focus: true,

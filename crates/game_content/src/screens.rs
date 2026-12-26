@@ -27,7 +27,7 @@ pub use look::{
     ButtonTextures, Click, Corner, Direction, Element, ElementKind, Fill, Flow, Layout, Length,
     Margin, Offset, ScreenLook, SlotLook,
 };
-pub use menu::{BLOCK_BAR_PLACES, MENUS, MenuSpec, check_menu, menu_texture_ids};
+pub use menu::{BLOCK_BAR_PLACES, ListSpec, MENUS, MenuSpec, check_menu, menu_texture_ids};
 
 /// The most screens of a set of packs.
 pub const MAX_SCREENS: usize = 256;

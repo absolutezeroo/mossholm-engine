@@ -56,7 +56,9 @@ fn open_leaving(
     };
     let facts = Facts {
         holds: &|_| false,
-        act: &|_, _| false,
+        act: &|_, _, _| false,
+        value: &|_| None,
+        items: &|_| Vec::new(),
         notice: None,
         status: Some(Status {
             words: leaving_text(!work.is_empty(), &texts),

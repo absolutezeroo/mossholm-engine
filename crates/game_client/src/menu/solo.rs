@@ -6,7 +6,8 @@
 //! not read chunks around its spawn point is treated the same way ("Back up and repair"). Every
 //! action is a [`SoloRequest`]: the client never touches world files (it may not depend on the
 //! server crate that owns them, ADR 0018); the `game` binary answers off the main thread and
-//! refills the list.
+//! refills the list. Where each piece is and how it looks is `assets/ui/menus/solo.ron`
+//! (ADR 0079): the rows and the panels are its lists, filled here.
 
 use std::time::{Duration, SystemTime};
 
@@ -16,11 +17,8 @@ use bevy::ui_widgets::Activate;
 
 use super::MenuScreen;
 use super::escape::EscapePresses;
-use super::title::{screen_root, text};
+use super::look::{self, Facts, Item, MenuScroll, Menus, Parts};
 use crate::texts::{Said, Texts};
-use crate::ui::button::{button, compact_button};
-use crate::ui::focus::UiRow;
-use crate::ui::scroll::spawn_list;
 use crate::ui::theme::UiTheme;
 
 /// A world as the list shows it.
@@ -195,10 +193,6 @@ struct SoloScreen {
     played: bool,
 }
 
-/// The container of the rows, rebuilt when the list or the screen changes.
-#[derive(Component)]
-struct WorldRows;
-
 pub fn plugin(app: &mut App) {
     app.init_resource::<WorldList>()
         .init_resource::<SoloScreen>()
@@ -216,36 +210,21 @@ pub fn plugin(app: &mut App) {
 fn open_solo(
     mut commands: Commands<'_, '_>,
     mut state: ResMut<'_, SoloScreen>,
+    list: Res<'_, WorldList>,
+    menus: Res<'_, Menus>,
     theme: Res<'_, UiTheme>,
     texts: Res<'_, Texts>,
+    server: Option<Res<'_, AssetServer>>,
 ) {
     *state = SoloScreen::default();
     commands.trigger(SoloRequest::Refresh);
-    let theme = theme.clone();
-    commands
-        .spawn(screen_root(&theme, MenuScreen::Solo))
-        .with_children(|screen| {
-            screen.spawn(text(
-                texts.get("mossholm.menu.solo"),
-                theme.title_font_size * 0.6,
-                theme.text,
-            ));
-            let rows = Node {
-                row_gap: px(theme.gap * 0.5),
-                min_width: px(theme.button_width * 2.2),
-                ..default()
-            };
-            spawn_list(screen, WorldRows, rows, &theme);
-            screen.spawn((
-                button("new-world", texts.get("mossholm.solo.new_world"), &theme),
-                SoloAction::NewWorld,
-            ));
-            screen.spawn((
-                button("back", texts.get("mossholm.menu.back"), &theme),
-                SoloAction::Back,
-                EscapePresses::Screen,
-            ));
-        });
+    let parts = Parts {
+        menus: &menus,
+        theme: &theme,
+        texts: &texts,
+        server: server.as_deref(),
+    };
+    draw(&mut commands, None, &list, &state, parts);
 }
 
 /// "5 min ago", from the file times: relative, so no time zone is needed.
@@ -288,205 +267,191 @@ fn list_or_screen_changed(list: Res<'_, WorldList>, screen: Res<'_, SoloScreen>)
     list.is_changed() || screen.is_changed()
 }
 
-/// Rebuilds the rows (and the confirmation, the loading and error lines) from the list.
+/// Builds what changes of the screen again when the list or what is asked changed.
 fn show_worlds(
-    mut rows: Query<'_, '_, (Entity, &mut ScrollPosition), With<WorldRows>>,
+    mut columns: Query<'_, '_, (Entity, &mut ScrollPosition), With<MenuScroll>>,
     list: Res<'_, WorldList>,
     state: Res<'_, SoloScreen>,
+    menus: Res<'_, Menus>,
     theme: Res<'_, UiTheme>,
     texts: Res<'_, Texts>,
+    server: Option<Res<'_, AssetServer>>,
     mut commands: Commands<'_, '_>,
 ) {
-    let Ok((rows, mut scroll)) = rows.single_mut() else {
+    let Ok((column, mut scroll)) = columns.single_mut() else {
         return;
     };
     // An error is told above the worlds: never out of sight.
     if list.is_changed() && list.error.is_some() {
         scroll.0 = Vec2::ZERO;
     }
-    let theme = theme.clone();
+    let parts = Parts {
+        menus: &menus,
+        theme: &theme,
+        texts: &texts,
+        server: server.as_deref(),
+    };
+    draw(&mut commands, Some(column), &list, &state, parts);
+}
+
+/// Builds the screen from its look, or only what changes of it in `column`.
+fn draw(
+    commands: &mut Commands<'_, '_>,
+    column: Option<Entity>,
+    list: &WorldList,
+    state: &SoloScreen,
+    parts: Parts<'_>,
+) {
+    let texts = parts.texts;
     let now = SystemTime::now();
     let idle = !list.busy && !state.played;
-    commands.entity(rows).despawn_children();
-    commands.entity(rows).with_children(|rows| {
-        if let Some(error) = &list.error {
-            rows.spawn(text(
-                error.clone(),
-                theme.notice_font_size,
-                theme.notice_text,
-            ));
-        }
-        if let Some((_, name)) = &state.confirm {
-            rows.spawn(text(
-                texts.say("mossholm.solo.delete_question", &[name]),
-                theme.notice_font_size,
-                theme.notice_text,
-            ));
-            rows.spawn(row(&theme)).with_children(|row| {
-                spawn_enabled(
-                    row,
-                    (
-                        compact_button("confirm-delete", texts.get("mossholm.solo.delete"), &theme),
-                        SoloAction::ConfirmDelete,
-                    ),
-                    idle,
-                );
-                row.spawn((
-                    compact_button("cancel-delete", texts.get("mossholm.menu.cancel"), &theme),
-                    SoloAction::CancelDelete,
-                    EscapePresses::Question,
-                ));
-            });
-            return;
-        }
-        if let Some((_, name, missing)) = &state.remove {
-            let confirm = (
-                compact_button(
-                    "confirm-remove-missing",
-                    texts.get("mossholm.solo.remove"),
-                    &theme,
-                ),
-                SoloAction::ConfirmRemoveMissing,
-            );
-            let cancel = (
-                compact_button(
-                    "cancel-remove-missing",
-                    texts.get("mossholm.menu.cancel"),
-                    &theme,
-                ),
-                SoloAction::CancelRemoveMissing,
-                EscapePresses::Question,
-            );
-            let lines = missing_panel_text(name, missing, &texts);
-            spawn_panel(rows, lines, confirm, cancel, idle, &theme);
-            return;
-        }
-        if let Some((_, name, damaged)) = &state.repair {
-            let confirm = (
-                compact_button("confirm-repair", texts.get("mossholm.solo.repair"), &theme),
-                SoloAction::ConfirmRepair,
-            );
-            let cancel = (
-                compact_button("cancel-repair", texts.get("mossholm.menu.cancel"), &theme),
-                SoloAction::CancelRepair,
-                EscapePresses::Question,
-            );
-            let lines = damaged_panel_text(name, damaged, &texts);
-            spawn_panel(rows, lines, confirm, cancel, idle, &theme);
-            return;
-        }
-        if let Some((_, name, _)) = &state.new_land {
-            let confirm = (
-                compact_button(
-                    "confirm-new-land",
-                    texts.get("mossholm.solo.new_land.accept"),
-                    &theme,
-                ),
-                SoloAction::ConfirmNewLand,
-            );
-            let cancel = (
-                compact_button("cancel-new-land", texts.get("mossholm.menu.cancel"), &theme),
-                SoloAction::CancelNewLand,
-                EscapePresses::Question,
-            );
-            let lines = new_land_panel_text(name, &texts);
-            spawn_panel(rows, lines, confirm, cancel, idle, &theme);
-            return;
-        }
-        if !list.loaded {
-            // A first reading that failed shows its error (above), not a load that never ends.
-            if list.error.is_none() {
-                rows.spawn(text(
-                    texts.get("mossholm.solo.loading"),
-                    theme.notice_font_size,
-                    theme.text,
-                ));
+    let asked = question(state, texts);
+    let listed = asked.is_none() && list.loaded;
+    let holds = |condition: &str| match condition {
+        "error" => list.error.is_some(),
+        // A first reading that failed shows its error, not a load that never ends.
+        "loading" => asked.is_none() && !list.loaded && list.error.is_none(),
+        "list" => listed,
+        "empty" => listed && list.worlds.is_empty(),
+        other => asked.as_ref().is_some_and(|(name, _)| *name == other),
+    };
+    let act = |button: &mut EntityCommands<'_>, action: &str, item: Option<&Item>| {
+        let world = || {
+            let id = &item?.id;
+            list.worlds.iter().find(|world| world.id == *id)
+        };
+        let (does, enabled) = match action {
+            "new-world" => (SoloAction::NewWorld, true),
+            "back" => {
+                button.insert(EscapePresses::Screen);
+                (SoloAction::Back, true)
             }
-            return;
-        }
-        if list.worlds.is_empty() {
-            rows.spawn(text(
-                texts.get("mossholm.solo.none"),
-                theme.notice_font_size,
-                theme.text,
-            ));
-        }
-        for world in &list.worlds {
-            let details = [
-                Some(last_played_text(world.last_played, now, &texts)),
-                Some(world.packs.join(", ")),
-                cheats_text(world, &texts),
-                status_text(&world.status, &texts),
-            ]
-            .into_iter()
-            .flatten()
-            .filter(|part| !part.is_empty())
-            .collect::<Vec<_>>()
-            .join(" - ");
-            rows.spawn(row(&theme)).with_children(|row| {
-                row.spawn(Node {
-                    flex_direction: FlexDirection::Column,
-                    flex_grow: 1.0,
-                    ..default()
-                })
-                .with_children(|label| {
-                    label.spawn(text(world.name.clone(), theme.button_font_size, theme.text));
-                    label.spawn(text(details, theme.notice_font_size * 0.8, theme.text));
-                });
-                let (playable, play) = match &world.status {
-                    WorldStatus::Ready | WorldStatus::RemovalInterrupted => {
-                        (idle, SoloAction::Play(world.id.clone()))
-                    }
-                    WorldStatus::MissingContent(missing) => (
-                        idle,
-                        SoloAction::PlayMissing(
-                            world.id.clone(),
-                            world.name.clone(),
-                            missing.clone(),
-                        ),
-                    ),
-                    WorldStatus::DamagedSpawn(damaged) => (
-                        idle,
-                        SoloAction::PlayDamaged(
-                            world.id.clone(),
-                            world.name.clone(),
-                            damaged.clone(),
-                        ),
-                    ),
-                    WorldStatus::NewLand(land) => (
-                        idle,
-                        SoloAction::PlayNewLand(world.id.clone(), world.name.clone(), land.clone()),
-                    ),
-                    _ => (false, SoloAction::Play(world.id.clone())),
+            "confirm-delete" => (SoloAction::ConfirmDelete, idle),
+            "cancel-delete" => (SoloAction::CancelDelete, true),
+            "confirm-remove-missing" => (SoloAction::ConfirmRemoveMissing, idle),
+            "cancel-remove-missing" => (SoloAction::CancelRemoveMissing, true),
+            "confirm-repair" => (SoloAction::ConfirmRepair, idle),
+            "cancel-repair" => (SoloAction::CancelRepair, true),
+            "confirm-new-land" => (SoloAction::ConfirmNewLand, idle),
+            "cancel-new-land" => (SoloAction::CancelNewLand, true),
+            "play" => {
+                let Some(world) = world() else {
+                    return false;
                 };
-                let deletable = idle && world.status != WorldStatus::Locked;
-                spawn_enabled(
-                    row,
-                    (
-                        compact_button(
-                            format!("play:{}", world.id),
-                            texts.get("mossholm.solo.play"),
-                            &theme,
-                        ),
-                        play,
-                    ),
-                    playable,
-                );
-                spawn_enabled(
-                    row,
-                    (
-                        compact_button(
-                            format!("delete:{}", world.id),
-                            texts.get("mossholm.solo.delete"),
-                            &theme,
-                        ),
-                        SoloAction::Delete(world.id.clone(), world.name.clone()),
-                    ),
-                    deletable,
-                );
-            });
+                play(world, idle)
+            }
+            "delete" => {
+                let Some(world) = world() else {
+                    return false;
+                };
+                let delete = SoloAction::Delete(world.id.clone(), world.name.clone());
+                (delete, idle && world.status != WorldStatus::Locked)
+            }
+            _ => return false,
+        };
+        if action.starts_with("cancel-") {
+            button.insert(EscapePresses::Question);
         }
-    });
+        if !enabled {
+            button.insert(InteractionDisabled);
+        }
+        button.insert(does);
+        true
+    };
+    let value = |name: &str| list.error.clone().filter(|_| name == "error");
+    let items = |name: &str| -> Vec<Item> {
+        match name {
+            "worlds" => list
+                .worlds
+                .iter()
+                .map(|world| Item {
+                    id: world.id.clone(),
+                    values: vec![
+                        ("name", world.name.clone()),
+                        ("details", details(world, now, texts)),
+                    ],
+                })
+                .collect(),
+            "question" => asked
+                .iter()
+                .flat_map(|(_, lines)| lines)
+                .map(|line| Item {
+                    id: String::new(),
+                    values: vec![("line", line.clone())],
+                })
+                .collect(),
+            _ => Vec::new(),
+        }
+    };
+    let facts = Facts {
+        holds: &holds,
+        act: &act,
+        value: &value,
+        items: &items,
+        notice: None,
+        status: None,
+        focus: false,
+        backdrop: parts.theme.backdrop,
+    };
+    match column {
+        Some(column) => look::refill(commands, column, "solo", parts, facts),
+        None => {
+            let despawn = DespawnOnExit(MenuScreen::Solo);
+            look::spawn(commands, "solo", despawn, parts, facts);
+        }
+    }
+}
+
+/// What is asked before the list is back: the look's condition for it, and its lines.
+fn question(state: &SoloScreen, texts: &Texts) -> Option<(&'static str, Vec<String>)> {
+    if let Some((_, name)) = &state.confirm {
+        let line = texts.say("mossholm.solo.delete_question", &[name]);
+        return Some(("ask-delete", vec![line]));
+    }
+    if let Some((_, name, missing)) = &state.remove {
+        return Some((
+            "ask-remove-missing",
+            missing_panel_text(name, missing, texts),
+        ));
+    }
+    if let Some((_, name, damaged)) = &state.repair {
+        return Some(("ask-repair", damaged_panel_text(name, damaged, texts)));
+    }
+    let (_, name, _) = state.new_land.as_ref()?;
+    Some(("ask-new-land", new_land_panel_text(name, texts)))
+}
+
+/// What a world's row says under its name.
+fn details(world: &WorldEntry, now: SystemTime, texts: &Texts) -> String {
+    [
+        Some(last_played_text(world.last_played, now, texts)),
+        Some(world.packs.join(", ")),
+        cheats_text(world, texts),
+        status_text(&world.status, texts),
+    ]
+    .into_iter()
+    .flatten()
+    .filter(|part| !part.is_empty())
+    .collect::<Vec<_>>()
+    .join(" - ")
+}
+
+/// What the Play button of `world` does, and whether it can be pressed.
+fn play(world: &WorldEntry, idle: bool) -> (SoloAction, bool) {
+    let (id, name) = (world.id.clone(), world.name.clone());
+    match &world.status {
+        WorldStatus::Ready | WorldStatus::RemovalInterrupted => (SoloAction::Play(id), idle),
+        WorldStatus::MissingContent(missing) => {
+            (SoloAction::PlayMissing(id, name, missing.clone()), idle)
+        }
+        WorldStatus::DamagedSpawn(damaged) => {
+            (SoloAction::PlayDamaged(id, name, damaged.clone()), idle)
+        }
+        WorldStatus::NewLand(land) => (SoloAction::PlayNewLand(id, name, land.clone()), idle),
+        WorldStatus::Locked | WorldStatus::Unreadable(_) | WorldStatus::PartlyDeleted => {
+            (SoloAction::Play(id), false)
+        }
+    }
 }
 
 /// The panel's lines: what is missing, what removing it does, how to keep it.
@@ -531,46 +496,6 @@ fn new_land_panel_text(name: &str, texts: &Texts) -> Vec<String> {
         texts.get("mossholm.solo.new_land_panel.kept"),
         texts.get("mossholm.solo.new_land_panel.backup"),
     ]
-}
-
-/// A decision taken before a world is played: what it means, then its two buttons (`confirm`
-/// waits while the list is busy).
-fn spawn_panel(
-    rows: &mut ChildSpawnerCommands<'_>,
-    lines: Vec<String>,
-    confirm: impl Bundle,
-    cancel: impl Bundle,
-    idle: bool,
-    theme: &UiTheme,
-) {
-    for line in lines {
-        rows.spawn(text(line, theme.notice_font_size, theme.notice_text));
-    }
-    rows.spawn(row(theme)).with_children(|row| {
-        spawn_enabled(row, confirm, idle);
-        row.spawn(cancel);
-    });
-}
-
-/// A line of the list: the keyboard on one of its buttons shows it whole.
-fn row(theme: &UiTheme) -> impl Bundle {
-    (
-        Node {
-            flex_direction: FlexDirection::Row,
-            align_items: AlignItems::Center,
-            column_gap: px(theme.gap),
-            ..default()
-        },
-        UiRow,
-    )
-}
-
-/// Spawns `bundle` under `parent`, disabled unless `enabled`.
-fn spawn_enabled(parent: &mut ChildSpawnerCommands<'_>, bundle: impl Bundle, enabled: bool) {
-    let mut button = parent.spawn(bundle);
-    if !enabled {
-        button.insert(InteractionDisabled);
-    }
 }
 
 fn on_activate(
