@@ -412,6 +412,7 @@ mod tests {
             mesh_queue: MeshQueueStatus::default(),
             tick: 5,
             sky: None,
+            weather: None,
             connection: ConnectionState::Connecting,
             rtt: None,
             jitter: None,
