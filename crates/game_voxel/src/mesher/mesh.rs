@@ -15,7 +15,7 @@ pub struct ChunkMesh {
     /// Texture coordinates in blocks (`0..1` on a naive quad, `0..w` × `0..h` on a greedy
     /// quad of w × h cells, tiled by a `Repeat` sampler). `u` goes right and `v` down on the texture as seen from
     /// outside the face; on side faces `v` points down the world, so textures stand upright.
-    /// Never rotated, even on a face flagged [`FaceFlags::RANDOM_ROTATION`](crate::FaceFlags::RANDOM_ROTATION): the shader turns
+    /// Never rotated, even on a face flagged [`FaceFlags::RANDOM_ROTATION`](crate::appearance::FaceFlags::RANDOM_ROTATION): the shader turns
     /// those per block cell, so a rotated face's vertices only differ from an unrotated one's
     /// by that flag.
     pub uvs: Vec<[f32; 2]>,
@@ -29,13 +29,13 @@ pub struct ChunkMesh {
     /// gives the same vertex data.
     pub blocks: Vec<BlockId>,
     /// Texture layer and flags of the vertex's face (the same for the 4 vertices of a quad),
-    /// with [`FaceFlags::RANDOM_ROTATION`](crate::FaceFlags::RANDOM_ROTATION) added on the faces listed in the block's
+    /// with [`FaceFlags::RANDOM_ROTATION`](crate::appearance::FaceFlags::RANDOM_ROTATION) added on the faces listed in the block's
     /// [`BlockAppearance::random_rotation`].
     ///
-    /// [`BlockAppearance::random_rotation`]: crate::BlockAppearance::random_rotation
+    /// [`BlockAppearance::random_rotation`]: crate::appearance::BlockAppearance::random_rotation
     pub textures: Vec<FaceTexture>,
     pub indices: Vec<u32>,
-    /// The quads drawn away from their positions (a look with an [`Offset`](crate::Offset), or
+    /// The quads drawn away from their positions (a look with an [`Offset`](crate::appearance::Offset), or
     /// turned by less than a quarter turn): each one's number, in order, and how. Their
     /// positions, normals and UVs stay those of the look in its place, so that its texture goes
     /// with it; a quad with none is where its positions say.

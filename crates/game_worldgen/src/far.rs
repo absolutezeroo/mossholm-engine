@@ -2,7 +2,7 @@
 //! `game_voxel::SurfaceTile` of the generated world, by one of two paths (`TilePath`):
 //!
 //! - **exact**: each sample's highest generated block seen from afar
-//!   (`game_voxel::is_seen_from_afar`: not one a body walks through), features included, looked for
+//!   (`game_voxel::far::is_seen_from_afar`: not one a body walks through), features included, looked for
 //!   down from the highest of all (`feature_tops`) in the generated chunks: the world as it is
 //!   generated, the near level's (about 3 ms a level 1 tile, prototype P0);
 //! - **estimated**: each sample's 2D surface (`estimate`) and the top block its biome's layers
@@ -21,7 +21,7 @@
 use std::collections::BTreeMap;
 
 use game_voxel::{
-    BlockId, BlockPos, ChunkPos, SurfaceTile, TILE_SAMPLES, TileKey, Top, WORLD_MIN_Y,
+    BlockId, BlockPos, ChunkPos, SurfaceTile, TILE_SAMPLES, Top, WORLD_MIN_Y, far::TileKey,
 };
 
 use crate::column::{ColumnEstimate, NearestCourses};

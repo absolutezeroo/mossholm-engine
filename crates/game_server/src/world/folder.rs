@@ -28,7 +28,10 @@ use std::path::{Path, PathBuf};
 
 use bevy::log::{info, warn};
 use game_content::config::{ConfigError, ConfigErrors, ConfigOrigin, Sourced};
-use game_content::{FormerIds, PackChoice, ServerRules, WorldgenSettings};
+use game_content::{
+    blocks::{FormerIds, PackChoice, ServerRules},
+    worldgen::WorldgenSettings,
+};
 use game_persistence::{failpoints, retry_refused};
 use game_voxel::BlockRegistry;
 use game_worldgen::WorldGenerator;
@@ -125,17 +128,17 @@ pub struct PackWorldgen {
     pub rules: ServerRules,
     /// The loaded packs' item types (ADR 0023): they name blocks, so no id of the world's
     /// moves them.
-    pub items: game_content::ItemRegistry,
+    pub items: game_content::items::ItemRegistry,
     /// The loaded packs' bodies (ADR 0055), as `items`.
-    pub bodies: game_content::PackBodies,
+    pub bodies: game_content::bodies::PackBodies,
     /// The content's emotes (ADR 0074).
-    pub emotes: game_content::PackEmotes,
+    pub emotes: game_content::emotes::PackEmotes,
     /// The loaded packs' screens (ADR 0071), as `items`.
     pub screens: PackScreens,
     /// The loaded packs' `worldgen/` fragments, in load order: a new world
     /// snapshots them with `text`; an existing world keeps its own.
     pub fragments: Vec<WorldgenFragmentText>,
-    /// `settings` with `fragments` merged (`game_content::merge_worldgen`): what a new world
+    /// `settings` with `fragments` merged (`game_content::worldgen::merge_worldgen`): what a new world
     /// generates with; the merge's error when they do not merge (a new world is then refused,
     /// an existing one never reads them: review of F7b).
     pub merged: Result<WorldgenSettings, String>,
@@ -195,11 +198,11 @@ pub struct OpenedWorld {
     /// What the content's blocks do on their own ([`PackWorldgen::rules`]).
     pub rules: ServerRules,
     /// The loaded packs' item types (ADR 0023).
-    pub items: game_content::ItemRegistry,
+    pub items: game_content::items::ItemRegistry,
     /// Their bodies (ADR 0055).
-    pub bodies: game_content::PackBodies,
+    pub bodies: game_content::bodies::PackBodies,
     /// The content's emotes (ADR 0074).
-    pub emotes: game_content::PackEmotes,
+    pub emotes: game_content::emotes::PackEmotes,
     /// Their screens (ADR 0071).
     pub screens: PackScreens,
 }

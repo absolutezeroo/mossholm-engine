@@ -2,7 +2,7 @@
 //! `docs/specs/worldgen.md`): which columns, how high, and that the rest of the world, the sea and
 //! the features stay as they were.
 
-use game_content::{
+use game_content::worldgen::{
     FeatureKind, FeaturePlacement, FeatureScatter, Groves, KindWeight, NoiseSettings, ScatterBase,
     ScatterStack, Span,
 };

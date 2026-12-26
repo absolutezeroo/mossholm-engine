@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use divan::{Bencher, black_box};
-use game_content::{FluidRule, WorldgenSettings};
-use game_voxel::{BlockRegistry, ChunkPos, TileKey};
+use game_content::{blocks::FluidRule, worldgen::WorldgenSettings};
+use game_voxel::{BlockRegistry, ChunkPos, far::TileKey};
 use game_worldgen::{TilePath, WorldGenerator};
 
 static REGISTRY: LazyLock<BlockRegistry> =
@@ -16,7 +16,7 @@ static FLUIDS: LazyLock<BTreeMap<String, FluidRule>> =
 
 #[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
 static SETTINGS: LazyLock<WorldgenSettings> = LazyLock::new(|| {
-    game_content::load_worldgen(
+    game_content::worldgen::load_worldgen(
         include_str!("../../../content/mossholm_survival/worldgen.ron"),
         &REGISTRY,
     )
@@ -69,7 +69,7 @@ static FOREST: LazyLock<WorldgenSettings> = LazyLock::new(|| {
             )],
         ),
     "#;
-    game_content::load_worldgen(
+    game_content::worldgen::load_worldgen(
         &game_content::test_support::worldgen_with_features(src, forest),
         &REGISTRY,
     )
@@ -153,8 +153,9 @@ fn forest_cold(bencher: Bencher<'_, '_>, pos: ChunkPos) {
 /// The third frozen file (terrain, trees, every cave kind) with plain test blocks.
 #[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
 fn new_caves() -> WorldGenerator {
-    let settings = game_content::parse_worldgen(include_str!("../tests/data/worldgen_caves.ron"))
-        .expect("the frozen cave settings parse");
+    let settings =
+        game_content::worldgen::parse_worldgen(include_str!("../tests/data/worldgen_caves.ron"))
+            .expect("the frozen cave settings parse");
     let defs = [
         "mossholm:air",
         "mossholm_survival:stone",
@@ -176,7 +177,7 @@ fn new_caves() -> WorldGenerator {
         "mossholm_survival:oak_branch[radius=8]",
     ]
     .iter()
-    .map(|name| game_voxel::BlockDef {
+    .map(|name| game_voxel::registry::BlockDef {
         name: (*name).to_owned(),
         flags: if *name == "mossholm:air" {
             game_voxel::BlockFlags::default()

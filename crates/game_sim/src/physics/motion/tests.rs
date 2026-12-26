@@ -38,7 +38,7 @@ static REGISTRY: LazyLock<BlockRegistry> = LazyLock::new(|| {
     .map(|(name, text)| (format!("{name}.ron"), (*text).to_owned()))
     .collect();
     files.sort();
-    game_content::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
+    game_content::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
 });
 
 fn id(name: &str) -> BlockId {

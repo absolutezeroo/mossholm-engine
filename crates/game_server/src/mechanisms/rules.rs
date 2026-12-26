@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use game_content::ServerRules;
+use game_content::blocks::ServerRules;
 use game_voxel::BlockRegistry;
 
 use super::{

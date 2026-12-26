@@ -259,9 +259,9 @@ impl TypeEntry {
                 && branching
                     .radii
                     .iter()
-                    .all(|&r| (1..=crate::MAX_BRANCH_RADIUS).contains(&r));
+                    .all(|&r| (1..=crate::shape::MAX_BRANCH_RADIUS).contains(&r));
             if !radii_valid
-                || !(1..=crate::MAX_BRANCH_RADIUS + 1).contains(&branching.solid_from)
+                || !(1..=crate::shape::MAX_BRANCH_RADIUS + 1).contains(&branching.solid_from)
                 || !def.corners.is_empty()
                 || !def.connections.is_empty()
             {
@@ -278,8 +278,8 @@ impl TypeEntry {
             };
             let levels = ["0", "1", "2", "3", "4", "5", "6", "7"];
             if !motion.is_valid()
-                || !property(crate::FLUID_LEVEL, &levels)
-                || !property(crate::FLUID_FALLING, &["false", "true"])
+                || !property(crate::fluid::FLUID_LEVEL, &levels)
+                || !property(crate::fluid::FLUID_FALLING, &["false", "true"])
                 || !def.shapes.is_empty()
                 || !def.corners.is_empty()
                 || !def.connections.is_empty()

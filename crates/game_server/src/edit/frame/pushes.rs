@@ -16,7 +16,7 @@ use crate::mechanisms::Judges;
 use crate::mechanisms::pushes::{Judged, Plan};
 
 // What one push moves, and its mover's head, are told whole.
-const _: () = assert!(game_content::MAX_PUSH_STRENGTH as usize + 1 == MAX_PUSHED_CELLS);
+const _: () = assert!(game_content::blocks::MAX_PUSH_STRENGTH as usize + 1 == MAX_PUSHED_CELLS);
 
 /// What clients are told of the step `plan` of the mover at `pos` before its changes, and the chunks
 /// it leaves or comes to; `None` when nothing goes.

@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use game_voxel::CellTurn;
+use game_voxel::shape::CellTurn;
 
 use crate::blocks::BlockEntry;
 use crate::blocks::components::{Component, MOUNT, Placed};
@@ -60,7 +60,7 @@ pub(crate) fn orientation_of(values: &BTreeMap<&str, &str>) -> CellTurn {
 
 /// The turn a state's `rotation` (sixteenths of a turn from north, clockwise seen from above)
 /// makes, counted the other way as [`CellTurn::about_y`] is: its nearest quarter turn, and the
-/// sixteenths left ([`game_voxel::FINE_TURNS`]). `None` without one.
+/// sixteenths left ([`game_voxel::appearance::FINE_TURNS`]). `None` without one.
 fn rotation_of(values: &BTreeMap<&str, &str>) -> Option<(u8, i8)> {
     let clockwise = values.get("rotation")?.parse::<i8>().ok()?;
     if !(0..16).contains(&clockwise) {

@@ -3,7 +3,10 @@
 use proptest::prelude::*;
 
 use super::*;
-use crate::{AIR_NAME, BlockDef, BlockTypeDef, PropertyDef};
+use crate::{
+    AIR_NAME,
+    registry::{BlockDef, BlockTypeDef, PropertyDef},
+};
 
 const SLAB_VALUES: [&str; 7] = ["bottom", "top", "double", "north", "south", "east", "west"];
 

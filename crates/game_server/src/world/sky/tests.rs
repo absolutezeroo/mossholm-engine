@@ -5,7 +5,8 @@ use game_persistence::SkyRow;
 use game_protocol::{ChunkPayload, SkyMask, WorldToClient};
 use game_sim::VoxelWorld;
 use game_voxel::{
-    BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkRevision, ChunkStorage, ColumnMask,
+    BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkRevision, ChunkStorage,
+    chunk::ColumnMask,
 };
 
 use super::{ServerSky, SkyFacts, layers, predicted_layers};
@@ -316,7 +317,7 @@ fn assert_the_prediction_is_exact_down_to(
         let mut above = ColumnMask::EMPTY;
         for y in (surface.y - below..=surface.y + 3).rev() {
             let chunk = generator.generate_chunk(ChunkPos::new(cx, y, cz));
-            let blockers = game_voxel::blocker_columns(&chunk, None, &registry);
+            let blockers = game_voxel::light::blocker_columns(&chunk, None, &registry);
             for z in 0..32_u16 {
                 for x in 0..32_u16 {
                     if blockers.contains(x, z) {

@@ -12,7 +12,9 @@ use std::sync::Arc;
 use bevy::log::error;
 use game_protocol::{BoundedList, ChangedCell, MAX_CHANGED_CELLS, WorldToClient};
 use game_sim::{TICK_HZ, VoxelWorld, obstructs_player, stands_at};
-use game_voxel::{Aabb, BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, Face, FluidState, Loss};
+use game_voxel::{
+    Aabb, BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, Face, fluid::FluidState, registry::Loss,
+};
 use game_worldgen::splitmix64;
 
 use crate::edit::FrameEdits;

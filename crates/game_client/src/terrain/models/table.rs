@@ -5,7 +5,7 @@
 use bevy::asset::AssetEventSystems;
 use bevy::prelude::*;
 use bevy::render::storage::ShaderBuffer;
-use game_voxel::{MAX_MODEL_QUADS, ModelLooks};
+use game_voxel::appearance::{MAX_MODEL_QUADS, ModelLooks};
 
 use crate::terrain::chunks::Appearances;
 
@@ -83,7 +83,7 @@ fn entries_of(looks: &ModelLooks) -> impl Iterator<Item = Entry> {
 
 #[cfg(test)]
 mod tests {
-    use game_voxel::{
+    use game_voxel::appearance::{
         FaceTexture, MODEL_NORMAL_UNITS, MODEL_UNITS, ModelCorner, ModelFace, ModelQuad, ModelState,
     };
 

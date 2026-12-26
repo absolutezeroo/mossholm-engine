@@ -151,7 +151,7 @@ fn assemble(
 mod tests {
     use bevy::asset::uuid::Uuid;
     use bevy::platform::collections::HashSet;
-    use game_content::BodySlot;
+    use game_content::animations::BodySlot;
 
     use super::super::animation::shipped_clips;
     use super::*;

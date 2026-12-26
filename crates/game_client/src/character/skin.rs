@@ -4,12 +4,14 @@
 //! then the ramp row of each player channel).
 //!
 //! [`SkinData::texel`] computes a texel from exactly that data, the way the shader does; the
-//! tests hold it equal to `game_content::composite_texel`, the reference, for the shipped looks.
+//! tests hold it equal to `game_content::skins::composite_texel`, the reference, for the shipped looks.
 
 use std::collections::BTreeMap;
 
 pub use crate::content::DecodedLayer;
-use game_content::{LookError, MAX_SKIN_LAYERS, MAX_TINT_CHANNELS, RAMP_LEN, Ramp, SkinsDef};
+use game_content::skins::{
+    LookError, MAX_SKIN_LAYERS, MAX_TINT_CHANNELS, RAMP_LEN, Ramp, SkinsDef,
+};
 
 /// Words (`u32`) in a look's row: the layer count, [`MAX_SKIN_LAYERS`] layer indices, the ramp
 /// row of each of up to [`MAX_TINT_CHANNELS`] channels, padding to a power of two.
@@ -59,7 +61,7 @@ pub enum SkinError {
 
 impl SkinData {
     /// The data of `shape`: its layers (decoded and already validated by
-    /// `game_content::validate_layer_pixels`), and the file's ramps.
+    /// `game_content::skins::validate_layer_pixels`), and the file's ramps.
     pub fn build(
         def: &SkinsDef,
         shape: &str,
@@ -110,9 +112,9 @@ impl SkinData {
     pub fn look_row(
         &self,
         def: &SkinsDef,
-        look: &game_content::Look,
+        look: &game_content::skins::Look,
     ) -> Result<LookRow, LookError> {
-        game_content::validate_look(def, look)?;
+        game_content::skins::validate_look(def, look)?;
         let mut row = [0; LOOK_WORDS];
         let mut count = 0;
         for id in def.look_layers(look) {

@@ -5,9 +5,11 @@
 
 use std::collections::BTreeMap;
 
-use game_content::{Condition, LocalFace, NamedTags, ResponseTest};
+use game_content::blocks::{Condition, LocalFace, NamedTags, ResponseTest};
 use game_sim::VoxelWorld;
-use game_voxel::{Aabb, BlockId, BlockPos, BlockRegistry, BlockType, CellTurn, ChunkPos, Face};
+use game_voxel::{
+    Aabb, BlockId, BlockPos, BlockRegistry, ChunkPos, Face, registry::BlockType, shape::CellTurn,
+};
 
 use super::falls::draw;
 use super::responses::touches;

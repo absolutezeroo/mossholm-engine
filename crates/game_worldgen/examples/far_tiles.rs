@@ -10,7 +10,7 @@
 //! For each level (a cell of 2^level blocks, a tile of 32 × 32 cells) it prints the build time
 //! per tile, the tile's bytes (heights and a palette of top blocks, raw and zstd), how far the
 //! estimate lies from the exact top, and the quads of its far view mesh per cell
-//! (`game_voxel::mesh_surface_tile`).
+//! (`game_voxel::mesher::mesh_surface_tile`).
 //!
 //! ```text
 //! cargo run --release -p game_worldgen --example far_tiles -- --seed 42 --center 0,0
@@ -28,10 +28,10 @@ use std::fmt::Write as _;
 use std::io::Write as _;
 use std::time::Instant;
 
-use game_content::WorldgenSettings;
+use game_content::worldgen::WorldgenSettings;
 use game_voxel::{
-    BlockAppearances, BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, SurfaceTile,
-    TileKey, Top, mesh_surface_tile,
+    BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, SurfaceTile, Top,
+    appearance::BlockAppearances, far::TileKey, mesher::mesh_surface_tile,
 };
 use game_worldgen::WorldGenerator;
 
@@ -75,7 +75,7 @@ impl Tile {
         bytes
     }
 
-    /// Quads of the far view's mesh of the tile (`game_voxel::mesh_surface_tile`: tops merged in
+    /// Quads of the far view's mesh of the tile (`game_voxel::mesher::mesh_surface_tile`: tops merged in
     /// two dimensions, sides along rows, skirts at the tile's border).
     fn quads(&self, level: u32) -> usize {
         let tile = SurfaceTile::from_fn(|x, z| Top {
@@ -177,7 +177,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         }
     }
     let registry: BlockRegistry = game_content::test_support::shipped_registry();
-    let settings: WorldgenSettings = game_content::load_worldgen(
+    let settings: WorldgenSettings = game_content::worldgen::load_worldgen(
         include_str!("../../../content/mossholm_survival/worldgen.ron"),
         &registry,
     )?;

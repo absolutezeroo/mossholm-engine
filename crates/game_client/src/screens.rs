@@ -29,7 +29,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use bevy::prelude::*;
-use game_content::Screen;
+use game_content::screens::Screen;
 
 use crate::schedule::ClientSet;
 

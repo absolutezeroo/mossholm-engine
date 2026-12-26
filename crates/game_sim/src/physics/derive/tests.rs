@@ -3,11 +3,11 @@
 
 use std::sync::LazyLock;
 
-use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
-use game_content::{
+use game_content::bodies::{
     BodyAir, BodyClimb, BodyFall, BodyFeels, BodyFly, BodyJump, BodyPostures, BodySwim, BodyWalk,
     EdgeGuard,
 };
+use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_protocol::MoveInput;
 use game_voxel::{Aabb, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, SubBlockPos};
 use proptest::option;
@@ -24,7 +24,7 @@ use crate::physics::player::{
 const U: i32 = SUB_BLOCK_UNITS;
 
 static REGISTRY: LazyLock<BlockRegistry> = LazyLock::new(|| {
-    game_content::load_engine_pack(
+    game_content::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[
@@ -643,7 +643,7 @@ proptest! {
 fn no_walk_passes_its_bound() {
     let registry = |slip: u16| {
         let fast = format!("(color: (1, 1, 1), components: [surface(slip: {slip}, speed: 2000)])");
-        game_content::load_engine_pack(
+        game_content::blocks::load_engine_pack(
             ENGINE_DIR,
             ENGINE_MANIFEST,
             &[

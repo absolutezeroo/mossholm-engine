@@ -9,7 +9,9 @@ use bevy::prelude::*;
 use bevy::tasks::{AsyncComputeTaskPool, TaskPool};
 use game_protocol::{FarToClient, TilePayload, WireTileKey};
 use game_sim::Blocks;
-use game_voxel::{BlockAppearances, BlockId, BlockRegistry, ChunkPos, SurfaceTile, TileKey, Top};
+use game_voxel::{
+    BlockId, BlockRegistry, ChunkPos, SurfaceTile, Top, appearance::BlockAppearances, far::TileKey,
+};
 
 use super::camera::far_plane;
 use super::inbox::{FarInbox, TileError, ack_counts, decode_tile};

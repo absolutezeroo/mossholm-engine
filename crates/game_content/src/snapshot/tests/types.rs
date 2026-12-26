@@ -106,7 +106,7 @@ fn a_tag_table_past_its_bounds_is_refused() {
 /// radii than states (by the decoder), a bad option tag.
 #[test]
 fn a_branching_type_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
-    let registry = crate::load_engine_pack(
+    let registry = crate::blocks::load_engine_pack(
         crate::test_support::ENGINE_DIR,
         crate::test_support::ENGINE_MANIFEST,
         &[
@@ -141,7 +141,9 @@ fn a_branching_type_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
         matches!(
             result,
             Err(SnapshotError::InvalidRegistry(
-                game_voxel::RegistryError::Type(game_voxel::TypeError::BadBranching(_))
+                game_voxel::registry::RegistryError::Type(
+                    game_voxel::registry::TypeError::BadBranching(_)
+                )
             ))
         )
     };
@@ -185,25 +187,25 @@ fn a_surface_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
         flags: BlockFlags(0b11),
         color: [1, 2, 3],
     };
-    let sliding = game_voxel::Surface {
+    let sliding = game_voxel::surface::Surface {
         slip: 980,
-        ..game_voxel::Surface::DEFAULT
+        ..game_voxel::surface::Surface::DEFAULT
     };
-    let moving = game_voxel::Motion {
-        drag: Some(game_voxel::Drag {
+    let moving = game_voxel::motion::Motion {
+        drag: Some(game_voxel::motion::Drag {
             speed: 200,
             fall: 1000,
             jump: 0,
             sprint: false,
-            ..game_voxel::Drag::NONE
+            ..game_voxel::motion::Drag::NONE
         }),
-        carry: Some(game_voxel::Carry {
+        carry: Some(game_voxel::motion::Carry {
             toward: game_voxel::Face::NegZ,
             speed: 2000,
             walking: true,
             sneaking: false,
         }),
-        lift: Some(game_voxel::Lift {
+        lift: Some(game_voxel::motion::Lift {
             toward: game_voxel::Face::PosY,
             speed: 5000,
             time_ms: 500,
@@ -235,9 +237,9 @@ fn a_surface_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
                     values: vec!["false".to_owned(), "true".to_owned()],
                 }],
                 default: vec![0],
-                surface: vec![game_voxel::Surface::DEFAULT, sliding],
-                climb: vec![None, Some(game_voxel::Climb::DEFAULT)],
-                motion: vec![game_voxel::Motion::NONE, moving],
+                surface: vec![game_voxel::surface::Surface::DEFAULT, sliding],
+                climb: vec![None, Some(game_voxel::surface::Climb::DEFAULT)],
+                motion: vec![game_voxel::motion::Motion::NONE, moving],
                 ..BlockTypeDef::default()
             },
         ],
@@ -253,7 +255,7 @@ fn a_surface_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
     assert_eq!(verified.registry().motion(wet), moving);
     assert_eq!(
         verified.registry().climb(wet),
-        Some(game_voxel::Climb::DEFAULT)
+        Some(game_voxel::surface::Climb::DEFAULT)
     );
 
     // The list: a count of 2, then (600, 1000, 1000, 0) and (980, 1000, 1000, 0) as varints
@@ -280,7 +282,7 @@ fn a_surface_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
     assert!(matches!(
         refused(&too_slippery),
         Err(SnapshotError::InvalidRegistry(RegistryError::Type(
-            game_voxel::TypeError::BadSurface(_)
+            game_voxel::registry::TypeError::BadSurface(_)
         )))
     ));
     // One surface for two states, the rest of the bytes in place: the registry's count rule.
@@ -290,7 +292,7 @@ fn a_surface_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
     assert!(matches!(
         refused(&short),
         Err(SnapshotError::InvalidRegistry(RegistryError::Type(
-            game_voxel::TypeError::BadSurface(_)
+            game_voxel::registry::TypeError::BadSurface(_)
         )))
     ));
     let mut long = preimage.clone();
@@ -310,7 +312,7 @@ fn a_surface_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
     assert!(matches!(
         refused(&climbed),
         Err(SnapshotError::InvalidRegistry(RegistryError::Type(
-            game_voxel::TypeError::BadClimb(_)
+            game_voxel::registry::TypeError::BadClimb(_)
         )))
     ));
     // A carry upwards: the registry's rule. A direction that is no face: not readable.
@@ -324,7 +326,7 @@ fn a_surface_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
             matches!(
                 error,
                 SnapshotError::InvalidRegistry(RegistryError::Type(
-                    game_voxel::TypeError::BadMotion(_)
+                    game_voxel::registry::TypeError::BadMotion(_)
                 ))
             ),
             readable,
@@ -343,7 +345,7 @@ fn a_surface_goes_through_the_snapshot_and_a_hostile_one_is_refused() {
 /// sneaking that is none, too many faces, a value the property does not have.
 #[test]
 fn a_press_is_bounded_and_checked() {
-    let registry = crate::load_engine_pack(
+    let registry = crate::blocks::load_engine_pack(
         crate::test_support::ENGINE_DIR,
         crate::test_support::ENGINE_MANIFEST,
         &[
@@ -390,7 +392,7 @@ fn a_press_is_bounded_and_checked() {
             matches!(
                 refused(offset, byte),
                 SnapshotError::InvalidRegistry(RegistryError::Type(
-                    game_voxel::TypeError::BadInteract(_)
+                    game_voxel::registry::TypeError::BadInteract(_)
                 ))
             ),
             "{offset}: {byte}"
@@ -402,7 +404,7 @@ fn a_press_is_bounded_and_checked() {
 /// hostile server's is refused at its byte, or by the registry when it names no other block.
 #[test]
 fn what_a_type_leaves_is_bounded_and_checked() {
-    let registry = crate::load_engine_pack(
+    let registry = crate::blocks::load_engine_pack(
         crate::test_support::ENGINE_DIR,
         crate::test_support::ENGINE_MANIFEST,
         &[
@@ -427,7 +429,7 @@ fn what_a_type_leaves_is_bounded_and_checked() {
     let id = |name: &str| registry.id_of(name).unwrap();
     assert_eq!(
         read.registry()
-            .left_by(id("mossholm:whole"), game_voxel::Loss::Broken),
+            .left_by(id("mossholm:whole"), game_voxel::registry::Loss::Broken),
         id("mossholm:rind")
     );
     let refused = |offset: usize, byte: u8| {
@@ -458,7 +460,7 @@ fn what_a_type_leaves_is_bounded_and_checked() {
 /// refused at its byte, or by the registry when the cells make no one block.
 #[test]
 fn the_cells_of_a_block_are_bounded_and_checked() {
-    let registry = crate::load_engine_pack(
+    let registry = crate::blocks::load_engine_pack(
         crate::test_support::ENGINE_DIR,
         crate::test_support::ENGINE_MANIFEST,
         &[
@@ -510,7 +512,7 @@ fn the_cells_of_a_block_are_bounded_and_checked() {
             matches!(
                 refused(offset, byte),
                 SnapshotError::InvalidRegistry(RegistryError::Type(
-                    game_voxel::TypeError::BadMultiCell(_)
+                    game_voxel::registry::TypeError::BadMultiCell(_)
                 ))
             ),
             "{offset} {byte}"

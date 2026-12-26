@@ -15,8 +15,8 @@
 use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 use bevy::prelude::Resource;
-use game_content::CollapseRule;
-use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, Face, FaceSupport};
+use game_content::blocks::CollapseRule;
+use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, Face, shape::FaceSupport};
 
 /// The most owned cells a collapse removes, per member cell of its cap: what bounds the
 /// stamps' work (a fallen member stamps at most a disc of 9 × 9 × 7 cells, most shared).

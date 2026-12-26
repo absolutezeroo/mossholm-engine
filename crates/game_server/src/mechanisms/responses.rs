@@ -14,11 +14,11 @@
 
 use std::collections::BTreeMap;
 
-use game_content::{Responds, ResponseChange, ResponseEvent, ResponseTest, TypeResponses};
+use game_content::blocks::{Responds, ResponseChange, ResponseEvent, ResponseTest, TypeResponses};
 use game_sim::VoxelWorld;
 use game_voxel::{
-    BlockId, BlockPos, BlockRegistry, BlockType, Cell, CellTurn, ChunkPos, ChunkStorage, Face,
-    LocalPos,
+    BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage, Face, LocalPos,
+    registry::BlockType, shape::CellTurn,
 };
 
 use super::around::{Around, Names, Sides, Standing, Test, across, first_part, standing};
@@ -413,7 +413,7 @@ impl ResponseRules {
 impl Rule {
     /// `rule` for a type whose states are `own`; `draws`: those of its type's rules before it.
     fn new(
-        rule: &game_content::ResponseRule,
+        rule: &game_content::blocks::ResponseRule,
         own: &[BlockId],
         names: &Names<'_>,
         words: &mut Vec<String>,

@@ -23,7 +23,7 @@ fn settings(node: &str) -> WorldgenSettings {
             ),
         )"#
     );
-    game_content::parse_worldgen(&text).unwrap()
+    game_content::worldgen::parse_worldgen(&text).unwrap()
 }
 
 /// The field `t:a` written `node`.
@@ -80,7 +80,7 @@ fn a_biome_is_whole_in_its_box_and_fades_outside() {
     let mut settings = settings(r#"biome(name: "t:hot", fade: 0.5)"#);
     // The temperature is x / 100.
     let text = "product([x, const(0.01)])";
-    let hot = game_content::parse_worldgen(&format!(
+    let hot = game_content::worldgen::parse_worldgen(&format!(
         r#"(
             version: 1, sea_level: 0, default_block: "t:b", shore_block: "t:b",
             surface_depth: 1, floor: None,

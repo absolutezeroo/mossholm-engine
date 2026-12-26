@@ -10,7 +10,7 @@ use bevy::prelude::*;
 use game_net::FarChannel;
 use game_protocol::FarToClient;
 use game_sim::{SimPos, Tick};
-use game_voxel::TileKey;
+use game_voxel::far::TileKey;
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 

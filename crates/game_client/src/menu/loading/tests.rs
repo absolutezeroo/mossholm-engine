@@ -3,7 +3,7 @@
 //! is never seen), or after a wait.
 
 use bevy::time::TimeUpdateStrategy;
-use game_voxel::{ChunkPos, FaceConnectivity, SUB_BLOCK_UNITS, SubBlockPos};
+use game_voxel::{ChunkPos, SUB_BLOCK_UNITS, SubBlockPos, chunk::FaceConnectivity};
 
 use super::super::title::tests::{menu_app, press, texts};
 use super::*;

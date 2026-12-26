@@ -30,7 +30,7 @@ use std::path::{Path, PathBuf};
 use census::{census, climate_census, entrances};
 use content::{Content, load_content, merged};
 use drawing::{draw, image_of};
-use game_content::{FluidRule, WorldgenSettings};
+use game_content::{blocks::FluidRule, worldgen::WorldgenSettings};
 use game_voxel::BlockRegistry;
 use game_worldgen::{Overview, WorldGenerator};
 
@@ -213,7 +213,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         let src = std::fs::read_to_string(&path)
             .map_err(|e| format!("reading {}: {e}", path.display()))?;
         // The other packs' fragments on it too: only the game pack's file is replaced.
-        settings = game_content::load_worldgen(&src, &registry)
+        settings = game_content::worldgen::load_worldgen(&src, &registry)
             .and_then(|other| merged(&other, &fragments, &registry))
             .map_err(|e| format!("{}: {e}", path.display()))?;
         let name = path.file_stem().unwrap_or_default().to_string_lossy();
@@ -367,7 +367,7 @@ mod tests {
     fn small_maps_are_deterministic() {
         let registry = game_content::test_support::shipped_registry();
         let fluids = game_content::test_support::shipped_fluids();
-        let settings = game_content::load_worldgen(
+        let settings = game_content::worldgen::load_worldgen(
             include_str!("../../../content/mossholm_survival/worldgen.ron"),
             &registry,
         )
@@ -416,7 +416,7 @@ mod census_tests {
     fn the_census_counts_every_chunk_of_its_area() {
         let registry = game_content::test_support::shipped_registry();
         let fluids = game_content::test_support::shipped_fluids();
-        let settings = game_content::load_worldgen(
+        let settings = game_content::worldgen::load_worldgen(
             include_str!("../../../content/mossholm_survival/worldgen.ron"),
             &registry,
         )
@@ -448,7 +448,7 @@ mod census_tests {
     fn the_climate_census_shares_cover_the_land() {
         let registry = game_content::test_support::shipped_registry();
         let fluids = game_content::test_support::shipped_fluids();
-        let settings = game_content::load_worldgen(
+        let settings = game_content::worldgen::load_worldgen(
             include_str!("../../../content/mossholm_survival/worldgen.ron"),
             &registry,
         )

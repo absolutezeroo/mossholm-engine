@@ -2,15 +2,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use game_voxel::is_valid_name;
+use game_voxel::registry::is_valid_name;
 
 use super::{
     AnimationPack, AnimationsFile, BodySlot, CharacterAnimations, Filled, InHand,
     MAX_ANIMATIONS_FILE_BYTES, MAX_CLIP_FADE_MS, MAX_CLIP_NAME_BYTES, MAX_HAND_CLIPS, STRIDE_RANGE,
 };
 use crate::{
-    ContentError, LoadError, MAX_EMOTES, PackManifest, file_stem, is_pack_path, pack_set,
-    parse_ron_with,
+    ContentError, LoadError, blocks::pack_set, emotes::MAX_EMOTES, file_stem, is_pack_path,
+    pack::PackManifest, parse_ron_with,
 };
 
 /// The clips of every character of `characters` (`pack:name`), which each have some, from the

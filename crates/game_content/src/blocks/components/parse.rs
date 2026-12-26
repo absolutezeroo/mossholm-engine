@@ -100,7 +100,7 @@ pub(in crate::blocks) struct MiningFile {
     wrong_tool: Option<u16>,
 }
 
-impl From<MiningFile> for game_voxel::Mining {
+impl From<MiningFile> for game_voxel::mining::Mining {
     fn from(file: MiningFile) -> Self {
         Self {
             ticks: file.ticks,
@@ -109,7 +109,7 @@ impl From<MiningFile> for game_voxel::Mining {
             requires_tool: file.requires_tool,
             wrong_tool: file
                 .wrong_tool
-                .unwrap_or(game_voxel::DEFAULT_WRONG_TOOL_PERCENT),
+                .unwrap_or(game_voxel::mining::DEFAULT_WRONG_TOOL_PERCENT),
         }
     }
 }
@@ -158,7 +158,7 @@ impl<'de> Deserialize<'de> for Condition {
             fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Condition, A::Error> {
                 let mut values = Vec::new();
                 while let Some(Scalar(Condition(one))) = seq.next_element::<Scalar>()? {
-                    if values.len() >= game_voxel::MAX_STATES_PER_BLOCK {
+                    if values.len() >= game_voxel::registry::MAX_STATES_PER_BLOCK {
                         return Err(de::Error::custom("more values than a property has"));
                     }
                     values.extend(one);

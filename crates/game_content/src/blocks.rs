@@ -13,8 +13,15 @@ mod validate;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::{ContentError, ENGINE_PACK_ID, LoadError, PackManifest, file_stem, parse_ron_borrowed};
-use game_voxel::{AIR_NAME, BlockDef, BlockFlags, BlockRegistry, BlockTypeDef};
+use crate::{
+    ContentError, LoadError, file_stem,
+    pack::{ENGINE_PACK_ID, PackManifest},
+    parse_ron_borrowed,
+};
+use game_voxel::{
+    AIR_NAME, BlockFlags, BlockRegistry,
+    registry::{BlockDef, BlockTypeDef},
+};
 
 pub use components::{
     BadLanding, CollapseOwns, CollapseRule, Component, Condition, EXTENDED, FallRule, Family,
@@ -83,7 +90,7 @@ pub enum BlockItem {
 /// Omitted flags default to a standard full cube (all `true`); `color` is required.
 ///
 /// How the block *looks* is not here: textures live in the client-side appearance file
-/// `assets/blocks/<name>.ron` (ADR 0022, [`AppearanceEntry`](crate::AppearanceEntry)).
+/// `assets/blocks/<name>.ron` (ADR 0022, [`AppearanceEntry`](crate::appearance::AppearanceEntry)).
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct BlockEntry {
     /// `namespace:path`, from the file name ([`load_engine_pack`]).
@@ -97,7 +104,7 @@ pub struct BlockEntry {
     /// Whether it makes a block item (ADR 0023).
     pub item: BlockItem,
     /// What mining it takes (ADR 0021 and 0023); `None`: it breaks at once.
-    pub mining: Option<game_voxel::Mining>,
+    pub mining: Option<game_voxel::mining::Mining>,
     /// The render bucket (ADR 0022 stage D): `BlockFlags::CUTOUT` on every state when cutout.
     pub render: Render,
     /// Map colour, sRGB 0-255: one colour per block for maps (the `worldmap` example, a
@@ -178,7 +185,7 @@ impl BlockEntry {
 /// than its cell (light, the sky and sight pass beside it).
 fn fills_its_cell(def: &BlockTypeDef, index: usize) -> bool {
     def.branching.as_ref().is_none_or(|branching| {
-        branching.radii.get(index).copied() == Some(game_voxel::MAX_BRANCH_RADIUS)
+        branching.radii.get(index).copied() == Some(game_voxel::shape::MAX_BRANCH_RADIUS)
     })
 }
 
@@ -218,7 +225,7 @@ fn parse_block_files<S: AsRef<str>>(
                 continue;
             }
         };
-        let mining = shell.mining.map(game_voxel::Mining::from);
+        let mining = shell.mining.map(game_voxel::mining::Mining::from);
         if mining.as_ref().is_some_and(|mining| !mining.is_valid()) {
             errors.push(ContentError::InvalidMining { file });
             continue;
@@ -372,10 +379,10 @@ fn build_registry(
         .flat_map(|def| &def.support_on)
         .filter_map(|name| name.strip_prefix('#'))
         .collect();
-    let tag_defs: Vec<game_voxel::BlockTagDef> = tags
+    let tag_defs: Vec<game_voxel::registry::BlockTagDef> = tags
         .iter()
         .filter(|(id, _)| named.contains(id.as_str()))
-        .map(|(id, tag)| game_voxel::BlockTagDef {
+        .map(|(id, tag)| game_voxel::registry::BlockTagDef {
             name: id.clone(),
             members: tag.members.iter().cloned().collect(),
         })
@@ -432,7 +439,7 @@ pub fn load_engine_pack_with_sources<S: AsRef<str>>(
     manifest: &str,
     block_files: &[(S, S)],
 ) -> Result<LoadedPack, LoadError> {
-    let pack = crate::parse_manifest(manifest).map_err(|error| LoadError::Manifest {
+    let pack = crate::pack::parse_manifest(manifest).map_err(|error| LoadError::Manifest {
         file: format!("{pack_dir}/pack.ron"),
         error,
     })?;

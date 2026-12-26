@@ -13,7 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::Context as _;
 use bevy::log::{info, warn};
-use game_content::{ContentError, PackChoice};
+use game_content::{ContentError, blocks::PackChoice};
 use game_server::log_writer;
 
 fn main() -> anyhow::Result<()> {
@@ -82,7 +82,7 @@ fn run(
     // several and no preference, each is loaded when a world needs it.
     let packs = game_server::installed_packs(&content_dir)?;
     let contents = contents::Contents::new(content_dir.clone());
-    let game = match game_content::choose_game(&packs, config.requested_game_pack()) {
+    let game = match game_content::blocks::choose_game(&packs, config.requested_game_pack()) {
         Ok(game) => Some(game.id.clone()),
         Err(ContentError::SeveralGamePacks(_)) => None,
         Err(error) => {

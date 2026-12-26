@@ -9,7 +9,7 @@ use proptest::prelude::*;
 
 use super::super::{BlockEntry, PropertyKind, build_engine_registry};
 use super::*;
-use crate::parse_manifest;
+use crate::pack::parse_manifest;
 
 /// A block of the engine pack: its properties (enum values, first = default), its block
 /// aliases and value aliases.
@@ -52,7 +52,7 @@ fn content(blocks: &[Block<'_>]) -> BlockRegistry {
                 opaque: block.name != "air",
                 breakable: block.name != "air",
                 placeable: block.name != "air",
-                item: crate::BlockItem::Made,
+                item: crate::blocks::BlockItem::Made,
                 mining: None,
                 render: crate::blocks::Render::Opaque,
                 color: [1, 2, 3],
@@ -370,7 +370,7 @@ fn core_era_pack() -> (BlockRegistry, String) {
             .iter()
             .map(|name| (name.as_str(), "(color: (1, 2, 3))")),
     );
-    let registry = crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap();
+    let registry = crate::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap();
     (registry, worldgen)
 }
 
@@ -423,7 +423,7 @@ fn a_core_era_worldgen_snapshot_loads_through_the_worlds_registry() {
         &rows(&keys.iter().map(String::as_str).collect::<Vec<_>>()),
     )
     .unwrap();
-    let pack = crate::load_worldgen(&worldgen, &content).unwrap();
+    let pack = crate::worldgen::load_worldgen(&worldgen, &content).unwrap();
     // Block names alone: the land's fields are named by the pack, and no block.
     let (before, rest) = worldgen.split_once("    fields: {").unwrap();
     let (land, rest) = rest.split_once("    surface: [").unwrap();
@@ -440,7 +440,7 @@ fn a_core_era_worldgen_snapshot_loads_through_the_worlds_registry() {
         renamed(rules),
         renamed(after)
     );
-    let old = crate::load_worldgen(&old_text, &world.registry).unwrap();
+    let old = crate::worldgen::load_worldgen(&old_text, &world.registry).unwrap();
     assert_ne!(old, pack, "the names differ as written");
     for (old, new) in [
         (&old.default_block, &pack.default_block),

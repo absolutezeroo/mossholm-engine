@@ -23,7 +23,7 @@
 
 use std::collections::BTreeMap;
 
-use game_content::MAX_COURSE_WIDTH;
+use game_content::worldgen::MAX_COURSE_WIDTH;
 use game_voxel::WORLD_HALF_EXTENT;
 
 use super::basins::{Basins, Shore, Tile};

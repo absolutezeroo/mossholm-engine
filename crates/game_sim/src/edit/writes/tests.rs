@@ -70,7 +70,8 @@ impl Scene {
                  requires_support(side: below), multi_cell(cells: [(0, 1, 0)])])",
             ),
         ];
-        let registry = game_content::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap();
+        let registry =
+            game_content::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap();
         let mut world = VoxelWorld::default();
         world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
         world.insert_chunk(ChunkPos::new(0, 1, 0), ChunkStorage::default());
@@ -129,7 +130,7 @@ impl Scene {
             .find_map(|face| {
                 let shape = self.registry.selection(expected);
                 let one = shape.boxes().first()?;
-                let (axis, positive) = game_voxel::face_axis(face);
+                let (axis, positive) = game_voxel::shape::face_axis(face);
                 let mut hit: [u8; 3] = std::array::from_fn(|at| (one.min[at] + one.max[at]) * 8);
                 let plane = if positive {
                     one.max[axis]
@@ -556,7 +557,7 @@ proptest! {
                 1 if scene.block(pos).contains("open=") => scene.press(pos),
                 _ => {
                     let face = Face::ALL[face];
-                    let (axis, positive) = game_voxel::face_axis(face);
+                    let (axis, positive) = game_voxel::shape::face_axis(face);
                     let mut hit = [128; 3];
                     hit[axis] = if positive { 255 } else { 0 };
                     scene.placing(pos, face, PLACED[placed], hit)

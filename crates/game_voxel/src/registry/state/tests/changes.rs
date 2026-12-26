@@ -7,7 +7,10 @@ use super::*;
 /// states.
 #[test]
 fn a_press_fits_its_type() {
-    use crate::{Face, Interact, SneakPress};
+    use crate::{
+        Face,
+        interact::{Interact, SneakPress},
+    };
     let defs: Vec<BlockDef> = std::iter::once(air())
         .chain(keys(&furnace_type()).iter().map(|key| block(key)))
         .collect();
@@ -140,17 +143,17 @@ fn a_block_leaves_the_nearest_state() {
     let fluid = BlockTypeDef {
         name: "mossholm:flow".to_owned(),
         properties: vec![
-            property(crate::FLUID_FALLING, &["false", "true"]),
+            property(crate::fluid::FLUID_FALLING, &["false", "true"]),
             property(
-                crate::FLUID_LEVEL,
+                crate::fluid::FLUID_LEVEL,
                 &["0", "1", "2", "3", "4", "5", "6", "7"],
             ),
         ],
         default: vec![0, 0],
-        fluid: Some(crate::FluidMotion {
+        fluid: Some(crate::fluid::FluidMotion {
             half_life_ms: 100,
             sprint_half_life_ms: 100,
-            ..crate::FluidMotion::default()
+            ..crate::fluid::FluidMotion::default()
         }),
         ..BlockTypeDef::default()
     };

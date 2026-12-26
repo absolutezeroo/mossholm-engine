@@ -3,13 +3,15 @@
 use std::collections::BTreeSet;
 
 use bevy::log::{debug, info, warn};
-use game_content::MissingContent;
+use game_content::missing::MissingContent;
 use game_persistence::{
     ChunkKey, ChunkLoads, DbError, MAX_CHUNK_KEYS_PAGE, MetaChange, MetaKey, Outcome, Request,
     Rewrite, SkyRow, SkyWrite,
 };
 use game_voxel::{
-    BlockFlags, BlockId, ChunkRevision, ColumnMask, blocker_columns, remove_blocks, remove_fluids,
+    BlockFlags, BlockId, ChunkRevision,
+    chunk::{ColumnMask, remove_blocks, remove_fluids},
+    light::blocker_columns,
 };
 
 use super::marker::removed_text;

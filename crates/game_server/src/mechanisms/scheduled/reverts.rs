@@ -5,10 +5,13 @@
 
 use std::collections::BTreeMap;
 
-use game_content::RevertRule;
+use game_content::blocks::RevertRule;
 use game_protocol::Edit;
 use game_sim::TICK_HZ;
-use game_voxel::{BlockId, BlockRegistry, ChunkStorage, LocalPos, Loss, PropertyId};
+use game_voxel::{
+    BlockId, BlockRegistry, ChunkStorage, LocalPos,
+    registry::{Loss, PropertyId},
+};
 
 use crate::mechanisms::ResponseRules;
 

@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use game_voxel::{BlockRegistry, BlockTypeDef, CellTurn};
+use game_voxel::{BlockRegistry, registry::BlockTypeDef, shape::CellTurn};
 use serde::Deserialize;
 
 use super::multi_cell::cells_of;

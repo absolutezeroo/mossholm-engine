@@ -4,7 +4,7 @@
 //! succeeds, it marks the world as one where a cheat was used (`CheatMark`).
 
 use bevy::prelude::*;
-use game_content::{ItemRegistry, ItemType};
+use game_content::items::{ItemRegistry, ItemType};
 use game_protocol::ReplyText;
 use game_sim::Items;
 use game_voxel::ItemTypeId;

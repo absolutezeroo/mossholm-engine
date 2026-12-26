@@ -3,7 +3,10 @@
 //! sines are fine.
 
 use bevy::math::{Affine3A, Mat3, Quat, Vec3};
-use game_voxel::{CellTurn, EaseCurve, MOVING_PHASES, MOVING_UNITS, Pose, PoseClip, Stance};
+use game_voxel::{
+    appearance::{EaseCurve, MOVING_PHASES, MOVING_UNITS, Pose, PoseClip, Stance},
+    shape::CellTurn,
+};
 
 /// How a part is held at one moment, or how far it is from being so.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -216,7 +219,7 @@ fn turn_matrix(turn: CellTurn) -> Mat3 {
 
 #[cfg(test)]
 mod tests {
-    use game_voxel::{Ease, PoseKey};
+    use game_voxel::appearance::{Ease, PoseKey};
 
     use super::*;
 

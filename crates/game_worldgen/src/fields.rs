@@ -1,4 +1,4 @@
-//! Evaluates a pack's fields (`game_content::FieldGraph`): a flat list of operations, each
+//! Evaluates a pack's fields (`game_content::worldgen::FieldGraph`): a flat list of operations, each
 //! writing its own register, run over a batch of block columns at a time so that choosing the
 //! operation costs once per batch. One column is a batch of one: the same operations on the same
 //! values, so the same bits.
@@ -7,7 +7,8 @@
 //! largest of two values are written as comparisons: `f32::min` leaves the sign of a zero open.
 
 use game_content::{
-    ContentError, FIELD_COORDINATE_LIMIT, FieldGraph, GraphNode, MAX_FIELD_NODES, WorldgenSettings,
+    ContentError,
+    worldgen::{FIELD_COORDINATE_LIMIT, FieldGraph, GraphNode, MAX_FIELD_NODES, WorldgenSettings},
 };
 
 use crate::noise::Noise2d;

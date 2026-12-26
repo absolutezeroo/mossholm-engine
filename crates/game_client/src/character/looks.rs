@@ -117,9 +117,9 @@ impl Rule<BTreeMap<String, u8>> for ColorChoices {
 /// The settings themselves are never rewritten.
 #[must_use]
 pub fn declared_look(
-    def: &game_content::SkinsDef,
+    def: &game_content::skins::SkinsDef,
     settings: &AppearanceSettings,
-) -> game_content::Look {
+) -> game_content::skins::Look {
     let shape = if settings.shape.is_empty() {
         def.defaults.shape.clone()
     } else {
@@ -149,7 +149,7 @@ pub fn declared_look(
         }
         colors.entry(channel.clone()).or_insert(entry);
     }
-    game_content::Look {
+    game_content::skins::Look {
         shape,
         layers,
         colors,
@@ -308,7 +308,8 @@ pub(super) fn wear_looks(
     let def = &skins.0.def;
     for (character, appearance) in &characters {
         let row = appearance.and_then(|appearance| {
-            let resolved = game_content::resolve_look(def, &game_sim::look_of(&appearance.0));
+            let resolved =
+                game_content::skins::resolve_look(def, &game_sim::look_of(&appearance.0));
             looks.data.look_row(def, &resolved).ok()
         });
         // Acquired now, the old slot given back by `release_look` when this one replaces it

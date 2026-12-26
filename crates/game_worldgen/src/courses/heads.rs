@@ -12,7 +12,7 @@
 
 use std::collections::BTreeMap;
 
-use game_content::CourseHead;
+use game_content::worldgen::CourseHead;
 use game_voxel::WORLD_HALF_EXTENT;
 
 use super::basins::Basins;
@@ -38,7 +38,7 @@ const COMPASS: [(f32, f32); 8] = [
 pub struct Pool {
     /// Where its course begins.
     pub node: u32,
-    /// Its kind, by its place in the order they are tried ([`game_content::course_heads`]).
+    /// Its kind, by its place in the order they are tried ([`game_content::worldgen::course_heads`]).
     pub kind: usize,
     /// Its middle.
     pub x: i32,

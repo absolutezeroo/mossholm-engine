@@ -1,12 +1,12 @@
 //! `states` in the appearance files (ADR 0022 amendment of 2026-12-23): each state drawn
 //! with the look of its entry, completed by the block's; the shipped pistons' looks.
 
-use game_voxel::ShapeVariant;
+use game_voxel::shape::ShapeVariant;
 
 use super::entry::ALL_FACES;
 use super::*;
 use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST, game_looks, shipped_registry};
-use game_voxel::{Face, FaceFlags};
+use game_voxel::{Face, appearance::FaceFlags};
 
 const TEXTURES: &[&str] = &[
     "lamp.png",
@@ -39,7 +39,7 @@ fn registry() -> BlockRegistry {
             ])"#,
         ),
     ];
-    crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
+    crate::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
 }
 
 fn looks<'a>(files: &'a [(&'a str, &'a str)]) -> PackLooks<'a, &'a str> {
@@ -397,7 +397,7 @@ fn the_shipped_pistons_sides_follow_their_front() {
             "{name}"
         );
         for face in [Face::PosY, Face::NegY, Face::NegX, Face::PosX] {
-            let (right, down) = game_voxel::texture_axes(face);
+            let (right, down) = game_voxel::mesher::texture_axes(face);
             let turned = [
                 (down.opposite(), ""),
                 (down, "_down"),

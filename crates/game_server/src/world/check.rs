@@ -19,13 +19,17 @@ use std::fs::{self, OpenOptions, TryLockError};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
-use game_content::{BlockTableError, ConsentToken, MissingContent};
+use game_content::{
+    blocks::BlockTableError,
+    missing::{ConsentToken, MissingContent},
+};
 use game_persistence::{
     DbError, MAX_CHUNK_KEYS_PAGE, MetaKey, TMP_SUFFIX, WorldProbe, latest_schema_version,
 };
 use game_voxel::{
-    BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, FluidLayerError, LocalPos, SupportNeeds,
-    check_fluid_layers, scan_supports,
+    BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, LocalPos,
+    chunk::{SupportNeeds, scan_supports},
+    fluid::{FluidLayerError, check_fluid_layers},
 };
 use game_worldgen::GENERATOR_VERSION;
 
@@ -353,7 +357,7 @@ pub fn check_world(dir: &Path, content: &BlockRegistry) -> Result<WorldCheck, Wo
         None => Default::default(),
     };
     let table = probe.block_names().map_err(db_error)?;
-    let blocks = game_content::assign_block_ids(content, &table).map_err(|source| {
+    let blocks = game_content::blocks::assign_block_ids(content, &table).map_err(|source| {
         WorldCheckError::Table {
             path: path.clone(),
             source,
@@ -433,7 +437,7 @@ pub fn check_world(dir: &Path, content: &BlockRegistry) -> Result<WorldCheck, Wo
 /// that became a fluid or stopped being one. A fluid its cell no longer holds is moved out by
 /// the load, and a lost pack's fluid by its removal.
 fn broken_fluids(
-    missing: &game_content::MissingContent,
+    missing: &game_content::missing::MissingContent,
     registry: &BlockRegistry,
     replayed: &Replayed,
 ) -> Option<FluidLayerError> {

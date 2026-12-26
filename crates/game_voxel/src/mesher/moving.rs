@@ -17,7 +17,7 @@ pub struct MovingCell {
     pub block: BlockId,
     /// Red, green, blue block light and sky light, as a vertex's.
     pub light: [u8; 4],
-    /// Its share of a scattered clip, below [`MOVING_PHASES`](crate::MOVING_PHASES).
+    /// Its share of a scattered clip, below [`MOVING_PHASES`](crate::appearance::MOVING_PHASES).
     pub phase: u8,
 }
 

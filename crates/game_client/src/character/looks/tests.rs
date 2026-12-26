@@ -94,7 +94,10 @@ fn the_declared_look_is_the_defaults_with_the_settings_over_them() {
         .retain(|category, _| !body.contains_key(category));
     let declared = declared_look(&def, &AppearanceSettings::default());
     assert_eq!(declared, defaults_but_the_body);
-    assert_eq!(game_content::resolve_look(&def, &declared), def.defaults);
+    assert_eq!(
+        game_content::skins::resolve_look(&def, &declared),
+        def.defaults
+    );
 }
 
 #[test]
@@ -188,6 +191,6 @@ fn a_profile_from_another_pack_keeps_the_body_visible() {
     let look = declared_look(&def, &settings);
     let declared = game_sim::appearance_of(&look).expect("a bounded declaration");
     let remote = game_sim::resolve_appearance(&def, &declared).expect("server resolution");
-    let local = game_content::resolve_look(&def, &game_sim::look_of(&remote));
+    let local = game_content::skins::resolve_look(&def, &game_sim::look_of(&remote));
     assert!(local.layers.contains_key("base"), "body has no base layer");
 }

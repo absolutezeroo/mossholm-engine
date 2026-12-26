@@ -1,5 +1,5 @@
 //! `cargo xtask families [--check]`: expands the pack's family files
-//! (`<pack>/families/*.ron`, `game_content::expand`) into ordinary block and appearance files,
+//! (`<pack>/families/*.ron`, `game_content::families::expand`) into ordinary block and appearance files,
 //! then loads the pack as the server does (blocks, strict appearances, `worldgen.ron`, snapshot),
 //! after checking that each material is a block of the pack or of one it depends on. `--check`
 //! writes nothing and fails when a generated file is missing or differs, when a hand-written
@@ -10,7 +10,11 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use game_content::{GENERATED_MARKER, GeneratedFile, PackManifest, folder_listing};
+use game_content::{
+    families::{GENERATED_MARKER, GeneratedFile},
+    listing::folder_listing,
+    pack::PackManifest,
+};
 
 #[path = "support/pack_files.rs"]
 mod pack_files;
@@ -64,7 +68,7 @@ fn run() -> Result<(), Vec<String>> {
         }
     }
     let one = |e: String| vec![e];
-    let manifest = game_content::parse_manifest(&read(&pack.join("pack.ron")).map_err(one)?)
+    let manifest = game_content::pack::parse_manifest(&read(&pack.join("pack.ron")).map_err(one)?)
         .map_err(|e| vec![format!("{}/pack.ron: {e}", pack.display())])?;
     let expected = expected_files(&pack, &manifest.id)?;
     let missing = missing_bases(&pack, &manifest).map_err(one)?;
@@ -139,14 +143,14 @@ fn expected_files(pack: &Path, pack_id: &str) -> Result<BTreeMap<String, String>
             continue;
         }
         let text = read(&folder.join(&name)).map_err(|e| vec![e])?;
-        let family = match game_content::parse_family(&text) {
+        let family = match game_content::families::parse_family(&text) {
             Ok(family) => family,
             Err(e) => {
                 problems.push(format!("{}/{source}:{e}", pack.display()));
                 continue;
             }
         };
-        match game_content::expand(&family, pack_id, &source) {
+        match game_content::families::expand(&family, pack_id, &source) {
             Ok(files) => {
                 for GeneratedFile { path, text } in files {
                     if expected.insert(path.clone(), text).is_some() {
@@ -169,7 +173,7 @@ fn expected_files(pack: &Path, pack_id: &str) -> Result<BTreeMap<String, String>
 }
 
 /// Each family's materials that are no block of the pack nor of one it depends on
-/// (`game_content::materials_without_block`).
+/// (`game_content::families::materials_without_block`).
 fn missing_bases(pack: &Path, manifest: &PackManifest) -> Result<Vec<String>, String> {
     let folder = pack.join("families");
     let mut missing = Vec::new();
@@ -190,10 +194,12 @@ fn missing_bases(pack: &Path, manifest: &PackManifest) -> Result<Vec<String>, St
             continue;
         }
         // Already parsed by `expected_files`: an error there stopped before this.
-        let Ok(family) = game_content::parse_family(&read(&folder.join(&name))?) else {
+        let Ok(family) = game_content::families::parse_family(&read(&folder.join(&name))?) else {
             continue;
         };
-        for material in game_content::materials_without_block(&family, manifest, block_file) {
+        for material in
+            game_content::families::materials_without_block(&family, manifest, block_file)
+        {
             missing.push(format!(
                 "families/{name}: material `{material}` is no block of the pack nor of a pack it \
                  depends on (blocks/{material}.ron)"
@@ -244,10 +250,10 @@ fn validate(pack: &Path) -> Result<(), String> {
     load_appearances(&packs, &loaded)?;
     let worldgen = pack.join("worldgen.ron");
     if worldgen.is_file() {
-        game_content::load_worldgen(&read(&worldgen)?, &loaded.registry)
+        game_content::worldgen::load_worldgen(&read(&worldgen)?, &loaded.registry)
             .map_err(|e| format!("{pack_dir}/worldgen.ron: {e}"))?;
     }
-    game_content::build_snapshot(
+    game_content::snapshot::build_snapshot(
         &loaded.registry,
         &loaded.items,
         &loaded.bodies,

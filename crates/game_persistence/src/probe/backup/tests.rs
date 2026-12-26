@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::fs;
 
 use game_protocol::PlayerId;
-use game_voxel::{BlockId, ChunkStorage, ColumnMask, LocalPos, SubBlockPos};
+use game_voxel::{BlockId, ChunkStorage, LocalPos, SubBlockPos, chunk::ColumnMask};
 
 use super::*;
 use crate::database::{MIGRATOR, common_options};

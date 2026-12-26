@@ -3,7 +3,7 @@
 //! callers' `read_dir`, so the server, the client and the tools list folders the same way.
 //! Reading the files stays with them.
 
-use crate::{ContentError, is_valid_pack_id};
+use crate::{ContentError, pack::is_valid_pack_id};
 
 /// The entries of one folder as the loaders take them, from its `(file name, is a folder)`
 /// pairs in any order: every entry **except dotfiles** (editor swap files), a subfolder named
@@ -28,7 +28,7 @@ pub fn folder_listing(entries: impl IntoIterator<Item = (String, bool)>) -> Vec<
 
 /// The packs of a content folder (ADR 0039 amendment), from its `(file name, is a folder)`
 /// pairs in any order: every folder but dotfiles is a pack, named after its id, sorted (the
-/// load order is [`load_packs`](crate::load_packs)'s, never this one). Anything else there is
+/// load order is [`load_packs`](crate::blocks::load_packs)'s, never this one). Anything else there is
 /// an error, never a silent skip, as in a pack's own folders.
 pub fn pack_folders(
     entries: impl IntoIterator<Item = (String, bool)>,

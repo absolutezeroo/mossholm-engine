@@ -1,5 +1,5 @@
 use game_content::test_support::shipped_registry;
-use game_voxel::{BlockDef, BlockFlags, ChunkStorage, ColumnMask};
+use game_voxel::{BlockFlags, ChunkStorage, chunk::ColumnMask, registry::BlockDef};
 
 use super::*;
 use crate::world::{ChunkMessages, SkyFacts};
@@ -159,7 +159,7 @@ fn what_one_walks_through_is_no_top() {
         block("t:dark", BlockFlags::OPAQUE),
     ])
     .unwrap();
-    assert!(game_voxel::is_sky_blocker(&registry, dark));
+    assert!(game_voxel::light::is_sky_blocker(&registry, dark));
     let world = world_with(&[
         (BlockPos::new(3, 31, 3), BLOCK),
         (BlockPos::new(3, 32, 3), dark),

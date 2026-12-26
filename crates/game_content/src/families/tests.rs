@@ -89,7 +89,7 @@ fn the_generated_files_load() {
         .iter()
         .map(|(n, t)| (n.as_str(), t.as_str()))
         .collect();
-    let registry = crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &borrowed).unwrap();
+    let registry = crate::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &borrowed).unwrap();
     for name in [
         "mossholm:stone_slab[half_cell=bottom]",
         "mossholm:dirt_slab[half_cell=west]",
@@ -186,7 +186,7 @@ fn a_family_that_cannot_expand_says_why() {
             group: r#"a:b"), script(id: "x"#.to_owned(),
         }]
     );
-    let long = "a".repeat(game_voxel::MAX_BLOCK_NAME_LEN);
+    let long = "a".repeat(game_voxel::registry::MAX_BLOCK_NAME_LEN);
     assert_eq!(
         errors(|f| {
             f.materials[1].name.clone_from(&long);
@@ -344,7 +344,7 @@ fn a_shape_gives_its_members_their_materials_tag() {
 /// the pack's own blocks were taken.
 #[test]
 fn a_material_is_a_block_of_the_pack_or_of_one_it_depends_on() {
-    let pack = crate::parse_manifest(
+    let pack = crate::pack::parse_manifest(
         r#"(id: "mods", version: "1.0.0", api_version: 1, depends: [(id: "game", version: "*")])"#,
     )
     .unwrap();

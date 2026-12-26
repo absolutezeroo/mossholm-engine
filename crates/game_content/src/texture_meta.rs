@@ -4,7 +4,7 @@
 //! compiled here, without I/O; an animation into a [`Timeline`] of equal time slots the terrain
 //! shader reads without searching.
 
-use game_voxel::TileMethod;
+use game_voxel::tiles::TileMethod;
 
 use serde::Deserialize;
 
@@ -91,12 +91,12 @@ pub const MAX_TILE_WEIGHTS: u32 = 1024;
 
 /// What the tiles of a texture are, numbered from 0 at the top of the strip, and how a face
 /// chooses its own. The first five follow the blocks the face's own joins (`connect` in the
-/// appearance file, [`crate::Connect`]); the last two follow its position alone.
+/// appearance file, [`crate::appearance::Connect`]); the last two follow its position alone.
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Tiling {
     /// 47 tiles, one for each way the four sides and the corners between them join
-    /// ([`game_voxel::FULL_TILES`] lists them).
+    /// ([`game_voxel::tiles::FULL_TILES`] lists them).
     Full,
     /// 5 tiles from whose quarters the 47 of [`Tiling::Full`] are made: alone (its border all
     /// around), joined everywhere (no border), joined above and below (borders left and right),

@@ -16,7 +16,7 @@ const HALF: i32 = U / 2;
 /// Air, stone, a slab, stairs, stairs forming corners, a fence post (1.5 blocks high, 4
 /// sixteenths wide) and a plant.
 fn registry() -> BlockRegistry {
-    game_content::load_engine_pack(
+    game_content::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[

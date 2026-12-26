@@ -14,7 +14,10 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use game_profiler::Measure;
 use game_sim::{Blocks, VoxelWorld};
-use game_voxel::{BlockPos, ChunkCells, ChunkLight, ChunkPos, ChunkSource, Light, LightHood};
+use game_voxel::{
+    BlockPos, ChunkPos,
+    light::{ChunkCells, ChunkLight, ChunkSource, Light, LightHood},
+};
 
 use crate::session::LeaveSession;
 use crate::terrain::chunks::ChunkMeshes;

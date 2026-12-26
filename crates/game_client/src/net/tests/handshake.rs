@@ -189,13 +189,13 @@ fn a_tampered_snapshot_disconnects_the_client() {
     let mut net = Net::connected(|_| {});
     let announced =
         game_content::content_hash(&net.registry, &net.items, &net.bodies, &net.screens);
-    let air_only = BlockRegistry::new(vec![game_voxel::BlockDef {
+    let air_only = BlockRegistry::new(vec![game_voxel::registry::BlockDef {
         name: game_voxel::AIR_NAME.to_owned(),
         flags: game_voxel::BlockFlags::default(),
         color: [0; 3],
     }])
     .unwrap();
-    let other = game_content::build_snapshot(
+    let other = game_content::snapshot::build_snapshot(
         &air_only,
         &Default::default(),
         &Default::default(),
@@ -227,16 +227,21 @@ fn a_body_that_cannot_be_disconnects_the_client() {
     use lightyear::prelude::client::Disconnected;
 
     let mut net = Net::connected(|_| {});
-    let blind = game_content::Body {
+    let blind = game_content::bodies::Body {
         height: Some(4096),
         eyes: Some(8192),
         ..Default::default()
     };
     let bodies =
-        game_content::PackBodies::new(vec![("a:blind".to_owned(), blind)], Some(0)).unwrap();
-    let built =
-        game_content::build_snapshot(&net.registry, &net.items, &bodies, &Default::default())
+        game_content::bodies::PackBodies::new(vec![("a:blind".to_owned(), blind)], Some(0))
             .unwrap();
+    let built = game_content::snapshot::build_snapshot(
+        &net.registry,
+        &net.items,
+        &bodies,
+        &Default::default(),
+    )
+    .unwrap();
     net.send_pre_game(PreGameToClient::Announce {
         content_hash: WireContentHash(built.hash.0),
     });
@@ -261,13 +266,13 @@ fn a_body_that_cannot_be_disconnects_the_client() {
 
 /// The snapshot of a registry holding air alone: well formed, and never the core's.
 fn air_only_snapshot() -> RegistrySnapshot {
-    let air_only = BlockRegistry::new(vec![game_voxel::BlockDef {
+    let air_only = BlockRegistry::new(vec![game_voxel::registry::BlockDef {
         name: game_voxel::AIR_NAME.to_owned(),
         flags: game_voxel::BlockFlags::default(),
         color: [0; 3],
     }])
     .unwrap();
-    let built = game_content::build_snapshot(
+    let built = game_content::snapshot::build_snapshot(
         &air_only,
         &Default::default(),
         &Default::default(),
@@ -282,7 +287,7 @@ fn air_only_snapshot() -> RegistrySnapshot {
 
 /// The shipped registry's announcement and snapshot.
 fn shipped_handshake(registry: &BlockRegistry) -> (PreGameToClient, PreGameToClient) {
-    let built = game_content::build_snapshot(
+    let built = game_content::snapshot::build_snapshot(
         registry,
         &Default::default(),
         &Default::default(),
@@ -368,7 +373,7 @@ fn a_valid_snapshot_after_a_refused_one_is_ignored() {
         .resource::<crate::terrain::chunks::Appearances>();
     assert_eq!(
         *appearances.0,
-        game_voxel::BlockAppearances::default(),
+        game_voxel::appearance::BlockAppearances::default(),
         "the valid snapshot was installed"
     );
 }

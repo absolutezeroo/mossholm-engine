@@ -8,8 +8,10 @@
 //! drag, but the authored speeds are reached exactly, where accelerations of a few units would
 //! round away several percent of them.
 
-use game_voxel::{Aabb, BlockId, BlockPos, BlockRegistry, Drag, FluidMotion, SUB_BLOCK_UNITS};
-use game_voxel::{SubBlockPos, Surface};
+use game_voxel::{
+    Aabb, BlockId, BlockPos, BlockRegistry, SUB_BLOCK_UNITS, fluid::FluidMotion, motion::Drag,
+};
+use game_voxel::{SubBlockPos, surface::Surface};
 
 use crate::physics::body::{BodyMotion, Modes};
 use crate::physics::motion::{Effort, Moving};

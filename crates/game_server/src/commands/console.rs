@@ -19,7 +19,7 @@
 //!   with the owner's rights (`ServerRights::rights_of(LocalHost)`). No rate limit: the
 //!   operator is local and trusted, only the lines per tick are bounded.
 //! - Answers go to the operator's output (stdout in the binary) as the engine's English
-//!   (`game_content::built_in_english`; a pack's own reply shows its key), control characters
+//!   (`game_content::lang::built_in`; a pack's own reply shows its key), control characters
 //!   shown as spaces; write errors are ignored (a closed console refuses writes). Only the
 //!   operator's commands write there, so the tick writes nothing unless someone typed.
 //! - Audit: each console command is logged at `info` by `commands::run_as` (`issuer =
@@ -31,7 +31,7 @@ use std::io::{self, BufRead, Write};
 use async_channel::{Receiver, Sender};
 use bevy::log::{debug, warn};
 use bevy::prelude::*;
-use game_content::{FALLBACK_LANGUAGE, built_in_english};
+use game_content::lang::{FALLBACK_LANGUAGE, built_in as built_in_english};
 use game_persistence::IdentityProvider;
 use game_protocol::{CommandOutcome, MarkedLine, failure_text, printable, reply_text};
 

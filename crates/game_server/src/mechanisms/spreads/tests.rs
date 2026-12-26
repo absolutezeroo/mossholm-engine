@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use game_voxel::{ColumnMask, Face};
+use game_voxel::{Face, chunk::ColumnMask};
 use proptest::prelude::*;
 
 use super::*;

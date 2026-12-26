@@ -1,8 +1,11 @@
 //! The `becomes` component (ADR 0033, amendment of 2026-12-23): the block left in the place of
 //! one that goes, by what took it. Compiled into the registry
-//! ([`BlockTypeDef::remains`](game_voxel::BlockTypeDef)), since a player's break is predicted.
+//! ([`BlockTypeDef::remains`](game_voxel::registry::BlockTypeDef)), since a player's break is predicted.
 
-use game_voxel::{AIR_NAME, Loss, Remains};
+use game_voxel::{
+    AIR_NAME,
+    registry::{Loss, Remains},
+};
 
 use super::multi_cell::{cells_of, same_cells};
 use super::{Component, Named, Placed, Turned};
