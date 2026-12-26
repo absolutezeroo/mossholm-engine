@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use bevy::prelude::*;
+use game_content::items::ConsumedItems;
 use game_content::statuses::PackStatuses;
 use game_protocol::ContentName;
 use game_sim::{
@@ -13,6 +14,7 @@ use game_sim::{
 };
 use game_voxel::{BlockId, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
 
+use super::consumed::ConsumedKinds;
 use super::news::{self, News, Source};
 use super::status::StatusKinds;
 use crate::mechanisms::{FlowRules, HarmKind, TouchRules};
@@ -30,6 +32,8 @@ pub(crate) struct BodyRules {
     pub statuses: StatusKinds,
     /// The status each kind of harm gives, when there is one; empty when none does.
     gives: Vec<Option<u16>>,
+    /// What the items that are consumed do.
+    pub consumed: ConsumedKinds,
 }
 
 impl BodyRules {
@@ -42,6 +46,7 @@ impl BodyRules {
             takes_from,
             statuses: StatusKinds::default(),
             gives: Vec::new(),
+            consumed: ConsumedKinds::default(),
         }
     }
 
@@ -53,6 +58,13 @@ impl BodyRules {
         self.gives = kinds
             .map(|kind| self.statuses.number(kind.gives.as_deref()?))
             .collect();
+        self
+    }
+
+    /// These, with what the packs' items do as they are consumed: after the statuses, which they name.
+    #[must_use]
+    pub fn with_consumed(mut self, packs: &ConsumedItems, names: &GaugeNames) -> Self {
+        self.consumed = ConsumedKinds::new(packs, &self.touch, &self.statuses, names);
         self
     }
 

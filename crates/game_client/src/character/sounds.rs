@@ -1,5 +1,5 @@
-//! The sounds of characters (ADR 0084): those of the movement and the emote a character plays, at the
-//! moments its files say, and those the parts it wears make. Each comes from a bone, where the last frame
+//! The sounds of characters (ADR 0084): those of the movement and the emote a character plays and of what it
+//! consumes, at the moments its files say, and those the parts it wears make. Each comes from a bone, where the last frame
 //! drew it. The steps are not here: they come with the ground (`crate::sounds`).
 
 use std::collections::BTreeSet;
@@ -10,7 +10,7 @@ use game_content::sounds::ClipSounds;
 use game_sim::Blocks;
 
 use super::PlayerSkins;
-use super::particles::{Moment, Played, moves, times};
+use super::particles::{Consumption, Moment, Played, moves, times};
 use super::parts::Worn;
 use super::spawn::{CharacterBones, CharacterModel};
 use crate::particles::Dice;
@@ -72,6 +72,7 @@ pub(super) fn sound(
     skins: Res<'_, PlayerSkins>,
     models: Models<'_, '_>,
     characters: Query<'_, '_, Option<&Worn>>,
+    consumption: Consumption<'_>,
     mut sounding: Sounding<'_, '_>,
     mut dice: Local<'_, Dice>,
 ) {
@@ -100,6 +101,13 @@ pub(super) fn sound(
             && let Some(filled) = skins.animations.emote.get(emote.as_str())
         {
             clip(&mut sounding, &filled.clip.sounds, *moment);
+        }
+        let look = consumption.look(&skins.animations, played.item);
+        if let Some((look, moment)) = look.zip(played.consume_now) {
+            clip(&mut sounding, &look.sounds, moment);
+        }
+        if let Some(look) = look.filter(|_| played.consumed) {
+            clip(&mut sounding, &look.end_sounds, (None, 0.0));
         }
         let worn = characters.get(parent.parent()).ok().flatten();
         for part in worn.into_iter().flat_map(|worn| &worn.parts) {

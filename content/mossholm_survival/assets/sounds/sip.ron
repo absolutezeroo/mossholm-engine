@@ -1,0 +1,8 @@
+// A mouthful of something to drink.
+(
+    files: ["bubbles_1", "bubbles_2", "bubbles_3", "bubbles_4"],
+    volume: (0.25, 0.4),
+    pitch: (0.75, 0.95),
+    category: players,
+    heard_from: 12,
+)

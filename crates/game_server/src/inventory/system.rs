@@ -9,7 +9,7 @@ use bevy::prelude::*;
 use game_content::screens::SlotHolder;
 use game_net::PaysForBlocks;
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, ModWrite, Stack as SavedStack};
-use game_protocol::SlotAction;
+use game_protocol::{ItemId, SlotAction};
 use game_sim::{Blocks, Items};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ItemTypeId};
 
@@ -215,6 +215,106 @@ impl ItemSystem<'_, '_> {
         }
     }
 
+    /// The stack of `player` in `slot`.
+    pub(crate) fn held(&self, player: Entity, slot: u16) -> Option<&HeldStack> {
+        let (_, inventory) = self.players.get(player).ok()?;
+        inventory.get(slot)
+    }
+
+    /// The player `player` consumed one of the stack `item` in `slot`: one less of it, or one use more
+    /// of an item that wears, destroyed at its last. Once one is gone, the item named `leaves` comes in
+    /// the slot it freed, else in a stack of it or a free slot. All of it or nothing; why not, in words.
+    pub(crate) fn consume(
+        &mut self,
+        player: Entity,
+        slot: u16,
+        item: ItemId,
+        leaves: Option<&str>,
+    ) -> Result<(), &'static str> {
+        if !self.saves.accepts_edits() {
+            return Err("the world is not being saved");
+        }
+        let (Some(items), Some(ids)) = (&self.items, &mut self.ids) else {
+            return Err("the world has no items");
+        };
+        let Ok((session, mut inventory)) = self.players.get_mut(player) else {
+            return Err("the player has no inventory");
+        };
+        let owner = ItemOwner::Player(session.player);
+        let held = (inventory.get(slot))
+            .filter(|held| held.item == item)
+            .ok_or("the stack is gone")?;
+        let named = |name: &str| items.id_of(name).and_then(|kind| items.get(kind));
+        let from = SavedStack {
+            item,
+            at: ItemSlot { owner, slot },
+            quantity: held.quantity,
+        };
+        let uses = named(&held.name).and_then(|kind| kind.durability);
+        let one = match uses {
+            Some(uses) if held.wear.saturating_add(1) < uses => ItemOp::Wear {
+                from,
+                wear: held.wear,
+            },
+            _ => ItemOp::Destroy {
+                from,
+                count: NonZeroU16::MIN,
+            },
+        };
+        let goes = matches!(one, ItemOp::Destroy { .. });
+        // Worked out on a copy: refused, nothing changed.
+        let mut next = inventory.clone();
+        actions::apply(&mut next, &one);
+        let left = match leaves.filter(|_| goes) {
+            None => None,
+            Some(name) => {
+                let kind = named(name).ok_or("no such item is left")?;
+                let freed = next.get(slot).is_none().then_some(slot);
+                let grown = (next.iter())
+                    .find(|(_, held)| {
+                        held.name == kind.name && held.quantity.get() < kind.max_stack
+                    })
+                    .filter(|_| freed.is_none())
+                    .map(|(slot, held)| SavedStack {
+                        item: held.item,
+                        at: ItemSlot { owner, slot },
+                        quantity: held.quantity,
+                    });
+                Some(match grown {
+                    Some(into) => ItemOp::Add {
+                        into,
+                        count: NonZeroU16::MIN,
+                    },
+                    None => {
+                        let slot = (freed.or_else(|| next.free_slot(self.limits.slots)))
+                            .ok_or("no room for what it leaves")?;
+                        let stack = SavedStack {
+                            item: ids.allocate().ok_or("no id for what it leaves")?,
+                            at: ItemSlot { owner, slot },
+                            quantity: NonZeroU16::MIN,
+                        };
+                        let name = kind.name.clone();
+                        ItemOp::Create { stack, name }
+                    }
+                })
+            }
+        };
+        for op in std::iter::once(one).chain(left) {
+            // Never refused here: the saves accept edits, and only a reply halts them.
+            if !self.saves.record_item_op(op.clone()) {
+                return Err("the world is not being saved");
+            }
+            actions::apply(&mut inventory, &op);
+        }
+        inventory.revision = inventory.revision.wrapping_add(1);
+        Ok(())
+    }
+
+    /// The tick's batch, for what is saved with a change of items: one transaction.
+    pub(crate) fn batch(&mut self) -> &mut ChunkSaves {
+        &mut self.saves
+    }
+
     /// Stops the saves, which this holds: what is in memory is no longer to be trusted.
     pub(crate) fn halt_saves(&mut self, why: &'static str) {
         self.saves.halt(why);
@@ -257,7 +357,7 @@ impl ItemSystem<'_, '_> {
         let Some(kind) = self.items.as_ref().and_then(|items| items.get(kind)) else {
             return Err("no such item");
         };
-        let mut found: Vec<(u16, u16, NonZeroU16, game_protocol::ItemId)> = inventory
+        let mut found: Vec<(u16, u16, NonZeroU16, ItemId)> = inventory
             .iter()
             .filter(|(_, held)| held.name == kind.name)
             .map(|(slot, held)| (held.wear, slot, held.quantity, held.item))
@@ -439,7 +539,7 @@ pub(super) fn mark_paying(
 }
 
 /// Counts anew what each player whose inventory changed may place.
-pub(super) fn count_stocks(
+pub(crate) fn count_stocks(
     items: Option<Res<'_, Items>>,
     blocks: Option<Res<'_, Blocks>>,
     mut players: Query<'_, '_, (&Inventory, &mut BlockStock), Changed<Inventory>>,

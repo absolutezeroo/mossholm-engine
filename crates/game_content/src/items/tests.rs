@@ -7,6 +7,8 @@ use crate::{
     blocks::{LoadedPacks, PackSource},
 };
 
+mod consumed;
+
 const MOD_DIR: &str = "content/mymod";
 const MOD_MANIFEST: &str = r#"(id: "mymod", version: "1.0.0", api_version: 1,
     depends: [(id: "mossholm", version: "^0.1")])"#;
@@ -65,6 +67,7 @@ fn a_placeable_block_makes_the_item_that_places_it() {
             durability: None,
             places: Some("mymod:floor".to_owned()),
             tool: None,
+            consumed: None,
         }
     );
 }
@@ -179,6 +182,7 @@ fn a_registry_refuses_types_out_of_order_or_placing_nothing() {
         durability: None,
         places: places.map(str::to_owned),
         tool: None,
+        consumed: None,
     };
     assert_eq!(
         ItemRegistry::new(vec![item("a:b", None), item("a:a", None)], &blocks),

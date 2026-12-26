@@ -186,8 +186,8 @@ pub(crate) fn apply_edit_requests(
             let mut show = |act: Act, broke: bool| {
                 if let Some(action) = action.as_mut() {
                     let broken = action.broken.wrapping_add(u8::from(broke));
-                    let used = action.used;
-                    action.set_if_neq(PlayerAction { act, broken, used });
+                    let now = **action;
+                    action.set_if_neq(PlayerAction { act, broken, ..now });
                 }
             };
             let (seq, edit) = match request {

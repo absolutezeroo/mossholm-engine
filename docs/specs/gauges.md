@@ -90,15 +90,17 @@ The scripts' own work is merged. Steps G1 to G3b touch none of its files; G4a do
 
 | Step | Content | Status |
 |---|---|---|
-| G1 | Gauges: files, bounds, computed from the clock, saved, sent, HUD files, `/gauge` | written, not compiled |
-| G2 | Harm and death: fall, breath, fluids, `hurts`, `cushions`; the death screen, coming back | written, not compiled |
-| G3 | Statuses: length, adding up, predicted changes of the body; `/status` | written, not compiled |
-| G3b | The look of statuses and harms: list on the screen, tint, veil, lean, particles, sound | written, not compiled |
-| G4a | The script modules `gauges`, `statuses`, `harms` | written, not compiled; guest not rebuilt |
-| G4b | Consumed items, `responds` and `areas`, animations, particles and sounds by gauge | |
+| G1 | Gauges: files, bounds, computed from the clock, saved, sent, HUD files, `/gauge` | compiled, tests not run |
+| G2 | Harm and death: fall, breath, fluids, `hurts`, `cushions`; the death screen, coming back | compiled, tests not run |
+| G3 | Statuses: length, adding up, predicted changes of the body; `/status` | compiled, tests not run |
+| G3b | The look of statuses and harms: list on the screen, tint, veil, lean, particles, sound | compiled, tests not run |
+| G4a | The script modules `gauges`, `statuses`, `harms` | compiled, guest rebuilt, tests not run |
+| G4b | Consumed items | written, not compiled |
+| G4b | `responds` and `areas` | |
+| G4b | Animations, particles and sounds by gauge | |
 
-Compiled once, at the end. The game pack turns on life, breath and falls; hunger is there but off
-until something can be eaten.
+Compiled once, at the end. The game pack turns on life, breath, falls and hunger. Its food and potions
+come by `/give` alone until drops and recipes exist (step I5).
 
 ## Cases, each a test before the code
 
@@ -184,6 +186,36 @@ until something can be eaten.
 | A look, an effect or a sound that is not there | Said once in the log; the rest shows |
 | A pack's looks edited while the game runs | F3+A reads them again; one that does not hold changes nothing |
 | A look file that does not hold as the game starts | No look at all, and the log says why |
+
+## What G4b decides: what is consumed
+
+- An item's file says all of it (`consumed: (...)`): how long its use is held, while which gauges are under
+  a value it may begin, what it adds to gauges or takes, the statuses it gives (always or by chance) and
+  ends, the item it leaves. An item of any kind may be, a block or a tool too.
+- The client holds the use button and says when it starts and stops; the time is the server's. A block to
+  use or a cell to place in comes first: eating is what is left to that button.
+- One item goes and its effects come in the same commit, or neither. Without room for what it `leaves`,
+  nothing is consumed.
+- It ends for nothing when its player stops, mines, places or uses a block, dies, or no longer has that
+  stack in that slot. The client stops when another slot is chosen. Held on, it starts again after a rest.
+- `while_under` stops a start, never an end: a gauge filled meanwhile wastes nothing already begun.
+- What takes from a gauge may be a `harm`: resisted, seen and told as any other.
+- Who builds freely may consume any item, loses none, and gets its statuses.
+- The others see the hand go to the mouth from the start they are told of (`Act::Consuming`), and what is
+  given off at the end (`PlayerAction::consumed`). The clip, its particles and its sounds are the look of
+  the character (`consume` of `assets/animations/`), by item, by class, or for anything.
+- An empty stomach takes life down to its last half heart and no further, by the pack's own `when`: until
+  the game gives food by itself, a player must never be starved to death by what it cannot find.
+
+| Case | What happens |
+|---|---|
+| The start is answered late, the stop comes on time | It counts, within the tolerance mining has |
+| Two starts in a row | The second waits a fifth of a second: each is told to all who see |
+| The commit is refused | Nothing goes, nothing is given |
+| The stack moved, dropped or swapped meanwhile | It ends for nothing |
+| The last use of an item that wears | Then only, it leaves its other item |
+| A look with no `consume` entry | Nothing is drawn; the rules are the same |
+| An item gives a status and ends all of them | It ends first, then gives |
 
 ## Bounds
 

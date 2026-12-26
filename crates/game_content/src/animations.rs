@@ -18,7 +18,10 @@ use std::collections::BTreeMap;
 use serde::Deserialize;
 
 use crate::{
-    emotes::PackEmotes, items::ItemRegistry, pack::PackManifest, particles::ClipParticles,
+    emotes::PackEmotes,
+    items::{ItemRegistry, ItemType},
+    pack::PackManifest,
+    particles::ClipParticles,
     sounds::ClipSounds,
 };
 
@@ -34,7 +37,7 @@ pub use poise::Poise;
 pub const MAX_ANIMATIONS_FILE_BYTES: usize = 64 * 1024;
 /// The most bytes of a `.glb` that only gives clips, checked before it is loaded.
 pub const MAX_CLIP_MODEL_BYTES: u64 = 4 * 1024 * 1024;
-/// The most `mine` entries of one character, all packs together; as many `use`, as many `hold`.
+/// The most `mine` entries of one character, all packs together; as many `use`, `hold` and `consume`.
 pub const MAX_HAND_CLIPS: usize = 256;
 /// The most bytes of a clip's name.
 pub const MAX_CLIP_NAME_BYTES: usize = 64;
@@ -158,6 +161,7 @@ impl BodySlot {
 ///     mine: [(clip: "dig", contact: 0.3, with: class("mymod:digger"))],
 ///     use: [(clip: "put", contact: 0.1)],
 ///     hold: [(clip: "carry", first_person: "carry_seen", with: item("mymod:banner"))],
+///     consume: [(clip: "sip", first_person: "sip_seen", with: item("mymod:broth"))],
 ///     emote: { "mymod:bow": (clip: "bow", once: true) },
 ///     poise: { head_most: 40, lean: 0 },
 /// )
@@ -180,6 +184,10 @@ pub struct AnimationsFile {
     /// Added to what the arms do, as long as an item is in hand.
     #[serde(default)]
     pub hold: Vec<HoldClip>,
+    /// As long as the item in hand is being consumed (`consumed` in its file). Without one, the arm goes
+    /// on carrying it.
+    #[serde(default)]
+    pub consume: Vec<ConsumeClip>,
     /// By the emote's name, `pack:name` of `emotes/<name>.ron`: this pack's, or one it depends on.
     #[serde(default)]
     pub emote: BTreeMap<String, EmoteClip>,
@@ -255,6 +263,39 @@ pub struct HoldClip {
     pub with: InHand,
 }
 
+/// What consuming an item looks like: over what the body does on the bones it keys. Played in a loop, however
+/// long the item takes.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ConsumeClip {
+    /// The clip's name in its model.
+    pub clip: String,
+    /// As [`BodyClip::model`].
+    #[serde(default)]
+    pub model: Option<String>,
+    /// As [`StrikeClip::first_person`]. Without one, its own player sees its arms down.
+    #[serde(default)]
+    pub first_person: Option<String>,
+    /// How long it takes to come in and to leave; without it, the player's own setting.
+    #[serde(default)]
+    pub fade_ms: Option<u16>,
+    /// What must be in hand for it; anything, without it.
+    #[serde(default)]
+    pub with: InHand,
+    /// As [`BodyClip::particles`]: while it lasts.
+    #[serde(default)]
+    pub particles: Vec<ClipParticles>,
+    /// As [`BodyClip::sounds`]: while it lasts.
+    #[serde(default)]
+    pub sounds: Vec<ClipSounds>,
+    /// The particles given off once, as one is consumed: without `at_s` nor `every_s`.
+    #[serde(default)]
+    pub end_particles: Vec<ClipParticles>,
+    /// The sounds made once, as one is consumed: without `at_s` nor `every_s`.
+    #[serde(default)]
+    pub end_sounds: Vec<ClipSounds>,
+}
+
 /// What an emote looks like: over what the body does on the bones it keys, under what an arm strikes
 /// for.
 #[derive(Clone, PartialEq, Debug, Deserialize)]
@@ -321,6 +362,7 @@ pub struct CharacterAnimations {
     pub mine: BTreeMap<InHand, Filled<StrikeClip>>,
     pub uses: BTreeMap<InHand, Filled<StrikeClip>>,
     pub hold: BTreeMap<InHand, Filled<HoldClip>>,
+    pub consume: BTreeMap<InHand, Filled<ConsumeClip>>,
     /// By the emote's name.
     pub emote: BTreeMap<String, Filled<EmoteClip>>,
     /// What its packs say of how it holds itself; [`Self::holds`] gives the rest too.
@@ -334,6 +376,21 @@ impl CharacterAnimations {
         slot.nearest(|slot| self.body.contains_key(&slot))
     }
 
+    /// What goes with consuming `item`: the entry for it, else for its class, else for anything.
+    #[must_use]
+    pub fn consumes(&self, item: &ItemType) -> Option<&ConsumeClip> {
+        let class = (item.tool.as_ref()).map(|tool| InHand::Class(tool.class.clone()));
+        [
+            Some(InHand::Item(item.name.clone())),
+            class,
+            Some(InHand::Anything),
+        ]
+        .iter()
+        .flatten()
+        .find_map(|with| self.consume.get(with))
+        .map(|filled| &filled.clip)
+    }
+
     /// The models that only give clips, from the content folder, each with a file that names it.
     #[must_use]
     pub fn models(&self) -> BTreeMap<&str, &str> {
@@ -341,9 +398,11 @@ impl CharacterAnimations {
         let strikes = (self.mine.values().chain(self.uses.values()))
             .map(|filled| (&filled.clip.model, &filled.file));
         let hold = (self.hold.values()).map(|filled| (&filled.clip.model, &filled.file));
+        let consume = (self.consume.values()).map(|filled| (&filled.clip.model, &filled.file));
         let emote = (self.emote.values()).map(|filled| (&filled.clip.model, &filled.file));
         body.chain(strikes)
             .chain(hold)
+            .chain(consume)
             .chain(emote)
             .filter_map(|(model, file)| Some((model.as_deref()?, file.as_str())))
             .collect()
@@ -372,6 +431,7 @@ impl CharacterAnimations {
         all("mine", &self.mine, |entry| &entry.clip)
             .chain(all("use", &self.uses, |entry| &entry.clip))
             .chain(all("hold", &self.hold, |entry| &entry.clip))
+            .chain(all("consume", &self.consume, |entry| &entry.clip))
     }
 
     /// The entries of the hand that name an item or a class `items` has none of, one line each, its

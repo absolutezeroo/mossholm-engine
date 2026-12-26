@@ -15,10 +15,10 @@ use game_voxel::{Face, ItemTypeId};
 use super::game::{FAR, Game, NEAR};
 use super::mining::{TICKS, slow_stone};
 use crate::net::emotes::AskEmote;
-use crate::net::players::smoothing::{DrawnMining, OtherPlayer};
+use crate::net::players::smoothing::{DrawnAct, OtherPlayer};
 use crate::player::aim::TargetedBlock;
 use crate::player::control::{
-    Hotbar, LocalHand, LocalPlayer, Mining, SelectedBlock, edit_from_mouse, mine_nothing,
+    Consuming, Hotbar, LocalHand, LocalPlayer, Mining, SelectedBlock, edit_from_mouse, mine_nothing,
 };
 
 /// By hand.
@@ -46,7 +46,7 @@ fn other(app: &mut App) -> &OtherPlayer {
 }
 
 /// Client 1 sees client 0 mining.
-fn seen(game: &mut Game) -> Option<DrawnMining> {
+fn seen(game: &mut Game) -> Option<DrawnAct> {
     other(&mut game.clients[1].0).mining()
 }
 
@@ -157,6 +157,7 @@ fn letting_go_and_opening_a_menu_are_told() {
     crate::input::ensure_keymap(app);
     app.init_resource::<TargetedBlock>()
         .init_resource::<SelectedBlock>()
+        .init_resource::<Consuming>()
         .init_resource::<Hotbar>();
     for menu in [false, true] {
         game.mine(0, NEAR, None);

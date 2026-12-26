@@ -7,7 +7,13 @@
     changes: [
         (each_s: -2, harm: "mossholm_survival:drowning",
             when: gauge(name: "mossholm_survival:breath", under: 0.001)),
-        // Nothing gives it back yet but death: this would, a quarter of a heart a second.
-        // (each_s: 0.5),
+        // An empty stomach takes all but the last half of a heart: alone, it kills nobody.
+        (each_s: -0.5, harm: "mossholm_survival:starving",
+            when: all([
+                gauge(name: "mossholm_survival:hunger", under: 0.001),
+                gauge(name: "mossholm_survival:life", at_least: 1),
+            ])),
+        // A full one gives it back, half a heart every four seconds.
+        (each_s: 0.25, when: gauge(name: "mossholm_survival:hunger", at_least: 18)),
     ],
 )

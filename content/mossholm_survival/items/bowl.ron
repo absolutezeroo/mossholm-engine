@@ -1,0 +1,4 @@
+// The item `mossholm_survival:bowl`, left by what is eaten in it.
+(
+    stack: (max: 64),
+)

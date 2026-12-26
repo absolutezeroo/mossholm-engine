@@ -1,7 +1,7 @@
 //! Poses every character from its simulated motion (`SimVel`, `MoveState`, both replicated, so
 //! remote players animate like the local one) in layers of our own (ADR 0074): the bones at rest,
 //! the clip of what the body does, faded in over the last one ([`fades`]), the arm that carries an
-//! item ([`carry`]), the emote ([`emote`]), the arm that mines, places or uses ([`swing`]), then the
+//! item ([`carry`]), the emote and what is consumed ([`overlay`]), the arm that mines, places or uses ([`swing`]), then the
 //! torso and the head turned to the look ([`stance`]) and by the body's weight ([`weight`]). Bevy loads the clips
 //! ([`clips`]) and evaluates none of them.
 //! Another player is drawn a little in the past: its clips, heading, body, fluid, look, item, emote
@@ -17,14 +17,14 @@
 //!
 //! This client's player sees its own body from its eyes in first person ([`first_person`]).
 //!
-//! Which clip plays for each movement, for what is mined with and for each emote, the gaits' strides and when an
+//! Which clip plays for each movement, for what is mined with or consumed and for each emote, the gaits' strides and when an
 //! arm touches are the packs' ([`slots`], `game_content::animations::CharacterAnimations`).
 
 mod carry;
 mod clips;
-mod emote;
 mod fades;
 mod first_person;
+mod overlay;
 mod part;
 mod slots;
 mod stance;
@@ -56,13 +56,13 @@ use super::assets::CharacterKit;
 use super::spawn::CharacterModel;
 use crate::net::players::smoothing::{Body, OtherPlayer};
 use crate::player::camera::{OrbitCamera, Steps};
-use crate::player::control::{LocalHand, LocalPlayer, Mining};
+use crate::player::control::{Consuming, LocalHand, LocalPlayer, Mining};
 use crate::units::{BLOCKS_PER_SECOND_PER_UNIT, top_speed};
 use carry::Carry;
 use clips::Pose;
-use emote::{Emote, Playing};
 use fades::Fades;
 use first_person::{Eyes, Raised};
+use overlay::{Overlay, Playing};
 use slots::{Does, Slots};
 use stance::{Bearing, Look, Stance};
 use swing::{Mined, Swing};
@@ -318,7 +318,8 @@ pub struct Animator {
     /// The swing of another clip on its way out: what it mines with changed.
     leaving: Option<(usize, Swing)>,
     carry: Carry,
-    emote: Emote,
+    emote: Overlay,
+    consume: Overlay,
     stance: Stance,
     weight: Weight,
     pose: Pose,
@@ -341,7 +342,8 @@ impl Animator {
             swing: Swing::default(),
             leaving: None,
             carry: Carry::default(),
-            emote: Emote::default(),
+            emote: Overlay::default(),
+            consume: Overlay::default(),
             stance: Stance::default(),
             weight: Weight::default(),
             pose: Pose::default(),
@@ -389,7 +391,8 @@ impl Animator {
         );
         self.carry.advance(seconds, arm.hold, fades.1);
         let fade = Duration::from_millis(settings.fade_ms);
-        self.emote.advance(seconds, emote, clips, fade);
+        (self.emote).advance(seconds, emote, |place| clips.emote(place), fade);
+        (self.consume).advance(seconds, arm.consumes, |place| clips.consume(place), fade);
         if arm.swing.is_some() && arm.swing != self.swinging {
             let before = std::mem::take(&mut self.swing);
             self.leaving = self.swinging.map(|clip| (clip, before));
@@ -409,7 +412,8 @@ impl Animator {
         self.pose.rest(&clips.skeleton);
         self.fades.lay(&clips.slots, &mut self.pose);
         self.carry.lay(clips, &mut self.pose);
-        self.emote.lay(clips, &mut self.pose);
+        (self.emote).lay(|place| clips.emote(place), &mut self.pose);
+        (self.consume).lay(|place| clips.consume(place), &mut self.pose);
         let leaving = self.leaving.iter().map(|(clip, swing)| (*clip, swing));
         let mut acting: f32 = 0.0;
         for (clip, swing) in leaving.chain(self.swinging.map(|clip| (clip, &self.swing))) {
@@ -442,6 +446,7 @@ impl Animator {
         self.fades.lay(&clips.slots, &mut gait);
         raised.follow(skeleton, &gait, motion);
         raised.give_way(self.emote.weight());
+        (self.consume).raise(skeleton, |place| clips.consume(place), raised);
         let leaving = self.leaving.iter().map(|(clip, swing)| (*clip, swing));
         for (clip, swing) in leaving.chain(self.swinging.map(|clip| (clip, &self.swing))) {
             if let Some(clip) = clips.swing(clip) {
@@ -524,6 +529,8 @@ struct Arm {
     swing: Option<usize>,
     /// The clip it carries its item with, for [`Clips::hold`].
     hold: Option<usize>,
+    /// The clip it consumes its item with, for [`Clips::consume`].
+    consumes: Option<Playing>,
 }
 
 impl Arm {
@@ -548,14 +555,34 @@ impl Arm {
             struck: broke || used,
             swing,
             hold: item.and_then(|item| clips.hold_with(item)),
+            consumes: None,
         }
+    }
+
+    /// This, consuming `item` for `elapsed` seconds since the start `since`.
+    fn consuming(
+        self,
+        consumed: Option<(u32, f32)>,
+        item: Option<&ItemType>,
+        clips: &Clips,
+    ) -> Self {
+        let consumes = consumed.and_then(|(since, elapsed)| {
+            Some(Playing {
+                place: clips.consume_with(item?)?,
+                since,
+                elapsed,
+                ended: false,
+            })
+        });
+        Self { consumes, ..self }
     }
 }
 
-/// What this client's player holds, mines and uses.
+/// What this client's player holds, mines, uses and consumes.
 #[derive(SystemParam)]
 pub(crate) struct LocalArm<'w, 's> {
     mining: Option<Res<'w, Mining>>,
+    consuming: Option<Res<'w, Consuming>>,
     hand: Option<Res<'w, LocalHand>>,
     tick: Option<Res<'w, Tick>>,
     items: Option<Res<'w, Items>>,
@@ -581,7 +608,17 @@ impl LocalArm<'_, '_> {
         });
         let items = self.items.as_deref();
         let of = |item: Option<ItemTypeId>| items?.0.get(item?);
-        Arm::new(mined, struck, of(mining.item()), of(hand.item), clips)
+        let consuming = self.consuming.as_deref();
+        let consumed = consuming.and_then(|consuming| {
+            let under_way = consuming.under_way(**tick)?;
+            let ticks = under_way.spent as f32 + self.fixed.overstep_fraction();
+            Some((under_way.start, ticks / second))
+        });
+        Arm::new(mined, struck, of(mining.item()), of(hand.item), clips).consuming(
+            consumed,
+            of(consuming.and_then(Consuming::item)),
+            clips,
+        )
     }
 
     /// The emote this client's player plays, whose body is in `state`: as the server says, but for a
@@ -605,7 +642,10 @@ impl LocalArm<'_, '_> {
             needed: f32::from(mining.needed) / second,
         });
         let item = (self.items.as_deref()).and_then(|items| items.0.get(other.item()?));
+        let consumed =
+            (other.consuming()).map(|consumed| (consumed.start, consumed.elapsed as f32 / second));
         Arm::new(mined, (other.broke(), other.used()), item, item, clips)
+            .consuming(consumed, item, clips)
     }
 }
 
@@ -1008,8 +1048,8 @@ mod tests {
                     needed: 3.0,
                 }),
                 struck: false,
-                hold: None,
                 swing: Some(second as usize),
+                ..Arm::default()
             };
             animator.advance(1.0 / 240.0, ground(0.0), (arm, None), &clips, &settings);
             animator.build(&clips);

@@ -4,7 +4,8 @@
 //! computes the rest. Saved with the player (`session/saves.rs`), so a player who is away keeps what
 //! it had.
 //!
-//! What lasts on a player is in [`status`], what harms it in [`harm`], what becomes of one whose gauge
+//! What lasts on a player is in [`status`], what harms it in [`harm`], what an item it consumes does in
+//! [`consumed`], what becomes of one whose gauge
 //! that kills is empty in [`death`]. What became of each player is told once a tick ([`Became`],
 //! [`news`]), for who listens: the scripts.
 
@@ -23,6 +24,7 @@ use crate::session::Placing;
 use crate::streaming::ChunkStream;
 use crate::world::WorldClock;
 
+mod consumed;
 pub(crate) mod death;
 mod harm;
 mod news;
@@ -30,6 +32,7 @@ mod status;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use consumed::ConsumedKind;
 pub(crate) use death::Dead;
 pub(crate) use harm::BodyRules;
 use harm::{Harmed, Hit, Where};
@@ -203,9 +206,26 @@ impl PlayerGauges {
     }
 }
 
+/// What a tick does to the players' gauges, once it is simulated: what else changes them then goes
+/// between the two.
+#[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) enum GaugeStep {
+    /// They go by what each player does, and what is over ends.
+    Goes,
+    /// What became of each player is told.
+    Told,
+}
+
 pub(crate) fn plugin(app: &mut App) {
     // After the tick's movement, every tick, those simulated together in a late frame included.
-    app.add_systems(FixedPostUpdate, (step, news::tell).chain())
+    app.configure_sets(FixedPostUpdate, (GaugeStep::Goes, GaugeStep::Told).chain())
+        .add_systems(
+            FixedPostUpdate,
+            (
+                step.in_set(GaugeStep::Goes),
+                news::tell.in_set(GaugeStep::Told),
+            ),
+        )
         .add_systems(
             Update,
             tell.in_set(ServerSet::Send)

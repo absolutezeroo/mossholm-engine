@@ -18,6 +18,7 @@ use crate::world::SpawnPoint;
 
 const U: i32 = SUB_BLOCK_UNITS;
 const LIFE: &str = "mossholm_survival:life";
+const HUNGER: &str = "mossholm_survival:hunger";
 /// Where the player of these tests stands: on a floor whose top is at 0, in the middle of a block.
 const HOME: SubBlockPos = SubBlockPos::new(U / 2, 0, U / 2);
 const SPAWN: SubBlockPos = SubBlockPos::new(5 * U + U / 2, 3 * U, U / 2);
@@ -52,7 +53,8 @@ impl Game {
             .insert_resource(Tick(0))
             .add_observer(leave_all)
             .add_systems(Update, come_back);
-        let player = spawn(&mut app, &[]);
+        // Neither fed enough to heal nor starving: what these tests count is what harms alone.
+        let player = spawn(&mut app, &[row(HUNGER, 10_000)]);
         let mut game = Self {
             app,
             player,

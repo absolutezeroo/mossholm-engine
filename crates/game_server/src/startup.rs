@@ -787,7 +787,8 @@ pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
     let names = world.get_resource_or_init::<game_sim::GaugeNames>();
     let bodies =
         crate::gauges::BodyRules::new(Arc::clone(&rules.flow), Arc::clone(&rules.touch), &names)
-            .with_statuses(&rules.statuses, &names);
+            .with_statuses(&rules.statuses, &names)
+            .with_consumed(&rules.consumed, &names);
     world.insert_resource(bodies);
     let mut distrusts = false;
     if let Some(mut blocks) = world.get_resource_mut::<crate::world::WorldBlocks>() {

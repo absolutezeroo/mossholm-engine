@@ -31,7 +31,7 @@ pub(crate) use requests::{
     SLOT_ACTION_REFILL_TICKS_RANGE, UiRequest, UiRequests,
 };
 pub use requests::{SelectedSlot, SlotActionLimits};
-pub(crate) use system::{ItemSystem, Refused, take_placed};
+pub(crate) use system::{ItemSystem, Refused, count_stocks, take_placed};
 
 /// Default of `inventory_slots` in `server.ron`.
 pub const DEFAULT_INVENTORY_SLOTS: u32 = 36;

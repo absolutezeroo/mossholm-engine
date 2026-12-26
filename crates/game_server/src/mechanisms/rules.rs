@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use bevy::prelude::Resource;
 use game_content::blocks::{ScriptedBlock, ServerRules};
+use game_content::items::ConsumedItems;
 use game_content::statuses::PackStatuses;
 use game_voxel::BlockRegistry;
 
@@ -58,6 +59,8 @@ pub struct ContentRules {
     pub touch: Arc<TouchRules>,
     /// The statuses of players (ADR 0086), by name: likewise.
     pub statuses: Arc<PackStatuses>,
+    /// What the items that are consumed do (ADR 0086), by name: likewise.
+    pub consumed: Arc<ConsumedItems>,
 }
 
 impl ContentRules {
@@ -78,6 +81,7 @@ impl ContentRules {
             touch,
             harms,
             statuses,
+            consumed,
             scripted,
             containers,
         } = content;
@@ -97,6 +101,7 @@ impl ContentRules {
             signals: Arc::new(SignalRules::new(signals, registry)),
             touch: Arc::new(TouchRules::new(touch, harms, registry)),
             statuses: Arc::new(statuses.clone()),
+            consumed: Arc::new(consumed.clone()),
             scripted: BlockScripts(Arc::new(scripted.clone())),
             containers: BlockContainers(Arc::new(containers.clone())),
         }

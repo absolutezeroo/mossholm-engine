@@ -14,6 +14,7 @@ use lightyear::prelude::client::Client;
 use lightyear::prelude::{Connected, LocalTimelineShift, MessageSender};
 
 use super::LocalPlayer;
+use super::consuming::Consuming;
 use super::hand::LocalHand;
 use super::mining::{Mining, Step, Target};
 use crate::input::{Actions, action};
@@ -89,7 +90,7 @@ pub fn placeable_blocks(registry: &BlockRegistry) -> impl Iterator<Item = BlockI
 }
 
 /// The connection the intents go through, if there is one.
-type Senders<'w, 's> =
+pub(super) type Senders<'w, 's> =
     Query<'w, 's, &'static mut MessageSender<ClientIntent>, (With<Client>, With<Connected>)>;
 
 /// Mines no more, and tells the server if it did.
@@ -117,7 +118,7 @@ pub(crate) fn mine_nothing(
 /// ADR 0041) unless sneaking, else places the selected block (its default state) by clicking the
 /// targeted face, with the camera's aim (`aim::place_edit`; where it goes is the shared
 /// resolver's call, ADR 0035): the edit for [`predict_edit`]. Reach was already checked by the
-/// aiming.
+/// aiming. A press with neither to do goes to what is in hand (`consuming`).
 #[expect(
     clippy::too_many_arguments,
     reason = "a Bevy system: each parameter is a resource it uses"
@@ -133,7 +134,7 @@ pub(crate) fn edit_from_mouse(
     world: Res<'_, VoxelWorld>,
     tick: Res<'_, Tick>,
     cooldown: Res<'_, LocalEditCooldown>,
-    mut mining: ResMut<'_, Mining>,
+    (mut mining, mut consuming): (ResMut<'_, Mining>, ResMut<'_, Consuming>),
     mut senders: Senders<'_, '_>,
 ) -> Option<Edit> {
     let grabbed = windows
@@ -144,8 +145,14 @@ pub(crate) fn edit_from_mouse(
     if !breaking || hit.is_none() {
         stop_mining(&mut mining, *tick, &mut senders);
     }
-    let hit = hit?;
-    if actions.just_pressed(action::USE) && !actions.just_pressed(action::BREAK) {
+    let uses = actions.just_pressed(action::USE) && !actions.just_pressed(action::BREAK);
+    let Some(hit) = hit else {
+        if uses && grabbed && !breaking {
+            consuming.press();
+        }
+        return None;
+    };
+    if uses {
         // Sneaking (the movement's key): placing against an interactive block (unless its
         // `interact` answers a sneaking player), and a
         // `half_cell` block clicked on a side goes vertical.
@@ -153,14 +160,14 @@ pub(crate) fn edit_from_mouse(
         if let Some(interact) = crate::player::aim::interact_edit(&world, &blocks, &hit, sneak) {
             return Some(interact);
         }
+        let Some(block) = hotbar.get(selected.0).block else {
+            if !breaking {
+                consuming.press();
+            }
+            return None;
+        };
         let orbit = cameras.single().ok()?;
-        return crate::player::aim::place_edit(
-            &hit,
-            hotbar.get(selected.0).block?,
-            orbit.move_yaw(),
-            orbit.pitch,
-            sneak,
-        );
+        return crate::player::aim::place_edit(&hit, block, orbit.move_yaw(), orbit.pitch, sneak);
     }
     if !breaking {
         return None;

@@ -223,6 +223,32 @@ def icon(palette, rows):
     return image
 
 
+# Ten of them in a line, one every ten pixels, as the hearts: full, and the hollow behind.
+BITE = ({"r": "#c8542b", "l": "#eb9156", "d": "#8a3218", "g": "#5f9e3a", "o": "#2a1410"}, """
+....oo...
+...ogo...
+.oooooo..
+olrrrrro.
+olrrrrdo.
+olrrrrdo.
+orrrrddo.
+.orrddo..
+..oooo...""")
+
+
+def line_of_ten(palette, rows, hollow):
+    """`rows` ten times; `hollow`: all but its outline of one dark colour."""
+    image = Image.new("RGBA", (99, 9), (0, 0, 0, 0))
+    for y, row in enumerate(rows.strip().splitlines()):
+        for x, letter in enumerate(row):
+            if letter == ".":
+                continue
+            colour = palette[letter] if letter == "o" or not hollow else "#3b2a26"
+            for place in range(10):
+                image.putpixel((x + 10 * place, y), ImageColor.getcolor(colour, "RGBA"))
+    return image
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     textures = {
@@ -236,6 +262,8 @@ def main():
     }
     textures |= {name: icon(*drawn) for name, drawn in ICONS.items()}
     icon(*STATUS).save(ENGINE / "status.png", optimize=True)
+    line_of_ten(*BITE, False).save(OUT / "hunger.png", optimize=True)
+    line_of_ten(*BITE, True).save(OUT / "hunger_empty.png", optimize=True)
     for name, image in textures.items():
         image.save(OUT / f"{name}.png", optimize=True)
 

@@ -23,7 +23,7 @@ use game_voxel::mining::Tool;
 
 use crate::bodies::{Body, MAX_BODIES, PackBodies};
 use crate::gauges::{GaugeBounds, GaugeTable, MAX_GAUGES};
-use crate::items::{ItemRegistry, ItemType, MAX_ITEM_TYPES};
+use crate::items::{Consumed, ItemRegistry, ItemType, MAX_CONSUMED_ENTRIES, MAX_ITEM_TYPES};
 use crate::screens::{
     MAX_SCREEN_NAMES, MAX_SCREENS, ScreenDef, ScreenDefs, SlotGroup, SlotHolder, ValueDef,
     ValueKind, check_definition,
@@ -575,6 +575,11 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<Definitions, SnapshotEr
                 }),
                 tag => return Err(SnapshotError::BadOption(tag)),
             },
+            consumed: match reader.take::<u8>()? {
+                0 => None,
+                1 => Some(decode_consumed(&mut reader)?),
+                tag => return Err(SnapshotError::BadOption(tag)),
+            },
         });
     }
     let body_count = reader.len("bodies", MAX_BODIES)?;
@@ -600,6 +605,20 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<Definitions, SnapshotEr
         return Err(SnapshotError::NonCanonical);
     }
     Ok((registry, items, bodies, screens, skies, gauges))
+}
+
+/// How an item is consumed; [`ItemRegistry::new`] holds it to the loader's rules.
+fn decode_consumed(reader: &mut Reader<'_>) -> Result<Consumed, SnapshotError> {
+    let takes_ms = reader.take()?;
+    let count = reader.len("gauges a consumed item asks for", MAX_CONSUMED_ENTRIES)?;
+    let mut while_under = Vec::with_capacity(count);
+    for _ in 0..count {
+        while_under.push((reader.text()?, reader.take()?));
+    }
+    Ok(Consumed {
+        takes_ms,
+        while_under,
+    })
 }
 
 /// The gauges, their count checked before anything is allocated, then held to the loader's rules.

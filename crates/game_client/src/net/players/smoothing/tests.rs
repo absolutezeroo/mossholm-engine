@@ -314,6 +314,7 @@ fn mining(since: u32, needed: u16, broken: u8) -> PlayerAction {
         act: Act::Mining { since, needed },
         broken,
         used: 255,
+        consumed: 0,
     }
 }
 
@@ -375,7 +376,7 @@ fn an_action_is_drawn_at_its_tick_and_ends_past_its_time() {
     assert!(!player.broke(), "gone before anything was drawn");
     assert_eq!(player.mining().unwrap().elapsed, 0.0);
     player.act(110.5, 3.0);
-    let half_way = DrawnMining {
+    let half_way = DrawnAct {
         start: 100,
         elapsed: 10.5,
         needed: 20,
@@ -386,6 +387,7 @@ fn an_action_is_drawn_at_its_tick_and_ends_past_its_time() {
         act: Act::Nothing,
         broken: 9,
         used: 0,
+        consumed: 0,
     };
     player.actions.hear(120, gone);
     player.act(119.0, 3.0);
@@ -401,6 +403,31 @@ fn an_action_is_drawn_at_its_tick_and_ends_past_its_time() {
     assert!(player.mining().is_some());
     player.act(end + 0.5, 3.0);
     assert_eq!(player.mining(), None);
+}
+
+/// An item is consumed for as long as it is drawn so, and is gone once.
+#[test]
+fn what_is_consumed_is_drawn_at_its_tick() {
+    let mut player = OtherPlayer::default();
+    let act = |act, consumed| PlayerAction {
+        act,
+        consumed,
+        ..PlayerAction::default()
+    };
+    let consuming = Act::Consuming {
+        since: 100,
+        needed: 48,
+    };
+    player.actions.hear(100, act(consuming, 255));
+    player.act(112.0, 3.0);
+    let drawn = player.consuming().unwrap();
+    assert_eq!((drawn.elapsed, drawn.needed), (12.0, 48));
+    assert!(player.mining().is_none() && !player.consumed());
+    player.actions.hear(148, act(Act::Nothing, 0));
+    player.act(148.0, 3.0);
+    assert!(player.consuming().is_none() && player.consumed());
+    player.act(149.0, 3.0);
+    assert!(!player.consumed(), "once");
 }
 
 #[test]

@@ -1,0 +1,9 @@
+// The item `mossholm_survival:potion_of_fire_resistance`: drunk, it gives `statuses/fire_resistance.ron` and leaves its bottle (ADR 0086).
+(
+    stack: (max: 1),
+    consumed: (
+        takes_s: 1.6,
+        gives: [(status: "mossholm_survival:fire_resistance", lasts_s: 180)],
+        leaves: "mossholm_survival:glass_bottle",
+    ),
+)

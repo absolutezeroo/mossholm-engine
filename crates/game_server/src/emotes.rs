@@ -7,8 +7,8 @@
 //! is not refused for what it did before (ADR 0070 does the same for edits).
 //!
 //! An emote is refused when no pack has it, when it comes too soon after the last one
-//! ([`EmoteLimits`]), while its player mines, or moves and the emote does not go on then. It ends at
-//! its time, when another one starts, when its player asks for none, mines, places, uses or breaks a
+//! ([`EmoteLimits`]), while its player mines or consumes an item, or moves and the emote does not go on then. It ends at
+//! its time, when another one starts, when its player asks for none, mines, consumes, places, uses or breaks a
 //! block, and, unless it goes on then, moves.
 //!
 //! The mods' scripts (ADR 0050) may have a say ([`Emoting`]). While one hears `emotes.asked`, a
@@ -131,7 +131,7 @@ impl AskedEmote {
             return Err("too soon after the last one");
         }
         if action.act.shows_at(now) {
-            return Err("its player mines");
+            return Err("its player is busy");
         }
         if !rule.while_moving && asks_to_move(state) {
             return Err("its player moves");
@@ -257,7 +257,11 @@ pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<EmoteLimits>()
         .init_resource::<EmoteRules>()
         .init_resource::<ScriptsDecide>()
-        .add_systems(FixedPostUpdate, play_emotes);
+        // What a player does ends what it plays, in the same tick.
+        .add_systems(
+            FixedPostUpdate,
+            play_emotes.after(crate::consuming::Consumes),
+        );
 }
 
 /// Answers what players asked and ends what is over. Beside it only [`Emoting::play`] writes

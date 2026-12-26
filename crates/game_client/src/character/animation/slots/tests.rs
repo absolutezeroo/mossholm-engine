@@ -15,6 +15,7 @@ fn item(name: &str, class: &str) -> ItemType {
             tier: 1,
             speed: 100,
         }),
+        consumed: None,
     }
 }
 

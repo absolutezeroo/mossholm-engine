@@ -347,6 +347,16 @@ other rows, when they are not what the database was last given; time away does n
 gauge whose pack is gone keeps its row. `/gauge` is a cheat. Tests: `src/gauges/tests.rs`,
 `src/commands/gauge/tests.rs`, `tests/connection/gauges.rs`.
 
+### What is consumed
+
+ADR 0086, `src/consuming.rs`. `ClientIntent::Consume` names an item, or none to stop; it is answered at the
+tick after the one it names, once the edits before it are applied, and the time counts from that answer.
+`Consuming`, on each player, keeps the last thing asked and what is under way. At the end the stack loses
+one, what it `leaves` is put in, and the gauges and statuses are changed, all recorded in the tick's batch
+first: refused, nothing changed. The blocks a player may place are counted again after it (`count_stocks`),
+since an item may both place and be consumed. The effects are `gauges/consumed.rs`; the chance of a status
+is drawn on the server. Tests `consuming/tests.rs`.
+
 ### Statuses
 
 ADR 0086, `src/gauges/status.rs`. `StatusKinds` (in `BodyRules`) holds the packs' statuses on the

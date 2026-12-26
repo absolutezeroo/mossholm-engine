@@ -24,6 +24,7 @@ mod cheats;
 mod command;
 mod commands;
 mod config;
+mod consuming;
 mod edit;
 mod effects;
 mod emotes;
@@ -187,7 +188,7 @@ impl Plugin for ServerPlugin {
                 edit::plugin,
                 intents::plugin,
                 appearance::plugin,
-                (gaze::plugin, gauges::plugin),
+                (gaze::plugin, gauges::plugin, consuming::plugin),
                 emotes::plugin,
                 commands::plugin,
                 // What players hold, and the ids of new stacks.

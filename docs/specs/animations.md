@@ -74,6 +74,7 @@ It is seen in the worlds that play with your pack (`packs` in their `world.ron`,
 | `fade_ms` | How long it takes to come in; without it, the player's setting |
 | `mine`, `use` | Clips played once a blow, each with its `contact` |
 | `hold` | Clips that go round, **added** to the other layers: key how far the arm goes from its rest, not where it is |
+| `consume` | While an item is consumed (`with`: which, as for `hold`): a loop over the bones it keys, `first_person` its own view's. `particles` and `sounds` while it lasts, `end_particles` and `end_sounds` as one is gone |
 | `emote` | By the emote's name, a clip that takes the bones it keys: key the legs too if it sits. `once` holds its end, else it goes round |
 | `first_person` | For `mine`, `use` and `hold`: the clip the player itself sees ("What the player sees of itself" below) |
 | `poise` | How the character holds itself whatever plays, a number each ("How it holds itself" below) |

@@ -45,6 +45,8 @@ pub struct PlayerAction {
     pub broken: u8,
     /// The blocks it placed or used so far, wrapping: a change is one more.
     pub used: u8,
+    /// The items it consumed so far, wrapping (ADR 0086): a change is one more.
+    pub consumed: u8,
 }
 
 /// What a player holds, for the others to draw.
@@ -117,10 +119,17 @@ pub enum Act {
         /// Ticks the block takes with what the player holds.
         needed: u16,
     },
+    /// What it holds, an item that takes time to consume (ADR 0086).
+    Consuming {
+        /// The server's tick it was started at: another one is another start.
+        since: u32,
+        /// Ticks it takes.
+        needed: u16,
+    },
 }
 
 impl Act {
-    /// Ticks past its time a mining still shows: the cooldown between two breaks and a late
+    /// Ticks past its time a mining, or a consuming, still shows: the cooldown between two breaks and a late
     /// message may hold it, no more. A client that never says it stopped is seen to stop then,
     /// by whoever draws it: nothing has to watch it.
     pub const MINING_KEPT_TICKS: u32 = TICK_HZ;
@@ -129,7 +138,7 @@ impl Act {
     pub fn shows_at(self, tick: Tick) -> bool {
         match self {
             Self::Nothing => false,
-            Self::Mining { since, needed } => {
+            Self::Mining { since, needed } | Self::Consuming { since, needed } => {
                 let most = u32::from(needed).saturating_add(Self::MINING_KEPT_TICKS);
                 tick.0.saturating_sub(since) <= most
             }
@@ -144,6 +153,14 @@ impl Act {
                 since: now.0,
                 needed,
             },
+        }
+    }
+
+    /// Consuming since `now` what takes `needed` ticks.
+    pub fn consuming(now: Tick, needed: u32) -> Self {
+        Self::Consuming {
+            since: now.0,
+            needed: u16::try_from(needed).unwrap_or(u16::MAX),
         }
     }
 }
@@ -184,6 +201,10 @@ mod tests {
         let mining = Act::mining(Tick(100), 20);
         for (tick, shows) in [(90, true), (100, true), (150, true), (151, false)] {
             assert_eq!(mining.shows_at(Tick(tick)), shows, "{tick}");
+        }
+        let consuming = Act::consuming(Tick(100), 20);
+        for (tick, shows) in [(100, true), (150, true), (151, false)] {
+            assert_eq!(consuming.shows_at(Tick(tick)), shows, "{tick}");
         }
         assert!(!Act::Nothing.shows_at(Tick(0)));
         let last = Act::mining(Tick(u32::MAX), u32::MAX);

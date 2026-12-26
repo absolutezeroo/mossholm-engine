@@ -1,5 +1,5 @@
 //! Reads the statuses of a set of packs (`statuses/<name>.ron`, ADR 0086), every error collected, those
-//! of the harms and the fluids that name a status no pack has included.
+//! of the harms, the fluids and the consumed items that name what no pack has included.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -103,6 +103,10 @@ pub fn load_statuses<S: AsRef<str>>(
             let message = format!("a fluid gives `{status}`: it lasts a second at least");
             errors.push(problem(&format!("block `{block}`"), message));
         }
+    }
+    let consumed = &loaded.rules.consumed;
+    for (item, message) in consumed.unknown_names(loaded, harms, known) {
+        errors.push(problem(&format!("item `{item}`"), message));
     }
     if errors.is_empty() {
         Ok(PackStatuses(

@@ -93,7 +93,7 @@ pub(crate) struct GaugeSaves<'w> {
 impl GaugeSaves<'_> {
     /// Records what the player of `session` has of its `gauges` and its `statuses`, each if the
     /// database was given something else.
-    fn save(
+    pub(crate) fn save(
         &self,
         saves: &mut ChunkSaves,
         SessionPlayer { player, session }: SessionPlayer,

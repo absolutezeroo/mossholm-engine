@@ -159,6 +159,13 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     the flash, the colour over the view, the lean, the sound: too much, too little? The same seen on another player.
     Settings, Video: "Colours over the view" and "Shaking when struck" at 0. All of it is in
     `content/mossholm_survival/assets/statuses/` and `assets/harms/`, read again with F3+A.
+11t. **Food and potions** (ADR 0086), neither built nor tested yet. Where blocks are paid for: `/gauge hunger
+    10`, `/give bread`, hold the right button on nothing: hand to the mouth, crumbs, bites, then one less and
+    hunger up. Again with `apple`, `dried_kelp` (twice as fast), `mushroom_stew` (leaves a bowl),
+    `golden_apple` and `honey_bottle` (even when full), and each `potion_of_...` (drunk, leaves a bottle).
+    Let go half way, change slot, mine: nothing is lost. Look at it in first person, from outside (F5) and
+    on another player. `/gauge hunger 0`: life goes down to half a heart and stays there. The hunger bar is
+    above the right end of the block bar, breath over it under water.
 
 ## The player (10 minutes)
 
