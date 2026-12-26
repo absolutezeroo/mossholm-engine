@@ -5,6 +5,12 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v36 — 2026-12-26
+
+- The weather (ADR 0081). New variant 16 of `WorldToClient`, `Weather(WeatherNow)` on `WorldChannel`: `previous`, an option of a spell, `present`, a spell, `next`, an option of a spell; a spell is a raw byte, the place of its weather from 0 among those the rules of the world's sky list (in the registry snapshot since v34), and a varint `u64`, the world's clock when it begins. Sent to each client when its player enters the world, to all when a spell begins or when a person asks for another weather; never by a timer, and never in a world whose sky has no weather. The client goes from `present` to `next` by itself. Nothing tells the secret the weather is drawn with, nor what follows `next`.
+- No client message: `/weather` is a command like the others.
+- Goldens, for the owner's review: `world_to_client` (two lines added); `PROTOCOL_VERSION` 36: the LAN token request's and announcement's version byte becomes `24` (`tests/lan_golden.rs`).
+
 ## v35 — 2026-12-26
 
 - The biome of each column of a chunk (ADR 0019, amendment of 2026-12-26). `WorldToClient::ChunkData` ends with `biomes`: a variant, then for 0 one raw byte, the biome of every column, and for 1 a list of at most 1,024 runs, row by row (`x + 32 z`), each a raw byte, its biome, and a varint `u16`, the columns it goes on for. A biome is its place, from 1, among those the rules of the world's sky list (in the registry snapshot since v34), 0 for any other. Runs that do not name each of the 1,024 columns once are refused at decode; a place past the list is read as 0. Two bytes for most chunks, some 100 where biomes meet, 2,051 at most.

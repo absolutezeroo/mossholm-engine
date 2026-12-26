@@ -111,6 +111,7 @@ impl Net {
         let sky = shipped.skies.world().map(|(_, rules)| rules);
         let day = game_server::WorldDay::first(sky, 0);
         server.insert_resource(day);
+        server.insert_resource(game_server::WorldWeather::first(sky, super::WEATHER_SECRET));
         game_server::insert_world_registry(
             &mut server,
             registry.clone(),

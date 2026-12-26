@@ -323,6 +323,57 @@ fn a_world_opens_at_the_hour_it_was_left_at() {
     }
 }
 
+/// ADR 0081: a world draws its secret once, keeps what was asked for, and has another weather when
+/// nobody can read it, instead of being refused.
+#[test]
+fn a_world_opens_with_the_weather_it_was_left_with() {
+    use game_persistence::TickBatch;
+
+    let worlds = TempDir::new("world-db", "weather");
+    let core = content(&[], &[]);
+    let OpenedStore { mut world, closer } = open(&worlds, &core);
+    let first = world.weather.clone();
+    let mut saves = crate::ChunkSaves::default();
+    let asked = Some(("mossholm_survival:storm", None));
+    assert_eq!(world.weather.force(asked, 0, &mut saves), Ok(()));
+    let left = world.weather.clone();
+    let key = MetaKey::Weather;
+    let value = left.record().unwrap();
+    assert!(value.is_some());
+    world
+        .database
+        .0
+        .call_blocking(Request::CommitTick(TickBatch {
+            meta: vec![MetaChange { key, value }],
+            ..Default::default()
+        }))
+        .unwrap();
+    drop(world);
+    closer.close().unwrap();
+    let OpenedStore { world, closer } = open(&worlds, &core);
+    assert_eq!(world.weather, left);
+    assert_eq!(world.report.weather_unread, None);
+    assert!(world.report.weathers_gone.is_empty());
+    let path = world.dir.join(DATABASE_FILE);
+    drop(world);
+    closer.close().unwrap();
+
+    game_persistence::set_meta_before_open(&path, key, "sunny").unwrap();
+    let OpenedStore { world, closer } = open(&worlds, &core);
+    assert!(world.report.weather_unread.is_some());
+    // Drawn anew: neither the first nor what was asked for.
+    assert_ne!(world.weather, left);
+    assert_ne!(world.weather, first);
+    let another = world.weather.clone();
+    drop(world);
+    closer.close().unwrap();
+    let OpenedStore { world, closer } = open(&worlds, &core);
+    assert_eq!(world.report.weather_unread, None);
+    assert_eq!(world.weather, another);
+    drop(world);
+    closer.close().unwrap();
+}
+
 /// ADR 0052: a world opens with the clock it was left at, and a clock nobody can read
 /// refuses the world with nothing written to it, instead of starting again at 0.
 #[test]

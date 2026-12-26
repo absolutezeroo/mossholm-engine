@@ -30,6 +30,8 @@ pub(crate) use received::{FarReceived, Received, drain_far_messages, drain_world
 
 pub(crate) const SERVER_ADDR: SocketAddr =
     SocketAddr::new(std::net::IpAddr::V4(Ipv4Addr::LOCALHOST), 5000);
+/// What the server's weather is drawn with (ADR 0081): eight bytes in a row are in no message by chance.
+pub(crate) const WEATHER_SECRET: [u8; 32] = *b"no client ever reads these bytes";
 /// Generous: generation runs unoptimized in test builds.
 pub(crate) const DEADLINE: Duration = Duration::from_secs(60);
 /// Spawn area: every chunk within distance² 2 of the spawn chunk is generated at startup, so

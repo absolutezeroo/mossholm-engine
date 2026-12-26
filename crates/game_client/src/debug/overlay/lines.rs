@@ -70,6 +70,9 @@ pub fn status_lines(status: &DebugStatus) -> Vec<String> {
     if let Some(sky) = &status.sky {
         lines.push(hour_line(sky));
     }
+    if let Some(weather) = &status.weather {
+        lines.push(format!("Weather: {weather}"));
+    }
     lines.push(connection_line(status.connection, status.rtt));
     if let Some(server) = &status.server {
         lines.extend(server_lines(server));

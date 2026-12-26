@@ -164,6 +164,31 @@ pub enum WorldToClient {
     /// sends it: the client computes the present hour from the tick it follows. Decoding
     /// validates nothing: the client bounds the rate and the ticks by its sky's day.
     DayTime(DayTime),
+    /// What weather it is (ADR 0081, protocol v36): sent when the client's player enters the world, when
+    /// a spell begins (the one after it is then known), and when a person asks for another. Nothing in
+    /// a world whose sky has no weather. Decoding validates nothing: the client reads a weather its
+    /// sky does not list as none.
+    Weather(WeatherNow),
+}
+
+/// The weather, by the spells around a moment ([`WorldToClient::Weather`]). The client goes from one to
+/// the next by itself, as the world's clock ([`DayTime`]) passes; it learns nothing past the next one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct WeatherNow {
+    /// The one that gives way to [`Self::present`]; `None` when the world began with it.
+    pub previous: Option<WeatherSpell>,
+    pub present: WeatherSpell,
+    /// `None`: no end is known.
+    pub next: Option<WeatherSpell>,
+}
+
+/// A weather from a date on.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct WeatherSpell {
+    /// Its place among those the rules of the world's sky list, from 0.
+    pub weather: u8,
+    /// The world's clock when it begins, in ticks.
+    pub from: u64,
 }
 
 /// The hour at one tick ([`WorldToClient::DayTime`]): what it is computed from ever after, with the

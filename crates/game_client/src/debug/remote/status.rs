@@ -37,6 +37,8 @@ pub struct StatusJson {
     /// The hour of the sky (0 to under 24), the hours passed since its first day began, and the
     /// world's clock in ticks; `null` until the server tells it.
     pub sky: Option<SkyJson>,
+    /// The weather, by its name in the packs; `null` where there is none.
+    pub weather: Option<String>,
     /// `connecting`, `connected` or `disconnected`.
     pub connection: &'static str,
     pub rtt_ms: Option<f64>,
@@ -446,6 +448,7 @@ impl From<&DebugStatus> for StatusJson {
                 lived: sky.lived,
                 clock: sky.clock,
             }),
+            weather: status.weather.clone(),
             connection: match status.connection {
                 ConnectionState::Connecting => "connecting",
                 ConnectionState::Connected => "connected",
@@ -590,8 +593,11 @@ mod tests {
             sky: Some(crate::skies::hour::Moment {
                 hour: 6.5,
                 lived: 25.5,
+                first: 6.0,
                 clock: 1_200,
+                between: 0.0,
             }),
+            weather: None,
             connection: ConnectionState::Connected,
             rtt: Some(Duration::from_millis(12)),
             jitter: Some(Duration::from_millis(1)),

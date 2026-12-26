@@ -11,6 +11,7 @@
 //! day. Two packs that fill the same one are refused, unless one depends on the other: then it
 //! replaces the whole entry. The order packs are loaded in never decides.
 
+mod draw;
 mod load;
 pub mod looks;
 mod rules;
@@ -19,6 +20,7 @@ mod slots;
 #[cfg(test)]
 mod tests;
 
+pub use draw::secret_draw;
 pub use load::{load_skies, unknown_biomes};
 pub use rules::{
     BiomeSky, NamedPart, PackSkies, PackSkiesError, Precipitation, SkyRules, WeatherRules,

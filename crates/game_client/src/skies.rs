@@ -1,5 +1,5 @@
-//! The skies, the client's side (ADR 0080): the hour it is here, computed from what the server says
-//! when it changes ([`hour`]), what the packs' skies look like ([`looks`]), and the two put together
+//! The skies, the client's side (ADR 0080): the hour and the weather here, computed from what the server
+//! says when either changes ([`hour`], [`weather`]), what the packs' skies look like ([`looks`]), and the two put together
 //! ([`now`], [`clouds`]), layer over layer ([`layers`]), with the biomes around the player ([`biomes`]). `shading` draws it.
 
 pub mod biomes;
@@ -8,11 +8,13 @@ pub mod hour;
 mod layers;
 pub mod looks;
 mod now;
+pub mod weather;
 
 pub use hour::SkyTime;
+pub use weather::SkyWeather;
 
 pub(crate) fn plugin(app: &mut bevy::prelude::App) {
-    app.add_plugins(hour::plugin);
+    app.add_plugins((hour::plugin, weather::plugin));
 }
 
 /// What only an app that draws needs.

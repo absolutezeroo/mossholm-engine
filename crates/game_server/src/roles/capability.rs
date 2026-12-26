@@ -35,6 +35,9 @@ pub const BODY: &str = "mossholm.body";
 /// The capability to set the hour (ADR 0080): `/time`. A cheat.
 pub const TIME: &str = "mossholm.time";
 
+/// The capability to choose the weather (ADR 0081): `/weather`. A cheat.
+pub const WEATHER: &str = "mossholm.weather";
+
 /// A capability's id for this run: an index into [`CapabilitySet`]s.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CapabilityId(pub u16);
@@ -83,6 +86,7 @@ pub const BUILTIN_CAPABILITIES: &[(&str, &str, &str, bool)] = &[
     (BODY, "Take another body", "admin", true),
     (GIVE, "Give oneself items", "admin", true),
     (TIME, "Set the hour", "admin", true),
+    (WEATHER, "Choose the weather", "admin", true),
     ("mossholm.spectate", "Become a spectator", "admin", true),
     (
         "mossholm.role.assign",

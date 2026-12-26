@@ -27,3 +27,4 @@ mod players;
 mod pre_game;
 mod slots;
 mod streaming;
+mod weather;

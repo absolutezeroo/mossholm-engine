@@ -400,6 +400,13 @@ pub(crate) fn apply_world_messages(
             WorldToClient::DayTime(time) => {
                 commands.queue(move |world: &mut World| crate::skies::hour::tell(world, time));
             }
+            WorldToClient::Weather(now) => {
+                commands.queue(move |world: &mut World| {
+                    if let Some(mut weather) = world.get_resource_mut() {
+                        crate::skies::weather::tell(&mut weather, now);
+                    }
+                });
+            }
             WorldToClient::SavesStopped => {
                 // Once a session, however often a hostile host says it.
                 commands.queue(|world: &mut World| {

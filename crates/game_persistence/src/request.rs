@@ -55,6 +55,9 @@ pub enum MetaKey {
     /// opened since it has one. Written when the world opens, then by the ticks
     /// ([`TickBatch::meta`]).
     DayAnchor,
+    /// What the weather is computed from (ADR 0081), in the server's format: its secret and what was
+    /// asked for. Absent in a world whose sky never had a weather. Written as [`Self::DayAnchor`].
+    Weather,
 }
 
 impl MetaKey {
@@ -71,6 +74,7 @@ impl MetaKey {
             Self::FluidRestHash => "fluid_rest_hash",
             Self::LandVersion => "land_version",
             Self::DayAnchor => "day_anchor",
+            Self::Weather => "weather",
         }
     }
 }

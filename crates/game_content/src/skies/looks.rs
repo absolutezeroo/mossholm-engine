@@ -214,7 +214,7 @@ impl SkyLook {
     pub fn unlisted<'a>(&'a self, rules: &SkyRules) -> impl Iterator<Item = &'a str> {
         (self.biomes.iter())
             .map(|(name, _)| name.as_str())
-            .filter(|name| rules.biome_number(name) == 0)
+            .filter(move |name| rules.biome_number(name) == 0)
     }
 }
 

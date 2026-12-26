@@ -330,6 +330,9 @@ weather that no other says it comes `after` gives way to the first weather (`Sky
 an add-on adds a weather without a word in the game's file. Every weather must be reached from the
 first.
 
+**`secret_draw`** (`draw.rs`): the keyed hash the server draws its weather with, which tells nothing of the
+secret it is given, unlike the mixing used for the land.
+
 **Biomes** are checked where the land is known (`unknown_biomes`: the server's start and the content
 report): a name of neither the game's own land nor the packs' merged one is an error. At most 255: their
 places travel as one byte, 0 being a biome no sky lists.

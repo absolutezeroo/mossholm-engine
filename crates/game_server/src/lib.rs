@@ -98,7 +98,7 @@ pub use session::{
 pub use shutdown::{
     FinalSave, FinalSaveReport, RunOutcome, ShutdownSettings, Stopping, run, running,
 };
-pub use skies::WorldDay;
+pub use skies::{WorldDay, WorldWeather};
 pub use startup::{
     StartConsents, add_server_plugins, follow_content_change, generate_world, insert_content_rules,
     insert_default_role_flight, insert_emotes, insert_initial_admins, insert_world_rules,

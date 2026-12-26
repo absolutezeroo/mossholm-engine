@@ -64,10 +64,10 @@ pub use ui::{
 pub use world::{
     BlockPush, ChangedCell, ChunkPayload, DayTime, EncodedChunk, FallenColumn, MAX_CHANGED_CELLS,
     MAX_CHUNK_PAYLOAD_LEN, MAX_FALLEN_CELLS, MAX_FALLEN_COLUMNS, MAX_PUSHED_CELLS, PayloadTooLarge,
-    SkyMask, WorldToClient,
+    SkyMask, WeatherNow, WeatherSpell, WorldToClient,
 };
 
 /// Protocol version exchanged during the handshake. Any wire format change (adding, removing
 /// or reordering a variant or field) increments this value and adds an entry to
 /// `PROTOCOL_CHANGELOG.md`. Checked by `cargo xtask protocol-check`.
-pub const PROTOCOL_VERSION: u32 = 35;
+pub const PROTOCOL_VERSION: u32 = 36;

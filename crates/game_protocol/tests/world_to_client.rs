@@ -6,7 +6,8 @@ mod wire;
 use game_protocol::{
     BIOME_COLUMNS, BiomeRun, BlockPush, BoundedList, ChangedCell, ChunkBiomes, ChunkPayload,
     DayTime, EncodedChunk, FallenColumn, MAX_CHANGED_CELLS, MAX_CHUNK_PAYLOAD_LEN,
-    MAX_FALLEN_COLUMNS, MAX_PUSHED_CELLS, PayloadTooLarge, SkyMask, WorldToClient,
+    MAX_FALLEN_COLUMNS, MAX_PUSHED_CELLS, PayloadTooLarge, SkyMask, WeatherNow, WeatherSpell,
+    WorldToClient,
 };
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision, ChunkStorage, Face};
 use proptest::prelude::*;
@@ -86,6 +87,17 @@ fn day_time() -> impl Strategy<Value = DayTime> {
     })
 }
 
+fn weather() -> impl Strategy<Value = WeatherNow> {
+    let spell =
+        || (any::<u8>(), any::<u64>()).prop_map(|(weather, from)| WeatherSpell { weather, from });
+    let maybe = proptest::option::of;
+    (maybe(spell()), spell(), maybe(spell())).prop_map(|(previous, present, next)| WeatherNow {
+        previous,
+        present,
+        next,
+    })
+}
+
 fn message() -> impl Strategy<Value = WorldToClient> {
     let payload = prop_oneof![
         any::<u16>().prop_map(|b| ChunkPayload::Uniform(BlockId(b))),
@@ -149,6 +161,7 @@ fn message() -> impl Strategy<Value = WorldToClient> {
             }),
         Just(WorldToClient::SavesStopped),
         day_time().prop_map(WorldToClient::DayTime),
+        weather().prop_map(WorldToClient::Weather),
         proptest::collection::vec(
             (chunk_pos(), any::<u16>(), any::<u16>()),
             0..=MAX_FALLEN_COLUMNS
@@ -452,19 +465,22 @@ fn truncated_message_is_an_error_not_a_panic() {
 
 #[test]
 fn unknown_variants_are_rejected() {
-    // WorldToClient variant 16 does not exist (2, 3, 4 and 7, `CellChanged`:
+    // WorldToClient variant 17 does not exist (2, 3, 4 and 7, `CellChanged`:
     // `tests/edit_messages.rs`; 5 is `CommandReply`, protocol v12, and 6 `CommandNames`,
     // v13: `tests/command_messages.rs`; 8 `SkyChanged`, ADR 0042; 9
     // `StructureCollapsed` and 10 `BlocksChanged`, ADR 0045; 11 `FluidsChanged`, ADR 0047;
     // 12 `SavesStopped`, protocol v15; 13 `ColumnsFell`, ADR 0045; 14 `BlocksPushed`, ADR 0057;
-    // 15 `DayTime`, ADR 0080).
-    assert!(postcard::from_bytes::<WorldToClient>(&[16, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // 15 `DayTime`, ADR 0080; 16 `Weather`, ADR 0081).
+    assert!(postcard::from_bytes::<WorldToClient>(&[17, 0, 0, 0, 0, 0, 0, 0]).is_err());
     // A push of nothing, then one to face 6 (there are six).
     assert!(postcard::from_bytes::<WorldToClient>(&[14, 0, 0, 0, 5, 0, 0, 0]).is_ok());
     assert!(postcard::from_bytes::<WorldToClient>(&[14, 0, 0, 0, 6, 0, 0, 0]).is_err());
     // A day whose clock neither runs nor stands still.
     assert!(postcard::from_bytes::<WorldToClient>(&[15, 0, 0, 0, 0, 0, 1]).is_ok());
     assert!(postcard::from_bytes::<WorldToClient>(&[15, 0, 0, 0, 0, 0, 2]).is_err());
+    // A weather whose next one is neither there nor missing.
+    assert!(postcard::from_bytes::<WorldToClient>(&[16, 0, 1, 5, 0]).is_ok());
+    assert!(postcard::from_bytes::<WorldToClient>(&[16, 0, 1, 5, 2]).is_err());
     // A collapse toward face 6 (there are six).
     assert!(postcard::from_bytes::<WorldToClient>(&[9, 0, 0, 0, 6, 0]).is_err());
     // A sky mask of variant 3 does not exist (after a uniform chunk without a second layer).
@@ -644,6 +660,34 @@ fn golden_wire_format() {
                 ticks: 37_800,
                 rate: 65_536,
                 running: true,
+            }),
+        ),
+        (
+            "weather 0 until clock 5000, 2 since, 1 from 20000",
+            WorldToClient::Weather(WeatherNow {
+                previous: Some(WeatherSpell {
+                    weather: 0,
+                    from: 0,
+                }),
+                present: WeatherSpell {
+                    weather: 2,
+                    from: 5_000,
+                },
+                next: Some(WeatherSpell {
+                    weather: 1,
+                    from: 20_000,
+                }),
+            }),
+        ),
+        (
+            "weather 3 since clock 90, no end known",
+            WorldToClient::Weather(WeatherNow {
+                previous: None,
+                present: WeatherSpell {
+                    weather: 3,
+                    from: 90,
+                },
+                next: None,
             }),
         ),
     ];

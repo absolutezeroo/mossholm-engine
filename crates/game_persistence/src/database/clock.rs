@@ -21,7 +21,7 @@ pub const MAX_TICK_META_BYTES: usize = 64 * 1024;
 /// their own.
 const fn of_the_ticks(key: MetaKey) -> bool {
     match key {
-        MetaKey::DayAnchor => true,
+        MetaKey::DayAnchor | MetaKey::Weather => true,
         MetaKey::ContentHash
         | MetaKey::CheatsUsed
         | MetaKey::ContentRemoval
