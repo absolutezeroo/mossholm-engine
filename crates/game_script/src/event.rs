@@ -2,9 +2,10 @@
 
 use crate::bindings::{
     BlocksBreakingEvent, BlocksBrokenEvent, BlocksPlacedEvent, BlocksPlacingEvent, BlocksUsedEvent,
-    BlocksUsingEvent, CommandsTypedEvent, EmotesAskedEvent, Hook, PlayersJoinedEvent,
-    PlayersLeftEvent, ScreensClosedEvent, ScreensPressedEvent, ServerRefusedEvent,
-    TimersFiredEvent,
+    BlocksUsingEvent, CommandsTypedEvent, EmotesAskedEvent, GaugesReachedEvent, HarmsDealtEvent,
+    HarmsDiedEvent, HarmsRespawnedEvent, Hook, PlayersJoinedEvent, PlayersLeftEvent,
+    ScreensClosedEvent, ScreensPressedEvent, ServerRefusedEvent, StatusesEndedEvent,
+    StatusesStartedEvent, TimersFiredEvent,
 };
 
 /// Something that happened, which the scripts that hear it run for.
@@ -30,6 +31,12 @@ pub enum Event {
     /// A timer of one script is due: the runtime queues it for that script alone.
     TimersFired(TimersFiredEvent),
     EmotesAsked(EmotesAskedEvent),
+    GaugesReached(GaugesReachedEvent),
+    StatusesStarted(StatusesStartedEvent),
+    StatusesEnded(StatusesEndedEvent),
+    HarmsDealt(HarmsDealtEvent),
+    HarmsDied(HarmsDiedEvent),
+    HarmsRespawned(HarmsRespawnedEvent),
 }
 
 impl Event {
@@ -50,6 +57,12 @@ impl Event {
             Self::ServerRefused(_) => Hook::ServerRefused,
             Self::TimersFired(_) => Hook::TimersFired,
             Self::EmotesAsked(_) => Hook::EmotesAsked,
+            Self::GaugesReached(_) => Hook::GaugesReached,
+            Self::StatusesStarted(_) => Hook::StatusesStarted,
+            Self::StatusesEnded(_) => Hook::StatusesEnded,
+            Self::HarmsDealt(_) => Hook::HarmsDealt,
+            Self::HarmsDied(_) => Hook::HarmsDied,
+            Self::HarmsRespawned(_) => Hook::HarmsRespawned,
         }
     }
 }

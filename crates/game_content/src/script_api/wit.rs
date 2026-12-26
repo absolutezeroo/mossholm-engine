@@ -24,7 +24,10 @@ const fn kind(of: Kind) -> &'static str {
         Kind::Value => "stored-value",
         Kind::Flag => "bool",
         Kind::Text => "string",
-        Kind::Seconds => "f64",
+        Kind::Seconds | Kind::Amount => "f64",
+        Kind::Gauge => "gauge-name",
+        Kind::Status => "status-name",
+        Kind::Harm => "harm-name",
     }
 }
 
@@ -54,7 +57,7 @@ fn uses(types: &[Type]) -> Vec<&'static str> {
         // The others are WIT's own.
         let own = matches!(
             one,
-            Kind::Count | Kind::Number | Kind::Flag | Kind::Text | Kind::Seconds
+            Kind::Count | Kind::Number | Kind::Flag | Kind::Text | Kind::Seconds | Kind::Amount
         );
         if !own && !names.contains(&name) {
             names.push(name);
@@ -78,6 +81,9 @@ pub(super) fn write() -> String {
          \x20   type effect-name = string;\n\
          \x20   type emote-name = string;\n\
          \x20   type sound-name = string;\n\
+         \x20   type gauge-name = string;\n\
+         \x20   type status-name = string;\n\
+         \x20   type harm-name = string;\n\
          \x20   type storage-key = string;\n\
          \x20   /// A saved value as the guest writes it: the server keeps the bytes unread.\n\
          \x20   type stored-value = list<u8>;\n"

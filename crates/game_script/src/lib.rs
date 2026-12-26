@@ -18,9 +18,10 @@ mod timers;
 
 pub use bindings::{
     BlocksBreakingEvent, BlocksBrokenEvent, BlocksPlacedEvent, BlocksPlacingEvent, BlocksUsedEvent,
-    BlocksUsingEvent, Command, CommandsTypedEvent, EmotesAskedEvent, Hook, PlayersJoinedEvent,
+    BlocksUsingEvent, Command, CommandsTypedEvent, EmotesAskedEvent, GaugesReachedEvent,
+    HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, Hook, PlayersJoinedEvent,
     PlayersLeftEvent, PlayersTellCommand, Pos, ScreensClosedEvent, ScreensPressedEvent,
-    ServerRefusedEvent, TimersFiredEvent,
+    ServerRefusedEvent, StatusesEndedEvent, StatusesStartedEvent, TimersFiredEvent,
 };
 pub use event::Event;
 pub use host::{Asked, Failure, Guest, LoadError, Refused, ScriptHost, ScriptStats, Tick};

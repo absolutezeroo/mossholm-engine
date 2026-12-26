@@ -7,7 +7,7 @@ use wasmtime::component::Linker;
 use wasmtime::{Store, StoreLimits, StoreLimitsBuilder};
 
 use crate::bindings::mossholm_script::api::{
-    blocks, commands, items, players, screens, storage, time, timers, types,
+    blocks, commands, gauges, items, players, screens, statuses, storage, time, timers, types,
 };
 use crate::bindings::{Command, Hook, Mod, ModImports, ModPre, Pos};
 use crate::event::Event;
@@ -24,6 +24,15 @@ pub trait ScriptWorld: 'static {
     fn position(&self, player: u32) -> Option<(i32, i32, i32)>;
     /// What a player holds.
     fn held(&self, player: u32) -> Option<String>;
+    /// What a player has of the gauge `pack:name`, in the units its file writes; `None` for one
+    /// who left or a gauge of no pack.
+    fn gauge(&self, player: u32, gauge: &str) -> Option<f64>;
+    /// The highest value of that gauge, `None` as [`Self::gauge`].
+    fn gauge_max(&self, player: u32, gauge: &str) -> Option<f64>;
+    /// Whether a player has the status `pack:name`.
+    fn has_status(&self, player: u32, status: &str) -> bool;
+    /// Seconds before it ends, `None` for one they do not have or one that does not end.
+    fn status_left(&self, player: u32, status: &str) -> Option<f64>;
     /// How many of `item` a player holds: none for one who left, or an item of no name.
     fn count(&self, player: u32, item: &str) -> u32;
     /// Who is in the world, by number.
@@ -103,6 +112,12 @@ fn bounded(command: &Command) -> bool {
         Command::EmotesOffer(offer) => {
             offer.emotes.len() <= MAX_OFFERED && offer.emotes.iter().all(name)
         }
+        // The numbers are the server's to judge: one it cannot take is refused, not a fault.
+        Command::GaugesAdd(add) => name(&add.gauge),
+        Command::GaugesSet(set) => name(&set.gauge),
+        Command::StatusesGive(give) => name(&give.status),
+        Command::StatusesTake(take) => name(&take.status),
+        Command::HarmsDeal(deal) => name(&deal.harm),
     }
 }
 
@@ -199,6 +214,26 @@ impl<W: ScriptWorld> players::Host for State<W> {
 impl<W: ScriptWorld> items::Host for State<W> {
     fn count(&mut self, player: u32, item: String) -> wasmtime::Result<u32> {
         Ok(self.read()?.count(player, &item))
+    }
+}
+
+impl<W: ScriptWorld> gauges::Host for State<W> {
+    fn get(&mut self, player: u32, gauge: String) -> wasmtime::Result<Option<f64>> {
+        Ok(self.read()?.gauge(player, &gauge))
+    }
+
+    fn max(&mut self, player: u32, gauge: String) -> wasmtime::Result<Option<f64>> {
+        Ok(self.read()?.gauge_max(player, &gauge))
+    }
+}
+
+impl<W: ScriptWorld> statuses::Host for State<W> {
+    fn has(&mut self, player: u32, status: String) -> wasmtime::Result<bool> {
+        Ok(self.read()?.has_status(player, &status))
+    }
+
+    fn left(&mut self, player: u32, status: String) -> wasmtime::Result<Option<f64>> {
+        Ok(self.read()?.status_left(player, &status))
     }
 }
 
@@ -441,6 +476,12 @@ impl<W: ScriptWorld> Script<W> {
             Event::ServerRefused(event) => exports.call_server_refused(store, event),
             Event::TimersFired(event) => exports.call_timers_fired(store, event),
             Event::EmotesAsked(event) => exports.call_emotes_asked(store, event),
+            Event::GaugesReached(event) => exports.call_gauges_reached(store, event),
+            Event::StatusesStarted(event) => exports.call_statuses_started(store, event),
+            Event::StatusesEnded(event) => exports.call_statuses_ended(store, event),
+            Event::HarmsDealt(event) => exports.call_harms_dealt(store, event),
+            Event::HarmsDied(event) => exports.call_harms_died(store, event),
+            Event::HarmsRespawned(event) => exports.call_harms_respawned(store, *event),
         }
     }
 }

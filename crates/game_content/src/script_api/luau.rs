@@ -20,6 +20,10 @@ pub(super) const fn kind(of: Kind) -> &'static str {
         Kind::Flag => "boolean",
         Kind::Text => "string",
         Kind::Seconds => "number",
+        Kind::Gauge => "GaugeName",
+        Kind::Status => "StatusName",
+        Kind::Harm => "HarmName",
+        Kind::Amount => "number",
     }
 }
 
@@ -71,6 +75,9 @@ pub(super) fn write() -> String {
          export type EffectName = string\n\
          export type EmoteName = string\n\
          export type SoundName = string\n\
+         export type GaugeName = string\n\
+         export type StatusName = string\n\
+         export type HarmName = string\n\
          --- What `storage` keeps: a table holds these, under strings or numbers.\n\
          export type Value = number | string | boolean | {{ [any]: any }}\n",
     );

@@ -8,7 +8,9 @@ use std::sync::{Arc, PoisonError};
 use bevy::ecs::system::SystemParam;
 use bevy::log::{debug, info, warn};
 use bevy::prelude::*;
+use game_content::gauges::{GaugeTable, MAX_GAUGE_VALUE};
 use game_content::screens::{ScreenDef, ValueKind};
+use game_content::statuses::MAX_STATUS_MS;
 use game_persistence::{ModSpace, ModWrite};
 use game_protocol::{
     BoundedText, EffectName, ParticlesStarted, PlayerId, ScreenValue, SoundName, SoundStarted,
@@ -18,18 +20,21 @@ use game_script::{
     BlocksBrokenEvent, BlocksPlacedEvent, BlocksUsedEvent, Command, Event, Hook, Pos,
     ServerRefusedEvent, Space, Tick,
 };
-use game_sim::{Blocks, Bodies, BodyState, Items, PrevSimPos, SimPos, SimVel};
+use game_sim::{
+    Blocks, Bodies, BodyState, GaugeNames, Items, PrevSimPos, SimPos, SimVel, Statuses,
+    status_ticks,
+};
 use game_voxel::{Aabb, BlockPos, SubBlockPos};
 
 use super::judge::Judged;
 use super::log::{Missed, Trouble};
 use super::tell::Lines;
-use super::world::{Looked, Seen};
+use super::world::{Looked, Seen, Vitals};
 use super::{Happened, Heard, ScriptSettings, Scripts, pack_of};
 use crate::edit::{Deed, Did, FlowContext, FrameEdits};
 use crate::effects::{ParticlesAsked, SoundsAsked};
 use crate::emotes::Emoting;
-use crate::gauges::Dead;
+use crate::gauges::{BodyRules, Dead, GaugeRules, Lasting, Moment, PlayerGauges};
 use crate::inventory::{ItemSystem, SelectedSlot};
 use crate::mechanisms::BlockScripts;
 use crate::protected::{Area, Areas};
@@ -49,6 +54,8 @@ pub(super) struct Present<'w, 's> {
             &'static SimPos,
             Option<&'static BodyState>,
             Option<&'static SelectedSlot>,
+            Option<&'static mut PlayerGauges>,
+            Option<&'static mut Statuses>,
             Option<&'static mut ScreenSession>,
             Has<Dead>,
         ),
@@ -56,27 +63,38 @@ pub(super) struct Present<'w, 's> {
     screens: Res<'w, PackScreens>,
     bodies: Res<'w, Bodies>,
     sessions: Res<'w, Sessions>,
+    gauge_rules: Option<Res<'w, GaugeRules>>,
+    gauge_names: Option<Res<'w, GaugeNames>>,
+    body_rules: Option<Res<'w, BodyRules>>,
 }
 
 impl Present<'_, '_> {
     /// Each player as scripts see it, with its inventory moved out: [`give_back`].
-    fn seen(&self, items: &mut ItemSystem<'_, '_>) -> BTreeMap<u32, Seen> {
+    fn seen(
+        &self,
+        items: &mut ItemSystem<'_, '_>,
+        at_tick: (u64, game_sim::Tick),
+    ) -> BTreeMap<u32, Seen> {
+        let rules = self.gauge_rules.as_deref().map(|rules| &rules.0);
         self.players
             .iter()
-            .map(|(entity, session, at, _, slot, screen, _)| {
-                let feet = at.0.block();
-                let shown = screen.and_then(ScreenSession::current);
-                let seen = Seen {
-                    screen: shown
-                        .and_then(|screen| self.screens.defs.get(screen))
-                        .map(|(name, _)| name.to_owned()),
-                    entity,
-                    feet: (feet.x, feet.y, feet.z),
-                    slot: slot.map(|slot| slot.0),
-                    inventory: items.lend(entity),
-                };
-                (session.player.get(), seen)
-            })
+            .map(
+                |(entity, session, at, _, slot, gauges, statuses, screen, _)| {
+                    let feet = at.0.block();
+                    let shown = screen.and_then(ScreenSession::current);
+                    let seen = Seen {
+                        screen: shown
+                            .and_then(|screen| self.screens.defs.get(screen))
+                            .map(|(name, _)| name.to_owned()),
+                        entity,
+                        feet: (feet.x, feet.y, feet.z),
+                        slot: slot.map(|slot| slot.0),
+                        inventory: items.lend(entity),
+                        vitals: Vitals::of(gauges, statuses, rules, at_tick),
+                    };
+                    (session.player.get(), seen)
+                },
+            )
             .collect()
     }
 
@@ -106,6 +124,75 @@ impl Present<'_, '_> {
             let found = self.players.get(player);
             found.is_ok_and(|(.., dead)| dead)
         })
+    }
+
+    /// What `seen` reads of its player's gauges and statuses, copied again after a change.
+    fn read_again(&self, seen: &mut Seen, at_tick: (u64, game_sim::Tick)) {
+        let Ok((.., gauges, statuses, _, _)) = self.players.get(seen.entity) else {
+            return;
+        };
+        let rules = self.gauge_rules.as_deref().map(|rules| &rules.0);
+        seen.vitals = Vitals::of(gauges, statuses, rules, at_tick);
+    }
+
+    /// The entity of a player in the world and alive.
+    fn living(&self, player: u32) -> Result<Entity, &'static str> {
+        let entity = self.entity(player).ok_or("the player left")?;
+        if self.is_dead(player) {
+            return Err("the player is dead");
+        }
+        Ok(entity)
+    }
+
+    /// Gives the gauge `gauge` of `player` what `to` gives from what it holds, in thousandths.
+    fn set_gauge(
+        &mut self,
+        player: u32,
+        gauge: &str,
+        now: u64,
+        to: impl FnOnce(i32) -> i32,
+    ) -> Result<(), String> {
+        let number = (self.gauge_names.as_deref()).and_then(|names| names.number(gauge));
+        let (Some(number), Some(rules)) = (number, self.gauge_rules.as_deref()) else {
+            return Err(format!("no gauge {gauge:?}"));
+        };
+        let entity = self.living(player)?;
+        let none = "the player has no gauges";
+        let Ok((.., Some(mut gauges), _, _, _)) = self.players.get_mut(entity) else {
+            return Err(none.to_owned());
+        };
+        let held = gauges.value(rules, number, now).ok_or(none)?;
+        gauges.set(rules, number, to(held), now).ok_or(none)?;
+        Ok(())
+    }
+
+    /// Does `ask` to the status `status` of `player`, with the number the packs give it.
+    fn with_status(
+        &mut self,
+        player: u32,
+        status: &str,
+        at: Moment,
+        ask: impl FnOnce(u16, &mut Lasting<'_, '_>) -> Result<(), &'static str>,
+    ) -> Result<(), String> {
+        let bodies = self.body_rules.as_deref();
+        let kind = bodies.and_then(|bodies| bodies.statuses.number(status));
+        let (Some(kind), Some(bodies), Some(rules)) = (kind, bodies, self.gauge_rules.as_deref())
+        else {
+            return Err(format!("no status {status:?}"));
+        };
+        let entity = self.living(player)?;
+        let Ok((.., Some(mut gauges), Some(mut statuses), _, _)) = self.players.get_mut(entity)
+        else {
+            return Err("the player has no statuses".to_owned());
+        };
+        let mut lasting = Lasting {
+            bodies,
+            rules,
+            gauges: &mut gauges,
+            statuses: &mut statuses,
+            at,
+        };
+        ask(kind, &mut lasting).map_err(str::to_owned)
     }
 
     /// Does `ask` with the screen named `name` and the session of the player `player`.
@@ -178,7 +265,11 @@ pub(super) fn run_scripts(
     (settings, judged): (Res<'_, ScriptSettings>, Res<'_, Judged>),
     tick: Res<'_, game_sim::Tick>,
     clock: Res<'_, WorldClock>,
-    mut registry: Local<'_, Option<Arc<game_voxel::BlockRegistry>>>,
+    // What scripts read by names, copied once: the world's blocks and gauges never change.
+    (mut registry, mut gauge_names): (
+        Local<'_, Option<Arc<game_voxel::BlockRegistry>>>,
+        Local<'_, Option<Arc<GaugeTable>>>,
+    ),
     mut trouble: Local<'_, Trouble>,
     mut commands: Commands<'_, '_>,
 ) {
@@ -219,7 +310,10 @@ pub(super) fn run_scripts(
         mut residency,
     } = chunks;
     // Read first: nothing runs between the world's leaving and its coming back.
-    let players = present.seen(&mut inventories);
+    let next = game_sim::Tick(tick.0.wrapping_add(1));
+    let at_tick = (clock.ticks(), next);
+    let moment = Moment::after(*tick, *clock);
+    let players = present.seen(&mut inventories, at_tick);
     let looked = Looked {
         // Lent without copying a chunk: a change would be seen by nothing else.
         world: std::mem::take(world.bypass_change_detection()),
@@ -227,6 +321,10 @@ pub(super) fn run_scripts(
         players,
         now: clock.ticks(),
         scripted: scripted.as_deref().cloned().unwrap_or_default(),
+        gauge_names: Arc::clone(gauge_names.get_or_insert_with(|| {
+            let names = present.gauge_names.as_deref();
+            Arc::new(names.map_or_else(GaugeTable::default, |names| names.0.clone()))
+        })),
     };
     let boxes = present.boxes();
     let mut made = 0_usize;
@@ -395,6 +493,37 @@ pub(super) fn run_scripts(
                                 .err(),
                         }
                     }
+                    Command::GaugesAdd(add) => match thousandths(add.amount) {
+                        None => Some("the amount is no number or past a million".to_owned()),
+                        Some(amount) => present
+                            .set_gauge(add.player, &add.gauge, at_tick.0, |held| {
+                                held.saturating_add(amount)
+                            })
+                            .err(),
+                    },
+                    Command::GaugesSet(set) => match thousandths(set.value) {
+                        None => Some("the value is no number or past a million".to_owned()),
+                        Some(value) => present
+                            .set_gauge(set.player, &set.gauge, at_tick.0, |_| value)
+                            .err(),
+                    },
+                    Command::StatusesGive(give) => match give.seconds.map(duration).transpose() {
+                        Err(why) => Some(why.to_owned()),
+                        Ok(lasts) => present
+                            .with_status(give.player, &give.status, moment, |kind, on| {
+                                on.give(kind, lasts)
+                                    .then_some(())
+                                    .ok_or("the player keeps that status as it is, or has too many")
+                            })
+                            .err(),
+                    },
+                    Command::StatusesTake(take) => present
+                        .with_status(take.player, &take.status, moment, |kind, on| {
+                            (on.end(kind).then_some(()))
+                                .ok_or("the player does not have that status")
+                        })
+                        .err(),
+                    Command::HarmsDeal(_) => Some("harms are not dealt yet".to_owned()),
                     Command::AreasProtect(area) => {
                         let pack = pack_of(&asked.script);
                         let (first, second) = (block_pos(area.first), block_pos(area.second));
@@ -462,6 +591,11 @@ pub(super) fn run_scripts(
                     },
                 }
             };
+            if let Some(player) = changed_vitals(&asked.command)
+                && let Some(seen) = looked.players.get_mut(&player)
+            {
+                present.read_again(seen, at_tick);
+            }
             if let Some(why) = refused {
                 debug!(script = %asked.script, "command refused: {why}");
                 // A handler of refusals is told of none of its own, or it could loop for ever.
@@ -555,6 +689,26 @@ fn refusal(command: &Command, why: String) -> ServerRefusedEvent {
             (told.player, told.name) = (Some(set.player), Some(set.name.clone()));
             "screens.set_item"
         }
+        Command::GaugesAdd(add) => {
+            (told.player, told.name) = (Some(add.player), Some(add.gauge.clone()));
+            "gauges.add"
+        }
+        Command::GaugesSet(set) => {
+            (told.player, told.name) = (Some(set.player), Some(set.gauge.clone()));
+            "gauges.set"
+        }
+        Command::StatusesGive(give) => {
+            (told.player, told.name) = (Some(give.player), Some(give.status.clone()));
+            "statuses.give"
+        }
+        Command::StatusesTake(take) => {
+            (told.player, told.name) = (Some(take.player), Some(take.status.clone()));
+            "statuses.take"
+        }
+        Command::HarmsDeal(deal) => {
+            (told.player, told.name) = (Some(deal.player), Some(deal.harm.clone()));
+            "harms.deal"
+        }
         Command::AreasProtect(area) => {
             told.name = Some(area.name.clone());
             "areas.protect"
@@ -618,6 +772,36 @@ fn warn_of(missed: &Missed) {
         script,
         "the scripts could not do all they asked; last refused: {why}"
     );
+}
+
+/// The player whose gauges or statuses `command` changes, its own handlers reading them after.
+fn changed_vitals(command: &Command) -> Option<u32> {
+    match command {
+        Command::GaugesAdd(add) => Some(add.player),
+        Command::GaugesSet(set) => Some(set.player),
+        Command::StatusesGive(give) => Some(give.player),
+        Command::StatusesTake(take) => Some(take.player),
+        _ => None,
+    }
+}
+
+/// `amount` of a gauge in thousandths, `None` for one that is no number or past
+/// [`MAX_GAUGE_VALUE`].
+fn thousandths(amount: f64) -> Option<i32> {
+    let parts = (amount * 1000.0).round();
+    // Within an `i32` once checked, so the cast keeps it.
+    (parts.abs() <= f64::from(MAX_GAUGE_VALUE)).then_some(parts as i32)
+}
+
+/// The ticks of a status that lasts `seconds`, more than none and no longer than a file may say.
+fn duration(seconds: f64) -> Result<u32, &'static str> {
+    let ms = (seconds * 1000.0).ceil();
+    // What is no number is in no range.
+    if (1.0..=f64::from(MAX_STATUS_MS)).contains(&ms) {
+        Ok(status_ticks(ms as u32))
+    } else {
+        Err("a status lasts more than 0 seconds, a million at most")
+    }
 }
 
 /// What moves a player to `cell`, its feet in the middle of it: placed there as one who joins

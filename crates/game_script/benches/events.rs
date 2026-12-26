@@ -20,6 +20,22 @@ impl ScriptWorld for Nowhere {
         None
     }
 
+    fn gauge(&self, _: u32, _: &str) -> Option<f64> {
+        None
+    }
+
+    fn gauge_max(&self, _: u32, _: &str) -> Option<f64> {
+        None
+    }
+
+    fn has_status(&self, _: u32, _: &str) -> bool {
+        false
+    }
+
+    fn status_left(&self, _: u32, _: &str) -> Option<f64> {
+        None
+    }
+
     fn count(&self, _: u32, _: &str) -> u32 {
         0
     }

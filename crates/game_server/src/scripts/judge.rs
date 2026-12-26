@@ -6,16 +6,18 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use bevy::prelude::*;
+use game_content::gauges::GaugeTable;
 use game_script::{
     Asked, BlocksBreakingEvent, BlocksPlacingEvent, BlocksUsingEvent, Command, Event, Hook,
     PlayersTellCommand, Pos, ScriptHost,
 };
-use game_sim::{Blocks, SimPos, VoxelWorld};
+use game_sim::{Blocks, GaugeNames, SimPos, Statuses, Tick, VoxelWorld};
 use game_voxel::BlockRegistry;
 
 use super::Scripts;
-use super::world::{Looked, Seen};
+use super::world::{Looked, Seen, Vitals};
 use crate::edit::{Ask, Doing, HeldEdits, Judge};
+use crate::gauges::{GaugeRules, PlayerGauges};
 use crate::inventory::{Inventory, SelectedSlot};
 use crate::mechanisms::BlockScripts;
 use crate::screens::{PackScreens, ScreenSession};
@@ -33,6 +35,7 @@ const DECIDING: [Hook; 3] = [Hook::BlocksBreaking, Hook::BlocksPlacing, Hook::Bl
 pub(super) struct View {
     blocks: Option<Arc<BlockRegistry>>,
     scripted: BlockScripts,
+    gauge_names: Arc<GaugeTable>,
     players: BTreeMap<u32, Seen>,
     now: u64,
     /// The runtime kept the world it was lent: a fault of the engine.
@@ -85,6 +88,7 @@ impl Judge for ScriptJudge {
             players: std::mem::take(&mut view.players),
             now: view.now,
             scripted: view.scripted.clone(),
+            gauge_names: Arc::clone(&view.gauge_names),
         };
         let (back, refused) = host.decide(looked, &event);
         match back {
@@ -129,12 +133,15 @@ pub(super) fn look(
             Option<&SelectedSlot>,
             Option<&ScreenSession>,
             Option<&Inventory>,
+            Option<&PlayerGauges>,
+            Option<&Statuses>,
         ),
     >,
     screens: Res<'_, PackScreens>,
-    clock: Res<'_, WorldClock>,
+    (clock, tick): (Res<'_, WorldClock>, Res<'_, Tick>),
     blocks: Res<'_, Blocks>,
     scripted: Option<Res<'_, BlockScripts>>,
+    (rules, names): (Option<Res<'_, GaugeRules>>, Option<Res<'_, GaugeNames>>),
 ) {
     if !links.iter().any(HeldEdits::has_edit) {
         return;
@@ -148,22 +155,29 @@ pub(super) fn look(
     if view.blocks.is_none() {
         view.blocks = Some(Arc::new(blocks.0.clone()));
         view.scripted = scripted.as_deref().cloned().unwrap_or_default();
+        view.gauge_names =
+            Arc::new(names.map_or_else(GaugeTable::default, |names| names.0.clone()));
     }
     view.now = clock.ticks();
+    let rules = rules.as_deref().map(|rules| &rules.0);
+    let at_tick = (view.now, Tick(tick.0.wrapping_add(1)));
     view.players = (players.iter())
-        .map(|(entity, session, at, slot, screen, inventory)| {
-            let feet = at.0.block();
-            let shown = screen.and_then(ScreenSession::current);
-            let seen = Seen {
-                entity,
-                feet: (feet.x, feet.y, feet.z),
-                slot: slot.map(|slot| slot.0),
-                screen: shown
-                    .and_then(|screen| screens.defs.get(screen))
-                    .map(|(name, _)| name.to_owned()),
-                inventory: inventory.cloned(),
-            };
-            (session.player.get(), seen)
-        })
+        .map(
+            |(entity, session, at, slot, screen, inventory, gauges, statuses)| {
+                let feet = at.0.block();
+                let shown = screen.and_then(ScreenSession::current);
+                let seen = Seen {
+                    entity,
+                    feet: (feet.x, feet.y, feet.z),
+                    slot: slot.map(|slot| slot.0),
+                    screen: shown
+                        .and_then(|screen| screens.defs.get(screen))
+                        .map(|(name, _)| name.to_owned()),
+                    inventory: inventory.cloned(),
+                    vitals: Vitals::of(gauges, statuses, rules, at_tick),
+                };
+                (session.player.get(), seen)
+            },
+        )
         .collect();
 }

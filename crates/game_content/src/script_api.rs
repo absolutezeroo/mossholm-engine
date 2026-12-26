@@ -14,7 +14,7 @@ pub use description::API;
 
 /// The version of the script API, apart from the content's and the protocol's. Before 1.0, any
 /// change of what a script sees raises the minor number.
-pub const VERSION: &str = "0.3.0";
+pub const VERSION: &str = "0.4.0";
 
 /// What holds for every script, as the reference and the definition file say it.
 pub const RULES: [&str; 10] = [
@@ -59,6 +59,11 @@ pub enum Kind {
     Text,
     /// A time, in seconds, fractions included.
     Seconds,
+    Gauge,
+    Status,
+    Harm,
+    /// A quantity of a gauge, in the units its file writes, fractions included.
+    Amount,
 }
 
 /// A value's type.

@@ -36,6 +36,22 @@ impl ScriptWorld for Flat {
         }
     }
 
+    fn gauge(&self, player: u32, gauge: &str) -> Option<f64> {
+        (player == 7 && gauge == "ns:gauge").then_some(12.5)
+    }
+
+    fn gauge_max(&self, player: u32, gauge: &str) -> Option<f64> {
+        (player == 7 && gauge == "ns:gauge").then_some(20.0)
+    }
+
+    fn has_status(&self, player: u32, status: &str) -> bool {
+        player == 7 && status == "ns:status"
+    }
+
+    fn status_left(&self, player: u32, status: &str) -> Option<f64> {
+        self.has_status(player, status).then_some(1.5)
+    }
+
     fn players(&self) -> Vec<u32> {
         vec![7, 9]
     }
@@ -905,5 +921,100 @@ fn a_refusal_outside_a_decision_is_a_command_like_another() {
     let tick = run(&mut host);
     assert!(
         matches!(&tick.commands[0].command, Command::BlocksRefuse(refuse) if refuse.why.is_empty())
+    );
+}
+
+#[test]
+fn a_script_reads_and_changes_what_a_player_has_of_the_gauges_and_statuses() {
+    let mut host = loaded(
+        r#"blocks.on_broken(function(event)
+            local who = event.player
+            print(gauges.get(who, "ns:gauge"), gauges.max(who, "ns:gauge"), gauges.get(who, "ns:other"))
+            print(statuses.has(who, "ns:status"), statuses.left(who, "ns:status"))
+            print(statuses.has(who, "ns:other"), statuses.left(who, "ns:other"))
+            gauges.add(who, "ns:gauge", -2.5)
+            gauges.set(who, "ns:gauge", 0 / 0)
+            statuses.give(who, "ns:status")
+            statuses.give(who, "ns:status", 0.5)
+            statuses.take(who, "ns:status")
+            harms.deal(who, "ns:harm", 3)
+        end)"#,
+    );
+    host.push(broken(7));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let lines: Vec<&str> = tick.lines.iter().map(|(_, line)| line.as_str()).collect();
+    assert_eq!(lines, ["12.5\t20\tnil", "true\t1.5", "false\tnil"]);
+    let asked: Vec<&Command> = tick.commands.iter().map(|one| &one.command).collect();
+    assert!(matches!(asked[0], Command::GaugesAdd(add) if add.amount == -2.5));
+    // What is no number is the server's to refuse.
+    assert!(matches!(asked[1], Command::GaugesSet(set) if set.value.is_nan()));
+    assert!(matches!(asked[2], Command::StatusesGive(give) if give.seconds.is_none()));
+    assert!(matches!(asked[3], Command::StatusesGive(give) if give.seconds == Some(0.5)));
+    assert!(matches!(asked[4], Command::StatusesTake(take) if take.status == "ns:status"));
+    assert!(matches!(asked[5], Command::HarmsDeal(deal) if deal.amount == 3.0));
+}
+
+#[test]
+fn an_amount_that_is_none_and_a_name_past_its_bounds_stop_the_script() {
+    let why = failure_of(r#"gauges.add(event.player, "ns:gauge", "3")"#);
+    assert!(why.contains("an amount is a number"), "{why}");
+    let why = failure_of(r#"harms.deal(event.player, string.rep("a", 257), 1)"#);
+    assert!(why.contains("a name of more than 256 bytes"), "{why}");
+    let why = failure_of(r#"statuses.give(event.player, "ns:status", true)"#);
+    assert!(why.contains("an amount is a number"), "{why}");
+}
+
+#[test]
+fn a_script_hears_what_becomes_of_gauges_statuses_and_harms() {
+    let mut host = loaded(
+        r#"gauges.on_reached(function(e) print("reached", e.player, e.gauge, e.value) end)
+        statuses.on_started(function(e) print("started", e.player, e.status) end)
+        statuses.on_ended(function(e) print("ended", e.player, e.status, e.why) end)
+        harms.on_dealt(function(e) print("dealt", e.player, e.harm, e.amount, e.source) end)
+        harms.on_died(function(e) print("died", e.player, e.harm) end)
+        harms.on_respawned(function(e) print("back", e.player) end)"#,
+    );
+    let player = 7;
+    let status = || "ns:status".to_owned();
+    for event in [
+        Event::GaugesReached(GaugesReachedEvent {
+            player,
+            gauge: "ns:gauge".to_owned(),
+            value: 0.0,
+        }),
+        Event::StatusesStarted(StatusesStartedEvent {
+            player,
+            status: status(),
+        }),
+        Event::StatusesEnded(StatusesEndedEvent {
+            player,
+            status: status(),
+            why: "time".to_owned(),
+        }),
+        Event::HarmsDealt(HarmsDealtEvent {
+            player,
+            harm: "ns:harm".to_owned(),
+            amount: 1.5,
+            source: "fall".to_owned(),
+        }),
+        Event::HarmsDied(HarmsDiedEvent { player, harm: None }),
+        Event::HarmsRespawned(HarmsRespawnedEvent { player }),
+    ] {
+        host.push(event);
+    }
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let lines: Vec<&str> = tick.lines.iter().map(|(_, line)| line.as_str()).collect();
+    assert_eq!(
+        lines,
+        [
+            "reached\t7\tns:gauge\t0",
+            "started\t7\tns:status",
+            "ended\t7\tns:status\ttime",
+            "dealt\t7\tns:harm\t1.5\tfall",
+            "died\t7\tnil",
+            "back\t7",
+        ]
     );
 }

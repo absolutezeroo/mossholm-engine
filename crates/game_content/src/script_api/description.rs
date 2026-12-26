@@ -14,6 +14,9 @@ const PLAYER: Field = field("player", Kind::Player, "The player.");
 const AT: Field = field("at", Kind::Pos, "The block's cell.");
 const SCREEN: Field = field("screen", Kind::Text, "The screen, `pack:name`.");
 const VALUE: Field = field("name", Kind::Text, "The value's name in the screen's file.");
+const GAUGE: Field = field("gauge", Kind::Gauge, "The gauge, `pack:name`.");
+const STATUS: Field = field("status", Kind::Status, "The status, `pack:name`.");
+const HARM: Field = field("harm", Kind::Harm, "The kind of harm, `pack:name`.");
 
 /// Every module, in the order the files list them.
 pub const API: &[Module] = &[
@@ -445,6 +448,182 @@ pub const API: &[Module] = &[
         ],
     },
     Module {
+        name: "gauges",
+        doc: "What measures a player (`gauges/<name>.ron`): each pack says which there are. \
+              Values are in the units the gauge's file writes, to a thousandth.",
+        experimental: false,
+        events: &[Event {
+            name: "reached",
+            doc: "A gauge of a player reached its lowest or its highest value. Several of one tick \
+                  for one gauge are told once, with the last value. Nothing tells each move.",
+            fields: &[
+                PLAYER,
+                GAUGE,
+                field("value", Kind::Amount, "What it holds now."),
+            ],
+        }],
+        reads: &[
+            Read {
+                name: "get",
+                doc: "What a player has of a gauge now, nothing for one who left or a gauge of no \
+                      pack.",
+                takes: &[PLAYER, GAUGE],
+                gives: Type::Optional(Kind::Amount),
+            },
+            Read {
+                name: "max",
+                doc: "The highest value a player's gauge may hold, nothing for one who left or a \
+                      gauge of no pack.",
+                takes: &[PLAYER, GAUGE],
+                gives: Type::Optional(Kind::Amount),
+            },
+        ],
+        commands: &[
+            Command {
+                name: "add",
+                doc: "Adds to a gauge of a player, or takes away under 0. It stays within the \
+                      gauge's bounds, and what it does at its ends is done as ever. No harm is \
+                      dealt by it: use `harms.deal` for that.",
+                takes: &[
+                    PLAYER,
+                    GAUGE,
+                    field(
+                        "amount",
+                        Kind::Amount,
+                        "How much, a million at most either way.",
+                    ),
+                ],
+            },
+            Command {
+                name: "set",
+                doc: "Sets a gauge of a player, brought within the gauge's bounds.",
+                takes: &[
+                    PLAYER,
+                    GAUGE,
+                    field("value", Kind::Amount, "What it holds then."),
+                ],
+            },
+        ],
+    },
+    Module {
+        name: "statuses",
+        doc: "What lasts on a player (`statuses/<name>.ron`). A status is how a script changes a \
+              player's speed: it never sets one itself.",
+        experimental: false,
+        events: &[
+            Event {
+                name: "started",
+                doc: "A player has a status they did not have.",
+                fields: &[PLAYER, STATUS],
+            },
+            Event {
+                name: "ended",
+                doc: "A player no longer has a status.",
+                fields: &[
+                    PLAYER,
+                    STATUS,
+                    field(
+                        "why",
+                        Kind::Text,
+                        "`time` (it ran out), `taken` (a command or a script took it), `fluid` \
+                         or `death`.",
+                    ),
+                ],
+            },
+        ],
+        reads: &[
+            Read {
+                name: "has",
+                doc: "Whether a player has a status; `false` for one who left.",
+                takes: &[PLAYER, STATUS],
+                gives: Type::One(Kind::Flag),
+            },
+            Read {
+                name: "left",
+                doc: "Seconds before a player's status ends, nothing for one they do not have or \
+                      one that does not end.",
+                takes: &[PLAYER, STATUS],
+                gives: Type::Optional(Kind::Seconds),
+            },
+        ],
+        commands: &[
+            Command {
+                name: "give",
+                doc: "Gives a player a status, as its file says it is given again. Refused when \
+                      that changes nothing.",
+                takes: &[
+                    PLAYER,
+                    STATUS,
+                    Field {
+                        name: "seconds",
+                        of: Type::Optional(Kind::Seconds),
+                        doc: "How long it lasts, more than 0; as long as its file says without it.",
+                    },
+                ],
+            },
+            Command {
+                name: "take",
+                doc: "Takes a status off a player. Refused when they do not have it.",
+                takes: &[PLAYER, STATUS],
+            },
+        ],
+    },
+    Module {
+        name: "harms",
+        doc: "What harms a player (`harms/<name>.ron`). No handler is asked before a harm: a shield \
+              is a status, a safe place an area.",
+        experimental: false,
+        events: &[
+            Event {
+                name: "dealt",
+                doc: "A harm struck a player and took from them. What takes from a gauge as time \
+                      passes is not one. Heard at the next tick.",
+                fields: &[
+                    PLAYER,
+                    HARM,
+                    field("amount", Kind::Amount, "What it took."),
+                    field(
+                        "source",
+                        Kind::Text,
+                        "`fall`, `block`, `fluid`, `status`, `command` or `script`.",
+                    ),
+                ],
+            },
+            Event {
+                name: "died",
+                doc: "A player died.",
+                fields: &[
+                    PLAYER,
+                    Field {
+                        name: "harm",
+                        of: Type::Optional(Kind::Harm),
+                        doc: "What killed them, when a kind of harm did.",
+                    },
+                ],
+            },
+            Event {
+                name: "respawned",
+                doc: "A player who died is back.",
+                fields: &[PLAYER],
+            },
+        ],
+        reads: &[],
+        commands: &[Command {
+            name: "deal",
+            doc: "Harms a player, as a block would: what resists it takes less, and one who builds \
+                  freely is spared.",
+            takes: &[
+                PLAYER,
+                HARM,
+                field(
+                    "amount",
+                    Kind::Amount,
+                    "How much, more than 0 and a million at most.",
+                ),
+            ],
+        }],
+    },
+    Module {
         name: "commands",
         doc: "What players type to a mod: `/name`, which everyone may run. A name the engine or \
               a script loaded before has already is left to it.",
@@ -495,7 +674,7 @@ pub const API: &[Module] = &[
                 Field {
                     name: "name",
                     of: Type::Optional(Kind::Text),
-                    doc: "The block, item, effect, sound or emote it named, if one.",
+                    doc: "The block, item, effect, sound, emote, gauge, status or harm it named, if one.",
                 },
                 Field {
                     name: "count",

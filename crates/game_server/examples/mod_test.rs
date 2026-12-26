@@ -3,10 +3,11 @@
 //! loads them, without a world; what each script adds; then the scenarios of `<pack>/tests/`.
 //!
 //! A scenario is a RON list of what happens (`Joined`, `Left`, `Broken`, `Placed`, `Used`,
-//! `Typed`, `Pressed`, `Closed`, `Emoted`, `Wait` in seconds), of what a player tries
-//! (`Breaking`, `Placing`, `Using`, each with whether it is `refused`) and of `Asks`: what the
-//! scripts asked since the last one, by name, in order. The world it plays in is empty: no block
-//! is read, and a player holds nothing.
+//! `Typed`, `Pressed`, `Closed`, `Emoted`, `Reached`, `Started`, `Ended`, `Dealt`, `Died`,
+//! `Respawned`, `Wait` in seconds), of what a player tries (`Breaking`, `Placing`, `Using`, each
+//! with whether it is `refused`) and of `Asks`: what the scripts asked since the last one, by
+//! name, in order. The world it plays in is empty: no block is read, a player holds nothing and
+//! has no gauge; a status is held from when a script gives it until one takes it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -17,9 +18,10 @@ use game_content::script_api;
 use game_content::scripts::PackScript;
 use game_script::{
     BlocksBreakingEvent, BlocksBrokenEvent, BlocksPlacedEvent, BlocksPlacingEvent, BlocksUsedEvent,
-    BlocksUsingEvent, Command, CommandsTypedEvent, EmotesAskedEvent, Event, Guest, Limits,
-    PlayersJoinedEvent, PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensPressedEvent, ScriptHost,
-    ScriptWorld,
+    BlocksUsingEvent, Command, CommandsTypedEvent, EmotesAskedEvent, Event, GaugesReachedEvent,
+    Guest, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, Limits, PlayersJoinedEvent,
+    PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensPressedEvent, ScriptHost, ScriptWorld,
+    StatusesEndedEvent, StatusesStartedEvent,
 };
 use serde::Deserialize;
 
@@ -87,6 +89,32 @@ enum Step {
         player: u32,
         emote: String,
     },
+    Reached {
+        player: u32,
+        gauge: String,
+        value: f64,
+    },
+    Started {
+        player: u32,
+        status: String,
+    },
+    Ended {
+        player: u32,
+        status: String,
+        why: String,
+    },
+    Dealt {
+        player: u32,
+        harm: String,
+        amount: f64,
+        source: String,
+    },
+    Died {
+        player: u32,
+        #[serde(default)]
+        harm: Option<String>,
+    },
+    Respawned(u32),
     Wait(u32),
     Asks(Vec<String>),
 }
@@ -96,6 +124,7 @@ enum Step {
 struct Played {
     players: BTreeSet<u32>,
     screens: BTreeMap<u32, String>,
+    statuses: BTreeSet<(u32, String)>,
     ticks: u64,
     scripted: BTreeMap<String, ScriptedBlock>,
 }
@@ -115,6 +144,22 @@ impl ScriptWorld for Played {
 
     fn count(&self, _: u32, _: &str) -> u32 {
         0
+    }
+
+    fn gauge(&self, _: u32, _: &str) -> Option<f64> {
+        None
+    }
+
+    fn gauge_max(&self, _: u32, _: &str) -> Option<f64> {
+        None
+    }
+
+    fn has_status(&self, player: u32, status: &str) -> bool {
+        self.statuses.contains(&(player, status.to_owned()))
+    }
+
+    fn status_left(&self, _: u32, _: &str) -> Option<f64> {
+        None
     }
 
     fn players(&self) -> Vec<u32> {
@@ -161,6 +206,11 @@ fn name(command: &Command) -> &'static str {
         Command::SoundsPlay(_) => "sounds.play",
         Command::EmotesPlay(_) => "emotes.play",
         Command::EmotesOffer(_) => "emotes.offer",
+        Command::GaugesAdd(_) => "gauges.add",
+        Command::GaugesSet(_) => "gauges.set",
+        Command::StatusesGive(_) => "statuses.give",
+        Command::StatusesTake(_) => "statuses.take",
+        Command::HarmsDeal(_) => "harms.deal",
     }
 }
 
@@ -219,6 +269,12 @@ fn settle(
                 Command::ScreensClose(close) => {
                     world.screens.remove(&close.player);
                 }
+                Command::StatusesGive(give) => {
+                    world.statuses.insert((give.player, give.status.clone()));
+                }
+                Command::StatusesTake(take) => {
+                    world.statuses.remove(&(take.player, take.status.clone()));
+                }
                 _ => {}
             }
             asked.push(name(&one.command).to_owned());
@@ -252,6 +308,7 @@ fn play(
             Step::Left(player) => {
                 world.players.remove(&player);
                 world.screens.remove(&player);
+                world.statuses.retain(|(held_by, _)| *held_by != player);
                 host.push(Event::PlayersLeft(PlayersLeftEvent { player }));
             }
             Step::Broken {
@@ -355,6 +412,61 @@ fn play(
             Step::Emoted { player, emote } => {
                 world.players.insert(player);
                 host.push(Event::EmotesAsked(EmotesAskedEvent { player, emote }));
+            }
+            Step::Reached {
+                player,
+                gauge,
+                value,
+            } => {
+                world.players.insert(player);
+                host.push(Event::GaugesReached(GaugesReachedEvent {
+                    player,
+                    gauge,
+                    value,
+                }));
+            }
+            Step::Started { player, status } => {
+                world.players.insert(player);
+                world.statuses.insert((player, status.clone()));
+                host.push(Event::StatusesStarted(StatusesStartedEvent {
+                    player,
+                    status,
+                }));
+            }
+            Step::Ended {
+                player,
+                status,
+                why,
+            } => {
+                world.players.insert(player);
+                world.statuses.remove(&(player, status.clone()));
+                host.push(Event::StatusesEnded(StatusesEndedEvent {
+                    player,
+                    status,
+                    why,
+                }));
+            }
+            Step::Dealt {
+                player,
+                harm,
+                amount,
+                source,
+            } => {
+                world.players.insert(player);
+                host.push(Event::HarmsDealt(HarmsDealtEvent {
+                    player,
+                    harm,
+                    amount,
+                    source,
+                }));
+            }
+            Step::Died { player, harm } => {
+                world.players.insert(player);
+                host.push(Event::HarmsDied(HarmsDiedEvent { player, harm }));
+            }
+            Step::Respawned(player) => {
+                world.players.insert(player);
+                host.push(Event::HarmsRespawned(HarmsRespawnedEvent { player }));
             }
             Step::Wait(seconds) => {
                 world.ticks += u64::from(seconds) * u64::from(game_sim::TICK_HZ);

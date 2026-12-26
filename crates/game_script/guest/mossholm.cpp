@@ -518,6 +518,50 @@ int time_now(lua_State* L) {
     return 1;
 }
 
+int gauges_get(lua_State* L) {
+    reading(L);
+    uint32_t who = player(L, 1);
+    mod_string_t gauge = borrowed(L, 2);
+    double value = 0;
+    if (mossholm_script_api_gauges_get(who, &gauge, &value))
+        lua_pushnumber(L, value);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
+int gauges_max(lua_State* L) {
+    reading(L);
+    uint32_t who = player(L, 1);
+    mod_string_t gauge = borrowed(L, 2);
+    double value = 0;
+    if (mossholm_script_api_gauges_max(who, &gauge, &value))
+        lua_pushnumber(L, value);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
+int statuses_has(lua_State* L) {
+    reading(L);
+    uint32_t who = player(L, 1);
+    mod_string_t status = borrowed(L, 2);
+    lua_pushboolean(L, mossholm_script_api_statuses_has(who, &status));
+    return 1;
+}
+
+int statuses_left(lua_State* L) {
+    reading(L);
+    uint32_t who = player(L, 1);
+    mod_string_t status = borrowed(L, 2);
+    double left = 0;
+    if (mossholm_script_api_statuses_left(who, &status, &left))
+        lua_pushnumber(L, left);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
 int screens_shown(lua_State* L) {
     reading(L);
     mod_string_t shown;
@@ -770,6 +814,60 @@ int emotes_offer(lua_State* L) {
     return 0;
 }
 
+// A quantity, as the script wrote it: the server judges whether it can be taken.
+double amount(lua_State* L, int index) {
+    if (lua_type(L, index) != LUA_TNUMBER)
+        luaL_error(L, "an amount is a number");
+    return lua_tonumber(L, index);
+}
+
+int gauges_add(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_GAUGES_ADD);
+    out.val.gauges_add.amount = amount(L, 3);
+    out.val.gauges_add.player = player(L, 1);
+    out.val.gauges_add.gauge = name(L, 2);
+    asked.push_back(out);
+    return 0;
+}
+
+int gauges_set(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_GAUGES_SET);
+    out.val.gauges_set.value = amount(L, 3);
+    out.val.gauges_set.player = player(L, 1);
+    out.val.gauges_set.gauge = name(L, 2);
+    asked.push_back(out);
+    return 0;
+}
+
+int statuses_give(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_STATUSES_GIVE);
+    bool timed = !lua_isnoneornil(L, 3);
+    out.val.statuses_give.seconds.is_some = timed;
+    if (timed)
+        out.val.statuses_give.seconds.val = amount(L, 3);
+    out.val.statuses_give.player = player(L, 1);
+    out.val.statuses_give.status = name(L, 2);
+    asked.push_back(out);
+    return 0;
+}
+
+int statuses_take(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_STATUSES_TAKE);
+    out.val.statuses_take.player = player(L, 1);
+    out.val.statuses_take.status = name(L, 2);
+    asked.push_back(out);
+    return 0;
+}
+
+int harms_deal(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_HARMS_DEAL);
+    out.val.harms_deal.amount = amount(L, 3);
+    out.val.harms_deal.player = player(L, 1);
+    out.val.harms_deal.harm = name(L, 2);
+    asked.push_back(out);
+    return 0;
+}
+
 // `print`: a line of the server's log.
 int print(lua_State* L) {
     if (lines >= MAX_LINES)
@@ -851,6 +949,24 @@ const std::vector<Module>& modules() {
           {"set_flag", screens_set_flag},
           {"set_text", screens_set_text},
           {"set_item", screens_set_item}}},
+        {"gauges",
+         {{"on_reached", MOSSHOLM_SCRIPT_API_TYPES_HOOK_GAUGES_REACHED}},
+         {{"get", gauges_get},
+          {"max", gauges_max},
+          {"add", gauges_add},
+          {"set", gauges_set}}},
+        {"statuses",
+         {{"on_started", MOSSHOLM_SCRIPT_API_TYPES_HOOK_STATUSES_STARTED},
+          {"on_ended", MOSSHOLM_SCRIPT_API_TYPES_HOOK_STATUSES_ENDED}},
+         {{"has", statuses_has},
+          {"left", statuses_left},
+          {"give", statuses_give},
+          {"take", statuses_take}}},
+        {"harms",
+         {{"on_dealt", MOSSHOLM_SCRIPT_API_TYPES_HOOK_HARMS_DEALT},
+          {"on_died", MOSSHOLM_SCRIPT_API_TYPES_HOOK_HARMS_DIED},
+          {"on_respawned", MOSSHOLM_SCRIPT_API_TYPES_HOOK_HARMS_RESPAWNED}},
+         {{"deal", harms_deal}}},
         {"commands",
          {{"on_typed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_COMMANDS_TYPED}},
          {{"add", commands_add}}},
@@ -951,7 +1067,7 @@ bool run(int hook, mod_list_command_t* ret, mod_string_t* err) {
 }
 
 void event(uint32_t who) {
-    lua_createtable(script, 0, 3);
+    lua_createtable(script, 0, 4);
     lua_pushnumber(script, static_cast<double>(who));
     lua_setfield(script, -2, "player");
 }
@@ -1148,4 +1264,57 @@ extern "C" bool exports_mod_emotes_asked(mod_emotes_asked_event_t* e, mod_list_c
     lua_setfield(script, -2, "emote");
     mossholm_script_api_types_emotes_asked_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_EMOTES_ASKED, ret, err);
+}
+
+extern "C" bool exports_mod_gauges_reached(mod_gauges_reached_event_t* e, mod_list_command_t* ret,
+                                           mod_string_t* err) {
+    event(e->player);
+    word("gauge", e->gauge);
+    lua_pushnumber(script, e->value);
+    lua_setfield(script, -2, "value");
+    mossholm_script_api_types_gauges_reached_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_GAUGES_REACHED, ret, err);
+}
+
+extern "C" bool exports_mod_statuses_started(mod_statuses_started_event_t* e,
+                                             mod_list_command_t* ret, mod_string_t* err) {
+    event(e->player);
+    word("status", e->status);
+    mossholm_script_api_types_statuses_started_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_STATUSES_STARTED, ret, err);
+}
+
+extern "C" bool exports_mod_statuses_ended(mod_statuses_ended_event_t* e, mod_list_command_t* ret,
+                                           mod_string_t* err) {
+    event(e->player);
+    word("status", e->status);
+    word("why", e->why);
+    mossholm_script_api_types_statuses_ended_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_STATUSES_ENDED, ret, err);
+}
+
+extern "C" bool exports_mod_harms_dealt(mod_harms_dealt_event_t* e, mod_list_command_t* ret,
+                                        mod_string_t* err) {
+    event(e->player);
+    word("harm", e->harm);
+    lua_pushnumber(script, e->amount);
+    lua_setfield(script, -2, "amount");
+    word("source", e->source);
+    mossholm_script_api_types_harms_dealt_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_HARMS_DEALT, ret, err);
+}
+
+extern "C" bool exports_mod_harms_died(mod_harms_died_event_t* e, mod_list_command_t* ret,
+                                       mod_string_t* err) {
+    event(e->player);
+    if (e->harm.is_some)
+        word("harm", e->harm.val);
+    mossholm_script_api_types_harms_died_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_HARMS_DIED, ret, err);
+}
+
+extern "C" bool exports_mod_harms_respawned(mod_harms_respawned_event_t* e,
+                                            mod_list_command_t* ret, mod_string_t* err) {
+    event(e->player);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_HARMS_RESPAWNED, ret, err);
 }
