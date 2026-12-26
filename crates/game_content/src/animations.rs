@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use crate::{ItemRegistry, PackEmotes, PackManifest};
+use crate::{emotes::PackEmotes, items::ItemRegistry, pack::PackManifest};
 
 mod load;
 #[cfg(test)]

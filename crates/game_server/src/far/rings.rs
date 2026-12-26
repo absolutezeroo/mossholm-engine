@@ -10,7 +10,7 @@
 //! Distances are in chunk columns, from the centre's column to the nearest column of a tile
 //! (squared, exact integers); the order is nearest first, then the level, then the key.
 
-use game_voxel::{MAX_TILE_LEVEL, MIN_TILE_LEVEL, TileKey};
+use game_voxel::far::{MAX_TILE_LEVEL, MIN_TILE_LEVEL, TileKey};
 
 /// The split distance of each level, in chunks, indexed by the level: a tile of level `L`
 /// whose nearest chunk column is nearer than `SPLIT_DISTANCES[L]` is replaced by its four

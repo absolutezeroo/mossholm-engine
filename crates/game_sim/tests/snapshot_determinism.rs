@@ -10,7 +10,8 @@
 use game_protocol::MoveInput;
 use game_sim::{BodyMotion, PlayerState, VoxelWorld, step_player};
 use game_voxel::{
-    BlockDef, BlockId, BlockRegistry, ChunkPos, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos,
+    BlockId, BlockRegistry, ChunkPos, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos,
+    registry::BlockDef,
 };
 
 /// The chunks the test loads: `CHUNKS`² columns, two chunks high.
@@ -112,7 +113,7 @@ fn input(tick: u32) -> MoveInput {
 #[test]
 fn client_and_server_simulate_the_same_from_the_snapshot() {
     let server_registry = server_registry();
-    let built = game_content::build_snapshot(
+    let built = game_content::snapshot::build_snapshot(
         &server_registry,
         &Default::default(),
         &Default::default(),
@@ -120,7 +121,7 @@ fn client_and_server_simulate_the_same_from_the_snapshot() {
     )
     .unwrap();
     let client_registry =
-        game_content::verify_snapshot(built.hash, built.preimage_len, &built.compressed)
+        game_content::snapshot::verify_snapshot(built.hash, built.preimage_len, &built.compressed)
             .unwrap()
             .into_registry();
     // Every flag and every shape. This registry is built from flags only (`BlockRegistry::new`),

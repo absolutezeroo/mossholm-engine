@@ -21,15 +21,15 @@
 //! not written.
 //!
 //! Then the warnings: the components that do nothing on their block, each with its file and line
-//! (`game_content::idle_components`), the family files whose blocks are not written
-//! (`game_content::unwritten_members`), and what the language files miss or hold for nothing
-//! (`game_content::language_notes`, ADR 0073). They never fail a check: the server takes such a
+//! (`game_content::blocks::idle_components`), the family files whose blocks are not written
+//! (`game_content::families::unwritten_members`), and what the language files miss or hold for nothing
+//! (`game_content::lang::language_notes`, ADR 0073). They never fail a check: the server takes such a
 //! pack.
 //!
 //! An example rather than a binary: `game_content` does no I/O (its `AGENTS.md`), and an
 //! example is the crate's own command-line tool without being part of the library, as
 //! `game_worldgen`'s `worldmap`. The folder is read as the server and the client read it:
-//! every entry listed by `game_content::folder_listing` (dotfiles left out, sorted).
+//! every entry listed by `game_content::listing::folder_listing` (dotfiles left out, sorted).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
@@ -37,9 +37,14 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use game_content::{
-    AnimationPack, ContentError, ContentReport, EmoteSource, ItemDrawn, ItemLookPack,
-    LanguageSource, LoadError, LoadedPacks, PackChoice, PackEmotes, PackLanguage, Screen,
-    ScreenPack, compare_reports, render_changes,
+    ContentError, LoadError,
+    animations::AnimationPack,
+    blocks::{LoadedPacks, PackChoice},
+    emotes::{EmoteSource, PackEmotes},
+    item_looks::{ItemDrawn, ItemLookPack},
+    lang::{LanguageSource, PackLanguage},
+    report::{ContentReport, compare_reports, render_changes},
+    screens::{Screen, ScreenPack},
 };
 
 #[path = "support/pack_files.rs"]
@@ -178,7 +183,7 @@ fn run() -> Result<bool, String> {
         // The start-up encoder, checked as a client would check its bytes.
         Check {
             name: "snapshot",
-            result: game_content::build_snapshot(
+            result: game_content::snapshot::build_snapshot(
                 &loaded.registry,
                 &loaded.items,
                 &loaded.bodies,
@@ -206,11 +211,11 @@ fn run() -> Result<bool, String> {
         };
         text.push_str(&format!("  {}: {state}\n", check.name));
     }
-    let idle = game_content::idle_components(&sources(&packs), &loaded.registry);
+    let idle = game_content::blocks::idle_components(&sources(&packs), &loaded.registry);
     let unwritten = unwritten_families(&packs)?;
     let mut warnings: Vec<String> = idle.iter().map(ToString::to_string).collect();
     warnings.extend(unwritten);
-    warnings.extend(game_content::language_notes(&languages, &texts));
+    warnings.extend(game_content::lang::language_notes(&languages, &texts));
     if warnings.is_empty() {
         text.push_str("\nwarnings: none\n");
     } else {
@@ -252,7 +257,7 @@ fn run() -> Result<bool, String> {
     Ok(failed.is_empty())
 }
 
-/// The packs' family files whose blocks are not written (`game_content::unwritten_members`).
+/// The packs' family files whose blocks are not written (`game_content::families::unwritten_members`).
 fn unwritten_families(packs: &[PackFolder]) -> Result<Vec<String>, String> {
     let mut found = Vec::new();
     for pack in packs {
@@ -262,7 +267,8 @@ fn unwritten_families(packs: &[PackFolder]) -> Result<Vec<String>, String> {
         }
         for (name, text) in read_folder(&folder)? {
             let source = format!("families/{name}");
-            let told = game_content::unwritten_members(&text, &pack.id, &source, &pack.blocks);
+            let told =
+                game_content::families::unwritten_members(&text, &pack.id, &source, &pack.blocks);
             found.extend(told.map(|told| format!("{}/{told}", pack.dir)));
         }
     }
@@ -276,9 +282,9 @@ fn chosen_packs(packs: Vec<PackFolder>, asked: Option<String>) -> Result<Vec<Pac
     let folders = packs
         .iter()
         .map(|pack| (pack.dir.as_str(), pack.manifest.as_str()));
-    let manifests = game_content::parse_manifests(folders)
+    let manifests = game_content::blocks::parse_manifests(folders)
         .map_err(|e| format!("the packs do not load, no report: {e}"))?;
-    let game = match game_content::choose_game(&manifests, asked.as_deref()) {
+    let game = match game_content::blocks::choose_game(&manifests, asked.as_deref()) {
         Ok(game) => &game.id,
         Err(ContentError::NoGamePack) => return Ok(packs),
         Err(e @ ContentError::SeveralGamePacks(_)) => return Err(format!("{e} (--game ID)")),
@@ -286,10 +292,11 @@ fn chosen_packs(packs: Vec<PackFolder>, asked: Option<String>) -> Result<Vec<Pac
     };
     let choice = PackChoice {
         game: Some(game.clone()),
-        add_ons: game_content::packs_made_for(&manifests, game),
+        add_ons: game_content::blocks::packs_made_for(&manifests, game),
     };
-    let chosen = game_content::choose_packs(&manifests, &choice).map_err(|e| e.to_string())?;
-    for (pack, why) in game_content::packs_left_out(&manifests, game, &chosen.load) {
+    let chosen =
+        game_content::blocks::choose_packs(&manifests, &choice).map_err(|e| e.to_string())?;
+    for (pack, why) in game_content::blocks::packs_left_out(&manifests, game, &chosen.load) {
         eprintln!("note: the pack `{pack}` is not in this report: {why}");
     }
     Ok(packs
@@ -306,7 +313,7 @@ fn check_worldgen(content: &Path, loaded: &LoadedPacks) -> Result<String, String
     let pack = content.join(&game.id);
     let pack_dir = pack.display().to_string();
     let text = read(&pack.join("worldgen.ron"))?;
-    match game_content::load_worldgen(&text, &loaded.registry) {
+    match game_content::worldgen::load_worldgen(&text, &loaded.registry) {
         Ok(base) => check_fragments(content, loaded, &base),
         // Its `Display` is `worldgen.ron:line:col: ...`: the folder in front names the file.
         Err(e @ LoadError::Worldgen(_)) => Err(format!("{pack_dir}/{e}")),
@@ -322,7 +329,7 @@ fn check_character(content: &Path, loaded: &LoadedPacks) -> Result<String, Strin
     };
     let path = content.join(&game.id).join("characters").join(file);
     let shown = path.display().to_string();
-    match game_content::load_skins(&shown, &read(&path)?) {
+    match game_content::skins::load_skins(&shown, &read(&path)?) {
         Ok(_) => Ok("ok".to_owned()),
         // Its `Display` names the file already.
         Err(e @ LoadError::Character { .. }) => Err(e.to_string()),
@@ -355,7 +362,7 @@ fn read_emotes(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<PackEmotes,
             })
         })
         .collect::<Result<Vec<_>, String>>()?;
-    game_content::load_emotes(&sources).map_err(|e| e.to_string())
+    game_content::emotes::load_emotes(&sources).map_err(|e| e.to_string())
 }
 
 /// What each character plays (ADR 0074), slot by slot, from which file and over which ones.
@@ -390,8 +397,8 @@ fn check_animations(
             files,
         })
         .collect();
-    let animations =
-        game_content::load_animations(&sources, &characters).map_err(|e| e.to_string())?;
+    let animations = game_content::animations::load_animations(&sources, &characters)
+        .map_err(|e| e.to_string())?;
     let mut said = "ok".to_owned();
     for (character, animations) in &animations {
         if let [line, ..] = animations.about_nothing(&loaded.items).as_slice() {
@@ -434,7 +441,7 @@ fn check_items_in_hand(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<Str
             files,
         })
         .collect();
-    let looks = game_content::load_item_looks(&sources).map_err(|e| e.to_string())?;
+    let looks = game_content::item_looks::load_item_looks(&sources).map_err(|e| e.to_string())?;
     for (name, look) in &looks {
         if let ItemDrawn::Model(path) | ItemDrawn::Picture(path) = &look.drawn {
             // Beside the folder of any pack: the content folder.
@@ -445,7 +452,7 @@ fn check_items_in_hand(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<Str
         }
     }
     let mut said = format!("ok, {} looks", looks.len());
-    for line in game_content::check_item_looks(&looks, &loaded.items) {
+    for line in game_content::item_looks::check_item_looks(&looks, &loaded.items) {
         said.push_str(&format!("\n    {}", line?));
     }
     Ok(said)
@@ -469,10 +476,10 @@ fn load_screens(
         let textures_dir = pack.path.join("assets/textures/gui");
         let textures: Vec<String> = if textures_dir.is_dir() {
             // Only the images are named; their `.mossmeta` is not a texture.
-            game_content::folder_listing(pack_files::entries(&textures_dir)?)
+            game_content::listing::folder_listing(pack_files::entries(&textures_dir)?)
                 .into_iter()
                 .map(|(name, _)| name)
-                .filter(|name| !game_content::is_texture_meta(name))
+                .filter(|name| !game_content::texture_meta::is_texture_meta(name))
                 .collect()
         } else {
             Vec::new()
@@ -500,7 +507,7 @@ fn load_screens(
             },
         )
         .collect();
-    game_content::load_screens(&sources).map_err(|e| e.to_string())
+    game_content::screens::load_screens(&sources).map_err(|e| e.to_string())
 }
 
 /// Every pack's settings and actions, whose texts are added to `texts`.
@@ -510,7 +517,7 @@ fn check_options(packs: &[PackFolder], texts: &mut BTreeSet<String>) -> Result<S
         let file = pack.path.join("client_settings.ron");
         if file.is_file() {
             let shown = file.display().to_string();
-            let read = game_content::load_client_settings(&shown, &read(&file)?);
+            let read = game_content::client_options::load_client_settings(&shown, &read(&file)?);
             for setting in read.map_err(|e| e.to_string())? {
                 texts.extend(setting.text_keys(&pack.id));
                 settings += 1;
@@ -519,7 +526,7 @@ fn check_options(packs: &[PackFolder], texts: &mut BTreeSet<String>) -> Result<S
         let file = pack.path.join("client_actions.ron");
         if file.is_file() {
             let shown = file.display().to_string();
-            let read = game_content::load_client_actions(&shown, &read(&file)?);
+            let read = game_content::client_options::load_client_actions(&shown, &read(&file)?);
             for action in read.map_err(|e| e.to_string())? {
                 texts.insert(action.text_key(&pack.id));
                 actions += 1;
@@ -552,7 +559,7 @@ fn read_languages(
             files,
         })
         .collect();
-    let (read, errors) = game_content::parse_languages(&sources);
+    let (read, errors) = game_content::lang::parse_languages(&sources);
     let count = read.len();
     languages.extend(read);
     if errors.is_empty() {
@@ -566,23 +573,24 @@ fn read_languages(
 fn check_fragments(
     content: &Path,
     loaded: &LoadedPacks,
-    base: &game_content::WorldgenSettings,
+    base: &game_content::worldgen::WorldgenSettings,
 ) -> Result<String, String> {
     let mut files = Vec::new();
     for manifest in &loaded.manifests {
         let folder = content.join(&manifest.id).join("worldgen");
         if folder.is_dir() {
             for (name, text) in pack_files::read_folder(&folder)? {
-                let file = game_content::fragment_file(&manifest.id, &name)?;
+                let file = game_content::worldgen::fragment_file(&manifest.id, &name)?;
                 files.push((manifest.id.as_str(), file, text));
             }
         }
     }
-    let sources: Vec<game_content::FragmentSource<'_>> = files
+    let sources: Vec<game_content::worldgen::FragmentSource<'_>> = files
         .iter()
-        .map(|(pack, file, text)| game_content::FragmentSource { pack, file, text })
+        .map(|(pack, file, text)| game_content::worldgen::FragmentSource { pack, file, text })
         .collect();
-    game_content::merge_worldgen(base, &sources, &loaded.registry).map_err(|e| e.to_string())?;
+    game_content::worldgen::merge_worldgen(base, &sources, &loaded.registry)
+        .map_err(|e| e.to_string())?;
     Ok(match files.len() {
         0 => "ok".to_owned(),
         n => format!("ok, {n} fragment(s) merged"),

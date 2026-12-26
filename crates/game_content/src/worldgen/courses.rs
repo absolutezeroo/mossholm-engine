@@ -7,7 +7,7 @@
 //! Every shape is a setting, left out for the ordinary one: what a pack does not write stays as
 //! it was when that setting did not exist.
 
-use game_voxel::{BlockRegistry, MAX_FLUID_LEVEL, is_valid_name};
+use game_voxel::{BlockRegistry, fluid::MAX_FLUID_LEVEL, registry::is_valid_name};
 use serde::Deserialize;
 
 use super::fields::{FieldGraph, MAX_FIELD_OCTAVES, MAX_SPLINE_POINTS};

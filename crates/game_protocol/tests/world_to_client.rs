@@ -677,7 +677,7 @@ fn a_push_names_the_cells_near_its_mover() {
 /// back to the same columns.
 #[test]
 fn a_sky_mask_is_one_byte_when_even() {
-    use game_voxel::ColumnMask;
+    use game_voxel::chunk::ColumnMask;
     assert_eq!(SkyMask::of(ColumnMask::FULL), SkyMask::Open);
     assert_eq!(SkyMask::of(ColumnMask::EMPTY), SkyMask::Closed);
     assert_eq!(encode(&SkyMask::Open).len(), 1);

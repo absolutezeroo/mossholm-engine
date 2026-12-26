@@ -33,7 +33,7 @@
 //! density by at most `amplitude × 0.07` (under 2 blocks); about 0.5% of the band's voxels
 //! flip between solid and air.
 
-use game_content::NoiseSettings;
+use game_content::worldgen::NoiseSettings;
 use game_voxel::CHUNK_SIZE;
 
 use crate::noise::Noise3d;

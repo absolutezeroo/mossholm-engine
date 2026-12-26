@@ -8,8 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::math::Affine3A;
 use game_voxel::{
-    BlockAppearances, BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, Ease, LocalPos,
-    MAX_MOVING_PARTS, Pose, moving_phase,
+    BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, LocalPos,
+    appearance::{BlockAppearances, Ease, MAX_MOVING_PARTS, Pose, moving_phase},
 };
 
 use super::pose::{Held, clips_at, covered, held_at, in_state, link};

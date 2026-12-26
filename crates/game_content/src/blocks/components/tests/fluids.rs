@@ -21,9 +21,9 @@ pub(super) const MOTION: &str = "half_life_ms: 155, sprint_half_life_ms: 329, sw
 #[test]
 fn a_registry_refuses_a_surface_on_a_fluid() {
     let registry = load(&[block("flow", &fluid_file(SPREAD, MOTION))]).unwrap();
-    let blocks: Vec<game_voxel::BlockDef> = registry
+    let blocks: Vec<game_voxel::registry::BlockDef> = registry
         .iter()
-        .map(|(_, name, flags, color)| game_voxel::BlockDef {
+        .map(|(_, name, flags, color)| game_voxel::registry::BlockDef {
             name: name.to_owned(),
             flags,
             color,
@@ -35,9 +35,9 @@ fn a_registry_refuses_a_surface_on_a_fluid() {
         .into_iter()
         .map(|mut def| {
             if def.name == "mossholm:flow" {
-                let sliding = game_voxel::Surface {
+                let sliding = game_voxel::surface::Surface {
                     slip: 900,
-                    ..game_voxel::Surface::DEFAULT
+                    ..game_voxel::surface::Surface::DEFAULT
                 };
                 def.surface = vec![sliding; def.state_keys().len()];
             }
@@ -46,8 +46,8 @@ fn a_registry_refuses_a_surface_on_a_fluid() {
         .collect();
     assert!(matches!(
         game_voxel::BlockRegistry::with_types(blocks, surfaced),
-        Err(game_voxel::RegistryError::Type(
-            game_voxel::TypeError::BadFluid(_)
+        Err(game_voxel::registry::RegistryError::Type(
+            game_voxel::registry::TypeError::BadFluid(_)
         ))
     ));
 }
@@ -64,14 +64,14 @@ fn a_fluid_generates_its_levels_and_is_liquid() {
         .unwrap();
     assert_eq!(
         registry.fluid(source),
-        Some(game_voxel::FluidState {
+        Some(game_voxel::fluid::FluidState {
             level: 0,
             falling: false
         })
     );
     assert_eq!(
         registry.fluid(thin),
-        Some(game_voxel::FluidState {
+        Some(game_voxel::fluid::FluidState {
             level: 7,
             falling: true
         })
@@ -88,7 +88,7 @@ fn a_fluid_generates_its_levels_and_is_liquid() {
         assert!(!flags.contains(game_voxel::BlockFlags::OPAQUE));
         assert_eq!(
             registry.fluid_motion(id),
-            Some(&game_voxel::FluidMotion {
+            Some(&game_voxel::fluid::FluidMotion {
                 half_life_ms: 155,
                 sprint_half_life_ms: 329,
                 swim: 2000,
@@ -247,7 +247,7 @@ fn reactions_and_floodable_name_blocks_of_the_packs() {
         let mut all = vec![block("air", AIR)];
         all.extend(files.iter().cloned());
         all.sort();
-        crate::load_packs(&[crate::PackSource {
+        crate::blocks::load_packs(&[crate::blocks::PackSource {
             dir: ENGINE_DIR,
             manifest: ENGINE_MANIFEST,
             block_files: &all,

@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use game_voxel::{ALL_FACES, BlockRegistry, Emission, is_valid_name};
+use game_voxel::{BlockRegistry, light::Emission, registry::is_valid_name, shape::ALL_FACES};
 use serde::Deserialize;
 
 use super::super::NoiseSettings;

@@ -5,7 +5,7 @@
 use std::num::NonZeroU16;
 
 use game_protocol::ItemId;
-use game_voxel::is_valid_name;
+use game_voxel::registry::is_valid_name;
 
 use super::{ItemOwner, ItemSlot, MAX_ITEM_NAME_LEN, Stack};
 

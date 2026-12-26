@@ -12,7 +12,7 @@ fn idle(files: &[(&str, &str)]) -> Vec<IdleComponent> {
     let mut all = vec![("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))")];
     all.extend(files);
     all.sort_unstable();
-    let registry = crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &all).unwrap();
+    let registry = crate::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &all).unwrap();
     let pack = PackSource {
         dir: ENGINE_DIR,
         manifest: ENGINE_MANIFEST,

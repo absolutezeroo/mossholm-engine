@@ -123,7 +123,7 @@ pub struct BlockDef {
 
 /// One row of a world's block name table (ADR 0009): the `BlockId` this world gave to a
 /// block name, for good. The table is the world's id space: the registry of a world lists its
-/// rows in id order (`game_content::assign_block_ids`), and `game_persistence` stores them.
+/// rows in id order (`game_content::blocks::assign_block_ids`), and `game_persistence` stores them.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct BlockNameRow {
     pub id: BlockId,
@@ -356,7 +356,7 @@ impl BlockRegistry {
     }
 
     /// The block types as declared, in type order (empty for an untyped registry): what a
-    /// world's registry is built with besides its rows (`game_content::assign_block_ids`).
+    /// world's registry is built with besides its rows (`game_content::blocks::assign_block_ids`).
     pub fn type_defs(&self) -> Vec<BlockTypeDef> {
         self.types.iter().map(TypeEntry::def).collect()
     }

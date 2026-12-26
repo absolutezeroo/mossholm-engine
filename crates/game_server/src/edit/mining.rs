@@ -15,7 +15,7 @@
 
 use game_net::Act;
 use game_sim::{TICK_HZ, Tick, VoxelWorld, mining_outcome};
-use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ItemTypeId, Tool};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ItemTypeId, mining::Tool};
 
 use super::check::{REACH_SLACK, within_reach};
 use super::{EditLimiter, Editor};

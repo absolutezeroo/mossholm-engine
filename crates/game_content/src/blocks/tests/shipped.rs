@@ -1,6 +1,6 @@
 //! The shipped packs load, and still have every state a world may hold.
 
-use game_voxel::BlockNameRow;
+use game_voxel::registry::BlockNameRow;
 
 use super::*;
 
@@ -76,7 +76,10 @@ fn shipped_engine_pack_loads() {
     assert_eq!(mask(wall, cobble_wall, stone), 0b0101);
     assert_eq!(mask(fence, wall, fence), 0b0100);
     assert_eq!(mask(fence, stone, BlockId::AIR), 0b0001);
-    let straight = r.collision_at(wall, Some(game_voxel::ShapeVariant::Connected(0b0101)));
+    let straight = r.collision_at(
+        wall,
+        Some(game_voxel::shape::ShapeVariant::Connected(0b0101)),
+    );
     assert_eq!(
         straight.boxes().len(),
         1,

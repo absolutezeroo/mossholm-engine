@@ -94,7 +94,7 @@ pub(crate) fn hidden_by_a_join(
         p,
         normal,
         block,
-        &crate::Box16::FULL,
+        &crate::shape::Box16::FULL,
     )
 }
 
@@ -108,7 +108,7 @@ pub(super) fn covered_by_a_join(
     p: [i32; 3],
     normal: [i32; 3],
     block: BlockId,
-    one: &crate::Box16,
+    one: &crate::shape::Box16,
 ) -> bool {
     let Some(joins) = appearances.joins(block).filter(|joins| !joins.inner_faces) else {
         return false;
@@ -140,7 +140,7 @@ pub(super) fn covered_by_a_join(
 
 /// Whether a box of `other`, a shape of the next cell toward `face`, touches all of the face of
 /// `one` that lies on the side between the two cells.
-fn touches_all_of(other: &crate::Shape, one: &crate::Box16, face: Face) -> bool {
+fn touches_all_of(other: &crate::shape::Shape, one: &crate::shape::Box16, face: Face) -> bool {
     let (n, positive) = crate::shape::face_axis(face);
     other.boxes().iter().any(|box_| {
         let at_the_side = if positive {

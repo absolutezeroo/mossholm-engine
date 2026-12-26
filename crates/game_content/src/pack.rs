@@ -73,7 +73,7 @@ pub struct Dependency {
 }
 
 /// Parses `pack.ron`. Syntax, types, missing and unknown fields and bad semver are reported
-/// here, with their position; the id rules are checked by [`crate::validate`].
+/// here, with their position; the id rules are checked by [`crate::blocks::validate`].
 pub fn parse_manifest(src: &str) -> Result<PackManifest, ParseError> {
     // implicit_some: the file writes `player_character: "player"`, not `Some("player")`.
     let options =
@@ -85,7 +85,7 @@ pub fn parse_manifest(src: &str) -> Result<PackManifest, ParseError> {
 pub fn is_valid_pack_id(id: &str) -> bool {
     // The block-name rule's own part check, so a valid pack id always makes valid `id:path`
     // names.
-    game_voxel::is_valid_name_part(id)
+    game_voxel::registry::is_valid_name_part(id)
 }
 
 impl PackManifest {

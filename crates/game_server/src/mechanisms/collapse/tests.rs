@@ -314,7 +314,7 @@ fn collapse_of_generated_structures_measured() {
         "/../../content/mossholm_survival/worldgen.ron"
     ))
     .unwrap();
-    let settings = game_content::load_worldgen(&text, &registry).unwrap();
+    let settings = game_content::worldgen::load_worldgen(&text, &registry).unwrap();
     let generator =
         game_worldgen::WorldGenerator::with_fluids(42, &settings, &registry, &loaded.rules.fluids)
             .unwrap();

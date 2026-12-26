@@ -1,7 +1,7 @@
 //! Where features stand: on their ground, below the ceiling, dithered along a biome border,
 //! weighted by the climate, or lifted on roots along the shore.
 
-use game_content::{GrowthKit, RootKit, WorldgenSettings};
+use game_content::worldgen::{GrowthKit, RootKit, WorldgenSettings};
 use game_voxel::{BlockPos, ChunkPos};
 
 use super::{
@@ -89,7 +89,7 @@ fn features_past_the_ceiling_are_refused() {
         matches!(errors[..], [ContentError::LandOutOfWorld { .. }]),
         "{errors:?}"
     );
-    settings.features = game_content::FeatureSettings::default();
+    settings.features = game_content::worldgen::FeatureSettings::default();
     assert!(WorldGenerator::new(SEED, &settings, &registry()).is_ok());
 }
 
@@ -378,7 +378,7 @@ fn lifted_features_stand(covered: bool) {
 fn a_biomes_own_shore_replaces_the_shore_block_in_its_band() {
     let mut settings = settings_with("", 0.0);
     assert_eq!(settings.biomes[0].name, "core:plains");
-    settings.biomes[0].shore = Some(game_content::BiomeShore {
+    settings.biomes[0].shore = Some(game_content::worldgen::BiomeShore {
         block: "mossholm_survival:dirt".into(),
         depth: 3,
     });
@@ -447,9 +447,9 @@ fn features_of_the_land_stay_out_of_the_sea_and_the_seas_out_of_the_land() {
     let settings = settings_with(&dense_section(), 0.0);
     let mut biomes = settings.biomes.clone();
     let sea = biomes.len();
-    biomes.push(game_content::BiomeSettings {
+    biomes.push(game_content::worldgen::BiomeSettings {
         name: "test:sea".to_owned(),
-        depth: Some(game_content::Span { min: 1, max: 40 }),
+        depth: Some(game_content::worldgen::Span { min: 1, max: 40 }),
         ..biomes[1].clone()
     });
     let coast = Coast {

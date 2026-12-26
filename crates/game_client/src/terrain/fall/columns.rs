@@ -17,7 +17,9 @@ use bevy::prelude::*;
 use game_protocol::{FallenColumn, MAX_FALLEN_CELLS};
 use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{
-    BlockId, BlockPos, Cell, ChunkPos, Face, Light, LocalPos, MAX_LIGHT_LEVEL, ShownCell,
+    BlockId, BlockPos, Cell, ChunkPos, Face, LocalPos,
+    light::{Light, MAX_LIGHT_LEVEL},
+    mesher::ShownCell,
 };
 
 use super::{FallSettings, PieceMeshes, fall_meshes};

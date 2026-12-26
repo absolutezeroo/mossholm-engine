@@ -80,7 +80,7 @@ fn bots_get_the_views_they_ask_for_and_wear_their_looks() {
             SurfaceTile::from_fn(|_, _| ground)
         }))
         .insert_resource(PlayerLooks(
-            game_content::load_skins("player.ron", content).unwrap(),
+            game_content::skins::load_skins("player.ron", content).unwrap(),
         ));
     let params = SessionParams {
         view_distance: 2,

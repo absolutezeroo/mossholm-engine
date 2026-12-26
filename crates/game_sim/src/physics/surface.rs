@@ -19,8 +19,9 @@
 //! ground, and a slippery floor multiplies it by what it multiplies the engine's by.
 
 use game_voxel::{
-    BlockId, BlockPos, BlockRegistry, Box16, Climb, GRID, MIN_SLIP, NO_BOUNCE_CAP, SUB_BLOCK_UNITS,
-    SubBlockPos, Surface,
+    BlockId, BlockPos, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos,
+    shape::{Box16, GRID},
+    surface::{Climb, MIN_SLIP, NO_BOUNCE_CAP, Surface},
 };
 
 use crate::VoxelWorld;

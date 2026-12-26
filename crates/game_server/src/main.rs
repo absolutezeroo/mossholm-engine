@@ -62,7 +62,7 @@ fn main() -> anyhow::Result<()> {
                  --accept-new-land=<token>)"
             ),
         };
-        let token = game_content::ConsentToken::parse(token)
+        let token = game_content::missing::ConsentToken::parse(token)
             .with_context(|| format!("argument `{argument}`"))?;
         *consents = Some(token);
     }

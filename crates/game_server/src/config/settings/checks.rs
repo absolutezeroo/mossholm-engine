@@ -50,7 +50,7 @@ impl ServerConfig {
             });
         }
         if !self.game_pack.value.is_empty()
-            && !game_content::is_valid_pack_id(&self.game_pack.value)
+            && !game_content::pack::is_valid_pack_id(&self.game_pack.value)
         {
             errors.push(ConfigError {
                 field: "game_pack".to_owned(),
@@ -59,7 +59,7 @@ impl ServerConfig {
             });
         }
         for id in &self.packs.value {
-            if !game_content::is_valid_pack_id(id) {
+            if !game_content::pack::is_valid_pack_id(id) {
                 errors.push(ConfigError {
                     field: "packs".to_owned(),
                     origin: self.packs.origin.clone(),

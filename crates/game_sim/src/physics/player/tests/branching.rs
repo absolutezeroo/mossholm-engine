@@ -20,7 +20,7 @@ const SIXTEENTH: i32 = U / 16;
 
 /// Air, stone, a slab and a branching block colliding from radius 3.
 static REGISTRY: LazyLock<BlockRegistry> = LazyLock::new(|| {
-    game_content::load_engine_pack(
+    game_content::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[

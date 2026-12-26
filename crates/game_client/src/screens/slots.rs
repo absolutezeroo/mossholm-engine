@@ -4,7 +4,7 @@
 
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
-use game_content::Direction;
+use game_content::screens::Direction;
 use game_sim::Items;
 use game_voxel::ItemTypeId;
 

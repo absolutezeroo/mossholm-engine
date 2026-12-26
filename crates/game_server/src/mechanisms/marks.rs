@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
-use game_voxel::{BlockPos, CHUNK_SIZE, ChunkPos, ColumnMask, LocalPos};
+use game_voxel::{BlockPos, CHUNK_SIZE, ChunkPos, LocalPos, chunk::ColumnMask};
 
 /// A cube's side, in cells, and how many a chunk has along an axis.
 const SIDE: u16 = 4;

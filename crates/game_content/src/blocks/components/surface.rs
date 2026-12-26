@@ -5,7 +5,7 @@ use crate::blocks::BlockEntry;
 
 /// A `surface` component's values, ordinary ground's for a field left out; `None` for any
 /// other component.
-fn surface_of(component: &Component) -> Option<game_voxel::Surface> {
+fn surface_of(component: &Component) -> Option<game_voxel::surface::Surface> {
     let Component::Surface {
         slip,
         speed,
@@ -18,8 +18,8 @@ fn surface_of(component: &Component) -> Option<game_voxel::Surface> {
     else {
         return None;
     };
-    let ground = game_voxel::Surface::DEFAULT;
-    Some(game_voxel::Surface {
+    let ground = game_voxel::surface::Surface::DEFAULT;
+    Some(game_voxel::surface::Surface {
         slip: slip.unwrap_or(ground.slip),
         speed: speed.unwrap_or(ground.speed),
         jump: jump.unwrap_or(ground.jump),
@@ -27,7 +27,7 @@ fn surface_of(component: &Component) -> Option<game_voxel::Surface> {
         sneak_bounce: sneak_bounce.unwrap_or(ground.sneak_bounce),
         // One out of range is no cap here, and an error of `surface_problems`.
         bounce_max: bounce_max
-            .and_then(|Height(blocks)| thousandths(blocks, game_voxel::MAX_BOUNCE_HEIGHT))
+            .and_then(|Height(blocks)| thousandths(blocks, game_voxel::surface::MAX_BOUNCE_HEIGHT))
             .unwrap_or(ground.bounce_max),
         sprint: sprint.unwrap_or(ground.sprint),
     })
@@ -40,19 +40,19 @@ pub(super) fn surface_problems(component: &Component) -> Vec<String> {
         return Vec::new();
     };
     let mut problems = Vec::new();
-    if !(game_voxel::MIN_SLIP..=game_voxel::MAX_SLIP).contains(&surface.slip) {
+    if !(game_voxel::surface::MIN_SLIP..=game_voxel::surface::MAX_SLIP).contains(&surface.slip) {
         problems.push(format!(
             "`slip: {}` is not a slipperiness from {} (ordinary ground) to {}",
             surface.slip,
-            game_voxel::MIN_SLIP,
-            game_voxel::MAX_SLIP
+            game_voxel::surface::MIN_SLIP,
+            game_voxel::surface::MAX_SLIP
         ));
     }
     for (field, value) in [("speed", surface.speed), ("jump", surface.jump)] {
-        if value > game_voxel::MAX_SURFACE_FACTOR {
+        if value > game_voxel::surface::MAX_SURFACE_FACTOR {
             problems.push(format!(
                 "`{field}: {value}` is past {} (thousandths of the ordinary)",
-                game_voxel::MAX_SURFACE_FACTOR
+                game_voxel::surface::MAX_SURFACE_FACTOR
             ));
         }
     }
@@ -60,10 +60,10 @@ pub(super) fn surface_problems(component: &Component) -> Vec<String> {
         ("bounce", surface.bounce),
         ("sneak_bounce", surface.sneak_bounce),
     ] {
-        if value > game_voxel::MAX_BOUNCE {
+        if value > game_voxel::surface::MAX_BOUNCE {
             problems.push(format!(
                 "`{field}: {value}` is past {} (hundredths of the landing speed)",
-                game_voxel::MAX_BOUNCE
+                game_voxel::surface::MAX_BOUNCE
             ));
         }
     }
@@ -71,11 +71,11 @@ pub(super) fn surface_problems(component: &Component) -> Vec<String> {
         bounce_max: Some(Height(blocks)),
         ..
     } = component
-        && thousandths(*blocks, game_voxel::MAX_BOUNCE_HEIGHT).is_none()
+        && thousandths(*blocks, game_voxel::surface::MAX_BOUNCE_HEIGHT).is_none()
     {
         problems.push(format!(
             "`bounce_max: {blocks}` is not a height from 0 to {} blocks",
-            f64::from(game_voxel::MAX_BOUNCE_HEIGHT) / 1000.0
+            f64::from(game_voxel::surface::MAX_BOUNCE_HEIGHT) / 1000.0
         ));
     }
     problems
@@ -85,14 +85,14 @@ pub(super) fn surface_problems(component: &Component) -> Vec<String> {
 /// or ordinary ground. The registry keeps none when every state is ordinary ground.
 pub(in crate::blocks) fn type_surface(
     block: &BlockEntry,
-    def: &game_voxel::BlockTypeDef,
-) -> Vec<game_voxel::Surface> {
+    def: &game_voxel::registry::BlockTypeDef,
+) -> Vec<game_voxel::surface::Surface> {
     (0..def.state_keys().len())
         .map(|index| {
             of_state(block, def, index)
                 .into_iter()
                 .find_map(surface_of)
-                .unwrap_or(game_voxel::Surface::DEFAULT)
+                .unwrap_or(game_voxel::surface::Surface::DEFAULT)
         })
         .collect()
 }
@@ -132,7 +132,9 @@ pub(super) fn thousandths(value: f64, max: u16) -> Option<u16> {
 
 /// A `climbable` component's climb, the ordinary one's value for a field left out, or one
 /// message per speed out of range; `None` for any other component.
-pub(super) fn climb_of(component: &Component) -> Option<Result<game_voxel::Climb, Vec<String>>> {
+pub(super) fn climb_of(
+    component: &Component,
+) -> Option<Result<game_voxel::surface::Climb, Vec<String>>> {
     let Component::Climbable {
         up,
         down,
@@ -144,18 +146,18 @@ pub(super) fn climb_of(component: &Component) -> Option<Result<game_voxel::Climb
     else {
         return None;
     };
-    let ordinary = game_voxel::Climb::DEFAULT;
+    let ordinary = game_voxel::surface::Climb::DEFAULT;
     let mut problems = Vec::new();
     let mut speed = |name: &str, written: Option<Speed>, ordinary: u16| {
         speed_of(
             name,
             written,
             ordinary,
-            game_voxel::MAX_CLIMB_SPEED,
+            game_voxel::surface::MAX_CLIMB_SPEED,
             &mut problems,
         )
     };
-    let climb = game_voxel::Climb {
+    let climb = game_voxel::surface::Climb {
         up: speed("up", *up, ordinary.up),
         down: speed("down", *down, ordinary.down),
         sideways: speed("sideways", *sideways, ordinary.sideways),
@@ -174,8 +176,8 @@ pub(super) fn climb_of(component: &Component) -> Option<Result<game_voxel::Climb
 /// registry keeps none when no state is.
 pub(in crate::blocks) fn type_climb(
     block: &BlockEntry,
-    def: &game_voxel::BlockTypeDef,
-) -> Vec<Option<game_voxel::Climb>> {
+    def: &game_voxel::registry::BlockTypeDef,
+) -> Vec<Option<game_voxel::surface::Climb>> {
     (0..def.state_keys().len())
         .map(|index| {
             of_state(block, def, index)

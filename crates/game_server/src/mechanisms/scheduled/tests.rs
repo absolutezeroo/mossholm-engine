@@ -3,7 +3,7 @@
 //! nothing.
 
 use crate::edit::{FlowContext, FrameEdits};
-use game_content::RevertRule;
+use game_content::blocks::RevertRule;
 use game_sim::VoxelWorld;
 use game_voxel::Aabb;
 use game_voxel::{ChunkStorage, Face};
@@ -36,7 +36,7 @@ impl Game {
         Self::of(game_content::test_support::shipped())
     }
 
-    fn of(loaded: game_content::LoadedPacks) -> Self {
+    fn of(loaded: game_content::blocks::LoadedPacks) -> Self {
         let rules = RevertRules::new(&loaded.rules.reverts, &loaded.registry);
         let mut game = Self {
             world: VoxelWorld::default(),

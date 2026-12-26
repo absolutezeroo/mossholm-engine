@@ -1,191 +1,68 @@
 //! Content packs: the base game and mods are directories of RON files (`pack.ron`, one
 //! `blocks/<name>.ron` per block), loaded by the same code into a [`game_voxel::BlockRegistry`], plus the
-//! world generator's settings (`worldgen.ron`, [`WorldgenSettings`]) and the player characters
-//! (`characters/<name>.ron`, the blocky format of ADR 0043, [`SkinsDef`]),
+//! world generator's settings (`worldgen.ron`, [`worldgen::WorldgenSettings`]) and the player characters
+//! (`characters/<name>.ron`, the blocky format of ADR 0043, [`skins::SkinsDef`]),
 //! the settings and keys a pack adds to the player's options (`client_settings.ron`,
-//! `client_actions.ron`, [`load_client_settings`]), the clips its characters play
-//! (`assets/animations/<name>.ron`, [`load_animations`], ADR 0074), what its items look like in the
-//! hand (`assets/items/<name>.ron`, [`load_item_looks`], ADR 0023), the rules of its emotes
-//! (`emotes/<name>.ron`, [`load_emotes`], ADR 0074), the words of its language files
-//! (`assets/lang/<code>.ron`, [`parse_languages`]),
+//! `client_actions.ron`, [`client_options::load_client_settings`]), the clips its characters play
+//! (`assets/animations/<name>.ron`, [`animations::load_animations`], ADR 0074), what its items look like in the
+//! hand (`assets/items/<name>.ron`, [`item_looks::load_item_looks`], ADR 0023), the rules of its emotes
+//! (`emotes/<name>.ron`, [`emotes::load_emotes`], ADR 0074), the words of its language files
+//! (`assets/lang/<code>.ron`, [`lang::parse_languages`]),
 //! and the client-side block appearances
-//! (`assets/blocks/<name>.ron`, [`load_engine_appearances`], ADR 0022).
+//! (`assets/blocks/<name>.ron`, [`appearance::load_engine_appearances`], ADR 0022).
 //! Plan and format rationale: report "Modular content and voxel mods"; rules: `AGENTS.md`.
 //!
 //! No Bevy and no file I/O: every function takes the file *contents* as `&str`, the binaries
 //! read the disk. Loading runs in two passes: serde checks syntax and types (errors carry a
-//! line and column), then [`validate`] checks the cross-cutting rules and reports every
+//! line and column), then [`blocks::validate`] checks the cross-cutting rules and reports every
 //! violation at once.
 //!
-//! [`ContentReport`] is the off-game content report: ids,
+//! [`report::ContentReport`] is the off-game content report: ids,
 //! preimage bytes and longest keys against the format's caps, per block type, and
-//! [`compare_reports`] lists what an update of a pack risks. [`describe_state`] is what the
+//! [`report::compare_reports`] lists what an update of a pack risks. [`describe::describe_state`] is what the
 //! registry says of one state (key, flags, offered support per face): the report's per-state
 //! lines, and the client's block inspector later.
 //!
 //! [`config`] holds the shared helpers of the layered configuration (ADR 0020): the same RON
 //! parsing and error collection, applied to `server.ron`, `world.ron` and `client.ron`.
 
-mod animations;
-mod appearance;
-mod blocks;
-mod bodies;
-mod client_options;
+pub mod animations;
+pub mod appearance;
+pub mod blocks;
+pub mod bodies;
+pub mod client_options;
 pub mod config;
 mod content_hash;
-mod describe;
-mod emotes;
-mod families;
-mod item_looks;
-mod items;
-mod lang;
-mod listing;
-mod missing;
-mod pack;
+pub mod describe;
+pub mod emotes;
+pub mod families;
+pub mod item_looks;
+pub mod items;
+pub mod lang;
+pub mod listing;
+pub mod missing;
+pub mod pack;
 mod program;
-mod report;
-mod screens;
-mod skins;
-mod snapshot;
+pub mod report;
+pub mod screens;
+pub mod skins;
+pub mod snapshot;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
-mod texture_meta;
-mod worldgen;
+pub mod texture_meta;
+pub mod worldgen;
 
-pub use animations::{
-    AnimationPack, AnimationsFile, BodyClip, BodySlot, CharacterAnimations, EmoteClip, Filled,
-    HoldClip, InHand, MAX_ANIMATIONS_FILE_BYTES, MAX_CLIP_FADE_MS, MAX_CLIP_MODEL_BYTES,
-    MAX_CLIP_NAME_BYTES, MAX_HAND_CLIPS, STRIDE_RANGE, StrikeClip, load_animations,
-};
-pub use appearance::{
-    AnimatedStates, AppearanceEntry, BlockAnimation, BlockGlow, Connect, ConnectWith, DrawnStates,
-    ElementFace, Extra, FaceName, GlowTexture, GlowingStates, MAX_LAYER_NUMBERS,
-    MAX_TEXTURE_LAYERS, Model, ModelElement, MovingPart, PackAppearances, PackLooks, PartAxis,
-    PartBox, PartCurve, PartEase, PartKey, PartMotion, PartMove, PartPose, PartRender, RegistryOf,
-    Replay, ResolvedAppearances, Textures, TiledTexture, Tint, TolerantAppearances,
-    appearance_mistakes, load_appearances, load_engine_appearances, parse_appearances,
-    parse_engine_appearances,
-};
-pub use blocks::{
-    BadLanding, BlockEntry, BlockItem, BlockTableError, BlockTag, ChosenPacks, CollapseOwns,
-    CollapseRule, Component, Condition, EXTENDED, FallRule, Family, Flooding, FluidContact,
-    FluidMotionSpec, FluidOutcome, FluidOutcomes, FluidReaction, FluidRenewal, FluidRule,
-    FluidSide, FluidSourceState, FluidSpread, FluidSpreadRule, FluidTurns, FormerIds, HowResolved,
-    IdleComponent, InFluid, LoadedPack, LoadedPacks, LocalFace, MAX_COLLAPSE_CELLS,
-    MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_COVERS, MAX_FALL_DELAY_MS, MAX_FALL_DISTANCE,
-    MAX_FALL_SPAN, MAX_FLUID_DELAY_MS, MAX_NEAR, MAX_NEAR_CELLS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH,
-    MAX_PERMUTATIONS, MAX_PUSH_REACH, MAX_PUSH_STRENGTH, MAX_RESPONSE_ACTIONS, MAX_RESPONSE_NAMES,
-    MAX_RESPONSE_TEST_DEPTH, MAX_RESPONSE_TESTS, MAX_RESPONSES, MAX_REVERT_MS, MAX_SIGNAL,
-    MAX_SIGNAL_CHANGES, MAX_SIGNAL_DELAY_MS, MAX_SIGNAL_GIVES, MAX_SPREAD_MS, MAX_SPREAD_READS,
-    MAX_TIMED_JITTER, MAX_TIMED_MS, MAX_TIMED_PERCENT, MAX_TIMED_SPEEDS, MAX_WORD_BYTES,
-    MIN_REVERT_MS, MIN_SPREAD_MS, MIN_TIMED_MS, NamedTags, PackChoice, PackSource, Permutation,
-    Placed, PushReaction, Pushed, PusherRule, PusherState, Pushes, Resolution, Responds, Response,
-    ResponseAction, ResponseChange, ResponseEvent, ResponseRule, ResponseTest, RevertRule, Scope,
-    ScriptParam, ServerRules, ShapeSpec, SignalCarried, SignalCarries, SignalGiven, SignalGives,
-    SignalRead, SignalReads, SignalRule, Signals, SpreadReach, SpreadRule, Spreads, Sticks,
-    SupportSide, SupportSpec, Timed, TimedEnd, TimedRule, TimedSpan, TimedSpeed, TypeResponses,
-    UNKNOWN_BLOCK_COLOR, WorldBlocks, add_ons_of, assign_block_ids, block_tags,
-    build_engine_registry, choose_game, choose_packs, game_pack_of, idle_components,
-    load_engine_pack, load_engine_pack_with_sources, load_order, load_packs, pack_set,
-    packs_left_out, packs_made_for, parse_manifests, scope, validate,
-};
-pub use bodies::{
-    Body, BodyAir, BodyCan, BodyClimb, BodyFall, BodyFeels, BodyFly, BodyJump, BodyPosture,
-    BodyPostures, BodyRangeError, BodySource, BodySwim, BodyWalk, EdgeGuard, MAX_BODIES,
-    MAX_BODY_FILE_BYTES, PackBodies, PackBodiesError, load_bodies,
-};
-pub use client_options::{
-    ClientAction, ClientActionsDef, ClientSetting, ClientSettingsDef, MAX_ACTION_KEYS,
-    MAX_CLIENT_OPTIONS, MAX_OPTION_CHOICES, MAX_OPTION_NAME, MAX_OPTION_TEXT, OptionLevel,
-    OptionPage, SettingKind, SettingValue, load_client_actions, load_client_settings,
-};
 pub use content_hash::{CONTENT_HASH_VERSION, ContentHash, content_hash, encode_preimage};
-pub use describe::{FACE_NAMES, StateDescription, describe_state, flag_names, support_name};
-pub use emotes::{
-    EMOTE_LASTS_MS_RANGE, EmoteRule, EmoteSource, MAX_EMOTE_FILE_BYTES, MAX_EMOTE_NAME_BYTES,
-    MAX_EMOTES, PackEmotes, load_emotes,
-};
-pub use families::{
-    FamilyError, FamilyFile, GENERATED_MARKER, GeneratedFile, Material, Override, Shape, expand,
-    materials_without_block, parse_family, unwritten_members,
-};
-pub use item_looks::{
-    HandPlace, ItemDrawn, ItemLook, ItemLookPack, MAX_ITEM_LOOK_FILE_BYTES, MAX_ITEM_MODEL_BYTES,
-    MAX_ITEM_PICTURE_SIDE, check_item_looks, load_item_looks,
-};
-pub use items::{
-    DEFAULT_STACK, ItemError, ItemRegistry, ItemType, MAX_ITEM_FILE_BYTES, MAX_ITEM_TYPES,
-    MAX_STACK,
-};
-pub use lang::{
-    ENGINE_ENGLISH, FALLBACK_LANGUAGE, LanguageSource, Languages, MAX_LANGUAGE_FILE_BYTES,
-    MAX_LANGUAGE_FILES, MAX_LANGUAGE_TEXTS, MAX_TEXT_CHARS, MAX_TEXT_KEY_BYTES, PackLanguage,
-    PluralRule, built_in as built_in_english, is_language_code, is_text_key, language_notes,
-    parse_languages,
-};
-pub use listing::{folder_listing, pack_folders};
-pub use missing::{BadToken, ConsentToken, Detection, MissingBlock, MissingContent, TOKEN_LEN};
-pub use pack::{
-    Dependency, ENGINE_PACK_ID, PackManifest, SUPPORTED_API_VERSIONS, is_valid_pack_id,
-    parse_manifest,
-};
 pub use program::{program_commit, program_version};
-pub use report::{
-    BodyReport, Change, ContentReport, MAX_IDS, MESH_FACE_BYTES, PropertyReport, REPORT_FORMAT,
-    ReportError, TagReport, TypeReport, ValueAliasReport, compare_reports, render_changes,
-};
-pub use screens::{
-    ButtonTextures, Click, Direction, Element, ElementKind, Fill, Flow, Layout, Length,
-    MAX_SCREEN_DEPTH, MAX_SCREEN_ELEMENTS, MAX_SCREEN_FILE_BYTES, MAX_SCREEN_NAME_BYTES,
-    MAX_SCREEN_NAMES, MAX_SCREEN_SLOTS, MAX_SCREEN_TEXT, MAX_SCREEN_TEXT_SIZE,
-    MAX_SCREEN_TEXTURE_SIDE, MAX_SCREENS, Offset, SCREEN_CANVAS, SCREEN_SLOT_SIDE,
-    SCREEN_TEXT_SIZE, Screen, ScreenDef, ScreenDefs, ScreenLook, ScreenPack, SlotGroup, SlotLook,
-    ValueDef, ValueKind, load_screens,
-};
 /// Re-exported so callers build and compare versions with the same `semver` as the manifest.
 pub use semver::{Version, VersionReq};
-pub use skins::{
-    BodyShape, GeometryPart, LayerPixels, Look, LookError, MAX_LAYOUT_SIDE, MAX_LOOK_NAME_BYTES,
-    MAX_RAMPS, MAX_SKIN_LAYERS, MAX_TINT_CHANNELS, RAMP_LEN, Ramp, SkinLayer, SkinsDef,
-    composite_texel, load_skins, parse_skins, resolve_look, validate_layer_pixels, validate_look,
-    validate_skins,
-};
-pub use snapshot::{
-    BuiltSnapshot, SNAPSHOT_ZSTD_LEVEL, SnapshotError, VerifiedContent, build_snapshot,
-    verify_cached, verify_snapshot,
-};
-pub use texture_meta::{
-    AnimationError, AnimationStart, FRAME_MS_RANGE, FrameOrder, FrameStep, GLOW_SUFFIX, Glow,
-    MAX_ANIMATION_FRAMES, MAX_ANIMATION_SLOTS, MAX_ANIMATION_SPEED, MAX_ANIMATION_STEPS,
-    MAX_TILE_WEIGHTS, MAX_TILES, TEXTURE_META_EXTENSION, TextureAnimation, TextureMeta, Tiling,
-    Timeline, TimelineSlot, is_texture_meta,
-};
-pub use worldgen::{
-    BiomeClimate, BiomeSettings, BiomeShore, BiomeSpread, Bump, COURSE_SHORE_FROM, CaveBand,
-    CaveBiome, CaveChanges, CaveClimate, CaveColumn, CaveCover, CaveDepth, CaveEntrances,
-    CaveFormation, CaveLength, CavePatches, CavePools, CaveRegion, CaveScatter, CaveSettings,
-    CaveSurface, CaveTerm, ClimateFields, ClimateFit, CourseChanges, CourseFluid, CourseHead,
-    CourseSettings, CourseShore, ENTRANCE_CELLS, FIELD_COORDINATE_LIMIT, FeatureCover, FeatureKind,
-    FeaturePlacement, FeatureScatter, FeatureSettings, FieldGraph, FieldNode, FloorSettings,
-    Fractal, FragmentSource, GRID_CELLS, GraphNode, Groves, GrowthKit, KindBounds, KindWeight,
-    LandPart, MAX_BIOME_DEPTH, MAX_BIOMES, MAX_CAVE_BIOMES, MAX_CAVE_CLEARANCE, MAX_CAVE_COLUMNS,
-    MAX_CAVE_DEPTH, MAX_CAVE_FORMATIONS, MAX_CAVE_SCATTERS, MAX_CAVE_TAPER, MAX_CAVE_TERMS,
-    MAX_COLUMN_LENGTH, MAX_COURSE_DEPTH, MAX_COURSE_HEADS, MAX_COURSE_WIDTH, MAX_DITHER,
-    MAX_DRAWN_REACH, MAX_ENTRANCE_DEPTH, MAX_ENTRANCE_RADIUS, MAX_ENTRANCE_SEARCH,
-    MAX_FEATURE_CELLS, MAX_FEATURE_HEIGHT, MAX_FEATURE_REACH, MAX_FIELD_DEPTH, MAX_FIELD_NODES,
-    MAX_FIELD_OCTAVES, MAX_FIELD_VALUE, MAX_FLOOR_LAYERS, MAX_FORK_DEPTH, MAX_FORMATION_RADIUS,
-    MAX_FORMATION_SINK, MAX_FORMATION_TIERS, MAX_GLOW_CHANCE, MAX_HEAD_LOBES, MAX_HEAD_RADIUS,
-    MAX_OCTAVES, MAX_PROGRAM_CELLS, MAX_PROGRAM_LEN, MAX_SCATTERS, MAX_STACKS, MAX_STEM_REACH,
-    MAX_SURFACE_DEPTH, MAX_SURFACE_RULES, MIN_CAVE_WAVELENGTH, NoiseBasis, NoiseSettings,
-    OverhangSettings, PoolSurfaces, ProgramCell, ProgramError, RootKit, ScatterBase, ScatterStack,
-    SeaSettings, ShapeChange, ShapeName, ShapeOperation, ShapeRanges, ShapeSettings, ShapeSlot,
-    Slots, Span, SplinePoint, SurfaceRule, Warp, WorldgenFragment, WorldgenSettings, cave_floor,
-    column_reach, course_heads, cover_offsets, decode_program, decode_program_turned,
-    decoded_library, encode_program, fluid_rest_hash, fragment_file, grow_program, load_worldgen,
-    merge_worldgen, parse_worldgen, program_bounds, stem_states, surface_order, validate_worldgen,
-};
 
-use game_voxel::RegistryError;
+use game_voxel::registry::RegistryError;
+use items::ItemError;
+use pack::{ENGINE_PACK_ID, SUPPORTED_API_VERSIONS, is_valid_pack_id};
+use skins::LookError;
+use texture_meta::AnimationError;
+use worldgen::ProgramError;
 
 /// A syntax or type error in one RON file, at a 1-based line and column.
 #[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
@@ -196,7 +73,7 @@ pub struct ParseError {
     pub message: String,
 }
 
-/// A rule broken by otherwise well-formed content. [`validate`] returns all of them.
+/// A rule broken by otherwise well-formed content. [`blocks::validate`] returns all of them.
 #[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
 pub enum ContentError {
     #[error("invalid pack id `{0}`: expected `[a-z0-9_]+`")]
@@ -216,12 +93,12 @@ pub enum ContentError {
     /// ADR 0022 stage D: a cutout block has holes, so it may not hide its neighbours' faces.
     #[error("block `{0}` is drawn cutout but declared opaque: write `opaque: false`")]
     OpaqueCutout(String),
-    #[error("block name `{name}` is {len} bytes, past the {max} a name may have", max = game_voxel::MAX_BLOCK_NAME_LEN)]
+    #[error("block name `{name}` is {len} bytes, past the {max} a name may have", max = game_voxel::registry::MAX_BLOCK_NAME_LEN)]
     NameTooLong { name: String, len: usize },
     /// A block's name with its properties (`ns:block[facing=north]`), which is a name too.
     #[error(
         "block `{block}`: the name of its state `{key}` is {len} bytes, past the {max} a name may have: the properties count in it, shorten their names or values, or the block's name",
-        max = game_voxel::MAX_BLOCK_NAME_LEN
+        max = game_voxel::registry::MAX_BLOCK_NAME_LEN
     )]
     StateNameTooLong {
         block: String,
@@ -424,7 +301,7 @@ pub enum ContentError {
     #[error(
         "block `{block}` has {states} states ({}), past the {} a block may have",
         product(.properties),
-        game_voxel::MAX_STATES_PER_BLOCK
+        game_voxel::registry::MAX_STATES_PER_BLOCK
     )]
     TooManyStates {
         block: String,
@@ -452,11 +329,11 @@ pub enum ContentError {
     /// An item look that cannot be (ADR 0023); `at` is the file as shown to the user.
     #[error("{at}: {message}")]
     ItemLook { at: String, message: String },
-    /// A block's `mining` is out of its bounds (`game_voxel::Mining::is_valid`).
+    /// A block's `mining` is out of its bounds (`game_voxel::mining::Mining::is_valid`).
     #[error(
         "{file}: `mining` takes 1 to {max} `ticks` and a `wrong_tool` of 100 to 10000 percent; \
          `tool` is `namespace:name`, and `tier`, `requires_tool` and `wrong_tool` need it",
-        max = game_voxel::MAX_MINING_TICKS
+        max = game_voxel::mining::MAX_MINING_TICKS
     )]
     InvalidMining { file: String },
     /// An item that cannot be (ADR 0023); `at` is its file as shown to the user.

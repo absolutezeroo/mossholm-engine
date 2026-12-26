@@ -8,7 +8,7 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use game_persistence::{ChunkLoads, DbError};
 use game_sim::{Blocks, Tick, VoxelWorld};
-use game_voxel::{BlockPos, ChunkPos, ColumnMask, SUB_BLOCK_UNITS, SubBlockPos};
+use game_voxel::{BlockPos, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos, chunk::ColumnMask};
 use game_worldgen::WorldGenerator;
 
 use super::acquire::SavedBlocks;
@@ -69,7 +69,7 @@ pub struct ServerWorld {
 /// How far from [`SPAWN_COLUMN`], in blocks, the spawn looks for a column no feature covers:
 /// a feature's largest reach (ADR 0015 amendment of 2026-12-20), a bound of the content format,
 /// not a setting.
-const SPAWN_SEARCH_RADIUS: i32 = game_content::MAX_FEATURE_REACH;
+const SPAWN_SEARCH_RADIUS: i32 = game_content::worldgen::MAX_FEATURE_REACH;
 
 /// The spawn point, at the centre of its block, standing on the generated surface of the
 /// column nearest [`SPAWN_COLUMN`] that no feature covers ([`nearest_clear`]): never

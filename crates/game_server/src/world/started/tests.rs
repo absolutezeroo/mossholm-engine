@@ -4,7 +4,7 @@
 
 use std::fs;
 
-use game_content::MissingContent;
+use game_content::missing::MissingContent;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode};
 use sqlx::{ConnectOptions as _, Connection as _};
 

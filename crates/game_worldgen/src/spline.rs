@@ -4,7 +4,7 @@
 //!
 //! Steffen's tangents keep each segment monotone, so it never leaves the interval between
 //! its two control values (no overshoot). The output range of a spline is therefore the
-//! range of its control values (`game_content::FieldGraph` bounds it so), which the generator's
+//! range of its control values (`game_content::worldgen::FieldGraph` bounds it so), which the generator's
 //! early exits rely on.
 
 /// A curve through control points `(x, y)`, with `x` strictly increasing.
@@ -17,7 +17,7 @@ pub(crate) struct Spline {
 
 impl Spline {
     /// `points` must be finite with strictly increasing `x`, which
-    /// `game_content::validate_worldgen` checks while loading `worldgen.ron`. Invalid points
+    /// `game_content::worldgen::validate_worldgen` checks while loading `worldgen.ron`. Invalid points
     /// give a wrong curve, never a panic.
     pub(crate) fn new(points: impl IntoIterator<Item = (f32, f32)>) -> Self {
         let points: Box<[(f32, f32)]> = points.into_iter().collect();

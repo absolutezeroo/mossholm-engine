@@ -4,14 +4,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use game_voxel::{
-    BlockPos, BlockRegistry, BlockType, BlockTypeDef, CHUNK_VOLUME, FaceSupport, Shape,
+    BlockPos, BlockRegistry, CHUNK_VOLUME,
+    registry::{BlockType, BlockTypeDef},
+    shape::{FaceSupport, Shape},
 };
 
 use super::size::type_def_len;
 use super::{
     MESH_FACE_BYTES, PropertyReport, StateReport, TypeReport, TypeTally, ValueAliasReport,
 };
-use crate::describe_state;
+use crate::describe::describe_state;
 
 /// The report of one block type, from its definition and what its rows added up.
 pub(super) fn type_report(
@@ -106,7 +108,7 @@ pub(super) fn type_report(
     let box_faces = tally
         .states
         .values()
-        .filter_map(|&id| game_voxel::most_box_faces(registry, id))
+        .filter_map(|&id| game_voxel::mesher::most_box_faces(registry, id))
         .max();
     let state_details = tally
         .states
@@ -221,7 +223,7 @@ fn write_support(support: FaceSupport, out: &mut Vec<u8>) {
 }
 
 /// What a type leaves in its place as the report prints it (ADR 0033): by what takes it.
-fn describe_remains(remains: &game_voxel::Remains) -> String {
+fn describe_remains(remains: &game_voxel::registry::Remains) -> String {
     let mut text = ["broken", "washed away", "unsupported"]
         .into_iter()
         .zip(&remains.left)
@@ -235,7 +237,7 @@ fn describe_remains(remains: &game_voxel::Remains) -> String {
 }
 
 /// What mining a type takes as the report prints it (ADR 0021).
-fn describe_mining(mining: &game_voxel::Mining) -> String {
+fn describe_mining(mining: &game_voxel::mining::Mining) -> String {
     let ticks = mining.ticks;
     let Some(tool) = &mining.tool else {
         return format!("{ticks} ticks");
@@ -265,7 +267,7 @@ pub(crate) fn describe_cells(cells: &[[i32; 3]]) -> String {
 
 /// How a block of several cells is placed (ADR 0056): the parts that may take the cell aimed at,
 /// in the order they are tried, and what the others take the place of.
-fn describe_placing(multi_cell: &game_voxel::MultiCell) -> String {
+fn describe_placing(multi_cell: &game_voxel::registry::MultiCell) -> String {
     let anchors: Vec<String> = multi_cell.anchors.iter().map(u8::to_string).collect();
     let over = if multi_cell.replaces {
         "air and replaceable blocks"

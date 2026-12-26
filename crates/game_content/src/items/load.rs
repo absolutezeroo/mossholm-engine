@@ -2,12 +2,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use game_voxel::{AIR_NAME, Tool};
+use game_voxel::{AIR_NAME, mining::Tool};
 use serde::Deserialize;
 
 use super::{DEFAULT_STACK, ItemError, ItemType, MAX_ITEM_FILE_BYTES, check};
 use crate::blocks::BlockItem;
-use crate::{BlockEntry, ContentError, PackManifest, file_stem, parse_ron_with};
+use crate::{ContentError, blocks::BlockEntry, file_stem, pack::PackManifest, parse_ron_with};
 
 /// One pack's items as the loader has them.
 pub(crate) struct ItemPack<'a, S> {

@@ -1,5 +1,5 @@
-use game_content::{Filled, StrikeClip};
-use game_voxel::Tool;
+use game_content::animations::{Filled, StrikeClip};
+use game_voxel::mining::Tool;
 
 use super::super::clips::tests::{shipped_animations, shipped_with};
 use super::*;
@@ -105,7 +105,7 @@ fn an_item_is_used_as_its_most_precise_use_says_or_as_it_mines() {
     let digger = item("mod:digger", "mod:digger");
     said.mine
         .extend([mine("land", 0.1, InHand::Item("mod:digger".into()))]);
-    let contact = |said: &game_content::CharacterAnimations| {
+    let contact = |said: &game_content::animations::CharacterAnimations| {
         let clips = shipped_with(said).0.unwrap();
         let place = clips.swing_with(Does::Use, Some(&digger)).unwrap();
         clips.swing(place).unwrap().contact

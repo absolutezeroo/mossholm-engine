@@ -9,7 +9,7 @@
 use bevy::image::{ImageLoaderSettings, ImageSampler};
 use bevy::picking::Pickable;
 use bevy::prelude::*;
-use game_content::ENGINE_PACK_ID;
+use game_content::pack::ENGINE_PACK_ID;
 
 use crate::ClientPhase;
 use crate::player::input_gate::PlayerControls;

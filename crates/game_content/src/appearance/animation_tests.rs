@@ -2,10 +2,10 @@
 //! the images, and a block's `animation` (its speed, by state).
 
 use super::*;
-use crate::AnimationError;
 use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
+use crate::texture_meta::AnimationError;
 use game_voxel::Face;
-use game_voxel::MISSING_TEXTURE_LAYER;
+use game_voxel::appearance::MISSING_TEXTURE_LAYER;
 
 const TEXTURES: &[&str] = &["belt.png", "moss.png", "plain.png"];
 const BELT: (&str, &str) = ("belt.mossmeta", "(animation: (frame_ms: 50))");
@@ -19,7 +19,7 @@ fn registry() -> BlockRegistry {
             r#"(color: (1, 2, 3), properties: {"active": bool}, default: {"active": "true"})"#,
         ),
     ];
-    crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
+    crate::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
 }
 
 fn load(look: &str, meta: &[(&str, &str)]) -> Result<ResolvedAppearances, Vec<String>> {

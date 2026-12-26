@@ -6,8 +6,8 @@
 use std::collections::BTreeMap;
 
 use bevy::prelude::*;
-use game_content::Look;
 use game_content::config::Template;
+use game_content::skins::Look;
 use game_net::{IntentChannel, LocalInputMarker};
 use game_protocol::{Appearance, ClientIntent, FAR_VIEW_MAX, VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN};
 use lightyear::prelude::{Connected, MessageSender};

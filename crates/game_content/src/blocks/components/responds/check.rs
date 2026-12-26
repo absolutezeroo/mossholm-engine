@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use game_voxel::{PART, is_valid_name};
+use game_voxel::registry::{PART, is_valid_name};
 
 use super::{
     MAX_NEAR, MAX_NEAR_CELLS, MAX_RESPONSE_ACTIONS, MAX_RESPONSE_NAMES, MAX_RESPONSE_TEST_DEPTH,

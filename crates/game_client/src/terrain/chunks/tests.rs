@@ -4,8 +4,9 @@ use bevy::asset::RenderAssetUsages;
 use bevy::mesh::{Indices, VertexAttributeValues, VertexFormat};
 use bevy::render::render_resource::PrimitiveTopology;
 use game_voxel::{
-    Away, BlockAppearance, BlockId, BlockPos, CHUNK_SIZE, ChunkMesh, FaceFlags, FaceTexture,
-    PaddedChunk, mesh_greedy,
+    BlockId, BlockPos, CHUNK_SIZE,
+    appearance::{Away, BlockAppearance, FaceFlags, FaceTexture},
+    mesher::{ChunkMesh, PaddedChunk, mesh_greedy},
 };
 
 use super::build::{bounds, indices};
@@ -152,7 +153,7 @@ fn position(vertex: &TerrainVertex) -> [f32; 3] {
 
 /// The UV the shader derives (`vertex.wesl`): the position along the face's texture axes.
 fn derived_uv(vertex: &TerrainVertex) -> [f32; 2] {
-    let (u, v) = game_voxel::texture_axes(vertex.face);
+    let (u, v) = game_voxel::mesher::texture_axes(vertex.face);
     let along = |axis: game_voxel::Face| {
         let p = position(vertex);
         let a = axis.offset().map(|c| c as f32);
@@ -182,7 +183,7 @@ fn sixteenths_go_through_the_packed_vertex_exactly() {
         indices: (0..u32::try_from(count).unwrap() / 3 * 3).collect(),
         moved: Vec::new(),
         moving: Vec::new(),
-        models: game_voxel::ChunkModels::default(),
+        models: game_voxel::mesher::ChunkModels::default(),
     };
     let decoded = decode(&to_bevy_mesh(mesh, &BlockAppearances::default()).expect("a mesh"));
     let unpacked: Vec<[f32; 3]> = decoded.iter().map(position).collect();
@@ -197,7 +198,7 @@ fn a_shipped_slab_is_drawn_at_half_height() {
     let slab = registry
         .id_of("mossholm_survival:cobblestone_slab[half_cell=bottom]")
         .expect("the shipped slab");
-    let padded = game_voxel::PaddedChunk::sample(game_voxel::ChunkPos::new(0, 0, 0), |p| {
+    let padded = game_voxel::mesher::PaddedChunk::sample(game_voxel::ChunkPos::new(0, 0, 0), |p| {
         if (p.x, p.y, p.z) == (3, 4, 5) {
             slab
         } else {
@@ -238,7 +239,7 @@ fn a_look_away_from_its_place_is_drawn_there() {
         indices: vec![0, 1, 2, 0, 2, 3, 4, 5, 6, 4, 6, 7],
         moved: vec![(1, Away::By([-3, 2, -8]))],
         moving: Vec::new(),
-        models: game_voxel::ChunkModels::default(),
+        models: game_voxel::mesher::ChunkModels::default(),
     };
     let bevy_mesh = to_bevy_mesh(mesh, &BlockAppearances::default()).expect("a mesh");
     let Some(VertexAttributeValues::Uint32x3(words)) = bevy_mesh.attribute(TERRAIN_VERTEX) else {
@@ -283,7 +284,7 @@ fn the_bounds_hold_a_turned_look() {
             },
         )],
         moving: Vec::new(),
-        models: game_voxel::ChunkModels::default(),
+        models: game_voxel::mesher::ChunkModels::default(),
     };
     let mesh = to_bevy_mesh(mesh, &BlockAppearances::default()).expect("a mesh");
     let bounds = mesh.final_aabb.expect("bounds");
@@ -316,7 +317,7 @@ fn vertices_carry_their_face_layer_flags_tint_ao_and_light() {
         indices: vec![0, 1, 0],
         moved: Vec::new(),
         moving: Vec::new(),
-        models: game_voxel::ChunkModels::default(),
+        models: game_voxel::mesher::ChunkModels::default(),
     };
     // Block 1 white as air, block 9 of the second tint.
     let mut looks = vec![BlockAppearance::MISSING; 10];

@@ -3,16 +3,17 @@
 //! its provenance and per-state lines), the RON form reads back, and a comparison lists each
 //! edit of a pack.
 
-use game_voxel::{BlockId, BlockNameRow, BlockRegistry};
+use game_voxel::{BlockId, BlockRegistry, registry::BlockNameRow};
 
 use super::*;
-use crate::MAX_TEXTURE_LAYERS;
+use crate::appearance::MAX_TEXTURE_LAYERS;
 use crate::test_support::{
     ENGINE_DIR, ENGINE_MANIFEST, GAME_BLOCK_FILES, game_looks, shipped_with,
 };
 use crate::{
-    LoadedPack, assign_block_ids, encode_preimage, load_appearances, load_engine_pack,
-    load_engine_pack_with_sources,
+    appearance::load_appearances,
+    blocks::{LoadedPack, assign_block_ids, load_engine_pack, load_engine_pack_with_sources},
+    encode_preimage,
 };
 
 const AIR: (&str, &str) = ("air.ron", "(solid: false, color: (0, 0, 0))");
@@ -489,8 +490,8 @@ fn tags_are_reported_and_a_member_leaving_is_a_risk() {
         let tags = [("soil.ron".to_owned(), "(description: \"Soil.\")".to_owned())];
         let game = r#"(id: "game", version: "1.0.0", api_version: 1,
                        depends: [(id: "mossholm", version: "^0.1")])"#;
-        let packs = crate::load_packs(&[
-            crate::PackSource {
+        let packs = crate::blocks::load_packs(&[
+            crate::blocks::PackSource {
                 dir: ENGINE_DIR,
                 manifest: ENGINE_MANIFEST,
                 block_files: &engine.map(|(n, s)| (n.to_owned(), s.to_owned())),
@@ -499,7 +500,7 @@ fn tags_are_reported_and_a_member_leaving_is_a_risk() {
                 body_files: &[],
                 screen_files: &[],
             },
-            crate::PackSource {
+            crate::blocks::PackSource {
                 dir: "content/game",
                 manifest: game,
                 block_files: &blocks,
@@ -868,12 +869,12 @@ fn a_component_only_the_server_reads_is_compared() {
 #[test]
 fn what_a_body_says_is_written_and_compared() {
     let with = |height: i32, more: Option<&str>, players| {
-        let body = crate::Body {
+        let body = crate::bodies::Body {
             height: Some(height),
             ..Default::default()
         };
         let mut bodies = vec![("a:a".to_owned(), body)];
-        bodies.extend(more.map(|name| (name.to_owned(), crate::Body::default())));
+        bodies.extend(more.map(|name| (name.to_owned(), crate::bodies::Body::default())));
         let mut packs = crate::test_support::shipped();
         packs.bodies = PackBodies::new(bodies, players).unwrap();
         ContentReport::of_packs(&packs, None)

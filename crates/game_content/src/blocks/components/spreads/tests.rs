@@ -4,7 +4,7 @@ use super::*;
 use crate::test_support::{GAME_BLOCK_FILES, shipped_with};
 
 /// The shipped packs, with these blocks of the game's.
-fn with(blocks: &[(&str, &str)]) -> Result<crate::LoadedPacks, crate::LoadError> {
+fn with(blocks: &[(&str, &str)]) -> Result<crate::blocks::LoadedPacks, crate::LoadError> {
     let mut files = GAME_BLOCK_FILES.to_vec();
     files.extend(blocks);
     files.sort_unstable();

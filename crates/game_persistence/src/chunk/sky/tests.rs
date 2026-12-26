@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use game_voxel::{ChunkPos, ColumnMask};
+use game_voxel::{ChunkPos, chunk::ColumnMask};
 use proptest::prelude::*;
 
 use super::{MASK_BYTES, column_from, mask_from_db, mask_to_db};

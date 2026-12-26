@@ -10,7 +10,11 @@ mod load;
 #[cfg(test)]
 mod tests;
 
-use game_voxel::{AIR_NAME, BlockRegistry, ItemTypeId, MAX_BLOCK_NAME_LEN, Tool, is_valid_name};
+use game_voxel::{
+    AIR_NAME, BlockRegistry, ItemTypeId,
+    mining::Tool,
+    registry::{MAX_BLOCK_NAME_LEN, is_valid_name},
+};
 
 pub(crate) use load::{ItemPack, load_items};
 

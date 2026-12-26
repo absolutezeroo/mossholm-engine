@@ -22,12 +22,12 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ops::ControlFlow;
 use std::sync::Arc;
 
-use game_content::{BadLanding, FallRule, InFluid};
+use game_content::blocks::{BadLanding, FallRule, InFluid};
 use game_protocol::FallenColumn;
 use game_sim::TICK_HZ;
 use game_voxel::{
-    BlockFlags, BlockId, BlockPos, BlockRegistry, BlockType, Cell, ChunkPos, ChunkStorage, Face,
-    FaceSupport, LocalPos, SupportScan,
+    BlockFlags, BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage, Face, LocalPos,
+    chunk::SupportScan, registry::BlockType, shape::FaceSupport,
 };
 
 use super::flow::{SIDES, Schedule};
@@ -41,7 +41,7 @@ pub const MAX_FALL_COLUMN_CELLS: usize = 256;
 /// Default of `fall_max_distance`.
 pub const DEFAULT_FALL_MAX_DISTANCE: u16 = 64;
 /// Code ceiling of `fall_max_distance`: the content's own bound.
-pub const MAX_FALL_DISTANCE: u16 = game_content::MAX_FALL_DISTANCE;
+pub const MAX_FALL_DISTANCE: u16 = game_content::blocks::MAX_FALL_DISTANCE;
 /// Default of `fall_retry_ticks`: a third of a second.
 pub const DEFAULT_FALL_RETRY_TICKS: u32 = TICK_HZ / 3;
 /// Code ceiling of `fall_retry_ticks`: a minute.

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::error::Error;
 use std::path::Path;
 
-use game_content::{FluidRule, WorldgenSettings};
+use game_content::{blocks::FluidRule, worldgen::WorldgenSettings};
 use game_voxel::BlockRegistry;
 
 /// What [`load_content`] reads.
@@ -33,7 +33,7 @@ pub(super) fn load_content(content: &Path) -> Result<Content, Box<dyn Error>> {
     let read = |path: &Path| {
         std::fs::read_to_string(path).map_err(|e| format!("reading {}: {e}", path.display()))
     };
-    let ids = game_content::pack_folders(folder_entries(content)?).map_err(|errors| {
+    let ids = game_content::listing::pack_folders(folder_entries(content)?).map_err(|errors| {
         let list: String = errors.iter().map(|e| format!("\n  - {e}")).collect();
         format!("{}:{list}", content.display())
     })?;
@@ -58,11 +58,11 @@ pub(super) fn load_content(content: &Path) -> Result<Content, Box<dyn Error>> {
             optional("screens")?,
         ));
     }
-    let sources: Vec<game_content::PackSource<'_, String>> = files
+    let sources: Vec<game_content::blocks::PackSource<'_, String>> = files
         .iter()
         .map(
             |(dir, manifest, block_files, tag_files, item_files, body_files, screen_files)| {
-                game_content::PackSource {
+                game_content::blocks::PackSource {
                     dir,
                     manifest,
                     block_files,
@@ -74,9 +74,9 @@ pub(super) fn load_content(content: &Path) -> Result<Content, Box<dyn Error>> {
             },
         )
         .collect();
-    let loaded = game_content::load_packs(&sources)?;
+    let loaded = game_content::blocks::load_packs(&sources)?;
     let game = loaded.game_pack()?;
-    let settings = game_content::load_worldgen(
+    let settings = game_content::worldgen::load_worldgen(
         &read(&content.join(&game.id).join("worldgen.ron"))?,
         &loaded.registry,
     )?;
@@ -87,7 +87,7 @@ pub(super) fn load_content(content: &Path) -> Result<Content, Box<dyn Error>> {
             for (name, text) in read_block_files(&folder)? {
                 fragments.push(Fragment {
                     pack: manifest.id.clone(),
-                    file: game_content::fragment_file(&manifest.id, &name)?,
+                    file: game_content::worldgen::fragment_file(&manifest.id, &name)?,
                     text,
                 });
             }
@@ -107,19 +107,19 @@ pub(super) fn merged(
     fragments: &[Fragment],
     registry: &BlockRegistry,
 ) -> Result<WorldgenSettings, game_content::LoadError> {
-    let sources: Vec<game_content::FragmentSource<'_>> = fragments
+    let sources: Vec<game_content::worldgen::FragmentSource<'_>> = fragments
         .iter()
-        .map(|f| game_content::FragmentSource {
+        .map(|f| game_content::worldgen::FragmentSource {
             pack: &f.pack,
             file: &f.file,
             text: &f.text,
         })
         .collect();
-    game_content::merge_worldgen(base, &sources, registry)
+    game_content::worldgen::merge_worldgen(base, &sources, registry)
 }
 
 /// The `(file name, is a folder)` pairs of `dir`, unsorted and unfiltered (the rule is
-/// [`game_content::folder_listing`]'s, or [`game_content::pack_folders`]'s).
+/// [`game_content::listing::folder_listing`]'s, or [`game_content::listing::pack_folders`]'s).
 fn folder_entries(dir: &Path) -> Result<Vec<(String, bool)>, String> {
     let listing = |e: std::io::Error| format!("listing {}: {e}", dir.display());
     let mut entries = Vec::new();
@@ -132,11 +132,11 @@ fn folder_entries(dir: &Path) -> Result<Vec<(String, bool)>, String> {
 }
 
 /// The `(file name, contents)` pairs of a pack's `blocks/` folder, for
-/// [`game_content::load_packs`], which validates the names: the entries
-/// [`game_content::folder_listing`] keeps (no dotfiles, a subfolder as `name/` with empty
+/// [`game_content::blocks::load_packs`], which validates the names: the entries
+/// [`game_content::listing::folder_listing`] keeps (no dotfiles, a subfolder as `name/` with empty
 /// contents, sorted), each file read.
 pub(super) fn read_block_files(dir: &Path) -> Result<Vec<(String, String)>, String> {
-    game_content::folder_listing(folder_entries(dir)?)
+    game_content::listing::folder_listing(folder_entries(dir)?)
         .into_iter()
         .map(|(name, is_dir)| -> Result<(String, String), String> {
             if is_dir {

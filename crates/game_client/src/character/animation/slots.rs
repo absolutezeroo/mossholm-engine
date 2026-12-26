@@ -1,5 +1,5 @@
 //! What a character plays in each slot (ADR 0074): the clips its packs name
-//! (`game_content::CharacterAnimations`), read for the bones of its model. An entry that cannot be
+//! (`game_content::animations::CharacterAnimations`), read for the bones of its model. An entry that cannot be
 //! played is told and left out: its slot plays its neighbour's clip, as an empty one.
 
 use std::sync::Arc;
@@ -8,7 +8,10 @@ use std::time::Duration;
 use bevy::gltf::{Gltf, GltfNode};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
-use game_content::{BodySlot, CharacterAnimations, InHand, ItemType};
+use game_content::{
+    animations::{BodySlot, CharacterAnimations, InHand},
+    items::ItemType,
+};
 
 use super::clips::{Clip, Skeleton};
 use super::swing::SwingClip;

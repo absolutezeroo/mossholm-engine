@@ -19,7 +19,8 @@ use std::path::Path;
 
 use async_channel::{Receiver, Sender};
 use game_voxel::{
-    CHUNK_SIZE, CHUNK_VOLUME, ChunkRevision, LocalPos, MAX_COMPRESSED_CHUNK_LEN, WORLD_HALF_EXTENT,
+    CHUNK_SIZE, CHUNK_VOLUME, ChunkRevision, LocalPos, WORLD_HALF_EXTENT,
+    chunk::MAX_COMPRESSED_CHUNK_LEN,
 };
 use sqlx::sqlite::SqliteConnection;
 use sqlx::{ConnectOptions, Connection};

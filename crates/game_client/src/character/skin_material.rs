@@ -23,7 +23,7 @@ use bevy::{
 
 use super::skin::{LookRow, SkinData};
 use crate::shading::ShadingLook;
-use game_content::RAMP_LEN;
+use game_content::skins::RAMP_LEN;
 
 /// `skin.wesl`, embedded in the binary like the other shaders (engine code, not pack content).
 const SHADER: &str = "embedded://game_client/character/skin.wesl";
@@ -174,7 +174,7 @@ mod tests {
             format!("const RAMP_LAST: u32 = {}u;", RAMP_LEN - 1),
             format!(
                 "const MAX_SKIN_LAYERS: u32 = {}u;",
-                game_content::MAX_SKIN_LAYERS
+                game_content::skins::MAX_SKIN_LAYERS
             ),
             "(texel.r * RAMP_LAST + 127u) / 255u".into(),
             "skin_info.fixed_base + code - skin_info.channels".into(),

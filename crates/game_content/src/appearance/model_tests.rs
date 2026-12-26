@@ -3,7 +3,8 @@
 use std::collections::BTreeMap;
 
 use game_voxel::{
-    BlockId, Face, FaceFlags, MODEL_NORMAL_UNITS, MODEL_UNITS, ModelQuad, Moved, NumberedFace,
+    BlockId, Face,
+    appearance::{FaceFlags, MODEL_NORMAL_UNITS, MODEL_UNITS, ModelQuad, Moved, NumberedFace},
 };
 
 use super::*;
@@ -22,7 +23,7 @@ fn registry() -> BlockRegistry {
         ("gate.ron", gate.as_str()),
         ("whole.ron", whole.as_str()),
     ];
-    crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
+    crate::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
 }
 
 /// `more`, lines of the file of `block`, the other plain.

@@ -1,6 +1,8 @@
 //! The pass on the frozen land: the same on every run, never uphill, never crossing.
 
-use game_content::{CourseFluid, CourseSettings, CourseShore, SplinePoint, WorldgenSettings};
+use game_content::worldgen::{
+    CourseFluid, CourseSettings, CourseShore, SplinePoint, WorldgenSettings,
+};
 use game_voxel::BlockPos;
 
 use super::*;
@@ -128,10 +130,13 @@ fn a_dry_land_feeds_fewer_courses() {
     let settings = with(|_| {});
     let dry = with(|courses| courses.supply = Some("core:quarter".into()));
     let dry = WorldgenSettings {
-        fields: [("core:quarter".into(), game_content::FieldNode::Const(0.25))]
-            .into_iter()
-            .chain(settings.fields.clone())
-            .collect(),
+        fields: [(
+            "core:quarter".into(),
+            game_content::worldgen::FieldNode::Const(0.25),
+        )]
+        .into_iter()
+        .chain(settings.fields.clone())
+        .collect(),
         ..dry
     };
     let (wet, dry) = (courses(42, &settings), courses(42, &dry));

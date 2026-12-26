@@ -3,8 +3,10 @@
 //! where no stack names a part.
 
 use game_voxel::{
-    BlockAppearance, BlockId, BlockPos, BlockRegistry, ChunkPos, Face, FaceFlags, PaddedChunk,
-    ShapeVariant, mesh_greedy, mesh_naive,
+    BlockId, BlockPos, BlockRegistry, ChunkPos, Face,
+    appearance::{BlockAppearance, FaceFlags},
+    mesher::{PaddedChunk, mesh_greedy, mesh_naive},
+    shape::ShapeVariant,
 };
 
 use super::*;
@@ -137,7 +139,7 @@ fn small_registry() -> BlockRegistry {
             ])"#,
         ),
     ];
-    crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
+    crate::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
 }
 
 const TEXTURES: &[&str] = &["dirt.png", "grass_top.png", "stone.png"];

@@ -11,7 +11,7 @@ use std::sync::LazyLock;
 
 use divan::counter::ItemsCount;
 use divan::{Bencher, black_box};
-use game_content::WorldgenSettings;
+use game_content::worldgen::WorldgenSettings;
 use game_voxel::{BlockRegistry, ChunkPos, ChunkStorage};
 use game_worldgen::WorldGenerator;
 
@@ -20,7 +20,7 @@ static REGISTRY: LazyLock<BlockRegistry> =
 
 #[expect(clippy::expect_used, reason = "a bench without its fixture cannot run")]
 static SETTINGS: LazyLock<WorldgenSettings> = LazyLock::new(|| {
-    game_content::load_worldgen(
+    game_content::worldgen::load_worldgen(
         include_str!("../../../content/mossholm_survival/worldgen.ron"),
         &REGISTRY,
     )

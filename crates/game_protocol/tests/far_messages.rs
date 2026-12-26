@@ -8,7 +8,10 @@ use game_protocol::{
     ClientIntent, FAR_VIEW_MAX, FarToClient, MAX_TILE_PAYLOAD_LEN, TilePayload,
     TilePayloadTooLarge, WireTileKey,
 };
-use game_voxel::{BlockId, MAX_TILE_LEVEL, MIN_TILE_LEVEL, SurfaceTile, TileKey, Top};
+use game_voxel::{
+    BlockId, SurfaceTile, Top,
+    far::{MAX_TILE_LEVEL, MIN_TILE_LEVEL, TileKey},
+};
 use proptest::prelude::*;
 use wire::{encode, hex};
 

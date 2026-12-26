@@ -9,7 +9,7 @@ mod washes;
 
 use std::collections::BTreeMap;
 
-use game_content::{FluidReaction, LoadedPacks};
+use game_content::blocks::{FluidReaction, LoadedPacks};
 use game_voxel::{ChunkRevision, ChunkStorage, LocalPos};
 
 use super::*;

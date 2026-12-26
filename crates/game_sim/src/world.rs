@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bevy::prelude::{Deref, Resource};
-use game_content::ItemRegistry;
+use game_content::items::ItemRegistry;
 use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage};
 
 /// The block registry as a simulation resource: every block property the simulation reads
@@ -296,8 +296,9 @@ mod tests {
     /// A full block, one sharing its cell with a fluid, and a fluid.
     fn fluid_registry() -> BlockRegistry {
         use game_voxel::{
-            AIR_NAME, BlockDef, BlockFlags, BlockTypeDef, FLUID_FALLING, FLUID_LEVEL, FluidMotion,
-            MAX_FLUID_LEVEL, PropertyDef,
+            AIR_NAME, BlockFlags,
+            fluid::{FLUID_FALLING, FLUID_LEVEL, FluidMotion, MAX_FLUID_LEVEL},
+            registry::{BlockDef, BlockTypeDef, PropertyDef},
         };
         let block = |name: String, flags| BlockDef {
             name,

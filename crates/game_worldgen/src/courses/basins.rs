@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use game_content::{COURSE_SHORE_FROM, CourseShore};
+use game_content::worldgen::{COURSE_SHORE_FROM, CourseShore};
 
 use super::{Hollow, LEVEL_PARTS};
 
