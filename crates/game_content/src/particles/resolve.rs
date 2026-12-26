@@ -37,14 +37,15 @@ pub struct Need {
 
 /// The states of the types some names are of, found once for each list of names: a registry may come from
 /// a server that made it as large, and its types as rich, as they may be.
-struct Kinds<'a> {
+pub struct Kinds<'a> {
     registry: &'a BlockRegistry,
     states: BTreeMap<BlockType, Vec<BlockId>>,
     found: BTreeMap<&'a [String], Arc<BTreeSet<BlockId>>>,
 }
 
 impl<'a> Kinds<'a> {
-    fn new(registry: &'a BlockRegistry) -> Self {
+    #[must_use]
+    pub fn new(registry: &'a BlockRegistry) -> Self {
         let mut states: BTreeMap<BlockType, Vec<BlockId>> = BTreeMap::new();
         for id in registry.ids() {
             if let Some(of) = registry.block_type(id) {
@@ -58,7 +59,8 @@ impl<'a> Kinds<'a> {
         }
     }
 
-    fn of(&mut self, names: &'a [String]) -> Arc<BTreeSet<BlockId>> {
+    /// The states of the types `names` are of, those `registry` has.
+    pub fn of(&mut self, names: &'a [String]) -> Arc<BTreeSet<BlockId>> {
         let found = self.found.entry(names).or_insert_with(|| {
             let types = names.iter().filter_map(|name| self.registry.type_of(name));
             let states = types.filter_map(|of| self.states.get(&of));

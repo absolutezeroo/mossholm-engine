@@ -317,3 +317,24 @@ fn a_sway_goes_and_comes_back() {
     assert!(at.length() < 0.01, "{at}");
     assert!((0.45..0.55).contains(&farthest), "{farthest}");
 }
+
+/// What flies out of a block just broken is lit as its neighbours, before its own light is known; in the
+/// dark it stays dark.
+#[test]
+fn a_cell_without_light_takes_that_of_its_neighbours() {
+    let cell = BlockPos::new(1, 2, 3);
+    let lit = |of: BlockPos, light: Light| {
+        light_in(cell, move |at| {
+            Some(if at == of { light } else { Light::default() })
+        })
+    };
+    assert_eq!(lit(cell, [0, 1, 0, 0]), Some([0, 1, 0, 0]));
+    let above = Face::PosY.neighbor(cell);
+    let beside = Face::NegX.neighbor(cell);
+    assert_eq!(lit(above, [9, 0, 0, 15]), Some([8, 0, 0, 15]));
+    assert_eq!(lit(above, [0, 0, 0, 12]), Some([0, 0, 0, 11]));
+    assert_eq!(lit(beside, [0, 0, 3, 15]), Some([0, 0, 2, 14]));
+    let far = BlockPos::new(9, 9, 9);
+    assert_eq!(lit(far, [15; 4]), Some(Light::default()));
+    assert_eq!(light_in(cell, |_| None), None);
+}

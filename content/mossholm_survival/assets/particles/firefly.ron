@@ -16,11 +16,10 @@
         at_blocks: stops,
     )],
     appears: [(
-        per_s: 80,
-        within: 24,
+        per_s: 200,
+        within: 16,
         hours: (20, 5),
         weathers: ["mossholm_survival:clear", "mossholm_survival:overcast"],
-        sky: open,
         light: (0, 9),
         over: ["mossholm_survival:grass_block"],
     )],

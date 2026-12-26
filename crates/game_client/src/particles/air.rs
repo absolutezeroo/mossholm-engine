@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use bevy::prelude::*;
-use game_content::particles::{Appears, Effect, SkyOver};
+use game_content::particles::{Appears, Effect, Kinds, SkyOver};
 use game_content::skies::SkyRules;
 use game_sim::{Blocks, Skies, VoxelWorld};
 use game_voxel::light::{Light, MAX_LIGHT_LEVEL, SKY};
@@ -33,9 +33,9 @@ struct Somewhere {
     biomes: Option<Vec<u8>>,
     weathers: Option<Vec<u8>>,
     /// Any when `None`.
-    over: Option<BTreeSet<BlockId>>,
-    under: Option<BTreeSet<BlockId>>,
-    in_fluid: Option<BTreeSet<BlockId>>,
+    over: Option<Arc<BTreeSet<BlockId>>>,
+    under: Option<Arc<BTreeSet<BlockId>>>,
+    in_fluid: Option<Arc<BTreeSet<BlockId>>>,
 }
 
 /// All of them.
@@ -45,22 +45,7 @@ pub(super) struct Air {
     dice: Dice,
 }
 
-/// The states of the blocks `names` in `blocks`; `None` without a name.
-fn states<'a>(
-    names: impl IntoIterator<Item = &'a String>,
-    blocks: &BlockRegistry,
-) -> Option<BTreeSet<BlockId>> {
-    let mut names = names.into_iter().peekable();
-    names.peek()?;
-    let types: Vec<_> = names.filter_map(|name| blocks.type_of(name)).collect();
-    let is_one = |id: &BlockId| {
-        let of = blocks.block_type(*id);
-        of.is_some_and(|of| types.contains(&of))
-    };
-    Some(blocks.ids().filter(is_one).collect())
-}
-
-fn found(looks: &Looks, blocks: &BlockRegistry, sky: Option<&SkyRules>) -> Vec<Somewhere> {
+fn found<'a>(looks: &'a Looks, blocks: &BlockRegistry, sky: Option<&SkyRules>) -> Vec<Somewhere> {
     // One that takes the place of another is there under both names.
     let mut effects: Vec<&Arc<Effect>> = Vec::new();
     for effect in looks.particles.effects.values() {
@@ -68,6 +53,9 @@ fn found(looks: &Looks, blocks: &BlockRegistry, sky: Option<&SkyRules>) -> Vec<S
             effects.push(effect);
         }
     }
+    let mut kinds = Kinds::new(blocks);
+    // Any block will do when none is named.
+    let mut states = |names: &'a [String]| (!names.is_empty()).then(|| kinds.of(names));
     let all = effects
         .into_iter()
         .flat_map(|effect| effect.appears.iter().map(move |says| (effect, says)));
@@ -84,9 +72,9 @@ fn found(looks: &Looks, blocks: &BlockRegistry, sky: Option<&SkyRules>) -> Vec<S
             effect: effect.clone(),
             biomes: (!says.biomes.is_empty()).then(|| biomes.collect()),
             weathers: (!says.weathers.is_empty()).then(|| weathers.collect()),
-            over: states(&says.over, blocks),
-            under: states(&says.under, blocks),
-            in_fluid: states(&says.in_fluid, blocks),
+            over: states(&says.over),
+            under: states(&says.under),
+            in_fluid: states(says.in_fluid.as_slice()),
             says: says.clone(),
         }
     })
@@ -149,7 +137,7 @@ impl Somewhere {
         if !sky || level < f32::from(least) || level >= f32::from(most) + 1.0 {
             return None;
         }
-        let beside = |face: Face, of: &Option<BTreeSet<BlockId>>| {
+        let beside = |face: Face, of: &Option<Arc<BTreeSet<BlockId>>>| {
             let Some(of) = of else {
                 return Some(None);
             };
@@ -316,7 +304,7 @@ mod tests {
             "not known"
         );
         let over = Somewhere {
-            over: Some(BTreeSet::from([BLOCK])),
+            over: Some(Arc::new(BTreeSet::from([BLOCK]))),
             ..somewhere()
         };
         assert_eq!(
@@ -356,7 +344,7 @@ mod tests {
         let maps = BiomeMaps::default();
         let (inside, over) = (Vec3::new(4.5, 4.3, 4.5), Vec3::new(4.5, 5.3, 4.5));
         let wet = Somewhere {
-            in_fluid: Some(BTreeSet::from([FLUID])),
+            in_fluid: Some(Arc::new(BTreeSet::from([FLUID]))),
             ..somewhere()
         };
         assert!(wet.may_be(inside, NOON, land, lit, &maps).is_some());

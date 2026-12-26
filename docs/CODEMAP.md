@@ -114,13 +114,13 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`item`** `crates/game_voxel/src/item.rs`: An item type's number (ADR 0023): here beside the block ids because the protocol will name it, and the protocol depends on this crate alone.
   - used by: `game_content::items`, `game_protocol::edit`, `game_protocol::ui`, `game_net::seen`, `game_client::character::animation`, `game_client::character::held`, `game_client::character::held::icons`, `game_client::net::hand`, `game_client::net::players::smoothing`, `game_client::player::control::hand`, `game_client::player::control::hotbar`, `game_client::player::control::mining` and 7 more
 - **`light`** `crates/game_voxel/src/light.rs`: Light (ADR 0042): what a block state emits, and the light of a region of cells (`region.rs`).
-  - used by: `appearance`, `light::hood`, `light::region`, `light::world`, `light::world::window`, `mesher`, `mesher::surface`, `registry::behaviour`, `registry::state`, `registry::state::entry`, `game_content::appearance::entry`, `game_content::blocks::components::check` and 10 more
+  - used by: `appearance`, `light::hood`, `light::region`, `light::world`, `light::world::window`, `mesher`, `mesher::surface`, `registry::behaviour`, `registry::state`, `registry::state::entry`, `game_content::appearance::entry`, `game_content::blocks::components::check` and 11 more
 - **`light::hood`** `crates/game_voxel/src/light/hood.rs`: The light around a chunk, as its mesh reads it (`LightHood`).
   - uses: `light`, `light::region`, `light::world`, `spatial::coords`
   - used by: `mesher`, `game_client::terrain::chunks::build`, `game_client::terrain::light`
 - **`light::region`** `crates/game_voxel/src/light/region.rs`: The light of a box of cells (ADR 0042): pure, integer, the same on every machine.
   - uses: `light`, `shape`, `spatial::raycast`
-  - used by: `light::hood`, `light::world`, `light::world::cells`, `light::world::window`, `mesher`, `mesher::fluid`, `mesher::greedy`, `mesher::greedy::fluid`, `mesher::moving`, `game_client::particles::air`, `game_client::terrain::fall`, `game_client::terrain::fall::columns` and 2 more
+  - used by: `light::hood`, `light::world`, `light::world::cells`, `light::world::window`, `mesher`, `mesher::fluid`, `mesher::greedy`, `mesher::greedy::fluid`, `mesher::moving`, `game_client::particles::air`, `game_client::particles::pool`, `game_client::terrain::fall` and 3 more
 - **`light::sky`** `crates/game_voxel/src/light/sky.rs`: What the server knows of the sky (ADR 0042, amendment of the open sky): which columns of a chunk hold a **blocker**, a cell the sky cannot fall through (it hides its top or its bottom face: a full opaque cube, a bottom or top half; not a thin connected post nor a transparent block).
   - uses: `cell`, `chunk::columns`, `chunk::storage`, `registry`, `spatial::coords`, `spatial::raycast`
   - used by: `game_worldgen::build`, `game_worldgen::features`, `game_worldgen::features::scatter`, `game_server::mechanisms::timed`, `game_server::mechanisms::timed::arrival`, `game_server::world::acquire::saved_blocks`, `game_server::world::generation`, `game_server::world::missing_content::removal`, `game_server::world::sky`
@@ -645,7 +645,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `game_client::content`
 - **`particles::resolve`** `crates/game_content/src/particles/resolve.rs`: What the states of a registry give off by themselves.
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::spatial::raycast`, `appearance::playing`, `appearance::turned`, `blocks::shapes::turn`, `particles`, `particles::blocks`
-  - used by: `game_client::particles::given`
+  - used by: `game_client::particles::air`, `game_client::particles::given`
 - **`program`** `crates/game_content/src/program.rs`: Which build of the program this is: what the title shows, the first line of every log, and what a backup or a measure is signed with.
   - used by: `game_bots::runner`, `game_client::looks`, `game_client (bin)`, `game_server::metrics::file`, `game_server::world::missing_content::backup`, `game_server (bin)`, `game`
 - **`report`** `crates/game_content/src/report.rs`: The content report: what a loaded pack costs against the format's caps, per block type, in a canonical text that diffs well, and what changed since an earlier report (`compare.rs`).
@@ -1302,7 +1302,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `character`, `character::animation`, `character::assets`, `character::held`, `character::light`, `character::looks`, `character::own_view`, `character::particles`, `character::parts`, `character::reload`, `net::players`
 - **`console`** `crates/game_client/src/console.rs`: The in-game command console, client side (ADR 0031): a one-line field to type a command, sent as `ClientIntent::Command` for the server to parse and check, and a log of the server's replies.
   - uses: `game_protocol::command`, `game_protocol::edit`, `game_net::protocol`, `app_state`, `console::complete`, `console::history`, `console::text`, `debug::chord`, `debug::free_camera`, `input`, `input::action`, `input::trigger`, `looks`, `net::pre_game`, `player::camera`, `player::input_gate`, `schedule`, `session`, `texts`, `ui::theme`
-  - used by: `(crate root)`, `input`, `menu::crosshair`, `menu::escape`, `menu::options`, `menu::options::keys`, `menu::pause`, `net::world_sync`, `player::control`, `player::control::flight`, `player::input_gate`
+  - used by: `(crate root)`, `debug::remote::menu`, `input`, `menu::crosshair`, `menu::escape`, `menu::options`, `menu::options::keys`, `menu::pause`, `net::world_sync`, `player::control`, `player::control::flight`, `player::input_gate`
 - **`console::complete`** `crates/game_client/src/console/complete.rs`: Completion of command names (ADR 0031 "completion, first phase"): Tab completes the first word of the line against the names the server says the player may run (`WorldToClient::CommandNames`).
   - used by: `console`
 - **`console::history`** `crates/game_client/src/console/history.rs`: The lines the player sent, recalled with Up and Down in the console's field, pure.
@@ -1374,7 +1374,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `debug::remote`, `terrain::chunks::entities`
   - used by: `debug::remote`
 - **`debug::remote::menu`** `crates/game_client/src/debug/remote/menu.rs`: `game/menu`: the menus as a player sees them, and their buttons pressed as a click would: `cargo xtask menu-check` drives the real game through it.
-  - uses: `app_state`, `debug::remote`, `menu`, `menu::create`, `menu::options::rows`, `menu::pause`, `net::pre_game`, `session`, `ui::button`
+  - uses: `app_state`, `console`, `debug::remote`, `menu`, `menu::create`, `menu::options::rows`, `menu::pause`, `net::pre_game`, `session`, `ui::button`
   - used by: `debug::remote`
 - **`debug::remote::offscreen`** `crates/game_client/src/debug/remote/offscreen.rs`: The game without a window (`remote.offscreen` in `client.ron`, ADR 0054): the same client, drawing into an image, so that an agent plays and takes screenshots while someone else uses the computer.
   - uses: `debug::remote_settings`
@@ -1547,7 +1547,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_voxel::appearance`, `game_sim::world`, `net::players::smoothing`, `net::world_sync`, `particles::air`, `particles::events`, `particles::given`, `particles::looks`, `particles::options`, `particles::paint`, `particles::pool`, `schedule`, `session`, `shading::particles`, `skies::hour`, `terrain::chunks`, `terrain::light`, `terrain::textures`
   - used by: `(crate root)`, `character::particles`, `particles::air`, `particles::events`, `particles::given`
 - **`particles::air`** `crates/game_client/src/particles/air.rs`: What appears in the air by itself around the camera (`Air`): points drawn by lot, each kept where its effect says it may be, by biome, hour, weather, light, and what is under and over.
-  - uses: `game_voxel::chunk::storage`, `game_voxel::light`, `game_voxel::light::region`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_content::particles`, `game_content::particles::file`, `game_content::skies::rules`, `game_sim::world`, `coords`, `particles`, `particles::dice`, `particles::looks`, `particles::pool`, `shading::sky`, `skies::biomes`, `skies::hour`, `skies::weather`, `terrain::light`
+  - uses: `game_voxel::chunk::storage`, `game_voxel::light`, `game_voxel::light::region`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_content::particles`, `game_content::particles::file`, `game_content::particles::resolve`, `game_content::skies::rules`, `game_sim::world`, `coords`, `particles`, `particles::dice`, `particles::looks`, `particles::pool`, `shading::sky`, `skies::biomes`, `skies::hour`, `skies::weather`, `terrain::light`
   - used by: `particles`
 - **`particles::dice`** `crates/game_client/src/particles/dice.rs`: Chance, for what is seen alone: a small generator (xorshift64*), so that a test draws the same.
   - used by: `character::particles`, `particles::air`, `particles::given`, `particles::paint`, `particles::pool`
@@ -1567,7 +1567,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_voxel::appearance`, `game_voxel::chunk::storage`, `game_voxel::spatial::raycast`, `particles::dice`, `shading::particles`, `terrain::textures`
   - used by: `particles`, `particles::pool`
 - **`particles::pool`** `crates/game_client/src/particles/pool.rs`: The particles there are (`Pool`), moved a frame at a time on the main thread.
-  - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_content::particles`, `game_content::particles::file`, `game_sim::world`, `coords`, `particles::dice`, `particles::looks`, `particles::options`, `particles::paint`, `shading::particles`, `terrain::light`
+  - uses: `game_voxel::chunk::storage`, `game_voxel::light`, `game_voxel::light::region`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_content::particles`, `game_content::particles::file`, `game_sim::world`, `coords`, `particles::dice`, `particles::looks`, `particles::options`, `particles::paint`, `shading::particles`, `terrain::light`
   - used by: `character::particles`, `particles`, `particles::air`, `particles::events`, `particles::given`, `particles::options`, `settings::sections`
 - **`player`** `crates/game_client/src/player.rs`: The local player: control and simulation glue, third-person camera, block aiming, and when the controls read the keys and the mouse (`input_gate`).
   - uses: `player::aim`, `player::camera`, `player::control`, `player::correction`

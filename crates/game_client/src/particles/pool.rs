@@ -11,6 +11,7 @@ use game_content::particles::{
     ParticleLook, Sway,
 };
 use game_sim::VoxelWorld;
+use game_voxel::light::{Light, MAX_LIGHT_LEVEL, SKY};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, Face};
 
 use super::dice::Dice;
@@ -34,6 +35,26 @@ const REACH: f32 = 0.3;
 const LOOKS: usize = 8;
 /// The light of a particle that stays in its cell is read again every so many frames.
 const LIGHT_FRAMES: u32 = 16;
+
+/// The light of `cell`, given `light_of` a cell. A block that has just been broken still has the light of
+/// something solid, none, until the light is worked out again: what flies out of it would be black. So a
+/// cell without any has what an open one would have from those around it, which is none too in the dark.
+fn light_in(cell: BlockPos, light_of: impl Fn(BlockPos) -> Option<Light>) -> Option<Light> {
+    let own = light_of(cell)?;
+    if own != Light::default() {
+        return Some(own);
+    }
+    let brightest = Face::ALL.iter().fold(own, |found, &face| {
+        let around = light_of(face.neighbor(cell)).unwrap_or_default();
+        let mut from = around.map(|level| level.saturating_sub(1));
+        if face == Face::PosY && around[SKY] == MAX_LIGHT_LEVEL {
+            // The open sky's goes down whole.
+            from[SKY] = MAX_LIGHT_LEVEL;
+        }
+        std::array::from_fn(|channel| found[channel].max(from[channel]))
+    });
+    Some(brightest)
+}
 
 /// Where an effect starts.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -175,7 +196,7 @@ impl Ground for Land<'_> {
     }
 
     fn light(&self, cell: BlockPos) -> u32 {
-        pack_light(self.light.and_then(|light| light.light(cell)))
+        pack_light(light_in(cell, |cell| self.light?.light(cell)))
     }
 }
 

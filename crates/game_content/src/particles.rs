@@ -24,7 +24,7 @@ pub use file::{
     SkyOver, Sway,
 };
 pub use load::{ParticlePack, load_particles};
-pub use resolve::{Given, Need};
+pub use resolve::{Given, Kinds, Need};
 
 pub use crate::blocks::MAX_EFFECT_NAME_BYTES;
 

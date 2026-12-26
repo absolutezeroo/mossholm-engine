@@ -53,7 +53,7 @@ An effect that `appears` starts by itself around the player:
 
 ```ron
 appears: [(
-    per_s: 80, within: 24, hours: (20, 5), sky: open, light: (0, 9),
+    per_s: 200, within: 16, hours: (20, 5), light: (0, 9),
     weathers: ["mymod:clear"], over: ["mymod:grass"],
 )],
 ```
