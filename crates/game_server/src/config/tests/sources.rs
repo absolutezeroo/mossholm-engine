@@ -328,12 +328,12 @@ fn the_content_is_looked_for_beside_the_executable_too() {
 #[test]
 fn a_named_config_file_must_exist() {
     let vars = [(env::SERVER_CONFIG, "does/not/exist/server.ron")];
-    for result in [
-        load_dedicated(&lookup(&vars)),
-        load_integrated(&lookup(&vars)),
-    ] {
+    // One at a time: two configurations are too much for one array of the stack.
+    let refused = |result: anyhow::Result<LoadedConfig>| {
         let error = format!("{:#}", result.unwrap_err());
         assert!(error.contains("does/not/exist/server.ron"), "{error}");
-    }
+    };
+    refused(load_dedicated(&lookup(&vars)));
+    refused(load_integrated(&lookup(&vars)));
     assert!(!Path::new("does/not/exist/server.ron").exists());
 }

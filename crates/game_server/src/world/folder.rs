@@ -135,6 +135,8 @@ pub struct PackWorldgen {
     pub bodies: game_content::bodies::PackBodies,
     /// The content's emotes (ADR 0074).
     pub emotes: game_content::emotes::PackEmotes,
+    /// The content's scripts (ADR 0050), which only the server runs.
+    pub scripts: Vec<game_content::scripts::PackScript>,
     /// The loaded packs' screens (ADR 0071), as `items`.
     pub screens: PackScreens,
     /// The loaded packs' skies (ADR 0080), as `items`.
@@ -207,6 +209,8 @@ pub struct OpenedWorld {
     pub bodies: game_content::bodies::PackBodies,
     /// The content's emotes (ADR 0074).
     pub emotes: game_content::emotes::PackEmotes,
+    /// Their scripts (ADR 0050).
+    pub scripts: Vec<game_content::scripts::PackScript>,
     /// Their screens (ADR 0071).
     pub screens: PackScreens,
     /// Their skies (ADR 0080).
@@ -455,6 +459,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 items: request.pack.items.clone(),
                 bodies: request.pack.bodies.clone(),
                 emotes: request.pack.emotes.clone(),
+                scripts: request.pack.scripts.clone(),
                 screens: request.pack.screens.clone(),
                 skies: request.pack.skies.clone(),
                 packs: request.pack.packs.ids.clone(),
@@ -502,6 +507,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 items: request.pack.items.clone(),
                 bodies: request.pack.bodies.clone(),
                 emotes: request.pack.emotes.clone(),
+                scripts: request.pack.scripts.clone(),
                 screens: request.pack.screens.clone(),
                 skies: request.pack.skies.clone(),
                 packs: request.pack.packs.ids.clone(),

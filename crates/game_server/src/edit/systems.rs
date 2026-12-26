@@ -19,7 +19,7 @@ use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 use super::check::broken;
 use super::stock::Purse;
 use super::{
-    EditContext, EditDecisionSink, EditLimiter, Editor, FlowContext, FrameEdits, HeldEdit,
+    Deed, EditContext, EditDecisionSink, EditLimiter, Editor, FlowContext, FrameEdits, HeldEdit,
     HeldEdits, HeldRequest, Requester, edit_rights,
 };
 use crate::commands::{Rights, ServerRights};
@@ -220,6 +220,9 @@ pub(crate) fn apply_edit_requests(
                 limiter: &mut limiter,
             };
             let applied = frame.request(&mut ctx, &mut messages, from, seq, edit);
+            if let (Some(applied), Some(editor)) = (&applied, editor) {
+                frame.did(Deed::of(edit, editor.player, applied));
+            }
             // Granted or not, a break is the end of a mining: refused, its client starts again.
             if breaks {
                 show(Act::Nothing, applied.is_some());

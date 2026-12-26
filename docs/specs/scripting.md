@@ -239,7 +239,7 @@ What a script may spend (`game_script::Limits`):
 | Questions about the world, per event | 256 | the script is stopped |
 | Commands per event | 64 | the script is stopped |
 | Bytes of one answer | 64 KiB | the script is stopped |
-| Events waiting | 4096 | the newest are dropped and counted |
+| Events waiting, per script | 4096 | its newest are dropped and counted |
 | `print` | 16 lines an event, 1024 bytes each | ignored |
 
 The event's own limit does not shrink when the tick is busy: a script never fails because of
@@ -264,12 +264,64 @@ guest has 1 MiB of stack.
 
 Not covered yet:
 
-- **A share per mod.** The queue and the tick's steps are one for all, first come first served:
-  a costly script delays the others' events, and can fill the queue so that theirs are dropped.
-  S3 gives each mod its share, **before the server loads any**.
 - A limit on the log across events (S3).
 - The same stopping point on Windows, screen hooks (S6).
+
+Each script has its own queue and an equal share of the tick's steps: those within their share
+run first, in the order things happened, and what is left goes to those that spent the least.
 
 The guest is built by `cargo xtask script-guest` (`tools/script_guest`): wasi-sdk 35 compiles
 Luau and `guest/`, and the component asks its host for no WASI interface (the C library's system
 calls are answered inside it, `guest/no_wasi.c`).
+
+## Step S3a: the server runs the packs' scripts
+
+A pack's `scripts/<stem>.luau` is the script `pack:stem`. The scripts run on the server, in pack
+load order then by name. They are read by the server alone: not hashed, never sent. A tick's
+events are heard between the players' edits and what follows from them, so that what a script
+changes is journaled, sent and settled with the rest of the frame.
+
+### What may go wrong, and what then
+
+Content and start-up:
+
+- A file of `scripts/` that is not `[a-z0-9_]+.luau`, is larger than 64 KiB, or a set of packs
+  with more than 64 scripts: the content does not load, as any pack error.
+- A script that does not compile, fails or takes too long as it loads, or asks for a module the
+  server does not offer: logged, left out; the server starts with the others.
+- No pack has a script: the runtime is not compiled and nothing runs.
+- The runtime itself does not load: logged, the server starts without scripts.
+
+Events:
+
+- A refused edit raises nothing. A change a script made raises nothing.
+- A player who joins and leaves in one tick: both events, in that order.
+- A handler that names a player who left since: the command is refused.
+- The `emotes` module is experimental and not offered by this step: a script that uses it does
+  not load.
+- While the server stops, no script runs.
+
+Commands, each judged alone (one refused is logged, the others run):
+
+- `blocks.set`: refused for an unknown name, a cell past the world's edge or not loaded, a cell
+  that holds two blocks, a block of several cells, a block that would not stand there, one that
+  would close on a player, a world that is not saving, or no room among the modified chunks.
+  Setting what is already there does nothing.
+- `items.give`: refused for an unknown item, a player who left, a full inventory, a world that
+  is not saving. What fits of the count is given.
+- `particles.emit`: refused for a name that is no effect name, a cell past the world's edge, or
+  past the tick's particle cap. An effect no pack declares is shown by no client.
+- More commands in a tick than `script_commands_per_tick`: the rest are refused, counted.
+
+Reads: `blocks.get` of an unloaded cell, `players.position` and `players.held` of a player who
+left give nothing. `blocks.get` of a cell that holds two blocks gives the first.
+`players.held` is the item of the player's selected slot, as the server's inventory has it.
+
+Logs: a script's lines are logged at most `script_log_lines_per_tick` a tick; a stopped script
+is warned of once; refusals (logged one by one at debug), events dropped and lines left out are
+counted and warned of once every `script_warn_interval_ticks`. A name a script sends is quoted
+and escaped.
+
+### Left for later
+
+The persisted state of a mod, emotes, a way to refuse an action.

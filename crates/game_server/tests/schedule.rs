@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 use bevy::ecs::schedule::SystemKey;
 use bevy::prelude::*;
-use game_server::{ServerPlugin, ServerSet, publish_metrics};
+use game_server::{PackScript, ServerPlugin, ServerSet, insert_scripts, publish_metrics};
 
 /// The server's app as the `game` binary and the dedicated server build it, not run yet.
 fn server_app() -> App {
@@ -14,6 +14,12 @@ fn server_app() -> App {
     app.add_plugins((MinimalPlugins, ServerPlugin));
     // What the `game` binary adds on top of the plugin (its sink is the mailbox to its client).
     publish_metrics(&mut app, |_| {});
+    // What a pack with a script adds (ADR 0050).
+    let script = PackScript {
+        name: "ns:test".to_owned(),
+        source: "blocks.on_broken(function() end)".to_owned(),
+    };
+    insert_scripts(&mut app, &[script]);
     app.finish();
     app.cleanup();
     app

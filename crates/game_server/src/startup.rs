@@ -20,6 +20,7 @@ use game_content::{
     emotes::{EmoteSource, PackEmotes},
     missing::ConsentToken,
     pack::PackManifest,
+    scripts::{PackScript, ScriptSource},
     skins::WardrobePack,
 };
 use game_voxel::BlockRegistry;
@@ -76,6 +77,7 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
         .insert_resource(config.interest_limits())
         .insert_resource(config.gaze_limits())
         .insert_resource(config.emote_limits())
+        .insert_resource(config.script_settings())
         .insert_resource(config.world_limits())
         .insert_resource(config.mechanism_limits())
         .insert_resource(config.join_limits())
@@ -271,6 +273,7 @@ pub fn load_content(
     let (game, wanted) = (chosen.game, chosen.load);
     let mut files = Vec::with_capacity(wanted.len());
     let mut emote_files = Vec::with_capacity(wanted.len());
+    let mut script_files = Vec::with_capacity(wanted.len());
     for (id, shown, text) in texts {
         if !wanted.contains(&id) {
             continue;
@@ -302,7 +305,8 @@ pub fn load_content(
             screen_files,
             sky_files,
         ));
-        // Read here alone (ADR 0074): the rest of the content does not know them.
+        // Read here alone (ADR 0074, ADR 0050): the rest of the content does not know them.
+        script_files.push((id.clone(), optional("scripts")?));
         emote_files.push((id, optional("emotes")?));
     }
     let sources: Vec<game_content::blocks::PackSource<'_, String>> = files
@@ -349,6 +353,7 @@ pub fn load_content(
         anyhow::bail!("loading the content packs:{list}");
     }
     let emotes = load_emotes(content_dir, &emote_files, &loaded)?;
+    let scripts = load_scripts(content_dir, &script_files, &loaded)?;
     let path = content_dir.join(&game).join("worldgen.ron");
     let text = read(&path)?;
     let settings = game_content::worldgen::load_worldgen(&text, &loaded.registry)
@@ -429,6 +434,7 @@ pub fn load_content(
         items: loaded.items,
         bodies: loaded.bodies,
         emotes,
+        scripts,
         screens: PackScreens {
             defs: loaded.screens,
             inventory: inventory_screen,
@@ -462,6 +468,32 @@ fn load_emotes(
         })
         .collect();
     game_content::emotes::load_emotes(&sources).context("loading the packs' emotes")
+}
+
+/// The scripts of `loaded`, from each pack's `scripts/` files, by its id, in load order.
+fn load_scripts(
+    content_dir: &Path,
+    files: &[(String, Vec<(String, String)>)],
+    loaded: &game_content::blocks::LoadedPacks,
+) -> anyhow::Result<Vec<PackScript>> {
+    let packs: Vec<_> = loaded
+        .manifests
+        .iter()
+        .filter_map(|manifest| {
+            let (id, files) = files.iter().find(|(id, _)| *id == manifest.id)?;
+            let dir = content_dir.join(id).display().to_string();
+            Some((dir, manifest, files))
+        })
+        .collect();
+    let sources: Vec<_> = packs
+        .iter()
+        .map(|(dir, manifest, files)| ScriptSource {
+            dir,
+            manifest,
+            files,
+        })
+        .collect();
+    game_content::scripts::load_scripts(&sources).context("loading the packs' scripts")
 }
 
 /// The player character `game` names in its `pack.ron` (`player_character`, the blocky format

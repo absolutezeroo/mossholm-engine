@@ -53,15 +53,24 @@ pub struct Tick {
     pub steps: u64,
 }
 
+/// A loaded script and what waits for it.
+struct Hearing<W: 'static> {
+    script: Script<W>,
+    /// The events it hears that have not run, each with its place among all of them.
+    queue: VecDeque<(u64, Arc<Event>)>,
+    /// Steps it spent in the tick being run.
+    spent: u64,
+}
+
 /// The scripts of a server.
 pub struct ScriptHost<W: 'static> {
     pre: ModPre<crate::script::State<W>>,
     limits: Limits,
     /// The modules every script may use.
     allowed: Vec<String>,
-    scripts: Vec<Script<W>>,
-    /// One entry a script and an event it hears, in the order they happened.
-    queue: VecDeque<(usize, Arc<Event>)>,
+    scripts: Vec<Hearing<W>>,
+    /// Events pushed so far: the next one's place.
+    pushed: u64,
     dropped: u64,
 }
 
@@ -146,7 +155,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
             limits,
             allowed,
             scripts: Vec::new(),
-            queue: VecDeque::new(),
+            pushed: 0,
             dropped: 0,
         })
     }
@@ -158,59 +167,100 @@ impl<W: ScriptWorld> ScriptHost<W> {
                 name: name.to_owned(),
                 why,
             })?;
-        self.scripts.push(script);
+        self.scripts.push(Hearing {
+            script,
+            queue: VecDeque::new(),
+            spent: 0,
+        });
         Ok(lines)
     }
 
     /// Forgets every script and what waits: a reload loads them again.
     pub fn clear(&mut self) {
         self.scripts.clear();
-        self.queue.clear();
         self.dropped = 0;
     }
 
     /// Whether a script hears `hook`: the server need not describe an event none does.
     #[must_use]
     pub fn hears(&self, hook: Hook) -> bool {
-        (self.scripts.iter()).any(|script| !script.stopped && script.hears.contains(&hook))
+        (self.scripts.iter())
+            .any(|hearing| !hearing.script.stopped && hearing.script.hears.contains(&hook))
     }
 
-    /// Queues `event` for each script that hears it, in the order they were loaded.
+    /// Events waiting to run, over all scripts.
+    #[must_use]
+    pub fn waiting(&self) -> usize {
+        self.scripts.iter().map(|hearing| hearing.queue.len()).sum()
+    }
+
+    /// Queues `event` for each script that hears it.
     pub fn push(&mut self, event: Event) {
         let hook = event.hook();
         let event = Arc::new(event);
-        for (index, script) in self.scripts.iter().enumerate() {
-            if script.stopped || !script.hears.contains(&hook) {
+        let place = self.pushed;
+        self.pushed = self.pushed.wrapping_add(1);
+        for hearing in &mut self.scripts {
+            if hearing.script.stopped || !hearing.script.hears.contains(&hook) {
                 continue;
             }
-            if self.queue.len() >= self.limits.waiting {
+            if hearing.queue.len() >= self.limits.waiting {
                 self.dropped += 1;
                 continue;
             }
-            self.queue.push_back((index, Arc::clone(&event)));
+            hearing.queue.push_back((place, Arc::clone(&event)));
         }
     }
 
-    /// Runs what waits, in order, until the tick's steps are spent; `world` is lent to each
-    /// script in turn and given back. `None` only if a fault of the engine lost it.
+    /// The script whose event runs next. Each has an equal share of the tick's steps: those
+    /// within their share go first, the oldest event first and, for one event, the first
+    /// loaded. What is left goes to those that spent the least. A costly script so takes what
+    /// the others leave, never their turn.
+    fn next(&self, share: u64) -> Option<usize> {
+        (self.scripts.iter().enumerate())
+            .filter_map(|(index, hearing)| {
+                let &(place, _) = hearing.queue.front()?;
+                let over = hearing.spent >= share;
+                let order = if over { hearing.spent } else { place };
+                Some(((over, order), index))
+            })
+            .min()
+            .map(|(_, index)| index)
+    }
+
+    /// Runs what waits until the tick's steps are spent, each script's events in order; `world`
+    /// is lent to each in turn and given back. `None` only if a fault of the engine lost it.
     pub fn run(&mut self, world: W) -> (Option<W>, Tick) {
         let mut tick = Tick {
             dropped: std::mem::take(&mut self.dropped),
             ..Tick::default()
         };
+        for hearing in &mut self.scripts {
+            hearing.spent = 0;
+        }
+        let waiting = (self.scripts.iter())
+            .filter(|hearing| !hearing.queue.is_empty())
+            .count();
+        let share = self.limits.tick_steps / u64::try_from(waiting.max(1)).unwrap_or(u64::MAX);
         let mut world = Some(world);
         while tick.steps < self.limits.tick_steps {
-            let Some((index, event)) = self.queue.pop_front() else {
+            let Some(index) = self.next(share) else {
                 break;
             };
-            let Some(script) = self.scripts.get_mut(index).filter(|script| !script.stopped) else {
-                continue;
+            let Some(hearing) = self.scripts.get_mut(index) else {
+                break;
             };
             let Some(lent) = world.take() else {
                 break;
             };
+            let Some((_, event)) = hearing.queue.pop_front() else {
+                world = Some(lent);
+                break;
+            };
+            let script = &mut hearing.script;
             let (answer, lines, steps, back) = script.call(&self.limits, &event, lent);
             world = back;
+            hearing.spent = hearing.spent.saturating_add(steps);
             tick.steps = tick.steps.saturating_add(steps);
             let name = &script.name;
             tick.lines
@@ -225,12 +275,11 @@ impl<W: ScriptWorld> ScriptHost<W> {
                         why,
                     });
                     script.stopped = true;
-                    // What still waited for it takes no place from the others.
-                    self.queue.retain(|(waiting, _)| *waiting != index);
+                    hearing.queue.clear();
                 }
             }
         }
-        tick.waiting = self.queue.len();
+        tick.waiting = self.waiting();
         (world, tick)
     }
 }

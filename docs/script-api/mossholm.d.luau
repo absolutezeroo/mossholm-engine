@@ -4,11 +4,11 @@
 --
 -- Scripts run on the server only: a player's computer never receives them.
 -- An event says what has happened. No handler can cancel it.
--- A command is asked, not done: the server runs a handler's commands after it returns, in order, each checked as a player's own action is. One it refuses is logged, the others run.
+-- A command is asked, not done: the server makes the commands once the tick's handlers have run, in the order asked, so a handler's own reads do not see them. It judges each; one it refuses is logged, the others run.
 -- A change a script made raises no event, so two scripts cannot call each other for ever.
 -- A read gives what the world holds now, which may be newer than the event.
--- When the server is busy, a handler runs on a later tick. Events keep their order.
--- Every script hearing an event gets it, in the order the packs are loaded.
+-- When the server is busy, a handler runs on a later tick. Each script hears events in the order they happened.
+-- Every script hearing an event gets it, the first loaded first while the server keeps up.
 -- A script that fails, or takes too long, is stopped until the next reload. The server goes on.
 -- `print` writes a line to the server's log: at most 16 an event, of 1024 bytes each.
 

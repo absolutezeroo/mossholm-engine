@@ -7,6 +7,7 @@ mod flow;
 mod pushes;
 mod responses;
 mod scheduled;
+mod scripted;
 mod signals;
 mod spreads;
 mod timed;

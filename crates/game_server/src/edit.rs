@@ -50,9 +50,9 @@ use std::collections::BTreeSet;
 
 use crate::mechanisms::{BlockUpdates, MechanismLimits};
 use bevy::prelude::*;
-use game_protocol::{ParticlesStarted, SoundStarted, WorldToClient};
-use game_sim::Tick;
-use game_voxel::{BlockId, BlockPos, ChunkPos, ItemTypeId};
+use game_protocol::{Edit, ParticlesStarted, PlayerId, SoundStarted, WorldToClient};
+use game_sim::{Applied, Tick};
+use game_voxel::{BlockId, BlockPos, Cell, ChunkPos, ItemTypeId};
 
 mod check;
 mod decisions;
@@ -186,9 +186,59 @@ pub(crate) struct FrameEdits {
     particles: Vec<ParticlesStarted>,
     /// And the sounds.
     sounds: Vec<SoundStarted>,
+    /// What players did with blocks, for the mods' scripts.
+    deeds: Vec<Deed>,
     /// The columns above which the sky opened or closed, by the chunk that is under it
     /// ([`FrameEdits::update_sky`]): of the frame, and of the chunks that came since the last one.
     turned: std::collections::BTreeMap<ChunkPos, game_voxel::chunk::ColumnMask>,
+}
+
+/// What a player did with a block.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Did {
+    Broke,
+    Placed,
+    Used,
+}
+
+/// An accepted edit of a player, as the mods' scripts hear it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Deed {
+    pub did: Did,
+    pub player: PlayerId,
+    /// The cell the edit named.
+    pub pos: BlockPos,
+    /// The block broken or used, or the one placed.
+    pub block: BlockId,
+}
+
+impl Deed {
+    /// What `edit`, accepted as `applied`, did of `player`.
+    pub(crate) fn of(edit: Edit, player: PlayerId, applied: &Applied) -> Self {
+        let parts = |cell: Cell| [cell.first, cell.second];
+        // The part of `one` that `other` does not have: all of a plain cell, the half that
+        // went or came of a mixed one.
+        let only = |one: Cell, other: Cell| {
+            let of_one = parts(one).into_iter();
+            of_one
+                .filter(|block| *block != BlockId::AIR)
+                .find(|block| !parts(other).contains(block))
+                .unwrap_or(one.first)
+        };
+        let (did, block) = match edit {
+            Edit::Break { .. } | Edit::BreakPart { .. } => {
+                (Did::Broke, only(applied.old, applied.new))
+            }
+            Edit::Place { .. } => (Did::Placed, only(applied.new, applied.old)),
+            Edit::Interact { .. } => (Did::Used, applied.old.first),
+        };
+        Self {
+            did,
+            player,
+            pos: applied.pos,
+            block,
+        }
+    }
 }
 
 /// One collapse of the frame (ADR 0045): its run of records (the cells it removed), and its
@@ -207,6 +257,16 @@ impl FrameEdits {
             not_saving,
             ..Self::default()
         }
+    }
+
+    /// Keeps what a player did, for the mods' scripts.
+    pub(crate) fn did(&mut self, deed: Deed) {
+        self.deeds.push(deed);
+    }
+
+    /// What players did since the last taking.
+    pub(crate) fn take_deeds(&mut self) -> Vec<Deed> {
+        std::mem::take(&mut self.deeds)
     }
 
     /// What its rules started, taken.

@@ -306,6 +306,32 @@ fn a_busy_tick_defers_in_order_and_drops_past_the_queue() {
 }
 
 #[test]
+fn a_costly_script_does_not_take_the_others_turn() {
+    let mut host = host(Limits {
+        tick_steps: 2_000_000,
+        ..Limits::default()
+    });
+    host.load(
+        "ns:costly",
+        "players.on_joined(function() for _ = 1, 2000 do end print('costly') end)",
+    )
+    .expect("loads");
+    host.load(
+        "ns:cheap",
+        "players.on_joined(function() print('cheap') end)",
+    )
+    .expect("loads");
+    for player in 1..=50 {
+        host.push(Event::PlayersJoined(PlayersJoinedEvent { player }));
+    }
+    let tick = run(&mut host);
+    let of = |name: &str| tick.lines.iter().filter(|(who, _)| who == name).count();
+    assert_eq!(of("ns:cheap"), 50, "all of the cheap one's events ran");
+    assert!((1..50).contains(&of("ns:costly")), "{}", of("ns:costly"));
+    assert_eq!(tick.waiting, 50 - of("ns:costly"));
+}
+
+#[test]
 fn a_failed_script_leaves_the_others_running() {
     let mut host = loaded("players.on_left(function() error('boom') end)");
     host.load("ns:other", "players.on_left(function() print('here') end)")

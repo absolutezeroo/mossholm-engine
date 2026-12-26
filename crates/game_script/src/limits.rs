@@ -20,22 +20,27 @@ pub struct Limits {
     pub reads: u32,
     /// Bytes one answer of a script may make the host allocate.
     pub answer_bytes: usize,
-    /// Events waiting to run, past which the newest are dropped and counted.
+    /// Events waiting for one script, past which its newest are dropped and counted.
     pub waiting: usize,
+}
+
+impl Limits {
+    /// What a server gives its scripts unless its settings say otherwise.
+    pub const DEFAULT: Self = Self {
+        memory_bytes: 16 * 1024 * 1024,
+        load_steps: 200_000_000,
+        event_steps: 2_000_000,
+        tick_steps: 10_000_000,
+        call_ms: 250,
+        reads: 256,
+        answer_bytes: 64 * 1024,
+        waiting: 4096,
+    };
 }
 
 impl Default for Limits {
     fn default() -> Self {
-        Self {
-            memory_bytes: 16 * 1024 * 1024,
-            load_steps: 200_000_000,
-            event_steps: 2_000_000,
-            tick_steps: 10_000_000,
-            call_ms: 250,
-            reads: 256,
-            answer_bytes: 64 * 1024,
-            waiting: 4096,
-        }
+        Self::DEFAULT
     }
 }
 

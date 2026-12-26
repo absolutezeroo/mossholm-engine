@@ -71,7 +71,7 @@ Allowed dependencies: only towards the left of the table, as listed in "May depe
 | `game_sim` | deterministic `FixedUpdate` simulation | `game_voxel`, `game_protocol`, `game_content` | networking, rendering, wall clock |
 | `game_net` | registration of channels/messages/replication | `game_protocol`, `game_sim` | rendering |
 | `game_persistence` | SQL, migrations, the world's journal, players (items later) | `game_protocol`, `game_voxel` | Bevy |
-| `game_server` (lib + bin) | authority, validation, AOI, chunk streaming | all except client | rendering (`wgpu`, `bevy_render`), `game_client` |
+| `game_server` (lib + bin) | authority, validation, AOI, chunk streaming, mods' scripts | all except client | rendering (`wgpu`, `bevy_render`), `game_client` |
 | `game_client` (lib + bin, ADR 0018) | plain voxel rendering, input, prediction | all except persistence/server/worldgen | `sqlx`, `game_persistence`, `game_worldgen`, `game_server` |
 | `game_bots` (lib + bin, ADR 0030) | load-test bots: headless clients that play the protocol | `game_voxel`, `game_protocol`, `game_content`, `game_sim`, `game_net` (dev: `game_server`) | rendering, `game_client`, `game_server`, `game_persistence`, `game_worldgen` |
 | `game_profiler` | scopes, thread pools, journeys and captures: where the time goes (ADR 0077) | — | Bevy; `game_sim`, `game_voxel` and `game_worldgen` never use it (they read no clock) |

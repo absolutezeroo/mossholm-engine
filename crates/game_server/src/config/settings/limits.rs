@@ -28,6 +28,7 @@ use crate::mechanisms::{
 use crate::metrics::SlowTickSettings;
 use crate::player_interest::PlayerInterestLimits;
 use crate::roles::DefaultRoleFlight;
+use crate::scripts::ScriptSettings;
 use crate::session::{JoinLimits, ticks_of_ms};
 use crate::shutdown::ShutdownSettings;
 use crate::streaming::{
@@ -86,6 +87,27 @@ impl ServerConfig {
     pub fn gaze_limits(&self) -> GazeLimits {
         GazeLimits {
             every: self.gaze_update_ticks.value,
+        }
+    }
+
+    /// What the mods' scripts may use and ask (ADR 0050).
+    pub fn script_settings(&self) -> ScriptSettings {
+        // Both fit: their ranges are far below what a `usize` holds.
+        let size = |count: u32| usize::try_from(count).unwrap_or(usize::MAX);
+        ScriptSettings {
+            limits: game_script::Limits {
+                memory_bytes: size(self.script_memory_mib.value).saturating_mul(1024 * 1024),
+                load_steps: self.script_load_steps.value,
+                event_steps: self.script_event_steps.value,
+                tick_steps: self.script_tick_steps.value,
+                call_ms: self.script_call_ms.value,
+                reads: self.script_reads.value,
+                answer_bytes: size(self.script_answer_kib.value).saturating_mul(1024),
+                waiting: size(self.script_waiting.value),
+            },
+            commands_per_tick: size(self.script_commands_per_tick.value),
+            log_lines_per_tick: size(self.script_log_lines_per_tick.value),
+            warn_interval_ticks: self.script_warn_interval_ticks.value,
         }
     }
 

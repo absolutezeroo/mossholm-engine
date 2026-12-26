@@ -27,6 +27,7 @@ game_sim = { path = "crates/game_sim" }
 game_net = { path = "crates/game_net" }
 game_persistence = { path = "crates/game_persistence" }
 game_content = { path = "crates/game_content" }
+game_script = { path = "crates/game_script" }
 game_worldgen = { path = "crates/game_worldgen" }
 game_profiler = { path = "crates/game_profiler" }
 game_profiler_bevy = { path = "crates/game_profiler_bevy" }

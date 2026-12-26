@@ -240,6 +240,7 @@ fn run_world(
     game_server::follow_content_change(&mut app, &world.report);
     game_server::insert_content_rules(&mut app, world.content_rules);
     game_server::insert_emotes(&mut app, world.emotes);
+    game_server::insert_scripts(&mut app, &world.scripts);
     let biome_names = BiomeNames::new(&world.worldgen);
     // Never blocks the tick: a latest-wins mailbox (INV-09).
     game_server::publish_metrics(&mut app, move |snapshot| {

@@ -26,6 +26,7 @@ mod movement;
 mod particles;
 mod players;
 mod pre_game;
+mod scripts;
 mod slots;
 mod streaming;
 mod weather;

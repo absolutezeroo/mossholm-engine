@@ -105,6 +105,8 @@ pub struct LoadedWorld {
     pub bodies: PackBodies,
     /// The content's emotes (ADR 0074): [`crate::insert_emotes`].
     pub emotes: game_content::emotes::PackEmotes,
+    /// The content's scripts (ADR 0050): [`crate::insert_scripts`].
+    pub scripts: Vec<game_content::scripts::PackScript>,
     /// The content's screens (ADR 0071), as `items`.
     pub screens: PackScreens,
     /// The content's skies (ADR 0080), as `items`.
@@ -286,6 +288,7 @@ pub fn open_world_database(
         items,
         bodies,
         emotes,
+        scripts,
         screens,
         skies,
         packs,
@@ -450,6 +453,7 @@ pub fn open_world_database(
             items,
             bodies,
             emotes,
+            scripts,
             screens,
             skies,
             packs,
