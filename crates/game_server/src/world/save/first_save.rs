@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use bevy::prelude::*;
 use game_voxel::ChunkPos;
 
-use crate::world::round_robin;
+use crate::round_robin::round_robin;
 
 #[derive(Debug, Default)]
 pub(super) struct FirstSaves {

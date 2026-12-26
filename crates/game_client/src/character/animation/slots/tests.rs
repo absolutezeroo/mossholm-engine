@@ -24,6 +24,7 @@ fn mine(clip: &str, contact: f32, with: InHand) -> (InHand, Filled<StrikeClip>) 
             clip: clip.to_owned(),
             model: None,
             contact,
+            first_person: None,
             with: with.clone(),
         },
         file: "content/mod/assets/animations/player.ron".to_owned(),

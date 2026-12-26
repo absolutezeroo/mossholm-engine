@@ -1,5 +1,5 @@
 //! What is written never flows: the server's rule of flow, port of `FlowRules::implied` and
-//! `spread` (`game_server::edit::flow`) for full cubes and one fluid, finds nothing to do on
+//! `spread` (`game_server::mechanisms::flow`) for full cubes and one fluid, finds nothing to do on
 //! drawn and on random levels. `game_server` holds the same on the shipped land with the rule
 //! itself.
 

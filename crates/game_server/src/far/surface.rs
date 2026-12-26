@@ -28,7 +28,7 @@ use bevy::tasks::futures::check_ready;
 use bevy::tasks::{Task, TaskPool, TaskPoolBuilder};
 use game_persistence::{ChunkLoads, ColumnKey, DbError, SurfaceAnswer, SurfaceEntry, SurfaceWrite};
 use game_sim::{Tick, VoxelWorld};
-use game_voxel::{BlockPos, MAX_TILE_LEVEL, MIN_TILE_LEVEL, TileKey, Top};
+use game_voxel::{BlockPos, BlockRegistry, MAX_TILE_LEVEL, MIN_TILE_LEVEL, TileKey, Top};
 
 use super::FAR_THREAD_NAME;
 use super::build::{BuildOutcome, Built, ColumnEntries, TileGenerator, build_tile};
@@ -301,19 +301,22 @@ impl ServerSurface {
         }
     }
 
-    /// The frame changed `cells` in `world`: each block column whose top changed gets its new
-    /// top ([`column_top`]), and the tiles holding it are marked dirty at `now`. Bounded by
+    /// The frame changed `cells` in `world`: each block column whose top is no higher than
+    /// its highest change gets that top ([`column_top`]), and the tiles holding it are marked dirty
+    /// at `now` unless this run already knew it. What is not seen from afar, changed over untouched
+    /// land, so writes the generated top once. Bounded by
     /// the frame's changes: one walk down a chunk column per changed block column, four tiles
     /// per changed top.
     pub(crate) fn cells_changed(
         &mut self,
         world: &VoxelWorld,
+        registry: &BlockRegistry,
         sky: &ServerSky,
         cells: impl IntoIterator<Item = BlockPos>,
         now: Tick,
     ) {
         for ((x, z), highest_changed) in changed_columns(cells) {
-            let Some(top) = column_top(world, sky, x, z) else {
+            let Some(top) = column_top(world, registry, sky, x, z) else {
                 continue;
             };
             // Every cell above the highest change is as it was: so is the top.

@@ -1,5 +1,5 @@
-//! The shipped blocks drawn by their parts (ADR 0059: plants made of sheets, switches), and the
-//! water under a ceiling, into pictures to look at, without a window. The tests themselves only
+//! The shipped blocks drawn by their parts (ADR 0059: switches) or by a free model (ADR 0076:
+//! plants made of sheets), and the water under a ceiling, into pictures to look at, without a window. The tests themselves only
 //! check that they draw. Ignored by default:
 //!
 //! ```sh
@@ -10,19 +10,30 @@ use bevy::camera::visibility::NoFrustumCulling;
 use bevy::prelude::*;
 use game_content::test_support::shipped_registry;
 use game_voxel::{
-    BlockId, BlockPos, ChunkPos, ChunkStorage, MovingRender, Neighbourhood, PaddedChunk,
-    mesh_greedy,
+    BlockAppearances, BlockId, BlockPos, ChunkPos, ChunkStorage, MovingRender, Neighbourhood,
+    Offset, PaddedChunk, mesh_greedy,
 };
 
 use super::chunks::{ChunkMaterial, CutoutMaterial, TranslucentMaterial, bucket_mesh};
 use super::fluid_gpu_tests::{app, looks, picture};
+use super::models::ModelMesh;
 use super::moving::passages::LiveParts;
 use super::moving::quads::PartQuads;
 
 /// Draws the chunk where `cell` names each block and fluid (`""`: none) as `view` sees it.
 fn draw(name: &str, view: Transform, cell: impl Fn(BlockPos) -> (&'static str, &'static str)) {
+    let looks = looks(&shipped_registry());
+    draw_with(looks, name, view, cell);
+}
+
+/// [`draw`] with other looks of the shipped blocks.
+fn draw_with(
+    looks: BlockAppearances,
+    name: &str,
+    view: Transform,
+    cell: impl Fn(BlockPos) -> (&'static str, &'static str),
+) {
     let registry = shipped_registry();
-    let looks = looks(&registry);
     let id = |name: &str| -> BlockId {
         if name.is_empty() {
             return BlockId::AIR;
@@ -55,11 +66,15 @@ fn draw(name: &str, view: Transform, cell: impl Fn(BlockPos) -> (&'static str, &
         let parts = PartQuads::new(&buckets.moving, render, &live, &looks);
         bucket_mesh(mesh, parts, &looks)
     });
+    let [opaque, cutout, translucent] = meshes;
+    let models = ModelMesh::new(&buckets.models, &looks).map(|models| models.mesh);
+    let meshes = [opaque, cutout, translucent, models];
     let mut app = app(looks);
     let materials = [
         app.world().resource::<ChunkMaterial>().0.clone(),
         app.world().resource::<CutoutMaterial>().0.clone(),
         app.world().resource::<TranslucentMaterial>().0.clone(),
+        app.world().resource::<CutoutMaterial>().0.clone(),
     ];
     for (mesh, material) in meshes.into_iter().zip(materials) {
         let Some(mesh) = mesh else {
@@ -124,6 +139,42 @@ fn plants_and_switches() {
             _ => None,
         };
         (block.unwrap_or_default(), "")
+    });
+}
+
+/// The plants moved and turned by where they stand (`offset`), each otherwise: on the sand or a
+/// little in it, never over it.
+#[test]
+#[ignore = "needs a GPU"]
+fn plants_stand_by_their_position() {
+    let registry = shipped_registry();
+    let offset = Offset {
+        sideways: 4,
+        down: 2,
+        up: 0,
+        step: 1,
+        rotate: true,
+        column: false,
+    };
+    let offsets = registry.ids().map(|id| {
+        let plant = registry.name(id).is_some_and(|name| name.contains("coral"));
+        (plant && registry.collision(id).is_empty()).then_some(offset)
+    });
+    let looks = looks(&registry).with_offsets(offsets.collect());
+    let view = Transform::from_xyz(8.0, 9.0, 15.0).looking_at(Vec3::new(8.0, 4.5, 7.0), Vec3::Y);
+    draw_with(looks, "plants_stand_by_their_position", view, |p| {
+        let block = match (p.y, p.z) {
+            (..4, _) => "sand",
+            (4, 4..=10) if (3..=13).contains(&p.x) && (p.x + p.z) % 2 == 0 => {
+                if p.x < 8 {
+                    "horn_coral_fan"
+                } else {
+                    "tube_coral"
+                }
+            }
+            _ => "",
+        };
+        (block, "")
     });
 }
 

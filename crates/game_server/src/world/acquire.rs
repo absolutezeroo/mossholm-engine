@@ -22,11 +22,12 @@ use game_protocol::WorldToClient;
 use game_voxel::{ChunkPos, ChunkRevision, ChunkStorage};
 use game_worldgen::Generated;
 
+use super::ChunkGenerator;
 use super::generation::{GenerationError, generate};
 use super::sky::SkyFacts;
-use super::{ChunkGenerator, EditRecord};
-use crate::edit::ChunkOwes;
+use crate::mechanisms::ChunkOwes;
 
+use crate::mechanisms::EditRecord;
 use restore::compacted;
 pub(crate) use restore::{Replayed, replay, restore};
 pub use restore::{RestoreError, UnreadableChunk};

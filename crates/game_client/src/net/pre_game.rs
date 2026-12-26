@@ -247,6 +247,12 @@ fn answer_pre_game(
                                  their shape alone"
                             );
                         }
+                        if resolved.blocks.models().is_crowded() {
+                            warn!(
+                                "the blocks have more different model faces than can be drawn: \
+                                 some show their shape alone"
+                            );
+                        }
                         let untinted = resolved.blocks.untinted();
                         if untinted > 0 {
                             warn!(

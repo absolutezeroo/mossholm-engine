@@ -322,3 +322,32 @@ fn an_unknown_character_is_refused() {
     let error = refusal(&[base(), pack("mod", &["base"], file)]);
     assert!(error.contains("unknown character `base:nobody`"), "{error}");
 }
+
+/// What its own player sees of an arm: named beside the clip, in its model, and refused as it is.
+#[test]
+fn an_arm_may_have_a_clip_for_its_own_player() {
+    let with = |seen: &str| {
+        let file = BASE.replace(
+            r#"contact: 0.24)]"#,
+            &format!(
+                r#"contact: 0.24, first_person: "{seen}")], hold: [(clip: "carry", first_person: "{seen}")]"#
+            ),
+        );
+        pack("base", &[], &file)
+    };
+    let said = load(&[with("swing_seen")]).unwrap();
+    let seen = Some("swing_seen".to_owned());
+    assert_eq!(said.mine[&InHand::Anything].clip.first_person, seen);
+    assert_eq!(said.hold[&InHand::Anything].clip.first_person, seen);
+    assert_eq!(
+        load(&[base()]).unwrap().mine[&InHand::Anything]
+            .clip
+            .first_person,
+        None
+    );
+    let Err(LoadError::Invalid(errors)) = load(&[with(&"a".repeat(MAX_CLIP_NAME_BYTES + 1))])
+    else {
+        panic!("a name too long is taken");
+    };
+    assert_eq!(errors.len(), 2, "{errors:#?}");
+}

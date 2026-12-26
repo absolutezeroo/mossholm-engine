@@ -281,7 +281,7 @@ fn accepted_edits_are_journaled_and_nothing_is_accepted_when_not_saving() {
             assert_eq!(limiter.accepted, 1);
             assert_eq!(
                 frame.records,
-                [crate::world::EditRecord {
+                [crate::mechanisms::EditRecord {
                     pos: cell,
                     revision: ChunkRevision(1),
                     block: BlockId::AIR,

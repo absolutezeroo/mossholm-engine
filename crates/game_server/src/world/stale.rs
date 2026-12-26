@@ -19,8 +19,7 @@ use game_protocol::WorldToClient;
 use game_sim::VoxelWorld;
 use game_voxel::ChunkPos;
 
-use super::ChunkMessages;
-use crate::edit::refresh_cached_payload;
+use super::{ChunkMessages, changed_chunk_payload, layer_payload};
 
 /// Changed chunks encoded again at most per tick for the clients' streams, all links together,
 /// and as many for the checkpoints that can wait: the next ones wait a tick. A typical chunk
@@ -51,6 +50,41 @@ impl StaleChunks {
     #[cfg(test)]
     pub(crate) fn contains(&self, pos: ChunkPos) -> bool {
         self.chunks.contains(&pos)
+    }
+}
+
+/// Re-encodes the cached message of chunk `pos` from `world`, its revision unchanged
+/// ([`CurrentBytes`], when a client or a checkpoint needs a changed chunk's bytes), so they
+/// get the edited chunk. `false` if the chunk has no cached message or could not be encoded.
+pub(crate) fn refresh_cached_payload(
+    messages: &mut ChunkMessages,
+    world: &VoxelWorld,
+    pos: ChunkPos,
+) -> bool {
+    let Some(chunk) = world.chunk(pos) else {
+        return false;
+    };
+    let Some(WorldToClient::ChunkData {
+        payload,
+        parts,
+        fluids,
+        ..
+    }) = messages.0.get_mut(&pos)
+    else {
+        return false;
+    };
+    match (
+        changed_chunk_payload(chunk),
+        layer_payload(world.second_layer(pos)),
+        layer_payload(world.fluid_layer(pos)),
+    ) {
+        (Ok(fresh), Ok(fresh_parts), Ok(fresh_fluids)) => {
+            *payload = fresh;
+            *parts = fresh_parts;
+            *fluids = fresh_fluids;
+            true
+        }
+        _ => false,
     }
 }
 

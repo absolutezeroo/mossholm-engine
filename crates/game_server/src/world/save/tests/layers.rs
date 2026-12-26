@@ -1,5 +1,6 @@
 //! What rides with a chunk: its second parts, its fluids, its sky, its surface, its timed cells.
 
+use crate::mechanisms::EditRecord;
 use std::collections::BTreeSet;
 
 use game_persistence::{

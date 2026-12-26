@@ -9,7 +9,8 @@
 //! entered by to that one, and never back toward a direction already taken; the chunk entities
 //! it does not reach are hidden. The camera's own chunk and its face neighbours are always
 //! reached. From a chunk nothing is known of (above or below the world, past the loaded chunks,
-//! not meshed yet) sight may go anywhere: nothing is hidden. Client only: nothing is sent or
+//! not meshed yet) sight may go anywhere: nothing is hidden. The same walk hides what is only
+//! drawn up to a distance (a chunk's free models, [`DrawnUntil`]). Client only: nothing is sent or
 //! decided.
 
 use std::collections::VecDeque;
@@ -23,6 +24,7 @@ use game_sim::VoxelWorld;
 use game_voxel::{BlockRegistry, ChunkPos, Face, FaceConnectivity, face_connectivity};
 
 use super::chunks::ChunkEntities;
+use super::models::DrawnUntil;
 
 /// Each chunk's connectivity, as its mesh was last built: only looked up, never iterated for
 /// output. A chunk without an entry (loaded but not meshed yet, or not loaded) stops the walk.
@@ -167,7 +169,8 @@ pub fn plugin(app: &mut App) {
 }
 
 /// Walks from the active 3D camera's chunk when [`should_walk`] says so, and shows exactly the
-/// chunk entities the walk reaches; all of them when nothing is known of the camera's chunk.
+/// chunk entities the walk reaches; all of them when nothing is known of the camera's chunk. Never
+/// one farther than it is drawn.
 fn hide_unseen_chunks(
     mut sight: ResMut<'_, ChunkSight>,
     cameras: Query<'_, '_, (&Camera, &GlobalTransform), With<Camera3d>>,
@@ -175,7 +178,7 @@ fn hide_unseen_chunks(
     settings: Res<'_, super::meshing::MeshingSettings>,
     time: Res<'_, Time<Real>>,
     // Never the interface's.
-    mut visibility: Query<'_, '_, &mut Visibility, Without<Node>>,
+    mut visibility: Query<'_, '_, (&mut Visibility, Option<&DrawnUntil>), Without<Node>>,
 ) {
     if entities.is_changed() {
         sight.entities_changed = true;
@@ -204,14 +207,17 @@ fn hide_unseen_chunks(
         .get(start)
         .map(|_| reachable(start, |pos| sight.get(pos)));
     for (pos, entity) in entities.entities() {
-        let wanted = if seen.as_ref().is_none_or(|seen| seen.contains(&pos)) {
+        let Ok((mut current, until)) = visibility.get_mut(entity) else {
+            continue;
+        };
+        let reached = seen.as_ref().is_none_or(|seen| seen.contains(&pos))
+            && until.is_none_or(|until| until.reaches(pos, start));
+        let wanted = if reached {
             Visibility::Inherited
         } else {
             Visibility::Hidden
         };
-        if let Ok(mut current) = visibility.get_mut(entity)
-            && *current != wanted
-        {
+        if *current != wanted {
             *current = wanted;
         }
     }

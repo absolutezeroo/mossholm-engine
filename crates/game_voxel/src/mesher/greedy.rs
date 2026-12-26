@@ -39,7 +39,7 @@ use super::joins::{face_texture, joined_texture};
 use super::mesh::quad_indices;
 use super::{
     ChunkMesh, FACES, FaceAxes, PADDED, PaddedChunk, add, corner_shading, culled_by_its_kind, dot,
-    drawn_as_boxes, hidden_by_a_join, moving, push_boxes, scale,
+    drawn_as_boxes, hidden_by_a_join, models, moving, push_boxes, scale,
 };
 use crate::appearance::{BlockAppearances, FaceFlags, FaceTexture};
 use crate::chunk::storage::BlockId;
@@ -106,6 +106,13 @@ pub fn mesh_greedy(
     for &p in &columns.moving {
         moving::list(&mut mesh, padded, registry, appearances, p);
     }
+    for &p in &columns.models {
+        let has_room = models::list(&mut mesh, padded, registry, appearances, p);
+        let block = padded.cell(p).first;
+        if !has_room && appearances.hides_shape(block) {
+            push_boxes(&mut mesh, padded, registry, appearances, p, block, None);
+        }
+    }
     if !padded.fluids.is_empty() {
         fluid::push_greedy(&mut mesh, padded, &columns, registry, appearances, uniform);
     }
@@ -126,7 +133,8 @@ fn axis_of(v: [i32; 3]) -> usize {
 /// Occupancy of the padded sample as bit columns along each axis: `[axis][column(axis, q)]`,
 /// bit `q[axis]`.
 struct Columns {
-    /// Cells drawn as cubes: neither air nor drawn as boxes, nor by their moving parts alone.
+    /// Cells drawn as cubes: neither air nor drawn as boxes, nor by their moving parts or their
+    /// model alone.
     filled: [Vec<u64>; 3],
     /// Cells hiding all their faces: they darken AO.
     opaque: [Vec<u64>; 3],
@@ -137,6 +145,8 @@ struct Columns {
     boxed: Vec<[i32; 3]>,
     /// The chunk's own cells whose look has moving parts, likewise.
     moving: Vec<[i32; 3]>,
+    /// The chunk's own cells whose look has a free model, likewise.
+    models: Vec<[i32; 3]>,
 }
 
 /// What [`Columns::new`] asks of a block, once for a run of it.
@@ -147,16 +157,18 @@ struct Asked {
     alone: bool,
     hidden: u8,
     moves: bool,
+    has_model: bool,
 }
 
 impl Asked {
     fn of(block: BlockId, registry: &BlockRegistry, appearances: &BlockAppearances) -> Self {
-        let alone = appearances.moving().is_alone(block);
+        let alone = appearances.hides_shape(block);
         Self {
             as_boxes: !alone && drawn_as_boxes(registry, block),
             alone,
             hidden: registry.occluded_faces(block),
             moves: !appearances.moving().of(block).is_empty(),
+            has_model: appearances.models().has(block),
         }
     }
 }
@@ -168,6 +180,7 @@ impl Columns {
         let mut covering: [Vec<u64>; 6] = std::array::from_fn(|_| vec![0; COLUMNS]);
         let mut boxed = Vec::new();
         let mut moving = Vec::new();
+        let mut models = Vec::new();
         // Runs of the same block are the rule (air, solid ground): one lookup per run.
         let mut last: Option<(BlockId, Asked)> = None;
         // No second layer in the 27 chunks (the rule): the loop reads none.
@@ -190,6 +203,7 @@ impl Columns {
                     alone: false,
                     hidden: registry.cell_occluded_faces(cell),
                     moves: false,
+                    has_model: false,
                 }
             } else {
                 match last {
@@ -207,13 +221,18 @@ impl Columns {
             let is_filled = block != BlockId::AIR && !as_boxes && !asked.alone;
             // `PaddedChunk` order: x fastest, then z, then y.
             let q = [i % SIDE, i / COLUMNS, i / SIDE % SIDE];
-            if (as_boxes || asked.moves) && q.iter().all(|&c| (1..=SIZE).contains(&c)) {
+            if (as_boxes || asked.moves || asked.has_model)
+                && q.iter().all(|&c| (1..=SIZE).contains(&c))
+            {
                 let p = q.map(|c| c as i32 - 1);
                 if as_boxes {
                     boxed.push(p);
                 }
                 if asked.moves {
                     moving.push(p);
+                }
+                if asked.has_model {
+                    models.push(p);
                 }
             }
             if !is_filled && hidden == 0 {
@@ -242,6 +261,7 @@ impl Columns {
             covering,
             boxed,
             moving,
+            models,
         }
     }
 

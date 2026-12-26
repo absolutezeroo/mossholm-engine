@@ -31,14 +31,12 @@ game_client terrain video
 game_content blocks items
 game_persistence error player
 game_persistence error request
-game_server commands edit
 game_server commands session
 game_server config lan
 game_server config metrics
 game_server config world
 game_server edit intents
 game_server edit session
-game_server edit world
 game_server failures metrics
 game_server far session
 game_server far world

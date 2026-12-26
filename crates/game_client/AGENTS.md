@@ -97,10 +97,12 @@ cargo nextest run -p game_client --features debug_remote --locked
   to fit them (`terrain::slabs`): change neither alone. `game/memory` tells what is taken, what
   is used and by what.
 - Shaders are embedded in the binary, never loaded from the content folder. `BlockTints`,
-  `HeldLightBuffer` and `MovingTables` are written in place, never through a material, never
+  `HeldLightBuffer`, `MovingTables` and `ModelCorners` are written in place, never through a material, never
   resized.
 - A moving part (ADR 0059) is never an entity nor meshed again while it moves; a slot of
   `terrain::moving::passages` is given back only once no mesh drawn names it.
+- A free model (ADR 0076) is quads in its chunk's `Bucket::Models`, never an entity a block;
+  that bucket never counts as the chunk's land (`ChunkEntities::columns`).
 - `random_quarter_turns` (mirrors `game_voxel`) and the skin shader (mirrors `SkinData::texel`)
   change together with their mirror. Turned UVs use `textureSampleGrad`, never implicit
   derivatives; an overlay layer's alpha is never coverage.
