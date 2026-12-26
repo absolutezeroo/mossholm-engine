@@ -9,12 +9,11 @@ use crate::test_support::{TempDir, shipped_content, worlds_config};
 use crate::world::acquire::{Acquired, SavedBlocks, acquire_blocking};
 use crate::world::{ChunkGenerator, open_world_database};
 
-fn machines() -> Scene {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../perf/scenes/machines.ron"
-    );
-    ron::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+/// A scene of the repository.
+fn shipped(name: &str) -> Scene {
+    let scenes = concat!(env!("CARGO_MANIFEST_DIR"), "/../../perf/scenes");
+    let text = std::fs::read_to_string(format!("{scenes}/{name}.ron")).unwrap();
+    ron::from_str(&text).unwrap()
 }
 
 /// A scene of one station of one copy at the corner.
@@ -102,7 +101,7 @@ fn what_cannot_be_laid_is_refused_with_its_station() {
 /// and what pushes still pushes at the end, so a run measures the same work whenever it looks.
 #[test]
 fn the_machines_never_stop() {
-    let mut scene = machines();
+    let mut scene = shipped("machines");
     for station in &mut scene.stations {
         station.copies = (1, 1);
     }
@@ -149,6 +148,21 @@ fn the_machines_never_stop() {
     for (seen, (pos, property)) in seen.iter().zip(&machines) {
         assert_eq!(seen, &[true; 2], "`{property}` at {pos:?}");
     }
+}
+
+/// The whole scene can be laid, and the one for flights leaves the land alone.
+#[test]
+fn the_shipped_scenes_are_laid() {
+    let (registry, _) = shipped_content();
+    let laid = |name: &str| {
+        let scene = shipped(name);
+        scene.chunks(&registry, ChunkPos::new(0, 0, 0)).unwrap()
+    };
+    let (chunks, blocks) = laid("machines");
+    assert_eq!(chunks.len(), 8 * 8 * 3);
+    assert!(blocks > 20_000, "{blocks}");
+    let (chunks, blocks) = laid("land");
+    assert_eq!((chunks.len(), blocks), (0, 0));
 }
 
 /// Written in a world, over the generated land: the server reads it back, as chunks somebody

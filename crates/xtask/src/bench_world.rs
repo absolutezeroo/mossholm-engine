@@ -19,7 +19,9 @@ const DEFAULT_SCENE: &str = "machines";
 pub const USAGE: &str = "cargo xtask bench-world [SCENE] [--worlds DIR]
   Makes the world of perf/scenes/SCENE.ron (default machines: signals, pistons, falling
   water, dark halls with blinking lamps, houses, on flat ground around the spawn), again if it
-  was made before; `fly-bench --world SCENE` flies over a copy of it.
+  was made before; `fly-bench --world SCENE` flies over a copy of it. Scene `land` is the
+  generated land as it is the day it is made, for flights over terrain that streams in: later
+  changes of the generator's settings do not reach it.
   --worlds DIR       makes it there instead, as world bench-SCENE, to play in it by hand; refused
                      when DIR has one already";
 

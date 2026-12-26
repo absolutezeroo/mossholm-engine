@@ -1,0 +1,13 @@
+// The generated land, left as it is: what flights over streamed terrain are compared on. A world
+// keeps the generator settings it was made with, so a change of `worldgen.ron` moves nothing in this
+// one until `cargo xtask bench-world land` makes it again, and each flight begins from a copy where
+// no chunk was ever generated.
+//
+//   cargo xtask fly-bench <game> --world land --noclip --fly-speed 6 --view-distance 32 --capture
+(
+    ground: "mossholm_survival:stone",
+    size: 0,
+    height: 1,
+    blocks: {},
+    stations: [],
+)

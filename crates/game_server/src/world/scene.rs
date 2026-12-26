@@ -34,7 +34,8 @@ const BATCH: usize = 64;
 pub struct Scene {
     /// The block the ground is made of.
     pub ground: String,
-    /// How far the scene goes, in chunks each way from the corner of the spawn's chunk.
+    /// How far the scene goes, in chunks each way from the corner of the spawn's chunk: 0 leaves the
+    /// generated land as it is, in a world that keeps the settings it was made with.
     pub size: i32,
     /// How many chunks above the ground it clears.
     pub height: i32,
@@ -108,8 +109,8 @@ impl Scene {
         origin: ChunkPos,
     ) -> anyhow::Result<(BTreeMap<ChunkPos, ChunkCells>, usize)> {
         ensure!(
-            (1..=MAX_SIZE).contains(&self.size) && (1..=MAX_HEIGHT).contains(&self.height),
-            "a scene goes from 1 to {MAX_SIZE} chunks each way and is 1 to {MAX_HEIGHT} high"
+            (0..=MAX_SIZE).contains(&self.size) && (1..=MAX_HEIGHT).contains(&self.height),
+            "a scene goes from 0 to {MAX_SIZE} chunks each way and is 1 to {MAX_HEIGHT} high"
         );
         let ground = state_of(registry, &self.ground).context("ground")?;
         let mut states = BTreeMap::from([('.', BlockId::AIR)]);
