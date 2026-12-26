@@ -13,8 +13,8 @@
 //! Except what is blended ([`Blended`]), which Bevy still culls on the CPU. It keeps those meshes in
 //! one list from the farthest to the nearest, and each frame, on the render thread, sorts it whole,
 //! and gives nearly each mesh a draw and a compute pass of its own (neighbours of the list are
-//! rarely in one mesh slab), whether the camera sees it or not: more than a millisecond at view
-//! distance 32 for water that takes the card some hundredths of one. Culled first, the list holds
+//! rarely in one buffer), whether the camera sees it or not: more than a millisecond at view
+//! distance 32 for faces that take the card some hundredths of one. Culled first, the list holds
 //! what the camera looks towards alone. A turn extracts again those that come into view, few beside
 //! the chunks.
 //!
