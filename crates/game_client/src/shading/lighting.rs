@@ -1,6 +1,6 @@
 //! The shading shared by the terrain and the characters (ADR 0044): `lighting.wesl`, a WESL
 //! module every lit material shader imports
-//! (`import game_client::shading::lighting::{HeldLight, ShadingLook, shade_lit};`), so the
+//! (`import game_client::shading::lighting::{ShadingLook, shade_lit};`), so the
 //! ground and the characters are lit alike. Its values are the [`ShadingLook`] uniform, built
 //! from [`ShadingSettings`] and bound at [`SHADING_LOOK_BINDING`] in every material
 //! (`TerrainExtension::shading`, `CharacterExtension::shading`, `SkinExtension::shading`),
@@ -8,7 +8,8 @@
 //! terrain stays one batch).
 //!
 //! `shade_lit`: the albedo times a fixed brightness per face, the corner's AO and the voxel
-//! light (ADR 0042). Fog stays Bevy's (`main_pass_post_lighting_processing`, called by each
+//! light (ADR 0042), the sky's part of it times what the hour makes of it
+//! ([`frame_light`](super::frame_light), ADR 0080). Fog stays Bevy's (`main_pass_post_lighting_processing`, called by each
 //! shader); the camera has no tonemapping.
 
 use bevy::{
@@ -79,18 +80,25 @@ impl Default for ShadingLook {
     }
 }
 
-/// Keeps `lighting.wesl` loaded: it is only ever imported, never a pipeline's own shader, so
-/// nothing else holds a handle to it (Bevy's `load_shader_library!` forgets the handle
+/// `frame_light.wesl`, what the lit materials and `lighting.wesl` read at
+/// `frame_light::FRAME_LIGHT_BINDING`: a library like `lighting.wesl`.
+pub const FRAME_LIGHT_SHADER: &str = "embedded://game_client/shading/frame_light.wesl";
+
+/// Keeps the two libraries loaded: they are only ever imported, never a pipeline's own shader, so
+/// nothing else holds a handle to them (Bevy's `load_shader_library!` forgets the handle
 /// instead, which the workspace's `mem_forget` lint refuses).
 #[derive(Resource, Debug)]
 struct ShadingShaderLibrary(
-    #[expect(dead_code, reason = "held only to keep the shader library loaded")] Handle<Shader>,
+    #[expect(dead_code, reason = "held only to keep the shader libraries loaded")]
+    [Handle<Shader>; 2],
 );
 
 pub fn plugin(app: &mut App) {
     embedded_asset!(app, "lighting.wesl");
-    let library = app.world().resource::<AssetServer>().load(SHADER);
-    app.insert_resource(ShadingShaderLibrary(library))
+    embedded_asset!(app, "frame_light.wesl");
+    let assets = app.world().resource::<AssetServer>();
+    let libraries = [SHADER, FRAME_LIGHT_SHADER].map(|path| assets.load(path));
+    app.insert_resource(ShadingShaderLibrary(libraries))
         .add_systems(
             Update,
             sync_materials
@@ -169,6 +177,7 @@ mod tests {
     use crate::shading::shader_struct_fields;
 
     const SOURCE: &str = include_str!("lighting.wesl");
+    const FRAME_LIGHT: &str = include_str!("frame_light.wesl");
     const TERRAIN: &str = include_str!("../terrain/terrain.wesl");
     const CHARACTER: &str = include_str!("../character/character.wesl");
     const SKIN: &str = include_str!("../character/skin.wesl");
@@ -194,15 +203,15 @@ mod tests {
     }
 
     /// Every lit material shader imports the module, binds the uniform at
-    /// [`SHADING_LOOK_BINDING`] and the held light at `HELD_LIGHT_BINDING`, and lights through
+    /// [`SHADING_LOOK_BINDING`] and the frame light at `FRAME_LIGHT_BINDING`, and lights through
     /// `shade_lit`, never Bevy's `apply_pbr_lighting` nor a cast shadow.
     #[test]
     fn every_material_lights_through_the_shared_function() {
         let binding =
             format!("@binding({SHADING_LOOK_BINDING})\nvar<uniform> shading_look: ShadingLook;");
-        let held = format!(
-            "@binding({})\nvar<storage, read> held_light: HeldLight;",
-            crate::shading::held_light::HELD_LIGHT_BINDING
+        let frame = format!(
+            "@binding({})\nvar<storage, read> frame_light: FrameLight;",
+            crate::shading::frame_light::FRAME_LIGHT_BINDING
         );
         for (name, source) in [
             ("terrain.wesl", TERRAIN),
@@ -210,14 +219,13 @@ mod tests {
             ("skin.wesl", SKIN),
         ] {
             let source = source.replace("\r\n", "\n");
-            let import =
-                "import game_client::shading::lighting::{HeldLight, ShadingLook, shade_lit};";
             for part in [
-                import,
+                "import game_client::shading::frame_light::FrameLight;",
+                "import game_client::shading::lighting::{ShadingLook, shade_lit};",
                 binding.as_str(),
-                held.as_str(),
+                frame.as_str(),
                 "shade_lit(pbr_input, ",
-                "shading_look, held_light);",
+                "shading_look, frame_light);",
             ] {
                 assert!(source.contains(part), "{name} must contain `{part}`");
             }
@@ -230,13 +238,59 @@ mod tests {
         }
         assert!(!SOURCE.contains("fetch_directional_shadow("));
         // The import path is the embedded path (bevy_shader 0.20.1 `Shader::from_wesl`).
-        assert_eq!(
-            SHADER
-                .strip_prefix("embedded://")
-                .and_then(|path| path.strip_suffix(".wesl"))
-                .map(|path| path.replace('/', "::")),
-            Some("game_client::shading::lighting".to_owned())
-        );
+        for (shader, module) in [
+            (SHADER, "game_client::shading::lighting"),
+            (FRAME_LIGHT_SHADER, "game_client::shading::frame_light"),
+        ] {
+            let path = shader.strip_prefix("embedded://").unwrap();
+            let path = path.strip_suffix(".wesl").unwrap().replace('/', "::");
+            assert_eq!(path, module);
+        }
+        // Libraries: an entry point would need a pipeline of its own.
+        for source in [SOURCE, FRAME_LIGHT] {
+            assert!(!source.contains("@fragment") && !source.contains("@vertex"));
+        }
+    }
+
+    /// `light_curve` on the CPU, of a level 0 to 15.
+    fn curve(level: u8) -> f32 {
+        let level = f32::from(level) / 15.0;
+        level / (4.0 - 3.0 * level)
+    }
+
+    /// The brightness of `shade_lit`, on the CPU (the lines the test reads are the shader's), a
+    /// channel of a surface: `sky` and `block` are its levels, 0 to 15, `sky_light` what the
+    /// hour makes of the sky's.
+    fn brightness(sky: u8, block: u8, sky_light: f32, look: &ShadingLook) -> f32 {
+        (curve(sky) * sky_light)
+            .max(curve(block) * look.block_light)
+            .max(look.darkness)
+    }
+
+    /// Full day is the light of before the sky had an hour, bit for bit, at every pair of levels.
+    /// At night a lamp gives as much as by day, a surface no light reaches keeps the least, and
+    /// what the sky lights goes down with it, never below that least.
+    #[test]
+    fn the_hour_dims_the_sky_alone() {
+        for line in [
+            "return clamped / (vec4<f32>(4.0) - 3.0 * clamped);",
+            "let sky = curve.a * frame.sky_light.rgb;",
+            "let brightness = max(max(sky, curve.rgb * look.block_light), vec3<f32>(look.darkness));",
+        ] {
+            assert!(SOURCE.contains(line), "lighting.wesl lost `{line}`");
+        }
+        let look = ShadingLook::default();
+        for (sky, block) in (0..=15).flat_map(|sky| (0..=15).map(move |block| (sky, block))) {
+            let before = curve(sky)
+                .max(look.darkness)
+                .max(curve(block) * look.block_light);
+            assert_eq!(brightness(sky, block, 1.0, &look), before, "{sky} {block}");
+            let night = brightness(sky, block, 0.12, &look);
+            assert!(look.darkness <= night && night <= before, "{sky} {block}");
+        }
+        assert_eq!(brightness(15, 15, 0.12, &look), 1.0, "a lamp at night");
+        assert_eq!(brightness(0, 0, 0.12, &look), look.darkness, "a cave");
+        assert_eq!(brightness(15, 0, 0.12, &look), 0.12, "a field at night");
     }
 
     /// The shader weights the face brightnesses by the normal's squared components: a voxel

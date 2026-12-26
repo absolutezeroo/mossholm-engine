@@ -35,6 +35,13 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     `cobblestone_slope` in a line up a hill: walk, run, jump and sneak up and down, turn on one, walk
     across. Does the view stay smooth? The outline, the cracks, and how the sides are lit.
 
+11e. **Night** (ADR 0080, step 1 of `docs/specs/sky.md`). Not built nor tested yet: written without
+    compiling. Run `cargo run -p game --features debug_remote`, stand where a cave mouth
+    and a lamp are in view under the open sky, and set six nights in turn (skill `debug-running-game`):
+    `game/sky {"level": L, "tint": "#a9bbff"}` with `L` at 0.30, 0.25, 0.20, 0.16, 0.12 and 0.08; then the
+    chosen one with `"darkness": 0.03` beside 0.04. Which night is a full moon's, which a new moon's? Can one
+    walk in it, and is the cave darker than the field? The sky itself stays blue until step 2.
+
 ## The player (10 minutes)
 
 12. **Character.** Its look from every side, its face and hair, in the hand and in third person.

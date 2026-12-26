@@ -177,7 +177,7 @@ fn the_terrain_shader_draws_the_animations() {
     .init_resource::<game_sim::Bodies>()
     .insert_resource(super::far::mask::DrawnMask::new(1))
     .add_plugins((
-        crate::shading::held_light::plugin,
+        crate::shading::frame_light::plugin,
         crate::shading::lighting::plugin,
         super::far::mask::view_plugin,
         super::material::plugin,

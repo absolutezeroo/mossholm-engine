@@ -1,18 +1,20 @@
 // The base rendering's shading (ADR 0044), shared by the terrain (`terrain.wesl`) and the
 // characters (`character.wesl`, `skin.wesl`). Imported as `game_client::shading::lighting`
 // (the embedded path), in forward fragment shaders. Each material binds its own `ShadingLook`
-// uniform at binding 110 (`game_client::shading::lighting::SHADING_LOOK_BINDING`) and its
-// held light at binding 111, and calls `shade_lit`.
+// uniform at binding 110 (`game_client::shading::lighting::SHADING_LOOK_BINDING`) and the
+// `FrameLight` they all share at binding 111 (`frame_light.wesl`), and calls `shade_lit`.
 //
 // Plain voxel shading, Minecraft's: colour = albedo × face × AO × light. A fixed brightness
 // per face (top 1.0, north and south 0.8, east and west 0.6, bottom 0.5 by default); the
 // corner's AO curve; per colour channel the brighter of the sky light and the block light,
-// each through Minecraft's level curve, never below `darkness`. No sun, no ambient light, no
+// each through Minecraft's level curve, the sky's then times what the hour makes of it, never
+// below `darkness`. No sun, no ambient light, no
 // cast shadow, no physically based lighting, no exposure: the result is a display colour in
 // linear light (the camera has no tonemapping); the caller applies the fog. Values are made
 // safe on the Rust side (`ShadingLook::new`: no NaN).
 
 import bevy_pbr::render::pbr_types::PbrInput;
+import game_client::shading::frame_light::{FrameLight, HeldLight};
 
 // `game_client::shading::lighting::ShadingLook` (same fields, same order: checked by a test).
 struct ShadingLook {
@@ -28,14 +30,6 @@ struct ShadingLook {
     // sky nor a block lights a surface.
     block_light: f32,
     darkness: f32,
-}
-
-// ADR 0042: the local held light (`game_client::shading::held_light::HeldLight`, a
-// storage buffer at binding 111 of each material). `color.rgb`: the held block's levels over
-// 15 (0: nothing held lights); `origin.xyz`: where it shines from (world blocks).
-struct HeldLight {
-    color: vec4<f32>,
-    origin: vec4<f32>,
 }
 
 // Light factor of a voxel corner with ambient occlusion `ao` (0 fully occluded, 1 open).
@@ -70,21 +64,23 @@ fn held_light_at(position: vec3<f32>, held: HeldLight) -> vec3<f32> {
 
 // Lights a fragment (ADR 0044): `ao` is the corner's AO level (0 fully occluded, 1 open; 1
 // where there is none); `light` the cell's red, green and blue block light and its sky light,
-// each 0 to 1, interpolated (smooth light, ADR 0042); the held light (`held`) adds to the
-// block channels, the brighter wins. Each channel takes the brighter of the sky and the
-// blocks, so daylight hides a block that glows, as it should. The material's emissive colour adds on top.
+// each 0 to 1, interpolated (smooth light, ADR 0042); the held light adds to the block channels,
+// the brighter wins. The sky's light is multiplied after its curve (ADR 0080), so that a shade
+// under an overhang keeps its shape at any hour, and the blocks' light keeps its strength at
+// night. Each channel takes the brighter of the two, so daylight hides a block that glows, as it
+// should. The material's emissive colour adds on top.
 fn shade_lit(
     pbr_input: PbrInput,
     ao: f32,
     light: vec4<f32>,
     look: ShadingLook,
-    held: HeldLight,
+    frame: FrameLight,
 ) -> vec4<f32> {
     let base = pbr_input.material.base_color;
-    let held_part = held_light_at(pbr_input.world_position.xyz, held);
+    let held_part = held_light_at(pbr_input.world_position.xyz, frame.held);
     let curve = light_curve(vec4<f32>(max(light.rgb, held_part), light.a));
-    let sky = max(curve.a, look.darkness);
-    let brightness = max(vec3<f32>(sky), curve.rgb * look.block_light);
+    let sky = curve.a * frame.sky_light.rgb;
+    let brightness = max(max(sky, curve.rgb * look.block_light), vec3<f32>(look.darkness));
     let shade = face_brightness(pbr_input.N, look) * ao_light(ao, look);
     let emissive = pbr_input.material.emissive.rgb * base.a;
     return vec4<f32>(base.rgb * shade * brightness + emissive, base.a);

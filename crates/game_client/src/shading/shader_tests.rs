@@ -26,7 +26,7 @@ use crate::character::Character;
 use crate::character::material::{CharacterExtension, CharacterMaterial};
 use crate::debug::DebugAction;
 use crate::shading::ShadingLook;
-use crate::shading::held_light::{HeldLightBuffer, held_light_buffer};
+use crate::shading::frame_light::{FrameLightBuffer, frame_light_buffer};
 use crate::terrain::chunks::{ChunkMaterial, CutoutMaterial, TranslucentMaterial};
 use crate::terrain::far::FarMaterial;
 use crate::terrain::vertex::{TERRAIN_VERTEX, TerrainVertex};
@@ -84,14 +84,14 @@ fn draw_everything(app: &mut App) {
         ));
     }
 
-    let held_light = held_light_buffer(world.get_resource::<HeldLightBuffer>());
+    let frame_light = frame_light_buffer(world.get_resource::<FrameLightBuffer>());
     let item = world
         .resource_mut::<Assets<CharacterMaterial>>()
         .add(CharacterMaterial {
             base: StandardMaterial::default(),
             extension: CharacterExtension {
                 shading: ShadingLook::default(),
-                held_light,
+                frame_light,
             },
         });
     let cube = world

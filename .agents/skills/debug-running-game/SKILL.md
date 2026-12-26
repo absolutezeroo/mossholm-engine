@@ -97,6 +97,17 @@ rpc game/fly '{"noclip":true,"speed":4}'   # -> {"noclip":true,"speed":4}
 
 Sets the local player's noclip wish and requested fly speed level (-4 to 6, clamped) as `/noclip` and the mouse wheel would; both stay wishes: the simulation noclips only while flying with the server's grant (a world that allows cheats) and caps the level at `max_fly_speed`. Without parameters it reports.
 
+### `game/sky`: set the sky
+
+```sh
+rpc game/sky                                              # -> {"level":1.0,"tint":"#ffffff","darkness":0.04}
+rpc game/sky '{"level":0.12,"tint":"#a9bbff"}'            # a dark night
+rpc game/sky '{"level":0.12,"darkness":0.03}'             # the same, with darker caves
+rpc game/sky '{"reset":true}'                             # full day again
+```
+
+`level` (0 to 1): what the light of an open sky is worth, in linear light; `tint`: its colour; `darkness` (0 to 1): the light left where neither the sky nor a block lights. What is not given stays as it is. It holds until the next call: use it to look at an hour, and to keep the sky still while comparing two builds or two screenshots.
+
 ### `game/telemetry`: time series
 
 ```sh

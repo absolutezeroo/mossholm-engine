@@ -198,7 +198,7 @@ fn the_buffers_written_in_post_update_are_uploaded_in_their_frame() {
     // Asking for an order is not in itself an error.
     assert!(asset_events_may_run_before(crate::shading::fog::fit_fog));
     assert!(!asset_events_may_run_before(
-        crate::shading::held_light::follow_held_light
+        crate::shading::frame_light::write_frame_light
     ));
     assert!(!asset_events_may_run_before(
         crate::terrain::far::mask::write_drawn_mask

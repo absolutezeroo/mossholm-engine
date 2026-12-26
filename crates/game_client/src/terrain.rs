@@ -25,3 +25,5 @@ mod gpu_tests;
 mod joined_gpu_tests;
 #[cfg(test)]
 mod parts_gpu_tests;
+#[cfg(test)]
+mod sky_gpu_tests;

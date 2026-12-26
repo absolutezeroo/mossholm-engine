@@ -30,7 +30,7 @@ const SHADER: &str = "embedded://game_client/character/skin.wesl";
 
 pub type SkinMaterial = ExtendedMaterial<StandardMaterial, SkinExtension>;
 
-/// What `skin.wesl` reads besides the glTF material: the shading (110) and held light (111)
+/// What `skin.wesl` reads besides the glTF material: the shading (110) and frame light (111)
 /// shared with every lit material, the shape's layers (112), the ramp table (113), the looks
 /// (114) and the shape's numbers (115).
 #[derive(Asset, AsBindGroup, Reflect, Debug, Clone)]
@@ -38,9 +38,9 @@ pub struct SkinExtension {
     /// Written by `shading::lighting::sync_materials` when the settings change.
     #[uniform(110)]
     pub shading: ShadingLook,
-    /// The local held light (ADR 0042), shared with the other lit materials.
+    /// What the whole frame shares (the held light, the sky's), as the other lit materials have it.
     #[storage(111, read_only)]
-    pub held_light: Handle<ShaderBuffer>,
+    pub frame_light: Handle<ShaderBuffer>,
     /// Every layer of the shape, one per array layer, RGBA8 integers (shade, channel code, 0,
     /// coverage): read with `textureLoad`, never filtered.
     #[texture(112, dimension = "2d_array", sample_type = "u_int")]
@@ -181,7 +181,7 @@ mod tests {
             "looks[base + ROWS_AT + code]".into(),
             "if texel.a == 0u".into(),
             "skin_texel(in.uv, tag >> 16u)".into(),
-            "shade_lit(pbr_input, NO_OCCLUSION, light, shading_look, held_light)".into(),
+            "shade_lit(pbr_input, NO_OCCLUSION, light, shading_look, frame_light)".into(),
             "main_pass_post_lighting_processing(pbr_input, out.color)".into(),
             "@binding(112)".into(),
             "@binding(113)".into(),

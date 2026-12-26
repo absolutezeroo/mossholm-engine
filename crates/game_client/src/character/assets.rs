@@ -17,7 +17,7 @@ use super::skin::SkinData;
 use super::skin_material::{
     SkinExtension, SkinInfo, SkinLooks, SkinMaterial, layers_image, ramps_image,
 };
-use crate::shading::held_light::{HeldLightBuffer, held_light_buffer};
+use crate::shading::frame_light::{FrameLightBuffer, frame_light_buffer};
 use crate::shading::{ShadingLook, ShadingSettings};
 
 /// The models being loaded.
@@ -176,7 +176,7 @@ struct SkinAssets<'w, 's> {
     buffers: ResMut<'w, Assets<ShaderBuffer>>,
     materials: ResMut<'w, Assets<SkinMaterial>>,
     settings: Res<'w, ShadingSettings>,
-    held_light: Option<Res<'w, HeldLightBuffer>>,
+    frame_light: Option<Res<'w, FrameLightBuffer>>,
 }
 
 impl SkinAssets<'_, '_> {
@@ -196,7 +196,7 @@ impl SkinAssets<'_, '_> {
             base,
             extension: SkinExtension {
                 shading: ShadingLook::new(&self.settings),
-                held_light: held_light_buffer(self.held_light.as_deref()),
+                frame_light: frame_light_buffer(self.frame_light.as_deref()),
                 layers: self.images.add(layers_image(data)),
                 ramps: self.images.add(ramps_image(data)),
                 looks: buffer.clone(),

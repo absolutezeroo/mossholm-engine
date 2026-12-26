@@ -33,7 +33,7 @@ use super::vertex::{
     BlockTints, TERRAIN_VERTEX, TERRAIN_VERTEX_LOCATION, TINT_ENTRIES, tint_table,
 };
 use crate::shading::ShadingLook;
-use crate::shading::held_light::{HeldLightBuffer, held_light_buffer};
+use crate::shading::frame_light::{FrameLightBuffer, frame_light_buffer};
 use bevy::asset::AssetEventSystems;
 use bevy::render::storage::ShaderBuffer;
 
@@ -85,10 +85,11 @@ pub struct TerrainExtension {
     /// At `shading::lighting::SHADING_LOOK_BINDING`, written by `shading::lighting::sync_materials`.
     #[uniform(110)]
     pub shading: ShadingLook,
-    /// The local held light (ADR 0042), at `shading::held_light::HELD_LIGHT_BINDING`:
-    /// written in place by `shading::held_light::follow_held_light`, never through the material.
+    /// What the whole frame shares (the held light, the sky's), at
+    /// `shading::frame_light::FRAME_LIGHT_BINDING`: written in place by
+    /// `shading::frame_light::write_frame_light`, never through the material.
     #[storage(111, read_only, visibility(fragment))]
-    pub held_light: Handle<ShaderBuffer>,
+    pub frame_light: Handle<ShaderBuffer>,
     /// Every tint, by number (`vertex::BlockTints`, at [`TINTS_BINDING`]): written in place by
     /// `follow_tints` when the appearances change, never through the material.
     #[storage(112, read_only, visibility(vertex))]
@@ -258,7 +259,7 @@ pub fn create_material(
     device: Option<Res<'_, RenderDevice>>,
     mut images: ResMut<'_, Assets<Image>>,
     mut materials: ResMut<'_, Assets<TerrainMaterial>>,
-    held_light: Option<Res<'_, HeldLightBuffer>>,
+    frame_light: Option<Res<'_, FrameLightBuffer>>,
     tints: Option<Res<'_, BlockTints>>,
     drawn_mask: Option<Res<'_, DrawnMaskBuffer>>,
     moving: Option<Res<'_, MovingTables>>,
@@ -307,7 +308,7 @@ pub fn create_material(
             textures: array,
             // `shading::lighting::sync_materials` writes the current look on the first frame.
             shading: ShadingLook::default(),
-            held_light: held_light_buffer(held_light.as_deref()),
+            frame_light: frame_light_buffer(frame_light.as_deref()),
             tints: tints.map_or_else(
                 || {
                     error!("no block tint table: the terrain cannot be drawn");
@@ -394,7 +395,7 @@ mod tests {
             extension: super::TerrainExtension {
                 textures: Handle::default(),
                 shading: crate::shading::ShadingLook::default(),
-                held_light: Handle::default(),
+                frame_light: Handle::default(),
                 tints: Handle::default(),
                 drawn_mask: Handle::default(),
                 frames: Handle::default(),
@@ -428,7 +429,7 @@ mod tests {
         let extension = |far| TerrainExtension {
             textures: Handle::default(),
             shading: crate::shading::ShadingLook::default(),
-            held_light: Handle::default(),
+            frame_light: Handle::default(),
             tints: Handle::default(),
             drawn_mask: Handle::default(),
             frames: Handle::default(),
@@ -505,7 +506,7 @@ mod tests {
         assert!(SOURCE.replace("\r\n", "\n").contains(&binding));
         for part in [
             "out.color = vec4<f32>(tint_srgb(tints[data.tint]), data.ao);",
-            "shade_lit(pbr_input, varyings.color.a, varyings.light, shading_look, held_light)",
+            "shade_lit(pbr_input, varyings.color.a, varyings.light, shading_look, frame_light)",
         ] {
             assert!(SOURCE.contains(part), "terrain.wesl lost `{part}`");
         }

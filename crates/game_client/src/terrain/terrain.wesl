@@ -33,7 +33,8 @@ import bevy_pbr::render::{
     view_transformations::position_world_to_clip,
 };
 import bevy_render::color_operations::srgb_to_linear;
-import game_client::shading::lighting::{HeldLight, ShadingLook, shade_lit};
+import game_client::shading::frame_light::FrameLight;
+import game_client::shading::lighting::{ShadingLook, shade_lit};
 import game_client::terrain::block_uv::{
     FLAG_FLOWING, FLAG_OVERLAY, FLAG_TINTED, block_hash, face_block, face_turns, flow_turn,
     texture_down, texture_right, turn,
@@ -51,9 +52,9 @@ var block_sampler: sampler;
 @group(constants::MATERIAL_BIND_GROUP) @binding(110)
 var<uniform> shading_look: ShadingLook;
 
-// `game_client::shading::held_light::HeldLight`, at `HELD_LIGHT_BINDING` (checked by a test).
+// `game_client::shading::frame_light::FrameLight`, at `FRAME_LIGHT_BINDING` (checked by a test).
 @group(constants::MATERIAL_BIND_GROUP) @binding(111)
-var<storage, read> held_light: HeldLight;
+var<storage, read> frame_light: FrameLight;
 
 // Every tint by number, sRGB bytes (`game_client::terrain::vertex::BlockTints`, at
 // `TINTS_BINDING`, checked by a test).
@@ -406,7 +407,7 @@ fn fragment(
     var out: FragmentOutput;
     // The face's brightness, the AO level (`color.a`) with the look's curve, and the voxel
     // light (ADR 0042): the sky's and the blocks' own, the brighter per channel.
-    out.color = shade_lit(pbr_input, varyings.color.a, varyings.light, shading_look, held_light);
+    out.color = shade_lit(pbr_input, varyings.color.a, varyings.light, shading_look, frame_light);
     // What glows is drawn over it as it is, whatever the shade, the light and the occlusion.
     var glow = glow_at(image, uv, ddx_turned, ddy_turned, tint);
     if (fade > 0.0) {

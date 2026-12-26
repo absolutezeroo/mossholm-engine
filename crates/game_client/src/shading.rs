@@ -8,16 +8,21 @@
 //!
 //! - [`lighting`]: the shared function and its [`ShadingLook`] uniform, built from
 //!   [`ShadingSettings`], written into every lit material;
+//! - [`frame_light`]: what every lit pixel of a frame shares, in one buffer written in place
+//!   (ADR 0080): the held light and the sky's;
 //! - [`held_light`]: the local player's held light (ADR 0042);
+//! - [`sky`]: what the light of the sky is worth now;
 //! - [`fog`]: the distance fog fitted to the view distance the server grants.
 //!
 //! Windowed app only ([`build_app`](crate::build_app)).
 
 pub mod fog;
+pub mod frame_light;
 pub mod held_light;
 pub mod lighting;
 #[cfg(test)]
 mod shader_tests;
+pub mod sky;
 
 use bevy::prelude::*;
 
@@ -95,6 +100,7 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<ShadingSettings>().add_plugins((
         lighting::plugin,
         held_light::plugin,
+        frame_light::plugin,
         fog::plugin,
     ));
 }
