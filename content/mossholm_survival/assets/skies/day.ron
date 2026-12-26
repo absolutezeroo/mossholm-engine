@@ -45,5 +45,27 @@
         color: "#e8ecff",
         shown: [(5.0, 1.0), (5.75, 0.0), (18.25, 0.0), (19.5, 1.0)],
     ),
+    // Over the hills, going east.
+    clouds: (
+        height: 192,
+        thickness: 4.0,
+        cell: 16,
+        cover: 0.30,
+        speed: 0.8,
+        toward_degrees: 270.0,
+        seed: 7,
+        color: [
+            (5.0, "#222c4a"),
+            (5.5, "#4a4a78"),
+            (6.0, "#e8b8a8"),
+            (6.75, "#fff0e0"),
+            (7.5, "#ffffff"),
+            (17.0, "#ffffff"),
+            (17.5, "#ffeccc"),
+            (18.0, "#f0a890"),
+            (18.75, "#5a4c7c"),
+            (19.5, "#222c4a"),
+        ],
+    ),
     // No `fog`: clear weather starts it where the player's settings say.
 )

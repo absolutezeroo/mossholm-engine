@@ -102,6 +102,7 @@ pub fn plugin(app: &mut App) {
         held_light::plugin,
         frame_light::plugin,
         sky::triangle::plugin,
+        sky::clouds::plugin,
         fog::plugin,
     ));
 }

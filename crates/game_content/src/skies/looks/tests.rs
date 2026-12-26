@@ -255,6 +255,30 @@ fn a_wrong_disc_is_refused_with_its_place() {
     }
 }
 
+#[test]
+fn clouds_read_their_values() {
+    let look = one("(clouds: (height: 192, cover: 0.5))").unwrap();
+    let clouds = look.clouds.unwrap();
+    assert_eq!((clouds.height, clouds.cell, clouds.cover), (192, 16, 0.5));
+    assert!(clouds.color.is_empty());
+    for (fields, says) in [
+        ("", "height"),
+        ("height: 5000", "`height`"),
+        ("height: 1, cell: 7", "`cell`"),
+        ("height: 1, thickness: 33.0", "`thickness`"),
+        ("height: 1, cover: 1.1", "`cover`"),
+        ("height: 1, opacity: -0.1", "`opacity`"),
+        ("height: 1, speed: 21.0", "`speed`"),
+        ("height: 1, toward_degrees: 361.0", "`toward_degrees`"),
+        ("height: 1, underside: 2.0", "`underside`"),
+        ("height: 1, color: [(1.0, \"white\")]", "`color`"),
+    ] {
+        let errors = one(&format!("(clouds: ({fields}))")).unwrap_err();
+        assert_eq!(errors.len(), 1, "{fields}: {errors:?}");
+        assert!(errors[0].contains(says), "{fields}: {errors:?}");
+    }
+}
+
 /// An add-on hangs a disc of its own beside the game's; a second that leads, or that has phases, is
 /// told with both places.
 #[test]

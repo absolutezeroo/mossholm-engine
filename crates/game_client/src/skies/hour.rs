@@ -67,6 +67,8 @@ pub struct Moment {
     pub first: f32,
     /// The world's clock, in ticks: where what drifts with time is. It never eases.
     pub clock: u64,
+    /// How far the frame is from that tick to the next, 0 to 1; 0 while the clock stands still.
+    pub between: f32,
 }
 
 impl Moment {
@@ -165,6 +167,7 @@ impl SkyTime {
             lived,
             first: first as f32,
             clock,
+            between: if told.running { between } else { 0.0 },
         });
     }
 }

@@ -62,6 +62,7 @@ fn the_template_reads_back_to_the_defaults() {
         "other_players",
         "animation",
         "fog",
+        "sky",
         "far_view",
         "connection",
         "remote",

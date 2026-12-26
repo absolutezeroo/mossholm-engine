@@ -66,6 +66,12 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     Are the sizes good (9 and 7 degrees), are there too many stars (1,000)? From under water, nothing of it shows.
     The two pictures come from `tools/sky_textures/build.py`.
 
+11i. **Clouds** (ADR 0080, step 9). Neither built, tested nor measured yet. From the ground, from above (F4, or flying)
+    and from inside one, at noon, dusk and night: are they the right height (192), size (cells of 16) and number
+    (0.30 of the sky), and are their colours of a piece with the sky? Do they fade without an edge far away, and
+    does a disc near the horizon stay whole behind them? Options, Video, Clouds: off, flat, boxes. Then the cost:
+    `cargo xtask fly-bench` with boxes and with off.
+
 ## The player (10 minutes)
 
 12. **Character.** Its look from every side, its face and hair, in the hand and in third person.

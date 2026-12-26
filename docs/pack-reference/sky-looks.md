@@ -22,6 +22,7 @@ evenly from one to the next, and around midnight from the last to the first.
 | `fog` | [FogFile](#fogfile) | allowed | Where the fog is. |
 | `discs` | map from text to [DiscFile](#discfile) | allowed | What goes round the sky once a day, by a name of the author's: at most 8. The fog never covers them, the land does. |
 | `stars` | [StarsFile](#starsfile) | allowed | The stars; none when left out. |
+| `clouds` | [CloudsFile](#cloudsfile) | allowed | The clouds; none when left out. |
 
 ## SkyKeyFile
 
@@ -78,3 +79,20 @@ The stars, which turn with the disc that leads.
 | `seed` | whole number, 0 or more | allowed | Another number, other places. |
 | `color` | text | allowed | Their colour; left out, white. |
 | `shown` | list of `(…)` of number, number | allowed | How much of them is seen, 0 to 1, by hour: `(hour, share)`. Left out, all, always. |
+
+## CloudsFile
+
+A layer of clouds: flat boxes on a grid that drifts with the world's clock, so everyone sees the same.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `height` | whole number | refused | The height of its underside, in blocks: -1024 to 4096. |
+| `thickness` | number | `4.0` | How thick it is, in blocks: 0 (a sheet) to 32. |
+| `cell` | whole number, 0 to 255 | `16` | The side of a cell of the grid, in blocks: 8 to 64. |
+| `cover` | number | `0.3` | The share of the sky it covers, 0 to 1. |
+| `opacity` | number | `1.0` | How much it stands out from the sky behind it, 0 to 1. |
+| `speed` | number | `0.8` | How fast it goes, in blocks a second: 0 to 20. |
+| `toward_degrees` | number | `270.0` | Where it goes, in degrees: 0 north, 90 west, 180 south, 270 east. |
+| `seed` | whole number, 0 or more | allowed | Another number, other clouds. |
+| `color` | list of `(…)` of number, text | allowed | Its colour seen from above, by hour: `(hour, "#rrggbb")`. Left out, white lit by the sky. |
+| `underside` | number | `0.8` | How bright its underside is, 0 to 1 of that colour; its sides are between the two. |

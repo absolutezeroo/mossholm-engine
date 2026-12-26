@@ -7,7 +7,9 @@
 //! [`frame_light`](super::frame_light) takes it to the shaders, and [`triangle`] draws it, with what
 //! hangs in it ([`objects`]).
 
+pub mod clouds;
 pub mod objects;
+pub mod options;
 pub mod triangle;
 
 use bevy::prelude::*;
@@ -37,6 +39,8 @@ pub struct SkyNow {
     pub fog: SkyFog,
     /// How much is seen of what hangs in it, 0 to 1.
     pub clear: f32,
+    /// Whether what is far under it is seen, its clouds first: not from inside a fluid.
+    pub open: bool,
 }
 
 /// Where a sky's fog is, as shares of the distance drawn.
@@ -74,6 +78,7 @@ impl Default for SkyNow {
             horizon_degrees: 35.0,
             fog: SkyFog::default(),
             clear: 1.0,
+            open: true,
         }
     }
 }
@@ -87,6 +92,7 @@ impl SkyNow {
             horizon: color,
             lit: color,
             clear: 0.0,
+            open: false,
             ..self
         }
     }

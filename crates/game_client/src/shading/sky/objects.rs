@@ -1,4 +1,5 @@
-//! What hangs in the sky (ADR 0080): discs, each a picture, and stars. [`SkyObjects`] says where
+//! What hangs in the sky (ADR 0080): discs, each a picture, stars, and how the clouds are coloured
+//! (drawn by [`clouds`](super::clouds)). [`SkyObjects`] says where
 //! they are this frame; the sky's triangle draws them, between the sky's colour and the land, so
 //! they cost no draw of their own and a fluid is drawn over them. The fog never has them.
 //!
@@ -9,7 +10,7 @@
 //! One buffer of a size that never changes, written in place, and one array of images, square, the
 //! same handle whatever it holds.
 
-use bevy::asset::{AssetEventSystems, RenderAssetUsages};
+use bevy::asset::{AssetEventSystems, RenderAssetUsages, embedded_asset};
 use bevy::prelude::*;
 use bevy::render::render_resource::{
     Extent3d, TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension,
@@ -21,10 +22,13 @@ use crate::shading::finite_clamp;
 use crate::shading::fog::fit_fog;
 use crate::shading::frame_light::write_in_place;
 
-/// The discs the buffer holds; those past are not drawn. `discs` in `triangle.wesl`.
+/// `objects.wesl`: a library, imported as `game_client::shading::sky::objects`.
+const SHADER: &str = "embedded://game_client/shading/sky/objects.wesl";
+
+/// The discs the buffer holds; those past are not drawn. `discs` in `objects.wesl`.
 pub const DISCS: usize = 8;
 /// The buffer's length, in `vec4<f32>`: what the sky has once, then the discs.
-const VECTORS: usize = 6 + 4 * DISCS;
+const VECTORS: usize = 8 + 4 * DISCS;
 
 /// Where something that goes round the sky is, and how it is turned: three unit vectors of the world,
 /// at right angles.
@@ -78,43 +82,50 @@ pub struct HungStars {
     pub share: f32,
 }
 
+/// How clouds are coloured.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CloudShade {
+    /// From above, linear.
+    pub color: Vec3,
+    /// How much they stand out from the sky behind them, 0 to 1.
+    pub opacity: f32,
+    /// How bright they are from below, 0 to 1 of the colour.
+    pub underside: f32,
+    /// How far they begin to fade in the sky, and where none is left, in blocks.
+    pub fade: (f32, f32),
+}
+
 /// What hangs in the sky of this frame.
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct SkyObjects {
     pub discs: Vec<HungDisc>,
     pub stars: Option<HungStars>,
+    pub clouds: Option<CloudShade>,
 }
 
 impl SkyObjects {
-    /// The buffer's contents, `clear` of everything being seen: `SkyObjects` in `triangle.wesl`.
+    /// The buffer's contents, `clear` of the discs and the stars being seen: `SkyObjects` in
+    /// `objects.wesl`.
     fn data(&self, clear: f32) -> [[f32; 4]; VECTORS] {
         let mut data = [[0.0; 4]; VECTORS];
-        let clear = finite_clamp(clear, 0.0, 1.0);
+        let (first, rest) = data.split_at_mut(VECTORS - 4 * DISCS);
+        let [counts, stars @ .., cloud_color, cloud_fade] = first else {
+            return data;
+        };
         let discs = self.discs.iter().take(DISCS);
-        let mut once = vec![[discs.len() as f32, clear, 0.0, 0.0]];
-        if let Some(stars) = &self.stars {
-            let color = stars.color.to_linear();
-            let shown = finite_clamp(stars.shown, 0.0, 1.0);
-            let cells = f32::from(stars.cells.max(1));
-            // Half a star, in cells.
-            let half = finite_clamp(stars.size_degrees, 0.0, 2.0) * cells / 180.0;
-            once.extend([
-                [color.red, color.green, color.blue, shown],
-                [
-                    cells,
-                    half,
-                    // Whole in a float each, where all its bits would not be.
-                    (stars.seed & 0xffff) as f32,
-                    (stars.seed >> 16) as f32,
-                ],
-                stars
-                    .place
-                    .right
-                    .extend(finite_clamp(stars.share, 0.0, 1.0))
-                    .to_array(),
-                stars.place.up.extend(0.0).to_array(),
-                stars.place.center.extend(0.0).to_array(),
-            ]);
+        *counts = [discs.len() as f32, finite_clamp(clear, 0.0, 1.0), 0.0, 0.0];
+        if let Some(hung) = &self.stars {
+            for (slot, vector) in stars.iter_mut().zip(hung.data()) {
+                *slot = vector;
+            }
+        }
+        if let Some(clouds) = &self.clouds {
+            let share = |value: f32| finite_clamp(value, 0.0, 1.0);
+            let [red, green, blue] = clouds.color.to_array().map(share);
+            *cloud_color = [red, green, blue, share(clouds.opacity)];
+            let end = finite_clamp(clouds.fade.1, 1.0, 1e5);
+            let start = finite_clamp(clouds.fade.0, 0.0, end - 0.5);
+            *cloud_fade = [start, end, share(clouds.underside), 0.0];
         }
         let discs = discs.flat_map(|disc| {
             let half = (finite_clamp(disc.size_degrees, 0.1, 90.0) / 2.0).to_radians();
@@ -125,11 +136,30 @@ impl SkyObjects {
                 [disc.pixels as f32, disc.layer as f32, 0.0, 0.0],
             ]
         });
-        let (first, rest) = data.split_at_mut(VECTORS - 4 * DISCS);
-        for (slot, vector) in first.iter_mut().zip(once).chain(rest.iter_mut().zip(discs)) {
+        for (slot, vector) in rest.iter_mut().zip(discs) {
             *slot = vector;
         }
         data
+    }
+}
+
+impl HungStars {
+    fn data(&self) -> [[f32; 4]; 5] {
+        let color = self.color.to_linear();
+        let shown = finite_clamp(self.shown, 0.0, 1.0);
+        let cells = f32::from(self.cells.max(1));
+        // Half a star, in cells.
+        let half = finite_clamp(self.size_degrees, 0.0, 2.0) * cells / 180.0;
+        // The seed's halves are whole in a float each, where all its bits would not be.
+        let (low, high) = ((self.seed & 0xffff) as f32, (self.seed >> 16) as f32);
+        let share = finite_clamp(self.share, 0.0, 1.0);
+        [
+            [color.red, color.green, color.blue, shown],
+            [cells, half, low, high],
+            self.place.right.extend(share).to_array(),
+            self.place.up.extend(0.0).to_array(),
+            self.place.center.extend(0.0).to_array(),
+        ]
     }
 }
 
@@ -181,9 +211,18 @@ pub fn array_of(squares: &[Square]) -> Image {
     image
 }
 
+/// Keeps `objects.wesl` loaded: it is only ever imported.
+#[derive(Resource, Debug)]
+struct ObjectsShader(
+    #[expect(dead_code, reason = "held only to keep the shader library loaded")] Handle<Shader>,
+);
+
 /// Makes the buffer and the images' array when the app renders. After `frame_light::plugin`.
 pub fn plugin(app: &mut App) {
-    app.init_resource::<SkyObjects>();
+    embedded_asset!(app, "objects.wesl");
+    let shader = app.world().resource::<AssetServer>().load(SHADER);
+    app.insert_resource(ObjectsShader(shader))
+        .init_resource::<SkyObjects>();
     let world = app.world_mut();
     let first = SkyObjects::default().data(0.0).to_vec();
     let buffer = world
@@ -217,7 +256,7 @@ fn write_objects(
 mod tests {
     use super::*;
 
-    const SOURCE: &str = include_str!("triangle.wesl");
+    const SOURCE: &str = include_str!("objects.wesl");
 
     /// East is +X and south +Z, as everywhere in the game.
     #[test]
@@ -250,6 +289,8 @@ mod tests {
                 "star_right: vec4<f32>,",
                 "star_up: vec4<f32>,",
                 "star_center: vec4<f32>,",
+                "cloud_color: vec4<f32>,",
+                "cloud_fade: vec4<f32>,",
                 "discs: array<Disc, 8>,",
             ]
         );
@@ -281,6 +322,12 @@ mod tests {
                 cells: 20,
                 share: 0.25,
             }),
+            clouds: Some(CloudShade {
+                color: Vec3::new(0.5, 0.25, 0.125),
+                opacity: 0.75,
+                underside: 0.7,
+                fade: (500.0, 1000.0),
+            }),
         };
         let data = objects.data(0.75);
         assert_eq!(data[0], [8.0, 0.75, 0.0, 0.0]);
@@ -288,6 +335,8 @@ mod tests {
         assert_eq!((data[2][0], data[2][2], data[2][3]), (20.0, 1.0, 2.0));
         assert!((data[2][1] - 0.05).abs() < 1e-6, "half a star, in cells");
         assert_eq!(data[3][3], 0.25);
+        assert_eq!(data[6], [0.5, 0.25, 0.125, 0.75]);
+        assert_eq!(data[7], [500.0, 1000.0, 0.7, 0.0]);
         let last = &data[VECTORS - 4..];
         assert!(
             (last[0][3] - 1.0).abs() < 1e-5,

@@ -4,34 +4,10 @@
 
 import bevy_render::view::View;
 import game_client::shading::frame_light::{FrameLight, dithered, pixel_direction, sky_colour};
+import game_client::shading::sky::objects::SkyObjects;
 
 @group(0) @binding(0) var<uniform> view: View;
 @group(0) @binding(1) var<storage, read> frame_light: FrameLight;
-
-// `game_client::shading::sky::objects::SkyObjects::data` (same order: checked by a test).
-struct Disc {
-    // xyz: where its middle is, a unit vector. w: one over the tangent of half its size.
-    center: vec4<f32>,
-    // xyz: the right of its picture, and its top.
-    right: vec4<f32>,
-    up: vec4<f32>,
-    // x: the pixels a side of its image. y: the image's layer.
-    image: vec4<f32>,
-}
-
-struct SkyObjects {
-    // x: how many discs. y: how much is seen of all that follows.
-    counts: vec4<f32>,
-    // rgb: linear. a: how much is seen of the stars.
-    star_color: vec4<f32>,
-    // x: the cells a side of a face. y: half a star, in cells. z and w: the seed's two halves.
-    star_grid: vec4<f32>,
-    // The three directions the stars turn with. The first's w: the share of the cells with a star.
-    star_right: vec4<f32>,
-    star_up: vec4<f32>,
-    star_center: vec4<f32>,
-    discs: array<Disc, 8>,
-}
 
 @group(0) @binding(2) var<storage, read> objects: SkyObjects;
 @group(0) @binding(3) var sky_images: texture_2d_array<f32>;

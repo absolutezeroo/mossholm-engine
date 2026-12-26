@@ -3,17 +3,19 @@
 //! is the constant sky of [`SkyNow`]'s default, empty. A look changes what is seen alone, never what the game does.
 
 use bevy::prelude::*;
-use game_content::skies::looks::{Disc, OpenLight, Rgb, SkyLook, Stars};
+use game_content::skies::looks::{CloudLook, Disc, OpenLight, Rgb, SkyLook, Stars};
 use game_sim::Skies;
 
+use super::clouds::{CloudLayer, CloudsNow};
 use super::hour::{Moment, SkyTime, follow};
 use super::looks::{SkyLooks, take_again};
 use crate::content::DrawnLook;
 use crate::schedule::ClientSet;
 use crate::shading::ShadingSettings;
 use crate::shading::sky::objects::{
-    HungDisc, HungStars, Place, SkyImages, SkyObjects, Square, array_of,
+    CloudShade, HungDisc, HungStars, Place, SkyImages, SkyObjects, Square, array_of,
 };
+use crate::shading::sky::options::SkySettings;
 use crate::shading::sky::{SkyFog, SkyHeld, SkyNow};
 
 #[cfg(test)]
@@ -23,6 +25,7 @@ pub(super) fn plugin(app: &mut App) {
     app.init_resource::<SkyNow>()
         .init_resource::<SkyHeld>()
         .init_resource::<SkyObjects>()
+        .init_resource::<SkySettings>()
         .add_systems(
             Update,
             (
@@ -91,6 +94,22 @@ fn objects_at(drawn: &DrawnLook, cycle_days: u8, moment: &Moment) -> SkyObjects 
     SkyObjects {
         discs,
         stars: (look.stars.as_ref()).and_then(|stars| stars_at(stars, tilt, moment.hour)),
+        clouds: None,
+    }
+}
+
+/// How `clouds` are coloured at `hour` under `sky`, drawn as far as `distance`.
+fn cloud_shade(clouds: &CloudLook, sky: &SkyNow, hour: f32, distance: f32) -> CloudShade {
+    let color = clouds.color.around(hour).map_or_else(
+        || sky.tint.to_linear().to_vec3() * sky.level,
+        |(from, to, share)| between(*from, *to, share).to_linear().to_vec3(),
+    );
+    let end = distance * sky.fog.end;
+    CloudShade {
+        color,
+        opacity: clouds.opacity,
+        underside: clouds.underside,
+        fade: (end * 0.5, end),
     }
 }
 
@@ -170,21 +189,27 @@ fn show(
     skies: Option<Res<'_, Skies>>,
     looks: Res<'_, SkyLooks>,
     time: Res<'_, SkyTime>,
-    held: Res<'_, SkyHeld>,
+    (held, settings): (Res<'_, SkyHeld>, Res<'_, SkySettings>),
     mut now: ResMut<'_, SkyNow>,
     mut objects: ResMut<'_, SkyObjects>,
+    mut clouds: ResMut<'_, CloudsNow>,
 ) {
     let shown = of_world(skies.as_deref(), &looks).zip(time.moment());
     if held.0 && shown.is_some() {
         return;
     }
-    let (sky, hung) = shown.map_or_else(Default::default, |((drawn, cycle_days), moment)| {
-        (
-            sky_at(&drawn.look, cycle_days, &moment),
-            objects_at(drawn, cycle_days, &moment),
-        )
+    let (sky, hung, layer) = shown.map_or_else(Default::default, |((drawn, cycle), moment)| {
+        let sky = sky_at(&drawn.look, cycle, &moment);
+        let mut hung = objects_at(drawn, cycle, &moment);
+        let layer = drawn.look.clouds.as_ref().and_then(|clouds| {
+            let distance = settings.cloud_distance;
+            hung.clouds = Some(cloud_shade(clouds, &sky, moment.hour, distance));
+            CloudLayer::at(clouds, clouds.cover, &moment, settings.clouds)
+        });
+        (sky, hung, CloudsNow(layer))
     });
     objects.set_if_neq(hung);
+    clouds.set_if_neq(layer);
     if !held.0 {
         now.set_if_neq(sky);
     }

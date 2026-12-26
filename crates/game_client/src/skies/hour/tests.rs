@@ -175,6 +175,7 @@ pub(in crate::skies) fn told(hour: f32) -> SkyTime {
             lived: hour.into(),
             first: 0.0,
             clock: 0,
+            between: 0.0,
         }),
         ..SkyTime::default()
     }

@@ -286,6 +286,7 @@ fn a_disc_is_drawn_where_it_hangs() {
             pixels: 2,
         }],
         stars: None,
+        clouds: None,
     });
     let size = UVec2::splat(90);
     let camera = || {

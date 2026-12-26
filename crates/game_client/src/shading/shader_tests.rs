@@ -27,6 +27,7 @@ use crate::character::material::{CharacterExtension, CharacterMaterial};
 use crate::debug::DebugAction;
 use crate::shading::ShadingLook;
 use crate::shading::frame_light::{FrameLightBuffer, frame_light_buffer};
+use crate::shading::sky::clouds::CloudsMaterial;
 use crate::terrain::chunks::{ChunkMaterial, CutoutMaterial, TranslucentMaterial};
 use crate::terrain::far::FarMaterial;
 use crate::terrain::vertex::{TERRAIN_VERTEX, TerrainVertex};
@@ -97,7 +98,10 @@ fn draw_everything(app: &mut App) {
     let cube = world
         .resource_mut::<Assets<Mesh>>()
         .add(Cuboid::default().mesh().build());
-    world.spawn((Mesh3d(cube), MeshMaterial3d(item), NoFrustumCulling));
+    world.spawn((Mesh3d(cube.clone()), MeshMaterial3d(item), NoFrustumCulling));
+    // No session, so no sky of a pack: a cloud of its own.
+    let clouds = world.resource::<CloudsMaterial>().0.clone();
+    world.spawn((Mesh3d(cube), MeshMaterial3d(clouds), NoFrustumCulling));
 
     world.spawn((Character, Transform::default(), Visibility::default()));
     world.write_message(DebugAction::FrameGraph);

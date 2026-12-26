@@ -16,6 +16,7 @@ fn at(hour: f32) -> Moment {
         lived: hour.into(),
         first: 0.0,
         clock: 0,
+        between: 0.0,
     }
 }
 
@@ -233,4 +234,34 @@ fn the_stars_come_out_at_night() {
     assert!(0.0 < dusk && dusk < 1.0);
     // They turn with the hour.
     assert!(shown(22.0).place.center.distance(shown(23.0).place.center) > 0.1);
+}
+
+#[test]
+fn clouds_take_the_colour_of_the_hour_and_end_with_the_fog() {
+    let look = shipped_look();
+    let clouds = look.clouds.clone().unwrap();
+    let shade = |hour: f32| {
+        let sky = sky_at(&look, CYCLE, &at(hour));
+        cloud_shade(&clouds, &sky, hour, 800.0)
+    };
+    assert!(shade(12.0).color.abs_diff_eq(Vec3::ONE, 1e-3));
+    assert!(shade(0.0).color.max_element() < 0.1);
+    assert_eq!(shade(12.0).fade, (400.0, 800.0));
+    // Without colours of their own, the light of the sky's.
+    let plain = CloudLook {
+        color: ByHour::default(),
+        ..clouds
+    };
+    let sky = SkyNow {
+        level: 0.5,
+        tint: Color::linear_rgb(1.0, 0.5, 0.0),
+        fog: SkyFog {
+            start: None,
+            end: 0.5,
+        },
+        ..SkyNow::default()
+    };
+    let shade = cloud_shade(&plain, &sky, 12.0, 800.0);
+    assert!(shade.color.abs_diff_eq(Vec3::new(0.5, 0.25, 0.0), 1e-6));
+    assert_eq!(shade.fade, (200.0, 400.0));
 }

@@ -8,8 +8,8 @@ use game_voxel::registry::is_valid_name;
 use serde::Deserialize;
 
 use super::{
-    ByHour, Disc, FogLook, IMAGES, MAX_DISCS, MAX_HOUR_KEYS, MAX_PHASES, OpenLight, Rgb, SkyColors,
-    SkyLook, Stars,
+    ByHour, CloudLook, Disc, FogLook, IMAGES, MAX_DISCS, MAX_HOUR_KEYS, MAX_PHASES, OpenLight, Rgb,
+    SkyColors, SkyLook, Stars,
 };
 use crate::skies::slots::{Extends, Files, SkyPack, Slot, Written, problem, unique_names};
 use crate::{ContentError, LoadError, parse_hex_color};
@@ -44,6 +44,8 @@ struct SkyLookFile {
     discs: BTreeMap<String, DiscFile>,
     /// The stars; none when left out.
     stars: Option<StarsFile>,
+    /// The clouds; none when left out.
+    clouds: Option<CloudsFile>,
 }
 
 /// The colours of the sky at an hour.
@@ -149,6 +151,69 @@ fn star_size() -> f32 {
     0.35
 }
 
+/// A layer of clouds: flat boxes on a grid that drifts with the world's clock, so everyone sees the same.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CloudsFile {
+    /// The height of its underside, in blocks: -1024 to 4096.
+    height: i16,
+    /// How thick it is, in blocks: 0 (a sheet) to 32.
+    #[serde(default = "cloud_thickness")]
+    thickness: f32,
+    /// The side of a cell of the grid, in blocks: 8 to 64.
+    #[serde(default = "cloud_cell")]
+    cell: u8,
+    /// The share of the sky it covers, 0 to 1.
+    #[serde(default = "cloud_cover")]
+    cover: f32,
+    /// How much it stands out from the sky behind it, 0 to 1.
+    #[serde(default = "cloud_opacity")]
+    opacity: f32,
+    /// How fast it goes, in blocks a second: 0 to 20.
+    #[serde(default = "cloud_speed")]
+    speed: f32,
+    /// Where it goes, in degrees: 0 north, 90 west, 180 south, 270 east.
+    #[serde(default = "cloud_toward")]
+    toward_degrees: f32,
+    /// Another number, other clouds.
+    #[serde(default)]
+    seed: u32,
+    /// Its colour seen from above, by hour: `(hour, "#rrggbb")`. Left out, white lit by the sky.
+    #[serde(default)]
+    color: Option<Vec<(f32, String)>>,
+    /// How bright its underside is, 0 to 1 of that colour; its sides are between the two.
+    #[serde(default = "cloud_underside")]
+    underside: f32,
+}
+
+fn cloud_thickness() -> f32 {
+    4.0
+}
+
+fn cloud_cell() -> u8 {
+    16
+}
+
+fn cloud_cover() -> f32 {
+    0.3
+}
+
+fn cloud_opacity() -> f32 {
+    1.0
+}
+
+fn cloud_speed() -> f32 {
+    0.8
+}
+
+fn cloud_toward() -> f32 {
+    270.0
+}
+
+fn cloud_underside() -> f32 {
+    0.8
+}
+
 impl Extends for SkyLookFile {
     fn extends(&self) -> Option<&str> {
         self.extends.as_deref()
@@ -239,6 +304,7 @@ struct Pieces {
     fog: Option<Slot<FogLook>>,
     discs: BTreeMap<String, Slot<Disc>>,
     stars: Option<Slot<Stars>>,
+    clouds: Option<Slot<CloudLook>>,
 }
 
 impl Pieces {
@@ -254,6 +320,7 @@ impl Pieces {
             fog,
             discs,
             stars,
+            clouds,
         } = &file.read;
         if let Some(keys) = sky {
             let at = file.at("sky", None);
@@ -283,6 +350,11 @@ impl Pieces {
             let at = file.at("stars", None);
             let value = the_stars(stars, &mut Checks { at: &at, errors });
             file.fill(&mut self.stars, at, value, errors);
+        }
+        if let Some(clouds) = clouds {
+            let at = file.at("clouds", None);
+            let value = the_clouds(clouds, &mut Checks { at: &at, errors });
+            file.fill(&mut self.clouds, at, value, errors);
         }
         for (name, value, range, slot) in [
             (
@@ -333,6 +405,7 @@ impl Pieces {
                 .map(|(name, slot)| (name, slot.value))
                 .collect(),
             stars: said(self.stars),
+            clouds: said(self.clouds),
         }
     }
 }
@@ -414,6 +487,35 @@ fn the_stars(written: &StarsFile, checks: &mut Checks<'_>) -> Stars {
         seed: written.seed,
         color: color.map_or([255; 3], |color| checks.color("color", color)),
         shown,
+    }
+}
+
+fn the_clouds(written: &CloudsFile, checks: &mut Checks<'_>) -> CloudLook {
+    if !(-1024..=4096).contains(&written.height) {
+        let height = written.height;
+        checks.refuse(format!("`height` is {height}, expected -1024 to 4096"));
+    }
+    if !(8..=64).contains(&written.cell) {
+        let cell = written.cell;
+        checks.refuse(format!("`cell` is {cell}, expected 8 to 64"));
+    }
+    let color = written.color.as_ref().map_or_else(ByHour::default, |keys| {
+        let keys = (keys.iter())
+            .map(|(hour, color)| (*hour, checks.color("color", color)))
+            .collect();
+        checks.by_hour("color", keys)
+    });
+    CloudLook {
+        height: written.height,
+        thickness: checks.within("thickness", written.thickness, 0.0..=32.0),
+        cell: written.cell,
+        cover: checks.within("cover", written.cover, 0.0..=1.0),
+        opacity: checks.within("opacity", written.opacity, 0.0..=1.0),
+        speed: checks.within("speed", written.speed, 0.0..=20.0),
+        toward_degrees: checks.within("toward_degrees", written.toward_degrees, 0.0..=360.0),
+        seed: written.seed,
+        color,
+        underside: checks.within("underside", written.underside, 0.0..=1.0),
     }
 }
 

@@ -154,6 +154,31 @@ impl Stars {
     }
 }
 
+/// Clouds: one layer of flat boxes on a grid, which drifts with the world's clock.
+#[derive(Clone, PartialEq, Debug)]
+pub struct CloudLook {
+    /// Where its underside is, in blocks.
+    pub height: i16,
+    /// In blocks; 0 is a sheet.
+    pub thickness: f32,
+    /// The side of a cell of the grid, in blocks.
+    pub cell: u8,
+    /// The share of the cells that hold one, 0 to 1.
+    pub cover: f32,
+    /// How much it stands out from the sky behind it, 0 to 1.
+    pub opacity: f32,
+    /// In blocks a second.
+    pub speed: f32,
+    /// Where it goes: 0 is north (-Z), 90 west (-X).
+    pub toward_degrees: f32,
+    /// Where the clouds are.
+    pub seed: u32,
+    /// Its colour from above; empty: white, lit by the sky.
+    pub color: ByHour<Rgb>,
+    /// How bright it is from below, 0 to 1 of that.
+    pub underside: f32,
+}
+
 /// What a sky looks like. What it leaves out is `None` or empty: the client's own.
 #[derive(Clone, PartialEq, Debug)]
 pub struct SkyLook {
@@ -169,6 +194,7 @@ pub struct SkyLook {
     /// By name.
     pub discs: Vec<(String, Disc)>,
     pub stars: Option<Stars>,
+    pub clouds: Option<CloudLook>,
 }
 
 impl SkyLook {
@@ -206,6 +232,7 @@ impl Default for SkyLook {
             },
             discs: Vec::new(),
             stars: None,
+            clouds: None,
         }
     }
 }
