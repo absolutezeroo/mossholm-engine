@@ -32,6 +32,11 @@ impl ScreenSession {
         self.last
     }
 
+    /// The number of the open screen, whatever its session.
+    pub(crate) fn current(&self) -> Option<u16> {
+        self.open.map(|(_, screen)| screen)
+    }
+
     /// Closes `session`; `false` if it is not the open one.
     pub(crate) fn close(&mut self, session: u16) -> bool {
         let open = self.screen(session).is_some();

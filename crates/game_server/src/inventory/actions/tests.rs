@@ -15,6 +15,8 @@ const BLOCK: &str = "mossholm_survival:amethyst_block";
 const OTHER: &str = "mossholm_survival:amber_lamp";
 const PICK: &str = "mossholm_survival:wooden_pickaxe";
 const SLOTS: u16 = 9;
+/// A screen's groups: three held slots, then six of storage.
+const GROUPS: [u16; 2] = [3, 6];
 
 static ITEMS: LazyLock<ItemRegistry> =
     LazyLock::new(|| game_content::test_support::shipped().items);
@@ -77,6 +79,7 @@ fn act(inventory: &mut Inventory, action: &SlotAction) -> Result<Vec<ItemOp>, Re
     let rules = Rules {
         items: &ITEMS,
         slots: SLOTS,
+        groups: &GROUPS,
         owner: owner(),
     };
     let mut next = 100
@@ -279,6 +282,7 @@ fn a_swap_exchanges_two_stacks_and_a_hotbar_slot_is_one_of_the_inventory() {
     let rules = Rules {
         items: &ITEMS,
         slots: SLOTS,
+        groups: &GROUPS,
         owner: owner(),
     };
     let select = |slot| plan(&mine, &rules, &SlotAction::SelectHotbar { slot }, || None);
@@ -291,11 +295,67 @@ fn a_swap_exchanges_two_stacks_and_a_hotbar_slot_is_one_of_the_inventory() {
 }
 
 #[test]
+fn a_quick_move_tops_up_the_other_group_then_takes_its_first_empty_slot() {
+    let mut mine = inventory(&[(0, BLOCK, 50), (3, BLOCK, 90), (4, OTHER, 3)]);
+    let action = SlotAction::QuickMove {
+        from: seen(&mine, 0),
+    };
+    assert!(matches!(
+        act(&mut mine, &action).unwrap().as_slice(),
+        [ItemOp::Merge { .. }, ItemOp::Move { .. }]
+    ));
+    assert_eq!(held(&mine), [(3, BLOCK, 99), (4, OTHER, 3), (5, BLOCK, 41)]);
+    // And back, from the storage to the held slots.
+    let action = SlotAction::QuickMove {
+        from: seen(&mine, 4),
+    };
+    act(&mut mine, &action).unwrap();
+    assert_eq!(held(&mine), [(0, OTHER, 3), (3, BLOCK, 99), (5, BLOCK, 41)]);
+
+    // With no screen open there is nowhere to send a stack.
+    let rules = Rules {
+        items: &ITEMS,
+        slots: SLOTS,
+        groups: &[],
+        owner: owner(),
+    };
+    let action = SlotAction::QuickMove {
+        from: seen(&mine, 3),
+    };
+    assert_eq!(
+        plan(&mine, &rules, &action, || None),
+        Err(Rejected::Invalid)
+    );
+}
+
+#[test]
+fn a_sort_orders_the_storage_and_leaves_the_held_slots() {
+    let mut mine = inventory(&[
+        (0, BLOCK, 5),
+        (4, OTHER, 3),
+        (6, BLOCK, 10),
+        (7, OTHER, 4),
+        (8, BLOCK, 95),
+    ]);
+    let action = SlotAction::Sort {
+        container: Container::Player,
+    };
+    act(&mut mine, &action).unwrap();
+    assert_eq!(
+        held(&mine),
+        [(0, BLOCK, 5), (3, OTHER, 7), (4, BLOCK, 99), (5, BLOCK, 6)]
+    );
+    // Already in order: nothing to do.
+    assert_eq!(act(&mut mine, &action), Err(Rejected::Invalid));
+}
+
+#[test]
 fn no_id_left_changes_nothing() {
     let mine = inventory(&[(0, BLOCK, 50)]);
     let rules = Rules {
         items: &ITEMS,
         slots: SLOTS,
+        groups: &GROUPS,
         owner: owner(),
     };
     for action in [
@@ -399,7 +459,11 @@ fn action(
             over: over(&slots),
         },
         2 => SlotAction::Merge { into: from },
-        _ => SlotAction::Swap { from, to: here(to) },
+        3 => SlotAction::Swap { from, to: here(to) },
+        4 => SlotAction::QuickMove { from },
+        _ => SlotAction::Sort {
+            container: Container::Player,
+        },
     })
 }
 
@@ -408,7 +472,7 @@ proptest! {
     fn whatever_is_asked_no_item_appears_nor_goes(
         asked in proptest::collection::vec(
             (
-                0..4_u8,
+                0..6_u8,
                 0..SLOTS + 1,
                 0..SLOTS + 1,
                 1..120_u16,

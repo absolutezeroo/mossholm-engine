@@ -81,6 +81,16 @@ impl UiRequests {
 #[derive(Component, Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub struct SelectedSlot(pub u16);
 
+/// The slot counts of the groups of the screen `session` has open: what a quick move and a
+/// sort go by.
+fn open_groups(session: &ScreenSession, screens: &PackScreens) -> Vec<u16> {
+    session
+        .current()
+        .and_then(|screen| screens.defs.get(screen))
+        .map(|(_, screen)| screen.slots.iter().map(|group| group.count).collect())
+        .unwrap_or_default()
+}
+
 /// Does what each player asked, in the order asked. One whose view was not what the server
 /// holds is sent its inventory again, once however many actions said so; one whose screen
 /// opened is told which, once.
@@ -123,19 +133,22 @@ pub(super) fn apply_ui_requests(
                 continue;
             }
             let done = match request {
-                UiRequest::Slot(ref action) => match items.act(player, action) {
-                    Ok(Some(slot)) => {
-                        selected.0 = slot;
-                        true
+                UiRequest::Slot(ref action) => {
+                    let groups = open_groups(&session, &screens);
+                    match items.act(player, action, &groups) {
+                        Ok(Some(slot)) => {
+                            selected.0 = slot;
+                            true
+                        }
+                        Ok(None) => true,
+                        Err(why) => {
+                            stale |= why == Rejected::Stale;
+                            // `debug` only: a client could drive a `warn`.
+                            debug!(?why, ?action, "slot action refused");
+                            false
+                        }
                     }
-                    Ok(None) => true,
-                    Err(why) => {
-                        stale |= why == Rejected::Stale;
-                        // `debug` only: a client could drive a `warn`.
-                        debug!(?why, ?action, "slot action refused");
-                        false
-                    }
-                },
+                }
                 UiRequest::OpenInventory => screens.inventory.is_some_and(|screen| {
                     opened = Some((session.open(screen), screen));
                     true
