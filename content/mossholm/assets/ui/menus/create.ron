@@ -1,0 +1,71 @@
+// The world creation form (ADR 0079). A pack after this one replaces the whole menu with its own
+// `assets/ui/menus/create.ron`. Lengths are pixels.
+//
+// Fields: "world-name" (required) and "seed". The cycler "game" (required where conditions say
+// "games": several are installed). The list "packs" (values name; switch "pack"), required where
+// "add-ons" holds: the game chosen has packs. What changes with the game is inside the Scroll.
+// Values: "cheats" (what the cheats button says) and "error" (why the form was not sent,
+// required). Actions: allow-cheats, create and cancel (the last two required).
+(
+    root: (
+        kind: Panel,
+        layout: (direction: Column, gap: 14),
+        children: [
+            (kind: Text(text: "mossholm.solo.new_world", size: 38)),
+            (kind: Text(text: "mossholm.create.name")),
+            (kind: TextField(of: "world-name"), layout: (width: Px(448))),
+            (kind: Text(text: "mossholm.create.seed")),
+            (kind: TextField(of: "seed"), layout: (width: Px(448))),
+            (
+                kind: Button(on_click: [Do("allow-cheats")]),
+                layout: (width: Px(440)),
+                children: [(kind: Text(value: "cheats"))],
+            ),
+            (kind: Text(text: "mossholm.create.cheats_note", size: 16)),
+            (
+                kind: Panel,
+                visible_if: "games",
+                layout: (direction: Column, gap: 14, center: true),
+                children: [
+                    (kind: Text(text: "mossholm.create.game")),
+                    (kind: Cycler(of: "game")),
+                ],
+            ),
+            (
+                kind: Scroll,
+                layout: (gap: 7),
+                children: [
+                    (kind: Text(text: "mossholm.create.packs"), visible_if: "add-ons"),
+                    (
+                        kind: List(of: "packs"),
+                        visible_if: "add-ons",
+                        layout: (direction: Column, gap: 7),
+                        children: [
+                            (
+                                kind: Panel,
+                                layout: (gap: 14, center: true, width: Percent(100)),
+                                children: [
+                                    (
+                                        kind: Panel,
+                                        layout: (grow: true),
+                                        children: [(kind: Text(value: "name", size: 20))],
+                                    ),
+                                    (kind: Switch(of: "pack")),
+                                ],
+                            ),
+                        ],
+                    ),
+                ],
+            ),
+            (kind: Text(value: "error", color: "notice_text")),
+            (
+                kind: Button(on_click: [Do("create")]),
+                children: [(kind: Text(text: "mossholm.create.create"))],
+            ),
+            (
+                kind: Button(on_click: [Do("cancel")]),
+                children: [(kind: Text(text: "mossholm.menu.cancel"))],
+            ),
+        ],
+    ),
+)

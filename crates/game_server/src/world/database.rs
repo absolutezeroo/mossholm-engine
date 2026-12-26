@@ -107,6 +107,8 @@ pub struct LoadedWorld {
     pub screens: PackScreens,
     /// The content's skies (ADR 0080), as `items`.
     pub skies: PackSkies,
+    /// The ids of the packs it was loaded from ([`crate::WorldPacks::ids`]), as `items`.
+    pub packs: Vec<String>,
     /// The content's fluids by block type name, spreading as when the world was made:
     /// [`Self::generator`].
     pub fluids: std::collections::BTreeMap<String, game_content::blocks::FluidRule>,
@@ -278,6 +280,7 @@ pub fn open_world_database(
         emotes,
         screens,
         skies,
+        packs,
     } = world;
     refuse_lost_database(&dir)?;
     let path = dir.join(DATABASE_FILE);
@@ -423,6 +426,7 @@ pub fn open_world_database(
             emotes,
             screens,
             skies,
+            packs,
             registry: blocks.registry,
             database: WorldDatabase(client),
             clock,

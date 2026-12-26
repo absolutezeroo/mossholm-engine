@@ -73,6 +73,7 @@ fn written_messages() -> Vec<Vec<u8>> {
             entry: 3,
         }])
         .unwrap(),
+        parts: BoundedList::new(vec![name("my_mod:wings")]).unwrap(),
     };
     let failure = CommandFailure::OutOfRange {
         min: -100,

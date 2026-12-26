@@ -1,0 +1,25 @@
+// What the player is told over the game while it is true: the world no longer saves, the server
+// is silent, the view distance was lowered (ADR 0079). A pack after this one replaces it with
+// its own `assets/ui/menus/notices.ron`. Lengths are logical pixels.
+//
+// The list "notices" (required): one item each, its value "notice". Nothing of it is picked.
+(
+    root: (
+        kind: Panel,
+        layout: (direction: Column),
+        children: [
+            (
+                kind: List(of: "notices"),
+                layout: (direction: Column, gap: 14, center: true, width: Percent(100), margin: (top: 14)),
+                children: [
+                    (
+                        kind: Panel,
+                        layout: (padding: 14, max_width: Percent(80)),
+                        frame: (background: "backdrop", radius: 0),
+                        children: [(kind: Text(value: "notice", size: 20, color: "notice_text"))],
+                    ),
+                ],
+            ),
+        ],
+    ),
+)

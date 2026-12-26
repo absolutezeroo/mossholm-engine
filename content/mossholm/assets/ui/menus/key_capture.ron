@@ -1,0 +1,14 @@
+// Over the options while a new key is asked for (ADR 0079): the next key or mouse button
+// answers, so it has no button. Lengths are pixels. Values: "asked" (which action the key is
+// for) and "refused" (why the key just pressed is not taken), both required.
+(
+    root: (
+        kind: Panel,
+        layout: (direction: Column, gap: 14),
+        children: [
+            (kind: Text(value: "asked", size: 28)),
+            (kind: Text(text: "mossholm.options.keys.press_help", size: 20, color: "faint_text")),
+            (kind: Text(value: "refused", size: 20, color: "notice_text")),
+        ],
+    ),
+)

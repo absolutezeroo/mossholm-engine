@@ -7,15 +7,17 @@
 //!   against this client's own files (another version of the pack may differ), drawn through
 //!   one row of the looks buffer per distinct look ([`LookTable`]: shared, counted, freed when
 //!   no character wears it; row 0 is the default and never freed). A character's row is its
-//!   [`LookSlot`], which `light` writes in the high 16 bits of its meshes' `MeshTag`.
+//!   [`LookSlot`], which `light` writes in the high 16 bits of its meshes' `MeshTag`. The parts of its
+//!   look are its [`Worn`], which `parts` hangs from its bones, with its body shape, which `spawn` builds.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
 use bevy::render::storage::ShaderBuffer;
 use game_net::PlayerAppearance;
-use game_protocol::{MAX_LOOK_COLORS, MAX_LOOK_LAYERS, MAX_LOOK_NAME_BYTES};
+use game_protocol::{MAX_LOOK_COLORS, MAX_LOOK_LAYERS, MAX_LOOK_NAME_BYTES, MAX_LOOK_PARTS};
 
+use super::parts::Worn;
 use super::skin::LookRow;
 use super::skin_material::{SkinLooks, looks_bytes};
 use super::{Character, PlayerSkins};
@@ -26,7 +28,7 @@ use crate::settings::read::Rule;
 const FIRST_CAPACITY: usize = 64;
 
 /// The look this player wants (`appearance` section of `client.ron`): over the game's defaults,
-/// a body shape (empty: the default), a layer per category and a palette entry per channel.
+/// a body shape (empty: the default), a layer per category, a palette entry per channel and parts.
 /// Names the game does not know are resolved to its defaults, by the server and by every
 /// client; nothing here names game content (the code default is empty).
 #[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
@@ -34,9 +36,10 @@ pub struct AppearanceSettings {
     pub shape: String,
     pub layers: BTreeMap<String, String>,
     pub colors: BTreeMap<String, u8>,
+    pub parts: BTreeSet<String>,
 }
 
-/// A name a look may carry: 1 to 32 bytes of `[a-z0-9_/]` (the wire's `LookName`).
+/// A name a look may carry: 1 to 32 bytes of `[a-z0-9_/:]` (the wire's `LookName`).
 fn is_look_name(name: &str) -> bool {
     game_protocol::LookName::new(name).is_some()
 }
@@ -50,7 +53,7 @@ impl Rule<String> for ShapeName {
             Ok(())
         } else {
             Err(format!(
-                "`{value}` is not 1 to {MAX_LOOK_NAME_BYTES} bytes of a-z, 0-9, _ and /"
+                "`{value}` is not 1 to {MAX_LOOK_NAME_BYTES} bytes of a-z, 0-9, _, / and :"
             ))
         }
     }
@@ -74,7 +77,7 @@ impl Rule<BTreeMap<String, String>> for LayerChoices {
             .find(|name| !is_look_name(name))
         {
             Some(name) => Err(format!(
-                "`{name}` is not 1 to {MAX_LOOK_NAME_BYTES} bytes of a-z, 0-9, _ and /"
+                "`{name}` is not 1 to {MAX_LOOK_NAME_BYTES} bytes of a-z, 0-9, _, / and :"
             )),
             None => Ok(()),
         }
@@ -97,7 +100,7 @@ impl Rule<BTreeMap<String, u8>> for ColorChoices {
         }
         match value.keys().find(|name| !is_look_name(name)) {
             Some(name) => Err(format!(
-                "`{name}` is not 1 to {MAX_LOOK_NAME_BYTES} bytes of a-z, 0-9, _ and /"
+                "`{name}` is not 1 to {MAX_LOOK_NAME_BYTES} bytes of a-z, 0-9, _, / and :"
             )),
             None => Ok(()),
         }
@@ -110,10 +113,34 @@ impl Rule<BTreeMap<String, u8>> for ColorChoices {
     }
 }
 
+/// The `parts` setting: at most 6 names.
+pub struct PartNames;
+
+impl Rule<BTreeSet<String>> for PartNames {
+    fn check(&self, value: &BTreeSet<String>) -> Result<(), String> {
+        if value.len() > MAX_LOOK_PARTS {
+            return Err(format!("at most {MAX_LOOK_PARTS} parts"));
+        }
+        match value.iter().find(|name| !is_look_name(name)) {
+            Some(name) => Err(format!(
+                "`{name}` is not 1 to {MAX_LOOK_NAME_BYTES} bytes of a-z, 0-9, _, / and :"
+            )),
+            None => Ok(()),
+        }
+    }
+
+    fn describe(&self) -> Option<String> {
+        Some(format!(
+            "At most {MAX_LOOK_PARTS} names, e.g. [\"my_pack:wings\"]."
+        ))
+    }
+}
+
 /// The game's defaults with `settings` over them: what this player declares, within the wire's
 /// caps. The categories this game knows come first (the settings' choices, then the defaults
 /// of those they leave), then the ones it lacks in the room left (a look made for another game
 /// keeps them for a server whose pack has them, but never crowds out this game's own). The shape's body is not declared: no look chooses it, every server puts its own.
+/// The game's default parts take the slots the settings' parts leave.
 /// The settings themselves are never rewritten.
 #[must_use]
 pub fn declared_look(
@@ -149,10 +176,17 @@ pub fn declared_look(
         }
         colors.entry(channel.clone()).or_insert(entry);
     }
+    let slot = |id: &String| def.parts.get(id).map(|part| part.slot.as_str());
+    let taken: BTreeSet<_> = settings.parts.iter().filter_map(slot).collect();
+    let free = |id: &&String| slot(*id).is_none_or(|slot| !taken.contains(slot));
+    let mut parts = settings.parts.clone();
+    let room = MAX_LOOK_PARTS.saturating_sub(parts.len());
+    parts.extend(def.defaults.parts.iter().filter(free).take(room).cloned());
     game_content::skins::Look {
         shape,
         layers,
         colors,
+        parts,
     }
 }
 
@@ -289,8 +323,9 @@ pub(super) fn declare_look(
     }
 }
 
-/// Gives each character the row of the look it wears: the replicated one resolved against
-/// this client's files, the default (row 0) without one or when it cannot be drawn here.
+/// Gives each character the row of the look it wears, its body shape and its parts: the replicated one resolved
+/// against this client's files, the default without one. The default's row (0) when the skin cannot be
+/// drawn here.
 pub(super) fn wear_looks(
     mut commands: Commands<'_, '_>,
     mut looks: ResMut<'_, SkinLooks>,
@@ -307,17 +342,32 @@ pub(super) fn wear_looks(
 ) {
     let def = &skins.0.def;
     for (character, appearance) in &characters {
-        let row = appearance.and_then(|appearance| {
-            let resolved =
-                game_content::skins::resolve_look(def, &game_sim::look_of(&appearance.0));
-            looks.data.look_row(def, &resolved).ok()
-        });
+        let look = appearance.map_or_else(
+            || def.defaults.clone(),
+            |appearance| game_content::skins::resolve_look(def, &game_sim::look_of(&appearance.0)),
+        );
+        // A shape whose model cannot be drawn here, told when it was loaded, is the default one.
+        let look = if looks.bodies.contains_key(&look.shape) {
+            look
+        } else {
+            let shape = def.defaults.shape.clone();
+            game_content::skins::resolve_look(def, &game_content::skins::Look { shape, ..look })
+        };
+        let row = (looks.bodies.get(&look.shape))
+            .and_then(|body| body.look_row(def, &def.drawn(&look)).ok());
         // Acquired now, the old slot given back by `release_look` when this one replaces it
         // (later): a look worn again keeps its row.
         let index = row.map_or(0, |row| looks.table.acquire(&row));
         // A character despawned before this command applies (never today: replicated entities
         // go in `PreUpdate`) keeps its row counted: a row, never a wrong look.
-        commands.entity(character).try_insert(LookSlot(index));
+        let worn = Worn {
+            overlays_hidden: def.hidden_by(&look).map(str::to_owned).collect(),
+            shape: look.shape,
+            parts: look.parts,
+        };
+        commands
+            .entity(character)
+            .try_insert((LookSlot(index), worn));
     }
 }
 

@@ -1,0 +1,28 @@
+// The command console, at the bottom left while it is open (ADR 0079): the log of the replies
+// over the line typed. A pack after this one replaces it with its own
+// `assets/ui/menus/console.ron`. Lengths are logical pixels.
+//
+// The text of value "log" (required) is where the game writes the replies, in the theme's
+// `console_echo`, `console_error`, `console_mark` and `text` colours; the field "line"
+// (required) is where a command is typed.
+(
+    root: (
+        kind: Panel,
+        children: [
+            (
+                kind: Panel,
+                // Half of the screen's height at most: the oldest lines are cut at the top.
+                layout: (at: (x: 14, y: 14), from: BottomLeft, direction: Column, gap: 6, width: Percent(60), height: Percent(50), end: true),
+                children: [
+                    (
+                        kind: Panel,
+                        layout: (direction: Column, width: Percent(100), padding: 7, clip: true, end: true),
+                        frame: (background: "console_background", radius: 0),
+                        children: [(kind: Text(value: "log", size: 20))],
+                    ),
+                    (kind: TextField(of: "line", size: 20), layout: (width: Percent(100), padding: 7)),
+                ],
+            ),
+        ],
+    ),
+)

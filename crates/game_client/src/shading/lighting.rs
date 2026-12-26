@@ -56,6 +56,8 @@ pub struct ShadingLook {
     pub block_light: f32,
     /// [`ShadingSettings::darkness`].
     pub darkness: f32,
+    /// [`ShadingSettings::far_bottom`].
+    pub far_bottom: f32,
 }
 
 impl ShadingLook {
@@ -70,6 +72,7 @@ impl ShadingLook {
             ao_exponent: finite_clamp(settings.ao_exponent, 0.1, 4.0),
             block_light: finite_clamp(settings.block_light, 0.0, MAX_FACTOR),
             darkness: finite_clamp(settings.darkness, 0.0, 1.0),
+            far_bottom: finite_clamp(settings.far_bottom, 0.0, 1.0),
         }
     }
 }
@@ -159,14 +162,17 @@ pub fn sync_materials(
             }
         }
     }
-    // The players' one skin material (ADR 0043).
-    if let (Some(skin), Some(mut materials)) = (skin, skin_materials)
-        && materials
-            .get(&skin.material)
-            .is_some_and(|material| material.extension.shading != look)
-        && let Some(mut material) = materials.get_mut(&skin.material)
-    {
-        material.extension.shading = look;
+    // The players' skin materials, one per body shape (ADR 0043).
+    if let (Some(skin), Some(mut materials)) = (skin, skin_materials) {
+        for handle in &skin.materials {
+            if materials
+                .get(handle)
+                .is_some_and(|material| material.extension.shading != look)
+                && let Some(mut material) = materials.get_mut(handle)
+            {
+                material.extension.shading = look;
+            }
+        }
     }
 }
 
@@ -198,9 +204,10 @@ mod tests {
                 "ao_exponent: f32,",
                 "block_light: f32,",
                 "darkness: f32,",
+                "far_bottom: f32,",
             ]
         );
-        assert_eq!(ShadingLook::min_size().get(), 32);
+        assert_eq!(ShadingLook::min_size().get(), 36);
     }
 
     /// Every lit material shader imports the module, binds the uniform at
@@ -342,6 +349,7 @@ mod tests {
             ao_exponent: 0.0,
             block_light: f32::INFINITY,
             darkness: 2.0,
+            far_bottom: f32::NAN,
             ..ShadingSettings::default()
         };
         let look = ShadingLook::new(&bad);
@@ -352,6 +360,7 @@ mod tests {
         assert_eq!(look.ao_exponent, 0.1);
         assert_eq!(look.block_light, MAX_FACTOR);
         assert_eq!(look.darkness, 1.0);
+        assert_eq!(look.far_bottom, 0.0);
     }
 
     /// The material is written only when the look changes, then left alone.
@@ -373,7 +382,7 @@ mod tests {
                         top: 0.5,
                         ..ShadingSettings::default()
                     }),
-                    held_light: Handle::default(),
+                    frame_light: Handle::default(),
                     tints: Handle::default(),
                     drawn_mask: Handle::default(),
                     frames: Handle::default(),

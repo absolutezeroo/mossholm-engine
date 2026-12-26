@@ -2,7 +2,7 @@
 source: crates/game_protocol/tests/pre_game.rs
 expression: "lines.join(\"\\n\")"
 ---
-to client, announce: 00 00 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d 0e 0f 10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f
+to client, announce: 00 00 01 02 03 04 05 06 07 08 09 0a 0b 0c 0d 0e 0f 10 11 12 13 14 15 16 17 18 19 1a 1b 1c 1d 1e 1f 02 08 6d 6f 73 73 68 6f 6c 6d 02 6e 73
 to client, snapshot: 01 ac 02 04 28 b5 2f fd
 to client, refused timeout: 02 00
 to client, refused violation: 02 01

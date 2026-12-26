@@ -5,12 +5,23 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
-## v33 — 2026-12-26
+## v34 — 2026-12-26
 
-- 32 is taken by a branch that lands before this one and is not in this history yet: its entry goes under this one.
 - Skies (ADR 0080, ADR 0081; `CONTENT_HASH_VERSION` 21): the registry snapshot's preimage ends, after the screens, with a list of the skies' rules in name order, then an option (one byte, then a varint) of the place of the one worlds have. A sky: its name; its parts of the day (at most 8: name, the hour it begins at in thousandths, the seconds it lasts); the hour a world begins at in thousandths; the days of its cycle (a raw byte); its biomes (at most 255: name, what falls there 0 warm, 1 cold, 2 nothing, an option of the height it falls cold from); an option of its first weather's place; its weathers (at most 64: name, the least and the most seconds it lasts, the seconds it takes to come, how much falls in thousandths, then the weathers it comes after, each its place and a weight). Checked by the client as a pack's file is, each list's length before it is allocated.
 - `WorldToClient::DayTime`, appended last (index 15), on the `World` channel (ADR 0080): the server's tick, the world's clock then (a `u64`), the number of the day, the ticks since it began, the rate of the hours in 1/65,536 (`0` stands still), and whether the clock runs. Sent when a player enters the world, when a command moves the hour and when the clock stops or starts; at most 32 bytes. The client computes the hour from it and from the parts of the sky's day; it bounds the rate and the ticks itself.
-- Goldens, for the owner's review: `world_to_client` (one line added); `the_preimage_layout_is_pinned` (the version byte `15`, two `00` at the end: no sky, none for worlds); `PROTOCOL_VERSION` 33: the LAN token request's and announcement's version byte becomes `21` (`tests/lan_golden.rs`).
+- Goldens, for the owner's review: `world_to_client` (one line added); `the_preimage_layout_is_pinned` (the version byte `15`, two `00` at the end: no sky, none for worlds); `PROTOCOL_VERSION` 34: the LAN token request's and announcement's version byte becomes `22` (`tests/lan_golden.rs`).
+
+## v33 — 2026-12-26
+
+- The packs of the world (ADR 0072, amendment of 2026-12-26). `PreGameToClient::Announce { content_hash, packs }`: after the hash, the ids of the packs the server's world plays with, in load order, the engine's first: a list of at most `MAX_WORLD_PACKS` = 256 texts of at most `MAX_PACK_ID_BYTES` = 64 bytes, both checked at decode. The client draws players with what those of its own packs bring, and leaves the ids it has no pack for. A server whose packs do not fit does not start.
+- A look may name a layer another pack adds to the character (ADR 0043, amendment of 2026-12-26): `LookName` also takes `:`, still 32 bytes at most. No byte of an earlier look changes; a v32 peer refuses such a name.
+- A look names the geometry parts it wears (ADR 0082). `Appearance` ends with a list of at most `MAX_LOOK_PARTS` = 6 `LookName`s, one byte `00` when there are none. A whole look is refused at decode past `MAX_APPEARANCE_BYTES` = 1180, so that its message stays under 1,200 bytes: a shape, 8 layers and 16 colours with the longest names always fit, and leave room for 2 parts with names as long.
+- Goldens, for the owner's review: `pre_game` (the announcement's line ends with a list of two ids); `appearance_golden.rs` and `wire_format` component bytes (the look now wears a part, `01 0c` then its name); `PROTOCOL_VERSION` 33: the version byte in `lan_golden.rs` becomes `21`.
+
+## v32 — 2026-12-26
+
+- What lies under a far view tile's samples (ADR 0046, amendment of 2026-12-26). `TILE_FORMAT_VERSION` 2: the bytes in `FarToClient::Tile`'s payload hold, after the tops' palette indices, as many for the blocks under them (block 0: nothing known), then a byte a sample for how many cells high the top is, then a byte a sample for the cells of air under it. Both are 0 for a block seen through the top (a fluid's bottom), both at least 1 for the ground under a top that hangs. The palette holds up to 2,048 blocks. The client refuses any other combination and a ground below the world, as any tile it cannot read. A payload is at most `MAX_TILE_PAYLOAD_LEN`, which grows with the format.
+- No message changes. Goldens, for the owner's review: `game_voxel/tests/far_golden.rs` (the version byte, and the three new parts); `PROTOCOL_VERSION` 32: the version byte in `lan_golden.rs` becomes `20`.
 
 ## v31 — 2026-12-26
 

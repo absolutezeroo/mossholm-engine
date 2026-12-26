@@ -1,0 +1,166 @@
+// The options screen (ADR 0079). A pack after this one replaces the whole menu with its own
+// `assets/ui/menus/options.ron`. Lengths are pixels.
+//
+// "page" is the strip of pages: the game's, and one per pack that declares settings. "level" is
+// the choice of how much the Advanced page shows (condition: advanced). "save-notice" says why
+// changes are not saved. The rows are inside the one Scroll, one Template for each kind, which
+// the game fills and orders:
+//   "section": a pack's name, or a section's (value section).
+//   "setting": a setting (values label, badge, explanation, value for a slider, error; the
+//              widget Setting; the button reset).
+//   "key": an action of the Keys page (values label, shared, taken, key-1, key-2; the buttons
+//          keep-here, shown when the key is shared, key-1, key-2 and reset).
+//   "keys-help": the line above the actions (the button reset-keys).
+// A text with no value in a row is left out. Actions: done (required) and undo-changes.
+(
+    root: (
+        kind: Panel,
+        layout: (direction: Column, gap: 14, padding: 21),
+        children: [
+            (kind: Text(text: "mossholm.options.title", size: 38)),
+            (kind: Tabs(of: "page"), layout: (direction: Column, width: Percent(100), center: true)),
+            (kind: Text(value: "save-notice", size: 15, color: "notice_text")),
+            (
+                kind: Panel,
+                layout: (
+                    direction: Column,
+                    gap: 14,
+                    width: Percent(100),
+                    max_width: Px(1000),
+                    grow: true,
+                ),
+                children: [
+                    (
+                        kind: Panel,
+                        visible_if: "advanced",
+                        layout: (gap: 14, center: true),
+                        children: [
+                            (kind: Text(text: "mossholm.options.show", size: 20)),
+                            (kind: Cycler(of: "level")),
+                        ],
+                    ),
+                    (
+                        kind: Scroll,
+                        layout: (grow: true),
+                        children: [
+                            (
+                                kind: Template(of: "section"),
+                                children: [(kind: Text(value: "section", size: 28))],
+                            ),
+                            (
+                                kind: Template(of: "setting"),
+                                children: [(
+                                    kind: Panel,
+                                    layout: (gap: 14, center: true),
+                                    children: [
+                                        (
+                                            kind: Panel,
+                                            layout: (direction: Column, grow: true),
+                                            children: [
+                                                (
+                                                    kind: Panel,
+                                                    layout: (gap: 14),
+                                                    children: [
+                                                        (kind: Text(value: "label", size: 20)),
+                                                        (kind: Text(value: "badge", size: 15, color: "notice_text")),
+                                                    ],
+                                                ),
+                                                (kind: Text(value: "explanation", size: 15, color: "faint_text")),
+                                                (kind: Text(value: "error", size: 15, color: "notice_text")),
+                                            ],
+                                        ),
+                                        // One width for every number: the words beside it do
+                                        // not move in a drag. A setting without a slider has
+                                        // no value here.
+                                        (
+                                            kind: Panel,
+                                            layout: (direction: Column, center: true),
+                                            children: [(kind: Text(value: "value", size: 20))],
+                                        ),
+                                        (kind: Setting(of: "value")),
+                                        (
+                                            kind: Button(on_click: [Do("reset")]),
+                                            layout: (width: Px(90), height: Px(38)),
+                                            children: [(kind: Text(text: "mossholm.options.reset", size: 20))],
+                                        ),
+                                    ],
+                                )],
+                            ),
+                            (
+                                kind: Template(of: "keys-help"),
+                                children: [(
+                                    kind: Panel,
+                                    layout: (gap: 14, center: true),
+                                    children: [
+                                        (
+                                            kind: Panel,
+                                            layout: (direction: Column, grow: true),
+                                            children: [(kind: Text(text: "mossholm.options.keys.help", size: 15, color: "faint_text"))],
+                                        ),
+                                        (
+                                            kind: Button(on_click: [Do("reset-keys")]),
+                                            layout: (width: Px(140), height: Px(38)),
+                                            children: [(kind: Text(text: "mossholm.options.keys.reset_all", size: 20))],
+                                        ),
+                                    ],
+                                )],
+                            ),
+                            (
+                                kind: Template(of: "key"),
+                                children: [(
+                                    kind: Panel,
+                                    layout: (gap: 14, center: true),
+                                    children: [
+                                        (
+                                            kind: Panel,
+                                            layout: (direction: Column, grow: true),
+                                            children: [
+                                                (kind: Text(value: "label", size: 20)),
+                                                (kind: Text(value: "shared", size: 15, color: "notice_text")),
+                                                (kind: Text(value: "taken", size: 15, color: "notice_text")),
+                                            ],
+                                        ),
+                                        (
+                                            kind: Button(on_click: [Do("keep-here")]),
+                                            layout: (width: Px(140), height: Px(38)),
+                                            children: [(kind: Text(text: "mossholm.options.keys.keep_here", size: 20))],
+                                        ),
+                                        (
+                                            kind: Button(on_click: [Do("key-1")]),
+                                            layout: (width: Px(140), height: Px(38)),
+                                            children: [(kind: Text(value: "key-1", size: 20))],
+                                        ),
+                                        (
+                                            kind: Button(on_click: [Do("key-2")]),
+                                            layout: (width: Px(140), height: Px(38)),
+                                            children: [(kind: Text(value: "key-2", size: 20))],
+                                        ),
+                                        (
+                                            kind: Button(on_click: [Do("reset")]),
+                                            layout: (width: Px(90), height: Px(38)),
+                                            children: [(kind: Text(text: "mossholm.options.reset", size: 20))],
+                                        ),
+                                    ],
+                                )],
+                            ),
+                        ],
+                    ),
+                ],
+            ),
+            (
+                kind: Panel,
+                layout: (gap: 14),
+                children: [
+                    (
+                        kind: Button(on_click: [Do("done")]),
+                        children: [(kind: Text(text: "mossholm.options.done"))],
+                    ),
+                    (
+                        kind: Button(on_click: [Do("undo-changes")]),
+                        children: [(kind: Text(text: "mossholm.options.undo"))],
+                    ),
+                ],
+            ),
+        ],
+    ),
+)

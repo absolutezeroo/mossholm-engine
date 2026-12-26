@@ -2,7 +2,7 @@
 //! fields of its resource; the resource's `Default` stays the code default. The debug
 //! chords' keys, colours and graph scales stay code values for now: no section names them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::time::Duration;
 
@@ -15,7 +15,9 @@ use super::fields::{
 };
 use super::read::{Any, Reader, Section, doc, section};
 use crate::character::AnimationSettings;
-use crate::character::looks::{AppearanceSettings, ColorChoices, LayerChoices, ShapeName};
+use crate::character::looks::{
+    AppearanceSettings, ColorChoices, LayerChoices, PartNames, ShapeName,
+};
 use crate::debug::DebugSettings;
 use crate::debug::free_camera::FreeCameraSettings;
 use crate::debug::remote_settings::RemoteSettings;
@@ -307,6 +309,10 @@ section! {
         },
         /// A palette entry per colour channel.
         colors: BTreeMap<String, u8> = ColorChoices => {
+            level: Level::Advanced,
+        },
+        /// What you wear beside your clothes, that the packs of a world bring: wings, a tail, a hat.
+        parts: BTreeSet<String> = PartNames => {
             level: Level::Advanced,
         },
     }

@@ -78,7 +78,7 @@ pub(crate) fn answer_pre_game(
 ) {
     for (mut receiver, mut sender) in &mut clients {
         for message in receiver.receive() {
-            if let PreGameToClient::Announce { content_hash } = message {
+            if let PreGameToClient::Announce { content_hash, .. } = message {
                 let answer = match pre_game.handshake {
                     Handshake::Ready => Some(content_hash),
                     Handshake::OtherContent => Some(WireContentHash([0xee; 32])),

@@ -103,3 +103,16 @@ No field is parsed before it acts: the format opens once the layers work in code
 - **A raised arm is held from the eyes** by a clip of its own (`first_person` of `mine`, `use` and `hold`), as long as the one the others see and with the same contact.
 - **That arm is drawn smaller and nearer by as much**: the same picture, but no wall hides it. The camera's near plane comes from 0.1 to 0.04 blocks for it.
 - **Comfort**: the view does not move with the steps unless asked (`orbit_camera.view_bob`, 0 by default); what is carried does a little (`animation.hand_motion`, 0.3). `orbit_camera.first_person_body` hides the body.
+
+## Amendment (2026-12-26, pending the owner's approval): how a character holds itself is in the packs
+
+- **`poise` in `assets/animations/`**: how far the hips, the torso and the head turn to the look, the
+  lean, the landing, how much a blow is hurried, and where the eyes are ahead of the neck. They were
+  constants of the client, so every character of every pack held itself as the shipped one. Conflicts are
+  settled number by number, as slots are entry by entry; each has a range and a usual value, and an
+  error names its file.
+- **Left in code**: the few that keep a mechanism steady rather than say what is seen (when the legs
+  change between forward and backward, when a step round ends), and how near a raised arm is drawn, which
+  goes with the camera's near plane.
+- **Left to the player**: `client.ron`'s `animation` and its first-person settings, which are comfort.
+- **The emote wheel** is an interface: it goes with the screens (ADR 0071), not here.

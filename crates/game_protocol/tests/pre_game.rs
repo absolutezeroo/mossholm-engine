@@ -5,8 +5,9 @@
 mod wire;
 
 use game_protocol::{
-    MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN, PreGameToClient, PreGameToServer, RefusalReason,
-    RegistrySnapshot, SnapshotPayload, SnapshotTooLarge, WireContentHash,
+    BoundedText, MAX_PACK_ID_BYTES, MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN, MAX_WORLD_PACKS,
+    PreGameToClient, PreGameToServer, RefusalReason, RegistrySnapshot, SnapshotPayload,
+    SnapshotTooLarge, WireContentHash, WorldPackIds,
 };
 use proptest::prelude::*;
 use serde::Serialize;
@@ -27,6 +28,14 @@ fn hash() -> impl Strategy<Value = WireContentHash> {
     any::<[u8; 32]>().prop_map(WireContentHash)
 }
 
+#[expect(
+    clippy::unwrap_used,
+    reason = "test helper outside #[test]: the bounds are the caller's"
+)]
+fn packs(ids: &[String]) -> WorldPackIds {
+    WorldPackIds::new(ids.iter().map(|id| BoundedText::new(id).unwrap()).collect()).unwrap()
+}
+
 fn reason() -> impl Strategy<Value = RefusalReason> {
     prop_oneof![
         Just(RefusalReason::Timeout),
@@ -43,7 +52,12 @@ fn reason() -> impl Strategy<Value = RefusalReason> {
 
 fn to_client() -> impl Strategy<Value = PreGameToClient> {
     prop_oneof![
-        hash().prop_map(|content_hash| PreGameToClient::Announce { content_hash }),
+        (hash(), prop::collection::vec("[a-z0-9_]{1,64}", 0..8)).prop_map(|(content_hash, ids)| {
+            PreGameToClient::Announce {
+                content_hash,
+                packs: packs(&ids),
+            }
+        }),
         (any::<u32>(), prop::collection::vec(any::<u8>(), 0..512)).prop_map(|(len, bytes)| {
             PreGameToClient::Snapshot(RegistrySnapshot {
                 decompressed_len: len,
@@ -127,11 +141,10 @@ fn an_oversized_payload_cannot_be_built() {
 /// server could put on the wire.
 #[derive(Serialize)]
 enum RawToClient {
-    #[expect(
-        dead_code,
-        reason = "only here to keep the variant index of `Snapshot`"
-    )]
-    Announce([u8; 32]),
+    Announce {
+        content_hash: [u8; 32],
+        packs: Vec<String>,
+    },
     Snapshot {
         decompressed_len: u32,
         payload: Vec<u8>,
@@ -162,6 +175,39 @@ fn a_payload_over_the_bound_is_rejected() {
         postcard::from_bytes::<PreGameToClient>(&bytes),
         Err(postcard::Error::SerdeDeCustom)
     );
+}
+
+/// The most and the longest a server may name go through; one more, or one byte more, does not.
+#[test]
+fn the_packs_announced_are_bounded_at_decode() {
+    let announce = |ids: Vec<String>| {
+        encode(&RawToClient::Announce {
+            content_hash: [1; 32],
+            packs: ids,
+        })
+    };
+    let most = vec!["p".repeat(MAX_PACK_ID_BYTES); MAX_WORLD_PACKS];
+    let bytes = announce(most.clone());
+    // Variant, hash, count (two bytes), then each id after its length.
+    assert_eq!(
+        bytes.len(),
+        1 + 32 + 2 + MAX_WORLD_PACKS * (1 + MAX_PACK_ID_BYTES)
+    );
+    assert_eq!(
+        postcard::from_bytes::<PreGameToClient>(&bytes).unwrap(),
+        PreGameToClient::Announce {
+            content_hash: WireContentHash([1; 32]),
+            packs: packs(&most),
+        }
+    );
+    let too_many = vec![String::new(); MAX_WORLD_PACKS + 1];
+    let too_long = vec!["p".repeat(MAX_PACK_ID_BYTES + 1)];
+    for ids in [too_many, too_long] {
+        assert_eq!(
+            postcard::from_bytes::<PreGameToClient>(&announce(ids)),
+            Err(postcard::Error::SerdeDeCustom)
+        );
+    }
 }
 
 #[test]
@@ -208,6 +254,7 @@ fn golden_wire_format() {
             "announce",
             PreGameToClient::Announce {
                 content_hash: WireContentHash(counting),
+                packs: packs(&["mossholm".to_owned(), "ns".to_owned()]),
             },
         ),
         (

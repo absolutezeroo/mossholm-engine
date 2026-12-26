@@ -9,16 +9,14 @@
 mod wire;
 
 use game_protocol::{
-    Appearance, BoundedList, ClientIntent, ColorChoice, LayerChoice, LookName, MAX_LOOK_COLORS,
-    MAX_LOOK_LAYERS, MAX_LOOK_NAME_BYTES,
+    Appearance, BoundedList, ClientIntent, ColorChoice, LayerChoice, LookName,
+    MAX_APPEARANCE_BYTES, MAX_LOOK_COLORS, MAX_LOOK_LAYERS, MAX_LOOK_NAME_BYTES, MAX_LOOK_PARTS,
 };
 use proptest::prelude::*;
 use wire::encode;
 
-/// The largest `SetAppearance`: the variant byte, then every name at its longest (a one-byte
-/// length and 32 bytes), every list full (a one-byte count).
-const MAX_SET_APPEARANCE_SIZE: usize =
-    1 + 33 + 1 + MAX_LOOK_LAYERS * (33 + 33) + 1 + MAX_LOOK_COLORS * (33 + 1);
+/// The largest `SetAppearance`: the variant byte, then the look.
+const MAX_SET_APPEARANCE_SIZE: usize = 1 + MAX_APPEARANCE_BYTES;
 
 #[expect(clippy::unwrap_used, reason = "a test helper: the values are valid")]
 fn name(text: &str) -> LookName {
@@ -26,7 +24,7 @@ fn name(text: &str) -> LookName {
 }
 
 fn names() -> impl Strategy<Value = LookName> {
-    "[a-z0-9_/]{1,32}".prop_map(|s| name(&s))
+    "[a-z0-9_/:]{1,32}".prop_map(|s| name(&s))
 }
 
 #[expect(clippy::unwrap_used, reason = "a test helper: the values are valid")]
@@ -35,8 +33,9 @@ fn appearances() -> impl Strategy<Value = Appearance> {
         names(),
         prop::collection::vec((names(), names()), 0..=MAX_LOOK_LAYERS),
         prop::collection::vec((names(), any::<u8>()), 0..=MAX_LOOK_COLORS),
+        prop::collection::vec(names(), 0..=MAX_LOOK_PARTS),
     )
-        .prop_map(|(shape, layers, colors)| Appearance {
+        .prop_map(|(shape, layers, colors, parts)| Appearance {
             shape,
             layers: BoundedList::new(
                 layers
@@ -52,14 +51,20 @@ fn appearances() -> impl Strategy<Value = Appearance> {
                     .collect(),
             )
             .unwrap(),
+            parts: BoundedList::new(parts).unwrap(),
+        })
+        .prop_filter("it fits a message", |look| {
+            look.size() <= MAX_APPEARANCE_BYTES
         })
 }
 
 proptest! {
     #[test]
     fn appearances_round_trip(look in appearances()) {
+        let size = look.size();
         let message = ClientIntent::SetAppearance(look);
         let bytes = encode(&message);
+        prop_assert_eq!(bytes.len(), 1 + size);
         prop_assert!(bytes.len() <= MAX_SET_APPEARANCE_SIZE);
         prop_assert_eq!(postcard::from_bytes::<ClientIntent>(&bytes).unwrap(), message);
     }
@@ -72,13 +77,16 @@ proptest! {
         if let Ok(ClientIntent::SetAppearance(look)) = postcard::from_bytes::<ClientIntent>(&message) {
             prop_assert!(look.layers.as_slice().len() <= MAX_LOOK_LAYERS);
             prop_assert!(look.colors.as_slice().len() <= MAX_LOOK_COLORS);
+            prop_assert!(look.parts.as_slice().len() <= MAX_LOOK_PARTS);
+            prop_assert!(look.size() <= MAX_APPEARANCE_BYTES);
         }
     }
 }
 
 #[test]
-fn a_name_is_one_to_32_bytes_of_lowercase_digits_underscore_and_slash() {
+fn a_name_is_one_to_32_bytes_of_lowercase_digits_underscore_slash_and_colon() {
     assert!(LookName::new("hair/long_2").is_some());
+    assert!(LookName::new("mypack:hair/long").is_some());
     assert!(LookName::new(&"a".repeat(MAX_LOOK_NAME_BYTES)).is_some());
     for bad in [
         "",
@@ -97,29 +105,33 @@ fn a_name_is_one_to_32_bytes_of_lowercase_digits_underscore_and_slash() {
 #[test]
 fn a_bad_name_or_a_list_past_its_bound_is_refused_at_decode() {
     let decode = |bytes: &[u8]| postcard::from_bytes::<ClientIntent>(bytes);
-    // Shape "Slim" (an upper-case byte), no layer, no colour.
-    assert!(decode(&[4, 4, b'S', b'l', b'i', b'm', 0, 0]).is_err());
+    // Shape "Slim" (an upper-case byte), no layer, no colour, no part.
+    assert!(decode(&[4, 4, b'S', b'l', b'i', b'm', 0, 0, 0]).is_err());
     // Shape of 33 bytes.
     let mut long = vec![4, 33];
     long.extend([b'a'; 33]);
-    long.extend([0, 0]);
+    long.extend([0, 0, 0]);
     assert!(decode(&long).is_err());
     // An empty shape name.
-    assert!(decode(&[4, 0, 0, 0]).is_err());
+    assert!(decode(&[4, 0, 0, 0, 0]).is_err());
     // Nine layers declared: refused on the count, before reading them.
     assert!(decode(&[4, 1, b's', 9]).is_err());
     // Seventeen colours declared.
     assert!(decode(&[4, 1, b's', 0, 17]).is_err());
+    // Seven parts declared.
+    assert!(decode(&[4, 1, b's', 0, 0, 7]).is_err());
     // Truncated: a layer count of 1 and nothing after.
     assert!(decode(&[4, 1, b's', 1]).is_err());
     // The smallest valid look: shape "s", nothing else.
-    assert!(decode(&[4, 1, b's', 0, 0]).is_ok());
+    assert!(decode(&[4, 1, b's', 0, 0, 0]).is_ok());
 }
 
+/// Every list full of the longest names is past the budget, though each is within its own bound: the
+/// look is refused at decode. As many parts as fit are not.
 #[test]
 fn the_largest_look_fits_the_message_budget() {
     let long = |c: char| name(&c.to_string().repeat(MAX_LOOK_NAME_BYTES));
-    let look = Appearance {
+    let mut look = Appearance {
         shape: long('s'),
         layers: BoundedList::new(
             (0..MAX_LOOK_LAYERS)
@@ -139,8 +151,18 @@ fn the_largest_look_fits_the_message_budget() {
                 .collect(),
         )
         .unwrap(),
+        parts: BoundedList::new(Vec::new()).unwrap(),
     };
-    let bytes = encode(&ClientIntent::SetAppearance(look));
-    assert_eq!(bytes.len(), MAX_SET_APPEARANCE_SIZE);
+    let fitting = look.room() / long('p').size();
+    assert!((1..MAX_LOOK_PARTS).contains(&fitting), "{fitting}");
+    let mut decoded = |parts: usize| {
+        look.parts = BoundedList::new(vec![long('p'); parts]).unwrap();
+        let bytes = encode(&ClientIntent::SetAppearance(look.clone()));
+        let decoded = postcard::from_bytes::<ClientIntent>(&bytes);
+        (bytes.len() <= MAX_SET_APPEARANCE_SIZE, decoded.is_ok())
+    };
+    assert_eq!(decoded(fitting), (true, true));
+    assert_eq!(decoded(fitting + 1), (false, false));
+    assert_eq!(decoded(MAX_LOOK_PARTS), (false, false));
     const { assert!(MAX_SET_APPEARANCE_SIZE < 1200) };
 }

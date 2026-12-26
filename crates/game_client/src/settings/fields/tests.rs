@@ -137,6 +137,15 @@ fn maps_and_addresses_are_read_from_their_text() {
         layer.appearance.colors,
         Some(BTreeMap::from([("hair".to_owned(), 2)]))
     );
+    let parts = SettingKey::new("appearance", "parts");
+    assert_eq!(
+        layer.set_field(parts, text(r#"["my_mod:wings"]"#)),
+        Some(Ok(()))
+    );
+    assert_eq!(
+        layer.appearance.parts,
+        Some(["my_mod:wings".to_owned()].into())
+    );
     // Not RON, then refused by the file's own rule.
     assert!(matches!(layer.set_field(colors, text("{")), Some(Err(_))));
     let refused = layer.set_field(colors, text(r#"{"Not a name": 2}"#));

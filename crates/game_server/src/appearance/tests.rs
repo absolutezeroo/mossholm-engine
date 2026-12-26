@@ -35,6 +35,7 @@ fn look(shape: &str, layers: &[(&str, &str)], colors: &[(&str, u8)]) -> Appearan
                 .collect(),
         )
         .expect("within the cap"),
+        parts: BoundedList::new(Vec::new()).expect("within the cap"),
     }
 }
 

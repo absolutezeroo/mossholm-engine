@@ -50,6 +50,7 @@ fn appearances() -> BlockAppearances {
         fog_color: [5, 5, 51],
         fog_distance: 60,
         flow: Some(FLOW),
+        ..FluidLook::default()
     };
     BlockAppearances::new((0..37).map(look).collect()).with_fluids(
         (0..37)

@@ -78,6 +78,10 @@ with it; one unreadable chunk among the 203 around the spawn closed a world for 
   stay in step with the server. A wait that a person or a limit counts reads `Time<Real>`, its frames
   bounded (`net::silence::waited`). Real case: the notice of a silent server came late, and its test
   failed only on a loaded machine.
+- **A loaded asset may never be whole.** `load_state` says `Loaded` for a model whose image is missing,
+  and `is_loaded_with_dependencies` stays false for ever: one pack's body without its image would have
+  kept every player invisible. What waits for a model gives it up through
+  `character::assets::never_loads`, which asks `recursive_dependency_load_state` too.
 
 ## 3. Track state explicitly, never infer it
 
@@ -226,6 +230,10 @@ after each edit, choosing the chunks to generate 3 ms per tick).
   while every check was green. For each kind of widget, at least one test or scripted run goes
   through the real events (a pointer press's `AcquireFocus`, a `KeyboardInput`), and the
   owner's manual check covers what no script can drive.
+- **A test that starts after the loader says nothing of what the loader gives.** Bodies of packs were
+  checked on a copy of the shipped skeleton, edited: a body read from a file was always refused, as
+  Bevy marks the root of a skeleton only in a model that has clips. What reads a file is tested at
+  least once from a file, one that lacks all it may lack.
 
 ## 7. Docs follow the code in the same commit
 

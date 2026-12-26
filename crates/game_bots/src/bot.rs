@@ -255,7 +255,7 @@ fn answer_pre_game(
                 continue;
             }
             match message {
-                PreGameToClient::Announce { content_hash } => {
+                PreGameToClient::Announce { content_hash, .. } => {
                     if announced.is_none() {
                         *announced = Some(content_hash);
                         sender.send::<PreGameChannel>(PreGameToServer::RequestSnapshot);

@@ -29,6 +29,42 @@ fn nodes_must_exist_and_be_unique() {
     );
 }
 
+/// A character says what its bones are for, whatever it calls them, and only what it has.
+#[test]
+fn the_anatomy_names_listed_bones() {
+    assert_eq!(super::fixture().anatomy, Anatomy::default());
+    let said = |anatomy: &str| {
+        let anatomy = format!("anatomy: {anatomy},\n    shapes:");
+        load_skins(
+            "player.ron",
+            &fixture_src().replacen("shapes:", &anatomy, 1),
+        )
+    };
+    let def = said(r#"(core: ["root"], head: "head", right_arm: ["body"], hand: "item_r")"#);
+    let anatomy = def.unwrap().anatomy;
+    assert_eq!(anatomy.head.as_deref(), Some("head"));
+    assert_eq!((anatomy.torso, anatomy.left_arm), (None, Vec::new()));
+    for (wrong, field, name) in [
+        (r#"(core: ["root", "tail"])"#, "core", "tail"),
+        (r#"(torso: "hair_tail")"#, "torso", "hair_tail"),
+        (r#"(head: "head_slot")"#, "head", "head_slot"),
+        (r#"(right_arm: ["wing"])"#, "right_arm", "wing"),
+        (
+            r#"(right_arm: ["body"], left_arm: ["body"])"#,
+            "left_arm",
+            "body",
+        ),
+        (r#"(hand: "item_l")"#, "hand", "item_l"),
+    ] {
+        let error = said(wrong).unwrap_err().to_string();
+        let at = format!("anatomy.{field}");
+        assert!(
+            error.contains(&at) && error.contains(name),
+            "{wrong}: {error}"
+        );
+    }
+}
+
 #[test]
 fn shapes_need_a_confined_model_a_bounded_layout_and_unique_overlays() {
     let errors = errors_after(|d| {
@@ -223,9 +259,10 @@ fn categories_are_unique_and_layers_name_known_ones() {
 }
 
 #[test]
-fn parts_attach_to_known_nodes_and_hide_known_overlays_or_categories() {
+fn a_part_names_its_slot_a_known_node_and_what_it_hides() {
     let errors = errors_after(|d| {
         let hat = d.parts.get_mut("hat/straw").unwrap();
+        hat.slot = "Head".into();
         hat.model = "core://hat.glb".into();
         hat.attach = "hat_slot".into();
         hat.hides.push("cape".into());
@@ -233,6 +270,10 @@ fn parts_attach_to_known_nodes_and_hide_known_overlays_or_categories() {
     assert_eq!(
         errors,
         [
+            ContentError::InvalidLookName {
+                at: "parts.hat/straw.slot".into(),
+                name: "Head".into()
+            },
             ContentError::InvalidPath {
                 at: "parts.hat/straw.model".into(),
                 path: "core://hat.glb".into()

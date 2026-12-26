@@ -18,17 +18,14 @@ use game_sim::{Blocks, Items};
 use game_voxel::ItemTypeId;
 
 use super::light::tag_again;
-use super::material::{CharacterMaterial, LitMaterials};
-use super::spawn::{CharacterBones, CharacterModel, NotShapes};
+use super::material::{CharacterMaterial, LitMaterials, Spawned};
+use super::spawn::{CharacterModel, KeyBones};
 use crate::content::ItemsInHand;
 use crate::net::players::smoothing::OtherPlayer;
 use crate::player::control::{LocalHand, LocalPlayer};
 use crate::terrain::chunks::Appearances;
 use crate::terrain::textures::BlockPixels;
 use shape::Shape;
-
-/// The bone an item hangs from.
-const HAND: &str = "item_r";
 
 /// See [`Drawn::emptied`].
 const EMPTIED_FRAMES: u8 = 2;
@@ -41,7 +38,7 @@ pub(super) struct ItemLooks(pub ItemsInHand);
 #[derive(Component, Clone, Copy, Debug, Default)]
 struct InModel {
     item: Option<ItemTypeId>,
-    /// What draws it, a child of [`HAND`].
+    /// What draws it, a child of [`KeyBones::hand`].
     drawn: Option<Entity>,
 }
 
@@ -68,6 +65,10 @@ struct Drawn {
     emptied: u8,
 }
 
+/// The systems that put items in hands.
+#[derive(SystemSet, Clone, PartialEq, Eq, Hash, Debug)]
+pub(super) struct HoldsItems;
+
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<Drawn>()
         .init_resource::<ItemLooks>()
@@ -75,10 +76,12 @@ pub(super) fn plugin(app: &mut App) {
             Update,
             (forget_items, hold_items, icons::draw_icons)
                 .chain()
+                .in_set(HoldsItems)
                 .in_set(crate::schedule::ClientSet::Scene)
                 .after(super::reload::take_again)
                 // Through `Commands`, which no test sees: an item never hangs from a bone going away.
                 .after(super::spawn::drop_models)
+                .after(super::spawn::spawn_models)
                 // Which then writes the look of what was just built, if it changed too.
                 .before(crate::shading::lighting::sync_materials),
         );
@@ -216,7 +219,7 @@ fn hold_items(
     mut models: Query<
         '_,
         '_,
-        (Entity, &ChildOf, &CharacterBones, Option<&mut InModel>),
+        (Entity, &ChildOf, &KeyBones, Option<&mut InModel>),
         With<CharacterModel>,
     >,
     characters: Query<'_, '_, (Option<&OtherPlayer>, Has<LocalPlayer>)>,
@@ -257,7 +260,7 @@ fn hold_items(
             built.clone()
         });
         let child = look
-            .zip(bones.0.get(HAND).copied())
+            .zip(bones.hand)
             .map(|((look, transform), bone)| put(&mut commands, character, bone, look, transform));
         let now = InModel { item, drawn: child };
         match in_model {
@@ -293,27 +296,16 @@ fn put(
     child.id()
 }
 
-/// The model of an item just spawned under `item`: its meshes are lit as the character's, and what
-/// its editor left beside them goes.
+/// The model of an item just spawned under `item` is lit as `character` is.
 fn light_model(
     In((item, character)): In<(Entity, Entity)>,
-    children: Query<'_, '_, &Children>,
-    imported: Query<'_, '_, &MeshMaterial3d<StandardMaterial>>,
+    spawned: Spawned<'_, '_>,
     mut drawn: ResMut<'_, Drawn>,
     mut materials: LitMaterials<'_>,
     mut commands: Commands<'_, '_>,
 ) {
-    for part in children.iter_descendants(item) {
-        commands.entity(part).try_remove::<NotShapes>();
-        if let Ok(source) = imported.get(part) {
-            drawn.imported.insert(source.0.id());
-            let lit = materials.lit_of(&source.0);
-            commands
-                .entity(part)
-                .remove::<MeshMaterial3d<StandardMaterial>>()
-                .insert(MeshMaterial3d(lit));
-        }
-    }
+    let sources = materials.light_model(&mut commands, &spawned, item);
+    drawn.imported.extend(sources);
     tag_again(&mut commands, character);
 }
 

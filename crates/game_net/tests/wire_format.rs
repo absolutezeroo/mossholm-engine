@@ -195,9 +195,10 @@ fn golden_component_bytes() {
             entry: 3,
         }])
         .unwrap(),
+        parts: game_protocol::BoundedList::new(vec![name("my_mod:wings")]).unwrap(),
     });
     dump += &format!(
-        "PlayerAppearance(slim, hair: hair/long, hair: 3) -> {}\n",
+        "PlayerAppearance(slim, hair: hair/long, hair: 3, my_mod:wings) -> {}\n",
         hex(&look)
     );
     // v23 (ADR 0074): where a player looks, two raw bytes, and what it does.

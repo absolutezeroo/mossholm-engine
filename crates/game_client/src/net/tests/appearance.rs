@@ -61,6 +61,8 @@ fn each_client_receives_the_look_the_server_resolved_from_a_declaration() {
             entry: 3,
         }])
         .expect("within the cap"),
+        // Of a pack this world does not play with.
+        parts: BoundedList::new(vec![name("elsewhere:wings")]).expect("within the cap"),
     };
     game.clients[0]
         .0
@@ -90,6 +92,7 @@ fn each_client_receives_the_look_the_server_resolved_from_a_declaration() {
         assert_eq!(look, &resolved, "client {i} shows what the server resolved");
         assert_eq!(look.shape.as_str(), def.defaults.shape);
         assert_eq!(layer_of(look, "cape"), None);
+        assert!(look.parts.as_slice().is_empty());
     }
     // Only the declaring client's player changed: the other one still wears the default,
     // and nothing waits on it on the server.

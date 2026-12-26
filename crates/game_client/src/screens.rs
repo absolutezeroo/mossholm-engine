@@ -23,7 +23,8 @@ mod state;
 mod tests;
 mod view;
 
-pub(crate) use slots::ItemIcons;
+pub(crate) use slots::{ItemIcons, Shown, SlotContent, draw_stack, left};
+pub(crate) use view::{SlotNode, SlotStyle, slot_grid, slot_node};
 
 use std::path::PathBuf;
 use std::sync::Arc;

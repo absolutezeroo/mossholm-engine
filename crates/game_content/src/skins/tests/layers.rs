@@ -68,7 +68,7 @@ fn layer_pixels_must_fit_the_layout_and_the_encoding() {
         [
             ContentError::OutOfRange {
                 at: "layers.face/default.image (1, 0)".into(),
-                expected: "a channel code below the count of channels and fixed ramps"
+                expected: "a channel code below the count of channels and fixed ramps, or of the layer's `codes`"
             },
             ContentError::OutOfRange {
                 at: "layers.face/default.image (1, 1)".into(),

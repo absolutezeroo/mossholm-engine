@@ -145,8 +145,11 @@ fn main() -> anyhow::Result<()> {
         warn!("the pack `{pack}` of the content folder is not loaded: {why}");
     }
     // The player character looks are resolved against (ADR 0043 amendment).
-    if let Some(looks) = game_server::load_player_looks(&config.content_dir.value, &worldgen.pack)?
-    {
+    if let Some(looks) = game_server::load_player_looks(
+        &config.content_dir.value,
+        &worldgen.pack,
+        &worldgen.packs.ids,
+    )? {
         app.insert_resource(looks);
     }
     // Before anything reads the seed: the world's own, from its `world.ron`. Locked until
@@ -183,6 +186,7 @@ fn main() -> anyhow::Result<()> {
         &world.bodies,
         world.screens,
         world.skies,
+        &world.packs,
     )
     .context("building the registry snapshot clients receive")?;
     game_server::follow_content_change(&mut app, &world.report);

@@ -34,6 +34,7 @@ fn look(hair: &str, color: u8) -> LookParams {
         shape: "slim".to_owned(),
         layers: [("hair".to_owned(), hair.to_owned())].into(),
         colors: [("hair".to_owned(), color)].into(),
+        ..LookParams::default()
     }
 }
 

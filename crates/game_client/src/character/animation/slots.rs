@@ -8,13 +8,16 @@ use std::time::Duration;
 use bevy::gltf::{Gltf, GltfNode};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
+use game_content::skins::SkinsDef;
 use game_content::{
-    animations::{BodySlot, CharacterAnimations, InHand},
+    animations::{BodySlot, CharacterAnimations, InHand, Poise},
     items::ItemType,
 };
 
 use super::clips::{Clip, Skeleton};
+use super::stance::Turns;
 use super::swing::SwingClip;
+use super::weight::Heft;
 
 /// How far apart the lengths of two clips that go together may be, in seconds.
 const SAME_LENGTH: f32 = 0.005;
@@ -64,16 +67,7 @@ impl Models<'_> {
             None => None,
             Some(path) => Some(*self.others.get(path).ok_or("its model is not loaded")?),
         };
-        let gltf = other.unwrap_or(self.body);
-        let clip = gltf
-            .named_animations
-            .get(name)
-            .and_then(|clip| self.animations.get(clip))
-            .ok_or_else(|| {
-                let mut names: Vec<_> = gltf.named_animations.keys().collect();
-                names.sort();
-                format!("its model has no clip of that name, but {names:?}")
-            })?;
+        let clip = clip_named(other.unwrap_or(self.body), self.animations, name)?;
         match other {
             None => Clip::read(clip, skeleton),
             Some(other) => Clip::read(clip, &skeleton.in_model(other, self.nodes)),
@@ -104,18 +98,86 @@ impl Models<'_> {
     }
 }
 
+/// The clip `name` of `gltf`, or what it has instead.
+pub fn clip_named<'a>(
+    gltf: &Gltf,
+    animations: &'a Assets<AnimationClip>,
+    name: &str,
+) -> Result<&'a AnimationClip, String> {
+    (gltf.named_animations.get(name))
+        .and_then(|clip| animations.get(clip))
+        .ok_or_else(|| {
+            let mut names: Vec<_> = gltf.named_animations.keys().collect();
+            names.sort();
+            format!("its model has no clip of that name, but {names:?}")
+        })
+}
+
+/// A clip for every slot of the body.
+#[derive(Clone, Debug)]
+pub struct Slots {
+    /// In the order of [`BodySlot::ALL`], each its own or its neighbour's, and whose it is.
+    clips: Vec<(BodySlot, Arc<SlotClip>)>,
+    idle: Arc<SlotClip>,
+}
+
+impl Slots {
+    /// Each slot has the clip of the nearest one that is `filled`, `idle` at last.
+    pub fn new(filled: &HashMap<BodySlot, Arc<SlotClip>>, idle: Arc<SlotClip>) -> Self {
+        let clips = BodySlot::ALL.map(|slot| {
+            let owner = slot.nearest(|slot| filled.contains_key(&slot));
+            let owner = owner.unwrap_or(BodySlot::Idle);
+            (owner, filled.get(&owner).unwrap_or(&idle).clone())
+        });
+        Self {
+            clips: clips.into(),
+            idle,
+        }
+    }
+
+    /// These with each clip as `other` makes it.
+    fn map(&self, other: impl Fn(&Clip) -> Clip) -> Self {
+        let made = |slot: &SlotClip| {
+            Arc::new(SlotClip {
+                clip: other(&slot.clip),
+                ..*slot
+            })
+        };
+        let clips = self.clips.iter().map(|(owner, slot)| (*owner, made(slot)));
+        Self {
+            clips: clips.collect(),
+            idle: made(&self.idle),
+        }
+    }
+
+    pub fn of(&self, slot: BodySlot) -> &SlotClip {
+        let clip = self.clips.get(slot as usize);
+        clip.map_or(&self.idle, |(_, clip)| clip)
+    }
+
+    /// The slot that has the clip `slot` plays for its own.
+    pub fn owner(&self, slot: BodySlot) -> BodySlot {
+        let clip = self.clips.get(slot as usize);
+        clip.map_or(BodySlot::Idle, |(owner, _)| *owner)
+    }
+}
+
 /// The clips of a character's model, read for its bones.
 #[derive(Clone, Debug)]
 pub struct Clips {
     pub skeleton: Skeleton,
-    /// In the order of [`BodySlot::ALL`], each its own or its neighbour's.
-    body: Vec<Arc<SlotClip>>,
-    idle: Arc<SlotClip>,
+    /// Those of the whole body.
+    pub slots: Slots,
     /// Without one that fits, a character mines with its arms at its sides.
     swings: Vec<(Does, InHand, SwingClip)>,
     holds: Vec<(InHand, HoldClip)>,
     /// Sorted by name.
     emotes: Vec<(String, EmoteLook)>,
+    /// How it holds itself, whatever plays.
+    pub turns: Turns,
+    pub heft: Heft,
+    /// In first person, how far ahead of the neck its eyes are.
+    pub eyes_ahead: f32,
 }
 
 /// What an arm strikes for.
@@ -140,14 +202,14 @@ fn precision(with: &InHand, item: Option<&ItemType>) -> Option<u8> {
 }
 
 impl Clips {
-    /// The clips `said` names, for the bones named in `bones`, and what is wrong with those that
+    /// The clips `said` names, for the bones of the character `def`, and what is wrong with those that
     /// cannot be played. `None` without a clip to stand in: the character is not animated.
     pub fn read(
         models: Models<'_>,
-        bones: &[String],
+        def: &SkinsDef,
         said: &CharacterAnimations,
     ) -> (Option<Self>, Vec<String>) {
-        let skeleton = Skeleton::read(models.body, models.nodes, bones);
+        let skeleton = Skeleton::read(models.body, models.nodes, def);
         let mut problems = Vec::new();
         let mut filled = HashMap::new();
         for (&slot, entry) in &said.body {
@@ -188,6 +250,7 @@ impl Clips {
                         }),
                         clip,
                         contact,
+                        fastest: said.holds(Poise::HurryMost),
                     };
                     swings.push((does, with.clone(), swing));
                 }
@@ -238,19 +301,15 @@ impl Clips {
         let Some(idle) = filled.get(&BodySlot::Idle).cloned() else {
             return (None, problems);
         };
-        let body = BodySlot::ALL.map(|slot| {
-            slot.nearest(|slot| filled.contains_key(&slot))
-                .and_then(|slot| filled.get(&slot))
-                .unwrap_or(&idle)
-                .clone()
-        });
         let clips = Self {
             skeleton,
-            body: body.into(),
-            idle,
+            slots: Slots::new(&filled, idle),
             swings,
             holds,
             emotes,
+            turns: Turns::of(said),
+            heft: Heft::of(said),
+            eyes_ahead: said.holds(Poise::EyesAhead),
         };
         (Some(clips), problems)
     }
@@ -260,8 +319,47 @@ impl Clips {
         self.skeleton.names()
     }
 
+    /// These for another body, whose bones are `skeleton` ([`Skeleton::of_body`]).
+    pub fn on(&self, skeleton: Skeleton) -> Self {
+        let moved = |clip: &Clip| clip.on(&self.skeleton, &skeleton);
+        let slots = self.slots.map(moved);
+        let swings = self.swings.iter().map(|(does, with, swing)| {
+            let swing = SwingClip {
+                clip: moved(&swing.clip),
+                first_person: swing.first_person.as_ref().map(moved),
+                ..*swing
+            };
+            (*does, with.clone(), swing)
+        });
+        let holds = self.holds.iter().map(|(with, hold)| {
+            let hold = HoldClip {
+                clip: moved(&hold.clip),
+                first_person: hold.first_person.as_ref().map(moved),
+            };
+            (with.clone(), hold)
+        });
+        let emotes = self.emotes.iter().map(|(name, look)| {
+            let look = EmoteLook {
+                clip: moved(&look.clip),
+                ..*look
+            };
+            (name.clone(), look)
+        });
+        Self {
+            slots,
+            swings: swings.collect(),
+            holds: holds.collect(),
+            emotes: emotes.collect(),
+            turns: self.turns,
+            heft: self.heft,
+            eyes_ahead: self.eyes_ahead,
+            skeleton,
+        }
+    }
+
+    #[cfg(test)]
     pub fn of(&self, slot: BodySlot) -> &SlotClip {
-        self.body.get(slot as usize).unwrap_or(&self.idle)
+        self.slots.of(slot)
     }
 
     /// The place, for [`Self::swing`], of the clip that does `does` with `item` (`None`: a hand): the

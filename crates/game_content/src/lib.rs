@@ -1,7 +1,8 @@
 //! Content packs: the base game and mods are directories of RON files (`pack.ron`, one
 //! `blocks/<name>.ron` per block), loaded by the same code into a [`game_voxel::BlockRegistry`], plus the
 //! world generator's settings (`worldgen.ron`, [`worldgen::WorldgenSettings`]) and the player characters
-//! (`characters/<name>.ron`, the blocky format of ADR 0043, [`skins::SkinsDef`]),
+//! (`characters/<name>.ron`, the blocky format of ADR 0043, [`skins::SkinsDef`]), with the
+//! layers other packs add to them (`wardrobes/<name>.ron`, [`skins::add_wardrobes`]),
 //! the settings and keys a pack adds to the player's options (`client_settings.ron`,
 //! `client_actions.ron`, [`client_options::load_client_settings`]), the clips its characters play
 //! (`assets/animations/<name>.ron`, [`animations::load_animations`], ADR 0074), what its items look like in the
@@ -332,6 +333,9 @@ pub enum ContentError {
     /// An emote that cannot be (ADR 0074); `at` is the file as shown to the user.
     #[error("{at}: {message}")]
     Emote { at: String, message: String },
+    /// A wardrobe that cannot be (ADR 0043); `at` is the file as shown to the user.
+    #[error("{at}: {message}")]
+    Wardrobe { at: String, message: String },
     /// An item look that cannot be (ADR 0023); `at` is the file as shown to the user.
     #[error("{at}: {message}")]
     ItemLook { at: String, message: String },

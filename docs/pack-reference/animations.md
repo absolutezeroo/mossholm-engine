@@ -17,6 +17,7 @@ Contents of an `assets/animations/<name>.ron` file.
     use: [(clip: "put", contact: 0.1)],
     hold: [(clip: "carry", first_person: "carry_seen", with: item("mymod:banner"))],
     emote: { "mymod:bow": (clip: "bow", once: true) },
+    poise: { head_most: 40, lean: 0 },
 )
 ```
 
@@ -28,6 +29,7 @@ Contents of an `assets/animations/<name>.ron` file.
 | `use` | list of [StrikeClip](#strikeclip) | allowed | Placing a block, or using one. An item without one strikes as it mines. |
 | `hold` | list of [HoldClip](#holdclip) | allowed | Added to what the arms do, as long as an item is in hand. |
 | `emote` | map from text to [EmoteClip](#emoteclip) | allowed | By the emote's name, `pack:name` of `emotes/<name>.ron`: this pack's, or one it depends on. |
+| `poise` | map from [Poise](#poise) to number | allowed | How the character holds itself whatever clip plays, a number each: how far it turns to its look, how it leans and lands, where its own player sees it from. |
 
 ## BodySlot
 
@@ -117,3 +119,29 @@ for.
 | `model` | text | allowed | As `BodyClip::model`. |
 | `fade_ms` | whole number, 0 to 65535 | allowed | How long it takes to come in and to leave; without it, the player's own setting. |
 | `once` | `true` or `false` | allowed | Stays at its end rather than starting again there. |
+
+## Poise
+
+A number of how a character holds itself. Angles are in degrees.
+
+| Written | What it is |
+|---|---|
+| `hips_most` | The most the hips turn away from the look, towards a movement to its side: 0 to 90 degrees, 50 without it. |
+| `feet_planted` | Standing, how far to the side it looks before its feet step round: 0 to 180 degrees, 55 without it. |
+| `torso_share` | The torso's share of the way from the hips to the look, the head doing the rest: 0 to 1, 0.4 without it. |
+| `torso_most` | The most the torso turns from the hips: 0 to 90 degrees, 35 without it. |
+| `head_most` | The most the head turns from the torso: 0 to 90 degrees, 60 without it. |
+| `head_up_most` | The most the head looks up, and down: 0 to 90 degrees, 75 without it. |
+| `head_rate` | How many times faster than the hips the torso and the head follow the look: 0.1 to 20, 2.5 without it. |
+| `lean` | How far it leans into a start, a stop or a turn, for each block per second its speed changes by: 0 to 20 degrees, 2.5 without it. At 0 it never leans. |
+| `lean_most` | The most it leans: 0 to 45 degrees, 9 without it. |
+| `lean_in_rate` | How fast a lean comes, each second: 0.5 to 60, 18 without it. |
+| `lean_out_rate` | How fast it gets used to a new speed and stands up again, each second: 0.5 to 60, 7 without it. |
+| `land_calm` | Up to this speed of a fall, a landing does not fold it: 0 to 200 blocks per second, 9.5 without it, a little more than a jump ends at. Below `land_hard`. |
+| `land_hard` | From this speed of a fall on, a landing folds it wholly: 0 to 200 blocks per second, 25 without it. |
+| `land_fold` | How far the torso folds at such a landing: 0 to 90 degrees, 24 without it. |
+| `land_fold_rate` | How fast it folds, each second: 0.5 to 60, 30 without it. |
+| `land_rise_rate` | How fast it stands up again, each second: 0.5 to 60, 7 without it. |
+| `head_keeps` | How much of the way the head stays up when the torso leans or folds: 0 (it goes with the torso) to 1 (it stays straight), 0.6 without it. |
+| `hurry_most` | The most a clip that strikes is hurried to touch in time, as a multiple of its own speed: 1 to 10, 2.5 without it. Past it, the arm is late. |
+| `eyes_ahead` | In first person, how far ahead of the neck the eyes are: 0 to 1 block, 0.45 without it. Less, and the torso hides the feet. |

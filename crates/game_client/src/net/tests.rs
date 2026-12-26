@@ -29,8 +29,8 @@ use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
 use game_net::{NetServerPlugin, PreGameChannel, WorldChannel};
 use game_protocol::{
-    ChunkPayload, EncodedChunk, PreGameToClient, RegistrySnapshot, SnapshotPayload,
-    WireContentHash, WorldToClient,
+    BoundedText, ChunkPayload, EncodedChunk, PreGameToClient, RegistrySnapshot, SnapshotPayload,
+    WireContentHash, WorldPackIds, WorldToClient,
 };
 use game_sim::{Blocks, LocalTickPlugin, SimPlugin, TICK_DURATION, VoxelWorld};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkRevision};
@@ -59,6 +59,11 @@ struct Net {
     bodies: game_content::bodies::PackBodies,
     screens: game_content::screens::ScreenDefs,
     skies: game_content::skies::PackSkies,
+}
+
+/// The packs an announcement names.
+fn told(ids: &[&str]) -> WorldPackIds {
+    WorldPackIds::new(ids.iter().map(|id| BoundedText::new(id).unwrap()).collect()).unwrap()
 }
 
 impl Net {
@@ -169,7 +174,10 @@ impl Net {
         )
         .unwrap();
         let content_hash = WireContentHash(built.hash.0);
-        self.send_pre_game(PreGameToClient::Announce { content_hash });
+        self.send_pre_game(PreGameToClient::Announce {
+            content_hash,
+            packs: told(&["mossholm", "somewhere"]),
+        });
         // Ordered channel: the snapshot arrives after the announcement, so after the
         // client's request (it ignores an unrequested one).
         self.send_pre_game(PreGameToClient::Snapshot(RegistrySnapshot {

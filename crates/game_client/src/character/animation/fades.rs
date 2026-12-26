@@ -1,11 +1,12 @@
-//! The clips of the whole body, each fading in over the one before (ADR 0074's locomotion layer).
+//! The clips of the whole body, each fading in over the one before (ADR 0074's locomotion layer); those
+//! of a part it wears too ([`super::part`]).
 
 use std::time::Duration;
 
 use game_content::animations::BodySlot;
 
 use super::clips::Pose;
-use super::slots::{Clips, loops};
+use super::slots::{Slots, loops};
 
 /// A clip on its way in, or all the way in.
 #[derive(Clone, Copy, Debug)]
@@ -53,13 +54,13 @@ impl Fades {
     }
 
     /// Whether the current clip plays once and has reached its end.
-    pub fn done(&self, clips: &Clips) -> bool {
+    pub fn done(&self, clips: &Slots) -> bool {
         let anim = self.top.anim;
         !loops(anim) && self.top.time >= clips.of(anim).clip.length()
     }
 
     /// Starts `anim`, over what plays, in `fade`.
-    pub fn start(&mut self, anim: BodySlot, fade: Duration, clips: &Clips) {
+    pub fn start(&mut self, anim: BodySlot, fade: Duration, clips: &Slots) {
         if self.stride(clips).is_none() {
             // Off on the right foot.
             self.step = 0.0;
@@ -80,7 +81,7 @@ impl Fades {
     }
 
     /// The stride of the last gait to start, of those still showing.
-    fn stride(&self, clips: &Clips) -> Option<f32> {
+    fn stride(&self, clips: &Slots) -> Option<f32> {
         let playing = self.under.iter().chain([&self.top]);
         playing
             .rev()
@@ -88,7 +89,7 @@ impl Fades {
     }
 
     /// Goes on by `seconds`, in which the body went `travelled` blocks (negative: backward).
-    pub fn advance(&mut self, seconds: f32, travelled: f32, clips: &Clips) {
+    pub fn advance(&mut self, seconds: f32, travelled: f32, clips: &Slots) {
         if let Some(stride) = self.stride(clips) {
             self.step = (self.step + travelled / stride).rem_euclid(1.0);
         }
@@ -115,7 +116,7 @@ impl Fades {
     }
 
     /// How far the legs are in their cycle, and how much they step, both from 0 to 1.
-    pub fn steps(&self, clips: &Clips) -> (f32, f32) {
+    pub fn steps(&self, clips: &Slots) -> (f32, f32) {
         let playing = self.under.iter().chain([&self.top]);
         let stepping = playing.fold(0.0, |stepping, playing| {
             let steps = playing.anim != BodySlot::Climb && clips.of(playing.anim).stride.is_some();
@@ -125,7 +126,7 @@ impl Fades {
         (self.step, stepping)
     }
 
-    pub fn lay(&self, clips: &Clips, pose: &mut Pose) {
+    pub fn lay(&self, clips: &Slots, pose: &mut Pose) {
         for playing in self.under.iter().chain([&self.top]) {
             let played = clips.of(playing.anim);
             let time = match played.stride {

@@ -191,7 +191,7 @@ cargo nextest run -p game_client --features debug_remote --locked
 | App, run, stop, units | `src/lib.rs`, `src/main.rs`, `src/stop.rs`, `src/coords.rs`, `src/units.rs` | Structure and running |
 | `client.ron`, sections, environment; the picture's settings | `src/settings/`, `src/video.rs` | Settings |
 | App states, leaving, notices | `src/app_state.rs`, `src/session.rs` | App states and session |
-| Title, solo, multiplayer, pause, console | `src/ui/`, `src/menu/`, `src/console.rs` | Menus and console |
+| Title, solo, multiplayer, pause, console | `src/ui/`, `src/menu/`, `src/looks.rs`, `src/console.rs` | Menus and console |
 | The words shown, the language | `src/texts.rs` | Texts |
 | Mod screens (ADR 0071) | `src/screens.rs`, `src/screens/` | Mod screens |
 | Connection, pre-game, chunks, edits, LAN | `src/net/` | Network |

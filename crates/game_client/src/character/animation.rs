@@ -13,6 +13,8 @@
 //! The model turns, smoothed, towards its horizontal movement; one that looks elsewhere walks
 //! sideways or backward.
 //!
+//! The parts of a look that move play their own clips after the body's movements ([`part`]).
+//!
 //! This client's player sees its own body from its eyes in first person ([`first_person`]).
 //!
 //! Which clip plays for each movement, for what is mined with and for each emote, the gaits' strides and when an
@@ -23,6 +25,7 @@ mod clips;
 mod emote;
 mod fades;
 mod first_person;
+mod part;
 mod slots;
 mod stance;
 mod swing;
@@ -32,8 +35,10 @@ mod weight;
 
 #[cfg(test)]
 pub(crate) use clips::tests::shipped_clips;
+pub use part::{PartAnimator, PartBone, PartClips};
 pub use slots::{Clips, Models};
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use bevy::ecs::system::SystemParam;
@@ -58,7 +63,7 @@ use clips::Pose;
 use emote::{Emote, Playing};
 use fades::Fades;
 use first_person::{Eyes, Raised};
-use slots::Does;
+use slots::{Does, Slots};
 use stance::{Bearing, Look, Stance};
 use swing::{Mined, Swing};
 use weight::Weight;
@@ -131,7 +136,7 @@ impl Default for AnimationSettings {
 
 /// How long the clip of `slot` takes to come in: what its file says, else short into the jump's
 /// one-shot clips (anticipation that lags feels like input lag), longer between the others.
-fn fade(slot: BodySlot, clips: &Clips, settings: &AnimationSettings) -> Duration {
+fn fade(slot: BodySlot, clips: &Slots, settings: &AnimationSettings) -> Duration {
     clips.of(slot).fade.unwrap_or(match slot {
         BodySlot::JumpStart | BodySlot::Land => Duration::from_millis(settings.jump_fade_ms),
         _ => Duration::from_millis(settings.fade_ms),
@@ -294,12 +299,19 @@ pub fn facing_yaw(x: f32, z: f32) -> f32 {
 #[derive(Component)]
 pub struct ClipBone;
 
+/// On the model of another body shape than the default: the clips on its own bones
+/// ([`Clips::on`]).
+#[derive(Component)]
+pub struct PlaysOn(pub Arc<Clips>);
+
 /// What a character model plays, and the bones it moves.
 #[derive(Component)]
 pub struct Animator {
     /// In the order of the clips' ([`Clips::bones`]).
     bones: Vec<Joint>,
     fades: Fades,
+    /// Blocks its body went in the last frame, negative backward.
+    travelled: f32,
     /// The clip its arm swings, for [`Clips::swing`].
     swinging: Option<usize>,
     swing: Swing,
@@ -324,6 +336,7 @@ impl Animator {
         Self {
             bones,
             fades: Fades::new(BodySlot::Idle),
+            travelled: 0.0,
             swinging: None,
             swing: Swing::default(),
             leaving: None,
@@ -343,7 +356,6 @@ impl Animator {
     }
 
     /// The clip of the whole body.
-    #[cfg(test)]
     pub fn current(&self) -> BodySlot {
         self.fades.current()
     }
@@ -358,9 +370,10 @@ impl Animator {
         settings: &AnimationSettings,
     ) {
         let current = self.fades.current();
-        let next = next_anim(current, self.fades.done(clips), motion, settings);
+        let next = next_anim(current, self.fades.done(&clips.slots), motion, settings);
         if next != current {
-            self.fades.start(next, fade(next, clips, settings), clips);
+            let fade = fade(next, &clips.slots, settings);
+            self.fades.start(next, fade, &clips.slots);
         }
         self.fades.set_speed(playback_speed(next, motion, settings));
         let speed = match next {
@@ -368,7 +381,8 @@ impl Animator {
             _ if self.stance.backward() => -motion.speed,
             _ => motion.speed,
         };
-        self.fades.advance(seconds, speed * seconds, clips);
+        self.travelled = speed * seconds;
+        self.fades.advance(seconds, self.travelled, &clips.slots);
         let fades = (
             Duration::from_millis(settings.jump_fade_ms).as_secs_f32(),
             Duration::from_millis(settings.fade_ms).as_secs_f32(),
@@ -393,7 +407,7 @@ impl Animator {
     /// Builds the pose again from the rest up, each layer over the ones before.
     fn build(&mut self, clips: &Clips) {
         self.pose.rest(&clips.skeleton);
-        self.fades.lay(clips, &mut self.pose);
+        self.fades.lay(&clips.slots, &mut self.pose);
         self.carry.lay(clips, &mut self.pose);
         self.emote.lay(clips, &mut self.pose);
         let leaving = self.leaving.iter().map(|(clip, swing)| (*clip, swing));
@@ -405,10 +419,10 @@ impl Animator {
             }
         }
         self.acting = acting;
-        self.stance.lay(&clips.skeleton, acting, &mut self.pose);
+        (self.stance).lay(&clips.skeleton, &clips.turns, acting, &mut self.pose);
         if self.upright() {
             let facing = self.stance.facing();
-            self.weight.lay(&clips.skeleton, facing, &mut self.pose);
+            (self.weight).lay(&clips.skeleton, &clips.heft, facing, &mut self.pose);
         }
     }
 
@@ -425,7 +439,7 @@ impl Animator {
         self.carry.raise(clips, raised);
         let mut gait = Pose::default();
         gait.rest(skeleton);
-        self.fades.lay(clips, &mut gait);
+        self.fades.lay(&clips.slots, &mut gait);
         raised.follow(skeleton, &gait, motion);
         raised.give_way(self.emote.weight());
         let leaving = self.leaving.iter().map(|(clip, swing)| (*clip, swing));
@@ -468,13 +482,21 @@ impl Animator {
 
 type BonesOnly = (With<ClipBone>, Without<CharacterModel>);
 
+/// The systems that pose characters and what they wear.
+#[derive(SystemSet, Clone, PartialEq, Eq, Hash, Debug)]
+pub(crate) struct PosesCharacters;
+
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<AnimationSettings>()
         .init_resource::<Steps>()
         .add_systems(
             Update,
-            animate
-                .run_if(resource_exists::<CharacterKit>)
+            (
+                animate.run_if(resource_exists::<CharacterKit>),
+                part::follow_bodies,
+            )
+                .chain()
+                .in_set(PosesCharacters)
                 .in_set(crate::schedule::ClientSet::Scene),
         );
 }
@@ -606,7 +628,12 @@ pub(crate) fn animate(
     time: Res<'_, Time>,
     kit: Res<'_, CharacterKit>,
     settings: Res<'_, AnimationSettings>,
-    mut models: Query<'_, '_, (&ChildOf, &mut Transform, &mut Animator), With<CharacterModel>>,
+    mut models: Query<
+        '_,
+        '_,
+        (&ChildOf, &mut Transform, &mut Animator, Option<&PlaysOn>),
+        With<CharacterModel>,
+    >,
     characters: Query<
         '_,
         '_,
@@ -642,8 +669,13 @@ pub(crate) fn animate(
     let own_eyes = camera
         .and_then(OrbitCamera::eyes)
         .zip(own_look)
-        .map(|(at, look)| Eyes { at, look });
-    for (parent, mut transform, mut animator) in &mut models {
+        .map(|(at, look)| Eyes {
+            at,
+            look,
+            ahead: clips.eyes_ahead,
+        });
+    for (parent, mut transform, mut animator, own) in &mut models {
+        let clips = own.map_or(clips, |own| own.0.as_ref());
         let Ok((&pos, &vel, &movement, held, other, emote, local)) =
             characters.get(parent.parent())
         else {
@@ -698,13 +730,13 @@ pub(crate) fn animate(
         };
         animator
             .stance
-            .follow(time.delta_secs(), bearing, settings.turn_rate);
+            .follow(time.delta_secs(), bearing, settings.turn_rate, &clips.turns);
         transform.rotation = animator.stance.facing();
         let velocity =
             Vec3::new(vel.0.x as f32, vel.0.y as f32, vel.0.z as f32) * BLOCKS_PER_SECOND_PER_UNIT;
         animator
             .weight
-            .advance(time.delta_secs(), velocity, state.on_ground);
+            .advance(time.delta_secs(), velocity, state.on_ground, &clips.heft);
 
         let arm = match other {
             Some(other) => arms.of_other(other, clips),
@@ -723,7 +755,7 @@ pub(crate) fn animate(
         transform.translation = animator.see(eyes, settings.hand_motion, clips);
         animator.write(clips, &mut bones);
         if local {
-            let (phase, amount) = animator.fades.steps(clips);
+            let (phase, amount) = animator.fades.steps(&clips.slots);
             steps.set_if_neq(Steps { phase, amount });
         }
     }

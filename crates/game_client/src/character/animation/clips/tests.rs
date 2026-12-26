@@ -1,21 +1,23 @@
 //! The tables against Bevy's own reading of the shipped clips, and how poses are laid.
 
+use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
-use bevy::asset::LoadState;
 use bevy::gltf::{GltfPlugin, GltfSkin};
 use bevy::image::ImagePlugin;
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::world_serialization::WorldSerializationPlugin;
 
-use game_content::animations::{BodySlot, CharacterAnimations, InHand};
+use game_content::animations::{BodySlot, CharacterAnimations, Filled, InHand, Poise};
+use game_content::skins::Anatomy;
 
 use super::super::{Animator, BonesOnly, ClipBone, Clips, Joint, MID, Models};
 use super::*;
+use crate::character::assets::never_loads;
 use crate::content::{default_content_dir, load_player_characters};
 
 /// An app that has loaded the shipped player's model, and the model.
-fn shipped_model() -> (App, Handle<Gltf>) {
+pub(in crate::character::animation) fn shipped_model() -> (App, Handle<Gltf>) {
     let content = default_content_dir();
     let character = load_player_characters(&content).unwrap().first;
     let shape = &character.def.shapes[&character.def.defaults.shape];
@@ -24,6 +26,22 @@ fn shipped_model() -> (App, Handle<Gltf>) {
 
 /// An app that has loaded `model` of the folder `content`, and the model.
 fn loaded(content: &std::path::Path, model: String) -> (App, Handle<Gltf>) {
+    let (mut app, model) = loading(content, model);
+    let server = app.world().resource::<AssetServer>().clone();
+    let started = Instant::now();
+    while !server.is_loaded_with_dependencies(&model) {
+        if let Some(problem) = never_loads(&server, &model) {
+            panic!("{problem}");
+        }
+        assert!(started.elapsed() < Duration::from_secs(20), "never loaded");
+        app.update();
+    }
+    app.update();
+    (app, model)
+}
+
+/// An app that starts loading `model` of the folder `content`, and the model.
+fn loading(content: &std::path::Path, model: String) -> (App, Handle<Gltf>) {
     let mut app = App::new();
     app.add_plugins((
         MinimalPlugins,
@@ -42,18 +60,28 @@ fn loaded(content: &std::path::Path, model: String) -> (App, Handle<Gltf>) {
     .init_asset::<StandardMaterial>();
     app.finish();
     app.cleanup();
-    let server = app.world().resource::<AssetServer>().clone();
-    let model = server.load(model);
-    let started = Instant::now();
-    while !server.is_loaded_with_dependencies(&model) {
-        if let LoadState::Failed(error) = server.load_state(&model) {
-            panic!("{error}");
-        }
-        assert!(started.elapsed() < Duration::from_secs(20), "never loaded");
-        app.update();
-    }
-    app.update();
+    let model = app.world().resource::<AssetServer>().load(model);
     (app, model)
+}
+
+/// The clips `said` names in `model`, for the shipped player with its anatomy as `edit` leaves it.
+fn read_as(
+    app: &App,
+    model: &Handle<Gltf>,
+    said: &CharacterAnimations,
+    edit: impl FnOnce(&mut Anatomy),
+) -> (Option<Clips>, Vec<String>) {
+    let world = app.world();
+    let shipped = load_player_characters(&default_content_dir()).unwrap();
+    let mut def = shipped.first.def;
+    edit(&mut def.anatomy);
+    let models = Models {
+        body: world.resource::<Assets<Gltf>>().get(model).unwrap(),
+        others: &default(),
+        nodes: world.resource::<Assets<GltfNode>>(),
+        animations: world.resource::<Assets<AnimationClip>>(),
+    };
+    Clips::read(models, &def, said)
 }
 
 fn read(
@@ -61,25 +89,37 @@ fn read(
     model: &Handle<Gltf>,
     said: &CharacterAnimations,
 ) -> (Option<Clips>, Vec<String>) {
-    let world = app.world();
-    let bones = load_player_characters(&default_content_dir())
-        .unwrap()
-        .first
-        .def
-        .bones;
-    let models = Models {
-        body: world.resource::<Assets<Gltf>>().get(model).unwrap(),
-        others: &default(),
-        nodes: world.resource::<Assets<GltfNode>>(),
-        animations: world.resource::<Assets<AnimationClip>>(),
-    };
-    Clips::read(models, &bones, said)
+    read_as(app, model, said, |_| {})
+}
+
+/// The shipped player's clips, its anatomy as `edit` leaves it.
+pub(in crate::character::animation) fn shipped_as(edit: impl FnOnce(&mut Anatomy)) -> Clips {
+    let (app, model) = shipped_model();
+    let (clips, _) = read_as(&app, &model, &shipped_animations(), edit);
+    clips.unwrap()
 }
 
 /// What the game ships says its player plays.
 pub(in crate::character::animation) fn shipped_animations() -> CharacterAnimations {
     let content = default_content_dir();
     load_player_characters(&content).unwrap().first.animations
+}
+
+/// A character whose one pack says `poise`, as in its file: `head_most: 40, lean: 0`.
+pub(in crate::character::animation) fn saying(poise: &str) -> CharacterAnimations {
+    let said: BTreeMap<Poise, f32> = ron::from_str(&format!("{{ {poise} }}")).unwrap();
+    let filled = |value| Filled {
+        clip: value,
+        file: "player.ron".to_owned(),
+        replaced: Vec::new(),
+    };
+    CharacterAnimations {
+        poise: said
+            .into_iter()
+            .map(|(at, value)| (at, filled(value)))
+            .collect(),
+        ..CharacterAnimations::default()
+    }
 }
 
 /// The clips `said` names in the shipped player's model.
@@ -211,7 +251,7 @@ fn every_clip_poses_the_bones_as_bevy_does() {
             let mut pose = Pose::default();
             pose.rest(&clips.skeleton);
             pose.lay(clip, time, 1.0);
-            for (bone, held) in clips.skeleton.0.iter().zip(pose.bones()) {
+            for (bone, held) in clips.skeleton.bones.iter().zip(pose.bones()) {
                 let turn = animated_field!(Transform::rotation);
                 let turn = source.sample_clamped(turn, bone.target, time);
                 keyed += u32::from(turn.is_some());
@@ -308,20 +348,26 @@ fn an_action_lies_over_the_walk() {
 
 /// The shipped model with every node of its scene under one more, as an editor may export it.
 fn wrapped_model() -> Vec<u8> {
+    rewritten_model(|json| {
+        let (before, rest) = json.split_once(r#""scenes":[{"nodes":["#).unwrap();
+        let (roots, rest) = rest.split_once("]}]").unwrap();
+        let (nodes, after) = rest.split_once(r#"],"meshes""#).unwrap();
+        let count = nodes.matches(r#"{"name":"#).count();
+        format!(
+            r#"{before}"scenes":[{{"nodes":[{count}]}}]{nodes},{{"name":"editor","children":[{roots}]}}],"meshes"{after}"#
+        )
+    })
+}
+
+/// The shipped model, what describes it as `edit` makes it.
+fn rewritten_model(edit: impl FnOnce(&str) -> String) -> Vec<u8> {
     let content = default_content_dir();
     let character = load_player_characters(&content).unwrap().first;
     let shape = &character.def.shapes[&character.def.defaults.shape];
     let bytes = std::fs::read(content.join(&character.pack).join(&shape.model)).unwrap();
     let word = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
     let (json, binary) = bytes[20..].split_at(word(12));
-    let json = std::str::from_utf8(json).unwrap().trim_end();
-    let (before, rest) = json.split_once(r#""scenes":[{"nodes":["#).unwrap();
-    let (roots, rest) = rest.split_once("]}]").unwrap();
-    let (nodes, after) = rest.split_once(r#"],"meshes""#).unwrap();
-    let count = nodes.matches(r#"{"name":"#).count();
-    let mut json = format!(
-        r#"{before}"scenes":[{{"nodes":[{count}]}}]{nodes},{{"name":"editor","children":[{roots}]}}],"meshes"{after}"#
-    );
+    let mut json = edit(std::str::from_utf8(json).unwrap().trim_end());
     while json.len() % 4 != 0 {
         json.push(' ');
     }
@@ -366,5 +412,137 @@ fn a_clip_of_another_model_finds_the_bones_by_name() {
         pose(&walk).bones(),
         pose(&clips.of(BodySlot::Walk).clip).bones()
     );
+    std::fs::remove_dir_all(&folder).ok();
+}
+
+/// On another body, a bone moves as far from its own place as it does on the character's, and turns the same.
+#[test]
+fn a_clip_plays_on_a_body_of_other_proportions() {
+    let clips = shipped_clips();
+    let mut body = clips.skeleton.clone();
+    let longer = Vec3::new(0.0, 0.25, 0.0);
+    for bone in &mut body.bones {
+        bone.rest.translation += longer;
+    }
+    // As an editor may write them, in any order.
+    let mut shuffled = body.clone();
+    shuffled.bones.reverse();
+    let last = shuffled.bones.len() - 1;
+    for bone in &mut shuffled.bones {
+        bone.parent = bone.parent.map(|parent| last - parent);
+    }
+    let skeleton = clips.skeleton.held_as(&shuffled).unwrap();
+    assert!(skeleton.names().eq(clips.skeleton.names()));
+    let there = clips.on(skeleton);
+    for slot in BodySlot::ALL {
+        let held = |clips: &Clips| {
+            let (mut pose, clip) = (Pose::default(), &clips.of(slot).clip);
+            pose.rest(&clips.skeleton);
+            pose.lay(clip, clip.length() / 3.0, 1.0);
+            pose.bones().to_vec()
+        };
+        for (own, other) in held(&clips).iter().zip(held(&there)) {
+            assert!(own.rotation == other.rotation, "{slot:?}");
+            let off = other.translation - own.translation - longer;
+            assert!(off.length() < 1e-5, "{slot:?}: {off}");
+        }
+    }
+}
+
+#[test]
+fn a_body_with_other_bones_is_refused() {
+    let own = shipped_clips().skeleton;
+    let place = own.head().unwrap();
+    let told = |edit: &dyn Fn(&mut Skeleton)| {
+        let mut body = own.clone();
+        edit(&mut body);
+        own.held_as(&body).unwrap_err()
+    };
+    let lost = told(&|body| body.bones[place].name = "crest".to_owned());
+    assert!(lost.contains("no bone `head`"), "{lost}");
+    let moved = told(&|body| body.bones[place].parent = None);
+    assert!(moved.contains("`head` hangs from None"), "{moved}");
+    let turned = told(&|body| body.bones[place].rest.rotation *= Quat::from_rotation_x(0.5));
+    assert!(
+        turned.contains("`head` is turned by 29 degrees"),
+        "{turned}"
+    );
+}
+
+/// The bones the engine turns are those the character's file says, whatever they are called; on another
+/// body they are the same ones.
+#[test]
+fn the_character_s_file_says_what_its_bones_are_for() {
+    let named = |skeleton: &Skeleton, place: Option<usize>| {
+        place.map(|place| skeleton.bones[place].name.clone())
+    };
+    let clips = shipped_as(|anatomy| {
+        *anatomy = Anatomy {
+            core: vec!["hips".to_owned()],
+            head: Some("chest".to_owned()),
+            left_arm: ["leg_l", "shin_l", "foot_l"].map(str::to_owned).into(),
+            ..Anatomy::default()
+        };
+    });
+    let own = &clips.skeleton;
+    let body = own.held_as(own).unwrap();
+    for skeleton in [own, &body] {
+        assert_eq!(named(skeleton, skeleton.head()).as_deref(), Some("chest"));
+        assert_eq!((skeleton.torso(), skeleton.acting_arm()), (None, None));
+        let [None, Some(left)] = skeleton.arms() else {
+            panic!("only a left arm is said: {:?}", skeleton.arms());
+        };
+        let below: Vec<_> = (left.below.iter())
+            .filter_map(|&bone| named(skeleton, Some(bone)))
+            .collect();
+        assert_eq!(named(skeleton, Some(left.upper)).as_deref(), Some("leg_l"));
+        assert_eq!(below, ["shin_l", "foot_l"]);
+        let core = skeleton.bones.iter().filter(|bone| bone.core);
+        assert!(core.map(|bone| &bone.name).eq(["hips"]));
+    }
+}
+
+/// The model of another body needs no clip: its bones are found all the same.
+#[test]
+fn a_body_without_clips_has_its_bones() {
+    let folder = std::env::temp_dir().join(format!("game_client_body_{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let still = rewritten_model(|json| {
+        assert_eq!(json.matches(r#""animations":"#).count(), 1);
+        json.replace(r#""animations":"#, r#""extras":"#)
+    });
+    std::fs::write(folder.join("still.glb"), still).unwrap();
+    let (app, model) = loaded(&folder, "still.glb".to_owned());
+    let world = app.world();
+    let gltf = world.resource::<Assets<Gltf>>().get(&model).unwrap();
+    assert!(gltf.animations.is_empty());
+    let nodes = world.resource::<Assets<GltfNode>>();
+    let own = shipped_clips().skeleton;
+    let body = own.of_body(gltf, nodes).unwrap();
+    assert!(body.names().eq(own.names()));
+    assert!(body.rests().eq(own.rests()));
+    std::fs::remove_dir_all(&folder).ok();
+}
+
+/// A model whose image is not there is itself loaded, and never will be whole: nobody waits for it.
+#[test]
+fn a_model_that_lacks_an_image_is_given_up() {
+    let folder = std::env::temp_dir().join(format!("game_client_image_{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let model = r#"{"asset": {"version": "2.0"}, "images": [{"uri": "absent.png"}],
+        "textures": [{"source": 0}],
+        "materials": [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}]}"#;
+    std::fs::write(folder.join("lacks.gltf"), model).unwrap();
+    let (mut app, model) = loading(&folder, "lacks.gltf".to_owned());
+    let server = app.world().resource::<AssetServer>().clone();
+    let started = Instant::now();
+    while never_loads(&server, &model).is_none() {
+        assert!(!server.is_loaded_with_dependencies(&model));
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "still waited for"
+        );
+        app.update();
+    }
     std::fs::remove_dir_all(&folder).ok();
 }

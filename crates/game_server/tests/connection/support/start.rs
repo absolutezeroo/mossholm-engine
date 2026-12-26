@@ -118,6 +118,7 @@ impl Net {
             &Default::default(),
             screens,
             shipped.skies,
+            &["mossholm".to_owned(), "mossholm_survival".to_owned()],
         )
         .unwrap();
         let generator = WorldGenerator::with_fluids(

@@ -51,7 +51,7 @@ fn the_last_contact_falls_on_the_break() {
             );
             assert!(cycles.windows(2).all(|pair| pair[1] >= pair[0]));
             let pace = (cycles.last().unwrap() - from) / needed * clip.clip.length();
-            assert!(pace <= FASTEST + 0.2, "{ticks} ticks: pace {pace}");
+            assert!(pace <= clip.fastest + 0.2, "{ticks} ticks: pace {pace}");
             if needed > 1.0 {
                 assert!((0.7..1.4).contains(&pace), "{ticks} ticks: pace {pace}");
             }

@@ -354,7 +354,7 @@ fn the_buttons_stay_on_screen_under_a_long_list() {
     };
     let world = app.world_mut();
     let list = world
-        .query_filtered::<Entity, With<WorldRows>>()
+        .query_filtered::<Entity, With<MenuScroll>>()
         .single(world)
         .unwrap();
     let list_at = bounds(&app, list);

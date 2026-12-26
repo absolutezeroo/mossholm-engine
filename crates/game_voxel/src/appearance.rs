@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use crate::chunk::storage::BlockId;
+use crate::light::MAX_LIGHT_LEVEL;
 use crate::mesher::texture_axes;
 use crate::shape::{CONNECTION_VARIANTS, CellTurn, ShapeVariant};
 use crate::spatial::coords::BlockPos;
@@ -59,6 +60,9 @@ impl FaceFlags {
     /// The texture runs along a flow (ADR 0047): turned by the sixteenths of a turn of
     /// [`FaceFlags::flow`], over the whole chunk rather than inside each block.
     pub const FLOWING: Self = Self(1 << 5);
+    /// On a mesh of the far view (ADR 0046) only, whose faces are never turned at random: a look
+    /// drawn blended near, opaque there over the bottom its light tells (`SeenBottom`).
+    pub const SEEN_THROUGH: Self = Self::RANDOM_ROTATION;
     /// Bits 6 and 7: the sixteenths of a turn a flow adds to the quarter turns.
     pub const FLOW_FINE_SHIFT: u8 = 6;
 
@@ -202,6 +206,8 @@ pub struct FluidLook {
     /// The texture layer of its sides and of a surface that flows, running along the flow; `None`:
     /// its still textures everywhere.
     pub flow: Option<u16>,
+    /// The sky light its bottom gets (`BlockRegistry::sky_cap`).
+    pub sky_light: u8,
 }
 
 impl Default for FluidLook {
@@ -211,6 +217,7 @@ impl Default for FluidLook {
             fog_color: [0; 3],
             fog_distance: 4,
             flow: None,
+            sky_light: MAX_LIGHT_LEVEL,
         }
     }
 }
@@ -460,6 +467,11 @@ impl BlockAppearances {
             .flatten()
             .map(|offset| offset.at(pos))
             .unwrap_or_default()
+    }
+
+    /// Whether `id` is a fluid with a look of its own.
+    pub fn is_fluid(&self, id: BlockId) -> bool {
+        matches!(self.fluids.get(usize::from(id.0)), Some(Some(_)))
     }
 
     /// The fluid look of `id`, the default without one.

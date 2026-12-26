@@ -1,14 +1,22 @@
 //! The far view's mesher (ADR 0046): a [`SurfaceTile`] as quads in **sample units**, so the
 //! client draws it with the terrain's packed vertex and the tile's 2^level scale in its
-//! transform. Each drawn sample is a column: its top face (merged in two dimensions with the
-//! samples of the same height and block), and its sides down to a lower neighbour (merged
-//! along rows). A tile is meshed alone, so what stands beyond its border is not known: there a
+//! transform. Each drawn sample is a column of ground: its top face (merged in two dimensions with
+//! the samples of the same height and block), and its sides down to a lower neighbour (merged
+//! along rows). Where its top hangs over the ground (`Under::hanging`), that is an overhang above the
+//! column: its top, and its sides less what the neighbour's column and overhang hide; its underside
+//! is not drawn, no eye far away being under it. A tile is meshed alone, so what stands beyond its border is not known: there a
 //! side goes down to a skirt a sample under the tile's lowest one, then one wall goes on at
 //! least `SKIRT_DEPTH` deep. The full chunks may also end inside a tile, along a chunk's
 //! border, and their ground there is not the samples': on such a line both sides go down to the
 //! skirt. The mesh is cut in vertical **slices** of 32 samples (a tile's span), each slice's
 //! positions within `0..=32` like a chunk's: a tall tile is several meshes. Sky light 15, no
 //! block light, no AO, no random rotation.
+//!
+//! A fluid's top lies as low in its cell as a source's does near ([`fluid_drop`]), and a top drawn
+//! blended near is marked [`FaceFlags::SEEN_THROUGH`]: its light, always the open sky's, gives way
+//! to what is seen through it ([`SeenBottom`]). Where a full chunk may end, a fluid's side is seen
+//! through that chunk's own fluid, where its bottom would be: marked too, it stands for the bottom
+//! alone, and goes down as deep as the tile's border does. Any other side is drawn as an opaque face.
 
 use std::collections::BTreeMap;
 
@@ -16,7 +24,8 @@ use super::mesh::quad_indices;
 use super::{ChunkMesh, FACES, FaceAxes};
 use crate::appearance::{BlockAppearances, FaceFlags, FaceTexture};
 use crate::chunk::storage::BlockId;
-use crate::far::{SurfaceTile, TILE_SAMPLES, TileKey, Top};
+use crate::far::{SurfaceTile, TILE_SAMPLES, TileKey, Top, Under};
+use crate::fluid::FluidState;
 use crate::light::MAX_LIGHT_LEVEL;
 use crate::spatial::coords::CHUNK_SIZE;
 use crate::spatial::raycast::Face;
@@ -43,6 +52,37 @@ pub struct SurfaceSlice {
 const OPEN_AO: u8 = 3;
 const SKY_ONLY: [u8; 4] = [0, 0, 0, MAX_LIGHT_LEVEL * 17];
 
+/// What is seen through a face marked [`FaceFlags::SEEN_THROUGH`], in the four bytes of its
+/// vertices' light (little endian); all zero: not known. Mirrored by the client's terrain shader.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct SeenBottom {
+    /// The texture's layer number, on 12 bits.
+    pub layer: u16,
+    /// Its tint in sRGB, white without one; 5 bits a channel are kept.
+    pub tint: [u8; 3],
+    /// The sky light it gets, 0 to 15.
+    pub sky_light: u8,
+}
+
+impl SeenBottom {
+    pub const TINT_SHIFT: u32 = 12;
+    pub const TINT_BITS: u32 = 5;
+    pub const SKY_SHIFT: u32 = 27;
+    /// Set in every bottom: none is all zero.
+    pub const KNOWN: u32 = 1 << 31;
+
+    #[must_use]
+    pub fn pack(self) -> [u8; 4] {
+        let [red, green, blue] = self.tint.map(|c| u32::from(c) >> (8 - Self::TINT_BITS));
+        let tint = red | green << Self::TINT_BITS | blue << (2 * Self::TINT_BITS);
+        let bits = Self::KNOWN
+            | u32::from(self.layer) & ((1 << Self::TINT_SHIFT) - 1)
+            | tint << Self::TINT_SHIFT
+            | u32::from(self.sky_light.min(MAX_LIGHT_LEVEL)) << Self::SKY_SHIFT;
+        bits.to_le_bytes()
+    }
+}
+
 /// The tile's mesh, one [`SurfaceSlice`] per vertical slice holding a quad, by slice.
 #[must_use]
 pub fn mesh_surface_tile(
@@ -58,49 +98,40 @@ pub fn mesh_surface_tile(
     };
     let n = TILE_SAMPLES;
     let drawn = |top: Top| top.block != BlockId::AIR;
-    let at = |sx: usize, sz: usize| tile.get(sx, sz);
-    let lowest = tile
-        .tops()
-        .iter()
-        .copied()
-        .filter(|top| drawn(*top))
-        .min_by_key(|top| top.height);
-    let skirt = lowest.map_or(0, |lowest| i32::from(lowest.height) + 1 - key.cell());
+    // The ground column of a sample: its top, or what that hangs over.
+    let at = |sx: usize, sz: usize| {
+        let top = tile.get(sx, sz);
+        tile.under(sx, sz)
+            .ground(top)
+            .map_or(top, |(_, ground)| ground)
+    };
+    // The block heights a sample's overhang goes between, if its top hangs.
+    let overhang = |sx: usize, sz: usize| {
+        let top = tile.get(sx, sz);
+        let (lowest, _) = tile.under(sx, sz).ground(top)?;
+        Some((lowest, i32::from(top.height) + 1))
+    };
+    // What is seen through a sample's ground: nothing is told under an overhang's.
+    let bottom = |sx: usize, sz: usize| match overhang(sx, sz) {
+        None => tile.under(sx, sz),
+        Some(_) => Under::NOTHING,
+    };
+    let lowest = (0..n * n)
+        .map(|i| (at(i % n, i / n), bottom(i % n, i / n)))
+        .filter(|(top, _)| drawn(*top))
+        .min_by_key(|(top, _)| top.height);
+    let ground = lowest.map_or(0, |(lowest, _)| i32::from(lowest.height) + 1);
+    let skirt = ground - key.cell();
+    let foot = (ground - SKIRT_DEPTH).div_euclid(key.span()) * key.span();
 
-    // Tops, merged in two dimensions on (height, block).
-    let mut used = vec![false; n * n];
-    for sz in 0..n {
-        for sx in 0..n {
-            let top = at(sx, sz);
-            if used[sx + n * sz] || !drawn(top) {
-                continue;
-            }
-            let same = |x: usize, z: usize, used: &[bool]| !used[x + n * z] && at(x, z) == top;
-            let mut w = 1;
-            while sx + w < n && same(sx + w, sz, &used) {
-                w += 1;
-            }
-            let mut h = 1;
-            while sz + h < n && (sx..sx + w).all(|x| same(x, sz + h, &used)) {
-                h += 1;
-            }
-            for z in sz..sz + h {
-                for x in sx..sx + w {
-                    used[x + n * z] = true;
-                }
-            }
-            let y = i32::from(top.height) + 1;
-            mesher.quad(
-                Face::PosY,
-                [sx as i32, y, sz as i32],
-                [(sx + w) as i32, y, (sz + h) as i32],
-                top.block,
-            );
-        }
-    }
+    mesher.tops(|sx, sz| {
+        let top = at(sx, sz);
+        drawn(top).then_some((top, bottom(sx, sz)))
+    });
+    mesher.tops(|sx, sz| overhang(sx, sz).map(|_| (tile.get(sx, sz), Under::NOTHING)));
 
     // Sides: for each face direction, each line of samples along the face's run axis, runs of
-    // equal (bottom, top, block) merged.
+    // equal (bottom, top, block, what is seen through it) merged.
     let open_every = if key.level() <= CHUNK_EDGE_LEVEL {
         (CHUNK_SIZE / key.cell()) as usize
     } else {
@@ -118,7 +149,7 @@ pub fn mesh_surface_tile(
         for line in 0..n {
             // Whether these faces look at another tile, or maybe at a full chunk.
             let open = (line + usize::from(dx + dz > 0)).is_multiple_of(open_every);
-            let mut run: Option<(usize, usize, i32, i32, BlockId)> = None;
+            let mut run: Option<(usize, usize, Side)> = None;
             for step in 0..=n {
                 let side = (step < n)
                     .then(|| {
@@ -131,43 +162,131 @@ pub fn mesh_surface_tile(
                         if !drawn(top) {
                             return None;
                         }
-                        let below = if open {
+                        let seen =
+                            (open && looks.is_fluid(top.block)).then(|| bottom(sx, sz).block());
+                        let below = if seen.is_some() {
+                            // The tile's border has a wall of its own under the skirt.
+                            if (1..n).contains(&(line + usize::from(dx + dz > 0))) {
+                                foot
+                            } else {
+                                skirt
+                            }
+                        } else if open {
                             skirt
                         } else {
                             // The tile's own border is open: this is inside it.
                             let (nx, nz) = (sx as isize + dx, sz as isize + dz);
                             let other = at(nx as usize, nz as usize);
                             if drawn(other) {
-                                i32::from(other.height) + 1
+                                // Down to a fluid's lowered surface: a whole block, hidden under
+                                // it. A fluid as high is lowered as much.
+                                let lowered = fluid_drop(looks, other.block, key.cell()) > 0.0
+                                    && (!looks.is_fluid(top.block) || other.height < top.height);
+                                i32::from(other.height) + i32::from(!lowered)
                             } else {
                                 skirt
                             }
                         };
                         let up = i32::from(top.height) + 1;
-                        (below < up).then_some((below, up, top.block))
+                        (below < up).then_some(Side {
+                            low: below,
+                            high: up,
+                            block: top.block,
+                            seen,
+                        })
                     })
                     .flatten();
                 match (run, side) {
-                    (Some((start, len, b, u, block)), Some((b2, u2, block2)))
-                        if b == b2 && u == u2 && block == block2 =>
-                    {
-                        run = Some((start, len + 1, b, u, block));
+                    (Some((start, len, side)), Some(next)) if side == next => {
+                        run = Some((start, len + 1, side));
                     }
                     (previous, next) => {
-                        if let Some((start, len, b, u, block)) = previous {
-                            mesher.side(face, runs_along_x, line, start, len, b, u, block);
+                        if let Some((start, len, side)) = previous {
+                            let drop = fluid_drop(looks, side.block, key.cell());
+                            mesher.side(face, line, start, len, side, drop);
                         }
-                        run = next.map(|(b, u, block)| (step, 1, b, u, block));
+                        run = next.map(|side| (step, 1, side));
                     }
+                }
+            }
+        }
+    }
+    // The overhangs' sides: what neither the column nor the overhang beside hides, all of it where
+    // a full chunk may be. Two pieces at most, over and under the overhang beside; runs of equal
+    // ones merged.
+    for face in [Face::NegX, Face::PosX, Face::NegZ, Face::PosZ] {
+        let [dx, _, dz] = face.offset();
+        let runs_along_x = dx == 0;
+        for line in 0..n {
+            let open = (line + usize::from(dx + dz > 0)).is_multiple_of(open_every);
+            let pieces = |step: usize| -> [Option<Side>; 2] {
+                let (sx, sz) = if runs_along_x {
+                    (step, line)
+                } else {
+                    (line, step)
+                };
+                if step >= n {
+                    return [None; 2];
+                }
+                let Some((low, high)) = overhang(sx, sz) else {
+                    return [None; 2];
+                };
+                let block = tile.get(sx, sz).block;
+                let piece = |low: i32, high: i32| {
+                    (low < high).then_some(Side {
+                        low,
+                        high,
+                        block,
+                        seen: None,
+                    })
+                };
+                // An open line is the tile's own border, or inside it: past this, inside.
+                let beside = sx
+                    .checked_add_signed(dx as isize)
+                    .zip(sz.checked_add_signed(dz as isize))
+                    .filter(|_| !open);
+                let Some((bx, bz)) = beside else {
+                    return [piece(low, high), None];
+                };
+                let ground = at(bx, bz);
+                let low = if drawn(ground) {
+                    let lowered = fluid_drop(looks, ground.block, key.cell()) > 0.0;
+                    low.max(i32::from(ground.height) + i32::from(!lowered))
+                } else {
+                    low
+                };
+                match overhang(bx, bz) {
+                    Some((under, over)) => {
+                        [piece(low.max(over), high), piece(low, high.min(under))]
+                    }
+                    None => [piece(low, high), None],
+                }
+            };
+            for which in 0..2 {
+                let mut start = 0;
+                while start < n {
+                    let piece = pieces(start)[which];
+                    let mut end = start + 1;
+                    while end < n && pieces(end)[which] == piece {
+                        end += 1;
+                    }
+                    if let Some(side) = piece {
+                        mesher.side(face, line, start, end - start, side, 0.0);
+                    }
+                    start = end;
                 }
             }
         }
     }
     // The walls under the skirts of the tile's border, of the lowest sample's block: one quad a
     // side in each slice, whatever the samples above.
-    if let Some(ground) = lowest {
-        let span = key.span();
-        let foot = (i32::from(ground.height) + 1 - SKIRT_DEPTH).div_euclid(span) * span;
+    if let Some((ground, under)) = lowest {
+        let wall = Side {
+            low: foot,
+            high: skirt,
+            block: ground.block,
+            seen: looks.is_fluid(ground.block).then(|| under.block()),
+        };
         for (face, line) in [
             (Face::NegX, 0),
             (Face::PosX, n - 1),
@@ -189,17 +308,8 @@ pub fn mesh_surface_tile(
                     step += 1;
                 }
                 if step > start {
-                    let len = step - start;
-                    mesher.side(
-                        face,
-                        runs_along_x,
-                        line,
-                        start,
-                        len,
-                        foot,
-                        skirt,
-                        ground.block,
-                    );
+                    // It begins where the sides end, not at a surface.
+                    mesher.side(face, line, start, step - start, wall, 0.0);
                 }
                 step += 1;
             }
@@ -212,6 +322,16 @@ pub fn mesh_surface_tile(
         .collect()
 }
 
+/// The side of a sample: the block heights it goes between.
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Side {
+    low: i32,
+    high: i32,
+    block: BlockId,
+    /// Of a fluid where a full chunk may end: its bottom, which it stands for (air: not known).
+    seen: Option<BlockId>,
+}
+
 struct Mesher<'a> {
     cell: i32,
     span: i32,
@@ -220,23 +340,50 @@ struct Mesher<'a> {
 }
 
 impl Mesher<'_> {
-    /// The side quad of a run of `len` samples from `start` on `line`, from block height
-    /// `bottom` to `top`, cut at slice boundaries.
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "one run's geometry, read where it is found"
-    )]
-    fn side(
-        &mut self,
-        face: Face,
-        runs_along_x: bool,
-        line: usize,
-        start: usize,
-        len: usize,
-        bottom: i32,
-        top: i32,
-        block: BlockId,
-    ) {
+    /// The top faces of the samples `top` gives, each with what is under it, merged in two
+    /// dimensions where both are the same.
+    fn tops(&mut self, top: impl Fn(usize, usize) -> Option<(Top, Under)>) {
+        let n = TILE_SAMPLES;
+        let mut used = vec![false; n * n];
+        for sz in 0..n {
+            for sx in 0..n {
+                let sample = top(sx, sz);
+                let Some((own, under)) = sample.filter(|_| !used[sx + n * sz]) else {
+                    continue;
+                };
+                let same =
+                    |x: usize, z: usize, used: &[bool]| !used[x + n * z] && top(x, z) == sample;
+                let mut w = 1;
+                while sx + w < n && same(sx + w, sz, &used) {
+                    w += 1;
+                }
+                let mut h = 1;
+                while sz + h < n && (sx..sx + w).all(|x| same(x, sz + h, &used)) {
+                    h += 1;
+                }
+                for z in sz..sz + h {
+                    for x in sx..sx + w {
+                        used[x + n * z] = true;
+                    }
+                }
+                let y = i32::from(own.height) + 1;
+                self.quad(
+                    Face::PosY,
+                    [sx as i32, y, sz as i32],
+                    [(sx + w) as i32, y, (sz + h) as i32],
+                    own.block,
+                    fluid_drop(self.looks, own.block, self.cell),
+                    Some(under.block()),
+                );
+            }
+        }
+    }
+
+    /// The quad of `side` over a run of `len` samples from `start` on `line`, its top `drop` samples
+    /// lower, cut at slice boundaries.
+    fn side(&mut self, face: Face, line: usize, start: usize, len: usize, side: Side, drop: f32) {
+        let runs_along_x = matches!(face, Face::NegZ | Face::PosZ);
+        let (bottom, top) = (side.low, side.high);
         let (line, start, end) = (line as i32, start as i32, (start + len) as i32);
         // The face's plane: the sample's far side for a positive face.
         let plane = match face {
@@ -248,12 +395,22 @@ impl Mesher<'_> {
         } else {
             ([plane, bottom, start], [plane, top, end])
         };
-        self.quad(face, min, max, block);
+        self.quad(face, min, max, side.block, drop, side.seen);
     }
 
     /// The quad of `face` over the box from `min` to `max` (x and z in samples, y in blocks),
-    /// flat along the face's normal, cut into the slices it crosses.
-    fn quad(&mut self, face: Face, min: [i32; 3], max: [i32; 3], block: BlockId) {
+    /// flat along the face's normal, its top `drop` samples lower, cut into the slices it crosses.
+    /// `seen` is what is seen through it if it lets anything (air: not known), `None` where it is
+    /// drawn as an opaque face.
+    fn quad(
+        &mut self,
+        face: Face,
+        min: [i32; 3],
+        max: [i32; 3],
+        block: BlockId,
+        drop: f32,
+        seen: Option<BlockId>,
+    ) {
         let Some(axes) = FACES.iter().find(|axes| axes.face == face) else {
             return;
         };
@@ -268,7 +425,15 @@ impl Mesher<'_> {
         } else {
             (max[1] - 1).div_euclid(self.span)
         };
-        let texture = self.texture(block, face);
+        let mut texture = self.texture(block, face);
+        let lets = self.looks.is_translucent(block) || self.looks.fluid(block).translucent;
+        let light = match seen.filter(|_| lets) {
+            Some(bottom) => {
+                texture.flags = texture.flags.union(FaceFlags::SEEN_THROUGH);
+                self.bottom(bottom, block)
+            }
+            None => SKY_ONLY,
+        };
         for slice in first..=last {
             let base = slice * self.span;
             let (lo, hi) = if face == Face::PosY {
@@ -278,10 +443,12 @@ impl Mesher<'_> {
             };
             // Heights in samples from the slice's bottom: whole sixteenths while 2^level <= 16.
             let y = |blocks: i32| (blocks - base) as f32 / self.cell as f32;
-            let lo_f = [min[0] as f32, y(lo), min[2] as f32];
-            let hi_f = [max[0] as f32, y(hi), max[2] as f32];
+            let hi_y = if hi == max[1] { y(hi) - drop } else { y(hi) };
+            let lo_y = if face == Face::PosY { hi_y } else { y(lo) };
+            let lo_f = [min[0] as f32, lo_y, min[2] as f32];
+            let hi_f = [max[0] as f32, hi_y, max[2] as f32];
             let mesh = self.slices.entry(slice).or_default();
-            push(mesh, axes, lo_f, hi_f, block, texture);
+            push(mesh, axes, lo_f, hi_f, block, texture, light);
         }
     }
 
@@ -291,6 +458,39 @@ impl Mesher<'_> {
         texture.flags = FaceFlags(texture.flags.0 & !FaceFlags::RANDOM_ROTATION.0);
         self.looks.joined_everywhere(block, texture)
     }
+
+    /// `bottom`, seen through `over`, in place of a light.
+    fn bottom(&self, bottom: BlockId, over: BlockId) -> [u8; 4] {
+        if bottom == BlockId::AIR {
+            return [0; 4];
+        }
+        let texture = self.texture(bottom, Face::PosY);
+        SeenBottom {
+            layer: texture.layer,
+            tint: if texture.flags.contains(FaceFlags::TINTED) {
+                self.looks.get(bottom).tint
+            } else {
+                [u8::MAX; 3]
+            },
+            sky_light: self.looks.fluid(over).sky_light,
+        }
+        .pack()
+    }
+}
+
+/// How far under the top of its cell the surface of `block` lies, in samples of `cell` blocks: a
+/// fluid's as a source's near, to the packed vertex's sixteenth of a sample below (nothing from
+/// level 2 on, too far for it to show); 0 for any other block.
+fn fluid_drop(looks: &BlockAppearances, block: BlockId, cell: i32) -> f32 {
+    if !looks.is_fluid(block) {
+        return 0.0;
+    }
+    let source = FluidState {
+        level: 0,
+        falling: false,
+    };
+    let sixteenths = 16 - i32::from(source.surface());
+    (sixteenths / cell) as f32 / 16.0
 }
 
 /// Appends the quad of `axes.face` on the box `lo..hi` (a plane along the normal), corners
@@ -302,6 +502,7 @@ fn push(
     hi: [f32; 3],
     block: BlockId,
     texture: FaceTexture,
+    light: [u8; 4],
 ) {
     let along =
         |axis: [i32; 3]| -> [f32; 3] { std::array::from_fn(|i| axis[i] as f32 * (hi[i] - lo[i])) };
@@ -312,7 +513,7 @@ fn push(
     let dot = |p: [f32; 3], axis: [i32; 3]| {
         p[0] * axis[0] as f32 + p[1] * axis[1] as f32 + p[2] * axis[2] as f32
     };
-    // At most 1,024 samples × 5 quads × 4 vertices × a few slices: far below 2^32.
+    // At most 1,024 samples × 14 quads × 4 vertices × a few slices: far below 2^32.
     let first = mesh.positions.len() as u32;
     for corner in corners {
         mesh.positions.push(corner);
@@ -320,10 +521,10 @@ fn push(
         mesh.uvs
             .push([dot(corner, axes.tex_u), dot(corner, axes.tex_v)]);
         mesh.ao.push(OPEN_AO);
-        mesh.light.push(SKY_ONLY);
+        mesh.light.push(light);
         mesh.blocks.push(block);
         mesh.textures.push(texture);
     }
     mesh.indices
-        .extend(quad_indices([OPEN_AO; 4], [SKY_ONLY; 4]).map(|i| first + i));
+        .extend(quad_indices([OPEN_AO; 4], [light; 4]).map(|i| first + i));
 }

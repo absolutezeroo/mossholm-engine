@@ -155,7 +155,7 @@ pub enum WorldToClient {
     /// leaves or comes to. The changes alone are the world's: this says how to draw them, and a
     /// client may ignore it. Decoding checks the count; the client bounds the time.
     BlocksPushed { push: BlockPush },
-    /// What hour it is (ADR 0080, protocol v33): sent when the client's player enters the world,
+    /// What hour it is (ADR 0080, protocol v34): sent when the client's player enters the world,
     /// when a command moves the hour, and when the world's clock stops or starts again. No timer
     /// sends it: the client computes the present hour from the tick it follows. Decoding
     /// validates nothing: the client bounds the rate and the ticks by its sky's day.

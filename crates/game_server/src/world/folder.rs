@@ -105,6 +105,8 @@ pub struct WorldPacks {
     pub former: FormerIds,
     /// What was loaded, `id version`, in load order (ADR 0011).
     pub loaded: Vec<String>,
+    /// The ids of what was loaded, in that order: its clients are told.
+    pub ids: Vec<String>,
     /// The content folder's other packs, each with why it was not loaded.
     pub left_out: Vec<(String, String)>,
 }
@@ -209,6 +211,8 @@ pub struct OpenedWorld {
     pub screens: PackScreens,
     /// Their skies (ADR 0080).
     pub skies: game_content::skies::PackSkies,
+    /// Their ids ([`WorldPacks::ids`]).
+    pub packs: Vec<String>,
 }
 
 /// Why a world could not be opened or created.
@@ -453,6 +457,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 emotes: request.pack.emotes.clone(),
                 screens: request.pack.screens.clone(),
                 skies: request.pack.skies.clone(),
+                packs: request.pack.packs.ids.clone(),
             })
         }
         Err(e) if e.kind() == ErrorKind::NotFound => {
@@ -499,6 +504,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 emotes: request.pack.emotes.clone(),
                 screens: request.pack.screens.clone(),
                 skies: request.pack.skies.clone(),
+                packs: request.pack.packs.ids.clone(),
             })
         }
         Err(e) => Err(io_error("reading", &path)(e)),

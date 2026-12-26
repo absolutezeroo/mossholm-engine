@@ -120,7 +120,7 @@ fn ours(characters: usize, clips: &Clips) -> f64 {
         mut bones: Query<'_, '_, &mut Transform, BonesOnly>,
     ) {
         for mut animator in &mut animators {
-            animator.fades.advance(0.0001, 0.0001, &kit.0);
+            animator.fades.advance(0.0001, 0.0001, &kit.0.slots);
             animator.build(&kit.0);
             animator.write(&kit.0, &mut bones);
         }

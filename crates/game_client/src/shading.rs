@@ -52,6 +52,10 @@ pub struct ShadingSettings {
     /// Light factor left where neither the sky nor a block lights a surface (ADR 0042): a
     /// cave far from any opening is this dark, never black (0 to 1).
     pub darkness: f32,
+    /// What shows through a fluid of the far view (ADR 0046) where its tile does not tell the
+    /// bottom (an edited column): a grey in linear light, 0 to 1. The default lies
+    /// between what a dark and a light bottom show near.
+    pub far_bottom: f32,
 }
 
 impl Default for ShadingSettings {
@@ -67,6 +71,7 @@ impl Default for ShadingSettings {
             ao_exponent: 0.75,
             block_light: 1.0,
             darkness: 0.03,
+            far_bottom: 0.17,
         }
     }
 }

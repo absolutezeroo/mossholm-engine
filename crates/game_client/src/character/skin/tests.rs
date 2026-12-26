@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use game_content::skins::{LayerPixels, Look, composite_texel};
+use game_content::skins::{LayerPixels, Look, SkinLayer, composite_texel, recode};
 
 use super::*;
 use crate::content::{PlayerCharacter, default_content_dir, load_player_skins};
@@ -141,4 +141,68 @@ fn a_texel_outside_the_layout_or_uncovered_is_cut_out() {
         None,
         "a look of no layer covers nothing"
     );
+}
+
+/// What packs add: a layer in a category and a channel of its own, and another palette for a channel of the
+/// character's. The data composites them as the reference does.
+#[test]
+fn the_colours_packs_add_composite_like_the_reference() {
+    let mut skins = shipped();
+    let def = &mut skins.def;
+    let grey = |level: u8| vec![format!("#{level:02x}{level:02x}{level:02x}"); RAMP_LEN];
+    def.categories.push("mod:gloves".to_owned());
+    def.channels.push("mod:glow".to_owned());
+    def.palettes
+        .insert("mod:glow".to_owned(), vec![grey(10), grey(20)]);
+    def.palettes.insert("mod:hair".to_owned(), vec![grey(30)]);
+    let layer = SkinLayer {
+        category: "mod:gloves".to_owned(),
+        shape: "slim".to_owned(),
+        image: "gloves.png".to_owned(),
+        codes: vec!["mod:glow".to_owned(), "hair".to_owned()],
+    };
+    let codes = def.layer_codes(&layer).unwrap();
+    def.layers.insert("mod:gloves".to_owned(), layer);
+    // The images of the character's own were decoded without the pack: their codes move too.
+    for (id, image) in &mut skins.images {
+        let own = def.layer_codes(&def.layers[id]).unwrap();
+        recode(&own, &mut image.rgba);
+    }
+    let (w, h) = def.shapes["slim"].layout;
+    let mut rgba = vec![0; usize::from(w) * usize::from(h) * 4];
+    rgba[..8].copy_from_slice(&[255, 0, 0, 255, 255, 1, 0, 255]);
+    recode(&codes, &mut rgba);
+    let gloves = DecodedLayer {
+        width: w,
+        height: h,
+        rgba,
+    };
+    skins.images.insert("mod:gloves".to_owned(), gloves);
+
+    let def = &skins.def;
+    let data = SkinData::build(def, "slim", &skins.images).unwrap();
+    let mut look = def.defaults.clone();
+    look.layers
+        .insert("mod:gloves".to_owned(), "mod:gloves".to_owned());
+    look.colors.insert("mod:glow".to_owned(), 1);
+    look.colors.insert("mod:hair".to_owned(), 0);
+    let row = data.look_row(def, &look).unwrap();
+    assert_eq!(data.texel(&row, 0, 0), Some([20; 3]));
+    assert_eq!(data.texel(&row, 1, 0), Some([30; 3]));
+    let ramps = def.look_ramps(&look).unwrap();
+    let layers: Vec<LayerPixels<'_>> = def
+        .look_layers(&look)
+        .map(|id| {
+            let image = &skins.images[id];
+            LayerPixels {
+                width: image.width,
+                height: image.height,
+                rgba: &image.rgba,
+            }
+        })
+        .collect();
+    for (x, y) in (0..h).flat_map(|y| (0..w).map(move |x| (x, y))) {
+        let expected = composite_texel(&layers, &ramps, x, y);
+        assert_eq!(data.texel(&row, x, y), expected, "texel ({x}, {y})");
+    }
 }

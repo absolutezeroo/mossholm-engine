@@ -34,6 +34,9 @@ pub struct Element {
     /// Nine-slices the element's textures: the border kept unstretched, in texture pixels.
     #[serde(default)]
     pub slice: Option<u16>,
+    /// The box painted behind it. Not on a button nor a slot, which have their own.
+    #[serde(default)]
+    pub frame: Option<Frame>,
     /// Shown only while this flag is true.
     #[serde(default)]
     pub visible_if: Option<String>,
@@ -52,24 +55,69 @@ const fn shown() -> bool {
     true
 }
 
+/// A box painted behind an element. A colour is `RRGGBB` or `RRGGBBAA`, or one of the theme's
+/// by its name: `text`, `notice_text`, `faint_text`, `backdrop`, `button_hovered`, `focus`,
+/// `button_border`, `console_background`.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Frame {
+    /// What fills it; nothing without.
+    pub background: Option<String>,
+    /// The colour of its border; no border without.
+    pub border: Option<String>,
+    /// How wide the border is; the theme's buttons' without.
+    pub border_width: Option<u16>,
+    /// How round its corners are; the theme's buttons' without.
+    pub radius: Option<u16>,
+}
+
 /// The closed catalogue: a new element is added when a real screen needs it.
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum ElementKind {
     /// Holds its children, nothing else.
     Panel,
+    /// A column that scrolls when its children do not fit, which the game fills again as what it
+    /// shows changes. A menu's only, one in a menu. Its `width` is the least width of the column.
+    Scroll,
+    /// A one-line text field the game reads, as the kit draws it. A menu's only; its `width` is
+    /// the field's, its `padding` the room inside (the theme's without).
+    TextField {
+        /// The name of the field, among those the menu has.
+        of: String,
+        /// How high its letters are; the theme's buttons' without.
+        #[serde(default)]
+        size: Option<u16>,
+    },
+    /// An on or off switch of the kit. A menu's only.
+    Switch {
+        /// The name of what it switches, among those the menu or the item of its `List` has.
+        of: String,
+    },
+    /// One choice among a few, with an arrow on each side. A menu's only.
+    Cycler {
+        /// The name of what it chooses, among those the menu has.
+        of: String,
+    },
+    /// Its children, once for each item the game lists under the name `of`. A menu's only.
+    List {
+        /// The name of what is listed, among those the menu has.
+        of: String,
+    },
     /// Exactly one of a fixed text and a value (a text or a number).
     Text {
         /// A key of the language files (ADR 0073).
         #[serde(default)]
         text: Option<String>,
-        /// The name of one of the screen's values, a number or a text, shown as it changes.
+        /// The name of one of the screen's values, a number or a text, shown as it changes. In a
+        /// menu, a text the game gives the menu, or the item of the `List` it is in.
         #[serde(default)]
         value: Option<String>,
         /// Its height in look pixels.
         #[serde(default)]
         size: Option<u16>,
-        /// `RRGGBB` or `RRGGBBAA`.
+        /// `RRGGBB` or `RRGGBBAA`, or a colour of the player's theme by its name: `text`,
+        /// `notice_text` or `faint_text`. The same in the elements below that show words.
         #[serde(default)]
         color: Option<String>,
     },
@@ -135,6 +183,15 @@ pub enum ElementKind {
         #[serde(default)]
         slot: Option<SlotLook>,
     },
+    /// The strip of a menu's pages, `of` the name the menu gives it. In a menu only.
+    Tabs { of: String },
+    /// What edits a setting in a row of the options, `of` the name the menu gives it: a switch,
+    /// a slider, a list to go through or a text field, as the setting is. In a menu only.
+    Setting { of: String },
+    /// How the engine shows each of its things of this kind: its one child is built for each,
+    /// where the engine places them (in the `Scroll` it stands in, in a menu with one). In a
+    /// menu only.
+    Template { of: String },
 }
 
 /// How a slot and what it holds look. Each field left out is the screen's (`ScreenLook::slot`),
@@ -265,6 +322,12 @@ pub struct Layout {
     pub margin: Margin,
     /// The widest it may be, written as `width`.
     pub max_width: Option<Length>,
+    /// It takes the room its siblings leave, and gives it back when there is less.
+    pub grow: bool,
+    /// Its children are at its far end: the bottom in a column, the right in a row.
+    pub end: bool,
+    /// What does not fit in it is cut, and it gives back the room its parent has not.
+    pub clip: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
