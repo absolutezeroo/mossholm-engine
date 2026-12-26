@@ -1,0 +1,132 @@
+# Scripting, step S0: choosing how Luau runs
+
+Status: **approved by the owner on 2026-12-26**; M1 measured, the rest waits (see Results).
+
+ADR 0050 decides the language (Luau), the contract (WIT, "events in, validated commands out")
+and the budgets. It leaves one choice to a measured spike, S0:
+
+- **(a)** the Luau VM compiled to Wasm, run by wasmtime (preferred: two walls);
+- **(b)** native Luau through `mlua`.
+
+S0 builds nothing into the server: no API, no mod loading, no protocol change.
+
+## Since the research of 2026-12-22
+
+Checked on 2026-12-26: wasmtime 52.0.1, its long-term line 48.0.12 (no advisory published
+after 2026-12-17); mlua 0.12.3 with Luau 748 (`luau0-src` 0.24.1), Luau itself at 0.751;
+wit-bindgen 0.64.1.
+
+**One risk the ADR did not see.** Luau reports its errors with C++ exceptions. Compiled to
+Wasm, they need the Wasm exception-handling proposal, both in the C++ toolchain (`wasi-sdk`)
+and in wasmtime (third-party reports, not verified:
+[rune#911](https://github.com/anomalyco/rune/issues/911),
+[anubis#300](https://github.com/forrestthewoods/anubis/issues/300); the `setjmp` path is
+lowered to the same proposal, [hermes#3](https://github.com/rust-hermes/hermes/issues/3)).
+ADR 0050 says to disable that proposal, and one 2026 fuel-accounting bypass was in it
+(CVE-2026-115390, fixed). So the first thing S0 does is find out which proposals (a) needs. If
+it needs exceptions, the owner chooses before the rest goes on: allow that one proposal (the
+epoch backstop covers a new accounting bug), or drop (a) and measure (b) alone.
+
+## Where the spike lives
+
+`spikes/scripting/`, a Cargo workspace of its own, listed in the root `exclude` as `fuzz` is:
+no ordinary build, test or CI run compiles wasmtime. Its dependencies are pinned to exact
+versions and checked with `cargo deny --manifest-path`. It is deleted once S2 has the runtime.
+
+## The hooks measured
+
+Three, shaped on what the game already does, each a Luau script:
+
+| Hook | Reads | Returns |
+|---|---|---|
+| a block was broken | the event | no command, or one item given |
+| a block was used | six neighbours, through host calls | a block set |
+| a screen was opened | the event | sixteen named values |
+
+The third is what fills a mod's screen (S6). Emotes later need the same shape as the first
+(an emote asked: allowed or not).
+
+## Measurements
+
+| # | What | Compared |
+|---|---|---|
+| M1 | Does (a) build and run at all, and with which Wasm proposals | gate |
+| M2 | One call: each hook | mlua; wasmtime component with the real event and `list<command>` |
+| M3 | A tick's hooks at 5,000 and 20,000 calls a second (167 and 667 a tick at 30 Hz) | (a), (b) |
+| M4 | Fuel against epochs against nothing, wasmtime 48.0.12 | (a) |
+| M5 | Memory and start-up with 1, 20 and 50 mods | (a), (b) |
+| M6 | Hostile scripts: endless loop, memory bomb, one very long built-in call (a pathological `string.find`), recursion, huge results | (a), (b): each stopped, the host alive |
+| M7 | The same script stops at the same point twice | (a), (b); on Linux now, Windows when a Windows machine is there |
+| M8 | Reload: loading a large mod again between two ticks | (a), (b) |
+| M9 | Build time and binary size added to the server | (a), (b) |
+
+**One change to ADR 0050, to approve.** Its "Confirmation" asks for the hook load inside
+`cargo xtask load-test`, which needs hooks inside the server: that is S3's. S0 replays the hook
+rate in its own harness instead (M3), and S3 repeats it in the load test.
+
+## What passes (proposed, to settle before measuring)
+
+- All the hooks of a tick at 20,000 calls a second cost at most **2 ms** of the 33 ms tick.
+- A mod at rest takes at most **4 MiB**.
+- Every hostile script of M6 is stopped within the tick, with the host unharmed.
+
+(a) is chosen if it passes (and M1 is settled). Otherwise (b) if it passes. If neither does,
+the numbers go back to the owner: nothing is chosen by default.
+
+## Commits
+
+1. M1: Luau built to Wasm, running a script.
+2. The harness and the three hooks, with (b).
+3. (a) as a component, then M4.
+4. The hostile scripts (M6, M7).
+5. The results in this file, ADR 0050 amended (Proposed until the owner accepts).
+
+Numbers that must be watched afterwards join `perf/budgets.json` at S2, with the code.
+
+## What it needs
+
+- A download of the WebAssembly C++ toolchain (`wasi-sdk`) into `target/tools/`.
+- Compiling and running the spike, when no other session compiles.
+
+## After S0
+
+S1 (one Rust description of the API, generating the WIT package, the Luau definition file and
+the reference), S2 (the runtime and its limits), S3 (commands judged by the server, mod state
+saved), then C5 (the server sends looks and textures to players) and S6 (scripts fill screens
+and receive their clicks). Emotes are added to S1's list: which emotes a player is offered,
+and when one plays; the wheel then gets its list from the server, a protocol change.
+
+## Results
+
+### M1, 2026-12-26 (Linux x86-64, wasi-sdk 35, wasmtime 48.0.12, Luau 748)
+
+The Luau VM and compiler build into a Wasm guest of 2.2 MB, which runs a script under wasmtime.
+
+- **The exception-handling proposal is required.** With it off, wasmtime refuses the module.
+  `LUA_USE_LONGJMP` changes nothing: `setjmp`/`longjmp` is lowered to the same proposal. There
+  is no way around it short of patching Luau.
+- wasmtime needs its `gc` feature for it, and the collector matters: ten million errors caught
+  peak the process at 64 MB with the reference-counting one (`gc-drc`), at 307 MB with the null
+  one, which never frees. So `gc-drc`.
+- One error raised and caught costs about 1.2 µs.
+- The guest imports nine WASI functions. It runs with three of them answered by the host (a
+  clock that never moves, an empty environment) and the rest trapping: no real WASI. Luau seeds
+  `math.random` from the clock, so a fixed clock also makes it reproducible.
+
+**The choice this opens** (ADR 0050 disables the proposal): allow exceptions for (a), with the
+epoch backstop for a fuel-accounting bug, or drop (a). Recommended: allow it and measure (a)
+beside (b), since the choice can still go to (b) on the numbers. It is taken with the ADR's
+amendment.
+
+### M2 to M9: not measured
+
+The owner asked on 2026-12-26 that the agent compile nothing. These need builds and runs:
+they wait for the owner to run them, or to lift that.
+
+To run M1 again:
+
+```sh
+cd spikes/scripting
+sh guest/build.sh <wasi-sdk> <luau0-src>/luau guest.wasm
+cargo run --release -- guest.wasm
+```
