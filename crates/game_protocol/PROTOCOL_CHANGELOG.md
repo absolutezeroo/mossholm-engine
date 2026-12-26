@@ -8,10 +8,16 @@ Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or
 ## v43 — 2026-12-26
 
 - Gauges (ADR 0086; `CONTENT_HASH_VERSION` 25). The registry snapshot ends with the packs' gauges: a varint count, then for each its name (`pack:name`, a text) and its bounds (`min`, `max`, zigzag `i32`, in thousandths). The client refuses more than 64, a name out of order or of another form, and bounds that cannot be.
-- New variant 19 of `WorldToClient`, `Gauges(GaugesNow)` on `WorldChannel`: `tick`, then at most 64 of `gauge` (one byte, the place in that list), `value` and `rate` (zigzag `i32`, in thousandths and thousandths a second). To the player it is about alone, as it enters and when a value was set or a rate changed; never as time passes. At most 711 bytes.
+- New variant 20 of `WorldToClient`, `Gauges(GaugesNow)` on `WorldChannel`: `tick`, then at most 64 of `gauge` (one byte, the place in that list), `value` and `rate` (zigzag `i32`, in thousandths and thousandths a second). To the player it is about alone, as it enters and when a value was set or a rate changed; never as time passes. At most 711 bytes.
 - No client message: `/gauge` is a command like the others.
-- 42 is left to work under way beside this (mods' notices), which takes variant 19 as well: whichever is merged second takes the next variant and the next number.
 - Goldens, for the owner's review: `world_to_client` (one line added); `the_preimage_layout_is_pinned` (the version byte `19`, an empty list at the end); `PROTOCOL_VERSION` 43: the LAN token request's and announcement's version byte becomes `2b` (`tests/lan_golden.rs`).
+
+## v42 — 2026-12-26
+
+- What a mod's script tells a player (ADR 0050, `players.tell`). New variant 19 of `WorldToClient`, `Notice { text, seconds }` on `WorldChannel`: a text of at most 256 bytes, checked at decode, then a raw byte. Sent to one player, at most 4 a tick; the client shows it as plain text over the game for that many seconds, at most 4 at once.
+- No client message: a mod's `/name` is a command like the others.
+- The registry snapshot may carry a block type's press with property 255 and no value (`interact(action: use)`): it answers to a press and changes nothing, so a client sends `Interact` for it and writes the state it had. The preimage's layout and the content hash of existing content are unchanged.
+- Goldens, for the owner's review: `world_to_client` (one line added); `PROTOCOL_VERSION` 42: the LAN token request's and announcement's version byte becomes `2a` (`tests/lan_golden.rs`).
 
 ## v41 — 2026-12-26
 

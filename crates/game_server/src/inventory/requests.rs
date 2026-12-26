@@ -4,17 +4,14 @@
 use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
-use game_net::UiChannel;
-use game_protocol::{SlotAction, UiToClient};
+use game_protocol::SlotAction;
 use game_sim::Tick;
-use lightyear::prelude::{ControlledBy, MessageSender};
 
 use super::actions::Rejected;
 use super::sync::Told;
 use super::system::ItemSystem;
 use crate::rate::Bucket;
-use crate::screens::{PackScreens, ScreenSession};
-use crate::streaming::ChunkStream;
+use crate::screens::{PackScreens, ScreenSession, ScreenUsed};
 
 /// Default of `slot_action_burst` in `server.ron`.
 pub const DEFAULT_SLOT_ACTION_BURST: u32 = 20;
@@ -92,12 +89,7 @@ fn open_groups(session: &ScreenSession, screens: &PackScreens) -> Vec<u16> {
 }
 
 /// Does what each player asked, in the order asked. One whose view was not what the server
-/// holds is sent its inventory again, once however many actions said so; one whose screen
-/// opened is told which, once.
-#[expect(
-    clippy::type_complexity,
-    reason = "a Bevy query's tuple of components and filters"
-)]
+/// holds is sent its inventory again, once however many actions said so.
 pub(super) fn apply_ui_requests(
     mut players: Query<
         '_,
@@ -108,16 +100,15 @@ pub(super) fn apply_ui_requests(
             &mut SelectedSlot,
             &mut ScreenSession,
             Option<&mut Told>,
-            Option<&ControlledBy>,
         ),
     >,
-    mut links: Query<'_, '_, (&mut MessageSender<UiToClient>, Option<&ChunkStream>)>,
+    mut commands: Commands<'_, '_>,
     mut items: ItemSystem<'_, '_>,
     screens: Res<'_, PackScreens>,
     limits: Res<'_, SlotActionLimits>,
     tick: Res<'_, Tick>,
 ) {
-    for (player, mut requests, mut selected, mut session, told, controlled) in &mut players {
+    for (player, mut requests, mut selected, mut session, told) in &mut players {
         if requests.queue.is_empty() {
             continue;
         }
@@ -126,7 +117,6 @@ pub(super) fn apply_ui_requests(
             .bucket
             .get_or_insert_with(|| Bucket::full(*tick, limits.burst, limits.refill_ticks));
         let mut stale = false;
-        let mut opened = None;
         for request in requests.queue.drain(..) {
             if !bucket.take(*tick) {
                 requests.dropped = requests.dropped.saturating_add(1);
@@ -150,19 +140,42 @@ pub(super) fn apply_ui_requests(
                     }
                 }
                 UiRequest::OpenInventory => screens.inventory.is_some_and(|screen| {
-                    opened = Some((session.open(screen), screen));
+                    session.open(screen);
                     true
                 }),
-                // Nothing runs a screen's actions yet (mod code does, later): one the open
-                // screen lists is taken, any other counted.
+                // One the open screen lists is told to whoever listens, any other counted.
                 UiRequest::ScreenAction {
                     session: number,
                     action,
-                } => session
-                    .screen(number)
-                    .and_then(|screen| screens.defs.get(screen))
-                    .is_some_and(|(_, screen)| usize::from(action) < screen.actions.len()),
-                UiRequest::CloseScreen { session: number } => session.close(number),
+                } => {
+                    let listed = session.screen(number).filter(|&screen| {
+                        screens
+                            .defs
+                            .get(screen)
+                            .is_some_and(|(_, screen)| usize::from(action) < screen.actions.len())
+                    });
+                    if let Some(screen) = listed {
+                        let action = Some(action);
+                        commands.trigger(ScreenUsed {
+                            player,
+                            screen,
+                            action,
+                        });
+                    }
+                    listed.is_some()
+                }
+                UiRequest::CloseScreen { session: number } => {
+                    let screen = session.screen(number);
+                    if let Some(screen) = screen {
+                        session.close(number);
+                        commands.trigger(ScreenUsed {
+                            player,
+                            screen,
+                            action: None,
+                        });
+                    }
+                    screen.is_some()
+                }
             };
             if !done {
                 requests.refused = requests.refused.saturating_add(1);
@@ -170,18 +183,6 @@ pub(super) fn apply_ui_requests(
         }
         if stale && let Some(mut told) = told {
             told.forget();
-        }
-        // Not one closed again since, and never to a link cut off.
-        if let Some((number, screen)) = opened
-            && session.screen(number).is_some()
-            && let Some(controlled) = controlled
-            && let Ok((mut sender, stream)) = links.get_mut(controlled.owner)
-            && !stream.is_some_and(ChunkStream::cut_off)
-        {
-            sender.send::<UiChannel>(UiToClient::OpenScreen {
-                session: number,
-                screen,
-            });
         }
     }
 }

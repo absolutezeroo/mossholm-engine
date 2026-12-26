@@ -14,6 +14,7 @@ changes.
 - [Players and permissions](#players-and-permissions): Players, Permissions
 - [Items](#items)
 - [Probe, backups and rewrites](#probe-backups-and-rewrites): Probe and backups, Rewrites
+- [What mods keep](#what-mods-keep)
 - [Tests](#tests)
 
 ## Scope
@@ -121,3 +122,10 @@ player.
 **Tests**: real files in a temporary folder per test, async code run with `block_on` on a current-thread runtime like the writer's; never `#[sqlx::test]` with a `DATABASE_URL`. What the unit tests share is in `src/test_support.rs` (`TempDir`, `block_on`, `open`, `open_world`, the chunk rows `key` / `edit` / `checkpoint`, `commit` / `try_commit`, `execute` with typed `Value`s, `next_reply`): add a helper there rather than a copy in a test module.
 
 **Kill tests**: the test binary runs itself again as a child, which parks at a chosen moment, and its parent kills it there, then opens what it left. The moment is a kill point (`src/failpoints.rs`) or, for a migration, SQLite's commit hook on the child's connection, so that each commit of an opening is tested without a point in the code. `tests/kill.rs` (tick commits; its workload and model in `tests/kill/workload.rs`, the read-back in `tests/kill/found.rs`) and `tests/kill_rewrite.rs` have their own harness; the others use `src/kill_harness.rs` (features `failpoints` and `test-support`): the creation and the upgrade of a database (`src/database/upgrade_tests.rs`), a backup (`src/probe/backup/tests.rs`), and in `game_server` the creation and the deletion of a world's folder (`src/world/store/tests.rs`).
+
+## What mods keep
+
+A row has a kind, `ModSpace`: what a pack stored, or one of its scripts' timers.
+
+`mod_data.rs` and `database/mod_data.rs` (ADR 0050). One row per pack, kind and key in `mod_data`; the value is bytes that nothing here reads. A tick's changes (`TickBatch::mod_data`, each key once, `None` to forget) are written in its transaction after the items, so that what a script noted and what it gave are never apart. All of it is read at start-up (`Request::ModData`), each column bounded in SQL before it is fetched; nothing is read while the world runs, so no write of it waits to be confirmed. A delete expects no row: a key set and forgotten within one tick never had one. Rows of a pack that is not loaded are kept. Tests: `database/mod_data/tests.rs`, and the kill test's workload.
+

@@ -15,7 +15,7 @@ use wire::{encode, hex};
 #[test]
 fn golden_wire_format() {
     assert_eq!(
-        PROTOCOL_VERSION, 41,
+        PROTOCOL_VERSION, 42,
         "a new version: update these bytes and their comment"
     );
     // "VXLN", version 43 (varint), code 123456 (varint c0 c4 07), the device's 16 bytes.

@@ -1,8 +1,9 @@
 //! What happens in a server, as the scripts hear it.
 
 use crate::bindings::{
-    BlocksBrokenEvent, BlocksPlacedEvent, BlocksUsedEvent, EmotesAskedEvent, Hook,
-    PlayersJoinedEvent, PlayersLeftEvent,
+    BlocksBrokenEvent, BlocksPlacedEvent, BlocksUsedEvent, CommandsTypedEvent, EmotesAskedEvent,
+    Hook, PlayersJoinedEvent, PlayersLeftEvent, ScreensClosedEvent, ScreensPressedEvent,
+    ServerRefusedEvent, TimersFiredEvent,
 };
 
 /// Something that happened, which the scripts that hear it run for.
@@ -13,6 +14,16 @@ pub enum Event {
     BlocksUsed(BlocksUsedEvent),
     PlayersJoined(PlayersJoinedEvent),
     PlayersLeft(PlayersLeftEvent),
+    ScreensPressed(ScreensPressedEvent),
+    ScreensClosed(ScreensClosedEvent),
+    /// A player typed a command of one script: that script alone hears it
+    /// ([`ScriptHost::tell`](crate::ScriptHost::tell)).
+    CommandsTyped(CommandsTypedEvent),
+    /// A command of one script was not made: that script alone hears it
+    /// ([`ScriptHost::tell`](crate::ScriptHost::tell)).
+    ServerRefused(ServerRefusedEvent),
+    /// A timer of one script is due: the runtime queues it for that script alone.
+    TimersFired(TimersFiredEvent),
     EmotesAsked(EmotesAskedEvent),
 }
 
@@ -25,6 +36,11 @@ impl Event {
             Self::BlocksUsed(_) => Hook::BlocksUsed,
             Self::PlayersJoined(_) => Hook::PlayersJoined,
             Self::PlayersLeft(_) => Hook::PlayersLeft,
+            Self::ScreensPressed(_) => Hook::ScreensPressed,
+            Self::ScreensClosed(_) => Hook::ScreensClosed,
+            Self::CommandsTyped(_) => Hook::CommandsTyped,
+            Self::ServerRefused(_) => Hook::ServerRefused,
+            Self::TimersFired(_) => Hook::TimersFired,
             Self::EmotesAsked(_) => Hook::EmotesAsked,
         }
     }

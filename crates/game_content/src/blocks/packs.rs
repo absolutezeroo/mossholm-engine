@@ -107,6 +107,8 @@ pub struct ServerRules {
     pub spreads: super::components::Spreads,
     /// The blocks that give, carry and read a signal (ADR 0075).
     pub signals: super::components::Signals,
+    /// Each type's `script` component: what a mod's script reads of the block (ADR 0050).
+    pub scripted: BTreeMap<String, super::components::ScriptedBlock>,
 }
 
 impl LoadedPacks {
@@ -467,6 +469,11 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
     );
     let signals =
         super::components::Signals::of(loaded.iter().flat_map(|(_, blocks)| blocks), &registry);
+    let scripted = loaded
+        .iter()
+        .flat_map(|(_, blocks)| blocks)
+        .filter_map(|block| Some((block.name.clone(), super::components::type_script(block)?)))
+        .collect();
     let components = loaded
         .iter()
         .flat_map(|(_, blocks)| blocks)
@@ -491,6 +498,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             timed,
             spreads,
             signals,
+            scripted,
         },
         manifests: loaded.into_iter().map(|(manifest, _)| manifest).collect(),
         sources,

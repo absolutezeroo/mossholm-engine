@@ -30,7 +30,7 @@ use game_persistence::{GaugeSave, PlayerSave, PlayerSnapshot};
 use game_sim::{GaugeNames, MoveState, PlayerInput, SimPos, Tick};
 
 use super::join::{JoinLimits, SessionPlayer};
-use super::placement::Placing;
+use super::placement::{Placing, Teleported};
 use crate::gauges::{GaugeRules, PlayerGauges};
 use crate::world::{ChunkSaves, WorldClock};
 
@@ -131,7 +131,7 @@ pub(crate) fn save_on_leave(
             &mut LastSaved,
             Option<&mut PlayerGauges>,
         ),
-        Without<Placing>,
+        Or<(Without<Placing>, With<Teleported>)>,
     >,
     mut saves: ResMut<'_, ChunkSaves>,
     rules: GaugeSaves<'_>,
@@ -167,7 +167,7 @@ pub(crate) fn save_players_on_interval(
             &mut LastSaved,
             Option<&mut PlayerGauges>,
         ),
-        Without<Placing>,
+        Or<(Without<Placing>, With<Teleported>)>,
     >,
     tick: Res<'_, Tick>,
     limits: Res<'_, JoinLimits>,
@@ -203,7 +203,7 @@ pub(crate) fn save_players_on_stop(
             &mut LastSaved,
             Option<&mut PlayerGauges>,
         ),
-        Without<Placing>,
+        Or<(Without<Placing>, With<Teleported>)>,
     >,
     mut saves: ResMut<'_, ChunkSaves>,
     rules: GaugeSaves<'_>,

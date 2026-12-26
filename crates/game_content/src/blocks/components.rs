@@ -229,19 +229,26 @@ pub enum Component {
     /// A press (the use key on the block) changes `property`, one declared in `properties`
     /// (ADR 0041, amendment of 2026-12-22): `action` is `toggle` (a `bool`), `cycle()`
     /// (`values`: only those, in that order; `wraps`: true) or `set(value: "...")` (`from`: only
-    /// from those). `faces`: the sides of the local frame it answers on, turned with each state
+    /// from those), or `use`, which changes nothing and names no `property`: a mod's script
+    /// hears it. `faces`: the sides of the local frame it answers on, turned with each state
     /// (every one when left out). `sneaking`: `refused` (a sneaking player places against it,
     /// the ordinary), `either` or `required`. `revert: (after_ms: 1500)`: that long after the last
     /// press the property goes back by itself, to the default state's value or to the one `to`
     /// names; a `toggle` then answers at rest only. What changes is the state's: its light, shapes and
     /// looks come from permutations. The property's one owner. Per type (root list only).
     Interact {
+        /// Every action but `use`, which changes nothing, names one.
+        #[serde(default)]
         property: String,
+        /// What a press does: `toggle`, `cycle()`, `set(value: "...")` or `use`.
         action: InteractAction,
+        /// The faces of the block's own frame a press answers on; every one when left out.
         #[serde(default)]
         faces: Option<Vec<LocalFace>>,
+        /// Whether a sneaking player presses it: `refused`, `either` or `required`.
         #[serde(default)]
         sneaking: Sneaking,
+        /// The time after which a pressed property goes back by itself, and to which value.
         #[serde(default)]
         revert: Option<InteractRevert>,
     },
@@ -686,6 +693,8 @@ pub enum Component {
         conducts: Option<bool>,
     },
     /// A mod's server-side logic (ADR 0013): never read by the client nor by prediction.
+    /// The script `id` reads `params` with `blocks.params` for this block: the one of the
+    /// root list, one in a permutation being read by nothing yet.
     Script {
         id: String,
         #[serde(deserialize_with = "parse::script_params")]
@@ -780,6 +789,28 @@ pub enum ScriptParam {
     Text(String),
     List(Vec<ScriptParam>),
     Map(BTreeMap<String, ScriptParam>),
+}
+
+/// A type's `script` component, as the server keeps it.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct ScriptedBlock {
+    /// The script, `pack:name`.
+    pub script: String,
+    pub params: ScriptParam,
+}
+
+/// The type's `script`, the one of its root list.
+pub(in crate::blocks) fn type_script(block: &BlockEntry) -> Option<ScriptedBlock> {
+    block
+        .components
+        .iter()
+        .find_map(|placed| match &placed.component {
+            Component::Script { id, params } => Some(ScriptedBlock {
+                script: id.clone(),
+                params: params.clone(),
+            }),
+            _ => None,
+        })
 }
 
 /// Where a component's data goes (ADR 0033 "Scope"). Every component is classified by

@@ -161,11 +161,23 @@
     // Range: 0 to 100000.
     script_reads: 256,
     // Kibibytes one answer of a script may make the server allocate.
-    // Range: 1 to 1024.
+    // Range: 32 to 1024.
     script_answer_kib: 64,
     // Events that may wait for one script; past them its newest are dropped.
     // Range: 1 to 65536.
     script_waiting: 4096,
+    // Kibibytes the scripts of one pack may keep in the world (`storage`).
+    // Range: 16 to 16384.
+    script_storage_kib: 1024,
+    // Keys the scripts of one pack may keep in the world.
+    // Range: 16 to 65536.
+    script_storage_keys: 4096,
+    // Kibibytes the scripts of one pack may set in one tick: what is written to disk for it.
+    // Range: 32 to 4096.
+    script_storage_tick_kib: 64,
+    // Timers one script may have at once (`timers`).
+    // Range: 16 to 16384.
+    script_timers: 1024,
     // Commands of the scripts made in one tick; past them they are refused.
     // Range: 1 to 100000.
     script_commands_per_tick: 1024,

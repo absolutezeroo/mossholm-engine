@@ -4,8 +4,8 @@ use std::collections::BTreeSet;
 
 use bevy::prelude::*;
 use game_persistence::{
-    Checkpoint, ChunkBlob, ChunkKey, ColumnKey, DbClient, Outcome, Reply, Request, RequestId,
-    SendError, SkyWrite, SurfaceWrite, TickBatch, TimedRelease, TimedWrite,
+    Checkpoint, ChunkBlob, ChunkKey, ColumnKey, DbClient, ModWrite, Outcome, Reply, Request,
+    RequestId, SendError, SkyWrite, SurfaceWrite, TickBatch, TimedRelease, TimedWrite,
 };
 use game_protocol::{ChunkPayload, PlayerId, WorldToClient};
 use game_voxel::ChunkPos;
@@ -75,6 +75,15 @@ impl ChunkSaves {
             ..Default::default()
         };
         batch.meta = std::mem::take(&mut self.meta);
+        batch.mod_data = std::mem::take(&mut self.mod_data)
+            .into_iter()
+            .map(|((pack, space, key), value)| ModWrite {
+                pack,
+                space,
+                key,
+                value,
+            })
+            .collect();
         self.players.take_into(&mut batch);
         let mut in_batch = BTreeSet::new();
         for pos in std::mem::take(&mut self.due) {
@@ -130,6 +139,7 @@ impl ChunkSaves {
             self.released.clear();
             self.due.clear();
             self.meta.clear();
+            self.mod_data.clear();
             self.players.clear_pending();
             return;
         }
@@ -199,6 +209,7 @@ impl ChunkSaves {
         self.gone.extend(std::mem::take(&mut self.leaving));
         self.due.clear();
         self.meta.clear();
+        self.mod_data.clear();
         self.confirmations.clear_unconfirmed();
         self.players.clear_pending();
         self.players.confirmations.clear_unconfirmed();

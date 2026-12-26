@@ -4,11 +4,11 @@
 mod wire;
 
 use game_protocol::{
-    BIOME_COLUMNS, BiomeRun, BlockPush, BoundedList, ChangedCell, ChunkBiomes, ChunkPayload,
-    DayTime, EffectName, EncodedChunk, FallenColumn, GaugeNow, GaugesNow, MAX_CHANGED_CELLS,
-    MAX_CHUNK_PAYLOAD_LEN, MAX_FALLEN_COLUMNS, MAX_PUSHED_CELLS, MAX_TOLD_GAUGES, ParticlesStarted,
-    PayloadTooLarge, SkyMask, SoundName, SoundStarted, StartsAt, WeatherNow, WeatherSpell,
-    WorldToClient,
+    BIOME_COLUMNS, BiomeRun, BlockPush, BoundedList, BoundedText, ChangedCell, ChunkBiomes,
+    ChunkPayload, DayTime, EffectName, EncodedChunk, FallenColumn, GaugeNow, GaugesNow,
+    MAX_CHANGED_CELLS, MAX_CHUNK_PAYLOAD_LEN, MAX_FALLEN_COLUMNS, MAX_PUSHED_CELLS,
+    MAX_TOLD_GAUGES, ParticlesStarted, PayloadTooLarge, SkyMask, SoundName, SoundStarted, StartsAt,
+    WeatherNow, WeatherSpell, WorldToClient,
 };
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision, ChunkStorage, Face, SubBlockPos};
 use proptest::prelude::*;
@@ -201,6 +201,10 @@ fn message() -> impl Strategy<Value = WorldToClient> {
         weather().prop_map(WorldToClient::Weather),
         particles().prop_map(WorldToClient::Particles),
         sound().prop_map(WorldToClient::Sound),
+        (".{0,64}", any::<u8>()).prop_map(|(text, seconds)| WorldToClient::Notice {
+            text: BoundedText::new(&text).expect("64 characters are at most 256 bytes"),
+            seconds,
+        }),
         gauges().prop_map(WorldToClient::Gauges),
         proptest::collection::vec(
             (chunk_pos(), any::<u16>(), any::<u16>()),
@@ -505,14 +509,15 @@ fn truncated_message_is_an_error_not_a_panic() {
 
 #[test]
 fn unknown_variants_are_rejected() {
-    // WorldToClient variant 20 does not exist (2, 3, 4 and 7, `CellChanged`:
+    // WorldToClient variant 21 does not exist (2, 3, 4 and 7, `CellChanged`:
     // `tests/edit_messages.rs`; 5 is `CommandReply`, protocol v12, and 6 `CommandNames`,
     // v13: `tests/command_messages.rs`; 8 `SkyChanged`, ADR 0042; 9
     // `StructureCollapsed` and 10 `BlocksChanged`, ADR 0045; 11 `FluidsChanged`, ADR 0047;
     // 12 `SavesStopped`, protocol v15; 13 `ColumnsFell`, ADR 0045; 14 `BlocksPushed`, ADR 0057;
     // 15 `DayTime`, ADR 0080; 16 `Weather`, ADR 0081;
-    // 17 `Particles`, ADR 0083; 18 `Sound`, ADR 0084; 19 `Gauges`, ADR 0086).
-    assert!(postcard::from_bytes::<WorldToClient>(&[20, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // 17 `Particles`, ADR 0083; 18 `Sound`, ADR 0084; 19 `Notice`,
+    // ADR 0050; 20 `Gauges`, ADR 0086).
+    assert!(postcard::from_bytes::<WorldToClient>(&[21, 0, 0, 0, 0, 0, 0, 0]).is_err());
     // A push of nothing, then one to face 6 (there are six).
     assert!(postcard::from_bytes::<WorldToClient>(&[14, 0, 0, 0, 5, 0, 0, 0]).is_ok());
     assert!(postcard::from_bytes::<WorldToClient>(&[14, 0, 0, 0, 6, 0, 0, 0]).is_err());
@@ -772,6 +777,13 @@ fn golden_wire_format() {
                     z: 0,
                 }),
             }),
+        ),
+        (
+            "the notice hi for 8 seconds",
+            WorldToClient::Notice {
+                text: BoundedText::new("hi").unwrap(),
+                seconds: 8,
+            },
         ),
         (
             "gauges at tick 90, one at 20 and one at 7.5 that falls by 1 a second",

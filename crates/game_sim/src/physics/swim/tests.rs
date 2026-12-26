@@ -342,7 +342,7 @@ fn what_a_body_does_is_read_from_where_it_is_and_what_it_was_asked() {
     let world = pool("water", -30);
     let water = id("water");
     let body = BodyMotion::DEFAULT;
-    let read = |before: (i32, i32), feet: (i32, i32), on_ground, buttons, drowns| {
+    let read = |before: (i32, i32), feet: (i32, i32), on_ground, buttons, drowns: bool| {
         let place = |(x, y)| SubBlockPos::new(x, y, U / 2);
         let movement = MoveState {
             on_ground,

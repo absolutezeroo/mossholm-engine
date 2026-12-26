@@ -1,0 +1,163 @@
+//! `/scripts reload|profile` (capability `mossholm.scripts`; ADR 0050): the packs' scripts read
+//! again without a restart, and what they cost since last asked, each one's in the server's log.
+//! And the mods' own `/name` commands, which everyone may run: registered as the scripts add
+//! them, each handing what was typed to its script.
+
+use bevy::log::warn;
+use bevy::prelude::*;
+use game_protocol::ReplyText;
+use lightyear::prelude::ControlledBy;
+
+use super::{
+    AppCommandExt, BASIC, CommandCall, CommandRegistry, CommandResult, Handler, Rights,
+    ServerRights, dispatch_commands,
+};
+use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
+use crate::roles::SCRIPTS;
+use crate::schedule::ServerSet;
+use crate::scripts::{CommandsTypedEvent, ModCommands, Modding, Unable};
+use crate::session::{LinkIdentity, SessionPlayer, Sessions};
+
+const ACTIONS: [&str; 2] = ["reload", "profile"];
+/// Its place among [`ACTIONS`].
+const RELOAD: usize = 0;
+
+pub(super) fn register(app: &mut App) {
+    let actions = ACTIONS.map(str::to_owned).to_vec();
+    app.add_command(
+        CommandSpec {
+            name: "scripts".to_owned(),
+            description: "Load the mods' scripts again, or say what they cost".to_owned(),
+            capability: SCRIPTS.to_owned(),
+            args: vec![ArgSpec::required("action", ArgKind::Choice(actions))],
+        },
+        scripts,
+    );
+    app.add_systems(
+        Update,
+        // Before the dispatcher, and so before `follow_rights` and the names told, which read
+        // the rights it marks.
+        register_mod_commands
+            .before(dispatch_commands)
+            .before(crate::session::follow_rights)
+            .in_set(ServerSet::Commands),
+    );
+}
+
+/// Why a script could not be asked, in words for who typed.
+fn refused(why: Unable) -> ReplyText {
+    let key = match why {
+        Unable::NoScripts => "mossholm.scripts.none",
+        Unable::Busy => "mossholm.scripts.busy",
+        Unable::Stopped => "mossholm.scripts.stopped",
+    };
+    ReplyText::new(key, &[])
+}
+
+/// Puts the scripts' commands in the registry, in place of those there before.
+fn register_mod_commands(
+    mods: Option<Res<'_, ModCommands>>,
+    mut registry: ResMut<'_, CommandRegistry>,
+    mut links: Query<'_, '_, &mut Rights>,
+    mut registered: Local<'_, Vec<(String, Handler)>>,
+    mut commands: Commands<'_, '_>,
+) {
+    let Some(mods) = mods.filter(|mods| mods.is_changed()) else {
+        return;
+    };
+    for (name, handler) in registered.drain(..) {
+        registry.specs.remove(&name);
+        registry.handlers.remove(&name);
+        commands.unregister_system(handler);
+    }
+    for (script, name) in &mods.0 {
+        let spec = CommandSpec {
+            name: name.clone(),
+            description: "A mod's command".to_owned(),
+            capability: BASIC.to_owned(),
+            args: vec![ArgSpec::optional("args", ArgKind::Rest)],
+        };
+        if let Err(error) = registry.specs.register(spec) {
+            warn!(script = %script, "command left out: {error}");
+            continue;
+        }
+        let (script, name) = (script.clone(), name.clone());
+        let typed_name = name.clone();
+        let handler = commands.register_system(
+            move |In(call): In<CommandCall>,
+                  server: Res<'_, ServerRights>,
+                  sessions: Res<'_, Sessions>,
+                  identities: Query<'_, '_, &LinkIdentity>,
+                  controlled: Query<'_, '_, &ControlledBy>,
+                  players: Query<'_, '_, &SessionPlayer>,
+                  mut modding: Modding<'_>|
+                  -> CommandResult {
+                let player = call
+                    .link()
+                    .and_then(|link| {
+                        sessions.player_of_link(link, identities.get(link).ok(), |entity| {
+                            controlled.get(entity).ok().map(|by| by.owner)
+                        })
+                    })
+                    .and_then(|entity| players.get(entity).ok())
+                    .ok_or_else(|| ReplyText::new("mossholm.scripts.no_player", &[]))?;
+                let args = match call.args.first() {
+                    Some(ArgValue::Rest(args)) => args.clone(),
+                    _ => String::new(),
+                };
+                let admin = (server.capabilities.id(SCRIPTS))
+                    .is_some_and(|id| call.rights.capabilities.contains(id));
+                let typed = CommandsTypedEvent {
+                    player: player.player.get(),
+                    name: typed_name.clone(),
+                    args,
+                    admin,
+                };
+                modding.typed(&script, typed).map_err(refused)?;
+                Ok(ReplyText::new("mossholm.scripts.sent", &[&typed_name]))
+            },
+        );
+        registry.handlers.insert(name.clone(), handler);
+        registered.push((name, handler));
+    }
+    // Their completion lists follow their rights: said again with the new names.
+    for mut rights in &mut links {
+        rights.set_changed();
+    }
+}
+
+fn scripts(In(call): In<CommandCall>, mut modding: Modding<'_>) -> CommandResult {
+    if matches!(call.args.first(), Some(&ArgValue::Choice(RELOAD))) {
+        modding.reload().map_err(refused)?;
+        return Ok(ReplyText::new("mossholm.scripts.reloading", &[]));
+    }
+    let cost = modding.profile().map_err(refused)?;
+    let (scripts, events) = (cost.scripts.to_string(), cost.events.to_string());
+    let (steps, stopped) = (cost.steps.to_string(), cost.stopped.to_string());
+    let args = [&*scripts, &*events, &*steps, &*stopped];
+    Ok(ReplyText::new("mossholm.scripts.profile", &args))
+}
+
+#[cfg(test)]
+mod tests {
+    use game_persistence::IdentityProvider;
+
+    use super::super::particle::tests::said;
+    use super::super::plugin;
+    use super::*;
+    use crate::session::Sessions;
+
+    #[test]
+    fn a_server_without_scripts_says_so() {
+        let mut app = App::new();
+        app.add_plugins(plugin).init_resource::<Sessions>();
+        let owner = IdentityProvider::LocalHost;
+        for line in ["scripts profile", "scripts reload"] {
+            assert_eq!(
+                said(&mut app, owner, line),
+                "mossholm.scripts.none",
+                "{line}"
+            );
+        }
+    }
+}

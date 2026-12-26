@@ -67,6 +67,7 @@ fn every_rule_goes_where_it_is_read() {
         panic!("made with its registry");
     };
     let ContentRules {
+        scripted: _,
         collapse,
         flow,
         reverts,

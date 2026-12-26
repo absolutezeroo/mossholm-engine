@@ -108,6 +108,8 @@ pub struct LoadedWorld {
     pub emotes: game_content::emotes::PackEmotes,
     /// The content's scripts (ADR 0050): [`crate::insert_scripts`].
     pub scripts: Vec<game_content::scripts::PackScript>,
+    /// What the scripts' packs keep in this world, for [`crate::insert_scripts`].
+    pub mod_data: Vec<game_persistence::ModEntry>,
     /// The content's screens (ADR 0071), as `items`.
     pub screens: PackScreens,
     /// The content's skies (ADR 0080), as `items`.
@@ -442,6 +444,7 @@ pub fn open_world_database(
     weathers_gone.sort_unstable();
     weathers_gone.dedup();
     let item_ids = ItemIds::reserve(&mut client).map_err(request)?;
+    let mod_data = client.mod_data_blocking().map_err(request)?;
     mark_started(&dir, &mut client);
     let content_rules = crate::mechanisms::ContentRules::new(
         &rules,
@@ -465,6 +468,7 @@ pub fn open_world_database(
             bodies,
             emotes,
             scripts,
+            mod_data,
             screens,
             skies,
             gauges,

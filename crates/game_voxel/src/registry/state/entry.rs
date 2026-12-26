@@ -320,10 +320,16 @@ impl TypeEntry {
             let changes = interact.next.iter().enumerate().all(|(from, to)| {
                 to.is_none_or(|to| usize::from(to) != from && usize::from(to) < values)
             });
+            // A press that changes nothing has no table at all.
+            let bad_table = if interact.property == Interact::NO_PROPERTY {
+                !interact.next.is_empty()
+            } else {
+                interact.next.len() != values
+                    || !changes
+                    || interact.next.iter().all(Option::is_none)
+            };
             if def.swing.is_some()
-                || interact.next.len() != values
-                || !changes
-                || interact.next.iter().all(Option::is_none)
+                || bad_table
                 || (!interact.faces.is_empty() && interact.faces.len() != count)
                 || interact.faces.iter().any(|faces| faces & !ALL_FACES != 0)
             {

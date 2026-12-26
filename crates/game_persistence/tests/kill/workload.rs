@@ -5,10 +5,10 @@ use std::num::NonZeroU16;
 
 use game_persistence::{
     Checkpoint, ChunkBlob, ChunkKey, ColumnKey, IdentityKey, ItemOp, ItemOwner, ItemSlot,
-    JournalEdit, MetaChange, MetaKey, NewPlayer, PermissionActor, PermissionChange, PlayerJoin,
-    PlayerSave, PlayerSession, PlayerSnapshot, SURFACE_COLUMNS, SkyRow, SkyWrite, Stack,
-    StoredCapability, StoredGrants, StoredPlayer, StoredStack, StoredTimed, SurfaceEntry,
-    SurfaceWrite, TickBatch, TimedRecord, TimedRelease, TimedWrite,
+    JournalEdit, MetaChange, MetaKey, ModEntry, ModSpace, ModWrite, NewPlayer, PermissionActor,
+    PermissionChange, PlayerJoin, PlayerSave, PlayerSession, PlayerSnapshot, SURFACE_COLUMNS,
+    SkyRow, SkyWrite, Stack, StoredCapability, StoredGrants, StoredPlayer, StoredStack,
+    StoredTimed, SurfaceEntry, SurfaceWrite, TickBatch, TimedRecord, TimedRelease, TimedWrite,
 };
 use game_protocol::{ChunkPayload, EncodedChunk, ItemId, PlayerId};
 use game_voxel::{
@@ -153,6 +153,9 @@ pub(super) struct Workload {
     item_rng: Rng,
     items: BTreeMap<ItemId, ModelStack>,
     next_item: ItemId,
+    /// What mods keep (ADR 0050), and its own sequence.
+    mods_rng: Rng,
+    mods: BTreeMap<(&'static str, String), Vec<u8>>,
 }
 
 impl Workload {
@@ -190,6 +193,8 @@ impl Workload {
             item_rng: Rng(seed ^ 0x0049_5445_4D53),
             items: BTreeMap::new(),
             next_item: ItemId::new(1).unwrap(),
+            mods_rng: Rng(seed ^ 0x004D_4F44_5321),
+            mods: BTreeMap::new(),
         }
     }
 
@@ -220,7 +225,45 @@ impl Workload {
         self.next_surface(&mut batch);
         self.next_timed(&mut batch);
         self.next_items(&mut batch);
+        self.next_mods(&mut batch);
         batch
+    }
+
+    /// What mods keep, as a start-up reads it: by pack and key.
+    pub(super) fn mod_data(&self) -> Vec<ModEntry> {
+        self.mods
+            .iter()
+            .map(|((pack, key), value)| ModEntry {
+                pack: (*pack).to_owned(),
+                space: ModSpace::Storage,
+                key: key.clone(),
+                value: value.clone(),
+            })
+            .collect()
+    }
+
+    /// Up to three values set or forgotten, each key once, in a tick with block edits only.
+    fn next_mods(&mut self, batch: &mut TickBatch) {
+        let mut written = BTreeMap::new();
+        for _ in 0..self.mods_rng.below(4) {
+            let pack = ["one", "two"][self.mods_rng.below(2) as usize];
+            let key = format!("key {}", self.mods_rng.below(6));
+            let value =
+                (self.mods_rng.below(4) > 0).then(|| vec![1; 1 + self.mods_rng.below(32) as usize]);
+            written.insert((pack, key), value);
+        }
+        for ((pack, key), value) in written {
+            match &value {
+                Some(value) => self.mods.insert((pack, key.clone()), value.clone()),
+                None => self.mods.remove(&(pack, key.clone())),
+            };
+            batch.mod_data.push(ModWrite {
+                pack: pack.to_owned(),
+                space: ModSpace::Storage,
+                key,
+                value,
+            });
+        }
     }
 
     /// The stacks of the model, all of them.

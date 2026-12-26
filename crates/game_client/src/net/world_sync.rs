@@ -459,6 +459,14 @@ pub(crate) fn apply_world_messages(
                     }
                 });
             }
+            WorldToClient::Notice { text, seconds } => {
+                commands.queue(move |world: &mut World| {
+                    let now = world.get_resource::<Time>().map(Time::elapsed);
+                    if let Some(mut said) = world.get_resource_mut::<crate::session::ModNotices>() {
+                        said.add(text.as_str(), seconds, now.unwrap_or_default());
+                    }
+                });
+            }
             WorldToClient::Gauges(now) => {
                 commands.queue(move |world: &mut World| {
                     if let Some(mut told) = world.get_resource_mut::<crate::hud::ToldGauges>() {

@@ -16,7 +16,8 @@
 //! player tables (written by the
 //! same [`TickBatch`]; read by [`PlayerLoads`] on the same readers) and
 //! the item tables (ADR 0024: what a tick did to items, [`ItemOp`], in the same
-//! [`TickBatch`]; a player's stacks come with its load).
+//! [`TickBatch`]; a player's stacks come with its load), and what mods' scripts keep (ADR 0050:
+//! [`ModWrite`] in the same batch, all of it read at start-up).
 
 mod batch;
 mod chunk;
@@ -27,6 +28,7 @@ mod item;
 #[cfg(all(feature = "failpoints", any(test, feature = "test-support")))]
 pub mod kill_harness;
 mod meta;
+mod mod_data;
 mod peek;
 mod permission;
 mod player;
@@ -50,6 +52,9 @@ pub use item::{
     ItemOp, ItemOwner, ItemSlot, MAX_ITEM_NAME_LEN, MAX_PLAYER_STACKS, Stack, StoredStack,
 };
 pub use meta::{MetaChange, MetaKey};
+pub use mod_data::{
+    MAX_MOD_KEY_LEN, MAX_MOD_PACK_LEN, MAX_MOD_VALUE_LEN, ModEntry, ModSpace, ModWrite,
+};
 pub use peek::peek_meta;
 pub use permission::{
     MAX_CAPABILITY_LEN, MAX_GRANTS, MAX_ROLE_LEN, PermissionActor, PermissionChange,

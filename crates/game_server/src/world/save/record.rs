@@ -2,8 +2,8 @@
 
 use bevy::prelude::*;
 use game_persistence::{
-    ChunkKey, GaugeSave, ItemOp, JournalEdit, MetaChange, MetaKey, NewPlayer, PermissionChange,
-    PlayerJoin, PlayerSave, SkyRow, SurfaceWrite,
+    ChunkKey, GaugeSave, ItemOp, JournalEdit, MetaChange, MetaKey, ModWrite, NewPlayer,
+    PermissionChange, PlayerJoin, PlayerSave, SkyRow, SurfaceWrite,
 };
 use game_sim::Tick;
 use game_voxel::ChunkPos;
@@ -101,6 +101,18 @@ impl ChunkSaves {
         let value = Some(text);
         self.meta.push(MetaChange { key, value });
         true
+    }
+
+    /// What mods changed of what they keep, to ride the tick's batch with what the same events
+    /// did to blocks and items. Dropped while halted: nothing of the tick is saved then.
+    pub(crate) fn record_mod_data(&mut self, writes: impl IntoIterator<Item = ModWrite>) {
+        if self.halted {
+            return;
+        }
+        for write in writes {
+            let kept = (write.pack, write.space, write.key);
+            self.mod_data.insert(kept, write.value);
+        }
     }
 
     /// The item operations not sent yet (tests).

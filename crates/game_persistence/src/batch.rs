@@ -1,8 +1,8 @@
 //! [`TickBatch`]: what one server tick saves, committed in one `BEGIN IMMEDIATE` transaction
 //! (ADR 0024's ordered stream; ADR 0006 amendments "chunk persistence design" and "player
 //! persistence design"): its new players, their joins, its chunk edits and checkpoints, its
-//! stored sky columns and surfaces, what time makes of its cells, what was done to items, its
-//! player saves, then its permission changes, each with its audit row. After a crash the database
+//! stored sky columns and surfaces, what time makes of its cells, what was done to items, what
+//! mods noted, its player saves, then its permission changes, each with its audit row. After a crash the database
 //! holds every
 //! tick up to some tick, whole, and none after it, so a player is never saved in a world state that
 //! was not saved. The rows themselves are chunk types (`chunk/batch.rs`) and player types
@@ -11,6 +11,7 @@
 use crate::chunk::{Checkpoint, JournalEdit, SkyWrite, SurfaceWrite, TimedRelease, TimedWrite};
 use crate::item::ItemOp;
 use crate::meta::MetaChange;
+use crate::mod_data::ModWrite;
 use crate::permission::PermissionChange;
 use crate::player::{GaugeSave, NewPlayer, PlayerJoin, PlayerSave};
 
@@ -50,6 +51,9 @@ pub struct TickBatch {
     /// key once, and only those a tick writes. In the clock's own transaction, so a crash takes both
     /// back together.
     pub meta: Vec<MetaChange>,
+    /// What mods' scripts changed of what they keep (ADR 0050), each key once: in the
+    /// transaction of the blocks and items the same events made.
+    pub mod_data: Vec<ModWrite>,
     /// The world's clock at the end of the tick, in game ticks (ADR 0052): no time the
     /// batch stores is later. It never goes back from one batch to the next.
     pub clock: Option<u64>,
@@ -72,6 +76,7 @@ impl TickBatch {
             && self.gauge_saves.is_empty()
             && self.permissions.is_empty()
             && self.meta.is_empty()
+            && self.mod_data.is_empty()
             && self.clock.is_none()
     }
 }

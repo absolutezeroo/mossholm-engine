@@ -67,8 +67,8 @@ pub use ui::{
 pub use world::{
     BlockPush, ChangedCell, ChunkPayload, DayTime, EncodedChunk, FallenColumn, GaugeNow, GaugesNow,
     MAX_CHANGED_CELLS, MAX_CHUNK_PAYLOAD_LEN, MAX_FALLEN_CELLS, MAX_FALLEN_COLUMNS,
-    MAX_PUSHED_CELLS, MAX_TOLD_GAUGES, ParticlesStarted, PayloadTooLarge, SkyMask, SoundStarted,
-    StartsAt, WeatherNow, WeatherSpell, WorldToClient,
+    MAX_NOTICE_BYTES, MAX_PUSHED_CELLS, MAX_TOLD_GAUGES, ParticlesStarted, PayloadTooLarge,
+    SkyMask, SoundStarted, StartsAt, WeatherNow, WeatherSpell, WorldToClient,
 };
 
 /// Protocol version exchanged during the handshake. Any wire format change (adding, removing

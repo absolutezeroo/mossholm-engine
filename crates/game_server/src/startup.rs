@@ -568,7 +568,7 @@ pub fn load_player_looks(
 /// (`read_dir` order is unspecified).
 // The listing rule is `game_content::listing::folder_listing` (no I/O there); only the reading is
 // here, as in `game_client::content`/`game_server::startup` and the `worldmap` example.
-fn read_block_files(dir: &Path) -> anyhow::Result<Vec<(String, String)>> {
+pub(crate) fn read_block_files(dir: &Path) -> anyhow::Result<Vec<(String, String)>> {
     game_content::listing::folder_listing(folder_entries(dir)?)
         .into_iter()
         .map(|(name, is_dir)| {
@@ -723,6 +723,7 @@ pub fn insert_emotes(app: &mut App, emotes: PackEmotes) {
 pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
     let world = app.world_mut();
     world.insert_resource(rules.collapse.clone());
+    world.insert_resource(rules.scripted.clone());
     world.insert_resource(crate::gauges::BodyFluids(Arc::clone(&rules.flow)));
     let mut distrusts = false;
     if let Some(mut blocks) = world.get_resource_mut::<crate::world::WorldBlocks>() {

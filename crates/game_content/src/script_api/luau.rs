@@ -13,6 +13,12 @@ pub(super) const fn kind(of: Kind) -> &'static str {
         Kind::Effect => "EffectName",
         Kind::Emote => "EmoteName",
         Kind::Count => "number",
+        Kind::Number => "number",
+        Kind::Key => "string",
+        Kind::Value => "Value",
+        Kind::Flag => "boolean",
+        Kind::Text => "string",
+        Kind::Seconds => "number",
     }
 }
 
@@ -62,7 +68,9 @@ pub(super) fn write() -> String {
          export type BlockName = string\n\
          export type ItemName = string\n\
          export type EffectName = string\n\
-         export type EmoteName = string\n",
+         export type EmoteName = string\n\
+         --- What `storage` keeps: a table holds these, under strings or numbers.\n\
+         export type Value = number | string | boolean | {{ [any]: any }}\n",
     );
     for module in API {
         for event in module.events {

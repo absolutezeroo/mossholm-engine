@@ -421,6 +421,13 @@ fn check(seed: u64, dir: &Path, acked: u32, sent: u32) {
                 workload.stacks() as i64,
                 "seed {seed}: stacks in the database"
             );
+            // What the mods noted in it, and nothing else.
+            assert_eq!(
+                workload.mod_data(),
+                found.mod_data,
+                "seed {seed}: after {ticks} ticks, the chunks and players are right and what \
+                 the mods keep wrong"
+            );
             // Its permission changes too.
             assert!(
                 same_permissions(&workload, &found),
@@ -499,6 +506,7 @@ fn tick_with_every_row(from: u64) -> (u64, u32) {
                 && !batch.sky.is_empty()
                 && !batch.surface.is_empty()
                 && !batch.items.is_empty()
+                && !batch.mod_data.is_empty()
             {
                 return (seed, tick);
             }

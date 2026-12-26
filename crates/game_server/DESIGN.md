@@ -270,9 +270,23 @@ What to touch, in order:
 
 `src/scripts.rs` (ADR 0050, `docs/specs/scripting.md`). The packs' `scripts/*.luau` are read with the content (`startup.rs`), neither hashed nor sent, and travel with the opened world to `insert_scripts`, which both binaries call. With no script, nothing is compiled and no system is added.
 
-`scripts::run` runs between `apply_edit_requests` and `settle_edits`: the edits accepted this frame (`FrameEdits::take_deeds`) and the players who came and went are queued, the runtime runs within the tick's budget, then each command is judged and made. A block set by a script is a change of the frame (`edit/frame/scripted.rs`), so it is journaled, sent and settled as any other. No collapse follows it (only a player's break brings one), and it raises no event.
+`scripts::run` runs between `apply_edit_requests` and `settle_edits`: the edits accepted this frame (`FrameEdits::take_deeds`) and the players who came and went are queued, the runtime runs within the tick's budget, and what the handlers of each event ask is judged and made before the next event runs (the world and the inventories the commands touch go back to the game for that time), so that no handler decides on what is about to change. A block set by a script is a change of the frame (`edit/frame/scripted.rs`), so it is journaled, sent and settled as any other. No collapse follows it (only a player's break brings one), and it raises no event.
 
-A script reads the world through `scripts/world.rs`. The runtime owns what it is given, so the server's `VoxelWorld` is moved into it and moved back, without copying a chunk; should the runtime not give it back (a fault of the engine), the saves halt.
+What a pack keeps (`storage`) lives in the runtime, one store a pack. It is read with the world (`open_world_database`, `LoadedWorld::mod_data`) and restored by `insert_scripts`; what a tick changed comes back from the run and is recorded with `ChunkSaves::record_mod_data` (through `ItemSystem`, which holds the saves), so it is committed in the same transaction as the blocks and items of the same events. Test: `tests/connection/scripts.rs` `what_a_script_keeps_is_there_after_a_restart`.
+
+A script reads the world through `scripts/world.rs`. The runtime owns what it is given, so the server's `VoxelWorld` is moved into it and moved back, without copying a chunk; should the runtime not give it back (a fault of the engine), the saves halt. The players' inventories are lent the same way (`ItemSystem::lend`, `give_back`), and are back before any command is judged.
+
+A script's timers (`timers`) live beside the storage, one set a script, saved as rows of the same table (kind 1, the key the script's name and the timer's). A timer due is queued for its script at the start of the run, and ends as its handler runs: one stopped or started again meanwhile is not heard, one whose handler fails stays. Only the soonest of each script is looked at.
+
+The areas scripts protect (`areas`) are kept by the server (`src/protected.rs`), not by the runtime: a command makes or ends one, it is saved as a row of kind 2, and the edit check refuses as a missing right what a player not listed does inside (`FrameEdits::request`). No script runs at an edit, so none can open an area by failing.
+
+A refused command is told to the script that asked for it (`server.on_refused`, at the next tick), so that it can give back what it took; what that handler asks is refused in silence, or a script could keep the server answering itself. `items.take` takes all of the count or nothing.
+
+Screens (`screens.*`) go through the player's `ScreenSession`, as its own requests do: a change leaves what the client is to be told, and `send_screens` sends it in the `Send` stage. What a player presses or closes is a `ScreenUsed` event, which the scripts' observer queues behind what the player did before.
+
+`watch_scripts` lets `/scripts reload` build a new runtime from the packs on an I/O task; `finish` polls it and hands it what the old one held (`ScriptHost::take_over`) before the tick's run.
+
+A mod's `/name` is a command like any other: `commands/scripts.rs` puts the scripts' names in the registry whenever they change (`ModCommands`), each with a handler that queues what was typed for its script alone. The lines of `players.tell` wait in `tell::Lines` until the scripts have run.
 
 ## Sessions and players
 

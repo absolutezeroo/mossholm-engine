@@ -376,7 +376,8 @@ pub fn resolve_interact(
         .or_else(|| registry.pressed(old, face))
         .ok_or(EditError::NotInteractive)?;
     let writes = change_whole(world, registry, block, old, new)?;
-    if writes_obstruct(world, registry, &writes, players) {
+    // A press that changes nothing puts nothing where a player stands.
+    if new != old && writes_obstruct(world, registry, &writes, players) {
         return Err(EditError::ObstructedByPlayer);
     }
     Ok(writes)

@@ -6,7 +6,8 @@
 /// A type's press: which property it changes, how, and from where it answers.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Interact {
-    /// The property, by index in the type's.
+    /// The property, by index in the type's; [`Interact::NO_PROPERTY`] for a press that changes
+    /// nothing, the server alone doing something about it.
     pub property: u8,
     /// Per value of the property, the value a press writes; `None`: a press does nothing there.
     pub next: Vec<Option<u8>>,
@@ -16,6 +17,11 @@ pub struct Interact {
     /// Whether a sneaking player presses it. The client's gesture only: no rule of the server
     /// depends on it.
     pub sneaking: SneakPress,
+}
+
+impl Interact {
+    /// The [`property`](Self::property) of a press that changes nothing: `next` is then empty.
+    pub const NO_PROPERTY: u8 = u8::MAX;
 }
 
 /// Whether a sneaking player's click presses a block, or places one against it.

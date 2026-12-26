@@ -34,12 +34,13 @@ const COLUMN_SURFACE: i64 = 20_261_221_120_000;
 const TIMED_CELLS: i64 = 20_261_223_120_000;
 const ITEMS: i64 = 20_261_225_120_000;
 const ITEM_WEAR: i64 = 20_261_225_180_000;
+const MOD_DATA: i64 = 20_261_226_120_000;
 const PLAYER_GAUGES: i64 = 20_261_226_180_000;
 
 /// Each committed migration and the SHA-384 of its text, which every world it was applied to
 /// stores: a single changed byte, and none of them opens again. A new migration adds its line; a
 /// line here never changes.
-const MIGRATIONS: [(i64, &str); 14] = [
+const MIGRATIONS: [(i64, &str); 15] = [
     (
         WORLD,
         "23f3dd868abb19409869a2f5e1096522074e901841971745c0de1bf22a90d308aa29adec39e594817618a89364578b61",
@@ -93,6 +94,10 @@ const MIGRATIONS: [(i64, &str); 14] = [
         "471bbce83a310a8cd02abdd34c7794d09ae0398b5a47a954450e9ba9233ddb2fbb1a1165afe8972dc702bc88307a7f79",
     ),
     (
+        MOD_DATA,
+        "978b3ad5e9f70701474e2b5b3394b713ffe4a3d85f70598f38e7f68fbfa4acb0e8650a64c355094c28bba45ba8b97a83",
+    ),
+    (
         PLAYER_GAUGES,
         "e78ff80b022678679f007e35dceddd6f3fbaf5ddb1686eefc6b0b026ff0b956fc58ab2971651f5029265c7c8df7b610b",
     ),
@@ -100,7 +105,7 @@ const MIGRATIONS: [(i64, &str); 14] = [
 
 /// What each migration's tables were first given, by the columns they had then: chunk `key(1)`
 /// (blocks 1 below y 16, air above; two edits), one player with a role and a grant.
-const ROWS: [(i64, &[&str]); 8] = [
+const ROWS: [(i64, &[&str]); 9] = [
     (
         WORLD,
         &[
@@ -165,6 +170,10 @@ const ROWS: [(i64, &[&str]); 8] = [
              owner_id, slot, type_name) \
              VALUES (1000, 0, 4, 7, 7, 0, 1, 3, 'mossholm_survival:stone')",
         ],
+    ),
+    (
+        MOD_DATA,
+        &["INSERT INTO mod_data (pack, space, key, value) VALUES ('ns', 0, 'count', X'010101')"],
     ),
 ];
 
@@ -307,6 +316,17 @@ fn check(path: &Path, made: Option<i64>, what: &str) {
         surface,
         "{what}"
     );
+
+    let mut mods = Vec::new();
+    if has(MOD_DATA) {
+        mods.push(crate::ModEntry {
+            pack: "ns".to_owned(),
+            space: crate::ModSpace::Storage,
+            key: "count".to_owned(),
+            value: vec![1, 1, 1],
+        });
+    }
+    assert_eq!(client.mod_data_blocking().unwrap(), mods, "{what}");
 
     // No id already given is reserved again.
     let next = client.reserve_item_ids_blocking(NonZeroU32::MIN).unwrap();
