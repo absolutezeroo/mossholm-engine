@@ -1,0 +1,287 @@
+//! Items that players consume (ADR 0086): a player holds its use on what is in its hand for as long as
+//! the item's file says, then loses one of it and gets what it does, both saved in one transaction.
+//!
+//! The client says when it starts and when it stops (`ClientIntent::Consume`); the time is the
+//! server's, from the tick it answers the start. A request names the last tick its client had
+//! simulated and is answered at the next one, once the edits before it are applied (as emotes, ADR
+//! 0070). A stop, or a block mined next, that comes a little before the end still counts as one that
+//! waited for it: the start may have been answered late (`mining_tolerance_ticks`).
+//!
+//! It ends for nothing when its player stops, mines, breaks, places or uses a block, dies, or when the
+//! stack it is of is no longer in the slot it was held in. Choosing another slot does not end it here:
+//! that message comes ahead of the ticks, and a client that means it says it stops.
+//!
+//! Where items are paid for, the stack in the player's selected slot must be of the type the
+//! client names. Elsewhere, whatever the content has may be consumed, and nothing is taken.
+//!
+//! The others see it (`game_net::Act::Consuming`), and each one consumed (`PlayerAction::consumed`).
+
+use std::hash::{BuildHasher, RandomState};
+
+use bevy::prelude::*;
+use game_net::{Act, PaysForBlocks, PlayerAction};
+use game_protocol::ItemId;
+use game_sim::{Items, Statuses, TICK_HZ, Tick, status_ticks};
+use game_voxel::ItemTypeId;
+
+use crate::edit::{EditLimits, is_ahead};
+use crate::gauges::{
+    BodyRules, ConsumedKind, Dead, GaugeRules, GaugeStep, Lasting, Moment, PlayerGauges,
+};
+use crate::inventory::{ItemSystem, SelectedSlot, count_stocks};
+use crate::session::{GaugeSaves, Placing, SessionPlayer};
+use crate::world::WorldClock;
+
+/// Ticks between two starts of a player: each is sent to everyone who sees it. One asked sooner waits.
+const BETWEEN_STARTS: u32 = TICK_HZ / 5;
+
+/// The step that answers what players asked and ends what is over.
+#[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) struct Consumes;
+
+/// On a player: what it consumes, and what its client asked of it.
+#[derive(Component, Clone, PartialEq, Eq, Default, Debug)]
+pub(crate) struct Consuming {
+    /// The last one asked, or none any more, not answered yet, and its client's tick.
+    pending: Option<(Tick, Option<ItemTypeId>)>,
+    under_way: Option<UnderWay>,
+    /// The tick of its last start.
+    started: Option<Tick>,
+    /// The requests refused so far.
+    refused: u32,
+}
+
+/// An item being consumed.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct UnderWay {
+    kind: ItemTypeId,
+    /// The stack it is of and its slot; `None` for who does not pay.
+    stack: Option<(u16, ItemId)>,
+    since: Tick,
+    /// In ticks.
+    needed: u32,
+    /// The blocks its player had broken and used by then: one more ends it.
+    done: (u8, u8),
+}
+
+impl UnderWay {
+    fn act(&self) -> Act {
+        Act::consuming(self.since, self.needed)
+    }
+}
+
+/// What becomes of what is under way in a tick.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Turn {
+    GoesOn,
+    Done,
+    Lost,
+}
+
+impl Consuming {
+    /// It takes the place of the last one asked: constant work, and memory, a message.
+    pub(crate) fn ask(&mut self, tick: Tick, item: Option<ItemTypeId>) {
+        self.pending = Some((tick, item));
+    }
+
+    /// Whether what was asked is to be answered at `now`: after its tick, whose edits are applied once
+    /// it is simulated, and for a start, some time after the last one.
+    fn is_due(&self, now: Tick) -> bool {
+        self.pending.is_some_and(|(tick, item)| {
+            let soon = (self.started)
+                .is_some_and(|started| now.0.wrapping_sub(started.0) < BETWEEN_STARTS);
+            tick != now && !is_ahead(tick, now) && !(item.is_some() && soon)
+        })
+    }
+}
+
+impl UnderWay {
+    /// What becomes of it at `now`: `held` says whether its stack is still there, `asked` whether its
+    /// player asked something else since, and `tolerance` how many ticks early that may come.
+    fn turn(
+        &self,
+        now: Tick,
+        action: &PlayerAction,
+        (held, asked): (bool, bool),
+        tolerance: u32,
+    ) -> Turn {
+        let spent = now.0.wrapping_sub(self.since.0);
+        let near = spent.saturating_add(tolerance) >= self.needed;
+        let (broken, used) = self.done;
+        let busy = action.act != self.act() || action.broken != broken;
+        // A block placed may be what was consumed: never both.
+        if !held || action.used != used || (busy && !near) {
+            Turn::Lost
+        } else if spent >= self.needed || ((busy || asked) && near) {
+            Turn::Done
+        } else {
+            Turn::GoesOn
+        }
+    }
+}
+
+pub(crate) fn plugin(app: &mut App) {
+    app.register_required_components::<SessionPlayer, Consuming>();
+    // Every tick, those simulated together in a late frame included, after its movement and what it did
+    // to the gauges, and before what became of each player is told.
+    app.add_systems(
+        FixedPostUpdate,
+        consume
+            .in_set(Consumes)
+            .after(GaugeStep::Goes)
+            .before(GaugeStep::Told)
+            .run_if(crate::shutdown::running),
+    )
+    // An item may place a block too: the edits of the same frame are paid with what is left.
+    .add_systems(FixedPostUpdate, count_stocks.after(Consumes));
+}
+
+/// What a player that may consume something is made of.
+type Consumer = (
+    Entity,
+    &'static mut Consuming,
+    &'static mut PlayerAction,
+    &'static mut PlayerGauges,
+    &'static mut Statuses,
+    &'static SessionPlayer,
+    Option<&'static SelectedSlot>,
+    Has<PaysForBlocks>,
+    Has<Dead>,
+);
+
+fn consume(
+    (tick, clock): (Res<'_, Tick>, Res<'_, WorldClock>),
+    (rules, bodies): (Option<Res<'_, GaugeRules>>, Res<'_, BodyRules>),
+    kinds: Option<Res<'_, Items>>,
+    limits: Res<'_, EditLimits>,
+    saves: GaugeSaves<'_>,
+    mut items: ItemSystem<'_, '_>,
+    mut players: Query<'_, '_, Consumer, Without<Placing>>,
+    chances: Local<'_, RandomState>,
+) {
+    let (Some(rules), Some(kinds)) = (rules, kinds) else {
+        return;
+    };
+    let now = *tick;
+    for (player, mut consuming, mut action, mut gauges, mut statuses, session, slot, pays, dead) in
+        &mut players
+    {
+        // Read first: most players do nothing of it, and a mutable access marks what it touches changed.
+        let asked = consuming.is_due(now);
+        if let Some(way) = consuming.under_way {
+            let held = (way.stack).is_none_or(|(slot, item)| {
+                (items.held(player, slot)).is_some_and(|held| held.item == item)
+            });
+            let turn = way.turn(
+                now,
+                &action,
+                (held && !dead, asked),
+                limits.mining_tolerance_ticks,
+            );
+            if turn != Turn::GoesOn {
+                consuming.under_way = None;
+                if action.act == way.act() {
+                    action.act = Act::Nothing;
+                }
+            }
+            if turn == Turn::Done {
+                let named = kinds.get(way.kind).map(|kind| kind.name.as_str());
+                let kind = named.and_then(|name| bodies.consumed.get(name));
+                let took = kind.ok_or("it is not consumed").and_then(|kind| {
+                    let leaves = kind.leaves.as_deref();
+                    if let Some((slot, item)) = way.stack {
+                        items.consume(player, slot, item, leaves)?;
+                    }
+                    Ok(kind)
+                });
+                match took {
+                    Ok(kind) => {
+                        action.consumed = action.consumed.wrapping_add(1);
+                        let mut calls = 0_u32;
+                        let mut draw = || {
+                            calls += 1;
+                            let drawn = chances.hash_one((player, now.0, calls)) % 100;
+                            // Under a hundred.
+                            u8::try_from(drawn).unwrap_or(u8::MAX)
+                        };
+                        Lasting {
+                            bodies: &bodies,
+                            rules: &rules,
+                            gauges: &mut gauges,
+                            statuses: &mut statuses,
+                            at: Moment::after(now, *clock),
+                        }
+                        .consumed(kind, &mut draw);
+                        // With the item, in the tick's batch: neither without the other.
+                        if way.stack.is_some() {
+                            let batch = items.saves();
+                            saves.save(batch, *session, Some(gauges.reborrow()), Some(&statuses));
+                        }
+                    }
+                    Err(reason) => {
+                        consuming.refused = consuming.refused.saturating_add(1);
+                        debug!(?player, reason, "an item not consumed");
+                    }
+                }
+            }
+        }
+        if !asked {
+            continue;
+        }
+        let wanted = consuming.pending.take().and_then(|(_, item)| item);
+        // What was under way ends, whatever is asked now.
+        if let Some(way) = consuming.under_way.take()
+            && action.act == way.act()
+        {
+            action.act = Act::Nothing;
+        }
+        let Some(kind) = wanted else {
+            continue;
+        };
+        let began = (|| {
+            if dead {
+                return Err("its player is dead");
+            }
+            if action.act.shows_at(now) {
+                return Err("its player is busy");
+            }
+            let item = kinds.get(kind).ok_or("no such item")?;
+            let takes = item.consumed.as_ref().ok_or("it is not consumed")?;
+            let rule: &ConsumedKind =
+                (bodies.consumed.get(&item.name)).ok_or("it is not consumed")?;
+            if !rule.may_begin(&rules, &gauges, clock.ticks()) {
+                return Err("a gauge is not under its value");
+            }
+            let stack = if pays {
+                let slot = slot.map_or(0, |slot| slot.0);
+                let held = (items.held(player, slot))
+                    .filter(|held| held.name == item.name)
+                    .ok_or("its player holds none")?;
+                Some((slot, held.item))
+            } else {
+                None
+            };
+            Ok(UnderWay {
+                kind,
+                stack,
+                since: now,
+                needed: status_ticks(takes.takes_ms),
+                done: (action.broken, action.used),
+            })
+        })();
+        match began {
+            Ok(way) => {
+                consuming.started = Some(now);
+                consuming.under_way = Some(way);
+                action.act = way.act();
+            }
+            Err(reason) => {
+                consuming.refused = consuming.refused.saturating_add(1);
+                debug!(?player, reason, "consuming an item refused");
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

@@ -5,9 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use game_voxel::registry::{PART, is_valid_name};
 
 use super::{
-    MAX_EFFECT_NAME_BYTES, MAX_NEAR, MAX_NEAR_CELLS, MAX_RESPONSE_ACTIONS, MAX_RESPONSE_NAMES,
-    MAX_RESPONSE_TEST_DEPTH, MAX_RESPONSE_TESTS, MAX_RESPONSES, MAX_WORD_BYTES, Response,
-    ResponseAction, ResponseEvent, ResponseTest, SKY_OPEN_CELLS, every_test,
+    MAX_BODY_REACH, MAX_EFFECT_NAME_BYTES, MAX_NEAR, MAX_NEAR_CELLS, MAX_RESPONSE_ACTIONS,
+    MAX_RESPONSE_NAMES, MAX_RESPONSE_TEST_DEPTH, MAX_RESPONSE_TESTS, MAX_RESPONSES, MAX_WORD_BYTES,
+    Response, ResponseAction, ResponseEvent, ResponseTest, SKY_OPEN_CELLS, every_test,
 };
 use crate::blocks::BlockEntry;
 use crate::blocks::components::interact::{
@@ -20,6 +20,7 @@ use crate::blocks::components::{
 };
 use crate::blocks::properties::PropertyKind;
 use crate::blocks::shapes::LocalFace;
+use crate::statuses::MAX_STATUS_MS;
 
 /// What is wrong with a `responds` of `block`, but for the blocks it names ([`name_problems`](super::name_problems)) and
 /// the tags (the tag readers'). Each names its rule, counted from 1.
@@ -207,6 +208,9 @@ impl<'a> Asked<'a> {
                 ResponseAction::Sounds { sound } => {
                     problems.extend(shown_problem("sounds", sound));
                 }
+                ResponseAction::Harm { .. }
+                | ResponseAction::Give { .. }
+                | ResponseAction::End { .. } => problems.extend(body_problems(action)),
             }
         }
         if turned > 1 || (turned == 1 && !changed.is_empty()) {
@@ -346,6 +350,48 @@ fn shown_problem(field: &str, name: &str) -> Option<String> {
     (!whole).then(|| {
         format!("`{field}` names `{name}`: `pack:name`, at most {MAX_EFFECT_NAME_BYTES} bytes")
     })
+}
+
+/// What is wrong by itself with an action that does something to players: whether a pack has the harm or
+/// the status it names is known once those are read.
+fn body_problems(action: &ResponseAction) -> Vec<String> {
+    let mut problems = Vec::new();
+    let (what, name, within) = match action {
+        ResponseAction::Harm {
+            harm,
+            amount,
+            within,
+        } => {
+            if *amount <= 0 {
+                problems.push("an `amount` harms from 0.001 up".to_owned());
+            }
+            ("harm", harm, *within)
+        }
+        ResponseAction::Give {
+            status,
+            lasts_s,
+            within,
+        } => {
+            if lasts_s.is_some_and(|ms| !(1..=MAX_STATUS_MS).contains(&ms)) {
+                problems.push(format!(
+                    "`lasts_s` is from 0.001 to {}",
+                    MAX_STATUS_MS / 1000
+                ));
+            }
+            ("status", status, *within)
+        }
+        ResponseAction::End { status, within } => ("status", status, *within),
+        _ => return problems,
+    };
+    if !is_valid_name(name) {
+        problems.push(format!("`{name}` is no name of a {what}, `pack:name`"));
+    }
+    if within > MAX_BODY_REACH {
+        problems.push(format!(
+            "`within: {within}` is not from 0 to {MAX_BODY_REACH}"
+        ));
+    }
+    problems
 }
 
 fn word_problem(word: &str) -> Option<String> {

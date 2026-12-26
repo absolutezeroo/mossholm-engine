@@ -64,6 +64,7 @@ impl IntentKind {
             | ClientIntent::Hold { .. }
             | ClientIntent::Emote { .. }
             | ClientIntent::ComeBack
+            | ClientIntent::Consume { .. }
             | ClientIntent::OpenInventory
             | ClientIntent::ScreenAction { .. }
             | ClientIntent::CloseScreen { .. } => None,

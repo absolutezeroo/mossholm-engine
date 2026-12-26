@@ -1,5 +1,5 @@
 //! What each place of the block bar holds. Where blocks are free: every block that can be placed,
-//! in registry order, then the tools. In a world where placed blocks are paid for
+//! in registry order, then the tools and what is consumed. In a world where placed blocks are paid for
 //! (`game_net::PaysForBlocks`): the first places of the inventory as the server told it, and the
 //! server is told which one is picked, to take from it.
 
@@ -60,16 +60,18 @@ fn free(blocks: &BlockRegistry, items: Option<&Items>) -> Vec<HotbarSlot> {
         block: Some(block),
         item: of_block(block),
     });
-    let tools = items.into_iter().flat_map(|items| {
+    // One that places a block is already there.
+    let others = items.into_iter().flat_map(|items| {
         items
             .iter()
-            .filter(|(_, item)| item.tool.is_some())
+            .filter(|(_, item)| item.tool.is_some() || item.consumed.is_some())
+            .filter(|(_, item)| item.places.is_none())
             .map(|(id, _)| HotbarSlot {
                 block: None,
                 item: Some(id),
             })
     });
-    placed.chain(tools).collect()
+    placed.chain(others).collect()
 }
 
 /// The block bar of a world where blocks are paid for.

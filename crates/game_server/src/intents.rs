@@ -12,6 +12,7 @@ use lightyear::prelude::{Connected, ControlledBy, MessageReceiver};
 
 use crate::appearance::AppearanceRequest;
 use crate::commands::{CommandLimiter, FrameCommands, MAX_COMMANDS_PER_FRAME};
+use crate::consuming::Consuming;
 use crate::edit::{
     EditLimiter, EditLimits, HeldEdit, HeldEdits, HeldRequest, MAX_EDIT_REQUESTS_PER_FRAME,
 };
@@ -100,10 +101,11 @@ pub(crate) fn read_intents(
     intent_limits: Res<'_, IntentLimits>,
     mut frame_commands: ResMut<'_, FrameCommands>,
     mut command_limiters: Query<'_, '_, &mut CommandLimiter>,
-    (mut ui_requests, mut hands, mut emotes, mut dead): (
+    (mut ui_requests, mut hands, mut emotes, mut consuming, mut dead): (
         Query<'_, '_, &mut UiRequests>,
         Query<'_, '_, &mut SaidHand>,
         Query<'_, '_, &mut AskedEmote>,
+        Query<'_, '_, &mut Consuming>,
         Query<'_, '_, &mut Dead>,
     ),
 ) {
@@ -257,6 +259,16 @@ pub(crate) fn read_intents(
                         None => debug!(?link, "an emote without a player ignored"),
                     }
                 }
+                // As an emote: `consuming::consume` answers the last one of a tick.
+                ClientIntent::Consume { tick, item } => {
+                    let player = sessions.player_of_link(link, identity, |entity| {
+                        owners.get(entity).ok().map(|owner| owner.owner)
+                    });
+                    match player.and_then(|player| consuming.get_mut(player).ok()) {
+                        Some(mut consuming) => consuming.ask(game_sim::Tick(tick), item),
+                        None => debug!(?link, "an item consumed without a player ignored"),
+                    }
+                }
                 // Only noted, on a player that is dead (`gauges::death::come_back` reads it).
                 ClientIntent::ComeBack => {
                     let player = sessions.player_of_link(link, identity, |entity| {
@@ -363,6 +375,7 @@ pub(crate) fn read_intents_without_player(
                 | ClientIntent::Hold { .. }
                 | ClientIntent::Emote { .. }
                 | ClientIntent::ComeBack
+                | ClientIntent::Consume { .. }
                 | ClientIntent::ChunkAck { .. }
                 | ClientIntent::Command { .. }
                 | ClientIntent::SetAppearance(_)

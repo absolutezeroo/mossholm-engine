@@ -1,0 +1,8 @@
+// A bite of something to eat, short and crisp.
+(
+    files: ["leaves_break_1", "leaves_break_2", "leaves_break_3", "leaves_break_4"],
+    volume: (0.3, 0.45),
+    pitch: (1.5, 1.9),
+    category: players,
+    heard_from: 12,
+)

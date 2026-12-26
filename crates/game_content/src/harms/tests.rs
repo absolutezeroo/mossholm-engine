@@ -125,6 +125,11 @@ fn a_harm_that_is_not_there_is_said_of_what_names_it() {
     assert!(error.contains("gauge `m:life`"), "{error}");
     assert!(error.contains("block `m:thorn`"), "{error}");
     assert_eq!(error.matches("the harm `m:cold`").count(), 2, "{error}");
+    // A block's rule names one too.
+    let rule = r#"(color: (1, 1, 1), components: [responds(rules: [
+        (on: [stepped_on], do: [harm(harm: "m:cold", amount: 1)])])])"#;
+    let error = load(&[LIFE], &[("trap.ron", rule)], &[]).unwrap_err();
+    assert!(error.contains("block `m:trap`"), "{error}");
     // A file that is not read is the one fault told.
     let broken = [("cold.ron", "(")];
     let error = load(&[("life.ron", falls)], &[("thorn.ron", block)], &broken).unwrap_err();

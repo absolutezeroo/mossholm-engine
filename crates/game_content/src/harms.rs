@@ -3,13 +3,13 @@
 //!
 //! The server's alone: neither in the content hash nor sent. Read after the packs are loaded, so that
 //! every name is checked in one place ([`load_harms`]): the gauge a harm takes from, and the harm a
-//! gauge's change, a block's `hurts` or a fluid's `contact` names.
+//! gauge's change, a block's `hurts` or rule, or a fluid's `contact` names.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 
-use crate::blocks::LoadedPacks;
+use crate::blocks::{BodyDeed, LoadedPacks};
 use crate::gauges::thousandths;
 use crate::{ContentError, LoadError, file_stem, pack::PackManifest, parse_ron_with};
 
@@ -174,7 +174,11 @@ pub fn load_harms<S: AsRef<str>>(
     let of_fluids = loaded.rules.fluids.iter();
     let of_fluids =
         of_fluids.filter_map(|(block, rule)| Some((block, rule.contact.harm.as_deref()?)));
-    let named: BTreeSet<(&String, &str)> = of_blocks.chain(of_fluids).collect();
+    let of_rules = (loaded.rules.responds.deeds()).filter_map(|(block, does)| match does {
+        BodyDeed::Harm { harm, .. } => Some((block, &**harm)),
+        BodyDeed::Give { .. } | BodyDeed::End { .. } => None,
+    });
+    let named: BTreeSet<(&String, &str)> = of_blocks.chain(of_fluids).chain(of_rules).collect();
     for (block, harm) in named {
         if !harms.contains_key(harm) && !broken.contains(harm) {
             errors.push(problem(&format!("block `{block}`"), unknown(harm)));

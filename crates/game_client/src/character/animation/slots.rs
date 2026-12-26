@@ -40,14 +40,27 @@ pub struct HoldClip {
     pub first_person: Option<Clip>,
 }
 
-/// The clip of an emote.
+/// The clip of an emote, of an item being consumed, or of a status that is borne.
 #[derive(Clone, Debug)]
-pub struct EmoteLook {
+pub struct OverClip {
     pub clip: Clip,
+    /// What its own player sees instead, as long; an emote has none.
+    pub first_person: Option<Clip>,
     /// As [`SlotClip::fade`]; it goes out in the default one if that is longer.
     pub fade: Option<Duration>,
     /// Stays at its end.
     pub once: bool,
+}
+
+impl OverClip {
+    /// This with each clip as `other` makes it.
+    fn map(&self, other: impl Fn(&Clip) -> Clip) -> Self {
+        Self {
+            clip: other(&self.clip),
+            first_person: self.first_person.as_ref().map(other),
+            ..*self
+        }
+    }
 }
 
 /// The loaded models that clips are read from.
@@ -171,8 +184,11 @@ pub struct Clips {
     /// Without one that fits, a character mines with its arms at its sides.
     swings: Vec<(Does, InHand, SwingClip)>,
     holds: Vec<(InHand, HoldClip)>,
+    consumes: Vec<(InHand, OverClip)>,
     /// Sorted by name.
-    emotes: Vec<(String, EmoteLook)>,
+    emotes: Vec<(String, OverClip)>,
+    /// Sorted by name.
+    statuses: Vec<(String, OverClip)>,
     /// How it holds itself, whatever plays.
     pub turns: Turns,
     pub heft: Heft,
@@ -279,6 +295,30 @@ impl Clips {
                 Err(problem) => problems.push(format!("{at}: {problem}")),
             }
         }
+        let mut consumes = Vec::new();
+        for (with, entry) in &said.consume {
+            let at = format!("{}: consume with {with}: `{}`", entry.file, entry.clip.clip);
+            match models.clip(entry.clip.model.as_deref(), &entry.clip.clip, &skeleton) {
+                Ok(clip) => {
+                    if let Some(gap) = clip.gap() {
+                        problems.push(format!("{at}: it plays in a loop, but {gap}"));
+                    }
+                    let (model, seen) = (entry.clip.model.as_deref(), &entry.clip.first_person);
+                    let seen = models.first_person(model, seen.as_deref(), &skeleton, &clip);
+                    let look = OverClip {
+                        first_person: seen.unwrap_or_else(|problem| {
+                            problems.push(format!("{at}: {problem}"));
+                            None
+                        }),
+                        clip,
+                        fade: (entry.clip.fade_ms).map(|ms| Duration::from_millis(ms.into())),
+                        once: false,
+                    };
+                    consumes.push((with.clone(), look));
+                }
+                Err(problem) => problems.push(format!("{at}: {problem}")),
+            }
+        }
         let mut emotes = Vec::new();
         // Sorted, as the map is.
         for (name, entry) in &said.emote {
@@ -288,12 +328,32 @@ impl Clips {
                     if let Some(gap) = clip.gap().filter(|_| !entry.clip.once) {
                         problems.push(format!("{at}: it plays in a loop, but {gap}"));
                     }
-                    let look = EmoteLook {
+                    let look = OverClip {
                         clip,
+                        first_person: None,
                         fade: (entry.clip.fade_ms).map(|ms| Duration::from_millis(ms.into())),
                         once: entry.clip.once,
                     };
                     emotes.push((name.clone(), look));
+                }
+                Err(problem) => problems.push(format!("{at}: {problem}")),
+            }
+        }
+        let mut statuses = Vec::new();
+        for (name, entry) in &said.status {
+            let at = format!("{}: status `{name}`: `{}`", entry.file, entry.clip.clip);
+            match models.clip(entry.clip.model.as_deref(), &entry.clip.clip, &skeleton) {
+                Ok(clip) => {
+                    if let Some(gap) = clip.gap() {
+                        problems.push(format!("{at}: it plays in a loop, but {gap}"));
+                    }
+                    let look = OverClip {
+                        clip,
+                        first_person: None,
+                        fade: (entry.clip.fade_ms).map(|ms| Duration::from_millis(ms.into())),
+                        once: false,
+                    };
+                    statuses.push((name.clone(), look));
                 }
                 Err(problem) => problems.push(format!("{at}: {problem}")),
             }
@@ -306,7 +366,9 @@ impl Clips {
             slots: Slots::new(&filled, idle),
             swings,
             holds,
+            consumes,
             emotes,
+            statuses,
             turns: Turns::of(said),
             heft: Heft::of(said),
             eyes_ahead: said.holds(Poise::EyesAhead),
@@ -338,18 +400,16 @@ impl Clips {
             };
             (with.clone(), hold)
         });
-        let emotes = self.emotes.iter().map(|(name, look)| {
-            let look = EmoteLook {
-                clip: moved(&look.clip),
-                ..*look
-            };
-            (name.clone(), look)
-        });
+        let consumes = (self.consumes.iter()).map(|(with, look)| (with.clone(), look.map(moved)));
+        let emotes = (self.emotes.iter()).map(|(name, look)| (name.clone(), look.map(moved)));
+        let statuses = (self.statuses.iter()).map(|(name, look)| (name.clone(), look.map(moved)));
         Self {
             slots,
             swings: swings.collect(),
             holds: holds.collect(),
+            consumes: consumes.collect(),
             emotes: emotes.collect(),
+            statuses: statuses.collect(),
             turns: self.turns,
             heft: self.heft,
             eyes_ahead: self.eyes_ahead,
@@ -401,6 +461,19 @@ impl Clips {
         self.holds.get(place).map(|(_, hold)| hold)
     }
 
+    /// The place, for [`Self::consume`], of the clip `item` is consumed with.
+    pub fn consume_with(&self, item: &ItemType) -> Option<usize> {
+        let fitting = self.consumes.iter().enumerate();
+        fitting
+            .filter_map(|(place, (with, _))| Some((precision(with, Some(item))?, place)))
+            .max()
+            .map(|(_, place)| place)
+    }
+
+    pub fn consume(&self, place: usize) -> Option<&OverClip> {
+        self.consumes.get(place).map(|(_, look)| look)
+    }
+
     /// The emotes that can be shown, by name.
     pub fn emotes(&self) -> impl Iterator<Item = &str> {
         self.emotes.iter().map(|(name, _)| name.as_str())
@@ -413,8 +486,19 @@ impl Clips {
             .ok()
     }
 
-    pub fn emote(&self, place: usize) -> Option<&EmoteLook> {
+    pub fn emote(&self, place: usize) -> Option<&OverClip> {
         self.emotes.get(place).map(|(_, look)| look)
+    }
+
+    /// The place, for [`Self::status`], of how the status `name` is borne; `None` when it does not show.
+    pub fn status_named(&self, name: &str) -> Option<usize> {
+        (self.statuses)
+            .binary_search_by(|(one, _)| one.as_str().cmp(name))
+            .ok()
+    }
+
+    pub fn status(&self, place: usize) -> Option<&OverClip> {
+        self.statuses.get(place).map(|(_, look)| look)
     }
 }
 

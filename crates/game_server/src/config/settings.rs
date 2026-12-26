@@ -85,6 +85,7 @@ use crate::player_interest::{
     DEFAULT_CROSSINGS_PER_TICK, DEFAULT_HYSTERESIS, DEFAULT_MAX_VISIBLE, DEFAULT_RADIUS,
     DEFAULT_SWAP_MARGIN, HYSTERESIS_RANGE, MAX_VISIBLE_RANGE, RADIUS_RANGE, SWAP_MARGIN_RANGE,
 };
+use crate::protected::SAFE_SPAWN_RANGE;
 use crate::roles::DEFAULT_MAX_FLY_SPEED;
 use crate::scripts;
 use crate::session::{
@@ -467,6 +468,15 @@ server_settings! {
                  Range: {} to {}.",
                 EMOTE_COOLDOWN_TICKS_RANGE.start(),
                 EMOTE_COOLDOWN_TICKS_RANGE.end()
+            );
+        /// How far from the spawn point nothing harms a player (ADR 0086).
+        safe_spawn_blocks: i32 = 0, range(SAFE_SPAWN_RANGE),
+            format!(
+                "Blocks around the spawn point, each way, up and down too, where nothing harms a\n\
+                 player: no fall, no block, no fluid. 0: nowhere.\n\
+                 Range: {} to {}.",
+                SAFE_SPAWN_RANGE.start(),
+                SAFE_SPAWN_RANGE.end()
             );
         /// The memory of one mod's script (`scripts/`, ADR 0050).
         script_memory_mib: u32 = 16, range(scripts::MEMORY_MIB_RANGE),

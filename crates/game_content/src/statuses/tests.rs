@@ -10,6 +10,16 @@ const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1)"#;
 /// The statuses of a pack with the gauges `m:life` and `m:calm` and these harms, or every error, one a
 /// line.
 fn load(harms: &[(&str, &str)], files: &[(&str, &str)]) -> Result<PackStatuses, String> {
+    let gauges = [("life.ron", "(max: 20)"), ("calm.ron", "(max: 1)")];
+    load_beside(&gauges, harms, files)
+}
+
+/// As [`load`], beside these gauges.
+fn load_beside(
+    gauges: &[(&str, &str)],
+    harms: &[(&str, &str)],
+    files: &[(&str, &str)],
+) -> Result<PackStatuses, String> {
     let engine = PackSource {
         dir: crate::test_support::ENGINE_DIR,
         manifest: crate::test_support::ENGINE_MANIFEST,
@@ -25,7 +35,7 @@ fn load(harms: &[(&str, &str)], files: &[(&str, &str)]) -> Result<PackStatuses, 
         dir: "content/m",
         manifest: MANIFEST,
         block_files: &[],
-        gauge_files: &[("life.ron", "(max: 20)"), ("calm.ron", "(max: 1)")],
+        gauge_files: gauges,
         ..engine
     };
     let loaded = load_packs(&[engine, pack]).expect("the packs load");
@@ -134,6 +144,22 @@ fn a_harm_gives_a_status_there_is() {
     assert!(load(&[gives], &[("numb.ron", "(lasts_s: 1)")]).is_ok());
 }
 
+/// And a gauge, for as long as it says: a status that ends by itself is none of those.
+#[test]
+fn a_gauge_gives_a_status_there_is_and_that_lasts() {
+    let life = r#"(max: 20, gives: [(status: "m:weak", when: still)])"#;
+    let load = |files: &[(&str, &str)]| load_beside(&[("life.ron", life)], &[], files);
+    let error = load(&[]).unwrap_err();
+    assert!(error.contains("gauge `m:life`"), "{error}");
+    assert!(
+        error.contains("no loaded pack has the status `m:weak`"),
+        "{error}"
+    );
+    let error = load(&[("weak.ron", "(lasts_s: 3)")]).unwrap_err();
+    assert!(error.contains("it has no `lasts_s`"), "{error}");
+    assert!(load(&[("weak.ron", "()")]).is_ok());
+}
+
 #[test]
 fn the_shipped_statuses_load() {
     let loaded = shipped();
@@ -157,7 +183,10 @@ fn the_shipped_statuses_load() {
 /// second.
 #[test]
 fn a_fluid_gives_a_status_of_a_second_at_least() {
-    let loaded = shipped();
+    let mut loaded = shipped();
+    // Those name other statuses.
+    loaded.rules.consumed = Default::default();
+    loaded.gauges = Default::default();
     let manifest = parse_manifest(GAME_MANIFEST).unwrap();
     let load = |burning: Option<&str>| {
         let files: Vec<(&str, &str)> = burning

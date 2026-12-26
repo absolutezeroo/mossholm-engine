@@ -67,7 +67,7 @@ impl Player {
         };
         (self.animator.stance).follow(FRAME, bearing, 12.0, &self.clips.turns);
         let (clips, settings) = (&self.clips, &self.settings);
-        (self.animator).advance(FRAME, motion, (arm, None), clips, settings);
+        (self.animator).advance(FRAME, motion, (arm, None, &[]), clips, settings);
         self.animator.build(clips);
         let motion = settings.hand_motion;
         self.animator.see(Some(eyes), motion, clips)

@@ -5,7 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use game_voxel::{AIR_NAME, mining::Tool};
 use serde::Deserialize;
 
-use super::{DEFAULT_STACK, ItemError, ItemType, MAX_ITEM_FILE_BYTES, check};
+use super::{
+    ConsumedItems, ConsumedRules, DEFAULT_STACK, ItemError, ItemType, MAX_ITEM_FILE_BYTES, check,
+};
 use crate::blocks::BlockItem;
 use crate::{ContentError, blocks::BlockEntry, file_stem, pack::PackManifest, parse_ron_with};
 
@@ -40,6 +42,10 @@ struct ItemFile {
     /// The tool it is.
     #[serde(default)]
     tool: Option<ToolSection>,
+    /// What consuming it does. Its use is then held for that long; one that also places a block is only
+    /// consumed when no block is aimed at.
+    #[serde(default)]
+    consumed: Option<ConsumedRules>,
 }
 
 #[derive(Deserialize)]
@@ -62,12 +68,12 @@ struct Most {
 }
 
 /// Every item of `packs` in name order: each placeable block's, then what the item files say,
-/// a file changing the block item of its name. An item that breaks a rule is left out and
-/// reported in `errors`.
+/// a file changing the block item of its name; and what consuming them does. An item that breaks a
+/// rule is left out and reported in `errors`.
 pub(crate) fn load_items<S: AsRef<str>>(
     packs: &[ItemPack<'_, S>],
     errors: &mut Vec<ContentError>,
-) -> Vec<ItemType> {
+) -> (Vec<ItemType>, ConsumedItems) {
     let blocks: BTreeSet<&str> = packs
         .iter()
         .flat_map(|pack| pack.blocks)
@@ -84,10 +90,15 @@ pub(crate) fn load_items<S: AsRef<str>>(
                 durability: None,
                 places: Some(block.name.clone()),
                 tool: None,
+                consumed: None,
             };
             (block.name.clone(), item)
         })
         .collect();
+    let mut consumed: BTreeMap<String, ConsumedRules> = BTreeMap::new();
+    // Where the items that leave another were read, and what they leave.
+    let mut leaves: Vec<(String, String, String)> = Vec::new();
+    let mut unread: BTreeSet<String> = BTreeSet::new();
     for pack in packs {
         for (path, src) in pack.item_files {
             let (path, src) = (path.as_ref(), src.as_ref());
@@ -100,22 +111,49 @@ pub(crate) fn load_items<S: AsRef<str>>(
                 continue;
             };
             let name = format!("{}:{stem}", pack.manifest.id);
-            let item = match parse(&file, src) {
-                Ok(read) => item_of(name.clone(), read, items.get(&name)),
+            let mut read = match parse(&file, src) {
+                Ok(read) => read,
                 Err(error) => {
                     errors.push(error);
+                    unread.insert(name);
                     continue;
                 }
             };
+            let rules = read.consumed.take();
+            let mut item = item_of(name.clone(), read, items.get(&name));
+            if let Some(rules) = rules {
+                for problem in rules.problems(pack.manifest) {
+                    let name = name.clone();
+                    errors.push(ContentError::Item {
+                        at: file.clone(),
+                        error: ItemError::BadConsumed { name, problem },
+                    });
+                }
+                item.consumed = Some(rules.told());
+                if let Some(left) = &rules.leaves {
+                    leaves.push((file.clone(), name.clone(), left.clone()));
+                }
+                consumed.insert(name.clone(), rules);
+            }
             match check(&item, |block| blocks.contains(block)) {
                 Ok(()) => {
                     items.insert(name, item);
                 }
-                Err(error) => errors.push(ContentError::Item { at: file, error }),
+                Err(error) => {
+                    errors.push(ContentError::Item { at: file, error });
+                    unread.insert(name);
+                }
             }
         }
     }
-    items.into_values().collect()
+    for (at, name, leaves) in leaves {
+        // One whose own file is wrong is told already.
+        if !items.contains_key(&leaves) && !unread.contains(&leaves) {
+            let error = ItemError::LeavesNothing { name, leaves };
+            errors.push(ContentError::Item { at, error });
+        }
+    }
+    (items.into_values().collect(), ConsumedItems(consumed))
 }
 
 fn parse(file: &str, src: &str) -> Result<ItemFile, ContentError> {
@@ -154,5 +192,6 @@ fn item_of(name: String, file: ItemFile, block_item: Option<&ItemType>) -> ItemT
             tier: tool.tier,
             speed: tool.speed,
         }),
+        consumed: None,
     }
 }

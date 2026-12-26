@@ -17,13 +17,21 @@ use crate::edit::FrameEdits;
 use crate::edit::test_game::{FLOW, Game, START, apply, at, body, told};
 
 /// Each event, test and action of a rule on a block of its own. They all tell one word.
-const BLOCKS: [(&str, &str); 32] = [
+const BLOCKS: [(&str, &str); 33] = [
     ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
     (
         "puff.ron",
         "(color: (1, 1, 1), properties: { \"on\": bool }, components: [
             interact(property: \"on\", action: toggle), responds(rules: [
             (on: [pressed], do: [particles(effect: \"ns:smoke\"), sounds(sound: \"ns:hiss\")])])])",
+    ),
+    (
+        // Hurts who is on it, slows who is near, as it is pressed.
+        "spikes.ron",
+        "(color: (1, 1, 1), properties: { \"on\": bool }, components: [
+            interact(property: \"on\", action: toggle), responds(rules: [
+            (on: [pressed], do: [harm(harm: \"ns:cut\", amount: 2),
+             give(status: \"ns:slow\", lasts_s: 1, within: 2)])])])",
     ),
     (
         // Tells what is before it, once, when it comes.
@@ -511,6 +519,7 @@ fn a_missing_block_leaves_no_rule() {
         tells: Vec::new(),
         particles: Vec::new(),
         sounds: Vec::new(),
+        bodies: Vec::new(),
     };
     let answers = |block: &str| TypeResponses {
         turns: vec![CellTurn::IDENTITY],
@@ -551,6 +560,7 @@ fn a_missing_block_leaves_no_rule() {
             tells: Vec::new(),
             particles: Vec::new(),
             sounds: Vec::new(),
+            struck: Vec::new(),
         })
     );
 }
@@ -580,6 +590,41 @@ fn a_rule_starts_particles_and_sounds_in_its_block() {
     };
     assert_eq!(one.sound.as_str(), "ns:hiss");
     assert_eq!(one.at, game_protocol::StartsAt::Block(AT));
+}
+
+/// What a rule does to players is done to those on its block, and with `within` to those near, once
+/// each time it runs.
+#[test]
+fn a_rule_strikes_who_is_on_its_block_or_near() {
+    let mut game = Game::answering();
+    game.set(AT, "spikes");
+    let beside = |x: i32| BlockPos::new(AT.x + x, AT.y + 1, AT.z);
+    // On it, then two blocks away, then past what the rule reaches.
+    game.bodies = vec![body(beside(0)), body(beside(2)), body(beside(4))];
+    game.presses.push(AT);
+    let mut struck = Vec::new();
+    for _ in 0..5 {
+        let mut frame = game.tick(&[]);
+        struck.extend(frame.take_struck());
+        assert!(frame.take_struck().is_empty());
+    }
+    let player = |id| PlayerId::new(id).unwrap();
+    let cut = BodyDeed::Harm {
+        harm: "ns:cut".into(),
+        amount: 2_000,
+    };
+    let slow = BodyDeed::Give {
+        status: "ns:slow".into(),
+        lasts_ms: Some(1_000),
+    };
+    assert_eq!(
+        struck,
+        [
+            (player(1), cut),
+            (player(1), slow.clone()),
+            (player(2), slow)
+        ]
+    );
 }
 
 proptest! {

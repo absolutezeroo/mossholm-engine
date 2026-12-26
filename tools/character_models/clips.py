@@ -135,6 +135,29 @@ BREAK_FP = keyed([(0.0, BREAK_LOW), (0.08, seen((82, -8, -14), (2, -0.5, -5), (4
 PLACE_FP = keyed([(0.0, HOLD_SEEN), (0.12, seen((66, 12, 10), (0.5, -2, -7), (10, 0, 0))), (0.3, HOLD_SEEN)])
 
 
+# ---- What is held is consumed (ADR 0086): over whatever the body does, for as long as the item takes. The
+# angles put the middle of what the hand holds at the mouth, its top up (eaten) or towards the face (drunk).
+def taken(head, chest, arm, forearm, hand):
+    return {bone: {"rotation": turn} for bone, turn in
+            (("head", head), ("chest", chest), ("arm_r", arm), ("forearm_r", (forearm, 0, 0)), ("hand_r", hand))}
+
+
+EAT_UP = taken((-6, 8, 0), (-3, 8, 0), (55, 24, 6), 48, (3, 7, -3))
+EAT = keyed([(0.0, EAT_UP), (0.2, taken((-12, 8, 0), (-3, 8, 0), (50, 24, 2), 43, (5, 6, -3))), (0.4, EAT_UP)])
+DRINK_UP = taken((12, 5, 0), (2, 6, 0), (66, 18, 13), 45, (11, 17, -3))
+DRINK = keyed([(0.0, DRINK_UP), (0.4, taken((17, 5, 0), (3, 6, 0), (69, 15, 16), 46, (11, 20, -2))), (0.8, DRINK_UP)])
+
+
+def taken_seen(arm, moved, forearm, hand):
+    return {**seen(arm, moved, (forearm, 0, 0)), "hand_r": {"rotation": hand}}
+
+
+EAT_SEEN = taken_seen((63, 24, 2), (-1, -1.5, -5), 48, (-3, 0, -6))
+EAT_FP = keyed([(0.0, EAT_SEEN), (0.2, taken_seen((64, 24, 5), (-1, -1, -4.5), 53, (-2, 0, -6))), (0.4, EAT_SEEN)])
+DRINK_SEEN = taken_seen((76, 22, 12), (-1, -1, -4.5), 40, (8, 0, -6))
+DRINK_FP = keyed([(0.0, DRINK_SEEN), (0.4, taken_seen((84, 17, 22), (-1, -0.5, -4), 37, (18, 0, -5))), (0.8, DRINK_SEEN)])
+
+
 # ---- Emotes (ADR 0074): over whatever the body does, on the bones they key alone.
 def rots(root=None, **bones):
     frame = {bone: {"rotation": turn} for bone, turn in bones.items()}
@@ -197,7 +220,23 @@ def climb(p):
             "shin_r": {"rotation": (-46 + 34 * s, 0, 0)}, "shin_l": {"rotation": (-46 - 34 * s, 0, 0)}}
 
 
-SMOOTH_CLIPS = {"sneak_idle", "place", "break_fp", "place_fp", "wave", "cheer"}  # few keys: catmullrom curves
+# ---- How a status is borne (ADR 0086): added to what the body does, so each angle is what it turns more.
+def winded(p):
+    """Bent over what it lacks, the shoulders rising with each gulp of air."""
+    s = math.sin(p)
+    return rots(body=(-9 - 2 * s, 0, 0), chest=(-4 + 5 * s, 0, 0), head=(5 + 3 * s, 0, 0),
+                arm_r=(4 - 3 * s, 0, 5 + 3 * s), arm_l=(4 - 3 * s, 0, -5 - 3 * s),
+                forearm_r=(12, 0, 0), forearm_l=(12, 0, 0))
+
+
+def wounded(p):
+    """Leaning over its left side, which the hand holds, breathing slowly."""
+    s = math.sin(p)
+    return rots(body=(-8 - 1.2 * s, 6, -4), chest=(-3 + 1.5 * s, 4, -2), head=(-3 + s, -4, 3),
+                arm_l=(-6, -45, 6 - s), forearm_l=(72, 0, 0), arm_r=(3, 0, 2 + s))
+
+
+SMOOTH_CLIPS = {"sneak_idle", "place", "break_fp", "place_fp", "wave", "cheer", "eat", "drink", "eat_fp", "drink_fp"}  # few keys: catmullrom curves
 # The gaits go one stride forward a cycle (`gait.py`): the game moves them on by the distance
 # travelled, with the strides `blocky.py` writes in `assets/animations/player.ron`.
 SWING_CONTACT = 0.24
@@ -214,11 +253,20 @@ ANIMS += [
          ("fly", 2.4, "loop", sampled(2.4, fly, 0.1)), ("climb", 0.6, "loop", sampled(0.6, climb)),
          ("place", 0.3, "loop", PLACE), ("hold", 1.0, "loop", HOLD),
          ("break_fp", 0.45, "loop", BREAK_FP), ("place_fp", 0.3, "loop", PLACE_FP), ("hold_fp", 1.0, "loop", HOLD_FP),
+         ("eat", 0.4, "loop", EAT), ("drink", 0.8, "loop", DRINK),
+         ("eat_fp", 0.4, "loop", EAT_FP), ("drink_fp", 0.8, "loop", DRINK_FP),
          ("wave", 0.5, "loop", WAVE), ("cheer", 1.8, "once", CHEER),
-         ("sit", 3.0, "loop", sampled(3.0, sit, 0.1))]
+         ("sit", 3.0, "loop", sampled(3.0, sit, 0.1)),
+         ("winded", 0.9, "loop", sampled(0.9, winded)), ("wounded", 2.2, "loop", sampled(2.2, wounded, 0.1))]
 # By clip, how it is played: `once`, and how long it takes to come in.
 CONFETTI = ", ".join(f'(effect: "mossholm_survival:confetti", from: "hand_{side}", at_s: 0.4)' for side in "rl")
 EMOTES = {"cheer": f", fade_ms: 100, once: true, particles: [{CONFETTI}]", "dance": ", fade_ms: 250", "sit": ", fade_ms: 350", "wave": ""}
+# By status, how it is borne: its clip, how long that takes to come in, and what is heard on its beat.
+STATUSES = {
+    "winded": 'clip: "winded", fade_ms: 350, sounds: [(sound: "mossholm_survival:panting", from: "head", every_s: 0.9)]',
+    "wounded": 'clip: "wounded", fade_ms: 600, sounds: [(sound: "mossholm_survival:heartbeat", from: "chest", every_s: 1.1)]',
+}
+STATUS_CLIPS = {"winded", "wounded"}
 # How the player holds itself whatever clip plays (`game_content::animations::Poise` says what each is).
 POISE = {
     "hips_most": 50, "feet_planted": 55, "torso_share": 0.4, "torso_most": 35,
@@ -227,8 +275,20 @@ POISE = {
     "land_calm": 9.5, "land_hard": 25, "land_fold": 24, "land_fold_rate": 30, "land_rise_rate": 7,
     "head_keeps": 0.6, "hurry_most": 2.5, "eyes_ahead": 0.45,
 }
-FIRST_PERSON = {"break_fp", "place_fp", "hold_fp"}
-MASKED_CLIPS = {"break", "place", "hold", *FIRST_PERSON, *EMOTES}  # layered over another clip on the bones they key only
+# What is consumed, by what is in the hand (`None`: anything): its clip, what it gives off and is heard as it
+# lasts, then as it is over. What is drunk is named here: an item says nothing of how it is taken.
+DRUNK = ["honey_bottle"] + [f"potion_of_{name}" for name in
+                            ("feather_fall", "fire_resistance", "leaping", "poison", "regeneration", "slowness", "swiftness")]
+CRUMBS = '(effect: "mossholm_survival:crumbs", from: "item_r", every_s: 0.2)'
+SWALLOWED = '(sound: "mossholm_survival:swallow", from: "head")'
+EATEN = (f'clip: "eat", first_person: "eat_fp", fade_ms: 150, particles: [{CRUMBS}], '
+         f'sounds: [(sound: "mossholm_survival:bite", from: "head", every_s: 0.2)], end_sounds: [{SWALLOWED}]')
+SIPPED = ('clip: "drink", first_person: "drink_fp", fade_ms: 200, '
+          'sounds: [(sound: "mossholm_survival:sip", from: "head", at_s: 0.2, every_s: 0.4)]')
+CONSUMED = [(None, EATEN), *((name, SIPPED) for name in DRUNK)]
+CONSUME_CLIPS = {"eat", "drink"}
+FIRST_PERSON = {"break_fp", "place_fp", "hold_fp", "eat_fp", "drink_fp"}
+MASKED_CLIPS = {"break", "place", "hold", *CONSUME_CLIPS, *FIRST_PERSON, *EMOTES, *STATUS_CLIPS}  # layered over another clip on the bones they key only
 
 
 def complete(anims, bones):

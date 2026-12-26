@@ -91,7 +91,7 @@ fn a_pack_adds_an_entry_for_a_tool_of_its_own() {
     assert_eq!(dig.model.as_deref(), Some("mod/models/dig.glb"));
 }
 
-/// Mining, using and holding with one item are three entries.
+/// Mining, using, holding and consuming one item are four entries.
 #[test]
 fn the_hand_has_an_entry_for_each_thing_it_does() {
     let file = r#"(
@@ -99,6 +99,7 @@ fn the_hand_has_an_entry_for_each_thing_it_does() {
         mine: [(clip: "dig", contact: 0.3, with: item("base:digger"))],
         use: [(clip: "put", contact: 0.1, with: item("base:digger"))],
         hold: [(clip: "carry", model: "models/carry.glb", with: item("base:digger"))],
+        consume: [(clip: "sip", with: item("base:digger")), (clip: "bite")],
     )"#;
     let mut one = base();
     one.files.push(("tools.ron".into(), file.into()));
@@ -107,12 +108,24 @@ fn the_hand_has_an_entry_for_each_thing_it_does() {
     assert_eq!(animations.mine[&digger].clip.clip, "dig");
     assert_eq!(animations.uses[&digger].clip.clip, "put");
     assert_eq!(animations.hold[&digger].clip.clip, "carry");
+    assert_eq!(animations.consume[&digger].clip.clip, "sip");
+    let item = |name: &str| ItemType {
+        name: name.to_owned(),
+        max_stack: 1,
+        durability: None,
+        places: None,
+        tool: None,
+        consumed: None,
+    };
+    for (name, clip) in [("base:digger", "sip"), ("base:other", "bite")] {
+        assert_eq!(animations.consumes(&item(name)).unwrap().clip, clip);
+    }
     let models: Vec<_> = animations.models().into_keys().collect();
     assert_eq!(models, ["base/models/carry.glb"]);
     // No item is that: each is told, with its file.
     let told = animations.about_nothing(&crate::items::ItemRegistry::default());
-    assert_eq!(told.len(), 3, "{told:?}");
-    for what in ["mine with", "use with", "hold with"] {
+    assert_eq!(told.len(), 4, "{told:?}");
+    for what in ["mine with", "use with", "hold with", "consume with"] {
         assert!(told.iter().any(|line| line.contains(what)), "{told:?}");
     }
 }
@@ -195,6 +208,30 @@ fn two_packs_that_fill_one_slot_alike_are_refused_both_named() {
     assert!(error.contains("content/two/"), "{error}");
 }
 
+/// How a status is borne: a pack that depends on another says it otherwise.
+#[test]
+fn a_status_has_an_entry_that_another_pack_replaces() {
+    let entry = |clip: &str| {
+        format!(
+            r#"(character: "base:player", status: {{ "base:weak": (clip: "{clip}", fade_ms: 300,
+                sounds: [(sound: "base:sigh", every_s: 2)]) }})"#
+        )
+    };
+    let mut first = base();
+    first.files.push(("weak.ron".into(), entry("stoop")));
+    let over = pack("mod", &["base"], &entry("limp"));
+    let animations = load(&[first, over]).unwrap();
+    let weak = &animations.status["base:weak"];
+    assert_eq!((weak.clip.clip.as_str(), weak.replaced.len()), ("limp", 1));
+    assert_eq!(weak.clip.sounds.len(), 1);
+    let report = animations.report();
+    assert!(
+        report
+            .iter()
+            .any(|line| line.starts_with("status base:weak: `limp`"))
+    );
+}
+
 #[test]
 fn two_files_of_one_pack_that_fill_one_slot_are_refused() {
     let mut twice = base();
@@ -205,6 +242,7 @@ fn two_files_of_one_pack_that_fill_one_slot_are_refused() {
     for (what, entry) in [
         ("use", r#"clip: "a", contact: 0.1"#),
         ("hold", r#"clip: "a""#),
+        ("consume", r#"clip: "a""#),
     ] {
         let mut one = base();
         let file = format!(r#"(character: "base:player", {what}: [({entry}), ({entry})])"#);
@@ -253,6 +291,30 @@ fn each_rule_of_a_file_is_told() {
         (hand(r#"hold: [(clip: "")]"#), "a clip's name"),
         (
             hand(r#"hold: [(clip: "a", with: item("other:x"))]"#),
+            "does not depend on",
+        ),
+        (
+            hand(r#"consume: [(clip: "a", fade_ms: 2001)]"#),
+            "`fade_ms`",
+        ),
+        (
+            hand(r#"consume: [(clip: "a", end_sounds: [(sound: "base:a", at_s: 1.0)])]"#),
+            "has no `at_s`",
+        ),
+        (
+            hand(r#"consume: [(clip: "a", end_particles: [(effect: "base:a", every_s: 1.0)])]"#),
+            "has no `at_s`",
+        ),
+        (
+            hand(r#"status: { "base:weak": (clip: "a", fade_ms: 2001) }"#),
+            "`fade_ms`",
+        ),
+        (
+            hand(r#"status: { "weak": (clip: "a") }"#),
+            "expected `namespace:name`",
+        ),
+        (
+            hand(r#"status: { "other:weak": (clip: "a") }"#),
             "does not depend on",
         ),
         (refused(r#"(character: "base:player")"#), "`idle` slot"),

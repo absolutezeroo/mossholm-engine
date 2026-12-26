@@ -7,6 +7,7 @@
 //! System order follows Bevy's `physics_in_fixed_timestep` example: camera yaw before the
 //! fixed main loop, interpolation and camera after it.
 
+mod consuming;
 mod editing;
 mod flight;
 mod hand;
@@ -27,6 +28,8 @@ use crate::player::camera::{self, OrbitCamera, OrbitCameraSettings};
 use crate::player::correction::EasedCorrection;
 use crate::player::input_gate::{PlayerControls, player_controls_active, player_walks};
 
+pub use consuming::Consuming;
+use consuming::{consume_in_hand, consume_nothing};
 #[cfg(test)]
 pub use editing::placeable_blocks;
 pub use editing::{LocalEditCooldown, SelectedBlock, predict_edit};
@@ -78,6 +81,7 @@ pub fn plugin(app: &mut App) {
     crate::session::reset_on_leave::<Hotbar>(app);
     crate::session::reset_on_leave::<Mining>(app);
     hand::plugin(app);
+    consuming::plugin(app);
     app.init_resource::<JumpLatch>()
         .init_resource::<FlyToggle>()
         .init_resource::<NoclipToggle>()
@@ -104,7 +108,12 @@ pub fn plugin(app: &mut App) {
             RunFixedMainLoop,
             (
                 // Before `grab_cursor`, so the click that grabs the cursor edits nothing.
-                (select_block, tell_selected, edit_from_mouse.pipe(predict_edit))
+                (
+                    select_block,
+                    tell_selected,
+                    edit_from_mouse.pipe(predict_edit),
+                    consume_in_hand,
+                )
                     // A block picked in the frame of the click is the one placed.
                     .chain()
                     // Not before the handshake installs the registry.
@@ -128,7 +137,8 @@ pub fn plugin(app: &mut App) {
         )
         .add_systems(
             RunFixedMainLoop,
-            mine_nothing
+            (mine_nothing, consume_nothing)
+                .chain()
                 .run_if(not(player_controls_active))
                 .before(PlayerControlSystems)
                 .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),

@@ -1,0 +1,9 @@
+// The item `mossholm_survival:potion_of_feather_fall`: drunk, it gives `statuses/feather_fall.ron` and leaves its bottle (ADR 0086).
+(
+    stack: (max: 1),
+    consumed: (
+        takes_s: 1.6,
+        gives: [(status: "mossholm_survival:feather_fall", lasts_s: 90)],
+        leaves: "mossholm_survival:glass_bottle",
+    ),
+)

@@ -116,3 +116,8 @@ No field is parsed before it acts: the format opens once the layers work in code
   goes with the camera's near plane.
 - **Left to the player**: `client.ron`'s `animation` and its first-person settings, which are comfort.
 - **The emote wheel** is an interface: it goes with the screens (ADR 0071), not here.
+
+## Amendment (2026-12-26, pending the owner's approval): how a status is borne
+
+- **`status` in `assets/animations/`**, by the status's name: a loop added over the clip of the whole body,
+  before the arm that carries and the emote; several add up, each in its own fade (ADR 0086).

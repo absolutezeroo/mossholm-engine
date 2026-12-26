@@ -46,6 +46,7 @@ actions! {
     "hold" = ClientIntent::Hold { .. },
     "emote" = ClientIntent::Emote { .. },
     "come back" = ClientIntent::ComeBack,
+    "consume" = ClientIntent::Consume { .. },
 }
 
 /// Actions that no behaviour sends, and why that is right for now.
@@ -87,6 +88,7 @@ const EXCUSED: &[(&str, &str)] = &[
         "come back",
         "a dead player's, once: the load test's server has no gauge that kills",
     ),
+    ("consume", "a bot holds no item"),
 ];
 
 /// What the bots send in a few minutes, whatever the server answers.

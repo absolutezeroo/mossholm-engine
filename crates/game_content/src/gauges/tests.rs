@@ -105,6 +105,27 @@ fn each_rule_of_a_file_is_told() {
             r#"(max: 5, changes: [(each_s: 1, harm: "mymod:cold")])"#,
             "under 0",
         ),
+        (
+            "a.ron",
+            r#"(max: 5, gives: [(status: "weak", when: still)])"#,
+            "is no name of a status",
+        ),
+        (
+            "a.ron",
+            r#"(max: 5, gives: [(status: "other:weak", when: still)])"#,
+            "does not depend on",
+        ),
+        (
+            "a.ron",
+            r#"(max: 5, gives: [(status: "mymod:weak", when: gauge(name: "mymod:b", under: 1))])"#,
+            "no loaded pack has",
+        ),
+        (
+            "a.ron",
+            r#"(max: 5, gives: [(status: "mymod:weak", when: still),
+                (status: "mymod:weak", when: sneaking)])"#,
+            "which content/mymod/gauges/a.ron gives",
+        ),
         ("a.ron", "(max: 5, start: 0, at_min: die)", "lowest value"),
         (
             "a.ron",

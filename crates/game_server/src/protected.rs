@@ -3,18 +3,28 @@
 //! not the script that asked for them: a script that fails opens nothing.
 //!
 //! It judges what players ask alone, by the cell their edit changes: what the world does on its
-//! own (a fall, a flow, a push) and what a script sets are not asked of it.
+//! own (a fall, a flow, a push) and what a script sets are not asked of it. One that is harmless also
+//! keeps every harm from whoever stands in it (ADR 0086), listed or not: a command alone harms there.
+//! [`SafeSpawn`] does that alone around the spawn point, by the server's settings.
 
 use std::collections::BTreeMap;
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_protocol::PlayerId;
-use game_voxel::BlockPos;
+use game_voxel::{BlockPos, SubBlockPos};
+
+use crate::world::SpawnPoint;
 
 /// The players one area lists, at most.
 pub(crate) const MAX_ALLOWED: usize = 64;
 /// The first byte of a saved area: what it means never changes.
 const FORMAT: u8 = 1;
+/// What the second byte of a saved area says, a bit each.
+const USABLE: u8 = 1;
+const HARMLESS: u8 = 1 << 1;
+/// The bounds of `safe_spawn_blocks`.
+pub(crate) const SAFE_SPAWN_RANGE: std::ops::RangeInclusive<i32> = 0..=1024;
 
 /// A box of cells, its corners included.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -25,12 +35,28 @@ pub(crate) struct Area {
     allowed: Vec<u32>,
     /// Whether anyone may use what is there: what opens or is pressed.
     usable: bool,
+    /// Whether nothing harms who is inside.
+    harmless: bool,
+}
+
+/// What an area lets be, beside who may act in it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct AreaRules {
+    /// Anyone may use what is there: what opens or is pressed.
+    pub usable: bool,
+    /// Nothing harms who is inside.
+    pub harmless: bool,
 }
 
 impl Area {
     /// The box between two cells, given in any order. Past [`MAX_ALLOWED`], nobody more is
     /// listed.
-    pub(crate) fn new(first: BlockPos, second: BlockPos, allowed: &[u32], usable: bool) -> Self {
+    pub(crate) fn new(
+        first: BlockPos,
+        second: BlockPos,
+        allowed: &[u32],
+        AreaRules { usable, harmless }: AreaRules,
+    ) -> Self {
         Self {
             min: (
                 first.x.min(second.x),
@@ -44,6 +70,7 @@ impl Area {
             ),
             allowed: allowed.iter().copied().take(MAX_ALLOWED).collect(),
             usable,
+            harmless,
         }
     }
 
@@ -54,7 +81,9 @@ impl Area {
     }
 
     pub(crate) fn encode(&self) -> Vec<u8> {
-        let mut saved = vec![FORMAT, u8::from(self.usable)];
+        let says = |what: bool, bit: u8| if what { bit } else { 0 };
+        let rules = says(self.usable, USABLE) | says(self.harmless, HARMLESS);
+        let mut saved = vec![FORMAT, rules];
         let (min, max) = (self.min, self.max);
         for side in [min.0, min.1, min.2, max.0, max.1, max.2] {
             saved.extend_from_slice(&side.to_le_bytes());
@@ -66,19 +95,24 @@ impl Area {
     }
 
     fn decode(saved: &[u8]) -> Option<Self> {
-        let (&[format, usable], rest) = saved.split_first_chunk::<2>()?;
+        let (&[format, rules], rest) = saved.split_first_chunk::<2>()?;
         let (sides, players) = rest.split_first_chunk::<24>()?;
         let sides = sides.as_chunks::<4>().0;
         let side = |at: usize| sides.get(at).copied().map(i32::from_le_bytes);
         let (players, left) = players.as_chunks::<4>();
-        if format != FORMAT || usable > 1 || !left.is_empty() || players.len() > MAX_ALLOWED {
+        if format != FORMAT
+            || rules & !(USABLE | HARMLESS) != 0
+            || !left.is_empty()
+            || players.len() > MAX_ALLOWED
+        {
             return None;
         }
         Some(Self {
             min: (side(0)?, side(1)?, side(2)?),
             max: (side(3)?, side(4)?, side(5)?),
             allowed: players.iter().copied().map(u32::from_le_bytes).collect(),
-            usable: usable == 1,
+            usable: rules & USABLE != 0,
+            harmless: rules & HARMLESS != 0,
         })
     }
 }
@@ -125,6 +159,41 @@ impl Areas {
             area.holds(at) && !listed && !(using && area.usable)
         })
     }
+
+    /// Whether nothing harms a player whose feet are in the cell `at`.
+    fn harmless(&self, at: BlockPos) -> bool {
+        self.0.values().any(|area| area.harmless && area.holds(at))
+    }
+}
+
+/// How far from the spawn point nothing harms a player, in blocks, each way; 0: nowhere
+/// (`safe_spawn_blocks`).
+#[derive(Resource, Clone, Copy, Default, Debug)]
+pub(crate) struct SafeSpawn(pub i32);
+
+impl SafeSpawn {
+    fn holds(self, spawn: BlockPos, at: BlockPos) -> bool {
+        let near = |one: i32, other: i32| one.abs_diff(other) <= self.0.unsigned_abs();
+        self.0 > 0 && near(spawn.x, at.x) && near(spawn.y, at.y) && near(spawn.z, at.z)
+    }
+}
+
+/// Where nothing harms a player.
+#[derive(SystemParam)]
+pub(crate) struct SafePlaces<'w> {
+    areas: Option<Res<'w, Areas>>,
+    around_spawn: Option<Res<'w, SafeSpawn>>,
+    spawn: Option<Res<'w, SpawnPoint>>,
+}
+
+impl SafePlaces<'_> {
+    /// Whether nothing harms a player whose feet are at `feet`.
+    pub fn hold(&self, feet: SubBlockPos) -> bool {
+        let at = feet.block();
+        let near_spawn = (self.around_spawn.as_ref().zip(self.spawn.as_ref()))
+            .is_some_and(|(safe, spawn)| safe.holds(spawn.0.block(), at));
+        near_spawn || (self.areas.as_ref()).is_some_and(|areas| areas.harmless(at))
+    }
 }
 
 #[cfg(test)]
@@ -136,8 +205,33 @@ mod tests {
             BlockPos::new(2, 5, -3),
             BlockPos::new(-2, 1, 3),
             allowed,
-            usable,
+            AreaRules {
+                usable,
+                harmless: false,
+            },
         )
+    }
+
+    #[test]
+    fn nothing_harms_in_a_harmless_area_nor_around_a_safe_spawn() {
+        let corner = BlockPos::new(1, 1, 1);
+        let rules = AreaRules {
+            usable: false,
+            harmless: true,
+        };
+        let safe = Area::new(BlockPos::new(0, 0, 0), corner, &[], rules);
+        assert_eq!(Area::decode(&safe.encode()), Some(safe.clone()));
+        let mut areas = Areas::default();
+        assert!(areas.protect(2, "ns", "home", area(&[], true)));
+        assert!(!areas.harmless(corner));
+        assert!(areas.protect(2, "ns", "arena", safe));
+        assert!(areas.harmless(corner));
+        assert!(!areas.harmless(BlockPos::new(2, 1, 1)));
+
+        let spawn = BlockPos::new(10, 64, -10);
+        assert!(!SafeSpawn(0).holds(spawn, spawn));
+        assert!(SafeSpawn(3).holds(spawn, BlockPos::new(13, 61, -13)));
+        assert!(!SafeSpawn(3).holds(spawn, BlockPos::new(14, 64, -10)));
     }
 
     #[test]
@@ -181,7 +275,10 @@ mod tests {
         let kept = area(&[3, 9], true);
         let saved = kept.encode();
         assert_eq!(Area::decode(&saved), Some(kept));
-        for damaged in [&saved[..saved.len() - 1], &saved[..20], &[2, 0][..], &[]] {
+        let mut unknown = saved.clone();
+        unknown[1] = 4;
+        let cut = [&saved[..saved.len() - 1], &saved[..20], &[2, 0][..], &[]];
+        for damaged in cut.into_iter().chain([&unknown[..]]) {
             assert_eq!(Area::decode(damaged), None, "{damaged:?}");
         }
         let mut areas = Areas::default();

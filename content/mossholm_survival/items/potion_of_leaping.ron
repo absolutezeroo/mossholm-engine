@@ -1,0 +1,9 @@
+// The item `mossholm_survival:potion_of_leaping`: drunk, it gives `statuses/leaping.ron` and leaves its bottle (ADR 0086).
+(
+    stack: (max: 1),
+    consumed: (
+        takes_s: 1.6,
+        gives: [(status: "mossholm_survival:leaping", lasts_s: 180)],
+        leaves: "mossholm_survival:glass_bottle",
+    ),
+)

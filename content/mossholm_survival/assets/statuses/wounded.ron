@@ -1,0 +1,9 @@
+// Badly hurt: how it is borne and heard is in `assets/animations/player.ron`. Not in the list of
+// statuses: the hearts left say it.
+// Format: `StatusLookFile` in crates/game_content/src/status_looks.rs (ADR 0086).
+(
+    name: "mossholm_survival.status.wounded",
+    harmful: true,
+    hidden: true,
+    veil: (color: "#7a1010", strength: 0.09, every_s: 1.1),
+)
