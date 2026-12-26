@@ -478,7 +478,7 @@ tier. Shared predicted mod code only if a real need appears (its own ADR). In or
 | Step | What | Depends on |
 |---|---|---|
 | S0 | Spike and measurements (ADR 0050, "Confirmation"): per-call cost, fuel against epochs, Luau compiled to Wasm against native mlua on Mossholm hooks, memory and start-up per mod, the trap point on Windows and Linux, the hook load in `cargo xtask load-test`, reload latency, build cost; the runtime chosen and recorded as an amendment of ADR 0050 (accepted 2026-12-22); plan `docs/specs/scripting.md`, approved 2026-12-26; measured on Linux 2026-12-26; **done**: Luau in Wasm under wasmtime, screens budgeted apart (ADR 0050 amendment); Windows and the load test remain | — |
-| S1 | One Rust description of the API generating the WIT package, the Luau definition file and the reference docs; semver, experimental modules behind a `server.ron` opt-in | S0 |
+| S1 | One Rust description of the API generating the WIT package, the Luau definition file and the reference docs; semver, experimental modules behind a `server.ron` opt-in; **done 2026-12-26** (`game_content::script_api`, `docs/script-api/`, version 0.1.0; the `server.ron` setting comes with S2; no hook refuses an action yet) | S0 |
 | S2 | The runtime with its limits (fuel and the epoch backstop, memory, per-tick budget, commands per call) and the hostile-guest suite | S1 |
 | S3 | Commands through the validated paths; per-mod budgets per tick; the persisted mod state store | S2 |
 | S4 | `script(id, params)` wired from RON, its parameters checked against the pack's RON schema (ADR 0033) | S3 |

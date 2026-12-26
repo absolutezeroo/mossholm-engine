@@ -192,3 +192,39 @@ sh guest/build.sh <wasi-sdk> <luau0-src>/luau <out>
 cargo run --release --bin spike_scripting -- m1 <out>/core.wasm
 cargo run --release --bin spike_scripting -- measure <out>/component.wasm
 ```
+
+## S1: the description of the API
+
+Written 2026-12-26 in `game_content::script_api` (`src/script_api/description.rs` says what a
+script sees; `cargo xtask script-api` writes `wit/mossholm.wit` and `docs/script-api/`).
+Version 0.1.0. Nothing runs yet: S2 loads scripts, S3 judges their commands.
+
+What 0.1 holds, chosen among what the server already does:
+
+| Module | Events | Reads | Commands |
+|---|---|---|---|
+| `blocks` | broken, placed, used | get | set |
+| `players` | joined, left | position, held | |
+| `items` | | | give |
+| `particles` | | | emit |
+| `emotes` (experimental) | asked | | play, offer |
+
+Cases settled, each also in `script_api::RULES` where a modder must know it: an event comes after
+the fact; commands run after the handler, in order, a refused one leaving the others; a change a
+script made raises no event; a read sees the present; a busy server runs a handler later, in
+order; several scripts each hear an event, in pack order; a player who left can still be named in
+a late event, and a command naming them is refused; giving more than fits gives what fits.
+
+The opt-in of experimental modules is `script_api::refusals`; the `server.ron` setting comes
+with S2, when a pack can declare a script.
+
+Not in 0.1, each to decide before it is added:
+
+- **Refusing an action** (protected areas need it): a hook before the edit, in the tick, which a
+  busy server cannot defer. The first one to decide.
+- **A message to a player**: no message of the protocol carries free text to a player.
+- **Time passing** (timers, a hook each tick), bounded by ADR 0029.
+- **Commands a mod adds** (`/home`).
+- **The mod's saved state** (S3) and **screens** (S6).
+- Who is online, a player's name, what an inventory or a container holds, moving a player, the
+  hour and the weather, sounds.

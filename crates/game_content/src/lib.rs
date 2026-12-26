@@ -50,6 +50,7 @@ pub mod particles;
 mod program;
 pub mod report;
 pub mod screens;
+pub mod script_api;
 pub mod skies;
 pub mod skins;
 pub mod snapshot;

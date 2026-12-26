@@ -181,7 +181,7 @@ Automation: checks (`ci`, `check`, `deps-check`, `env-check`, `engine-names`, `p
 - `docs/adr/`: decisions and their rationale.
 - `config/`: committed default configuration files (`server.ron.example`, `client.ron.example`, `bots.ron.example`), generated from the code (ADR 0020), and the load test's scenarios (`load-test/`).
 - `content/`: content packs (ADR 0011), each in the folder named after its id. The **engine pack** `content/mossholm/` holds only the engine's built-ins (`pack.ron`, `blocks/air.ron`, the GUI textures); the **game pack** `content/mossholm_survival/` (`game: true`) holds the survival game: `blocks/<name>.ron`, `block_tags/`, `items/`, `bodies/`, `emotes/`, `families/`, `worldgen.ron`, `characters/`, `skins/`, `models/`, `assets/` (looks and textures, ADR 0022). Engine code never names the game (ADR 0039, `cargo xtask engine-names`).
-- `wit/` *(planned)*: the versioned WIT contract between the server and mods (ADR 0013, ADR 0050), generated with the Luau definition file and the reference docs from one Rust description of the API.
+- `wit/` and `docs/script-api/`: the versioned WIT contract between the server and mods, the Luau definition file and the reference, all written by `cargo xtask script-api` from one Rust description of the API (`game_content::script_api`, ADR 0050). Nothing loads a script yet.
 - `.agents/skills/`: procedures for AI agents (copy in `.claude/skills/`).
 - `fuzz/` *(planned for the X1 gate, outside the workspace, nightly)*: coverage-guided cargo-fuzz targets for the decoders. Until then, `damaged_*` property tests (`cargo xtask long-tests damaged`).
 

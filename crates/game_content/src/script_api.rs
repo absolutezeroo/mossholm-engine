@@ -1,0 +1,132 @@
+//! What a mod's script sees and may ask (ADR 0050, "one source for the API"): the description
+//! of the script API, from which [`files`] writes the WIT package the runtime is built on, the
+//! definition file a modder's editor reads, and the reference. No script runs from here.
+//!
+//! The rules every part of it keeps are [`RULES`]: events tell what happened, commands are
+//! asked and checked by the server, and nothing of it is ever on a player's computer (INV-17).
+
+mod description;
+mod luau;
+mod reference;
+mod wit;
+
+pub use description::API;
+
+/// The version of the script API, apart from the content's and the protocol's. Before 1.0, any
+/// change of what a script sees raises the minor number.
+pub const VERSION: &str = "0.1.0";
+
+/// What holds for every script, as the reference and the definition file say it.
+pub const RULES: [&str; 8] = [
+    "Scripts run on the server only: a player's computer never receives them.",
+    "An event says what has happened. No handler can cancel it.",
+    "A command is asked, not done: the server runs a handler's commands after it returns, in \
+     order, each checked as a player's own action is. One it refuses is logged, the others run.",
+    "A change a script made raises no event, so two scripts cannot call each other for ever.",
+    "A read gives what the world holds now, which may be newer than the event.",
+    "When the server is busy, a handler runs on a later tick. Events keep their order.",
+    "Every script hearing an event gets it, in the order the packs are loaded.",
+    "A script that fails, or takes too long, is stopped until the next reload. The server goes on.",
+];
+
+/// The kind of a value a script gets or gives.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind {
+    Player,
+    Pos,
+    Block,
+    Item,
+    Effect,
+    Emote,
+    Count,
+}
+
+/// A value's type.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Type {
+    One(Kind),
+    /// Perhaps nothing.
+    Optional(Kind),
+    List(Kind),
+}
+
+#[derive(Debug)]
+pub struct Field {
+    pub name: &'static str,
+    pub of: Type,
+    pub doc: &'static str,
+}
+
+/// Something that happens, which a script hears with `module.on_<name>(handler)`.
+#[derive(Debug)]
+pub struct Event {
+    pub name: &'static str,
+    pub doc: &'static str,
+    pub fields: &'static [Field],
+}
+
+/// A question about the world, answered at once.
+#[derive(Debug)]
+pub struct Read {
+    pub name: &'static str,
+    pub doc: &'static str,
+    pub takes: &'static [Field],
+    pub gives: Type,
+}
+
+/// Something a script asks the server to do.
+#[derive(Debug)]
+pub struct Command {
+    pub name: &'static str,
+    pub doc: &'static str,
+    pub takes: &'static [Field],
+}
+
+/// What goes together: a table of the script's, with its events, reads and commands.
+#[derive(Debug)]
+pub struct Module {
+    pub name: &'static str,
+    pub doc: &'static str,
+    /// May change or go: refused unless the server's owner opted in by name.
+    pub experimental: bool,
+    pub events: &'static [Event],
+    pub reads: &'static [Read],
+    pub commands: &'static [Command],
+}
+
+/// Why a script may not have a module it asks for.
+#[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
+pub enum Refusal {
+    #[error("there is no script module `{0}`")]
+    Unknown(String),
+    #[error("the script module `{0}` is experimental and this server does not allow it")]
+    Experimental(&'static str),
+}
+
+/// Why each of `asked` a script may not have is refused, `allowed` being the experimental
+/// modules the server's owner opted into.
+pub fn refusals<'a>(asked: impl IntoIterator<Item = &'a str>, allowed: &[&str]) -> Vec<Refusal> {
+    asked
+        .into_iter()
+        .filter_map(|name| {
+            let Some(module) = API.iter().find(|module| module.name == name) else {
+                return Some(Refusal::Unknown(name.to_owned()));
+            };
+            (module.experimental && !allowed.contains(&name))
+                .then_some(Refusal::Experimental(module.name))
+        })
+        .collect()
+}
+
+/// Every file written from the description: its path under the repository, and what it holds.
+#[must_use]
+pub fn files() -> [(&'static str, String); 3] {
+    [
+        ("wit/mossholm.wit", wit::write()),
+        ("docs/script-api/mossholm.d.luau", luau::write()),
+        ("docs/script-api/README.md", reference::write()),
+    ]
+}
+
+#[cfg(test)]
+mod tests;
