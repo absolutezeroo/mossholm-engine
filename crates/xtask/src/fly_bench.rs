@@ -65,6 +65,8 @@ pub const USAGE: &str = "cargo xtask fly-bench <game executable> [options]
   --client SECTIONS  sections added to the bench's client.ron (all but `video` and `remote`,
                      which it sets), to compare two settings with one build, for example
                      --client \"meshing: (mesh_threads: 4)\"
+  --video FIELDS     fields added to its `video` section (all but `vsync` and `frame_cap`), for
+                     example --video \"skip_covered: false\"
   --yaw DEG          heading, 0 = north (-Z), 90 = west (default 0)
   --pitch DEG        camera pitch, -80 to 60 (default -20)
   --interval-ms N    telemetry interval, 10 to 60000 (default 100)
@@ -115,6 +117,7 @@ struct Options {
     fly_speed: Option<i8>,
     view_distance: Option<u8>,
     client: Option<String>,
+    video: Option<String>,
     yaw: f64,
     pitch: f64,
     interval_ms: u32,

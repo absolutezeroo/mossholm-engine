@@ -33,6 +33,7 @@ pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
         fly_speed: None,
         view_distance: None,
         client: None,
+        video: None,
         yaw: 0.0,
         pitch: -20.0,
         interval_ms: 100,
@@ -98,6 +99,7 @@ pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
                 options.fly_speed = Some(in_range(flag, parse_number(flag, value)?, -4, 6)?);
             }
             "--client" => options.client = Some(value.clone()),
+            "--video" => options.video = Some(value.clone()),
             "--yaw" => options.yaw = in_range(flag, parse_number(flag, value)?, -360.0, 360.0)?,
             "--pitch" => options.pitch = in_range(flag, parse_number(flag, value)?, -80.0, 60.0)?,
             "--interval-ms" => {
