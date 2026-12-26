@@ -175,7 +175,7 @@ Where the time goes, in the ordinary build; std only. `Measure` (a named scope),
 One function: times every system of an app, by an adapter put around each before its schedule first runs. Used by the client (its app and its render app) and the server, only when the profiler is on as they start. Headless.
 
 ### `crates/xtask`
-Automation: checks (`ci`, `check`, `deps-check`, `env-check`, `engine-names`, `protocol-check`), generated files (`sync-skills`, `config-template`, `codemap`, `families`, `grow`, `mossmeta`), measures and runs of the real programs (`perf`, `profile`, `fly-bench`, `menu-check`, `load-test`, `long-tests`), reports (`content-report`, `world-check`, `world-report`) and `target-gc`. What needs a crate of the game runs its binary or its example (`game_server --print-config-template`), so xtask stays std-only.
+Automation: checks (`ci`, `check`, `deps-check`, `env-check`, `engine-names`, `protocol-check`), generated files (`sync-skills`, `config-template`, `codemap`, `families`, `grow`, `mossmeta`), measures and runs of the real programs (`perf`, `profile`, `fly-bench` and its `bench-world`, `menu-check`, `load-test`, `long-tests`), reports (`content-report`, `world-check`, `world-report`) and `target-gc`. What needs a crate of the game runs its binary or its example (`game_server --print-config-template`), so xtask stays std-only.
 
 ### Outside crates
 - `docs/adr/`: decisions and their rationale.

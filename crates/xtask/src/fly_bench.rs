@@ -72,6 +72,10 @@ pub const USAGE: &str = "cargo xtask fly-bench <game executable> [options]
   --seed N           world seed: the run opens world `bench-N`, made through the menus
                      the first time with cheats allowed (default 42); later runs fly over
                      what earlier ones saved
+  --world SCENE      fly over a scene of perf/scenes/ instead, in a copy of the world
+                     `cargo xtask bench-world SCENE` made: always the same machines at work
+  --still            stay in the air instead of flying forward: what stands there is measured,
+                     not what streams in
   --fresh            delete world `bench-N` first: the flight streams freshly generated
                      terrain
   --offscreen        no window: the game draws into a 1280x720 image (ADR 0054); compare such
@@ -116,6 +120,8 @@ struct Options {
     interval_ms: u32,
     label: String,
     seed: Option<u64>,
+    world: Option<String>,
+    still: bool,
     fresh: bool,
     profile: bool,
     capture: bool,
@@ -156,7 +162,9 @@ fn unix_millis() -> u128 {
 fn fly(options: &Options) -> Result<()> {
     let root = workspace_root();
     let out_dir = root.join("target").join("fly-bench");
-    if options.fresh {
+    if let Some(scene) = &options.world {
+        crate::bench_world::fresh_copy(&root, scene, &bench_worlds(&root))?;
+    } else if options.fresh {
         let (_, world) = bench_world(options);
         let folder = bench_worlds(&root).join(world);
         if folder.exists() {
@@ -186,7 +194,7 @@ fn fly(options: &Options) -> Result<()> {
         .trim()
         .to_owned();
     let mut client = Client::new(options.port, token, Duration::from_secs(10));
-    open_world(&mut client, &mut game, options, options.ready_timeout)?;
+    open_world(&mut client, &mut game, &root, options)?;
     println!("fly-bench: waiting for a connected player and an empty mesh queue");
     let ready = wait_ready(&mut client, &mut game, options.ready_timeout)?;
     println!(
@@ -250,12 +258,15 @@ fn fly(options: &Options) -> Result<()> {
     if options.capture {
         client.call("game/capture", r#"{"action":"start"}"#)?;
     }
-    client.call(
-        "game/key",
-        &format!(r#"{{"keys":["ShiftLeft","KeyW"],"duration_ms":{hold_ms}}}"#),
-    )?;
+    if !options.still {
+        client.call(
+            "game/key",
+            &format!(r#"{{"keys":["ShiftLeft","KeyW"],"duration_ms":{hold_ms}}}"#),
+        )?;
+    }
     println!(
-        "fly-bench: flying {} s at yaw {} from {:?}",
+        "fly-bench: {} {} s at yaw {} from {:?}",
+        if options.still { "staying" } else { "flying" },
         options.seconds,
         options.yaw,
         before.position.unwrap_or_default()

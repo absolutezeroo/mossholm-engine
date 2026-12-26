@@ -123,6 +123,10 @@ pub use world::{
     chunk_data, open_existing_world, open_world, open_world_database, packs_of_world,
     prefill_world,
 };
+/// A world made by hand, for the benchmarks (`bench_world`, an example of the `game` crate).
+pub mod scene {
+    pub use crate::world::{Laid, Scene, Station, lay_scene};
+}
 /// A world's missing content (ADR 0037): checked before its database opens, removed with
 /// consent after a verified backup.
 pub mod missing_content {
