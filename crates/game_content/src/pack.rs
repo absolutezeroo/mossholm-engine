@@ -32,10 +32,12 @@ const MAX_TITLE: usize = 24;
 pub struct PackManifest {
     /// Also the namespace of everything the pack defines (`id:thing`).
     pub id: String,
+    /// The pack's own version, as `major.minor.patch`.
     pub version: Version,
     /// Version of the host API scripts are written against, distinct from `PROTOCOL_VERSION`: one
     /// of [`SUPPORTED_API_VERSIONS`], in a pack without scripts too.
     pub api_version: u32,
+    /// The packs it needs, each in a range of versions.
     #[serde(default)]
     pub depends: Vec<Dependency>,
     /// Ids this pack had before (ADR 0033): every block `id:path` of the pack also
@@ -68,7 +70,9 @@ pub struct PackManifest {
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Dependency {
+    /// The id of the pack needed.
     pub id: String,
+    /// The versions that fit, `^0.1` for any 0.1.x.
     pub version: VersionReq,
 }
 

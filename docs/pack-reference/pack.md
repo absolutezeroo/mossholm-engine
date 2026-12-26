@@ -20,9 +20,9 @@ Contents of `pack.ron`.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `id` | text | refused | Also the namespace of everything the pack defines (`id:thing`). |
-| `version` | text, a version: `"1.2.0"` | refused |  |
+| `version` | text, a version: `"1.2.0"` | refused | The pack's own version, as `major.minor.patch`. |
 | `api_version` | whole number, 0 or more | refused | Version of the host API scripts are written against, distinct from `PROTOCOL_VERSION`: one of `SUPPORTED_API_VERSIONS`, in a pack without scripts too. |
-| `depends` | list of [Dependency](#dependency) | allowed |  |
+| `depends` | list of [Dependency](#dependency) | allowed | The packs it needs, each in a range of versions. |
 | `former_ids` | list of text | allowed | Ids this pack had before (ADR 0033): every block `id:path` of the pack also claims `former:path` as a block alias, so a world's rows written under a former id resolve to it. Never the pack's own id. |
 | `game` | `true` or `false` | allowed | Whether this pack is a game (ADR 0039 amendment): the pack a world is made with, whose `worldgen.ron` generates it. Never the engine's own name for a game: data says it. |
 | `player_character` | text | allowed | A game pack's player character: the stem of a file in its `characters/` folder (`player` is `characters/player.ron`), never named by engine code. |
@@ -34,7 +34,7 @@ Contents of `pack.ron`.
 
 A hard dependency on another pack, within a semver range.
 
-| Field | Value | Left out |
-|---|---|---|
-| `id` | text | refused |
-| `version` | text, the versions that do: `"^1.2"` | refused |
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `id` | text | refused | The id of the pack needed. |
+| `version` | text, the versions that do: `"^1.2"` | refused | The versions that fit, `^0.1` for any 0.1.x. |

@@ -32,8 +32,9 @@ pub struct CaveEntrances {
     pub cell: i32,
     /// The chance a cell's site is tried, 0 to 1.
     pub chance: f32,
-    /// The descent's radius at the surface and at its bottom: 1 to 4 blocks each.
+    /// The descent's radius at the surface, 1 to 4 blocks.
     pub mouth: CaveLength,
+    /// The descent's radius at its bottom, 1 to 4 blocks.
     pub throat: CaveLength,
     /// Blocks down per block across along each leg of the descent: 0.25 to 2 (1 is a 45°
     /// slope).

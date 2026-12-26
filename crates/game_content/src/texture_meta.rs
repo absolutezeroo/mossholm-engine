@@ -48,6 +48,7 @@ pub const MAX_ANIMATION_SPEED: f64 = 8.0;
 #[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TextureMeta {
+    /// The image is a strip of frames, played one after the other.
     #[serde(default)]
     pub animation: Option<TextureAnimation>,
     /// The image is a strip of tiles, each face showing one of them.
@@ -204,7 +205,9 @@ pub enum FrameOrder {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FrameStep {
+    /// The frame shown, from 0 at the top of the strip.
     pub frame: u16,
+    /// How long it is shown; the animation's `frame_ms`, without it.
     #[serde(default)]
     pub ms: Option<u32>,
 }

@@ -10,8 +10,8 @@ A family file (`<pack>/families/<name>.ron`).
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `materials` | list of [Material](#material) | refused |  |
-| `shapes` | list of [Shape](#shape) | refused |  |
+| `materials` | list of [Material](#material) | refused | The base blocks the family is made from. |
+| `shapes` | list of [Shape](#shape) | refused | The shapes those blocks may take. |
 | `members` | list of `(…)` of text, list of text | refused | Which shapes each material takes: `("smooth", ["half", "corner"])`. |
 | `overrides` | list of [Override](#override) | allowed | Changes to single members, by exact member name. |
 
@@ -24,9 +24,9 @@ joins every other, the owner's choice of 2026-12-19; a tag once the tags exist).
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `name` | text | refused |  |
-| `color` | `(…)` of whole number, 0 to 255, whole number, 0 to 255, whole number, 0 to 255 | refused |  |
-| `appearance` | list of text | refused |  |
+| `name` | text | refused | The base block's name, without its pack: this pack's, or one it depends on. Its members' names start with it. |
+| `color` | `(…)` of whole number, 0 to 255, whole number, 0 to 255, whole number, 0 to 255 | refused | Its members' colour on a map: red, green and blue, 0 to 255 each. |
+| `appearance` | list of text | refused | The fields of its members' appearance files, each as such a file writes it. |
 | `appearance_comment` | list of text | allowed | Comment lines written in the appearance file, before its fields. |
 | `group` | text | allowed | What `{group}` becomes in its members' components (`ns:name`); a member whose shape writes `{group}` needs one. |
 | `mining` | text | allowed | Its members' `mining`, as a block file writes it (`(ticks: 60, tool: "ns:class")`), when their break takes time. |
@@ -40,9 +40,9 @@ is the member's full name) and its components, each as a block file writes it (`
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `name` | text | refused |  |
-| `comment` | list of text | allowed |  |
-| `components` | list of text | refused |  |
+| `name` | text | refused | The end of its members' names: `half` makes `smooth_half` of the material `smooth`. |
+| `comment` | list of text | allowed | Comment lines written in its members' block files; `{block}` becomes the member's full name. |
+| `components` | list of text | refused | Its members' components, each as a block file writes it; `{group}` becomes the material's group. |
 | `tags` | list of text | allowed | The block tags its members join (ADR 0040; `{group}` is the material's group, the material class a wall or another connected block joins: `tags: ["{group}"]`). |
 
 ## Override
@@ -50,10 +50,10 @@ is the member's full name) and its components, each as a block file writes it (`
 What one member does differently from its material and shape; each field left out keeps
 theirs.
 
-| Field | Value | Left out |
-|---|---|---|
-| `member` | text | refused |
-| `color` | `(…)` of whole number, 0 to 255, whole number, 0 to 255, whole number, 0 to 255 | allowed |
-| `comment` | list of text | allowed |
-| `appearance` | list of text | allowed |
-| `appearance_comment` | list of text | allowed |
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `member` | text | refused | The member's exact name, `smooth_half`. |
+| `color` | `(…)` of whole number, 0 to 255, whole number, 0 to 255, whole number, 0 to 255 | allowed | Its own colour on a map. |
+| `comment` | list of text | allowed | Its own comment lines in its block file. |
+| `appearance` | list of text | allowed | Its own fields in its appearance file, in place of all its material's. |
+| `appearance_comment` | list of text | allowed | Its own comment lines in its appearance file. |

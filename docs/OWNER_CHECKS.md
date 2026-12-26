@@ -31,6 +31,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     its arms join, and that its brightness tells its strength.
 11c. **Free models** (ADR 0076). Under the sea: kelp, corals, their fans and the sea grass, near then going
     away (they stop at 8 chunks: is it too soon?). A cobweb. From afar, land and sea without cubes of plants.
+11d. **Slopes** (ADR 0008 and ADR 0034, amendments of 2026-12-25). Place `oak_planks_slope` and
+    `cobblestone_slope` in a line up a hill: walk, run, jump and sneak up and down, turn on one, walk
+    across. Does the view stay smooth? The outline, the cracks, and how the sides are lit.
 
 ## The player (10 minutes)
 

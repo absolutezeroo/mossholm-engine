@@ -216,10 +216,14 @@ pub fn run(check: bool) -> Result<()> {
     }
     let undocumented = undocumented(&types);
     println!(
-        "xtask: {} types on {} pages in {PAGES}/, {undocumented} fields without a doc",
+        "xtask: {} types on {} pages in {PAGES}/, {} fields without a doc",
         types.len(),
-        pages.len()
+        pages.len(),
+        undocumented.len()
     );
+    for field in undocumented {
+        println!("  {field}");
+    }
     compare(&folder, &pages)
 }
 
@@ -675,24 +679,30 @@ impl Writer<'_> {
     }
 }
 
-fn undocumented(types: &BTreeMap<String, Type>) -> usize {
-    // None has one: what holds them says what they do.
-    let count = |fields: &[Field], whole: &str| {
-        let without = fields.iter().filter(|field| field.doc.is_empty()).count();
-        if without == fields.len() && !whole.is_empty() {
-            0
-        } else {
-            without
+/// The fields a pack may write that no doc explains, as `Type.field` or `Type::Variant.field`.
+fn undocumented(types: &BTreeMap<String, Type>) -> Vec<String> {
+    let mut without = Vec::new();
+    let mut look = |whole: &str, doc: &str, fields: &[Field]| {
+        let bare = || fields.iter().filter(|field| field.doc.is_empty());
+        // None has one: what holds them says what they do.
+        if doc.is_empty() || bare().count() < fields.len() {
+            without.extend(bare().map(|field| format!("{whole}.{}", field.name)));
         }
     };
-    types
-        .values()
-        .map(|found| match &found.shape {
-            Shape::Struct(fields) => count(fields, &found.doc),
-            Shape::Enum { variants, .. } => variants.iter().map(|v| count(&v.fields, &v.doc)).sum(),
-            Shape::Wrapper(_) | Shape::ByHand => 0,
-        })
-        .sum()
+    let in_packs = |name: &str| NOT_IN_PACKS.iter().all(|(other, _)| *other != name);
+    for (name, found) in types.iter().filter(|(name, _)| in_packs(name)) {
+        match &found.shape {
+            Shape::Struct(fields) => look(name, &found.doc, fields),
+            Shape::Enum { variants, .. } => {
+                for variant in variants {
+                    let whole = format!("{name}::{}", variant.name);
+                    look(&whole, &variant.doc, &variant.fields);
+                }
+            }
+            Shape::Wrapper(_) | Shape::ByHand => {}
+        }
+    }
+    without
 }
 
 /// The committed pages are exactly `pages`. A page too many is named, never deleted.

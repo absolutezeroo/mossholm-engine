@@ -101,7 +101,7 @@ pub struct ModelFace {
 pub struct ModelState {
     pub faces: Vec<ModelFace>,
     /// It is all there is to see of the block: its shape is not drawn. Never of a block that
-    /// hides its neighbours' faces.
+    /// hides its neighbours' faces, but where the model fills them.
     pub alone: bool,
     /// How many chunks away it is still drawn; `None`: as far as its chunk is.
     pub until: Option<u16>,

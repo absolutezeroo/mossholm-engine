@@ -11,6 +11,9 @@
 //! )
 //! ```
 //!
+//! - **A slope** is `shape(collision: ramp(from: 0, to: 16))`, rising from its front to its back; a
+//!   gentler one is two blocks, `ramp(from: 0, to: 8)` then `ramp(from: 8, to: 16)`. It turns about
+//!   the vertical only, and forms no corner.
 //! - **The local frame**: a block is authored as its default orientation: front −Z (north),
 //!   right +X (east, the block's own right as it looks out of its front), up +Y. Boxes are
 //!   `(min x, min y, min z, max x, max y, max z)` in sixteenths of a block; a support area's
@@ -72,6 +75,9 @@ pub enum ShapeSpec {
     /// Boxes `(min x, min y, min z, max x, max y, max z)` in sixteenths, at most
     /// [`game_voxel::shape::MAX_BOXES_PER_SHAPE`].
     Boxes(Vec<[u8; 6]>),
+    /// A slope over the whole cell, from `from` sixteenths of a block at its front up to `to` at
+    /// its back ([`game_voxel::shape::Ramp`]).
+    Ramp { from: u8, to: u8 },
 }
 
 /// The support one face offers, as a file writes it.
@@ -191,6 +197,9 @@ fn shape_of(spec: &ShapeSpec, selection: bool) -> Result<Shape, String> {
             });
         }
         ShapeSpec::Boxes(boxes) => boxes.iter().copied().map(box_of).collect(),
+        &ShapeSpec::Ramp { from, to } => {
+            return Shape::rising(LocalFace::Back.face(), from, to).map_err(|why| why.to_string());
+        }
     };
     let shape = if selection {
         Shape::selection(boxes)
@@ -506,9 +515,10 @@ pub(super) fn compile(
         }
     }
     if let Some(placed) = turning
-        && shapes
-            .iter()
-            .any(|state| state.selection.is_full() || state.occludes != 0)
+        && shapes.iter().any(|state| {
+            // As wide and as high as its cell, a ramp too.
+            state.selection.boxes() == Shape::full().boxes() || state.occludes != 0
+        })
     {
         errors.extend(cannot_turn_finely(block, placed));
     }

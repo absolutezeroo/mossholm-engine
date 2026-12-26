@@ -9,10 +9,13 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ScreenDef {
+    /// The groups of slots it shows, at most 256 slots in all.
     #[serde(default)]
     pub slots: Vec<SlotGroup>,
+    /// What the server tells it, at most 64 values.
     #[serde(default)]
     pub values: Vec<ValueDef>,
+    /// The names of what its buttons may ask the server, at most 64.
     #[serde(default)]
     pub actions: Vec<String>,
 }
@@ -21,7 +24,9 @@ pub struct ScreenDef {
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SlotGroup {
+    /// What the look calls it: 1 to 32 of `[a-z0-9_]`, once in the screen.
     pub name: String,
+    /// How many slots, at least 1.
     pub count: u16,
 }
 
@@ -29,7 +34,9 @@ pub struct SlotGroup {
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ValueDef {
+    /// What the look calls it: 1 to 32 of `[a-z0-9_]`, once in the screen.
     pub name: String,
+    /// What it holds.
     pub kind: ValueKind,
 }
 
@@ -37,9 +44,13 @@ pub struct ValueDef {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum ValueKind {
+    /// A whole number; `min` is below `max`.
     Number { min: i32, max: i32 },
+    /// Yes or no.
     Flag,
+    /// A text; `max_length` is 1 to 256.
     Text { max_length: u16 },
+    /// An item.
     Item,
 }
 

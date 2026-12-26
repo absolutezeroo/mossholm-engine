@@ -5,6 +5,7 @@ mod gates;
 mod halves;
 mod mixed_cells;
 mod neighbours;
+mod ramps;
 
 use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_voxel::{ChunkPos, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos};

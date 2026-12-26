@@ -21,9 +21,10 @@ use units::{blocks, half_blocks, thousandths};
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct Body {
-    /// Half of its box's width, on X and on Z.
+    /// Its box's width, on X and on Z.
     #[serde(rename = "width", deserialize_with = "half_blocks")]
     pub half_width: Option<i32>,
+    /// Its box's height, from its feet.
     #[serde(deserialize_with = "blocks")]
     pub height: Option<i32>,
     /// Its eyes above its feet, inside its box.
@@ -32,15 +33,25 @@ pub struct Body {
     /// How far from its eyes it edits.
     #[serde(deserialize_with = "blocks")]
     pub reach: Option<i32>,
+    /// Its box and its eyes while it sneaks, swims or flies.
     pub postures: BodyPostures,
+    /// How it moves on the ground.
     pub walk: BodyWalk,
+    /// How it moves off the ground, neither swimming, climbing nor flying.
     pub air: BodyAir,
+    /// How it jumps.
     pub jump: BodyJump,
+    /// How it falls.
     pub fall: BodyFall,
+    /// How it moves in a fluid.
     pub swim: BodySwim,
+    /// How it moves on a block that is climbed.
     pub climb: BodyClimb,
+    /// How it moves flying.
     pub fly: BodyFly,
+    /// How much of what blocks do to a body it feels.
     pub feels: BodyFeels,
+    /// What it is capable of.
     pub can: BodyCan,
 }
 
@@ -86,13 +97,15 @@ pub struct BodyWalk {
     /// The deepest drop it follows on its feet instead of falling; 0: none. As `step_up`.
     #[serde(deserialize_with = "blocks")]
     pub step_down: Option<i32>,
-    /// The share of its speeds it reaches going backward, and sideways.
+    /// The share of its speeds it reaches going backward.
     #[serde(deserialize_with = "thousandths")]
     pub backward: Option<u16>,
+    /// The share of its speeds it reaches going sideways.
     #[serde(deserialize_with = "thousandths")]
     pub sideways: Option<u16>,
     /// `half_life_ms` while it asks for no direction: how long it takes to stop.
     pub stop_half_life_ms: Option<u16>,
+    /// When it refuses a step that would leave nothing under it: `never`, `sneaking` or `always`.
     pub edge_guard: Option<EdgeGuard>,
 }
 
@@ -115,12 +128,13 @@ pub struct BodyAir {
     /// The share of its walk's speed it reaches by its own effort; 0: it does not steer.
     #[serde(deserialize_with = "thousandths")]
     pub speed: Option<u16>,
-    /// The share of `speed` it reaches holding its sprint, and sneaking; the whole of it when left
-    /// out.
+    /// The share of `speed` it reaches holding its sprint; the whole of it when left out.
     #[serde(deserialize_with = "thousandths")]
     pub sprint: Option<u16>,
+    /// The share of `speed` it reaches sneaking; the whole of it when left out.
     #[serde(deserialize_with = "thousandths")]
     pub sneak: Option<u16>,
+    /// How long it takes to lose half of the difference with the speed it aims for.
     pub half_life_ms: Option<u16>,
 }
 
@@ -161,14 +175,16 @@ pub struct BodyFall {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct BodySwim {
-    /// The shares of the fluid's own speeds: its stroke, sprinting, rising, and what its current
-    /// carries it at.
+    /// The share of the fluid's own swimming speed its stroke reaches.
     #[serde(deserialize_with = "thousandths")]
     pub speed: Option<u16>,
+    /// The share of the fluid's own sprinting speed it reaches.
     #[serde(deserialize_with = "thousandths")]
     pub sprint: Option<u16>,
+    /// The share of the fluid's own rising speed it reaches.
     #[serde(deserialize_with = "thousandths")]
     pub rise: Option<u16>,
+    /// The share of the current's speed it is carried at; 0: the current does not move it.
     #[serde(deserialize_with = "thousandths")]
     pub current: Option<u16>,
     /// The share of the speed it sinks at by itself; below 0, it floats up.
@@ -189,12 +205,16 @@ pub struct BodySwim {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct BodyClimb {
+    /// The share of the block's `up`.
     #[serde(deserialize_with = "thousandths")]
     pub up: Option<u16>,
+    /// The share of the block's `down`.
     #[serde(deserialize_with = "thousandths")]
     pub down: Option<u16>,
+    /// The share of the block's `sideways`.
     #[serde(deserialize_with = "thousandths")]
     pub sideways: Option<u16>,
+    /// The share of the block's `sneak_down`; 0: it holds on.
     #[serde(deserialize_with = "thousandths")]
     pub sneak_down: Option<u16>,
 }
@@ -203,14 +223,19 @@ pub struct BodyClimb {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct BodyFeels {
+    /// How much the ground's `slip` changes how it holds on: 1 all of it, 0 as on ordinary ground.
     #[serde(deserialize_with = "thousandths")]
     pub slip: Option<u16>,
+    /// How much of a block's `bounce` it keeps: 1 all of it, 0 it lands.
     #[serde(deserialize_with = "thousandths")]
     pub bounce: Option<u16>,
+    /// How much a block's `drag` slows it: 1 all of it, 0 it goes through as through air.
     #[serde(deserialize_with = "thousandths")]
     pub drag: Option<u16>,
+    /// The share of the speed at which a block that `carries` takes it along; 0: it stays.
     #[serde(deserialize_with = "thousandths")]
     pub carries: Option<u16>,
+    /// The share of the speed at which a block's `lift` pushes it; 0: it is not pushed.
     #[serde(deserialize_with = "thousandths")]
     pub lift: Option<u16>,
 }
@@ -234,13 +259,16 @@ pub struct BodyCan {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct BodyFly {
+    /// The speed it reaches across, in blocks per second.
     #[serde(deserialize_with = "thousandths")]
     pub speed: Option<u16>,
     /// The share of `speed` its sprint reaches.
     #[serde(deserialize_with = "thousandths")]
     pub sprint: Option<u16>,
+    /// The speed it reaches going up or down, in blocks per second.
     #[serde(deserialize_with = "thousandths")]
     pub vertical: Option<u16>,
+    /// How long it takes to lose half of the difference with the speed it aims for.
     pub half_life_ms: Option<u16>,
 }
 
