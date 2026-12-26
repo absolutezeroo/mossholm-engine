@@ -12,13 +12,15 @@
 
 pub(crate) mod apply;
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::SystemTime;
 
+use bevy::log::{debug, warn};
 use game_content::assets::{
     AssetEntry, AssetError, AssetManifest, MAX_ASSET_FILE_BYTES, is_asset_path, served_form,
 };
@@ -38,6 +40,30 @@ pub(crate) enum FetchError {
     #[error("there is no folder to keep them in")]
     NoFolder,
 }
+
+/// A folder made for a session, removed with what it holds once nothing keeps this: whether it
+/// was never drawn, was half written, or the session ended.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct SessionFolder(PathBuf);
+
+impl SessionFolder {
+    pub(crate) fn path(&self) -> &Path {
+        &self.0
+    }
+}
+
+impl Drop for SessionFolder {
+    fn drop(&mut self) {
+        if let Err(error) = fs::remove_dir_all(&self.0)
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            debug!(%error, "the session folder stays until it is pruned");
+        }
+    }
+}
+
+/// What a file of the cache costs of the budget at least: a block of the disk.
+const LEAST_FILE_COST: u64 = 4096;
 
 /// Where the files are kept: `files/<hash>` for each, `sessions/<process>-<number>` for the
 /// folders sessions read.
@@ -111,6 +137,13 @@ impl Store {
         fs::rename(&part, &path)
     }
 
+    /// [`Self::put`], a failure only costing the next download.
+    pub(crate) fn keep(&self, entry: AssetEntry, contents: &[u8]) {
+        if let Err(error) = self.put(entry, contents) {
+            warn!(%error, "a file of the server is not kept");
+        }
+    }
+
     /// Removes the files read longest ago until at most `budget` bytes stay, none of `keep`,
     /// and the session folders a program left long ago.
     pub(crate) fn prune(&self, budget: u64, keep: &AssetManifest) {
@@ -122,7 +155,8 @@ impl Store {
                 let meta = entry.metadata().ok()?;
                 let name = entry.file_name().into_string().ok()?;
                 let modified = meta.modified().unwrap_or(SystemTime::UNIX_EPOCH);
-                Some((modified, meta.len(), entry.path(), kept.contains(&name)))
+                let cost = meta.len().max(LEAST_FILE_COST);
+                Some((modified, cost, entry.path(), kept.contains(&name)))
             })
             .collect();
         files.sort_by_key(|(modified, ..)| *modified);
@@ -160,6 +194,8 @@ pub(crate) struct Fetch {
     missing: VecDeque<u16>,
     /// The bytes of the first one, so far.
     part: Vec<u8>,
+    /// Those that came whole, by hash: the folder is built of them, whatever the cache holds.
+    fetched: HashMap<[u8; 32], Arc<[u8]>>,
     received: u64,
     total: u64,
 }
@@ -192,6 +228,7 @@ impl Fetch {
             files,
             missing,
             part: Vec::new(),
+            fetched: HashMap::new(),
             received: 0,
             total,
         }
@@ -211,14 +248,14 @@ impl Fetch {
         self.missing.is_empty()
     }
 
-    /// Takes the next part. A file is kept once it is whole and holds what the list says.
+    /// Takes the next part. A file is returned once it is whole and holds what the list says,
+    /// for [`Store::keep`]: nothing is written here, on the frame.
     pub(crate) fn part(
         &mut self,
-        store: &Store,
         file: u16,
         offset: u32,
         bytes: &[u8],
-    ) -> Result<(), FetchError> {
+    ) -> Result<Option<(AssetEntry, Arc<[u8]>)>, FetchError> {
         if self.missing.front() != Some(&file) || usize::try_from(offset) != Ok(self.part.len()) {
             return Err(FetchError::OutOfOrder);
         }
@@ -232,13 +269,15 @@ impl Fetch {
         }
         self.part.extend_from_slice(bytes);
         self.received = self.received.saturating_add(bytes.len() as u64);
-        if self.part.len() == len {
-            self.manifest.check(path, &self.part)?;
-            store.put(*entry, &self.part)?;
-            self.part.clear();
-            self.missing.pop_front();
+        if self.part.len() < len {
+            return Ok(None);
         }
-        Ok(())
+        self.manifest.check(path, &self.part)?;
+        let contents: Arc<[u8]> = std::mem::take(&mut self.part).into();
+        self.fetched.insert(entry.hash, Arc::clone(&contents));
+        let whole = (*entry, contents);
+        self.missing.pop_front();
+        Ok(Some(whole))
     }
 
     /// The list, for [`Store::prune`].
@@ -254,7 +293,7 @@ impl Fetch {
         &self,
         content: &Path,
         store: Option<&Store>,
-    ) -> Result<Option<PathBuf>, FetchError> {
+    ) -> Result<Option<SessionFolder>, FetchError> {
         let same = |(path, entry): &(String, AssetEntry)| local(content, path, *entry).is_some();
         if self.files.iter().all(same) {
             return Ok(None);
@@ -273,14 +312,20 @@ impl Fetch {
         let packs: HashSet<&str> = (self.files.iter())
             .filter_map(|(path, _)| path.split('/').next())
             .collect();
+        let folder = SessionFolder(folder);
         for pack in packs {
-            copy_the_rest(content, pack, &folder)?;
+            copy_the_rest(content, pack, folder.path())?;
         }
         for (path, entry) in &self.files {
+            let target = folder.path().join(path);
+            if let Some(contents) = self.fetched.get(&entry.hash) {
+                write(&target, contents)?;
+                continue;
+            }
             let contents = local(content, path, *entry)
                 .or_else(|| store.get(*entry))
                 .ok_or_else(|| FetchError::Missing(path.clone()))?;
-            write(&folder.join(path), &contents)?;
+            write(&target, &contents)?;
         }
         Ok(Some(folder))
     }

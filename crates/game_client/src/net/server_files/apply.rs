@@ -14,6 +14,7 @@ use bevy::asset::io::AssetSourceBuilder;
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 
+use super::SessionFolder;
 use crate::app_state::AppState;
 use crate::content;
 use crate::screens::{ContentDir, PictureSource};
@@ -48,7 +49,9 @@ impl Plugin for SessionPictures {
 
 /// A session draws from this folder of a server's.
 #[derive(Resource, Debug)]
-struct Applied(PathBuf);
+struct Applied(
+    #[expect(dead_code, reason = "held for its `Drop`: the folder goes with it")] SessionFolder,
+);
 
 pub(crate) fn plugin(app: &mut App) {
     app.add_systems(
@@ -61,22 +64,18 @@ pub(crate) fn plugin(app: &mut App) {
     );
 }
 
-/// Draws the session from `folder`. An error leaves what was drawn until now.
-pub(crate) fn apply(world: &mut World, folder: &Path) -> anyhow::Result<()> {
-    read(world, folder)?;
-    if let Some(name) = folder.file_name().and_then(|name| name.to_str()) {
+/// Draws the session from `folder`. An error leaves what was drawn until now, and removes it.
+pub(crate) fn apply(world: &mut World, folder: SessionFolder) -> anyhow::Result<()> {
+    read(world, folder.path())?;
+    if let Some(name) = folder.path().file_name().and_then(|name| name.to_str()) {
         world.insert_resource(PictureSource(format!("{PICTURE_SOURCE}://{name}/")));
     }
-    world.insert_resource(Applied(folder.to_path_buf()));
+    world.insert_resource(Applied(folder));
     Ok(())
 }
 
 fn restore(world: &mut World) {
-    if let Some(Applied(folder)) = world.remove_resource::<Applied>()
-        && let Err(error) = std::fs::remove_dir_all(&folder)
-    {
-        debug!(%error, "the session folder stays until it is pruned");
-    }
+    world.remove_resource::<Applied>();
     world.remove_resource::<PictureSource>();
     let Some(program) = world
         .get_resource::<ServerFiles>()

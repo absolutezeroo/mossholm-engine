@@ -1,3 +1,7 @@
+use proptest::prelude::*;
+use proptest::sample::Index;
+use proptest::test_runner::TestCaseError;
+
 use super::*;
 
 const PATH: &str = "my_mod/assets/textures/gui/panel.png";
@@ -177,4 +181,72 @@ fn a_block_file_travels_as_its_tags_alone() {
     let other = served_form("ns/assets/blocks/thing.ron", source).unwrap();
     assert_eq!(&*other, source);
     assert!(served_form("ns/blocks/thing.ron", b"(nonsense").is_err());
+}
+
+/// The list of a few files as postcard writes it, before zstd: what a change reaches deep into.
+fn plain_list() -> Vec<u8> {
+    let lines: Vec<Line> = [
+        PATH,
+        "my_mod/assets/lang/en.ron",
+        "my_mod/blocks/thing.ron",
+        "my_mod/pack.ron",
+    ]
+    .iter()
+    .map(|path| ((*path).to_owned(), 5, [7; 32]))
+    .collect();
+    postcard::to_allocvec(&lines).unwrap()
+}
+
+/// `bytes` with some changed, cut short, then lengthened.
+fn damage(
+    mut bytes: Vec<u8>,
+    changes: &[(Index, u8)],
+    cut: Option<Index>,
+    added: &[u8],
+) -> Vec<u8> {
+    for (at, value) in changes {
+        let at = at.index(bytes.len());
+        bytes[at] = *value;
+    }
+    if let Some(cut) = cut {
+        bytes.truncate(cut.index(bytes.len()));
+    }
+    bytes.extend_from_slice(added);
+    bytes
+}
+
+/// Whatever is read is a list a server may have: every path allowed, every cap held, and the
+/// same list once written again.
+fn holds_its_rules(bytes: &[u8]) -> Result<(), TestCaseError> {
+    if let Ok(manifest) = AssetManifest::decode(bytes) {
+        prop_assert!(manifest.len() <= MAX_ASSET_FILES);
+        prop_assert!(manifest.total_bytes() <= MAX_ASSET_TOTAL_BYTES);
+        for (path, entry) in manifest.iter() {
+            prop_assert!(is_asset_path(path), "{path}");
+            prop_assert!(entry.len <= MAX_ASSET_FILE_BYTES);
+        }
+        let again = AssetManifest::decode(&manifest.encode().unwrap());
+        prop_assert_eq!(again, Ok(manifest));
+    }
+    Ok(())
+}
+
+proptest! {
+    #[test]
+    fn damaged_lists_are_refused_or_hold_the_rules(
+        changes in prop::collection::vec((any::<Index>(), any::<u8>()), 1..6),
+        cut in prop::option::of(any::<Index>()),
+        added in prop::collection::vec(any::<u8>(), 0..8),
+    ) {
+        let plain = damage(plain_list(), &changes, cut, &added);
+        holds_its_rules(&zstd::bulk::compress(&plain, 3).unwrap())?;
+        let packed = zstd::bulk::compress(&plain_list(), 3).unwrap();
+        holds_its_rules(&damage(packed, &changes, cut, &added))?;
+    }
+
+    #[test]
+    fn damaged_noise_is_never_a_panic(bytes in prop::collection::vec(any::<u8>(), 0..256)) {
+        holds_its_rules(&bytes)?;
+        holds_its_rules(&zstd::bulk::compress(&bytes, 3).unwrap())?;
+    }
 }

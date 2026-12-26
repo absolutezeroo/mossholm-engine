@@ -1521,9 +1521,9 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `character`, `character::reload`, `console`, `debug::remote::menu`, `emotes`, `menu::block_bar`, `menu::crosshair`, `menu::loading`, `menu::pause`, `net`, `screens::preview`, `screens::view`
 - **`net::server_files`** `crates/game_client/src/net/server_files.rs`: The files a server sends (ADR 0012, amendment of 2026-12-26): which of them this client lacks, their parts put back together and checked, the cache they are kept in by hash, and the folder a session then reads its packs from (`apply`).
   - uses: `game_content::assets`, `game_protocol::pre_game::assets`
-  - used by: `net::pre_game`
+  - used by: `net::pre_game`, `net::server_files::apply`
 - **`net::server_files::apply`** `crates/game_client/src/net/server_files/apply.rs`: Makes the client draw from another content folder: a server's, for the session (`super::Fetch::session_folder`), then the program's again when the session ends.
-  - uses: `app_state`, `character`, `content`, `player::camera`, `screens`, `session`, `terrain`, `terrain::material`, `texts`
+  - uses: `app_state`, `character`, `content`, `net::server_files`, `player::camera`, `screens`, `session`, `terrain`, `terrain::material`, `texts`
   - used by: `(crate root)`, `net::pre_game`
 - **`net::silence`** `crates/game_client/src/net/silence.rs`: How long the server has not answered.
   - uses: `net::connection`, `schedule`, `session`

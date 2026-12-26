@@ -109,6 +109,8 @@ pub const MAX_DISCS: usize = 8;
 pub const MAX_PHASES: u16 = 64;
 /// The most pixels a side of an image the sky shows.
 pub const MAX_IMAGE_SIDE: u32 = 256;
+/// Most bytes the pictures of every look hold together once decoded, each counted once.
+pub const MAX_PICTURE_BYTES: u64 = 64 * 1024 * 1024;
 /// The most stars in a sky; [`Stars::room`] says how many of a size.
 pub const MAX_STARS: u16 = 4096;
 
