@@ -259,8 +259,8 @@ pub const API: &[Module] = &[
             },
             Event {
                 name: "putting",
-                doc: "A player is about to put items in a slot of a container: asked before, so that \\
-                      `containers.refuse` keeps them out. Heard once a slot, moves within \\
+                doc: "A player is about to put items in a slot of a container: asked before, so that \
+                      `containers.refuse` keeps them out. Heard once a slot, moves within \
                       the container included.",
                 fields: &[
                     PLAYER,
@@ -276,7 +276,7 @@ pub const API: &[Module] = &[
             },
             Event {
                 name: "taking",
-                doc: "A player is about to take items out of a slot of a container, asked as \\
+                doc: "A player is about to take items out of a slot of a container, asked as \
                       `on_putting`.",
                 fields: &[
                     PLAYER,

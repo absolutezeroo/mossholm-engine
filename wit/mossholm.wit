@@ -152,9 +152,7 @@ interface types {
         /// The block's cell.
         at: pos,
     }
-    /// A player is about to put items in a slot of a container: asked before, so that \
-                      `containers.refuse` keeps them out. Heard once a slot, moves within \
-                      the container included.
+    /// A player is about to put items in a slot of a container: asked before, so that `containers.refuse` keeps them out. Heard once a slot, moves within the container included.
     record containers-putting-event {
         /// The player.
         player: player,
@@ -167,8 +165,7 @@ interface types {
         /// The slot, from 1, among those the block's screen shows.
         slot: u32,
     }
-    /// A player is about to take items out of a slot of a container, asked as \
-                      `on_putting`.
+    /// A player is about to take items out of a slot of a container, asked as `on_putting`.
     record containers-taking-event {
         /// The player.
         player: player,

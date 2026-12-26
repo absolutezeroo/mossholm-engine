@@ -110,16 +110,13 @@ The stacks a block with a `container` component holds; they belong to its cell. 
 
 - `containers.on_loaded(handler)`: The stacks of a cell this script asked for are read. The handler gets a `ContainersLoadedEvent`:
   - `at: Pos`: The block's cell.
-- `containers.on_putting(handler)`: A player is about to put items in a slot of a container: asked before, so that \
-                      `containers.refuse` keeps them out. Heard once a slot, moves within \
-                      the container included. The handler gets a `ContainersPuttingEvent`:
+- `containers.on_putting(handler)`: A player is about to put items in a slot of a container: asked before, so that `containers.refuse` keeps them out. Heard once a slot, moves within the container included. The handler gets a `ContainersPuttingEvent`:
   - `player: Player`: The player.
   - `at: Pos`: The block's cell.
   - `item: ItemName`: What would go there.
   - `count: number`: How many.
   - `slot: number`: The slot, from 1, among those the block's screen shows.
-- `containers.on_taking(handler)`: A player is about to take items out of a slot of a container, asked as \
-                      `on_putting`. The handler gets a `ContainersTakingEvent`:
+- `containers.on_taking(handler)`: A player is about to take items out of a slot of a container, asked as `on_putting`. The handler gets a `ContainersTakingEvent`:
   - `player: Player`: The player.
   - `at: Pos`: The block's cell.
   - `item: ItemName`: What would leave it.

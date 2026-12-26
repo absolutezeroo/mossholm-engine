@@ -118,9 +118,7 @@ export type ContainersLoadedEvent = {
 	at: Pos,
 }
 
---- A player is about to put items in a slot of a container: asked before, so that \
-                      `containers.refuse` keeps them out. Heard once a slot, moves within \
-                      the container included.
+--- A player is about to put items in a slot of a container: asked before, so that `containers.refuse` keeps them out. Heard once a slot, moves within the container included.
 export type ContainersPuttingEvent = {
 	--- The player.
 	player: Player,
@@ -134,8 +132,7 @@ export type ContainersPuttingEvent = {
 	slot: number,
 }
 
---- A player is about to take items out of a slot of a container, asked as \
-                      `on_putting`.
+--- A player is about to take items out of a slot of a container, asked as `on_putting`.
 export type ContainersTakingEvent = {
 	--- The player.
 	player: Player,
@@ -369,12 +366,9 @@ declare items: {
 declare containers: {
 	--- The stacks of a cell this script asked for are read.
 	on_loaded: (handler: (event: ContainersLoadedEvent) -> ()) -> (),
-	--- A player is about to put items in a slot of a container: asked before, so that \
-                      `containers.refuse` keeps them out. Heard once a slot, moves within \
-                      the container included.
+	--- A player is about to put items in a slot of a container: asked before, so that `containers.refuse` keeps them out. Heard once a slot, moves within the container included.
 	on_putting: (handler: (event: ContainersPuttingEvent) -> ()) -> (),
-	--- A player is about to take items out of a slot of a container, asked as \
-                      `on_putting`.
+	--- A player is about to take items out of a slot of a container, asked as `on_putting`.
 	on_taking: (handler: (event: ContainersTakingEvent) -> ()) -> (),
 	--- A player put items in a container. Heard once for each item, after it is done; moving stacks about inside is not heard.
 	on_put: (handler: (event: ContainersPutEvent) -> ()) -> (),
