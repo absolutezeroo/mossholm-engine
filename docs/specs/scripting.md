@@ -199,6 +199,7 @@ What 0.1 holds, chosen among what the server already does:
 | `players` | joined, left | position, held | |
 | `items` | | | give |
 | `particles` | | | emit |
+| `sounds` | | | play |
 | `emotes` (experimental) | asked | | play, offer |
 
 Cases settled, each also in `script_api::RULES` where a modder must know it: an event comes after
@@ -297,8 +298,8 @@ Events:
 - A refused edit raises nothing. A change a script made raises nothing.
 - A player who joins and leaves in one tick: both events, in that order.
 - A handler that names a player who left since: the command is refused.
-- The `emotes` module is experimental and not offered by this step: a script that uses it does
-  not load.
+- The `emotes` module is experimental: a script that uses it loads only where
+  `script_experimental` is on.
 - While the server stops, no script runs.
 
 Commands, each judged alone (one refused is logged, the others run):
@@ -324,7 +325,7 @@ and escaped.
 
 ### Left for later
 
-The persisted state of a mod (step S3b), emotes, a way to refuse an action.
+The persisted state of a mod (step S3b), a way to refuse an action.
 
 ## Step S3b: what a mod keeps
 
@@ -513,7 +514,26 @@ drops the one it replaced); a button pressed on a screen a script has just repla
 its session is old).
 
 Not there: slots of a container of the screen's own (chests, furnaces: block entities, roadmap
-B5), and emotes, which need their own protocol step.
+B5).
+
+### Sounds and emotes
+
+Written 2026-12-26, not yet built or tested.
+
+- `sounds.play(sound, at)`: as `particles.emit`, heard by those within 5 chunks, 16 a player a
+  tick at most. The server reads no sound: a player whose packs lack it hears nothing.
+- `emotes`, experimental: `server.ron`'s `script_experimental` allows it, off by default; a
+  script that uses it elsewhere is left out. `cargo xtask mod-test` always allows it.
+- `emotes.on_asked`: while a script that runs hears it, a player's request is only told to the
+  scripts, once an emote's cooldown at most, and only for an emote a pack has; the server plays
+  none by itself. With no such script left running, requests play as usual. Stopping an emote
+  is always the player's.
+- `emotes.play`: the emote's own rule holds (cooldown, not while mining, not while moving
+  unless it goes on then).
+- `emotes.offer`: at most 64 names a pack has. The player's wheel shows those alone, in that
+  order, and the server refuses a request for another. Sent when the list changes, once a
+  cooldown at most. It lasts until the player leaves or is offered another list, a reload of
+  the scripts included: a mod offers it again in `players.on_joined`.
 
 ### S7: for the modder
 

@@ -15,6 +15,7 @@ interface types {
     type item-name = string;
     type effect-name = string;
     type emote-name = string;
+    type sound-name = string;
     type storage-key = string;
     /// A saved value as the guest writes it: the server keeps the bytes unread.
     type stored-value = list<u8>;
@@ -100,6 +101,13 @@ interface types {
     record particles-emit-command {
         /// What to start.
         effect: effect-name,
+        /// The block's cell.
+        at: pos,
+    }
+    /// Starts a sound for the players near; a player whose packs lack it hears nothing.
+    record sounds-play-command {
+        /// What to play, `pack:name`.
+        sound: sound-name,
         /// The block's cell.
         at: pos,
     }
@@ -225,7 +233,7 @@ interface types {
         player: option<player>,
         /// The cell it named, if it named one.
         at: option<pos>,
-        /// The block, item, effect or emote it named, if one.
+        /// The block, item, effect, sound or emote it named, if one.
         name: option<string>,
         /// How many it asked for, if it asked a number.
         count: option<u32>,
@@ -258,6 +266,7 @@ interface types {
         items-give(items-give-command),
         items-take(items-take-command),
         particles-emit(particles-emit-command),
+        sounds-play(sounds-play-command),
         areas-protect(areas-protect-command),
         areas-release(areas-release-command),
         screens-open(screens-open-command),

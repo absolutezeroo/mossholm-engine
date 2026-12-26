@@ -97,6 +97,7 @@ fn bounded(command: &Command) -> bool {
         Command::ItemsGive(give) => name(&give.item),
         Command::ItemsTake(take) => name(&take.item),
         Command::ParticlesEmit(emit) => name(&emit.effect),
+        Command::SoundsPlay(play) => name(&play.sound),
         Command::EmotesPlay(play) => name(&play.emote),
         Command::EmotesOffer(offer) => {
             offer.emotes.len() <= MAX_OFFERED && offer.emotes.iter().all(name)

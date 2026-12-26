@@ -10,10 +10,13 @@ use bevy::log::{debug, info, warn};
 use bevy::prelude::*;
 use game_content::screens::{ScreenDef, ValueKind};
 use game_persistence::{ModSpace, ModWrite};
-use game_protocol::{BoundedText, EffectName, ParticlesStarted, PlayerId, ScreenValue, StartsAt};
+use game_protocol::{
+    BoundedText, EffectName, ParticlesStarted, PlayerId, ScreenValue, SoundName, SoundStarted,
+    StartsAt,
+};
 use game_script::{
-    BlocksBrokenEvent, BlocksPlacedEvent, BlocksUsedEvent, Command, Event, Pos, ServerRefusedEvent,
-    Space, Tick,
+    BlocksBrokenEvent, BlocksPlacedEvent, BlocksUsedEvent, Command, Event, Hook, Pos,
+    ServerRefusedEvent, Space, Tick,
 };
 use game_sim::{Blocks, Bodies, BodyState, Items, PrevSimPos, SimPos, SimVel};
 use game_voxel::{Aabb, BlockPos, SubBlockPos};
@@ -23,7 +26,8 @@ use super::tell::Lines;
 use super::world::{Looked, Seen};
 use super::{Happened, Heard, ScriptSettings, Scripts, pack_of};
 use crate::edit::{Deed, Did, FlowContext, FrameEdits};
-use crate::effects::ParticlesAsked;
+use crate::effects::{ParticlesAsked, SoundsAsked};
+use crate::emotes::Emoting;
 use crate::inventory::{ItemSystem, SelectedSlot};
 use crate::mechanisms::BlockScripts;
 use crate::protected::{Area, Areas};
@@ -154,6 +158,8 @@ pub(super) fn run_scripts(
         ResMut<'_, ParticlesAsked>,
         ResMut<'_, Areas>,
         ResMut<'_, Lines>,
+        ResMut<'_, SoundsAsked>,
+        Emoting<'_, '_>,
     ),
     world_limits: Res<'_, WorldLimits>,
     settings: Res<'_, ScriptSettings>,
@@ -183,6 +189,8 @@ pub(super) fn run_scripts(
             host.push(event);
         }
     }
+    // A player's own emotes wait for a script's word while one decides them.
+    asked_of.4.scripts_decide(host.hears(Hook::EmotesAsked));
     if host.waiting() == 0 && !host.has_due(clock.ticks()) {
         return;
     }
@@ -403,9 +411,32 @@ pub(super) fn run_scripts(
                             }
                         }
                     }
-                    Command::EmotesPlay(_) | Command::EmotesOffer(_) => {
-                        Some("emotes are not there yet".to_owned())
+                    Command::SoundsPlay(play) => {
+                        let at = block_pos(play.at);
+                        match SoundName::new(&play.sound) {
+                            None => Some("no sound name".to_owned()),
+                            Some(_) if !at.is_in_world() => {
+                                Some("the cell is past the world's edge".to_owned())
+                            }
+                            Some(sound) => {
+                                let at = StartsAt::Block(at);
+                                (!asked_of.3.ask(SoundStarted { sound, at }))
+                                    .then(|| "too many sounds in this tick".to_owned())
+                            }
+                        }
                     }
+                    Command::EmotesPlay(play) => match present.entity(play.player) {
+                        Some(entity) => {
+                            (asked_of.4.play(entity, &play.emote).err()).map(ToOwned::to_owned)
+                        }
+                        None => Some("the player left".to_owned()),
+                    },
+                    Command::EmotesOffer(offer) => match present.entity(offer.player) {
+                        Some(entity) => {
+                            (asked_of.4.offer(entity, &offer.emotes).err()).map(ToOwned::to_owned)
+                        }
+                        None => Some("the player left".to_owned()),
+                    },
                 }
             };
             if let Some(why) = refused {
@@ -521,6 +552,10 @@ fn refusal(command: &Command, why: String) -> ServerRefusedEvent {
         Command::ParticlesEmit(emit) => {
             (told.at, told.name) = (Some(emit.at), Some(emit.effect.clone()));
             "particles.emit"
+        }
+        Command::SoundsPlay(play) => {
+            (told.at, told.name) = (Some(play.at), Some(play.sound.clone()));
+            "sounds.play"
         }
         Command::EmotesPlay(play) => {
             (told.player, told.name) = (Some(play.player), Some(play.emote.clone()));

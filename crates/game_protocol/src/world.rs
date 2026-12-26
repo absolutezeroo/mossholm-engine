@@ -24,6 +24,9 @@ pub const MAX_CHUNK_PAYLOAD_LEN: usize = MAX_COMPRESSED_CHUNK_LEN;
 /// Bytes of a line a mod tells a player ([`WorldToClient::Notice`]).
 pub const MAX_NOTICE_BYTES: usize = 256;
 
+/// Emotes a mod's script offers one player at most ([`WorldToClient::EmotesOffered`]).
+pub const MAX_OFFERED_EMOTES: usize = 64;
+
 /// Server -> client messages of the `World` channel. One reliable ordered channel carries
 /// chunk data, unloads, block changes and edit acks, so the client never sees an edit before
 /// its chunk, and sees the `BlockChanged` of its own edit before the edit's `EditAck`.
@@ -188,12 +191,19 @@ pub enum WorldToClient {
         text: crate::BoundedText<MAX_NOTICE_BYTES>,
         seconds: u8,
     },
-    /// What the player has of its gauges (ADR 0086, protocol v43): sent to that player alone, as it
+    /// The emotes a mod's script offers this player, in order (ADR 0050, protocol v43): its
+    /// client shows those alone until it leaves or is sent another list. The server refuses a
+    /// request for another, whatever the client shows. Decoding checks the count and the names'
+    /// form.
+    EmotesOffered {
+        emotes: BoundedList<crate::EmoteName, MAX_OFFERED_EMOTES>,
+    },
+    /// What the player has of its gauges (ADR 0086, protocol v44): sent to that player alone, as it
     /// enters the world and when a value was set or a rate changed, never as time passes (the client
     /// computes it). It says all of those the player may see. Decoding bounds their count alone: a
     /// number the client's registry has not is ignored, and a value is brought within its bounds.
     Gauges(GaugesNow),
-    /// The player this client plays died (ADR 0086, protocol v43): sent to it alone, once. `words`:
+    /// The player this client plays died (ADR 0086, protocol v44): sent to it alone, once. `words`:
     /// the key of what is said of it, a text of the packs' language files; without it, or when the
     /// client has no such text, its own words. That the player is dead is in its replicated
     /// `MoveAbilities`; it stays so until `ClientIntent::ComeBack`.

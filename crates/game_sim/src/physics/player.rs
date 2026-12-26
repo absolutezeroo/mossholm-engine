@@ -193,7 +193,7 @@ pub struct MoveAbilities {
     /// May noclip (protocol v13, ADR 0031): `MoveInput::NOCLIP` is honoured while flying.
     /// Without it the bit is cleared before use.
     pub noclip: bool,
-    /// Does nothing by itself (protocol v43, ADR 0086: a dead player): whatever its input says, its
+    /// Does nothing by itself (protocol v44, ADR 0086: a dead player): whatever its input says, its
     /// body stands where it is, or falls.
     pub inert: bool,
 }

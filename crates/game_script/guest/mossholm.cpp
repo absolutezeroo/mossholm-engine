@@ -710,6 +710,14 @@ int particles_emit(lua_State* L) {
     return 0;
 }
 
+int sounds_play(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_SOUNDS_PLAY);
+    out.val.sounds_play.at = position(L, 2);
+    out.val.sounds_play.sound = name(L, 1);
+    asked.push_back(out);
+    return 0;
+}
+
 int emotes_play(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_EMOTES_PLAY);
     out.val.emotes_play.player = player(L, 1);
@@ -809,6 +817,7 @@ const std::vector<Module>& modules() {
         {"items", {}, {{"count", items_count}, {"give", items_give}, {"take", items_take}}},
         {"storage", {}, {{"get", storage_get}, {"set", storage_set}}},
         {"particles", {}, {{"emit", particles_emit}}},
+        {"sounds", {}, {{"play", sounds_play}}},
         {"time", {}, {{"now", time_now}}},
         {"timers",
          {{"on_fired", MOSSHOLM_SCRIPT_API_TYPES_HOOK_TIMERS_FIRED}},

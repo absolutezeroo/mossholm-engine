@@ -3,7 +3,7 @@
 //! loads them, without a world; what each script adds; then the scenarios of `<pack>/tests/`.
 //!
 //! A scenario is a RON list of what happens (`Joined`, `Left`, `Broken`, `Placed`, `Used`,
-//! `Typed`, `Pressed`, `Closed`, `Wait` in seconds) and of `Asks`: what the scripts asked since
+//! `Typed`, `Pressed`, `Closed`, `Emoted`, `Wait` in seconds) and of `Asks`: what the scripts asked since
 //! the last one, by name, in order. The world it plays in is empty: no block is read, and a
 //! player holds nothing.
 
@@ -12,11 +12,12 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, anyhow, bail};
 use game_content::blocks::{PackChoice, ScriptParam, ScriptedBlock};
+use game_content::script_api;
 use game_content::scripts::PackScript;
 use game_script::{
-    BlocksBrokenEvent, BlocksPlacedEvent, BlocksUsedEvent, Command, CommandsTypedEvent, Event,
-    Guest, Limits, PlayersJoinedEvent, PlayersLeftEvent, Pos, ScreensClosedEvent,
-    ScreensPressedEvent, ScriptHost, ScriptWorld,
+    BlocksBrokenEvent, BlocksPlacedEvent, BlocksUsedEvent, Command, CommandsTypedEvent,
+    EmotesAskedEvent, Event, Guest, Limits, PlayersJoinedEvent, PlayersLeftEvent, Pos,
+    ScreensClosedEvent, ScreensPressedEvent, ScriptHost, ScriptWorld,
 };
 use serde::Deserialize;
 
@@ -59,6 +60,11 @@ enum Step {
     Closed {
         player: u32,
         screen: String,
+    },
+    /// A player asked for an emote, as a script that decides them hears it.
+    Emoted {
+        player: u32,
+        emote: String,
     },
     Wait(u32),
     Asks(Vec<String>),
@@ -130,6 +136,7 @@ fn name(command: &Command) -> &'static str {
         Command::ItemsGive(_) => "items.give",
         Command::ItemsTake(_) => "items.take",
         Command::ParticlesEmit(_) => "particles.emit",
+        Command::SoundsPlay(_) => "sounds.play",
         Command::EmotesPlay(_) => "emotes.play",
         Command::EmotesOffer(_) => "emotes.offer",
     }
@@ -137,7 +144,9 @@ fn name(command: &Command) -> &'static str {
 
 /// The scripts loaded in a runtime of their own, so that a scenario starts from nothing kept.
 fn load(guest: &Guest, scripts: &[PackScript]) -> anyhow::Result<ScriptHost<Played>> {
-    let mut host = ScriptHost::new(guest, Limits::default(), &[])
+    // Experimental modules too: a mod that uses one is still to be tested.
+    let allowed: Vec<_> = script_api::experimental().collect();
+    let mut host = ScriptHost::new(guest, Limits::default(), &allowed)
         .map_err(|error| anyhow!("the runtime does not start: {error}"))?;
     for script in scripts {
         host.load(&script.name, &script.source)
@@ -266,6 +275,10 @@ fn play(
             Step::Closed { player, screen } => {
                 world.screens.remove(&player);
                 host.push(Event::ScreensClosed(ScreensClosedEvent { player, screen }));
+            }
+            Step::Emoted { player, emote } => {
+                world.players.insert(player);
+                host.push(Event::EmotesAsked(EmotesAskedEvent { player, emote }));
             }
             Step::Wait(seconds) => {
                 world.ticks += u64::from(seconds) * u64::from(game_sim::TICK_HZ);

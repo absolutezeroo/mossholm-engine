@@ -328,6 +328,8 @@ The hand (`src/gaze.rs` too, protocol v25): `ClientIntent::Hold { item }` is kep
 
 `src/emotes.rs` (ADR 0074, protocol v27): `ClientIntent::Emote` is kept as `AskedEmote`, the last one winning, and answered in `FixedPostUpdate`, after the movement, at the tick after the one its client names (`edit::is_ahead`, a second at most: what the client did before is simulated and applied by then): an emote starts when the world's packs have it (`EmoteRules`, read with the content, sent to nobody), `emote_cooldown_ticks` after the last start (`server.ron`, 15 by default, 1 to 600), while its player does not mine and, unless its rule lets it go on then, does not move. A refusal is counted and logged at `debug`; nothing is answered. What plays is `PlayerEmote`, a state with its first tick, sent to the players who receive that player when it starts and ends only. It ends at its time, when its player mines, breaks, places or uses a block, asks for another or for none, and moves unless its rule says otherwise (`EmotePlayed::ends_in`, which its own client reads too). Tests in the file, end to end in `game_client`'s `net/tests/edits/seen.rs`.
 
+A mod's script may have a say (`Emoting`, experimental). While a running script hears `emotes.asked` (`ScriptsDecide`, set by `run_scripts`), a request is only told to the scripts (`EmoteAsked`), once a cooldown at most, and only `emotes.play` starts one, by the same rules. `emotes.offer` keeps a list on the player: a request outside it is refused here, and `tell_offers` sends it to the client (`EmotesOffered`, protocol v43) when it changed, once a cooldown at most.
+
 ### Gauges
 
 ADR 0086, `src/gauges.rs`. `PlayerGauges`, on each player, holds `game_sim`'s flows on `WorldClock`,

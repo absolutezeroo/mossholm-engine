@@ -22,6 +22,7 @@ export type BlockName = string
 export type ItemName = string
 export type EffectName = string
 export type EmoteName = string
+export type SoundName = string
 --- What `storage` keeps: a table holds these, under strings or numbers.
 export type Value = number | string | boolean | {{ [any]: any }}
 
@@ -115,7 +116,7 @@ export type ServerRefusedEvent = {
 	player: Player?,
 	--- The cell it named, if it named one.
 	at: Pos?,
-	--- The block, item, effect or emote it named, if one.
+	--- The block, item, effect, sound or emote it named, if one.
 	name: string?,
 	--- How many it asked for, if it asked a number.
 	count: number?,
@@ -185,6 +186,12 @@ declare storage: {
 declare particles: {
 	--- Starts an effect for the players near.
 	emit: (effect: EffectName, at: Pos) -> (),
+}
+
+--- Sounds heard around a place.
+declare sounds: {
+	--- Starts a sound for the players near; a player whose packs lack it hears nothing.
+	play: (sound: SoundName, at: Pos) -> (),
 }
 
 --- The world's own time.
