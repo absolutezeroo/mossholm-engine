@@ -14,6 +14,7 @@ the module you change, and update it in the same commit when its behaviour chang
 - [Terrain meshing and rendering](#terrain-meshing-and-rendering): Chunk updates are bounded per frame, Rendering, Chunk entities and GPU culling, Cave culling, Collapses, Grass and plants
 - [Far view](#far-view): Far view
 - [Light and shading](#light-and-shading): Terrain light, The hour, What the sky looks like, The biomes' skies, The weather's sky, What falls, Strikes and the limit on flashes, Shading
+- [Particles](#particles): What starts them, How they move, How they are drawn
 - [Content](#content)
 - [Player: camera, aiming and edits](#player-camera-aiming-and-edits): The local player, Camera view, Crosshair, Targeting, Placements, Mixed cells, Interact, Fly
 - [Texts](#texts)
@@ -271,6 +272,22 @@ A strike (`src/skies/strikes.rs`) is worked out by each client from the present 
 **Sky** (`src/shading/sky/triangle.rs`, `triangle.wesl`, ADR 0080): one triangle over the view, at the far end of the depth range. Its colour, `sky_colour(direction, frame)` in `frame_light.wesl`, is a function of the pixel's direction alone: horizon to zenith by height, horizon to lit horizon by side. `with_fog` calls the same function for the same pixel, so what the fog hides wholly is the sky behind it: change the sky's colour there and nowhere else. What hangs in the sky (`sky/objects.rs`, resource `SkyObjects`: discs, each a layer of `SkyImages`, and stars) is drawn over that colour by the same triangle, never by the fog, from a buffer of its own of a constant size; `SkyNow::clear` is how much of it is seen (none for an eye in a fluid). The stars are computed: one at most a cell of a grid around the sky, each pixel taking the share of it that a star covers, so none twinkles. Both add half a level of noise (`dithered`), in the shader because the target has 8 bits; a pixel no fog reaches gets none. The triangle uses the place Bevy's main opaque pass keeps for its `Skybox` (after the opaque and the cut-out meshes, before the blended ones: a fluid is drawn over it): our systems write `SkyboxPipelineId` and `SkyboxBindGroup` on the views that have a `DistanceFog`, and no camera may have a `Skybox`. The same pipeline can move to a pass of its own if that place stops being right.
 
 **Which sky is drawn** (`fit_fog`, resource `DrawnSky`): `SkyNow` in a session; the constant `SKY` on the title and while leaving, since the title's texts are checked against it; the fluid's fog colour all around when the eye is in a fluid (its light stays the sky's). The camera's fog colour and the clear colour follow the horizon.
+
+## Particles
+
+ADR 0083; how a pack writes them: `docs/specs/particles.md`. `particles::Looks` holds the packs' effects, read at the start and again with F3+A; a wrong set keeps the last good one.
+
+### What starts them
+
+Each system of `StartsParticles` pushes in `Starts` (512 a frame at most), then `particles::play` starts them all. `events.rs`: the cells the light thread's results wrote (`BlocksWritten`), first and last value of each compared, so that a door that opens or a pushed block is neither broken nor placed, the 24 nearest; steps, landings, fluids entered and strikes, from how players are drawn; what the server tells (`ParticlesTold`). `given.rs`: a table by chunk near the camera of the blocks that give something off, made once for each content of the chunk and kept by weak pointers, then drawn from by its rates: no walk of blocks each frame. `air.rs`: places drawn at random around the camera, each effect starting where all it asks for holds. `character/particles.rs`: clips by their own time, worn parts by their rate, from the bones where they were last drawn.
+
+### How they move
+
+`pool.rs` moves every particle a frame at a time, a long frame cut short, along one axis at a time against the blocks' collision shapes, so that a fast one does not go through a floor; one that starts in a block may leave it. `ParticleSettings::most` caps them, `amount` thins what starts. The light (`TerrainLight`) is read again when a particle changes cell, and now and then.
+
+### How they are drawn
+
+`shading/particles.rs`: one storage buffer of 4,096 squares written in place, two meshes that draw it (cut, then blended from far to near) after the fluids, lit by `shade_lit`'s own helpers and under the same fog. Block pieces come from the terrain's texture array, pictures from an atlas of their own (`ParticlePictures`). A blended particle behind a fluid is drawn over it.
 
 ## Content
 

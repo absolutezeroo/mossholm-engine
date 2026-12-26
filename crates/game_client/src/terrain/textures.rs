@@ -13,6 +13,8 @@ mod array;
 mod mips;
 mod strips;
 
+use std::collections::BTreeMap;
+
 use bevy::ecs::resource::Resource;
 use game_content::{
     appearance::{GlowTexture, MAX_TEXTURE_LAYERS, PackAppearances, Replay, TiledTexture},
@@ -117,15 +119,28 @@ pub struct BlockTextures {
 /// The images of the block textures, by layer ([`BlockTextures::pixels`]): each `TEXTURE_SIZE`²
 /// RGBA8 sRGB pixels, rows top to bottom.
 #[derive(Resource, Default, Debug)]
-pub struct BlockPixels(Vec<Vec<u8>>);
+pub struct BlockPixels {
+    layers: Vec<Vec<u8>>,
+    /// The image of the array each number past the textures' own shows first.
+    others: BTreeMap<u16, u16>,
+}
 
 impl BlockPixels {
     pub fn of(layers: Vec<Vec<u8>>) -> Self {
-        Self(layers)
+        Self {
+            layers,
+            others: BTreeMap::new(),
+        }
     }
 
     pub fn layer(&self, layer: u16) -> Option<&[u8]> {
-        self.0.get(usize::from(layer)).map(Vec::as_slice)
+        self.layers.get(usize::from(layer)).map(Vec::as_slice)
+    }
+
+    /// The image of the texture array that the number `layer` of a look shows, at its start.
+    #[must_use]
+    pub fn image(&self, layer: u16) -> u16 {
+        self.others.get(&layer).copied().unwrap_or(layer)
     }
 }
 
@@ -348,11 +363,22 @@ impl BlockTextures {
         // A replay's number, after the layers', shows its texture's images.
         let replays = self.replays.iter().map(|replay| replay.layer);
         let shown = (0..).take(self.layers.len()).chain(replays);
-        BlockPixels::of(
+        let mut pixels = BlockPixels::of(
             shown
                 .map(|layer| self.layer_rgba(layer).unwrap_or_default().to_vec())
                 .collect(),
-        )
+        );
+        let first = self.layers.len();
+        for (i, replay) in self.replays.iter().enumerate() {
+            if let Ok(number) = u16::try_from(first + i) {
+                pixels.others.insert(number, replay.layer);
+            }
+        }
+        for (tiled, _) in &self.tiled {
+            let numbers = tiled.numbers().map(|number| (number, tiled.layer));
+            pixels.others.extend(numbers);
+        }
+        pixels
     }
 
     /// Layers of the array, the missing texture included.

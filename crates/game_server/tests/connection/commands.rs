@@ -116,7 +116,9 @@ fn a_client_learns_the_commands_it_may_run_and_their_changes() {
     let names = command_name_lists(&net).pop().unwrap();
     assert_eq!(
         names,
-        ["grant", "help", "remember", "revoke", "role", "whoami"],
+        [
+            "grant", "help", "particle", "remember", "revoke", "role", "whoami"
+        ],
         "sorted, no cheat command where cheats are forbidden"
     );
 }

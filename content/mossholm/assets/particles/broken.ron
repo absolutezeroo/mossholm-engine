@@ -1,0 +1,20 @@
+// What a block gives when it is broken, unless its look says otherwise (`particles: (broken: [...])`):
+// pieces of its own texture, thrown out of its whole cell.
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    seen_from: 48,
+    emitters: [(
+        look: block(pixels: 4),
+        count: (26, 34),
+        outward: (0.8, 2.6),
+        toward: (0, 1, 0),
+        spread_degrees: 60,
+        speed: (0, 2),
+        gravity: 20,
+        drag: 0.6,
+        at_blocks: bounces(0.2),
+        life_s: (0.5, 1.4),
+        size: (0.07, 0.15),
+        size_over_life: [(0, 1), (0.8, 1), (1, 0)],
+    )],
+)

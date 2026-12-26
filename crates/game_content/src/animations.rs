@@ -17,7 +17,9 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use crate::{emotes::PackEmotes, items::ItemRegistry, pack::PackManifest};
+use crate::{
+    emotes::PackEmotes, items::ItemRegistry, pack::PackManifest, particles::ClipParticles,
+};
 
 mod load;
 mod poise;
@@ -202,6 +204,9 @@ pub struct BodyClip {
     /// How long it takes to come in over the last clip; without it, the player's own setting.
     #[serde(default)]
     pub fade_ms: Option<u16>,
+    /// The particles that go with this movement: `[(effect: "mymod:trail", from: "back", every_s: 0.1)]`.
+    #[serde(default)]
+    pub particles: Vec<ClipParticles>,
 }
 
 /// The clip of an arm that strikes once, or again and again: it mines, places or uses.
@@ -261,6 +266,9 @@ pub struct EmoteClip {
     /// Stays at its end rather than starting again there.
     #[serde(default)]
     pub once: bool,
+    /// As [`BodyClip::particles`].
+    #[serde(default)]
+    pub particles: Vec<ClipParticles>,
 }
 
 /// What is in the hand a clip is for. The most precise one that fits is played.

@@ -11,7 +11,8 @@
 //! [`skies::load_skies`], ADR 0080), the words of its language files
 //! (`assets/lang/<code>.ron`, [`lang::parse_languages`]),
 //! and the client-side block appearances
-//! (`assets/blocks/<name>.ron`, [`appearance::load_engine_appearances`], ADR 0022).
+//! (`assets/blocks/<name>.ron`, [`appearance::load_engine_appearances`], ADR 0022), and its particles
+//! (`assets/particles/<name>.ron`, [`particles::load_particles`], ADR 0083).
 //! Plan and format rationale: report "Modular content and voxel mods"; rules: `AGENTS.md`.
 //!
 //! No Bevy and no file I/O: every function takes the file *contents* as `&str`, the binaries
@@ -45,6 +46,7 @@ pub mod lang;
 pub mod listing;
 pub mod missing;
 pub mod pack;
+pub mod particles;
 mod program;
 pub mod report;
 pub mod screens;
@@ -357,6 +359,10 @@ pub enum ContentError {
     /// the entry.
     #[error("{at}: {message}")]
     Sky { at: String, message: String },
+    /// An effect, or what a block says of its own, that cannot be (ADR 0083); `at` is the file as
+    /// shown to the user, and the entry.
+    #[error("{at}: {message}")]
+    Particles { at: String, message: String },
     /// A setting or an action a pack adds to the options (`at`: the file, the entry, the field).
     #[error("{at}: {message}")]
     ClientOption { at: String, message: String },

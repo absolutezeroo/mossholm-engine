@@ -1,0 +1,19 @@
+// A leaf that comes off and falls from side to side. Its picture is grey: it takes the tint of its block.
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    emitters: [(
+        look: picture(texture: "leaf", frames: 4, plays: one),
+        colored_by: tint,
+        gravity: 1.2,
+        drag: 1.4,
+        sway: (blocks: 0.7, every_s: 2.6),
+        spin_degrees: (-70, 70),
+        turn_degrees: (-180, 180),
+        // On the ground, or on water, it lies until its end.
+        at_blocks: stops,
+        at_fluids: stops,
+        life_s: (9, 13),
+        size: (0.14, 0.22),
+        size_over_life: [(0, 1), (0.9, 1), (1, 0)],
+    )],
+)

@@ -71,6 +71,20 @@ fn held_light_at(position: vec3<f32>, held: HeldLight) -> vec3<f32> {
     return clamp(reach / 15.0, vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
+// The light a surface at `position` gets, whatever way it faces: `light` as `shade_lit` has it.
+fn brightness_at(
+    position: vec3<f32>,
+    light: vec4<f32>,
+    look: ShadingLook,
+    frame: FrameLight,
+) -> vec3<f32> {
+    let held_part = held_light_at(position, frame.held);
+    let curve = light_curve(vec4<f32>(max(light.rgb, held_part), light.a));
+    let sky = curve.a * frame.sky_light.rgb;
+    let brightness = max(max(sky, curve.rgb * look.block_light), vec3<f32>(look.darkness));
+    return brightness;
+}
+
 // Lights a fragment (ADR 0044): `ao` is the corner's AO level (0 fully occluded, 1 open; 1
 // where there is none); `light` the cell's red, green and blue block light and its sky light,
 // each 0 to 1, interpolated (smooth light, ADR 0042); the held light adds to the block channels,
@@ -86,40 +100,50 @@ fn shade_lit(
     frame: FrameLight,
 ) -> vec4<f32> {
     let base = pbr_input.material.base_color;
-    let held_part = held_light_at(pbr_input.world_position.xyz, frame.held);
-    let curve = light_curve(vec4<f32>(max(light.rgb, held_part), light.a));
-    let sky = curve.a * frame.sky_light.rgb;
-    let brightness = max(max(sky, curve.rgb * look.block_light), vec3<f32>(look.darkness));
+    let brightness = brightness_at(pbr_input.world_position.xyz, light, look, frame);
     let shade = face_brightness(pbr_input.N, look) * ao_light(ao, look);
     let emissive = pbr_input.material.emissive.rgb * base.a;
     return vec4<f32>(base.rgb * shade * brightness + emissive, base.a);
 }
 
+// How much of what is at `position` the fog hides, 0 to 1. The fog's range is the camera's
+// `DistanceFog`, which `game_client::shading::fog` fits to the view distance.
+fn fog_hides(position: vec3<f32>) -> f32 {
+    var hidden = 0.0;
+    @if(DISTANCE_FOG)
+    if (view_bindings::fog.mode == mesh_view_types::FOG_MODE_LINEAR) {
+        let start = view_bindings::fog.be.x;
+        let end = view_bindings::fog.be.y;
+        let away = distance(view_bindings::view.world_position.xyz, position);
+        hidden = 1.0 - clamp((end - away) / max(end - start, 1e-4), 0.0, 1.0);
+    }
+    return hidden;
+}
+
+// `color` under the fog that hides `hidden` of it, at the pixel `position`: its colour is the sky's in
+// the direction of the pixel, so that what the fog hides wholly takes the colour of the sky behind it.
+fn under_fog(color: vec3<f32>, position: vec2<f32>, hidden: f32, frame: FrameLight) -> vec3<f32> {
+    let direction = pixel_direction(
+        position,
+        view_bindings::view.main_pass_viewport,
+        view_bindings::view.view_from_clip,
+        view_bindings::view.world_from_view,
+    );
+    return dithered(mix(color, sky_colour(direction, frame), hidden), position, hidden);
+}
+
 // The end of every lit shader (ADR 0080): the fog over `color`, then what Bevy does last (the
-// alpha's premultiplication). The fog's range is the camera's `DistanceFog`, which
-// `game_client::shading::fog` fits to the view distance; its colour is the sky's in the direction
-// of the pixel, so that what the fog hides wholly takes the colour of the sky behind it. A pixel
-// no fog reaches is left as it is, without noise.
+// alpha's premultiplication). A pixel no fog reaches is left as it is, without noise.
 fn with_fog(pbr_input: PbrInput, color: vec4<f32>, frame: FrameLight) -> vec4<f32> {
     var rest = pbr_input;
     var fogged = color;
     @if(DISTANCE_FOG)
     if ((pbr_input.material.flags & STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT) != 0u
         && view_bindings::fog.mode == mesh_view_types::FOG_MODE_LINEAR) {
-        let start = view_bindings::fog.be.x;
-        let end = view_bindings::fog.be.y;
-        let away = distance(view_bindings::view.world_position.xyz, pbr_input.world_position.xyz);
-        let hidden = 1.0 - clamp((end - away) / max(end - start, 1e-4), 0.0, 1.0);
+        let hidden = fog_hides(pbr_input.world_position.xyz);
         if (hidden > 0.0) {
             let position = pbr_input.frag_coord.xy;
-            let direction = pixel_direction(
-                position,
-                view_bindings::view.main_pass_viewport,
-                view_bindings::view.view_from_clip,
-                view_bindings::view.world_from_view,
-            );
-            let mixed = mix(color.rgb, sky_colour(direction, frame), hidden);
-            fogged = vec4<f32>(dithered(mixed, position, hidden), color.a);
+            fogged = vec4<f32>(under_fog(color.rgb, position, hidden, frame), color.a);
         }
         // Done: Bevy's would add one colour over it.
         rest.material.flags = rest.material.flags & ~STANDARD_MATERIAL_FLAGS_FOG_ENABLED_BIT;

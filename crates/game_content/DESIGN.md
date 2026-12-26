@@ -352,6 +352,10 @@ report alike.
 
 Tests: `src/skies/tests.rs`, `src/skies/looks/tests.rs`, `src/snapshot/tests.rs`.
 
+## Particles
+
+ADR 0083. `load_particles` reads every pack's `assets/particles/` and the `particles` of its block looks, all errors collected; the client alone calls it, nothing of it is hashed. `file.rs` is what the files write, `particles.rs` what they are once checked, `blocks.rs` what a block gives. `resolve.rs` turns names into effects once every pack is read: `replaces`, the engine pack's effect of the event's name for a block that says nothing, and a refusal of effects that start each other in a circle. What a rule or a command starts (`particles` of `responds`) is only a name to the server: whether a pack has it is the client's to know.
+
 ## Screens
 
 `load_screens` reads each pack's `screens/` (definitions) and `assets/screens/` (looks), ADR

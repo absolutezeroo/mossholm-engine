@@ -46,8 +46,8 @@ pub(super) fn check_connect(
     }
 }
 
-/// Every condition of the entry's `states`, `animation`, `glow`, `moving` and `model` names a property of
-/// the block and values it has.
+/// Every condition of the entry's `states`, `animation`, `glow`, `moving`, `model` and `particles` names a
+/// property of the block and values it has.
 pub(super) fn check_states(
     origin: &EntryAt<'_>,
     entry: &AppearanceEntry,
@@ -70,12 +70,19 @@ pub(super) fn check_states(
         let conditions = part.conditions();
         conditions.map(move |(field, when)| (format!("moving[{i}].{field}"), when))
     });
+    let given = entry.particles.iter().flat_map(|own| {
+        let given = own.given_off.iter();
+        given.map(|given| &given.when)
+    });
     let conditions = (drawn.enumerate().map(|(i, when)| ("states", i, when)))
         .chain((animated.enumerate()).map(|(i, when)| ("animation.states", i, when)))
         .chain((glowing.enumerate()).map(|(i, when)| ("glow.states", i, when)))
         .map(|(list, i, when)| (format!("{list}[{i}].when"), when))
         .chain(moving)
-        .chain(entry.model.iter().flat_map(model::Model::conditions));
+        .chain(entry.model.iter().flat_map(model::Model::conditions))
+        .chain(
+            (given.enumerate()).map(|(i, when)| (format!("particles.given_off[{i}].when"), when)),
+        );
     for (field, when) in conditions {
         for (property, Condition(values)) in when {
             let known = properties

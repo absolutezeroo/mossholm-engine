@@ -1,0 +1,25 @@
+// Grains of sand the wind carries, over a desert by day.
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    seen_from: 40,
+    emitters: [(
+        count: (2, 4),
+        from: ball(radius: 0.6),
+        color: ["#e9d8a6", "#d9c58d"],
+        toward: (1, 0.08, 0.35),
+        spread_degrees: 8,
+        speed: (2.5, 5),
+        gravity: 0.6,
+        life_s: (1.2, 2.4),
+        size: (0.02, 0.045),
+        at_fluids: ends,
+    )],
+    appears: [(
+        per_s: 90,
+        within: 24,
+        biomes: ["core:desert"],
+        hours: (7, 19),
+        sky: open,
+        over: ["mossholm_survival:sand"],
+    )],
+)

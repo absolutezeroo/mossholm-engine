@@ -198,6 +198,7 @@ cargo nextest run -p game_client --features debug_remote --locked
 | Meshing, materials, culling, falls | `src/terrain/` | Terrain meshing and rendering |
 | Far view: tiles, meshing, drawn mask, far plane, request | `src/terrain/far.rs`, `src/terrain/far/`, `src/net/far_view.rs` | Far view |
 | The hour here, what the sky looks like | `src/skies.rs`, `src/skies/` | Light and shading, "The hour" |
+| Particles (ADR 0083) | `src/particles.rs`, `src/particles/`, `src/shading/particles.rs`, `src/character/particles.rs` | Particles |
 | Light thread, shading, fog | `src/terrain/light/`, `src/shading/` | Light and shading |
 | Looks and textures from packs | `src/content.rs` | Content |
 | Actions and their keys | `src/input.rs`, `src/input/` | Player: camera, aiming and edits |

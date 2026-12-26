@@ -1,0 +1,15 @@
+// The drop of `water_drop`, once it lets go.
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    emitters: [(
+        color: ["#5f93ec", "#7fb0f5"],
+        glow: 0,
+        facing: along,
+        gravity: 18,
+        life_s: 8,
+        size: 0.06,
+        at_blocks: ends,
+        at_fluids: ends,
+        at_contact: ["drop_splash"],
+    )],
+)

@@ -65,6 +65,8 @@ pub(super) fn plugin(app: &mut App) {
                 .after(clouds::place)
                 // The strips name the mesh built this frame.
                 .before(AssetEventSystems)
+                // Never the same entities, which their queries cannot say.
+                .before(crate::shading::particles::draw)
                 .before(TransformSystems::Propagate)
                 .before(VisibilitySystems::VisibilityPropagate),
         );

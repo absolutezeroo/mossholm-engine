@@ -50,7 +50,7 @@ use std::collections::BTreeSet;
 
 use crate::mechanisms::{BlockUpdates, MechanismLimits};
 use bevy::prelude::*;
-use game_protocol::WorldToClient;
+use game_protocol::{ParticlesStarted, WorldToClient};
 use game_sim::Tick;
 use game_voxel::{BlockId, BlockPos, ChunkPos, ItemTypeId};
 
@@ -182,6 +182,8 @@ pub(crate) struct FrameEdits {
     signalled: Signalled,
     /// What the blocks that change with time have to do with the records (ADR 0053).
     aged: Aged,
+    /// The effects of particles its rules started, in order.
+    particles: Vec<ParticlesStarted>,
     /// The columns above which the sky opened or closed, by the chunk that is under it
     /// ([`FrameEdits::update_sky`]): of the frame, and of the chunks that came since the last one.
     turned: std::collections::BTreeMap<ChunkPos, game_voxel::chunk::ColumnMask>,
@@ -203,6 +205,11 @@ impl FrameEdits {
             not_saving,
             ..Self::default()
         }
+    }
+
+    /// What its rules started, taken.
+    pub(crate) fn take_particles(&mut self) -> Vec<ParticlesStarted> {
+        std::mem::take(&mut self.particles)
     }
 
     /// Before each tick's requests: refuses them all when `not_saving`, and records every

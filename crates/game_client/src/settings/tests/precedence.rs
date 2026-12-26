@@ -63,6 +63,7 @@ fn the_template_reads_back_to_the_defaults() {
         "animation",
         "fog",
         "sky",
+        "particles",
         "far_view",
         "connection",
         "remote",

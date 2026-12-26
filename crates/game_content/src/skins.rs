@@ -18,7 +18,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 
-use crate::{LoadError, ParseError, animations::BodySlot, parse_hex_color, parse_ron_with};
+use crate::{
+    LoadError, ParseError, animations::BodySlot, parse_hex_color, parse_ron_with,
+    particles::PartParticles,
+};
 
 pub use composite::{LayerPixels, Ramp, composite_texel, recode};
 pub use resolve::resolve_look;
@@ -200,6 +203,9 @@ pub struct GeometryPart {
     /// without it, the part is held as its model is.
     #[serde(default)]
     pub plays: BTreeMap<BodySlot, PartClip>,
+    /// The particles it gives off: `[(effect: "mymod:glitter", per_s: 3, offset: (0, 0.4, 0))]`.
+    #[serde(default)]
+    pub particles: Vec<PartParticles>,
 }
 
 /// A clip of a part's own model: it turns and moves that model's nodes, never the bones of the character.

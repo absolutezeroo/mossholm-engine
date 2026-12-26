@@ -1,0 +1,16 @@
+// What the ground gives under someone who falls on it: the harder, the more of it.
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    emitters: [(
+        look: block(pixels: 4),
+        count: (8, 12),
+        toward: (0, 1, 0),
+        spread_degrees: 80,
+        speed: (1, 3),
+        gravity: 18,
+        drag: 1,
+        life_s: (0.3, 0.8),
+        size: (0.05, 0.11),
+        size_over_life: [(0, 1), (0.7, 1), (1, 0)],
+    )],
+)

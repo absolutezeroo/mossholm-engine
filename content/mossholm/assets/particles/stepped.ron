@@ -1,0 +1,16 @@
+// What the ground gives under someone who walks on it.
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    seen_from: 24,
+    emitters: [(
+        look: block(pixels: 3),
+        count: (1, 3),
+        toward: (0, 1, 0),
+        spread_degrees: 65,
+        speed: (0.5, 1.5),
+        gravity: 14,
+        life_s: (0.2, 0.5),
+        size: (0.04, 0.08),
+        size_over_life: [(0, 1), (0.7, 1), (1, 0)],
+    )],
+)

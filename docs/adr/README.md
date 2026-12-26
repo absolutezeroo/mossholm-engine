@@ -89,3 +89,4 @@ Still proposed: ADR 0054, whose MCP server is not built. The shared scheduler (0
 | 0080 | [The hour is a saved anchor over the world clock, and a pack describes the sky in rules and looks](0080-the-hour-is-a-saved-anchor-and-a-pack-describes-the-sky.md) | Proposed (2026-12-26) |
 | 0081 | [Weather is a sequence of dated spells the server computes, and clients never get its seed](0081-weather-is-a-computed-sequence-of-dated-spells.md) | Proposed (2026-12-26) |
 | 0082 | [A character is assembled from what the world's packs bring, and stays a look](0082-a-character-is-assembled-from-what-the-world-s-packs-bring.md) | Proposed (2026-12-26) |
+| 0083 | [Particles are effects described by packs, and simulated on the client's processor](0083-particles-are-effects-of-packs-the-client-simulates.md) | Proposed (2026-12-26) |

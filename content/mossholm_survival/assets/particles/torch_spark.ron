@@ -1,0 +1,18 @@
+// A spark over a torch that is lit.
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    seen_from: 24,
+    emitters: [(
+        from: ball(radius: 0.07),
+        color_over_life: [(0, "#ffd08a"), (0.5, "#ff7a3a"), (1, "#7a1d10")],
+        glow: 1,
+        toward: (0, 1, 0),
+        spread_degrees: 25,
+        speed: (0.15, 0.45),
+        sway: (blocks: 0.05, every_s: 1.1),
+        life_s: (0.6, 1.3),
+        size: (0.03, 0.06),
+        size_over_life: [(0, 1), (1, 0)],
+        at_blocks: through,
+    )],
+)

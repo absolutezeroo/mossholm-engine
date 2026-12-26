@@ -25,6 +25,7 @@ use super::{
 use crate::commands::{Rights, ServerRights};
 use crate::far::ServerSurface;
 use crate::mechanisms::{BlockUpdates, Bounded, CollapseRules, MechanismLimits};
+use crate::particles::ParticlesAsked;
 use crate::schedule::ServerSet;
 use crate::session::{HostLink, LinkIdentity, SessionPlayer, Sessions};
 use crate::streaming::{ChunkHolders, ChunkStream};
@@ -304,6 +305,7 @@ pub(crate) struct Followers<'w> {
     sky: ResMut<'w, ServerSky>,
     surface: Option<ResMut<'w, ServerSurface>>,
     saves: ResMut<'w, ChunkSaves>,
+    particles: ResMut<'w, ParticlesAsked>,
 }
 
 /// Every frame, edits or not: what time does, the changes' consequences (blocks losing their support
@@ -334,6 +336,7 @@ pub(crate) fn settle_edits(
         mut sky,
         mut surface,
         mut saves,
+        mut particles,
     } = followers;
     let limits = limits.clamped();
     frame.begin_settling();
@@ -371,6 +374,9 @@ pub(crate) fn settle_edits(
         &felt,
         &bodies,
     );
+    for started in frame.take_particles() {
+        particles.ask(started);
+    }
     frame.flow(&mut flow, &mut updates.flow, limits.flow, observed, &bodies);
     frame.settle(&mut flow, updates, limits.settle_budget(), &bodies);
     // How strong the signals these changes touch are now (ADR 0075): nothing but what reads them follows

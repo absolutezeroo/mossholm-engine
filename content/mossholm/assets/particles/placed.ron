@@ -1,0 +1,14 @@
+// What a block gives when it is placed: a little dust around it.
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    emitters: [(
+        colored_by: block,
+        count: (6, 9),
+        outward: (0.5, 1.2),
+        gravity: 3,
+        drag: 3,
+        life_s: (0.25, 0.6),
+        size: (0.04, 0.08),
+        size_over_life: [(0, 1), (1, 0)],
+    )],
+)

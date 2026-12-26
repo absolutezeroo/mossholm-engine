@@ -217,7 +217,8 @@ ANIMS += [
          ("wave", 0.5, "loop", WAVE), ("cheer", 1.8, "once", CHEER),
          ("sit", 3.0, "loop", sampled(3.0, sit, 0.1))]
 # By clip, how it is played: `once`, and how long it takes to come in.
-EMOTES = {"cheer": ", fade_ms: 100, once: true", "dance": ", fade_ms: 250", "sit": ", fade_ms: 350", "wave": ""}
+CONFETTI = ", ".join(f'(effect: "mossholm_survival:confetti", from: "hand_{side}", at_s: 0.4)' for side in "rl")
+EMOTES = {"cheer": f", fade_ms: 100, once: true, particles: [{CONFETTI}]", "dance": ", fade_ms: 250", "sit": ", fade_ms: 350", "wave": ""}
 # How the player holds itself whatever clip plays (`game_content::animations::Poise` says what each is).
 POISE = {
     "hips_most": 50, "feet_planted": 55, "torso_share": 0.4, "torso_most": 35,

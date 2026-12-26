@@ -1,1 +1,6 @@
-(textures: all("crying_obsidian"))
+(
+    textures: all("crying_obsidian"),
+    particles: (given_off: [
+        (effect: "tear", per_s: 0.08, from: bottom),
+    ]),
+)

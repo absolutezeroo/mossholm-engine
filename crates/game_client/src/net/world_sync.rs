@@ -22,7 +22,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_net::IntentChannel;
 use game_profiler::{Measure, now};
-use game_protocol::{ClientIntent, WorldToClient};
+use game_protocol::{ClientIntent, ParticlesStarted, WorldToClient};
 use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{Cell, ChunkPos, ChunkRevision};
 use lightyear::prelude::{MessageReceiver, MessageSender};
@@ -49,6 +49,26 @@ static APPLY: Measure = Measure::new("world.messages");
 
 /// Why the client leaves a server that would fill its memory.
 const TOO_MUCH_WORLD: &str = "mossholm.lost.too_much_world";
+
+/// The most effects the server starts in a frame.
+const MOST_TOLD: usize = 256;
+
+/// What the server had start since the last frame.
+#[derive(Resource, Default, Debug)]
+pub struct ParticlesTold(Vec<ParticlesStarted>);
+
+impl ParticlesTold {
+    /// Past [`MOST_TOLD`] in a frame, it does not start, whatever the server says.
+    pub fn add(&mut self, started: ParticlesStarted) {
+        if self.0.len() < MOST_TOLD {
+            self.0.push(started);
+        }
+    }
+
+    pub fn take(&mut self) -> Vec<ParticlesStarted> {
+        std::mem::take(&mut self.0)
+    }
+}
 
 pub fn plugin(app: &mut App) {
     // Every frame: lightyear drops unread messages in `Last`.
@@ -411,6 +431,13 @@ pub(crate) fn apply_world_messages(
                         world.get_resource_mut::<crate::skies::weather::SkyWeather>()
                     {
                         crate::skies::weather::tell(&mut weather, now);
+                    }
+                });
+            }
+            WorldToClient::Particles(started) => {
+                commands.queue(move |world: &mut World| {
+                    if let Some(mut told) = world.get_resource_mut::<ParticlesTold>() {
+                        told.add(started);
                     }
                 });
             }

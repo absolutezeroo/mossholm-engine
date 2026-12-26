@@ -12,7 +12,7 @@ use super::pack::Drawn;
 
 /// The name of the appearance file that draws `id`: its block type's (one file for every state
 /// of a block), else its own (an untyped registry, a placeholder).
-pub(super) fn file_name_of(registry: &BlockRegistry, id: BlockId) -> &str {
+pub(crate) fn file_name_of(registry: &BlockRegistry, id: BlockId) -> &str {
     registry
         .block_type(id)
         .and_then(|block| registry.type_name(block))
@@ -138,7 +138,7 @@ pub(super) fn part_variants(
 }
 
 /// The property values of state `id` by name (none for an untyped block).
-pub(super) fn state_values(registry: &BlockRegistry, id: BlockId) -> BTreeMap<&str, &str> {
+pub(crate) fn state_values(registry: &BlockRegistry, id: BlockId) -> BTreeMap<&str, &str> {
     registry
         .block_type(id)
         .map(|block| {

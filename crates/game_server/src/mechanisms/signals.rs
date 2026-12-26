@@ -677,6 +677,7 @@ impl Answer {
             from: self.state,
             to: self.to,
             tells: Vec::new(),
+            particles: Vec::new(),
         })
     }
 }

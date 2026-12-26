@@ -27,6 +27,7 @@ use crate::character::material::{CharacterExtension, CharacterMaterial};
 use crate::debug::DebugAction;
 use crate::shading::ShadingLook;
 use crate::shading::frame_light::{FrameLightBuffer, frame_light_buffer};
+use crate::shading::particles::ParticleDrawing;
 use crate::shading::sky::clouds::CloudsMaterial;
 use crate::shading::sky::falling::{self, FallsMaterial, Strip};
 use crate::terrain::chunks::{ChunkMaterial, CutoutMaterial, TranslucentMaterial};
@@ -117,6 +118,17 @@ fn draw_everything(app: &mut App) {
     let strip = world.resource_mut::<Assets<Mesh>>().add(strip);
     let falls = world.resource::<FallsMaterial>().0.clone();
     world.spawn((Mesh3d(strip), MeshMaterial3d(falls), NoFrustumCulling));
+    // Particles are hidden while there are none: something seen, of each kind.
+    let square = world
+        .resource_mut::<Assets<Mesh>>()
+        .add(Rectangle::default().mesh().build());
+    for material in world.resource::<ParticleDrawing>().materials.clone() {
+        world.spawn((
+            Mesh3d(square.clone()),
+            MeshMaterial3d(material),
+            NoFrustumCulling,
+        ));
+    }
 
     world.spawn((Character, Transform::default(), Visibility::default()));
     world.write_message(DebugAction::FrameGraph);

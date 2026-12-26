@@ -48,11 +48,12 @@ pub(super) fn register(app: &mut App) {
 }
 
 /// The cell the feet of the issuer's own player are in ([`Sessions::player_of_link`]).
-fn feet(
+pub(super) fn feet(
     call: &CommandCall,
     sessions: &Sessions,
     links: &Query<'_, '_, &LinkIdentity>,
     players: &Query<'_, '_, (&SimPos, &ControlledBy)>,
+    none: &str,
 ) -> Result<BlockPos, ReplyText> {
     call.link()
         .and_then(|link| {
@@ -62,7 +63,7 @@ fn feet(
         })
         .and_then(|entity| players.get(entity).ok())
         .map(|(pos, _)| pos.0.block())
-        .ok_or_else(|| ReplyText::new("mossholm.fluid.no_player", &[]))
+        .ok_or_else(|| ReplyText::new(none, &[]))
 }
 
 /// The source of the fluid `name` names: its full name, or the part after the namespace when
@@ -101,7 +102,13 @@ fn pour(
     };
     let source = source_named(&blocks, name)
         .ok_or_else(|| ReplyText::new("mossholm.fluid.unknown", &[name]))?;
-    let pos = feet(&call, &sessions, &links, &players)?;
+    let pos = feet(
+        &call,
+        &sessions,
+        &links,
+        &players,
+        "mossholm.fluid.no_player",
+    )?;
     let fits = world
         .cell(pos)
         .is_some_and(|cell| pos.is_in_world() && blocks.fits_fluid(cell, source));
@@ -126,7 +133,13 @@ fn drain(
             .clamp(0, MAX_DRAIN_RADIUS),
         _ => 0,
     };
-    let feet = feet(&call, &sessions, &links, &players)?;
+    let feet = feet(
+        &call,
+        &sessions,
+        &links,
+        &players,
+        "mossholm.fluid.no_player",
+    )?;
     let around = || -radius..=radius;
     let cells: Vec<BlockPos> = around()
         .flat_map(|dy| {

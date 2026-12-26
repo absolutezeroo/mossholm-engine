@@ -1,0 +1,17 @@
+// What a block gives while it is being mined: a few pieces of it, off the face that is struck.
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    emitters: [(
+        look: block(pixels: 4),
+        count: (2, 4),
+        outward: (0.8, 1.8),
+        toward: (0, 1, 0),
+        spread_degrees: 50,
+        speed: (0.4, 1.4),
+        gravity: 20,
+        at_blocks: bounces(0.2),
+        life_s: (0.3, 0.8),
+        size: (0.05, 0.1),
+        size_over_life: [(0, 1), (0.8, 1), (1, 0)],
+    )],
+)

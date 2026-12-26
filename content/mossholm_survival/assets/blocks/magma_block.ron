@@ -1,4 +1,11 @@
 // Appearance of `mossholm_survival:magma_block` (client side, ADR 0022). Format: `AppearanceEntry`
 // in crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/.
 // Faithful 32x's texture, animated (CREDITS.md).
-(textures: all("magma_block"))
+(
+    textures: all("magma_block"),
+    // It smokes in the air, and has the water over it bubble.
+    particles: (given_off: [
+        (effect: "hot_smoke", per_s: 0.05, from: top),
+        (effect: "bubble", per_s: 1.5, from: top, needs: [(side: top, of: ["mossholm_survival:water"])]),
+    ]),
+)

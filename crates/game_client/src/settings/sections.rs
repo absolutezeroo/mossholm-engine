@@ -24,6 +24,8 @@ use crate::debug::remote_settings::RemoteSettings;
 use crate::input::{KeyBindings, KeyNames};
 use crate::net::connection::ConnectionSettings;
 use crate::net::players::smoothing::OtherPlayersSettings;
+use crate::particles::options::{Amount, ParticleSettings};
+use crate::particles::pool::MOST;
 use crate::player::camera::OrbitCameraSettings;
 use crate::player::control::FlyControls;
 use crate::shading::fog::FogSettings;
@@ -489,6 +491,34 @@ section! {
         flashes: Flashes = Any => {
             page: Page::Video,
             level: Level::Player,
+        },
+    }
+}
+
+section! {
+    /// The particles of the packs: how many show, and how often what players do gives some.
+    "particles": ParticlesLayer => ParticleSettings {
+        /// Particles: "off", "reduced" (about a third of them) or "full".
+        amount: Amount = Any => {
+            page: Page::Video,
+            level: Level::Player,
+        },
+        /// Particles at once at most: the next ones do not come.
+        most: usize = 64..=MOST => {
+            level: Level::Advanced,
+            scale: Scale::Exponential,
+        },
+        /// Blocks a player goes on the ground between two steps that give off particles.
+        step_blocks: f32 = 0.25..=8.0 => {
+            level: Level::Advanced,
+        },
+        /// How fast a player reaches the ground for it to give off particles, in blocks per second.
+        landing_speed: f32 = 1.0..=60.0 => {
+            level: Level::Advanced,
+        },
+        /// Milliseconds between two strikes on a block being mined.
+        struck_ms: u32 = 50..=2000 => {
+            level: Level::Advanced,
         },
     }
 }

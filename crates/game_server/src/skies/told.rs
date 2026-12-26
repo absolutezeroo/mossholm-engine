@@ -53,14 +53,14 @@ pub(super) fn tell_day(
 
 /// This link was told the weather.
 #[derive(Component)]
-pub(super) struct ToldWeather;
+pub(crate) struct ToldWeather;
 
 /// What was last told of the weather, and the tick from which it is something else.
 type Last = Option<(WeatherNow, Option<u64>)>;
 
 /// Tells each link in game that does not know, as [`tell_day`]. Drawn again only when the spell ends or
 /// the weather is changed: a comparison the other ticks.
-pub(super) fn tell_weather(
+pub(crate) fn tell_weather(
     (weather, skies, clock): (
         Res<'_, WorldWeather>,
         Option<Res<'_, Skies>>,

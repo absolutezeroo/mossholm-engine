@@ -17,7 +17,7 @@ use super::moving::MovingPart;
 use super::playing::{BlockAnimation, BlockGlow};
 use super::states::{Drawing, DrawnStates};
 use super::turned::file_name_of;
-use crate::{blocks::BlockTag, parse_hex_color};
+use crate::{blocks::BlockTag, parse_hex_color, particles::ParticlesOfBlock};
 
 /// One block's appearance, the contents of `assets/blocks/<name>.ron`:
 ///
@@ -112,6 +112,11 @@ pub struct AppearanceEntry {
     /// For a block that hides none of its neighbours' faces.
     #[serde(default = "drawn")]
     pub body: bool,
+    /// `particles: (stepped: ["puff"], given_off: [(effect: "smoke", per_s: 2, from: top)])`: the
+    /// particles it gives ([`ParticlesOfBlock`], ADR 0083). Without it, those of its own texture when it
+    /// is broken, placed, struck, walked on or fallen on.
+    #[serde(default)]
+    pub particles: Option<ParticlesOfBlock>,
 }
 
 pub(super) fn drawn() -> bool {

@@ -1,0 +1,17 @@
+// Grains that fall from under what is loose, of its colour.
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    seen_from: 20,
+    emitters: [(
+        colored_by: block,
+        per_s: 14,
+        lasts_s: (0.3, 1),
+        count: 0,
+        gravity: 9,
+        drag: 0.6,
+        life_s: 3,
+        size: (0.02, 0.05),
+        at_blocks: ends,
+        at_fluids: ends,
+    )],
+)

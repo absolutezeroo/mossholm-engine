@@ -33,9 +33,11 @@ pub use moving::{
 };
 use pack::Drawn;
 pub use pack::{PackAppearances, TolerantAppearances};
+pub(crate) use playing::meets;
 pub use playing::{AnimatedStates, BlockAnimation, BlockGlow, GlowTexture, GlowingStates, Replay};
 pub use states::{DrawnStates, Extra};
-use turned::{file_name_of, fine_turns, lying_looks, oriented, part_variants};
+pub(crate) use turned::{file_name_of, state_values};
+use turned::{fine_turns, lying_looks, oriented, part_variants};
 
 /// Most layers of the block texture array, the missing-texture layer included: the minimum
 /// `max_texture_array_layers` every wgpu backend guarantees (WebGPU, downlevel, WebGL2), so a

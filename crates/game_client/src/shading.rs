@@ -12,6 +12,7 @@
 //!   (ADR 0080): the held light and the sky's;
 //! - [`held_light`]: the local player's held light (ADR 0042);
 //! - [`sky`]: what the sky is now, its light and its colours, and the triangle that draws it;
+//! - [`particles`]: how particles are drawn (ADR 0083);
 //! - [`fog`]: the distance fog fitted to the view distance the server grants, of the sky's colour.
 //!
 //! Windowed app only ([`build_app`](crate::build_app)).
@@ -20,6 +21,7 @@ pub mod fog;
 pub mod frame_light;
 pub mod held_light;
 pub mod lighting;
+pub mod particles;
 #[cfg(test)]
 mod shader_tests;
 pub mod sky;
@@ -109,6 +111,7 @@ pub fn plugin(app: &mut App) {
         sky::triangle::plugin,
         sky::clouds::plugin,
         sky::falling::plugin,
+        particles::plugin,
         fog::plugin,
     ));
 }

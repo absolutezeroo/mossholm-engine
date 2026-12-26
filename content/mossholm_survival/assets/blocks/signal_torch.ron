@@ -46,4 +46,9 @@
             faces: { front: (uv: (0, 0, 16, 16)), back: (uv: (0, 0, 16, 16)) },
         ),
     ]),
+    // Sparks at the end of the stick, while it is lit.
+    particles: (given_off: [
+        (effect: "torch_spark", per_s: 1.2, point: (8, 13, 12), when: { "powered": false, "mount": "behind" }),
+        (effect: "torch_spark", per_s: 1.2, point: (8, 8, 6), when: { "powered": false, "mount": ["below", "above"] }),
+    ]),
 )

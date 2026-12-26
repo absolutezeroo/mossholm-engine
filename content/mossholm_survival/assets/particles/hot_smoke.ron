@@ -1,0 +1,17 @@
+// A thin smoke, over what is hot.
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    emitters: [(
+        look: picture(texture: "smoke", frames: 8),
+        color: ["#7a706a", "#5d5550"],
+        drawn: soft,
+        toward: (0, 1, 0),
+        speed: (0.3, 0.7),
+        sway: (blocks: 0.15, every_s: 3),
+        life_s: (1.5, 3),
+        size: (0.18, 0.3),
+        size_over_life: [(0, 0.5), (1, 1.5)],
+        at_blocks: through,
+        at_fluids: ends,
+    )],
+)

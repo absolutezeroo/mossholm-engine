@@ -15,6 +15,7 @@ use crate::{
     file_stem, is_pack_path,
     pack::{PackManifest, pack_set},
     parse_ron_with,
+    particles::{ClipParticles, clip_problems},
 };
 
 /// The clips of every character of `characters` (`pack:name`), which each have some, from the
@@ -148,6 +149,7 @@ impl Load<'_> {
                 _ => {}
             }
             self.fade(&at, clip.fade_ms);
+            self.particles(&at, &clip.particles);
             fill(&mut slots.body, slot, clip, &at, source, &mut self.errors);
         }
         for (what, entries, into) in [
@@ -180,6 +182,7 @@ impl Load<'_> {
             let at = format!("{}: emote `{name}`", source.file);
             self.clip(&at, source.pack, &clip.clip, &mut clip.model);
             self.fade(&at, clip.fade_ms);
+            self.particles(&at, &clip.particles);
             self.named(&at, source, &name);
             fill(&mut slots.emote, name, clip, &at, source, &mut self.errors);
         }
@@ -224,6 +227,12 @@ impl Load<'_> {
             self.within_reach(Source { file: at, ..source }, name);
         } else {
             self.error(at, "expected `namespace:name`".to_owned());
+        }
+    }
+
+    fn particles(&mut self, at: &str, particles: &[ClipParticles]) {
+        for problem in clip_problems(particles) {
+            self.error(at, problem);
         }
     }
 

@@ -11,11 +11,11 @@ mod appearance;
 mod biomes;
 mod command;
 mod edit;
-mod emote;
 mod far;
 mod input;
 mod item;
 mod lan;
+mod names;
 mod player;
 mod pre_game;
 mod ui;
@@ -36,7 +36,6 @@ pub use game_voxel::ItemTypeId;
 // The replies in English, for both consoles.
 pub use command::text::{MarkedLine, failure_text, printable, reply_text};
 pub use edit::{ClientIntent, Edit, EditResult, PlaceAim, VIEW_DISTANCE_MAX, VIEW_DISTANCE_MIN};
-pub use emote::{EmoteName, MAX_EMOTE_NAME_BYTES};
 pub use far::{
     FAR_VIEW_MAX, FarToClient, InvalidTileKey, MAX_TILE_PAYLOAD_LEN, TilePayload,
     TilePayloadTooLarge, WireTileKey,
@@ -51,6 +50,7 @@ pub use lan::{
     decode_announcement, decode_reply, decode_request, device_from_user_data, device_user_data,
     encode_announcement, encode_reply, encode_request, is_hidden,
 };
+pub use names::{ContentName, EffectName, EmoteName, MAX_CONTENT_NAME_BYTES, MAX_EMOTE_NAME_BYTES};
 pub use player::PlayerId;
 pub use pre_game::{
     MAX_PACK_ID_BYTES, MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN, MAX_WORLD_PACKS,
@@ -63,11 +63,11 @@ pub use ui::{
 };
 pub use world::{
     BlockPush, ChangedCell, ChunkPayload, DayTime, EncodedChunk, FallenColumn, MAX_CHANGED_CELLS,
-    MAX_CHUNK_PAYLOAD_LEN, MAX_FALLEN_CELLS, MAX_FALLEN_COLUMNS, MAX_PUSHED_CELLS, PayloadTooLarge,
-    SkyMask, WeatherNow, WeatherSpell, WorldToClient,
+    MAX_CHUNK_PAYLOAD_LEN, MAX_FALLEN_CELLS, MAX_FALLEN_COLUMNS, MAX_PUSHED_CELLS, ParticlesAt,
+    ParticlesStarted, PayloadTooLarge, SkyMask, WeatherNow, WeatherSpell, WorldToClient,
 };
 
 /// Protocol version exchanged during the handshake. Any wire format change (adding, removing
 /// or reordering a variant or field) increments this value and adds an entry to
 /// `PROTOCOL_CHANGELOG.md`. Checked by `cargo xtask protocol-check`.
-pub const PROTOCOL_VERSION: u32 = 38;
+pub const PROTOCOL_VERSION: u32 = 39;

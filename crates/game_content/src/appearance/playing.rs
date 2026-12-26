@@ -56,7 +56,7 @@ pub(super) fn glows() -> bool {
 }
 
 /// Whether the state whose values are `values` meets the condition `when`.
-pub(super) fn meets(when: &BTreeMap<String, Condition>, values: &BTreeMap<&str, &str>) -> bool {
+pub(crate) fn meets(when: &BTreeMap<String, Condition>, values: &BTreeMap<&str, &str>) -> bool {
     when.iter().all(|(property, Condition(accepted))| {
         values
             .get(property.as_str())

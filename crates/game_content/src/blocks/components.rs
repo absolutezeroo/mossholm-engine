@@ -100,9 +100,9 @@ pub(super) use pushes::{
     every_component, name_problems as push_name_problems, tags_of as push_tags_of,
 };
 pub use responds::{
-    MAX_NEAR, MAX_NEAR_CELLS, MAX_RESPONSE_ACTIONS, MAX_RESPONSE_NAMES, MAX_RESPONSE_TEST_DEPTH,
-    MAX_RESPONSE_TESTS, MAX_RESPONSES, MAX_WORD_BYTES, Responds, Response, ResponseAction,
-    ResponseChange, ResponseEvent, ResponseRule, ResponseTest, TypeResponses,
+    MAX_EFFECT_NAME_BYTES, MAX_NEAR, MAX_NEAR_CELLS, MAX_RESPONSE_ACTIONS, MAX_RESPONSE_NAMES,
+    MAX_RESPONSE_TEST_DEPTH, MAX_RESPONSE_TESTS, MAX_RESPONSES, MAX_WORD_BYTES, Responds, Response,
+    ResponseAction, ResponseChange, ResponseEvent, ResponseRule, ResponseTest, TypeResponses,
 };
 pub(super) use responds::{
     TagValues, name_problems as responds_name_problems, tags_of as responds_tags_of,

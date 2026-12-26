@@ -1,0 +1,27 @@
+// Fireflies over the grass, on the nights it does not rain.
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    seen_from: 40,
+    emitters: [(
+        look: picture(texture: "glow"),
+        color: ["#d8ff7a", "#f2ff9c"],
+        drawn: add,
+        glow: 1,
+        from: ball(radius: 0.8),
+        speed: (0.1, 0.4),
+        sway: (blocks: 0.8, every_s: 3.5),
+        life_s: (4, 7),
+        size: (0.08, 0.13),
+        opacity_over_life: [(0, 0), (0.15, 1), (0.3, 0.15), (0.5, 1), (0.65, 0.1), (0.85, 1), (1, 0)],
+        at_blocks: stops,
+    )],
+    appears: [(
+        per_s: 80,
+        within: 24,
+        hours: (20, 5),
+        weathers: ["mossholm_survival:clear", "mossholm_survival:overcast"],
+        sky: open,
+        light: (0, 9),
+        over: ["mossholm_survival:grass_block"],
+    )],
+)

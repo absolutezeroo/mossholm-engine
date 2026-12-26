@@ -17,6 +17,7 @@ mod lan;
 mod looks;
 mod menu;
 mod net;
+mod particles;
 mod player;
 mod schedule;
 mod screens;
@@ -227,6 +228,7 @@ pub fn build_app(
     texts::install(&mut app, content_dir);
     ui::theme::install(&mut app, content_dir);
     skies::looks::install(&mut app, content_dir);
+    particles::looks::install(&mut app, content_dir);
     looks::install(&mut app, content_dir);
     if let Some(notice) = settings_notice {
         session::tell_at_start(&mut app, &notice);
@@ -291,6 +293,7 @@ fn assemble(
             terrain::far::view_plugin,
             shading::plugin,
             skies::view_plugin,
+            particles::plugin,
         ))
         .add_plugins((
             player::plugin,

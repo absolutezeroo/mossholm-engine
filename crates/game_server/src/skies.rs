@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use crate::schedule::ServerSet;
 
 mod day;
-mod told;
+pub(crate) mod told;
 mod weather;
 
 pub use day::WorldDay;

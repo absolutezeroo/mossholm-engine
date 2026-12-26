@@ -8,14 +8,13 @@
 use bevy::mesh::MeshTag;
 use bevy::prelude::*;
 use game_sim::{Bodies, BodyState};
-use game_voxel::light::{Light, MAX_LIGHT_LEVEL, SKY};
 
 use super::Character;
 use super::looks::LookSlot;
 use super::spawn::CharacterBones;
 use crate::coords::block_at;
 use crate::net::players::smoothing::OtherPlayer;
-use crate::terrain::light::TerrainLight;
+use crate::terrain::light::{TerrainLight, pack_light};
 use crate::units::to_blocks_f32;
 
 /// The tag a character's meshes were last given (light and look row).
@@ -27,21 +26,6 @@ struct TaggedLight(u32);
 #[must_use]
 pub fn mesh_tag(look_row: u16, light: u32) -> u32 {
     u32::from(look_row) << 16 | (light & 0xFFFF)
-}
-
-/// `light` as `character.wesl`'s `tag_light` reads it: red, green, blue, then 15 minus the
-/// sky, 4 bits each in the low 16 bits (the high 16 are the look's row, [`mesh_tag`]). A light
-/// not known (its chunk not held) is the open sky, as a tag of 0.
-#[must_use]
-pub fn pack_light(light: Option<Light>) -> u32 {
-    let Some(light) = light else {
-        return 0;
-    };
-    let level = |value: u8| u32::from(value.min(MAX_LIGHT_LEVEL));
-    level(light[0])
-        | level(light[1]) << 4
-        | level(light[2]) << 8
-        | (u32::from(MAX_LIGHT_LEVEL) - level(light[SKY])) << 12
 }
 
 pub(super) fn plugin(app: &mut App) {

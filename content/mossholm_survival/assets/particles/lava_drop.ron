@@ -1,0 +1,14 @@
+// A drop of lava that seeps through a rock. It hangs under the block, then falls (`lava_drop_falls`).
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    seen_from: 24,
+    emitters: [(
+        color: ["#ff7a1c", "#ffa733"],
+        glow: 1,
+        life_s: (1.9, 3.8),
+        size: 0.07,
+        size_over_life: [(0, 0.2), (1, 1)],
+        at_blocks: through,
+        at_end: ["lava_drop_falls"],
+    )],
+)

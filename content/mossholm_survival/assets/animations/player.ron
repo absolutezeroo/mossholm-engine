@@ -20,7 +20,7 @@
     use: [(clip: "place", contact: 0.12, first_person: "place_fp")],
     hold: [(clip: "hold", first_person: "hold_fp")],
     emote: {
-        "mossholm_survival:cheer": (clip: "cheer", fade_ms: 100, once: true),
+        "mossholm_survival:cheer": (clip: "cheer", fade_ms: 100, once: true, particles: [(effect: "mossholm_survival:confetti", from: "hand_r", at_s: 0.4), (effect: "mossholm_survival:confetti", from: "hand_l", at_s: 0.4)]),
         "mossholm_survival:dance": (clip: "dance", fade_ms: 250),
         "mossholm_survival:sit": (clip: "sit", fade_ms: 350),
         "mossholm_survival:wave": (clip: "wave"),

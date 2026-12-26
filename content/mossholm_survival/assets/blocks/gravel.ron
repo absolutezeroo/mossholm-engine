@@ -4,4 +4,8 @@
     textures: all("gravel"),
     // Grain without an up direction or baked light: every face turns, sides included.
     random_rotation: [north, south, east, west, up, down],
+    // Over a hole, it trickles.
+    particles: (given_off: [
+        (effect: "trickle", per_s: 0.015, from: bottom),
+    ]),
 )

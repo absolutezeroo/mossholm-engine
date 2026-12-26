@@ -5,9 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use game_voxel::registry::{PART, is_valid_name};
 
 use super::{
-    MAX_NEAR, MAX_NEAR_CELLS, MAX_RESPONSE_ACTIONS, MAX_RESPONSE_NAMES, MAX_RESPONSE_TEST_DEPTH,
-    MAX_RESPONSE_TESTS, MAX_RESPONSES, MAX_WORD_BYTES, Response, ResponseAction, ResponseEvent,
-    ResponseTest, SKY_OPEN_CELLS, every_test,
+    MAX_EFFECT_NAME_BYTES, MAX_NEAR, MAX_NEAR_CELLS, MAX_RESPONSE_ACTIONS, MAX_RESPONSE_NAMES,
+    MAX_RESPONSE_TEST_DEPTH, MAX_RESPONSE_TESTS, MAX_RESPONSES, MAX_WORD_BYTES, Response,
+    ResponseAction, ResponseEvent, ResponseTest, SKY_OPEN_CELLS, every_test,
 };
 use crate::blocks::BlockEntry;
 use crate::blocks::components::interact::{
@@ -201,6 +201,7 @@ impl<'a> Asked<'a> {
                     problems.extend(word_problem(word));
                     problems.extend(side_problems("sides", sides));
                 }
+                ResponseAction::Particles { effect } => problems.extend(effect_problem(effect)),
             }
         }
         if turned > 1 || (turned == 1 && !changed.is_empty()) {
@@ -331,6 +332,16 @@ pub(in crate::blocks::components) fn side_problems(
     twice
         .map(|(_, side)| format!("`{field}` names `{}` twice", side.name()))
         .collect()
+}
+
+/// What is wrong with the name of an effect: whether a pack has it is known to the clients alone, whose
+/// looks they are.
+fn effect_problem(effect: &str) -> Option<String> {
+    let whole =
+        game_voxel::registry::is_valid_name(effect) && effect.len() <= MAX_EFFECT_NAME_BYTES;
+    (!whole).then(|| {
+        format!("`particles` names `{effect}`: `pack:name`, at most {MAX_EFFECT_NAME_BYTES} bytes")
+    })
 }
 
 fn word_problem(word: &str) -> Option<String> {

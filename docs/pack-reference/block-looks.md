@@ -39,6 +39,7 @@ texture name is the stem of a PNG in the pack's `assets/textures/blocks/` (`"bas
 | `model` | [Model](#model) | allowed | `model: cross(planes: 2)`: free sheets and boxes drawn beside its `shape` (`Model`, ADR 0076). |
 | `until` | whole number, 0 to 65535 | allowed | `until: 8`: how many chunks away the `model` is still drawn. The models of a chunk go together, as far as the farthest of them says; one that says nothing is drawn everywhere. |
 | `body` | `true` or `false` | `true` | `body: false`: its `shape` is not drawn, its `moving` parts or its `model` are all there is to see of it. For a block that hides none of its neighbours' faces. |
+| `particles` | [ParticlesOfBlock](#particlesofblock) | allowed | `particles: (stepped: ["puff"], given_off: [(effect: "smoke", per_s: 2, from: top)])`: the particles it gives (`ParticlesOfBlock`, ADR 0083). Without it, those of its own texture when it is broken, placed, struck, walked on or fallen on. |
 
 ## Textures
 
@@ -512,3 +513,55 @@ A face of a `ModelElement`; each value is optional.
 | `texture` | text | allowed | The texture of this face; the element's, without it. |
 | `uv` | `(…)` of 4 × number | allowed | The part of its image it shows: left, top, right and bottom, in sixteenths of the image from its upper left; a right before its left, or a bottom before its top, mirrors it. Without it, what lies over the face were the image filling the cell, as on a block. |
 | `tinted` | `true` or `false` | allowed | Whether it takes the colour of the block's `tint`. Without it, a face with the block's own texture does as the block's, one with a texture of its own does not. |
+
+## ParticlesOfBlock
+
+The particles of a block (ADR 0083). Each list names effects, `name` for one of this pack's
+`assets/particles/` or `pack:name` for one of a pack it depends on. A list left out is the engine
+pack's effect of that name, made of the block's own texture; an empty one, `[]`, is nothing.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `broken` | list of text | allowed | When it is broken. |
+| `placed` | list of text | allowed | When it is placed. |
+| `struck` | list of text | allowed | While it is being mined, on the face that is struck. |
+| `stepped` | list of text | allowed | When someone walks on it. |
+| `landed` | list of text | allowed | When someone falls on it: the harder, the more of them. |
+| `entered` | list of text | allowed | When someone gets into it, for a fluid. |
+| `given_off` | list of [GivenOffFile](#givenofffile) | allowed | What it gives off by itself, as long as it is there. |
+
+## GivenOffFile
+
+What a block gives off by itself: smoke, sparks, what falls from under it, drops that seep through.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `effect` | text | refused | The effect, `name` or `pack:name`. |
+| `per_s` | number | refused | How often it starts, a second and a block: above 0, to 20. `0.02` is once in 50 seconds. |
+| `from` | [Side](#side) | allowed | Where it starts. |
+| `point` | `(…)` of number, number, number | allowed | The place it starts from, in sixteenths of a block from the block's corner, `(8, 14, 8)`: in place of all of what `from` says. It turns with the block. |
+| `open` | `true` or `false` | `true` | Whether it needs the cell it goes to, on the side `from` says, to have nothing solid in it. |
+| `when` | map from text to [Condition](blocks.md#condition) | allowed | The states it does so in, `{"lit": true}`: every one when left out. |
+| `needs` | list of [Neighbour](#neighbour) | allowed | What must be around the block, all of it: `[(side: top, of: ["ns:fluid"], within: 2)]`. |
+
+## Side
+
+A side of a block.
+
+| Written | What it is |
+|---|---|
+| `inside` | The default. Anywhere in it. |
+| `top` | On its top. |
+| `bottom` | Under it. |
+| `sides` | On one of its four sides, chosen each time. |
+| `faces` | On one of its six faces, chosen each time. |
+
+## Neighbour
+
+What a block has beside it.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `side` | [Side](#side) | refused | On which side: with `sides` or `faces`, on one of them at least. |
+| `of` | list of text | refused | The blocks or fluids it may be, `pack:name`, in any state. |
+| `within` | whole number, 0 to 255 | `1` | How many blocks away at most, 1 to 8: with 2, it goes through one block, whatever that is. |

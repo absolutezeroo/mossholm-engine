@@ -104,6 +104,14 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     `/time set` from noon to midnight, and `/weather set` several times in a row: the sky takes about four seconds
     and nothing flashes; is that too slow? Entering a world with a far view, and raising the view distance, the fog
     now opens in some five seconds instead of at once: is that pleasant?
+11n. **Particles** (ADR 0083). Break and place blocks of every kind, mine one, walk, run, jump, fall from high, jump in
+    water: enough, too much, the right size? Stand under each tree (leaves, needles, petals): do they fall often
+    enough, lie long enough? In a cave under a lake, or a stone put under water (and under one more): does it drip,
+    and splash where it falls? The same under lava. Then the signal torch lit and not, lava, magma in the air and
+    under water, sand over a hole, a glow crystal, crying obsidian. At night in the grass, fireflies; by day in
+    a desert, sand; in caves and in water, dust. The emote `cheer`, its confetti (new: keep it?). Options, Video, Particles:
+    off, reduced, full. Change a number of `assets/particles/falling_leaf.ron` and press F3+A.
+    `/particle mossholm_survival:lava_ember`. The pictures come from `tools/particle_textures/build.py`.
 
 ## The player (10 minutes)
 

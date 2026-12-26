@@ -5,6 +5,12 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v39 — 2026-12-26
+
+- Particles a rule or a command starts (ADR 0083). New variant 17 of `WorldToClient`, `Particles(ParticlesStarted)` on `WorldChannel`: `effect`, `pack:name`, a text of at most 64 bytes whose form is checked at decode, then `at`: variant 0, a block (three zigzag `i32`), or 1, a point (three zigzag `i32`, in 1/4096 of a block). Sent to the clients within 5 chunks that hold its chunk, at most 16 a tick each; the client bounds what it starts and ignores an effect it has no pack for.
+- No client message: `/particle` is a command like the others.
+- Goldens, for the owner's review: `world_to_client` (two lines added); `PROTOCOL_VERSION` 39: the LAN token request's and announcement's version byte becomes `27` (`tests/lan_golden.rs`).
+
 ## v38 — 2026-12-26
 
 - Wires on walls and ceilings (ADR 0075, second amendment of 2026-12-26; `CONTENT_HASH_VERSION` 24): in the registry snapshot, what a block type shows of signals ends, after its three `bool`s, with a varint count, then a raw byte each (`Face as u8`): for each of its states the side it lies on, or none at all when it lies on the block under it in every one. The client refuses a count that is neither, and a byte that names no side.

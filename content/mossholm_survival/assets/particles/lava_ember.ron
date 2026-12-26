@@ -1,0 +1,30 @@
+// Embers that jump out of lava, now and then, and fall back.
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    seen_from: 48,
+    emitters: [
+        (
+            count: (1, 3),
+            color_over_life: [(0, "#fff0a0"), (0.4, "#ff9a2a"), (1, "#8a1e08")],
+            glow: 1,
+            toward: (0, 1, 0),
+            spread_degrees: 30,
+            speed: (3, 6),
+            gravity: 12,
+            life_s: (0.7, 1.4),
+            size: (0.05, 0.1),
+            size_over_life: [(0, 1), (1, 0.2)],
+            at_fluids: ends,
+        ),
+        (
+            look: picture(texture: "smoke", frames: 8),
+            color: ["#4a4340"],
+            drawn: soft,
+            toward: (0, 1, 0),
+            speed: (0.4, 0.8),
+            life_s: (1.5, 2.5),
+            size: (0.3, 0.5),
+            size_over_life: [(0, 0.6), (1, 1.6)],
+        ),
+    ],
+)

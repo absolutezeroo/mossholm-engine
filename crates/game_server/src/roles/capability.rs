@@ -38,6 +38,9 @@ pub const TIME: &str = "mossholm.time";
 /// The capability to choose the weather (ADR 0081): `/weather`. A cheat.
 pub const WEATHER: &str = "mossholm.weather";
 
+/// The capability to have players see particles (ADR 0083): `/particle`. They change nothing: no cheat.
+pub const PARTICLES: &str = "mossholm.particles";
+
 /// A capability's id for this run: an index into [`CapabilitySet`]s.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CapabilityId(pub u16);
@@ -87,6 +90,7 @@ pub const BUILTIN_CAPABILITIES: &[(&str, &str, &str, bool)] = &[
     (GIVE, "Give oneself items", "admin", true),
     (TIME, "Set the hour", "admin", true),
     (WEATHER, "Choose the weather", "admin", true),
+    (PARTICLES, "Start particles", "admin", false),
     ("mossholm.spectate", "Become a spectator", "admin", true),
     (
         "mossholm.role.assign",

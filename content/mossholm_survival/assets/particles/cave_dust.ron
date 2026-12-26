@@ -1,0 +1,15 @@
+// Dust that hangs in the dark, under the ground.
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    seen_from: 16,
+    emitters: [(
+        color: ["#b8b0a4", "#948c82"],
+        drawn: soft,
+        sway: (blocks: 0.3, every_s: 6),
+        speed: (0.02, 0.12),
+        life_s: (4, 8),
+        size: (0.015, 0.03),
+        opacity_over_life: [(0, 0), (0.3, 0.5), (0.7, 0.5), (1, 0)],
+    )],
+    appears: [(per_s: 12, within: 10, sky: covered, light: (0, 11))],
+)

@@ -81,7 +81,7 @@ impl OtherPlayersSettings {
 
 /// The moment the other players are drawn at, in server ticks.
 #[derive(Resource, Debug, Default)]
-pub(super) struct DrawnClock {
+pub(crate) struct DrawnClock {
     now: Option<f64>,
     /// The newest server tick heard of.
     newest: Option<u32>,
@@ -388,7 +388,7 @@ fn mix(a: SubBlockPos, b: SubBlockPos, t: f64) -> SubBlockPos {
 /// clock's moment. The server's ticks come from the replication itself: the tick of a player's
 /// last change ([`ConfirmHistory`]), and the last one received whole, which goes on when nobody
 /// moves. Real time, since the virtual one is cut after a long frame.
-pub(super) fn draw_other_players(
+pub(crate) fn draw_other_players(
     time: Res<'_, Time<Real>>,
     settings: Res<'_, OtherPlayersSettings>,
     checkpoints: Res<'_, ReplicationCheckpointMap>,

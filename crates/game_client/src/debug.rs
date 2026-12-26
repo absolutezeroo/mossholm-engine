@@ -212,7 +212,7 @@ impl Default for DebugSettings {
     }
 }
 
-/// F3+A also reads the skies' files again.
+/// F3+A also reads the skies' and the particles' files again.
 fn read_skies_again(
     mut actions: MessageReader<'_, '_, DebugAction>,
     mut again: MessageWriter<'_, looks::ReadAgain>,
@@ -252,7 +252,8 @@ pub fn plugin(app: &mut App) {
         Update,
         read_skies_again
             .in_set(ClientSet::Controls)
-            .before(looks::ask_again),
+            .before(looks::ask_again)
+            .before(crate::particles::looks::ask_again),
     );
     app.add_plugins((
         chord::plugin,

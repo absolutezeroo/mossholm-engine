@@ -23,6 +23,7 @@ mod items;
 mod lan;
 mod lifecycle;
 mod movement;
+mod particles;
 mod players;
 mod pre_game;
 mod slots;

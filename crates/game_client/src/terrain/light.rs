@@ -16,12 +16,13 @@ use game_profiler::Measure;
 use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{
     BlockPos, ChunkPos,
-    light::{ChunkCells, ChunkLight, ChunkSource, Light, LightHood},
+    light::{ChunkCells, ChunkLight, ChunkSource, Light, LightHood, MAX_LIGHT_LEVEL, SKY},
 };
 
 use crate::session::LeaveSession;
 use crate::terrain::chunks::ChunkMeshes;
 use crate::terrain::meshing::Reason;
+use crate::terrain::moving::passages::CellWritten;
 use crate::texts::Said;
 pub use worker::{LightMode, LightWorker};
 
@@ -94,6 +95,45 @@ pub fn plugin(app: &mut App) {
 
 static PUBLISH: Measure = Measure::new("light.publish");
 
+/// The most cells written that are looked at in a frame.
+const MOST_WRITTEN: usize = 16_384;
+
+/// The cells written since the last frame, in order. Filled by `terrain::light` where the world is
+/// drawn.
+#[derive(Resource, Default, Debug)]
+pub struct BlocksWritten(Vec<CellWritten>);
+
+impl BlocksWritten {
+    /// More than [`MOST_WRITTEN`] at once is no longer something to see block by block: the rest is left.
+    pub fn add(&mut self, written: &[CellWritten]) {
+        let room = MOST_WRITTEN.saturating_sub(self.0.len());
+        self.0.extend(written.iter().take(room));
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn take(&mut self) -> Vec<CellWritten> {
+        std::mem::take(&mut self.0)
+    }
+}
+
+/// `light` as `character.wesl`'s `tag_light` reads it: red, green, blue, then 15 minus the
+/// sky, 4 bits each in the low 16 bits (the high 16 are the look's row, `character::light::mesh_tag`). A light
+/// not known (its chunk not held) is the open sky, as a tag of 0.
+#[must_use]
+pub fn pack_light(light: Option<Light>) -> u32 {
+    let Some(light) = light else {
+        return 0;
+    };
+    let level = |value: u8| u32::from(value.min(MAX_LIGHT_LEVEL));
+    level(light[0])
+        | level(light[1]) << 4
+        | level(light[2]) << 8
+        | (u32::from(MAX_LIGHT_LEVEL) - level(light[SKY])) << 12
+}
+
 /// Once a frame, after the world's writes (`net::world_sync`, `player::control`): hands the
 /// frame's light events to the engine and takes what it published, never waiting; a chunk
 /// whose arrival's light landed is queued for meshing (with its neighbours), the chunks the
@@ -104,7 +144,7 @@ static PUBLISH: Measure = Measure::new("light.publish");
 pub fn apply_light_results(
     mode: Res<'_, LightMode>,
     blocks: Res<'_, Blocks>,
-    world: Res<'_, VoxelWorld>,
+    (world, written): (Res<'_, VoxelWorld>, Option<ResMut<'_, BlocksWritten>>),
     mut worker: ResMut<'_, LightWorker>,
     mut light: ResMut<'_, TerrainLight>,
     mut chunks: ChunkMeshes<'_, '_>,
@@ -131,6 +171,9 @@ pub fn apply_light_results(
     // Before the meshes that show them on their way.
     if chunks.draws() {
         chunks.follow(&landed.written, &blocks);
+        if let Some(mut written) = written.filter(|_| !landed.written.is_empty()) {
+            written.add(&landed.written);
+        }
     }
     chunks.remesh_now(landed.now.iter().copied(), &world, &blocks, &light);
     for pos in relit.difference(&landed.now) {

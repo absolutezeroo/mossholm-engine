@@ -1,0 +1,24 @@
+// Where a drop of lava falls: it glows a moment, and smokes.
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    seen_from: 24,
+    emitters: [
+        (
+            color_over_life: [(0, "#ffa733"), (1, "#5a1a08")],
+            glow: 1,
+            facing: flat,
+            life_s: (1, 2),
+            size: 0.12,
+            size_over_life: [(0, 1), (0.6, 1), (1, 0)],
+        ),
+        (
+            look: picture(texture: "smoke", frames: 8),
+            color: ["#6b6560"],
+            drawn: soft,
+            toward: (0, 1, 0),
+            speed: (0.2, 0.4),
+            life_s: (0.8, 1.4),
+            size: 0.2,
+        ),
+    ],
+)

@@ -1,0 +1,17 @@
+// Where a drop falls.
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    seen_from: 20,
+    emitters: [(
+        color: ["#8fbcf8"],
+        glow: 0,
+        count: (3, 5),
+        toward: (0, 1, 0),
+        spread_degrees: 60,
+        speed: (0.6, 1.5),
+        gravity: 14,
+        life_s: (0.2, 0.4),
+        size: 0.03,
+        size_over_life: [(0, 1), (1, 0)],
+    )],
+)

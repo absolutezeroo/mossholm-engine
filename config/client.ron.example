@@ -339,6 +339,23 @@
         // little, once a second at most).
         // flashes: "reduced",
     ),
+    // The particles of the packs: how many show, and how often what players do gives some.
+    particles: (
+        // Particles: "off", "reduced" (about a third of them) or "full".
+        // amount: "full",
+        // Particles at once at most: the next ones do not come.
+        // Range: 64 to 4096.
+        // most: 4096,
+        // Blocks a player goes on the ground between two steps that give off particles.
+        // Range: 0.25 to 8.
+        // step_blocks: 1.6,
+        // How fast a player reaches the ground for it to give off particles, in blocks per second.
+        // Range: 1 to 60.
+        // landing_speed: 7.0,
+        // Milliseconds between two strikes on a block being mined.
+        // Range: 50 to 2000.
+        // struck_ms: 200,
+    ),
     // The far view: the land the server sends as surface tiles beyond the full chunks.
     far_view: (
         // How far to see, in chunks around your chunk (0: no far view); the server caps it.

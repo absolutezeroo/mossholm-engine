@@ -121,6 +121,10 @@ pub struct TerrainExtension {
     pub far: bool,
 }
 
+/// The array of the blocks' textures, for what else shows them; made by [`create_material`].
+#[derive(Resource, Clone, Debug)]
+pub struct BlockArray(pub Handle<Image>);
+
 /// What specializes a terrain material's pipelines: the far variant or not.
 #[repr(C)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -288,6 +292,7 @@ pub fn create_material(
         );
     }
     let array = images.add(textures.to_image());
+    commands.insert_resource(BlockArray(array.clone()));
     let frames =
         buffers.map(|mut buffers| TextureFrames::new(textures.frame_table(), &mut buffers));
     let [moving_boxes, moving_poses] = moving.map_or_else(

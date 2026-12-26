@@ -5,11 +5,11 @@ mod wire;
 
 use game_protocol::{
     BIOME_COLUMNS, BiomeRun, BlockPush, BoundedList, ChangedCell, ChunkBiomes, ChunkPayload,
-    DayTime, EncodedChunk, FallenColumn, MAX_CHANGED_CELLS, MAX_CHUNK_PAYLOAD_LEN,
-    MAX_FALLEN_COLUMNS, MAX_PUSHED_CELLS, PayloadTooLarge, SkyMask, WeatherNow, WeatherSpell,
-    WorldToClient,
+    DayTime, EffectName, EncodedChunk, FallenColumn, MAX_CHANGED_CELLS, MAX_CHUNK_PAYLOAD_LEN,
+    MAX_FALLEN_COLUMNS, MAX_PUSHED_CELLS, ParticlesAt, ParticlesStarted, PayloadTooLarge, SkyMask,
+    WeatherNow, WeatherSpell, WorldToClient,
 };
-use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision, ChunkStorage, Face};
+use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision, ChunkStorage, Face, SubBlockPos};
 use proptest::prelude::*;
 use serde::Serialize;
 use wire::{encode, hex};
@@ -98,6 +98,22 @@ fn weather() -> impl Strategy<Value = WeatherNow> {
     })
 }
 
+fn particles() -> impl Strategy<Value = ParticlesStarted> {
+    let point = any::<[i32; 3]>();
+    ("[a-z_]{1,31}:[a-z_/]{1,31}", any::<bool>(), point).prop_filter_map(
+        "no name",
+        |(name, block, [x, y, z])| {
+            let at = if block {
+                ParticlesAt::Block(BlockPos::new(x, y, z))
+            } else {
+                ParticlesAt::Point(SubBlockPos { x, y, z })
+            };
+            let effect = EffectName::new(&name)?;
+            Some(ParticlesStarted { effect, at })
+        },
+    )
+}
+
 fn message() -> impl Strategy<Value = WorldToClient> {
     let payload = prop_oneof![
         any::<u16>().prop_map(|b| ChunkPayload::Uniform(BlockId(b))),
@@ -162,6 +178,7 @@ fn message() -> impl Strategy<Value = WorldToClient> {
         Just(WorldToClient::SavesStopped),
         day_time().prop_map(WorldToClient::DayTime),
         weather().prop_map(WorldToClient::Weather),
+        particles().prop_map(WorldToClient::Particles),
         proptest::collection::vec(
             (chunk_pos(), any::<u16>(), any::<u16>()),
             0..=MAX_FALLEN_COLUMNS
@@ -470,8 +487,9 @@ fn unknown_variants_are_rejected() {
     // v13: `tests/command_messages.rs`; 8 `SkyChanged`, ADR 0042; 9
     // `StructureCollapsed` and 10 `BlocksChanged`, ADR 0045; 11 `FluidsChanged`, ADR 0047;
     // 12 `SavesStopped`, protocol v15; 13 `ColumnsFell`, ADR 0045; 14 `BlocksPushed`, ADR 0057;
-    // 15 `DayTime`, ADR 0080; 16 `Weather`, ADR 0081).
-    assert!(postcard::from_bytes::<WorldToClient>(&[17, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // 15 `DayTime`, ADR 0080; 16 `Weather`, ADR 0081;
+    // 17 `Particles`, ADR 0083).
+    assert!(postcard::from_bytes::<WorldToClient>(&[18, 0, 0, 0, 0, 0, 0, 0]).is_err());
     // A push of nothing, then one to face 6 (there are six).
     assert!(postcard::from_bytes::<WorldToClient>(&[14, 0, 0, 0, 5, 0, 0, 0]).is_ok());
     assert!(postcard::from_bytes::<WorldToClient>(&[14, 0, 0, 0, 6, 0, 0, 0]).is_err());
@@ -481,6 +499,12 @@ fn unknown_variants_are_rejected() {
     // A weather whose next one is neither there nor missing.
     assert!(postcard::from_bytes::<WorldToClient>(&[16, 0, 1, 5, 0]).is_ok());
     assert!(postcard::from_bytes::<WorldToClient>(&[16, 0, 1, 5, 2]).is_err());
+    // An effect `a:b`, one whose name has no pack, and one at a place of no kind.
+    assert!(postcard::from_bytes::<WorldToClient>(&[17, 3, 97, 58, 98, 0, 0, 0, 0]).is_ok());
+    assert!(postcard::from_bytes::<WorldToClient>(&[17, 3, 97, 98, 98, 0, 0, 0, 0]).is_err());
+    assert!(postcard::from_bytes::<WorldToClient>(&[17, 3, 97, 58, 98, 2, 0, 0, 0]).is_err());
+    let long = format!("a:{}", "b".repeat(63));
+    assert!(EffectName::new(&long).is_none());
     // A collapse toward face 6 (there are six).
     assert!(postcard::from_bytes::<WorldToClient>(&[9, 0, 0, 0, 6, 0]).is_err());
     // A sky mask of variant 3 does not exist (after a uniform chunk without a second layer).
@@ -688,6 +712,24 @@ fn golden_wire_format() {
                     from: 90,
                 },
                 next: None,
+            }),
+        ),
+        (
+            "particles a:b in the block 1 2 -3",
+            WorldToClient::Particles(ParticlesStarted {
+                effect: EffectName::new("a:b").unwrap(),
+                at: ParticlesAt::Block(BlockPos::new(1, 2, -3)),
+            }),
+        ),
+        (
+            "particles a:b at 1.5 2 0",
+            WorldToClient::Particles(ParticlesStarted {
+                effect: EffectName::new("a:b").unwrap(),
+                at: ParticlesAt::Point(SubBlockPos {
+                    x: 6144,
+                    y: 8192,
+                    z: 0,
+                }),
             }),
         ),
     ];

@@ -1,0 +1,15 @@
+// A bubble that rises in the water, and ends as it gets out of it.
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    emitters: [(
+        look: picture(texture: "bubble"),
+        drawn: soft,
+        gravity: -4,
+        drag: 2.5,
+        sway: (blocks: 0.12, every_s: 0.9),
+        life_s: (4, 8),
+        size: (0.06, 0.14),
+        at_blocks: ends,
+        at_fluids: ends,
+    )],
+)

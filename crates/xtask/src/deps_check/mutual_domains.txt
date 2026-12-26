@@ -20,6 +20,7 @@ game_client menu screens
 game_client net player
 game_client net settings
 game_client net terrain
+game_client particles settings # its section, as every settings resource
 game_client player screens
 game_client player terrain
 game_client screens texts
@@ -28,6 +29,7 @@ game_client settings texts
 game_client settings video
 game_client shading terrain
 game_client terrain video
+game_content appearance particles # a block's look says its particles, read from the same files
 game_content blocks items
 game_persistence error player
 game_persistence error request

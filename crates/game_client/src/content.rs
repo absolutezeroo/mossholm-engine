@@ -15,6 +15,7 @@ use game_content::{
     },
     listing::folder_listing,
     pack::PackManifest,
+    particles::{PICTURES, ParticlePack, Particles, picture_problem},
     screens::{MAX_SCREEN_TEXTURE_SIDE, Screen, ScreenPack},
     skies::{
         SkyPack,
@@ -143,6 +144,67 @@ fn sky_image(content_dir: &Path, name: &str, squares: u16) -> anyhow::Result<Dec
     let (width, height) =
         image::image_dimensions(&path).with_context(|| format!("reading {}", path.display()))?;
     if let Some(problem) = image_problem(width, height, squares) {
+        anyhow::bail!("{}: {problem}", path.display());
+    }
+    decode_png(name, &path)
+}
+
+/// The particles of a set of packs, and the pictures they show, by name.
+#[derive(Default)]
+pub struct ParticleLooks {
+    pub particles: Particles,
+    pub pictures: BTreeMap<String, DecodedTexture>,
+}
+
+/// What every pack says of its particles (ADR 0083), or those of `packs` alone. A pack without the
+/// folder has none.
+pub fn load_particle_looks(
+    content_dir: &Path,
+    packs: Option<&BTreeSet<String>>,
+) -> anyhow::Result<ParticleLooks> {
+    let read = pack_folders(content_dir)?
+        .into_iter()
+        .map(|id| {
+            let dir = content_dir.join(&id);
+            let path = dir.join("pack.ron");
+            let manifest = game_content::pack::parse_manifest(&read_file(&path)?)
+                .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
+            let effects = read_optional_folder(&dir.join("assets/particles"), read_block_files)?;
+            let looks = read_optional_folder(&dir.join("assets/blocks"), read_block_files)?;
+            Ok((dir.display().to_string(), manifest, effects, looks))
+        })
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    let packs: Vec<_> = read
+        .iter()
+        .filter(|(_, manifest, ..)| packs.is_none_or(|packs| packs.contains(&manifest.id)))
+        .map(|(dir, manifest, effects, block_looks)| ParticlePack {
+            dir,
+            manifest,
+            effects,
+            block_looks,
+        })
+        .collect();
+    let particles =
+        game_content::particles::load_particles(&packs).context("loading the particles")?;
+    let pictures = (particles.pictures().into_iter())
+        .map(|(name, images)| {
+            let picture = particle_picture(content_dir, name, images)?;
+            Ok((name.to_owned(), picture))
+        })
+        .collect::<anyhow::Result<_>>()?;
+    Ok(ParticleLooks {
+        particles,
+        pictures,
+    })
+}
+
+/// The picture `name` of particles, `images` squares side by side: its size is checked before it is
+/// decoded.
+fn particle_picture(content_dir: &Path, name: &str, images: u16) -> anyhow::Result<DecodedTexture> {
+    let path = texture_path(content_dir, PICTURES, name)?;
+    let (width, height) =
+        image::image_dimensions(&path).with_context(|| format!("reading {}", path.display()))?;
+    if let Some(problem) = picture_problem(width, height, images) {
         anyhow::bail!("{}: {problem}", path.display());
     }
     decode_png(name, &path)

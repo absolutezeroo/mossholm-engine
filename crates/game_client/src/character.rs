@@ -26,6 +26,7 @@ pub mod light;
 pub(crate) mod looks;
 pub(crate) mod material;
 mod own_view;
+mod particles;
 mod parts;
 mod reload;
 mod skin;
@@ -93,6 +94,7 @@ impl Plugin for CharacterPlugin {
                 held::plugin,
                 looks::plugin,
                 own_view::plugin,
+                particles::plugin,
                 parts::plugin,
                 reload::plugin,
             ));

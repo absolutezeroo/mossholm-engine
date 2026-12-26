@@ -1,0 +1,16 @@
+// What a fluid gives when someone gets into it: drops of its colour, the harder, the more of them.
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    seen_from: 48,
+    emitters: [(
+        colored_by: block,
+        count: (12, 18),
+        toward: (0, 1, 0),
+        spread_degrees: 45,
+        speed: (1.5, 4),
+        gravity: 18,
+        life_s: (0.4, 1),
+        size: (0.04, 0.09),
+        size_over_life: [(0, 1), (0.7, 1), (1, 0)],
+    )],
+)

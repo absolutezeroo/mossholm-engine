@@ -6,4 +6,7 @@
     textures: all("snow"),
     tint: (faces: [up, down, north, south, east, west], color: "#c49cff"),
     random_rotation: [up, down, north, south, east, west],
+    particles: (given_off: [
+        (effect: "glint", per_s: 0.15, from: faces),
+    ]),
 )

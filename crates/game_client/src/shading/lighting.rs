@@ -17,6 +17,7 @@ use bevy::{
     asset::embedded_asset, prelude::*, render::render_resource::ShaderType, shader::Shader,
 };
 
+use super::particles::{ParticleDrawing, ParticleMaterial};
 use super::{ShadingSettings, finite_clamp};
 use crate::character::material::{CharacterMaterial, CharacterMaterials};
 use crate::character::skin_material::{SkinLooks, SkinMaterial};
@@ -130,6 +131,10 @@ pub fn sync_materials(
         Option<Res<'_, SkinLooks>>,
         Option<ResMut<'_, Assets<SkinMaterial>>>,
     ),
+    (particles, particle_materials): (
+        Option<Res<'_, ParticleDrawing>>,
+        Option<ResMut<'_, Assets<ParticleMaterial>>>,
+    ),
 ) {
     let look = ShadingLook::new(&settings);
     if let Some(mut materials) = terrain_materials {
@@ -171,6 +176,17 @@ pub fn sync_materials(
                 && let Some(mut material) = materials.get_mut(handle)
             {
                 material.extension.shading = look;
+            }
+        }
+    }
+    if let (Some(particles), Some(mut materials)) = (particles, particle_materials) {
+        for handle in &particles.materials {
+            if materials
+                .get(handle)
+                .is_some_and(|material| material.shading != look)
+                && let Some(mut material) = materials.get_mut(handle)
+            {
+                material.shading = look;
             }
         }
     }

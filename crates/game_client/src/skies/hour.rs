@@ -205,7 +205,7 @@ pub(super) fn plugin(app: &mut App) {
     reset_on_leave::<SkyTime>(app);
 }
 
-pub(super) fn follow(
+pub(crate) fn follow(
     mut hour: ResMut<'_, SkyTime>,
     settings: Res<'_, HourSettings>,
     tick: Res<'_, Tick>,

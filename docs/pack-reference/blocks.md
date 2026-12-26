@@ -1207,6 +1207,15 @@ The blocks across these sides are told `word`, a full name any pack may listen t
 | `word` | text | refused |
 | `sides` | list of [LocalFace](#localface) | allowed |
 
+### `particles`
+
+Those who are near see this effect start in the block, as it is once the rule has run:
+`pack:name`, of a pack's `assets/particles/`. It is only seen; nothing is by default.
+
+| Field | Value | Left out |
+|---|---|---|
+| `effect` | text | refused |
+
 ## TimedSpan
 
 How long a stage lasts, as a pack writes it: `s(90)`, `min(20)`. Time of the running world, not of

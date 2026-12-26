@@ -1,0 +1,16 @@
+// What drifts in the water.
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    seen_from: 16,
+    emitters: [(
+        color: ["#cfe3d6", "#a9c8b8"],
+        drawn: soft,
+        sway: (blocks: 0.4, every_s: 5),
+        speed: (0.03, 0.15),
+        life_s: (3, 7),
+        size: (0.015, 0.035),
+        opacity_over_life: [(0, 0), (0.3, 0.6), (0.7, 0.6), (1, 0)],
+        at_fluids: ends,
+    )],
+    appears: [(per_s: 14, within: 10, in_fluid: "mossholm_survival:water")],
+)

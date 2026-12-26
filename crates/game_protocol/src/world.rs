@@ -6,7 +6,7 @@
 use std::fmt;
 
 use game_voxel::{
-    BlockId, BlockPos, ChunkPos, ChunkRevision, Face,
+    BlockId, BlockPos, ChunkPos, ChunkRevision, Face, SubBlockPos,
     chunk::{ColumnMask, MAX_COMPRESSED_CHUNK_LEN},
 };
 use serde::de::{self, Visitor};
@@ -169,6 +169,26 @@ pub enum WorldToClient {
     /// a world whose sky has no weather. Decoding validates nothing: the client reads a weather its
     /// sky does not list as none.
     Weather(WeatherNow),
+    /// An effect of particles starts (ADR 0083, protocol v39): a block's rule or a command asked for it.
+    /// Sent after the changes of its tick to the clients near it that hold its chunk, at most a few a
+    /// tick for each; those past that are not sent. It is only seen: a client may ignore it, and does
+    /// when none of its packs has the effect. Decoding checks the name's form; the place may be any.
+    Particles(ParticlesStarted),
+}
+
+/// See [`WorldToClient::Particles`].
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct ParticlesStarted {
+    pub effect: crate::EffectName,
+    pub at: ParticlesAt,
+}
+
+/// Where an effect starts.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum ParticlesAt {
+    /// In the block that is there, which it is about.
+    Block(BlockPos),
+    Point(SubBlockPos),
 }
 
 /// The weather, by the spells around a moment ([`WorldToClient::Weather`]). The client goes from one to

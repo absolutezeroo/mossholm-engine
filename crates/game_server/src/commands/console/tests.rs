@@ -273,7 +273,7 @@ fn whoami_tells_the_console_it_is_the_owner() {
         printed.lines(),
         [
             "You are the server console (owner).",
-            "Commands: grant, help, remember, revoke, role, whoami",
+            "Commands: grant, help, particle, remember, revoke, role, whoami",
         ]
     );
 }
