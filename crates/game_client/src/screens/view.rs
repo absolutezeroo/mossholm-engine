@@ -7,7 +7,7 @@ use bevy::prelude::*;
 use bevy::ui::{InteractionDisabled, Pressed};
 use bevy::ui_widgets::{Activate, Button};
 use bevy::window::PrimaryWindow;
-use game_content::{
+use game_content::screens::{
     Click, Direction, Element, ElementKind, SCREEN_CANVAS, SCREEN_SLOT_SIDE, SCREEN_TEXT_SIZE,
     Screen, SlotLook,
 };

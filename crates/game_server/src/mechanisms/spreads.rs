@@ -16,11 +16,11 @@
 use std::collections::BTreeMap;
 
 use super::{Bounded, MAX_REVERT_RETRY_TICKS};
-use game_content::{ResponseTest, SpreadReach, Spreads};
+use game_content::blocks::{ResponseTest, SpreadReach, Spreads};
 use game_sim::TICK_HZ;
 use game_voxel::{
-    BlockId, BlockPos, BlockRegistry, BlockType, CHUNK_SIZE, Cell, CellTurn, ChunkPos,
-    ChunkStorage, LocalPos,
+    BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, Cell, ChunkPos, ChunkStorage, LocalPos,
+    registry::BlockType, shape::CellTurn,
 };
 
 pub(crate) mod updates;
@@ -181,7 +181,11 @@ fn ticks(after_ms: u64) -> u32 {
 }
 
 impl Rule {
-    fn new(content: &game_content::SpreadRule, cover: BlockType, names: &Names<'_>) -> Self {
+    fn new(
+        content: &game_content::blocks::SpreadRule,
+        cover: BlockType,
+        names: &Names<'_>,
+    ) -> Self {
         // None draws: the content's loader refuses `chance` here.
         let mut draws = 0;
         let mut tests = |tests: &[ResponseTest]| -> Vec<Test> {

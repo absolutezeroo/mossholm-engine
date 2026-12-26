@@ -2,7 +2,10 @@
 //! from the world, brought towards those of a block that does nothing, before the body moves by
 //! them. A body that feels everything takes them as they are.
 
-use game_voxel::{Climb, Drag, Lift, Surface};
+use game_voxel::{
+    motion::{Drag, Lift},
+    surface::{Climb, Surface},
+};
 
 use crate::physics::body::{ClimbMotion, Feels};
 use crate::physics::motion::Moving;
@@ -46,13 +49,12 @@ impl Feels {
                 jump: left(drag.jump, none.jump, self.drag),
                 ..drag
             }),
-            carry: moving
-                .carry
-                .filter(|_| self.carries > 0)
-                .map(|carry| game_voxel::Carry {
+            carry: moving.carry.filter(|_| self.carries > 0).map(|carry| {
+                game_voxel::motion::Carry {
                     speed: share_of(carry.speed, self.carries),
                     ..carry
-                }),
+                }
+            }),
             lifts: moving.lifts.map(|lift| {
                 lift.filter(|_| self.lift > 0).map(|lift| Lift {
                     speed: share_of(lift.speed, self.lift),

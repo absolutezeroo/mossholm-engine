@@ -3,8 +3,8 @@
 
 use super::*;
 use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
-use game_voxel::{BlockId, Face, Offset};
-use game_voxel::{BlockPos, Moved};
+use game_voxel::{BlockId, Face, appearance::Offset};
+use game_voxel::{BlockPos, appearance::Moved};
 
 /// Air, then `mossholm:half`, a half cell, `mossholm:post`, narrower than its cell, and
 /// `mossholm:whole`.
@@ -23,7 +23,7 @@ fn registry() -> BlockRegistry {
         ),
         ("whole.ron", "(color: (1, 2, 3))"),
     ];
-    crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
+    crate::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
 }
 
 /// `offset`, a line of the file of `block`, the others plain.
@@ -141,7 +141,7 @@ fn a_look_turns_past_its_shapes() {
              shape(collision: boxes([(2, 0, 7, 14, 16, 9)]))])",
         ),
     ];
-    let registry = crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap();
+    let registry = crate::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap();
     let load = |offset: &str| {
         let sign = format!(
             "(\n    textures: faces(front: \"front\", back: \"plain\", left: \"plain\", \
@@ -206,7 +206,7 @@ fn a_block_of_several_cells_stands_in_one_piece() {
         ("long.ron", long.as_str()),
         ("tall.ron", tall.as_str()),
     ];
-    let registry = crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &blocks).unwrap();
+    let registry = crate::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &blocks).unwrap();
     let load = |block: &str, offset: &str| {
         let of = |name: &str| {
             let offset = if name == block { offset } else { "" };

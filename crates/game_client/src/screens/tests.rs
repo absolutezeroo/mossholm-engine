@@ -5,7 +5,10 @@ use std::time::{Duration, Instant};
 use bevy::prelude::*;
 use bevy::ui::{InteractionDisabled, VisualBox};
 use bevy::ui_widgets::Activate;
-use game_content::{Screen, ScreenPack, load_screens, parse_manifest};
+use game_content::{
+    pack::parse_manifest,
+    screens::{Screen, ScreenPack, load_screens},
+};
 use game_protocol::ScreenValue as WireValue;
 
 use super::preview::{Preview, answer, made_up};

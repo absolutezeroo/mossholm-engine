@@ -1,6 +1,6 @@
 //! `/body` headless: who may, which names are bodies, and that a body is only taken where it fits.
 
-use game_content::{Body, PackBodies};
+use game_content::bodies::{Body, PackBodies};
 use game_persistence::{IdentityKey, PlayerSession, StoredGrants};
 use game_protocol::{CommandFailure, CommandOutcome, PlayerId};
 use game_sim::{BodyId, Posture, Tick};
@@ -22,7 +22,7 @@ fn bodies(folds: bool) -> Bodies {
     };
     let mut tall = sized(5 * U / 2);
     if folds {
-        tall.postures.sneaking = Some(game_content::BodyPosture {
+        tall.postures.sneaking = Some(game_content::bodies::BodyPosture {
             height: Some(3 * U / 2),
             eyes: Some(U),
             ..Default::default()

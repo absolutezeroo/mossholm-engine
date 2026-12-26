@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use game_protocol::TilePayload;
-use game_voxel::TileKey;
+use game_voxel::far::TileKey;
 
 /// At most a capacity of built tiles (`far_tile_cache`), each with the revision it was built
 /// at. Every operation is a few map operations: no sweep.

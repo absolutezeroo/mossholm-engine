@@ -29,7 +29,7 @@ fn spawn_stands_on_the_generated_surface() {
         generator.column(feet.x, feet.z).height,
         "the spawn column is clear"
     );
-    let reach = game_content::MAX_FEATURE_REACH;
+    let reach = game_content::worldgen::MAX_FEATURE_REACH;
     assert!((feet.x - SPAWN_COLUMN.0).abs() <= reach && (feet.z - SPAWN_COLUMN.1).abs() <= reach);
     assert_eq!(world.voxels.block(feet), Some(BlockId::AIR));
     let below = BlockPos::new(feet.x, feet.y - 1, feet.z);
@@ -110,12 +110,12 @@ fn the_nearest_land_is_found_ring_by_ring() {
 #[test]
 fn spawn_is_never_in_the_sea() {
     let registry = game_content::test_support::shipped_registry();
-    let mut settings = game_content::load_worldgen(
+    let mut settings = game_content::worldgen::load_worldgen(
         include_str!("../../../../../content/mossholm_survival/worldgen.ron"),
         &registry,
     )
     .unwrap();
-    settings.sea = Some(game_content::SeaSettings {
+    settings.sea = Some(game_content::worldgen::SeaSettings {
         fluid: "mossholm_survival:water[fluid_falling=false,fluid_level=0]".to_owned(),
     });
     let fluids = game_content::test_support::shipped_fluids();

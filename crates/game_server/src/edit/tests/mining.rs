@@ -2,7 +2,7 @@
 
 use game_protocol::Edit;
 use game_sim::{EditError, part_at};
-use game_voxel::{Cell, Face, ItemTypeId, Tool};
+use game_voxel::{Cell, Face, ItemTypeId, mining::Tool};
 
 use super::{Fixture, NOW, brk, editor, fixture_with};
 use crate::edit::limiter::MINING_TOLERANCE_TICKS;

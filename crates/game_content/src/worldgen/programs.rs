@@ -69,7 +69,7 @@ const STEPS: [(char, [i16; 3]); 6] = [
 ];
 
 /// The step `letter` turned `quarters` quarter turns counter-clockwise seen from above (north
-/// to west to south to east), as `game_voxel::CellTurn::about_y` turns a cell.
+/// to west to south to east), as `game_voxel::shape::CellTurn::about_y` turns a cell.
 fn turned(letter: char, quarters: u8) -> char {
     const RING: [char; 4] = ['n', 'w', 's', 'e'];
     RING.iter()

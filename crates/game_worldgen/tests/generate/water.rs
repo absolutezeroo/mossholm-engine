@@ -7,10 +7,11 @@
 
 use std::collections::BTreeMap;
 
-use game_content::{FluidContact, FluidRenewal, FluidRule, FluidSpreadRule};
+use game_content::blocks::{FluidContact, FluidRenewal, FluidRule, FluidSpreadRule};
 use game_voxel::{
-    BlockDef, BlockFlags, BlockId, BlockPos, BlockRegistry, BlockTypeDef, CHUNK_SIZE, ChunkPos,
-    FLUID_FALLING, FLUID_LEVEL, FluidMotion, FluidState, LocalPos, MAX_FLUID_LEVEL, PropertyDef,
+    BlockFlags, BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, LocalPos,
+    fluid::{FLUID_FALLING, FLUID_LEVEL, FluidMotion, FluidState, MAX_FLUID_LEVEL},
+    registry::{BlockDef, BlockTypeDef, PropertyDef},
 };
 use game_worldgen::{
     Column, ColumnEstimate, Courses, Generated, LEVEL_PARTS, Reach, WorldGenerator,
@@ -230,7 +231,8 @@ impl Water {
     fn new() -> Self {
         let registry = registry();
         let settings =
-            game_content::parse_worldgen(include_str!("../data/worldgen_water.ron")).unwrap();
+            game_content::worldgen::parse_worldgen(include_str!("../data/worldgen_water.ron"))
+                .unwrap();
         let generator = WorldGenerator::with_fluids(SEED, &settings, &registry, &fluids()).unwrap();
         let courses = generator.courses().expect("the frozen file has courses");
         Self {

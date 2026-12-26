@@ -12,7 +12,10 @@ use std::time::Duration;
 
 use game_protocol::BlockPush;
 use game_sim::{TICK_DURATION, VoxelWorld};
-use game_voxel::{BlockId, BlockPos, Cell, Face, Light, MAX_LIGHT_LEVEL};
+use game_voxel::{
+    BlockId, BlockPos, Cell, Face,
+    light::{Light, MAX_LIGHT_LEVEL},
+};
 
 use super::FallSettings;
 use super::columns::{DropContext, Drops, Way, brightest};

@@ -21,7 +21,7 @@ mod validate;
 
 use std::collections::BTreeMap;
 
-use game_voxel::{BlockId, BlockRegistry, MAX_BRANCH_RADIUS};
+use game_voxel::{BlockId, BlockRegistry, shape::MAX_BRANCH_RADIUS};
 use serde::Deserialize;
 
 use super::NoiseSettings;

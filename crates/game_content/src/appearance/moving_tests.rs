@@ -1,10 +1,10 @@
 //! The moving parts of a look (`moving`, ADR 0059): what a file may say, and what each state gets.
 
-use game_voxel::{EaseCurve, MAX_MOVING_BOXES, MovingRender, Pose, Stance};
+use game_voxel::appearance::{EaseCurve, MAX_MOVING_BOXES, MovingRender, Pose, Stance};
 
 use super::*;
 use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST, game_looks, shipped_registry};
-use game_voxel::{BlockId, Face, FaceFlags};
+use game_voxel::{BlockId, Face, appearance::FaceFlags};
 
 const TEXTURES: &[&str] = &["plain.png", "blade.png", "tiled.png"];
 
@@ -19,7 +19,7 @@ fn registry() -> BlockRegistry {
         ("gate.ron", gate.as_str()),
         ("whole.ron", whole.as_str()),
     ];
-    crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
+    crate::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
 }
 
 /// `more`, lines of the file of `block`, the other plain.
@@ -65,7 +65,7 @@ fn pose(looks: &BlockAppearances, id: BlockId, of: usize) -> Pose {
 }
 
 /// The boxes of `id`, whole.
-fn boxes(looks: &BlockAppearances, id: BlockId) -> Vec<game_voxel::MovingBox> {
+fn boxes(looks: &BlockAppearances, id: BlockId) -> Vec<game_voxel::appearance::MovingBox> {
     let numbers = looks.moving().of(id).iter();
     numbers
         .map(|&number| looks.moving().boxes()[usize::from(number)])
@@ -159,7 +159,7 @@ fn motions_become_keys() {
         turn,
         ..Stance::STILL
     };
-    let of = |clip: &game_voxel::PoseClip| -> Vec<(u32, Stance)> {
+    let of = |clip: &game_voxel::appearance::PoseClip| -> Vec<(u32, Stance)> {
         clip.keys.iter().map(|key| (key.at, key.stance)).collect()
     };
     assert_eq!(clips.len(), 4);
@@ -466,7 +466,7 @@ fn too_many_boxes_are_told() {
         components: [orientable(family: facing)])";
     let mut files = vec![("air.ron", "(solid: false, color: (0, 0, 0))")];
     files.extend(names.iter().map(|name| (name.as_str(), block)));
-    let registry = crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap();
+    let registry = crate::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap();
     // Each block its own tint, so that no two share a box.
     let looks: Vec<String> = (0..8)
         .map(|i| {

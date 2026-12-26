@@ -13,7 +13,7 @@ const FENCE: &str = "(color: (1, 2, 3), opaque: false, components: [connects(gro
 /// box cap (5 boxes). Its neighbours choose the variant.
 #[test]
 fn a_fence_compiles_into_a_post_and_sixteen_variants() {
-    use game_voxel::{Cell, ShapeVariant};
+    use game_voxel::{Cell, shape::ShapeVariant};
     let registry = load("fence", FENCE).unwrap();
     let fence = id(&registry, "mossholm:fence");
     let post = bx([6, 0, 6], [10, 16, 10]);
@@ -102,9 +102,9 @@ fn a_connected_block_is_refused_where_its_shape_would_be_ambiguous() {
 /// declare (a fixed ten shapes per id refused it).
 #[test]
 fn fences_go_through_the_snapshot_and_many_fit_its_bound() {
-    use game_voxel::ShapeVariant;
+    use game_voxel::shape::ShapeVariant;
     let registry = load("fence", FENCE).unwrap();
-    let built = crate::build_snapshot(
+    let built = crate::snapshot::build_snapshot(
         &registry,
         &Default::default(),
         &Default::default(),
@@ -112,7 +112,8 @@ fn fences_go_through_the_snapshot_and_many_fit_its_bound() {
     )
     .unwrap();
     let verified =
-        crate::verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
+        crate::snapshot::verify_snapshot(built.hash, built.preimage_len, &built.compressed)
+            .unwrap();
     let client = verified.registry();
     assert_eq!(client, &registry.without_aliases());
     let fence = id(client, "mossholm:fence");
@@ -138,14 +139,14 @@ fn fences_go_through_the_snapshot_and_many_fit_its_bound() {
     files.sort();
     let many = load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap();
     assert!(many.shape_tables().shapes().len() > 10 * many.len() + 2);
-    let built = crate::build_snapshot(
+    let built = crate::snapshot::build_snapshot(
         &many,
         &Default::default(),
         &Default::default(),
         &Default::default(),
     )
     .unwrap();
-    crate::verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
+    crate::snapshot::verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
 }
 
 /// Both meshers draw fences as the variant their neighbours choose (ADR 0034 amendment of
@@ -153,7 +154,11 @@ fn fences_go_through_the_snapshot_and_many_fit_its_bound() {
 /// other, a lone one its post only; the two meshers alike, vertex for vertex.
 #[test]
 fn fences_are_drawn_with_the_arms_their_neighbours_choose() {
-    use game_voxel::{BlockAppearances, BlockPos, ChunkPos, PaddedChunk, mesh_greedy, mesh_naive};
+    use game_voxel::{
+        BlockPos, ChunkPos,
+        appearance::BlockAppearances,
+        mesher::{PaddedChunk, mesh_greedy, mesh_naive},
+    };
     let registry = load("fence", FENCE).unwrap();
     let fence = id(&registry, "mossholm:fence");
     let (a, b) = (BlockPos::new(4, 4, 4), BlockPos::new(5, 4, 4));
@@ -168,7 +173,7 @@ fn fences_are_drawn_with_the_arms_their_neighbours_choose() {
     };
     let appearances = BlockAppearances::default();
     // The top faces of the upper rails (y 15), as x ranges in sixteenths.
-    let rail_tops = |mesh: &game_voxel::ChunkMesh| {
+    let rail_tops = |mesh: &game_voxel::mesher::ChunkMesh| {
         let mut tops: Vec<(i32, i32)> = (0..mesh.positions.len())
             .step_by(4)
             .filter(|&first| {
@@ -188,7 +193,7 @@ fn fences_are_drawn_with_the_arms_their_neighbours_choose() {
     // west side to its post (the post's own top is at y 16, not 15).
     assert_eq!(rail_tops(&pair), [(64 + 10, 80), (80, 80 + 6)]);
     assert!(rail_tops(&mesh_naive(&sample(false), &registry, &appearances)).is_empty());
-    let vertices = |mesh: &game_voxel::ChunkMesh| {
+    let vertices = |mesh: &game_voxel::mesher::ChunkMesh| {
         let mut all: Vec<String> = (0..mesh.positions.len())
             .map(|i| {
                 format!(
@@ -212,7 +217,7 @@ fn fences_are_drawn_with_the_arms_their_neighbours_choose() {
 /// at 14), the middle of its foot below.
 #[test]
 fn a_wall_is_smooth_in_line_and_offers_what_every_variant_shares() {
-    use game_voxel::{Face, ShapeVariant};
+    use game_voxel::{Face, shape::ShapeVariant};
     let wall = "(color: (1, 2, 3), components: [connects(group: \"mossholm:stone\"), \
                 connected(post: [(4, 0, 4, 12, 16, 12)], arm: [(5, 0, 0, 11, 14, 8)], \
                 straight_post: false)])";
@@ -284,7 +289,7 @@ fn a_wall_is_smooth_in_line_and_offers_what_every_variant_shares() {
 /// on nor hides a face.
 #[test]
 fn a_connected_block_may_stop_nobody() {
-    use game_voxel::{Face, ShapeVariant};
+    use game_voxel::{Face, shape::ShapeVariant};
     let source = "(color: (1, 2, 3), opaque: false, components: [connects(group: \"mossholm:wood\"), \
                   connected(post: [(6, 0, 6, 10, 1, 10)], arm: [(6, 0, 0, 10, 1, 6)], \
                   collides: false)])";

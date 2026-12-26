@@ -25,6 +25,12 @@ Tests: `cargo nextest run -p game_voxel`. Benches (divan, `benches/`): `cargo be
 - Mesh sizes are pinned (`MESH_SIZE_GOLDEN`): a change of the GPU's load per chunk is intended,
   with its reason in the commit, or a regression.
 
+## Exports
+
+- A public name is reached through its module (`game_voxel::chunk::...`), exported there by name. The root
+  holds only what nearly every file uses: ids, coordinates, `Cell`, `BlockRegistry`, `ChunkStorage`. No `pub use module::*`: the
+  compiler then names what nobody uses.
+
 ## Coordinates
 
 - Block/chunk/local conversions **always** go through `div_euclid`/`rem_euclid` (or `>> 5` /

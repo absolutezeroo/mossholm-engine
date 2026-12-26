@@ -2,7 +2,7 @@
 //! opacity, an overlaid one its colours whatever its mask.
 
 use bevy::color::Srgba;
-use game_content::{TextureAnimation, Tiling};
+use game_content::texture_meta::{TextureAnimation, Tiling};
 
 use super::tiled_pack;
 use crate::terrain::textures::mips::{coverage_of, downsample};

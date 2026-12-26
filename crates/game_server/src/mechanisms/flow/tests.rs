@@ -51,19 +51,19 @@ fn a_world_without_the_fluids_never_flows() {
 struct Shipped {
     registry: BlockRegistry,
     rules: FlowRules,
-    settings: game_content::WorldgenSettings,
+    settings: game_content::worldgen::WorldgenSettings,
     generator: game_worldgen::WorldGenerator,
 }
 
 /// `change` moves its settings first.
-fn shipped_land(change: impl FnOnce(&mut game_content::WorldgenSettings)) -> Shipped {
+fn shipped_land(change: impl FnOnce(&mut game_content::worldgen::WorldgenSettings)) -> Shipped {
     let loaded = game_content::test_support::shipped();
     let rules = FlowRules::new(
         &loaded.rules.fluids,
         &loaded.rules.floodable,
         &loaded.registry,
     );
-    let mut settings = game_content::load_worldgen(
+    let mut settings = game_content::worldgen::load_worldgen(
         include_str!("../../../../../content/mossholm_survival/worldgen.ron"),
         &loaded.registry,
     )
@@ -88,14 +88,15 @@ const MOLTEN: &str = r#"block("mossholm_survival:lava")"#;
 
 /// The shipped land as a pack changes it with the fragment `text`.
 fn packed_land(text: &str) -> Shipped {
-    let fragment = game_content::FragmentSource {
+    let fragment = game_content::worldgen::FragmentSource {
         pack: "mymod",
         file: "mymod/worldgen/courses.ron",
         text,
     };
     let registry = game_content::test_support::shipped_registry();
     shipped_land(|settings| {
-        *settings = game_content::merge_worldgen(settings, &[fragment], &registry).unwrap();
+        *settings =
+            game_content::worldgen::merge_worldgen(settings, &[fragment], &registry).unwrap();
     })
 }
 
@@ -274,10 +275,10 @@ fn a_generated_fall_never_flows() {
         let field = &settings.courses.as_ref().unwrap().level;
         let level = settings.fields.get_mut(field).unwrap();
         let cliff = [(-200.0, -200.0), (7.0, 7.0), (7.4, 19.0), (200.0, 212.0)];
-        *level = game_content::FieldNode::Spline {
+        *level = game_content::worldgen::FieldNode::Spline {
             of: Box::new(level.clone()),
             points: cliff
-                .map(|(x, y)| game_content::SplinePoint { x, y })
+                .map(|(x, y)| game_content::worldgen::SplinePoint { x, y })
                 .to_vec(),
         };
     });

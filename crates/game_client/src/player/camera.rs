@@ -16,7 +16,10 @@ use bevy::{
     prelude::*,
     window::{CursorGrabMode, CursorOptions, PrimaryWindow},
 };
-use game_voxel::{BlockPos, RayCell, raycast_cells};
+use game_voxel::{
+    BlockPos,
+    spatial::{RayCell, raycast_cells},
+};
 
 use game_sim::{Blocks, Bodies, BodyState, MoveState, VoxelWorld};
 
@@ -645,7 +648,7 @@ mod tests {
     /// The camera sees past a slab's empty half and stops at its half.
     #[test]
     fn the_camera_stops_at_a_slabs_half_only() {
-        const SLAB: [game_voxel::Box16; 1] = [game_voxel::Box16 {
+        const SLAB: [game_voxel::shape::Box16; 1] = [game_voxel::shape::Box16 {
             min: [0, 0, 0],
             max: [16, 8, 16],
         }];

@@ -335,7 +335,7 @@ fn load(content_dir: &Path) -> (UiTheme, Vec<String>) {
         errors.push(format!("{error:#}"));
         Vec::new()
     });
-    packs.sort_by_key(|id| id != game_content::ENGINE_PACK_ID);
+    packs.sort_by_key(|id| id != game_content::pack::ENGINE_PACK_ID);
     for id in packs {
         let path = content_dir.join(&id).join("assets/ui/theme.ron");
         if !path.is_file() {

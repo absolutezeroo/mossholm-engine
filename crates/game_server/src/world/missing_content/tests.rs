@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use game_persistence::{
     Checkpoint, ChunkKey, JournalEdit, Outcome, Request, SkyRow, SkyWrite, TickBatch, WorldProbe,
 };
-use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage, ColumnMask, LocalPos};
+use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage, LocalPos, chunk::ColumnMask};
 
 use super::marker::{REMOVED_FORMAT, removed_text};
 use super::*;

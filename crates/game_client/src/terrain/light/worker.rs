@@ -13,7 +13,9 @@ use bevy::prelude::*;
 use crossbeam_channel::{Receiver, Sender, TryRecvError};
 use game_profiler::{Journey, MAX_STAGES, Measure, Trip, now};
 use game_sim::VoxelWorld;
-use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage, ColumnMask};
+use game_voxel::{
+    BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage, chunk::ColumnMask,
+};
 
 use super::engine::{LightEngine, LightEvent, LightResult};
 use crate::terrain::meshing::Together;

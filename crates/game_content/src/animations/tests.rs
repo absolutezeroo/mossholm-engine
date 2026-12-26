@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use super::*;
-use crate::{LoadError, parse_manifest};
+use crate::{LoadError, pack::parse_manifest};
 
 struct Files {
     manifest: PackManifest,
@@ -110,7 +110,7 @@ fn the_hand_has_an_entry_for_each_thing_it_does() {
     let models: Vec<_> = animations.models().into_keys().collect();
     assert_eq!(models, ["base/models/carry.glb"]);
     // No item is that: each is told, with its file.
-    let told = animations.about_nothing(&crate::ItemRegistry::default());
+    let told = animations.about_nothing(&crate::items::ItemRegistry::default());
     assert_eq!(told.len(), 3, "{told:?}");
     for what in ["mine with", "use with", "hold with"] {
         assert!(told.iter().any(|line| line.contains(what)), "{told:?}");
@@ -149,7 +149,7 @@ fn an_emote_looks_as_its_pack_or_one_that_depends_on_it_says() {
     );
 
     let emotes = ["base:bow", "base:sit", "base:unseen"]
-        .map(|name| (name.to_owned(), crate::EmoteRule::default()));
+        .map(|name| (name.to_owned(), crate::emotes::EmoteRule::default()));
     let told = animations.unmatched_emotes(&emotes.into_iter().collect());
     assert_eq!(told.len(), 2, "{told:?}");
     assert!(told[0].contains("`mod:hop`: no pack has it"), "{told:?}");

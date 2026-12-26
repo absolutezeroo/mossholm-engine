@@ -233,7 +233,7 @@ fn a_change_of_the_items_alone_does_not_judge_what_is_generated() {
         assert!(!judges_generated(&world), "{change}");
         drop(world);
         closer.close().unwrap();
-        pack.items = game_content::ItemRegistry::default();
+        pack.items = game_content::items::ItemRegistry::default();
     }
 }
 
@@ -473,7 +473,7 @@ fn a_core_era_world_reports_its_rows_resolved_through_aliases() {
             .record_block_names_blocking(
                 old.iter()
                     .enumerate()
-                    .map(|(id, name)| game_voxel::BlockNameRow {
+                    .map(|(id, name)| game_voxel::registry::BlockNameRow {
                         id: BlockId(u16::try_from(id).unwrap()),
                         name: name.clone(),
                     })

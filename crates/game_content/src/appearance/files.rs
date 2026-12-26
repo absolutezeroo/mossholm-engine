@@ -12,7 +12,7 @@ use super::{PackLooks, model, moving};
 use crate::texture_meta::{
     GLOW_SUFFIX, TEXTURE_META_EXTENSION, TextureAnimation, TextureMeta, Tiling,
 };
-use crate::{BlockTag, ContentError, file_stem, line_of, parse_ron_with};
+use crate::{ContentError, blocks::BlockTag, file_stem, line_of, parse_ron_with};
 
 /// A pack's textures, or every pack's: the names an appearance may use.
 #[derive(Default)]

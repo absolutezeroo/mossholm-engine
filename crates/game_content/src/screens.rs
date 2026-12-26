@@ -11,7 +11,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::{ContentError, PackManifest};
+use crate::{ContentError, pack::PackManifest};
 
 mod definition;
 mod load;

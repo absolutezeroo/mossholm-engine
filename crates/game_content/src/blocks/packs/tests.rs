@@ -32,7 +32,7 @@ fn source<'a>(
 }
 
 fn manifest(src: &str) -> PackManifest {
-    crate::parse_manifest(src).unwrap()
+    crate::pack::parse_manifest(src).unwrap()
 }
 
 fn invalid(result: Result<LoadedPacks, LoadError>) -> Vec<ContentError> {
@@ -57,7 +57,8 @@ fn unplaced(errors: Vec<ContentError>) -> Vec<ContentError> {
 /// as the single-pack loader loads it; the shipped game pack comes beside it.
 #[test]
 fn the_engine_pack_holds_only_air_and_the_game_comes_beside_it() {
-    let alone = crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &ENGINE_BLOCK_FILES).unwrap();
+    let alone =
+        crate::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &ENGINE_BLOCK_FILES).unwrap();
     let engine = load_packs(&[source(ENGINE_DIR, ENGINE_MANIFEST, &ENGINE_BLOCK_FILES)]).unwrap();
     assert_eq!(engine.registry, alone);
     // Air makes no item.
@@ -142,7 +143,7 @@ fn a_small_pack_of_plants_names_its_grounds() {
         source("content/plants", &plants, files),
     ])
     .unwrap();
-    crate::build_snapshot(
+    crate::snapshot::build_snapshot(
         &loaded.registry,
         &loaded.items,
         &loaded.bodies,

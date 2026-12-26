@@ -31,7 +31,7 @@
 //! The proof in practice is `mesher/unit_faces.rs`: both meshes split into unit faces with
 //! everything the shader sees on each, compared as sets (tests below).
 //!
-//! [`mesh_naive`]: crate::mesh_naive
+//! [`mesh_naive`]: crate::mesher::mesh_naive
 
 mod fluid;
 
@@ -63,7 +63,7 @@ const OTHER_AXES: [[usize; 2]; 3] = [[1, 2], [0, 2], [0, 1]];
 /// flags, tint and 4-corner AO into one quad. Quads are emitted direction by direction (the
 /// order of `FACES`), slice by slice; each has 4 vertices and 6 indices, like `mesh_naive`'s.
 ///
-/// [`mesh_naive`]: crate::mesh_naive
+/// [`mesh_naive`]: crate::mesher::mesh_naive
 // ponytail: allocates its scratch buffers (~350 KB) on each call; a reusable `GreedyMesher`
 // per task thread if the bench shows the allocation.
 #[must_use]

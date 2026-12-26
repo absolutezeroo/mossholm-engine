@@ -16,7 +16,7 @@ use bevy::{
     prelude::*,
     tasks::{Task, futures::check_ready},
 };
-use game_voxel::{SurfaceTile, TileKey};
+use game_voxel::{SurfaceTile, far::TileKey};
 
 use crate::app_state::AppState;
 use crate::coords::tile_slice_origin;

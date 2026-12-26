@@ -2,8 +2,13 @@
 //! compiled into each state's [`Motion`], their directions turned as the state is.
 
 use game_voxel::{
-    BlockTypeDef, Carry, CellTurn, Drag, Face, Lift, MAX_DRAG_SPEED, MAX_LIFT_REACH,
-    MAX_LIFT_TIME_MS, MAX_MOTION_SPEED, Motion,
+    Face,
+    motion::{
+        Carry, Drag, Lift, MAX_DRAG_SPEED, MAX_LIFT_REACH, MAX_LIFT_TIME_MS, MAX_MOTION_SPEED,
+        Motion,
+    },
+    registry::BlockTypeDef,
+    shape::CellTurn,
 };
 
 use super::surface::speed_of;

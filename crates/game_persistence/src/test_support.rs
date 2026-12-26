@@ -8,7 +8,9 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use game_protocol::{ChunkPayload, EncodedChunk};
-use game_voxel::{BlockId, BlockNameRow, ChunkPos, ChunkRevision, ChunkStorage, LocalPos};
+use game_voxel::{
+    BlockId, ChunkPos, ChunkRevision, ChunkStorage, LocalPos, registry::BlockNameRow,
+};
 
 use sqlx::sqlite::{SqliteConnectOptions, SqliteConnection};
 use sqlx::{ConnectOptions, Connection};

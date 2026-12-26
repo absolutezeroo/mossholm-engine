@@ -23,7 +23,7 @@ use crate::spatial::raycast::Face;
 /// inside the cell that the partner's box covers exactly from the other side is not drawn when
 /// both parts are opaque (the seam of two opaque halves is never seen; a half
 /// alone keeps its open face, and transparency will have its own rule). A look with an
-/// [`Offset`](crate::Offset) makes its quarter turns here and is only marked as moved, as one
+/// [`Offset`](crate::appearance::Offset) makes its quarter turns here and is only marked as moved, as one
 /// that turns by less is as turned ([`ChunkMesh::moved`]); a face that leaves its neighbour so is
 /// drawn.
 pub(crate) fn push_boxes(
@@ -203,7 +203,11 @@ pub(super) fn inside_the_branch(
 
 /// Whether a box of `other` has a face on the plane of `one`'s `face`, facing it, covering it
 /// whole (the two touch over all of `one`'s face).
-fn covers_from_behind(other: &crate::Shape, one: &crate::Box16, face: crate::Face) -> bool {
+fn covers_from_behind(
+    other: &crate::shape::Shape,
+    one: &crate::shape::Box16,
+    face: crate::Face,
+) -> bool {
     let (n, positive) = crate::shape::face_axis(face);
     let plane = if positive { one.max[n] } else { one.min[n] };
     other.boxes().iter().any(|box_| {

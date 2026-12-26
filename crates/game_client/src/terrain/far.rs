@@ -8,7 +8,7 @@
 //!   applied tile is acknowledged once (`ClientIntent::TileAck`);
 //! - `tiles`: [`FarTiles`], the store: each tile's revision and samples, its mesh task and its
 //!   slice entities, with the counters the debug tools read;
-//! - `meshing`: the mesh tasks (`game_voxel::mesh_surface_tile` then the terrain's packed vertex,
+//! - `meshing`: the mesh tasks (`game_voxel::mesher::mesh_surface_tile` then the terrain's packed vertex,
 //!   `chunks::to_bevy_mesh`) on the `AsyncComputeTaskPool`, bounded in flight, and their
 //!   uploads, bounded per frame: one entity per vertical slice, scaled by the tile's cell;
 //! - `mask`: the drawn mask, the chunk columns around the camera that hold full chunk meshes,

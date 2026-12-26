@@ -211,11 +211,11 @@ fn cells_that_make_no_block_are_refused() {
 #[test]
 fn a_press_never_names_the_part() {
     let mut pressed = bed();
-    pressed.interact = Some(crate::Interact {
+    pressed.interact = Some(crate::interact::Interact {
         property: 1,
         next: vec![Some(1), Some(2), None],
         faces: Vec::new(),
-        sneaking: crate::SneakPress::Refused,
+        sneaking: crate::interact::SneakPress::Refused,
     });
     assert!(matches!(
         with(pressed),

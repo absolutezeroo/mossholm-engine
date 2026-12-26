@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 
 use bevy::prelude::*;
-use game_content::{Element, Screen, ValueKind};
+use game_content::screens::{Element, Screen, ValueKind};
 
 /// One value of a screen, as told to it.
 #[derive(Clone, PartialEq, Eq, Debug)]

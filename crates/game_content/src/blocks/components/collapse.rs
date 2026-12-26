@@ -1,6 +1,6 @@
 //! `collapse` (ADR 0045): the structure a block belongs to, and the cells its members own.
 
-use game_voxel::is_valid_name;
+use game_voxel::registry::is_valid_name;
 use serde::Deserialize;
 
 use super::Component;
@@ -67,7 +67,7 @@ pub(super) fn collapse_problems(
     owns: Option<&CollapseOwns>,
 ) -> Vec<String> {
     let mut problems = Vec::new();
-    if !is_valid_name(structure) || structure.len() > game_voxel::MAX_BLOCK_NAME_LEN {
+    if !is_valid_name(structure) || structure.len() > game_voxel::registry::MAX_BLOCK_NAME_LEN {
         problems.push(format!(
             "structure `{structure}` is not a `namespace:name` id"
         ));
@@ -84,11 +84,11 @@ pub(super) fn collapse_problems(
                 owns.blocks.len()
             ));
         }
-        if !(1..=game_voxel::MAX_BRANCH_RADIUS).contains(&owns.around) {
+        if !(1..=game_voxel::shape::MAX_BRANCH_RADIUS).contains(&owns.around) {
             problems.push(format!(
                 "`around: {}` is not a radius from 1 to {}",
                 owns.around,
-                game_voxel::MAX_BRANCH_RADIUS
+                game_voxel::shape::MAX_BRANCH_RADIUS
             ));
         }
         if owns.radius > 4 {

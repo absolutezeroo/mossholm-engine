@@ -2,7 +2,7 @@
 //! `20261220120000_chunk_sky`): [`SkyRow`], written by a tick ([`SkyWrite`] in
 //! [`crate::TickBatch::sky`]) and read for a chunk column by [`crate::ChunkLoads::load_sky`].
 
-use game_voxel::{BlockPos, CHUNK_SIZE, ChunkPos, ColumnMask, WORLD_MAX_Y};
+use game_voxel::{BlockPos, CHUNK_SIZE, ChunkPos, WORLD_MAX_Y, chunk::ColumnMask};
 
 use super::ChunkKey;
 use crate::DbError;

@@ -3,7 +3,7 @@
 //! model has none: its slot says its name.
 
 use bevy::prelude::*;
-use game_content::ItemDrawn;
+use game_content::item_looks::ItemDrawn;
 use game_sim::{Blocks, Items};
 use game_voxel::ItemTypeId;
 

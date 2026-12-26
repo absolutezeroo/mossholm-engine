@@ -31,7 +31,11 @@ use std::time::Instant;
 use bevy::prelude::*;
 use game_profiler::Measure;
 use game_sim::{Blocks, SimPos, VoxelWorld};
-use game_voxel::{BlockRegistry, ChunkCells, ChunkPos, Neighbourhood, mesh_known_empty};
+use game_voxel::{
+    BlockRegistry, ChunkPos,
+    light::ChunkCells,
+    mesher::{Neighbourhood, mesh_known_empty},
+};
 
 pub use attempts::{Ending, MESHES, Reason, thrown_away};
 pub use pacing::{ArrivalPacing, UploadPacing, ViewPoint};

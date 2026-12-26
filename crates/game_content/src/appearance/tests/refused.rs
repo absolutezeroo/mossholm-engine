@@ -152,7 +152,7 @@ fn a_missing_texture_names_its_file_block_and_resource() {
 /// the client's tolerant resolution (each state drawn with the missing texture).
 #[test]
 fn a_missing_appearance_is_reported_once_per_type() {
-    let registry = crate::load_engine_pack(
+    let registry = crate::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[
@@ -305,7 +305,7 @@ fn more_textures_than_array_layers_are_refused() {
         blocks.push((format!("b{i:02}.ron"), "(color: (1, 2, 3))".to_owned()));
         appearances.push((format!("b{i:02}.ron"), faces(&six)));
     }
-    let registry = crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &blocks).unwrap();
+    let registry = crate::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &blocks).unwrap();
     let too_many = load_engine_appearances(ENGINE_DIR, &registry, &appearances, &pngs);
     assert!(
         matches!(&too_many, Err(LoadError::Invalid(e)) if matches!(e[..], [ContentError::OutOfRange { .. }])),

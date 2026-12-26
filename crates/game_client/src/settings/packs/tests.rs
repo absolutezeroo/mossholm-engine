@@ -25,14 +25,14 @@ pub(crate) fn my_mod() -> PackOptions {
 
 fn options(settings: &str, actions: &str) -> Result<PackOptions, Vec<ContentError>> {
     let manifest =
-        game_content::parse_manifest(r#"(id: "my_mod", version: "1.0.0", api_version: 1)"#)
+        game_content::pack::parse_manifest(r#"(id: "my_mod", version: "1.0.0", api_version: 1)"#)
             .unwrap();
     let mut options = PackOptions::default();
     options
         .add(
             &manifest,
-            game_content::load_client_settings("s", settings).unwrap(),
-            game_content::load_client_actions("a", actions).unwrap(),
+            game_content::client_options::load_client_settings("s", settings).unwrap(),
+            game_content::client_options::load_client_actions("a", actions).unwrap(),
         )
         .map(|()| options)
 }
@@ -131,9 +131,10 @@ fn what_no_setting_could_hold_is_dropped_alone() {
 #[test]
 fn a_pack_never_reaches_the_games_settings() {
     let manifest =
-        game_content::parse_manifest(r#"(id: "video", version: "1.0.0", api_version: 1)"#).unwrap();
+        game_content::pack::parse_manifest(r#"(id: "video", version: "1.0.0", api_version: 1)"#)
+            .unwrap();
     let declared = r#"(settings: [(name: "vsync", kind: Text())])"#;
-    let settings = game_content::load_client_settings("s", declared).unwrap();
+    let settings = game_content::client_options::load_client_settings("s", declared).unwrap();
     let mut options = PackOptions::default();
     options.add(&manifest, settings, Vec::new()).unwrap();
     let (mut store, _) = store("(version: 1)", options);

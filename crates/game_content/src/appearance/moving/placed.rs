@@ -3,18 +3,22 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use game_voxel::{
-    BlockFlags, BlockId, BlockRegistry, CellTurn, Ease, Face, MAX_POSES, MOVING_UNITS, MovingBox,
-    MovingLooks, MovingRender, MovingState, Offset, Pose, PoseClip, Stance,
+    BlockFlags, BlockId, BlockRegistry, Face,
+    appearance::{
+        Ease, MAX_POSES, MOVING_UNITS, MovingBox, MovingLooks, MovingRender, MovingState, Offset,
+        Pose, PoseClip, Stance,
+    },
+    shape::CellTurn,
 };
 
 use super::{MAX_PART_REACH, MovingPart, PartBox, PartRender, carrier, farthest, units};
-use crate::Condition;
 use crate::appearance::layers::Layers;
 use crate::appearance::pack::{Drawn, resolve};
 use crate::appearance::playing::meets;
 use crate::appearance::states::{Drawing, Extras};
 use crate::appearance::turned::{file_name_of, state_values};
 use crate::appearance::{AppearanceEntry, PackAppearances};
+use crate::blocks::Condition;
 
 /// A checked [`MovingPart`], its textures as layers.
 #[derive(Clone, PartialEq, Eq, Debug)]

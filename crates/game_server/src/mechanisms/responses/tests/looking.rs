@@ -1,6 +1,6 @@
 //! What a rule looks at before it answers: the blocks around, far away, the sky, the sides.
 
-use game_voxel::ColumnMask;
+use game_voxel::chunk::ColumnMask;
 
 use super::{ABOVE, AT, BLOCKS, EAST, HERE, east};
 use crate::edit::test_game::{Game, at};

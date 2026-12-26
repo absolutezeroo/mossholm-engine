@@ -493,8 +493,8 @@ impl Mechanism for TimedUpdates {
         self.len = self
             .len
             .saturating_sub(cells.as_ref().map_or(0, |cells| cells.cells.len()));
-        // A block reads no farther than a chunk beside its own (`game_content::MAX_NEAR`,
-        // `game_voxel::MAX_PART_DISTANCE`).
+        // A block reads no farther than a chunk beside its own (`game_content::blocks::MAX_NEAR`,
+        // `game_voxel::registry::MAX_PART_DISTANCE`).
         for near in chunk.neighbourhood() {
             if let Some(waiting) = self.parked.get_mut(&near) {
                 waiting.retain(|pos| pos.chunk() != chunk);

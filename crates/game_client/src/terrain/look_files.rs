@@ -14,10 +14,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
-use game_content::{BlockTag, ContentError, PackManifest, RegistryOf};
+use game_content::{ContentError, appearance::RegistryOf, blocks::BlockTag, pack::PackManifest};
 use game_voxel::BlockRegistry;
 
-/// One pack's look files: what [`game_content::PackLooks`] borrows.
+/// One pack's look files: what [`game_content::appearance::PackLooks`] borrows.
 #[derive(Clone, Debug)]
 pub(crate) struct PackLookFiles {
     /// Its folder, as messages show it.
@@ -57,11 +57,11 @@ impl LookFiles {
     pub(crate) fn looks(
         &self,
         wanted: impl Fn(&str) -> bool,
-    ) -> Vec<game_content::PackLooks<'_, String>> {
+    ) -> Vec<game_content::appearance::PackLooks<'_, String>> {
         self.packs
             .iter()
             .filter(|pack| wanted(&pack.id))
-            .map(|pack| game_content::PackLooks {
+            .map(|pack| game_content::appearance::PackLooks {
                 dir: &pack.dir,
                 id: &pack.id,
                 appearance_files: &pack.appearances,
@@ -76,16 +76,18 @@ impl LookFiles {
     /// blocks'. The folder's other packs are left out: none of their blocks is there. Theirs are
     /// told when a world that has them is entered ([`Self::tell_against_server`]).
     pub fn tell_own(&mut self, registry: &BlockRegistry, game: &str) {
-        let loaded = game_content::pack_set(&self.manifests, [game]);
+        let loaded = game_content::blocks::pack_set(&self.manifests, [game]);
         let looks = self.looks(|id| loaded.contains(id));
-        let mistakes = game_content::appearance_mistakes(&looks, registry, RegistryOf::ThesePacks);
+        let mistakes =
+            game_content::appearance::appearance_mistakes(&looks, registry, RegistryOf::ThesePacks);
         self.tell(&mistakes);
     }
 
     /// Logs each mistake against the `registry` a server sent, but for what it may lack.
     pub(crate) fn tell_against_server(&mut self, registry: &BlockRegistry) {
         let looks = self.looks(|_| true);
-        let mistakes = game_content::appearance_mistakes(&looks, registry, RegistryOf::AServer);
+        let mistakes =
+            game_content::appearance::appearance_mistakes(&looks, registry, RegistryOf::AServer);
         self.tell(&mistakes);
     }
 
@@ -102,7 +104,10 @@ impl LookFiles {
 #[cfg(test)]
 pub(crate) mod tests {
     use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST, GAME_PACK_ID};
-    use game_content::{ENGINE_PACK_ID, load_engine_pack, parse_manifest};
+    use game_content::{
+        blocks::load_engine_pack,
+        pack::{ENGINE_PACK_ID, parse_manifest},
+    };
 
     use super::*;
 

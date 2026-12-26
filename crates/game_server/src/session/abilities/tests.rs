@@ -4,7 +4,7 @@
 //! a player that loses it inside blocks.
 
 use bevy::prelude::*;
-use game_content::{Body, PackBodies};
+use game_content::bodies::{Body, PackBodies};
 use game_persistence::{IdentityProvider, PlayerSession, StoredCapability, StoredGrants};
 use game_protocol::{MoveInput, PlayerId};
 use game_sim::{

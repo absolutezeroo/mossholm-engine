@@ -166,7 +166,7 @@ fn a_second_click_on_a_slab_completed_meanwhile_is_refused() {
 /// double slab.
 #[test]
 fn opposite_vertical_halves_make_the_double_slab() {
-    let registry = game_content::load_engine_pack(
+    let registry = game_content::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[
@@ -234,7 +234,7 @@ fn opposite_vertical_halves_make_the_double_slab() {
 /// vertical half collides and is aimed at as its own half.
 #[test]
 fn only_opposite_halves_complete_and_vertical_halves_are_their_half() {
-    let registry = game_content::load_engine_pack(
+    let registry = game_content::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[

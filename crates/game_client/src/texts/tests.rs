@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use game_content::{ENGINE_ENGLISH, is_text_key};
+use game_content::lang::{ENGINE_ENGLISH, is_text_key};
 
 use super::*;
 use crate::input::action::{ACTIONS, ActionMeta};
@@ -145,7 +145,7 @@ fn every_key_the_engine_names_has_its_words_and_no_words_are_left_unused() {
     assert!(!capabilities.is_empty(), "the capabilities are elsewhere");
     named.retain(|name| !capabilities.contains(name));
     // The menus' looks name theirs (ADR 0079).
-    for spec in &game_content::MENUS {
+    for spec in &game_content::screens::MENUS {
         named.extend(
             spec.built_in
                 .split('"')

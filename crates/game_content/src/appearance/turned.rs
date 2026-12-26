@@ -3,8 +3,9 @@
 use std::collections::BTreeMap;
 
 use game_voxel::{
-    BlockAppearance, BlockFlags, BlockId, BlockRegistry, CONNECTION_VARIANTS, CellTurn, Face,
-    FaceFlags, LyingAppearances, Offset, VariantAppearances,
+    BlockFlags, BlockId, BlockRegistry, Face,
+    appearance::{BlockAppearance, FaceFlags, LyingAppearances, Offset, VariantAppearances},
+    shape::{CONNECTION_VARIANTS, CellTurn},
 };
 
 use super::pack::Drawn;

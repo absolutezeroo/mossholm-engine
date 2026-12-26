@@ -207,7 +207,7 @@ impl BlockRegistry {
     }
 
     /// A typed registry whose rows' states are given (ADR 0033: a world's rows
-    /// resolved by the current content, `game_content::assign_block_ids`): `rows[i]` is the
+    /// resolved by the current content, `game_content::blocks::assign_block_ids`): `rows[i]` is the
     /// state id `i` names (`None` for a placeholder, and only for one). Several rows may name
     /// one state: the smallest id is its canonical one, the others are aliases. Every state of
     /// every type must be named.
@@ -436,8 +436,8 @@ impl BlockRegistry {
         let block = self.block_type(id)?;
         self.type_fluid(block)?;
         let read = |name: &str| self.value(id, self.property_id(block, name)?);
-        let level = u8::try_from(read(crate::FLUID_LEVEL)?).ok()?;
-        let falling = read(crate::FLUID_FALLING)? == 1;
+        let level = u8::try_from(read(crate::fluid::FLUID_LEVEL)?).ok()?;
+        let falling = read(crate::fluid::FLUID_FALLING)? == 1;
         Some(FluidState { level, falling })
     }
 
@@ -455,7 +455,7 @@ impl BlockRegistry {
 
     /// This registry without its types' aliases: what a snapshot carries, so what
     /// a network client runs with. Aliases (`aliases`, `value_aliases`) only serve the
-    /// resolution of a world's rows (`game_content::assign_block_ids`); a world's registry
+    /// resolution of a world's rows (`game_content::blocks::assign_block_ids`); a world's registry
     /// keeps the content's, read by nothing, so it equals a snapshot's registry only
     /// `without_aliases`.
     #[must_use]

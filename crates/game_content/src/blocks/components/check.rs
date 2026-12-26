@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use game_voxel::is_valid_name;
+use game_voxel::registry::is_valid_name;
 
 use super::collapse::collapse_problems;
 use super::fluid::fluid_problems;
@@ -14,7 +14,7 @@ use super::{
     multi_cell, pushes, responds, rules, signal, spreads, timed,
 };
 use crate::blocks::{BlockEntry, shapes};
-use crate::{ContentError, PackManifest};
+use crate::{ContentError, pack::PackManifest};
 
 /// Every component rule `block` breaks (empty = valid): traits root-only, once each, their
 /// properties not declared again; one component of a kind per list; the caps; script ids;
@@ -76,7 +76,7 @@ pub(in crate::blocks) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<C
                 ));
             }
             if let Component::Connects { group } = &placed.component
-                && (!is_valid_name(group) || group.len() > game_voxel::MAX_BLOCK_NAME_LEN)
+                && (!is_valid_name(group) || group.len() > game_voxel::registry::MAX_BLOCK_NAME_LEN)
             {
                 errors.push(error(
                     Some(placed),
@@ -85,26 +85,26 @@ pub(in crate::blocks) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<C
                 ));
             }
             if let Component::Light { level, .. } = &placed.component
-                && *level > game_voxel::MAX_LIGHT_LEVEL
+                && *level > game_voxel::light::MAX_LIGHT_LEVEL
             {
                 errors.push(error(
                     Some(placed),
                     at.clone(),
                     format!(
                         "light level {level} is past {}",
-                        game_voxel::MAX_LIGHT_LEVEL
+                        game_voxel::light::MAX_LIGHT_LEVEL
                     ),
                 ));
             }
             if let Component::SkyCap { level } = &placed.component
-                && !(1..game_voxel::MAX_LIGHT_LEVEL).contains(level)
+                && !(1..game_voxel::light::MAX_LIGHT_LEVEL).contains(level)
             {
                 errors.push(error(
                     Some(placed),
                     at.clone(),
                     format!(
                         "sky cap {level} is not a level from 1 to {}",
-                        game_voxel::MAX_LIGHT_LEVEL - 1
+                        game_voxel::light::MAX_LIGHT_LEVEL - 1
                     ),
                 ));
             }
@@ -131,12 +131,16 @@ pub(in crate::blocks) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<C
                     ));
                 }
                 for (name, taken) in levels {
-                    if let Some(taken) = taken.filter(|taken| *taken > game_voxel::MAX_LIGHT_LEVEL)
+                    if let Some(taken) =
+                        taken.filter(|taken| *taken > game_voxel::light::MAX_LIGHT_LEVEL)
                     {
                         errors.push(error(
                             Some(placed),
                             at.clone(),
-                            format!("{name}: {taken} is past {}", game_voxel::MAX_LIGHT_LEVEL),
+                            format!(
+                                "{name}: {taken} is past {}",
+                                game_voxel::light::MAX_LIGHT_LEVEL
+                            ),
                         ));
                     }
                 }
@@ -179,7 +183,7 @@ pub(in crate::blocks) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<C
                 }
             }
             if let Component::Branching { solid_from } = &placed.component
-                && !(1..=game_voxel::MAX_BRANCH_RADIUS + 1).contains(solid_from)
+                && !(1..=game_voxel::shape::MAX_BRANCH_RADIUS + 1).contains(solid_from)
             {
                 errors.push(error(
                     Some(placed),
@@ -187,8 +191,8 @@ pub(in crate::blocks) fn check(pack: &PackManifest, block: &BlockEntry) -> Vec<C
                     format!(
                         "`solid_from: {solid_from}` is not a radius from 1 to {} (or {}: \
                          nothing collides)",
-                        game_voxel::MAX_BRANCH_RADIUS,
-                        game_voxel::MAX_BRANCH_RADIUS + 1
+                        game_voxel::shape::MAX_BRANCH_RADIUS,
+                        game_voxel::shape::MAX_BRANCH_RADIUS + 1
                     ),
                 ));
             }

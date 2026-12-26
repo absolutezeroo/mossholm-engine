@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use game_voxel::{Face, FaceSupport};
+use game_voxel::{Face, shape::FaceSupport};
 use serde::Deserialize;
 
 use super::multi_cell::cells_of;

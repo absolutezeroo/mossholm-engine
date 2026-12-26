@@ -23,7 +23,7 @@ const GATE_AT: BlockPos = BlockPos::new(1, 1, 1);
 
 /// Stone under x, z in 0..4, an east-facing closed gate at `GATE_AT`.
 fn gate_scene() -> (BlockRegistry, VoxelWorld) {
-    let registry = game_content::load_engine_pack(
+    let registry = game_content::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[
@@ -216,7 +216,7 @@ fn a_press_changes_a_block_once() {
         components: [interact(property: "shut", action: set(value: "true"), faces: [up])],
         permutations: [(when: { "shut": false }, components: [shape(
             collision: empty, selection: boxes([(0, 0, 0, 16, 16, 16)]))])])"#;
-    let registry = game_content::load_engine_pack(
+    let registry = game_content::blocks::load_engine_pack(
         game_content::test_support::ENGINE_DIR,
         game_content::test_support::ENGINE_MANIFEST,
         &[

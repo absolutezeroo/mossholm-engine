@@ -7,7 +7,10 @@
 
 use std::collections::BTreeMap;
 
-use game_voxel::{ChunkPos, ChunkStorage, Face, SupportNeeds, scan_supports};
+use game_voxel::{
+    ChunkPos, ChunkStorage, Face,
+    chunk::{SupportNeeds, scan_supports},
+};
 use game_worldgen::WorldGenerator;
 
 const SEED: u64 = 42;
@@ -15,7 +18,7 @@ const SEED: u64 = 42;
 #[test]
 fn generated_terrain_holds_no_block_without_its_support() {
     let registry = game_content::test_support::shipped_registry();
-    let settings = game_content::load_worldgen(
+    let settings = game_content::worldgen::load_worldgen(
         include_str!("../../../content/mossholm_survival/worldgen.ron"),
         &registry,
     )

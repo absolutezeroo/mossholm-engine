@@ -285,7 +285,7 @@ impl Mechanism for SpreadUpdates {
         let owed = front.map_or(0, |front| front.owed.len());
         self.len = self.len.saturating_sub(owed);
         // A cell is judged from no farther than a chunk beside its own: a cover is
-        // `game_content::MAX_NEAR` cells away at most, and what its tests read as many again.
+        // `game_content::blocks::MAX_NEAR` cells away at most, and what its tests read as many again.
         for near in chunk.neighbourhood() {
             if let Some(waiting) = self.parked.get_mut(&near) {
                 waiting.retain(|pos| pos.chunk() != chunk);

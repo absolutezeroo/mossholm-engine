@@ -8,7 +8,7 @@ use bevy::image::ImagePlugin;
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::world_serialization::WorldSerializationPlugin;
 
-use game_content::{BodySlot, CharacterAnimations, InHand};
+use game_content::animations::{BodySlot, CharacterAnimations, InHand};
 
 use super::super::{Animator, BonesOnly, ClipBone, Clips, Joint, MID, Models};
 use super::*;

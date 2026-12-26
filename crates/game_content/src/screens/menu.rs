@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 
 use super::load::{LookCheck, error_at, parse};
 use super::{Click, Element, ElementKind, Errors, MAX_SCREEN_FILE_BYTES, ScreenDef, ScreenLook};
-use crate::{LoadError, PackManifest, file_stem};
+use crate::{LoadError, file_stem, pack::PackManifest};
 
 /// What the engine gives one menu.
 #[derive(Debug)]
@@ -117,7 +117,7 @@ fn offers(element: &Element, case: &[&str], action: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::parse_manifest;
+    use crate::pack::parse_manifest;
 
     fn check(spec: &MenuSpec, src: &str) -> Result<ScreenLook, String> {
         let manifest =

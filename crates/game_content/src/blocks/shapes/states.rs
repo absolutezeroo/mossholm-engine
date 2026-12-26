@@ -2,7 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use game_voxel::{Box16, Face, FaceSupport, GRID, Need, Shape, StateShapes};
+use game_voxel::{
+    Face,
+    shape::{Box16, FaceSupport, GRID, Need, Shape, StateShapes},
+};
 
 use super::turn::turn_of;
 use super::{ShapeSpec, SupportSpec, area_boxes, doubled, shape_of};
@@ -191,10 +194,10 @@ pub(super) fn state_shapes(
 /// covers on each face (only radius 8 reaches one) and, when `opaque`, hides the faces its
 /// core covers whole (radius 8 only: a thinner branch hides nothing, like a connected block).
 pub(super) fn branch_core(radius: u8, solid_from: u8, opaque: bool) -> StateShapes {
-    let collision =
-        Shape::collision(game_voxel::branch_boxes(radius, [0; 6], solid_from)).unwrap_or_default();
+    let collision = Shape::collision(game_voxel::shape::branch_boxes(radius, [0; 6], solid_from))
+        .unwrap_or_default();
     let selection =
-        Shape::selection(game_voxel::branch_boxes(radius, [0; 6], 1)).unwrap_or_default();
+        Shape::selection(game_voxel::shape::branch_boxes(radius, [0; 6], 1)).unwrap_or_default();
     let occludes = if opaque {
         Face::ALL
             .into_iter()

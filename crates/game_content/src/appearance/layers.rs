@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use game_voxel::{BlockAppearance, MAX_TINTS};
+use game_voxel::appearance::{BlockAppearance, MAX_TINTS};
 
 use super::entry::AppearanceEntry;
 use super::files::PackTextures;

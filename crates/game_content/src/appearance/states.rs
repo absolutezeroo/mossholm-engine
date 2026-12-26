@@ -10,7 +10,7 @@ use super::files::TextureSet;
 use super::model::Model;
 use super::moving::MovingPart;
 use super::{AppearanceEntry, FaceName, Overlay, Parts, Textures, Tint};
-use crate::{Condition, ContentError, parse_hex_color};
+use crate::{ContentError, blocks::Condition, parse_hex_color};
 
 /// The look of the states `when` names (as a permutation's condition: property to value, or to
 /// a list of values), see [`AppearanceEntry::states`]. Each other field is the block's of the

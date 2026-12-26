@@ -1,7 +1,7 @@
 //! `model` in an appearance file (ADR 0076): a look drawn from thin sheets and boxes turned by any
 //! angle, each face with its own part of an image, where a `shape` has only upright boxes. Checked
 //! here like the rest of the file, then resolved for each state into the plain numbers of
-//! [`game_voxel::ModelLooks`]. Nothing of it is known to the server: what a block collides with
+//! [`game_voxel::appearance::ModelLooks`]. Nothing of it is known to the server: what a block collides with
 //! and is aimed at stays its `shape`.
 
 mod check;
@@ -14,7 +14,7 @@ use serde::Deserialize;
 
 use super::FaceName;
 use super::moving::PART_RANGE;
-use crate::Condition;
+use crate::blocks::Condition;
 
 pub(super) use check::{check, check_block};
 pub(super) use placed::{Placed, placed};
@@ -253,23 +253,23 @@ impl ModelElement {
 
     /// Whether that face of it is more than a line.
     fn has_area(&self, name: FaceName) -> bool {
-        let (along, _) = game_voxel::face_axis(name.face());
+        let (along, _) = game_voxel::shape::face_axis(name.face());
         self.flat().is_none_or(|flat| flat == along)
     }
 
     /// The corners of `face`, counter-clockwise from its front, starting where its image's lower
     /// left is.
     fn corners(&self, face: Face, uv: Option<[f64; 4]>) -> [Corner; 4] {
-        let (right, down) = game_voxel::texture_axes(face);
+        let (right, down) = game_voxel::mesher::texture_axes(face);
         // How far along an axis of the image a point is, the image filling the cell.
         let over = |at: [f64; 3], towards: Face| {
-            let (axis, positive) = game_voxel::face_axis(towards);
+            let (axis, positive) = game_voxel::shape::face_axis(towards);
             if positive { at[axis] } else { 16.0 - at[axis] }
         };
         [(false, true), (true, true), (true, false), (false, false)].map(|(to_right, to_bottom)| {
             let mut at = [0.0; 3];
             for (towards, is_there) in [(face, true), (right, to_right), (down, to_bottom)] {
-                let (axis, positive) = game_voxel::face_axis(towards);
+                let (axis, positive) = game_voxel::shape::face_axis(towards);
                 at[axis] = if positive == is_there {
                     self.to[axis]
                 } else {

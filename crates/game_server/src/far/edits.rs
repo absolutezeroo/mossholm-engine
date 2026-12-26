@@ -1,7 +1,7 @@
 //! What an edit does to the surface (ADR 0046 "Updates"), pure over the loaded world: the
 //! block columns a frame changed, and the new top of each, found in the loaded chunks.
 //!
-//! A block column's top is its highest block seen from afar (`game_voxel::is_seen_from_afar`: a
+//! A block column's top is its highest block seen from afar (`game_voxel::far::is_seen_from_afar`: a
 //! fluid, or what stops a body), as in a generated tile. It is read from the loaded
 //! chunks of its chunk column, from the highest loaded layer down, and trusted only where no
 //! layer above the chunk read that is not loaded blocks that column (`ServerSky::hidden_above`:
@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use game_sim::VoxelWorld;
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, LocalPos, Top, WORLD_MAX_Y,
-    WORLD_MIN_Y, is_seen_from_afar,
+    WORLD_MIN_Y, far::is_seen_from_afar,
 };
 
 use crate::world::ServerSky;

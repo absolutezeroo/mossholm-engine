@@ -13,7 +13,7 @@ const GATE: &str = r#"(
 /// snapshot.
 #[test]
 fn a_swing_opens_away_from_the_player_and_closes() {
-    let registry = crate::load_engine_pack(
+    let registry = crate::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[
@@ -40,7 +40,7 @@ fn a_swing_opens_away_from_the_player_and_closes() {
         assert_eq!(registry.swung(state, false), Some(closed));
     }
     assert_eq!(registry.swung(game_voxel::BlockId::AIR, true), None);
-    let built = crate::build_snapshot(
+    let built = crate::snapshot::build_snapshot(
         &registry,
         &Default::default(),
         &Default::default(),
@@ -48,7 +48,8 @@ fn a_swing_opens_away_from_the_player_and_closes() {
     )
     .unwrap();
     let verified =
-        crate::verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
+        crate::snapshot::verify_snapshot(built.hash, built.preimage_len, &built.compressed)
+            .unwrap();
     assert_eq!(verified.registry(), &registry.without_aliases());
 }
 
@@ -57,7 +58,7 @@ fn a_swing_opens_away_from_the_player_and_closes() {
 #[test]
 fn a_swing_is_refused_where_it_cannot_work() {
     let refused = |src: &str| {
-        let result = crate::load_engine_pack(
+        let result = crate::blocks::load_engine_pack(
             ENGINE_DIR,
             ENGINE_MANIFEST,
             &[
@@ -95,18 +96,19 @@ fn pressed_block(interact: &str) -> Result<game_voxel::BlockRegistry, String> {
         ("air.ron", "(solid: false, color: (0, 0, 0))"),
         ("dial.ron", source.as_str()),
     ];
-    crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).map_err(|error| error.to_string())
+    crate::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files)
+        .map_err(|error| error.to_string())
 }
 
 /// ADR 0041's amendment: each action writes one property and keeps the others, from the values
 /// it answers and on the faces it names, turned with the block; all of it reaches a client.
 #[test]
 fn a_press_changes_one_property() {
-    use game_voxel::{Face, SneakPress};
+    use game_voxel::{Face, interact::SneakPress};
     // From each mode, unlit and facing east, what a press on the top makes of the block.
     let after = |interact: &str| {
         let registry = pressed_block(interact).unwrap();
-        let built = crate::build_snapshot(
+        let built = crate::snapshot::build_snapshot(
             &registry,
             &Default::default(),
             &Default::default(),
@@ -114,7 +116,8 @@ fn a_press_changes_one_property() {
         )
         .unwrap();
         let client =
-            crate::verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
+            crate::snapshot::verify_snapshot(built.hash, built.preimage_len, &built.compressed)
+                .unwrap();
         assert_eq!(client.registry(), &registry.without_aliases());
         ["low", "mid", "high"].map(|mode| {
             let key = format!("mossholm:dial[facing=east,lit=false,mode={mode}]");
