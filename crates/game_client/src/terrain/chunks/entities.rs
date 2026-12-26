@@ -20,13 +20,11 @@ impl MeshSize {
     /// extraction (`Mesh::take_gpu_data`, bevy_mesh 0.20.1).
     pub fn of(mesh: &Mesh) -> Option<Self> {
         let vertices = mesh.try_attribute(TERRAIN_VERTEX).ok()?.len();
-        let indices = mesh.try_indices_option().ok()?;
-        // Chunk meshes are indexed triangle lists; a non-indexed list has one triangle per
-        // three vertices.
-        let triangles = indices.map_or(vertices, |indices| indices.len()) / 3;
+        // Faces of four corners, two triangles each: not counted by the indices, which may name a
+        // face twice (`terrain::facing`).
         Some(Self {
             vertices: vertices as u64,
-            triangles: triangles as u64,
+            triangles: vertices as u64 / 2,
         })
     }
 

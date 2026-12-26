@@ -141,6 +141,8 @@ pub struct PackWorldgen {
     pub screens: PackScreens,
     /// The loaded packs' skies (ADR 0080), as `items`.
     pub skies: game_content::skies::PackSkies,
+    /// The loaded packs' gauges (ADR 0086).
+    pub gauges: game_content::gauges::PackGauges,
     /// The loaded packs' `worldgen/` fragments, in load order: a new world
     /// snapshots them with `text`; an existing world keeps its own.
     pub fragments: Vec<WorldgenFragmentText>,
@@ -215,6 +217,8 @@ pub struct OpenedWorld {
     pub screens: PackScreens,
     /// Their skies (ADR 0080).
     pub skies: game_content::skies::PackSkies,
+    /// The loaded packs' gauges (ADR 0086).
+    pub gauges: game_content::gauges::PackGauges,
     /// Their ids ([`WorldPacks::ids`]).
     pub packs: Vec<String>,
 }
@@ -462,6 +466,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 scripts: request.pack.scripts.clone(),
                 screens: request.pack.screens.clone(),
                 skies: request.pack.skies.clone(),
+                gauges: request.pack.gauges.clone(),
                 packs: request.pack.packs.ids.clone(),
             })
         }
@@ -510,6 +515,7 @@ pub(crate) fn open_or_create(request: &WorldRequest<'_>) -> Result<OpenedWorld, 
                 scripts: request.pack.scripts.clone(),
                 screens: request.pack.screens.clone(),
                 skies: request.pack.skies.clone(),
+                gauges: request.pack.gauges.clone(),
                 packs: request.pack.packs.ids.clone(),
             })
         }

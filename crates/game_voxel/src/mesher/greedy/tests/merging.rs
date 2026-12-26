@@ -8,10 +8,12 @@ use super::*;
 #[test]
 fn a_limb_draws_its_outside_only_with_its_bark_along_it() {
     let limb: Vec<_> = (4..8).map(|x| ([x, 10, 10], coral(3))).collect();
-    let (naive, _) = assert_same_surface(ORIGIN, &limb);
+    let (naive, merged) = assert_same_surface(ORIGIN, &limb);
     // Inner cells: one box through the cell (`branch_boxes`), its four sides; end cells:
     // the core's four sides, its open end, and one arm's four.
     assert_eq!(quads(&naive), 2 * 4 + 2 * 9);
+    // Merged: four sides as long as the limb, and its two ends.
+    assert_eq!(quads(&merged), 4 + 2);
     let layers = layers_where(&naive, |_| true);
     assert!(layers.iter().all(|l| (60..66).contains(l)), "{layers:?}");
     // A lone branch is its core, upright.
@@ -29,6 +31,16 @@ fn a_limb_draws_its_outside_only_with_its_bark_along_it() {
     // Another type beside it never joins: two lone cores.
     let (apart, _) = assert_same_surface(ORIGIN, &[([5, 5, 5], coral(3)), ([6, 5, 5], vine(3))]);
     assert_eq!(quads(&apart), 12);
+}
+
+/// A floor of slabs is one top and one bottom, and one face per row of its cells' sides, which a
+/// slab beside does not hide.
+#[test]
+fn boxes_side_by_side_merge() {
+    let floor: Vec<_> = cuboid([4, 0, 4], [12, 1, 12]).map(|p| (p, SLAB)).collect();
+    let (naive, merged) = assert_same_surface(ORIGIN, &floor);
+    assert_eq!(quads(&naive), 8 * 8 * 6);
+    assert_eq!(quads(&merged), 2 + 4 * 8);
 }
 
 /// A stem standing on stone keeps its bark upright, its end against the

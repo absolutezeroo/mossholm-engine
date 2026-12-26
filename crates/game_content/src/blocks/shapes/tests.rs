@@ -6,7 +6,11 @@ mod corners;
 mod halves;
 mod ramps;
 
-use game_voxel::{BlockFlags, BlockId, BlockRegistry, shape::Footprint};
+use game_voxel::{
+    BlockFlags, BlockId, BlockRegistry,
+    appearance::{BlockAppearance, BlockAppearances, FaceFlags, FaceTexture},
+    shape::Footprint,
+};
 
 use super::*;
 use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
@@ -21,6 +25,18 @@ fn load(name: &str, src: &str) -> Result<BlockRegistry, LoadError> {
     ];
     files.sort();
     load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files)
+}
+
+/// A look of its own for every state, so that nothing of two states merges.
+fn looks_apart(registry: &BlockRegistry) -> BlockAppearances {
+    let look = |id: usize| BlockAppearance {
+        faces: [FaceTexture {
+            layer: u16::try_from(id).unwrap(),
+            flags: FaceFlags::default(),
+        }; 6],
+        ..BlockAppearance::MISSING
+    };
+    BlockAppearances::new((0..registry.len()).map(look).collect())
 }
 
 fn errors(name: &str, src: &str) -> Vec<String> {
@@ -397,6 +413,7 @@ fn a_fence_is_selected_inside_its_cell_and_its_snapshot_verifies() {
         &Default::default(),
         &Default::default(),
         &Default::default(),
+        &crate::gauges::GaugeTable::default(),
     )
     .unwrap();
 }

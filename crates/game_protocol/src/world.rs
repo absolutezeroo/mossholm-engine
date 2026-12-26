@@ -198,6 +198,43 @@ pub enum WorldToClient {
     EmotesOffered {
         emotes: BoundedList<crate::EmoteName, MAX_OFFERED_EMOTES>,
     },
+    /// What the player has of its gauges (ADR 0086, protocol v44): sent to that player alone, as it
+    /// enters the world and when a value was set or a rate changed, never as time passes (the client
+    /// computes it). It says all of those the player may see. Decoding bounds their count alone: a
+    /// number the client's registry has not is ignored, and a value is brought within its bounds.
+    Gauges(GaugesNow),
+    /// The player this client plays died (ADR 0086, protocol v44): sent to it alone, once. `words`:
+    /// the key of what is said of it, a text of the packs' language files; without it, or when the
+    /// client has no such text, its own words. That the player is dead is in its replicated
+    /// `MoveAbilities`; it stays so until `ClientIntent::ComeBack`.
+    Died {
+        words: Option<crate::BoundedText<MAX_DEATH_WORDS_BYTES>>,
+    },
+}
+
+/// Longest key of a [`WorldToClient::Died`], in bytes: the longest a language file may have.
+pub const MAX_DEATH_WORDS_BYTES: usize = 160;
+
+/// The most gauges one message tells: as many as the packs may have.
+pub const MAX_TOLD_GAUGES: usize = 64;
+
+/// See [`WorldToClient::Gauges`].
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct GaugesNow {
+    /// The server's tick at which the values are true.
+    pub tick: u32,
+    pub gauges: crate::BoundedList<GaugeNow, MAX_TOLD_GAUGES>,
+}
+
+/// One gauge of a player at one tick.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct GaugeNow {
+    /// Its place in the registry's list of gauges, from 0.
+    pub gauge: u8,
+    /// In thousandths.
+    pub value: i32,
+    /// How much it goes up in a second, in thousandths, until it is at one of its bounds.
+    pub rate: i32,
 }
 
 /// See [`WorldToClient::Particles`].

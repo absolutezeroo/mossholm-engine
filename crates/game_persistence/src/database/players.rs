@@ -8,7 +8,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use game_protocol::PlayerId;
 use sqlx::{Sqlite, SqlitePool, Transaction};
 
-use crate::player::{NewPlayer, PlayerJoin, PlayerSave, PlayerSession, PlayerSnapshot};
+use crate::player::{
+    GaugeSave, MAX_SAVED_GAUGES, MAX_SAVED_STATUSES, NewPlayer, PlayerJoin, PlayerSave,
+    PlayerSession, PlayerSnapshot, StatusSave, StoredGauge, StoredStatus,
+};
 use crate::{DbError, TickBatch};
 
 #[cfg(test)]
@@ -62,6 +65,62 @@ pub(super) fn check(batch: &TickBatch) -> Result<(), DbError> {
                 save.player.get(),
                 session.get(),
                 save.session.get()
+            )));
+        }
+    }
+    check_gauges(batch, &starting)?;
+    check_statuses(batch, &starting)
+}
+
+/// The same promises for the gauges: a player's are saved at most once a tick, in the session it
+/// starts this tick if it does, each gauge once and as the table takes it.
+fn check_gauges(
+    batch: &TickBatch,
+    starting: &BTreeMap<PlayerId, PlayerSession>,
+) -> Result<(), DbError> {
+    let mut saved = BTreeSet::new();
+    for save in &batch.gauge_saves {
+        let mut names = BTreeSet::new();
+        let sound = saved.insert(save.player)
+            && starting
+                .get(&save.player)
+                .is_none_or(|&session| session == save.session)
+            && save.gauges.len() <= MAX_SAVED_GAUGES
+            && save
+                .gauges
+                .iter()
+                .all(|held| held.valid() && names.insert(&held.gauge));
+        if !sound {
+            return Err(DbError::InvalidBatch(format!(
+                "the gauges of player {} are saved twice, in another session or as they cannot be",
+                save.player.get()
+            )));
+        }
+    }
+    Ok(())
+}
+
+/// The same for the statuses.
+fn check_statuses(
+    batch: &TickBatch,
+    starting: &BTreeMap<PlayerId, PlayerSession>,
+) -> Result<(), DbError> {
+    let mut saved = BTreeSet::new();
+    for save in &batch.status_saves {
+        let mut names = BTreeSet::new();
+        let sound = saved.insert(save.player)
+            && starting
+                .get(&save.player)
+                .is_none_or(|&session| session == save.session)
+            && save.statuses.len() <= MAX_SAVED_STATUSES
+            && save
+                .statuses
+                .iter()
+                .all(|held| held.valid() && names.insert(&held.status));
+        if !sound {
+            return Err(DbError::InvalidBatch(format!(
+                "the statuses of player {} are saved twice, in another session or as they cannot be",
+                save.player.get()
             )));
         }
     }
@@ -179,6 +238,81 @@ pub(super) async fn write_saves(
         }
     }
     Ok(())
+}
+
+/// The tick's gauges: each player's rows, only if the database holds its session. A row whose gauge
+/// the save does not name is left.
+pub(super) async fn write_gauges(
+    tx: &mut Transaction<'static, Sqlite>,
+    saves: &[GaugeSave],
+) -> Result<(), DbError> {
+    for save in saves {
+        let player = in_session(tx, save.player, save.session).await?;
+        for StoredGauge { gauge, value } in &save.gauges {
+            sqlx::query(
+                "INSERT INTO player_gauge (player, gauge, value) VALUES (?1, ?2, ?3) \
+                 ON CONFLICT (player, gauge) DO UPDATE SET value = excluded.value",
+            )
+            .bind(player)
+            .bind(gauge)
+            .bind(i64::from(*value))
+            .execute(&mut **tx)
+            .await?;
+        }
+    }
+    Ok(())
+}
+
+/// The tick's statuses: each player's rows, all in place of those it had, only if the database holds
+/// its session.
+pub(super) async fn write_statuses(
+    tx: &mut Transaction<'static, Sqlite>,
+    saves: &[StatusSave],
+) -> Result<(), DbError> {
+    for save in saves {
+        let player = in_session(tx, save.player, save.session).await?;
+        sqlx::query("DELETE FROM player_status WHERE player = ?1")
+            .bind(player)
+            .execute(&mut **tx)
+            .await?;
+        for StoredStatus {
+            status,
+            times,
+            left,
+        } in &save.statuses
+        {
+            sqlx::query(
+                "INSERT INTO player_status (player, status, times, left_ticks) \
+                 VALUES (?1, ?2, ?3, ?4)",
+            )
+            .bind(player)
+            .bind(status)
+            .bind(i64::from(*times))
+            .bind(left.map(i64::from))
+            .execute(&mut **tx)
+            .await?;
+        }
+    }
+    Ok(())
+}
+
+/// `player`'s id as its rows hold it, if the database holds `session` for it.
+async fn in_session(
+    tx: &mut Transaction<'static, Sqlite>,
+    player: PlayerId,
+    session: PlayerSession,
+) -> Result<i64, DbError> {
+    let id = i64::from(player.get());
+    let current: Option<i64> =
+        sqlx::query_scalar("SELECT 1 FROM player_state WHERE player = ?1 AND session = ?2")
+            .bind(id)
+            .bind(i64::from(session.get()))
+            .fetch_optional(&mut **tx)
+            .await?;
+    match current {
+        Some(_) => Ok(id),
+        None => Err(DbError::StaleSession { player, session }),
+    }
 }
 
 /// `snapshot` as its `player_state` columns `x`, `y`, `z`, `yaw`, `flying`, `noclip`.

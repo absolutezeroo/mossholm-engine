@@ -128,6 +128,8 @@ pub(super) fn state_shapes(
             | Component::Timed { .. }
             | Component::Spreads { .. }
             | Component::Signal { .. }
+            | Component::Hurts { .. }
+            | Component::Cushions { .. }
             | Component::Script { .. }
             | Component::Container { .. } => {}
         }

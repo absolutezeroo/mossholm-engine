@@ -7,11 +7,12 @@ use std::sync::Arc;
 
 use bevy::prelude::Resource;
 use game_content::blocks::{ScriptedBlock, ServerRules};
+use game_content::statuses::PackStatuses;
 use game_voxel::BlockRegistry;
 
 use super::{
     CollapseRules, FallRules, FlowRules, PushRules, ResponseRules, RevertRules, SignalRules,
-    SpreadRules, TimedRules, TimedWorld,
+    SpreadRules, TimedRules, TimedWorld, TouchRules,
 };
 
 /// Each block type's `script` component, by type name: what the scripts read of blocks.
@@ -52,6 +53,11 @@ pub struct ContentRules {
     pub spreads: Arc<SpreadRules>,
     /// The blocks that give, carry and read a signal (ADR 0075).
     pub signals: Arc<SignalRules>,
+    /// What blocks do to bodies, and the kinds of harm (ADR 0086): no mechanism, kept here to come
+    /// with the rest.
+    pub touch: Arc<TouchRules>,
+    /// The statuses of players (ADR 0086), by name: likewise.
+    pub statuses: Arc<PackStatuses>,
 }
 
 impl ContentRules {
@@ -69,6 +75,9 @@ impl ContentRules {
             timed,
             spreads,
             signals,
+            touch,
+            harms,
+            statuses,
             scripted,
             containers,
         } = content;
@@ -86,6 +95,8 @@ impl ContentRules {
             timed: Arc::new(timed),
             spreads: Arc::new(spreads),
             signals: Arc::new(SignalRules::new(signals, registry)),
+            touch: Arc::new(TouchRules::new(touch, harms, registry)),
+            statuses: Arc::new(statuses.clone()),
             scripted: BlockScripts(Arc::new(scripted.clone())),
             containers: BlockContainers(Arc::new(containers.clone())),
         }

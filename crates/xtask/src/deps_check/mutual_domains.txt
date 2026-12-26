@@ -35,7 +35,9 @@ game_client shading terrain
 game_client terrain video
 game_content appearance particles # a block's look says its particles, read from the same files
 game_content appearance sounds # a block's look says its sounds, read from the same files
+game_content blocks harms # the harms check the blocks that name them, whose rules then hold them
 game_content blocks items
+game_content blocks statuses # likewise, for the harms and the fluids that give one
 game_persistence error player
 game_persistence error request
 game_server commands session
@@ -47,6 +49,7 @@ game_server edit session
 game_server failures metrics
 game_server far session
 game_server far world
+game_server gauges session # what a player enters with and leaves, and where a dead one comes back
 game_server inventory session
 game_server inventory world
 game_server metrics shutdown

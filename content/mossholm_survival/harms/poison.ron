@@ -1,0 +1,5 @@
+// What the status `statuses/poison.ron` takes (ADR 0086).
+(
+    takes_from: "mossholm_survival:life",
+    words: "mossholm_survival.death.poison",
+)

@@ -62,8 +62,10 @@ pub use permission::{
     StoredCapability, StoredGrants, valid_capability, valid_role,
 };
 pub use player::{
-    IdentityKey, IdentityProvider, MAX_SUBJECT_LEN, NewPlayer, PlayerJoin, PlayerSave,
-    PlayerSession, PlayerSnapshot,
+    GaugeSave, IdentityKey, IdentityProvider, MAX_GAUGE_NAME_LEN, MAX_GAUGE_VALUE,
+    MAX_SAVED_GAUGES, MAX_SAVED_STATUSES, MAX_STATUS_LEFT, MAX_STATUS_NAME_LEN, MAX_SUBJECT_LEN,
+    NewPlayer, PlayerJoin, PlayerSave, PlayerSession, PlayerSnapshot, StatusSave, StoredGauge,
+    StoredStatus,
 };
 pub use probe::{
     BACKUP_DATABASE, Backup, BackupCounts, BackupError, TMP_SUFFIX, WorldProbe,

@@ -23,6 +23,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
    The trees more than 8 chunks away keep their trunks and every branch that shows: only those inside
    whole leaves are gone. Then "See-through blocks" off (options, Video): leaves whole up to the player,
    no hole between chunks, trees still right when one is cut or dug into; F3+T before and after.
+   Trunks, branches, slabs, stairs and fences look as before from near and far: their faces now merge.
 
 6c. **Hidden land skipped.** At view distance 32, walk between hills and turn fast, dig out of a cave, fly low
    over a ridge: nothing appears late, no hole, no flicker at the ridges. Clouds, rain and particles still
@@ -30,6 +31,10 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 
 6d. **Where the triangles go.** F3+T: the panel fits at the bottom right and its numbers are plausible; F3+Y: the
    chunks are coloured, a forest warmer than a plain, and the colours go when it is pressed again.
+
+6e. **Sides turned away.** At view distance 32, walk and fly through a forest and a cave, go over chunk borders
+   slowly, look straight down and up, break and place blocks beside you: no side ever missing, no flicker as you
+   cross. Slopes, water edges and doors too. Compare with "Skip what faces away" off (options, Video; restart).
 
 ## Blocks (15 minutes)
 
@@ -132,6 +137,19 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     by night, a beach, high up, deep down, under water, rain in the open and under a roof, a storm's thunder. The menus.
     Options, Audio: each volume, Echoes, Walls muffle sounds, Silent in the background. Change a number of
     `assets/sounds/` and press F3+A. `/sound mossholm_survival:thunder`. The recordings come from `tools/sounds/build.py`.
+11p. **Gauges on the screen** (ADR 0086), in a world where blocks are paid for: ten hearts above the left end of the
+    block bar; under water, ten bubbles above its right end that empty in fifteen seconds and come back in four,
+    then go. Their pictures are the agent's (`life`, `breath`).
+11q. **Harm and death** (ADR 0086), in the same world: fall from four blocks, half a heart; from twenty-three, dead.
+    On a slime block, nothing. Stand on magma, then sneak on it; step in lava; stay under water past the last
+    bubble. The death screen: its red, its words, Come back, Escape then Resume, `/`. Have someone watch: the dead
+    one vanishes, held item and all, and is back at the spawn point. Quit while dead, then play again.
+    Is each as hard as you want it (`harms/`, `gauges/life.ron`, the blocks)? In a world with cheats, where nothing
+    harms and no heart shows, `/harm fall 20` kills all the same.
+11r. **Statuses** (ADR 0086): `/status swiftness`, `slowness`, `leaping`, `feather_fall`, then `/status <name> 0` to take
+    one off: does each feel right, without a jerk as it begins or ends? `/status poison 5`; step in lava, out of it,
+    then into water: the fire goes on for a while, and water ends it; the same with `/status fire_resistance`. Quit
+    with one on, then play again: the time left is what it was. Nothing shows them on the screen yet.
 
 ## The player (10 minutes)
 

@@ -61,6 +61,7 @@ fn a_fly_grant_and_its_revoke_reach_the_player_at_once() {
             fly: true,
             max_fly_speed: DEFAULT_MAX_FLY_SPEED,
             noclip: false,
+            inert: false,
         },
         "flies at once, at the default role's quota"
     );

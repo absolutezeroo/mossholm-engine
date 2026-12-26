@@ -160,8 +160,36 @@ impl ChunkMesh {
         (side, plane)
     }
 
+    /// Makes room for `quads` more.
+    pub(super) fn reserve(&mut self, quads: usize) {
+        self.positions.reserve(4 * quads);
+        self.normals.reserve(4 * quads);
+        self.uvs.reserve(4 * quads);
+        self.ao.reserve(4 * quads);
+        self.light.reserve(4 * quads);
+        self.blocks.reserve(4 * quads);
+        self.textures.reserve(4 * quads);
+        self.indices.reserve(6 * quads);
+    }
+
+    /// Adds the quads of `other` after its own.
+    pub(super) fn append(&mut self, other: Self) {
+        let first = self.positions.len() as u32;
+        self.positions.extend(other.positions);
+        self.normals.extend(other.normals);
+        self.uvs.extend(other.uvs);
+        self.ao.extend(other.ao);
+        self.light.extend(other.light);
+        self.blocks.extend(other.blocks);
+        self.textures.extend(other.textures);
+        self.indices.extend(other.indices.iter().map(|i| first + i));
+        let moved = other.moved.iter();
+        self.moved
+            .extend(moved.map(|&(quad, away)| (first / 4 + quad, away)));
+    }
+
     /// The mesh of the quads numbered `quads`, in that order.
-    fn take_quads(&self, quads: &[usize]) -> Self {
+    pub(super) fn take_quads(&self, quads: &[usize]) -> Self {
         fn vertices<T: Copy>(from: &[T], quads: &[usize]) -> Vec<T> {
             quads
                 .iter()

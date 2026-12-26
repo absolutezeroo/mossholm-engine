@@ -94,6 +94,8 @@ impl Component {
             | Self::Timed { .. }
             | Self::Spreads { .. }
             | Self::Signal { .. }
+            | Self::Hurts { .. }
+            | Self::Cushions { .. }
             | Self::Script { .. }
             | Self::Container { .. } => None,
         }

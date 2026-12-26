@@ -98,6 +98,8 @@ cargo nextest run -p game_client --features debug_remote --locked
   is used and by what.
 - A mesh its shader draws outside its `Aabb` goes missing behind a hill (`terrain::covered`): give it
   bounds that hold all it may reach, or `NoFrustumCulling`.
+- An opaque or cutout chunk mesh may have its indices in runs (`terrain::facing`): its triangles are
+  its vertices halved, never its indices over three, and its `Sides` go with it in the same frame.
 - Shaders are embedded in the binary, never loaded from the content folder. `BlockTints`,
   `FrameLightBuffer`, `MovingTables` and `ModelCorners` are written in place, never through a material, never
   resized.
@@ -200,6 +202,8 @@ cargo nextest run -p game_client --features debug_remote --locked
 | `client.ron`, sections, environment; the picture's settings | `src/settings/`, `src/video.rs` | Settings |
 | App states, leaving, notices | `src/app_state.rs`, `src/session.rs` | App states and session |
 | Title, solo, multiplayer, pause, console | `src/ui/`, `src/menu/`, `src/looks.rs`, `src/console.rs` | Menus and console |
+| Displays of the player's gauges (ADR 0086) | `src/hud.rs`, `src/looks.rs` | Menus and console, "Gauges on the screen" |
+| Death: its screen, the dead hidden (ADR 0086) | `src/menu/death.rs`, `src/net/death.rs`, `src/character/own_view.rs` | Menus and console, "The death screen" |
 | The words shown, the language | `src/texts.rs` | Texts |
 | Mod screens (ADR 0071) | `src/screens.rs`, `src/screens/` | Mod screens |
 | Connection, pre-game, chunks, edits, LAN | `src/net/` | Network |

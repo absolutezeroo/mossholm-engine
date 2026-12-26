@@ -5,11 +5,28 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
-## v44 — 2026-12-26
+## v46 — 2026-12-26
 
 - Container screens (ADR 0088, `docs/specs/containers.md`). No new message: `UiToClient::Slots` and `SlotAction` already name `Container::Screen { session }`, now sent and obeyed.
-- The registry snapshot's screen definitions say whose slots each group shows: one byte after a group's count, `Player` (0) or `Block` (1). `CONTENT_HASH_VERSION` 25.
-- Goldens, for the owner's review: `PROTOCOL_VERSION` 44: the LAN token request's and announcement's version byte becomes `2c` (`tests/lan_golden.rs`).
+- The registry snapshot's screen definitions say whose slots each group shows: one byte after a group's count, `Player` (0) or `Block` (1). `CONTENT_HASH_VERSION` 26.
+- Goldens, for the owner's review: `PROTOCOL_VERSION` 46: the LAN token request's and announcement's version byte becomes `2e` (`tests/lan_golden.rs`).
+
+## v45 — 2026-12-26
+
+- Statuses (ADR 0086). New replicated and predicted component `Statuses`, registered last (component 11), to every client that sees the player: at most 32 of `name` (`pack:name`, at most 64 bytes, its form checked at decode), `times` (one byte), `until` (an option of a varint tick, the first it is over at) and `body`, what it changes of the way the body moves: seven zigzag `i16` in percent (`walk`, `sprint`, `jump`, `gravity`, `climb`, `swim`, `fly`), then one byte of what it may not do. Sent when a status is given, renewed or ends; never as time passes.
+- No client message. The packs' `statuses/` files are neither hashed nor sent: what a client predicts comes with the player.
+- `/status` is a command like the others.
+- Goldens, for the owner's review: `golden_registration_order` (one line added); `golden_component_bytes` (two lines added); `PROTOCOL_VERSION` 45: the LAN token request's and announcement's version byte becomes `2d` (`tests/lan_golden.rs`).
+
+## v44 — 2026-12-26
+
+- Gauges (ADR 0086; `CONTENT_HASH_VERSION` 25). The registry snapshot ends with the packs' gauges: a varint count, then for each its name (`pack:name`, a text) and its bounds (`min`, `max`, zigzag `i32`, in thousandths). The client refuses more than 64, a name out of order or of another form, and bounds that cannot be.
+- New variant 21 of `WorldToClient`, `Gauges(GaugesNow)` on `WorldChannel`: `tick`, then at most 64 of `gauge` (one byte, the place in that list), `value` and `rate` (zigzag `i32`, in thousandths and thousandths a second). To the player it is about alone, as it enters and when a value was set or a rate changed; never as time passes. At most 711 bytes.
+- Death (ADR 0086). New variant 22 of `WorldToClient`, `Died { words }` on `WorldChannel`: an option of a text of at most 160 bytes, the key of what is said of it. To the player that died alone, once.
+- New variant 15 of `ClientIntent`, `ComeBack`, without a field: a dead player asks to come back. The server only takes note of it on a player that is dead, and does nothing of it otherwise.
+- `MoveAbilities` (replicated) ends with `inert`, one byte: whatever its input says, the player's body does nothing by itself.
+- `/gauge` and `/harm` are commands like the others.
+- Goldens, for the owner's review: `world_to_client` (three lines added); `edit_messages` (one line added); `golden_component_bytes` (the five `MoveAbilities` end with `00`); `the_preimage_layout_is_pinned` (the version byte `19`, an empty list at the end); `PROTOCOL_VERSION` 44: the LAN token request's and announcement's version byte becomes `2c` (`tests/lan_golden.rs`).
 
 ## v43 — 2026-12-26
 

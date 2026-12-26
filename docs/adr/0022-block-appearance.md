@@ -177,7 +177,7 @@ Chosen option: **1**.
 - **A look only.** The collision, the selection and the ray stay in place: moving them would make the server and the prediction read a visual file. The outline of the aimed block follows the look.
 - **For what:** a block drawn as boxes that hides none of its neighbours' faces, and no branch; refused at load elsewhere (a hole would show beside it), and ignored where a server's block of that name fills its cell. In a cell of two parts both stay in place.
 - **Vertex:** still 12 bytes. The UVs come from the position, so a displaced position would slide the texture under the block: the vertex keeps the position in place and says how far it is drawn. Face value 7, free until now, marks it; a box takes no occlusion and one light a cell, so two occlusion bits and the low half of the light word give the 16 bits the face, the three distances (5 bits each) need. Rejected: a second attribute (4 bytes for every vertex of the terrain); the hash in the vertex shader (a corner does not say which cell it is of).
-- **Cost:** nothing for a chunk without one (a list left empty); no merging is lost, boxes never merge.
+- **Cost:** nothing for a chunk without one (a list left empty); a face drawn away from its place merges with none (boxes did not merge at all then).
 - **Turned finely too** (step K6, the `eight_way` and `sixteen_way` families of `orientable`, ADR 0034 amendment of 2026-12-23): the shapes of such a state make the nearest quarter turn, and its look the one to two sixteenths of a turn left. The vertex says it with the same face value: a first distance of 0, which no `offset` gives, then the turn and on which side of its cell the corner is, so the shader knows the cell whose middle it turns about. The normal turns with it, for the light; the texture turns and the block's hash are found from the position in place, now a value of the vertex. No `offset` on such a block: the bits hold one or the other. What falls with a structure keeps its look (`PaddedChunk::standing_at`).
 
 **Amendment (2026-12-23, step K20: a look by state; status Proposed):**
@@ -218,3 +218,11 @@ Chosen option: **1**.
 - The player may close them at every distance (`meshing.open_holes: false`, "See-through blocks" in the options), for a small graphics card: no chunk is then meshed again for the distance, none of these faces takes the slower path of a texture with holes, and the blocks past a border are closed as well. A closed place two cells high keeps its walls then: a player could stand in it.
 - A chunk's mesh never depends on how its neighbours are drawn: the blocks past its border keep their holes. A chunk that holds no such block is never meshed again for the distance.
 - Rejected: closing every cutout block (glass); a second mesh kept ready for each chunk (video memory); closing in the shader alone (the triangles, which are the cost, stay).
+
+**Amendment (2026-12-26: the faces of boxes merge; status Proposed):** the greedy mesher joins the faces of blocks drawn as boxes (branches, halves, stairs, fences) that lie in one plane, look the same, have the same light and share a whole edge, whichever cells they are of (`game_voxel`'s `mesher/greedy/boxes.rs`).
+
+- Why: at view distance 32 over the generated land, 6.7 of 17.5 million triangles in view were branches', none merged: each cell drew its own.
+- The picture stays the same: such a face has no occlusion and its cell's one light, and the shader lays the texture by position. The proof compares what is painted, sixteenth by sixteenth, with the naive mesher's.
+- Counted on the shapes of the pack's trees, before any flight: 27 % fewer branch faces if the light changed at every cell, 63 % if it never did.
+- Cost: about 0.08 ms for 1,000 faces of boxes while meshing (a table finds the face each one runs on into, in one pass each way; sorting them took twice as long), on the threads that mesh.
+- A face drawn away from its place (`offset`, a fine turn) stays alone: its vertices hold the way, not the light's four bytes.

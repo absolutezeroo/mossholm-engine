@@ -126,7 +126,7 @@ fn told<T: Starts>(
     near.into_iter().map(|(_, started)| started).collect()
 }
 
-fn tell<T: Starts>(
+pub(crate) fn tell<T: Starts>(
     mut asked: ResMut<'_, Asked<T>>,
     mut links: Query<'_, '_, (&ChunkStream, &mut MessageSender<WorldToClient>)>,
 ) {

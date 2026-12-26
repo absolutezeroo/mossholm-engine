@@ -180,8 +180,8 @@ fn clamp_level(level: i8) -> i8 {
 /// so prediction and replay read the same value as the server. A change at tick T costs the
 /// owner one rollback.
 ///
-/// Wire format: postcard, field order is part of the protocol. A new ability (noclip) is a new
-/// field at the end and a protocol bump.
+/// Wire format: postcard, field order is part of the protocol. A new ability is a new field at the
+/// end and a protocol bump.
 #[derive(Component, Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
 pub struct MoveAbilities {
     /// May fly: `MoveInput::FLY` is honoured. Without it the bit is cleared before use.
@@ -193,15 +193,19 @@ pub struct MoveAbilities {
     /// May noclip (protocol v13, ADR 0031): `MoveInput::NOCLIP` is honoured while flying.
     /// Without it the bit is cleared before use.
     pub noclip: bool,
+    /// Does nothing by itself (protocol v44, ADR 0086: a dead player): whatever its input says, its
+    /// body stands where it is, or falls.
+    pub inert: bool,
 }
 
 impl MoveAbilities {
-    /// What is left of them in `body`: flight and noclip only where it is capable of them.
+    /// What is left of them in `body`: flight and noclip only where it is capable of them, and
+    /// neither when it does nothing by itself.
     #[must_use]
     pub const fn within(self, body: &BodyMotion) -> Self {
         Self {
-            fly: self.fly && body.can.has(Modes::FLY),
-            noclip: self.noclip && body.can.has(Modes::NOCLIP),
+            fly: self.fly && !self.inert && body.can.has(Modes::FLY),
+            noclip: self.noclip && !self.inert && body.can.has(Modes::NOCLIP),
             ..self
         }
     }
@@ -358,6 +362,9 @@ pub fn step_player(
         buttons &= !MoveInput::SPRINT;
     }
     let mut modes = input.modes & MoveInput::ALL_MODES;
+    if next.abilities.inert {
+        (buttons, modes) = (0, 0);
+    }
     if !may_noclip {
         modes &= !MoveInput::NOCLIP;
     }

@@ -4,6 +4,7 @@
 
 pub mod appearance;
 pub mod connection;
+pub(crate) mod death;
 pub mod discovery;
 pub mod edit_trace;
 pub mod edits;
@@ -73,6 +74,7 @@ pub fn plugin(app: &mut App) {
         far_view::plugin,
         appearance::plugin,
         hand::plugin,
+        death::plugin,
         emotes::plugin,
         inventory::plugin,
     ));

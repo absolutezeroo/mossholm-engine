@@ -173,8 +173,12 @@ pub enum ElementKind {
         color: Option<String>,
     },
     /// A bar filled as far as what the menu waits for has come, not drawn while there is
-    /// nothing to measure. A menu's only; its `layout` gives its width and its height.
+    /// nothing to measure; in a display over the game, as far as a gauge is. In those two only; its
+    /// `layout` gives its width and its height.
     Progress {
+        /// The gauge it shows. In a display over the game only, where it is needed.
+        #[serde(default)]
+        value: Option<String>,
         /// The filled part, written as a `color`; `text` without.
         #[serde(default)]
         color: Option<String>,

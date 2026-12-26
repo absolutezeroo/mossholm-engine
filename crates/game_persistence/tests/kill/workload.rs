@@ -573,6 +573,8 @@ impl Workload {
                     snapshot,
                     grants: StoredGrants::default(),
                     items: Vec::new(),
+                    gauges: Vec::new(),
+                    statuses: Vec::new(),
                 },
                 role: None,
                 grants: BTreeMap::new(),

@@ -64,13 +64,7 @@ fn some_mesh() -> BuiltMesh {
             PrimitiveTopology::TriangleList,
             RenderAssetUsages::RENDER_WORLD,
         )),
-        cutout: None,
-        translucent: None,
-        models: None,
-        sight: None,
-        holes: None,
-        parts: 0,
-        built: [0; 2],
+        ..BuiltMesh::NONE
     }
 }
 
@@ -493,4 +487,47 @@ fn a_new_task_replaces_an_older_result_of_the_same_chunk() {
         upload.opaque.is_none() && upload.cutout.is_none(),
         "the older mesh must not be shown"
     );
+}
+
+/// A chunk's faces put in runs are the ones it had, some named twice; what is blended keeps its
+/// order, and nothing is put in runs unless asked.
+#[test]
+fn a_mesh_in_runs_has_the_same_faces() {
+    let registry = registry();
+    let looks = game_voxel::appearance::BlockAppearances::default();
+    let mut chunk = ChunkStorage::default();
+    for x in 5..12 {
+        chunk.set(LocalPos::new(x, x, 9).unwrap(), stone(&registry));
+    }
+    let air = ChunkStorage::default();
+    let hood = Neighbourhood::collect(ORIGIN, |pos| {
+        Some(if pos == ORIGIN { &chunk } else { &air })
+    });
+    let none = Neighbourhood::collect(ORIGIN, |_| None);
+    let light = crate::terrain::light::TerrainLight::default().around(ORIGIN);
+    let built = |in_runs| {
+        let picture = crate::terrain::chunks::Picture {
+            in_runs,
+            ..Default::default()
+        };
+        build_mesh(&hood, &none, &none, &light, &picture, &registry, &looks)
+    };
+    let (plain, turned) = (built(false), built(true));
+    assert!(plain.opaque_runs.is_none() && turned.cutout_runs.is_none());
+    let faces = |mesh: &Mesh| -> Vec<usize> {
+        let indices: Vec<usize> = mesh.indices().unwrap().iter().collect();
+        indices.chunks(6).map(|face| face[0] / 4).collect()
+    };
+    let (plain, runs) = (plain.opaque.unwrap(), turned.opaque_runs.unwrap());
+    let turned = turned.opaque.unwrap();
+    assert_eq!(
+        crate::terrain::chunks::MeshSize::of(&plain),
+        crate::terrain::chunks::MeshSize::of(&turned)
+    );
+    assert_eq!(faces(&turned).len() * 6, runs.total() as usize);
+    let mut same = faces(&turned);
+    same.sort_unstable();
+    same.dedup();
+    assert_eq!(same, faces(&plain));
+    assert!(faces(&turned).len() > same.len());
 }

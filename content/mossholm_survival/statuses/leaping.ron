@@ -1,0 +1,6 @@
+// Jumps twice as high, and falls from that much higher for half the harm (ADR 0086).
+(
+    lasts_s: 60,
+    body: (jump: 100),
+    resists: {"mossholm_survival:fall": 50},
+)

@@ -21,8 +21,9 @@
 //! name order, after the bodies; version 20 (ADR 0034's amendment of 2026-12-25) the ramp of each
 //! shape; version 22 (ADR 0075) what each block type shows of signals, last of the type (21 was
 //! never used); version 23 (ADR 0080 and 0081) the skies' rules in name order, after the screens, and
-//! which one worlds have; version 25 (ADR 0088) whose slots each screen group shows.
-//! Aliases are never hashed nor sent (a registry and its
+//! which one worlds have; version 25 (ADR 0086) the names and bounds of the gauges in name order,
+//! after the skies; version 26 (ADR 0088) whose slots each screen group shows. Aliases are never
+//! hashed nor sent (a registry and its
 //! `BlockRegistry::without_aliases` hash alike).
 //!
 //! The server stores the hash of a world's registry in the world database and logs when it
@@ -40,13 +41,14 @@ use game_voxel::{
 };
 
 use crate::bodies::PackBodies;
+use crate::gauges::GaugeTable;
 use crate::items::ItemRegistry;
 use crate::screens::ScreenDefs;
 use crate::skies::PackSkies;
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 25;
+pub const CONTENT_HASH_VERSION: u8 = 26;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -58,7 +60,8 @@ impl fmt::Display for ContentHash {
     }
 }
 
-/// The hash of the definitions of `registry`, `items`, `bodies`, `screens` and `skies`, in id order.
+/// The hash of the definitions of `registry`, `items`, `bodies`, `screens`, `skies` and `gauges`, in id
+/// order.
 ///
 /// The bytes hashed after the version are exactly postcard's encoding of a
 /// `Vec<(String, u8, [u8; 3])>` (a varint length, then per block a varint length and the
@@ -70,8 +73,11 @@ pub fn content_hash(
     bodies: &PackBodies,
     screens: &ScreenDefs,
     skies: &PackSkies,
+    gauges: &GaugeTable,
 ) -> ContentHash {
-    hash_preimage(&encode_preimage(registry, items, bodies, screens, skies))
+    hash_preimage(&encode_preimage(
+        registry, items, bodies, screens, skies, gauges,
+    ))
 }
 
 /// The bytes [`content_hash`] hashes: the version byte, then the definitions (the registry
@@ -82,6 +88,7 @@ pub fn encode_preimage(
     bodies: &PackBodies,
     screens: &ScreenDefs,
     skies: &PackSkies,
+    gauges: &GaugeTable,
 ) -> Vec<u8> {
     let mut out = vec![CONTENT_HASH_VERSION];
     encode(registry, &mut out);
@@ -89,7 +96,21 @@ pub fn encode_preimage(
     encode_bodies(bodies, &mut out);
     encode_screens(screens, &mut out);
     encode_skies(skies, &mut out);
+    encode_gauges(gauges, &mut out);
     out
+}
+
+/// ADR 0086 (version 25): the gauges in name order, each its name then its bounds as postcard lays
+/// [`GaugeBounds`] out. Their rules are the server's alone.
+///
+/// [`GaugeBounds`]: crate::gauges::GaugeBounds
+pub(crate) fn encode_gauges(gauges: &GaugeTable, out: &mut Vec<u8>) {
+    varint(gauges.iter().len(), out);
+    for (name, bounds) in gauges.iter() {
+        string(name, out);
+        // Two numbers: nothing postcard may refuse.
+        out.extend(postcard::to_stdvec(&bounds).unwrap_or_default());
+    }
 }
 
 /// ADR 0080 (version 23): the rules of the skies in name order, each its name then its fields as
@@ -723,6 +744,7 @@ mod tests {
             &PackBodies::default(),
             &ScreenDefs::default(),
             &PackSkies::default(),
+            &GaugeTable::default(),
         );
         assert_eq!(
             content_hash(
@@ -730,7 +752,8 @@ mod tests {
                 &ItemRegistry::default(),
                 &PackBodies::default(),
                 &ScreenDefs::default(),
-                &PackSkies::default()
+                &PackSkies::default(),
+                &GaugeTable::default()
             ),
             hash
         );
@@ -755,6 +778,7 @@ mod tests {
                 &PackBodies::default(),
                 &ScreenDefs::default(),
                 &PackSkies::default(),
+                &GaugeTable::default(),
             )
         };
         assert_ne!(changed(&|list, _| list[1].color[0] ^= 1), hash);

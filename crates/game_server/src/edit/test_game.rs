@@ -31,7 +31,7 @@ use crate::world::{
 pub(crate) const FLOW: &str = "(color: (1, 1, 9), solid: false, opaque: false, breakable: false, placeable: false, components: [fluid(
     spread: (delay_ms: 250, drain_delay_ms: 100, drop_off: 1, slope_search: 4),
     motion: (half_life_ms: 155, sprint_half_life_ms: 329, swim: 2.0, sprint: 4.0, rise: 3.5, sink: 0.5, current: 1.4),
-    contact: (breathable: false, damage: 0, ignites: false, extinguishes: true, resets_fall: true))])";
+    contact: (breathable: false, damage: 0, resets_fall: true))])";
 
 pub(crate) struct Game {
     pub world: VoxelWorld,
@@ -162,6 +162,7 @@ impl Game {
             body_files: &[],
             screen_files: &[],
             sky_files: &[],
+            gauge_files: &[],
         }])
         .unwrap();
         Self::with(loaded)

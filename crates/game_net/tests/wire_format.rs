@@ -17,8 +17,11 @@ use game_net::{
     Act, EmotePlayed, MoveAction, NetClientPlugin, NetServerPlugin, PRE_GAME_RESEND_MIN_DELAY,
     PaysForBlocks, PlayerAction, PlayerEmote, PlayerGaze, PlayerHand,
 };
-use game_protocol::{EmoteName, MoveInput};
-use game_sim::{BodyId, BodyState, MoveAbilities, MoveState, Posture, SimPos, SimVel};
+use game_protocol::{ContentName, EmoteName, MoveInput};
+use game_sim::{
+    BodyChange, BodyId, BodyState, MoveAbilities, MoveState, Posture, SimPos, SimVel, Status,
+    Statuses,
+};
 use game_voxel::{ItemTypeId, SUB_BLOCK_UNITS, SubBlockPos};
 use lightyear::prelude::{ChannelMode, ChannelRegistry, ComponentRegistry, MessageRegistry};
 use serde::Serialize;
@@ -86,23 +89,27 @@ fn golden_component_bytes() {
             fly: true,
             max_fly_speed: 0,
             noclip: false,
+            inert: false,
         },
         // v6 (ADR 0026 amendment): the granted maximum fly speed level, one raw byte.
         MoveAbilities {
             fly: true,
             max_fly_speed: game_sim::FLY_SPEED_MAX,
             noclip: false,
+            inert: false,
         },
         MoveAbilities {
             fly: false,
             max_fly_speed: game_sim::FLY_SPEED_MIN,
             noclip: false,
+            inert: false,
         },
         // v13 (ADR 0031): may noclip, one byte.
         MoveAbilities {
             fly: true,
             max_fly_speed: game_sim::FLY_SPEED_MAX,
             noclip: true,
+            inert: false,
         },
     ];
     for abilities in abilities {
@@ -249,6 +256,32 @@ fn golden_component_bytes() {
     }
     assert!(hex(&PaysForBlocks).is_empty());
     dump += &format!("{PaysForBlocks:?} -> no byte\n");
+    // v45 (ADR 0086): what lasts on a player.
+    let status = |times, until, body| Status {
+        name: ContentName::new("my_mod:slow").unwrap(),
+        times,
+        until,
+        body,
+    };
+    let slower = BodyChange {
+        walk: -30,
+        sprint: 1,
+        jump: 100,
+        gravity: -80,
+        climb: 2,
+        swim: 3,
+        fly: -4,
+        cannot: BodyChange::NO_SPRINT | BodyChange::NO_FLY,
+    };
+    let held = [
+        status(1, None, BodyChange::default()),
+        status(3, Some(300), slower),
+    ];
+    for held in [Vec::new(), held.to_vec()] {
+        let names = held.len();
+        let held = Statuses(game_protocol::BoundedList::new(held).unwrap());
+        dump += &format!("Statuses, {names} of them -> {}\n", hex(&held));
+    }
     insta::assert_snapshot!(dump);
 }
 

@@ -103,8 +103,8 @@ New components, none of which another plan covers:
 | animated textures (appearance, not a component) | see K5c | see K5c | K5c |
 | item looks by property (OptiFine's CIT; not a block component) | an item drawn with another texture or model by its name, wear or tags | rules by property, priority | Items (I1) |
 | `seat` | a body sits on it | `height`, `turns` | Interact (K9) |
-| `hurts` | harms a body touching it or inside it | `amount`, `every_ms`, `sneaking_safe` | Health |
-| `cushions` | changes the damage of a fall | `percent` | Health |
+| `hurts` | harms a body touching it or inside it | `amount`, `every_ms`, `sneaking_safe` | Written (ADR 0086) |
+| `cushions` | changes the damage of a fall | `percent` | Written (ADR 0086) |
 | `burns` | catches and spreads fire | `catch`, `lasts_ms`, `becomes` | Fire, its own ADR |
 | `signal` | `gives` (`when`, `level`, `sides`), `carries` (`shows`, `loss`, `sides`, `climbs`, `lies`, `points`), `reads` (`remembers`, `at_least`, `sides`, `after_ms`, `rises`, `falls`), `compares` | ADR 0075 (Proposed) | Written: worked out from what gives, a network at a time; the game pack's door and pistons read one, a wire and a repeater carry it |
 

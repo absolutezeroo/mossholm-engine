@@ -17,6 +17,7 @@ use crate::edit::{
 };
 use crate::emotes::AskedEmote;
 use crate::far::TileStream;
+use crate::gauges::Dead;
 use crate::gaze::SaidHand;
 use crate::inventory::{UiRequest, UiRequests};
 use crate::session::{Joining, LinkIdentity, LinkPhase, PreGameViolations, Sessions};
@@ -99,10 +100,11 @@ pub(crate) fn read_intents(
     intent_limits: Res<'_, IntentLimits>,
     mut frame_commands: ResMut<'_, FrameCommands>,
     mut command_limiters: Query<'_, '_, &mut CommandLimiter>,
-    (mut ui_requests, mut hands, mut emotes): (
+    (mut ui_requests, mut hands, mut emotes, mut dead): (
         Query<'_, '_, &mut UiRequests>,
         Query<'_, '_, &mut SaidHand>,
         Query<'_, '_, &mut AskedEmote>,
+        Query<'_, '_, &mut Dead>,
     ),
 ) {
     let max_requests = limits
@@ -255,6 +257,16 @@ pub(crate) fn read_intents(
                         None => debug!(?link, "an emote without a player ignored"),
                     }
                 }
+                // Only noted, on a player that is dead (`gauges::death::come_back` reads it).
+                ClientIntent::ComeBack => {
+                    let player = sessions.player_of_link(link, identity, |entity| {
+                        owners.get(entity).ok().map(|owner| owner.owner)
+                    });
+                    match player.and_then(|player| dead.get_mut(player).ok()) {
+                        Some(mut dead) => dead.ask_back(),
+                        None => debug!(?link, "a player that is not dead asks to come back"),
+                    }
+                }
                 ClientIntent::CloseScreen { session } => {
                     queue_ui(UiRequest::CloseScreen { session });
                 }
@@ -350,6 +362,7 @@ pub(crate) fn read_intents_without_player(
                 | ClientIntent::StopMining { .. }
                 | ClientIntent::Hold { .. }
                 | ClientIntent::Emote { .. }
+                | ClientIntent::ComeBack
                 | ClientIntent::ChunkAck { .. }
                 | ClientIntent::Command { .. }
                 | ClientIntent::SetAppearance(_)

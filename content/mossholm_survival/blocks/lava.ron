@@ -2,7 +2,7 @@
 // A fluid (ADR 0047, plan docs/specs/water.md), shipped with water (the owner's choice of
 // 2026-12-22): Minecraft's overworld lava, one step of 1.5 s, two levels lost per cell sideways
 // (3 cells of reach), never renewed. Thick: a speed halves in 50 ms. It glows at the full
-// level. Its damage and fire act once health and fire exist.
+// level. It burns who is in it (`damage`, a second, ADR 0086); its fire acts once fire exists.
 (
     color: (207, 92, 15),
     solid: false,
@@ -14,8 +14,8 @@
             spread: (delay_ms: 1500, drain_delay_ms: 750, drop_off: 2, slope_search: 2),
             motion: (half_life_ms: 50, sprint_half_life_ms: 50, swim: 0.8, sprint: 0.8,
                 rise: 0.8, sink: 0.8, current: 0.093),
-            contact: (breathable: false, damage: 8, ignites: true, extinguishes: false,
-                resets_fall: false),
+            contact: (breathable: false, damage: 8, gives: "mossholm_survival:burning",
+                resets_fall: false, harm: "mossholm_survival:burn"),
             reactions: [
                 (with: "mossholm_survival:water", side: above, state: source, gives: "mossholm_survival:obsidian"),
                 (with: "mossholm_survival:water", side: beside, state: source, gives: "mossholm_survival:obsidian"),

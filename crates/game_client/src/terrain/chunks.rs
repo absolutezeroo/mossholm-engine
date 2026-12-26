@@ -24,6 +24,7 @@ use game_voxel::{
 };
 
 use super::culling::{GpuCulling, fixed_bounds};
+use super::facing::{Sides, SkipsTurned, order::Runs};
 use super::fall::columns::Drops;
 use super::material::TerrainMaterial;
 use super::meshing::{BuiltMesh, Holes, MeshQueue, Reason, SeenAfar, known_empty};
@@ -107,6 +108,8 @@ pub struct ChunkMeshes<'w, 's> {
     translucent: Option<Res<'w, TranslucentMaterial>>,
     /// Whether the GPU frustum-culls meshes; absent headless (`super::culling`).
     culling: Option<Res<'w, GpuCulling>>,
+    /// Whether the faces turned away are to be skipped (`super::facing`).
+    turned: Option<Res<'w, SkipsTurned>>,
     pub appearances: Res<'w, Appearances>,
     entities: ResMut<'w, ChunkEntities>,
     pub queue: ResMut<'w, MeshQueue>,
@@ -128,6 +131,8 @@ pub struct Picture {
     pub parts: LiveParts,
     /// Whether the holes of some blocks are closed ([`SeenAfar`]).
     pub holes: Holes,
+    /// Its indices are put in runs, one of which is drawn (`super::facing`).
+    pub in_runs: bool,
 }
 
 impl Picture {
@@ -137,6 +142,7 @@ impl Picture {
             shown: drops.around(pos),
             parts: moving.live_in(pos),
             holes: afar.holes(pos),
+            in_runs: false,
         }
     }
 }
@@ -145,6 +151,16 @@ impl ChunkMeshes<'_, '_> {
     /// Whether anything is drawn: a headless client has no material.
     pub fn draws(&self) -> bool {
         self.material.is_some()
+    }
+
+    /// Whether the meshes built now have their indices in runs: once the card is known to cull, as
+    /// it then builds the instances itself, and something chooses the run.
+    pub fn in_runs(&self) -> bool {
+        self.turned.is_some() && self.culls()
+    }
+
+    fn culls(&self) -> bool {
+        self.culling.as_ref().is_some_and(|c| c.is_supported())
     }
 
     /// The moving parts of the blocks `written` set off for where their new state holds them.
@@ -189,6 +205,7 @@ impl ChunkMeshes<'_, '_> {
         let looks: &BlockAppearances = &self.appearances.0;
         let (drops, moving): (&Drops, &MovingParts) = (&self.drops, &self.moving);
         let afar: &SeenAfar = &self.afar;
+        let in_runs = self.in_runs();
         let built = ComputeTaskPool::get().scope(|scope| {
             for &pos in &jobs {
                 scope.spawn(async move {
@@ -199,7 +216,10 @@ impl ChunkMeshes<'_, '_> {
                     let fluids =
                         Neighbourhood::collect(pos, |p| world.fluid_layer(p).map(|layer| &**layer));
                     let light = light.around(pos);
-                    let picture = Picture::of(pos, drops, moving, afar);
+                    let picture = Picture {
+                        in_runs,
+                        ..Picture::of(pos, drops, moving, afar)
+                    };
                     let mesh =
                         build_mesh(&hood, &layers, &fluids, &light, &picture, registry, looks);
                     (pos, mesh)
@@ -226,9 +246,9 @@ impl ChunkMeshes<'_, '_> {
     /// place; a bucket's `None` removes its mesh. Only asset inserts and entity spawns or
     /// despawns: the meshes were built off the main thread.
     pub fn apply(&mut self, pos: ChunkPos, mesh: BuiltMesh) {
-        self.apply_bucket(pos, Bucket::Opaque, mesh.opaque);
-        self.apply_bucket(pos, Bucket::Cutout, mesh.cutout);
-        self.apply_bucket(pos, Bucket::Translucent, mesh.translucent);
+        self.apply_bucket(pos, Bucket::Opaque, mesh.opaque, mesh.opaque_runs);
+        self.apply_bucket(pos, Bucket::Cutout, mesh.cutout, mesh.cutout_runs);
+        self.apply_bucket(pos, Bucket::Translucent, mesh.translucent, None);
         self.apply_models(pos, mesh.models);
         self.sight.set(pos, mesh.sight);
         self.moving.shown(pos, mesh.parts);
@@ -239,14 +259,20 @@ impl ChunkMeshes<'_, '_> {
 
     fn apply_models(&mut self, pos: ChunkPos, models: Option<ModelMesh>) {
         let (mesh, until) = models.map(|models| (models.mesh, models.until)).unzip();
-        self.apply_bucket(pos, Bucket::Models, mesh);
+        self.apply_bucket(pos, Bucket::Models, mesh, None);
         let entity = self.entities.map.get(&(pos, Bucket::Models));
         if let (Some(chunk), Some(until)) = (entity, until) {
             self.commands.entity(chunk.entity).insert(until);
         }
     }
 
-    fn apply_bucket(&mut self, pos: ChunkPos, bucket: Bucket, mesh: Option<Mesh>) {
+    fn apply_bucket(
+        &mut self,
+        pos: ChunkPos,
+        bucket: Bucket,
+        mesh: Option<Mesh>,
+        runs: Option<Runs>,
+    ) {
         let key = (pos, bucket);
         let Some(mesh) = mesh else {
             if let Some(entity) = self.entities.remove(key) {
@@ -258,6 +284,8 @@ impl ChunkMeshes<'_, '_> {
         // Built off the main thread, not extracted yet: the data is there.
         let size = MeshSize::of(&mesh).unwrap_or_default();
         let bounds = fixed_bounds(&mesh);
+        let sides = runs.map(|runs| Sides { chunk: pos, runs });
+        let culls = self.culls();
         let entities = &mut *self.entities;
         if let Some(chunk) = entities.map.get_mut(&key) {
             entities.totals.subtract(chunk.size);
@@ -265,9 +293,15 @@ impl ChunkMeshes<'_, '_> {
             chunk.size = size;
             // An `Index` id from `Assets::add` is always accepted.
             let _ = self.meshes.insert(chunk.handle.id(), mesh);
+            let mut entity = self.commands.entity(chunk.entity);
             if let Some(bounds) = bounds {
-                self.commands.entity(chunk.entity).try_insert(bounds);
+                entity.try_insert(bounds);
             }
+            // With the mesh, in the same frame: they are of this one alone.
+            match sides {
+                Some(sides) => entity.try_insert(sides),
+                None => entity.try_remove::<Sides>(),
+            };
             return;
         }
         let handle = self.meshes.add(mesh);
@@ -281,6 +315,9 @@ impl ChunkMeshes<'_, '_> {
         if let Some(bounds) = bounds {
             entity.insert(bounds);
         }
+        if let Some(sides) = sides {
+            entity.insert(sides);
+        }
         // Created at startup, before any mesh is ready; absent headless.
         let material = match bucket {
             Bucket::Opaque => self.material.as_ref().map(|material| &material.0),
@@ -292,7 +329,7 @@ impl ChunkMeshes<'_, '_> {
         }
         // In the spawn frame, so the chunk is never CPU-culled nor extracted again for it;
         // chunks spawned before the render world answered get it from `super::culling`.
-        if self.culling.as_ref().is_some_and(|c| c.is_supported()) {
+        if culls {
             entity.insert(NoCpuCulling);
         }
         self.entities.insert(key, entity.id(), handle, size);

@@ -181,9 +181,10 @@ fn fluids() -> BTreeMap<String, FluidRule> {
         contact: FluidContact {
             breathable: false,
             damage: 0,
-            ignites: false,
-            extinguishes: false,
+            gives: None,
+            ends: Vec::new(),
             resets_fall: false,
+            harm: None,
         },
         reactions: Vec::new(),
     };

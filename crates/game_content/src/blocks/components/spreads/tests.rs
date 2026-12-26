@@ -104,14 +104,16 @@ fn a_cover_changes_nothing_of_the_registry() {
             &plain.items,
             &plain.bodies,
             &plain.screens,
-            &plain.skies
+            &plain.skies,
+            &crate::gauges::GaugeTable::default()
         ),
         crate::content_hash(
             &covers.registry,
             &covers.items,
             &covers.bodies,
             &covers.screens,
-            &covers.skies
+            &covers.skies,
+            &crate::gauges::GaugeTable::default()
         )
     );
 }

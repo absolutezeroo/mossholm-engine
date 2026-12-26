@@ -32,10 +32,11 @@ use bevy::ecs::relationship::Relationship;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_persistence::{
-    IdentityKey, PendingPlayerLoad, PlayerSession, PlayerSnapshot, StoredGrants,
+    IdentityKey, PendingPlayerLoad, PlayerSession, PlayerSnapshot, StoredGauge, StoredGrants,
+    StoredStatus,
 };
 use game_protocol::{PlayerId, PreGameToClient, RefusalReason};
-use game_sim::{Bodies, Tick};
+use game_sim::{Bodies, GaugeNames, Tick};
 use game_voxel::SubBlockPos;
 use lightyear::prelude::{ControlledBy, MessageSender};
 
@@ -44,9 +45,12 @@ use super::ids::PlayerIds;
 use super::pre_game::{LinkPhase, Refusal};
 use crate::commands::ServerRights;
 use crate::edit::EditLimits;
+use crate::gauges::{BodyRules, GaugeRules};
 use crate::inventory::Inventory;
 use crate::streaming::StreamingLimits;
-use crate::world::{ChunkSaves, SpawnPoint, WorldDatabase, WorldLimits, WorldPlayerLoads};
+use crate::world::{
+    ChunkSaves, SpawnPoint, WorldClock, WorldDatabase, WorldLimits, WorldPlayerLoads,
+};
 
 pub use limits::{
     DEFAULT_MAX_NEW_PLAYERS_PER_HOUR, DEFAULT_MAX_NEW_PLAYERS_PER_HOUR_PER_ADDRESS,
@@ -334,6 +338,10 @@ struct Joined {
     grants: StoredGrants,
     /// Its stored stacks.
     inventory: Inventory,
+    /// What it had of its gauges.
+    gauges: Vec<StoredGauge>,
+    /// The statuses it had.
+    statuses: Vec<StoredStatus>,
 }
 
 /// On a player entity: whose it is, and the session its save must carry (the session fence,
@@ -366,6 +374,10 @@ enum Step {
         grants: StoredGrants,
         /// Its stored stacks (none for a new player).
         inventory: Inventory,
+        /// What it had of its gauges (none for a new player).
+        gauges: Vec<StoredGauge>,
+        /// The statuses it had (none for a new player).
+        statuses: Vec<StoredStatus>,
     },
 }
 
@@ -388,6 +400,12 @@ pub(crate) struct JoinContext<'w> {
     world_limits: Res<'w, WorldLimits>,
     /// The game's player character (`None`: players get no appearance).
     looks: Option<Res<'w, PlayerLooks>>,
+    /// The packs' gauges (none in apps without content).
+    gauges: Option<Res<'w, GaugeRules>>,
+    gauge_names: Option<Res<'w, GaugeNames>>,
+    /// The packs' statuses, among the rest of what the content does to bodies.
+    body_rules: Option<Res<'w, BodyRules>>,
+    clock: Res<'w, WorldClock>,
 }
 
 /// Advances every join, once per tick: polls its load, starts it once the player's earlier
@@ -430,6 +448,8 @@ pub(crate) fn advance_joins(
                 saved,
                 grants,
                 inventory,
+                gauges,
+                statuses,
             } => {
                 let identity = joining.identity.clone();
                 let joined = Joined {
@@ -441,6 +461,8 @@ pub(crate) fn advance_joins(
                     view_request: joining.view_request,
                     grants,
                     inventory,
+                    gauges,
+                    statuses,
                 };
                 join.spawn_player(&mut commands, link, remote.0, &identity, joined);
                 true

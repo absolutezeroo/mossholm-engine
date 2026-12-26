@@ -1,0 +1,320 @@
+//! What takes from a player, and its death: falls, blocks, fluids, each in its time; it dies once, does
+//! nothing until its client asks for it back, and comes back whole at the spawn point.
+
+use std::collections::BTreeMap;
+
+use game_content::harms::{HarmSource, load_harms};
+use game_content::test_support::{GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST, shipped};
+use game_net::{Act, PlayerAction};
+use game_protocol::MoveInput;
+use game_sim::SimVel;
+use game_voxel::{BlockId, BlockPos, SUB_BLOCK_UNITS};
+
+use super::super::death::{Dead, come_back, leave_all};
+use super::*;
+use crate::mechanisms::{FlowRules, TouchRules};
+use crate::session::Teleported;
+use crate::world::SpawnPoint;
+
+const U: i32 = SUB_BLOCK_UNITS;
+const LIFE: &str = "mossholm_survival:life";
+/// Where the player of these tests stands: on a floor whose top is at 0, in the middle of a block.
+const HOME: SubBlockPos = SubBlockPos::new(U / 2, 0, U / 2);
+const SPAWN: SubBlockPos = SubBlockPos::new(5 * U + U / 2, 3 * U, U / 2);
+
+/// The shipped content, a player on a floor of `floor`, and the clock at 0.
+struct Game {
+    app: App,
+    player: Entity,
+    clock: u64,
+}
+
+impl Game {
+    fn on(floor: &str) -> Self {
+        let loaded = shipped();
+        let manifest = parse_manifest(GAME_MANIFEST).unwrap();
+        let source = HarmSource {
+            dir: GAME_DIR,
+            manifest: &manifest,
+            files: &GAME_HARM_FILES,
+        };
+        let harms = load_harms(&[source], &loaded).unwrap();
+        let registry = &loaded.registry;
+        let touch = TouchRules::new(&loaded.rules.touch, &harms, registry);
+        let flow = FlowRules::new(&loaded.rules.fluids, &BTreeMap::new(), registry);
+        let names = GaugeNames(loaded.gauges.table());
+        let bodies = BodyRules::new(flow.into(), touch.into(), &names);
+        let mut app = app();
+        app.insert_resource(bodies)
+            .insert_resource(names)
+            .insert_resource(GaugeRules(Gauges::new(&loaded.gauges)))
+            .insert_resource(SpawnPoint(SPAWN))
+            .insert_resource(Tick(0))
+            .add_observer(leave_all)
+            .add_systems(Update, come_back);
+        let player = spawn(&mut app, &[]);
+        let mut game = Self {
+            app,
+            player,
+            clock: 0,
+        };
+        for x in -3..=3 {
+            for z in -3..=3 {
+                game.set(BlockPos::new(x, -1, z), floor);
+            }
+        }
+        // It stands there already: no fall is under way.
+        game.go(HOME, true);
+        game.go(HOME, true);
+        game
+    }
+
+    fn block(&self, name: &str) -> BlockId {
+        let blocks = self.app.world().resource::<Blocks>();
+        let block = blocks
+            .type_of(&format!("mossholm_survival:{name}"))
+            .unwrap();
+        blocks.default_state(block).unwrap()
+    }
+
+    fn set(&mut self, at: BlockPos, name: &str) {
+        let id = self.block(name);
+        self.app
+            .world_mut()
+            .resource_mut::<VoxelWorld>()
+            .set_block(at, id);
+    }
+
+    /// One tick, that brings the player to `feet`.
+    fn go(&mut self, feet: SubBlockPos, on_ground: bool) {
+        let mut player = self.app.world_mut().entity_mut(self.player);
+        let before = player.get::<SimPos>().unwrap().0;
+        player.get_mut::<PrevSimPos>().unwrap().0 = before;
+        player.get_mut::<SimPos>().unwrap().0 = feet;
+        player.get_mut::<MoveState>().unwrap().on_ground = on_ground;
+        self.clock += 1;
+        run_at(&mut self.app, self.clock);
+    }
+
+    /// Falls from `blocks` above where it stands, jumping up there first.
+    fn falls(&mut self, blocks: i32) {
+        let up = SubBlockPos::new(HOME.x, HOME.y + blocks * U, HOME.z);
+        self.app
+            .world_mut()
+            .get_mut::<SimPos>(self.player)
+            .unwrap()
+            .0 = up;
+        for height in (0..blocks).rev() {
+            let feet = SubBlockPos::new(HOME.x, HOME.y + height * U, HOME.z);
+            self.go(feet, height == 0);
+        }
+    }
+
+    fn stands(&mut self, ticks: u32) {
+        for _ in 0..ticks {
+            self.go(HOME, true);
+        }
+    }
+
+    fn life(&self) -> i32 {
+        let number = self.app.world().resource::<GaugeNames>().number(LIFE);
+        value(&self.app, self.player, number.unwrap(), self.clock)
+    }
+
+    fn dead(&self) -> Option<&Dead> {
+        self.app.world().get::<Dead>(self.player)
+    }
+
+    fn words(&self) -> Option<&str> {
+        self.dead()?.words.as_ref().map(|words| words.as_str())
+    }
+
+    fn inert(&self) -> bool {
+        let abilities = self.app.world().get::<MoveAbilities>(self.player);
+        abilities.unwrap().inert
+    }
+
+    fn kill(&mut self) {
+        self.falls(60);
+        assert!(self.dead().is_some());
+    }
+}
+
+#[test]
+fn a_fall_harms_past_its_free_blocks() {
+    let mut game = Game::on("stone");
+    game.falls(3);
+    assert_eq!(game.life(), 20_000);
+    game.falls(8);
+    assert_eq!(game.life(), 15_000);
+    // Landed: nothing more of it.
+    game.stands(40);
+    assert_eq!(game.life(), 15_000);
+}
+
+/// What ends a fall without harm: a cushion, a fluid, flight, and being put on the ground elsewhere.
+#[test]
+fn a_fall_that_ends_softly_harms_nothing() {
+    let mut game = Game::on("slime_block");
+    game.falls(40);
+    assert_eq!(game.life(), 20_000);
+
+    let mut game = Game::on("stone");
+    game.set(BlockPos::new(0, 0, 0), "water");
+    game.falls(40);
+    assert_eq!(game.life(), 20_000);
+
+    let mut game = Game::on("stone");
+    let flies = |game: &mut Game, buttons| {
+        let mut state = game.app.world_mut().get_mut::<MoveState>(game.player);
+        state.as_mut().unwrap().prev_buttons = buttons;
+    };
+    flies(&mut game, MoveInput::FLY);
+    game.falls(40);
+    flies(&mut game, 0);
+    assert_eq!(game.life(), 20_000);
+
+    let high = SubBlockPos::new(HOME.x, 30 * U, HOME.z);
+    game.go(high, false);
+    let mut player = game.app.world_mut().entity_mut(game.player);
+    // Put down there between two ticks: the last fall is not that of the next.
+    player.get_mut::<SimPos>().unwrap().0 = HOME;
+    game.go(HOME, true);
+    assert_eq!(game.life(), 20_000);
+}
+
+#[test]
+fn a_block_harms_in_its_time_and_spares_who_sneaks() {
+    let mut game = Game::on("magma_block");
+    // It touched it in both ticks of its start, and was harmed in the first.
+    assert_eq!(game.life(), 19_000);
+    game.stands(TICK_HZ / 2);
+    assert_eq!(game.life(), 18_000);
+    let mut state = game.app.world_mut().get_mut::<MoveState>(game.player);
+    state.as_mut().unwrap().prev_buttons = MoveInput::SNEAK;
+    game.stands(3 * TICK_HZ);
+    assert_eq!(game.life(), 18_000);
+}
+
+#[test]
+fn a_fluid_that_burns_takes_each_half_second_what_it_does_in_one() {
+    let mut game = Game::on("stone");
+    game.set(BlockPos::new(0, 0, 0), "lava");
+    game.stands(1);
+    assert_eq!(game.life(), 16_000, "8 a second");
+    game.stands(TICK_HZ / 2);
+    assert_eq!(game.life(), 12_000);
+}
+
+#[test]
+fn who_builds_freely_is_spared() {
+    let mut game = Game::on("magma_block");
+    let mut player = game.app.world_mut().entity_mut(game.player);
+    player.remove::<PaysForBlocks>();
+    let before = game.life();
+    // The tick that sees it builds freely, then all of those after.
+    game.stands(1);
+    game.falls(60);
+    game.stands(60);
+    assert_eq!(game.life(), before);
+    assert!(game.dead().is_none());
+
+    // But of what is asked for: `/harm` is for worlds where everyone builds freely.
+    let now = game.clock;
+    game.app
+        .world_mut()
+        .resource_scope(|world, bodies: Mut<'_, BodyRules>| {
+            world.resource_scope(|world, rules: Mut<'_, GaugeRules>| {
+                let mut gauges = world.get_mut::<PlayerGauges>(game.player).unwrap();
+                let burn = bodies.touch.named("burn").unwrap();
+                assert!(gauges.harm((&bodies, &rules), burn, 20_000, now));
+            });
+        });
+    game.stands(1);
+    assert_eq!(game.words(), Some("mossholm_survival.death.burn"));
+}
+
+#[test]
+fn a_player_dies_once_of_what_emptied_it_and_does_nothing_until_it_is_back() {
+    let mut game = Game::on("magma_block");
+    let action = PlayerAction {
+        act: Act::Mining {
+            since: 0,
+            needed: 9,
+        },
+        ..PlayerAction::default()
+    };
+    game.app.world_mut().entity_mut(game.player).insert(action);
+    game.kill();
+    assert_eq!(game.words(), Some("mossholm_survival.death.fall"));
+    assert!(game.inert());
+    assert_eq!(game.life(), 0);
+    let act = game
+        .app
+        .world()
+        .get::<PlayerAction>(game.player)
+        .unwrap()
+        .act;
+    assert_eq!(act, Act::Nothing);
+    // Neither harmed again nor told again, for as long as it stays there.
+    game.app
+        .world_mut()
+        .get_mut::<Dead>(game.player)
+        .unwrap()
+        .told = true;
+    game.stands(5 * TICK_HZ);
+    assert!(game.dead().unwrap().told);
+    assert_eq!(game.life(), 0);
+    game.app.update();
+    assert!(game.dead().is_some(), "it did not ask");
+}
+
+#[test]
+fn one_who_asks_is_back_whole_at_the_spawn_point() {
+    let mut game = Game::on("stone");
+    game.kill();
+    for _ in 0..1000 {
+        game.app
+            .world_mut()
+            .get_mut::<Dead>(game.player)
+            .unwrap()
+            .ask_back();
+    }
+    game.app.update();
+    assert!(game.dead().is_none() && !game.inert());
+    assert_eq!(game.life(), 20_000);
+    let player = game.app.world().entity(game.player);
+    assert_eq!(player.get::<SimPos>().unwrap().0, SPAWN);
+    assert_eq!(player.get::<PrevSimPos>().unwrap().0, SPAWN);
+    assert_eq!(player.get::<SimVel>().unwrap().0, SubBlockPos::new(0, 0, 0));
+    assert!(player.contains::<Placing>() && player.contains::<Teleported>());
+    // What it fell before is no fall of its new life.
+    let mut player = game.app.world_mut().entity_mut(game.player);
+    player.remove::<Placing>();
+    player.get_mut::<SimPos>().unwrap().0 = HOME;
+    game.stands(2);
+    assert_eq!(game.life(), 20_000);
+}
+
+/// Only its empty gauge is saved: it dies again as it enters, without a word on what of.
+#[test]
+fn one_who_left_dead_enters_dead() {
+    let mut game = Game::on("stone");
+    let world = game.app.world_mut();
+    world.despawn(game.player);
+    game.player = spawn(&mut game.app, &[row(LIFE, 0)]);
+    game.go(HOME, true);
+    assert!(game.dead().is_some() && game.inert());
+    assert_eq!(game.words(), None);
+}
+
+#[test]
+fn out_of_breath_it_drowns() {
+    let mut game = Game::on("stone");
+    for y in 0..3 {
+        game.set(BlockPos::new(0, y, 0), "water");
+    }
+    // The shipped breath and life hold for far less than a few minutes.
+    game.stands(120 * TICK_HZ);
+    assert_eq!(game.words(), Some("mossholm_survival.death.drowning"));
+}

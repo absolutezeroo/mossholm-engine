@@ -16,7 +16,10 @@ use sqlx::sqlite::SqliteConnection;
 use super::LoadRequest;
 use crate::item::{MAX_ITEM_NAME_LEN, MAX_PLAYER_STACKS, StoredStack};
 use crate::permission::{MAX_GRANTS, StoredGrants, capability_from_db, role_from_db};
-use crate::player::player_id_from_db;
+use crate::player::{
+    MAX_GAUGE_NAME_LEN, MAX_SAVED_STATUSES, MAX_STATUS_NAME_LEN, MAX_STORED_GAUGES, StoredGauge,
+    StoredStatus, player_id_from_db,
+};
 use crate::{DbError, IdentityKey, PlayerSession, PlayerSnapshot};
 
 #[cfg(test)]
@@ -34,6 +37,10 @@ pub struct StoredPlayer {
     pub grants: StoredGrants,
     /// Its stacks of items, in slot order.
     pub items: Vec<StoredStack>,
+    /// What it has of its gauges, in name order; none for one never saved.
+    pub gauges: Vec<StoredGauge>,
+    /// The statuses it has, in name order.
+    pub statuses: Vec<StoredStatus>,
 }
 
 /// What the database knows of an identity.
@@ -117,7 +124,7 @@ impl PendingPlayerLoad {
     }
 }
 
-/// `identity`'s player, state, grants and items, read in **one** read transaction: they are the
+/// `identity`'s player, state, grants, items, gauges and statuses, read in **one** read transaction: they are the
 /// ones committed with the identity seen, never a later tick's rows beside an earlier one (the
 /// same rule as a chunk's checkpoint and journal).
 ///
@@ -172,6 +179,24 @@ pub(super) async fn load_player_with(
     .bind(i64::try_from(MAX_ITEM_NAME_LEN).unwrap_or(i64::MAX))
     .fetch_all(&mut *tx)
     .await?;
+    let gauges: Vec<(Option<String>, i64)> = sqlx::query_as(
+        "SELECT CASE WHEN length(CAST(gauge AS BLOB)) <= ?3 THEN gauge END, value \
+         FROM player_gauge WHERE player = ?1 ORDER BY gauge LIMIT ?2",
+    )
+    .bind(player)
+    .bind(i64::try_from(MAX_STORED_GAUGES + 1).unwrap_or(i64::MAX))
+    .bind(i64::try_from(MAX_GAUGE_NAME_LEN).unwrap_or(i64::MAX))
+    .fetch_all(&mut *tx)
+    .await?;
+    let statuses: Vec<(Option<String>, i64, Option<i64>)> = sqlx::query_as(
+        "SELECT CASE WHEN length(CAST(status AS BLOB)) <= ?3 THEN status END, times, left_ticks \
+         FROM player_status WHERE player = ?1 ORDER BY status LIMIT ?2",
+    )
+    .bind(player)
+    .bind(i64::try_from(MAX_SAVED_STATUSES + 1).unwrap_or(i64::MAX))
+    .bind(i64::try_from(MAX_STATUS_NAME_LEN).unwrap_or(i64::MAX))
+    .fetch_all(&mut *tx)
+    .await?;
     tx.commit().await?;
     let player = player_id_from_db("player_identity", player)?;
     let Some((session, x, y, z, yaw, flying, noclip)) = state else {
@@ -195,6 +220,32 @@ pub(super) async fn load_player_with(
             ),
         ));
     }
+    if gauges.len() > MAX_STORED_GAUGES {
+        return Err(DbError::corrupt(
+            "player_gauge",
+            format!(
+                "player {} has more than {MAX_STORED_GAUGES} gauges",
+                player.get()
+            ),
+        ));
+    }
+    if statuses.len() > MAX_SAVED_STATUSES {
+        return Err(DbError::corrupt(
+            "player_status",
+            format!(
+                "player {} has more than {MAX_SAVED_STATUSES} statuses",
+                player.get()
+            ),
+        ));
+    }
+    let statuses = statuses
+        .into_iter()
+        .map(|row| StoredStatus::from_db("player_status", row))
+        .collect::<Result<Vec<_>, _>>()?;
+    let gauges = gauges
+        .into_iter()
+        .map(|(gauge, value)| StoredGauge::from_db("player_gauge", gauge, value))
+        .collect::<Result<Vec<_>, _>>()?;
     let items = stacks
         .into_iter()
         .map(|row| StoredStack::from_db("item", row))
@@ -212,5 +263,7 @@ pub(super) async fn load_player_with(
         snapshot: PlayerSnapshot::from_db("player_state", (x, y, z), yaw, (flying, noclip))?,
         grants,
         items,
+        gauges,
+        statuses,
     }))
 }

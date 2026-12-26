@@ -110,6 +110,7 @@ fn fences_go_through_the_snapshot_and_many_fit_its_bound() {
         &Default::default(),
         &Default::default(),
         &Default::default(),
+        &crate::gauges::GaugeTable::default(),
     )
     .unwrap();
     let verified =
@@ -146,6 +147,7 @@ fn fences_go_through_the_snapshot_and_many_fit_its_bound() {
         &Default::default(),
         &Default::default(),
         &Default::default(),
+        &crate::gauges::GaugeTable::default(),
     )
     .unwrap();
     crate::snapshot::verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
@@ -153,12 +155,11 @@ fn fences_go_through_the_snapshot_and_many_fit_its_bound() {
 
 /// Both meshers draw fences as the variant their neighbours choose (ADR 0034 amendment of
 /// 2026-12-19), from the padded sample: two fences side by side draw their rails toward each
-/// other, a lone one its post only; the two meshers alike, vertex for vertex.
+/// other, a lone one its post only.
 #[test]
 fn fences_are_drawn_with_the_arms_their_neighbours_choose() {
     use game_voxel::{
         BlockPos, ChunkPos,
-        appearance::BlockAppearances,
         mesher::{PaddedChunk, mesh_greedy, mesh_naive},
     };
     let registry = load("fence", FENCE).unwrap();
@@ -195,22 +196,9 @@ fn fences_are_drawn_with_the_arms_their_neighbours_choose() {
     // west side to its post (the post's own top is at y 16, not 15).
     assert_eq!(rail_tops(&pair), [(64 + 10, 80), (80, 80 + 6)]);
     assert!(rail_tops(&mesh_naive(&sample(false), &registry, &appearances)).is_empty());
-    let vertices = |mesh: &game_voxel::mesher::ChunkMesh| {
-        let mut all: Vec<String> = (0..mesh.positions.len())
-            .map(|i| {
-                format!(
-                    "{:?} {:?} {:?}",
-                    mesh.positions[i], mesh.normals[i], mesh.uvs[i]
-                )
-            })
-            .collect();
-        all.sort();
-        all
-    };
-    assert_eq!(
-        vertices(&pair),
-        vertices(&mesh_greedy(&sample(true), &registry, &appearances))
-    );
+    // The greedy mesher makes one face of the two.
+    let merged = mesh_greedy(&sample(true), &registry, &appearances);
+    assert_eq!(rail_tops(&merged), [(64 + 10, 80 + 6)]);
 }
 
 /// A wall (`straight_post: false`, the owner's choice of 2026-12-19): in a straight run its

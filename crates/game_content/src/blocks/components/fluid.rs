@@ -106,21 +106,26 @@ impl FluidMotionSpec {
     }
 }
 
-/// What a fluid does to a body in it (ADR 0047): server data, acting once health and fire
-/// exist.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+/// What a fluid does to a body in it (ADR 0047, ADR 0086): server data.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FluidContact {
     /// A body whose eyes are in it can breathe.
     pub breathable: bool,
-    /// Health points it takes per second from a body in it (0 to 100).
+    /// How much its `harm` takes per second from a body in it (0 to 100).
     pub damage: u8,
-    /// It sets a body in it on fire.
-    pub ignites: bool,
-    /// It puts out a burning body in it.
-    pub extinguishes: bool,
+    /// The status a body in it has, `pack:name`, a file of `statuses/`: it starts again while the body
+    /// is there, and lasts its time once it is out. One of a second at least, or without an end.
+    #[serde(default)]
+    pub gives: Option<String>,
+    /// The statuses it ends, 16 at most, never the one it gives.
+    #[serde(default)]
+    pub ends: Vec<String>,
     /// Falling into it cancels the fall's damage.
     pub resets_fall: bool,
+    /// The kind of harm its `damage` is, `pack:name`, a file of `harms/`; needed with a `damage`.
+    #[serde(default)]
+    pub harm: Option<String>,
 }
 
 /// What a fluid makes where it touches another fluid or a block (ADR 0047):
@@ -201,6 +206,9 @@ pub struct FluidOutcome {
 /// The most reactions a fluid has.
 pub const MAX_FLUID_REACTIONS: usize = 16;
 
+/// The most statuses a fluid ends.
+pub const MAX_FLUID_ENDS: usize = 16;
+
 /// The most things one reaction may give, and the greatest weight of one.
 pub const MAX_FLUID_OUTCOMES: usize = 16;
 pub const MAX_FLUID_OUTCOME_WEIGHT: u32 = 10_000;
@@ -247,6 +255,25 @@ pub(super) fn fluid_problems(
     reactions: &[FluidReaction],
 ) -> Vec<String> {
     let mut problems = Vec::new();
+    if contact.damage > 0 && contact.harm.is_none() {
+        problems.push("a `contact` with a `damage` names its kind of `harm`".to_owned());
+    }
+    if let Some(harm) = &contact.harm
+        && !game_voxel::registry::is_valid_name(harm)
+    {
+        problems.push(format!("`{harm}` is no name of a harm, `pack:name`"));
+    }
+    if contact.ends.len() > MAX_FLUID_ENDS {
+        problems.push(format!(
+            "`contact.ends` has {} statuses, past {MAX_FLUID_ENDS}",
+            contact.ends.len()
+        ));
+    }
+    if let Some(gives) = &contact.gives
+        && contact.ends.contains(gives)
+    {
+        problems.push(format!("a `contact` that gives `{gives}` does not end it"));
+    }
     if reactions.len() > MAX_FLUID_REACTIONS {
         problems.push(format!(
             "`reactions` has {} rows, past {MAX_FLUID_REACTIONS}",
@@ -359,7 +386,7 @@ pub(in crate::blocks) fn type_fluid_rule(block: &BlockEntry) -> Option<FluidRule
                     slope_search: spread.slope_search,
                     renewable: spread.renewable,
                 },
-                contact: *contact,
+                contact: contact.clone(),
                 reactions: reactions.clone(),
             }),
             _ => None,

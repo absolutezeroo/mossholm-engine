@@ -29,6 +29,7 @@ mod effects;
 mod emotes;
 mod failures;
 mod far;
+mod gauges;
 mod gaze;
 mod intents;
 mod inventory;
@@ -83,7 +84,7 @@ pub use lan::{
 };
 pub use mechanisms::{
     BlockUpdates, ChunkOwes, CollapseRules, ContentRules, FallRules, FlowRules, FlowUpdates,
-    PushRules, RevertRules,
+    PushRules, RevertRules, TouchRules,
 };
 pub use metrics::{
     MetricsFile, MetricsFileError, Percentiles, ServerMetrics, SlowTickSettings, TickHistograms,
@@ -186,7 +187,7 @@ impl Plugin for ServerPlugin {
                 edit::plugin,
                 intents::plugin,
                 appearance::plugin,
-                gaze::plugin,
+                (gaze::plugin, gauges::plugin),
                 emotes::plugin,
                 commands::plugin,
                 // What players hold, and the ids of new stacks.

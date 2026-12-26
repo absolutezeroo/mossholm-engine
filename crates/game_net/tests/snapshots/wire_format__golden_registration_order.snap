@@ -38,3 +38,4 @@ components:
   8: game_net::seen::PlayerHand
   9: game_net::seen::PlayerEmote
   10: game_net::building::PaysForBlocks
+  11: game_sim::physics::statuses::Statuses

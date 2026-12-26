@@ -1,0 +1,60 @@
+---
+# Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
+status: Proposed
+date: 2026-12-26
+decision-makers: the owner
+consulted: Claude
+---
+
+# ADR-0086: Gauges, harm and statuses are pack data the server judges, that scripts may read and change
+
+## Context and problem statement
+
+Nothing measures a player: no life, no breath, no poison. Fluids already declare harm that acts on nothing (ADR 0047), and the block components `hurts` and `cushions` wait for it. The owner wants all of it in `.ron` files, any pack making its own gauge or status, and asked on 2026-12-26 that it be designed with the Luau scripts being built (ADR 0050). Who describes a gauge, who computes it, and what is left to a script?
+
+## Decision drivers
+
+- A pack adds a gauge, a status or a kind of harm without engine code and without replacing another pack's.
+- The server decides (INV-01); what changes the way a body moves is predicted exactly (INV-05).
+- The cost follows what happens, not how many gauges exist (INV-30).
+- A script that fails, is slow or is absent never stops a rule of the world.
+
+## Considered options
+
+1. **Rules as data run by the engine; scripts hear what happens and ask for changes.**
+2. Scripts compute the gauges (what Vintage Story does with code mods).
+3. Fixed life and hunger in the engine, with numbers to tune.
+
+## Decision
+
+Chosen option: **1**. Option 2 calls every script for every player all the time, against the budget of ADR 0050, and cannot be predicted: scripts never run on the client. Option 3 gives no pack its own gauge.
+
+> Summary: in the context of packs that own every rule, facing scripts that are bounded and never predicted, we choose gauges, harm and statuses as pack data computed by the engine, with events and commands for scripts, to get rules that hold whatever a script does, accepting that a rule the files cannot say waits for a script's reaction, one tick later.
+
+1. **Three kinds of files**: `gauges/`, `harms/`, `statuses/`. The content hash holds what a client reads of a gauge (its name and bounds), and nothing of a harm nor of a status: what a client predicts of a status is carried by the player that has it, so changing one asks nothing of a client. The word "effect" stays that of particles (ADR 0083), in files and in the script API.
+2. **A gauge is a value, a rate and the tick they were true at.** Its present value is worked out when asked. The server acts only when a rate changes or a bound or a mark is reached, at a tick known in advance. It counts the world's clock (ADR 0052) while its player is in the world.
+3. **Changes of a status add up whatever their order**: amounts first, then percentages of a same value summed together, then the bounds.
+4. **What changes a movement is a status**, replicated and predicted with the tick it ends at. No script and no gauge writes a speed. A gauge a movement spends (a sprint) is computed in `game_sim` on both sides; the others are the server's, sent when their rate changes.
+5. **Harm goes through one place**: kind, amount, source, then immunities, resistances, the gauge, its end. Fall, breath, fluid, block, status, command and script all use it.
+6. **Scripts** get events after the fact and commands judged by the server. None is asked for leave before harm: what must be refused is data (a status that shields, a protected area), as the owner decided for areas on 2026-12-26.
+7. **The display** of each pack is added to the others' (`assets/ui/hud/<name>.ron`), which closes the open point of ADR 0071. A client reads a gauge by name, with no script.
+
+### Consequences
+
+- Positive: a gauge at rest costs nothing; rules hold with no script; a script adds what the files cannot say.
+- Negative: a new `CONTENT_HASH_VERSION`, a new `PROTOCOL_VERSION`, a migration and more commands and events in the script API, all numbered after the scripts' own work lands.
+- Negative: a status given by the server costs its player one correction when it changes a movement.
+- `ignites` and `extinguishes` of a fluid's contact are replaced by the statuses it `gives` and `ends`: the engine names none.
+
+### Confirmation
+
+- A gauge read once after an hour equals the same gauge read at every tick (proptest).
+- Client and server replay the same spending of a gauge under delay and loss without a lasting difference.
+- With no change under way, the tick of 1,000 players with ten gauges each does no work for them (counted, not timed).
+- Called into question if a pack needs harm refused by a computation that no data can say.
+
+## Open points and references
+
+- Attacks, armour, creatures and spreading fire: their own ADRs.
+- Plan, fields and cases: `docs/specs/gauges.md`.
+- Read on 2026-12-26: Hytale's stats, effects and damage as its community documents them (https://hytale-docs.pages.dev/modding/ecs/entity-stats, https://hytale-docs.pages.dev/modding/systems/entity-effects/, https://hytale-docs.pages.dev/modding/systems/damage/); how Unreal adds up modifiers (https://gas-reference.pages.dev/reference/modifier-formula/); a gauge replayed by prediction (https://fish-networking.gitbook.io/docs/manual/guides/prediction/creating-code/advanced-controls). No code taken.

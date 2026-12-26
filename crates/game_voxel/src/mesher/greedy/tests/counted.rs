@@ -63,7 +63,7 @@ fn what_occlusion_keeps_apart_is_told_apart() {
     assert_eq!(merging.without_shading, merging.without_occlusion);
 }
 
-/// Every triangle of the mesh is counted once, whatever draws it, and only cubes merge.
+/// Every triangle of the mesh is counted once, whatever draws it, and only the merging of cubes is told.
 #[test]
 fn every_triangle_has_its_block() {
     let blocks = [

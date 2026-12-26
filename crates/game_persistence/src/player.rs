@@ -7,6 +7,8 @@
 //! reads through the reader lane (`writer/load/player.rs`).
 
 mod batch;
+mod gauge;
+mod status;
 
 use std::num::NonZeroU32;
 
@@ -16,6 +18,19 @@ use game_voxel::SubBlockPos;
 use crate::DbError;
 
 pub use batch::{NewPlayer, PlayerJoin, PlayerSave};
+pub(crate) use gauge::MAX_STORED_GAUGES;
+pub use gauge::{GaugeSave, MAX_GAUGE_NAME_LEN, MAX_GAUGE_VALUE, MAX_SAVED_GAUGES, StoredGauge};
+pub use status::{
+    MAX_SAVED_STATUSES, MAX_STATUS_LEFT, MAX_STATUS_NAME_LEN, StatusSave, StoredStatus,
+};
+
+/// Whether `name` may be a gauge's or a status's: `pack:name`, of at most `longest` bytes.
+fn valid_name(name: &str, longest: usize) -> bool {
+    (3..=longest).contains(&name.len())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b':')
+}
 
 #[cfg(test)]
 mod tests;

@@ -28,6 +28,7 @@ use game_sim::{MoveState, TICK_HZ, Tick};
 use lightyear::prelude::{ControlledBy, MessageSender};
 
 use crate::edit::is_ahead;
+use crate::gauges::Dead;
 use crate::streaming::ChunkStream;
 
 /// Default of `emote_cooldown_ticks` in `server.ron`: half a second.
@@ -172,6 +173,7 @@ pub(crate) struct Emoting<'w, 's> {
             &'static MoveState,
             &'static PlayerAction,
             &'static mut PlayerEmote,
+            Has<Dead>,
         ),
     >,
 }
@@ -184,9 +186,12 @@ impl Emoting<'_, '_> {
     /// Makes `player` act `name` out, within the emote's own rule, or says why not.
     pub(crate) fn play(&mut self, player: Entity, name: &str) -> Result<(), &'static str> {
         let name = EmoteName::new(name).ok_or("no pack has it")?;
-        let Ok((mut asked, state, action, mut emote)) = self.players.get_mut(player) else {
+        let Ok((mut asked, state, action, mut emote, dead)) = self.players.get_mut(player) else {
             return Err("the player acts no emote out");
         };
+        if dead {
+            return Err("the player is dead");
+        }
         let played = asked.start(name, *self.tick, state, action, &self.rules, *self.limits)?;
         emote.played = Some(played);
         Ok(())
@@ -272,15 +277,17 @@ fn play_emotes(
             &MoveState,
             &PlayerAction,
             &mut PlayerEmote,
+            Has<Dead>,
         ),
     >,
 ) {
-    for (player, mut asked, state, action, mut emote) in &mut players {
+    for (player, mut asked, state, action, mut emote, dead) in &mut players {
         if let Some(played) = &emote.played {
             let over = asked.ends.is_some_and(|ends| tick.0 >= ends)
                 || played.ends_in(state)
                 || action.act.shows_at(*tick)
-                || asked.done != (action.broken, action.used);
+                || asked.done != (action.broken, action.used)
+                || dead;
             if over {
                 emote.played = None;
             }
@@ -294,7 +301,9 @@ fn play_emotes(
             emote.set_if_neq(PlayerEmote::default());
             continue;
         };
-        let answered = if !asked.may_pick(&name) {
+        let answered = if dead {
+            Err("its player is dead")
+        } else if !asked.may_pick(&name) {
             Err("its player is not offered it")
         } else if decide.0 {
             (asked.relay(&name, *tick, &rules, *limits)).map(|()| {

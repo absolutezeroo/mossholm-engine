@@ -46,6 +46,7 @@ pub fn move_abilities(server: &ServerRights, rights: &Rights) -> MoveAbilities {
             fly: true,
             max_fly_speed: rights.max_fly_speed,
             noclip,
+            inert: false,
         }
     } else {
         MoveAbilities {
@@ -204,7 +205,11 @@ pub(crate) fn follow_rights(
         if !rights.is_changed() {
             continue;
         }
-        let next = move_abilities(&server, &rights);
+        // The rights say nothing of a dead player: it stays so.
+        let next = MoveAbilities {
+            inert: abilities.inert,
+            ..move_abilities(&server, &rights)
+        };
         let Some((state, mut pos, mut prev, mut vel, mut held, placing)) = body else {
             abilities.set_if_neq(next);
             continue;

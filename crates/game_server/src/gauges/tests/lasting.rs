@@ -1,0 +1,502 @@
+//! What lasts on a player: given, given again, over, followed by another, resisted, and kept or not by
+//! a death, a leave and a pack taken away.
+
+use game_content::blocks::{FluidContact, PackSource, load_packs};
+use game_content::harms::{HarmSource, load_harms};
+use game_content::statuses::{StatusSource, load_statuses};
+use game_content::test_support::{
+    ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST, GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST,
+    GAME_STATUS_FILES, shipped,
+};
+
+use super::super::status::rows;
+use super::*;
+use crate::mechanisms::{FlowRules, TouchRules};
+
+const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1)"#;
+const HARMS: [(&str, &str); 3] = [
+    ("burn.ron", r#"(takes_from: "m:life", words: "m.burn")"#),
+    (
+        "lava.ron",
+        r#"(takes_from: "m:life", kind_of: "m:burn", gives: "m:fire")"#,
+    ),
+    ("cold.ron", r#"(takes_from: "m:life")"#),
+];
+const STATUSES: [(&str, &str); 10] = [
+    (
+        "fire.ron",
+        r#"(lasts_s: 4, gauges: [(gauge: "m:life", each_s: -1, harm: "m:burn")])"#,
+    ),
+    (
+        "tough.ron",
+        r#"(lasts_s: 9, resists: {"m:burn": 50}, survives_death: true)"#,
+    ),
+    ("proof.ron", r#"(lasts_s: 9, resists: {"m:burn": 100})"#),
+    (
+        "quick.ron",
+        "(lasts_s: 2, again: stack(3), body: (walk: 20))",
+    ),
+    ("long.ron", "(lasts_s: 2, again: extend)"),
+    ("once.ron", "(lasts_s: 2, again: ignore)"),
+    ("wet.ron", "()"),
+    ("upright.ron", "(cannot: [sneak])"),
+    (
+        "blow.ron",
+        r#"(lasts_s: 1, gauges: [(gauge: "m:life", once: -5, harm: "m:burn")], then: "m:calm")"#,
+    ),
+    (
+        "calm.ron",
+        r#"(lasts_s: 1, gauges: [(gauge: "m:life", once: 2)])"#,
+    ),
+];
+
+/// A player in the air of `m`'s world, whose clock and ticks go together.
+struct Game {
+    app: App,
+    player: Entity,
+    clock: u64,
+}
+
+impl Game {
+    fn new() -> Self {
+        let engine = PackSource {
+            dir: ENGINE_DIR,
+            manifest: ENGINE_MANIFEST,
+            block_files: &ENGINE_BLOCK_FILES,
+            tag_files: &[],
+            item_files: &[],
+            body_files: &[],
+            screen_files: &[],
+            sky_files: &[],
+            gauge_files: &[],
+        };
+        let pack = PackSource {
+            dir: "content/m",
+            manifest: MANIFEST,
+            block_files: &[],
+            gauge_files: &[("life.ron", "(max: 20, at_min: die)")],
+            ..engine
+        };
+        let loaded = load_packs(&[engine, pack]).unwrap();
+        let manifest = parse_manifest(MANIFEST).unwrap();
+        let harms = HarmSource {
+            dir: "content/m",
+            manifest: &manifest,
+            files: &HARMS,
+        };
+        // Those that name a status are checked with the statuses.
+        let harms = load_harms(&[harms], &loaded).unwrap();
+        let statuses = StatusSource {
+            dir: "content/m",
+            manifest: &manifest,
+            files: &STATUSES,
+        };
+        let statuses = load_statuses(&[statuses], &loaded, &harms).unwrap();
+        let touch = TouchRules::new(&loaded.rules.touch, &harms, &loaded.registry);
+        let names = GaugeNames(loaded.gauges.table());
+        let bodies = BodyRules::new(FlowRules::default().into(), touch.into(), &names)
+            .with_statuses(&statuses, &names);
+        let mut app = app();
+        app.insert_resource(bodies)
+            .insert_resource(names)
+            .insert_resource(GaugeRules(Gauges::new(&loaded.gauges)));
+        let player = spawn(&mut app, &[]);
+        let mut game = Self {
+            app,
+            player,
+            clock: 0,
+        };
+        game.ticks(1);
+        game
+    }
+
+    fn ticks(&mut self, count: u64) {
+        for _ in 0..count {
+            self.clock += 1;
+            run_at(&mut self.app, self.clock);
+        }
+    }
+
+    fn now(&self) -> Moment {
+        let world = self.app.world();
+        Moment::after(*world.resource::<Tick>(), *world.resource::<WorldClock>())
+    }
+
+    /// Calls `act` with the player's statuses and all they act on.
+    fn act<T>(&mut self, act: impl FnOnce(&mut Lasting<'_, '_>) -> T) -> T {
+        let (player, at) = (self.player, self.now());
+        self.app
+            .world_mut()
+            .resource_scope(|world, bodies: Mut<'_, BodyRules>| {
+                world.resource_scope(|world, rules: Mut<'_, GaugeRules>| {
+                    let mut players = world.query::<(&mut PlayerGauges, &mut Statuses)>();
+                    let (mut gauges, mut statuses) = players.get_mut(world, player).unwrap();
+                    act(&mut Lasting {
+                        bodies: &bodies,
+                        rules: &rules,
+                        gauges: &mut gauges,
+                        statuses: &mut statuses,
+                        at,
+                    })
+                })
+            })
+    }
+
+    fn give(&mut self, name: &str) -> bool {
+        self.act(|lasting| {
+            let kind = lasting.bodies.statuses.named(name).unwrap();
+            lasting.give(kind, None)
+        })
+    }
+
+    /// Takes `amount` thousandths by a harm, as the world does.
+    fn harm(&mut self, name: &str, amount: i32) {
+        self.act(|lasting| {
+            let kind = lasting.bodies.touch.named(name).unwrap();
+            let hit = Hit {
+                kind,
+                amount,
+                every: 0,
+            };
+            let clock = lasting.at.clock();
+            let PlayerGauges { held, harmed, .. } = &mut *lasting.gauges;
+            harmed.take(lasting.bodies, lasting.rules, held, hit, clock, false);
+        });
+    }
+
+    fn statuses(&self) -> &Statuses {
+        self.app.world().get::<Statuses>(self.player).unwrap()
+    }
+
+    /// The names after the pack, the times and the ticks left of each.
+    fn held(&self) -> Vec<(&str, u8, Option<u32>)> {
+        let next = Tick(u32::try_from(self.clock).unwrap() + 1);
+        (self.statuses().iter())
+            .map(|held| {
+                let (_, name) = held.name.as_str().split_once(':').unwrap();
+                (name, held.times, held.left(next))
+            })
+            .collect()
+    }
+
+    fn life(&self) -> i32 {
+        value(&self.app, self.player, 0, self.clock)
+    }
+}
+
+const S: u32 = TICK_HZ;
+
+#[test]
+fn a_status_takes_its_due_then_is_over() {
+    let mut game = Game::new();
+    assert!(game.give("fire"));
+    assert_eq!(game.held(), [("fire", 1, Some(4 * S))]);
+    game.ticks(4 * SECOND);
+    assert_eq!(game.held(), []);
+    let after = game.life();
+    // Four seconds of it, to a tick near.
+    assert!((15_900..=16_100).contains(&after), "{after}");
+    game.ticks(2 * SECOND);
+    assert!((game.life() - after).abs() <= 40, "{}", game.life());
+}
+
+#[test]
+fn given_again_each_does_as_its_file_says() {
+    let mut game = Game::new();
+    for name in ["fire", "quick", "long", "once"] {
+        assert!(game.give(name));
+    }
+    game.ticks(SECOND);
+    assert!(game.give("fire") && game.give("quick") && game.give("long"));
+    assert!(!game.give("once"));
+    let held = [
+        ("fire", 1, Some(4 * S)),
+        ("quick", 2, Some(2 * S)),
+        ("long", 1, Some(3 * S)),
+        ("once", 1, Some(S)),
+    ];
+    assert_eq!(game.held(), held);
+    // Three times at most, and what it changes of the body goes with them.
+    for _ in 0..5 {
+        game.give("quick");
+    }
+    let quick = game.statuses().iter().nth(1).unwrap();
+    assert_eq!((quick.times, quick.body.walk), (3, 60));
+}
+
+#[test]
+fn one_without_an_end_lasts_until_it_is_taken_off() {
+    let mut game = Game::new();
+    assert!(game.give("wet"));
+    game.ticks(60 * SECOND);
+    assert_eq!(game.held(), [("wet", 1, None)]);
+    let wet = |lasting: &mut Lasting<'_, '_>| {
+        let kind = lasting.bodies.statuses.named("m:wet").unwrap();
+        lasting.end(kind)
+    };
+    assert!(game.act(wet));
+    assert!(!game.act(wet), "it has it no more");
+    assert_eq!(game.held(), []);
+}
+
+/// What it does as it is given is done once, and the one that follows comes when its time is over.
+#[test]
+fn a_status_strikes_once_and_another_follows() {
+    let mut game = Game::new();
+    assert!(game.give("blow"));
+    assert_eq!(game.life(), 15_000);
+    game.ticks(SECOND - 1);
+    assert_eq!((game.life(), game.held()[0].0), (15_000, "blow"));
+    game.ticks(1);
+    assert_eq!(game.held(), [("calm", 1, Some(S))]);
+    assert_eq!(game.life(), 17_000);
+    game.ticks(2 * SECOND);
+    assert_eq!((game.life(), game.held().len()), (17_000, 0));
+}
+
+/// A resistance counts for the kinds of the harm it names, for what strikes and for what lasts; two of
+/// them add up, and what takes nothing gives nothing.
+#[test]
+fn what_is_resisted_takes_less() {
+    let mut game = Game::new();
+    game.give("tough");
+    game.harm("lava", 4_000);
+    assert_eq!(game.life(), 18_000);
+    game.harm("cold", 4_000);
+    assert_eq!(game.life(), 14_000);
+    // The harm it took gives its status, whose own is halved too.
+    game.ticks(1);
+    assert_eq!(game.held()[1].0, "fire");
+    game.ticks(2 * SECOND);
+    assert!((12_900..=13_100).contains(&game.life()), "{}", game.life());
+
+    let mut game = Game::new();
+    game.give("tough");
+    game.give("proof");
+    game.harm("lava", 4_000);
+    game.ticks(SECOND);
+    assert_eq!((game.life(), game.held().len()), (20_000, 2));
+}
+
+/// A fluid gives its status and keeps it going, without a change to send each tick; another ends it.
+#[test]
+fn a_fluid_gives_a_status_and_another_ends_it() {
+    let mut game = Game::new();
+    let contact = |gives: Option<&str>, ends: &[&str]| FluidContact {
+        breathable: true,
+        damage: 0,
+        gives: gives.map(str::to_owned),
+        ends: ends.iter().map(|&name| name.to_owned()).collect(),
+        resets_fall: false,
+        harm: None,
+    };
+    let burns = contact(Some("m:fire"), &[]);
+    game.act(|lasting| lasting.step(Some(&burns)));
+    assert_eq!(game.held(), [("fire", 1, Some(4 * S))]);
+    let mut changes = 0;
+    for _ in 0..(3 * SECOND) {
+        game.ticks(1);
+        let before = game.statuses().clone();
+        game.act(|lasting| lasting.step(Some(&burns)));
+        changes += u32::from(*game.statuses() != before);
+    }
+    assert_eq!(changes, 3, "once a second");
+    // Longer than its file says, asked for by hand: not cut short.
+    let long = |lasting: &mut Lasting<'_, '_>| {
+        let kind = lasting.bodies.statuses.named("fire").unwrap();
+        lasting.give(kind, Some(100 * S));
+        lasting.step(Some(&burns));
+    };
+    game.act(long);
+    assert_eq!(game.held(), [("fire", 1, Some(100 * S))]);
+    let wets = contact(None, &["m:fire", "m:gone"]);
+    game.act(|lasting| lasting.step(Some(&wets)));
+    assert_eq!(game.held(), []);
+}
+
+/// A player dies of a status by its harm, and has none left but those that say so.
+#[test]
+fn a_death_ends_the_statuses_that_do_not_survive_it() {
+    let mut game = Game::new();
+    game.app.add_observer(super::super::death::leave_all);
+    game.harm("cold", 19_000);
+    game.give("tough");
+    game.give("fire");
+    game.give("quick");
+    game.ticks(3 * SECOND);
+    let dead = game.app.world().get::<Dead>(game.player).unwrap();
+    assert_eq!(dead.words.as_ref().unwrap().as_str(), "m.burn");
+    let names: Vec<_> = game.held().iter().map(|held| held.0).collect();
+    assert_eq!(names, ["tough"]);
+}
+
+/// Saved by name with the time left, which does not pass while the player is away; one of a pack that
+/// is gone is saved again as it was.
+#[test]
+fn a_player_comes_back_with_what_was_left() {
+    let mut game = Game::new();
+    game.give("quick");
+    game.give("quick");
+    game.give("wet");
+    game.ticks(SECOND);
+    let stranger = StoredStatus {
+        status: "gone:curse".to_owned(),
+        times: 7,
+        left: Some(9),
+    };
+    let saved = rows(game.statuses(), std::slice::from_ref(&stranger), game.now());
+    let row = |status: &str, times, left| StoredStatus {
+        status: status.to_owned(),
+        times,
+        left,
+    };
+    let expected = [
+        stranger.clone(),
+        row("m:quick", 2, Some(S)),
+        row("m:wet", 1, None),
+    ];
+    assert_eq!(saved, expected);
+
+    let kinds = &game.app.world().resource::<BodyRules>().statuses;
+    let later = Moment::after(Tick(5_000), WorldClock::at(90_000));
+    let (held, strangers) = statuses_entering(kinds, &saved, false, later);
+    assert_eq!(strangers, [stranger]);
+    let left: Vec<_> = (held.iter())
+        .map(|held| (held.name.as_str(), held.body.walk, held.left(Tick(5_001))))
+        .collect();
+    assert_eq!(left, [("m:quick", 40, Some(S)), ("m:wet", 0, None)]);
+    assert_eq!(rows(&held, &strangers, later), saved);
+
+    // More times than its file still allows, and one that left dead.
+    let (held, _) = statuses_entering(kinds, &[row("m:quick", 200, Some(1))], false, later);
+    assert_eq!(held.iter().next().unwrap().times, 3);
+    let (held, _) = statuses_entering(kinds, &saved, true, later);
+    assert_eq!(held.iter().len(), 0);
+}
+
+/// The database is given a player's statuses once each time they are something else, none left
+/// included, and again when it refused them.
+#[test]
+fn statuses_are_saved_when_they_changed() {
+    let mut game = Game::new();
+    let save = |game: &mut Game| {
+        game.act(|lasting| (lasting.gauges).statuses_to_save(lasting.statuses, lasting.at))
+            .map(|rows| rows.len())
+    };
+    // One who entered without any.
+    game.act(|lasting| {
+        lasting.gauges.statuses_saved = Some(Vec::new());
+    });
+    assert_eq!(save(&mut game), None);
+    game.give("wet");
+    assert_eq!(save(&mut game), Some(1));
+    game.ticks(SECOND);
+    assert_eq!(save(&mut game), None, "it has no end: nothing passed");
+    game.act(|lasting| lasting.gauges.statuses_not_saved());
+    assert_eq!(save(&mut game), Some(1));
+    game.act(|lasting| {
+        let kind = lasting.bodies.statuses.named("wet").unwrap();
+        lasting.end(kind)
+    });
+    assert_eq!(save(&mut game), Some(0), "over: its row goes");
+    assert_eq!(save(&mut game), None);
+}
+
+/// The time a player spends being placed takes nothing from what lasts on it.
+#[test]
+fn a_status_waits_for_its_player_to_be_placed() {
+    let mut game = Game::new();
+    game.give("fire");
+    game.act(|lasting| lasting.gauges.entered = Some(lasting.at));
+    let mut player = game.app.world_mut().entity_mut(game.player);
+    player.insert(Placing::at_spawn(Tick(1)));
+    game.ticks(3 * SECOND);
+    let mut player = game.app.world_mut().entity_mut(game.player);
+    player.remove::<Placing>();
+    game.ticks(1);
+    assert_eq!(game.held(), [("fire", 1, Some(4 * S - 1))]);
+    game.ticks(1);
+    assert_eq!(game.held(), [("fire", 1, Some(4 * S - 2))]);
+}
+
+/// What is over is over, though the gauges cannot tell what their player does.
+#[test]
+fn a_status_ends_next_to_a_chunk_that_is_not_loaded() {
+    let mut game = Game::new();
+    game.give("fire");
+    game.ticks(SECOND);
+    let mut world = game.app.world_mut().resource_mut::<VoxelWorld>();
+    for chunk in [ChunkPos::new(0, 0, 0), ChunkPos::new(-1, 0, 0)] {
+        world.remove_chunk(chunk);
+    }
+    game.ticks(4 * SECOND);
+    let after = game.life();
+    assert!((15_900..=16_100).contains(&after), "{after}");
+    game.ticks(SECOND);
+    assert_eq!((game.life(), game.held().len()), (after, 0));
+}
+
+/// A body kept from sneaking does not, whatever key its player holds.
+#[test]
+fn what_a_status_forbids_is_not_done() {
+    let mut game = Game::new();
+    let sneaks = |game: &mut Game| {
+        let mut player = game.app.world_mut().entity_mut(game.player);
+        player.get_mut::<MoveState>().unwrap().prev_buttons = game_protocol::MoveInput::SNEAK;
+        game.ticks(1);
+        let gauges = game.app.world().get::<PlayerGauges>(game.player);
+        gauges.unwrap().held.doing().has(Doing::SNEAKING)
+    };
+    assert!(sneaks(&mut game));
+    assert!(game.give("upright"));
+    assert!(!sneaks(&mut game));
+}
+
+#[test]
+fn no_more_statuses_than_a_player_may_have() {
+    let mut game = Game::new();
+    // As many as a player may have, of names no pack here has.
+    let many: Vec<_> = (0..game_sim::MAX_STATUSES)
+        .map(|number| game_sim::Status {
+            name: game_protocol::ContentName::new(&format!("x:s{number}")).unwrap(),
+            times: 1,
+            until: None,
+            body: game_sim::BodyChange::default(),
+        })
+        .collect();
+    let many = Statuses(BoundedList::new(many).unwrap());
+    game.app.world_mut().entity_mut(game.player).insert(many);
+    assert!(!game.give("wet"));
+    assert_eq!(game.statuses().iter().len(), game_sim::MAX_STATUSES);
+}
+
+/// Those of the game pack, and what its fluids give and end.
+#[test]
+fn the_shipped_statuses_name_what_is_there() {
+    let loaded = shipped();
+    let manifest = parse_manifest(GAME_MANIFEST).unwrap();
+    let harms = HarmSource {
+        dir: GAME_DIR,
+        manifest: &manifest,
+        files: &GAME_HARM_FILES,
+    };
+    let harms = load_harms(&[harms], &loaded).unwrap();
+    let statuses = StatusSource {
+        dir: GAME_DIR,
+        manifest: &manifest,
+        files: &GAME_STATUS_FILES,
+    };
+    let statuses = load_statuses(&[statuses], &loaded, &harms).unwrap();
+    let touch = TouchRules::new(&loaded.rules.touch, &harms, &loaded.registry);
+    let names = GaugeNames(loaded.gauges.table());
+    let bodies = BodyRules::new(FlowRules::default().into(), touch.into(), &names)
+        .with_statuses(&statuses, &names);
+    let burning = bodies.statuses.named("burning");
+    assert!(burning.is_some());
+    assert_eq!(burning, bodies.statuses.number("mossholm_survival:burning"));
+    for rule in loaded.rules.fluids.values() {
+        for name in rule.contact.gives.iter().chain(&rule.contact.ends) {
+            assert!(bodies.statuses.number(name).is_some(), "{name}");
+        }
+    }
+}

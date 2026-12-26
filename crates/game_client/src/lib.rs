@@ -14,6 +14,7 @@ mod coords;
 mod debug;
 mod emotes;
 mod happened;
+mod hud;
 mod input;
 mod lan;
 mod looks;
@@ -295,6 +296,7 @@ fn assemble(
         terrain::material::plugin,
         terrain::culling::plugin,
         terrain::covered::plugin,
+        terrain::facing::plugin,
         terrain::blended_jobs::plugin,
         terrain::sight::plugin,
         terrain::slabs::plugin,
@@ -311,6 +313,7 @@ fn assemble(
         debug::plugin,
         ui::plugin,
         menu::plugin,
+        hud::plugin,
         console::plugin,
         video::plugin,
         screens::plugin,

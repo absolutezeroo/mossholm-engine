@@ -606,7 +606,7 @@ fn vertex_light(light: Light) -> [u8; 4] {
 
 /// Whether `block` is drawn as the boxes of its selection shape rather than as a cube (ADR 0034):
 /// any block but air whose selection is not the whole cell (a half, a corner).
-/// Its faces come from [`push_boxes`], in both meshers; the greedy mesher never merges them.
+/// Its faces come from [`push_boxes`], in both meshers; the greedy mesher then merges them.
 pub(super) fn drawn_as_boxes(registry: &BlockRegistry, block: BlockId) -> bool {
     block != BlockId::AIR && !registry.selection(block).is_full()
 }

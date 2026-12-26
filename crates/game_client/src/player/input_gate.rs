@@ -10,6 +10,7 @@
 //! - a mod screen is open (`crate::screens`): the mouse is its own;
 //! - something on the screen reads the mouse while the player walks on ([`MouseTaken`]: the emotes);
 //! - the loading screen is up (`crate::menu`): the player may be there already, unseen;
+//! - the player is dead and told so (`crate::menu`): it does nothing until it is back;
 //! - a text field has input focus: a `TextInput` consumes its keys for the text, but Bevy's
 //!   `ButtonInput<KeyCode>` still sees them pressed, so typing "w" would also walk.
 //!
@@ -27,7 +28,7 @@ use bevy::prelude::*;
 use bevy::text::EditableText;
 
 use crate::console::Console;
-use crate::menu::{LoadingScreen, Pause};
+use crate::menu::{DeathScreen, LoadingScreen, Pause};
 use crate::screens::ScreenRoot;
 
 /// On what reads the mouse in the player's place, who walks on meanwhile: the camera, the blocks and
@@ -47,6 +48,7 @@ pub struct PlayerControls<'w, 's> {
     text_fields: Query<'w, 's, (), With<EditableText>>,
     screens: Query<'w, 's, (), With<ScreenRoot>>,
     loading: Query<'w, 's, (), With<LoadingScreen>>,
+    death: Query<'w, 's, (), With<DeathScreen>>,
     mouse_taken: Query<'w, 's, (), With<MouseTaken>>,
 }
 
@@ -89,6 +91,11 @@ impl PlayerControls<'_, '_> {
         !self.loading.is_empty()
     }
 
+    /// The player is told that it is dead.
+    pub fn dead(&self) -> bool {
+        !self.death.is_empty()
+    }
+
     /// The player's controls read the keys and the mouse.
     pub fn active(&self) -> bool {
         self.walks() && self.mouse_taken.is_empty()
@@ -103,6 +110,7 @@ impl PlayerControls<'_, '_> {
             && !self.typing()
             && !self.screen_open()
             && !self.loading()
+            && !self.dead()
     }
 }
 

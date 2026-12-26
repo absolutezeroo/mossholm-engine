@@ -55,7 +55,8 @@ fn a_reopened_world_keeps_its_block_ids_whatever_the_content() {
             &shipped_content().1.items,
             &shipped_content().1.bodies,
             &shipped_content().1.screens.defs,
-            &shipped_content().1.skies
+            &shipped_content().1.skies,
+            &game_content::gauges::GaugeTable::default()
         )
     );
     assert!(closer.lock_path().ends_with("world.lock"));

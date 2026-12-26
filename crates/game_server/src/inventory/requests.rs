@@ -13,6 +13,7 @@ use super::containers::{ContainerTold, Containers};
 use super::sync::Told;
 use super::system::{ItemSystem, OpenContainer};
 use crate::edit::EditHolds;
+use crate::gauges::Dead;
 use crate::rate::Bucket;
 use crate::screens::{PackScreens, ScreenSession, ScreenUsed};
 
@@ -110,6 +111,7 @@ pub(super) fn apply_ui_requests(
             &mut ScreenSession,
             Option<&mut Told>,
             Option<&mut ContainerTold>,
+            Has<Dead>,
         ),
     >,
     mut commands: Commands<'_, '_>,
@@ -120,7 +122,9 @@ pub(super) fn apply_ui_requests(
     limits: Res<'_, SlotActionLimits>,
     tick: Res<'_, Tick>,
 ) {
-    for (player, mut requests, mut selected, mut session, told, container_told) in &mut players {
+    for (player, mut requests, mut selected, mut session, told, container_told, dead) in
+        &mut players
+    {
         if requests.queue.is_empty() {
             continue;
         }
@@ -134,7 +138,10 @@ pub(super) fn apply_ui_requests(
                 requests.dropped = requests.dropped.saturating_add(1);
                 continue;
             }
+            // The dead do nothing but close what is open.
+            let refused = dead && !matches!(request, UiRequest::CloseScreen { .. });
             let done = match request {
+                _ if refused => false,
                 UiRequest::Slot(ref action) => {
                     let groups = open_groups(&session, &screens);
                     let open = session.container().zip(
@@ -325,6 +332,29 @@ mod tests {
         request(&mut app, player, UiRequest::CloseScreen { session: 1 });
         assert_eq!(open_screen(&app, player, 1), None);
         assert_eq!(counted(&app, player), (0, 3));
+    }
+
+    /// Its screen is closed as it dies, but its client may not know yet, or a request cross it.
+    #[test]
+    fn a_dead_player_may_only_close_its_screen() {
+        let (mut app, player) = app();
+        let screens = game_content::test_support::shipped().screens;
+        let inventory = screens.number_of("mossholm_survival:inventory");
+        app.insert_resource(PackScreens {
+            defs: screens,
+            inventory,
+        });
+        request(&mut app, player, UiRequest::OpenInventory);
+        app.world_mut().entity_mut(player).insert(Dead::default());
+        ask(&mut app, player, &SlotAction::SelectHotbar { slot: 2 }, 1);
+        app.update();
+        let selected = app.world().get::<SelectedSlot>(player);
+        assert_ne!(selected, Some(&SelectedSlot(2)));
+        request(&mut app, player, UiRequest::CloseScreen { session: 1 });
+        assert_eq!(open_screen(&app, player, 1), None);
+        request(&mut app, player, UiRequest::OpenInventory);
+        assert_eq!(open_screen(&app, player, 2), None);
+        assert_eq!(counted(&app, player), (0, 2));
     }
 
     #[test]

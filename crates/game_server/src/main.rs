@@ -186,6 +186,7 @@ fn main() -> anyhow::Result<()> {
         &world.bodies,
         world.screens,
         world.skies,
+        &world.gauges,
         &world.packs,
     )
     .context("building the registry snapshot clients receive")?;

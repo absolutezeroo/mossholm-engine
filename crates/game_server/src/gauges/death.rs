@@ -1,0 +1,109 @@
+//! Death (ADR 0086): a player whose gauge that kills is empty is [`Dead`]. Its gauges stop, its body
+//! does nothing by itself (`MoveAbilities::inert`, predicted), and what it asks of the world is refused
+//! (`edit`, `inventory`, `emotes` read the component). Its client is told once, and asks to come back
+//! when its player wants to: it is then put at the spawn point, as a new player is.
+//!
+//! Nothing of it is saved but the empty gauge: a player who leaves dead dies again as it enters.
+
+use bevy::prelude::*;
+use game_net::{Act, PlayerAction};
+use game_protocol::BoundedText;
+use game_sim::{MoveAbilities, PrevSimPos, SimPos, SimVel, Tick};
+use game_voxel::SubBlockPos;
+
+use super::{GaugeRules, PlayerGauges};
+use crate::screens::ScreenSession;
+use crate::session::{Placing, Teleported};
+use crate::world::{SpawnPoint, WorldClock};
+
+/// The key of what is said of a death.
+pub(crate) type DeathWords = BoundedText<{ game_protocol::MAX_DEATH_WORDS_BYTES }>;
+
+/// On a player that died, until it comes back.
+#[derive(Component, Debug, Default)]
+pub(crate) struct Dead {
+    /// What is said of it; without it, the client's own words.
+    pub(super) words: Option<DeathWords>,
+    pub(super) told: bool,
+    asked_back: bool,
+}
+
+impl Dead {
+    pub(super) fn by(words: Option<&str>) -> Self {
+        Self {
+            // The loader bounds a key: none is cut.
+            words: words.map(BoundedText::truncated),
+            ..Self::default()
+        }
+    }
+
+    /// Its client asked to come back: constant work, however many times it asks.
+    pub fn ask_back(&mut self) {
+        self.asked_back = true;
+    }
+}
+
+/// What a player was at ends with it: the screen it had open, and what the others saw it do.
+pub(super) fn leave_all(
+    died: On<'_, '_, Add<Dead>>,
+    mut players: Query<'_, '_, (Option<&mut ScreenSession>, Option<&mut PlayerAction>)>,
+) {
+    let Ok((session, action)) = players.get_mut(died.entity) else {
+        return;
+    };
+    if let Some(mut session) = session {
+        // A container still being read would open on the dead.
+        session.set_opening(None);
+        if session.current().is_some() {
+            session.dismiss();
+        }
+    }
+    if let Some(mut action) = action
+        && action.act != Act::Nothing
+    {
+        action.act = Act::Nothing;
+    }
+}
+
+/// A dead player, and what coming back changes of it.
+type ComingBack = (
+    Entity,
+    &'static Dead,
+    &'static mut PlayerGauges,
+    &'static mut SimPos,
+    &'static mut PrevSimPos,
+    &'static mut SimVel,
+    Option<&'static mut MoveAbilities>,
+);
+
+/// Puts each dead player that asked for it at the spawn point, alive, with what its gauges say one
+/// comes back with.
+pub(crate) fn come_back(
+    rules: Option<Res<'_, GaugeRules>>,
+    spawn: Option<Res<'_, SpawnPoint>>,
+    (clock, tick): (Res<'_, WorldClock>, Res<'_, Tick>),
+    mut players: Query<'_, '_, ComingBack>,
+    mut commands: Commands<'_, '_>,
+) {
+    let (Some(rules), Some(spawn)) = (rules, spawn) else {
+        return;
+    };
+    for (entity, dead, mut gauges, mut pos, mut prev, mut vel, abilities) in &mut players {
+        if !dead.asked_back {
+            continue;
+        }
+        gauges.come_back(&rules, clock.ticks());
+        pos.0 = spawn.0;
+        prev.0 = spawn.0;
+        vel.0 = SubBlockPos::new(0, 0, 0);
+        if let Some(mut abilities) = abilities {
+            abilities.inert = false;
+        }
+        debug!(?entity, "a dead player comes back");
+        // Where it is put is what is saved of it, should it leave before it is placed.
+        commands
+            .entity(entity)
+            .remove::<Dead>()
+            .insert((Placing::at_spawn(*tick), Teleported));
+    }
+}

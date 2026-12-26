@@ -10,7 +10,8 @@
 use std::collections::BTreeMap;
 
 use game_persistence::{
-    ItemOp, ItemOwner, NewPlayer, PermissionChange, PlayerJoin, PlayerSave, TickBatch,
+    GaugeSave, ItemOp, ItemOwner, NewPlayer, PermissionChange, PlayerJoin, PlayerSave, StatusSave,
+    TickBatch,
 };
 use game_protocol::PlayerId;
 
@@ -28,6 +29,10 @@ pub(super) struct PlayerRows {
     /// Saves not taken into a batch yet: the newest per player (the writer refuses two saves of
     /// one player in a batch).
     saves: BTreeMap<PlayerId, PlayerSave>,
+    /// What players have of their gauges, not taken into a batch yet: likewise.
+    gauges: BTreeMap<PlayerId, GaugeSave>,
+    /// The statuses of players, not taken into a batch yet: likewise.
+    statuses: BTreeMap<PlayerId, StatusSave>,
     /// Permission changes, in the order they were made (each with its audit row; written
     /// after the player rows).
     permissions: Vec<PermissionChange>,
@@ -98,11 +103,27 @@ impl PlayerRows {
         self.saves.insert(save.player, save);
     }
 
+    /// `save` replaces what was recorded of its player's gauges and not taken into a batch yet.
+    pub(super) fn gauges(&mut self, save: GaugeSave) {
+        self.touch(save.player);
+        self.confirmations.recorded(save.player);
+        self.gauges.insert(save.player, save);
+    }
+
+    /// `save` replaces what was recorded of its player's statuses and not taken into a batch yet.
+    pub(super) fn statuses(&mut self, save: StatusSave) {
+        self.touch(save.player);
+        self.confirmations.recorded(save.player);
+        self.statuses.insert(save.player, save);
+    }
+
     /// Rows recorded and not taken into a batch yet.
     pub(super) fn has_pending(&self) -> bool {
         !self.new_players.is_empty()
             || !self.joins.is_empty()
             || !self.saves.is_empty()
+            || !self.gauges.is_empty()
+            || !self.statuses.is_empty()
             || !self.permissions.is_empty()
             || !self.items.is_empty()
     }
@@ -126,6 +147,12 @@ impl PlayerRows {
         batch
             .player_saves
             .extend(std::mem::take(&mut self.saves).into_values());
+        batch
+            .gauge_saves
+            .extend(std::mem::take(&mut self.gauges).into_values());
+        batch
+            .status_saves
+            .extend(std::mem::take(&mut self.statuses).into_values());
         batch.permissions.append(&mut self.permissions);
         batch.items.append(&mut self.items);
     }
@@ -146,6 +173,8 @@ impl PlayerRows {
             .map(|row| row.player)
             .chain(self.joins.iter().map(|join| join.player()))
             .chain(self.saves.keys().copied())
+            .chain(self.gauges.keys().copied())
+            .chain(self.statuses.keys().copied())
             .chain(self.permissions.iter().map(PermissionChange::target))
             .chain(self.items.iter().flat_map(holders))
     }
@@ -155,6 +184,8 @@ impl PlayerRows {
         self.new_players.clear();
         self.joins.clear();
         self.saves.clear();
+        self.gauges.clear();
+        self.statuses.clear();
         self.permissions.clear();
         self.items.clear();
     }
@@ -177,6 +208,8 @@ pub(super) fn batch_players(batch: &TickBatch) -> Vec<PlayerId> {
         .map(|row| row.player)
         .chain(batch.joins.iter().map(|join| join.player()))
         .chain(batch.player_saves.iter().map(|save| save.player))
+        .chain(batch.gauge_saves.iter().map(|save| save.player))
+        .chain(batch.status_saves.iter().map(|save| save.player))
         .chain(batch.permissions.iter().map(PermissionChange::target))
         .chain(batch.items.iter().flat_map(holders))
         .collect();

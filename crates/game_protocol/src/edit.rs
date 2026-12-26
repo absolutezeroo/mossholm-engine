@@ -209,6 +209,10 @@ pub enum ClientIntent {
         tick: u32,
         emote: Option<crate::EmoteName>,
     },
+    /// "Let me come back": a dead player's, once (protocol v44, ADR 0086). The server puts it at the
+    /// spawn point, alive; of a player that is not dead, it does nothing. No answer: that it is alive
+    /// is replicated.
+    ComeBack,
 }
 
 /// Smallest view distance, in chunks, `ClientIntent::SetViewDistance` means: below it the

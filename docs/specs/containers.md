@@ -71,7 +71,8 @@ rate, protected areas, a script's `blocks.on_using`.
 - Several players may have one container open. Each is told its changes.
 
 The server closes the screen when the player no longer reaches the block, when the cell is no
-longer a container of that screen, or when its chunk leaves memory. The player closes it as any
+longer a container of that screen, or when its chunk leaves memory. Death closes it too, and drops
+one still being read. The player closes it as any
 screen.
 
 ## Moving stacks

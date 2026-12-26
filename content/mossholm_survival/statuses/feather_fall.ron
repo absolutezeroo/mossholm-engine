@@ -1,0 +1,6 @@
+// Comes down slowly, and lands without harm (ADR 0086).
+(
+    lasts_s: 60,
+    body: (gravity: -80),
+    resists: {"mossholm_survival:fall": 100},
+)
