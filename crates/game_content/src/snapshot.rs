@@ -133,7 +133,8 @@ pub(crate) struct ContentPreimage {
         ),
     )>,
     rows: Vec<Option<(u16, u16)>>,
-    shapes: Vec<Vec<([u8; 3], [u8; 3])>>,
+    // Each shape's boxes, then its ramp's byte.
+    shapes: Vec<(Vec<([u8; 3], [u8; 3])>, u8)>,
     footprints: Vec<[u16; 16]>,
     sets: Vec<(u16, u16, [u16; 6], u8, u8, u16)>,
     tags: Vec<(String, Vec<u16>)>,
@@ -262,7 +263,10 @@ impl ContentPreimage {
                 .shape_tables()
                 .shapes()
                 .iter()
-                .map(|shape| shape.boxes().iter().map(|one| (one.min, one.max)).collect())
+                .map(|shape| {
+                    let boxes = shape.boxes().iter().map(|one| (one.min, one.max));
+                    (boxes.collect(), shape.ramp_code())
+                })
                 .collect(),
             footprints: registry
                 .shape_tables()

@@ -84,8 +84,8 @@ fn an_invalid_registry_is_refused() {
             vec![CONTENT_HASH_VERSION],
             postcard::to_stdvec(&blocks).unwrap(),
             vec![0, 0],
-            // Shape tables: the empty and full shapes, nothing else.
-            vec![2, 0, 1, 0, 0, 0, 16, 16, 16, 0, 0],
+            // Shape tables: the empty and full shapes, each with its ramp's byte, nothing else.
+            vec![2, 0, 0, 1, 0, 0, 0, 16, 16, 16, 0, 0, 0],
             // No block tag (ADR 0040), no item type (ADR 0023), no body nor one players have
             // (ADR 0055), no screen (ADR 0071).
             vec![0, 0, 0, 0, 0],
