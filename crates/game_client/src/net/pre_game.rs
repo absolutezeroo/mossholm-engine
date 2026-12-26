@@ -26,9 +26,11 @@
 //! why: lightyear 0.31.0 cannot disconnect a single client from the server side (#1812).
 
 use std::collections::BTreeSet;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use bevy::prelude::*;
+use bevy::tasks::{IoTaskPool, Task, futures::check_ready};
 use game_content::{ContentHash, assets::AssetManifest, snapshot::verify_snapshot};
 use game_net::PreGameChannel;
 use game_protocol::{PreGameToClient, PreGameToServer, RefusalReason, WireContentHash};
@@ -65,27 +67,33 @@ pub enum ClientPhase {
     InGame,
 }
 
-/// The announced content hash once the snapshot is requested (only that snapshot is
-/// accepted, once), and whether this connection's handshake failed (a snapshot refused, or
+/// The announced content hash (only the snapshot it names is accepted, once), how far the
+/// server's files are, and whether this connection's handshake failed (a snapshot refused, or
 /// `Refused`): then nothing more is read from it until it ends.
-#[derive(Resource, Clone, Debug, Default)]
+#[derive(Resource, Debug, Default)]
 struct RequestedSnapshot {
     hash: Option<WireContentHash>,
     /// Announced with it.
     packs: BTreeSet<String>,
     files: Files,
+    /// The snapshot is asked: only then is one taken.
+    asked: bool,
     failed: bool,
 }
 
 /// How far the server's files are.
-#[derive(Clone, Debug, Default)]
+#[derive(Debug, Default)]
 enum Files {
     /// None asked: the server sends none, or they are all here.
     #[default]
     Done,
     /// The list of them is asked; its hash was announced.
-    List(WireContentHash, Store),
+    List(WireContentHash, Option<Store>),
+    /// What of the list is missing is being read, on the I/O pool.
+    Planning(Task<Box<Fetch>>, Option<Store>),
     Parts(Box<Fetch>, Store),
+    /// The session folder is being written, on the I/O pool.
+    Building(Task<Result<Option<PathBuf>, FetchError>>),
 }
 
 /// The bytes of the server's files received, of those asked, while they come.
@@ -225,6 +233,35 @@ fn answer_pre_game(
     // out of turn.
     let mut installed = installed.is_some();
     for (client, mut receiver, mut sender, connected) in &mut clients {
+        if connected && !requested.failed {
+            match advance_files(
+                &mut requested.files,
+                server_files.as_deref(),
+                cache_budget(&settings),
+            ) {
+                Ok(Some(Step::Ask(message))) => {
+                    sender.send::<PreGameChannel>(message);
+                }
+                Ok(Some(Step::Ready(folder))) => {
+                    if let Some(folder) = folder {
+                        // Applied before the next frame: the snapshot, whose looks these
+                        // files are, cannot come sooner.
+                        commands.queue(move |world: &mut World| draw_from(world, &folder));
+                    }
+                    requested.asked = true;
+                    sender.send::<PreGameChannel>(PreGameToServer::RequestSnapshot);
+                }
+                Ok(None) => {}
+                Err(error) => fail_files(&mut commands, &mut requested, client, &error),
+            }
+        }
+        let now = match &requested.files {
+            Files::Parts(fetch, _) => Some(fetch.progress()),
+            _ => None,
+        };
+        if downloading.0 != now {
+            downloading.0 = now;
+        }
         for message in receiver.receive() {
             // A failed handshake is over: what follows is read and ignored until the
             // disconnection ends this connection.
@@ -244,66 +281,42 @@ fn answer_pre_game(
                     requested.hash = Some(content_hash);
                     let ids = packs.as_slice().iter();
                     requested.packs = ids.map(|id| id.as_str().to_owned()).collect();
-                    let Some(list) = assets else {
+                    // A client without the program's content folder draws nothing: it asks for
+                    // no file.
+                    let (Some(list), Some(files)) = (assets, server_files.as_ref()) else {
+                        requested.asked = true;
                         sender.send::<PreGameChannel>(PreGameToServer::RequestSnapshot);
                         continue;
                     };
-                    let Some(folder) = server_files.as_ref().and_then(|files| files.store.clone())
-                    else {
-                        error!("no folder to keep the server's files in: disconnecting");
-                        let notice = Said::text("mossholm.lost.no_files_folder");
-                        crate::session::notify(&mut commands, notice);
-                        requested.failed = true;
-                        commands.trigger(Disconnect { entity: client });
-                        continue;
-                    };
-                    requested.files = Files::List(list, Store::new(folder));
+                    let store = files.store.clone().map(Store::new);
+                    requested.files = Files::List(list, store);
                     sender.send::<PreGameChannel>(PreGameToServer::RequestManifest);
                 }
                 message @ (PreGameToClient::Manifest(_) | PreGameToClient::AssetPart { .. }) => {
-                    if !connected {
-                        continue;
-                    }
-                    let Some(files) = server_files.as_ref() else {
+                    let Some(files) = server_files.as_ref().filter(|_| connected) else {
                         continue;
                     };
-                    // The server is there and sending: the wait starts again.
-                    let wait = Duration::from_millis(settings.pre_game_timeout_ms);
-                    deadline.0 = Some(time.elapsed() + wait);
-                    match take_files(&mut requested.files, message, &files.program) {
-                        Ok(Step::Ask(message)) => {
-                            sender.send::<PreGameChannel>(message);
+                    match take_files(
+                        &mut requested.files,
+                        message,
+                        files,
+                        cache_budget(&settings),
+                    ) {
+                        Ok(true) => {
+                            // The server is there and sending what was asked: the wait
+                            // starts again.
+                            let wait = Duration::from_millis(settings.pre_game_timeout_ms);
+                            deadline.0 = Some(time.elapsed() + wait);
                         }
-                        Ok(Step::Wait) => {}
-                        Ok(Step::Done(folder, fetch, store)) => {
-                            let budget = settings.server_files_cache_mb.saturating_mul(1 << 20);
-                            store.prune(budget, fetch.manifest());
-                            if let Some(folder) = folder {
-                                // Applied before the next frame: the snapshot, whose looks
-                                // these files are, cannot come sooner.
-                                commands.queue(move |world: &mut World| draw_from(world, &folder));
-                            }
-                            sender.send::<PreGameChannel>(PreGameToServer::RequestSnapshot);
-                        }
-                        Ok(Step::OutOfTurn) => debug!("a file or a list out of turn ignored"),
+                        Ok(false) => debug!("a file or a list out of turn ignored"),
                         Err(error) => {
-                            error!(%error, "the server's files cannot be used: disconnecting");
-                            let notice = Said::with("mossholm.lost.bad_files", &[&error]);
-                            crate::session::notify(&mut commands, notice);
-                            requested.failed = true;
-                            commands.trigger(Disconnect { entity: client });
+                            fail_files(&mut commands, &mut requested, client, &error);
                         }
-                    }
-                    let now = match &requested.files {
-                        Files::Parts(fetch, _) => Some(fetch.progress()),
-                        _ => None,
-                    };
-                    if downloading.0 != now {
-                        downloading.0 = now;
                     }
                 }
                 PreGameToClient::Snapshot(snapshot) => {
-                    let Some(announced) = requested.hash.filter(|_| !installed && connected) else {
+                    let asked = requested.asked && !installed && connected;
+                    let Some(announced) = requested.hash.filter(|_| asked) else {
                         debug!("an unrequested registry snapshot ignored");
                         continue;
                     };
@@ -404,35 +417,43 @@ fn answer_pre_game(
     }
 }
 
-/// What a list or a part leads to.
-enum Step {
-    Ask(PreGameToServer),
-    Wait,
-    /// Every file is here: the folder to draw from, when it is not the program's.
-    Done(Option<std::path::PathBuf>, Box<Fetch>, Store),
-    OutOfTurn,
+/// The bytes the files kept may take.
+fn cache_budget(settings: &ConnectionSettings) -> u64 {
+    settings.server_files_cache_mb.saturating_mul(1 << 20)
 }
 
-/// Takes a `Manifest` or an `AssetPart` as far as `files` expects it.
+/// What the work on the server's files leads to.
+enum Step {
+    Ask(PreGameToServer),
+    /// Every file is here: the folder to draw from, when it is not the program's.
+    Ready(Option<PathBuf>),
+}
+
+/// Takes a `Manifest` or an `AssetPart`: `false` for one `files` does not expect.
 fn take_files(
     files: &mut Files,
     message: PreGameToClient,
-    content: &std::path::Path,
-) -> Result<Step, FetchError> {
+    server_files: &ServerFiles,
+    budget: u64,
+) -> Result<bool, FetchError> {
     match (std::mem::take(files), message) {
         (Files::List(hash, store), PreGameToClient::Manifest(bytes)) => {
             let manifest = AssetManifest::decode(bytes.as_bytes())?;
             if manifest.hash() != hash.0 {
                 return Err(FetchError::OutOfOrder);
             }
-            let fetch = Box::new(Fetch::new(manifest, content, &store));
-            match fetch.request() {
-                Some(set) => {
-                    *files = Files::Parts(fetch, store);
-                    Ok(Step::Ask(PreGameToServer::RequestAssets(set)))
+            let (program, kept) = (server_files.program.clone(), store.clone());
+            let planning = IoTaskPool::get().spawn(async move {
+                let fetch = Box::new(Fetch::new(manifest, &program, kept.as_ref()));
+                // Before anything more is kept: what earlier servers sent without ever
+                // finishing must not fill the disk.
+                if let Some(store) = &kept {
+                    store.prune(budget, fetch.manifest());
                 }
-                None => done(fetch, store, content),
-            }
+                fetch
+            });
+            *files = Files::Planning(planning, store);
+            Ok(true)
         }
         (
             Files::Parts(mut fetch, store),
@@ -443,22 +464,89 @@ fn take_files(
             },
         ) => {
             fetch.part(&store, file, offset, bytes.as_bytes())?;
-            if fetch.is_done() {
-                return done(fetch, store, content);
-            }
             *files = Files::Parts(fetch, store);
-            Ok(Step::Wait)
+            Ok(true)
         }
         (before, _) => {
             *files = before;
-            Ok(Step::OutOfTurn)
+            Ok(false)
         }
     }
 }
 
-fn done(fetch: Box<Fetch>, store: Store, content: &std::path::Path) -> Result<Step, FetchError> {
-    let folder = fetch.session_folder(content, &store)?;
-    Ok(Step::Done(folder, fetch, store))
+/// Every frame: takes what a task finished, and builds the folder once every file is here.
+fn advance_files(
+    files: &mut Files,
+    server_files: Option<&ServerFiles>,
+    budget: u64,
+) -> Result<Option<Step>, FetchError> {
+    let Some(server_files) = server_files else {
+        return Ok(None);
+    };
+    match std::mem::take(files) {
+        Files::Planning(mut task, store) => {
+            let Some(fetch) = check_ready(&mut task) else {
+                *files = Files::Planning(task, store);
+                return Ok(None);
+            };
+            match (fetch.request(), store) {
+                (Some(set), Some(store)) => {
+                    *files = Files::Parts(fetch, store);
+                    Ok(Some(Step::Ask(PreGameToServer::RequestAssets(set))))
+                }
+                (Some(_), None) => Err(FetchError::NoFolder),
+                (None, store) => {
+                    *files = build(fetch, store, server_files, budget);
+                    Ok(None)
+                }
+            }
+        }
+        Files::Parts(fetch, store) if fetch.is_done() => {
+            *files = build(fetch, Some(store), server_files, budget);
+            Ok(None)
+        }
+        Files::Building(mut task) => match check_ready(&mut task) {
+            Some(folder) => Ok(Some(Step::Ready(folder?))),
+            None => {
+                *files = Files::Building(task);
+                Ok(None)
+            }
+        },
+        before => {
+            *files = before;
+            Ok(None)
+        }
+    }
+}
+
+fn build(
+    fetch: Box<Fetch>,
+    store: Option<Store>,
+    server_files: &ServerFiles,
+    budget: u64,
+) -> Files {
+    let program = server_files.program.clone();
+    Files::Building(IoTaskPool::get().spawn(async move {
+        let folder = fetch.session_folder(&program, store.as_ref());
+        // Whatever the folder: a server that never finishes must not fill the disk.
+        if let Some(store) = &store {
+            store.prune(budget, fetch.manifest());
+        }
+        folder
+    }))
+}
+
+fn fail_files(
+    commands: &mut Commands<'_, '_>,
+    requested: &mut RequestedSnapshot,
+    client: Entity,
+    error: &FetchError,
+) {
+    error!(%error, "the server's files cannot be used: disconnecting");
+    crate::session::notify(commands, Said::with("mossholm.lost.bad_files", &[error]));
+    requested.failed = true;
+    requested.files = Files::Done;
+    commands.trigger(Disconnect { entity: client });
 }
 
 /// [`apply::apply`], a failure ending the connection.

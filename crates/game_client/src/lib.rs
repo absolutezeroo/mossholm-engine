@@ -37,6 +37,8 @@ use std::path::Path;
 
 use crate::content::PlayerCharacters;
 use bevy::app::PluginGroupBuilder;
+use bevy::asset::AssetApp as _;
+use bevy::asset::io::AssetSourceBuilder;
 use bevy::log::{BoxedLayer, LogPlugin};
 use bevy::prelude::*;
 use bevy::render::RenderPlugin;
@@ -171,6 +173,9 @@ pub fn build_app(
     stop_requests: stop::StopRequests,
     log_layer: LogLayer,
 ) -> App {
+    // A server's files are kept beside the player's worlds (ADR 0012).
+    let server_files = settings::data_dir().map(|dir| dir.join("server-files"));
+    let sessions = server_files.as_ref().map(|dir| dir.join("sessions"));
     let platform = DefaultPlugins
         .set(asset_plugin(content_dir))
         .set(RenderPlugin {
@@ -202,6 +207,15 @@ pub fn build_app(
         })
         .add_before::<LogPlugin>(move |app: &mut App| {
             app.insert_resource(ExtraLogLayer(log_layer));
+        })
+        // Where a server's screen pictures are read from: registered before the asset server.
+        .add_before::<AssetPlugin>(move |app: &mut App| {
+            if let Some(sessions) = &sessions {
+                app.register_asset_source(
+                    net::PICTURE_SOURCE,
+                    AssetSourceBuilder::platform_default(&sessions.to_string_lossy(), None),
+                );
+            }
         });
     let settings_notice = settings.notice.clone();
     #[cfg(feature = "debug_remote")]
@@ -239,10 +253,9 @@ pub fn build_app(
     app.insert_resource(failure);
     // The screen preview and the language files are read again from there.
     app.insert_resource(screens::ContentDir(content_dir.to_path_buf()));
-    // A server's files are kept beside the player's worlds (ADR 0012).
     app.insert_resource(net::ServerFiles {
         program: content_dir.to_path_buf(),
-        store: settings::data_dir().map(|dir| dir.join("server-files")),
+        store: server_files,
     });
     app
 }

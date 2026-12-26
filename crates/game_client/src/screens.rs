@@ -49,7 +49,14 @@ pub struct ScreenRoot {
     screen: Arc<Screen>,
     /// Logical pixels per look pixel, as its nodes were built.
     scale: f32,
+    /// Where its pictures are read from ([`PictureSource`]), as they were when it opened.
+    source: String,
 }
+
+/// What comes before a screen picture's path: a server's session folder, its asset source.
+/// Without it they are read from the program's content.
+#[derive(Resource, Debug)]
+pub(crate) struct PictureSource(pub(crate) String);
 
 /// A click that asks the server for something, by the name the definition gives it.
 #[derive(Message, Clone, PartialEq, Eq, Debug)]

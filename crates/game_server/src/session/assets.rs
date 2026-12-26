@@ -17,6 +17,7 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use game_content::assets::{
     AssetError, AssetManifest, DEFINITION_FOLDERS, MAX_ASSET_FILE_BYTES, PACK_FILE, is_asset_path,
+    served_form,
 };
 use game_net::{PreGameChannel, UnconfirmedBytes};
 use game_protocol::{
@@ -92,7 +93,8 @@ impl ServedAssets {
     }
 }
 
-/// Every file under `content_dir/relative` that may travel. A link to a folder is not followed.
+/// Every file under `content_dir/relative` that may travel. No link is followed: a pack must
+/// not send a file from elsewhere on this machine.
 fn walk(
     content_dir: &Path,
     relative: &str,
@@ -102,7 +104,12 @@ fn walk(
         path: relative.to_owned(),
         error,
     };
-    let entries = match std::fs::read_dir(content_dir.join(relative)) {
+    let folder = content_dir.join(relative);
+    if std::fs::symlink_metadata(&folder).is_ok_and(|meta| meta.is_symlink()) {
+        warn!(folder = relative, "a link to a folder is not served");
+        return Ok(());
+    }
+    let entries = match std::fs::read_dir(folder) {
         Ok(entries) => entries,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
         Err(error) => return Err(failed(error)),
@@ -140,8 +147,15 @@ fn collect(
         error,
     };
     let full = content_dir.join(path);
-    if !full.is_file() {
-        return Ok(());
+    match std::fs::symlink_metadata(&full) {
+        Ok(meta) if meta.is_file() => {}
+        Ok(meta) if meta.is_symlink() => {
+            warn!(file = path, "a link to a file is not served");
+            return Ok(());
+        }
+        Ok(_) => return Ok(()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(error) => return Err(failed(error)),
     }
     let mut contents = Vec::new();
     std::fs::File::open(full)
@@ -152,7 +166,8 @@ fn collect(
     if contents.len() > MAX_ASSET_FILE_BYTES as usize {
         return Err(AssetError::FileTooLarge(path.to_owned()).into());
     }
-    found.push((path.to_owned(), contents.into()));
+    let served = served_form(path, &contents)?;
+    found.push((path.to_owned(), served.into_owned().into()));
     Ok(())
 }
 

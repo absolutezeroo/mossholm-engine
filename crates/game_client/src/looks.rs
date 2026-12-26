@@ -954,7 +954,8 @@ impl Builder<'_> {
     }
 
     fn image(&self, name: &str) -> Handle<Image> {
-        image(self.parts.server, self.pack, name)
+        // The menus are the program's.
+        image(self.parts.server, "", self.pack, name)
     }
 }
 

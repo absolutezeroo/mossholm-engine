@@ -12,7 +12,7 @@ fn only_the_packs_asset_folders_travel() {
         "my_mod/pack.ron",
         "my_mod/blocks/thing.ron",
         "my_mod/block_tags/group.ron",
-        "my_mod/items/thing.ron",
+        "my_mod/screens/thing.ron",
     ] {
         assert!(is_asset_path(path), "{path}");
     }
@@ -20,6 +20,10 @@ fn only_the_packs_asset_folders_travel() {
     for path in [
         "",
         "my_mod/characters/thing.ron",
+        "my_mod/items/thing.ron",
+        "my_mod/blocks/nul.ron",
+        "my_mod/assets/blocks/con/thing.ron",
+        "com1/pack.ron",
         "my_mod/blocks/thing.png",
         "my_mod/blocks",
         "my_mod/pack.ron/thing.ron",
@@ -155,4 +159,19 @@ fn a_manifest_is_read_as_it_was_written_and_nothing_else_is() {
         AssetManifest::decode(&escaping),
         Err(AssetError::Path(_))
     ));
+}
+
+#[test]
+fn a_block_file_travels_as_its_tags_alone() {
+    let source = br#"(color: (1, 2, 3), tags: ["ns:a", "ns:b"], placeable: false)"#;
+    let served = served_form("ns/blocks/thing.ron", source).unwrap();
+    assert_eq!(
+        &*served,
+        b"(color: (0, 0, 0), tags: [\"ns:a\", \"ns:b\"])\n"
+    );
+    // What it writes is a block file that says the same again.
+    assert_eq!(served_form("ns/blocks/thing.ron", &served).unwrap(), served);
+    let other = served_form("ns/assets/blocks/thing.ron", source).unwrap();
+    assert_eq!(&*other, source);
+    assert!(served_form("ns/blocks/thing.ron", b"(nonsense").is_err());
 }

@@ -20,7 +20,7 @@ pub(crate) mod silence;
 pub use pre_game::ClientPhase;
 pub(crate) use pre_game::Downloading;
 pub(crate) use pre_game::ServerPacks;
-pub(crate) use server_files::apply::ServerFiles;
+pub(crate) use server_files::apply::{PICTURE_SOURCE, ServerFiles};
 pub mod view_distance;
 mod world_sync;
 

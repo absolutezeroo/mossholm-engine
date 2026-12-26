@@ -21,7 +21,11 @@ fn served(files: &[(&str, Vec<u8>)]) -> ServedAssets {
 fn only_the_listed_packs_data_files_are_served() {
     let served = served(&[
         ("ns/pack.ron", b"p".to_vec()),
-        ("ns/blocks/a.ron", b"bb".to_vec()),
+        (
+            "ns/blocks/a.ron",
+            b"(color: (1, 2, 3), mining: (ticks: 1))".to_vec(),
+        ),
+        ("ns/items/a.ron", b"no".to_vec()),
         ("ns/assets/textures/blocks/a.png", b"ttt".to_vec()),
         ("ns/assets/textures/blocks/notes.txt", b"no".to_vec()),
         ("ns/models/a.glb", b"no".to_vec()),
@@ -45,12 +49,26 @@ fn only_the_listed_packs_data_files_are_served() {
     }
 }
 
+#[cfg(unix)]
+#[test]
+fn a_link_out_of_the_pack_is_not_served() {
+    let dir = TempDir::new("served-assets", "links");
+    write(&dir, "ns/pack.ron", b"p");
+    write(&dir, "secret/world.ron", b"the seed");
+    std::fs::create_dir_all(dir.0.join("ns/assets/ui")).unwrap();
+    let out = dir.0.join("secret");
+    std::os::unix::fs::symlink(out.join("world.ron"), dir.0.join("ns/assets/ui/a.ron")).unwrap();
+    std::os::unix::fs::symlink(&out, dir.0.join("ns/screens")).unwrap();
+    let served = ServedAssets::read(&dir.0, &["ns".to_owned()]).unwrap();
+    assert_eq!(served.files.len(), 1);
+}
+
 #[test]
 fn a_file_past_the_cap_stops_the_reading() {
     let dir = TempDir::new("served-assets", "large");
     write(
         &dir,
-        "ns/blocks/a.ron",
+        "ns/block_tags/a.ron",
         &vec![0; MAX_ASSET_FILE_BYTES as usize + 1],
     );
     assert!(matches!(
@@ -81,9 +99,9 @@ fn one_request_is_taken_after_the_list_and_only_of_files_it_has() {
 fn the_parts_are_the_files_asked_in_order_within_the_budget() {
     let large: Vec<u8> = (0..2 * ASSET_PART_LEN + 5).map(|i| i as u8).collect();
     let served = served(&[
-        ("ns/blocks/a.ron", large.clone()),
-        ("ns/blocks/b.ron", Vec::new()),
-        ("ns/blocks/c.ron", b"c".to_vec()),
+        ("ns/block_tags/a.ron", large.clone()),
+        ("ns/block_tags/b.ron", Vec::new()),
+        ("ns/block_tags/c.ron", b"c".to_vec()),
     ]);
     let mut download = AssetDownload {
         manifest_sent: true,

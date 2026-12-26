@@ -122,7 +122,9 @@ Units: grid coordinates to Bevy's `Vec3` (`sub_block_to_vec3`, `block_min`, `chu
 
 ### A server's files
 
-`src/net/server_files.rs` (ADR 0012, amendment of 2026-12-26). When `Announce` names a list, the handshake (`pre_game.rs`) asks for it, then for the files neither the program's content nor the cache (`<data folder>/server-files`, by hash, pruned to `server_files_cache_mb`) holds; `Fetch` puts the parts back and keeps a file only once its hash is the list's. If a file differs from the program's, `Fetch::session_folder` builds a folder (the server's files, plus the program's models of those packs) and `apply` reads it: block textures and looks (uploaded into the same materials), items, words, then screens and skies as they are asked. Leaving reads the program's content again. `Downloading` feeds the loading screen's `Progress` bar.
+`src/net/server_files.rs` (ADR 0012, amendment of 2026-12-26). When `Announce` names a list, the handshake (`pre_game.rs`) asks for it, then for the files neither the program's content nor the cache (`<data folder>/server-files`, by hash, pruned to `server_files_cache_mb`) holds; `Fetch` puts the parts back and keeps a file only once its hash is the list's. Planning what to ask and writing the folder run on the I/O pool.
+
+If a file differs from the program's, `Fetch::session_folder` builds a folder (the server's files, plus the program's models and items of those packs) and `apply` reads it: block textures and looks (uploaded into the same materials), characters and items, words, then screens (pictures through the `session` asset source, `PictureSource`) and skies as they are asked. When the folder's characters do not load (a model never travels), the program's stay and only the item looks that hold are taken. Leaving removes the folder and reads the program's content again. `Downloading` feeds the loading screen's `Progress` bar.
 
 ### Dedicated servers and the dev key
 

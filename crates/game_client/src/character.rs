@@ -38,7 +38,7 @@ use bevy::prelude::*;
 
 use game_sim::Items;
 
-use crate::content::{PlayerCharacter, PlayerCharacters};
+use crate::content::{ItemsInHand, PlayerCharacter, PlayerCharacters};
 use crate::net::ServerPacks;
 use crate::screens::ContentDir;
 
@@ -97,6 +97,15 @@ impl Plugin for CharacterPlugin {
                 reload::plugin,
             ));
     }
+}
+
+/// Takes the items' looks of another content folder, the characters staying as they are.
+pub(crate) fn replace_items(world: &mut World, items: ItemsInHand) {
+    let Some(mut known) = world.get_resource_mut::<KnownCharacters>() else {
+        return;
+    };
+    known.0.items = items.clone();
+    world.insert_resource(held::ItemLooks(items));
 }
 
 /// Takes the characters and items of another content folder: what the next world entered is

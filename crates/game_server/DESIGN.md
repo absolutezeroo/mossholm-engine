@@ -273,7 +273,7 @@ Joins (step S4c-5b, `src/session/join.rs` and `join/`, INV-28 and INV-29): the p
 
 ### The packs' files
 
-`src/session/assets.rs` (ADR 0012, amendment of 2026-12-26): both binaries read `ServedAssets` at start-up from the content folder and the world's packs (`game_content::assets` says which files travel; past a cap the start stops). `Announce` carries the hash of its list. A link awaiting content has `AssetDownload`: one `RequestManifest`, then one `RequestAssets`, each checked (a second one, or a place past the list, is a violation). `send_assets`, after `run_pre_game`, sends the next 16 KiB parts within `streaming_bytes_per_tick` and `streaming_burst_bytes` of unconfirmed pre-game bytes; the link's deadline grows with what it asked.
+`src/session/assets.rs` (ADR 0012, amendment of 2026-12-26): both binaries read `ServedAssets` at start-up from the content folder and the world's packs (`game_content::assets` says which files travel and in what form, a block file as its tags alone; no link is followed; past a cap the start stops). `Announce` carries the hash of its list. A link awaiting content has `AssetDownload`: one `RequestManifest`, then one `RequestAssets`, each checked (a second one, or a place past the list, is a violation). `send_assets`, after `run_pre_game`, sends the next 16 KiB parts within `streaming_bytes_per_tick` and `streaming_burst_bytes` of unconfirmed pre-game bytes; the link's deadline grows with what it asked.
 
 ### Player rows
 

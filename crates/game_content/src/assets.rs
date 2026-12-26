@@ -1,9 +1,12 @@
 //! What a server may give a player's client of its packs' files (ADR 0012, "Binary assets"):
 //! which paths may travel, their caps, and the manifest both sides hold the files to. Nothing
 //! here reads a disk or the network, and a path or a length a peer gave is checked before it
-//! is kept. The files are data alone: a pack's looks, and the definitions a client reads beside
-//! them, so that a pack it does not have loads.
+//! is kept. The files are data alone: a pack's looks, and what a client reads beside them so
+//! that a pack it does not have loads: its `pack.ron`, its tags, its screens and, of each
+//! block file, the tags it names alone ([`served_form`]). What else a definition says stays on
+//! the server.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
 
@@ -36,14 +39,13 @@ const FOLDERS: [(&str, &[&str]); 7] = [
 ];
 
 /// The folders of `<pack>/` itself whose `ron` files travel: the definitions a client reads
-/// beside a pack's looks.
-pub const DEFINITION_FOLDERS: [&str; 6] = [
-    "blocks",
-    "block_tags",
-    "bodies",
-    "items",
-    "screens",
-    "skies",
+/// beside a pack's looks. Those of `blocks` travel reduced ([`served_form`]).
+pub const DEFINITION_FOLDERS: [&str; 3] = ["blocks", "block_tags", "screens"];
+
+/// Names Windows gives to devices, whatever their extension: no part of a path is one.
+const RESERVED: [&str; 24] = [
+    "con", "prn", "aux", "nul", "com0", "com1", "com2", "com3", "com4", "com5", "com6", "com7",
+    "com8", "com9", "lpt0", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
 ];
 
 /// The file of `<pack>/` that names it.
@@ -62,6 +64,10 @@ pub fn is_asset_path(path: &str) -> bool {
         return false;
     };
     let mut inside: Vec<&str> = parts.collect();
+    let free = |part: &str| !RESERVED.contains(&part);
+    if !free(pack) {
+        return false;
+    }
     let extensions: &[&str] = match folder {
         PACK_FILE => return inside.is_empty() && is_valid_pack_id(pack),
         "assets" => {
@@ -82,7 +88,22 @@ pub fn is_asset_path(path: &str) -> bool {
     };
     is_valid_pack_id(pack)
         && extensions.contains(&extension)
-        && inside.into_iter().chain([stem]).all(is_valid_name_part)
+        && inside
+            .into_iter()
+            .chain([stem])
+            .all(|part| is_valid_name_part(part) && free(part))
+}
+
+/// What a server sends of the file at `path` holding `contents`, and what a client compares its
+/// own to: a block file reduced to the tags it names, any other file as it is.
+pub fn served_form<'a>(path: &str, contents: &'a [u8]) -> Result<Cow<'a, [u8]>, AssetError> {
+    if path.split('/').nth(1) != Some("blocks") {
+        return Ok(Cow::Borrowed(contents));
+    }
+    let unreadable = |why: String| AssetError::Unreadable(format!("`{path}`: {why}"));
+    let source = std::str::from_utf8(contents).map_err(|error| unreadable(error.to_string()))?;
+    let reduced = crate::blocks::tags_alone(source).map_err(|error| unreadable(error.message))?;
+    Ok(Cow::Owned(reduced.into_bytes()))
 }
 
 /// What a manifest says of one file.
@@ -123,7 +144,7 @@ pub enum AssetError {
     Unlisted(String),
     #[error("`{0}` does not hold what the manifest says")]
     Mismatch(String),
-    #[error("the manifest cannot be read, or written: {0}")]
+    #[error("cannot be read, or written: {0}")]
     Unreadable(String),
 }
 

@@ -37,8 +37,8 @@ impl Drop for Folder {
 
 const SERVER: [(&str, &str); 4] = [
     ("ns/assets/lang/en.ron", "words"),
-    ("ns/blocks/a.ron", "same"),
-    ("ns/blocks/b.ron", "same"),
+    ("ns/block_tags/a.ron", "same"),
+    ("ns/block_tags/b.ron", "same"),
     ("ns/pack.ron", "pack"),
 ];
 
@@ -55,10 +55,13 @@ fn a_client_with_the_same_files_asks_for_none_and_reads_its_own() {
     let content = Folder::holding(&SERVER);
     let cache = Folder::new();
     let store = Store::new(cache.0.clone());
-    let fetch = Fetch::new(manifest(), &content.0, &store);
+    let fetch = Fetch::new(manifest(), &content.0, Some(&store));
     assert!(fetch.request().is_none());
     assert!(fetch.is_done());
-    assert_eq!(fetch.session_folder(&content.0, &store).unwrap(), None);
+    assert_eq!(
+        fetch.session_folder(&content.0, Some(&store)).unwrap(),
+        None
+    );
 }
 
 #[test]
@@ -71,7 +74,7 @@ fn what_is_missing_comes_in_parts_and_is_read_from_a_folder_of_the_session() {
     ]);
     let cache = Folder::new();
     let store = Store::new(cache.0.clone());
-    let mut fetch = Fetch::new(manifest(), &content.0, &store);
+    let mut fetch = Fetch::new(manifest(), &content.0, Some(&store));
     // The language file differs, and `same` is asked once for its two paths.
     assert_eq!(fetch.request(), Some(AssetSet::of([0, 1])));
     assert_eq!(fetch.progress(), (0, 9));
@@ -81,7 +84,10 @@ fn what_is_missing_comes_in_parts_and_is_read_from_a_folder_of_the_session() {
     assert!(fetch.is_done());
     assert_eq!(fetch.progress(), (9, 9));
 
-    let folder = fetch.session_folder(&content.0, &store).unwrap().unwrap();
+    let folder = fetch
+        .session_folder(&content.0, Some(&store))
+        .unwrap()
+        .unwrap();
     for (path, contents) in SERVER {
         assert_eq!(fs::read_to_string(folder.join(path)).unwrap(), contents);
     }
@@ -93,7 +99,7 @@ fn what_is_missing_comes_in_parts_and_is_read_from_a_folder_of_the_session() {
 
     // Kept for the next time.
     assert!(
-        Fetch::new(manifest(), &content.0, &store)
+        Fetch::new(manifest(), &content.0, Some(&store))
             .request()
             .is_none()
     );
@@ -104,7 +110,7 @@ fn a_part_that_was_not_asked_or_does_not_hold_is_refused_and_nothing_is_kept() {
     let content = Folder::new();
     let cache = Folder::new();
     let store = Store::new(cache.0.clone());
-    let fresh = || Fetch::new(manifest(), &content.0, &store);
+    let fresh = || Fetch::new(manifest(), &content.0, Some(&store));
     for (file, offset, bytes) in [
         (1, 0, &b"same"[..]),
         (0, 1, b"ords"),
@@ -128,7 +134,7 @@ fn a_damaged_file_of_the_cache_is_asked_again() {
     let store = Store::new(cache.0.clone());
     let entry = AssetEntry::of(b"words").unwrap();
     store.put(entry, b"words").unwrap();
-    let asked = || Fetch::new(manifest(), &content.0, &store).request();
+    let asked = || Fetch::new(manifest(), &content.0, Some(&store)).request();
     assert_eq!(asked(), Some(AssetSet::of([1, 3])));
     fs::write(store.file(entry), "wordz").unwrap();
     assert_eq!(asked(), Some(AssetSet::of([0, 1, 3])));
@@ -145,4 +151,27 @@ fn pruning_keeps_the_files_in_use_and_the_budget() {
     store.prune(0, &manifest());
     assert!(!store.file(old).exists());
     assert!(store.file(used).exists());
+}
+
+#[test]
+fn the_programs_own_block_files_are_compared_as_a_server_sends_them() {
+    let whole = r#"(color: (1, 2, 3), tags: ["ns:a"], placeable: false)"#;
+    let content = Folder::holding(&[("ns/blocks/a.ron", whole)]);
+    let mut listed = AssetManifest::default();
+    let served = served_form("ns/blocks/a.ron", whole.as_bytes()).unwrap();
+    listed.add("ns/blocks/a.ron", &served).unwrap();
+    let fetch = Fetch::new(listed, &content.0, None);
+    assert!(fetch.request().is_none());
+    assert_eq!(fetch.session_folder(&content.0, None).unwrap(), None);
+}
+
+#[test]
+fn without_a_folder_only_a_server_with_the_same_files_is_drawn() {
+    let content = Folder::new();
+    let fetch = Fetch::new(manifest(), &content.0, None);
+    assert!(fetch.request().is_some());
+    assert!(matches!(
+        fetch.session_folder(&content.0, None),
+        Err(FetchError::NoFolder)
+    ));
 }

@@ -6,6 +6,7 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
+use bevy::log::warn;
 use game_content::config::DefaultContentDirs;
 use game_content::{
     animations::{AnimationPack, CharacterAnimations, MAX_CLIP_MODEL_BYTES},
@@ -23,13 +24,13 @@ use game_content::{
     skins::{
         MAX_BODY_MODEL_BYTES, MAX_PART_MODEL_BYTES, SkinsDef, WardrobePack, add_wardrobes, added_by,
     },
-    texture_meta::is_texture_meta,
+    texture_meta::{MAX_ANIMATION_FRAMES, MAX_TILES, is_texture_meta},
 };
 use game_voxel::BlockRegistry;
 
 use crate::settings::PackOptions;
 use crate::terrain::look_files::{LookFiles, PackLookFiles};
-use crate::terrain::textures::{BlockTextures, DecodedTexture, OverlaidTexture};
+use crate::terrain::textures::{BlockTextures, DecodedTexture, OverlaidTexture, TEXTURE_SIZE};
 
 /// Loads the registry of every pack of the default folder
 /// ([`default_content_dir`]; ADR 0039: the engine pack and the packs on it, as the server
@@ -253,7 +254,7 @@ pub fn load_player_characters(content_dir: &Path) -> anyhow::Result<PlayerCharac
     Ok(PlayerCharacters {
         first,
         others: characters.collect::<anyhow::Result<_>>()?,
-        items: load_items_in_hand(content_dir, &manifests)?,
+        items: load_items_in_hand(content_dir, &manifests, Unusable::Refuses)?,
         installed: manifests.into_iter().map(|manifest| manifest.id).collect(),
     })
 }
@@ -354,11 +355,25 @@ fn folder_of_each(
         .collect()
 }
 
+/// The items' looks of a server's folder, when its characters are not read: a look that needs a
+/// file this program has not (a model never travels) is left out, not the others with it.
+pub(crate) fn load_server_items_in_hand(content_dir: &Path) -> anyhow::Result<ItemsInHand> {
+    load_items_in_hand(content_dir, &manifests(content_dir)?, Unusable::LeftOut)
+}
+
+/// What a look whose file cannot be used does.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Unusable {
+    Refuses,
+    LeftOut,
+}
+
 /// What the items of every pack installed look like in the hand (`assets/items/`, ADR 0023), their
 /// pictures decoded; their models are there, and none is too large to load.
 fn load_items_in_hand(
     content_dir: &Path,
     manifests: &[PackManifest],
+    unusable: Unusable,
 ) -> anyhow::Result<ItemsInHand> {
     let files = folder_of_each(content_dir, manifests, "assets/items")?;
     let packs: Vec<_> = manifests
@@ -370,22 +385,30 @@ fn load_items_in_hand(
             files,
         })
         .collect();
-    let looks = game_content::item_looks::load_item_looks(&packs)
+    let mut looks = game_content::item_looks::load_item_looks(&packs)
         .context("loading the looks of the items")?;
     let mut pictures = BTreeMap::new();
-    for look in looks.values() {
-        match &look.drawn {
-            ItemDrawn::Model(model) => {
-                check_model(&content_dir.join(model), MAX_ITEM_MODEL_BYTES)
-                    .with_context(|| look.file.clone())?;
-            }
+    let mut left_out = Vec::new();
+    for (item, look) in &looks {
+        let used = match &look.drawn {
+            ItemDrawn::Model(model) => check_model(&content_dir.join(model), MAX_ITEM_MODEL_BYTES),
             ItemDrawn::Picture(picture) => {
-                let decoded = decode_item_picture(&content_dir.join(picture))
-                    .with_context(|| look.file.clone())?;
-                pictures.insert(picture.clone(), decoded);
+                decode_item_picture(&content_dir.join(picture)).map(|decoded| {
+                    pictures.insert(picture.clone(), decoded);
+                })
             }
-            ItemDrawn::Block => {}
+            ItemDrawn::Block => Ok(()),
+        };
+        if let Err(error) = used.with_context(|| look.file.clone()) {
+            if unusable == Unusable::Refuses {
+                return Err(error);
+            }
+            warn!("an item is drawn without its look: {error:#}");
+            left_out.push(item.clone());
         }
+    }
+    for item in left_out {
+        looks.remove(&item);
     }
     Ok(ItemsInHand { looks, pictures })
 }
@@ -807,6 +830,17 @@ pub(crate) fn read_optional_folder<T>(
 /// textures/blocks/<stem>.png`) into RGBA8.
 fn decode_texture(content_dir: &Path, name: &str) -> anyhow::Result<DecodedTexture> {
     let path = texture_path(content_dir, "assets/textures/blocks", name)?;
+    // From its header, before anything is allocated for it: the file may be a server's.
+    let (width, height) =
+        image::image_dimensions(&path).with_context(|| format!("reading {}", path.display()))?;
+    // A column of frames or of tiles, at most.
+    let cells = u32::from(MAX_ANIMATION_FRAMES.max(MAX_TILES));
+    let tallest = TEXTURE_SIZE.saturating_mul(cells);
+    anyhow::ensure!(
+        width <= TEXTURE_SIZE && height <= tallest,
+        "{}: {width} x {height}, a block texture is at most {TEXTURE_SIZE} x {tallest}",
+        path.display()
+    );
     decode_png(name, &path)
 }
 
@@ -1035,6 +1069,64 @@ mod tests {
         std::fs::remove_dir_all(&dir).unwrap();
         let error = format!("{:#}", loaded.expect_err("too wide"));
         assert!(error.contains("wide.png"), "{error}");
+    }
+
+    /// A content folder of this test's own, its engine pack holding `files`.
+    fn engine_folder(name: &str, files: &[&str]) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("game_client_{name}_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let core = dir.join(ENGINE_PACK_ID);
+        for folder in files {
+            std::fs::create_dir_all(core.join(folder)).unwrap();
+        }
+        std::fs::write(
+            core.join("pack.ron"),
+            format!(r#"(id: "{ENGINE_PACK_ID}", version: "1.0.0", api_version: 1)"#),
+        )
+        .unwrap();
+        dir
+    }
+
+    #[test]
+    fn an_oversized_block_texture_is_refused_before_it_is_decoded() {
+        let dir = engine_folder("block", &["assets/textures/blocks"]);
+        let textures = dir.join(ENGINE_PACK_ID).join("assets/textures/blocks");
+        image::RgbaImage::new(TEXTURE_SIZE + 1, TEXTURE_SIZE)
+            .save(textures.join("wide.png"))
+            .unwrap();
+        let loaded = decode_texture(&dir, &format!("{ENGINE_PACK_ID}:wide"));
+        std::fs::remove_dir_all(&dir).unwrap();
+        let Err(error) = loaded else {
+            panic!("too wide, and decoded");
+        };
+        let error = format!("{error:#}");
+        assert!(error.contains("at most"), "{error}");
+    }
+
+    #[test]
+    fn a_servers_item_whose_model_is_not_here_is_left_out_alone() {
+        let dir = engine_folder("items", &["assets/items", "assets/textures/items"]);
+        let core = dir.join(ENGINE_PACK_ID);
+        image::RgbaImage::new(1, 1)
+            .save(core.join("assets/textures/items/dot.png"))
+            .unwrap();
+        std::fs::write(
+            core.join("assets/items/drawn.ron"),
+            r#"(picture: "assets/textures/items/dot.png")"#,
+        )
+        .unwrap();
+        std::fs::write(
+            core.join("assets/items/modelled.ron"),
+            r#"(model: "assets/models/absent.glb")"#,
+        )
+        .unwrap();
+        let ours = load_items_in_hand(&dir, &manifests(&dir).unwrap(), Unusable::Refuses);
+        let servers = load_server_items_in_hand(&dir);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(ours.is_err(), "the program's own content must hold");
+        let looks = servers.unwrap().looks;
+        let names: Vec<_> = looks.keys().cloned().collect();
+        assert_eq!(names, [format!("{ENGINE_PACK_ID}:drawn")]);
     }
 
     #[test]

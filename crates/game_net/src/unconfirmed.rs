@@ -269,6 +269,18 @@ mod tests {
         assert_eq!((unconfirmed.total(), unconfirmed.span()), (0, 0));
     }
 
+    /// What goes before a player exists takes nothing of the chunks' share.
+    #[test]
+    fn the_pre_game_channel_is_counted_apart() {
+        let channel = ChannelKind::of::<PreGameChannel>();
+        let mut unconfirmed = UnconfirmedBytes::default();
+        unconfirmed.sent(channel, MessageId(1), 100);
+        unconfirmed.sent(channel, MessageId(1), 100);
+        assert_eq!((unconfirmed.pre_game(), unconfirmed.total()), (100, 0));
+        unconfirmed.confirmed(channel, MessageId(1));
+        assert_eq!((unconfirmed.pre_game(), unconfirmed.total()), (0, 0));
+    }
+
     /// The replication's messages are told by number, each time they are sent: counted once,
     /// whatever their order in the frame, across the last number, until confirmed.
     #[test]
