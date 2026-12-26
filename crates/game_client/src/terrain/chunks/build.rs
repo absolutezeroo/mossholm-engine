@@ -21,6 +21,33 @@ use crate::terrain::models::ModelMesh;
 use crate::terrain::moving::quads::{CORNER_ORDER, PartQuads};
 use crate::terrain::vertex::{TERRAIN_VERTEX, TerrainVertex, face_of, moved, sixteenths};
 
+/// What is meshed of the centre chunk of `hood`: its cells and their border, with their second
+/// `layers`, their `fluids` and their `light`, as `picture` shows them. Then, for a chunk whose
+/// look changes with the distance, whether it is sampled as seen from afar.
+pub(super) fn sample(
+    hood: &Neighbourhood<&ChunkStorage>,
+    layers: &Neighbourhood<&ChunkStorage>,
+    fluids: &Neighbourhood<&ChunkStorage>,
+    light: &LightHood,
+    picture: &Picture,
+    appearances: &BlockAppearances,
+) -> (PaddedChunk, Option<bool>) {
+    // The light of the 34³ cells too (ADR 0042), read from the 27 chunks' shared light.
+    let mut padded = PaddedChunk::from_neighbourhood(hood)
+        .with_seconds(layers)
+        .with_fluids(fluids)
+        .with_light_hood(light)
+        .showing(hood.center(), &picture.shown);
+    // Its own blocks alone say whether it changes with the distance: its neighbours' never close.
+    let changes_afar = hood
+        .chunk(hood.center())
+        .is_some_and(|blocks| appearances.changes_afar(blocks));
+    if changes_afar && picture.afar {
+        padded = padded.from_afar(appearances);
+    }
+    (padded, changes_afar.then_some(picture.afar))
+}
+
 static MESH_CHUNK: Measure = Measure::new("mesh.chunk");
 
 /// The whole job of meshing the centre chunk of `hood`: sampling (34³ reads, and as many of
@@ -39,19 +66,7 @@ pub fn build_mesh(
     let ChunkPos { x, y, z } = hood.center();
     let _scope = MESH_CHUNK.scope_of([x, y, z]);
     let began = now();
-    // The light of the 34³ cells too (ADR 0042), read from the 27 chunks' shared light.
-    let mut padded = PaddedChunk::from_neighbourhood(hood)
-        .with_seconds(layers)
-        .with_fluids(fluids)
-        .with_light_hood(light)
-        .showing(hood.center(), &picture.shown);
-    // Its own blocks alone say whether it changes with the distance: its neighbours' never close.
-    let changes_afar = hood
-        .chunk(hood.center())
-        .is_some_and(|blocks| appearances.changes_afar(blocks));
-    if changes_afar && picture.afar {
-        padded = padded.from_afar(appearances);
-    }
+    let (padded, afar) = sample(hood, layers, fluids, light, picture, appearances);
     let ChunkBuckets {
         opaque,
         cutout,
@@ -81,7 +96,7 @@ pub fn build_mesh(
         translucent: mesh_of(translucent, MovingRender::Translucent),
         models: ModelMesh::new(&models, appearances),
         sight: Some(sight),
-        afar: changes_afar.then_some(picture.afar),
+        afar,
         parts: picture.parts.turn(),
         built: [began, now()],
     }

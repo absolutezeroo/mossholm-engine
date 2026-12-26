@@ -68,6 +68,18 @@ section! {
         profiler: bool = Any,
         /// Frames over which the chunks in view are counted (a slice of them per frame).
         visible_chunks_frames: u32 = 1..=240,
+        /// Frames over which the triangles in view are added up for F3+T (a slice of the chunks
+        /// per frame).
+        triangle_frames: u32 = 1..=240,
+        /// Chunks counted block by block at the same time while F3+T is shown, each meshed once
+        /// more on a background thread.
+        triangle_counts: usize = 1..=64,
+        /// Blocks listed by F3+T, those that draw the most triangles.
+        triangle_blocks: usize = 1..=64,
+        /// Triangles from which a chunk is red on the heat map (F3+Y).
+        triangle_heat: u64 = 100..=1000000 => {
+            scale: Scale::Exponential,
+        },
         /// The local player's last edits the block inspector keeps, shown by the F3 overlay
         /// (read at start-up); 0 turns the edit trace off.
         edit_trace: usize = 0..=256 => {

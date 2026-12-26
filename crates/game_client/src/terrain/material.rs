@@ -57,6 +57,9 @@ const TINTS_BINDING: u32 = 112;
 /// stage of the pipelines of a material whose [`TerrainExtension::far`] is set.
 pub const FAR_VIEW_SHADER_DEF: &str = "FAR_VIEW";
 
+/// The shader def of the triangles' heat map (`terrain.wesl`'s `@if(TRIANGLE_HEAT)`), on the
+/// fragment stage of the pipelines of a material whose [`TerrainExtension::heat`] is set.
+pub const TRIANGLE_HEAT_SHADER_DEF: &str = "TRIANGLE_HEAT";
 /// The alpha below which a cutout texel is a hole (`AlphaMode::Mask`).
 pub const CUTOUT_ALPHA_CUTOFF: f32 = 0.5;
 
@@ -119,22 +122,29 @@ pub struct TerrainExtension {
     /// The far view's variant (ADR 0046): the fragment discards where full chunks are drawn.
     /// Part of the pipeline key ([`TerrainKey`]): one more pipeline and batch, for the tiles.
     pub far: bool,
+    /// Each chunk is coloured by how many triangles it draws, which its entities' `MeshTag` says
+    /// (`debug::triangles`). A pipeline of its own: the land costs nothing more without it.
+    pub heat: bool,
 }
 
 /// The array of the blocks' textures, for what else shows them; made by [`create_material`].
 #[derive(Resource, Clone, Debug)]
 pub struct BlockArray(pub Handle<Image>);
 
-/// What specializes a terrain material's pipelines: the far variant or not.
+/// What specializes a terrain material's pipelines: the far variant or not, the heat map or not.
 #[repr(C)]
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct TerrainKey {
     pub far: bool,
+    pub heat: bool,
 }
 
 impl From<&TerrainExtension> for TerrainKey {
     fn from(extension: &TerrainExtension) -> Self {
-        Self { far: extension.far }
+        Self {
+            far: extension.far,
+            heat: extension.heat,
+        }
     }
 }
 
@@ -181,10 +191,14 @@ impl MaterialExtension for TerrainExtension {
             .0
             .get_layout(&[TERRAIN_VERTEX.at_shader_location(TERRAIN_VERTEX_LOCATION)])?;
         descriptor.vertex.buffers = vec![packed];
-        if key.bind_group_data.far
-            && let Some(fragment) = descriptor.fragment.as_mut()
-        {
-            fragment.shader_defs.push(FAR_VIEW_SHADER_DEF.into());
+        if let Some(fragment) = descriptor.fragment.as_mut() {
+            let TerrainKey { far, heat } = key.bind_group_data;
+            if far {
+                fragment.shader_defs.push(FAR_VIEW_SHADER_DEF.into());
+            }
+            if heat {
+                fragment.shader_defs.push(TRIANGLE_HEAT_SHADER_DEF.into());
+            }
         }
         Ok(())
     }
@@ -380,6 +394,7 @@ pub fn create_material(
                 |models| models.0.clone(),
             ),
             far: false,
+            heat: false,
         },
     };
     let mut cutout = opaque.clone();
@@ -450,6 +465,7 @@ mod tests {
                 moving_poses: Handle::default(),
                 model_corners: Handle::default(),
                 far: false,
+                heat: false,
             },
         };
         let blended = super::translucent(&opaque);
@@ -484,11 +500,21 @@ mod tests {
             moving_poses: Handle::default(),
             model_corners: Handle::default(),
             far,
+            heat: false,
         };
-        assert_eq!(TerrainKey::from(&extension(true)), TerrainKey { far: true });
+        assert_eq!(
+            TerrainKey::from(&extension(true)),
+            TerrainKey {
+                far: true,
+                heat: false
+            }
+        );
         assert_eq!(
             TerrainKey::from(&extension(false)),
-            TerrainKey { far: false }
+            TerrainKey {
+                far: false,
+                heat: false
+            }
         );
         let source = SOURCE.replace("\r\n", "\n");
         let guarded = format!(

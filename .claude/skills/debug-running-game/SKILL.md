@@ -155,6 +155,10 @@ rpc game/memory
 
 `graphics` is wgpu's own account: `allocated_mib` (in use), `reserved_mib` (taken from the card, in blocks given back only once empty: far above `allocated_mib` means blocks half empty) and the largest users by label, numbers as `#` (null where the backend keeps no account); `nvidia-smi` shows the reserved figure plus the driver's. `terrain` is the chunk meshes by bucket and by height in chunks, with those cave culling hides. It walks everything: call it every few seconds at most.
 
+### Triangles: which block makes the land heavy
+
+**F3+T** shows the panel, **F3+Y** colours each chunk by what it draws (blue to red, red from `debug.triangle_heat`). From a shell, press the chord with `game/key`, then read `triangles` in `game/status`: the chunks in view by bucket and by distance (`rings`), what the card counted of each pass (`passes`: `sent`, `on_screen`), and block by block what is drawn, what it would be unmerged, and what occlusion and light keep from merging (`by_occlusion`, `by_light`). Wait until `counted.chunks` reaches `in_view.chunks` before comparing blocks. Counting meshes chunks again in the background: never during a measure of frame times.
+
 ### `game/capture`: where the time goes (ADR 0077)
 
 ```sh

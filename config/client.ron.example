@@ -44,6 +44,20 @@
         // Frames over which the chunks in view are counted (a slice of them per frame).
         // Range: 1 to 240.
         // visible_chunks_frames: 8,
+        // Frames over which the triangles in view are added up for F3+T (a slice of the chunks
+        // per frame).
+        // Range: 1 to 240.
+        // triangle_frames: 30,
+        // Chunks counted block by block at the same time while F3+T is shown, each meshed once
+        // more on a background thread.
+        // Range: 1 to 64.
+        // triangle_counts: 4,
+        // Blocks listed by F3+T, those that draw the most triangles.
+        // Range: 1 to 64.
+        // triangle_blocks: 12,
+        // Triangles from which a chunk is red on the heat map (F3+Y).
+        // Range: 100 to 1000000.
+        // triangle_heat: 30000,
         // The local player's last edits the block inspector keeps, shown by the F3 overlay
         // (read at start-up); 0 turns the edit trace off.
         // Range: 0 to 256.

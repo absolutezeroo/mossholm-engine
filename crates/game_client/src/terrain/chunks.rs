@@ -6,6 +6,7 @@
 
 mod build;
 mod cells;
+mod count;
 mod entities;
 
 use std::sync::Arc;
@@ -35,6 +36,7 @@ pub use build::{bucket_mesh, build_mesh, packed_mesh, to_bevy_mesh};
 #[cfg(test)]
 pub use cells::block_or_air;
 pub use cells::{collision_cell, ray_cell};
+pub use count::{ChunkCounter, Counted};
 pub use entities::{Bucket, ChunkEntities, MeshSize};
 
 /// The meshes made within the frame, for the blocks the player changed.

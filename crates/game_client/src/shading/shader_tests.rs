@@ -32,6 +32,7 @@ use crate::shading::sky::clouds::CloudsMaterial;
 use crate::shading::sky::falling::{self, FallsMaterial, Strip};
 use crate::terrain::chunks::{ChunkMaterial, CutoutMaterial, TranslucentMaterial};
 use crate::terrain::far::FarMaterial;
+use crate::terrain::material::{FAR_VIEW_SHADER_DEF, TRIANGLE_HEAT_SHADER_DEF, TerrainMaterial};
 use crate::terrain::vertex::{TERRAIN_VERTEX, TerrainVertex};
 use crate::test_app::{noop_renderer, whole_client};
 use crate::video::{AntiAliasing, VideoSettings};
@@ -78,7 +79,11 @@ fn draw_everything(app: &mut App) {
         world.resource::<FarMaterial>().0.clone(),
     ];
     let face = world.resource_mut::<Assets<Mesh>>().add(terrain_face());
-    for material in terrain {
+    let mut materials = world.resource_mut::<Assets<TerrainMaterial>>();
+    let mut heat = materials.get(&terrain[0]).unwrap().clone();
+    heat.extension.heat = true;
+    let heat = materials.add(heat);
+    for material in terrain.into_iter().chain([heat]) {
         // The packed vertices give Bevy no bounds to cull by.
         world.spawn((
             Mesh3d(face.clone()),
@@ -134,8 +139,11 @@ fn draw_everything(app: &mut App) {
     world.write_message(DebugAction::FrameGraph);
 }
 
-/// A shader a pipeline uses: its path, and whether it is the far view's variant.
-type Used = (String, bool);
+/// The shader defs that make a variant of a shader: each one has code no other pipeline compiles.
+const VARIANTS: [&str; 2] = [FAR_VIEW_SHADER_DEF, TRIANGLE_HEAT_SHADER_DEF];
+
+/// A shader a pipeline uses: its path, and which variant it is, if any.
+type Used = (String, Option<&'static str>);
 
 /// The pipelines asked for so far: those of ours that are ready, what is not ready yet, and the
 /// errors.
@@ -188,7 +196,10 @@ fn pipelines(app: &App, anti_aliasing: AntiAliasing) -> Pipelines {
 fn used(shader: &Handle<Shader>, defs: &[ShaderDefVal]) -> Option<Used> {
     let path = shader.path()?.to_string();
     let path = path.strip_prefix("embedded://game_client/")?.to_owned();
-    Some((path, defs.contains(&"FAR_VIEW".into())))
+    let variant = VARIANTS
+        .into_iter()
+        .find(|&variant| defs.contains(&variant.into()));
+    Some((path, variant))
 }
 
 /// The shaders of `folder` a pipeline can name (they have an entry point; the others are imported
@@ -222,8 +233,10 @@ fn every_shader_compiles(features: WgpuFeatures, limits: WgpuLimits) {
     let mut expected = BTreeSet::new();
     entry_shaders(&src, &src, &mut expected);
     assert!(expected.contains("terrain/terrain.wesl"), "{expected:?}");
-    let mut expected: BTreeSet<Used> = expected.into_iter().map(|path| (path, false)).collect();
-    expected.insert(("terrain/terrain.wesl".to_owned(), true));
+    let mut expected: BTreeSet<Used> = expected.into_iter().map(|path| (path, None)).collect();
+    for variant in VARIANTS {
+        expected.insert(("terrain/terrain.wesl".to_owned(), Some(variant)));
+    }
 
     let mut app = whole_client(noop_renderer(features, limits));
     // Bevy stops drawing on an error, and this test would wait for nothing.
@@ -257,7 +270,7 @@ fn wait_for_pipelines(app: &mut App, anti_aliasing: AntiAliasing, expected: &BTr
         let missing: Vec<&Used> = expected.difference(&found.ready).collect();
         assert!(
             Instant::now() < limit,
-            "no pipeline for {missing:?} (path, far view), anti-aliasing {anti_aliasing:?}: a new \
+            "no pipeline for {missing:?} (path, variant), anti-aliasing {anti_aliasing:?}: a new \
              shader needs something drawn with it in `draw_everything`. Still waiting: {:#?}",
             found.waiting
         );

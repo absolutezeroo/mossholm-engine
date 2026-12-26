@@ -252,6 +252,7 @@ fn status_lines_follow_the_overlay_layout() {
         jitter: None,
         server: None,
         inspector: crate::debug::inspector::InspectorStatus::default(),
+        triangles: None,
     };
     assert_eq!(
         status_lines(&status),

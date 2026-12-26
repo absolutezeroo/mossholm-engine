@@ -25,6 +25,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
    over a ridge: nothing appears late, no hole, no flicker at the ridges. Clouds, rain and particles still
    there. Compare with "Skip what is hidden" off in the options (Video).
 
+6d. **Where the triangles go.** F3+T: the panel fits at the bottom right and its numbers are plausible; F3+Y: the
+   chunks are coloured, a forest warmer than a plain, and the colours go when it is pressed again.
+
 ## Blocks (15 minutes)
 
 7. **Mining.** Hold the button and go from block to block; with and without the right tool; the

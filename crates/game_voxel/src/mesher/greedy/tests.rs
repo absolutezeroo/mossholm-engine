@@ -1,6 +1,7 @@
 //! The greedy mesher against the naive one, face by face, what it merges and never merges, and the
 //! size of its meshes.
 
+mod counted;
 mod lit;
 mod merging;
 mod sizes;

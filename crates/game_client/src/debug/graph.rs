@@ -214,7 +214,7 @@ fn spawn_graphs(
     }
 }
 
-fn toggle_graphs(
+pub(super) fn toggle_graphs(
     mut actions: MessageReader<'_, '_, DebugAction>,
     mut graphs: Query<'_, '_, (&Graph, &mut Visibility)>,
 ) {
