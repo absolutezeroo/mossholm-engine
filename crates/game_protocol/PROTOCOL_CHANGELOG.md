@@ -5,11 +5,12 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
-## v31 — 2026-12-26
+## v32 — 2026-12-26
 
+- 31 is not in this history yet: it is set aside for another change, being written.
 - The packs of the world (ADR 0072, amendment of 2026-12-26). `PreGameToClient::Announce { content_hash, packs }`: after the hash, the ids of the packs the server's world plays with, in load order, the engine's first: a list of at most `MAX_WORLD_PACKS` = 256 texts of at most `MAX_PACK_ID_BYTES` = 64 bytes, both checked at decode. The client draws players with what those of its own packs bring, and leaves the ids it has no pack for. A server whose packs do not fit does not start.
 - A look may name a layer another pack adds to the character (ADR 0043, amendment of 2026-12-26): `LookName` also takes `:`, still 32 bytes at most. No byte of an earlier look changes; a v30 peer refuses such a name.
-- Goldens, for the owner's review: `pre_game` (the announcement's line ends with a list of two ids); `PROTOCOL_VERSION` 31: the version byte in `lan_golden.rs` becomes `1f`.
+- Goldens, for the owner's review: `pre_game` (the announcement's line ends with a list of two ids); `PROTOCOL_VERSION` 32: the version byte in `lan_golden.rs` becomes `20`.
 
 ## v30 — 2026-12-26
 

@@ -148,6 +148,6 @@ The owner's decision: "a character must always be visible"; "these are a kind of
 
 **Options.** (1) *A file of its own, `wardrobes/<name>.ron`, that names the character and adds layers (chosen).* (2) *A `characters/player.ron` in each pack, merged with the game's*: the whole format to merge, for layers alone. (3) *Change nothing*: each such pack would replace the game's file, so two could never go together.
 
-**Decision.** `skins::add_wardrobes` adds the layers of the world's packs to the character, each under `pack:name`, on the server and on each client from its own files. A pack never changes nor replaces a layer of another, and never touches the body. A look still travels by names; `LookName` takes `:` as well (protocol 31, still 32 bytes at most).
+**Decision.** `skins::add_wardrobes` adds the layers of the world's packs to the character, each under `pack:name`, on the server and on each client from its own files. A pack never changes nor replaces a layer of another, and never touches the body. A look still travels by names; `LookName` takes `:` as well (protocol 32, still 32 bytes at most).
 
 **Consequences.** A client that has not the pack draws the character's own layer instead, as for any unknown name: images are never sent. A shape's layers stay within one texture array, 256 at most. Categories, palettes, shapes and geometry parts still come from the character's own file.

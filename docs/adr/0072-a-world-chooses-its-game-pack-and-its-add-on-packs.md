@@ -147,7 +147,7 @@ pack installed. A pack changed the players of worlds that do not play with it, a
 fill the same slot, each fine in its own world, kept the client from starting.
 
 **Options.** (1) *The server names its packs when it announces its content (chosen)*: a list of ids,
-protocol v31. (2) *The client guesses them from the namespaces of the blocks and items it receives*:
+protocol v32. (2) *The client guesses them from the namespaces of the blocks and items it receives*:
 no change on the wire, but a pack that brings looks alone has neither. (3) *A setting of the player*:
 two lists to keep the same by hand.
 
