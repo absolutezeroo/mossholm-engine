@@ -9,8 +9,8 @@ use game_content::items::ConsumedItems;
 use game_content::statuses::PackStatuses;
 use game_protocol::ContentName;
 use game_sim::{
-    BodyMotion, Fall, GaugeNames, Gauges, GaugesHeld, MoveState, TICK_HZ, VoxelWorld, climbs_at,
-    landed_on, touched,
+    BodyMotion, Doing, Fall, GaugeNames, Gauges, GaugesHeld, MoveState, TICK_HZ, VoxelWorld,
+    climbs_at, landed_on, touched,
 };
 use game_voxel::{BlockId, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
 
@@ -160,7 +160,7 @@ impl Harmed {
     }
 
     /// Takes what `hit` does, but for what is resisted; whether it took any. `whoever`: from one who
-    /// builds freely too.
+    /// builds freely, or is where nothing harms, too.
     pub fn take(
         &mut self,
         rules: &BodyRules,
@@ -176,6 +176,9 @@ impl Harmed {
             source,
             ..
         } = hit;
+        if !whoever && held.doing().has(Doing::SAFE) {
+            return false;
+        }
         let resisted = (self.resists.iter())
             .find(|(resisted, _)| *resisted == kind)
             .map_or(0, |(_, percent)| (*percent).min(100));

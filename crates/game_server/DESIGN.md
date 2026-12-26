@@ -278,7 +278,7 @@ A script reads the world through `scripts/world.rs`. The runtime owns what it is
 
 A script's timers (`timers`) live beside the storage, one set a script, saved as rows of the same table (kind 1, the key the script's name and the timer's). A timer due is queued for its script at the start of the run, and ends as its handler runs: one stopped or started again meanwhile is not heard, one whose handler fails stays. Only the soonest of each script is looked at.
 
-The areas scripts protect (`areas`) are kept by the server (`src/protected.rs`), not by the runtime: a command makes or ends one, it is saved as a row of kind 2, and the edit check refuses as a missing right what a player not listed does inside (`FrameEdits::request`). No script runs to judge an area, so none can open one by failing.
+The areas scripts protect (`areas`) are kept by the server (`src/protected.rs`), not by the runtime: a command makes or ends one, it is saved as a row of kind 2, and the edit check refuses as a missing right what a player not listed does inside (`FrameEdits::request`). No script runs to judge an area, so none can open one by failing. An area may be `harmless`: `SafePlaces::hold` says whether nothing harms at a place, from the areas and from `safe_spawn_blocks` around the spawn point, and `gauges::step` then sets `Doing::SAFE` ("Harm and death").
 
 ### Deciding an edit
 
@@ -392,6 +392,12 @@ feel it), `inventory` (but closing a screen), `emotes`, the scripts' `screens.op
 (`Placing`), alive. Of a death only the empty gauge is saved: one who left dead is dead as it joins
 (`session/join/steps.rs`). `/harm` alone takes from who builds freely, since every world with cheats
 is one where all do.
+Two more things come to a body. `struck_by_blocks` does what the blocks' rules asked (`harm`, `give`,
+`end` of `responds`): `ResponseRules::judge` finds who is struck, the frame queues it in `BodiesStruck`,
+bounded, and it is done after the next `step`. And where nothing harms (`Doing::SAFE`), `Harmed::take`
+refuses every kind but one a command asks for, and `game_sim::Gauges` leaves out the changes that name a
+`harm`.
+
 Tests: `src/gauges/tests/harmed.rs`, `src/commands/harm/tests.rs`, `tests/connection/gauges.rs`.
 
 ### Fly

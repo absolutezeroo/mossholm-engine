@@ -1,7 +1,7 @@
 //! What lasts on a player: given, given again, over, followed by another, resisted, and kept or not by
 //! a death, a leave and a pack taken away.
 
-use game_content::blocks::{FluidContact, PackSource, load_packs};
+use game_content::blocks::{BodyDeed, FluidContact, PackSource, load_packs};
 use game_content::harms::{HarmSource, load_harms};
 use game_content::statuses::{StatusSource, load_statuses};
 use game_content::test_support::{
@@ -186,6 +186,37 @@ impl Game {
 }
 
 const S: u32 = TICK_HZ;
+
+/// The rule of a block gives a status, for its own time or the status's, and takes one off.
+#[test]
+fn the_rule_of_a_block_gives_and_ends() {
+    let mut game = Game::new();
+    let give = |status: &str, lasts_ms| BodyDeed::Give {
+        status: status.into(),
+        lasts_ms,
+    };
+    let left = |game: &Game, name: &str| {
+        let statuses = game.app.world().get::<Statuses>(game.player).unwrap();
+        let held = statuses.iter().find(|held| held.name.as_str() == name)?;
+        held.until
+    };
+    game.act(|on| on.struck(&give("m:proof", Some(1_000))));
+    game.act(|on| on.struck(&give("m:wet", None)));
+    game.act(|on| on.struck(&give("m:nothing", None)));
+    let next = game.now().after_ticks(TICK_HZ);
+    assert_eq!(left(&game, "m:proof"), Some(next));
+    let count = |game: &Game| {
+        let statuses = game.app.world().get::<Statuses>(game.player).unwrap();
+        statuses.iter().count()
+    };
+    assert_eq!(count(&game), 2);
+    let end = |status: &str| BodyDeed::End {
+        status: status.into(),
+    };
+    game.act(|on| on.struck(&end("m:wet")));
+    game.act(|on| on.struck(&end("m:nothing")));
+    assert_eq!(count(&game), 1);
+}
 
 #[test]
 fn a_status_takes_its_due_then_is_over() {

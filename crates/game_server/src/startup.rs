@@ -77,6 +77,7 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
         .insert_resource(config.interest_limits())
         .insert_resource(config.gaze_limits())
         .insert_resource(config.emote_limits())
+        .insert_resource(config.safe_spawn())
         .insert_resource(config.script_settings())
         .insert_resource(config.world_limits())
         .insert_resource(config.mechanism_limits())

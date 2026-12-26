@@ -129,6 +129,24 @@ fn a_player_who_builds_freely_loses_nothing_unless_the_gauge_says_so() {
     assert_eq!(rates, [2_000, -1_000]);
 }
 
+/// Where nothing harms, what goes down by a harm stays; the rest goes on, a status's too.
+#[test]
+fn what_a_harm_takes_as_time_passes_waits_where_its_player_is_safe() {
+    let gauges = gauges(&[
+        (
+            "a.ron",
+            r#"(max: 9, start: 5, changes: [(each_s: -1, harm: "m:cold"), (each_s: 2)])"#,
+        ),
+        ("b.ron", "(max: 9, start: 5, changes: [(each_s: -1)])"),
+    ]);
+    let mut held = gauges.held(0, |_| None);
+    let rates = |held: &GaugesHeld| -> Vec<i32> { held.flows().iter().map(Flow::rate).collect() };
+    gauges.step(&mut held, Doing::default(), 0);
+    assert_eq!(rates(&held), [1_000, -1_000]);
+    gauges.step(&mut held, Doing::default().with(Doing::SAFE, true), 1);
+    assert_eq!(rates(&held), [2_000, -1_000]);
+}
+
 #[test]
 fn a_clock_behind_or_far_ahead_gives_a_value_within_the_bounds() {
     let bounds = GaugeBounds { min: 0, max: 1_000 };

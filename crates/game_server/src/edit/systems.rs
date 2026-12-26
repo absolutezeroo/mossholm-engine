@@ -26,7 +26,7 @@ use crate::commands::{Rights, ServerRights};
 use crate::effects::{ParticlesAsked, SoundsAsked};
 use crate::far::ServerSurface;
 use crate::gauges::Dead;
-use crate::mechanisms::{BlockUpdates, Bounded, CollapseRules, MechanismLimits};
+use crate::mechanisms::{BlockUpdates, BodiesStruck, Bounded, CollapseRules, MechanismLimits};
 use crate::protected::Areas;
 use crate::schedule::ServerSet;
 use crate::session::{HostLink, LinkIdentity, SessionPlayer, Sessions};
@@ -351,6 +351,7 @@ pub(crate) struct Followers<'w> {
     saves: ResMut<'w, ChunkSaves>,
     particles: ResMut<'w, ParticlesAsked>,
     sounds: ResMut<'w, SoundsAsked>,
+    struck: ResMut<'w, BodiesStruck>,
 }
 
 /// Every frame, edits or not: what time does, the changes' consequences (blocks losing their support
@@ -383,6 +384,7 @@ pub(crate) fn settle_edits(
         mut saves,
         mut particles,
         mut sounds,
+        mut struck,
     } = followers;
     let limits = limits.clamped();
     frame.begin_settling();
@@ -425,6 +427,9 @@ pub(crate) fn settle_edits(
     }
     for started in frame.take_sounds() {
         sounds.ask(started);
+    }
+    for (player, does) in frame.take_struck() {
+        struck.add(player, does);
     }
     frame.flow(&mut flow, &mut updates.flow, limits.flow, observed, &bodies);
     frame.settle(&mut flow, updates, limits.settle_budget(), &bodies);

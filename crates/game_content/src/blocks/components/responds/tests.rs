@@ -73,6 +73,47 @@ fn a_rule_says_what_each_state_becomes() {
     assert_eq!(read.turns, [CellTurn::IDENTITY; 8]);
 }
 
+/// What a rule does to players is read whole, amounts in thousandths, and changes no block.
+#[test]
+fn a_rule_does_things_to_players() {
+    let text = answering(
+        r#"(on: [after(ms: 1000)], when: { "on": true },
+            do: [harm(harm: "ns:thorns", amount: 1.5),
+                 give(status: "ns:slow", lasts_s: 2, within: 3), give(status: "ns:warm"),
+                 end(status: "ns:cold", within: 16)])"#,
+    );
+    let read = rules(&text);
+    let [rule] = read.rules.as_slice() else {
+        panic!("one rule: {read:?}");
+    };
+    assert_eq!(rule.change, ResponseChange::Stays);
+    let bodies = |within, does| ResponseBodies { within, does };
+    let give = |status: &str, lasts_ms| BodyDeed::Give {
+        status: status.into(),
+        lasts_ms,
+    };
+    assert_eq!(
+        rule.bodies,
+        [
+            bodies(
+                0,
+                BodyDeed::Harm {
+                    harm: "ns:thorns".into(),
+                    amount: 1_500,
+                }
+            ),
+            bodies(3, give("ns:slow", Some(2_000))),
+            bodies(0, give("ns:warm", None)),
+            bodies(
+                16,
+                BodyDeed::End {
+                    status: "ns:cold".into()
+                }
+            ),
+        ]
+    );
+}
+
 /// A word alone changes nothing, another block takes the place with or without what both have, and
 /// the sides are turned with the state.
 #[test]
@@ -161,6 +202,22 @@ fn a_mistake_names_its_rule() {
     for (rule, expected) in [
         (r#"(on: [], do: [tell(word: "ns:a")])"#, "`on` is empty"),
         ("(on: [loaded], do: [])", "`do` is empty"),
+        (
+            r#"(on: [loaded], do: [harm(harm: "ns:a", amount: 0)])"#,
+            "an `amount` harms from 0.001 up",
+        ),
+        (
+            r#"(on: [loaded], do: [harm(harm: "loud", amount: 1)])"#,
+            "`loud` is no name of a harm",
+        ),
+        (
+            r#"(on: [loaded], do: [give(status: "ns:a", lasts_s: 0)])"#,
+            "`lasts_s` is from",
+        ),
+        (
+            r#"(on: [loaded], do: [end(status: "ns:a", within: 17)])"#,
+            "is not from 0 to 16",
+        ),
         (
             r#"(on: [loaded, loaded], do: [tell(word: "ns:a")])"#,
             "`on` names an event twice",

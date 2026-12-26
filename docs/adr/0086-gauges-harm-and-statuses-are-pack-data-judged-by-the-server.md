@@ -40,6 +40,7 @@ Chosen option: **1**. Option 2 calls every script for every player all the time,
 7. **The display** of each pack is added to the others' (`assets/ui/hud/<name>.ron`), which closes the open point of ADR 0071. A client reads a gauge by name, with no script.
 8. **Looks are the clients'**: `assets/statuses/<name>.ron` and `assets/harms/<name>.ron`, found by name, neither hashed nor sent. A player's statuses come with it (4); the harm that last struck it comes as a name and a count (`PlayerHurt`, protocol v47), replicated to those who see the player and never predicted: how much it took is told to nobody else.
 9. **An item is consumed by holding its use** (`consumed` of `items/<name>.ron`, protocol v48). The client says when it starts and stops, never that it is done: the time is the server's. What goes, what it leaves and what it does are one commit. Nothing of it is predicted but the gesture.
+10. **A block's rule may act on players** (`harm`, `give`, `end` of `responds`, ADR 0058), at a distance written in it. **A place may be harmless**: data the server keeps (an area, `safe_spawn_blocks`), so no script is asked before a harm (6).
 
 ### Consequences
 

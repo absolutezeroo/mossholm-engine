@@ -39,6 +39,8 @@ impl Doing {
     pub const BREATHLESS: Self = Self(1 << 7);
     /// The player builds without paying for blocks.
     pub const BUILDS_FREELY: Self = Self(1 << 8);
+    /// The player is where nothing harms: what a harm takes as time passes takes nothing.
+    pub const SAFE: Self = Self(1 << 9);
 
     /// This, and `other` if `also`.
     #[must_use]
@@ -612,8 +614,10 @@ impl Gauge {
         let moves = (sway.moves.iter())
             .filter(|moved| moved.gauge == number)
             .map(|moved| (moved.each_s, moved.harm.as_deref()));
+        let safe = doing.has(Doing::SAFE);
         let rate: i64 = own
             .chain(moves)
+            .filter(|(each_s, harm)| *each_s > 0 || !(safe && harm.is_some()))
             .map(|(each_s, harm)| sway.left(each_s, harm))
             .filter(|each_s| *each_s > 0 || !spared)
             .map(i64::from)

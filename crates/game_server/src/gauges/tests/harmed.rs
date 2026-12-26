@@ -3,17 +3,20 @@
 
 use std::collections::BTreeMap;
 
+use game_content::blocks::BodyDeed;
 use game_content::harms::{HarmSource, load_harms};
 use game_content::test_support::{GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST, shipped};
 use game_net::{Act, PlayerAction};
 use game_protocol::MoveInput;
+use game_protocol::PlayerId;
 use game_sim::SimVel;
 use game_voxel::{BlockId, BlockPos, SUB_BLOCK_UNITS};
 
 use super::super::death::{Dead, come_back, leave_all};
 use super::*;
-use crate::mechanisms::{FlowRules, TouchRules};
-use crate::session::Teleported;
+use crate::mechanisms::{BodiesStruck, FlowRules, TouchRules};
+use crate::protected::SafeSpawn;
+use crate::session::{SessionPlayer, Teleported};
 use crate::world::SpawnPoint;
 
 const U: i32 = SUB_BLOCK_UNITS;
@@ -234,6 +237,68 @@ fn who_builds_freely_is_spared() {
         });
     game.stands(1);
     assert_eq!(game.words(), Some("mossholm_survival.death.burn"));
+}
+
+/// Where nothing harms, only a command does; one step out, everything does again.
+#[test]
+fn nothing_harms_near_a_safe_spawn_but_a_command() {
+    let mut game = Game::on("magma_block");
+    let before = game.life();
+    // The spawn point is five blocks away, and three up.
+    game.app.insert_resource(SafeSpawn(5));
+    game.stands(1);
+    game.falls(4);
+    game.stands(60);
+    assert_eq!(game.life(), before);
+    game.app.insert_resource(SafeSpawn(4));
+    game.stands(60);
+    assert!(game.life() < before);
+}
+
+/// The harm a block's rule does reaches the player it names, once; nothing of it is done to one who is
+/// dead, nor kept for later.
+#[test]
+fn the_rule_of_a_block_harms_the_player_it_names() {
+    let mut game = Game::on("stone");
+    let player = PlayerId::new(1).unwrap();
+    game.app
+        .init_resource::<BodiesStruck>()
+        .add_systems(FixedPostUpdate, struck_by_blocks.after(step));
+    game.app
+        .world_mut()
+        .entity_mut(game.player)
+        .insert(SessionPlayer {
+            player,
+            session: game_persistence::PlayerSession::FIRST,
+        });
+    let strike = |game: &mut Game, player, does| {
+        let mut struck = game.app.world_mut().resource_mut::<BodiesStruck>();
+        struck.add(player, does);
+        game.stands(1);
+    };
+    let burn = |amount| BodyDeed::Harm {
+        harm: "mossholm_survival:burn".into(),
+        amount,
+    };
+    strike(&mut game, player, burn(2_000));
+    assert_eq!(game.life(), 18_000);
+    game.stands(3);
+    assert_eq!(game.life(), 18_000, "once");
+    strike(&mut game, PlayerId::new(2).unwrap(), burn(2_000));
+    assert_eq!(game.life(), 18_000, "another's");
+    let unknown = BodyDeed::Harm {
+        harm: "mossholm_survival:nothing".into(),
+        amount: 2_000,
+    };
+    strike(&mut game, player, unknown);
+    assert_eq!(game.life(), 18_000);
+
+    strike(&mut game, player, burn(60_000));
+    game.stands(1);
+    assert_eq!(game.words(), Some("mossholm_survival.death.burn"));
+    strike(&mut game, player, burn(1_000));
+    let struck = game.app.world().resource::<BodiesStruck>();
+    assert!(struck.is_empty(), "nothing is kept for later");
 }
 
 #[test]

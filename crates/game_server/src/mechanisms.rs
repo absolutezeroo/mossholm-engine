@@ -73,6 +73,7 @@ pub use limits::MechanismLimits;
 pub(crate) use limits::SettleBudget;
 pub use pushes::{DEFAULT_PUSH_RETRY_TICKS, MAX_PUSH_RETRY_TICKS, PushRules, PushUpdates};
 pub use record::EditRecord;
+pub(crate) use responses::BodiesStruck;
 pub use responses::{
     DEFAULT_MAX_RESPONSE_CHAIN, DEFAULT_RESPONSES_PER_CHUNK_PER_TICK, DEFAULT_RESPONSES_PER_TICK,
     MAX_RESPONSE_CHAIN, MAX_RESPONSES_PER_TICK, ResponseLimits, ResponseRules, ResponseUpdates,

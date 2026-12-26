@@ -1,5 +1,5 @@
 //! Reads the statuses of a set of packs (`statuses/<name>.ron`, ADR 0086), every error collected, those
-//! of the harms, the fluids and the consumed items that name what no pack has included.
+//! of the harms, the fluids, the blocks and the consumed items that name what no pack has included.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -7,7 +7,7 @@ use super::{
     Again, MAX_BODY_PERCENT, MAX_PACK_STATUSES, MAX_STATUS_FILE_BYTES, MAX_STATUS_GAUGES,
     MAX_STATUS_MS, MAX_STATUS_NAME_BYTES, PackStatuses, StatusBody, StatusRules,
 };
-use crate::blocks::LoadedPacks;
+use crate::blocks::{BodyDeed, LoadedPacks};
 use crate::harms::PackHarms;
 use crate::{ContentError, LoadError, file_stem, pack::PackManifest, parse_ron_with};
 
@@ -102,6 +102,15 @@ pub fn load_statuses<S: AsRef<str>>(
         {
             let message = format!("a fluid gives `{status}`: it lasts a second at least");
             errors.push(problem(&format!("block `{block}`"), message));
+        }
+    }
+    let of_rules = (loaded.rules.responds.deeds()).filter_map(|(block, does)| match does {
+        BodyDeed::Give { status, .. } | BodyDeed::End { status } => Some((block, &**status)),
+        BodyDeed::Harm { .. } => None,
+    });
+    for (block, status) in of_rules.collect::<BTreeSet<(&String, &str)>>() {
+        if !known(status) {
+            errors.push(problem(&format!("block `{block}`"), unknown(status)));
         }
     }
     let consumed = &loaded.rules.consumed;

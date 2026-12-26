@@ -166,6 +166,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     Let go half way, change slot, mine: nothing is lost. Look at it in first person, from outside (F5) and
     on another player. `/gauge hunger 0`: life goes down to half a heart and stays there. The hunger bar is
     above the right end of the block bar, breath over it under water.
+11u. **Blocks and places** (ADR 0086), neither built nor tested yet. In a copy of a block's file put
+    `responds(rules: [(on: [stepped_on], do: [give(status: "mossholm_survival:leaping", lasts_s: 5)])])`: step
+    on it. `safe_spawn_blocks: 16` in `server.ron`: near the spawn a fall and magma take nothing; farther, they do.
 
 ## The player (10 minutes)
 

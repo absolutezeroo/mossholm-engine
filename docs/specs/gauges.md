@@ -96,7 +96,7 @@ The scripts' own work is merged. Steps G1 to G3b touch none of its files; G4a do
 | G3b | The look of statuses and harms: list on the screen, tint, veil, lean, particles, sound | compiled, tests not run |
 | G4a | The script modules `gauges`, `statuses`, `harms` | compiled, guest rebuilt, tests not run |
 | G4b | Consumed items | written, not compiled |
-| G4b | `responds` and `areas` | |
+| G4b | `responds` and `areas` | written, not compiled; `harmless` not in the script API yet |
 | G4b | Animations, particles and sounds by gauge | |
 
 Compiled once, at the end. The game pack turns on life, breath, falls and hunger. Its food and potions
@@ -216,6 +216,38 @@ come by `/give` alone until drops and recipes exist (step I5).
 | The last use of an item that wears | Then only, it leaves its other item |
 | A look with no `consume` entry | Nothing is drawn; the rules are the same |
 | An item gives a status and ends all of them | It ends first, then gives |
+
+## What G4b decides: blocks and places
+
+- A block's rule (`responds`) may `harm`, `give` a status or `end` one: to the players on the block or in its
+  outline, or `within` so many blocks of it (16 at most). With `after`, a block does it again and again while
+  someone holds its chunk; with `stepped_on` or `entered`, to who comes.
+- `hurts` stays what a block does by being touched; a rule is for what depends on its state, on an event or
+  on a distance.
+- Who is struck is decided as the rule runs, on the world as it then is; it is done to their gauges at the
+  next tick. A rule put off (someone in the way) strikes nobody until it runs.
+- A place is harmless in two ways: an area a mod protects, once it says `harmless`, and `safe_spawn_blocks`
+  of `server.ron`, so many blocks around the spawn point (0: nowhere), which protects no block.
+- Where nothing harms, no kind of harm takes anything, as time passes or at once, scripts' included, so no
+  harm gives its status either. What goes down with no `harm` goes on: breath, hunger. `/harm` alone acts.
+
+| Case | What happens |
+|---|---|
+| A player on a block of several cells | Struck once: the block answers as one |
+| Two blocks strike in one tick | Both do; a harm of a rule waits for no `every_ms` |
+| One who builds freely | Takes no harm, gets the statuses |
+| Dead, being placed, or gone in between | Nothing, and nothing is kept for later |
+| Thousands of blocks at once | 256 deeds a frame, the rest are left out |
+| Poisoned, then into a harmless place | The status stays and takes nothing there |
+| An area saved by an older version | Read as before: not harmless |
+
+```ron
+// In `components` of a block with `properties: { "on": bool }`: while on, it heals who is near.
+responds(rules: [
+    (on: [after(ms: 2000)], when: { "on": true },
+     do: [give(status: "mymod:regeneration", lasts_s: 3, within: 4)]),
+])
+```
 
 ## Bounds
 

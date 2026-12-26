@@ -9,18 +9,23 @@
 //! that kills is empty in [`death`]. What became of each player is told once a tick ([`Became`],
 //! [`news`]), for who listens: the scripts.
 
+use std::collections::BTreeMap;
+
 use bevy::prelude::*;
+use game_content::blocks::BodyDeed;
 use game_net::{PaysForBlocks, PlayerHurt, WorldChannel};
 use game_persistence::{StoredGauge, StoredStatus};
-use game_protocol::{BoundedList, GaugeNow, GaugesNow, WorldToClient};
+use game_protocol::{BoundedList, GaugeNow, GaugesNow, PlayerId, WorldToClient};
 use game_sim::{
     Blocks, Bodies, BodyChange, BodyState, Doing, GaugeNames, Gauges, GaugesHeld, MoveAbilities,
     MoveState, PrevSimPos, SimPos, Statuses, Tick, VoxelWorld, doing,
 };
 use lightyear::prelude::{ControlledBy, MessageSender};
 
+use crate::mechanisms::BodiesStruck;
+use crate::protected::SafePlaces;
 use crate::schedule::ServerSet;
-use crate::session::Placing;
+use crate::session::{Placing, SessionPlayer};
 use crate::streaming::ChunkStream;
 use crate::world::WorldClock;
 
@@ -222,7 +227,7 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(
             FixedPostUpdate,
             (
-                step.in_set(GaugeStep::Goes),
+                (step, struck_by_blocks).chain().in_set(GaugeStep::Goes),
                 news::tell.in_set(GaugeStep::Told),
             ),
         )
@@ -235,6 +240,7 @@ pub(crate) fn plugin(app: &mut App) {
             .run_if(crate::shutdown::running),
         );
     app.init_resource::<BodyRules>()
+        .init_resource::<BodiesStruck>()
         .add_observer(death::leave_all)
         .add_observer(settle_entering);
 }
@@ -277,6 +283,7 @@ fn step(
     rules: Option<Res<'_, GaugeRules>>,
     content: Res<'_, BodyRules>,
     (clock, tick): (Res<'_, WorldClock>, Res<'_, Tick>),
+    safe_places: SafePlaces<'_>,
     mut players: Query<
         '_,
         '_,
@@ -339,7 +346,8 @@ fn step(
             gauges.told &= !rules.step(&mut gauges.held, doing, now);
             continue;
         };
-        let doing = doing.with(Doing::BUILDS_FREELY, !pays);
+        let safe = safe_places.hold(feet.0);
+        let doing = (doing.with(Doing::BUILDS_FREELY, !pays)).with(Doing::SAFE, safe);
         let PlayerGauges {
             held, harmed, told, ..
         } = gauges;
@@ -391,6 +399,47 @@ fn step(
         commands
             .entity(entity)
             .try_insert(Dead::by(kind.and_then(|kind| kind.words.as_deref())));
+    }
+}
+
+/// Does to each player what the blocks' rules asked (ADR 0058): one who left, is dead or is being placed
+/// gets none of it.
+fn struck_by_blocks(
+    mut struck: ResMut<'_, BodiesStruck>,
+    rules: Option<Res<'_, GaugeRules>>,
+    content: Res<'_, BodyRules>,
+    (clock, tick): (Res<'_, WorldClock>, Res<'_, Tick>),
+    mut players: Query<
+        '_,
+        '_,
+        (&SessionPlayer, &mut PlayerGauges, &mut Statuses),
+        (Without<Placing>, Without<Dead>),
+    >,
+) {
+    if struck.is_empty() {
+        return;
+    }
+    let mut asked: BTreeMap<PlayerId, Vec<BodyDeed>> = BTreeMap::new();
+    for (player, does) in struck.take() {
+        asked.entry(player).or_default().push(does);
+    }
+    let Some(rules) = rules else {
+        return;
+    };
+    for (session, mut gauges, mut statuses) in &mut players {
+        let Some(asked) = asked.remove(&session.player) else {
+            continue;
+        };
+        let mut lasting = Lasting {
+            bodies: &content,
+            rules: &rules,
+            gauges: gauges.bypass_change_detection(),
+            statuses: &mut statuses,
+            at: Moment::after(*tick, *clock),
+        };
+        for does in &asked {
+            lasting.struck(does);
+        }
     }
 }
 

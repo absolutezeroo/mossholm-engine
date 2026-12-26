@@ -4,7 +4,7 @@
 //! again only when they change.
 
 use bevy::prelude::*;
-use game_content::blocks::FluidContact;
+use game_content::blocks::{BodyDeed, FluidContact};
 use game_content::statuses::{Again, Cannot, PackStatuses, StatusBody, StatusRules};
 use game_persistence::{MAX_SAVED_STATUSES, StoredStatus};
 use game_protocol::{BoundedList, ContentName};
@@ -196,6 +196,11 @@ impl Moment {
         self.clock
     }
 
+    #[cfg(test)]
+    pub(super) fn after_ticks(self, ticks: u32) -> u32 {
+        self.plus(ticks)
+    }
+
     /// How many ticks it is after `earlier`.
     const fn since(self, earlier: Self) -> u32 {
         self.next.0.wrapping_sub(earlier.next.0)
@@ -264,14 +269,37 @@ impl Lasting<'_, '_> {
         true
     }
 
-    /// Harms the player by `kind` for `amount` thousandths as a block would, one who builds freely
-    /// being spared, with the statuses the harm gives.
-    pub fn deal(&mut self, kind: u16, amount: i32) {
+    /// What the rule of a block does to the player. A harm or a status that is not there does nothing: the
+    /// content's loader checked them.
+    pub(super) fn struck(&mut self, does: &BodyDeed) {
+        let bodies = self.bodies;
+        match does {
+            BodyDeed::Harm { harm, amount } => {
+                if let Some(kind) = bodies.touch.kind(harm) {
+                    self.deal(kind, *amount, Source::Block);
+                }
+            }
+            BodyDeed::Give { status, lasts_ms } => {
+                if let Some(status) = bodies.statuses.number(status) {
+                    self.give(status, lasts_ms.map(status_ticks));
+                }
+            }
+            BodyDeed::End { status } => {
+                if let Some(status) = bodies.statuses.number(status) {
+                    self.end(status);
+                }
+            }
+        }
+    }
+
+    /// Harms the player by `kind` for `amount` thousandths, from `source`: one who builds freely or is
+    /// where nothing harms is spared. With the statuses the harm gives.
+    pub fn deal(&mut self, kind: u16, amount: i32, source: Source) {
         let hit = Hit {
             kind,
             amount,
             every: 0,
-            source: Source::Script,
+            source,
         };
         let now = self.at.clock;
         let PlayerGauges {

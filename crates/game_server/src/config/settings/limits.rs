@@ -27,6 +27,7 @@ use crate::mechanisms::{
 };
 use crate::metrics::SlowTickSettings;
 use crate::player_interest::PlayerInterestLimits;
+use crate::protected::SafeSpawn;
 use crate::roles::DefaultRoleFlight;
 use crate::scripts::ScriptSettings;
 use crate::session::{JoinLimits, ticks_of_ms};
@@ -115,6 +116,11 @@ impl ServerConfig {
             log_lines_per_tick: size(self.script_log_lines_per_tick.value),
             warn_interval_ticks: self.script_warn_interval_ticks.value,
         }
+    }
+
+    /// How far from the spawn point nothing harms a player (ADR 0086).
+    pub(crate) fn safe_spawn(&self) -> SafeSpawn {
+        SafeSpawn(self.safe_spawn_blocks.value)
     }
 
     /// How often a player may start an emote (ADR 0074).

@@ -14,12 +14,15 @@
 
 use std::collections::BTreeMap;
 
-use game_content::blocks::{Responds, ResponseChange, ResponseEvent, ResponseTest, TypeResponses};
-use game_protocol::{EffectName, SoundName};
+use bevy::prelude::Resource;
+use game_content::blocks::{
+    BodyDeed, Responds, ResponseBodies, ResponseChange, ResponseEvent, ResponseTest, TypeResponses,
+};
+use game_protocol::{EffectName, PlayerId, SoundName};
 use game_sim::VoxelWorld;
 use game_voxel::{
-    BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage, Face, LocalPos,
-    registry::BlockType, shape::CellTurn,
+    Aabb, BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage, Face, LocalPos,
+    SUB_BLOCK_UNITS, SubBlockPos, registry::BlockType, shape::CellTurn,
 };
 
 use super::around::{Around, Names, Sides, Standing, Test, across, first_part, standing};
@@ -44,6 +47,29 @@ pub const MAX_RESPONSE_CHAIN: u16 = 4096;
 /// Cells a test may read for the price of one event, or of one cell written: past it, an event takes
 /// more of the tick's budget.
 const CELLS_AN_EVENT: usize = 64;
+/// The most things the blocks' rules do to players between two ticks of their gauges: past them, the
+/// next ones are not done.
+const MAX_STRUCK: usize = 4096;
+
+/// What the blocks' rules did to players, in order, until their gauges and statuses take it.
+#[derive(Resource, Default, Debug)]
+pub(crate) struct BodiesStruck(Vec<(PlayerId, BodyDeed)>);
+
+impl BodiesStruck {
+    pub fn add(&mut self, player: PlayerId, does: BodyDeed) {
+        if self.0.len() < MAX_STRUCK {
+            self.0.push((player, does));
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn take(&mut self) -> Vec<(PlayerId, BodyDeed)> {
+        std::mem::take(&mut self.0)
+    }
+}
 
 /// What happened to a block. Sides are the world's.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -115,6 +141,8 @@ struct Rule {
     /// The effects of particles it starts, and the sounds.
     particles: Vec<EffectName>,
     sounds: Vec<SoundName>,
+    /// What it does to the players near.
+    bodies: Vec<ResponseBodies>,
 }
 
 /// An event a rule names, its sides the block's own.
@@ -155,6 +183,8 @@ pub(crate) struct Run {
     /// The effects of particles that start in the block, and the sounds.
     pub particles: Vec<EffectName>,
     pub sounds: Vec<SoundName>,
+    /// What is done to the bodies felt ([`Around::bodies`]), each by its place there.
+    pub struck: Vec<(usize, BodyDeed)>,
 }
 
 /// `event` of the block `id` at `pos`, as its first part has it: a block is told once of what happens
@@ -174,6 +204,24 @@ pub(crate) fn whole(
     match event {
         Event::After(_) => (at, Event::After(first)),
         _ => (at, event),
+    }
+}
+
+/// The cell `at` and all that is up to `within` blocks from its sides.
+fn reach(at: BlockPos, within: u8) -> Aabb {
+    let Aabb { min, max } = Aabb::block(at);
+    let far = i32::from(within) * SUB_BLOCK_UNITS;
+    Aabb {
+        min: SubBlockPos::new(
+            min.x.saturating_sub(far),
+            min.y.saturating_sub(far),
+            min.z.saturating_sub(far),
+        ),
+        max: SubBlockPos::new(
+            max.x.saturating_add(far),
+            max.y.saturating_add(far),
+            max.z.saturating_add(far),
+        ),
     }
 }
 
@@ -425,6 +473,7 @@ impl ResponseRules {
                         tells: rule.told(&cells, turn),
                         particles: rule.particles.clone(),
                         sounds: rule.sounds.clone(),
+                        struck: rule.struck(around, &cells),
                     });
                 }
             }
@@ -516,7 +565,28 @@ impl Rule {
             sounds: (rule.sounds.iter())
                 .filter_map(|sound| SoundName::new(sound))
                 .collect(),
+            bodies: rule.bodies.clone(),
         }
+    }
+
+    /// What it does to each of the bodies felt, for a block in `cells`.
+    fn struck(&self, around: Around<'_>, cells: &[BlockPos]) -> Vec<(usize, BodyDeed)> {
+        let mut struck = Vec::new();
+        if self.bodies.is_empty() {
+            return struck;
+        }
+        for (number, &body) in around.bodies.iter().enumerate() {
+            for ResponseBodies { within, does } in &self.bodies {
+                let reaches = cells.iter().any(|&at| match within {
+                    0 => touches(around.world, around.registry, body, at).any(),
+                    _ => reach(at, *within).overlaps(body),
+                });
+                if reaches {
+                    struck.push((number, does.clone()));
+                }
+            }
+        }
+        struck
     }
 
     /// Whether it names `word`, whoever says it.
