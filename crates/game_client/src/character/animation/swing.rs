@@ -2,6 +2,7 @@
 //! contact falls on the tick the block goes, whatever the time it takes.
 
 use super::clips::{Clip, Pose, Skeleton};
+use super::first_person::Raised;
 
 /// The fastest a clip is played to be on time, as a multiplier of its own speed. Past it the arm
 /// lands late.
@@ -15,6 +16,8 @@ pub struct SwingClip {
     pub clip: Clip,
     /// When it touches, in seconds from its start.
     pub contact: f32,
+    /// What its own player sees instead, as long.
+    pub first_person: Option<Clip>,
 }
 
 impl SwingClip {
@@ -163,6 +166,17 @@ impl Swing {
     /// without a jolt.
     pub fn weight(&self) -> f32 {
         self.shown * self.shown * (3.0 - 2.0 * self.shown)
+    }
+
+    /// As [`Self::lay`], for its own player: without a clip of its own, the arm is let go to the one the
+    /// others see.
+    pub fn raise(&self, skeleton: &Skeleton, swing: &SwingClip, raised: &mut Raised) {
+        if let Some(clip) = &swing.first_person {
+            let time = self.cycle.fract() * swing.clip.length();
+            raised.over(skeleton, clip, time, self.weight());
+        } else {
+            raised.give_way(self.weight());
+        }
     }
 
     pub fn lay(&self, skeleton: &Skeleton, swing: &SwingClip, pose: &mut Pose) {

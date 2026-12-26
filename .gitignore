@@ -49,6 +49,8 @@ __pycache__/
 
 # Docs
 docs/MOSSHOLM_V4/
+reports/
+research_notes/
 
 
 # The purchased PrimitiveTools pack and the held-item models derived from it: their licence forbids

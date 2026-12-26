@@ -9,6 +9,12 @@ Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or
 
 - What lies under a far view tile's samples (ADR 0046, amendment of 2026-12-26; 27 and 28 are not used here: other changes under way took them). `TILE_FORMAT_VERSION` 2: the bytes in `FarToClient::Tile`'s payload hold, after the tops' palette indices, as many for the blocks under them (block 0: nothing known), then a byte a sample for how many cells high the top is, then a byte a sample for the cells of air under it. Both are 0 for a block seen through the top (a fluid's bottom), both at least 1 for the ground under a top that hangs. The palette holds up to 2,048 blocks. The client refuses any other combination and a ground below the world, as any tile it cannot read. A payload is at most `MAX_TILE_PAYLOAD_LEN`, which grows with the format.
 - No message changes. Goldens, for the owner's review: `game_voxel/tests/far_golden.rs` (the version byte, and the three new parts); `PROTOCOL_VERSION` 29: the version byte in `lan_golden.rs` becomes `1d`.
+## v27 — 2026-12-25
+
+- Emotes (ADR 0074). `ClientIntent::Emote { tick, emote }`, appended last (index 14), on the `Intent` channel: the last tick its client had simulated, which the server waits for (a second at most, as for an edit), and an option of an `EmoteName`, a text `pack:name` of at most `MAX_EMOTE_NAME_BYTES` = 64 bytes, checked at decode. None ends the one played. Not answered; the server refuses what it has no rule for, what comes too soon and what its player's movement would end.
+- A replicated component, not predicted, registered last (id 9): `PlayerEmote { played }`, an option of `EmotePlayed { emote, since, still }`: the name, the server's tick it started at, and whether it ends when its player moves.
+- Goldens, for the owner's review: `edit_messages` (two lines added), `wire_format` component bytes (three lines added) and registration order (id 9 added).
+- `PROTOCOL_VERSION` 27: the LAN token request's and announcement's version byte becomes `1b` (`tests/lan_golden.rs`).
 
 ## v26 — 2026-12-25
 

@@ -117,6 +117,45 @@ fn the_hand_has_an_entry_for_each_thing_it_does() {
     }
 }
 
+/// A pack gives an emote of its own its look, and another look to one of a pack it depends on; what
+/// goes with nothing is told.
+#[test]
+fn an_emote_looks_as_its_pack_or_one_that_depends_on_it_says() {
+    let mut one = base();
+    let looks = r#"(
+        character: "base:player",
+        emote: { "base:bow": (clip: "bow", once: true), "base:sit": (clip: "sit", fade_ms: 300) },
+    )"#;
+    one.files.push(("emotes.ron".into(), looks.into()));
+    let mine = r#"(
+        character: "base:player",
+        emote: {
+            "base:bow": (clip: "low_bow", model: "models/bows.glb"),
+            "mod:hop": (clip: "hop"),
+        },
+    )"#;
+    let animations = load(&[one, pack("mod", &["base"], mine)]).unwrap();
+    let bow = &animations.emote["base:bow"];
+    assert_eq!((bow.clip.clip.as_str(), bow.clip.once), ("low_bow", false));
+    assert_eq!(bow.replaced, ["content/base/assets/animations/emotes.ron"]);
+    assert_eq!(animations.emote["base:sit"].clip.fade_ms, Some(300));
+    assert!(animations.models().contains_key("mod/models/bows.glb"));
+    let report = animations.report();
+    assert!(
+        report
+            .iter()
+            .any(|line| line.starts_with("emote mod:hop: `hop`")),
+        "{report:?}"
+    );
+
+    let emotes = ["base:bow", "base:sit", "base:unseen"]
+        .map(|name| (name.to_owned(), crate::EmoteRule::default()));
+    let told = animations.unmatched_emotes(&emotes.into_iter().collect());
+    assert_eq!(told.len(), 2, "{told:?}");
+    assert!(told[0].contains("`mod:hop`: no pack has it"), "{told:?}");
+    assert!(told[1].contains("`base:unseen`"), "{told:?}");
+}
+
 /// Whatever the order the packs are given in.
 #[test]
 fn a_pack_replaces_an_entry_of_one_it_depends_on() {
@@ -245,6 +284,20 @@ fn each_rule_of_a_file_is_told() {
             "expected a path",
         ),
         (body(r#"dance: (clip: "a")"#), "dance"),
+        (hand(r#"emote: { "base:a": (clip: "") }"#), "a clip's name"),
+        (hand(r#"emote: { "a": (clip: "a") }"#), "`namespace:name`"),
+        (
+            hand(r#"emote: { "other:a": (clip: "a") }"#),
+            "does not depend on",
+        ),
+        (
+            hand(r#"emote: { "base:a": (clip: "a", fade_ms: 2001) }"#),
+            "`fade_ms`",
+        ),
+        (
+            hand(r#"emote: { "base:a": (clip: "a", model: "a.png") }"#),
+            "expected a path",
+        ),
         (mine(r#"clip: "a", contact: 0.0"#), "a `contact` of 0"),
         (mine(r#"clip: "a", contact: inf"#), "a `contact` of inf"),
         (
@@ -268,4 +321,33 @@ fn an_unknown_character_is_refused() {
     let file = r#"(character: "base:nobody")"#;
     let error = refusal(&[base(), pack("mod", &["base"], file)]);
     assert!(error.contains("unknown character `base:nobody`"), "{error}");
+}
+
+/// What its own player sees of an arm: named beside the clip, in its model, and refused as it is.
+#[test]
+fn an_arm_may_have_a_clip_for_its_own_player() {
+    let with = |seen: &str| {
+        let file = BASE.replace(
+            r#"contact: 0.24)]"#,
+            &format!(
+                r#"contact: 0.24, first_person: "{seen}")], hold: [(clip: "carry", first_person: "{seen}")]"#
+            ),
+        );
+        pack("base", &[], &file)
+    };
+    let said = load(&[with("swing_seen")]).unwrap();
+    let seen = Some("swing_seen".to_owned());
+    assert_eq!(said.mine[&InHand::Anything].clip.first_person, seen);
+    assert_eq!(said.hold[&InHand::Anything].clip.first_person, seen);
+    assert_eq!(
+        load(&[base()]).unwrap().mine[&InHand::Anything]
+            .clip
+            .first_person,
+        None
+    );
+    let Err(LoadError::Invalid(errors)) = load(&[with(&"a".repeat(MAX_CLIP_NAME_BYTES + 1))])
+    else {
+        panic!("a name too long is taken");
+    };
+    assert_eq!(errors.len(), 2, "{errors:#?}");
 }

@@ -87,19 +87,24 @@ impl HeldEdits {
     /// The next request to apply once the server has simulated `now`, if its turn has come.
     pub(super) fn take_due(&mut self, now: Tick) -> Option<HeldEdit> {
         let next = self.0.front()?;
-        // Wrapping: a late request's lead is huge, so out of the range too.
-        let lead = next.tick.0.wrapping_sub(now.0);
         let went_back = || {
             self.0
                 .iter()
                 .skip(1)
                 .any(|later| is_before(later.tick, next.tick))
         };
-        if (1..=MAX_EDIT_LEAD_TICKS).contains(&lead) && !went_back() {
+        if is_ahead(next.tick, now) && !went_back() {
             return None;
         }
         self.0.pop_front()
     }
+}
+
+/// Whether what a client says it did at `tick` waits, the server having simulated `now`: it is ahead,
+/// and by no more than a client leads.
+pub(crate) fn is_ahead(tick: Tick, now: Tick) -> bool {
+    // Wrapping: a late request's lead is huge, so out of the range too.
+    (1..=MAX_EDIT_LEAD_TICKS).contains(&tick.0.wrapping_sub(now.0))
 }
 
 /// Whether `tick` comes before `other`, the counter wrapping.

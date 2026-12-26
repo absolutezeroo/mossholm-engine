@@ -1,11 +1,11 @@
 //! Poses every character from its simulated motion (`SimVel`, `MoveState`, both replicated, so
 //! remote players animate like the local one) in layers of our own (ADR 0074): the bones at rest,
 //! the clip of what the body does, faded in over the last one ([`fades`]), the arm that carries an
-//! item ([`carry`]), the arm that mines, places or uses ([`swing`]), then the torso and the head turned to the look ([`stance`]) and by the body's
-//! weight ([`weight`]). Bevy loads the clips
+//! item ([`carry`]), the emote ([`emote`]), the arm that mines, places or uses ([`swing`]), then the
+//! torso and the head turned to the look ([`stance`]) and by the body's weight ([`weight`]). Bevy loads the clips
 //! ([`clips`]) and evaluates none of them.
-//! Another player is drawn a little in the past: its clips, heading, body, fluid, look, item and
-//! what it does are those of the state drawn (`net::players::smoothing`), not of the last one received.
+//! Another player is drawn a little in the past: its clips, heading, body, fluid, look, item, emote
+//! and what it does are those of the state drawn (`net::players::smoothing`), not of the last one received.
 //! In a fluid (`game_sim::fluid_contact`, read from the fluids this client holds) a body off the
 //! ground swims, or treads when it goes nowhere.
 //! The gaits go on with the distance travelled, never with time, so that a foot on the ground
@@ -13,12 +13,16 @@
 //! The model turns, smoothed, towards its horizontal movement; one that looks elsewhere walks
 //! sideways or backward.
 //!
-//! Which clip plays for each movement and for what is mined with, the gaits' strides and when an
+//! This client's player sees its own body from its eyes in first person ([`first_person`]).
+//!
+//! Which clip plays for each movement, for what is mined with and for each emote, the gaits' strides and when an
 //! arm touches are the packs' ([`slots`], `game_content::CharacterAnimations`).
 
 mod carry;
 mod clips;
+mod emote;
 mod fades;
+mod first_person;
 mod slots;
 mod stance;
 mod swing;
@@ -27,7 +31,7 @@ mod timing_tests;
 mod weight;
 
 #[cfg(test)]
-pub(super) use clips::tests::shipped_clips;
+pub(crate) use clips::tests::shipped_clips;
 pub use slots::{Clips, Models};
 
 use std::time::Duration;
@@ -35,6 +39,7 @@ use std::time::Duration;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::{BodySlot, ItemType};
+use game_net::{EmotePlayed, PlayerEmote};
 use game_protocol::MoveInput;
 use game_sim::{
     Blocks, Bodies, BodyMotion, BodyState, FluidContact, Items, Modes, MoveState, Posture, SimPos,
@@ -45,12 +50,14 @@ use game_voxel::ItemTypeId;
 use super::assets::CharacterKit;
 use super::spawn::CharacterModel;
 use crate::net::players::smoothing::{Body, OtherPlayer};
-use crate::player::camera::OrbitCamera;
+use crate::player::camera::{OrbitCamera, Steps};
 use crate::player::control::{LocalHand, LocalPlayer, Mining};
 use crate::units::{BLOCKS_PER_SECOND_PER_UNIT, top_speed};
 use carry::Carry;
 use clips::Pose;
+use emote::{Emote, Playing};
 use fades::Fades;
+use first_person::{Eyes, Raised};
 use slots::Does;
 use stance::{Bearing, Look, Stance};
 use swing::{Mined, Swing};
@@ -101,6 +108,9 @@ pub struct AnimationSettings {
     /// Crossfade into the jump's one-shot clips (`jump_start`, `land`), in ms: short, since
     /// anticipation that lags feels like input lag.
     pub jump_fade_ms: u64,
+    /// How much the arm that carries something moves with one's steps in first person, from 0 (it
+    /// stays still) to 1 (as much as the others see it).
+    pub hand_motion: f32,
 }
 
 impl Default for AnimationSettings {
@@ -114,6 +124,7 @@ impl Default for AnimationSettings {
             turn_rate: 12.0,
             fade_ms: 200,
             jump_fade_ms: 80,
+            hand_motion: 0.3,
         }
     }
 }
@@ -295,9 +306,16 @@ pub struct Animator {
     /// The swing of another clip on its way out: what it mines with changed.
     leaving: Option<(usize, Swing)>,
     carry: Carry,
+    emote: Emote,
     stance: Stance,
     weight: Weight,
     pose: Pose,
+    /// How much the arm strikes in the pose.
+    acting: f32,
+    raised: Raised,
+    /// How large its arms are drawn, the right one first; `None` until its own player saw it from its
+    /// eyes.
+    sizes: Option<[f32; 2]>,
 }
 
 impl Animator {
@@ -310,9 +328,13 @@ impl Animator {
             swing: Swing::default(),
             leaving: None,
             carry: Carry::default(),
+            emote: Emote::default(),
             stance: Stance::default(),
             weight: Weight::default(),
             pose: Pose::default(),
+            acting: 0.0,
+            raised: Raised::default(),
+            sizes: None,
         }
     }
 
@@ -331,7 +353,7 @@ impl Animator {
         &mut self,
         seconds: f32,
         motion: Motion,
-        arm: Arm,
+        (arm, emote): (Arm, Option<Playing>),
         clips: &Clips,
         settings: &AnimationSettings,
     ) {
@@ -352,6 +374,8 @@ impl Animator {
             Duration::from_millis(settings.fade_ms).as_secs_f32(),
         );
         self.carry.advance(seconds, arm.hold, fades.1);
+        let fade = Duration::from_millis(settings.fade_ms);
+        self.emote.advance(seconds, emote, clips, fade);
         if arm.swing.is_some() && arm.swing != self.swinging {
             let before = std::mem::take(&mut self.swing);
             self.leaving = self.swinging.map(|clip| (clip, before));
@@ -371,6 +395,7 @@ impl Animator {
         self.pose.rest(&clips.skeleton);
         self.fades.lay(clips, &mut self.pose);
         self.carry.lay(clips, &mut self.pose);
+        self.emote.lay(clips, &mut self.pose);
         let leaving = self.leaving.iter().map(|(clip, swing)| (*clip, swing));
         let mut acting: f32 = 0.0;
         for (clip, swing) in leaving.chain(self.swinging.map(|clip| (clip, &self.swing))) {
@@ -379,11 +404,40 @@ impl Animator {
                 acting = acting.max(swing.weight());
             }
         }
+        self.acting = acting;
         self.stance.lay(&clips.skeleton, acting, &mut self.pose);
         if self.upright() {
             let facing = self.stance.facing();
             self.weight.lay(&clips.skeleton, facing, &mut self.pose);
         }
+    }
+
+    /// Puts the pose just built where its own player sees it from: `eyes`, or `None` as anyone does.
+    /// Gives where the model goes, from the character's feet. `motion`: [`AnimationSettings::hand_motion`].
+    fn see(&mut self, eyes: Option<Eyes>, motion: f32, clips: &Clips) -> Vec3 {
+        let Some(eyes) = eyes else {
+            self.sizes = self.sizes.map(|_| [1.0; 2]);
+            return Vec3::ZERO;
+        };
+        let skeleton = &clips.skeleton;
+        let raised = &mut self.raised;
+        raised.rest(skeleton);
+        self.carry.raise(clips, raised);
+        let mut gait = Pose::default();
+        gait.rest(skeleton);
+        self.fades.lay(clips, &mut gait);
+        raised.follow(skeleton, &gait, motion);
+        raised.give_way(self.emote.weight());
+        let leaving = self.leaving.iter().map(|(clip, swing)| (*clip, swing));
+        for (clip, swing) in leaving.chain(self.swinging.map(|clip| (clip, &self.swing))) {
+            if let Some(clip) = clips.swing(clip) {
+                swing.raise(skeleton, clip, raised);
+            }
+        }
+        let facing = self.stance.facing();
+        let placed = raised.place(skeleton, eyes, facing, self.acting, &mut self.pose);
+        self.sizes = Some(placed.sizes);
+        placed.offset
     }
 
     fn write(&self, clips: &Clips, bones: &mut Query<'_, '_, &mut Transform, BonesOnly>) {
@@ -398,18 +452,31 @@ impl Animator {
                 mid.translation = held.translation;
             }
         }
+        for (limb, size) in clips
+            .skeleton
+            .arms()
+            .into_iter()
+            .zip(self.sizes.iter().flatten())
+        {
+            let arm = limb.and_then(|limb| self.bones.get(limb.upper)?.bone);
+            if let Some(mut arm) = arm.and_then(|arm| bones.get_mut(arm).ok()) {
+                arm.scale = Vec3::splat(*size);
+            }
+        }
     }
 }
 
 type BonesOnly = (With<ClipBone>, Without<CharacterModel>);
 
 pub(super) fn plugin(app: &mut App) {
-    app.init_resource::<AnimationSettings>().add_systems(
-        Update,
-        animate
-            .run_if(resource_exists::<CharacterKit>)
-            .in_set(crate::schedule::ClientSet::Scene),
-    );
+    app.init_resource::<AnimationSettings>()
+        .init_resource::<Steps>()
+        .add_systems(
+            Update,
+            animate
+                .run_if(resource_exists::<CharacterKit>)
+                .in_set(crate::schedule::ClientSet::Scene),
+        );
 }
 
 /// After a bone's name, that of the node beside it that turns by half of what it turns, if the
@@ -495,6 +562,18 @@ impl LocalArm<'_, '_> {
         Arm::new(mined, struck, of(mining.item()), of(hand.item), clips)
     }
 
+    /// The emote this client's player plays, whose body is in `state`: as the server says, but for a
+    /// movement that ends it, which shows at once.
+    fn emote(&self, played: &EmotePlayed, state: &MoveState, clips: &Clips) -> Option<Playing> {
+        let ticks = (self.tick.as_deref()?.0).saturating_sub(played.since) as f32;
+        Some(Playing {
+            place: clips.emote_named(played.emote.as_str())?,
+            since: played.since,
+            elapsed: (ticks + self.fixed.overstep_fraction()) / TICK_HZ as f32,
+            ended: played.ends_in(state),
+        })
+    }
+
     /// What the arm of `other` does, as [`Self::read`].
     fn of_other(&self, other: &OtherPlayer, clips: &Clips) -> Arm {
         let second = TICK_HZ as f32;
@@ -506,6 +585,17 @@ impl LocalArm<'_, '_> {
         let item = (self.items.as_deref()).and_then(|items| items.0.get(other.item()?));
         Arm::new(mined, (other.broke(), other.used()), item, item, clips)
     }
+}
+
+/// The emote `other` is drawn playing: its server ends it in the state it is drawn in.
+fn emote_of_other(other: &OtherPlayer, clips: &Clips) -> Option<Playing> {
+    let (played, elapsed) = other.emote()?;
+    Some(Playing {
+        place: clips.emote_named(played.emote.as_str())?,
+        since: played.since,
+        elapsed: elapsed as f32 / TICK_HZ as f32,
+        ended: false,
+    })
 }
 
 #[expect(
@@ -526,6 +616,7 @@ pub(crate) fn animate(
             &MoveState,
             Option<&BodyState>,
             Option<&OtherPlayer>,
+            Option<&PlayerEmote>,
             Has<LocalPlayer>,
         ),
     >,
@@ -537,17 +628,24 @@ pub(crate) fn animate(
     mut bones: Query<'_, '_, &mut Transform, BonesOnly>,
     mut arms: LocalArm<'_, '_>,
     cameras: Query<'_, '_, &OrbitCamera>,
+    mut steps: ResMut<'_, Steps>,
 ) {
     let Some(clips) = &kit.clips else {
         return;
     };
     let own_arm = arms.read(clips);
-    let own_look = cameras.single().ok().map(|camera| Look {
+    let camera = cameras.single().ok();
+    let own_look = camera.map(|camera| Look {
         yaw: camera.yaw,
         pitch: camera.pitch,
     });
+    let own_eyes = camera
+        .and_then(OrbitCamera::eyes)
+        .zip(own_look)
+        .map(|(at, look)| Eyes { at, look });
     for (parent, mut transform, mut animator) in &mut models {
-        let Ok((&pos, &vel, &movement, held, other, local)) = characters.get(parent.parent())
+        let Ok((&pos, &vel, &movement, held, other, emote, local)) =
+            characters.get(parent.parent())
         else {
             continue;
         };
@@ -613,9 +711,21 @@ pub(crate) fn animate(
             None if local => own_arm,
             None => Arm::default(),
         };
-        animator.advance(time.delta_secs(), motion, arm, clips, &settings);
+        let emote = match other {
+            Some(other) => emote_of_other(other, clips),
+            None => emote
+                .filter(|_| local)
+                .and_then(|emote| arms.emote(emote.played.as_ref()?, &state, clips)),
+        };
+        animator.advance(time.delta_secs(), motion, (arm, emote), clips, &settings);
         animator.build(clips);
+        let eyes = own_eyes.filter(|_| local);
+        transform.translation = animator.see(eyes, settings.hand_motion, clips);
         animator.write(clips, &mut bones);
+        if local {
+            let (phase, amount) = animator.fades.steps(clips);
+            steps.set_if_neq(Steps { phase, amount });
+        }
     }
 }
 
@@ -869,7 +979,7 @@ mod tests {
                 hold: None,
                 swing: Some(second as usize),
             };
-            animator.advance(1.0 / 240.0, ground(0.0), arm, &clips, &settings);
+            animator.advance(1.0 / 240.0, ground(0.0), (arm, None), &clips, &settings);
             animator.build(&clips);
             let held = animator.pose.bones().to_vec();
             for (a, b) in last.iter().flatten().zip(&held) {

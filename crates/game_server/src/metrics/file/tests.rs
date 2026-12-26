@@ -122,7 +122,7 @@ fn a_run_writes_a_header_its_intervals_and_an_end() {
 fn the_block_counters_are_the_rows_own() {
     let out = Shared::default();
     let mut app = app(Box::new(out.clone()), 1, QUEUE_ROWS);
-    let mut updates = crate::edit::BlockUpdates::default();
+    let mut updates = crate::mechanisms::BlockUpdates::default();
     updates.broken = 4;
     updates.flow.steps = 7;
     app.insert_resource(updates);

@@ -9,7 +9,8 @@ use super::{
     MAX_ANIMATIONS_FILE_BYTES, MAX_CLIP_FADE_MS, MAX_CLIP_NAME_BYTES, MAX_HAND_CLIPS, STRIDE_RANGE,
 };
 use crate::{
-    ContentError, LoadError, PackManifest, file_stem, is_pack_path, pack_set, parse_ron_with,
+    ContentError, LoadError, MAX_EMOTES, PackManifest, file_stem, is_pack_path, pack_set,
+    parse_ron_with,
 };
 
 /// The clips of every character of `characters` (`pack:name`), which each have some, from the
@@ -48,6 +49,7 @@ struct Slots {
     mine: BTreeMap<InHand, Entry<super::StrikeClip>>,
     uses: BTreeMap<InHand, Entry<super::StrikeClip>>,
     hold: BTreeMap<InHand, Entry<super::HoldClip>>,
+    emote: BTreeMap<String, Entry<super::EmoteClip>>,
 }
 
 struct Load<'a> {
@@ -140,9 +142,7 @@ impl Load<'_> {
                 }
                 _ => {}
             }
-            if clip.fade_ms.is_some_and(|fade| fade > MAX_CLIP_FADE_MS) {
-                self.error(&at, format!("a `fade_ms` past {MAX_CLIP_FADE_MS}"));
-            }
+            self.fade(&at, clip.fade_ms);
             fill(&mut slots.body, slot, clip, &at, source, &mut self.errors);
         }
         for (what, entries, into) in [
@@ -157,6 +157,7 @@ impl Load<'_> {
                     let message = format!("a `contact` of {}, expected above 0", clip.contact);
                     self.error(&at, message);
                 }
+                self.clip_name(&at, clip.first_person.as_deref());
                 self.in_hand(&at, source, &clip.with);
                 let with = clip.with.clone();
                 fill(into, with, clip, &at, source, &mut self.errors);
@@ -165,9 +166,17 @@ impl Load<'_> {
         for mut clip in read.hold {
             let at = format!("{}: hold with {}", source.file, clip.with);
             self.clip(&at, source.pack, &clip.clip, &mut clip.model);
+            self.clip_name(&at, clip.first_person.as_deref());
             self.in_hand(&at, source, &clip.with);
             let with = clip.with.clone();
             fill(&mut slots.hold, with, clip, &at, source, &mut self.errors);
+        }
+        for (name, mut clip) in read.emote {
+            let at = format!("{}: emote `{name}`", source.file);
+            self.clip(&at, source.pack, &clip.clip, &mut clip.model);
+            self.fade(&at, clip.fade_ms);
+            self.named(&at, source, &name);
+            fill(&mut slots.emote, name, clip, &at, source, &mut self.errors);
         }
         self.found.insert(character, slots);
     }
@@ -184,20 +193,35 @@ impl Load<'_> {
     /// The item or the class an entry is for.
     fn in_hand(&mut self, at: &str, source: Source<'_>, with: &InHand) {
         if let InHand::Class(name) | InHand::Item(name) = with {
-            if is_valid_name(name) {
-                self.within_reach(Source { file: at, ..source }, name);
-            } else {
-                self.error(at, "expected `namespace:name`".to_owned());
-            }
+            self.named(at, source, name);
+        }
+    }
+
+    /// The `namespace:name` an entry is for.
+    fn named(&mut self, at: &str, source: Source<'_>, name: &str) {
+        if is_valid_name(name) {
+            self.within_reach(Source { file: at, ..source }, name);
+        } else {
+            self.error(at, "expected `namespace:name`".to_owned());
+        }
+    }
+
+    fn fade(&mut self, at: &str, fade_ms: Option<u16>) {
+        if fade_ms.is_some_and(|fade| fade > MAX_CLIP_FADE_MS) {
+            self.error(at, format!("a `fade_ms` past {MAX_CLIP_FADE_MS}"));
+        }
+    }
+
+    fn clip_name(&mut self, at: &str, clip: Option<&str>) {
+        if clip.is_some_and(|clip| clip.is_empty() || clip.len() > MAX_CLIP_NAME_BYTES) {
+            let message = format!("a clip's name takes 1 to {MAX_CLIP_NAME_BYTES} bytes");
+            self.error(at, message);
         }
     }
 
     /// The name of a clip and its model's path, made one from the content folder.
     fn clip(&mut self, at: &str, pack: &str, clip: &str, model: &mut Option<String>) {
-        if clip.is_empty() || clip.len() > MAX_CLIP_NAME_BYTES {
-            let message = format!("a clip's name takes 1 to {MAX_CLIP_NAME_BYTES} bytes");
-            self.error(at, message);
-        }
+        self.clip_name(at, Some(clip));
         if let Some(path) = model {
             if !is_pack_path(path, "glb") {
                 let message = format!("model `{path}`: expected a path as `models/name.glb`");
@@ -216,13 +240,14 @@ impl Load<'_> {
                 let message = "no pack fills its `idle` slot".to_owned();
                 self.error(&format!("character `{character}`"), message);
             }
-            for (what, count) in [
-                ("mine", slots.mine.len()),
-                ("use", slots.uses.len()),
-                ("hold", slots.hold.len()),
+            for (what, count, most) in [
+                ("mine", slots.mine.len(), MAX_HAND_CLIPS),
+                ("use", slots.uses.len(), MAX_HAND_CLIPS),
+                ("hold", slots.hold.len(), MAX_HAND_CLIPS),
+                ("emote", slots.emote.len(), MAX_EMOTES),
             ] {
-                if count > MAX_HAND_CLIPS {
-                    let message = format!("{count} `{what}` entries, at most {MAX_HAND_CLIPS}");
+                if count > most {
+                    let message = format!("{count} `{what}` entries, at most {most}");
                     self.error(&format!("character `{character}`"), message);
                 }
             }
@@ -231,6 +256,7 @@ impl Load<'_> {
                 mine: filled(slots.mine),
                 uses: filled(slots.uses),
                 hold: filled(slots.hold),
+                emote: filled(slots.emote),
             };
             all.insert(character.clone(), animations);
         }

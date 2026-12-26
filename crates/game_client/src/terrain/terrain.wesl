@@ -40,7 +40,8 @@ import game_client::terrain::block_uv::{
     flow_turn, texture_down, texture_right, turn,
 };
 import game_client::terrain::vertex::{
-    TerrainVertexData, is_part, part_corner, tint_srgb, unpack_vertex,
+    TerrainVertexData, is_model, is_part, model_vertex, part_corner, quarter_turned, tint_srgb,
+    unpack_vertex,
 };
 
 @group(constants::MATERIAL_BIND_GROUP) @binding(100)
@@ -107,6 +108,15 @@ struct MovingPose {
 // The looks' poses, then a row for each part on its way from a state to another (`POSES_BINDING`).
 @group(constants::MATERIAL_BIND_GROUP) @binding(116)
 var<storage, read> moving_poses: array<MovingPose>;
+
+// Every corner of the free models (ADR 0076, `game_client::terrain::models::table`, at
+// `CORNERS_BINDING`, its layout there, checked by a test).
+@group(constants::MATERIAL_BIND_GROUP) @binding(117)
+var<storage, read> model_corners: array<vec4<u32>>;
+
+// `game_voxel`'s units (checked by a test).
+const MODEL_UNITS: f32 = 256.0;
+const MODEL_NORMAL_UNITS: f32 = 16384.0;
 
 // `game_voxel::MOVING_PHASES` and `moving::table::LOOK_ROWS` (checked by a test).
 const MOVING_PHASES: u32 = 16u;
@@ -217,6 +227,34 @@ fn place_part(packed: vec3<u32>, unpacked: TerrainVertexData) -> TerrainVertexDa
     return out;
 }
 
+// The two signed numbers of 16 bits of a word, the low one first.
+fn signed_halves(word: u32) -> vec2<f32> {
+    let bits = bitcast<i32>(word);
+    return vec2<f32>(f32((bits << 16u) >> 16u), f32(bits >> 16u));
+}
+
+// The vertex of a free model, put in its cell (`game_client::terrain::models::drawn_at`).
+fn place_model(packed: vec3<u32>, unpacked: TerrainVertexData) -> TerrainVertexData {
+    var out = unpacked;
+    let vertex = model_vertex(packed);
+    let entry = model_corners[vertex.corner];
+    let xy = signed_halves(entry.x);
+    let zu = signed_halves(entry.y);
+    let vn = signed_halves(entry.z);
+    let still = vec3<f32>(xy, zu.x) / MODEL_UNITS;
+    let turned = quarter_turned(still - 0.5, vertex.quarter_turns) + 0.5;
+    out.flags = vertex.flags;
+    out.uv = vec2<f32>(zu.y, vn.x) / MODEL_UNITS;
+    // As a fragment of a sheet lying in the cell would be: what is chosen by the block's position
+    // is, wherever the corner stands.
+    out.position = vertex.cell + vec3<f32>(out.uv.x, 0.5, out.uv.y);
+    out.still_normal = vec3<f32>(0.0, 1.0, 0.0);
+    out.moved = vertex.cell + turned + vertex.by - out.position;
+    let normal = vec3<f32>(vn.y, signed_halves(entry.w)) / MODEL_NORMAL_UNITS;
+    out.normal = quarter_turned(normal, vertex.quarter_turns);
+    return out;
+}
+
 // Bevy 0.20.1's mesh vertex shader (`bevy_pbr` `render/mesh.wesl`) for a packed chunk vertex.
 @vertex
 fn vertex(vertex: TerrainVertex) -> TerrainVaryings {
@@ -224,6 +262,8 @@ fn vertex(vertex: TerrainVertex) -> TerrainVaryings {
     var data = unpack_vertex(vertex.packed);
     if (is_part(vertex.packed)) {
         data = place_part(vertex.packed, data);
+    } else if (is_model(vertex.packed)) {
+        data = place_model(vertex.packed, data);
     }
     let world_from_local = mesh_functions::get_world_from_local(vertex.instance_index);
     out.world_normal = mesh_functions::mesh_normal_local_to_world(

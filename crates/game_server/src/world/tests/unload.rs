@@ -2,6 +2,7 @@
 //! about it is on disk (its first save, its journal rows confirmed), never a modified one once
 //! the saves halted; the full alert of the modified chunks' cap.
 
+use crate::mechanisms::EditRecord;
 use game_persistence::{ChunkKey, DbSettings, WorldDb};
 use game_voxel::{BlockPos, ChunkRevision, LocalPos};
 

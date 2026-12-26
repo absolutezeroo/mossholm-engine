@@ -18,6 +18,9 @@ mod greedy;
 mod join_tests;
 mod joins;
 mod mesh;
+#[cfg(test)]
+mod model_tests;
+mod models;
 mod moving;
 #[cfg(test)]
 mod moving_tests;
@@ -32,6 +35,7 @@ pub use surface::{SeenBottom, SurfaceSlice, mesh_surface_tile};
 mod unit_faces;
 
 pub use greedy::mesh_greedy;
+pub use models::{ChunkModels, ModelCell};
 pub use moving::MovingCell;
 
 use crate::Cell;

@@ -80,7 +80,7 @@ impl Fluid {
                         *slot = registry.canonical(id);
                     }
                 }
-                // The state the server's flow writes (`edit::flow`).
+                // The state the server's flow writes (`mechanisms::flow`).
                 Some(FluidState {
                     level: 1,
                     falling: true,

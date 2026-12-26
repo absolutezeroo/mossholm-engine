@@ -8,9 +8,9 @@
 //! were the anchor's (a crown may be cut at a grove's edge), the slope and the surface's dither are
 //! not tested and features do not prune each other.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use game_voxel::{BlockId, Top};
+use game_voxel::{BlockId, BlockRegistry, Top, is_seen_from_afar};
 
 use super::shapes::Within;
 use super::{Anchor, Features, Kind, Placement, splitmix, unit};
@@ -93,6 +93,18 @@ pub(super) fn shown_as(kinds: &[Kind]) -> BTreeMap<BlockId, BlockId> {
     shown
 }
 
+/// The blocks of `kinds` the far view leaves out ([`is_seen_from_afar`]).
+pub(super) fn unseen(kinds: &[Kind], registry: &BlockRegistry) -> BTreeSet<BlockId> {
+    kinds
+        .iter()
+        .flat_map(|kind| {
+            let cover = kind.cover.iter().map(|cover| cover.part.block);
+            kind.stem.iter().map(|stem| stem.block).chain(cover)
+        })
+        .filter(|&block| !is_seen_from_afar(registry, block))
+        .collect()
+}
+
 impl Features {
     /// What the far view shows of `block`, the highest over a sample ([`shown_as`]).
     pub(crate) fn as_shown(&self, block: BlockId) -> BlockId {
@@ -138,7 +150,8 @@ impl Features {
         if let Some(shape) = self.shape(&anchor, &self.program_cells(&anchor), |_| None) {
             // The stem comes first: it keeps a cell it shares with the cover.
             self.cells(&shape, Within::ALL, |x, y, z, _, _, block| {
-                if let Some(top) = index(reach, x, z).and_then(|i| tops.get_mut(i))
+                if !self.unseen.contains(&block)
+                    && let Some(top) = index(reach, x, z).and_then(|i| tops.get_mut(i))
                     && (top.block == BlockId::AIR || y > i32::from(top.height))
                     && let Ok(height) = i16::try_from(y)
                 {

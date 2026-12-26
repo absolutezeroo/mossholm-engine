@@ -2,6 +2,10 @@
 // its code (`fr.ron`), with the same keys; a text it leaves out is shown in English.
 (
     texts: {
+        "mossholm_survival.emote.cheer": "Cheer",
+        "mossholm_survival.emote.dance": "Dance",
+        "mossholm_survival.emote.sit": "Sit",
+        "mossholm_survival.emote.wave": "Wave",
         "mossholm_survival.screen.inventory.title": "Inventory",
         "mossholm_survival.screen.preview.details": "Details",
         "mossholm_survival.screen.preview.made_up": "Made-up values: no server yet.",

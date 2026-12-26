@@ -10,6 +10,7 @@
 //! - `skin_material`: that material and `skin.wesl`.
 //! - `animation`: picks the clip from `SimVel`/`MoveState`, faces the movement direction, lays
 //!   the arm that holds, mines and uses over it.
+//! - `own_view`: hides its own head from this client's player in first person.
 //! - `held`: the item in each hand, a child of the bone that holds it.
 //! - `material`: the lit material of held items and equipment, shared per source material.
 //! - `light`: each character's meshes tagged with the terrain light at its eyes (ADR 0042);
@@ -23,6 +24,7 @@ mod held;
 pub mod light;
 pub(crate) mod looks;
 pub(crate) mod material;
+mod own_view;
 mod reload;
 mod skin;
 pub(crate) mod skin_material;
@@ -34,7 +36,10 @@ use game_sim::{Blocks, Items};
 
 use crate::content::{PlayerCharacter, PlayerCharacters};
 
+#[cfg(test)]
+pub(crate) use animation::shipped_clips;
 pub(crate) use animation::{AnimationSettings, animate};
+pub(crate) use assets::CharacterKit;
 pub use spawn::Character;
 
 /// Adds the player characters, built from the definition of the world's game: the first until a
@@ -81,6 +86,7 @@ impl Plugin for CharacterPlugin {
                 light::plugin,
                 held::plugin,
                 looks::plugin,
+                own_view::plugin,
                 reload::plugin,
             ));
     }

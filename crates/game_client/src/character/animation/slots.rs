@@ -13,6 +13,9 @@ use game_content::{BodySlot, CharacterAnimations, InHand, ItemType};
 use super::clips::{Clip, Skeleton};
 use super::swing::SwingClip;
 
+/// How far apart the lengths of two clips that go together may be, in seconds.
+const SAME_LENGTH: f32 = 0.005;
+
 /// The clip of a slot of the body.
 #[derive(Clone, Debug)]
 pub struct SlotClip {
@@ -21,6 +24,24 @@ pub struct SlotClip {
     pub stride: Option<f32>,
     /// How long it takes to come in; `None`: the player's own setting.
     pub fade: Option<Duration>,
+}
+
+/// The clip an item is carried with.
+#[derive(Clone, Debug)]
+pub struct HoldClip {
+    pub clip: Clip,
+    /// What its own player sees instead, as long.
+    pub first_person: Option<Clip>,
+}
+
+/// The clip of an emote.
+#[derive(Clone, Debug)]
+pub struct EmoteLook {
+    pub clip: Clip,
+    /// As [`SlotClip::fade`]; it goes out in the default one if that is longer.
+    pub fade: Option<Duration>,
+    /// Stays at its end.
+    pub once: bool,
 }
 
 /// The loaded models that clips are read from.
@@ -55,6 +76,29 @@ impl Models<'_> {
             Some(other) => Clip::read(clip, &skeleton.in_model(other, self.nodes)),
         }
     }
+
+    /// What the player itself sees in place of `clip`, if its entry names something: as long, since one
+    /// place in time serves both.
+    fn first_person(
+        &self,
+        model: Option<&str>,
+        name: Option<&str>,
+        skeleton: &Skeleton,
+        clip: &Clip,
+    ) -> Result<Option<Clip>, String> {
+        let Some(name) = name else {
+            return Ok(None);
+        };
+        let seen = (self.clip(model, name, skeleton))
+            .map_err(|problem| format!("`{name}`, in first person: {problem}"))?;
+        let (lasts, expected) = (seen.length(), clip.length());
+        if (lasts - expected).abs() > SAME_LENGTH {
+            return Err(format!(
+                "`{name}`, in first person, lasts {lasts} s, expected {expected} s as its clip"
+            ));
+        }
+        Ok(Some(seen))
+    }
 }
 
 /// The clips of a character's model, read for its bones.
@@ -66,7 +110,9 @@ pub struct Clips {
     idle: Arc<SlotClip>,
     /// Without one that fits, a character mines with its arms at its sides.
     swings: Vec<(Does, InHand, SwingClip)>,
-    holds: Vec<(InHand, Clip)>,
+    holds: Vec<(InHand, HoldClip)>,
+    /// Sorted by name.
+    emotes: Vec<(String, EmoteLook)>,
 }
 
 /// What an arm strikes for.
@@ -129,7 +175,19 @@ impl Clips {
                     "{at}: a contact at {contact} s, but it lasts {} s",
                     clip.length()
                 )),
-                Ok(clip) => swings.push((does, with.clone(), SwingClip { clip, contact })),
+                Ok(clip) => {
+                    let (model, seen) = (entry.clip.model.as_deref(), &entry.clip.first_person);
+                    let seen = models.first_person(model, seen.as_deref(), &skeleton, &clip);
+                    let swing = SwingClip {
+                        first_person: seen.unwrap_or_else(|problem| {
+                            problems.push(format!("{at}: {problem}"));
+                            None
+                        }),
+                        clip,
+                        contact,
+                    };
+                    swings.push((does, with.clone(), swing));
+                }
                 Err(problem) => problems.push(format!("{at}: {problem}")),
             }
         }
@@ -141,7 +199,35 @@ impl Clips {
                     if let Some(gap) = clip.gap() {
                         problems.push(format!("{at}: it plays in a loop, but {gap}"));
                     }
-                    holds.push((with.clone(), clip));
+                    let (model, seen) = (entry.clip.model.as_deref(), &entry.clip.first_person);
+                    let seen = models.first_person(model, seen.as_deref(), &skeleton, &clip);
+                    let hold = HoldClip {
+                        first_person: seen.unwrap_or_else(|problem| {
+                            problems.push(format!("{at}: {problem}"));
+                            None
+                        }),
+                        clip,
+                    };
+                    holds.push((with.clone(), hold));
+                }
+                Err(problem) => problems.push(format!("{at}: {problem}")),
+            }
+        }
+        let mut emotes = Vec::new();
+        // Sorted, as the map is.
+        for (name, entry) in &said.emote {
+            let at = format!("{}: emote `{name}`: `{}`", entry.file, entry.clip.clip);
+            match models.clip(entry.clip.model.as_deref(), &entry.clip.clip, &skeleton) {
+                Ok(clip) => {
+                    if let Some(gap) = clip.gap().filter(|_| !entry.clip.once) {
+                        problems.push(format!("{at}: it plays in a loop, but {gap}"));
+                    }
+                    let look = EmoteLook {
+                        clip,
+                        fade: (entry.clip.fade_ms).map(|ms| Duration::from_millis(ms.into())),
+                        once: entry.clip.once,
+                    };
+                    emotes.push((name.clone(), look));
                 }
                 Err(problem) => problems.push(format!("{at}: {problem}")),
             }
@@ -161,6 +247,7 @@ impl Clips {
             idle,
             swings,
             holds,
+            emotes,
         };
         (Some(clips), problems)
     }
@@ -192,6 +279,14 @@ impl Clips {
         self.swings.get(place).map(|(.., swing)| swing)
     }
 
+    /// The clip at `place` as if its pack gave none to its own player.
+    #[cfg(test)]
+    pub fn forget_first_person(&mut self, place: usize) {
+        if let Some((.., swing)) = self.swings.get_mut(place) {
+            swing.first_person = None;
+        }
+    }
+
     /// The place, for [`Self::hold`], of the clip `item` is carried with.
     pub fn hold_with(&self, item: &ItemType) -> Option<usize> {
         let fitting = self.holds.iter().enumerate();
@@ -201,8 +296,24 @@ impl Clips {
             .map(|(_, place)| place)
     }
 
-    pub fn hold(&self, place: usize) -> Option<&Clip> {
-        self.holds.get(place).map(|(_, clip)| clip)
+    pub fn hold(&self, place: usize) -> Option<&HoldClip> {
+        self.holds.get(place).map(|(_, hold)| hold)
+    }
+
+    /// The emotes that can be shown, by name.
+    pub fn emotes(&self) -> impl Iterator<Item = &str> {
+        self.emotes.iter().map(|(name, _)| name.as_str())
+    }
+
+    /// The place, for [`Self::emote`], of the emote `name`.
+    pub fn emote_named(&self, name: &str) -> Option<usize> {
+        (self.emotes)
+            .binary_search_by(|(one, _)| one.as_str().cmp(name))
+            .ok()
+    }
+
+    pub fn emote(&self, place: usize) -> Option<&EmoteLook> {
+        self.emotes.get(place).map(|(_, look)| look)
     }
 }
 

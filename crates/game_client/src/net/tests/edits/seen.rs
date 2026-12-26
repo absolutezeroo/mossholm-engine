@@ -1,19 +1,25 @@
-//! What a client sees another player do (ADR 0074): where it looks, what it holds, mines and places, from the
-//! client that does it, through the server, to the one that draws it.
+//! What a client sees another player do (ADR 0074): where it looks, what it holds, mines and places,
+//! and the emote it plays, from the client that does it, through the server, to the one that draws it.
 
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
-use game_net::{Act, LocalInputMarker, MoveAction, MoveActionState, PlayerAction, WriteMoveInput};
-use game_protocol::{ClientIntent, Edit, MoveInput, PlaceAim};
-use game_server::EditLimits;
+use game_content::EmoteRule;
+use game_net::{
+    Act, LocalInputMarker, MoveAction, MoveActionState, PlayerAction, PlayerEmote, WriteMoveInput,
+};
+use game_protocol::{ClientIntent, Edit, EmoteName, MoveInput, PlaceAim};
+use game_server::{EditLimits, EmoteRules};
 use game_sim::{Items, Tick};
 use game_voxel::{Face, ItemTypeId};
 
 use super::game::{FAR, Game, NEAR};
 use super::mining::{TICKS, slow_stone};
+use crate::net::emotes::AskEmote;
 use crate::net::players::smoothing::{DrawnMining, OtherPlayer};
 use crate::player::aim::TargetedBlock;
-use crate::player::control::{LocalHand, Mining, SelectedBlock, edit_from_mouse, mine_nothing};
+use crate::player::control::{
+    LocalHand, LocalPlayer, Mining, SelectedBlock, edit_from_mouse, mine_nothing,
+};
 
 /// By hand.
 const NEEDED: u32 = 3 * TICKS;
@@ -263,6 +269,89 @@ fn the_others_see_what_a_player_holds() {
         .filter_map(OtherPlayer::item)
         .collect();
     assert_eq!(seen, [ItemTypeId(0)], "who arrives late");
+}
+
+/// The emote client 0's player plays, as that client knows it, and as client 1 draws it with the ticks
+/// since it started.
+fn emotes(game: &mut Game) -> (Option<String>, Option<(String, f64)>) {
+    let world = game.clients[0].0.world_mut();
+    let mut own = world.query_filtered::<&PlayerEmote, With<LocalPlayer>>();
+    let own = own.single(world).unwrap().played.as_ref();
+    let own = own.map(|played| played.emote.as_str().to_owned());
+    let seen = other(&mut game.clients[1].0).emote();
+    let seen = seen.map(|(played, elapsed)| (played.emote.as_str().to_owned(), elapsed));
+    (own, seen)
+}
+
+/// From the wheel to the others and back to one's own player: what is played, since when, its end by
+/// a step, and nothing for an emote no pack of the server has. Who arrives late is in step.
+#[test]
+fn the_others_see_an_emote_until_its_player_walks() {
+    #[derive(Resource, Default)]
+    struct Walks(bool);
+    fn walk(
+        walks: Res<'_, Walks>,
+        mut inputs: Query<'_, '_, &mut MoveActionState, With<LocalInputMarker>>,
+    ) {
+        for mut action in &mut inputs {
+            action.0.0.buttons = if walks.0 { MoveInput::FORWARD } else { 0 };
+        }
+    }
+    let mut game = Game::with_rules(slow_stone(), |server| {
+        let sit = ("a:sit".to_owned(), EmoteRule::default());
+        server.insert_resource(EmoteRules([sit].into_iter().collect()));
+    });
+    (game.clients[0].0)
+        .init_resource::<Walks>()
+        .add_systems(FixedPreUpdate, walk.in_set(WriteMoveInput));
+    // Both are there, drawn, and on the ground.
+    for _ in 0..90 {
+        game.step();
+    }
+    let ask = |game: &mut Game, name: &str| {
+        let emote = AskEmote(EmoteName::new(name));
+        game.clients[0].0.world_mut().write_message(emote);
+        for _ in 0..30 {
+            game.step();
+        }
+        emotes(game)
+    };
+    assert_eq!(ask(&mut game, "a:other"), (None, None));
+    let (own, seen) = ask(&mut game, "a:sit");
+    assert_eq!(own.as_deref(), Some("a:sit"));
+    let (name, elapsed) = seen.unwrap();
+    assert_eq!(name, "a:sit");
+    assert!((10.0..30.0).contains(&elapsed), "{elapsed}");
+
+    game.clients[0].0.insert_resource(Walks(true));
+    for _ in 0..30 {
+        game.step();
+    }
+    assert_eq!(emotes(&mut game), (None, None));
+
+    // Asked as its player stops: the server has not simulated its last steps yet.
+    game.clients[0].0.insert_resource(Walks(false));
+    let (own, _) = ask(&mut game, "a:sit");
+    assert_eq!(own.as_deref(), Some("a:sit"));
+
+    // Last: client 1 then sees two others.
+    let mut late = game.extra_client(3, 6103);
+    for _ in 0..60 {
+        game.step_with(&mut [&mut late.app]);
+    }
+    let elapsed = |app: &mut App| {
+        let world = app.world_mut();
+        let all: Vec<f64> = (world.query::<&OtherPlayer>().iter(world))
+            .filter_map(|other| other.emote().map(|(_, elapsed)| elapsed))
+            .collect();
+        assert_eq!(all.len(), 1);
+        all[0]
+    };
+    let (late, before) = (elapsed(&mut late.app), elapsed(&mut game.clients[1].0));
+    assert!(
+        before > 60.0 && (late - before).abs() < 5.0,
+        "{late}, {before}"
+    );
 }
 
 /// A block placed is one use for the others, and one for the arm of who places it; a refused one is

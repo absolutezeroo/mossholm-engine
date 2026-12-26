@@ -5,7 +5,8 @@
 //! the settings and keys a pack adds to the player's options (`client_settings.ron`,
 //! `client_actions.ron`, [`load_client_settings`]), the clips its characters play
 //! (`assets/animations/<name>.ron`, [`load_animations`], ADR 0074), what its items look like in the
-//! hand (`assets/items/<name>.ron`, [`load_item_looks`], ADR 0023), the words of its language files
+//! hand (`assets/items/<name>.ron`, [`load_item_looks`], ADR 0023), the rules of its emotes
+//! (`emotes/<name>.ron`, [`load_emotes`], ADR 0074), the words of its language files
 //! (`assets/lang/<code>.ron`, [`parse_languages`]),
 //! and the client-side block appearances
 //! (`assets/blocks/<name>.ron`, [`load_engine_appearances`], ADR 0022).
@@ -33,6 +34,7 @@ mod client_options;
 pub mod config;
 mod content_hash;
 mod describe;
+mod emotes;
 mod families;
 mod item_looks;
 mod items;
@@ -51,17 +53,18 @@ mod texture_meta;
 mod worldgen;
 
 pub use animations::{
-    AnimationPack, AnimationsFile, BodyClip, BodySlot, CharacterAnimations, Filled, HoldClip,
-    InHand, MAX_ANIMATIONS_FILE_BYTES, MAX_CLIP_FADE_MS, MAX_CLIP_MODEL_BYTES, MAX_CLIP_NAME_BYTES,
-    MAX_HAND_CLIPS, STRIDE_RANGE, StrikeClip, load_animations,
+    AnimationPack, AnimationsFile, BodyClip, BodySlot, CharacterAnimations, EmoteClip, Filled,
+    HoldClip, InHand, MAX_ANIMATIONS_FILE_BYTES, MAX_CLIP_FADE_MS, MAX_CLIP_MODEL_BYTES,
+    MAX_CLIP_NAME_BYTES, MAX_HAND_CLIPS, STRIDE_RANGE, StrikeClip, load_animations,
 };
 pub use appearance::{
     AnimatedStates, AppearanceEntry, BlockAnimation, BlockGlow, Connect, ConnectWith, DrawnStates,
-    Extra, FaceName, GlowTexture, GlowingStates, MAX_LAYER_NUMBERS, MAX_TEXTURE_LAYERS, MovingPart,
-    PackAppearances, PackLooks, PartAxis, PartBox, PartCurve, PartEase, PartKey, PartMotion,
-    PartMove, PartPose, PartRender, RegistryOf, Replay, ResolvedAppearances, Textures,
-    TiledTexture, Tint, TolerantAppearances, appearance_mistakes, load_appearances,
-    load_engine_appearances, parse_appearances, parse_engine_appearances,
+    ElementFace, Extra, FaceName, GlowTexture, GlowingStates, MAX_LAYER_NUMBERS,
+    MAX_TEXTURE_LAYERS, Model, ModelElement, MovingPart, PackAppearances, PackLooks, PartAxis,
+    PartBox, PartCurve, PartEase, PartKey, PartMotion, PartMove, PartPose, PartRender, RegistryOf,
+    Replay, ResolvedAppearances, Textures, TiledTexture, Tint, TolerantAppearances,
+    appearance_mistakes, load_appearances, load_engine_appearances, parse_appearances,
+    parse_engine_appearances,
 };
 pub use blocks::{
     BadLanding, BlockEntry, BlockItem, BlockTableError, BlockTag, ChosenPacks, CollapseOwns,
@@ -98,6 +101,10 @@ pub use client_options::{
 };
 pub use content_hash::{CONTENT_HASH_VERSION, ContentHash, content_hash, encode_preimage};
 pub use describe::{FACE_NAMES, StateDescription, describe_state, flag_names, support_name};
+pub use emotes::{
+    EMOTE_LASTS_MS_RANGE, EmoteRule, EmoteSource, MAX_EMOTE_FILE_BYTES, MAX_EMOTE_NAME_BYTES,
+    MAX_EMOTES, PackEmotes, load_emotes,
+};
 pub use families::{
     FamilyError, FamilyFile, GENERATED_MARKER, GeneratedFile, Material, Override, Shape, expand,
     materials_without_block, parse_family, unwritten_members,
@@ -439,6 +446,9 @@ pub enum ContentError {
     /// An animations file that cannot be (ADR 0074); `at` is the file as shown to the user.
     #[error("{at}: {message}")]
     CharacterAnimation { at: String, message: String },
+    /// An emote that cannot be (ADR 0074); `at` is the file as shown to the user.
+    #[error("{at}: {message}")]
+    Emote { at: String, message: String },
     /// An item look that cannot be (ADR 0023); `at` is the file as shown to the user.
     #[error("{at}: {message}")]
     ItemLook { at: String, message: String },

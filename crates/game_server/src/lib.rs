@@ -25,6 +25,7 @@ mod command;
 mod commands;
 mod config;
 mod edit;
+mod emotes;
 mod failures;
 mod far;
 mod gaze;
@@ -32,10 +33,12 @@ mod intents;
 mod inventory;
 mod lan;
 pub mod log_writer;
+mod mechanisms;
 mod metrics;
 mod player_interest;
 mod rate;
 mod roles;
+mod round_robin;
 mod schedule;
 mod screens;
 mod session;
@@ -60,12 +63,11 @@ pub use config::{
     env, load_dedicated, load_integrated, process_env,
 };
 pub use edit::{
-    BlockUpdates, ChunkOwes, CollapseRules, ContentRules, EDIT_REFILL_TICKS, EditLimiter,
-    EditLimits, EditRejection, FallRules, FlowRules, FlowUpdates, MAX_EDIT_REQUESTS_PER_FRAME,
-    PushRules, RevertRules,
+    EDIT_REFILL_TICKS, EditLimiter, EditLimits, EditRejection, MAX_EDIT_REQUESTS_PER_FRAME,
 };
 /// The server's decisions on edits, for the `game` binary's block inspector.
 pub use edit::{EditDecision, ObservedEdit, publish_edit_decisions};
+pub use emotes::{EmoteLimits, EmoteRules};
 pub use far::{FarLimits, ServerSurface, TileGenerator, TileStream, desired_tiles, tile_columns};
 pub use intents::IntentLimits;
 pub use inventory::{
@@ -74,6 +76,10 @@ pub use inventory::{
 pub use lan::{
     Announcer, AnnouncerConfig, LanError, TokenLimits, TokenListener, TokenService,
     TokenServiceConfig, access_code, lan_ip, open_lan,
+};
+pub use mechanisms::{
+    BlockUpdates, ChunkOwes, CollapseRules, ContentRules, FallRules, FlowRules, FlowUpdates,
+    PushRules, RevertRules,
 };
 pub use metrics::{
     MetricsFile, MetricsFileError, Percentiles, ServerMetrics, SlowTickSettings, TickHistograms,
@@ -93,8 +99,9 @@ pub use shutdown::{
 };
 pub use startup::{
     StartConsents, add_server_plugins, follow_content_change, generate_world, insert_content_rules,
-    insert_default_role_flight, insert_initial_admins, insert_world_rules, installed_packs,
-    load_content, load_player_looks, log_packs, log_world, packs_to_load, start_netcode,
+    insert_default_role_flight, insert_emotes, insert_initial_admins, insert_world_rules,
+    installed_packs, load_content, load_player_looks, log_packs, log_world, packs_to_load,
+    start_netcode,
 };
 pub use streaming::{
     ChunkHolders, ChunkStream, DEFAULT_VIEW_COOLDOWN_TICKS, HYSTERESIS as STREAMING_HYSTERESIS,
@@ -170,6 +177,7 @@ impl Plugin for ServerPlugin {
                 intents::plugin,
                 appearance::plugin,
                 gaze::plugin,
+                emotes::plugin,
                 commands::plugin,
                 // What players hold, and the ids of new stacks.
                 inventory::plugin,

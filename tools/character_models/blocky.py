@@ -38,23 +38,34 @@ RAMP_LEN = 8
 BASE_INDEX = 4  # a ramp's base colour, where a shade of 0.5 lands
 
 # ------------------------------------------------------------------ skeleton (texels)
-BONES = [("root", None, (0, 0, 0)), ("body", "root", (0, 11, 0)), ("head", "body", (0, 21, 0)),
-         ("head_slot", "head", (0, 29, 0)), ("back_slot", "body", (0, 19, 2)), ("hair_tail", "head", (0, 27, 4))]
+# A humanoid's: what motion capture moves, less what a body of boxes has no use for (fingers, toes, a neck
+# of its own). `hips` carries the trunk and the legs; `root` stays on the ground between the feet.
+BONES = [("root", None, (0, 0, 0)), ("hips", "root", (0, 11, 0)), ("body", "hips", (0, 11, 0)),
+         ("chest", "body", (0, 15.5, 0)), ("head", "chest", (0, 21, 0)),
+         ("head_slot", "head", (0, 29, 0)), ("back_slot", "chest", (0, 19, 2)), ("hair_tail", "head", (0, 27, 4))]
 for s, x in (("r", 1), ("l", -1)):
-    BONES += [(f"arm_{s}", "body", (5.5 * x, 20, 0)), (f"forearm_{s}", f"arm_{s}", (5.5 * x, 16.5, 0)),
-              (f"item_{s}", f"forearm_{s}", (5.5 * x, 11.5, -0.5)),
-              (f"leg_{s}", "root", (2 * x, 11, 0)), (f"shin_{s}", f"leg_{s}", (2 * x, 5.5, 0))]
-CLIP_BONES = ["root", "body", "head", "arm_r", "forearm_r", "arm_l", "forearm_l", "leg_r", "shin_r", "leg_l", "shin_l"]
+    BONES += [(f"shoulder_{s}", "chest", (1.5 * x, 19.5, 0)), (f"arm_{s}", f"shoulder_{s}", (5.5 * x, 20, 0)),
+              (f"forearm_{s}", f"arm_{s}", (5.5 * x, 16.5, 0)), (f"hand_{s}", f"forearm_{s}", (5.5 * x, 13, 0)),
+              (f"item_{s}", f"hand_{s}", (5.5 * x, 11.5, -0.5)),
+              (f"leg_{s}", "hips", (2 * x, 11, 0)), (f"shin_{s}", f"leg_{s}", (2 * x, 5.5, 0)),
+              (f"foot_{s}", f"shin_{s}", (2 * x, 2, 0))]
+CLIP_BONES = ["root", "hips", "body", "chest", "head"] + [
+    f"{bone}_{s}" for s in "rl" for bone in ("shoulder", "arm", "forearm", "hand", "leg", "shin", "foot")]
+clips.complete(clips.ANIMS, CLIP_BONES)
 SECONDARY = ["hair_tail"]
 ATTACH = ["head_slot", "back_slot", "item_r", "item_l"]
 PIVOT = {b: p for b, _, p in BONES}
-# The limbs that bend in one piece (ADR 0043): the bone above the joint and the one below. Between
-# them `<below>_mid`, which the game turns by half of what the bone below turns
-# (`character/animation.rs`), holds the edge the two halves share.
-LIMBS = [(f"{limb}_{s}", up + s, down + s) for s in "rl" for limb, up, down in
-         (("arm_limb", "arm_", "forearm_"), ("leg_limb", "leg_", "shin_"))]
+PARENT = {b: p for b, p, _ in BONES}
+# What bends in one piece (ADR 0043): the boxes from the top down, the bones that hold its top and its
+# bottom edge, and the joints between them. At a joint `<below>_mid`, which the game turns by half of what
+# the bone below turns (`character/animation.rs`), holds the edge the two parts share.
+CHAINS = [("torso", ["torso"], "chest", ["chest"], "hips")]
+CHAINS += [(f"{name}_{s}", [f"{b}_{s}" for b in bxs], f"{top}_{s}", [f"{j}_{s}" for j in joints], f"{joints[-1]}_{s}")
+           for s in "rl" for name, bxs, top, joints in
+           (("arm_limb", ("upper_arm", "lower_arm"), "arm", ("forearm", "hand")),
+            ("leg_limb", ("thigh", "calf"), "leg", ("shin", "foot")))]
 MID = "_mid"
-MIDS = [(down + MID, up, PIVOT[down]) for _, up, down in LIMBS]
+MIDS = [(j + MID, PARENT[j], PIVOT[j]) for _, _, _, joints, _ in CHAINS for j in joints]
 
 # ------------------------------------------------------------------ boxes
 # name, bone, (x0, x1, y0, y1, z0, z1), geometry inset (overlap cores) or overlay inflation
@@ -120,18 +131,19 @@ def boxes():
 SIDES = ("east", "north", "west", "south")
 
 
-def limb_boxes(bxs):
-    """[(mesh name, the box above the joint, the one below)], the overlays' too."""
+def chains(bxs):
+    """[(mesh name, its boxes from the top down, top bone, joints, bottom bone)], the overlays' too."""
+    named = {b.name: b for b in bxs}
     out = []
     for overlay in (False, True):
-        for name, up, down in LIMBS:
-            upper, lower = (next(b for b in bxs if b.bone == bone and b.overlay == overlay) for bone in (up, down))
-            out.append((name[:-2] + ("_overlay" if overlay else "") + name[-2:], upper, lower))
+        for name, parts, top, joints, bottom in CHAINS:
+            over = (lambda n: n[:-2] + "_overlay" + n[-2:] if n[-2:] in ("_r", "_l") else n + "_overlay") if overlay else str
+            out.append((over(name), [named[over(p)] for p in parts], top, joints, bottom))
     return out
 
 
 def rigid_boxes(bxs):
-    bent = {b.name for _, *pair in limb_boxes(bxs) for b in pair}
+    bent = {b.name for _, parts, *_ in chains(bxs) for b in parts}
     return [b for b in bxs if b.name not in bent]
 
 
@@ -318,11 +330,18 @@ def layer_boots(x):
     return C("leather", t + (0.08 if x.r == 2 else 0))
 
 
+def neck(x):
+    """The skin between the shoulders, seen when the head and the chest part."""
+    return x.face == "up" and x.ci < 3
+
+
 def layer_shirt(x):
     b = x.box
     if b.overlay:
         return None
     t = x.base_t()
+    if b.kind == "torso" and neck(x):
+        return None
     if b.kind == "torso" and x.r >= 2:
         if x.front and x.r >= 8 and ((x.r == 9 and x.ci < 2) or x.ci < 1):
             return None  # V neck: the skin below shows
@@ -343,7 +362,7 @@ def layer_tunic(x):
     t = x.base_t()
     if not b.overlay:
         if b.kind == "torso" and x.face != "down":
-            if x.front and x.r >= 8 and x.ci < 1:
+            if neck(x) or (x.front and x.r >= 8 and x.ci < 1):
                 return None
             if x.r == 2:
                 return C("metal", 0.6) if x.front and x.ci == 0 else C("leather", 0.5)
@@ -406,8 +425,8 @@ def encode(painter, bxs, place, size):
     """The layer image: R shade, G channel code, B 0, A 255 where the painter covers."""
     img = Image.new("RGBA", size, (0, 0, 0, 0))
     above = {}  # the box above the joint, of the box below
-    for _, upper, lower in limb_boxes(bxs):
-        above[lower.name] = upper
+    for _, parts, *_ in chains(bxs):
+        above.update((lower.name, upper) for upper, lower in zip(parts, parts[1:]))
     for b in bxs:
         U, V = place[b.name]
         for f, (fu, fv) in b.unfolded().items():
@@ -469,41 +488,46 @@ def box_quads(b, place):
     return quads
 
 
-def limb_quads(upper, lower, place):
-    """A limb in one piece: the sides of both boxes down to the joint and on from it, and its two
-    ends. The corners from the model's origin, the texture, and the bone that holds each corner."""
-    joint = PIVOT[lower.bone]
-    mid = lower.bone + MID
-    quads = []
-    for b, kept in ((upper, "up"), (lower, "down")):
-        piv, (_, V) = PIVOT[b.bone], place[b.name]
+def chain_pieces(parts, top, joints, bottom, place):
+    """What bends, cut at its joints: [(the bone a piece is on, its quads)] from the top down. A quad: the
+    corners from the model's origin, the texture, and the bone that holds each corner."""
+    first, last = parts[0], parts[-1]
+    cuts = [(first.geometry()["y1"], first.b["y1"], top)]
+    cuts += [(PIVOT[j][1], PIVOT[j][1], j + MID) for j in joints]
+    cuts += [(last.geometry()["y0"], last.b["y0"], bottom)]
+    # The trunk's lower part is on the bone between the hips and the chest.
+    on = [top, *joints] if bottom == joints[-1] else [top, PARENT[joints[0]]]
+    pieces = []
+    for k, ((y1, t1, high), (y0, t0, low)) in enumerate(zip(cuts, cuts[1:])):
+        # The box that shows there: the lowest whose top is above the piece.
+        b = [p for p in parts if p.b["y0"] <= t0 + 1e-6 and p.b["y1"] >= t1 - 1e-6][-1]
+        (_, V), piv, quads = place[b.name], PIVOT[b.bone], []
         for (corners, uvs), f in zip(box_quads(b, place), b.unfolded()):
-            if f not in SIDES:
-                if f == kept:
-                    quads.append(([[c + p for c, p in zip(corner, piv)] for corner in corners], uvs, [b.bone] * 4))
-                continue
-            cut_v = V + b.d + (b.b["y1"] - joint[1])
-            ends = (b.geometry()["y1"], b.geometry()["y0"])
-            cut = ends[1] if b is upper else ends[0]
-            out = ([], [], [])
-            for corner, (u, v) in zip(corners, uvs):
-                at = [round(c + p, 4) for c, p in zip(corner, piv)]
-                shared = abs(at[1] - cut) < 1e-3
-                out[0].append([at[0], joint[1], at[2]] if shared else at)
-                out[1].append((u, cut_v) if shared else (u, v))
-                out[2].append(mid if shared else b.bone)
-            quads.append(out)
-    return quads
+            at = [[round(c + p, 4) for c, p in zip(corner, piv)] for corner in corners]
+            if f in SIDES:
+                high_up = [abs(c[1] - b.geometry()["y1"]) < 1e-3 for c in at]
+                quads.append(([[c[0], y1 if h else y0, c[2]] for c, h in zip(at, high_up)],
+                              [(u, V + b.d + b.b["y1"] - (t1 if h else t0)) for (u, _), h in zip(uvs, high_up)],
+                              [high if h else low for h in high_up]))
+            elif (f == "up" and k == 0) or (f == "down" and k == len(cuts) - 2):
+                quads.append((at, uvs, [top if f == "up" else bottom] * 4))
+        pieces.append((on[k], quads))
+    return pieces
 
 
 def model_doc(name, bxs, place, size, skin):
     buf = io.BytesIO()
     skin.save(buf, "PNG")
+    # An editor moves each piece with its bone, whole: what bends is cut at its joints.
+    shown = [(b.name, b.bone, box_quads(b, place)) for b in rigid_boxes(bxs)]
+    for mesh, *chain in chains(bxs):
+        shown += [(f"{mesh}_{k}", bone, [([[c - p for c, p in zip(corner, PIVOT[bone])] for corner in q[0]], q[1])
+                                         for q in quads]) for k, (bone, quads) in enumerate(chain_pieces(*chain, place))]
     elements = []
-    for b in bxs:
-        piv = PIVOT[b.bone]
+    for mesh, bone, quads in shown:
+        piv = PIVOT[bone]
         verts, faces = {}, {}
-        for corners, uvs in box_quads(b, place):
+        for corners, uvs in quads:
             keys, uvmap = [], {}
             for c, t in zip(corners, uvs):
                 key = f"v{len(verts)}"
@@ -511,16 +535,16 @@ def model_doc(name, bxs, place, size, skin):
                 uvmap[key] = list(t)
                 keys.append(key)
             faces[f"f{len(faces)}"] = {"uv": uvmap, "vertices": keys, "texture": 0}
-        elements.append({"name": b.name, "color": 0, "origin": list(piv), "rotation": [0, 0, 0], "shading": "flat",
+        elements.append({"name": mesh, "color": 0, "origin": list(piv), "rotation": [0, 0, 0], "shading": "flat",
                          "export": True, "visibility": True, "locked": False, "render_order": "default",
                          "allow_mirror_modeling": False, "vertices": verts, "faces": faces, "type": "mesh",
-                         "uuid": uid(f"mesh:{name}:{b.name}")})
+                         "uuid": uid(f"mesh:{name}:{mesh}")})
 
     def node(bone):
         kids = [node(c) for c, p, _ in BONES if p == bone]
-        kids += [e["uuid"] for e, b in zip(elements, bxs) if b.bone == bone]
+        kids += [e["uuid"] for e, (_, on, _) in zip(elements, shown) if on == bone]
         return {"name": bone, "uuid": uid(f"group:{bone}"), "origin": list(PIVOT[bone]), "rotation": [0, 0, 0],
-                "export": True, "isOpen": bone in ("root", "body"), "children": kids}
+                "export": True, "isOpen": bone in ("root", "hips", "body", "chest"), "children": kids}
 
     w, h = size
     return {
@@ -560,7 +584,7 @@ def player_ron(size):
     w, h = size
     bxs = boxes()
     overlays = [b.name for b in rigid_boxes(bxs) if b.overlay]
-    overlays += [name for name, upper, _ in limb_boxes(bxs) if upper.overlay]
+    overlays += [name for name, parts, *_ in chains(bxs) if parts[0].overlay]
     lines = ["// Generated by tools/character_models/blocky.py: edit the generator, never this file.",
              "// The blocky player character (ADR 0043, docs/specs/characters.md).", "("]
     lines.append("    bones: [" + ", ".join(f'"{b}"' for b in CLIP_BONES) + "],")
@@ -598,20 +622,22 @@ def player_ron(size):
 
 def animations_ron():
     """What the player plays (ADR 0074): its clips by slot, how far a cycle of each gait goes, when the
-    arm that mines or places touches, and how it carries an item."""
+    arm that mines or places touches, how it carries an item, and its emotes."""
     fills = [(slot, "jump_loop" if slot == "fall" else slot) for slot in
              ("idle", "walk", "run", "jump_start", "fall", "land", "swim", "tread", "sneak", "sneak_idle", "fly", "climb")]
     names = {a[0] for a in clips.ANIMS}
-    assert {clip for _, clip in fills} | {"break", "place", "hold"} == names, names
-    strides = {**{name: g.stride / 16 for name, g in gait.GAITS.items()}, "climb": clips.CLIMB_STRIDE}
+    assert {clip for _, clip in fills} | {"break", "place", "hold", *clips.FIRST_PERSON, *clips.EMOTES} == names, names
+    strides = {**clips.STRIDES, **{name: g.stride / 16 for name, g in gait.GAITS.items()}, "climb": clips.CLIMB_STRIDE}
     lines = ["// Generated by tools/character_models/blocky.py: edit the generator, never this file.",
              "// What the player plays, from its own model (ADR 0074, docs/specs/animations.md).", "(",
              '    character: "mossholm_survival:player",', "    body: {"]
     for slot, clip in fills:
-        stride = f", stride: {round(strides[slot], 3)}" if slot in strides else ""
+        stride = f", stride: {round(strides[slot], 3)}" if strides.get(slot) else ""
         lines.append(f'        {slot}: (clip: "{clip}"{stride}),')
-    lines += ["    },", f'    mine: [(clip: "break", contact: {clips.SWING_CONTACT})],',
-              f'    use: [(clip: "place", contact: {clips.PLACE_CONTACT})],', '    hold: [(clip: "hold")],', ")"]
+    lines += ["    },", f'    mine: [(clip: "break", contact: {clips.SWING_CONTACT}, first_person: "break_fp")],',
+              f'    use: [(clip: "place", contact: {clips.PLACE_CONTACT}, first_person: "place_fp")],', '    hold: [(clip: "hold", first_person: "hold_fp")],', "    emote: {"]
+    lines += [f'        "mossholm_survival:{name}": (clip: "{name}"{how}),' for name, how in sorted(clips.EMOTES.items())]
+    lines += ["    },", ")"]
     return "\n".join(lines) + "\n"
 
 
@@ -628,7 +654,7 @@ LOOKS = {
 
 
 def triangles(bxs):
-    return 12 * len(rigid_boxes(bxs)) + 20 * len(limb_boxes(bxs))
+    return 12 * len(rigid_boxes(bxs)) + sum(8 * (len(joints) + 1) + 4 for _, _, _, joints, _ in chains(bxs))
 
 
 def check_glb(glb, bxs):
@@ -641,17 +667,18 @@ def check_glb(glb, bxs):
     index = {n: i for i, n in enumerate(names)}
     for b in rigid_boxes(bxs):
         assert index[b.name] in js["nodes"][index[b.bone]].get("children", []), f"{b.name} not under {b.bone}"
-    for name, upper, lower in limb_boxes(bxs):
-        joints = js["skins"][js["nodes"][index[name]]["skin"]]["joints"]
-        assert [names[j] for j in joints] == [upper.bone, lower.bone + MID, lower.bone], name
-        mid, below = (js["nodes"][index[bone]] for bone in (lower.bone + MID, lower.bone))
-        assert mid["translation"] == below["translation"], name
-        assert {index[lower.bone + MID], index[lower.bone]} <= set(js["nodes"][index[upper.bone]]["children"])
+    for name, _, top, joints, bottom in chains(bxs):
+        held = js["skins"][js["nodes"][index[name]]["skin"]]["joints"]
+        assert [names[j] for j in held] == [top, *(j + MID for j in joints), bottom], name
+        for joint in joints:
+            mid, below = (js["nodes"][index[bone]] for bone in (joint + MID, joint))
+            assert mid["translation"] == below["translation"], name
+            assert {index[joint + MID], index[joint]} <= set(js["nodes"][index[PARENT[joint]]]["children"])
     assert [a["name"] for a in js["animations"]] == [a[0] for a in clips.ANIMS]
     assert js["samplers"] == [{"magFilter": 9728, "minFilter": 9728, "wrapS": 33071, "wrapT": 33071}]
     tris = sum(js["accessors"][p["indices"]]["count"] // 3 for m in js["meshes"] for p in m["primitives"])
     assert tris == triangles(bxs), tris
-    # break, arm_r at 0.08 s: (150, 8, 0) was exported by Blockbench as this quaternion
+    # (150, 8, 0) was exported by Blockbench as this quaternion
     assert all(abs(a - b) < 1e-3 for a, b in zip(quat(150, 8, 0), (0.9636, 0.0181, -0.0674, 0.2582)))
     for name, length, loop, tracks in clips.ANIMS:
         if loop == "loop":
@@ -679,8 +706,9 @@ def main():
     write_if_changed(os.path.join(PACK, "models", "player", "slim.bbmodel"),
                      (json.dumps(doc, indent=1) + "\n").encode())
 
-    limbs = [(name, [upper.bone, lower.bone + MID, lower.bone], limb_quads(upper, lower, place))
-             for name, upper, lower in limb_boxes(bxs)]
+    limbs = [(name, [top, *(j + MID for j in joints), bottom],
+              [q for _, quads in chain_pieces(parts, top, joints, bottom, place) for q in quads])
+             for name, parts, top, joints, bottom in chains(bxs)]
     glb = glb_bytes(BONES + MIDS, [(b.name, b.bone, box_quads(b, place)) for b in rigid_boxes(bxs)], limbs,
                     default_skin, clips.ANIMS, clips.SMOOTH_CLIPS)
     check_glb(glb, bxs)

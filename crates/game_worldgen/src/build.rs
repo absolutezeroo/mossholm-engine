@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use game_content::{FluidRule, WorldgenSettings};
-use game_voxel::{BlockRegistry, WORLD_MIN_Y, is_sky_blocker};
+use game_voxel::{BlockRegistry, WORLD_MIN_Y, is_seen_from_afar, is_sky_blocker};
 
 use crate::caves::Caves;
 use crate::column::{ColumnCache, ColumnSampler, Held};
@@ -135,6 +135,10 @@ impl WorldGenerator {
             sky_blockers: registry
                 .ids()
                 .map(|id| is_sky_blocker(registry, id))
+                .collect(),
+            seen_from_afar: registry
+                .ids()
+                .map(|id| is_seen_from_afar(registry, id))
                 .collect(),
             views: ColumnCache::default(),
             work: work::WorkCounters::default(),

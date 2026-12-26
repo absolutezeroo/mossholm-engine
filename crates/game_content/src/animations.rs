@@ -1,9 +1,9 @@
-//! Which clip a character plays for each of its movements, and for what it does with an item in hand
-//! (ADR 0074), read from packs.
+//! Which clip a character plays for each of its movements, for what it does with an item in hand and
+//! for its emotes (ADR 0074), read from packs.
 //!
 //! `assets/animations/<name>.ron` ([`AnimationsFile`]) fills **slots** of one character: a
-//! movement of its body ([`BodySlot`]), or holding, mining or using done with an item, a class of
-//! items or anything ([`InHand`]). The engine decides which slot plays; a pack says what it looks like. An
+//! movement of its body ([`BodySlot`]), holding, mining or using done with an item, a class of
+//! items or anything ([`InHand`]), or an emote by its name. The engine decides which slot plays; a pack says what it looks like. An
 //! empty slot plays a neighbour's clip ([`BodySlot::instead`]).
 //!
 //! Looks only: neither in the content hash nor sent to clients. The clips themselves are in the
@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use crate::{ItemRegistry, PackManifest};
+use crate::{ItemRegistry, PackEmotes, PackManifest};
 
 mod load;
 #[cfg(test)]
@@ -151,7 +151,8 @@ impl BodySlot {
 ///     body: { walk: (clip: "stroll", model: "models/animations/walks.glb", stride: 2.0) },
 ///     mine: [(clip: "dig", contact: 0.3, with: class("mymod:digger"))],
 ///     use: [(clip: "put", contact: 0.1)],
-///     hold: [(clip: "carry", with: item("mymod:banner"))],
+///     hold: [(clip: "carry", first_person: "carry_seen", with: item("mymod:banner"))],
+///     emote: { "mymod:bow": (clip: "bow", once: true) },
 /// )
 /// ```
 #[derive(Clone, PartialEq, Debug, Deserialize)]
@@ -169,6 +170,9 @@ pub struct AnimationsFile {
     /// Added to what the arms do, as long as an item is in hand.
     #[serde(default)]
     pub hold: Vec<HoldClip>,
+    /// By the emote's name, `pack:name` of `emotes/<name>.ron`: this pack's, or one it depends on.
+    #[serde(default)]
+    pub emote: BTreeMap<String, EmoteClip>,
 }
 
 /// The clip of a slot of the body.
@@ -200,6 +204,11 @@ pub struct StrikeClip {
     /// When it touches, in seconds from its start: the engine makes this fall on the tick the
     /// block goes.
     pub contact: f32,
+    /// The clip its own player sees in first person, in the same model and as long: the arms it keys
+    /// are held from the eyes, as a character that stands and looks ahead sees its own. Without one,
+    /// it sees `clip`.
+    #[serde(default)]
+    pub first_person: Option<String>,
     #[serde(default)]
     pub with: InHand,
 }
@@ -214,9 +223,29 @@ pub struct HoldClip {
     /// As [`BodyClip::model`].
     #[serde(default)]
     pub model: Option<String>,
+    /// As [`StrikeClip::first_person`]; not added to what the arms do, but where they are.
+    #[serde(default)]
+    pub first_person: Option<String>,
     /// [`InHand::Anything`] is any item, never the empty hand.
     #[serde(default)]
     pub with: InHand,
+}
+
+/// What an emote looks like: over what the body does on the bones it keys, under what an arm strikes
+/// for.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EmoteClip {
+    pub clip: String,
+    /// As [`BodyClip::model`].
+    #[serde(default)]
+    pub model: Option<String>,
+    /// How long it takes to come in and to leave; without it, the player's own setting.
+    #[serde(default)]
+    pub fade_ms: Option<u16>,
+    /// Stays at its end rather than starting again there.
+    #[serde(default)]
+    pub once: bool,
 }
 
 /// What is in the hand a clip is for. The most precise one that fits is played.
@@ -260,6 +289,8 @@ pub struct CharacterAnimations {
     pub mine: BTreeMap<InHand, Filled<StrikeClip>>,
     pub uses: BTreeMap<InHand, Filled<StrikeClip>>,
     pub hold: BTreeMap<InHand, Filled<HoldClip>>,
+    /// By the emote's name.
+    pub emote: BTreeMap<String, Filled<EmoteClip>>,
 }
 
 impl CharacterAnimations {
@@ -276,8 +307,10 @@ impl CharacterAnimations {
         let strikes = (self.mine.values().chain(self.uses.values()))
             .map(|filled| (&filled.clip.model, &filled.file));
         let hold = (self.hold.values()).map(|filled| (&filled.clip.model, &filled.file));
+        let emote = (self.emote.values()).map(|filled| (&filled.clip.model, &filled.file));
         body.chain(strikes)
             .chain(hold)
+            .chain(emote)
             .filter_map(|(model, file)| Some((model.as_deref()?, file.as_str())))
             .collect()
     }
@@ -324,6 +357,19 @@ impl CharacterAnimations {
             .collect()
     }
 
+    /// What does not go together between the looks and the `emotes` there are, one line each: a look
+    /// of none, and an emote without a look, which nobody would see.
+    #[must_use]
+    pub fn unmatched_emotes(&self, emotes: &PackEmotes) -> Vec<String> {
+        let of_none = (self.emote.iter())
+            .filter(|(name, _)| emotes.get(name).is_none())
+            .map(|(name, filled)| format!("{}: emote `{name}`: no pack has it", filled.file));
+        let unseen = (emotes.iter())
+            .filter(|(name, _)| !self.emote.contains_key(*name))
+            .map(|(name, _)| format!("emote `{name}`: no `emote` entry says what it looks like"));
+        of_none.chain(unseen).collect()
+    }
+
     /// One line a slot: what plays, from which file, and which ones lost. Answers "why does my
     /// animation not play?".
     #[must_use]
@@ -353,6 +399,10 @@ impl CharacterAnimations {
             .map(|(what, with, clip, file, replaced)| {
                 format!("{what} with {with}: `{clip}` ({})", origin(file, replaced))
             });
-        body.into_iter().chain(hand).collect()
+        let emote = self.emote.iter().map(|(name, filled)| {
+            let origin = origin(&filled.file, &filled.replaced);
+            format!("emote {name}: `{}` ({origin})", filled.clip.clip)
+        });
+        body.into_iter().chain(hand).chain(emote).collect()
     }
 }

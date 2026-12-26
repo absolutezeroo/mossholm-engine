@@ -58,9 +58,10 @@ use super::acquire::{Acquire, Acquired, ChunkCells, SavedBlocks};
 use super::sky::{ServerSky, SkyFacts};
 use super::{
     ChunkMessages, ChunkResidency, ChunkSaves, Retained, WorldClock, WorldDatabase, WorldLimits,
-    WorldLoads, round_robin,
+    WorldLoads,
 };
-use crate::edit::{ArrivesIn, BlockUpdates, TimedArrival};
+use crate::mechanisms::{ArrivesIn, BlockUpdates, Bounded, MechanismLimits, TimedArrival};
+use crate::round_robin::round_robin;
 use crate::schedule::ServerSet;
 use crate::streaming::{ChunkStream, GenerationScan};
 
@@ -88,6 +89,7 @@ const INFO_BURST: u32 = 64;
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<ChunkGeneration>()
         .init_resource::<BlockUpdates>()
+        .init_resource::<MechanismLimits>()
         .add_systems(
             Update,
             (
@@ -304,12 +306,14 @@ pub(crate) fn collect_generated(
     mut world: ResMut<'_, VoxelWorld>,
     mut messages: ResMut<'_, ChunkMessages>,
     limits: Res<'_, WorldLimits>,
+    mechanisms: Res<'_, MechanismLimits>,
     mut saves: ResMut<'_, ChunkSaves>,
     mut updates: ResMut<'_, BlockUpdates>,
     tick: Res<'_, Tick>,
     mut sky: SkyInputs<'_>,
 ) {
     let cap = limits.results_per_tick();
+    let waiting_borders = mechanisms.clamped().flow.waiting;
     let generation = &mut *generation;
     generation.updates = generation.updates.wrapping_add(1);
     let order: Vec<ChunkPos> = round_robin(&generation.tasks, generation.collect_cursor).collect();
@@ -389,8 +393,8 @@ pub(crate) fn collect_generated(
                     &owes,
                     ArrivesIn {
                         world: &world,
-                        messages: &messages,
-                        waiting_borders: limits.flow_budget().waiting,
+                        revision: &|at| messages.revision(at),
+                        waiting_borders,
                         now: *tick,
                     },
                     |chunk| generation.missing(chunk),
@@ -423,8 +427,8 @@ pub(crate) fn collect_generated(
                     &owes,
                     ArrivesIn {
                         world: &world,
-                        messages: &messages,
-                        waiting_borders: limits.flow_budget().waiting,
+                        revision: &|at| messages.revision(at),
+                        waiting_borders,
                         now: *tick,
                     },
                     |chunk| generation.missing(chunk),

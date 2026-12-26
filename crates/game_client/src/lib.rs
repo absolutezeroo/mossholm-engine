@@ -11,6 +11,7 @@ mod console;
 pub mod content;
 mod coords;
 mod debug;
+mod emotes;
 mod input;
 mod lan;
 mod menu;
@@ -292,6 +293,7 @@ fn assemble(
             console::plugin,
             video::plugin,
             screens::plugin,
+            emotes::plugin,
             texts::plugin,
         ))
         .insert_resource(ClearColor(SKY))
@@ -313,12 +315,22 @@ fn asset_plugin(content_dir: &Path) -> AssetPlugin {
     }
 }
 
+/// The nearest the player's camera draws, in blocks: near enough for the player's own arms, drawn small
+/// in front of its eyes (`character::animation::first_person`). The depth is a float counted from the far
+/// end: a nearer plane costs no precision far away.
+pub(crate) const NEAR_PLANE: f32 = 0.04;
+
 /// The player's camera. No light entity: the shading lights every surface by its face, its AO
 /// and the voxel light alone (ADR 0044: no sun, no cast shadow); no tonemapping, so an albedo
 /// reaches the screen as authored.
 fn spawn_camera(mut commands: Commands<'_, '_>) {
     commands.spawn((
         Camera3d::default(),
+        Projection::Perspective(PerspectiveProjection {
+            near: NEAR_PLANE,
+            near_clip_plane: Vec4::new(0.0, 0.0, -1.0, -NEAR_PLANE),
+            ..default()
+        }),
         bevy::render::view::Tonemapping::None,
         // Dithering is part of the tonemapping: without it Bevy warns that it does nothing.
         bevy::render::view::DebandDither::Disabled,
@@ -347,6 +359,13 @@ mod tests {
         let (tonemapping, dither) = cameras.single(world).unwrap();
         assert_eq!(*tonemapping, Tonemapping::None);
         assert_eq!(*dither, DebandDither::Disabled);
+        // Bevy cuts by the second of the two when they disagree.
+        let mut projections = world.query::<&Projection>();
+        let Projection::Perspective(perspective) = projections.single(world).unwrap() else {
+            panic!("the player's camera is a perspective");
+        };
+        assert_eq!(perspective.near, NEAR_PLANE);
+        assert_eq!(perspective.near_clip_plane.w, -NEAR_PLANE);
     }
 
     /// A relative `content_dir` (`VOXEL_CONTENT_DIR=content`) roots the asset server where

@@ -19,7 +19,16 @@
 // corner is on the box' far side (a bit each), and the fields of y and z together how the part is
 // held (`part_corner`; `terrain.wesl` puts it in place).
 
-import game_client::terrain::block_uv::{FLAG_FLOWING, FLAG_FLOW_FINE_SHIFT};
+//
+// Two (`MODEL`) along x: a corner of a free model (ADR 0076, `game_client::terrain::vertex::model`).
+// Word 0 holds its cell (5 bits an axis) and its corner's number (15 bits), the flags' quarter
+// turns those of the look about the middle of its cell, and the fields of y and z with the next
+// bit, then the top bits of word 0, how far it is moved (`model_vertex`; `terrain.wesl` puts it in
+// place).
+
+import game_client::terrain::block_uv::{
+    FLAG_FLOWING, FLAG_FLOW_FINE_SHIFT, FLAG_OVERLAY, FLAG_TINTED, FLAG_TURNS_SHIFT,
+};
 
 // `game_client::terrain::vertex`'s bits (checked by a test).
 const POSITION_BITS: u32 = 10u;
@@ -44,6 +53,14 @@ const PART_BOX_SHIFT: u32 = 15u;
 const PART_CORNER_SHIFT: u32 = 27u;
 const PART_HELD_SHIFT: u32 = 21u;
 const PART_HELD_BITS: u32 = 10u;
+// `game_client::terrain::vertex::model`'s (checked by a test).
+const MODEL: u32 = 2u;
+const MODEL_CORNER_SHIFT: u32 = 15u;
+const MODEL_CORNER_BITS: u32 = 15u;
+const MODEL_BY_SHIFT: u32 = 21u;
+const MODEL_BY_LOW_BITS: u32 = 11u;
+const MODEL_BY_PLACES: u32 = 17u;
+const MODEL_FARTHEST: f32 = 8.0;
 
 // Everything a terrain vertex carries, as the shaders use it.
 struct TerrainVertexData {
@@ -136,8 +153,8 @@ fn unpack_vertex(packed: vec3<u32>) -> TerrainVertexData {
         let distances = vec3<u32>(packed.z)
             >> vec3<u32>(MOVED_SHIFT, MOVED_SHIFT + MOVED_BITS, MOVED_SHIFT + 2u * MOVED_BITS);
         let fields = distances & vec3<u32>((1u << MOVED_BITS) - 1u);
-        if (fields.x == PART) {
-            // Its place is `part_corner`'s.
+        if (fields.x == PART || fields.x == MODEL) {
+            // Its place is `part_corner`'s or `model_vertex`'s.
             out.position = vec3<f32>(0.0);
         } else if (fields.x == TURNED) {
             let by = fine_turn(fields.y & ((1u << TURNED_FAR_X_SHIFT) - 1u));
@@ -190,6 +207,47 @@ fn part_corner(packed: vec3<u32>) -> PartCorner {
     out.right = of_face[1];
     out.up = -of_face[2];
     return out;
+}
+
+// Whether a vertex is a corner of a free model.
+fn is_model(packed: vec3<u32>) -> bool {
+    return (packed.y & 7u) == MOVED
+        && ((packed.z >> MOVED_SHIFT) & ((1u << MOVED_BITS) - 1u)) == MODEL;
+}
+
+// A corner of a free model.
+struct ModelVertex {
+    // Its cell's corner in the chunk, in blocks.
+    cell: vec3<f32>,
+    // Its place in the table of corners.
+    corner: u32,
+    // How the look is turned about the middle of its cell, and then moved, in blocks.
+    quarter_turns: u32,
+    by: vec3<f32>,
+    // Its face's flags: `TINTED`, `OVERLAY`.
+    flags: u32,
+};
+
+fn model_vertex(packed: vec3<u32>) -> ModelVertex {
+    var out: ModelVertex;
+    let cell = vec3<u32>(packed.x) >> (vec3<u32>(0u, 1u, 2u) * PART_CELL_BITS);
+    out.cell = vec3<f32>(cell & vec3<u32>((1u << PART_CELL_BITS) - 1u));
+    out.corner = (packed.x >> MODEL_CORNER_SHIFT) & ((1u << MODEL_CORNER_BITS) - 1u);
+    let flags = packed.y >> FLAGS_SHIFT;
+    out.flags = flags & (FLAG_TINTED | FLAG_OVERLAY);
+    out.quarter_turns = (flags >> FLAG_TURNS_SHIFT) & 3u;
+    let by = (packed.z >> MODEL_BY_SHIFT) | ((packed.x >> AO_SHIFT) << MODEL_BY_LOW_BITS);
+    let places = vec3<u32>(by, by / MODEL_BY_PLACES, by / (MODEL_BY_PLACES * MODEL_BY_PLACES))
+        % vec3<u32>(MODEL_BY_PLACES);
+    out.by = (vec3<f32>(places) - MODEL_FARTHEST) / 16.0;
+    return out;
+}
+
+// `v`, from the middle of a cell, turned about the vertical by quarters, counter-clockwise seen
+// from above.
+fn quarter_turned(v: vec3<f32>, quarter_turns: u32) -> vec3<f32> {
+    let once = select(v, vec3<f32>(v.z, v.y, -v.x), (quarter_turns & 1u) != 0u);
+    return select(once, vec3<f32>(-once.x, once.y, -once.z), quarter_turns >= 2u);
 }
 
 // A tint as sRGB, 0 to 1, from the table's low three bytes.

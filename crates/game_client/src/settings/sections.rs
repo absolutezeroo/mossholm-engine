@@ -216,6 +216,16 @@ section! {
             level: Level::Player,
             apply: Apply::NextSession,
         },
+        /// See your own body in first person.
+        first_person_body: bool = Any => {
+            page: Page::Controls,
+            level: Level::Player,
+        },
+        /// How much the view moves with your steps in first person; 0 keeps it still.
+        view_bob: f32 = 0.0..=1.0 => {
+            page: Page::Controls,
+            level: Level::Player,
+        },
         /// How fast the eye catches up after a step up or down a partial block, in blocks per
         /// second; 0 shows the step as it is.
         step_smoothing_rate: f32 = 0.0..=20.0 => {
@@ -273,6 +283,12 @@ section! {
         fade_ms: u64 = 0..=2000,
         /// Crossfade into the jump start and landing clips, and into an arm's swing, in ms.
         jump_fade_ms: u64 = 0..=2000,
+        /// How much the arm that carries something moves with your steps in first person; 0 keeps
+        /// it still.
+        hand_motion: f32 = 0.0..=1.0 => {
+            page: Page::Controls,
+            level: Level::Player,
+        },
     }
 }
 

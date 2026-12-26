@@ -17,7 +17,7 @@ use super::turned::{
     file_name_of, fine_turns, lying_looks, missing_tinted, oriented, part_variants, state_values,
     takes_offset, takes_translucent,
 };
-use super::{PackLooks, moving};
+use super::{PackLooks, model, moving};
 use crate::texture_meta::TextureAnimation;
 use crate::{BlockTag, Condition, parse_hex_color};
 
@@ -71,7 +71,8 @@ pub(super) struct Look {
     /// Where it stands in its cell.
     offset: Option<Offset>,
     pub(super) moving: Vec<moving::Part>,
-    /// Whether its shape is drawn beside its moving parts.
+    pub(super) model: Option<model::Placed>,
+    /// Whether its shape is drawn beside its moving parts and its model.
     pub(super) body: bool,
 }
 
@@ -241,6 +242,7 @@ impl PackAppearances {
                     connect: connect_of(entry),
                     offset: entry.offset.map(OffsetEntry::offset),
                     moving: moving::parts(entry, &layers),
+                    model: model::placed(entry, &layers),
                     body: entry.body,
                 };
                 (name.clone(), look)
@@ -443,7 +445,8 @@ impl PackAppearances {
                 .with_joins(tiled, joins)
                 .with_offsets(self.offsets(registry))
                 .with_turns(fine_turns(registry))
-                .with_moving(self.moving(registry)),
+                .with_moving(self.moving(registry))
+                .with_models(self.models(registry)),
             missing,
         }
     }

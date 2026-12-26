@@ -26,6 +26,7 @@ use super::animation::TextureFrames;
 use super::chunks::{Appearances, ChunkMaterial, CutoutMaterial, TranslucentMaterial};
 use super::far::FarMaterial;
 use super::far::mask::{DrawnMaskBuffer, drawn_mask_buffer};
+use super::models::table::ModelCorners;
 use super::moving::MovingTables;
 use super::textures::BlockTextures;
 use super::vertex::{
@@ -110,6 +111,10 @@ pub struct TerrainExtension {
     /// by `terrain::moving::play`, never through the material.
     #[storage(116, read_only, visibility(vertex))]
     pub moving_poses: Handle<ShaderBuffer>,
+    /// The corners of the free models (ADR 0076, `terrain::models::table`, at `CORNERS_BINDING`):
+    /// written in place when the looks change, never through the material.
+    #[storage(117, read_only, visibility(vertex))]
+    pub model_corners: Handle<ShaderBuffer>,
     /// The far view's variant (ADR 0046): the fragment discards where full chunks are drawn.
     /// Part of the pipeline key ([`TerrainKey`]): one more pipeline and batch, for the tiles.
     pub far: bool,
@@ -195,7 +200,11 @@ pub fn plugin(app: &mut App) {
     }
     app.insert_resource(ShaderLibraries(libraries))
         .add_plugins(MaterialPlugin::<TerrainMaterial>::default())
-        .add_plugins((super::animation::plugin, super::moving::view_plugin))
+        .add_plugins((
+            super::animation::plugin,
+            super::moving::view_plugin,
+            super::models::table::view_plugin,
+        ))
         .add_systems(Startup, create_material)
         .add_systems(
             PostUpdate,
@@ -253,6 +262,7 @@ pub fn create_material(
     tints: Option<Res<'_, BlockTints>>,
     drawn_mask: Option<Res<'_, DrawnMaskBuffer>>,
     moving: Option<Res<'_, MovingTables>>,
+    models: Option<Res<'_, ModelCorners>>,
     buffers: Option<ResMut<'_, Assets<ShaderBuffer>>>,
 ) {
     let layers = textures.layer_count();
@@ -315,6 +325,13 @@ pub fn create_material(
             ),
             moving_boxes,
             moving_poses,
+            model_corners: models.map_or_else(
+                || {
+                    error!("no table of the models' corners: the terrain cannot be drawn");
+                    Handle::default()
+                },
+                |models| models.0.clone(),
+            ),
             far: false,
         },
     };
@@ -380,6 +397,7 @@ mod tests {
                 frames: Handle::default(),
                 moving_boxes: Handle::default(),
                 moving_poses: Handle::default(),
+                model_corners: Handle::default(),
                 far: false,
             },
         };
@@ -413,6 +431,7 @@ mod tests {
             frames: Handle::default(),
             moving_boxes: Handle::default(),
             moving_poses: Handle::default(),
+            model_corners: Handle::default(),
             far,
         };
         assert_eq!(TerrainKey::from(&extension(true)), TerrainKey { far: true });

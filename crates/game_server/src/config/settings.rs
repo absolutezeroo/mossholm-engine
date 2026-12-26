@@ -44,6 +44,7 @@ use crate::edit::{
     INTERACT_REFILL_TICKS, MAX_EDIT_REQUESTS_PER_FRAME, MINING_TOLERANCE_RANGE,
     MINING_TOLERANCE_TICKS,
 };
+use crate::emotes::{DEFAULT_EMOTE_COOLDOWN_TICKS, EMOTE_COOLDOWN_TICKS_RANGE};
 use crate::failures::{
     DEFAULT_FAILED_SYSTEM_LOG_INTERVAL_MS, DEFAULT_FAILED_SYSTEM_STOP_TICKS,
     FAILED_SYSTEM_LOG_INTERVAL_MS_RANGE, FAILED_SYSTEM_STOP_TICKS_RANGE,
@@ -456,6 +457,15 @@ server_settings! {
                 GAZE_UPDATE_TICKS_RANGE.start(),
                 GAZE_UPDATE_TICKS_RANGE.end()
             );
+        /// How often a player may start an emote (`emotes`, ADR 0074).
+        emote_cooldown_ticks: u32 = DEFAULT_EMOTE_COOLDOWN_TICKS, range(EMOTE_COOLDOWN_TICKS_RANGE),
+            format!(
+                "Server ticks (30 per second) before a player may start another emote: each one is\n\
+                 sent to the players who see it.\n\
+                 Range: {} to {}.",
+                EMOTE_COOLDOWN_TICKS_RANGE.start(),
+                EMOTE_COOLDOWN_TICKS_RANGE.end()
+            );
         max_input_messages_per_frame: usize = MAX_INPUT_MESSAGES_PER_FRAME,
             ceiling(1, MAX_INPUT_MESSAGES_PER_FRAME),
             format!(
@@ -626,10 +636,10 @@ server_settings! {
                  explored chunk. Range: 1 to {MAX_CHECKPOINTS_PER_TICK} (code ceiling)."
             );
         /// Queued block updates checked per tick (blocks losing their support).
-        block_updates_per_tick: usize = crate::edit::DEFAULT_BLOCK_UPDATES_PER_TICK,
+        block_updates_per_tick: usize = crate::mechanisms::DEFAULT_BLOCK_UPDATES_PER_TICK,
             ceiling(
-                crate::edit::MIN_BLOCK_UPDATES_PER_TICK,
-                crate::edit::MAX_BLOCK_UPDATES_PER_TICK
+                crate::mechanisms::MIN_BLOCK_UPDATES_PER_TICK,
+                crate::mechanisms::MAX_BLOCK_UPDATES_PER_TICK
             ),
             format!(
                 "Block updates the server checks per tick: after a change, the block above it\n\
@@ -637,264 +647,264 @@ server_settings! {
                  that is broken), and its own change queues the next one up. A block that comes\n\
                  down counts as one. The rest waits for the next tick. Range: {} to {} (code\n\
                  ceiling).",
-                crate::edit::MIN_BLOCK_UPDATES_PER_TICK,
-                crate::edit::MAX_BLOCK_UPDATES_PER_TICK
+                crate::mechanisms::MIN_BLOCK_UPDATES_PER_TICK,
+                crate::mechanisms::MAX_BLOCK_UPDATES_PER_TICK
             );
         /// Owed support checks judged per tick (ADR 0038: the checks a chunk owes when it
         /// loads, after the queued block updates).
-        support_catch_up_per_tick: usize = crate::edit::DEFAULT_SUPPORT_CATCH_UP_PER_TICK,
-            ceiling(1, crate::edit::MAX_SUPPORT_CATCH_UP_PER_TICK),
+        support_catch_up_per_tick: usize = crate::mechanisms::DEFAULT_SUPPORT_CATCH_UP_PER_TICK,
+            ceiling(1, crate::mechanisms::MAX_SUPPORT_CATCH_UP_PER_TICK),
             format!(
                 "Support checks a chunk owes when it loads (a block whose support went while it\n\
                  was unloaded, or after a stop), judged per tick after the block updates: the\n\
                  rest waits for the next tick. Range: 1 to {} (code ceiling).",
-                crate::edit::MAX_SUPPORT_CATCH_UP_PER_TICK
+                crate::mechanisms::MAX_SUPPORT_CATCH_UP_PER_TICK
             );
         /// The most cells one collapse removes (ADR 0045): a structure losing the ground falls
         /// at once, within the smaller of its own cap and this.
-        collapse_max_cells: usize = crate::edit::MAX_COLLAPSE_CELLS,
-            ceiling(1, crate::edit::MAX_COLLAPSE_CELLS),
+        collapse_max_cells: usize = crate::mechanisms::MAX_COLLAPSE_CELLS,
+            ceiling(1, crate::mechanisms::MAX_COLLAPSE_CELLS),
             format!(
                 "Cells one collapse may bring down at most: breaking a member of a structure\n\
                  (blocks a pack makes fall together when they lose the ground) removes every\n\
                  part no longer held, in one event, if it is no larger than this and the\n\
                  structure's own cap; a larger one only loses the broken block. Range: 1 to {}\n\
                  (code ceiling).",
-                crate::edit::MAX_COLLAPSE_CELLS
+                crate::mechanisms::MAX_COLLAPSE_CELLS
             );
         /// Fluid cells having their turn per tick (ADR 0047).
-        fluid_updates_per_tick: usize = crate::edit::DEFAULT_FLUID_UPDATES_PER_TICK,
-            ceiling(1, crate::edit::MAX_FLUID_UPDATES_PER_TICK),
+        fluid_updates_per_tick: usize = crate::mechanisms::DEFAULT_FLUID_UPDATES_PER_TICK,
+            ceiling(1, crate::mechanisms::MAX_FLUID_UPDATES_PER_TICK),
             format!(
                 "Fluid cells that may flow per tick, in all: a flood past it goes on in the next\n\
                  ticks, slower. Range: 1 to {} (code ceiling).",
-                crate::edit::MAX_FLUID_UPDATES_PER_TICK
+                crate::mechanisms::MAX_FLUID_UPDATES_PER_TICK
             );
         /// Of those, in one chunk.
         fluid_updates_per_chunk_per_tick: usize =
-            crate::edit::DEFAULT_FLUID_UPDATES_PER_CHUNK_PER_TICK,
-            ceiling(1, crate::edit::MAX_FLUID_UPDATES_PER_TICK),
+            crate::mechanisms::DEFAULT_FLUID_UPDATES_PER_CHUNK_PER_TICK,
+            ceiling(1, crate::mechanisms::MAX_FLUID_UPDATES_PER_TICK),
             format!(
                 "Fluid cells that may flow per tick in one chunk, so that a flood leaves turns\n\
                  to the rest of the world. Range: 1 to {} (code ceiling).",
-                crate::edit::MAX_FLUID_UPDATES_PER_TICK
+                crate::mechanisms::MAX_FLUID_UPDATES_PER_TICK
             );
         /// Chunk borders whose fluids meet per tick, after a chunk loads.
-        fluid_borders_per_tick: usize = crate::edit::DEFAULT_FLUID_BORDERS_PER_TICK,
-            ceiling(1, crate::edit::MAX_FLUID_BORDERS_PER_TICK),
+        fluid_borders_per_tick: usize = crate::mechanisms::DEFAULT_FLUID_BORDERS_PER_TICK,
+            ceiling(1, crate::mechanisms::MAX_FLUID_BORDERS_PER_TICK),
             format!(
                 "Borders between loaded chunks looked at per tick, once each after a chunk\n\
                  loads, for fluid that goes on flowing across them. A border full of fluid\n\
                  counts for several and takes several ticks. Range: 1 to {} (code\n\
                  ceiling).",
-                crate::edit::MAX_FLUID_BORDERS_PER_TICK
+                crate::mechanisms::MAX_FLUID_BORDERS_PER_TICK
             );
         /// Of the borders to look at, those between two generated chunks that may wait.
-        max_waiting_fluid_borders: usize = crate::edit::DEFAULT_MAX_WAITING_FLUID_BORDERS,
-            ceiling(1, crate::edit::MAX_WAITING_FLUID_BORDERS),
+        max_waiting_fluid_borders: usize = crate::mechanisms::DEFAULT_MAX_WAITING_FLUID_BORDERS,
+            ceiling(1, crate::mechanisms::MAX_WAITING_FLUID_BORDERS),
             format!(
                 "Borders between two generated chunks that may wait to be looked at, in a world\n\
                  whose content changed since it was made: past it one is looked at when one of its\n\
                  chunks loads again. Those of a chunk somebody changed always wait their turn.\n\
                  Range: 1 to {} (code ceiling).",
-                crate::edit::MAX_WAITING_FLUID_BORDERS
+                crate::mechanisms::MAX_WAITING_FLUID_BORDERS
             );
         /// Scheduled block changes made or judged per tick (ADR 0052).
-        scheduled_changes_per_tick: usize = crate::edit::DEFAULT_SCHEDULED_CHANGES_PER_TICK,
-            ceiling(1, crate::edit::MAX_SCHEDULED_CHANGES_PER_TICK),
+        scheduled_changes_per_tick: usize = crate::mechanisms::DEFAULT_SCHEDULED_CHANGES_PER_TICK,
+            ceiling(1, crate::mechanisms::MAX_SCHEDULED_CHANGES_PER_TICK),
             format!(
                 "Changes blocks owe by themselves (a press that goes back after a while) made per\n\
                  tick, in all: past it they come in the next ticks. Range: 1 to {} (code\n\
                  ceiling).",
-                crate::edit::MAX_SCHEDULED_CHANGES_PER_TICK
+                crate::mechanisms::MAX_SCHEDULED_CHANGES_PER_TICK
             );
         /// Of those, in one chunk.
         scheduled_changes_per_chunk_per_tick: usize =
-            crate::edit::DEFAULT_SCHEDULED_CHANGES_PER_CHUNK_PER_TICK,
-            ceiling(1, crate::edit::MAX_SCHEDULED_CHANGES_PER_TICK),
+            crate::mechanisms::DEFAULT_SCHEDULED_CHANGES_PER_CHUNK_PER_TICK,
+            ceiling(1, crate::mechanisms::MAX_SCHEDULED_CHANGES_PER_TICK),
             format!(
                 "Of those, in one chunk, so that one place leaves turns to the others.\n\
                  Range: 1 to {} (code ceiling).",
-                crate::edit::MAX_SCHEDULED_CHANGES_PER_TICK
+                crate::mechanisms::MAX_SCHEDULED_CHANGES_PER_TICK
             );
         /// Scheduled changes one chunk may hold.
-        max_scheduled_per_chunk: usize = crate::edit::DEFAULT_MAX_SCHEDULED_PER_CHUNK,
-            ceiling(1, crate::edit::MAX_SCHEDULED_PER_CHUNK),
+        max_scheduled_per_chunk: usize = crate::mechanisms::DEFAULT_MAX_SCHEDULED_PER_CHUNK,
+            ceiling(1, crate::mechanisms::MAX_SCHEDULED_PER_CHUNK),
             format!(
                 "Such changes one chunk may have pending: past it an edit that would add one is\n\
                  refused, so no block stays pressed for good. Range: 1 to {} (code ceiling).",
-                crate::edit::MAX_SCHEDULED_PER_CHUNK
+                crate::mechanisms::MAX_SCHEDULED_PER_CHUNK
             );
         /// Ticks before such a change that could not be made is tried again.
-        revert_retry_ticks: u32 = crate::edit::DEFAULT_REVERT_RETRY_TICKS,
-            ceiling(1, crate::edit::MAX_REVERT_RETRY_TICKS),
+        revert_retry_ticks: u32 = crate::mechanisms::DEFAULT_REVERT_RETRY_TICKS,
+            ceiling(1, crate::mechanisms::MAX_REVERT_RETRY_TICKS),
             format!(
                 "Server ticks (30 per second) before a block a player keeps from going back (they\n\
                  stand where it would close) tries again. Range: 1 to {} (code ceiling).",
-                crate::edit::MAX_REVERT_RETRY_TICKS
+                crate::mechanisms::MAX_REVERT_RETRY_TICKS
             );
         /// Blocks one fall brings down (ADR 0045, `falls`).
-        fall_max_column_cells: usize = crate::edit::DEFAULT_FALL_MAX_COLUMN_CELLS,
-            ceiling(1, crate::edit::MAX_FALL_COLUMN_CELLS),
+        fall_max_column_cells: usize = crate::mechanisms::DEFAULT_FALL_MAX_COLUMN_CELLS,
+            ceiling(1, crate::mechanisms::MAX_FALL_COLUMN_CELLS),
             format!(
                 "Blocks of a column that come down together when nothing is left under it, from\n\
                  the lowest: those above follow in a fall of their own. Range: 1 to {} (code\n\
                  ceiling).",
-                crate::edit::MAX_FALL_COLUMN_CELLS
+                crate::mechanisms::MAX_FALL_COLUMN_CELLS
             );
         /// Cells one fall goes down.
-        fall_max_distance: u16 = crate::edit::DEFAULT_FALL_MAX_DISTANCE,
-            ceiling(1, crate::edit::MAX_FALL_DISTANCE),
+        fall_max_distance: u16 = crate::mechanisms::DEFAULT_FALL_MAX_DISTANCE,
+            ceiling(1, crate::mechanisms::MAX_FALL_DISTANCE),
             format!(
                 "Cells such a fall goes down at once: a deeper one goes on at the next tick. A\n\
                  block whose pack says how far it may fall follows its pack. Range: 1 to {}\n\
                  (code ceiling).",
-                crate::edit::MAX_FALL_DISTANCE
+                crate::mechanisms::MAX_FALL_DISTANCE
             );
         /// Ticks before a fall a player is in the way of is tried again.
-        fall_retry_ticks: u32 = crate::edit::DEFAULT_FALL_RETRY_TICKS,
-            ceiling(1, crate::edit::MAX_FALL_RETRY_TICKS),
+        fall_retry_ticks: u32 = crate::mechanisms::DEFAULT_FALL_RETRY_TICKS,
+            ceiling(1, crate::mechanisms::MAX_FALL_RETRY_TICKS),
             format!(
                 "Server ticks (30 per second) before a block that would come down on a player\n\
                  tries again. Range: 1 to {} (code ceiling).",
-                crate::edit::MAX_FALL_RETRY_TICKS
+                crate::mechanisms::MAX_FALL_RETRY_TICKS
             );
         /// Ticks before a push (ADR 0057, `pushes`) a player is in the way of is tried again.
-        push_retry_ticks: u32 = crate::edit::DEFAULT_PUSH_RETRY_TICKS,
-            ceiling(1, crate::edit::MAX_PUSH_RETRY_TICKS),
+        push_retry_ticks: u32 = crate::mechanisms::DEFAULT_PUSH_RETRY_TICKS,
+            ceiling(1, crate::mechanisms::MAX_PUSH_RETRY_TICKS),
             format!(
                 "Server ticks (30 per second) before a block that would push others onto a player\n\
                  tries again. Range: 1 to {} (code ceiling).",
-                crate::edit::MAX_PUSH_RETRY_TICKS
+                crate::mechanisms::MAX_PUSH_RETRY_TICKS
             );
         /// Events judged per tick for the blocks that answer them (ADR 0058, `responds`).
-        responses_per_tick: usize = crate::edit::DEFAULT_RESPONSES_PER_TICK,
-            ceiling(1, crate::edit::MAX_RESPONSES_PER_TICK),
+        responses_per_tick: usize = crate::mechanisms::DEFAULT_RESPONSES_PER_TICK,
+            ceiling(1, crate::mechanisms::MAX_RESPONSES_PER_TICK),
             format!(
                 "Things that happen to blocks (a press, a change beside them, a step) judged per\n\
                  tick, in all, for those whose pack says what they answer: past it they come in\n\
                  the next ticks. One that changes several cells counts as so many.\n\
                  Range: 1 to {} (code ceiling).",
-                crate::edit::MAX_RESPONSES_PER_TICK
+                crate::mechanisms::MAX_RESPONSES_PER_TICK
             );
         /// Of those, in one chunk.
-        responses_per_chunk_per_tick: usize = crate::edit::DEFAULT_RESPONSES_PER_CHUNK_PER_TICK,
-            ceiling(1, crate::edit::MAX_RESPONSES_PER_TICK),
+        responses_per_chunk_per_tick: usize = crate::mechanisms::DEFAULT_RESPONSES_PER_CHUNK_PER_TICK,
+            ceiling(1, crate::mechanisms::MAX_RESPONSES_PER_TICK),
             format!(
                 "Of those, in one chunk, so that one place leaves turns to the others.\n\
                  Range: 1 to {} (code ceiling).",
-                crate::edit::MAX_RESPONSES_PER_TICK
+                crate::mechanisms::MAX_RESPONSES_PER_TICK
             );
         /// How many answers may follow from one another.
-        max_response_chain: u16 = crate::edit::DEFAULT_MAX_RESPONSE_CHAIN,
-            ceiling(1, crate::edit::MAX_RESPONSE_CHAIN),
+        max_response_chain: u16 = crate::mechanisms::DEFAULT_MAX_RESPONSE_CHAIN,
+            ceiling(1, crate::mechanisms::MAX_RESPONSE_CHAIN),
             format!(
                 "How many answers of blocks may follow from one another, a tick apart, before they\n\
                  stop: blocks that would answer each other without end. Range: 1 to {} (code\n\
                  ceiling).",
-                crate::edit::MAX_RESPONSE_CHAIN
+                crate::mechanisms::MAX_RESPONSE_CHAIN
             );
         /// Changes made per tick by the blocks that change as time passes (ADR 0053, `timed`).
-        timed_changes_per_tick: usize = crate::edit::DEFAULT_TIMED_CHANGES_PER_TICK,
-            ceiling(1, crate::edit::MAX_TIMED_CHANGES_PER_TICK),
+        timed_changes_per_tick: usize = crate::mechanisms::DEFAULT_TIMED_CHANGES_PER_TICK,
+            ceiling(1, crate::mechanisms::MAX_TIMED_CHANGES_PER_TICK),
             format!(
                 "Changes made per tick, in all, by the blocks that change by themselves as time\n\
                  passes, in the chunks some player holds: past it they come in the next ticks,\n\
                  and each is then where its time says all the same. Range: 1 to {} (code\n\
                  ceiling).",
-                crate::edit::MAX_TIMED_CHANGES_PER_TICK
+                crate::mechanisms::MAX_TIMED_CHANGES_PER_TICK
             );
         /// Of those, in one chunk.
         timed_changes_per_chunk_per_tick: usize =
-            crate::edit::DEFAULT_TIMED_CHANGES_PER_CHUNK_PER_TICK,
-            ceiling(1, crate::edit::MAX_TIMED_CHANGES_PER_TICK),
+            crate::mechanisms::DEFAULT_TIMED_CHANGES_PER_CHUNK_PER_TICK,
+            ceiling(1, crate::mechanisms::MAX_TIMED_CHANGES_PER_TICK),
             format!(
                 "Of those, in one chunk, so that one place leaves turns to the others.\n\
                  Range: 1 to {} (code ceiling).",
-                crate::edit::MAX_TIMED_CHANGES_PER_TICK
+                crate::mechanisms::MAX_TIMED_CHANGES_PER_TICK
             );
         /// How many of them have their speed judged again per tick.
-        timed_checks_per_tick: usize = crate::edit::DEFAULT_TIMED_CHECKS_PER_TICK,
-            ceiling(1, crate::edit::MAX_TIMED_CHECKS_PER_TICK),
+        timed_checks_per_tick: usize = crate::mechanisms::DEFAULT_TIMED_CHECKS_PER_TICK,
+            ceiling(1, crate::mechanisms::MAX_TIMED_CHECKS_PER_TICK),
             format!(
                 "How many of those blocks are looked at per tick for what stops them or changes\n\
                  their speed, once something changed around them or their chunk came. One that\n\
                  looks far counts for more. Range: 1 to {} (code ceiling).",
-                crate::edit::MAX_TIMED_CHECKS_PER_TICK
+                crate::mechanisms::MAX_TIMED_CHECKS_PER_TICK
             );
         /// How many such blocks one chunk may hold.
-        timed_records_per_chunk: usize = crate::edit::DEFAULT_TIMED_RECORDS_PER_CHUNK,
-            ceiling(1, crate::edit::MAX_TIMED_RECORDS_PER_CHUNK),
+        timed_records_per_chunk: usize = crate::mechanisms::DEFAULT_TIMED_RECORDS_PER_CHUNK,
+            ceiling(1, crate::mechanisms::MAX_TIMED_RECORDS_PER_CHUNK),
             format!(
                 "How many of those blocks one chunk may hold: each is a row of the world\n\
                  database. A player cannot place one past it; one that comes otherwise stays as\n\
                  it is. Range: 1 to {} (code ceiling).",
-                crate::edit::MAX_TIMED_RECORDS_PER_CHUNK
+                crate::mechanisms::MAX_TIMED_RECORDS_PER_CHUNK
             );
         /// The most the time a chunk spends unloaded counts for them.
-        timed_max_unloaded_ticks: u32 = crate::edit::DEFAULT_TIMED_MAX_UNLOADED_TICKS,
-            ceiling(0, crate::edit::MAX_TIMED_MAX_UNLOADED_TICKS),
+        timed_max_unloaded_ticks: u32 = crate::mechanisms::DEFAULT_TIMED_MAX_UNLOADED_TICKS,
+            ceiling(0, crate::mechanisms::MAX_TIMED_MAX_UNLOADED_TICKS),
             format!(
                 "Server ticks (30 per second) the time a chunk spends unloaded counts for, at\n\
                  most, for those blocks when it comes back: the time of the running server, not\n\
                  the time it is stopped. 0: they wait for a player. Range: 0 to {} (code\n\
                  ceiling, a year).",
-                crate::edit::MAX_TIMED_MAX_UNLOADED_TICKS
+                crate::mechanisms::MAX_TIMED_MAX_UNLOADED_TICKS
             );
         /// Cells taken per tick by the blocks that spread (ADR 0060, `spreads`).
-        spread_changes_per_tick: usize = crate::edit::DEFAULT_SPREAD_CHANGES_PER_TICK,
-            ceiling(1, crate::edit::MAX_SPREAD_CHANGES_PER_TICK),
+        spread_changes_per_tick: usize = crate::mechanisms::DEFAULT_SPREAD_CHANGES_PER_TICK,
+            ceiling(1, crate::mechanisms::MAX_SPREAD_CHANGES_PER_TICK),
             format!(
                 "Cells taken per tick, in all, by the blocks that spread onto those around them, in\n\
                  the chunks some player holds: past it they come in the next ticks. One whose\n\
                  tests look far counts for more. Range: 1 to {} (code ceiling).",
-                crate::edit::MAX_SPREAD_CHANGES_PER_TICK
+                crate::mechanisms::MAX_SPREAD_CHANGES_PER_TICK
             );
         /// Of those, in one chunk.
         spread_changes_per_chunk_per_tick: usize =
-            crate::edit::DEFAULT_SPREAD_CHANGES_PER_CHUNK_PER_TICK,
-            ceiling(1, crate::edit::MAX_SPREAD_CHANGES_PER_TICK),
+            crate::mechanisms::DEFAULT_SPREAD_CHANGES_PER_CHUNK_PER_TICK,
+            ceiling(1, crate::mechanisms::MAX_SPREAD_CHANGES_PER_TICK),
             format!(
                 "Of those, in one chunk, so that one place leaves turns to the others.\n\
                  Range: 1 to {} (code ceiling).",
-                crate::edit::MAX_SPREAD_CHANGES_PER_TICK
+                crate::mechanisms::MAX_SPREAD_CHANGES_PER_TICK
             );
         /// How many cells are looked at per tick for a block that would take them.
-        spread_checks_per_tick: usize = crate::edit::DEFAULT_SPREAD_CHECKS_PER_TICK,
-            ceiling(1, crate::edit::MAX_SPREAD_CHECKS_PER_TICK),
+        spread_checks_per_tick: usize = crate::mechanisms::DEFAULT_SPREAD_CHECKS_PER_TICK,
+            ceiling(1, crate::mechanisms::MAX_SPREAD_CHECKS_PER_TICK),
             format!(
                 "How many cells are looked at per tick for a block beside them that would take\n\
                  them, once something changed around them or their chunk came. One that looks far\n\
                  counts for more. Range: 1 to {} (code ceiling).",
-                crate::edit::MAX_SPREAD_CHECKS_PER_TICK
+                crate::mechanisms::MAX_SPREAD_CHECKS_PER_TICK
             );
         /// How many cells of one chunk may wait to be taken.
-        max_spreads_per_chunk: usize = crate::edit::DEFAULT_MAX_SPREADS_PER_CHUNK,
-            ceiling(1, crate::edit::MAX_SPREADS_PER_CHUNK),
+        max_spreads_per_chunk: usize = crate::mechanisms::DEFAULT_MAX_SPREADS_PER_CHUNK,
+            ceiling(1, crate::mechanisms::MAX_SPREADS_PER_CHUNK),
             format!(
                 "How many cells of one chunk may wait to be taken by the blocks around them, in\n\
                  memory. One past it stays as it is until something changes near it or its chunk\n\
                  loads again. Range: 1 to {} (code ceiling).",
-                crate::edit::MAX_SPREADS_PER_CHUNK
+                crate::mechanisms::MAX_SPREADS_PER_CHUNK
             );
         /// Blocks looked at per tick to work out signals (ADR 0075, `signal`).
-        signal_cells_per_tick: usize = crate::edit::DEFAULT_SIGNAL_CELLS_PER_TICK,
-            ceiling(1, crate::edit::MAX_SIGNAL_CELLS_PER_TICK),
+        signal_cells_per_tick: usize = crate::mechanisms::DEFAULT_SIGNAL_CELLS_PER_TICK,
+            ceiling(1, crate::mechanisms::MAX_SIGNAL_CELLS_PER_TICK),
             format!(
                 "Blocks looked at per tick, in all, to work out how strong the signals that\n\
                  changed are, in the chunks some player holds; one that changes counts for\n\
                  several. Past it the others wait for the next ticks. Range: 1 to {} (code\n\
                  ceiling).",
-                crate::edit::MAX_SIGNAL_CELLS_PER_TICK
+                crate::mechanisms::MAX_SIGNAL_CELLS_PER_TICK
             );
         /// How many blocks one change of a signal may have looked at.
-        signal_network_max_cells: usize = crate::edit::DEFAULT_SIGNAL_NETWORK_MAX_CELLS,
-            ceiling(1, crate::edit::MAX_SIGNAL_NETWORK_MAX_CELLS),
+        signal_network_max_cells: usize = crate::mechanisms::DEFAULT_SIGNAL_NETWORK_MAX_CELLS,
+            ceiling(1, crate::mechanisms::MAX_SIGNAL_NETWORK_MAX_CELLS),
             format!(
                 "How many blocks that carry a signal one change of it may have looked at, which\n\
                  are those within twice as many steps as it goes, however far its wires do. Past\n\
                  it the signal stays as it was there. Range: 1 to {} (code ceiling).",
-                crate::edit::MAX_SIGNAL_NETWORK_MAX_CELLS
+                crate::mechanisms::MAX_SIGNAL_NETWORK_MAX_CELLS
             );
         /// Ticks a chunk's journal may grow (from its first row) before it gets a checkpoint.
         chunk_checkpoint_age_ticks: u32 = DEFAULT_CHECKPOINT_AGE_TICKS,

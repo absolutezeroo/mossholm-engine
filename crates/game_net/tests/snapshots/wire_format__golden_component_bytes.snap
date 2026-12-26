@@ -40,3 +40,6 @@ PlayerAction { act: Mining { since: 300, needed: 45 }, broken: 200, used: 130 } 
 PlayerAction { act: Mining { since: 4294967295, needed: 65535 }, broken: 255, used: 255 } -> 01 ff ff ff ff 0f ff ff 03 ff ff
 PlayerHand { item: None } -> 00
 PlayerHand { item: Some(ItemTypeId(300)) } -> 01 ac 02
+PlayerEmote { played: None } -> 00
+PlayerEmote { played: Some(EmotePlayed { emote: EmoteName("my_mod:bow"), since: 300, still: false }) } -> 01 0a 6d 79 5f 6d 6f 64 3a 62 6f 77 ac 02 00
+PlayerEmote { played: Some(EmotePlayed { emote: EmoteName("my_mod:bow"), since: 4294967295, still: true }) } -> 01 0a 6d 79 5f 6d 6f 64 3a 62 6f 77 ff ff ff ff 0f 01

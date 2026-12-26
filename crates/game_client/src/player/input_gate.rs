@@ -8,12 +8,13 @@
 //! - the command console is open ([`Console::Open`]): even when a click on the world took the
 //!   focus from its field for a frame, the keys are its text;
 //! - a mod screen is open (`crate::screens`): the mouse is its own;
+//! - something on the screen reads the mouse while the player walks on ([`MouseTaken`]: the emotes);
 //! - the loading screen is up (`crate::menu`): the player may be there already, unseen;
 //! - a text field has input focus: a `TextInput` consumes its keys for the text, but Bevy's
 //!   `ButtonInput<KeyCode>` still sees them pressed, so typing "w" would also walk.
 //!
 //! Off, the movement input is still written and sent every tick with no button
-//! (`control::write_move_input` reads [`PlayerControls::active`]): the player stands still,
+//! (`control::write_move_input` reads [`PlayerControls::walks`]): the player stands still,
 //! the server and prediction keep ticking. The fly toggle and fly speed are modes, not keys:
 //! still sent. F3 chords and F4 stay usable, except while the console is open (it hides
 //! every key from `ButtonInput<KeyCode>`; F3 chords still fire there, from the keyboard's
@@ -29,6 +30,11 @@ use crate::console::Console;
 use crate::menu::{LoadingScreen, Pause};
 use crate::screens::ScreenRoot;
 
+/// On what reads the mouse in the player's place, who walks on meanwhile: the camera, the blocks and
+/// every other key wait until it is gone.
+#[derive(Component, Default, Debug)]
+pub struct MouseTaken;
+
 /// What decides whether the player's controls are on. Read-only, so it also makes a run
 /// condition. Every part is optional: a headless app without a free camera, a pause or console
 /// state or input focus has its controls on.
@@ -41,6 +47,7 @@ pub struct PlayerControls<'w, 's> {
     text_fields: Query<'w, 's, (), With<EditableText>>,
     screens: Query<'w, 's, (), With<ScreenRoot>>,
     loading: Query<'w, 's, (), With<LoadingScreen>>,
+    mouse_taken: Query<'w, 's, (), With<MouseTaken>>,
 }
 
 impl PlayerControls<'_, '_> {
@@ -84,6 +91,12 @@ impl PlayerControls<'_, '_> {
 
     /// The player's controls read the keys and the mouse.
     pub fn active(&self) -> bool {
+        self.walks() && self.mouse_taken.is_empty()
+    }
+
+    /// The keys that move the player do: as [`Self::active`], and while
+    /// something has the mouse ([`MouseTaken`]).
+    pub fn walks(&self) -> bool {
         self.camera_attached()
             && !self.paused()
             && !self.console_open()
@@ -97,6 +110,12 @@ impl PlayerControls<'_, '_> {
 /// Every system that reads them for the player runs under it: a new one must too.
 pub fn player_controls_active(controls: PlayerControls<'_, '_>) -> bool {
     controls.active()
+}
+
+/// Run condition: the keys that move the player do ([`PlayerControls::walks`]). For what follows the
+/// moving player and reads neither the mouse nor another key.
+pub fn player_walks(controls: PlayerControls<'_, '_>) -> bool {
+    controls.walks()
 }
 
 #[cfg(test)]

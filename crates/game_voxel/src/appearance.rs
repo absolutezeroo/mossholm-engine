@@ -13,12 +13,17 @@ use crate::spatial::coords::BlockPos;
 use crate::spatial::raycast::Face;
 use crate::tiles::{JoinedSides, Joins, Tiled};
 
+pub use model::{
+    MAX_CHUNK_MODEL_QUADS, MAX_MODEL_QUADS, MODEL_NORMAL_UNITS, MODEL_UNITS, ModelCorner,
+    ModelFace, ModelLooks, ModelQuad, ModelState, NumberedFace,
+};
 pub use moving::{
     Ease, EaseCurve, MAX_MOVING_BOXES, MAX_MOVING_PARTS, MAX_POSES, MOVING_PHASES, MOVING_UNITS,
     MovingBox, MovingLooks, MovingRender, MovingState, Pose, PoseClip, PoseKey, Stance,
 };
 pub use offset::{Away, FINE_TURN_COS_SIN, FINE_TURNS, MAX_OFFSET, Moved, Offset};
 
+mod model;
 mod moving;
 mod offset;
 
@@ -252,6 +257,7 @@ pub struct BlockAppearances {
     /// turn its look makes past its shapes' quarter turns ([`FINE_TURNS`]).
     turns: Vec<i8>,
     moving: MovingLooks,
+    models: ModelLooks,
     /// The tints of `blocks` and of the moving boxes, each once, white first; at most
     /// [`MAX_TINTS`].
     tints: Vec<[u8; 3]>,
@@ -421,6 +427,26 @@ impl BlockAppearances {
     #[inline]
     pub fn moving(&self) -> &MovingLooks {
         &self.moving
+    }
+
+    /// These appearances with the blocks' free models (ADR 0076).
+    #[must_use]
+    pub fn with_models(mut self, models: ModelLooks) -> Self {
+        self.models = models;
+        self
+    }
+
+    /// The free models of the blocks' looks.
+    #[inline]
+    pub fn models(&self) -> &ModelLooks {
+        &self.models
+    }
+
+    /// Whether the shape of `id` is not drawn: its moving parts or its model are the whole of its
+    /// look. A look that lost its model has its shape instead.
+    #[inline]
+    pub fn hides_shape(&self, id: BlockId) -> bool {
+        (self.moving.is_alone(id) || self.models.is_alone(id)) && !self.models.is_lost(id)
     }
 
     /// Where the look of `id` at `pos` stands: straight in its place without an [`Offset`] nor a

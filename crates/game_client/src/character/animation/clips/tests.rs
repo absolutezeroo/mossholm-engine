@@ -90,24 +90,28 @@ pub(in crate::character::animation) fn shipped_with(
     read(&app, &model, said)
 }
 
-/// The limbs of the shipped model bend in one piece: each is held by the bone above the joint, the
-/// one below and the one between, which stands where the one below does.
+/// What bends in the shipped model is in one piece: held at its ends by a bone each and at every joint
+/// by a bone between two, which stands where the one below the joint does.
 #[test]
-fn the_shipped_limbs_are_held_by_a_bone_between_their_two() {
+fn the_shipped_limbs_are_held_by_a_bone_at_each_joint() {
     let (app, model) = shipped_model();
     let world = app.world();
     let gltf = world.resource::<Assets<Gltf>>().get(&model).unwrap();
     let nodes = world.resource::<Assets<GltfNode>>();
     let skins = world.resource::<Assets<GltfSkin>>();
     let named = |name: &str| nodes.get(&gltf.named_nodes[name]).unwrap();
-    for (above, below, limb) in [
-        ("arm_r", "forearm_r", "arm_limb_r"),
-        ("arm_l", "forearm_l", "arm_limb_l"),
-        ("leg_r", "shin_r", "leg_limb_r"),
-        ("leg_l", "shin_l", "leg_limb_l"),
-    ] {
-        let mid = format!("{below}{MID}");
-        assert_eq!(named(&mid).transform, named(below).transform, "{below}");
+    let chains: [(&str, &[&str], &str, &str); 5] = [
+        ("chest", &["chest"], "hips", "torso"),
+        ("arm_r", &["forearm_r", "hand_r"], "hand_r", "arm_limb_r"),
+        ("arm_l", &["forearm_l", "hand_l"], "hand_l", "arm_limb_l"),
+        ("leg_r", &["shin_r", "foot_r"], "foot_r", "leg_limb_r"),
+        ("leg_l", &["shin_l", "foot_l"], "foot_l", "leg_limb_l"),
+    ];
+    for (top, joints, bottom, limb) in chains {
+        let mids: Vec<_> = joints.iter().map(|joint| format!("{joint}{MID}")).collect();
+        for (mid, joint) in mids.iter().zip(joints) {
+            assert_eq!(named(mid).transform, named(joint).transform, "{joint}");
+        }
         let skin = named(limb).skin.as_ref().expect("a limb is held by bones");
         let skin = skins.get(skin).unwrap();
         let held: Vec<_> = skin
@@ -115,7 +119,9 @@ fn the_shipped_limbs_are_held_by_a_bone_between_their_two() {
             .iter()
             .map(|joint| nodes.get(joint).unwrap().name.as_str())
             .collect();
-        assert_eq!(held, [above, &mid, below], "{limb}");
+        let mids = mids.iter().map(String::as_str);
+        let expected: Vec<_> = [top].into_iter().chain(mids).chain([bottom]).collect();
+        assert_eq!(held, expected, "{limb}");
     }
 }
 
@@ -168,7 +174,7 @@ fn the_bone_between_turns_by_half() {
 }
 
 /// The clips of the player the game ships.
-pub(in crate::character) fn shipped_clips() -> Clips {
+pub(crate) fn shipped_clips() -> Clips {
     shipped_with(&shipped_animations()).0.unwrap()
 }
 
@@ -186,7 +192,7 @@ fn every_clip_poses_the_bones_as_bevy_does() {
     let clips = read(&app, &model, &said).0.unwrap();
     let world = app.world();
     let gltf = world.resource::<Assets<Gltf>>().get(&model).unwrap();
-    assert_eq!(clips.bones().count(), 11);
+    assert_eq!(clips.bones().count(), 19);
     let swing = &clips.swing(0).unwrap().clip;
     let swung = said.mine[&InHand::Anything].clip.clip.as_str();
     let named = said
@@ -241,10 +247,19 @@ fn a_swing_keys_the_acting_arm_and_the_trunk_alone() {
         keyed
     };
     for anim in BodySlot::ALL {
-        assert_eq!(keyed(&clips.of(anim).clip).len(), 11, "{anim:?}");
+        assert_eq!(keyed(&clips.of(anim).clip).len(), 19, "{anim:?}");
     }
     let swing = &clips.swing(0).unwrap().clip;
-    assert_eq!(keyed(swing), ["arm_r", "body", "forearm_r", "head"]);
+    let struck = [
+        "arm_r",
+        "body",
+        "chest",
+        "forearm_r",
+        "hand_r",
+        "head",
+        "shoulder_r",
+    ];
+    assert_eq!(keyed(swing), struck);
 }
 
 /// An action takes the arm over, turns the trunk from where the walk holds it, and leaves the
@@ -279,8 +294,10 @@ fn an_action_lies_over_the_walk() {
             [&walking, &none, &whole, &alone].map(|pose| pose.bones()[index].rotation);
         assert!(apart(walking, none) < 0.1, "{name}");
         match name {
-            "arm_r" | "forearm_r" => assert!(apart(whole, alone) < 0.1, "{name}"),
-            "body" | "head" => {
+            "shoulder_r" | "arm_r" | "forearm_r" | "hand_r" => {
+                assert!(apart(whole, alone) < 0.1, "{name}");
+            }
+            "body" | "chest" | "head" => {
                 assert!(apart(whole, walking * alone) < 0.1, "{name}");
                 assert!(apart(whole, walking) > 3.0, "{name} does not turn");
             }

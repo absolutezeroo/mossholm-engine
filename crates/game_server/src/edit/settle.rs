@@ -8,12 +8,13 @@ use game_protocol::WorldToClient;
 use game_sim::{Applied, EditError, Tick, obstructs_player, stands_at};
 use game_voxel::{Aabb, BlockId, BlockPos, Cell, ChunkPos, Face, Loss};
 
-use super::collapse::{CollapseRules, Plan};
-use super::falls::{Bodies, Settling};
-use super::flow::FlowContext;
+use super::frame::FlowContext;
+use super::frame::{Bodies, Settling};
 use super::outcome::collapse_messages;
-use super::updates::{self, BlockUpdates, Judges, Support, support_of};
-use super::{Collapsed, EditContext, Editor, FrameEdits, SettleBudget};
+use super::{Collapsed, EditContext, Editor, FrameEdits};
+use crate::mechanisms::SettleBudget;
+use crate::mechanisms::collapse::Plan;
+use crate::mechanisms::{BlockUpdates, CollapseRules, Judges, Support, dependents, support_of};
 use crate::world::ChunkMessages;
 
 impl FrameEdits {
@@ -114,7 +115,7 @@ impl FrameEdits {
 
     /// The frame's consequences (the owner's choice of
     /// 2026-12-17): the cells standing on each **direct** change of the frame (the players'
-    /// edits; `updates::dependents`) are judged now, after every edit of the frame,
+    /// edits; `mechanisms::dependents`) are judged now, after every edit of the frame,
     /// whatever the budget, so whether a block breaks never depends on the server's load (and a
     /// support removed and put back within one frame holds it); this is bounded by the edits,
     /// themselves rate limited. A break queues the cells standing on it: the longer cascades go
@@ -147,7 +148,7 @@ impl FrameEdits {
         let direct: BTreeSet<BlockPos> = self
             .records
             .iter()
-            .flat_map(|record| updates::dependents(ctx.world, ctx.registry, record.pos))
+            .flat_map(|record| dependents(ctx.world, ctx.registry, record.pos))
             .collect();
         updates.push_falling(ctx.world, ctx.registry, &changed);
         let start = self.records.len();
@@ -246,7 +247,7 @@ impl FrameEdits {
     }
 
     /// Breaks the block at `pos` if it lost its support or a part beside it of the block it is a
-    /// part of (`updates::support_of`), leaving what its
+    /// part of (`mechanisms::support_of`), leaving what its
     /// type names in its place where that stands and holds none of the `bodies`, within the
     /// modified chunks' memory bound; whether it broke (the caller queues the cells standing on
     /// it: the cascade queue, or the catch-up for a caught-up break). A cell whose needed

@@ -1,7 +1,7 @@
 //! `/pour <fluid>` and `/drain [radius]` (capability `mossholm.fluid`, a cheat; ADR 0047): a source
 //! of a fluid where the issuer stands, and the fluid around them removed. Both
 //! only ask: the edit systems write the cells, within the flow's budget and through its one
-//! path (`edit::FlowUpdates`), and what is poured flows like any fluid.
+//! path (`mechanisms::FlowUpdates`), and what is poured flows like any fluid.
 
 use bevy::prelude::*;
 use game_protocol::ReplyText;
@@ -11,7 +11,7 @@ use lightyear::prelude::ControlledBy;
 
 use super::{AppCommandExt, CommandCall, CommandResult};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
-use crate::edit::BlockUpdates;
+use crate::mechanisms::BlockUpdates;
 use crate::roles::FLUID;
 use crate::session::{LinkIdentity, Sessions};
 

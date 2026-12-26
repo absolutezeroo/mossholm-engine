@@ -14,12 +14,17 @@ use crate::appearance::AppearanceLimits;
 use crate::commands::CommandLimits;
 use crate::config::Exposure;
 use crate::edit::EditLimits;
+use crate::emotes::EmoteLimits;
 use crate::failures::FailureSettings;
 use crate::far::{FAR_VIEW_RADIUS_RANGE, FarLimits, edit_delay_ticks};
 use crate::gaze::GazeLimits;
 use crate::intents::IntentLimits;
 use crate::inventory::{InventoryLimits, SlotActionLimits};
 use crate::lan::{LanLimits, TokenLimits};
+use crate::mechanisms::{
+    FallLimits, FlowBudget, MechanismLimits, ResponseLimits, ScheduleLimits, SignalLimits,
+    SpreadLimits, TimedLimits,
+};
 use crate::metrics::SlowTickSettings;
 use crate::player_interest::PlayerInterestLimits;
 use crate::roles::DefaultRoleFlight;
@@ -81,6 +86,13 @@ impl ServerConfig {
     pub fn gaze_limits(&self) -> GazeLimits {
         GazeLimits {
             every: self.gaze_update_ticks.value,
+        }
+    }
+
+    /// How often a player may start an emote (ADR 0074).
+    pub fn emote_limits(&self) -> EmoteLimits {
+        EmoteLimits {
+            cooldown: self.emote_cooldown_ticks.value,
         }
     }
 
@@ -189,53 +201,59 @@ impl ServerConfig {
             max_unload_waits: self.max_unload_waits.value,
             world_clock_save_interval_ticks: self.world_clock_save_interval_ticks.value,
             world_clock_runs_when_empty: self.world_clock_runs_when_empty.value,
+            max_modified_chunks: self.max_modified_chunks.value,
+            max_modified_chunks_per_client: self.max_modified_chunks_per_client.value,
+        }
+    }
+
+    /// The bounds of the block mechanisms (validated by `load`).
+    pub fn mechanism_limits(&self) -> MechanismLimits {
+        MechanismLimits {
             block_updates_per_tick: self.block_updates_per_tick.value,
             support_catch_up_per_tick: self.support_catch_up_per_tick.value,
             collapse_max_cells: self.collapse_max_cells.value,
-            flow: crate::edit::FlowBudget {
+            flow: FlowBudget {
                 updates: self.fluid_updates_per_tick.value,
                 per_chunk: self.fluid_updates_per_chunk_per_tick.value,
                 borders: self.fluid_borders_per_tick.value,
                 waiting: self.max_waiting_fluid_borders.value,
             },
-            schedule: crate::edit::ScheduleLimits {
+            schedule: ScheduleLimits {
                 per_tick: self.scheduled_changes_per_tick.value,
                 per_chunk: self.scheduled_changes_per_chunk_per_tick.value,
                 max_per_chunk: self.max_scheduled_per_chunk.value,
                 retry_ticks: self.revert_retry_ticks.value,
             },
-            falls: crate::edit::FallLimits {
+            falls: FallLimits {
                 column: self.fall_max_column_cells.value,
                 distance: self.fall_max_distance.value,
                 retry_ticks: self.fall_retry_ticks.value,
             },
             push_retry_ticks: self.push_retry_ticks.value,
-            responses: crate::edit::ResponseLimits {
+            responses: ResponseLimits {
                 per_tick: self.responses_per_tick.value,
                 per_chunk: self.responses_per_chunk_per_tick.value,
                 max_chain: self.max_response_chain.value,
                 retry_ticks: self.revert_retry_ticks.value,
             },
-            timed: crate::edit::TimedLimits {
+            timed: TimedLimits {
                 per_tick: self.timed_changes_per_tick.value,
                 per_chunk: self.timed_changes_per_chunk_per_tick.value,
                 checks: self.timed_checks_per_tick.value,
                 retry_ticks: self.revert_retry_ticks.value,
             },
-            spreads: crate::edit::SpreadLimits {
+            spreads: SpreadLimits {
                 per_tick: self.spread_changes_per_tick.value,
                 per_chunk: self.spread_changes_per_chunk_per_tick.value,
                 checks: self.spread_checks_per_tick.value,
                 max_per_chunk: self.max_spreads_per_chunk.value,
                 retry_ticks: self.revert_retry_ticks.value,
             },
-            signals: crate::edit::SignalLimits {
+            signals: SignalLimits {
                 per_tick: self.signal_cells_per_tick.value,
                 network: self.signal_network_max_cells.value,
                 retry_ticks: self.revert_retry_ticks.value,
             },
-            max_modified_chunks: self.max_modified_chunks.value,
-            max_modified_chunks_per_client: self.max_modified_chunks_per_client.value,
         }
     }
 

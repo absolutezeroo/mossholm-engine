@@ -173,6 +173,7 @@ What the code does where the text above says otherwise. The clock is as decided.
   - `edit/timed/updates.rs`: the stages of `timed`, in the world's clock, since one may be due in a year (ADR 0053);
   - `edit/spreads/updates.rs`: the cells about to be taken, whose bound must never refuse a press (ADR 0060);
   - `edit/responses/updates.rs`: the events that wait for their rules (ADR 0058).
+  Since ADR 0078 these files are under `mechanisms/`, no longer `edit/`.
 - **What they share is the contract**, and a new one has to keep it: nothing stored but what the state cannot say, found again by a scan when the chunk loads; only in chunks some client holds; a budget for the tick and one for a chunk, the chunks in turn; what is late waits and is never given up for being late; an entry whose cell changed is dropped; never a chunk loaded.
 - **So a tick is bounded by the sum of the budgets**, not by one. By default: 256 scheduled changes, 256 turns of fluids, 256 changes of `timed`, 128 of `spreads`, 256 events of `responds`, beside the falls and pushes, held by the block updates' own budget. Each has a ceiling in the code. The con of option 4 ("N budgets whose sum no one bounds") is accepted with its remedy: the sum is what the load test has to measure.
 - **An entry has no `kind` and names no player.** The module it is in says its kind. Nothing attributes a backlog to the player who began it.

@@ -15,7 +15,7 @@ use super::{
     Acquired, ChunkCells, Next, RestoreError, SavedBlocks, UnreadableChunk, acquire_blocking,
     decide, finish, restore, sky_rows,
 };
-use crate::edit::{ChunkOwes, ContentRules};
+use crate::mechanisms::{ChunkOwes, ContentRules};
 use crate::test_support::{TempDir, uniform_checkpoint};
 use crate::world::ChunkGenerator;
 
@@ -505,7 +505,7 @@ fn a_chunk_tells_what_it_owes_a_change_back() {
         ..
     } = WorldDb::open(&temp.db(), DbSettings::default()).unwrap();
     let packs = game_content::test_support::shipped();
-    let rules = crate::edit::RevertRules::new(&packs.rules.reverts, &packs.registry);
+    let rules = crate::mechanisms::RevertRules::new(&packs.rules.reverts, &packs.registry);
     let rules = ContentRules {
         reverts: Arc::new(rules),
         ..ContentRules::default()
@@ -555,7 +555,7 @@ fn a_chunk_tells_what_it_owes_a_change_back() {
 /// and what it tells the sky, with what is to be saved of it; one just generated only begins.
 #[test]
 fn a_chunk_comes_where_time_took_it() {
-    use crate::edit::{TimedRows, TimedRules, TimedWorld};
+    use crate::mechanisms::{TimedRows, TimedRules, TimedWorld};
     use game_persistence::TimedRecord;
 
     let files: Vec<(&str, &str)> = game_content::test_support::GAME_BLOCK_FILES
@@ -695,7 +695,7 @@ fn a_chunk_comes_where_time_took_it() {
 /// it was generated, and in no other.
 #[test]
 fn only_an_edited_chunk_is_searched_for_what_waits() {
-    use crate::edit::{RevertRules, SpreadRules, TimedRules};
+    use crate::mechanisms::{RevertRules, SpreadRules, TimedRules};
 
     let packs = game_content::test_support::shipped();
     let registry = Arc::new(packs.registry);
@@ -751,8 +751,11 @@ fn only_an_edited_chunk_is_searched_for_what_waits() {
 fn the_fluid_of_a_generated_chunk_is_looked_at_only_when_distrusted() {
     let packs = game_content::test_support::shipped();
     let water = id(&packs.registry, "mossholm_survival:water");
-    let rules =
-        crate::edit::FlowRules::new(&packs.rules.fluids, &packs.rules.floodable, &packs.registry);
+    let rules = crate::mechanisms::FlowRules::new(
+        &packs.rules.fluids,
+        &packs.rules.floodable,
+        &packs.registry,
+    );
     let rules = ContentRules {
         flow: Arc::new(rules),
         ..ContentRules::default()

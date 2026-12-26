@@ -45,7 +45,7 @@ mod scatter;
 mod shapes;
 mod view;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
 use game_content::{
@@ -75,6 +75,8 @@ pub(crate) struct Features {
     shown: Box<[Box<[u16]>]>,
     /// The blocks the far view shows as another.
     shown_as: BTreeMap<BlockId, BlockId>,
+    /// The blocks the far view leaves out of a crown.
+    unseen: BTreeSet<BlockId>,
     /// What each program shows from above, drawn when the far view first asks.
     crowns: OnceLock<Crowns>,
     scatters: Scatters,
@@ -350,6 +352,7 @@ impl Features {
         Ok(Some(Self {
             shown: crowns::shown(&placements, &kinds, biomes.len()),
             shown_as: crowns::shown_as(&kinds),
+            unseen: crowns::unseen(&kinds, registry),
             crowns: OnceLock::new(),
             kinds,
             placements,

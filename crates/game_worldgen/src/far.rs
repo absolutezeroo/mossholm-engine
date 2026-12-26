@@ -1,10 +1,11 @@
 //! The far view's tiles of untouched land (ADR 0046): [`WorldGenerator::surface_tile`] gives a
 //! `game_voxel::SurfaceTile` of the generated world, by one of two paths (`TilePath`):
 //!
-//! - **exact**: each sample's highest generated block, features included (`feature_tops`), and
-//!   that block, read in the generated chunk holding it (a thin stem shows as its cover,
-//!   `Features::as_shown`): the world as it is generated, the
-//!   near level's (about 3 ms a level 1 tile, prototype P0);
+//! - **exact**: each sample's highest generated block seen from afar
+//!   (`game_voxel::is_seen_from_afar`: not one a body walks through), features included, looked for
+//!   down from the highest of all (`feature_tops`) in the generated chunks (a thin stem shows as
+//!   its cover, `Features::as_shown`): the world as it is generated, the near level's (about 3 ms
+//!   a level 1 tile, prototype P0);
 //! - **estimated**: each sample's 2D surface (`estimate`) and the top block its biome's layers
 //!   give it, or what stands over it (`Features::crown_over`: the features the grids place around,
 //!   as high as the sample's ground puts them); no chunk column sampled and no cache touched. The
@@ -24,7 +25,9 @@
 
 use std::collections::BTreeMap;
 
-use game_voxel::{BlockId, BlockPos, ChunkPos, SurfaceTile, TILE_SAMPLES, TileKey, Top, Under};
+use game_voxel::{
+    BlockId, BlockPos, ChunkPos, SurfaceTile, TILE_SAMPLES, TileKey, Top, Under, WORLD_MIN_Y,
+};
 
 use crate::column::{ColumnEstimate, NearestCourses};
 use crate::{Generated, WorldGenerator, work};
@@ -32,7 +35,8 @@ use crate::{Generated, WorldGenerator, work};
 /// How a tile of untouched land is built.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum TilePath {
-    /// Every sample's highest generated block: the world as generated (features included).
+    /// Every sample's highest generated block seen from afar: the world as generated (features
+    /// included).
     Exact,
     /// Every sample's 2D surface with its biome's top block, or the feature over it: no 3D density.
     Estimated,
@@ -58,7 +62,7 @@ impl WorldGenerator {
             let column = tops
                 .entry((chunk.x, chunk.z))
                 .or_insert_with(|| self.feature_tops(chunk.x, chunk.z));
-            let Some(&height) = column.get(local.index() % (TILE_SAMPLES * TILE_SAMPLES)) else {
+            let Some(&highest) = column.get(local.index() % (TILE_SAMPLES * TILE_SAMPLES)) else {
                 return (Top::EMPTY, Under::NOTHING);
             };
             let own = self.column(x, z);
@@ -67,21 +71,30 @@ impl WorldGenerator {
             let fluid = self
                 .fluid_over(own.height, own.level, own.course)
                 .filter(|_| whole);
-            if let Some(surface) = fluid
-                && height < own.level
-            {
-                let bottom = self.top_block_at(&own, x, z);
-                return (surface, Under::seen_through(bottom));
+            // The terrain's own top is taken whatever it is; an entrance took it away.
+            let lowest = if whole { own.height } else { WORLD_MIN_Y };
+            let (mut height, mut block) = (highest, BlockId::AIR);
+            for y in (lowest.min(highest)..=highest).rev() {
+                if let Some(surface) = fluid
+                    && y < own.level
+                {
+                    let bottom = self.top_block_at(&own, x, z);
+                    return (surface, Under::seen_through(bottom));
+                }
+                let (holder, inside) = BlockPos::new(x, y, z).split();
+                let chunk = chunks
+                    .entry(holder)
+                    .or_insert_with(|| self.generate(holder));
+                // A block that reaches the surface of the fluid it stands in is under it.
+                let around = chunk.fluids.as_ref().map(|fluids| fluids.get(inside));
+                height = y;
+                block = around
+                    .filter(|&fluid| fluid != BlockId::AIR)
+                    .unwrap_or_else(|| chunk.blocks.get(inside));
+                if self.is_seen_from_afar(block) {
+                    break;
+                }
             }
-            let (holder, inside) = BlockPos::new(x, height, z).split();
-            let chunk = chunks
-                .entry(holder)
-                .or_insert_with(|| self.generate(holder));
-            // A block that reaches the surface of the fluid it stands in is under it.
-            let around = chunk.fluids.as_ref().map(|fluids| fluids.get(inside));
-            let block = around
-                .filter(|&fluid| fluid != BlockId::AIR)
-                .unwrap_or_else(|| chunk.blocks.get(inside));
             let features = self.features.as_ref();
             let top = Top {
                 height: clamp_height(height),
@@ -112,6 +125,11 @@ impl WorldGenerator {
             });
             (top, under)
         })
+    }
+
+    fn is_seen_from_afar(&self, block: BlockId) -> bool {
+        let seen = self.seen_from_afar.get(usize::from(block.0));
+        seen.copied().unwrap_or(true)
     }
 
     /// The fluid's surface over a column of `level`, in a `course` or not, whose highest block is
@@ -164,6 +182,7 @@ impl WorldGenerator {
             let top = match fluid {
                 Some(fluid) => strewn
                     .and_then(|features| features.on_the_sea(self.seed, at, &column, self))
+                    .filter(|&(_, block)| self.is_seen_from_afar(block))
                     .map_or(fluid, |(top, block)| Top {
                         height: clamp_height(top),
                         block,
