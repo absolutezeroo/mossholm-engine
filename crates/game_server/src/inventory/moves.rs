@@ -69,6 +69,39 @@ pub(super) fn changes(
     changes
 }
 
+/// What one slot of a container gains or loses.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(super) struct SlotChange {
+    pub(super) slot: u16,
+    pub(super) item: String,
+    pub(super) count: u32,
+    /// Put there, rather than taken out.
+    pub(super) put: bool,
+}
+
+/// What each of the first `slots` holds more or fewer of `after` than `before`: what goes out
+/// first, each way by slot.
+pub(super) fn slot_changes(before: &Inventory, after: &Inventory, slots: u16) -> Vec<SlotChange> {
+    let mut changes = Vec::new();
+    for (one, other, put) in [(before, after, false), (after, before, true)] {
+        for (slot, stack) in one.iter().filter(|(slot, _)| *slot < slots) {
+            let left = (other.get(slot))
+                .filter(|left| left.name == stack.name)
+                .map_or(0, |left| left.quantity.get());
+            let count = stack.quantity.get().saturating_sub(left);
+            if count > 0 {
+                changes.push(SlotChange {
+                    slot,
+                    item: stack.name.clone(),
+                    count: u32::from(count),
+                    put,
+                });
+            }
+        }
+    }
+    changes
+}
+
 /// The operations that take `count` items named `name` from `from` into `to`, and both as they
 /// are after them; why not, having done nothing. A stack moved whole keeps its id and its wear:
 /// onto the stacks with room first, then into free slots, `ids` numbering a part cut off.

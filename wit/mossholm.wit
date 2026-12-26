@@ -138,6 +138,35 @@ interface types {
         /// The block's cell.
         at: pos,
     }
+    /// A player is about to put items in a slot of a container: asked before, so that \
+                      `containers.refuse` keeps them out. Heard once a slot, moves within \
+                      the container included.
+    record containers-putting-event {
+        /// The player.
+        player: player,
+        /// The block's cell.
+        at: pos,
+        /// What would go there.
+        item: item-name,
+        /// How many.
+        count: u32,
+        /// The slot, from 1, among those the block's screen shows.
+        slot: u32,
+    }
+    /// A player is about to take items out of a slot of a container, asked as \
+                      `on_putting`.
+    record containers-taking-event {
+        /// The player.
+        player: player,
+        /// The block's cell.
+        at: pos,
+        /// What would leave it.
+        item: item-name,
+        /// How many.
+        count: u32,
+        /// The slot, from 1, among those the block's screen shows.
+        slot: u32,
+    }
     /// A player put items in a container. Heard once for each item, after it is done; moving stacks about inside is not heard.
     record containers-put-event {
         /// The player.
@@ -204,6 +233,11 @@ interface types {
         item: item-name,
         /// 1 to 65535.
         count: u32,
+    }
+    /// Refuses what a player is about to do, the whole of its action: from `on_putting` or `on_taking` alone. The other scripts are not asked.
+    record containers-refuse-command {
+        /// Said to the player, 256 bytes at most; nothing is said when empty.
+        why: string,
     }
     /// Starts an effect for the players near.
     record particles-emit-command {
@@ -497,6 +531,7 @@ interface types {
         containers-take(containers-take-command),
         containers-deposit(containers-deposit-command),
         containers-withdraw(containers-withdraw-command),
+        containers-refuse(containers-refuse-command),
         particles-emit(particles-emit-command),
         sounds-play(sounds-play-command),
         time-set(time-set-command),
@@ -531,6 +566,8 @@ interface types {
         players-joined,
         players-left,
         containers-loaded,
+        containers-putting,
+        containers-taking,
         containers-put,
         containers-taken,
         time-part,
@@ -659,7 +696,7 @@ interface commands {
 }
 
 world mod {
-    use types.{command, hook, blocks-breaking-event, blocks-placing-event, blocks-using-event, blocks-broken-event, blocks-placed-event, blocks-used-event, players-joined-event, players-left-event, containers-loaded-event, containers-put-event, containers-taken-event, time-part-event, weather-changed-event, timers-fired-event, screens-pressed-event, screens-closed-event, gauges-reached-event, statuses-started-event, statuses-ended-event, harms-dealt-event, harms-died-event, harms-respawned-event, commands-typed-event, server-refused-event, emotes-asked-event};
+    use types.{command, hook, blocks-breaking-event, blocks-placing-event, blocks-using-event, blocks-broken-event, blocks-placed-event, blocks-used-event, players-joined-event, players-left-event, containers-loaded-event, containers-putting-event, containers-taking-event, containers-put-event, containers-taken-event, time-part-event, weather-changed-event, timers-fired-event, screens-pressed-event, screens-closed-event, gauges-reached-event, statuses-started-event, statuses-ended-event, harms-dealt-event, harms-died-event, harms-respawned-event, commands-typed-event, server-refused-event, emotes-asked-event};
     import blocks;
     import players;
     import items;
@@ -688,6 +725,8 @@ world mod {
     export players-joined: func(event: players-joined-event) -> result<list<command>, string>;
     export players-left: func(event: players-left-event) -> result<list<command>, string>;
     export containers-loaded: func(event: containers-loaded-event) -> result<list<command>, string>;
+    export containers-putting: func(event: containers-putting-event) -> result<list<command>, string>;
+    export containers-taking: func(event: containers-taking-event) -> result<list<command>, string>;
     export containers-put: func(event: containers-put-event) -> result<list<command>, string>;
     export containers-taken: func(event: containers-taken-event) -> result<list<command>, string>;
     export time-part: func(event: time-part-event) -> result<list<command>, string>;

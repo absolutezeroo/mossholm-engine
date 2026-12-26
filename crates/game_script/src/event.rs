@@ -3,10 +3,11 @@
 use crate::bindings::{
     BlocksBreakingEvent, BlocksBrokenEvent, BlocksPlacedEvent, BlocksPlacingEvent, BlocksUsedEvent,
     BlocksUsingEvent, CommandsTypedEvent, ContainersLoadedEvent, ContainersPutEvent,
-    ContainersTakenEvent, EmotesAskedEvent, GaugesReachedEvent, HarmsDealtEvent, HarmsDiedEvent,
-    HarmsRespawnedEvent, Hook, PlayersJoinedEvent, PlayersLeftEvent, ScreensClosedEvent,
-    ScreensPressedEvent, ServerRefusedEvent, StatusesEndedEvent, StatusesStartedEvent,
-    TimePartEvent, TimersFiredEvent, WeatherChangedEvent,
+    ContainersPuttingEvent, ContainersTakenEvent, ContainersTakingEvent, EmotesAskedEvent,
+    GaugesReachedEvent, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, Hook,
+    PlayersJoinedEvent, PlayersLeftEvent, ScreensClosedEvent, ScreensPressedEvent,
+    ServerRefusedEvent, StatusesEndedEvent, StatusesStartedEvent, TimePartEvent, TimersFiredEvent,
+    WeatherChangedEvent,
 };
 
 /// Something that happened, which the scripts that hear it run for.
@@ -43,6 +44,9 @@ pub enum Event {
     /// The stacks one script asked for are read: that script alone hears it
     /// ([`ScriptHost::tell`](crate::ScriptHost::tell)).
     ContainersLoaded(ContainersLoadedEvent),
+    /// Asked before the action, as [`Self::BlocksBreaking`].
+    ContainersPutting(ContainersPuttingEvent),
+    ContainersTaking(ContainersTakingEvent),
     ContainersPut(ContainersPutEvent),
     ContainersTaken(ContainersTakenEvent),
 }
@@ -74,6 +78,8 @@ impl Event {
             Self::TimePart(_) => Hook::TimePart,
             Self::WeatherChanged(_) => Hook::WeatherChanged,
             Self::ContainersLoaded(_) => Hook::ContainersLoaded,
+            Self::ContainersPutting(_) => Hook::ContainersPutting,
+            Self::ContainersTaking(_) => Hook::ContainersTaking,
             Self::ContainersPut(_) => Hook::ContainersPut,
             Self::ContainersTaken(_) => Hook::ContainersTaken,
         }

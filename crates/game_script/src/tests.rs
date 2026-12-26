@@ -1148,3 +1148,38 @@ fn a_script_hears_what_a_player_puts_in_a_container_and_takes_out() {
     let lines: Vec<&str> = tick.lines.iter().map(|(_, line)| line.as_str()).collect();
     assert_eq!(lines, ["put\t7\t1\tns:item\t4", "taken\t7\t1\tns:item\t2"]);
 }
+
+fn putting(count: u32) -> Event {
+    Event::ContainersPutting(ContainersPuttingEvent {
+        player: 7,
+        at: Pos { x: 1, y: 2, z: 3 },
+        item: "ns:item".to_owned(),
+        count,
+        slot: 1,
+    })
+}
+
+#[test]
+fn a_script_refuses_what_a_player_is_about_to_put_in_a_container() {
+    let mut host = loaded(
+        r#"containers.on_putting(function(e)
+            if e.count > e.slot then containers.refuse("not there") end
+        end)"#,
+    );
+    assert!(host.decides(Hook::ContainersPutting));
+    assert!(!host.decides(Hook::ContainersTaking));
+    let (world, refused) = host.decide(Flat, &putting(1));
+    assert!(refused.is_none());
+    let (_, refused) = host.decide(world.expect("given back"), &putting(2));
+    assert_eq!(refused.expect("refused").why, "not there");
+}
+
+#[test]
+fn a_script_that_fails_deciding_a_container_refuses_from_then_on() {
+    let mut host =
+        loaded(r#"containers.on_putting(function() containers.refuse(("x"):rep(300)) end)"#);
+    let (world, refused) = host.decide(Flat, &putting(1));
+    assert_eq!(refused.expect("refused").why, "");
+    let (_, refused) = host.decide(world.expect("given back"), &putting(1));
+    assert!(refused.is_some());
+}

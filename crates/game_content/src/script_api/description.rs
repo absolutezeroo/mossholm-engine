@@ -215,6 +215,39 @@ pub const API: &[Module] = &[
                 fields: &[AT],
             },
             Event {
+                name: "putting",
+                doc: "A player is about to put items in a slot of a container: asked before, so that \\
+                      `containers.refuse` keeps them out. Heard once a slot, moves within \\
+                      the container included.",
+                fields: &[
+                    PLAYER,
+                    AT,
+                    field("item", Kind::Item, "What would go there."),
+                    field("count", Kind::Count, "How many."),
+                    field(
+                        "slot",
+                        Kind::Count,
+                        "The slot, from 1, among those the block's screen shows.",
+                    ),
+                ],
+            },
+            Event {
+                name: "taking",
+                doc: "A player is about to take items out of a slot of a container, asked as \\
+                      `on_putting`.",
+                fields: &[
+                    PLAYER,
+                    AT,
+                    field("item", Kind::Item, "What would leave it."),
+                    field("count", Kind::Count, "How many."),
+                    field(
+                        "slot",
+                        Kind::Count,
+                        "The slot, from 1, among those the block's screen shows.",
+                    ),
+                ],
+            },
+            Event {
                 name: "put",
                 doc: "A player put items in a container. Heard once for each item, after it \
                       is done; moving stacks about inside is not heard.",
@@ -304,6 +337,16 @@ pub const API: &[Module] = &[
                     field("item", Kind::Item, "What to move."),
                     field("count", Kind::Count, "1 to 65535."),
                 ],
+            },
+            Command {
+                name: "refuse",
+                doc: "Refuses what a player is about to do, the whole of its action: from \
+                      `on_putting` or `on_taking` alone. The other scripts are not asked.",
+                takes: &[field(
+                    "why",
+                    Kind::Text,
+                    "Said to the player, 256 bytes at most; nothing is said when empty.",
+                )],
             },
         ],
     },

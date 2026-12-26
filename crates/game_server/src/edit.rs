@@ -74,7 +74,7 @@ pub(crate) use decisions::EditDecisionSink;
 pub use decisions::{EditDecision, ObservedEdit, publish_edit_decisions};
 pub(crate) use held::{HeldEdit, HeldEdits, HeldRequest, is_ahead};
 pub(crate) use holds::EditHolds;
-pub(crate) use judge::{Ask, Doing, EditJudge, Judge};
+pub(crate) use judge::{Ask, Doing, EditJudge, Judge, Moving};
 
 use crate::mechanisms::EditRecord;
 #[cfg(test)]

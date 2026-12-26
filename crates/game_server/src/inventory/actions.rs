@@ -30,6 +30,8 @@ pub(crate) enum Rejected {
     NotSaving,
     /// The entity holds no inventory: not a player, or gone (INV-27).
     NoInventory,
+    /// A mod's script keeps the container as it is.
+    Refused,
 }
 
 /// What an action comes to.

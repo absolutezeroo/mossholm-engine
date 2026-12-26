@@ -8,8 +8,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use bevy::prelude::*;
 use game_content::gauges::GaugeTable;
 use game_script::{
-    Asked, BlocksBreakingEvent, BlocksPlacingEvent, BlocksUsingEvent, Command, Event, Hook,
-    PlayersTellCommand, Pos, ScriptHost,
+    Asked, BlocksBreakingEvent, BlocksPlacingEvent, BlocksUsingEvent, Command,
+    ContainersPuttingEvent, ContainersTakingEvent, Event, Hook, PlayersTellCommand, Pos,
+    ScriptHost,
 };
 use game_sim::{Blocks, GaugeNames, SimPos, Skies, Statuses, Tick, VoxelWorld};
 use game_voxel::BlockRegistry;
@@ -17,9 +18,9 @@ use game_voxel::BlockRegistry;
 use super::Scripts;
 use super::sky::SkyView;
 use super::world::{Looked, Seen, Vitals};
-use crate::edit::{Ask, Doing, HeldEdits, Judge};
+use crate::edit::{Ask, Doing, HeldEdits, Judge, Moving};
 use crate::gauges::{GaugeRules, PlayerGauges};
-use crate::inventory::{Containers, Inventory, SelectedSlot};
+use crate::inventory::{Containers, Inventory, SelectedSlot, UiRequests};
 use crate::mechanisms::BlockScripts;
 use crate::screens::{PackScreens, ScreenSession};
 use crate::session::SessionPlayer;
@@ -30,7 +31,9 @@ use crate::world::WorldClock;
 const WHY_SECONDS: u32 = 4;
 
 /// The hooks asked within an edit.
-const DECIDING: [Hook; 3] = [Hook::BlocksBreaking, Hook::BlocksPlacing, Hook::BlocksUsing];
+const EDITS: [Hook; 3] = [Hook::BlocksBreaking, Hook::BlocksPlacing, Hook::BlocksUsing];
+/// The hooks asked within an action on a container's slots.
+const MOVES: [Hook; 2] = [Hook::ContainersPutting, Hook::ContainersTaking];
 
 /// What scripts see of the world beside its cells while an edit is decided.
 #[derive(Default)]
@@ -84,45 +87,100 @@ impl Judge for ScriptJudge {
             Doing::Placing => Event::BlocksPlacing(BlocksPlacingEvent { player, at, block }),
             Doing::Using => Event::BlocksUsing(BlocksUsingEvent { player, at, block }),
         };
-        let looked = Looked {
-            // Lent without copying a chunk, as for the rest of the scripts' run.
-            world: std::mem::take(world),
-            blocks,
-            players: std::mem::take(&mut view.players),
-            now: view.now,
-            scripted: view.scripted.clone(),
-            gauge_names: Arc::clone(&view.gauge_names),
-            sky: view.sky.clone(),
-            // Not read while an edit is decided.
-            containers: Containers::default(),
-            container_slots: Arc::default(),
-            items: Arc::default(),
-        };
-        let (back, refused) = host.decide(looked, &event);
-        match back {
-            Some(looked) => {
-                *world = looked.world;
-                view.players = looked.players;
-            }
-            None => view.lost = true,
-        }
-        let Some(refused) = refused else {
-            return true;
-        };
-        if !refused.why.is_empty() {
-            let told = PlayersTellCommand {
-                player,
-                text: refused.why,
-                seconds: WHY_SECONDS,
-            };
-            host.defer(Asked {
-                script: refused.script,
-                command: Command::PlayersTell(told),
-                of_a_refusal: true,
-            });
-        }
-        false
+        ask_scripts(&mut host, &mut view, world, player, &event)
     }
+
+    fn lets_move(&mut self, world: &mut VoxelWorld, moving: &Moving<'_>) -> bool {
+        let mut host = self.host.lock().unwrap_or_else(PoisonError::into_inner);
+        let hook = if moving.put {
+            Hook::ContainersPutting
+        } else {
+            Hook::ContainersTaking
+        };
+        if !host.decides(hook) {
+            return true;
+        }
+        let mut view = self.view.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let player = moving.player.get();
+        let at = Pos {
+            x: moving.at.x,
+            y: moving.at.y,
+            z: moving.at.z,
+        };
+        let (item, count) = (moving.item.to_owned(), moving.count);
+        // Scripts count slots from 1, as their lists.
+        let slot = u32::from(moving.slot) + 1;
+        let event = if moving.put {
+            Event::ContainersPutting(ContainersPuttingEvent {
+                player,
+                at,
+                item,
+                count,
+                slot,
+            })
+        } else {
+            Event::ContainersTaking(ContainersTakingEvent {
+                player,
+                at,
+                item,
+                count,
+                slot,
+            })
+        };
+        ask_scripts(&mut host, &mut view, world, player, &event)
+    }
+}
+
+/// Whether the scripts that decide `event` allow it; `player` is told why one does not.
+fn ask_scripts(
+    host: &mut ScriptHost<Looked>,
+    view: &mut View,
+    world: &mut VoxelWorld,
+    player: u32,
+    event: &Event,
+) -> bool {
+    // Looked at before any request is applied: without it, what decides cannot be asked.
+    let Some(blocks) = view.blocks.clone() else {
+        return false;
+    };
+    let looked = Looked {
+        // Lent without copying a chunk, as for the rest of the scripts' run.
+        world: std::mem::take(world),
+        blocks,
+        players: std::mem::take(&mut view.players),
+        now: view.now,
+        scripted: view.scripted.clone(),
+        gauge_names: Arc::clone(&view.gauge_names),
+        sky: view.sky.clone(),
+        // Not read while an edit is decided.
+        containers: Containers::default(),
+        container_slots: Arc::default(),
+        items: Arc::default(),
+    };
+    let (back, refused) = host.decide(looked, event);
+    match back {
+        Some(looked) => {
+            *world = looked.world;
+            view.players = looked.players;
+        }
+        None => view.lost = true,
+    }
+    let Some(refused) = refused else {
+        return true;
+    };
+    if !refused.why.is_empty() {
+        let told = PlayersTellCommand {
+            player,
+            text: refused.why,
+            seconds: WHY_SECONDS,
+        };
+        host.defer(Asked {
+            script: refused.script,
+            command: Command::PlayersTell(told),
+            of_a_refusal: true,
+        });
+    }
+    false
 }
 
 /// Copies what a judge's scripts may read of the players, when this frame has an edit to
@@ -130,7 +188,7 @@ impl Judge for ScriptJudge {
 pub(super) fn look(
     scripts: Res<'_, Scripts>,
     judged: Res<'_, Judged>,
-    links: Query<'_, '_, &HeldEdits>,
+    (links, slots): (Query<'_, '_, &HeldEdits>, Query<'_, '_, &UiRequests>),
     players: Query<
         '_,
         '_,
@@ -156,11 +214,14 @@ pub(super) fn look(
         Option<Res<'_, Skies>>,
     ),
 ) {
-    if !links.iter().any(HeldEdits::has_edit) {
+    let edits = links.iter().any(HeldEdits::has_edit);
+    let moves = slots.iter().any(UiRequests::asks_slots);
+    if !edits && !moves {
         return;
     }
     let host = scripts.0.lock().unwrap_or_else(PoisonError::into_inner);
-    if !DECIDING.iter().any(|&hook| host.decides(hook)) {
+    let decided = |hooks: &[Hook]| hooks.iter().any(|&hook| host.decides(hook));
+    if !(edits && decided(&EDITS) || moves && decided(&MOVES)) {
         return;
     }
     let mut view = judged.0.lock().unwrap_or_else(PoisonError::into_inner);

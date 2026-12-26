@@ -431,6 +431,7 @@ impl<W: ScriptWorld> ScriptHost<W> {
                     for command in commands {
                         match command {
                             Command::BlocksRefuse(refuse) => why = Some(refuse.why),
+                            Command::ContainersRefuse(refuse) => why = Some(refuse.why),
                             command => self.deferred.push(Asked {
                                 script: name.clone(),
                                 command,

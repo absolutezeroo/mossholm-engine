@@ -104,6 +104,7 @@ fn bounded(command: &Command) -> bool {
     match command {
         Command::BlocksSet(set) => name(&set.block),
         Command::BlocksRefuse(refuse) => refuse.why.len() <= MAX_TOLD,
+        Command::ContainersRefuse(refuse) => refuse.why.len() <= MAX_TOLD,
         Command::PlayersTeleport(_) => true,
         Command::PlayersTell(tell) => tell.text.len() <= MAX_TOLD,
         Command::AreasProtect(area) => {
@@ -540,6 +541,8 @@ impl<W: ScriptWorld> Script<W> {
             Event::TimePart(event) => exports.call_time_part(store, event),
             Event::WeatherChanged(event) => exports.call_weather_changed(store, event),
             Event::ContainersLoaded(event) => exports.call_containers_loaded(store, *event),
+            Event::ContainersPutting(event) => exports.call_containers_putting(store, event),
+            Event::ContainersTaking(event) => exports.call_containers_taking(store, event),
             Event::ContainersPut(event) => exports.call_containers_put(store, event),
             Event::ContainersTaken(event) => exports.call_containers_taken(store, event),
         }

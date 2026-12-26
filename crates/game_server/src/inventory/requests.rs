@@ -6,7 +6,7 @@ use std::ops::RangeInclusive;
 use bevy::prelude::*;
 use game_content::screens::SlotHolder;
 use game_protocol::SlotAction;
-use game_sim::Tick;
+use game_sim::{Tick, VoxelWorld};
 use game_voxel::BlockPos;
 
 use super::actions::Rejected;
@@ -14,7 +14,7 @@ use super::containers::{ContainerTold, Containers};
 use super::moves;
 use super::sync::Told;
 use super::system::{ItemSystem, OpenContainer};
-use crate::edit::EditHolds;
+use crate::edit::{EditHolds, EditJudge, Moving};
 use crate::gauges::Dead;
 use crate::rate::Bucket;
 use crate::screens::{PackScreens, ScreenSession, ScreenUsed};
@@ -82,6 +82,11 @@ pub struct UiRequests {
 }
 
 impl UiRequests {
+    /// Whether an action on slots waits.
+    pub(crate) fn asks_slots(&self) -> bool {
+        (self.queue.iter()).any(|request| matches!(request, UiRequest::Slot(_)))
+    }
+
     pub(crate) fn push(&mut self, request: UiRequest) {
         if self.queue.len() < MAX_UI_REQUESTS_PER_FRAME {
             self.queue.push(request);
@@ -131,6 +136,9 @@ pub(super) fn apply_ui_requests(
     mut items: ItemSystem<'_, '_>,
     mut containers: ResMut<'_, Containers>,
     mut holds: ResMut<'_, EditHolds>,
+    // Who else is asked before a container changes, and the world it reads.
+    mut judge: Option<ResMut<'_, EditJudge>>,
+    mut world: Option<ResMut<'_, VoxelWorld>>,
     screens: Res<'_, PackScreens>,
     limits: Res<'_, SlotActionLimits>,
     tick: Res<'_, Tick>,
@@ -163,6 +171,30 @@ pub(super) fn apply_ui_requests(
                             .and_then(|screen| screens.defs.get(screen))
                             .map(|(_, screen)| screen.slots_of(SlotHolder::Block)),
                     );
+                    // Asked of the mods before anything changes: one refusal keeps it all.
+                    let judge = judge.as_mut().and_then(|judge| judge.0.as_mut());
+                    let kept = match (open, judge, world.as_mut()) {
+                        (Some(((number, cell), slots)), Some(judge), Some(world)) => containers
+                            .get(cell)
+                            .and_then(|held| {
+                                let container = (number, cell, slots, held);
+                                items.would_move(player, action, &groups, container)
+                            })
+                            .is_some_and(|(mover, changes)| {
+                                changes.iter().any(|change| {
+                                    let moving = Moving {
+                                        player: mover,
+                                        at: cell,
+                                        item: &change.item,
+                                        count: change.count,
+                                        slot: change.slot,
+                                        put: change.put,
+                                    };
+                                    !judge.lets_move(world.bypass_change_detection(), &moving)
+                                })
+                            }),
+                        _ => false,
+                    };
                     let before = open.and_then(|((_, cell), slots)| {
                         Some(moves::totals(containers.get(cell)?, slots))
                     });
@@ -177,7 +209,11 @@ pub(super) fn apply_ui_requests(
                         }
                         None => None,
                     };
-                    let done = items.act(player, action, &groups, container);
+                    let done = if kept {
+                        Err(Rejected::Refused)
+                    } else {
+                        items.act(player, action, &groups, container)
+                    };
                     // The next edit reads whether the cell still holds something.
                     if let Some(((_, cell), slots)) = open {
                         containers.note(cell, &mut holds);
@@ -201,7 +237,8 @@ pub(super) fn apply_ui_requests(
                         }
                         Ok(None) => true,
                         Err(why) => {
-                            stale |= why == Rejected::Stale;
+                            // Its client moved the stacks already: it is told them again.
+                            stale |= matches!(why, Rejected::Stale | Rejected::Refused);
                             // `debug` only: a client could drive a `warn`.
                             debug!(?why, ?action, "slot action refused");
                             false

@@ -398,7 +398,9 @@ pub(super) fn run_scripts(
             } else {
                 match &asked.command {
                     // A decision takes its own before they come here.
-                    Command::BlocksRefuse(_) => Some("only while an edit is decided".to_owned()),
+                    Command::BlocksRefuse(_) | Command::ContainersRefuse(_) => {
+                        Some("only while an action is decided".to_owned())
+                    }
                     Command::BlocksSet(set) => match ctx.registry.id_of(&set.block) {
                         Some(to) => frame
                             .set_block(&mut ctx, &boxes, block_pos(set.at), to)
@@ -809,6 +811,7 @@ fn refusal(command: &Command, why: String) -> ServerRefusedEvent {
             (told.player, told.name) = (Some(set.player), Some(set.name.clone()));
             "screens.set_item"
         }
+        Command::ContainersRefuse(_) => "containers.refuse",
         Command::ContainersLoad(load) => {
             told.at = Some(load.at);
             "containers.load"

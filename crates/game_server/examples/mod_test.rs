@@ -217,6 +217,7 @@ impl ScriptWorld for Played {
 fn name(command: &Command) -> &'static str {
     match command {
         Command::BlocksRefuse(_) => "blocks.refuse",
+        Command::ContainersRefuse(_) => "containers.refuse",
         Command::BlocksSet(_) => "blocks.set",
         Command::PlayersTeleport(_) => "players.teleport",
         Command::PlayersTell(_) => "players.tell",

@@ -10,12 +10,12 @@ use game_content::items::ItemType;
 use game_content::screens::SlotHolder;
 use game_net::PaysForBlocks;
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, ModWrite, Stack as SavedStack};
-use game_protocol::SlotAction;
+use game_protocol::{ItemId, PlayerId, SlotAction};
 use game_sim::{Blocks, Items};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ItemTypeId};
 
 use super::actions::{self, Other, Planned, Rejected, Rules, Sides};
-use super::moves::{self, Holder};
+use super::moves::{self, Holder, SlotChange};
 use super::{HeldStack, Inventory, InventoryLimits, ItemIds, SelectedSlot};
 use crate::edit::{BlockStock, FrameEdits, PaidBuilding};
 use crate::session::SessionPlayer;
@@ -131,6 +131,46 @@ impl ItemSystem<'_, '_> {
             theirs.revision = theirs.revision.wrapping_add(1);
         }
         Ok(None)
+    }
+
+    /// What `action` would change in the slots of the `container` `player` has open, without
+    /// doing it: empty for an action that would do nothing.
+    pub(super) fn would_move(
+        &self,
+        player: Entity,
+        action: &SlotAction,
+        groups: &[(SlotHolder, u16)],
+        container: (u16, BlockPos, u16, &Inventory),
+    ) -> Option<(PlayerId, Vec<SlotChange>)> {
+        let (session, inventory) = self.players.get(player).ok()?;
+        let (number, cell, slots, held) = container;
+        let owner = ItemOwner::Player(session.player);
+        let rules = Rules {
+            items: self.items.as_deref()?,
+            slots: self.limits.slots,
+            groups,
+            owner,
+            other: Some(Other {
+                session: number,
+                inventory: held,
+                owner: ItemOwner::Block(cell),
+                slots,
+            }),
+        };
+        // Nothing is made of this plan: any id will do for a part cut off.
+        let ids = || ItemId::new(u64::MAX);
+        let Ok(Planned::Ops(ops)) = actions::plan(inventory, &rules, action, ids) else {
+            return Some((session.player, Vec::new()));
+        };
+        let (mut mine, mut theirs) = (inventory.clone(), held.clone());
+        let mut sides = Sides {
+            own: (owner, &mut mine),
+            other: Some((ItemOwner::Block(cell), &mut theirs)),
+        };
+        for op in &ops {
+            actions::apply_across(&mut sides, op);
+        }
+        Some((session.player, moves::slot_changes(held, &theirs, slots)))
     }
 
     /// A tool of type `kind` did a piece of work (ADR 0023): one use more of the stack in

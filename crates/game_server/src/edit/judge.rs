@@ -25,7 +25,22 @@ pub(crate) struct Ask {
     pub block: BlockId,
 }
 
+/// Items a player is about to put in a slot of a container, or to take out of it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Moving<'a> {
+    pub player: PlayerId,
+    pub at: BlockPos,
+    pub item: &'a str,
+    pub count: u32,
+    /// The container's slot, from 0.
+    pub slot: u16,
+    pub put: bool,
+}
+
 pub(crate) trait Judge: Send + Sync {
+    /// Whether what `moving` describes may be done. `world` as for [`Self::allows`].
+    fn lets_move(&mut self, world: &mut VoxelWorld, moving: &Moving<'_>) -> bool;
+
     /// Whether what `ask` describes may be made. `world` is as it stands, to be read: it is
     /// given back as it was.
     fn allows(&mut self, world: &mut VoxelWorld, ask: &Ask) -> bool;

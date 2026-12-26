@@ -576,7 +576,11 @@ Written 2026-12-26, not yet built or tested; API 0.5.0. `containers.load`, `on_l
   the number of stacks, on the tick after. A swap is heard taken then put; a sort or a move
   inside the container is not heard. Only what changed: an action partly done tells that part.
 - **Nothing a script does** (`give`, `deposit`...) is heard, so that no script answers itself.
-- **Not refused**: a script cannot forbid a player's action; it can only answer it.
+- **Refused** (`on_putting`, `on_taking`, `containers.refuse`): asked before, once a slot that
+  would change, slots counted from 1; one refusal keeps the whole action, and the client is told
+  its stacks again. A move within the container is a take and a put. A script that fails refuses,
+  as for blocks. While deciding, `containers.count` and the others give nothing. Not asked: what
+  scripts move, and breaking the block (`blocks.on_breaking`).
 
 ### The hour and the weather
 

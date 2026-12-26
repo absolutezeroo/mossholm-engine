@@ -11,7 +11,7 @@ use game_sim::{Blocks, Bodies, Items, SimPos, Tick, VoxelWorld};
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos};
 
 use super::*;
-use crate::edit::EditHolds;
+use crate::edit::{Ask, EditHolds, EditJudge, Judge, Moving};
 use crate::inventory::requests::{ContainerUsed, UiRequest, UiRequests, apply_ui_requests};
 use crate::inventory::{InventoryLimits, ItemIds, SlotActionLimits};
 use crate::session::SessionPlayer;
@@ -235,4 +235,46 @@ fn what_a_player_moves_in_and_out_is_told_once_an_item() {
     let told = &app.world().resource::<Told>().0;
     let put = (BLOCK.to_owned(), 10, true);
     assert_eq!(told, &[put, (BLOCK.to_owned(), 10, false)]);
+}
+
+/// Lets nothing be taken out, and says nothing of edits.
+struct Keeps;
+
+impl Judge for Keeps {
+    fn allows(&mut self, _: &mut VoxelWorld, _: &Ask) -> bool {
+        true
+    }
+
+    fn lets_move(&mut self, _: &mut VoxelWorld, moving: &Moving<'_>) -> bool {
+        moving.put
+    }
+}
+
+#[test]
+fn what_a_mod_refuses_stays_where_it_was() {
+    let (mut app, player, _, cell) = app();
+    app.insert_resource(EditJudge(Some(Box::new(Keeps))));
+    used(&mut app, player, cell);
+    let (number, _) = open(&app, player).expect("open");
+    let own = SlotRef {
+        container: Container::Player,
+        slot: 0,
+    };
+    let theirs = SlotRef {
+        container: Container::Screen { session: number },
+        slot: 0,
+    };
+    moved(&mut app, player, own, theirs);
+    let held = |app: &App| {
+        let containers = app.world().resource::<Containers>();
+        let stacks = containers.get(cell).expect("read").iter();
+        stacks
+            .map(|(slot, stack)| (slot, stack.quantity.get()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(held(&app), [(0, 10)]);
+    // Back out, and within: both take from a slot.
+    moved(&mut app, player, theirs, own);
+    moved(&mut app, player, theirs, SlotRef { slot: 1, ..theirs });
+    assert_eq!(held(&app), [(0, 10)]);
 }

@@ -3,7 +3,7 @@
 -- `luau-lsp.types.definitionFiles`.
 --
 -- Scripts run on the server only: a player's computer never receives them.
--- An event says what has happened, and no handler can cancel it, but for `blocks.on_breaking`, `on_placing` and `on_using`: they are asked before, and `blocks.refuse` there refuses. A script that decides and has failed refuses everything it was asked about, until a reload.
+-- An event says what has happened, and no handler can cancel it, but for `blocks.on_breaking`, `on_placing`, `on_using`, `containers.on_putting` and `on_taking`: they are asked before, and the module's `refuse` there refuses. A script that decides and has failed refuses everything it was asked about, until a reload.
 -- A command is asked, not done: the server makes the commands once the tick's handlers have run, in the order asked, so a handler's own reads do not see them. It judges each; one it refuses is logged, the others run.
 -- A command that is refused takes nothing back: what the handler kept in `storage` stays. The script that asked hears `server.on_refused`, but not for what it asks from that handler.
 -- A change a script made raises no event, so two scripts cannot call each other for ever. What the engine does because of it, a death or a status that follows another, is told.
@@ -106,6 +106,37 @@ export type PlayersLeftEvent = {
 export type ContainersLoadedEvent = {
 	--- The block's cell.
 	at: Pos,
+}
+
+--- A player is about to put items in a slot of a container: asked before, so that \
+                      `containers.refuse` keeps them out. Heard once a slot, moves within \
+                      the container included.
+export type ContainersPuttingEvent = {
+	--- The player.
+	player: Player,
+	--- The block's cell.
+	at: Pos,
+	--- What would go there.
+	item: ItemName,
+	--- How many.
+	count: number,
+	--- The slot, from 1, among those the block's screen shows.
+	slot: number,
+}
+
+--- A player is about to take items out of a slot of a container, asked as \
+                      `on_putting`.
+export type ContainersTakingEvent = {
+	--- The player.
+	player: Player,
+	--- The block's cell.
+	at: Pos,
+	--- What would leave it.
+	item: ItemName,
+	--- How many.
+	count: number,
+	--- The slot, from 1, among those the block's screen shows.
+	slot: number,
 }
 
 --- A player put items in a container. Heard once for each item, after it is done; moving stacks about inside is not heard.
@@ -316,6 +347,13 @@ declare items: {
 declare containers: {
 	--- The stacks of a cell this script asked for are read.
 	on_loaded: (handler: (event: ContainersLoadedEvent) -> ()) -> (),
+	--- A player is about to put items in a slot of a container: asked before, so that \
+                      `containers.refuse` keeps them out. Heard once a slot, moves within \
+                      the container included.
+	on_putting: (handler: (event: ContainersPuttingEvent) -> ()) -> (),
+	--- A player is about to take items out of a slot of a container, asked as \
+                      `on_putting`.
+	on_taking: (handler: (event: ContainersTakingEvent) -> ()) -> (),
 	--- A player put items in a container. Heard once for each item, after it is done; moving stacks about inside is not heard.
 	on_put: (handler: (event: ContainersPutEvent) -> ()) -> (),
 	--- A player took items out of a container, heard as `on_put`.
@@ -336,6 +374,8 @@ declare containers: {
 	deposit: (player: Player, at: Pos, item: ItemName, count: number) -> (),
 	--- Moves items from a container to a player, as `deposit` the other way.
 	withdraw: (player: Player, at: Pos, item: ItemName, count: number) -> (),
+	--- Refuses what a player is about to do, the whole of its action: from `on_putting` or `on_taking` alone. The other scripts are not asked.
+	refuse: (why: string) -> (),
 }
 
 --- What a mod keeps: saved with the world, the same for every script of its pack and seen by no other. Its changes are made at once, and kept only if every handler of the event ends well.

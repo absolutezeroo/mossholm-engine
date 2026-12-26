@@ -138,3 +138,25 @@ fn a_change_is_what_went_out_then_what_came_in() {
     let came = ("ns:new".to_owned(), 2, true);
     assert_eq!(changes(&before, &totals(&swapped, 9)), [out, came]);
 }
+
+#[test]
+fn a_slot_changes_by_what_it_loses_then_what_it_gains() {
+    let before = inventory(1, &[(0, NAME, 4, 0), (1, "ns:other", 1, 0)]);
+    let after = inventory(1, &[(0, NAME, 6, 0), (2, "ns:other", 1, 0)]);
+    let change = |slot, item: &str, count, put| SlotChange {
+        slot,
+        item: item.to_owned(),
+        count,
+        put,
+    };
+    assert_eq!(
+        slot_changes(&before, &after, 3),
+        [
+            change(1, "ns:other", 1, false),
+            change(0, NAME, 2, true),
+            change(2, "ns:other", 1, true),
+        ]
+    );
+    // A slot the screen does not count is not the container's.
+    assert_eq!(slot_changes(&before, &after, 1), [change(0, NAME, 2, true)]);
+}

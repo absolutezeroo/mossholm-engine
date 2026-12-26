@@ -671,6 +671,18 @@ int blocks_set(lua_State* L) {
     return 0;
 }
 
+// `containers.refuse(why?)`, as `blocks.refuse`.
+int containers_refuse(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_CONTAINERS_REFUSE);
+    if (lua_isnoneornil(L, 1)) {
+        lua_settop(L, 0);
+        lua_pushliteral(L, "");
+    }
+    out.val.containers_refuse.why = name(L, 1);
+    asked.push_back(out);
+    return 0;
+}
+
 // `blocks.refuse(why?)`: heard by the host from a handler that decides alone.
 int blocks_refuse(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_BLOCKS_REFUSE);
@@ -1077,6 +1089,8 @@ const std::vector<Module>& modules() {
         {"items", {}, {{"count", items_count}, {"give", items_give}, {"take", items_take}}},
         {"containers",
          {{"on_loaded", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CONTAINERS_LOADED},
+          {"on_putting", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CONTAINERS_PUTTING},
+          {"on_taking", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CONTAINERS_TAKING},
           {"on_put", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CONTAINERS_PUT},
           {"on_taken", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CONTAINERS_TAKEN}},
          {{"count", containers_count},
@@ -1086,7 +1100,8 @@ const std::vector<Module>& modules() {
           {"give", containers_give},
           {"take", containers_take},
           {"deposit", containers_deposit},
-          {"withdraw", containers_withdraw}}},
+          {"withdraw", containers_withdraw},
+          {"refuse", containers_refuse}}},
         {"storage", {}, {{"get", storage_get}, {"set", storage_set}}},
         {"particles", {}, {{"emit", particles_emit}}},
         {"sounds", {}, {{"play", sounds_play}}},
@@ -1450,6 +1465,34 @@ extern "C" bool exports_mod_containers_loaded(mod_containers_loaded_event_t* e,
     push_position(script, e->at);
     lua_setfield(script, -2, "at");
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_CONTAINERS_LOADED, ret, err);
+}
+
+extern "C" bool exports_mod_containers_putting(mod_containers_putting_event_t* e,
+        mod_list_command_t* ret, mod_string_t* err) {
+    event(e->player);
+    push_position(script, e->at);
+    lua_setfield(script, -2, "at");
+    word("item", e->item);
+    lua_pushnumber(script, e->count);
+    lua_setfield(script, -2, "count");
+    lua_pushnumber(script, e->slot);
+    lua_setfield(script, -2, "slot");
+    mossholm_script_api_types_containers_putting_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_CONTAINERS_PUTTING, ret, err);
+}
+
+extern "C" bool exports_mod_containers_taking(mod_containers_taking_event_t* e,
+        mod_list_command_t* ret, mod_string_t* err) {
+    event(e->player);
+    push_position(script, e->at);
+    lua_setfield(script, -2, "at");
+    word("item", e->item);
+    lua_pushnumber(script, e->count);
+    lua_setfield(script, -2, "count");
+    lua_pushnumber(script, e->slot);
+    lua_setfield(script, -2, "slot");
+    mossholm_script_api_types_containers_taking_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_CONTAINERS_TAKING, ret, err);
 }
 
 extern "C" bool exports_mod_containers_put(mod_containers_put_event_t* e, mod_list_command_t* ret,
