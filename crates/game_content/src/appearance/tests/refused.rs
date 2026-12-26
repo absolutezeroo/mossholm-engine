@@ -128,13 +128,14 @@ fn a_missing_texture_names_its_file_block_and_resource() {
         texture: "cobblestone".into(),
         expected: "content/mossholm_survival/assets/textures/blocks/cobblestone.png".into(),
     };
-    // Five files draw with it; a block with states (the slab) is named by its type.
+    // Six files draw with it; a block with states (the slab) is named by its type.
     assert_eq!(
         found,
         [
             unknown("cobblestone", 4),
             // Generated files: two header lines before the appearance's own.
             unknown("cobblestone_slab", 7),
+            unknown("cobblestone_slope", 7),
             unknown("cobblestone_stairs", 7),
             unknown("cobblestone_wall", 7),
             unknown("lever", 10),
