@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet, VecDeque};
 
 use super::*;
 
@@ -8,6 +8,11 @@ fn line(faces: &[(i32, FaceConnectivity)]) -> HashMap<ChunkPos, FaceConnectivity
         .iter()
         .map(|&(x, f)| (ChunkPos::new(x, 0, 0), f))
         .collect()
+}
+
+/// [`reachable`] through `faces`.
+fn walk(start: ChunkPos, faces: &HashMap<ChunkPos, FaceConnectivity>) -> Seen {
+    reachable(start, faces.iter().map(|(&pos, &faces)| (pos, faces)))
 }
 
 /// Only the pair (west, east) connected: a horizontal tube.
@@ -25,7 +30,7 @@ fn open_air_is_reached_and_stone_stops_the_walk() {
         (1, FaceConnectivity::ALL),
         (2, FaceConnectivity::ALL),
     ]);
-    let seen = reachable(ChunkPos::new(0, 0, 0), |p| air.get(&p).copied());
+    let seen = walk(ChunkPos::new(0, 0, 0), &air);
     assert!(seen.contains(&ChunkPos::new(2, 0, 0)));
     // Unknown chunks are reached (their face neighbours are seen) but not crossed.
     assert!(seen.contains(&ChunkPos::new(3, 0, 0)));
@@ -36,7 +41,7 @@ fn open_air_is_reached_and_stone_stops_the_walk() {
         (1, FaceConnectivity::NONE),
         (2, FaceConnectivity::ALL),
     ]);
-    let seen = reachable(ChunkPos::new(0, 0, 0), |p| stone.get(&p).copied());
+    let seen = walk(ChunkPos::new(0, 0, 0), &stone);
     // The stone chunk is seen (its face toward the camera), what lies behind it is not.
     assert!(seen.contains(&ChunkPos::new(1, 0, 0)));
     assert!(!seen.contains(&ChunkPos::new(2, 0, 0)));
@@ -56,7 +61,7 @@ fn a_tube_carries_sight_only_between_its_ends() {
     ]
     .into_iter()
     .collect();
-    let seen = reachable(ChunkPos::new(0, 0, 0), |p| faces.get(&p).copied());
+    let seen = walk(ChunkPos::new(0, 0, 0), &faces);
     assert!(seen.contains(&ChunkPos::new(2, 0, 0)), "through the tube");
     assert!(
         seen.contains(&ChunkPos::new(2, 1, 0)),
@@ -80,7 +85,7 @@ fn sight_never_turns_back() {
     // West of the camera, a wall chunk: (-1, 0, 0) blocks; (-2, 0, 0) can only be reached by
     // going up, west, then down, and down after up is a turn back.
     faces.insert(ChunkPos::new(-1, 0, 0), FaceConnectivity::NONE);
-    let seen = reachable(ChunkPos::new(0, 0, 0), |p| faces.get(&p).copied());
+    let seen = walk(ChunkPos::new(0, 0, 0), &faces);
     assert!(seen.contains(&ChunkPos::new(-2, 1, 0)));
     assert!(!seen.contains(&ChunkPos::new(-2, 0, 0)));
 }
@@ -112,7 +117,7 @@ fn the_second_entrance_to_a_chunk_can_see_through_it() {
         (ChunkPos::new(1, 0, 1), tube()),
         (far, FaceConnectivity::NONE),
     ]);
-    let seen = reachable(origin, |p| faces.get(&p).copied());
+    let seen = walk(origin, &faces);
     assert!(
         seen.contains(&far),
         "the far wall is visible through the tube"
@@ -148,7 +153,7 @@ fn a_tube_entered_by_its_open_end_is_crossed_whatever_the_orientation() {
                 (tube_pos, tube),
                 (wall, FaceConnectivity::NONE),
             ]);
-            let seen = reachable(origin, |p| faces.get(&p).copied());
+            let seen = walk(origin, &faces);
             assert!(seen.contains(&wall), "first {first:?}, second {second:?}");
             cases += 1;
         }
@@ -289,4 +294,93 @@ fn what_is_drawn_up_to_a_distance_is_hidden_past_it() {
         assert_eq!(shown(models), Some(wanted), "from {x}");
         assert_eq!(shown(land), Some(Visibility::Inherited), "from {x}");
     }
+}
+
+/// The walk as it was first written, by look-ups: what the one over flat lists must reach.
+fn by_look_ups(start: ChunkPos, known: &HashMap<ChunkPos, FaceConnectivity>) -> HashSet<ChunkPos> {
+    let mut seen = HashSet::from([start]);
+    let mut entries = HashSet::new();
+    let mut queue = VecDeque::from([(start, None::<Face>, 0_u8)]);
+    while let Some((pos, entered, taken)) = queue.pop_front() {
+        let Some(faces) = known.get(&pos) else {
+            continue;
+        };
+        for face in Face::ALL {
+            let turns_back = taken & (1 << face.opposite() as u8) != 0;
+            if turns_back || entered.is_some_and(|entered| !faces.connects(entered, face)) {
+                continue;
+            }
+            let next = pos.adjacent(face);
+            seen.insert(next);
+            if entries.insert((next, face as u8)) {
+                queue.push_back((next, Some(face.opposite()), taken | 1 << face as u8));
+            }
+        }
+    }
+    seen
+}
+
+/// Lands of every kind of chunk, some missing, seen from chunks in and beside them: the same chunks
+/// are reached as by look-ups, none more and none less.
+#[test]
+fn the_flat_walk_reaches_what_look_ups_do() {
+    // A fixed sequence (a linear congruence), so that a failure comes again.
+    let mut state = 12_345_u32;
+    let mut draw = || {
+        state = state.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+        state >> 16
+    };
+    for land in 0..60 {
+        let mut known = HashMap::new();
+        for x in -4..=4 {
+            for y in -2..=2 {
+                for z in -4..=4 {
+                    let faces = match draw() % 8 {
+                        0 => continue,
+                        1 | 2 => FaceConnectivity::NONE,
+                        3 | 4 => FaceConnectivity::ALL,
+                        _ => FaceConnectivity::from_bits(draw() as u16),
+                    };
+                    known.insert(ChunkPos::new(x, y, z), faces);
+                }
+            }
+        }
+        for start in [
+            ChunkPos::new(0, 0, 0),
+            ChunkPos::new(4, 2, -4),
+            ChunkPos::new(5, 0, 0),
+        ] {
+            let wanted = by_look_ups(start, &known);
+            let seen = walk(start, &known);
+            for x in -6..=6 {
+                for y in -4..=4 {
+                    for z in -6..=6 {
+                        let pos = ChunkPos::new(x, y, z);
+                        assert_eq!(
+                            seen.contains(&pos),
+                            wanted.contains(&pos),
+                            "{land}: {pos:?}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Chunks left behind far away (a jump to another land) make no box that spans both: they are
+/// shown, and the walk around the camera is what it would be without them.
+#[test]
+fn chunks_too_far_to_walk_to_are_shown_and_cost_nothing() {
+    let start = ChunkPos::new(0, 0, 0);
+    let far = ChunkPos::new(100_000, 0, -100_000);
+    let mut known = line(&[(0, FaceConnectivity::ALL), (1, FaceConnectivity::NONE)]);
+    known.insert(far, FaceConnectivity::ALL);
+    let seen = walk(start, &known);
+    assert!(seen.contains(&far));
+    assert!(
+        seen.reached.values.len() < 100,
+        "{}",
+        seen.reached.values.len()
+    );
 }

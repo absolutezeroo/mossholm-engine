@@ -4,19 +4,20 @@
 //! cells, computed with its mesh, off the main thread) is kept in [`ChunkSight`]; when the
 //! camera changes chunk (at once) or chunks changed (at most every
 //! `MeshingSettings::sight_rewalk_ms`: while streaming they change every frame, and a walk at
-//! view distance 32 cost 4.5 ms), a walk from the camera's chunk
+//! view distance 32 cost 4.5 ms by look-ups), a walk from the camera's chunk
 //! crosses into a neighbour through a face only if the chunk it leaves connects the face it
 //! entered by to that one, and never back toward a direction already taken; the chunk entities
 //! it does not reach are hidden. The camera's own chunk and its face neighbours are always
 //! reached. From a chunk nothing is known of (above or below the world, past the loaded chunks,
-//! not meshed yet) sight may go anywhere: nothing is hidden. The same walk hides what is only
+//! not meshed yet) sight may go anywhere: nothing is hidden. The walk is done in the frame, so that
+//! a chunk just come into sight is drawn at once; it reads the chunks laid flat in a box
+//! ([`Around`]), not by look-ups. The same walk hides what is only
 //! drawn up to a distance (a chunk's free models, [`DrawnUntil`]). Client only: nothing is sent or
 //! decided.
 
-use std::collections::VecDeque;
 use std::time::Duration;
 
-use bevy::platform::collections::{HashMap, HashSet};
+use bevy::platform::collections::HashMap;
 
 use bevy::camera::CameraUpdateSystems;
 use bevy::prelude::*;
@@ -114,8 +115,90 @@ pub fn sight_of_unmeshed(
     })
 }
 
-/// The chunks a sight line from `start` can reach through chunks whose connectivity
-/// `faces_of` knows: `start` and every chunk reached by crossing a face the chunk left connects
+/// How far from the camera's chunk a walk goes, in chunks each way: past the largest view distance
+/// (32) and what the server keeps beyond it, with the player seen from a free camera. Farther than
+/// that, nothing is hidden.
+const FARTHEST_WALKED: i32 = 48;
+
+/// In [`Around`], a chunk nothing is known of: no [`FaceConnectivity`] has this bit.
+const UNKNOWN: u16 = 1 << 15;
+
+/// The bit of [`Seen`]'s chunks that says the walk began there: no face has it.
+const START: u8 = 1 << 7;
+
+/// A box of chunks laid flat, one value a chunk: a walk looks at each chunk up to six times, and a
+/// place in a list costs far less than a look-up by position.
+struct Around<T> {
+    low: ChunkPos,
+    /// Chunks along x, y and z.
+    size: [i32; 3],
+    values: Vec<T>,
+}
+
+impl<T: Copy> Around<T> {
+    /// The box from `low` to `high`, both in it, all `value`.
+    fn filled(low: ChunkPos, high: ChunkPos, value: T) -> Self {
+        let size = [high.x - low.x + 1, high.y - low.y + 1, high.z - low.z + 1];
+        let volume = size
+            .iter()
+            .map(|&side| usize::try_from(side).unwrap_or(0))
+            .product();
+        Self {
+            low,
+            size,
+            values: vec![value; volume],
+        }
+    }
+
+    /// The place of `pos` in the list; `None` outside the box.
+    fn index(&self, pos: ChunkPos) -> Option<usize> {
+        let [x, y, z] = [pos.x - self.low.x, pos.y - self.low.y, pos.z - self.low.z];
+        let [width, height, depth] = self.size;
+        let inside = (0..width).contains(&x) && (0..height).contains(&y) && (0..depth).contains(&z);
+        inside
+            .then(|| usize::try_from(x + width * (z + depth * y)).ok())
+            .flatten()
+    }
+
+    /// From a chunk's place to that of the chunk across `face`, inside the box.
+    fn step(&self, face: Face) -> isize {
+        let [dx, dy, dz] = face.offset();
+        let [width, _, depth] = self.size;
+        // At most a layer of the box: it fits.
+        isize::try_from(dx + width * (dz + depth * dy)).unwrap_or(0)
+    }
+
+    fn get(&self, pos: ChunkPos) -> Option<T> {
+        self.values.get(self.index(pos)?).copied()
+    }
+}
+
+/// The chunks a walk reached ([`reachable`]).
+pub struct Seen {
+    start: ChunkPos,
+    /// By which faces each chunk was entered: 0, not reached.
+    reached: Around<u8>,
+}
+
+impl Seen {
+    /// Whether sight reaches chunk `pos`, or may: a chunk too far to have been walked to.
+    pub fn contains(&self, pos: &ChunkPos) -> bool {
+        self.reached.get(*pos).map_or_else(
+            || !is_walked(self.start, *pos),
+            |entered_by| entered_by != 0,
+        )
+    }
+}
+
+/// Whether a walk from `start` goes as far as `pos` ([`FARTHEST_WALKED`]).
+fn is_walked(start: ChunkPos, pos: ChunkPos) -> bool {
+    [pos.x - start.x, pos.y - start.y, pos.z - start.z]
+        .iter()
+        .all(|away| away.abs() <= FARTHEST_WALKED)
+}
+
+/// The chunks a sight line from `start` can reach through the chunks of `known`, each with its
+/// connectivity: `start` and every chunk reached by crossing a face the chunk left connects
 /// to the face it was entered by, never in the direction opposite to one already taken.
 ///
 /// A chunk is crossed once per face it is entered by, not once in all: what it lets through
@@ -125,37 +208,57 @@ pub fn sight_of_unmeshed(
 /// directions taken on the way to a chunk follow from its offset to `start`.
 pub fn reachable(
     start: ChunkPos,
-    faces_of: impl Fn(ChunkPos) -> Option<FaceConnectivity>,
-) -> HashSet<ChunkPos> {
-    let mut seen = HashSet::from([start]);
-    // The faces each chunk was already entered by, as `1 << Face`.
-    let mut entries: HashMap<ChunkPos, u8> = HashMap::new();
-    // (chunk, the face it was entered by, the directions taken so far as `1 << Face`).
-    let mut queue = VecDeque::from([(start, None::<Face>, 0_u8)]);
-    while let Some((pos, entered, taken)) = queue.pop_front() {
-        let Some(faces) = faces_of(pos) else {
+    known: impl Iterator<Item = (ChunkPos, FaceConnectivity)> + Clone,
+) -> Seen {
+    let known = known.filter(|&(pos, _)| is_walked(start, pos));
+    let (mut low, mut high) = (start, start);
+    for (pos, _) in known.clone() {
+        low = ChunkPos::new(low.x.min(pos.x), low.y.min(pos.y), low.z.min(pos.z));
+        high = ChunkPos::new(high.x.max(pos.x), high.y.max(pos.y), high.z.max(pos.z));
+    }
+    // One more all around: what sight reaches past the last chunk known is seen, not crossed.
+    let (low, high) = (low.offset(-1, -1, -1), high.offset(1, 1, 1));
+    let mut faces = Around::filled(low, high, UNKNOWN);
+    for (pos, connectivity) in known {
+        if let Some(place) = faces.index(pos).and_then(|at| faces.values.get_mut(at)) {
+            *place = connectivity.bits();
+        }
+    }
+    // The faces each chunk was entered by, as `1 << Face`; `start`, entered by none, has a bit of
+    // its own. A chunk with a bit is seen.
+    let mut reached = Around::filled(low, high, 0_u8);
+    let steps = Face::ALL.map(|face| (face, reached.step(face)));
+    // (the place of the chunk, the face it was entered by, the directions taken so far as
+    // `1 << Face`). The order says nothing: what is taken on the way to a chunk is always the same.
+    let mut left = Vec::new();
+    if let Some(at) = reached.index(start) {
+        reached.values[at] = START;
+        left.push((at, None::<Face>, 0_u8));
+    }
+    while let Some((at, entered, taken)) = left.pop() {
+        let bits = faces.values[at];
+        // Only a chunk known is crossed, and the box holds what is around each of them: a step from
+        // one stays in it.
+        if bits == UNKNOWN {
             continue;
-        };
-        for face in Face::ALL {
-            if taken & (1 << face.opposite() as u8) != 0 {
-                continue;
-            }
-            if let Some(entered) = entered
-                && !faces.connects(entered, face)
+        }
+        let faces = FaceConnectivity::from_bits(bits);
+        for (face, step) in steps {
+            let entry = face.opposite();
+            if taken & (1 << entry as u8) != 0
+                || entered.is_some_and(|entered| !faces.connects(entered, face))
             {
                 continue;
             }
-            let next = pos.adjacent(face);
-            let entry = face.opposite();
-            seen.insert(next);
-            let entered_by = entries.entry(next).or_default();
+            let next = at.wrapping_add_signed(step);
+            let entered_by = &mut reached.values[next];
             if *entered_by & (1 << entry as u8) == 0 {
                 *entered_by |= 1 << entry as u8;
-                queue.push_back((next, Some(entry), taken | 1 << face as u8));
+                left.push((next, Some(entry), taken | 1 << face as u8));
             }
         }
     }
-    seen
+    Seen { start, reached }
 }
 
 pub fn plugin(app: &mut App) {
@@ -206,9 +309,10 @@ pub(crate) fn hide_unseen_chunks(
     sight.walked = Some((start, sight.revision));
     sight.entities_changed = false;
     sight.last_walk = now;
-    let seen = sight
-        .get(start)
-        .map(|_| reachable(start, |pos| sight.get(pos)));
+    let seen = sight.get(start).map(|_| {
+        let known = sight.faces.iter().map(|(&pos, &faces)| (pos, faces));
+        reachable(start, known)
+    });
     for (pos, entity) in entities.entities() {
         let Ok((mut current, until)) = visibility.get_mut(entity) else {
             continue;
