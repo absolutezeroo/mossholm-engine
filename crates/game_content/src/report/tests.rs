@@ -195,7 +195,7 @@ ids: 4 / 65536
 block types: 3
 item types: 0
 bodies: 0
-preimage: 281 / 4194304 bytes (shared 4, shape tables 33, tag table 1, item table 1, body table 2, screen table 1)
+preimage: 283 / 4194304 bytes (shared 4, shape tables 35, tag table 1, item table 1, body table 2, screen table 1)
 longest key: 24 / 96 bytes, mossholm:lamp[lit=false]
 shape tables: 2 shapes, 0 footprints, 2 sets
 texture layers: not checked
@@ -605,8 +605,8 @@ fn a_dampening_changed_is_a_note() {
         [
             Change::Total {
                 what: "preimage bytes",
-                old: 281,
-                new: 287,
+                old: 283,
+                new: 289,
             },
             Change::LightChanged {
                 block: "mossholm:lamp".to_owned(),
@@ -638,8 +638,8 @@ fn what_a_block_leaves_is_a_note() {
         [
             Change::Total {
                 what: "preimage bytes",
-                old: 281,
-                new: 300,
+                old: 283,
+                new: 302,
             },
             Change::LeavesChanged {
                 block: "mossholm:lamp".to_owned(),
@@ -730,8 +730,8 @@ fn a_sky_cap_changed_is_a_note() {
         [
             Change::Total {
                 what: "preimage bytes",
-                old: 281,
-                new: 282,
+                old: 283,
+                new: 284,
             },
             Change::SkyCapChanged {
                 block: "mossholm:lamp".to_owned(),

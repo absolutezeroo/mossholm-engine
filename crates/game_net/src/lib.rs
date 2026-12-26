@@ -11,6 +11,7 @@
 //! lightyear owns the tick (ADR 0002 amended): this crate copies its `LocalTimeline` into
 //! [`game_sim::Tick`], so `game_sim`'s own [`LocalTickPlugin`] must be disabled.
 
+mod building;
 mod connection;
 mod faults;
 mod input;
@@ -20,6 +21,7 @@ mod seen;
 mod tick;
 mod unconfirmed;
 
+pub use building::PaysForBlocks;
 pub use connection::{
     DEFAULT_SERVER_PORT, DEV_PRIVATE_KEY, LIGHTYEAR_LOG_FILTER, calibrate_transport_clock,
 };

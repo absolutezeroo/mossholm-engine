@@ -101,7 +101,8 @@ fn the_rim_has_the_colour_of_its_pixels() {
     }
 }
 
-/// Every block a player can place is drawn, no larger than a cell, its middle in the hand.
+/// Every block a player can place is drawn, its middle in the hand: its shape no larger than a cell,
+/// a free model than two (what lies flat leaves its cell on every side).
 #[test]
 fn every_placeable_block_is_drawn_around_the_hand() {
     let textures = load_block_textures(&default_content_dir()).unwrap();
@@ -119,17 +120,40 @@ fn every_placeable_block_is_drawn_around_the_hand() {
         let low = positions.iter().copied().reduce(Vec3::min).unwrap();
         let high = positions.iter().copied().reduce(Vec3::max).unwrap();
         assert!((low + high).length() < 1e-5, "{name}");
-        assert!((high - low).max_element() <= 1.51, "{name}");
+        let most = if looks.models().has(block) { 2.0 } else { 1.51 };
+        assert!((high - low).max_element() <= most, "{name}");
         assert!(
             uvs(&shape.mesh)
                 .iter()
                 .all(|uv| uv.min_element() > 0.0 && uv.max_element() < 1.0),
             "{name}"
         );
-        assert_eq!(
-            shape.image.data.as_ref().map(Vec::len),
-            Some(6 * 32 * 32 * 4)
+        // The six faces' images, then the model's.
+        let bytes = shape.image.data.as_ref().map_or(0, Vec::len);
+        assert!(
+            bytes >= 6 * 32 * 32 * 4 && bytes.is_multiple_of(32 * 32 * 4),
+            "{name}"
         );
+    }
+}
+
+/// A block that is only its free model is held as its sheets, never as the box the crosshair takes.
+#[test]
+fn a_block_that_is_a_model_is_held_as_it() {
+    let textures = load_block_textures(&default_content_dir()).unwrap();
+    let blocks = game_content::test_support::shipped().registry;
+    let looks = textures.pack.resolve(&blocks).blocks;
+    let alone: Vec<BlockId> = blocks
+        .ids()
+        .filter(|&id| looks.models().is_alone(id))
+        .collect();
+    assert!(!alone.is_empty());
+    for block in alone {
+        let name = blocks.name(block).unwrap();
+        let shape = of_block(&blocks, &looks, &textures.pixels(), block).unwrap();
+        let faces = looks.models().faces(block, Moved::default(), 0);
+        let quads: usize = faces.map(|face| 1 + usize::from(face.both_sides)).sum();
+        assert_eq!(positions(&shape.mesh).len(), 4 * quads, "{name}");
     }
 }
 

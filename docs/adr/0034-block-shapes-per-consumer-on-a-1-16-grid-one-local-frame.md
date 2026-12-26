@@ -233,6 +233,25 @@ The owner chose Dynamic-Trees-like trees for the survival pack: branches of vary
 - **The topology invariant** (owned by whatever places the blocks; for the survival pack's trees the generator, ADR 0015 forests amendment of B0): a branching cell touches no cell of its own type except its parent and its children, so derived connections equal the structure's real branching and ADR 0045's flood detaches exactly what lies beyond a cut.
 - **Thick trunks** are 2×2 (or larger) columns of radius-8 cells, never Dynamic Trees' trunk shells (radius 9 to 24 in eight directions: 128 states, past the cap, and diagonal cells reading two cells away).
 
+## Amendment of 2026-12-25: a ramp, the one shape that is no box; status Proposed
+
+`shape(collision: ramp(from: 0, to: 16))` rises over the whole cell, from `from` sixteenths at the
+block's front to `to` at its back (`0 <= from < to <= 16`). Two blocks make a gentler slope
+(`from: 0, to: 8`, then `from: 8, to: 16`).
+
+- **It is a box cut by its top.** The shape keeps the one box it is cut from (`Shape::boxes`) and,
+  beside it, its `Ramp`: a reader that knows only boxes sees more than there is, never less. Those
+  that must be exact read `Shape::ramp`: movement, overlap, aim, the hit's check, the outline.
+- **It stays upright and alone:** it turns about the vertical only, and is refused with a half, a
+  corner, a connected shape, and in `union` and `intersection`.
+- **It offers** its bottom and its high side whole, on its flanks the squares wholly under the
+  incline, nothing on top.
+- **Its look is made from it** when its file gives no other: a free model (ADR 0076) of its faces,
+  so neither the meshers nor the shaders know of ramps.
+- **In the snapshot** each shape ends with one byte that says its ramp (protocol 29, content hash 20).
+
+Not done: corners between two slopes, ramps over part of a cell.
+
 ## Open points and references
 
 - Partial-face occlusion masks (deferred: full faces only in B3).

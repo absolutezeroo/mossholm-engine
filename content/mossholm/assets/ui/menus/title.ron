@@ -1,0 +1,34 @@
+// The title screen (ADR 0079). A pack after this one replaces the whole menu with its own
+// `assets/ui/menus/title.ron`. Lengths are pixels.
+//
+// Actions of its buttons: solo, multiplayer, options, quit (required). `visible_if: "solo"`
+// is where a world can be played alone. The engine's elements: GameName, Notice (why the last
+// session ended), Version.
+(
+    root: (
+        kind: Panel,
+        layout: (direction: Column, gap: 14),
+        children: [
+            (kind: GameName(), layout: (margin: (bottom: 28))),
+            (kind: Notice(), layout: (max_width: Px(840), margin: (bottom: 14))),
+            (
+                kind: Button(on_click: [Do("solo")]),
+                visible_if: "solo",
+                children: [(kind: Text(text: "mossholm.menu.solo"))],
+            ),
+            (
+                kind: Button(on_click: [Do("multiplayer")]),
+                children: [(kind: Text(text: "mossholm.menu.multiplayer"))],
+            ),
+            (
+                kind: Button(on_click: [Do("options")]),
+                children: [(kind: Text(text: "mossholm.menu.options"))],
+            ),
+            (
+                kind: Button(on_click: [Do("quit")]),
+                children: [(kind: Text(text: "mossholm.menu.quit"))],
+            ),
+            (kind: Version(), layout: (at: (x: 14, y: 14), from: BottomRight)),
+        ],
+    ),
+)

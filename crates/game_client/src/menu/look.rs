@@ -1,0 +1,391 @@
+//! The menus as looks of packs (ADR 0079): [`Menus`] holds each menu's look, the engine pack's
+//! built into the program until [`install`] reads the content folder; [`spawn`] builds one
+//! under a menu's root, what its conditions hide never built.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+use std::sync::Arc;
+
+use bevy::input_focus::AutoFocus;
+use bevy::input_focus::tab_navigation::{TabGroup, TabIndex};
+use bevy::picking::hover::Hovered;
+use bevy::prelude::*;
+use bevy::ui_widgets::Button;
+use game_content::{
+    pack::PackManifest,
+    screens::{Click, Element, ElementKind, MENUS, ScreenLook, check_menu, menu_texture_ids},
+};
+
+use crate::content;
+use crate::texts::Texts;
+use crate::ui::button::UiButton;
+use crate::ui::look::{colour, image, node, picture};
+use crate::ui::theme::UiTheme;
+
+/// One menu's look and the pack it is of, whose textures a bare name means.
+#[derive(Clone, Debug)]
+pub(crate) struct MenuLook {
+    pub pack: String,
+    pub look: Arc<ScreenLook>,
+}
+
+/// The look of every menu by its name ([`MENUS`]).
+#[derive(Resource, Clone, Debug)]
+pub(crate) struct Menus(pub BTreeMap<&'static str, MenuLook>);
+
+impl Default for Menus {
+    fn default() -> Self {
+        let looks = MENUS.iter().filter_map(|spec| {
+            // Held by a test of `game_content`.
+            let look = ron::Options::default()
+                .with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME)
+                .from_str(spec.built_in)
+                .ok()?;
+            let look = MenuLook {
+                pack: game_content::pack::ENGINE_PACK_ID.to_owned(),
+                look: Arc::new(look),
+            };
+            Some((spec.name, look))
+        });
+        Self(looks.collect())
+    }
+}
+
+/// The menus of the packs of `content_dir`: the engine pack's looks first, a later pack's file
+/// replacing a menu whole. With them, what was refused.
+fn load(content_dir: &Path) -> (Menus, Vec<String>) {
+    let mut menus = Menus::default();
+    let mut errors = Vec::new();
+    let mut packs = content::pack_folders(content_dir).unwrap_or_else(|error| {
+        errors.push(format!("{error:#}"));
+        Vec::new()
+    });
+    packs.sort_by_key(|id| id != game_content::pack::ENGINE_PACK_ID);
+    let mut read = Vec::with_capacity(packs.len());
+    let mut textures = BTreeSet::new();
+    for id in packs {
+        match pack(content_dir, &id) {
+            Ok((manifest, gui)) => {
+                textures.extend(menu_texture_ids(&manifest.id, &gui));
+                read.push((content_dir.join(&id), manifest));
+            }
+            Err(error) => errors.push(format!("{error:#}")),
+        }
+    }
+    for (dir, manifest) in &read {
+        for spec in &MENUS {
+            let path = dir.join(format!("assets/ui/menus/{}.ron", spec.name));
+            if !path.is_file() {
+                continue;
+            }
+            let file = path.display().to_string();
+            // Bounded as a language file is.
+            let checked = content::read_language_file(&path).and_then(|src| {
+                check_menu(spec, &file, &src, manifest, &textures).map_err(anyhow::Error::from)
+            });
+            match checked {
+                Ok(look) => {
+                    let look = MenuLook {
+                        pack: manifest.id.clone(),
+                        look: Arc::new(look),
+                    };
+                    menus.0.insert(spec.name, look);
+                }
+                Err(error) => errors.push(format!("{error:#}")),
+            }
+        }
+    }
+    (menus, errors)
+}
+
+/// A pack's manifest and the screen textures that may be drawn.
+fn pack(content_dir: &Path, id: &str) -> anyhow::Result<(PackManifest, Vec<String>)> {
+    let dir = content_dir.join(id);
+    let path = dir.join("pack.ron");
+    let manifest = game_content::pack::parse_manifest(&content::read_file(&path)?)
+        .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
+    let gui = dir.join("assets/textures/gui");
+    let mut textures = content::read_optional_folder(&gui, content::list_files)?;
+    textures.retain(|name| {
+        name.ends_with(".png") && content::check_screen_texture(&gui.join(name)).is_ok()
+    });
+    Ok((manifest, textures))
+}
+
+/// Gives the app the menus of the packs, before its first frame.
+pub(crate) fn install(app: &mut App, content: &Path) {
+    let (menus, errors) = load(content);
+    for error in &errors {
+        warn!("a menu is left as the engine has it: {error}");
+    }
+    app.insert_resource(menus);
+}
+
+/// What a menu is built from.
+#[derive(Clone, Copy)]
+pub(super) struct Parts<'a> {
+    pub menus: &'a Menus,
+    pub theme: &'a UiTheme,
+    pub texts: &'a Texts,
+    /// Absent in headless apps: the textures are then empty handles.
+    pub server: Option<&'a AssetServer>,
+}
+
+/// What this menu has now.
+pub(super) struct Facts<'a> {
+    /// Whether the condition of a `visible_if` holds.
+    pub holds: &'a dyn Fn(&str) -> bool,
+    /// Whether this action is offered now, and if so what its button carries.
+    pub act: &'a dyn Fn(&mut EntityCommands<'_>, &str) -> bool,
+    /// Why the last session ended.
+    pub notice: Option<&'a str>,
+    /// The line the menu keeps up to date; `None` where it has none now.
+    pub status: Option<Status<'a>>,
+    /// Whether its first button takes the focus: not where Enter pressed twice would act on it.
+    pub focus: bool,
+    /// What is behind it, where the look says nothing.
+    pub backdrop: Color,
+}
+
+/// A menu's `Status` element: its first words, and what marks it for the menu to follow.
+pub(super) struct Status<'a> {
+    pub words: String,
+    pub mark: &'a dyn Fn(&mut EntityCommands<'_>),
+}
+
+struct Builder<'a> {
+    parts: Parts<'a>,
+    facts: Facts<'a>,
+    pack: &'a str,
+    /// The first button takes the focus.
+    focused: bool,
+}
+
+/// Spawns the menu `name` over the whole window, despawned as `despawn` says; its root, `None`
+/// for a name that is no menu's.
+pub(super) fn spawn(
+    commands: &mut Commands<'_, '_>,
+    name: &str,
+    despawn: impl Bundle,
+    parts: Parts<'_>,
+    facts: Facts<'_>,
+) -> Option<Entity> {
+    let Some(menu) = parts.menus.0.get(name) else {
+        error!("no menu `{name}`");
+        return None;
+    };
+    let layout = &menu.look.root.layout;
+    let backdrop = colour(menu.look.backdrop.as_deref(), facts.backdrop);
+    let mut builder = Builder {
+        parts,
+        facts,
+        pack: &menu.pack,
+        focused: false,
+    };
+    let root = Node {
+        width: percent(100),
+        // Not `percent(100)`: Bevy lays a root out in a grid row that grows with it, so a
+        // list in it would never have to scroll.
+        height: vh(100),
+        flex_direction: FlexDirection::Column,
+        align_items: AlignItems::Center,
+        // In a window too small for the screen, its top stays in sight.
+        justify_content: JustifyContent::CenterSafe,
+        row_gap: px(layout.gap),
+        padding: UiRect::all(px(layout.padding)),
+        ..default()
+    };
+    let mut spawned = commands.spawn((
+        root,
+        BackgroundColor(backdrop),
+        TabGroup::default(),
+        despawn,
+    ));
+    spawned.with_children(|screen| {
+        for child in &menu.look.root.children {
+            builder.element(screen, child, false);
+        }
+    });
+    Some(spawned.id())
+}
+
+impl Builder<'_> {
+    fn element(
+        &mut self,
+        parent: &mut ChildSpawnerCommands<'_>,
+        element: &Element,
+        in_button: bool,
+    ) {
+        if element
+            .visible_if
+            .as_deref()
+            .is_some_and(|condition| !(self.facts.holds)(condition))
+        {
+            return;
+        }
+        let theme = self.parts.theme;
+        let node = node(&element.layout, 1.0);
+        // The words of the element, with the size and colour of what says nothing.
+        let words = match &element.kind {
+            ElementKind::Text {
+                text, size, color, ..
+            } => {
+                let words = text.as_ref().map(|key| self.parts.texts.get(key));
+                let own = if in_button {
+                    theme.button_font_size
+                } else {
+                    theme.notice_font_size
+                };
+                Some((words.unwrap_or_default(), *size, own, color, theme.text))
+            }
+            ElementKind::GameName { size, color } => Some((
+                crate::GAME_TITLE.to_owned(),
+                *size,
+                theme.title_font_size,
+                color,
+                theme.text,
+            )),
+            ElementKind::Notice { size, color } => {
+                let Some(notice) = self.facts.notice else {
+                    return;
+                };
+                Some((
+                    notice.to_owned(),
+                    *size,
+                    theme.notice_font_size,
+                    color,
+                    theme.notice_text,
+                ))
+            }
+            ElementKind::Version { size, color } => Some((
+                version(self.parts.texts),
+                *size,
+                theme.small_font_size,
+                color,
+                theme.faint_text,
+            )),
+            ElementKind::Status { size, color } => {
+                let Some(status) = &self.facts.status else {
+                    return;
+                };
+                Some((
+                    status.words.clone(),
+                    *size,
+                    theme.notice_font_size,
+                    color,
+                    theme.text,
+                ))
+            }
+            _ => None,
+        };
+        let mut entity = parent.spawn(node.clone());
+        if let ElementKind::Button { on_click, .. } = &element.kind {
+            let action = on_click.iter().find_map(|click| match click {
+                Click::Do(action) => Some(action.as_str()),
+                _ => None,
+            });
+            let offered = action.is_some_and(|action| (self.facts.act)(&mut entity, action));
+            if !offered {
+                entity.despawn();
+                return;
+            }
+            let name = element.name.as_deref().or(action).unwrap_or_default();
+            self.button(&mut entity, element, node, name);
+        } else if let Some(texture) = &element.image {
+            entity.insert(picture(self.image(texture), element.slice, 1.0));
+        }
+        if let Some((words, size, own, color, its)) = words {
+            let size = size.map_or(own, f32::from);
+            entity.insert((
+                Text::new(words),
+                TextFont {
+                    font_size: FontSize::Px(size),
+                    ..default()
+                },
+                TextColor(colour(color.as_deref(), its)),
+                TextLayout::justify(Justify::Center),
+            ));
+        }
+        match &element.kind {
+            ElementKind::Status { .. } => {
+                if let Some(status) = &self.facts.status {
+                    (status.mark)(&mut entity);
+                }
+            }
+            ElementKind::Image { texture, .. } => {
+                let picture = picture(self.image(texture), element.slice, 1.0);
+                entity.insert(picture);
+            }
+            _ => {}
+        }
+        let inside = in_button || matches!(element.kind, ElementKind::Button { .. });
+        entity.with_children(|children| {
+            for child in &element.children {
+                self.element(children, child, inside);
+            }
+        });
+    }
+
+    /// The kit's button over `node`: at least the theme's size unless the look says one.
+    fn button(
+        &mut self,
+        entity: &mut EntityCommands<'_>,
+        element: &Element,
+        mut node: Node,
+        name: &str,
+    ) {
+        let theme = self.parts.theme;
+        let least = |length: Val, own: f32| match length {
+            Val::Auto => Val::Px(own),
+            said => said,
+        };
+        node.min_width = least(node.width, theme.button_width);
+        node.min_height = least(node.height, theme.button_height);
+        (node.width, node.height) = (Val::Auto, Val::Auto);
+        if node.max_width == Val::Auto {
+            node.max_width = percent(100);
+        }
+        node.padding = UiRect::axes(px(theme.button_padding), px(0));
+        node.border = UiRect::all(px(theme.button_border));
+        let radius = match node.min_height {
+            Val::Px(height) => theme.button_radius.min(height / 2.0),
+            _ => theme.button_radius,
+        };
+        node.border_radius = BorderRadius::all(px(radius));
+        node.justify_content = JustifyContent::Center;
+        node.align_items = AlignItems::Center;
+        entity.insert((
+            node,
+            Button,
+            TabIndex(0),
+            UiButton {
+                name: name.to_owned(),
+            },
+            Hovered::default(),
+            BorderColor::all(theme.button_border_color),
+            BackgroundColor(theme.button),
+        ));
+        if let Some(texture) = &element.image {
+            entity.insert(picture(self.image(texture), element.slice, 1.0));
+        }
+        if self.facts.focus && !self.focused {
+            self.focused = true;
+            entity.insert(AutoFocus);
+        }
+    }
+
+    fn image(&self, name: &str) -> Handle<Image> {
+        image(self.parts.server, self.pack, name)
+    }
+}
+
+/// The version of the program, a development build's said so.
+fn version(texts: &Texts) -> String {
+    match game_content::program_commit() {
+        Some(_) => game_content::program_version(),
+        None => texts.say(
+            "mossholm.menu.development_build",
+            &[&env!("CARGO_PKG_VERSION")],
+        ),
+    }
+}

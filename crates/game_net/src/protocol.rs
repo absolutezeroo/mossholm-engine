@@ -16,6 +16,7 @@ use lightyear::prelude::{
     PredictionBuilderExt, ReliableSettings,
 };
 
+use crate::building::PaysForBlocks;
 use crate::input::{self, MoveAction, MoveInputSequence};
 use crate::seen::{PlayerAction, PlayerEmote, PlayerGaze, PlayerHand};
 use crate::tick;
@@ -195,6 +196,10 @@ impl Plugin for ProtocolPlugin {
         // 14. The emote a player plays (protocol v27, ADR 0074), as 12. Appended last so no existing
         //     id moves.
         app.component::<PlayerEmote>().replicate();
+
+        // 15. Whether a player pays for the blocks it places (protocol v28, ADR 0024): set by the
+        //     server, not predicted. Appended last so no existing id moves.
+        app.component::<PaysForBlocks>().replicate();
 
         app.add_plugins((tick::plugin, input::plugin));
     }

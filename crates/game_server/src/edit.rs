@@ -31,7 +31,8 @@
 //!    ([`EditRejection::ScheduleFull`]), a block that changes with time
 //!    ([`EditRejection::TimedFull`]);
 //! 9. saves on and the chunks' cached messages present ([`EditRejection::NotSaving`],
-//!    [`EditRejection::NotCached`]);
+//!    [`EditRejection::NotCached`]), and for a placement in a world without cheats, the block in
+//!    the player's inventory ([`EditRejection::NotHeld`], `stock`);
 //! 10. `try_edit` with every player's box and the per-connection cooldown, between the ticks the
 //!     edits were made at ([`EditLimiter::made_at`]).
 //!
@@ -51,7 +52,7 @@ use crate::mechanisms::{BlockUpdates, MechanismLimits};
 use bevy::prelude::*;
 use game_protocol::WorldToClient;
 use game_sim::Tick;
-use game_voxel::{BlockPos, ChunkPos, ItemTypeId};
+use game_voxel::{BlockId, BlockPos, ChunkPos, ItemTypeId};
 
 mod check;
 mod decisions;
@@ -61,8 +62,10 @@ mod mining;
 mod outcome;
 mod requests;
 mod settle;
+mod stock;
 mod systems;
-pub(crate) use systems::{send_edit_results, settle_edits};
+pub(crate) use stock::{BlockStock, PaidBuilding};
+pub(crate) use systems::{apply_edit_requests, send_edit_results, settle_edits};
 
 pub(crate) use decisions::EditDecisionSink;
 pub use decisions::{EditDecision, ObservedEdit, publish_edit_decisions};
@@ -125,6 +128,8 @@ pub(crate) struct Requester<'a> {
     pub editor: Option<Editor>,
     /// The tick its client says it made the edit at ([`EditLimiter::made_at`]).
     pub asked_at: Tick,
+    /// Whether its player may pay for what a placement puts down ([`stock`]).
+    pub stocked: bool,
     pub limiter: &'a mut EditLimiter,
 }
 
@@ -143,6 +148,8 @@ pub(crate) struct FrameEdits {
     acks: Vec<(Entity, u32, Option<BlockPos>)>,
     /// The tools the granted breaks used, by player, for the item system to wear.
     tools_used: Vec<(Entity, ItemTypeId)>,
+    /// The blocks placed that an item is owed for, by player, for the item system to take.
+    placed: Vec<(Entity, BlockId)>,
     /// An edit was applied but could not be journaled (its chunk has no cached message): the
     /// saves must stop, the database would no longer match the world.
     unjournaled: bool,
@@ -216,6 +223,16 @@ impl FrameEdits {
     /// The tools used since the last taking.
     pub(crate) fn take_tools_used(&mut self) -> Vec<(Entity, ItemTypeId)> {
         std::mem::take(&mut self.tools_used)
+    }
+
+    /// `player` placed one `block` out of its inventory.
+    pub(crate) fn placed_block(&mut self, player: Entity, block: BlockId) {
+        self.placed.push((player, block));
+    }
+
+    /// The blocks placed out of an inventory since the last taking.
+    pub(crate) fn take_placed(&mut self) -> Vec<(Entity, BlockId)> {
+        std::mem::take(&mut self.placed)
     }
 
     /// The frame's decisions, in order (empty unless traced, [`FrameEdits::open`]).

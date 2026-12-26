@@ -35,8 +35,8 @@ pub fn text_field(value: String, read_only: bool, theme: &UiTheme) -> impl Bundl
             height: px(theme.row_height),
             flex_shrink: 0.0,
             border: UiRect::all(px(theme.button_border)),
-            padding: UiRect::axes(px(theme.gap * 0.6), px(theme.gap * 0.25)),
-            border_radius: BorderRadius::all(px(theme.button_radius * 0.5)),
+            padding: UiRect::axes(px(theme.field_padding_x), px(theme.field_padding_y)),
+            border_radius: BorderRadius::all(px(theme.field_radius)),
             ..default()
         },
         TextInput,

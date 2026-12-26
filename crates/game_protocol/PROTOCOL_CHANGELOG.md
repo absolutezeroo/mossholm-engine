@@ -5,10 +5,29 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v32 — 2026-12-26
+
+- What lies under a far view tile's samples (ADR 0046, amendment of 2026-12-26). `TILE_FORMAT_VERSION` 2: the bytes in `FarToClient::Tile`'s payload hold, after the tops' palette indices, as many for the blocks under them (block 0: nothing known), then a byte a sample for how many cells high the top is, then a byte a sample for the cells of air under it. Both are 0 for a block seen through the top (a fluid's bottom), both at least 1 for the ground under a top that hangs. The palette holds up to 2,048 blocks. The client refuses any other combination and a ground below the world, as any tile it cannot read. A payload is at most `MAX_TILE_PAYLOAD_LEN`, which grows with the format.
+- No message changes. Goldens, for the owner's review: `game_voxel/tests/far_golden.rs` (the version byte, and the three new parts); `PROTOCOL_VERSION` 32: the version byte in `lan_golden.rs` becomes `20`.
+
+## v31 — 2026-12-26
+
+- No byte differs from v30. The golden of the registry snapshot had stayed at v27's bytes while the code wrote v29's (the ramps); it is brought up to date after v30 was pushed, and golden bytes never change at an unchanged version.
+- Goldens, for the owner's review: `the_preimage_layout_is_pinned` (the version byte `14`, a `00` after each shape: v29's change); `PROTOCOL_VERSION` 31: the LAN token request's and announcement's version byte becomes `1f` (`tests/lan_golden.rs`).
+
+## v30 — 2026-12-26
+
+- Placing costs the block in a world without cheats (ADR 0024, step I4). A replicated component with no field, not predicted, registered last (id 10): `PaysForBlocks`, on each player of such a world; its client shows the first places of the inventory as the block bar and sends `ClientIntent::Slot(SlotAction::SelectHotbar)` (v22) with the place picked.
+- Goldens, for the owner's review: `wire_format` component bytes (one line added) and registration order (id 10 added).
+- `PROTOCOL_VERSION` 30: the LAN token request's and announcement's version byte becomes `1e` (`tests/lan_golden.rs`).
+
 ## v29 — 2026-12-26
 
-- What lies under a far view tile's samples (ADR 0046, amendment of 2026-12-26; 27 and 28 are not used here: other changes under way took them). `TILE_FORMAT_VERSION` 2: the bytes in `FarToClient::Tile`'s payload hold, after the tops' palette indices, as many for the blocks under them (block 0: nothing known), then a byte a sample for how many cells high the top is, then a byte a sample for the cells of air under it. Both are 0 for a block seen through the top (a fluid's bottom), both at least 1 for the ground under a top that hangs. The palette holds up to 2,048 blocks. The client refuses any other combination and a ground below the world, as any tile it cannot read. A payload is at most `MAX_TILE_PAYLOAD_LEN`, which grows with the format.
-- No message changes. Goldens, for the owner's review: `game_voxel/tests/far_golden.rs` (the version byte, and the three new parts); `PROTOCOL_VERSION` 29: the version byte in `lan_golden.rs` becomes `1d`.
+- 28 is not used: the change it was set aside for came after this one, as v30.
+- Ramps (ADR 0008 and ADR 0034, amendments of 2026-12-25; `CONTENT_HASH_VERSION` 20): in the registry snapshot, each shape of the shape table ends, after its boxes, with one raw byte: 0 for boxes alone, else `1 + side + 4 * from`, the ramp its only box is cut to: `side` is the one it rises to (0 −X, 1 +X, 2 −Z, 3 +Z) and `from` the height of its low end in sixteenths (0 to 15), its high end being the box's top. The client refuses a byte whose shape the loader would refuse.
+- The simulation walks on ramps, which no earlier version has: no byte of a message changes, and a body beside no ramp moves as before.
+- Goldens, for the owner's review: `the_preimage_layout_is_pinned` (the version byte `14`, a `00` after each shape), `golden/movement_rules.txt` (scenarios added, none changed); `PROTOCOL_VERSION` 29: the version byte in `lan_golden.rs` becomes `1d`.
+
 ## v27 — 2026-12-25
 
 - Emotes (ADR 0074). `ClientIntent::Emote { tick, emote }`, appended last (index 14), on the `Intent` channel: the last tick its client had simulated, which the server waits for (a second at most, as for an edit), and an option of an `EmoteName`, a text `pack:name` of at most `MAX_EMOTE_NAME_BYTES` = 64 bytes, checked at decode. None ends the one played. Not answered; the server refuses what it has no rule for, what comes too soon and what its player's movement would end.

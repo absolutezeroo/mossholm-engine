@@ -19,6 +19,7 @@ use bevy::prelude::*;
 use game_persistence::{MAX_PLAYER_STACKS, StoredStack};
 use game_protocol::ItemId;
 
+use crate::edit::BlockStock;
 use crate::schedule::ServerSet;
 use crate::screens::{PackScreens, ScreenSession};
 
@@ -70,7 +71,7 @@ pub struct HeldStack {
 
 /// What a player holds, by slot: on its entity, loaded with it.
 #[derive(Component, Clone, Default, PartialEq, Eq, Debug)]
-#[require(UiRequests, SelectedSlot, ScreenSession)]
+#[require(UiRequests, SelectedSlot, ScreenSession, BlockStock)]
 pub struct Inventory {
     stacks: BTreeMap<u16, HeldStack>,
     /// Raised at each change the item system makes: what a client's slot action names
@@ -140,7 +141,23 @@ pub(crate) fn plugin(app: &mut App) {
                 .after(crate::edit::settle_edits)
                 .before(crate::edit::send_edit_results)
                 .run_if(crate::shutdown::running),
+        )
+        .add_systems(
+            Update,
+            // Each placement's item, taken while its player is still the one that placed it.
+            system::take_placed
+                .in_set(ServerSet::Intents)
+                .after(crate::edit::apply_edit_requests)
+                .before(crate::edit::settle_edits)
+                .run_if(crate::shutdown::running),
+        )
+        .add_systems(
+            FixedLast,
+            system::take_placed
+                .after(crate::edit::apply_edit_requests)
+                .run_if(crate::shutdown::running),
         );
+    app.add_systems(PostUpdate, (system::count_stocks, system::mark_paying));
     app.add_systems(
         Update,
         // What the tick's commands and actions changed, told with the rest of the tick. Before

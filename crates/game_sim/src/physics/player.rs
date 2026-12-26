@@ -39,7 +39,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::VoxelWorld;
 use crate::physics::body::{BodyMotion, Modes, Posture, WalkMotion};
-use crate::physics::collision::{Collide, move_aabb, overlaps_solid, step_up};
+use crate::physics::collision::{
+    Collide, MoveResult, climb, grade, move_aabb, overlaps_solid, step_up,
+};
 use crate::physics::edge::kept_on_ground;
 use crate::physics::motion::{Effort, Moving, blown, motion_at};
 use crate::physics::surface::{
@@ -543,34 +545,52 @@ pub fn step_player(
     // Never against an upward velocity (none reaches the ground today but a jump's, which
     // `jumped` excludes; review of S1): a future push upward is not undone.
     let walking_down = next.vel.y <= 0;
-    if !flying
-        && was_on_ground
-        && !jumped
-        && walking_down
-        && climbing.is_none()
-        && let Some(step) = step_up(world, registry, start, next.vel, &result, step_height)
-    {
-        result = step;
-        stepped = true;
-    }
+    let on_foot = was_on_ground && walking_down;
     // The edge guard (ADR 0055): the walker's move cut where it would leave nothing under it.
     let guarded = match body.walk.edge_guard {
         EdgeGuard::Never => false,
         EdgeGuard::Sneaking => sneaks || low,
         EdgeGuard::Always => true,
+    } && swimming.is_none();
+    // Beside a ramp also a body that comes to it from the air (ADR 0008 amendment of 2026-12-25):
+    // else each jump up a slope would end against it.
+    let climbs = |delta: SubBlockPos, plain: &MoveResult| {
+        let steps = if on_foot { step_height } else { 0 };
+        let keeps_ground = guarded && on_foot;
+        climb(world, registry, start, delta, plain, steps, keeps_ground)
     };
+    let may_climb = !flying && !jumped && climbing.is_none() && (on_foot || swimming.is_none());
+    if may_climb && result.ramp {
+        if let Some(mut step) = climbs(next.vel, &result) {
+            if walking_down {
+                stepped = step.hit_y;
+            } else {
+                // Its way up goes on.
+                step.hit_y = result.hit_y;
+            }
+            result = step;
+        }
+    } else if may_climb
+        && on_foot
+        && let Some(step) = step_up(world, registry, start, next.vel, &result, step_height)
+    {
+        result = step;
+        stepped = true;
+    }
     if guarded
         && !flying
         && was_on_ground
         && !jumped
         && walking_down
         && climbing.is_none()
-        && swimming.is_none()
         && !stepped
     {
         let sideways = SubBlockPos::new(next.vel.x, 0, next.vel.z);
         // Its floor is found with no drop allowed too: it touches it.
-        let drop = body.walk.step_down.max(1);
+        let mut drop = body.walk.step_down.max(1);
+        if result.ramp {
+            drop = drop.max(grade(sideways));
+        }
         let kept = kept_on_ground(world, registry, start, sideways, drop);
         if kept != sideways {
             (next.vel.x, next.vel.z) = (kept.x, kept.z);
@@ -579,11 +599,19 @@ pub fn step_player(
                 state.vel = SubBlockPos::default();
                 return;
             }
+            // Along the edge of a ramp it goes on up.
+            if result.ramp
+                && let Some(step) = climbs(next.vel, &result)
+            {
+                stepped = step.hit_y;
+                result = step;
+            }
         }
     }
     // Ground snap (the same amendment): the same walker leaving the ground follows it
     // down by at most a step instead of falling (half a block would otherwise take about six
-    // ticks in the air, longer than coyote time). A cell not loaded below: no snap, the fall
+    // ticks in the air, longer than coyote time). Beside a ramp it does so in the same tick, though
+    // it was still held up at its start, by as much as a ramp goes down. A cell not loaded below: no snap, the fall
     // stands (the next tick's move freezes on it as always).
     if !flying
         && was_on_ground
@@ -591,10 +619,13 @@ pub fn step_player(
         && walking_down
         && climbing.is_none()
         && !stepped
-        && !result.hit_y
-        && body.walk.step_down > 0
+        && (!result.hit_y || result.ramp)
     {
-        let reach = body.walk.step_down + result.moved.y.min(0);
+        let mut step_down = body.walk.step_down;
+        if result.ramp {
+            step_down = step_down.max(grade(result.moved));
+        }
+        let reach = step_down + result.moved.y.min(0);
         if reach > 0 {
             let after = start.translated(result.moved);
             let down = move_aabb(
@@ -604,7 +635,9 @@ pub fn step_player(
                 SubBlockPos::new(0, -reach, 0),
                 collide,
             );
-            if !down.frozen && down.hit_y {
+            // Else it already stands there.
+            let lower = !result.hit_y || down.moved.y < 0;
+            if !down.frozen && down.hit_y && lower {
                 result.moved.y += down.moved.y;
                 result.hit_y = true;
                 stepped = true;
@@ -638,16 +671,15 @@ pub fn step_player(
     // Stepped up or snapped down: on the ground.
     next.movement.on_ground = stepped || (result.hit_y && next.vel.y < 0);
     // A walker already on the ground presses on it every tick: only a fall bounces.
-    let bounced =
-        if next.movement.on_ground && !stepped && !was_on_ground && !flying && climbing.is_none() {
-            // The cells under the landing were read by the move: known.
-            surface_at(world, registry, next.pos).and_then(|surface| {
-                let surface = body.feels.surface(surface);
-                rebound(-next.vel.y, surface, sneaks, &body.fall)
-            })
-        } else {
-            None
-        };
+    let bounced = if next.movement.on_ground && !was_on_ground && !flying && climbing.is_none() {
+        // The cells under the landing were read by the move: known.
+        surface_at(world, registry, next.pos).and_then(|surface| {
+            let surface = body.feels.surface(surface);
+            rebound(-next.vel.y, surface, sneaks, &body.fall)
+        })
+    } else {
+        None
+    };
     if let Some(up) = bounced {
         next.vel.y = up;
         next.movement.on_ground = false;

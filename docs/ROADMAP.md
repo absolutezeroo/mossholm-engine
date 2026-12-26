@@ -422,7 +422,7 @@ made on it, and the quick findings go first. Only what has moved is listed here.
 | COMPOSANTS-14 | Refusals of `half_cell`, `swing` and `joins` | Choices, kept (`docs/specs/block-components.md`) |
 | COMPOSANTS-16 | Families need the repository's tool | Partly done (2026-12-25): a material may come from a pack it depends on, and the report tells of families not written. Reading them at load is open, against the owner's choice (D05) |
 | COMPOSANTS-07 | A signal was a rule copied by hand | Done (2026-12-25): the `signal` component, worked out a network at a time (ADR 0075, Proposed); the game pack has a wire and a repeater |
-| COMPOSANTS-13 | Solid shapes are boxes only | In progress, asked by the owner on 2026-12-25 (`reports/Block signals slopes and models.md`): free models done (2026-12-25, ADR 0076, Proposed; the game pack's plants), slopes one walks up next |
+| COMPOSANTS-13 | Solid shapes are boxes only | Done (2026-12-25), asked by the owner that day (`reports/Block signals slopes and models.md`): free models (ADR 0076, Proposed; the game pack's plants), then slopes one walks up (ADR 0008 and ADR 0034, amendments of 2026-12-25, Proposed; the game pack's `*_slope` blocks). Left: corners between slopes |
 | COMPOSANTS-02, COMPOSANTS-03 | Bricks the engine does not have yet | The steps of phases 5 and 6 |
 | SERVEUR-09 | lightyear keeps state of the links gone, and messages behind a gap | Waits for a published release (X1, ADR 0003); the second is fixed on its `main` (#1824, 2026-12-17) |
 | DIRECTION-04, SERVEUR-01, NOUVEAU-A | lightyear's security fixes are only on its `main`; a fourth bug nobody reported yet | Waits for a published release (the owner, 2026-12-25) |
@@ -459,6 +459,7 @@ waits for phase 6; the modder tools that need no scripting run alongside (X0).
 | U1 | `game_content`: the screen definition and look schemas, validation and caps (**built 2026-12-24**, checked by `content-report`; the definitions enter the content hash with I3; plan `docs/specs/screens.md`) | U0 |
 | U2 | `game_client`: the layout interpreter on bevy_ui, the slot-grid widget, layouts reloaded while developing (**built 2026-12-24** with a development preview, F3+U; empty slots; the server opens screens with I3) | U1 |
 | I4 | Inventory UI and hotbar **written as layouts in the game pack**, the format's first user | U2 |
+| U3 | **Everything the player sees of the interface is set in `.ron`** (the owner's rule of 2026-12-26): the menus' colours and sizes (`assets/ui/theme.ron`, **written**), then each menu's layout as a screen look, then the game's own overlays (plan `docs/specs/menus.md`) | U2 |
 | I5 | Tags, recipes, loot tables as data (no longer waits for phase 6; scripted item hooks move to S7) | I4 |
 | B5 | Block entities: doors as states, signs, chests with sessions, furnace; chest and furnace screens as layouts | I3, U2 |
 | X0 (alongside) | Modder tools without scripts: content errors with file, line and column, all reported at once and shown in game; generated content reference (**done 2026-12-25**: `docs/pack-reference/`, `cargo xtask pack-reference`) and JSON Schema; `cargo xtask mod-check`; declarative renames (`migrations/*.ron`) | ADR 0033's two-pass parse |

@@ -11,12 +11,11 @@ use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 
 use super::escape::EscapePresses;
-use super::title::text;
+use super::look::{self, Facts, Menus, Parts, Status};
 use crate::schedule::ClientSet;
 use crate::settings::fields::FieldType as _;
 use crate::settings::{Save, SettingKey, SettingsStore, change_setting};
 use crate::texts::Texts;
-use crate::ui::button::button;
 use crate::ui::theme::UiTheme;
 use crate::video::screens::ScreenSize;
 use crate::video::{DisplayMode, VideoSettings};
@@ -68,10 +67,12 @@ fn save_display(world: &mut World) {
 /// longer is so. Any other display is safe, and saved at once.
 fn follow_display(
     video: Res<'_, VideoSettings>,
+    menus: Res<'_, Menus>,
     theme: Res<'_, UiTheme>,
     mut confirmed: ResMut<'_, Confirmed>,
     questions: Query<'_, '_, Entity, With<Question>>,
     texts: Res<'_, Texts>,
+    server: Option<Res<'_, AssetServer>>,
     mut commands: Commands<'_, '_>,
 ) {
     if !video.is_changed() {
@@ -89,50 +90,40 @@ fn follow_display(
     if !questions.is_empty() {
         return;
     }
-    commands
-        .spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                width: percent(100),
-                height: percent(100),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                row_gap: px(theme.gap),
-                ..default()
-            },
-            BackgroundColor(theme.backdrop),
-            GlobalZIndex(1),
-            Question { left: WAIT },
-        ))
-        .with_children(|question| {
-            question.spawn(text(
-                texts.get("mossholm.display.question"),
-                theme.title_font_size * 0.6,
-                theme.text,
-            ));
-            question.spawn((
-                text(
-                    countdown(WAIT, &texts),
-                    theme.row_font_size,
-                    theme.notice_text,
-                ),
-                Countdown,
-            ));
-            question.spawn((
-                button("keep-display", texts.get("mossholm.display.keep"), &theme),
-                Answer::Keep,
-            ));
-            question.spawn((
-                button(
-                    "revert-display",
-                    texts.get("mossholm.display.go_back"),
-                    &theme,
-                ),
-                Answer::Revert,
-                EscapePresses::Overlay,
-            ));
-        });
+    let parts = Parts {
+        menus: &menus,
+        theme: &theme,
+        texts: &texts,
+        server: server.as_deref(),
+    };
+    let act = |button: &mut EntityCommands<'_>, action: &str| {
+        match action {
+            "keep-display" => button.insert(Answer::Keep),
+            "revert-display" => button.insert((Answer::Revert, EscapePresses::Overlay)),
+            _ => return false,
+        };
+        true
+    };
+    let mark = |line: &mut EntityCommands<'_>| {
+        line.insert(Countdown);
+    };
+    let facts = Facts {
+        holds: &|_| false,
+        act: &act,
+        notice: None,
+        status: Some(Status {
+            words: countdown(WAIT, &texts),
+            mark: &mark,
+        }),
+        focus: false,
+        backdrop: theme.backdrop,
+    };
+    // Over every screen: no state's exit takes it.
+    if let Some(question) = look::spawn(&mut commands, "keep_display", (), parts, facts) {
+        commands
+            .entity(question)
+            .insert((GlobalZIndex(1), Question { left: WAIT }));
+    }
 }
 
 fn go_back(world: &mut World) {
@@ -152,12 +143,12 @@ fn go_back(world: &mut World) {
 
 fn count_down(
     time: Res<'_, Time<Real>>,
-    mut questions: Query<'_, '_, (Entity, &mut Question, &Children)>,
-    lines: Query<'_, '_, (), With<Countdown>>,
+    mut questions: Query<'_, '_, (Entity, &mut Question)>,
+    lines: Query<'_, '_, Entity, With<Countdown>>,
     texts: Res<'_, Texts>,
     mut commands: Commands<'_, '_>,
 ) {
-    for (entity, mut question, children) in &mut questions {
+    for (entity, mut question) in &mut questions {
         let shown = countdown(question.left, &texts);
         question.left = question.left.saturating_sub(time.delta());
         if question.left.is_zero() {
@@ -167,7 +158,7 @@ fn count_down(
         }
         let now = countdown(question.left, &texts);
         if now != shown {
-            for line in children.iter().filter(|child| lines.contains(*child)) {
+            for line in &lines {
                 commands.entity(line).insert(Text::new(now.clone()));
             }
         }
@@ -176,17 +167,20 @@ fn count_down(
 
 fn on_answer(
     activate: On<'_, '_, Activate>,
-    answers: Query<'_, '_, (&Answer, &ChildOf)>,
+    answers: Query<'_, '_, &Answer>,
+    questions: Query<'_, '_, Entity, With<Question>>,
     // Observers run for every button, in apps without the setting too.
     video: Option<Res<'_, VideoSettings>>,
     mut confirmed: ResMut<'_, Confirmed>,
     mut commands: Commands<'_, '_>,
 ) {
-    let Ok((answer, parent)) = answers.get(activate.entity) else {
+    let Ok(answer) = answers.get(activate.entity) else {
         return;
     };
     // `try_`: both buttons may be pressed in one frame.
-    commands.entity(parent.parent()).try_despawn();
+    for question in &questions {
+        commands.entity(question).try_despawn();
+    }
     match answer {
         Answer::Keep => {
             confirmed.0 = video.map(|video| display(&video));
@@ -199,6 +193,7 @@ fn on_answer(
 pub fn plugin(app: &mut App) {
     app.init_resource::<Confirmed>()
         .init_resource::<Texts>()
+        .init_resource::<Menus>()
         .add_systems(
             Update,
             (follow_display, count_down)

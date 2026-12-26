@@ -34,6 +34,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     its arms join, and that its brightness tells its strength.
 11c. **Free models** (ADR 0076). Under the sea: kelp, corals, their fans and the sea grass, near then going
     away (they stop at 8 chunks: is it too soon?). A cobweb. From afar, land and sea without cubes of plants.
+11d. **Slopes** (ADR 0008 and ADR 0034, amendments of 2026-12-25). Place `oak_planks_slope` and
+    `cobblestone_slope` in a line up a hill: walk, run, jump and sneak up and down, turn on one, walk
+    across. Does the view stay smooth? The outline, the cracks, and how the sides are lit.
 
 ## The player (10 minutes)
 
@@ -49,14 +52,21 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     a ladder; fly.
 14. **Items.** `/give` a tool; leave and come back. In third person: each tool, a block and a plant in
     the hand, standing, walking and mining; place a block and see the arm go out. `I` opens the
-    inventory, which shows what was given (no click in it yet); `I` or Escape closes it, and `I`
+    inventory, which shows what was given, each item with its picture and a used tool with a bar (left click picks a stack up and puts it down or swaps it, right click takes half then puts one down, a double click gathers); `I` or Escape closes it, and `I`
     opens it again. A wooden tool is gone from it after 60 blocks mined with it.
+    In a world without cheats, 1 to 9 pick from the first places of the inventory, placing a block
+    takes one, and nothing is placed without it.
 15. **Two players.** Open to LAN and join from another machine: the other player's motion is smooth, its
     head follows where it looks, and its arm mines, stopping when the button is let go.
     What it holds is in its hand, and its arm goes out when it places a block.
     Hold B, point and let go: each of the four emotes, seen by both; walking ends it, but for the wave.
     Is the wheel easy to aim, and do the gestures look right?
     F3+A in the game after a change in `assets/animations/`: the player is drawn anew.
+    **Menus laid out by files** (ADR 0079): the title, the pause, the loading and saving screens
+    and "Keep this display mode?" are a red book with a cream page, the other menus, the wheel and
+    the console brown on cream, and the inventory a small book; every text is easy to read. A button's
+    words or size changed in `content/mossholm_survival/assets/ui/menus/` show at the next start; a
+    colour in its `assets/ui/theme.ron` too.
 
 ## Stopping (5 minutes)
 

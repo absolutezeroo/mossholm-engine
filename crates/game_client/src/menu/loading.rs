@@ -15,7 +15,7 @@ use bevy::prelude::*;
 use game_sim::SimPos;
 
 use super::escape::EscapePresses;
-use super::title::{screen_root_in, text};
+use super::look::{self, Facts, Menus, Parts, Status};
 use crate::ClientPhase;
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
@@ -28,7 +28,6 @@ use crate::session::LeaveSession;
 use crate::settings::ViewDistance;
 use crate::terrain::sight::ChunkSight;
 use crate::texts::Texts;
-use crate::ui::button::button;
 use crate::ui::theme::UiTheme;
 
 /// The loading screen's root.
@@ -77,33 +76,44 @@ fn loading_text(phase: Option<ClientPhase>) -> &'static str {
     }
 }
 
-fn open_loading(mut commands: Commands<'_, '_>, theme: Res<'_, UiTheme>, texts: Res<'_, Texts>) {
-    let theme = theme.clone();
-    commands
-        .spawn((
-            screen_root_in(
-                &theme,
-                theme.loading_backdrop,
-                DespawnOnExit(AppState::Session),
-            ),
-            LoadingScreen::default(),
-        ))
-        .with_children(|screen| {
-            screen.spawn(text(crate::GAME_TITLE, theme.title_font_size, theme.text));
-            screen.spawn((
-                text(
-                    texts.get(loading_text(None)),
-                    theme.button_font_size,
-                    theme.text,
-                ),
-                LoadingText,
-            ));
-            screen.spawn((
-                button("cancel-loading", texts.get("mossholm.menu.cancel"), &theme),
-                CancelLoading,
-                EscapePresses::Screen,
-            ));
-        });
+fn open_loading(
+    mut commands: Commands<'_, '_>,
+    menus: Res<'_, Menus>,
+    theme: Res<'_, UiTheme>,
+    texts: Res<'_, Texts>,
+    server: Option<Res<'_, AssetServer>>,
+) {
+    let parts = Parts {
+        menus: &menus,
+        theme: &theme,
+        texts: &texts,
+        server: server.as_deref(),
+    };
+    let act = |button: &mut EntityCommands<'_>, action: &str| {
+        if action != "cancel-loading" {
+            return false;
+        }
+        button.insert((CancelLoading, EscapePresses::Screen));
+        true
+    };
+    let mark = |line: &mut EntityCommands<'_>| {
+        line.insert(LoadingText);
+    };
+    let facts = Facts {
+        holds: &|_| false,
+        act: &act,
+        notice: None,
+        status: Some(Status {
+            words: texts.get(loading_text(None)),
+            mark: &mark,
+        }),
+        focus: false,
+        backdrop: theme.loading_backdrop,
+    };
+    let despawn = DespawnOnExit(AppState::Session);
+    if let Some(screen) = look::spawn(&mut commands, "loading", despawn, parts, facts) {
+        commands.entity(screen).insert(LoadingScreen::default());
+    }
 }
 
 /// Cancel leaves the session (`LeaveSession` acts only in a session, once).

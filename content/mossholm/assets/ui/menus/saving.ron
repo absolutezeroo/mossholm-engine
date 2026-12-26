@@ -1,0 +1,12 @@
+// The leaving screen (ADR 0079), shown while the world is saved and closed. A pack after this one
+// replaces it with its own `assets/ui/menus/saving.ron`.
+//
+// The engine's element: Status, "Saving world..." or "Leaving...". No button: it goes when the
+// work is done. Without `backdrop` it takes the theme's `loading_backdrop`.
+(
+    root: (
+        kind: Panel,
+        layout: (direction: Column, gap: 14),
+        children: [(kind: Status(size: 28))],
+    ),
+)

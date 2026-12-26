@@ -36,6 +36,9 @@ pub enum EditRejection {
     NotLoaded(BlockPos),
     #[error("block {0:?} is out of reach")]
     OutOfReach(BlockPos),
+    /// A placement in a world where blocks are paid for, by a player who holds none of it.
+    #[error("the block placed at {0:?} is not in the inventory")]
+    NotHeld(BlockPos),
     /// The break of a block that takes time, not started long enough before (ADR 0023).
     #[error("block {0:?} was not mined long enough")]
     NotMined(BlockPos),

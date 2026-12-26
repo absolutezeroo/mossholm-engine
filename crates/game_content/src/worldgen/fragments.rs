@@ -86,14 +86,19 @@ pub struct WorldgenFragment {
     /// has them, so one pack at most writes each.
     #[serde(default)]
     pub sea_level: Option<i32>,
+    /// The sea's fluid.
     #[serde(default)]
     pub sea: Option<SeaSettings>,
+    /// The solid block below the surface layers, by name.
     #[serde(default)]
     pub default_block: Option<String>,
+    /// The top and filler of the columns at the sea's level or below, by name.
     #[serde(default)]
     pub shore_block: Option<String>,
+    /// How many solid blocks the surface layers take, the top one included.
     #[serde(default)]
     pub surface_depth: Option<i32>,
+    /// The layers at the bottom of the world.
     #[serde(default)]
     pub floor: Option<FloorSettings>,
     /// The `overhang` of `worldgen.ron`'s `shape`.

@@ -84,7 +84,7 @@ pub fn load_screens(content_dir: &Path) -> anyhow::Result<BTreeMap<String, Scree
 
 /// Refuses a screen texture too large for one, from its header: before the asset server
 /// decodes it.
-fn check_screen_texture(path: &Path) -> anyhow::Result<()> {
+pub(crate) fn check_screen_texture(path: &Path) -> anyhow::Result<()> {
     let (width, height) = image::ImageReader::open(path)
         .with_context(|| format!("reading {}", path.display()))?
         .with_guessed_format()
@@ -403,7 +403,7 @@ pub(crate) fn load_languages(content_dir: &Path) -> (Languages, Vec<String>) {
 }
 
 /// A language file, one byte past what one may have at most: `parse_languages` refuses it.
-fn read_language_file(path: &Path) -> anyhow::Result<String> {
+pub(crate) fn read_language_file(path: &Path) -> anyhow::Result<String> {
     let reading = || format!("reading {}", path.display());
     let file = std::fs::File::open(path).with_context(reading)?;
     let mut bytes = Vec::new();
@@ -610,7 +610,7 @@ pub fn load_block_textures(content_dir: &Path) -> anyhow::Result<BlockTextures> 
 
 /// The packs of `content_dir` ([`game_content::listing::pack_folders`]: every folder, named after its
 /// pack; anything else is an error).
-fn pack_folders(content_dir: &Path) -> anyhow::Result<Vec<String>> {
+pub(crate) fn pack_folders(content_dir: &Path) -> anyhow::Result<Vec<String>> {
     game_content::listing::pack_folders(folder_entries(content_dir)?).map_err(|errors| {
         let list: String = errors.iter().map(|e| format!("\n  - {e}")).collect();
         anyhow::anyhow!("{}:{list}", content_dir.display())
@@ -619,7 +619,7 @@ fn pack_folders(content_dir: &Path) -> anyhow::Result<Vec<String>> {
 
 /// `read(dir)`, or nothing when the pack has no such folder (the engine pack has no block
 /// looks).
-fn read_optional_folder<T>(
+pub(crate) fn read_optional_folder<T>(
     dir: &Path,
     read: impl FnOnce(&Path) -> anyhow::Result<Vec<T>>,
 ) -> anyhow::Result<Vec<T>> {
@@ -666,7 +666,7 @@ pub fn default_content_dir() -> PathBuf {
     default_content_dirs().choose(Path::is_dir)
 }
 
-fn read_file(path: &Path) -> anyhow::Result<String> {
+pub(crate) fn read_file(path: &Path) -> anyhow::Result<String> {
     std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))
 }
 
@@ -706,7 +706,7 @@ fn folder_entries(dir: &Path) -> anyhow::Result<Vec<(String, bool)>> {
 
 /// The entry names of `dir` as [`read_block_files`] lists them (dotfiles left out, a
 /// subfolder as `name/`, sorted), without reading them: for binary assets such as PNGs.
-fn list_files(dir: &Path) -> anyhow::Result<Vec<String>> {
+pub(crate) fn list_files(dir: &Path) -> anyhow::Result<Vec<String>> {
     Ok(folder_listing(folder_entries(dir)?)
         .into_iter()
         .map(|(name, _)| name)

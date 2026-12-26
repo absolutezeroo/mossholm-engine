@@ -34,7 +34,7 @@ use std::borrow::Cow;
 
 use game_voxel::{
     Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Cell, Face, SUB_BLOCK_UNITS,
-    shape::{Shape, face_axis},
+    shape::{Ramp, Shape, face_axis},
 };
 
 use super::trace::{Obstruction, PlaceBranch, PlaceObserver, PlaceStep, PlaceTrace};
@@ -505,6 +505,9 @@ pub(super) fn hit_on_selection(selection: &Shape, face: Face, hit: [u8; 3]) -> b
 /// [`hit_on_selection`] with `across` as the tolerance across the face (its depth keeps
 /// [`HIT_TOLERANCE`]).
 fn hit_on(selection: &Shape, face: Face, hit: [u8; 3], across: i32) -> bool {
+    if let Some(ramp) = selection.ramp() {
+        return hit_on_ramp(ramp, face, hit, across);
+    }
     if across == 0 {
         return hit_in(selection, face, hit);
     }
@@ -546,6 +549,26 @@ fn hit_in(selection: &Shape, face: Face, hit: [u8; 3]) -> bool {
                 raw(one.min[other]) <= value && value < raw(one.max[other])
             })
     })
+}
+
+/// [`hit_on`] for a ramp: its incline is its top, whatever height it is hit at.
+fn hit_on_ramp(ramp: Ramp, face: Face, hit: [u8; 3], across: i32) -> bool {
+    let (axis, positive) = face_axis(face);
+    let (rise_axis, rises) = face_axis(ramp.toward());
+    let [x, y, z] = hit.map(i32::from);
+    let from_corner = if rise_axis == 0 { x } else { z };
+    let along = if rises {
+        from_corner
+    } else {
+        255 - from_corner
+    };
+    // The hit is rounded down along the ramp and up it: a unit of each.
+    let top = ramp.height_at(along, 256) + 1;
+    if axis == 1 && positive {
+        return (y - top).abs() <= HIT_TOLERANCE + across;
+    }
+    let depth = i32::from(hit[axis]) - if positive { 255 } else { 0 };
+    depth.abs() <= HIT_TOLERANCE && (axis == 1 || y <= top + across)
 }
 
 /// The value of `id`'s `half_cell` property, if its type has one.

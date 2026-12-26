@@ -1,8 +1,8 @@
 ---
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
-status: Proposed
+status: Accepted (2026-12-26)
 date: 2026-12-25
-decision-makers: owner (asked for a common contract and for `edit` and `world` to be untangled, on 2026-12-25; the shape is proposed)
+decision-makers: owner (asked for a common contract and for `edit` and `world` to be untangled, on 2026-12-25; accepted the shape on 2026-12-26)
 consulted: Claude
 ---
 

@@ -36,6 +36,7 @@ use crate::{blocks::BlockTag, parse_hex_color};
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AppearanceEntry {
+    /// The texture of each face, by name.
     pub textures: Textures,
     /// The faces multiplied by a tint colour (greyscale textures, such as a top tinted green).
     #[serde(default)]
@@ -126,8 +127,9 @@ pub(super) fn drawn() -> bool {
 pub struct OffsetEntry {
     /// Farthest either way along x, and along z.
     pub sideways: u8,
-    /// Farthest down (into the ground), and up.
+    /// Farthest down, into the ground.
     pub down: u8,
+    /// Farthest up.
     pub up: u8,
     /// Between two places it may take, counted from its own: 1 (anywhere) to [`MAX_OFFSET`].
     pub step: u8,
@@ -187,6 +189,7 @@ impl OffsetEntry {
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Connect {
+    /// The blocks its faces join; its own kind, without it.
     pub with: ConnectWith,
     /// `false`: nothing is drawn between two joined blocks, where one touches all of the other's
     /// face.
@@ -396,6 +399,7 @@ pub enum Textures {
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Tint {
+    /// The faces coloured; the others keep their texture's own colours.
     pub faces: Vec<FaceName>,
     /// sRGB `#rrggbb`, lowercase.
     pub color: String,

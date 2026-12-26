@@ -1,0 +1,88 @@
+---
+# Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
+status: Accepted (2026-12-26)
+date: 2026-12-26
+decision-makers: project owner
+consulted: Claude agent
+---
+
+# ADR-0079: The game's own menus are looks in packs, filled by a closed list of engine elements
+
+## Context and problem statement
+
+The owner's rule of 2026-12-26: everything the interface shows is set in `.ron`, the game's own menus as much as mod screens. The menus' colours and sizes already come from a pack's theme file; what is on each menu and where is still code. ADR 0071 gave mod screens a free look, but a menu needs things a mod screen does not: actions only the engine can do (create a world, join, quit), text fields, settings rows and lists of worlds, servers and packs.
+
+## Decision drivers
+
+- A pack changes the look, the placement and the pieces of any menu without engine code.
+- One format and one interpreter for every piece of interface (ADR 0071's).
+- A menu can never be left unusable: there is always a way back and a way to quit.
+- A server never changes the menus a player uses to leave it or to reach other servers.
+- No second copy of each layout kept in code.
+
+## Considered options
+
+1. A theme only: colours and sizes are data, each menu's layout stays code.
+2. Menus are looks of ADR 0071's catalogue, with a few elements only the engine can fill.
+3. A second format written for menus.
+4. Menus built by scripts (Luau, ADR 0050).
+
+## Decision
+
+Chosen option: **2**.
+
+> Summary: in the context of a game whose packs own its whole interface, facing menus that need engine actions and lists, we decided for ADR 0071's looks with a closed list of engine elements and actions, to get free menus from one interpreter, accepting that what the list cannot say needs a new engine element.
+
+**Files.** `assets/ui/menus/<menu>.ron`, one per menu (title, solo, create, multiplayer, pause, options, loading, saving, the confirmations). The engine pack ships all of them; a later pack's file of the same name replaces it whole. The engine pack's files are also built into the program: a missing or refused file falls back on them, so no layout is written in code.
+
+**Catalogue.** The elements of a screen look (panel, text, image, button), and:
+
+- `Button` with an engine action (`Do("quit")`), from a closed list, each menu allowing its own;
+- `TextField` bound to a named field of the menu (world name, seed, server address);
+- `List` over a named source (worlds, servers, LAN worlds, packs, keys), with the look of one row, whose texts and buttons are bound to the row;
+- `Setting` (one named setting) and `Settings` (the rows of a section, from its `section!` metadata), each drawn by the engine's widgets;
+- `Tabs` and `Scroll`, and `Notice`, `Warning` and `Version` where the engine has something to say.
+
+The widgets (switch, slider, cycler, text field, scrollbar) stay engine code, styled by the theme.
+
+**Required pieces.** Each menu declares the actions and fields it cannot do without (Back or Cancel, Quit on the title, the confirmation's two answers). A look that leaves one out is refused whole. What the engine must add by state (Resume, Open to LAN, a warning before deleting) is shown or hidden by a condition from a closed list, never by the look.
+
+**Trust.** Menus come from the packs installed on the player's computer only. A server's pack never replaces one (when looks are sent to clients, roadmap C5, engine menus are left out).
+
+**Words** stay keys of the language files (ADR 0073).
+
+### Consequences
+
+- Positive: a pack restyles or rearranges every menu; mod screens and menus share the validation, the interpreter and the live reload.
+- Negative: the engine's list of elements and actions is a format packs depend on: adding is easy, renaming or removing breaks packs.
+- Negative: the menus' code is rewritten one menu at a time; until then both ways exist.
+- Negative: free placement lets a pack make an ugly or confusing menu; only the required pieces are guaranteed.
+- Code: `game_content` validates the menu looks; `game_client`'s `menu/` keeps each menu's behaviour and loses its layout. No protocol, hash or save change.
+
+### Confirmation
+
+- Loader tests: an unknown action or source, a required piece left out, a file too large or too deep.
+- Each menu's existing tests run against the shipped look, found by the same button names; `cargo xtask menu-check` passes.
+- No `Node` is laid out in `src/menu/` once every menu is moved.
+
+## Pros and cons of the options
+
+### 1. Theme only
+- Pro: done already; no new format.
+- Con: the owner requires layouts too.
+
+### 2. ADR 0071's looks with engine elements
+- See Consequences.
+
+### 3. A format of its own
+- Con: two interpreters, two validations, two things for a pack author to learn.
+
+### 4. Scripts
+- Pro: any behaviour.
+- Con: no mod runtime yet (roadmap S0 to S6); a menu must work before any server or mod code runs.
+
+## Settled when accepted
+
+- Units: menus stay in logical pixels.
+- A server never restyles a menu, the pause menu included.
+- The title and the pause menu are moved first, since they use only buttons and texts.

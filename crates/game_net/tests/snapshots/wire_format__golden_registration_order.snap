@@ -37,3 +37,4 @@ components:
   7: game_net::seen::PlayerAction
   8: game_net::seen::PlayerHand
   9: game_net::seen::PlayerEmote
+  10: game_net::building::PaysForBlocks

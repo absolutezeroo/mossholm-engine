@@ -1,0 +1,19 @@
+// The loading screen (ADR 0079), shown from a session's start until the land around the player
+// is drawn. A pack after this one replaces it with its own `assets/ui/menus/loading.ron`.
+//
+// Action of its button: cancel-loading (required). The engine's elements: GameName, and Status,
+// what is waited for. Without `backdrop` it takes the theme's `loading_backdrop`.
+(
+    root: (
+        kind: Panel,
+        layout: (direction: Column, gap: 14),
+        children: [
+            (kind: GameName()),
+            (kind: Status(size: 28)),
+            (
+                kind: Button(on_click: [Do("cancel-loading")]),
+                children: [(kind: Text(text: "mossholm.menu.cancel"))],
+            ),
+        ],
+    ),
+)

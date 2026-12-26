@@ -54,6 +54,7 @@ pub struct FeatureScatter {
     /// Where its stacks start.
     #[serde(default)]
     pub on: ScatterBase,
+    /// What it may leave in a column, one of them drawn by weight.
     pub stacks: Vec<ScatterStack>,
 }
 

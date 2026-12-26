@@ -1,0 +1,39 @@
+// The loading screen: a book of one page
+// over the engine pack's `loading.ron`, which says what this menu may hold.
+(
+    backdrop: "5e3f48",
+    root: (
+        kind: Panel,
+        layout: (direction: Column, gap: 14),
+        children: [
+            (
+                kind: Panel,
+                image: "book_banner_menu",
+                slice: 36,
+                layout: (width: Px(672), height: Px(96), center: true),
+                children: [(kind: GameName())],
+            ),
+            (
+                kind: Panel,
+                image: "book_cover_menu",
+                slice: 36,
+                layout: (padding: 24),
+                children: [
+                    (
+                        kind: Panel,
+                        image: "book_page_menu",
+                        slice: 24,
+                        layout: (direction: Column, gap: 14, padding: 42, center: true),
+                        children: [
+                            (kind: Status(size: 28), layout: (max_width: Px(560))),
+                            (
+                                kind: Button(on_click: [Do("cancel-loading")]),
+                                children: [(kind: Text(text: "mossholm.menu.cancel"))],
+                            ),
+                        ],
+                    ),
+                ],
+            ),
+        ],
+    ),
+)

@@ -29,6 +29,7 @@ pub(super) fn local_shapes(
     let selection = match selection {
         Some(spec) => shape_of(spec, true)?,
         None if collision.is_empty() => Shape::full(),
+        None if collision.ramp().is_some() => collision.clone(),
         // The collision clipped to the cell: a post rising to 1.5 blocks is selected
         // up to its cell's top (a selection box never leaves the cell; review of B3-1b).
         None => Shape::selection(
@@ -133,14 +134,14 @@ pub(super) fn state_shapes(
     let (collision, selection) = local_shapes(block, collision, selection, values)?;
     let turn = turn_of(values);
     let collision = collision.turned(turn).ok_or_else(|| {
-        "a collision box rising past the cell cannot turn with this state (only the vertical \
-         may hold it: not `half=top`, a laid `axis` or a `facing` up or down)"
+        "a ramp or a collision box rising past the cell cannot turn with this state (only the \
+         vertical may hold it: not `half=top`, a laid `axis` or a `facing` up or down)"
             .to_owned()
     })?;
-    // Selection boxes stay inside the cell, which every turn keeps: never refused.
+    // Selection boxes stay inside the cell, which every turn keeps: only a ramp is refused.
     let selection = selection
         .turned(turn)
-        .ok_or_else(|| "a selection box cannot turn with this state".to_owned())?;
+        .ok_or_else(|| "a selected ramp stays upright in every state".to_owned())?;
     let mut support = Face::ALL.map(|face| collision.face_support(face));
     for (face, spec) in faces.into_iter().flatten() {
         let world = turn.face(face.face());

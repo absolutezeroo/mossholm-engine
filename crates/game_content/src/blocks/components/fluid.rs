@@ -194,6 +194,7 @@ pub struct FluidOutcomes(pub Vec<FluidOutcome>);
 pub struct FluidOutcome {
     /// A block, or a fluid (its source), a full name.
     pub name: String,
+    /// How often it is drawn against the others, 1 to 10,000.
     pub weight: u32,
 }
 

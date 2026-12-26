@@ -55,11 +55,13 @@ pub enum Model {
     /// the first an eighth of a turn from the cell's sides. Each shows the whole image of the
     /// block's front, from both sides, and is lit as the ground under it.
     Cross {
+        /// How many sheets, 1 to 4.
         #[serde(default = "two")]
         planes: u8,
-        /// How long each sheet is, and how high from the bottom of the cell.
+        /// How long each sheet is, 1 to 32 sixteenths of a block.
         #[serde(default = "across")]
         width: f64,
+        /// How high each sheet is from the bottom of the cell, 1 to 24 sixteenths of a block.
         #[serde(default = "whole")]
         height: f64,
     },
@@ -73,8 +75,9 @@ pub struct ModelElement {
     /// The states that have it (as a permutation's condition); every one, without it.
     #[serde(default)]
     pub when: BTreeMap<String, Condition>,
-    /// Its corners before it is turned.
+    /// Its lowest corner, before it is turned.
     pub from: [f64; 3],
+    /// Its highest corner, before it is turned; level with `from` on one axis, it is a flat sheet.
     pub to: [f64; 3],
     /// Degrees about the block's own x (to its right), y (up) and z (to its back), each
     /// counter-clockwise seen from where the axis points to: about z first, then x, then y.
@@ -104,6 +107,7 @@ pub struct ModelElement {
 #[derive(Clone, PartialEq, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ElementFace {
+    /// The texture of this face; the element's, without it.
     pub texture: Option<String>,
     /// The part of its image it shows: left, top, right and bottom, in sixteenths of the image
     /// from its upper left; a right before its left, or a bottom before its top, mirrors it.
@@ -226,6 +230,30 @@ impl Model {
 /// A corner of a face, turned, and the point of the image it shows; in sixteenths.
 type Corner = ([f64; 3], [f64; 2]);
 
+/// The corners of a face, counter-clockwise from its front, from its image's lower left: whether
+/// each is at the right of the image and at its bottom.
+const CORNERS: [(bool, bool); 4] = [(false, true), (true, true), (true, false), (false, false)];
+
+/// Where that corner of `face` is, of the box between the corners `[from, to]`.
+fn box_corner([from, to]: [[f64; 3]; 2], face: Face, (right, bottom): (bool, bool)) -> [f64; 3] {
+    let (to_right, down) = game_voxel::mesher::texture_axes(face);
+    let mut at = [0.0; 3];
+    for (towards, is_there) in [(face, true), (to_right, right), (down, bottom)] {
+        let (axis, positive) = game_voxel::shape::face_axis(towards);
+        at[axis] = if positive == is_there { to } else { from }[axis];
+    }
+    at
+}
+
+/// The place of the image of `face` that is seen at `at`, the image filling the cell.
+fn image_place(face: Face, at: [f64; 3]) -> [f64; 2] {
+    let (right, down) = game_voxel::mesher::texture_axes(face);
+    [right, down].map(|towards| {
+        let (axis, positive) = game_voxel::shape::face_axis(towards);
+        if positive { at[axis] } else { 16.0 - at[axis] }
+    })
+}
+
 impl ModelElement {
     /// The axis it is flat along, if it is.
     fn flat(&self) -> Option<usize> {
@@ -260,28 +288,14 @@ impl ModelElement {
     /// The corners of `face`, counter-clockwise from its front, starting where its image's lower
     /// left is.
     fn corners(&self, face: Face, uv: Option<[f64; 4]>) -> [Corner; 4] {
-        let (right, down) = game_voxel::mesher::texture_axes(face);
-        // How far along an axis of the image a point is, the image filling the cell.
-        let over = |at: [f64; 3], towards: Face| {
-            let (axis, positive) = game_voxel::shape::face_axis(towards);
-            if positive { at[axis] } else { 16.0 - at[axis] }
-        };
-        [(false, true), (true, true), (true, false), (false, false)].map(|(to_right, to_bottom)| {
-            let mut at = [0.0; 3];
-            for (towards, is_there) in [(face, true), (right, to_right), (down, to_bottom)] {
-                let (axis, positive) = game_voxel::shape::face_axis(towards);
-                at[axis] = if positive == is_there {
-                    self.to[axis]
-                } else {
-                    self.from[axis]
-                };
-            }
+        CORNERS.map(|(to_right, to_bottom)| {
+            let at = box_corner([self.from, self.to], face, (to_right, to_bottom));
             let uv = match uv {
                 Some([left, top, end, bottom]) => [
                     if to_right { end } else { left },
                     if to_bottom { bottom } else { top },
                 ],
-                None => [over(at, right), over(at, down)],
+                None => image_place(face, at),
             };
             (self.turned(at), uv)
         })

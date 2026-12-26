@@ -4,6 +4,7 @@
 mod connected;
 mod corners;
 mod halves;
+mod ramps;
 
 use game_voxel::{BlockFlags, BlockId, BlockRegistry, shape::Footprint};
 
@@ -219,7 +220,7 @@ fn a_tall_collision_cannot_tip_over() {
     // At the line and column of the `shape` the state takes.
     assert_has(
         &found,
-        "fence.ron:1:39: state `mossholm:fence[half=top]`: a collision box rising past",
+        "fence.ron:1:39: state `mossholm:fence[half=top]`: a ramp or a collision box rising past",
     );
     assert_eq!(found.len(), 1, "the bottom half holds it: {found:#?}");
     // Turning about the vertical keeps it.

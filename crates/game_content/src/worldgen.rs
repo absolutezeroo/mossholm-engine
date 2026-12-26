@@ -228,6 +228,7 @@ pub struct SeaSettings {
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FloorSettings {
+    /// The block of the floor, by name.
     pub block: String,
     /// 1 to [`MAX_FLOOR_LAYERS`].
     pub max_layers: i32,
@@ -267,6 +268,7 @@ pub struct SplinePoint {
 pub struct BiomeSettings {
     /// `namespace:path`, unique.
     pub name: String,
+    /// Where it is: each column takes the biome whose climate is nearest to its own.
     pub climate: BiomeClimate,
     /// Block right under air, by name.
     pub top: String,
@@ -297,8 +299,11 @@ pub struct BiomeShore {
 #[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BiomeClimate {
+    /// Compared to the climate's `temperature` field.
     pub temperature: f32,
+    /// Compared to the climate's `humidity` field.
     pub humidity: f32,
+    /// Compared to the climate's `erosion` field.
     pub erosion: f32,
     /// A box around the point (Minecraft's climate intervals): its half
     /// width on each axis, 0 to 2; a climate inside the box is at distance 0 from the biome,

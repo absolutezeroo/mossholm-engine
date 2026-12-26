@@ -23,7 +23,7 @@ texture name is the stem of a PNG in the pack's `assets/textures/blocks/` (`"bas
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `textures` | [Textures](#textures) | refused |  |
+| `textures` | [Textures](#textures) | refused | The texture of each face, by name. |
 | `tint` | [Tint](#tint) | allowed | The faces multiplied by a tint colour (greyscale textures, such as a top tinted green). |
 | `random_rotation` | list of [FaceName](#facename) | allowed | `random_rotation: [up, down]`: faces turned by a random multiple of 90° chosen from the block's position (ADR 0022 stage C), so a large flat surface does not show a grid. Only for textures without an up direction: side faces with baked light from above or a vertical pattern (an upright log's side, a fringe hanging down) must stay upright. Rotations only, no mirroring, as Minecraft's random `y` rotations: a mirror would flip baked lighting. |
 | `overlay` | [Overlay](#overlay) | allowed | `overlay: (texture: "block_side_overlay", faces: [north, south, east, west])`: a texture with transparency drawn over these faces' own texture (ADR 0022 stage B, amendment of 2026-12-12). Its opaque texels are multiplied by the block's tint colour (white without a `tint`); the face's own texture shows through the transparent ones, untinted. |
@@ -85,7 +85,7 @@ default tint until biome tint replaces it (ADR 0019).
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `faces` | list of [FaceName](#facename) | refused |  |
+| `faces` | list of [FaceName](#facename) | refused | The faces coloured; the others keep their texture's own colours. |
 | `color` | text | refused | sRGB `#rrggbb`, lowercase. |
 
 ## FaceName
@@ -176,7 +176,7 @@ is optional.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `with` | [ConnectWith](#connectwith) | allowed |  |
+| `with` | [ConnectWith](#connectwith) | allowed | The blocks its faces join; its own kind, without it. |
 | `inner_faces` | `true` or `false` | allowed | `false`: nothing is drawn between two joined blocks, where one touches all of the other's face. |
 | `under_covers` | `true` or `false` | allowed | `false`: a neighbour whose face is hidden by the block in front of it does not join, so the texture's edge follows what is seen. |
 
@@ -214,8 +214,8 @@ hides none of its neighbours' faces.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `sideways` | whole number, 0 to 255 | allowed | Farthest either way along x, and along z. |
-| `down` | whole number, 0 to 255 | allowed | Farthest down (into the ground), and up. |
-| `up` | whole number, 0 to 255 | allowed |  |
+| `down` | whole number, 0 to 255 | allowed | Farthest down, into the ground. |
+| `up` | whole number, 0 to 255 | allowed | Farthest up. |
 | `step` | whole number, 0 to 255 | allowed | Between two places it may take, counted from its own: 1 (anywhere) to `8`. |
 | `rotate` | `true` or `false` | allowed | Also turned about the vertical by a random number of quarter turns, its boxes with its textures. |
 | `column` | `true` or `false` | allowed | `false`: each block of a column stands its own way, instead of all alike (what a stack needs to stay in one piece). |
@@ -228,13 +228,13 @@ same name; one left out stays the block's.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `when` | map from text to [Condition](blocks.md#condition) | refused |  |
-| `textures` | [Textures](#textures) | allowed |  |
-| `parts` | [Parts](#parts) | allowed |  |
-| `tint` | [Tint](#tint) | allowed |  |
-| `overlay` | [Overlay](#overlay) | allowed |  |
-| `random_rotation` | list of [FaceName](#facename) | allowed |  |
-| `translucent` | `true` or `false` | allowed |  |
+| `when` | map from text to [Condition](blocks.md#condition) | refused | The states drawn this way: each property named has the value, or one of the values, given. |
+| `textures` | [Textures](#textures) | allowed | The textures of these states. |
+| `parts` | [Parts](#parts) | allowed | The textures of each part of a tapered stack in these states. |
+| `tint` | [Tint](#tint) | allowed | The faces coloured in these states, and their colour. |
+| `overlay` | [Overlay](#overlay) | allowed | The texture drawn over the faces' own in these states. |
+| `random_rotation` | list of [FaceName](#facename) | allowed | The faces turned at random in these states. |
+| `translucent` | `true` or `false` | allowed | Whether these states are drawn blended with what lies behind them. |
 | `without` | list of [Extra](#extra) | allowed | `without: [overlay]`: what the block has and these states do not. |
 
 ## Extra
@@ -278,12 +278,12 @@ moving: [
 |---|---|---|---|
 | `name` | text | refused | What `on` calls it: `[a-z0-9_]+`, once in a file. |
 | `when` | map from text to [Condition](blocks.md#condition) | allowed | The states that have it (as a permutation's condition); every one, without it. |
-| `boxes` | list of [PartBox](#partbox) | refused |  |
+| `boxes` | list of [PartBox](#partbox) | refused | The boxes it is made of, as they stand before it is turned, slid or scaled. |
 | `textures` | [Textures](#textures) | allowed | The textures of the boxes that write none; the block's own in that state, without it. |
 | `render` | [PartRender](#partrender) | allowed | How its textures' alpha is read; as the block's own look, without it. |
 | `pivot` | `(…)` of 3 × number | allowed | What it turns and grows about: the middle of the cell, without it. |
 | `turn` | `(…)` of 3 × number | allowed | Degrees about the block's own x (to its right), y (up) and z (to its back), each counter-clockwise seen from where the axis points to: about z first, then x, then y. |
-| `slide` | `(…)` of 3 × number | allowed |  |
+| `slide` | `(…)` of 3 × number | allowed | How far it is moved from where its boxes are written, along the block's own x, y and z. |
 | `scale` | `(…)` of 3 × number | allowed | Times its size, along each axis; 0 flattens it. |
 | `poses` | list of [PartPose](#partpose) | allowed | How it is held in some states: the first entry whose condition a state meets. |
 | `ease` | [PartEase](#partease) | allowed | How it goes from one state's pose to the next one's; at once, without it. |
@@ -298,9 +298,9 @@ A box of a `MovingPart`; it may be flat along one axis.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `from` | `(…)` of 3 × number | refused |  |
-| `to` | `(…)` of 3 × number | refused |  |
-| `textures` | [Textures](#textures) | allowed |  |
+| `from` | `(…)` of 3 × number | refused | Its lowest corner. |
+| `to` | `(…)` of 3 × number | refused | Its highest corner. On one axis at most, it may be level with `from`: the box is then a flat sheet. |
+| `textures` | [Textures](#textures) | allowed | Its own textures; the part's, without it. |
 | `faces` | list of [FaceName](#facename) | allowed | The faces drawn, all six without it: leave out those that never show. |
 | `painted_from` | `(…)` of 3 × number | allowed | Where its lowest corner would be for its faces to show the part of their images wanted: as any face, one shows what of its image lies over it, the image filling the cell. Where it is, without it. |
 | `tint` | [Tint](#tint) | allowed | As a block's `tint`, for the textures it or its part writes. |
@@ -356,7 +356,7 @@ What a part does as time goes, an entry of `MovingPart::motions`.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `when` | map from text to [Condition](blocks.md#condition) | allowed | The states it does it in; every one, without it. |
-| `does` | [PartMove](#partmove) | refused |  |
+| `does` | [PartMove](#partmove) | refused | The movement itself: `turn`, `swing`, `slide`, `grow`, or `keys` for any other. |
 | `ahead_ms` | whole number, 0 or more | allowed | How far into it it starts. |
 | `scattered` | `true` or `false` | allowed | Each block is at its own place in it, by its position. |
 
@@ -433,9 +433,9 @@ first's being no move at all.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `at` | whole number, 0 or more | refused | Milliseconds from the motion's start. |
-| `turn` | `(…)` of 3 × number | allowed |  |
-| `slide` | `(…)` of 3 × number | allowed |  |
-| `scale` | `(…)` of 3 × number | allowed |  |
+| `turn` | `(…)` of 3 × number | allowed | Degrees turned at that time, as the part's own `turn`. |
+| `slide` | `(…)` of 3 × number | allowed | How far it is moved at that time, as the part's own `slide`. |
+| `scale` | `(…)` of 3 × number | allowed | Times its size at that time, as the part's own `scale`. |
 | `curve` | [PartCurve](#partcurve) | `PartCurve::Linear` | The way to the next key; the last one's leads to the first, unless it is at the very end. |
 
 ## Model
@@ -467,9 +467,9 @@ block's front, from both sides, and is lit as the ground under it.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `planes` | whole number, 0 to 255 | `2` |  |
-| `width` | number | `20.0` | How long each sheet is, and how high from the bottom of the cell. |
-| `height` | number | `16.0` |  |
+| `planes` | whole number, 0 to 255 | `2` | How many sheets, 1 to 4. |
+| `width` | number | `20.0` | How long each sheet is, 1 to 32 sixteenths of a block. |
+| `height` | number | `16.0` | How high each sheet is from the bottom of the cell, 1 to 24 sixteenths of a block. |
 
 ### `elements`
 
@@ -482,8 +482,8 @@ A box of a `Model::Elements`, or a sheet when it is flat along one axis.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `when` | map from text to [Condition](blocks.md#condition) | allowed | The states that have it (as a permutation's condition); every one, without it. |
-| `from` | `(…)` of 3 × number | refused | Its corners before it is turned. |
-| `to` | `(…)` of 3 × number | refused |  |
+| `from` | `(…)` of 3 × number | refused | Its lowest corner, before it is turned. |
+| `to` | `(…)` of 3 × number | refused | Its highest corner, before it is turned; level with `from` on one axis, it is a flat sheet. |
 | `turn` | `(…)` of 3 × number | allowed | Degrees about the block's own x (to its right), y (up) and z (to its back), each counter-clockwise seen from where the axis points to: about z first, then x, then y. |
 | `about` | `(…)` of 3 × number | allowed | What it turns about: the middle of the cell, without it. |
 | `texture` | text | allowed | The texture of the faces that write none; the block's own of that face in that state, without it. |
@@ -497,6 +497,6 @@ A face of a `ModelElement`; each value is optional.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `texture` | text | allowed |  |
+| `texture` | text | allowed | The texture of this face; the element's, without it. |
 | `uv` | `(…)` of 4 × number | allowed | The part of its image it shows: left, top, right and bottom, in sixteenths of the image from its upper left; a right before its left, or a bottom before its top, mirrors it. Without it, what lies over the face were the image filling the cell, as on a block. |
 | `tinted` | `true` or `false` | allowed | Whether it takes the colour of the block's `tint`. Without it, a face with the block's own texture does as the block's, one with a texture of its own does not. |

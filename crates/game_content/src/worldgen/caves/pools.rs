@@ -31,6 +31,7 @@ const _: () = assert!(
 pub struct CavePools {
     /// A block with the `fluid` trait, by name: its source is what lies there.
     pub fluid: String,
+    /// The heights the pools' surfaces may be at.
     pub surfaces: PoolSurfaces,
     /// The cells of fluid at a bowl's deepest: 1 to 32.
     pub depth: i32,
@@ -50,7 +51,9 @@ pub struct CavePools {
 #[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PoolSurfaces {
+    /// The lowest height of a surface, inside the world.
     pub lowest: i32,
+    /// No surface is above this height, inside the world.
     pub highest: i32,
     /// At least 16, and more than `depth + bed`.
     pub every: i32,
