@@ -17,6 +17,7 @@ const fn kind(of: Kind) -> &'static str {
         Kind::Item => "item-name",
         Kind::Effect => "effect-name",
         Kind::Emote => "emote-name",
+        Kind::Sound => "sound-name",
         Kind::Count => "u32",
         Kind::Number => "s32",
         Kind::Key => "storage-key",
@@ -76,6 +77,7 @@ pub(super) fn write() -> String {
          \x20   type item-name = string;\n\
          \x20   type effect-name = string;\n\
          \x20   type emote-name = string;\n\
+         \x20   type sound-name = string;\n\
          \x20   type storage-key = string;\n\
          \x20   /// A saved value as the guest writes it: the server keeps the bytes unread.\n\
          \x20   type stored-value = list<u8>;\n"

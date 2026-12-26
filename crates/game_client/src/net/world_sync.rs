@@ -467,6 +467,15 @@ pub(crate) fn apply_world_messages(
                     }
                 });
             }
+            WorldToClient::EmotesOffered { emotes } => {
+                commands.queue(move |world: &mut World| {
+                    if let Some(mut offered) =
+                        world.get_resource_mut::<super::emotes::OfferedEmotes>()
+                    {
+                        offered.0 = Some(emotes.as_slice().to_vec());
+                    }
+                });
+            }
             WorldToClient::SavesStopped => {
                 // Once a session, however often a hostile host says it.
                 commands.queue(|world: &mut World| {

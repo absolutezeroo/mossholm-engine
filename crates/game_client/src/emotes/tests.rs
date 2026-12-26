@@ -169,6 +169,20 @@ fn leaving_the_window_closes_the_wheel_without_asking() {
 }
 
 #[test]
+fn a_mod_s_offer_is_all_the_wheel_shows_in_its_order() {
+    let mut app = game();
+    let clips = shipped_clips();
+    let mut looks = clips.emotes().filter_map(EmoteName::new);
+    let (first, second) = (looks.next().unwrap(), looks.next().unwrap());
+    let unknown = EmoteName::new("a:b").unwrap();
+    app.world_mut().resource_mut::<OfferedEmotes>().0 =
+        Some(vec![second.clone(), unknown, first.clone()]);
+    hold(&mut app, true);
+    let (shown, _) = wheel(&mut app).unwrap();
+    assert_eq!(shown.entries, [Some(second), Some(first)]);
+}
+
+#[test]
 fn a_look_without_emotes_shows_no_wheel() {
     let mut app = game();
     app.world_mut().resource_mut::<CharacterKit>().clips = None;

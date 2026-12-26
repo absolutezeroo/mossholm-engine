@@ -24,6 +24,9 @@ pub const MAX_CHUNK_PAYLOAD_LEN: usize = MAX_COMPRESSED_CHUNK_LEN;
 /// Bytes of a line a mod tells a player ([`WorldToClient::Notice`]).
 pub const MAX_NOTICE_BYTES: usize = 256;
 
+/// Emotes a mod's script offers one player at most ([`WorldToClient::EmotesOffered`]).
+pub const MAX_OFFERED_EMOTES: usize = 64;
+
 /// Server -> client messages of the `World` channel. One reliable ordered channel carries
 /// chunk data, unloads, block changes and edit acks, so the client never sees an edit before
 /// its chunk, and sees the `BlockChanged` of its own edit before the edit's `EditAck`.
@@ -187,6 +190,13 @@ pub enum WorldToClient {
     Notice {
         text: crate::BoundedText<MAX_NOTICE_BYTES>,
         seconds: u8,
+    },
+    /// The emotes a mod's script offers this player, in order (ADR 0050, protocol v43): its
+    /// client shows those alone until it leaves or is sent another list. The server refuses a
+    /// request for another, whatever the client shows. Decoding checks the count and the names'
+    /// form.
+    EmotesOffered {
+        emotes: BoundedList<crate::EmoteName, MAX_OFFERED_EMOTES>,
     },
 }
 

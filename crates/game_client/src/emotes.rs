@@ -4,7 +4,8 @@
 //!
 //! - It offers the emotes the packs of this client give a look to, [`PER_PAGE`] at a time (the mouse's
 //!   wheel turns the pages), and "stop" while one is played. An emote the server does not have is
-//!   refused there.
+//!   refused there. When a mod offers this player a list ([`OfferedEmotes`]), it shows those of
+//!   the list it has a look for, in the list's order.
 //! - While it is up the player still walks (`PlayerControls::walks`), but the mouse neither turns the
 //!   camera, nor mines, nor places. The cursor stays as it is: only the mouse's movement is read.
 //! - The pause menu or a screen opened over it closes it, as leaving the window does, and nothing is
@@ -24,7 +25,7 @@ use crate::ClientPhase;
 use crate::character::CharacterKit;
 use crate::input::{Actions, action};
 use crate::looks::{self, Facts, Item, Menus, Parts};
-use crate::net::emotes::AskEmote;
+use crate::net::emotes::{AskEmote, OfferedEmotes};
 use crate::player::control::LocalPlayer;
 use crate::player::input_gate::{MouseTaken, PlayerControls};
 use crate::schedule::ClientSet;
@@ -109,16 +110,18 @@ pub(crate) fn plugin(app: &mut App) {
         .init_resource::<Texts>()
         .init_resource::<UiTheme>()
         .init_resource::<Menus>()
-        .add_systems(
-            Update,
-            (
-                (open, turn)
-                    .chain()
-                    .in_set(ClientSet::Controls)
-                    .run_if(in_state(ClientPhase::InGame)),
-                draw.in_set(ClientSet::Ui),
-            ),
-        );
+        .init_resource::<OfferedEmotes>();
+    crate::session::reset_on_leave::<OfferedEmotes>(app);
+    app.add_systems(
+        Update,
+        (
+            (open, turn)
+                .chain()
+                .in_set(ClientSet::Controls)
+                .run_if(in_state(ClientPhase::InGame)),
+            draw.in_set(ClientSet::Ui),
+        ),
+    );
 }
 
 fn open(
@@ -126,6 +129,7 @@ fn open(
     controls: PlayerControls<'_, '_>,
     kit: Option<Res<'_, CharacterKit>>,
     own: Query<'_, '_, &PlayerEmote, With<LocalPlayer>>,
+    offered: Res<'_, OfferedEmotes>,
     mut commands: Commands<'_, '_>,
 ) {
     if !actions.just_pressed(action::EMOTES) || !controls.active() {
@@ -135,8 +139,15 @@ fn open(
         return;
     };
     let plays = own.iter().any(|emote| emote.played.is_some());
+    let known: Vec<EmoteName> = match &offered.0 {
+        None => clips.emotes().filter_map(EmoteName::new).collect(),
+        Some(offered) => (offered.iter())
+            .filter(|name| clips.emotes().any(|look| look == name.as_str()))
+            .cloned()
+            .collect(),
+    };
     let entries: Vec<_> = (plays.then_some(None).into_iter())
-        .chain(clips.emotes().filter_map(EmoteName::new).map(Some))
+        .chain(known.into_iter().map(Some))
         .collect();
     if entries.is_empty() {
         return;

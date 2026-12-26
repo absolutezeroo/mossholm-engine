@@ -188,6 +188,14 @@ fn message() -> impl Strategy<Value = WorldToClient> {
             text: BoundedText::new(&text).expect("64 characters are at most 256 bytes"),
             seconds,
         }),
+        proptest::collection::vec("[a-z]{1,8}:[a-z]{1,8}", 0..=8).prop_map(|names| {
+            let names = names
+                .iter()
+                .map(|name| EmoteName::new(name).expect("a name"));
+            WorldToClient::EmotesOffered {
+                emotes: BoundedList::new(names.collect()).expect("8 are at most 64"),
+            }
+        }),
         proptest::collection::vec(
             (chunk_pos(), any::<u16>(), any::<u16>()),
             0..=MAX_FALLEN_COLUMNS
@@ -764,6 +772,12 @@ fn golden_wire_format() {
             WorldToClient::Notice {
                 text: BoundedText::new("hi").unwrap(),
                 seconds: 8,
+            },
+        ),
+        (
+            "one emote offered",
+            WorldToClient::EmotesOffered {
+                emotes: BoundedList::new(vec![EmoteName::new("ns:wave").unwrap()]).unwrap(),
             },
         ),
     ];

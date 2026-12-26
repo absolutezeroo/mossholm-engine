@@ -5,6 +5,12 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v43 — 2026-12-26
+
+- The emotes a mod's script offers a player (ADR 0050, `emotes.offer`). New variant 20 of `WorldToClient`, `EmotesOffered { emotes }` on `WorldChannel`: at most 64 names `pack:name`, the count and each name's form checked at decode. Sent to one player when its list changes, once an emote's cooldown at most. The client's wheel shows those alone; the server refuses a request for another.
+- No client message: a request stays `ClientIntent::Emote`. While a script decides emotes, the server plays none by itself.
+- Goldens, for the owner's review: `world_to_client` (one line added); `PROTOCOL_VERSION` 43: the LAN token request's and announcement's version byte becomes `2b` (`tests/lan_golden.rs`).
+
 ## v42 — 2026-12-26
 
 - What a mod's script tells a player (ADR 0050, `players.tell`). New variant 19 of `WorldToClient`, `Notice { text, seconds }` on `WorldChannel`: a text of at most 256 bytes, checked at decode, then a raw byte. Sent to one player, at most 4 a tick; the client shows it as plain text over the game for that many seconds, at most 4 at once.

@@ -98,6 +98,14 @@ Effects seen around a place.
 
 - `particles.emit(effect: EffectName, at: Pos)`: Starts an effect for the players near.
 
+## `sounds`
+
+Sounds heard around a place.
+
+### Commands
+
+- `sounds.play(sound: SoundName, at: Pos)`: Starts a sound for the players near; a player whose packs lack it hears nothing.
+
 ## `time`
 
 The world's own time.
@@ -185,7 +193,7 @@ What the server answers a script.
   - `why: string`: Why, in words.
   - `player: Player?`: The player it named, if it named one.
   - `at: Pos?`: The cell it named, if it named one.
-  - `name: string?`: The block, item, effect or emote it named, if one.
+  - `name: string?`: The block, item, effect, sound or emote it named, if one.
   - `count: number?`: How many it asked for, if it asked a number.
 
 ## `emotes`

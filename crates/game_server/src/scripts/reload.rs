@@ -100,8 +100,9 @@ impl Modding<'_> {
             return Err(Unable::Busy);
         }
         let folders = reload.folders.clone();
-        let limits = settings.limits;
-        reload.building = Some(IoTaskPool::get().spawn(async move { build(&folders, limits) }));
+        let (limits, experimental) = (settings.limits, settings.experimental);
+        let building = async move { build(&folders, limits, experimental) };
+        reload.building = Some(IoTaskPool::get().spawn(building));
         Ok(())
     }
 
@@ -148,10 +149,11 @@ impl Modding<'_> {
 }
 
 /// Reads the scripts of `folders` and loads them in a new runtime: seconds, never in a tick.
-fn build(folders: &Folders, limits: Limits) -> anyhow::Result<Mutex<Built>> {
+fn build(folders: &Folders, limits: Limits, experimental: bool) -> anyhow::Result<Mutex<Built>> {
     let scripts = read(folders)?;
     let guest = Guest::compile()?;
-    let mut host = ScriptHost::new(&guest, limits, &[])?;
+    let allowed = super::allowed_experimental(experimental);
+    let mut host = ScriptHost::new(&guest, limits, &allowed)?;
     let said = scripts
         .into_iter()
         .map(|script| {

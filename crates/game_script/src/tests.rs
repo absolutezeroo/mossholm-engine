@@ -130,6 +130,7 @@ fn an_event_is_read_and_answered_in_order() {
             blocks.set(at, "ns:other")
             items.give(event.player, "ns:item", 3)
             particles.emit("ns:effect", players.position(event.player))
+            sounds.play("ns:sound", players.position(event.player))
         end)
         blocks.on_broken(function(event)
             emotes.play(event.player, "ns:wave")
@@ -141,12 +142,13 @@ fn an_event_is_read_and_answered_in_order() {
     let tick = run(&mut host);
     assert_eq!(tick.failures, []);
     let asked: Vec<&Command> = tick.commands.iter().map(|asked| &asked.command).collect();
-    assert_eq!(asked.len(), 5, "{asked:?}");
+    assert_eq!(asked.len(), 6, "{asked:?}");
     assert!(matches!(asked[0], Command::BlocksSet(set) if set.block == "ns:other"));
     assert!(matches!(asked[1], Command::ItemsGive(give) if give.count == 3 && give.player == 7));
     assert!(matches!(asked[2], Command::ParticlesEmit(emit) if emit.at.y == 2));
-    assert!(matches!(asked[3], Command::EmotesPlay(play) if play.emote == "ns:wave"));
-    assert!(matches!(asked[4], Command::EmotesOffer(offer) if offer.emotes.len() == 2));
+    assert!(matches!(asked[3], Command::SoundsPlay(play) if play.sound == "ns:sound"));
+    assert!(matches!(asked[4], Command::EmotesPlay(play) if play.emote == "ns:wave"));
+    assert!(matches!(asked[5], Command::EmotesOffer(offer) if offer.emotes.len() == 2));
 }
 
 #[test]

@@ -43,6 +43,7 @@ pub enum Kind {
     Item,
     Effect,
     Emote,
+    Sound,
     Count,
     /// A whole number, below zero too.
     Number,
@@ -118,6 +119,13 @@ pub enum Refusal {
     Unknown(String),
     #[error("the script module `{0}` is experimental and this server does not allow it")]
     Experimental(&'static str),
+}
+
+/// The modules that may change or go: a server's owner allows them.
+pub fn experimental() -> impl Iterator<Item = &'static str> {
+    (API.iter())
+        .filter(|module| module.experimental)
+        .map(|module| module.name)
 }
 
 /// Why each of `asked` a script may not have is refused, `allowed` being the experimental

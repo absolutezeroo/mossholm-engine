@@ -573,6 +573,10 @@ server_settings! {
                 scripts::AREAS_RANGE.start(),
                 scripts::AREAS_RANGE.end()
             );
+        /// Whether scripts may use the experimental modules.
+        script_experimental: bool = false, none,
+            "Let mods' scripts use the experimental parts of the script API (`emotes`), which may\n\
+             change or go with a later version. Off by default: a script that uses one is left out.";
         /// Commands of the scripts made in one tick.
         script_commands_per_tick: u32 = scripts::DEFAULT_COMMANDS_PER_TICK,
             range(scripts::COMMANDS_PER_TICK_RANGE),

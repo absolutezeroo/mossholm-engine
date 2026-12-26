@@ -24,13 +24,15 @@ use std::sync::Mutex;
 
 use bevy::log::{error, info, warn};
 use bevy::prelude::*;
+use game_content::script_api;
 use game_persistence::{ModEntry, ModSpace};
 use game_script::{
-    Event, Guest, Limits, PlayersJoinedEvent, PlayersLeftEvent, ScreensClosedEvent,
-    ScreensPressedEvent, ScriptHost,
+    EmotesAskedEvent, Event, Guest, Limits, PlayersJoinedEvent, PlayersLeftEvent,
+    ScreensClosedEvent, ScreensPressedEvent, ScriptHost,
 };
 
 use crate::edit::{Deed, FrameEdits, apply_edit_requests, settle_edits};
+use crate::emotes::EmoteAsked;
 use crate::mechanisms::BlockScripts;
 use crate::protected::Areas;
 use crate::schedule::ServerSet;
@@ -50,6 +52,7 @@ impl Default for ScriptSettings {
             log_lines_per_tick: DEFAULT_LOG_LINES_PER_TICK as usize,
             warn_interval_ticks: DEFAULT_WARN_INTERVAL_TICKS,
             areas: DEFAULT_AREAS as usize,
+            experimental: false,
         }
     }
 }
@@ -89,6 +92,13 @@ pub struct ScriptSettings {
     pub warn_interval_ticks: u32,
     /// Areas one pack protects at once: every edit is looked up in all of them.
     pub areas: usize,
+    /// Whether scripts may use the experimental modules of the API.
+    pub experimental: bool,
+}
+
+/// The experimental modules a script may use.
+fn allowed_experimental(allowed: bool) -> Vec<&'static str> {
+    script_api::experimental().filter(|_| allowed).collect()
 }
 
 /// The loaded scripts. A `Store` of wasmtime may be sent to another thread but not shared, as a
@@ -164,7 +174,9 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
     }
     app.insert_resource(areas);
     // Compiled here, before the first tick: it takes a second or two (INV-09).
-    let host = Guest::compile().and_then(|guest| ScriptHost::new(&guest, settings.limits, &[]));
+    let allowed = allowed_experimental(settings.experimental);
+    let host =
+        Guest::compile().and_then(|guest| ScriptHost::new(&guest, settings.limits, &allowed));
     let mut host = match host {
         Ok(host) => host,
         Err(error) => {
@@ -195,7 +207,8 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
         .init_resource::<tell::Lines>()
         .add_systems(
             Update,
-            tell::send
+            (tell::send, crate::emotes::tell_offers)
+                .chain()
                 .after(run::run_scripts)
                 .before(settle_edits)
                 .in_set(ServerSet::Intents),
@@ -205,6 +218,7 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
         .add_observer(came)
         .add_observer(went)
         .add_observer(used_screen)
+        .add_observer(asked_emote)
         .add_systems(
             Update,
             run::run_scripts
@@ -232,6 +246,26 @@ fn came(
         }
         heard.0.push(Happened::Came(joined));
     }
+}
+
+/// A player asked for an emote a script decides, told after what it did before.
+fn asked_emote(
+    asked: On<'_, '_, EmoteAsked>,
+    players: Query<'_, '_, &SessionPlayer>,
+    frame: Option<ResMut<'_, FrameEdits>>,
+    mut heard: ResMut<'_, Heard>,
+) {
+    let Ok(session) = players.get(asked.player) else {
+        return;
+    };
+    let event = Event::EmotesAsked(EmotesAskedEvent {
+        player: session.player.get(),
+        emote: asked.emote.as_str().to_owned(),
+    });
+    if let Some(mut frame) = frame {
+        heard.take_deeds(&mut frame);
+    }
+    heard.0.push(Happened::Came(event));
 }
 
 /// What a player did on a screen, told after what it did before.

@@ -110,6 +110,7 @@ impl ServerConfig {
                 timers: size(self.script_timers.value),
             },
             areas: size(self.script_areas.value),
+            experimental: self.script_experimental.value,
             commands_per_tick: size(self.script_commands_per_tick.value),
             log_lines_per_tick: size(self.script_log_lines_per_tick.value),
             warn_interval_ticks: self.script_warn_interval_ticks.value,

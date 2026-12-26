@@ -207,6 +207,21 @@ pub const API: &[Module] = &[
         }],
     },
     Module {
+        name: "sounds",
+        doc: "Sounds heard around a place.",
+        experimental: false,
+        events: &[],
+        reads: &[],
+        commands: &[Command {
+            name: "play",
+            doc: "Starts a sound for the players near; a player whose packs lack it hears nothing.",
+            takes: &[
+                field("sound", Kind::Sound, "What to play, `pack:name`."),
+                AT,
+            ],
+        }],
+    },
+    Module {
         name: "time",
         doc: "The world's own time.",
         experimental: false,
@@ -445,7 +460,7 @@ pub const API: &[Module] = &[
                 Field {
                     name: "name",
                     of: Type::Optional(Kind::Text),
-                    doc: "The block, item, effect or emote it named, if one.",
+                    doc: "The block, item, effect, sound or emote it named, if one.",
                 },
                 Field {
                     name: "count",

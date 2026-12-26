@@ -12,6 +12,7 @@ pub(super) const fn kind(of: Kind) -> &'static str {
         Kind::Item => "ItemName",
         Kind::Effect => "EffectName",
         Kind::Emote => "EmoteName",
+        Kind::Sound => "SoundName",
         Kind::Count => "number",
         Kind::Number => "number",
         Kind::Key => "string",
@@ -69,6 +70,7 @@ pub(super) fn write() -> String {
          export type ItemName = string\n\
          export type EffectName = string\n\
          export type EmoteName = string\n\
+         export type SoundName = string\n\
          --- What `storage` keeps: a table holds these, under strings or numbers.\n\
          export type Value = number | string | boolean | {{ [any]: any }}\n",
     );
