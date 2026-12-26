@@ -43,18 +43,14 @@ fn a_label_longer_than_its_button_widens_it() {
     let long = "a label of well over thirty characters";
     let mut app = laid_out(1280, |column, theme| {
         column.spawn(button("button", long, theme));
-        column.spawn(compact_button("compact", "Back up and remove", theme));
-        column.spawn(wide_button("wide", long, theme));
         column.spawn(row_button("row", long, theme));
         column.spawn(key_button("key", long, theme));
         spawn_tabs(column, &[("tab", long), ("other", "Other")], 0, theme);
-        column.spawn(compact_button("short", "Play", theme));
+        column.spawn(button("short", "Play", theme));
     });
     let theme = theme(&app);
     for (name, font_size) in [
         ("button", theme.button_font_size),
-        ("compact", theme.button_font_size),
-        ("wide", theme.button_font_size),
         ("row", theme.row_font_size),
         ("key", theme.row_font_size),
         ("tab", theme.row_font_size),
@@ -67,7 +63,7 @@ fn a_label_longer_than_its_button_widens_it() {
     let (short, _) = face_and_label(&mut app, "short");
     assert_eq!(
         short.size(),
-        Vec2::new(theme.compact_button_width, theme.button_height)
+        Vec2::new(theme.button_width, theme.button_height)
     );
 }
 
@@ -101,7 +97,7 @@ fn both_enter_keys_press_the_focused_button() {
 #[test]
 fn a_label_longer_than_the_window_wraps_in_its_button() {
     let mut app = laid_out(500, |column, theme| {
-        column.spawn(wide_button(
+        column.spawn(button(
             "wide",
             "192.168.100.200:50000  a world with quite a long name",
             theme,

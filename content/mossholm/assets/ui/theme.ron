@@ -21,7 +21,6 @@
     button_font_size: 28.0,
     button_width: 280.0,
     compact_button_width: 140.0,
-    wide_button_width: 440.0,
     button_height: 60.0,
     button_border: 3.0,
     button_radius: 14.0,

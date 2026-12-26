@@ -21,7 +21,7 @@ use bevy::ui_widgets::Activate;
 
 use super::MenuScreen;
 use super::escape::EscapePresses;
-use super::look::{self, Facts, Item, MenuValue, Menus, Parts, Widget};
+use super::look::{self, Facts, Item, MenuValue, Menus, Parts, Widget, show_value};
 use super::solo::SoloRequest;
 use crate::texts::{Said, Texts};
 use crate::ui::theme::UiTheme;
@@ -63,15 +63,6 @@ fn cheats_label(allowed: bool, texts: &Texts) -> String {
     } else {
         "mossholm.create.cheats_off"
     })
-}
-
-/// Updates the look's texts showing the value `name`.
-fn show(values: &mut Query<'_, '_, (&MenuValue, &mut Text)>, name: &str, words: &str) {
-    for (value, mut text) in values {
-        if value.0 == name {
-            words.clone_into(&mut text.0);
-        }
-    }
 }
 
 /// What a form button does.
@@ -273,7 +264,7 @@ fn submit(
             });
             next.set_if_different(MenuScreen::Solo);
         }
-        Err(reason) => show(values, "error", &reason.word(texts)),
+        Err(reason) => show_value(values, "error", &reason.word(texts)),
     }
 }
 
@@ -302,7 +293,7 @@ fn on_activate(
     match action {
         CreateAction::ToggleCheats => {
             choices.cheats = !choices.cheats;
-            show(&mut values, "cheats", &cheats_label(choices.cheats, &texts));
+            show_value(&mut values, "cheats", &cheats_label(choices.cheats, &texts));
         }
         CreateAction::Create => submit(
             &mut submitted,

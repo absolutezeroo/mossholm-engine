@@ -1350,9 +1350,9 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `menu`, `menu::pause`, `player::input_gate`
 - **`menu::look`** `crates/game_client/src/menu/look.rs`: The menus as looks of packs (ADR 0079): `Menus` holds each menu's look, the engine pack's built into the program until `install` reads the content folder; `spawn` builds one under a menu's root, what its conditions hide never built.
   - uses: `game_content::pack`, `game_content::program`, `game_content::screens::look`, `game_content::screens::menu`, `(crate root)`, `content`, `screens::view`, `texts`, `ui::button`, `ui::cycler`, `ui::focus`, `ui::look`, `ui::scroll`, `ui::switch`, `ui::theme`
-  - used by: `(crate root)`, `menu`, `menu::block_bar`, `menu::create`, `menu::create::packs`, `menu::keep_display`, `menu::loading`, `menu::pause`, `menu::saving`, `menu::solo`, `menu::title`
+  - used by: `(crate root)`, `menu`, `menu::block_bar`, `menu::create`, `menu::create::packs`, `menu::keep_display`, `menu::loading`, `menu::multiplayer`, `menu::pause`, `menu::saving`, `menu::solo`, `menu::title`
 - **`menu::multiplayer`** `crates/game_client/src/menu/multiplayer.rs`: The Multiplayer screen (`MenuScreen::Multiplayer`): a server's address (prefilled from `client.ron`'s `connect_addr`, `JoinDefaults`), an access code, and Join, which starts a session over UDP; Back.
-  - uses: `game_protocol::lan::discovery`, `app_state`, `menu`, `menu::create`, `menu::escape`, `menu::title`, `net::connection`, `net::discovery`, `net::invitation`, `schedule`, `session`, `texts`, `ui::button`, `ui::scroll`, `ui::theme`
+  - uses: `game_protocol::lan::discovery`, `app_state`, `menu`, `menu::create`, `menu::escape`, `menu::look`, `net::connection`, `net::discovery`, `net::invitation`, `schedule`, `session`, `texts`, `ui::theme`
   - used by: `(crate root)`, `menu`
 - **`menu::notices`** `crates/game_client/src/menu/notices.rs`: The notices over the game, one above the other at the top of the screen, each there for as long as what it says is true: the world no longer saves (`SavesStopped`: the server refuses every edit from then on and keeps nothing of what the player does), or the server has stopped answering (`ServerSilence`).
   - uses: `app_state`, `menu::title`, `net::silence`, `net::view_distance`, `schedule`, `session`, `settings::view`, `texts`, `ui::theme`, `video`
@@ -1377,7 +1377,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `menu`, `menu::create`, `game::solo`
 - **`menu::title`** `crates/game_client/src/menu/title.rs`: The title's main screen (`MenuScreen::Main`): the game's name, why the last session ended (`MenuNotice`), Solo when the binary can start a world (`SoloAvailable`: it opens the world list, `MenuScreen::Solo`), Multiplayer (`MenuScreen::Multiplayer`), Options (`MenuScreen::Options`), Quit, and in a corner the version of the program.
   - uses: `menu`, `menu::look`, `session`, `texts`, `ui::theme`
-  - used by: `menu`, `menu::multiplayer`, `menu::notices`, `menu::options`, `menu::options::keys`, `menu::options::rows`, `game`
+  - used by: `menu`, `menu::notices`, `menu::options`, `menu::options::keys`, `menu::options::rows`, `game`
 - **`net`** `crates/game_client/src/net.rs`: The client side of the network: the connection to the server, the world it pushes (chunks) and the player entities it replicates. game_sim runs on the client for prediction only, through game_net's bridges (`NetClientPlugin`).
   - uses: `app_state`, `debug::edit_decisions`, `net::appearance`, `net::connection`, `net::edit_trace`, `net::edits`, `net::emotes`, `net::far_view`, `net::hand`, `net::inventory`, `net::players`, `net::pre_game`, `net::silence`, `net::view_distance`, `net::world_sync`, `net::world_sync::inbox`, `session`
   - used by: `(crate root)`
@@ -1691,7 +1691,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `(crate root)`
 - **`ui::button`** `crates/game_client/src/ui/button.rs`: The themed button: `bevy_ui_widgets::Button` (it triggers `Activate` on a click, or on Enter or Space while focused) with the `UiTheme` colours for hover, press and disabled.
   - uses: `schedule`, `ui::theme`
-  - used by: `debug::remote::menu`, `menu::look`, `menu::multiplayer`, `menu::options`, `menu::options::keys`, `menu::options::rows`, `screens::view`, `ui`, `ui::cycler`, `ui::switch`, `ui::tabs`
+  - used by: `debug::remote::menu`, `menu::look`, `menu::options`, `menu::options::keys`, `menu::options::rows`, `screens::view`, `ui`, `ui::cycler`, `ui::switch`, `ui::tabs`
 - **`ui::cycler`** `crates/game_client/src/ui/cycler.rs`: The cycler: one choice among a few, with an arrow on each side.
   - uses: `ui::button`, `ui::theme`
   - used by: `menu::look`, `menu::options`, `menu::options::rows`, `ui`
@@ -1705,7 +1705,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `menu::block_bar`, `menu::look`, `screens::pick`, `screens::slots`, `screens::view`
 - **`ui::scroll`** `crates/game_client/src/ui/scroll.rs`: The scrolled column: `bevy_ui_widgets::ScrollArea` (the wheel) with a `Scrollbar`, shown when there is something to scroll.
   - uses: `ui::focus`, `ui::theme`
-  - used by: `menu::look`, `menu::multiplayer`, `menu::options`, `ui`
+  - used by: `menu::look`, `menu::options`, `ui`
 - **`ui::slider`** `crates/game_client/src/ui/slider.rs`: The slider: `bevy_ui_widgets::Slider` with a track, a thumb and a mark at the default value.
   - uses: `ui::theme`
   - used by: `menu::options::rows`, `ui`

@@ -247,7 +247,7 @@ fn spawn_screen(
         .spawn((
             Node {
                 width: percent(100),
-                // The window's, or the page would never scroll: see `title::screen_root_in`.
+                // The window's, or the page would never scroll: see `look::spawn`.
                 height: vh(100),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,

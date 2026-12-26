@@ -13,6 +13,8 @@
 //!   screen is shown; picking one fills the address (the code is still typed).
 //!
 //! A server that does not answer is retried; the loading screen's Cancel gives up.
+//!
+//! Where each piece is and how it looks is `assets/ui/menus/multiplayer.ron` (ADR 0079).
 
 use std::net::{Ipv4Addr, SocketAddr};
 use std::path::PathBuf;
@@ -23,13 +25,12 @@ use std::time::Duration;
 use bevy::ecs::system::SystemParam;
 use bevy::input::ButtonState;
 use bevy::input::keyboard::{KeyCode, KeyboardInput};
-use bevy::input_focus::tab_navigation::TabIndex;
 use bevy::input_focus::{AutoFocus, FocusCause, FocusedInput, InputFocus};
 use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
 use bevy::tasks::{IoTaskPool, Task};
-use bevy::text::{EditableText, EditableTextFilter, TextCursorStyle};
-use bevy::ui_widgets::{Activate, TextInput};
+use bevy::text::{EditableText, EditableTextFilter};
+use bevy::ui_widgets::Activate;
 use game_protocol::DISCOVERY_PORT;
 use lightyear::netcode::ConnectToken;
 use lightyear::prelude::Authentication;
@@ -37,7 +38,7 @@ use lightyear::prelude::Authentication;
 use super::MenuScreen;
 use super::create::UiField;
 use super::escape::EscapePresses;
-use super::title::{screen_root, text};
+use super::look::{self, Facts, Item, MenuScroll, MenuValue, Menus, Parts, Widget, show_value};
 use crate::app_state::AppState;
 use crate::net::connection::{
     ConnectionSettings, ServerConnection, ServerTarget, Transport, authentication,
@@ -45,8 +46,6 @@ use crate::net::connection::{
 use crate::net::discovery::LanWorlds;
 use crate::net::invitation::{InvitationError, device_id, request_token};
 use crate::texts::{Said, Texts};
-use crate::ui::button::{button, wide_button};
-use crate::ui::scroll::spawn_list;
 use crate::ui::theme::UiTheme;
 
 /// Longest address typed (an IPv6 address with its port is under 50).
@@ -71,17 +70,9 @@ pub struct JoinDefaults {
     pub discovery_port: u16,
 }
 
-/// The list of worlds heard on the LAN.
-#[derive(Component)]
-struct LanWorldRows;
-
 /// A listed world: picking it fills the address.
 #[derive(Component, Clone, Copy)]
 struct LanWorldPick(SocketAddr);
-
-/// The line under the fields saying what Join is doing, or why it did nothing.
-#[derive(Component)]
-struct JoinError;
 
 /// Whether this visit already joined, or is asking a host: written at once (the state changes
 /// the next frame, the task answers later).
@@ -149,114 +140,147 @@ pub fn plugin(app: &mut App) {
         .add_observer(join_on_enter);
 }
 
-/// A text field of this screen.
-fn field(
-    theme: &UiTheme,
-    name: &'static str,
-    value: &str,
-    max: usize,
-    filter: fn(char) -> bool,
-) -> impl Bundle {
-    (
-        Node {
-            width: px(theme.button_width * 1.6),
-            border: UiRect::all(px(theme.button_border)),
-            padding: UiRect::all(px(theme.gap * 0.6)),
-            border_radius: BorderRadius::all(px(theme.button_radius * 0.5)),
-            ..default()
-        },
-        UiField { name },
-        TextInput,
-        // Clickable into: `PointerFocusPlugin` gives a click's focus only to a `TabIndex`
-        // entity, else the click clears the focus (Bevy 0.20.1).
-        TabIndex(0),
-        EditableText {
-            max_characters: Some(max),
-            ..EditableText::new(value)
-        },
-        EditableTextFilter::new(filter),
-        TextCursorStyle::default(),
-        TextFont {
-            font_size: FontSize::Px(theme.button_font_size),
-            ..default()
-        },
-        TextColor(theme.text),
-        BackgroundColor(theme.field),
-        BorderColor::all(theme.button_border_color),
-    )
-}
-
 fn open_multiplayer(
     mut commands: Commands<'_, '_>,
     mut joined: ResMut<'_, Joined>,
     defaults: Option<Res<'_, JoinDefaults>>,
+    menus: Res<'_, Menus>,
     theme: Res<'_, UiTheme>,
     texts: Res<'_, Texts>,
+    server: Option<Res<'_, AssetServer>>,
 ) {
     joined.0 = false;
-    let theme = theme.clone();
     let address = defaults
         .as_ref()
         .map_or_else(String::new, |defaults| defaults.address.to_string());
     let port = defaults.map_or(DISCOVERY_PORT, |defaults| defaults.discovery_port);
     commands.insert_resource(LanWorlds::listen(port));
-    commands
-        .spawn(screen_root(&theme, MenuScreen::Multiplayer))
-        .with_children(|screen| {
-            screen.spawn(text(
-                texts.get("mossholm.menu.multiplayer"),
-                theme.title_font_size * 0.6,
-                theme.text,
-            ));
-            screen.spawn(text(
-                texts.get("mossholm.join.worlds"),
-                theme.notice_font_size,
-                theme.text,
-            ));
-            let rows = Node {
-                align_items: AlignItems::Center,
-                row_gap: px(theme.gap * 0.4),
-                ..default()
-            };
-            spawn_list(screen, LanWorldRows, rows, &theme);
-            screen.spawn(text(
-                texts.get("mossholm.join.address"),
-                theme.notice_font_size,
-                theme.text,
-            ));
-            screen.spawn((
-                field(&theme, "server-address", &address, ADDRESS_CHARS, |c| {
-                    c.is_ascii_graphic()
-                }),
-                AutoFocus,
-            ));
-            screen.spawn(text(
-                texts.get("mossholm.join.code"),
-                theme.notice_font_size,
-                theme.text,
-            ));
-            screen.spawn(field(&theme, "access-code", "", CODE_DIGITS, |c| {
-                c.is_ascii_digit()
-            }));
-            screen.spawn((
-                text(String::new(), theme.notice_font_size, theme.notice_text),
-                TextLayout::justify(Justify::Center),
-                Node {
-                    max_width: px(theme.button_width * 2.5),
-                    ..default()
-                },
-                JoinError,
-            ));
-            screen.spawn((
-                button("join", texts.get("mossholm.join.join"), &theme),
-                MultiplayerAction::Join,
-            ));
-            screen.spawn((
-                button("back", texts.get("mossholm.menu.back"), &theme),
-                MultiplayerAction::Back,
-                EscapePresses::Screen,
-            ));
-        });
+    let parts = Parts {
+        menus: &menus,
+        theme: &theme,
+        texts: &texts,
+        server: server.as_deref(),
+    };
+    // The worlds heard come into the list once the socket listens.
+    draw(&mut commands, None, None, &address, parts);
+}
+
+/// Builds the screen from its look, or only what the network says of it in `column`. The
+/// fields start with `address` and no code.
+fn draw(
+    commands: &mut Commands<'_, '_>,
+    column: Option<Entity>,
+    worlds: Option<&LanWorlds>,
+    address: &str,
+    parts: Parts<'_>,
+) {
+    let texts = parts.texts;
+    let error = worlds.and_then(|worlds| worlds.error.as_ref());
+    let heard: Vec<_> = worlds
+        .filter(|_| error.is_none())
+        .into_iter()
+        .flat_map(LanWorlds::worlds)
+        .collect();
+    let holds = |condition: &str| match condition {
+        "lan-error" => error.is_some(),
+        "looking" => error.is_none() && heard.is_empty(),
+        "worlds" => !heard.is_empty(),
+        _ => false,
+    };
+    let act = |button: &mut EntityCommands<'_>, action: &str, item: Option<&Item>| {
+        match action {
+            "join" => button.insert(MultiplayerAction::Join),
+            "back" => button.insert((MultiplayerAction::Back, EscapePresses::Screen)),
+            // A host of another version is not one to pick.
+            "lan-world" => {
+                let picked = heard.iter().find(|(address, world)| {
+                    world.name.is_some() && item.is_some_and(|item| item.id == address.to_string())
+                });
+                let Some((address, _)) = picked else {
+                    return false;
+                };
+                button.insert(LanWorldPick(**address))
+            }
+            _ => return false,
+        };
+        true
+    };
+    let value = |name: &str| match name {
+        // Nothing to say until Join is pressed.
+        "error" => Some(String::new()),
+        "lan-error" => error.map(|error| texts.say("mossholm.join.cannot_look", &[error])),
+        _ => None,
+    };
+    let items = |name: &str| -> Vec<Item> {
+        if name != "worlds" {
+            return Vec::new();
+        }
+        heard
+            .iter()
+            .map(|(address, world)| Item {
+                id: address.to_string(),
+                values: vec![match &world.name {
+                    // The address first: a name proves nothing, any peer can use any name,
+                    // and a name could imitate an address.
+                    Some(name) => ("world", format!("{address}  {name}")),
+                    None => (
+                        "other",
+                        texts.say("mossholm.join.other_version", &[&address.ip()]),
+                    ),
+                }],
+            })
+            .collect()
+    };
+    let widget = |entity: &mut EntityCommands<'_>, of: &str, _: Option<&Item>| -> Option<Widget> {
+        match of {
+            "server-address" => {
+                let graphic = EditableTextFilter::new(|c| c.is_ascii_graphic());
+                entity.insert((
+                    UiField {
+                        name: "server-address",
+                    },
+                    graphic,
+                    AutoFocus,
+                ));
+                Some(Widget::TextField {
+                    initial: address.to_owned(),
+                    max: ADDRESS_CHARS,
+                })
+            }
+            "access-code" => {
+                let digits = EditableTextFilter::new(|c| c.is_ascii_digit());
+                entity.insert((
+                    UiField {
+                        name: "access-code",
+                    },
+                    digits,
+                ));
+                Some(Widget::TextField {
+                    initial: String::new(),
+                    max: CODE_DIGITS,
+                })
+            }
+            _ => None,
+        }
+    };
+    let facts = Facts {
+        holds: &holds,
+        act: &act,
+        value: &value,
+        items: &items,
+        widget: &widget,
+        notice: None,
+        status: None,
+        focus: false,
+        backdrop: parts.theme.backdrop,
+    };
+    match column {
+        Some(column) => look::refill(commands, column, "multiplayer", parts, facts),
+        None => {
+            let despawn = DespawnOnExit(MenuScreen::Multiplayer);
+            look::spawn(commands, "multiplayer", despawn, parts, facts);
+        }
+    }
 }
 
 /// A typed server address: an IP and a port (`192.168.1.20:5000`, `[::1]:5000`), or
@@ -291,7 +315,7 @@ struct JoinContext<'w, 's> {
     joined: ResMut<'w, Joined>,
     in_flight: Res<'w, InvitationInFlight>,
     fields: Query<'w, 's, (&'static UiField, &'static EditableText)>,
-    errors: Query<'w, 's, &'static mut Text, With<JoinError>>,
+    values: Query<'w, 's, (&'static MenuValue, &'static mut Text)>,
     defaults: Option<Res<'w, JoinDefaults>>,
     settings: Option<Res<'w, ConnectionSettings>>,
     next: ResMut<'w, NextState<AppState>>,
@@ -310,11 +334,7 @@ impl JoinContext<'_, '_> {
 
     fn say(&mut self, said: &Said) {
         let line = said.word(&self.texts);
-        for mut error in self.errors.iter_mut() {
-            if error.0 != line {
-                error.0.clone_from(&line);
-            }
-        }
+        show_value(&mut self.values, "error", &line);
     }
 
     /// Joins the typed address (a session over UDP), asks the LAN host first when a code is
@@ -381,7 +401,7 @@ impl JoinContext<'_, '_> {
 fn follow_invitation(
     mut pending: ResMut<'_, PendingInvitation>,
     mut joined: ResMut<'_, Joined>,
-    mut errors: Query<'_, '_, &mut Text, With<JoinError>>,
+    mut values: Query<'_, '_, (&MenuValue, &mut Text)>,
     mut next: ResMut<'_, NextState<AppState>>,
     texts: Res<'_, Texts>,
     mut commands: Commands<'_, '_>,
@@ -400,9 +420,7 @@ fn follow_invitation(
         }
         Err(error) => {
             joined.0 = false;
-            for mut line in &mut errors {
-                line.0 = error.said().word(&texts);
-            }
+            show_value(&mut values, "error", &error.said().word(&texts));
         }
     }
 }
@@ -436,70 +454,36 @@ fn listen_for_worlds(
     }
 }
 
-/// The list changed, or its node is new.
+/// The list changed, or its column is new.
 fn lan_list_stale(
     worlds: Option<Res<'_, LanWorlds>>,
-    new: Query<'_, '_, (), Added<LanWorldRows>>,
+    new: Query<'_, '_, (), Added<MenuScroll>>,
 ) -> bool {
     worlds.is_some_and(|worlds| worlds.is_changed()) || !new.is_empty()
 }
 
-/// Rebuilds the rows of the worlds heard: a button per world (its name and address), a line
-/// for a host of another version, or what is going on.
+/// Rebuilds what the network says: a button per world (its name and address), a line for a
+/// host of another version, or what is going on.
 fn show_lan_worlds(
-    rows: Query<'_, '_, Entity, With<LanWorldRows>>,
+    columns: Query<'_, '_, Entity, With<MenuScroll>>,
     worlds: Option<Res<'_, LanWorlds>>,
+    menus: Res<'_, Menus>,
     theme: Res<'_, UiTheme>,
     texts: Res<'_, Texts>,
+    server: Option<Res<'_, AssetServer>>,
     mut commands: Commands<'_, '_>,
 ) {
-    let (Ok(rows), Some(worlds)) = (rows.single(), worlds) else {
+    let (Ok(column), Some(worlds)) = (columns.single(), worlds) else {
         return;
     };
-    let theme = theme.clone();
-    commands.entity(rows).despawn_children();
-    commands.entity(rows).with_children(|rows| {
-        if let Some(error) = &worlds.error {
-            rows.spawn(text(
-                texts.say("mossholm.join.cannot_look", &[error]),
-                theme.notice_font_size,
-                theme.notice_text,
-            ));
-            return;
-        }
-        let mut any = false;
-        for (address, world) in worlds.worlds() {
-            any = true;
-            match &world.name {
-                Some(name) => {
-                    rows.spawn((
-                        wide_button(
-                            format!("lan-world:{address}"),
-                            // The address first: a name proves nothing, any peer can use
-                            // any name, and a name could imitate an address.
-                            format!("{address}  {name}"),
-                            &theme,
-                        ),
-                        LanWorldPick(*address),
-                    ));
-                }
-                None => {
-                    rows.spawn(text(
-                        texts.say("mossholm.join.other_version", &[&address.ip()]),
-                        theme.notice_font_size,
-                        theme.notice_text,
-                    ));
-                }
-            }
-        }
-        if !any {
-            rows.spawn(text(
-                texts.get("mossholm.join.looking"),
-                theme.notice_font_size,
-                theme.text,
-            ));
-        }
-    });
+    let parts = Parts {
+        menus: &menus,
+        theme: &theme,
+        texts: &texts,
+        server: server.as_deref(),
+    };
+    // Only the column is built again: the fields keep what is typed.
+    draw(&mut commands, Some(column), Some(&worlds), "", parts);
 }
 
 /// A listed world picked: its address in the field, the keyboard on the code.

@@ -73,6 +73,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     **The creation form** (`assets/ui/menus/create.ron`): laid out as it was, the name field focused;
     typing, Enter and Escape; the cheats button says ON and OFF; with packs installed, their
     switches, and with two games, the choice of the game.
+    **Multiplayer** (`assets/ui/menus/multiplayer.ron`): laid out as it was; a world opened to
+    the LAN appears, picking it fills the address and puts the keyboard on the code.
 
 ## Stopping (5 minutes)
 

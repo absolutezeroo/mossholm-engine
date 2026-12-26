@@ -62,7 +62,7 @@ pub struct ListSpec {
 pub const BLOCK_BAR_PLACES: u16 = 9;
 
 /// Every menu a pack may restyle, and what it draws over the game.
-pub const MENUS: [MenuSpec; 8] = [
+pub const MENUS: [MenuSpec; 9] = [
     MenuSpec {
         name: "title",
         actions: &["solo", "multiplayer", "options", "quit"],
@@ -241,6 +241,33 @@ pub const MENUS: [MenuSpec; 8] = [
         cases: &[&[], &["games"], &["add-ons"]],
         slots: &[],
         built_in: include_str!("../../../../content/mossholm/assets/ui/menus/create.ron"),
+    },
+    MenuSpec {
+        name: "multiplayer",
+        actions: &["join", "back"],
+        required: &[
+            "join",
+            "back",
+            "field:server-address",
+            "field:access-code",
+            "value:error",
+        ],
+        answers: &[("lan-error", "value:lan-error"), ("worlds", "list:worlds")],
+        values: &["error", "lan-error"],
+        widgets: &["field:server-address", "field:access-code"],
+        anywhere: &["error"],
+        lists: &[ListSpec {
+            name: "worlds",
+            values: &["world", "other"],
+            actions: &["lan-world"],
+            widgets: &[],
+            // A world to pick, and a host of another version told apart.
+            required: &["lan-world", "value:other"],
+        }],
+        conditions: &["looking", "worlds", "lan-error"],
+        cases: &[&["looking"], &["worlds"], &["lan-error"]],
+        slots: &[],
+        built_in: include_str!("../../../../content/mossholm/assets/ui/menus/multiplayer.ron"),
     },
 ];
 

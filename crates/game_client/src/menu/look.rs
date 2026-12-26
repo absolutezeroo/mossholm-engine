@@ -194,6 +194,20 @@ pub(super) enum Widget {
 #[derive(Component)]
 pub(super) struct MenuValue(pub String);
 
+/// Updates the texts showing the menu's value `name`.
+pub(super) fn show_value(
+    values: &mut Query<'_, '_, (&MenuValue, &mut Text)>,
+    name: &str,
+    words: &str,
+) {
+    for (value, mut text) in values {
+        // Written only when it changes, so that change detection stays quiet.
+        if value.0 == name && text.0 != words {
+            words.clone_into(&mut text.0);
+        }
+    }
+}
+
 /// One item of a list.
 pub(super) struct Item {
     /// What its buttons' names end with and tell it apart by; empty where it has no button.

@@ -25,24 +25,6 @@ pub fn button(name: impl Into<String>, label: impl Into<String>, theme: &UiTheme
     sized_button(name.into(), label.into(), theme, theme.button_width)
 }
 
-/// A button narrower by default, for the actions of a list row.
-pub fn compact_button(
-    name: impl Into<String>,
-    label: impl Into<String>,
-    theme: &UiTheme,
-) -> impl Bundle {
-    sized_button(name.into(), label.into(), theme, theme.compact_button_width)
-}
-
-/// A button wider by default, for a column of long and short labels.
-pub fn wide_button(
-    name: impl Into<String>,
-    label: impl Into<String>,
-    theme: &UiTheme,
-) -> impl Bundle {
-    sized_button(name.into(), label.into(), theme, theme.wide_button_width)
-}
-
 /// A settings row's button.
 pub fn row_button(
     name: impl Into<String>,

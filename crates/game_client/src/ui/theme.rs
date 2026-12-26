@@ -25,10 +25,8 @@ pub struct UiTheme {
     pub button_font_size: f32,
     /// The least a button takes, as the other widths and heights: its label may ask for more.
     pub button_width: f32,
-    /// A list row's buttons.
+    /// A settings row's wider button, and a tab.
     pub compact_button_width: f32,
-    /// Buttons with a long label (the pause menu's "Save and quit to title").
-    pub wide_button_width: f32,
     pub button_height: f32,
     pub button_border: f32,
     pub button_radius: f32,
@@ -108,8 +106,6 @@ impl Default for UiTheme {
             button_font_size: 28.0,
             button_width: 280.0,
             compact_button_width: 140.0,
-            // 22 characters of the default font (`ui::font`) at 28 px, with some margin.
-            wide_button_width: 440.0,
             button_height: 60.0,
             button_border: 3.0,
             button_radius: 14.0,
@@ -185,7 +181,6 @@ pub struct ThemeFile {
     pub button_font_size: Option<f32>,
     pub button_width: Option<f32>,
     pub compact_button_width: Option<f32>,
-    pub wide_button_width: Option<f32>,
     pub button_height: Option<f32>,
     pub button_border: Option<f32>,
     pub button_radius: Option<f32>,
@@ -287,7 +282,6 @@ impl ThemeFile {
             button_font_size,
             button_width,
             compact_button_width,
-            wide_button_width,
             button_height,
             button_border,
             button_radius,
