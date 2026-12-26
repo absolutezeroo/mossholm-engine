@@ -4357,6 +4357,7 @@ dependencies = [
  "game_profiler",
  "game_profiler_bevy",
  "game_protocol",
+ "game_script",
  "game_sim",
  "game_voxel",
  "game_worldgen",

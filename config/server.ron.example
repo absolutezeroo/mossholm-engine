@@ -141,6 +141,41 @@
     // sent to the players who see it.
     // Range: 1 to 600.
     emote_cooldown_ticks: 15,
+    // Mebibytes of memory of one mod's script.
+    // Range: 1 to 256.
+    script_memory_mib: 16,
+    // Steps (about one an instruction) a script may take as it loads.
+    // Range: 1000000 to 10000000000.
+    script_load_steps: 200000000,
+    // Steps a script may take for one event; past them it is stopped.
+    // Range: 10000 to 1000000000.
+    script_event_steps: 2000000,
+    // Steps of all scripts in one tick; past them the rest waits, each script
+    // keeping an equal share.
+    // Range: 10000 to 1000000000.
+    script_tick_steps: 10000000,
+    // Milliseconds one call of a script may take, whatever its steps say.
+    // Range: 50 to 10000.
+    script_call_ms: 250,
+    // Questions about the world a script may ask for one event.
+    // Range: 0 to 100000.
+    script_reads: 256,
+    // Kibibytes one answer of a script may make the server allocate.
+    // Range: 1 to 1024.
+    script_answer_kib: 64,
+    // Events that may wait for one script; past them its newest are dropped.
+    // Range: 1 to 65536.
+    script_waiting: 4096,
+    // Commands of the scripts made in one tick; past them they are refused.
+    // Range: 1 to 100000.
+    script_commands_per_tick: 1024,
+    // Lines the scripts may put in the log in one tick; the rest are counted.
+    // Range: 0 to 10000.
+    script_log_lines_per_tick: 64,
+    // Server ticks (30 per second) between two warnings about the commands the
+    // scripts were refused and the events they missed.
+    // Range: 1 to 108000.
+    script_warn_interval_ticks: 300,
     // Movement input messages read per client and server frame (excess dropped).
     // Range: 1 to 16 (code ceiling).
     max_input_messages_per_frame: 16,

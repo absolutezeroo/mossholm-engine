@@ -53,6 +53,7 @@ mod program;
 pub mod report;
 pub mod screens;
 pub mod script_api;
+pub mod scripts;
 pub mod skies;
 pub mod skins;
 pub mod snapshot;
@@ -340,6 +341,9 @@ pub enum ContentError {
     /// An emote that cannot be (ADR 0074); `at` is the file as shown to the user.
     #[error("{at}: {message}")]
     Emote { at: String, message: String },
+    /// A script too large, or one too many (ADR 0050); `at` is the file as shown to the user.
+    #[error("{at}: {message}")]
+    Script { at: String, message: String },
     /// A wardrobe that cannot be (ADR 0043); `at` is the file as shown to the user.
     #[error("{at}: {message}")]
     Wardrobe { at: String, message: String },

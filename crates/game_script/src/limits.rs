@@ -24,18 +24,23 @@ pub struct Limits {
     pub waiting: usize,
 }
 
+impl Limits {
+    /// What a server gives its scripts unless its settings say otherwise.
+    pub const DEFAULT: Self = Self {
+        memory_bytes: 16 * 1024 * 1024,
+        load_steps: 200_000_000,
+        event_steps: 2_000_000,
+        tick_steps: 10_000_000,
+        call_ms: 250,
+        reads: 256,
+        answer_bytes: 64 * 1024,
+        waiting: 4096,
+    };
+}
+
 impl Default for Limits {
     fn default() -> Self {
-        Self {
-            memory_bytes: 16 * 1024 * 1024,
-            load_steps: 200_000_000,
-            event_steps: 2_000_000,
-            tick_steps: 10_000_000,
-            call_ms: 250,
-            reads: 256,
-            answer_bytes: 64 * 1024,
-            waiting: 4096,
-        }
+        Self::DEFAULT
     }
 }
 

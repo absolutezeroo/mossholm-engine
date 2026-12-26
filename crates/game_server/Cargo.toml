@@ -24,6 +24,8 @@ game_net.workspace = true
 game_persistence.workspace = true
 game_content.workspace = true
 game_worldgen.workspace = true
+# The mods' scripts (ADR 0050), run on the server only (INV-17).
+game_script.workspace = true
 # Where the time goes (ADR 0077); on only in the game, whose client turns it on.
 game_profiler.workspace = true
 game_profiler_bevy.workspace = true

@@ -196,6 +196,7 @@ fn main() -> anyhow::Result<()> {
     game_server::follow_content_change(&mut app, &world.report);
     game_server::insert_content_rules(&mut app, world.content_rules);
     game_server::insert_emotes(&mut app, world.emotes);
+    game_server::insert_scripts(&mut app, &world.scripts);
     app.insert_resource(world.database)
         .insert_resource(world.clock)
         .insert_resource(world.day)

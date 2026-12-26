@@ -175,6 +175,18 @@ impl ItemSystem<'_, '_> {
         }
     }
 
+    /// Stops the saves, which this holds: what is in memory is no longer to be trusted.
+    pub(crate) fn halt_saves(&mut self, why: &'static str) {
+        self.saves.halt(why);
+    }
+
+    /// The type of the stack in `slot` of the inventory of `player`.
+    pub(crate) fn name_in(&self, player: Entity, slot: u16) -> Option<&str> {
+        let (_, inventory) = self.players.get(player).ok()?;
+        let (_, stack) = inventory.iter().find(|&(at, _)| at == slot)?;
+        Some(&stack.name)
+    }
+
     /// Gives `count` items of type `kind` to the player `player`: into its stacks of the type
     /// with room first, then into free slots. How many were given, fewer than `count` once the
     /// inventory is full.
@@ -281,7 +293,7 @@ pub(super) fn wear_tools(
 
 /// Takes the item of each block the frame placed out of an inventory, in the tick's batch with
 /// the block (INV-24).
-pub(super) fn take_placed(
+pub(crate) fn take_placed(
     mut frame: ResMut<'_, FrameEdits>,
     selected: Query<'_, '_, &SelectedSlot>,
     blocks: Option<Res<'_, Blocks>>,

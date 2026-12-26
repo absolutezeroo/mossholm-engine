@@ -86,6 +86,7 @@ use crate::player_interest::{
     DEFAULT_SWAP_MARGIN, HYSTERESIS_RANGE, MAX_VISIBLE_RANGE, RADIUS_RANGE, SWAP_MARGIN_RANGE,
 };
 use crate::roles::DEFAULT_MAX_FLY_SPEED;
+use crate::scripts;
 use crate::session::{
     DEFAULT_MAX_NEW_PLAYERS_PER_HOUR, DEFAULT_MAX_NEW_PLAYERS_PER_HOUR_PER_ADDRESS,
     DEFAULT_MAX_RISE_BLOCKS, DEFAULT_PLAYER_LOAD_TIMEOUT_MS, DEFAULT_PRE_GAME_TIMEOUT_MS,
@@ -116,6 +117,7 @@ use crate::world::{
     MAX_LOAD_RETRY_TICKS, MAX_MODIFIED_CHUNKS, MAX_UNLOAD_DELAY_TICKS, MAX_UNLOAD_WAITS,
     MAX_WORLD_CLOCK_SAVE_INTERVAL_TICKS, MIN_JOURNAL_ROWS, MIN_WORLD_CLOCK_SAVE_INTERVAL_TICKS,
 };
+use game_script::Limits;
 
 use checks::floor_and_ceiling;
 #[cfg(test)]
@@ -465,6 +467,99 @@ server_settings! {
                  Range: {} to {}.",
                 EMOTE_COOLDOWN_TICKS_RANGE.start(),
                 EMOTE_COOLDOWN_TICKS_RANGE.end()
+            );
+        /// The memory of one mod's script (`scripts/`, ADR 0050).
+        script_memory_mib: u32 = 16, range(scripts::MEMORY_MIB_RANGE),
+            format!(
+                "Mebibytes of memory of one mod's script.\n\
+                 Range: {} to {}.",
+                scripts::MEMORY_MIB_RANGE.start(),
+                scripts::MEMORY_MIB_RANGE.end()
+            );
+        /// Steps a script may take as it loads, at start-up.
+        script_load_steps: u64 = Limits::DEFAULT.load_steps, range(scripts::LOAD_STEPS_RANGE),
+            format!(
+                "Steps (about one an instruction) a script may take as it loads.\n\
+                 Range: {} to {}.",
+                scripts::LOAD_STEPS_RANGE.start(),
+                scripts::LOAD_STEPS_RANGE.end()
+            );
+        /// Steps a script may take for one event, past which it is stopped.
+        script_event_steps: u64 = Limits::DEFAULT.event_steps, range(scripts::STEPS_RANGE),
+            format!(
+                "Steps a script may take for one event; past them it is stopped.\n\
+                 Range: {} to {}.",
+                scripts::STEPS_RANGE.start(),
+                scripts::STEPS_RANGE.end()
+            );
+        /// Steps of all scripts in one tick, past which the rest waits.
+        script_tick_steps: u64 = Limits::DEFAULT.tick_steps, range(scripts::STEPS_RANGE),
+            format!(
+                "Steps of all scripts in one tick; past them the rest waits, each script\n\
+                 keeping an equal share.\n\
+                 Range: {} to {}.",
+                scripts::STEPS_RANGE.start(),
+                scripts::STEPS_RANGE.end()
+            );
+        /// The clock's backstop of one call.
+        script_call_ms: u64 = Limits::DEFAULT.call_ms, range(scripts::CALL_MS_RANGE),
+            format!(
+                "Milliseconds one call of a script may take, whatever its steps say.\n\
+                 Range: {} to {}.",
+                scripts::CALL_MS_RANGE.start(),
+                scripts::CALL_MS_RANGE.end()
+            );
+        /// Questions about the world in one event.
+        script_reads: u32 = Limits::DEFAULT.reads, range(scripts::READS_RANGE),
+            format!(
+                "Questions about the world a script may ask for one event.\n\
+                 Range: {} to {}.",
+                scripts::READS_RANGE.start(),
+                scripts::READS_RANGE.end()
+            );
+        /// What one answer of a script may make the server allocate.
+        script_answer_kib: u32 = 64, range(scripts::ANSWER_KIB_RANGE),
+            format!(
+                "Kibibytes one answer of a script may make the server allocate.\n\
+                 Range: {} to {}.",
+                scripts::ANSWER_KIB_RANGE.start(),
+                scripts::ANSWER_KIB_RANGE.end()
+            );
+        /// Events waiting for one script, past which its newest are dropped.
+        script_waiting: u32 = 4096, range(scripts::WAITING_RANGE),
+            format!(
+                "Events that may wait for one script; past them its newest are dropped.\n\
+                 Range: {} to {}.",
+                scripts::WAITING_RANGE.start(),
+                scripts::WAITING_RANGE.end()
+            );
+        /// Commands of the scripts made in one tick.
+        script_commands_per_tick: u32 = scripts::DEFAULT_COMMANDS_PER_TICK,
+            range(scripts::COMMANDS_PER_TICK_RANGE),
+            format!(
+                "Commands of the scripts made in one tick; past them they are refused.\n\
+                 Range: {} to {}.",
+                scripts::COMMANDS_PER_TICK_RANGE.start(),
+                scripts::COMMANDS_PER_TICK_RANGE.end()
+            );
+        /// Lines the scripts may put in the server's log in one tick.
+        script_log_lines_per_tick: u32 = scripts::DEFAULT_LOG_LINES_PER_TICK,
+            range(scripts::LOG_LINES_PER_TICK_RANGE),
+            format!(
+                "Lines the scripts may put in the log in one tick; the rest are counted.\n\
+                 Range: {} to {}.",
+                scripts::LOG_LINES_PER_TICK_RANGE.start(),
+                scripts::LOG_LINES_PER_TICK_RANGE.end()
+            );
+        /// How often the log is warned of what the scripts could not do.
+        script_warn_interval_ticks: u32 = scripts::DEFAULT_WARN_INTERVAL_TICKS,
+            range(scripts::WARN_INTERVAL_TICKS_RANGE),
+            format!(
+                "Server ticks (30 per second) between two warnings about the commands the\n\
+                 scripts were refused and the events they missed.\n\
+                 Range: {} to {}.",
+                scripts::WARN_INTERVAL_TICKS_RANGE.start(),
+                scripts::WARN_INTERVAL_TICKS_RANGE.end()
             );
         max_input_messages_per_frame: usize = MAX_INPUT_MESSAGES_PER_FRAME,
             ceiling(1, MAX_INPUT_MESSAGES_PER_FRAME),

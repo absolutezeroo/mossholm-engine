@@ -12,6 +12,7 @@ the module you change, and update it in the same commit when its behaviour chang
 - [Client input bounds and chunk streaming](#client-input-bounds-and-chunk-streaming): No unbounded work triggered by a client, Streaming
 - [The world in memory](#the-world-in-memory): World, Acquire = load, else generate, Open sky, Chunk saves
 - [Edits](#edits): Edit capabilities, Edits, Edit decisions, Mixed cells, Fluids in cells, Changes blocks owe later, Blocks that change with time, Blocks that spread, Fluids that flow, Collapses, Block updates, Particles and sounds, Adding a block mechanism
+- [Mods' scripts](#mods-scripts): Mods' scripts
 - [Sessions and players](#sessions-and-players): Pre-game, Identity, Joins, Player rows, Player saves, Players' looks, Where players look, Emotes, Fly, Noclip, Player interest
 - [Commands and rights](#commands-and-rights): Capabilities and roles, Commands, Command dispatch, Role and grant commands, Operator console, Cheat mark
 - [Far view](#far-view): Far view
@@ -264,6 +265,14 @@ What to touch, in order:
 3. Its field in `ContentRules` (`mechanisms/rules.rs`), `BlockUpdates` (`mechanisms/updates.rs`) and `MechanismLimits` (`mechanisms/limits.rs`). The compiler then names the rest: `updates/chunks.rs` (`follow`, `ChunkOwes` when it owes something as it comes, arrival, unload), `updates/counters.rs` (`BlockCounters`, which the metrics and their file read whole), `world/acquire/saved_blocks.rs`, `ServerConfig::mechanism_limits`.
 4. `src/edit/frame/<name>.rs`: the changes it makes in a frame.
 5. What no compiler sees: its call in `settle_edits` (`src/edit/systems.rs`; the order is part of the design) and in the `tick` of `edit/test_game.rs`; its settings, in `src/config/settings.rs`; a block of it in `updates/chunk_tests.rs`, which walks every mechanism.
+
+## Mods' scripts
+
+`src/scripts.rs` (ADR 0050, `docs/specs/scripting.md`). The packs' `scripts/*.luau` are read with the content (`startup.rs`), neither hashed nor sent, and travel with the opened world to `insert_scripts`, which both binaries call. With no script, nothing is compiled and no system is added.
+
+`scripts::run` runs between `apply_edit_requests` and `settle_edits`: the edits accepted this frame (`FrameEdits::take_deeds`) and the players who came and went are queued, the runtime runs within the tick's budget, then each command is judged and made. A block set by a script is a change of the frame (`edit/frame/scripted.rs`), so it is journaled, sent and settled as any other. No collapse follows it (only a player's break brings one), and it raises no event.
+
+A script reads the world through `scripts/world.rs`. The runtime owns what it is given, so the server's `VoxelWorld` is moved into it and moved back, without copying a chunk; should the runtime not give it back (a fault of the engine), the saves halt.
 
 ## Sessions and players
 

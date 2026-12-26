@@ -152,6 +152,11 @@ pub struct Sessions {
 }
 
 impl Sessions {
+    /// The entity of `player`, while it is online.
+    pub(crate) fn entity_of(&self, player: PlayerId) -> Option<Entity> {
+        self.online.get(&player).copied()
+    }
+
     /// `player` has a player entity.
     pub fn is_online(&self, player: PlayerId) -> bool {
         self.online.contains_key(&player)

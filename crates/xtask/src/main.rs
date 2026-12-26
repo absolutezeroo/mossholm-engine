@@ -240,6 +240,7 @@ const ALLOWED_DEPS: &[(&str, &[&str])] = &[
             "game_persistence",
             "game_profiler",
             "game_profiler_bevy",
+            "game_script",
         ],
     ),
     // Everything but persistence, world generation (INV-21) and the server (ADR 0018).
