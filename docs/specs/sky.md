@@ -1,0 +1,129 @@
+# Sky and weather: plan and field reference
+
+A pack describes its sky, the server owns the hour and the weather, the client draws them. Decisions: ADR 0080 (the hour, the files), ADR 0081 (the weather), ADR 0019 (biomes on the wire, amendment of 2026-12-26); all Proposed. Reasons, sources and a whole example of both files: `reports/Data driven sky and weather.md`. Update this file when a step finishes.
+
+## In short
+
+- **Rules** (`skies/<name>.ron`, hashed): the parts of the day, the biomes that vary, which weather may follow which.
+- **Looks** (`assets/skies/<name>.ron`, the client's alone, read again with F3+A): colours and light by hour, fog, discs, stars, clouds, what falls.
+- **On the server**: one saved anchor over the world clock, and a sequence of dated spells. Two short messages, sent when something changes.
+- **On the client**: one buffer written each frame, one multiplication in `shade_lit`, one triangle for the sky, one colour function for the sky and the fog. No mesh is built or lit again when night falls.
+
+## Steps
+
+Each step is one change with its own gate. Steps 1 and 2 change neither the protocol nor the content hash. Steps 3 to 6 share one branch, so that the golden files move once for them; steps 10 and 12 change the format again. The version numbers are taken when merging.
+
+| # | One change | Gate | What can go wrong first | Status |
+|---|---|---|---|---|
+| 0 | ADR 0080, ADR 0081, the amendment of ADR 0019, this plan | The owner's answers to the open choices | | Written 2026-12-26 |
+| 1 | The frame light buffer; the sky's level and tint in `shade_lit`; `game/sky` sets them | A neutral light draws the same picture (GPU test). **Owner sees**: a night at six levels, with a cave mouth | Buffer resized; held light lost | |
+| 2 | The sky's triangle, the colour shared with the fog, the dither | A wholly fogged surface equals the sky (GPU test); `fly-bench` before and after. **Owner sees**: dusk and night without seam or bands | Drawn over fluids; eye in a fluid; title; camera without a window | |
+| 3 | Pure day arithmetic: parts, hour, anchor (`game_sim`) | Property tests: continuous across parts, midnight, rate, new length of day | Overflow; wrap at midnight; rate 0 | |
+| 4 | `skies/*.ron`: loader, hash, snapshot, reference, report | One refusal test a rule; a hostile snapshot refused; goldens to the owner | A sky no pack names; another game's sky | |
+| 5 | The anchor on the server, saved with the tick; `/time` | Kill and open again: same hour, clock untouched; refused to a player without the right | Two sets in one tick; anchor ahead of the clock | |
+| 6 | `DayTime`; the client's hour, eased and bounded in speed | Two clients with 200 ms of jitter and 5 % loss agree within a few ticks. **Owner sees**: the day turning by itself | Tick jump; clock stopped while a player loads; leave and rejoin | |
+| 7 | `assets/skies/*.ron`, with F3+A | A wrong file keeps the last good sky. **Owner tunes** the day | Looks of a pack the world does not use; no look file | |
+| 8 | Discs and stars | **Owner looks** at each phase, and at a rise behind hills | A disc below the horizon; stars that shimmer | |
+| 9 | Clouds: off, flat, boxes | The same clouds for two clients; `fly-bench`. **Owner looks** from below, above and inside | A jump where the pattern wraps; precision after months | |
+| 10 | A biome index per column in `ChunkData` (ADR 0019) | Goldens; a generated chunk and a saved one carry the same map; time per chunk | A hostile palette; cost for saved chunks | |
+| 11 | The biome layer, blended by place and time | Walk, fly and teleport over a border: no jump. **Owner looks** | Islands of one block that flicker | |
+| 12 | Weather rules: spells, forced intervals, own seed, message, `/weather` | Any date equals the walk; forcing never changes the past; no seed in the bytes sent | A table edited; a weather gone from the pack; list full | |
+| 13 | The weather's look: light, fog, clouds | **Owner looks** at each at noon, dusk and night | Two changes in one transition; crossing a biome in rain | |
+| 14 | What falls, and its cover, with a density setting | Dry under glass and a ledge, falling outside the window; measured on a weak card. **Owner looks** | A roof placed or broken in the rain; the chunk above missing | |
+| 15 | Strikes, the limit on flashes, its setting | The limiter against a hostile pack and server. **Owner looks** at full and reduced | Several strikes at once; `/weather` repeated | |
+| 16 | *Optional*: several zones, fronts that travel | One change a crossing at most. **Owner looks** at a front coming | Walking along an edge | |
+| 17 | The hour and rain asked by `responds` | `timed` and `spreads` refuse them; the same answer after a restart | The `_` arm of `passing` hides a new condition; the wrong clock | |
+| 18 | Growth by daylight and rain, the cover on the server: **an ADR of its own** | Watched equals left alone, through skips, forced rain and freezes | Growth rewritten; a burst of due stages | |
+
+## Trials
+
+Settled only on a screen or by a measure.
+
+| Trial | Question | If it fails |
+|---|---|---|
+| The sky's triangle, after the cut-out terrain, in the main opaque pass | Right with 4× anti-aliasing, with fluids, with the camera without a window? | A pass of its own between the opaque and the transparent ones, with the same pipeline |
+| The shared function on every fogged pixel | Its cost at view 32 and far view 128; is a fogged surface exactly the sky's colour? | The fog's colour computed per vertex |
+| Clouds as boxes | Cost at 1,000 blocks; does the join with the flat layer show? | Larger cells, or the flat layer alone |
+| Strips at 5 and 10 blocks | Cost on an integrated graphics card | 5 blocks by default |
+
+## Choices for the owner
+
+None is decided. The first group is in ADR 0080, the second in ADR 0081.
+
+| Choice | Recommended | Judged at step |
+|---|---|---|
+| Length of the day | 30 minutes, 9 of them dark | 6 |
+| How dark a night is | 0.20 of the day's light at full moon, 0.12 at new moon | 1 |
+| `darkness` (caves) | 0.03 instead of 0.04 | 1 |
+| Start of the fog by clear weather | 0.60 of the distance drawn, today 0.45 | 2 |
+| Skipping the night | Moves the sky alone, no beds | 5 |
+| Time while nobody plays | Stands still | 5 |
+| Looks of a server's pack | The sky's sent first, once looks travel | 7 |
+| Weather zones | One for the world first | 12 |
+| What falls through glass | Nothing | 14 |
+| Snow lying on the ground | Later, with step 18 | 18 |
+| Flashes at the first launch | Reduced | 15 |
+| Rain or daylight in growth | Decided after step 15 | 18 |
+
+## Rules: `skies/<name>.ron`
+
+At most 64 KiB, 64 weathers, 256 biomes. Unknown fields are refused; every error is collected with its file and line. Without `extends` the file is a sky, named `pack:stem`; with it, each entry fills a slot of the sky it extends (ADR 0080, point 7). A slot is a weather, a biome, one disc, or one of `day`, `sky`, `light`, `fog`, `stars`, `clouds`.
+
+| Field | Unit | Default | Bounds and checks |
+|---|---|---|---|
+| `extends` | `pack:name` | none: a sky of its own | this pack's, or one of a pack it depends on |
+| `day.parts` | list | none: always noon | 1 to 8, `from` strictly rising; a whole day of 60 to 604,800 s |
+| `day.parts[].name` | name | required | `[a-z0-9_]+`, 32 bytes, unique; what `/time set` takes |
+| `day.parts[].from` | hour of a 24 h clock | required | 0 to under 24, by 0.001 |
+| `day.parts[].lasts_s` | real seconds | required | 1 to 86,400 |
+| `day.starts_at` | hour | the first part's `from` | 0 to under 24 |
+| `day.cycle_days` | days | 1: no phases | 1 to 64 |
+| `biomes{name}.precipitation` | `warm`, `cold`, `nothing` | `warm` | a biome of the merged world generation |
+| `biomes{name}.cold_above` | block height | none | -512 to 512, within the world |
+| `first_weather` | `pack:name` | none: no weather | required if there are weathers |
+| `weathers{name}.lasts_s` | (least, most) seconds | required | 60 to 7,200, in order |
+| `weathers{name}.comes_s` | seconds | 60 | 1 to 600, at most the least `lasts_s` |
+| `weathers{name}.precipitation` | share | 0 | 0 to 1 |
+| `weathers{name}.after` | weights by weather | empty | 1 to 1,000 each; every weather can be reached and has a successor |
+
+A part spreads its hours evenly over its real seconds: a pack makes the night longer without touching a colour.
+
+The `biomes` list also numbers the biomes on the wire (ADR 0019): a look that varies a biome needs it here, if only as `()`.
+
+## Looks: `assets/skies/<name>.ron`
+
+The same stem as the rules. A list by hour holds 1 to 32 keys, sorted, and wraps around midnight. Colours are `"#rrggbb"` in sRGB, mixed in Oklab; levels and shares are mixed linearly.
+
+| Field | Unit | Default | Bounds |
+|---|---|---|---|
+| `sky[]`: `hour`, `zenith`, `horizon`, `lit` | hour, colours | today's sky; `lit` = `horizon` | `lit` is the horizon on the side of the leading disc |
+| `horizon_degrees` | height where the zenith's colour is reached | 35 | 5 to 90 |
+| `light[]`: `hour`, `level`, `at_new`, `tint` | factor of **linear** light; colour | 1; `level`; white | 0 to 1 |
+| `light_least` | the same factor | 0.10 | 0 to 1; no weather goes below it |
+| `fog`: `start`, `end` | share of the distance drawn | the client's `start_fraction`; 1 | 0 to 1; `end` at least 0.1 |
+| `discs{name}`: `texture` | file of the pack's textures | required | 256 pixels a side per phase; 8 discs |
+| `discs{}`: `size_degrees`, `noon`, `tilt_degrees` | degrees, hour when highest, degrees | 8, 12, 0 | 0.5 to 45; 0 to 24; -60 to 60 |
+| `discs{}`: `phases`, `leads` | images side by side; flag | 1; false | 1 to 64, on one disc at most (`at_new` follows it); one leader at most |
+| `stars`: `count`, `size_degrees`, `seed`, `color`, `shown[]` | number, degrees, number, colour, (hour, share) | 0, 0.35, 0, white, always | 4,096; 0.05 to 2 |
+| `clouds`: `height`, `thickness`, `cell` | blocks | none, 4, 16 | in the world; 0 to 32; 8 to 64 |
+| `clouds`: `cover`, `opacity`, `speed`, `toward_degrees`, `seed` | shares, blocks/s, degrees, number | 0.3, 1, 0.8, 270, 0 | 0 to 1; 0 to 1; 0 to 20 |
+| `biomes{}`, `weathers{}`: `sky`, `light`, `fog`, `clouds` | changes (below) | nothing | `light: (times, tint)`; `fog: (start, end, end_least)`, the last in blocks |
+| `weathers{}.comes` | (from, to) shares of `comes_s` | (0, 1) | for `clouds`, `sky` (light and fog too), `precipitation` |
+| `weathers{}.precipitation.warm`, `.cold` | `texture`, `speed` blocks/s, `slant`, `sway`, `splash` | slant 0, sway 0, no splash | 0.1 to 40; slant up to 0.27 |
+| `weathers{}.strikes`: `per_minute`, `color`, `flash` | number, colour, added light | none | up to 20; the client's limit has the last word |
+
+A change of colour is `tint` (multiply), `toward` (mix towards a colour), `gray` (mix towards its own grey) or `keys` (another list by hour). Light multiplies. Fog may only come nearer: a weather never clears a biome's mist.
+
+## First values, all to be judged by eye
+
+| Quantity | First value |
+|---|---|
+| Whole day | dawn 3, day 15, dusk 3, dark 9 minutes |
+| Night's light, full and new moon | 0.20 and 0.12, tint `#a9bbff` |
+| Rain on the sky | grey 0.75, share 0.70; light × 0.70 |
+| Storm | grey 0.40, share 0.85; light × 0.45 |
+| Clouds | height 192, 4 thick, cells of 16, 0.8 block/s, cover 0.30 |
+| Biomes blended | over 24 blocks, 1.5 s |
+| Strikes seen in a storm | 2 a minute |
+
+The ten keys of the day's colours are in the report's example.

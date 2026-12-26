@@ -34,7 +34,7 @@ Still proposed: ADR 0054, whose MCP server is not built. The shared scheduler (0
 | 0016 | [Coarse global map computed at server start, read-only input to chunk generation](0016-coarse-global-map-computed-at-server-start.md) | Accepted (2026-12-23) |
 | 0017 | [Static water, non-solid `core:water` block placed by generation, `LIQUID` flag](0017-static-water.md) | Superseded by ADR-0047 (2026-12-22) |
 | 0018 | [Integrated server for solo and LAN, in a new `game` binary that assembles `game_client` and `game_server`](0018-integrated-server-solo-and-lan.md) | Accepted (2026-12-23) |
-| 0019 | [Biome tint: per-column biome ids in `ChunkData`, colours in the content, blended client-side into the vertex colour](0019-biome-tint.md) | Accepted (2026-12-23) |
+| 0019 | [Biome tint: per-column biome ids in `ChunkData`, colours in the content, blended client-side into the vertex colour](0019-biome-tint.md) | Accepted (2026-12-23) (amendment on what an id is and how a tint is drawn Proposed 2026-12-26) |
 | 0020 | [Layered configuration in RON: server file, world settings locked at creation, client file](0020-layered-configuration.md) | Accepted |
 | 0021 | [Block definition model: one id per state, engine behaviours selected by data, fields split by consumer](0021-block-definition-model.md) | Accepted |
 | 0022 | [Block appearance: 32×32 texture array, client-side appearance files, three render buckets, box models](0022-block-appearance.md) | Accepted (amendments of 2026-12-22 and 2026-12-23 Proposed) |
@@ -86,3 +86,5 @@ Still proposed: ADR 0054, whose MCP server is not built. The shared scheduler (0
 | 0077 | [The game's own profiler records, and Perfetto shows](0077-the-games-own-profiler-records-and-perfetto-shows.md) | Proposed (2026-12-25) |
 | 0078 | [Block mechanisms are a domain under the world and the edits, with one contract](0078-block-mechanisms-are-a-domain-under-the-world-and-the-edits.md) | Accepted (2026-12-26) |
 | 0079 | [The game's own menus are looks in packs, filled by a closed list of engine elements](0079-the-game-s-own-menus-are-looks-in-packs-filled-by-a-closed-l.md) | Accepted (2026-12-26) |
+| 0080 | [The hour is a saved anchor over the world clock, and a pack describes the sky in rules and looks](0080-the-hour-is-a-saved-anchor-and-a-pack-describes-the-sky.md) | Proposed (2026-12-26) |
+| 0081 | [Weather is a sequence of dated spells the server computes, and clients never get its seed](0081-weather-is-a-computed-sequence-of-dated-spells.md) | Proposed (2026-12-26) |
