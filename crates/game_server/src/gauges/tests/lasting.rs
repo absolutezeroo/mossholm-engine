@@ -1,7 +1,7 @@
 //! What lasts on a player: given, given again, over, followed by another, resisted, and kept or not by
 //! a death, a leave and a pack taken away.
 
-use game_content::blocks::{FluidContact, PackSource, load_packs};
+use game_content::blocks::{BodyDeed, FluidContact, PackSource, load_packs};
 use game_content::harms::{HarmSource, load_harms};
 use game_content::statuses::{StatusSource, load_statuses};
 use game_content::test_support::{
@@ -22,7 +22,8 @@ const HARMS: [(&str, &str); 3] = [
     ),
     ("cold.ron", r#"(takes_from: "m:life")"#),
 ];
-const STATUSES: [(&str, &str); 10] = [
+const STATUSES: [(&str, &str); 11] = [
+    ("weak.ron", "(body: (walk: -10))"),
     (
         "fire.ron",
         r#"(lasts_s: 4, gauges: [(gauge: "m:life", each_s: -1, harm: "m:burn")])"#,
@@ -74,7 +75,15 @@ impl Game {
             dir: "content/m",
             manifest: MANIFEST,
             block_files: &[],
-            gauge_files: &[("life.ron", "(max: 20, at_min: die)")],
+            gauge_files: &[
+                ("life.ron", "(max: 20, at_min: die)"),
+                (
+                    "power.ron",
+                    r#"(max: 20, gives: [
+                        (status: "m:weak", when: gauge(name: "m:power", under: 6)),
+                    ])"#,
+                ),
+            ],
             ..engine
         };
         let loaded = load_packs(&[engine, pack]).unwrap();
@@ -186,6 +195,62 @@ impl Game {
 }
 
 const S: u32 = TICK_HZ;
+
+/// The rule of a block gives a status, for its own time or the status's, and takes one off.
+#[test]
+fn the_rule_of_a_block_gives_and_ends() {
+    let mut game = Game::new();
+    let give = |status: &str, lasts_ms| BodyDeed::Give {
+        status: status.into(),
+        lasts_ms,
+    };
+    game.act(|on| on.struck(&give("m:proof", Some(1_000))));
+    game.act(|on| on.struck(&give("m:wet", None)));
+    game.act(|on| on.struck(&give("m:nothing", None)));
+    assert_eq!(game.held(), [("proof", 1, Some(S)), ("wet", 1, None)]);
+    let end = |status: &str| BodyDeed::End {
+        status: status.into(),
+    };
+    game.act(|on| on.struck(&end("m:wet")));
+    game.act(|on| on.struck(&end("m:nothing")));
+    assert_eq!(game.held(), [("proof", 1, Some(S))]);
+}
+
+/// What a gauge gives is had as long as the gauge says, whatever else takes it off or gives it, and goes
+/// with the player's death.
+#[test]
+fn a_gauge_gives_and_takes_off_its_status() {
+    let mut game = Game::new();
+    let weak = |game: &Game| game.held().iter().any(|(name, ..)| *name == "weak");
+    let (life, power) = (0, 1);
+    let set = |game: &mut Game, gauge: usize, value: i32| {
+        game.act(|on| {
+            let now = on.at.clock();
+            on.rules.set(&mut on.gauges.held, gauge, value, now);
+        });
+        game.ticks(1);
+    };
+    assert!(!weak(&game));
+    set(&mut game, power, 5_999);
+    assert!(weak(&game));
+    game.act(|on| {
+        let kind = on.bodies.statuses.number("m:weak").unwrap();
+        assert!(on.end(kind));
+    });
+    game.ticks(1);
+    assert!(weak(&game), "taken off, it comes back");
+    set(&mut game, power, 6_000);
+    assert!(!weak(&game));
+    assert!(game.give("weak"));
+    game.ticks(1);
+    assert!(!weak(&game), "given, it goes");
+    set(&mut game, power, 1_000);
+    assert!(weak(&game));
+    let saved = game.act(|on| (on.gauges).statuses_to_save(Some(on.rules), on.statuses, on.at));
+    assert_eq!(saved, Some(Vec::new()), "the gauge says it, not the save");
+    set(&mut game, life, 0);
+    assert!(!weak(&game), "dead");
+}
 
 #[test]
 fn a_status_takes_its_due_then_is_over() {
@@ -381,7 +446,7 @@ fn a_player_comes_back_with_what_was_left() {
 fn statuses_are_saved_when_they_changed() {
     let mut game = Game::new();
     let save = |game: &mut Game| {
-        game.act(|lasting| (lasting.gauges).statuses_to_save(lasting.statuses, lasting.at))
+        game.act(|on| (on.gauges).statuses_to_save(Some(on.rules), on.statuses, on.at))
             .map(|rows| rows.len())
     };
     // One who entered without any.

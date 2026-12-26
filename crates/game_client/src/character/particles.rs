@@ -1,30 +1,33 @@
-//! The particles of characters (ADR 0083): those of the movement and the emote a character plays, at
-//! the moments its files say, and those the parts it wears give off. Each starts from a bone, where the
-//! last frame drew it.
+//! The particles of characters (ADR 0083): those of the movement and the emote a character plays, of
+//! the statuses it bears and of what it consumes, at the moments its files say, and those the parts it
+//! wears give off. Each starts from a bone, where the last frame drew it.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use game_content::animations::BodySlot;
+use game_content::animations::{BodySlot, CharacterAnimations, ConsumeClip};
 use game_content::particles::ClipParticles;
-use game_net::PlayerEmote;
-use game_sim::{Blocks, MoveAbilities, SimVel, TICK_HZ};
+use game_net::{PlayerAction, PlayerEmote};
+use game_sim::{Blocks, Items, MoveAbilities, SimVel, Statuses, TICK_HZ, Tick};
+use game_voxel::ItemTypeId;
 
 use super::PlayerSkins;
 use super::animation::{Animator, PosesCharacters};
 use super::parts::Worn;
 use super::spawn::{CharacterBones, CharacterModel};
+use super::statuses::held;
 use crate::net::players::smoothing::OtherPlayer;
 use crate::particles::looks::Looks;
 use crate::particles::pool::{Place, Start};
 use crate::particles::{Dice, Starts, StartsParticles, play};
+use crate::player::control::{Consuming, LocalPlayer};
 use crate::schedule::ClientSet;
 use crate::units::BLOCKS_PER_SECOND_PER_UNIT;
 
 /// Past this speed, in blocks a second, a character moves.
 const MOVES: f32 = 0.5;
-/// An emote seen for the first time this many seconds after it started is seen from its start.
+/// An emote, or an item being consumed, seen for the first time this many seconds after it started is seen from its start.
 const LATE_S: f32 = 0.5;
 
 pub(super) fn plugin(app: &mut App) {
@@ -46,12 +49,38 @@ pub(super) struct Played {
     body: Option<(BodySlot, f32)>,
     /// By the tick it started at.
     emote: Option<(u32, f32)>,
+    /// What it consumes, as the emote.
+    consume: Option<(u32, f32)>,
+    /// How many items the server says this client's player consumed.
+    count: Option<u8>,
     /// What it plays in this frame: its sounds go by the same (`super::sounds`).
     pub body_now: Option<(BodySlot, Moment)>,
     pub emote_now: Option<(String, Moment)>,
+    pub consume_now: Option<Moment>,
+    /// The statuses it bears in a way its packs say, each with how long it has.
+    statuses: BTreeMap<String, f32>,
+    pub statuses_now: Vec<(String, Moment)>,
+    /// It is done with [`Self::item`] in this frame.
+    pub consumed: bool,
+    /// What it consumes, or did last.
+    pub item: Option<ItemTypeId>,
     pub moves: bool,
     /// How fast it goes, in blocks a second: what it gives off goes with it.
     pub speed: Vec3,
+}
+
+impl Played {
+    /// It has the statuses `held` in this frame, `seconds` after the last one.
+    fn bears<'a>(&mut self, held: impl Iterator<Item = &'a str>, seconds: f32) {
+        let before = std::mem::take(&mut self.statuses);
+        self.statuses_now.clear();
+        for name in held {
+            let moment =
+                (before.get(name)).map_or((None, 0.0), |time| (Some(*time), time + seconds));
+            self.statuses.insert(name.to_owned(), moment.1);
+            self.statuses_now.push((name.to_owned(), moment));
+        }
+    }
 }
 
 /// A frame of something that is played, in seconds since it began: the one before, `None` when it begins
@@ -89,6 +118,71 @@ fn goes_on<K: PartialEq + Copy>(held: &mut Option<(K, f32)>, key: K, seconds: f3
             *held = Some((key, 0.0));
             (None, 0.0)
         }
+    }
+}
+
+/// As [`goes_on`], for what is played or consumed since `since`, `elapsed` seconds ago as far as is known.
+fn plays(held: &mut Option<(u32, f32)>, (since, elapsed): (u32, f32), seconds: f32) -> Moment {
+    let moment = goes_on(held, since, seconds);
+    if moment.0.is_none() && elapsed > LATE_S {
+        // It was there before this client saw it: what it started then is over.
+        *held = Some((since, elapsed));
+        return (Some(elapsed), elapsed);
+    }
+    moment
+}
+
+/// What this client's player consumes.
+#[derive(SystemParam)]
+pub(super) struct Consumption<'w> {
+    consuming: Option<Res<'w, Consuming>>,
+    tick: Option<Res<'w, Tick>>,
+    items: Option<Res<'w, Items>>,
+}
+
+impl Consumption<'_> {
+    /// Puts in `played` what its player consumes in this frame, and whether it is done with one: `other`
+    /// as it is drawn, else this client's own, `action` being what the server says of it.
+    fn follow(
+        &self,
+        played: &mut Played,
+        other: Option<&OtherPlayer>,
+        action: Option<&PlayerAction>,
+        seconds: f32,
+    ) {
+        let (now, item, consumed) = if let Some(other) = other {
+            let now = (other.consuming())
+                .map(|drawn| (drawn.start, drawn.elapsed as f32 / TICK_HZ as f32));
+            (now, other.item(), other.consumed())
+        } else {
+            let count = action.map(|action| action.consumed);
+            let before = std::mem::replace(&mut played.count, count);
+            let own = self.consuming.as_deref().zip(self.tick.as_deref());
+            let now = own.and_then(|(consuming, tick)| consuming.under_way(*tick));
+            (
+                now.map(|now| (now.start, 0.0)),
+                own.and_then(|(consuming, _)| consuming.item()),
+                before.zip(count).is_some_and(|(before, now)| before != now),
+            )
+        };
+        // Its last one is gone from the hand as it is done with.
+        if now.is_some() || played.item.is_none() {
+            played.item = item;
+        }
+        played.consumed = consumed;
+        played.consume_now = now.map(|now| plays(&mut played.consume, now, seconds));
+        if now.is_none() {
+            played.consume = None;
+        }
+    }
+
+    /// What its packs say of consuming `item`.
+    pub(super) fn look<'a>(
+        &self,
+        animations: &'a CharacterAnimations,
+        item: Option<ItemTypeId>,
+    ) -> Option<&'a ConsumeClip> {
+        animations.consumes(self.items.as_ref()?.get(item?)?)
     }
 }
 
@@ -150,11 +244,14 @@ pub(super) fn give_off(
         (
             &SimVel,
             Option<&OtherPlayer>,
-            Option<&PlayerEmote>,
+            (Option<&PlayerEmote>, Option<&PlayerAction>),
             Option<&Worn>,
             Option<&MoveAbilities>,
+            Option<&Statuses>,
+            Has<LocalPlayer>,
         ),
     >,
+    consumption: Consumption<'_>,
     mut giving: Giving<'_, '_>,
     mut dice: Local<'_, Dice>,
     mut commands: Commands<'_, '_>,
@@ -166,7 +263,8 @@ pub(super) fn give_off(
             commands.entity(model).try_insert(Played::default());
             continue;
         };
-        let Ok((&simulated, other, emote, worn, abilities)) = characters.get(parent.parent())
+        let Ok((&simulated, other, (emote, action), worn, abilities, statuses, local)) =
+            characters.get(parent.parent())
         else {
             continue;
         };
@@ -210,13 +308,7 @@ pub(super) fn give_off(
                 .map(|emote| (emote, 0.0)),
         };
         if let Some((emote, elapsed)) = emoting {
-            let (mut before, mut now) = goes_on(&mut played.emote, emote.since, seconds);
-            if before.is_none() && elapsed > LATE_S {
-                // It was there before this client saw it: what it started then is over.
-                (before, now) = (Some(elapsed), elapsed);
-                played.emote = Some((emote.since, elapsed));
-            }
-            let moment = (before, now);
+            let moment = plays(&mut played.emote, (emote.since, elapsed), seconds);
             played.emote_now = Some((emote.emote.as_str().to_owned(), moment));
             let filled = skins.animations.emote.get(emote.emote.as_str());
             if let Some(filled) = filled {
@@ -225,6 +317,27 @@ pub(super) fn give_off(
         } else {
             played.emote = None;
             played.emote_now = None;
+        }
+
+        if local || other.is_some() {
+            consumption.follow(&mut played, other, action, seconds);
+            let look = consumption.look(&skins.animations, played.item);
+            if let Some((look, moment)) = look.zip(played.consume_now) {
+                clip(&mut giving, &look.particles, moment);
+            }
+            if let Some(look) = look.filter(|_| played.consumed) {
+                clip(&mut giving, &look.end_particles, (None, 0.0));
+            }
+        }
+
+        let own = consumption.tick.as_deref().filter(|_| local).copied();
+        let bears = &skins.animations.status;
+        let names = held(statuses, own).map(|status| status.name.as_str());
+        played.bears(names.filter(|name| bears.contains_key(*name)), seconds);
+        for (name, moment) in &played.statuses_now {
+            if let Some(filled) = bears.get(name) {
+                clip(&mut giving, &filled.clip.particles, *moment);
+            }
         }
 
         let is_moving = speed.length() > MOVES;
@@ -285,6 +398,35 @@ mod tests {
         // At 0, 0.5, 1, 1.5.
         assert_eq!(count(&at(0.0, Some(0.5)), 2.0), 4);
         assert_eq!(count(&at(1.0, Some(0.5)), 2.0), 2);
+    }
+
+    /// Seen from its start, it gives what it starts with; seen late, only what comes after.
+    #[test]
+    fn what_was_there_before_is_joined_where_it_is() {
+        let first = at(0.0, None);
+        let mut held = None;
+        assert!(starts(&first, plays(&mut held, (7, 0.1), 0.1)));
+        assert!(!starts(&first, plays(&mut held, (7, 0.2), 0.1)));
+        let mut held = None;
+        let late = plays(&mut held, (7, 0.9), 0.1);
+        assert_eq!(late, (Some(0.9), 0.9));
+        assert!(!starts(&first, late));
+        assert!(starts(&at(1.0, None), plays(&mut held, (7, 1.0), 0.2)));
+    }
+
+    #[test]
+    fn a_status_goes_on_as_long_as_it_is_borne() {
+        let mut played = Played::default();
+        let mut frame = |names: &[&str]| {
+            played.bears(names.iter().copied(), 0.5);
+            played.statuses_now.clone()
+        };
+        let is = |name: &str, moment| (name.to_owned(), moment);
+        assert_eq!(frame(&["a:b"]), [is("a:b", (None, 0.0))]);
+        let both = frame(&["a:b", "a:c"]);
+        assert_eq!(both, [is("a:b", (Some(0.0), 0.5)), is("a:c", (None, 0.0))]);
+        assert_eq!(frame(&["a:c"]), [is("a:c", (Some(0.0), 0.5))]);
+        assert_eq!(frame(&["a:b"]), [is("a:b", (None, 0.0))]);
     }
 
     #[test]

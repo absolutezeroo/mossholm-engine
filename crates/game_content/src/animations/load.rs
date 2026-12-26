@@ -6,8 +6,8 @@ use game_voxel::registry::is_valid_name;
 
 use super::{
     AnimationPack, AnimationsFile, BodySlot, CharacterAnimations, Filled, InHand,
-    MAX_ANIMATIONS_FILE_BYTES, MAX_CLIP_FADE_MS, MAX_CLIP_NAME_BYTES, MAX_HAND_CLIPS, Poise,
-    STRIDE_RANGE,
+    MAX_ANIMATIONS_FILE_BYTES, MAX_CLIP_FADE_MS, MAX_CLIP_NAME_BYTES, MAX_HAND_CLIPS,
+    MAX_STATUS_CLIPS, Poise, STRIDE_RANGE,
 };
 use crate::{
     ContentError, LoadError,
@@ -55,7 +55,9 @@ struct Slots {
     mine: BTreeMap<InHand, Entry<super::StrikeClip>>,
     uses: BTreeMap<InHand, Entry<super::StrikeClip>>,
     hold: BTreeMap<InHand, Entry<super::HoldClip>>,
+    consume: BTreeMap<InHand, Entry<super::ConsumeClip>>,
     emote: BTreeMap<String, Entry<super::EmoteClip>>,
+    status: BTreeMap<String, Entry<super::StatusClip>>,
     poise: BTreeMap<Poise, Entry<f32>>,
 }
 
@@ -180,6 +182,34 @@ impl Load<'_> {
             let with = clip.with.clone();
             fill(&mut slots.hold, with, clip, &at, source, &mut self.errors);
         }
+        for mut clip in read.consume {
+            let at = format!("{}: consume with {}", source.file, clip.with);
+            self.clip(&at, source.pack, &clip.clip, &mut clip.model);
+            self.clip_name(&at, clip.first_person.as_deref());
+            self.fade(&at, clip.fade_ms);
+            for particles in [&clip.particles, &clip.end_particles] {
+                self.particles(&at, particles);
+            }
+            for sounds in [&clip.sounds, &clip.end_sounds] {
+                self.sounds(&at, sounds);
+            }
+            let particles = (clip.end_particles.iter()).map(|one| (one.at_s, one.every_s));
+            let sounds = (clip.end_sounds.iter()).map(|one| (one.at_s, one.every_s));
+            if (particles.chain(sounds)).any(|(at_s, every_s)| at_s > 0.0 || every_s.is_some()) {
+                let message = "what comes at its end has no `at_s` nor `every_s`".to_owned();
+                self.error(&at, message);
+            }
+            self.in_hand(&at, source, &clip.with);
+            let with = clip.with.clone();
+            fill(
+                &mut slots.consume,
+                with,
+                clip,
+                &at,
+                source,
+                &mut self.errors,
+            );
+        }
         for (name, mut clip) in read.emote {
             let at = format!("{}: emote `{name}`", source.file);
             self.clip(&at, source.pack, &clip.clip, &mut clip.model);
@@ -188,6 +218,15 @@ impl Load<'_> {
             self.sounds(&at, &clip.sounds);
             self.named(&at, source, &name);
             fill(&mut slots.emote, name, clip, &at, source, &mut self.errors);
+        }
+        for (name, mut clip) in read.status {
+            let at = format!("{}: status `{name}`", source.file);
+            self.clip(&at, source.pack, &clip.clip, &mut clip.model);
+            self.fade(&at, clip.fade_ms);
+            self.particles(&at, &clip.particles);
+            self.sounds(&at, &clip.sounds);
+            self.named(&at, source, &name);
+            fill(&mut slots.status, name, clip, &at, source, &mut self.errors);
         }
         for (poise, value) in read.poise {
             let at = format!("{}: poise {}", source.file, poise.name());
@@ -283,7 +322,9 @@ impl Load<'_> {
                 ("mine", slots.mine.len(), MAX_HAND_CLIPS),
                 ("use", slots.uses.len(), MAX_HAND_CLIPS),
                 ("hold", slots.hold.len(), MAX_HAND_CLIPS),
+                ("consume", slots.consume.len(), MAX_HAND_CLIPS),
                 ("emote", slots.emote.len(), MAX_EMOTES),
+                ("status", slots.status.len(), MAX_STATUS_CLIPS),
             ] {
                 if count > most {
                     let message = format!("{count} `{what}` entries, at most {most}");
@@ -295,7 +336,9 @@ impl Load<'_> {
                 mine: filled(slots.mine),
                 uses: filled(slots.uses),
                 hold: filled(slots.hold),
+                consume: filled(slots.consume),
                 emote: filled(slots.emote),
+                status: filled(slots.status),
                 poise: filled(slots.poise),
             };
             let (calm, hard) = (Poise::LandCalm, Poise::LandHard);

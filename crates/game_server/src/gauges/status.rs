@@ -4,7 +4,7 @@
 //! again only when they change.
 
 use bevy::prelude::*;
-use game_content::blocks::FluidContact;
+use game_content::blocks::{BodyDeed, FluidContact};
 use game_content::statuses::{Again, Cannot, PackStatuses, StatusBody, StatusRules};
 use game_persistence::{MAX_SAVED_STATUSES, StoredStatus};
 use game_protocol::{BoundedList, ContentName};
@@ -260,18 +260,41 @@ impl Lasting<'_, '_> {
         if started && let Some(status) = self.bodies.statuses.number(kind.name.as_str()) {
             self.gauges.harmed.note(News::Started { status });
         }
-        self.once(kind);
+        self.move_gauges(&kind.once, Source::Status);
         true
     }
 
-    /// Harms the player by `kind` for `amount` thousandths as a block would, one who builds freely
-    /// being spared, with the statuses the harm gives.
-    pub fn deal(&mut self, kind: u16, amount: i32) {
+    /// What the rule of a block does to the player. A harm or a status that is not there does nothing: the
+    /// content's loader checked them.
+    pub(super) fn struck(&mut self, does: &BodyDeed) {
+        let bodies = self.bodies;
+        match does {
+            BodyDeed::Harm { harm, amount } => {
+                if let Some(kind) = bodies.touch.kind(harm) {
+                    self.deal(kind, *amount, Source::Block);
+                }
+            }
+            BodyDeed::Give { status, lasts_ms } => {
+                if let Some(status) = bodies.statuses.number(status) {
+                    self.give(status, lasts_ms.map(status_ticks));
+                }
+            }
+            BodyDeed::End { status } => {
+                if let Some(status) = bodies.statuses.number(status) {
+                    self.end(status);
+                }
+            }
+        }
+    }
+
+    /// Harms the player by `kind` for `amount` thousandths, from `source`: one who builds freely or is
+    /// where nothing harms is spared. With the statuses the harm gives.
+    pub fn deal(&mut self, kind: u16, amount: i32, source: Source) {
         let hit = Hit {
             kind,
             amount,
             every: 0,
-            source: Source::Script,
+            source,
         };
         let now = self.at.clock;
         let PlayerGauges {
@@ -279,6 +302,11 @@ impl Lasting<'_, '_> {
         } = &mut *self.gauges;
         let took = harmed.take(self.bodies, self.rules, held, hit, now, false);
         *told &= !took;
+        self.give_harms();
+    }
+
+    /// Gives the statuses that harms brought.
+    pub(super) fn give_harms(&mut self) {
         for kind in std::mem::take(&mut self.gauges.harmed.gives) {
             self.give(kind, None);
         }
@@ -289,6 +317,11 @@ impl Lasting<'_, '_> {
         let bodies = self.bodies;
         let name = bodies.statuses.get(kind).map(|kind| &kind.name);
         self.keep(Why::Taken, |held| Some(&held.name) != name)
+    }
+
+    /// Takes every status off.
+    pub(super) fn end_all(&mut self) {
+        self.keep(Why::Taken, |_| false);
     }
 
     /// The player died: it keeps those that say so.
@@ -342,8 +375,26 @@ impl Lasting<'_, '_> {
                 self.renew(kind);
             }
         }
-        for kind in std::mem::take(&mut self.gauges.harmed.gives) {
-            self.give(kind, None);
+        self.give_harms();
+    }
+
+    /// Gives and takes off those the gauges decide of, as they were last worked out.
+    pub(super) fn follow_gauges(&mut self) {
+        let (bodies, rules) = (self.bodies, self.rules);
+        let changed: Vec<(&str, bool)> = (rules.given(&self.gauges.held))
+            .filter(|(name, wanted)| {
+                *wanted != self.statuses.iter().any(|held| held.name.as_str() == *name)
+            })
+            .collect();
+        for (name, wanted) in changed {
+            let Some(kind) = bodies.statuses.number(name) else {
+                continue;
+            };
+            if wanted {
+                self.give(kind, None);
+            } else {
+                self.end(kind);
+            }
         }
     }
 
@@ -430,13 +481,14 @@ impl Lasting<'_, '_> {
         self.gauges.harmed.resists = resists;
     }
 
-    /// What a status does to gauges as it is given.
-    fn once(&mut self, kind: &StatusKind) {
+    /// Adds to gauges at once, in thousandths, or takes from them by a kind of harm or by none, what comes
+    /// from `source`; one who builds freely is spared.
+    pub(super) fn move_gauges(&mut self, moves: &[(usize, i32, Option<u16>)], source: Source) {
         let (bodies, rules, now) = (self.bodies, self.rules, self.at.clock);
         let PlayerGauges {
             held, harmed, told, ..
         } = &mut *self.gauges;
-        for &(gauge, amount, harm) in &kind.once {
+        for &(gauge, amount, harm) in moves {
             let moved = match harm {
                 _ if amount > 0 => rules.add(held, gauge, amount, now).is_some(),
                 Some(kind) => {
@@ -444,7 +496,7 @@ impl Lasting<'_, '_> {
                         kind,
                         amount: amount.saturating_neg(),
                         every: 0,
-                        source: Source::Status,
+                        source,
                     };
                     harmed.take(bodies, rules, held, hit, now, false)
                 }

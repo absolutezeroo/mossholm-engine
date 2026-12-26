@@ -1,0 +1,10 @@
+// The item `mossholm_survival:honey_bottle`: drunk hungry or not, it ends poison and leaves its bottle (ADR 0086).
+(
+    stack: (max: 16),
+    consumed: (
+        takes_s: 2,
+        gauges: [(gauge: "mossholm_survival:hunger", by: 6)],
+        ends: ["mossholm_survival:poison"],
+        leaves: "mossholm_survival:glass_bottle",
+    ),
+)

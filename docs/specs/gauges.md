@@ -19,6 +19,7 @@ hold is in `docs/pack-reference/`; the rest of this page is a plan. Scripts: `do
 - `changes`: a list of `each_s` with a `when`: sprinting, walking, swimming, flying, still, eyes in
   something not breathable, in a fluid, weather, sky open, the hour, the biome, another gauge above
   or below a mark, a status held, so long since a harm. `all`, `any` and `not` combine them.
+- `gives`: statuses had as long as a test holds, with the same tests as `changes` ("What a gauge shows" below).
 - `at_min`, `at_max`, `marks`: what is done once as it is reached (give or end a status, harm, die,
   particles, a sound), and what is told to scripts.
 - `spent_by`: `sprint` or `jump`, and whether that needs some left. Predicted.
@@ -90,15 +91,17 @@ The scripts' own work is merged. Steps G1 to G3b touch none of its files; G4a do
 
 | Step | Content | Status |
 |---|---|---|
-| G1 | Gauges: files, bounds, computed from the clock, saved, sent, HUD files, `/gauge` | written, not compiled |
-| G2 | Harm and death: fall, breath, fluids, `hurts`, `cushions`; the death screen, coming back | written, not compiled |
-| G3 | Statuses: length, adding up, predicted changes of the body; `/status` | written, not compiled |
-| G3b | The look of statuses and harms: list on the screen, tint, veil, lean, particles, sound | written, not compiled |
-| G4a | The script modules `gauges`, `statuses`, `harms` | written, not compiled; guest not rebuilt |
-| G4b | Consumed items, `responds` and `areas`, animations, particles and sounds by gauge | |
+| G1 | Gauges: files, bounds, computed from the clock, saved, sent, HUD files, `/gauge` | compiled, tests not run |
+| G2 | Harm and death: fall, breath, fluids, `hurts`, `cushions`; the death screen, coming back | compiled, tests not run |
+| G3 | Statuses: length, adding up, predicted changes of the body; `/status` | compiled, tests not run |
+| G3b | The look of statuses and harms: list on the screen, tint, veil, lean, particles, sound | compiled, tests not run |
+| G4a | The script modules `gauges`, `statuses`, `harms` | compiled, guest rebuilt, tests not run |
+| G4b | Consumed items | written, not compiled |
+| G4b | `responds` and `areas` | written, not compiled; `harmless` not in the script API yet |
+| G4b | Animations, particles and sounds by gauge | written, not compiled |
 
-Compiled once, at the end. The game pack turns on life, breath and falls; hunger is there but off
-until something can be eaten.
+Compiled once, at the end. The game pack turns on life, breath, falls and hunger. Its food and potions
+come by `/give` alone until drops and recipes exist (step I5).
 
 ## Cases, each a test before the code
 
@@ -184,6 +187,103 @@ until something can be eaten.
 | A look, an effect or a sound that is not there | Said once in the log; the rest shows |
 | A pack's looks edited while the game runs | F3+A reads them again; one that does not hold changes nothing |
 | A look file that does not hold as the game starts | No look at all, and the log says why |
+
+## What G4b decides: what is consumed
+
+- An item's file says all of it (`consumed: (...)`): how long its use is held, while which gauges are under
+  a value it may begin, what it adds to gauges or takes, the statuses it gives (always or by chance) and
+  ends, the item it leaves. An item of any kind may be, a block or a tool too.
+- The client holds the use button and says when it starts and stops; the time is the server's. A block to
+  use or a cell to place in comes first: eating is what is left to that button.
+- One item goes and its effects come in the same commit, or neither. Without room for what it `leaves`,
+  nothing is consumed.
+- It ends for nothing when its player stops, mines, places or uses a block, dies, or no longer has that
+  stack in that slot. The client stops when another slot is chosen. Held on, it starts again after a rest.
+- `while_under` stops a start, never an end: a gauge filled meanwhile wastes nothing already begun.
+- What takes from a gauge may be a `harm`: resisted, seen and told as any other.
+- Who builds freely may consume any item, loses none, and gets its statuses.
+- The others see the hand go to the mouth from the start they are told of (`Act::Consuming`), and what is
+  given off at the end (`PlayerAction::consumed`). The clip, its particles and its sounds are the look of
+  the character (`consume` of `assets/animations/`), by item, by class, or for anything.
+- An empty stomach takes life down to its last half heart and no further, by the pack's own `when`: until
+  the game gives food by itself, a player must never be starved to death by what it cannot find.
+
+| Case | What happens |
+|---|---|
+| The start is answered late, the stop comes on time | It counts, within the tolerance mining has |
+| Two starts in a row | The second waits a fifth of a second: each is told to all who see |
+| The commit is refused | Nothing goes, nothing is given |
+| The stack moved, dropped or swapped meanwhile | It ends for nothing |
+| The last use of an item that wears | Then only, it leaves its other item |
+| A look with no `consume` entry | Nothing is drawn; the rules are the same |
+| An item gives a status and ends all of them | It ends first, then gives |
+
+## What G4b decides: blocks and places
+
+- A block's rule (`responds`) may `harm`, `give` a status or `end` one: to the players on the block or in its
+  outline, or `within` so many blocks of it (16 at most). With `after`, a block does it again and again while
+  someone holds its chunk; with `stepped_on` or `entered`, to who comes.
+- `hurts` stays what a block does by being touched; a rule is for what depends on its state, on an event or
+  on a distance.
+- Who is struck is decided as the rule runs, on the world as it then is; it is done to their gauges at the
+  next tick. A rule put off (someone in the way) strikes nobody until it runs.
+- A place is harmless in two ways: an area a mod protects, once it says `harmless`, and `safe_spawn_blocks`
+  of `server.ron`, so many blocks around the spawn point (0: nowhere), which protects no block.
+- Where nothing harms, no kind of harm takes anything, as time passes or at once, scripts' included, so no
+  harm gives its status either. What goes down with no `harm` goes on: breath, hunger. `/harm` alone acts.
+
+| Case | What happens |
+|---|---|
+| A player on a block of several cells | Struck once: the block answers as one |
+| Two blocks strike in one tick | Both do; a harm of a rule waits for no `every_ms` |
+| One who builds freely | Takes no harm, gets the statuses |
+| Dead, being placed, or gone in between | Nothing, and nothing is kept for later |
+| Thousands of blocks at once | 256 deeds a frame, the rest are left out |
+| Poisoned, then into a harmless place | The status stays and takes nothing there |
+| An area saved by an older version | Read as before: not harmless |
+
+```ron
+// In `components` of a block with `properties: { "on": bool }`: while on, it heals who is near.
+responds(rules: [
+    (on: [after(ms: 2000)], when: { "on": true },
+     do: [give(status: "mymod:regeneration", lasts_s: 3, within: 4)]),
+])
+```
+
+## What G4b decides: what a gauge shows
+
+- One way for all of it: a gauge **gives a status** as long as something is so (`gives`), and the status is
+  what is seen and heard. Nothing else is needed of a gauge: everybody already gets the statuses of who they
+  see, and a status already has its colour, its veil, its particles, its sounds and what it does to the body.
+- The gauge alone decides of that status. Given by something else, it goes at the next tick; taken off, it
+  comes back. So it has no `lasts_s`, and one gauge alone gives it. It is not saved: the gauge says it again.
+- A character's file says how a status is **borne** (`status` of `assets/animations/`): a clip in a loop,
+  added to what the body does. Several add up. What must fall on its beat, a gulp of air or the beats of a
+  heart, goes there too (`every_s`); what comes at no set moment stays in the status's look.
+- The values stay their player's: the others see that one is out of breath, never how much is left.
+- The game: `winded` and `choking` by the breath, `wounded` by the life, `famished` by the hunger. They
+  change how a player looks and sounds, not what it can do: one line in the status's file would (`cannot:
+  [sprint]`), once food can be found.
+
+| Case | What happens |
+|---|---|
+| A value stays about the mark | It comes and goes, a tick each at the least; the clip fades, so the body does not jump. |
+| Two gauges give one status | Refused as the packs load, both files named |
+| The status is of no pack, or ends by itself | Refused as the packs load |
+| Dead | It goes with the others; nothing is given until the player is back |
+| It builds without paying | None, unless the gauge goes down for it too |
+| `/status` gives or ends one | Undone at the next tick |
+| The mod no longer gives it | A player who had it comes back without it |
+| Swimming, or crawling | The clip goes out; its sounds go on |
+| Several borne at once | Each turn is added: keep them small |
+| 32 statuses held already | It waits for room |
+
+```ron
+// gauges/food.ron
+gives: [(status: "mymod:weak", when: gauge(name: "mymod:food", under: 6))],
+// assets/animations/player.ron
+status: {"mymod:weak": (clip: "weak", sounds: [(sound: "mymod:sigh", from: "head", every_s: 4)])},
+```
 
 ## Bounds
 

@@ -552,7 +552,7 @@ in `docs/specs/gauges.md`, "With the scripts". Cases, each settled:
 - **A player who enters dead** dies again in the engine and is not told as dying.
 - **Entering** tells nothing: no `started` for the statuses it kept, no `reached` for a gauge full.
 - **`reached`** says the lowest or highest value alone; marks within a gauge are not built.
-- **Not there**: `consumed` items, a `harmless` flag on areas.
+- **Not there**: an event for consumed items, a `harmless` flag on `areas.protect` (the server keeps it).
 
 ### Containers
 

@@ -51,6 +51,7 @@ use std::collections::BTreeSet;
 use crate::mechanisms::{BlockUpdates, MechanismLimits};
 use crate::protected::Areas;
 use bevy::prelude::*;
+use game_content::blocks::BodyDeed;
 use game_protocol::{Edit, ParticlesStarted, PlayerId, SoundStarted, WorldToClient};
 use game_sim::{Applied, Tick};
 use game_voxel::{BlockId, BlockPos, Cell, ChunkPos, ItemTypeId};
@@ -197,6 +198,8 @@ pub(crate) struct FrameEdits {
     particles: Vec<ParticlesStarted>,
     /// And the sounds.
     sounds: Vec<SoundStarted>,
+    /// What they did to players.
+    struck: Vec<(PlayerId, BodyDeed)>,
     /// What players did with blocks, for the mods' scripts.
     deeds: Vec<Deed>,
     /// The blocks a signal changed, with what each became, for the mods' scripts.
@@ -290,6 +293,10 @@ impl FrameEdits {
     /// What its rules started, taken.
     pub(crate) fn take_particles(&mut self) -> Vec<ParticlesStarted> {
         std::mem::take(&mut self.particles)
+    }
+
+    pub(crate) fn take_struck(&mut self) -> Vec<(PlayerId, BodyDeed)> {
+        std::mem::take(&mut self.struck)
     }
 
     pub(crate) fn take_sounds(&mut self) -> Vec<SoundStarted> {

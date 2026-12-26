@@ -1,0 +1,8 @@
+// A body that gets its breath back.
+(
+    files: ["breath_1", "breath_2", "breath_3"],
+    volume: (0.45, 0.6),
+    pitch: (0.92, 1.08),
+    category: players,
+    heard_from: 12,
+)

@@ -22,8 +22,8 @@ use crate::mechanisms::updates::Judges;
 use crate::mechanisms::{BlockUpdates, SignalRules};
 use crate::world::ServerSky;
 
-/// The most effects of particles the rules of a frame start, and the most sounds: past them, the next
-/// ones do not.
+/// The most effects of particles the rules of a frame start, the most sounds, and the most things they do
+/// to players: past them, the next ones do not.
 const MAX_STARTED: usize = 256;
 
 /// What the frame knows of its records that they do not say.
@@ -147,7 +147,7 @@ impl FrameEdits {
                     (responses, &signals),
                     limits,
                     sky,
-                    [&felt, bodies],
+                    (players, [&felt, bodies]),
                     due,
                 ));
                 // Each cell it writes counts: a block of several is as many changes.
@@ -164,14 +164,15 @@ impl FrameEdits {
 
     /// Judges an event of the block at a cell, which comes from so many rules, and runs the rule that
     /// answers it: its change, all or none, then what it tells. The cell of what it leaves, when that
-    /// needs something to stand on. The boxes blocks feel, then those no block may close on.
+    /// needs something to stand on. `players`: those blocks feel; their boxes, then those no block may
+    /// close on.
     fn answer(
         &mut self,
         ctx: &mut FlowContext<'_>,
         (responses, signals): (&mut ResponseUpdates, &SignalRules),
         limits: ResponseLimits,
         sky: &ServerSky,
-        [felt, bodies]: [&[Aabb]; 2],
+        (players, [felt, bodies]): (&[(PlayerId, Aabb)], [&[Aabb]; 2]),
         (pos, event, generation): (BlockPos, Event, u16),
     ) -> Option<BlockPos> {
         let around = Around {
@@ -240,6 +241,10 @@ impl FrameEdits {
             sound,
             at: StartsAt::Block(run.at),
         }));
+        let room = MAX_STARTED.saturating_sub(self.struck.len());
+        let struck = run.struck.into_iter().take(room);
+        self.struck
+            .extend(struck.filter_map(|(number, does)| Some((players.get(number)?.0, does))));
         run.to
             .filter(|&to| ctx.registry.held_faces(to) != 0)
             .map(|_| run.at)

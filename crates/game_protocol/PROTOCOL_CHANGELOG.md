@@ -5,6 +5,13 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v48 — 2026-12-26
+
+- Items that are consumed (ADR 0086). New variant 16 of `ClientIntent`, `Consume { tick, item }` on the edits' channel: `item` is an option of an item type, what the player holds its use on, or none once it does no more. The server times it itself, checks the item in the selected slot, and answers with what it replicates.
+- `PlayerAction` (replicated) ends with `consumed`, one raw byte that goes up by one at each item its player consumed, and `Act` has a new variant 2, `Consuming { since, needed }`, laid out as `Mining`.
+- The registry snapshot's items say how each is consumed: after its tool, an option of a varint of milliseconds and a list of at most 16 of a gauge's name and a zigzag `i32` in thousandths, sorted by name: the gauges that must be under a value for it to begin. `CONTENT_HASH_VERSION` 27. What consuming one does is the server's alone.
+- Goldens, for the owner's review: `edit_messages` (two lines added); `golden_component_bytes` (the `PlayerAction` lines end with one more byte, one line added); `the_preimage_layout_is_pinned` (the version byte `1b`); `PROTOCOL_VERSION` 48: the LAN token request's and announcement's version byte becomes `30` (`tests/lan_golden.rs`).
+
 ## v47 — 2026-12-26
 
 - The harm that struck a player (ADR 0086). New replicated component `PlayerHurt`, not predicted, registered last (component 12), to every client that sees the player: `by`, an option of the harm's name (`pack:name`, at most 64 bytes, its form checked at decode), then `times`, one byte that goes up by one at each tick something struck it. How much it took is not told: a player's gauges stay its own client's. Sent once a tick at most, and only when struck.

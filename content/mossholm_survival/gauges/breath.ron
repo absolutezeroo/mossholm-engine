@@ -5,4 +5,16 @@
         (each_s: -1, when: breathless),
         (each_s: 4, when: not(breathless)),
     ],
+    gives: [
+        // Nearly out of it, its eyes still under.
+        (status: "mossholm_survival:choking", when: all([
+            breathless,
+            gauge(name: "mossholm_survival:breath", under: 5),
+        ])),
+        // Out again with less than two thirds of it, it pants until they are back.
+        (status: "mossholm_survival:winded", when: all([
+            not(breathless),
+            gauge(name: "mossholm_survival:breath", under: 10),
+        ])),
+    ],
 )

@@ -17,8 +17,8 @@ mod load;
 #[cfg(test)]
 mod tests;
 
-pub(crate) use load::reachable;
 pub use load::{GaugeSource, load_gauges};
+pub(crate) use load::{may_name, reachable};
 
 /// The most gauges a set of packs may have: each player may hold them all.
 pub const MAX_GAUGES: usize = 64;
@@ -30,8 +30,10 @@ pub const MAX_GAUGE_NAME_BYTES: usize = 64;
 pub const MAX_GAUGE_VALUE: i32 = 1_000_000_000;
 /// The most changes a gauge may list.
 pub const MAX_GAUGE_CHANGES: usize = 32;
-/// The most tests a gauge's changes may hold in all, those inside another counted.
+/// The most tests a gauge may hold in all, those inside another counted.
 pub const MAX_GAUGE_TESTS: usize = 128;
+/// The most statuses the gauges of a set of packs may give, all together.
+pub const MAX_GAUGE_STATUSES: usize = 32;
 /// How many tests may stand inside one another.
 pub const MAX_TEST_DEPTH: usize = 8;
 
@@ -62,6 +64,10 @@ pub struct GaugeRules {
     /// What makes it go up or down as time passes. Those that hold at once add up.
     #[serde(default)]
     pub changes: Vec<GaugeChange>,
+    /// The statuses its player has as long as something is so: how it is seen, heard and slowed by what it
+    /// lacks. The gauge alone decides of them: what else gives one or takes one off is undone at once.
+    #[serde(default)]
+    pub gives: Vec<GaugeStatus>,
     /// Whether it goes down for a player who builds without paying for blocks; it does not without
     /// this.
     #[serde(default)]
@@ -91,6 +97,19 @@ pub struct GaugeChange {
     /// gauge: what is said of a death by it.
     #[serde(default)]
     pub harm: Option<String>,
+}
+
+/// A status a gauge gives for as long as something is so, `(status: "mymod:weak", when: gauge(name:
+/// "mymod:food", under: 6))`. None is given to a player who builds without paying for blocks, unless the gauge
+/// goes down for them too.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GaugeStatus {
+    /// `pack:name`, a file of `statuses/` without `lasts_s`: this pack's, or one it depends on. One gauge
+    /// alone gives it.
+    pub status: String,
+    /// When its player has it.
+    pub when: GaugeTest,
 }
 
 /// What happens to a player whose gauge is at its lowest value.
@@ -123,7 +142,7 @@ pub enum ShownTo {
     Nobody,
 }
 
-/// What a change of a gauge may ask of the player it measures.
+/// What a gauge may ask of the player it measures, for a change or for a status.
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum GaugeTest {
@@ -167,6 +186,15 @@ impl GaugeRules {
     #[must_use]
     pub fn first(&self) -> i32 {
         self.start.unwrap_or(self.max)
+    }
+
+    /// What its changes and its statuses ask.
+    pub(crate) fn tests(&self) -> impl Iterator<Item = &GaugeTest> {
+        let changes = self
+            .changes
+            .iter()
+            .filter_map(|change| change.when.as_ref());
+        changes.chain(self.gives.iter().map(|given| &given.when))
     }
 
     #[must_use]

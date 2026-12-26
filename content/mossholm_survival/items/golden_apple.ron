@@ -1,0 +1,9 @@
+// The item `mossholm_survival:golden_apple`: eaten hungry or not, it heals (ADR 0086).
+(
+    stack: (max: 64),
+    consumed: (
+        takes_s: 1.6,
+        gauges: [(gauge: "mossholm_survival:hunger", by: 4)],
+        gives: [(status: "mossholm_survival:regeneration", lasts_s: 15)],
+    ),
+)

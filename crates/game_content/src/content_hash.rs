@@ -22,7 +22,8 @@
 //! shape; version 22 (ADR 0075) what each block type shows of signals, last of the type (21 was
 //! never used); version 23 (ADR 0080 and 0081) the skies' rules in name order, after the screens, and
 //! which one worlds have; version 25 (ADR 0086) the names and bounds of the gauges in name order,
-//! after the skies; version 26 (ADR 0088) whose slots each screen group shows. Aliases are never
+//! after the skies; version 26 (ADR 0088) whose slots each screen group shows; version 27 (ADR 0086)
+//! how each item is consumed, last of the item. Aliases are never
 //! hashed nor sent (a registry and its
 //! `BlockRegistry::without_aliases` hash alike).
 //!
@@ -48,7 +49,7 @@ use crate::skies::PackSkies;
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 26;
+pub const CONTENT_HASH_VERSION: u8 = 27;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -170,7 +171,8 @@ pub(crate) fn encode_bodies(bodies: &PackBodies, out: &mut Vec<u8>) {
 }
 
 /// ADR 0023 (version 16): the item types, in name order: name, most per stack, then an option
-/// of the uses it takes and one of the name of the block it places.
+/// of the uses it takes, one of the name of the block it places, one of its tool and one of how it is
+/// consumed (ADR 0086, version 27).
 pub(crate) fn encode_items(items: &ItemRegistry, out: &mut Vec<u8>) {
     varint(items.len(), out);
     for (_, item) in items.iter() {
@@ -197,6 +199,15 @@ pub(crate) fn encode_items(items: &ItemRegistry, out: &mut Vec<u8>) {
                 string(&tool.class, out);
                 out.push(tool.tier);
                 varint(usize::from(tool.speed), out);
+            }
+        }
+        match &item.consumed {
+            None => out.push(0),
+            Some(consumed) => {
+                out.push(1);
+                varint(usize::try_from(consumed.takes_ms).unwrap_or(0), out);
+                // Names and numbers: nothing postcard may refuse.
+                out.extend(postcard::to_stdvec(&consumed.while_under).unwrap_or_default());
             }
         }
     }
@@ -670,13 +681,25 @@ mod tests {
     }
 
     type ToolTuple = (String, u8, u16);
+    type ConsumedTuple = (u32, Vec<(String, i32)>);
+    type ItemTuple = (
+        (String, u16, Option<u16>, Option<String>),
+        Option<ToolTuple>,
+        Option<ConsumedTuple>,
+    );
 
     #[test]
     fn the_items_encoding_is_postcards() {
         let shipped = crate::test_support::shipped();
         let mut ours = Vec::new();
         encode_items(&shipped.items, &mut ours);
-        let mirror: Vec<(String, u16, Option<u16>, Option<String>, Option<ToolTuple>)> = shipped
+        assert!(
+            shipped
+                .items
+                .iter()
+                .any(|(_, item)| item.consumed.is_some())
+        );
+        let mirror: Vec<ItemTuple> = shipped
             .items
             .iter()
             .map(
@@ -688,12 +711,16 @@ mod tests {
                         durability,
                         places,
                         tool,
+                        consumed,
                     },
                 )| {
                     let tool = tool
                         .as_ref()
                         .map(|tool| (tool.class.clone(), tool.tier, tool.speed));
-                    (name.clone(), *max_stack, *durability, places.clone(), tool)
+                    let consumed = (consumed.as_ref())
+                        .map(|consumed| (consumed.takes_ms, consumed.while_under.clone()));
+                    let first = (name.clone(), *max_stack, *durability, places.clone());
+                    (first, tool, consumed)
                 },
             )
             .collect();

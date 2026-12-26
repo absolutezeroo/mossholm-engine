@@ -1,0 +1,4 @@
+// The item `mossholm_survival:glass_bottle`, left by what is drunk from it.
+(
+    stack: (max: 64),
+)

@@ -60,7 +60,7 @@ impl Carry {
     }
 }
 
-fn eased(shown: f32) -> f32 {
+pub(super) fn eased(shown: f32) -> f32 {
     shown * shown * (3.0 - 2.0 * shown)
 }
 
@@ -92,6 +92,7 @@ mod tests {
             durability: None,
             places: None,
             tool: None,
+            consumed: None,
         });
         assert!(hold.is_some(), "the shipped player holds any item");
         let mut carry = Carry::default();

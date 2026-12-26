@@ -213,6 +213,13 @@ pub enum ClientIntent {
     /// spawn point, alive; of a player that is not dead, it does nothing. No answer: that it is alive
     /// is replicated.
     ComeBack,
+    /// Its use is held on what is in its hand, an item that is consumed (protocol v48, ADR 0086), or
+    /// no more: sent as it starts and as it stops, on the edits' channel. `tick`: the last one the client
+    /// simulated, as [`Self::Emote`]'s. The server times it from its own answer, checks that the
+    /// stack in the player's selected slot is of that type where items are paid for, and does what
+    /// its content says once the time is over. The latest one of a tick counts. No answer: what is
+    /// under way and each one consumed are replicated.
+    Consume { tick: u32, item: Option<ItemTypeId> },
 }
 
 /// Smallest view distance, in chunks, `ClientIntent::SetViewDistance` means: below it the

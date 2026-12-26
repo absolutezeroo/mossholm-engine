@@ -4,25 +4,32 @@
 //! computes the rest. Saved with the player (`session/saves.rs`), so a player who is away keeps what
 //! it had.
 //!
-//! What lasts on a player is in [`status`], what harms it in [`harm`], what becomes of one whose gauge
+//! What lasts on a player is in [`status`], what harms it in [`harm`], what an item it consumes does in
+//! [`consumed`], what becomes of one whose gauge
 //! that kills is empty in [`death`]. What became of each player is told once a tick ([`Became`],
 //! [`news`]), for who listens: the scripts.
 
+use std::collections::BTreeMap;
+
 use bevy::prelude::*;
+use game_content::blocks::BodyDeed;
 use game_net::{PaysForBlocks, PlayerHurt, WorldChannel};
 use game_persistence::{StoredGauge, StoredStatus};
-use game_protocol::{BoundedList, GaugeNow, GaugesNow, WorldToClient};
+use game_protocol::{BoundedList, GaugeNow, GaugesNow, PlayerId, WorldToClient};
 use game_sim::{
     Blocks, Bodies, BodyChange, BodyState, Doing, GaugeNames, Gauges, GaugesHeld, MoveAbilities,
     MoveState, PrevSimPos, SimPos, Statuses, Tick, VoxelWorld, doing,
 };
 use lightyear::prelude::{ControlledBy, MessageSender};
 
+use crate::mechanisms::BodiesStruck;
+use crate::protected::SafePlaces;
 use crate::schedule::ServerSet;
-use crate::session::Placing;
+use crate::session::{Placing, SessionPlayer};
 use crate::streaming::ChunkStream;
 use crate::world::WorldClock;
 
+mod consumed;
 pub(crate) mod death;
 mod harm;
 mod news;
@@ -30,6 +37,7 @@ mod status;
 #[cfg(test)]
 mod tests;
 
+pub(crate) use consumed::ConsumedKind;
 pub(crate) use death::Dead;
 pub(crate) use harm::BodyRules;
 use harm::{Harmed, Hit, Where};
@@ -186,9 +194,18 @@ impl PlayerGauges {
         self.saved.clear();
     }
 
-    /// The same as [`Self::to_save`] of its statuses `held`, all of them.
-    pub fn statuses_to_save(&mut self, held: &Statuses, at: Moment) -> Option<Vec<StoredStatus>> {
-        let rows = status::rows(held, &self.strangers, at);
+    /// The same as [`Self::to_save`] of its statuses `held`, all but those its gauges give: saved, one
+    /// would stay for good once its gauge gives it no more.
+    pub fn statuses_to_save(
+        &mut self,
+        rules: Option<&Gauges>,
+        held: &Statuses,
+        at: Moment,
+    ) -> Option<Vec<StoredStatus>> {
+        let mut rows = status::rows(held, &self.strangers, at);
+        if let Some(rules) = rules {
+            rows.retain(|row| !(rules.given(&self.held)).any(|(name, _)| name == row.status));
+        }
         let known = self.statuses_saved.as_ref();
         if known.is_some_and(|known| *known == rows) {
             return None;
@@ -203,9 +220,26 @@ impl PlayerGauges {
     }
 }
 
+/// What a tick does to the players' gauges, once it is simulated: what else changes them then goes
+/// between the two.
+#[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub(crate) enum GaugeStep {
+    /// They go by what each player does, and what is over ends.
+    Goes,
+    /// What became of each player is told.
+    Told,
+}
+
 pub(crate) fn plugin(app: &mut App) {
     // After the tick's movement, every tick, those simulated together in a late frame included.
-    app.add_systems(FixedPostUpdate, (step, news::tell).chain())
+    app.configure_sets(FixedPostUpdate, (GaugeStep::Goes, GaugeStep::Told).chain())
+        .add_systems(
+            FixedPostUpdate,
+            (
+                (step, struck_by_blocks).chain().in_set(GaugeStep::Goes),
+                news::tell.in_set(GaugeStep::Told),
+            ),
+        )
         .add_systems(
             Update,
             tell.in_set(ServerSet::Send)
@@ -215,6 +249,7 @@ pub(crate) fn plugin(app: &mut App) {
             .run_if(crate::shutdown::running),
         );
     app.init_resource::<BodyRules>()
+        .init_resource::<BodiesStruck>()
         .add_observer(death::leave_all)
         .add_observer(settle_entering);
 }
@@ -257,6 +292,7 @@ fn step(
     rules: Option<Res<'_, GaugeRules>>,
     content: Res<'_, BodyRules>,
     (clock, tick): (Res<'_, WorldClock>, Res<'_, Tick>),
+    safe_places: SafePlaces<'_>,
     mut players: Query<
         '_,
         '_,
@@ -319,7 +355,8 @@ fn step(
             gauges.told &= !rules.step(&mut gauges.held, doing, now);
             continue;
         };
-        let doing = doing.with(Doing::BUILDS_FREELY, !pays);
+        let safe = safe_places.hold(feet.0);
+        let doing = (doing.with(Doing::BUILDS_FREELY, !pays)).with(Doing::SAFE, safe);
         let PlayerGauges {
             held, harmed, told, ..
         } = gauges;
@@ -342,6 +379,16 @@ fn step(
         }
         let was_dead = std::mem::take(&mut gauges.was_dead);
         let Some(killer) = gauges.dies(&content, &rules, now) else {
+            if let Some(statuses) = &mut statuses {
+                let mut lasting = Lasting {
+                    bodies: &content,
+                    rules: &rules,
+                    gauges,
+                    statuses,
+                    at,
+                };
+                lasting.follow_gauges();
+            }
             continue;
         };
         gauges.stop(&rules, now);
@@ -371,6 +418,47 @@ fn step(
         commands
             .entity(entity)
             .try_insert(Dead::by(kind.and_then(|kind| kind.words.as_deref())));
+    }
+}
+
+/// Does to each player what the blocks' rules asked (ADR 0058): one who left, is dead or is being placed
+/// gets none of it.
+fn struck_by_blocks(
+    mut struck: ResMut<'_, BodiesStruck>,
+    rules: Option<Res<'_, GaugeRules>>,
+    content: Res<'_, BodyRules>,
+    (clock, tick): (Res<'_, WorldClock>, Res<'_, Tick>),
+    mut players: Query<
+        '_,
+        '_,
+        (&SessionPlayer, &mut PlayerGauges, &mut Statuses),
+        (Without<Placing>, Without<Dead>),
+    >,
+) {
+    if struck.is_empty() {
+        return;
+    }
+    let mut asked: BTreeMap<PlayerId, Vec<BodyDeed>> = BTreeMap::new();
+    for (player, does) in struck.take() {
+        asked.entry(player).or_default().push(does);
+    }
+    let Some(rules) = rules else {
+        return;
+    };
+    for (session, mut gauges, mut statuses) in &mut players {
+        let Some(asked) = asked.remove(&session.player) else {
+            continue;
+        };
+        let mut lasting = Lasting {
+            bodies: &content,
+            rules: &rules,
+            gauges: gauges.bypass_change_detection(),
+            statuses: &mut statuses,
+            at: Moment::after(*tick, *clock),
+        };
+        for does in &asked {
+            lasting.struck(does);
+        }
     }
 }
 

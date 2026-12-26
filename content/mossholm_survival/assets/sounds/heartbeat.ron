@@ -1,0 +1,8 @@
+// A heart that beats hard: heard by its own body, and by who stands against it.
+(
+    files: ["heart_1", "heart_2"],
+    volume: (0.5, 0.6),
+    pitch: (0.97, 1.03),
+    category: players,
+    heard_from: 3,
+)

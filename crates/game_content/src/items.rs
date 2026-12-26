@@ -6,6 +6,7 @@
 //! order, the same for a server and its clients (it travels in the registry snapshot) and never
 //! stored: a save writes the name.
 
+mod consumed;
 mod load;
 #[cfg(test)]
 mod tests;
@@ -16,6 +17,10 @@ use game_voxel::{
     registry::{MAX_BLOCK_NAME_LEN, is_valid_name},
 };
 
+pub use consumed::{
+    CONSUMED_MS, Consumed, ConsumedGauge, ConsumedItems, ConsumedRules, ConsumedStatus,
+    ConsumedUnder, MAX_CONSUMED_ENTRIES,
+};
 pub(crate) use load::{ItemPack, load_items};
 
 /// The most item types one registry holds: every [`ItemTypeId`].
@@ -40,6 +45,8 @@ pub struct ItemType {
     pub places: Option<String>,
     /// What it gives to mining (ADR 0023); `None`: it mines as a hand does.
     pub tool: Option<Tool>,
+    /// How it is consumed; `None` for an item that is not (ADR 0086).
+    pub consumed: Option<Consumed>,
 }
 
 /// Every item type of the loaded content, in name order.
@@ -72,6 +79,10 @@ pub enum ItemError {
          10000 percent"
     )]
     BadTool(String),
+    #[error("item `{name}`: `consumed`: {problem}")]
+    BadConsumed { name: String, problem: String },
+    #[error("item `{name}`: `consumed` leaves `{leaves}`, which is no item")]
+    LeavesNothing { name: String, leaves: String },
     #[error("an item file of more than {MAX_ITEM_FILE_BYTES} bytes")]
     FileTooLarge,
 }
@@ -96,6 +107,12 @@ fn check(item: &ItemType, is_block: impl Fn(&str) -> bool) -> Result<(), ItemErr
     }
     if item.tool.as_ref().is_some_and(|tool| !tool.is_valid()) {
         return Err(ItemError::BadTool(name()));
+    }
+    if let Some(problem) = item.consumed.as_ref().and_then(Consumed::problem) {
+        return Err(ItemError::BadConsumed {
+            name: name(),
+            problem,
+        });
     }
     match &item.places {
         Some(block) if block == AIR_NAME || !is_valid_name(block) || !is_block(block) => {

@@ -1,0 +1,3 @@
+// Badly hurt (ADR 0086): `gauges/life.ron` gives it and takes it off. A `body: (walk: -10)` here would slow
+// who is.
+()

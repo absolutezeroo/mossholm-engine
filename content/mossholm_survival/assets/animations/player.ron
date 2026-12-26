@@ -19,11 +19,27 @@
     mine: [(clip: "break", contact: 0.24, first_person: "break_fp")],
     use: [(clip: "place", contact: 0.12, first_person: "place_fp")],
     hold: [(clip: "hold", first_person: "hold_fp")],
+    consume: [
+        (clip: "eat", first_person: "eat_fp", fade_ms: 150, particles: [(effect: "mossholm_survival:crumbs", from: "item_r", every_s: 0.2)], sounds: [(sound: "mossholm_survival:bite", from: "head", every_s: 0.2)], end_sounds: [(sound: "mossholm_survival:swallow", from: "head")]),
+        (clip: "drink", first_person: "drink_fp", fade_ms: 200, sounds: [(sound: "mossholm_survival:sip", from: "head", at_s: 0.2, every_s: 0.4)], with: item("mossholm_survival:honey_bottle")),
+        (clip: "drink", first_person: "drink_fp", fade_ms: 200, sounds: [(sound: "mossholm_survival:sip", from: "head", at_s: 0.2, every_s: 0.4)], with: item("mossholm_survival:potion_of_feather_fall")),
+        (clip: "drink", first_person: "drink_fp", fade_ms: 200, sounds: [(sound: "mossholm_survival:sip", from: "head", at_s: 0.2, every_s: 0.4)], with: item("mossholm_survival:potion_of_fire_resistance")),
+        (clip: "drink", first_person: "drink_fp", fade_ms: 200, sounds: [(sound: "mossholm_survival:sip", from: "head", at_s: 0.2, every_s: 0.4)], with: item("mossholm_survival:potion_of_leaping")),
+        (clip: "drink", first_person: "drink_fp", fade_ms: 200, sounds: [(sound: "mossholm_survival:sip", from: "head", at_s: 0.2, every_s: 0.4)], with: item("mossholm_survival:potion_of_poison")),
+        (clip: "drink", first_person: "drink_fp", fade_ms: 200, sounds: [(sound: "mossholm_survival:sip", from: "head", at_s: 0.2, every_s: 0.4)], with: item("mossholm_survival:potion_of_regeneration")),
+        (clip: "drink", first_person: "drink_fp", fade_ms: 200, sounds: [(sound: "mossholm_survival:sip", from: "head", at_s: 0.2, every_s: 0.4)], with: item("mossholm_survival:potion_of_slowness")),
+        (clip: "drink", first_person: "drink_fp", fade_ms: 200, sounds: [(sound: "mossholm_survival:sip", from: "head", at_s: 0.2, every_s: 0.4)], with: item("mossholm_survival:potion_of_swiftness")),
+    ],
     emote: {
         "mossholm_survival:cheer": (clip: "cheer", fade_ms: 100, once: true, particles: [(effect: "mossholm_survival:confetti", from: "hand_r", at_s: 0.4), (effect: "mossholm_survival:confetti", from: "hand_l", at_s: 0.4)]),
         "mossholm_survival:dance": (clip: "dance", fade_ms: 250),
         "mossholm_survival:sit": (clip: "sit", fade_ms: 350),
         "mossholm_survival:wave": (clip: "wave"),
+    },
+    // How it bears its statuses, over whatever plays.
+    status: {
+        "mossholm_survival:winded": (clip: "winded", fade_ms: 350, sounds: [(sound: "mossholm_survival:panting", from: "head", every_s: 0.9)]),
+        "mossholm_survival:wounded": (clip: "wounded", fade_ms: 600, sounds: [(sound: "mossholm_survival:heartbeat", from: "chest", every_s: 1.1)]),
     },
     // How it holds itself, whatever plays: what each number is, docs/specs/animations.md.
     poise: {

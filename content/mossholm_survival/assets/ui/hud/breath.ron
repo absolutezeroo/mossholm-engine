@@ -1,4 +1,4 @@
-// The breath left, above the right end of the block bar, only while some is missing (ADR 0086).
+// The breath left, above the right end of the block bar, over hunger's, only while some is missing (ADR 0086).
 (
     root: (
         kind: Panel,
@@ -6,7 +6,7 @@
         children: [
             (
                 kind: Panel,
-                layout: (at: (x: 0, y: 68), from: BottomLeft, width: Percent(100), center: true),
+                layout: (at: (x: 0, y: 90), from: BottomLeft, width: Percent(100), center: true),
                 children: [
                     (
                         // As wide as the bar.

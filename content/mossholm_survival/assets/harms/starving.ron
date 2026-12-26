@@ -1,0 +1,7 @@
+// What an empty stomach takes, told once a second.
+// Format: `HarmLookFile` in crates/game_content/src/status_looks.rs (ADR 0086).
+(
+    flash: (color: "#6a4a2a", strength: 0.35, for_s: 0.4),
+    shake: (degrees: 0.8, for_s: 0.2),
+    sounds: [(sound: "struck", from: "chest")],
+)

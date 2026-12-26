@@ -1,10 +1,13 @@
-// Hunger (ADR 0086): off until something can be eaten. To turn it on, take the `//` out of the
-// changes: a full stomach then lasts about half an hour, less while sprinting.
+// Hunger (ADR 0086): a full stomach lasts about half an hour, less while sprinting. What fills it is in
+// the `consumed` of items. Empty, it starves its player, and from 18 on it heals them: both are in
+// `life.ron`.
 (
     max: 20,
-    shown_to: nobody,
     changes: [
-        // (each_s: -0.012),
-        // (each_s: -0.03, when: sprinting),
+        (each_s: -0.012),
+        (each_s: -0.03, when: sprinting),
+    ],
+    gives: [
+        (status: "mossholm_survival:famished", when: gauge(name: "mossholm_survival:hunger", under: 6)),
     ],
 )

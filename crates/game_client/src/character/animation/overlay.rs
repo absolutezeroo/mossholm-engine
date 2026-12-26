@@ -1,22 +1,24 @@
-//! The emote layer (ADR 0074): the clip of the emote a player plays, over what its body does on the
-//! bones the clip keys, under what its arm strikes for. Timed from the server's start, so that who
-//! arrives in the middle sees it where it is; another one comes in as the last one goes out.
+//! The clips laid over what a body does on the bones they key, under what its arm strikes for (ADR 0074):
+//! that of the emote a player plays, and that of the item it consumes (ADR 0086). Timed from their start,
+//! so that who arrives in the middle sees them where they are; another one comes in as the last one goes
+//! out.
 
 use std::time::Duration;
 
-use super::clips::Pose;
-use super::slots::Clips;
+use super::clips::{Pose, Skeleton};
+use super::first_person::Raised;
+use super::slots::OverClip;
 
 /// What is played, by the server's word.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Playing {
-    /// For [`Clips::emote`].
+    /// Its clip's, for [`super::Clips::emote`] or [`super::Clips::consume`].
     pub place: usize,
     /// Changes at each start.
     pub since: u32,
     /// Seconds since then.
     pub elapsed: f32,
-    /// Its player's movement ends it. The server says so too, later for its own player.
+    /// Its player ends it. The server says so too, later for its own player.
     pub ended: bool,
 }
 
@@ -31,21 +33,21 @@ struct Shown {
 }
 
 #[derive(Clone, Debug, Default)]
-pub struct Emote {
+pub struct Overlay {
     /// At most one coming in, the last; the others go out.
     shown: Vec<Shown>,
-    /// The start of the one its player's movement ended: it does not come back.
+    /// The start of the one its player ended: it does not come back.
     ended: Option<u32>,
 }
 
-impl Emote {
-    /// Goes on by `seconds`. Each comes in its own fade, or `fade`, and goes out in the longer of the
+impl Overlay {
+    /// Goes on by `seconds`, `clips` giving the clip of each place. Each comes in its own fade, or `fade`, and goes out in the longer of the
     /// two: raised arms that come up at once would fall as fast.
-    pub fn advance(
+    pub fn advance<'a>(
         &mut self,
         seconds: f32,
         playing: Option<Playing>,
-        clips: &Clips,
+        clips: impl Fn(usize) -> Option<&'a OverClip>,
         fade: Duration,
     ) {
         if let Some(playing) = playing.filter(|playing| playing.ended) {
@@ -66,7 +68,7 @@ impl Emote {
             });
         }
         self.shown.retain_mut(|shown| {
-            let Some(look) = clips.emote(shown.place) else {
+            let Some(look) = clips(shown.place) else {
                 return false;
             };
             let step = |over: Duration| {
@@ -89,25 +91,52 @@ impl Emote {
         });
     }
 
-    /// How much of the pose is an emote's, from 0 to 1.
+    /// How much of the pose is theirs, from 0 to 1.
     pub fn weight(&self) -> f32 {
         let shown = self.shown.iter().map(|shown| shown.weight);
         shown.fold(0.0, f32::max)
     }
 
-    pub fn lay(&self, clips: &Clips, pose: &mut Pose) {
+    pub fn lay<'a>(&self, clips: impl Fn(usize) -> Option<&'a OverClip>, pose: &mut Pose) {
         for shown in &self.shown {
-            if let Some(look) = clips.emote(shown.place) {
-                let length = look.clip.length();
-                let time = if look.once {
-                    shown.time.min(length)
-                } else {
-                    shown.time % length
-                };
-                let weight = shown.weight * shown.weight * (3.0 - 2.0 * shown.weight);
-                pose.lay(&look.clip, time, weight);
+            if let Some(over) = clips(shown.place) {
+                pose.lay(&over.clip, shown.at(over), shown.eased());
             }
         }
+    }
+
+    /// As [`Self::lay`], for its own player: without a clip of its own, the arms are let go to the one the
+    /// others see.
+    pub fn raise<'a>(
+        &self,
+        skeleton: &Skeleton,
+        clips: impl Fn(usize) -> Option<&'a OverClip>,
+        raised: &mut Raised,
+    ) {
+        for shown in &self.shown {
+            let over = clips(shown.place);
+            match over.and_then(|over| Some((over, over.first_person.as_ref()?))) {
+                Some((over, clip)) => raised.over(skeleton, clip, shown.at(over), shown.eased()),
+                None => raised.give_way(shown.eased()),
+            }
+        }
+    }
+}
+
+impl Shown {
+    /// Where it is in its clip, in seconds.
+    fn at(&self, over: &OverClip) -> f32 {
+        let length = over.clip.length();
+        if over.once {
+            self.time.min(length)
+        } else {
+            self.time % length
+        }
+    }
+
+    /// Its weight, so that it leaves and joins what is under it without a jolt.
+    fn eased(&self) -> f32 {
+        self.weight * self.weight * (3.0 - 2.0 * self.weight)
     }
 }
 
@@ -115,6 +144,7 @@ impl Emote {
 mod tests {
     use super::super::clips::BonePose;
     use super::super::clips::tests::{apart, shipped_clips};
+    use super::super::slots::Clips;
     use super::*;
 
     const FRAME: f32 = 1.0 / 60.0;
@@ -130,10 +160,10 @@ mod tests {
     }
 
     /// The bones with `emote` alone over the rest.
-    fn pose(emote: &Emote, clips: &Clips) -> Vec<BonePose> {
+    fn pose(emote: &Overlay, clips: &Clips) -> Vec<BonePose> {
         let mut pose = Pose::default();
         pose.rest(&clips.skeleton);
-        emote.lay(clips, &mut pose);
+        emote.lay(|place| clips.emote(place), &mut pose);
         pose.bones().to_vec()
     }
 
@@ -149,7 +179,7 @@ mod tests {
         let clips = shipped_clips();
         let names: Vec<String> = clips.emotes().map(str::to_owned).collect();
         assert!(names.len() >= 2, "{names:?}");
-        let mut emote = Emote::default();
+        let mut emote = Overlay::default();
         let rest = pose(&emote, &clips);
         let mut last = rest.clone();
         for (turn, name) in names.iter().chain([&names[0]]).enumerate() {
@@ -157,7 +187,7 @@ mod tests {
             let mut most: f32 = 0.0;
             for frame in 0_u16..90 {
                 let now = playing(&clips, name, turn, f32::from(frame) * FRAME);
-                emote.advance(FRAME, Some(now), &clips, FADE);
+                emote.advance(FRAME, Some(now), |place| clips.emote(place), FADE);
                 let held = pose(&emote, &clips);
                 let step = most_apart(&held, &last);
                 assert!(step < 40.0, "{name}, frame {frame}: {step} degrees");
@@ -168,7 +198,7 @@ mod tests {
             assert_eq!(emote.shown.len(), 1, "{emote:?}");
         }
         for _ in 0..60 {
-            emote.advance(FRAME, None, &clips, FADE);
+            emote.advance(FRAME, None, |place| clips.emote(place), FADE);
         }
         assert!(emote.shown.is_empty(), "{emote:?}");
         assert!(most_apart(&pose(&emote, &clips), &rest) < 1e-3);
@@ -179,12 +209,12 @@ mod tests {
     fn a_late_arrival_is_in_step() {
         let clips = shipped_clips();
         for name in clips.emotes().map(str::to_owned).collect::<Vec<_>>() {
-            let (mut first, mut late) = (Emote::default(), Emote::default());
+            let (mut first, mut late) = (Overlay::default(), Overlay::default());
             for frame in 0_u16..200 {
                 let now = playing(&clips, &name, 7, f32::from(frame) * FRAME);
-                first.advance(FRAME, Some(now), &clips, FADE);
+                first.advance(FRAME, Some(now), |place| clips.emote(place), FADE);
                 if frame >= 100 {
-                    late.advance(FRAME, Some(now), &clips, FADE);
+                    late.advance(FRAME, Some(now), |place| clips.emote(place), FADE);
                 }
             }
             assert!(most_apart(&pose(&first, &clips), &pose(&late, &clips)) < 1e-3);
@@ -197,12 +227,12 @@ mod tests {
     fn what_a_movement_ended_does_not_come_back() {
         let clips = shipped_clips();
         let name = clips.emotes().next().unwrap().to_owned();
-        let mut emote = Emote::default();
+        let mut emote = Overlay::default();
         let mut run = |since, ended| {
             for frame in 0_u16..60 {
                 let mut now = playing(&clips, &name, since, f32::from(frame) * FRAME);
                 now.ended = ended && frame == 0;
-                emote.advance(FRAME, Some(now), &clips, FADE);
+                emote.advance(FRAME, Some(now), |place| clips.emote(place), FADE);
             }
             emote.shown.len()
         };
@@ -210,5 +240,44 @@ mod tests {
         assert_eq!(run(1, true), 0);
         assert_eq!(run(1, false), 0);
         assert_eq!(run(2, false), 1);
+    }
+    /// What an item is consumed with, seen from outside and from the eyes: the hand goes up to the
+    /// mouth, and comes back once it is over.
+    #[test]
+    fn a_hand_goes_to_the_mouth_and_back() {
+        let clips = shipped_clips();
+        let item = game_content::items::ItemType {
+            name: "mod:thing".to_owned(),
+            max_stack: 1,
+            durability: None,
+            places: None,
+            tool: None,
+            consumed: None,
+        };
+        let place = clips.consume_with(&item).expect("the shipped one");
+        assert!(clips.consume(place).unwrap().first_person.is_some());
+        let mut consume = Overlay::default();
+        let turned = |consume: &Overlay| {
+            let mut pose = Pose::default();
+            pose.rest(&clips.skeleton);
+            consume.lay(|place| clips.consume(place), &mut pose);
+            let arm = clips.skeleton.acting_arm().unwrap();
+            let rest = clips.skeleton.rests().nth(arm).unwrap();
+            apart(pose.bones()[arm].rotation, rest.rotation)
+        };
+        for frame in 0_u16..60 {
+            let now = Playing {
+                place,
+                since: 1,
+                elapsed: f32::from(frame) * FRAME,
+                ended: false,
+            };
+            consume.advance(FRAME, Some(now), |place| clips.consume(place), FADE);
+        }
+        assert!(turned(&consume) > 30.0, "{}", turned(&consume));
+        for _ in 0..60 {
+            consume.advance(FRAME, None, |place| clips.consume(place), FADE);
+        }
+        assert!(turned(&consume) < 1e-3);
     }
 }

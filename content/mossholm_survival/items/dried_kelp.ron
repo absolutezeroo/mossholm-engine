@@ -1,0 +1,9 @@
+// The item `mossholm_survival:dried_kelp`: a bite, eaten twice as fast (ADR 0086).
+(
+    stack: (max: 64),
+    consumed: (
+        takes_s: 0.8,
+        while_under: [(gauge: "mossholm_survival:hunger", value: 19.5)],
+        gauges: [(gauge: "mossholm_survival:hunger", by: 1)],
+    ),
+)

@@ -39,6 +39,7 @@ pub use pre_game::{
     WorldContentError, insert_world_registry,
 };
 pub(crate) use presence::time_passes;
+pub(crate) use saves::GaugeSaves;
 pub use saves::{DEFAULT_SAVE_INTERVAL_TICKS, LastSaved, SAVE_INTERVAL_TICKS_RANGE};
 
 pub(crate) fn plugin(app: &mut App) {

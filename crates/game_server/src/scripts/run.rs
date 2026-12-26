@@ -36,10 +36,10 @@ use super::{Happened, Heard, ScriptSettings, Scripts, pack_of};
 use crate::edit::{Deed, Did, FlowContext, FrameEdits};
 use crate::effects::{ParticlesAsked, SoundsAsked};
 use crate::emotes::Emoting;
-use crate::gauges::{BodyRules, Dead, GaugeRules, Lasting, Moment, PlayerGauges};
+use crate::gauges::{BodyRules, Dead, GaugeRules, Lasting, Moment, PlayerGauges, Source};
 use crate::inventory::{ItemSystem, SelectedSlot};
 use crate::mechanisms::BlockScripts;
-use crate::protected::{Area, Areas};
+use crate::protected::{Area, AreaRules, Areas};
 use crate::screens::{PackScreens, ScreenSession};
 use crate::session::{Placing, SessionPlayer, Sessions, Teleported, any_in_world};
 use crate::world::{LoadedChunks, WorldClock, WorldLimits};
@@ -637,7 +637,7 @@ pub(super) fn run_scripts(
                             .with_lasting(deal.player, moment, at_tick.0, |bodies, on| {
                                 let kind = (bodies.touch.kind(&deal.harm))
                                     .ok_or_else(|| format!("no harm {:?}", deal.harm))?;
-                                on.deal(kind, amount);
+                                on.deal(kind, amount, Source::Script);
                                 Ok(())
                             })
                             .err(),
@@ -646,7 +646,12 @@ pub(super) fn run_scripts(
                     Command::AreasProtect(area) => {
                         let pack = pack_of(&asked.script);
                         let (first, second) = (block_pos(area.first), block_pos(area.second));
-                        let new = Area::new(first, second, &area.allowed, area.usable);
+                        let rules = AreaRules {
+                            usable: area.usable,
+                            // Not in the script API yet.
+                            harmless: false,
+                        };
+                        let new = Area::new(first, second, &area.allowed, rules);
                         let saved = new.encode();
                         if asked_of.1.protect(settings.areas, pack, &area.name, new) {
                             inventories.record_mod_data([area_write(

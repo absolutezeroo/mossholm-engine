@@ -44,9 +44,10 @@ mod tests {
     use super::super::hotbar::fill_hotbar;
     use super::*;
 
-    /// Each slot holds the item that places its block, or its tool; past the last, nothing.
+    /// Each slot holds the item that places its block, or a tool or what is consumed; past the last,
+    /// nothing.
     #[test]
-    fn a_slot_holds_the_item_of_its_block_or_its_tool() {
+    fn a_slot_holds_the_item_of_its_block_or_one_that_places_none() {
         let shipped = game_content::test_support::shipped();
         let mut app = App::new();
         app.init_resource::<SelectedBlock>()
@@ -56,21 +57,22 @@ mod tests {
             .insert_resource(Items(shipped.items.clone()))
             .add_systems(Update, (fill_hotbar, follow_slot).chain());
         let blocks = placeable_blocks(&shipped.registry).count();
-        let tools = (shipped.items.iter())
-            .filter(|(_, item)| item.tool.is_some())
+        let others = (shipped.items.iter())
+            .filter(|(_, item)| item.tool.is_some() || item.consumed.is_some())
             .count();
-        for slot in 0..blocks + tools {
+        for slot in 0..blocks + others {
             app.insert_resource(SelectedBlock(slot));
             app.update();
             let held = app.world().resource::<LocalHand>().item.unwrap();
             let held = shipped.items.get(held).unwrap();
-            assert_eq!(held.tool.is_some(), slot >= blocks, "{held:?}");
+            let other = held.tool.is_some() || held.consumed.is_some();
+            assert_eq!(other, slot >= blocks, "{held:?}");
             if let Some(block) = placeable_blocks(&shipped.registry).nth(slot) {
                 let key = shipped.registry.state_key(block).unwrap();
                 assert!(key.starts_with(held.places.as_ref().unwrap()), "{key}");
             }
         }
-        app.insert_resource(SelectedBlock(blocks + tools));
+        app.insert_resource(SelectedBlock(blocks + others));
         app.update();
         assert_eq!(app.world().resource::<LocalHand>().item, None);
     }

@@ -77,6 +77,7 @@ pub fn add_server_plugins<'a>(app: &'a mut App, config: &ServerConfig) -> &'a mu
         .insert_resource(config.interest_limits())
         .insert_resource(config.gaze_limits())
         .insert_resource(config.emote_limits())
+        .insert_resource(config.safe_spawn())
         .insert_resource(config.script_settings())
         .insert_resource(config.world_limits())
         .insert_resource(config.mechanism_limits())
@@ -787,7 +788,8 @@ pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
     let names = world.get_resource_or_init::<game_sim::GaugeNames>();
     let bodies =
         crate::gauges::BodyRules::new(Arc::clone(&rules.flow), Arc::clone(&rules.touch), &names)
-            .with_statuses(&rules.statuses, &names);
+            .with_statuses(&rules.statuses, &names)
+            .with_consumed(&rules.consumed, &names);
     world.insert_resource(bodies);
     let mut distrusts = false;
     if let Some(mut blocks) = world.get_resource_mut::<crate::world::WorldBlocks>() {

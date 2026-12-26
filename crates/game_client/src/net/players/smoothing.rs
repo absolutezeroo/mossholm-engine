@@ -185,14 +185,14 @@ impl DrawnGaze {
     }
 }
 
-/// A block a player is drawn mining, in ticks.
+/// A block a player is drawn mining, or an item it is drawn consuming, in ticks.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct DrawnMining {
+pub struct DrawnAct {
     /// Changes at each start.
     pub start: u32,
     /// Since then.
     pub elapsed: f64,
-    /// What the block takes.
+    /// What it takes.
     pub needed: u16,
 }
 
@@ -210,6 +210,7 @@ pub struct OtherPlayer {
     action: Option<(PlayerAction, f64)>,
     broke: bool,
     used: bool,
+    consumed: bool,
     hands: Changes<PlayerHand>,
     hand: PlayerHand,
     emotes: Changes<PlayerEmote>,
@@ -232,14 +233,27 @@ impl OtherPlayer {
 
     /// What it is drawn mining. Past its time by [`Act::MINING_KEPT_TICKS`] it is nothing: whoever
     /// plays it never said it stopped.
-    pub fn mining(&self) -> Option<DrawnMining> {
+    pub fn mining(&self) -> Option<DrawnAct> {
         let (action, now) = self.action?;
-        let Act::Mining { since, needed } = action.act else {
-            return None;
-        };
+        match action.act {
+            Act::Mining { since, needed } => Self::since(now, since, needed),
+            Act::Consuming { .. } | Act::Nothing => None,
+        }
+    }
+
+    /// As [`Self::mining`], what it is drawn consuming: of the item it holds.
+    pub fn consuming(&self) -> Option<DrawnAct> {
+        let (action, now) = self.action?;
+        match action.act {
+            Act::Consuming { since, needed } => Self::since(now, since, needed),
+            Act::Mining { .. } | Act::Nothing => None,
+        }
+    }
+
+    fn since(now: f64, since: u32, needed: u16) -> Option<DrawnAct> {
         let elapsed = now - f64::from(since);
         let most = f64::from(needed) + f64::from(Act::MINING_KEPT_TICKS);
-        (elapsed <= most).then_some(DrawnMining {
+        (elapsed <= most).then_some(DrawnAct {
             start: since,
             elapsed: elapsed.max(0.0),
             needed,
@@ -254,6 +268,11 @@ impl OtherPlayer {
     /// Whether it places or uses a block at this frame.
     pub fn used(&self) -> bool {
         self.used
+    }
+
+    /// Whether it is done with an item it consumed at this frame.
+    pub fn consumed(&self) -> bool {
+        self.consumed
     }
 
     /// The item it is drawn holding.
@@ -289,6 +308,7 @@ impl OtherPlayer {
         let before = self.action.map(|(action, _)| action).zip(action);
         self.broke = before.is_some_and(|(before, action)| before.broken != action.broken);
         self.used = before.is_some_and(|(before, action)| before.used != action.used);
+        self.consumed = before.is_some_and(|(before, action)| before.consumed != action.consumed);
         self.hand = (self.hands.at(now)).map_or_else(PlayerHand::default, |((_, hand), _)| hand);
         self.emote = (self.emotes.at(now))
             .and_then(|((_, emote), _)| emote.played)

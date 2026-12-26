@@ -69,6 +69,8 @@ pub(crate) enum Source {
     Status,
     Command,
     Script,
+    /// An item the player consumed.
+    Item,
 }
 
 impl Source {
@@ -81,6 +83,7 @@ impl Source {
             Self::Status => "status",
             Self::Command => "command",
             Self::Script => "script",
+            Self::Item => "item",
         }
     }
 }

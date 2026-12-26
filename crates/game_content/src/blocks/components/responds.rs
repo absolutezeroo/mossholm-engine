@@ -10,6 +10,7 @@ mod check;
 mod names;
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use game_voxel::{BlockRegistry, registry::BlockTypeDef, shape::CellTurn};
 use serde::Deserialize;
@@ -40,6 +41,8 @@ pub const MAX_NEAR: u8 = 4;
 pub const MAX_NEAR_CELLS: usize = 512;
 /// What a `sky_open` counts for among them: it goes up its column, chunk by chunk past its own.
 pub const SKY_OPEN_CELLS: usize = 32;
+/// How far from its block a rule may do something to players, in blocks.
+pub const MAX_BODY_REACH: u8 = 16;
 /// The most bytes of a word blocks tell each other.
 pub const MAX_WORD_BYTES: usize = 64;
 /// The most bytes of the name of an effect of particles or of a sound, `pack:name`.
@@ -297,6 +300,102 @@ pub enum ResponseAction {
     /// Those who are near hear this sound from the block, once the rule has run: `pack:name`, of a pack's
     /// `assets/sounds/`. Nothing else comes of it.
     Sounds { sound: String },
+    /// Harms the players who are on the block or in its outline (ADR 0086), or, with `within`, up to so
+    /// many blocks from it, 16 at most. `harm`: the kind of harm, `pack:name`, a file of `harms/`;
+    /// `amount`: how much it takes, each time the rule runs.
+    Harm {
+        harm: String,
+        #[serde(deserialize_with = "crate::gauges::thousandths")]
+        amount: i32,
+        #[serde(default)]
+        within: u8,
+    },
+    /// Gives those players a status (ADR 0086), `pack:name`, a file of `statuses/`: for `lasts_s`
+    /// seconds, or for as long as its own file says. `within` as for `harm`.
+    Give {
+        status: String,
+        #[serde(default, deserialize_with = "crate::gauges::thousandths_or_none")]
+        lasts_s: Option<i32>,
+        #[serde(default)]
+        within: u8,
+    },
+    /// Takes a status off those players. `within` as for `harm`.
+    End {
+        status: String,
+        #[serde(default)]
+        within: u8,
+    },
+}
+
+/// What a rule does to the players near its block.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct ResponseBodies {
+    /// How far from the block, in blocks; 0: those on it or in its outline.
+    pub within: u8,
+    pub does: BodyDeed,
+}
+
+/// What is done to a player by a block's rule.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum BodyDeed {
+    /// `amount` in thousandths.
+    Harm {
+        harm: Arc<str>,
+        amount: i32,
+    },
+    /// For so many milliseconds, or for as long as the status says.
+    Give {
+        status: Arc<str>,
+        lasts_ms: Option<u32>,
+    },
+    End {
+        status: Arc<str>,
+    },
+}
+
+impl ResponseAction {
+    /// What it does to players, when it is of those that do.
+    fn to_bodies(&self) -> Option<ResponseBodies> {
+        let (within, does) = match self {
+            Self::Harm {
+                harm,
+                amount,
+                within,
+            } => (
+                within,
+                BodyDeed::Harm {
+                    harm: harm.as_str().into(),
+                    amount: *amount,
+                },
+            ),
+            Self::Give {
+                status,
+                lasts_s,
+                within,
+            } => (
+                within,
+                BodyDeed::Give {
+                    status: status.as_str().into(),
+                    lasts_ms: lasts_s.and_then(|ms| u32::try_from(ms).ok()),
+                },
+            ),
+            Self::End { status, within } => (
+                within,
+                BodyDeed::End {
+                    status: status.as_str().into(),
+                },
+            ),
+            Self::Change { .. }
+            | Self::TurnInto { .. }
+            | Self::Tell { .. }
+            | Self::Particles { .. }
+            | Self::Sounds { .. } => return None,
+        };
+        Some(ResponseBodies {
+            within: *within,
+            does,
+        })
+    }
 }
 
 /// What the packs' blocks answer, by type name: server-side data, never in the registry, its
@@ -332,6 +431,8 @@ pub struct ResponseRule {
     pub particles: Vec<String>,
     /// The sounds it starts, `pack:name`.
     pub sounds: Vec<String>,
+    /// What it does to the players near, in the file's order.
+    pub bodies: Vec<ResponseBodies>,
 }
 
 /// What a rule makes of its block.
@@ -348,6 +449,14 @@ pub enum ResponseChange {
 }
 
 impl Responds {
+    /// What the rules do to players, each with the block it is of.
+    pub(crate) fn deeds(&self) -> impl Iterator<Item = (&String, &BodyDeed)> {
+        self.types.iter().flat_map(|(block, responses)| {
+            let bodies = responses.rules.iter().flat_map(|rule| &rule.bodies);
+            bodies.map(move |bodies| (block, &bodies.does))
+        })
+    }
+
     /// What `blocks`, those of `registry`, answer; `tags`: every tag of the packs.
     pub(in crate::blocks) fn of<'a>(
         blocks: impl Iterator<Item = &'a BlockEntry>,
@@ -434,6 +543,9 @@ fn type_responses(block: &BlockEntry, rules: &[Response], def: &BlockTypeDef) ->
                     ResponseAction::Sounds { sound } => Some(sound.clone()),
                     _ => None,
                 })
+                .collect(),
+            bodies: (rule.actions.iter())
+                .filter_map(ResponseAction::to_bodies)
                 .collect(),
         })
         .collect();

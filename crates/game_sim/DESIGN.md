@@ -123,6 +123,9 @@ changes, or at the tick, known in advance, where a value a rule asks about is re
 alone, a thousandth cut in `TICK_HZ` parts so that no rate is rounded. Only the server steps them: a
 client is told values and rates.
 
+The statuses a gauge gives (`given`) are worked out with the rates, and only then: their tests' values are
+among those `next_change` looks ahead for. The server compares them with what the player has.
+
 `harm` takes from a gauge, unless its player builds freely and the gauge spares those who do;
 `emptied` says that one that kills is at its lowest, `killed_by` which of its own changes brought it
 there. `stop` holds every gauge as it is (a death), `come_back` starts them again. `Sway` is what a
