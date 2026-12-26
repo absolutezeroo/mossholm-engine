@@ -16,7 +16,7 @@ use super::*;
 use crate::content::{default_content_dir, load_player_characters};
 
 /// An app that has loaded the shipped player's model, and the model.
-fn shipped_model() -> (App, Handle<Gltf>) {
+pub(in crate::character::animation) fn shipped_model() -> (App, Handle<Gltf>) {
     let content = default_content_dir();
     let character = load_player_characters(&content).unwrap().first;
     let shape = &character.def.shapes[&character.def.defaults.shape];

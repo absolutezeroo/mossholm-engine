@@ -48,7 +48,12 @@ A pack adds hairstyles, clothes and parts (wings, a tail, a hat) to a character 
         "hair/tail": (category: "hair", shape: "slim", image: "skins/hair/tail.png"),
     },
     parts: {
-        "wings": (slot: "back", model: "models/wings.glb", attach: "back_slot"),
+        "wings": (
+            slot: "back",
+            model: "models/wings.glb",
+            attach: "back_slot",
+            plays: { idle: (clip: "fold"), fly: (clip: "flap") },
+        ),
     },
 )
 ```
@@ -57,9 +62,10 @@ A pack adds hairstyles, clothes and parts (wings, a tail, a hat) to a character 
 - Outside the file the layer is `mymod:hair/tail`: that is what a look names, and what a player writes in `client.ron`: `appearance: (layers: {"hair": "mymod:hair/tail"})`. The whole name is 32 bytes at most, so keep pack ids and names short. Two packs may use the same name.
 - It is worn in the worlds that play with the pack. Elsewhere, and on the screen of a player who has not the pack, the character's own layer of that category is drawn.
 - **A part** is a `.glb` of the pack, 4 MiB at most, its origin on the bone or attach point it hangs from, its front towards −Z, one unit to a block. `slot` is any name: parts of two packs that both say `back` are never worn together, so use the usual ones, `head`, `face`, `back`, `tail`. A look lists what it wears: `appearance: (parts: ["mymod:wings"])`. Without the pack, nothing is drawn in its place.
+- **A part that moves** has clips in its own `.glb`, and `plays` says which goes with each movement of the body, by the names of `assets/animations/`: `idle`, `walk`, `run`, `jump_start`, `fall`, `land`, `swim`, `tread`, `sneak`, `sneak_idle`, `fly`, `climb`. A movement left out plays its neighbour's. The clips may move at most 32 nodes, turned and moved but not resized, each at most a block from its place; a clip lasts at most 10 s, and one that loops ends as it starts. What cannot be played is told in the client's log.
 - A part is only seen. What makes its wearer fly or run is an item's or a body's (ADR 0055, ADR 0082).
 - `cargo xtask content-report` reads these files as a server does; F3+A in the game reads them again.
-- Not possible yet: a part that moves, a new category, a new colour or palette, a new body shape (steps MC2 to MC5 below). The character's own file has the last three.
+- Not possible yet: a new category, a new colour or palette, a new body shape (steps MC3 to MC5 below). The character's own file has them.
 
 ## Rules checked (CH1), each with a test
 
@@ -68,7 +74,7 @@ A pack adds hairstyles, clothes and parts (wings, a tail, a hat) to a character 
 - Channels: at least one, unique, at most `MAX_TINT_CHANNELS` = 16; fixed ramp names unique and distinct from channels; channels plus fixed ramps at most 256.
 - Ramps: `RAMP_LEN` colours in `#rrggbb`; every channel has a palette of 1 to 256 ramps; no palette for an unknown channel.
 - Categories: at least one, unique. Layers: known category and shape, confined image path.
-- Parts: a slot named as a look's names are, confined model, known attach node, `hides` naming an overlay of some shape or a category, never a body category.
+- Parts: a slot named as a look's names are, confined model, known attach node, `plays` with a clip's name of 1 to 64 bytes, a stride of 0.1 to 20 blocks only where the body steps or climbs, a `fade_ms` of at most 2000, `hides` naming an overlay of some shape or a category, never a body category.
 - Defaults: a known shape, each layer of its category and of that shape, at most `MAX_SKIN_LAYERS`, a colour in range for every channel and none for an unknown one.
 - Layer pixels (`validate_layer_pixels`): size equals the layout, A in {0, 255}, B = 0, G below the channel count.
 - Wardrobes (`add_wardrobes`, every error at once): file name, at most 64 KiB; a known character of a pack this one depends on; names of `[a-z0-9_/]`, 32 bytes with the pack's id, once per pack; a category and a shape the character has, never a category of the shape's body; an image inside the pack; at most `MAX_CHARACTER_LAYERS` = 256 layers and `MAX_CHARACTER_PARTS` = 256 parts with the character's own.

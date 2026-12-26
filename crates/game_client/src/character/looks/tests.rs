@@ -143,6 +143,7 @@ fn the_declared_parts_are_the_settings_over_the_defaults() {
             model: "models/part.glb".to_owned(),
             attach: "back_slot".to_owned(),
             hides: Vec::new(),
+            plays: BTreeMap::new(),
         };
         def.parts.insert(id.to_owned(), part);
         if own {

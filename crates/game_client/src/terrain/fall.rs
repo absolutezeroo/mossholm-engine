@@ -125,7 +125,7 @@ pub fn view_plugin(app: &mut App) {
             .chain()
             .in_set(crate::schedule::ClientSet::Scene)
             // Its own entities' transforms: a fixed order costs nothing.
-            .after(crate::character::animate),
+            .after(crate::character::PosesCharacters),
     );
 }
 

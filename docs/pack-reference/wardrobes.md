@@ -16,7 +16,12 @@ Contents of a `wardrobes/<name>.ron` file: layers for the skin of a character of
         "hair/long": (category: "hair", shape: "slim", image: "skins/hair/long.png"),
     },
     parts: {
-        "wings/bat": (slot: "back", model: "models/wings/bat.glb", attach: "back_slot"),
+        "wings/bat": (
+            slot: "back",
+            model: "models/wings/bat.glb",
+            attach: "back_slot",
+            plays: { idle: (clip: "fold"), fly: (clip: "flap") },
+        ),
     },
 )
 ```

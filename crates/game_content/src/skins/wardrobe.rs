@@ -12,7 +12,7 @@ use serde::Deserialize;
 
 use super::validate::{check_part, check_part_on, check_path, is_look_name};
 use super::{GeometryPart, MAX_LOOK_NAME_BYTES, SkinLayer, SkinsDef};
-use crate::{ContentError, LoadError, blocks::pack_set, file_stem, pack::PackManifest, parse_ron};
+use crate::{ContentError, LoadError, blocks::pack_set, file_stem, pack::PackManifest};
 
 /// The most layers a character may have, those added to it included: what every graphics card holds
 /// in one texture array.
@@ -43,11 +43,16 @@ pub struct WardrobePack<'a, S> {
 ///         "hair/long": (category: "hair", shape: "slim", image: "skins/hair/long.png"),
 ///     },
 ///     parts: {
-///         "wings/bat": (slot: "back", model: "models/wings/bat.glb", attach: "back_slot"),
+///         "wings/bat": (
+///             slot: "back",
+///             model: "models/wings/bat.glb",
+///             attach: "back_slot",
+///             plays: { idle: (clip: "fold"), fly: (clip: "flap") },
+///         ),
 ///     },
 /// )
 /// ```
-#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WardrobeFile {
     /// The character that may wear them, `pack:name`: one of a pack this one depends on.
@@ -177,7 +182,7 @@ fn read(file: &str, file_name: &str, text: &str) -> Result<WardrobeFile, Content
         let message = format!("{} bytes, at most {MAX_WARDROBE_FILE_BYTES}", text.len());
         return Err(error_at(file, message));
     }
-    parse_ron(text).map_err(|error| ContentError::Parse {
+    super::parse(text).map_err(|error| ContentError::Parse {
         file: file.to_owned(),
         error,
     })

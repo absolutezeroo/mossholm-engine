@@ -35,7 +35,7 @@ Chosen option: **one definition that packs add to**, because wings of one pack, 
 
 1. **Everything a pack adds is named `pack:name`**, in `wardrobes/`, and checked with the character it is about. What two packs add never collides; a pack never changes nor removes what another wrote.
 2. **A geometry part is a model hung from a bone or an attach point.** It fills a **slot**, a free name: of two parts of one slot, one is worn. A look wears at most 6.
-3. **A part moves by clips of its own model**, on its own bones, chosen by what the body does (the slots of ADR 0074: standing, running, falling, flying...). A movement without a clip shows the part as modelled. The character's bones are never written by a part, nor a part's by the character's clips.
+3. **A part moves by clips of its own model**, on its own bones, chosen by what the body does (the slots of ADR 0074: standing, running, falling, flying...). A movement without a clip plays its neighbour's, as the body does, and the part is as modelled when none is left. The character's bones are never written by a part, nor a part's by the character's clips.
 4. **A look names its parts; the wire carries the names alone**, without their slots. A part a server or a client does not know is not worn, and nothing takes its place.
 5. **Parts are drawn by the client alone.** The server knows their names, to replicate only what its packs hold. No box, no reach and no right follows from a look.
 6. **Categories, channels and palettes** become open the same way: a pack's come after the character's own, in the order the packs load.

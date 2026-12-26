@@ -44,7 +44,7 @@ use crate::screens::ContentDir;
 
 #[cfg(test)]
 pub(crate) use animation::shipped_clips;
-pub(crate) use animation::{AnimationSettings, animate};
+pub(crate) use animation::{AnimationSettings, PosesCharacters, animate};
 pub(crate) use assets::CharacterKit;
 pub use spawn::Character;
 

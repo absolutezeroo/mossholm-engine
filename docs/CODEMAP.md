@@ -390,7 +390,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `animations::load`, `appearance`, `appearance::check`, `appearance::entry`, `appearance::files`, `appearance::layers`, `appearance::model::check`, `appearance::moving::check`, `appearance::pack`, `appearance::states`, `blocks`, `blocks::components::becomes` and 57 more
 - **`animations`** `crates/game_content/src/animations.rs`: Which clip a character plays for each of its movements, for what it does with an item in hand and for its emotes (ADR 0074), read from packs.
   - uses: `emotes`, `items`, `pack`
-  - used by: `animations::load`, `animations::poise`, `game_client::character::animation`, `game_client::character::animation::fades`, `game_client::character::animation::slots`, `game_client::character::animation::stance`, `game_client::character::animation::weight`, `game_client::content`
+  - used by: `animations::load`, `animations::poise`, `skins`, `skins::validate`, `game_client::character::animation`, `game_client::character::animation::fades`, `game_client::character::animation::part`, `game_client::character::animation::slots`, `game_client::character::animation::stance`, `game_client::character::animation::weight`, `game_client::content`
 - **`animations::load`** `crates/game_content/src/animations/load.rs`: Reads and checks the animations of a set of packs, every error collected.
   - uses: `game_voxel::registry`, `(crate root)`, `animations`, `animations::poise`, `blocks::packs::choice`, `emotes`, `pack`
   - used by: `game_client::content`
@@ -647,8 +647,8 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `(crate root)`, `pack`, `screens`, `screens::definition`, `screens::load`, `screens::look`
   - used by: `screens::load`, `game_client::menu::look`
 - **`skins`** `crates/game_content/src/skins.rs`: `characters/<name>.ron` in the blocky format of ADR 0043: body shapes (boxes on the bones and one skin layout each), skin layers drawn in category order, tint channels coloured from palettes of ramps, geometry parts hung from bones, and the default look.
-  - uses: `(crate root)`
-  - used by: `skins::composite`, `skins::resolve`, `skins::validate`, `skins::wardrobe`, `game_sim::appearance`, `game_bots::session`, `game_client::character::looks`, `game_client::character::skin`, `game_client::character::skin_material`, `game_client::content`, `game_server::appearance`, `game_server::startup`
+  - uses: `(crate root)`, `animations`
+  - used by: `skins::composite`, `skins::resolve`, `skins::validate`, `skins::wardrobe`, `game_sim::appearance`, `game_bots::session`, `game_client::character::animation::part`, `game_client::character::looks`, `game_client::character::skin`, `game_client::character::skin_material`, `game_client::content`, `game_server::appearance` and 1 more
 - **`skins::composite`** `crates/game_content/src/skins/composite.rs`: The reference compositing of skin layers: what the character shader computes per pixel, written once in plain Rust for tests, bots and previews.
   - uses: `skins`
   - used by: `skins::validate`, `game_client::character::skin`, `game_client::content`
@@ -656,7 +656,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `skins`
   - used by: `game_sim::appearance`, `game_client::character::looks`, `game_server::appearance`
 - **`skins::validate`** `crates/game_content/src/skins/validate.rs`: The rules of a blocky character file, of its layer images and of a look (`docs/specs/characters.md`, "Rules checked").
-  - uses: `(crate root)`, `skins`, `skins::composite`
+  - uses: `(crate root)`, `animations`, `skins`, `skins::composite`
   - used by: `(crate root)`, `skins::wardrobe`, `game_client::character::skin`, `game_client::content`
 - **`skins::wardrobe`** `crates/game_content/src/skins/wardrobe.rs`: `wardrobes/<name>.ron`: the skin layers and geometry parts a pack adds to a character of another pack, usually the game's (ADR 0043, ADR 0082).
   - uses: `(crate root)`, `blocks::packs::choice`, `pack`, `skins`, `skins::validate`
@@ -1152,26 +1152,29 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_sim::world`, `character::animation`, `character::assets`, `character::held`, `character::light`, `character::looks`, `character::material`, `character::own_view`, `character::parts`, `character::reload`, `character::skin_material`, `character::spawn`, `content`, `net::pre_game`, `schedule`, `screens`
   - used by: `(crate root)`, `character::assets`, `character::looks`, `character::parts`, `character::reload`, `character::spawn`
 - **`character::animation`** `crates/game_client/src/character/animation.rs`: Poses every character from its simulated motion (`SimVel`, `MoveState`, both replicated, so remote players animate like the local one) in layers of our own (ADR 0074): the bones at rest, the clip of what the body does, faded in over the last one (`fades`), the arm that carries an item (`carry`), the emote (`emote`), the arm that mines, places or uses (`swing`), then the torso and the head turned to the look (`stance`) and by the body's weight (`weight`).
-  - uses: `game_voxel::item`, `game_content::animations`, `game_content::items`, `game_protocol::input`, `game_sim`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::physics::surface`, `game_sim::physics::swim`, `game_sim::world`, `game_net::seen`, `character::animation::carry`, `character::animation::clips`, `character::animation::emote`, `character::animation::fades`, `character::animation::first_person`, `character::animation::slots`, `character::animation::stance`, `character::animation::swing`, `character::animation::weight`, `character::assets`, `character::spawn`, `net::players::smoothing`, `player::camera`, `player::control`, `player::control::hand`, `player::control::mining`, `schedule`, `units`
-  - used by: `character`, `character::own_view`, `character::spawn`, `net::players`, `settings::layer`, `settings::sections`, `terrain::fall`
+  - uses: `game_voxel::item`, `game_content::animations`, `game_content::items`, `game_protocol::input`, `game_sim`, `game_sim::physics::body`, `game_sim::physics::movement`, `game_sim::physics::player`, `game_sim::physics::surface`, `game_sim::physics::swim`, `game_sim::world`, `game_net::seen`, `character::animation::carry`, `character::animation::clips`, `character::animation::emote`, `character::animation::fades`, `character::animation::first_person`, `character::animation::part`, `character::animation::slots`, `character::animation::stance`, `character::animation::swing`, `character::animation::weight`, `character::assets`, `character::spawn`, `net::players::smoothing`, `player::camera`, `player::control`, `player::control::hand`, `player::control::mining`, `schedule`, `units`
+  - used by: `character`, `character::animation::part`, `character::own_view`, `character::spawn`, `net::players`, `settings::layer`, `settings::sections`, `terrain::fall`
 - **`character::animation::carry`** `crates/game_client/src/character/animation/carry.rs`: How the item in hand is carried (ADR 0074's hold layer): a pose or a loop added to what the arms do, so that they still swing with the gait, and mine over it.
   - uses: `character::animation::clips`, `character::animation::first_person`, `character::animation::slots`
   - used by: `character::animation`
 - **`character::animation::clips`** `crates/game_client/src/character/animation/clips.rs`: The clips of a character's model, read once into tables, and the pose they are laid in, one over another (ADR 0074).
   - uses: `character::animation::first_person`
-  - used by: `character::animation`, `character::animation::carry`, `character::animation::emote`, `character::animation::fades`, `character::animation::first_person`, `character::animation::slots`, `character::animation::stance`, `character::animation::swing`, `character::animation::weight`
+  - used by: `character::animation`, `character::animation::carry`, `character::animation::emote`, `character::animation::fades`, `character::animation::first_person`, `character::animation::part`, `character::animation::slots`, `character::animation::stance`, `character::animation::swing`, `character::animation::weight`
 - **`character::animation::emote`** `crates/game_client/src/character/animation/emote.rs`: The emote layer (ADR 0074): the clip of the emote a player plays, over what its body does on the bones the clip keys, under what its arm strikes for.
   - uses: `character::animation::clips`, `character::animation::slots`
   - used by: `character::animation`
-- **`character::animation::fades`** `crates/game_client/src/character/animation/fades.rs`: The clips of the whole body, each fading in over the one before (ADR 0074's locomotion layer).
+- **`character::animation::fades`** `crates/game_client/src/character/animation/fades.rs`: The clips of the whole body, each fading in over the one before (ADR 0074's locomotion layer); those of a part it wears too (`super::part`).
   - uses: `game_content::animations`, `character::animation::clips`, `character::animation::slots`
-  - used by: `character::animation`
+  - used by: `character::animation`, `character::animation::part`
 - **`character::animation::first_person`** `crates/game_client/src/character/animation/first_person.rs`: What a player sees of its own body in first person (ADR 0074): the body the others see, under and a little behind its eyes, so that its torso hides neither its legs nor its feet.
   - uses: `game_sim::physics::body`, `character::animation::clips`, `character::animation::stance`, `units`
   - used by: `character::animation`, `character::animation::carry`, `character::animation::clips`, `character::animation::swing`
+- **`character::animation::part`** `crates/game_client/src/character/animation/part.rs`: What a part of a look plays (ADR 0082): the clips of its own model, one for each movement of its wearer's body, as the body's own (`super::slots`).
+  - uses: `game_content::animations`, `game_content::skins`, `character::animation`, `character::animation::clips`, `character::animation::fades`, `character::animation::slots`
+  - used by: `character::animation`, `character::parts`
 - **`character::animation::slots`** `crates/game_client/src/character/animation/slots.rs`: What a character plays in each slot (ADR 0074): the clips its packs name (`game_content::animations::CharacterAnimations`), read for the bones of its model.
   - uses: `game_content::animations`, `game_content::animations::poise`, `game_content::items`, `character::animation::clips`, `character::animation::stance`, `character::animation::swing`, `character::animation::weight`
-  - used by: `character::animation`, `character::animation::carry`, `character::animation::emote`, `character::animation::fades`, `character::assets`
+  - used by: `character::animation`, `character::animation::carry`, `character::animation::emote`, `character::animation::fades`, `character::animation::part`, `character::assets`
 - **`character::animation::stance`** `crates/game_client/src/character/animation/stance.rs`: Where a character's hips, torso and head point (ADR 0074's look layer): the hips follow the movement, the torso and the head the look.
   - uses: `game_content::animations`, `game_content::animations::poise`, `character::animation::clips`
   - used by: `character::animation`, `character::animation::first_person`, `character::animation::slots`
@@ -1206,7 +1209,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `character::animation`, `character::spawn`, `player::camera`, `player::control`, `schedule`
   - used by: `character`
 - **`character::parts`** `crates/game_client/src/character/parts.rs`: The parts of a player's look (ADR 0082): models the packs give, each hung from the bone or attach point its file names, so that it follows every layer of the pose.
-  - uses: `game_content::skins::wardrobe`, `character`, `character::held`, `character::light`, `character::looks`, `character::material`, `character::spawn`, `schedule`, `shading::lighting`
+  - uses: `game_content::skins::wardrobe`, `character`, `character::animation::part`, `character::held`, `character::light`, `character::looks`, `character::material`, `character::spawn`, `schedule`, `shading::lighting`
   - used by: `character`, `character::looks`, `character::spawn`
 - **`character::reload`** `crates/game_client/src/character/reload.rs`: Reads the player characters again while the game runs, for who draws them: F3+A (`DebugAction::Characters`) takes the character's file, its skins, its model and the clips of the packs (`assets/animations/`), and what their items look like (`assets/items/`), as they are on the disk now.
   - uses: `character`, `character::held`, `character::looks`, `character::spawn`, `content`, `debug`, `net::pre_game`, `schedule`, `screens`

@@ -31,13 +31,14 @@ impl Scene {
                 model: "models/part.glb".to_owned(),
                 attach: attach.to_owned(),
                 hides: hides.iter().map(|&hidden| hidden.to_owned()).collect(),
+                plays: BTreeMap::new(),
             };
             skins.def.parts.insert(id.to_owned(), part);
         };
         part("mod:wings", "back", "back_slot", &[]);
         part("mod:hat", "head", "head_slot", &[OVERLAY]);
         part("mod:tail", "tail", "back_slot", &[]);
-        let ready = || Kit::Ready(Handle::default());
+        let ready = || Kit::Ready(Handle::default(), None);
         let kits = HashMap::from_iter([
             ("mod:wings".to_owned(), ready()),
             ("mod:hat".to_owned(), ready()),
@@ -137,7 +138,7 @@ fn a_part_that_is_loading_comes_later() {
     assert_eq!(scene.hung("head_slot").len(), 1);
     assert!(scene.hung("back_slot").is_empty() && !scene.settled());
     let mut shelf = scene.app.world_mut().resource_mut::<Shelf>();
-    let ready = Kit::Ready(Handle::default());
+    let ready = Kit::Ready(Handle::default(), None);
     shelf.kits.insert("mod:tail".to_owned(), ready);
     scene.app.update();
     assert_eq!(scene.hung("back_slot").len(), 1);

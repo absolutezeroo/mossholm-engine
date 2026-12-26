@@ -3,19 +3,22 @@
 //! by `looks`; [`wear_parts`] keeps each character's model in step with it.
 //!
 //! A part's model is loaded when first worn, once for every wearer, and kept until the packs' files or the
-//! world's change ([`Shelf`]). One that cannot be loaded is told once, and not drawn. Lit as the character
+//! world's change ([`Shelf`]). One with clips plays them after its wearer's movements
+//! ([`super::animation::PartAnimator`]). One that cannot be loaded is told once, and not drawn. Lit as the character
 //! is (`super::material`, `super::light`).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use bevy::asset::LoadState;
-use bevy::gltf::Gltf;
+use bevy::gltf::{Gltf, GltfNode};
 use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use bevy::world_serialization::WorldInstanceReady;
 use game_content::skins::added_by;
 
 use super::PlayerSkins;
+use super::animation::{PartAnimator, PartBone, PartClips};
 use super::light::tag_again;
 use super::material::{LitMaterials, Spawned};
 use super::spawn::{CharacterBones, CharacterModel};
@@ -44,7 +47,8 @@ pub(super) struct PartsOn {
 #[derive(Debug)]
 enum Kit {
     Loading(Handle<Gltf>),
-    Ready(Handle<WorldAsset>),
+    /// Its scene, and what it plays, if it moves.
+    Ready(Handle<WorldAsset>, Option<Arc<PartClips>>),
     /// Told already.
     Failed,
 }
@@ -90,6 +94,8 @@ struct Workshop<'w> {
     skins: Res<'w, PlayerSkins>,
     server: Option<Res<'w, AssetServer>>,
     gltfs: Option<Res<'w, Assets<Gltf>>>,
+    nodes: Option<Res<'w, Assets<GltfNode>>>,
+    animations: Option<Res<'w, Assets<AnimationClip>>>,
 }
 
 impl Workshop<'_> {
@@ -115,13 +121,25 @@ impl Workshop<'_> {
         }
         let model = self.gltfs.as_ref()?.get(gltf)?;
         let scene = (model.default_scene.clone()).or_else(|| model.scenes.first().cloned());
-        Some(scene.map_or_else(
-            || {
-                error!("the part `{id}` is not drawn: its model has no scene");
-                Kit::Failed
-            },
-            Kit::Ready,
-        ))
+        let Some(scene) = scene else {
+            error!("the part `{id}` is not drawn: its model has no scene");
+            return Some(Kit::Failed);
+        };
+        Some(Kit::Ready(scene, self.clips(id, model)))
+    }
+
+    /// What the part `id` plays, of its own `model`.
+    fn clips(&self, id: &str, model: &Gltf) -> Option<Arc<PartClips>> {
+        let part = self.skins.0.def.parts.get(id)?;
+        if part.plays.is_empty() {
+            return None;
+        }
+        let (nodes, animations) = (self.nodes.as_ref()?, self.animations.as_ref()?);
+        let (clips, problems) = PartClips::read(model, nodes, animations, &part.plays);
+        for problem in problems {
+            warn!("the part `{id}`: {problem}");
+        }
+        clips.map(Arc::new)
     }
 }
 
@@ -132,14 +150,14 @@ fn wear_parts(
     mut models: Query<
         '_,
         '_,
-        (&ChildOf, &CharacterBones, &Overlays, &mut PartsOn),
+        (Entity, &ChildOf, &CharacterBones, &Overlays, &mut PartsOn),
         With<CharacterModel>,
     >,
     characters: Query<'_, '_, Ref<'_, Worn>>,
     mut shelf: ResMut<'_, Shelf>,
     workshop: Workshop<'_>,
 ) {
-    for (parent, bones, overlays, mut on) in &mut models {
+    for (model, parent, bones, overlays, mut on) in &mut models {
         let character = parent.parent();
         let Ok(worn) = characters.get(character) else {
             continue;
@@ -178,11 +196,16 @@ fn wear_parts(
             match kit {
                 Kit::Loading(_) => on.settled = false,
                 Kit::Failed => {}
-                Kit::Ready(scene) => {
+                Kit::Ready(scene, clips) => {
                     let part = workshop.skins.0.def.parts.get(id);
                     // A bone its body's model lacks was told when that was loaded.
                     if let Some(bone) = part.and_then(|part| bones.0.get(&part.attach)) {
-                        let part = hang(&mut commands, character, *bone, scene.clone());
+                        let wearer = Wearer {
+                            character,
+                            model,
+                            bone: *bone,
+                        };
+                        let part = hang(&mut commands, wearer, scene.clone(), clips.clone());
                         on.drawn.insert(id.clone(), part);
                     }
                 }
@@ -191,22 +214,34 @@ fn wear_parts(
     }
 }
 
+/// Who a part hangs from.
+#[derive(Clone, Copy)]
+struct Wearer {
+    character: Entity,
+    model: Entity,
+    bone: Entity,
+}
+
 fn hang(
     commands: &mut Commands<'_, '_>,
-    character: Entity,
-    bone: Entity,
+    wearer: Wearer,
     scene: Handle<WorldAsset>,
+    clips: Option<Arc<PartClips>>,
 ) -> Entity {
     commands
         .spawn((
             Transform::default(),
             Visibility::default(),
             WorldAssetRoot(scene),
-            ChildOf(bone),
+            ChildOf(wearer.bone),
         ))
         .observe(
             move |ready: On<'_, '_, WorldInstanceReady>, mut commands: Commands<'_, '_>| {
-                commands.run_system_cached_with(light_part, (ready.entity, character));
+                let part = ready.entity;
+                commands.run_system_cached_with(light_part, (part, wearer.character));
+                if let Some(clips) = clips.clone() {
+                    commands.run_system_cached_with(move_part, (part, wearer.model, clips));
+                }
             },
         )
         .id()
@@ -223,6 +258,28 @@ fn light_part(
     let sources = materials.light_model(&mut commands, &spawned, part);
     shelf.imported.extend(sources);
     tag_again(&mut commands, character);
+}
+
+/// The model of a part just spawned under `part` plays `clips` as the character's `model` moves.
+fn move_part(
+    In((part, model, clips)): In<(Entity, Entity, Arc<PartClips>)>,
+    children: Query<'_, '_, &Children>,
+    names: Query<'_, '_, &Name>,
+    mut commands: Commands<'_, '_>,
+) {
+    let mut nodes = HashMap::new();
+    for node in children.iter_descendants(part) {
+        if let Ok(name) = names.get(node) {
+            // A mesh is a child of its node, and may have its name: the node comes first.
+            nodes.entry(name.as_str()).or_insert(node);
+        }
+    }
+    let bones: Vec<_> = clips.bones().map(|bone| nodes.get(bone).copied()).collect();
+    for bone in bones.iter().flatten() {
+        commands.entity(*bone).try_insert(PartBone);
+    }
+    let animator = PartAnimator::new(model, clips, bones);
+    commands.entity(part).try_insert(animator);
 }
 
 #[cfg(test)]

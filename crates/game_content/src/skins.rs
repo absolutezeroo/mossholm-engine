@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 
-use crate::{LoadError, ParseError, parse_hex_color, parse_ron};
+use crate::{LoadError, ParseError, animations::BodySlot, parse_hex_color, parse_ron_with};
 
 pub use composite::{LayerPixels, Ramp, composite_texel};
 pub use resolve::resolve_look;
@@ -79,7 +79,7 @@ const _: () = assert!(MAX_RAMPS == 256 && MAX_SKIN_LAYERS == 8 && MAX_LOOK_NAME_
 ///     defaults: (shape: "slim", layers: {"base": "base/default", "hair": "hair/short"}, colors: {"skin": 0, "hair": 0}),
 /// )
 /// ```
-#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SkinsDef {
     /// Bones driven by the animation clips. Names are an API contract: clips address them by
@@ -138,7 +138,7 @@ pub struct SkinLayer {
 
 /// A model hung from a bone or an attach point, for what no skin layer can draw: what stands out of the
 /// body. It is only seen: it gives its wearer nothing.
-#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GeometryPart {
     /// The place it takes, a name of the pack's own choosing (`head`, `back`, `tail`): of two parts of
@@ -152,6 +152,27 @@ pub struct GeometryPart {
     /// Overlays of the shape or layer categories hidden while it is worn.
     #[serde(default)]
     pub hides: Vec<String>,
+    /// What it plays for each movement of its wearer's body, by the same names as in
+    /// `assets/animations/`: `{ idle: (clip: "fold"), fly: (clip: "flap") }`. A movement without a clip
+    /// plays that of the one it is nearest to, a run that of the walk, and all of them `idle`'s at last;
+    /// without it, the part is held as its model is.
+    #[serde(default)]
+    pub plays: BTreeMap<BodySlot, PartClip>,
+}
+
+/// A clip of a part's own model: it turns and moves that model's nodes, never the bones of the character.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PartClip {
+    /// Its name in the part's model.
+    pub clip: String,
+    /// How far its wearer goes in a cycle, in blocks, for a clip that goes with the steps. Without it,
+    /// the clip goes with time.
+    #[serde(default)]
+    pub stride: Option<f32>,
+    /// How long it takes to come in over the last clip; without it, the player's own setting.
+    #[serde(default)]
+    pub fade_ms: Option<u16>,
 }
 
 /// A character's look: a shape, a layer per category, a palette entry per channel, and the geometry
@@ -244,7 +265,14 @@ fn parse_ramp(colors: &[String]) -> Option<Ramp> {
 
 /// Parses a blocky character file (syntax, types, unknown fields). Rules: [`validate_skins`].
 pub fn parse_skins(src: &str) -> Result<SkinsDef, ParseError> {
-    parse_ron(src)
+    parse(src)
+}
+
+/// A file about a character: it writes `stride: 2.0`, not `Some(2.0)`.
+fn parse<T: serde::de::DeserializeOwned>(src: &str) -> Result<T, ParseError> {
+    let options =
+        ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
+    parse_ron_with(&options, src)
 }
 
 /// Parses and validates the blocky character file `file` (its path as shown to the user,

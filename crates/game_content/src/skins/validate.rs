@@ -7,7 +7,11 @@ use super::{
     GeometryPart, LayerPixels, Look, MAX_LAYOUT_SIDE, MAX_LOOK_NAME_BYTES, MAX_LOOK_PARTS,
     MAX_RAMPS, MAX_SKIN_LAYERS, MAX_TINT_CHANNELS, RAMP_LEN, SkinsDef,
 };
+use crate::animations::{MAX_CLIP_FADE_MS, MAX_CLIP_NAME_BYTES, STRIDE_RANGE};
 use crate::{ContentError, parse_hex_color};
+
+// The messages of `check_part` spell these out (`&'static str`).
+const _: () = assert!(MAX_CLIP_NAME_BYTES == 64 && MAX_CLIP_FADE_MS == 2000);
 
 /// Why a look is refused: a pack's defaults, or a look a client asks for.
 #[derive(Clone, PartialEq, Eq, Debug, thiserror::Error)]
@@ -426,6 +430,28 @@ pub(super) fn check_part(errors: &mut Vec<ContentError>, at: &str, part: &Geomet
         });
     }
     check_path(errors, format!("{at}.model"), &part.model, ".glb");
+    for (slot, played) in &part.plays {
+        let fits = |stride: f32| slot.takes_stride() && STRIDE_RANGE.contains(&stride);
+        let problems = [
+            (
+                played.clip.is_empty() || played.clip.len() > MAX_CLIP_NAME_BYTES,
+                "a clip's name of 1 to 64 bytes",
+            ),
+            (
+                !played.stride.is_none_or(fits),
+                "a `stride` of 0.1 to 20 blocks, and only for what goes on the ground or climbs",
+            ),
+            (
+                played.fade_ms.is_some_and(|fade| fade > MAX_CLIP_FADE_MS),
+                "a `fade_ms` of at most 2000",
+            ),
+        ];
+        let wrong = problems.into_iter().filter(|(wrong, _)| *wrong);
+        errors.extend(wrong.map(|(_, expected)| ContentError::OutOfRange {
+            at: format!("{at}.plays.{}", slot.name()),
+            expected,
+        }));
+    }
 }
 
 /// What a part says of the character `def`: where it hangs from, and what it hides.

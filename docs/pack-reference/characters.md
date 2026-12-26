@@ -81,6 +81,17 @@ A model hung from a bone or an attach point, for what no skin layer can draw: wh
 | `model` | text | refused | glb relative to the pack directory. Its origin comes on what it hangs from, its front towards −Z, a block being one unit. |
 | `attach` | text | refused | The bone or attach point of the character it hangs from, and moves with. |
 | `hides` | list of text | allowed | Overlays of the shape or layer categories hidden while it is worn. |
+| `plays` | map from [BodySlot](animations.md#bodyslot) to [PartClip](#partclip) | allowed | What it plays for each movement of its wearer's body, by the same names as in `assets/animations/`: `{ idle: (clip: "fold"), fly: (clip: "flap") }`. A movement without a clip plays that of the one it is nearest to, a run that of the walk, and all of them `idle`'s at last; without it, the part is held as its model is. |
+
+## PartClip
+
+A clip of a part's own model: it turns and moves that model's nodes, never the bones of the character.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `clip` | text | refused | Its name in the part's model. |
+| `stride` | number | allowed | How far its wearer goes in a cycle, in blocks, for a clip that goes with the steps. Without it, the clip goes with time. |
+| `fade_ms` | whole number, 0 to 65535 | allowed | How long it takes to come in over the last clip; without it, the player's own setting. |
 
 ## Look
 

@@ -169,7 +169,7 @@ fn a_hand_moves_with_the_steps_as_much_as_asked() {
                 seen.push(player.hand(0, offset, eyes));
             }
         }
-        let (_, amount) = player.animator.fades.steps(&player.clips);
+        let (_, amount) = player.animator.fades.steps(&player.clips.slots);
         assert!(amount > 0.99, "it steps: {amount}");
         seen.iter()
             .map(|hand| hand.distance(seen[0]))

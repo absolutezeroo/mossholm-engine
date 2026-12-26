@@ -50,6 +50,15 @@ pub struct Skeleton(Vec<Bone>);
 impl Skeleton {
     /// Those of `gltf` named in `bones`, held as the model is at rest.
     pub fn read(gltf: &Gltf, nodes: &Assets<GltfNode>, bones: &[String]) -> Self {
+        Self::of(gltf, nodes, |name, _| bones.iter().any(|bone| bone == name))
+    }
+
+    /// Those of `gltf` that are `wanted`, by their name and what its clips know them by.
+    pub fn of(
+        gltf: &Gltf,
+        nodes: &Assets<GltfNode>,
+        wanted: impl Fn(&str, AnimationTargetId) -> bool,
+    ) -> Self {
         // A clip names a bone by the path to it, as the loader does.
         let mut open: Vec<(Vec<String>, &GltfNode, Option<usize>, Affine3A)> = gltf
             .nodes
@@ -62,10 +71,11 @@ impl Skeleton {
         let mut names = HashSet::new();
         while let Some((path, node, parent, from)) = open.pop() {
             let mut hangs = (parent, from * node.transform.compute_affine());
-            if bones.contains(&node.name) && names.insert(node.name.clone()) {
+            let target = AnimationTargetId::from_iter(&path);
+            if wanted(&node.name, target) && names.insert(node.name.clone()) {
                 found.push(Bone {
                     name: node.name.clone(),
-                    target: AnimationTargetId::from_iter(&path),
+                    target,
                     rest: BonePose {
                         rotation: node.transform.rotation,
                         translation: node.transform.translation,
@@ -204,6 +214,26 @@ impl Clip {
         Ok(read)
     }
 
+    /// Holds `skeleton` at rest.
+    pub fn still(skeleton: &Skeleton) -> Self {
+        let empty = Self {
+            length: 1.0,
+            steps: 1.0,
+            tracks: vec![Track::default(); skeleton.0.len()],
+        };
+        empty.whole(skeleton)
+    }
+
+    /// This clip, holding at rest what it does not key: no bone is left where the last clip had it.
+    pub fn whole(mut self, skeleton: &Skeleton) -> Self {
+        let samples = self.steps as usize + 1;
+        for (track, bone) in self.tracks.iter_mut().zip(&skeleton.0) {
+            (track.rotation).get_or_insert_with(|| vec![bone.rest.rotation; samples].into());
+            (track.translation).get_or_insert_with(|| vec![bone.rest.translation; samples].into());
+        }
+        self
+    }
+
     fn check(&self, skeleton: &Skeleton) -> Result<(), String> {
         let mut keyed = false;
         for (track, bone) in self.tracks.iter().zip(&skeleton.0) {
@@ -226,7 +256,7 @@ impl Clip {
         if keyed {
             Ok(())
         } else {
-            Err("it moves no bone of the character".to_owned())
+            Err("it moves none of the bones".to_owned())
         }
     }
 

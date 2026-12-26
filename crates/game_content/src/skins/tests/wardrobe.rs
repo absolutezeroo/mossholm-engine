@@ -14,7 +14,13 @@ const LONG: &str = r#"(
 
 const WINGS: &str = r#"(
     character: "game:player",
-    parts: {"wings": (slot: "back", model: "models/wings.glb", attach: "head_slot", hides: ["hair_overlay"])},
+    parts: {"wings": (
+        slot: "back",
+        model: "models/wings.glb",
+        attach: "head_slot",
+        hides: ["hair_overlay"],
+        plays: { idle: (clip: "fold"), walk: (clip: "sway", stride: 2), fly: (clip: "flap", fade_ms: 300) },
+    )},
 )"#;
 
 fn manifest(id: &str, depends: &str) -> PackManifest {
@@ -115,6 +121,19 @@ fn each_rule_of_a_part_is_told_with_its_file() {
         ("head_slot", "tail_slot", "`tail_slot`"),
         ("hair_overlay", "base", "nothing hides the body"),
         ("hair_overlay", "cape", "`cape`"),
+        ("fold", "", "plays.idle: expected a clip's name"),
+        ("stride: 2", "stride: 0", "plays.walk: expected a `stride`"),
+        (
+            r#""fold""#,
+            r#""fold", stride: 2"#,
+            "plays.idle: expected a `stride`",
+        ),
+        (
+            "fade_ms: 300",
+            "fade_ms: 2001",
+            "plays.fly: expected a `fade_ms`",
+        ),
+        ("fly:", "soar:", "soar"),
     ] {
         let text = WINGS.replace(from, to);
         assert_ne!(text, WINGS, "{from}");
@@ -124,7 +143,7 @@ fn each_rule_of_a_part_is_told_with_its_file() {
         };
         assert!(error.contains(said), "{said}: {error}");
         assert!(
-            error.contains("content/mod_a/wardrobes/player.ron: parts."),
+            error.contains("content/mod_a/wardrobes/player.ron"),
             "{error}"
         );
     }

@@ -326,6 +326,8 @@ The pose is the one the others see, but for an arm that carries, mines or places
 
 `character/parts.rs` (ADR 0082): `looks::wear_looks` writes on each character the parts of its resolved look and the overlays they hide (`Worn`); `wear_parts` brings its model in step, hanging each part from the bone its file names. A part's `.glb` is loaded when first worn, shared by every wearer, and let go when the packs' files or the world's change (`Shelf`); a model whose parts are all there costs one comparison a frame. A layer category a part hides is left out of the look's row (`SkinsDef::drawn`), never out of the look. What hangs from the head goes with it in first person. `LitMaterials::light_model` lights the models of parts and of items.
 
+A part with `plays` gets a `PartAnimator` once its model is there. `animation/part.rs` reads its clips with the model, once for every wearer (`PartClips`), and poses it after its wearer's body, from which it takes two things: the slot the body plays and how far it went in the frame. It has the body's own slots and fades (`Slots`, `Fades`), so a part comes in and steps as the body does. Its clips hold at rest every node they do not key (`Clip::whole`): none keeps the place the last clip gave it.
+
 ### Reading the files again
 
 F3+A (`DebugAction::Characters`, `character/reload.rs`) reads the characters again, the one drawn with the world's packs, on an `IoTaskPool` task: files that hold replace `PlayerSkins`, and every model is dropped and built again (`spawn::drop_models`), as when a world of another game is entered; else nothing changes and the log says why.
