@@ -235,7 +235,7 @@ pub fn load_player_characters(content_dir: &Path) -> anyhow::Result<PlayerCharac
         .iter()
         .filter(|manifest| manifest.game && manifest.player_character.is_some())
         .map(|game| {
-            let packs = game_content::blocks::pack_set(&manifests, [game.id.as_str()]);
+            let packs = game_content::pack::pack_set(&manifests, [game.id.as_str()]);
             (game.id.as_str(), packs)
         })
         .collect();

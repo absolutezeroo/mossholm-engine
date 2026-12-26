@@ -1,5 +1,6 @@
 use super::*;
 use crate::content_hash;
+use crate::pack::pack_set;
 use crate::test_support::{ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST, GAME_PACK_ID};
 use game_voxel::BlockId;
 

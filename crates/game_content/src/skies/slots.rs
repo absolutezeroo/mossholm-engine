@@ -6,7 +6,8 @@ use game_voxel::registry::{MAX_BLOCK_NAME_LEN, is_valid_name};
 use serde::de::{DeserializeOwned, Deserializer, Error as _, MapAccess, Visitor};
 
 use super::MAX_SKY_FILE_BYTES;
-use crate::{ContentError, blocks::pack_set, file_stem, pack::PackManifest, parse_ron_with};
+use crate::pack::{PackManifest, pack_set};
+use crate::{ContentError, file_stem, parse_ron_with};
 
 /// One pack's `skies/` or `assets/skies/` folder: the pack's own as messages show it, and its files,
 /// `(file name, contents)`.

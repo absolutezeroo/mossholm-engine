@@ -76,7 +76,7 @@ impl LookFiles {
     /// blocks'. The folder's other packs are left out: none of their blocks is there. Theirs are
     /// told when a world that has them is entered ([`Self::tell_against_server`]).
     pub fn tell_own(&mut self, registry: &BlockRegistry, game: &str) {
-        let loaded = game_content::blocks::pack_set(&self.manifests, [game]);
+        let loaded = game_content::pack::pack_set(&self.manifests, [game]);
         let looks = self.looks(|id| loaded.contains(id));
         let mistakes =
             game_content::appearance::appearance_mistakes(&looks, registry, RegistryOf::ThesePacks);

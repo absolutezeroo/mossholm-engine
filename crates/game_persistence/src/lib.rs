@@ -26,6 +26,7 @@ pub mod failpoints;
 mod item;
 #[cfg(all(feature = "failpoints", any(test, feature = "test-support")))]
 pub mod kill_harness;
+mod meta;
 mod peek;
 mod permission;
 mod player;
@@ -48,6 +49,7 @@ pub use error::{DbError, HOW_TO_RESTORE, OpenError, SendError};
 pub use item::{
     ItemOp, ItemOwner, ItemSlot, MAX_ITEM_NAME_LEN, MAX_PLAYER_STACKS, Stack, StoredStack,
 };
+pub use meta::{MetaChange, MetaKey};
 pub use peek::peek_meta;
 pub use permission::{
     MAX_CAPABILITY_LEN, MAX_GRANTS, MAX_ROLE_LEN, PermissionActor, PermissionChange,
@@ -61,10 +63,7 @@ pub use probe::{
     BACKUP_DATABASE, Backup, BackupCounts, BackupError, TMP_SUFFIX, WorldProbe,
     latest_schema_version, remove_stale_backups, retry_refused, set_meta_before_open,
 };
-pub use request::{
-    ChunkKeyPage, MAX_CHUNK_KEYS_PAGE, MetaChange, MetaKey, Outcome, Reply, Request, RequestId,
-    Rewrite,
-};
+pub use request::{ChunkKeyPage, MAX_CHUNK_KEYS_PAGE, Outcome, Reply, Request, RequestId, Rewrite};
 pub use settings::{
     DEFAULT_BUSY_TIMEOUT_MS, DEFAULT_CHECKPOINT_INTERVAL_SECS, DEFAULT_COMMIT_RETRY_MS,
     DEFAULT_JOURNAL_SIZE_LIMIT_MIB, DEFAULT_QUEUE_CAPACITY, DEFAULT_READ_CONNECTIONS, DbSettings,

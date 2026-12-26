@@ -1,5 +1,7 @@
 //! `pack.ron`: what a pack is, which version, and what it needs.
 
+use std::collections::BTreeSet;
+
 use semver::{Version, VersionReq};
 use serde::Deserialize;
 
@@ -179,6 +181,27 @@ impl PackManifest {
             });
         }
     }
+}
+
+/// The ids of the engine pack, of `roots` and of every pack they depend on, directly or not. A
+/// dependency absent from `manifests` is in it: [`load_packs`](crate::blocks::load_packs) reports it.
+#[must_use]
+pub fn pack_set<'a>(
+    manifests: &[PackManifest],
+    roots: impl IntoIterator<Item = &'a str>,
+) -> BTreeSet<String> {
+    let mut set = BTreeSet::new();
+    let mut todo = vec![ENGINE_PACK_ID.to_owned()];
+    todo.extend(roots.into_iter().map(str::to_owned));
+    while let Some(id) = todo.pop() {
+        if let Some(manifest) = manifests.iter().find(|manifest| manifest.id == id)
+            && !set.contains(&id)
+        {
+            todo.extend(manifest.depends.iter().map(|dep| dep.id.clone()));
+        }
+        set.insert(id);
+    }
+    set
 }
 
 #[cfg(test)]

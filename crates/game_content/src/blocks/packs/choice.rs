@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::load_order;
 use crate::{
     ContentError, LoadError,
-    pack::{ENGINE_PACK_ID, PackManifest},
+    pack::{PackManifest, pack_set},
 };
 
 /// What a world, or whoever makes one, asks for.
@@ -164,27 +164,6 @@ pub fn choose_packs(
         add_ons,
         absent,
     })
-}
-
-/// The ids of the engine pack, of `roots` and of every pack they depend on, directly or not. A
-/// dependency absent from `manifests` is in it: [`load_packs`](super::load_packs) reports it.
-#[must_use]
-pub fn pack_set<'a>(
-    manifests: &[PackManifest],
-    roots: impl IntoIterator<Item = &'a str>,
-) -> BTreeSet<String> {
-    let mut set = BTreeSet::new();
-    let mut todo = vec![ENGINE_PACK_ID.to_owned()];
-    todo.extend(roots.into_iter().map(str::to_owned));
-    while let Some(id) = todo.pop() {
-        if let Some(manifest) = manifests.iter().find(|manifest| manifest.id == id)
-            && !set.contains(&id)
-        {
-            todo.extend(manifest.depends.iter().map(|dep| dep.id.clone()));
-        }
-        set.insert(id);
-    }
-    set
 }
 
 /// Why `pack` cannot be added to a world of `game`: it is another game, or needs one.

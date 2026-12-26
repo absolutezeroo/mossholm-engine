@@ -10,8 +10,11 @@ use super::{
     STRIDE_RANGE,
 };
 use crate::{
-    ContentError, LoadError, blocks::pack_set, emotes::MAX_EMOTES, file_stem, is_pack_path,
-    pack::PackManifest, parse_ron_with,
+    ContentError, LoadError,
+    emotes::MAX_EMOTES,
+    file_stem, is_pack_path,
+    pack::{PackManifest, pack_set},
+    parse_ron_with,
 };
 
 /// The clips of every character of `characters` (`pack:name`), which each have some, from the

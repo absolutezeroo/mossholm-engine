@@ -113,10 +113,7 @@ pub fn never_offered(manifests: &[PackManifest]) -> Vec<(String, String)> {
     let games: Vec<&PackManifest> = manifests.iter().filter(|pack| pack.game).collect();
     let mut reachable = BTreeSet::new();
     for game in &games {
-        reachable.extend(game_content::blocks::pack_set(
-            manifests,
-            [game.id.as_str()],
-        ));
+        reachable.extend(game_content::pack::pack_set(manifests, [game.id.as_str()]));
         let add_ons = game_content::blocks::add_ons_of(manifests, &game.id);
         reachable.extend(add_ons.into_iter().map(|pack| pack.id.clone()));
     }
