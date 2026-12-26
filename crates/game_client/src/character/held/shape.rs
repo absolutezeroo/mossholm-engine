@@ -81,7 +81,7 @@ impl Faces {
     }
 }
 
-fn image(width: u32, height: u32, rgba: Vec<u8>) -> Image {
+pub fn image(width: u32, height: u32, rgba: Vec<u8>) -> Image {
     let size = Extent3d {
         width,
         height,
@@ -308,6 +308,21 @@ pub fn of_block(
         image: image(TEXTURE_SIZE * images.len() as u32, TEXTURE_SIZE, rgba),
         alpha,
     })
+}
+
+/// The side of `block` towards +Z, flat: the picture of the item that places it.
+pub fn face_image(
+    blocks: &BlockRegistry,
+    looks: &BlockAppearances,
+    pixels: &BlockPixels,
+    block: BlockId,
+) -> Option<Image> {
+    let opaque = !looks.is_translucent(block) && !blocks.is(block, BlockFlags::CUTOUT);
+    let look = looks.get(block);
+    let baked = bake(look.face(Face::PosZ), look.tint, pixels, opaque);
+    let side = TEXTURE_SIZE as usize;
+    let rgba = baked.get(..side * side * 4)?.to_vec();
+    Some(image(TEXTURE_SIZE, TEXTURE_SIZE, rgba))
 }
 
 fn direction(face: Face) -> Vec3 {
