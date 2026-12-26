@@ -18,6 +18,7 @@ mod interest;
 mod moving_edits;
 mod players;
 mod registry;
+mod server_files;
 mod session;
 mod silence;
 mod streaming;
@@ -177,6 +178,7 @@ impl Net {
         self.send_pre_game(PreGameToClient::Announce {
             content_hash,
             packs: told(&["mossholm", "somewhere"]),
+            assets: None,
         });
         // Ordered channel: the snapshot arrives after the announcement, so after the
         // client's request (it ignores an unrequested one).

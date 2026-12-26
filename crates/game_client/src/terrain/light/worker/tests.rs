@@ -235,6 +235,77 @@ fn the_light_thread_settles_to_the_inline_light() {
     assert_eq!(inline.light(BlockPos::new(32, 5, 5)), Some([0, 0, 14, 0]));
 }
 
+/// The numbers and the light the thread publishes for `batches` waiting when it wakes, while the
+/// frame takes nothing.
+fn published(batches: Vec<Vec<LightEvent>>) -> (Vec<u64>, TerrainLight) {
+    let (registry, _) = registry();
+    let (events, inbox) = crossbeam_channel::unbounded();
+    let (outbox, results) = crossbeam_channel::unbounded();
+    let mut through = 0;
+    for batch in batches {
+        through += batch.len() as u64;
+        let events_of = Batch {
+            events: batch,
+            through,
+        };
+        events.send(events_of).unwrap();
+    }
+    // No other batch: the loop ends after these.
+    drop(events);
+    let engine = LightEngine::new(Arc::new(registry));
+    run(engine, &inbox, &outbox, &AtomicBool::new(false));
+    let mut light = TerrainLight::default();
+    let numbers = results
+        .try_iter()
+        .map(|result| {
+            light.publish(result.chunks);
+            result.through
+        })
+        .collect();
+    (numbers, light)
+}
+
+fn arrives(x: i32) -> LightEvent {
+    LightEvent::Arrive {
+        pos: ChunkPos::new(x, 0, 0),
+        blocks: Arc::new(air()),
+        seconds: None,
+        fluids: None,
+        sky: ColumnMask::EMPTY,
+    }
+}
+
+/// A flood of arrivals is published as soon as the frame can take some of it, not when it ends;
+/// then together what came while nobody took it, each event once.
+#[test]
+fn a_flood_of_arrivals_is_published_as_it_goes() {
+    let (numbers, light) = published(vec![
+        vec![arrives(0), arrives(1), arrives(2)],
+        vec![arrives(3)],
+    ]);
+    assert_eq!(numbers, [1, 4]);
+    for x in 0..4 {
+        assert!(light.shared_chunk(ChunkPos::new(x, 0, 0)).is_some(), "{x}");
+    }
+    assert_eq!(published(vec![vec![arrives(0)]]).0, [1], "nothing twice");
+}
+
+/// The light of a frame that writes cells comes whole: the chunks one change shows on are shown in
+/// one frame.
+#[test]
+fn a_frames_changed_cells_are_published_together() {
+    let cell = |x| LightEvent::Cell {
+        pos: BlockPos::new(x, 5, 5),
+        cell: Cell::single(BlockId(1)),
+        fluid: BlockId::AIR,
+    };
+    let (numbers, _) = published(vec![
+        vec![arrives(0), arrives(1), cell(31), cell(32)],
+        vec![arrives(2), arrives(3)],
+    ]);
+    assert_eq!(numbers, [4, 6]);
+}
+
 /// A light thread whose results can no longer come (it panicked) is reported once: the
 /// session ends; later exchanges are quiet.
 #[test]

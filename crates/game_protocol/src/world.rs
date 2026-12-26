@@ -169,7 +169,7 @@ pub enum WorldToClient {
     /// a world whose sky has no weather. Decoding validates nothing: the client reads a weather its
     /// sky does not list as none.
     Weather(WeatherNow),
-    /// An effect of particles starts (ADR 0083, protocol v39): a block's rule or a command asked for it.
+    /// An effect of particles starts (ADR 0083, protocol v40): a block's rule or a command asked for it.
     /// Sent after the changes of its tick to the clients near it that hold its chunk, at most a few a
     /// tick for each; those past that are not sent. It is only seen: a client may ignore it, and does
     /// when none of its packs has the effect. Decoding checks the name's form; the place may be any.

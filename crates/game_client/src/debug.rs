@@ -4,6 +4,7 @@
 //! are physical positions (`KeyCode`), so they stay put on AZERTY. In single player the
 //! integrated server's metrics come in through [`server_metrics`] (F3+2).
 
+pub mod capture;
 pub mod chord;
 pub mod diagnostics;
 pub mod edit_decisions;
@@ -18,6 +19,8 @@ pub mod remote_settings;
 pub mod server_metrics;
 pub mod status;
 pub mod views;
+
+use std::time::Duration;
 
 use bevy::{
     diagnostic::FrameTimeDiagnosticsPlugin,
@@ -52,6 +55,8 @@ pub enum DebugAction {
     /// The player characters, their models and their clips read again (`crate::character`), and what
     /// the skies look like (`crate::skies`).
     Characters,
+    /// The profiler's recording started, or stopped and written (`capture`).
+    Capture,
 }
 
 impl DebugAction {
@@ -71,6 +76,7 @@ impl DebugAction {
             Self::ScreenPreview => "preview the packs' screens",
             Self::Languages => "read the language files again",
             Self::Characters => "read the characters, their animations and the skies again",
+            Self::Capture => "record a capture of the profiler, or stop it",
         }
     }
 }
@@ -136,9 +142,12 @@ pub struct DebugSettings {
     /// feature (telemetry, `cargo xtask fly-bench`), off otherwise.
     pub gpu_timings: bool,
     /// The profiler's scopes are timed ([`profiler`], ADR 0077): tens of nanoseconds each, a few
-    /// dozen a frame. Its pools and journeys count either way. On by default with the
+    /// dozen a frame. Also every system, while a capture is recorded: for that it must be on when
+    /// the game starts. Its pools and journeys count either way. On by default with the
     /// `debug_remote` feature, whose `game/capture` records them, off otherwise.
     pub profiler: bool,
+    /// How long the line that says where a capture was written stays.
+    pub capture_notice: Duration,
     /// Frames over which `client/chunks/visible` is measured: each frame tests the chunk
     /// mesh boxes of one slice (entity index modulo this) against the camera's frustum, and
     /// the total is published once the slices have gone round. The frustum test of every
@@ -172,6 +181,7 @@ impl Default for DebugSettings {
                 (KeyCode::KeyU, DebugAction::ScreenPreview),
                 (KeyCode::KeyL, DebugAction::Languages),
                 (KeyCode::KeyA, DebugAction::Characters),
+                (KeyCode::KeyP, DebugAction::Capture),
             ],
             graph_history: 240,
             graph_size: Vec2::new(240.0, 60.0),
@@ -206,6 +216,7 @@ impl Default for DebugSettings {
             collision_box_color: Color::srgb(1.0, 0.25, 0.25),
             gpu_timings: cfg!(feature = "debug_remote"),
             profiler: cfg!(feature = "debug_remote"),
+            capture_notice: Duration::from_secs(10),
             visible_chunks_frames: 8,
             edit_trace: 16,
         }
@@ -261,6 +272,7 @@ pub fn plugin(app: &mut App) {
         free_camera::plugin,
         diagnostics::plugin,
         profiler::plugin,
+        capture::plugin,
         graph::plugin,
         views::plugin,
     ));

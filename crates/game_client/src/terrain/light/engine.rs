@@ -6,6 +6,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use game_profiler::Measure;
 use game_sim::VoxelWorld;
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage,
@@ -14,6 +15,17 @@ use game_voxel::{
 };
 
 use super::WorldChunks;
+
+/// What each kind of event costs: a chunk's arrival with some of its columns open to the sky, or
+/// with none (under the ground, or under what covers it), the old light of one sent again, the
+/// others, then the summing up of a batch.
+static ARRIVES_OPEN: Measure = Measure::new("light.arrive_open");
+static ARRIVES_COVERED: Measure = Measure::new("light.arrive_covered");
+static SENT_AGAIN: Measure = Measure::new("light.sent_again");
+static SKY: Measure = Measure::new("light.sky");
+static CELL: Measure = Measure::new("light.cell");
+static LEAVES: Measure = Measure::new("light.leave");
+static FINISH: Measure = Measure::new("light.finish");
 
 /// A write of the main world, as the light needs it.
 #[derive(Clone)]
@@ -51,6 +63,11 @@ pub struct LightResult {
     pub remesh: BTreeSet<ChunkPos>,
 }
 
+/// The chunk `pos`, for the profiler.
+fn item(pos: ChunkPos) -> game_profiler::Item {
+    [pos.x, pos.y, pos.z]
+}
+
 /// The light, the blocks it is computed from, and what the current batch changed.
 pub struct LightEngine {
     light: LightWorld,
@@ -85,9 +102,16 @@ impl LightEngine {
             } => {
                 // A chunk sent again: its old light leaves first, read from its old blocks.
                 if self.light.contains(pos) {
+                    let _scope = SENT_AGAIN.scope_of(item(pos));
                     self.light
                         .leave(pos, &WorldChunks(&self.world), &self.registry);
                 }
+                let arrives = if sky == ColumnMask::EMPTY {
+                    &ARRIVES_COVERED
+                } else {
+                    &ARRIVES_OPEN
+                };
+                let _scope = arrives.scope_of(item(pos));
                 match seconds {
                     Some(seconds) => self.world.insert_chunk_with_parts(pos, blocks, seconds),
                     None => self.world.insert_chunk(pos, blocks),
@@ -101,6 +125,7 @@ impl LightEngine {
                 self.arrived.insert(pos);
             }
             LightEvent::SetSky { pos, sky } => {
+                let _scope = SKY.scope_of(item(pos));
                 self.light
                     .set_sky(pos, sky, &WorldChunks(&self.world), &self.registry);
             }
@@ -109,6 +134,7 @@ impl LightEngine {
                 let Some(old) = self.world.cell(pos) else {
                     return;
                 };
+                let _scope = CELL.scope_of([pos.x, pos.y, pos.z]);
                 let old_fluid = self.world.fluid(pos).unwrap_or(BlockId::AIR);
                 self.world.set_cell(pos, cell);
                 self.world.set_fluid(pos, fluid);
@@ -120,6 +146,7 @@ impl LightEngine {
                 );
             }
             LightEvent::Leave { pos } => {
+                let _scope = LEAVES.scope_of(item(pos));
                 // The light leaves while the blocks are still readable, then the blocks go.
                 if self.light.contains(pos) {
                     self.light
@@ -134,6 +161,7 @@ impl LightEngine {
 
     /// The batch's changes, through event number `through`; the next batch starts empty.
     pub fn finish(&mut self, through: u64) -> LightResult {
+        let _scope = FINISH.scope();
         let remesh = self.light.take_changed();
         let arrived = std::mem::take(&mut self.arrived);
         let departed = std::mem::take(&mut self.departed);

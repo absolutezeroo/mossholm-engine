@@ -208,6 +208,11 @@ pub fn run(mut app: App, stop: &AtomicBool, settings: ShutdownSettings) -> RunOu
     if app.plugins_state() == PluginsState::Finished {
         app.cleanup();
     }
+    // For the captures of a game whose client has its profiler on (single player): off, on a
+    // dedicated server, the systems stay as they are.
+    if game_profiler::is_on() {
+        game_profiler_bevy::measure_systems(app.world_mut(), "server");
+    }
     let exit = loop {
         let started = Instant::now();
         app.update();

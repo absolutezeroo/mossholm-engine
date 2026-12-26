@@ -18,6 +18,7 @@ game_client debug settings
 game_client menu player
 game_client menu screens
 game_client net player
+game_client net screens # a session drawn from a server's files says where the screens read theirs
 game_client net settings
 game_client net terrain
 game_client particles settings # its section, as every settings resource

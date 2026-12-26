@@ -24,6 +24,9 @@ game_net.workspace = true
 game_persistence.workspace = true
 game_content.workspace = true
 game_worldgen.workspace = true
+# Where the time goes (ADR 0077); on only in the game, whose client turns it on.
+game_profiler.workspace = true
+game_profiler_bevy.workspace = true
 # NEVER a rendering feature (checked by `cargo xtask deps-check`). `bevy_log`: LogPlugin.
 # `multi_threaded`: real thread pools. Without it, bevy_tasks 0.20.1's `TaskPool::spawn` runs
 # the task inline, so chunk generation (`src/world/generation.rs`) would block the tick

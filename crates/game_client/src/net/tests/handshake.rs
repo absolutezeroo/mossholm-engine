@@ -170,6 +170,7 @@ fn a_second_announcement_is_ignored() {
         .send::<PreGameChannel>(PreGameToClient::Announce {
             content_hash,
             packs: told(&["elsewhere"]),
+            assets: None,
         });
     for _ in 0..30 {
         net.step();
@@ -219,6 +220,7 @@ fn a_tampered_snapshot_disconnects_the_client() {
     net.send_pre_game(PreGameToClient::Announce {
         content_hash: WireContentHash(announced.0),
         packs: told(&[]),
+        assets: None,
     });
     net.send_pre_game(PreGameToClient::Snapshot(RegistrySnapshot {
         decompressed_len: other.preimage_len,
@@ -261,6 +263,7 @@ fn a_body_that_cannot_be_disconnects_the_client() {
     net.send_pre_game(PreGameToClient::Announce {
         content_hash: WireContentHash(built.hash.0),
         packs: told(&[]),
+        assets: None,
     });
     net.send_pre_game(PreGameToClient::Snapshot(RegistrySnapshot {
         decompressed_len: built.preimage_len,
@@ -317,6 +320,7 @@ fn shipped_handshake(registry: &BlockRegistry) -> (PreGameToClient, PreGameToCli
         PreGameToClient::Announce {
             content_hash: WireContentHash(built.hash.0),
             packs: told(&[]),
+            assets: None,
         },
         PreGameToClient::Snapshot(RegistrySnapshot {
             decompressed_len: built.preimage_len,

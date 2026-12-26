@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use bevy::prelude::*;
 use bevy::tasks::{Task, TaskPool, TaskPoolBuilder};
+use game_profiler::{Journey, MAX_STAGES, Pool, Trip, now};
 use game_voxel::ChunkPos;
 
 use super::{
@@ -12,6 +13,28 @@ use super::{
     LOAD_ATTEMPTS, LOOKUP_WAIT_BUCKETS, MAX_LOAD_RETRY_TICKS, SKIPPED_RETRY_FACTOR,
 };
 use crate::world::acquire::{Acquire, acquire};
+
+static THREADS: Pool = Pool::new("world generation");
+
+/// Every chunk acquired, from its task's start to the world: it waits for a thread, for the
+/// world database's answer, is made, then waits for a tick that takes it.
+static ACQUIRES: Journey = Journey::new(
+    "server chunk",
+    &["thread", "database", "make", "collect"],
+    &["generated", "read back"],
+    &["in the world", "failed", "given up"],
+);
+
+/// How an acquire ended: a place in [`ACQUIRES`]' endings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub(super) enum Ending {
+    InTheWorld,
+    /// The chunk is not had: it is tried again, or never is.
+    Failed,
+    /// No stream wanted it any more.
+    GivenUp,
+}
 
 /// Generation in progress, its thread pool, failures and statistics.
 #[derive(Resource, Default)]
@@ -94,6 +117,26 @@ impl FailedLoad {
 pub(super) struct Running {
     pub(super) task: Task<Acquire>,
     pub(super) update: u64,
+    /// When it started, for the profiler.
+    asked: u64,
+}
+
+impl Running {
+    /// Tells the profiler how the acquire of `pos` ended. `made`: what its task says of it.
+    pub(super) fn ended(&self, pos: ChunkPos, ending: Ending, made: Option<&Acquire>) {
+        let mut moments = [0; MAX_STAGES + 1];
+        moments[0] = self.asked;
+        if let Some(made) = made {
+            [moments[1], moments[2], moments[3]] = made.moments;
+        }
+        moments[4] = now();
+        ACQUIRES.ended(Trip {
+            item: [pos.x, pos.y, pos.z],
+            reason: u8::from(made.is_some_and(Acquire::was_read)),
+            ending: ending as u8,
+            moments,
+        });
+    }
 }
 
 /// From the first task started while none was running to the last one integrated: one line
@@ -246,6 +289,7 @@ impl ChunkGeneration {
                 .thread_name(GENERATION_THREAD_NAME.to_owned())
                 .build();
             info!(threads = pool.thread_num(), "chunk generation pool started");
+            THREADS.set_threads(pool.thread_num());
             pool
         })
     }
@@ -254,17 +298,19 @@ impl ChunkGeneration {
     /// threads if this is the first task.
     pub(super) fn start(&mut self, pos: ChunkPos, sources: &AcquireSources<'_>, threads: usize) {
         self.retry_started(pos);
-        let task = self.pool(threads).spawn(acquire(
+        let work = acquire(
             pos,
             sources.loads.as_deref().map(|loads| loads.0.clone()),
             ChunkGenerator::clone(&sources.generator),
             sources.saved(),
-        ));
+        );
+        let task = self.pool(threads).spawn(THREADS.track(work));
         self.tasks.insert(
             pos,
             Running {
                 task,
                 update: self.updates,
+                asked: now(),
             },
         );
         self.burst.get_or_insert_with(|| Burst {
@@ -281,9 +327,10 @@ impl ChunkGeneration {
     /// how many were cancelled.
     pub(super) fn cancel_unwanted(&mut self, wanted: impl Fn(ChunkPos) -> bool) -> usize {
         let before = self.tasks.len();
-        self.tasks.retain(|&pos, _| {
+        self.tasks.retain(|&pos, running| {
             let keep = wanted(pos);
             if !keep {
+                running.ended(pos, Ending::GivenUp, None);
                 // Not in `retries`: it was being acquired again.
                 self.failed_loads.remove(&pos);
             }

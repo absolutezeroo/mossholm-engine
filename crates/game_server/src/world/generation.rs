@@ -77,6 +77,7 @@ pub use limits::{
 };
 pub(crate) use limits::{LOAD_ATTEMPTS, SKIPPED_RETRY_FACTOR, lookup_wait_bucket};
 pub use progress::ChunkGeneration;
+use progress::Ending;
 
 /// Entries of one client's send queue looked at per tick when picking chunks to generate
 /// (`ClientChunks::next_to_generate`): bounded work per tick, whatever the interest radius.
@@ -335,16 +336,14 @@ pub(crate) fn collect_generated(
     if done.is_empty() {
         return;
     }
-    for (
-        pos,
-        Acquire {
-            outcome,
-            elapsed,
-            lookup_wait,
-        },
-    ) in done
-    {
+    for (pos, acquire) in done {
         if let Some(running) = generation.tasks.remove(&pos) {
+            let ending = if acquire.has_chunk() {
+                Ending::InTheWorld
+            } else {
+                Ending::Failed
+            };
+            running.ended(pos, ending, Some(&acquire));
             // 1 for an acquire started in the previous update (no update added).
             let updates = generation.updates.wrapping_sub(running.update);
             let bucket = usize::try_from(updates.saturating_sub(1))
@@ -354,6 +353,12 @@ pub(crate) fn collect_generated(
                 *count = count.saturating_add(1);
             }
         }
+        let Acquire {
+            outcome,
+            elapsed,
+            lookup_wait,
+            ..
+        } = acquire;
         if let Some(count) =
             lookup_wait.and_then(|wait| generation.lookup_waits.get_mut(lookup_wait_bucket(wait)))
         {

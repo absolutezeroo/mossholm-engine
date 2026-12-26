@@ -13,6 +13,7 @@ use bevy::app::MainScheduleOrder;
 use bevy::ecs::schedule::{InternedScheduleLabel, ScheduleLabel, SingleThreadedExecutor};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
+use game_profiler::{Measure, count};
 use game_sim::{Tick, VoxelWorld};
 use game_voxel::BlockPos;
 use lightyear::prelude::ReplicationSystems;
@@ -29,6 +30,16 @@ use crate::player_interest::PlayerInterest;
 use crate::session::Sessions;
 use crate::streaming::ChunkStream;
 use crate::world::{BlockBiomes, ChunkGeneration, WorldClock, WorldDatabase};
+
+const TRACK: &str = "server ticks";
+/// A tick for the profiler, and its phases: those of [`TickTimes`].
+static TICK: Measure = Measure::turn_of(TRACK, "server tick");
+static RECEIVE: Measure = Measure::on_track(TRACK, "tick.receive");
+static SIMULATION: Measure = Measure::on_track(TRACK, "tick.simulation");
+static UPDATE: Measure = Measure::on_track(TRACK, "tick.update");
+static SEND: Measure = Measure::on_track(TRACK, "tick.send");
+/// Inside the one before.
+static REPLICATION: Measure = Measure::on_track(TRACK, "tick.replication");
 
 /// Runs first in every server tick, before `First`.
 #[derive(ScheduleLabel, Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -291,6 +302,29 @@ impl LinkCounts<'_, '_> {
     }
 }
 
+impl TickClock {
+    /// Tells the profiler of the tick that ends at `now`.
+    fn tell(&self, now: Instant) {
+        let ended = game_profiler::now();
+        let on_its_clock = |at: Instant| {
+            let ago = now.saturating_duration_since(at).as_nanos();
+            ended.saturating_sub(u64::try_from(ago).unwrap_or(u64::MAX))
+        };
+        for (measure, from, to) in [
+            (&TICK, self.start, Some(now)),
+            (&RECEIVE, self.start, self.simulation),
+            (&SIMULATION, self.simulation, self.update),
+            (&UPDATE, self.update, self.send),
+            (&SEND, self.send, Some(now)),
+            (&REPLICATION, self.replication_start, self.replication_end),
+        ] {
+            if let (Some(from), Some(to)) = (from, to) {
+                measure.record(on_its_clock(from), on_its_clock(to));
+            }
+        }
+    }
+}
+
 /// Measures the tick that ends, reads the counters, updates [`ServerMetrics`] and logs the
 /// tick if it is slow.
 pub(super) fn end_tick(
@@ -311,6 +345,7 @@ pub(super) fn end_tick(
         (Some(from), Some(to)) => to.saturating_duration_since(from),
         _ => std::time::Duration::ZERO,
     };
+    clock.tell(now);
     let period = span(clock.previous_start, Some(start));
     let times = TickTimes {
         total: now.saturating_duration_since(start),
@@ -331,6 +366,16 @@ pub(super) fn end_tick(
     };
     world.add_to(&mut counters);
     links.add_to(&mut counters);
+    count(
+        "server: chunks being made",
+        counters.chunks_generating as f64,
+    );
+    count(
+        "server: chunks not acknowledged",
+        counters.chunks_in_flight as f64,
+    );
+    count("server: far tiles being built", counters.far_builds as f64);
+    count("server: database requests", counters.db_pending as f64);
     let slow = times.total > settings.threshold;
     *metrics = metrics.next(times, counters, slow);
     metrics.host_biomes = host_biomes.found;

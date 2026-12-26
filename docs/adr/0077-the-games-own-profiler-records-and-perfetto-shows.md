@@ -60,6 +60,30 @@ The crate's tests read its Perfetto files back with a decoder of their own, and
 crate. If the scopes cost more than 1 % of a frame in a flight with them on against one with them
 off, they are cut down before anything else.
 
+## Amendment of 2026-12-26: systems, the graphics card, the server's half, two captures compared
+
+The first captures of real flights named the thread that was late, not the work. Added, on the same
+principles (one build, the game records, Perfetto shows):
+
+- **Every system**, of the client, of its render app and of the server. The crate
+  `game_profiler_bevy` puts an adapter around each system before its schedule first runs, only in a
+  game that starts with the profiler on: a player's game runs its own systems, untouched. Bevy's own
+  spans (`bevy/trace`) stay for what an adapter cannot see: commands applied, run conditions,
+  observers. A system's time is read only while a capture is recorded; a run under 50 µs is counted
+  in the figures and left out of the timeline.
+- **Each pass of the graphics card**, from Bevy's render diagnostics: how long, not when.
+- **The server's half**: each tick and its phases, each chunk from its request to the world (the
+  journey `server chunk`: thread, database, make, collect), the parts of making it, the far tiles.
+  In single player the server is a thread of the game, so one capture holds both. A dedicated server
+  has no way to start one yet.
+- **F3+P** records without the debug channel, in every build whose `debug.profiler` is on.
+- **`cargo xtask profile --compare BEFORE AFTER`** reads the two pages of text, so a capture of an
+  older build still compares.
+
+The names of systems and passes are no longer `&'static str` of the caller: `Measure::of_system` and
+`Measure::of_pass` keep, for the whole process, names that Bevy makes of the code (function paths,
+pass names). They are still text of the code; nothing about a player may be given to them.
+
 ## Pros and cons of the options
 
 ### Tracy
@@ -79,5 +103,5 @@ off, they are cut down before anything else.
 
 - Whether players' builds keep the last seconds in memory for a report after a hitch: the owner's
   choice, not made.
-- The server's half (tick, generation, compression) and per-system times without Bevy's `trace`.
+- A capture of a dedicated server, started by its operator.
 - `reports/Professional in game profiler.md` and its notes.

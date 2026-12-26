@@ -1,30 +1,16 @@
-//! `game/capture`: the profiler's recording between two moments (`game_profiler`, ADR 0077):
+//! `game/capture`: the profiler's recording between two moments (`crate::debug::capture`, ADR 0077):
 //! `{"action": "start"}`, then `{"action": "stop"}`, which answers the two files it is being written
-//! to, in `RemoteSettings::capture_dir`:
-//!
-//! - `capture-<unix ms>.pftrace`, the timeline: open it in `ui.perfetto.dev` (the file stays on the
-//!   machine), or ask it questions with `cargo xtask profile`;
-//! - `capture-<unix ms>.txt`, the summary, to read first.
-//!
-//! They are written on a thread of their own; `{"action": "status"}` answers `written` once they are
-//! whole. A capture holds the names of the code's own measures, durations and chunk positions: no
-//! name, address nor text of a player. Chunk positions do tell where the player went.
-
-use std::io;
-use std::path::PathBuf;
-use std::thread::JoinHandle;
+//! to; `{"action": "status"}` answers `written` once they are whole. F3+P does the same from the
+//! keyboard.
 
 use bevy::prelude::*;
 use bevy_remote::{BrpError, BrpResult};
-use game_profiler::Capture;
-use game_profiler::capture::{AlreadyRecording, running_for, start, stop};
+use game_profiler::capture::running_for;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::screenshot::unix_millis;
 use super::{RemoteSettings, add_method, parse_params, to_result};
-use crate::settings::ViewDistance;
-use crate::terrain::meshing::{MeshThreads, MeshingSettings};
+use crate::debug::capture::{About, CaptureError, Files, LastCapture};
 
 pub const METHOD: &str = "game/capture";
 
@@ -47,36 +33,10 @@ pub struct Params {
     pub action: Action,
 }
 
-#[derive(thiserror::Error, Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CaptureError {
-    #[error("the profiler is off: set `debug.profiler` in the client's settings")]
-    Off,
-    #[error(transparent)]
-    AlreadyRecording(#[from] AlreadyRecording),
-    #[error("the last capture is still being written")]
-    StillWriting,
-    #[error("no capture is being recorded: call `start` first")]
-    NotRecording,
-}
-
 impl From<CaptureError> for BrpError {
     fn from(error: CaptureError) -> Self {
         BrpError::internal(error)
     }
-}
-
-/// The last capture stopped, and the thread that writes it.
-#[derive(Resource, Default)]
-struct LastCapture {
-    files: Option<Files>,
-    writing: Option<JoinHandle<io::Result<()>>>,
-    error: Option<String>,
-}
-
-#[derive(Serialize, Debug, Clone, PartialEq, Eq)]
-struct Files {
-    trace: PathBuf,
-    summary: PathBuf,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -92,101 +52,31 @@ struct Answer<'a> {
     error: Option<&'a str>,
 }
 
-impl LastCapture {
-    /// Learns how the writing went, if it ended.
-    fn refresh(&mut self) {
-        if let Some(writing) = self.writing.take_if(|writing| writing.is_finished()) {
-            self.error = match writing.join() {
-                Ok(Ok(())) => None,
-                Ok(Err(error)) => Some(error.to_string()),
-                Err(_) => Some("the thread writing the capture panicked".to_owned()),
-            };
-        }
-    }
-
-    fn answer(&self) -> BrpResult {
-        let running = running_for();
-        to_result(&Answer {
-            recording: running.is_some(),
-            seconds: running.map(|nanos| nanos as f64 / 1e9),
-            files: self.files.as_ref(),
-            written: self.files.is_some() && self.writing.is_none() && self.error.is_none(),
-            error: self.error.as_deref(),
-        })
-    }
-
-    /// Writes `capture` on a thread of its own.
-    fn write(
-        &mut self,
-        capture: Capture,
-        folder: &std::path::Path,
-        about: Vec<(&'static str, String)>,
-    ) -> io::Result<()> {
-        let folder = std::path::absolute(folder)?;
-        let name = format!("capture-{}", unix_millis());
-        let files = Files {
-            trace: folder.join(format!("{name}.pftrace")),
-            summary: folder.join(format!("{name}.txt")),
-        };
-        self.files = Some(files.clone());
-        self.error = None;
-        let work = move || {
-            std::fs::create_dir_all(&folder)?;
-            let mut summary = String::new();
-            for (name, value) in &about {
-                summary.push_str(&format!("{name}: {value}\n"));
-            }
-            summary.push_str(&capture.report());
-            std::fs::write(&files.summary, summary)?;
-            std::fs::write(&files.trace, capture.to_perfetto(&about))
-        };
-        let thread = std::thread::Builder::new().name("capture-writer".to_owned());
-        self.writing = Some(thread.spawn(work)?);
-        Ok(())
-    }
+fn answer(last: &LastCapture) -> BrpResult {
+    let running = running_for();
+    to_result(&Answer {
+        recording: running.is_some(),
+        seconds: running.map(|nanos| nanos as f64 / 1e9),
+        files: last.files(),
+        written: last.is_written(),
+        error: last.error(),
+    })
 }
 
 fn capture(
     In(params): In<Option<Value>>,
     settings: Res<'_, RemoteSettings>,
-    view: Option<Res<'_, ViewDistance>>,
-    meshing: Option<Res<'_, MeshingSettings>>,
+    about: About<'_>,
     mut last: ResMut<'_, LastCapture>,
 ) -> BrpResult {
     let params: Params = parse_params(params)?;
     last.refresh();
     match params.action {
         Action::Status => {}
-        Action::Start => {
-            if !game_profiler::is_on() {
-                return Err(CaptureError::Off.into());
-            }
-            start(settings.capture_events).map_err(CaptureError::from)?;
-        }
-        Action::Stop => {
-            // Before the capture is taken: it would be lost.
-            if last.writing.is_some() {
-                return Err(CaptureError::StillWriting.into());
-            }
-            let capture = stop().ok_or(CaptureError::NotRecording)?;
-            let build = if cfg!(debug_assertions) {
-                "debug"
-            } else {
-                "optimised"
-            };
-            let mut about = vec![("build", build.to_owned())];
-            if let Some(view) = view {
-                about.push(("view distance", view.clamped().to_string()));
-            }
-            if let Some(meshing) = meshing {
-                let threads = MeshThreads::wanted(&meshing);
-                about.push(("mesh threads", threads.to_string()));
-            }
-            last.write(capture, &settings.capture_dir, about)
-                .map_err(BrpError::internal)?;
-        }
+        Action::Start => LastCapture::start(&settings)?,
+        Action::Stop => last.stop(&settings, &about)?,
     }
-    last.answer()
+    answer(&last)
 }
 
 #[cfg(test)]

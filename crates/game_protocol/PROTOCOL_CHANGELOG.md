@@ -5,11 +5,16 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
-## v39 — 2026-12-26
+## v40 — 2026-12-26
 
 - Particles a rule or a command starts (ADR 0083). New variant 17 of `WorldToClient`, `Particles(ParticlesStarted)` on `WorldChannel`: `effect`, `pack:name`, a text of at most 64 bytes whose form is checked at decode, then `at`: variant 0, a block (three zigzag `i32`), or 1, a point (three zigzag `i32`, in 1/4096 of a block). Sent to the clients within 5 chunks that hold its chunk, at most 16 a tick each; the client bounds what it starts and ignores an effect it has no pack for.
 - No client message: `/particle` is a command like the others.
-- Goldens, for the owner's review: `world_to_client` (two lines added); `PROTOCOL_VERSION` 39: the LAN token request's and announcement's version byte becomes `27` (`tests/lan_golden.rs`).
+- Goldens, for the owner's review: `world_to_client` (two lines added); `PROTOCOL_VERSION` 40: the LAN token request's and announcement's version byte becomes `28` (`tests/lan_golden.rs`).
+
+## v39 — 2026-12-26
+
+- A server sends its packs' files (ADR 0012, amendment of 2026-12-26). `PreGameToClient::Announce` ends with `assets`: an option of 32 raw bytes, the hash of the server's list of files, `00` when it sends none. New variants of `PreGameToClient`: `Manifest` (index 3: the list, postcard under zstd, at most 1 MiB) and `AssetPart { file: u16, offset: u32, bytes }` (index 4: at most 16 KiB of one file). New variants of `PreGameToServer`: `RequestManifest` (index 2) and `RequestAssets` (index 3: one bit a file of the list, at most 512 bytes). Lengths are checked before anything is allocated. Each client message is accepted once a link; the server sends the parts within a window of bytes not yet confirmed.
+- Goldens, for the owner's review: `pre_game` (the announcement ends with `00`, lines added for the new messages); `PROTOCOL_VERSION` 39: the version byte in `lan_golden.rs` becomes `27`.
 
 ## v38 — 2026-12-26
 

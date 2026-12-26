@@ -28,7 +28,7 @@ pub struct OverlayState {
 
 /// The overlay's text node.
 #[derive(Component)]
-struct OverlayPanel;
+pub(super) struct OverlayPanel;
 
 /// Needs `FrameTimeDiagnosticsPlugin` (added by `debug::plugin`).
 pub fn plugin(app: &mut App) {
@@ -100,7 +100,7 @@ fn toggle(
     }
 }
 
-fn update_text(
+pub(super) fn update_text(
     source: StatusSource<'_, '_>,
     (state, settings): (Res<'_, OverlayState>, Res<'_, DebugSettings>),
     mut panels: Query<'_, '_, &mut Text, With<OverlayPanel>>,

@@ -3986,6 +3986,7 @@ dependencies = [
  "game_content",
  "game_net",
  "game_profiler",
+ "game_profiler_bevy",
  "game_protocol",
  "game_server",
  "game_sim",
@@ -4052,6 +4053,14 @@ name = "game_profiler"
 version = "0.0.0"
 
 [[package]]
+name = "game_profiler_bevy"
+version = "0.0.0"
+dependencies = [
+ "bevy",
+ "game_profiler",
+]
+
+[[package]]
 name = "game_protocol"
 version = "0.0.0"
 dependencies = [
@@ -4074,6 +4083,8 @@ dependencies = [
  "game_content",
  "game_net",
  "game_persistence",
+ "game_profiler",
+ "game_profiler_bevy",
  "game_protocol",
  "game_sim",
  "game_voxel",

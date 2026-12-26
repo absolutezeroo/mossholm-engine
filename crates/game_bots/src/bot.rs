@@ -279,6 +279,8 @@ fn answer_pre_game(
                         stats.ready_sent = true;
                     }
                 }
+                // A bot asks for no file: it draws nothing.
+                PreGameToClient::Manifest(_) | PreGameToClient::AssetPart { .. } => {}
                 PreGameToClient::Refused(reason) => {
                     stats.refused = Some(reason);
                     commands.trigger(Disconnect { entity: client });

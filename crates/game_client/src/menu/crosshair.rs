@@ -19,7 +19,7 @@ mod tests;
 
 /// The crosshair's root.
 #[derive(Component)]
-struct Crosshair;
+pub(super) struct Crosshair;
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<Menus>()
@@ -58,7 +58,7 @@ fn spawn_crosshair(
 }
 
 /// Shows the crosshair only while the player's controls are on.
-fn show_crosshair(
+pub(super) fn show_crosshair(
     controls: PlayerControls<'_, '_>,
     mut crosshairs: Query<'_, '_, &mut Visibility, With<Crosshair>>,
 ) {

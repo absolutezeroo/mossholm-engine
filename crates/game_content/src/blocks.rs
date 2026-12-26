@@ -199,6 +199,14 @@ fn default_index(def: &BlockTypeDef) -> usize {
         })
 }
 
+/// The block file `source` reduced to the tags it names, still a block file: what a client
+/// reads of a server's blocks (`crate::assets::served_form`).
+pub(crate) fn tags_alone(source: &str) -> Result<String, crate::ParseError> {
+    let file = parse_ron_borrowed::<components::BlockFile<'_>>(source)?;
+    // A RON list of strings is written as Rust writes it.
+    Ok(format!("(color: (0, 0, 0), tags: {:?})\n", file.tags))
+}
+
 /// Parses every block file, deriving each name from its file name; returns the blocks that
 /// parsed and an error per bad file, naming it (`{pack_dir}/blocks/floor.ron:3:5: ...`).
 fn parse_block_files<S: AsRef<str>>(

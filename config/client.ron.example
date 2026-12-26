@@ -411,6 +411,9 @@
         // into the world, in ms.
         // Range: 1000 to 600000.
         // pre_game_timeout_ms: 60000,
+        // Most megabytes of servers' files kept to be drawn again without a download.
+        // Range: 64 to 4096.
+        // server_files_cache_mb: 512,
         // Longest wait for a LAN host's invitation (the access code's answer), in ms.
         // Range: 500 to 30000.
         // invitation_timeout_ms: 5000,
@@ -462,7 +465,7 @@
         // telemetry_max_frame_times: 1000,
         // Events a capture (game/capture) keeps per thread; beyond, the oldest go.
         // Range: 1024 to 4194304.
-        // capture_events: 262144,
+        // capture_events: 1048576,
         // Longest game/key hold, in frames.
         // Range: 1 to 36000.
         // max_key_frames: 600,

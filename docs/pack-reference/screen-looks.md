@@ -154,6 +154,16 @@ world opened to the LAN is reached.
 | `size` | whole number, 0 to 65535 | allowed |
 | `color` | text | allowed |
 
+### `Progress`
+
+A bar filled as far as what the menu waits for has come, not drawn while there is
+nothing to measure. A menu's only; its `layout` gives its width and its height.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `color` | text | allowed | The filled part, written as a `color`; `text` without. |
+| `back` | text | allowed | The rest of it; `faint_text` without. |
+
 ### `SlotGrid`
 
 `count` slots of a group from `first` (all the rest without it), in `columns`.

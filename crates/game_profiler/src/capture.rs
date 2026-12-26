@@ -13,7 +13,8 @@ use crate::{
 static BEFORE: Mutex<Option<Before>> = Mutex::new(None);
 struct Before {
     since: u64,
-    measures: Vec<(&'static Measure, HistogramSnapshot)>,
+    /// In the order of [`Measure::all`], which only grows.
+    measures: Vec<HistogramSnapshot>,
     pools: Vec<PoolSnapshot>,
     journeys: Vec<JourneySnapshot>,
     threads: Threads,
@@ -41,10 +42,7 @@ pub fn start(limit: usize) -> Result<(), AlreadyRecording> {
     let since = now();
     *before = Some(Before {
         since,
-        measures: Measure::all()
-            .into_iter()
-            .map(|measure| (measure, measure.snapshot()))
-            .collect(),
+        measures: Measure::all().into_iter().map(Measure::snapshot).collect(),
         pools: Pool::all().into_iter().map(Pool::snapshot).collect(),
         journeys: Journey::all().into_iter().map(Journey::snapshot).collect(),
         threads: os_threads::read(),
@@ -83,13 +81,11 @@ pub fn stop() -> Option<Capture> {
         trips_lost,
         measures: Measure::all()
             .into_iter()
-            .map(|measure| {
+            .enumerate()
+            .map(|(place, measure)| {
                 let now = measure.snapshot();
-                let old = before
-                    .measures
-                    .iter()
-                    .find(|(old, _)| std::ptr::eq(*old, measure));
-                (measure, old.map_or(now.clone(), |(_, old)| now.since(old)))
+                let old = before.measures.get(place);
+                (measure, old.map_or(now.clone(), |old| now.since(old)))
             })
             .filter(|(_, times)| times.count() > 0)
             .collect(),
@@ -287,6 +283,24 @@ mod tests {
         assert_eq!(capture.journey("test.capture.trip").unwrap().count(), 1);
         assert!(capture.trips.iter().any(|(of, _)| of.name() == TRIP.name()));
         assert!(running_for().is_none());
+
+        // A system is timed only inside a capture, and one that is short is only counted.
+        let system = Measure::of_system("test.capture.system");
+        drop(system.scope());
+        assert_eq!(system.snapshot().count(), 0, "no capture");
+        start(3).unwrap();
+        let short = system.scope();
+        drop(short);
+        let long = system.scope();
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        drop(long);
+        Measure::of_pass("test.capture.pass").lasted(2_000_000);
+        let systems = stop().unwrap();
+        assert_eq!(systems.measure("test.capture.system").unwrap().count(), 2);
+        assert_eq!(systems.measure("test.capture.pass").unwrap().count(), 1);
+        let drawn = names(&systems);
+        let long = ("test.capture.system", None);
+        assert!(drawn.contains(&long) && drawn.contains(&("test.capture.pass", None)));
 
         // The next one starts empty.
         start(3).unwrap();
