@@ -19,7 +19,7 @@ menus as much as the screens of mods. A pack changes it without engine code.
    menu first (**written**); then loading, saving and the display's question
    (**written**); then solo and its confirmations (**written**, with the lists and the scrolled
    column), create (**written**, with text fields, switches and cyclers), multiplayer (**written**) and
-   the options.
+   the options (**written**, with tabs, the widgets of settings and row templates).
 4. **Over the game**: the block bar (**written**), the crosshair, the emote wheel, the console and
    the notices, each a look file. F3 and F4 are developer tools and stay code.
 

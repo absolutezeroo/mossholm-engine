@@ -16,7 +16,8 @@ use bevy::ui_widgets::{Button, TextInput};
 use game_content::{
     pack::PackManifest,
     screens::{
-        Click, Element, ElementKind, MENUS, ScreenLook, SlotLook, check_menu, menu_texture_ids,
+        Click, Element, ElementKind, Flow, MENUS, ScreenLook, SlotLook, check_menu,
+        menu_texture_ids,
     },
 };
 
@@ -27,8 +28,11 @@ use crate::ui::button::UiButton;
 use crate::ui::cycler::cycler;
 use crate::ui::focus::UiRow;
 use crate::ui::look::{colour, image, node, picture, text_colour};
-use crate::ui::scroll::spawn_list;
+use crate::ui::scroll::{spawn_list, spawn_scroll};
+use crate::ui::slider::{UiSlider, slider};
 use crate::ui::switch::switch;
+use crate::ui::tabs::spawn_tabs;
+use crate::ui::text_field::text_field;
 use crate::ui::theme::UiTheme;
 
 /// One menu's look and the pack it is of, whose textures a bare name means.
@@ -188,6 +192,36 @@ pub(super) enum Widget {
         choices: Vec<String>,
         selected: usize,
     },
+    Slider {
+        range: UiSlider,
+        at: f64,
+        /// Where the default is, marked on the track.
+        mark: Option<f64>,
+    },
+    /// The text field of a row of settings.
+    RowField { value: String, disabled: bool },
+    Tabs {
+        /// Each with its button's name and its label.
+        tabs: Vec<(String, String)>,
+        selected: usize,
+    },
+}
+
+impl Facts<'static> {
+    /// Nothing but `backdrop`: what a menu without actions, values or widgets has.
+    pub(super) fn quiet(backdrop: Color) -> Self {
+        Self {
+            holds: &|_| false,
+            act: &|_, _, _| false,
+            value: &|_| None,
+            items: &|_| Vec::new(),
+            widget: &|_, _, _| None,
+            notice: None,
+            status: None,
+            focus: false,
+            backdrop,
+        }
+    }
 }
 
 /// A `Text` showing the menu's value of this name, for the menu to update where it is.
@@ -209,11 +243,14 @@ pub(super) fn show_value(
 }
 
 /// One item of a list.
+#[derive(Default)]
 pub(super) struct Item {
     /// What its buttons' names end with and tell it apart by; empty where it has no button.
     pub id: String,
     /// Its texts, by the names the menu declares.
     pub values: Vec<(&'static str, String)>,
+    /// The buttons named otherwise than their action and the id: the action, then the name.
+    pub names: Vec<(&'static str, String)>,
 }
 
 /// The scrolled column of a menu: what changes is in it, and is built again ([`refill`]).
@@ -312,17 +349,7 @@ pub(super) fn spawn_over_game(
     let backdrop = colour(menu.look.backdrop.as_deref(), Color::NONE);
     let mut builder = Builder {
         parts,
-        facts: Facts {
-            holds: &|_| false,
-            act: &|_, _, _| false,
-            value: &|_| None,
-            items: &|_| Vec::new(),
-            widget: &|_, _, _| None,
-            notice: None,
-            status: None,
-            focus: false,
-            backdrop,
-        },
+        facts: Facts::quiet(backdrop),
         look: &menu.look,
         pack: &menu.pack,
         focused: false,
@@ -374,6 +401,64 @@ pub(super) fn refill(
     });
 }
 
+/// Builds one row of the menu `name` under `list`, from its `Template` of `of`: the row's node.
+pub(super) fn row(
+    commands: &mut Commands<'_, '_>,
+    list: Entity,
+    (name, of): (&str, &str),
+    item: &Item,
+    parts: Parts<'_>,
+    facts: Facts<'_>,
+) -> Option<Entity> {
+    let Some(menu) = parts.menus.0.get(name) else {
+        error!("no menu `{name}`");
+        return None;
+    };
+    let child = template_of(&menu.look.root, of)?.children.first()?;
+    let mut builder = Builder {
+        parts,
+        facts,
+        look: &menu.look,
+        pack: &menu.pack,
+        focused: false,
+        over_game: false,
+    };
+    let within = Within {
+        item: Some(item),
+        row: true,
+        left: true,
+        ..Within::default()
+    };
+    let mut row = None;
+    commands.entity(list).with_children(|list| {
+        row = builder.element(list, child, within);
+    });
+    row
+}
+
+/// The `Template` of `of`, at `element` or inside it.
+fn template_of<'a>(element: &'a Element, of: &str) -> Option<&'a Element> {
+    if matches!(&element.kind, ElementKind::Template { of: its } if its == of) {
+        return Some(element);
+    }
+    element
+        .children
+        .iter()
+        .find_map(|child| template_of(child, of))
+}
+
+/// Whether `element` is one that takes the keyboard.
+fn takes_focus(element: &Element) -> bool {
+    matches!(
+        element.kind,
+        ElementKind::Button { .. }
+            | ElementKind::TextField { .. }
+            | ElementKind::Switch { .. }
+            | ElementKind::Cycler { .. }
+            | ElementKind::Setting { .. }
+    )
+}
+
 /// The `Scroll` of `element` or inside it.
 fn scroll_of(element: &Element) -> Option<&Element> {
     if element.kind == ElementKind::Scroll {
@@ -390,6 +475,8 @@ struct Within<'a> {
     item: Option<&'a Item>,
     /// It is a row of that list: the keyboard on one of its buttons shows it whole.
     row: bool,
+    /// Its words start at the left, as in a template's row.
+    left: bool,
 }
 
 impl Builder<'_> {
@@ -432,21 +519,21 @@ impl Builder<'_> {
         parent: &mut ChildSpawnerCommands<'_>,
         element: &Element,
         within: Within<'_>,
-    ) {
+    ) -> Option<Entity> {
         let in_button = within.button;
         if element
             .visible_if
             .as_deref()
             .is_some_and(|condition| !(self.facts.holds)(condition))
         {
-            return;
+            return None;
         }
         let theme = self.parts.theme;
         let mut node = node(&element.layout, 1.0);
         match &element.kind {
             ElementKind::Slot { group, index, slot } => {
                 self.slot(parent, node, (group.as_str(), *index), slot.as_ref());
-                return;
+                return None;
             }
             ElementKind::SlotGrid { columns, slot, .. } => {
                 let style = self.style(slot.as_ref());
@@ -454,16 +541,23 @@ impl Builder<'_> {
             }
             ElementKind::Scroll => {
                 self.scroll(parent, element, node);
-                return;
+                return None;
             }
             ElementKind::TextField { of } => {
                 self.text_field(parent, node, of, within);
-                return;
+                return None;
             }
-            ElementKind::Switch { of } | ElementKind::Cycler { of } => {
+            ElementKind::Switch { of } | ElementKind::Cycler { of } | ElementKind::Tabs { of } => {
                 self.widget(parent, node, of, within);
-                return;
+                return None;
             }
+            // Named by its row alone: tools and tests find a setting by its name.
+            ElementKind::Setting { of } => {
+                self.widget(parent, node, of, within);
+                return None;
+            }
+            // The engine builds these, one for each of its things ([`row`]).
+            ElementKind::Template { .. } => return None,
             _ => {}
         }
         // The menu's value it shows, if it shows one.
@@ -483,14 +577,8 @@ impl Builder<'_> {
                             let found = item.values.iter().find(|(own, _)| own == name);
                             found.map(|(_, value)| value.clone())
                         });
-                        let of_menu = || {
-                            shows = Some(name.clone());
-                            (self.facts.value)(name)
-                        };
-                        let Some(value) = of_item.or_else(of_menu) else {
-                            return;
-                        };
-                        Some(value)
+                        shows = Some(name.clone());
+                        Some(of_item.or_else(|| (self.facts.value)(name))?)
                     }
                     None => text.as_ref().map(|key| self.parts.texts.get(key)),
                 };
@@ -509,9 +597,7 @@ impl Builder<'_> {
                 theme.text,
             )),
             ElementKind::Notice { size, color } => {
-                let Some(notice) = self.facts.notice else {
-                    return;
-                };
+                let notice = self.facts.notice?;
                 Some((
                     notice.to_owned(),
                     *size,
@@ -528,9 +614,7 @@ impl Builder<'_> {
                 theme.faint_text,
             )),
             ElementKind::Status { size, color } => {
-                let Some(status) = &self.facts.status else {
-                    return;
-                };
+                let status = self.facts.status.as_ref()?;
                 Some((
                     status.words.clone(),
                     *size,
@@ -545,7 +629,11 @@ impl Builder<'_> {
         if let Some(name) = shows {
             entity.insert(MenuValue(name));
         }
-        if within.row {
+        // A row of the settings' list, or widgets side by side: Up and Down stop on it once.
+        let side_by_side = element.kind == ElementKind::Panel
+            && element.layout.direction != Some(Flow::Column)
+            && element.children.iter().any(takes_focus);
+        if within.row || side_by_side {
             entity.insert(UiRow);
         }
         if let ElementKind::Button { on_click, .. } = &element.kind {
@@ -557,13 +645,17 @@ impl Builder<'_> {
                 action.is_some_and(|action| (self.facts.act)(&mut entity, action, within.item));
             if !offered {
                 entity.despawn();
-                return;
+                return None;
             }
+            let own = within.item.and_then(|item| {
+                let found = item.names.iter().find(|(of, _)| Some(*of) == action);
+                found.map(|(_, name)| name.clone())
+            });
             let name = element.name.as_deref().or(action).unwrap_or_default();
-            let name = match within.item.map(|item| item.id.as_str()) {
+            let name = own.unwrap_or_else(|| match within.item.map(|item| item.id.as_str()) {
                 Some(id) if !id.is_empty() => format!("{name}:{id}"),
                 _ => name.to_owned(),
-            };
+            });
             self.button(&mut entity, element, node, &name);
         } else if let Some(texture) = &element.image {
             entity.insert(picture(self.image(texture), element.slice, 1.0));
@@ -577,7 +669,11 @@ impl Builder<'_> {
                     ..default()
                 },
                 TextColor(text_colour(color.as_deref(), theme, its)),
-                TextLayout::justify(Justify::Center),
+                TextLayout::justify(if within.left && !in_button {
+                    Justify::Left
+                } else {
+                    Justify::Center
+                }),
             ));
         }
         match &element.kind {
@@ -599,6 +695,7 @@ impl Builder<'_> {
             button: in_button || matches!(element.kind, ElementKind::Button { .. }),
             item: within.item,
             row: false,
+            left: within.left,
         };
         entity.with_children(|children| {
             if let ElementKind::List { of } = &element.kind {
@@ -635,10 +732,17 @@ impl Builder<'_> {
                 self.element(children, child, inside);
             }
         });
+        Some(entity.id())
     }
 
-    /// The kit's scrolled column, with the children of `element` in it.
+    /// The kit's scrolled column, with the children of `element` in it. One that grows fills
+    /// what its parent leaves, its rows the theme's distance apart.
     fn scroll(&mut self, parent: &mut ChildSpawnerCommands<'_>, element: &Element, node: Node) {
+        if element.layout.grow {
+            let column = spawn_scroll(parent, MenuScroll, self.parts.theme);
+            self.fill(parent, column, element);
+            return;
+        }
         let rows = Node {
             // The column is at least as wide as the look says, and as its rows.
             min_width: node.width,
@@ -652,6 +756,10 @@ impl Builder<'_> {
             ..node
         };
         let column = spawn_list(parent, MenuScroll, rows, self.parts.theme);
+        self.fill(parent, column, element);
+    }
+
+    fn fill(&mut self, parent: &mut ChildSpawnerCommands<'_>, column: Entity, element: &Element) {
         parent.commands().entity(column).with_children(|rows| {
             for child in &element.children {
                 self.element(rows, child, Within::default());
@@ -701,7 +809,7 @@ impl Builder<'_> {
         ));
     }
 
-    /// A switch or a cycler of the kit, inside `node`, which places it.
+    /// A switch, cycler, slider, field or tab strip of the kit, inside `node`, which places it.
     fn widget(
         &self,
         parent: &mut ChildSpawnerCommands<'_>,
@@ -710,8 +818,9 @@ impl Builder<'_> {
         within: Within<'_>,
     ) {
         let theme = self.parts.theme;
-        // Named as a button of an item is.
+        // Named as a button of an item is; a setting by its own name, the item's.
         let name = match within.item.map(|item| item.id.as_str()) {
+            Some(id) if !id.is_empty() && of == "value" => id.to_owned(),
             Some(id) if !id.is_empty() => format!("{of}:{id}"),
             _ => of.to_owned(),
         };
@@ -731,6 +840,21 @@ impl Builder<'_> {
                 }
                 Some(Widget::Cycler { choices, selected }) => {
                     entity.insert(cycler(&name, choices, selected, theme));
+                }
+                Some(Widget::Slider { range, at, mark }) => {
+                    entity.insert(slider(range, at, mark, theme));
+                }
+                Some(Widget::RowField { value, disabled }) => {
+                    entity.insert(text_field(value, disabled, theme));
+                }
+                // The strip is its own node, the kit's.
+                Some(Widget::Tabs { tabs, selected }) => {
+                    entity.despawn();
+                    let strip: Vec<(&str, &str)> = tabs
+                        .iter()
+                        .map(|(name, label)| (name.as_str(), label.as_str()))
+                        .collect();
+                    spawn_tabs(holder, &strip, selected, theme);
                 }
                 Some(Widget::TextField { .. }) | None => entity.despawn(),
             }

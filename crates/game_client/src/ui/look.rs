@@ -86,6 +86,9 @@ pub(crate) fn node(layout: &Layout, scale: f32) -> Node {
         align_items,
         flex_grow: if layout.grow { 1.0 } else { 0.0 },
         flex_shrink: if layout.grow { 1.0 } else { 0.0 },
+        // A flex item is otherwise no smaller than its content: it could not give room back.
+        min_width: if layout.grow { px(0) } else { Val::Auto },
+        min_height: if layout.grow { px(0) } else { Val::Auto },
         ..default()
     }
 }

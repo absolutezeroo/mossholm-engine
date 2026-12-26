@@ -1349,8 +1349,8 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_sim::physics::movement`, `app_state`, `menu::escape`, `menu::look`, `menu::saving`, `net::connection`, `net::pre_game`, `net::view_distance`, `player::control`, `schedule`, `screens`, `session`, `settings::view`, `terrain::sight`, `texts`, `ui::theme`
   - used by: `menu`, `menu::pause`, `player::input_gate`
 - **`menu::look`** `crates/game_client/src/menu/look.rs`: The menus as looks of packs (ADR 0079): `Menus` holds each menu's look, the engine pack's built into the program until `install` reads the content folder; `spawn` builds one under a menu's root, what its conditions hide never built.
-  - uses: `game_content::pack`, `game_content::program`, `game_content::screens::look`, `game_content::screens::menu`, `(crate root)`, `content`, `screens::view`, `texts`, `ui::button`, `ui::cycler`, `ui::focus`, `ui::look`, `ui::scroll`, `ui::switch`, `ui::theme`
-  - used by: `(crate root)`, `menu`, `menu::block_bar`, `menu::create`, `menu::create::packs`, `menu::keep_display`, `menu::loading`, `menu::multiplayer`, `menu::pause`, `menu::saving`, `menu::solo`, `menu::title`
+  - uses: `game_content::pack`, `game_content::program`, `game_content::screens::look`, `game_content::screens::menu`, `(crate root)`, `content`, `screens::view`, `texts`, `ui::button`, `ui::cycler`, `ui::focus`, `ui::look`, `ui::scroll`, `ui::slider`, `ui::switch`, `ui::tabs`, `ui::text_field`, `ui::theme`
+  - used by: `(crate root)`, `menu`, `menu::block_bar`, `menu::create`, `menu::create::packs`, `menu::keep_display`, `menu::loading`, `menu::multiplayer`, `menu::options`, `menu::options::keys`, `menu::options::rows`, `menu::pause` and 3 more
 - **`menu::multiplayer`** `crates/game_client/src/menu/multiplayer.rs`: The Multiplayer screen (`MenuScreen::Multiplayer`): a server's address (prefilled from `client.ron`'s `connect_addr`, `JoinDefaults`), an access code, and Join, which starts a session over UDP; Back.
   - uses: `game_protocol::lan::discovery`, `app_state`, `menu`, `menu::create`, `menu::escape`, `menu::look`, `net::connection`, `net::discovery`, `net::invitation`, `schedule`, `session`, `texts`, `ui::theme`
   - used by: `(crate root)`, `menu`
@@ -1358,13 +1358,13 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `app_state`, `menu::title`, `net::silence`, `net::view_distance`, `schedule`, `session`, `settings::view`, `texts`, `ui::theme`, `video`
   - used by: `menu`
 - **`menu::options`** `crates/game_client/src/menu/options.rs`: The options screen (ADR 0048, stage O-4 of `docs/specs/options-menu.md`): one screen opened from the title (`MenuScreen::Options`) and from the pause (`Pause::Options`), both computed into `OptionsOpen`, which spawns and despawns it.
-  - uses: `game_content::client_options`, `console`, `debug::chord`, `input`, `input::action`, `input::label`, `menu`, `menu::escape`, `menu::options::keys`, `menu::options::rows`, `menu::pause`, `menu::title`, `player::input_gate`, `schedule`, `settings::edit`, `settings::fields`, `settings::store`, `texts`, `ui::button`, `ui::cycler`, `ui::focus`, `ui::scroll`, `ui::tabs`, `ui::text_field`, `ui::theme`, `video::screens`
+  - uses: `game_content::client_options`, `console`, `debug::chord`, `input`, `input::action`, `input::label`, `menu`, `menu::escape`, `menu::look`, `menu::options::keys`, `menu::options::rows`, `menu::pause`, `player::input_gate`, `schedule`, `settings::edit`, `settings::fields`, `settings::store`, `texts`, `ui::focus`, `ui::tabs`, `ui::text_field`, `ui::theme`, `video::screens`
   - used by: `menu`, `menu::options::keys`, `menu::options::rows`
-- **`menu::options::keys`** `crates/game_client/src/menu/options/keys.rs`: The Keys page (stage O-10 of `docs/specs/options-menu.md`): a row per action (`input::action`, the packs' under their pack's name), with its first two keys, who else uses them, and Reset.
-  - uses: `console`, `debug::chord`, `input`, `input::action`, `input::label`, `input::trigger`, `menu::escape`, `menu::options`, `menu::pause`, `menu::title`, `schedule`, `settings::edit`, `settings::fields`, `texts`, `ui::button`, `ui::focus`, `ui::theme`
+- **`menu::options::keys`** `crates/game_client/src/menu/options/keys.rs`: The Keys page (stage O-10 of `docs/specs/options-menu.md`): a row per action (`input::action`, the packs' under their pack's name), with its first two keys (the file may hold more, which stay), who else uses them, and Reset.
+  - uses: `console`, `debug::chord`, `input`, `input::action`, `input::label`, `input::trigger`, `menu::escape`, `menu::look`, `menu::options`, `menu::pause`, `schedule`, `settings::edit`, `settings::fields`, `texts`, `ui::button`, `ui::theme`
   - used by: `menu::options`
-- **`menu::options::rows`** `crates/game_client/src/menu/options/rows.rs`: The setting rows of the options screen: a `FieldMeta` becomes a label with its explanation, the widget of its kind and a Reset button.
-  - uses: `game_content::client_options`, `menu::options`, `menu::title`, `net::far_view`, `net::view_distance`, `schedule`, `settings::edit`, `settings::fields`, `settings::store`, `settings::view`, `texts`, `ui::button`, `ui::cycler`, `ui::focus`, `ui::slider`, `ui::switch`, `ui::text_field`, `ui::theme`, `video::screens`
+- **`menu::options::rows`** `crates/game_client/src/menu/options/rows.rs`: The setting rows of the options screen: a `FieldMeta` becomes a label with its explanation, the widget of its kind and a Reset button, placed as the look's "setting" template says.
+  - uses: `game_content::client_options`, `menu::look`, `menu::options`, `net::far_view`, `net::view_distance`, `schedule`, `settings::edit`, `settings::fields`, `settings::store`, `settings::view`, `texts`, `ui::cycler`, `ui::slider`, `ui::switch`, `ui::text_field`, `video::screens`
   - used by: `debug::remote::menu`, `menu::options`
 - **`menu::pause`** `crates/game_client/src/menu/pause.rs`: The pause menu (step M0-8 of `reports/First game menu M0.md`, ADR 0028): Escape in game opens a translucent screen over the world (which keeps rendering and simulating behind it: the pause does not freeze the simulation, that is step P-1), with Resume and a quit button that leaves the session (`LeaveSession`).
   - uses: `console`, `debug::chord`, `lan`, `menu::escape`, `menu::loading`, `menu::look`, `menu::saving`, `net::pre_game`, `player::aim`, `player::camera`, `player::input_gate`, `schedule`, `session`, `texts`, `ui::theme`
@@ -1377,7 +1377,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `menu`, `menu::create`, `game::solo`
 - **`menu::title`** `crates/game_client/src/menu/title.rs`: The title's main screen (`MenuScreen::Main`): the game's name, why the last session ended (`MenuNotice`), Solo when the binary can start a world (`SoloAvailable`: it opens the world list, `MenuScreen::Solo`), Multiplayer (`MenuScreen::Multiplayer`), Options (`MenuScreen::Options`), Quit, and in a corner the version of the program.
   - uses: `menu`, `menu::look`, `session`, `texts`, `ui::theme`
-  - used by: `menu`, `menu::notices`, `menu::options`, `menu::options::keys`, `menu::options::rows`, `game`
+  - used by: `menu`, `menu::notices`, `game`
 - **`net`** `crates/game_client/src/net.rs`: The client side of the network: the connection to the server, the world it pushes (chunks) and the player entities it replicates. game_sim runs on the client for prediction only, through game_net's bridges (`NetClientPlugin`).
   - uses: `app_state`, `debug::edit_decisions`, `net::appearance`, `net::connection`, `net::edit_trace`, `net::edits`, `net::emotes`, `net::far_view`, `net::hand`, `net::inventory`, `net::players`, `net::pre_game`, `net::silence`, `net::view_distance`, `net::world_sync`, `net::world_sync::inbox`, `session`
   - used by: `(crate root)`
@@ -1691,13 +1691,13 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `(crate root)`
 - **`ui::button`** `crates/game_client/src/ui/button.rs`: The themed button: `bevy_ui_widgets::Button` (it triggers `Activate` on a click, or on Enter or Space while focused) with the `UiTheme` colours for hover, press and disabled.
   - uses: `schedule`, `ui::theme`
-  - used by: `debug::remote::menu`, `menu::look`, `menu::options`, `menu::options::keys`, `menu::options::rows`, `screens::view`, `ui`, `ui::cycler`, `ui::switch`, `ui::tabs`
+  - used by: `debug::remote::menu`, `menu::look`, `menu::options::keys`, `screens::view`, `ui`, `ui::cycler`, `ui::switch`, `ui::tabs`
 - **`ui::cycler`** `crates/game_client/src/ui/cycler.rs`: The cycler: one choice among a few, with an arrow on each side.
   - uses: `ui::button`, `ui::theme`
-  - used by: `menu::look`, `menu::options`, `menu::options::rows`, `ui`
+  - used by: `menu::look`, `menu::options::rows`, `ui`
 - **`ui::focus`** `crates/game_client/src/ui/focus.rs`: The keyboard in a screen of rows: Up and Down move between the rows (`UiRow`) under a `RowNavigation`, leaving Left and Right to sliders, cyclers and tabs; and the outline of the focused widget, in every menu, once the keyboard moved the focus.
   - uses: `ui::theme`
-  - used by: `menu::look`, `menu::options`, `menu::options::keys`, `menu::options::rows`, `ui`, `ui::scroll`, `ui::tabs`
+  - used by: `menu::look`, `menu::options`, `ui`, `ui::scroll`, `ui::tabs`
 - **`ui::font`** `crates/game_client/src/ui/font.rs`: The font of every text that names none: Fira Mono, whole.
   - used by: `ui`
 - **`ui::look`** `crates/game_client/src/ui/look.rs`: What a pack's look says, as `bevy_ui` values: the layout, the textures and the colours.
@@ -1705,22 +1705,22 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `menu::block_bar`, `menu::look`, `screens::pick`, `screens::slots`, `screens::view`
 - **`ui::scroll`** `crates/game_client/src/ui/scroll.rs`: The scrolled column: `bevy_ui_widgets::ScrollArea` (the wheel) with a `Scrollbar`, shown when there is something to scroll.
   - uses: `ui::focus`, `ui::theme`
-  - used by: `menu::look`, `menu::options`, `ui`
+  - used by: `menu::look`, `ui`
 - **`ui::slider`** `crates/game_client/src/ui/slider.rs`: The slider: `bevy_ui_widgets::Slider` with a track, a thumb and a mark at the default value.
   - uses: `ui::theme`
-  - used by: `menu::options::rows`, `ui`
+  - used by: `menu::look`, `menu::options::rows`, `ui`
 - **`ui::switch`** `crates/game_client/src/ui/switch.rs`: The switch: `bevy_ui_widgets::Checkbox` wearing a button's look, labelled with its state.
   - uses: `ui::button`, `ui::theme`
   - used by: `menu::create::packs`, `menu::look`, `menu::options::rows`, `ui`
 - **`ui::tabs`** `crates/game_client/src/ui/tabs.rs`: The tab strip: `bevy_ui_widgets::TabList`, one Tab stop, Left and Right choosing at once.
   - uses: `ui::button`, `ui::focus`, `ui::theme`
-  - used by: `menu::options`, `ui`
+  - used by: `menu::look`, `menu::options`, `ui`
 - **`ui::text_field`** `crates/game_client/src/ui/text_field.rs`: The value field: a one-line text edited freely and told once, with `ValueChange<String>`, on Enter or when the focus leaves it.
   - uses: `schedule`, `ui::theme`
-  - used by: `menu::options`, `menu::options::rows`, `ui`
+  - used by: `menu::look`, `menu::options`, `menu::options::rows`, `ui`
 - **`ui::theme`** `crates/game_client/src/ui/theme.rs`: `UiTheme`: the sizes and colours of the menus, in one place.
   - uses: `game_content::pack`, `content`
-  - used by: `(crate root)`, `console`, `emotes`, `menu::block_bar`, `menu::create`, `menu::create::packs`, `menu::keep_display`, `menu::loading`, `menu::look`, `menu::multiplayer`, `menu::notices`, `menu::options` and 20 more
+  - used by: `(crate root)`, `console`, `emotes`, `menu::block_bar`, `menu::create`, `menu::create::packs`, `menu::keep_display`, `menu::loading`, `menu::look`, `menu::multiplayer`, `menu::notices`, `menu::options` and 19 more
 - **`units`** `crates/game_client/src/units.rs`: The simulation's units for display and animation: `game_sim` counts lengths in fixed point (1/4096 of a block, `SUB_BLOCK_UNITS`) and velocities per tick (`TICK_HZ`); the client shows and animates blocks and blocks per second.
   - uses: `game_voxel::spatial::fixed`, `game_sim`
   - used by: `character::animation`, `character::animation::first_person`, `character::light`, `debug::overlay::lines`, `debug::remote::status`, `net::players::smoothing`, `player::aim`, `player::camera`, `shading::held_light`

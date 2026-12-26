@@ -164,6 +164,32 @@ world opened to the LAN is reached.
 | `count` | whole number, 0 to 65535 | allowed |
 | `slot` | [SlotLook](#slotlook) | allowed |
 
+### `Tabs`
+
+The strip of a menu's pages, `of` the name the menu gives it. In a menu only.
+
+| Field | Value | Left out |
+|---|---|---|
+| `of` | text | refused |
+
+### `Setting`
+
+What edits a setting in a row of the options, `of` the name the menu gives it: a switch,
+a slider, a list to go through or a text field, as the setting is. In a menu only.
+
+| Field | Value | Left out |
+|---|---|---|
+| `of` | text | refused |
+
+### `Template`
+
+How the engine shows each of its things of this kind: its one child is built for each, in
+the `Scroll` it stands in. In a menu only.
+
+| Field | Value | Left out |
+|---|---|---|
+| `of` | text | refused |
+
 ## Fill
 
 Reveals an image from one side, as far as a number is between its bounds.

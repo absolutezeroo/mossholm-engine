@@ -161,6 +161,14 @@ pub enum ElementKind {
         #[serde(default)]
         slot: Option<SlotLook>,
     },
+    /// The strip of a menu's pages, `of` the name the menu gives it. In a menu only.
+    Tabs { of: String },
+    /// What edits a setting in a row of the options, `of` the name the menu gives it: a switch,
+    /// a slider, a list to go through or a text field, as the setting is. In a menu only.
+    Setting { of: String },
+    /// How the engine shows each of its things of this kind: its one child is built for each, in
+    /// the `Scroll` it stands in. In a menu only.
+    Template { of: String },
 }
 
 /// How a slot and what it holds look. Each field left out is the screen's (`ScreenLook::slot`),

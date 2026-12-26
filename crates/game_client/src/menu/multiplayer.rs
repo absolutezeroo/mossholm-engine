@@ -228,6 +228,7 @@ fn draw(
                         texts.say("mossholm.join.other_version", &[&address.ip()]),
                     ),
                 }],
+                ..Item::default()
             })
             .collect()
     };

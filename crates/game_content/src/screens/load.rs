@@ -338,7 +338,7 @@ impl<'a> LookCheck<'a> {
             return;
         }
         let outer = self.item;
-        if let ElementKind::List { of } = &element.kind {
+        if let ElementKind::List { of } | ElementKind::Template { of } = &element.kind {
             let found = self
                 .menu
                 .and_then(|menu| menu.lists.iter().find(|list| list.name == of));
@@ -361,16 +361,10 @@ impl<'a> LookCheck<'a> {
             ElementKind::TextField { of } => self.widget("field", of),
             ElementKind::Switch { of } => self.widget("switch", of),
             ElementKind::Cycler { of } => self.widget("cycler", of),
-            ElementKind::List { of } => {
-                let known = self
-                    .menu
-                    .is_some_and(|menu| menu.lists.iter().any(|list| list.name == of));
-                if !known {
-                    self.error(format!("unknown list `{of}`"));
-                } else if self.item.is_some() {
-                    self.error("a List in a List".to_owned());
-                }
-            }
+            ElementKind::Tabs { of } => self.widget("tabs", of),
+            ElementKind::Setting { of } => self.widget("setting", of),
+            ElementKind::List { of } => self.list(of, false),
+            ElementKind::Template { of } => self.list(of, true),
             ElementKind::GameName { size, color }
             | ElementKind::Notice { size, color }
             | ElementKind::Version { size, color }
@@ -487,6 +481,21 @@ impl<'a> LookCheck<'a> {
                 }
                 self.slots(group, *first, *count);
             }
+        }
+    }
+
+    /// A `List` or a `Template`, of one of the menu's sources of that sort.
+    fn list(&mut self, of: &str, template: bool) {
+        let known = self.menu.is_some_and(|menu| {
+            menu.lists
+                .iter()
+                .any(|list| list.name == of && list.template == template)
+        });
+        let kind = if template { "Template" } else { "List" };
+        if !known {
+            self.error(format!("unknown {} `{of}`", kind.to_lowercase()));
+        } else if self.item.is_some() {
+            self.error(format!("a {kind} in a list"));
         }
     }
 

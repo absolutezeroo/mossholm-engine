@@ -43,16 +43,12 @@ fn a_label_longer_than_its_button_widens_it() {
     let long = "a label of well over thirty characters";
     let mut app = laid_out(1280, |column, theme| {
         column.spawn(button("button", long, theme));
-        column.spawn(row_button("row", long, theme));
-        column.spawn(key_button("key", long, theme));
         spawn_tabs(column, &[("tab", long), ("other", "Other")], 0, theme);
         column.spawn(button("short", "Play", theme));
     });
     let theme = theme(&app);
     for (name, font_size) in [
         ("button", theme.button_font_size),
-        ("row", theme.row_font_size),
-        ("key", theme.row_font_size),
         ("tab", theme.row_font_size),
     ] {
         let (face, label) = face_and_label(&mut app, name);

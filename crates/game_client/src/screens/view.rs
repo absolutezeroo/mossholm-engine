@@ -272,6 +272,9 @@ impl Skin<'_> {
             | ElementKind::TextField { .. }
             | ElementKind::Switch { .. }
             | ElementKind::Cycler { .. }
+            | ElementKind::Tabs { .. }
+            | ElementKind::Setting { .. }
+            | ElementKind::Template { .. }
             | ElementKind::List { .. } => {}
         }
         entity.with_children(|inner| {
@@ -366,6 +369,9 @@ impl Skin<'_> {
             | ElementKind::TextField { .. }
             | ElementKind::Switch { .. }
             | ElementKind::Cycler { .. }
+            | ElementKind::Tabs { .. }
+            | ElementKind::Setting { .. }
+            | ElementKind::Template { .. }
             | ElementKind::List { .. } => {}
         }
     }

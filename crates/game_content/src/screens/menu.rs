@@ -27,7 +27,7 @@ pub struct MenuSpec {
     /// The texts the game gives the menu, which a `Text` shows by name.
     pub values: &'static [&'static str],
     /// The kit's widgets it reads, each shown once at most: `field:name`, `switch:name`,
-    /// `cycler:name`.
+    /// `cycler:name`, `tabs:name`, `setting:name`.
     pub widgets: &'static [&'static str],
     /// The conditions and values that may be used outside the `Scroll`: they never change while
     /// the menu is open, or the menu updates them where they are.
@@ -44,10 +44,13 @@ pub struct MenuSpec {
     pub built_in: &'static str,
 }
 
-/// One source of a menu's `List`.
+/// One source of a menu's `List`, or of its `Template`.
 #[derive(Debug)]
 pub struct ListSpec {
     pub name: &'static str,
+    /// The look says how one is shown (`Template`) and the engine places them among those of the
+    /// menu's other templates; else they are the items of a `List`.
+    pub template: bool,
     /// The texts each item has.
     pub values: &'static [&'static str],
     /// What the buttons of an item may do.
@@ -62,7 +65,7 @@ pub struct ListSpec {
 pub const BLOCK_BAR_PLACES: u16 = 9;
 
 /// Every menu a pack may restyle, and what it draws over the game.
-pub const MENUS: [MenuSpec; 9] = [
+pub const MENUS: [MenuSpec; 11] = [
     MenuSpec {
         name: "title",
         actions: &["solo", "multiplayer", "options", "quit"],
@@ -184,6 +187,7 @@ pub const MENUS: [MenuSpec; 9] = [
         lists: &[
             ListSpec {
                 name: "worlds",
+                template: false,
                 values: &["name", "details"],
                 actions: &["play", "delete"],
                 widgets: &[],
@@ -192,6 +196,7 @@ pub const MENUS: [MenuSpec; 9] = [
             // The lines of a question before it is answered.
             ListSpec {
                 name: "question",
+                template: false,
                 values: &["line"],
                 actions: &[],
                 widgets: &[],
@@ -232,6 +237,7 @@ pub const MENUS: [MenuSpec; 9] = [
         anywhere: &["games", "cheats", "error"],
         lists: &[ListSpec {
             name: "packs",
+            template: false,
             values: &["name"],
             actions: &[],
             widgets: &["switch:pack"],
@@ -258,6 +264,7 @@ pub const MENUS: [MenuSpec; 9] = [
         anywhere: &["error"],
         lists: &[ListSpec {
             name: "worlds",
+            template: false,
             values: &["world", "other"],
             actions: &["lan-world"],
             widgets: &[],
@@ -268,6 +275,77 @@ pub const MENUS: [MenuSpec; 9] = [
         cases: &[&["looking"], &["worlds"], &["lan-error"]],
         slots: &[],
         built_in: include_str!("../../../../content/mossholm/assets/ui/menus/multiplayer.ron"),
+    },
+    MenuSpec {
+        name: "options",
+        actions: &["done", "undo-changes"],
+        required: &["done", "tabs:page", "value:save-notice"],
+        answers: &[("advanced", "cycler:level")],
+        values: &["save-notice"],
+        widgets: &["tabs:page", "cycler:level"],
+        anywhere: &["advanced", "save-notice"],
+        lists: &[
+            ListSpec {
+                name: "setting",
+                template: true,
+                values: &["label", "badge", "explanation", "value", "error"],
+                actions: &["reset"],
+                widgets: &["setting:value"],
+                // A refusal unsaid would look like a setting that does not work.
+                required: &[
+                    "value:label",
+                    "value:value",
+                    "value:error",
+                    "setting:value",
+                    "reset",
+                ],
+            },
+            // A pack's name, or a section's, over its rows.
+            ListSpec {
+                name: "section",
+                template: true,
+                values: &["section"],
+                actions: &[],
+                widgets: &[],
+                required: &["value:section"],
+            },
+            // An action of the Keys page and its first two keys.
+            ListSpec {
+                name: "key",
+                template: true,
+                values: &["label", "shared", "taken", "key-1", "key-2"],
+                actions: &["keep-here", "key-1", "key-2", "reset"],
+                widgets: &[],
+                required: &["value:label", "key-1", "key-2", "reset"],
+            },
+            ListSpec {
+                name: "keys-help",
+                template: true,
+                values: &[],
+                actions: &["reset-keys"],
+                widgets: &[],
+                required: &["reset-keys"],
+            },
+        ],
+        conditions: &["advanced"],
+        cases: &[&[], &["advanced"]],
+        slots: &[],
+        built_in: include_str!("../../../../content/mossholm/assets/ui/menus/options.ron"),
+    },
+    // Over the options while a new key is asked for: the next key answers.
+    MenuSpec {
+        name: "key_capture",
+        actions: &[],
+        required: &["value:asked", "value:refused"],
+        answers: &[],
+        values: &["asked", "refused"],
+        widgets: &[],
+        anywhere: &[],
+        lists: &[],
+        conditions: &[],
+        cases: &[&[]],
+        slots: &[],
+        built_in: include_str!("../../../../content/mossholm/assets/ui/menus/key_capture.ron"),
     },
 ];
 
@@ -332,6 +410,14 @@ pub fn check_menu(
     }
     for list in spec.lists {
         check_list(&look.root, list, file, &mut errors);
+        let templates = count(
+            &look.root,
+            &|element| matches!(&element.kind, ElementKind::Template { of } if of == list.name),
+        );
+        if list.template && templates != 1 {
+            let message = format!("expected one Template of `{}`", list.name);
+            errors.push(error_at(file, message));
+        }
     }
     // The menu reads a widget by its name: two would not agree.
     for widget in spec.widgets {
@@ -418,14 +504,32 @@ fn widget_name(element: &Element) -> Option<String> {
         ElementKind::TextField { of } => ("field", of),
         ElementKind::Switch { of } => ("switch", of),
         ElementKind::Cycler { of } => ("cycler", of),
+        ElementKind::Tabs { of } => ("tabs", of),
+        ElementKind::Setting { of } => ("setting", of),
         _ => return None,
     };
     Some(format!("{kind}:{of}"))
 }
 
-/// Every `List` of `list` offers what an item needs.
+/// Every `List` and `Template` of `list` offers what one of its items needs.
 fn check_list(element: &Element, list: &ListSpec, file: &str, errors: &mut Errors) {
-    if matches!(&element.kind, ElementKind::List { of } if of == list.name) {
+    let shows = match &element.kind {
+        ElementKind::List { of } | ElementKind::Template { of } => of == list.name,
+        _ => false,
+    };
+    if shows {
+        if matches!(element.kind, ElementKind::Template { .. }) && element.children.len() != 1 {
+            let message = format!("the template `{}` takes one child", list.name);
+            errors.push(error_at(file, message));
+        }
+        for widget in list.widgets {
+            let shown = count(element, &|element| {
+                widget_name(element).as_deref() == Some(*widget)
+            });
+            if shown > 1 {
+                errors.push(error_at(file, format!("`{widget}` is shown twice")));
+            }
+        }
         for required in list.required {
             let offered = element
                 .children
@@ -459,7 +563,7 @@ fn changes_outside_scroll(element: &Element, anywhere: &[&str]) -> bool {
     }
     let changes = !stays(&element.visible_if)
         || match &element.kind {
-            ElementKind::List { .. } => true,
+            ElementKind::List { .. } | ElementKind::Template { .. } => true,
             ElementKind::Text { value, .. } => !stays(value),
             _ => false,
         };
@@ -604,6 +708,50 @@ mod tests {
         ] {
             assert!(create.built_in.contains(from), "no `{from}`");
             let error = check(create, &create.built_in.replace(from, to)).expect_err("refused");
+            assert!(error.contains(expected), "{expected}: {error}");
+        }
+    }
+
+    #[test]
+    fn the_options_keep_their_pages_and_what_a_row_needs() {
+        let options = MENUS
+            .iter()
+            .find(|spec| spec.name == "options")
+            .expect("the options");
+        for (from, to, expected) in [
+            (
+                r#"Tabs(of: "page")"#,
+                r#"Tabs(of: "pages")"#,
+                "unknown tabs",
+            ),
+            (
+                r#"Do("done")"#,
+                r#"Do("undo-changes")"#,
+                "nothing offers `done`",
+            ),
+            (
+                r#"Setting(of: "value")"#,
+                r#"Setting(of: "other")"#,
+                "unknown setting",
+            ),
+            (
+                r#"value: "error""#,
+                r#"value: "badge""#,
+                "offers no `value:error`",
+            ),
+            (
+                r#"Template(of: "section")"#,
+                r#"List(of: "section")"#,
+                "unknown list",
+            ),
+            (
+                r#"Template(of: "keys-help")"#,
+                r#"Template(of: "section")"#,
+                "expected one Template",
+            ),
+        ] {
+            assert!(options.built_in.contains(from), "no `{from}`");
+            let error = check(options, &options.built_in.replace(from, to)).expect_err("refused");
             assert!(error.contains(expected), "{expected}: {error}");
         }
     }

@@ -153,6 +153,7 @@ fn draw(
             .map(|pack| Item {
                 id: pack.id.clone(),
                 values: vec![("name", pack.title.clone())],
+                ..Item::default()
             })
             .collect()
     };

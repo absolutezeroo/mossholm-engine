@@ -28,7 +28,6 @@
     row_font_size: 20.0,
     small_font_size: 15.0,
     row_widget_width: 300.0,
-    row_button_width: 90.0,
     page_width: 1000.0,
     slider_thumb_width: 14.0,
     scrollbar_width: 10.0,

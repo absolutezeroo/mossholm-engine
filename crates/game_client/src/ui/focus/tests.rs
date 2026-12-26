@@ -1,7 +1,7 @@
 //! Moving between rows headless: Up and Down stop on each row's first widget, from a slider
 //! and from a text field alike, and stay at the ends; the focused widget is outlined.
 
-use super::super::button::row_button;
+use super::super::button::button;
 use super::super::slider::{Travel, UiSlider, slider};
 use super::super::test_support::{focus_on, focused, kit_app, named, record, tap, theme, told};
 use super::super::text_field::text_field;
@@ -20,7 +20,7 @@ fn rows_app() -> (App, [Entity; 2]) {
     let slider = world
         .spawn((slider(range, 5.0, None, &theme), ChildOf(first)))
         .id();
-    world.spawn((row_button("reset", "Reset", &theme), ChildOf(first)));
+    world.spawn((button("reset", "Reset", &theme), ChildOf(first)));
     let field = world
         .spawn((text_field("1".to_owned(), false, &theme), ChildOf(last)))
         .id();

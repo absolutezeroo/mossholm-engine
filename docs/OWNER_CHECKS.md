@@ -75,6 +75,10 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     switches, and with two games, the choice of the game.
     **Multiplayer** (`assets/ui/menus/multiplayer.ron`): laid out as it was; a world opened to
     the LAN appears, picking it fills the address and puts the keyboard on the code.
+    **Options** (`assets/ui/menus/options.ron`, `key_capture.ron`): every page, Video and
+    Controls first: the rows' sizes and alignment are close to the old ones but not to the
+    pixel. Drag a slider, type a value out of range, change a key (the dimmed screen asking for
+    it), share a key and "Keep here", and go through the rows with Up and Down.
 
 ## Stopping (5 minutes)
 

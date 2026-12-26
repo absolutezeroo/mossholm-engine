@@ -8,6 +8,8 @@
 //! those up to a chosen level. The rows are made from the
 //! settings' metadata (`rows`), so a new setting has its row without a line here.
 //!
+//! Where each piece is and how a row looks is `assets/ui/menus/options.ron` (ADR 0079).
+//!
 //! A change applies at once through `settings::change_setting`, the only setter; a dragged
 //! slider is saved when released. "Undo changes" puts back what the file said when the screen
 //! opened. A value still being typed is taken when the page or the screen goes away, and a
@@ -19,14 +21,14 @@ mod rows;
 #[cfg(feature = "debug_remote")]
 pub(crate) use rows::SettingRow;
 
+use bevy::ecs::system::SystemParam;
 use bevy::input::InputSystems;
-use bevy::input_focus::tab_navigation::TabGroup;
 use bevy::input_focus::{FocusCause, InputFocus, InputFocusSystems};
 use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
-use bevy::ui_widgets::{Activate, ScrollArea, ValueChange};
+use bevy::ui_widgets::{Activate, ValueChange};
 
-use super::title::text;
+use super::look::{self, Facts, Item, MenuScroll, MenuValue, Menus, Parts, Widget};
 use super::{MenuScreen, Pause};
 use crate::input::Keymap;
 use crate::input::action::ActionList;
@@ -37,11 +39,8 @@ use crate::settings::{
     FieldValue, Level, Page, Save, SettingError, SettingKey, SettingsStore, change_setting,
 };
 use crate::texts::Texts;
-use crate::ui::button::button;
-use crate::ui::cycler::cycler;
-use crate::ui::focus::{RowNavigation, UiRow};
-use crate::ui::scroll::spawn_scroll;
-use crate::ui::tabs::{UiTab, spawn_tabs};
+use crate::ui::focus::RowNavigation;
+use crate::ui::tabs::UiTab;
 use crate::ui::text_field::take_edits;
 use crate::ui::theme::UiTheme;
 use crate::video::screens::Screens;
@@ -166,20 +165,12 @@ impl OptionsScreen {
 #[derive(Component)]
 struct OptionsRoot;
 
-/// Holds the chosen page's widgets.
-#[derive(Component)]
-struct Panel;
-
-/// The scrolled column holding the setting rows.
-#[derive(Component)]
-struct RowList;
-
 /// Advanced's level choice.
 #[derive(Component)]
 struct LevelChoice;
 
-/// The line saying that changes are not saved, and what it says.
-#[derive(Component, Default)]
+/// What the line saying that changes are not saved says.
+#[derive(Component)]
 struct SaveNotice(String);
 
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
@@ -191,7 +182,7 @@ enum OptionsAction {
 pub fn plugin(app: &mut App) {
     app.init_resource::<OptionsScreen>()
         .add_computed_state::<OptionsOpen>()
-        .add_systems(OnEnter(OptionsOpen), (start, spawn_screen, fill_panel).chain())
+        .add_systems(OnEnter(OptionsOpen), (start, spawn_screen, fill_rows).chain())
         // Not `DespawnOnExit`: what is still typed is read first.
         .add_systems(OnExit(OptionsOpen), close_options)
         .add_systems(
@@ -234,210 +225,175 @@ fn start(mut screen: ResMut<'_, OptionsScreen>) {
 
 fn spawn_screen(
     mut commands: Commands<'_, '_>,
+    menus: Res<'_, Menus>,
     theme: Res<'_, UiTheme>,
-    store: Option<Res<'_, SettingsStore>>,
     texts: Res<'_, Texts>,
+    server: Option<Res<'_, AssetServer>>,
+    store: Option<Res<'_, SettingsStore>>,
     mut screen: ResMut<'_, OptionsScreen>,
 ) {
     screen.tabs = tabs(store.as_deref(), &texts);
-    let theme = theme.clone();
-    let page = screen.page;
-    let strip = screen.tabs.clone();
-    commands
-        .spawn((
-            Node {
-                width: percent(100),
-                // The window's, or the page would never scroll: see `look::spawn`.
-                height: vh(100),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                row_gap: px(theme.gap),
-                padding: UiRect::all(px(theme.gap * 1.5)),
-                ..default()
-            },
-            BackgroundColor(theme.backdrop),
-            TabGroup::default(),
-            RowNavigation,
-            OptionsRoot,
-        ))
-        .with_children(|root| {
-            root.spawn(text(
-                texts.get("mossholm.options.title"),
-                theme.title_font_size * 0.6,
-                theme.text,
-            ));
-            let strip: Vec<(&str, &str)> = strip
+    let parts = Parts {
+        menus: &menus,
+        theme: &theme,
+        texts: &texts,
+        server: server.as_deref(),
+    };
+    let advanced = screen.page() == Page::Advanced;
+    let nothing_to_undo = screen.before.is_empty();
+    let holds = |condition: &str| condition == "advanced" && advanced;
+    let act = |button: &mut EntityCommands<'_>, action: &str, _: Option<&Item>| {
+        match action {
+            "done" => button.insert(OptionsAction::Done),
+            "undo-changes" => {
+                if nothing_to_undo {
+                    button.insert(InteractionDisabled);
+                }
+                button.insert(OptionsAction::Undo)
+            }
+            _ => return false,
+        };
+        true
+    };
+    // Said once the screen is there ([`follow_saves`]).
+    let value = |name: &str| (name == "save-notice").then(String::new);
+    let widget = |entity: &mut EntityCommands<'_>, of: &str, _: Option<&Item>| match of {
+        "page" => Some(Widget::Tabs {
+            tabs: screen
+                .tabs
                 .iter()
-                .map(|tab| (tab.name.as_str(), tab.label.as_str()))
-                .collect();
-            spawn_tabs(root, &strip, page, &theme);
-            root.spawn((
-                text("", theme.small_font_size, theme.notice_text),
-                line_node(""),
-                SaveNotice::default(),
-            ));
-            root.spawn((
-                Node {
-                    width: percent(100),
-                    max_width: px(theme.page_width),
-                    flex_grow: 1.0,
-                    flex_basis: px(0),
-                    // Else the panel is as tall as its rows, and pushes the buttons away.
-                    min_height: px(0),
-                    flex_direction: FlexDirection::Column,
-                    row_gap: px(theme.gap),
-                    ..default()
-                },
-                Panel,
-            ));
-            root.spawn((
-                Node {
-                    column_gap: px(theme.gap),
-                    flex_shrink: 0.0,
-                    ..default()
-                },
-                UiRow,
-            ))
-            .with_children(|footer| {
-                footer.spawn((
-                    button("done", texts.get("mossholm.options.done"), &theme),
-                    OptionsAction::Done,
-                ));
-                footer.spawn((
-                    button("undo-changes", texts.get("mossholm.options.undo"), &theme),
-                    OptionsAction::Undo,
-                    InteractionDisabled,
-                ));
-            });
-        });
+                .map(|tab| (tab.name.clone(), tab.label.clone()))
+                .collect(),
+            selected: screen.page,
+        }),
+        "level" => {
+            entity.insert(LevelChoice);
+            Some(Widget::Cycler {
+                choices: LEVELS.map(|(_, label)| texts.get(label)).to_vec(),
+                selected: screen.level,
+            })
+        }
+        _ => None,
+    };
+    let facts = Facts {
+        holds: &holds,
+        act: &act,
+        value: &value,
+        widget: &widget,
+        ..Facts::quiet(theme.backdrop)
+    };
+    if let Some(root) = look::spawn(&mut commands, "options", OptionsRoot, parts, facts) {
+        commands.entity(root).insert(RowNavigation);
+    }
 }
 
-/// Fills the empty panel with the chosen page.
-fn fill_panel(
-    mut commands: Commands<'_, '_>,
-    (theme, texts): (Res<'_, UiTheme>, Res<'_, Texts>),
-    screen: Res<'_, OptionsScreen>,
-    panel: Single<'_, '_, Entity, With<Panel>>,
-    store: Option<Res<'_, SettingsStore>>,
-    (keymap, labels, actions): (Res<'_, Keymap>, Res<'_, KeyLabels>, Res<'_, ActionList>),
-    screens: Option<Res<'_, Screens>>,
-) {
-    let theme = theme.clone();
-    let mut list = Entity::PLACEHOLDER;
-    commands.entity(*panel).with_children(|panel| {
-        if screen.page() == Page::Advanced {
-            panel
-                .spawn((
-                    Node {
-                        align_items: AlignItems::Center,
-                        column_gap: px(theme.gap),
-                        flex_shrink: 0.0,
-                        ..default()
-                    },
-                    UiRow,
-                ))
-                .with_children(|row| {
-                    row.spawn(text(
-                        texts.get("mossholm.options.show"),
-                        theme.row_font_size,
-                        theme.text,
-                    ));
-                    row.spawn((
-                        cycler(
-                            "level",
-                            LEVELS.map(|(_, label)| texts.get(label)).to_vec(),
-                            screen.level,
-                            &theme,
-                        ),
-                        LevelChoice,
-                    ));
-                });
+/// What the rows are made from.
+#[derive(SystemParam)]
+struct RowSources<'w> {
+    menus: Res<'w, Menus>,
+    theme: Res<'w, UiTheme>,
+    texts: Res<'w, Texts>,
+    server: Option<Res<'w, AssetServer>>,
+    store: Option<Res<'w, SettingsStore>>,
+    screens: Option<Res<'w, Screens>>,
+    keymap: Res<'w, Keymap>,
+    labels: Res<'w, KeyLabels>,
+    actions: Res<'w, ActionList>,
+}
+
+impl RowSources<'_> {
+    fn parts(&self) -> Parts<'_> {
+        Parts {
+            menus: &self.menus,
+            theme: &self.theme,
+            texts: &self.texts,
+            server: self.server.as_deref(),
         }
-        list = spawn_scroll(panel, RowList, &theme);
-    });
-    if screen.page() == Page::Keys {
-        commands.entity(list).with_children(|list| {
-            keys::spawn_page(list, &actions, &keymap, &labels, &texts, &theme);
-        });
-        return;
     }
-    if let Some(store) = store {
-        spawn_rows(
-            &mut commands,
-            list,
-            &screen,
-            &store,
-            screens.as_deref(),
-            &texts,
-            &theme,
-        );
-    }
+}
+
+/// Fills the scrolled column with the chosen page's rows.
+fn fill_rows(
+    mut commands: Commands<'_, '_>,
+    screen: Res<'_, OptionsScreen>,
+    list: Single<'_, '_, Entity, With<MenuScroll>>,
+    sources: RowSources<'_>,
+) {
+    spawn_rows(&mut commands, *list, &screen, &sources);
 }
 
 /// Replaces the rows of Advanced after a change of level.
 fn refill_rows(
     mut commands: Commands<'_, '_>,
-    theme: Res<'_, UiTheme>,
     screen: Res<'_, OptionsScreen>,
-    list: Single<'_, '_, Entity, (With<RowList>, With<ScrollArea>)>,
-    store: Option<Res<'_, SettingsStore>>,
-    screens: Option<Res<'_, Screens>>,
-    texts: Res<'_, Texts>,
+    list: Single<'_, '_, Entity, With<MenuScroll>>,
+    sources: RowSources<'_>,
 ) {
     commands
         .entity(*list)
         .despawn_children()
         .insert(ScrollPosition::default());
-    if let Some(store) = store {
-        spawn_rows(
-            &mut commands,
-            *list,
-            &screen,
-            &store,
-            screens.as_deref(),
-            &texts,
-            &theme,
-        );
-    }
+    spawn_rows(&mut commands, *list, &screen, &sources);
 }
 
-/// The rows of the chosen page: its settings, or for Advanced all those up to the level, under
-/// their section's name.
+/// The rows of the chosen page: the actions' keys, or its settings, for Advanced all those up
+/// to the level, under their section's name.
 fn spawn_rows(
     commands: &mut Commands<'_, '_>,
     list: Entity,
     screen: &OptionsScreen,
-    store: &SettingsStore,
-    screens: Option<&Screens>,
-    texts: &Texts,
-    theme: &UiTheme,
+    sources: &RowSources<'_>,
 ) {
     let page = screen.page();
+    if page == Page::Keys {
+        let keys = keys::Keys {
+            actions: &sources.actions,
+            keymap: &sources.keymap,
+            labels: &sources.labels,
+        };
+        keys::spawn_page(commands, list, keys, sources.parts());
+        return;
+    }
+    let Some(store) = sources.store.as_deref() else {
+        return;
+    };
+    let texts = &sources.texts;
     let level = screen.level();
     let advanced = page == Page::Advanced;
-    commands.entity(list).with_children(|list| {
-        let mut section = None;
-        for meta in store.fields() {
-            let is_here = match page {
-                Page::Advanced => meta.level <= level,
-                Page::Pack => meta.key.section == screen.section(),
-                page => meta.page == page,
-            };
-            if !is_here {
-                continue;
-            }
-            if advanced && section != Some(meta.key.section) {
-                section = Some(meta.key.section);
-                let title = if meta.pack.is_empty() {
-                    texts.get(&rows::section_key(meta.key.section))
-                } else {
-                    meta.pack.to_owned()
-                };
-                list.spawn(text(title, theme.button_font_size, theme.text));
-            }
-            rows::spawn_row(list, meta, store, screens, texts, theme);
+    let mut section = None;
+    for meta in store.fields() {
+        let is_here = match page {
+            Page::Advanced => meta.level <= level,
+            Page::Pack => meta.key.section == screen.section(),
+            page => meta.page == page,
+        };
+        if !is_here {
+            continue;
         }
-    });
+        if advanced && section != Some(meta.key.section) {
+            section = Some(meta.key.section);
+            let title = if meta.pack.is_empty() {
+                texts.get(&rows::section_key(meta.key.section))
+            } else {
+                meta.pack.to_owned()
+            };
+            let item = Item {
+                values: vec![("section", title)],
+                ..Item::default()
+            };
+            let facts = Facts::quiet(sources.theme.backdrop);
+            look::row(
+                commands,
+                list,
+                ("options", "section"),
+                &item,
+                sources.parts(),
+                facts,
+            );
+        }
+        let screens = sources.screens.as_deref();
+        rows::spawn_row(commands, list, meta, store, screens, sources.parts());
+    }
 }
 
 /// Runs `system` now, from an exclusive context.
@@ -513,12 +469,12 @@ fn reword(world: &mut World) {
         .get_resource::<InputFocus>()
         .and_then(InputFocus::get)
         .and_then(|focused| rows::setting_of(world, focused));
-    let mut scrolls = world.query_filtered::<&ScrollPosition, With<RowList>>();
+    let mut scrolls = world.query_filtered::<&ScrollPosition, With<MenuScroll>>();
     let scroll = scrolls.single(world).ok().cloned();
     close_options(world);
     run(world, spawn_screen);
-    run(world, fill_panel);
-    let mut lists = world.query_filtered::<&mut ScrollPosition, With<RowList>>();
+    run(world, fill_rows);
+    let mut lists = world.query_filtered::<&mut ScrollPosition, With<MenuScroll>>();
     if let (Some(scroll), Ok(mut list)) = (scroll, lists.single_mut(world)) {
         *list = scroll;
     }
@@ -557,14 +513,15 @@ fn choose_page(
         return;
     };
     commands.queue(move |world: &mut World| {
-        let mut panels = world.query_filtered::<Entity, With<Panel>>();
-        let Ok(panel) = panels.single(world) else {
+        if world.resource::<OptionsScreen>().page == page {
             return;
-        };
+        }
         finish_edits(world);
         world.resource_mut::<OptionsScreen>().page = page;
-        world.entity_mut(panel).despawn_children();
-        run(world, fill_panel);
+        // The whole screen: the chosen tab takes the focus again.
+        despawn_screen(world);
+        run(world, spawn_screen);
+        run(world, fill_rows);
     });
 }
 
@@ -624,24 +581,25 @@ fn leave_on_escape(
     }
 }
 
-/// The node of a line that takes no room while it says nothing.
-fn line_node(said: &str) -> Node {
-    Node {
-        display: if said.is_empty() {
-            Display::None
-        } else {
-            Display::Flex
-        },
-        flex_shrink: 0.0,
-        ..default()
-    }
+/// A line that takes no room while it says nothing.
+fn say_line(commands: &mut Commands<'_, '_>, line: Entity, said: String) {
+    let display = if said.is_empty() {
+        Display::None
+    } else {
+        Display::Flex
+    };
+    commands
+        .entity(line)
+        .insert(Text::new(said))
+        .entry::<Node>()
+        .and_modify(move |mut node| node.display = display);
 }
 
 /// Says why changes are not saved, if they are not.
 fn follow_saves(
     store: Option<Res<'_, SettingsStore>>,
     texts: Res<'_, Texts>,
-    mut notices: Query<'_, '_, (Entity, &mut SaveNotice)>,
+    mut lines: Query<'_, '_, (Entity, &MenuValue, Option<&mut SaveNotice>)>,
     mut commands: Commands<'_, '_>,
 ) {
     let said = match store {
@@ -652,13 +610,18 @@ fn follow_saves(
             (None, None) => String::new(),
         },
     };
-    for (entity, mut notice) in &mut notices {
-        if notice.0 != said {
-            notice.0.clone_from(&said);
-            commands
-                .entity(entity)
-                .insert((Text::new(said.clone()), line_node(&said)));
+    for (line, value, notice) in &mut lines {
+        if value.0 != "save-notice" {
+            continue;
         }
+        match notice {
+            Some(notice) if notice.0 == said => continue,
+            Some(mut notice) => notice.0.clone_from(&said),
+            None => {
+                commands.entity(line).insert(SaveNotice(said.clone()));
+            }
+        }
+        say_line(&mut commands, line, said.clone());
     }
 }
 

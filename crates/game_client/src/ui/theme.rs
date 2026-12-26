@@ -25,7 +25,7 @@ pub struct UiTheme {
     pub button_font_size: f32,
     /// The least a button takes, as the other widths and heights: its label may ask for more.
     pub button_width: f32,
-    /// A settings row's wider button, and a tab.
+    /// A tab's least width.
     pub compact_button_width: f32,
     pub button_height: f32,
     pub button_border: f32,
@@ -34,9 +34,8 @@ pub struct UiTheme {
     pub row_height: f32,
     pub row_font_size: f32,
     pub small_font_size: f32,
-    /// The widget that edits a setting, and the small button beside it.
+    /// The widget that edits a setting.
     pub row_widget_width: f32,
-    pub row_button_width: f32,
     /// The widest a page of settings gets.
     pub page_width: f32,
     pub slider_thumb_width: f32,
@@ -113,7 +112,6 @@ impl Default for UiTheme {
             row_font_size: 20.0,
             small_font_size: 15.0,
             row_widget_width: 300.0,
-            row_button_width: 90.0,
             page_width: 1000.0,
             slider_thumb_width: 14.0,
             scrollbar_width: 10.0,
@@ -188,7 +186,6 @@ pub struct ThemeFile {
     pub row_font_size: Option<f32>,
     pub small_font_size: Option<f32>,
     pub row_widget_width: Option<f32>,
-    pub row_button_width: Option<f32>,
     pub page_width: Option<f32>,
     pub slider_thumb_width: Option<f32>,
     pub scrollbar_width: Option<f32>,
@@ -289,7 +286,6 @@ impl ThemeFile {
             row_font_size,
             small_font_size,
             row_widget_width,
-            row_button_width,
             page_width,
             slider_thumb_width,
             scrollbar_width,

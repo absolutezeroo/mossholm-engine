@@ -370,6 +370,7 @@ fn draw(
                         ("name", world.name.clone()),
                         ("details", details(world, now, texts)),
                     ],
+                    ..Item::default()
                 })
                 .collect(),
             "question" => asked
@@ -378,6 +379,7 @@ fn draw(
                 .map(|line| Item {
                     id: String::new(),
                     values: vec![("line", line.clone())],
+                    ..Item::default()
                 })
                 .collect(),
             _ => Vec::new(),
