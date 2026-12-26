@@ -48,7 +48,7 @@ pub enum WorldToClient {
         /// fluid state, air elsewhere. Checked like `payload`, then against the blocks
         /// (`game_voxel::fluid::check_fluid_layers`).
         fluids: Option<ChunkPayload>,
-        /// The biome of each of its columns (ADR 0019, protocol v35): the same in every chunk
+        /// The biome of each of its columns (ADR 0019, protocol v36): the same in every chunk
         /// above and under it.
         biomes: ChunkBiomes,
     },
@@ -159,12 +159,12 @@ pub enum WorldToClient {
     /// leaves or comes to. The changes alone are the world's: this says how to draw them, and a
     /// client may ignore it. Decoding checks the count; the client bounds the time.
     BlocksPushed { push: BlockPush },
-    /// What hour it is (ADR 0080, protocol v34): sent when the client's player enters the world,
+    /// What hour it is (ADR 0080, protocol v35): sent when the client's player enters the world,
     /// when a command moves the hour, and when the world's clock stops or starts again. No timer
     /// sends it: the client computes the present hour from the tick it follows. Decoding
     /// validates nothing: the client bounds the rate and the ticks by its sky's day.
     DayTime(DayTime),
-    /// What weather it is (ADR 0081, protocol v36): sent when the client's player enters the world, when
+    /// What weather it is (ADR 0081, protocol v37): sent when the client's player enters the world, when
     /// a spell begins (the one after it is then known), and when a person asks for another. Nothing in
     /// a world whose sky has no weather. Decoding validates nothing: the client reads a weather its
     /// sky does not list as none.

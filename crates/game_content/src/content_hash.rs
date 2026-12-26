@@ -18,7 +18,7 @@
 //! block tags; version 17 (ADR 0021 and 0023) what mining each block type takes, last of the
 //! type, and each item's tool, last of the item; version 18 (ADR 0055) the bodies in name order,
 //! after the items, and which one players have; version 19 (ADR 0071) the screen definitions in
-//! name order, after the bodies; version 21 (ADR 0080 and 0081) the skies' rules in name order,
+//! name order, after the bodies; version 23 (ADR 0080 and 0081) the skies' rules in name order,
 //! after the screens, and which one worlds have. Aliases are never hashed nor sent (a registry and its
 //! `BlockRegistry::without_aliases` hash alike).
 //!
@@ -43,7 +43,7 @@ use crate::skies::PackSkies;
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 21;
+pub const CONTENT_HASH_VERSION: u8 = 23;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -89,7 +89,7 @@ pub fn encode_preimage(
     out
 }
 
-/// ADR 0080 (version 21): the rules of the skies in name order, each its name then its fields as
+/// ADR 0080 (version 23): the rules of the skies in name order, each its name then its fields as
 /// [`SkyRules`] lays them out, then an option of the number of the one worlds have.
 ///
 /// [`SkyRules`]: crate::skies::SkyRules

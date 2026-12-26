@@ -86,7 +86,7 @@ At most 64 KiB, 64 skies, 64 weathers, 255 biomes (their numbers travel as one b
 | `weathers{name}.precipitation` | share | 0 | 0 to 1 |
 | `weathers{name}.after` | weights by weather | empty | 1 to 1,000 each; every weather can be reached from the first; one that no other comes after is followed by `first_weather`, so that an add-on can add one without touching the game's file |
 
-The game pack names the sky of its worlds in its `pack.ron` (`world_sky: "day"`); a sky no pack names is loaded and checked all the same. A biome must be one of the game's own land or of what the packs make of it: checked at the server's start and by `cargo xtask content-report`. The whole format, weathers included, entered the content hash at once at step 4 (version 21), so step 12 changes only the protocol.
+The game pack names the sky of its worlds in its `pack.ron` (`world_sky: "day"`); a sky no pack names is loaded and checked all the same. A biome must be one of the game's own land or of what the packs make of it: checked at the server's start and by `cargo xtask content-report`. The whole format, weathers included, entered the content hash at once at step 4 (version 23), so step 12 changes only the protocol.
 
 A part spreads its hours evenly over its real seconds: a pack makes the night longer without touching a colour.
 
