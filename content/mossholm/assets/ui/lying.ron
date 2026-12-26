@@ -1,0 +1,27 @@
+// What the stacks that lie in the world look and sound like (ADR 0090). Format: `LyingFile` in
+// crates/game_content/src/lying_looks.rs. A pack changes what it wants in a file of its own of this name, and
+// an item says its own in `ground: (...)` of its look (`assets/items/<name>.ron`).
+(
+    all: (
+        // A picture's diagonal is up in the hand: turned back, it stands straight.
+        turn: (45, 0, 0),
+        offset: (0, 0, 0),
+        size: 0.5,
+        lift: 0.08,
+        turn_s: 5,
+        bob: 0.05,
+        bob_s: 2.4,
+        copies: [2, 17, 33, 65],
+        apart: 0.09,
+        taken_s: 0.18,
+        comes: (sounds: ["item_comes"]),
+        lands: (sounds: ["item_lands"]),
+        taken: (sounds: ["item_taken"]),
+        destroyed: (sounds: ["item_destroyed"]),
+    ),
+    blocks: (
+        turn: (0, 0, 0),
+        size: 0.25,
+        apart: 0.07,
+    ),
+)

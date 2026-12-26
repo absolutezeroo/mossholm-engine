@@ -510,6 +510,20 @@ the others it is `OtherPlayer::consuming`, at the moment drawn. `animation/overl
 clip of the item in hand over the body, in first person its own; `character/particles.rs` and `sounds.rs`
 read the same moment (`Consumption`), and what comes at the end when the count of those consumed goes up.
 
+### Stacks lying in the world
+
+ADR 0090. `src/lying.rs` holds every stack the server told of (`net::LyingTold`), by its `LyingId`, and moves
+those that move by `game_sim::step_lying`, on a clock of its own in `Update`: the fixed loop runs again after a
+correction of the player, which concerns none of them. The server's `Moves` and `Rests` say where a stack is;
+what parts that from where it was drawn fades in about a fifth of a second, and past 4 blocks it jumps.
+What is taken flies to the point the server says.
+
+`character/held/lying.rs` draws them with the meshes the hands share (`Drawn`), an entity for each stack
+and its copies under it, the nearest first, within the section `lying` of `client.ron`. Where it is held, how
+large, how fast it turns, its copies, its sounds and particles: a `LyingLook` of the packs
+(`assets/ui/lying.ron`, `ground` in an item's look), read with the items' looks (`ItemsInHand::lying`). Its
+root is marked `light::ItemInWorld`, and lit by the cell of its middle.
+
 ### Statuses and harms
 
 ADR 0086. `statuses::looks` holds the packs' `assets/statuses/` and `assets/harms/`, read as the particles'

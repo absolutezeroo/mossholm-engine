@@ -1,6 +1,7 @@
 //! The item in each player's hand (ADR 0023, ADR 0074): a child of the bone that holds it
 //! (`item_r`), so that it follows every layer of the pose. This client's player holds what its slot
-//! says (`LocalHand`), the others what they are drawn holding (`OtherPlayer::item`).
+//! says (`LocalHand`), the others what they are drawn holding (`OtherPlayer::item`). The stacks that lie in the
+//! world are drawn from the same ([`lying`]).
 //!
 //! An item is drawn from what its pack says (`assets/items/`): a model, a picture given thickness
 //! ([`shape::of_picture`]), else the block it places ([`shape::of_block`]). Each is built once, when
@@ -10,6 +11,7 @@
 //! (`super::material`, `super::light`).
 
 mod icons;
+mod lying;
 mod shape;
 
 use bevy::platform::collections::{HashMap, HashSet};
@@ -106,14 +108,24 @@ struct Drawn {
 
 /// The systems that put items in hands.
 #[derive(SystemSet, Clone, PartialEq, Eq, Hash, Debug)]
-pub(super) struct HoldsItems;
+pub(crate) struct HoldsItems;
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<Drawn>()
         .init_resource::<ItemLooks>()
+        .init_resource::<lying::ShownLying>()
         .add_systems(
             Update,
-            (forget_items, hold_items, icons::draw_icons)
+            // What lies in the world before the hands: they count the frames nothing is held.
+            (
+                forget_items,
+                lying::draw_lying
+                    .after(crate::lying::follow)
+                    // Never the same entities, which their queries cannot say.
+                    .after(super::PosesCharacters),
+                hold_items,
+                icons::draw_icons,
+            )
                 .chain()
                 .in_set(HoldsItems)
                 .in_set(crate::schedule::ClientSet::Scene)
@@ -123,6 +135,16 @@ pub(super) fn plugin(app: &mut App) {
                 .after(super::spawn::spawn_models)
                 // Which then writes the look of what was just built, if it changed too.
                 .before(crate::shading::lighting::sync_materials),
+        )
+        .add_systems(
+            Update,
+            lying::give
+                .run_if(resource_exists::<Blocks>)
+                .in_set(crate::schedule::ClientSet::Scene)
+                .after(HoldsItems)
+                // Each writes what starts.
+                .after(super::statuses::show)
+                .before(crate::particles::play),
         );
 }
 

@@ -22,6 +22,7 @@ use crate::debug::DebugSettings;
 use crate::debug::free_camera::FreeCameraSettings;
 use crate::debug::remote_settings::RemoteSettings;
 use crate::input::{KeyBindings, KeyNames};
+use crate::lying::LyingSettings;
 use crate::net::connection::ConnectionSettings;
 use crate::net::players::smoothing::OtherPlayersSettings;
 use crate::particles::options::{Amount, ParticleSettings};
@@ -583,6 +584,22 @@ section! {
         /// Milliseconds between two strikes on a block being mined.
         struck_ms: u32 = 50..=2000 => {
             level: Level::Advanced,
+        },
+    }
+}
+
+section! {
+    /// The stacks of items that lie in the world.
+    "lying": LyingLayer => LyingSettings {
+        /// How far the items on the ground are drawn, in blocks.
+        distance: f32 = 8.0..=128.0 => {
+            page: Page::Video,
+            level: Level::Player,
+        },
+        /// Items on the ground drawn at once at most, the nearest first.
+        most: usize = 16..=4096 => {
+            level: Level::Advanced,
+            scale: Scale::Exponential,
         },
     }
 }

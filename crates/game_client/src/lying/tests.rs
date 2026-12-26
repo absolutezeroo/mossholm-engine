@@ -1,0 +1,135 @@
+//! What the client makes of what it is told of lying stacks: the way between two messages, corrections that
+//! are not seen, and a server that says anything.
+
+use std::num::NonZeroU16;
+
+use game_voxel::{BlockPos, ChunkPos, ChunkStorage};
+
+use super::*;
+
+const U: i32 = SUB_BLOCK_UNITS;
+
+fn land() -> (VoxelWorld, BlockRegistry) {
+    let blocks = game_content::test_support::shipped_registry();
+    let stone = blocks.id_of("mossholm_survival:stone").unwrap();
+    let mut world = VoxelWorld::default();
+    for y in -1..=0 {
+        world.insert_chunk(ChunkPos::new(0, y, 0), ChunkStorage::default());
+    }
+    for z in 0..32 {
+        for x in 0..32 {
+            world.set_block(BlockPos::new(x, -1, z), stone);
+        }
+    }
+    (world, blocks)
+}
+
+fn stack(id: u32, at: SubBlockPos) -> LyingStack {
+    LyingStack {
+        id: LyingId(id),
+        kind: ItemTypeId(1),
+        count: NonZeroU16::new(5).unwrap(),
+        at,
+        vel: SubBlockPos::default(),
+    }
+}
+
+fn high() -> SubBlockPos {
+    SubBlockPos::new(16 * U, 6 * U, 16 * U)
+}
+
+#[test]
+fn one_that_comes_falls_by_itself_and_is_heard_once_on_the_ground() {
+    let (world, blocks) = land();
+    let mut lying = Lying::default();
+    lying.told(LyingEvent::Came(stack(1, high())));
+    assert_eq!(lying.happened[0].did, LyingDid::Comes);
+    lying.happened.clear();
+    for _ in 0..400 {
+        lying.advance(1.0 / 60.0, &world, &blocks);
+    }
+    let (_, lies, at) = lying.drawn().next().unwrap();
+    assert!(!lies.moves);
+    assert_eq!(at, Vec3::new(16.0, 0.0, 16.0));
+    let did: Vec<_> = lying.happened.iter().map(|one| one.did).collect();
+    assert_eq!(did, [LyingDid::Lands]);
+}
+
+#[test]
+fn a_correction_fades_and_a_far_one_jumps() {
+    let (world, blocks) = land();
+    let mut lying = Lying::default();
+    lying.told(LyingEvent::Here(stack(
+        1,
+        SubBlockPos::new(16 * U, 0, 16 * U),
+    )));
+    let near = SubBlockPos::new(17 * U, 0, 16 * U);
+    let id = LyingId(1);
+    lying.told(LyingEvent::Rests { id, at: near });
+    let drawn = |lying: &Lying| lying.drawn().next().unwrap().2;
+    assert_eq!(drawn(&lying), Vec3::new(16.0, 0.0, 16.0));
+    for _ in 0..120 {
+        lying.advance(1.0 / 60.0, &world, &blocks);
+    }
+    assert!((drawn(&lying) - Vec3::new(17.0, 0.0, 16.0)).length() < 0.01);
+    let far = SubBlockPos::new(25 * U, 0, 16 * U);
+    lying.told(LyingEvent::Rests { id, at: far });
+    assert_eq!(drawn(&lying), Vec3::new(25.0, 0.0, 16.0));
+}
+
+#[test]
+fn what_is_taken_flies_and_what_is_left_stays() {
+    let mut lying = Lying::default();
+    lying.told(LyingEvent::Here(stack(1, high())));
+    let (id, to) = (LyingId(1), high());
+    lying.told(LyingEvent::Taken { id, to, left: 2 });
+    assert_eq!(lying.drawn().next().unwrap().1.count, 2);
+    assert_eq!(lying.flying().next().unwrap().1.count, 3);
+    lying.told(LyingEvent::Taken { id, to, left: 0 });
+    assert_eq!((lying.drawn().count(), lying.flying().count()), (0, 2));
+    lying.arrive(|_| 0.0);
+    assert_eq!(lying.flying().count(), 0);
+}
+
+/// Unknown stacks, places outside the world, speeds nothing has: nothing of it is kept, nothing panics.
+#[test]
+fn a_server_may_say_anything() {
+    let (world, blocks) = land();
+    let mut lying = Lying::default();
+    let id = LyingId(9);
+    let nowhere = SubBlockPos::new(i32::MAX, i32::MIN, i32::MAX);
+    for event in [
+        LyingEvent::Moves {
+            id,
+            at: high(),
+            vel: nowhere,
+        },
+        LyingEvent::Rests { id, at: nowhere },
+        LyingEvent::Taken {
+            id,
+            to: nowhere,
+            left: 1,
+        },
+        LyingEvent::Gone {
+            id,
+            why: LyingEnd::Destroyed,
+        },
+        LyingEvent::Came(stack(9, nowhere)),
+        LyingEvent::Here(LyingStack {
+            vel: nowhere,
+            ..stack(9, high())
+        }),
+    ] {
+        lying.told(event);
+        lying.advance(10.0, &world, &blocks);
+        assert_eq!(lying.drawn().count(), 0, "{event:?}");
+    }
+    // Taken by someone nowhere: gone, and flying to nobody.
+    lying.told(LyingEvent::Here(stack(9, high())));
+    lying.told(LyingEvent::Taken {
+        id,
+        to: nowhere,
+        left: 0,
+    });
+    assert_eq!((lying.drawn().count(), lying.flying().count()), (0, 0));
+}

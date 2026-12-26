@@ -24,6 +24,11 @@ use crate::units::to_blocks_f32;
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 struct TaggedLight(u32);
 
+/// An item that lies in the world: lit as a character is, by the cell it is in, with no look nor colour of
+/// its own.
+#[derive(Component, Clone, Copy, Debug)]
+pub(super) struct ItemInWorld;
+
 /// How many rows of looks a mesh tag may name.
 pub const LOOK_ROWS: usize = 1 << 11;
 
@@ -84,24 +89,30 @@ fn light_characters(
             Option<&BodyState>,
             Option<&OtherPlayer>,
             Option<&Tinted>,
+            Has<ItemInWorld>,
         ),
-        With<Character>,
+        Or<(With<Character>, With<ItemInWorld>)>,
     >,
     children: Query<'_, '_, &Children>,
     meshes: Query<'_, '_, (), With<Mesh3d>>,
 ) {
     let wanted: Vec<Tinted> = (characters.iter())
-        .filter_map(|(.., tint)| tint.copied().filter(|tint| !tint.is_none()))
+        .filter_map(|(.., tint, _)| tint.copied().filter(|tint| !tint.is_none()))
         .collect();
     if !wanted.is_empty() {
         tints.hold(&wanted);
     }
-    for (character, transform, tagged, slot, held, other, tint) in &characters {
+    for (character, transform, tagged, slot, held, other, tint, item) in &characters {
         // Its body as it is drawn: another player's model stands a little in the past.
         let drawn = other.and_then(OtherPlayer::drawn);
         let body = drawn.map_or(held.copied(), |drawn| drawn.held);
-        let eyes = transform.translation() + Vec3::Y * to_blocks_f32(bodies.of(body.as_ref()).eyes);
-        let cell = block_at(eyes);
+        // An item is placed by its middle.
+        let eyes = if item {
+            0
+        } else {
+            bodies.of(body.as_ref()).eyes
+        };
+        let cell = block_at(transform.translation() + Vec3::Y * to_blocks_f32(eyes));
         let value = mesh_tag(
             slot.map_or(0, |slot| slot.0),
             tint.map_or(0, |tint| tints.row(*tint)),

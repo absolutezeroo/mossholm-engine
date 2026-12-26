@@ -4,7 +4,7 @@
 
 mod icon;
 
-use std::f32::consts::FRAC_1_SQRT_2;
+use std::f32::consts::{FRAC_1_SQRT_2, SQRT_2};
 
 use bevy::asset::RenderAssetUsages;
 use bevy::image::ImageSampler;
@@ -27,6 +27,8 @@ use crate::terrain::textures::{BlockPixels, TEXTURE_SIZE};
 const SOLID: u8 = 128;
 /// Where the grip of an item is in its picture, from the lower left, as a share of its side.
 const GRIP: Vec2 = Vec2::splat(0.23);
+/// The middle of a picture once drawn as [`of_picture`] does: up its diagonal from the grip.
+pub const PICTURE_MIDDLE: Vec3 = Vec3::new(0.0, (0.5 - GRIP.x) * SQRT_2, 0.0);
 /// How thick a picture is made, as a share of its side.
 const THICKNESS: f32 = 1.0 / 16.0;
 /// How far inside a pixel the corners of a face read its texture, in pixels: on the line between two

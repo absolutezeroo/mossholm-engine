@@ -18,6 +18,7 @@ mod hud;
 mod input;
 mod lan;
 mod looks;
+mod lying;
 mod menu;
 mod net;
 mod particles;
@@ -310,6 +311,7 @@ fn assemble(
         skies::view_plugin,
         happened::plugin,
         particles::plugin,
+        lying::plugin,
         sounds::plugin,
     ))
     .add_plugins((

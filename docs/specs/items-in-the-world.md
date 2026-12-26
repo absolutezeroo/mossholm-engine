@@ -108,7 +108,7 @@ floor the player stood on. In worlds that exist: `Keep`, nothing changes. For ne
 
 - The item turns and bobs, drawn as in the hand; 1 to 5 copies by the size of the stack; lit by its cell.
 - Taken, it flies to the body of who takes it, whoever looks.
-- All of it in `.ron`: height, speed of turn, copies, size (`assets/lying.ron` of the engine's pack, each
+- All of it in `.ron`: height, speed of turn, copies, size (`assets/ui/lying.ron` of the engine's pack, each
   item able to say its own with `ground`), sounds and particles for thrown, landed, taken, burnt.
 - `client.ron`: how far they are drawn, how many at most, the nearest first.
 

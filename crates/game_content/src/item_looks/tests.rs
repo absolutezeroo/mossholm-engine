@@ -103,6 +103,7 @@ fn what_is_never_seen_is_told() {
         hand: HandPlace::default(),
         first_person: HandPlace::default(),
         icon: IconPlace::default(),
+        ground: LyingLook::default(),
         file: "f.ron".to_owned(),
     };
     let told = |looks: &[(&str, ItemDrawn)]| {

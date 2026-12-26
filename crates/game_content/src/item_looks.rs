@@ -15,8 +15,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
 
 use crate::{
-    ContentError, LoadError, file_stem, is_pack_path, items::ItemRegistry, pack::PackManifest,
-    parse_ron_with,
+    ContentError, LoadError, file_stem, is_pack_path, items::ItemRegistry, lying_looks::LyingLook,
+    pack::PackManifest, parse_ron_with,
 };
 
 /// The most bytes one item look file may have, checked before it is parsed.
@@ -69,6 +69,10 @@ struct ItemLookFile {
     /// own.
     #[serde(default)]
     icon: IconPlace,
+    /// What a stack of it that lies in the world looks and sounds like, over what `assets/ui/lying.ron` says of
+    /// every item.
+    #[serde(default)]
+    ground: LyingLook,
 }
 
 /// How the hand holds an item, over what its kind (a model, a picture, a block) has by itself.
@@ -121,6 +125,8 @@ pub struct ItemLook {
     pub first_person: HandPlace,
     /// Of an item drawn as its block.
     pub icon: IconPlace,
+    /// Of a stack that lies in the world.
+    pub ground: LyingLook,
     /// The file that says so, as messages show it.
     pub file: String,
 }
@@ -209,11 +215,14 @@ fn read(pack: &str, file: &str, src: &str) -> Result<ItemLook, ContentError> {
         size: icon.size,
     };
     check_place(as_held).map_err(|wrong| refused(format!("`icon`: {wrong}")))?;
+    let ground =
+        (read.ground.checked(pack)).map_err(|wrong| refused(format!("`ground`: {wrong}")))?;
     Ok(ItemLook {
         drawn,
         hand: read.hand,
         first_person: read.first_person,
         icon,
+        ground,
         file: file.to_owned(),
     })
 }

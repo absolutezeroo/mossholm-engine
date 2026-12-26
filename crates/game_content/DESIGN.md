@@ -320,6 +320,12 @@ fills each slot and over what. Looks only: in neither the content hash nor the s
 hand holds it. `check_item_looks` tells the files of no loaded item, an error of the content report and
 a warning of a client. Looks only, as the animations. Tests: `src/item_looks/tests.rs`.
 
+**Items lying in the world** (`src/lying_looks.rs`, ADR 0090): `load_lying_looks` reads each pack's
+`assets/ui/lying.ron` in the packs' order, each field over what the packs before say: `all` for every item,
+`blocks` over it for those drawn as their block. `ground` in an item's look goes over both
+(`LyingLooks::of`). Looks only. The file is under `assets/ui/` because a server gives that folder to its
+players (`assets::FOLDERS`).
+
 ## Skies
 
 `load_skies` (`src/skies.rs`, `src/skies/`, ADR 0080 and 0081) reads each pack's `skies/`: the rules of a
