@@ -245,7 +245,7 @@ impl WorldGenerator {
 
 /// What the exact path reads of one chunk column, looked up once for its samples: its terrain, its
 /// tops, and its features on their own. Generating the chunks that hold the tops gave the same cells
-/// with their rock, their caves and their seals, most of a tile's time for blocks no one reads.
+/// with their rock, their caves and their seals, for one or two cells read of each column.
 struct NearColumn {
     columns: Arc<ColumnData>,
     /// The sky's tops, and the blocks' ([`WorldGenerator::feature_tops`]).
