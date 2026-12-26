@@ -13,6 +13,7 @@ use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::EditResult;
+use crate::biomes::ChunkBiomes;
 use crate::command::BoundedList;
 
 /// Largest accepted [`EncodedChunk`]: the largest output of `ChunkStorage::encode_compressed`
@@ -47,6 +48,9 @@ pub enum WorldToClient {
         /// fluid state, air elsewhere. Checked like `payload`, then against the blocks
         /// (`game_voxel::fluid::check_fluid_layers`).
         fluids: Option<ChunkPayload>,
+        /// The biome of each of its columns (ADR 0019, protocol v35): the same in every chunk
+        /// above and under it.
+        biomes: ChunkBiomes,
     },
     /// The client may forget this chunk. Idempotent: unloading an unknown chunk is not an
     /// error.

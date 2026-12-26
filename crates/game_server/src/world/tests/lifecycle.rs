@@ -372,6 +372,7 @@ impl Model {
                         parts: None,
                         sky: game_protocol::SkyMask::Open,
                         fluids: None,
+                        biomes: game_protocol::ChunkBiomes::default(),
                     };
                     (pos, message)
                 })

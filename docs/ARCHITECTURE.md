@@ -74,7 +74,7 @@ Pure voxel data, without Bevy.
 
 ### `crates/game_protocol`
 Wire format, without Bevy or I/O.
-- `ChunkData` will carry the biome ids of its column (`BiomeId` *(planned)*, paletted 32 × 32 plane, ADR 0019).
+- `ChunkData` ends with the biomes of its 32 × 32 columns (`ChunkBiomes`: one for all, or runs), each by its place in the list of the world's sky rules (ADR 0019, ADR 0080).
 - `PROTOCOL_VERSION`, `MoveInput` (movement input for one tick: `yaw`, `buttons`, `fly_speed`, `modes`, `pitch`), one message enum per (channel, direction): `WorldToClient` (`world.rs`, chunks and edits pushed by the server) `FarToClient` (`far.rs`, the far view's tiles) and `ClientIntent` (`edit.rs`: edits, acknowledgements, view distances, commands, looks). Pre-game messages (`pre_game.rs`, protocol v9, step N8): `PreGameToClient` (`Announce`, `Snapshot`, `Refused`) and `PreGameToServer` (`RequestSnapshot`, `Ready`) on `PreGameChannel`.
 - Positions on the wire: the simulation's `i32` in 1/4096 of a block, sent as is (ADR 0007). Identifiers: `PlayerId` (not on the wire today); `NetEntityId`, `ItemId` *(planned)*.
 - History: `crates/game_protocol/PROTOCOL_CHANGELOG.md`.

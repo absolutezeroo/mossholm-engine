@@ -609,7 +609,9 @@ pub fn generate_world(
             opened
         }
     };
-    let mut spawn = opened.context("loading or generating the spawn area")?;
+    let mut spawn = opened
+        .context("loading or generating the spawn area")?
+        .with_biome_numbers(biome_numbers(world));
     spawn.generator = spawn
         .generator
         .with_tiles(crate::far::TileGenerator::new(Arc::new(tiles)));
@@ -624,6 +626,16 @@ pub fn generate_world(
         "spawn area ready"
     );
     Ok(spawn)
+}
+
+/// The number on the wire of each biome of the world's land (ADR 0019), by its index in the
+/// settings the world keeps, which may not have those the packs name today.
+fn biome_numbers(world: &LoadedWorld) -> Vec<u8> {
+    let sky = world.skies.world().map(|(_, rules)| rules);
+    let biomes = world.worldgen.biomes.iter();
+    biomes
+        .map(|biome| sky.map_or(0, |sky| sky.biome_number(&biome.name)))
+        .collect()
 }
 
 /// The world's generator and the one of the far view's tiles (ADR 0046), which gets its own:

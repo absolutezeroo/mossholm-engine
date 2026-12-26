@@ -32,6 +32,7 @@ use crate::net::connection::ConnectionSettings;
 use crate::net::edit_trace::EditTrace;
 use crate::net::edits::PredictedEdits;
 use crate::net::view_distance::{GrantedViewDistance, most_chunks_held};
+use crate::skies::biomes::BiomeMaps;
 use crate::terrain::chunks::ChunkMeshes;
 use crate::terrain::fall::StructureFell;
 use crate::terrain::fall::columns::DropContext;
@@ -51,6 +52,7 @@ const TOO_MUCH_WORLD: &str = "mossholm.lost.too_much_world";
 pub fn plugin(app: &mut App) {
     // Every frame: lightyear drops unread messages in `Last`.
     app.init_resource::<ChunkRevisions>()
+        .init_resource::<BiomeMaps>()
         .init_resource::<PredictedEdits>()
         .init_resource::<WorldInbox>()
         .init_resource::<ConnectionSettings>()
@@ -167,6 +169,7 @@ impl RevisionCheck {
 pub(crate) struct HeldWorld<'w> {
     world: ResMut<'w, VoxelWorld>,
     revisions: ResMut<'w, ChunkRevisions>,
+    biomes: ResMut<'w, BiomeMaps>,
     predicted: ResMut<'w, PredictedEdits>,
     trace: Option<ResMut<'w, EditTrace>>,
 }
@@ -222,6 +225,7 @@ pub(crate) fn apply_world_messages(
     let HeldWorld {
         mut world,
         mut revisions,
+        mut biomes,
         mut predicted,
         mut trace,
     } = held;
@@ -257,6 +261,7 @@ pub(crate) fn apply_world_messages(
         world: world.reborrow(),
         registry: &blocks,
         revisions: &mut revisions,
+        biomes: &mut biomes,
         predicted: predicted.reborrow(),
         trace: trace.as_mut().map(ResMut::reborrow),
         unloads: &mut inbox.unloads,
@@ -316,6 +321,7 @@ pub(crate) fn apply_world_messages(
                 parts,
                 sky,
                 fluids,
+                biomes,
             } => {
                 match acks.iter_mut().find(|(l, _)| *l == link) {
                     Some((_, count)) => *count += 1,
@@ -323,7 +329,7 @@ pub(crate) fn apply_world_messages(
                 }
                 let layers = [parts.as_ref(), fluids.as_ref()];
                 let most = most_chunks_held(*granted);
-                arrivals.chunk_data(pos, revision, &payload, layers, sky, most);
+                arrivals.chunk_data(pos, revision, &payload, layers, sky, &biomes, most);
                 arrivals.light.received(pos, at);
             }
             // ADR 0042: the columns the sky reaches above a held chunk changed.
@@ -480,6 +486,7 @@ pub(crate) fn apply_world_messages(
         // Its light leaves on the light thread, from the blocks it holds (ADR 0042).
         light.remove_chunk(&mut world, pos);
         revisions.forget(pos);
+        biomes.forget(pos);
         predicted.chunk_replaced(pos);
         if let Some(trace) = trace.as_mut() {
             trace.chunk_replaced(pos);

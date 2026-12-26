@@ -93,8 +93,12 @@ fn memory_of(message: &WorldToClient) -> usize {
             payload,
             parts,
             fluids,
+            biomes,
             ..
-        } => chunk(payload) + parts.as_ref().map_or(0, chunk) + fluids.as_ref().map_or(0, chunk),
+        } => {
+            let layers = parts.as_ref().map_or(0, chunk) + fluids.as_ref().map_or(0, chunk);
+            chunk(payload) + layers + biomes.heap_bytes()
+        }
         WorldToClient::BlocksChanged { cells, .. } | WorldToClient::FluidsChanged { cells, .. } => {
             size_of_val(cells.as_slice())
         }

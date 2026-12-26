@@ -243,6 +243,8 @@ pub(crate) fn chunk_data_at(
         // every chunk entering `ChunkMessages` goes through it.
         sky: game_protocol::SkyMask::Open,
         fluids: cells.fluids.as_ref().map(chunk_payload).transpose()?,
+        // Named by the acquire, which has the generator (`ChunkGenerator::name_biomes`).
+        biomes: game_protocol::ChunkBiomes::default(),
     })
 }
 

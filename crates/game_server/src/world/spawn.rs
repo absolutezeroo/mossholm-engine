@@ -300,6 +300,17 @@ impl ServerWorld {
         })
     }
 
+    /// The biomes of `numbers` ([`ChunkGenerator::with_biome_numbers`]) named to clients, in the
+    /// spawn area's chunks as in those to come.
+    #[must_use]
+    pub fn with_biome_numbers(mut self, numbers: Vec<u8>) -> Self {
+        self.generator = self.generator.with_biome_numbers(numbers);
+        for message in self.messages.0.values_mut() {
+            self.generator.name_biomes(message);
+        }
+        self
+    }
+
     /// Inserts the world into the server app: the blocks, the cached messages, the spawn
     /// point, the generator and the spawn area pinned; tells `ChunkSaves` which spawn chunks
     /// are on disk and which were generated (each gets its first save).

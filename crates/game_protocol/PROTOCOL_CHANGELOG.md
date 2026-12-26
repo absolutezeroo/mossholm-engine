@@ -5,6 +5,11 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v35 — 2026-12-26
+
+- The biome of each column of a chunk (ADR 0019, amendment of 2026-12-26). `WorldToClient::ChunkData` ends with `biomes`: a variant, then for 0 one raw byte, the biome of every column, and for 1 a list of at most 1,024 runs, row by row (`x + 32 z`), each a raw byte, its biome, and a varint `u16`, the columns it goes on for. A biome is its place, from 1, among those the rules of the world's sky list (in the registry snapshot since v34), 0 for any other. Runs that do not name each of the 1,024 columns once are refused at decode; a place past the list is read as 0. Two bytes for most chunks, some 100 where biomes meet, 2,051 at most.
+- Goldens, for the owner's review: `world_to_client` (each chunk ends with `00 00`, one line added); `PROTOCOL_VERSION` 35: the LAN token request's and announcement's version byte becomes `23` (`tests/lan_golden.rs`).
+
 ## v34 — 2026-12-26
 
 - Skies (ADR 0080, ADR 0081; `CONTENT_HASH_VERSION` 21): the registry snapshot's preimage ends, after the screens, with a list of the skies' rules in name order, then an option (one byte, then a varint) of the place of the one worlds have. A sky: its name; its parts of the day (at most 8: name, the hour it begins at in thousandths, the seconds it lasts); the hour a world begins at in thousandths; the days of its cycle (a raw byte); its biomes (at most 255: name, what falls there 0 warm, 1 cold, 2 nothing, an option of the height it falls cold from); an option of its first weather's place; its weathers (at most 64: name, the least and the most seconds it lasts, the seconds it takes to come, how much falls in thousandths, then the weathers it comes after, each its place and a weight). Checked by the client as a pack's file is, each list's length before it is allocated.

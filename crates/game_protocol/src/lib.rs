@@ -8,6 +8,7 @@
 #![warn(clippy::indexing_slicing)]
 
 mod appearance;
+mod biomes;
 mod command;
 mod edit;
 mod emote;
@@ -24,6 +25,7 @@ pub use appearance::{
     Appearance, ColorChoice, LayerChoice, LookName, MAX_APPEARANCE_BYTES, MAX_LOOK_COLORS,
     MAX_LOOK_LAYERS, MAX_LOOK_NAME_BYTES, MAX_LOOK_PARTS,
 };
+pub use biomes::{BIOME_COLUMNS, BiomeRun, BiomeRuns, ChunkBiomes, NotAChunk};
 pub use command::{
     BoundedList, BoundedText, CommandFailure, CommandLine, CommandNamesPart, CommandOutcome,
     MAX_ARG_NAME_BYTES, MAX_COMMAND_LINE_BYTES, MAX_COMMAND_NAME_BYTES, MAX_COMMAND_NAMES_PER_PART,
@@ -68,4 +70,4 @@ pub use world::{
 /// Protocol version exchanged during the handshake. Any wire format change (adding, removing
 /// or reordering a variant or field) increments this value and adds an entry to
 /// `PROTOCOL_CHANGELOG.md`. Checked by `cargo xtask protocol-check`.
-pub const PROTOCOL_VERSION: u32 = 34;
+pub const PROTOCOL_VERSION: u32 = 35;

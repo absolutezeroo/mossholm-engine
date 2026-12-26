@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use bevy::prelude::*;
-use game_protocol::{ChangedCell, ChunkPayload, EditResult, SkyMask};
+use game_protocol::{ChangedCell, ChunkBiomes, ChunkPayload, EditResult, SkyMask};
 use game_sim::VoxelWorld;
 use game_voxel::{
     BlockFlags, BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkRevision, LocalPos,
@@ -12,6 +12,7 @@ use game_voxel::{
 use super::{ChunkError, ChunkRevisions, RevisionCheck, decode_cells};
 use crate::net::edit_trace::EditTrace;
 use crate::net::edits::{Contents, PredictedEdits};
+use crate::skies::biomes::BiomeMaps;
 use crate::terrain::fall::{FALL_REACH, MAX_FALL_CELLS, StructureFell};
 use crate::terrain::light::LightWorker;
 use crate::terrain::meshing::Together;
@@ -25,6 +26,8 @@ pub(super) struct Arrivals<'a> {
     pub(super) world: Mut<'a, VoxelWorld>,
     pub(super) registry: &'a BlockRegistry,
     pub(super) revisions: &'a mut ChunkRevisions,
+    /// The biomes of the columns held (ADR 0019).
+    pub(super) biomes: &'a mut BiomeMaps,
     pub(super) predicted: Mut<'a, PredictedEdits>,
     /// The block inspector's edits, told each answer and replaced chunk.
     pub(super) trace: Option<Mut<'a, EditTrace>>,
@@ -76,6 +79,7 @@ impl Arrivals<'_> {
         payload: &ChunkPayload,
         layers: [Option<&ChunkPayload>; 2],
         sky: SkyMask,
+        biomes: &ChunkBiomes,
         most: usize,
     ) {
         match decode_cells(pos, payload, layers, self.registry) {
@@ -100,6 +104,7 @@ impl Arrivals<'_> {
                     sky.columns(),
                 );
                 self.revisions.hold(pos, revision, &self.world);
+                self.biomes.hold(pos, biomes);
                 self.revisions.stale.remove(&pos);
                 self.predicted.chunk_replaced(pos);
                 if let Some(trace) = self.trace.as_mut() {

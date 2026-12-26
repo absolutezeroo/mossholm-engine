@@ -257,6 +257,7 @@ fn uniform(pos: ChunkPos, block: BlockId) -> WorldToClient {
         parts: None,
         sky: game_protocol::SkyMask::Open,
         fluids: None,
+        biomes: game_protocol::ChunkBiomes::default(),
     }
 }
 
@@ -275,6 +276,7 @@ fn one_block_world(stone: BlockId) -> Vec<WorldToClient> {
         parts: None,
         sky: game_protocol::SkyMask::Open,
         fluids: None,
+        biomes: game_protocol::ChunkBiomes::default(),
     }];
     for dx in -1..=1 {
         for dy in -1..=1 {

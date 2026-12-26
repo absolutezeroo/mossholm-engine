@@ -212,6 +212,22 @@ pub(super) fn weather_problems(name: &str, weather: &WeatherRules) -> Vec<String
 }
 
 impl SkyRules {
+    /// The number of the biome `name` on the wire: its place in [`Self::biomes`], from 1; 0 for one
+    /// that is not there.
+    #[must_use]
+    pub fn biome_number(&self, name: &str) -> u8 {
+        (1..=u8::MAX)
+            .zip(&self.biomes)
+            .find(|(_, (biome, _))| biome == name)
+            .map_or(0, |(number, _)| number)
+    }
+
+    /// What the biome of a number is; `None` for 0 and past the list.
+    #[must_use]
+    pub fn biome(&self, number: u8) -> Option<&(String, BiomeSky)> {
+        self.biomes.get(usize::from(number.checked_sub(1)?))
+    }
+
     /// What may come after the weather `of`, with how often: the first weather where none says it
     /// does, so that a pack may add one without changing those of others.
     #[must_use]

@@ -785,3 +785,45 @@ fn the_fluid_of_a_generated_chunk_is_looked_at_only_when_distrusted() {
         "other blocks changed: its supports are judged, its fluid is not"
     );
 }
+
+/// A chunk read back from the database tells the same biomes as the one generated, those of the
+/// land, and a sky that names none costs nothing.
+#[test]
+fn a_saved_chunk_and_a_generated_one_carry_the_same_biomes() {
+    let land = Arc::new(crate::test_support::shipped_generator());
+    // Every biome named, by its index and one.
+    let numbers: Vec<u8> = (0..u8::MAX)
+        .take_while(|&index| land.biome_name(game_worldgen::Biome(index)).is_some())
+        .map(|index| index + 1)
+        .collect();
+    let generator = ChunkGenerator::new(Arc::clone(&land));
+    let naming = generator.clone().with_biome_numbers(numbers);
+    let biomes = |generator: &ChunkGenerator, pos, next| {
+        let acquired = finish(pos, next, generator, &SavedBlocks::Any, Ok(Vec::new()));
+        let message = match acquired {
+            Acquired::Generated { message, .. } | Acquired::Loaded { message, .. } => message,
+            _ => panic!("no chunk"),
+        };
+        match message {
+            WorldToClient::ChunkData { biomes, .. } => biomes,
+            other => panic!("{other:?}"),
+        }
+    };
+    let mut mixed = 0;
+    for x in -8..8 {
+        let pos = ChunkPos::new(x * 7, 3, x);
+        let new = biomes(&naming, pos, Next::Generate);
+        let back = biomes(&naming, pos, Next::Decode(stored(4, Vec::new())));
+        assert_eq!(new, back, "{pos:?}");
+        let expected: Vec<u8> = land
+            .column_biomes(pos.x, pos.z)
+            .iter()
+            .map(|b| b.0 + 1)
+            .collect();
+        assert_eq!(new.columns(), expected, "{pos:?}");
+        mixed += usize::from(new.heap_bytes() > 0);
+        let unnamed = biomes(&generator, pos, Next::Generate);
+        assert_eq!(unnamed, game_protocol::ChunkBiomes::default());
+    }
+    assert!(mixed > 0, "no border among them: the test says nothing");
+}
