@@ -32,6 +32,9 @@ pub const GIVE: &str = "mossholm.give";
 /// faster or reach further.
 pub const BODY: &str = "mossholm.body";
 
+/// The capability to set the hour (ADR 0080): `/time`. A cheat.
+pub const TIME: &str = "mossholm.time";
+
 /// A capability's id for this run: an index into [`CapabilitySet`]s.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CapabilityId(pub u16);
@@ -79,6 +82,7 @@ pub const BUILTIN_CAPABILITIES: &[(&str, &str, &str, bool)] = &[
     (FLUID, "Pour and remove fluids", "admin", true),
     (BODY, "Take another body", "admin", true),
     (GIVE, "Give oneself items", "admin", true),
+    (TIME, "Set the hour", "admin", true),
     ("mossholm.spectate", "Become a spectator", "admin", true),
     (
         "mossholm.role.assign",

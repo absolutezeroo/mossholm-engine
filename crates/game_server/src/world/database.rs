@@ -40,7 +40,7 @@ use game_worldgen::{WorldGenError, WorldGenerator};
 
 use super::started::{LostDatabase, mark_started, refuse_lost_database};
 use super::{OpenedWorld, WorldClock, WorldLock, WorldMeta};
-use crate::{ItemIds, PackScreens, PlayerIds, ServerConfig};
+use crate::{ItemIds, PackScreens, PlayerIds, ServerConfig, WorldDay};
 
 /// The world's database file, next to `world.ron`.
 pub const DATABASE_FILE: &str = "world.sqlite";
@@ -83,6 +83,8 @@ pub struct LoadedWorld {
     /// clock would start again at 0, and the first tick saved would stop the saves
     /// (`DbError::ClockBack`).
     pub clock: WorldClock,
+    /// What the hour is computed from (ADR 0080): insert it with the clock.
+    pub day: WorldDay,
     /// The chunk load queue: insert it in the server app too.
     pub loads: WorldLoads,
     /// The player loads and the `PlayerId` allocator, from the database's floor: insert both in the
@@ -149,6 +151,8 @@ pub struct DatabaseReport {
     /// The one that makes the land nobody went to: another once a person agreed to it
     /// ([`super::accept_new_land`]).
     pub land_version: u32,
+    /// Why the day the world kept could not be read: it begins one again.
+    pub day_unread: Option<String>,
     /// When a cheat was first used in this world (`world_meta` `cheats_used`, UTC), if ever
     /// (ADR 0031).
     pub cheats_used: Option<String>,
@@ -383,6 +387,17 @@ pub fn open_world_database(
             .map_err(request)?;
     }
     let cheats_used = client.meta_blocking(MetaKey::CheatsUsed).map_err(request)?;
+    let kept = client.meta_blocking(MetaKey::DayAnchor).map_err(request)?;
+    let sky = skies.world().map(|(_, rules)| rules);
+    let (day, day_unread) = WorldDay::opened(kept.as_deref(), sky, clock.ticks());
+    // Kept from the first opening: a pack that changes its day later moves no hour.
+    if let Ok(record) = day.record()
+        && kept.as_deref() != Some(record.as_str())
+    {
+        client
+            .set_meta_blocking(MetaKey::DayAnchor, record)
+            .map_err(request)?;
+    }
     let item_ids = ItemIds::reserve(&mut client).map_err(request)?;
     mark_started(&dir, &mut client);
     let content_rules = crate::mechanisms::ContentRules::new(
@@ -411,6 +426,7 @@ pub fn open_world_database(
             registry: blocks.registry,
             database: WorldDatabase(client),
             clock,
+            day,
             loads: WorldLoads(loads),
             player_loads: WorldPlayerLoads(player_loads),
             player_ids: PlayerIds::starting_at(info.next_player),
@@ -427,6 +443,7 @@ pub fn open_world_database(
                 fluid_as_made,
                 made_by,
                 land_version,
+                day_unread,
                 cheats_used,
             },
         },
@@ -449,6 +466,9 @@ pub(crate) fn log_database(world: &LoadedWorld) {
     );
     if !report.new_blocks.is_empty() && !report.created {
         info!(blocks = ?report.new_blocks, "new blocks added to the world's block table");
+    }
+    if let Some(why) = &report.day_unread {
+        warn!("the world's `day_anchor` cannot be read ({why}): it begins a new day");
     }
     if !report.placeholders.is_empty() {
         warn!(

@@ -8,6 +8,7 @@
 //! longer without moving a colour. A day begins with its first part, which is when its number goes
 //! up. Integers only (INV-05).
 
+use game_content::skies::SkyRules;
 use serde::{Deserialize, Serialize};
 
 #[cfg(test)]
@@ -92,6 +93,16 @@ impl From<DayParts> for Vec<DayPart> {
 }
 
 impl DayParts {
+    /// The parts of a sky, whose rules hold what this asks.
+    #[must_use]
+    pub fn of(rules: &SkyRules) -> Self {
+        let parts = rules.parts.iter().map(|part| DayPart {
+            from: part.from,
+            ticks: part.lasts_s.saturating_mul(crate::TICK_HZ),
+        });
+        Self::try_from(parts.collect::<Vec<_>>()).unwrap_or_default()
+    }
+
     #[must_use]
     pub fn parts(&self) -> &[DayPart] {
         &self.0

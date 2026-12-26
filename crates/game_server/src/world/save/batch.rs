@@ -74,6 +74,7 @@ impl ChunkSaves {
                 .collect(),
             ..Default::default()
         };
+        batch.meta = std::mem::take(&mut self.meta);
         self.players.take_into(&mut batch);
         let mut in_batch = BTreeSet::new();
         for pos in std::mem::take(&mut self.due) {
@@ -128,6 +129,7 @@ impl ChunkSaves {
             self.timed.clear();
             self.released.clear();
             self.due.clear();
+            self.meta.clear();
             self.players.clear_pending();
             return;
         }
@@ -196,6 +198,7 @@ impl ChunkSaves {
         self.released.clear();
         self.gone.extend(std::mem::take(&mut self.leaving));
         self.due.clear();
+        self.meta.clear();
         self.confirmations.clear_unconfirmed();
         self.players.clear_pending();
         self.players.confirmations.clear_unconfirmed();

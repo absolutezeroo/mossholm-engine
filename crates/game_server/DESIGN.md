@@ -131,6 +131,10 @@ World clock (`src/world/clock.rs`, step K7, ADR 0052 and its amendment of 2026-1
 
 It is saved by `src/world/save/clock.rs`: every batch `ChunkSaves::take_batch` makes carries the clock of its tick (a batch a full queue refused keeps its own, and goes first), and a batch of the clock alone goes once `world_clock_save_interval_ticks` have passed without one; while the server stops, one tick is enough, and `has_unsent` holds the final save's barrier for it. A time a tick stores is read from `WorldClock` in that tick, so it is never ahead of the clock stored with it. `ServerMetrics::world_clock` and the metrics file give it. Tests: `world::clock::tests`, `world::save::clock::tests` (three runs of one world), `session::presence::tests`, `tests/connection/lifecycle.rs` (a client that comes and goes), `world::database::tests::a_world_opens_with_its_clock_or_not_at_all`, `tests/connection/edits.rs`.
 
+### The hour
+
+What hour it is (`src/skies/day.rs`, ADR 0080): `WorldDay` holds a `game_sim::DayAnchor`, and the hour is a function of it and of `WorldClock`: nothing steps it, and it stands still when the clock does. It is kept as JSON in `world_meta` (`day_anchor`, with a format number). `open_world_database` reads it: a world that has none begins its first day at the sky's `starts_at`, one that cannot be read does the same with a warning (a wrong hour damages nothing, unlike a wrong clock), a sky whose parts changed keeps the hour and the day, and an anchor ahead of the clock (a copy put back) is anchored again at the clock. `/time` (`src/commands/time.rs`, `mossholm.time`, a cheat) is the only thing that moves it, always forward; `WorldDay::change` records the new anchor in the tick's batch (`ChunkSaves::record_meta`, the last of a tick wins) and changes nothing once the saves are halted.
+
 ## Edits
 
 ### Edit capabilities

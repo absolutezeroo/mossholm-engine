@@ -43,7 +43,7 @@ pub use chunk::{
     TimedRelease, TimedWrite,
 };
 pub use database::OpenInfo;
-pub use database::clock::MAX_WORLD_CLOCK;
+pub use database::clock::{MAX_TICK_META_BYTES, MAX_WORLD_CLOCK};
 pub use error::{DbError, HOW_TO_RESTORE, OpenError, SendError};
 pub use item::{
     ItemOp, ItemOwner, ItemSlot, MAX_ITEM_NAME_LEN, MAX_PLAYER_STACKS, Stack, StoredStack,

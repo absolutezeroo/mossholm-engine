@@ -30,6 +30,7 @@ mod limiter;
 pub(crate) mod names;
 mod noclip;
 mod permissions;
+mod time;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -453,6 +454,7 @@ pub(crate) fn plugin(app: &mut App) {
     fluid::register(app);
     body::register(app);
     give::register(app);
+    time::register(app);
 }
 
 /// A link's identity is resolved: its command bucket. Its rights come with its player

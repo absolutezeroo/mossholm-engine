@@ -139,6 +139,7 @@ impl Database {
         // Roles and grants after them: each cites a player whose row exists by now.
         permissions::write(tx, &batch.permissions, now_ms).await?;
         // With the rows of the tick, so no time they hold is ever ahead of the stored clock.
+        clock::write_meta(tx, &batch.meta).await?;
         clock::write(tx, batch.clock).await?;
         Ok(())
     }
