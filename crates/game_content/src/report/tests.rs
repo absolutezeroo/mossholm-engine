@@ -67,6 +67,7 @@ fn assert_attributed(registry: &BlockRegistry) -> ContentReport {
             + report.item_table_bytes
             + report.body_table_bytes
             + report.screen_table_bytes
+            + report.sky_table_bytes
             + blocks,
         report.preimage_bytes
     );

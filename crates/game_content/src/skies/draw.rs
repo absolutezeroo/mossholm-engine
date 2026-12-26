@@ -6,14 +6,13 @@
 #[must_use]
 pub fn secret_draw(secret: &[u8; 32], what: [u64; 3]) -> [u64; 4] {
     let mut asked = [0; 24];
-    for (bytes, number) in asked.chunks_exact_mut(8).zip(what) {
-        bytes.copy_from_slice(&number.to_le_bytes());
+    for (bytes, number) in asked.as_chunks_mut::<8>().0.iter_mut().zip(what) {
+        *bytes = number.to_le_bytes();
     }
     let drawn = blake3::keyed_hash(secret, &asked);
     let mut numbers = [0; 4];
-    for (number, bytes) in numbers.iter_mut().zip(drawn.as_bytes().chunks_exact(8)) {
-        // Always eight of them.
-        *number = bytes.try_into().map_or(0, u64::from_le_bytes);
+    for (number, bytes) in numbers.iter_mut().zip(drawn.as_bytes().as_chunks::<8>().0) {
+        *number = u64::from_le_bytes(*bytes);
     }
     numbers
 }

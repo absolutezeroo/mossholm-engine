@@ -87,7 +87,7 @@ pub(super) fn tell_weather(
         until.is_some_and(|until| until <= clock.ticks())
     };
     let mut news = false;
-    if last.is_none() || weather.is_changed() || ended(&*last) {
+    if last.is_none() || weather.is_changed() || ended(&last) {
         let present = weather.told(rules, clock.ticks());
         news = *last != present;
         *last = present;

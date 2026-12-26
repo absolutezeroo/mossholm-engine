@@ -217,17 +217,18 @@ impl WorldWeather {
             kept: Some(kept),
             remembered: self.remembered,
         };
-        match next.record() {
-            Ok(Some(text)) if saves.record_meta(MetaKey::Weather, text) => {
-                *self = next;
-                Ok(())
-            }
-            Ok(_) => Err(Refused::Halted),
+        let text = match next.record() {
+            Ok(text) => text.ok_or(Refused::Halted)?,
             Err(error) => {
                 error!(%error, "the weather cannot be written");
-                Err(Refused::Halted)
+                return Err(Refused::Halted);
             }
+        };
+        if !saves.record_meta(MetaKey::Weather, text) {
+            return Err(Refused::Halted);
         }
+        *self = next;
+        Ok(())
     }
 
     /// Whether a person asked for the weather of `clock`.

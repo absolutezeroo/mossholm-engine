@@ -37,7 +37,7 @@ fn owner(app: &mut App, line: &str) -> (String, Vec<String>) {
             failure: CommandFailure::Refused(text),
             ..
         } => text,
-        other => panic!("{line}: {other:?}"),
+        other @ CommandOutcome::Failed { .. } => panic!("{line}: {other:?}"),
     };
     let args = text.args.as_slice().iter();
     let args = args.map(|arg| arg.as_str().to_owned()).collect();
@@ -85,7 +85,7 @@ fn what_is_no_weather_changes_nothing() {
     for word in ["sunny", "\"\"", "survival:storm", ":storm"] {
         let (key, args) = owner(&mut app, &format!("weather set {word}"));
         assert_eq!(key, "mossholm.weather.unknown", "{word}");
-        assert!(args[1].contains("mossholm_survival:storm"));
+        assert_eq!(args[1], "clear, overcast, rain, storm", "{word}");
     }
     assert_eq!(owner(&mut app, "weather set").0, "mossholm.weather.unknown");
     for line in [
@@ -169,4 +169,32 @@ fn a_weather_that_cannot_be_saved_is_not_chosen() {
         "mossholm.saves.halted"
     );
     assert_eq!(weather_of(&app), before);
+}
+
+/// Two packs may name a weather alike, and a world may have more of them than a reply holds.
+#[test]
+fn the_weathers_are_listed_by_names_that_are_taken_back() {
+    let rules_of = |names: &[String]| {
+        let skies = game_content::test_support::shipped().skies;
+        let (_, shipped) = skies.world().unwrap();
+        let any = shipped.weathers[0].1.clone();
+        SkyRules {
+            weathers: (names.iter())
+                .map(|name| (name.clone(), any.clone()))
+                .collect(),
+            ..SkyRules::default()
+        }
+    };
+    let rules = rules_of(&["a:wet", "b:dry", "b:wet"].map(str::to_owned));
+    assert_eq!(listed(&rules), "a:wet, dry, b:wet");
+    assert_eq!(listed(&SkyRules::default()), "");
+    let many: Vec<String> = (0..40).map(|number| format!("a:kind_{number}")).collect();
+    let list = listed(&rules_of(&many));
+    assert!(list.len() <= MAX_REPLY_ARG_BYTES, "{list}");
+    let (said, more) = list.rsplit_once(", ").unwrap();
+    assert_eq!(more, "...");
+    assert!(
+        said.split(", ")
+            .all(|name| many.contains(&format!("a:{name}")))
+    );
 }

@@ -1,6 +1,5 @@
 //! `/time` headless: who may run it, what it reads as an hour, and that it only goes forward.
 
-use bevy::prelude::*;
 use game_persistence::IdentityProvider;
 use game_protocol::{CommandFailure, CommandOutcome};
 
@@ -42,7 +41,7 @@ fn reply(outcome: &CommandOutcome) -> (&str, Vec<&str>) {
             failure: CommandFailure::Refused(text),
             ..
         } => text,
-        other => panic!("{other:?}"),
+        other @ CommandOutcome::Failed { .. } => panic!("{other:?}"),
     };
     let args = text.args.as_slice().iter().map(|arg| arg.as_str());
     (text.key.as_str(), args.collect())
@@ -125,7 +124,8 @@ fn what_is_no_hour_nor_rate_changes_nothing() {
 fn a_world_without_a_sky_has_no_hour_to_set() {
     let mut app = server_app();
     app.insert_resource(WorldDay::default());
-    assert_eq!(reply(&owner(&mut app, "time")), now("12:00", "1"));
+    let stopped = ("mossholm.time.stopped", vec!["12:00", "1"]);
+    assert_eq!(reply(&owner(&mut app, "time")), stopped);
     let outcome = owner(&mut app, "time skip");
     assert_eq!(reply(&outcome).0, "mossholm.time.fixed");
 }

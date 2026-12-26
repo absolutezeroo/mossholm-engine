@@ -72,9 +72,9 @@ fn a_client_is_told_the_weather_as_it_enters_and_when_it_changes() {
     for message in &received.messages {
         // Every number of the message, as text.
         let sent = serde_json::to_string(message).unwrap();
-        for part in WEATHER_SECRET.chunks_exact(8) {
+        for part in WEATHER_SECRET.as_chunks::<8>().0 {
             let bytes = serde_json::to_string(part).unwrap();
-            let number = u64::from_le_bytes(part.try_into().unwrap()).to_string();
+            let number = u64::from_le_bytes(*part).to_string();
             for secret in [bytes.trim_matches(['[', ']']), &number] {
                 assert!(!sent.contains(secret), "{message:?}");
             }

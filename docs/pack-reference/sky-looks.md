@@ -231,9 +231,9 @@ of the `comes_s` its rules write.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `clouds` | `(…)` of number, number | `(0.0, 1.0)` | The clouds. |
-| `sky` | `(…)` of number, number | `(0.0, 1.0)` | The colours of the sky, its light, its fog and how clear it is. |
-| `precipitation` | `(…)` of number, number | `(0.0, 1.0)` | What falls. |
+| `clouds` | `(…)` of number, number | allowed | The clouds. |
+| `sky` | `(…)` of number, number | allowed | The colours of the sky, its light, its fog and how clear it is. |
+| `precipitation` | `(…)` of number, number | allowed | What falls. |
 
 ## PrecipitationFile
 
@@ -264,5 +264,5 @@ The strikes of a weather, at the same place at the same time for every player.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `per_minute` | number | refused | How many are seen from one place in a minute, on average: 0 to 20. |
-| `color` | text | `"#ffffff".to_owned()` | Their colour, `"#rrggbb"`. |
+| `color` | text | allowed | Their colour, `"#rrggbb"`. |
 | `flash` | number | allowed | The light each asks for over the whole sky, 0 to 1 of full day. The client never gives more than 0.06 nor more than one a second, and none unless the player's `sky.flashes` is "full". |

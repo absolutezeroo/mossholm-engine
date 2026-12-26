@@ -5,7 +5,7 @@
 
 use bevy::prelude::*;
 use game_content::skies::SkyRules;
-use game_protocol::ReplyText;
+use game_protocol::{MAX_REPLY_ARG_BYTES, ReplyText};
 use game_sim::{Skies, TICK_HZ};
 
 use super::{AppCommandExt, CommandCall, CommandResult};
@@ -67,8 +67,7 @@ fn weather(
                 _ => None,
             };
             let name = named(rules, word).ok_or_else(|| {
-                let names: Vec<&str> = rules.weathers.iter().map(|(name, _)| &**name).collect();
-                ReplyText::new("mossholm.weather.unknown", &[word, &names.join(", ")])
+                ReplyText::new("mossholm.weather.unknown", &[word, &listed(rules)])
             })?;
             Some((name, lasts.map(|lasts| lasts * u64::from(TICK_HZ))))
         } else {
@@ -98,6 +97,25 @@ fn named<'a>(rules: &'a SkyRules, word: &str) -> Option<&'a str> {
     });
     let name = found.next()?;
     found.next().is_none().then_some(name)
+}
+
+/// The weathers of `rules`, each as short as [`named`] takes it back, as many as a reply holds.
+fn listed(rules: &SkyRules) -> String {
+    const MORE: &str = "...";
+    const NEXT: &str = ", ";
+    let mut list = String::new();
+    for (name, _) in &rules.weathers {
+        let stem = name.split_once(':').map_or(&**name, |(_, stem)| stem);
+        let alone = named(rules, stem) == Some(name);
+        let said = if alone { stem } else { name };
+        if list.len() + said.len() + NEXT.len() + MORE.len() > MAX_REPLY_ARG_BYTES {
+            return list + MORE;
+        }
+        list.push_str(said);
+        list.push_str(NEXT);
+    }
+    list.truncate(list.len().saturating_sub(NEXT.len()));
+    list
 }
 
 /// The weather at `clock`, and the minutes left of it.
