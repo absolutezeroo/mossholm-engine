@@ -10,7 +10,7 @@ use bevy::ui::widget::NodeImageMode;
 use bevy::ui::{InteractionDisabled, Pressed, VisualBox};
 use bevy::ui_widgets::{Activate, Button};
 use bevy::window::PrimaryWindow;
-use game_content::{
+use game_content::screens::{
     Click, Direction, Element, ElementKind, Flow, Length, SCREEN_CANVAS, SCREEN_SLOT_SIDE,
     SCREEN_TEXT_SIZE, Screen,
 };

@@ -6,11 +6,11 @@
 //!
 //! The snapshot's bytes are opaque here: [`SnapshotPayload`] only bounds their length, before
 //! any allocation, like `EncodedChunk`. Decompressing and checking them is
-//! `game_content::verify_snapshot`'s job, against the same caps (re-exported here).
+//! `game_content::snapshot::verify_snapshot`'s job, against the same caps (re-exported here).
 
 use std::fmt;
 
-pub use game_voxel::{MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN};
+pub use game_voxel::registry::{MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN};
 use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -71,9 +71,9 @@ pub enum RefusalReason {
     PlayerLoadTimeout,
 }
 
-/// The registry snapshot: `game_content::BuiltSnapshot` on the wire. `payload` is zstd over the
+/// The registry snapshot: `game_content::snapshot::BuiltSnapshot` on the wire. `payload` is zstd over the
 /// content preimage, which decompresses to exactly `decompressed_len` bytes. Decoding bounds
-/// the payload's length only; the receiver checks the rest (`game_content::verify_snapshot`,
+/// the payload's length only; the receiver checks the rest (`game_content::snapshot::verify_snapshot`,
 /// which refuses `decompressed_len` past [`MAX_SNAPSHOT_LEN`] before allocating).
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct RegistrySnapshot {

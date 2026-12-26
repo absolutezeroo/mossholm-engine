@@ -15,8 +15,8 @@ mod strips;
 
 use bevy::ecs::resource::Resource;
 use game_content::{
-    AnimationError, GlowTexture, MAX_ANIMATION_FRAMES, MAX_TEXTURE_LAYERS, PackAppearances, Replay,
-    TiledTexture, Timeline,
+    appearance::{GlowTexture, MAX_TEXTURE_LAYERS, PackAppearances, Replay, TiledTexture},
+    texture_meta::{AnimationError, MAX_ANIMATION_FRAMES, Timeline},
 };
 use mips::{mask_mip_chain, value_mip_chain};
 use strips::{check_size, cut, strip, tiles_of};
@@ -194,7 +194,7 @@ impl BlockTextures {
         let mut names = Vec::new();
         let mut animations = Vec::new();
         let mut tiled = Vec::new();
-        // At most 256 layers (`game_content::MAX_TEXTURE_LAYERS`), the first the missing one's.
+        // At most 256 layers (`game_content::appearance::MAX_TEXTURE_LAYERS`), the first the missing one's.
         for (layer, texture) in (1_u16..).zip(textures) {
             let alpha = if pack.blended.contains(&layer) {
                 Alpha::Opacity
@@ -357,7 +357,7 @@ impl BlockTextures {
 
     /// Layers of the array, the missing texture included.
     pub fn layer_count(&self) -> u32 {
-        // At most 256 (`game_content::MAX_TEXTURE_LAYERS`).
+        // At most 256 (`game_content::appearance::MAX_TEXTURE_LAYERS`).
         u32::try_from(self.layers.len()).unwrap_or(u32::MAX)
     }
 

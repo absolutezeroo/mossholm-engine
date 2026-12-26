@@ -8,12 +8,14 @@ use std::sync::LazyLock;
 
 use divan::{Bencher, black_box};
 use game_voxel::{
-    AIR_NAME, BlockAppearance, BlockAppearances, BlockDef, BlockFlags, BlockId, BlockPos,
-    BlockRegistry, BlockTypeDef, Branching, ChunkBuckets, ChunkCells, ChunkMesh, ChunkPos,
-    ChunkSource, ChunkStorage, ColumnMask, Emission, FLUID_FALLING, FLUID_LEVEL, Face, FaceFlags,
-    FaceTexture, FluidMotion, LightHood, LightWorld, MAX_BRANCH_RADIUS, MAX_FLUID_LEVEL,
-    Neighbourhood, PaddedChunk, PropertyDef, Shape, StateShapes, branch_boxes, mesh_greedy,
-    mesh_naive,
+    AIR_NAME, BlockFlags, BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, Face,
+    appearance::{BlockAppearance, BlockAppearances, FaceFlags, FaceTexture},
+    chunk::ColumnMask,
+    fluid::{FLUID_FALLING, FLUID_LEVEL, FluidMotion, MAX_FLUID_LEVEL},
+    light::{ChunkCells, ChunkSource, Emission, LightHood, LightWorld},
+    mesher::{ChunkBuckets, ChunkMesh, Neighbourhood, PaddedChunk, mesh_greedy, mesh_naive},
+    registry::{BlockDef, BlockTypeDef, Branching, PropertyDef},
+    shape::{MAX_BRANCH_RADIUS, Shape, StateShapes, branch_boxes},
 };
 
 const STONE: BlockId = BlockId(1);

@@ -3,7 +3,7 @@
 
 use super::*;
 use crate::ContentError;
-use crate::{load_worldgen, parse_worldgen, validate_worldgen};
+use crate::worldgen::{load_worldgen, parse_worldgen, validate_worldgen};
 
 const SHIPPED_WORLDGEN: &str =
     include_str!("../../../../../content/mossholm_survival/worldgen.ron");
@@ -60,7 +60,7 @@ fn with_section(section: &str) -> String {
     crate::test_support::worldgen_with_features(SHIPPED_WORLDGEN, section)
 }
 
-fn oaks() -> crate::WorldgenSettings {
+fn oaks() -> crate::worldgen::WorldgenSettings {
     load_worldgen(&with_section(OAKS), &registry()).unwrap()
 }
 

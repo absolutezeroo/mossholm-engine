@@ -3,7 +3,7 @@
 use super::*;
 
 fn looks(registry: &BlockRegistry) -> BlockAppearances {
-    game_content::parse_appearances(&[game_content::test_support::game_looks()])
+    game_content::appearance::parse_appearances(&[game_content::test_support::game_looks()])
         .unwrap()
         .resolve(registry)
         .blocks

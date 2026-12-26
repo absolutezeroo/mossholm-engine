@@ -30,7 +30,7 @@ fn typed(
         opaque: true,
         breakable: true,
         placeable: true,
-        item: crate::BlockItem::Made,
+        item: crate::blocks::BlockItem::Made,
         mining: None,
         render: crate::blocks::Render::Opaque,
         color: [0; 3],
@@ -165,7 +165,7 @@ fn value_aliases_go_into_the_type_and_bad_ones_are_refused() {
         opaque: true,
         breakable: true,
         placeable: true,
-        item: crate::BlockItem::Made,
+        item: crate::blocks::BlockItem::Made,
         mining: None,
         render: crate::blocks::Render::Opaque,
         color: [0; 3],
@@ -181,7 +181,7 @@ fn value_aliases_go_into_the_type_and_bad_ones_are_refused() {
     assert_eq!(def.aliases, ["mossholm:old_furnace"]);
     assert_eq!(
         def.value_aliases,
-        [game_voxel::ValueAlias {
+        [game_voxel::registry::ValueAlias {
             property: "facing".to_owned(),
             from: "north_east".to_owned(),
             to: "north".to_owned(),

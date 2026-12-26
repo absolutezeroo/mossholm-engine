@@ -129,7 +129,7 @@ fn falling_is_read_per_type_into_the_server_table() {
     assert_eq!(
         rule("heap"),
         Some(&FallRule {
-            area: game_voxel::FaceSupport::Full,
+            area: game_voxel::shape::FaceSupport::Full,
             delay_ms: 0,
             max_distance: None,
             bad_landing: BadLanding::Breaks,
@@ -151,8 +151,8 @@ fn falling_is_read_per_type_into_the_server_table() {
         InFluid::Becomes("mossholm_survival:crust".to_owned())
     );
     assert_eq!(grit.becomes.as_deref(), Some("mossholm_survival:heap"));
-    assert!(game_voxel::FaceSupport::Full.covers(grit.area));
-    assert!(!grit.area.covers(game_voxel::FaceSupport::Full));
+    assert!(game_voxel::shape::FaceSupport::Full.covers(grit.area));
+    assert!(!grit.area.covers(game_voxel::shape::FaceSupport::Full));
     assert_eq!(rule("crust"), None);
 
     let without = packs(plain, plain);
@@ -233,7 +233,7 @@ fn falling_is_refused_where_it_cannot_work() {
 /// what took it, with the properties both blocks have.
 #[test]
 fn a_block_leaves_what_its_file_names() {
-    use game_voxel::{BlockId, Loss};
+    use game_voxel::{BlockId, registry::Loss};
     let loaded = crate::test_support::shipped_with(&[
         (
             "trunk.ron",

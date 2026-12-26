@@ -59,7 +59,8 @@ impl Server {
             ),
             ("stone.ron", "(color: (1, 1, 1))"),
         ];
-        let registry = game_content::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap();
+        let registry =
+            game_content::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap();
         let stone = registry.id_of("mossholm:stone").unwrap();
         let mut world = VoxelWorld::default();
         let mut messages = ChunkMessages::default();
@@ -408,7 +409,7 @@ fn a_part_across_an_unknown_border_waits_for_it() {
         server.world.insert_chunk(ABOVE, above);
         server.updates.catch_up.integrated(
             ABOVE,
-            &game_voxel::SupportScan::default(),
+            &game_voxel::chunk::SupportScan::default(),
             |_| true,
             |_| false,
         );

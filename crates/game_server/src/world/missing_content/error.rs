@@ -3,7 +3,10 @@
 use std::fmt::Write as _;
 use std::path::PathBuf;
 
-use game_content::{BlockTableError, ConsentToken, MissingContent};
+use game_content::{
+    blocks::BlockTableError,
+    missing::{ConsentToken, MissingContent},
+};
 use game_persistence::{BackupError, DbError};
 
 use super::BACKUPS_DIR;

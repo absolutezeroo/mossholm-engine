@@ -17,13 +17,13 @@
 
 use std::collections::BTreeMap;
 
-use game_content::{
+use game_content::blocks::{
     Flooding, FluidReaction, FluidRenewal, FluidRule, FluidSide, FluidSourceState, FluidTurns,
 };
 use game_sim::{TICK_HZ, VoxelWorld};
 use game_voxel::{
-    BlockId, BlockPos, BlockRegistry, BlockType, CHUNK_SIZE, ChunkPos, ChunkStorage, Face,
-    FluidState, LocalPos,
+    BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, ChunkPos, ChunkStorage, Face, LocalPos,
+    fluid::FluidState, registry::BlockType,
 };
 
 /// The four sides a fluid spreads to.

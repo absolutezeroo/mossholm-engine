@@ -5,7 +5,10 @@ mod glows;
 mod mips;
 
 use bevy::render::render_resource::{TextureFormat, TextureViewDimension};
-use game_content::{MAX_LAYER_NUMBERS, TextureAnimation, Tiling};
+use game_content::{
+    appearance::MAX_LAYER_NUMBERS,
+    texture_meta::{TextureAnimation, Tiling},
+};
 
 use super::*;
 
@@ -206,7 +209,7 @@ fn a_bad_strip_names_its_file() {
             }]
         );
     }
-    let order = game_content::FrameOrder::List(vec![2]);
+    let order = game_content::texture_meta::FrameOrder::List(vec![2]);
     let errors = load(
         32,
         64,

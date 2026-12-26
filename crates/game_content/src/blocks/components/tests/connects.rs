@@ -34,9 +34,9 @@ fn support_and_connection_groups_compile_into_the_type() {
     // What a state needs to stand (the whole face below by default).
     assert_eq!(
         registry.required_support(flower),
-        Some(game_voxel::Need {
+        Some(game_voxel::shape::Need {
             face: game_voxel::Face::NegY,
-            area: game_voxel::FaceSupport::Full,
+            area: game_voxel::shape::FaceSupport::Full,
         })
     );
     assert_eq!(registry.required_support(fence), None);
@@ -57,7 +57,7 @@ fn support_and_connection_groups_compile_into_the_type() {
             "longgroup",
             &format!(
                 r#"(color: (1, 1, 1), components: [connects(group: "a:{}")])"#,
-                "a".repeat(game_voxel::MAX_BLOCK_NAME_LEN)
+                "a".repeat(game_voxel::registry::MAX_BLOCK_NAME_LEN)
             ),
         ),
     ]);
@@ -134,7 +134,7 @@ fn the_blocks_a_type_stands_on_are_blocks_of_the_pack() {
 /// free end; a stalactite (`half=top`) the same upside down.
 #[test]
 fn a_speleothem_takes_its_part_from_its_stack() {
-    use game_voxel::{BlockId, Cell, Face, ShapeVariant};
+    use game_voxel::{BlockId, Cell, Face, shape::ShapeVariant};
     let registry = crate::test_support::shipped_registry();
     let id = |name: &str| registry.id_of(name).unwrap();
     let up = id("mossholm_survival:dripstone_spike[half=bottom]");
@@ -204,7 +204,10 @@ fn a_speleothem_is_refused_where_its_stack_cannot_work() {
 /// only; never placeable when the file says so.
 #[test]
 fn a_branching_block_is_its_core_per_radius() {
-    use game_voxel::{BlockFlags, Box16, Face, FaceSupport};
+    use game_voxel::{
+        BlockFlags, Face,
+        shape::{Box16, FaceSupport},
+    };
     let registry = load(&[block(
         "vine",
         r#"(color: (1, 1, 1), placeable: false, properties: { "mossy": bool }, components: [branching(solid_from: 3)])"#,

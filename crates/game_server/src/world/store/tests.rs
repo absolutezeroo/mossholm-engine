@@ -552,7 +552,7 @@ fn packs_that_make_no_land_leave_no_folder() {
     unmerged.1.merged = Err("two packs write `plains`".to_owned());
     let mut too_high = shipped;
     let settings = too_high.1.merged.as_mut().unwrap();
-    settings.shape.height.value = game_content::FieldNode::Const(500.0);
+    settings.shape.height.value = game_content::worldgen::FieldNode::Const(500.0);
     settings.shape.height.range = (-512.0, 512.0);
     for content in [&unmerged, &too_high] {
         for _ in 0..2 {

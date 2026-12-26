@@ -12,7 +12,7 @@ use std::ops::RangeInclusive;
 use game_content::config::Template;
 use game_protocol::{Edit, PlaceAim};
 use game_sim::EDIT_COOLDOWN_TICKS;
-use game_voxel::{BlockPos, Face, is_valid_name};
+use game_voxel::{BlockPos, Face, registry::is_valid_name};
 use serde::{Deserialize, Serialize};
 
 use super::{Act, BotRng, Check, Decide, Params, Seen, Start};

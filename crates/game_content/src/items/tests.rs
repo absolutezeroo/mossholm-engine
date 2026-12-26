@@ -2,7 +2,10 @@ use game_voxel::{AIR_NAME, ItemTypeId};
 
 use super::*;
 use crate::test_support::{ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST, shipped};
-use crate::{ContentError, LoadError, LoadedPacks, PackSource};
+use crate::{
+    ContentError, LoadError,
+    blocks::{LoadedPacks, PackSource},
+};
 
 const MOD_DIR: &str = "content/mymod";
 const MOD_MANIFEST: &str = r#"(id: "mymod", version: "1.0.0", api_version: 1,
@@ -11,7 +14,7 @@ const PLAIN: &str = "(color: (1, 1, 1))";
 
 /// The engine pack and a pack `mymod` of these block and item files.
 fn load(blocks: &[(&str, &str)], items: &[(&str, &str)]) -> Result<LoadedPacks, LoadError> {
-    crate::load_packs(&[
+    crate::blocks::load_packs(&[
         PackSource {
             dir: ENGINE_DIR,
             manifest: ENGINE_MANIFEST,
@@ -241,7 +244,7 @@ fn an_item_change_changes_the_content_hash_and_the_snapshot_carries_the_items() 
         ),
         crate::content_hash(&other.registry, &other.items, &other.bodies, &other.screens)
     );
-    let built = crate::build_snapshot(
+    let built = crate::snapshot::build_snapshot(
         &loaded.registry,
         &loaded.items,
         &loaded.bodies,
@@ -249,7 +252,8 @@ fn an_item_change_changes_the_content_hash_and_the_snapshot_carries_the_items() 
     )
     .unwrap();
     let verified =
-        crate::verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
+        crate::snapshot::verify_snapshot(built.hash, built.preimage_len, &built.compressed)
+            .unwrap();
     assert_eq!(verified.items(), &loaded.items);
     assert_eq!(verified.bodies(), &loaded.bodies);
 }

@@ -233,7 +233,7 @@ fn edits_survive_restarts_in_the_spawn_area_and_beyond() {
 #[test]
 fn an_edit_opening_a_column_stores_its_chunks_sky_row() {
     use game_persistence::{ChunkKey, DbSettings, WorldDb};
-    use game_voxel::{BlockId, BlockPos, is_sky_blocker};
+    use game_voxel::{BlockId, BlockPos, light::is_sky_blocker};
 
     let dir = TempDir::new("sky_row");
     let path = dir.path().join("world.sqlite");

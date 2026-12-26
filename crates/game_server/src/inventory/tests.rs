@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 
 use bevy::ecs::system::RunSystemOnce as _;
 use bevy::prelude::*;
-use game_content::ItemRegistry;
+use game_content::items::ItemRegistry;
 use game_net::PaysForBlocks;
 use game_persistence::{ItemOp, PlayerSession, StoredStack};
 use game_protocol::{ItemId, PlayerId};

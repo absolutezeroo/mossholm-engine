@@ -3,11 +3,12 @@
 
 use std::collections::VecDeque;
 
-use game_content::{FluidSide, FluidSourceState, FluidTurns};
+use game_content::blocks::{FluidSide, FluidSourceState, FluidTurns};
 use game_sim::VoxelWorld;
 use game_voxel::{
-    BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage, Face, FaceSupport, FluidState,
-    MAX_FLUID_LEVEL,
+    BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage, Face,
+    fluid::{FluidState, MAX_FLUID_LEVEL},
+    shape::FaceSupport,
 };
 
 use super::{Due, Floods, FlowRules, Fluid, Other, Reaction, SIDES, Write};

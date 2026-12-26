@@ -3,7 +3,7 @@
 //! includes it (an unused one is a `dead_code` warning there). The unit tests have their own
 //! (`src/mesher/fixtures.rs`).
 
-use game_voxel::{AIR_NAME, BlockDef, BlockFlags, BlockRegistry};
+use game_voxel::{AIR_NAME, BlockFlags, BlockRegistry, registry::BlockDef};
 
 /// `mossholm:air` as id 0, then one solid opaque block per name as ids 1, 2...: terrain blocks.
 /// The meshers read only the flags, so names and map colours change nothing.

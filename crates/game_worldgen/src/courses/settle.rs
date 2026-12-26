@@ -16,7 +16,7 @@
 //! column's answer depends on the levels at most [`MARGIN`] columns away, so two chunks agree
 //! along their border.
 
-use game_voxel::MAX_FLUID_LEVEL;
+use game_voxel::fluid::MAX_FLUID_LEVEL;
 
 /// How far away, in block columns, a level may matter: a ramp's length (at most seven, less its
 /// first cell), the fall it may touch, the outflow over that fall and the rock beside it.
@@ -25,7 +25,7 @@ pub(crate) const MARGIN: usize = 9;
 /// The level of a block column outside every course.
 pub(crate) const DRY: i32 = i32::MIN;
 
-/// How a fluid spreads, as the server's flow reads it (`game_content::FluidSpreadRule`).
+/// How a fluid spreads, as the server's flow reads it (`game_content::blocks::FluidSpreadRule`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Spread {
     /// Levels lost from a cell to the next, 1 to 7.

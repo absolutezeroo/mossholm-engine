@@ -3,7 +3,7 @@
 
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
-use game_content::EmoteRule;
+use game_content::emotes::EmoteRule;
 use game_net::{
     Act, LocalInputMarker, MoveAction, MoveActionState, PlayerAction, PlayerEmote, WriteMoveInput,
 };

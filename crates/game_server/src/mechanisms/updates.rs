@@ -9,7 +9,7 @@
 //! changes players make.
 //!
 //! What breaks leaves another block in its place when its type says so (ADR 0033, amendment of
-//! 2026-12-23, [`game_voxel::Loss::Unsupported`]) and that one stands there with no player in it.
+//! 2026-12-23, [`game_voxel::registry::Loss::Unsupported`]) and that one stands there with no player in it.
 //!
 //! A break is a change like an edit: the chunk marked modified, its cached message bumped, a
 //! journal row in the tick's commit, a `BlockChanged` to the clients holding the chunk; and it
@@ -22,7 +22,7 @@
 //! or the cell across its needed face is not known yet. Never break on a guess: a cell waiting
 //! for an unloaded neighbour is parked against that chunk ([`SupportCatchUp::park`]) and
 //! judged when it loads. The checks owed by a chunk that loads (its interior cells already
-//! unsupported, its borders once both sides are known; `game_voxel::scan_supports` in the
+//! unsupported, its borders once both sides are known; `game_voxel::chunk::scan_supports` in the
 //! acquire task) are caught up the same way, after the queue, at most
 //! `support_catch_up_per_tick` a tick: a queue or a stop that lost a check loses nothing for
 //! good, since the next load of the chunk rebuilds what it owes. One exception: a block
@@ -35,7 +35,7 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use bevy::prelude::*;
 use game_sim::VoxelWorld;
-use game_voxel::{BlockPos, BlockRegistry, ChunkPos, Face, LocalPos, SupportScan};
+use game_voxel::{BlockPos, BlockRegistry, ChunkPos, Face, LocalPos, chunk::SupportScan};
 
 pub(crate) use chunks::ArrivesIn;
 pub use chunks::ChunkOwes;

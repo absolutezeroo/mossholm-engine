@@ -1,8 +1,8 @@
 //! The glows and the tiles: which image each layer number shows, with which glow, and what is
 //! given up when the array is too small.
 
-use game_content::{TextureAnimation, Tiling};
-use game_voxel::JoinedSides;
+use game_content::texture_meta::{TextureAnimation, Tiling};
+use game_voxel::tiles::JoinedSides;
 
 use super::{strip_of, tiled_pack};
 use crate::terrain::animation::FrameTable;
@@ -87,7 +87,7 @@ fn glowing_pack(strength: u8, animation: Option<TextureAnimation>) -> PackAppear
         "ns:lamp".into(),
         GlowTexture {
             texture: "ns:tiles".into(),
-            glow: game_content::Glow {
+            glow: game_content::texture_meta::Glow {
                 strength,
                 tinted: true,
             },
@@ -206,7 +206,7 @@ fn a_compact_texture_makes_the_47_tiles() {
         |tile: &[u8]| [(8, 8), (24, 8), (8, 24), (24, 24)].map(|(x, y)| tile[(y * 32 + x) * 4]);
     assert_eq!(quarters(&first), [10; 4], "alone");
     let tile = |sides: u8| {
-        let number = game_voxel::TileMethod::Full.tile(JoinedSides(sides));
+        let number = game_voxel::tiles::TileMethod::Full.tile(JoinedSides(sides));
         quarters(&others[usize::from(number) - 1])
     };
     let (up, right) = (JoinedSides::UP, JoinedSides::RIGHT);

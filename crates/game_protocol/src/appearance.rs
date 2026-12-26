@@ -13,9 +13,9 @@ use crate::BoundedList;
 /// Longest name in a look, in bytes: with the lists' bounds, the largest look stays under the
 /// 1,200-byte message budget.
 pub const MAX_LOOK_NAME_BYTES: usize = 32;
-/// Most layers in a look (`game_content::MAX_SKIN_LAYERS`, checked where both are known).
+/// Most layers in a look (`game_content::skins::MAX_SKIN_LAYERS`, checked where both are known).
 pub const MAX_LOOK_LAYERS: usize = 8;
-/// Most colours in a look (`game_content::MAX_TINT_CHANNELS`, checked where both are known).
+/// Most colours in a look (`game_content::skins::MAX_TINT_CHANNELS`, checked where both are known).
 pub const MAX_LOOK_COLORS: usize = 16;
 
 /// A content name in a look (a shape, a category, a layer id, a channel): 1 to
@@ -83,7 +83,7 @@ pub struct ColorChoice {
 }
 
 /// A player's look by names: a body shape, a layer per category, a palette entry per channel.
-/// Names the receiver does not know are resolved to its defaults (`game_content::resolve_look`),
+/// Names the receiver does not know are resolved to its defaults (`game_content::skins::resolve_look`),
 /// never refused; a category or channel named twice keeps its last choice.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct Appearance {

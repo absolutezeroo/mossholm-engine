@@ -184,7 +184,7 @@ pub(crate) struct FrameEdits {
     aged: Aged,
     /// The columns above which the sky opened or closed, by the chunk that is under it
     /// ([`FrameEdits::update_sky`]): of the frame, and of the chunks that came since the last one.
-    turned: std::collections::BTreeMap<ChunkPos, game_voxel::ColumnMask>,
+    turned: std::collections::BTreeMap<ChunkPos, game_voxel::chunk::ColumnMask>,
 }
 
 /// One collapse of the frame (ADR 0045): its run of records (the cells it removed), and its

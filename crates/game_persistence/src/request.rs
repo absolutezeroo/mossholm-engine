@@ -5,7 +5,7 @@
 use std::num::NonZeroU32;
 
 use game_protocol::ItemId;
-use game_voxel::BlockNameRow;
+use game_voxel::registry::BlockNameRow;
 
 use crate::chunk::{Checkpoint, ChunkKey, SavedChunk, SkyWrite};
 use crate::{DbError, TickBatch};
@@ -44,7 +44,7 @@ pub enum MetaKey {
     /// 2026-12-23.
     CreationContentHash,
     /// What a flow read of the blocks the land is made of when the world was made
-    /// (`game_content::fluid_rest_hash`, ADR 0047), never changed after. Absent in the worlds made
+    /// (`game_content::worldgen::fluid_rest_hash`, ADR 0047), never changed after. Absent in the worlds made
     /// before 2026-12-25, until one opens with the content it was made with.
     FluidRestHash,
     /// The version of the generator's code, in decimal, that makes the land nobody went to: written

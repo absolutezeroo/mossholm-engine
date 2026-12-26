@@ -1,9 +1,12 @@
 use std::collections::BTreeSet;
 
-use game_voxel::{AIR_NAME, BlockDef, BlockFlags, BlockId, BlockNameRow, BlockRegistry, ChunkPos};
+use game_voxel::{
+    AIR_NAME, BlockFlags, BlockId, BlockRegistry, ChunkPos,
+    registry::{BlockDef, BlockNameRow},
+};
 
 use super::*;
-use crate::assign_block_ids;
+use crate::blocks::assign_block_ids;
 
 fn content(names: &[&str]) -> BlockRegistry {
     let mut defs = vec![BlockDef {

@@ -18,7 +18,7 @@ pub use choice::{
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use game_voxel::{AIR_NAME, BlockRegistry, MAX_BLOCK_NAME_LEN};
+use game_voxel::{AIR_NAME, BlockRegistry, registry::MAX_BLOCK_NAME_LEN};
 
 use super::tags::{BlockTag, PackTags, TagDecl, parse_tag_files, resolve_tags};
 use super::{
@@ -28,11 +28,14 @@ use super::{
 use crate::bodies::{BodySource, PackBodies, load_bodies};
 use crate::items::{ItemPack, ItemRegistry, load_items};
 use crate::screens::{MAX_SCREENS, ScreenDefs, load_definitions};
-use crate::{ContentError, ENGINE_PACK_ID, LoadError, PackManifest};
+use crate::{
+    ContentError, LoadError,
+    pack::{ENGINE_PACK_ID, PackManifest},
+};
 
 /// One pack's files as the caller read them: its folder as shown in messages
 /// (`content/mossholm_survival`), the text of its `pack.ron`, its `blocks/` files
-/// (`(path relative to blocks/, contents)`, as [`crate::load_engine_pack`] takes them), its
+/// (`(path relative to blocks/, contents)`, as [`crate::blocks::load_engine_pack`] takes them), its
 /// `block_tags/` files (ADR 0040), its `items/` files (ADR 0023), its `bodies/` files (ADR 0055)
 /// and its `screens/` files (ADR 0071), listed the same way; a folder that is not there has none.
 #[derive(Clone, Copy, Debug)]
@@ -453,7 +456,7 @@ pub fn parse_manifests<'a>(
     let mut manifests = Vec::new();
     let mut errors = Vec::new();
     for (dir, text) in packs {
-        match crate::parse_manifest(text) {
+        match crate::pack::parse_manifest(text) {
             Ok(manifest) => {
                 // A pack is found where its id says.
                 if folder_name(dir) != manifest.id {

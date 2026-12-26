@@ -64,7 +64,9 @@ fn a_sky_cap_outside_its_levels_or_a_bad_tag_is_refused() {
             matches!(
                 result,
                 Err(SnapshotError::InvalidRegistry(
-                    game_voxel::RegistryError::Type(game_voxel::TypeError::BadSkyCap(_))
+                    game_voxel::registry::RegistryError::Type(
+                        game_voxel::registry::TypeError::BadSkyCap(_)
+                    )
                 ))
             ),
             "{cap}: {result:?}"
@@ -83,7 +85,7 @@ fn a_sky_cap_outside_its_levels_or_a_bad_tag_is_refused() {
 /// level past 15, a count that is not the states', and a list the registry would not keep.
 #[test]
 fn a_dampening_is_bounded_and_checked() {
-    let registry = crate::load_engine_pack(
+    let registry = crate::blocks::load_engine_pack(
         crate::test_support::ENGINE_DIR,
         crate::test_support::ENGINE_MANIFEST,
         &[
@@ -130,7 +132,7 @@ fn a_dampening_is_bounded_and_checked() {
     assert!(matches!(
         verified(&short),
         Err(SnapshotError::InvalidRegistry(RegistryError::Type(
-            game_voxel::TypeError::DampeningCount(_)
+            game_voxel::registry::TypeError::DampeningCount(_)
         )))
     ));
 }

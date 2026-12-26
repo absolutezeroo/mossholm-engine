@@ -5,7 +5,7 @@ use game_protocol::{ClientIntent, FarToClient};
 use game_server::{
     FarLimits, Interest, ServerSurface, SpawnPoint, StreamingLimits, TileGenerator, TileStream,
 };
-use game_voxel::{SubBlockPos, SurfaceTile, TileKey};
+use game_voxel::{SubBlockPos, SurfaceTile, far::TileKey};
 use game_worldgen::WorldGenerator;
 use lightyear::prelude::MessageSender;
 

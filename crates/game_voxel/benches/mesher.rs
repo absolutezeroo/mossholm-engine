@@ -19,8 +19,9 @@ use std::sync::LazyLock;
 use divan::counter::ItemsCount;
 use divan::{Bencher, black_box};
 use game_voxel::{
-    BlockAppearances, BlockId, BlockPos, BlockRegistry, ChunkMesh, ChunkPos, ChunkStorage,
-    LocalPos, Neighbourhood, PaddedChunk, mesh_naive,
+    BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, LocalPos,
+    appearance::BlockAppearances,
+    mesher::{ChunkMesh, Neighbourhood, PaddedChunk, mesh_naive},
 };
 
 const AIR: BlockId = BlockId::AIR;

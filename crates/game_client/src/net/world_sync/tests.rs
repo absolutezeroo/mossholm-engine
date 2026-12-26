@@ -2,7 +2,7 @@
 
 use game_protocol::{ChunkPayload, EditResult, EncodedChunk};
 use game_voxel::{
-    BlockFlags, BlockId, BlockPos, BlockRegistry, ChunkStorage, FluidLayerError, LocalPos,
+    BlockFlags, BlockId, BlockPos, BlockRegistry, ChunkStorage, LocalPos, fluid::FluidLayerError,
 };
 
 use super::arrivals::{is_blocks_cell, trusted_ack};

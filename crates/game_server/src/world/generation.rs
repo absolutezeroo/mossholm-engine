@@ -525,7 +525,7 @@ impl SkyInputs<'_> {
         let blockers = facts.blockers.unwrap_or_else(|| {
             self.blocks
                 .as_ref()
-                .map_or(game_voxel::ColumnMask::EMPTY, |blocks| {
+                .map_or(game_voxel::chunk::ColumnMask::EMPTY, |blocks| {
                     world_blockers(world, &blocks.0, pos)
                 })
         });
@@ -538,11 +538,15 @@ pub(crate) fn world_blockers(
     world: &VoxelWorld,
     registry: &game_voxel::BlockRegistry,
     pos: ChunkPos,
-) -> game_voxel::ColumnMask {
+) -> game_voxel::chunk::ColumnMask {
     world
         .chunk(pos)
-        .map_or(game_voxel::ColumnMask::EMPTY, |chunk| {
-            game_voxel::blocker_columns(chunk, world.second_layer(pos).map(|l| &**l), registry)
+        .map_or(game_voxel::chunk::ColumnMask::EMPTY, |chunk| {
+            game_voxel::light::blocker_columns(
+                chunk,
+                world.second_layer(pos).map(|l| &**l),
+                registry,
+            )
         })
 }
 

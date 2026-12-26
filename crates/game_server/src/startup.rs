@@ -15,7 +15,12 @@ use bevy::app::ScheduleRunnerPlugin;
 use bevy::log::{debug, error, info, warn};
 use bevy::prelude::{App, Bundle, Entity, MinimalPlugins, PluginGroup as _};
 
-use game_content::{ConsentToken, EmoteSource, FormerIds, PackChoice, PackEmotes, PackManifest};
+use game_content::{
+    blocks::{FormerIds, PackChoice},
+    emotes::{EmoteSource, PackEmotes},
+    missing::ConsentToken,
+    pack::PackManifest,
+};
 use game_voxel::BlockRegistry;
 use game_worldgen::WorldGenerator;
 use lightyear::prelude::server::{NetcodeConfig, NetcodeServer, Start};
@@ -209,7 +214,7 @@ fn is_same_pack(content_dir: &Path, a: &str, b: &str) -> anyhow::Result<bool> {
 /// The manifests of every pack of `content_dir`, in folder order: what there is to choose from.
 pub fn installed_packs(content_dir: &Path) -> anyhow::Result<Vec<PackManifest>> {
     let texts = manifest_texts(content_dir)?;
-    game_content::parse_manifests(
+    game_content::blocks::parse_manifests(
         texts
             .iter()
             .map(|(_, dir, text)| (dir.as_str(), text.as_str())),
@@ -219,10 +224,11 @@ pub fn installed_packs(content_dir: &Path) -> anyhow::Result<Vec<PackManifest>> 
 
 /// `(pack id, folder as shown, text of its pack.ron)` for every pack of `content_dir`.
 fn manifest_texts(content_dir: &Path) -> anyhow::Result<Vec<(String, String, String)>> {
-    let ids = game_content::pack_folders(folder_entries(content_dir)?).map_err(|errors| {
-        let list: String = errors.iter().map(|e| format!("\n  - {e}")).collect();
-        anyhow::anyhow!("{}:{list}", content_dir.display())
-    })?;
+    let ids =
+        game_content::listing::pack_folders(folder_entries(content_dir)?).map_err(|errors| {
+            let list: String = errors.iter().map(|e| format!("\n  - {e}")).collect();
+            anyhow::anyhow!("{}:{list}", content_dir.display())
+        })?;
     ids.into_iter()
         .map(|id| {
             let dir = content_dir.join(&id);
@@ -236,7 +242,7 @@ fn manifest_texts(content_dir: &Path) -> anyhow::Result<Vec<(String, String, Str
 
 /// Loads the content a world of `choice` plays with (ADR 0039 and its amendment, ADR 0072): the
 /// engine pack, the game pack, the add-on packs and every pack they depend on, from the content
-/// folder, through [`game_content::load_packs`] (ADR 0011's order, each pack in the folder named
+/// folder, through [`game_content::blocks::load_packs`] (ADR 0011's order, each pack in the folder named
 /// after it), and the game pack's world generator settings, with their text, which a new world
 /// snapshots. `choice` is a world's or the server's settings' ([`packs_to_load`]). An add-on pack
 /// that is not installed is no error here ([`WorldPacks::absent`]): a new world is refused, one
@@ -252,15 +258,15 @@ pub fn load_content(
     };
     let texts = manifest_texts(content_dir)?;
     // Every pack of the folder, loaded or not.
-    let manifests = game_content::parse_manifests(
+    let manifests = game_content::blocks::parse_manifests(
         texts
             .iter()
             .map(|(_, dir, text)| (dir.as_str(), text.as_str())),
     )
     .context("loading the content packs")?;
-    let chosen = game_content::choose_packs(&manifests, choice)
+    let chosen = game_content::blocks::choose_packs(&manifests, choice)
         .with_context(|| format!("choosing the packs of {}", content_dir.display()))?;
-    let left_out = game_content::packs_left_out(&manifests, &chosen.game, &chosen.load);
+    let left_out = game_content::blocks::packs_left_out(&manifests, &chosen.game, &chosen.load);
     let (game, wanted) = (chosen.game, chosen.load);
     let mut files = Vec::with_capacity(wanted.len());
     let mut emote_files = Vec::with_capacity(wanted.len());
@@ -295,11 +301,11 @@ pub fn load_content(
         // Read here alone (ADR 0074): the rest of the content does not know them.
         emote_files.push((id, optional("emotes")?));
     }
-    let sources: Vec<game_content::PackSource<'_, String>> = files
+    let sources: Vec<game_content::blocks::PackSource<'_, String>> = files
         .iter()
         .map(
             |(dir, manifest, block_files, tag_files, item_files, body_files, screen_files)| {
-                game_content::PackSource {
+                game_content::blocks::PackSource {
                     dir,
                     manifest,
                     block_files,
@@ -311,7 +317,7 @@ pub fn load_content(
             },
         )
         .collect();
-    let loaded = game_content::load_packs(&sources).context("loading the content packs")?;
+    let loaded = game_content::blocks::load_packs(&sources).context("loading the content packs")?;
     // What only the simulation can tell of a body (ADR 0055), told here at its file and before a
     // world is made of this content.
     if let Err(game_sim::PackBodyErrors(errors)) = game_sim::Bodies::of_packs(&loaded.bodies) {
@@ -331,7 +337,7 @@ pub fn load_content(
     let emotes = load_emotes(content_dir, &emote_files, &loaded)?;
     let path = content_dir.join(&game).join("worldgen.ron");
     let text = read(&path)?;
-    let settings = game_content::load_worldgen(&text, &loaded.registry)
+    let settings = game_content::worldgen::load_worldgen(&text, &loaded.registry)
         .with_context(|| format!("loading {}", path.display()))?;
     // Each loaded pack's `worldgen/` fragments, in load order, merged into
     // the game pack's settings (validated whole) for a new world.
@@ -342,8 +348,8 @@ pub fn load_content(
             continue;
         }
         for (name, text) in read_block_files(&folder)? {
-            let file =
-                game_content::fragment_file(&manifest.id, &name).map_err(anyhow::Error::msg)?;
+            let file = game_content::worldgen::fragment_file(&manifest.id, &name)
+                .map_err(anyhow::Error::msg)?;
             fragments.push(crate::world::WorldgenFragmentText {
                 pack: manifest.id.clone(),
                 file,
@@ -354,9 +360,9 @@ pub fn load_content(
     let merged = if fragments.is_empty() {
         Ok(settings.clone())
     } else {
-        let sources: Vec<game_content::FragmentSource<'_>> = fragments
+        let sources: Vec<game_content::worldgen::FragmentSource<'_>> = fragments
             .iter()
-            .map(|f| game_content::FragmentSource {
+            .map(|f| game_content::worldgen::FragmentSource {
                 pack: &f.pack,
                 file: &f.file,
                 text: &f.text,
@@ -364,7 +370,7 @@ pub fn load_content(
             .collect();
         // Kept as the merge's error, never a start failure: an existing world never reads
         // the packs' fragments (review of F7b); only a new world is refused.
-        game_content::merge_worldgen(&settings, &sources, &loaded.registry)
+        game_content::worldgen::merge_worldgen(&settings, &sources, &loaded.registry)
             .map_err(|e| format!("{e}"))
     };
     // The game pack's inventory screen, by its number (`load_packs` checked it is there).
@@ -408,7 +414,7 @@ pub fn load_content(
 fn load_emotes(
     content_dir: &Path,
     files: &[(String, Vec<(String, String)>)],
-    loaded: &game_content::LoadedPacks,
+    loaded: &game_content::blocks::LoadedPacks,
 ) -> anyhow::Result<PackEmotes> {
     let packs: Vec<_> = files
         .iter()
@@ -425,7 +431,7 @@ fn load_emotes(
             files,
         })
         .collect();
-    game_content::load_emotes(&sources).context("loading the packs' emotes")
+    game_content::emotes::load_emotes(&sources).context("loading the packs' emotes")
 }
 
 /// The player character `game` names in its `pack.ron` (`player_character`, the blocky format
@@ -438,7 +444,7 @@ pub fn load_player_looks(
     let path = content_dir.join(game).join("pack.ron");
     let text =
         std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
-    let manifest = game_content::parse_manifest(&text)
+    let manifest = game_content::pack::parse_manifest(&text)
         .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
     // The rule `load_content` checked (the file is read again here), and `cargo xtask
     // content-report` too.
@@ -451,19 +457,19 @@ pub fn load_player_looks(
     let path = content_dir.join(game).join("characters").join(file);
     let text =
         std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
-    let def = game_content::load_skins(&path.display().to_string(), &text)
+    let def = game_content::skins::load_skins(&path.display().to_string(), &text)
         .with_context(|| format!("loading {}", path.display()))?;
     Ok(Some(crate::appearance::PlayerLooks(def)))
 }
 
 /// The `(file name, contents)` pairs of a pack's `blocks/` folder, for
-/// [`game_content::load_packs`], which validates the names: every entry except dotfiles
+/// [`game_content::blocks::load_packs`], which validates the names: every entry except dotfiles
 /// (editor swap files), a subfolder as `name/` so that it is reported, **sorted by name**
 /// (`read_dir` order is unspecified).
-// The listing rule is `game_content::folder_listing` (no I/O there); only the reading is
+// The listing rule is `game_content::listing::folder_listing` (no I/O there); only the reading is
 // here, as in `game_client::content`/`game_server::startup` and the `worldmap` example.
 fn read_block_files(dir: &Path) -> anyhow::Result<Vec<(String, String)>> {
-    game_content::folder_listing(folder_entries(dir)?)
+    game_content::listing::folder_listing(folder_entries(dir)?)
         .into_iter()
         .map(|(name, is_dir)| {
             if is_dir {
@@ -478,7 +484,7 @@ fn read_block_files(dir: &Path) -> anyhow::Result<Vec<(String, String)>> {
 }
 
 /// The `(file name, is a folder)` pairs of `dir`, unsorted and unfiltered (the rule is
-/// `game_content::folder_listing`'s).
+/// `game_content::listing::folder_listing`'s).
 fn folder_entries(dir: &Path) -> anyhow::Result<Vec<(String, bool)>> {
     std::fs::read_dir(dir)
         .with_context(|| format!("listing {}", dir.display()))?
@@ -728,7 +734,7 @@ mod tests {
     fn a_game_pack_beside_the_engine_pack_loads_with_its_own_generator() {
         let shipped = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
         let (shipped_engine, shipped_game) = (
-            shipped.join(game_content::ENGINE_PACK_ID),
+            shipped.join(game_content::pack::ENGINE_PACK_ID),
             shipped.join(game_content::test_support::GAME_PACK_ID),
         );
         let folder = crate::test_support::TempDir::new("content", "game_pack");

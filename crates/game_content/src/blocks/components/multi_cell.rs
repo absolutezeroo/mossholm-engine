@@ -1,11 +1,12 @@
 //! The `multi_cell` trait (ADR 0056): a block of several cells, each holding the state of one of
 //! its parts. Compiled into the registry
-//! ([`BlockTypeDef::multi_cell`](game_voxel::BlockTypeDef)): where each state's part lies, turned
+//! ([`BlockTypeDef::multi_cell`](game_voxel::registry::BlockTypeDef)): where each state's part lies, turned
 //! with the state, since a placement, a press and a break of the whole are predicted.
 
 use game_voxel::{
-    BlockTypeDef, CellTurn, Face, MAX_PART_DISTANCE, MAX_PARTS, MultiCell, PART, axis_face,
-    face_axis,
+    Face,
+    registry::{BlockTypeDef, MAX_PART_DISTANCE, MAX_PARTS, MultiCell, PART},
+    shape::{CellTurn, axis_face, face_axis},
 };
 
 use super::{Component, Family, state_values};

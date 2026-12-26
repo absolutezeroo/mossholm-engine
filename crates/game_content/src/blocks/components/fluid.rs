@@ -41,7 +41,7 @@ pub struct FluidRenewal {
 
 /// How a fluid moves a body in it (ADR 0047), as a pack writes it: half-lives in
 /// milliseconds, terminal speeds in blocks per second (0 to 20). Compiled into
-/// [`game_voxel::FluidMotion`].
+/// [`game_voxel::fluid::FluidMotion`].
 #[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FluidMotionSpec {
@@ -58,9 +58,9 @@ impl Eq for FluidMotionSpec {}
 
 impl FluidMotionSpec {
     /// The compiled motion, or what is out of range.
-    fn compile(&self) -> Result<game_voxel::FluidMotion, Vec<String>> {
+    fn compile(&self) -> Result<game_voxel::fluid::FluidMotion, Vec<String>> {
         let mut problems = Vec::new();
-        let max_speed = f64::from(game_voxel::MAX_FLUID_SPEED) / 1000.0;
+        let max_speed = f64::from(game_voxel::fluid::MAX_FLUID_SPEED) / 1000.0;
         let mut speed = |name: &str, value: f64| {
             if value.is_finite() && (0.0..=max_speed).contains(&value) {
                 // In range: at most 20,000 thousandths, exact for a u16.
@@ -78,7 +78,7 @@ impl FluidMotionSpec {
                 0
             }
         };
-        let motion = game_voxel::FluidMotion {
+        let motion = game_voxel::fluid::FluidMotion {
             half_life_ms: self.half_life_ms,
             sprint_half_life_ms: self.sprint_half_life_ms,
             swim: speed("swim", self.swim),
@@ -91,10 +91,10 @@ impl FluidMotionSpec {
             ("half_life_ms", self.half_life_ms),
             ("sprint_half_life_ms", self.sprint_half_life_ms),
         ] {
-            if !(1..=game_voxel::MAX_FLUID_HALF_LIFE_MS).contains(&ms) {
+            if !(1..=game_voxel::fluid::MAX_FLUID_HALF_LIFE_MS).contains(&ms) {
                 problems.push(format!(
                     "`{name}: {ms}` is not a time from 1 to {} milliseconds",
-                    game_voxel::MAX_FLUID_HALF_LIFE_MS
+                    game_voxel::fluid::MAX_FLUID_HALF_LIFE_MS
                 ));
             }
         }
@@ -286,11 +286,11 @@ pub(super) fn fluid_problems(
             ));
         }
     }
-    if !(1..=game_voxel::MAX_FLUID_LEVEL).contains(&spread.drop_off) {
+    if !(1..=game_voxel::fluid::MAX_FLUID_LEVEL).contains(&spread.drop_off) {
         problems.push(format!(
             "`spread.drop_off: {}` is not a number of levels from 1 to {}",
             spread.drop_off,
-            game_voxel::MAX_FLUID_LEVEL
+            game_voxel::fluid::MAX_FLUID_LEVEL
         ));
     }
     if spread.slope_search > 8 {
@@ -321,7 +321,7 @@ pub(super) fn fluid_problems(
 
 /// Its `fluid` trait's shared motion (ADR 0047), `None` without it or when [`check`](super::check()) reports
 /// it.
-pub(in crate::blocks) fn type_fluid(block: &BlockEntry) -> Option<game_voxel::FluidMotion> {
+pub(in crate::blocks) fn type_fluid(block: &BlockEntry) -> Option<game_voxel::fluid::FluidMotion> {
     block
         .components
         .iter()

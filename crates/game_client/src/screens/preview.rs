@@ -10,7 +10,7 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
 use bevy::tasks::{IoTaskPool, Task};
-use game_content::{Screen, ValueKind};
+use game_content::screens::{Screen, ValueKind};
 
 use super::state::{ScreenOp, ScreenState, ScreenValue};
 use super::view::open;

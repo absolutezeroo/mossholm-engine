@@ -5,7 +5,10 @@
 use bevy::math::Vec3A;
 use bevy::shape::{Aabb3d, BoundingVolume};
 use game_voxel::{
-    BlockAppearances, Face, FaceFlags, MovingBox, MovingCell, MovingRender, face_axis, texture_axes,
+    Face,
+    appearance::{BlockAppearances, FaceFlags, MovingBox, MovingRender},
+    mesher::{MovingCell, texture_axes},
+    shape::face_axis,
 };
 
 use super::passages::LiveParts;
@@ -116,8 +119,9 @@ fn corners(face: Face) -> [[bool; 3]; 4] {
 mod tests {
     use bevy::math::Vec3;
     use game_voxel::{
-        BlockAppearance, BlockId, CellTurn, Ease, FaceTexture, LocalPos, MovingLooks, MovingState,
-        Pose, Stance,
+        BlockId, LocalPos,
+        appearance::{BlockAppearance, Ease, FaceTexture, MovingLooks, MovingState, Pose, Stance},
+        shape::CellTurn,
     };
 
     use super::*;

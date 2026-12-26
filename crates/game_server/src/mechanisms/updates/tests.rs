@@ -15,7 +15,7 @@ use crate::world::{ChunkResidency, ModifiedCaps};
 /// Air, a flower that needs a support, a lantern hanging when `half=top`, a sconce needing the
 /// upper part of the face behind it, two slabs (a mixed cell), stairs, stone.
 fn registry() -> BlockRegistry {
-    game_content::load_engine_pack(
+    game_content::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[
@@ -655,7 +655,7 @@ fn leaving() -> BlockRegistry {
         lost("stone"),
         lost("tendril"),
     );
-    game_content::load_engine_pack(
+    game_content::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[

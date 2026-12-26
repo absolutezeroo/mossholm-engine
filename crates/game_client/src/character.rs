@@ -118,7 +118,7 @@ fn tell_what_plays_for_nothing(items: Res<'_, Items>, skins: Res<'_, PlayerSkins
 
 #[cfg(test)]
 mod tests {
-    use game_content::PackSource;
+    use game_content::blocks::PackSource;
 
     use super::*;
     use crate::content::{default_content_dir, load_player_characters};
@@ -159,7 +159,7 @@ mod tests {
                 screen_files: &[],
             })
             .collect();
-        Blocks(game_content::load_packs(&sources).unwrap().registry)
+        Blocks(game_content::blocks::load_packs(&sources).unwrap().registry)
     }
 
     /// Audit 2, COMPOSANTS-01b: with several games installed, players are drawn as the world's

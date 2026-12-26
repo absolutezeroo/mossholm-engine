@@ -11,7 +11,7 @@ pub(super) struct BiomeNames {
 }
 
 impl BiomeNames {
-    pub(super) fn new(settings: &game_content::WorldgenSettings) -> Self {
+    pub(super) fn new(settings: &game_content::worldgen::WorldgenSettings) -> Self {
         let caves = settings.caves.iter().flat_map(|caves| &caves.biomes);
         Self {
             surface: settings.biomes.iter().map(|b| b.name.clone()).collect(),

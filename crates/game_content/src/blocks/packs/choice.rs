@@ -5,7 +5,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::load_order;
-use crate::{ContentError, ENGINE_PACK_ID, LoadError, PackManifest};
+use crate::{
+    ContentError, LoadError,
+    pack::{ENGINE_PACK_ID, PackManifest},
+};
 
 /// What a world, or whoever makes one, asks for.
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]

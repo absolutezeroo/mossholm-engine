@@ -12,7 +12,9 @@
 use std::collections::BTreeMap;
 
 use game_content::{
-    ClientAction, ClientSetting, ContentError, OptionLevel, OptionPage, PackManifest, SettingKind,
+    ContentError,
+    client_options::{ClientAction, ClientSetting, OptionLevel, OptionPage, SettingKind},
+    pack::PackManifest,
 };
 use ron::Value;
 

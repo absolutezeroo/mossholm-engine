@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use game_content::{ContentError, WorldgenSettings};
+use game_content::{ContentError, worldgen::WorldgenSettings};
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkStorage, LocalPos, WORLD_MAX_Y, WORLD_MIN_Y};
 use game_worldgen::{WorldGenError, WorldGenerator};
 
@@ -170,9 +170,9 @@ fn terrain_beyond_the_world_is_refused() {
 fn widest(height: (f32, f32), y_scale: f32) -> WorldgenSettings {
     let mut settings = settings();
     let shape = &mut settings.shape;
-    shape.height.value = game_content::FieldNode::X;
+    shape.height.value = game_content::worldgen::FieldNode::X;
     shape.height.range = height;
-    shape.amplitude.value = game_content::FieldNode::Const(128.0);
+    shape.amplitude.value = game_content::worldgen::FieldNode::Const(128.0);
     shape.amplitude.range = (0.0, 128.0);
     shape.overhang.noise.period = 1.0;
     shape.overhang.y_scale = y_scale;

@@ -1,7 +1,7 @@
 //! The block inspector: what the client knows of the block under
 //! the crosshair, and of the local player's last edits, in the F3 overlay and `game/status`.
 //!
-//! The block: the registry's own description of its state (`game_content::describe_state`,
+//! The block: the registry's own description of its state (`game_content::describe::describe_state`,
 //! the content report's words: canonical key, id, flags, the support each face offers, its
 //! light), its type, the pack its namespace names (the client holds the server's registry, so
 //! the pack's file is known only off-game: `cargo xtask content-report`), and how many
@@ -15,13 +15,13 @@
 //! player. Everything is turned into text here, with the registry, so the overlay and the
 //! agent channel say the same words.
 
-use game_content::{FACE_NAMES, StateDescription, describe_state};
+use game_content::describe::{FACE_NAMES, StateDescription, describe_state};
 use game_protocol::PROTOCOL_VERSION;
 use game_sim::{
     Edit, Obstruction, PlaceBranch, PlaceStep, PlaceTrace, VoxelWorld, collision_in, part_at,
     selection_in,
 };
-use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, Face, RayHit};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, Cell, Face, spatial::RayHit};
 
 use crate::net::edit_trace::{EditTrace, ServerAnswer, TracedEdit};
 use crate::player::aim::hit_fraction;

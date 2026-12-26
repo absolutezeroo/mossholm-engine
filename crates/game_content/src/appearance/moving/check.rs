@@ -1,6 +1,6 @@
 //! The rules of `moving` and `body` that serde cannot check.
 
-use game_voxel::{BlockRegistry, MAX_MOVING_PARTS};
+use game_voxel::{BlockRegistry, appearance::MAX_MOVING_PARTS};
 
 use super::{
     MAX_EASE_MS, MAX_PART_BOXES, MAX_PART_MOTIONS, MAX_PART_REACH, MovingPart, OUT_OF_RANGE,

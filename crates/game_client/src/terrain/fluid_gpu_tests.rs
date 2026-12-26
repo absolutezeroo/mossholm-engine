@@ -22,8 +22,9 @@ use bevy::window::ExitCondition;
 use bevy::winit::WinitPlugin;
 use game_content::test_support::{game_looks, shipped_registry};
 use game_voxel::{
-    BlockAppearances, BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, Face, FaceFlags,
-    Neighbourhood, PaddedChunk, mesh_greedy,
+    BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, Face,
+    appearance::{BlockAppearances, FaceFlags},
+    mesher::{Neighbourhood, PaddedChunk, mesh_greedy},
 };
 
 use super::chunks::{Appearances, ChunkMaterial, TranslucentMaterial, to_bevy_mesh};
@@ -133,7 +134,7 @@ pub(super) fn picture(
 }
 
 pub(super) fn looks(registry: &BlockRegistry) -> BlockAppearances {
-    game_content::load_appearances(&[game_looks()], registry)
+    game_content::appearance::load_appearances(&[game_looks()], registry)
         .unwrap()
         .blocks
 }

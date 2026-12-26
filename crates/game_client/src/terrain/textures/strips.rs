@@ -1,8 +1,8 @@
 //! A decoded texture file cut into the images it holds: one alone, the tiles of a texture that
 //! has some, or the frames of an animation; a file of the wrong size is an error naming it.
 
-use game_content::{MAX_ANIMATION_FRAMES, TextureAnimation, Tiling, Timeline};
-use game_voxel::{FULL_TILES, JoinedSides};
+use game_content::texture_meta::{MAX_ANIMATION_FRAMES, TextureAnimation, Tiling, Timeline};
+use game_voxel::tiles::{FULL_TILES, JoinedSides};
 
 use super::{DecodedTexture, TEXTURE_SIZE, TextureError};
 

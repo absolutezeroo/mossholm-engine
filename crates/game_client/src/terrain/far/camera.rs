@@ -5,7 +5,7 @@
 //! server can send; without one it stays Bevy's default.
 
 use bevy::prelude::*;
-use game_voxel::{CHUNK_SIZE, MAX_TILE_LEVEL, TILE_SAMPLES, WORLD_MAX_Y, WORLD_MIN_Y};
+use game_voxel::{CHUNK_SIZE, TILE_SAMPLES, WORLD_MAX_Y, WORLD_MIN_Y, far::MAX_TILE_LEVEL};
 
 use crate::net::far_view::GrantedFarView;
 

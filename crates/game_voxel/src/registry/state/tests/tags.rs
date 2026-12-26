@@ -6,7 +6,10 @@ use super::*;
 /// each name once and each a type of the registry, and a placeholder below still holds it.
 #[test]
 fn the_blocks_a_type_stands_on_are_checked_and_resolved() {
-    use crate::{Face, FaceSupport, Need, StateShapes};
+    use crate::{
+        Face,
+        shape::{FaceSupport, Need, StateShapes},
+    };
     let solid = |name: &str| BlockTypeDef {
         name: name.to_owned(),
         ..BlockTypeDef::default()

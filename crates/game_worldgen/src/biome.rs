@@ -4,13 +4,13 @@
 //! land and those of the sea are two tables: how deep a column lies, by its 2D height, says which
 //! is asked ([`Biomes::at`]).
 
-use game_content::BiomeSettings;
+use game_content::worldgen::BiomeSettings;
 use game_voxel::{BlockId, BlockRegistry};
 
 use crate::{WorldGenError, block_id};
 
 /// Biome of a column: its index in the settings' biome table (at most
-/// `game_content::MAX_BIOMES`). Its name: [`crate::WorldGenerator::biome_name`].
+/// `game_content::worldgen::MAX_BIOMES`). Its name: [`crate::WorldGenerator::biome_name`].
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Biome(pub u8);
 
@@ -42,7 +42,7 @@ impl Biomes {
         let point = |(i, b): (usize, &BiomeSettings)| {
             let spread = b.climate.spread.unwrap_or_default();
             Point {
-                // At most `MAX_BIOMES` (256) entries (`game_content::validate_worldgen`, run by
+                // At most `MAX_BIOMES` (256) entries (`game_content::worldgen::validate_worldgen`, run by
                 // `WorldGenerator::new`), so the index fits.
                 biome: Biome(u8::try_from(i).unwrap_or(u8::MAX)),
                 at: [b.climate.temperature, b.climate.humidity, b.climate.erosion],
@@ -237,17 +237,17 @@ mod tests {
         let land = settings[0].clone();
         settings[1].climate = land.climate;
         settings[1].climate.temperature += 1.0;
-        settings[1].shore = Some(game_content::BiomeShore {
+        settings[1].shore = Some(game_content::worldgen::BiomeShore {
             block: land.top.clone(),
             depth: 6,
         });
         let sea = |temperature: f32, min, max| BiomeSettings {
-            climate: game_content::BiomeClimate {
+            climate: game_content::worldgen::BiomeClimate {
                 temperature,
                 ..land.climate
             },
             shore: None,
-            depth: Some(game_content::Span { min, max }),
+            depth: Some(game_content::worldgen::Span { min, max }),
             ..land.clone()
         };
         let cold = land.climate.temperature;
