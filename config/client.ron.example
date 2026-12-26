@@ -133,6 +133,9 @@
         // (the camera entering another chunk walks at once).
         // Range: 0 to 5000.
         // sight_rewalk_ms: 250,
+        // Blocks with many holes are seen through near the player. Off, they are drawn whole at
+        // every distance: many more frames per second on a small graphics card.
+        // open_holes: true,
         // Chunks away from the player from which blocks with holes are drawn closed, where the
         // packs say so: far fewer triangles; 0 never closes them.
         // Range: 0 to 64.

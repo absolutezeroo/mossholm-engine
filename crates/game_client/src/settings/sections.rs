@@ -170,6 +170,12 @@ section! {
         /// Shortest time between two walks of cave culling when only chunks changed, in ms
         /// (the camera entering another chunk walks at once).
         sight_rewalk_ms: u32 = 0..=5_000,
+        /// Blocks with many holes are seen through near the player. Off, they are drawn whole at
+        /// every distance: many more frames per second on a small graphics card.
+        open_holes: bool = Any => {
+            page: Page::Video,
+            level: Level::Player,
+        },
         /// Chunks away from the player from which blocks with holes are drawn closed, where the
         /// packs say so: far fewer triangles; 0 never closes them.
         fill_holes_from: u32 = 0..=64,

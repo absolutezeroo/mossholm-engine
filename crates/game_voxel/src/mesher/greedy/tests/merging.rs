@@ -255,17 +255,11 @@ fn a_translucent_face_never_merges_with_an_opaque_one() {
     }
 }
 
-/// The looks of the tests, the holes of the leaves closed from afar.
-fn closing() -> BlockAppearances {
-    let last = usize::from(LEAVES.0);
-    appearances().with_filled_afar((0..=last).map(|id| id == last).collect())
-}
-
 /// Seen from afar (ADR 0022 amendment of 2026-12-26), a canopy inside its chunk is its hull alone,
 /// among the opaque faces, and hides what it touches.
 #[test]
 fn a_canopy_seen_from_afar_is_its_hull_alone() {
-    let (registry, looks) = (registry(), closing());
+    let (registry, looks) = (registry(), filled_leaves(appearances()));
     let mut blocks: Vec<_> = cuboid([4, 10, 4], [28, 18, 28])
         .map(|p| (p, LEAVES))
         .collect();
@@ -292,7 +286,7 @@ fn a_canopy_seen_from_afar_is_its_hull_alone() {
 /// chunk still draws every face that looks at such a block past its border.
 #[test]
 fn a_chunk_seen_from_afar_is_closed_at_its_border() {
-    let (registry, looks) = (registry(), closing());
+    let (registry, looks) = (registry(), filled_leaves(appearances()));
     let mut blocks: Vec<_> = (28..36).map(|x| ([x, 5, 5], LEAVES)).collect();
     blocks.extend((28..32).map(|x| ([x, 8, 5], STONE)));
     blocks.extend((32..36).map(|x| ([x, 8, 5], LEAVES)));

@@ -1,6 +1,7 @@
 //! The naive mesher, one quad per visible face: the reference the greedy one is checked against.
 
 use super::boxes::push_boxes;
+use super::buried::Buried;
 use super::joins::{face_texture, hidden_by_a_join, joined_texture};
 use super::mesh::{ChunkMesh, quad_indices};
 use super::{
@@ -39,6 +40,8 @@ pub fn mesh_naive(
         from_afar: padded.is_from_afar(),
         ..ChunkMesh::default()
     };
+    let buried = Buried::of(padded, registry, appearances);
+    let is_buried = |p| buried.as_ref().is_some_and(|buried| buried.holds(p));
     for local in LocalPos::all() {
         let p = [local.x(), local.y(), local.z()].map(i32::from);
         let cell = padded.cell(p);
@@ -48,6 +51,9 @@ pub fn mesh_naive(
         }
         // A mixed cell: each part drawn as its own boxes, with its own look.
         if cell.is_mixed() {
+            if is_buried(p) {
+                continue;
+            }
             for part in cell.parts() {
                 let partner = if part == cell.first {
                     cell.second
@@ -72,6 +78,9 @@ pub fn mesh_naive(
         if hides_shape && has_room {
             continue;
         }
+        if !hides_shape && is_buried(p) {
+            continue;
+        }
         if hides_shape || drawn_as_boxes(registry, block) {
             push_boxes(&mut mesh, padded, registry, appearances, p, block, None);
             continue;
@@ -90,6 +99,7 @@ pub fn mesh_naive(
             if hidden_faces(registry, padded, front) & (1 << face.opposite() as u8) != 0
                 || culled_by_its_kind(registry, padded, p, normal, block)
                 || hidden_by_a_join(registry, padded, appearances, p, normal, block)
+                || is_buried(front)
             {
                 continue;
             }

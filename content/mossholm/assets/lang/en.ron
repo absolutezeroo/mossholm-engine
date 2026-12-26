@@ -287,6 +287,8 @@
         "mossholm.setting.meshing.sight_rewalk_ms": "Sight rewalk ms",
         "mossholm.setting.meshing.sight_rewalk_ms.doc": "Shortest time between two walks of cave culling when only chunks changed, in ms (the camera entering another chunk walks at once).",
         "mossholm.setting.meshing.sight_rewalk_ms.unit": "ms",
+        "mossholm.setting.meshing.open_holes": "See-through blocks",
+        "mossholm.setting.meshing.open_holes.doc": "Blocks with many holes are seen through near the player. Off, they are drawn whole at every distance: many more frames per second on a small graphics card.",
         "mossholm.setting.meshing.fill_holes_from": "Fill holes from",
         "mossholm.setting.meshing.fill_holes_from.doc": "Chunks away from the player from which blocks with holes are drawn closed, where the packs say so: far fewer triangles; 0 never closes them.",
         "mossholm.setting.meshing.max_light_backlog": "Max light backlog",

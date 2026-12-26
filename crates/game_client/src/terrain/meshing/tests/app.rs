@@ -565,6 +565,13 @@ fn holes_close_and_open_with_the_distance() {
         update_until_idle(&mut app);
         assert_eq!(closed(&app), expected, "{x} chunks away");
     }
+    // A player who sees through none has them closed right here, and open again when they say so.
+    for open in [false, true] {
+        app.world_mut().resource_mut::<MeshingSettings>().open_holes = open;
+        app.update();
+        update_until_idle(&mut app);
+        assert_eq!(closed(&app), !open, "see-through: {open}");
+    }
     assert!(
         shown_mesh(&app, beside).is_none(),
         "the chunk beside is left alone"

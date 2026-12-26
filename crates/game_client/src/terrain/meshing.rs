@@ -39,7 +39,7 @@ use game_voxel::{
     mesher::{Neighbourhood, mesh_known_empty},
 };
 
-pub use afar::SeenAfar;
+pub use afar::{Holes, SeenAfar};
 pub use attempts::{Ending, MESHES, Reason, thrown_away};
 pub use pacing::{ArrivalPacing, UploadPacing, ViewPoint};
 pub use queue::{BuiltMesh, MeshQueue, NextChunk};
@@ -108,6 +108,9 @@ pub struct MeshingSettings {
     /// (`reports/Performance baseline.md`). The camera entering another chunk walks at once;
     /// a chunk that arrives in between shows until the next walk.
     pub sight_rewalk_ms: u32,
+    /// Whether the player sees through the blocks with holes that are near. Off, the blocks whose
+    /// pack says so (`filled_afar`) are closed at every distance.
+    pub open_holes: bool,
     /// How many chunks from the player a chunk is drawn with the holes of its blocks closed, for
     /// the blocks whose pack says so (`filled_afar`, `meshing::afar`); 0: nowhere. A chunk that
     /// passes this distance is meshed again, its old mesh shown meanwhile.
@@ -191,6 +194,7 @@ impl Default for MeshingSettings {
             mesh_slab_max_mib: 128,
             mesh_slab_growth: 2.0,
             sight_rewalk_ms: 250,
+            open_holes: true,
             fill_holes_from: 8,
             max_light_backlog: 256,
             max_inbox_mib: 256,
@@ -338,7 +342,7 @@ pub fn run_meshing(
     }
 
     // The chunks the player came near, or left behind, change their look.
-    for pos in chunks.afar.look_from(center, settings.fill_holes_from) {
+    for pos in chunks.afar.look_from(center, &settings) {
         chunks.queue.mesh_again(pos, Reason::Distance);
     }
 

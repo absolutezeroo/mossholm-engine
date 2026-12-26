@@ -7,6 +7,7 @@
 //! `game_client` turns them into a Bevy `Mesh`.
 
 mod boxes;
+mod buried;
 mod cost;
 #[cfg(test)]
 mod fixtures;
@@ -88,6 +89,8 @@ pub struct PaddedChunk {
     light: Vec<Light>,
     /// By block id, those whose holes are closed ([`Self::from_afar`]); empty for none.
     filled: Arc<[bool]>,
+    /// Those of the chunks around too ([`Self::filled_everywhere`]).
+    filled_around: bool,
 }
 
 impl PaddedChunk {
@@ -116,12 +119,13 @@ impl PaddedChunk {
             fluids: Vec::new(),
             light: Vec::new(),
             filled: Arc::default(),
+            filled_around: false,
         }
     }
 
     /// This chunk as it is seen from afar: the blocks `looks` closes the holes of there
     /// ([`BlockAppearances::with_filled_afar`]) are opaque cubes, so a mass of them draws its
-    /// hull alone.
+    /// hull alone, without what it holds inside (`buried`).
     ///
     /// But for those past the chunk's border, which hide nothing: the chunk beside may be drawn
     /// with its holes, and what is behind them would be missing. So a chunk's mesh never depends
@@ -130,6 +134,22 @@ impl PaddedChunk {
     pub fn from_afar(mut self, looks: &BlockAppearances) -> Self {
         self.filled = Arc::clone(looks.filled_afar());
         self
+    }
+
+    /// This chunk where the same blocks have their holes closed at every distance, so in the
+    /// chunks around too: a mass of them shows nothing on a chunk's border. A player may be in the
+    /// chunk: a place they could stand in keeps its walls, closed as it may be.
+    #[must_use]
+    pub fn filled_everywhere(self, looks: &BlockAppearances) -> Self {
+        Self {
+            filled_around: true,
+            ..self.from_afar(looks)
+        }
+    }
+
+    /// Whether a player may be in the chunk while it is drawn so.
+    const fn is_inhabited(&self) -> bool {
+        self.filled_around
     }
 
     /// Whether any block's holes are closed ([`Self::from_afar`]).
@@ -144,7 +164,7 @@ impl PaddedChunk {
         self.filled
             .get(usize::from(block.0))
             .is_some_and(|&filled| filled)
-            && p.iter().all(|c| (0..32).contains(c))
+            && (self.filled_around || p.iter().all(|c| (0..32).contains(c)))
     }
 
     /// Adds the light of every cell of the sample (ADR 0042), read through `light_at` in the
