@@ -3,7 +3,6 @@
 use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
-use bevy::asset::LoadState;
 use bevy::gltf::{GltfPlugin, GltfSkin};
 use bevy::image::ImagePlugin;
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
@@ -14,6 +13,7 @@ use game_content::skins::Anatomy;
 
 use super::super::{Animator, BonesOnly, ClipBone, Clips, Joint, MID, Models};
 use super::*;
+use crate::character::assets::never_loads;
 use crate::content::{default_content_dir, load_player_characters};
 
 /// An app that has loaded the shipped player's model, and the model.
@@ -26,6 +26,22 @@ pub(in crate::character::animation) fn shipped_model() -> (App, Handle<Gltf>) {
 
 /// An app that has loaded `model` of the folder `content`, and the model.
 fn loaded(content: &std::path::Path, model: String) -> (App, Handle<Gltf>) {
+    let (mut app, model) = loading(content, model);
+    let server = app.world().resource::<AssetServer>().clone();
+    let started = Instant::now();
+    while !server.is_loaded_with_dependencies(&model) {
+        if let Some(problem) = never_loads(&server, &model) {
+            panic!("{problem}");
+        }
+        assert!(started.elapsed() < Duration::from_secs(20), "never loaded");
+        app.update();
+    }
+    app.update();
+    (app, model)
+}
+
+/// An app that starts loading `model` of the folder `content`, and the model.
+fn loading(content: &std::path::Path, model: String) -> (App, Handle<Gltf>) {
     let mut app = App::new();
     app.add_plugins((
         MinimalPlugins,
@@ -44,17 +60,7 @@ fn loaded(content: &std::path::Path, model: String) -> (App, Handle<Gltf>) {
     .init_asset::<StandardMaterial>();
     app.finish();
     app.cleanup();
-    let server = app.world().resource::<AssetServer>().clone();
-    let model = server.load(model);
-    let started = Instant::now();
-    while !server.is_loaded_with_dependencies(&model) {
-        if let LoadState::Failed(error) = server.load_state(&model) {
-            panic!("{error}");
-        }
-        assert!(started.elapsed() < Duration::from_secs(20), "never loaded");
-        app.update();
-    }
-    app.update();
+    let model = app.world().resource::<AssetServer>().load(model);
     (app, model)
 }
 
@@ -342,20 +348,26 @@ fn an_action_lies_over_the_walk() {
 
 /// The shipped model with every node of its scene under one more, as an editor may export it.
 fn wrapped_model() -> Vec<u8> {
+    rewritten_model(|json| {
+        let (before, rest) = json.split_once(r#""scenes":[{"nodes":["#).unwrap();
+        let (roots, rest) = rest.split_once("]}]").unwrap();
+        let (nodes, after) = rest.split_once(r#"],"meshes""#).unwrap();
+        let count = nodes.matches(r#"{"name":"#).count();
+        format!(
+            r#"{before}"scenes":[{{"nodes":[{count}]}}]{nodes},{{"name":"editor","children":[{roots}]}}],"meshes"{after}"#
+        )
+    })
+}
+
+/// The shipped model, what describes it as `edit` makes it.
+fn rewritten_model(edit: impl FnOnce(&str) -> String) -> Vec<u8> {
     let content = default_content_dir();
     let character = load_player_characters(&content).unwrap().first;
     let shape = &character.def.shapes[&character.def.defaults.shape];
     let bytes = std::fs::read(content.join(&character.pack).join(&shape.model)).unwrap();
     let word = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap()) as usize;
     let (json, binary) = bytes[20..].split_at(word(12));
-    let json = std::str::from_utf8(json).unwrap().trim_end();
-    let (before, rest) = json.split_once(r#""scenes":[{"nodes":["#).unwrap();
-    let (roots, rest) = rest.split_once("]}]").unwrap();
-    let (nodes, after) = rest.split_once(r#"],"meshes""#).unwrap();
-    let count = nodes.matches(r#"{"name":"#).count();
-    let mut json = format!(
-        r#"{before}"scenes":[{{"nodes":[{count}]}}]{nodes},{{"name":"editor","children":[{roots}]}}],"meshes"{after}"#
-    );
+    let mut json = edit(std::str::from_utf8(json).unwrap().trim_end());
     while json.len() % 4 != 0 {
         json.push(' ');
     }
@@ -488,4 +500,49 @@ fn the_character_s_file_says_what_its_bones_are_for() {
         let core = skeleton.bones.iter().filter(|bone| bone.core);
         assert!(core.map(|bone| &bone.name).eq(["hips"]));
     }
+}
+
+/// The model of another body needs no clip: its bones are found all the same.
+#[test]
+fn a_body_without_clips_has_its_bones() {
+    let folder = std::env::temp_dir().join(format!("game_client_body_{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let still = rewritten_model(|json| {
+        assert_eq!(json.matches(r#""animations":"#).count(), 1);
+        json.replace(r#""animations":"#, r#""extras":"#)
+    });
+    std::fs::write(folder.join("still.glb"), still).unwrap();
+    let (app, model) = loaded(&folder, "still.glb".to_owned());
+    let world = app.world();
+    let gltf = world.resource::<Assets<Gltf>>().get(&model).unwrap();
+    assert!(gltf.animations.is_empty());
+    let nodes = world.resource::<Assets<GltfNode>>();
+    let own = shipped_clips().skeleton;
+    let body = own.of_body(gltf, nodes).unwrap();
+    assert!(body.names().eq(own.names()));
+    assert!(body.rests().eq(own.rests()));
+    std::fs::remove_dir_all(&folder).ok();
+}
+
+/// A model whose image is not there is itself loaded, and never will be whole: nobody waits for it.
+#[test]
+fn a_model_that_lacks_an_image_is_given_up() {
+    let folder = std::env::temp_dir().join(format!("game_client_image_{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let model = r#"{"asset": {"version": "2.0"}, "images": [{"uri": "absent.png"}],
+        "textures": [{"source": 0}],
+        "materials": [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}]}"#;
+    std::fs::write(folder.join("lacks.gltf"), model).unwrap();
+    let (mut app, model) = loading(&folder, "lacks.gltf".to_owned());
+    let server = app.world().resource::<AssetServer>().clone();
+    let started = Instant::now();
+    while never_loads(&server, &model).is_none() {
+        assert!(!server.is_loaded_with_dependencies(&model));
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "still waited for"
+        );
+        app.update();
+    }
+    std::fs::remove_dir_all(&folder).ok();
 }

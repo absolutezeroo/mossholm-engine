@@ -561,3 +561,24 @@ fn each_rule_of_a_shape_is_told_with_its_file() {
         );
     }
 }
+
+/// A name of a pack this one does not depend on is told as such, even while that pack is there: without
+/// it the file would not load.
+#[test]
+fn a_file_names_only_packs_its_own_depends_on() {
+    let gloves = r#"(character: "game:player", categories: {"gloves": ()})"#;
+    let hides = WINGS.replace("hair_overlay", "mod_b:gloves");
+    let body = BROAD.replace(
+        r#"{"base": "mod_a:body"}"#,
+        r#"{"base": "mod_a:body", "mod_b:gloves": "mod_a:hair"}"#,
+    );
+    for text in [hides, body] {
+        let files = [
+            ("mod_a", "player.ron", text.as_str()),
+            ("mod_b", "player.ron", gloves),
+        ];
+        let errors = dressed(&files).unwrap_err();
+        let told = |error: &String| error.contains("`mod_b:gloves` is of a pack");
+        assert!(errors.iter().any(told), "{errors:#?}");
+    }
+}

@@ -323,7 +323,8 @@ fn load_items_in_hand(
     Ok(ItemsInHand { looks, pictures })
 }
 
-/// The model `path` is there, and has at most `most` bytes: judged before anything loads it.
+/// The model `path` is there, and has at most `most` bytes: judged before anything loads it. An image or a
+/// buffer it keeps in another file is not counted: the packs here are those the player installed.
 fn check_model(path: &Path, most: u64) -> anyhow::Result<()> {
     let size = std::fs::metadata(path)
         .with_context(|| format!("reading {}", path.display()))?

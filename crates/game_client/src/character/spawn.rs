@@ -59,7 +59,15 @@ pub(super) fn plugin(app: &mut App) {
 /// again once the new kit is there.
 pub(super) fn drop_models(
     mut commands: Commands<'_, '_>,
-    characters: Query<'_, '_, Entity, (With<Character>, With<OfShape>)>,
+    characters: Query<
+        '_,
+        '_,
+        Entity,
+        (
+            With<Character>,
+            Or<(With<OfShape>, With<LookSlot>, With<Worn>)>,
+        ),
+    >,
     models: Query<'_, '_, Entity, With<CharacterModel>>,
 ) {
     for character in &characters {
@@ -74,7 +82,7 @@ pub(super) fn drop_models(
 
 /// Gives each character the model of its look's body shape, in the place of another. Waits for the kit
 /// (the bodies loaded and their skin materials built), then for the look.
-fn spawn_models(
+pub(super) fn spawn_models(
     mut commands: Commands<'_, '_>,
     kit: Res<'_, CharacterKit>,
     characters: Query<

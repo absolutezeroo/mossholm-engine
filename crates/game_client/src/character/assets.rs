@@ -11,7 +11,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use bevy::asset::LoadState;
+use bevy::asset::{LoadState, RecursiveDependencyLoadState};
 use bevy::gltf::{Gltf, GltfMaterial, GltfNode};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
@@ -43,9 +43,20 @@ impl Loading {
     fn others_done(&self, server: &AssetServer) -> bool {
         let mut models = self.others.values().chain(self.shapes.values());
         models.all(|model| {
-            server.is_loaded_with_dependencies(model)
-                || matches!(server.load_state(model), LoadState::Failed(_))
+            server.is_loaded_with_dependencies(model) || never_loads(server, model).is_some()
         })
+    }
+}
+
+/// Why `model` will never be there with all it names (an image of its own file or of another); `None`
+/// while it may.
+pub(super) fn never_loads(server: &AssetServer, model: &Handle<Gltf>) -> Option<String> {
+    if let LoadState::Failed(problem) = server.load_state(model) {
+        return Some(problem.to_string());
+    }
+    match server.recursive_dependency_load_state(model) {
+        RecursiveDependencyLoadState::Failed(problem) => Some(problem.to_string()),
+        _ => None,
     }
 }
 
@@ -79,6 +90,8 @@ pub(super) fn plugin(app: &mut App) {
             finish_loading.run_if(resource_exists::<Loading>),
         )
             .chain()
+            // Through `Commands`: a look is never given a row of a table going away.
+            .before(super::looks::wear_looks)
             .in_set(crate::schedule::ClientSet::Scene),
     );
 }
@@ -131,8 +144,8 @@ fn finish_loading(
     (nodes, animations): (Res<'_, Assets<GltfNode>>, Res<'_, Assets<AnimationClip>>),
     mut gpu: SkinAssets<'_>,
 ) {
-    if let LoadState::Failed(err) = server.load_state(&loading.body) {
-        error!("Character model failed to load, players stay invisible: {err}");
+    if let Some(problem) = never_loads(&server, &loading.body) {
+        error!("Character model failed to load, players stay invisible: {problem}");
         commands.remove_resource::<Loading>();
         return;
     }
@@ -201,10 +214,11 @@ fn finish_loading(
     let mut bodies = BTreeMap::from([(shape.clone(), data)]);
     let mut kits = BTreeMap::new();
     for (id, model) in &loading.shapes {
-        let made = gltfs
-            .get(model)
-            .ok_or_else(|| "its model is not loaded".to_owned());
-        let made = made.and_then(|model| {
+        let there = match never_loads(&server, model) {
+            Some(problem) => Err(problem),
+            None => (gltfs.get(model)).ok_or_else(|| "its model is not loaded".to_owned()),
+        };
+        let made = there.and_then(|model| {
             let data = SkinData::build(def, id, &skins.0.images);
             let data = data.map_err(|error| error.to_string())?;
             let (scene, clips) = body_of(model, clips.as_ref(), &nodes)?;

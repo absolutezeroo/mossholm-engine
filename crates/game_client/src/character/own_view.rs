@@ -17,7 +17,11 @@ struct FromItsEyes;
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(
         Update,
-        hide_own_head.in_set(crate::schedule::ClientSet::Scene),
+        hide_own_head
+            .in_set(crate::schedule::ClientSet::Scene)
+            // Through `Commands`: never a model going away.
+            .after(super::spawn::drop_models)
+            .after(super::spawn::spawn_models),
     );
 }
 

@@ -51,13 +51,15 @@ impl Scene {
             .init_resource::<CharacterMaterials>()
             .init_resource::<ShadingSettings>()
             .init_resource::<Bodies>()
-            .insert_resource(PlayerSkins(skins))
-            .insert_resource(Shelf {
-                kits,
-                ..Shelf::default()
-            })
-            .add_systems(Update, wear_parts);
+            .insert_resource(PlayerSkins(skins));
+        plugin(&mut app);
         super::super::light::plugin(&mut app);
+        // The packs' files are new at the first frame: what is on the shelf goes.
+        app.update();
+        app.insert_resource(Shelf {
+            kits,
+            ..Shelf::default()
+        });
         let world = app.world_mut();
         let character = world.spawn((Character, GlobalTransform::default())).id();
         let model = world.spawn((CharacterModel, ChildOf(character))).id();
@@ -199,4 +201,28 @@ fn a_part_is_lit_as_its_wearer() {
     world.run_system_cached(forget_parts).unwrap();
     assert_eq!(built(world), 0);
     assert!(world.resource::<Shelf>().kits.is_empty());
+}
+
+/// A look that changes the body and brings a part at once: nothing is hung from the model going away,
+/// which would leave the part alone in the world.
+#[test]
+fn a_part_never_hangs_from_a_body_being_replaced() {
+    let mut scene = Scene::new();
+    scene
+        .app
+        .insert_resource(super::super::assets::CharacterKit {
+            scene: Handle::default(),
+            clips: None,
+            material: Handle::default(),
+            others: BTreeMap::new(),
+        });
+    super::super::spawn::plugin(&mut scene.app);
+    scene.wear(&["mod:wings"]);
+    let world = scene.app.world_mut();
+    assert!(world.get_entity(scene.model).is_err(), "it was replaced");
+    let mut models = world.query_filtered::<&ChildOf, With<CharacterModel>>();
+    let models: Vec<_> = models.iter(world).map(ChildOf::parent).collect();
+    assert_eq!(models, [scene.character]);
+    let mut lost = world.query_filtered::<(), (With<WorldAssetRoot>, Without<ChildOf>)>();
+    assert_eq!(lost.iter(world).count(), 0);
 }

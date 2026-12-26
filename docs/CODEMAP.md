@@ -1186,7 +1186,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - used by: `character::animation`, `character::animation::slots`
 - **`character::assets`** `crates/game_client/src/character/assets.rs`: Loads the player's body model through the asset server (its root is the content dir, see `main.rs`), then, once it is loaded, builds what each spawn reuses: the body scene, the tables of its clips, and the one material every player is drawn with (`super::skin_material`: the glTF's `StandardMaterial` extended with the skin layers, the ramps and the looks buffer, ADR 0043).
   - uses: `game_content::skins::wardrobe`, `character`, `character::animation::slots`, `character::looks`, `character::skin`, `character::skin_material`, `character::spawn`, `schedule`, `shading`, `shading::held_light`, `shading::lighting`
-  - used by: `character`, `character::animation`, `character::spawn`, `emotes`
+  - used by: `character`, `character::animation`, `character::parts`, `character::spawn`, `emotes`
 - **`character::held`** `crates/game_client/src/character/held.rs`: The item in each player's hand (ADR 0023, ADR 0074): a child of the bone that holds it (`item_r`), so that it follows every layer of the pose.
   - uses: `game_voxel::item`, `game_content::item_looks`, `game_sim::world`, `character::held::icons`, `character::held::shape`, `character::light`, `character::material`, `character::reload`, `character::spawn`, `content`, `net::players::smoothing`, `player::control`, `player::control::hand`, `schedule`, `shading::lighting`, `terrain::chunks`, `terrain::textures`
   - used by: `character`, `character::held::icons`, `character::parts`, `character::reload`
@@ -1209,7 +1209,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `character::animation`, `character::spawn`, `player::camera`, `player::control`, `schedule`
   - used by: `character`
 - **`character::parts`** `crates/game_client/src/character/parts.rs`: The parts of a player's look (ADR 0082): models the packs give, each hung from the bone or attach point its file names, so that it follows every layer of the pose.
-  - uses: `game_content::skins::wardrobe`, `character`, `character::animation::part`, `character::held`, `character::light`, `character::looks`, `character::material`, `character::spawn`, `schedule`, `shading::lighting`
+  - uses: `game_content::skins::wardrobe`, `character`, `character::animation::part`, `character::assets`, `character::held`, `character::light`, `character::looks`, `character::material`, `character::spawn`, `schedule`, `shading::lighting`
   - used by: `character`, `character::looks`, `character::spawn`
 - **`character::reload`** `crates/game_client/src/character/reload.rs`: Reads the player characters again while the game runs, for who draws them: F3+A (`DebugAction::Characters`) takes the character's file, its skins, its model and the clips of the packs (`assets/animations/`), and what their items look like (`assets/items/`), as they are on the disk now.
   - uses: `character`, `character::held`, `character::looks`, `character::spawn`, `content`, `debug`, `net::pre_game`, `schedule`, `screens`

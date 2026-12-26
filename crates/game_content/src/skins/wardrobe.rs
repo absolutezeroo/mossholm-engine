@@ -221,7 +221,9 @@ pub fn add_wardrobes<S: AsRef<str>>(
             let id = check_names(&mut errors, from, "layer", name);
             check_path(&mut errors, format!("{at}.image"), &layer.image, ".png");
             if worn {
-                if let Err(message) = check_place(&dressed, &id, layer, &from.needs) {
+                let names = [&layer.category, &layer.shape].into_iter();
+                check_needs(&mut errors, &at, &from.needs, names.chain(&layer.codes));
+                if let Err(message) = check_place(&dressed, &id, layer) {
                     errors.push(error_at(&at, message));
                 }
                 check_codes(&mut errors, &dressed, &at, layer);
@@ -233,6 +235,7 @@ pub fn add_wardrobes<S: AsRef<str>>(
             let id = check_names(&mut errors, from, "part", name);
             check_part(&mut errors, &at, part);
             if worn {
+                check_needs(&mut errors, &at, &from.needs, &part.hides);
                 check_part_on(&mut errors, &dressed, &at, part);
                 dressed.parts.insert(id, part.clone());
             }
@@ -248,6 +251,8 @@ pub fn add_wardrobes<S: AsRef<str>>(
                 format!("{}: shapes.{name}", from.file),
                 format!("{}:{name}", from.pack),
             );
+            let names = shape.body.iter().flat_map(|(at, layer)| [at, layer]);
+            check_needs(&mut errors, &at, &from.needs, names);
             check_body(&mut errors, &dressed, &at, &id, shape);
         }
     }
@@ -383,19 +388,24 @@ fn check_name(what: &str, name: &str, id: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Whether a look of `def` can wear `layer`, its layer `id`, of a pack that depends on `needs`.
-fn check_place(
-    def: &SkinsDef,
-    id: &str,
-    layer: &SkinLayer,
+/// None of `names` is of a pack that the one that says them, whose needs are `needs`, does not depend on:
+/// without it, the name would be unknown.
+fn check_needs<'a>(
+    errors: &mut Vec<ContentError>,
+    at: &str,
     needs: &BTreeSet<String>,
-) -> Result<(), String> {
-    let (category, shape) = (&layer.category, &layer.shape);
-    for name in [category, shape].into_iter().chain(&layer.codes) {
-        if added_by(name).is_some_and(|pack| !needs.contains(pack)) {
-            return Err(format!("`{name}` is of a pack this one does not depend on"));
-        }
+    names: impl IntoIterator<Item = &'a String>,
+) {
+    let foreign = |name: &&String| added_by(name).is_some_and(|pack| !needs.contains(pack));
+    for name in names.into_iter().filter(foreign) {
+        let message = format!("`{name}` is of a pack this one does not depend on");
+        errors.push(error_at(at, message));
     }
+}
+
+/// Whether a look of `def` can wear `layer`, its layer `id`.
+fn check_place(def: &SkinsDef, id: &str, layer: &SkinLayer) -> Result<(), String> {
+    let (category, shape) = (&layer.category, &layer.shape);
     if !def.categories.contains(category) {
         return Err(format!("the character has no category `{category}`"));
     }

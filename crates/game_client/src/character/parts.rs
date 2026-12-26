@@ -10,7 +10,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use bevy::asset::LoadState;
 use bevy::gltf::{Gltf, GltfNode};
 use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
@@ -19,6 +18,7 @@ use game_content::skins::added_by;
 
 use super::PlayerSkins;
 use super::animation::{PartAnimator, PartBone, PartClips};
+use super::assets::never_loads;
 use super::light::tag_again;
 use super::material::{LitMaterials, Spawned};
 use super::spawn::{CharacterBones, CharacterModel};
@@ -78,6 +78,7 @@ pub(super) fn plugin(app: &mut App) {
             .after(super::held::HoldsItems)
             // Through `Commands`, which no test sees: a part never hangs from a bone going away.
             .after(super::spawn::drop_models)
+            .after(super::spawn::spawn_models)
             .before(crate::shading::lighting::sync_materials),
     );
 }
@@ -115,7 +116,7 @@ impl Workshop<'_> {
     /// What became of the part `id`, of which `gltf` is loading; `None` while it is.
     fn loaded(&self, id: &str, gltf: &Handle<Gltf>) -> Option<Kit> {
         let server = self.server.as_ref()?;
-        if let LoadState::Failed(problem) = server.load_state(gltf) {
+        if let Some(problem) = never_loads(server, gltf) {
             error!("the part `{id}` is not drawn: {problem}");
             return Some(Kit::Failed);
         }

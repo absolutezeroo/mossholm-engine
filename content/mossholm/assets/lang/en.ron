@@ -359,6 +359,8 @@
         "mossholm.setting.appearance.layers.doc": "A skin layer per category.",
         "mossholm.setting.appearance.colors": "Colors",
         "mossholm.setting.appearance.colors.doc": "A palette entry per colour channel.",
+        "mossholm.setting.appearance.parts": "Parts",
+        "mossholm.setting.appearance.parts.doc": "What you wear beside your clothes, that the packs of a world bring: wings, a tail, a hat.",
         "mossholm.setting.keys.bindings": "Changed keys",
         "mossholm.setting.keys.bindings.doc": "The keys of each action you changed, by its name; the others keep theirs. For example { \"mossholm.jump\": [\"Space\", \"MouseBack\"], \"mossholm.sneak\": [] }: [] is no key. A key is named by its place on a US keyboard (KeyW is Z on an AZERTY one).",
         "mossholm.setting.video.fov_degrees": "Field of view",

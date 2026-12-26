@@ -98,12 +98,16 @@ impl Skeleton {
         nodes: &Assets<GltfNode>,
         wanted: impl Fn(&str, AnimationTargetId) -> bool,
     ) -> Self {
+        let below: HashSet<_> = (gltf.nodes.iter().filter_map(|node| nodes.get(node)))
+            .flat_map(|node| node.children.iter().map(Handle::id))
+            .collect();
+        let tops = gltf.nodes.iter().filter(|node| !below.contains(&node.id()));
+        let mut tops: Vec<_> = tops.filter_map(|node| nodes.get(node)).collect();
+        // Those a clip moves are looked through first, from the end; a model without clips has none.
+        tops.sort_by_key(|node| node.is_animation_root);
         // A clip names a bone by the path to it, as the loader does.
-        let mut open: Vec<(Vec<String>, &GltfNode, Option<usize>, Affine3A)> = gltf
-            .nodes
-            .iter()
-            .filter_map(|node| nodes.get(node))
-            .filter(|node| node.is_animation_root)
+        let mut open: Vec<(Vec<String>, &GltfNode, Option<usize>, Affine3A)> = tops
+            .into_iter()
             .map(|node| (vec![node.name.clone()], node, None, Affine3A::IDENTITY))
             .collect();
         let mut found = Vec::new();

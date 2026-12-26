@@ -200,6 +200,7 @@ fn the_declared_look_stays_within_the_wires_caps() {
         colors: (0..MAX_LOOK_COLORS)
             .map(|i| (format!("other_{i}"), 1))
             .collect(),
+        ..AppearanceSettings::default()
     };
     let look = declared_look(&def, &settings);
     assert_eq!(look.layers.len(), MAX_LOOK_LAYERS);

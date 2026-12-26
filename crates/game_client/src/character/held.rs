@@ -81,6 +81,7 @@ pub(super) fn plugin(app: &mut App) {
                 .after(super::reload::take_again)
                 // Through `Commands`, which no test sees: an item never hangs from a bone going away.
                 .after(super::spawn::drop_models)
+                .after(super::spawn::spawn_models)
                 // Which then writes the look of what was just built, if it changed too.
                 .before(crate::shading::lighting::sync_materials),
         );
