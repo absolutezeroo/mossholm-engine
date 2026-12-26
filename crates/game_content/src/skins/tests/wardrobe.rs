@@ -12,6 +12,11 @@ const LONG: &str = r#"(
     layers: {"hair/long": (category: "hair", shape: "slim", image: "skins/long.png")},
 )"#;
 
+const WINGS: &str = r#"(
+    character: "game:player",
+    parts: {"wings": (slot: "back", model: "models/wings.glb", attach: "head_slot", hides: ["hair_overlay"])},
+)"#;
+
 fn manifest(id: &str, depends: &str) -> PackManifest {
     let text = format!(r#"(id: "{id}", version: "1.0.0", api_version: 1, depends: [{depends}])"#);
     parse_manifest(&text).unwrap()
@@ -77,9 +82,61 @@ fn a_look_wears_what_a_pack_adds_while_it_is_there() {
         let without = resolve_look(&fixture(), &wearing(id));
         assert_eq!(without, wearing("hair/short"));
     }
-    assert_eq!(layer_pack("mod_a:hair/long"), Some("mod_a"));
-    assert_eq!(layer_pack("hair/short"), None);
+    assert_eq!(added_by("mod_a:hair/long"), Some("mod_a"));
+    assert_eq!(added_by("hair/short"), None);
     assert_eq!(def.layers.len(), fixture().layers.len() + 2);
+}
+
+/// A part goes with the pack that brings it: without it, nothing is worn in its place.
+#[test]
+fn a_look_wears_the_parts_a_pack_adds_while_it_is_there() {
+    let def = dressed(&[
+        ("mod_a", "player.ron", WINGS),
+        ("mod_b", "player.ron", WINGS),
+    ])
+    .unwrap();
+    let mut look = fixture().defaults;
+    look.parts.insert("mod_b:wings".to_owned());
+    assert_eq!(resolve_look(&def, &look), look);
+    assert_eq!(resolve_look(&fixture(), &look), fixture().defaults);
+    // Both packs' are of one slot.
+    look.parts.insert("mod_a:wings".to_owned());
+    let one = resolve_look(&def, &look).parts;
+    assert_eq!(one, BTreeSet::from(["mod_a:wings".to_owned()]));
+}
+
+#[test]
+fn each_rule_of_a_part_is_told_with_its_file() {
+    for (from, to, said) in [
+        ("wings\":", "Wings\":", "a part's name"),
+        ("back", "Back", "`Back` must be"),
+        ("models/wings.glb", "../wings.glb", "../wings.glb"),
+        ("models/wings.glb", "models/wings.gltf", "wings.gltf"),
+        ("head_slot", "tail_slot", "`tail_slot`"),
+        ("hair_overlay", "base", "nothing hides the body"),
+        ("hair_overlay", "cape", "`cape`"),
+    ] {
+        let text = WINGS.replace(from, to);
+        assert_ne!(text, WINGS, "{from}");
+        let errors = dressed(&[("mod_a", "player.ron", text.as_str())]).unwrap_err();
+        let [error] = errors.as_slice() else {
+            panic!("{said}: {errors:#?}");
+        };
+        assert!(error.contains(said), "{said}: {error}");
+        assert!(
+            error.contains("content/mod_a/wardrobes/player.ron: parts."),
+            "{error}"
+        );
+    }
+    let twice = [("mod_a", "one.ron", WINGS), ("mod_a", "two.ron", WINGS)];
+    let errors = dressed(&twice).unwrap_err();
+    assert!(errors[0].contains("two.ron") && errors[0].contains("a part of that name"));
+    let many: String = (0..=MAX_CHARACTER_PARTS)
+        .map(|i| format!(r#""p{i}": (slot: "back", model: "p.glb", attach: "body"),"#))
+        .collect();
+    let many = format!(r#"(character: "game:player", parts: {{{many}}})"#);
+    let errors = dressed(&[("mod_a", "player.ron", many.as_str())]).unwrap_err();
+    assert!(errors[0].contains("258 parts"), "{errors:?}");
 }
 
 #[test]

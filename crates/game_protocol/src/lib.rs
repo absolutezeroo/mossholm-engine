@@ -21,8 +21,8 @@ mod ui;
 mod world;
 
 pub use appearance::{
-    Appearance, ColorChoice, LayerChoice, LookName, MAX_LOOK_COLORS, MAX_LOOK_LAYERS,
-    MAX_LOOK_NAME_BYTES,
+    Appearance, ColorChoice, LayerChoice, LookName, MAX_APPEARANCE_BYTES, MAX_LOOK_COLORS,
+    MAX_LOOK_LAYERS, MAX_LOOK_NAME_BYTES, MAX_LOOK_PARTS,
 };
 pub use command::{
     BoundedList, BoundedText, CommandFailure, CommandLine, CommandNamesPart, CommandOutcome,

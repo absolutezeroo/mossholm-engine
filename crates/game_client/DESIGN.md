@@ -322,6 +322,12 @@ The pose is the one the others see, but for an arm that carries, mines or places
 
 `character/held.rs` hangs the item from the bone `item_r` of each model, so that it follows every layer. What it is comes from the packs (`assets/items/`, `content::load_items_in_hand`): a model, whose imported materials go through `LitMaterials::lit_of` once it is spawned; a picture given thickness (`held/shape.rs`, one face per run of pixels beside a hole); else the block the item places, its free model and, unless that is all of it, its boxes, with their images baked side by side from `BlockPixels`, tint included, still and without glow. Each item is built once for every hand (`Drawn`) and let go, with its material, when the looks are read again, when the blocks change or when the world is left; hands stay empty two frames then, for the asset server to let go of the models and read their files again. An item with none of these is an empty hand.
 
+### Parts
+
+`character/parts.rs` (ADR 0082): `looks::wear_looks` writes on each character the parts of its resolved look and the overlays they hide (`Worn`); `wear_parts` brings its model in step, hanging each part from the bone its file names. A part's `.glb` is loaded when first worn, shared by every wearer, and let go when the packs' files or the world's change (`Shelf`); a model whose parts are all there costs one comparison a frame. A layer category a part hides is left out of the look's row (`SkinsDef::drawn`), never out of the look. What hangs from the head goes with it in first person. `LitMaterials::light_model` lights the models of parts and of items.
+
+### Reading the files again
+
 F3+A (`DebugAction::Characters`, `character/reload.rs`) reads the characters again, the one drawn with the world's packs, on an `IoTaskPool` task: files that hold replace `PlayerSkins`, and every model is dropped and built again (`spawn::drop_models`), as when a world of another game is entered; else nothing changes and the log says why.
 
 ### Material

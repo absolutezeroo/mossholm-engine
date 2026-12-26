@@ -8,7 +8,7 @@
 //! Bounds (INV-02): a request costs constant work where it is read (`intents::read_intents`
 //! keeps the latest one on the player, [`AppearanceRequest`]), and is applied at most once per
 //! [`AppearanceLimits::cooldown_ticks`] per player ([`apply_appearances`]); a resolution is
-//! bounded by the protocol's caps (8 layers, 16 colours, names of 32 bytes).
+//! bounded by the protocol's caps (8 layers, 16 colours, 6 parts, names of 32 bytes).
 
 use bevy::prelude::*;
 use game_content::skins::SkinsDef;

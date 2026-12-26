@@ -786,6 +786,8 @@ mod tests {
             let text = format!(
                 r#"(character: "{GAME}:player", layers: {{
                     "hair/tail": (category: "{category}", shape: "slim", image: "tail.png"),
+                }}, parts: {{
+                    "wings": (slot: "back", model: "wings.glb", attach: "back_slot"),
                 }})"#
             );
             std::fs::write(dir.join("player.ron"), text).unwrap();
@@ -806,6 +808,7 @@ mod tests {
         let dressed = looks(&["barber"]).unwrap().unwrap().0;
         assert_eq!(dressed.layers["barber:hair/tail"].category, "hair");
         assert_eq!(dressed.layers.len(), own.layers.len() + 1);
+        assert_eq!(dressed.parts["barber:wings"].slot, "back");
         let error = format!("{:#}", looks(&["barber", "faulty"]).unwrap_err());
         assert!(
             error.contains("player.ron") && error.contains("no category `tail`"),

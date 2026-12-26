@@ -139,6 +139,10 @@ fn finish_loading(
         error!("body shape `{shape}`: nothing to play standing, characters are not animated");
     }
     info!("Character body `{shape}` loaded");
+    let nodes = (def.bones.iter()).chain(&def.attach_points);
+    for node in nodes.filter(|node| !body.named_nodes.contains_key(node.as_str())) {
+        warn!("body shape `{shape}`: its model has no `{node}`, nothing moves nor hangs from it");
+    }
 
     let data = match SkinData::build(def, shape, &skins.0.images) {
         Ok(data) => data,
@@ -147,7 +151,7 @@ fn finish_loading(
             return;
         }
     };
-    let row = match data.look_row(def, &def.defaults) {
+    let row = match data.look_row(def, &def.drawn(&def.defaults)) {
         Ok(row) => row,
         Err(error) => {
             error!("the default look: {error}, players stay invisible");

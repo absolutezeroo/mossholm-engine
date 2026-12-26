@@ -3,7 +3,7 @@
 //! (`session` in `bots.ron`). By default nothing: the server's own view distance, no far view,
 //! no declared look, which costs less than a player.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
 use game_content::config::Template;
@@ -35,6 +35,8 @@ pub struct LookParams {
     pub layers: BTreeMap<String, String>,
     #[serde(default)]
     pub colors: BTreeMap<String, u8>,
+    #[serde(default)]
+    pub parts: BTreeSet<String>,
 }
 
 impl LookParams {
@@ -44,6 +46,7 @@ impl LookParams {
             shape: self.shape.clone(),
             layers: self.layers.clone(),
             colors: self.colors.clone(),
+            parts: self.parts.clone(),
         })
     }
 }
@@ -61,8 +64,8 @@ impl Params for SessionParams {
         if self.looks.iter().any(|look| look.appearance().is_none()) {
             check.refuse(
                 "looks",
-                "names of 1 to 32 bytes of [a-z0-9_/:], within the protocol's number of layers \
-                 and colors",
+                "names of 1 to 32 bytes of [a-z0-9_/:], within the protocol's number of \
+                 layers, colors and parts",
             );
         }
     }

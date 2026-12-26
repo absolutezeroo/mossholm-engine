@@ -16,7 +16,7 @@ use game_content::{
     listing::folder_listing,
     pack::PackManifest,
     screens::{MAX_SCREEN_TEXTURE_SIDE, Screen, ScreenPack},
-    skins::{SkinsDef, WardrobePack, add_wardrobes, layer_pack},
+    skins::{MAX_PART_MODEL_BYTES, SkinsDef, WardrobePack, add_wardrobes, added_by},
     texture_meta::is_texture_meta,
 };
 use game_voxel::BlockRegistry;
@@ -237,6 +237,12 @@ fn character_of(
         })
         .collect();
     add_wardrobes(&mut def, &id, &ids, &packs).context("loading the wardrobes")?;
+    for (id, part) in &def.parts {
+        let model = content_dir
+            .join(added_by(id).unwrap_or(game))
+            .join(&part.model);
+        check_model(&model, MAX_PART_MODEL_BYTES).with_context(|| format!("the part `{id}`"))?;
+    }
     let mut character = decode_skins(content_dir, game, def)?;
     character.animations = animations.remove(&id).unwrap_or_default();
     character.packs = manifests.into_iter().map(|manifest| manifest.id).collect();
@@ -294,16 +300,8 @@ fn load_items_in_hand(
     for look in looks.values() {
         match &look.drawn {
             ItemDrawn::Model(model) => {
-                let path = content_dir.join(model);
-                let size = std::fs::metadata(&path)
-                    .with_context(|| format!("{}: reading {}", look.file, path.display()))?
-                    .len();
-                anyhow::ensure!(
-                    size <= MAX_ITEM_MODEL_BYTES,
-                    "{}: {} has {size} bytes, at most {MAX_ITEM_MODEL_BYTES}",
-                    look.file,
-                    path.display()
-                );
+                check_model(&content_dir.join(model), MAX_ITEM_MODEL_BYTES)
+                    .with_context(|| look.file.clone())?;
             }
             ItemDrawn::Picture(picture) => {
                 let decoded = decode_item_picture(&content_dir.join(picture))
@@ -314,6 +312,19 @@ fn load_items_in_hand(
         }
     }
     Ok(ItemsInHand { looks, pictures })
+}
+
+/// The model `path` is there, and has at most `most` bytes: judged before anything loads it.
+fn check_model(path: &Path, most: u64) -> anyhow::Result<()> {
+    let size = std::fs::metadata(path)
+        .with_context(|| format!("reading {}", path.display()))?
+        .len();
+    anyhow::ensure!(
+        size <= most,
+        "{} has {size} bytes, at most {most}",
+        path.display()
+    );
+    Ok(())
 }
 
 /// Its size is read from its header, before anything is decoded.
@@ -355,15 +366,8 @@ fn load_animations(
         .context("loading the animations")?;
     for character in animations.values() {
         for (model, file) in character.models() {
-            let path = content_dir.join(model);
-            let size = std::fs::metadata(&path)
-                .with_context(|| format!("{file}: reading {}", path.display()))?
-                .len();
-            anyhow::ensure!(
-                size <= MAX_CLIP_MODEL_BYTES,
-                "{file}: {} has {size} bytes, at most {MAX_CLIP_MODEL_BYTES}",
-                path.display()
-            );
+            check_model(&content_dir.join(model), MAX_CLIP_MODEL_BYTES)
+                .with_context(|| file.to_owned())?;
         }
     }
     Ok(animations)
@@ -565,7 +569,7 @@ fn decode_skins(content_dir: &Path, pack: &str, def: SkinsDef) -> anyhow::Result
     let mut errors = Vec::new();
     for (id, layer) in &def.layers {
         let file = content_dir
-            .join(layer_pack(id).unwrap_or(pack))
+            .join(added_by(id).unwrap_or(pack))
             .join(&layer.image);
         // Each layer's shape is known: the file, or the wardrobe that added it, was checked.
         let layout = def.shapes.get(&layer.shape).map(|shape| shape.layout);

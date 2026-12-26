@@ -7,7 +7,6 @@
 
 use std::collections::BTreeMap;
 
-use bevy::animation::{AnimatedBy, AnimationTargetId};
 use bevy::prelude::*;
 use bevy::world_serialization::WorldInstanceReady;
 
@@ -15,6 +14,8 @@ use super::PlayerSkins;
 use super::animation::{Animator, ClipBone, Joint, MID};
 use super::assets::CharacterKit;
 use super::looks::LookSlot;
+use super::material::{LoaderPlayer, NotShapes};
+use super::parts::{Overlays, PartsOn};
 use super::skin_material::SkinMaterial;
 
 /// An entity drawn as a character; its `Transform` is at the feet. Inserted by
@@ -43,10 +44,6 @@ pub(super) fn plugin(app: &mut App) {
             .in_set(crate::schedule::ClientSet::Scene),
     );
 }
-
-/// What a pack's model may bring besides its shapes: a camera in it would draw to the window, and
-/// be taken for the player's.
-pub(super) type NotShapes = (Camera3d, Camera, PointLight, SpotLight, DirectionalLight);
 
 /// What was built from the character before goes, with the look row it wore: each player is built
 /// again once the new kit is there.
@@ -105,18 +102,25 @@ fn assemble(
         nodes.any(|node| node == name.strip_suffix(MID).unwrap_or(name))
     };
 
+    let is_overlay = |name: &str| {
+        let mut shapes = def.shapes.values();
+        shapes.any(|shape| shape.overlays.iter().any(|overlay| overlay == name))
+    };
+
     let mut bones = BTreeMap::new();
+    let mut overlays = BTreeMap::new();
     for entity in children.iter_descendants(model) {
-        // Every node of the model is a target of the loader's player: Bevy would visit them all,
-        // every frame, for clips it does not play.
         commands
             .entity(entity)
-            .remove::<(AnimationPlayer, AnimationTargetId, AnimatedBy)>()
+            .remove::<LoaderPlayer>()
             .remove::<NotShapes>();
-        if let Ok(name) = names.get(entity)
-            && is_node(name.as_str())
-        {
-            bones.entry(name.as_str().to_owned()).or_insert(entity);
+        if let Ok(name) = names.get(entity) {
+            // A mesh is a child of its node, and may have its name: the node comes first.
+            if is_node(name.as_str()) {
+                bones.entry(name.as_str().to_owned()).or_insert(entity);
+            } else if is_overlay(name.as_str()) {
+                overlays.entry(name.as_str().to_owned()).or_insert(entity);
+            }
         }
         // The glTF loader's material becomes the skin material every player shares, so every
         // player's mesh batches with the others'.
@@ -144,11 +148,16 @@ fn assemble(
         commands.entity(model).insert(Animator::new(moved));
     }
     debug!("Character model ready: {} skeleton nodes", bones.len());
-    commands.entity(model).insert(CharacterBones(bones));
+    commands.entity(model).insert((
+        CharacterBones(bones),
+        Overlays(overlays),
+        PartsOn::default(),
+    ));
 }
 
 #[cfg(test)]
 mod tests {
+    use bevy::animation::{AnimatedBy, AnimationTargetId};
     use bevy::asset::uuid::Uuid;
     use bevy::platform::collections::HashSet;
     use game_content::animations::BodySlot;

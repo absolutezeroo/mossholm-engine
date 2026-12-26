@@ -32,7 +32,7 @@ MoveAction(MoveInput { yaw: 0, buttons: 144, fly_speed: 0, modes: 0, pitch: 0 })
 MoveAction(MoveInput { yaw: 0, buttons: 129, fly_speed: -3, modes: 0, pitch: 0 }) -> 00 81 fd 00 00
 MoveAction(MoveInput { yaw: 0, buttons: 128, fly_speed: 0, modes: 1, pitch: 0 }) -> 00 80 00 01 00
 MoveAction(MoveInput { yaw: 0, buttons: 0, fly_speed: 0, modes: 0, pitch: -127 }) -> 00 00 00 00 81
-PlayerAppearance(slim, hair: hair/long, hair: 3) -> 04 73 6c 69 6d 01 04 68 61 69 72 09 68 61 69 72 2f 6c 6f 6e 67 01 04 68 61 69 72 03
+PlayerAppearance(slim, hair: hair/long, hair: 3, my_mod:wings) -> 04 73 6c 69 6d 01 04 68 61 69 72 09 68 61 69 72 2f 6c 6f 6e 67 01 04 68 61 69 72 03 01 0c 6d 79 5f 6d 6f 64 3a 77 69 6e 67 73
 PlayerGaze { yaw: 0, pitch: 0 } -> 00 00
 PlayerGaze { yaw: 255, pitch: -127 } -> ff 81
 PlayerAction { act: Nothing, broken: 0, used: 0 } -> 00 00 00

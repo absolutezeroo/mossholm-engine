@@ -6,7 +6,7 @@
 //! and range come from the file reader's own rule, so the menu cannot offer what the file
 //! would refuse. A field without metadata is a developer setting applied live.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -328,6 +328,24 @@ impl<V: Serialize + DeserializeOwned> FieldType for BTreeMap<String, V> {
         match value {
             FieldValue::Text(text) => ron::from_str(&text).map_err(|error| error.to_string()),
             other => mismatch("a map as text", &other),
+        }
+    }
+
+    fn kind(_: Option<(Self, Self)>) -> FieldKind {
+        FieldKind::Ron
+    }
+}
+
+impl FieldType for BTreeSet<String> {
+    fn to_value(&self) -> FieldValue {
+        // As for a map.
+        FieldValue::Text(ron::to_string(self).unwrap_or_else(|_| "[]".to_owned()))
+    }
+
+    fn from_value(value: FieldValue) -> Result<Self, String> {
+        match value {
+            FieldValue::Text(text) => ron::from_str(&text).map_err(|error| error.to_string()),
+            other => mismatch("a list as text", &other),
         }
     }
 

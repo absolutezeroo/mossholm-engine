@@ -1,11 +1,11 @@
 //! The rules of a blocky character file, of its layer images and of a look
 //! (`docs/specs/characters.md`, "Rules checked").
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
-    LayerPixels, Look, MAX_LAYOUT_SIDE, MAX_LOOK_NAME_BYTES, MAX_RAMPS, MAX_SKIN_LAYERS,
-    MAX_TINT_CHANNELS, RAMP_LEN, SkinsDef,
+    GeometryPart, LayerPixels, Look, MAX_LAYOUT_SIDE, MAX_LOOK_NAME_BYTES, MAX_LOOK_PARTS,
+    MAX_RAMPS, MAX_SKIN_LAYERS, MAX_TINT_CHANNELS, RAMP_LEN, SkinsDef,
 };
 use crate::{ContentError, parse_hex_color};
 
@@ -38,12 +38,22 @@ pub enum LookError {
         category: String,
         layer: String,
     },
+    #[error("unknown part `{0}`")]
+    UnknownPart(String),
+    #[error("parts `{first}` and `{second}` both take the slot `{slot}`")]
+    SameSlot {
+        slot: String,
+        first: String,
+        second: String,
+    },
+    #[error("{0} parts, past the {MAX_LOOK_PARTS} a look may wear")]
+    TooManyParts(usize),
 }
 
 /// Checks a look against the file: a known shape, at most [`MAX_SKIN_LAYERS`] known layers of
-/// that shape, each under its own category, its shape's body worn as it is, and a palette
-/// entry in range for every channel (none for an unknown one). The first problem found is
-/// returned.
+/// that shape, each under its own category, its shape's body worn as it is, a palette
+/// entry in range for every channel (none for an unknown one), and at most [`MAX_LOOK_PARTS`] known
+/// parts, each of a slot of its own. The first problem found is returned.
 pub fn validate_look(def: &SkinsDef, look: &Look) -> Result<(), LookError> {
     let Some(shape) = def.shapes.get(&look.shape) else {
         return Err(LookError::UnknownShape(look.shape.clone()));
@@ -92,6 +102,22 @@ pub fn validate_look(def: &SkinsDef, look: &Look) -> Result<(), LookError> {
             return Err(LookError::ColorOutOfRange {
                 channel: channel.clone(),
                 index,
+            });
+        }
+    }
+    if look.parts.len() > MAX_LOOK_PARTS {
+        return Err(LookError::TooManyParts(look.parts.len()));
+    }
+    let mut slots = BTreeMap::new();
+    for id in &look.parts {
+        let Some(part) = def.parts.get(id) else {
+            return Err(LookError::UnknownPart(id.clone()));
+        };
+        if let Some(first) = slots.insert(&part.slot, id) {
+            return Err(LookError::SameSlot {
+                slot: part.slot.clone(),
+                first: first.clone(),
+                second: id.clone(),
             });
         }
     }
@@ -198,7 +224,8 @@ pub fn validate_skins(def: &SkinsDef) -> Vec<ContentError> {
         .map(|n| ("shapes", n))
         .chain(def.categories.iter().map(|n| ("categories", n)))
         .chain(def.layers.keys().map(|n| ("layers", n)))
-        .chain(def.channels.iter().map(|n| ("channels", n)));
+        .chain(def.channels.iter().map(|n| ("channels", n)))
+        .chain(def.parts.keys().map(|n| ("parts", n)));
     for (at, name) in names {
         if !is_look_name(name) {
             errors.push(ContentError::InvalidLookName {
@@ -212,7 +239,6 @@ pub fn validate_skins(def: &SkinsDef) -> Vec<ContentError> {
     if def.shapes.is_empty() {
         errors.push(ContentError::EmptyTable("shapes".into()));
     }
-    let mut overlays = BTreeSet::new();
     for (id, shape) in &def.shapes {
         check_path(
             &mut errors,
@@ -235,7 +261,6 @@ pub fn validate_skins(def: &SkinsDef) -> Vec<ContentError> {
                     name: overlay.clone(),
                 });
             }
-            overlays.insert(overlay.as_str());
         }
     }
 
@@ -341,7 +366,6 @@ pub fn validate_skins(def: &SkinsDef) -> Vec<ContentError> {
     }
 
     // Bodies: each shape wears at least one layer, of its own, in a known category.
-    let mut body_categories = BTreeSet::new();
     for (id, shape) in &def.shapes {
         let at = format!("shapes.{id}.body");
         if shape.body.is_empty() {
@@ -354,7 +378,6 @@ pub fn validate_skins(def: &SkinsDef) -> Vec<ContentError> {
             });
         }
         for (category, layer_id) in &shape.body {
-            body_categories.insert(category.as_str());
             let at = format!("{at}.{category}");
             if !categories.contains(category.as_str()) {
                 unknown(&mut errors, at.clone(), "category", category);
@@ -379,35 +402,9 @@ pub fn validate_skins(def: &SkinsDef) -> Vec<ContentError> {
 
     // Geometry parts.
     for (id, part) in &def.parts {
-        check_path(
-            &mut errors,
-            format!("parts.{id}.model"),
-            &part.model,
-            ".glb",
-        );
-        if !nodes.contains(part.attach.as_str()) {
-            unknown(
-                &mut errors,
-                format!("parts.{id}.attach"),
-                "bone or attach point",
-                &part.attach,
-            );
-        }
-        for hidden in &part.hides {
-            if body_categories.contains(hidden.as_str()) {
-                errors.push(ContentError::OutOfRange {
-                    at: format!("parts.{id}.hides"),
-                    expected: "overlays or categories outside every shape's body: nothing hides the body",
-                });
-            } else if !overlays.contains(hidden.as_str()) && !categories.contains(hidden.as_str()) {
-                unknown(
-                    &mut errors,
-                    format!("parts.{id}.hides"),
-                    "overlay or category",
-                    hidden,
-                );
-            }
-        }
+        let at = format!("parts.{id}");
+        check_part(&mut errors, &at, part);
+        check_part_on(&mut errors, def, &at, part);
     }
 
     // The default look.
@@ -420,8 +417,55 @@ pub fn validate_skins(def: &SkinsDef) -> Vec<ContentError> {
     errors
 }
 
+/// What a part says of itself, whatever character wears it.
+pub(super) fn check_part(errors: &mut Vec<ContentError>, at: &str, part: &GeometryPart) {
+    if !is_look_name(&part.slot) {
+        errors.push(ContentError::InvalidLookName {
+            at: format!("{at}.slot"),
+            name: part.slot.clone(),
+        });
+    }
+    check_path(errors, format!("{at}.model"), &part.model, ".glb");
+}
+
+/// What a part says of the character `def`: where it hangs from, and what it hides.
+pub(super) fn check_part_on(
+    errors: &mut Vec<ContentError>,
+    def: &SkinsDef,
+    at: &str,
+    part: &GeometryPart,
+) {
+    let mut nodes = (def.bones.iter())
+        .chain(&def.secondary_bones)
+        .chain(&def.attach_points);
+    if !nodes.any(|node| *node == part.attach) {
+        errors.push(ContentError::UnknownName {
+            at: format!("{at}.attach"),
+            kind: "bone or attach point",
+            name: part.attach.clone(),
+        });
+    }
+    let shapes = || def.shapes.values();
+    for hidden in &part.hides {
+        if shapes().any(|shape| shape.body.contains_key(hidden)) {
+            errors.push(ContentError::OutOfRange {
+                at: format!("{at}.hides"),
+                expected: "overlays or categories outside every shape's body: nothing hides the body",
+            });
+        } else if !shapes().any(|shape| shape.overlays.contains(hidden))
+            && !def.categories.contains(hidden)
+        {
+            errors.push(ContentError::UnknownName {
+                at: format!("{at}.hides"),
+                kind: "overlay or category",
+                name: hidden.clone(),
+            });
+        }
+    }
+}
+
 /// A name a character's file may give: 1 to [`MAX_LOOK_NAME_BYTES`] bytes of `[a-z0-9_/]`. A look
-/// also carries the names of layers other packs add, `pack:name`.
+/// also carries the names of the layers and parts other packs add, `pack:name`.
 pub(super) fn is_look_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= MAX_LOOK_NAME_BYTES

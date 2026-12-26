@@ -10,8 +10,8 @@ protocol 32 4cedd3ddfadb6ea5 crates/game_protocol/tests/snapshots/ui_messages__g
 protocol 32 da03093b14be3193 crates/game_protocol/tests/snapshots/world_to_client__golden_wire_format.snap
 protocol 32 7885bb955030d542 crates/game_protocol/tests/lan_golden.rs
 protocol 32 567489bb8461e1b8 crates/game_protocol/tests/command_golden.rs
-protocol 32 b84cd8127b951362 crates/game_protocol/tests/appearance_golden.rs
-protocol 32 47ce8f68b7f367a3 crates/game_net/tests/snapshots/wire_format__golden_component_bytes.snap
+protocol 32 38634a45d793a47c crates/game_protocol/tests/appearance_golden.rs
+protocol 32 7ec608678ce6e118 crates/game_net/tests/snapshots/wire_format__golden_component_bytes.snap
 protocol 32 f84fc85ce593b536 crates/game_net/tests/snapshots/wire_format__golden_registration_order.snap
 protocol 32 eb159333cabf18fd crates/game_content/src/snapshot/snapshots/game_content__snapshot__tests__the_preimage_layout_is_pinned.snap
 chunk 1+32 e89a85e224f9c71b crates/game_voxel/src/chunk/snapshots/game_voxel__chunk__codec__tests__golden_direct.snap

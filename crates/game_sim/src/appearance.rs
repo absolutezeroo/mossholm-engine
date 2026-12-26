@@ -11,6 +11,7 @@ const _: () = assert!(
     game_protocol::MAX_LOOK_LAYERS == game_content::skins::MAX_SKIN_LAYERS
         && game_protocol::MAX_LOOK_COLORS == game_content::skins::MAX_TINT_CHANNELS
         && game_protocol::MAX_LOOK_NAME_BYTES == game_content::skins::MAX_LOOK_NAME_BYTES
+        && game_protocol::MAX_LOOK_PARTS == game_content::skins::MAX_LOOK_PARTS
 );
 
 /// The look `declared` resolves to on `def` (`game_content::skins::resolve_look`: never refused,
@@ -39,11 +40,15 @@ pub fn look_of(appearance: &Appearance) -> Look {
             .iter()
             .map(|c| (c.channel.as_str().to_owned(), c.entry))
             .collect(),
+        parts: (appearance.parts.as_slice().iter())
+            .map(|part| part.as_str().to_owned())
+            .collect(),
     }
 }
 
-/// `look` on the wire, layers and colours in name order; `None` if a name does not fit the
-/// wire or a list is past its cap.
+/// `look` on the wire, layers, colours and parts in name order; `None` if a name does not fit the
+/// wire or a list is past its cap. Of parts whose names are so long that the look would not fit a message
+/// ([`game_protocol::MAX_APPEARANCE_BYTES`]), the last ones stay out.
 #[must_use]
 pub fn appearance_of(look: &Look) -> Option<Appearance> {
     let layers = look
@@ -66,9 +71,65 @@ pub fn appearance_of(look: &Look) -> Option<Appearance> {
             })
         })
         .collect::<Option<Vec<_>>>()?;
-    Some(Appearance {
+    let mut appearance = Appearance {
         shape: LookName::new(&look.shape)?,
         layers: BoundedList::new(layers)?,
         colors: BoundedList::new(colors)?,
-    })
+        parts: BoundedList::new(Vec::new())?,
+    };
+    let mut room = appearance.room();
+    let mut parts = Vec::new();
+    for part in &look.parts {
+        let part = LookName::new(part)?;
+        let Some(left) = room.checked_sub(part.size()) else {
+            break;
+        };
+        room = left;
+        parts.push(part);
+    }
+    appearance.parts = BoundedList::new(parts)?;
+    Some(appearance)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn long(c: char, i: usize) -> String {
+        let end = format!("{i:02}");
+        c.to_string()
+            .repeat(game_protocol::MAX_LOOK_NAME_BYTES - end.len())
+            + &end
+    }
+
+    /// A look with the longest names everywhere keeps the parts that fit a message, and is read again.
+    #[test]
+    fn the_largest_look_fits_a_message() {
+        let mut look = Look {
+            shape: long('s', 0),
+            layers: (0..game_protocol::MAX_LOOK_LAYERS)
+                .map(|i| (long('c', i), long('l', i)))
+                .collect(),
+            colors: (0..game_protocol::MAX_LOOK_COLORS)
+                .map(|i| (long('h', i), u8::MAX))
+                .collect(),
+            parts: (0..game_protocol::MAX_LOOK_PARTS)
+                .map(|i| long('p', i))
+                .collect(),
+        };
+        let sent = appearance_of(&look).unwrap();
+        assert!(sent.size() <= game_protocol::MAX_APPEARANCE_BYTES);
+        assert_eq!(sent.parts.as_slice().len(), 2);
+        look.parts = [long('p', 0), long('p', 1)].into();
+        assert_eq!(look_of(&sent), look);
+        // Names as they are: all of them.
+        look.layers.clear();
+        look.parts = (0..game_protocol::MAX_LOOK_PARTS)
+            .map(|i| long('p', i))
+            .collect();
+        assert_eq!(look_of(&appearance_of(&look).unwrap()), look);
+        // A list past its cap.
+        look.parts.insert("one_more".to_owned());
+        assert_eq!(appearance_of(&look), None);
+    }
 }

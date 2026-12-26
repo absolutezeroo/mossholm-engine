@@ -245,6 +245,9 @@
         // A palette entry per colour channel.
         // At most 16 channels, each an entry of its palette, e.g. {"hair": 2}.
         // colors: {},
+        // What you wear beside your clothes, that the packs of a world bring: wings, a tail, a hat.
+        // At most 6 names, e.g. ["my_pack:wings"].
+        // parts: [],
     ),
     // What you read in the game.
     interface: (

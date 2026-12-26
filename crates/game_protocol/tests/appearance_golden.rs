@@ -28,11 +28,13 @@ fn golden_wire_format() {
             entry: 3,
         }])
         .unwrap(),
+        parts: BoundedList::new(vec![name("my_mod:wings")]).unwrap(),
     };
     // `ClientIntent` variant 4; the shape "slim" (length 4, then bytes); one layer, "hair"
-    // wearing "hair/long"; one colour, "hair" at entry 3.
+    // wearing "hair/long"; one colour, "hair" at entry 3; one part, "my_mod:wings".
     assert_eq!(
         hex(&ClientIntent::SetAppearance(look)),
-        "04 04 73 6c 69 6d 01 04 68 61 69 72 09 68 61 69 72 2f 6c 6f 6e 67 01 04 68 61 69 72 03"
+        "04 04 73 6c 69 6d 01 04 68 61 69 72 09 68 61 69 72 2f 6c 6f 6e 67 01 04 68 61 69 72 03 \
+         01 0c 6d 79 5f 6d 6f 64 3a 77 69 6e 67 73"
     );
 }

@@ -3,7 +3,9 @@
 //! packs differ, so the server, and each client again, turns it into the nearest look its own
 //! character file can draw, never refusing it.
 
-use super::{Look, MAX_SKIN_LAYERS, SkinsDef};
+use std::collections::BTreeSet;
+
+use super::{Look, MAX_LOOK_PARTS, MAX_SKIN_LAYERS, SkinsDef};
 
 /// The look `declared` becomes on `def`, always valid (`validate_look` passes on any input,
 /// given a valid `def`):
@@ -16,7 +18,9 @@ use super::{Look, MAX_SKIN_LAYERS, SkinsDef};
 ///   shape takes the default's layer of that category, if it fits the shape, else none;
 /// - categories past the file's, and layers past [`MAX_SKIN_LAYERS`], are dropped;
 /// - per channel: a colour within its palette is kept, a missing or out-of-range one takes the
-///   default's colour; channels the file does not know are dropped.
+///   default's colour; channels the file does not know are dropped;
+/// - an unknown part is not worn, and nothing takes its place; of several of one slot, the first by its
+///   id is; those past [`MAX_LOOK_PARTS`] are dropped.
 #[must_use]
 pub fn resolve_look(def: &SkinsDef, declared: &Look) -> Look {
     let shape = if def.shapes.contains_key(&declared.shape) {
@@ -67,9 +71,16 @@ pub fn resolve_look(def: &SkinsDef, declared: &Look) -> Look {
             .unwrap_or(0);
         colors.insert(channel.clone(), chosen);
     }
+    let mut slots = BTreeSet::new();
+    let parts = declared.parts.iter().filter(|id| {
+        let part = def.parts.get(*id);
+        part.is_some_and(|part| slots.insert(part.slot.as_str()))
+    });
+    let parts = parts.take(MAX_LOOK_PARTS).cloned().collect();
     Look {
         shape,
         layers,
         colors,
+        parts,
     }
 }

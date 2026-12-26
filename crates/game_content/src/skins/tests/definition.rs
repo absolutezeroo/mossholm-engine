@@ -223,9 +223,10 @@ fn categories_are_unique_and_layers_name_known_ones() {
 }
 
 #[test]
-fn parts_attach_to_known_nodes_and_hide_known_overlays_or_categories() {
+fn a_part_names_its_slot_a_known_node_and_what_it_hides() {
     let errors = errors_after(|d| {
         let hat = d.parts.get_mut("hat/straw").unwrap();
+        hat.slot = "Head".into();
         hat.model = "core://hat.glb".into();
         hat.attach = "hat_slot".into();
         hat.hides.push("cape".into());
@@ -233,6 +234,10 @@ fn parts_attach_to_known_nodes_and_hide_known_overlays_or_categories() {
     assert_eq!(
         errors,
         [
+            ContentError::InvalidLookName {
+                at: "parts.hat/straw.slot".into(),
+                name: "Head".into()
+            },
             ContentError::InvalidPath {
                 at: "parts.hat/straw.model".into(),
                 path: "core://hat.glb".into()

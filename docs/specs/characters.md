@@ -22,7 +22,7 @@ A new module `game_content::skins` reads `characters/<name>.ron` files of the ne
         "face/default": (category: "face", shape: "slim", image: "skins/slim/face/default.png"),
     },
     parts: {
-        "hat/straw": (model: "models/player/hat/straw.glb", attach: "head_slot", hides: ["hair_overlay"]),
+        "hat/straw": (slot: "head", model: "models/player/hat/straw.glb", attach: "head_slot", hides: ["hair_overlay"]),
     },
     defaults: (shape: "slim", layers: {"base": "base/default", "face": "face/default"}, colors: {"skin": 0}),
 )
@@ -32,13 +32,13 @@ A new module `game_content::skins` reads `characters/<name>.ron` files of the ne
 - **Layer texel** (RGBA8): R = shade (ramp position, `round(R / 255 × 7)`), G = channel (`0..channels.len()` the player channels in file order, then the fixed ramps in name order), B = 0 (reserved), A = 0 (not covered) or 255 (covered). A layer's image has its shape's layout size.
 - **Categories** are listed in draw order (first = bottom). A look holds at most one layer per category and at most `MAX_SKIN_LAYERS` = 8 layers.
 - **Body**: each shape's `body` maps categories to the layers every look on that shape wears (the survival pack: `base`). No look changes or removes them and no part hides them, so a character is always drawn (the owner's decision of 2026-12-21: the base is the player's body, as a Minecraft skin's model; ADR 0043 amendment "a look always wears its shape's body").
-- **Geometry parts** attach to a bone or attach point and `hides` names overlays of the shape or layer categories.
-- **Look**: a shape, a layer per category (by name) and a palette entry per player channel. On the wire by names (`game_protocol::Appearance`), resolved by `resolve_look` on each side, never refused (ADR 0043 amendment of 2026-12-21): the shape's body first, whatever was declared, then the other categories.
+- **Geometry parts** take a `slot` (a free name, one part worn in each), hang from a bone or attach point, and `hides` names overlays of the shape or layer categories.
+- **Look**: a shape, a layer per category (by name), a palette entry per player channel and at most `MAX_LOOK_PARTS` = 6 parts. On the wire by names (`game_protocol::Appearance`), resolved by `resolve_look` on each side, never refused (ADR 0043 amendment of 2026-12-21): the shape's body first, whatever was declared, then the other categories.
 - **Compositing**: `composite_texel(layers top-down, x, y, colors)` = the first covered texel from the top, its ramp entry for its channel (the player's palette entry, or the fixed ramp). The shader of CH3 does the same; a golden test pins the function.
 
 ## What other packs add
 
-A pack adds hairstyles and clothes to a character of a pack it depends on, usually the game's, without touching the game's files:
+A pack adds hairstyles, clothes and parts (wings, a tail, a hat) to a character of a pack it depends on, usually the game's, without touching the game's files:
 
 ```ron
 // content/mymod/wardrobes/player.ron
@@ -47,14 +47,19 @@ A pack adds hairstyles and clothes to a character of a pack it depends on, usual
     layers: {
         "hair/tail": (category: "hair", shape: "slim", image: "skins/hair/tail.png"),
     },
+    parts: {
+        "wings": (slot: "back", model: "models/wings.glb", attach: "back_slot"),
+    },
 )
 ```
 
 - The image is of the pack that writes the file (`content/mymod/skins/hair/tail.png`), encoded and sized as any layer of that shape.
 - Outside the file the layer is `mymod:hair/tail`: that is what a look names, and what a player writes in `client.ron`: `appearance: (layers: {"hair": "mymod:hair/tail"})`. The whole name is 32 bytes at most, so keep pack ids and names short. Two packs may use the same name.
 - It is worn in the worlds that play with the pack. Elsewhere, and on the screen of a player who has not the pack, the character's own layer of that category is drawn.
+- **A part** is a `.glb` of the pack, 4 MiB at most, its origin on the bone or attach point it hangs from, its front towards −Z, one unit to a block. `slot` is any name: parts of two packs that both say `back` are never worn together, so use the usual ones, `head`, `face`, `back`, `tail`. A look lists what it wears: `appearance: (parts: ["mymod:wings"])`. Without the pack, nothing is drawn in its place.
+- A part is only seen. What makes its wearer fly or run is an item's or a body's (ADR 0055, ADR 0082).
 - `cargo xtask content-report` reads these files as a server does; F3+A in the game reads them again.
-- Not possible yet: a new category, a new colour or palette, a new body shape, a geometry part. The character's own file has them.
+- Not possible yet: a part that moves, a new category, a new colour or palette, a new body shape (steps MC2 to MC5 below). The character's own file has the last three.
 
 ## Rules checked (CH1), each with a test
 
@@ -63,11 +68,11 @@ A pack adds hairstyles and clothes to a character of a pack it depends on, usual
 - Channels: at least one, unique, at most `MAX_TINT_CHANNELS` = 16; fixed ramp names unique and distinct from channels; channels plus fixed ramps at most 256.
 - Ramps: `RAMP_LEN` colours in `#rrggbb`; every channel has a palette of 1 to 256 ramps; no palette for an unknown channel.
 - Categories: at least one, unique. Layers: known category and shape, confined image path.
-- Parts: confined model, known attach node, `hides` naming an overlay of some shape or a category, never a body category.
+- Parts: a slot named as a look's names are, confined model, known attach node, `hides` naming an overlay of some shape or a category, never a body category.
 - Defaults: a known shape, each layer of its category and of that shape, at most `MAX_SKIN_LAYERS`, a colour in range for every channel and none for an unknown one.
 - Layer pixels (`validate_layer_pixels`): size equals the layout, A in {0, 255}, B = 0, G below the channel count.
-- Wardrobes (`add_wardrobes`, every error at once): file name, at most 64 KiB; a known character of a pack this one depends on; names of `[a-z0-9_/]`, 32 bytes with the pack's id, once per pack; a category and a shape the character has, never a category of the shape's body; an image inside the pack; at most `MAX_CHARACTER_LAYERS` = 256 layers with the character's own.
-- Looks (`validate_look`): known shape, layers known, of that shape, under their category, at most `MAX_SKIN_LAYERS`; a colour in range for every channel.
+- Wardrobes (`add_wardrobes`, every error at once): file name, at most 64 KiB; a known character of a pack this one depends on; names of `[a-z0-9_/]`, 32 bytes with the pack's id, once per pack; a category and a shape the character has, never a category of the shape's body; an image inside the pack; at most `MAX_CHARACTER_LAYERS` = 256 layers and `MAX_CHARACTER_PARTS` = 256 parts with the character's own.
+- Looks (`validate_look`): known shape, layers known, of that shape, under their category, at most `MAX_SKIN_LAYERS`; a colour in range for every channel; known parts, one to a slot, at most `MAX_LOOK_PARTS`.
 
 ## Steps
 
@@ -78,3 +83,15 @@ A pack adds hairstyles and clothes to a character of a pack it depends on, usual
 | CH3 | (CH3a done 2026-12-20: `content::load_player_skins` decodes and checks the layers; `character::skin::SkinData` builds the layer array, the ramp table and each look's row of words, proven texel for texel equal to `composite_texel` on three looks; CH3b done 2026-12-20: `SkinMaterial`, `skin.wesl`, the body and clips from `slim.glb`, every player on one material, `pack.ron` names `player`; CH3c done 2026-12-20: `skin_prepass.wesl` masks depth, normals and shadows by each look's coverage; CH3d done 2026-12-21: on the real game, after renaming the WGSL reserved word `layout` the run found, the character drawn, shadowed and outlined, walking and jumping, no error in the log) `game_client`: layers in a texture array per shape, ramps in a table, one material, the per-player row behind the `MeshTag` (next to the light at the eyes), `composite.wesl` mirroring `composite_texel`; the local player drawn with the default look | headless test: N looks, one material; screenshots on the real game |
 | CH4 | (done 2026-12-21, plan in ADR 0043's amendment of 2026-12-21: names on the wire, resolved never refused, no persistence) CH4a `game_content::skins::resolve_look`; CH4b `ClientIntent::SetAppearance(Appearance)` and the replicated `game_net::PlayerAppearance`, folded into the unreleased v14, changelog, goldens; CH4c the server (`game_server::appearance`: the game's `player_character` loaded at start, the latest declaration kept per player and applied at most once per `appearance_cooldown_ticks`, the default look from the spawn); CH4d the client (`character::looks`: the `appearance` section of `client.ron` over the game's defaults, declared when the player appears and on change; each player's look resolved against the local files and drawn through a shared, counted row of the looks buffer, its index in the `MeshTag`'s high 16 bits) | `game_server::appearance::tests` (unknown names fall back, last wins, cooldown and its wrap, unchanged not rewritten, no character drops), `game_protocol` round trip, decode bounds and golden, `character::looks::tests`, end to end `net::tests::appearance` |
 | CH5 | (the voxel humanoid retired and the docs updated 2026-12-21: `game_content::character`, `characters/humanoid.ron`, `models/humanoid/`, `tools/voxel_models/` (its study script moved to `tools/character_models/study.py`); the owner's look on the real game still to come) the voxel humanoid retired (`character` module, `models/humanoid/`, `tools/voxel_models/humanoid.py`), docs (ARCHITECTURE, GLOSSARY, crate AGENTS, skill) | `cargo xtask ci` green; the owner's look on the real game |
+
+## Modular character (ADR 0082)
+
+The owner's goal of 2026-12-26: a pack can add anything that is seen of a character, up to another body. Cosmetic only.
+
+| Step | Content | Done when |
+|---|---|---|
+| MC1 | Parts of packs: `parts` in `wardrobes/`, `slot`; `Look::parts`, the wire's `Appearance::parts` (protocol 32), the `appearance.parts` setting; `character::parts` hangs each from its bone, hides what it hides, lights it | tests of `skins`, `appearance`, `character::parts`; a part worn in the real game (owner check) |
+| MC2 | Parts that move: `plays`, a clip of the part's own model for each movement of the body (the slots of ADR 0074) | a pose follows the body's slot (test); the cost of 100 players with 3 moving parts measured |
+| MC3 | Categories, channels and palettes of packs, after the character's own; parts tinted by a channel | a layer of a pack's category in a pack's colour equals `composite_texel` (test) |
+| MC4 | Body shapes of packs, several drawn at once: a model, a skin layout and a body each, on the character's skeleton | two players of two shapes, each with its layers and the same clips (test) |
+| MC5 | What each bone is for (head, hand, chest...) said by the character's file | no bone name left in `game_client` (search) |

@@ -31,7 +31,7 @@ full format):
         "base/default": (category: "base", shape: "slim", image: "skins/slim/base/default.png"),
         "hair/short": (category: "hair", shape: "slim", image: "skins/slim/hair/short.png"),
     },
-    parts: {"hat/straw": (model: "models/player/hat/straw.glb", attach: "head_slot", hides: ["hair_overlay"])},
+    parts: {"hat/straw": (slot: "head", model: "models/player/hat/straw.glb", attach: "head_slot", hides: ["hair_overlay"])},
     defaults: (shape: "slim", layers: {"base": "base/default", "hair": "hair/short"}, colors: {"skin": 0, "hair": 0}),
 )
 ```
@@ -47,7 +47,7 @@ full format):
 | `palettes` | map from text to list of list of text | refused | Channel -> the closed list of ramps a player picks from. |
 | `categories` | list of text | refused | Layer categories in draw order: the first is drawn at the bottom. |
 | `layers` | map from text to [SkinLayer](#skinlayer) | refused | Layer id -> skin layer. Other packs add theirs in `wardrobes/`. |
-| `parts` | map from text to [GeometryPart](#geometrypart) | refused | Part id -> geometry part. |
+| `parts` | map from text to [GeometryPart](#geometrypart) | refused | Part id -> geometry part. Other packs add theirs in `wardrobes/`. |
 | `defaults` | [Look](#look) | refused | The look of a new character. |
 
 ## BodyShape
@@ -73,20 +73,22 @@ An image on its shape's layout, drawn over the layers of earlier categories.
 
 ## GeometryPart
 
-A rigid box model on a bone or attach point: a hat, a cape, a bag.
+A model hung from a bone or an attach point, for what no skin layer can draw: what stands out of the body. It is only seen: it gives its wearer nothing.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `model` | text | refused | glb relative to the pack directory. |
-| `attach` | text | refused | Bone or attach point it is parented to. |
-| `hides` | list of text | refused | Overlays of the shape or layer categories hidden while it is worn. |
+| `slot` | text | refused | The place it takes, a name of the pack's own choosing (`head`, `back`, `tail`): of two parts of one slot, whatever packs they come from, only one is worn. |
+| `model` | text | refused | glb relative to the pack directory. Its origin comes on what it hangs from, its front towards −Z, a block being one unit. |
+| `attach` | text | refused | The bone or attach point of the character it hangs from, and moves with. |
+| `hides` | list of text | allowed | Overlays of the shape or layer categories hidden while it is worn. |
 
 ## Look
 
-A character's look: a shape, a layer per category and a palette entry per channel.
+A character's look: a shape, a layer per category, a palette entry per channel, and the geometry parts it wears.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `shape` | text | refused | The body shape, one the character defines. |
 | `layers` | map from text to text | refused | Category -> layer id. |
 | `colors` | map from text to whole number, 0 to 255 | refused | Channel -> index into its palette. |
+| `parts` | list of text | allowed | The ids of the parts it wears, one of each slot at most. |

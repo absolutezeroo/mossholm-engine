@@ -75,6 +75,7 @@ fn the_declared_look_is_the_defaults_with_the_settings_over_them() {
         shape: String::new(),
         layers: [("hair".to_owned(), "hair/long".to_owned())].into(),
         colors: [("hair".to_owned(), 2)].into(),
+        ..AppearanceSettings::default()
     };
     let look = declared_look(&def, &settings);
     assert_eq!(look.shape, def.defaults.shape);
@@ -126,6 +127,57 @@ fn the_settings_refuse_what_the_wire_cannot_carry() {
         .collect();
     assert!(ColorChoices.check(&colors).is_err());
     assert!(ColorChoices.check(&[("a b".to_owned(), 0)].into()).is_err());
+}
+
+/// The settings' parts, known here or not, and the game's own in the slots they leave.
+#[test]
+fn the_declared_parts_are_the_settings_over_the_defaults() {
+    let content = crate::content::default_content_dir();
+    let mut def = crate::content::load_player_characters(&content)
+        .expect("the shipped player character")
+        .first
+        .def;
+    let mut add = |id: &str, slot: &str, own: bool| {
+        let part = game_content::skins::GeometryPart {
+            slot: slot.to_owned(),
+            model: "models/part.glb".to_owned(),
+            attach: "back_slot".to_owned(),
+            hides: Vec::new(),
+        };
+        def.parts.insert(id.to_owned(), part);
+        if own {
+            def.defaults.parts.insert(id.to_owned());
+        }
+    };
+    add("cape", "back", true);
+    add("tail", "tail", true);
+    add("mod:wings", "back", false);
+    let declared = |parts: &[&str]| {
+        let settings = AppearanceSettings {
+            parts: parts.iter().map(|&part| part.to_owned()).collect(),
+            ..AppearanceSettings::default()
+        };
+        let look = declared_look(&def, &settings);
+        assert!(game_sim::appearance_of(&look).is_some(), "it fits the wire");
+        look.parts.into_iter().collect::<Vec<_>>()
+    };
+    assert_eq!(declared(&[]), ["cape", "tail"]);
+    assert_eq!(declared(&["mod:wings"]), ["mod:wings", "tail"]);
+    assert_eq!(
+        declared(&["elsewhere:horn"]),
+        ["cape", "elsewhere:horn", "tail"]
+    );
+    let many: Vec<_> = (0..MAX_LOOK_PARTS).map(|i| format!("p{i}")).collect();
+    let many: Vec<_> = many.iter().map(String::as_str).collect();
+    assert_eq!(declared(&many), many);
+    let names = |names: &[&str]| names.iter().map(|&name| name.to_owned()).collect();
+    assert!(PartNames.check(&names(&many)).is_ok());
+    assert!(
+        PartNames
+            .check(&names(&[&many[..], &["more"]].concat()))
+            .is_err()
+    );
+    assert!(PartNames.check(&names(&["My Wings"])).is_err());
 }
 
 /// A look made for another game may name more categories than the wire carries once this

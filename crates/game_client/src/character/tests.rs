@@ -178,8 +178,9 @@ fn only_the_worlds_packs_change_its_players() {
     assert_eq!(idle(&enter(&mut app, &game)), "idle");
 }
 
-/// A world's packs add layers to the skin of its players, drawn from their own images; in a world
-/// without them there are none. An image of another size keeps the game's own character.
+/// A world's packs add layers to the skin of its players, drawn from their own images, and parts; in a
+/// world without them there are none. An image of another size, or a model that is not there, keeps the
+/// game's own character.
 #[test]
 fn a_worlds_packs_dress_its_players() {
     let packs = Packs::shipped("wardrobes");
@@ -203,6 +204,18 @@ fn a_worlds_packs_dress_its_players() {
             hair("skins/tail.png"),
         );
     }
+    for id in ["winged", "clipped"] {
+        packs.add_on(id);
+        packs.write(
+            &format!("{id}/wardrobes/player.ron"),
+            format!(
+                r#"(character: "{GAME_PACK_ID}:player", parts: {{
+                    "wings": (slot: "back", model: "models/wings.glb", attach: "back_slot"),
+                }})"#
+            ),
+        );
+    }
+    packs.write("winged/models/wings.glb", "");
     packs.write("barber/skins/tail.png", long);
     let mut small = std::io::Cursor::new(Vec::new());
     image::RgbaImage::new(2, 2)
@@ -228,6 +241,11 @@ fn a_worlds_packs_dress_its_players() {
 
     let faulty = enter(&mut app, &[&game[..], &["faulty"]].concat());
     assert_eq!(faulty.def, own.def);
+    // Parts too, whose model must be there.
+    let winged = enter(&mut app, &[&game[..], &["winged"]].concat());
+    assert_eq!(winged.def.parts["winged:wings"].attach, "back_slot");
+    let clipped = enter(&mut app, &[&game[..], &["clipped"]].concat());
+    assert_eq!(clipped.def, own.def);
     assert_eq!(enter(&mut app, &game).def, own.def);
 }
 

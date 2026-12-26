@@ -1,9 +1,9 @@
 //! `characters/<name>.ron` in the blocky format of ADR 0043: body shapes (boxes on the
 //! bones and one skin layout each), skin layers drawn in category order, tint channels
-//! coloured from palettes of ramps, geometry parts on bones, and the default look. Plain data,
+//! coloured from palettes of ramps, geometry parts hung from bones, and the default look. Plain data,
 //! parsed and checked here: the client composites the layers per pixel ([`composite_texel`]
 //! is the reference its shader mirrors), the server validates looks ([`validate_look`]).
-//! Other packs add layers to a character ([`add_wardrobes`]).
+//! Other packs add layers and parts to a character ([`add_wardrobes`], ADR 0082).
 //! Plan and texel encoding: `docs/specs/characters.md`.
 
 mod composite;
@@ -13,7 +13,7 @@ mod tests;
 mod validate;
 mod wardrobe;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Deserialize;
 
@@ -23,14 +23,18 @@ pub use composite::{LayerPixels, Ramp, composite_texel};
 pub use resolve::resolve_look;
 pub use validate::{LookError, validate_layer_pixels, validate_look, validate_skins};
 pub use wardrobe::{
-    MAX_CHARACTER_LAYERS, MAX_WARDROBE_FILE_BYTES, WardrobeFile, WardrobePack, add_wardrobes,
-    layer_pack,
+    MAX_CHARACTER_LAYERS, MAX_CHARACTER_PARTS, MAX_WARDROBE_FILE_BYTES, WardrobeFile, WardrobePack,
+    add_wardrobes, added_by,
 };
 
 /// Colours in a ramp, dark to light. A layer texel's shade picks one of them.
 pub const RAMP_LEN: usize = 8;
 /// Layers in one look: the shader walks at most this many per pixel.
 pub const MAX_SKIN_LAYERS: usize = 8;
+/// Geometry parts in one look: each is a model of its own beside the body.
+pub const MAX_LOOK_PARTS: usize = 6;
+/// The most bytes of a part's `.glb`, checked before it is loaded.
+pub const MAX_PART_MODEL_BYTES: u64 = 4 * 1024 * 1024;
 /// Channels a player colours: one palette choice each in a look.
 pub const MAX_TINT_CHANNELS: usize = 16;
 /// Largest side of a skin layout, in texels.
@@ -38,7 +42,7 @@ pub const MAX_LAYOUT_SIDE: u16 = 256;
 /// Ramps per palette, and channels plus fixed ramps: a texel names its channel in one byte, a
 /// look its palette entry in one byte.
 pub const MAX_RAMPS: usize = 256;
-/// Longest name a look carries (a shape, a category, a layer id, a channel): looks travel by
+/// Longest name a look carries (a shape, a category, a layer id, a part id, a channel): looks travel by
 /// names (ADR 0043 amendment of 2026-12-21), so every name must fit the wire's `LookName`
 /// (`game_protocol::MAX_LOOK_NAME_BYTES`, checked equal where both are known).
 pub const MAX_LOOK_NAME_BYTES: usize = 32;
@@ -71,7 +75,7 @@ const _: () = assert!(MAX_RAMPS == 256 && MAX_SKIN_LAYERS == 8 && MAX_LOOK_NAME_
 ///         "base/default": (category: "base", shape: "slim", image: "skins/slim/base/default.png"),
 ///         "hair/short": (category: "hair", shape: "slim", image: "skins/slim/hair/short.png"),
 ///     },
-///     parts: {"hat/straw": (model: "models/player/hat/straw.glb", attach: "head_slot", hides: ["hair_overlay"])},
+///     parts: {"hat/straw": (slot: "head", model: "models/player/hat/straw.glb", attach: "head_slot", hides: ["hair_overlay"])},
 ///     defaults: (shape: "slim", layers: {"base": "base/default", "hair": "hair/short"}, colors: {"skin": 0, "hair": 0}),
 /// )
 /// ```
@@ -97,7 +101,7 @@ pub struct SkinsDef {
     pub categories: Vec<String>,
     /// Layer id -> skin layer. Other packs add theirs in `wardrobes/`.
     pub layers: BTreeMap<String, SkinLayer>,
-    /// Part id -> geometry part.
+    /// Part id -> geometry part. Other packs add theirs in `wardrobes/`.
     pub parts: BTreeMap<String, GeometryPart>,
     /// The look of a new character.
     pub defaults: Look,
@@ -132,19 +136,26 @@ pub struct SkinLayer {
     pub image: String,
 }
 
-/// A rigid box model on a bone or attach point: a hat, a cape, a bag.
+/// A model hung from a bone or an attach point, for what no skin layer can draw: what stands out of the
+/// body. It is only seen: it gives its wearer nothing.
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GeometryPart {
-    /// glb relative to the pack directory.
+    /// The place it takes, a name of the pack's own choosing (`head`, `back`, `tail`): of two parts of
+    /// one slot, whatever packs they come from, only one is worn.
+    pub slot: String,
+    /// glb relative to the pack directory. Its origin comes on what it hangs from, its front towards
+    /// −Z, a block being one unit.
     pub model: String,
-    /// Bone or attach point it is parented to.
+    /// The bone or attach point of the character it hangs from, and moves with.
     pub attach: String,
     /// Overlays of the shape or layer categories hidden while it is worn.
+    #[serde(default)]
     pub hides: Vec<String>,
 }
 
-/// A character's look: a shape, a layer per category and a palette entry per channel.
+/// A character's look: a shape, a layer per category, a palette entry per channel, and the geometry
+/// parts it wears.
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Look {
@@ -154,6 +165,9 @@ pub struct Look {
     pub layers: BTreeMap<String, String>,
     /// Channel -> index into its palette.
     pub colors: BTreeMap<String, u8>,
+    /// The ids of the parts it wears, one of each slot at most.
+    #[serde(default)]
+    pub parts: BTreeSet<String>,
 }
 
 impl SkinsDef {
@@ -196,6 +210,23 @@ impl SkinsDef {
         self.categories
             .iter()
             .filter_map(|category| look.layers.get(category).map(String::as_str))
+    }
+
+    /// What the parts of `look` hide: overlays of its shape, and layer categories.
+    pub fn hidden_by<'a>(&'a self, look: &'a Look) -> impl Iterator<Item = &'a str> + 'a {
+        let parts = look.parts.iter().filter_map(|id| self.parts.get(id));
+        parts.flat_map(|part| part.hides.iter().map(String::as_str))
+    }
+
+    /// `look` without the layers its parts hide: what is drawn of it. The layers stay in the look, and
+    /// are seen again once the part is off.
+    #[must_use]
+    pub fn drawn(&self, look: &Look) -> Look {
+        let mut drawn = look.clone();
+        for hidden in self.hidden_by(look) {
+            drawn.layers.remove(hidden);
+        }
+        drawn
     }
 }
 

@@ -60,6 +60,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     Is the wheel easy to aim, and do the gestures look right?
     With a pack that has a `wardrobes/` file in the world and its layer in `client.ron`'s `appearance`:
     both players see it when both have the pack; one without it sees the game's own in its place.
+    The same with a part (`parts`, a `.glb` hung from `back_slot`): it is on the back and follows it, lit as
+    the player, and gone in a world without the pack.
     F3+A in the game after a change in `assets/animations/`: the player is drawn anew. Try `poise`:
     with `head_most: 10` and `lean: 0` the neck is stiff and the body stays straight.
     **Menus laid out by files** (ADR 0079): the title, the pause, the loading and saving screens

@@ -12,7 +12,8 @@
 //!   the arm that holds, mines and uses over it.
 //! - `own_view`: hides its own head from this client's player in first person.
 //! - `held`: the item in each hand, a child of the bone that holds it.
-//! - `material`: the lit material of held items and equipment, shared per source material.
+//! - `parts`: the models a look wears, hung from its bones (ADR 0082).
+//! - `material`: the lit material of held items and parts, shared per source material.
 //! - `light`: each character's meshes tagged with the terrain light at its eyes (ADR 0042);
 //!   the tag's high 16 bits name its look's row (`looks`).
 //! - `looks`: the look this player declares (`client.ron`'s `appearance`) and the row of the
@@ -25,6 +26,7 @@ pub mod light;
 pub(crate) mod looks;
 pub(crate) mod material;
 mod own_view;
+mod parts;
 mod reload;
 mod skin;
 pub(crate) mod skin_material;
@@ -91,6 +93,7 @@ impl Plugin for CharacterPlugin {
                 held::plugin,
                 looks::plugin,
                 own_view::plugin,
+                parts::plugin,
                 reload::plugin,
             ));
     }

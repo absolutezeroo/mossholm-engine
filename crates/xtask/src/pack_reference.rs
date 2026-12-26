@@ -87,7 +87,7 @@ const KINDS: [Kind; 20] = [
         "wardrobes",
         "wardrobes/<name>.ron",
         "WardrobeFile",
-        "Skin layers a pack adds to the character of another.",
+        "Skin layers and parts a pack adds to the character of another.",
     ),
     kind(
         "emotes",
