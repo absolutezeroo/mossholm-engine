@@ -27,10 +27,12 @@ pub(super) fn bench_worlds(root: &Path) -> PathBuf {
     root.join("target").join("fly-bench").join("worlds")
 }
 
-/// The seed of a run (`--seed`, else 42) and its world's folder name.
+/// The seed of a run (`--seed`, else 42) and its world's folder name, a scene's when it names one.
 pub(super) fn bench_world(options: &Options) -> (u64, String) {
     let seed = options.seed.unwrap_or(DEFAULT_BENCH_SEED);
-    (seed, format!("bench-{seed}"))
+    let world = options.world.as_deref();
+    let world = world.map_or_else(|| format!("bench-{seed}"), crate::bench_world::world_of);
+    (seed, world)
 }
 
 /// Opens the run's world through the title's menus: Solo, then its Play button, or New world
@@ -81,6 +83,9 @@ pub(super) fn open_world(
         on("solo")(view) && view.has_button("new-world")
     })?;
     if !list.has_button(&play) {
+        if options.world.is_some() {
+            return Err(format!("the game does not list {world} among its worlds"));
+        }
         println!("fly-bench: creating world {world} (seed {seed}, cheats allowed)");
         press(client, "new-world")?;
         step(client, "the new world form", &on("create_world"))?;

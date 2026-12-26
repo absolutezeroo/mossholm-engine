@@ -42,3 +42,5 @@ anyhow.workspace = true
 lightyear = { workspace = true, features = ["prediction"] }
 # The fly restore test holds a `MoveInput` by hand (the headless client writes none).
 game_protocol.workspace = true
+# The scenes of the benchmarks (`perf/scenes/`), read by the `bench_world` example.
+ron.workspace = true

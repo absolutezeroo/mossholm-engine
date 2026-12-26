@@ -56,6 +56,13 @@ fn options_have_defaults_and_bounds() {
     };
     assert!(options.noclip);
     assert_eq!((options.fly_speed, options.descend_ms), (Some(6), 3_000));
+    let Mode::Fly(options) =
+        parse_args(&args(&["game.exe", "--world", "machines", "--still"])).unwrap()
+    else {
+        panic!("a flight");
+    };
+    assert!(options.still);
+    assert_eq!(bench_world(&options).1, "bench-machines");
     let Mode::Fly(options) = parse_args(&args(&["game.exe", "--view-distance", "32"])).unwrap()
     else {
         panic!("a flight");
@@ -71,6 +78,9 @@ fn options_have_defaults_and_bounds() {
         &["game.exe", "--label", "a b"],
         &["game.exe", "--interval-ms", "5"],
         &["game.exe", "--wat", "1"],
+        &["game.exe", "--world", "../up"],
+        &["game.exe", "--world", "a", "--seed", "1"],
+        &["game.exe", "--world", "a", "--fresh"],
         &["a.exe", "b.exe"],
         &[],
         &["--compare"],

@@ -3952,6 +3952,7 @@ dependencies = [
  "game_sim",
  "game_voxel",
  "lightyear",
+ "ron",
 ]
 
 [[package]]
@@ -4092,6 +4093,7 @@ dependencies = [
  "hdrhistogram",
  "lightyear",
  "proptest",
+ "ron",
  "secrecy",
  "serde",
  "serde_json",

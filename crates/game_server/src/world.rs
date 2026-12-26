@@ -30,6 +30,7 @@ mod prefill;
 mod save;
 #[cfg(any(test, feature = "load_test"))]
 mod scatter;
+mod scene;
 mod sky;
 mod spawn;
 mod spawn_repair;
@@ -99,6 +100,7 @@ pub use save::{
 };
 #[cfg(any(test, feature = "load_test"))]
 pub use scatter::scatter_players;
+pub use scene::{Laid, Scene, Station, lay_scene};
 pub(crate) use sky::send_sky_changes;
 pub use sky::{ServerSky, SkyFacts};
 pub use spawn::{

@@ -38,6 +38,8 @@ pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
         interval_ms: 100,
         label: "run".to_owned(),
         seed: None,
+        world: None,
+        still: false,
         fresh: false,
         profile: false,
         capture: false,
@@ -55,6 +57,10 @@ pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
         }
         if arg == "--fresh" {
             options.fresh = true;
+            continue;
+        }
+        if arg == "--still" {
+            options.still = true;
             continue;
         }
         if arg == "--offscreen" {
@@ -108,6 +114,12 @@ pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
                 }
                 options.label = value.clone();
             }
+            "--world" => {
+                if !crate::bench_world::is_scene_name(value) {
+                    return Err(format!("--world: `{value}` names no scene"));
+                }
+                options.world = Some(value.clone());
+            }
             "--seed" => options.seed = Some(parse_number(flag, value)?),
             "--port" => options.port = in_range(flag, parse_number(flag, value)?, 1, u16::MAX)?,
             "--ready-timeout-s" => {
@@ -116,6 +128,9 @@ pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
             }
             _ => return Err(format!("unknown option {arg}\n\n{USAGE}")),
         }
+    }
+    if options.world.is_some() && (options.seed.is_some() || options.fresh) {
+        return Err("--world is a world already made: no --seed nor --fresh".to_owned());
     }
     options.exe = exe.ok_or_else(|| format!("which game executable?\n\n{USAGE}"))?;
     Ok(Mode::Fly(options))
