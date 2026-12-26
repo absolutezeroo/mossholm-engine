@@ -15,7 +15,9 @@ pub(crate) fn replace_textures(world: &mut World, mut textures: textures::BlockT
 }
 
 pub mod animation;
+pub mod blended_jobs;
 pub mod chunks;
+pub mod covered;
 pub mod culling;
 pub mod fall;
 pub mod far;

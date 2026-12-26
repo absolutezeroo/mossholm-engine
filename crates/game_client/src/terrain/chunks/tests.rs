@@ -90,6 +90,23 @@ fn chunk_entity_slices_cover_each_entity_once_after_removals() {
     all.sort();
     assert_eq!(seen, all);
     assert_eq!(seen.len(), 7);
+    // A chunk of two meshes comes once, with the first of them.
+    entities.insert(
+        (positions[1], Bucket::Cutout),
+        world.spawn_empty().id(),
+        Handle::default(),
+        MeshSize::default(),
+    );
+    let mut chunks: Vec<ChunkPos> = (0..3)
+        .flat_map(|index| entities.chunks_in_slice(index, 3))
+        .collect();
+    chunks.sort_by_key(|pos| (pos.x, pos.y, pos.z));
+    let mut kept: Vec<ChunkPos> = entities.positions().collect();
+    kept.sort_by_key(|pos| (pos.x, pos.y, pos.z));
+    assert_eq!(chunks, kept);
+    let buckets: Vec<Bucket> = entities.meshes_of(positions[1]).map(|m| m.0).collect();
+    assert_eq!(buckets, [Bucket::Opaque, Bucket::Cutout]);
+    entities.remove((positions[1], Bucket::Cutout));
     for (slot, &(pos, entity)) in entities.order.iter().enumerate() {
         let chunk = &entities.map[&pos];
         assert_eq!((chunk.slot, chunk.entity), (slot, entity));

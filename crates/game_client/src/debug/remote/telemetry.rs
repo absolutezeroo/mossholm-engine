@@ -418,6 +418,7 @@ mod tests {
             jitter: None,
             server: None,
             inspector: crate::debug::inspector::InspectorStatus::default(),
+            triangles: None,
         };
         TelemetryLine {
             t_ms,

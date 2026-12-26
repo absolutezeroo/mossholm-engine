@@ -412,6 +412,7 @@ mod tests {
                     moving_poses: Handle::default(),
                     model_corners: Handle::default(),
                     far: false,
+                    heat: false,
                 },
             });
         app.insert_resource(ChunkMaterial(handle.clone()));

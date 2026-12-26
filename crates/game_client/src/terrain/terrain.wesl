@@ -394,6 +394,22 @@ fn far_bottom(bits: u32, uv: vec2<f32>, ddx: vec2<f32>, ddy: vec2<f32>) -> vec3<
     return painted * srgb_to_linear(tint) * max(sky, shading_look.darkness);
 }
 
+// How much of a chunk's colour its heat hides.
+const HEAT_SHARE: f32 = 0.65;
+
+// The colour of a chunk by its share of the most triangles, which its tag says in 254 steps from
+// 1 (`game_client::debug::triangles::heat_level`): blue, green, yellow, then red. Grey: no tag.
+@if(TRIANGLE_HEAT)
+fn heat_colour(tag: u32) -> vec3<f32> {
+    if (tag == 0u) {
+        return vec3<f32>(0.3);
+    }
+    let along = 3.0 * f32(tag - 1u) / 254.0;
+    let low = mix(vec3<f32>(0.0, 0.1, 1.0), vec3<f32>(0.0, 0.7, 0.05), saturate(along));
+    let middle = mix(low, vec3<f32>(1.0, 0.7, 0.0), saturate(along - 1.0));
+    return mix(middle, vec3<f32>(1.0, 0.0, 0.0), saturate(along - 2.0));
+}
+
 @fragment
 fn fragment(
     varyings: TerrainVaryings,
@@ -528,5 +544,11 @@ fn fragment(
     );
     // The fog, of the sky's colour (the camera has no tonemapping, ADR 0044).
     out.color = with_fog(pbr_input, out.color, frame_light);
+    // Over the fog: a heavy chunk is to be seen from afar.
+    @if(TRIANGLE_HEAT)
+    out.color = vec4<f32>(
+        mix(out.color.rgb, heat_colour(mesh_functions::get_tag(varyings.look.w)), HEAT_SHARE),
+        out.color.a,
+    );
     return out;
 }

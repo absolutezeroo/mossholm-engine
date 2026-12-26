@@ -9,6 +9,23 @@ use crate::Result;
 /// `game/key`'s longest `duration_ms` (`RemoteSettings::max_key_duration_ms`).
 const MAX_HOLD_MS: u32 = 60_000;
 
+/// How high a flight forward rises first, in blocks: over the trees and the hills, which stop it.
+const RISE_BLOCKS: f64 = 120.0;
+/// How fast the player rises at the fly speed level 0, in blocks per second; every two levels
+/// double it (`game_sim`'s `FLY_VERTICAL_ACCEL` and `FLY_SPEED_FACTORS`).
+const RISE_SPEED: f64 = 7.5;
+/// The fly speed level of a flight forward: 44 blocks per second.
+const FLY_SPEED: i8 = 2;
+/// The rise of a run that stays where it is, or goes down again.
+const LOW_RISE_MS: u32 = 4_000;
+
+/// How long to rise at a fly speed `level` to be [`RISE_BLOCKS`] up.
+fn rise_ms(level: i8) -> u32 {
+    let speed = RISE_SPEED * 2_f64.powf(f64::from(level) / 2.0);
+    // At most a minute.
+    (1_000.0 * RISE_BLOCKS / speed).min(f64::from(MAX_HOLD_MS)) as u32
+}
+
 pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
     if args.first().map(String::as_str) == Some("--compare-profile") {
         return match args.get(1..) {
@@ -24,15 +41,17 @@ pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
         return Ok(Mode::Compare(files));
     }
     let mut exe = None;
+    let mut rise = None;
     let mut options = Options {
         exe: PathBuf::new(),
         seconds: 60,
-        rise_ms: 4_000,
+        rise_ms: LOW_RISE_MS,
         descend_ms: 0,
         noclip: false,
         fly_speed: None,
         view_distance: None,
         client: None,
+        video: None,
         yaw: 0.0,
         pitch: -20.0,
         interval_ms: 100,
@@ -86,7 +105,7 @@ pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
         match flag {
             "--seconds" => options.seconds = in_range(flag, parse_number(flag, value)?, 1, 60)?,
             "--rise-ms" => {
-                options.rise_ms = in_range(flag, parse_number(flag, value)?, 0, MAX_HOLD_MS)?;
+                rise = Some(in_range(flag, parse_number(flag, value)?, 0, MAX_HOLD_MS)?);
             }
             "--descend-ms" => {
                 options.descend_ms = in_range(flag, parse_number(flag, value)?, 0, MAX_HOLD_MS)?;
@@ -98,6 +117,7 @@ pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
                 options.fly_speed = Some(in_range(flag, parse_number(flag, value)?, -4, 6)?);
             }
             "--client" => options.client = Some(value.clone()),
+            "--video" => options.video = Some(value.clone()),
             "--yaw" => options.yaw = in_range(flag, parse_number(flag, value)?, -360.0, 360.0)?,
             "--pitch" => options.pitch = in_range(flag, parse_number(flag, value)?, -80.0, 60.0)?,
             "--interval-ms" => {
@@ -132,6 +152,13 @@ pub(super) fn parse_args(args: &[String]) -> Result<Mode> {
     if options.world.is_some() && (options.seed.is_some() || options.fresh) {
         return Err("--world is a world already made: no --seed nor --fresh".to_owned());
     }
+    if !options.still {
+        let level = *options.fly_speed.get_or_insert(FLY_SPEED);
+        if options.descend_ms == 0 {
+            options.rise_ms = rise_ms(level);
+        }
+    }
+    options.rise_ms = rise.unwrap_or(options.rise_ms);
     options.exe = exe.ok_or_else(|| format!("which game executable?\n\n{USAGE}"))?;
     Ok(Mode::Fly(options))
 }

@@ -33,8 +33,12 @@
 //!
 //! [`mesh_naive`]: crate::mesher::mesh_naive
 
+mod census;
 mod fluid;
 
+pub use census::{BlockTriangles, Merging, census};
+
+use super::buried::Buried;
 use super::joins::{face_texture, joined_texture};
 use super::mesh::quad_indices;
 use super::{
@@ -50,9 +54,9 @@ use crate::shape::ALL_FACES;
 /// Cells along a chunk edge.
 const SIZE: usize = 32;
 /// Cells along a padded edge.
-const SIDE: usize = PADDED as usize;
+pub(super) const SIDE: usize = PADDED as usize;
 /// Columns of the padded sample along one axis.
-const COLUMNS: usize = SIDE * SIDE;
+pub(super) const COLUMNS: usize = SIDE * SIDE;
 /// Bits `1..=32` of a padded column: the chunk's own cells (bits 0 and 33 are the border).
 const INTERIOR: u64 = ((1u64 << SIZE) - 1) << 1;
 /// For each axis, the two other axes, in the order of [`column`].
@@ -123,7 +127,7 @@ pub fn mesh_greedy(
 }
 
 /// Column index, along `axis`, of the padded cell `q` (each coordinate in `0..34`).
-fn column(axis: usize, q: [usize; 3]) -> usize {
+pub(super) fn column(axis: usize, q: [usize; 3]) -> usize {
     let [a, b] = OTHER_AXES[axis];
     q[a] + q[b] * SIDE
 }
@@ -150,6 +154,9 @@ struct Columns {
     moving: Vec<[i32; 3]>,
     /// The chunk's own cells whose look has a free model, likewise.
     models: Vec<[i32; 3]>,
+    /// The cells of which nothing is seen, once holes are closed. They still count as open for the
+    /// shading: that of what they touch by an edge stays as it was.
+    buried: Option<Buried>,
 }
 
 /// What [`Columns::new`] asks of a block, once for a run of it.
@@ -262,6 +269,12 @@ impl Columns {
                 }
             }
         }
+        let buried = from_afar
+            .then(|| Buried::find(&opaque[0], &boxed, padded.is_inhabited()))
+            .flatten();
+        if let Some(buried) = &buried {
+            boxed.retain(|&p| !buried.holds(p));
+        }
         Self {
             filled,
             opaque,
@@ -269,6 +282,7 @@ impl Columns {
             boxed,
             moving,
             models,
+            buried,
         }
     }
 
@@ -315,6 +329,16 @@ impl FaceKey {
 
     const fn lights(self) -> [[u8; 4]; 4] {
         self.1
+    }
+
+    /// This key, the same whatever the ambient occlusion.
+    const fn without_occlusion(self) -> Self {
+        Self(self.0 & !(0xff << 48), self.1)
+    }
+
+    /// This key, the same whatever the light.
+    const fn without_light(self) -> Self {
+        Self(self.0, [[0; 4]; 4])
     }
 
     fn texture(self) -> FaceTexture {
@@ -366,6 +390,18 @@ impl Slices {
         uniform: Option<Light>,
         mesh: &mut ChunkMesh,
     ) {
+        let mut any = self.find_visible(axes, columns);
+        while any != 0 {
+            let bit = any.trailing_zeros() as usize;
+            any &= any - 1;
+            self.fill(axes, bit, padded, columns, registry, appearances, uniform);
+            self.merge(axes, bit - 1, padded, mesh);
+        }
+    }
+
+    /// Finds the visible faces of direction `axes`. The slices that have one: bit `i` for the
+    /// padded cells `i` along the normal.
+    fn find_visible(&mut self, axes: &FaceAxes, columns: &Columns) -> u64 {
         let normal = axes.face.offset();
         let n = axis_of(normal);
         let [a, b] = OTHER_AXES[n];
@@ -376,25 +412,25 @@ impl Slices {
                 let mut q = [0; 3];
                 (q[a], q[b]) = (qa, qb);
                 let index = column(n, q);
-                // Front cells hiding the face this one touches (their opposite face).
-                let covering = columns.covering[axes.face.opposite() as usize][index];
+                let buried = columns
+                    .buried
+                    .as_ref()
+                    .map_or(0, |buried| buried.column(n, index));
+                // Front cells hiding the face this one touches (their opposite face), and those
+                // from which nothing is seen.
+                let covering = columns.covering[axes.face.opposite() as usize][index] | buried;
                 // The front cell of bit `i` is bit `i + 1` along `+axis`, `i - 1` along `-axis`.
                 let front = if normal[n] > 0 {
                     covering >> 1
                 } else {
                     covering << 1
                 };
-                let visible = columns.filled[n][index] & !front & INTERIOR;
+                let visible = columns.filled[n][index] & !front & !buried & INTERIOR;
                 self.visible[(qb - 1) * SIZE + (qa - 1)] = visible;
                 any |= visible;
             }
         }
-        while any != 0 {
-            let bit = any.trailing_zeros() as usize;
-            any &= any - 1;
-            self.fill(axes, bit, padded, columns, registry, appearances, uniform);
-            self.merge(axes, bit - 1, padded, mesh);
-        }
+        any
     }
 
     /// Keys the visible faces of the slice of padded cells `bit` along the normal.
@@ -463,16 +499,21 @@ impl Slices {
 
     /// Merges the faces [`Self::fill`] found in `slice` into quads appended to `mesh`.
     fn merge(&mut self, axes: &FaceAxes, slice: usize, padded: &PaddedChunk, mesh: &mut ChunkMesh) {
-        let normal = axes.face.offset();
-        let (n, ua, va) = (axis_of(normal), axis_of(axes.u), axis_of(axes.v));
-        merge_slice(&mut self.rows, &self.keys, |[u, v], size, key| {
-            let mut origin = [0; 3];
-            origin[n] = slice as i32;
-            origin[ua] = u as i32;
-            origin[va] = v as i32;
+        merge_slice(&mut self.rows, &self.keys, |at, size, key| {
+            let origin = cell_of(axes, slice, at);
             push_quad(mesh, axes, origin, size, padded.get(origin), key);
         });
     }
+}
+
+/// The chunk-local cell of face (u, v) of `slice`, the chunk coordinate along the normal.
+#[inline]
+fn cell_of(axes: &FaceAxes, slice: usize, [u, v]: [usize; 2]) -> [i32; 3] {
+    let mut cell = [0; 3];
+    cell[axis_of(axes.face.offset())] = slice as i32;
+    cell[axis_of(axes.u)] = u as i32;
+    cell[axis_of(axes.v)] = v as i32;
+    cell
 }
 
 /// Merges one slice's faces into quads: `rows[v]` has bit `u` set where a face is to be drawn

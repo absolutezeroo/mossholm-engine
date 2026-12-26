@@ -15,6 +15,7 @@ use bevy::{
 use game_sim::VoxelWorld;
 use game_voxel::{BlockRegistry, ChunkPos};
 
+use super::afar::Holes;
 use super::attempts::{Attempts, Ending, Reason};
 use super::pacing::{ViewPoint, next_upload_estimate};
 use super::{known_empty, neighbours};
@@ -35,8 +36,8 @@ pub struct BuiltMesh {
     /// Which of the chunk's faces see each other (cave culling, `super::super::sight`);
     /// `None`: forget it (the chunk left).
     pub sight: Option<game_voxel::chunk::FaceConnectivity>,
-    /// Whether the holes of its blocks are closed (`super::afar`); `None`: it has none to close.
-    pub afar: Option<bool>,
+    /// Whether the holes of its blocks are closed; `None`: it has none to close.
+    pub holes: Option<Holes>,
     /// When the moving parts it names were read (`super::super::moving::passages`).
     pub parts: u64,
     /// When the work began and ended (`game_profiler::now`); zeros when there was none.
@@ -51,7 +52,7 @@ impl BuiltMesh {
         translucent: None,
         models: None,
         sight: None,
-        afar: None,
+        holes: None,
         parts: 0,
         built: [0; 2],
     };

@@ -14,6 +14,7 @@ use crate::debug::inspector::InspectorStatus;
 use crate::debug::overlay::lines::{cardinal, face_name, fly_speed_scale, yaw_degrees};
 use crate::debug::server_metrics::ServerMetricsSample;
 use crate::debug::status::{ConnectionState, DebugStatus, InventoryStatus, StatusSource};
+use crate::debug::triangles::report::TriangleReport;
 use crate::units::{blocks_per_second, to_blocks};
 
 pub const METHOD: &str = "game/status";
@@ -62,6 +63,9 @@ pub struct StatusJson {
     /// The block inspector: the block under the crosshair and the local
     /// player's last edits, newest first.
     pub inspector: InspectorJson,
+    /// Where the triangles go: absent until F3+T is shown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub triangles: Option<TriangleReport>,
 }
 
 /// The moment of the sky (`skies::hour::Moment`).
@@ -502,6 +506,7 @@ impl From<&DebugStatus> for StatusJson {
             },
             server: status.server.as_ref().map(ServerJson::from),
             inspector: InspectorJson::from(&status.inspector),
+            triangles: status.triangles.clone(),
         }
     }
 }
@@ -619,6 +624,7 @@ mod tests {
                 ..ServerMetricsSample::default()
             }),
             inspector: crate::debug::inspector::InspectorStatus::default(),
+            triangles: None,
         }
     }
 

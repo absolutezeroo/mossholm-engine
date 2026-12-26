@@ -68,6 +68,18 @@ section! {
         profiler: bool = Any,
         /// Frames over which the chunks in view are counted (a slice of them per frame).
         visible_chunks_frames: u32 = 1..=240,
+        /// Frames over which the triangles in view are added up for F3+T (a slice of the chunks
+        /// per frame).
+        triangle_frames: u32 = 1..=240,
+        /// Chunks counted block by block at the same time while F3+T is shown, each meshed once
+        /// more on a background thread.
+        triangle_counts: usize = 1..=64,
+        /// Blocks listed by F3+T, those that draw the most triangles.
+        triangle_blocks: usize = 1..=64,
+        /// Triangles from which a chunk is red on the heat map (F3+Y).
+        triangle_heat: u64 = 100..=1000000 => {
+            scale: Scale::Exponential,
+        },
         /// The local player's last edits the block inspector keeps, shown by the F3 overlay
         /// (read at start-up); 0 turns the edit trace off.
         edit_trace: usize = 0..=256 => {
@@ -158,6 +170,12 @@ section! {
         /// Shortest time between two walks of cave culling when only chunks changed, in ms
         /// (the camera entering another chunk walks at once).
         sight_rewalk_ms: u32 = 0..=5_000,
+        /// Blocks with many holes are seen through near the player. Off, they are drawn whole at
+        /// every distance: many more frames per second on a small graphics card.
+        open_holes: bool = Any => {
+            page: Page::Video,
+            level: Level::Player,
+        },
         /// Chunks away from the player from which blocks with holes are drawn closed, where the
         /// packs say so: far fewer triangles; 0 never closes them.
         fill_holes_from: u32 = 0..=64,
@@ -403,6 +421,12 @@ section! {
         animated_blocks: bool = Any => {
             page: Page::Video,
             level: Level::Player,
+        },
+        /// Leaves out what hides behind hills and walls: the same picture for less work of the
+        /// graphics card. Off only to look for a fault.
+        skip_covered: bool = Any => {
+            page: Page::Video,
+            level: Level::Advanced,
         },
         /// What draws the game: "auto", "vulkan" or "dx12" (Windows). One this machine cannot
         /// use gives way to "auto"; F3 shows the one in use.

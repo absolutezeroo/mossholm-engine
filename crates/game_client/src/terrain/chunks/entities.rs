@@ -56,6 +56,8 @@ pub enum Bucket {
 }
 
 impl Bucket {
+    pub const ALL: [Self; 4] = [Self::Opaque, Self::Cutout, Self::Translucent, Self::Models];
+
     /// Whether a mesh of it stands for the chunk's land, which the far view then leaves out: not
     /// models, which stop being drawn before the chunk does.
     fn is_land(self) -> bool {
@@ -166,6 +168,31 @@ impl ChunkEntities {
             .skip(index)
             .step_by(count.max(1))
             .map(|&(_, entity)| entity)
+    }
+
+    /// The meshes of chunk `pos`, in the order of [`Bucket::ALL`].
+    pub fn meshes_of(
+        &self,
+        pos: ChunkPos,
+    ) -> impl Iterator<Item = (Bucket, Entity, MeshSize)> + '_ {
+        Bucket::ALL.into_iter().filter_map(move |bucket| {
+            let chunk = self.map.get(&(pos, bucket))?;
+            Some((bucket, chunk.entity, chunk.size))
+        })
+    }
+
+    /// The chunks of slice `index` of `count`, as [`Self::slice`] cuts the entities: over `count`
+    /// calls, each chunk of an unchanged set comes once, with the first of its meshes.
+    pub fn chunks_in_slice(
+        &self,
+        index: usize,
+        count: usize,
+    ) -> impl Iterator<Item = ChunkPos> + '_ {
+        let entries = self.order.iter().skip(index).step_by(count.max(1));
+        entries.filter_map(|&((pos, bucket), _)| {
+            let (first, ..) = self.meshes_of(pos).next()?;
+            (first == bucket).then_some(pos)
+        })
     }
 
     /// Records `entity` as the mesh entity of chunk `pos` in `bucket` (`ChunkMeshes::apply`,

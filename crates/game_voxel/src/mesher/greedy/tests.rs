@@ -1,6 +1,8 @@
 //! The greedy mesher against the naive one, face by face, what it merges and never merges, and the
 //! size of its meshes.
 
+mod buried;
+mod counted;
 mod lit;
 mod merging;
 mod sizes;
@@ -204,15 +206,25 @@ fn assert_same_surface(chunk: ChunkPos, blocks: &[([i32; 3], BlockId)]) -> (Chun
     (naive, greedy)
 }
 
-/// The two meshers agree on `padded` seen from afar too, the leaves' holes closed.
-fn assert_same_from_afar(padded: PaddedChunk, registry: &BlockRegistry, looks: BlockAppearances) {
+/// `looks`, the holes of the leaves closed from afar.
+fn filled_leaves(looks: BlockAppearances) -> BlockAppearances {
     let last = usize::from(LEAVES.0);
-    let looks = looks.with_filled_afar((0..=last).map(|id| id == last).collect());
-    let padded = padded.from_afar(&looks);
-    let naive = mesh_naive(&padded, registry, &looks);
-    let greedy = mesh_greedy(&padded, registry, &looks);
-    assert_same_faces(&unit_faces(&greedy, &looks), &unit_faces(&naive, &looks));
-    assert!(quads(&greedy) <= quads(&naive));
+    looks.with_filled_afar((0..=last).map(|id| id == last).collect())
+}
+
+/// The two meshers agree on `padded` with the leaves' holes closed too, from afar then everywhere.
+fn assert_same_from_afar(padded: PaddedChunk, registry: &BlockRegistry, looks: BlockAppearances) {
+    let looks = filled_leaves(looks);
+    let mut padded = padded.from_afar(&looks);
+    for everywhere in [false, true] {
+        if everywhere {
+            padded = padded.filled_everywhere(&looks);
+        }
+        let naive = mesh_naive(&padded, registry, &looks);
+        let greedy = mesh_greedy(&padded, registry, &looks);
+        assert_same_faces(&unit_faces(&greedy, &looks), &unit_faces(&naive, &looks));
+        assert!(quads(&greedy) <= quads(&naive));
+    }
 }
 
 /// Equal sorted face lists, with a short report of the differences instead of two dumps

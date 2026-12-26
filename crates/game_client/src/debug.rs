@@ -18,6 +18,7 @@ pub mod remote;
 pub mod remote_settings;
 pub mod server_metrics;
 pub mod status;
+pub mod triangles;
 pub mod views;
 
 use std::time::Duration;
@@ -57,6 +58,10 @@ pub enum DebugAction {
     Characters,
     /// The profiler's recording started, or stopped and written (`capture`).
     Capture,
+    /// The panel of where the triangles go ([`triangles`]).
+    Triangles,
+    /// Each chunk coloured by how many triangles it draws.
+    TriangleHeat,
 }
 
 impl DebugAction {
@@ -77,6 +82,8 @@ impl DebugAction {
             Self::Languages => "read the language files again",
             Self::Characters => "read the characters, their animations and the skies again",
             Self::Capture => "record a capture of the profiler, or stop it",
+            Self::Triangles => "where the triangles go",
+            Self::TriangleHeat => "chunks coloured by their triangles, blue to red",
         }
     }
 }
@@ -155,6 +162,18 @@ pub struct DebugSettings {
     /// `research_notes/Rendering performance/view_distance_scaling.md`); 1 tests every chunk
     /// every frame.
     pub visible_chunks_frames: u32,
+    /// Frames over which the triangles in view are added up ([`triangles`]), a slice of the chunks
+    /// each.
+    pub triangle_frames: u32,
+    /// Chunks whose triangles are counted block by block at the same time, while the panel is
+    /// shown: each is meshed once more, on a background thread.
+    pub triangle_counts: usize,
+    /// Blocks the panel lists, those that draw the most.
+    pub triangle_blocks: usize,
+    /// The triangles from which a chunk is red on the heat map.
+    pub triangle_heat: u64,
+    /// The distances the panel tells apart, in chunks, the nearest first.
+    pub triangle_rings: Vec<u32>,
     /// The local player's last edits the block inspector keeps (the prediction, a placement's
     /// resolver steps, the server's answer), shown by the F3
     /// overlay and `game/status`; 0 turns the trace off (the prediction then runs untraced).
@@ -182,6 +201,9 @@ impl Default for DebugSettings {
                 (KeyCode::KeyL, DebugAction::Languages),
                 (KeyCode::KeyA, DebugAction::Characters),
                 (KeyCode::KeyP, DebugAction::Capture),
+                // Neither moves between an AZERTY keyboard and a QWERTY one.
+                (KeyCode::KeyT, DebugAction::Triangles),
+                (KeyCode::KeyY, DebugAction::TriangleHeat),
             ],
             graph_history: 240,
             graph_size: Vec2::new(240.0, 60.0),
@@ -218,6 +240,11 @@ impl Default for DebugSettings {
             profiler: cfg!(feature = "debug_remote"),
             capture_notice: Duration::from_secs(10),
             visible_chunks_frames: 8,
+            triangle_frames: 30,
+            triangle_counts: 4,
+            triangle_blocks: 12,
+            triangle_heat: 30_000,
+            triangle_rings: vec![4, 8, 16, 24, 32, 48],
             edit_trace: 16,
         }
     }
@@ -276,6 +303,7 @@ pub fn plugin(app: &mut App) {
         capture::plugin,
         graph::plugin,
         views::plugin,
+        triangles::plugin,
     ));
     // The local agent channel (ADR 0027), dev builds only.
     #[cfg(feature = "debug_remote")]

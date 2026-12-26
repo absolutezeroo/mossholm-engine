@@ -23,6 +23,7 @@ use lightyear::prelude::{Connected, Connecting, PingManager};
 use super::inspector::InspectorStatus;
 use super::overlay::lines::fly_top_speed;
 use super::server_metrics::{LatestServerMetrics, ServerMetricsSample};
+use super::triangles::{Triangles, report::TriangleReport};
 use crate::net::edit_trace::EditTrace;
 use crate::net::far_view::GrantedFarView;
 use crate::net::inventory::InventoryMirror;
@@ -82,6 +83,8 @@ pub struct DebugStatus {
     /// The block inspector: the block under the crosshair and the local
     /// player's last edits.
     pub inspector: InspectorStatus,
+    /// Where the triangles go, while F3+T is shown and once a report is made.
+    pub triangles: Option<TriangleReport>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -242,7 +245,11 @@ pub struct StatusSource<'w, 's> {
         Option<Res<'w, RenderAdapterInfo>>,
         Option<Res<'w, InventoryMirror>>,
         Option<Res<'w, SkyTime>>,
-        (Option<Res<'w, SkyWeather>>, Option<Res<'w, Skies>>),
+        (
+            Option<Res<'w, SkyWeather>>,
+            Option<Res<'w, Skies>>,
+            Option<Res<'w, Triangles>>,
+        ),
     ),
 }
 
@@ -336,7 +343,7 @@ impl StatusSource<'_, '_> {
                     .collect(),
             });
         let sky = self.extras.7.as_ref().and_then(|time| time.moment());
-        let (weather, skies) = &self.extras.8;
+        let (weather, skies, triangles) = &self.extras.8;
         let weather = sky.and_then(|moment| {
             let present = weather.as_ref()?.at(&moment)?.present;
             let (_, rules) = skies.as_ref()?.world()?;
@@ -393,6 +400,7 @@ impl StatusSource<'_, '_> {
                         self.extras.1.as_deref(),
                     )
                 }),
+            triangles: triangles.as_ref().and_then(|t| t.report().cloned()),
         }
     }
 }

@@ -20,6 +20,16 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 6b. **Leaves closed from afar.** Over a forest, look at the leaves 8 chunks away, then fly towards them:
    the colour stays the same where their holes close, nothing jumps. Compare with `fill_holes_from: 0`
    in the options (Meshing). Beyond the full chunks too: the far leaves are a little darker than before.
+   The trees more than 8 chunks away keep their trunks and every branch that shows: only those inside
+   whole leaves are gone. Then "See-through blocks" off (options, Video): leaves whole up to the player,
+   no hole between chunks, trees still right when one is cut or dug into; F3+T before and after.
+
+6c. **Hidden land skipped.** At view distance 32, walk between hills and turn fast, dig out of a cave, fly low
+   over a ridge: nothing appears late, no hole, no flicker at the ridges. Clouds, rain and particles still
+   there. Compare with "Skip what is hidden" off in the options (Video).
+
+6d. **Where the triangles go.** F3+T: the panel fits at the bottom right and its numbers are plausible; F3+Y: the
+   chunks are coloured, a forest warmer than a plain, and the colours go when it is pressed again.
 
 ## Blocks (15 minutes)
 

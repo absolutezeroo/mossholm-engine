@@ -6,6 +6,7 @@
 
 mod build;
 mod cells;
+mod count;
 mod entities;
 
 use std::sync::Arc;
@@ -25,7 +26,7 @@ use game_voxel::{
 use super::culling::{GpuCulling, fixed_bounds};
 use super::fall::columns::Drops;
 use super::material::TerrainMaterial;
-use super::meshing::{BuiltMesh, MeshQueue, Reason, SeenAfar, known_empty};
+use super::meshing::{BuiltMesh, Holes, MeshQueue, Reason, SeenAfar, known_empty};
 use super::models::ModelMesh;
 use super::moving::MovingParts;
 use super::moving::passages::{CellWritten, LiveParts};
@@ -35,6 +36,7 @@ pub use build::{bucket_mesh, build_mesh, packed_mesh, to_bevy_mesh};
 #[cfg(test)]
 pub use cells::block_or_air;
 pub use cells::{collision_cell, ray_cell};
+pub use count::{ChunkCounter, Counted};
 pub use entities::{Bucket, ChunkEntities, MeshSize};
 
 /// The meshes made within the frame, for the blocks the player changed.
@@ -124,8 +126,8 @@ pub struct Picture {
     pub shown: Vec<ShownCell>,
     /// Moving parts held by a slot of their own.
     pub parts: LiveParts,
-    /// Seen from so far that the holes of some blocks are closed ([`SeenAfar`]).
-    pub afar: bool,
+    /// Whether the holes of some blocks are closed ([`SeenAfar`]).
+    pub holes: Holes,
 }
 
 impl Picture {
@@ -134,7 +136,7 @@ impl Picture {
         Self {
             shown: drops.around(pos),
             parts: moving.live_in(pos),
-            afar: afar.is_afar(pos),
+            holes: afar.holes(pos),
         }
     }
 }
@@ -230,7 +232,7 @@ impl ChunkMeshes<'_, '_> {
         self.apply_models(pos, mesh.models);
         self.sight.set(pos, mesh.sight);
         self.moving.shown(pos, mesh.parts);
-        if self.afar.show(pos, mesh.afar) {
+        if self.afar.show(pos, mesh.holes) {
             self.queue.mesh_again(pos, Reason::Distance);
         }
     }

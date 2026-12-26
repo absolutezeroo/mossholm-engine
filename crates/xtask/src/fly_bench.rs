@@ -52,12 +52,14 @@ pub const USAGE: &str = "cargo xtask fly-bench <game executable> [options]
   At --view-distance 32, judges the `fly-bench` budgets of perf/budgets.json and fails when
   one is passed.
   --seconds N        forward flight time, 1 to 60 (default 60)
-  --rise-ms N        time spent rising before the flight, 0 to 60000 (default 4000)
+  --rise-ms N        time spent rising before the flight, 0 to 60000 (default: 120 blocks up, over
+                     the trees and the hills; 4000 with --still or --descend-ms)
   --descend-ms N     then time spent going down (left Ctrl), 0 to 60000 (default 0): with
                      --noclip, an underground flight through rock and caves
   --noclip           noclip while flying (`game/fly`; needs the world's cheats, which the
                      bench's world allows): terrain never stops the flight
-  --fly-speed N      requested fly speed level, -4 to 6 (`game/fly`; default: the game's 0)
+  --fly-speed N      requested fly speed level, -4 to 6 (`game/fly`; default: 2, 44 blocks per
+                     second; the game's 0 with --still)
   --view-distance N  the client's requested view distance in chunks, 2 to 32
                      (VOXEL_VIEW_DISTANCE; default: its client.ron's). The game runs with a
                      `server.ron` of defaults of its own (`target/fly-bench/server.ron`), so the
@@ -65,6 +67,8 @@ pub const USAGE: &str = "cargo xtask fly-bench <game executable> [options]
   --client SECTIONS  sections added to the bench's client.ron (all but `video` and `remote`,
                      which it sets), to compare two settings with one build, for example
                      --client \"meshing: (mesh_threads: 4)\"
+  --video FIELDS     fields added to its `video` section (all but `vsync` and `frame_cap`), for
+                     example --video \"skip_covered: false\"
   --yaw DEG          heading, 0 = north (-Z), 90 = west (default 0)
   --pitch DEG        camera pitch, -80 to 60 (default -20)
   --interval-ms N    telemetry interval, 10 to 60000 (default 100)
@@ -115,6 +119,7 @@ struct Options {
     fly_speed: Option<i8>,
     view_distance: Option<u8>,
     client: Option<String>,
+    video: Option<String>,
     yaw: f64,
     pitch: f64,
     interval_ms: u32,
@@ -306,11 +311,18 @@ fn fly(options: &Options) -> Result<()> {
     println!();
     let held_to = summary.frames.and_then(|frames| frames.held_to);
     let measured = summary.judged();
+    let stopped = summary.longest_stop.filter(|&seconds| seconds > 1.0);
     print!("{}", analysis::report(&[(options.label.clone(), summary)]));
     if let Some(rate) = held_to {
         println!(
             "fly-bench: the frames kept to {rate} per second: a screen or a limit held them (an \
              unfocused window, the driver's own VSync), so their times are not the game's work"
+        );
+    }
+    if let Some(seconds) = stopped.filter(|_| !options.still) {
+        println!(
+            "fly-bench: warning, the player stood {seconds:.0} s in one place: something was in the \
+             way (a higher --rise-ms), or a chunk not there yet; do not compare this flight"
         );
     }
     println!();

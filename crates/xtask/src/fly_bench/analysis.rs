@@ -146,12 +146,15 @@ pub struct FrameStats {
     pub held_to: Option<u16>,
 }
 
-/// The rate `times` keep to: their mean within 1 % of its period, and half of them near it.
-fn held_to(times: &[f64], mean: f64) -> Option<u16> {
+/// The rate `times` keep to: their mean within 1 % of its period, their median within 2 %, and half
+/// of them near it. A game that nothing holds has a mean that a few long frames pull over its median.
+fn held_to(times: &[f64], mean: f64, median: f64) -> Option<u16> {
     RATES.into_iter().find(|&rate| {
         let period = 1_000.0 / f64::from(rate);
         let near = |time: f64, share: f64| (time / period - 1.0).abs() <= share;
-        near(mean, 0.01) && 2 * times.iter().filter(|&&t| near(t, 0.15)).count() >= times.len()
+        near(mean, 0.01)
+            && near(median, 0.02)
+            && 2 * times.iter().filter(|&&t| near(t, 0.15)).count() >= times.len()
     })
 }
 
@@ -172,15 +175,16 @@ impl FrameStats {
         let mut sorted = times.to_vec();
         sorted.sort_by(f64::total_cmp);
         let mean = times.iter().sum::<f64>() / times.len() as f64;
+        let p50 = percentile(&sorted, 50.0);
         Some(Self {
             frames: times.len(),
             mean,
-            p50: percentile(&sorted, 50.0),
+            p50,
             p95: percentile(&sorted, 95.0),
             p99: percentile(&sorted, 99.0),
             worst: sorted.last().copied().unwrap_or(f64::NAN),
             hitches: times.iter().filter(|&&t| t > HITCH_MS).count(),
-            held_to: held_to(times, mean),
+            held_to: held_to(times, mean, p50),
         })
     }
 }
@@ -203,6 +207,8 @@ pub struct Summary {
     pub frames: Option<FrameStats>,
     /// Horizontal distance between the first and last player positions, in blocks.
     pub distance: Option<f64>,
+    /// The longest time without going anywhere, in seconds.
+    pub longest_stop: Option<f64>,
     /// Height change over the run, in blocks.
     pub climb: Option<f64>,
     /// First and last values.
@@ -216,6 +222,22 @@ fn first_last<T: Copy>(samples: &[Sample], field: impl Fn(&Sample) -> Option<T>)
     let first = samples.iter().find_map(&field)?;
     let last = samples.iter().rev().find_map(&field)?;
     Some((first, last))
+}
+
+/// The longest time, in seconds, the player stayed within half a block of a place, seen from above:
+/// what stands in the way of a flight shows there.
+fn longest_stop(samples: &[Sample]) -> Option<f64> {
+    let mut places = samples.iter().filter_map(|s| Some((s.t_ms, s.position?)));
+    let (mut since, mut at) = places.next()?;
+    let mut longest = 0.0_f64;
+    for (t_ms, place) in places {
+        if (place[0] - at[0]).hypot(place[2] - at[2]) > 0.5 {
+            (since, at) = (t_ms, place);
+        } else {
+            longest = longest.max(t_ms - since);
+        }
+    }
+    Some(longest / 1000.0)
 }
 
 pub fn summarize(samples: &[Sample]) -> Result<Summary> {
@@ -262,6 +284,7 @@ pub fn summarize(samples: &[Sample]) -> Result<Summary> {
         seconds: (last.t_ms - first.t_ms) / 1000.0,
         frames: FrameStats::of(&times),
         distance: positions.map(|(a, b)| ((b[0] - a[0]).powi(2) + (b[2] - a[2]).powi(2)).sqrt()),
+        longest_stop: longest_stop(samples),
         climb: positions.map(|(a, b)| b[1] - a[1]),
         chunks_loaded: first_last(samples, |s| s.chunks_loaded),
         chunks_meshed: first_last(samples, |s| s.chunks_meshed),
@@ -324,6 +347,10 @@ pub fn report(runs: &[(String, Summary)]) -> String {
             || "-".to_owned(),
             |d| format!("{d:.1} blocks ({:.1} /s)", d / s.seconds.max(f64::EPSILON)),
         )
+    });
+    row("longest stop", &|s| {
+        s.longest_stop
+            .map_or_else(|| "-".to_owned(), |seconds| format!("{seconds:.1} s"))
     });
     row("climb", &|s| {
         s.climb
@@ -401,6 +428,24 @@ mod tests {
 
     fn lines() -> Vec<&'static str> {
         FIXTURE.lines().collect()
+    }
+
+    #[test]
+    fn a_flight_stopped_by_something_says_how_long() {
+        let at = |t_ms: f64, z: f64| Sample {
+            t_ms,
+            position: Some([0.0, 60.0, z]),
+            ..parse_line(lines()[0]).unwrap()
+        };
+        let flying: Vec<Sample> = (0..50)
+            .map(|i| at(f64::from(i) * 100.0, f64::from(i) * -4.0))
+            .collect();
+        assert_eq!(longest_stop(&flying), Some(0.0));
+        let mut stopped = flying;
+        stopped.extend((50..=80).map(|i| at(f64::from(i) * 100.0, -200.0)));
+        stopped.push(at(8_100.0, -204.0));
+        assert_eq!(longest_stop(&stopped), Some(3.0));
+        assert_eq!(longest_stop(&[]), None);
     }
 
     #[test]
@@ -520,6 +565,17 @@ mod tests {
         assert_eq!(held(&[12.1, 14.0, 11.5, 13.2]), None);
         // The mean of a rate, but frames that go their own way.
         assert_eq!(held(&[8.0, 25.4, 9.0, 24.3]), None);
+    }
+
+    /// As a flight of 2026-12-26: 11.1 ms a frame by chance, from 9 to 16.
+    #[test]
+    fn a_mean_that_falls_on_a_rate_holds_nothing() {
+        let free = [9.0, 9.5, 10.0, 10.2, 10.3, 10.4, 11.0, 12.0, 13.0, 15.7];
+        let stats = FrameStats::of(&free).unwrap();
+        assert!((stats.mean - 1_000.0 / 90.0).abs() < 0.1);
+        assert_eq!(stats.held_to, None);
+        let held = [11.1, 11.2, 11.0, 11.1, 11.1, 14.0, 8.2, 11.1];
+        assert_eq!(FrameStats::of(&held).unwrap().held_to, Some(90));
     }
 
     #[test]
