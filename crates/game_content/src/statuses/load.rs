@@ -21,6 +21,9 @@ pub struct StatusSource<'a, S> {
     pub files: &'a [(S, S)],
 }
 
+/// The least a status that a fluid gives lasts, in milliseconds.
+const LEAST_OF_A_FLUID_MS: i32 = 1000;
+
 /// A status as its file says it.
 struct Written<'a> {
     file: String,
@@ -91,6 +94,14 @@ pub fn load_statuses<S: AsRef<str>>(
             if !known(status) {
                 errors.push(problem(&format!("block `{block}`"), unknown(status)));
             }
+        }
+        // It would be over, and given anew, many times a second.
+        if let Some(status) = &contact.gives
+            && let Some(lasts) = written.get(status).and_then(|one| one.rules.lasts_s)
+            && lasts < LEAST_OF_A_FLUID_MS
+        {
+            let message = format!("a fluid gives `{status}`: it lasts a second at least");
+            errors.push(problem(&format!("block `{block}`"), message));
         }
     }
     if errors.is_empty() {

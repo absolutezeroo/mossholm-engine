@@ -139,7 +139,11 @@ until something can be eaten.
   a body that would then outrun its own collisions is only slowed. A flight is never made faster:
   that is a right (`MoveAbilities`).
 - A fluid has its status start again once a second while a body is in it, whatever `again` says, so
-  that being in it costs no message a tick. One that lasts longer already is left alone.
+  that being in it costs no message a tick, and gives one of a second at least. One that lasts longer already is left alone.
+- While its player is being placed as it enters, a status waits. One that is over while its player is
+  dead is over: what follows it is given when the player is back, and lost if it leaves first.
+- One that forbids a flight waits for its player to be out of the blocks it goes through. Gravity
+  never goes so low that a body does not come down.
 - `then` may lead back to a status before it: each lasts a tick at least, so a loop only turns.
 - A harm that took nothing (resisted, or a free builder's) gives no status.
 - One who builds freely has statuses as others do, body included; its gauges are spared.

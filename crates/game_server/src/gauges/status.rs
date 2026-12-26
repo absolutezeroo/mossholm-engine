@@ -196,6 +196,11 @@ impl Moment {
         self.clock
     }
 
+    /// How many ticks it is after `earlier`.
+    const fn since(self, earlier: Self) -> u32 {
+        self.next.0.wrapping_sub(earlier.next.0)
+    }
+
     /// The first tick after `ticks` of them.
     fn plus(self, ticks: u32) -> u32 {
         self.next.0.wrapping_add(ticks.min(MAX_STATUS_TICKS))
@@ -267,6 +272,26 @@ impl Lasting<'_, '_> {
         self.keep(|held| kinds.of(held).is_some_and(|kind| kind.survives_death));
     }
 
+    /// The player entered at `entered`, and was being placed until the tick that is over: what did
+    /// nothing to its gauges meanwhile loses none of its time.
+    pub(super) fn placed(&mut self, entered: Moment) {
+        let waited = self.at.since(entered).saturating_sub(1);
+        if waited == 0 || waited > MAX_STATUS_TICKS {
+            return;
+        }
+        let mut list = self.statuses.iter().cloned().collect::<Vec<_>>();
+        let mut moved = false;
+        for held in &mut list {
+            if let Some(until) = &mut held.until {
+                *until = until.wrapping_add(waited);
+                moved = true;
+            }
+        }
+        if moved {
+            self.write(list);
+        }
+    }
+
     /// What the tick that is over does to them, its player being in the fluid of `contact`: those whose
     /// time is over end, then come those that follow them, and what the fluid and harms give.
     pub(super) fn step(&mut self, contact: Option<&FluidContact>) {
@@ -306,7 +331,7 @@ impl Lasting<'_, '_> {
         let Some((left, lasts)) = held.left(self.at.next).zip(status.lasts) else {
             return;
         };
-        if left.saturating_add(TICK_HZ) > lasts {
+        if left.saturating_add(TICK_HZ.min(lasts / 2).max(1)) > lasts {
             return;
         }
         let until = Some(self.at.plus(lasts));

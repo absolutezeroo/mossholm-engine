@@ -9,6 +9,7 @@ use game_voxel::SubBlockPos;
 use serde::{Deserialize, Serialize};
 
 use crate::physics::body::{Bodies, BodyState, Posture};
+use crate::physics::collision::overlaps_solid;
 use crate::physics::player::{MoveAbilities, MoveState, PlayerState, step_player};
 use crate::physics::statuses::{BodyChange, Statuses};
 use crate::{Blocks, Tick, VoxelWorld};
@@ -94,7 +95,15 @@ fn move_players(
             posture: named.map_or_else(Posture::default, |named| named.posture),
         };
         let own = bodies.motion(named.as_ref());
-        let change = statuses.map_or_else(BodyChange::default, |statuses| statuses.body(*tick));
+        let mut change = statuses.map_or_else(BodyChange::default, |statuses| statuses.body(*tick));
+        // No status leaves a body in the blocks it goes through (ADR 0031): there it flies as its own
+        // does, until it is out of them.
+        if change.changes_flight()
+            && state.movement.noclipping()
+            && overlaps_solid(&world, &blocks, own.held(state.posture).aabb(state.pos))
+        {
+            change = change.without_flight();
+        }
         // Worked out only for one that something changes.
         let changed = (change != BodyChange::default()).then(|| change.on(own));
         step_player(

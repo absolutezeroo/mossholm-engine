@@ -22,7 +22,7 @@ const HARMS: [(&str, &str); 3] = [
     ),
     ("cold.ron", r#"(takes_from: "m:life")"#),
 ];
-const STATUSES: [(&str, &str); 9] = [
+const STATUSES: [(&str, &str); 10] = [
     (
         "fire.ron",
         r#"(lasts_s: 4, gauges: [(gauge: "m:life", each_s: -1, harm: "m:burn")])"#,
@@ -39,6 +39,7 @@ const STATUSES: [(&str, &str); 9] = [
     ("long.ron", "(lasts_s: 2, again: extend)"),
     ("once.ron", "(lasts_s: 2, again: ignore)"),
     ("wet.ron", "()"),
+    ("upright.ron", "(cannot: [sneak])"),
     (
         "blow.ron",
         r#"(lasts_s: 1, gauges: [(gauge: "m:life", once: -5, harm: "m:burn")], then: "m:calm")"#,
@@ -399,6 +400,56 @@ fn statuses_are_saved_when_they_changed() {
     });
     assert_eq!(save(&mut game), Some(0), "over: its row goes");
     assert_eq!(save(&mut game), None);
+}
+
+/// The time a player spends being placed takes nothing from what lasts on it.
+#[test]
+fn a_status_waits_for_its_player_to_be_placed() {
+    let mut game = Game::new();
+    game.give("fire");
+    game.act(|lasting| lasting.gauges.entered = Some(lasting.at));
+    let mut player = game.app.world_mut().entity_mut(game.player);
+    player.insert(Placing::at_spawn(Tick(1)));
+    game.ticks(3 * SECOND);
+    let mut player = game.app.world_mut().entity_mut(game.player);
+    player.remove::<Placing>();
+    game.ticks(1);
+    assert_eq!(game.held(), [("fire", 1, Some(4 * S - 1))]);
+    game.ticks(1);
+    assert_eq!(game.held(), [("fire", 1, Some(4 * S - 2))]);
+}
+
+/// What is over is over, though the gauges cannot tell what their player does.
+#[test]
+fn a_status_ends_next_to_a_chunk_that_is_not_loaded() {
+    let mut game = Game::new();
+    game.give("fire");
+    game.ticks(SECOND);
+    let mut world = game.app.world_mut().resource_mut::<VoxelWorld>();
+    for chunk in [ChunkPos::new(0, 0, 0), ChunkPos::new(-1, 0, 0)] {
+        world.remove_chunk(chunk);
+    }
+    game.ticks(4 * SECOND);
+    let after = game.life();
+    assert!((15_900..=16_100).contains(&after), "{after}");
+    game.ticks(SECOND);
+    assert_eq!((game.life(), game.held().len()), (after, 0));
+}
+
+/// A body kept from sneaking does not, whatever key its player holds.
+#[test]
+fn what_a_status_forbids_is_not_done() {
+    let mut game = Game::new();
+    let sneaks = |game: &mut Game| {
+        let mut player = game.app.world_mut().entity_mut(game.player);
+        player.get_mut::<MoveState>().unwrap().prev_buttons = game_protocol::MoveInput::SNEAK;
+        game.ticks(1);
+        let gauges = game.app.world().get::<PlayerGauges>(game.player);
+        gauges.unwrap().held.doing().has(Doing::SNEAKING)
+    };
+    assert!(sneaks(&mut game));
+    assert!(game.give("upright"));
+    assert!(!sneaks(&mut game));
 }
 
 #[test]

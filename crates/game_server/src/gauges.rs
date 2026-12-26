@@ -12,8 +12,8 @@ use game_net::{PaysForBlocks, WorldChannel};
 use game_persistence::{StoredGauge, StoredStatus};
 use game_protocol::{BoundedList, GaugeNow, GaugesNow, WorldToClient};
 use game_sim::{
-    Blocks, Bodies, BodyState, Doing, GaugeNames, Gauges, GaugesHeld, MoveAbilities, MoveState,
-    PrevSimPos, SimPos, Statuses, Tick, VoxelWorld, doing,
+    Blocks, Bodies, BodyChange, BodyState, Doing, GaugeNames, Gauges, GaugesHeld, MoveAbilities,
+    MoveState, PrevSimPos, SimPos, Statuses, Tick, VoxelWorld, doing,
 };
 use lightyear::prelude::{ControlledBy, MessageSender};
 
@@ -48,6 +48,8 @@ pub(crate) struct PlayerGauges {
     saved: Vec<i32>,
     /// Its statuses of packs that are not here, saved again with the others.
     strangers: Vec<StoredStatus>,
+    /// When it entered, until its first tick in the world: its statuses wait for it.
+    entered: Option<Moment>,
     /// The statuses the database holds of it; `None` when that is not known.
     statuses_saved: Option<Vec<StoredStatus>>,
 }
@@ -70,13 +72,15 @@ impl PlayerGauges {
         }
     }
 
-    /// Its statuses are those the rows `stored` gave, but for the rows `strangers`.
+    /// Its statuses are those the rows `stored` gave at `at`, but for the rows `strangers`.
     pub fn with_statuses(
         mut self,
         stored: Vec<StoredStatus>,
         strangers: Vec<StoredStatus>,
+        at: Moment,
     ) -> Self {
         self.strangers = strangers;
+        self.entered = Some(at);
         self.statuses_saved = Some(stored);
         self
     }
@@ -136,6 +140,8 @@ impl PlayerGauges {
     fn come_back(&mut self, rules: &Gauges, now: u64) {
         rules.come_back(&mut self.held, now);
         self.harmed.forget();
+        // One who entered dead was not only being placed.
+        self.entered = None;
         self.told = false;
     }
 
@@ -266,18 +272,23 @@ fn step(
     for (entity, (feet, before, movement, state), pays, mut gauges, mut statuses, abilities) in
         &mut players
     {
-        let body = bodies.of(state);
+        let own = bodies.of(state);
+        // As it moved in the tick that is over: what a status forbids it did not do.
+        let change =
+            (statuses.as_ref()).map_or_else(BodyChange::default, |statuses| statuses.body(*tick));
+        let body = if change == BodyChange::default() {
+            own
+        } else {
+            change.on(&own)
+        };
         let places = (before.0, feet.0);
         let breathable = |fluid| content.breathable(fluid);
-        let Some((doing, fluid)) = doing(&world, &blocks, &body, places, movement, breathable)
-        else {
-            continue;
-        };
-        let doing = doing.with(Doing::BUILDS_FREELY, !pays);
+        let found = doing(&world, &blocks, &body, places, movement, breathable);
         let gauges = gauges.bypass_change_detection();
         if let Some(statuses) = &mut statuses {
             // Through blocks, it touches nothing.
-            let contact = (fluid.filter(|_| !movement.noclipping()))
+            let contact = (found.and_then(|(_, fluid)| fluid))
+                .filter(|_| !movement.noclipping())
                 .and_then(|fluid| content.flow.contact(fluid));
             let mut lasting = Lasting {
                 bodies: &content,
@@ -286,8 +297,18 @@ fn step(
                 statuses,
                 at,
             };
+            if let Some(entered) = lasting.gauges.entered.take() {
+                lasting.placed(entered);
+            }
             lasting.step(contact);
         }
+        let Some((doing, fluid)) = found else {
+            // Next to a cell that is not loaded it goes on as it did, but for what is over.
+            let doing = gauges.held.doing();
+            gauges.told &= !rules.step(&mut gauges.held, doing, now);
+            continue;
+        };
+        let doing = doing.with(Doing::BUILDS_FREELY, !pays);
         let PlayerGauges {
             held, harmed, told, ..
         } = gauges;

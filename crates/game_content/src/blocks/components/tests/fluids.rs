@@ -388,3 +388,18 @@ fn a_fluid_is_never_placeable() {
         "a `fluid` is never placed as a block",
     );
 }
+
+/// ADR 0086: what it gives it does not end, and it ends so many at most.
+#[test]
+fn a_fluid_does_not_end_the_status_it_gives() {
+    let contact = |more: &str| {
+        let file = fluid_file(SPREAD, MOTION);
+        file.replace("resets_fall: true", &format!("resets_fall: true, {more}"))
+    };
+    let both = r#"gives: Some("m:wet"), ends: ["m:dry", "m:wet"]"#;
+    let found = errors(&[block("flow", &contact(both))]);
+    assert!(found[0].contains("does not end it"), "{found:?}");
+    let many = vec![r#""m:dry""#; super::super::fluid::MAX_FLUID_ENDS + 1].join(", ");
+    let found = errors(&[block("flow", &contact(&format!("ends: [{many}]")))]);
+    assert!(found[0].contains("`contact.ends`"), "{found:?}");
+}

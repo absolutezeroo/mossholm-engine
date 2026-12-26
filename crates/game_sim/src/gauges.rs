@@ -13,7 +13,7 @@ use game_content::gauges::{
 use game_protocol::MoveInput;
 use game_voxel::{BlockId, BlockRegistry, SubBlockPos};
 
-use crate::physics::body::BodyMotion;
+use crate::physics::body::{BodyMotion, Modes};
 use crate::physics::player::MoveState;
 use crate::physics::swim::{fluid_at, fluid_contact};
 use crate::{TICK_HZ, VoxelWorld};
@@ -78,7 +78,10 @@ pub fn doing(
     let doing = Doing::default()
         .with(Doing::WALKING, goes && movement.on_ground && !flying)
         .with(Doing::SPRINTING, goes && held(MoveInput::SPRINT))
-        .with(Doing::SNEAKING, held(MoveInput::SNEAK) && !flying)
+        .with(
+            Doing::SNEAKING,
+            held(MoveInput::SNEAK) && body.can.has(Modes::SNEAK) && !flying,
+        )
         .with(
             Doing::SWIMMING,
             fluid.is_some() && !movement.on_ground && !flying,
@@ -328,6 +331,12 @@ impl GaugesHeld {
     #[must_use]
     pub fn flows(&self) -> &[Flow] {
         &self.flows
+    }
+
+    /// What the rates were last worked out for.
+    #[must_use]
+    pub const fn doing(&self) -> Doing {
+        self.doing
     }
 
     /// From `now` on, `sway` counts in place of what did.

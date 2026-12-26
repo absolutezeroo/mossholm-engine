@@ -22,6 +22,11 @@ pub const MAX_STATUS_TICKS: u32 = i32::MAX as u32;
 /// The most a body keeps of a value, all statuses together, in percent: five times.
 const MOST: i32 = 500;
 
+/// The least gravity statuses leave a body, in units a tick each tick, or its own when that is less:
+/// under it a fall never speeds up ([`BodyMotion`]'s own files are refused then), and a body that lands
+/// would bounce for ever.
+const LEAST_GRAVITY: i32 = 10;
+
 /// The statuses of a player, in the order it got them.
 ///
 /// Wire format: postcard, field order is part of the protocol.
@@ -84,6 +89,7 @@ pub struct BodyChange {
     pub sprint: i16,
     /// How high it jumps.
     pub jump: i16,
+    /// Never so little that it does not come down.
     pub gravity: i16,
     pub climb: i16,
     pub swim: i16,
@@ -132,6 +138,20 @@ impl BodyChange {
         }
     }
 
+    /// Whether it changes the way a body flies.
+    pub(crate) const fn changes_flight(self) -> bool {
+        self.fly != 0 || self.cannot & Self::NO_FLY != 0
+    }
+
+    /// This, but for what it does to a flight.
+    pub(crate) const fn without_flight(self) -> Self {
+        Self {
+            fly: 0,
+            cannot: self.cannot & !Self::NO_FLY,
+            ..self
+        }
+    }
+
     /// What `body` does once changed so. One that would then go too fast for its moves to be followed
     /// through the blocks ([`MAX_BODY_SWEEP`]) is only slowed, never sped up.
     #[must_use]
@@ -164,17 +184,18 @@ impl BodyChange {
         }
         for value in [
             &mut next.walk.sprint_accel,
-            &mut next.walk.sprint_speed,
             &mut next.air.sprint_accel,
             &mut next.jump.sprint_boost,
         ] {
             *value = part(*value, sprint);
         }
+        // What a body on foot is held to where something slows it, walking or not: never under its walk.
+        next.walk.sprint_speed = part(next.walk.sprint_speed, walk.max(sprint));
         for value in [&mut next.jump.velocity, &mut next.jump.release] {
             *value = to_jump(*value, jump);
         }
         for value in [&mut next.fall.gravity, &mut next.fall.falling] {
-            *value = part(*value, gravity);
+            *value = part(*value, gravity).max(LEAST_GRAVITY.min(*value));
         }
         for value in [
             &mut next.climb.up,

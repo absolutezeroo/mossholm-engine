@@ -204,7 +204,8 @@ impl BodyMotion {
         let sideways = in_flight.max(own + 2 * blocks);
         let vertical = top(fastest(self.fly.vertical_accel), self.fly.momentum)
             .max(per_tick(MAX_DRAG_SPEED))
-            .max(self.fall.max_speed);
+            .max(self.fall.max_speed)
+            .max(self.jump.velocity);
         let Postures {
             sneaking,
             swimming,

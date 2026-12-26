@@ -6,6 +6,7 @@ use game_voxel::{SUB_BLOCK_UNITS, SubBlockPos};
 use super::*;
 use crate::physics::movement::{PlayerInput, SimPos, player_bundle};
 use crate::physics::player::tests::{floor_world, input};
+use crate::physics::player::{MoveAbilities, MoveState, VERTICAL_DRAG, damp};
 use crate::test_app::sim_app;
 
 fn status(name: &str, until: Option<u32>, body: BodyChange) -> Status {
@@ -90,11 +91,23 @@ fn nothing_changed_is_the_body_itself_and_the_bounds_hold() {
         let changed = extreme.on(body);
         assert!(changed.worst_sweep() <= MAX_BODY_SWEEP, "{all}");
         assert!(changed.walk.accel >= 0 && changed.jump.velocity >= 0);
-        assert!(changed.fall.gravity >= 0);
+        // It still comes down, and lands.
+        assert!(changed.fall.gravity >= LEAST_GRAVITY.min(body.fall.gravity));
+        assert!(damp(changed.fall.falling, VERTICAL_DRAG) > 0);
         // Only the server's grant makes a flight faster.
         assert!(changed.fly.accel <= body.fly.accel);
         assert!(!changed.can.has(Modes::JUMP) && changed.can.has(Modes::WALK));
     }
+    // Fast on foot, and slow at a sprint: held to its walk, which the bound counts.
+    let walks = BodyChange {
+        walk: 400,
+        sprint: -100,
+        ..BodyChange::default()
+    };
+    let walks = walks.on(body);
+    assert_eq!(walks.walk.sprint_accel, 0);
+    assert!(walks.walk.sprint_speed >= body.walk.sprint_speed);
+    assert!(walks.worst_sweep() <= MAX_BODY_SWEEP);
     let fast = BodyChange {
         walk: 400,
         ..BodyChange::default()
@@ -129,4 +142,51 @@ fn a_player_moves_as_its_statuses_say_up_to_their_last_tick() {
     }
     // The ticks 1 to 9 after the first hold it, the tenth lets it go.
     assert_eq!(moved.iter().position(|moved| *moved), Some(9), "{moved:?}");
+}
+
+/// ADR 0031: one that goes through blocks and may no longer fly is not left in them; it goes on until it
+/// is out, then falls.
+#[test]
+fn a_status_that_ends_a_flight_leaves_no_one_in_the_blocks() {
+    let mut app = sim_app();
+    app.insert_resource(floor_world());
+    let grounded = BodyChange {
+        fly: -100,
+        cannot: BodyChange::NO_FLY,
+        ..BodyChange::default()
+    };
+    // Its feet a quarter of a block under the top of the floor.
+    let feet = SubBlockPos::new(
+        SUB_BLOCK_UNITS / 2,
+        -SUB_BLOCK_UNITS / 4,
+        SUB_BLOCK_UNITS / 2,
+    );
+    let player = app
+        .world_mut()
+        .spawn((
+            player_bundle(feet),
+            statuses(vec![status("m:grounded", None, grounded)]),
+        ))
+        .insert(MoveAbilities {
+            fly: true,
+            noclip: true,
+            ..MoveAbilities::default()
+        })
+        .insert(MoveState {
+            prev_buttons: MoveInput::FLY,
+            prev_modes: MoveInput::NOCLIP,
+            ..MoveState::default()
+        })
+        .id();
+    app.update();
+    let movement = |app: &App| *app.world().get::<MoveState>(player).unwrap();
+    assert!(movement(&app).noclipping(), "still in the floor");
+    app.world_mut().get_mut::<PlayerInput>(player).unwrap().0 =
+        input(0, MoveInput::FLY | MoveInput::JUMP);
+    for _ in 0..90 {
+        app.update();
+    }
+    assert!(!movement(&app).flying());
+    let at = app.world().get::<SimPos>(player).unwrap().0;
+    assert_eq!((at.y, movement(&app).on_ground), (0, true));
 }

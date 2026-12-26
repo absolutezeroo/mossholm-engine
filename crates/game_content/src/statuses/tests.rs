@@ -1,7 +1,7 @@
 use super::*;
 use crate::LoadError;
 use crate::blocks::{PackSource, load_packs};
-use crate::harms::{HarmSource, load_harms};
+use crate::harms::{HarmSource, PackHarms, load_harms};
 use crate::pack::parse_manifest;
 use crate::test_support::{GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST, GAME_STATUS_FILES, shipped};
 
@@ -151,4 +151,30 @@ fn the_shipped_statuses_load() {
     };
     let statuses = load_statuses(&[source], &loaded, &harms).unwrap();
     assert_eq!(statuses.iter().len(), GAME_STATUS_FILES.len());
+}
+
+/// The shipped fluids ask for a status that is there, and long enough not to be given many times a
+/// second.
+#[test]
+fn a_fluid_gives_a_status_of_a_second_at_least() {
+    let loaded = shipped();
+    let manifest = parse_manifest(GAME_MANIFEST).unwrap();
+    let load = |burning: Option<&str>| {
+        let files: Vec<(&str, &str)> = burning
+            .map(|text| ("burning.ron", text))
+            .into_iter()
+            .collect();
+        let source = StatusSource {
+            dir: GAME_DIR,
+            manifest: &manifest,
+            files: &files,
+        };
+        load_statuses(&[source], &loaded, &PackHarms::default())
+            .map_err(|error| format!("{error:?}"))
+    };
+    let error = load(None).unwrap_err();
+    assert!(error.contains("mossholm_survival:burning"), "{error}");
+    let error = load(Some("(lasts_s: 0.9)")).unwrap_err();
+    assert!(error.contains("a second at least"), "{error}");
+    assert!(load(Some("(lasts_s: 1)")).is_ok() && load(Some("()")).is_ok());
 }

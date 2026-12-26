@@ -115,10 +115,10 @@ pub struct FluidContact {
     /// How much its `harm` takes per second from a body in it (0 to 100).
     pub damage: u8,
     /// The status a body in it has, `pack:name`, a file of `statuses/`: it starts again while the body
-    /// is there, and lasts its time once it is out.
+    /// is there, and lasts its time once it is out. One of a second at least, or without an end.
     #[serde(default)]
     pub gives: Option<String>,
-    /// The statuses it ends.
+    /// The statuses it ends, 16 at most, never the one it gives.
     #[serde(default)]
     pub ends: Vec<String>,
     /// Falling into it cancels the fall's damage.
@@ -206,6 +206,9 @@ pub struct FluidOutcome {
 /// The most reactions a fluid has.
 pub const MAX_FLUID_REACTIONS: usize = 16;
 
+/// The most statuses a fluid ends.
+pub const MAX_FLUID_ENDS: usize = 16;
+
 /// The most things one reaction may give, and the greatest weight of one.
 pub const MAX_FLUID_OUTCOMES: usize = 16;
 pub const MAX_FLUID_OUTCOME_WEIGHT: u32 = 10_000;
@@ -259,6 +262,17 @@ pub(super) fn fluid_problems(
         && !game_voxel::registry::is_valid_name(harm)
     {
         problems.push(format!("`{harm}` is no name of a harm, `pack:name`"));
+    }
+    if contact.ends.len() > MAX_FLUID_ENDS {
+        problems.push(format!(
+            "`contact.ends` has {} statuses, past {MAX_FLUID_ENDS}",
+            contact.ends.len()
+        ));
+    }
+    if let Some(gives) = &contact.gives
+        && contact.ends.contains(gives)
+    {
+        problems.push(format!("a `contact` that gives `{gives}` does not end it"));
     }
     if reactions.len() > MAX_FLUID_REACTIONS {
         problems.push(format!(

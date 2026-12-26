@@ -352,7 +352,7 @@ impl JoinContext<'_> {
         let kinds = (self.body_rules.as_ref()).map_or(&no_kinds, |bodies| &bodies.statuses);
         let at = Moment::after(*self.tick, *self.clock);
         let (held, strangers) = statuses_entering(kinds, &statuses, dead, at);
-        let gauges = gauges.with_statuses(statuses, strangers);
+        let gauges = gauges.with_statuses(statuses, strangers, at);
         // `insert` after the bundle: it already holds a default `MoveAbilities`, and a bundle
         // with a component twice panics.
         let entity = commands

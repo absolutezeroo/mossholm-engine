@@ -21,8 +21,8 @@ use game_protocol::ItemId;
 
 use crate::{
     ColumnKey, IdentityKey, PlayerLookup, PlayerSession, PlayerSnapshot, SkyRow, StoredCapability,
-    StoredGrants, StoredPlayer, StoredStack, StoredTimed, SurfaceEntry, TickBatch, TimedRecord,
-    WorldDb, WorldProbe, latest_schema_version,
+    StoredGauge, StoredGrants, StoredPlayer, StoredStack, StoredStatus, StoredTimed, SurfaceEntry,
+    TickBatch, TimedRecord, WorldDb, WorldProbe, latest_schema_version,
 };
 
 const WORLD: i64 = 20_261_210_120_000;
@@ -110,7 +110,7 @@ const MIGRATIONS: [(i64, &str); 16] = [
 
 /// What each migration's tables were first given, by the columns they had then: chunk `key(1)`
 /// (blocks 1 below y 16, air above; two edits), one player with a role and a grant.
-const ROWS: [(i64, &[&str]); 9] = [
+const ROWS: [(i64, &[&str]); 11] = [
     (
         WORLD,
         &[
@@ -179,6 +179,17 @@ const ROWS: [(i64, &[&str]); 9] = [
     (
         MOD_DATA,
         &["INSERT INTO mod_data (pack, space, key, value) VALUES ('ns', 0, 'count', X'010101')"],
+    ),
+    (
+        PLAYER_GAUGES,
+        &["INSERT INTO player_gauge (player, gauge, value) VALUES (1, 'ns:life', 7500)"],
+    ),
+    (
+        PLAYER_STATUSES,
+        &[
+            "INSERT INTO player_status (player, status, times, left_ticks) \
+           VALUES (1, 'ns:slow', 2, 90), (1, 'ns:wet', 1, NULL)",
+        ],
     ),
 ];
 
@@ -287,8 +298,24 @@ fn check(path: &Path, made: Option<i64>, what: &str) {
             } else {
                 Vec::new()
             },
-            gauges: Vec::new(),
-            statuses: Vec::new(),
+            gauges: if has(PLAYER_GAUGES) {
+                vec![StoredGauge {
+                    gauge: "ns:life".to_owned(),
+                    value: 7500,
+                }]
+            } else {
+                Vec::new()
+            },
+            statuses: if has(PLAYER_STATUSES) {
+                let status = |name: &str, times, left| StoredStatus {
+                    status: name.to_owned(),
+                    times,
+                    left,
+                };
+                vec![status("ns:slow", 2, Some(90)), status("ns:wet", 1, None)]
+            } else {
+                Vec::new()
+            },
         })
     } else {
         PlayerLookup::Absent

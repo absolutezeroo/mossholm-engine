@@ -134,9 +134,10 @@ ADR 0086, `src/physics/statuses.rs`. `Statuses`, replicated and predicted, holds
 player: a name, how many times it counts, the first tick it is over at, and what it changes of the
 body (`BodyChange`, in percent). `move_players` adds up those that hold in the tick and hands
 `step_player` the `BodyMotion` they make, so both sides stop feeling one at the same tick, a rollback
-across it included. `BodyChange::on` bounds each value (nothing to five times), gives a jump its
+across it included. `BodyChange::on` bounds each value (nothing to five times, gravity never so little that a body does not come down), gives a jump its
 height by the square root of the change, and never speeds up a body that `MAX_BODY_SWEEP` would then
-refuse. The server alone writes the component. Tests: `physics/statuses/tests.rs`.
+refuse. What it does to a flight waits until a body that goes through blocks is out of them. The
+server alone writes the component. Tests: `physics/statuses/tests.rs`.
 
 ### Touching and falling
 
