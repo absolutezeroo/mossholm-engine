@@ -7,7 +7,7 @@
         slice: 4,
         layout: (width: Px(176), height: Px(128), direction: Column, gap: 6, padding: 7),
         children: [
-            (kind: Text(value: "title", color: "303038")),
+            (kind: Text(value: "title", color: "493333")),
             (
                 kind: Panel,
                 layout: (gap: 8),
@@ -22,7 +22,7 @@
                                 image: "arrow_empty",
                                 layout: (width: Px(24), height: Px(16)),
                             ),
-                            (kind: Text(value: "progress", color: "303038")),
+                            (kind: Text(value: "progress", color: "493333")),
                         ],
                     ),
                     (
@@ -61,7 +61,7 @@
             ),
             (
                 name: "details",
-                kind: Text(text: "mossholm_survival.screen.preview.made_up", color: "303038"),
+                kind: Text(text: "mossholm_survival.screen.preview.made_up", color: "493333"),
                 visible: false,
             ),
         ],

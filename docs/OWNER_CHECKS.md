@@ -60,16 +60,17 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     Is the wheel easy to aim, and do the gestures look right?
     F3+A in the game after a change in `assets/animations/`: the player is drawn anew.
     **Menus laid out by files** (ADR 0079): the title, the pause, the loading and saving screens
-    and "Keep this display mode?" look as they did; a button's
-    words or size changed in `content/mossholm/assets/ui/menus/` show at the next start; a colour
-    in `assets/ui/theme.ron` too.
+    and "Keep this display mode?" are a red book with a cream page, the other menus, the wheel and
+    the console brown on cream, and the inventory a small book; every text is easy to read. A button's
+    words or size changed in `content/mossholm_survival/assets/ui/menus/` show at the next start; a
+    colour in its `assets/ui/theme.ron` too.
     **The block bar** (`assets/ui/menus/block_bar.ron`): nine places at the bottom, the picked one
     framed, the item's picture in each; the wheel past the ninth turns the page where blocks are
     free; in a world without cheats it shows the inventory's counts and follows a placement.
-    **The world list** (`assets/ui/menus/solo.ron`): Solo looks as it did, the rows with their
+    **The world list** (`assets/ui/menus/solo.ron`): Solo is laid out as it was, the rows with their
     name, what is said of them, Play and Delete; Delete asks and Escape cancels; many worlds or a
     small window scroll, with New world and Back staying below; a long line wraps.
-    **The creation form** (`assets/ui/menus/create.ron`): as it was, the name field focused;
+    **The creation form** (`assets/ui/menus/create.ron`): laid out as it was, the name field focused;
     typing, Enter and Escape; the cheats button says ON and OFF; with packs installed, their
     switches, and with two games, the choice of the game.
 
