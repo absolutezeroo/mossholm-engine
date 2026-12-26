@@ -776,7 +776,7 @@ mod tests {
         );
         // No variant, or a corner: the state's own look.
         assert_eq!(table.get_variant(spike, None), layered(4));
-        let corner = crate::Corner::OuterLeft;
+        let corner = crate::shape::Corner::OuterLeft;
         assert_eq!(
             table.get_variant(spike, Some(ShapeVariant::Corner(corner))),
             layered(4)

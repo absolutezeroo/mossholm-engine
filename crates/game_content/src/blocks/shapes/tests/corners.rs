@@ -11,13 +11,13 @@ const STAIRS: &str = "(color: (1, 1, 1), components: [orientable(family: horizon
 /// shares.
 #[test]
 fn corner_variants_are_made_from_the_straight_shape() {
-    use game_voxel::{CellTurn, Corner, Shape};
+    use game_voxel::shape::{CellTurn, Corner, Shape};
     let registry = load("stairs", STAIRS).unwrap();
     let north = id(&registry, "mossholm:stairs[facing=north,half=bottom]");
     let bottom = bx([0, 0, 0], [16, 8, 16]);
     let at = |corner| {
         registry
-            .collision_at(north, Some(game_voxel::ShapeVariant::Corner(corner)))
+            .collision_at(north, Some(game_voxel::shape::ShapeVariant::Corner(corner)))
             .boxes()
             .to_vec()
     };
@@ -52,7 +52,7 @@ fn corner_variants_are_made_from_the_straight_shape() {
         registry
             .selection_at(
                 north,
-                Some(game_voxel::ShapeVariant::Corner(Corner::OuterLeft))
+                Some(game_voxel::shape::ShapeVariant::Corner(Corner::OuterLeft))
             )
             .boxes(),
         at(Corner::OuterLeft)
@@ -61,11 +61,11 @@ fn corner_variants_are_made_from_the_straight_shape() {
     let east = id(&registry, "mossholm:stairs[facing=east,half=bottom]");
     for corner in Corner::ALL {
         let turned: Shape = registry
-            .collision_at(north, Some(game_voxel::ShapeVariant::Corner(corner)))
+            .collision_at(north, Some(game_voxel::shape::ShapeVariant::Corner(corner)))
             .turned(CellTurn::about_y(3))
             .unwrap();
         assert_eq!(
-            *registry.collision_at(east, Some(game_voxel::ShapeVariant::Corner(corner))),
+            *registry.collision_at(east, Some(game_voxel::shape::ShapeVariant::Corner(corner))),
             turned,
             "{corner:?}"
         );
@@ -76,7 +76,7 @@ fn corner_variants_are_made_from_the_straight_shape() {
         registry
             .collision_at(
                 top,
-                Some(game_voxel::ShapeVariant::Corner(Corner::OuterLeft))
+                Some(game_voxel::shape::ShapeVariant::Corner(Corner::OuterLeft))
             )
             .boxes(),
         [bx([0, 0, 8], [8, 8, 16]), bx([0, 8, 0], [16, 16, 16])]
@@ -102,7 +102,7 @@ fn corner_variants_are_made_from_the_straight_shape() {
 /// The corner a block forms, read from its front and back neighbours.
 #[test]
 fn a_corner_is_read_from_the_front_and_back_neighbours() {
-    use game_voxel::Corner;
+    use game_voxel::shape::Corner;
     let registry = load("stairs", STAIRS).unwrap();
     let stairs = |facing: &str, half: &str| {
         id(
@@ -119,7 +119,7 @@ fn a_corner_is_read_from_the_front_and_back_neighbours() {
                     .find(|(at, _)| *at == face)
                     .map(|(_, block)| *block)
             })
-            .map(game_voxel::ShapeVariant::Corner)
+            .map(game_voxel::shape::ShapeVariant::Corner)
     };
     // Nothing around, or blocks forming no corners: straight.
     assert_eq!(corner(&[]), None);
@@ -129,20 +129,20 @@ fn a_corner_is_read_from_the_front_and_back_neighbours() {
     // north-facing block): an outer corner on the left; facing west, on the right.
     assert_eq!(
         corner(&[(Face::PosZ, stairs("east", "bottom"))]),
-        Some(game_voxel::ShapeVariant::Corner(Corner::OuterLeft))
+        Some(game_voxel::shape::ShapeVariant::Corner(Corner::OuterLeft))
     );
     assert_eq!(
         corner(&[(Face::PosZ, stairs("west", "bottom"))]),
-        Some(game_voxel::ShapeVariant::Corner(Corner::OuterRight))
+        Some(game_voxel::shape::ShapeVariant::Corner(Corner::OuterRight))
     );
     // In front of it, one facing east: an inner corner on the left.
     assert_eq!(
         corner(&[(Face::NegZ, stairs("east", "bottom"))]),
-        Some(game_voxel::ShapeVariant::Corner(Corner::InnerLeft))
+        Some(game_voxel::shape::ShapeVariant::Corner(Corner::InnerLeft))
     );
     assert_eq!(
         corner(&[(Face::NegZ, stairs("west", "bottom"))]),
-        Some(game_voxel::ShapeVariant::Corner(Corner::InnerRight))
+        Some(game_voxel::shape::ShapeVariant::Corner(Corner::InnerRight))
     );
     // Another half, or a parallel one: straight.
     assert_eq!(corner(&[(Face::PosZ, stairs("east", "top"))]), None);
@@ -163,7 +163,7 @@ fn a_corner_is_read_from_the_front_and_back_neighbours() {
             (Face::PosZ, stairs("east", "bottom")),
             (Face::NegZ, stairs("west", "bottom")),
         ]),
-        Some(game_voxel::ShapeVariant::Corner(Corner::OuterLeft))
+        Some(game_voxel::shape::ShapeVariant::Corner(Corner::OuterLeft))
     );
     // A block forming no corners never forms one.
     let plain = load(
@@ -203,9 +203,9 @@ fn corners_need_a_horizontal_facing() {
 /// Corner variants go through the snapshot: a client's registry has them.
 #[test]
 fn corner_variants_go_through_the_snapshot() {
-    use game_voxel::Corner;
+    use game_voxel::shape::Corner;
     let registry = load("stairs", STAIRS).unwrap();
-    let built = crate::build_snapshot(
+    let built = crate::snapshot::build_snapshot(
         &registry,
         &Default::default(),
         &Default::default(),
@@ -213,18 +213,19 @@ fn corner_variants_go_through_the_snapshot() {
     )
     .unwrap();
     let verified =
-        crate::verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
+        crate::snapshot::verify_snapshot(built.hash, built.preimage_len, &built.compressed)
+            .unwrap();
     let client = verified.registry();
     assert_eq!(client, &registry.without_aliases());
     let north = id(client, "mossholm:stairs[facing=north,half=bottom]");
     assert_eq!(
         client.collision_at(
             north,
-            Some(game_voxel::ShapeVariant::Corner(Corner::InnerRight))
+            Some(game_voxel::shape::ShapeVariant::Corner(Corner::InnerRight))
         ),
         registry.collision_at(
             north,
-            Some(game_voxel::ShapeVariant::Corner(Corner::InnerRight))
+            Some(game_voxel::shape::ShapeVariant::Corner(Corner::InnerRight))
         )
     );
 }
@@ -234,7 +235,11 @@ fn corner_variants_go_through_the_snapshot() {
 /// top is only over the back left quarter.
 #[test]
 fn stairs_are_drawn_as_their_corner() {
-    use game_voxel::{BlockAppearances, BlockPos, ChunkPos, PaddedChunk, mesh_greedy, mesh_naive};
+    use game_voxel::{
+        BlockPos, ChunkPos,
+        appearance::BlockAppearances,
+        mesher::{PaddedChunk, mesh_greedy, mesh_naive},
+    };
     let registry = load("stairs", STAIRS).unwrap();
     let north = id(&registry, "mossholm:stairs[facing=north,half=bottom]");
     let east = id(&registry, "mossholm:stairs[facing=east,half=bottom]");
@@ -252,7 +257,7 @@ fn stairs_are_drawn_as_their_corner() {
         })
     };
     // The x extent of the faces looking up at the top of the cell `at`.
-    let tops = |mesh: &game_voxel::ChunkMesh| -> Vec<[f32; 3]> {
+    let tops = |mesh: &game_voxel::mesher::ChunkMesh| -> Vec<[f32; 3]> {
         let mut tops: Vec<[f32; 3]> = mesh
             .positions
             .iter()

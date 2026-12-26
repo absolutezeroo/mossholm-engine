@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use game_protocol::PlayerId;
 use game_sim::{RISE, VoxelWorld, collision_in, rising_cells, selection_in};
-use game_voxel::{Aabb, BlockPos, BlockRegistry, Shape, SubBlockPos};
+use game_voxel::{Aabb, BlockPos, BlockRegistry, SubBlockPos, shape::Shape};
 
 use super::{Event, ResponseRules, first_part};
 

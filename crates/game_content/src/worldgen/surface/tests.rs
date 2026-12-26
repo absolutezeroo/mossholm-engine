@@ -1,7 +1,7 @@
 //! Surface rules: their order, and every mistake refused at its path.
 
 use super::*;
-use crate::{WorldgenSettings, load_worldgen, validate_worldgen};
+use crate::worldgen::{WorldgenSettings, load_worldgen, validate_worldgen};
 
 const SHIPPED_WORLDGEN: &str =
     include_str!("../../../../../content/mossholm_survival/worldgen.ron");

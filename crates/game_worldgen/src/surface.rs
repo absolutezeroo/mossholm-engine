@@ -1,9 +1,9 @@
-//! Which surface rule covers a column (`game_content::SurfaceRule`, `docs/specs/worldgen.md` step
+//! Which surface rule covers a column (`game_content::worldgen::SurfaceRule`, `docs/specs/worldgen.md` step
 //! M3): asked once, when the column is computed, so chunks, tops, features and far tiles agree.
 //! A rule's cheap conditions come first; its fields and the slope are computed only for the
 //! columns that reach them.
 
-use game_content::{FieldGraph, WorldgenSettings, surface_order};
+use game_content::worldgen::{FieldGraph, WorldgenSettings, surface_order};
 
 use crate::biome::Biome;
 use crate::fields::Program;
@@ -22,7 +22,7 @@ struct Rule {
 }
 
 impl SurfaceRules {
-    /// `graph` is the settings' own; both are valid (`game_content::validate_worldgen`).
+    /// `graph` is the settings' own; both are valid (`game_content::worldgen::validate_worldgen`).
     pub(crate) fn new(seed: u64, settings: &WorldgenSettings, graph: &FieldGraph) -> Self {
         let program = |field: &Option<String>| {
             let node = graph.field(field.as_ref()?)?;
@@ -88,7 +88,7 @@ impl SurfaceRules {
                     mask > 0.0
                 })
         })?;
-        // At most `game_content::MAX_SURFACE_RULES` (64).
+        // At most `game_content::worldgen::MAX_SURFACE_RULES` (64).
         u8::try_from(found).ok()
     }
 }

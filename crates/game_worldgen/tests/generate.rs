@@ -8,10 +8,10 @@ mod water;
 #[path = "generate/work.rs"]
 mod work;
 
-use game_content::{ContentError, WorldgenSettings};
+use game_content::{ContentError, worldgen::WorldgenSettings};
 use game_voxel::{
-    BlockDef, BlockFlags, BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, LocalPos,
-    WORLD_MAX_Y, WORLD_MIN_Y,
+    BlockFlags, BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, LocalPos, WORLD_MAX_Y,
+    WORLD_MIN_Y, registry::BlockDef,
 };
 use game_worldgen::{GENERATOR_VERSION, WorldGenError, WorldGenerator};
 
@@ -59,9 +59,9 @@ fn floor_chunk() -> ChunkPos {
 
 /// The points of the frozen settings' base height.
 #[expect(clippy::panic, reason = "test fixture: a panic fails the test")]
-fn base_points(settings: &mut WorldgenSettings) -> &mut Vec<game_content::SplinePoint> {
+fn base_points(settings: &mut WorldgenSettings) -> &mut Vec<game_content::worldgen::SplinePoint> {
     match settings.fields.get_mut("core:base_height") {
-        Some(game_content::FieldNode::Spline { points, .. }) => points,
+        Some(game_content::worldgen::FieldNode::Spline { points, .. }) => points,
         other => panic!("core:base_height is no spline: {other:?}"),
     }
 }
@@ -71,7 +71,7 @@ fn base_points(settings: &mut WorldgenSettings) -> &mut Vec<game_content::Spline
 /// intentional change of generation, with human review.
 #[expect(clippy::unwrap_used, reason = "test fixture: a panic fails the test")]
 fn settings() -> WorldgenSettings {
-    game_content::parse_worldgen(include_str!("data/worldgen.ron")).unwrap()
+    game_content::worldgen::parse_worldgen(include_str!("data/worldgen.ron")).unwrap()
 }
 
 #[expect(clippy::unwrap_used, reason = "test fixture: a panic fails the test")]
@@ -141,7 +141,8 @@ fn golden_chunk_hashes() {
 /// the terrain's goldens above stay as they were (no feature: no change).
 #[expect(clippy::unwrap_used, reason = "test fixture: a panic fails the test")]
 fn tree_generator() -> WorldGenerator {
-    let settings = game_content::parse_worldgen(include_str!("data/worldgen_trees.ron")).unwrap();
+    let settings =
+        game_content::worldgen::parse_worldgen(include_str!("data/worldgen_trees.ron")).unwrap();
     let registry = registry(&[
         "mossholm_survival:stone",
         "mossholm_survival:dirt",
@@ -204,7 +205,8 @@ fn tree_golden_chunk_hashes() {
 /// stay as they were (no caves: no change).
 #[expect(clippy::unwrap_used, reason = "test fixture: a panic fails the test")]
 fn cave_generator() -> WorldGenerator {
-    let settings = game_content::parse_worldgen(include_str!("data/worldgen_caves.ron")).unwrap();
+    let settings =
+        game_content::worldgen::parse_worldgen(include_str!("data/worldgen_caves.ron")).unwrap();
     let registry = registry(&[
         "mossholm_survival:stone",
         "mossholm_survival:dirt",
@@ -419,7 +421,7 @@ fn missing_block_is_a_typed_error() {
 #[test]
 fn shipped_packs_provide_every_block_and_valid_settings() {
     let registry = game_content::test_support::shipped_registry();
-    let settings = game_content::load_worldgen(
+    let settings = game_content::worldgen::load_worldgen(
         include_str!("../../../content/mossholm_survival/worldgen.ron"),
         &registry,
     )

@@ -4,9 +4,9 @@ use std::fmt::Write as _;
 use std::fs;
 use std::path::Path;
 
-use game_content::MissingBlock;
+use game_content::missing::MissingBlock;
 use game_persistence::{Backup, BackupCounts, BackupError, DbError, TMP_SUFFIX, WorldProbe};
-use game_voxel::CHUNK_FORMAT_VERSION;
+use game_voxel::chunk::CHUNK_FORMAT_VERSION;
 
 use crate::world::folder::WORLD_FILE;
 use crate::world::{DATABASE_FILE, LoadedWorld, utc_now};

@@ -6,7 +6,7 @@ use super::*;
 /// leaves the bare one laid as it was, a web a full block, a vine a plant that needs a floor.
 fn leaving() -> BlockRegistry {
     use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
-    game_content::load_engine_pack(
+    game_content::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[

@@ -15,7 +15,7 @@ In dependency order: each crate depends only on crates above it.
 | [`game_profiler`](#game_profiler) | — | Where the time goes, in the build everybody runs (ADR 0077). |
 | [`game_voxel`](#game_voxel) | — | Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`), `BlockId`, paletted chunk storage, meshing, ambient occlusion and the block raycast. |
 | [`xtask`](#xtask) | — | Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`). |
-| [`game_content`](#game_content) | `game_voxel` | Content packs: the base game and mods are directories of RON files (`pack.ron`, one `blocks/<name>.ron` per block), loaded by the same code into a `game_voxel::BlockRegistry`, plus the world generator's settings (`worldgen.ron`, `WorldgenSettings`) and the player characters (`characters/<name>.ron`, the blocky format of ADR 0043, `SkinsDef`), the settings and keys a pack adds to the player's options (`client_settings.ron`, `client_actions.ron`, `load_client_settings`), the clips its characters play (`assets/animations/<name>.ron`, `load_animations`, ADR 0074), what its items look like in the hand (`assets/items/<name>.ron`, `load_item_looks`, ADR 0023), the rules of its emotes (`emotes/<name>.ron`, `load_emotes`, ADR 0074), the words of its language files (`assets/lang/<code>.ron`, `parse_languages`), and the client-side block appearances (`assets/blocks/<name>.ron`, `load_engine_appearances`, ADR 0022). |
+| [`game_content`](#game_content) | `game_voxel` | Content packs: the base game and mods are directories of RON files (`pack.ron`, one `blocks/<name>.ron` per block), loaded by the same code into a `game_voxel::BlockRegistry`, plus the world generator's settings (`worldgen.ron`, `worldgen::WorldgenSettings`) and the player characters (`characters/<name>.ron`, the blocky format of ADR 0043, `skins::SkinsDef`), the settings and keys a pack adds to the player's options (`client_settings.ron`, `client_actions.ron`, `client_options::load_client_settings`), the clips its characters play (`assets/animations/<name>.ron`, `animations::load_animations`, ADR 0074), what its items look like in the hand (`assets/items/<name>.ron`, `item_looks::load_item_looks`, ADR 0023), the rules of its emotes (`emotes/<name>.ron`, `emotes::load_emotes`, ADR 0074), the words of its language files (`assets/lang/<code>.ron`, `lang::parse_languages`), and the client-side block appearances (`assets/blocks/<name>.ron`, `appearance::load_engine_appearances`, ADR 0022). |
 | [`game_protocol`](#game_protocol) | `game_voxel` | Client <-> server network protocol: message types and versioning. |
 | [`game_persistence`](#game_persistence) | `game_protocol`, `game_voxel` | Persistence of a world: one SQLite file per world (`<world folder>/world.sqlite`, ADR 0006 and its amendments), served by a writer thread the tick talks to only through bounded queues (ADR 0024, INV-09). |
 | [`game_sim`](#game_sim) | `game_content`, `game_protocol`, `game_voxel` | Deterministic simulation shared by the server (authority) and the client (prediction). |
@@ -325,7 +325,7 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 - **`menu_check`** `crates/xtask/src/menu_check.rs`: `cargo xtask menu-check`: the menu loop on the real game, not a test harness (M0-6 and M0-8 of `reports/First game menu M0.md`): the given executable (built with `--features debug_remote`) is started on a throwaway worlds folder and driven through its debug channel (ADR 0027) as a player would through the menus: Solo (an empty list), New world (a name and a seed typed), Create, Play, Escape and the pause menu's "Save and quit to title", Solo and Play again on the same world (it was saved, closed and unlocked), leave (`game/menu {"leave": true}`), Delete with its confirmation, Quit; before that, the options: a setting and a key changed, found again in `client.ron` (a throwaway one, never the player's).
   - uses: `(crate root)`, `fly_bench`, `fly_bench::game`, `fly_bench::rpc`, `json`
   - used by: `(crate root)`, `fly_bench::ready`
-- **`mossmeta`** `crates/xtask/src/mossmeta.rs`: `cargo xtask mossmeta <file.png.mcmeta>...`: rewrites the animation metadata of an existing texture pack (Minecraft's `.mcmeta`, JSON, times in ticks of 50 ms) as our `.mossmeta` (RON, times in milliseconds: `game_content::TextureMeta`).
+- **`mossmeta`** `crates/xtask/src/mossmeta.rs`: `cargo xtask mossmeta <file.png.mcmeta>...`: rewrites the animation metadata of an existing texture pack (Minecraft's `.mcmeta`, JSON, times in ticks of 50 ms) as our `.mossmeta` (RON, times in milliseconds: `game_content::texture_meta::TextureMeta`).
   - uses: `(crate root)`, `json`
   - used by: `(crate root)`
 - **`pack_reference`** `crates/xtask/src/pack_reference.rs`: `cargo xtask pack-reference --check`: what a pack's files may hold, for whoever writes a pack.
@@ -380,10 +380,10 @@ Workspace automation (`cargo xtask` pattern, alias in `.cargo/config.toml`).
 
 ## game_content
 
-Content packs: the base game and mods are directories of RON files (`pack.ron`, one `blocks/<name>.ron` per block), loaded by the same code into a `game_voxel::BlockRegistry`, plus the world generator's settings (`worldgen.ron`, `WorldgenSettings`) and the player characters (`characters/<name>.ron`, the blocky format of ADR 0043, `SkinsDef`), the settings and keys a pack adds to the player's options (`client_settings.ron`, `client_actions.ron`, `load_client_settings`), the clips its characters play (`assets/animations/<name>.ron`, `load_animations`, ADR 0074), what its items look like in the hand (`assets/items/<name>.ron`, `load_item_looks`, ADR 0023), the rules of its emotes (`emotes/<name>.ron`, `load_emotes`, ADR 0074), the words of its language files (`assets/lang/<code>.ron`, `parse_languages`), and the client-side block appearances (`assets/blocks/<name>.ron`, `load_engine_appearances`, ADR 0022).
+Content packs: the base game and mods are directories of RON files (`pack.ron`, one `blocks/<name>.ron` per block), loaded by the same code into a `game_voxel::BlockRegistry`, plus the world generator's settings (`worldgen.ron`, `worldgen::WorldgenSettings`) and the player characters (`characters/<name>.ron`, the blocky format of ADR 0043, `skins::SkinsDef`), the settings and keys a pack adds to the player's options (`client_settings.ron`, `client_actions.ron`, `client_options::load_client_settings`), the clips its characters play (`assets/animations/<name>.ron`, `animations::load_animations`, ADR 0074), what its items look like in the hand (`assets/items/<name>.ron`, `item_looks::load_item_looks`, ADR 0023), the rules of its emotes (`emotes/<name>.ron`, `emotes::load_emotes`, ADR 0074), the words of its language files (`assets/lang/<code>.ron`, `lang::parse_languages`), and the client-side block appearances (`assets/blocks/<name>.ron`, `appearance::load_engine_appearances`, ADR 0022).
 
 - **`(crate root)`** `crates/game_content/src/lib.rs`
-  - uses: `game_voxel::registry`
+  - uses: `game_voxel::registry`, `items`, `pack`, `skins::validate`, `texture_meta`, `worldgen::programs`
   - used by: `animations::load`, `appearance`, `appearance::check`, `appearance::entry`, `appearance::files`, `appearance::layers`, `appearance::model::check`, `appearance::moving::check`, `appearance::pack`, `appearance::states`, `blocks`, `blocks::components::becomes` and 55 more
 - **`animations`** `crates/game_content/src/animations.rs`: Which clip a character plays for each of its movements, for what it does with an item in hand and for its emotes (ADR 0074), read from packs.
   - uses: `emotes`, `items`, `pack`
@@ -528,7 +528,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
 - **`blocks::properties`** `crates/game_content/src/blocks/properties.rs`: Block properties (ADR 0033): the `properties` and `default` fields of a block file, checked (every error collected) and expanded into the block's type for the registry.
   - uses: `game_voxel::registry`, `game_voxel::registry::state`, `(crate root)`, `blocks`, `blocks::components::becomes`, `blocks::components::connects`, `blocks::components::fluid`, `blocks::components::generated`, `blocks::components::interact`, `blocks::components::light`, `blocks::components::motion`, `blocks::components::multi_cell`, `blocks::components::surface`, `blocks::shapes`
   - used by: `blocks`, `blocks::components::generated`, `blocks::components::interact`, `blocks::components::multi_cell`, `blocks::components::parse`, `blocks::components::pushes`, `blocks::components::responds`, `blocks::components::responds::check`, `blocks::components::responds::names`, `blocks::components::signal`
-- **`blocks::shapes`** `crates/game_content/src/blocks/shapes.rs`: Block shapes from components (ADR 0034): the `shape` and `support` components, checked where they are written, then compiled per state into `game_voxel::StateShapes`, turned from the block's local frame by the state's orientation.
+- **`blocks::shapes`** `crates/game_content/src/blocks/shapes.rs`: Block shapes from components (ADR 0034): the `shape` and `support` components, checked where they are written, then compiled per state into `game_voxel::shape::StateShapes`, turned from the block's local frame by the state's orientation.
   - uses: `game_voxel::registry::state`, `game_voxel::shape`, `game_voxel::spatial::raycast`, `(crate root)`, `blocks`, `blocks::components`, `blocks::components::connects`, `blocks::shapes::states`, `blocks::shapes::turn`, `blocks::shapes::variants`
   - used by: `blocks::components`, `blocks::components::check`, `blocks::components::falls`, `blocks::components::interact`, `blocks::components::motion`, `blocks::components::pushes`, `blocks::components::responds`, `blocks::components::responds::check`, `blocks::components::signal`, `blocks::properties`, `blocks::shapes::states`, `blocks::shapes::variants` and 2 more
 - **`blocks::shapes::states`** `crates/game_content/src/blocks/shapes/states.rs`: The shapes of each state: its file's boxes, turned as it is.
@@ -592,7 +592,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `game_client::character::held`, `game_client::content`
 - **`items`** `crates/game_content/src/items.rs`: Item types (ADR 0023), as data.
   - uses: `game_voxel::item`, `game_voxel::mining`, `game_voxel::registry`
-  - used by: `animations`, `blocks::packs`, `content_hash`, `item_looks`, `items::load`, `report`, `snapshot`, `snapshot::decode`, `game_sim::world`, `game_client::character::animation`, `game_client::character::animation::slots`, `game_server::commands::give` and 5 more
+  - used by: `(crate root)`, `animations`, `blocks::packs`, `content_hash`, `item_looks`, `items::load`, `report`, `snapshot`, `snapshot::decode`, `game_sim::world`, `game_client::character::animation`, `game_client::character::animation::slots` and 6 more
 - **`items::load`** `crates/game_content/src/items/load.rs`: Reads the item files of a set of packs and makes the block items, every error collected.
   - uses: `game_voxel::mining`, `game_voxel::registry`, `(crate root)`, `blocks`, `items`, `pack`
   - used by: `blocks::packs`
@@ -611,7 +611,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `game_server::startup`, `game_server::world::check`, `game_server::world::missing_content`, `game_server::world::missing_content::backup`, `game_server::world::missing_content::error`, `game_server::world::missing_content::removal`, `game_server::world::new_land`, `game_server::world::spawn_repair`, `game_server (bin)`, `game::integrated`, `game::solo`
 - **`pack`** `crates/game_content/src/pack.rs`: `pack.ron`: what a pack is, which version, and what it needs.
   - uses: `game_voxel::registry`, `(crate root)`
-  - used by: `animations`, `animations::load`, `appearance`, `blocks`, `blocks::components::check`, `blocks::idle`, `blocks::packs`, `blocks::packs::choice`, `blocks::positions`, `blocks::tags`, `blocks::validate`, `bodies::load` and 18 more
+  - used by: `(crate root)`, `animations`, `animations::load`, `appearance`, `blocks`, `blocks::components::check`, `blocks::idle`, `blocks::packs`, `blocks::packs::choice`, `blocks::positions`, `blocks::tags`, `blocks::validate` and 19 more
 - **`program`** `crates/game_content/src/program.rs`: Which build of the program this is: what the title shows, the first line of every log, and what a backup or a measure is signed with.
   - used by: `game_bots::runner`, `game_client::menu::title`, `game_client (bin)`, `game_server::metrics::file`, `game_server::world::missing_content::backup`, `game_server (bin)`, `game`
 - **`report`** `crates/game_content/src/report.rs`: The content report: what a loaded pack costs against the format's caps, per block type, in a canonical text that diffs well, and what changed since an earlier report (`compare.rs`).
@@ -648,7 +648,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `game_sim::appearance`, `game_client::character::looks`, `game_server::appearance`
 - **`skins::validate`** `crates/game_content/src/skins/validate.rs`: The rules of a blocky character file, of its layer images and of a look (`docs/specs/characters.md`, "Rules checked").
   - uses: `(crate root)`, `skins`, `skins::composite`
-  - used by: `game_client::character::skin`, `game_client::content`
+  - used by: `(crate root)`, `game_client::character::skin`, `game_client::content`
 - **`snapshot`** `crates/game_content/src/snapshot.rs`: The registry snapshot (ADR 0012, amendment of 2026-12-12): what a server sends a client so it plays with the world's block ids, and how the client checks it.
   - uses: `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::raycast`, `bodies::load`, `content_hash`, `items`, `screens::definition`, `snapshot::decode`
   - used by: `snapshot::decode`, `snapshot::shapes`, `game_bots::bot`, `game_client::net::pre_game`, `game_server::session::pre_game`
@@ -662,7 +662,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `game_voxel::registry`, `(crate root)`, `appearance`, `blocks::components::fluid`, `blocks::packs`, `blocks::tags`, `texture_meta`
 - **`texture_meta`** `crates/game_content/src/texture_meta.rs`: `assets/textures/blocks/<name>.mossmeta`: what a block texture's image cannot say (ADR 0022 stage C), beside its `<name>.png` and client-side like it: its animation, or its tiles (`Tiling`).
   - uses: `game_voxel::tiles`
-  - used by: `appearance::check`, `appearance::files`, `appearance::layers`, `appearance::pack`, `appearance::playing`, `test_support`, `game_client::content`, `game_client::terrain::animation`, `game_client::terrain::textures`, `game_client::terrain::textures::array`, `game_client::terrain::textures::strips`
+  - used by: `(crate root)`, `appearance::check`, `appearance::files`, `appearance::layers`, `appearance::pack`, `appearance::playing`, `test_support`, `game_client::content`, `game_client::terrain::animation`, `game_client::terrain::textures`, `game_client::terrain::textures::array`, `game_client::terrain::textures::strips`
 - **`worldgen`** `crates/game_content/src/worldgen.rs`: `worldgen.ron`: the world generator's settings (the land's fields, biomes, features, caves) as plain data.
   - uses: `game_voxel::registry`, `(crate root)`, `worldgen::validate`
   - used by: `worldgen::caves`, `worldgen::caves::biomes`, `worldgen::courses`, `worldgen::features`, `worldgen::features::scatter`, `worldgen::features::validate`, `worldgen::fields`, `worldgen::fields::graph`, `worldgen::fields::graph::builder`, `worldgen::fields::shape`, `worldgen::fragments`, `worldgen::fragments::land` and 19 more
@@ -708,7 +708,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `(crate root)`, `worldgen`, `worldgen::caves`, `worldgen::caves::biomes`, `worldgen::caves::entrances`, `worldgen::caves::pools`, `worldgen::courses`, `worldgen::fragments`
   - used by: `worldgen::fragments`
 - **`worldgen::programs`** `crates/game_content/src/worldgen/programs.rs`: Feature programs (ADR 0015 amendment of 2026-12-21: pre-grown programs): a feature's branching cells as a short text, decoded at load into cells and their parents.
-  - used by: `worldgen::features`, `worldgen::features::validate`, `worldgen::programs::grow`, `game_worldgen::features`, `game_worldgen::features::shapes`
+  - used by: `(crate root)`, `worldgen::features`, `worldgen::features::validate`, `worldgen::programs::grow`, `game_worldgen::features`, `game_worldgen::features::shapes`
 - **`worldgen::programs::grow`** `crates/game_content/src/worldgen/programs/grow.rs`: The grower (ADR 0015 amendment of 2026-12-21): grows a structure of branching cells by signals, as Dynamic Trees' growth does, seeded and in integers only, so one kit and one seed always give one program, byte for byte.
   - uses: `worldgen::programs`
 - **`worldgen::rest`** `crates/game_content/src/worldgen/rest.rs`: What keeps the fluid a world generates at rest (`fluid_rest_hash`, ADR 0047): a fingerprint of all that a flow reads of the blocks the land is made of.
@@ -943,17 +943,17 @@ Procedural world generation: a pure function of (seed, settings, block registry,
   - used by: `(crate root)`, `build`, `column`, `features`, `features::anchors`, `features::scatter`, `surface`
 - **`build`** `crates/game_worldgen/src/build.rs`: A generator built from its settings: their check against the block registry, every name resolved once, and the heights the land may take.
   - uses: `game_voxel::far`, `game_voxel::light::sky`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::blocks::components::fluid`, `game_content::worldgen`, `game_content::worldgen::surface`, `game_content::worldgen::validate`, `(crate root)`, `biome`, `caves`, `column`, `courses::settle`, `features`, `hash`, `sea`, `work`
-- **`caves`** `crates/game_worldgen/src/caves.rs`: Caves (ADR 0015 caves amendment, plan `docs/specs/caves.md`, steps C2 to C4): carved after stratification, from `worldgen.ron`'s `caves` (`game_content::CaveSettings`).
+- **`caves`** `crates/game_worldgen/src/caves.rs`: Caves (ADR 0015 caves amendment, plan `docs/specs/caves.md`, steps C2 to C4): carved after stratification, from `worldgen.ron`'s `caves` (`game_content::worldgen::CaveSettings`).
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::worldgen::caves`, `game_content::worldgen::caves::biomes`, `(crate root)`, `caves::entrances`, `caves::pools`, `column`, `density`, `hash`, `noise`, `sea`
   - used by: `(crate root)`, `build`, `caves::biomes`, `caves::entrances`, `caves::field`, `chunk`
 - **`caves::biomes`** `crates/game_worldgen/src/caves/biomes.rs`: What a cave biome puts in the caves carved: the covers and scatters of floors and ceilings, the tapered stacks and the large formations, each cell chosen by a hash of its anchor.
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_content::worldgen::caves::biomes`, `caves`, `climate`, `column`, `hash`
-- **`caves::entrances`** `crates/game_worldgen/src/caves/entrances.rs`: Cave entrances (`docs/specs/caves.md`): winding descents from the surface into the caves, from `caves.entrances` (`game_content::CaveEntrances`).
+- **`caves::entrances`** `crates/game_worldgen/src/caves/entrances.rs`: Cave entrances (`docs/specs/caves.md`): winding descents from the surface into the caves, from `caves.entrances` (`game_content::worldgen::CaveEntrances`).
   - uses: `game_voxel::spatial::coords`, `game_content::worldgen::caves::biomes`, `game_content::worldgen::caves::entrances`, `caves`, `column`, `hash`, `sea`
   - used by: `(crate root)`, `caves`, `caves::field`, `caves::pools`, `tops`
 - **`caves::field`** `crates/game_worldgen/src/caves/field.rs`: The cave field of one chunk: the terms' noises sampled over its band, the region mask, the proof that nothing opens, and the cells left open (the "field" and "proofs" of `super`).
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `caves`, `caves::entrances`, `column`, `density`, `sea`
-- **`caves::pools`** `crates/game_worldgen/src/caves/pools.rs`: Cave pools (ADR 0047): still fluid lying in the caves, from `caves.pools` (`game_content::CavePools`).
+- **`caves::pools`** `crates/game_worldgen/src/caves/pools.rs`: Cave pools (ADR 0047): still fluid lying in the caves, from `caves.pools` (`game_content::worldgen::CavePools`).
   - uses: `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content::worldgen`, `game_content::worldgen::caves::pools`, `(crate root)`, `caves::entrances`, `column`, `noise`, `sea`
   - used by: `caves`
 - **`chunk`** `crates/game_worldgen/src/chunk.rs`: One chunk generated: the early exits that prove it uniform, then its terrain, features, caves and fluids, in that order.
@@ -986,7 +986,7 @@ Procedural world generation: a pure function of (seed, settings, block registry,
 - **`far`** `crates/game_worldgen/src/far.rs`: The far view's tiles of untouched land (ADR 0046): `WorldGenerator::surface_tile` gives a `game_voxel::SurfaceTile` of the generated world, by one of two paths (`TilePath`):
   - uses: `game_voxel::chunk::storage`, `game_voxel::far`, `game_voxel::spatial::coords`, `(crate root)`, `column`, `sea`, `work`
   - used by: `game_server::far::build`
-- **`features`** `crates/game_worldgen/src/features.rs`: Placed features (ADR 0015 amendments of 2026-12-20 and 2026-12-21): drawn from the pre-grown programs of the `features` section of `worldgen.ron` (`game_content::FeatureSettings`).
+- **`features`** `crates/game_worldgen/src/features.rs`: Placed features (ADR 0015 amendments of 2026-12-20 and 2026-12-21): drawn from the pre-grown programs of the `features` section of `worldgen.ron` (`game_content::worldgen::FeatureSettings`).
   - uses: `game_voxel::chunk::storage`, `game_voxel::light::sky`, `game_voxel::registry`, `game_voxel::spatial::coords`, `game_content`, `game_content::worldgen`, `game_content::worldgen::features`, `game_content::worldgen::programs`, `(crate root)`, `biome`, `column`, `features::scatter`, `features::shapes`, `hash`, `noise`
   - used by: `(crate root)`, `build`, `features::anchors`, `features::scatter`, `features::shapes`, `features::view`
 - **`features::anchors`** `crates/game_worldgen/src/features/anchors.rs`: Where features stand: at most one anchor per grid cell of each placement, kept or refused by its own block column alone (level one of `super`).
@@ -1001,7 +1001,7 @@ Procedural world generation: a pure function of (seed, settings, block registry,
 - **`features::view`** `crates/game_worldgen/src/features/view.rs`: The features reaching one chunk column (level two of `super`): drawn from the anchors around it, what is strewn between them, the tops they give its block columns, and their merge into a chunk's blocks.
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `column`, `features`, `features::anchors`, `features::scatter`, `features::shapes`
   - used by: `(crate root)`, `chunk`
-- **`fields`** `crates/game_worldgen/src/fields.rs`: Evaluates a pack's fields (`game_content::FieldGraph`): a flat list of operations, each writing its own register, run over a batch of block columns at a time so that choosing the operation costs once per batch.
+- **`fields`** `crates/game_worldgen/src/fields.rs`: Evaluates a pack's fields (`game_content::worldgen::FieldGraph`): a flat list of operations, each writing its own register, run over a batch of block columns at a time so that choosing the operation costs once per batch.
   - uses: `game_content`, `game_content::worldgen`, `game_content::worldgen::fields`, `game_content::worldgen::fields::graph`, `noise`, `spline`
   - used by: `column`, `courses`, `surface`
 - **`hash`** `crates/game_worldgen/src/hash.rs`: Seeded integer hashing: splitmix64, written here so its output never changes under us.
@@ -1016,7 +1016,7 @@ Procedural world generation: a pure function of (seed, settings, block registry,
   - used by: `(crate root)`, `build`, `caves`, `caves::entrances`, `caves::field`, `caves::pools`, `chunk`, `column`, `far`, `game_server::world::acquire`
 - **`spline`** `crates/game_worldgen/src/spline.rs`: Monotone cubic Hermite splines with Steffen's tangents (M.
   - used by: `courses`, `courses::channel`, `fields`
-- **`surface`** `crates/game_worldgen/src/surface.rs`: Which surface rule covers a column (`game_content::SurfaceRule`, `docs/specs/worldgen.md` step M3): asked once, when the column is computed, so chunks, tops, features and far tiles agree.
+- **`surface`** `crates/game_worldgen/src/surface.rs`: Which surface rule covers a column (`game_content::worldgen::SurfaceRule`, `docs/specs/worldgen.md` step M3): asked once, when the column is computed, so chunks, tops, features and far tiles agree.
   - uses: `game_content::worldgen`, `game_content::worldgen::fields::graph`, `game_content::worldgen::surface`, `biome`, `fields`
   - used by: `column`
 - **`tops`** `crates/game_worldgen/src/tops.rs`: The highest sky blocker and the highest block of each column of a chunk column, terrain and features; under a cave entrance, found in the chunks generated.
@@ -1148,7 +1148,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
 - **`character::animation::first_person`** `crates/game_client/src/character/animation/first_person.rs`: What a player sees of its own body in first person (ADR 0074): the body the others see, under and a little behind its eyes, so that its torso hides neither its legs nor its feet.
   - uses: `game_sim::physics::body`, `character::animation::clips`, `character::animation::stance`, `units`
   - used by: `character::animation`, `character::animation::carry`, `character::animation::clips`, `character::animation::swing`
-- **`character::animation::slots`** `crates/game_client/src/character/animation/slots.rs`: What a character plays in each slot (ADR 0074): the clips its packs name (`game_content::CharacterAnimations`), read for the bones of its model.
+- **`character::animation::slots`** `crates/game_client/src/character/animation/slots.rs`: What a character plays in each slot (ADR 0074): the clips its packs name (`game_content::animations::CharacterAnimations`), read for the bones of its model.
   - uses: `game_content::animations`, `game_content::items`, `character::animation::clips`, `character::animation::swing`
   - used by: `character::animation`, `character::animation::carry`, `character::animation::emote`, `character::animation::fades`, `character::assets`
 - **`character::animation::stance`** `crates/game_client/src/character/animation/stance.rs`: Where a character's hips, torso and head point (ADR 0074's look layer): the hips follow the movement, the torso and the head the look.
@@ -1568,7 +1568,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
 - **`terrain::far::mask`** `crates/game_client/src/terrain/far/mask.rs`: The drawn mask (ADR 0046): which chunk columns around the camera hold full chunk meshes, one bit per column, so the far material discards its fragments there and a far tile never shows over (or through) the full chunks drawn in its place.
   - uses: `app_state`, `coords`, `session`, `terrain::chunks::entities`, `terrain::far`
   - used by: `terrain::far`, `terrain::material`
-- **`terrain::far::meshing`** `crates/game_client/src/terrain/far/meshing.rs`: Far tile meshes (ADR 0046): a held tile is meshed on the `AsyncComputeTaskPool` (`game_voxel::mesh_surface_tile`, then each slice into the terrain's packed vertex by `chunks::to_bevy_mesh`: positions 0 to 32 in samples, the same 12-byte layout and indices as every chunk, so the tiles share the chunks' GPU mesh buffers and culling), at most `FarViewSettings::max_tile_meshes_in_flight` tasks at once, in arrival order (the server's nearest first), one while chunks near the player wait for theirs (`MeshQueue::is_behind`); at most `max_tile_uploads_per_frame` results are put in the scene a frame.
+- **`terrain::far::meshing`** `crates/game_client/src/terrain/far/meshing.rs`: Far tile meshes (ADR 0046): a held tile is meshed on the `AsyncComputeTaskPool` (`game_voxel::mesher::mesh_surface_tile`, then each slice into the terrain's packed vertex by `chunks::to_bevy_mesh`: positions 0 to 32 in samples, the same 12-byte layout and indices as every chunk, so the tiles share the chunks' GPU mesh buffers and culling), at most `FarViewSettings::max_tile_meshes_in_flight` tasks at once, in arrival order (the server's nearest first), one while chunks near the player wait for theirs (`MeshQueue::is_behind`); at most `max_tile_uploads_per_frame` results are put in the scene a frame.
   - uses: `game_profiler::measure`, `game_profiler::pool`, `game_voxel::appearance`, `game_voxel::far`, `game_voxel::mesher::surface`, `schedule`, `terrain::chunks`, `terrain::chunks::build`, `terrain::culling`, `terrain::far`, `terrain::far::tiles`, `terrain::meshing`, `terrain::meshing::queue`
   - used by: `terrain::far`
 - **`terrain::far::tiles`** `crates/game_client/src/terrain/far/tiles.rs`: `FarTiles`: the far tiles the client holds (ADR 0046), each with its revision and samples, its mesh task and the entities of its mesh's slices.
@@ -1719,7 +1719,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
 - **`(crate root)`** `crates/game_server/src/lib.rs`
   - uses: `game_sim`, `game_net`, `appearance`, `cheats`, `commands`, `edit`, `emotes`, `far`, `gaze`, `intents`, `inventory`, `lan`, `metrics`, `player_interest`, `schedule`, `session`, `shutdown`, `streaming::stream::systems`, `world`
   - used by: `startup`, `game_server (bin)`, `game::integrated::thread`, `game::solo`
-- **`appearance`** `crates/game_server/src/appearance.rs`: Players' looks (ADR 0043 and its amendment of 2026-12-21): a client declares its look by names (`ClientIntent::SetAppearance`), the server resolves it against its own player character (`game_content::resolve_look`: never refused, unknown names fall back to the defaults) and replicates the result as `game_net::PlayerAppearance` on the player.
+- **`appearance`** `crates/game_server/src/appearance.rs`: Players' looks (ADR 0043 and its amendment of 2026-12-21): a client declares its look by names (`ClientIntent::SetAppearance`), the server resolves it against its own player character (`game_content::skins::resolve_look`: never refused, unknown names fall back to the defaults) and replicates the result as `game_net::PlayerAppearance` on the player.
   - uses: `game_content::skins`, `game_content::skins::resolve`, `game_protocol::appearance`, `game_sim`, `game_sim::appearance`, `game_net::protocol`, `commands`, `schedule`, `shutdown`
   - used by: `(crate root)`, `config::settings`, `config::settings::limits`, `intents`, `session::join`, `session::join::steps`, `startup`
 - **`cheats`** `crates/game_server/src/cheats.rs`: Recording that a cheat was used in this world (ADR 0031): the first use is written once in the world database (`world_meta` `cheats_used`, with its UTC date), which the world list shows.

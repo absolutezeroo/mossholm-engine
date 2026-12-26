@@ -4,8 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use game_voxel::{
-    BlockAppearance, BlockAppearances, BlockFlags, BlockId, BlockRegistry, FaceFlags, FaceTexture,
-    FluidLook, Joins, Offset, Tiled,
+    BlockFlags, BlockId, BlockRegistry,
+    appearance::{BlockAppearance, BlockAppearances, FaceFlags, FaceTexture, FluidLook, Offset},
+    tiles::{Joins, Tiled},
 };
 
 use super::entry::{AppearanceEntry, Connect, ConnectWith, OffsetEntry, Textures};
@@ -19,7 +20,10 @@ use super::turned::{
 };
 use super::{PackLooks, model, moving};
 use crate::texture_meta::TextureAnimation;
-use crate::{BlockTag, Condition, parse_hex_color};
+use crate::{
+    blocks::{BlockTag, Condition},
+    parse_hex_color,
+};
 
 /// The engine pack's appearances, checked on their own and turned into texture layers, before
 /// any registry (ADR 0012 amendment of 2026-12-12, decision D11): a networked

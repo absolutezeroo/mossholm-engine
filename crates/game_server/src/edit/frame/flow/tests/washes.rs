@@ -1,6 +1,6 @@
 //! The blocks a flow washes away, and what they leave.
 
-use game_content::{FluidReaction, FluidTurns};
+use game_content::blocks::{FluidReaction, FluidTurns};
 
 use super::reactions::reaction;
 use super::{Game, at, leaving, with_reactions};

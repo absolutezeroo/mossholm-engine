@@ -1,6 +1,6 @@
 //! What fluids make of each other and of the blocks they touch.
 
-use game_content::{
+use game_content::blocks::{
     FluidOutcome, FluidOutcomes, FluidReaction, FluidSide, FluidSourceState, FluidTurns,
 };
 

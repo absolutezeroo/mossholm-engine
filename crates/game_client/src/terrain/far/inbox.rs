@@ -18,7 +18,7 @@ use bevy::prelude::*;
 use game_net::IntentChannel;
 use game_protocol::{ClientIntent, FarToClient};
 use game_sim::Blocks;
-use game_voxel::{BlockId, BlockRegistry, SurfaceTile, TileDecodeError};
+use game_voxel::{BlockId, BlockRegistry, SurfaceTile, far::TileDecodeError};
 use lightyear::prelude::{MessageReceiver, MessageSender};
 
 use super::FarViewSettings;

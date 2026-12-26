@@ -45,7 +45,7 @@ fn faces(registry: &BlockRegistry, id: BlockId, variant: Option<ShapeVariant>) -
         _ => None,
     };
     let shape = registry.selection_at(id, variant);
-    let drawn = |one: &crate::Box16| {
+    let drawn = |one: &crate::shape::Box16| {
         let arm = branch.and_then(|(radius, _)| branch_arm_face(radius, one));
         let of_the_box = Face::ALL.into_iter().filter(|&face| {
             let (axis, positive) = face_axis(face);
@@ -70,9 +70,9 @@ mod tests {
     use super::super::fixtures::{OPAQUE, shaped_registry_with_branches};
     use super::*;
     use crate::appearance::BlockAppearances;
+    use crate::mesher::{PaddedChunk, mesh_greedy, mesh_naive};
     use crate::shape::Box16;
     use crate::spatial::coords::{CHUNK_VOLUME, ChunkPos};
-    use crate::{PaddedChunk, mesh_greedy, mesh_naive};
 
     const CUBE: BlockId = BlockId(1);
     const HALF: BlockId = BlockId(2);

@@ -90,12 +90,12 @@ Where in its animation each block is.
 
 What the tiles of a texture are, numbered from 0 at the top of the strip, and how a face
 chooses its own. The first five follow the blocks the face's own joins (`connect` in the
-appearance file, `crate::Connect`); the last two follow its position alone.
+appearance file, `crate::appearance::Connect`); the last two follow its position alone.
 
 ### `full`
 
 47 tiles, one for each way the four sides and the corners between them join
-(`game_voxel::FULL_TILES` lists them).
+(`game_voxel::tiles::FULL_TILES` lists them).
 
 ### `compact`
 

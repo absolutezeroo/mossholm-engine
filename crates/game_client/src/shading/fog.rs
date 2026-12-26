@@ -19,7 +19,7 @@
 
 use bevy::prelude::*;
 use game_sim::{Blocks, VoxelWorld};
-use game_voxel::{BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, Face, FluidLook};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, Face, appearance::FluidLook};
 
 use crate::SKY;
 use crate::coords::block_at;
@@ -248,7 +248,8 @@ mod tests {
             ..FluidLook::default()
         };
         let looks =
-            game_voxel::BlockAppearances::default().with_fluids(vec![Some(look); registry.len()]);
+            game_voxel::appearance::BlockAppearances::default()
+                .with_fluids(vec![Some(look); registry.len()]);
         let mut world = VoxelWorld::default();
         let origin = game_voxel::ChunkPos::new(0, 0, 0);
         world.insert_chunk(origin, game_voxel::ChunkStorage::default());

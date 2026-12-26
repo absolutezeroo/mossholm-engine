@@ -1,5 +1,7 @@
-use game_content::WorldgenSettings;
-use game_voxel::{BlockDef, BlockFlags, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, LocalPos};
+use game_content::worldgen::WorldgenSettings;
+use game_voxel::{
+    BlockFlags, BlockPos, BlockRegistry, ChunkPos, ChunkStorage, LocalPos, registry::BlockDef,
+};
 
 use super::*;
 use crate::WorldGenerator;
@@ -8,7 +10,8 @@ pub(super) const SEED: u64 = 42;
 
 /// The third frozen file: terrain, trees and every cave kind.
 pub(super) fn settings() -> WorldgenSettings {
-    game_content::parse_worldgen(include_str!("../../tests/data/worldgen_caves.ron")).unwrap()
+    game_content::worldgen::parse_worldgen(include_str!("../../tests/data/worldgen_caves.ron"))
+        .unwrap()
 }
 
 pub(crate) fn registry() -> BlockRegistry {
@@ -238,8 +241,10 @@ fn sparse() -> WorldGenerator {
     let caves = settings.caves.as_mut().unwrap();
     caves
         .terms
-        .retain(|term| matches!(term, game_content::CaveTerm::Chambers { .. }));
-    if let Some(game_content::CaveTerm::Chambers { threshold, .. }) = caves.terms.first_mut() {
+        .retain(|term| matches!(term, game_content::worldgen::CaveTerm::Chambers { .. }));
+    if let Some(game_content::worldgen::CaveTerm::Chambers { threshold, .. }) =
+        caves.terms.first_mut()
+    {
         *threshold = 0.8;
     }
     WorldGenerator::new(SEED, &settings, &registry()).unwrap()
@@ -280,7 +285,7 @@ fn pillars_everywhere_keep_every_cell() {
     let mut settings = settings();
     let caves = settings.caves.as_mut().unwrap();
     for term in &mut caves.terms {
-        if let game_content::CaveTerm::Pillars { threshold, .. } = term {
+        if let game_content::worldgen::CaveTerm::Pillars { threshold, .. } = term {
             *threshold = -1.0;
         }
     }

@@ -15,10 +15,10 @@
 //! chunk not loaded waits for it. Blocks at rest cost nothing (INV-30).
 
 use super::{Bounded, MAX_REVERT_RETRY_TICKS};
-use game_content::{LocalFace, SignalRule, Signals};
+use game_content::blocks::{LocalFace, SignalRule, Signals};
 use game_sim::VoxelWorld;
 use game_voxel::{
-    BlockId, BlockPos, BlockRegistry, Cell, CellTurn, ChunkPos, ChunkStorage, Face, LocalPos,
+    BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage, Face, LocalPos, shape::CellTurn,
 };
 
 pub(crate) mod network;
@@ -40,7 +40,7 @@ pub const DEFAULT_SIGNAL_NETWORK_MAX_CELLS: usize = 4096;
 pub const MAX_SIGNAL_NETWORK_MAX_CELLS: usize = 16_384;
 
 /// The strengths a signal has, none included.
-const STRENGTHS: usize = game_content::MAX_SIGNAL as usize + 1;
+const STRENGTHS: usize = game_content::blocks::MAX_SIGNAL as usize + 1;
 
 /// What signals may do.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -154,7 +154,7 @@ impl SignalRules {
     #[must_use]
     pub fn new(content: &Signals, registry: &BlockRegistry) -> Self {
         let mut all = Self::default();
-        let mut least = game_content::MAX_SIGNAL;
+        let mut least = game_content::blocks::MAX_SIGNAL;
         let mut of = vec![None; registry.len()];
         for (name, rule) in &content.types {
             let Some(block) = registry.type_of(name) else {
@@ -199,7 +199,7 @@ impl SignalRules {
         }
         all.of = of;
         // The last step that leaves something of the strongest signal there may be.
-        all.reach = usize::from((game_content::MAX_SIGNAL - 1) / least);
+        all.reach = usize::from((game_content::blocks::MAX_SIGNAL - 1) / least);
         let fills = registry.ids().map(|id| registry.collision(id).is_full());
         all.fills = if all.climbs {
             fills.collect()

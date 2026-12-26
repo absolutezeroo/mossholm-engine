@@ -22,7 +22,7 @@ fn registry() -> BlockRegistry {
         ),
         ("whole.ron", "(color: (1, 2, 3))"),
     ];
-    crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
+    crate::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
 }
 
 /// `more`, lines of the file of `block`, the others plain.

@@ -13,7 +13,7 @@ use std::ops::RangeInclusive;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{ContentError, LoadError, is_valid_pack_id, parse_ron_with};
+use crate::{ContentError, LoadError, pack::is_valid_pack_id, parse_ron_with};
 
 /// Settings, and actions, one pack may declare.
 pub const MAX_CLIENT_OPTIONS: usize = 64;

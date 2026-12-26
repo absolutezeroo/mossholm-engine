@@ -19,7 +19,7 @@ const NOW: &str = "2026-12-10T12:00:00Z";
 
 /// The shipped packs' world generator with `text` instead of the shipped file.
 fn pack_with(registry: &BlockRegistry, text: String) -> PackWorldgen {
-    let settings = game_content::load_worldgen(&text, registry).unwrap();
+    let settings = game_content::worldgen::load_worldgen(&text, registry).unwrap();
     PackWorldgen {
         pack: game_content::test_support::GAME_PACK_ID.to_owned(),
         packs: WorldPacks::default(),
@@ -27,13 +27,13 @@ fn pack_with(registry: &BlockRegistry, text: String) -> PackWorldgen {
         merged: Ok(settings.clone()),
         settings,
         text,
-        rules: game_content::ServerRules {
+        rules: game_content::blocks::ServerRules {
             fluids: game_content::test_support::shipped_fluids(),
             ..Default::default()
         },
-        items: game_content::ItemRegistry::default(),
-        bodies: game_content::PackBodies::default(),
-        emotes: game_content::PackEmotes::default(),
+        items: game_content::items::ItemRegistry::default(),
+        bodies: game_content::bodies::PackBodies::default(),
+        emotes: game_content::emotes::PackEmotes::default(),
         screens: Default::default(),
         fragments: Vec::new(),
     }
@@ -625,7 +625,7 @@ fn a_world_opens_with_its_packs_renamed() {
     drop(open(&temp.0, &default_seed(5), &made, &registry).unwrap());
     let before = fs::read_to_string(world_file(&temp.0)).unwrap();
     let renamed = |id: &str, former: &str| {
-        game_content::parse_manifest(&format!(
+        game_content::pack::parse_manifest(&format!(
             r#"(id: "{id}", version: "1.0.0", api_version: 1, former_ids: ["{former}"])"#
         ))
         .unwrap()
@@ -735,16 +735,16 @@ fn with_fragment(pack: &PackWorldgen, registry: &BlockRegistry, text: &str) -> P
         file: "mymod/worldgen/stubs.ron".to_owned(),
         text: text.to_owned(),
     }];
-    let sources: Vec<game_content::FragmentSource<'_>> = fragments
+    let sources: Vec<game_content::worldgen::FragmentSource<'_>> = fragments
         .iter()
-        .map(|f| game_content::FragmentSource {
+        .map(|f| game_content::worldgen::FragmentSource {
             pack: &f.pack,
             file: &f.file,
             text: &f.text,
         })
         .collect();
-    let merged =
-        game_content::merge_worldgen(&pack.settings, &sources, registry).map_err(|e| e.to_string());
+    let merged = game_content::worldgen::merge_worldgen(&pack.settings, &sources, registry)
+        .map_err(|e| e.to_string());
     PackWorldgen {
         fragments: fragments.clone(),
         merged,
@@ -830,7 +830,7 @@ fn packs_fragments_that_do_not_merge_refuse_only_a_new_world() {
 fn a_land_past_the_worlds_height_writes_no_world() {
     let (registry, mut pack) = shipped_content();
     let settings = pack.merged.as_mut().unwrap();
-    settings.shape.height.value = game_content::FieldNode::Const(500.0);
+    settings.shape.height.value = game_content::worldgen::FieldNode::Const(500.0);
     settings.shape.height.range = (-512.0, 512.0);
     let temp = TempDir::new("world", "land-too-high");
     let error = open(&temp.0, &default_seed(3), &pack, &registry).unwrap_err();

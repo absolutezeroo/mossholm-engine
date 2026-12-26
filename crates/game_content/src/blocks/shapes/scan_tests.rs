@@ -1,9 +1,10 @@
-//! `game_voxel::scan_supports` on real block types (ADR 0038): the need table, the interior
+//! `game_voxel::chunk::scan_supports` on real block types (ADR 0038): the need table, the interior
 //! judged against the chunk itself, the border lists per face, mixed supporters, a generated
 //! chunk's interior left alone, and a proptest against coordinate arithmetic.
 
 use game_voxel::{
-    BlockId, BlockRegistry, CHUNK_SIZE, ChunkStorage, Face, LocalPos, SupportNeeds, scan_supports,
+    BlockId, BlockRegistry, CHUNK_SIZE, ChunkStorage, Face, LocalPos,
+    chunk::{SupportNeeds, scan_supports},
 };
 use proptest::prelude::*;
 
@@ -12,7 +13,7 @@ use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 /// Air, stone, a flower needing the face below, a lantern (`half=top` hangs from above), a
 /// sconce needing part of the face behind it, two slabs, a door of two cells standing on the lower.
 fn registry() -> BlockRegistry {
-    crate::load_engine_pack(
+    crate::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[
@@ -167,7 +168,7 @@ fn a_chunk_without_dependents_costs_its_palette_only() {
         assert!(scan_supports(&blocks, None, &needs, &registry, true).is_empty());
     }
     // A registry where nothing needs a support: nothing is ever read.
-    let plain = crate::load_engine_pack(
+    let plain = crate::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[

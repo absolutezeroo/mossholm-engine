@@ -277,7 +277,7 @@ fn content_with_an_extra_block(dir: &std::path::Path) -> std::path::PathBuf {
         }
         to
     };
-    copy_pack(game_content::ENGINE_PACK_ID, &["pack.ron"]);
+    copy_pack(game_content::pack::ENGINE_PACK_ID, &["pack.ron"]);
     // The game pack (`game_content`'s test support is not a dependency here).
     let game = copy_pack("mossholm_survival", &["pack.ron", "worldgen.ron"]);
     std::fs::write(game.join("blocks").join("zzz.ron"), "(color: (1, 2, 3))").unwrap();

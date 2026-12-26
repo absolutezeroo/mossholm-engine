@@ -17,7 +17,7 @@ use std::borrow::Cow;
 
 use crate::registry::BlockRegistry;
 use crate::shape::{ALL_FACES, FaceSupport, Shape};
-use crate::{BlockFlags, BlockId, Face, face_axis};
+use crate::{BlockFlags, BlockId, Face, shape::face_axis};
 
 /// What a cell holds: its first part, and a second one (air when there is none).
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default)]

@@ -58,7 +58,7 @@ impl Component {
             // ever widens the range; the full cube is what a player would hold.
             Self::Branching { .. } => Some((
                 "radius",
-                PropertyKind::Int(1, game_voxel::MAX_BRANCH_RADIUS),
+                PropertyKind::Int(1, game_voxel::shape::MAX_BRANCH_RADIUS),
                 "8",
             )),
             Self::Placed => Some(("placed", PropertyKind::Bool, "false")),
@@ -104,11 +104,15 @@ impl Component {
         match self {
             Self::Fluid { .. } => vec![
                 (
-                    game_voxel::FLUID_LEVEL,
-                    PropertyKind::Int(0, game_voxel::MAX_FLUID_LEVEL),
+                    game_voxel::fluid::FLUID_LEVEL,
+                    PropertyKind::Int(0, game_voxel::fluid::MAX_FLUID_LEVEL),
                     "0",
                 ),
-                (game_voxel::FLUID_FALLING, PropertyKind::Bool, "false"),
+                (
+                    game_voxel::fluid::FLUID_FALLING,
+                    PropertyKind::Bool,
+                    "false",
+                ),
             ],
             other => other.generated().into_iter().collect(),
         }

@@ -8,7 +8,7 @@ use super::*;
 /// is ordinary ground, and a type all of whose states are ordinary ground keeps no list.
 #[test]
 fn a_surface_moves_bodies_per_state_through_its_permutation() {
-    use game_voxel::Surface;
+    use game_voxel::surface::Surface;
     let registry = load(&[
         block(
             "floor",
@@ -51,7 +51,7 @@ fn a_surface_moves_bodies_per_state_through_its_permutation() {
 /// component's line; never a fluid.
 #[test]
 fn a_block_is_climbed_as_its_state_says() {
-    use game_voxel::Climb;
+    use game_voxel::surface::Climb;
     let registry = load(&[
         block(
             "rope",
@@ -105,7 +105,10 @@ fn a_block_is_climbed_as_its_state_says() {
 /// ordinary value, the directions turned as the state is.
 #[test]
 fn a_block_moves_bodies_as_its_state_says() {
-    use game_voxel::{Carry, Drag, Face, Lift, Motion};
+    use game_voxel::{
+        Face,
+        motion::{Carry, Drag, Lift, Motion},
+    };
     let registry = load(&[
         block(
             "belt",

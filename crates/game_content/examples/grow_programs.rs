@@ -10,7 +10,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use game_content::{GrowthKit, decode_program, encode_program, grow_program};
+use game_content::worldgen::{GrowthKit, decode_program, encode_program, grow_program};
 use serde::Deserialize;
 
 const USAGE: &str = "\

@@ -268,7 +268,7 @@ pub fn create_material(
     let layers = textures.layer_count();
     let limit = device.map(|device| device.limits().max_texture_array_layers);
     match limit {
-        // Packs are capped at 256 layers (game_content::MAX_TEXTURE_LAYERS), which every wgpu
+        // Packs are capped at 256 layers (game_content::appearance::MAX_TEXTURE_LAYERS), which every wgpu
         // backend supports: this only fires on a device below the WebGPU minimum.
         Some(max) if layers > max => {
             error!("{layers} block texture layers exceed this GPU's limit of {max}");
@@ -354,7 +354,11 @@ pub fn create_material(
 /// tests check what the shader shares with `game_voxel` as text.
 #[cfg(test)]
 mod tests {
-    use game_voxel::{BlockPos, FaceFlags, SeenBottom, random_quarter_turns};
+    use game_voxel::{
+        BlockPos,
+        appearance::{FaceFlags, random_quarter_turns},
+        mesher::SeenBottom,
+    };
 
     use super::{BLOCK_UV_SHADER, TINTS_BINDING, VERTEX_SHADER};
 

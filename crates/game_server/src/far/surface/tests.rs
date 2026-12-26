@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use game_protocol::TilePayload;
-use game_voxel::{BlockId, ChunkStorage, SurfaceTile, Under};
+use game_voxel::{BlockId, ChunkStorage, SurfaceTile, far::Under};
 
 use super::*;
 use crate::far::build::apply_edits;

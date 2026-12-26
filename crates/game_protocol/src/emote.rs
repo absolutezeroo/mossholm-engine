@@ -6,7 +6,7 @@ use std::sync::Arc;
 use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-/// The most bytes of an emote's name (`game_content::MAX_EMOTE_NAME_BYTES`, checked where both are
+/// The most bytes of an emote's name (`game_content::emotes::MAX_EMOTE_NAME_BYTES`, checked where both are
 /// known).
 pub const MAX_EMOTE_NAME_BYTES: usize = 64;
 
@@ -19,7 +19,7 @@ impl EmoteName {
     /// `name`, or `None` when it is too long or no `pack:name`.
     #[must_use]
     pub fn new(name: &str) -> Option<Self> {
-        (name.len() <= MAX_EMOTE_NAME_BYTES && game_voxel::is_valid_name(name))
+        (name.len() <= MAX_EMOTE_NAME_BYTES && game_voxel::registry::is_valid_name(name))
             .then(|| Self(name.into()))
     }
 

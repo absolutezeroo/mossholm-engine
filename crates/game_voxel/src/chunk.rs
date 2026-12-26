@@ -10,3 +10,11 @@ pub(crate) mod connectivity;
 pub(crate) mod removal;
 pub(crate) mod storage;
 pub(crate) mod supports;
+
+pub use codec::{CHUNK_FORMAT_VERSION, DecodeError, MAX_ENCODED_CHUNK_LEN};
+pub use columns::ColumnMask;
+pub use compression::{CHUNK_ZSTD_LEVEL, CompressError, MAX_COMPRESSED_CHUNK_LEN};
+pub use connectivity::{FaceConnectivity, face_connectivity};
+pub use removal::{RemovedBlocks, RemovedFluids, remove_blocks, remove_fluids};
+pub use storage::Paletted;
+pub use supports::{SupportNeeds, SupportScan, scan_supports};

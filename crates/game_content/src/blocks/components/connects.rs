@@ -75,8 +75,8 @@ pub(in crate::blocks) fn type_connects(block: &BlockEntry) -> Option<String> {
 /// without the component, or when [`check`](super::check()) reports its `solid_from`.
 pub(in crate::blocks) fn type_branching(
     block: &BlockEntry,
-    def: &game_voxel::BlockTypeDef,
-) -> Option<game_voxel::Branching> {
+    def: &game_voxel::registry::BlockTypeDef,
+) -> Option<game_voxel::registry::Branching> {
     let solid_from = block
         .components
         .iter()
@@ -84,7 +84,7 @@ pub(in crate::blocks) fn type_branching(
             Component::Branching { solid_from } => Some(solid_from),
             _ => None,
         })
-        .filter(|solid_from| (1..=game_voxel::MAX_BRANCH_RADIUS + 1).contains(solid_from))?;
+        .filter(|solid_from| (1..=game_voxel::shape::MAX_BRANCH_RADIUS + 1).contains(solid_from))?;
     let radii = (0..def.state_keys().len())
         .map(|index| {
             state_values(def, index)
@@ -92,7 +92,7 @@ pub(in crate::blocks) fn type_branching(
                 .and_then(|value| value.parse::<u8>().ok())
         })
         .collect::<Option<Vec<u8>>>()?;
-    Some(game_voxel::Branching { radii, solid_from })
+    Some(game_voxel::registry::Branching { radii, solid_from })
 }
 
 /// The property its `swing` names (ADR 0041), as an index into `properties` (the type's, its
@@ -100,7 +100,7 @@ pub(in crate::blocks) fn type_branching(
 /// block with `orientable(family: horizontal)`; each mistake an error at the component's line.
 pub(in crate::blocks) fn type_swing(
     block: &BlockEntry,
-    properties: &[game_voxel::PropertyDef],
+    properties: &[game_voxel::registry::PropertyDef],
 ) -> Result<Option<u8>, Vec<ContentError>> {
     let Some(placed) = block
         .components
@@ -160,10 +160,10 @@ pub(in crate::blocks) fn type_joins(block: &BlockEntry) -> Result<Vec<String>, V
     sorted.dedup();
     let problem = if sorted.len() != groups.len() {
         Some("`joins` names a group twice".to_owned())
-    } else if sorted.len() > game_voxel::MAX_JOINS || sorted.is_empty() {
+    } else if sorted.len() > game_voxel::registry::MAX_JOINS || sorted.is_empty() {
         Some(format!(
             "`joins` names one to {} groups",
-            game_voxel::MAX_JOINS
+            game_voxel::registry::MAX_JOINS
         ))
     } else {
         None

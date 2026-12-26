@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::path::Path;
 
-use game_content::{ENGINE_ENGLISH, is_text_key};
+use game_content::lang::{ENGINE_ENGLISH, is_text_key};
 
 use super::*;
 use crate::input::action::{ACTIONS, ActionMeta};

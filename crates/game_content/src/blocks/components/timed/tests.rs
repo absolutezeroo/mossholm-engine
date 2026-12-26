@@ -15,7 +15,7 @@ fn aging(timed: &str) -> String {
 }
 
 /// The shipped packs, with the block `mossholm_survival:one` whose file is `text`.
-fn with(text: &str) -> Result<crate::LoadedPacks, crate::LoadError> {
+fn with(text: &str) -> Result<crate::blocks::LoadedPacks, crate::LoadError> {
     let mut files = GAME_BLOCK_FILES.to_vec();
     files.push(("one.ron", text));
     files.sort_unstable();

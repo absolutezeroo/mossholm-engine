@@ -3,7 +3,7 @@
 //! [`open_world_store`]: between `open_world` (the lock, `world.ron`) and the world database's
 //! first write, [`check_missing_content`] looks at the closed database read-only
 //! (`game_persistence::WorldProbe`), and, when blocks are missing, requires the consent token
-//! of exactly that set ([`game_content::MissingContent::token`]) before it backs the world up;
+//! of exactly that set ([`game_content::missing::MissingContent::token`]) before it backs the world up;
 //! once the database is open, [`apply_removal`] turns every missing block into air, a batch at
 //! a time, each batch one transaction carrying the removal marker (`world_meta`
 //! `content_removal`), so a crash resumes at the next open without asking again and without a
@@ -25,7 +25,7 @@ use std::fs;
 use std::path::Path;
 
 use bevy::log::{info, warn};
-use game_content::{ConsentToken, MissingContent};
+use game_content::missing::{ConsentToken, MissingContent};
 use game_persistence::{
     BackupError, MetaKey, WorldProbe, latest_schema_version, remove_stale_backups,
     set_meta_before_open,
@@ -90,7 +90,7 @@ pub fn content_status(
     let removed = read_removed(&mut probe, &path)?;
     let table = probe.block_names().map_err(probe_error)?;
     probe.close().map_err(probe_error)?;
-    let blocks = game_content::assign_block_ids(content, &table).map_err(|source| {
+    let blocks = game_content::blocks::assign_block_ids(content, &table).map_err(|source| {
         MissingContentError::Table {
             path: path.clone(),
             source,
@@ -241,7 +241,7 @@ pub fn check_missing_content(
     }
     let removed = read_removed(&mut probe, &path)?;
     let table = probe.block_names().map_err(probe_error)?;
-    let blocks = game_content::assign_block_ids(content, &table).map_err(|source| {
+    let blocks = game_content::blocks::assign_block_ids(content, &table).map_err(|source| {
         MissingContentError::Table {
             path: path.clone(),
             source,

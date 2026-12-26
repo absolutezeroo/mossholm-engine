@@ -67,7 +67,7 @@ const GAME_TEXTURES: &str = "mossholm_survival/assets/textures/blocks";
 pub static GAME_TEXTURE_META_FILES: Files = LazyLock::new(|| {
     list(GAME_TEXTURES)
         .into_iter()
-        .filter(|name| crate::is_texture_meta(name))
+        .filter(|name| crate::texture_meta::is_texture_meta(name))
         .map(|name| (name, contents(GAME_TEXTURES, name)))
         .collect()
 });
@@ -75,7 +75,7 @@ pub static GAME_TEXTURE_META_FILES: Files = LazyLock::new(|| {
 /// The file names of the game pack's block textures, sorted, without the `.mossmeta` files.
 pub static GAME_TEXTURE_FILES: LazyLock<Vec<&'static str>> = LazyLock::new(|| {
     let mut names = list(GAME_TEXTURES);
-    names.retain(|name| !crate::is_texture_meta(name));
+    names.retain(|name| !crate::texture_meta::is_texture_meta(name));
     names
 });
 
@@ -127,9 +127,9 @@ fn contents(folder: &str, name: &str) -> &'static str {
     reason = "test support only (feature `test-support`): the shipped packs always load, \
               which `game_content`'s own tests check"
 )]
-pub fn shipped() -> crate::LoadedPacks {
-    crate::load_packs(&[
-        crate::PackSource {
+pub fn shipped() -> crate::blocks::LoadedPacks {
+    crate::blocks::load_packs(&[
+        crate::blocks::PackSource {
             dir: ENGINE_DIR,
             manifest: ENGINE_MANIFEST,
             block_files: &ENGINE_BLOCK_FILES,
@@ -138,7 +138,7 @@ pub fn shipped() -> crate::LoadedPacks {
             body_files: &[],
             screen_files: &[],
         },
-        crate::PackSource {
+        crate::blocks::PackSource {
             dir: GAME_DIR,
             manifest: GAME_MANIFEST,
             block_files: &GAME_BLOCK_FILES,
@@ -159,7 +159,7 @@ pub fn shipped_registry() -> game_voxel::BlockRegistry {
 
 /// The rules of the shipped packs' fluids ([`shipped`]), by block type name.
 #[must_use]
-pub fn shipped_fluids() -> std::collections::BTreeMap<String, crate::FluidRule> {
+pub fn shipped_fluids() -> std::collections::BTreeMap<String, crate::blocks::FluidRule> {
     shipped().rules.fluids
 }
 
@@ -168,14 +168,14 @@ pub fn shipped_fluids() -> std::collections::BTreeMap<String, crate::FluidRule> 
 /// block `mossholm_survival:x`).
 pub fn shipped_with<S: AsRef<str>>(
     game_block_files: &[(S, S)],
-) -> Result<crate::LoadedPacks, crate::LoadError> {
+) -> Result<crate::blocks::LoadedPacks, crate::LoadError> {
     let engine: Vec<(&str, &str)> = ENGINE_BLOCK_FILES.to_vec();
     let game: Vec<(&str, &str)> = game_block_files
         .iter()
         .map(|(name, src)| (name.as_ref(), src.as_ref()))
         .collect();
-    crate::load_packs(&[
-        crate::PackSource {
+    crate::blocks::load_packs(&[
+        crate::blocks::PackSource {
             dir: ENGINE_DIR,
             manifest: ENGINE_MANIFEST,
             block_files: &engine,
@@ -184,7 +184,7 @@ pub fn shipped_with<S: AsRef<str>>(
             body_files: &[],
             screen_files: &[],
         },
-        crate::PackSource {
+        crate::blocks::PackSource {
             dir: GAME_DIR,
             manifest: GAME_MANIFEST,
             block_files: &game,
@@ -215,10 +215,10 @@ pub fn without_mining<S: AsRef<str>>(game_block_files: &[(S, S)]) -> Vec<(String
         .collect()
 }
 
-/// The game pack's looks, as [`crate::PackLooks`] for [`crate::load_appearances`].
+/// The game pack's looks, as [`crate::appearance::PackLooks`] for [`crate::appearance::load_appearances`].
 #[must_use]
-pub fn game_looks() -> crate::PackLooks<'static, &'static str> {
-    crate::PackLooks {
+pub fn game_looks() -> crate::appearance::PackLooks<'static, &'static str> {
+    crate::appearance::PackLooks {
         dir: GAME_DIR,
         id: GAME_PACK_ID,
         appearance_files: &GAME_APPEARANCE_FILES,
@@ -229,7 +229,7 @@ pub fn game_looks() -> crate::PackLooks<'static, &'static str> {
 }
 
 /// Every block tag of the shipped packs.
-static GAME_TAGS: LazyLock<std::collections::BTreeMap<String, crate::BlockTag>> =
+static GAME_TAGS: LazyLock<std::collections::BTreeMap<String, crate::blocks::BlockTag>> =
     LazyLock::new(|| shipped().tags);
 
 /// A `worldgen.ron` text without its `features` section (the shipped oaks) and what

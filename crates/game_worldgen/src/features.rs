@@ -1,6 +1,6 @@
 //! Placed features (ADR 0015 amendments of 2026-12-20 and 2026-12-21): drawn
 //! from the pre-grown programs of the `features` section of `worldgen.ron`
-//! (`game_content::FeatureSettings`).
+//! (`game_content::worldgen::FeatureSettings`).
 //!
 //! **Pull, never push.** Each placement lays a grid over the world whose cells divide 32, so
 //! every cell lies in one chunk column, and picks at most one anchor per cell, a hash of the
@@ -14,7 +14,7 @@
 //! size class, its program and one of four quarter turns.
 //!
 //! **Yielding by priority.** A feature's stem reaches at most 10 blocks sideways, twice that and
-//! its cover's radius at most 21 (`game_content::MAX_DRAWN_REACH`), so every stem that could
+//! its cover's radius at most 21 (`game_content::worldgen::MAX_DRAWN_REACH`), so every stem that could
 //! touch one reaching a chunk column, by its cover alone too, is among the anchors of the 3×3
 //! chunk columns around it (level two, [`FeatureView`], also cached). Each feature has a priority (its hash,
 //! then its anchor); a feature drops every stem cell, with what grows from it, that would touch
@@ -49,10 +49,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
 use game_content::{
-    BiomeSettings, ClimateFit, ContentError, FeatureSettings, ProgramCell, cover_offsets,
-    decoded_library, stem_states,
+    ContentError,
+    worldgen::{
+        BiomeSettings, ClimateFit, FeatureSettings, ProgramCell, cover_offsets, decoded_library,
+        stem_states,
+    },
 };
-use game_voxel::{BlockId, BlockRegistry, CHUNK_SIZE, is_sky_blocker};
+use game_voxel::{BlockId, BlockRegistry, CHUNK_SIZE, light::is_sky_blocker};
 
 use crate::biome::Biome;
 use crate::column::{COLUMNS, Column};
@@ -231,7 +234,7 @@ pub(crate) struct Shape {
     rooted: bool,
 }
 impl Features {
-    /// Resolves `settings` (validated by `game_content::validate_worldgen`); `None` when there
+    /// Resolves `settings` (validated by `game_content::worldgen::validate_worldgen`); `None` when there
     /// is no placement and no scatter (nothing is ever placed: chunks stay as without features).
     /// `sea`: the world has one.
     pub(crate) fn new(

@@ -23,7 +23,7 @@ use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use game_voxel::BlockNameRow;
+use game_voxel::registry::BlockNameRow;
 use sqlx::Connection as _;
 use sqlx::sqlite::SqliteConnection;
 

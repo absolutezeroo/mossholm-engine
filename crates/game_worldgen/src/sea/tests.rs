@@ -3,10 +3,12 @@
 
 use std::collections::BTreeMap;
 
-use game_content::{SeaSettings, WorldgenSettings};
+use game_content::worldgen::{SeaSettings, WorldgenSettings};
 use game_voxel::{
-    BlockDef, BlockFlags, BlockPos, BlockTypeDef, FLUID_FALLING, FLUID_LEVEL, Face, FluidMotion,
-    MAX_FLUID_LEVEL, PropertyDef, TILE_SAMPLES, TileKey, Top, Under,
+    BlockFlags, BlockPos, Face, TILE_SAMPLES, Top,
+    far::{TileKey, Under},
+    fluid::{FLUID_FALLING, FLUID_LEVEL, FluidMotion, MAX_FLUID_LEVEL},
+    registry::{BlockDef, BlockTypeDef, PropertyDef},
 };
 
 use super::*;
@@ -23,7 +25,8 @@ const SHARING: &str = "mossholm_survival:oak_leaves";
 
 fn settings(level: i32) -> WorldgenSettings {
     let mut settings =
-        game_content::parse_worldgen(include_str!("../../tests/data/worldgen_caves.ron")).unwrap();
+        game_content::worldgen::parse_worldgen(include_str!("../../tests/data/worldgen_caves.ron"))
+            .unwrap();
     settings.sea_level = level;
     settings.sea = Some(SeaSettings {
         fluid: SOURCE.to_owned(),
@@ -92,7 +95,7 @@ fn renamed(mut settings: WorldgenSettings) -> WorldgenSettings {
     // Only the settings that name a state: the branching and tapered blocks of the features and
     // cave biomes. Dropped where they do: the sea does not depend on them.
     if names(&settings).contains("oak_branch") {
-        settings.features = game_content::FeatureSettings::default();
+        settings.features = game_content::worldgen::FeatureSettings::default();
     }
     if let Some(caves) = &mut settings.caves {
         caves.biomes.clear();

@@ -2,7 +2,10 @@
 
 use std::collections::BTreeSet;
 
-use game_voxel::{ALL_FACES, BlockRegistry, FluidState, WORLD_MAX_Y, WORLD_MIN_Y, is_valid_name};
+use game_voxel::{
+    BlockRegistry, WORLD_MAX_Y, WORLD_MIN_Y, fluid::FluidState, registry::is_valid_name,
+    shape::ALL_FACES,
+};
 
 use super::caves::{self, CaveSettings, cave_floor};
 use super::{

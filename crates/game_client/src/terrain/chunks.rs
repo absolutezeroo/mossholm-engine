@@ -16,7 +16,11 @@ use bevy::prelude::*;
 use bevy::tasks::ComputeTaskPool;
 use game_profiler::Measure;
 use game_sim::VoxelWorld;
-use game_voxel::{BlockAppearances, BlockRegistry, ChunkPos, Neighbourhood, ShownCell};
+use game_voxel::{
+    BlockRegistry, ChunkPos,
+    appearance::BlockAppearances,
+    mesher::{Neighbourhood, ShownCell},
+};
 
 use super::culling::GpuCulling;
 use super::fall::columns::Drops;
@@ -73,7 +77,7 @@ impl Appearances {
 /// against the registry the pre-game handshake installs, so each block of the server's
 /// registry gets its local look (or the tinted missing texture). Absent headless.
 #[derive(Resource, Clone, Debug, Default)]
-pub struct PackLooks(pub game_content::PackAppearances);
+pub struct PackLooks(pub game_content::appearance::PackAppearances);
 
 pub fn plugin(app: &mut App) {
     // `ChunkMeshes` writes the chunks' sight (cave culling) with their meshes.

@@ -8,7 +8,7 @@
 //! no body's own.
 
 use bevy::prelude::*;
-use game_content::{EdgeGuard, PackBodies};
+use game_content::bodies::{EdgeGuard, PackBodies};
 use game_voxel::{Aabb, SubBlockPos};
 use serde::{Deserialize, Serialize};
 
@@ -508,7 +508,7 @@ mod tests {
     /// Numbered from 1 in the packs' order, the engine's own at 0; one that cannot be is named.
     #[test]
     fn the_bodies_of_packs_are_numbered_after_the_engines() {
-        use game_content::{Body, BodyWalk};
+        use game_content::bodies::{Body, BodyWalk};
         let slow = Body {
             walk: BodyWalk {
                 speed: Some(2000),

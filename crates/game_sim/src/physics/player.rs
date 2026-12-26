@@ -28,9 +28,13 @@
 //! while its abilities allow both, so releasing a key never entombs it.
 
 use bevy::prelude::Component;
-use game_content::EdgeGuard;
+use game_content::bodies::EdgeGuard;
 use game_protocol::MoveInput;
-use game_voxel::{Aabb, BlockRegistry, Carry, Drag, SubBlockPos, Surface};
+use game_voxel::{
+    Aabb, BlockRegistry, SubBlockPos,
+    motion::{Carry, Drag},
+    surface::Surface,
+};
 use serde::{Deserialize, Serialize};
 
 use crate::VoxelWorld;
@@ -305,7 +309,7 @@ pub(crate) struct Strokes {
 /// - collisions follow the `SOLID` flag of `registry` (see [`move_aabb`]), flying or not,
 ///   except while noclipping;
 /// - with its feet in a climbable cell ([`climbs_at`], ADR 0051), a player that does not fly
-///   climbs as the block says ([`game_voxel::Climb`]): up while it holds JUMP or walks into
+///   climbs as the block says ([`game_voxel::surface::Climb`]): up while it holds JUMP or walks into
 ///   something (each if the block lets it), else down at the sneaking speed, or sliding no
 ///   faster than the block's; its sideways speed is bounded too. No jump is remembered, and
 ///   none fires unless the block leaves JUMP to the ordinary one;

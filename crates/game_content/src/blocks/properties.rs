@@ -19,7 +19,7 @@
 //! first value. Names and values are `[a-z0-9_]+`, at most 16 properties and 64 states per
 //! block (the count is checked with `checked_mul` before anything is expanded).
 
-use game_voxel::{
+use game_voxel::registry::{
     BlockTypeDef, MAX_BLOCK_NAME_LEN, MAX_STATES_PER_BLOCK, PropertyDef, is_valid_name_part,
 };
 use serde::Deserialize;
@@ -151,7 +151,7 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
                     property: property.clone(),
                     reason,
                 }),
-                None => value_aliases.push(game_voxel::ValueAlias {
+                None => value_aliases.push(game_voxel::registry::ValueAlias {
                     property: property.clone(),
                     from: from.clone(),
                     to: to.clone(),

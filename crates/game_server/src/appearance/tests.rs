@@ -5,7 +5,7 @@ use game_sim::look_of as to_look;
 /// The shipped player character (the game pack's), as the server loads it.
 fn shipped() -> SkinsDef {
     let src = include_str!("../../../../content/mossholm_survival/characters/player.ron");
-    game_content::load_skins("player.ron", src).expect("the shipped player character loads")
+    game_content::skins::load_skins("player.ron", src).expect("the shipped player character loads")
 }
 
 fn name(text: &str) -> LookName {
@@ -142,7 +142,7 @@ fn names_this_server_does_not_know_fall_back_to_its_defaults() {
     assert_eq!(color_of(&resolved, "glow"), None, "no unknown channel");
     assert_eq!(color_of(&resolved, "eyes"), Some(2));
     assert_eq!(
-        game_content::validate_look(&def, &to_look(&resolved)),
+        game_content::skins::validate_look(&def, &to_look(&resolved)),
         Ok(())
     );
 }
@@ -182,7 +182,10 @@ fn a_hostile_declaration_still_wears_the_body() {
                 "{declared:?}"
             );
         }
-        assert_eq!(game_content::validate_look(&def, &to_look(&shown)), Ok(()));
+        assert_eq!(
+            game_content::skins::validate_look(&def, &to_look(&shown)),
+            Ok(())
+        );
     }
 }
 

@@ -1,7 +1,7 @@
 //! Biomes of the sea (step R5 of `docs/specs/worldgen.md`): who gets one, what covers its
 //! ground, and that the land stays as it was.
 
-use game_content::{BiomeClimate, BiomeSettings, BiomeShore, Span};
+use game_content::worldgen::{BiomeClimate, BiomeSettings, BiomeShore, Span};
 
 use super::*;
 use crate::Biome;

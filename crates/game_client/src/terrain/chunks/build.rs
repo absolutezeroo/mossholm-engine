@@ -8,8 +8,11 @@ use bevy::render::render_resource::PrimitiveTopology;
 use bevy::shape::{Aabb3d, BoundingVolume};
 use game_profiler::{Measure, now};
 use game_voxel::{
-    BlockAppearances, BlockRegistry, ChunkBuckets, ChunkMesh, ChunkPos, ChunkStorage,
-    FaceConnectivity, LightHood, MovingRender, Neighbourhood, PaddedChunk, mesh_greedy,
+    BlockRegistry, ChunkPos, ChunkStorage,
+    appearance::{BlockAppearances, MovingRender},
+    chunk::FaceConnectivity,
+    light::LightHood,
+    mesher::{ChunkBuckets, ChunkMesh, Neighbourhood, PaddedChunk, mesh_greedy},
 };
 
 use super::Picture;
@@ -63,7 +66,7 @@ pub fn build_mesh(
     // Which faces see each other through the chunk (cave culling), from its own two layers.
     let center = hood.center();
     let sight = hood.chunk(center).map_or(FaceConnectivity::ALL, |blocks| {
-        game_voxel::face_connectivity(blocks, layers.chunk(center), registry)
+        game_voxel::chunk::face_connectivity(blocks, layers.chunk(center), registry)
     });
     BuiltMesh {
         opaque: mesh_of(opaque, MovingRender::Opaque),

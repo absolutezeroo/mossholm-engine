@@ -4,9 +4,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use game_content::WorldgenSettings;
+use game_content::worldgen::WorldgenSettings;
 use game_voxel::{
-    BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, Face, LocalPos, TILE_SAMPLES, TileKey, Under,
+    BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, Face, LocalPos, TILE_SAMPLES,
+    far::{TileKey, Under},
 };
 use game_worldgen::{FieldSampler, Generated, TilePath, WorldGenerator};
 
@@ -26,7 +27,7 @@ struct World {
 #[expect(clippy::unwrap_used, reason = "test helper: the shipped pack loads")]
 fn world() -> World {
     let registry = game_content::test_support::shipped_registry();
-    let settings = game_content::load_worldgen(
+    let settings = game_content::worldgen::load_worldgen(
         include_str!("../../../content/mossholm_survival/worldgen.ron"),
         &registry,
     )

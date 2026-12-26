@@ -3,7 +3,7 @@
 //! `PROTOCOL_VERSION` + 1, and the owner reviews it in the diff. Nothing else goes in this file (a
 //! new test elsewhere is not a format change).
 
-use game_voxel::{BlockId, SurfaceTile, TILE_SAMPLES, Top, Under};
+use game_voxel::{BlockId, SurfaceTile, TILE_SAMPLES, Top, far::Under};
 
 fn tile(top: impl Fn(usize) -> (i16, u16)) -> Vec<u8> {
     SurfaceTile::from_fn(|sx, sz| {

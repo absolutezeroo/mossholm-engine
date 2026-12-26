@@ -10,7 +10,7 @@ use super::{
     Body, BodyAir, BodyCan, BodyClimb, BodyFall, BodyFeels, BodyFly, BodyJump, BodyPosture,
     BodyPostures, BodySwim, BodyWalk, blocks, half_blocks,
 };
-use crate::{ContentError, LoadError, PackManifest, file_stem, parse_ron_with};
+use crate::{ContentError, LoadError, file_stem, pack::PackManifest, parse_ron_with};
 
 /// Most bodies a set of packs may have: each is sent to every client and held by both sides.
 pub const MAX_BODIES: usize = 1024;
@@ -63,7 +63,9 @@ impl PackBodies {
         }
         let mut before: Option<&str> = None;
         for (name, body) in &bodies {
-            if !game_voxel::is_valid_name(name) || name.len() > game_voxel::MAX_BLOCK_NAME_LEN {
+            if !game_voxel::registry::is_valid_name(name)
+                || name.len() > game_voxel::registry::MAX_BLOCK_NAME_LEN
+            {
                 return Err(PackBodiesError::Name(name.clone()));
             }
             if before.is_some_and(|before| before >= name.as_str()) {
@@ -365,11 +367,11 @@ fn read(file: &str, text: &str, name: &str) -> Result<(Written, Vec<ContentError
         let message = format!("{} bytes, at most {MAX_BODY_FILE_BYTES}", text.len());
         return Err(problem(file, message));
     }
-    if name.len() > game_voxel::MAX_BLOCK_NAME_LEN {
+    if name.len() > game_voxel::registry::MAX_BLOCK_NAME_LEN {
         let message = format!(
             "the body's name `{name}` is {} bytes, at most {}",
             name.len(),
-            game_voxel::MAX_BLOCK_NAME_LEN
+            game_voxel::registry::MAX_BLOCK_NAME_LEN
         );
         return Err(problem(file, message));
     }
@@ -430,7 +432,7 @@ fn read(file: &str, text: &str, name: &str) -> Result<(Written, Vec<ContentError
 fn reachable(pack: &PackManifest, parent: &str) -> Result<(), String> {
     let Some((namespace, _)) = parent
         .split_once(':')
-        .filter(|_| game_voxel::is_valid_name(parent))
+        .filter(|_| game_voxel::registry::is_valid_name(parent))
     else {
         return Err(format!(
             "`based_on: \"{parent}\"` is no name of a body, `pack:name`"

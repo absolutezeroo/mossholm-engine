@@ -8,10 +8,15 @@ use std::path::{Path, PathBuf};
 use anyhow::Context as _;
 use game_content::config::DefaultContentDirs;
 use game_content::{
-    AnimationPack, CharacterAnimations, ItemDrawn, ItemLook, ItemLookPack, LanguageSource,
-    Languages, MAX_CLIP_MODEL_BYTES, MAX_ITEM_MODEL_BYTES, MAX_ITEM_PICTURE_SIDE,
-    MAX_LANGUAGE_FILE_BYTES, MAX_LANGUAGE_FILES, MAX_SCREEN_TEXTURE_SIDE, PackManifest, Screen,
-    ScreenPack, folder_listing, is_texture_meta, parse_languages,
+    animations::{AnimationPack, CharacterAnimations, MAX_CLIP_MODEL_BYTES},
+    item_looks::{ItemDrawn, ItemLook, ItemLookPack, MAX_ITEM_MODEL_BYTES, MAX_ITEM_PICTURE_SIDE},
+    lang::{
+        LanguageSource, Languages, MAX_LANGUAGE_FILE_BYTES, MAX_LANGUAGE_FILES, parse_languages,
+    },
+    listing::folder_listing,
+    pack::PackManifest,
+    screens::{MAX_SCREEN_TEXTURE_SIDE, Screen, ScreenPack},
+    texture_meta::is_texture_meta,
 };
 use game_voxel::BlockRegistry;
 
@@ -25,7 +30,8 @@ use crate::terrain::textures::{BlockTextures, DecodedTexture, OverlaidTexture};
 /// the server's with the pre-game handshake (ADR 0012).
 pub fn load_shipped_registry() -> anyhow::Result<BlockRegistry> {
     let files = pack_files(&default_content_dir())?;
-    let loaded = game_content::load_packs(&sources(&files)).context("loading the content packs")?;
+    let loaded =
+        game_content::blocks::load_packs(&sources(&files)).context("loading the content packs")?;
     Ok(loaded.registry)
 }
 
@@ -44,7 +50,7 @@ pub fn load_screens(content_dir: &Path) -> anyhow::Result<BTreeMap<String, Scree
         .map(|id| {
             let dir = content_dir.join(&id);
             let path = dir.join("pack.ron");
-            let manifest = game_content::parse_manifest(&read_file(&path)?)
+            let manifest = game_content::pack::parse_manifest(&read_file(&path)?)
                 .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
             Ok(Files {
                 dir: dir.display().to_string(),
@@ -73,7 +79,7 @@ pub fn load_screens(content_dir: &Path) -> anyhow::Result<BTreeMap<String, Scree
             textures: &pack.textures,
         })
         .collect();
-    game_content::load_screens(&packs).context("loading the screens")
+    game_content::screens::load_screens(&packs).context("loading the screens")
 }
 
 /// Refuses a screen texture too large for one, from its header: before the asset server
@@ -124,10 +130,10 @@ fn pack_files(content_dir: &Path) -> anyhow::Result<Vec<PackFiles>> {
         .collect()
 }
 
-fn sources(files: &[PackFiles]) -> Vec<game_content::PackSource<'_, String>> {
+fn sources(files: &[PackFiles]) -> Vec<game_content::blocks::PackSource<'_, String>> {
     files
         .iter()
-        .map(|pack| game_content::PackSource {
+        .map(|pack| game_content::blocks::PackSource {
             dir: &pack.dir,
             manifest: &pack.manifest,
             block_files: &pack.blocks,
@@ -149,7 +155,7 @@ pub fn load_player_characters(content_dir: &Path) -> anyhow::Result<PlayerCharac
     let mut manifests = Vec::new();
     for id in pack_folders(content_dir)? {
         let path = content_dir.join(&id).join("pack.ron");
-        let manifest = game_content::parse_manifest(&read_file(&path)?)
+        let manifest = game_content::pack::parse_manifest(&read_file(&path)?)
             .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
         manifests.push(manifest);
     }
@@ -164,7 +170,7 @@ pub fn load_player_characters(content_dir: &Path) -> anyhow::Result<PlayerCharac
         .collect();
     // A game built on another holds the other's blocks too: it is looked for first.
     games.sort_by_key(|(game, _)| {
-        std::cmp::Reverse(game_content::pack_set(&manifests, [game.id.as_str()]).len())
+        std::cmp::Reverse(game_content::blocks::pack_set(&manifests, [game.id.as_str()]).len())
     });
     let ids = games
         .iter()
@@ -213,7 +219,8 @@ fn load_items_in_hand(
             files,
         })
         .collect();
-    let looks = game_content::load_item_looks(&packs).context("loading the looks of the items")?;
+    let looks = game_content::item_looks::load_item_looks(&packs)
+        .context("loading the looks of the items")?;
     let mut pictures = BTreeMap::new();
     for look in looks.values() {
         match &look.drawn {
@@ -288,8 +295,8 @@ fn load_animations(
             files,
         })
         .collect();
-    let animations =
-        game_content::load_animations(&packs, characters).context("loading the animations")?;
+    let animations = game_content::animations::load_animations(&packs, characters)
+        .context("loading the animations")?;
     for character in animations.values() {
         for (model, file) in character.models() {
             let path = content_dir.join(model);
@@ -315,7 +322,7 @@ pub fn load_pack_options(content_dir: &Path) -> anyhow::Result<PackOptions> {
         let settings = dir.join("client_settings.ron");
         let actions = dir.join("client_actions.ron");
         let settings = if settings.is_file() {
-            game_content::load_client_settings(
+            game_content::client_options::load_client_settings(
                 &settings.display().to_string(),
                 &read_file(&settings)?,
             )?
@@ -323,7 +330,7 @@ pub fn load_pack_options(content_dir: &Path) -> anyhow::Result<PackOptions> {
             Vec::new()
         };
         let actions = if actions.is_file() {
-            game_content::load_client_actions(
+            game_content::client_options::load_client_actions(
                 &actions.display().to_string(),
                 &read_file(&actions)?,
             )?
@@ -331,7 +338,7 @@ pub fn load_pack_options(content_dir: &Path) -> anyhow::Result<PackOptions> {
             Vec::new()
         };
         let path = dir.join("pack.ron");
-        let manifest = game_content::parse_manifest(&read_file(&path)?)
+        let manifest = game_content::pack::parse_manifest(&read_file(&path)?)
             .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
         let mut errors = Vec::new();
         manifest.check(&mut errors);
@@ -419,7 +426,7 @@ pub struct DecodedLayer {
 #[derive(Clone, Debug)]
 pub struct PlayerCharacter {
     pub pack: String,
-    pub def: game_content::SkinsDef,
+    pub def: game_content::skins::SkinsDef,
     /// Layer id -> its decoded image.
     pub images: std::collections::BTreeMap<String, DecodedLayer>,
     /// What it plays, from every pack.
@@ -477,7 +484,7 @@ impl PlayerCharacters {
 }
 
 /// Loads `<pack>/characters/<name>.ron` of the blocky format and decodes its layer images
-/// (`<pack>/<image>`), each checked by `game_content::validate_layer_pixels`; every error of
+/// (`<pack>/<image>`), each checked by `game_content::skins::validate_layer_pixels`; every error of
 /// the images is reported at once.
 pub fn load_player_skins(
     content_dir: &Path,
@@ -486,7 +493,7 @@ pub fn load_player_skins(
 ) -> anyhow::Result<PlayerCharacter> {
     let dir = content_dir.join(pack);
     let path = dir.join("characters").join(format!("{name}.ron"));
-    let def = game_content::load_skins(&path.display().to_string(), &read_file(&path)?)
+    let def = game_content::skins::load_skins(&path.display().to_string(), &read_file(&path)?)
         .with_context(|| format!("loading {}", path.display()))?;
     let mut images = std::collections::BTreeMap::new();
     let mut errors = Vec::new();
@@ -509,12 +516,12 @@ pub fn load_player_skins(
             });
         match decoded {
             Ok(decoded) => {
-                let pixels = game_content::LayerPixels {
+                let pixels = game_content::skins::LayerPixels {
                     width: decoded.width,
                     height: decoded.height,
                     rgba: &decoded.rgba,
                 };
-                let problems = game_content::validate_layer_pixels(&def, id, &pixels);
+                let problems = game_content::skins::validate_layer_pixels(&def, id, &pixels);
                 if problems.is_empty() {
                     images.insert(id.clone(), decoded);
                 } else {
@@ -566,12 +573,13 @@ pub fn load_block_textures(content_dir: &Path) -> anyhow::Result<BlockTextures> 
     }
     let block_files = pack_files(content_dir)?;
     // Who a block joins may be a tag, which the server's registry says nothing of.
-    let tags =
-        game_content::block_tags(&sources(&block_files)).context("loading the block tags")?;
+    let tags = game_content::blocks::block_tags(&sources(&block_files))
+        .context("loading the block tags")?;
     let manifests = block_files.iter().map(|pack| (&*pack.dir, &*pack.manifest));
-    let manifests = game_content::parse_manifests(manifests).context("loading the packs")?;
+    let manifests =
+        game_content::blocks::parse_manifests(manifests).context("loading the packs")?;
     let files = LookFiles::new(packs, manifests, tags);
-    let pack = game_content::parse_appearances(&files.looks(|_| true))
+    let pack = game_content::appearance::parse_appearances(&files.looks(|_| true))
         .context("loading the block appearances")?;
 
     let mut decoded = Vec::with_capacity(pack.textures.len());
@@ -600,10 +608,10 @@ pub fn load_block_textures(content_dir: &Path) -> anyhow::Result<BlockTextures> 
     Ok(textures)
 }
 
-/// The packs of `content_dir` ([`game_content::pack_folders`]: every folder, named after its
+/// The packs of `content_dir` ([`game_content::listing::pack_folders`]: every folder, named after its
 /// pack; anything else is an error).
 fn pack_folders(content_dir: &Path) -> anyhow::Result<Vec<String>> {
-    game_content::pack_folders(folder_entries(content_dir)?).map_err(|errors| {
+    game_content::listing::pack_folders(folder_entries(content_dir)?).map_err(|errors| {
         let list: String = errors.iter().map(|e| format!("\n  - {e}")).collect();
         anyhow::anyhow!("{}:{list}", content_dir.display())
     })
@@ -663,10 +671,10 @@ fn read_file(path: &Path) -> anyhow::Result<String> {
 }
 
 /// The `(file name, contents)` pairs of a pack's `blocks/` folder (or `assets/blocks/`), for
-/// [`game_content::load_packs`], which validates the names: every entry except dotfiles,
+/// [`game_content::blocks::load_packs`], which validates the names: every entry except dotfiles,
 /// a subfolder as `name/` so that it is reported, **sorted by name** (`read_dir` order is
 /// unspecified).
-// The listing rule is `game_content::folder_listing` (no I/O there); only the reading is
+// The listing rule is `game_content::listing::folder_listing` (no I/O there); only the reading is
 // here, as in `game_client::content`/`game_server::startup` and the `worldmap` example.
 fn read_block_files(dir: &Path) -> anyhow::Result<Vec<(String, String)>> {
     folder_listing(folder_entries(dir)?)
@@ -684,7 +692,7 @@ fn read_block_files(dir: &Path) -> anyhow::Result<Vec<(String, String)>> {
 }
 
 /// The `(file name, is a folder)` pairs of `dir`, unsorted and unfiltered (the rule is
-/// `game_content::folder_listing`'s).
+/// `game_content::listing::folder_listing`'s).
 fn folder_entries(dir: &Path) -> anyhow::Result<Vec<(String, bool)>> {
     std::fs::read_dir(dir)
         .with_context(|| format!("listing {}", dir.display()))?
@@ -707,7 +715,7 @@ fn list_files(dir: &Path) -> anyhow::Result<Vec<String>> {
 
 #[cfg(test)]
 mod tests {
-    use game_content::ENGINE_PACK_ID;
+    use game_content::pack::ENGINE_PACK_ID;
     use game_content::test_support::GAME_PACK_ID;
 
     use super::*;
@@ -932,7 +940,8 @@ mod tests {
     fn the_client_loads_the_registry_the_server_loads() {
         let content = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content"));
         let (server, _) =
-            game_server::load_content(content, &game_content::PackChoice::default()).unwrap();
+            game_server::load_content(content, &game_content::blocks::PackChoice::default())
+                .unwrap();
         let client = load_shipped_registry().unwrap();
         assert_eq!(client, server);
         assert!(client.id_of("mossholm_survival:stone").is_some());

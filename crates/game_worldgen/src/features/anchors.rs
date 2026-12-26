@@ -1,7 +1,7 @@
 //! Where features stand: at most one anchor per grid cell of each placement, kept or refused by
 //! its own block column alone (level one of [`super`]).
 
-use game_content::ClimateFit;
+use game_content::worldgen::ClimateFit;
 use game_voxel::{BlockId, CHUNK_SIZE};
 
 use super::{Anchor, Features, Kind, Placement, splitmix, unit};

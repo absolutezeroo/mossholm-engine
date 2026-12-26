@@ -10,7 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use game_voxel::{BlockId, BlockRegistry, Top, is_seen_from_afar};
+use game_voxel::{BlockId, BlockRegistry, Top, far::is_seen_from_afar};
 
 use super::shapes::Within;
 use super::{Anchor, Features, Kind, Placement, splitmix, unit};

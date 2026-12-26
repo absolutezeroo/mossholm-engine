@@ -21,7 +21,7 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
-use game_voxel::{ALL_FACES, BlockId, BlockRegistry, BlockType, Cell};
+use game_voxel::{BlockId, BlockRegistry, Cell, registry::BlockType, shape::ALL_FACES};
 
 use super::components::every_component;
 use super::{Component, PackSource, parse_block_files};
@@ -62,7 +62,7 @@ pub fn idle_components<S: AsRef<str>>(
 ) -> Vec<IdleComponent> {
     let mut idle = Vec::new();
     for pack in packs {
-        let Ok(manifest) = crate::parse_manifest(pack.manifest) else {
+        let Ok(manifest) = crate::pack::parse_manifest(pack.manifest) else {
             continue;
         };
         let (blocks, _) = parse_block_files(&manifest, pack.dir, pack.block_files);

@@ -9,7 +9,7 @@ use super::*;
 /// back left is on it; straight, both are.
 #[test]
 fn the_hit_is_checked_against_the_corner_the_stairs_form() {
-    let registry = game_content::load_engine_pack(
+    let registry = game_content::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[
@@ -58,8 +58,8 @@ fn the_hit_is_checked_against_the_corner_the_stairs_form() {
         selection_in(&world, &registry, world.block(at).unwrap(), at),
         registry.selection_at(
             world.block(at).unwrap(),
-            Some(game_voxel::ShapeVariant::Corner(
-                game_voxel::Corner::OuterLeft
+            Some(game_voxel::shape::ShapeVariant::Corner(
+                game_voxel::shape::Corner::OuterLeft
             ))
         )
     );
@@ -72,7 +72,7 @@ fn the_hit_is_checked_against_the_corner_the_stairs_form() {
 /// placed in front, facing east, makes them an inner corner, which adds the front left.
 #[test]
 fn an_edit_never_turns_a_neighbours_corner_around_a_player() {
-    let registry = game_content::load_engine_pack(
+    let registry = game_content::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[
@@ -188,7 +188,7 @@ fn an_edit_never_turns_a_neighbours_corner_around_a_player() {
 /// would hold a player; checked through `resolve_place`.
 #[test]
 fn a_placement_is_refused_when_a_corner_it_makes_holds_a_player() {
-    let registry = game_content::load_engine_pack(
+    let registry = game_content::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[
@@ -287,7 +287,7 @@ fn a_placement_is_refused_when_a_corner_it_makes_holds_a_player() {
 /// placed next to another, whose arm would grow around a player, is refused.
 #[test]
 fn fences_join_across_chunk_borders_and_never_grow_an_arm_around_a_player() {
-    let registry = game_content::load_engine_pack(
+    let registry = game_content::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[
@@ -310,15 +310,15 @@ fn fences_join_across_chunk_borders_and_never_grow_an_arm_around_a_player() {
     world.insert_chunk(east.chunk(), ChunkStorage::default());
     world.set_block(west, fence);
     world.set_block(east, fence);
-    let east_arm = game_voxel::Box16 {
+    let east_arm = game_voxel::shape::Box16 {
         min: [10, 6, 7],
         max: [16, 9, 9],
     };
-    let west_arm = game_voxel::Box16 {
+    let west_arm = game_voxel::shape::Box16 {
         min: [0, 6, 7],
         max: [6, 9, 9],
     };
-    let rails = |shape: &game_voxel::Shape, arm: game_voxel::Box16| {
+    let rails = |shape: &game_voxel::shape::Shape, arm: game_voxel::shape::Box16| {
         shape.boxes().iter().any(|one| {
             one.min[1] == arm.min[1]
                 && one.min[0] <= arm.min[0]
@@ -353,7 +353,7 @@ fn fences_join_across_chunk_borders_and_never_grow_an_arm_around_a_player() {
         }
         world.set_block(pos, fence);
     }
-    let south_arm = game_voxel::Box16 {
+    let south_arm = game_voxel::shape::Box16 {
         min: [7, 6, 10],
         max: [9, 9, 16],
     };
@@ -361,7 +361,7 @@ fn fences_join_across_chunk_borders_and_never_grow_an_arm_around_a_player() {
         &crate::collision_in(&world, &registry, fence, north),
         south_arm
     ));
-    let post = [game_voxel::Box16 {
+    let post = [game_voxel::shape::Box16 {
         min: [6, 0, 6],
         max: [10, 16, 10],
     }];
@@ -447,7 +447,7 @@ fn fences_join_across_chunk_borders_and_never_grow_an_arm_around_a_player() {
 #[test]
 fn a_mixed_cell_written_beside_a_fence_checks_the_arm_it_grows() {
     let mut scene = Scene::new();
-    let registry = game_content::load_engine_pack(
+    let registry = game_content::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[
@@ -509,7 +509,7 @@ fn a_mixed_cell_written_beside_a_fence_checks_the_arm_it_grows() {
 /// that base would hold a player standing against the thin tip (review of C6 to C8).
 #[test]
 fn a_speleothem_never_widens_around_a_player() {
-    let registry = game_content::load_engine_pack(
+    let registry = game_content::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[

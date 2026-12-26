@@ -15,7 +15,7 @@
 
 use serde::Deserialize;
 
-use crate::{PackManifest, ParseError, parse_ron_with};
+use crate::{ParseError, pack::PackManifest, parse_ron_with};
 
 #[cfg(test)]
 mod tests;
@@ -128,7 +128,7 @@ pub enum FamilyError {
     InvalidGroup { material: String, group: String },
     /// An early check of the type's name only: the loader checks every state key (a state of
     /// a block forming corners adds its `[facing=..,half=..]`) against the same cap.
-    #[error("block name `{0}` is longer than {max} bytes", max = game_voxel::MAX_BLOCK_NAME_LEN)]
+    #[error("block name `{0}` is longer than {max} bytes", max = game_voxel::registry::MAX_BLOCK_NAME_LEN)]
     NameTooLong(String),
     /// A text the generator writes into a file that is not what it is for (review of D05: a
     /// line break, a comment, or more than one RON value would write fields or components the
@@ -270,7 +270,7 @@ pub fn expand(
                 errors.push(FamilyError::DuplicateMember(member));
                 continue;
             }
-            if format!("{pack_id}:{member}").len() > game_voxel::MAX_BLOCK_NAME_LEN {
+            if format!("{pack_id}:{member}").len() > game_voxel::registry::MAX_BLOCK_NAME_LEN {
                 errors.push(FamilyError::NameTooLong(format!("{pack_id}:{member}")));
             }
             members.push((member, material, shape));
@@ -426,7 +426,7 @@ fn check_texts(family: &FamilyFile, errors: &mut Vec<FamilyError>) {
         // A tag is written between quotes: an id or `{group}`, nothing a quote could end.
         for tag in &shape.tags {
             let id = tag.replace(GROUP, "ns:group");
-            if !game_voxel::is_valid_name(&id) {
+            if !game_voxel::registry::is_valid_name(&id) {
                 errors.push(invalid(
                     format!("shape `{}`'s tag", shape.name),
                     tag,

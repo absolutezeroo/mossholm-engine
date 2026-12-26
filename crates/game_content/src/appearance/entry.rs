@@ -4,7 +4,10 @@
 use std::collections::BTreeMap;
 
 use game_voxel::{
-    BlockId, BlockRegistry, Face, FluidLook, Joins, MAX_LIGHT_LEVEL, MAX_OFFSET, Offset,
+    BlockId, BlockRegistry, Face,
+    appearance::{FluidLook, MAX_OFFSET, Offset},
+    light::MAX_LIGHT_LEVEL,
+    tiles::Joins,
 };
 use serde::Deserialize;
 
@@ -14,7 +17,7 @@ use super::moving::MovingPart;
 use super::playing::{BlockAnimation, BlockGlow};
 use super::states::{Drawing, DrawnStates};
 use super::turned::file_name_of;
-use crate::{BlockTag, parse_hex_color};
+use crate::{blocks::BlockTag, parse_hex_color};
 
 /// One block's appearance, the contents of `assets/blocks/<name>.ron`:
 ///
@@ -92,7 +95,7 @@ pub struct AppearanceEntry {
     pub states: Vec<DrawnStates>,
     /// `moving: [(name: "blades", boxes: [..], motions: [(does: turn(axis: z, ms: 400))])]`:
     /// its parts that turn, slide or grow ([`MovingPart`], ADR 0059), by its state and as time
-    /// goes; at most [`MAX_MOVING_PARTS`](game_voxel::MAX_MOVING_PARTS).
+    /// goes; at most [`MAX_MOVING_PARTS`](game_voxel::appearance::MAX_MOVING_PARTS).
     #[serde(default)]
     pub moving: Vec<MovingPart>,
     /// `model: cross(planes: 2)`: free sheets and boxes drawn beside its `shape` ([`Model`], ADR

@@ -3,10 +3,10 @@
 mod shipped;
 
 use super::*;
-use crate::parse_manifest;
+use crate::pack::parse_manifest;
 use crate::test_support::{ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST, GAME_BLOCK_FILES};
 use game_voxel::BlockId;
-use game_voxel::MAX_BLOCK_NAME_LEN;
+use game_voxel::registry::MAX_BLOCK_NAME_LEN;
 
 fn core() -> PackManifest {
     // As the shipped manifest: the base pack was `core` once.
@@ -21,7 +21,7 @@ fn entry(name: &str) -> BlockEntry {
         opaque: true,
         breakable: true,
         placeable: true,
-        item: crate::BlockItem::Made,
+        item: crate::blocks::BlockItem::Made,
         mining: None,
         render: crate::blocks::Render::Opaque,
         color: [1, 2, 3],
@@ -104,7 +104,7 @@ fn one_file_per_block_keeps_the_blocks_ron_registry() {
             opaque: false,
             breakable: false,
             placeable: false,
-            item: crate::BlockItem::Made,
+            item: crate::blocks::BlockItem::Made,
             mining: None,
             ..full("mossholm:air", [0, 0, 0])
         },
@@ -115,7 +115,7 @@ fn one_file_per_block_keeps_the_blocks_ron_registry() {
         BlockEntry {
             breakable: false,
             placeable: false,
-            item: crate::BlockItem::Made,
+            item: crate::blocks::BlockItem::Made,
             mining: None,
             ..full("mossholm:bedrock", [48, 48, 52])
         },

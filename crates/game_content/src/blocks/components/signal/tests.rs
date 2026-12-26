@@ -8,7 +8,7 @@ fn block(properties: &str, components: &str) -> String {
     format!("(color: (1, 1, 1), properties: {{ {properties} }}, components: [\n  {components},\n])")
 }
 
-fn load(source: &str) -> Result<crate::LoadedPacks, crate::LoadError> {
+fn load(source: &str) -> Result<crate::blocks::LoadedPacks, crate::LoadError> {
     let mut files = GAME_BLOCK_FILES.to_vec();
     files.push(("one.ron", source));
     files.sort_unstable();
@@ -119,8 +119,8 @@ fn a_signal_is_no_part_of_what_clients_get() {
     let [with, without] =
         [with, without].map(|source| load(&source).unwrap_or_else(|error| panic!("{error}")));
     assert_eq!(with.registry, without.registry);
-    let bytes = |loaded: &crate::LoadedPacks| {
-        crate::build_snapshot(
+    let bytes = |loaded: &crate::blocks::LoadedPacks| {
+        crate::snapshot::build_snapshot(
             &loaded.registry,
             &loaded.items,
             &loaded.bodies,

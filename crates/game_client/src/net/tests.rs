@@ -55,9 +55,9 @@ struct Net {
     link: Entity,
     now: Instant,
     registry: BlockRegistry,
-    items: game_content::ItemRegistry,
-    bodies: game_content::PackBodies,
-    screens: game_content::ScreenDefs,
+    items: game_content::items::ItemRegistry,
+    bodies: game_content::bodies::PackBodies,
+    screens: game_content::screens::ScreenDefs,
 }
 
 impl Net {
@@ -158,9 +158,13 @@ impl Net {
     /// verifies it, installs it and answers `Ready`. Before that the
     /// client reads no world message.
     fn complete_handshake(&mut self) {
-        let built =
-            game_content::build_snapshot(&self.registry, &self.items, &self.bodies, &self.screens)
-                .unwrap();
+        let built = game_content::snapshot::build_snapshot(
+            &self.registry,
+            &self.items,
+            &self.bodies,
+            &self.screens,
+        )
+        .unwrap();
         let content_hash = WireContentHash(built.hash.0);
         self.send_pre_game(PreGameToClient::Announce { content_hash });
         // Ordered channel: the snapshot arrives after the announcement, so after the

@@ -86,7 +86,7 @@ mod tests {
     #[test]
     fn a_hold_comes_and_goes_smoothly() {
         let clips = shipped_clips();
-        let hold = clips.hold_with(&game_content::ItemType {
+        let hold = clips.hold_with(&game_content::items::ItemType {
             name: "mod:thing".to_owned(),
             max_stack: 1,
             durability: None,

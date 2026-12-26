@@ -5,8 +5,11 @@
 use std::path::{Path, PathBuf};
 
 use game_content::{
-    LoadError, LoadedPacks, PackLooks, PackSource, ResolvedAppearances, folder_listing,
-    is_texture_meta,
+    LoadError,
+    appearance::{PackLooks, ResolvedAppearances},
+    blocks::{LoadedPacks, PackSource},
+    listing::folder_listing,
+    texture_meta::is_texture_meta,
 };
 
 pub fn read(path: &Path) -> Result<String, String> {
@@ -57,10 +60,10 @@ pub struct PackFolder {
     pub screens: Vec<(String, String)>,
 }
 
-/// Every pack of `content` (`game_content::pack_folders`), read as `game_server::startup`
+/// Every pack of `content` (`game_content::listing::pack_folders`), read as `game_server::startup`
 /// reads them.
 pub fn read_content(content: &Path) -> Result<Vec<PackFolder>, String> {
-    let ids = game_content::pack_folders(entries(content)?).map_err(|errors| {
+    let ids = game_content::listing::pack_folders(entries(content)?).map_err(|errors| {
         let list: String = errors.iter().map(|e| format!("\n  - {e}")).collect();
         format!("{}:{list}", content.display())
     })?;
@@ -106,9 +109,9 @@ pub fn sources(packs: &[PackFolder]) -> Vec<PackSource<'_, String>> {
         .collect()
 }
 
-/// The packs loaded together, as the server loads them (`game_content::load_packs`).
+/// The packs loaded together, as the server loads them (`game_content::blocks::load_packs`).
 pub fn load_content(packs: &[PackFolder]) -> Result<LoadedPacks, LoadError> {
-    game_content::load_packs(&sources(packs))
+    game_content::blocks::load_packs(&sources(packs))
 }
 
 /// The packs' strict appearance check (`load_appearances`), its error as shown. A pack without
@@ -154,5 +157,5 @@ pub fn load_appearances(
             tags: &loaded.tags,
         })
         .collect();
-    game_content::load_appearances(&looks, &loaded.registry).map_err(|e| e.to_string())
+    game_content::appearance::load_appearances(&looks, &loaded.registry).map_err(|e| e.to_string())
 }

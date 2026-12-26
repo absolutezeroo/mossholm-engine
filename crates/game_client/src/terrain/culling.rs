@@ -138,7 +138,7 @@ mod tests {
             .init_resource::<GpuCulling>()
             .add_systems(Update, opt_out_of_cpu_culling.run_if(gpu_culls));
         let chunk = app.world_mut().spawn(TerrainChunk).id();
-        let key = game_voxel::TileKey::new(1, 0, 0).expect("a tile in the world");
+        let key = game_voxel::far::TileKey::new(1, 0, 0).expect("a tile in the world");
         let tile = app.world_mut().spawn(FarTileSlice { key, slice: 0 }).id();
         let other = app.world_mut().spawn(Transform::default()).id();
         app.update();

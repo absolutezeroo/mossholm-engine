@@ -27,7 +27,7 @@
 //! too, with another mark along x: [`part`]. So is a corner of a free model (ADR 0076): [`model`].
 //!
 //! The tiling UVs are not stored: the mesher's are the position along the face's texture
-//! axes (`game_voxel::texture_axes`) plus a whole number constant over each quad, so the shader
+//! axes (`game_voxel::mesher::texture_axes`) plus a whole number constant over each quad, so the shader
 //! takes the position along those axes, which a `Repeat` sampler draws the same (same
 //! fractions, same derivatives, so the same mip). The tints come from one table (`BlockTints`,
 //! 4 bytes per different tint, written when the appearances change).
@@ -35,7 +35,10 @@
 use bevy::mesh::{MeshVertexAttribute, VertexFormat};
 use bevy::prelude::*;
 use bevy::render::storage::ShaderBuffer;
-use game_voxel::{Away, BlockAppearances, FINE_TURNS, Face, FaceFlags, MAX_TINTS};
+use game_voxel::{
+    Face,
+    appearance::{Away, BlockAppearances, FINE_TURNS, FaceFlags, MAX_TINTS},
+};
 
 pub mod model;
 pub mod part;
@@ -60,12 +63,13 @@ pub const TINT_SHIFT: u32 = 20;
 pub const NUMBER_BITS: u32 = 12;
 const NUMBER_MASK: u32 = (1 << NUMBER_BITS) - 1;
 // Every number the content and the appearances give fits.
-const _: () = assert!(game_content::MAX_LAYER_NUMBERS <= 1 << NUMBER_BITS);
+const _: () = assert!(game_content::appearance::MAX_LAYER_NUMBERS <= 1 << NUMBER_BITS);
 const _: () = assert!(MAX_TINTS <= 1 << NUMBER_BITS);
 /// What the content report says a face costs at most: its vertices, then its indices (4 bytes
 /// each in a mesh of more than 65,535 vertices, else 2).
-const _: () =
-    assert!(game_content::MESH_FACE_BYTES == 4 * size_of::<[u32; 3]>() + 6 * size_of::<u32>());
+const _: () = assert!(
+    game_content::report::MESH_FACE_BYTES == 4 * size_of::<[u32; 3]>() + 6 * size_of::<u32>()
+);
 /// The face value of a top whose texture runs along a flow.
 pub const FLOWING_TOP: u32 = 6;
 
@@ -84,7 +88,7 @@ pub const TURNED: u32 = 0;
 pub const TURNED_FAR_X_SHIFT: u32 = 2;
 pub const TURNED_FAR_Z_SHIFT: u32 = 3;
 // Every distance the content gives fits, and none is `TURNED`.
-const _: () = assert!((game_voxel::MAX_OFFSET as i32) < MOVED_BIAS);
+const _: () = assert!((game_voxel::appearance::MAX_OFFSET as i32) < MOVED_BIAS);
 const _: () = assert!(2 * MOVED_BIAS == 1 << MOVED_BITS);
 // So does every turn.
 const _: () = assert!(*FINE_TURNS.end() - *FINE_TURNS.start() < 1 << TURNED_FAR_X_SHIFT);

@@ -207,7 +207,7 @@ fn a_surface_row_is_confirmed_by_the_request_carrying_its_latest_row() {
 #[test]
 fn a_sky_row_rides_the_batch_and_keeps_its_chunk_unconfirmed() {
     use game_persistence::{SkyRow, SkyWrite};
-    use game_voxel::ColumnMask;
+    use game_voxel::chunk::ColumnMask;
 
     let pos = chunk_x(0);
     let messages = messages_with(pos, 1, 0);

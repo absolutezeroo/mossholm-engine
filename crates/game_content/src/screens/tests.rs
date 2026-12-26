@@ -1,5 +1,8 @@
 use super::*;
-use crate::{LoadError, PackManifest, parse_manifest};
+use crate::{
+    LoadError,
+    pack::{PackManifest, parse_manifest},
+};
 
 fn manifest(id: &str, depends: &str) -> PackManifest {
     parse_manifest(&format!(

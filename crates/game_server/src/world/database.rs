@@ -23,8 +23,12 @@ use std::sync::Arc;
 use bevy::ecs::message::MessageUpdateSystems;
 use bevy::prelude::*;
 use game_content::{
-    BlockTableError, ContentHash, FluidRule, HowResolved, ItemRegistry, PackBodies, Resolution,
-    ScreenDefs, WorldgenSettings,
+    ContentHash,
+    blocks::{BlockTableError, FluidRule, HowResolved, Resolution},
+    bodies::PackBodies,
+    items::ItemRegistry,
+    screens::ScreenDefs,
+    worldgen::WorldgenSettings,
 };
 use game_persistence::{
     ChunkLoads, DbClient, DbError, MetaKey, OpenError, PlayerLoads, Reply, WorldDb, WriterThread,
@@ -95,12 +99,12 @@ pub struct LoadedWorld {
     /// The content's bodies (ADR 0055), as `items`.
     pub bodies: PackBodies,
     /// The content's emotes (ADR 0074): [`crate::insert_emotes`].
-    pub emotes: game_content::PackEmotes,
+    pub emotes: game_content::emotes::PackEmotes,
     /// The content's screens (ADR 0071), as `items`.
     pub screens: PackScreens,
     /// The content's fluids by block type name, spreading as when the world was made:
     /// [`Self::generator`].
-    pub fluids: std::collections::BTreeMap<String, game_content::FluidRule>,
+    pub fluids: std::collections::BTreeMap<String, game_content::blocks::FluidRule>,
 }
 
 impl LoadedWorld {
@@ -134,7 +138,7 @@ pub struct DatabaseReport {
     /// still to be generated and judged), and for a world too old to tell.
     pub content_as_made: bool,
     /// What a flow reads of the blocks the land is made of is what it read when the world was made
-    /// (`game_content::fluid_rest_hash`): the fluid the generator lays has nothing to do. For a world
+    /// (`game_content::worldgen::fluid_rest_hash`): the fluid the generator lays has nothing to do. For a world
     /// too old to tell, as [`Self::content_as_made`].
     pub fluid_as_made: bool,
     /// The version of the generator that made the world (its `world.ron`).
@@ -240,7 +244,7 @@ pub enum WorldDatabaseError {
 /// 1. the writer thread, PRAGMAs, integrity check and migrations ([`WorldDb::open`]), then the
 ///    world's clock: one that cannot be read refuses the world before anything but the migrations is written;
 /// 2. the world's ids: its name table read, resolved against `content`
-///    ([`game_content::assign_block_ids`]: known names keep their id, new ones are appended,
+///    ([`game_content::blocks::assign_block_ids`]: known names keep their id, new ones are appended,
 ///    missing ones become placeholders), the new rows committed before anything uses them;
 /// 3. the content hash of the resulting registry compared with the stored one and stored, and
 ///    with the one the world was made with, stored once; the same for what keeps its generated
@@ -287,7 +291,7 @@ pub fn open_world_database(
         .release_timed_blocking(clock.ticks())
         .map_err(request)?;
     let table = client.block_names_blocking().map_err(request)?;
-    let blocks = game_content::assign_block_ids(content, &table).map_err(|source| {
+    let blocks = game_content::blocks::assign_block_ids(content, &table).map_err(|source| {
         WorldDatabaseError::Table {
             path: path.clone(),
             source,
@@ -320,7 +324,7 @@ pub fn open_world_database(
     let blocks_hash = blocks_hash.to_string();
     let rest_by = |fluids: &BTreeMap<String, FluidRule>| {
         let texts = meta.worldgen_fragments.iter().map(|part| &*part.text);
-        game_content::fluid_rest_hash(
+        game_content::worldgen::fluid_rest_hash(
             texts.chain([&*meta.worldgen]),
             &blocks.registry,
             fluids,

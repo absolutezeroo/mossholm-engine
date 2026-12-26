@@ -1,8 +1,8 @@
 //! Surface rules in the world: the same answer in a chunk, for a column alone and in a far tile,
 //! across chunk borders, and nothing changed where no rule applies.
 
-use game_content::{FragmentSource, SurfaceRule, WorldgenSettings, merge_worldgen};
-use game_voxel::{BlockPos, ChunkPos, TILE_SAMPLES, TileKey};
+use game_content::worldgen::{FragmentSource, SurfaceRule, WorldgenSettings, merge_worldgen};
+use game_voxel::{BlockPos, ChunkPos, TILE_SAMPLES, far::TileKey};
 
 use crate::column::NearestCourses;
 use crate::tests::{registry, settings};
@@ -88,7 +88,7 @@ fn a_course_rule_covers_its_bed_and_its_banks_alone() {
         ..land
     };
     let generator = WorldGenerator::new(SEED, &settings, &registry()).unwrap();
-    let asked: Vec<_> = game_content::surface_order(&settings.surface)
+    let asked: Vec<_> = game_content::worldgen::surface_order(&settings.surface)
         .into_iter()
         .collect();
     let mut picked = [0_usize; 3];

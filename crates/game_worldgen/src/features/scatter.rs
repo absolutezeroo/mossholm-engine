@@ -2,8 +2,8 @@
 //! (`features.scatters`): each column of a chunk column asks the scatters of its biome in the
 //! file's order, reading itself alone.
 
-use game_content::{BiomeSettings, FeatureScatter, ScatterBase, Span};
-use game_voxel::{BlockId, BlockRegistry, CHUNK_SIZE, is_sky_blocker};
+use game_content::worldgen::{BiomeSettings, FeatureScatter, ScatterBase, Span};
+use game_voxel::{BlockId, BlockRegistry, CHUNK_SIZE, light::is_sky_blocker};
 
 use super::{Groves, Surface, splitmix, unit, unknown};
 use crate::biome::Biome;

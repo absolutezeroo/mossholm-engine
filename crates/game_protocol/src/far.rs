@@ -5,7 +5,7 @@
 
 use std::fmt;
 
-use game_voxel::{MAX_COMPRESSED_TILE_LEN, TileKey};
+use game_voxel::far::{MAX_COMPRESSED_TILE_LEN, TileKey};
 use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 

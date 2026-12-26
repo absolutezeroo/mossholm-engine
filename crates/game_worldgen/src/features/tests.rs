@@ -4,10 +4,11 @@ mod placement;
 
 use std::collections::BTreeMap;
 
-use game_content::{GrowthKit, WorldgenSettings, encode_program, grow_program};
+use game_content::worldgen::{GrowthKit, WorldgenSettings, encode_program, grow_program};
 use game_voxel::{
-    BlockDef, BlockFlags, BlockPos, BlockTypeDef, Branching, ChunkPos, ChunkStorage, Face,
-    PropertyDef, Shape as VoxelShape, StateShapes, branch_boxes,
+    BlockFlags, BlockPos, ChunkPos, ChunkStorage, Face,
+    registry::{BlockDef, BlockTypeDef, Branching, PropertyDef},
+    shape::{Shape as VoxelShape, StateShapes, branch_boxes},
 };
 
 use super::*;
@@ -174,7 +175,8 @@ fn settings_with(section: &str, lift: f32) -> WorldgenSettings {
     let src = include_str!("../../tests/data/worldgen.ron");
     let end = src.rfind(')').unwrap();
     let mut settings =
-        game_content::parse_worldgen(&format!("{}{section}{}", &src[..end], &src[end..])).unwrap();
+        game_content::worldgen::parse_worldgen(&format!("{}{section}{}", &src[..end], &src[end..]))
+            .unwrap();
     for point in crate::tests::base_points(&mut settings) {
         point.y += lift;
     }

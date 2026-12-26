@@ -249,7 +249,7 @@ the ceiling. Needs `half` and `connects`; never with `corners`, `connected`, `sh
 
 The light the state emits (ADR 0042): `level` from 0 (dark: a permutation turning a
 lit state off) to 15, tinted by `color` (sRGB bytes, white when left out), each of red,
-green and blue scaled by it (`game_voxel::Emission::of_level`). Per state: a block with
+green and blue scaled by it (`game_voxel::light::Emission::of_level`). Per state: a block with
 a `lit` property glows through its permutation.
 
 | Field | Value | Left out |
@@ -823,7 +823,7 @@ sources (2 to 4) and, with `needs_support`, the cell below is a source or holds 
 
 How a fluid moves a body in it (ADR 0047), as a pack writes it: half-lives in
 milliseconds, terminal speeds in blocks per second (0 to 20). Compiled into
-`game_voxel::FluidMotion`.
+`game_voxel::fluid::FluidMotion`.
 
 | Field | Value | Left out |
 |---|---|---|

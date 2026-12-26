@@ -48,7 +48,7 @@ pub struct PropertyDef {
 /// sorted by name, the value number of each in its default state, and how keys of older
 /// packs resolve to it: the block names it replaces (`aliases`) and removed
 /// values mapped to current ones (`value_aliases`). The registry only keeps the aliases for
-/// the resolution (`game_content::assign_block_ids`); it never reads them.
+/// the resolution (`game_content::blocks::assign_block_ids`); it never reads them.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct BlockTypeDef {
     pub name: String,
@@ -131,7 +131,7 @@ pub struct BlockTypeDef {
     /// component); `None`: nothing, whatever takes it. Never on a fluid.
     pub remains: Option<Remains>,
     /// Where the cells of one of its blocks lie (ADR 0056, the `multi_cell` component); `None`: it
-    /// has one. Its type then has the reserved [`PART`](crate::PART) property. Never beside a
+    /// has one. Its type then has the reserved [`PART`](crate::registry::PART) property. Never beside a
     /// `half_cell`, corners, connected variants, branching or a fluid.
     pub multi_cell: Option<MultiCell>,
     /// What mining it takes (ADR 0021 and 0023); `None`: it breaks at once.
@@ -168,7 +168,7 @@ pub struct Branching {
     /// Each state's radius (half-width in sixteenths, 1 to [`MAX_BRANCH_RADIUS`]: 8 the
     /// full cube), in state index order.
     ///
-    /// [`MAX_BRANCH_RADIUS`]: crate::MAX_BRANCH_RADIUS
+    /// [`MAX_BRANCH_RADIUS`]: crate::shape::MAX_BRANCH_RADIUS
     pub radii: Vec<u8>,
     /// The smallest radius that collides (1 to 9; 9: none does): thinner parts are passed
     /// through (a pack's choice: `solid_from: 3` lets radius 1 and 2 through).

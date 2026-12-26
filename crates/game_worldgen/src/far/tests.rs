@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
-use game_content::WorldgenSettings;
-use game_voxel::{BlockDef, BlockFlags, BlockId, BlockRegistry, WORLD_MAX_Y};
+use game_content::worldgen::WorldgenSettings;
+use game_voxel::{BlockFlags, BlockId, BlockRegistry, WORLD_MAX_Y, registry::BlockDef};
 
 use super::*;
 
@@ -9,7 +9,8 @@ const SEED: u64 = 42;
 
 /// The third frozen file: terrain, trees and every cave kind.
 fn settings() -> WorldgenSettings {
-    game_content::parse_worldgen(include_str!("../../tests/data/worldgen_caves.ron")).unwrap()
+    game_content::worldgen::parse_worldgen(include_str!("../../tests/data/worldgen_caves.ron"))
+        .unwrap()
 }
 
 fn registry() -> BlockRegistry {
@@ -138,7 +139,7 @@ fn an_exact_tile_tells_the_ground_under_what_hangs() {
 #[test]
 fn the_estimated_tile_stays_near_the_terrain_and_samples_no_column() {
     let mut bare = settings();
-    bare.features = game_content::FeatureSettings::default();
+    bare.features = game_content::worldgen::FeatureSettings::default();
     let generator = WorldGenerator::new(SEED, &bare, &registry()).unwrap();
     let terrain = WorldGenerator::new(SEED, &bare, &registry()).unwrap();
     for level in 1..=4 {

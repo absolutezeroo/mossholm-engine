@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use game_voxel::{BlockRegistry, BlockTypeDef, CellTurn};
+use game_voxel::{BlockRegistry, registry::BlockTypeDef, shape::CellTurn};
 use serde::Deserialize;
 
 use super::interact::{MAX_REVERT_MS, MIN_REVERT_MS};

@@ -3,8 +3,8 @@
 //! Pure functions, no Bevy: the client prediction and the server run exactly this code.
 
 use game_voxel::{
-    Aabb, BlockId, BlockPos, BlockRegistry, GRID, MAX_COLLISION_TOP, SUB_BLOCK_UNITS, Shape,
-    SubBlockPos,
+    Aabb, BlockId, BlockPos, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos,
+    shape::{GRID, MAX_COLLISION_TOP, Shape},
 };
 
 use crate::VoxelWorld;

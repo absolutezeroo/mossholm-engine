@@ -4,7 +4,7 @@
 use super::*;
 use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_voxel::Face;
-use game_voxel::TileMethod;
+use game_voxel::tiles::TileMethod;
 
 const TEXTURES: &[&str] = &["edge.png", "pane.png", "plain.png"];
 const PANE: (&str, &str) = ("pane.mossmeta", "(tiles: full)");
@@ -21,7 +21,7 @@ fn registry() -> BlockRegistry {
         ),
         ("third.ron", "(color: (1, 2, 3))"),
     ];
-    crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
+    crate::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
 }
 
 /// `look` for `mossholm:pane`, a plain texture for the two others.
@@ -148,7 +148,7 @@ fn a_servers_registry_joins_the_same_blocks() {
 /// its rules read, so nobody was ever joined.
 #[test]
 fn a_tag_joins_its_members_for_a_client_too() {
-    let sources = [crate::PackSource {
+    let sources = [crate::blocks::PackSource {
         dir: ENGINE_DIR,
         manifest: ENGINE_MANIFEST,
         block_files: &[
@@ -168,10 +168,10 @@ fn a_tag_joins_its_members_for_a_client_too() {
         body_files: &[],
         screen_files: &[],
     }];
-    let loaded = crate::load_packs(&sources).unwrap();
+    let loaded = crate::blocks::load_packs(&sources).unwrap();
     let registry = &loaded.registry;
     assert!(registry.tag_defs().is_empty(), "no rule reads this tag");
-    let tags = crate::block_tags(&sources).unwrap();
+    let tags = crate::blocks::block_tags(&sources).unwrap();
     assert_eq!(tags, loaded.tags);
     let resolved = |tag: &str| {
         let look = format!(r#"(textures: all("pane"), connect: (with: tag("{tag}")))"#);

@@ -6,7 +6,7 @@
 //! - A side or the bottom is hidden by what hides a cube's face there (the neighbour block
 //!   occluding the face it touches), and by the fluid's own cell when the block standing in the
 //!   fluid occludes that side: its own face is drawn on the same plane.
-//! - The top lies inside the cell, at the fluid's [surface](crate::FluidState::surface): only
+//! - The top lies inside the cell, at the fluid's [surface](crate::fluid::FluidState::surface): only
 //!   the same fluid above, or a block of its own cell occluding the top, hides it. Under
 //!   another block the gap over the surface is seen from the side, so it stays drawn, unless the
 //!   fluid fills its cell up to it ([`FluidFace::is_against`]).

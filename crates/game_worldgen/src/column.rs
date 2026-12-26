@@ -6,7 +6,7 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use game_content::{FieldGraph, WorldgenSettings};
+use game_content::worldgen::{FieldGraph, WorldgenSettings};
 use game_voxel::CHUNK_SIZE;
 
 use crate::biome::{Biome, Biomes};
@@ -37,7 +37,7 @@ pub struct Column {
     pub biome: Biome,
     pub climate: Climate,
     /// The surface rule covering it, in the order the rules are asked
-    /// (`game_content::surface_order`); `None` for its biome's or the shore's blocks.
+    /// (`game_content::worldgen::surface_order`); `None` for its biome's or the shore's blocks.
     pub rule: Option<u8>,
     /// The highest cell fluid may fill in it: its course's, else the sea level. Its shore, its
     /// features and its caves count from it, with or without fluid there.
