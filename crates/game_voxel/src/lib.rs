@@ -39,7 +39,7 @@ pub use chunk::supports::{SupportNeeds, SupportScan, scan_supports};
 pub use far::{
     MAX_COMPRESSED_TILE_LEN, MAX_ENCODED_TILE_LEN, MAX_TILE_LEVEL, MIN_TILE_LEVEL, SurfaceTile,
     TILE_FORMAT_VERSION, TILE_SAMPLE_COUNT, TILE_SAMPLES, TILE_ZSTD_LEVEL, TileDecodeError,
-    TileKey, Top,
+    TileKey, Top, Under,
 };
 pub use fluid::{
     FLUID_FALLING, FLUID_LEVEL, FluidLayerError, FluidMotion, FluidState, MAX_FLUID_HALF_LIFE_MS,
@@ -53,8 +53,9 @@ pub use light::{
     blocker_columns, flood_light, is_sky_blocker, light_cell, reference_light,
 };
 pub use mesher::{
-    ChunkBuckets, ChunkMesh, MovingCell, Neighbourhood, PaddedChunk, ShownCell, SurfaceSlice,
-    mesh_greedy, mesh_known_empty, mesh_naive, mesh_surface_tile, most_box_faces, texture_axes,
+    ChunkBuckets, ChunkMesh, MovingCell, Neighbourhood, PaddedChunk, SeenBottom, ShownCell,
+    SurfaceSlice, mesh_greedy, mesh_known_empty, mesh_naive, mesh_surface_tile, most_box_faces,
+    texture_axes,
 };
 pub use mining::{
     DEFAULT_WRONG_TOOL_PERCENT, MAX_MINING_PERCENT, MAX_MINING_TICKS, MIN_MINING_PERCENT, Mining,

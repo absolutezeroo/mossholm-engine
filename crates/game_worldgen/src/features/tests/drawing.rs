@@ -5,7 +5,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use game_voxel::{BlockPos, ChunkPos};
 
-use super::{LEAVES, branch, oracle_shapes, terrain, trees};
+use super::{
+    LEAVES, SEED, branch, dense_section, oracle_shapes, registry, settings_with, terrain, trees,
+};
 use crate::features::shapes::{Within, ceil_sqrt, turned};
 use crate::features::*;
 
@@ -220,4 +222,76 @@ fn every_thick_stem_is_whole_in_the_world() {
         }
     }
     assert!(columns > 0, "no 2×2 column in the region");
+}
+
+/// What a program shows from above is what the feature drawn has highest over each block column,
+/// whichever way it is turned.
+#[test]
+fn a_crown_is_the_drawn_features_top_whichever_way_it_turns() {
+    let mut settings = settings_with(&dense_section(), 0.0);
+    // Without the rim's draws by the cell's own place, which no crown knows.
+    for cover in settings
+        .features
+        .kinds
+        .iter_mut()
+        .filter_map(|kind| kind.cover.as_mut())
+    {
+        cover.skip = 0.0;
+    }
+    let features = Features::new(
+        SEED,
+        &settings.features,
+        &settings.biomes,
+        false,
+        &registry(),
+    )
+    .unwrap()
+    .unwrap();
+    let mut uneven = 0;
+    for (kind, resolved) in features.kinds.iter().enumerate() {
+        for (program, turns) in
+            (0..resolved.classes[0].len()).flat_map(|p| (0..4).map(move |t| (p, t)))
+        {
+            let anchor = Anchor {
+                x: -40,
+                y: 70,
+                z: 9,
+                kind: u16::try_from(kind).unwrap(),
+                class: 0,
+                program: u16::try_from(program).unwrap(),
+                turns,
+                reach: resolved.reach,
+                hash: 77,
+            };
+            let shape = features
+                .shape(&anchor, &features.program_cells(&anchor), |_| None)
+                .unwrap();
+            let mut tops: BTreeMap<(i32, i32), i32> = BTreeMap::new();
+            features.cells(&shape, Within::ALL, |x, y, z, _, _, _| {
+                let top = tops.entry((x - anchor.x, z - anchor.z)).or_insert(y);
+                *top = (*top).max(y);
+            });
+            let crown = features.crown(kind, 0, program);
+            let wide = resolved.widen.is_some();
+            for (dx, dz) in (-12..=12).flat_map(|z| (-12..=12).map(move |x| (x, z))) {
+                let seen = crown
+                    .at(dx, dz, turns)
+                    .map(|top| i32::from(top.height) + anchor.y);
+                // A thick stem's column goes east and south however its program is turned.
+                if !wide {
+                    assert_eq!(
+                        seen,
+                        tops.get(&(dx, dz)).copied(),
+                        "{kind} {program} {turns}: {dx}, {dz}"
+                    );
+                }
+                uneven += u32::from(
+                    seen != crown
+                        .at(dx, dz, 0)
+                        .map(|top| i32::from(top.height) + anchor.y),
+                );
+            }
+        }
+    }
+    assert!(uneven > 0, "turning shows");
 }

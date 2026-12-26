@@ -9,7 +9,9 @@ use bevy::prelude::*;
 use bevy::tasks::{AsyncComputeTaskPool, TaskPool};
 use game_protocol::{FarToClient, TilePayload, WireTileKey};
 use game_sim::Blocks;
-use game_voxel::{BlockAppearances, BlockId, BlockRegistry, ChunkPos, SurfaceTile, TileKey, Top};
+use game_voxel::{
+    BlockAppearances, BlockId, BlockRegistry, ChunkPos, SurfaceTile, TileKey, Top, Under,
+};
 
 use super::camera::far_plane;
 use super::inbox::{FarInbox, TileError, ack_counts, decode_tile};
@@ -129,6 +131,16 @@ fn a_bad_payload_and_an_unknown_block_are_dropped_and_acknowledged() {
     assert_eq!(
         decode_tile(&flat(10, UNKNOWN).encode_compressed().unwrap(), &registry),
         Err(TileError::UnknownBlock(UNKNOWN))
+    );
+    let top = Top {
+        height: 10,
+        block: DRAWN,
+    };
+    let under = SurfaceTile::from_samples(|_, _| (top, Under::seen_through(UNKNOWN)));
+    assert_eq!(
+        decode_tile(&under.encode_compressed().unwrap(), &registry),
+        Err(TileError::UnknownBlock(UNKNOWN)),
+        "under a sample too"
     );
     let mut inbox = FarInbox::default();
     let mut tiles = FarTiles::default();

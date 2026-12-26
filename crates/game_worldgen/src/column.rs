@@ -267,11 +267,11 @@ impl ColumnSampler {
         let (climate, shape) = self.sample(x, z);
         let height = self.top_alone(x, z, &shape);
         self.covered(
-            x,
-            z,
+            (x, z),
             height,
             self.biome_of(&climate, shape.surface, None),
             climate,
+            None,
             None,
         )
     }
@@ -303,21 +303,27 @@ impl ColumnSampler {
         (climate, self.top_alone(x, z, &shape))
     }
 
-    /// The column `(x, z)` of a known top, outside every course, with the surface rule covering
-    /// it. `courses`: those that may shape the land just beside it.
+    /// The column `(x, z)` of a known top, with the surface rule covering it. `courses`: those that
+    /// may shape the land just beside it. `filled`: the level of the course shown over it, maybe
+    /// wider than it is (its bed is then as wide); `None` outside every course.
     pub(crate) fn covered(
         &self,
-        x: i32,
-        z: i32,
+        (x, z): (i32, i32),
         height: i32,
         biome: Biome,
         climate: Climate,
         courses: Option<&Local<'_>>,
+        filled: Option<i32>,
     ) -> Column {
         // Only how far a course is: the height is known.
         let edge = courses.map_or(f32::INFINITY, |courses| {
             courses.land(x, z, height as f32, 0.0).edge
         });
+        let edge = if filled.is_some() {
+            edge.min(0.0)
+        } else {
+            edge
+        };
         let rule = self.rules.pick((x, z), height, edge, biome, || {
             // Saturating: the fields read any column, far outside the world too.
             let xs = [x.saturating_sub(1), x.saturating_add(1), x, x];
@@ -331,8 +337,8 @@ impl ColumnSampler {
             biome,
             climate,
             rule,
-            level: self.sea_level,
-            course: false,
+            level: filled.unwrap_or(self.sea_level),
+            course: filled.is_some(),
         }
     }
 

@@ -7,7 +7,8 @@
 //! Applying an edited block column ([`apply_edits`]): the sample reading that column takes its
 //! top; every sample is raised to the highest edited top inside its cell (the `2^L × 2^L`
 //! block columns from its own, `Top::highest`), so builds stay visible at every level and digs
-//! at a sample point show.
+//! at a sample point show. What is known under a sample goes with its top: an edited one has
+//! nothing under it, since its row stores the top alone.
 
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -16,7 +17,7 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use game_persistence::{ChunkLoads, ColumnKey, DbError, SurfaceEntry};
 use game_protocol::TilePayload;
-use game_voxel::{CHUNK_SIZE, MIN_TILE_LEVEL, SurfaceTile, TILE_SAMPLES, TileKey, Top};
+use game_voxel::{CHUNK_SIZE, MIN_TILE_LEVEL, SurfaceTile, TILE_SAMPLES, TileKey, Top, Under};
 use game_worldgen::{TilePath, WorldGenerator};
 
 use super::rings::tile_columns;
@@ -199,9 +200,16 @@ pub(crate) fn apply_edits(
             *sample = sample.highest(top);
         }
     }
-    SurfaceTile::from_fn(|sx, sz| {
-        tops.get(sx + TILE_SAMPLES * sz)
+    SurfaceTile::from_samples(|sx, sz| {
+        let top = tops
+            .get(sx + TILE_SAMPLES * sz)
             .copied()
-            .unwrap_or(Top::EMPTY)
+            .unwrap_or(Top::EMPTY);
+        let under = if top == tile.get(sx, sz) {
+            tile.under(sx, sz)
+        } else {
+            Under::NOTHING
+        };
+        (top, under)
     })
 }

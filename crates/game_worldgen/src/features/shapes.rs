@@ -310,7 +310,6 @@ pub(super) struct Within {
 
 impl Within {
     /// Everywhere.
-    #[cfg(test)]
     pub(super) const ALL: Self = Self {
         min: [i32::MIN; 3],
         max: [i32::MAX; 3],

@@ -337,7 +337,7 @@ pub fn create_material(
 /// tests check what the shader shares with `game_voxel` as text.
 #[cfg(test)]
 mod tests {
-    use game_voxel::{BlockPos, FaceFlags, random_quarter_turns};
+    use game_voxel::{BlockPos, FaceFlags, SeenBottom, random_quarter_turns};
 
     use super::{BLOCK_UV_SHADER, TINTS_BINDING, VERTEX_SHADER};
 
@@ -444,6 +444,7 @@ mod tests {
         for (name, flag) in [
             ("FLAG_TINTED", FaceFlags::TINTED),
             ("FLAG_RANDOM_ROTATION", FaceFlags::RANDOM_ROTATION),
+            ("FLAG_SEEN_THROUGH", FaceFlags::SEEN_THROUGH),
             ("FLAG_OVERLAY", FaceFlags::OVERLAY),
             ("FLAG_FLOWING", FaceFlags::FLOWING),
         ] {
@@ -465,6 +466,29 @@ mod tests {
         assert!(SOURCE.contains("(random + (flags >> FLAG_TURNS_SHIFT)) & 3u"));
     }
 
+    /// The far variant reads what is seen through a fluid as the far mesher packs it.
+    #[test]
+    fn the_shader_reads_the_bottom_the_mesher_packs() {
+        for (name, value) in [
+            ("BOTTOM_TINT_SHIFT", SeenBottom::TINT_SHIFT.to_string()),
+            ("BOTTOM_TINT_BITS", SeenBottom::TINT_BITS.to_string()),
+            ("BOTTOM_SKY_SHIFT", SeenBottom::SKY_SHIFT.to_string()),
+            ("BOTTOM_KNOWN", format!("{:#x}", SeenBottom::KNOWN)),
+        ] {
+            let line = format!("const {name}: u32 = {value}u;");
+            assert!(SOURCE.contains(&line), "terrain.wesl must declare `{line}`");
+        }
+        // Every layer number fits, and a bottom is never the word of an unknown one.
+        assert_eq!(SeenBottom::TINT_SHIFT, crate::terrain::vertex::NUMBER_BITS);
+        let bottom = SeenBottom {
+            layer: 0xabc,
+            tint: [255, 0, 8],
+            sky_light: 12,
+        };
+        let bits = u32::from_le_bytes(bottom.pack());
+        assert_eq!(bits, 1 << 31 | 12 << 27 | (31 | 1 << 10) << 12 | 0xabc);
+    }
+
     /// The packed vertex (ADR 0022 amendment of 2026-12-21): the vertex stage reads it at its
     /// location and unpacks it through `vertex.wesl`; the main pass takes each block's tint from
     /// the table at its binding and lights the surface with the vertex's AO and light.
@@ -483,7 +507,8 @@ mod tests {
         assert!(SOURCE.replace("\r\n", "\n").contains(&binding));
         for part in [
             "out.color = vec4<f32>(tint_srgb(tints[data.tint]), data.ao);",
-            "shade_lit(pbr_input, varyings.color.a, varyings.light, shading_look, held_light)",
+            "var light = varyings.light;",
+            "shade_lit(pbr_input, varyings.color.a, light, shading_look, held_light)",
         ] {
             assert!(SOURCE.contains(part), "terrain.wesl lost `{part}`");
         }

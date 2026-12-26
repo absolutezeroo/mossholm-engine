@@ -5,6 +5,11 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v29 — 2026-12-26
+
+- What lies under a far view tile's samples (ADR 0046, amendment of 2026-12-26; 27 and 28 are not used here: other changes under way took them). `TILE_FORMAT_VERSION` 2: the bytes in `FarToClient::Tile`'s payload hold, after the tops' palette indices, as many for the blocks under them (block 0: nothing known), then a byte a sample for how many cells high the top is, then a byte a sample for the cells of air under it. Both are 0 for a block seen through the top (a fluid's bottom), both at least 1 for the ground under a top that hangs. The palette holds up to 2,048 blocks. The client refuses any other combination and a ground below the world, as any tile it cannot read. A payload is at most `MAX_TILE_PAYLOAD_LEN`, which grows with the format.
+- No message changes. Goldens, for the owner's review: `game_voxel/tests/far_golden.rs` (the version byte, and the three new parts); `PROTOCOL_VERSION` 29: the version byte in `lan_golden.rs` becomes `1d`.
+
 ## v26 — 2026-12-25
 
 - Screen definitions in the registry snapshot (ADR 0071, step I3d; `CONTENT_HASH_VERSION` 19): the preimage ends, after the bodies, with the screens in name order: a count (at most `MAX_SCREENS` = 256), then per screen its `namespace:name` text, its slot groups (name, count), values (name, kind) and actions (name), each list at most 64 long. A screen's number in `UiToClient::OpenScreen` is its place there. The client refuses a definition the loader would refuse, as any other snapshot it cannot use.

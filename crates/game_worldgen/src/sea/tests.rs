@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use game_content::{SeaSettings, WorldgenSettings};
 use game_voxel::{
     BlockDef, BlockFlags, BlockPos, BlockTypeDef, FLUID_FALLING, FLUID_LEVEL, Face, FluidMotion,
-    MAX_FLUID_LEVEL, PropertyDef, TILE_SAMPLES, TileKey, Top,
+    MAX_FLUID_LEVEL, PropertyDef, TILE_SAMPLES, TileKey, Top, Under,
 };
 
 use super::*;
@@ -330,6 +330,11 @@ fn far_tiles_show_the_surface_of_the_sea() {
             let open = generator.column(x, z).height < 0;
             let top = tile.tops()[sx + TILE_SAMPLES * sz];
             assert_eq!(top == surface, under && open, "({x}, {z})");
+            if top == surface {
+                let floor = BlockPos::new(x, generator.column(x, z).height, z);
+                let floor = cells.at(floor).0;
+                assert_eq!(tile.under(sx, sz), Under::seen_through(floor), "({x}, {z})");
+            }
             wet += u32::from(top == surface);
         }
     }
@@ -337,4 +342,8 @@ fn far_tiles_show_the_surface_of_the_sea() {
     let estimated = generator.surface_tile(key, TilePath::Estimated);
     assert!(estimated.tops().iter().all(|top| top.height >= 0));
     assert!(estimated.tops().contains(&surface));
+    for (sx, sz) in (0..TILE_SAMPLES).flat_map(|z| (0..TILE_SAMPLES).map(move |x| (x, z))) {
+        let told = estimated.under(sx, sz) != Under::NOTHING;
+        assert_eq!(told, estimated.get(sx, sz) == surface, "{sx}, {sz}");
+    }
 }

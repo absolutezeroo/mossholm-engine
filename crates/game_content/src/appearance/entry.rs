@@ -3,7 +3,9 @@
 
 use std::collections::BTreeMap;
 
-use game_voxel::{BlockId, BlockRegistry, Face, FluidLook, Joins, MAX_OFFSET, Offset};
+use game_voxel::{
+    BlockId, BlockRegistry, Face, FluidLook, Joins, MAX_LIGHT_LEVEL, MAX_OFFSET, Offset,
+};
 use serde::Deserialize;
 
 use super::layers::Layers;
@@ -278,6 +280,8 @@ impl FluidEntry {
                 .flow
                 .as_deref()
                 .and_then(|name| layers.textures.get(name).copied()),
+            // The block's, not its look's: `fluid_looks` gives it.
+            sky_light: MAX_LIGHT_LEVEL,
         }
     }
 }

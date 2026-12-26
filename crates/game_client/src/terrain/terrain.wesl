@@ -34,9 +34,10 @@ import bevy_pbr::render::{
 };
 import bevy_render::color_operations::srgb_to_linear;
 import game_client::shading::lighting::{HeldLight, ShadingLook, shade_lit};
+import game_client::shading::lighting::light_curve;
 import game_client::terrain::block_uv::{
-    FLAG_FLOWING, FLAG_OVERLAY, FLAG_TINTED, block_hash, face_block, face_turns, flow_turn,
-    texture_down, texture_right, turn,
+    FLAG_FLOWING, FLAG_OVERLAY, FLAG_SEEN_THROUGH, FLAG_TINTED, block_hash, face_block, face_turns,
+    flow_turn, texture_down, texture_right, turn,
 };
 import game_client::terrain::vertex::{
     TerrainVertexData, is_part, part_corner, tint_srgb, unpack_vertex,
@@ -263,6 +264,28 @@ fn bevy_varyings(varyings: TerrainVaryings) -> VertexOutput {
     return out;
 }
 
+// `game_voxel::SeenBottom` (checked by a test).
+const BOTTOM_TINT_SHIFT: u32 = 12u;
+const BOTTOM_TINT_BITS: u32 = 5u;
+const BOTTOM_SKY_SHIFT: u32 = 27u;
+const BOTTOM_KNOWN: u32 = 0x80000000u;
+
+// The colour of what is seen through a far fluid, `bits` telling it, in the light it gets there.
+// It is drawn where the fluid is: from this far, what the depth would move is not seen.
+@if(FAR_VIEW)
+fn far_bottom(bits: u32, uv: vec2<f32>, ddx: vec2<f32>, ddy: vec2<f32>) -> vec3<f32> {
+    if (bits & BOTTOM_KNOWN) == 0u {
+        return vec3<f32>(shading_look.far_bottom);
+    }
+    let image = texture_frames[bits & ((1u << BOTTOM_TINT_SHIFT) - 1u)].x & IMAGE_BITS;
+    let painted = textureSampleGrad(block_textures, block_sampler, uv, image, ddx, ddy).rgb;
+    let channels = vec3<u32>(0u, BOTTOM_TINT_BITS, 2u * BOTTOM_TINT_BITS) + BOTTOM_TINT_SHIFT;
+    let most = (1u << BOTTOM_TINT_BITS) - 1u;
+    let tint = vec3<f32>((vec3<u32>(bits) >> channels) & vec3<u32>(most)) / f32(most);
+    let sky = light_curve(vec4<f32>(f32((bits >> BOTTOM_SKY_SHIFT) & 15u) / 15.0)).a;
+    return painted * srgb_to_linear(tint) * max(sky, shading_look.darkness);
+}
+
 @fragment
 fn fragment(
     varyings: TerrainVaryings,
@@ -272,7 +295,10 @@ fn fragment(
     var pbr_input = pbr_input_from_standard_material(in, is_front);
 
     let layer = varyings.layer_flags.x;
-    let flags = varyings.layer_flags.y;
+    var flags = varyings.layer_flags.y;
+    // The far view turns nothing at random: the bit says something else there.
+    @if(FAR_VIEW)
+    flags &= ~FLAG_SEEN_THROUGH;
 
     // Derivatives of the continuous tiling UV, in uniform control flow as `dpdx` requires.
     // The turned UV below jumps at block edges (and in the helper lanes past a quad's edge),
@@ -357,6 +383,18 @@ fn fragment(
     } else if (flags & FLAG_TINTED) != 0u {
         albedo = vec4(albedo.rgb * tint, albedo.a);
     }
+    // What is drawn blended near is opaque here, over its bottom: its light, always the open
+    // sky's, gives way to what is seen through it. A side is that bottom alone, seen through the
+    // fluid of the full chunk before it, and as bright as a bottom, which looks up.
+    var light = varyings.light;
+    @if(FAR_VIEW)
+    if (varyings.layer_flags.y & FLAG_SEEN_THROUGH) != 0u {
+        let bottom = far_bottom(pack4x8unorm(light), varyings.uv, ddx, ddy);
+        let over = select(0.0, albedo.a, in.world_normal.y > 0.5);
+        albedo = vec4(mix(bottom, albedo.rgb, over), 1.0);
+        pbr_input.N = vec3<f32>(0.0, 1.0, 0.0);
+        light = vec4<f32>(0.0, 0.0, 0.0, 1.0);
+    }
     pbr_input.material.base_color = alpha_discard(
         pbr_input.material.flags,
         pbr_input.material.alpha_cutoff,
@@ -366,7 +404,7 @@ fn fragment(
     var out: FragmentOutput;
     // The face's brightness, the AO level (`color.a`) with the look's curve, and the voxel
     // light (ADR 0042): the sky's and the blocks' own, the brighter per channel.
-    out.color = shade_lit(pbr_input, varyings.color.a, varyings.light, shading_look, held_light);
+    out.color = shade_lit(pbr_input, varyings.color.a, light, shading_look, held_light);
     // What glows is drawn over it as it is, whatever the shade, the light and the occlusion.
     var glow = glow_at(image, uv, ddx_turned, ddy_turned, tint);
     if (fade > 0.0) {

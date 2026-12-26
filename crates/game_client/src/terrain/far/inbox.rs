@@ -85,12 +85,13 @@ pub enum TileError {
     UnknownBlock(BlockId),
 }
 
-/// The tile `payload` holds, when it decodes and names only blocks of `registry` (1,024
-/// samples: checked one by one, cheaper than the decoding).
+/// The tile `payload` holds, when it decodes and names only blocks of `registry` (two a
+/// sample, 1,024 samples: checked one by one, cheaper than the decoding).
 pub fn decode_tile(payload: &[u8], registry: &BlockRegistry) -> Result<SurfaceTile, TileError> {
     let tile = SurfaceTile::decode_compressed(payload)?;
-    match tile.tops().iter().find(|top| !registry.contains(top.block)) {
-        Some(top) => Err(TileError::UnknownBlock(top.block)),
+    let unknown = tile.blocks().find(|&block| !registry.contains(block));
+    match unknown {
+        Some(block) => Err(TileError::UnknownBlock(block)),
         None => Ok(tile),
     }
 }

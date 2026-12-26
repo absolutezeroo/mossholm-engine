@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use game_content::WorldgenSettings;
 use game_voxel::{
-    BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, Face, LocalPos, TILE_SAMPLES, TileKey,
+    BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, Face, LocalPos, TILE_SAMPLES, TileKey, Under,
 };
 use game_worldgen::{FieldSampler, Generated, TilePath, WorldGenerator};
 
@@ -235,7 +235,7 @@ fn a_sea_looks_the_same_from_afar() {
         ("frozen_sea", true),
         ("deep_frozen_sea", true),
     ] {
-        let (mut seen, mut closed) = (0, 0);
+        let (mut seen, mut closed, mut stands) = (0, 0, 0);
         for &(x, z) in places[&format!("mossholm_survival:{sea}")].iter().take(3) {
             let key = TileKey::containing(1, x, z).unwrap();
             let exact = world.generator.surface_tile(key, TilePath::Exact);
@@ -249,8 +249,18 @@ fn a_sea_looks_the_same_from_afar() {
                 if land || near.height != 0 {
                     continue;
                 }
+                // Nor what the far view alone sees standing there: an edge the world pruned.
+                if far.height > 0 {
+                    stands += 1;
+                    continue;
+                }
                 if near.block == water || Some(near.block) == ice {
                     assert_eq!(near, far, "{sea} {at:?}");
+                    // Over what grows up to the surface too.
+                    for tile in [&exact, &estimated] {
+                        let told = tile.under(sx, sz) != Under::NOTHING;
+                        assert_eq!(told, near.block == water, "{sea} {at:?}: its bottom");
+                    }
                     seen += 1;
                     closed += u32::from(Some(near.block) == ice);
                 } else {
@@ -263,6 +273,7 @@ fn a_sea_looks_the_same_from_afar() {
             }
         }
         assert!(seen > 1_500, "{sea}: {seen}");
+        assert!(stands * 20 < seen, "{sea}: {stands} of {seen}");
         assert_eq!(closed > seen / 2, frozen, "{sea}: {closed} of {seen}");
     }
 }

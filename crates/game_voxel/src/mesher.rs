@@ -27,7 +27,7 @@ mod neighbourhood;
 mod offset_tests;
 mod surface;
 pub use cost::most_box_faces;
-pub use surface::{SurfaceSlice, mesh_surface_tile};
+pub use surface::{SeenBottom, SurfaceSlice, mesh_surface_tile};
 #[cfg(test)]
 mod unit_faces;
 

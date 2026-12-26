@@ -2,16 +2,21 @@
 //! `game_voxel::SurfaceTile` of the generated world, by one of two paths (`TilePath`):
 //!
 //! - **exact**: each sample's highest generated block, features included (`feature_tops`), and
-//!   that block, read in the generated chunk holding it: the world as it is generated, the
+//!   that block, read in the generated chunk holding it (a thin stem shows as its cover,
+//!   `Features::as_shown`): the world as it is generated, the
 //!   near level's (about 3 ms a level 1 tile, prototype P0);
 //! - **estimated**: each sample's 2D surface (`estimate`) and the top block its biome's layers
-//!   give it, no chunk column sampled and no cache touched (about 0.3 ms a tile at every level;
-//!   bare ground, within a block of the exact top on average).
+//!   give it, or what stands over it (`Features::crown_over`: the features the grids place around,
+//!   as high as the sample's ground puts them); no chunk column sampled and no cache touched. The
+//!   ground is within a block of the exact top on average.
 //!
 //! Under a sea (`crate::sea`) or a course, both give its surface where the ground lies below it,
-//! or what is strewn on the sea there (`Features::on_the_sea`);
-//! the estimated path shows a wide enough course at least one sample wide, or it would come and go
-//! along its way.
+//! or what is strewn on the sea there (`Features::on_the_sea`), and the ground's block under a
+//! surface that shows; the estimated path shows a wide enough course at least one sample wide, or
+//! it would come and go along its way.
+//!
+//! The exact path also gives the ground under what hangs over it (`Under::hanging`), read down the
+//! generated column; from level 2 on, too far for it to be seen, the estimated one does not.
 //!
 //! The server corrects both with the columns players edited (`game_server`); the exact path
 //! fills the generator's column caches like chunk generation does, so the server builds tiles
@@ -19,7 +24,7 @@
 
 use std::collections::BTreeMap;
 
-use game_voxel::{BlockId, BlockPos, ChunkPos, SurfaceTile, TILE_SAMPLES, TileKey, Top};
+use game_voxel::{BlockId, BlockPos, ChunkPos, SurfaceTile, TILE_SAMPLES, TileKey, Top, Under};
 
 use crate::column::{ColumnEstimate, NearestCourses};
 use crate::{Generated, WorldGenerator, work};
@@ -29,7 +34,7 @@ use crate::{Generated, WorldGenerator, work};
 pub enum TilePath {
     /// Every sample's highest generated block: the world as generated (features included).
     Exact,
-    /// Every sample's 2D surface and its biome's top block: no feature, no 3D density.
+    /// Every sample's 2D surface with its biome's top block, or the feature over it: no 3D density.
     Estimated,
 }
 
@@ -47,34 +52,65 @@ impl WorldGenerator {
         work::count(&self.work.exact_tiles);
         let mut tops: BTreeMap<(i32, i32), Vec<i32>> = BTreeMap::new();
         let mut chunks: BTreeMap<ChunkPos, Generated> = BTreeMap::new();
-        SurfaceTile::from_fn(|sx, sz| {
+        SurfaceTile::from_samples(|sx, sz| {
             let (x, z) = key.sample_column(sx, sz);
             let (chunk, local) = BlockPos::new(x, 0, z).split();
             let column = tops
                 .entry((chunk.x, chunk.z))
                 .or_insert_with(|| self.feature_tops(chunk.x, chunk.z));
             let Some(&height) = column.get(local.index() % (TILE_SAMPLES * TILE_SAMPLES)) else {
-                return Top::EMPTY;
+                return (Top::EMPTY, Under::NOTHING);
             };
-            // A top an entrance lowered under the level is dry.
             let own = self.column(x, z);
-            if let Some(surface) = self.fluid_over(height, own.level, own.course)
-                && !self.breached(x, z)
+            // A top an entrance lowered is dry, and its ground is not the column's.
+            let whole = !self.breached(x, z);
+            let fluid = self
+                .fluid_over(own.height, own.level, own.course)
+                .filter(|_| whole);
+            if let Some(surface) = fluid
+                && height < own.level
             {
-                return surface;
+                let bottom = self.top_block_at(&own, x, z);
+                return (surface, Under::seen_through(bottom));
             }
             let (holder, inside) = BlockPos::new(x, height, z).split();
             let chunk = chunks
                 .entry(holder)
                 .or_insert_with(|| self.generate(holder));
             // A block that reaches the surface of the fluid it stands in is under it.
-            let fluid = chunk.fluids.as_ref().map(|fluids| fluids.get(inside));
-            Top {
+            let around = chunk.fluids.as_ref().map(|fluids| fluids.get(inside));
+            let block = around
+                .filter(|&fluid| fluid != BlockId::AIR)
+                .unwrap_or_else(|| chunk.blocks.get(inside));
+            let features = self.features.as_ref();
+            let top = Top {
                 height: clamp_height(height),
-                block: fluid
-                    .filter(|&fluid| fluid != BlockId::AIR)
-                    .unwrap_or_else(|| chunk.blocks.get(inside)),
+                block: features.map_or(block, |features| features.as_shown(block)),
+            };
+            // What grows up to the surface is seen as the fluid: over the ground, like the rest.
+            if fluid == Some(top) {
+                return (top, Under::seen_through(self.top_block_at(&own, x, z)));
             }
+            // What the column stands on: its fluid's surface, else its ground.
+            let ground = fluid.map_or(own.height, |surface| i32::from(surface.height));
+            if !whole || height <= ground {
+                return (top, Under::NOTHING);
+            }
+            // Down to the first cell of air: what stands on the ground has none. What may stand
+            // lower still, under a crown over another, is left out.
+            let lowest = (ground + 1..height).rev().find(|&y| {
+                let (holder, inside) = BlockPos::new(x, y, z).split();
+                let chunk = chunks
+                    .entry(holder)
+                    .or_insert_with(|| self.generate(holder));
+                chunk.blocks.get(inside) == BlockId::AIR
+            });
+            let under = lowest.map_or(Under::NOTHING, |air| {
+                let block =
+                    fluid.map_or_else(|| self.top_block_at(&own, x, z), |surface| surface.block);
+                Under::hanging(height - air, air - ground, block)
+            });
+            (top, under)
         })
     }
 
@@ -99,10 +135,10 @@ impl WorldGenerator {
             })
             .collect();
         let mut courses = NearestCourses::new(&self.sampler, 0.0);
-        SurfaceTile::from_fn(|sx, sz| {
+        SurfaceTile::from_samples(|sx, sz| {
             work::count(&self.work.tile_estimates);
             let Some(estimate) = rows.get(sz).and_then(|row| row.get(sx)) else {
-                return Top::EMPTY;
+                return (Top::EMPTY, Under::NOTHING);
             };
             let ColumnEstimate {
                 climate,
@@ -111,31 +147,50 @@ impl WorldGenerator {
                 ..
             } = *estimate;
             let fluid = self.fluid_over(surface, estimate.level, estimate.course);
-            let strewn = self
-                .features
-                .as_ref()
-                .filter(|features| !estimate.course && features.cover_the_sea(biome));
-            if let Some(fluid) = fluid
-                && strewn.is_none()
-            {
-                return fluid;
-            }
-            let (x, z) = key.sample_column(sx, sz);
-            let column = self
-                .sampler
-                .covered(x, z, surface, biome, climate, courses.around(x, z));
-            if let Some(fluid) = fluid {
-                let on_it = strewn
-                    .and_then(|features| features.on_the_sea(self.seed, (x, z), &column, self));
-                return on_it.map_or(fluid, |(top, block)| Top {
-                    height: clamp_height(top),
+            // Nothing stands nor lies in a course.
+            let features = self.features.as_ref().filter(|_| !estimate.course);
+            let strewn = features.filter(|features| features.cover_the_sea(biome));
+            let standing = features.filter(|features| features.show_in(biome));
+            let at = key.sample_column(sx, sz);
+            let column = self.sampler.covered(
+                at,
+                surface,
+                biome,
+                climate,
+                courses.around(at.0, at.1),
+                estimate.course.then_some(estimate.level),
+            );
+            let ground = self.layers(&column).0;
+            let top = match fluid {
+                Some(fluid) => strewn
+                    .and_then(|features| features.on_the_sea(self.seed, at, &column, self))
+                    .map_or(fluid, |(top, block)| Top {
+                        height: clamp_height(top),
+                        block,
+                    }),
+                None => Top {
+                    height: clamp_height(surface),
+                    block: ground,
+                },
+            };
+            let shown = standing
+                .and_then(|features| {
+                    let count = || work::count(&self.work.tile_anchors);
+                    features.crown_over(self.seed, at, &column, ground, count)
+                })
+                .map(|(height, block)| Top {
+                    height: clamp_height(height),
                     block,
-                });
-            }
-            Top {
-                height: clamp_height(estimate.surface),
-                block: self.layers(&column).0,
-            }
+                })
+                .filter(|crown| crown.height > top.height)
+                .unwrap_or(top);
+            // The ground shows through the fluid alone, not through what lies on it.
+            let under = if fluid == Some(shown) {
+                Under::seen_through(ground)
+            } else {
+                Under::NOTHING
+            };
+            (shown, under)
         })
     }
 }
