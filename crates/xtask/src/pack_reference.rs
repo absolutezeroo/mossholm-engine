@@ -236,7 +236,7 @@ const KINDS: [Kind; 32] = [
 ];
 
 /// Types read from RON that no pack holds, and why.
-const NOT_IN_PACKS: [(&str, &str); 15] = [
+const NOT_IN_PACKS: [(&str, &str); 16] = [
     (
         "Body",
         "a body once put together, for the snapshot; a pack writes `BodyFile`",
@@ -251,6 +251,10 @@ const NOT_IN_PACKS: [(&str, &str); 15] = [
     ("TagReport", REPORT),
     ("TypeReport", REPORT),
     ("ValueAliasReport", REPORT),
+    (
+        "GaugeBounds",
+        "what the clients are told of a gauge; a pack writes `GaugeRules`",
+    ),
     ("GrowthKit", "the settings of `cargo xtask grow`"),
     ("RootKit", "the settings of `cargo xtask grow`"),
     ("Scalar", "one value of a `Condition`, told in its docs"),

@@ -25,7 +25,6 @@ use game_content::{
 use game_sim::GaugeNames;
 
 use crate::content;
-use crate::hud::{HudFill, HudShown, HudText};
 use crate::screens::{SlotStyle, slot_grid, slot_node};
 use crate::texts::Texts;
 use crate::ui::button::UiButton;
@@ -38,6 +37,10 @@ use crate::ui::switch::switch;
 use crate::ui::tabs::spawn_tabs;
 use crate::ui::text_field::text_field;
 use crate::ui::theme::UiTheme;
+
+mod gauges;
+
+pub(crate) use gauges::{HudFill, HudShown, HudText};
 
 /// One menu's look and the pack it is of, whose textures a bare name means.
 #[derive(Clone, Debug)]

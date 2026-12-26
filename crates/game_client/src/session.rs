@@ -15,7 +15,9 @@
 
 use bevy::ecs::component::Mutable;
 use bevy::prelude::*;
-use game_sim::{Blocks, Items, Skies, VoxelWorld};
+use game_content::gauges::GaugeBounds;
+use game_protocol::GaugesNow;
+use game_sim::{Blocks, Flow, Items, Skies, Tick, VoxelWorld};
 use lightyear::prelude::client::{Client, Connected, Connecting, Disconnect};
 
 use crate::app_state::AppState;
@@ -114,6 +116,24 @@ impl ModNotices {
 /// back.
 #[derive(Resource, Default, Debug)]
 pub struct Died(pub Option<String>);
+
+/// What the server last told of the player's gauges.
+#[derive(Resource, Default, Clone, PartialEq, Eq, Debug)]
+pub struct ToldGauges(pub Option<GaugesNow>);
+
+impl ToldGauges {
+    /// The value at `tick` of the gauge `number`, in thousandths; `None` when it was not told.
+    pub(crate) fn value(&self, number: usize, tick: Tick, bounds: GaugeBounds) -> Option<i32> {
+        let told = self.0.as_ref()?;
+        let gauge =
+            (told.gauges.as_slice().iter()).find(|gauge| usize::from(gauge.gauge) == number)?;
+        // The numbers of ticks go round. A message ahead of this client's tick counts as now.
+        let passed = tick.0.wrapping_sub(told.tick);
+        let passed = if passed > u32::MAX / 2 { 0 } else { passed };
+        let flow = Flow::moving(gauge.value, gauge.rate, 0);
+        Some(flow.value(u64::from(passed), bounds))
+    }
+}
 
 /// The systems that reset the client's session state, run when leaving `AppState::Session`.
 #[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]

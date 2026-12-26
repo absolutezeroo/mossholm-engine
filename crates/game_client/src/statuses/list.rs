@@ -3,6 +3,7 @@
 //! and an icon that blinks are kept in step in between ([`follow`]).
 
 use bevy::prelude::*;
+use game_content::pack::ENGINE_PACK_ID;
 use game_content::status_looks::StatusLooks;
 use game_sim::{MoveAbilities, Status, Statuses, TICK_HZ, Tick};
 
@@ -13,8 +14,8 @@ use crate::player::control::LocalPlayer;
 use crate::texts::Texts;
 use crate::ui::theme::UiTheme;
 
-/// The picture of a status whose look says none.
-const ICON: &str = "mossholm:status";
+/// The engine pack's picture of a status whose look says none.
+const ICON: &str = "status";
 /// How long an icon that blinks takes to go and come back, in seconds.
 const BLINK_S: f32 = 1.0;
 /// How much of it is left at the least.
@@ -46,7 +47,7 @@ impl Row {
             name: name.map_or_else(bare, |key| texts.get(key)),
             icon: look
                 .and_then(|look| look.icon.clone())
-                .unwrap_or_else(|| ICON.to_owned()),
+                .unwrap_or_else(|| format!("{ENGINE_PACK_ID}:{ICON}")),
             harmful: look.is_some_and(|look| look.harmful),
             times: status.times,
             ends: status.until.is_some(),
