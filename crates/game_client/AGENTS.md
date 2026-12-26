@@ -118,6 +118,12 @@ cargo nextest run -p game_client --features debug_remote --locked
   (`src/shading/shader_tests.rs`), or its test fails: no pipeline, so nothing compiled it.
 - Every visual change comes with a before/after screenshot, shown to the owner.
 
+## Sounds (ADR 0084)
+
+- What starts a sound writes in `sounds::voices::Plays`; only `sounds/engine.rs` names Kira, and only `sounds/speaker.rs` opens a card, never in a test nor without a window.
+- What the player does or a block becomes is watched in `happened` alone, for the eye and the ear.
+- A recording is a pack's or a server's file: bounded and decoded through `sounds/recordings.rs`, never by Kira directly. No Bevy audio.
+
 ## Input and UI
 
 - Every system reading the keys, mouse or cursor for the player runs under
@@ -199,6 +205,8 @@ cargo nextest run -p game_client --features debug_remote --locked
 | Far view: tiles, meshing, drawn mask, far plane, request | `src/terrain/far.rs`, `src/terrain/far/`, `src/net/far_view.rs` | Far view |
 | The hour here, what the sky looks like | `src/skies.rs`, `src/skies/` | Light and shading, "The hour" |
 | Particles (ADR 0083) | `src/particles.rs`, `src/particles/`, `src/shading/particles.rs`, `src/character/particles.rs` | Particles |
+| What happens to blocks, what players do: seen and heard | `src/happened.rs`, `src/happened/`, `src/cells.rs` | What happens in the world |
+| Sounds (ADR 0084) | `src/sounds.rs`, `src/sounds/`, `src/character/sounds.rs` | Sounds |
 | Light thread, shading, fog | `src/terrain/light/`, `src/shading/` | Light and shading |
 | Looks and textures from packs | `src/content.rs` | Content |
 | Actions and their keys | `src/input.rs`, `src/input/` | Player: camera, aiming and edits |

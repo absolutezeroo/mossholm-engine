@@ -1,0 +1,7 @@
+(
+    files: ["slime_1", "slime_2", "slime_3", "slime_4", "slime_5"],
+    volume: (0.9, 1.1),
+    pitch: (0.7, 0.8),
+    heard_from: 24,
+    category: players,
+)

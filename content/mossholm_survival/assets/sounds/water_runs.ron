@@ -1,0 +1,6 @@
+(
+    files: ["water_runs"],
+    volume: 0.7,
+    pitch: (0.95, 1.05),
+    echoes: 0.6,
+)

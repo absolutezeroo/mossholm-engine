@@ -15,6 +15,7 @@
             color: (101, 94, 85),
             appearance: [
                 r#"textures: top_bottom_side(top: "acacia_log_top", bottom: "acacia_log_top", side: "acacia_log_side")"#,
+                r#"sounds: (set: "wood")"#,
             ],
             appearance_comment: [
                 "As a standing log's lower half, as the oak log's: the rings on top and bottom, the",
@@ -26,7 +27,10 @@
             name: "acacia_planks",
             mining: r#"(ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150)"#,
             color: (171, 92, 51),
-            appearance: [r#"textures: all("acacia_planks")"#],
+            appearance: [
+                r#"textures: all("acacia_planks")"#,
+                r#"sounds: (set: "wood")"#,
+            ],
             group: "mossholm_survival:wood",
         ),
         (
@@ -35,6 +39,7 @@
             color: (226, 225, 221),
             appearance: [
                 r#"textures: top_bottom_side(top: "birch_log_top", bottom: "birch_log_top", side: "birch_log_side")"#,
+                r#"sounds: (set: "wood")"#,
             ],
             appearance_comment: [
                 "As a standing log's lower half, as the oak log's: the rings on top and bottom, the",
@@ -46,7 +51,10 @@
             name: "birch_planks",
             mining: r#"(ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150)"#,
             color: (197, 179, 123),
-            appearance: [r#"textures: all("birch_planks")"#],
+            appearance: [
+                r#"textures: all("birch_planks")"#,
+                r#"sounds: (set: "wood")"#,
+            ],
             group: "mossholm_survival:wood",
         ),
         (
@@ -55,6 +63,7 @@
             color: (53, 32, 43),
             appearance: [
                 r#"textures: top_bottom_side(top: "cherry_log_top", bottom: "cherry_log_top", side: "cherry_log_side")"#,
+                r#"sounds: (set: "wood")"#,
             ],
             appearance_comment: [
                 "As a standing log's lower half, as the oak log's: the rings on top and bottom, the",
@@ -66,7 +75,10 @@
             name: "cherry_planks",
             mining: r#"(ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150)"#,
             color: (229, 183, 177),
-            appearance: [r#"textures: all("cherry_planks")"#],
+            appearance: [
+                r#"textures: all("cherry_planks")"#,
+                r#"sounds: (set: "wood")"#,
+            ],
             group: "mossholm_survival:wood",
         ),
         (
@@ -75,6 +87,7 @@
             color: (59, 45, 25),
             appearance: [
                 r#"textures: top_bottom_side(top: "dark_oak_log_top", bottom: "dark_oak_log_top", side: "dark_oak_log_side")"#,
+                r#"sounds: (set: "wood")"#,
             ],
             appearance_comment: [
                 "As a standing log's lower half, as the oak log's: the rings on top and bottom, the",
@@ -86,7 +99,10 @@
             name: "dark_oak_planks",
             mining: r#"(ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150)"#,
             color: (70, 45, 21),
-            appearance: [r#"textures: all("dark_oak_planks")"#],
+            appearance: [
+                r#"textures: all("dark_oak_planks")"#,
+                r#"sounds: (set: "wood")"#,
+            ],
             group: "mossholm_survival:wood",
         ),
         (
@@ -95,6 +111,7 @@
             color: (84, 67, 25),
             appearance: [
                 r#"textures: top_bottom_side(top: "jungle_log_top", bottom: "jungle_log_top", side: "jungle_log_side")"#,
+                r#"sounds: (set: "wood")"#,
             ],
             appearance_comment: [
                 "As a standing log's lower half, as the oak log's: the rings on top and bottom, the",
@@ -106,7 +123,10 @@
             name: "jungle_planks",
             mining: r#"(ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150)"#,
             color: (167, 120, 84),
-            appearance: [r#"textures: all("jungle_planks")"#],
+            appearance: [
+                r#"textures: all("jungle_planks")"#,
+                r#"sounds: (set: "wood")"#,
+            ],
             group: "mossholm_survival:wood",
         ),
         (
@@ -115,6 +135,7 @@
             color: (83, 67, 41),
             appearance: [
                 r#"textures: top_bottom_side(top: "mangrove_log_top", bottom: "mangrove_log_top", side: "mangrove_log_side")"#,
+                r#"sounds: (set: "wood")"#,
             ],
             appearance_comment: [
                 "As a standing log's lower half, as the oak log's: the rings on top and bottom, the",
@@ -126,7 +147,10 @@
             name: "mangrove_planks",
             mining: r#"(ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150)"#,
             color: (120, 56, 50),
-            appearance: [r#"textures: all("mangrove_planks")"#],
+            appearance: [
+                r#"textures: all("mangrove_planks")"#,
+                r#"sounds: (set: "wood")"#,
+            ],
             group: "mossholm_survival:wood",
         ),
         (
@@ -135,6 +159,7 @@
             color: (57, 36, 16),
             appearance: [
                 r#"textures: top_bottom_side(top: "spruce_log_top", bottom: "spruce_log_top", side: "spruce_log_side")"#,
+                r#"sounds: (set: "wood")"#,
             ],
             appearance_comment: [
                 "As a standing log's lower half, as the oak log's: the rings on top and bottom, the",
@@ -146,14 +171,17 @@
             name: "spruce_planks",
             mining: r#"(ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150)"#,
             color: (119, 88, 51),
-            appearance: [r#"textures: all("spruce_planks")"#],
+            appearance: [
+                r#"textures: all("spruce_planks")"#,
+                r#"sounds: (set: "wood")"#,
+            ],
             group: "mossholm_survival:wood",
         ),
         (
             name: "cobblestone",
             mining: r#"(ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true)"#,
             color: (119, 119, 123),
-            appearance: [r#"textures: all("cobblestone")"#, "random_rotation: [up, down]"],
+            appearance: [r#"textures: all("cobblestone")"#, "random_rotation: [up, down]", r#"sounds: (set: "stone")"#],
             appearance_comment: ["As cobblestone: only the top and bottom turn, sides stay upright."],
             group: "mossholm_survival:stone",
         ),
@@ -163,6 +191,7 @@
             color: (158, 117, 69),
             appearance: [
                 r#"textures: top_bottom_side(top: "oak_log_top", bottom: "oak_log_top", side: "oak_log_side")"#,
+                r#"sounds: (set: "wood")"#,
             ],
             appearance_comment: [
                 "As a standing log's lower half: the rings on top and bottom, the bark on the sides;",
@@ -175,14 +204,20 @@
             name: "oak_planks",
             mining: r#"(ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150)"#,
             color: (162, 130, 78),
-            appearance: [r#"textures: all("oak_planks")"#],
+            appearance: [
+                r#"textures: all("oak_planks")"#,
+                r#"sounds: (set: "wood")"#,
+            ],
             group: "mossholm_survival:wood",
         ),
         (
             name: "stone",
             mining: r#"(ticks: 70, tool: "mossholm_survival:pickaxe", requires_tool: true)"#,
             color: (140, 145, 158),
-            appearance: [r#"textures: all("stone")"#],
+            appearance: [
+                r#"textures: all("stone")"#,
+                r#"sounds: (set: "stone")"#,
+            ],
             group: "mossholm_survival:stone",
         ),
     ],

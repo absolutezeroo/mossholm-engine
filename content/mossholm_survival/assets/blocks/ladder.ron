@@ -3,4 +3,5 @@
 // Faithful 32x's texture (CREDITS.md).
 (
     textures: all("ladder"),
+    sounds: (set: "wood"),
 )

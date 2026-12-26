@@ -1,0 +1,9 @@
+(
+    broken: ["glass_break"],
+    placed: ["glass_place"],
+    struck: ["glass_hit"],
+    stepped: ["glass_step"],
+    landed: ["glass_land"],
+    muffles: 0.6,
+    echoes: 0.95,
+)

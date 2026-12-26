@@ -90,4 +90,5 @@
             from: (1, 2, 13), to: (2, 4, 15), texture: "iron_block",
         ),
     ]),
+    sounds: (set: "stone"),
 )

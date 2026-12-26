@@ -1,0 +1,18 @@
+(
+    files: [
+        "bird_1",
+        "bird_2",
+        "bird_3",
+        "bird_4",
+        "bird_5",
+        "bird_6",
+        "bird_7",
+        "bird_8",
+        "bird_9",
+        "bird_10",
+    ],
+    volume: (0.4, 0.8),
+    pitch: (0.9, 1.1),
+    heard_from: 48,
+    category: places,
+)

@@ -10,6 +10,7 @@ use super::{
 };
 use crate::animations::{MAX_CLIP_FADE_MS, MAX_CLIP_NAME_BYTES, STRIDE_RANGE};
 use crate::particles::part_problems;
+use crate::sounds;
 use crate::{ContentError, parse_hex_color};
 
 // The messages of `check_part` spell these out (`&'static str`).
@@ -549,6 +550,12 @@ pub(super) fn check_part(errors: &mut Vec<ContentError>, at: &str, part: &Geomet
     check_path(errors, format!("{at}.model"), &part.model, ".glb");
     errors.extend(
         part_problems(&part.particles).map(|message| ContentError::Particles {
+            at: at.to_owned(),
+            message,
+        }),
+    );
+    errors.extend(
+        sounds::part_problems(&part.sounds).map(|message| ContentError::Sounds {
             at: at.to_owned(),
             message,
         }),

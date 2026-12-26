@@ -1,0 +1,5 @@
+(
+    files: ["knock_1", "knock_2", "knock_3"],
+    volume: (0.45, 0.6),
+    pitch: (0.92, 1.08),
+)

@@ -6,12 +6,14 @@
 //! integrated server, ADR 0018) both assemble the app from here.
 
 mod app_state;
+mod cells;
 mod character;
 mod console;
 pub mod content;
 mod coords;
 mod debug;
 mod emotes;
+mod happened;
 mod input;
 mod lan;
 mod looks;
@@ -25,6 +27,7 @@ mod session;
 pub mod settings;
 mod shading;
 mod skies;
+mod sounds;
 pub mod stop;
 mod terrain;
 #[cfg(test)]
@@ -196,8 +199,9 @@ pub fn build_app(
         .set(LogPlugin {
             // Bevy's filter (it ends with a comma), then the network library's: the `game`
             // binary's integrated server logs through this app.
+            // A server's recordings may have their decoder say a line a page.
             filter: format!(
-                "{}{}",
+                "{}{},symphonia=error",
                 bevy::log::DEFAULT_FILTER,
                 game_net::LIGHTYEAR_LOG_FILTER
             ),
@@ -207,6 +211,8 @@ pub fn build_app(
         .add_before::<LogPlugin>(move |app: &mut App| {
             app.insert_resource(ExtraLogLayer(log_layer));
         })
+        // The sounds are played by `sounds::engine`: this would open the card a second time.
+        .disable::<bevy::audio::AudioPlugin>()
         // Where a server's screen pictures are read from: registered before the asset server.
         .add_before::<AssetPlugin>(net::SessionPictures(sessions));
     let settings_notice = settings.notice.clone();
@@ -233,6 +239,7 @@ pub fn build_app(
     ui::theme::install(&mut app, content_dir);
     skies::looks::install(&mut app, content_dir);
     particles::looks::install(&mut app, content_dir);
+    sounds::looks::install(&mut app, content_dir);
     looks::install(&mut app, content_dir);
     if let Some(notice) = settings_notice {
         session::tell_at_start(&mut app, &notice);
@@ -293,7 +300,9 @@ fn assemble(
         terrain::far::view_plugin,
         shading::plugin,
         skies::view_plugin,
+        happened::plugin,
         particles::plugin,
+        sounds::plugin,
     ))
     .add_plugins((
         player::plugin,

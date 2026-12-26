@@ -1,0 +1,6 @@
+(
+    files: ["wood_place_1", "wood_place_2", "wood_place_3"],
+    volume: (0.6, 0.8),
+    pitch: (0.92, 1.08),
+    heard_from: 20,
+)

@@ -1,0 +1,9 @@
+// Where there is much water under an open sky.
+(
+    sound: "waves",
+    every_s: (1.2, 3.5),
+    around: (6, 24),
+    open: (least: 0.35, fade: 0.2),
+    height: (least: -3, most: 20, fade: 12),
+    near: [(of: ["mossholm_survival:water"], least: 200, whole: 1200)],
+)

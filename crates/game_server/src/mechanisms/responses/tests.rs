@@ -23,7 +23,7 @@ const BLOCKS: [(&str, &str); 32] = [
         "puff.ron",
         "(color: (1, 1, 1), properties: { \"on\": bool }, components: [
             interact(property: \"on\", action: toggle), responds(rules: [
-            (on: [pressed], do: [particles(effect: \"ns:smoke\")])])])",
+            (on: [pressed], do: [particles(effect: \"ns:smoke\"), sounds(sound: \"ns:hiss\")])])])",
     ),
     (
         // Tells what is before it, once, when it comes.
@@ -510,6 +510,7 @@ fn a_missing_block_leaves_no_rule() {
         },
         tells: Vec::new(),
         particles: Vec::new(),
+        sounds: Vec::new(),
     };
     let answers = |block: &str| TypeResponses {
         turns: vec![CellTurn::IDENTITY],
@@ -549,27 +550,36 @@ fn a_missing_block_leaves_no_rule() {
             to: None,
             tells: Vec::new(),
             particles: Vec::new(),
+            sounds: Vec::new(),
         })
     );
 }
 
-/// The effects of a rule start in its block, once each time it runs, and are not told twice.
+/// The effects and the sounds of a rule start in its block, once each time it runs, and are not told
+/// twice.
 #[test]
-fn a_rule_starts_particles_in_its_block() {
+fn a_rule_starts_particles_and_sounds_in_its_block() {
     let mut game = Game::answering();
     game.set(AT, "puff");
     game.presses.push(AT);
-    let mut started = Vec::new();
+    let (mut started, mut heard) = (Vec::new(), Vec::new());
     for _ in 0..5 {
         let mut frame = game.tick(&[]);
         started.extend(frame.take_particles());
         assert!(frame.take_particles().is_empty());
+        heard.extend(frame.take_sounds());
+        assert!(frame.take_sounds().is_empty());
     }
     let [one] = started.as_slice() else {
         panic!("{started:?}");
     };
     assert_eq!(one.effect.as_str(), "ns:smoke");
-    assert_eq!(one.at, game_protocol::ParticlesAt::Block(AT));
+    assert_eq!(one.at, game_protocol::StartsAt::Block(AT));
+    let [one] = heard.as_slice() else {
+        panic!("{heard:?}");
+    };
+    assert_eq!(one.sound.as_str(), "ns:hiss");
+    assert_eq!(one.at, game_protocol::StartsAt::Block(AT));
 }
 
 proptest! {

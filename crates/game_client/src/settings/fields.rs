@@ -97,6 +97,7 @@ pub enum Page {
     #[default]
     Advanced,
     Video,
+    Audio,
     Controls,
     /// The actions' keys: rows of its own, not settings.
     Keys,

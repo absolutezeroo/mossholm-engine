@@ -7,4 +7,9 @@
     particles: (given_off: [
         (effect: "lava_ember", per_s: 0.02, from: top),
     ]),
+    sounds: (
+        set: "lava",
+        goes_on: [(sound: "lava_churns", whole: 40)],
+        given_off: [(sound: "lava_pop", per_s: 0.006)],
+    ),
 )

@@ -24,4 +24,11 @@
             ),
         ),
     ],
+    sounds: (
+        set: "stone",
+        changed: [
+            (when: {"on": true}, sound: "piston_out"),
+            (when: {"on": false}, sound: "piston_in"),
+        ],
+    ),
 )

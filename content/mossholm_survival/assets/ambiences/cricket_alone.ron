@@ -1,0 +1,11 @@
+(
+    sound: "cricket",
+    every_s: (2, 9),
+    around: (4, 14),
+    hours: (19, 5),
+    hours_fade: 1,
+    weathers: ["mossholm_survival:clear", "mossholm_survival:overcast"],
+    not_biomes: ["core:snowy_taiga", "mossholm_survival:frozen_sea", "mossholm_survival:deep_frozen_sea"],
+    open: (least: 0.3, fade: 0.2),
+    near: [(of: ["mossholm_survival:grass_block", "mossholm_survival:sand"], least: 20, whole: 100)],
+)

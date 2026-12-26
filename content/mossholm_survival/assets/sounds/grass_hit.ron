@@ -1,0 +1,5 @@
+(
+    files: ["soil_step_1", "soil_step_2", "soil_step_3", "soil_step_4", "soil_step_5"],
+    volume: (0.45, 0.6),
+    pitch: (0.92, 1.08),
+)

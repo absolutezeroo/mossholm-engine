@@ -1,0 +1,13 @@
+(
+    files: [
+        "wood_step_1",
+        "wood_step_2",
+        "wood_step_3",
+        "wood_step_4",
+        "wood_step_5",
+        "wood_step_6",
+    ],
+    volume: (0.45, 0.6),
+    pitch: (0.92, 1.08),
+    category: players,
+)

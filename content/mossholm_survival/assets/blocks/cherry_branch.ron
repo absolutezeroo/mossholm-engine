@@ -4,4 +4,5 @@
     // The log's textures, as a standing branch: the rings on the ends, the bark on the sides.
     // Bark following each box's axis (an arm lying sideways) is the mesher's, stage B3.
     textures: top_bottom_side(top: "cherry_log_top", bottom: "cherry_log_top", side: "cherry_log_side"),
+    sounds: (set: "wood"),
 )

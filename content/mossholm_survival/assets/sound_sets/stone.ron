@@ -1,0 +1,12 @@
+// Rock and what is made of it: it takes much of a sound and gives nearly all back.
+(
+    broken: ["stone_break"],
+    placed: ["stone_place"],
+    struck: ["stone_hit"],
+    stepped: ["stone_step"],
+    landed: ["stone_land"],
+    cracked: ["stone_crack"],
+    crashed: ["rock_crash"],
+    muffles: 1.0,
+    echoes: 0.9,
+)

@@ -266,3 +266,4 @@ The strikes of a weather, at the same place at the same time for every player.
 | `per_minute` | number | refused | How many are seen from one place in a minute, on average: 0 to 20. |
 | `color` | text | allowed | Their colour, `"#rrggbb"`. |
 | `flash` | number | allowed | The light each asks for over the whole sky, 0 to 1 of full day. The client never gives more than 0.06 nor more than one a second, and none unless the player's `sky.flashes` is "full". |
+| `sound` | text | allowed | The sound each makes, `pack:name` of `assets/sounds/<name>.ron`: heard once it has come from there, the later the farther. |

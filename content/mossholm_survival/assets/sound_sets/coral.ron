@@ -1,0 +1,9 @@
+(
+    broken: ["coral_break"],
+    placed: ["coral_place"],
+    struck: ["coral_hit"],
+    stepped: ["coral_step"],
+    landed: ["coral_land"],
+    muffles: 0.8,
+    echoes: 0.4,
+)

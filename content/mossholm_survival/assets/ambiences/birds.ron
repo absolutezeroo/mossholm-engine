@@ -1,0 +1,25 @@
+// By day where there are trees.
+(
+    sound: "birds",
+    every_s: (3, 14),
+    around: (10, 32),
+    hours: (5.5, 19.5),
+    hours_fade: 1,
+    weathers: ["mossholm_survival:clear", "mossholm_survival:overcast"],
+    not_biomes: ["core:desert", "core:snowy_taiga", "mossholm_survival:frozen_sea", "mossholm_survival:deep_frozen_sea"],
+    open: (least: 0.25, fade: 0.2),
+    near: [(
+            of: [
+                "mossholm_survival:acacia_leaves",
+                "mossholm_survival:birch_leaves",
+                "mossholm_survival:cherry_leaves",
+                "mossholm_survival:dark_oak_leaves",
+                "mossholm_survival:jungle_leaves",
+                "mossholm_survival:mangrove_leaves",
+                "mossholm_survival:oak_leaves",
+                "mossholm_survival:spruce_leaves",
+            ],
+            least: 10,
+            whole: 150,
+        )],
+)

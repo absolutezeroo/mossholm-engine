@@ -87,4 +87,5 @@
             faces: { up: (uv: (0, 0, 16, 16), tinted: true) },
         ),
     ]),
+    sounds: (set: "metal"),
 )

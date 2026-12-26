@@ -3,4 +3,11 @@
 // assets/textures/blocks/.
 (
     textures: all("oak_planks"),
+    sounds: (
+        set: "wood",
+        changed: [
+            (when: {"open": ["front", "back"]}, sound: "gate_opens"),
+            (when: {"open": "closed"}, sound: "gate_closes"),
+        ],
+    ),
 )

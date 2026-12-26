@@ -1,3 +1,6 @@
 // Appearance of `mossholm_survival:obsidian` (client side, ADR 0022). Format: `AppearanceEntry`
 // in crates/game_content/src/appearance.rs. Painted by tools/obsidian_texture/build.py.
-(textures: all("obsidian"))
+(
+    textures: all("obsidian"),
+    sounds: (set: "stone"),
+)

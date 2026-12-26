@@ -1,0 +1,15 @@
+// By day on a beach.
+(
+    sound: "gulls",
+    every_s: (6, 30),
+    around: (16, 48),
+    hours: (6, 20),
+    hours_fade: 1,
+    weathers: ["mossholm_survival:clear", "mossholm_survival:overcast"],
+    open: (least: 0.6, fade: 0.2),
+    height: (least: -3, most: 40, fade: 12),
+    near: [
+        (of: ["mossholm_survival:water"], least: 200, whole: 1000),
+        (of: ["mossholm_survival:sand"], least: 20, whole: 150),
+    ],
+)

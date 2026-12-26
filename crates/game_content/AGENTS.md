@@ -142,6 +142,7 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 | Emotes' rules (ADR 0074) | `src/emotes.rs` | Animations |
 | Skies: the day's length, biomes, weathers (ADR 0080, 0081) | `src/skies.rs`, `src/skies/` | Skies |
 | Particles: effects, what blocks give (ADR 0083) | `src/particles.rs`, `src/particles/` | Particles |
+| Sounds: sets, ambiences, what blocks say (ADR 0084) | `src/sounds.rs`, `src/sounds/` | Sounds |
 | Mod screens: definitions and looks (ADR 0071) | `src/screens.rs`, `src/screens/` | Screens |
 | Player characters, looks | `src/skins.rs`, `src/skins/` | Blocky characters |
 | The script API: what a mod sees and may ask (ADR 0050) | `src/script_api.rs`, `src/script_api/` | Script API |

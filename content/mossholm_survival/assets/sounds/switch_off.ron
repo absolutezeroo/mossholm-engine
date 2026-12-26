@@ -1,0 +1,6 @@
+(
+    files: ["switch_1", "switch_2"],
+    volume: 0.7,
+    pitch: (0.8, 0.9),
+    heard_from: 12,
+)

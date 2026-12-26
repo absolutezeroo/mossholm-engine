@@ -1,0 +1,9 @@
+(
+    broken: ["crystal_break"],
+    placed: ["crystal_place"],
+    struck: ["crystal_hit"],
+    stepped: ["crystal_step"],
+    landed: ["crystal_land"],
+    muffles: 0.8,
+    echoes: 0.95,
+)

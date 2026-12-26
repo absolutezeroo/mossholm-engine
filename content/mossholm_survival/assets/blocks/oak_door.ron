@@ -54,4 +54,11 @@
             ease: (ms: 250, curve: ease_in_out),
         ),
     ],
+    sounds: (
+        set: "wood",
+        changed: [
+            (when: {"open": true}, sound: "door_opens"),
+            (when: {"open": false}, sound: "door_closes"),
+        ],
+    ),
 )

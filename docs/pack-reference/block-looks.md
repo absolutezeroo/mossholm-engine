@@ -40,6 +40,7 @@ texture name is the stem of a PNG in the pack's `assets/textures/blocks/` (`"bas
 | `until` | whole number, 0 to 65535 | allowed | `until: 8`: how many chunks away the `model` is still drawn. The models of a chunk go together, as far as the farthest of them says; one that says nothing is drawn everywhere. |
 | `body` | `true` or `false` | `true` | `body: false`: its `shape` is not drawn, its `moving` parts or its `model` are all there is to see of it. For a block that hides none of its neighbours' faces. |
 | `particles` | [ParticlesOfBlock](#particlesofblock) | allowed | `particles: (stepped: ["puff"], given_off: [(effect: "smoke", per_s: 2, from: top)])`: the particles it gives (`ParticlesOfBlock`, ADR 0083). Without it, those of its own texture when it is broken, placed, struck, walked on or fallen on. |
+| `sounds` | [SoundsOfBlock](#soundsofblock) | allowed | `sounds: (set: "hard", changed: [(when: {"open": true}, sound: "opens")])`: what it sounds like (`SoundsOfBlock`, ADR 0084). Without it, the engine pack's usual set. |
 
 ## Textures
 
@@ -565,3 +566,60 @@ What a block has beside it.
 | `side` | [Side](#side) | refused | On which side: with `sides` or `faces`, on one of them at least. |
 | `of` | list of text | refused | The blocks or fluids it may be, `pack:name`, in any state. |
 | `within` | whole number, 0 to 255 | `1` | How many blocks away at most, 1 to 8: with 2, it goes through one block, whatever that is. |
+
+## SoundsOfBlock
+
+The sounds of a block (ADR 0084). Each list names sounds, `name` for one of this pack's
+`assets/sounds/` or `pack:name` for one of a pack it depends on; it takes the place of its set's.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `set` | text | allowed | What kind of block it sounds like, `name` for `assets/sound_sets/<name>.ron` of this pack or `pack:name`. The engine pack's `usual` when left out. |
+| `broken` | list of text | allowed | When it is broken. |
+| `placed` | list of text | allowed | When it is placed. |
+| `struck` | list of text | allowed | Again and again while it is being mined. |
+| `stepped` | list of text | allowed | When someone walks on it. |
+| `jumped` | list of text | allowed | When someone jumps from it. |
+| `landed` | list of text | allowed | When someone falls on it: the harder, the louder. |
+| `climbed` | list of text | allowed | When someone climbs along it. |
+| `entered` | list of text | allowed | When someone gets into it, for a fluid. |
+| `left` | list of text | allowed | When someone gets out of it, for a fluid. |
+| `swum` | list of text | allowed | When someone swims in it, for a fluid. |
+| `cracked` | list of text | allowed | When a structure of it breaks away and begins to come down. |
+| `crashed` | list of text | allowed | When it lands, after it came down. |
+| `pushed` | list of text | allowed | When it is pushed. |
+| `changed` | list of [ChangedSound](#changedsound) | allowed | When it goes from a state to another: what opens, what lights up. |
+| `given_off` | list of [GivenSound](#givensound) | allowed | What it gives off by itself now and then, as long as it is there. |
+| `goes_on` | list of [GoesOn](#goeson) | allowed | What goes on as long as it is there. All those around that say the same are heard as one, from the nearest, louder the more there are. |
+| `muffles` | number | allowed | In place of its set's. |
+| `echoes` | number | allowed | In place of its set's. |
+
+## ChangedSound
+
+A sound of a change of state.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `when` | map from text to [Condition](blocks.md#condition) | refused | The states it goes to, `{"open": true}`: heard when it was in none of them before. |
+| `sound` | text | refused | The sound, `name` or `pack:name`. |
+
+## GivenSound
+
+A sound a block makes by itself now and then.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `sound` | text | refused | The sound, `name` or `pack:name`. |
+| `per_s` | number | refused | How often, a second and a block: above 0, to 20. `0.02` is once in 50 seconds. |
+| `when` | map from text to [Condition](blocks.md#condition) | allowed | The states it does so in, `{"lit": true}`: every one when left out. |
+| `needs` | list of [Neighbour](#neighbour) | allowed | What must be around the block, all of it: `[(side: top, of: ["ns:fluid"], within: 2)]`. |
+
+## GoesOn
+
+A sound that goes on as long as a block is there.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `sound` | text | refused | The sound, `name` or `pack:name`. |
+| `when` | map from text to [Condition](blocks.md#condition) | allowed | The states it does so in: every one when left out. |
+| `whole` | number | `1.0` | How many around make it as loud as it gets, 1 to 4096; one alone is heard at a part of it. |

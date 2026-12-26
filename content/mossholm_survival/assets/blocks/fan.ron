@@ -10,4 +10,8 @@
         up: "fan_side",
         down: "fan_side",
     ),
+    sounds: (
+        set: "metal",
+        goes_on: [(sound: "blades", whole: 3)],
+    ),
 )

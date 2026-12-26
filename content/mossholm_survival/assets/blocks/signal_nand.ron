@@ -122,4 +122,5 @@
             faces: { up: (uv: (7, 6, 9, 8)), front: (uv: (7, 6, 9, 11)), back: (uv: (7, 6, 9, 11)), left: (uv: (7, 6, 9, 11)), right: (uv: (7, 6, 9, 11)) },
         ),
     ]),
+    sounds: (set: "stone"),
 )

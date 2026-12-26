@@ -112,6 +112,13 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     a desert, sand; in caves and in water, dust. The emote `cheer`, its confetti (new: keep it?). Options, Video, Particles:
     off, reduced, full. Change a number of `assets/particles/falling_leaf.ron` and press F3+A.
     `/particle mossholm_survival:lava_ember`. The pictures come from `tools/particle_textures/build.py`.
+11o. **Sounds** (ADR 0084), by ear, the agent having heard none: only their waves were looked at. Break, place and mine
+    blocks of every kind, walk, run and sneak on them, jump, fall from high; open a door and a gate, press a button, move
+    a piston; fell a tree. Is each kind the right one, and as loud as the others? In a cave, a small room and open land:
+    the echo. Have someone, or a fluid, behind a wall, then open a door in it: it comes from the door. A forest by day and
+    by night, a beach, high up, deep down, under water, rain in the open and under a roof, a storm's thunder. The menus.
+    Options, Audio: each volume, Echoes, Walls muffle sounds, Silent in the background. Change a number of
+    `assets/sounds/` and press F3+A. `/sound mossholm_survival:thunder`. The recordings come from `tools/sounds/build.py`.
 
 ## The player (10 minutes)
 

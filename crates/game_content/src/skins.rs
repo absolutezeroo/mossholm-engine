@@ -20,7 +20,7 @@ use serde::Deserialize;
 
 use crate::{
     LoadError, ParseError, animations::BodySlot, parse_hex_color, parse_ron_with,
-    particles::PartParticles,
+    particles::PartParticles, sounds::PartSounds,
 };
 
 pub use composite::{LayerPixels, Ramp, composite_texel, recode};
@@ -206,6 +206,9 @@ pub struct GeometryPart {
     /// The particles it gives off: `[(effect: "mymod:glitter", per_s: 3, offset: (0, 0.4, 0))]`.
     #[serde(default)]
     pub particles: Vec<PartParticles>,
+    /// The sounds it makes: `[(sound: "mymod:clink", per_s: 1.5, moving: true)]`.
+    #[serde(default)]
+    pub sounds: Vec<PartSounds>,
 }
 
 /// A clip of a part's own model: it turns and moves that model's nodes, never the bones of the character.

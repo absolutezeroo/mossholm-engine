@@ -1,0 +1,6 @@
+(
+    files: ["belt"],
+    volume: 0.6,
+    pitch: 1.0,
+    heard_from: 12,
+)

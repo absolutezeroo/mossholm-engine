@@ -1,0 +1,14 @@
+(
+    files: [
+        "sand_step_1",
+        "sand_step_2",
+        "sand_step_3",
+        "sand_step_4",
+        "sand_step_5",
+        "sand_step_6",
+    ],
+    volume: (0.9, 1.1),
+    pitch: (0.7, 0.8),
+    heard_from: 24,
+    category: players,
+)

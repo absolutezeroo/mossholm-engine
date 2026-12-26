@@ -5,6 +5,12 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v41 — 2026-12-26
+
+- Sounds a rule or a command starts (ADR 0084). New variant 18 of `WorldToClient`, `Sound(SoundStarted)` on `WorldChannel`: `sound`, `pack:name`, then `at`, both as in variant 17 (`Particles`). Sent to the clients within 5 chunks that hold its chunk, at most 16 a tick each; the client bounds what it starts and ignores a sound it has no pack for.
+- No client message: `/sound` is a command like the others. No recording is sent this way: they are files of the packs.
+- Goldens, for the owner's review: `world_to_client` (two lines added); `PROTOCOL_VERSION` 41: the LAN token request's and announcement's version byte becomes `29` (`tests/lan_golden.rs`).
+
 ## v40 — 2026-12-26
 
 - Particles a rule or a command starts (ADR 0083). New variant 17 of `WorldToClient`, `Particles(ParticlesStarted)` on `WorldChannel`: `effect`, `pack:name`, a text of at most 64 bytes whose form is checked at decode, then `at`: variant 0, a block (three zigzag `i32`), or 1, a point (three zigzag `i32`, in 1/4096 of a block). Sent to the clients within 5 chunks that hold its chunk, at most 16 a tick each; the client bounds what it starts and ignores an effect it has no pack for.

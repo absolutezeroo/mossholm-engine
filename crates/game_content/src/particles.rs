@@ -3,7 +3,6 @@
 //! file ([`BlockParticles`]). Read by the client alone, checked by [`load_particles`]: neither in the
 //! content hash nor sent. A server that asks for an effect says its name.
 
-mod between;
 mod blocks;
 mod bodies;
 mod file;
@@ -13,7 +12,8 @@ mod resolve;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-pub use between::Between;
+pub use crate::between::Between;
+pub(crate) use blocks::need_problems;
 pub use blocks::{
     BlockEvent, BlockParticles, GivenOff, GivenOffFile, Neighbour, ParticlesOfBlock, Side,
 };

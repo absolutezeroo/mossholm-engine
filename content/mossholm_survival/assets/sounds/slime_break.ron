@@ -1,0 +1,6 @@
+(
+    files: ["slime_1", "slime_2", "slime_3", "slime_4", "slime_5"],
+    volume: (0.8, 1.0),
+    pitch: (0.92, 1.08),
+    heard_from: 24,
+)

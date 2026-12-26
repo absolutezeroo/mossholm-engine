@@ -63,6 +63,10 @@ pub(super) struct StrikesFile {
     /// 0.06 nor more than one a second, and none unless the player's `sky.flashes` is "full".
     #[serde(default)]
     pub flash: f32,
+    /// The sound each makes, `pack:name` of `assets/sounds/<name>.ron`: heard once it has come from there,
+    /// the later the farther.
+    #[serde(default)]
+    pub sound: Option<String>,
 }
 
 fn strikes_color() -> String {
@@ -231,6 +235,7 @@ impl WeatherLookFile {
                 per_minute: checks.within("per_minute", strikes.per_minute, 0.0..=20.0),
                 color: checks.color("color", &strikes.color),
                 flash: checks.within("flash", strikes.flash, 0.0..=1.0),
+                sound: strikes.sound.clone().and_then(|sound| checks.sound(sound)),
             }),
         }
     }

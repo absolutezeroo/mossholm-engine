@@ -1,0 +1,16 @@
+// What a block sounds like that names no set of its own, and what a set leaves out.
+(
+    broken: ["breaks"],
+    placed: ["placed"],
+    struck: ["knock"],
+    stepped: ["step"],
+    landed: ["lands"],
+    entered: ["splash"],
+    left: ["splash_small"],
+    swum: ["paddle"],
+    cracked: ["breaks"],
+    crashed: ["crashes"],
+    pushed: ["pushed"],
+    muffles: 1.0,
+    echoes: 0.5,
+)

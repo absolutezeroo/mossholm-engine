@@ -42,7 +42,7 @@ pub const MAX_NEAR_CELLS: usize = 512;
 pub const SKY_OPEN_CELLS: usize = 32;
 /// The most bytes of a word blocks tell each other.
 pub const MAX_WORD_BYTES: usize = 64;
-/// The most bytes of the name of an effect of particles, `pack:name`.
+/// The most bytes of the name of an effect of particles or of a sound, `pack:name`.
 pub const MAX_EFFECT_NAME_BYTES: usize = 64;
 
 /// One rule of a `responds`.
@@ -294,6 +294,9 @@ pub enum ResponseAction {
     /// Those who are near see this effect start in the block, as it is once the rule has run:
     /// `pack:name`, of a pack's `assets/particles/`. It is only seen; nothing is by default.
     Particles { effect: String },
+    /// Those who are near hear this sound from the block, once the rule has run: `pack:name`, of a pack's
+    /// `assets/sounds/`. Nothing else comes of it.
+    Sounds { sound: String },
 }
 
 /// What the packs' blocks answer, by type name: server-side data, never in the registry, its
@@ -327,6 +330,8 @@ pub struct ResponseRule {
     pub tells: Vec<(String, Vec<LocalFace>)>,
     /// The effects of particles it starts, `pack:name`.
     pub particles: Vec<String>,
+    /// The sounds it starts, `pack:name`.
+    pub sounds: Vec<String>,
 }
 
 /// What a rule makes of its block.
@@ -419,6 +424,14 @@ fn type_responses(block: &BlockEntry, rules: &[Response], def: &BlockTypeDef) ->
                 .iter()
                 .filter_map(|action| match action {
                     ResponseAction::Particles { effect } => Some(effect.clone()),
+                    _ => None,
+                })
+                .collect(),
+            sounds: rule
+                .actions
+                .iter()
+                .filter_map(|action| match action {
+                    ResponseAction::Sounds { sound } => Some(sound.clone()),
                     _ => None,
                 })
                 .collect(),

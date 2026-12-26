@@ -1,0 +1,8 @@
+// Someone falls on something: as loud as the fall is high.
+(
+    files: ["thud_1", "thud_2", "thud_3"],
+    volume: (0.7, 0.9),
+    pitch: (0.92, 1.08),
+    heard_from: 24,
+    category: players,
+)

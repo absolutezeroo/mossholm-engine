@@ -1,0 +1,6 @@
+(
+    files: ["lava_churns"],
+    volume: 0.8,
+    pitch: (0.9, 1.0),
+    heard_from: 20,
+)

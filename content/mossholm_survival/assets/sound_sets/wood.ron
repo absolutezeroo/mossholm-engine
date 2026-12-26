@@ -1,0 +1,11 @@
+(
+    broken: ["wood_break"],
+    placed: ["wood_place"],
+    struck: ["wood_hit"],
+    stepped: ["wood_step"],
+    landed: ["wood_land"],
+    cracked: ["wood_crack"],
+    crashed: ["tree_crash"],
+    muffles: 0.8,
+    echoes: 0.6,
+)

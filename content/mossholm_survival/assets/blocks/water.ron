@@ -7,4 +7,11 @@
     // Seen through by the texture's alpha. From inside, everything fades to a deep blue.
     // Its sides and a surface that runs show `flow` instead, along the current.
     fluid: (flow: "water_flow", translucent: true, fog_color: "#0f2f6b", fog_distance: 48),
+    sounds: (
+        set: "water",
+        goes_on: [
+            (sound: "water_runs", when: {"fluid_level": [1, 2, 3, 4, 5, 6, 7], "fluid_falling": false}, whole: 24),
+            (sound: "water_falls", when: {"fluid_falling": true}, whole: 60),
+        ],
+    ),
 )

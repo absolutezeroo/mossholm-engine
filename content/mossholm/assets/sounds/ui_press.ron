@@ -1,0 +1,8 @@
+(
+    files: ["ui_press"],
+    volume: 0.6,
+    pitch: (0.98, 1.02),
+    category: interface,
+    echoes: 0,
+    muffled: 0,
+)

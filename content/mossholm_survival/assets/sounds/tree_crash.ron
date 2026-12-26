@@ -1,0 +1,7 @@
+(
+    files: ["tree_crash_1", "tree_crash_2"],
+    volume: (1.2, 1.4),
+    pitch: (0.7, 0.85),
+    heard_from: 80,
+    at_once: 3,
+)

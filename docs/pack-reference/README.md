@@ -19,6 +19,9 @@ A file is in RON. A field that is not listed is refused with its line and column
 | [`skies/<name>.ron`](skies.md) | The day and the weather of a sky: its rules. |
 | [`assets/skies/<name>.ron`](sky-looks.md) | What a sky looks like, hour by hour, by biome and by weather. |
 | [`assets/particles/<name>.ron`](particles.md) | An effect of particles, and where it appears by itself. |
+| [`assets/sounds/<name>.ron`](sounds.md) | A sound: its recordings, and how they are heard. |
+| [`assets/sound_sets/<name>.ron`](sound-sets.md) | What a kind of block sounds like. |
+| [`assets/ambiences/<name>.ron`](ambiences.md) | A sound of a place, and what the place must be like. |
 | [`worldgen.ron`](worldgen.md) | The land of a game pack. |
 | [`worldgen/<name>.ron`](worldgen-fragments.md) | What a pack adds to the land of another. |
 | [`client_settings.ron`](client-settings.md) | Settings a pack adds to the player's options. |

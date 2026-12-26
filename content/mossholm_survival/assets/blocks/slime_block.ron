@@ -20,4 +20,5 @@
             motions: [(does: slide(by: (0, 0.5, 0), ms: 2600), scattered: true)],
         ),
     ],
+    sounds: (set: "slime"),
 )

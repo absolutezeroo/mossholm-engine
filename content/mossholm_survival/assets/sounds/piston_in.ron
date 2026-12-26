@@ -1,0 +1,6 @@
+(
+    files: ["piston_in"],
+    volume: 0.55,
+    pitch: (0.92, 1.08),
+    heard_from: 24,
+)

@@ -13,4 +13,5 @@
         (effect: "water_drop", per_s: 0.06, from: bottom, needs: [(side: top, of: ["mossholm_survival:water"], within: 2)]),
         (effect: "lava_drop", per_s: 0.03, from: bottom, needs: [(side: top, of: ["mossholm_survival:lava"], within: 2)]),
     ]),
+    sounds: (set: "stone"),
 )

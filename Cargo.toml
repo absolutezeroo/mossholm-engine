@@ -112,6 +112,11 @@ fastnoise-lite = "1.1.1"
 # 0.25.10 (2026-03-10) is the latest on crates.io (checked 2026-12-08), MIT OR Apache-2.0,
 # MSRV 1.88. PNG only: the defaults pull every format and rayon.
 image = { version = "0.25.10", default-features = false, features = ["png"] }
+# Plays the sounds (ADR 0084): its own backend on the sound card, nothing of Bevy's. Ogg Vorbis only.
+kira = { version = "0.12.6", default-features = false, features = ["cpal", "ogg"] }
+# Decodes short recordings within our bounds (`game_client/src/sounds/recordings.rs`): the version kira
+# has already.
+symphonia = { version = "0.6", default-features = false, features = ["ogg", "vorbis"] }
 
 # --- Async / server ---
 crossbeam-channel = "0.5"

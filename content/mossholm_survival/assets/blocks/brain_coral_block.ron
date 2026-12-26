@@ -5,4 +5,5 @@
     textures: all("brain_coral_block"),
     // No up direction: every face turns.
     random_rotation: [north, south, east, west, up, down],
+    sounds: (set: "coral"),
 )

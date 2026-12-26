@@ -1,0 +1,9 @@
+(
+    broken: ["cloth_break"],
+    placed: ["cloth_place"],
+    struck: ["cloth_hit"],
+    stepped: ["cloth_step"],
+    landed: ["cloth_land"],
+    muffles: 1.2,
+    echoes: 0.05,
+)

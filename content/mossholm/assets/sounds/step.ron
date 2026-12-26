@@ -1,0 +1,7 @@
+// A step on what says nothing of its own.
+(
+    files: ["step_1", "step_2", "step_3", "step_4", "step_5", "step_6"],
+    volume: (0.35, 0.5),
+    pitch: (0.92, 1.08),
+    category: players,
+)

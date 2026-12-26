@@ -15,4 +15,11 @@
             poses: [(when: { "pressed": true }, scale: (1, 0.5, 1))],
         ),
     ],
+    sounds: (
+        set: "stone",
+        changed: [
+            (when: {"pressed": true}, sound: "plate_down"),
+            (when: {"pressed": false}, sound: "plate_up"),
+        ],
+    ),
 )

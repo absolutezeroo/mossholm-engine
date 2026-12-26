@@ -1,0 +1,6 @@
+(
+    files: ["soil_break_1", "soil_break_2", "soil_break_3", "leaves_rustle_1", "leaves_rustle_2"],
+    volume: (0.8, 1.0),
+    pitch: (0.92, 1.08),
+    heard_from: 24,
+)

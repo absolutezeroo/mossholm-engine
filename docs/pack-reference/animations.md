@@ -42,6 +42,7 @@ The clip of a slot of the body.
 | `stride` | number | allowed | How far a cycle goes, in blocks: what its feet were drawn for. |
 | `fade_ms` | whole number, 0 to 65535 | allowed | How long it takes to come in over the last clip; without it, the player's own setting. |
 | `particles` | list of [ClipParticles](#clipparticles) | allowed | The particles that go with this movement: `[(effect: "mymod:trail", from: "back", every_s: 0.1)]`. |
+| `sounds` | list of [ClipSounds](#clipsounds) | allowed | The sounds that go with this movement: `[(sound: "mymod:flap", every_s: 0.5)]`. Its steps come with the ground, not from here. |
 
 ## ClipParticles
 
@@ -52,6 +53,17 @@ Particles that go with a movement or an emote.
 | `effect` | text | refused | The effect, `pack:name` of `assets/particles/<name>.ron`. |
 | `from` | text | allowed | The bone or attach point it starts from; the feet when left out. |
 | `offset` | `(…)` of number, number, number | allowed | How far from it, in blocks along the bone's own sides: -8 to 8 each. |
+| `at_s` | number | allowed | How long after the movement or the emote starts, 0 to 600 seconds. |
+| `every_s` | number | allowed | Again and again as long as it goes on, 0.05 to 600 seconds apart; once when left out. |
+
+## ClipSounds
+
+A sound that goes with a movement or an emote. The steps are not here: they come with the ground.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `sound` | text | refused | The sound, `pack:name` of `assets/sounds/<name>.ron`. |
+| `from` | text | allowed | The bone or attach point it comes from; the feet when left out. |
 | `at_s` | number | allowed | How long after the movement or the emote starts, 0 to 600 seconds. |
 | `every_s` | number | allowed | Again and again as long as it goes on, 0.05 to 600 seconds apart; once when left out. |
 
@@ -114,6 +126,7 @@ for.
 | `fade_ms` | whole number, 0 to 65535 | allowed | How long it takes to come in and to leave; without it, the player's own setting. |
 | `once` | `true` or `false` | allowed | Stays at its end rather than starting again there. |
 | `particles` | list of [ClipParticles](#clipparticles) | allowed | As `BodyClip::particles`. |
+| `sounds` | list of [ClipSounds](#clipsounds) | allowed | As `BodyClip::sounds`. |
 
 ## Poise
 

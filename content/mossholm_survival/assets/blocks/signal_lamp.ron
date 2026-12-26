@@ -4,4 +4,11 @@
 (
     textures: all("redstone_lamp"),
     states: [(when: { "lit": true }, textures: all("redstone_lamp_on"))],
+    sounds: (
+        set: "glass",
+        changed: [
+            (when: {"lit": true}, sound: "lamp_turns"),
+            (when: {"lit": false}, sound: "lamp_turns"),
+        ],
+    ),
 )

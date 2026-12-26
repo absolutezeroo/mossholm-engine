@@ -57,6 +57,9 @@ wgpu.workspace = true
 # greyscale PNG into a one-channel texture, which an RGBA array cannot hold). Same crate and
 # version Bevy already pulls in (bevy_image), PNG only.
 image.workspace = true
+# The sounds (`src/sounds/`, ADR 0084).
+kira.workspace = true
+symphonia.workspace = true
 # Client-side wiring only (UDP transport, netcode client, connection and prediction markers);
 # the protocol itself lives in game_net. Feature names from lightyear 0.31.0's Cargo.toml.
 lightyear = { workspace = true, features = [

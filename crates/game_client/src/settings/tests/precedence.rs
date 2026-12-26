@@ -64,6 +64,7 @@ fn the_template_reads_back_to_the_defaults() {
         "fog",
         "sky",
         "particles",
+        "sounds",
         "far_view",
         "connection",
         "remote",

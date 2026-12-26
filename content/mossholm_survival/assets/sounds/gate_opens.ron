@@ -1,0 +1,6 @@
+(
+    files: ["gate_creak_1", "gate_creak_2"],
+    volume: (0.4, 0.5),
+    pitch: (0.92, 1.08),
+    heard_from: 20,
+)

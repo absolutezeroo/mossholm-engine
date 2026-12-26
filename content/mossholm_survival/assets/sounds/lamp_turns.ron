@@ -1,0 +1,6 @@
+(
+    files: ["lamp_tick"],
+    volume: 0.5,
+    pitch: (0.92, 1.08),
+    heard_from: 10,
+)

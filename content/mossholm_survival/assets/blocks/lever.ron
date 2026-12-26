@@ -30,4 +30,11 @@
             ease: (ms: 120, curve: ease_out),
         ),
     ],
+    sounds: (
+        set: "stone",
+        changed: [
+            (when: {"pressed": true}, sound: "switch_on"),
+            (when: {"pressed": false}, sound: "switch_off"),
+        ],
+    ),
 )

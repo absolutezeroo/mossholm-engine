@@ -15,7 +15,7 @@
 //! A click that asks the server is a [`ScreenAction`]; a click that only changes the screen is
 //! applied at once. Screen widgets are no Tab stops, so a hidden panel stays spawned.
 
-mod pick;
+pub(crate) mod pick;
 mod preview;
 mod server;
 mod slots;

@@ -1,0 +1,7 @@
+(
+    files: ["vine_step_1", "vine_step_2", "vine_step_3"],
+    volume: (0.9, 1.1),
+    pitch: (0.7, 0.8),
+    heard_from: 24,
+    category: players,
+)

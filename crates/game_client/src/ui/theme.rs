@@ -78,6 +78,40 @@ pub struct UiTheme {
     pub console_error: Color,
     pub console_mark: Color,
     pub console_background: Color,
+    pub sounds: UiSounds,
+}
+
+/// The sounds of the menus and the screens, `pack:name` of a pack's `assets/sounds/`; `None` is silent.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct UiSounds {
+    /// A button is pressed.
+    pub press: Option<String>,
+    /// A switch is turned.
+    pub toggle: Option<String>,
+    /// A slider moves.
+    pub slide: Option<String>,
+    /// Another choice, another tab, or a stack picked up or put down.
+    pub choose: Option<String>,
+    /// A menu, a screen or the console opens, or closes.
+    pub open: Option<String>,
+    pub close: Option<String>,
+    /// What was asked for is refused.
+    pub refused: Option<String>,
+}
+
+impl Default for UiSounds {
+    fn default() -> Self {
+        let own = |name: &str| Some(format!("{}:ui_{name}", game_content::pack::ENGINE_PACK_ID));
+        Self {
+            press: own("press"),
+            toggle: own("toggle"),
+            slide: own("slide"),
+            choose: own("choose"),
+            open: own("open"),
+            close: own("close"),
+            refused: own("refused"),
+        }
+    }
 }
 
 impl Default for UiTheme {
@@ -128,6 +162,7 @@ impl Default for UiTheme {
             console_error: Color::srgb(1.0, 0.62, 0.55),
             console_mark: Color::srgb(1.0, 0.36, 0.3),
             console_background: Color::srgba(0.05, 0.08, 0.14, 0.6),
+            sounds: UiSounds::default(),
         }
     }
 }
@@ -186,6 +221,48 @@ pub struct ThemeFile {
     pub console_error: Option<String>,
     pub console_mark: Option<String>,
     pub console_background: Option<String>,
+    pub sounds: Option<SoundsFile>,
+}
+
+/// The sounds of the menus and the screens: each is `pack:name`, a sound of a pack's `assets/sounds/`, or
+/// `""` for none; left out to keep it.
+#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SoundsFile {
+    /// A button is pressed.
+    pub press: Option<String>,
+    /// A switch is turned.
+    pub toggle: Option<String>,
+    /// A slider moves.
+    pub slide: Option<String>,
+    /// Another choice, another tab, or a stack picked up or put down.
+    pub choose: Option<String>,
+    /// A menu, a screen or the console opens.
+    pub open: Option<String>,
+    pub close: Option<String>,
+    /// What was asked for is refused.
+    pub refused: Option<String>,
+}
+
+impl SoundsFile {
+    fn apply(&self, sounds: &mut UiSounds, errors: &mut Vec<String>) {
+        macro_rules! names {
+            ($($name:ident),+) => {$(
+                match self.$name.as_deref() {
+                    None => {}
+                    Some("") => sounds.$name = None,
+                    Some(name) if game_voxel::registry::is_valid_name(name) => {
+                        sounds.$name = Some(name.to_owned());
+                    }
+                    Some(name) => errors.push(format!(
+                        "sounds.{} `{name}`: expected `pack:name`",
+                        stringify!($name)
+                    )),
+                }
+            )+};
+        }
+        names!(press, toggle, slide, choose, open, close, refused);
+    }
 }
 
 impl ThemeFile {
@@ -275,6 +352,9 @@ impl ThemeFile {
             field_padding_y,
             field_radius
         );
+        if let Some(sounds) = &self.sounds {
+            sounds.apply(&mut theme.sounds, &mut errors);
+        }
         errors
     }
 }
@@ -388,6 +468,18 @@ mod tests {
         }
         assert_eq!(theme.button_width.to_bits(), own.button_width.to_bits());
         assert_eq!(theme.wheel_radius.to_bits(), own.wheel_radius.to_bits());
+        assert_eq!(theme.sounds, own.sounds);
+    }
+
+    #[test]
+    fn a_theme_says_its_sounds() {
+        let text = r#"(sounds: (press: "a:click", slide: "", open: "no name"))"#;
+        let mut theme = UiTheme::default();
+        let errors = ThemeFile::parse(text).unwrap().apply(&mut theme);
+        assert_eq!(theme.sounds.press.as_deref(), Some("a:click"));
+        assert_eq!(theme.sounds.slide, None);
+        assert_eq!(theme.sounds.open, UiSounds::default().open);
+        assert_eq!(errors.len(), 1, "{errors:?}");
     }
 
     #[test]

@@ -6,4 +6,11 @@
     textures: top_bottom_side(top: "amber_block_top", bottom: "amber_block_top", side: "amber_block_side"),
     glow: (on: true, states: [(when: { "lit": false }, on: false)]),
     random_rotation: [up, down, north, south, east, west],
+    sounds: (
+        set: "glass",
+        changed: [
+            (when: {"lit": true}, sound: "lamp_turns"),
+            (when: {"lit": false}, sound: "lamp_turns"),
+        ],
+    ),
 )

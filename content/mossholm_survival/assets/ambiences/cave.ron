@@ -1,0 +1,8 @@
+// Under the land, away from the light of day.
+(
+    sound: "cave_drone",
+    open: (most: 0.05, fade: 0.1),
+    sky_light: (most: 2, fade: 4),
+    under: (least: 12, fade: 8),
+    fade_s: 5
+)

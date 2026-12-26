@@ -1,0 +1,9 @@
+(
+    broken: ["gravel_break"],
+    placed: ["gravel_place"],
+    struck: ["gravel_hit"],
+    stepped: ["gravel_step"],
+    landed: ["gravel_land"],
+    muffles: 1.0,
+    echoes: 0.3,
+)

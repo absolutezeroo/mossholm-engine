@@ -1,0 +1,6 @@
+(
+    files: ["lava_pop_1", "lava_pop_2"],
+    volume: 1.0,
+    pitch: (0.5, 0.7),
+    category: players,
+)

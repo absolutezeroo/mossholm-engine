@@ -31,4 +31,5 @@
             both_sides: true, shaded: false,
         ),
     ]),
+    sounds: (set: "plant"),
 )

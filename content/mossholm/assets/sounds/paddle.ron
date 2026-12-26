@@ -1,0 +1,7 @@
+(
+    files: ["paddle_1", "paddle_2", "paddle_3", "paddle_4"],
+    volume: (0.35, 0.5),
+    pitch: (0.92, 1.08),
+    heard_from: 20,
+    category: players,
+)

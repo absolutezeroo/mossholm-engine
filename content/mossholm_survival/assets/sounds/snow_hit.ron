@@ -1,0 +1,5 @@
+(
+    files: ["snow_step_1", "snow_step_2", "snow_step_3", "snow_step_4"],
+    volume: (0.45, 0.6),
+    pitch: (0.92, 1.08),
+)

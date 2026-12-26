@@ -4,4 +4,5 @@
 // until the owner paints moss.
 (
     textures: all("moss_block"),
+    sounds: (set: "cloth"),
 )

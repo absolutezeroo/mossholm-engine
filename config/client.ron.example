@@ -346,15 +346,51 @@
         // Particles at once at most: the next ones do not come.
         // Range: 64 to 4096.
         // most: 4096,
-        // Blocks a player goes on the ground between two steps that give off particles.
+        // Blocks a player goes on the ground between two steps that are seen and heard.
         // Range: 0.25 to 8.
         // step_blocks: 1.6,
-        // How fast a player reaches the ground for it to give off particles, in blocks per second.
+        // How fast a player reaches the ground for it to be seen and heard, in blocks per second.
         // Range: 1 to 60.
         // landing_speed: 7.0,
         // Milliseconds between two strikes on a block being mined.
         // Range: 50 to 2000.
         // struck_ms: 200,
+    ),
+    // What is heard: how loud, and how well the place one is in is taken into account.
+    sounds: (
+        // How loud everything is, all the others together.
+        // Range: 0 to 1.
+        // master: 1.0,
+        // How loud blocks are.
+        // Range: 0 to 1.
+        // blocks: 1.0,
+        // How loud players are: their steps, their strikes, their emotes.
+        // Range: 0 to 1.
+        // players: 1.0,
+        // How loud creatures are.
+        // Range: 0 to 1.
+        // creatures: 1.0,
+        // How loud the places one is in are: the wind, the birds, the depths.
+        // Range: 0 to 1.
+        // places: 1.0,
+        // How loud the weather is.
+        // Range: 0 to 1.
+        // weather: 1.0,
+        // How loud the menus are.
+        // Range: 0 to 1.
+        // interface: 1.0,
+        // How loud the music is.
+        // Range: 0 to 1.
+        // music: 1.0,
+        // What a place gives back of a sound: "off", "reduced" (worked out less finely) or "full".
+        // echoes: "full",
+        // What is between a sound and the ear muffles it.
+        // walls: true,
+        // Silent while the window is not in front.
+        // only_in_front: true,
+        // Sounds at once at most: the faintest give way.
+        // Range: 8 to 128.
+        // most: 48,
     ),
     // The far view: the land the server sends as surface tiles beyond the full chunks.
     far_view: (

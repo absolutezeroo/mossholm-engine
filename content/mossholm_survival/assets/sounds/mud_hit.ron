@@ -1,0 +1,5 @@
+(
+    files: ["slime_1", "slime_2", "slime_3"],
+    volume: (0.45, 0.6),
+    pitch: (0.92, 1.08),
+)

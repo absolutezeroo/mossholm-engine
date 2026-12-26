@@ -28,14 +28,18 @@ pub const MAX_ASSET_MANIFEST_BYTES: usize = 1024 * 1024;
 
 /// The folders of `<pack>/assets/` whose files travel, with the extensions each may hold: what
 /// is not listed never leaves a server, nor is taken from one.
-const FOLDERS: [(&str, &[&str]); 9] = [
+const FOLDERS: [(&str, &[&str]); 13] = [
+    ("ambiences", &["ron"]),
     ("animations", &["ron"]),
+    ("audio", &["ogg"]),
     ("blocks", &["ron"]),
     ("items", &["ron"]),
     ("lang", &["ron"]),
     ("particles", &["ron"]),
     ("screens", &["ron"]),
     ("skies", &["ron"]),
+    ("sound_sets", &["ron"]),
+    ("sounds", &["ron"]),
     ("textures", &["png", "mossmeta"]),
     ("ui", &["ron"]),
 ];

@@ -3,4 +3,5 @@
     particles: (given_off: [
         (effect: "tear", per_s: 0.08, from: bottom),
     ]),
+    sounds: (set: "stone"),
 )

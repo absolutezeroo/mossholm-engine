@@ -51,7 +51,7 @@ impl SkyWeather {
 /// How much of a weather is there: of its sky with its light and its fog, of its clouds, and of what
 /// falls.
 #[derive(Clone, Copy, PartialEq, Debug)]
-pub(super) struct Parts {
+pub(crate) struct Parts {
     pub sky: f32,
     pub clouds: f32,
     pub falling: f32,
@@ -76,7 +76,7 @@ impl Parts {
 
 /// How much of each weather is seen (module doc): 1 in all, for each part.
 #[derive(Resource, Default, Debug)]
-pub(super) struct WeatherShares {
+pub(crate) struct WeatherShares {
     /// The spell that comes: its weather, and when it began.
     spell: Option<(u8, u64)>,
     /// What was seen when it began.

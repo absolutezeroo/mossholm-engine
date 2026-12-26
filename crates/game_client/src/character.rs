@@ -31,6 +31,7 @@ mod parts;
 mod reload;
 mod skin;
 pub(crate) mod skin_material;
+mod sounds;
 mod spawn;
 
 use std::collections::BTreeSet;
@@ -97,6 +98,7 @@ impl Plugin for CharacterPlugin {
                 particles::plugin,
                 parts::plugin,
                 reload::plugin,
+                sounds::plugin,
             ));
     }
 }

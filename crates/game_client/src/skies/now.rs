@@ -116,7 +116,7 @@ fn objects_at(drawn: &DrawnLook, cycle_days: u8, moment: &Moment) -> SkyObjects 
 }
 
 /// How much falls of each weather of `shares` where something does, 0 to 1.
-fn amounts(shares: &WeatherShares, rules: &SkyRules) -> Vec<(u8, f32)> {
+pub(crate) fn amounts(shares: &WeatherShares, rules: &SkyRules) -> Vec<(u8, f32)> {
     (shares.iter())
         .filter_map(|(weather, parts)| {
             let (_, rules) = rules.weathers.get(usize::from(weather))?;
@@ -293,7 +293,7 @@ pub(super) fn sky_at(look: &SkyLook, cycle_days: u8, moment: &Moment) -> SkyNow 
 }
 
 /// The look of the world's sky, if its packs give it one, and its rules.
-pub(super) fn of_world<'a>(
+pub(crate) fn of_world<'a>(
     skies: Option<&'a Skies>,
     looks: &'a SkyLooks,
 ) -> Option<(&'a DrawnLook, &'a SkyRules)> {
@@ -303,7 +303,7 @@ pub(super) fn of_world<'a>(
 
 /// What the layers over the world's own look are made with.
 #[derive(SystemParam)]
-struct Layers<'w> {
+pub(crate) struct Layers<'w> {
     biomes: Res<'w, BiomeShares>,
     weather: Res<'w, SkyWeather>,
     weathers: ResMut<'w, WeatherShares>,
@@ -312,7 +312,7 @@ struct Layers<'w> {
     blend: ResMut<'w, BlendNow>,
 }
 
-fn show(
+pub(crate) fn show(
     skies: Option<Res<'_, Skies>>,
     looks: Res<'_, SkyLooks>,
     time: Res<'_, SkyTime>,

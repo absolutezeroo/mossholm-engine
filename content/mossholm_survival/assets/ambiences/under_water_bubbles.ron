@@ -1,0 +1,7 @@
+(
+    sound: "bubbles",
+    every_s: (2, 8),
+    around: (2, 8),
+    in_fluid: "mossholm_survival:water",
+    fade_s: 0.4
+)

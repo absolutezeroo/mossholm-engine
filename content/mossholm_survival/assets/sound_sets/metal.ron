@@ -1,0 +1,9 @@
+(
+    broken: ["metal_break"],
+    placed: ["metal_place"],
+    struck: ["metal_hit"],
+    stepped: ["metal_step"],
+    landed: ["metal_land"],
+    muffles: 1.2,
+    echoes: 0.95,
+)

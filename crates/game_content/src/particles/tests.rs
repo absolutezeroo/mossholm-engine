@@ -172,7 +172,7 @@ fn an_effect_takes_the_place_of_another() {
         (A, &[("one.ron", PLAIN)], &[]),
         (B, &[("mine.ron", own), ("other.ron", own)], &[]),
     ]));
-    assert!(told.contains("only one effect may"), "{told}");
+    assert!(told.contains("only one may"), "{told}");
 }
 
 /// A block that says nothing has the engine pack's, one that says `[]` has none.

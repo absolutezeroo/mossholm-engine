@@ -1,0 +1,6 @@
+(
+    files: ["crystal_chime_1", "crystal_chime_2", "crystal_chime_3"],
+    volume: (0.12, 0.25),
+    pitch: (1.0, 1.6),
+    echoes: 1.6,
+)

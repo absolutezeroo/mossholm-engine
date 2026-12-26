@@ -174,18 +174,29 @@ pub enum WorldToClient {
     /// tick for each; those past that are not sent. It is only seen: a client may ignore it, and does
     /// when none of its packs has the effect. Decoding checks the name's form; the place may be any.
     Particles(ParticlesStarted),
+    /// A sound starts (ADR 0084, protocol v41): a block's rule or a command asked for it. Sent as
+    /// [`Self::Particles`], and as little needed: a client may ignore it, and does when none of its packs
+    /// has the sound. Decoding checks the name's form; the place may be any.
+    Sound(SoundStarted),
 }
 
 /// See [`WorldToClient::Particles`].
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct ParticlesStarted {
     pub effect: crate::EffectName,
-    pub at: ParticlesAt,
+    pub at: StartsAt,
 }
 
-/// Where an effect starts.
+/// See [`WorldToClient::Sound`].
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct SoundStarted {
+    pub sound: crate::SoundName,
+    pub at: StartsAt,
+}
+
+/// Where an effect or a sound starts.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
-pub enum ParticlesAt {
+pub enum StartsAt {
     /// In the block that is there, which it is about.
     Block(BlockPos),
     Point(SubBlockPos),

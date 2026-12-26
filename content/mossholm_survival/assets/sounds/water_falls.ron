@@ -1,0 +1,7 @@
+(
+    files: ["water_falls"],
+    volume: 1.0,
+    pitch: (0.97, 1.03),
+    heard_from: 40,
+    echoes: 0.6,
+)

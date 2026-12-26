@@ -1,0 +1,7 @@
+(
+    files: ["mud_step_1", "mud_step_2", "mud_step_3", "mud_step_4"],
+    volume: (0.9, 1.1),
+    pitch: (0.7, 0.8),
+    heard_from: 24,
+    category: players,
+)

@@ -108,6 +108,8 @@ pub struct Strikes {
     pub color: Rgb,
     /// The light each asks for over the whole sky, a share of full day: the client gives less.
     pub flash: f32,
+    /// The sound each makes, `pack:name`.
+    pub sound: Option<String>,
 }
 
 /// What a weather looks like.

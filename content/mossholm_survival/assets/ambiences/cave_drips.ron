@@ -1,0 +1,9 @@
+(
+    sound: "cave_drips",
+    every_s: (1.5, 9),
+    around: (6, 28),
+    open: (most: 0.05, fade: 0.1),
+    sky_light: (most: 3, fade: 4),
+    under: (least: 12, fade: 8),
+    room: (least: 0.05, fade: 0.05),
+)

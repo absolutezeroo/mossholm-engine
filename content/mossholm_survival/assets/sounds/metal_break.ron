@@ -1,0 +1,6 @@
+(
+    files: ["metal_break_1", "metal_break_2", "metal_break_3"],
+    volume: (0.8, 1.0),
+    pitch: (0.92, 1.08),
+    heard_from: 24,
+)

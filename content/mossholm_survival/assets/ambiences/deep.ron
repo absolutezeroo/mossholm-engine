@@ -1,0 +1,7 @@
+// Far under the land.
+(
+    sound: "deep_rumble",
+    open: (most: 0.05, fade: 0.1),
+    under: (least: 70, fade: 40),
+    fade_s: 8
+)

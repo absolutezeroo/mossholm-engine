@@ -1,1 +1,8 @@
-(textures: all("amethyst_block"))
+(
+    textures: all("amethyst_block"),
+    sounds: (
+        set: "crystal",
+        // Struck or walked on, it rings.
+        stepped: ["crystal_step", "chimes"],
+    ),
+)

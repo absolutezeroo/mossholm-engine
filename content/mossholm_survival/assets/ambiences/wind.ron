@@ -1,0 +1,8 @@
+// Always a little of it in the open.
+(
+    sound: "wind_soft",
+    volume: 0.45,
+    open: (least: 0.5, fade: 0.35),
+    sky_light: (least: 10, fade: 5),
+    fade_s: 5
+)

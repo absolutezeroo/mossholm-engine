@@ -31,6 +31,7 @@ pub(crate) mod names;
 mod noclip;
 mod particle;
 mod permissions;
+mod sound;
 mod time;
 mod weather;
 
@@ -459,6 +460,7 @@ pub(crate) fn plugin(app: &mut App) {
     time::register(app);
     weather::register(app);
     particle::register(app);
+    sound::register(app);
 }
 
 /// A link's identity is resolved: its command bucket. Its rights come with its player

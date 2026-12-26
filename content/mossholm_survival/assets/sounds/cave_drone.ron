@@ -1,0 +1,7 @@
+(
+    files: ["cave_drone"],
+    volume: 0.7,
+    category: places,
+    echoes: 0,
+    muffled: 0,
+)

@@ -1,0 +1,6 @@
+(
+    files: ["metal_step_1", "metal_step_2", "metal_step_3", "metal_step_4"],
+    volume: (0.45, 0.6),
+    pitch: (0.92, 1.08),
+    category: players,
+)

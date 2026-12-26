@@ -22,7 +22,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_net::IntentChannel;
 use game_profiler::{Measure, now};
-use game_protocol::{ClientIntent, ParticlesStarted, WorldToClient};
+use game_protocol::{ClientIntent, ParticlesStarted, SoundStarted, WorldToClient};
 use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{Cell, ChunkPos, ChunkRevision};
 use lightyear::prelude::{MessageReceiver, MessageSender};
@@ -50,22 +50,33 @@ static APPLY: Measure = Measure::new("world.messages");
 /// Why the client leaves a server that would fill its memory.
 const TOO_MUCH_WORLD: &str = "mossholm.lost.too_much_world";
 
-/// The most effects the server starts in a frame.
+/// The most effects the server starts in a frame, and the most sounds.
 const MOST_TOLD: usize = 256;
 
-/// What the server had start since the last frame.
-#[derive(Resource, Default, Debug)]
-pub struct ParticlesTold(Vec<ParticlesStarted>);
+/// What the server had start since the last frame: effects of particles ([`ParticlesTold`]) or sounds
+/// ([`SoundsTold`]).
+#[derive(Resource, Debug)]
+pub struct Told<T: Send + Sync + 'static>(Vec<T>);
 
-impl ParticlesTold {
+pub type ParticlesTold = Told<ParticlesStarted>;
+pub type SoundsTold = Told<SoundStarted>;
+
+// Not derived: it would ask the same of `T`.
+impl<T: Send + Sync + 'static> Default for Told<T> {
+    fn default() -> Self {
+        Self(Vec::new())
+    }
+}
+
+impl<T: Send + Sync + 'static> Told<T> {
     /// Past [`MOST_TOLD`] in a frame, it does not start, whatever the server says.
-    pub fn add(&mut self, started: ParticlesStarted) {
+    pub fn add(&mut self, started: T) {
         if self.0.len() < MOST_TOLD {
             self.0.push(started);
         }
     }
 
-    pub fn take(&mut self) -> Vec<ParticlesStarted> {
+    pub fn take(&mut self) -> Vec<T> {
         std::mem::take(&mut self.0)
     }
 }
@@ -437,6 +448,13 @@ pub(crate) fn apply_world_messages(
             WorldToClient::Particles(started) => {
                 commands.queue(move |world: &mut World| {
                     if let Some(mut told) = world.get_resource_mut::<ParticlesTold>() {
+                        told.add(started);
+                    }
+                });
+            }
+            WorldToClient::Sound(started) => {
+                commands.queue(move |world: &mut World| {
+                    if let Some(mut told) = world.get_resource_mut::<SoundsTold>() {
                         told.add(started);
                     }
                 });

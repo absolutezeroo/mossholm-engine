@@ -29,7 +29,13 @@ use crate::ui::theme::UiTheme;
 
 /// The stack picked up on the open screen, if any.
 #[derive(Resource, Default, Debug)]
-pub(super) struct Picked(Option<Pick>);
+pub(crate) struct Picked(Option<Pick>);
+
+impl Picked {
+    pub fn is_some(&self) -> bool {
+        self.0.is_some()
+    }
+}
 
 /// The slots a picked stack has been dragged over, in order, while the primary button is held.
 #[derive(Resource, Default, Debug)]

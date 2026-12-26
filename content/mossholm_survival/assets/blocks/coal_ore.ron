@@ -5,4 +5,5 @@
     // Bevelled stones lit from above: only the top and bottom turn, sides stay upright so
     // walls keep one light direction.
     random_rotation: [up, down],
+    sounds: (set: "stone"),
 )

@@ -1,0 +1,10 @@
+// Now and then something gives way far off in a large cave.
+(
+    sound: "cave_stones",
+    every_s: (15, 70),
+    around: (14, 36),
+    open: (most: 0.05, fade: 0.1),
+    sky_light: (most: 0, fade: 2),
+    under: (least: 30, fade: 10),
+    room: (least: 0.2, fade: 0.1),
+)

@@ -6,4 +6,5 @@
     // As cobblestone: only the top and bottom turn, sides stay upright.
     textures: all("cobblestone"),
     random_rotation: [up, down],
+    sounds: (set: "stone"),
 )

@@ -3,4 +3,5 @@
 // 32x's texture (CREDITS.md).
 (
     textures: all("redstone_block"),
+    sounds: (set: "metal"),
 )

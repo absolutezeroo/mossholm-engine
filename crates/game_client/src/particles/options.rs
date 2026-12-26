@@ -33,7 +33,7 @@ pub struct ParticleSettings {
     pub amount: Amount,
     /// The most at once: the next ones do not come.
     pub most: usize,
-    /// Blocks a player goes between two steps that give off particles.
+    /// Blocks a player goes between two steps that are seen and heard.
     pub step_blocks: f32,
     /// How fast a player reaches the ground for it to be a landing, in blocks a second.
     pub landing_speed: f32,

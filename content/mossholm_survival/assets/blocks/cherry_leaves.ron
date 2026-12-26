@@ -10,4 +10,5 @@
     particles: (given_off: [
         (effect: "falling_petal", per_s: 0.03, from: bottom),
     ]),
+    sounds: (set: "leaves"),
 )

@@ -3,4 +3,5 @@
 (
     textures: top_bottom_side(top: "podzol_top", bottom: "dirt", side: "podzol_side"),
     // No random rotation: the side's fringe lines up with the top.
+    sounds: (set: "soil"),
 )

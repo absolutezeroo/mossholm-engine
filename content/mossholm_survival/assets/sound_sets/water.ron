@@ -1,0 +1,13 @@
+// Water: what it does by itself is said by the block.
+(
+    broken: [],
+    placed: ["mossholm:splash_small"],
+    // Someone walks in shallow water, or along its bed.
+    stepped: ["mossholm:splash_small"],
+    entered: ["mossholm:splash"],
+    left: ["mossholm:splash_small"],
+    swum: ["mossholm:paddle"],
+    // Of each block of it a sound goes through; an ear inside it hears less still.
+    muffles: 0.3,
+    echoes: 0.2,
+)

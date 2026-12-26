@@ -50,7 +50,9 @@ pub use lan::{
     decode_announcement, decode_reply, decode_request, device_from_user_data, device_user_data,
     encode_announcement, encode_reply, encode_request, is_hidden,
 };
-pub use names::{ContentName, EffectName, EmoteName, MAX_CONTENT_NAME_BYTES, MAX_EMOTE_NAME_BYTES};
+pub use names::{
+    ContentName, EffectName, EmoteName, MAX_CONTENT_NAME_BYTES, MAX_EMOTE_NAME_BYTES, SoundName,
+};
 pub use player::PlayerId;
 pub use pre_game::{
     ASSET_PART_LEN, AssetManifestBytes, AssetPartBytes, AssetSet, BoundedBytes,
@@ -64,11 +66,12 @@ pub use ui::{
 };
 pub use world::{
     BlockPush, ChangedCell, ChunkPayload, DayTime, EncodedChunk, FallenColumn, MAX_CHANGED_CELLS,
-    MAX_CHUNK_PAYLOAD_LEN, MAX_FALLEN_CELLS, MAX_FALLEN_COLUMNS, MAX_PUSHED_CELLS, ParticlesAt,
-    ParticlesStarted, PayloadTooLarge, SkyMask, WeatherNow, WeatherSpell, WorldToClient,
+    MAX_CHUNK_PAYLOAD_LEN, MAX_FALLEN_CELLS, MAX_FALLEN_COLUMNS, MAX_PUSHED_CELLS,
+    ParticlesStarted, PayloadTooLarge, SkyMask, SoundStarted, StartsAt, WeatherNow, WeatherSpell,
+    WorldToClient,
 };
 
 /// Protocol version exchanged during the handshake. Any wire format change (adding, removing
 /// or reordering a variant or field) increments this value and adds an entry to
 /// `PROTOCOL_CHANGELOG.md`. Checked by `cargo xtask protocol-check`.
-pub const PROTOCOL_VERSION: u32 = 40;
+pub const PROTOCOL_VERSION: u32 = 41;
