@@ -1,0 +1,30 @@
+// The block bar, drawn over the game. A pack after this one replaces it with its own
+// `assets/ui/menus/block_bar.ron`.
+//
+// The engine's slots: the group "bar", its 9 places, all of them shown (in one row or several,
+// by a SlotGrid or by Slot elements one by one). The place picked takes the `picked` border.
+// Lengths are logical pixels.
+(
+    slot: (
+        side: 48,
+        background: "000000a0",
+        border: "8a8a8a",
+        border_width: 2,
+        picked: "ffffff",
+        item_inset: 6,
+        count_size: 14,
+        count_at: (x: 3, y: 28),
+        name_chars: 5,
+        wear_height: 3,
+    ),
+    root: (
+        kind: Panel,
+        children: [
+            (
+                kind: Panel,
+                layout: (at: (x: 0, y: 12), from: BottomLeft, width: Percent(100), center: true),
+                children: [(kind: SlotGrid(group: "bar", columns: 9), layout: (gap: 4))],
+            ),
+        ],
+    ),
+)

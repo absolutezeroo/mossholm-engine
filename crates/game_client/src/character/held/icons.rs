@@ -1,4 +1,4 @@
-//! The flat picture of each item of the inventory, for the slots of the screens: what its pack
+//! The flat picture of each item of the inventory and of the block bar, for their slots: what its pack
 //! draws it from (`assets/items/`), else a side of the block it places. An item drawn from a
 //! model has none: its slot says its name.
 
@@ -9,11 +9,12 @@ use game_voxel::ItemTypeId;
 
 use super::{ItemLooks, shape};
 use crate::net::inventory::InventoryMirror;
+use crate::player::control::Hotbar;
 use crate::screens::ItemIcons;
 use crate::terrain::chunks::Appearances;
 use crate::terrain::textures::BlockPixels;
 
-/// Draws the pictures the inventory now needs, all again when what they are drawn from changed.
+/// Draws the pictures the inventory and the block bar now need, all again when what they are drawn from changed.
 pub(super) fn draw_icons(
     looks: Res<'_, ItemLooks>,
     (items, blocks, appearances, pixels): (
@@ -23,6 +24,8 @@ pub(super) fn draw_icons(
         Option<Res<'_, BlockPixels>>,
     ),
     mirror: Option<Res<'_, InventoryMirror>>,
+    // Where blocks are free, the bar holds what the inventory does not.
+    hotbar: Option<Res<'_, Hotbar>>,
     mut icons: ResMut<'_, ItemIcons>,
     mut images: ResMut<'_, Assets<Image>>,
 ) {
@@ -34,7 +37,7 @@ pub(super) fn draw_icons(
     if changed && !icons.0.is_empty() {
         icons.0.clear();
     }
-    let (Some(items), Some(mirror)) = (items, mirror) else {
+    let Some(items) = items else {
         return;
     };
     let draw = |kind: ItemTypeId| -> Option<Image> {
@@ -54,10 +57,16 @@ pub(super) fn draw_icons(
             }
         }
     };
-    for (_, stack) in mirror.iter() {
-        if !icons.0.contains_key(&stack.kind) {
-            let icon = draw(stack.kind).map(|image| images.add(image));
-            icons.0.insert(stack.kind, icon);
+    let carried = mirror
+        .iter()
+        .flat_map(|mirror| mirror.iter().map(|(_, stack)| stack.kind));
+    let barred = hotbar
+        .iter()
+        .flat_map(|hotbar| hotbar.slots.iter().filter_map(|slot| slot.item));
+    for kind in carried.chain(barred) {
+        if !icons.0.contains_key(&kind) {
+            let icon = draw(kind).map(|image| images.add(image));
+            icons.0.insert(kind, icon);
         }
     }
 }

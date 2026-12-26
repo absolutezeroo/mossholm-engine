@@ -63,6 +63,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     and "Keep this display mode?" look as they did; a button's
     words or size changed in `content/mossholm/assets/ui/menus/` show at the next start; a colour
     in `assets/ui/theme.ron` too.
+    **The block bar** (`assets/ui/menus/block_bar.ron`): nine places at the bottom, the picked one
+    framed, the item's picture in each; the wheel past the ninth turns the page where blocks are
+    free; in a world without cheats it shows the inventory's counts and follows a placement.
 
 ## Stopping (5 minutes)
 

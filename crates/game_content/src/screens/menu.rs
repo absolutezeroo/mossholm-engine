@@ -1,12 +1,15 @@
 //! The game's own menus (ADR 0079): `assets/ui/menus/<menu>.ron` is a look like a screen's
 //! ([`ScreenLook`]), filled by what the engine gives that menu ([`MenuSpec`]): its actions
 //! (`Do`), the conditions its elements may be shown on, and the engine's elements. A menu has no
-//! definition, values nor slots, and what its condition hides is not built.
+//! definition nor values, and what its condition hides is not built. What is drawn over the game,
+//! the block bar first, is a look of the same kind: its slots are the engine's too.
 
 use std::collections::BTreeSet;
 
 use super::load::{LookCheck, error_at, parse};
-use super::{Click, Element, ElementKind, Errors, MAX_SCREEN_FILE_BYTES, ScreenDef, ScreenLook};
+use super::{
+    Click, Element, ElementKind, Errors, MAX_SCREEN_FILE_BYTES, ScreenDef, ScreenLook, SlotGroup,
+};
 use crate::{LoadError, file_stem, pack::PackManifest};
 
 /// What the engine gives one menu.
@@ -22,18 +25,24 @@ pub struct MenuSpec {
     pub conditions: &'static [&'static str],
     /// The sets of conditions that may hold together.
     pub cases: &'static [&'static [&'static str]],
+    /// The groups of slots the engine fills, each with how many places: a look shows them all.
+    pub slots: &'static [(&'static str, u16)],
     /// The engine pack's look, built into the program.
     pub built_in: &'static str,
 }
 
-/// Every menu a pack may restyle.
-pub const MENUS: [MenuSpec; 5] = [
+/// The places of the block bar shown at once: what the keys of the places pick among.
+pub const BLOCK_BAR_PLACES: u16 = 9;
+
+/// Every menu a pack may restyle, and what it draws over the game.
+pub const MENUS: [MenuSpec; 6] = [
     MenuSpec {
         name: "title",
         actions: &["solo", "multiplayer", "options", "quit"],
         required: &["quit"],
         conditions: &["solo"],
         cases: &[&[], &["solo"]],
+        slots: &[],
         built_in: include_str!("../../../../content/mossholm/assets/ui/menus/title.ron"),
     },
     MenuSpec {
@@ -42,6 +51,7 @@ pub const MENUS: [MenuSpec; 5] = [
         required: &["resume", "quit-to-title"],
         conditions: &["local", "remote"],
         cases: &[&["local"], &["remote"]],
+        slots: &[],
         built_in: include_str!("../../../../content/mossholm/assets/ui/menus/pause.ron"),
     },
     MenuSpec {
@@ -50,6 +60,7 @@ pub const MENUS: [MenuSpec; 5] = [
         required: &["cancel-loading"],
         conditions: &[],
         cases: &[&[]],
+        slots: &[],
         built_in: include_str!("../../../../content/mossholm/assets/ui/menus/loading.ron"),
     },
     MenuSpec {
@@ -58,6 +69,7 @@ pub const MENUS: [MenuSpec; 5] = [
         required: &[],
         conditions: &[],
         cases: &[&[]],
+        slots: &[],
         built_in: include_str!("../../../../content/mossholm/assets/ui/menus/saving.ron"),
     },
     MenuSpec {
@@ -66,7 +78,17 @@ pub const MENUS: [MenuSpec; 5] = [
         required: &["keep-display", "revert-display"],
         conditions: &[],
         cases: &[&[]],
+        slots: &[],
         built_in: include_str!("../../../../content/mossholm/assets/ui/menus/keep_display.ron"),
+    },
+    MenuSpec {
+        name: "block_bar",
+        actions: &[],
+        required: &[],
+        conditions: &[],
+        cases: &[&[]],
+        slots: &[("bar", BLOCK_BAR_PLACES)],
+        built_in: include_str!("../../../../content/mossholm/assets/ui/menus/block_bar.ron"),
     },
 ];
 
@@ -97,7 +119,17 @@ pub fn check_menu(
         return Err(LoadError::Invalid(vec![error_at(file, message)]));
     }
     let look: ScreenLook = parse(file, src).map_err(|error| LoadError::Invalid(vec![error]))?;
-    let definition = ScreenDef::default();
+    let definition = ScreenDef {
+        slots: spec
+            .slots
+            .iter()
+            .map(|&(name, count)| SlotGroup {
+                name: name.to_owned(),
+                count,
+            })
+            .collect(),
+        ..ScreenDef::default()
+    };
     LookCheck::run(
         file,
         manifest,
@@ -114,11 +146,38 @@ pub fn check_menu(
             }
         }
     }
+    // A place left out could be the one picked, and the player would not see it.
+    for &(group, count) in spec.slots {
+        if placed(&look.root, group, count) < u32::from(count) {
+            errors.push(error_at(
+                file,
+                format!("not all {count} places of `{group}` are shown"),
+            ));
+        }
+    }
     if errors.is_empty() {
         Ok(look)
     } else {
         Err(LoadError::Invalid(errors))
     }
+}
+
+/// How many of the `count` places of `group` the elements from `element` show (one shown twice
+/// is refused already).
+fn placed(element: &Element, group: &str, count: u16) -> u32 {
+    let own = match &element.kind {
+        ElementKind::Slot { group: its, .. } if its == group => 1,
+        ElementKind::SlotGrid {
+            group: its,
+            first,
+            count: shown,
+            ..
+        } if its == group => u32::from(shown.unwrap_or_else(|| count.saturating_sub(*first))),
+        _ => 0,
+    };
+    element.children.iter().fold(own, |sum, child| {
+        sum.saturating_add(placed(child, group, count))
+    })
 }
 
 /// Whether a button shown in `case` does `action`.
@@ -210,5 +269,24 @@ mod tests {
             assert!(error.contains(expected), "{expected}: {error}");
         }
         assert!(check(title, "(root: (kind: Text(text: \"ns.a\")))").is_err());
+    }
+
+    #[test]
+    fn the_block_bar_shows_all_its_places_once() {
+        let bar = MENUS
+            .iter()
+            .find(|spec| spec.name == "block_bar")
+            .expect("the block bar");
+        let grid =
+            |fields: &str| format!("(root: (kind: Panel, children: [(kind: SlotGrid({fields}))]))");
+        check(bar, &grid("group: \"bar\", columns: 3")).expect("all nine, in three rows");
+        for (fields, expected) in [
+            ("group: \"bar\", columns: 9, count: 5", "not all 9 places"),
+            ("group: \"bar\", columns: 9, first: 1", "not all 9 places"),
+            ("group: \"chest\", columns: 9", "unknown slot group"),
+        ] {
+            let error = check(bar, &grid(fields)).expect_err("refused");
+            assert!(error.contains(expected), "{expected}: {error}");
+        }
     }
 }

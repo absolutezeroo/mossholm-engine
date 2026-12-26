@@ -13,8 +13,9 @@
 //! - `loading`: from a session's start until the local player is in the world and the land around
 //!   it is drawn, what the client waits for, over an opaque screen (no empty sky).
 //! - `saving`: while leaving, "Saving world..." until the session's work is done.
-//! - `look`: the menus laid out by packs (ADR 0079): the title, the pause, loading, saving and
-//!   the display's question.
+//! - `look`: the menus laid out by packs (ADR 0079): the title, the pause, loading, saving, the
+//!   display's question and what is drawn over the game.
+//! - `block_bar`: in game, the block bar at its look's place, with what each place holds.
 //! - `pause`: in game, Escape's pause menu ([`Pause`], a sub-state of `ClientPhase::InGame`):
 //!   Resume, Options, and "Save and quit to title" or "Disconnect" ([`crate::session::LeaveSession`]).
 //! - `keep_display`: "Keep this display mode?", after a switch to exclusive fullscreen.
@@ -23,6 +24,7 @@
 //!   server does not answer.
 //! - `options`: the settings, opened from the title and from the pause.
 
+mod block_bar;
 mod create;
 mod escape;
 mod keep_display;
@@ -77,5 +79,5 @@ pub fn plugin(app: &mut App) {
         .add_plugins((loading::plugin, saving::plugin, multiplayer::plugin))
         .add_plugins((pause::plugin, notices::plugin, escape::plugin))
         // After the two states it is computed from.
-        .add_plugins((options::plugin, keep_display::plugin));
+        .add_plugins((options::plugin, keep_display::plugin, block_bar::plugin));
 }

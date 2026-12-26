@@ -13,10 +13,13 @@ use bevy::prelude::*;
 use bevy::ui_widgets::Button;
 use game_content::{
     pack::PackManifest,
-    screens::{Click, Element, ElementKind, MENUS, ScreenLook, check_menu, menu_texture_ids},
+    screens::{
+        Click, Element, ElementKind, MENUS, ScreenLook, SlotLook, check_menu, menu_texture_ids,
+    },
 };
 
 use crate::content;
+use crate::screens::{SlotStyle, slot_grid, slot_node};
 use crate::texts::Texts;
 use crate::ui::button::UiButton;
 use crate::ui::look::{colour, image, node, picture};
@@ -27,6 +30,14 @@ use crate::ui::theme::UiTheme;
 pub(crate) struct MenuLook {
     pub pack: String,
     pub look: Arc<ScreenLook>,
+}
+
+/// A slot of an engine's look (`MenuSpec::slots`): the place `index` of `group`. A screen's
+/// slots are not these (`crate::screens::SlotNode`).
+#[derive(Component, Clone, PartialEq, Eq, Debug)]
+pub(super) struct MenuSlot {
+    pub group: String,
+    pub index: u16,
 }
 
 /// The look of every menu by its name ([`MENUS`]).
@@ -156,9 +167,13 @@ pub(super) struct Status<'a> {
 struct Builder<'a> {
     parts: Parts<'a>,
     facts: Facts<'a>,
+    /// Its slots are as this look says.
+    look: &'a ScreenLook,
     pack: &'a str,
     /// The first button takes the focus.
     focused: bool,
+    /// Drawn over the game: nothing of it is picked.
+    over_game: bool,
 }
 
 /// Spawns the menu `name` over the whole window, despawned as `despawn` says; its root, `None`
@@ -179,8 +194,10 @@ pub(super) fn spawn(
     let mut builder = Builder {
         parts,
         facts,
+        look: &menu.look,
         pack: &menu.pack,
         focused: false,
+        over_game: false,
     };
     let root = Node {
         width: percent(100),
@@ -209,7 +226,93 @@ pub(super) fn spawn(
     Some(spawned.id())
 }
 
+/// Spawns the look `name` over the game, despawned as `despawn` says: the whole window, under
+/// every screen and menu, a click through it everywhere. Its root; `None` for a name that is no
+/// look's.
+pub(super) fn spawn_over_game(
+    commands: &mut Commands<'_, '_>,
+    name: &str,
+    despawn: impl Bundle,
+    parts: Parts<'_>,
+) -> Option<Entity> {
+    let Some(menu) = parts.menus.0.get(name) else {
+        error!("no menu `{name}`");
+        return None;
+    };
+    let mut root = node(&menu.look.root.layout, 1.0);
+    root.position_type = PositionType::Absolute;
+    if root.width == Val::Auto {
+        root.width = percent(100);
+    }
+    if root.height == Val::Auto {
+        root.height = percent(100);
+    }
+    let backdrop = colour(menu.look.backdrop.as_deref(), Color::NONE);
+    let mut builder = Builder {
+        parts,
+        facts: Facts {
+            holds: &|_| false,
+            act: &|_, _| false,
+            notice: None,
+            status: None,
+            focus: false,
+            backdrop,
+        },
+        look: &menu.look,
+        pack: &menu.pack,
+        focused: false,
+        over_game: true,
+    };
+    let mut spawned = commands.spawn((
+        root,
+        BackgroundColor(backdrop),
+        GlobalZIndex(-1),
+        Pickable::IGNORE,
+        despawn,
+    ));
+    spawned.with_children(|screen| {
+        for child in &menu.look.root.children {
+            builder.element(screen, child, false);
+        }
+    });
+    Some(spawned.id())
+}
+
 impl Builder<'_> {
+    /// The place `index` of `group`, at `node`'s place, as `own` says over the look's slots.
+    fn slot(
+        &self,
+        parent: &mut ChildSpawnerCommands<'_>,
+        node: Node,
+        (group, index): (&str, u16),
+        own: Option<&SlotLook>,
+    ) {
+        let style = self.style(own);
+        let (node, background, border) = slot_node(self.parts.theme, 1.0, node, &style);
+        let texture = style.image.clone();
+        let mut entity = parent.spawn((
+            node,
+            MenuSlot {
+                group: group.to_owned(),
+                index,
+            },
+            SlotStyle(style),
+            background,
+            border,
+        ));
+        if let Some(texture) = texture {
+            entity.insert(picture(self.image(&texture), None, 1.0));
+        }
+        if self.over_game {
+            entity.insert(Pickable::IGNORE);
+        }
+    }
+
+    /// The look of a slot whose element says `own`.
+    fn style(&self, own: Option<&SlotLook>) -> SlotLook {
+        own.map_or_else(|| self.look.slot.clone(), |own| own.over(&self.look.slot))
+    }
+
     fn element(
         &mut self,
         parent: &mut ChildSpawnerCommands<'_>,
@@ -224,7 +327,18 @@ impl Builder<'_> {
             return;
         }
         let theme = self.parts.theme;
-        let node = node(&element.layout, 1.0);
+        let mut node = node(&element.layout, 1.0);
+        match &element.kind {
+            ElementKind::Slot { group, index, slot } => {
+                self.slot(parent, node, (group, *index), slot.as_ref());
+                return;
+            }
+            ElementKind::SlotGrid { columns, slot, .. } => {
+                let style = self.style(slot.as_ref());
+                slot_grid(&mut node, *columns, element.layout.gap, 1.0, &style);
+            }
+            _ => {}
+        }
         // The words of the element, with the size and colour of what says nothing.
         let words = match &element.kind {
             ElementKind::Text {
@@ -318,8 +432,23 @@ impl Builder<'_> {
             }
             _ => {}
         }
+        if self.over_game {
+            entity.insert(Pickable::IGNORE);
+        }
         let inside = in_button || matches!(element.kind, ElementKind::Button { .. });
         entity.with_children(|children| {
+            if let ElementKind::SlotGrid {
+                group,
+                first,
+                count,
+                slot,
+                ..
+            } = &element.kind
+            {
+                for index in places(group, *first, *count) {
+                    self.slot(children, Node::default(), (group, index), slot.as_ref());
+                }
+            }
             for child in &element.children {
                 self.element(children, child, inside);
             }
@@ -377,6 +506,17 @@ impl Builder<'_> {
     fn image(&self, name: &str) -> Handle<Image> {
         image(self.parts.server, self.pack, name)
     }
+}
+
+/// The places of `group` a grid from `first` shows: `count` of them, all the rest without.
+fn places(group: &str, first: u16, count: Option<u16>) -> std::ops::Range<u16> {
+    let size = MENUS
+        .iter()
+        .flat_map(|spec| spec.slots)
+        .find(|(name, _)| *name == group)
+        .map_or(0, |(_, size)| *size);
+    let end = count.map_or(size, |count| first.saturating_add(count));
+    first..end.min(size)
 }
 
 /// The version of the program, a development build's said so.

@@ -101,6 +101,8 @@ Units: grid coordinates to Bevy's `Vec3` (`sub_block_to_vec3`, `block_min`, `chu
 
 **Menu looks** (`src/menu/look.rs`, ADR 0079): the title, the pause, loading, saving and the display's question are `assets/ui/menus/<menu>.ron`, a screen look with the engine's actions (`Do("quit")`), elements (`GameName`, `Notice`, `Version`, `Status`) and conditions (`game_content::screens::MENUS`, which also checks them). The engine pack's files are built into the program; a later pack's file replaces a menu whole, and one that is refused (it left out a way out, or names something else) is logged and left out. What a condition hides is not built; an action the engine does not offer now (Solo without a world to run, Open to LAN against a server) is not either. The first button takes the focus. The other menus are still code.
 
+**The block bar** (`src/menu/block_bar.rs`, `assets/ui/menus/block_bar.ron`): drawn over the game by the same looks, its slots the engine's group `bar` of 9 places, all of which a look must show. It shows the page of the place picked (`Hotbar`), so where blocks are free the bar turns its page as the wheel passes the ninth block. A slot and its stack are built by the screens' own functions (`screens::slot_node`, `draw_stack`); a bar slot is a `MenuSlot`, never a `SlotNode`, so no screen fills or clicks it. Nothing of it is picked and every screen and menu draws over it.
+
 **Theme** (`src/ui/theme.rs`): every colour and size of the menus is a field of `UiTheme`, set by the packs' `assets/ui/theme.ron` (`ThemeFile`, the engine pack's first, a later pack's values over it), read once when the app is built. A value that does not hold is left out and logged. Plan for the menus' layouts: `docs/specs/menus.md`.
 
 
