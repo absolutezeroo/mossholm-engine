@@ -34,7 +34,7 @@ use std::time::Duration;
 
 use bevy::prelude::*;
 
-use crate::edit::BlockCounters;
+use crate::mechanisms::BlockCounters;
 use crate::world::{ACQUIRE_UPDATE_BUCKETS, LOOKUP_WAIT_BUCKETS};
 
 pub use file::{
@@ -133,7 +133,7 @@ pub struct ServerMetrics {
     pub acks_dropped: u64,
     /// Connected clients whose chunk stream is throttled for abusing acks.
     pub throttled_links: usize,
-    /// What blocks do on their own, since start and now (`edit::BlockUpdates`).
+    /// What blocks do on their own, since start and now (`mechanisms::BlockUpdates`).
     pub blocks: BlockCounters,
     /// Structures brought down since the start (ADR 0045), and their cells.
     pub collapses_made: u64,

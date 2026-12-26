@@ -18,11 +18,12 @@ use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 
 use super::check::broken;
 use super::{
-    BlockUpdates, CollapseRules, EditContext, EditDecisionSink, EditLimiter, Editor, FlowContext,
-    FrameEdits, HeldEdit, HeldEdits, HeldRequest, Requester, edit_rights,
+    EditContext, EditDecisionSink, EditLimiter, Editor, FlowContext, FrameEdits, HeldEdit,
+    HeldEdits, HeldRequest, Requester, edit_rights,
 };
 use crate::commands::{Rights, ServerRights};
 use crate::far::ServerSurface;
+use crate::mechanisms::{BlockUpdates, Bounded, CollapseRules, MechanismLimits};
 use crate::schedule::ServerSet;
 use crate::session::{HostLink, LinkIdentity, SessionPlayer, Sessions};
 use crate::streaming::{ChunkHolders, ChunkStream};
@@ -135,6 +136,7 @@ pub(crate) fn apply_edit_requests(
     blocks: Res<'_, Blocks>,
     tick: Res<'_, Tick>,
     world_limits: Res<'_, WorldLimits>,
+    limits: Res<'_, MechanismLimits>,
     saves: Res<'_, ChunkSaves>,
     mut collapse_rules: Option<ResMut<'_, CollapseRules>>,
     decision_sink: Option<Res<'_, EditDecisionSink>>,
@@ -145,6 +147,7 @@ pub(crate) fn apply_edit_requests(
         mut messages,
         mut residency,
     } = chunks;
+    let limits = limits.clamped();
     // The decisions when a binary asked for them (the `game` binary's
     // inspector).
     frame.open(!saves.accepts_edits(), decision_sink.is_some());
@@ -194,10 +197,7 @@ pub(crate) fn apply_edit_requests(
                 residency: &mut residency,
                 caps: world_limits.modified_caps(),
                 now: *tick,
-                scheduled: Some((
-                    &updates.scheduled,
-                    world_limits.schedule_limits().max_per_chunk,
-                )),
+                scheduled: Some((&updates.scheduled, limits.schedule.max_per_chunk)),
                 timed: Some(&updates.timed),
             };
             // Before the break: granted, it ends the mining that says what worked.
@@ -234,7 +234,7 @@ pub(crate) fn apply_edit_requests(
                     rules,
                     &applied,
                     editor,
-                    world_limits.collapse_max_cells(),
+                    limits.collapse_max_cells,
                 );
             }
         }
@@ -305,6 +305,7 @@ pub(crate) fn settle_edits(
     blocks: Res<'_, Blocks>,
     mut updates: ResMut<'_, BlockUpdates>,
     world_limits: Res<'_, WorldLimits>,
+    limits: Res<'_, MechanismLimits>,
     followers: Followers<'_>,
     tick: Res<'_, Tick>,
     holders: Res<'_, ChunkHolders>,
@@ -322,6 +323,7 @@ pub(crate) fn settle_edits(
         mut surface,
         mut saves,
     } = followers;
+    let limits = limits.clamped();
     frame.begin_settling();
     // The changes blocks were owed by now (ADR 0052), those time makes (ADR 0053), the cells covers take
     // (ADR 0060), what blocks answer to what happened to them (ADR 0058), then the fluids whose turn has come (ADR 0047), before the
@@ -342,50 +344,30 @@ pub(crate) fn settle_edits(
     frame.fire(
         &mut flow,
         &mut updates.scheduled,
-        world_limits.schedule_limits(),
+        limits.schedule,
         observed,
         &bodies,
     );
-    frame.age(
-        &mut flow,
-        updates,
-        world_limits.timed_limits(),
-        clock,
-        observed,
-        &bodies,
-    );
-    frame.spread(
-        &mut flow,
-        updates,
-        world_limits.spread_limits(),
-        &sky,
-        observed,
-        &bodies,
-    );
+    frame.age(&mut flow, updates, limits.timed, clock, observed, &bodies);
+    frame.spread(&mut flow, updates, limits.spreads, &sky, observed, &bodies);
     frame.respond(
         &mut flow,
         updates,
-        world_limits.response_limits(),
+        limits.responses,
         &sky,
         observed,
         &felt,
         &bodies,
     );
-    frame.flow(
-        &mut flow,
-        &mut updates.flow,
-        world_limits.flow_budget(),
-        observed,
-        &bodies,
-    );
-    frame.settle(&mut flow, updates, world_limits.settle_budget(), &bodies);
+    frame.flow(&mut flow, &mut updates.flow, limits.flow, observed, &bodies);
+    frame.settle(&mut flow, updates, limits.settle_budget(), &bodies);
     // How strong the signals these changes touch are now (ADR 0075): nothing but what reads them follows
     // from it, at the next tick.
     frame.signal(
         &mut flow,
         updates,
-        world_limits.signal_limits(),
-        world_limits.response_limits().max_chain,
+        limits.signals,
+        limits.responses.max_chain,
         observed,
     );
     frame.wake(&world, &blocks, &mut updates.flow, tick.0);
@@ -394,7 +376,7 @@ pub(crate) fn settle_edits(
         &world,
         &blocks,
         &mut updates.responses,
-        world_limits.response_limits(),
+        limits.responses,
         tick.0,
     );
     // The cached bytes of each changed chunk are old: whoever reads them next encodes them.
@@ -408,7 +390,7 @@ pub(crate) fn settle_edits(
         &blocks,
         &sky,
         &mut updates.timed,
-        world_limits.timed_limits(),
+        limits.timed,
         clock,
         tick.0,
     );
@@ -418,7 +400,7 @@ pub(crate) fn settle_edits(
         &blocks,
         &sky,
         &mut updates.spreads,
-        world_limits.spread_limits(),
+        limits.spreads,
         tick.0,
     );
     // Their stored rows ride this tick's batch, with the edits that changed them.
@@ -427,7 +409,7 @@ pub(crate) fn settle_edits(
     // The far view's surface (ADR 0046): the new tops of the changed columns, their tiles
     // dirty, and the rows whose stored row is known in this tick's batch too.
     if let Some(surface) = surface.as_deref_mut() {
-        frame.update_surface(surface, &world, &sky, *tick);
+        frame.update_surface(surface, &world, &blocks, &sky, *tick);
         saves.record_surface(surface.take_writes());
     }
     frame.journal(&mut saves, world_limits.checkpoint_edits(), *tick);

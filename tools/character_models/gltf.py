@@ -69,11 +69,24 @@ class Buffer:
         return len(self.accessors) - 1
 
 
+def packed(doc, buf):
+    """The file of a glTF document and its buffer."""
+    while len(buf.data) % 4:
+        buf.data.append(0)
+    doc["buffers"][0]["byteLength"] = len(buf.data)
+    js = json.dumps(doc, separators=(",", ":")).encode()
+    js += b" " * (-len(js) % 4)
+    out = bytearray(b"glTF") + struct.pack("<II", 2, 12 + 8 + len(js) + 8 + len(buf.data))
+    out += struct.pack("<I", len(js)) + b"JSON" + js
+    out += struct.pack("<I", len(buf.data)) + b"BIN\x00" + bytes(buf.data)
+    return bytes(out)
+
+
 def glb_bytes(bones, meshes, limbs, skin, clips, smooth):
     """bones: [(name, parent, pivot in BB units)]; meshes: [(name, bone, [(4 corners relative to the
     bone's pivot in BB units, 4 uv in texels)])], counter-clockwise seen from outside; limbs: [(name, [bones that hold it], quads)] with the corners
     from the model's origin and, third in each quad, the bone that holds each corner; skin: PIL RGBA
-    image; clips: [(name, length, loop, tracks)] with tracks {bone: {"rotation"|"position": [(t, xyz)]}};
+    image; clips: [(name, length, loop, tracks)] with tracks {bone: {"rotation"|"position": [(t, xyz)]}}, or "quat" with (t, xyzw);
     smooth: names of the clips resampled with Catmull-Rom."""
     buf = Buffer()
     pivot = {b: p for b, _, p in bones}
@@ -139,11 +152,13 @@ def glb_bytes(bones, meshes, limbs, skin, clips, smooth):
         for bone in sorted(tracks):
             for chan in sorted(tracks[bone]):
                 keys = sorted(tracks[bone][chan])
-                if cname in smooth:
+                if cname in smooth and chan != "quat":
                     n = max(1, round(length * FPS))
                     keys = [(round(length * k / n, 5), catmull(keys, length * k / n)) for k in range(n + 1)]
                 times = [t for t, _ in keys]
-                if chan == "rotation":
+                if chan == "quat":
+                    vals, gtype, path = [tuple(q) for _, q in keys], "VEC4", "rotation"
+                elif chan == "rotation":
                     vals, prev = [], None
                     for _, e in keys:
                         q = quat(*e)
@@ -182,15 +197,35 @@ def glb_bytes(bones, meshes, limbs, skin, clips, smooth):
         "accessors": buf.accessors, "bufferViews": buf.views,
         "buffers": [{"byteLength": 0}],
     }
-    while len(buf.data) % 4:
-        buf.data.append(0)
-    doc["buffers"][0]["byteLength"] = len(buf.data)
-    js = json.dumps(doc, separators=(",", ":")).encode()
-    js += b" " * (-len(js) % 4)
-    out = bytearray(b"glTF") + struct.pack("<II", 2, 12 + 8 + len(js) + 8 + len(buf.data))
-    out += struct.pack("<I", len(js)) + b"JSON" + js
-    out += struct.pack("<I", len(buf.data)) + b"BIN\x00" + bytes(buf.data)
-    return bytes(out)
+    return packed(doc, buf)
+
+
+def clip_glb(nodes, name, tracks):
+    """A `.glb` of the bones among `nodes` (a character's own) and one clip, its tracks as `glb_bytes`'s with
+    quaternions: what a pack gives to animate a character that another pack draws."""
+    bones = [n for n in nodes if "mesh" not in n and not n["name"].endswith("_mid")]
+    place = {n["name"]: i for i, n in enumerate(bones)}
+    kept = []
+    for n in bones:
+        below = [place[c] for c in (nodes[i]["name"] for i in n.get("children", [])) if c in place]
+        kept.append({"name": n["name"], **({"translation": n["translation"]} if "translation" in n else {}),
+                     **({"children": below} if below else {})})
+    buf, samplers, channels = Buffer(), [], []
+    for bone, chans in tracks.items():
+        rest = kept[place[bone]].get("translation", [0, 0, 0])
+        for chan, keys in chans.items():
+            turns = chan == "quat"
+            values = [tuple(v) if turns else tuple(rest[k] + v[k] / BB for k in range(3)) for _, v in keys]
+            samplers.append({"input": buf.add("f", [t for t, _ in keys], 5126, "SCALAR", None, True),
+                             "output": buf.add("f", values, 5126, "VEC4" if turns else "VEC3"),
+                             "interpolation": "LINEAR"})
+            channels.append({"sampler": len(samplers) - 1,
+                             "target": {"node": place[bone], "path": "rotation" if turns else "translation"}})
+    held = {c for n in kept for c in n.get("children", [])}
+    return packed({"asset": {"version": "2.0", "generator": "mossholm tools/character_models"},
+                   "scene": 0, "scenes": [{"nodes": [i for i in range(len(kept)) if i not in held]}],
+                   "nodes": kept, "animations": [{"name": name, "samplers": samplers, "channels": channels}],
+                   "accessors": buf.accessors, "bufferViews": buf.views, "buffers": [{"byteLength": 0}]}, buf)
 
 
 def read_glb(data):

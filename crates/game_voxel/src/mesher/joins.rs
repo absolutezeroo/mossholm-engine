@@ -117,8 +117,8 @@ pub(super) fn covered_by_a_join(
     if front.is_mixed() || !joins.joins(front.first) {
         return false;
     }
-    // Its shape is not drawn, only its moving parts are.
-    if appearances.moving().is_alone(front.first) {
+    // Its shape is not drawn, only its moving parts or its model are.
+    if appearances.hides_shape(front.first) {
         return false;
     }
     // The hole would be seen through the one in front.

@@ -83,6 +83,8 @@ targeted `pub use` in `lib.rs`.
   its systems. Inside a stage, two of our systems touching the same data are ordered (naming
   another module's system of that stage when needed), or `ambiguous_with` with the reason. `tests/schedule.rs` fails on an unstaged system or an unordered pair. A new heavy
   system goes in a phase the slow-tick log names (`metrics`).
+- `mechanisms` never names `world` nor `edit` outside its tests: what it needs of them is given to it
+  (ADR 0078). The order of the mechanisms in a tick is `edit::systems::settle_edits`, by hand.
 - Never a second Ctrl+C handler: stop requests go through `signals::listen`.
 - Never use lightyear rooms or a `VisibilityFilter` for distance: player interest is
   `player_interest` (ADR 0032).
@@ -174,7 +176,8 @@ targeted `pub use` in `lib.rs`.
 | World folder, store, database, missing content | `src/world/folder.rs`, `store.rs`, `database.rs`, `started.rs`, `missing_content.rs` and `missing_content/`, `spawn_repair.rs`, `new_land.rs`, `check.rs` | Worlds on disk |
 | The reader of client intents, interest cylinder, send order, acks, view distance | `src/intents.rs`, `src/streaming/` | Client input bounds and chunk streaming |
 | Generation, load, unload, sky, chunk saves, the world's clock | `src/world/` | The world in memory |
-| Edit rules, collapses, block updates, fluid flow, support catch-up | `src/edit.rs`, `src/edit/` (`flow.rs`) | Edits |
+| Edit rules, a frame of edits, the changes blocks make in it | `src/edit.rs`, `src/edit/`, `src/edit/frame/` | Edits |
+| What blocks do on their own: rules, state, bounds; how to add a mechanism | `src/mechanisms.rs`, `src/mechanisms/` | Edits, "Adding a block mechanism" |
 | Pre-game, identity, joins, player rows and saves, fly, noclip | `src/session/`, `src/world/save/players.rs` | Sessions and players |
 | Inventories, the item system, item ids, `/give` | `src/inventory.rs`, `src/inventory/`, `src/commands/give.rs` | Inventories |
 | Replication of players by distance | `src/player_interest/` | Sessions and players |

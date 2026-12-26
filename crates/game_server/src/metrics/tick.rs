@@ -22,8 +22,9 @@ use super::slow_tick::{SlowTickLog, SlowTickSettings, log_if_slow};
 use super::{Counters, ServerMetrics, TickTimes};
 use game_net::RejectedInputs;
 
-use crate::edit::{BlockCounters, BlockUpdates, CollapseRules, EditLimiter};
+use crate::edit::EditLimiter;
 use crate::far::{ServerSurface, TileStream};
+use crate::mechanisms::{BlockCounters, BlockUpdates, CollapseRules};
 use crate::player_interest::PlayerInterest;
 use crate::session::Sessions;
 use crate::streaming::ChunkStream;

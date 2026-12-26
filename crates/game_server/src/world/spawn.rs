@@ -20,7 +20,7 @@ use super::{
     ChunkGenerator, ChunkMessages, ChunkResidency, ChunkSaves, DEFAULT_CHECKPOINT_EDITS,
     WorldLimits,
 };
-use crate::edit::{ArrivesIn, BlockUpdates, ChunkOwes};
+use crate::mechanisms::{ArrivesIn, BlockUpdates, ChunkOwes};
 
 /// Block column players spawn on: the world origin.
 // ponytail: a constant, computed again at every start (same seed and settings, same spot);
@@ -328,7 +328,7 @@ impl ServerWorld {
                 owed,
                 ArrivesIn {
                     world: &self.voxels,
-                    messages: &self.messages,
+                    revision: &|at| self.messages.revision(at),
                     // Whatever the bound on them: a spawn chunk never unloads, so a border left
                     // out would never come back, and the area is small.
                     waiting_borders: usize::MAX,

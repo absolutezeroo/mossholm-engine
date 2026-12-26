@@ -131,3 +131,13 @@ The owner's decision: "a character must always be visible"; "these are a kind of
 **Decision.** The mesh of a limb is held by three bones with a weight of 1 each: the one above the joint, the one below, and `<below>_mid`, which holds the shared edge and which the game turns by half of what the bone below turns. Bevy's own skinning draws it, with the one material of every player. Same texels, same layout: standing straight, nothing changes. The boxes of the limbs lose their names in the model; a part that `hides` one names the limb (`arm_limb_overlay_r`).
 
 **Consequences.** 12 meshes a player instead of 20, 8 of them held by bones, 208 triangles instead of 240. A limb is a little thinner where it bends. The lower box's first row of texels repeats the last of the upper: the joint is in the middle of that row. What the bones cost with many players has not been measured on a graphics card yet.
+
+## Amendment (2026-12-26, the look chosen by the owner, the rest proposed): a humanoid's skeleton
+
+**Why.** The owner asked for "a rig for real animations, Mixamo style". Eleven bones, a trunk in one block and no hands or feet lose what makes such a motion human.
+
+**Options.** (1) *Our names, with the bones that were missing (chosen).* (2) *Mixamo's skeleton as it is*: 65 bones, fingers and toes a body of boxes has not, and every clip of today to write again. (3) *A converter at run time*: work at each start for what a tool does once.
+
+**Decision.** The clips move 19 bones: `hips`, `chest`, and a `shoulder`, `hand` and `foot` on each side join the eleven, which keep their names. The trunk bends at the chest, the limbs at the wrist and the ankle too, each in one piece as above: a mesh is held at its ends and at each joint. The boxes, the layout and the skins stay; the neck is painted as skin. `tools/character_models/mocap.py` fits the motion of another humanoid: turns for the trunk and the arms, the path of the ankles for the legs.
+
+**Consequences.** 288 triangles instead of 208, 29 bones that move instead of 15: the cost with many players has not been measured. A clip of a pack made for the eleven bones still plays. Shipped motions are CC0; Mixamo's cannot be in a public repository, and are left to each pack's author.

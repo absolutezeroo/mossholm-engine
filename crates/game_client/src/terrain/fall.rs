@@ -21,13 +21,14 @@ use bevy::{
 use game_sim::Blocks;
 use game_voxel::{
     BlockAppearances, BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, Cell, ChunkBuckets, ChunkMesh,
-    ChunkPos, ChunkStorage, Face, FaceFlags, Light, LocalPos, MAX_LIGHT_LEVEL, MovingCell,
-    MovingRender, Neighbourhood, PaddedChunk, mesh_greedy,
+    ChunkModels, ChunkPos, ChunkStorage, Face, FaceFlags, Light, LocalPos, MAX_LIGHT_LEVEL,
+    MovingCell, MovingRender, Neighbourhood, PaddedChunk, mesh_greedy,
 };
 
 use super::chunks::{Appearances, ChunkMaterial, CutoutMaterial, TranslucentMaterial, bucket_mesh};
 use super::light::{TerrainLight, apply_light_results};
 use super::material::TerrainMaterial;
+use super::models::ModelMesh;
 use super::moving::passages::LiveParts;
 use super::moving::quads::PartQuads;
 
@@ -133,6 +134,8 @@ pub struct FallPiece {
     pub translucent: ChunkMesh,
     /// Its blocks with moving parts (ADR 0059): they go on moving on their way.
     pub moving: Vec<MovingCell>,
+    /// Its blocks with a free model (ADR 0076), standing as they did in their place.
+    pub models: ChunkModels,
 }
 
 /// What the pieces of a fall are drawn with: the terrain's looks and materials.
@@ -164,7 +167,8 @@ impl PieceMeshes<'_> {
         let opaque = Some(self.opaque.0.clone());
         [
             (piece.opaque, opaque),
-            (piece.cutout, cutout),
+            (piece.cutout, cutout.clone()),
+            (piece.models, cutout),
             (piece.translucent, translucent),
         ]
         .into_iter()
@@ -241,6 +245,7 @@ pub fn fall_meshes(
                 mut cutout,
                 mut translucent,
                 moving,
+                models,
             } = mesh_greedy(&padded, registry, appearances).split_buckets(registry, appearances);
             for mesh in [&mut opaque, &mut cutout, &mut translucent] {
                 for texture in &mut mesh.textures {
@@ -248,13 +253,14 @@ pub fn fall_meshes(
                 }
             }
             let still = opaque.is_empty() && cutout.is_empty() && translucent.is_empty();
-            let empty = still && moving.is_empty();
+            let empty = still && moving.is_empty() && models.cells.is_empty();
             (!empty).then_some(FallPiece {
                 origin,
                 opaque,
                 cutout,
                 translucent,
                 moving,
+                models,
             })
         })
         .collect()
@@ -288,6 +294,7 @@ struct MeshedPiece {
     opaque: Option<Mesh>,
     cutout: Option<Mesh>,
     translucent: Option<Mesh>,
+    models: Option<Mesh>,
 }
 
 impl FallPiece {
@@ -301,6 +308,7 @@ impl FallPiece {
             opaque: of(self.opaque, MovingRender::Opaque),
             cutout: of(self.cutout, MovingRender::Cutout),
             translucent: of(self.translucent, MovingRender::Translucent),
+            models: ModelMesh::new(&self.models, looks).map(|models| models.mesh),
         }
     }
 }

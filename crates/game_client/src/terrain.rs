@@ -12,6 +12,7 @@ pub mod light;
 pub mod look_files;
 pub mod material;
 pub mod meshing;
+pub mod models;
 pub mod moving;
 pub mod sight;
 pub mod slabs;

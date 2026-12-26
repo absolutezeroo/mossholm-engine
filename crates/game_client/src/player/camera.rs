@@ -1,6 +1,7 @@
 //! Hand-written player camera (no Bevy 0.20 crate offers one, see the "Local playable voxel
 //! loop" report): first person at the eyes, or a third-person orbit (F5 switches, the
-//! `orbit_camera.first_person` setting picks the start): mouse yaw/pitch, scroll zoom in third
+//! `orbit_camera.first_person` setting picks the start; the player sees its own body from its eyes,
+//! `character::animation`): mouse yaw/pitch, scroll zoom in third
 //! person (except while the local player flies: the wheel sets the fly speed then,
 //! `control::scroll_fly_speed`), pivot at eye height above the [`CameraTarget`], voxel
 //! collision "fast in, slow out".
@@ -63,6 +64,10 @@ pub struct OrbitCameraSettings {
     pub hide_target_distance: f32,
     /// Whether a session starts in first person (F5 switches during play).
     pub first_person: bool,
+    /// Whether the player sees its own body in first person.
+    pub first_person_body: bool,
+    /// How much the view moves with one's steps in first person, from 0 (not at all) to 1.
+    pub view_bob: f32,
     /// How fast the eye catches up after a step up or down a partial block, or a change of
     /// posture, in blocks per second (ADR 0008 amendment of 2026-12-19); 0 shows the step as it is.
     pub step_smoothing_rate: f32,
@@ -90,6 +95,8 @@ impl Default for OrbitCameraSettings {
             collision_spread: 0.25,
             hide_target_distance: 0.7,
             first_person: true,
+            first_person_body: true,
+            view_bob: 0.0,
             step_smoothing_rate: 2.5,
             step_smoothing_max: 0.5625,
             correction_smoothing_rate: 15.0,
@@ -103,6 +110,30 @@ impl OrbitCameraSettings {
     fn turn(&self, motion: Vec2) -> Vec2 {
         let sign = |invert: bool| if invert { -1.0 } else { 1.0 };
         motion * self.mouse_sensitivity * Vec2::new(sign(self.invert_x), sign(self.invert_y))
+    }
+}
+
+/// How far the view goes with a step, in blocks: to each side once a cycle of the legs, and up and
+/// down at each foot. Less than what is kept above any eyes and in front of them.
+const BOB: Vec2 = Vec2::new(0.03, 0.035);
+
+/// Where this client's player is in its steps, for the view to follow: the legs' own cycle, written
+/// where its model is animated.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub struct Steps {
+    /// How far in the cycle of its legs, from 0 to 1.
+    pub phase: f32,
+    /// How much it steps, from 0 to 1.
+    pub amount: f32,
+}
+
+impl Steps {
+    /// How far the view is moved, to the right and up, in blocks.
+    fn bob(self) -> Vec2 {
+        let (across, along) = (self.phase * TAU).sin_cos();
+        // Down and up again at each foot, twice a cycle.
+        let up = along * along - 1.0;
+        Vec2::new(across, up) * BOB * self.amount
     }
 }
 
@@ -125,6 +156,8 @@ pub struct OrbitCamera {
     pub first_person: Option<bool>,
     /// The eye's lag over steps (presentation only).
     eye: EyeSmoothing,
+    /// See [`Self::eyes`].
+    eyes: Option<Vec3>,
 }
 
 impl Default for OrbitCamera {
@@ -136,11 +169,23 @@ impl Default for OrbitCamera {
             distance: 6.0,
             first_person: None,
             eye: EyeSmoothing::default(),
+            eyes: None,
         }
     }
 }
 
 impl OrbitCamera {
+    /// Where the camera is from its target's feet, while it is its eyes: `None` in third person, and
+    /// while the free camera has it.
+    pub fn eyes(&self) -> Option<Vec3> {
+        self.eyes
+    }
+
+    #[cfg(test)]
+    pub(crate) fn see_from(&mut self, eyes: Option<Vec3>) {
+        self.eyes = eyes;
+    }
+
     /// Camera yaw in the `game_protocol::MoveInput::yaw` convention.
     pub fn move_yaw(&self) -> u16 {
         yaw_to_u16(self.yaw)
@@ -202,10 +247,14 @@ pub fn plugin(app: &mut App) {
         .add_systems(
             RunFixedMainLoop,
             // After the fixed loop: follows the (future) interpolated target position.
-            follow_target
-                .run_if(camera_attached)
-                // Not before the handshake installs the registry.
-                .run_if(resource_exists::<Blocks>)
+            (
+                follow_target
+                    .run_if(camera_attached)
+                    // Not before the handshake installs the registry.
+                    .run_if(resource_exists::<Blocks>),
+                leave_eyes.run_if(not(camera_attached)),
+            )
+                .chain()
                 .in_set(RunFixedMainLoopSystems::AfterFixedMainLoop),
         );
 }
@@ -215,6 +264,16 @@ fn forget_view(mut cameras: Query<'_, '_, &mut OrbitCamera>) {
     for mut orbit in &mut cameras {
         orbit.first_person = None;
         orbit.eye = EyeSmoothing::default();
+        orbit.eyes = None;
+    }
+}
+
+/// The free camera has the view: the player is seen from outside, whole.
+fn leave_eyes(mut cameras: Query<'_, '_, &mut OrbitCamera>) {
+    for mut orbit in &mut cameras {
+        if orbit.eyes.is_some() {
+            orbit.eyes = None;
+        }
     }
 }
 
@@ -296,7 +355,7 @@ pub fn follow_target(
     world: Res<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
     bodies: Res<'_, Bodies>,
-    settings: Res<'_, OrbitCameraSettings>,
+    (settings, steps): (Res<'_, OrbitCameraSettings>, Option<Res<'_, Steps>>),
     mut cameras: Query<'_, '_, (&mut OrbitCamera, &mut Transform)>,
     mut targets: Query<
         '_,
@@ -348,11 +407,20 @@ pub fn follow_target(
     }
     let pivot = target.translation + Vec3::Y * (eyes + raised);
     if first_person {
-        // At the eyes; the player's own model is hidden (we would see inside it).
-        *transform = Transform::from_translation(pivot).with_rotation(rotation);
-        visibility.set_if_neq(Visibility::Hidden);
+        // At the eyes. The player's own body is put under them, without its head
+        // (`character::own_view`).
+        let bob = steps.map_or(Vec2::ZERO, |steps| steps.bob()) * settings.view_bob;
+        let eyes = pivot + Quat::from_rotation_y(orbit.yaw) * bob.extend(0.0);
+        *transform = Transform::from_translation(eyes).with_rotation(rotation);
+        orbit.eyes = Some(eyes - target.translation);
+        visibility.set_if_neq(if settings.first_person_body {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
         return;
     }
+    orbit.eyes = None;
     let back = rotation * Vec3::Z;
     let allowed = camera_distance(
         pivot,
@@ -484,8 +552,8 @@ mod tests {
         assert_eq!(OrbitCamera::default().pitch_range(), (PITCH_MIN, PITCH_MAX));
     }
 
-    /// In first person the camera sits at the eyes and the player's model is hidden; the
-    /// setting picks the view the first time the camera follows its target.
+    /// In first person the camera sits at the eyes and the player sees its own body, unless its
+    /// settings say no; the setting picks the view the first time the camera follows its target.
     #[test]
     fn first_person_puts_the_camera_at_the_eyes() {
         let registry = game_content::test_support::shipped_registry();
@@ -516,10 +584,23 @@ mod tests {
         app.update();
         let at = app.world().get::<Transform>(camera).unwrap().translation;
         assert_eq!(at, feet + Vec3::Y * 2.75);
-        assert_eq!(
-            app.world().get::<Visibility>(target),
-            Some(&Visibility::Hidden)
-        );
+        let seen = |app: &App| app.world().get::<Visibility>(target).copied();
+        assert_eq!(seen(&app), Some(Visibility::Inherited));
+        let eyes = |app: &App| app.world().get::<OrbitCamera>(camera).unwrap().eyes();
+        assert_eq!(eyes(&app), Some(Vec3::Y * 2.75));
+        let body = |app: &mut App, shown: bool| {
+            let mut settings = app.world_mut().resource_mut::<OrbitCameraSettings>();
+            settings.first_person_body = shown;
+            app.update();
+        };
+        body(&mut app, false);
+        assert_eq!(seen(&app), Some(Visibility::Hidden));
+        body(&mut app, true);
+        // The free camera takes the view: nobody is in those eyes.
+        app.world_mut().run_system_cached(leave_eyes).unwrap();
+        assert_eq!(eyes(&app), None);
+        app.update();
+        assert!(eyes(&app).is_some());
         assert_eq!(
             app.world().get::<OrbitCamera>(camera).unwrap().first_person,
             Some(true)
@@ -534,10 +615,27 @@ mod tests {
         }
         let at = app.world().get::<Transform>(camera).unwrap().translation;
         assert!(at.distance(feet + Vec3::Y * 2.75) > 1.0, "{at}");
+        assert_eq!(eyes(&app), None);
         assert_eq!(
             app.world().get::<Visibility>(target),
             Some(&Visibility::Inherited)
         );
+    }
+
+    /// The view follows the steps by what the player asked for, not at all by default, and never as
+    /// far as the ceiling a body stands under.
+    #[test]
+    fn the_view_moves_with_the_steps_only_when_asked() {
+        assert_eq!(OrbitCameraSettings::default().view_bob, 0.0);
+        for phase in 0_u8..=100 {
+            let phase = f32::from(phase) / 100.0;
+            let bob = Steps { phase, amount: 1.0 }.bob();
+            assert!(bob.y <= 0.0 && bob.length() < 0.05, "{phase}: {bob}");
+            let still = Steps { phase, amount: 0.0 }.bob();
+            assert_eq!(still, Vec2::ZERO);
+        }
+        let ends = [0.0, 1.0].map(|phase| Steps { phase, amount: 1.0 }.bob());
+        assert!(ends[0].distance(ends[1]) < 1e-5, "{ends:?}");
     }
 
     fn full_if(solid: bool) -> RayCell<'static> {

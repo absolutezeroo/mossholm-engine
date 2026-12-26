@@ -42,10 +42,11 @@ use game_sim::Tick;
 use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage, LocalPos, SubBlockPos};
 use proptest::prelude::*;
 
+use crate::mechanisms::EditRecord;
 use crate::world::acquire::restore;
 use crate::world::save::SaveSchedule;
 use crate::world::unload::may_unload;
-use crate::world::{ChunkMessages, ChunkSaves, EditRecord, chunk_payload};
+use crate::world::{ChunkMessages, ChunkSaves, chunk_payload};
 
 /// Chunks `x = 0..CHUNKS` on one row.
 const CHUNKS: i32 = 3;

@@ -29,10 +29,10 @@ pub(in crate::appearance) fn check(
         );
         return;
     }
-    if !entry.body && entry.moving.is_empty() {
+    if !entry.body && entry.moving.is_empty() && entry.model.is_none() {
         wrong(
             origin.at("body:", "body"),
-            "`body: false` with a part in `moving`: nothing else would be drawn",
+            "`body: false` with a `model` or a part in `moving`: nothing else would be drawn",
         );
     }
     if entry.offset.is_some() && !entry.moving.is_empty() {

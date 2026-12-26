@@ -29,11 +29,17 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 11b. **Signal** (ADR 0075). A lever, a line of `copper_wire` up and down steps, a door and a piston at its
     end, a `signal_repeater` after 15 blocks: the wire's look (textures borrowed from other blocks), how
     its arms join, and that its brightness tells its strength.
+11c. **Free models** (ADR 0076). Under the sea: kelp, corals, their fans and the sea grass, near then going
+    away (they stop at 8 chunks: is it too soon?). A cobweb. From afar, land and sea without cubes of plants.
 
 ## The player (10 minutes)
 
 12. **Character.** Its look from every side, its face and hair, in the hand and in third person.
-    Its arms and legs bend in one piece at the elbow and the knee.
+    Its back, arms and legs bend in one piece: waist, chest, elbows, wrists, knees, ankles.
+    Its motions (ADR 0043): stand, walk, run, jump, land, swim, tread water, mine, dance.
+    In first person: look down (chest, legs and feet, standing, walking, running, sneaking), then ahead
+    with an empty hand, a tool and a block; mine and place; stand against a wall: the hand stays whole.
+    Settings, Controls: the three of first person, each at both ends.
 13. **Movement.** Steps, climbing, slippery and bouncing blocks; `/body` with another body, then an
     edited one. In third person (ADR 0074): mine while walking; look around standing, then walk back and
     sideways; start, stop and turn; walk, sprint and sneak, the feet hold the ground; fall from high; climb

@@ -7,6 +7,7 @@ use serde::Deserialize;
 
 use super::check::EntryAt;
 use super::files::TextureSet;
+use super::model::Model;
 use super::moving::MovingPart;
 use super::{AppearanceEntry, FaceName, Overlay, Parts, Textures, Tint};
 use crate::{Condition, ContentError, parse_hex_color};
@@ -196,6 +197,9 @@ impl AppearanceEntry {
         }
         for textures in self.moving.iter_mut().flat_map(MovingPart::written_mut) {
             textures.qualify(pack);
+        }
+        for texture in self.model.iter_mut().flat_map(Model::written_mut) {
+            *texture = format!("{pack}:{texture}");
         }
     }
 }

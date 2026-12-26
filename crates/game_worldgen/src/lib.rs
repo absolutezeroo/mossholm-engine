@@ -128,6 +128,8 @@ pub struct WorldGenerator {
     tops: ColumnCache<(Box<[i32]>, Box<[i32]>)>,
     /// Whether each block id stops the sky (`game_voxel::is_sky_blocker`), by id.
     sky_blockers: Box<[bool]>,
+    /// Whether each block id shows in the far view (`game_voxel::is_seen_from_afar`), by id.
+    seen_from_afar: Box<[bool]>,
     /// Per chunk column, the features reaching it and its tops (`Features::view`).
     views: ColumnCache<FeatureView>,
     /// What generating has cost so far ([`Self::work`]).

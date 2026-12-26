@@ -17,10 +17,10 @@ use game_voxel::{
 };
 
 use super::outcome::block_changed;
-use super::{
-    ArrivesIn, BlockUpdates, ContentRules, FallLimits, FlowBudget, FlowContext, FrameEdits,
-    ResponseLimits, ScheduleLimits, SettleBudget, SignalLimits, SpreadLimits, TimedLimits,
-    TimedRows, TimedRules, TimedWorld,
+use super::{FlowContext, FrameEdits};
+use crate::mechanisms::{
+    ArrivesIn, BlockUpdates, ContentRules, FallLimits, FlowBudget, ResponseLimits, ScheduleLimits,
+    SettleBudget, SignalLimits, SpreadLimits, TimedLimits, TimedRows, TimedRules, TimedWorld,
 };
 use crate::world::{
     ChunkCells, ChunkMessages, ChunkOrigin, ChunkResidency, ModifiedCaps, SavedBlocks, ServerSky,
@@ -28,12 +28,12 @@ use crate::world::{
 };
 
 /// A fluid.
-pub(in crate::edit) const FLOW: &str = "(color: (1, 1, 9), solid: false, opaque: false, breakable: false, placeable: false, components: [fluid(
+pub(crate) const FLOW: &str = "(color: (1, 1, 9), solid: false, opaque: false, breakable: false, placeable: false, components: [fluid(
     spread: (delay_ms: 250, drain_delay_ms: 100, drop_off: 1, slope_search: 4),
     motion: (half_life_ms: 155, sprint_half_life_ms: 329, swim: 2.0, sprint: 4.0, rise: 3.5, sink: 0.5, current: 1.4),
     contact: (breathable: false, damage: 0, ignites: false, extinguishes: true, resets_fall: true))])";
 
-pub(in crate::edit) struct Game {
+pub(crate) struct Game {
     pub world: VoxelWorld,
     pub registry: BlockRegistry,
     /// What the chunks that come are judged with.
@@ -66,15 +66,15 @@ pub(in crate::edit) struct Game {
     pub stored: BTreeMap<ChunkPos, StoredTimed>,
 }
 
-pub(in crate::edit) fn at(x: i32, y: i32, z: i32) -> BlockPos {
+pub(crate) fn at(x: i32, y: i32, z: i32) -> BlockPos {
     BlockPos::new(x, y, z)
 }
 
 /// Where the tests set the block they are about, the others in a line to its east.
-pub(in crate::edit) const START: BlockPos = BlockPos::new(5, 5, 5);
+pub(crate) const START: BlockPos = BlockPos::new(5, 5, 5);
 
 /// The box of a player standing in the middle of `pos`.
-pub(in crate::edit) fn body(pos: BlockPos) -> Aabb {
+pub(crate) fn body(pos: BlockPos) -> Aabb {
     let mut feet = game_voxel::SubBlockPos::from_block(pos);
     feet.x += game_voxel::SUB_BLOCK_UNITS / 2;
     feet.z += game_voxel::SUB_BLOCK_UNITS / 2;
@@ -83,7 +83,7 @@ pub(in crate::edit) fn body(pos: BlockPos) -> Aabb {
 
 /// What a client that holds every chunk is told of `frame`, one that writes no block but as it
 /// settles.
-pub(in crate::edit) fn told(frame: &FrameEdits) -> Vec<WorldToClient> {
+pub(crate) fn told(frame: &FrameEdits) -> Vec<WorldToClient> {
     let mut out = Vec::new();
     if frame.fallen.settled().is_empty() {
         // Nothing moved: each change goes on its own.
@@ -99,7 +99,7 @@ pub(in crate::edit) fn told(frame: &FrameEdits) -> Vec<WorldToClient> {
 
 /// What a client applies of `messages`, as `net::world_sync` does: each change in order, each
 /// revision the next of its chunk.
-pub(in crate::edit) fn apply(
+pub(crate) fn apply(
     world: &mut VoxelWorld,
     registry: &BlockRegistry,
     revisions: &mut BTreeMap<ChunkPos, u32>,
@@ -222,7 +222,7 @@ impl Game {
             timed: Arc::new(TimedRules::new(&self.aging, &self.registry, world)),
             ..ContentRules::clone(rules)
         };
-        self.updates.timed = super::TimedUpdates::default();
+        self.updates.timed = crate::mechanisms::TimedUpdates::default();
         self.follow(rules);
     }
 
@@ -254,7 +254,7 @@ impl Game {
             &owes,
             ArrivesIn {
                 world: &self.world,
-                messages: &self.messages,
+                revision: &|at| self.messages.revision(at),
                 waiting_borders: FlowBudget::default().waiting,
                 now: Tick(self.now),
             },
@@ -485,4 +485,20 @@ impl Game {
         }
         panic!("never calm");
     }
+}
+
+/// The change `index` of `frame` is of the fluid of its cell alone.
+pub(crate) fn fluid_alone(frame: &mut FrameEdits, index: usize) {
+    frame.answered.fluid_alone(index);
+}
+
+/// What a client holding the chunks for which `holds` is true is told of the falls and the pushes of
+/// `frame`.
+pub(crate) fn told_of_falls(
+    frame: &FrameEdits,
+    holds: impl Fn(ChunkPos) -> bool,
+) -> Vec<WorldToClient> {
+    let mut out = Vec::new();
+    frame.fallen.told(holds, &mut out);
+    out
 }

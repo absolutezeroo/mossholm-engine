@@ -12,6 +12,7 @@ mod check;
 mod entry;
 mod files;
 mod layers;
+mod model;
 mod moving;
 mod pack;
 mod playing;
@@ -22,6 +23,7 @@ pub use entry::{AppearanceEntry, Connect, ConnectWith, FaceName, Overlay, Parts,
 use files::read_packs;
 pub use layers::{OverlaidLayer, TiledTexture};
 use layers::{layer_folders, used_layers};
+pub use model::{ElementFace, Model, ModelElement};
 pub use moving::{
     MovingPart, PartAxis, PartBox, PartCurve, PartEase, PartKey, PartMotion, PartMove, PartPose,
     PartRender,
@@ -174,6 +176,14 @@ pub fn load_appearances<S: AsRef<str>>(
                        in all the packs, each counted once for each way its block is turned",
         }]));
     }
+    let models = pack.models(registry);
+    if models.is_crowded() {
+        return Err(LoadError::Invalid(vec![ContentError::OutOfRange {
+            at: "model".to_owned(),
+            expected: "at most 8192 different faces of models in all the packs, each counted once \
+                       for each way its block is turned",
+        }]));
+    }
     Ok(ResolvedAppearances {
         textures: pack.textures,
         overlaid: pack.overlaid,
@@ -187,7 +197,8 @@ pub fn load_appearances<S: AsRef<str>>(
             .with_joins(tiled, joins)
             .with_offsets(offsets)
             .with_turns(fine_turns(registry))
-            .with_moving(moving),
+            .with_moving(moving)
+            .with_models(models),
     })
 }
 
@@ -298,6 +309,9 @@ mod fluid_tests;
 
 #[cfg(test)]
 mod glow_tests;
+
+#[cfg(test)]
+mod model_tests;
 
 #[cfg(test)]
 mod moving_tests;

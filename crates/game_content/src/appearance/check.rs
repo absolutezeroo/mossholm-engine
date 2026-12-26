@@ -5,11 +5,9 @@ use std::collections::BTreeMap;
 
 use game_voxel::BlockRegistry;
 
-use super::entry::{
-    AppearanceEntry, Connect, ConnectWith, MAX_FLUID_FOG_DISTANCE, OffsetEntry, Textures,
-};
+use super::entry::{AppearanceEntry, Connect, ConnectWith, MAX_FLUID_FOG_DISTANCE, OffsetEntry};
 use super::files::TextureSet;
-use super::{moving, states};
+use super::{model, moving, states};
 use crate::texture_meta::MAX_ANIMATION_SPEED;
 use crate::{BlockTag, Condition, ContentError, line_of, parse_hex_color};
 
@@ -44,7 +42,7 @@ pub(super) fn check_connect(
     }
 }
 
-/// Every condition of the entry's `states`, `animation`, `glow` and `moving` names a property of
+/// Every condition of the entry's `states`, `animation`, `glow`, `moving` and `model` names a property of
 /// the block and values it has.
 pub(super) fn check_states(
     origin: &EntryAt<'_>,
@@ -72,7 +70,8 @@ pub(super) fn check_states(
         .chain((animated.enumerate()).map(|(i, when)| ("animation.states", i, when)))
         .chain((glowing.enumerate()).map(|(i, when)| ("glow.states", i, when)))
         .map(|(list, i, when)| (format!("{list}[{i}].when"), when))
-        .chain(moving);
+        .chain(moving)
+        .chain(entry.model.iter().flat_map(model::Model::conditions));
     for (field, when) in conditions {
         for (property, Condition(values)) in when {
             let known = properties
@@ -142,6 +141,7 @@ pub(super) fn check_entry(
     let at = |needle: &str, field: &str| origin.at(needle, field);
     states::check_looks(origin, entry, textures, errors);
     moving::check(origin, entry, textures, errors);
+    model::check(origin, entry, textures, errors);
     if let Some(animation) = &entry.animation {
         let speeds = animation.states.iter().map(|states| states.speed);
         if speeds
@@ -164,9 +164,8 @@ pub(super) fn check_entry(
             });
         }
         let animated = entry
-            .all_textures()
-            .flat_map(Textures::slots)
-            .any(|(_, name, _)| textures.is_animated(name));
+            .played_textures()
+            .any(|name| textures.is_animated(name));
         if !animated {
             errors.push(ContentError::OutOfRange {
                 at: at("animation:", "animation"),

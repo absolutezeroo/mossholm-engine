@@ -8,7 +8,7 @@ use super::check::{EntryAt, check_connect, check_entry, check_states};
 use super::entry::AppearanceEntry;
 use super::playing::GlowTexture;
 use super::turned::{file_name_of, takes_offset, takes_translucent};
-use super::{PackLooks, moving};
+use super::{PackLooks, model, moving};
 use crate::texture_meta::{
     GLOW_SUFFIX, TEXTURE_META_EXTENSION, TextureAnimation, TextureMeta, Tiling,
 };
@@ -295,6 +295,7 @@ fn read_entries<S: AsRef<str>>(
                 }
                 if let Some(registry) = registry {
                     moving::check_block(&origin, &entry, registry, errors);
+                    model::check_block(&origin, &entry, registry, errors);
                     check_states(&origin, &entry, registry, errors);
                 }
                 check_connect(&origin, &entry, registry, tags, errors);

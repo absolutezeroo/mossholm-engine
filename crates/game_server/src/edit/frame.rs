@@ -1,0 +1,18 @@
+//! What the block mechanisms do in a frame of edits, a file each: the state of `crate::mechanisms` says
+//! what is due, and here it is changed in the world, journaled and told like an edit. Their order is
+//! `edit::systems::settle_edits`'s.
+
+mod falls;
+mod flow;
+mod pushes;
+mod responses;
+mod scheduled;
+mod signals;
+mod spreads;
+mod timed;
+
+pub(super) use falls::{Bodies, Fallen, Settling};
+pub(crate) use flow::FlowContext;
+pub(super) use responses::Answered;
+pub(super) use signals::Signalled;
+pub(super) use timed::Aged;
