@@ -12,19 +12,21 @@ use game_profiler::{Measure, Pool};
 use game_voxel::{
     SurfaceTile, appearance::BlockAppearances, far::TileKey, mesher::mesh_surface_tile,
 };
+use game_work::Kind;
 
 use super::tiles::{FarTiles, SliceSpawn, TileMeshes};
 use super::{FarMaterial, FarViewSettings};
 use crate::terrain::chunks::{Appearances, to_bevy_mesh};
 use crate::terrain::culling::GpuCulling;
 use crate::terrain::meshing::MeshQueue;
+use crate::terrain::places::WorkPlaces;
 
 static MESH_TILE: Measure = Measure::new("far.tile");
 /// Bevy's async compute pool, as the tiles use it: other work shares its threads.
 static TILE_POOL: Pool = Pool::new("far tiles");
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(
+    app.init_resource::<WorkPlaces>().add_systems(
         Update,
         run_far_meshing
             .after(crate::terrain::meshing::run_meshing)
@@ -57,6 +59,7 @@ pub fn tiles_at_once(settings: &FarViewSettings, chunks_wait: bool) -> usize {
 pub fn run_far_meshing(
     mut tiles: ResMut<'_, FarTiles>,
     settings: Res<'_, FarViewSettings>,
+    places: Res<'_, WorkPlaces>,
     appearances: Res<'_, Appearances>,
     chunks: Option<Res<'_, MeshQueue>>,
     mut meshes: ResMut<'_, Assets<Mesh>>,
@@ -86,7 +89,8 @@ pub fn run_far_meshing(
         let looks = std::sync::Arc::clone(&appearances.0);
         TILE_POOL.set_threads(pool.thread_num());
         let work = async move { build_tile_meshes(&tile, key, &looks) };
-        let task = pool.spawn(TILE_POOL.track(work));
+        let work = TILE_POOL.track(work);
+        let task = pool.spawn(places.0.run(Kind::FarMeshes, pool.thread_num(), work));
         tiles.start(key, revision, task);
     }
 }

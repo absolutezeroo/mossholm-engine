@@ -11,6 +11,8 @@
 //! - `animation`: picks the clip from `SimVel`/`MoveState`, faces the movement direction, lays
 //!   the arm that holds, mines and uses over it.
 //! - `own_view`: hides its own head from this client's player in first person.
+//! - `from_eyes`: places that body from the eyes for the renderer, so that it does not tremble far
+//!   from the world's origin.
 //! - `held`: the item in each hand, a child of the bone that holds it.
 //! - `parts`: the models a look wears, hung from its bones (ADR 0082).
 //! - `material`: the lit material of held items and parts, shared per source material.
@@ -23,6 +25,7 @@
 
 mod animation;
 mod assets;
+mod from_eyes;
 mod held;
 pub mod light;
 pub(crate) mod looks;
@@ -47,9 +50,9 @@ use crate::content::{ItemsInHand, PlayerCharacter, PlayerCharacters};
 use crate::net::ServerPacks;
 use crate::screens::ContentDir;
 
-#[cfg(test)]
-pub(crate) use animation::shipped_clips;
 pub(crate) use animation::{AnimationSettings, PosesCharacters, animate};
+#[cfg(test)]
+pub(crate) use animation::{carrying_hand, shipped_clips};
 pub(crate) use assets::CharacterKit;
 pub use spawn::Character;
 
@@ -95,6 +98,7 @@ impl Plugin for CharacterPlugin {
                 spawn::plugin,
                 animation::plugin,
                 light::plugin,
+                from_eyes::plugin,
                 held::plugin,
                 looks::plugin,
                 own_view::plugin,

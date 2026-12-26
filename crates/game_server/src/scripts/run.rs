@@ -26,8 +26,10 @@ use game_sim::{
 };
 use game_voxel::{Aabb, BlockPos, SubBlockPos};
 
+use super::containers::ScriptContainers;
 use super::judge::Judged;
 use super::log::{Missed, Trouble};
+use super::sky::Sky;
 use super::tell::Lines;
 use super::world::{Looked, Seen, Vitals};
 use super::{Happened, Heard, ScriptSettings, Scripts, pack_of};
@@ -273,14 +275,19 @@ pub(super) fn run_scripts(
         ResMut<'_, SoundsAsked>,
         Emoting<'_, '_>,
     ),
-    world_limits: Res<'_, WorldLimits>,
-    (settings, judged): (Res<'_, ScriptSettings>, Res<'_, Judged>),
-    tick: Res<'_, game_sim::Tick>,
-    clock: Res<'_, WorldClock>,
+    (settings, judged, world_limits): (
+        Res<'_, ScriptSettings>,
+        Res<'_, Judged>,
+        Res<'_, WorldLimits>,
+    ),
+    (tick, clock): (Res<'_, game_sim::Tick>, Res<'_, WorldClock>),
+    mut sky: Sky<'_, '_>,
+    mut containers: ScriptContainers<'_, '_>,
     // What scripts read by names, copied once: the world's blocks and gauges never change.
-    (mut registry, mut gauge_names): (
+    (mut registry, mut gauge_names, mut item_types): (
         Local<'_, Option<Arc<game_voxel::BlockRegistry>>>,
         Local<'_, Option<Arc<GaugeTable>>>,
+        Local<'_, Option<Arc<Items>>>,
     ),
     mut trouble: Local<'_, Trouble>,
     mut commands: Commands<'_, '_>,
@@ -310,6 +317,12 @@ pub(super) fn run_scripts(
             host.push(event);
         }
     }
+    for event in sky.news(clock.ticks()).into_iter().flatten() {
+        host.push(event);
+    }
+    for (script, event) in containers.news() {
+        host.tell(&script, event);
+    }
     // A player's own emotes wait for a script's word while one decides them.
     asked_of.4.scripts_decide(host.hears(Hook::EmotesAsked));
     if host.waiting() == 0 && !host.has_due(clock.ticks()) && !host.decided() {
@@ -332,6 +345,13 @@ pub(super) fn run_scripts(
         blocks: Arc::clone(registry),
         players,
         now: clock.ticks(),
+        sky: sky.view(clock.ticks()),
+        container_slots: containers.slots(),
+        containers: containers.lend(),
+        items: Arc::clone(
+            item_types
+                .get_or_insert_with(|| Arc::new(items.as_deref().cloned().unwrap_or_default())),
+        ),
         scripted: scripted.as_deref().cloned().unwrap_or_default(),
         gauge_names: Arc::clone(gauge_names.get_or_insert_with(|| {
             let names = present.gauge_names.as_deref();
@@ -345,10 +365,13 @@ pub(super) fn run_scripts(
     let (back, mut ran) = host.run_each(looked, |mut looked, batch| {
         // The world goes back while the commands are made, and the inventories they touch.
         *world.bypass_change_detection() = std::mem::take(&mut looked.world);
+        containers.give_back(std::mem::take(&mut looked.containers));
         let touched: BTreeSet<u32> = (batch.iter())
             .filter_map(|asked| match &asked.command {
                 Command::ItemsGive(give) => Some(give.player),
                 Command::ItemsTake(take) => Some(take.player),
+                Command::ContainersDeposit(moved) => Some(moved.player),
+                Command::ContainersWithdraw(moved) => Some(moved.player),
                 _ => None,
             })
             .collect();
@@ -505,6 +528,73 @@ pub(super) fn run_scripts(
                                 .err(),
                         }
                     }
+                    Command::ContainersLoad(load) => containers
+                        .load(
+                            &asked.script,
+                            block_pos(load.at),
+                            asked.of_a_refusal,
+                            ctx.world,
+                        )
+                        .err()
+                        .map(str::to_owned),
+                    Command::ContainersGive(give) => {
+                        match items.as_deref().and_then(|items| items.id_of(&give.item)) {
+                            None => Some(format!("no item {:?}", give.item)),
+                            Some(kind) => containers
+                                .with(block_pos(give.at), ctx.world, |into| {
+                                    inventories.give_into(into, kind, give.count)
+                                })
+                                .err()
+                                .map(str::to_owned),
+                        }
+                    }
+                    Command::ContainersTake(take) => {
+                        match items.as_deref().and_then(|items| items.id_of(&take.item)) {
+                            None => Some(format!("no item {:?}", take.item)),
+                            Some(kind) => containers
+                                .with(block_pos(take.at), ctx.world, |from| {
+                                    inventories.take_from(from, kind, take.count)
+                                })
+                                .err()
+                                .map(str::to_owned),
+                        }
+                    }
+                    Command::ContainersDeposit(moved) => {
+                        let kind = items.as_deref().and_then(|items| items.id_of(&moved.item));
+                        match (kind, present.living(moved.player)) {
+                            (None, _) => Some(format!("no item {:?}", moved.item)),
+                            (_, Err(why)) => Some(why.to_owned()),
+                            (Some(kind), Ok(player)) => containers
+                                .with(block_pos(moved.at), ctx.world, |into| {
+                                    inventories.transfer(player, into, kind, moved.count, false)
+                                })
+                                .err()
+                                .map(str::to_owned),
+                        }
+                    }
+                    Command::ContainersWithdraw(moved) => {
+                        let kind = items.as_deref().and_then(|items| items.id_of(&moved.item));
+                        match (kind, present.living(moved.player)) {
+                            (None, _) => Some(format!("no item {:?}", moved.item)),
+                            (_, Err(why)) => Some(why.to_owned()),
+                            (Some(kind), Ok(player)) => containers
+                                .with(block_pos(moved.at), ctx.world, |from| {
+                                    inventories.transfer(player, from, kind, moved.count, true)
+                                })
+                                .err()
+                                .map(str::to_owned),
+                        }
+                    }
+                    Command::TimeSet(set) => {
+                        sky.set_hour(set.hour, at_tick.0, inventories.saves()).err()
+                    }
+                    Command::TimeSetRate(set) => sky
+                        .set_rate(set.times, at_tick.0, inventories.saves())
+                        .err(),
+                    Command::WeatherSet(set) => sky
+                        .set_weather(&set.weather, set.seconds, at_tick.0, inventories.saves())
+                        .err(),
+                    Command::WeatherFree => sky.free_weather(at_tick.0, inventories.saves()).err(),
                     Command::GaugesAdd(add) => match thousandths(add.amount) {
                         None => Some("the amount is no number or past a million".to_owned()),
                         Some(amount) => present
@@ -621,6 +711,9 @@ pub(super) fn run_scripts(
                     },
                 }
             };
+            if changes_sky(&asked.command) {
+                looked.sky = sky.view(at_tick.0);
+            }
             if let Some(player) = changed_vitals(&asked.command)
                 && let Some(seen) = looked.players.get_mut(&player)
             {
@@ -642,6 +735,7 @@ pub(super) fn run_scripts(
             }
         }
         looked.world = std::mem::take(world.bypass_change_detection());
+        looked.containers = containers.lend();
         (looked, told)
     });
     let Some(looked) = back else {
@@ -650,6 +744,7 @@ pub(super) fn run_scripts(
         return;
     };
     *world.bypass_change_detection() = looked.world;
+    containers.give_back(looked.containers);
     for seen in looked.players.into_values() {
         if let Some(inventory) = seen.inventory {
             inventories.give_back(seen.entity, inventory);
@@ -719,6 +814,37 @@ fn refusal(command: &Command, why: String) -> ServerRefusedEvent {
             (told.player, told.name) = (Some(set.player), Some(set.name.clone()));
             "screens.set_item"
         }
+        Command::ContainersLoad(load) => {
+            told.at = Some(load.at);
+            "containers.load"
+        }
+        Command::ContainersGive(give) => {
+            (told.at, told.count) = (Some(give.at), Some(give.count));
+            told.name = Some(give.item.clone());
+            "containers.give"
+        }
+        Command::ContainersTake(take) => {
+            (told.at, told.count) = (Some(take.at), Some(take.count));
+            told.name = Some(take.item.clone());
+            "containers.take"
+        }
+        Command::ContainersDeposit(moved) => {
+            (told.player, told.at) = (Some(moved.player), Some(moved.at));
+            (told.name, told.count) = (Some(moved.item.clone()), Some(moved.count));
+            "containers.deposit"
+        }
+        Command::ContainersWithdraw(moved) => {
+            (told.player, told.at) = (Some(moved.player), Some(moved.at));
+            (told.name, told.count) = (Some(moved.item.clone()), Some(moved.count));
+            "containers.withdraw"
+        }
+        Command::TimeSet(_) => "time.set",
+        Command::TimeSetRate(_) => "time.set_rate",
+        Command::WeatherSet(set) => {
+            told.name = Some(set.weather.clone());
+            "weather.set"
+        }
+        Command::WeatherFree => "weather.free",
         Command::GaugesAdd(add) => {
             (told.player, told.name) = (Some(add.player), Some(add.gauge.clone()));
             "gauges.add"
@@ -802,6 +928,16 @@ fn warn_of(missed: &Missed) {
         script,
         "the scripts could not do all they asked; last refused: {why}"
     );
+}
+
+fn changes_sky(command: &Command) -> bool {
+    matches!(
+        command,
+        Command::TimeSet(_)
+            | Command::TimeSetRate(_)
+            | Command::WeatherSet(_)
+            | Command::WeatherFree
+    )
 }
 
 /// The player whose gauges or statuses `command` changes, its own handlers reading them after.

@@ -245,6 +245,7 @@ const ALLOWED_DEPS: &[(&str, &[&str])] = &[
             "game_persistence",
             "game_profiler",
             "game_profiler_bevy",
+            "game_work",
             "game_script",
         ],
     ),
@@ -259,6 +260,7 @@ const ALLOWED_DEPS: &[(&str, &[&str])] = &[
             "game_net",
             "game_profiler",
             "game_profiler_bevy",
+            "game_work",
         ],
     ),
     // The only crate that depends on both the client and the server (ADR 0018), and on the
@@ -277,6 +279,7 @@ const ALLOWED_DEPS: &[(&str, &[&str])] = &[
             "game_client",
             "game_profiler",
             "game_profiler_bevy",
+            "game_work",
         ],
     ),
     // Load-test bots (ADR 0030): a headless client's layer without rendering, content files
@@ -296,6 +299,8 @@ const ALLOWED_DEPS: &[(&str, &[&str])] = &[
     ("game_profiler", &[]),
     // Its hold on Bevy's systems, headless.
     ("game_profiler_bevy", &["game_profiler"]),
+    // The places the work behind the frame shares (ADR 0089), std only: it reads a clock too.
+    ("game_work", &[]),
     // Std only.
     ("xtask", &[]),
 ];

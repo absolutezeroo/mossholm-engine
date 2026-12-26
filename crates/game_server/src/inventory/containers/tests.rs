@@ -12,7 +12,7 @@ use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkStorage, SUB_BLOCK_UNITS, Sub
 
 use super::*;
 use crate::edit::EditHolds;
-use crate::inventory::requests::{UiRequest, UiRequests, apply_ui_requests};
+use crate::inventory::requests::{ContainerUsed, UiRequest, UiRequests, apply_ui_requests};
 use crate::inventory::{InventoryLimits, ItemIds, SlotActionLimits};
 use crate::session::SessionPlayer;
 use crate::world::ChunkSaves;
@@ -206,4 +206,33 @@ fn an_open_chest_is_checked_while_another_is_read() {
     assert_eq!(open(&app, player), None);
     let session = app.world().get::<ScreenSession>(player).unwrap();
     assert_eq!(session.opening(), Some(other), "still waited for");
+}
+
+#[derive(Resource, Default)]
+struct Told(Vec<(String, u32, bool)>);
+
+#[test]
+fn what_a_player_moves_in_and_out_is_told_once_an_item() {
+    let (mut app, player, _, cell) = app();
+    app.init_resource::<Told>().add_observer(
+        |used: On<'_, '_, ContainerUsed>, mut told: ResMut<'_, Told>| {
+            told.0.push((used.item.clone(), used.count, used.put));
+        },
+    );
+    used(&mut app, player, cell);
+    let (number, _) = open(&app, player).expect("open");
+    let own = SlotRef {
+        container: Container::Player,
+        slot: 0,
+    };
+    let theirs = SlotRef {
+        container: Container::Screen { session: number },
+        slot: 0,
+    };
+    moved(&mut app, player, own, theirs);
+    moved(&mut app, player, theirs, SlotRef { slot: 1, ..theirs });
+    moved(&mut app, player, SlotRef { slot: 1, ..theirs }, own);
+    let told = &app.world().resource::<Told>().0;
+    let put = (BLOCK.to_owned(), 10, true);
+    assert_eq!(told, &[put, (BLOCK.to_owned(), 10, false)]);
 }

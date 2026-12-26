@@ -83,6 +83,8 @@ pub use session::LocalWorld;
 pub use session::{LeaveSession, LeavingWork, MenuNotice, SessionReset, notify};
 pub use settings::ClientSettings;
 pub use terrain::look_files::LookFiles;
+/// The places of the process: the `game` binary gives them to its server too (ADR 0089).
+pub use terrain::places::WorkPlaces;
 pub use terrain::textures::BlockTextures;
 /// What is told to the player, worded in their language when it is shown (ADR 0073).
 pub use texts::Said;

@@ -7,9 +7,11 @@ use bevy::prelude::*;
 use game_content::screens::SlotHolder;
 use game_protocol::SlotAction;
 use game_sim::Tick;
+use game_voxel::BlockPos;
 
 use super::actions::Rejected;
 use super::containers::{ContainerTold, Containers};
+use super::moves;
 use super::sync::Told;
 use super::system::{ItemSystem, OpenContainer};
 use crate::edit::EditHolds;
@@ -35,6 +37,17 @@ pub(crate) enum UiRequest {
     OpenInventory,
     ScreenAction { session: u16, action: u8 },
     CloseScreen { session: u16 },
+}
+
+/// A player's action left a container holding more or fewer of an item, for whoever listens.
+#[derive(Event, Clone, PartialEq, Eq, Debug)]
+pub(crate) struct ContainerUsed {
+    pub(crate) player: Entity,
+    pub(crate) cell: BlockPos,
+    pub(crate) item: String,
+    pub(crate) count: u32,
+    /// Put there, rather than taken out.
+    pub(crate) put: bool,
 }
 
 /// The rate of one player's slot actions and screen requests (`server.ron`).
@@ -150,6 +163,9 @@ pub(super) fn apply_ui_requests(
                             .and_then(|screen| screens.defs.get(screen))
                             .map(|(_, screen)| screen.slots_of(SlotHolder::Block)),
                     );
+                    let before = open.and_then(|((_, cell), slots)| {
+                        Some(moves::totals(containers.get(cell)?, slots))
+                    });
                     let container = match open {
                         Some(((number, cell), slots)) => {
                             containers.get_mut(cell).map(|inventory| OpenContainer {
@@ -163,8 +179,20 @@ pub(super) fn apply_ui_requests(
                     };
                     let done = items.act(player, action, &groups, container);
                     // The next edit reads whether the cell still holds something.
-                    if let Some(((_, cell), _)) = open {
+                    if let Some(((_, cell), slots)) = open {
                         containers.note(cell, &mut holds);
+                        if let Some((before, now)) = before.zip(containers.get(cell)) {
+                            let after = moves::totals(now, slots);
+                            for (item, count, put) in moves::changes(&before, &after) {
+                                commands.trigger(ContainerUsed {
+                                    player,
+                                    cell,
+                                    item,
+                                    count,
+                                    put,
+                                });
+                            }
+                        }
                     }
                     match done {
                         Ok(Some(slot)) => {

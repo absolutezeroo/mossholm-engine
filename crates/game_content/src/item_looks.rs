@@ -7,7 +7,8 @@
 //! Looks only: neither in the content hash nor sent to clients.
 //!
 //! An item is drawn upright in a space of its own, in blocks: its head up (+Y), the edge it strikes
-//! with forward (-Z), its grip at the origin. [`HandPlace`] says how the hand holds that.
+//! with forward (-Z), its grip at the origin. [`HandPlace`] says how the hand holds that, as the
+//! others see it and, where it differs, as its own player does in first person. [`IconPlace`] says how a slot shows a block.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -60,6 +61,14 @@ struct ItemLookFile {
     /// How the item is held: its size and its place in the hand.
     #[serde(default)]
     hand: HandPlace,
+    /// How its own player sees it held in first person, where that is not as `hand` says: the arm is
+    /// raised in front of the eyes there.
+    #[serde(default)]
+    first_person: HandPlace,
+    /// How the block it places is drawn in a slot, for an item without a model nor a picture of its
+    /// own.
+    #[serde(default)]
+    icon: IconPlace,
 }
 
 /// How the hand holds an item, over what its kind (a model, a picture, a block) has by itself.
@@ -77,6 +86,23 @@ pub struct HandPlace {
     pub size: Option<f32>,
 }
 
+/// How a slot shows the block an item places: as it is in the world, seen from above one of its corners,
+/// unless this says otherwise.
+#[derive(Clone, Copy, PartialEq, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IconPlace {
+    /// Degrees about x, y and z, turned about y first, then x, then z, from its side towards +Z seen
+    /// straight; `(30, -45, 0)` when left out.
+    #[serde(default)]
+    pub turn: Option<[f32; 3]>,
+    /// Times as large as what fits the slot; 1 when left out.
+    #[serde(default)]
+    pub size: Option<f32>,
+    /// Its side towards +Z alone, as a flat picture. A block made only of slanted sheets always is.
+    #[serde(default)]
+    pub flat: bool,
+}
+
 /// What an item is drawn from, its path from the content folder.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum ItemDrawn {
@@ -91,6 +117,10 @@ pub enum ItemDrawn {
 pub struct ItemLook {
     pub drawn: ItemDrawn,
     pub hand: HandPlace,
+    /// Over `hand`, for its own player in first person.
+    pub first_person: HandPlace,
+    /// Of an item drawn as its block.
+    pub icon: IconPlace,
     /// The file that says so, as messages show it.
     pub file: String,
 }
@@ -164,25 +194,46 @@ fn read(pack: &str, file: &str, src: &str) -> Result<ItemLook, ContentError> {
         (None, Some(picture)) => ItemDrawn::Picture(within(picture, "png")?),
         (None, None) => ItemDrawn::Block,
     };
-    let hand = read.hand;
-    // `contains` and `<=` are false for what is no number.
-    if !(hand.turn.iter().flatten()).all(|degrees| degrees.abs() <= 360.0) {
-        return Err(refused("a `turn` takes -360 to 360 degrees".to_owned()));
+    for (field, place) in [("hand", read.hand), ("first_person", read.first_person)] {
+        check_place(place).map_err(|wrong| refused(format!("`{field}`: {wrong}")))?;
     }
-    if !(hand.offset.iter().flatten()).all(|blocks| blocks.abs() <= FARTHEST) {
-        return Err(refused(format!(
-            "an `offset` takes -{FARTHEST} to {FARTHEST} blocks"
-        )));
+    let icon = read.icon;
+    if icon != IconPlace::default() && drawn != ItemDrawn::Block {
+        return Err(refused(
+            "an `icon` is of a block: a `picture` is its own, a `model` has none".to_owned(),
+        ));
     }
-    if !(hand.size.iter()).all(|size| SIZES.contains(size)) {
-        let (least, most) = SIZES.into_inner();
-        return Err(refused(format!("a `size` takes {least} to {most}")));
-    }
+    let as_held = HandPlace {
+        turn: icon.turn,
+        offset: None,
+        size: icon.size,
+    };
+    check_place(as_held).map_err(|wrong| refused(format!("`icon`: {wrong}")))?;
     Ok(ItemLook {
         drawn,
-        hand,
+        hand: read.hand,
+        first_person: read.first_person,
+        icon,
         file: file.to_owned(),
     })
+}
+
+/// What is out of bounds in `place`, if anything.
+fn check_place(place: HandPlace) -> Result<(), String> {
+    // `contains` and `<=` are false for what is no number.
+    if !(place.turn.iter().flatten()).all(|degrees| degrees.abs() <= 360.0) {
+        return Err("a `turn` takes -360 to 360 degrees".to_owned());
+    }
+    if !(place.offset.iter().flatten()).all(|blocks| blocks.abs() <= FARTHEST) {
+        return Err(format!(
+            "an `offset` takes -{FARTHEST} to {FARTHEST} blocks"
+        ));
+    }
+    if !(place.size.iter()).all(|size| SIZES.contains(size)) {
+        let (least, most) = SIZES.into_inner();
+        return Err(format!("a `size` takes {least} to {most}"));
+    }
+    Ok(())
 }
 
 /// The looks that are never seen and the items never drawn, one line each: a look for no item of

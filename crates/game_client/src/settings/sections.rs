@@ -125,6 +125,12 @@ section! {
         mesh_threads: usize = 0..=64 => {
             apply: Apply::Restart,
         },
+        /// Works run at once behind the frame at most (chunks made, lit and meshed, and the far
+        /// view), so that the frame keeps threads of the machine to itself; 0: half of them; as
+        /// many as there are, or more: no limit (read at start-up).
+        background_places: usize = 0..=256 => {
+            apply: Apply::Restart,
+        },
         /// Chunks handed at once to each of those threads at most: too few and they wait for
         /// the next frame, too many and a chunk is chosen long before it is meshed.
         mesh_tasks_per_thread: usize = 1..=256 => {

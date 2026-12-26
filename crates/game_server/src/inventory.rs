@@ -6,6 +6,7 @@
 mod actions;
 mod containers;
 mod ids;
+mod moves;
 mod requests;
 mod sync;
 mod system;
@@ -24,14 +25,18 @@ use crate::edit::{BlockStock, EditHolds};
 use crate::schedule::ServerSet;
 use crate::screens::{PackScreens, ScreenSession};
 
-use containers::{ContainerBlocks, Containers};
+pub(crate) use containers::{ContainerBlocks, Containers};
+#[cfg(test)]
+pub(crate) use containers::{follow_content, serve_containers};
 pub use ids::ItemIds;
+pub(crate) use moves::{held, room};
+pub(crate) use requests::ContainerUsed;
 pub(crate) use requests::{
     DEFAULT_SLOT_ACTION_BURST, DEFAULT_SLOT_ACTION_REFILL_TICKS, SLOT_ACTION_BURST_RANGE,
     SLOT_ACTION_REFILL_TICKS_RANGE, UiRequest, UiRequests,
 };
 pub use requests::{SelectedSlot, SlotActionLimits};
-pub(crate) use system::{ItemSystem, Refused, count_stocks, take_placed};
+pub(crate) use system::{ContainerSlots, ItemSystem, Refused, count_stocks, take_placed};
 
 /// Default of `inventory_slots` in `server.ron`.
 pub const DEFAULT_INVENTORY_SLOTS: u32 = 36;

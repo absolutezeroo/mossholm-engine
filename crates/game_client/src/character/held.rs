@@ -5,7 +5,9 @@
 //! An item is drawn from what its pack says (`assets/items/`): a model, a picture given thickness
 //! ([`shape::of_picture`]), else the block it places ([`shape::of_block`]). Each is built once, when
 //! first held, and shared by every hand ([`Drawn`]); what the packs' files or the world's content
-//! change builds them all again. Lit as the character is (`super::material`, `super::light`).
+//! change builds them all again. In first person its own player sees an arm raised before the eyes, not
+//! one that hangs: the same item is held another way there ([`Places`]). Lit as the character is
+//! (`super::material`, `super::light`).
 
 mod icons;
 mod shape;
@@ -13,7 +15,7 @@ mod shape;
 use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use bevy::world_serialization::WorldInstanceReady;
-use game_content::item_looks::{HandPlace, ItemDrawn};
+use game_content::item_looks::{HandPlace, ItemDrawn, ItemLook};
 use game_sim::{Blocks, Items};
 use game_voxel::ItemTypeId;
 
@@ -22,6 +24,7 @@ use super::material::{CharacterMaterial, LitMaterials, Spawned};
 use super::spawn::{CharacterModel, KeyBones};
 use crate::content::ItemsInHand;
 use crate::net::players::smoothing::OtherPlayer;
+use crate::player::camera::OrbitCamera;
 use crate::player::control::{LocalHand, LocalPlayer};
 use crate::terrain::chunks::Appearances;
 use crate::terrain::textures::BlockPixels;
@@ -40,6 +43,42 @@ struct InModel {
     item: Option<ItemTypeId>,
     /// What draws it, a child of [`KeyBones::hand`].
     drawn: Option<Entity>,
+    /// It is held as its own player sees it in first person.
+    first_person: bool,
+}
+
+/// How one item is held, as the others see it and as its own player does in first person.
+#[derive(Clone, Copy, PartialEq, Debug)]
+struct Places {
+    hand: Transform,
+    first_person: Transform,
+}
+
+impl Places {
+    /// As `look` says, and as `own` does where it says nothing. What a file says of the hand holds in first
+    /// person too, unless it says otherwise there.
+    fn new(look: Option<&ItemLook>, own: [Held; 2]) -> Self {
+        let hand = look.map(|look| look.hand).unwrap_or_default();
+        let first_person = look.map(|look| look.first_person).unwrap_or_default();
+        let first_person = HandPlace {
+            turn: first_person.turn.or(hand.turn),
+            offset: first_person.offset.or(hand.offset),
+            size: first_person.size.or(hand.size),
+        };
+        let [own_hand, own_first_person] = own;
+        Self {
+            hand: place(hand, own_hand),
+            first_person: place(first_person, own_first_person),
+        }
+    }
+
+    fn seen(&self, first_person: bool) -> Transform {
+        if first_person {
+            self.first_person
+        } else {
+            self.hand
+        }
+    }
 }
 
 /// An item built, for any hand.
@@ -57,7 +96,7 @@ enum Look {
 #[derive(Resource, Default, Debug)]
 struct Drawn {
     /// `None`: one that cannot be drawn, told once.
-    items: HashMap<ItemTypeId, Option<(Look, Transform)>>,
+    items: HashMap<ItemTypeId, Option<(Look, Places)>>,
     /// The materials the models among them came with, once spawned.
     imported: HashSet<AssetId<StandardMaterial>>,
     /// The frames hands stay empty: until the asset server let go of what was drawn, it would give
@@ -145,15 +184,14 @@ struct Workshop<'w> {
 
 impl Workshop<'_> {
     /// `item` as any hand holds it; `None` when it has no look and places no block.
-    fn build(&mut self, item: ItemTypeId) -> Option<(Look, Transform)> {
+    fn build(&mut self, item: ItemTypeId) -> Option<(Look, Places)> {
         let item = self.items.as_ref()?.0.get(item)?;
         let look = self.looks.0.looks.get(&item.name);
-        let hand = look.map(|look| look.hand).unwrap_or_default();
         let shape = match look.map(|look| &look.drawn) {
             Some(ItemDrawn::Model(model)) => {
                 let scene = GltfAssetLabel::Scene(0).from_asset(model.clone());
                 let scene = self.server.as_ref()?.load(scene);
-                return Some((Look::Model(scene), place(hand, UPRIGHT)));
+                return Some((Look::Model(scene), Places::new(look, UPRIGHT)));
             }
             Some(ItemDrawn::Picture(picture)) => {
                 shape::of_picture(self.looks.0.pictures.get(picture)?)
@@ -163,10 +201,12 @@ impl Workshop<'_> {
                 let block = blocks.default_state(blocks.type_of(item.places.as_ref()?)?)?;
                 let looks = &self.appearances.as_ref()?.0;
                 let shape = shape::of_block(blocks, looks, self.pixels.as_ref()?, block)?;
-                return Some((self.mesh(shape), place(hand, BLOCK)));
+                let places = Places::new(look, BLOCK);
+                return Some((self.mesh(shape), places));
             }
         };
-        Some((self.mesh(shape), place(hand, UPRIGHT)))
+        let places = Places::new(look, UPRIGHT);
+        Some((self.mesh(shape), places))
     }
 
     fn mesh(&mut self, shape: Shape) -> Look {
@@ -185,6 +225,7 @@ impl Workshop<'_> {
 }
 
 /// How the hand holds what its look says nothing of: degrees, blocks, and times as large as drawn.
+#[derive(Clone, Copy)]
 struct Held {
     turn: [f32; 3],
     offset: [f32; 3],
@@ -192,17 +233,33 @@ struct Held {
 }
 
 /// Its head forward and its edge down, for an arm that hangs: up and forward once the arm is raised.
-const UPRIGHT: Held = Held {
-    turn: [-90.0, 0.0, 0.0],
-    offset: [0.0; 3],
-    size: 1.0,
-};
-/// In front of the fist, an edge towards who faces the player.
-const BLOCK: Held = Held {
-    turn: [0.0, 45.0, 0.0],
-    offset: [0.0, 0.0, -0.2],
-    size: 0.3,
-};
+/// In first person, leaning ahead: drawn back to strike, it never goes behind the eyes.
+const UPRIGHT: [Held; 2] = [
+    Held {
+        turn: [-90.0, 0.0, 0.0],
+        offset: [0.0; 3],
+        size: 1.0,
+    },
+    Held {
+        turn: [-125.0, 12.0, 0.0],
+        offset: [0.0; 3],
+        size: 1.0,
+    },
+];
+/// In front of the fist, an edge towards who faces the player. In first person, its top up and two of
+/// its sides seen while the raised arm is still (`player.ron`'s first-person clips turn the hand).
+const BLOCK: [Held; 2] = [
+    Held {
+        turn: [0.0, 45.0, 0.0],
+        offset: [0.0, 0.0, -0.2],
+        size: 0.3,
+    },
+    Held {
+        turn: [-96.3, -7.8, -50.6],
+        offset: [0.0, -0.02, -0.2],
+        size: 0.3,
+    },
+];
 
 fn place(said: HandPlace, own: Held) -> Transform {
     let [x, y, z] = said.turn.unwrap_or(own.turn).map(f32::to_radians);
@@ -213,7 +270,7 @@ fn place(said: HandPlace, own: Held) -> Transform {
     }
 }
 
-/// Puts in each hand what it holds, when that changed.
+/// Puts in each hand what it holds, when that changed, or how it is seen.
 fn hold_items(
     mut commands: Commands<'_, '_>,
     mut models: Query<
@@ -224,6 +281,7 @@ fn hold_items(
     >,
     characters: Query<'_, '_, (Option<&OtherPlayer>, Has<LocalPlayer>)>,
     hand: Option<Res<'_, LocalHand>>,
+    cameras: Query<'_, '_, &OrbitCamera>,
     mut drawn: ResMut<'_, Drawn>,
     mut workshop: Workshop<'_>,
 ) {
@@ -231,15 +289,26 @@ fn hold_items(
         drawn.emptied -= 1;
         return;
     }
+    let from_eyes = cameras.iter().any(|camera| camera.eyes().is_some());
     for (model, parent, bones, in_model) in &mut models {
         let character = parent.parent();
-        let item = match characters.get(character) {
-            Ok((Some(other), _)) => other.item(),
-            Ok((None, true)) => hand.as_ref().and_then(|hand| hand.item),
-            _ => None,
+        let (item, first_person) = match characters.get(character) {
+            Ok((Some(other), _)) => (other.item(), false),
+            Ok((None, true)) => (hand.as_ref().and_then(|hand| hand.item), from_eyes),
+            _ => (None, false),
         };
         let before = in_model.as_deref().copied().unwrap_or_default();
         if before.item == item {
+            // The same item, seen from elsewhere.
+            if before.first_person != first_person
+                && let Some(mut in_model) = in_model
+            {
+                in_model.first_person = first_person;
+                let built = item.and_then(|item| drawn.items.get(&item)?.as_ref());
+                if let (Some((_, places)), Some(child)) = (built, before.drawn) {
+                    commands.entity(child).try_insert(places.seen(first_person));
+                }
+            }
             continue;
         }
         if let Some(gone) = before.drawn {
@@ -259,10 +328,15 @@ fn hold_items(
             });
             built.clone()
         });
-        let child = look
-            .zip(bones.hand)
-            .map(|((look, transform), bone)| put(&mut commands, character, bone, look, transform));
-        let now = InModel { item, drawn: child };
+        let child = look.zip(bones.hand).map(|((look, places), bone)| {
+            let transform = places.seen(first_person);
+            put(&mut commands, character, bone, look, transform)
+        });
+        let now = InModel {
+            item,
+            drawn: child,
+            first_person,
+        };
         match in_model {
             Some(mut in_model) => *in_model = now,
             None => {

@@ -69,7 +69,8 @@ cargo nextest run -p game_client --features debug_remote --locked
   cannot see conflicts on `Assets<T>` or through `Commands`: order those by hand, and what
   writes an asset in `PostUpdate` runs `.before(AssetEventSystems)` (else drawn a frame late).
 - Nothing blocks the frame: chunks are meshed on `meshing::MeshThreads`, the other background
-  work runs on `AsyncComputeTaskPool` tasks (never on the chunks' threads), integrated-server
+  work runs on `AsyncComputeTaskPool` tasks (never on the chunks' threads), what lasts more than a
+  millisecond only while it has a place (`terrain::places::WorkPlaces`, ADR 0089), integrated-server
   mailboxes use `try_lock` and never wait, `LeavingWork` is polled, no name lookup in
   `parse_address`.
 - On the main thread, never sample 34³ blocks via `VoxelWorld::block` nor convert vertex colours.
@@ -120,6 +121,8 @@ cargo nextest run -p game_client --features debug_remote --locked
   player (`LitMaterials::lit_of`, also for anything attached to a bone); per-player colour
   through a `MeshTag`, never the material. Clips, strides and contacts are the packs'
   (`assets/animations/`), never named in the code.
+- `NoFrustumCulling` on a mesh of a character, an item or a part means "placed from the eyes" to
+  `character/vertex.wesl`: only `character/from_eyes.rs` gives it.
 - A new shader or material gets something drawn with it in `draw_everything`
   (`src/shading/shader_tests.rs`), or its test fails: no pipeline, so nothing compiled it.
 - Every visual change comes with a before/after screenshot, shown to the owner.

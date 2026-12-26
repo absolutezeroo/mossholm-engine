@@ -214,7 +214,7 @@ fn consume(
                         .consumed(kind, &mut draw);
                         // With the item, in the tick's batch: neither without the other.
                         if way.stack.is_some() {
-                            let batch = items.batch();
+                            let batch = items.saves();
                             saves.save(batch, *session, Some(gauges.reborrow()), Some(&statuses));
                         }
                     }

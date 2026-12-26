@@ -11,17 +11,19 @@ use game_script::{
     Asked, BlocksBreakingEvent, BlocksPlacingEvent, BlocksUsingEvent, Command, Event, Hook,
     PlayersTellCommand, Pos, ScriptHost,
 };
-use game_sim::{Blocks, GaugeNames, SimPos, Statuses, Tick, VoxelWorld};
+use game_sim::{Blocks, GaugeNames, SimPos, Skies, Statuses, Tick, VoxelWorld};
 use game_voxel::BlockRegistry;
 
 use super::Scripts;
+use super::sky::SkyView;
 use super::world::{Looked, Seen, Vitals};
 use crate::edit::{Ask, Doing, HeldEdits, Judge};
 use crate::gauges::{GaugeRules, PlayerGauges};
-use crate::inventory::{Inventory, SelectedSlot};
+use crate::inventory::{Containers, Inventory, SelectedSlot};
 use crate::mechanisms::BlockScripts;
 use crate::screens::{PackScreens, ScreenSession};
 use crate::session::SessionPlayer;
+use crate::skies::{WorldDay, WorldWeather};
 use crate::world::WorldClock;
 
 /// How long a player is told why it was refused.
@@ -38,6 +40,7 @@ pub(super) struct View {
     gauge_names: Arc<GaugeTable>,
     players: BTreeMap<u32, Seen>,
     now: u64,
+    sky: SkyView,
     /// The runtime kept the world it was lent: a fault of the engine.
     pub(super) lost: bool,
 }
@@ -89,6 +92,11 @@ impl Judge for ScriptJudge {
             now: view.now,
             scripted: view.scripted.clone(),
             gauge_names: Arc::clone(&view.gauge_names),
+            sky: view.sky.clone(),
+            // Not read while an edit is decided.
+            containers: Containers::default(),
+            container_slots: Arc::default(),
+            items: Arc::default(),
         };
         let (back, refused) = host.decide(looked, &event);
         match back {
@@ -142,6 +150,11 @@ pub(super) fn look(
     blocks: Res<'_, Blocks>,
     scripted: Option<Res<'_, BlockScripts>>,
     (rules, names): (Option<Res<'_, GaugeRules>>, Option<Res<'_, GaugeNames>>),
+    (day, weather, skies): (
+        Res<'_, WorldDay>,
+        Res<'_, WorldWeather>,
+        Option<Res<'_, Skies>>,
+    ),
 ) {
     if !links.iter().any(HeldEdits::has_edit) {
         return;
@@ -159,6 +172,7 @@ pub(super) fn look(
             Arc::new(names.map_or_else(GaugeTable::default, |names| names.0.clone()));
     }
     view.now = clock.ticks();
+    view.sky = SkyView::at(&day, &weather, skies.as_deref(), view.now);
     let rules = rules.as_deref().map(|rules| &rules.0);
     let at_tick = (view.now, Tick(tick.0.wrapping_add(1)));
     view.players = (players.iter())

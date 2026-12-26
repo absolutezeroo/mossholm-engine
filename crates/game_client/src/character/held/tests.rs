@@ -223,6 +223,76 @@ fn every_shipped_item_is_drawn() {
     }
 }
 
+/// Seen from its eyes, then from outside, the same block in the same hand is held as each view has it, and
+/// built once.
+#[test]
+fn an_item_is_held_another_way_in_first_person() {
+    let (mut app, bone) = world();
+    let camera = app.world_mut().spawn(OrbitCamera::default()).id();
+    let block = item(&app, |item| item.places.is_some());
+    hold(&mut app, Some(block));
+    let mesh = in_hand(&app, bone);
+    let held = |app: &App| {
+        let child = app.world().get::<Children>(bone).unwrap()[0];
+        *app.world().get::<Transform>(child).unwrap()
+    };
+    let places = Places::new(None, BLOCK);
+    assert_ne!(places.hand, places.first_person);
+    assert_eq!(held(&app), places.hand);
+    for (eyes, wanted) in [
+        (Some(Vec3::Y), places.first_person),
+        (None, places.hand),
+        (Some(Vec3::Y), places.first_person),
+    ] {
+        let mut seen = app.world_mut().get_mut::<OrbitCamera>(camera).unwrap();
+        seen.see_from(eyes);
+        app.update();
+        assert_eq!(held(&app), wanted);
+        assert_eq!(in_hand(&app, bone), mesh);
+    }
+    // Another item, taken while in first person.
+    let tool = item(&app, |item| item.tool.is_some());
+    hold(&mut app, Some(tool));
+    assert_eq!(held(&app), Places::new(None, UPRIGHT).first_person);
+}
+
+/// In first person: what its file says there, then what it says of the hand, then what its kind has.
+#[test]
+fn the_first_person_falls_back_on_the_hand() {
+    let look = ItemLook {
+        drawn: game_content::item_looks::ItemDrawn::Block,
+        hand: HandPlace {
+            offset: Some([0.0, 1.0, 0.0]),
+            size: Some(2.0),
+            turn: None,
+        },
+        first_person: HandPlace {
+            size: Some(0.5),
+            ..HandPlace::default()
+        },
+        icon: game_content::item_looks::IconPlace::default(),
+        file: String::new(),
+    };
+    let places = Places::new(Some(&look), BLOCK);
+    assert_eq!(places.hand.scale, Vec3::splat(2.0));
+    assert_eq!(places.first_person.scale, Vec3::splat(0.5));
+    assert_eq!(places.first_person.translation, Vec3::Y);
+    let own = Places::new(None, BLOCK).first_person;
+    assert_eq!(places.first_person.rotation, own.rotation);
+}
+
+/// A block was shown its top to its player, a side up: held still, it is the right way up on the screen,
+/// and so are the tools, whose head is ahead of their grip.
+#[test]
+fn a_held_item_is_the_right_way_up_from_its_eyes() {
+    let hand = super::super::carrying_hand();
+    let block = hand * place(HandPlace::default(), BLOCK[1]).rotation;
+    assert!((block * Vec3::Y).y > 0.95, "{}", block * Vec3::Y);
+    let tool = hand * place(HandPlace::default(), UPRIGHT[1]).rotation;
+    let head = tool * Vec3::Y;
+    assert!(head.y > 0.5 && head.z < 0.0, "{head}");
+}
+
 /// How it is held: what its file says over what its kind has.
 #[test]
 fn a_look_changes_only_what_it_says_of_the_hand() {
@@ -230,7 +300,7 @@ fn a_look_changes_only_what_it_says_of_the_hand() {
         size: Some(2.0),
         ..HandPlace::default()
     };
-    let held = place(said, UPRIGHT);
+    let held = place(said, UPRIGHT[0]);
     assert_eq!(held.scale, Vec3::splat(2.0));
     // Head up becomes forward, and the edge down.
     assert!(held.rotation.mul_vec3(Vec3::Y).distance(Vec3::NEG_Z) < 1e-6);

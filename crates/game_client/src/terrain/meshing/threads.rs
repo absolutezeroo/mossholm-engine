@@ -5,8 +5,10 @@
 use bevy::prelude::*;
 use bevy::tasks::{Task, TaskPool, TaskPoolBuilder, available_parallelism};
 use game_profiler::Pool;
+use game_work::Kind;
 
 use super::MeshingSettings;
+use crate::terrain::places::WorkPlaces;
 
 /// Name of the threads; `TaskPoolBuilder` appends the index: `chunk mesh (0)`.
 const THREAD_NAME: &str = "chunk mesh";
@@ -31,10 +33,11 @@ impl MeshThreads {
         }
     }
 
-    /// Runs `work` on the pool, started here if this is its first task.
+    /// Runs `work` on the pool, started here if this is its first task, while it has a place.
     pub fn spawn<T: Send + 'static>(
         &mut self,
         settings: &MeshingSettings,
+        places: &WorkPlaces,
         work: impl Future<Output = T> + Send + 'static,
     ) -> Task<T> {
         let pool = self.0.get_or_insert_with(|| {
@@ -46,7 +49,8 @@ impl MeshThreads {
             info!(threads = pool.thread_num(), "chunk mesh pool started");
             pool
         });
-        pool.spawn(MESH_POOL.track(work))
+        let work = MESH_POOL.track(work);
+        pool.spawn(places.0.run(Kind::Meshes, pool.thread_num(), work))
     }
 }
 
@@ -78,7 +82,7 @@ mod tests {
         assert_eq!(MeshThreads::wanted(&settings), 3);
         let mut threads = MeshThreads::default();
         assert!(threads.0.is_none(), "no thread before the first mesh");
-        let task = threads.spawn(&settings, async { 7 });
+        let task = threads.spawn(&settings, &WorkPlaces::default(), async { 7 });
         assert_eq!(bevy::tasks::block_on(task), 7);
         assert_eq!(threads.0.as_ref().map(TaskPool::thread_num), Some(3));
     }

@@ -16,7 +16,7 @@ use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 
 use super::{FarLimits, ServerSurface, TileGenerator, TileStream};
 use crate::streaming::{ChunkStream, StreamingLimits};
-use crate::world::{ChunkSaves, WorldDatabase, WorldLimits, WorldLoads};
+use crate::world::{ChunkSaves, WorkPlaces, WorldDatabase, WorldLimits, WorldLoads};
 
 /// On `Connected`: the link gets its far view, off until its client asks (so a `SetFarView`
 /// sent before its player spawns is kept, as a view distance is).
@@ -173,6 +173,7 @@ pub(crate) fn spawn_tile_builds(
     streams: Query<'_, '_, &TileStream>,
     mut surface: ResMut<'_, ServerSurface>,
     limits: Res<'_, FarLimits>,
+    places: Res<'_, WorkPlaces>,
     generator: Option<Res<'_, TileGenerator>>,
     loads: Option<Res<'_, WorldLoads>>,
     database: Option<Res<'_, WorldDatabase>>,
@@ -218,6 +219,7 @@ pub(crate) fn spawn_tile_builds(
         surface.start_build(
             key,
             limits.build_threads(),
+            &places,
             &generator,
             loads.as_deref().map(|loads| loads.0.clone()),
         );

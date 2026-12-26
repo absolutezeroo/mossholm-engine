@@ -30,6 +30,7 @@ pub mod material;
 pub mod meshing;
 pub mod models;
 pub mod moving;
+pub mod places;
 mod respecialize;
 pub mod sight;
 pub mod slabs;

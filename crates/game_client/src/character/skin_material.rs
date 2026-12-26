@@ -67,6 +67,10 @@ pub struct SkinInfo {
 }
 
 impl MaterialExtension for SkinExtension {
+    fn vertex_shader() -> ShaderRef {
+        super::material::VERTEX.into()
+    }
+
     fn fragment_shader() -> ShaderRef {
         SHADER.into()
     }

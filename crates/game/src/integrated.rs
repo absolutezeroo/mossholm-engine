@@ -122,7 +122,8 @@ impl Consent {
 }
 
 /// What links the server thread to the client: the server half of the in-memory link, the
-/// per-session key, the LAN channels, and the mailbox of the host's edit decisions.
+/// per-session key, the LAN channels, the mailbox of the host's edit decisions, and the places of
+/// the process.
 struct ThreadLinks {
     link: CrossbeamIo,
     key: Key,
@@ -130,6 +131,8 @@ struct ThreadLinks {
     lan_replies: Sender<LanReply>,
     lan_gate: Arc<AtomicBool>,
     edit_decisions: EditDecisionPublisher,
+    /// Those the client's own work behind the frame shares (ADR 0089).
+    places: game_client::WorkPlaces,
 }
 
 /// The running server thread, an entity of the client app with `LeavingWork`.
@@ -295,6 +298,11 @@ pub fn start(client: &mut World, settings: WorldSettings) -> anyhow::Result<Serv
         lan_replies: lan_replies_tx,
         lan_gate: Arc::new(AtomicBool::new(false)),
         edit_decisions,
+        // None in the tests whose client draws nothing: no limit then.
+        places: client
+            .get_resource::<game_client::WorkPlaces>()
+            .cloned()
+            .unwrap_or_default(),
     };
     let thread = std::thread::Builder::new()
         .name("server".to_owned())

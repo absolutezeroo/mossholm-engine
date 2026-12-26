@@ -137,6 +137,23 @@ fn every_placeable_block_is_drawn_around_the_hand() {
     }
 }
 
+/// Every one has a picture for its slot, with something in it.
+#[test]
+fn every_placeable_block_has_a_picture() {
+    let textures = load_block_textures(&default_content_dir()).unwrap();
+    let blocks = game_content::test_support::shipped().registry;
+    let looks = textures.pack.resolve(&blocks).blocks;
+    let pixels = textures.pixels();
+    for block in crate::player::control::placeable_blocks(&blocks) {
+        let name = blocks.name(block).unwrap();
+        let look = ShadingLook::default();
+        let icon = block_icon(&blocks, &looks, &pixels, block, IconPlace::default(), &look);
+        let data = icon.and_then(|icon| icon.data).unwrap_or_default();
+        let seen = data.as_chunks::<4>().0.iter().any(|pixel| pixel[3] > 0);
+        assert!(seen, "{name}");
+    }
+}
+
 /// A block that is only its free model is held as its sheets, never as the box the crosshair takes.
 #[test]
 fn a_block_that_is_a_model_is_held_as_it() {

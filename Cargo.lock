@@ -4249,6 +4249,7 @@ dependencies = [
  "game_server",
  "game_sim",
  "game_voxel",
+ "game_work",
  "image",
  "kira",
  "lightyear",
@@ -4360,6 +4361,7 @@ dependencies = [
  "game_script",
  "game_sim",
  "game_voxel",
+ "game_work",
  "game_worldgen",
  "hdrhistogram",
  "lightyear",
@@ -4400,6 +4402,10 @@ dependencies = [
  "thiserror 2.0.21",
  "zstd",
 ]
+
+[[package]]
+name = "game_work"
+version = "0.0.0"
 
 [[package]]
 name = "game_worldgen"

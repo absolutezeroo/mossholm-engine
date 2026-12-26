@@ -16,10 +16,12 @@ use game_sim::VoxelWorld;
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage, chunk::ColumnMask,
 };
+use game_work::Places;
 
 use super::engine::{LightEngine, LightEvent, LightResult};
 use crate::terrain::meshing::Together;
 use crate::terrain::moving::passages::CellWritten;
+use crate::terrain::places::WorkPlaces;
 
 /// The chunks the server sends, until they can be meshed: waiting to be applied, then for their
 /// light.
@@ -268,12 +270,15 @@ impl LightWorker {
         &mut self,
         mode: LightMode,
         registry: &BlockRegistry,
+        places: &WorkPlaces,
     ) -> Result<Landed, LightThreadDied> {
         if matches!(self.backend, Backend::Idle) {
             let engine = LightEngine::new(Arc::new(registry.clone()));
             self.backend = match mode {
                 LightMode::Inline => Backend::Inline(Box::new(engine)),
-                LightMode::Thread => Backend::Thread(LightThread::spawn(engine)),
+                LightMode::Thread => {
+                    Backend::Thread(LightThread::spawn(engine, Arc::clone(&places.0)))
+                }
             };
         }
         let events = std::mem::take(&mut self.outbox);
@@ -366,14 +371,14 @@ struct LightThread {
 }
 
 impl LightThread {
-    fn spawn(engine: LightEngine) -> Self {
+    fn spawn(engine: LightEngine, places: Arc<Places>) -> Self {
         let (events, inbox) = crossbeam_channel::unbounded::<Batch>();
         let (outbox, results) = crossbeam_channel::unbounded();
         let stop = Arc::new(AtomicBool::new(false));
         let flag = stop.clone();
         let handle = std::thread::Builder::new()
             .name("light".to_owned())
-            .spawn(move || run(engine, &inbox, &outbox, &flag))
+            .spawn(move || run(engine, &inbox, &outbox, &flag, &places))
             .inspect_err(|error| {
                 // The closure, and the results' sender with it, is gone: the first exchange
                 // finds the thread dead and the session ends.
@@ -413,12 +418,14 @@ impl Drop for LightThread {
 
 /// The light thread's loop: the batches are applied in order, and a result is published as soon as
 /// the frame has taken the one before, so that a flood of arrivals reaches the screen frame after
-/// frame instead of all at once when it ends.
+/// frame instead of all at once when it ends. No chunk is meshed before its light is published, so
+/// the light never waits for a place: it takes one from the rest of the work behind the frame.
 fn run(
     engine: LightEngine,
     inbox: &Receiver<Batch>,
     outbox: &Sender<LightResult>,
     stop: &AtomicBool,
+    places: &Places,
 ) {
     let mut work = LightWork {
         engine,
@@ -428,6 +435,7 @@ fn run(
         began: 0,
     };
     while let Ok(first) = inbox.recv() {
+        let _place = places.take();
         work.began = now();
         let mut batch = Some(first);
         while let Some(Batch { events, through }) = batch {

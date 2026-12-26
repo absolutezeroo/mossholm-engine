@@ -47,6 +47,7 @@ pub use threads::{MESH_POOL, MeshThreads};
 pub use together::Together;
 
 use super::chunks::{ChunkMeshes, Picture, build_mesh};
+use super::places::WorkPlaces;
 use crate::player::camera::OrbitCamera;
 use crate::player::control::LocalPlayer;
 
@@ -58,6 +59,10 @@ pub struct MeshingSettings {
     /// Threads chunks are meshed on, theirs alone ([`MeshThreads`]); 0: chosen from the
     /// machine's cores. Read when the first chunk is meshed.
     pub mesh_threads: usize,
+    /// Works run at once behind the frame at most: these meshes, the light, the far view, and in
+    /// single player the server's chunks and far tiles ([`WorkPlaces`], ADR 0089). 0: half of the
+    /// machine's threads. As many as there are, or more, is no limit. Read at start-up.
+    pub background_places: usize,
     /// Chunks handed to each of those threads at most, the one being meshed included. They are
     /// handed out once a frame, so a thread without enough of them sits idle until the next
     /// one; those handed out keep their order whatever the player does since.
@@ -181,6 +186,7 @@ impl Default for MeshingSettings {
     fn default() -> Self {
         Self {
             mesh_threads: 0,
+            background_places: 0,
             mesh_tasks_per_thread: 8,
             upload_budget_ms: 1.0,
             min_uploads_per_frame: 4,
@@ -191,7 +197,7 @@ impl Default for MeshingSettings {
             min_arrivals_per_frame: 8,
             max_unloads_per_frame: 64,
             mesh_slab_min_mib: 8,
-            mesh_slab_max_mib: 128,
+            mesh_slab_max_mib: 256,
             mesh_slab_growth: 2.0,
             sight_rewalk_ms: 250,
             open_holes: true,
@@ -264,7 +270,9 @@ pub fn plugin(app: &mut App) {
     // Chunks are queued by whatever inserts them (`net::world_sync`).
     app.init_resource::<MeshQueue>()
         .init_resource::<MeshThreads>()
-        .init_resource::<MeshingSettings>()
+        .init_resource::<MeshingSettings>();
+    let places = WorkPlaces::of(app.world().resource::<MeshingSettings>());
+    app.insert_resource(places)
         // Not before the handshake installs the registry.
         .add_systems(
             Update,
@@ -285,6 +293,7 @@ pub fn run_meshing(
     light: Res<'_, super::light::TerrainLight>,
     blocks: Res<'_, Blocks>,
     settings: Res<'_, MeshingSettings>,
+    places: Res<'_, WorkPlaces>,
     players: Query<'_, '_, &SimPos, With<LocalPlayer>>,
     cameras: Query<'_, '_, &Transform, With<OrbitCamera>>,
     mut registry: Local<'_, Option<Arc<BlockRegistry>>>,
@@ -389,7 +398,7 @@ pub fn run_meshing(
                 };
                 let registry = Arc::clone(registry);
                 let looks = Arc::clone(&chunks.appearances.0);
-                let task = threads.spawn(&settings, async move {
+                let task = threads.spawn(&settings, &places, async move {
                     build_mesh(
                         &hood.borrowed(),
                         &layers.borrowed(),

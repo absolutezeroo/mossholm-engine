@@ -202,6 +202,112 @@ pub const API: &[Module] = &[
         ],
     },
     Module {
+        name: "containers",
+        doc: "The stacks a block with a `container` component holds; they belong to its cell. \
+              They are read from the world when asked: `load` a cell, then what is below \
+              answers for it from `on_loaded`, until its chunk leaves memory. Nothing answers \
+              while an edit is decided.",
+        experimental: false,
+        events: &[
+            Event {
+                name: "loaded",
+                doc: "The stacks of a cell this script asked for are read.",
+                fields: &[AT],
+            },
+            Event {
+                name: "put",
+                doc: "A player put items in a container. Heard once for each item, after it \
+                      is done; moving stacks about inside is not heard.",
+                fields: &[
+                    PLAYER,
+                    AT,
+                    field("item", Kind::Item, "What was put there."),
+                    field("count", Kind::Count, "How many."),
+                ],
+            },
+            Event {
+                name: "taken",
+                doc: "A player took items out of a container, heard as `on_put`.",
+                fields: &[
+                    PLAYER,
+                    AT,
+                    field("item", Kind::Item, "What was taken."),
+                    field("count", Kind::Count, "How many."),
+                ],
+            },
+        ],
+        reads: &[
+            Read {
+                name: "count",
+                doc: "How many of an item a container holds; nothing where there is none, or \
+                      its stacks are not read.",
+                takes: &[AT, field("item", Kind::Item, "The item.")],
+                gives: Type::Optional(Kind::Count),
+            },
+            Read {
+                name: "space",
+                doc: "How many more of an item it takes; nothing as `count`, or for no item.",
+                takes: &[AT, field("item", Kind::Item, "The item.")],
+                gives: Type::Optional(Kind::Count),
+            },
+            Read {
+                name: "items",
+                doc: "The items it holds, each named once; none as `count` gives nothing.",
+                takes: &[AT],
+                gives: Type::List(Kind::Item),
+            },
+        ],
+        commands: &[
+            Command {
+                name: "load",
+                doc: "Asks for the stacks of a cell: `on_loaded` follows, or \
+                      `server.on_refused`.",
+                takes: &[AT],
+            },
+            Command {
+                name: "give",
+                doc: "Puts new items in a container: all of the count, or none.",
+                takes: &[
+                    AT,
+                    field("item", Kind::Item, "What to put there."),
+                    field("count", Kind::Count, "1 to 65535."),
+                ],
+            },
+            Command {
+                name: "take",
+                doc: "Takes items out of a container, worn tools first: all of the count, or \
+                      none.",
+                takes: &[
+                    AT,
+                    field("item", Kind::Item, "What to take."),
+                    field("count", Kind::Count, "1 to 65535."),
+                ],
+            },
+            Command {
+                name: "deposit",
+                doc: "Moves items from a player into a container, all of the count or none. \
+                      Use this rather than `items.take` and `give`, which would make a worn \
+                      tool new.",
+                takes: &[
+                    PLAYER,
+                    AT,
+                    field("item", Kind::Item, "What to move."),
+                    field("count", Kind::Count, "1 to 65535."),
+                ],
+            },
+            Command {
+                name: "withdraw",
+                doc: "Moves items from a container to a player, as `deposit` the other way.",
+                takes: &[
+                    PLAYER,
+                    AT,
+                    field("item", Kind::Item, "What to move."),
+                    field("count", Kind::Count, "1 to 65535."),
+                ],
+            },
+        ],
+    },
+    Module {
         name: "storage",
         doc: "What a mod keeps: saved with the world, the same for every script of its pack and \
               seen by no other. Its changes are made at once, and kept only if every handler of \
@@ -261,16 +367,105 @@ pub const API: &[Module] = &[
     },
     Module {
         name: "time",
-        doc: "The world's own time.",
+        doc: "The world's own time, and the hour of its sky.",
         experimental: false,
-        events: &[],
-        reads: &[Read {
-            name: "now",
-            doc: "Seconds the world has run for: it stands still while the server is down.",
-            takes: &[],
-            gives: Type::One(Kind::Count),
+        events: &[Event {
+            name: "part",
+            doc: "A part of the day began (the sky's `day.parts`), by time passing or by \
+                  `/time`. Not heard as the server starts, nor for what a script set.",
+            fields: &[field(
+                "part",
+                Kind::Text,
+                "Its name in the sky's file, `night` for instance.",
+            )],
         }],
-        commands: &[],
+        reads: &[
+            Read {
+                name: "now",
+                doc: "Seconds the world has run for: it stands still while the server is down.",
+                takes: &[],
+                gives: Type::One(Kind::Count),
+            },
+            Read {
+                name: "hour",
+                doc: "The hour of the sky, from 0 to under 24: 18.5 is half past six in the \
+                      evening. 12 under a sky without a day.",
+                takes: &[],
+                gives: Type::One(Kind::Amount),
+            },
+            Read {
+                name: "day",
+                doc: "The day of the world, from 1.",
+                takes: &[],
+                gives: Type::One(Kind::Count),
+            },
+        ],
+        commands: &[
+            Command {
+                name: "set",
+                doc: "Moves the sky forward to the next such hour: the number of the day never \
+                      falls. Refused under a sky without a day. What grows, and `time.now`, \
+                      are not touched.",
+                takes: &[field("hour", Kind::Amount, "From 0 to under 24.")],
+            },
+            Command {
+                name: "set_rate",
+                doc: "Makes the hours pass faster or slower than the sky's file says, until \
+                      asked otherwise. Refused under a sky without a day.",
+                takes: &[field(
+                    "times",
+                    Kind::Amount,
+                    "1 is as the file says, 0 stops the sky, 100 at most.",
+                )],
+            },
+        ],
+    },
+    Module {
+        name: "weather",
+        doc: "The weather of the world's sky (`weathers/<name>.ron`), the same everywhere.",
+        experimental: false,
+        events: &[Event {
+            name: "changed",
+            doc: "Another weather is there, by itself or by `/weather`. Not heard as the server \
+                  starts, nor for what a script set.",
+            fields: &[field("weather", Kind::Weather, "What the weather is now.")],
+        }],
+        reads: &[
+            Read {
+                name: "current",
+                doc: "The weather there is, nothing under a sky without one.",
+                takes: &[],
+                gives: Type::Optional(Kind::Weather),
+            },
+            Read {
+                name: "left",
+                doc: "Seconds before that weather ends, nothing when it holds until asked \
+                      otherwise.",
+                takes: &[],
+                gives: Type::Optional(Kind::Seconds),
+            },
+        ],
+        commands: &[
+            Command {
+                name: "set",
+                doc: "Chooses the weather. Refused under a sky without one, or once too many \
+                      were chosen in the last days.",
+                takes: &[
+                    field("weather", Kind::Weather, "Its whole name, `pack:name`."),
+                    Field {
+                        name: "seconds",
+                        of: Type::Optional(Kind::Seconds),
+                        doc: "How long it holds, a week at most; until asked otherwise when \
+                              left out.",
+                    },
+                ],
+            },
+            Command {
+                name: "free",
+                doc: "Lets the weather go on by itself again.",
+                takes: &[],
+            },
+        ],
     },
     Module {
         name: "timers",
@@ -525,8 +720,7 @@ pub const API: &[Module] = &[
                     field(
                         "why",
                         Kind::Text,
-                        "`time` (it ran out), `taken` (a command or a script took it), `fluid` \
-                         or `death`.",
+                        "`time` (it ran out), `taken` (a command took it), `fluid` or `death`.",
                     ),
                 ],
             },

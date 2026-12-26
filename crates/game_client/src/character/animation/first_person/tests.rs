@@ -319,3 +319,19 @@ fn a_body_of_another_anatomy_is_seen_too() {
     assert!(right < 1.0, "raised, so drawn nearer: {right}");
     assert_eq!(left, 1.0);
 }
+
+/// How the right hand is turned before the eyes while its player stands and carries something, x to
+/// their right, y up and -z ahead: what an item in it is turned by (`held`).
+pub(crate) fn carrying_hand() -> Quat {
+    let mut player = Player::new();
+    let (arm, eyes) = (holding(&player.clips), eyes(0.0, 0.0));
+    for _ in 0..60 {
+        player.frame(walking(0.0), arm, eyes);
+    }
+    let skeleton = &player.clips.skeleton;
+    let bones = player.animator.pose.bones();
+    let limb = skeleton.arms()[0].unwrap();
+    let last = limb.below.last().copied().unwrap_or(limb.upper);
+    let hand = Affine3A::from_quat(player.animator.stance.facing()) * skeleton.place(bones, last);
+    hand.to_scale_rotation_translation().1
+}

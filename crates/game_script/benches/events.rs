@@ -40,6 +40,34 @@ impl ScriptWorld for Nowhere {
         0
     }
 
+    fn container_count(&self, _: (i32, i32, i32), _: &str) -> Option<u32> {
+        None
+    }
+
+    fn container_space(&self, _: (i32, i32, i32), _: &str) -> Option<u32> {
+        None
+    }
+
+    fn container_items(&self, _: (i32, i32, i32)) -> Vec<String> {
+        Vec::new()
+    }
+
+    fn hour(&self) -> f64 {
+        12.0
+    }
+
+    fn day(&self) -> u32 {
+        1
+    }
+
+    fn weather(&self) -> Option<String> {
+        None
+    }
+
+    fn weather_left(&self) -> Option<f64> {
+        None
+    }
+
     fn players(&self) -> Vec<u32> {
         Vec::new()
     }

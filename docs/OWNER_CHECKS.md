@@ -182,13 +182,16 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     In first person: look down (chest, legs and feet, standing, walking, running, sneaking), then ahead
     with an empty hand, a tool and a block; mine and place; stand against a wall: the hand stays whole.
     Settings, Controls: the three of first person, each at both ends.
+    In first person, thousands of blocks from the spawn, turn slowly and walk with a block, then a tool:
+    neither the hand nor what it holds trembles. A block shows its top up, the grass on top, and a tool
+    stays in view while it is drawn back to strike (`first_person` in `assets/items/` changes both).
 13. **Movement.** Steps, climbing, slippery and bouncing blocks; `/body` with another body, then an
     edited one. In third person (ADR 0074): mine while walking; look around standing, then walk back and
     sideways; start, stop and turn; walk, sprint and sneak, the feet hold the ground; fall from high; climb
     a ladder; fly.
 14. **Items.** `/give` a tool; leave and come back. In third person: each tool, a block and a plant in
     the hand, standing, walking and mining; place a block and see the arm go out. `I` opens the
-    inventory, which shows what was given, each item with its picture and a used tool with a bar (left click picks a stack up and puts it down or swaps it, right click takes half then puts one down, a double click gathers); `I` or Escape closes it, and `I`
+    inventory, which shows what was given, each item with its picture (a block as a cube seen from a corner, as in the bar) and a used tool with a bar (left click picks a stack up and puts it down or swaps it, right click takes half then puts one down, a double click gathers); `I` or Escape closes it, and `I`
     opens it again. A wooden tool is gone from it after 60 blocks mined with it.
     In a world without cheats, 1 to 9 pick from the first places of the inventory, placing a block
     takes one, and nothing is placed without it.

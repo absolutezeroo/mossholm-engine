@@ -38,6 +38,8 @@ mod weight;
 
 #[cfg(test)]
 pub(crate) use clips::tests::shipped_clips;
+#[cfg(test)]
+pub(crate) use first_person::tests::carrying_hand;
 pub use part::{PartAnimator, PartBone, PartClips};
 pub use slots::{Clips, Models};
 

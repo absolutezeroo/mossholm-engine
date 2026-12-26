@@ -52,6 +52,35 @@ impl ScriptWorld for Flat {
         self.has_status(player, status).then_some(1.5)
     }
 
+    fn container_count(&self, at: (i32, i32, i32), item: &str) -> Option<u32> {
+        (at == (1, 2, 3)).then(|| if item == "ns:item" { 4 } else { 0 })
+    }
+
+    fn container_space(&self, at: (i32, i32, i32), _: &str) -> Option<u32> {
+        (at == (1, 2, 3)).then_some(60)
+    }
+
+    fn container_items(&self, at: (i32, i32, i32)) -> Vec<String> {
+        let items = (at == (1, 2, 3)).then(|| vec!["ns:item".to_owned(), "ns:other".to_owned()]);
+        items.unwrap_or_default()
+    }
+
+    fn hour(&self) -> f64 {
+        18.5
+    }
+
+    fn day(&self) -> u32 {
+        3
+    }
+
+    fn weather(&self) -> Option<String> {
+        Some("ns:weather".to_owned())
+    }
+
+    fn weather_left(&self) -> Option<f64> {
+        None
+    }
+
     fn players(&self) -> Vec<u32> {
         vec![7, 9]
     }
@@ -1017,4 +1046,105 @@ fn a_script_hears_what_becomes_of_gauges_statuses_and_harms() {
             "back\t7",
         ]
     );
+}
+
+#[test]
+fn a_script_reads_changes_and_hears_the_hour_and_the_weather() {
+    let mut host = loaded(
+        r#"time.on_part(function(e)
+            print("part", e.part, time.hour(), time.day(), weather.current(), weather.left())
+            time.set(6)
+            time.set_rate(0)
+            weather.set("ns:other")
+            weather.set("ns:other", 90)
+            weather.free()
+        end)
+        weather.on_changed(function(e) print("weather", e.weather) end)"#,
+    );
+    host.push(Event::TimePart(TimePartEvent {
+        part: "night".to_owned(),
+    }));
+    host.push(Event::WeatherChanged(WeatherChangedEvent {
+        weather: "ns:other".to_owned(),
+    }));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let lines: Vec<&str> = tick.lines.iter().map(|(_, line)| line.as_str()).collect();
+    assert_eq!(
+        lines,
+        ["part\tnight\t18.5\t3\tns:weather\tnil", "weather\tns:other",]
+    );
+    let asked: Vec<&Command> = tick.commands.iter().map(|one| &one.command).collect();
+    assert!(matches!(asked[0], Command::TimeSet(set) if set.hour == 6.0));
+    assert!(matches!(asked[1], Command::TimeSetRate(set) if set.times == 0.0));
+    assert!(matches!(asked[2], Command::WeatherSet(set) if set.seconds.is_none()));
+    assert!(matches!(asked[3], Command::WeatherSet(set) if set.seconds == Some(90.0)));
+    assert!(matches!(asked[4], Command::WeatherFree));
+}
+
+#[test]
+fn a_script_loads_reads_and_changes_a_container() {
+    let mut host = loaded(
+        r#"containers.on_loaded(function(e)
+            local at, away = e.at, { x = 9, y = 9, z = 9 }
+            print(containers.count(at, "ns:item"), containers.space(at, "ns:item"))
+            print(table.concat(containers.items(at), " "))
+            print(containers.count(away, "ns:item"), containers.space(away, "ns:item"), #containers.items(away))
+            containers.load(at)
+            containers.give(at, "ns:item", 2)
+            containers.take(at, "ns:item", 3)
+            containers.deposit(7, at, "ns:item", 4)
+            containers.withdraw(7, at, "ns:item", 5)
+        end)"#,
+    );
+    let at = Pos { x: 1, y: 2, z: 3 };
+    let event = Event::ContainersLoaded(ContainersLoadedEvent { at });
+    host.tell("ns:test", event);
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let lines: Vec<&str> = tick.lines.iter().map(|(_, line)| line.as_str()).collect();
+    assert_eq!(lines, ["4\t60", "ns:item ns:other", "nil\tnil\t0"]);
+    let asked: Vec<&Command> = tick.commands.iter().map(|one| &one.command).collect();
+    assert!(matches!(asked[0], Command::ContainersLoad(load) if load.at.z == 3));
+    assert!(matches!(asked[1], Command::ContainersGive(give) if give.count == 2));
+    assert!(matches!(asked[2], Command::ContainersTake(take) if take.count == 3));
+    assert!(matches!(asked[3], Command::ContainersDeposit(moved) if moved.player == 7));
+    assert!(matches!(asked[4], Command::ContainersWithdraw(moved) if moved.count == 5));
+}
+
+#[test]
+fn a_count_of_a_container_past_its_bounds_stops_the_script() {
+    let why = failure_of(r#"containers.give({ x = 0, y = 0, z = 0 }, "ns:item", 0)"#);
+    assert!(why.contains("a count"), "{why}");
+    let why = failure_of(r#"containers.load({ x = 0.5, y = 0, z = 0 })"#);
+    assert!(!why.is_empty(), "{why}");
+}
+
+#[test]
+fn a_script_hears_what_a_player_puts_in_a_container_and_takes_out() {
+    let mut host = loaded(
+        r#"local function say(what)
+            return function(e) print(what, e.player, e.at.x, e.item, e.count) end
+        end
+        containers.on_put(say("put"))
+        containers.on_taken(say("taken"))"#,
+    );
+    let at = Pos { x: 1, y: 2, z: 3 };
+    let item = "ns:item".to_owned();
+    host.push(Event::ContainersPut(ContainersPutEvent {
+        player: 7,
+        at,
+        item: item.clone(),
+        count: 4,
+    }));
+    host.push(Event::ContainersTaken(ContainersTakenEvent {
+        player: 7,
+        at,
+        item,
+        count: 2,
+    }));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let lines: Vec<&str> = tick.lines.iter().map(|(_, line)| line.as_str()).collect();
+    assert_eq!(lines, ["put\t7\t1\tns:item\t4", "taken\t7\t1\tns:item\t2"]);
 }

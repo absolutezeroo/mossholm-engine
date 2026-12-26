@@ -1,0 +1,14 @@
+[package]
+name = "game_work"
+description = "How much work may run at once behind the frame, whatever the machine (ADR 0089)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+# Std only: the client and the server share it, and neither may name the other.
+[dependencies]

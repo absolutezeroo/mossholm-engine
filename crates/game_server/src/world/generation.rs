@@ -57,8 +57,8 @@ use game_voxel::ChunkPos;
 use super::acquire::{Acquire, Acquired, ChunkCells, SavedBlocks};
 use super::sky::{ServerSky, SkyFacts};
 use super::{
-    ChunkMessages, ChunkResidency, ChunkSaves, Retained, WorldClock, WorldDatabase, WorldLimits,
-    WorldLoads,
+    ChunkMessages, ChunkResidency, ChunkSaves, Retained, WorkPlaces, WorldClock, WorldDatabase,
+    WorldLimits, WorldLoads,
 };
 use crate::mechanisms::{ArrivesIn, BlockUpdates, Bounded, MechanismLimits, TimedArrival};
 use crate::round_robin::round_robin;
@@ -91,6 +91,7 @@ pub(super) fn plugin(app: &mut App) {
     app.init_resource::<ChunkGeneration>()
         .init_resource::<BlockUpdates>()
         .init_resource::<MechanismLimits>()
+        .init_resource::<WorkPlaces>()
         .add_systems(
             Update,
             (
@@ -116,6 +117,8 @@ pub(crate) struct AcquireSources<'w> {
     database: Option<Res<'w, WorldDatabase>>,
     saved: Option<Res<'w, WorldBlocks>>,
     clock: Option<Res<'w, WorldClock>>,
+    /// What the client of the process leaves to the tasks (ADR 0089).
+    places: Res<'w, WorkPlaces>,
 }
 
 impl AcquireSources<'_> {
