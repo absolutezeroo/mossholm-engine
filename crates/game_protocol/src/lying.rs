@@ -1,4 +1,4 @@
-//! What a client is told of the stacks that lie in the world near its player (ADR 0090).
+//! What a client is told of the stacks that lie in the world near its player (ADR 0091).
 
 use std::num::NonZeroU16;
 

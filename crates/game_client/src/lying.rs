@@ -1,4 +1,4 @@
-//! The stacks that lie in the world, as this client knows them (ADR 0090): what the server told of each
+//! The stacks that lie in the world, as this client knows them (ADR 0091): what the server told of each
 //! ([`LyingTold`]), and the way it goes between two of its messages, by the function the server steps it with
 //! ([`step_lying`]). Drawn, and heard, by `character::held::lying`.
 //!

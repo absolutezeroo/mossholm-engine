@@ -1,4 +1,4 @@
-//! What the stacks that lie in the world look and sound like (ADR 0090), read from packs.
+//! What the stacks that lie in the world look and sound like (ADR 0091), read from packs.
 //!
 //! `assets/ui/lying.ron` ([`LyingFile`]) says it of every item, the engine's pack first: a pack read after another
 //! changes only the values its file names. An item says its own in `ground: (...)` of its look

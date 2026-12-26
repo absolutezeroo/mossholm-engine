@@ -512,7 +512,7 @@ read the same moment (`Consumption`), and what comes at the end when the count o
 
 ### Stacks lying in the world
 
-ADR 0090. `src/lying.rs` holds every stack the server told of (`net::LyingTold`), by its `LyingId`, and moves
+ADR 0091. `src/lying.rs` holds every stack the server told of (`net::LyingTold`), by its `LyingId`, and moves
 those that move by `game_sim::step_lying`, on a clock of its own in `Update`: the fixed loop runs again after a
 correction of the player, which concerns none of them. The server's `Moves` and `Rests` say where a stack is;
 what parts that from where it was drawn fades in about a fifth of a second, and past 4 blocks it jumps.

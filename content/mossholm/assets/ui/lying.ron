@@ -1,4 +1,4 @@
-// What the stacks that lie in the world look and sound like (ADR 0090). Format: `LyingFile` in
+// What the stacks that lie in the world look and sound like (ADR 0091). Format: `LyingFile` in
 // crates/game_content/src/lying_looks.rs. A pack changes what it wants in a file of its own of this name, and
 // an item says its own in `ground: (...)` of its look (`assets/items/<name>.ron`).
 (

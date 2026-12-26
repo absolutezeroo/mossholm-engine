@@ -6,7 +6,7 @@ decision-makers: the owner
 consulted: none
 ---
 
-# ADR-0090: Stacks lying in the world belong to their chunk, and are told by messages
+# ADR-0091: Stacks lying in the world belong to their chunk, and are told by messages
 
 ## Context and problem statement
 

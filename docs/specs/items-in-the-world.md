@@ -305,7 +305,7 @@ Everything given by `/give` alone today gets a way to be made, or is listed here
   slots, `Craft` with the slot aimed at, `FillGrid`,
   tables that stay on the server, recipes and kinds in the snapshot.
 - Three migrations: where stacks lie, the grid's slots, and the state of blocks that work. An older build refuses the world.
-- Two decision records: ADR 0090, *stacks lying in the world belong to their chunk and are told by messages*,
+- Two decision records: ADR 0091, *stacks lying in the world belong to their chunk and are told by messages*,
   which amends ADR 0088, and, with L2, *drops and recipes are pack data, recipes name a kind*.
 - New invariant: a stack at rest and a block that waits cost nothing per tick.
 

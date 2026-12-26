@@ -1,4 +1,4 @@
-//! A stack of items lying in the world (ADR 0090): a small box that falls, slides, floats and is carried
+//! A stack of items lying in the world (ADR 0091): a small box that falls, slides, floats and is carried
 //! by the blocks that move players, one tick at a time ([`step_lying`]). Pure and in integers: the server
 //! steps the real one, the client draws the way of its own with the same function.
 //!

@@ -1,4 +1,4 @@
-//! The stacks that lie in the world, drawn and heard ([`crate::lying`], ADR 0090): each item as the hand
+//! The stacks that lie in the world, drawn and heard ([`crate::lying`], ADR 0091): each item as the hand
 //! holds it, by the same meshes ([`Drawn`]), upright, turning and going up and down over the ground, in as many
 //! copies as its stack is large. What the packs say of all that is a [`LyingLook`]: `assets/ui/lying.ron`, and
 //! `ground` in an item's own look.

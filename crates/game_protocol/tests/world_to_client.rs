@@ -582,7 +582,7 @@ fn unknown_variants_are_rejected() {
     // 15 `DayTime`, ADR 0080; 16 `Weather`, ADR 0081;
     // 17 `Particles`, ADR 0083; 18 `Sound`, ADR 0084; 19 `Notice`,
     // ADR 0050; 20 `EmotesOffered`, ADR 0050; 21 `Gauges` and 22 `Died`, ADR 0086; 23 `Lying`,
-    // ADR 0090).
+    // ADR 0091).
     assert!(postcard::from_bytes::<WorldToClient>(&[24, 0, 0, 0, 0, 0, 0, 0]).is_err());
     // A stack of one item that lies there, one of none, an event of variant 7, an end of variant 4.
     let lies = |count| [23, 1, 0, 1, 0, count, 0, 0, 0, 0, 0, 0];
@@ -968,7 +968,7 @@ fn gauges_are_bounded_by_their_count() {
     assert!(read(MAX_TOLD_GAUGES + 1).is_err());
 }
 
-/// ADR 0090: as many events as a message may carry, each the widest, fit in one packet, and one more is
+/// ADR 0091: as many events as a message may carry, each the widest, fit in one packet, and one more is
 /// refused at decode.
 #[test]
 fn lying_stacks_are_bounded_by_their_events() {

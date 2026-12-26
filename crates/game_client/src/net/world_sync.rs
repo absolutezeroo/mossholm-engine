@@ -81,7 +81,7 @@ impl<T: Send + Sync + 'static> Told<T> {
     }
 }
 
-/// What happened to the stacks that lie in the world since the last frame (ADR 0090), in order: none may be
+/// What happened to the stacks that lie in the world since the last frame (ADR 0091), in order: none may be
 /// left out, or the client would keep one that is gone. Taken each frame by `crate::lying`, and as long as
 /// the messages a frame applies.
 #[derive(Resource, Default, Debug)]
