@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
     GeometryPart, LayerPixels, Look, MAX_LAYOUT_SIDE, MAX_LOOK_NAME_BYTES, MAX_LOOK_PARTS,
-    MAX_RAMPS, MAX_SKIN_LAYERS, MAX_TINT_CHANNELS, RAMP_LEN, SkinsDef,
+    MAX_RAMPS, MAX_SKIN_LAYERS, MAX_TINT_CHANNELS, RAMP_LEN, SkinLayer, SkinsDef,
 };
 use crate::animations::{MAX_CLIP_FADE_MS, MAX_CLIP_NAME_BYTES, STRIDE_RANGE};
 use crate::{ContentError, parse_hex_color};
@@ -28,6 +28,14 @@ pub enum LookError {
     WrongShape { layer: String, shape: String },
     #[error("{0} layers, past the {MAX_SKIN_LAYERS} a look may hold")]
     TooManyLayers(usize),
+    #[error("{0} colours, past the {MAX_TINT_CHANNELS} a look may hold")]
+    TooManyColors(usize),
+    #[error("palettes `{first}` and `{second}` both colour the channel `{channel}`")]
+    SameChannel {
+        channel: String,
+        first: String,
+        second: String,
+    },
     #[error("unknown tint channel `{0}`")]
     UnknownChannel(String),
     #[error("no colour for tint channel `{0}`")]
@@ -55,8 +63,9 @@ pub enum LookError {
 }
 
 /// Checks a look against the file: a known shape, at most [`MAX_SKIN_LAYERS`] known layers of
-/// that shape, each under its own category, its shape's body worn as it is, a palette
-/// entry in range for every channel (none for an unknown one), and at most [`MAX_LOOK_PARTS`] known
+/// that shape, each under its own category, its shape's body worn as it is, at most
+/// [`MAX_TINT_CHANNELS`] colours, an entry in range for every channel of the character's own file (and
+/// for those packs add that it names, none for an unknown one), and at most [`MAX_LOOK_PARTS`] known
 /// parts, each of a slot of its own. The first problem found is returned.
 pub fn validate_look(def: &SkinsDef, look: &Look) -> Result<(), LookError> {
     let Some(shape) = def.shapes.get(&look.shape) else {
@@ -94,18 +103,32 @@ pub fn validate_look(def: &SkinsDef, look: &Look) -> Result<(), LookError> {
             });
         }
     }
-    if let Some(channel) = look.colors.keys().find(|c| !def.channels.contains(c)) {
+    if look.colors.len() > MAX_TINT_CHANNELS {
+        return Err(LookError::TooManyColors(look.colors.len()));
+    }
+    let known = |id: &String| def.channels.contains(id) || def.recolored_by(id).is_some();
+    if let Some(channel) = look.colors.keys().find(|id| !known(id)) {
         return Err(LookError::UnknownChannel(channel.clone()));
     }
-    for channel in &def.channels {
-        let Some(&index) = look.colors.get(channel) else {
-            return Err(LookError::MissingColor(channel.clone()));
-        };
-        let entries = def.palettes.get(channel).map_or(0, Vec::len);
+    if let Some(channel) = def.own_channels().find(|c| !look.colors.contains_key(*c)) {
+        return Err(LookError::MissingColor(channel.clone()));
+    }
+    let mut recolored = BTreeMap::new();
+    for (id, &index) in &look.colors {
+        let entries = def.palettes.get(id).map_or(0, Vec::len);
         if usize::from(index) >= entries {
             return Err(LookError::ColorOutOfRange {
-                channel: channel.clone(),
+                channel: id.clone(),
                 index,
+            });
+        }
+        if let Some(channel) = def.recolored_by(id)
+            && let Some(first) = recolored.insert(channel, id)
+        {
+            return Err(LookError::SameChannel {
+                channel: channel.to_owned(),
+                first: first.clone(),
+                second: id.clone(),
             });
         }
     }
@@ -130,7 +153,7 @@ pub fn validate_look(def: &SkinsDef, look: &Look) -> Result<(), LookError> {
 
 /// Checks a layer's decoded image: its size is its shape's layout, the buffer holds exactly
 /// its texels, and every texel has alpha 0 or 255, blue 0, and (when covered) a channel code
-/// below [`SkinsDef::ramp_count`]. Each rule reports its first offending texel.
+/// the layer has a name for ([`SkinsDef::layer_codes`]). Each rule reports its first offending texel.
 #[must_use]
 pub fn validate_layer_pixels(
     def: &SkinsDef,
@@ -163,14 +186,18 @@ pub fn validate_layer_pixels(
         });
         return errors;
     }
+    // Those that name nothing were told with the file.
+    let codes = def.layer_codes(layer).map_or(0, |codes| codes.len());
     let mut seen = BTreeSet::new();
     for (i, &[_shade, channel, blue, alpha]) in pixels.rgba.as_chunks::<4>().0.iter().enumerate() {
         let problem = if alpha != 0 && alpha != 255 {
             Some("alpha 0 or 255")
         } else if blue != 0 {
             Some("blue 0 (reserved)")
-        } else if alpha == 255 && usize::from(channel) >= def.ramp_count() {
-            Some("a channel code below the count of channels and fixed ramps")
+        } else if alpha == 255 && usize::from(channel) >= codes {
+            Some(
+                "a channel code below the count of channels and fixed ramps, or of the layer's `codes`",
+            )
         } else {
             None
         };
@@ -309,18 +336,7 @@ pub fn validate_skins(def: &SkinsDef) -> Vec<ContentError> {
         if !channels.contains(channel.as_str()) {
             unknown(&mut errors, at.clone(), "channel", channel);
         }
-        if entries.is_empty() {
-            errors.push(ContentError::EmptyTable(at.clone()));
-        }
-        if entries.len() > MAX_RAMPS {
-            errors.push(ContentError::OutOfRange {
-                at: at.clone(),
-                expected: "at most 256 ramps",
-            });
-        }
-        for (i, ramp) in entries.iter().enumerate() {
-            check_ramp(&mut errors, &format!("{at}[{i}]"), ramp);
-        }
+        check_palette(&mut errors, &at, entries);
     }
     for channel in &def.channels {
         if !def.palettes.contains_key(channel) {
@@ -367,6 +383,7 @@ pub fn validate_skins(def: &SkinsDef) -> Vec<ContentError> {
             &layer.image,
             ".png",
         );
+        check_codes(&mut errors, def, &format!("layers.{id}"), layer);
     }
 
     // Bodies: each shape wears at least one layer, of its own, in a known category.
@@ -419,6 +436,47 @@ pub fn validate_skins(def: &SkinsDef) -> Vec<ContentError> {
         });
     }
     errors
+}
+
+/// A layer's codes: channels and fixed ramps there are, as many as a byte counts.
+pub(super) fn check_codes(
+    errors: &mut Vec<ContentError>,
+    def: &SkinsDef,
+    at: &str,
+    layer: &SkinLayer,
+) {
+    let at = format!("{at}.codes");
+    if layer.codes.len() > MAX_RAMPS {
+        errors.push(ContentError::OutOfRange {
+            at,
+            expected: "at most 256 channels and fixed ramps",
+        });
+        return;
+    }
+    let mut unknown = layer.codes.iter();
+    if let Some(name) = unknown.find(|name| def.channel_code(name).is_none()) {
+        errors.push(ContentError::UnknownName {
+            at,
+            kind: "channel or fixed ramp",
+            name: name.clone(),
+        });
+    }
+}
+
+/// A palette: 1 to [`MAX_RAMPS`] ramps.
+pub(super) fn check_palette(errors: &mut Vec<ContentError>, at: &str, entries: &[Vec<String>]) {
+    if entries.is_empty() {
+        errors.push(ContentError::EmptyTable(at.to_owned()));
+    }
+    if entries.len() > MAX_RAMPS {
+        errors.push(ContentError::OutOfRange {
+            at: at.to_owned(),
+            expected: "at most 256 ramps",
+        });
+    }
+    for (i, ramp) in entries.iter().enumerate() {
+        check_ramp(errors, &format!("{at}[{i}]"), ramp);
+    }
 }
 
 /// What a part says of itself, whatever character wears it.

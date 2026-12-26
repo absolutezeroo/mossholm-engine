@@ -562,7 +562,8 @@ fn read_skins(content_dir: &Path, pack: &str, name: &str) -> anyhow::Result<Skin
 }
 
 /// Decodes the layer images of `def`, a character of `pack`: `<pack>/<image>`, or from the folder of the
-/// pack that added the layer. Each is checked by `game_content::skins::validate_layer_pixels`; every
+/// pack that added the layer, its channel codes made those of `def`. Each is checked by
+/// `game_content::skins::validate_layer_pixels`; every
 /// error of the images is reported at once.
 fn decode_skins(content_dir: &Path, pack: &str, def: SkinsDef) -> anyhow::Result<PlayerCharacter> {
     let mut images = std::collections::BTreeMap::new();
@@ -574,7 +575,7 @@ fn decode_skins(content_dir: &Path, pack: &str, def: SkinsDef) -> anyhow::Result
         // Each layer's shape is known: the file, or the wardrobe that added it, was checked.
         let layout = def.shapes.get(&layer.shape).map(|shape| shape.layout);
         match decode_layer(&file, layout.unwrap_or_default()) {
-            Ok(decoded) => {
+            Ok(mut decoded) => {
                 let pixels = game_content::skins::LayerPixels {
                     width: decoded.width,
                     height: decoded.height,
@@ -582,6 +583,9 @@ fn decode_skins(content_dir: &Path, pack: &str, def: SkinsDef) -> anyhow::Result
                 };
                 let problems = game_content::skins::validate_layer_pixels(&def, id, &pixels);
                 if problems.is_empty() {
+                    // Its codes are its file's own; the shader reads one set for them all.
+                    let codes = def.layer_codes(layer).unwrap_or_default();
+                    game_content::skins::recode(&codes, &mut decoded.rgba);
                     images.insert(id.clone(), decoded);
                 } else {
                     errors.extend(problems.iter().map(|p| format!("{}: {p}", file.display())));

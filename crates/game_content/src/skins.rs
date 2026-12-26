@@ -3,7 +3,8 @@
 //! coloured from palettes of ramps, geometry parts hung from bones, and the default look. Plain data,
 //! parsed and checked here: the client composites the layers per pixel ([`composite_texel`]
 //! is the reference its shader mirrors), the server validates looks ([`validate_look`]).
-//! Other packs add layers and parts to a character ([`add_wardrobes`], ADR 0082).
+//! Other packs add layers, parts, categories and colours to a character ([`add_wardrobes`], ADR 0082):
+//! what they add is named `pack:name`, what the character's own file says has no `:` ([`added_by`]).
 //! Plan and texel encoding: `docs/specs/characters.md`.
 
 mod composite;
@@ -19,11 +20,12 @@ use serde::Deserialize;
 
 use crate::{LoadError, ParseError, animations::BodySlot, parse_hex_color, parse_ron_with};
 
-pub use composite::{LayerPixels, Ramp, composite_texel};
+pub use composite::{LayerPixels, Ramp, composite_texel, recode};
 pub use resolve::resolve_look;
 pub use validate::{LookError, validate_layer_pixels, validate_look, validate_skins};
 pub use wardrobe::{
-    MAX_CHARACTER_LAYERS, MAX_CHARACTER_PARTS, MAX_WARDROBE_FILE_BYTES, WardrobeFile, WardrobePack,
+    AddedCategory, MAX_CHARACTER_CATEGORIES, MAX_CHARACTER_CHANNELS, MAX_CHARACTER_LAYERS,
+    MAX_CHARACTER_PARTS, MAX_CHARACTER_RAMPS, MAX_WARDROBE_FILE_BYTES, WardrobeFile, WardrobePack,
     add_wardrobes, added_by,
 };
 
@@ -35,7 +37,7 @@ pub const MAX_SKIN_LAYERS: usize = 8;
 pub const MAX_LOOK_PARTS: usize = 6;
 /// The most bytes of a part's `.glb`, checked before it is loaded.
 pub const MAX_PART_MODEL_BYTES: u64 = 4 * 1024 * 1024;
-/// Channels a player colours: one palette choice each in a look.
+/// Channels of a character's own file, and the colours a look names: one palette choice each.
 pub const MAX_TINT_CHANNELS: usize = 16;
 /// Largest side of a skin layout, in texels.
 pub const MAX_LAYOUT_SIDE: u16 = 256;
@@ -134,6 +136,11 @@ pub struct SkinLayer {
     pub shape: String,
     /// PNG relative to the pack directory, encoded as `docs/specs/characters.md` says.
     pub image: String,
+    /// What the channel codes of its image name, from 0: channels and fixed ramps of the character
+    /// (`hair`), or channels a pack adds (`mymod:glow`). Without it, the codes are those of the
+    /// character's own file: its channels in order, then its fixed ramps in name order.
+    #[serde(default)]
+    pub codes: Vec<String>,
 }
 
 /// A model hung from a bone or an attach point, for what no skin layer can draw: what stands out of the
@@ -184,7 +191,8 @@ pub struct Look {
     pub shape: String,
     /// Category -> layer id.
     pub layers: BTreeMap<String, String>,
-    /// Channel -> index into its palette.
+    /// Channel -> index into its palette. `"mymod:hair": 1` colours the channel `hair` from the palette
+    /// a pack adds to it.
     pub colors: BTreeMap<String, u8>,
     /// The ids of the parts it wears, one of each slot at most.
     #[serde(default)]
@@ -211,13 +219,59 @@ impl SkinsDef {
         self.channels.len() + self.fixed.len()
     }
 
+    /// The texel code of each code of the image of `layer`, from 0; `None` when one of its
+    /// [`SkinLayer::codes`] names nothing.
+    #[must_use]
+    pub fn layer_codes(&self, layer: &SkinLayer) -> Option<Vec<u8>> {
+        if layer.codes.is_empty() {
+            let own = self.own_channels().chain(self.fixed.keys());
+            own.map(|name| self.channel_code(name)).collect()
+        } else {
+            (layer.codes.iter())
+                .map(|name| self.channel_code(name))
+                .collect()
+        }
+    }
+
+    /// The channels of the character's own file: a look gives each a colour.
+    pub fn own_channels(&self) -> impl Iterator<Item = &String> {
+        self.channels.iter().filter(|name| added_by(name).is_none())
+    }
+
+    /// The channel of the character's own file that the palette `id` of a pack gives more colours to:
+    /// `hair` for `mymod:hair`. A look that names it has its colour there instead of in the character's
+    /// own palette.
+    #[must_use]
+    pub fn recolored_by(&self, id: &str) -> Option<&str> {
+        let (_, name) = id.split_once(':')?;
+        if !self.palettes.contains_key(id) || self.channels.iter().any(|channel| channel == id) {
+            return None;
+        }
+        (self.channels.iter())
+            .find(|channel| *channel == name)
+            .map(String::as_str)
+    }
+
+    /// The palette `look` colours `channel` from, and the entry it takes there. A channel a pack adds
+    /// may be left out of a look: it has its first colour. `None` for one of the character's own.
+    #[must_use]
+    pub fn color_of<'a>(&'a self, look: &'a Look, channel: &'a str) -> Option<(&'a str, u8)> {
+        let mut chosen = look.colors.iter();
+        if let Some((id, &entry)) = chosen.find(|(id, _)| self.recolored_by(id) == Some(channel)) {
+            return Some((id.as_str(), entry));
+        }
+        let left_out = added_by(channel).map(|_| 0);
+        let entry = look.colors.get(channel).copied().or(left_out)?;
+        Some((channel, entry))
+    }
+
     /// The ramp of every texel code for `look` (the player's palette entries, then the fixed
     /// ramps), or `None` when the look or a colour does not resolve: validate first.
     #[must_use]
     pub fn look_ramps(&self, look: &Look) -> Option<Vec<Ramp>> {
         let chosen = self.channels.iter().map(|channel| {
-            let entry = usize::from(*look.colors.get(channel)?);
-            self.palettes.get(channel)?.get(entry)
+            let (palette, entry) = self.color_of(look, channel)?;
+            self.palettes.get(palette)?.get(usize::from(entry))
         });
         chosen
             .chain(self.fixed.values().map(Some))

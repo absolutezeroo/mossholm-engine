@@ -653,14 +653,14 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `skins`
   - used by: `skins::validate`, `game_client::character::skin`, `game_client::content`
 - **`skins::resolve`** `crates/game_content/src/skins/resolve.rs`: A look declared elsewhere made valid on this content (ADR 0043 amendment of 2026-12-21): a player's look travels by names from its client (later its account) to servers whose packs differ, so the server, and each client again, turns it into the nearest look its own character file can draw, never refusing it.
-  - uses: `skins`
+  - uses: `skins`, `skins::wardrobe`
   - used by: `game_sim::appearance`, `game_client::character::looks`, `game_server::appearance`
 - **`skins::validate`** `crates/game_content/src/skins/validate.rs`: The rules of a blocky character file, of its layer images and of a look (`docs/specs/characters.md`, "Rules checked").
   - uses: `(crate root)`, `animations`, `skins`, `skins::composite`
   - used by: `(crate root)`, `skins::wardrobe`, `game_client::character::skin`, `game_client::content`
-- **`skins::wardrobe`** `crates/game_content/src/skins/wardrobe.rs`: `wardrobes/<name>.ron`: the skin layers and geometry parts a pack adds to a character of another pack, usually the game's (ADR 0043, ADR 0082).
+- **`skins::wardrobe`** `crates/game_content/src/skins/wardrobe.rs`: `wardrobes/<name>.ron`: the skin layers, geometry parts, layer categories and colours a pack adds to a character of another pack, usually the game's (ADR 0043, ADR 0082).
   - uses: `(crate root)`, `blocks::packs::choice`, `pack`, `skins`, `skins::validate`
-  - used by: `game_client::character::parts`, `game_client::content`, `game_server::startup`
+  - used by: `skins::resolve`, `game_client::character::parts`, `game_client::character::skin`, `game_client::content`, `game_server::startup`
 - **`snapshot`** `crates/game_content/src/snapshot.rs`: The registry snapshot (ADR 0012, amendment of 2026-12-12): what a server sends a client so it plays with the world's block ids, and how the client checks it.
   - uses: `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::raycast`, `bodies::load`, `content_hash`, `items`, `screens::definition`, `snapshot::decode`
   - used by: `snapshot::decode`, `snapshot::shapes`, `game_bots::bot`, `game_client::net::pre_game`, `game_server::session::pre_game`
@@ -1215,7 +1215,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `character`, `character::held`, `character::looks`, `character::spawn`, `content`, `debug`, `net::pre_game`, `schedule`, `screens`
   - used by: `character`, `character::held`
 - **`character::skin`** `crates/game_client/src/character/skin.rs`: What the character shader reads to draw a look (ADR 0043 of `docs/specs/characters.md`): every skin layer of a body shape as one layer of an array, every ramp as one row of a ramp table, and each look as one row of words (its layers in draw order, then the ramp row of each player channel).
-  - uses: `game_content::skins`, `game_content::skins::composite`, `game_content::skins::validate`
+  - uses: `game_content::skins`, `game_content::skins::composite`, `game_content::skins::validate`, `game_content::skins::wardrobe`
   - used by: `character::assets`, `character::looks`, `character::skin_material`
 - **`character::skin_material`** `crates/game_client/src/character/skin_material.rs`: The players' material (ADR 0043 of `docs/specs/characters.md`): Bevy's `StandardMaterial` as the glTF loader imports it from the body shape's model (normals, alpha mask), extended with the skin data `character::skin` builds and lit by the embedded `skin.wesl` through the shared `shade_lit` (ADR 0044: no prepass, no shadow pass).
   - uses: `game_content::skins`, `character::looks`, `character::skin`, `shading::lighting`

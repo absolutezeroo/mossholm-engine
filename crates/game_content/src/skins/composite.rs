@@ -26,6 +26,16 @@ impl LayerPixels<'_> {
     }
 }
 
+/// Rewrites the channel codes of a layer's image, `rgba`, as the character's: code `i` of the image is
+/// `codes[i]` ([`super::SkinsDef::layer_codes`]). Codes past them stay; a validated image has none.
+pub fn recode(codes: &[u8], rgba: &mut [u8]) {
+    for [_shade, code, _, _alpha] in rgba.as_chunks_mut::<4>().0 {
+        if let Some(&named) = codes.get(usize::from(*code)) {
+            *code = named;
+        }
+    }
+}
+
 /// The ramp entry a shade byte picks: `round(shade / 255 × (RAMP_LEN - 1))`.
 #[must_use]
 pub fn shade_index(shade: u8) -> usize {

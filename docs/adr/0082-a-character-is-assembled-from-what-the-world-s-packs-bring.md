@@ -38,7 +38,7 @@ Chosen option: **one definition that packs add to**, because wings of one pack, 
 3. **A part moves by clips of its own model**, on its own bones, chosen by what the body does (the slots of ADR 0074: standing, running, falling, flying...). A movement without a clip plays its neighbour's, as the body does, and the part is as modelled when none is left. The character's bones are never written by a part, nor a part's by the character's clips.
 4. **A look names its parts; the wire carries the names alone**, without their slots. A part a server or a client does not know is not worn, and nothing takes its place.
 5. **Parts are drawn by the client alone.** The server knows their names, to replicate only what its packs hold. No box, no reach and no right follows from a look.
-6. **Categories, channels and palettes** become open the same way: a pack's come after the character's own, in the order the packs load.
+6. **Categories, channels and palettes** become open the same way. A category says which of the character's own it is drawn over. A palette a pack adds to a channel of the character keeps its own name (`pack:hair`) and its own numbers, so that a look's colour never means another where the packs differ. The codes of an image are named by its layer, never counted across packs.
 7. **A body shape** is a model on the character's skeleton: its bones carry the same names, so that every clip plays on it. Several shapes are drawn at once.
 8. **A skeleton says what its bones are for** (head, hand, chest...) in the character's file, rather than by names the engine knows. Clips of one skeleton do not play on another.
 

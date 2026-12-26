@@ -23,6 +23,27 @@ const WINGS: &str = r#"(
     )},
 )"#;
 
+const RAMP: &str =
+    r##"["#000000", "#111111", "#222222", "#333333", "#444444", "#555555", "#666666", "#777777"]"##;
+
+/// Gloves in a category and a colour of their own, and one more colour of hair.
+fn gloves() -> String {
+    format!(
+        r#"(
+    character: "game:player",
+    categories: {{"gloves": (over: "face")}},
+    channels: {{"glow": [{RAMP}, {RAMP}]}},
+    palettes: {{"hair": [{RAMP}, {RAMP}, {RAMP}]}},
+    layers: {{"neon": (
+        category: "mod_a:gloves",
+        shape: "slim",
+        image: "skins/neon.png",
+        codes: ["mod_a:glow", "eye_white", "hair"],
+    )}},
+)"#
+    )
+}
+
 fn manifest(id: &str, depends: &str) -> PackManifest {
     let text = format!(r#"(id: "{id}", version: "1.0.0", api_version: 1, depends: [{depends}])"#);
     parse_manifest(&text).unwrap()
@@ -266,4 +287,187 @@ fn a_character_has_only_so_many_layers() {
     assert_eq!(full.layers.len(), MAX_CHARACTER_LAYERS);
     let errors = dressed(&[("mod_a", "player.ron", file(room + 1).as_str())]).unwrap_err();
     assert!(errors[0].contains("257 layers"), "{errors:?}");
+}
+
+/// The categories of packs are drawn where they say, in the order the packs load, and the character's own
+/// layers are the last to go when a look has too many.
+#[test]
+fn a_pack_adds_a_category_where_it_says() {
+    let file = |name: &str, over: &str| {
+        format!(r#"(character: "game:player", categories: {{"{name}": ({over})}})"#)
+    };
+    let (gloves, scarf) = (file("gloves", r#"over: "face""#), file("scarf", ""));
+    let def = dressed(&[
+        ("mod_a", "one.ron", gloves.as_str()),
+        ("mod_a", "two.ron", scarf.as_str()),
+        ("mod_b", "one.ron", gloves.as_str()),
+    ])
+    .unwrap();
+    assert_eq!(
+        def.categories,
+        [
+            "base",
+            "face",
+            "mod_a:gloves",
+            "mod_b:gloves",
+            "hair",
+            "mod_a:scarf"
+        ]
+    );
+
+    let mut def = fixture();
+    let mut look = def.defaults.clone();
+    for i in 0..MAX_SKIN_LAYERS {
+        let (category, id) = (format!("mod_a:c{i}"), format!("mod_a:l{i}"));
+        def.categories.insert(1, category.clone());
+        let layer = SkinLayer {
+            category: category.clone(),
+            shape: "slim".to_owned(),
+            image: "l.png".to_owned(),
+            codes: Vec::new(),
+        };
+        def.layers.insert(id.clone(), layer);
+        look.layers.insert(category, id);
+    }
+    let resolved = resolve_look(&def, &look);
+    assert_eq!(resolved.layers.len(), MAX_SKIN_LAYERS);
+    assert_eq!(resolved.layers["hair"], "hair/short");
+    assert_eq!(validate_look(&def, &resolved), Ok(()));
+}
+
+/// The colours of a pack: a channel of its own, and more ramps for one of the character's. Without the
+/// pack, the character's own colour is there.
+#[test]
+fn a_pack_adds_colours() {
+    let text = gloves();
+    let def = dressed(&[
+        ("mod_a", "player.ron", text.as_str()),
+        (
+            "mod_b",
+            "player.ron",
+            text.replace("mod_a", "mod_b").as_str(),
+        ),
+    ])
+    .unwrap();
+    assert_eq!(def.recolored_by("mod_a:hair"), Some("hair"));
+    assert_eq!(def.recolored_by("mod_a:glow"), None);
+    let own = fixture().defaults;
+    let with = |colors: &[(&str, u8)]| {
+        let mut look = own.clone();
+        look.colors
+            .extend(colors.iter().map(|&(id, entry)| (id.to_owned(), entry)));
+        look
+    };
+    let look = with(&[("mod_a:glow", 1), ("mod_a:hair", 2)]);
+    assert_eq!(validate_look(&def, &look), Ok(()));
+    assert_eq!(resolve_look(&def, &look), look);
+    assert_eq!(resolve_look(&fixture(), &look), own);
+    assert_eq!(def.color_of(&look, "hair"), Some(("mod_a:hair", 2)));
+    assert_eq!(def.color_of(&look, "mod_a:glow"), Some(("mod_a:glow", 1)));
+    // Left out, a pack's channel has its first colour; the character's own are all there.
+    assert_eq!(def.color_of(&look, "mod_b:glow"), Some(("mod_b:glow", 0)));
+    assert_eq!(def.color_of(&own, "hair"), Some(("hair", 0)));
+    assert_eq!(def.look_ramps(&look).unwrap().len(), def.ramp_count());
+    // Past its palette, or a second palette for one channel.
+    assert_eq!(resolve_look(&def, &with(&[("mod_a:glow", 2)])), own);
+    let twice = with(&[("mod_a:hair", 0), ("mod_b:hair", 0)]);
+    assert!(matches!(
+        validate_look(&def, &twice),
+        Err(LookError::SameChannel { .. })
+    ));
+    assert_eq!(resolve_look(&def, &twice), with(&[("mod_a:hair", 0)]));
+    let many: Vec<_> = (0..MAX_TINT_CHANNELS)
+        .map(|i| format!("mod_a:c{i}"))
+        .collect();
+    let many: Vec<_> = many.iter().map(|id| (id.as_str(), 0)).collect();
+    let mut crowded = def.clone();
+    for (id, _) in &many {
+        crowded.channels.push((*id).to_owned());
+        let ramps = def.palettes["mod_a:glow"].clone();
+        crowded.palettes.insert((*id).to_owned(), ramps);
+    }
+    let resolved = resolve_look(&crowded, &with(&many));
+    assert_eq!(resolved.colors.len(), MAX_TINT_CHANNELS);
+    assert!(resolved.colors.contains_key("hair") && resolved.colors.contains_key("skin"));
+    assert_eq!(validate_look(&crowded, &resolved), Ok(()));
+}
+
+/// The codes of an image keep their meaning whatever other packs add: by the names its layer gives them,
+/// or by the character's own file.
+#[test]
+fn the_codes_of_a_layer_are_those_of_its_file() {
+    let text = gloves();
+    let def = dressed(&[("mod_a", "player.ron", text.as_str())]).unwrap();
+    // Channels: skin, hair, mod_a:glow; then the fixed eye_white.
+    assert_eq!(
+        def.layer_codes(&def.layers["mod_a:neon"]),
+        Some(vec![2, 3, 1])
+    );
+    assert_eq!(
+        def.layer_codes(&def.layers["hair/short"]),
+        Some(vec![0, 1, 3])
+    );
+    let mut image = [9, 0, 0, 255, 9, 1, 0, 255, 9, 2, 0, 255, 9, 7, 0, 0];
+    let pixels = |rgba| LayerPixels {
+        width: 4,
+        height: 1,
+        rgba,
+    };
+    let told = validate_layer_pixels(&def, "mod_a:neon", &pixels(&image));
+    assert_eq!(told.len(), 1, "the size alone: {told:?}");
+    recode(&[2, 3, 1], &mut image);
+    assert_eq!(
+        image,
+        [9, 2, 0, 255, 9, 3, 0, 255, 9, 1, 0, 255, 9, 7, 0, 0]
+    );
+}
+
+#[test]
+fn each_rule_of_a_category_and_a_colour_is_told_with_its_file() {
+    for (from, to, said) in [
+        (
+            "over: \"face\"",
+            "over: \"cape\"",
+            "no category `cape` of its own",
+        ),
+        (
+            "\"glow\":",
+            "\"hair\":",
+            "more ramps for it go in `palettes`",
+        ),
+        (
+            "\"glow\":",
+            "\"eye_white\":",
+            "more ramps for it go in `palettes`",
+        ),
+        ("{\"hair\":", "{\"beard\":", "a new one goes in `channels`"),
+        ("mod_a:gloves\"", "gloves\"", "no category `gloves`"),
+        ("mod_a:gloves\"", "mod_b:gloves\"", "does not depend on"),
+        (
+            "\"mod_a:glow\"",
+            "\"glow\"",
+            "unknown channel or fixed ramp `glow`",
+        ),
+        ("\"mod_a:glow\"", "\"mod_b:glow\"", "does not depend on"),
+        ("#111111", "#11111", "#11111"),
+    ] {
+        let text = gloves().replace(from, to);
+        assert_ne!(text, gloves(), "{from}");
+        let errors = dressed(&[("mod_a", "player.ron", text.as_str())]).unwrap_err();
+        assert!(
+            errors.iter().any(|error| error.contains(said)),
+            "{said}: {errors:#?}"
+        );
+        let folder = "content/mod_a/wardrobes/player.ron";
+        assert!(
+            errors.iter().all(|error| error.contains(folder)),
+            "{errors:#?}"
+        );
+    }
+    let many: String = (0..MAX_CHARACTER_CHANNELS)
+        .map(|i| format!(r#""c{i}": [{RAMP}],"#))
+        .collect();
+    let many = format!(r#"(character: "game:player", channels: {{{many}}})"#);
+    let errors = dressed(&[("mod_a", "player.ron", many.as_str())]).unwrap_err();
+    assert!(errors[0].contains("50 channels"), "{errors:?}");
 }

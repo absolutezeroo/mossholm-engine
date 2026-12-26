@@ -70,6 +70,7 @@ An image on its shape's layout, drawn over the layers of earlier categories.
 | `category` | text | refused | The category it belongs to, one the character lists: a look wears one layer of each at most. |
 | `shape` | text | refused | The body shape its image is laid out for: only a look of that shape wears it. |
 | `image` | text | refused | PNG relative to the pack directory, encoded as `docs/specs/characters.md` says. |
+| `codes` | list of text | allowed | What the channel codes of its image name, from 0: channels and fixed ramps of the character (`hair`), or channels a pack adds (`mymod:glow`). Without it, the codes are those of the character's own file: its channels in order, then its fixed ramps in name order. |
 
 ## GeometryPart
 
@@ -101,5 +102,5 @@ A character's look: a shape, a layer per category, a palette entry per channel, 
 |---|---|---|---|
 | `shape` | text | refused | The body shape, one the character defines. |
 | `layers` | map from text to text | refused | Category -> layer id. |
-| `colors` | map from text to whole number, 0 to 255 | refused | Channel -> index into its palette. |
+| `colors` | map from text to whole number, 0 to 255 | refused | Channel -> index into its palette. `"mymod:hair": 1` colours the channel `hair` from the palette a pack adds to it. |
 | `parts` | list of text | allowed | The ids of the parts it wears, one of each slot at most. |

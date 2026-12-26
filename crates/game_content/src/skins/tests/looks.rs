@@ -91,6 +91,7 @@ fn a_look_holds_at_most_eight_layers() {
                 category: category.clone(),
                 shape: "slim".into(),
                 image: "skins/x.png".into(),
+                codes: Vec::new(),
             },
         );
         look.layers.insert(category, id);
@@ -208,6 +209,7 @@ fn two_shapes() -> SkinsDef {
             category: "base".into(),
             shape: "broad".into(),
             image: "skins/broad/base/broad.png".into(),
+            codes: Vec::new(),
         },
     );
     def.layers.insert(
@@ -216,6 +218,7 @@ fn two_shapes() -> SkinsDef {
             category: "hair".into(),
             shape: "broad".into(),
             image: "skins/broad/hair/broad.png".into(),
+            codes: Vec::new(),
         },
     );
     assert_eq!(validate_skins(&def), []);
@@ -310,6 +313,7 @@ fn layers_past_the_cap_are_dropped_in_draw_order() {
                 category: category.clone(),
                 shape: "slim".into(),
                 image: "skins/x.png".into(),
+                codes: Vec::new(),
             },
         );
         declared.layers.insert(category, id);
@@ -338,6 +342,7 @@ fn the_body_is_worn_whatever_is_declared() {
             category: "base".into(),
             shape: "slim".into(),
             image: "skins/slim/base/other.png".into(),
+            codes: Vec::new(),
         },
     );
     assert_eq!(validate_skins(&def), []);
@@ -391,6 +396,7 @@ fn a_body_late_in_the_draw_order_survives_the_cap() {
                 category: category.clone(),
                 shape: "slim".into(),
                 image: "skins/x.png".into(),
+                codes: Vec::new(),
             },
         );
         declared.layers.insert(category, id);
@@ -421,6 +427,7 @@ fn a_look_without_its_body_or_with_another_is_refused() {
             category: "base".into(),
             shape: "slim".into(),
             image: "skins/slim/base/other.png".into(),
+            codes: Vec::new(),
         },
     );
     let not_its_body = Err(LookError::NotItsBody {
