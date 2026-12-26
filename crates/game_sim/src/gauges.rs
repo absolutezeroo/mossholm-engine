@@ -7,9 +7,16 @@
 //! it by whole parts each tick, and nothing is lost to rounding however often the rate changes.
 //! Integers only (INV-05).
 
-use game_content::gauges::{GaugeBounds, GaugeTable, GaugeTest, MAX_GAUGE_VALUE, PackGauges};
+use game_content::gauges::{
+    GaugeBounds, GaugeTable, GaugeTest, MAX_GAUGE_VALUE, PackGauges, ShownTo,
+};
+use game_protocol::MoveInput;
+use game_voxel::{BlockId, BlockRegistry, SubBlockPos};
 
-use crate::TICK_HZ;
+use crate::physics::body::BodyMotion;
+use crate::physics::player::MoveState;
+use crate::physics::swim::{fluid_at, fluid_contact};
+use crate::{TICK_HZ, VoxelWorld};
 
 /// Parts in a thousandth of a gauge's value.
 const PARTS: i64 = TICK_HZ as i64;
@@ -43,6 +50,48 @@ impl Doing {
     pub const fn has(self, other: Self) -> bool {
         self.0 & other.0 == other.0
     }
+}
+
+/// What a body does at the end of a tick that brought its feet from `before` to `feet`, held as `body`
+/// says (its posture's box and eyes). `breathable`: whether a fluid may be breathed. `None` while a
+/// cell it is in is not loaded: what it did before still holds.
+///
+/// Whether it builds freely is the caller's to add.
+pub fn doing(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    body: &BodyMotion,
+    (before, feet): (SubBlockPos, SubBlockPos),
+    movement: &MoveState,
+    breathable: impl Fn(BlockId) -> bool,
+) -> Option<Doing> {
+    const WAYS: u8 = MoveInput::FORWARD | MoveInput::BACK | MoveInput::LEFT | MoveInput::RIGHT;
+    let fluid = fluid_contact(world, registry, body.aabb(feet))?;
+    let eyes = SubBlockPos {
+        y: feet.y.saturating_add(body.eyes),
+        ..feet
+    };
+    let held = |button: u8| movement.prev_buttons & button != 0;
+    let flying = movement.flying();
+    // Asked to go somewhere, and going there: not against a wall, nor carried by what it stands on.
+    let goes = held(WAYS) && (feet.x, feet.z) != (before.x, before.z);
+    Some(
+        Doing::default()
+            .with(Doing::WALKING, goes && movement.on_ground && !flying)
+            .with(Doing::SPRINTING, goes && held(MoveInput::SPRINT))
+            .with(Doing::SNEAKING, held(MoveInput::SNEAK) && !flying)
+            .with(
+                Doing::SWIMMING,
+                fluid.is_some() && !movement.on_ground && !flying,
+            )
+            .with(Doing::FLYING, flying)
+            .with(Doing::STILL, feet == before)
+            .with(Doing::IN_FLUID, fluid.is_some())
+            .with(
+                Doing::BREATHLESS,
+                fluid_at(world, registry, eyes)?.is_some_and(|fluid| !breathable(fluid)),
+            ),
+    )
 }
 
 /// A gauge's value as time passes.
@@ -134,6 +183,8 @@ struct Gauge {
     first: i32,
     changes: Vec<(i32, Option<Test>)>,
     drains_free_builders: bool,
+    /// Whether its player is told of it.
+    told: bool,
 }
 
 /// A [`GaugeTest`] that names gauges by their number.
@@ -251,6 +302,7 @@ impl Gauges {
                         })
                         .collect(),
                     drains_free_builders: rules.drains_free_builders,
+                    told: rules.shown_to == ShownTo::Owner,
                 })
                 .collect(),
         )
@@ -272,6 +324,25 @@ impl Gauges {
             // At once: the rates are not worked out yet.
             due: Some(now),
         }
+    }
+
+    /// No gauge at all.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// What the player who holds `held` is told of its gauges at `now`: number, value in
+    /// thousandths, and how much it goes up in a second.
+    pub fn told<'a>(
+        &'a self,
+        held: &'a GaugesHeld,
+        now: u64,
+    ) -> impl Iterator<Item = (usize, i32, i32)> + 'a {
+        (0..)
+            .zip(self.0.iter().zip(&held.flows))
+            .filter(|(_, (gauge, _))| gauge.told)
+            .map(move |(number, (gauge, flow))| (number, flow.value(now, gauge.bounds), flow.rate))
     }
 
     /// The value of the gauge `number` at `now`, in thousandths.

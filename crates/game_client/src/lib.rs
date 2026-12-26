@@ -14,6 +14,7 @@ mod coords;
 mod debug;
 mod emotes;
 mod happened;
+mod hud;
 mod input;
 mod lan;
 mod looks;
@@ -311,6 +312,7 @@ fn assemble(
         debug::plugin,
         ui::plugin,
         menu::plugin,
+        hud::plugin,
         console::plugin,
         video::plugin,
         screens::plugin,

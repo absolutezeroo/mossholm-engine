@@ -89,8 +89,6 @@ pub enum ShownTo {
     /// The player it measures.
     #[default]
     Owner,
-    /// That player, and those who see them.
-    Everyone,
     /// Nobody: only the server knows.
     Nobody,
 }
@@ -263,6 +261,20 @@ impl GaugeTable {
         self.0
             .binary_search_by(|(other, _)| other.as_str().cmp(name))
             .ok()
+    }
+
+    /// The number of the gauge `name` names: its full name, or the part after the pack when one gauge
+    /// alone has it.
+    #[must_use]
+    pub fn named(&self, name: &str) -> Option<usize> {
+        if let Some(number) = self.number(name) {
+            return Some(number);
+        }
+        let mut found = (0..)
+            .zip(&self.0)
+            .filter(|(_, (full, _))| full.split_once(':').is_some_and(|(_, path)| path == name));
+        let (number, _) = found.next()?;
+        found.next().is_none().then_some(number)
     }
 
     /// The name and the bounds of the gauge of this number.

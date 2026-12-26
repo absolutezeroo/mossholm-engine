@@ -360,6 +360,15 @@ ADR 0083. `load_particles` reads every pack's `assets/particles/` and the `parti
 
 ADR 0084. `load_sounds` reads every pack's `assets/sounds/`, `assets/sound_sets/`, `assets/ambiences/` and the `sounds` of its block looks, all errors collected; the client alone calls it, nothing of it is hashed. `file.rs` is what the files write, `blocks.rs` what a block says of its own, `bodies.rs` what clips and worn parts say, `places.rs` when an ambience is there. An event is looked for in the block, then its set, then the engine pack's `usual`, each time also under the event it is like (`SoundEvent::like`): a mod's block is never mute. `resolve.rs` finds them for the states of a registry. The checks and the way `replaces` works are shared with the particles (`src/checks.rs`). That a recording is there is for its reader to see: this crate reads no file.
 
+## Gauges
+
+ADR 0086. `load_gauges` reads every pack's `gauges/` into `PackGauges`, sorted by full name, all
+errors collected; what a file writes in numbers with a point is kept in thousandths, as whole
+numbers. The clients are given `GaugeTable`, the names and the bounds, which both sides number
+alike: it ends the snapshot and is hashed. The changes, their tests, `start` and `shown_to` stay the
+server's, so changing them asks nothing of a client. `GaugeTable::new` holds a server's list to
+what a pack could say. Tests: `src/gauges/tests.rs`, `gauges_go_through_the_snapshot_and_hostile_ones_are_refused`.
+
 ## Screens
 
 `load_screens` reads each pack's `screens/` (definitions) and `assets/screens/` (looks), ADR
@@ -375,6 +384,11 @@ the registry snapshot, and a screen's number is its place among them. A pack may
 `inventory_screen` in its manifest; it must be one of its definitions. Looks are each side's
 own files until they are sent (roadmap C5). Run by `cargo xtask content-report`, by the server
 at start-up and by the client (`game_client` `DESIGN.md`, Mod screens). Tests: `src/screens/tests.rs`.
+
+**Displays over the game** (ADR 0086, `src/screens/hud.rs`): `assets/ui/hud/<name>.ron` is one panel of
+`Panel`, `Text`, `Image` and `Progress`, whose values are gauges. `check_hud` runs a menu's checks
+(`LookCheck`) with the display's own words for a value and a condition (`HudCondition`). Whether the
+world has the gauge is not known here: the client leaves out what names one that is not there.
 
 ## Script API
 

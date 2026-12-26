@@ -15,7 +15,7 @@ until step G1 lands. Scripts: `docs/specs/scripting.md`.
 
 ### A gauge
 
-- `min`, `max`, `start`; `shown_to`: `owner`, `everyone` or `nobody`.
+- `min`, `max`, `start`; `shown_to`: `owner` or `nobody` (the others' come with what would show them).
 - `changes`: a list of `each_s` with a `when`: sprinting, walking, swimming, flying, still, eyes in
   something not breathable, in a fluid, weather, sky open, the hour, the biome, another gauge above
   or below a mark, a status held, so long since a harm. `all`, `any` and `not` combine them.
@@ -63,7 +63,8 @@ The files run the rules; a script hears of them and asks. None is needed for a g
 - **Kept by the engine**: gauges and statuses are saved with their player. `storage` is for what
   the script itself adds. `/scripts reload` leaves them alone; a change of the `.ron` files needs
   the server to start again.
-- **Screens**: a HUD or a screen reads a gauge by its name. `screens.set_number` stays for what
+- **Screens**: a display over the game reads a gauge by its name (`assets/ui/hud/<name>.ron`,
+  `HudLook`); a mod's screen will too. `screens.set_number` stays for what
   only the script knows.
 - **A block with a `script`** (S4) gives a status or harms through these commands; the common
   cases stay data (`hurts`, `cushions`, `responds`).
@@ -79,7 +80,7 @@ follow theirs.
 
 | Step | Content | Status |
 |---|---|---|
-| G1 | Gauges: files, bounds, computed from the clock, saved, sent, HUD files, `/gauge` | |
+| G1 | Gauges: files, bounds, computed from the clock, saved, sent, HUD files, `/gauge` | written, not compiled |
 | G2 | Harm and death: fall, breath, fluids, `hurts`, `cushions`; the death screen, coming back | |
 | G3 | Statuses: length, adding up, predicted changes of the body, look; `/status` | |
 | G4 | Consumed items, the script modules, `responds` and `areas`, animations, particles and sounds by gauge | |

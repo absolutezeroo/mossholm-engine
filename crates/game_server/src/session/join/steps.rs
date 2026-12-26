@@ -17,6 +17,7 @@ use super::{JoinContext, JoinRefusal, Joined, Joining, SessionPlayer, Step};
 use crate::appearance::{AppearanceRequest, default_appearance};
 use crate::commands::{SessionGrants, StoredRights};
 use crate::edit::EditLimiter;
+use crate::gauges::PlayerGauges;
 use crate::inventory::Inventory;
 use crate::session::move_abilities;
 use crate::session::placement::{Placing, any_in_world};
@@ -83,6 +84,7 @@ impl JoinContext<'_> {
                 view_request,
                 grants: StoredGrants::default(),
                 inventory: Inventory::default(),
+                gauges: Vec::new(),
             };
             self.spawn_player(commands, link, peer, &identity, joined);
             return Ok(());
@@ -251,6 +253,7 @@ impl JoinContext<'_> {
             saved,
             grants: StoredGrants::default(),
             inventory: Inventory::default(),
+            gauges: Vec::new(),
         }
     }
 
@@ -290,6 +293,7 @@ impl JoinContext<'_> {
             saved: stored.snapshot,
             grants: stored.grants,
             inventory: Inventory::from_stored(stored.items),
+            gauges: stored.gauges,
         }
     }
 
@@ -314,6 +318,7 @@ impl JoinContext<'_> {
             view_request,
             grants,
             inventory,
+            gauges,
         } = joined;
         // Its rights: from what the world database holds of it. Without the
         // server's rights (an app without commands), none: fail closed, no flight.
@@ -328,6 +333,12 @@ impl JoinContext<'_> {
         let abilities = match (&self.rights, &rights) {
             (Some(server), Some(rights)) => move_abilities(server, rights),
             _ => MoveAbilities::default(),
+        };
+        let gauges = match (&self.gauges, &self.gauge_names) {
+            (Some(rules), Some(names)) => {
+                PlayerGauges::entering(rules, names, &gauges, self.clock.ticks())
+            }
+            _ => PlayerGauges::default(),
         };
         // `insert` after the bundle: it already holds a default `MoveAbilities`, and a bundle
         // with a component twice panics.
@@ -345,7 +356,7 @@ impl JoinContext<'_> {
                     crate::gaze::SaidHand::default(),
                     crate::emotes::AskedEmote::default(),
                 ),
-                inventory,
+                (inventory, gauges),
             ))
             .insert(abilities)
             .id();

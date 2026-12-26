@@ -221,6 +221,7 @@ fn a_cutout_block_is_flagged_and_never_opaque() {
         &Default::default(),
         &Default::default(),
         &Default::default(),
+        &crate::gauges::GaugeTable::default(),
     )
     .unwrap();
     let verified =

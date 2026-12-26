@@ -230,6 +230,7 @@ fn a_player_known_under_another_identity_is_refused() {
                 noclip: false,
             },
             grants: game_persistence::StoredGrants::default(),
+            gauges: Vec::new(),
         })));
     app.update();
     let sessions = app.world().resource::<Sessions>();
@@ -444,6 +445,7 @@ fn a_returning_player_gets_its_stored_role_and_grants() {
                     noclip: false,
                 },
                 grants,
+                gauges: Vec::new(),
             })));
         app.update();
     };
@@ -512,6 +514,7 @@ fn a_load_that_predates_a_permission_change_is_loaded_again() {
                 noclip: false,
             },
             grants,
+            gauges: Vec::new(),
         }))
     };
     let identity = IdentityKey::dev_client(1);
@@ -589,6 +592,7 @@ fn a_load_that_predates_the_commit_of_an_earlier_change_is_loaded_again() {
                 noclip: false,
             },
             grants,
+            gauges: Vec::new(),
         }))
     };
     let identity = IdentityKey::dev_client(1);
@@ -669,6 +673,7 @@ fn a_configured_admin_spawns_admin() {
                 noclip: false,
             },
             grants: game_persistence::StoredGrants::default(),
+            gauges: Vec::new(),
         })));
     app.update();
     assert_eq!(
@@ -708,6 +713,7 @@ fn a_player_saved_flying_comes_back_flying_only_if_it_may_still_fly() {
                     noclip: false,
                 },
                 grants,
+                gauges: Vec::new(),
             })));
         app.update();
         let world = app.world_mut();
@@ -776,6 +782,7 @@ fn a_player_enters_with_the_players_body() {
                     noclip: false,
                 },
                 grants: StoredGrants::default(),
+                gauges: Vec::new(),
             })));
         app.update();
         let world = app.world_mut();
@@ -825,6 +832,7 @@ fn a_player_saved_noclipping_comes_back_noclipping_only_if_it_may_still() {
                         })
                         .collect(),
                 },
+                gauges: Vec::new(),
             })));
         app.update();
         let world = app.world_mut();

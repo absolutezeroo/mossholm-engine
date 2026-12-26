@@ -87,6 +87,18 @@ Units: grid coordinates to Bevy's `Vec3` (`sub_block_to_vec3`, `block_min`, `chu
 - Notices over the game (`src/menu/notices.rs`): one column at the top, each text there while what it says is true, written again only when the list changes. A server that has not answered lightyear's pings (ten a second) for `connection.silence_notice_ms` (2 s) is told until its next answer, long before the link is given up (audit CLIENT-08, `net::silence`; tests `net/tests/silence.rs`). The other one follows.
 - The world no longer saves (protocol v15): on `WorldToClient::SavesStopped`, `net::world_sync` inserts the resource `session::SavesStopped` (removed by `SessionReset`), and a notice stays at the top of the game until the session ends, under every other screen and never picked. Its text says what is lost and what to do, on this computer (`LocalWorld`: the disk's free space) or on a server (it has to be restarted). The client leaves the refusals of edits to the server. Tests `menu/notices/tests.rs`, `net/tests/world.rs` (`a_world_that_no_longer_saves_is_known_until_the_session_ends`).
 
+### Gauges on the screen
+
+ADR 0086. `looks::load` reads each pack's `assets/ui/hud/` (`Huds`), added to one another; a file may
+take another's place with `replaces`. As the player enters, `hud::spawn` builds each with the menus'
+builder, which marks what follows a gauge (`HudShown`, `HudText`, `HudFill`) and leaves out what
+names one the world has not. `hud::follow` computes each value from what the server last told
+(`ToldGauges`), the rate and the ticks since, and writes only what changed. It runs in
+`ClientSet::Scene`, before the interface's stage, whose systems write texts and nodes too. Where,
+which pictures, colours, words and conditions are the packs'; fixed here: a display is under every
+menu and screen, takes no click, and a value reads as a whole number, rounded up. Tests
+`src/hud/tests.rs`, `game_content::screens::hud`.
+
 ### Options screen
 
 - Escape goes back (`menu/escape.rs`): it presses the button carrying `EscapePresses`, the screen's own Back or Cancel: the world list (its question's Cancel first), the new world form and the multiplayer screen (at once, even from a text field, as in Minecraft), the loading screen (the session is given up), and "Go back" of the display question, over whatever is open. The key is then hidden from the pause and the options, which read Escape themselves. Nothing is behind the title's main screen nor the saving one. The numeric keypad's Enter does what Enter does: in the forms, and on every button, tab and switch (`ui/button.rs`: Bevy 0.20.1's widgets do not know it). Tests `menu/escape/tests.rs`, `ui/button/tests.rs`, `menu/options/tests.rs`.

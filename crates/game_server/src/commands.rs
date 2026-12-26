@@ -25,6 +25,7 @@ mod body;
 mod builtin;
 mod console;
 mod fluid;
+mod gauge;
 mod give;
 mod limiter;
 pub(crate) mod names;
@@ -456,6 +457,7 @@ pub(crate) fn plugin(app: &mut App) {
     noclip::register(app);
     fluid::register(app);
     body::register(app);
+    gauge::register(app);
     give::register(app);
     time::register(app);
     weather::register(app);

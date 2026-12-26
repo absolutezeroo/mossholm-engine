@@ -23,7 +23,7 @@ fn load(files: &[(&str, &str)]) -> Result<PackGauges, String> {
 fn a_file_is_a_gauge_counted_in_thousandths() {
     let gauges = load(&[(
         "breath.ron",
-        "(max: 15, start: 7.5, shown_to: everyone, changes: [
+        "(max: 15, start: 7.5, shown_to: nobody, changes: [
             (each_s: -1, when: breathless),
             (each_s: 0.25, when: all([not(breathless), any([still, walking])])),
             (each_s: 0.001),
@@ -33,7 +33,7 @@ fn a_file_is_a_gauge_counted_in_thousandths() {
     let (name, rules) = gauges.iter().next().unwrap();
     assert_eq!(name, "mymod:breath");
     assert_eq!((rules.min, rules.max, rules.first()), (0, 15_000, 7_500));
-    assert_eq!(rules.shown_to, ShownTo::Everyone);
+    assert_eq!(rules.shown_to, ShownTo::Nobody);
     assert!(!rules.drains_free_builders);
     let rates: Vec<i32> = rules.changes.iter().map(|change| change.each_s).collect();
     assert_eq!(rates, [-1_000, 250, 1]);

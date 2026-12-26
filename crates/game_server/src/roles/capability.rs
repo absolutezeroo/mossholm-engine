@@ -32,6 +32,9 @@ pub const GIVE: &str = "mossholm.give";
 /// faster or reach further.
 pub const BODY: &str = "mossholm.body";
 
+/// The capability to set one's own gauges (ADR 0086): `/gauge`. A cheat.
+pub const GAUGE: &str = "mossholm.gauge";
+
 /// The capability to set the hour (ADR 0080): `/time`. A cheat.
 pub const TIME: &str = "mossholm.time";
 
@@ -90,6 +93,7 @@ pub const BUILTIN_CAPABILITIES: &[(&str, &str, &str, bool)] = &[
     (NOCLIP, "Fly through blocks", "admin", true),
     (FLUID, "Pour and remove fluids", "admin", true),
     (BODY, "Take another body", "admin", true),
+    (GAUGE, "Set one's own gauges", "admin", true),
     (GIVE, "Give oneself items", "admin", true),
     (TIME, "Set the hour", "admin", true),
     (WEATHER, "Choose the weather", "admin", true),

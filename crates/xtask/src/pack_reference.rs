@@ -45,7 +45,7 @@ const fn kind(
 }
 
 /// In the order of the index. A type several kinds share is on the page of the first.
-const KINDS: [Kind; 26] = [
+const KINDS: [Kind; 28] = [
     kind(
         "pack",
         "pack.ron",
@@ -174,6 +174,12 @@ const KINDS: [Kind; 26] = [
         "How a texture is animated, glows or repeats.",
     ),
     kind(
+        "gauges",
+        "gauges/<name>.ron",
+        "GaugeRules",
+        "What is measured of a player: its bounds and what makes it go up or down.",
+    ),
+    kind(
         "animations",
         "assets/animations/<name>.ron",
         "AnimationsFile",
@@ -190,6 +196,12 @@ const KINDS: [Kind; 26] = [
         "assets/screens/<name>.ron",
         "ScreenLook",
         "A screen, on the client's side: its layout.",
+    ),
+    kind(
+        "displays",
+        "assets/ui/hud/<name>.ron",
+        "HudLook",
+        "What shows over the game of the player's gauges.",
     ),
     kind(
         "languages",
@@ -235,7 +247,7 @@ const READ_APART: [(&str, &str, &str); 2] = [
 ];
 
 /// What the functions named by `deserialize_with` read: `None`, what the field's type says.
-const READERS: [(&str, Option<&str>); 8] = [
+const READERS: [(&str, Option<&str>); 9] = [
     ("some", None),
     ("unique_faces", None),
     ("named_fields", None),
@@ -244,6 +256,7 @@ const READERS: [(&str, Option<&str>); 8] = [
     ("blocks", Some("number of blocks")),
     ("half_blocks", Some("number of blocks")),
     ("thousandths", Some("number")),
+    ("thousandths_or_none", Some("number")),
 ];
 
 pub fn run(check: bool) -> Result<()> {

@@ -1,0 +1,10 @@
+// Hunger (ADR 0086): off until something can be eaten. To turn it on, take the `//` out of the
+// changes: a full stomach then lasts about half an hour, less while sprinting.
+(
+    max: 20,
+    shown_to: nobody,
+    changes: [
+        // (each_s: -0.012),
+        // (each_s: -0.03, when: sprinting),
+    ],
+)

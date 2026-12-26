@@ -8,7 +8,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use game_protocol::PlayerId;
 use sqlx::{Sqlite, SqlitePool, Transaction};
 
-use crate::player::{NewPlayer, PlayerJoin, PlayerSave, PlayerSession, PlayerSnapshot};
+use crate::player::{
+    GaugeSave, MAX_SAVED_GAUGES, NewPlayer, PlayerJoin, PlayerSave, PlayerSession, PlayerSnapshot,
+    StoredGauge,
+};
 use crate::{DbError, TickBatch};
 
 #[cfg(test)]
@@ -62,6 +65,34 @@ pub(super) fn check(batch: &TickBatch) -> Result<(), DbError> {
                 save.player.get(),
                 session.get(),
                 save.session.get()
+            )));
+        }
+    }
+    check_gauges(batch, &starting)
+}
+
+/// The same promises for the gauges: a player's are saved at most once a tick, in the session it
+/// starts this tick if it does, each gauge once and as the table takes it.
+fn check_gauges(
+    batch: &TickBatch,
+    starting: &BTreeMap<PlayerId, PlayerSession>,
+) -> Result<(), DbError> {
+    let mut saved = BTreeSet::new();
+    for save in &batch.gauge_saves {
+        let mut names = BTreeSet::new();
+        let sound = saved.insert(save.player)
+            && starting
+                .get(&save.player)
+                .is_none_or(|&session| session == save.session)
+            && save.gauges.len() <= MAX_SAVED_GAUGES
+            && save
+                .gauges
+                .iter()
+                .all(|held| held.valid() && names.insert(&held.gauge));
+        if !sound {
+            return Err(DbError::InvalidBatch(format!(
+                "the gauges of player {} are saved twice, in another session or as they cannot be",
+                save.player.get()
             )));
         }
     }
@@ -176,6 +207,41 @@ pub(super) async fn write_saves(
         .await?;
         if done.rows_affected() != 1 {
             return Err(DbError::StaleSession { player, session });
+        }
+    }
+    Ok(())
+}
+
+/// The tick's gauges: each player's rows, only if the database holds its session. A row whose gauge
+/// the save does not name is left.
+pub(super) async fn write_gauges(
+    tx: &mut Transaction<'static, Sqlite>,
+    saves: &[GaugeSave],
+) -> Result<(), DbError> {
+    for save in saves {
+        let player = i64::from(save.player.get());
+        let current: Option<i64> =
+            sqlx::query_scalar("SELECT 1 FROM player_state WHERE player = ?1 AND session = ?2")
+                .bind(player)
+                .bind(i64::from(save.session.get()))
+                .fetch_optional(&mut **tx)
+                .await?;
+        if current.is_none() {
+            return Err(DbError::StaleSession {
+                player: save.player,
+                session: save.session,
+            });
+        }
+        for StoredGauge { gauge, value } in &save.gauges {
+            sqlx::query(
+                "INSERT INTO player_gauge (player, gauge, value) VALUES (?1, ?2, ?3) \
+                 ON CONFLICT (player, gauge) DO UPDATE SET value = excluded.value",
+            )
+            .bind(player)
+            .bind(gauge)
+            .bind(i64::from(*value))
+            .execute(&mut **tx)
+            .await?;
         }
     }
     Ok(())

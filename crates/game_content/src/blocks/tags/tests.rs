@@ -63,6 +63,7 @@ fn load(packs: &[Pack]) -> Result<LoadedPacks, LoadError> {
         body_files: &[],
         screen_files: &[],
         sky_files: &[],
+        gauge_files: &[],
     }];
     for (pack, (blocks, tags)) in packs.iter().zip(&files[1..]) {
         sources.push(PackSource {
@@ -74,6 +75,7 @@ fn load(packs: &[Pack]) -> Result<LoadedPacks, LoadError> {
             body_files: &[],
             screen_files: &[],
             sky_files: &[],
+            gauge_files: &[],
         });
     }
     load_packs(&sources)
@@ -422,6 +424,7 @@ fn a_pack_aims_at_the_shipped_games_materials_and_extends_them() {
             body_files: &[],
             screen_files: &[],
             sky_files: &[],
+            gauge_files: &[],
         },
         PackSource {
             dir: "content/mossholm_survival",
@@ -432,6 +435,7 @@ fn a_pack_aims_at_the_shipped_games_materials_and_extends_them() {
             body_files: &crate::test_support::GAME_BODY_FILES,
             screen_files: &crate::test_support::GAME_SCREEN_FILES,
             sky_files: &crate::test_support::GAME_SKY_FILES,
+            gauge_files: &crate::test_support::GAME_GAUGE_FILES,
         },
         PackSource {
             dir: "content/bog",
@@ -442,6 +446,7 @@ fn a_pack_aims_at_the_shipped_games_materials_and_extends_them() {
             body_files: &[],
             screen_files: &[],
             sky_files: &[],
+            gauge_files: &[],
         },
     ])
     .unwrap()
@@ -491,7 +496,8 @@ fn the_shipped_games_tags_are_filled_and_change_no_content() {
             &bare.items,
             &bare.bodies,
             &bare.screens,
-            &bare.skies
+            &bare.skies,
+            &crate::gauges::GaugeTable::default()
         )
         .unwrap()
         .hash,
@@ -500,7 +506,8 @@ fn the_shipped_games_tags_are_filled_and_change_no_content() {
             &shipped.items,
             &shipped.bodies,
             &shipped.screens,
-            &shipped.skies
+            &shipped.skies,
+            &crate::gauges::GaugeTable::default()
         )
         .unwrap()
         .hash

@@ -185,6 +185,7 @@ targeted `pub use` in `lib.rs`.
 | Replication of players by distance | `src/player_interest/` | Sessions and players |
 | The mods' scripts (ADR 0050): events, commands | `src/scripts.rs`, `src/scripts/`, `src/edit/frame/scripted.rs` | Mods' scripts |
 | Particles and sounds rules and commands ask for (ADR 0083, ADR 0084) | `src/effects.rs`, `src/commands/particle.rs`, `src/commands/sound.rs` | Edits, "Particles and sounds" |
+| What players have of the gauges, `/gauge` (ADR 0086) | `src/gauges.rs`, `src/commands/gauge.rs` | Sessions and players, "Gauges" |
 | The hour, `/time` | `src/skies.rs`, `src/skies/`, `src/commands/time.rs` | The world in memory, "The hour" |
 | Roles, commands, operator console, cheat mark | `src/roles.rs`, `src/command.rs`, `src/commands/`, `src/cheats.rs` | Commands and rights |
 | LAN opening, guards, tokens, discovery | `src/lan/` | LAN |

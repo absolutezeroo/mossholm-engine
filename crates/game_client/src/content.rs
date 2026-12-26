@@ -350,8 +350,8 @@ pub(crate) fn check_screen_texture(path: &Path) -> anyhow::Result<()> {
 }
 
 /// A pack's files that say what its blocks and items are: its folder as messages show it, its
-/// `pack.ron`, its `blocks/`, its `block_tags/`, its `items/`, its `bodies/`, its `screens/` and its
-/// `skies/`.
+/// `pack.ron`, its `blocks/`, its `block_tags/`, its `items/`, its `bodies/`, its `screens/`, its
+/// `skies/` and its `gauges/`.
 struct PackFiles {
     dir: String,
     manifest: String,
@@ -361,6 +361,7 @@ struct PackFiles {
     bodies: Vec<(String, String)>,
     screens: Vec<(String, String)>,
     skies: Vec<(String, String)>,
+    gauges: Vec<(String, String)>,
 }
 
 /// Those of every pack of `content_dir`.
@@ -378,6 +379,7 @@ fn pack_files(content_dir: &Path) -> anyhow::Result<Vec<PackFiles>> {
                 bodies: read_optional_folder(&dir.join("bodies"), read_block_files)?,
                 screens: read_optional_folder(&dir.join("screens"), read_block_files)?,
                 skies: read_optional_folder(&dir.join("skies"), read_block_files)?,
+                gauges: read_optional_folder(&dir.join("gauges"), read_block_files)?,
             })
         })
         .collect()
@@ -395,6 +397,7 @@ fn sources(files: &[PackFiles]) -> Vec<game_content::blocks::PackSource<'_, Stri
             body_files: &pack.bodies,
             screen_files: &pack.screens,
             sky_files: &pack.skies,
+            gauge_files: &pack.gauges,
         })
         .collect()
 }

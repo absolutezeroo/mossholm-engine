@@ -1,0 +1,4 @@
+// How much harm the player can still take (ADR 0086). What harms it comes with harm itself.
+(
+    max: 20,
+)

@@ -5,6 +5,14 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v43 — 2026-12-26
+
+- Gauges (ADR 0086; `CONTENT_HASH_VERSION` 25). The registry snapshot ends with the packs' gauges: a varint count, then for each its name (`pack:name`, a text) and its bounds (`min`, `max`, zigzag `i32`, in thousandths). The client refuses more than 64, a name out of order or of another form, and bounds that cannot be.
+- New variant 19 of `WorldToClient`, `Gauges(GaugesNow)` on `WorldChannel`: `tick`, then at most 64 of `gauge` (one byte, the place in that list), `value` and `rate` (zigzag `i32`, in thousandths and thousandths a second). To the player it is about alone, as it enters and when a value was set or a rate changed; never as time passes. At most 711 bytes.
+- No client message: `/gauge` is a command like the others.
+- 42 is left to work under way beside this (mods' notices), which takes variant 19 as well: whichever is merged second takes the next variant and the next number.
+- Goldens, for the owner's review: `world_to_client` (one line added); `the_preimage_layout_is_pinned` (the version byte `19`, an empty list at the end); `PROTOCOL_VERSION` 43: the LAN token request's and announcement's version byte becomes `2b` (`tests/lan_golden.rs`).
+
 ## v41 — 2026-12-26
 
 - Sounds a rule or a command starts (ADR 0084). New variant 18 of `WorldToClient`, `Sound(SoundStarted)` on `WorldChannel`: `sound`, `pack:name`, then `at`, both as in variant 17 (`Particles`). Sent to the clients within 5 chunks that hold its chunk, at most 16 a tick each; the client bounds what it starts and ignores a sound it has no pack for.

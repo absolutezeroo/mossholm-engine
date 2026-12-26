@@ -33,6 +33,7 @@ use std::net::IpAddr;
 use bevy::prelude::*;
 use game_content::{
     bodies::PackBodies,
+    gauges::PackGauges,
     items::ItemRegistry,
     skies::PackSkies,
     snapshot::{SnapshotError, build_snapshot},
@@ -42,7 +43,7 @@ use game_protocol::{
     BoundedText, MAX_PACK_ID_BYTES, MAX_WORLD_PACKS, PreGameToClient, PreGameToServer,
     RefusalReason, RegistrySnapshot, SnapshotPayload, WireContentHash, WorldPackIds,
 };
-use game_sim::{Blocks, Bodies, Items, Skies, Tick};
+use game_sim::{Blocks, Bodies, GaugeNames, Gauges, Items, Skies, Tick};
 use game_voxel::{BlockRegistry, registry::MAX_SNAPSHOT_COMPRESSED_LEN};
 use lightyear::prelude::server::{ClientOf, TokenUserData};
 use lightyear::prelude::{
@@ -54,6 +55,7 @@ use super::assets::{AssetDownload, ServedAssets};
 use super::identity::{self, Guest, HostLink, LanIdentities, LinkIdentity};
 use super::join::{JoinContext, JoinLimits, JoinRefusal, Joining, SessionPlayer};
 use crate::edit::EditLimiter;
+use crate::gauges::GaugeRules;
 use crate::screens::PackScreens;
 use crate::streaming::ChunkStream;
 
@@ -117,7 +119,7 @@ fn told(packs: &[String]) -> Result<WorldPackIds, WorldContentError> {
 }
 
 /// Inserts the world's content: [`Blocks`], [`Items`], [`Bodies`], [`PackScreens`], the
-/// skies ([`Skies`]) and their
+/// skies ([`Skies`]), the gauges ([`GaugeNames`], [`GaugeRules`]) and their
 /// [`ContentSnapshot`],
 /// together, so what the server plays with and what its clients receive can never differ. `packs`:
 /// the ids of the packs all this comes from. Both
@@ -131,11 +133,19 @@ pub fn insert_world_registry(
     pack_bodies: &PackBodies,
     screens: PackScreens,
     skies: PackSkies,
+    gauges: &PackGauges,
     packs: &[String],
 ) -> Result<(), WorldContentError> {
     let packs = told(packs)?;
     let bodies = Bodies::of_packs(pack_bodies)?;
-    let built = build_snapshot(&registry, &items, pack_bodies, &screens.defs, &skies)?;
+    let built = build_snapshot(
+        &registry,
+        &items,
+        pack_bodies,
+        &screens.defs,
+        &skies,
+        &gauges.table(),
+    )?;
     let len = built.compressed.len();
     // `build_snapshot` already checks this cap: never refused here.
     let payload =
@@ -159,6 +169,8 @@ pub fn insert_world_registry(
     .insert_resource(Items(items))
     .insert_resource(screens)
     .insert_resource(Skies(skies))
+    .insert_resource(GaugeNames(gauges.table()))
+    .insert_resource(GaugeRules(Gauges::new(gauges)))
     .insert_resource(bodies);
     Ok(())
 }
@@ -687,6 +699,7 @@ mod tests {
             &PackBodies::default(),
             Default::default(),
             Default::default(),
+            &PackGauges::default(),
             &[],
         );
         assert!(

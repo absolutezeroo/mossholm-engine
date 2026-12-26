@@ -14,6 +14,9 @@
 //! - at **shutdown** (`save_players_on_stop`, `FinalSave` before the commit): a guard for any
 //!   player still present after the stopping frames despawned them.
 //!
+//! What it has of its gauges (ADR 0086) is saved at the same moments, in the same transaction, when
+//! it is not what the database was last given.
+//!
 //! A player still waiting for its placement is never saved (its saved row stays the truth). A
 //! rejoin waits until every save of its player is confirmed (`advance_joins`), so it loads the
 //! leave snapshot, never an older row. While the saves are halted nothing is recorded: the
@@ -21,13 +24,15 @@
 
 use std::ops::RangeInclusive;
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use game_persistence::{PlayerSave, PlayerSnapshot};
-use game_sim::{MoveState, PlayerInput, SimPos, Tick};
+use game_persistence::{GaugeSave, PlayerSave, PlayerSnapshot};
+use game_sim::{GaugeNames, MoveState, PlayerInput, SimPos, Tick};
 
 use super::join::{JoinLimits, SessionPlayer};
 use super::placement::Placing;
-use crate::world::ChunkSaves;
+use crate::gauges::{GaugeRules, PlayerGauges};
+use crate::world::{ChunkSaves, WorldClock};
 
 #[cfg(test)]
 mod tests;
@@ -76,6 +81,42 @@ fn save_if_changed(
     true
 }
 
+/// What a save of players' gauges reads (ADR 0086); none in an app without content.
+#[derive(SystemParam)]
+pub(crate) struct GaugeSaves<'w> {
+    rules: Option<Res<'w, GaugeRules>>,
+    names: Option<Res<'w, GaugeNames>>,
+    clock: Option<Res<'w, WorldClock>>,
+}
+
+impl GaugeSaves<'_> {
+    /// Records what the player of `session` has of its `gauges`, if the database was given
+    /// something else.
+    fn save(
+        &self,
+        saves: &mut ChunkSaves,
+        session: SessionPlayer,
+        gauges: Option<Mut<'_, PlayerGauges>>,
+    ) {
+        let (Some(rules), Some(names), Some(clock), Some(mut gauges)) =
+            (&self.rules, &self.names, &self.clock, gauges)
+        else {
+            return;
+        };
+        let Some(rows) = gauges.to_save(rules, names, clock.ticks()) else {
+            return;
+        };
+        let recorded = saves.record_gauges(GaugeSave {
+            player: session.player,
+            session: session.session,
+            gauges: rows,
+        });
+        if !recorded {
+            gauges.not_saved();
+        }
+    }
+}
+
 /// The player's leave save: its state when its client left (or the server stopped).
 pub(crate) fn save_on_leave(
     trigger: On<'_, '_, Remove<SessionPlayer>>,
@@ -88,17 +129,20 @@ pub(crate) fn save_on_leave(
             &PlayerInput,
             &MoveState,
             &mut LastSaved,
+            Option<&mut PlayerGauges>,
         ),
         Without<Placing>,
     >,
     mut saves: ResMut<'_, ChunkSaves>,
+    rules: GaugeSaves<'_>,
 ) {
-    let Ok((session, pos, input, state, mut last)) = players.get_mut(trigger.entity) else {
+    let Ok((session, pos, input, state, mut last, gauges)) = players.get_mut(trigger.entity) else {
         return;
     };
     if save_if_changed(&mut saves, *session, &mut last, snapshot(pos, input, state)) {
         debug!(player_id = session.player.get(), "player saved as it left");
     }
+    rules.save(&mut saves, *session, gauges);
 }
 
 /// Whether a tick of the phase of player `id` (`(tick + id) % interval == 0`) lies in
@@ -121,23 +165,26 @@ pub(crate) fn save_players_on_interval(
             &PlayerInput,
             &MoveState,
             &mut LastSaved,
+            Option<&mut PlayerGauges>,
         ),
         Without<Placing>,
     >,
     tick: Res<'_, Tick>,
     limits: Res<'_, JoinLimits>,
     mut saves: ResMut<'_, ChunkSaves>,
+    rules: GaugeSaves<'_>,
     // The tick of the previous pass (the first pass looks at its own tick only).
     mut previous: Local<'_, Option<Tick>>,
 ) {
     let now = *tick;
     let since = previous.unwrap_or(Tick(now.0.wrapping_sub(1)));
     *previous = Some(now);
-    for (session, pos, input, state, mut last) in &mut players {
+    for (session, pos, input, state, mut last, gauges) in &mut players {
         if !due(since, now, session.player.get(), limits.save_interval_ticks) {
             continue;
         }
         save_if_changed(&mut saves, *session, &mut last, snapshot(pos, input, state));
+        rules.save(&mut saves, *session, gauges);
     }
 }
 
@@ -154,12 +201,15 @@ pub(crate) fn save_players_on_stop(
             &PlayerInput,
             &MoveState,
             &mut LastSaved,
+            Option<&mut PlayerGauges>,
         ),
         Without<Placing>,
     >,
     mut saves: ResMut<'_, ChunkSaves>,
+    rules: GaugeSaves<'_>,
 ) {
-    for (session, pos, input, state, mut last) in &mut players {
+    for (session, pos, input, state, mut last, gauges) in &mut players {
         save_if_changed(&mut saves, *session, &mut last, snapshot(pos, input, state));
+        rules.save(&mut saves, *session, gauges);
     }
 }

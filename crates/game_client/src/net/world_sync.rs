@@ -459,6 +459,13 @@ pub(crate) fn apply_world_messages(
                     }
                 });
             }
+            WorldToClient::Gauges(now) => {
+                commands.queue(move |world: &mut World| {
+                    if let Some(mut told) = world.get_resource_mut::<crate::hud::ToldGauges>() {
+                        told.0 = Some(now);
+                    }
+                });
+            }
             WorldToClient::SavesStopped => {
                 // Once a session, however often a hostile host says it.
                 commands.queue(|world: &mut World| {

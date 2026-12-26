@@ -1,7 +1,7 @@
 //! The tick commit: one [`TickBatch`] in one `BEGIN IMMEDIATE`
 //! transaction, in the order new players, joins, journal rows, checkpoints, stored sky
 //! columns, stored surfaces, records of the cells time changes, item operations, player saves,
-//! permission changes, the world's clock; the commit tried again while its failure may pass (a lock, a full disk), the journal halted by any
+//! their gauges, permission changes, the world's clock; the commit tried again while its failure may pass (a lock, a full disk), the journal halted by any
 //! other one; the kill points between the steps; the rows' timestamps.
 //! What each step writes is in `chunks.rs`, `items.rs`, `players.rs`, `permissions.rs` and
 //! `clock.rs`.
@@ -136,6 +136,7 @@ impl Database {
         failpoints::point(failpoints::TICK_ITEMS_WRITTEN);
         // The players at the end of the tick, in the world state this transaction holds.
         players::write_saves(tx, &batch.player_saves, now_ms).await?;
+        players::write_gauges(tx, &batch.gauge_saves).await?;
         // Roles and grants after them: each cites a player whose row exists by now.
         permissions::write(tx, &batch.permissions, now_ms).await?;
         // With the rows of the tick, so no time they hold is ever ahead of the stored clock.

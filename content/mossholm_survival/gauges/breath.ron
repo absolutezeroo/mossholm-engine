@@ -1,0 +1,8 @@
+// Fifteen seconds with the eyes under what cannot be breathed, back in four (ADR 0086).
+(
+    max: 15,
+    changes: [
+        (each_s: -1, when: breathless),
+        (each_s: 4, when: not(breathless)),
+    ],
+)

@@ -198,6 +198,7 @@ fn run() -> Result<bool, String> {
                 &loaded.bodies,
                 &loaded.screens,
                 &loaded.skies,
+                &loaded.gauges.table(),
             )
             .map(|built| {
                 format!(

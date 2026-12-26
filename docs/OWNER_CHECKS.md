@@ -132,6 +132,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     by night, a beach, high up, deep down, under water, rain in the open and under a roof, a storm's thunder. The menus.
     Options, Audio: each volume, Echoes, Walls muffle sounds, Silent in the background. Change a number of
     `assets/sounds/` and press F3+A. `/sound mossholm_survival:thunder`. The recordings come from `tools/sounds/build.py`.
+11p. **Gauges on the screen** (ADR 0086), in a world where blocks are paid for: ten hearts above the left end of the
+    block bar; under water, ten bubbles above its right end that empty in fifteen seconds and come back in four,
+    then go. `/gauge life 7` empties hearts to three and a half. Their pictures are the agent's (`life`, `breath`).
 
 ## The player (10 minutes)
 

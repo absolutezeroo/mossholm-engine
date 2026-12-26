@@ -5,9 +5,10 @@ mod wire;
 
 use game_protocol::{
     BIOME_COLUMNS, BiomeRun, BlockPush, BoundedList, ChangedCell, ChunkBiomes, ChunkPayload,
-    DayTime, EffectName, EncodedChunk, FallenColumn, MAX_CHANGED_CELLS, MAX_CHUNK_PAYLOAD_LEN,
-    MAX_FALLEN_COLUMNS, MAX_PUSHED_CELLS, ParticlesStarted, PayloadTooLarge, SkyMask, SoundName,
-    SoundStarted, StartsAt, WeatherNow, WeatherSpell, WorldToClient,
+    DayTime, EffectName, EncodedChunk, FallenColumn, GaugeNow, GaugesNow, MAX_CHANGED_CELLS,
+    MAX_CHUNK_PAYLOAD_LEN, MAX_FALLEN_COLUMNS, MAX_PUSHED_CELLS, MAX_TOLD_GAUGES, ParticlesStarted,
+    PayloadTooLarge, SkyMask, SoundName, SoundStarted, StartsAt, WeatherNow, WeatherSpell,
+    WorldToClient,
 };
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision, ChunkStorage, Face, SubBlockPos};
 use proptest::prelude::*;
@@ -118,6 +119,22 @@ fn sound() -> impl Strategy<Value = SoundStarted> {
     particles().prop_map(|ParticlesStarted { effect, at }| SoundStarted { sound: effect, at })
 }
 
+fn gauges() -> impl Strategy<Value = GaugesNow> {
+    let one = (any::<u8>(), any::<i32>(), any::<i32>()).prop_map(|(gauge, value, rate)| GaugeNow {
+        gauge,
+        value,
+        rate,
+    });
+    (
+        any::<u32>(),
+        proptest::collection::vec(one, 0..=MAX_TOLD_GAUGES),
+    )
+        .prop_map(|(tick, gauges)| GaugesNow {
+            tick,
+            gauges: BoundedList::new(gauges).unwrap(),
+        })
+}
+
 fn message() -> impl Strategy<Value = WorldToClient> {
     let payload = prop_oneof![
         any::<u16>().prop_map(|b| ChunkPayload::Uniform(BlockId(b))),
@@ -184,6 +201,7 @@ fn message() -> impl Strategy<Value = WorldToClient> {
         weather().prop_map(WorldToClient::Weather),
         particles().prop_map(WorldToClient::Particles),
         sound().prop_map(WorldToClient::Sound),
+        gauges().prop_map(WorldToClient::Gauges),
         proptest::collection::vec(
             (chunk_pos(), any::<u16>(), any::<u16>()),
             0..=MAX_FALLEN_COLUMNS
@@ -487,14 +505,14 @@ fn truncated_message_is_an_error_not_a_panic() {
 
 #[test]
 fn unknown_variants_are_rejected() {
-    // WorldToClient variant 19 does not exist (2, 3, 4 and 7, `CellChanged`:
+    // WorldToClient variant 20 does not exist (2, 3, 4 and 7, `CellChanged`:
     // `tests/edit_messages.rs`; 5 is `CommandReply`, protocol v12, and 6 `CommandNames`,
     // v13: `tests/command_messages.rs`; 8 `SkyChanged`, ADR 0042; 9
     // `StructureCollapsed` and 10 `BlocksChanged`, ADR 0045; 11 `FluidsChanged`, ADR 0047;
     // 12 `SavesStopped`, protocol v15; 13 `ColumnsFell`, ADR 0045; 14 `BlocksPushed`, ADR 0057;
     // 15 `DayTime`, ADR 0080; 16 `Weather`, ADR 0081;
-    // 17 `Particles`, ADR 0083; 18 `Sound`, ADR 0084).
-    assert!(postcard::from_bytes::<WorldToClient>(&[19, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // 17 `Particles`, ADR 0083; 18 `Sound`, ADR 0084; 19 `Gauges`, ADR 0086).
+    assert!(postcard::from_bytes::<WorldToClient>(&[20, 0, 0, 0, 0, 0, 0, 0]).is_err());
     // A push of nothing, then one to face 6 (there are six).
     assert!(postcard::from_bytes::<WorldToClient>(&[14, 0, 0, 0, 5, 0, 0, 0]).is_ok());
     assert!(postcard::from_bytes::<WorldToClient>(&[14, 0, 0, 0, 6, 0, 0, 0]).is_err());
@@ -755,12 +773,51 @@ fn golden_wire_format() {
                 }),
             }),
         ),
+        (
+            "gauges at tick 90, one at 20 and one at 7.5 that falls by 1 a second",
+            WorldToClient::Gauges(GaugesNow {
+                tick: 90,
+                gauges: BoundedList::new(vec![
+                    GaugeNow {
+                        gauge: 0,
+                        value: 20_000,
+                        rate: 0,
+                    },
+                    GaugeNow {
+                        gauge: 1,
+                        value: 7_500,
+                        rate: -1_000,
+                    },
+                ])
+                .unwrap(),
+            }),
+        ),
     ];
     let dump: String = cases
         .iter()
         .map(|(name, msg)| format!("{name}: {}\n", hex(msg)))
         .collect();
     insta::assert_snapshot!(dump);
+}
+
+/// ADR 0086: as many gauges as the packs may have, with the widest values, fit in one packet, and one
+/// more is refused at decode.
+#[test]
+fn gauges_are_bounded_by_their_count() {
+    let widest = GaugeNow {
+        gauge: u8::MAX,
+        value: i32::MIN,
+        rate: i32::MIN,
+    };
+    let told = |count| (u32::MAX, vec![widest; count]);
+    let message = WorldToClient::Gauges(GaugesNow {
+        tick: u32::MAX,
+        gauges: BoundedList::new(told(MAX_TOLD_GAUGES).1).unwrap(),
+    });
+    assert!(encode(&message).len() <= 1_200);
+    let read = |count| postcard::from_bytes::<GaugesNow>(&encode(&told(count)));
+    assert!(read(MAX_TOLD_GAUGES).is_ok());
+    assert!(read(MAX_TOLD_GAUGES + 1).is_err());
 }
 
 /// ADR 0045: a `BlocksChanged` of `MAX_CHANGED_CELLS` cells with the widest values fits the

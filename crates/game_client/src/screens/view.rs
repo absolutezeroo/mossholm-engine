@@ -17,7 +17,9 @@ use super::{PictureSource, ScreenAction, ScreenRoot};
 use crate::menu::EscapePresses;
 use crate::texts::Texts;
 use crate::ui::button::UiButton;
-use crate::ui::look::{colour, framed, image, length, node, picture, text_colour};
+use crate::ui::look::{
+    colour, framed, image, length, node, opened, picture, revealed, text_colour,
+};
 use crate::ui::theme::UiTheme;
 use crate::{ClientPhase, player::camera::release_cursor};
 
@@ -301,35 +303,11 @@ impl Skin<'_> {
                     parent.spawn((covering(), picture));
                     return;
                 };
-                // The texture keeps the element's size and place while the window over it
-                // opens from one side.
-                let mut full = Node {
-                    position_type: PositionType::Absolute,
-                    width: length(element.layout.width, self.scale),
-                    height: length(element.layout.height, self.scale),
-                    ..default()
-                };
-                let mut window = Node {
-                    position_type: PositionType::Absolute,
-                    overflow: Overflow::clip(),
-                    ..default()
-                };
-                for node in [&mut full, &mut window] {
-                    match fill.toward {
-                        Direction::Right | Direction::Down => {
-                            node.left = Val::ZERO;
-                            node.top = Val::ZERO;
-                        }
-                        Direction::Left => {
-                            node.right = Val::ZERO;
-                            node.top = Val::ZERO;
-                        }
-                        Direction::Up => {
-                            node.left = Val::ZERO;
-                            node.bottom = Val::ZERO;
-                        }
-                    }
-                }
+                let (window, full) = revealed(
+                    fill.toward,
+                    length(element.layout.width, self.scale),
+                    length(element.layout.height, self.scale),
+                );
                 parent.spawn((
                     window,
                     FillWindow {
@@ -583,12 +561,7 @@ pub(super) fn sync(
         let Ok(state) = screens.get(window.root) else {
             continue;
         };
-        let part = Val::Percent(state.fraction(&window.value) * 100.0);
-        let whole = Val::Percent(100.0);
-        let (width, height) = match window.toward {
-            Direction::Left | Direction::Right => (part, whole),
-            Direction::Up | Direction::Down => (whole, part),
-        };
+        let (width, height) = opened(window.toward, state.fraction(&window.value));
         if node.width != width || node.height != height {
             node.width = width;
             node.height = height;

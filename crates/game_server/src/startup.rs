@@ -295,6 +295,8 @@ pub fn load_content(
         let screen_files = optional("screens")?;
         // And `skies/` (ADR 0080): the rules of the day, never its colours.
         let sky_files = optional("skies")?;
+        // And `gauges/` (ADR 0086).
+        let gauge_files = optional("gauges")?;
         files.push((
             shown,
             text,
@@ -304,6 +306,7 @@ pub fn load_content(
             body_files,
             screen_files,
             sky_files,
+            gauge_files,
         ));
         // Read here alone (ADR 0074, ADR 0050): the rest of the content does not know them.
         script_files.push((id.clone(), optional("scripts")?));
@@ -321,6 +324,7 @@ pub fn load_content(
                 body_files,
                 screen_files,
                 sky_files,
+                gauge_files,
             )| {
                 game_content::blocks::PackSource {
                     dir,
@@ -331,6 +335,7 @@ pub fn load_content(
                     body_files,
                     screen_files,
                     sky_files,
+                    gauge_files,
                 }
             },
         )
@@ -440,6 +445,7 @@ pub fn load_content(
             inventory: inventory_screen,
         },
         skies: loaded.skies,
+        gauges: loaded.gauges,
         fragments,
         merged,
     };
@@ -717,6 +723,7 @@ pub fn insert_emotes(app: &mut App, emotes: PackEmotes) {
 pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
     let world = app.world_mut();
     world.insert_resource(rules.collapse.clone());
+    world.insert_resource(crate::gauges::BodyFluids(Arc::clone(&rules.flow)));
     let mut distrusts = false;
     if let Some(mut blocks) = world.get_resource_mut::<crate::world::WorldBlocks>() {
         blocks.0 = blocks.0.clone().with_rules(Arc::clone(&rules));

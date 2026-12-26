@@ -26,6 +26,7 @@ use super::{
     parse_block_files, validate,
 };
 use crate::bodies::{BodySource, PackBodies, load_bodies};
+use crate::gauges::{GaugeSource, PackGauges, load_gauges};
 use crate::items::{ItemPack, ItemRegistry, load_items};
 use crate::screens::{MAX_SCREENS, ScreenDefs, load_definitions};
 use crate::skies::{PackSkies, SkyPack, load_skies};
@@ -38,8 +39,8 @@ use crate::{
 /// (`content/mossholm_survival`), the text of its `pack.ron`, its `blocks/` files
 /// (`(path relative to blocks/, contents)`, as [`crate::blocks::load_engine_pack`] takes them), its
 /// `block_tags/` files (ADR 0040), its `items/` files (ADR 0023), its `bodies/` files (ADR 0055),
-/// its `screens/` files (ADR 0071) and its `skies/` files (ADR 0080), listed the same way; a folder
-/// that is not there has none.
+/// its `screens/` files (ADR 0071), its `skies/` files (ADR 0080) and its `gauges/` files
+/// (ADR 0086), listed the same way; a folder that is not there has none.
 #[derive(Clone, Copy, Debug)]
 pub struct PackSource<'a, S> {
     pub dir: &'a str,
@@ -50,6 +51,7 @@ pub struct PackSource<'a, S> {
     pub body_files: &'a [(S, S)],
     pub screen_files: &'a [(S, S)],
     pub sky_files: &'a [(S, S)],
+    pub gauge_files: &'a [(S, S)],
 }
 
 /// A set of packs loaded together: the registry of all their blocks, the manifests in load
@@ -66,6 +68,8 @@ pub struct LoadedPacks {
     pub screens: ScreenDefs,
     /// Every sky's rules, and which one worlds have (ADR 0080).
     pub skies: PackSkies,
+    /// Every gauge and its rules (ADR 0086).
+    pub gauges: PackGauges,
     pub manifests: Vec<PackManifest>,
     pub sources: BTreeMap<String, String>,
     /// Each block type's components as its file writes them, by type name, then by component
@@ -219,6 +223,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
     let mut item_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
     let mut body_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
     let mut sky_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
+    let mut gauge_files: Vec<&[(S, S)]> = Vec::with_capacity(order.len());
     let mut sources = BTreeMap::new();
     let mut screens = BTreeMap::new();
     for index in order {
@@ -234,6 +239,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         item_files.push(pack.item_files);
         body_files.push(pack.body_files);
         sky_files.push(pack.sky_files);
+        gauge_files.push(pack.gauge_files);
         for (stem, screen) in load_definitions(pack.dir, pack.screen_files, &mut errors) {
             let name = format!("{}:{stem}", manifest.id);
             if name.len() > MAX_BLOCK_NAME_LEN {
@@ -381,6 +387,24 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         }
         Err(other) => return Err(other),
     };
+    let gauge_packs: Vec<GaugeSource<'_, S>> = loaded
+        .iter()
+        .zip(&dirs)
+        .zip(&gauge_files)
+        .map(|(((manifest, _), dir), files)| GaugeSource {
+            dir,
+            manifest,
+            files,
+        })
+        .collect();
+    let gauges = match load_gauges(&gauge_packs) {
+        Ok(gauges) => gauges,
+        Err(LoadError::Invalid(found)) => {
+            errors.extend(found);
+            PackGauges::default()
+        }
+        Err(other) => return Err(other),
+    };
     let registry = build_registry(errors, &loaded, &tags)
         .map_err(|error| super::positions::placed(error, packs, &manifests))?;
     // Every item was held to the same rules as it was read, against the same blocks.
@@ -454,6 +478,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
         bodies,
         screens: ScreenDefs::new(screens),
         skies,
+        gauges,
         components,
         rules: ServerRules {
             collapse,

@@ -18,6 +18,7 @@ mod support;
 mod commands;
 mod edits;
 mod far;
+mod gauges;
 mod hour;
 mod items;
 mod lan;

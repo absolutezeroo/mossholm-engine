@@ -4,6 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::de::DeserializeOwned;
 
+use game_voxel::registry::is_valid_name;
+
+use super::hud::{HUD, HudCondition, gauge_name};
 use super::menu::{ListSpec, MenuSpec};
 use super::{
     Click, Element, ElementKind, Errors, Length, MAX_SCREEN_DEPTH, MAX_SCREEN_ELEMENTS,
@@ -323,7 +326,7 @@ impl<'a> LookCheck<'a> {
                 self.error("a menu takes neither `enabled_if` nor `visible: false`".to_owned());
             }
             if let Some(condition) = &element.visible_if
-                && !menu.conditions.contains(&condition.as_str())
+                && !self.is_condition(menu, condition)
             {
                 self.error(format!("unknown condition `{condition}`"));
             }
@@ -360,7 +363,54 @@ impl<'a> LookCheck<'a> {
         self.item = outer;
     }
 
+    /// Whether what is checked is a display over the game, which reads gauges.
+    fn is_hud(&self) -> bool {
+        self.menu.is_some_and(|menu| menu.name == HUD.name)
+    }
+
+    fn is_condition(&self, menu: &MenuSpec, condition: &str) -> bool {
+        if !self.is_hud() {
+            return menu.conditions.contains(&condition);
+        }
+        match HudCondition::parse(self.pack, condition) {
+            Some(HudCondition::Gauge(gauge, ..)) => self.is_gauge(&gauge),
+            Some(HudCondition::Pays) => true,
+            None => false,
+        }
+    }
+
+    /// Whether `gauge` may name one: in a form a gauge's name has, of a pack this one may use.
+    /// Whether that pack has it is known in a world alone.
+    fn is_gauge(&self, gauge: &str) -> bool {
+        let name = gauge_name(self.pack, gauge);
+        is_valid_name(&name)
+            && name
+                .split_once(':')
+                .is_some_and(|(pack, _)| self.reach.contains(pack))
+    }
+
+    fn gauge(&mut self, gauge: &str) {
+        if !self.is_gauge(gauge) {
+            self.error(format!(
+                "`{gauge}`: expected the name of a gauge of this pack, or `pack:name` of one it \
+                 depends on"
+            ));
+        }
+    }
+
     fn kind(&mut self, kind: &'a ElementKind) {
+        if self.is_hud()
+            && !matches!(
+                kind,
+                ElementKind::Panel
+                    | ElementKind::Text { .. }
+                    | ElementKind::Image { .. }
+                    | ElementKind::Progress { .. }
+            )
+        {
+            self.error("a display takes only Panel, Text, Image and Progress".to_owned());
+            return;
+        }
         match kind {
             ElementKind::Panel => {}
             ElementKind::Scroll => {
@@ -378,9 +428,17 @@ impl<'a> LookCheck<'a> {
             ElementKind::Setting { of } => self.widget("setting", of),
             ElementKind::List { of } => self.list(of, false),
             ElementKind::Template { of } => self.list(of, true),
-            ElementKind::Progress { color, back } => {
+            ElementKind::Progress { value, color, back } => {
                 if self.menu.is_none() {
                     self.error("only a menu has the engine's elements".to_owned());
+                }
+                match value {
+                    Some(value) if self.is_hud() => self.gauge(value),
+                    None if self.is_hud() => {
+                        self.error("a Progress of a display needs a `value`".to_owned());
+                    }
+                    Some(_) => self.error("only a display's Progress has a `value`".to_owned()),
+                    None => {}
                 }
                 self.text_color(color.as_deref());
                 self.text_color(back.as_deref());
@@ -413,6 +471,7 @@ impl<'a> LookCheck<'a> {
                             ));
                         }
                     }
+                    (None, Some(value)) if self.is_hud() => self.gauge(value),
                     (None, Some(value)) if self.menu.is_some() => {
                         let of_item = self
                             .item
@@ -437,7 +496,11 @@ impl<'a> LookCheck<'a> {
             }
             ElementKind::Image { texture, fill } => {
                 self.texture(texture);
-                if let Some(fill) = fill {
+                if let Some(fill) = fill
+                    && self.is_hud()
+                {
+                    self.gauge(&fill.value);
+                } else if let Some(fill) = fill {
                     let number = |kind| matches!(kind, ValueKind::Number { .. });
                     if self.value(&fill.value).is_some_and(|kind| !number(kind)) {
                         self.error(format!("value `{}` is not a number", fill.value));

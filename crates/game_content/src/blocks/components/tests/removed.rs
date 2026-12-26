@@ -162,14 +162,16 @@ fn falling_is_read_per_type_into_the_server_table() {
             &loaded.items,
             &loaded.bodies,
             &loaded.screens,
-            &loaded.skies
+            &loaded.skies,
+            &crate::gauges::GaugeTable::default()
         ),
         crate::content_hash(
             &without.registry,
             &without.items,
             &without.bodies,
             &without.screens,
-            &without.skies
+            &without.skies,
+            &crate::gauges::GaugeTable::default()
         )
     );
 }

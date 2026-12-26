@@ -129,6 +129,7 @@ fn memory_of(message: &WorldToClient) -> usize {
         | WorldToClient::SavesStopped
         | WorldToClient::DayTime(_)
         | WorldToClient::Weather(_) => 0,
+        WorldToClient::Gauges(now) => size_of_val(now.gauges.as_slice()),
         // Its name.
         WorldToClient::Particles(started) => started.effect.as_str().len(),
         WorldToClient::Sound(started) => started.sound.as_str().len(),

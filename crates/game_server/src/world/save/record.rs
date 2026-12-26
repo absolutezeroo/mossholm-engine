@@ -2,8 +2,8 @@
 
 use bevy::prelude::*;
 use game_persistence::{
-    ChunkKey, ItemOp, JournalEdit, MetaChange, MetaKey, NewPlayer, PermissionChange, PlayerJoin,
-    PlayerSave, SkyRow, SurfaceWrite,
+    ChunkKey, GaugeSave, ItemOp, JournalEdit, MetaChange, MetaKey, NewPlayer, PermissionChange,
+    PlayerJoin, PlayerSave, SkyRow, SurfaceWrite,
 };
 use game_sim::Tick;
 use game_voxel::ChunkPos;
@@ -76,6 +76,16 @@ impl ChunkSaves {
             return false;
         }
         self.players.save(save);
+        true
+    }
+
+    /// Records `save`, what a player has of its gauges (ADR 0086), as [`Self::record_player_save`].
+    #[must_use]
+    pub(crate) fn record_gauges(&mut self, save: GaugeSave) -> bool {
+        if self.halted {
+            return false;
+        }
+        self.players.gauges(save);
         true
     }
 
