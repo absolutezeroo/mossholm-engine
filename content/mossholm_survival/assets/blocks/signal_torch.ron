@@ -1,0 +1,49 @@
+// Appearance of `mossholm_survival:signal_torch` (client side, ADR 0022). Format: `AppearanceEntry` in
+// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/. Faithful
+// 32x's textures (CREDITS.md).
+//
+// A stick whose four sides are sheets with holes (`model`, ADR 0076), its ends apart. Leaning out of a
+// wall, or straight off a floor or a ceiling: written standing, `turn` lays it along its front.
+(
+    textures: all("redstone_torch"),
+    states: [(when: { "powered": true }, textures: all("redstone_torch_off"))],
+    body: false,
+    model: elements([
+        (
+            when: { "mount": "behind" },
+            from: (7, 3.5, 15), to: (9, 13.5, 17), turn: (-22.5, 0, 0), about: (8, 3.5, 16),
+            shaded: false,
+            faces: { up: (uv: (7, 6, 9, 8)), down: (uv: (7, 13, 9, 15)) },
+        ),
+        (
+            when: { "mount": "behind" },
+            from: (7, 3.5, 8), to: (9, 19.5, 24), turn: (-22.5, 0, 0), about: (8, 3.5, 16),
+            shaded: false,
+            faces: { left: (uv: (0, 0, 16, 16)), right: (uv: (0, 0, 16, 16)) },
+        ),
+        (
+            when: { "mount": "behind" },
+            from: (0, 3.5, 15), to: (16, 19.5, 17), turn: (-22.5, 0, 0), about: (8, 3.5, 16),
+            shaded: false,
+            faces: { front: (uv: (0, 0, 16, 16)), back: (uv: (0, 0, 16, 16)) },
+        ),
+        (
+            when: { "mount": ["below", "above"] },
+            from: (7, 0, 7), to: (9, 10, 9), turn: (-90, 0, 0),
+            shaded: false,
+            faces: { up: (uv: (7, 6, 9, 8)), down: (uv: (7, 13, 9, 15)) },
+        ),
+        (
+            when: { "mount": ["below", "above"] },
+            from: (7, 0, 0), to: (9, 16, 16), turn: (-90, 0, 0),
+            shaded: false,
+            faces: { left: (uv: (0, 0, 16, 16)), right: (uv: (0, 0, 16, 16)) },
+        ),
+        (
+            when: { "mount": ["below", "above"] },
+            from: (0, 0, 7), to: (16, 16, 9), turn: (-90, 0, 0),
+            shaded: false,
+            faces: { front: (uv: (0, 0, 16, 16)), back: (uv: (0, 0, 16, 16)) },
+        ),
+    ]),
+)

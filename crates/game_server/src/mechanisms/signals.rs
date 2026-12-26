@@ -1,6 +1,7 @@
 //! A signal between blocks (ADR 0075): the content's `signal` components on the world's ids
 //! ([`SignalRules`]), what a carrier should show ([`SignalRules::agrees`]), how strong it is all along
-//! a network ([`network`]) and what a block that reads one becomes ([`SignalRules::judge`]).
+//! a network ([`network`]) and what a block that reads one, or compares two, becomes
+//! ([`SignalRules::judge`]).
 //!
 //! A carrier shows the strongest of what the blocks beside it give and of what the carriers it meets
 //! show, less what coming to it takes. That takes something at each step, so a carrier that shows more
@@ -10,12 +11,20 @@
 //! has its network worked out, from the blocks that give and never from what was shown. The order in
 //! which that is done changes nothing of the result.
 //!
+//! A block that conducts lets through what is given into it by a `through` side, to all that is around
+//! it, and once: nothing goes from one such block into the next. A carrier hears there what gives, never
+//! another carrier, or a network would go through walls. What a carrier that `points` gives follows how
+//! it is drawn ([`BlockRegistry::wire_links`]).
+//!
 //! Nothing of a signal is stored but the states of its blocks: a chunk that comes has those of its
 //! carriers and readers that may be wrong looked at ([`SignalRules::scan`]). A network that reaches a
 //! chunk not loaded waits for it. Blocks at rest cost nothing (INV-30).
 
+use std::collections::BTreeSet;
+use std::ops::Range;
+
 use super::{Bounded, MAX_REVERT_RETRY_TICKS};
-use game_content::blocks::{LocalFace, SignalRule, Signals};
+use game_content::blocks::{Hears, LocalFace, MAX_SIGNAL, Shown, SignalRule, Signals};
 use game_sim::VoxelWorld;
 use game_voxel::{
     BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage, Face, LocalPos, shape::CellTurn,
@@ -40,7 +49,7 @@ pub const DEFAULT_SIGNAL_NETWORK_MAX_CELLS: usize = 4096;
 pub const MAX_SIGNAL_NETWORK_MAX_CELLS: usize = 16_384;
 
 /// The strengths a signal has, none included.
-const STRENGTHS: usize = game_content::blocks::MAX_SIGNAL as usize + 1;
+const STRENGTHS: usize = MAX_SIGNAL as usize + 1;
 
 /// What signals may do.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -79,10 +88,14 @@ pub struct SignalRules {
     /// By block id: its part, by index into `parts`. Empty when no block has one.
     of: Vec<Option<u16>>,
     parts: Vec<Part>,
-    /// By block id: whether it fills its cell, so that nothing climbs through it.
-    fills: Vec<bool>,
+    /// By block id: whether it conducts. Empty when no block has a part.
+    conducts: Vec<bool>,
     /// Whether some carrier climbs.
     pub(crate) climbs: bool,
+    /// Whether some carrier points.
+    pub(crate) points: bool,
+    /// Whether something gives through a block.
+    through: bool,
     /// How many steps the strongest signal goes at most.
     reach: usize,
 }
@@ -90,37 +103,103 @@ pub struct SignalRules {
 /// What a state does of a signal. Sides are the world's, by bit ([`Face`]'s order).
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) struct Part {
+    /// How many cells its block has.
+    cells: usize,
     /// How strong it gives one across each side; 0: it does not.
     gives: [u8; 6],
+    /// How strong it gives one through the block across each side.
+    through: [u8; 6],
     pub(crate) carries: Option<Carrier>,
-    pub(crate) reads: Option<Reader>,
+    /// What it reads, each to be judged on its own: its [`Way`] is its place here.
+    pub(crate) reads: Vec<Reader>,
+    pub(crate) compares: Option<Comparer>,
 }
+
+/// Which of its answers a block has to judge: a place in [`Part::reads`], or [`COMPARES`].
+pub(crate) type Way = u8;
+/// The one of a block that compares.
+pub(crate) const COMPARES: Way = Way::MAX;
+/// Those of a block that reads.
+pub(crate) const WAYS: Range<Way> = 0..game_content::blocks::MAX_SIGNAL_READS as Way;
+const _: () = assert!(game_content::blocks::MAX_SIGNAL_READS < COMPARES as usize);
 
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub(crate) struct Carrier {
     sides: u8,
     loss: u8,
     pub(crate) climbs: bool,
+    pub(crate) points: bool,
     /// How strong it shows it.
     level: u8,
     /// What it is when it shows each strength.
     shows: [BlockId; STRENGTHS],
 }
 
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub(crate) struct Reader {
+impl Carrier {
+    pub(crate) fn has_signal(&self) -> bool {
+        self.level > 0
+    }
+}
+
+/// Some sides of a block that hears signals.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+struct Ears {
     /// The block's own sides, and how it is turned.
     own: Sides,
     turn: CellTurn,
-    pub(crate) sides: u8,
+    /// The world's.
+    sides: u8,
+    hears: Heard,
+}
+
+/// What comes to a side.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Heard {
+    /// What gives, what carries, and what comes through a block that conducts.
+    Any,
+    /// What gives through.
+    Through,
+    /// That and what carries.
+    Beside,
+}
+
+impl Ears {
+    fn new(sides: &[LocalFace], turn: CellTurn, hears: Heard) -> Self {
+        Self {
+            own: Sides::of(sides),
+            turn,
+            sides: bits(sides, turn),
+            hears,
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) struct Reader {
+    ears: Ears,
+    /// Whether it answers in this state.
+    answers: bool,
     at_least: u8,
     /// Ticks before it answers; 0: it does at the next.
     pub(crate) after: u32,
+    /// Whether it answers one that did not last as long.
+    pub(crate) stretches: bool,
     /// Whether it is the first part of its block, or all of it.
     first: bool,
     /// Whether it remembers a signal, and what it becomes when that is no longer so.
     pub(crate) remembers: bool,
     turns_to: BlockId,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) struct Comparer {
+    ears: Ears,
+    against: Ears,
+    subtracts: bool,
+    pub(crate) after: u32,
+    /// What it shows, and what it is when it shows each strength.
+    level: u8,
+    shows: [BlockId; STRENGTHS],
 }
 
 /// What is around a cell: none past the edge of the world, `Err` for a chunk not loaded.
@@ -154,7 +233,7 @@ impl SignalRules {
     #[must_use]
     pub fn new(content: &Signals, registry: &BlockRegistry) -> Self {
         let mut all = Self::default();
-        let mut least = game_content::blocks::MAX_SIGNAL;
+        let mut least = MAX_SIGNAL;
         let mut of = vec![None; registry.len()];
         for (name, rule) in &content.types {
             let Some(block) = registry.type_of(name) else {
@@ -183,7 +262,9 @@ impl SignalRules {
                 if let Some(carrier) = &part.carries {
                     least = least.min(carrier.loss.max(1));
                     all.climbs |= carrier.climbs;
+                    all.points |= carrier.points;
                 }
+                all.through |= part.through.iter().any(|&level| level > 0);
                 // As many as blocks at most, which are numbered so.
                 if let (Ok(at), Some(slot)) = (
                     u16::try_from(all.parts.len()),
@@ -199,13 +280,10 @@ impl SignalRules {
         }
         all.of = of;
         // The last step that leaves something of the strongest signal there may be.
-        all.reach = usize::from((game_content::blocks::MAX_SIGNAL - 1) / least);
-        let fills = registry.ids().map(|id| registry.collision(id).is_full());
-        all.fills = if all.climbs {
-            fills.collect()
-        } else {
-            Vec::new()
-        };
+        all.reach = usize::from((MAX_SIGNAL - 1) / least);
+        all.conducts = (registry.ids())
+            .map(|id| registry.conducts_signal(id))
+            .collect();
         all
     }
 
@@ -220,10 +298,15 @@ impl SignalRules {
         self.parts.get(usize::from(at))
     }
 
-    /// Whether `block` carries a signal or reads one.
+    /// Whether `block` carries a signal, reads one or compares two.
     pub(crate) fn takes(&self, block: BlockId) -> bool {
         let part = self.part(block);
-        part.is_some_and(|part| part.carries.is_some() || part.reads.is_some())
+        part.is_some_and(|part| part.carries.is_some() || part.answers())
+    }
+
+    /// Whether something reaches past the blocks beside what gives it.
+    pub(crate) fn goes_through(&self) -> bool {
+        self.through || self.points
     }
 
     /// The carrier `cell` holds. Two blocks in one cell carry nothing.
@@ -232,21 +315,72 @@ impl SignalRules {
         self.part(cell.first)?.carries.as_ref()
     }
 
+    fn part_of(&self, cell: Cell) -> Option<&Part> {
+        self.part(Some(cell).filter(|cell| !cell.is_mixed())?.first)
+    }
+
     /// How strong a signal `cell` gives across `side`, one of its own.
     fn given(&self, cell: Cell, side: Face) -> u8 {
-        let part = Some(cell).filter(|cell| !cell.is_mixed());
-        let part = part.and_then(|cell| self.part(cell.first));
+        let part = self.part_of(cell);
         part.and_then(|part| part.gives.get(side as usize).copied())
             .unwrap_or(0)
     }
 
-    /// Whether nothing climbs through what `cell` holds.
-    fn blocks_climb(&self, cell: Option<Cell>) -> bool {
-        // Two halves fill the cell they share.
+    /// How strong a signal `cell` gives through the block across `side`, one of its own.
+    fn given_through(&self, cell: Cell, side: Face) -> u8 {
+        let part = self.part_of(cell);
+        part.and_then(|part| part.through.get(side as usize).copied())
+            .unwrap_or(0)
+    }
+
+    /// Whether what `cell` holds conducts: a signal goes through it, and nothing climbs through it.
+    pub(crate) fn conducts(&self, cell: Option<Cell>) -> bool {
+        // Two halves are together a whole block.
         cell.is_some_and(|cell| {
-            let fills = self.fills.get(usize::from(cell.first.0));
-            cell.is_mixed() || fills.copied().unwrap_or(false)
+            let conducts = self.conducts.get(usize::from(cell.first.0));
+            cell.is_mixed() || conducts.copied().unwrap_or(false)
         })
+    }
+
+    /// The strongest signal given through the block at `at`, by those around it.
+    fn led_into(&self, at: BlockPos, read: impl Fn(BlockPos) -> Read) -> Result<u8, ChunkPos> {
+        let mut strongest = 0;
+        if self.through {
+            for side in Face::ALL {
+                if let Some(cell) = read(side.neighbor(at))? {
+                    strongest = strongest.max(self.given_through(cell, side.opposite()));
+                }
+            }
+        }
+        Ok(strongest)
+    }
+
+    /// How strong a signal the carrier `cell` holds, at `at`, gives across `to`, one of its own sides;
+    /// 0 for no carrier. `into`: through the block there, which only one that points does.
+    fn carried(
+        &self,
+        registry: &BlockRegistry,
+        (cell, at): (Cell, BlockPos),
+        to: Face,
+        into: bool,
+        read: impl Fn(BlockPos) -> Read,
+    ) -> Result<u8, ChunkPos> {
+        let carrier = self.carrier(cell);
+        let carrier = carrier.filter(|one| one.level > 0 && one.sides & bit(to) != 0);
+        let Some(carrier) = carrier else {
+            return Ok(0);
+        };
+        let goes = match to {
+            _ if !carrier.points => !into,
+            Face::NegY => true,
+            Face::PosY => false,
+            _ => {
+                // A cell out of the world's range is out of the world.
+                let around = |by| offset(at, by).map_or(Ok(None), &read);
+                registry.wire_links(cell.first, around)?.goes(to)
+            }
+        };
+        Ok(if goes { carrier.level } else { 0 })
     }
 
     /// The strongest signal the blocks beside `carrier`, at `at`, give it; the carriers it meets go to
@@ -271,7 +405,7 @@ impl SignalRules {
         };
         let over = Face::PosY.neighbor(at);
         let under = Face::NegY.neighbor(at);
-        let climbs_up = carrier.climbs && !self.blocks_climb(read(over)?);
+        let climbs_up = carrier.climbs && !self.conducts(read(over)?);
         for side in Face::ALL {
             if carrier.sides & bit(side) == 0 {
                 continue;
@@ -281,6 +415,9 @@ impl SignalRules {
             if let Some(cell) = cell {
                 fed = fed.max(self.given(cell, side.opposite()));
             }
+            if self.conducts(cell) {
+                fed = fed.max(self.led_into(beside, &read)?);
+            }
             meets(beside, cell, side, false);
             if !carrier.climbs || matches!(side, Face::PosY | Face::NegY) {
                 continue;
@@ -289,7 +426,7 @@ impl SignalRules {
                 let up = side.neighbor(over);
                 meets(up, read(up)?, side, true);
             }
-            if !self.blocks_climb(cell) {
+            if !self.conducts(cell) {
                 let down = side.neighbor(under);
                 meets(down, read(down)?, side, true);
             }
@@ -354,7 +491,7 @@ impl SignalRules {
                 let Some(part) = self.part(here.first) else {
                     return false;
                 };
-                if part.reads.as_ref().is_some_and(|reader| reader.first) {
+                if part.compares.is_some() || part.reads.iter().any(|reader| reader.first) {
                     return true;
                 }
                 part.carries.is_some()
@@ -363,14 +500,79 @@ impl SignalRules {
             .collect()
     }
 
-    /// What comes to the block that reads a signal at `pos`; `None`: none does there. `Err`: this chunk,
-    /// not loaded, would tell.
-    pub(crate) fn coming(
+    /// The strongest signal that comes to a block, which has `cells`, by what `ears` hears. `Err`: this
+    /// chunk, not loaded, may bring a stronger one than `enough`, which is enough to tell.
+    fn coming(
+        &self,
+        world: &VoxelWorld,
+        registry: &BlockRegistry,
+        cells: &[BlockPos],
+        ears: Ears,
+        enough: u8,
+    ) -> Result<u8, ChunkPos> {
+        let read = |at| cell_in(world, at);
+        let mut unknown = None;
+        let mut strongest = 0;
+        for (beside, side) in across(cells, ears.own, ears.turn) {
+            let from = (beside, side.opposite());
+            match self.comes_from(registry, from, ears.hears, enough, read) {
+                Ok(level) => strongest = level.max(strongest),
+                Err(chunk) => unknown = unknown.or(Some(chunk)),
+            }
+            if strongest >= enough {
+                return Ok(strongest);
+            }
+        }
+        unknown.map_or(Ok(strongest), Err)
+    }
+
+    /// The strongest signal that comes from the block at `at` across `to`, one of its own sides, or
+    /// through it: `enough` or more needs no other.
+    fn comes_from(
+        &self,
+        registry: &BlockRegistry,
+        (at, to): (BlockPos, Face),
+        hears: Heard,
+        enough: u8,
+        read: impl Fn(BlockPos) -> Read,
+    ) -> Result<u8, ChunkPos> {
+        let Some(cell) = read(at)? else {
+            return Ok(0);
+        };
+        if hears == Heard::Through {
+            return Ok(self.given_through(cell, to));
+        }
+        let carried = self.carried(registry, (cell, at), to, false, &read)?;
+        if hears == Heard::Beside {
+            return Ok(carried.max(self.given_through(cell, to)));
+        }
+        let mut strongest = carried.max(self.given(cell, to));
+        if strongest < enough && self.goes_through() && self.conducts(Some(cell)) {
+            strongest = strongest.max(self.led_into(at, &read)?);
+            for side in Face::ALL {
+                if !self.points || strongest >= enough {
+                    break;
+                }
+                let from = side.neighbor(at);
+                if let Some(cell) = read(from)? {
+                    let into = side.opposite();
+                    let carried = self.carried(registry, (cell, from), into, true, &read)?;
+                    strongest = strongest.max(carried);
+                }
+            }
+        }
+        Ok(strongest)
+    }
+
+    /// What the block at `pos` makes, by `way`, of what comes to it now; `None`: it answers nothing
+    /// that way. `Err`: this chunk, not loaded, would tell.
+    pub(crate) fn answer(
         &self,
         world: &VoxelWorld,
         registry: &BlockRegistry,
         pos: BlockPos,
-    ) -> Result<Option<Coming<'_>>, ChunkPos> {
+        way: Way,
+    ) -> Result<Option<Answer>, ChunkPos> {
         let here = world.cell(pos).filter(|cell| !cell.is_mixed());
         let Some(here) = here else {
             return Ok(None);
@@ -379,60 +581,110 @@ impl SignalRules {
             return Ok(None);
         };
         let Standing { at, state, cells } = block;
-        let reader = self.part(state).and_then(|part| part.reads.as_ref());
-        let Some(reader) = reader else {
+        let Some(part) = self.part(state) else {
             return Ok(None);
         };
-        let mut unknown = None;
-        let mut comes = false;
-        for (beside, side) in across(&cells, reader.own, reader.turn) {
-            let cell = match cell_in(world, beside) {
-                Ok(Some(cell)) => cell,
-                Ok(None) => continue,
-                Err(chunk) => {
-                    unknown = unknown.or(Some(chunk));
-                    continue;
-                }
+        let answer = |to: BlockId, right: bool| Answer {
+            at,
+            state,
+            to: (!right).then_some(to),
+        };
+        if way == COMPARES {
+            let Some(comparer) = &part.compares else {
+                return Ok(None);
             };
-            let to = side.opposite();
-            let carried = self.carrier(cell).filter(|one| one.sides & bit(to) != 0);
-            let carried = carried.map_or(0, |one| one.level);
-            comes |= self.given(cell, to).max(carried) >= reader.at_least;
+            let heard = |ears| self.coming(world, registry, &cells, ears, MAX_SIGNAL);
+            let (comes, against) = (heard(comparer.ears)?, heard(comparer.against)?);
+            let level = match comes.checked_sub(against) {
+                None => 0,
+                Some(left) if comparer.subtracts => left,
+                Some(_) => comes,
+            };
+            let to = comparer.shows.get(usize::from(level)).copied();
+            return Ok(to.map(|to| answer(to, level == comparer.level)));
         }
-        match unknown {
-            Some(chunk) if !comes => Err(chunk),
-            _ => Ok(Some(Coming {
-                at,
-                state,
-                reader,
-                comes,
-            })),
+        let reader = part.reads.get(usize::from(way));
+        let Some(reader) = reader.filter(|reader| reader.answers) else {
+            return Ok(None);
+        };
+        let comes = self.coming(world, registry, &cells, reader.ears, reader.at_least)?;
+        let right = (comes >= reader.at_least) == reader.remembers;
+        Ok(Some(answer(reader.turns_to, right)))
+    }
+
+    /// What it costs of the tick's budget to judge what comes to `block` by `way`: one a side,
+    /// where a block that conducts has it read some sixty cells (what is around it, and where the wires
+    /// among those go).
+    pub(crate) fn cost(&self, block: BlockId, way: Way) -> usize {
+        let sides = |ears: Ears| ears.sides.count_ones() as usize;
+        let part = self.part(block);
+        let sides = part.map_or(0, |part| match &part.compares {
+            Some(comparer) if way == COMPARES => sides(comparer.ears) + sides(comparer.against),
+            _ => (part.reads.get(usize::from(way))).map_or(0, |reader| sides(reader.ears)),
+        });
+        (sides * part.map_or(1, |part| part.cells)).max(1)
+    }
+
+    /// What the block at `pos` does, by `way`, of what comes to it now.
+    pub(crate) fn judge(&self, around: Around<'_>, pos: BlockPos, way: Way) -> Judged {
+        match self.answer(around.world, around.registry, pos, way) {
+            Err(chunk) => Judged::Waits(chunk),
+            Ok(Some(answer)) if answer.to.is_some() => answer.run(),
+            Ok(_) => Judged::Nothing,
         }
     }
 
-    /// What the block that reads a signal at `pos` makes of what comes to it now.
-    pub(crate) fn judge(&self, around: Around<'_>, pos: BlockPos) -> Judged {
-        match self.coming(around.world, around.registry, pos) {
-            Err(chunk) => Judged::Waits(chunk),
-            Ok(Some(coming)) if coming.comes != coming.reader.remembers => Judged::Runs(Run {
-                at: coming.at,
-                from: coming.state,
-                to: Some(coming.reader.turns_to),
-                tells: Vec::new(),
-            }),
-            Ok(_) => Judged::Nothing,
+    /// What the block at `pos` does of a signal that came to it by `way`, whether it is still there: it
+    /// has it for as long as one that lasted.
+    pub(crate) fn judge_pulse(&self, around: Around<'_>, pos: BlockPos, way: Way) -> Judged {
+        let here = around.world.cell(pos).filter(|cell| !cell.is_mixed());
+        let block = match here.map(|here| standing(around.world, around.registry, here.first, pos))
+        {
+            Some(Ok(Some(block))) => block,
+            Some(Err(chunk)) => return Judged::Waits(chunk),
+            _ => return Judged::Nothing,
+        };
+        let reader = self.part(block.state);
+        let reader = reader.and_then(|part| part.reads.get(usize::from(way)));
+        match reader.filter(|reader| reader.answers && !reader.remembers) {
+            None => Judged::Nothing,
+            Some(reader) => Answer {
+                at: block.at,
+                state: block.state,
+                to: Some(reader.turns_to),
+            }
+            .run(),
         }
     }
 }
 
-/// What comes to a block that reads a signal.
-pub(crate) struct Coming<'a> {
+/// The cell `by` blocks from `at`; `None` past the range of a position.
+fn offset(at: BlockPos, [x, y, z]: [i32; 3]) -> Option<BlockPos> {
+    Some(BlockPos::new(
+        at.x.checked_add(x)?,
+        at.y.checked_add(y)?,
+        at.z.checked_add(z)?,
+    ))
+}
+
+/// What a block makes of what comes to it.
+pub(crate) struct Answer {
     /// Its first cell, and its state.
     at: BlockPos,
     state: BlockId,
-    pub(crate) reader: &'a Reader,
-    /// Whether a signal strong enough does.
-    pub(crate) comes: bool,
+    /// What it becomes; `None`: it is right as it is.
+    pub(crate) to: Option<BlockId>,
+}
+
+impl Answer {
+    fn run(self) -> Judged {
+        Judged::Runs(Run {
+            at: self.at,
+            from: self.state,
+            to: self.to,
+            tells: Vec::new(),
+        })
+    }
 }
 
 impl Part {
@@ -447,51 +699,122 @@ impl Part {
         let turn = rule.turns.get(state).copied()?;
         let id_of = |state: usize| states.get(state).copied().flatten();
         let mut gives = [0; 6];
+        let mut through = [0; 6];
         for given in &rule.gives {
-            if !given.states.get(state).copied().unwrap_or(false) {
-                continue;
-            }
-            for side in Sides::of(&given.sides).turned(turn) {
-                if let Some(slot) = gives.get_mut(side as usize) {
-                    *slot = given.level.max(*slot);
+            let level = given.level.get(state).copied().unwrap_or(0);
+            let give = |to: &mut [u8; 6], sides: Sides| {
+                for side in sides.turned(turn) {
+                    if let Some(slot) = to.get_mut(side as usize) {
+                        *slot = level.max(*slot);
+                    }
                 }
+            };
+            give(&mut gives, Sides::of(&given.sides));
+            // None named: none.
+            if !given.through.is_empty() {
+                give(&mut through, Sides::of(&given.through));
             }
         }
-        let carries = rule.carries.as_ref().and_then(|carries| {
+        let shown = |shown: &Shown| {
             let mut shows = [id; STRENGTHS];
-            for (slot, &state) in shows.iter_mut().zip(carries.shows.get(state)?) {
+            for (slot, &state) in shows.iter_mut().zip(shown.shows.get(state)?) {
                 *slot = id_of(state)?;
             }
+            Some((shown.level.get(state).copied()?, shows))
+        };
+        let after = |after_ms: u32| match after_ms {
+            0 => 0,
+            after_ms => ticks(after_ms),
+        };
+        let carries = rule.carries.as_ref().and_then(|carries| {
+            let (level, shows) = shown(&carries.shown)?;
             Some(Carrier {
                 sides: bits(&carries.sides, turn),
                 loss: carries.loss,
                 climbs: carries.climbs,
-                level: carries.level.get(state).copied()?,
+                points: carries.points,
+                level,
                 shows,
             })
         });
-        let reads = rule.reads.as_ref().and_then(|reads| {
-            let first = registry.as_part(id, 0);
+        let first = registry.as_part(id, 0);
+        let first = first.is_none_or(|first| first == registry.canonical(id));
+        let reads = rule.reads.iter().map(|reads| {
+            let hears = match reads.hears {
+                Hears::Any => Heard::Any,
+                Hears::Through => Heard::Through,
+            };
             Some(Reader {
-                own: Sides::of(&reads.sides),
-                turn,
-                sides: bits(&reads.sides, turn),
+                ears: Ears::new(&reads.sides, turn, hears),
+                answers: reads.answers.get(state).copied()?,
                 at_least: reads.at_least,
-                after: match reads.after_ms {
-                    0 => 0,
-                    after_ms => ticks(after_ms),
-                },
-                first: first.is_none_or(|first| first == registry.canonical(id)),
+                after: after(reads.after_ms.get(state).copied()?),
+                stretches: reads.stretches,
+                first,
                 remembers: reads.remembers.get(state).copied()?,
                 turns_to: id_of(reads.turns_to.get(state).copied()?)?,
             })
         });
+        // All or none: the place of each says which it is.
+        let reads: Option<Vec<Reader>> = reads.collect();
+        let compares = rule.compares.as_ref().and_then(|compares| {
+            let (level, shows) = shown(&compares.shown)?;
+            Some(Comparer {
+                ears: Ears::new(&compares.sides, turn, Heard::Any),
+                against: Ears::new(&compares.against, turn, Heard::Beside),
+                subtracts: compares.subtracts,
+                after: after(compares.after_ms),
+                level,
+                shows,
+            })
+        });
+        let own = registry.block_type(id);
+        let cells = own.and_then(|own| registry.type_multi_cell(own));
+        let cells = cells.map_or(1, |own| own.cells.iter().collect::<BTreeSet<_>>().len());
         Some(Self {
+            cells,
             gives,
+            through,
             carries,
-            reads,
+            reads: reads.unwrap_or_default(),
+            compares,
         })
     }
+
+    /// Whether it changes as signals come and go.
+    pub(crate) fn answers(&self) -> bool {
+        !self.reads.is_empty() || self.compares.is_some()
+    }
+
+    /// The ways it has to judge again when something changed across `side`, or itself changed.
+    pub(crate) fn ways(&self, side: Option<Face>) -> impl Iterator<Item = Waits> {
+        let hears = move |ears: Ears| side.is_none_or(|side| ears.sides & bit(side) != 0);
+        let reads = (0..).zip(&self.reads);
+        let reads = reads.filter(move |(_, reader)| reader.answers && hears(reader.ears));
+        let reads = reads.map(|(way, reader)| Waits {
+            way,
+            after: reader.after,
+            // One it has already is the one that has to go.
+            stretches: reader.stretches && !reader.remembers,
+        });
+        let compares = self.compares.iter();
+        let compares = compares.filter(move |one| hears(one.ears) || hears(one.against));
+        reads.chain(compares.map(|one| Waits {
+            way: COMPARES,
+            after: one.after,
+            stretches: false,
+        }))
+    }
+}
+
+/// An answer to give, and when.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Waits {
+    pub(crate) way: Way,
+    /// In so many ticks; 0: at the next.
+    pub(crate) after: u32,
+    /// Whether a signal that comes is answered, gone since or not.
+    pub(crate) stretches: bool,
 }
 
 #[cfg(test)]

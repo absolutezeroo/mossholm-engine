@@ -482,6 +482,7 @@ A box of a `Model::Elements`, or a sheet when it is flat along one axis.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `when` | map from text to [Condition](blocks.md#condition) | allowed | The states that have it (as a permutation's condition); every one, without it. |
+| `linked` | list of map from [FaceName](#facename) to [LinkedSide](#linkedside) | allowed | Of a block whose signal `points` (ADR 0075): where it goes when this is drawn, as any of these says; without it, always. Each names some of its four sides, `front`, `back`, `left` and `right`, and what is so there: `none`, `level` (along the ground), `up` (then up the block beside it) or `any` (`level` or `up`). |
 | `from` | `(…)` of 3 × number | refused | Its lowest corner, before it is turned. |
 | `to` | `(…)` of 3 × number | refused | Its highest corner, before it is turned; level with `from` on one axis, it is a flat sheet. |
 | `turn` | `(…)` of 3 × number | allowed | Degrees about the block's own x (to its right), y (up) and z (to its back), each counter-clockwise seen from where the axis points to: about z first, then x, then y. |
@@ -490,6 +491,17 @@ A box of a `Model::Elements`, or a sheet when it is flat along one axis.
 | `faces` | map from [FaceName](#facename) to [ElementFace](#elementface) | allowed | The faces drawn, named as they are before it is turned. Without it, all those that are more than a line; of a sheet seen from `both_sides`, one. |
 | `both_sides` | `true` or `false` | allowed | Each face is seen from behind too: what a sheet needs that has one image. |
 | `shaded` | `true` or `false` | `true` | `false`: lit as the ground under it whichever way it is turned. For thin sheets, which no light falls on more from one side than from the other. |
+
+## LinkedSide
+
+How a wire goes to one of its sides, as `ModelElement::linked` asks.
+
+| Written | What it is |
+|---|---|
+| `none` | It does not. |
+| `level` | Along the ground, no farther. |
+| `up` | Along the ground, then up the block beside it. |
+| `any` | `level` or `up`. |
 
 ## ElementFace
 

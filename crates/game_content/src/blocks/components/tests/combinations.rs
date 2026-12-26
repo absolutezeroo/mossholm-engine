@@ -324,7 +324,9 @@ fn one_of_each() -> Vec<Component> {
         Component::Signal {
             gives: Vec::new(),
             carries: None,
-            reads: None,
+            reads: Vec::new(),
+            compares: None,
+            conducts: None,
         },
         Component::Script {
             id: "a:b".to_owned(),

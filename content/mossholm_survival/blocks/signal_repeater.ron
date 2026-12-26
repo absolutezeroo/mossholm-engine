@@ -1,20 +1,39 @@
 // Block `mossholm_survival:signal_repeater`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
 // Gives a signal back at its full strength (ADR 0075): what comes to its front, the side of the player
-// who placed it, goes out by its back a tenth of a second later, and nowhere else.
+// who placed it, goes out by its back and through a whole block there, a tenth of a second later or up to
+// four: a press sets it. A shorter signal is made to last as long. Another repeater or a comparator that
+// gives into one of its sides holds it as it is.
 // `color` is only the map colour; the in-game look is in assets/blocks/signal_repeater.ron.
 (
     mining: (ticks: 10),
     color: (125, 125, 125),
     opaque: false,
-    properties: { "on": bool },
+    properties: { "on": bool, "delay": int(1, 4), "locked": bool },
     tags: ["mossholm_survival:signals"],
     components: [
         orientable(family: horizontal),
         requires_support(side: below),
         shape(collision: boxes([(0, 0, 0, 16, 2, 16)]), selection: boxes([(0, 0, 0, 16, 2, 16)])),
+        interact(property: "delay", action: cycle(values: ["1", "2", "3", "4"], wraps: true)),
         signal(
-            gives: [(when: { "on": true }, level: 15, sides: [back])],
-            reads: (remembers: "on", sides: [front], after_ms: 100),
+            gives: [(when: { "on": true }, level: 15, sides: [back], through: [back])],
+            reads: [
+                (
+                    // Not while it is held: what came meanwhile is looked at once it is let go.
+                    when: { "locked": false },
+                    remembers: "on",
+                    sides: [front],
+                    after_ms: 100,
+                    delays: [
+                        (when: { "delay": 2 }, after_ms: 200),
+                        (when: { "delay": 3 }, after_ms: 300),
+                        (when: { "delay": 4 }, after_ms: 400),
+                    ],
+                    stretches: true,
+                ),
+                // `hears: through`: only what gives by a `through` side, never a wire.
+                (remembers: "locked", sides: [left, right], hears: through),
+            ],
         ),
     ],
 )

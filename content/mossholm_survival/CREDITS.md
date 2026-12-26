@@ -45,6 +45,8 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `coal_ore.png`
 - `coarse_dirt.png`
 - `cobblestone.png`
+- `comparator.png`
+- `comparator_on.png`
 - `copper_block.png`
 - `copper_ore.png`
 - `crying_obsidian.png`
@@ -83,7 +85,17 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `packed_ice.png`
 - `podzol_side.png`
 - `podzol_top.png`
+- `redstone_dust_dot.png`
+- `redstone_dust_line0.png`
+- `redstone_dust_line1.png`
+- `redstone_lamp.png`
+- `redstone_lamp_on.png`
+- `redstone_torch.png`
+- `redstone_torch_off.png`
+- `repeater.png`
+- `repeater_on.png`
 - `sand.png`
+- `smooth_stone.png`
 - `snow.png`
 - `spruce_leaves.png`
 - `spruce_log_top.png`

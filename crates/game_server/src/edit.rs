@@ -51,7 +51,7 @@ use std::collections::BTreeSet;
 use crate::mechanisms::{BlockUpdates, MechanismLimits};
 use bevy::prelude::*;
 use game_protocol::WorldToClient;
-use game_sim::{Tick};
+use game_sim::Tick;
 use game_voxel::{BlockId, BlockPos, ChunkPos, ItemTypeId};
 
 mod check;

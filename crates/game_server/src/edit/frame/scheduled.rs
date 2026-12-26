@@ -179,12 +179,16 @@ impl FrameEdits {
         }
         let mut made = Vec::with_capacity(writes.len());
         for (at, cell) in writes {
+            let before = ctx.world.cell(at);
             let Some((_, [_, fluid])) = ctx.world.write_cell(ctx.registry, at, cell) else {
                 continue;
             };
             if counts {
                 // As an edit: the chunk must not unload before the change is saved.
                 ctx.residency.mark_modified_by_flow(at.chunk());
+            }
+            if before.is_some_and(|before| ctx.registry.links_alike(before, cell)) {
+                self.answered.linked_alike(self.records.len());
             }
             self.record(ctx.messages, at, cell, fluid);
             made.push(at);

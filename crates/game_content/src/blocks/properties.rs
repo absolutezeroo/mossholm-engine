@@ -207,6 +207,7 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
         remains: None,
         multi_cell: None,
         mining: block.mining.clone(),
+        signal: None,
     };
     if let Some(key) = def
         .state_keys()
@@ -253,6 +254,8 @@ pub(super) fn block_type(block: &BlockEntry) -> Result<BlockTypeDef, Vec<Content
         remains: super::components::type_remains(block),
         // ADR 0056: where its parts lie, each state's turned with it.
         multi_cell: super::components::type_multi_cell(block, &def),
+        // ADR 0075: where wires are drawn to it.
+        signal: super::components::type_signal(block, &def),
         ..def
     })
 }

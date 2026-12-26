@@ -635,21 +635,28 @@ chunk is not loaded does not count. Per type (root list only).
 ### `signal`
 
 The block's part in a signal (ADR 0075), of a strength from 1 to 15. `gives`: how strong (`level`)
-it gives one in the states `when` matches, to the blocks across `sides`. `carries`: it takes the
-strongest of what the blocks across its `sides` give, whole, and of what the carriers there show,
-less its `loss` (1), and `shows` it in an `int(0, 15)` of its own; `climbs` (false): also to and
-from a carrier one block up or down, over the edge of the block between them. `reads`: when one of
-`at_least` (1) comes across its `sides` and when it goes, `after_ms` (0) later if it lasted, it
-writes so in `remembers`, a `bool` of its own, and makes the changes of `rises` or of `falls`.
-Sides are the block's own, all when none is named, and two blocks meet when each has the side
-between them. A block that carries neither gives nor reads. A signal reaches only blocks that
-carry or read one: nothing else lets it through. Per type (root list only).
+it gives one in the states `when` matches, to the blocks across `sides`, and by those of
+`through` to all that is around the block there, when that one conducts. `carries`: it takes the
+strongest of what is given to it, whole, and of what the carriers across its `sides` show, less
+its `loss` (1), and `shows` it in an `int(0, 15)` of its own; `climbs` (false): also to and from a
+carrier one block up or down, over the edge of the block between them; `points` (false): it gives
+what it carries only where it is drawn to go and to the block under it, and through these when they
+conduct. `reads`, a list: when one of `at_least` (1) comes across its `sides` and when it goes,
+`after_ms` (0) later if it lasted, it writes so in `remembers`, a `bool` of its own, and makes the
+changes of `rises` or of `falls`. `compares`: it `shows` the signal that comes by its `sides` as the
+one that comes `against` it lets it out. `conducts`: whether a signal given into it by a `through`
+side reaches what is around it; a block without a `signal` does when it is a whole opaque one, a
+block with one only when it says so. Sides are the block's own, all when none is named, and two
+blocks meet when each has the side between them. A block that carries neither gives nor reads. Per
+type (root list only).
 
 | Field | Value | Left out |
 |---|---|---|
 | `gives` | list of [SignalGiven](#signalgiven) | allowed |
 | `carries` | [SignalCarried](#signalcarried) | allowed |
-| `reads` | [SignalRead](#signalread) | allowed |
+| `reads` | list of [SignalRead](#signalread) | allowed |
+| `compares` | [SignalCompared](#signalcompared) | allowed |
+| `conducts` | `true` or `false` | allowed |
 
 ### `script`
 
@@ -1252,8 +1259,10 @@ What a block gives in some of its states.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `when` | map from text to [Condition](#condition) | allowed | The states it gives in, as a permutation says them; empty: every one. |
-| `level` | whole number, 0 to 255 | refused | How strong, 1 to `15`. Of two for one side, the stronger. |
+| `level` | whole number, 0 to 255 | allowed | How strong, 1 to `15`. Of two for one side, the stronger. |
+| `shows` | text | allowed | In place of `level`: the property, an `int(0, 15)`, that says how strong. |
 | `sides` | list of [LocalFace](#localface) | allowed | The sides it gives to, the block's own; none named: all. |
+| `through` | list of [LocalFace](#localface) | allowed | Those of them by which it also gives through the block there, when that one conducts, to all that is around it; none named: none. |
 
 ## SignalCarried
 
@@ -1264,7 +1273,8 @@ How a block carries a signal.
 | `shows` | text | refused | The property, an `int(0, 15)`, that says how strong it is there. |
 | `loss` | whole number, 0 to 255 | `1` | What coming from another carrier takes of it, 1 to `15`. What a block gives comes whole. |
 | `sides` | list of [LocalFace](#localface) | allowed | The sides it goes in and out by, the block's own; none named: all. |
-| `climbs` | `true` or `false` | allowed | Whether it also goes one block up and down, to another that climbs over the edge of the block beside it. |
+| `climbs` | `true` or `false` | allowed | Whether it also goes one block up and down, to another that climbs over the edge of the block beside it. A block that conducts, over the lower one, cuts it. |
+| `points` | `true` or `false` | allowed | Whether it gives what it carries only where it is drawn to go, and to the block under it: to blocks that read there, and through those that conduct. One that goes nowhere goes to its four sides, one that comes from a single side goes straight on. Without it, it gives to every block that reads by its `sides`, and through none. |
 
 ## SignalRead
 
@@ -1272,12 +1282,46 @@ How a block reads a signal.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
+| `when` | map from text to [Condition](#condition) | allowed | The states it answers in, as a permutation says them; empty: every one. In another, what comes changes nothing, until it is in one of them again. |
+| `hears` | [Hears](#hears) | allowed | `any` (what gives there, what carries one there, and what comes through a block that conducts) or `through` (only what a block there gives by one of its `through` sides). |
 | `remembers` | text | refused | The property, a `bool`, that remembers whether it is there: what tells its coming and its going from what a player did in between. |
 | `at_least` | whole number, 0 to 255 | `1` | How strong it must be, 1 to `15`. |
 | `sides` | list of [LocalFace](#localface) | allowed | The sides it is read from, the block's own; none named: all. |
 | `after_ms` | whole number, 0 or more | allowed | How long after it came or went the block answers, `100` to `60000`; 0: at the next tick. One that did not last that long is not answered. |
+| `delays` | list of [SignalDelay](#signaldelay) | allowed | Other times in some states, in place of `after_ms`: the first that matches is the one. |
+| `stretches` | `true` or `false` | allowed | Whether one that did not last that long is answered all the same, as if it had lasted as long. |
 | `rises` | list of [ResponseAction](#responseaction) | allowed | What changes as the signal comes: `change`s of the block's properties. |
 | `falls` | list of [ResponseAction](#responseaction) | allowed | What changes as it goes, written the same way. |
+
+## Hears
+
+What a block hears of the signals beside it.
+
+| Written | What it is |
+|---|---|
+| `any` | The default. What gives there, what carries one there and what comes through a block that conducts. |
+| `through` | Only what a block there gives by one of its `through` sides. |
+
+## SignalDelay
+
+How long a block waits in some of its states.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `when` | map from text to [Condition](#condition) | refused | The states it waits so long in, as a permutation says them. |
+| `after_ms` | whole number, 0 or more | refused | How long, as the `after_ms` it takes the place of. |
+
+## SignalCompared
+
+How a block compares signals.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `shows` | text | refused | The property, an `int(0, 15)`, that says what comes of it. |
+| `sides` | list of [LocalFace](#localface) | refused | The sides the signal comes by, the block's own. |
+| `against` | list of [LocalFace](#localface) | refused | The sides those it is compared with come by, the block's own: the strongest is the one. There it hears only what carries a signal, and what gives one by a `through` side. |
+| `subtracts` | `true` or `false` | allowed | `false`: the signal comes out whole, or not at all when the other is stronger. `true`: it comes out less the other. |
+| `after_ms` | whole number, 0 or more | allowed | How long after one of them changed it answers, `100` to `60000`; 0: at the next tick. |
 
 ## PermutationFile
 

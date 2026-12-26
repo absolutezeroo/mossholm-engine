@@ -2,11 +2,13 @@
 //! how each stands and which of its sides its neighbours cover, and the client draws their quads
 //! in a mesh of their own.
 
+use std::convert::Infallible;
+
 use super::moving::cell_light;
 use super::{ChunkMesh, PaddedChunk, add, hidden_faces, vertex_light};
 use crate::appearance::{BlockAppearances, MAX_CHUNK_MODEL_QUADS, Moved};
 use crate::chunk::storage::BlockId;
-use crate::registry::BlockRegistry;
+use crate::registry::{BlockRegistry, Links};
 use crate::shape::ALL_FACES;
 use crate::spatial::coords::LocalPos;
 use crate::spatial::raycast::Face;
@@ -23,6 +25,8 @@ pub struct ModelCell {
     pub moved: Moved,
     /// The sides its neighbours cover, a bit each (`1 << Face as u8`).
     pub hidden: u8,
+    /// How it goes to its sides, of a wire (ADR 0075); to none of any other block.
+    pub links: Links,
 }
 
 /// The models a chunk shows.
@@ -65,7 +69,9 @@ pub(super) fn list(
     if hidden == ALL_FACES && looks.is_inside(block, moved) {
         return true;
     }
-    let quads = looks.faces(block, moved, hidden).count();
+    let around = |offset| Ok::<_, Infallible>(Some(padded.cell(add(p, offset))));
+    let Ok(links) = registry.wire_links(block, around);
+    let quads = looks.faces(block, moved, hidden, links).count();
     let models = &mut mesh.models;
     if models.quads + quads > MAX_CHUNK_MODEL_QUADS {
         models.left_out.get_or_insert(block);
@@ -81,6 +87,7 @@ pub(super) fn list(
             light: vertex_light(cell_light(padded, registry, p)),
             moved,
             hidden,
+            links,
         });
     }
     true

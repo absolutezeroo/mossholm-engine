@@ -88,8 +88,8 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
   back by `src/snapshot/decode.rs`), `src/items.rs`' `ItemType` or `game_voxel`'s `registry.rs`
   and `mining.rs` is a protocol bump (`cargo xtask protocol-check`).
 - Never in the registry, its snapshot or its hash: aliases, server-scoped components
-  (`collapse`, `floodable`, scripts), the source files of a type, appearances (`assets/blocks/`, client
-  side).
+  (`collapse`, `floodable`, scripts; of `signal`, only where wires are drawn is: `SignalShape`), the source
+  files of a type, appearances (`assets/blocks/`, client side).
 - Every preimage byte is attributed in the report: a layout change updates its size functions
   (`src/report/size.rs`) too.
 - `describe_state` (`src/describe.rs`) is the one wording of a state: never a second copy.

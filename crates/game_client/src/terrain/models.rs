@@ -97,7 +97,7 @@ impl ModelQuads {
     fn push(&mut self, cell: &ModelCell, looks: &BlockAppearances) {
         let models = looks.models();
         let tint = looks.tint_number(cell.block);
-        for face in models.faces(cell.block, cell.moved, cell.hidden) {
+        for face in models.faces(cell.block, cell.moved, cell.hidden, cell.links) {
             let Some(quad) = models.quads().get(usize::from(face.quad)) else {
                 continue;
             };

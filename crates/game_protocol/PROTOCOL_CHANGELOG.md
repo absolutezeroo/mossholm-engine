@@ -5,6 +5,12 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v34 — 2026-12-26
+
+- 32 and 33 are set aside for changes merged after this one, and so is `CONTENT_HASH_VERSION` 21: their entries go under this one.
+- Where a wire goes (ADR 0075, amendment of 2026-12-26; `CONTENT_HASH_VERSION` 22): in the registry snapshot, each block type ends, after what mining it takes, with an option of what it shows of signals: `00`, or `01`, then for each of its states (a varint count, the type's own) one byte of the sides by which a wire is drawn to it (a bit each, `1 << Face`), then three `bool`s: it conducts, it is a wire that points, it climbs. The client works out from it how each wire is drawn; how strong a signal is stays the server's. It refuses a count that is not the type's, or a side that is none.
+- Goldens, for the owner's review: `the_preimage_layout_is_pinned` (the version byte `16`, a `00` after each type); `PROTOCOL_VERSION` 34: the LAN token request's and announcement's version byte becomes `22` (`tests/lan_golden.rs`).
+
 ## v31 — 2026-12-26
 
 - No byte differs from v30. The golden of the registry snapshot had stayed at v27's bytes while the code wrote v29's (the ramps); it is brought up to date after v30 was pushed, and golden bytes never change at an unchanged version.
