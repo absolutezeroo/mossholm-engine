@@ -80,6 +80,7 @@ fn what_is_hidden_is_forgotten_and_a_clip_played_once_ends() {
     assert_eq!(fades.under.len(), 1);
     fades.advance(0.15, 0.0, &clips);
     assert!(fades.under.is_empty());
+    fades.advance(clips.of(BodySlot::JumpStart).clip.length(), 0.0, &clips);
     assert!(fades.done(&clips));
     // No fade: at once.
     fades.start(BodySlot::Walk, Duration::ZERO, &clips);
@@ -101,8 +102,8 @@ fn changes_at_every_frame_stay_bounded() {
     }
 }
 
-/// The heel and the toes of each sole, `[right, left]`, from between the feet at rest.
-fn soles(clips: &Clips, held: &[BonePose]) -> [[Vec3; 2]; 2] {
+/// The corners of each sole, `[right, left]`, from between the feet at rest.
+fn soles(clips: &Clips, held: &[BonePose]) -> [[Vec3; 4]; 2] {
     const TEXEL: f32 = 1.0 / 16.0;
     let bone = |name: &str| {
         let bone = held[clips.bones().position(|bone| bone == name).unwrap()];
@@ -111,7 +112,8 @@ fn soles(clips: &Clips, held: &[BonePose]) -> [[Vec3; 2]; 2] {
     ["r", "l"].map(|side| {
         let limb = ["leg", "shin", "foot"].map(|part| bone(&format!("{part}_{side}")));
         let foot = bone("root") * bone("hips") * limb[0] * limb[1] * limb[2];
-        [2.0, -2.0].map(|z| foot * Vec3::new(0.0, -2.0 * TEXEL, z * TEXEL))
+        let corners = [(-2.0, 2.0), (-2.0, -2.0), (2.0, 2.0), (2.0, -2.0)];
+        corners.map(|(x, z)| foot * (Vec3::new(x, -2.0, z) * TEXEL))
     })
 }
 
@@ -148,9 +150,9 @@ fn a_foot_that_carries_the_body_does_not_slide() {
                         continue;
                     }
                     carried += 1;
-                    // A foot rolls: its heel touches first, its toes last.
-                    let ends = before.1[side].into_iter().zip(now.1[side]);
-                    let (was, is) = ends
+                    // A foot rolls: its heel touches first, its toes last, one side before the other.
+                    let corners = before.1[side].into_iter().zip(now.1[side]);
+                    let (was, is) = corners
                         .min_by(|a, b| (a.0.y + a.1.y).total_cmp(&(b.0.y + b.1.y)))
                         .unwrap();
                     // The body goes to -Z: a foot that stays goes back under it.
@@ -160,7 +162,15 @@ fn a_foot_that_carries_the_body_does_not_slide() {
                         "{gait:?} at {speed}: slides at {slid} at {}",
                         now.0
                     );
-                    assert!(is.y.abs() < 0.3 / 16.0, "{gait:?}: {} off the ground", is.y);
+                    let lowest = now.1[side]
+                        .map(|at| at.y)
+                        .into_iter()
+                        .fold(f32::MAX, f32::min);
+                    assert!(
+                        lowest.abs() < 0.3 / 16.0,
+                        "{gait:?} at {speed}: {lowest} off the ground at {}",
+                        now.0
+                    );
                 }
                 before = now;
             }

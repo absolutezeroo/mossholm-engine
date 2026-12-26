@@ -295,7 +295,7 @@ fn an_action_lies_over_the_walk() {
         assert!(apart(walking, none) < 0.1, "{name}");
         match name {
             "shoulder_r" | "arm_r" | "forearm_r" | "hand_r" => {
-                assert!(apart(whole, alone) < 0.1, "{name}")
+                assert!(apart(whole, alone) < 0.1, "{name}");
             }
             "body" | "chest" | "head" => {
                 assert!(apart(whole, walking * alone) < 0.1, "{name}");
