@@ -83,7 +83,7 @@ fn a_script_that_does_not_load_is_left_out_and_the_others_stay() {
         ],
         &[],
     );
-    let mut scripts = app.world_mut().resource_mut::<Scripts>();
-    let host = scripts.0.get_mut().expect("never locked");
+    let scripts = app.world().resource::<Scripts>();
+    let host = scripts.0.lock().expect("not poisoned");
     assert!(host.hears(game_script::Hook::BlocksBroken));
 }

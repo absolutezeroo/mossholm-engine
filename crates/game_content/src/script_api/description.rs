@@ -23,6 +23,29 @@ pub const API: &[Module] = &[
         experimental: false,
         events: &[
             Event {
+                name: "breaking",
+                doc: "A player is about to break a block, or a part of it: asked before, so that \
+                      `blocks.refuse` keeps it. The server's own rules may still refuse it, and \
+                      `blocks.on_broken` says what happened.",
+                fields: &[PLAYER, AT, field("block", Kind::Block, "What would go.")],
+            },
+            Event {
+                name: "placing",
+                doc: "A player is about to place a block: asked before, so that `blocks.refuse` \
+                      keeps it out.",
+                fields: &[
+                    PLAYER,
+                    field("at", Kind::Pos, "The cell it would go to."),
+                    field("block", Kind::Block, "What would be placed."),
+                ],
+            },
+            Event {
+                name: "using",
+                doc: "A player is about to use a block that answers to it: asked before, so that \
+                      `blocks.refuse` leaves it as it is.",
+                fields: &[PLAYER, AT, field("block", Kind::Block, "What is there.")],
+            },
+            Event {
                 name: "broken",
                 doc: "A player broke a block.",
                 fields: &[PLAYER, AT, field("block", Kind::Block, "What was there.")],
@@ -62,11 +85,23 @@ pub const API: &[Module] = &[
                 gives: Type::Optional(Kind::Value),
             },
         ],
-        commands: &[Command {
-            name: "set",
-            doc: "Puts a block in a loaded cell. `mossholm:air` empties it.",
-            takes: &[AT, field("block", Kind::Block, "What to put there.")],
-        }],
+        commands: &[
+            Command {
+                name: "set",
+                doc: "Puts a block in a loaded cell. `mossholm:air` empties it.",
+                takes: &[AT, field("block", Kind::Block, "What to put there.")],
+            },
+            Command {
+                name: "refuse",
+                doc: "Refuses what a player is about to do: from `on_breaking`, `on_placing` or \
+                      `on_using` alone. The other scripts are not asked.",
+                takes: &[field(
+                    "why",
+                    Kind::Text,
+                    "Said to the player, 256 bytes at most; nothing is said when empty.",
+                )],
+            },
+        ],
     },
     Module {
         name: "players",

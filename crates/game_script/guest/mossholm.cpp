@@ -558,6 +558,18 @@ int blocks_set(lua_State* L) {
     return 0;
 }
 
+// `blocks.refuse(why?)`: heard by the host from a handler that decides alone.
+int blocks_refuse(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_BLOCKS_REFUSE);
+    if (lua_isnoneornil(L, 1)) {
+        lua_settop(L, 0);
+        lua_pushliteral(L, "");
+    }
+    out.val.blocks_refuse.why = name(L, 1);
+    asked.push_back(out);
+    return 0;
+}
+
 int items_give(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_ITEMS_GIVE);
     out.val.items_give.player = player(L, 1);
@@ -802,10 +814,16 @@ struct Module {
 const std::vector<Module>& modules() {
     static const std::vector<Module> all = {
         {"blocks",
-         {{"on_broken", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_BROKEN},
+         {{"on_breaking", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_BREAKING},
+          {"on_placing", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_PLACING},
+          {"on_using", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_USING},
+          {"on_broken", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_BROKEN},
           {"on_placed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_PLACED},
           {"on_used", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_USED}},
-         {{"get", blocks_get}, {"set", blocks_set}, {"params", blocks_params}}},
+         {{"get", blocks_get},
+          {"set", blocks_set},
+          {"refuse", blocks_refuse},
+          {"params", blocks_params}}},
         {"players",
          {{"on_joined", MOSSHOLM_SCRIPT_API_TYPES_HOOK_PLAYERS_JOINED},
           {"on_left", MOSSHOLM_SCRIPT_API_TYPES_HOOK_PLAYERS_LEFT}},
@@ -997,6 +1015,30 @@ extern "C" bool exports_mod_load(mod_string_t* chunk, mod_string_t* source,
         std::memcpy(ret->ptr, heard.data(), heard.size() * sizeof(mod_hook_t));
     }
     return true;
+}
+
+extern "C" bool exports_mod_blocks_breaking(mod_blocks_breaking_event_t* e,
+                                            mod_list_command_t* ret, mod_string_t* err) {
+    event(e->player);
+    cell(e->at, e->block);
+    mossholm_script_api_types_blocks_breaking_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_BREAKING, ret, err);
+}
+
+extern "C" bool exports_mod_blocks_placing(mod_blocks_placing_event_t* e, mod_list_command_t* ret,
+                                           mod_string_t* err) {
+    event(e->player);
+    cell(e->at, e->block);
+    mossholm_script_api_types_blocks_placing_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_PLACING, ret, err);
+}
+
+extern "C" bool exports_mod_blocks_using(mod_blocks_using_event_t* e, mod_list_command_t* ret,
+                                         mod_string_t* err) {
+    event(e->player);
+    cell(e->at, e->block);
+    mossholm_script_api_types_blocks_using_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_USING, ret, err);
 }
 
 extern "C" bool exports_mod_blocks_broken(mod_blocks_broken_event_t* e, mod_list_command_t* ret,

@@ -278,7 +278,11 @@ A script reads the world through `scripts/world.rs`. The runtime owns what it is
 
 A script's timers (`timers`) live beside the storage, one set a script, saved as rows of the same table (kind 1, the key the script's name and the timer's). A timer due is queued for its script at the start of the run, and ends as its handler runs: one stopped or started again meanwhile is not heard, one whose handler fails stays. Only the soonest of each script is looked at.
 
-The areas scripts protect (`areas`) are kept by the server (`src/protected.rs`), not by the runtime: a command makes or ends one, it is saved as a row of kind 2, and the edit check refuses as a missing right what a player not listed does inside (`FrameEdits::request`). No script runs at an edit, so none can open an area by failing.
+The areas scripts protect (`areas`) are kept by the server (`src/protected.rs`), not by the runtime: a command makes or ends one, it is saved as a row of kind 2, and the edit check refuses as a missing right what a player not listed does inside (`FrameEdits::request`). No script runs to judge an area, so none can open one by failing.
+
+### Deciding an edit
+
+`blocks.on_breaking`, `on_placing` and `on_using` are asked within the edit, between the server's checks and the change (`edit/judge.rs` names no script; `scripts/judge.rs` is the judge). Scripts are asked in load order until one refuses (`blocks.refuse(why)`): the edit is rejected as a missing right and the client takes back its prediction, `why` told as a `players.tell`. One that fails refuses, and stays stopped and refusing what it was asked about until a reload; so does a tick whose decisions spent its steps (`script_tick_steps`). One that did not load decides nothing. Only what a player does is asked: not what then falls, flows or is pushed, nor a script's `blocks.set`. What a decision reads of the players was copied before the frame's requests (`judge::look`); what else it asks is made by the tick's run, before the events.
 
 A refused command is told to the script that asked for it (`server.on_refused`, at the next tick), so that it can give back what it took; what that handler asks is refused in silence, or a script could keep the server answering itself. `items.take` takes all of the count or nothing.
 

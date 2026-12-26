@@ -17,12 +17,13 @@ mod storage;
 mod timers;
 
 pub use bindings::{
-    BlocksBrokenEvent, BlocksPlacedEvent, BlocksUsedEvent, Command, CommandsTypedEvent,
-    EmotesAskedEvent, Hook, PlayersJoinedEvent, PlayersLeftEvent, Pos, ScreensClosedEvent,
-    ScreensPressedEvent, ServerRefusedEvent, TimersFiredEvent,
+    BlocksBreakingEvent, BlocksBrokenEvent, BlocksPlacedEvent, BlocksPlacingEvent, BlocksUsedEvent,
+    BlocksUsingEvent, Command, CommandsTypedEvent, EmotesAskedEvent, Hook, PlayersJoinedEvent,
+    PlayersLeftEvent, PlayersTellCommand, Pos, ScreensClosedEvent, ScreensPressedEvent,
+    ServerRefusedEvent, TimersFiredEvent,
 };
 pub use event::Event;
-pub use host::{Asked, Failure, Guest, LoadError, ScriptHost, ScriptStats, Tick};
+pub use host::{Asked, Failure, Guest, LoadError, Refused, ScriptHost, ScriptStats, Tick};
 pub use limits::Limits;
 pub use script::ScriptWorld;
 pub use storage::{Change, Space};

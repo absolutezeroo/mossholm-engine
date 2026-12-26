@@ -1,0 +1,169 @@
+//! The scripts as judges of the players' edits (`blocks.on_breaking`, `on_placing`,
+//! `on_using`, ADR 0050): asked within the edit, before it is made. What a script reads of the
+//! players then is what [`look`] copied before the frame's requests were applied.
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use bevy::prelude::*;
+use game_script::{
+    Asked, BlocksBreakingEvent, BlocksPlacingEvent, BlocksUsingEvent, Command, Event, Hook,
+    PlayersTellCommand, Pos, ScriptHost,
+};
+use game_sim::{Blocks, SimPos, VoxelWorld};
+use game_voxel::BlockRegistry;
+
+use super::Scripts;
+use super::world::{Looked, Seen};
+use crate::edit::{Ask, Doing, HeldEdits, Judge};
+use crate::inventory::{Inventory, SelectedSlot};
+use crate::mechanisms::BlockScripts;
+use crate::screens::{PackScreens, ScreenSession};
+use crate::session::SessionPlayer;
+use crate::world::WorldClock;
+
+/// How long a player is told why it was refused.
+const WHY_SECONDS: u32 = 4;
+
+/// The hooks asked within an edit.
+const DECIDING: [Hook; 3] = [Hook::BlocksBreaking, Hook::BlocksPlacing, Hook::BlocksUsing];
+
+/// What scripts see of the world beside its cells while an edit is decided.
+#[derive(Default)]
+pub(super) struct View {
+    blocks: Option<Arc<BlockRegistry>>,
+    scripted: BlockScripts,
+    players: BTreeMap<u32, Seen>,
+    now: u64,
+    /// The runtime kept the world it was lent: a fault of the engine.
+    pub(super) lost: bool,
+}
+
+/// The [`View`], shared with the judge.
+#[derive(Resource, Clone, Default)]
+pub(super) struct Judged(pub(super) Arc<Mutex<View>>);
+
+pub(super) struct ScriptJudge {
+    pub(super) host: Arc<Mutex<ScriptHost<Looked>>>,
+    pub(super) view: Judged,
+}
+
+impl Judge for ScriptJudge {
+    fn allows(&mut self, world: &mut VoxelWorld, ask: &Ask) -> bool {
+        let mut host = self.host.lock().unwrap_or_else(PoisonError::into_inner);
+        let hook = match ask.doing {
+            Doing::Breaking => Hook::BlocksBreaking,
+            Doing::Placing => Hook::BlocksPlacing,
+            Doing::Using => Hook::BlocksUsing,
+        };
+        if !host.decides(hook) {
+            return true;
+        }
+        let mut view = self.view.0.lock().unwrap_or_else(PoisonError::into_inner);
+        // Looked at before any request is applied: without it, what decides cannot be asked.
+        let Some(blocks) = view.blocks.clone() else {
+            return false;
+        };
+        let Some(block) = blocks.name(ask.block).map(str::to_owned) else {
+            return false;
+        };
+        let player = ask.player.get();
+        let at = Pos {
+            x: ask.at.x,
+            y: ask.at.y,
+            z: ask.at.z,
+        };
+        let event = match ask.doing {
+            Doing::Breaking => Event::BlocksBreaking(BlocksBreakingEvent { player, at, block }),
+            Doing::Placing => Event::BlocksPlacing(BlocksPlacingEvent { player, at, block }),
+            Doing::Using => Event::BlocksUsing(BlocksUsingEvent { player, at, block }),
+        };
+        let looked = Looked {
+            // Lent without copying a chunk, as for the rest of the scripts' run.
+            world: std::mem::take(world),
+            blocks,
+            players: std::mem::take(&mut view.players),
+            now: view.now,
+            scripted: view.scripted.clone(),
+        };
+        let (back, refused) = host.decide(looked, &event);
+        match back {
+            Some(looked) => {
+                *world = looked.world;
+                view.players = looked.players;
+            }
+            None => view.lost = true,
+        }
+        let Some(refused) = refused else {
+            return true;
+        };
+        if !refused.why.is_empty() {
+            let told = PlayersTellCommand {
+                player,
+                text: refused.why,
+                seconds: WHY_SECONDS,
+            };
+            host.defer(Asked {
+                script: refused.script,
+                command: Command::PlayersTell(told),
+                of_a_refusal: true,
+            });
+        }
+        false
+    }
+}
+
+/// Copies what a judge's scripts may read of the players, when this frame has an edit to
+/// decide and a script that decides.
+pub(super) fn look(
+    scripts: Res<'_, Scripts>,
+    judged: Res<'_, Judged>,
+    links: Query<'_, '_, &HeldEdits>,
+    players: Query<
+        '_,
+        '_,
+        (
+            Entity,
+            &SessionPlayer,
+            &SimPos,
+            Option<&SelectedSlot>,
+            Option<&ScreenSession>,
+            Option<&Inventory>,
+        ),
+    >,
+    screens: Res<'_, PackScreens>,
+    clock: Res<'_, WorldClock>,
+    blocks: Res<'_, Blocks>,
+    scripted: Option<Res<'_, BlockScripts>>,
+) {
+    if !links.iter().any(HeldEdits::has_edit) {
+        return;
+    }
+    let host = scripts.0.lock().unwrap_or_else(PoisonError::into_inner);
+    if !DECIDING.iter().any(|&hook| host.decides(hook)) {
+        return;
+    }
+    let mut view = judged.0.lock().unwrap_or_else(PoisonError::into_inner);
+    // The names scripts read blocks by: copied once, the world's blocks never change.
+    if view.blocks.is_none() {
+        view.blocks = Some(Arc::new(blocks.0.clone()));
+        view.scripted = scripted.as_deref().cloned().unwrap_or_default();
+    }
+    view.now = clock.ticks();
+    view.players = (players.iter())
+        .map(|(entity, session, at, slot, screen, inventory)| {
+            let feet = at.0.block();
+            let shown = screen.and_then(ScreenSession::current);
+            let seen = Seen {
+                entity,
+                feet: (feet.x, feet.y, feet.z),
+                slot: slot.map(|slot| slot.0),
+                screen: shown
+                    .and_then(|screen| screens.defs.get(screen))
+                    .map(|(name, _)| name.to_owned()),
+                inventory: inventory.cloned(),
+            };
+            (session.player.get(), seen)
+        })
+        .collect();
+}
