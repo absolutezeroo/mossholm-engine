@@ -1,7 +1,7 @@
 //! What the sky is at this moment ([`SkyNow`], ADR 0080) and what hangs in it ([`SkyObjects`]): the
 //! look of the world's sky at the hour shown. Without a look, without an hour, or on the title, it
 //! is the constant sky of [`SkyNow`]'s default, empty. The world's look comes first, then what the
-//! biomes around change in it (`layers`). A look changes what is seen alone, never what the game does.
+//! biomes around change in it, then the weather (`layers`). A look changes what is seen alone, never what the game does.
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
@@ -12,8 +12,9 @@ use game_sim::Skies;
 use super::biomes::{BiomeMaps, BiomeShares, BlendNow, follow_biomes};
 use super::clouds::{CloudLayer, CloudsNow};
 use super::hour::{Moment, SkyTime, follow};
-use super::layers::{Shown, between, srgb};
+use super::layers::{Shown, Under, between, srgb};
 use super::looks::{SkyLooks, take_again};
+use super::weather::{SkyWeather, WeatherShares};
 use crate::content::DrawnLook;
 use crate::schedule::ClientSet;
 use crate::session::reset_on_leave;
@@ -37,6 +38,8 @@ pub(super) fn plugin(app: &mut App) {
         .init_resource::<BiomeMaps>()
         .init_resource::<BiomeShares>()
         .init_resource::<BlendNow>()
+        .init_resource::<SkyWeather>()
+        .init_resource::<WeatherShares>()
         .add_systems(PostUpdate, follow_biomes.after(fit_fog))
         .add_systems(
             Update,
@@ -197,6 +200,8 @@ fn of_world<'a>(
 #[derive(SystemParam)]
 struct Layers<'w> {
     biomes: Res<'w, BiomeShares>,
+    weather: Res<'w, SkyWeather>,
+    weathers: ResMut<'w, WeatherShares>,
     /// As of the last frame, as the shares: nobody sees a view distance change a frame late.
     fog: Res<'w, OpenFog>,
     blend: ResMut<'w, BlendNow>,
@@ -221,13 +226,20 @@ fn show(
         if layers.blend.0 != look.blend {
             layers.blend.0 = look.blend;
         }
-        let shown = Shown::of(look, sky_at(look, cycle, &moment), hour).over_biomes(
+        let under = Under {
             look,
             rules,
-            &layers.biomes,
             hour,
-            &layers.fog,
-        );
+            open: &layers.fog,
+        };
+        let passing = layers.weather.at(&moment);
+        let coming = passing.map_or(0, |passing| passing.present);
+        let comes_s = (rules.weathers.get(usize::from(coming)))
+            .map_or(0.0, |(_, weather)| f32::from(weather.comes_s));
+        (layers.weathers).follow(passing, under.weather(coming), comes_s);
+        let shown = Shown::of(look, sky_at(look, cycle, &moment), hour)
+            .over_biomes(&layers.biomes, &under)
+            .over_weathers(&layers.weathers, &under);
         let mut hung = objects_at(drawn, cycle, &moment);
         let layer = look.clouds.as_ref().and_then(|clouds| {
             hung.clouds = Some(cloud_shade(clouds, &shown, settings.cloud_distance));

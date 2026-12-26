@@ -95,5 +95,37 @@
         ),
     },
     blend: (blocks: 24.0, seconds: 1.5),
+    // What a weather of `skies/day.ron` changes over all that, at every hour and in every biome.
+    // `comes`: which part of it comes first, as shares of its `comes_s` there.
+    weathers: {
+        // Nothing of its own: the sky lights up, then the clouds part.
+        "mossholm_survival:clear": (
+            comes: (sky: (0.2, 0.8), clouds: (0.4, 1.0)),
+        ),
+        "mossholm_survival:overcast": (
+            comes: (clouds: (0.0, 0.8), sky: (0.2, 1.0)),
+            sky: gray(0.88, 0.55),
+            light: (times: 0.85, tint: "#f0f3f8"),
+            fog: (start: 0.45),
+            clouds: (cover: 0.85, color: gray(0.88, 0.60)),
+            clear: 0.15,
+        ),
+        "mossholm_survival:rain": (
+            comes: (clouds: (0.0, 0.5), sky: (0.2, 0.8)),
+            sky: gray(0.75, 0.70),
+            light: (times: 0.70, tint: "#e6ebf4"),
+            fog: (start: 0.25, end: 0.85, end_least: 128.0),
+            clouds: (cover: 1.0, color: gray(0.75, 0.70)),
+            clear: 0.0,
+        ),
+        "mossholm_survival:storm": (
+            comes: (clouds: (0.0, 0.5), sky: (0.0, 0.8)),
+            sky: gray(0.40, 0.85),
+            light: (times: 0.45, tint: "#d6deee"),
+            fog: (start: 0.15, end: 0.70, end_least: 96.0),
+            clouds: (cover: 1.0, color: gray(0.45, 0.85)),
+            clear: 0.0,
+        ),
+    },
     // No `fog`: clear weather starts it where the player's settings say.
 )

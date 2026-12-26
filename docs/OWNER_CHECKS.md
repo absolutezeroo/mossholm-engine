@@ -80,6 +80,12 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     neither too late nor too early (24 blocks around, 1.5 seconds: `blend` in the look's file, F3+A)? Are the
     three skies right: greener and hazy, dusty with few clouds, paler and grey? Teleport from one to another:
     the change must take its second and a half. Along a jagged border nothing may flicker.
+11k. **The weathers** (ADR 0081, steps 12 and 13). Neither built nor tested yet. In a world with cheats, `/weather set
+    overcast`, `rain`, `storm`, `clear`, each at noon, at dusk and at night (`/time set`), then `/weather free`: is
+    each told from the others at a glance, is the storm dark enough without hiding the way, does each come at
+    a good pace (30 to 90 seconds: `comes_s` in the rules, `comes` in the look, F3+A for the look)? Ask for another
+    while one comes: nothing may jump. Cross a jungle and a desert in the rain. Then leave the game to itself for
+    an hour: does each last long enough, does it rain too often?
 
 ## The player (10 minutes)
 

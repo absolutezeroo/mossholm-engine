@@ -9,14 +9,14 @@ use std::ops::RangeInclusive;
 use game_voxel::registry::is_valid_name;
 use serde::Deserialize;
 
-use self::changes::BiomeLookFile;
-use super::changes::{Blend, LookChange};
+use self::changes::{BiomeLookFile, WeatherLookFile};
+use super::changes::{Blend, LookChange, WeatherLook};
 use super::{
     ByHour, CloudLook, Disc, FogLook, IMAGES, MAX_DISCS, MAX_HOUR_KEYS, MAX_PHASES, OpenLight, Rgb,
     SkyColors, SkyLook, Stars,
 };
-use crate::skies::MAX_SKY_BIOMES;
 use crate::skies::slots::{Extends, Files, SkyPack, Slot, Written, problem, unique_names};
+use crate::skies::{MAX_SKY_BIOMES, MAX_WEATHERS};
 use crate::{ContentError, LoadError, parse_hex_color};
 
 /// `assets/skies/<name>.ron`: what the sky of the same name looks like, or what a pack adds to one.
@@ -37,7 +37,7 @@ struct SkyLookFile {
     horizon_degrees: Option<f32>,
     /// The light an open sky gives, by hour.
     light: Option<Vec<LightKeyFile>>,
-    /// The level no weather takes the light under, 0 to 1. 0.1 when left out.
+    /// The level no biome and no weather takes the light under, 0 to 1: only the hour does. 0.1 when left out.
     light_least: Option<f32>,
     /// The light left where neither the sky nor a block lights, 0 to 1.
     darkness: Option<f32>,
@@ -57,6 +57,9 @@ struct SkyLookFile {
     biomes: BTreeMap<String, BiomeLookFile>,
     /// How one biome gives way to the next.
     blend: Option<BlendFile>,
+    /// What a weather looks like, by its name, `pack:name`: one of the rules of the sky.
+    #[serde(deserialize_with = "unique_names")]
+    weathers: BTreeMap<String, WeatherLookFile>,
 }
 
 /// How what one biome changes gives way to what the next does.
@@ -345,6 +348,7 @@ struct Pieces {
     clouds: Option<Slot<CloudLook>>,
     biomes: BTreeMap<String, Slot<LookChange>>,
     blend: Option<Slot<Blend>>,
+    weathers: BTreeMap<String, Slot<WeatherLook>>,
 }
 
 impl Pieces {
@@ -363,6 +367,7 @@ impl Pieces {
             clouds,
             biomes,
             blend,
+            weathers,
         } = &file.read;
         if let Some(keys) = sky {
             let at = file.at("sky", None);
@@ -407,6 +412,15 @@ impl Pieces {
             let value = written.read(&mut checks);
             file.fill_named(&mut self.biomes, name, at, value, errors);
         }
+        for (name, written) in weathers {
+            let at = file.at("weather", Some(name));
+            let mut checks = Checks { at: &at, errors };
+            if !is_valid_name(name) {
+                checks.refuse("expected the name of a weather, `pack:name`".to_owned());
+            }
+            let value = written.read(&mut checks);
+            file.fill_named(&mut self.weathers, name, at, value, errors);
+        }
         if let Some(blend) = blend {
             let at = file.at("blend", None);
             let mut checks = Checks { at: &at, errors };
@@ -440,10 +454,13 @@ impl Pieces {
             let discs = self.discs.len();
             errors.push(problem(name, format!("{discs} discs, at most {MAX_DISCS}")));
         }
-        if self.biomes.len() > MAX_SKY_BIOMES {
-            let biomes = self.biomes.len();
-            let message = format!("{biomes} biomes, at most {MAX_SKY_BIOMES}");
-            errors.push(problem(name, message));
+        for (len, most, what) in [
+            (self.biomes.len(), MAX_SKY_BIOMES, "biomes"),
+            (self.weathers.len(), MAX_WEATHERS, "weathers"),
+        ] {
+            if len > most {
+                errors.push(problem(name, format!("{len} {what}, at most {most}")));
+            }
         }
         self.only_one("has phases", |disc| disc.phases > 1, errors);
         self.only_one("leads", |disc| disc.leads, errors);
@@ -471,6 +488,7 @@ impl Pieces {
             clouds: said(self.clouds),
             biomes: by_name(self.biomes),
             blend: said(self.blend).unwrap_or(own.blend),
+            weathers: by_name(self.weathers),
         }
     }
 }

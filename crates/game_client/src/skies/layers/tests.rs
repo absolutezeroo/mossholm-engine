@@ -5,6 +5,8 @@ use game_content::skies::looks::changes::{CloudChange, LightChange};
 
 use super::*;
 use crate::skies::biomes::tests::shares;
+use crate::skies::weather::Parts;
+use crate::skies::weather::tests::shares as weathers;
 
 const OPEN: OpenFog = OpenFog {
     start: 0.6,
@@ -31,6 +33,17 @@ fn base() -> Shown {
     }
 }
 
+/// `base()` as `change` makes it at `hour`, under a look that says nothing.
+fn changed_at(change: &LookChange, hour: f32) -> Shown {
+    let under = Under {
+        look: &SkyLook::default(),
+        rules: &SkyRules::default(),
+        hour,
+        open: &OPEN,
+    };
+    base().changed(change, &under)
+}
+
 fn sky(mix: Mixed) -> LookChange {
     LookChange {
         sky: Some(ColorChange::Mixed(mix)),
@@ -40,14 +53,14 @@ fn sky(mix: Mixed) -> LookChange {
 
 #[test]
 fn a_change_that_says_nothing_changes_nothing() {
-    assert_eq!(base().changed(&LookChange::default(), 12.0, &OPEN), base());
-    let shown = base().changed(&sky(Mixed::Tint([255; 3])), 12.0, &OPEN);
+    assert_eq!(changed_at(&LookChange::default(), 12.0), base());
+    let shown = changed_at(&sky(Mixed::Tint([255; 3])), 12.0);
     assert_eq!(shown, base());
 }
 
 #[test]
 fn a_colour_is_multiplied_moved_or_greyed() {
-    let of = |mix| base().changed(&sky(mix), 12.0, &OPEN).sky;
+    let of = |mix| changed_at(&sky(mix), 12.0).sky;
     let red = of(Mixed::Tint([255, 0, 0])).horizon.to_linear();
     assert_eq!((red.green, red.blue), (0.0, 0.0));
     assert!((red.red - base().sky.horizon.to_linear().red).abs() < 1e-5);
@@ -71,7 +84,7 @@ fn light_is_multiplied_and_never_passes_full_day() {
             light: Some(light),
             ..LookChange::default()
         };
-        base().changed(&change, 12.0, &OPEN).sky.level
+        changed_at(&change, 12.0).sky.level
     };
     assert!((of(0.5) - 0.4).abs() < 1e-6);
     assert_eq!(of(2.0), 1.0);
@@ -136,7 +149,13 @@ fn biomes_share_the_sky() {
         ..SkyLook::default()
     };
     let rules = rules(&["b:plain", "b:dark"]);
-    let over = |list: &[(u8, f32)]| base().over_biomes(&look, &rules, &shares(list), 12.0, &OPEN);
+    let under = Under {
+        look: &look,
+        rules: &rules,
+        hour: 12.0,
+        open: &OPEN,
+    };
+    let over = |list: &[(u8, f32)]| base().over_biomes(&shares(list), &under);
     let plain: [&[(u8, f32)]; 4] = [&[], &[(1, 1.0)], &[(0, 0.5), (1, 0.5)], &[(9, 1.0)]];
     for alone in plain {
         assert_eq!(over(alone), base(), "{alone:?}");
@@ -155,19 +174,114 @@ fn biomes_share_the_sky() {
     assert!((less.cover - (0.3 * 0.75 + 0.25)).abs() < 1e-5);
 }
 
-/// The shipped biomes change something at every hour, and no light passes the day's.
+/// Each weather has its share of the sky and of the clouds apart; a biome's mist stays under one that
+/// asks for less, and no weather takes the light under the least.
 #[test]
-fn the_shipped_biomes_are_listed_and_seen() {
+fn a_weather_goes_over_the_biomes() {
+    let fog = |end| {
+        Some(FogChange {
+            start: Some(0.1),
+            end: Some(end),
+            end_least: 0.0,
+        })
+    };
+    let mist = LookChange {
+        fog: fog(0.4),
+        ..LookChange::default()
+    };
+    let wet = WeatherLook {
+        change: LookChange {
+            light: Some(LightChange {
+                times: 0.01,
+                tint: [255; 3],
+            }),
+            fog: fog(0.8),
+            clouds: Some(CloudChange {
+                cover: Some(1.0),
+                color: None,
+            }),
+            clear: Some(0.0),
+            ..LookChange::default()
+        },
+        ..WeatherLook::default()
+    };
+    let look = SkyLook {
+        biomes: vec![("b:mist".to_owned(), mist)],
+        weathers: vec![("a:wet".to_owned(), wet)],
+        ..SkyLook::default()
+    };
+    let shipped = game_content::test_support::shipped().skies;
+    let (_, kind) = &shipped.world().unwrap().1.weathers[0];
+    let rules = SkyRules {
+        weathers: ["a:dry", "a:wet"]
+            .map(|name| (name.to_owned(), kind.clone()))
+            .to_vec(),
+        ..rules(&["b:mist"])
+    };
+    let under = Under {
+        look: &look,
+        rules: &rules,
+        hour: 12.0,
+        open: &OPEN,
+    };
+    let there = base().over_biomes(&shares(&[(1, 1.0)]), &under);
+    let of = |list: &[(u8, Parts)]| there.over_weathers(&weathers(list), &under);
+    let part = |sky, clouds| Parts { sky, clouds };
+    assert_eq!(of(&[]), there);
+    assert_eq!(of(&[(0, part(1.0, 1.0))]), there, "without a look");
+    assert_eq!(of(&[(9, part(1.0, 1.0))]), there, "past the list");
+    let wet = of(&[(1, part(1.0, 1.0))]);
+    assert_eq!(wet.sky.level, look.light_least);
+    assert_eq!(wet.sky.fog, there.sky.fog, "nearer already");
+    assert_eq!((wet.cover, wet.sky.clear), (1.0, 0.0));
+    // Its clouds are there, its sky is not.
+    let coming = of(&[(0, part(1.0, 0.0)), (1, part(0.0, 1.0))]);
+    assert_eq!((coming.cover, coming.sky), (1.0, there.sky));
+    let half = of(&[(0, part(0.5, 1.0)), (1, part(0.5, 0.0))]);
+    assert!((half.sky.clear - 0.5).abs() < 1e-6);
+    assert_eq!(half.cover, there.cover);
+}
+
+/// A night darker than the least stays as dark as it is.
+#[test]
+fn only_the_hour_goes_under_the_least_light() {
+    let mut night = base();
+    night.sky.level = 0.05;
+    let change = LookChange {
+        light: Some(LightChange {
+            times: 0.5,
+            tint: [255; 3],
+        }),
+        ..LookChange::default()
+    };
+    let under = Under {
+        look: &SkyLook::default(),
+        rules: &SkyRules::default(),
+        hour: 0.0,
+        open: &OPEN,
+    };
+    assert_eq!(night.changed(&change, &under).sky.level, 0.05);
+}
+
+/// Every shipped weather but the first changes something, and every shipped biome, at every hour.
+#[test]
+fn the_shipped_layers_are_listed_and_seen() {
     let skies = game_content::test_support::shipped().skies;
     let (name, rules) = skies.world().unwrap();
     let look = game_content::test_support::shipped_sky_looks()
         .remove(name)
         .unwrap();
     assert_eq!(look.unlisted(rules).count(), 0);
+    for (place, (weather, _)) in rules.weathers.iter().enumerate() {
+        let known = look.weathers.iter().find(|(name, _)| name == weather);
+        let changes = known.is_some_and(|(_, look)| look.change != LookChange::default());
+        let first = rules.first_weather.map(usize::from) == Some(place);
+        assert_eq!(changes, !first, "{weather}");
+    }
     assert!(!look.biomes.is_empty());
     for (biome, change) in &look.biomes {
         for hour in [0.0, 6.0, 12.0, 18.0] {
-            let shown = base().changed(change, hour, &OPEN);
+            let shown = changed_at(change, hour);
             assert_ne!(shown, base(), "{biome} at {hour}");
         }
     }

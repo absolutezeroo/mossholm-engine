@@ -1,4 +1,4 @@
-//! What a biome changes in the look of a sky ([`LookChange`]).
+//! What a biome or a weather changes in the look of a sky ([`LookChange`], [`WeatherLook`]).
 
 use super::{ByHour, Rgb, SkyColors};
 
@@ -48,13 +48,47 @@ pub struct CloudChange {
     pub color: Option<ColorChange<Rgb>>,
 }
 
-/// What a biome changes. What it leaves out stays as it is.
+/// What a biome or a weather changes. What it leaves out stays as it is.
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct LookChange {
     pub sky: Option<ColorChange<SkyColors>>,
     pub light: Option<LightChange>,
     pub fog: Option<FogChange>,
     pub clouds: Option<CloudChange>,
+    /// How much is still seen of the discs and the stars, 0 to 1.
+    pub clear: Option<f32>,
+}
+
+/// When a part of a weather comes, as shares of the time the whole takes: where it begins, where it is
+/// all there.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Comes(pub f32, pub f32);
+
+impl Comes {
+    /// How much of it is there once `share` of the time has passed, 0 to 1, slow at both ends.
+    #[must_use]
+    pub fn at(self, share: f32) -> f32 {
+        let whole = (self.1 - self.0).max(f32::EPSILON);
+        let there = ((share - self.0) / whole).clamp(0.0, 1.0);
+        there * there * (3.0 - 2.0 * there)
+    }
+}
+
+impl Default for Comes {
+    fn default() -> Self {
+        Self(0.0, 1.0)
+    }
+}
+
+/// What a weather looks like.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct WeatherLook {
+    /// Over the world's look and the biomes'.
+    pub change: LookChange,
+    /// When the colours of the sky, its light and its fog come.
+    pub sky_comes: Comes,
+    /// When its clouds come.
+    pub clouds_come: Comes,
 }
 
 /// How a biome's look gives way to the next one's.

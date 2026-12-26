@@ -1,11 +1,11 @@
-//! Reads what a biome changes in the look of a sky.
+//! Reads what a biome or a weather changes in the look of a sky.
 
 use serde::Deserialize;
 
 use super::{Checks, SkyKeyFile, sky_colors};
 use crate::skies::looks::Rgb;
 use crate::skies::looks::changes::{
-    CloudChange, ColorChange, FogChange, LightChange, LookChange, Mix,
+    CloudChange, ColorChange, Comes, FogChange, LightChange, LookChange, Mix, WeatherLook,
 };
 
 /// What a biome changes: over the sky's own look, and shared with the biomes around by how much of the
@@ -21,6 +21,53 @@ pub(super) struct BiomeLookFile {
     pub fog: Option<FogChangeFile>,
     /// The clouds.
     pub clouds: Option<CloudChangeFile>,
+    /// How much is still seen of the discs and the stars, 0 to 1.
+    pub clear: Option<f32>,
+}
+
+/// What a weather looks like: what it changes, over the sky's own look and the biomes', whatever they
+/// are and at every hour. What it leaves out stays theirs.
+#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub(super) struct WeatherLookFile {
+    /// When each part of it comes.
+    pub comes: ComesFile,
+    /// The colours of the sky.
+    pub sky: Option<SkyChangeFile>,
+    /// The light of an open sky, never taken under the look's `light_least`.
+    pub light: Option<LightChangeFile>,
+    /// The fog, only ever nearer: no weather clears the mist of a biome.
+    pub fog: Option<FogChangeFile>,
+    /// The clouds.
+    pub clouds: Option<CloudChangeFile>,
+    /// How much is still seen of the discs and the stars, 0 to 1.
+    pub clear: Option<f32>,
+}
+
+/// When each part of a weather takes the place of the one before: `(begins, there)`, shares from 0 to 1
+/// of the `comes_s` its rules write.
+#[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct ComesFile {
+    /// The clouds.
+    #[serde(default = "comes_whole")]
+    pub clouds: (f32, f32),
+    /// The colours of the sky, its light, its fog and how clear it is.
+    #[serde(default = "comes_whole")]
+    pub sky: (f32, f32),
+}
+
+fn comes_whole() -> (f32, f32) {
+    (0.0, 1.0)
+}
+
+impl Default for ComesFile {
+    fn default() -> Self {
+        Self {
+            clouds: comes_whole(),
+            sky: comes_whole(),
+        }
+    }
 }
 
 /// What becomes of the colours of the sky.
@@ -91,9 +138,39 @@ pub(super) struct CloudChangeFile {
     pub color: Option<CloudColorChangeFile>,
 }
 
+impl WeatherLookFile {
+    pub(super) fn read(&self, checks: &mut Checks<'_>) -> WeatherLook {
+        // The same changes as a biome's.
+        let change = BiomeLookFile {
+            sky: self.sky.clone(),
+            light: self.light.clone(),
+            fog: self.fog,
+            clouds: self.clouds.clone(),
+            clear: self.clear,
+        };
+        WeatherLook {
+            change: change.read(checks),
+            sky_comes: comes("sky", self.comes.sky, checks),
+            clouds_come: comes("clouds", self.comes.clouds, checks),
+        }
+    }
+}
+
+fn comes(name: &str, (begins, there): (f32, f32), checks: &mut Checks<'_>) -> Comes {
+    // Not so for a NaN either.
+    let fits = begins >= 0.0 && begins < there && there <= 1.0;
+    if !fits {
+        checks.refuse(format!(
+            "`comes`: `{name}` is ({begins}, {there}), expected two shares from 0 to 1, the first less"
+        ));
+    }
+    Comes(begins, there)
+}
+
 impl BiomeLookFile {
     pub(super) fn read(&self, checks: &mut Checks<'_>) -> LookChange {
         LookChange {
+            clear: (self.clear).map(|clear| checks.within("clear", clear, 0.0..=1.0)),
             sky: self.sky.as_ref().map(|change| match change {
                 SkyChangeFile::Tint(color) => tint(color, checks),
                 SkyChangeFile::Toward(color, share) => toward(color, *share, checks),

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use proptest::prelude::*;
 
-use super::changes::{ColorChange, Mix};
+use super::changes::{ColorChange, Comes, Mix, WeatherLook};
 use super::*;
 use crate::skies::SkyPack;
 use crate::{ContentError, LoadError, pack::PackManifest};
@@ -344,6 +344,69 @@ fn a_wrong_change_is_refused_with_its_place() {
     assert!(errors[0].contains("the name of a biome"), "{errors:?}");
     let errors = one("(blend: (blocks: 65.0))").unwrap_err();
     assert!(errors[0].contains("`blocks`"), "{errors:?}");
+}
+
+#[test]
+fn a_weather_reads_its_look() {
+    let look = one("(weathers: {\"b:wet\": (
+            comes: (clouds: (0.0, 0.5)),
+            sky: gray(0.5, 1.0),
+            clouds: (cover: 1.0),
+            clear: 0.0,
+        ), \"b:dry\": ()})")
+    .unwrap();
+    let [(_, dry), (name, wet)] = &look.weathers[..] else {
+        panic!("{:?}", look.weathers);
+    };
+    assert_eq!((name.as_str(), dry), ("b:wet", &WeatherLook::default()));
+    assert_eq!(
+        (wet.clouds_come, wet.sky_comes),
+        (Comes(0.0, 0.5), Comes(0.0, 1.0))
+    );
+    assert_eq!(wet.change.clear, Some(0.0));
+    assert!(wet.change.sky.is_some() && wet.change.light.is_none());
+    let rules = SkyRules::default();
+    assert_eq!(
+        look.unlisted(&rules).collect::<Vec<_>>(),
+        ["b:dry", "b:wet"]
+    );
+
+    for (fields, says) in [
+        ("comes: (sky: (0.5, 0.5))", "`comes`"),
+        ("comes: (sky: (-0.1, 0.5))", "`comes`"),
+        ("comes: (clouds: (0.0, 1.1))", "`comes`"),
+        ("comes: (other: (0.0, 1.0))", "other"),
+        ("clear: 1.5", "`clear`"),
+        ("fog: (start: 2.0)", "`start`"),
+    ] {
+        let errors = one(&format!("(weathers: {{\"b:one\": ({fields})}})")).unwrap_err();
+        assert_eq!(errors.len(), 1, "{fields}: {errors:?}");
+        assert!(errors[0].contains(says), "{fields}: {errors:?}");
+    }
+    let errors = one("(weathers: {\"one\": ()})").unwrap_err();
+    assert!(errors[0].contains("the name of a weather"), "{errors:?}");
+}
+
+/// An add-on brings the look of a weather of its own, and gives another to one of the game's.
+#[test]
+fn another_pack_adds_a_weather() {
+    let game: &[(&str, &str)] = &[("day.ron", "(weathers: {\"a:wet\": (clear: 0.5)})")];
+    let more: &[(&str, &str)] = &[(
+        "more.ron",
+        "(extends: \"a:day\", weathers: {\"a:wet\": (clear: 0.2), \"b:ash\": (clear: 0.1)})",
+    )];
+    let looks = load(&[("a", &[], game), ("b", &["a"], more)]).unwrap();
+    let clear: Vec<_> = (looks["a:day"].weathers.iter())
+        .map(|(name, look)| (name.as_str(), look.change.clear))
+        .collect();
+    assert_eq!(clear, [("a:wet", Some(0.2)), ("b:ash", Some(0.1))]);
+}
+
+#[test]
+fn a_part_comes_in_its_time() {
+    let comes = Comes(0.5, 1.0);
+    let seen = [-1.0, 0.5, 0.75, 1.0, 9.0].map(|share| comes.at(share));
+    assert_eq!(seen, [0.0, 0.0, 0.5, 1.0, 1.0]);
 }
 
 /// An add-on gives a biome its sky, or gives another to one the game changes, and touches nothing else.

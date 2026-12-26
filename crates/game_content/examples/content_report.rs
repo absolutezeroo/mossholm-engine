@@ -563,7 +563,7 @@ fn load_screens(
 }
 
 /// What the packs' skies look like (ADR 0080), and what none shows: the look of a sky
-/// without rules, the changes of a biome that its rules do not list.
+/// without rules, the changes of a biome or a weather that its rules do not list.
 fn check_sky_looks(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
     let mut read = Vec::with_capacity(packs.len());
     for pack in packs {
@@ -598,9 +598,9 @@ fn check_sky_looks(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String,
             said.push_str(&format!("\n    `{name}` is the look of no sky"));
             continue;
         };
-        for biome in look.unlisted(rules) {
+        for unseen in look.unlisted(rules) {
             said.push_str(&format!(
-                "\n    `{name}` changes `{biome}`, which its rules do not list"
+                "\n    `{name}` changes `{unseen}`, which its rules do not list"
             ));
         }
     }

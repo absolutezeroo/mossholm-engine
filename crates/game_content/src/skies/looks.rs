@@ -9,7 +9,7 @@ mod tests;
 
 pub use load::load_sky_looks;
 
-use self::changes::{Blend, LookChange};
+use self::changes::{Blend, LookChange, WeatherLook};
 use super::SkyRules;
 
 /// A colour, in sRGB bytes.
@@ -202,6 +202,8 @@ pub struct SkyLook {
     /// What the biomes change, by name.
     pub biomes: Vec<(String, LookChange)>,
     pub blend: Blend,
+    /// What the weathers look like, by name.
+    pub weathers: Vec<(String, WeatherLook)>,
 }
 
 impl SkyLook {
@@ -210,11 +212,20 @@ impl SkyLook {
         (self.discs.iter()).map(|(_, disc)| (disc.texture.as_str(), disc.phases))
     }
 
-    /// What it changes for nothing: the biomes that `rules` do not list, which no client is told of.
+    /// What it changes for nothing: the biomes and the weathers that `rules` do not list, which no
+    /// client is told of.
     pub fn unlisted<'a>(&'a self, rules: &SkyRules) -> impl Iterator<Item = &'a str> {
         (self.biomes.iter())
             .map(|(name, _)| name.as_str())
             .filter(move |name| rules.biome_number(name) == 0)
+            .chain(
+                (self.weathers.iter())
+                    .map(|(name, _)| name.as_str())
+                    .filter(move |name| {
+                        let mut listed = rules.weathers.iter();
+                        listed.all(|(other, _)| other.as_str() != *name)
+                    }),
+            )
     }
 }
 
@@ -249,6 +260,7 @@ impl Default for SkyLook {
             clouds: None,
             biomes: Vec::new(),
             blend: Blend::default(),
+            weathers: Vec::new(),
         }
     }
 }

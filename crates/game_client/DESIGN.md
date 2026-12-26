@@ -13,7 +13,7 @@ the module you change, and update it in the same commit when its behaviour chang
 - [Network](#network): Dedicated servers and the dev key, Starting a connection, Pre-game, Checking chunk data, Arrivals, View distance, Predicted edits, Other players, In-process network tests
 - [Terrain meshing and rendering](#terrain-meshing-and-rendering): Chunk updates are bounded per frame, Rendering, Chunk entities and GPU culling, Cave culling, Collapses, Grass and plants
 - [Far view](#far-view): Far view
-- [Light and shading](#light-and-shading): Terrain light, The hour, What the sky looks like, Shading
+- [Light and shading](#light-and-shading): Terrain light, The hour, What the sky looks like, The biomes' skies, The weather's sky, Shading
 - [Content](#content)
 - [Player: camera, aiming and edits](#player-camera-aiming-and-edits): The local player, Camera view, Crosshair, Targeting, Placements, Mixed cells, Interact, Fly
 - [Texts](#texts)
@@ -243,6 +243,10 @@ The weather comes the same way (`WorldToClient::Weather`, `SkyWeather` in `src/s
 ### The biomes' skies
 
 `BiomeMaps` (`src/skies/biomes.rs`) keeps the biome of each column of the chunks held, one map a column of chunks, as each `ChunkData` says it (ADR 0019). `follow_biomes` (`PostUpdate`) counts, in some hundred columns that are always the same ones, how much of the land around the camera each biome is, the nearer the more, and `BiomeShares` follows it over time: both reaches are the look's (`blend`). `src/skies/layers.rs` then makes what is shown, layer over layer: `Shown::of` the world's own look, `changed` by each biome (`LookChange`: a mix of the colours, or others by hour), shared by those counts in `over_biomes`. A biome without a look, or a number past the list, has the world's own. Fog only comes nearer: its shares are judged against `OpenFog`, the fog of a sky that says nothing, which `fit_fog` publishes. Tests: `src/skies/biomes.rs`, `src/skies/layers/tests.rs`.
+
+### The weather's sky
+
+`WeatherShares` (`src/skies/weather.rs`) is how much of each weather is seen, its clouds apart from its sky, light and fog: a look says when each comes (`comes`, shares of the rules' `comes_s`). When a spell begins, what is seen at that moment gives way to it, whatever it is made of, so a weather asked for while another comes makes no jump; one who enters sees it as it is. `Shown::over_weathers` lays each over what `over_biomes` made: a mist stays under a weather that asks for less, and no layer takes the light under the look's `light_least`, only the hour does. Tests: `src/skies/weather.rs`, `src/skies/layers/tests.rs`, `src/skies/now/tests.rs`.
 
 ### Shading
 

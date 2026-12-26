@@ -17,7 +17,7 @@ evenly from one to the next, and around midnight from the last to the first.
 | `sky` | list of [SkyKeyFile](#skykeyfile) | allowed | The colours of the sky, by hour. What is far fades to them. |
 | `horizon_degrees` | number | allowed | How high above the horizon the colour high up is reached, in degrees: 5 to 90. 35 when left out. |
 | `light` | list of [LightKeyFile](#lightkeyfile) | allowed | The light an open sky gives, by hour. |
-| `light_least` | number | allowed | The level no weather takes the light under, 0 to 1. 0.1 when left out. |
+| `light_least` | number | allowed | The level no biome and no weather takes the light under, 0 to 1: only the hour does. 0.1 when left out. |
 | `darkness` | number | allowed | The light left where neither the sky nor a block lights, 0 to 1. |
 | `fog` | [FogFile](#fogfile) | allowed | Where the fog is. |
 | `discs` | map from text to [DiscFile](#discfile) | allowed | What goes round the sky once a day, by a name of the author's: at most 8. The fog never covers them, the land does. |
@@ -25,6 +25,7 @@ evenly from one to the next, and around midnight from the last to the first.
 | `clouds` | [CloudsFile](#cloudsfile) | allowed | The clouds; none when left out. |
 | `biomes` | map from text to [BiomeLookFile](#biomelookfile) | allowed | What a biome changes, by its name, `pack:name`: one the rules of the sky list, if only as `()`, for the player to be told where it is. |
 | `blend` | [BlendFile](#blendfile) | allowed | How one biome gives way to the next. |
+| `weathers` | map from text to [WeatherLookFile](#weatherlookfile) | allowed | What a weather looks like, by its name, `pack:name`: one of the rules of the sky. |
 
 ## SkyKeyFile
 
@@ -110,6 +111,7 @@ land near the player each is. What it leaves out stays the sky's.
 | `light` | [LightChangeFile](#lightchangefile) | allowed | The light of an open sky. |
 | `fog` | [FogChangeFile](#fogchangefile) | allowed | The fog, only ever nearer. |
 | `clouds` | [CloudChangeFile](#cloudchangefile) | allowed | The clouds. |
+| `clear` | number | allowed | How much is still seen of the discs and the stars, 0 to 1. |
 
 ## SkyChangeFile
 
@@ -205,3 +207,27 @@ How what one biome changes gives way to what the next does.
 |---|---|---|---|
 | `blocks` | number | `24.0` | How far around the player the biomes count, in blocks, 0 to 64: the nearer the more. |
 | `seconds` | number | `1.5` | How long two thirds of a change take, in seconds, 0 to 30, however fast the player goes. |
+
+## WeatherLookFile
+
+What a weather looks like: what it changes, over the sky's own look and the biomes', whatever they
+are and at every hour. What it leaves out stays theirs.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `comes` | [ComesFile](#comesfile) | allowed | When each part of it comes. |
+| `sky` | [SkyChangeFile](#skychangefile) | allowed | The colours of the sky. |
+| `light` | [LightChangeFile](#lightchangefile) | allowed | The light of an open sky, never taken under the look's `light_least`. |
+| `fog` | [FogChangeFile](#fogchangefile) | allowed | The fog, only ever nearer: no weather clears the mist of a biome. |
+| `clouds` | [CloudChangeFile](#cloudchangefile) | allowed | The clouds. |
+| `clear` | number | allowed | How much is still seen of the discs and the stars, 0 to 1. |
+
+## ComesFile
+
+When each part of a weather takes the place of the one before: `(begins, there)`, shares from 0 to 1
+of the `comes_s` its rules write.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `clouds` | `(…)` of number, number | `(0.0, 1.0)` | The clouds. |
+| `sky` | `(…)` of number, number | `(0.0, 1.0)` | The colours of the sky, its light, its fog and how clear it is. |

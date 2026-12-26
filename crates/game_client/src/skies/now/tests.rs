@@ -8,6 +8,7 @@ use game_content::test_support::{shipped, shipped_sky_looks};
 use super::*;
 use crate::content::{default_content_dir, load_sky_looks};
 use crate::skies::hour::tests::told;
+use crate::skies::weather::tests as weather;
 
 /// `hour` hours after the first midnight.
 fn at(hour: f32) -> Moment {
@@ -161,6 +162,27 @@ fn the_sky_is_the_biomes() {
     assert_ne!(there.horizon, own.horizon);
     assert!(there.fog.start.unwrap() < 0.6);
     assert_eq!(enter(0), own);
+}
+
+/// A weather that has wholly come shows its clouds and its light, under a biome as anywhere.
+#[test]
+fn the_sky_is_the_weathers() {
+    let mut app = app();
+    app.update();
+    let own = *app.world().resource::<SkyNow>();
+    let skies = shipped().skies;
+    let (_, rules) = skies.world().unwrap();
+    let place = (rules.weathers.iter()).position(|(name, _)| name == "mossholm_survival:storm");
+    let storm = u8::try_from(place.unwrap()).unwrap();
+    app.insert_resource(weather::told(None, storm, 0));
+    app.update();
+    let there = *app.world().resource::<SkyNow>();
+    assert!((there.level - own.level * 0.45).abs() < 1e-5);
+    assert_eq!((own.clear, there.clear), (1.0, 0.0));
+    // Out of the world.
+    app.insert_resource(SkyWeather::default());
+    app.update();
+    assert_eq!(*app.world().resource::<SkyNow>(), own);
 }
 
 /// The looks of a pack the world does not use change nothing in it.
