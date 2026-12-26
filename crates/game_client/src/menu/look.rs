@@ -10,7 +10,9 @@ use bevy::input_focus::AutoFocus;
 use bevy::input_focus::tab_navigation::{TabGroup, TabIndex};
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
-use bevy::ui_widgets::Button;
+use bevy::text::{EditableText, TextCursorStyle};
+use bevy::ui::Checked;
+use bevy::ui_widgets::{Button, TextInput};
 use game_content::{
     pack::PackManifest,
     screens::{
@@ -22,9 +24,11 @@ use crate::content;
 use crate::screens::{SlotStyle, slot_grid, slot_node};
 use crate::texts::Texts;
 use crate::ui::button::UiButton;
+use crate::ui::cycler::cycler;
 use crate::ui::focus::UiRow;
 use crate::ui::look::{colour, image, node, picture};
 use crate::ui::scroll::spawn_list;
+use crate::ui::switch::switch;
 use crate::ui::theme::UiTheme;
 
 /// One menu's look and the pack it is of, whose textures a bare name means.
@@ -155,6 +159,9 @@ pub(super) struct Facts<'a> {
     pub value: &'a dyn Fn(&str) -> Option<String>,
     /// What the list of this name shows.
     pub items: &'a dyn Fn(&str) -> Vec<Item>,
+    /// The widget of this name, and what marks it for the menu to read; `None` where it has none
+    /// now. The item is that of the list it is in.
+    pub widget: &'a dyn Fn(&mut EntityCommands<'_>, &str, Option<&Item>) -> Option<Widget>,
     /// Why the last session ended.
     pub notice: Option<&'a str>,
     /// The line the menu keeps up to date; `None` where it has none now.
@@ -164,6 +171,28 @@ pub(super) struct Facts<'a> {
     /// What is behind it, where the look says nothing.
     pub backdrop: Color,
 }
+
+/// How a widget of a menu starts.
+pub(super) enum Widget {
+    TextField {
+        initial: String,
+        /// The most characters typed.
+        max: usize,
+    },
+    Switch {
+        on: bool,
+        /// What it says.
+        word: String,
+    },
+    Cycler {
+        choices: Vec<String>,
+        selected: usize,
+    },
+}
+
+/// A `Text` showing the menu's value of this name, for the menu to update where it is.
+#[derive(Component)]
+pub(super) struct MenuValue(pub String);
 
 /// One item of a list.
 pub(super) struct Item {
@@ -274,6 +303,7 @@ pub(super) fn spawn_over_game(
             act: &|_, _, _| false,
             value: &|_| None,
             items: &|_| Vec::new(),
+            widget: &|_, _, _| None,
             notice: None,
             status: None,
             focus: false,
@@ -412,8 +442,18 @@ impl Builder<'_> {
                 self.scroll(parent, element, node);
                 return;
             }
+            ElementKind::TextField { of } => {
+                self.text_field(parent, node, of, within);
+                return;
+            }
+            ElementKind::Switch { of } | ElementKind::Cycler { of } => {
+                self.widget(parent, node, of, within);
+                return;
+            }
             _ => {}
         }
+        // The menu's value it shows, if it shows one.
+        let mut shows = None;
         // The words of the element, with the size and colour of what says nothing.
         let words = match &element.kind {
             ElementKind::Text {
@@ -429,7 +469,11 @@ impl Builder<'_> {
                             let found = item.values.iter().find(|(own, _)| own == name);
                             found.map(|(_, value)| value.clone())
                         });
-                        let Some(value) = of_item.or_else(|| (self.facts.value)(name)) else {
+                        let of_menu = || {
+                            shows = Some(name.clone());
+                            (self.facts.value)(name)
+                        };
+                        let Some(value) = of_item.or_else(of_menu) else {
                             return;
                         };
                         Some(value)
@@ -484,6 +528,9 @@ impl Builder<'_> {
             _ => None,
         };
         let mut entity = parent.spawn(node.clone());
+        if let Some(name) = shows {
+            entity.insert(MenuValue(name));
+        }
         if within.row {
             entity.insert(UiRow);
         }
@@ -594,6 +641,84 @@ impl Builder<'_> {
         parent.commands().entity(column).with_children(|rows| {
             for child in &element.children {
                 self.element(rows, child, Within::default());
+            }
+        });
+    }
+
+    /// The text field of a form, at `node`'s place.
+    fn text_field(
+        &self,
+        parent: &mut ChildSpawnerCommands<'_>,
+        mut node: Node,
+        of: &str,
+        within: Within<'_>,
+    ) {
+        let theme = self.parts.theme;
+        let mut entity = parent.spawn_empty();
+        let widget = (self.facts.widget)(&mut entity, of, within.item);
+        let Some(Widget::TextField { initial, max }) = widget else {
+            entity.despawn();
+            return;
+        };
+        if node.width == Val::Auto {
+            node.width = px(theme.button_width * 1.6);
+        }
+        node.border = UiRect::all(px(theme.button_border));
+        node.padding = UiRect::all(px(theme.gap * 0.6));
+        node.border_radius = BorderRadius::all(px(theme.button_radius * 0.5));
+        entity.insert((
+            node,
+            TextInput,
+            // Clickable into: `PointerFocusPlugin` gives a click's focus only to a `TabIndex`
+            // entity, else the click clears the focus (Bevy 0.20.1).
+            TabIndex(0),
+            EditableText {
+                max_characters: Some(max),
+                ..EditableText::new(&initial)
+            },
+            TextCursorStyle::default(),
+            TextFont {
+                font_size: FontSize::Px(theme.button_font_size),
+                ..default()
+            },
+            TextColor(theme.text),
+            BackgroundColor(theme.field),
+            BorderColor::all(theme.button_border_color),
+        ));
+    }
+
+    /// A switch or a cycler of the kit, inside `node`, which places it.
+    fn widget(
+        &self,
+        parent: &mut ChildSpawnerCommands<'_>,
+        node: Node,
+        of: &str,
+        within: Within<'_>,
+    ) {
+        let theme = self.parts.theme;
+        // Named as a button of an item is.
+        let name = match within.item.map(|item| item.id.as_str()) {
+            Some(id) if !id.is_empty() => format!("{of}:{id}"),
+            _ => of.to_owned(),
+        };
+        let mut holder = parent.spawn(node);
+        if within.row {
+            holder.insert(UiRow);
+        }
+        let facts = &self.facts;
+        holder.with_children(|holder| {
+            let mut entity = holder.spawn_empty();
+            match (facts.widget)(&mut entity, of, within.item) {
+                Some(Widget::Switch { on, word }) => {
+                    entity.insert(switch(name, word, theme));
+                    if on {
+                        entity.insert(Checked);
+                    }
+                }
+                Some(Widget::Cycler { choices, selected }) => {
+                    entity.insert(cycler(&name, choices, selected, theme));
+                }
+                Some(Widget::TextField { .. }) | None => entity.despawn(),
             }
         });
     }

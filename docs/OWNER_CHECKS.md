@@ -69,6 +69,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     **The world list** (`assets/ui/menus/solo.ron`): Solo looks as it did, the rows with their
     name, what is said of them, Play and Delete; Delete asks and Escape cancels; many worlds or a
     small window scroll, with New world and Back staying below; a long line wraps.
+    **The creation form** (`assets/ui/menus/create.ron`): as it was, the name field focused;
+    typing, Enter and Escape; the cheats button says ON and OFF; with packs installed, their
+    switches, and with two games, the choice of the game.
 
 ## Stopping (5 minutes)
 

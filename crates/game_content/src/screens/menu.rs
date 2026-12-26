@@ -20,12 +20,18 @@ pub struct MenuSpec {
     /// What its buttons may do.
     pub actions: &'static [&'static str],
     /// What a look must offer whatever the conditions: a player is never stuck. An action, a
-    /// list (`list:name`) or a value (`value:name`).
+    /// list (`list:name`), a value (`value:name`) or a widget (`field:name`).
     pub required: &'static [&'static str],
     /// What a look must offer too while a condition holds, as `required` names it.
     pub answers: &'static [(&'static str, &'static str)],
     /// The texts the game gives the menu, which a `Text` shows by name.
     pub values: &'static [&'static str],
+    /// The kit's widgets it reads, each shown once at most: `field:name`, `switch:name`,
+    /// `cycler:name`.
+    pub widgets: &'static [&'static str],
+    /// The conditions and values that may be used outside the `Scroll`: they never change while
+    /// the menu is open, or the menu updates them where they are.
+    pub anywhere: &'static [&'static str],
     /// What a `List` may show.
     pub lists: &'static [ListSpec],
     /// What `visible_if` may name.
@@ -46,6 +52,8 @@ pub struct ListSpec {
     pub values: &'static [&'static str],
     /// What the buttons of an item may do.
     pub actions: &'static [&'static str],
+    /// The widgets an item has, as `MenuSpec::widgets` names them.
+    pub widgets: &'static [&'static str],
     /// What the children of the list must offer, as `MenuSpec::required` names it.
     pub required: &'static [&'static str],
 }
@@ -54,13 +62,15 @@ pub struct ListSpec {
 pub const BLOCK_BAR_PLACES: u16 = 9;
 
 /// Every menu a pack may restyle, and what it draws over the game.
-pub const MENUS: [MenuSpec; 7] = [
+pub const MENUS: [MenuSpec; 8] = [
     MenuSpec {
         name: "title",
         actions: &["solo", "multiplayer", "options", "quit"],
         required: &["quit"],
         answers: &[],
         values: &[],
+        widgets: &[],
+        anywhere: &[],
         lists: &[],
         conditions: &["solo"],
         cases: &[&[], &["solo"]],
@@ -73,6 +83,8 @@ pub const MENUS: [MenuSpec; 7] = [
         required: &["resume", "quit-to-title"],
         answers: &[],
         values: &[],
+        widgets: &[],
+        anywhere: &[],
         lists: &[],
         conditions: &["local", "remote"],
         cases: &[&["local"], &["remote"]],
@@ -85,6 +97,8 @@ pub const MENUS: [MenuSpec; 7] = [
         required: &["cancel-loading"],
         answers: &[],
         values: &[],
+        widgets: &[],
+        anywhere: &[],
         lists: &[],
         conditions: &[],
         cases: &[&[]],
@@ -97,6 +111,8 @@ pub const MENUS: [MenuSpec; 7] = [
         required: &[],
         answers: &[],
         values: &[],
+        widgets: &[],
+        anywhere: &[],
         lists: &[],
         conditions: &[],
         cases: &[&[]],
@@ -109,6 +125,8 @@ pub const MENUS: [MenuSpec; 7] = [
         required: &["keep-display", "revert-display"],
         answers: &[],
         values: &[],
+        widgets: &[],
+        anywhere: &[],
         lists: &[],
         conditions: &[],
         cases: &[&[]],
@@ -121,6 +139,8 @@ pub const MENUS: [MenuSpec; 7] = [
         required: &[],
         answers: &[],
         values: &[],
+        widgets: &[],
+        anywhere: &[],
         lists: &[],
         conditions: &[],
         cases: &[&[]],
@@ -159,11 +179,14 @@ pub const MENUS: [MenuSpec; 7] = [
             ("ask-new-land", "cancel-new-land"),
         ],
         values: &["error"],
+        widgets: &[],
+        anywhere: &[],
         lists: &[
             ListSpec {
                 name: "worlds",
                 values: &["name", "details"],
                 actions: &["play", "delete"],
+                widgets: &[],
                 required: &["value:name", "play", "delete"],
             },
             // The lines of a question before it is answered.
@@ -171,6 +194,7 @@ pub const MENUS: [MenuSpec; 7] = [
                 name: "question",
                 values: &["line"],
                 actions: &[],
+                widgets: &[],
                 required: &["value:line"],
             },
         ],
@@ -196,6 +220,27 @@ pub const MENUS: [MenuSpec; 7] = [
         ],
         slots: &[],
         built_in: include_str!("../../../../content/mossholm/assets/ui/menus/solo.ron"),
+    },
+    MenuSpec {
+        name: "create",
+        actions: &["allow-cheats", "create", "cancel"],
+        // Without a name no world is made, and without the error nobody would know why.
+        required: &["create", "cancel", "field:world-name", "value:error"],
+        answers: &[("games", "cycler:game"), ("add-ons", "list:packs")],
+        values: &["cheats", "error"],
+        widgets: &["field:world-name", "field:seed", "cycler:game"],
+        anywhere: &["games", "cheats", "error"],
+        lists: &[ListSpec {
+            name: "packs",
+            values: &["name"],
+            actions: &[],
+            widgets: &["switch:pack"],
+            required: &["switch:pack"],
+        }],
+        conditions: &["games", "add-ons"],
+        cases: &[&[], &["games"], &["add-ons"]],
+        slots: &[],
+        built_in: include_str!("../../../../content/mossholm/assets/ui/menus/create.ron"),
     },
 ];
 
@@ -261,12 +306,21 @@ pub fn check_menu(
     for list in spec.lists {
         check_list(&look.root, list, file, &mut errors);
     }
+    // The menu reads a widget by its name: two would not agree.
+    for widget in spec.widgets {
+        if count(&look.root, &|element| {
+            widget_name(element).as_deref() == Some(*widget)
+        }) > 1
+        {
+            errors.push(error_at(file, format!("`{widget}` is shown twice")));
+        }
+    }
     // What the game shows anew is what it fills again: the rest is built once.
     if !spec.lists.is_empty() {
         if count(&look.root, &|element| element.kind == ElementKind::Scroll) != 1 {
             errors.push(error_at(file, "one Scroll holds what changes".to_owned()));
         }
-        if changes_outside_scroll(&look.root) {
+        if changes_outside_scroll(&look.root, spec.anywhere) {
             let message = "`visible_if`, `List` and `value` go inside the Scroll".to_owned();
             errors.push(error_at(file, message));
         }
@@ -323,12 +377,23 @@ fn offers(element: &Element, case: &[&str], required: &str) -> bool {
         ElementKind::Text {
             value: Some(value), ..
         } => required.strip_prefix("value:") == Some(value.as_str()),
-        _ => false,
+        _ => widget_name(element).as_deref() == Some(required),
     };
     own || element
         .children
         .iter()
         .any(|child| offers(child, case, required))
+}
+
+/// `field:name`, `switch:name` or `cycler:name` for a widget.
+fn widget_name(element: &Element) -> Option<String> {
+    let (kind, of) = match &element.kind {
+        ElementKind::TextField { of } => ("field", of),
+        ElementKind::Switch { of } => ("switch", of),
+        ElementKind::Cycler { of } => ("cycler", of),
+        _ => return None,
+    };
+    Some(format!("{kind}:{of}"))
 }
 
 /// Every `List` of `list` offers what an item needs.
@@ -360,16 +425,22 @@ fn count(element: &Element, such: &dyn Fn(&Element) -> bool) -> usize {
         })
 }
 
-fn changes_outside_scroll(element: &Element) -> bool {
+fn changes_outside_scroll(element: &Element, anywhere: &[&str]) -> bool {
+    let stays = |name: &Option<String>| name.as_deref().is_none_or(|name| anywhere.contains(&name));
     if element.kind == ElementKind::Scroll {
-        return element.visible_if.is_some();
+        return !stays(&element.visible_if);
     }
-    let changes = element.visible_if.is_some()
-        || matches!(
-            element.kind,
-            ElementKind::List { .. } | ElementKind::Text { value: Some(_), .. }
-        );
-    changes || element.children.iter().any(changes_outside_scroll)
+    let changes = !stays(&element.visible_if)
+        || match &element.kind {
+            ElementKind::List { .. } => true,
+            ElementKind::Text { value, .. } => !stays(value),
+            _ => false,
+        };
+    changes
+        || element
+            .children
+            .iter()
+            .any(|child| changes_outside_scroll(child, anywhere))
 }
 
 #[cfg(test)]
@@ -469,6 +540,37 @@ mod tests {
         ] {
             assert!(solo.built_in.contains(from), "no `{from}`");
             let error = check(solo, &solo.built_in.replace(from, to)).expect_err("refused");
+            assert!(error.contains(expected), "{expected}: {error}");
+        }
+    }
+
+    #[test]
+    fn the_world_creation_form_keeps_what_making_a_world_needs() {
+        let create = MENUS
+            .iter()
+            .find(|spec| spec.name == "create")
+            .expect("the creation form");
+        for (from, to, expected) in [
+            (
+                r#"of: "world-name""#,
+                r#"of: "seed""#,
+                "nothing offers `field:world-name`",
+            ),
+            (r#"of: "world-name""#, r#"of: "title""#, "unknown field"),
+            (r#"of: "pack""#, r#"of: "mod""#, "unknown switch"),
+            (
+                r#"value: "error""#,
+                r#"value: "cheats""#,
+                "nothing offers `value:error`",
+            ),
+            (
+                r#"(kind: Cycler(of: "game")),"#,
+                r#"(kind: Cycler(of: "game")), (kind: Cycler(of: "game")),"#,
+                "shown twice",
+            ),
+        ] {
+            assert!(create.built_in.contains(from), "no `{from}`");
+            let error = check(create, &create.built_in.replace(from, to)).expect_err("refused");
             assert!(error.contains(expected), "{expected}: {error}");
         }
     }

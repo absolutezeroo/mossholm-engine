@@ -61,6 +61,22 @@ pub enum ElementKind {
     /// A column that scrolls when its children do not fit, which the game fills again as what it
     /// shows changes. A menu's only, one in a menu. Its `width` is the least width of the column.
     Scroll,
+    /// A one-line text field the game reads, as the kit draws it. A menu's only; its `width` is
+    /// the field's.
+    TextField {
+        /// The name of the field, among those the menu has.
+        of: String,
+    },
+    /// An on or off switch of the kit. A menu's only.
+    Switch {
+        /// The name of what it switches, among those the menu or the item of its `List` has.
+        of: String,
+    },
+    /// One choice among a few, with an arrow on each side. A menu's only.
+    Cycler {
+        /// The name of what it chooses, among those the menu has.
+        of: String,
+    },
     /// Its children, once for each item the game lists under the name `of`. A menu's only.
     List {
         /// The name of what is listed, among those the menu has.

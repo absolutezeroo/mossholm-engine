@@ -108,6 +108,7 @@ fn spawn_title(
         act: &act,
         value: &|_| None,
         items: &|_| Vec::new(),
+        widget: &|_, _, _| None,
         notice: notice.as_ref().map(|notice| notice.0.as_str()),
         status: None,
         focus: true,

@@ -59,6 +59,7 @@ fn open_leaving(
         act: &|_, _, _| false,
         value: &|_| None,
         items: &|_| Vec::new(),
+        widget: &|_, _, _| None,
         notice: None,
         status: Some(Status {
             words: leaving_text(!work.is_empty(), &texts),

@@ -269,6 +269,9 @@ impl Skin<'_> {
             | ElementKind::Version { .. }
             | ElementKind::Status { .. }
             | ElementKind::Scroll
+            | ElementKind::TextField { .. }
+            | ElementKind::Switch { .. }
+            | ElementKind::Cycler { .. }
             | ElementKind::List { .. } => {}
         }
         entity.with_children(|inner| {
@@ -360,6 +363,9 @@ impl Skin<'_> {
             | ElementKind::Version { .. }
             | ElementKind::Status { .. }
             | ElementKind::Scroll
+            | ElementKind::TextField { .. }
+            | ElementKind::Switch { .. }
+            | ElementKind::Cycler { .. }
             | ElementKind::List { .. } => {}
         }
     }

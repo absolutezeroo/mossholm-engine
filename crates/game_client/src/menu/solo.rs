@@ -388,6 +388,7 @@ fn draw(
         act: &act,
         value: &value,
         items: &items,
+        widget: &|_, _, _| None,
         notice: None,
         status: None,
         focus: false,

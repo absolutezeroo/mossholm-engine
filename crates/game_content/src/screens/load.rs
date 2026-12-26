@@ -355,6 +355,9 @@ impl<'a> LookCheck<'a> {
                     self.error("only a menu has the engine's elements".to_owned());
                 }
             }
+            ElementKind::TextField { of } => self.widget("field", of),
+            ElementKind::Switch { of } => self.widget("switch", of),
+            ElementKind::Cycler { of } => self.widget("cycler", of),
             ElementKind::List { of } => {
                 let known = self
                     .menu
@@ -481,6 +484,20 @@ impl<'a> LookCheck<'a> {
                 }
                 self.slots(group, *first, *count);
             }
+        }
+    }
+
+    /// A widget of the kit: a menu's, which says which it has.
+    fn widget(&mut self, kind: &str, of: &str) {
+        let name = format!("{kind}:{of}");
+        let of_item = self
+            .item
+            .is_some_and(|list| list.widgets.contains(&name.as_str()));
+        let of_menu = self
+            .menu
+            .is_some_and(|menu| menu.widgets.contains(&name.as_str()));
+        if !of_item && !of_menu {
+            self.error(format!("unknown {kind} `{of}`"));
         }
     }
 
