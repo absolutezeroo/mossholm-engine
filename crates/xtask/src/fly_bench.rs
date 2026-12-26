@@ -194,7 +194,7 @@ fn fly(options: &Options) -> Result<()> {
         .trim()
         .to_owned();
     let mut client = Client::new(options.port, token, Duration::from_secs(10));
-    open_world(&mut client, &mut game, options, options.ready_timeout)?;
+    open_world(&mut client, &mut game, &root, options)?;
     println!("fly-bench: waiting for a connected player and an empty mesh queue");
     let ready = wait_ready(&mut client, &mut game, options.ready_timeout)?;
     println!(

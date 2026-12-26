@@ -1,6 +1,6 @@
 //! The command line read into options, and the game's status read as ready or not.
 
-use super::ready::Status;
+use super::ready::{Settling, Status};
 use super::*;
 
 fn args(list: &[&str]) -> Vec<String> {
@@ -140,7 +140,8 @@ fn status_reads_readiness_from_game_status() {
     )
     .unwrap();
     let status = Status::of(&json);
-    assert!(status.ready());
+    assert!(status.playing());
+    assert_eq!(status.mesh_queue, 0.0);
     assert_eq!(status.position, Some([1.5, 80.0, -2.0]));
     assert!(!status.flying);
 
@@ -150,7 +151,61 @@ fn status_reads_readiness_from_game_status() {
     )
     .unwrap();
     assert_eq!(Status::of(&busy).mesh_queue, 4.0);
-    assert!(!Status::of(&busy).ready());
     let connecting = Json::parse(r#"{"connection":"connecting","player":null}"#).unwrap();
-    assert!(!Status::of(&connecting).ready());
+    assert!(!Status::of(&connecting).playing());
+}
+
+/// The game reads its worlds in a task: New world shows first, and a made world taken for a missing
+/// one was refused, or made a second time beside itself.
+#[test]
+fn a_made_world_is_waited_for_in_the_list() {
+    let view = |buttons: &str| {
+        let text = format!(r#"{{"state":"title","screen":"solo","buttons":[{buttons}]}}"#);
+        crate::menu_check::MenuView::of(&Json::parse(&text).unwrap())
+    };
+    let new_world = r#"{"name":"new-world","disabled":false}"#;
+    let row =
+        |disabled: bool| format!(r#"{{"name":"play:bench-a","disabled":{disabled}}},{new_world}"#);
+    let read = |view, made| ready::list_is_read(&view, "play:bench-a", made);
+    assert!(!read(view(new_world), true), "still being read");
+    assert!(!read(view(&row(true)), true), "read again");
+    assert!(read(view(&row(false)), true));
+    assert!(read(view(new_world), false), "to be made");
+    assert!(!read(view(""), false));
+}
+
+/// A flight begins over a terrain that is all there, even where machines have chunks meshed for ever.
+#[test]
+fn the_terrain_settles_when_the_queue_empties_or_no_chunk_comes() {
+    let status = |meshed: f64, queue: f64| Status {
+        connected: true,
+        position: Some([0.0; 3]),
+        flying: false,
+        can_fly: true,
+        chunks_meshed: meshed,
+        mesh_queue: queue,
+    };
+    let start = Instant::now();
+    let at = |seconds: u64| start + Duration::from_secs(seconds);
+    // Empty for an instant, then more chunks, then empty for good.
+    let mut land = Settling::default();
+    assert!(!land.settled(&status(10.0, 0.0), at(0)));
+    assert!(!land.settled(&status(20.0, 5.0), at(3)));
+    assert!(!land.settled(&status(30.0, 0.0), at(4)));
+    assert!(land.settled(&status(30.0, 0.0), at(6)));
+    // Never empty: as long as chunks come, then not.
+    let mut machines = Settling::default();
+    for second in 0..10 {
+        let meshed = 100.0 + f64::from(u32::try_from(second).unwrap());
+        assert!(!machines.settled(&status(meshed, 9.0), at(second)));
+    }
+    assert!(!machines.settled(&status(109.0, 3.0), at(13)));
+    assert!(machines.settled(&status(109.0, 7.0), at(14)));
+    // A player that is no longer there begins again.
+    let gone = Status {
+        connected: false,
+        ..status(109.0, 7.0)
+    };
+    assert!(!machines.settled(&gone, at(15)));
+    assert!(!machines.settled(&status(109.0, 7.0), at(16)));
 }
