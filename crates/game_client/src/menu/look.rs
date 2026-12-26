@@ -166,7 +166,7 @@ struct Builder<'a> {
 pub(super) fn spawn(
     commands: &mut Commands<'_, '_>,
     name: &str,
-    despawn: impl Component,
+    despawn: impl Bundle,
     parts: Parts<'_>,
     facts: Facts<'_>,
 ) -> Option<Entity> {
