@@ -1,8 +1,9 @@
 //! Characters lit by the terrain (ADR 0042): each [`Character`]'s meshes carry, in their
 //! `MeshTag`, the light of the cell at the character's eyes (`TerrainLight`), which
-//! `character.wesl` reads; with the local held light they light as the terrain
+//! `character.wesl` reads, with the rows of the colour laid over it ([`Tinted`], ADR 0086) and of its
+//! look; with the local held light they light as the terrain
 //! does, dark in a cave, lit by a light-emitting block. One material per source material stays (never per
-//! player): the tag is per mesh entity. Written only when a character's light or look changes,
+//! player): the tag is per mesh entity. Written only when one of the three changes,
 //! or when its model is assembled (its meshes come with its glb, after the character).
 
 use bevy::mesh::MeshTag;
@@ -14,6 +15,8 @@ use super::looks::LookSlot;
 use super::spawn::CharacterBones;
 use crate::coords::block_at;
 use crate::net::players::smoothing::OtherPlayer;
+use crate::shading::frame_light::write_frame_light;
+use crate::shading::tints::{Tinted, Tints};
 use crate::terrain::light::{TerrainLight, pack_light};
 use crate::units::to_blocks_f32;
 
@@ -21,11 +24,14 @@ use crate::units::to_blocks_f32;
 #[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
 struct TaggedLight(u32);
 
-/// A character's mesh tag: its look's row (`looks::LookSlot`) in the high 16 bits, its
-/// light ([`pack_light`]) in the low 16.
+/// How many rows of looks a mesh tag may name.
+pub const LOOK_ROWS: usize = 1 << 11;
+
+/// A character's mesh tag: its look's row (`looks::LookSlot`, under [`LOOK_ROWS`]) in the high 11 bits,
+/// the row of its tint ([`Tints`]) in the next 5, its light ([`pack_light`]) in the low 16.
 #[must_use]
-pub fn mesh_tag(look_row: u16, light: u32) -> u32 {
-    u32::from(look_row) << 16 | (light & 0xFFFF)
+pub fn mesh_tag(look_row: u16, tint_row: u8, light: u32) -> u32 {
+    u32::from(look_row) << 21 | (u32::from(tint_row) & 31) << 16 | (light & 0xFFFF)
 }
 
 pub(super) fn plugin(app: &mut App) {
@@ -34,9 +40,12 @@ pub(super) fn plugin(app: &mut App) {
         light_characters
             // Lit where the player is this frame.
             .after(TransformSystems::Propagate)
+            // What it holds of the tints is drawn in this frame.
+            .before(write_frame_light)
             // It only marks meshes changed; this reads which ones were added.
             .ambiguous_with(bevy::mesh::mark_3d_meshes_as_changed_if_their_assets_changed),
     )
+    .init_resource::<Tints>()
     .add_observer(tag_the_assembled);
 }
 
@@ -57,12 +66,13 @@ pub(super) fn tag_again(commands: &mut Commands<'_, '_>, character: Entity) {
     commands.entity(character).try_remove::<TaggedLight>();
 }
 
-/// Tags each character's meshes with the light at its eyes and its look's row, when either
+/// Tags each character's meshes with the light at its eyes, its tint's row and its look's, when one
 /// changed or when they have no tag yet.
 fn light_characters(
     mut commands: Commands<'_, '_>,
     light: Option<Res<'_, TerrainLight>>,
     bodies: Res<'_, Bodies>,
+    mut tints: ResMut<'_, Tints>,
     characters: Query<
         '_,
         '_,
@@ -73,13 +83,20 @@ fn light_characters(
             Option<&LookSlot>,
             Option<&BodyState>,
             Option<&OtherPlayer>,
+            Option<&Tinted>,
         ),
         With<Character>,
     >,
     children: Query<'_, '_, &Children>,
     meshes: Query<'_, '_, (), With<Mesh3d>>,
 ) {
-    for (character, transform, tagged, slot, held, other) in &characters {
+    let wanted: Vec<Tinted> = (characters.iter())
+        .filter_map(|(.., tint)| tint.copied().filter(|tint| !tint.is_none()))
+        .collect();
+    if !wanted.is_empty() {
+        tints.hold(&wanted);
+    }
+    for (character, transform, tagged, slot, held, other, tint) in &characters {
         // Its body as it is drawn: another player's model stands a little in the past.
         let drawn = other.and_then(OtherPlayer::drawn);
         let body = drawn.map_or(held.copied(), |drawn| drawn.held);
@@ -87,6 +104,7 @@ fn light_characters(
         let cell = block_at(eyes);
         let value = mesh_tag(
             slot.map_or(0, |slot| slot.0),
+            tint.map_or(0, |tint| tints.row(*tint)),
             pack_light(light.as_ref().and_then(|light| light.light(cell))),
         );
         if tagged.is_some_and(|tagged| tagged.0 == value) {
@@ -104,6 +122,15 @@ fn light_characters(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tag_names_the_look_the_tint_and_the_light() {
+        assert_eq!(mesh_tag(0, 0, 0), 0);
+        let last = u16::try_from(LOOK_ROWS - 1).unwrap();
+        assert_eq!(mesh_tag(last, 0, 0), 0xFFE0_0000);
+        assert_eq!(mesh_tag(0, 31, 0), 0x001F_0000);
+        assert_eq!(mesh_tag(3, 1, 0xF_FFFF), 0x0061_FFFF, "each in its bits");
+    }
 
     /// The packing `character.wesl` reads: nibbles red, green, blue, then 15 minus the sky; an
     /// unknown light is the open sky, the tag a mesh has without one.
@@ -171,5 +198,17 @@ mod tests {
             .insert(CharacterBones(std::collections::BTreeMap::new()));
         app.update();
         assert_eq!(tag(&app, late), Some(0), "the assembled model's");
+
+        // Laid over all of it, until it is taken away.
+        let red = Tinted::new(Vec3::X, 1.0);
+        app.world_mut().entity_mut(character).insert(red);
+        app.update();
+        assert_eq!([tag(&app, part), tag(&app, late)], [Some(1 << 16); 2]);
+        assert_eq!(app.world().resource::<Tints>().row(red), 1);
+        app.world_mut()
+            .entity_mut(character)
+            .insert(Tinted::default());
+        app.update();
+        assert_eq!(tag(&app, part), Some(0));
     }
 }

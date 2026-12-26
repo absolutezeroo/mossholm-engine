@@ -1,0 +1,13 @@
+// A body that fire does not harm.
+// Format: `StatusLookFile` in crates/game_content/src/status_looks.rs (ADR 0086).
+(
+    name: "mossholm_survival.status.fire_resistance",
+    icon: "status_fire_resistance",
+    tint: (color: "#ffb45a", strength: 0.15, every_s: 3),
+    starts: (sounds: [(sound: "helped", from: "chest")]),
+    lasts: (
+        particles: [
+            (effect: "ward_spark", from: "chest", per_s: 3),
+        ],
+    ),
+)

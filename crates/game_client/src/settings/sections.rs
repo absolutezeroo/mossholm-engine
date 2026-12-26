@@ -31,6 +31,7 @@ use crate::player::control::FlyControls;
 use crate::shading::fog::FogSettings;
 use crate::shading::sky::options::{Clouds, Flashes, Precipitation, SkySettings};
 use crate::sounds::options::{Echoes, SoundSettings};
+use crate::statuses::StatusSettings;
 use crate::terrain::fall::FallSettings;
 use crate::terrain::far::FarViewSettings;
 use crate::terrain::meshing::{MAX_VIEW_BONUS, MeshingSettings};
@@ -554,6 +555,24 @@ section! {
         /// Milliseconds between two strikes on a block being mined.
         struck_ms: u32 = 50..=2000 => {
             level: Level::Advanced,
+        },
+    }
+}
+
+section! {
+    /// What statuses and harms do to the player's own view.
+    "statuses": StatusesLayer => StatusSettings {
+        /// How strong the colours are that a status or a harm lays over the view; 0 shows none.
+        veil: f32 = 0.0..=1.0 => {
+            page: Page::Video,
+            level: Level::Player,
+            percent: true,
+        },
+        /// How much the view leans when the player is struck; 0 keeps it still.
+        lean: f32 = 0.0..=1.0 => {
+            page: Page::Video,
+            level: Level::Player,
+            percent: true,
         },
     }
 }

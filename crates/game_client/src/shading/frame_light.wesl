@@ -31,6 +31,19 @@ struct FrameLight {
     side: vec4<f32>,
 }
 
+// The whole buffer, for what draws characters: after what every material reads, the colours laid over
+// characters (`game_client::shading::tints::Tints`, ADR 0086), linear, and how much of each. The first
+// is none.
+struct TintedFrame {
+    light: FrameLight,
+    tints: array<vec4<f32>, 32>,
+}
+
+// `color` with `tint` laid over it, whatever its alpha.
+fn with_tint(color: vec4<f32>, tint: vec4<f32>) -> vec4<f32> {
+    return vec4<f32>(mix(color.rgb, tint.rgb, tint.a), color.a);
+}
+
 // The direction, in the world, of the pixel at `position` (`@builtin(position)`). From the pixel
 // and not from what is drawn there, so that the sky and what stands before it get the same. The
 // near plane, since the far one is infinitely far; no translation, which would cost precision

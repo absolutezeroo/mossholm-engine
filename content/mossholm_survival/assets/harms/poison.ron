@@ -1,0 +1,7 @@
+// What poison takes, told once a second.
+// Format: `HarmLookFile` in crates/game_content/src/status_looks.rs (ADR 0086).
+(
+    flash: (color: "#8a3a2a", strength: 0.4, for_s: 0.3),
+    shake: (degrees: 1, for_s: 0.2),
+    sounds: [(sound: "struck", from: "chest")],
+)

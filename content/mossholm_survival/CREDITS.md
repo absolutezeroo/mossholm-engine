@@ -213,6 +213,7 @@ Our own, no third-party pixels (painted by `tools/screen_textures/build.py`, in
 - `panel.png`
 - `button.png`, `button_hover.png`, `button_pressed.png`, `button_disabled.png`
 - `arrow.png`, `arrow_empty.png`
+- the icons of the statuses, `status_*.png`
 
 ## Complete UI Book Styles Pack
 

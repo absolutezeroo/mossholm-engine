@@ -1,0 +1,13 @@
+// A body that heals.
+// Format: `StatusLookFile` in crates/game_content/src/status_looks.rs (ADR 0086).
+(
+    name: "mossholm_survival.status.regeneration",
+    icon: "status_regeneration",
+    tint: (color: "#ff9ab0", strength: 0.15, every_s: 1),
+    starts: (sounds: [(sound: "helped", from: "chest")]),
+    lasts: (
+        particles: [
+            (effect: "mending", from: "chest", per_s: 3),
+        ],
+    ),
+)

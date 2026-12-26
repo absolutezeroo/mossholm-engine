@@ -1,0 +1,7 @@
+// A body that lands from too high.
+(
+    files: ["wood_crack_1", "wood_crack_2"],
+    volume: (0.6, 0.8),
+    pitch: (0.8, 1.0),
+    category: players,
+)

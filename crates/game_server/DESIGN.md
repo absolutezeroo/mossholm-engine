@@ -361,6 +361,10 @@ gone are kept on the player and saved again. Tests: `src/gauges/tests/lasting.rs
 
 ### Harm and death
 
+Who sees a player is told what struck it (`game_net::PlayerHurt`, written by `gauges::step`): the first
+harm `Harmed::take` let through since the last tick, or, each second, the one that takes as time passes
+(`Gauges::drained_by`). Its name and a count, never how much.
+
 ADR 0086. All that takes from a player goes through `Harmed::take` (`src/gauges/harm.rs`): falls, the
 blocks touched, the fluid it is in, `/harm`. `BodyRules` holds what the content says of it, on the
 world's ids. In a tick, of each kind the strongest harms, and that kind waits its time before it may

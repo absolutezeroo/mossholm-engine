@@ -516,7 +516,24 @@ impl Gauges {
     /// the change that takes the most among those that do and name one.
     #[must_use]
     pub fn killed_by<'a>(&'a self, held: &'a GaugesHeld, now: u64) -> Option<&'a str> {
-        let number = self.killer(held, now)?;
+        self.harm_of(held, self.killer(held, now)?, now)
+    }
+
+    /// The kind of harm that takes from a player as time passes, by a change that names one: of the first
+    /// gauge with something left that goes down by one, the change that takes the most.
+    #[must_use]
+    pub fn drained_by<'a>(&'a self, held: &'a GaugesHeld, now: u64) -> Option<&'a str> {
+        let gauges = (0..).zip(self.0.iter().zip(&held.flows));
+        gauges
+            .filter(|(_, (gauge, flow))| {
+                flow.rate < 0 && flow.parts_at(now, gauge.bounds) > in_parts(gauge.bounds).0
+            })
+            .find_map(|(number, _)| self.harm_of(held, number, now))
+    }
+
+    /// The kind of harm by which the gauge `number` goes down by itself: the change that takes the most
+    /// among those that do and name one.
+    fn harm_of<'a>(&'a self, held: &'a GaugesHeld, number: usize, now: u64) -> Option<&'a str> {
         let gauge = self.0.get(number)?;
         if gauge.spares(held.doing) {
             return None;

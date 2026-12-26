@@ -5,6 +5,12 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v47 — 2026-12-26
+
+- The harm that struck a player (ADR 0086). New replicated component `PlayerHurt`, not predicted, registered last (component 12), to every client that sees the player: `by`, an option of the harm's name (`pack:name`, at most 64 bytes, its form checked at decode), then `times`, one byte that goes up by one at each tick something struck it. How much it took is not told: a player's gauges stay its own client's. Sent once a tick at most, and only when struck.
+- The looks of statuses and harms (`assets/statuses/`, `assets/harms/`) are the client's packs': neither hashed nor sent.
+- Goldens, for the owner's review: `golden_registration_order` (one line added); `golden_component_bytes` (two lines added); `PROTOCOL_VERSION` 47: the LAN token request's and announcement's version byte becomes `2f` (`tests/lan_golden.rs`).
+
 ## v46 — 2026-12-26
 
 - Container screens (ADR 0088, `docs/specs/containers.md`). No new message: `UiToClient::Slots` and `SlotAction` already name `Container::Screen { session }`, now sent and obeyed.

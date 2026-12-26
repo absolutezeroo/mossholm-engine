@@ -7,7 +7,7 @@
 //!   against this client's own files (another version of the pack may differ), drawn through
 //!   one row of the looks buffer per distinct look ([`LookTable`]: shared, counted, freed when
 //!   no character wears it; row 0 is the default and never freed). A character's row is its
-//!   [`LookSlot`], which `light` writes in the high 16 bits of its meshes' `MeshTag`. The parts of its
+//!   [`LookSlot`], which `light` writes in the high bits of its meshes' `MeshTag`. The parts of its
 //!   look are its [`Worn`], which `parts` hangs from its bones, with its body shape, which `spawn` builds.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -17,6 +17,7 @@ use bevy::render::storage::ShaderBuffer;
 use game_net::PlayerAppearance;
 use game_protocol::{MAX_LOOK_COLORS, MAX_LOOK_LAYERS, MAX_LOOK_NAME_BYTES, MAX_LOOK_PARTS};
 
+use super::light::LOOK_ROWS;
 use super::parts::Worn;
 use super::skin::LookRow;
 use super::skin_material::{SkinLooks, looks_bytes};
@@ -224,7 +225,7 @@ impl LookTable {
     }
 
     /// The slot of `row` for one more character: a row already worn, else a free one, else a
-    /// new one; the default (row 0) past `u16`'s rows.
+    /// new one; the default (row 0) past what a mesh's tag may name.
     pub fn acquire(&mut self, row: &LookRow) -> u16 {
         if self.rows.first() == Some(row) {
             return 0;
@@ -236,7 +237,7 @@ impl LookTable {
             None => {
                 let i = match self.free.pop() {
                     Some(i) => usize::from(i),
-                    None if self.rows.len() <= usize::from(u16::MAX) => {
+                    None if self.rows.len() < LOOK_ROWS => {
                         self.rows.push(*row);
                         self.users.push(0);
                         self.rows.len() - 1

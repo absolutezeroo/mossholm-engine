@@ -18,7 +18,7 @@ use lightyear::prelude::{
 
 use crate::building::PaysForBlocks;
 use crate::input::{self, MoveAction, MoveInputSequence};
-use crate::seen::{PlayerAction, PlayerEmote, PlayerGaze, PlayerHand};
+use crate::seen::{PlayerAction, PlayerEmote, PlayerGaze, PlayerHand, PlayerHurt};
 use crate::tick;
 
 /// "VOXM" in the high 32 bits, so a server of another netcode.io game never accepts us.
@@ -205,6 +205,10 @@ impl Plugin for ProtocolPlugin {
         //     everyone and predicted by its owner, like the abilities. Appended last so no existing id
         //     moves.
         app.component::<Statuses>().replicate().predict();
+
+        // 17. The harm that struck a player (protocol v47, ADR 0086), as 12. Appended last so no
+        //     existing id moves.
+        app.component::<PlayerHurt>().replicate();
 
         app.add_plugins((tick::plugin, input::plugin));
     }

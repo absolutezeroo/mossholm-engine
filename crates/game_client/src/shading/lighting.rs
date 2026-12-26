@@ -238,18 +238,23 @@ mod tests {
     fn every_material_lights_through_the_shared_function() {
         let binding =
             format!("@binding({SHADING_LOOK_BINDING})\nvar<uniform> shading_look: ShadingLook;");
-        let frame = format!(
-            "@binding({})\nvar<storage, read> frame_light: FrameLight;",
-            crate::shading::frame_light::FRAME_LIGHT_BINDING
-        );
-        for (name, source) in [
-            ("terrain.wesl", TERRAIN),
-            ("character.wesl", CHARACTER),
-            ("skin.wesl", SKIN),
+        let frame = |held: &str| {
+            let at = crate::shading::frame_light::FRAME_LIGHT_BINDING;
+            format!("@binding({at})\nvar<storage, read> {held};")
+        };
+        // The terrain is told nothing of the tints.
+        let terrain = ("frame_light: FrameLight", "FrameLight");
+        let character = ("frame: TintedFrame", "{TintedFrame, with_tint}");
+        for (name, source, (held, imported)) in [
+            ("terrain.wesl", TERRAIN, terrain),
+            ("character.wesl", CHARACTER, character),
+            ("skin.wesl", SKIN, character),
         ] {
+            let frame = frame(held);
+            let import = format!("import game_client::shading::frame_light::{imported};");
             let source = source.replace("\r\n", "\n");
             for part in [
-                "import game_client::shading::frame_light::FrameLight;",
+                import.as_str(),
                 "import game_client::shading::lighting::{ShadingLook, shade_lit, with_fog};",
                 binding.as_str(),
                 frame.as_str(),

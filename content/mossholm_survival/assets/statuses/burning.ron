@@ -1,0 +1,19 @@
+// A body on fire: `statuses/burning.ron`.
+// Format: `StatusLookFile` in crates/game_content/src/status_looks.rs (ADR 0086).
+(
+    name: "mossholm_survival.status.burning",
+    icon: "status_burning",
+    harmful: true,
+    tint: (color: "#ff7a2a", strength: 0.35, every_s: 0.6),
+    veil: (color: "#ff6a1a", strength: 0.12, every_s: 0.9),
+    starts: (sounds: [(sound: "body_burns", from: "chest")]),
+    lasts: (
+        particles: [
+            (effect: "body_flame", from: "chest", per_s: 12, in_own_view: false),
+            (effect: "body_flame", from: "hips", per_s: 8),
+            (effect: "body_flame", per_s: 6),
+            (effect: "hot_smoke", from: "head", per_s: 1.5, in_own_view: false),
+        ],
+        sounds: [(sound: "body_burns", from: "chest", per_s: 0.8)],
+    ),
+)

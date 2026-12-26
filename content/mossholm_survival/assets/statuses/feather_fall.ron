@@ -1,0 +1,12 @@
+// A body that comes down slowly.
+// Format: `StatusLookFile` in crates/game_content/src/status_looks.rs (ADR 0086).
+(
+    name: "mossholm_survival.status.feather_fall",
+    icon: "status_feather_fall",
+    starts: (sounds: [(sound: "helped", from: "chest")]),
+    lasts: (
+        particles: [
+            (effect: "drifting_down", from: "chest", per_s: 2),
+        ],
+    ),
+)

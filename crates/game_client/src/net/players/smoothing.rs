@@ -19,8 +19,8 @@
 //!   change, for the server as well;
 //! - it draws a teleport as a very fast walk.
 //!
-//! Where a player looks, what it holds, what it does and the emote it plays ([`PlayerGaze`],
-//! [`PlayerHand`], [`PlayerAction`], [`PlayerEmote`], ADR 0074) are drawn at the same moment: each change is kept with its tick ([`Changes`]), the look turning from one to
+//! Where a player looks, what it holds, what it does, the emote it plays and the harm that strikes it
+//! ([`PlayerGaze`], [`PlayerHand`], [`PlayerAction`], [`PlayerEmote`], [`PlayerHurt`], ADR 0074) are drawn at the same moment: each change is kept with its tick ([`Changes`]), the look turning from one to
 //! the next.
 //!
 //! The delay must cover the longest time between two updates of a player: one sent less often
@@ -30,7 +30,7 @@ use std::collections::VecDeque;
 use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
 use bevy::prelude::*;
-use game_net::{Act, EmotePlayed, PlayerAction, PlayerEmote, PlayerGaze, PlayerHand};
+use game_net::{Act, EmotePlayed, PlayerAction, PlayerEmote, PlayerGaze, PlayerHand, PlayerHurt};
 use game_sim::{BodyState, MoveState, SimPos, SimVel, TICK_HZ};
 use game_voxel::{ItemTypeId, SubBlockPos};
 use lightyear::prelude::{ConfirmHistory, Predicted, ReplicationCheckpointMap};
@@ -215,6 +215,8 @@ pub struct OtherPlayer {
     emotes: Changes<PlayerEmote>,
     /// The emote drawn, and the ticks since it started.
     emote: Option<(EmotePlayed, f64)>,
+    hurts: Changes<PlayerHurt>,
+    hurt: Option<PlayerHurt>,
 }
 
 impl OtherPlayer {
@@ -266,7 +268,12 @@ impl OtherPlayer {
             .map(|(played, elapsed)| (played, *elapsed))
     }
 
-    /// Its look, its hand, its emote and its action at `now`. A block gone before the first action drawn is not seen
+    /// The last harm that struck it, as it is drawn; `None` before the server said.
+    pub fn hurt(&self) -> Option<&PlayerHurt> {
+        self.hurt.as_ref()
+    }
+
+    /// Its look, its hand, its emote, what struck it and its action at `now`. A block gone before the first action drawn is not seen
     /// going.
     fn act(&mut self, now: f64, delay: f64) {
         self.gaze = self.gazes.at(now).map(|((start, from), to)| {
@@ -289,6 +296,7 @@ impl OtherPlayer {
                 let elapsed = (now - f64::from(played.since)).max(0.0);
                 (played, elapsed)
             });
+        self.hurt = self.hurts.at(now).map(|((_, hurt), _)| hurt);
         self.action = action.map(|action| (action, now));
     }
 
@@ -406,6 +414,7 @@ pub(crate) fn draw_other_players(
                 Option<&PlayerAction>,
                 Option<&PlayerHand>,
                 Option<&PlayerEmote>,
+                Option<&PlayerHurt>,
             ),
             &ConfirmHistory,
             &mut OtherPlayer,
@@ -415,8 +424,15 @@ pub(crate) fn draw_other_players(
     >,
 ) {
     let mut newest = checkpoints.last_confirmed_tick().map(|tick| tick.0);
-    for (&pos, &vel, &movement, (held, look, action, hand, emote), confirmed, mut player, _) in
-        &mut players
+    for (
+        &pos,
+        &vel,
+        &movement,
+        (held, look, action, hand, emote, hurt),
+        confirmed,
+        mut player,
+        _,
+    ) in &mut players
     {
         // Only the last ticks are kept: that of a player long still is gone, and already heard.
         if let Some(tick) = checkpoints.get(confirmed.last_tick()) {
@@ -441,6 +457,9 @@ pub(crate) fn draw_other_players(
             }
             if let Some(emote) = emote {
                 player.emotes.hear(tick.0, emote.clone());
+            }
+            if let Some(hurt) = hurt {
+                player.hurts.hear(tick.0, hurt.clone());
             }
             newest = newest.max(Some(tick.0));
         }

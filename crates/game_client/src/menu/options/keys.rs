@@ -208,6 +208,7 @@ pub(super) fn spawn_page(
                 ("key-2", format!("key:{name}:1")),
                 ("reset", format!("reset-key:{name}")),
             ],
+            icon: None,
         };
         let changed = keymap.is_changed(name);
         let shared = !others.is_empty();

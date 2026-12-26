@@ -14,8 +14,10 @@
 //! - `held`: the item in each hand, a child of the bone that holds it.
 //! - `parts`: the models a look wears, hung from its bones (ADR 0082).
 //! - `material`: the lit material of held items and parts, shared per source material.
+//! - `statuses`: the colour, the particles and the sounds of its statuses and of what strikes it
+//!   (ADR 0086).
 //! - `light`: each character's meshes tagged with the terrain light at its eyes (ADR 0042);
-//!   the tag's high 16 bits name its look's row (`looks`).
+//!   the tag's high bits name its look's row (`looks`) and that of the colour laid over it.
 //! - `looks`: the look this player declares (`client.ron`'s `appearance`) and the row of the
 //!   looks buffer each player's replicated look is drawn with.
 
@@ -33,6 +35,7 @@ mod skin;
 pub(crate) mod skin_material;
 mod sounds;
 mod spawn;
+mod statuses;
 
 use std::collections::BTreeSet;
 
@@ -99,6 +102,7 @@ impl Plugin for CharacterPlugin {
                 parts::plugin,
                 reload::plugin,
                 sounds::plugin,
+                statuses::plugin,
             ));
     }
 }

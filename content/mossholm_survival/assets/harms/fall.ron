@@ -1,0 +1,9 @@
+// A fall that harms.
+// Format: `HarmLookFile` in crates/game_content/src/status_looks.rs (ADR 0086).
+(
+    flash: (color: "#c0392b", strength: 0.6, for_s: 0.4),
+    veil: (color: "#a01818", strength: 0.22, for_s: 0.5),
+    shake: (degrees: 4, for_s: 0.4),
+    particles: [(effect: "struck_chips", from: "hips", in_own_view: false)],
+    sounds: [(sound: "struck_hard"), (sound: "struck", from: "chest")],
+)

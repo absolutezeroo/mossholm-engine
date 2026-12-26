@@ -33,7 +33,7 @@ pub(super) fn plugin(app: &mut App) {
 
 /// What starts the sounds of a character, and the names no pack here has, each told once.
 #[derive(SystemParam)]
-struct Sounding<'w, 's> {
+pub(super) struct Sounding<'w, 's> {
     looks: Res<'w, Looks>,
     plays: ResMut<'w, Plays>,
     bones: Query<'w, 's, &'static GlobalTransform>,
@@ -41,7 +41,7 @@ struct Sounding<'w, 's> {
 }
 
 impl Sounding<'_, '_> {
-    fn start(&mut self, sound: &str, from: Entity) {
+    pub(super) fn start(&mut self, sound: &str, from: Entity) {
         let Some(found) = self.looks.0.sounds.get(sound) else {
             if !self.unknown.contains(sound) {
                 warn!("a character asks for the sound `{sound}`, which no pack here has");
@@ -67,7 +67,7 @@ type Models<'w, 's> = Query<
     With<CharacterModel>,
 >;
 
-fn sound(
+pub(super) fn sound(
     time: Res<'_, Time>,
     skins: Res<'_, PlayerSkins>,
     models: Models<'_, '_>,

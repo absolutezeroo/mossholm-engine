@@ -29,6 +29,7 @@ pub mod settings;
 mod shading;
 mod skies;
 mod sounds;
+mod statuses;
 pub mod stop;
 mod terrain;
 #[cfg(test)]
@@ -241,6 +242,7 @@ pub fn build_app(
     skies::looks::install(&mut app, content_dir);
     particles::looks::install(&mut app, content_dir);
     sounds::looks::install(&mut app, content_dir);
+    statuses::looks::install(&mut app, content_dir);
     looks::install(&mut app, content_dir);
     if let Some(notice) = settings_notice {
         session::tell_at_start(&mut app, &notice);
@@ -314,6 +316,7 @@ fn assemble(
         ui::plugin,
         menu::plugin,
         hud::plugin,
+        statuses::plugin,
         console::plugin,
         video::plugin,
         screens::plugin,

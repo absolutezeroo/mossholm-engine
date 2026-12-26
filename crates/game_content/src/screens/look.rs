@@ -130,6 +130,13 @@ pub enum ElementKind {
         #[serde(default)]
         fill: Option<Fill>,
     },
+    /// The picture of the item of the `List` it is in, where the game gives its items one. In a menu
+    /// only; it needs a width and a height.
+    Icon {
+        /// Over the last of its item's time, this many seconds, it comes and goes; steady without.
+        #[serde(default)]
+        blinks_s: Option<u16>,
+    },
     /// What a player clicks; `on_click` says what it does.
     Button {
         on_click: Vec<Click>,

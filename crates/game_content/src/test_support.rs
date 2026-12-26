@@ -69,6 +69,15 @@ pub static GAME_GAUGE_FILES: Files = LazyLock::new(|| read("mossholm_survival/ga
 pub static GAME_HARM_FILES: Files = LazyLock::new(|| read("mossholm_survival/harms"));
 /// `content/mossholm_survival/statuses/` (ADR 0086).
 pub static GAME_STATUS_FILES: Files = LazyLock::new(|| read("mossholm_survival/statuses"));
+/// `content/mossholm_survival/assets/statuses/` and `assets/harms/`: their looks (ADR 0086).
+pub static GAME_STATUS_LOOK_FILES: Files =
+    LazyLock::new(|| read("mossholm_survival/assets/statuses"));
+pub static GAME_HARM_LOOK_FILES: Files = LazyLock::new(|| read("mossholm_survival/assets/harms"));
+/// `content/mossholm_survival/assets/particles/` (ADR 0083).
+pub static GAME_PARTICLE_FILES: Files =
+    LazyLock::new(|| read("mossholm_survival/assets/particles"));
+/// `content/mossholm_survival/assets/sounds/` (ADR 0084).
+pub static GAME_SOUND_FILES: Files = LazyLock::new(|| read("mossholm_survival/assets/sounds"));
 
 /// `content/mossholm_survival/assets/skies/` (ADR 0080).
 pub static GAME_SKY_LOOK_FILES: Files = LazyLock::new(|| read("mossholm_survival/assets/skies"));

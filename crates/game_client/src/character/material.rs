@@ -322,7 +322,9 @@ mod tests {
             "alpha_discard(",
             "STANDARD_MATERIAL_FLAGS_UNLIT_BIT",
             "shade_lit(pbr_input, NO_OCCLUSION, light, shading_look, frame_light)",
-            "tag_light(get_tag(in.instance_index))",
+            "let tag = get_tag(in.instance_index);",
+            "tag_light(tag)",
+            "frame.tints[(tag >> 16u) & 31u]",
             "const NO_OCCLUSION: f32 = 1.0;",
             "with_fog(pbr_input, out.color, frame_light)",
         ] {

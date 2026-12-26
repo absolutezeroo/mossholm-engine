@@ -55,6 +55,8 @@ pub struct ListSpec {
     /// The look says how one is shown (`Template`) and the engine places them among those of the
     /// menu's other templates; else they are the items of a `List`.
     pub template: bool,
+    /// Whether each item has a picture (`Icon`).
+    pub icon: bool,
     /// The texts each item has.
     pub values: &'static [&'static str],
     /// What the buttons of an item may do.
@@ -68,8 +70,21 @@ pub struct ListSpec {
 /// The places of the block bar shown at once: what the keys of the places pick among.
 pub const BLOCK_BAR_PLACES: u16 = 9;
 
+/// The player's statuses, under one of the names they are listed by.
+const fn statuses_listed(name: &'static str) -> ListSpec {
+    ListSpec {
+        name,
+        template: false,
+        icon: true,
+        values: &["name", "time", "times"],
+        actions: &[],
+        widgets: &[],
+        required: &[],
+    }
+}
+
 /// Every menu a pack may restyle, and what it draws over the game.
-pub const MENUS: [MenuSpec; 16] = [
+pub const MENUS: [MenuSpec; 17] = [
     MenuSpec {
         name: "title",
         actions: &["solo", "multiplayer", "options", "quit"],
@@ -213,6 +228,7 @@ pub const MENUS: [MenuSpec; 16] = [
             ListSpec {
                 name: "worlds",
                 template: false,
+                icon: false,
                 values: &["name", "details"],
                 actions: &["play", "delete"],
                 widgets: &[],
@@ -222,6 +238,7 @@ pub const MENUS: [MenuSpec; 16] = [
             ListSpec {
                 name: "question",
                 template: false,
+                icon: false,
                 values: &["line"],
                 actions: &[],
                 widgets: &[],
@@ -264,6 +281,7 @@ pub const MENUS: [MenuSpec; 16] = [
         lists: &[ListSpec {
             name: "packs",
             template: false,
+            icon: false,
             values: &["name"],
             actions: &[],
             widgets: &["switch:pack"],
@@ -292,6 +310,7 @@ pub const MENUS: [MenuSpec; 16] = [
         lists: &[ListSpec {
             name: "worlds",
             template: false,
+            icon: false,
             values: &["world", "other"],
             actions: &["lan-world"],
             widgets: &[],
@@ -316,6 +335,7 @@ pub const MENUS: [MenuSpec; 16] = [
             ListSpec {
                 name: "setting",
                 template: true,
+                icon: false,
                 values: &["label", "badge", "explanation", "value", "error"],
                 actions: &["reset"],
                 widgets: &["setting:value"],
@@ -332,6 +352,7 @@ pub const MENUS: [MenuSpec; 16] = [
             ListSpec {
                 name: "section",
                 template: true,
+                icon: false,
                 values: &["section"],
                 actions: &[],
                 widgets: &[],
@@ -341,6 +362,7 @@ pub const MENUS: [MenuSpec; 16] = [
             ListSpec {
                 name: "key",
                 template: true,
+                icon: false,
                 values: &["label", "shared", "taken", "key-1", "key-2"],
                 actions: &["keep-here", "key-1", "key-2", "reset"],
                 widgets: &[],
@@ -349,6 +371,7 @@ pub const MENUS: [MenuSpec; 16] = [
             ListSpec {
                 name: "keys-help",
                 template: true,
+                icon: false,
                 values: &[],
                 actions: &["reset-keys"],
                 widgets: &[],
@@ -405,6 +428,7 @@ pub const MENUS: [MenuSpec; 16] = [
         lists: &[ListSpec {
             name: "notices",
             template: false,
+            icon: false,
             values: &["notice"],
             actions: &[],
             widgets: &[],
@@ -415,6 +439,26 @@ pub const MENUS: [MenuSpec; 16] = [
         cases: &[&[]],
         slots: &[],
         built_in: include_str!("../../../../content/mossholm/assets/ui/menus/notices.ron"),
+    },
+    // The player's statuses over the game, all of them, or those that harm it and the others apart.
+    MenuSpec {
+        name: "statuses",
+        actions: &[],
+        required: &[],
+        answers: &[],
+        values: &[],
+        widgets: &[],
+        anywhere: &[],
+        lists: &[
+            statuses_listed("statuses"),
+            statuses_listed("harmful"),
+            statuses_listed("helpful"),
+        ],
+        scrolls: false,
+        conditions: &[],
+        cases: &[&[]],
+        slots: &[],
+        built_in: include_str!("../../../../content/mossholm/assets/ui/menus/statuses.ron"),
     },
     // The emotes around the centre: the engine places them, their templates say how.
     MenuSpec {
@@ -429,6 +473,7 @@ pub const MENUS: [MenuSpec; 16] = [
             ListSpec {
                 name: "hint",
                 template: true,
+                icon: false,
                 values: &["hint"],
                 actions: &[],
                 widgets: &[],
@@ -437,6 +482,7 @@ pub const MENUS: [MenuSpec; 16] = [
             ListSpec {
                 name: "emote",
                 template: true,
+                icon: false,
                 values: &["emote"],
                 actions: &[],
                 widgets: &[],
@@ -445,6 +491,7 @@ pub const MENUS: [MenuSpec; 16] = [
             ListSpec {
                 name: "picked",
                 template: true,
+                icon: false,
                 values: &["emote"],
                 actions: &[],
                 widgets: &[],
@@ -880,6 +927,41 @@ mod tests {
         ] {
             assert!(options.built_in.contains(from), "no `{from}`");
             let error = check(options, &options.built_in.replace(from, to)).expect_err("refused");
+            assert!(error.contains(expected), "{expected}: {error}");
+        }
+    }
+
+    #[test]
+    fn an_icon_is_that_of_an_item_that_has_one() {
+        let of = |name: &str| {
+            let found = MENUS.iter().find(|spec| spec.name == name);
+            found.expect("a look over the game")
+        };
+        let list = |of: &str, icon: &str| {
+            format!(
+                "(root: (kind: Panel, children: [(kind: List(of: \"{of}\"), children: [{icon}])]))"
+            )
+        };
+        let icon = "(kind: Icon(blinks_s: 10), layout: (width: Px(24), height: Px(24)))";
+        check(of("statuses"), &list("harmful", icon)).expect("the picture of a status");
+        for (spec, src, expected) in [
+            (
+                "statuses",
+                list("helpful", "(kind: Icon())"),
+                "a width and a height",
+            ),
+            (
+                "notices",
+                list("notices", icon),
+                "whose items have a picture",
+            ),
+            (
+                "statuses",
+                format!("(root: (kind: Panel, children: [{icon}]))"),
+                "whose items have a picture",
+            ),
+        ] {
+            let error = check(of(spec), &src).expect_err("refused");
             assert!(error.contains(expected), "{expected}: {error}");
         }
     }

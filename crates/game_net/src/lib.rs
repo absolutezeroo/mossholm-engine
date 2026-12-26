@@ -35,7 +35,9 @@ pub use protocol::{
     FAR_CHANNEL_PRIORITY, FarChannel, IntentChannel, PRE_GAME_RESEND_MIN_DELAY, PROTOCOL_ID,
     PlayerAppearance, PreGameChannel, UiChannel, WORLD_CHANNEL_PRIORITY, WorldChannel, protocol_id,
 };
-pub use seen::{Act, EmotePlayed, PlayerAction, PlayerEmote, PlayerGaze, PlayerHand, asks_to_move};
+pub use seen::{
+    Act, EmotePlayed, PlayerAction, PlayerEmote, PlayerGaze, PlayerHand, PlayerHurt, asks_to_move,
+};
 pub use unconfirmed::{MAX_UNCONFIRMED_SPAN, MAX_UNCONFIRMED_UPDATES, UnconfirmedBytes};
 
 use bevy::prelude::*;

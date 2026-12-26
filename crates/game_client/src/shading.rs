@@ -13,6 +13,7 @@
 //! - [`held_light`]: the local player's held light (ADR 0042);
 //! - [`sky`]: what the sky is now, its light and its colours, and the triangle that draws it;
 //! - [`particles`]: how particles are drawn (ADR 0083);
+//! - [`tints`]: the colours statuses and harms lay over characters (ADR 0086);
 //! - [`fog`]: the distance fog fitted to the view distance the server grants, of the sky's colour.
 //!
 //! Windowed app only ([`build_app`](crate::build_app)).
@@ -25,6 +26,7 @@ pub mod particles;
 #[cfg(test)]
 mod shader_tests;
 pub mod sky;
+pub mod tints;
 
 use bevy::prelude::*;
 

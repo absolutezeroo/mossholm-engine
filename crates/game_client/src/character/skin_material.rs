@@ -4,7 +4,7 @@
 //! `skin.wesl` through the shared `shade_lit` (ADR 0044: no prepass, no shadow pass).
 //!
 //! **One material per body shape, never per player**: a player's look is a row of the
-//! [`SkinLooks`] storage buffer, named by the high 16 bits of its meshes' `MeshTag` (the low 16
+//! [`SkinLooks`] storage buffer, named by the high 11 bits of its meshes' `MeshTag` (the low 16
 //! carry the terrain light, `light::pack_light`), so every player's draws batch.
 
 use bevy::{
@@ -181,7 +181,8 @@ mod tests {
             "skin_info.fixed_base + code - skin_info.channels".into(),
             "looks[base + ROWS_AT + code]".into(),
             "if texel.a == 0u".into(),
-            "skin_texel(in.uv, tag >> 16u)".into(),
+            "skin_texel(in.uv, tag >> 21u)".into(),
+            "frame.tints[(tag >> 16u) & 31u]".into(),
             "shade_lit(pbr_input, NO_OCCLUSION, light, shading_look, frame_light)".into(),
             "with_fog(pbr_input, out.color, frame_light)".into(),
             "@binding(112)".into(),

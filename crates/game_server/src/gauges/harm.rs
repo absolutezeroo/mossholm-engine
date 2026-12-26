@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use bevy::prelude::*;
 use game_content::statuses::PackStatuses;
+use game_protocol::ContentName;
 use game_sim::{
     BodyMotion, Fall, GaugeNames, Gauges, GaugesHeld, MoveState, TICK_HZ, VoxelWorld, climbs_at,
     landed_on, touched,
@@ -97,6 +98,8 @@ pub(crate) struct Harmed {
     pub(super) gives: Vec<u16>,
     /// The kind that emptied a gauge that kills, until the death is told.
     pub(super) killer: Option<u16>,
+    /// The first kind that took from it since its clients were last told ([`Self::struck`]).
+    struck: Option<u16>,
 }
 
 impl Harmed {
@@ -164,6 +167,9 @@ impl Harmed {
         if took && self.killer.is_none() && gauges.emptied(held, now) {
             self.killer = Some(kind);
         }
+        if took {
+            self.struck.get_or_insert(kind);
+        }
         if took
             && let Some(status) = rules.gives.get(usize::from(kind)).copied().flatten()
             && !self.gives.contains(&status)
@@ -171,6 +177,24 @@ impl Harmed {
             self.gives.push(status);
         }
         took
+    }
+
+    /// The kind of harm that struck it since the last call, for all who see it to be told: a hit, or, each
+    /// second, what takes from it as time passes.
+    pub(super) fn struck(
+        &mut self,
+        rules: &BodyRules,
+        gauges: &Gauges,
+        held: &GaugesHeld,
+        now: u64,
+    ) -> Option<ContentName> {
+        let over_time = || {
+            let due = now.is_multiple_of(u64::from(TICK_HZ));
+            let drained = due.then(|| gauges.drained_by(held, now)).flatten()?;
+            rules.touch.kind(drained)
+        };
+        let kind = self.struck.take().or_else(over_time)?;
+        ContentName::new(&rules.kind(kind)?.name)
     }
 
     /// The harms of the fall that ends in this tick.

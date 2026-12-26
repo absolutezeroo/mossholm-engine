@@ -1,0 +1,12 @@
+// A swifter body.
+// Format: `StatusLookFile` in crates/game_content/src/status_looks.rs (ADR 0086).
+(
+    name: "mossholm_survival.status.swiftness",
+    icon: "status_swiftness",
+    starts: (sounds: [(sound: "helped", from: "chest")]),
+    lasts: (
+        particles: [
+            (effect: "swift_streak", per_s: 10, moving: true),
+        ],
+    ),
+)

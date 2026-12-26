@@ -27,6 +27,7 @@ use game_content::{
         MAX_BODY_MODEL_BYTES, MAX_PART_MODEL_BYTES, SkinsDef, WardrobePack, add_wardrobes, added_by,
     },
     sounds::{MAX_RECORDING_BYTES, RECORDINGS, SoundPack, Sounds},
+    status_looks::{StatusLookPack, StatusLooks},
     texture_meta::{MAX_ANIMATION_FRAMES, MAX_TILES, is_texture_meta},
 };
 use game_voxel::BlockRegistry;
@@ -234,6 +235,46 @@ pub fn load_particle_looks(
         particles,
         pictures,
     })
+}
+
+/// How every pack shows statuses and harms (ADR 0086), or those of `packs` alone. A pack without the
+/// folders says nothing of them.
+pub fn load_status_looks(
+    content_dir: &Path,
+    packs: Option<&BTreeSet<String>>,
+) -> anyhow::Result<StatusLooks> {
+    let read = pack_folders(content_dir)?
+        .into_iter()
+        .map(|id| {
+            let dir = content_dir.join(&id);
+            let path = dir.join("pack.ron");
+            let manifest = game_content::pack::parse_manifest(&read_file(&path)?)
+                .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
+            let statuses = read_optional_folder(&dir.join("assets/statuses"), read_block_files)?;
+            let harms = read_optional_folder(&dir.join("assets/harms"), read_block_files)?;
+            Ok((dir.display().to_string(), manifest, statuses, harms))
+        })
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    let packs: Vec<_> = read
+        .iter()
+        .filter(|(_, manifest, ..)| packs.is_none_or(|packs| packs.contains(&manifest.id)))
+        .map(|(dir, manifest, statuses, harms)| StatusLookPack {
+            dir,
+            manifest,
+            statuses,
+            harms,
+        })
+        .collect();
+    let looks = game_content::status_looks::load_status_looks(&packs)
+        .context("loading the looks of statuses and harms")?;
+    for icon in looks
+        .statuses
+        .values()
+        .filter_map(|look| look.icon.as_ref())
+    {
+        check_screen_texture(&texture_path(content_dir, "assets/textures/gui", icon)?)?;
+    }
+    Ok(looks)
 }
 
 /// The picture `name` of particles, `images` squares side by side: its size is checked before it is
