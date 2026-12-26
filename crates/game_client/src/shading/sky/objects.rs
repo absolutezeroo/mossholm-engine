@@ -1,0 +1,318 @@
+//! What hangs in the sky (ADR 0080): discs, each a picture, and stars. [`SkyObjects`] says where
+//! they are this frame; the sky's triangle draws them, between the sky's colour and the land, so
+//! they cost no draw of their own and a fluid is drawn over them. The fog never has them.
+//!
+//! Stars are worked out in the shader, one at most in each cell of a grid around the sky, each
+//! pixel taking the share of it a star covers: a star smaller than a pixel, or between two, does not
+//! twinkle as the view turns.
+//!
+//! One buffer of a size that never changes, written in place, and one array of images, square, the
+//! same handle whatever it holds.
+
+use bevy::asset::{AssetEventSystems, RenderAssetUsages};
+use bevy::prelude::*;
+use bevy::render::render_resource::{
+    Extent3d, TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension,
+};
+use bevy::render::storage::ShaderBuffer;
+
+use super::DrawnSky;
+use crate::shading::finite_clamp;
+use crate::shading::fog::fit_fog;
+use crate::shading::frame_light::write_in_place;
+
+/// The discs the buffer holds; those past are not drawn. `discs` in `triangle.wesl`.
+pub const DISCS: usize = 8;
+/// The buffer's length, in `vec4<f32>`: what the sky has once, then the discs.
+const VECTORS: usize = 6 + 4 * DISCS;
+
+/// Where something that goes round the sky is, and how it is turned: three unit vectors of the world,
+/// at right angles.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Place {
+    pub center: Vec3,
+    /// Towards the right of the picture: where it is going.
+    pub right: Vec3,
+    /// Towards its top.
+    pub up: Vec3,
+}
+
+impl Place {
+    /// At `hour`, on a path that rises in the east (+X), is highest at `noon` and leans by
+    /// `tilt_degrees` to the south (+Z).
+    #[must_use]
+    pub fn at(hour: f32, noon: f32, tilt_degrees: f32) -> Self {
+        let (across, height) = ((hour - noon) / 24.0 * std::f32::consts::TAU).sin_cos();
+        let (south, upright) = tilt_degrees.to_radians().sin_cos();
+        Self {
+            center: Vec3::new(-across, height * upright, height * south),
+            right: Vec3::new(-height, -across * upright, -across * south),
+            up: Vec3::new(0.0, south, -upright),
+        }
+    }
+}
+
+/// A disc in the sky.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HungDisc {
+    pub place: Place,
+    pub size_degrees: f32,
+    /// Its image, in [`SkyImages`].
+    pub layer: u32,
+    /// The pixels a side of that image.
+    pub pixels: u32,
+}
+
+/// The stars.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HungStars {
+    pub place: Place,
+    pub color: Color,
+    /// How much of them is seen, 0 to 1.
+    pub shown: f32,
+    pub size_degrees: f32,
+    pub seed: u32,
+    /// The cells a side of each of the six faces of the sky.
+    pub cells: u16,
+    /// The share of the cells that hold one.
+    pub share: f32,
+}
+
+/// What hangs in the sky of this frame.
+#[derive(Resource, Clone, Debug, Default, PartialEq)]
+pub struct SkyObjects {
+    pub discs: Vec<HungDisc>,
+    pub stars: Option<HungStars>,
+}
+
+impl SkyObjects {
+    /// The buffer's contents, `clear` of everything being seen: `SkyObjects` in `triangle.wesl`.
+    fn data(&self, clear: f32) -> [[f32; 4]; VECTORS] {
+        let mut data = [[0.0; 4]; VECTORS];
+        let clear = finite_clamp(clear, 0.0, 1.0);
+        let discs = self.discs.iter().take(DISCS);
+        let mut once = vec![[discs.len() as f32, clear, 0.0, 0.0]];
+        if let Some(stars) = &self.stars {
+            let color = stars.color.to_linear();
+            let shown = finite_clamp(stars.shown, 0.0, 1.0);
+            let cells = f32::from(stars.cells.max(1));
+            // Half a star, in cells.
+            let half = finite_clamp(stars.size_degrees, 0.0, 2.0) * cells / 180.0;
+            once.extend([
+                [color.red, color.green, color.blue, shown],
+                [
+                    cells,
+                    half,
+                    // Whole in a float each, where all its bits would not be.
+                    (stars.seed & 0xffff) as f32,
+                    (stars.seed >> 16) as f32,
+                ],
+                stars
+                    .place
+                    .right
+                    .extend(finite_clamp(stars.share, 0.0, 1.0))
+                    .to_array(),
+                stars.place.up.extend(0.0).to_array(),
+                stars.place.center.extend(0.0).to_array(),
+            ]);
+        }
+        let discs = discs.flat_map(|disc| {
+            let half = (finite_clamp(disc.size_degrees, 0.1, 90.0) / 2.0).to_radians();
+            [
+                disc.place.center.extend(half.tan().recip()).to_array(),
+                disc.place.right.extend(0.0).to_array(),
+                disc.place.up.extend(0.0).to_array(),
+                [disc.pixels as f32, disc.layer as f32, 0.0, 0.0],
+            ]
+        });
+        let (first, rest) = data.split_at_mut(VECTORS - 4 * DISCS);
+        for (slot, vector) in first.iter_mut().zip(once).chain(rest.iter_mut().zip(discs)) {
+            *slot = vector;
+        }
+        data
+    }
+}
+
+/// The handle of the buffer, the same for ever.
+#[derive(Resource, Clone, Debug)]
+pub struct SkyObjectsBuffer(pub Handle<ShaderBuffer>);
+
+/// The handle of the discs' images, the same for ever.
+#[derive(Resource, Clone, Debug)]
+pub struct SkyImages(pub Handle<Image>);
+
+/// A square image: its pixels a side, RGBA8 in sRGB from the top.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Square {
+    pub side: u32,
+    pub rgba: Vec<u8>,
+}
+
+/// `squares` as one array, each in the first corner of its layer.
+#[must_use]
+pub fn array_of(squares: &[Square]) -> Image {
+    let side = squares.iter().map(|square| square.side).max();
+    let side = side.unwrap_or(0).max(1);
+    let row = side as usize * 4;
+    let layer = row * side as usize;
+    let mut data = vec![0; layer * squares.len().max(1)];
+    for (square, into) in squares.iter().zip(data.chunks_exact_mut(layer)) {
+        let from = square.rgba.chunks_exact((square.side as usize * 4).max(1));
+        for (from, into) in from.zip(into.chunks_exact_mut(row)) {
+            into[..from.len()].copy_from_slice(from);
+        }
+    }
+    let mut image = Image::new(
+        Extent3d {
+            width: side,
+            height: side,
+            depth_or_array_layers: squares.len().max(1) as u32,
+        },
+        TextureDimension::D2,
+        data,
+        TextureFormat::Rgba8UnormSrgb,
+        RenderAssetUsages::RENDER_WORLD,
+    );
+    // Explicit: with a single layer the default view would be a plain 2D texture.
+    image.texture_view_descriptor = Some(TextureViewDescriptor {
+        dimension: Some(TextureViewDimension::D2Array),
+        ..default()
+    });
+    image
+}
+
+/// Makes the buffer and the images' array when the app renders. After `frame_light::plugin`.
+pub fn plugin(app: &mut App) {
+    app.init_resource::<SkyObjects>();
+    let world = app.world_mut();
+    let first = SkyObjects::default().data(0.0).to_vec();
+    let buffer = world
+        .get_resource_mut::<Assets<ShaderBuffer>>()
+        .map(|mut buffers| buffers.add(ShaderBuffer::from(first)));
+    let images = world
+        .get_resource_mut::<Assets<Image>>()
+        .map(|mut images| images.add(array_of(&[])));
+    if let (Some(buffer), Some(images)) = (buffer, images) {
+        app.insert_resource(SkyObjectsBuffer(buffer))
+            .insert_resource(SkyImages(images));
+    }
+    app.add_systems(
+        PostUpdate,
+        write_objects.after(fit_fog).before(AssetEventSystems),
+    );
+}
+
+fn write_objects(
+    buffer: Option<Res<'_, SkyObjectsBuffer>>,
+    buffers: Option<ResMut<'_, Assets<ShaderBuffer>>>,
+    objects: Res<'_, SkyObjects>,
+    sky: Res<'_, DrawnSky>,
+) {
+    if let (Some(buffer), Some(mut buffers)) = (buffer, buffers) {
+        write_in_place(&mut buffers, &buffer.0, &objects.data(sky.0.clear));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SOURCE: &str = include_str!("triangle.wesl");
+
+    /// East is +X and south +Z, as everywhere in the game.
+    #[test]
+    fn a_disc_rises_in_the_east_and_leans_to_the_south() {
+        let near = |a: Vec3, b: Vec3| a.abs_diff_eq(b, 1e-5);
+        assert!(near(Place::at(6.0, 12.0, 0.0).center, Vec3::X));
+        assert!(near(Place::at(12.0, 12.0, 0.0).center, Vec3::Y));
+        assert!(near(Place::at(18.0, 12.0, 0.0).center, Vec3::NEG_X));
+        assert!(near(Place::at(0.0, 0.0, 0.0).center, Vec3::Y));
+        let leaning = Place::at(12.0, 12.0, 30.0).center;
+        assert!((leaning.y.asin().to_degrees() - 60.0).abs() < 1e-3 && leaning.z > 0.0);
+        for hour in 0..24_u8 {
+            let Place { center, right, up } = Place::at(hour.into(), 13.0, -40.0);
+            for vector in [center, right, up] {
+                assert!((vector.length() - 1.0).abs() < 1e-5);
+            }
+            // The picture is seen the right way round from inside the sky.
+            assert!(near(center.cross(up), right), "{hour}");
+        }
+    }
+
+    #[test]
+    fn the_shader_structs_are_the_buffers_layout() {
+        assert_eq!(
+            crate::shading::shader_struct_fields(SOURCE, "SkyObjects"),
+            [
+                "counts: vec4<f32>,",
+                "star_color: vec4<f32>,",
+                "star_grid: vec4<f32>,",
+                "star_right: vec4<f32>,",
+                "star_up: vec4<f32>,",
+                "star_center: vec4<f32>,",
+                "discs: array<Disc, 8>,",
+            ]
+        );
+        assert_eq!(
+            crate::shading::shader_struct_fields(SOURCE, "Disc"),
+            [
+                "center: vec4<f32>,",
+                "right: vec4<f32>,",
+                "up: vec4<f32>,",
+                "image: vec4<f32>,",
+            ]
+        );
+        let place = Place::at(6.0, 12.0, 0.0);
+        let disc = HungDisc {
+            place,
+            size_degrees: 90.0,
+            layer: 3,
+            pixels: 32,
+        };
+        // One more than there is room for.
+        let objects = SkyObjects {
+            discs: vec![disc; DISCS + 1],
+            stars: Some(HungStars {
+                place,
+                color: Color::WHITE,
+                shown: 0.5,
+                size_degrees: 0.45,
+                seed: 0x0002_0001,
+                cells: 20,
+                share: 0.25,
+            }),
+        };
+        let data = objects.data(0.75);
+        assert_eq!(data[0], [8.0, 0.75, 0.0, 0.0]);
+        assert_eq!(data[1], [1.0, 1.0, 1.0, 0.5]);
+        assert_eq!((data[2][0], data[2][2], data[2][3]), (20.0, 1.0, 2.0));
+        assert!((data[2][1] - 0.05).abs() < 1e-6, "half a star, in cells");
+        assert_eq!(data[3][3], 0.25);
+        let last = &data[VECTORS - 4..];
+        assert!(
+            (last[0][3] - 1.0).abs() < 1e-5,
+            "one over the tangent of 45"
+        );
+        assert_eq!(last[3], [32.0, 3.0, 0.0, 0.0]);
+        assert_eq!(SkyObjects::default().data(f32::NAN), [[0.0; 4]; VECTORS]);
+    }
+
+    #[test]
+    fn images_of_any_size_share_an_array() {
+        let square = |side: u32, value: u8| Square {
+            side,
+            rgba: vec![value; (side * side * 4) as usize],
+        };
+        let image = array_of(&[square(1, 7), square(2, 9)]);
+        let size = image.texture_descriptor.size;
+        assert_eq!(
+            (size.width, size.height, size.depth_or_array_layers),
+            (2, 2, 2)
+        );
+        let data = image.data.unwrap();
+        assert_eq!(data[..16], [7, 7, 7, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(data[16..], [9; 16]);
+        // Never empty: a texture of no pixel cannot be made.
+        assert_eq!(array_of(&[]).data.unwrap().len(), 4);
+    }
+}

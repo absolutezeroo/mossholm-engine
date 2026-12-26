@@ -2,18 +2,37 @@
 
 use std::collections::BTreeMap;
 
-use game_content::skies::looks::{ByHour, OpenLight};
+use game_content::skies::looks::{ByHour, OpenLight, image_problem};
 use game_content::test_support::{shipped, shipped_sky_looks};
 
 use super::*;
+use crate::content::{default_content_dir, load_sky_looks};
 use crate::skies::hour::tests::told;
 
+/// `hour` hours after the first midnight.
 fn at(hour: f32) -> Moment {
     Moment {
-        hour,
-        lived: 0.0,
+        hour: hour % 24.0,
+        lived: hour.into(),
+        first: 0.0,
         clock: 0,
     }
+}
+
+/// The shipped day's cycle.
+const CYCLE: u8 = 8;
+
+/// The looks alone, each image one clear pixel.
+fn drawn(looks: BTreeMap<String, SkyLook>) -> SkyLooks {
+    let drawn = |look| DrawnLook {
+        look,
+        ..DrawnLook::default()
+    };
+    SkyLooks(
+        (looks.into_iter())
+            .map(|(name, look)| (name, drawn(look)))
+            .collect(),
+    )
 }
 
 fn shipped_look() -> SkyLook {
@@ -30,7 +49,7 @@ fn seen(color: Color) -> Vec3 {
 
 #[test]
 fn a_look_that_says_nothing_is_the_constant_sky() {
-    let sky = sky_at(&SkyLook::default(), &at(9.0));
+    let sky = sky_at(&SkyLook::default(), CYCLE, &at(9.0));
     assert_eq!(sky, SkyNow::default());
 }
 
@@ -39,15 +58,18 @@ fn a_look_that_says_nothing_is_the_constant_sky() {
 #[test]
 fn the_shipped_day_is_bright_at_noon_and_dark_at_midnight() {
     let look = shipped_look();
-    let noon = sky_at(&look, &at(12.0));
+    let noon = sky_at(&look, CYCLE, &at(12.0));
     assert_eq!(noon.level, 1.0);
     assert!(seen(noon.tint).abs_diff_eq(seen(Color::WHITE), 1e-3));
-    let midnight = sky_at(&look, &at(0.0));
+    let midnight = sky_at(&look, CYCLE, &at(24.0));
     assert!((midnight.level - 0.2).abs() < 1e-6);
     assert!(seen(midnight.zenith).x < seen(noon.zenith).x / 2.0);
-    let (dawn, dusk) = (sky_at(&look, &at(6.0)), sky_at(&look, &at(18.0)));
-    assert_eq!((dawn.lit_yaw, dusk.lit_yaw), (270.0, 90.0));
-    for sky in [dawn, dusk] {
+    let (dawn, dusk) = (
+        sky_at(&look, CYCLE, &at(6.0)),
+        sky_at(&look, CYCLE, &at(18.0)),
+    );
+    for (sky, yaw) in [(dawn, 270.0), (dusk, 90.0)] {
+        assert!((sky.lit_yaw - yaw).abs() < 0.01, "{}", sky.lit_yaw);
         // `b` goes from blue to yellow.
         assert!(seen(sky.lit).z > seen(sky.horizon).z);
     }
@@ -61,8 +83,8 @@ fn the_shipped_day_goes_without_a_jump() {
     let step = 1.0 / 200.0;
     for index in 0..4_800_u16 {
         let hour = f32::from(index) * step;
-        let now = sky_at(&look, &at(hour));
-        let next = sky_at(&look, &at((hour + step) % 24.0));
+        let now = sky_at(&look, CYCLE, &at(hour));
+        let next = sky_at(&look, CYCLE, &at(hour + step));
         assert!((now.level - next.level).abs() < 0.01, "{hour}");
         for (name, a, b) in [
             ("zenith", now.zenith, next.zenith),
@@ -72,10 +94,8 @@ fn the_shipped_day_goes_without_a_jump() {
         ] {
             assert!(seen(a).distance(seen(b)) < 0.01, "{name} at {hour}");
         }
-        // The lit side changes when nothing is lit.
-        if now.lit_yaw != next.lit_yaw {
-            assert!(seen(now.lit).distance(seen(now.horizon)) < 1e-3, "{hour}");
-        }
+        let turned = (now.lit_yaw - next.lit_yaw).abs();
+        assert!(turned.min(360.0 - turned) < 1.0, "the lit side at {hour}");
     }
 }
 
@@ -85,14 +105,14 @@ fn app() -> App {
         .init_resource::<ShadingSettings>()
         .insert_resource(told(12.0))
         .insert_resource(Skies(shipped().skies))
-        .insert_resource(SkyLooks(shipped_sky_looks()));
+        .insert_resource(drawn(shipped_sky_looks()));
     app
 }
 
 #[test]
 fn the_sky_follows_the_hour_unless_it_is_held() {
     let mut app = app();
-    app.insert_resource(told(0.0));
+    app.insert_resource(told(24.0));
     app.update();
     let night = *app.world().resource::<SkyNow>();
     assert!((night.level - 0.2).abs() < 1e-6);
@@ -110,6 +130,7 @@ fn the_sky_follows_the_hour_unless_it_is_held() {
     app.insert_resource(SkyTime::default());
     app.update();
     assert_eq!(*app.world().resource::<SkyNow>(), SkyNow::default());
+    assert_eq!(*app.world().resource::<SkyObjects>(), SkyObjects::default());
 }
 
 /// The looks of a pack the world does not use change nothing in it.
@@ -125,7 +146,7 @@ fn the_look_of_another_sky_is_not_shown() {
         darkness: Some(0.5),
         ..SkyLook::default()
     };
-    app.insert_resource(SkyLooks(BTreeMap::from([("other:day".to_owned(), dark)])));
+    app.insert_resource(drawn(BTreeMap::from([("other:day".to_owned(), dark)])));
     let own = app.world().resource::<ShadingSettings>().clone();
     app.update();
     assert_eq!(*app.world().resource::<SkyNow>(), SkyNow::default());
@@ -146,4 +167,70 @@ fn the_darkness_is_the_looks_and_comes_back_after_it() {
     app.world_mut().remove_resource::<Skies>();
     app.update();
     assert_eq!(darkness(&app), 0.07, "the app's own");
+}
+
+/// Full on the first night, new on the fifth, and each image one night, from one noon to the next:
+/// the moon is lowest then.
+#[test]
+fn a_disc_goes_through_its_images_in_a_cycle() {
+    let look = shipped_look();
+    let (_, moon) = look.discs.iter().find(|(name, _)| name == "moon").unwrap();
+    let on = |day: f32, hour: f32| phase(moon, CYCLE, &at(day * 24.0 + hour));
+    assert_eq!(on(0.0, 20.0), (0, 1.0));
+    assert_eq!(on(1.0, 4.0), (0, 1.0), "the same night");
+    assert_eq!(on(1.0, 20.0), (1, 0.75));
+    assert_eq!(on(4.0, 20.0), (4, 0.0));
+    assert_eq!(on(8.0, 20.0), (0, 1.0));
+    // More days than images: some last two.
+    let slow = |day: f32| phase(moon, 16, &at(day * 24.0 + 20.0)).0;
+    assert_eq!((slow(1.0), slow(2.0), slow(15.0)), (0, 1, 7));
+    // Before its first lowest point.
+    assert_eq!(on(0.0, 4.0).0, 7);
+
+    // The night without it is darker, the day is the same.
+    let level = |hour: f32| sky_at(&look, CYCLE, &at(hour)).level;
+    assert!((level(4.0 * 24.0 + 22.0) - 0.12).abs() < 1e-6);
+    assert!((level(22.0) - 0.2).abs() < 1e-6);
+    assert_eq!(level(4.0 * 24.0 + 13.0), 1.0);
+}
+
+/// Each disc finds its own images in the array.
+#[test]
+fn the_shipped_images_are_cut_in_the_order_they_are_counted() {
+    let looks = load_sky_looks(&default_content_dir()).unwrap();
+    let skies = shipped().skies;
+    let drawn = &looks[skies.world().unwrap().0];
+    let squares = squares(drawn);
+    let expected: u16 = drawn.look.images().map(|(_, count)| count).sum();
+    assert_eq!(squares.len(), usize::from(expected));
+    for square in &squares {
+        assert_eq!(image_problem(square.side, square.side, 1), None);
+        assert_eq!(square.rgba.len(), (square.side * square.side * 4) as usize);
+    }
+    // The fifth night.
+    let objects = objects_at(drawn, CYCLE, &at(4.0 * 24.0 + 22.0));
+    let mut first = 0;
+    for ((name, disc), hung) in drawn.look.discs.iter().zip(&objects.discs) {
+        let image = if disc.phases > 1 { 4 } else { 0 };
+        assert_eq!(hung.layer, first + image, "{name}");
+        assert_eq!(hung.pixels, squares[hung.layer as usize].side);
+        first += u32::from(disc.phases);
+    }
+}
+
+#[test]
+fn the_stars_come_out_at_night() {
+    let look = shipped_look();
+    let shown = |hour: f32| {
+        let looks = DrawnLook {
+            look: look.clone(),
+            ..DrawnLook::default()
+        };
+        objects_at(&looks, CYCLE, &at(hour)).stars.unwrap()
+    };
+    assert_eq!((shown(12.0).shown, shown(23.0).shown), (0.0, 1.0));
+    let dusk = shown(19.0).shown;
+    assert!(0.0 < dusk && dusk < 1.0);
+    // They turn with the hour.
+    assert!(shown(22.0).place.center.distance(shown(23.0).place.center) > 0.1);
 }

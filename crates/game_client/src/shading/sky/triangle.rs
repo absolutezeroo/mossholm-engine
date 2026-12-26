@@ -19,21 +19,23 @@ use bevy::core_pipeline::skybox::{SkyboxBindGroup, SkyboxPipelineId};
 use bevy::prelude::*;
 use bevy::render::render_asset::RenderAssets;
 use bevy::render::render_resource::binding_types::{
-    storage_buffer_read_only_sized, uniform_buffer,
+    storage_buffer_read_only_sized, texture_2d_array, uniform_buffer,
 };
 use bevy::render::render_resource::{
     BindGroupEntries, BindGroupLayoutDescriptor, BindGroupLayoutEntries, ColorTargetState,
     ColorWrites, CompareFunction, DepthBiasState, DepthStencilState, FragmentState,
     MultisampleState, PipelineCache, RenderPipelineDescriptor, ShaderStages,
     SpecializedRenderPipeline, SpecializedRenderPipelines, StencilState, TextureFormat,
-    VertexState,
+    TextureSampleType, VertexState,
 };
 use bevy::render::renderer::RenderDevice;
 use bevy::render::storage::GpuShaderBuffer;
+use bevy::render::texture::GpuImage;
 use bevy::render::view::{ExtractedView, ViewUniform, ViewUniforms};
 use bevy::render::{GpuResourceAppExt, Render, RenderApp, RenderStartup, RenderSystems};
 use bevy::shader::Shader;
 
+use super::objects::{self, SkyImages, SkyObjectsBuffer};
 use crate::shading::frame_light::FrameLightBuffer;
 
 /// `triangle.wesl`, embedded in the binary like the material shaders.
@@ -42,17 +44,23 @@ const SHADER: &str = "embedded://game_client/shading/sky/triangle.wesl";
 /// Adds nothing without a renderer. After `frame_light::plugin`, which makes the buffer.
 pub fn plugin(app: &mut App) {
     embedded_asset!(app, "triangle.wesl");
-    let buffer = app.world().get_resource::<FrameLightBuffer>().cloned();
+    app.add_plugins(objects::plugin);
+    let world = app.world();
+    let buffer = world.get_resource::<FrameLightBuffer>().cloned();
+    let hung = world.get_resource::<SkyObjectsBuffer>().cloned();
+    let images = world.get_resource::<SkyImages>().cloned();
     let Some(render_app) = app.get_sub_app_mut(RenderApp) else {
         return;
     };
-    let Some(buffer) = buffer else {
+    let (Some(buffer), Some(hung), Some(images)) = (buffer, hung, images) else {
         error!("no frame light buffer: the sky cannot be drawn");
         return;
     };
-    // The buffer's handle never changes: the render world keeps a copy, nothing is extracted.
+    // The handles never change: the render world keeps a copy, nothing is extracted.
     render_app
         .insert_resource(buffer)
+        .insert_resource(hung)
+        .insert_resource(images)
         .init_gpu_resource::<SpecializedRenderPipelines<SkyPipeline>>()
         .add_systems(RenderStartup, init_pipeline)
         .add_systems(
@@ -72,7 +80,8 @@ struct SkyPipeline {
 }
 
 /// The view's uniform, then the frame light. Both have a dynamic offset: the pass gives two, the
-/// second being the one of the uniform Bevy's own shader has there. Ours is always 0.
+/// second being the one of the uniform Bevy's own shader has there. Ours is always 0. Then what
+/// hangs in the sky and its images, which have none.
 fn init_pipeline(mut commands: Commands<'_, '_>, assets: Res<'_, AssetServer>) {
     commands.insert_resource(SkyPipeline {
         layout: BindGroupLayoutDescriptor::new(
@@ -82,6 +91,8 @@ fn init_pipeline(mut commands: Commands<'_, '_>, assets: Res<'_, AssetServer>) {
                 (
                     uniform_buffer::<ViewUniform>(true),
                     storage_buffer_read_only_sized(true, None),
+                    storage_buffer_read_only_sized(false, None),
+                    texture_2d_array(TextureSampleType::Float { filterable: true }),
                 ),
             ),
         ),
@@ -153,24 +164,36 @@ fn prepare_pipelines(
 fn prepare_bind_groups(
     mut commands: Commands<'_, '_>,
     pipeline: Res<'_, SkyPipeline>,
-    frame_light: Res<'_, FrameLightBuffer>,
+    (frame_light, hung, sky_images): (
+        Res<'_, FrameLightBuffer>,
+        Res<'_, SkyObjectsBuffer>,
+        Res<'_, SkyImages>,
+    ),
     buffers: Res<'_, RenderAssets<GpuShaderBuffer>>,
+    images: Res<'_, RenderAssets<GpuImage>>,
     view_uniforms: Res<'_, ViewUniforms>,
     device: Res<'_, RenderDevice>,
     cache: Res<'_, PipelineCache>,
     views: Query<'_, '_, Entity, With<DistanceFog>>,
 ) {
-    // Neither is there on the very first frame: the clear colour shows.
-    let (Some(view_uniforms), Some(frame_light)) = (
+    // None is there on the very first frame: the clear colour shows.
+    let (Some(view_uniforms), Some(frame_light), Some(hung), Some(images)) = (
         view_uniforms.uniforms.binding(),
         buffers.get(&frame_light.0),
+        buffers.get(&hung.0),
+        images.get(&sky_images.0),
     ) else {
         return;
     };
     let group = device.create_bind_group(
         "sky_bind_group",
         &cache.get_bind_group_layout(&pipeline.layout),
-        &BindGroupEntries::sequential((view_uniforms, frame_light.buffer.as_entire_binding())),
+        &BindGroupEntries::sequential((
+            view_uniforms,
+            frame_light.buffer.as_entire_binding(),
+            hung.buffer.as_entire_binding(),
+            &images.texture_view,
+        )),
     );
     for view in &views {
         commands

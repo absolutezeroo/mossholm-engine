@@ -4,8 +4,10 @@
 //!
 //! [`DrawnSky`] is what a frame draws of it, chosen by `fog::fit_fog`: the menus keep the constant
 //! sky they are written over, and an eye in a fluid sees that fluid's fog all around.
-//! [`frame_light`](super::frame_light) takes it to the shaders, and [`triangle`] draws it.
+//! [`frame_light`](super::frame_light) takes it to the shaders, and [`triangle`] draws it, with what
+//! hangs in it ([`objects`]).
 
+pub mod objects;
 pub mod triangle;
 
 use bevy::prelude::*;
@@ -33,6 +35,8 @@ pub struct SkyNow {
     pub horizon_degrees: f32,
     /// How near the fog is.
     pub fog: SkyFog,
+    /// How much is seen of what hangs in it, 0 to 1.
+    pub clear: f32,
 }
 
 /// Where a sky's fog is, as shares of the distance drawn.
@@ -69,18 +73,20 @@ impl Default for SkyNow {
             lit_yaw: 270.0,
             horizon_degrees: 35.0,
             fog: SkyFog::default(),
+            clear: 1.0,
         }
     }
 }
 
 impl SkyNow {
-    /// The same light, `color` wherever one looks.
+    /// The same light, `color` wherever one looks and nothing else.
     #[must_use]
     pub fn all_around(self, color: Color) -> Self {
         Self {
             zenith: color,
             horizon: color,
             lit: color,
+            clear: 0.0,
             ..self
         }
     }

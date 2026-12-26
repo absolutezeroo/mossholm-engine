@@ -242,6 +242,7 @@ fn status_lines_follow_the_overlay_layout() {
         sky: Some(crate::skies::hour::Moment {
             hour: 18.51,
             lived: 61.0,
+            first: 6.0,
             clock: 9_000,
         }),
         connection: ConnectionState::Connecting,

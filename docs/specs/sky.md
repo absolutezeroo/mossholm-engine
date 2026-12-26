@@ -23,7 +23,7 @@ Each step is one change with its own gate. Steps 1 and 2 change neither the prot
 | 5 | The anchor on the server, saved with the tick; `/time` | Kill and open again: same hour, clock untouched; refused to a player without the right | Two sets in one tick; anchor ahead of the clock | Written 2026-12-26, neither built nor tested |
 | 6 | `DayTime`; the client's hour, eased and bounded in speed | Two clients with 200 ms of jitter and 5 % loss agree within a few ticks. **Owner sees**: the day turning by itself | Tick jump; clock stopped while a player loads; leave and rejoin | Written 2026-12-26, neither built nor tested; the day is seen to turn from step 7, whose files hold its colours |
 | 7 | `assets/skies/*.ron`, with F3+A | A wrong file keeps the last good sky. **Owner tunes** the day | Looks of a pack the world does not use; no look file | Written 2026-12-26, neither built nor tested. Each later step adds its own fields to the file: until then they are refused as unknown |
-| 8 | Discs and stars | **Owner looks** at each phase, and at a rise behind hills | A disc below the horizon; stars that shimmer | |
+| 8 | Discs and stars | **Owner looks** at each phase, and at a rise behind hills | A disc below the horizon; stars that shimmer | Written 2026-12-26, neither built nor tested. The stars are drawn in the sky's shader, not as quads of their own: each pixel takes the share of it a star covers, so they do not shimmer, and there is nothing to sort against fluids |
 | 9 | Clouds: off, flat, boxes | The same clouds for two clients; `fly-bench`. **Owner looks** from below, above and inside | A jump where the pattern wraps; precision after months | |
 | 10 | A biome index per column in `ChunkData` (ADR 0019) | Goldens; a generated chunk and a saved one carry the same map; time per chunk | A hostile palette; cost for saved chunks | |
 | 11 | The biome layer, blended by place and time | Walk, fly and teleport over a border: no jump. **Owner looks** | Islands of one block that flicker | |
@@ -103,10 +103,10 @@ The same stem as the rules, or `extends` to add to another's, by slots as for th
 | `light[]`: `hour`, `level`, `at_new`, `tint` | factor of **linear** light; colour | 1; `level`; white | 0 to 1 |
 | `light_least` | the same factor | 0.10 | 0 to 1; no weather goes below it |
 | `fog`: `start`, `end` | share of the distance drawn | the client's `start_fraction`; 1 | 0 to 1; `end` at least 0.1 |
-| `discs{name}`: `texture` | file of the pack's textures | required | 256 pixels a side per phase; 8 discs |
+| `discs{name}`: `texture` | `name`, a file of the pack's `assets/textures/sky/`, or `pack:name` | required | a square of at most 256 pixels a side per phase; 8 discs |
 | `discs{}`: `size_degrees`, `noon`, `tilt_degrees` | degrees, hour when highest, degrees | 8, 12, 0 | 0.5 to 45; 0 to 24; -60 to 60 |
-| `discs{}`: `phases`, `leads` | images side by side; flag | 1; false | 1 to 64, on one disc at most (`at_new` follows it); one leader at most |
-| `stars`: `count`, `size_degrees`, `seed`, `color`, `shown[]` | number, degrees, number, colour, (hour, share) | 0, 0.35, 0, white, always | 4,096; 0.05 to 2 |
+| `discs{}`: `phases`, `leads` | images side by side; flag | 1; false | 1 to 64, on one disc at most (`at_new` follows it), the next one when the disc is lowest; one leader at most |
+| `stars`: `count`, `size_degrees`, `seed`, `color`, `shown[]` | number, degrees, number, colour, (hour, share) | 0, 0.35, 0, white, always | 4,096, fewer when they are large (1,350 of 2 degrees); 0.05 to 2; they turn with the leading disc's path |
 | `clouds`: `height`, `thickness`, `cell` | blocks | none, 4, 16 | in the world; 0 to 32; 8 to 64 |
 | `clouds`: `cover`, `opacity`, `speed`, `toward_degrees`, `seed` | shares, blocks/s, degrees, number | 0.3, 1, 0.8, 270, 0 | 0 to 1; 0 to 1; 0 to 20 |
 | `biomes{}`, `weathers{}`: `sky`, `light`, `fog`, `clouds` | changes (below) | nothing | `light: (times, tint)`; `fog: (start, end, end_least)`, the last in blocks |

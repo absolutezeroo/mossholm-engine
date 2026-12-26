@@ -18,6 +18,7 @@ use super::chunks::{ChunkMaterial, TranslucentMaterial};
 use super::fluid_gpu_tests::{app, looks, picture, picture_with};
 use super::textures::TEXTURE_SIZE;
 use super::vertex::{TERRAIN_VERTEX, TerrainVertex};
+use crate::shading::sky::objects::{HungDisc, Place, SkyImages, SkyObjects, Square, array_of};
 use crate::shading::sky::{DrawnSky, SkyNow};
 use crate::shading::{ShadingLook, ShadingSettings};
 
@@ -251,4 +252,67 @@ fn what_the_fog_hides_wholly_is_the_sky_behind_it() {
     let (top, bottom) = (UVec2::new(150, 0), UVec2::new(150, 89));
     assert!(near(texel(&sky, size, bottom), dusk.horizon));
     assert!(!near(texel(&sky, size, top), dusk.horizon));
+}
+
+/// A disc is where it hangs, the right way up, over the sky and nowhere else; an eye in a fluid sees
+/// none.
+#[test]
+#[ignore = "needs a GPU"]
+fn a_disc_is_drawn_where_it_hangs() {
+    let mut app = app(looks(&shipped_registry()));
+    // Red on its top half, green on its bottom left, clear on its bottom right.
+    let red = [255, 0, 0, 255];
+    let green = [0, 255, 0, 255];
+    let image = array_of(&[
+        Square {
+            side: 1,
+            rgba: vec![0; 4],
+        },
+        Square {
+            side: 2,
+            rgba: [red, red, green, [0; 4]].concat(),
+        },
+    ]);
+    let handle = app.world().resource::<SkyImages>().0.clone();
+    let mut images = app.world_mut().resource_mut::<Assets<Image>>();
+    *images.get_mut(&handle).unwrap() = image;
+    // At noon, half way up to the south: its top is the way to the zenith.
+    let place = Place::at(12.0, 12.0, 45.0);
+    app.insert_resource(SkyObjects {
+        discs: vec![HungDisc {
+            place,
+            size_degrees: 20.0,
+            layer: 1,
+            pixels: 2,
+        }],
+        stars: None,
+    });
+    let size = UVec2::splat(90);
+    let camera = || {
+        (
+            // Two pixels a degree, near enough.
+            Projection::Perspective(PerspectiveProjection::default()),
+            Transform::default().looking_to(place.center, Vec3::Y),
+        )
+    };
+    let fog = || DistanceFog {
+        falloff: FogFalloff::Linear {
+            start: 20.0,
+            end: 100.0,
+        },
+        ..default()
+    };
+    let drawn = picture_with(&mut app, "sky_disc", size, camera(), fog());
+    let at = |x: u32, y: u32| texel(&drawn, size, UVec2::new(x, y));
+    let sky = at(5, 5);
+    assert_eq!((at(40, 40), at(50, 40)), ([255, 0, 0], [255, 0, 0]));
+    assert_eq!(at(40, 50), [0, 255, 0], "the picture's left is the east");
+    let clear = at(50, 50);
+    assert!((0..3).all(|c| clear[c].abs_diff(sky[c]) <= 2), "{clear:?}");
+    app.insert_resource(DrawnSky(SkyNow::default().all_around(crate::SKY)));
+    let hidden = picture_with(&mut app, "sky_disc_hidden", size, camera(), fog());
+    assert_eq!(
+        texel(&hidden, size, UVec2::new(40, 40)),
+        texel(&hidden, size, UVec2::new(5, 5))
+    );
 }

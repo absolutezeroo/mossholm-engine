@@ -10,7 +10,6 @@ use bevy::prelude::*;
 use game_protocol::DayTime;
 use game_sim::{DayAnchor, DayParts, HOUR, MAX_RATE, Skies, TICK_HZ, Tick};
 
-use crate::net::apply_world_messages;
 use crate::schedule::ClientSet;
 use crate::session::reset_on_leave;
 
@@ -64,8 +63,18 @@ pub struct Moment {
     pub hour: f32,
     /// The hours passed since the first day began, to follow what turns slower than a day.
     pub lived: f64,
+    /// The hour at which a day begins.
+    pub first: f32,
     /// The world's clock, in ticks: where what drifts with time is. It never eases.
     pub clock: u64,
+}
+
+impl Moment {
+    /// The hours passed since the midnight before the first day began.
+    #[must_use]
+    pub fn since_midnight(&self) -> f64 {
+        self.lived + f64::from(self.first)
+    }
 }
 
 /// A gap being closed.
@@ -154,6 +163,7 @@ impl SkyTime {
         self.shown = Some(Moment {
             hour: if hour < TURN as f32 { hour } else { 0.0 },
             lived,
+            first: first as f32,
             clock,
         });
     }
@@ -186,14 +196,13 @@ pub(super) fn plugin(app: &mut App) {
         .init_resource::<SkyTime>()
         .add_systems(
             Update,
-            follow
-                .in_set(ClientSet::Receive)
-                .after(apply_world_messages),
+            // Once what the server said is applied.
+            follow.in_set(ClientSet::Scene),
         );
     reset_on_leave::<SkyTime>(app);
 }
 
-fn follow(
+pub(super) fn follow(
     mut hour: ResMut<'_, SkyTime>,
     settings: Res<'_, HourSettings>,
     tick: Res<'_, Tick>,

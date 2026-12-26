@@ -20,6 +20,8 @@ evenly from one to the next, and around midnight from the last to the first.
 | `light_least` | number | allowed | The level no weather takes the light under, 0 to 1. 0.1 when left out. |
 | `darkness` | number | allowed | The light left where neither the sky nor a block lights, 0 to 1. |
 | `fog` | [FogFile](#fogfile) | allowed | Where the fog is. |
+| `discs` | map from text to [DiscFile](#discfile) | allowed | What goes round the sky once a day, by a name of the author's: at most 8. The fog never covers them, the land does. |
+| `stars` | [StarsFile](#starsfile) | allowed | The stars; none when left out. |
 
 ## SkyKeyFile
 
@@ -51,3 +53,28 @@ The fog, as shares of the distance drawn: a weather or a biome may only bring it
 |---|---|---|---|
 | `start` | number | allowed | Where it starts, 0 to 1; left out, where the player's settings say. |
 | `end` | number | allowed | Where it hides everything, 0.1 to 1; left out, 1. |
+
+## DiscFile
+
+A picture that goes round the sky once a day: it rises in the east and sets in the west.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `texture` | text | refused | Its picture, `assets/textures/sky/<name>.png` of this pack, or `pack:name` for one of a pack it depends on. A square of at most 256 pixels a side, or `phases` of them side by side. |
+| `size_degrees` | number | `8.0` | How large it is seen, in degrees: 0.5 to 45. |
+| `noon` | number | `12.0` | The hour at which it is highest, 0 to 24. |
+| `tilt_degrees` | number | allowed | How far its path leans to the south, in degrees: -60 to 60. At 0 it goes overhead. |
+| `phases` | whole number, 0 to 65535 | `1` | How many images its picture holds, 1 to 64, shown one after the other over the rules' `cycle_days`: the first is full and the middle one new, which `at_new` of the light follows. It changes when the disc is lowest. More than 1 for one disc of a sky at most. |
+| `leads` | `true` or `false` | allowed | Whether the horizon takes its `lit` colour on the side of this disc: one of a sky at most. |
+
+## StarsFile
+
+The stars, which turn with the disc that leads.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `count` | whole number, 0 to 65535 | refused | How many, over the whole sky: at most 4096, and fewer when they are large. |
+| `size_degrees` | number | `0.35` | How large each is seen, in degrees: 0.05 to 2. |
+| `seed` | whole number, 0 or more | allowed | Another number, other places. |
+| `color` | text | allowed | Their colour; left out, white. |
+| `shown` | list of `(…)` of number, number | allowed | How much of them is seen, 0 to 1, by hour: `(hour, share)`. Left out, all, always. |

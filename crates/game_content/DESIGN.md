@@ -328,6 +328,8 @@ places travel as one byte, 0 being a biome no sky lists.
 Read by the client alone (`load_sky_looks`) and by the content report, which names a look without rules;
 never hashed nor sent. What a file leaves out is the client's own (`SkyLook::default`). `ByHour` holds the
 lists by hour and says between which two keys an hour is, around midnight; mixing them is the client's.
+Images are in `assets/textures/sky/`; `image_problem` says what size one may have, for the client and the
+report alike.
 
 Tests: `src/skies/tests.rs`, `src/skies/looks/tests.rs`, `src/snapshot/tests.rs`.
 

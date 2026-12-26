@@ -32,5 +32,18 @@
     light_least: 0.10,
     // In a cave far from any opening, where nothing shines: under the darkest night.
     darkness: 0.03,
+    // Pictures of `assets/textures/sky/`. The horizon is lit on the sun's side.
+    discs: {
+        "sun": (texture: "sun", size_degrees: 9.0, noon: 12.0, tilt_degrees: 20.0, leads: true),
+        // Eight nights from one full moon to the next, one image each.
+        "moon": (texture: "moon", size_degrees: 7.0, noon: 0.0, tilt_degrees: 20.0, phases: 8),
+    },
+    stars: (
+        count: 1000,
+        size_degrees: 0.35,
+        seed: 7,
+        color: "#e8ecff",
+        shown: [(5.0, 1.0), (5.75, 0.0), (18.25, 0.0), (19.5, 1.0)],
+    ),
     // No `fog`: clear weather starts it where the player's settings say.
 )

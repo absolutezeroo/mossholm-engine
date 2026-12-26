@@ -1,5 +1,5 @@
 //! What the skies look like ([`SkyLooks`], `assets/skies/` of the packs, ADR 0080): read before the
-//! first frame, and again on F3+A ([`DebugAction::Characters`]), on a task. When a file does not
+//! first frame, and again when asked ([`ReadAgain`], F3+A), on a task. When a file does not
 //! hold, every sky stays as it was and the log says why.
 
 use std::collections::BTreeMap;
@@ -8,25 +8,27 @@ use std::path::Path;
 use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
 use bevy::tasks::{IoTaskPool, Task};
-use game_content::skies::looks::SkyLook;
 
-use crate::content::load_sky_looks;
-use crate::debug::DebugAction;
+use crate::content::{DrawnLook, load_sky_looks};
 use crate::schedule::ClientSet;
 use crate::screens::ContentDir;
 
 /// What each sky of the installed packs looks like, by its name.
-#[derive(Resource, Default, Debug)]
-pub struct SkyLooks(pub BTreeMap<String, SkyLook>);
+#[derive(Resource, Default)]
+pub struct SkyLooks(pub BTreeMap<String, DrawnLook>);
+
+/// Asks for the files to be read again.
+#[derive(Message, Clone, Copy, Debug)]
+pub struct ReadAgain;
 
 /// The files being read again.
 #[derive(Resource, Default)]
-struct Reading(Option<Task<anyhow::Result<BTreeMap<String, SkyLook>>>>);
+pub(crate) struct Reading(Option<Task<anyhow::Result<BTreeMap<String, DrawnLook>>>>);
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<SkyLooks>()
         .init_resource::<Reading>()
-        .add_message::<DebugAction>()
+        .add_message::<ReadAgain>()
         .add_systems(
             Update,
             (ask_again, take_again).chain().in_set(ClientSet::Controls),
@@ -43,16 +45,12 @@ pub(crate) fn install(app: &mut App, content: &Path) {
     }
 }
 
-fn ask_again(
-    mut actions: MessageReader<'_, '_, DebugAction>,
+pub(crate) fn ask_again(
+    mut asks: MessageReader<'_, '_, ReadAgain>,
     content: Option<Res<'_, ContentDir>>,
     mut reading: ResMut<'_, Reading>,
 ) {
-    let asked = actions
-        .read()
-        .filter(|&&action| action == DebugAction::Characters)
-        .count()
-        > 0;
+    let asked = asks.read().count() > 0;
     let Some(content) = content.filter(|_| asked && reading.0.is_none()) else {
         return;
     };
@@ -88,12 +86,12 @@ mod tests {
 
     fn read_again(content: PathBuf) -> SkyLooks {
         IoTaskPool::get_or_init(TaskPool::new);
-        let old = BTreeMap::from([("a:old".to_owned(), SkyLook::default())]);
+        let old = BTreeMap::from([("a:old".to_owned(), DrawnLook::default())]);
         let mut app = App::new();
         app.add_plugins(plugin)
             .insert_resource(SkyLooks(old))
             .insert_resource(ContentDir(content));
-        app.world_mut().write_message(DebugAction::Characters);
+        app.world_mut().write_message(ReadAgain);
         app.update();
         let started = Instant::now();
         while app.world().resource::<Reading>().0.is_some() {

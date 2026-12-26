@@ -59,6 +59,13 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     Is the dawn long enough, is the light on the ground of a piece with the sky, is the night blue rather than
     grey? A wrong value in the file must change nothing on the screen and be told in the log.
 
+11h. **Sun, moon and stars** (ADR 0080, step 8). Neither built nor tested yet. Same world. Look at the sun rise from
+    behind hills (`/time set dawn`, then `/time rate 10`), cross the sky to the south and set; at night, `/time set 0`
+    several times goes through the eight phases, from full to new and back: is each one right, and is the night
+    without a moon darker (0.12) without being black? Turn slowly at night: the stars must not twinkle.
+    Are the sizes good (9 and 7 degrees), are there too many stars (1,000)? From under water, nothing of it shows.
+    The two pictures come from `tools/sky_textures/build.py`.
+
 ## The player (10 minutes)
 
 12. **Character.** Its look from every side, its face and hair, in the hand and in third person.

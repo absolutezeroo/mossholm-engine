@@ -167,12 +167,13 @@ fn nothing_told_fails() {
     }
 }
 
-/// The hour `hour` of the first day, known and shown.
+/// `hour` hours after the first midnight, known and shown.
 pub(in crate::skies) fn told(hour: f32) -> SkyTime {
     SkyTime {
         shown: Some(Moment {
-            hour,
+            hour: hour % 24.0,
             lived: hour.into(),
+            first: 0.0,
             clock: 0,
         }),
         ..SkyTime::default()

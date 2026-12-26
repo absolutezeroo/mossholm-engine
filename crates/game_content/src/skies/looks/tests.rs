@@ -197,3 +197,93 @@ fn another_pack_changes_an_entry_without_touching_the_others() {
     .unwrap_err();
     assert_eq!(errors.len(), 2, "the light and the fog: {errors:?}");
 }
+
+#[test]
+fn a_disc_and_the_stars_read_their_values() {
+    let look = one(
+        r##"(
+            discs: {"far": (texture: "one"), "near": (texture: "a:two", phases: 4, noon: 3.0, leads: true)},
+            stars: (count: 10, shown: [(5.0, 1.0), (6.0, 0.0)]),
+        )"##,
+    )
+    .unwrap();
+    let (name, far) = &look.discs[0];
+    assert_eq!((name.as_str(), far.texture.as_str()), ("far", "a:one"));
+    assert_eq!((far.size_degrees, far.noon, far.phases), (8.0, 12.0, 1));
+    let images: Vec<_> = look.images().collect();
+    assert_eq!(images, [("a:one", 1), ("a:two", 4)]);
+    let stars = look.stars.unwrap();
+    assert_eq!((stars.size_degrees, stars.color), (0.35, [255; 3]));
+    assert_eq!(stars.shown.around(5.5), Some((&1.0, &0.0, 0.5)));
+}
+
+#[test]
+fn a_wrong_disc_is_refused_with_its_place() {
+    let disc = |fields: &str| format!("(discs: {{\"it\": ({fields})}})");
+    let many: Vec<String> = (0..=MAX_DISCS)
+        .map(|index| format!("\"d{index}\": (texture: \"one\")"))
+        .collect();
+    for (file, says) in [
+        (disc("texture: \"One\""), "`One`"),
+        (disc("texture: \"b:one\""), "does not depend on `b`"),
+        (disc("texture: \"one\", phases: 0"), "`phases`"),
+        (disc("texture: \"one\", phases: 65"), "`phases`"),
+        (
+            disc("texture: \"one\", size_degrees: 0.1"),
+            "`size_degrees`",
+        ),
+        (disc("texture: \"one\", noon: 25.0"), "`noon`"),
+        (
+            disc("texture: \"one\", tilt_degrees: 61.0"),
+            "`tilt_degrees`",
+        ),
+        (format!("(discs: {{{}}})", many.join(", ")), "9 discs"),
+        ("(stars: (count: 4097))".to_owned(), "4097 stars"),
+        (
+            "(stars: (count: 4096, size_degrees: 2.0))".to_owned(),
+            "at most 1350",
+        ),
+        ("(stars: (count: 1, shown: []))".to_owned(), "0 hours"),
+        (
+            "(stars: (count: 1, shown: [(5.0, 1.5)]))".to_owned(),
+            "`shown`",
+        ),
+    ] {
+        let errors = one(&file).unwrap_err();
+        assert_eq!(errors.len(), 1, "{file}: {errors:?}");
+        assert!(errors[0].contains(says), "{file}: {errors:?}");
+    }
+}
+
+/// An add-on hangs a disc of its own beside the game's; a second that leads, or that has phases, is
+/// told with both places.
+#[test]
+fn another_pack_adds_a_disc() {
+    let game: &[(&str, &str)] = &[(
+        "day.ron",
+        "(discs: {\"one\": (texture: \"one\", leads: true, phases: 2)})",
+    )];
+    let with = |fields: &str| {
+        let more = format!("(extends: \"a:day\", discs: {{\"two\": (texture: \"two\"{fields})}})");
+        load(&[("a", &[], game), ("b", &["a"], &[("more.ron", &more)])])
+    };
+    let looks = with("").unwrap();
+    let images: Vec<_> = looks["a:day"].images().collect();
+    assert_eq!(images, [("a:one", 2), ("b:two", 1)]);
+    for (fields, says) in [(", leads: true", "leads"), (", phases: 3", "has phases")] {
+        let errors = with(fields).unwrap_err();
+        assert_eq!(errors.len(), 1, "{errors:?}");
+        assert!(errors[0].contains(says) && errors[0].contains("a/assets/skies/day.ron"));
+        assert!(errors[0].contains("b/assets/skies/more.ron"));
+    }
+}
+
+#[test]
+fn an_image_is_squares_side_by_side() {
+    assert_eq!(image_problem(16, 16, 1), None);
+    assert_eq!(image_problem(256 * 8, 256, 8), None);
+    for (width, height, squares) in [(16, 32, 1), (16, 16, 2), (257, 257, 1), (0, 0, 1)] {
+        let problem = image_problem(width, height, squares);
+        assert!(problem.is_some(), "{width} x {height}");
+    }
+}

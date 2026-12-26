@@ -153,18 +153,27 @@ pub fn write_frame_light(
         return;
     };
     let data = FrameLight::new(*held, &sky.0).data();
+    write_in_place(&mut buffers, &buffer.0, &data);
+}
+
+/// Writes `data` in a buffer of the same length, if it is not what it holds.
+pub(super) fn write_in_place(
+    buffers: &mut Assets<ShaderBuffer>,
+    buffer: &Handle<ShaderBuffer>,
+    data: &[[f32; 4]],
+) {
     let unchanged = buffers
-        .get(&buffer.0)
+        .get(buffer)
         .and_then(|written| written.cast_slice::<[f32; 4]>())
-        .is_some_and(|written| written == data.as_slice());
+        .is_some_and(|written| written == data);
     if unchanged {
         return;
     }
-    if let Some(mut written) = buffers.get_mut(&buffer.0)
+    if let Some(mut written) = buffers.get_mut(buffer)
         && let Some(slots) = written.cast_slice_mut::<[f32; 4]>()
         && slots.len() == data.len()
     {
-        slots.copy_from_slice(&data);
+        slots.copy_from_slice(data);
     }
 }
 

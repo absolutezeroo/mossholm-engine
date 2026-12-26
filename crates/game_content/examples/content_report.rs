@@ -45,7 +45,10 @@ use game_content::{
     lang::{LanguageSource, PackLanguage},
     report::{ContentReport, compare_reports, render_changes},
     screens::{Screen, ScreenPack},
-    skies::SkyPack,
+    skies::{
+        SkyPack,
+        looks::{IMAGES, image_problem},
+    },
 };
 
 #[path = "support/pack_files.rs"]
@@ -540,6 +543,11 @@ fn check_sky_looks(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String,
         })
         .collect();
     let looks = game_content::skies::looks::load_sky_looks(&sources).map_err(|e| e.to_string())?;
+    for (sky, look) in &looks {
+        for (image, squares) in look.images() {
+            check_sky_image(packs, image, squares).map_err(|e| format!("`{sky}`: {e}"))?;
+        }
+    }
     let mut said = format!("ok, {}", looks.len());
     for name in looks.keys() {
         if loaded.skies.iter().all(|(sky, _)| sky != name) {
@@ -547,6 +555,24 @@ fn check_sky_looks(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String,
         }
     }
     Ok(said)
+}
+
+/// The image `name` (`pack:stem`) of a sky, there and of the size of `squares` side by side.
+fn check_sky_image(packs: &[PackFolder], name: &str, squares: u16) -> Result<(), String> {
+    let (pack, stem) = name.split_once(':').unwrap_or_default();
+    let folder = (packs.iter().find(|found| found.id == pack))
+        .ok_or_else(|| format!("`{name}`: no pack `{pack}`"))?;
+    let path = folder.path.join(IMAGES).join(format!("{stem}.png"));
+    let bytes = std::fs::read(&path).map_err(|e| format!("reading {}: {e}", path.display()))?;
+    // A PNG file says its size first: its mark, the length and the name of a chunk, the two sides.
+    let side = |at: usize| Some(u32::from_be_bytes(bytes.get(at..at + 4)?.try_into().ok()?));
+    let problem = match (bytes.starts_with(b"\x89PNG"), side(16), side(20)) {
+        (true, Some(width), Some(height)) => image_problem(width, height, squares),
+        _ => Some("not a PNG file".to_owned()),
+    };
+    problem.map_or(Ok(()), |problem| {
+        Err(format!("{}: {problem}", path.display()))
+    })
 }
 
 /// Every pack's settings and actions, whose texts are added to `texts`.

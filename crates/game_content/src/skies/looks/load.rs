@@ -4,10 +4,14 @@
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
+use game_voxel::registry::is_valid_name;
 use serde::Deserialize;
 
-use super::{ByHour, FogLook, MAX_HOUR_KEYS, OpenLight, Rgb, SkyColors, SkyLook};
-use crate::skies::slots::{Extends, Files, SkyPack, Slot, Written, problem};
+use super::{
+    ByHour, Disc, FogLook, IMAGES, MAX_DISCS, MAX_HOUR_KEYS, MAX_PHASES, OpenLight, Rgb, SkyColors,
+    SkyLook, Stars,
+};
+use crate::skies::slots::{Extends, Files, SkyPack, Slot, Written, problem, unique_names};
 use crate::{ContentError, LoadError, parse_hex_color};
 
 /// `assets/skies/<name>.ron`: what the sky of the same name looks like, or what a pack adds to one.
@@ -34,6 +38,12 @@ struct SkyLookFile {
     darkness: Option<f32>,
     /// Where the fog is.
     fog: Option<FogFile>,
+    /// What goes round the sky once a day, by a name of the author's: at most 8. The fog never covers
+    /// them, the land does.
+    #[serde(deserialize_with = "unique_names")]
+    discs: BTreeMap<String, DiscFile>,
+    /// The stars; none when left out.
+    stars: Option<StarsFile>,
 }
 
 /// The colours of the sky at an hour.
@@ -77,6 +87,68 @@ struct FogFile {
     end: Option<f32>,
 }
 
+/// A picture that goes round the sky once a day: it rises in the east and sets in the west.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DiscFile {
+    /// Its picture, `assets/textures/sky/<name>.png` of this pack, or `pack:name` for one of a pack it
+    /// depends on. A square of at most 256 pixels a side, or `phases` of them side by side.
+    texture: String,
+    /// How large it is seen, in degrees: 0.5 to 45.
+    #[serde(default = "disc_size")]
+    size_degrees: f32,
+    /// The hour at which it is highest, 0 to 24.
+    #[serde(default = "disc_noon")]
+    noon: f32,
+    /// How far its path leans to the south, in degrees: -60 to 60. At 0 it goes overhead.
+    #[serde(default)]
+    tilt_degrees: f32,
+    /// How many images its picture holds, 1 to 64, shown one after the other over the rules'
+    /// `cycle_days`: the first is full and the middle one new, which `at_new` of the light follows. It
+    /// changes when the disc is lowest. More than 1 for one disc of a sky at most.
+    #[serde(default = "disc_phases")]
+    phases: u16,
+    /// Whether the horizon takes its `lit` colour on the side of this disc: one of a sky at most.
+    #[serde(default)]
+    leads: bool,
+}
+
+fn disc_size() -> f32 {
+    8.0
+}
+
+fn disc_noon() -> f32 {
+    12.0
+}
+
+fn disc_phases() -> u16 {
+    1
+}
+
+/// The stars, which turn with the disc that leads.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StarsFile {
+    /// How many, over the whole sky: at most 4096, and fewer when they are large.
+    count: u16,
+    /// How large each is seen, in degrees: 0.05 to 2.
+    #[serde(default = "star_size")]
+    size_degrees: f32,
+    /// Another number, other places.
+    #[serde(default)]
+    seed: u32,
+    /// Their colour; left out, white.
+    #[serde(default)]
+    color: Option<String>,
+    /// How much of them is seen, 0 to 1, by hour: `(hour, share)`. Left out, all, always.
+    #[serde(default)]
+    shown: Option<Vec<(f32, f32)>>,
+}
+
+fn star_size() -> f32 {
+    0.35
+}
+
 impl Extends for SkyLookFile {
     fn extends(&self) -> Option<&str> {
         self.extends.as_deref()
@@ -116,6 +188,25 @@ impl Checks<'_> {
         })
     }
 
+    /// The image `text` names in `file`, as `pack:name`.
+    fn image(&mut self, text: &str, file: &File) -> String {
+        let (pack, name) = match text.split_once(':') {
+            Some((pack, _)) => (pack, text.to_owned()),
+            None => (file.pack.as_str(), format!("{}:{text}", file.pack)),
+        };
+        if !is_valid_name(&name) {
+            self.refuse(format!(
+                "`{text}`: expected `name` or `pack:name`, a file of the pack's {IMAGES}"
+            ));
+        } else if !file.needs.contains(pack) {
+            self.refuse(format!(
+                "`{text}`: pack `{}` does not depend on `{pack}`",
+                file.pack
+            ));
+        }
+        name
+    }
+
     /// The list `name`, each value with its hour.
     fn by_hour<T>(&mut self, name: &str, keys: Vec<(f32, T)>) -> ByHour<T> {
         if !(1..=MAX_HOUR_KEYS).contains(&keys.len()) {
@@ -146,6 +237,8 @@ struct Pieces {
     light_least: Option<Slot<f32>>,
     darkness: Option<Slot<f32>>,
     fog: Option<Slot<FogLook>>,
+    discs: BTreeMap<String, Slot<Disc>>,
+    stars: Option<Slot<Stars>>,
 }
 
 impl Pieces {
@@ -159,6 +252,8 @@ impl Pieces {
             light_least,
             darkness,
             fog,
+            discs,
+            stars,
         } = &file.read;
         if let Some(keys) = sky {
             let at = file.at("sky", None);
@@ -179,6 +274,16 @@ impl Pieces {
             };
             file.fill(&mut self.fog, at, value, errors);
         }
+        for (name, written) in discs {
+            let at = file.at("disc", Some(name));
+            let value = disc(written, file, &mut Checks { at: &at, errors });
+            file.fill_named(&mut self.discs, name, at, value, errors);
+        }
+        if let Some(stars) = stars {
+            let at = file.at("stars", None);
+            let value = the_stars(stars, &mut Checks { at: &at, errors });
+            file.fill(&mut self.stars, at, value, errors);
+        }
         for (name, value, range, slot) in [
             (
                 "horizon_degrees",
@@ -197,6 +302,24 @@ impl Pieces {
         }
     }
 
+    /// What only the whole look can say wrong.
+    fn check(&self, name: &str, errors: &mut Vec<ContentError>) {
+        if self.discs.len() > MAX_DISCS {
+            let discs = self.discs.len();
+            errors.push(problem(name, format!("{discs} discs, at most {MAX_DISCS}")));
+        }
+        self.only_one("has phases", |disc| disc.phases > 1, errors);
+        self.only_one("leads", |disc| disc.leads, errors);
+    }
+
+    fn only_one(&self, what: &str, does: fn(&Disc) -> bool, errors: &mut Vec<ContentError>) {
+        let mut found = self.discs.values().filter(|slot| does(&slot.value));
+        if let (Some(first), Some(second)) = (found.next(), found.next()) {
+            let message = format!("{what}, as {} does: one disc of a sky at most", first.at);
+            errors.push(problem(&second.at, message));
+        }
+    }
+
     fn whole(self) -> SkyLook {
         let own = SkyLook::default();
         SkyLook {
@@ -206,6 +329,10 @@ impl Pieces {
             light_least: said(self.light_least).unwrap_or(own.light_least),
             darkness: said(self.darkness),
             fog: said(self.fog).unwrap_or(own.fog),
+            discs: (self.discs.into_iter())
+                .map(|(name, slot)| (name, slot.value))
+                .collect(),
+            stars: said(self.stars),
         }
     }
 }
@@ -247,6 +374,49 @@ fn open_light(keys: &[LightKeyFile], checks: &mut Checks<'_>) -> ByHour<OpenLigh
     checks.by_hour("light", keys)
 }
 
+fn disc(written: &DiscFile, file: &File, checks: &mut Checks<'_>) -> Disc {
+    if !(1..=MAX_PHASES).contains(&written.phases) {
+        let phases = written.phases;
+        checks.refuse(format!("`phases` is {phases}, expected 1 to {MAX_PHASES}"));
+    }
+    Disc {
+        texture: checks.image(&written.texture, file),
+        size_degrees: checks.within("size_degrees", written.size_degrees, 0.5..=45.0),
+        noon: checks.within("noon", written.noon, 0.0..=24.0),
+        tilt_degrees: checks.within("tilt_degrees", written.tilt_degrees, -60.0..=60.0),
+        phases: written.phases,
+        leads: written.leads,
+    }
+}
+
+fn the_stars(written: &StarsFile, checks: &mut Checks<'_>) -> Stars {
+    let size_degrees = checks.within("size_degrees", written.size_degrees, 0.05..=2.0);
+    let room = Stars::room(size_degrees);
+    if written.count > room {
+        let count = written.count;
+        checks.refuse(format!(
+            "{count} stars, at most {room} of {size_degrees} degrees"
+        ));
+    }
+    let color = written.color.as_ref();
+    let shown = written.shown.as_ref().map_or_else(
+        || ByHour::constant(1.0),
+        |keys| {
+            let keys = (keys.iter())
+                .map(|&(hour, share)| (hour, checks.within("shown", share, 0.0..=1.0)))
+                .collect();
+            checks.by_hour("shown", keys)
+        },
+    );
+    Stars {
+        count: written.count,
+        size_degrees,
+        seed: written.seed,
+        color: color.map_or([255; 3], |color| checks.color("color", color)),
+        shown,
+    }
+}
+
 /// What every sky of `packs` looks like, by its name (`pack:stem`), each with what others add to it.
 pub fn load_sky_looks<S: AsRef<str>>(
     packs: &[SkyPack<'_, S>],
@@ -266,6 +436,9 @@ pub fn load_sky_looks<S: AsRef<str>>(
             }
             Err(error) => errors.extend(error),
         }
+    }
+    for (name, pieces) in &pieces {
+        pieces.check(name, &mut errors);
     }
     if !errors.is_empty() {
         return Err(LoadError::Invalid(errors));
