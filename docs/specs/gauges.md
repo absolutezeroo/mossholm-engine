@@ -80,7 +80,7 @@ The files run the rules; a script hears of them and asks. None is needed for a g
 - **Refused commands** raise `server.on_refused`: an unknown name, a player who left or is dead, a
   number that is not finite or past the bounds.
 
-The scripts' own work is merged. Steps G1 to G3 touch none of its files; G4 does.
+The scripts' own work is merged. Steps G1 to G3b touch none of its files; G4a does.
 
 ## Steps
 
@@ -90,7 +90,8 @@ The scripts' own work is merged. Steps G1 to G3 touch none of its files; G4 does
 | G2 | Harm and death: fall, breath, fluids, `hurts`, `cushions`; the death screen, coming back | written, not compiled |
 | G3 | Statuses: length, adding up, predicted changes of the body; `/status` | written, not compiled |
 | G3b | The look of statuses and harms: list on the screen, tint, veil, lean, particles, sound | written, not compiled |
-| G4 | Consumed items, the script modules, `responds` and `areas`, animations, particles and sounds by gauge | |
+| G4a | The script modules `gauges`, `statuses`, `harms` | under way with the scripts (`docs/specs/scripting.md`) |
+| G4b | Consumed items, `responds` and `areas`, animations, particles and sounds by gauge | |
 
 Compiled once, at the end. The game pack turns on life, breath and falls; hunger is there but off
 until something can be eaten.
