@@ -58,6 +58,7 @@ impl BlockUpdates {
             spreads,
             signals,
             touch: _,
+            statuses: _,
         } = rules;
         let Self {
             // The queue, its counts and the support checks follow no rules of the content.

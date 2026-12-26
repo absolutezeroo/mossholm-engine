@@ -21,8 +21,8 @@ use game_protocol::ItemId;
 
 use crate::{
     ColumnKey, IdentityKey, PlayerLookup, PlayerSession, PlayerSnapshot, SkyRow, StoredCapability,
-    StoredGrants, StoredPlayer, StoredStack, StoredTimed, SurfaceEntry, TickBatch, TimedRecord,
-    WorldDb, WorldProbe, latest_schema_version,
+    StoredGauge, StoredGrants, StoredPlayer, StoredStack, StoredStatus, StoredTimed, SurfaceEntry,
+    TickBatch, TimedRecord, WorldDb, WorldProbe, latest_schema_version,
 };
 
 const WORLD: i64 = 20_261_210_120_000;
@@ -36,11 +36,12 @@ const ITEMS: i64 = 20_261_225_120_000;
 const ITEM_WEAR: i64 = 20_261_225_180_000;
 const MOD_DATA: i64 = 20_261_226_120_000;
 const PLAYER_GAUGES: i64 = 20_261_226_180_000;
+const PLAYER_STATUSES: i64 = 20_261_226_200_000;
 
 /// Each committed migration and the SHA-384 of its text, which every world it was applied to
 /// stores: a single changed byte, and none of them opens again. A new migration adds its line; a
 /// line here never changes.
-const MIGRATIONS: [(i64, &str); 15] = [
+const MIGRATIONS: [(i64, &str); 16] = [
     (
         WORLD,
         "23f3dd868abb19409869a2f5e1096522074e901841971745c0de1bf22a90d308aa29adec39e594817618a89364578b61",
@@ -101,11 +102,15 @@ const MIGRATIONS: [(i64, &str); 15] = [
         PLAYER_GAUGES,
         "e78ff80b022678679f007e35dceddd6f3fbaf5ddb1686eefc6b0b026ff0b956fc58ab2971651f5029265c7c8df7b610b",
     ),
+    (
+        PLAYER_STATUSES,
+        "efb914000ad529c2148f565dd5e04be7f14c01b42ed4c26ae4c0862ae40fc99c2fb6385a2eb3506a675b80366ecace5f",
+    ),
 ];
 
 /// What each migration's tables were first given, by the columns they had then: chunk `key(1)`
 /// (blocks 1 below y 16, air above; two edits), one player with a role and a grant.
-const ROWS: [(i64, &[&str]); 9] = [
+const ROWS: [(i64, &[&str]); 11] = [
     (
         WORLD,
         &[
@@ -174,6 +179,17 @@ const ROWS: [(i64, &[&str]); 9] = [
     (
         MOD_DATA,
         &["INSERT INTO mod_data (pack, space, key, value) VALUES ('ns', 0, 'count', X'010101')"],
+    ),
+    (
+        PLAYER_GAUGES,
+        &["INSERT INTO player_gauge (player, gauge, value) VALUES (1, 'ns:life', 7500)"],
+    ),
+    (
+        PLAYER_STATUSES,
+        &[
+            "INSERT INTO player_status (player, status, times, left_ticks) \
+           VALUES (1, 'ns:slow', 2, 90), (1, 'ns:wet', 1, NULL)",
+        ],
     ),
 ];
 
@@ -282,7 +298,24 @@ fn check(path: &Path, made: Option<i64>, what: &str) {
             } else {
                 Vec::new()
             },
-            gauges: Vec::new(),
+            gauges: if has(PLAYER_GAUGES) {
+                vec![StoredGauge {
+                    gauge: "ns:life".to_owned(),
+                    value: 7500,
+                }]
+            } else {
+                Vec::new()
+            },
+            statuses: if has(PLAYER_STATUSES) {
+                let status = |name: &str, times, left| StoredStatus {
+                    status: name.to_owned(),
+                    times,
+                    left,
+                };
+                vec![status("ns:slow", 2, Some(90)), status("ns:wet", 1, None)]
+            } else {
+                Vec::new()
+            },
         })
     } else {
         PlayerLookup::Absent

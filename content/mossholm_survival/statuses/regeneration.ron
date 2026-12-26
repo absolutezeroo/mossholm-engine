@@ -1,0 +1,6 @@
+// Half a heart back each second (ADR 0086).
+(
+    lasts_s: 10,
+    again: extend,
+    gauges: [(gauge: "mossholm_survival:life", each_s: 1)],
+)

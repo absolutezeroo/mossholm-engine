@@ -274,6 +274,7 @@ pub fn load_content(
     let mut files = Vec::with_capacity(wanted.len());
     let mut emote_files = Vec::with_capacity(wanted.len());
     let mut harm_files = Vec::with_capacity(wanted.len());
+    let mut status_files = Vec::with_capacity(wanted.len());
     let mut script_files = Vec::with_capacity(wanted.len());
     for (id, shown, text) in texts {
         if !wanted.contains(&id) {
@@ -312,6 +313,7 @@ pub fn load_content(
         // Read here alone (ADR 0074, ADR 0050): the rest of the content does not know them.
         script_files.push((id.clone(), optional("scripts")?));
         harm_files.push((id.clone(), optional("harms")?));
+        status_files.push((id.clone(), optional("statuses")?));
         emote_files.push((id, optional("emotes")?));
     }
     let sources: Vec<game_content::blocks::PackSource<'_, String>> = files
@@ -361,6 +363,7 @@ pub fn load_content(
         anyhow::bail!("loading the content packs:{list}");
     }
     loaded.rules.harms = load_harms(content_dir, &harm_files, &loaded)?;
+    loaded.rules.statuses = load_statuses(content_dir, &status_files, &loaded)?;
     let emotes = load_emotes(content_dir, &emote_files, &loaded)?;
     let scripts = load_scripts(content_dir, &script_files, &loaded)?;
     let path = content_dir.join(&game).join("worldgen.ron");
@@ -502,6 +505,34 @@ fn load_harms(
         })
         .collect();
     game_content::harms::load_harms(&sources, loaded).context("loading the packs' harms")
+}
+
+/// The statuses of `loaded`, whose harms are read, from each pack's `statuses/` files, by its id
+/// (ADR 0086).
+fn load_statuses(
+    content_dir: &Path,
+    files: &[(String, Vec<(String, String)>)],
+    loaded: &game_content::blocks::LoadedPacks,
+) -> anyhow::Result<game_content::statuses::PackStatuses> {
+    let packs: Vec<_> = files
+        .iter()
+        .filter_map(|(id, files)| {
+            let dir = content_dir.join(id).display().to_string();
+            Some((dir, loaded.manifest(id)?, files))
+        })
+        .collect();
+    let sources: Vec<_> = packs
+        .iter()
+        .map(
+            |(dir, manifest, files)| game_content::statuses::StatusSource {
+                dir,
+                manifest,
+                files,
+            },
+        )
+        .collect();
+    game_content::statuses::load_statuses(&sources, loaded, &loaded.rules.harms)
+        .context("loading the packs' statuses")
 }
 
 /// The scripts of `loaded`, from each pack's `scripts/` files, by its id, in load order.
@@ -752,11 +783,10 @@ pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
     let world = app.world_mut();
     world.insert_resource(rules.collapse.clone());
     world.insert_resource(rules.scripted.clone());
-    let bodies = crate::gauges::BodyRules::new(
-        Arc::clone(&rules.flow),
-        Arc::clone(&rules.touch),
-        &world.get_resource_or_init::<game_sim::GaugeNames>(),
-    );
+    let names = world.get_resource_or_init::<game_sim::GaugeNames>();
+    let bodies =
+        crate::gauges::BodyRules::new(Arc::clone(&rules.flow), Arc::clone(&rules.touch), &names)
+            .with_statuses(&rules.statuses, &names);
     world.insert_resource(bodies);
     let mut distrusts = false;
     if let Some(mut blocks) = world.get_resource_mut::<crate::world::WorldBlocks>() {

@@ -35,6 +35,7 @@ mod particle;
 mod permissions;
 mod scripts;
 mod sound;
+mod status;
 mod time;
 mod weather;
 
@@ -461,6 +462,7 @@ pub(crate) fn plugin(app: &mut App) {
     body::register(app);
     gauge::register(app);
     harm::register(app);
+    status::register(app);
     give::register(app);
     time::register(app);
     weather::register(app);

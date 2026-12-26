@@ -4,7 +4,7 @@
 
 use game_protocol::PlayerId;
 
-use super::PlayerSession;
+use super::{PlayerSession, valid_name};
 use crate::DbError;
 
 /// The longest gauge name (`player_gauge.gauge`), in bytes.
@@ -28,7 +28,8 @@ pub struct StoredGauge {
 impl StoredGauge {
     /// Whether the table takes it.
     pub(crate) fn valid(&self) -> bool {
-        valid_name(&self.gauge) && self.value.unsigned_abs() <= MAX_GAUGE_VALUE.unsigned_abs()
+        valid_name(&self.gauge, MAX_GAUGE_NAME_LEN)
+            && self.value.unsigned_abs() <= MAX_GAUGE_VALUE.unsigned_abs()
     }
 
     /// One read from `table`.
@@ -44,13 +45,6 @@ impl StoredGauge {
             .filter(Self::valid)
             .ok_or_else(|| DbError::corrupt(table, format!("a gauge that is none, at {value}")))
     }
-}
-
-fn valid_name(name: &str) -> bool {
-    (3..=MAX_GAUGE_NAME_LEN).contains(&name.len())
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b':')
 }
 
 /// What a player has of its gauges at the end of the tick, written only if its session is still

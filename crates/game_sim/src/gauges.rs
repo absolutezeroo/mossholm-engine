@@ -13,7 +13,7 @@ use game_content::gauges::{
 use game_protocol::MoveInput;
 use game_voxel::{BlockId, BlockRegistry, SubBlockPos};
 
-use crate::physics::body::BodyMotion;
+use crate::physics::body::{BodyMotion, Modes};
 use crate::physics::player::MoveState;
 use crate::physics::swim::{fluid_at, fluid_contact};
 use crate::{TICK_HZ, VoxelWorld};
@@ -78,7 +78,10 @@ pub fn doing(
     let doing = Doing::default()
         .with(Doing::WALKING, goes && movement.on_ground && !flying)
         .with(Doing::SPRINTING, goes && held(MoveInput::SPRINT))
-        .with(Doing::SNEAKING, held(MoveInput::SNEAK) && !flying)
+        .with(
+            Doing::SNEAKING,
+            held(MoveInput::SNEAK) && body.can.has(Modes::SNEAK) && !flying,
+        )
         .with(
             Doing::SWIMMING,
             fluid.is_some() && !movement.on_ground && !flying,
@@ -288,6 +291,39 @@ pub struct GaugesHeld {
     doing: Doing,
     /// When they are to be worked out again if nothing else changes.
     due: Option<u64>,
+    /// What else decides how they go ([`Self::set_sway`]).
+    sway: Sway,
+}
+
+/// What decides how a player's gauges go beside their own rules: its statuses, all together.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct Sway {
+    pub moves: Vec<Move>,
+    /// The part of each harm that is not taken, in hundredths, by the harm's name.
+    pub resists: Vec<(Box<str>, u8)>,
+}
+
+impl Sway {
+    /// What is left of `each_s` thousandths a second that are the harm `harm`; what is no harm, or
+    /// gives, is left whole.
+    fn left(&self, each_s: i32, harm: Option<&str>) -> i32 {
+        let resisted = (self.resists.iter())
+            .find(|(name, _)| each_s < 0 && Some(&**name) == harm)
+            .map_or(0, |(_, percent)| (*percent).min(100));
+        let left = i64::from(each_s) * i64::from(100 - resisted) / 100;
+        i32::try_from(left).unwrap_or(each_s)
+    }
+}
+
+/// What moves a gauge as time passes.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct Move {
+    /// The gauge's number.
+    pub gauge: usize,
+    /// In a second, in thousandths.
+    pub each_s: i32,
+    /// The kind of harm it is, `pack:name`.
+    pub harm: Option<Box<str>>,
 }
 
 impl GaugesHeld {
@@ -295,6 +331,20 @@ impl GaugesHeld {
     #[must_use]
     pub fn flows(&self) -> &[Flow] {
         &self.flows
+    }
+
+    /// What the rates were last worked out for.
+    #[must_use]
+    pub const fn doing(&self) -> Doing {
+        self.doing
+    }
+
+    /// From `now` on, `sway` counts in place of what did.
+    pub fn set_sway(&mut self, sway: Sway, now: u64) {
+        if self.sway != sway {
+            self.sway = sway;
+            self.due = Some(now);
+        }
     }
 }
 
@@ -347,6 +397,7 @@ impl Gauges {
             doing: Doing::default(),
             // At once: the rates are not worked out yet.
             due: Some(now),
+            sway: Sway::default(),
         }
     }
 
@@ -411,8 +462,9 @@ impl Gauges {
         held.doing = doing;
         let values = self.values(held, now);
         let mut changed = false;
-        for ((gauge, flow), value) in self.0.iter().zip(&mut held.flows).zip(&values) {
-            let rate = gauge.rate(doing, &values);
+        let gauges = (0..).zip(self.0.iter().zip(&mut held.flows)).zip(&values);
+        for ((number, (gauge, flow)), value) in gauges {
+            let rate = gauge.rate(doing, &values, number, &held.sway);
             if rate != flow.rate {
                 *flow = Flow {
                     parts: *value,
@@ -463,17 +515,22 @@ impl Gauges {
     /// The kind of harm that brought to its lowest, by a change of its own, the gauge that kills:
     /// the change that takes the most among those that do and name one.
     #[must_use]
-    pub fn killed_by(&self, held: &GaugesHeld, now: u64) -> Option<&str> {
-        let gauge = self.0.get(self.killer(held, now)?)?;
+    pub fn killed_by<'a>(&'a self, held: &'a GaugesHeld, now: u64) -> Option<&'a str> {
+        let number = self.killer(held, now)?;
+        let gauge = self.0.get(number)?;
         if gauge.spares(held.doing) {
             return None;
         }
         let values = self.values(held, now);
-        gauge
-            .changes
-            .iter()
-            .filter(|change| change.each_s < 0 && change.holds(held.doing, &values))
-            .filter_map(|change| Some((change.each_s, change.harm.as_deref()?)))
+        let own = (gauge.changes.iter())
+            .filter(|change| change.holds(held.doing, &values))
+            .map(|change| (change.each_s, change.harm.as_deref()));
+        let moves = (held.sway.moves.iter())
+            .filter(|moved| moved.gauge == number)
+            .map(|moved| (moved.each_s, moved.harm.as_deref()));
+        own.chain(moves)
+            .filter_map(|(each_s, harm)| Some((held.sway.left(each_s, harm), harm?)))
+            .filter(|(each_s, _)| *each_s < 0)
             .min()
             .map(|(_, harm)| harm)
     }
@@ -529,15 +586,20 @@ impl Gauge {
         doing.has(Doing::BUILDS_FREELY) && !self.drains_free_builders
     }
 
-    /// How much it goes up in a second, in thousandths.
-    fn rate(&self, doing: Doing, values: &[i64]) -> i32 {
+    /// How much it goes up in a second, in thousandths, itself being the gauge `number`.
+    fn rate(&self, doing: Doing, values: &[i64], number: usize, sway: &Sway) -> i32 {
         let spared = self.spares(doing);
-        let rate: i64 = self
-            .changes
-            .iter()
-            .filter(|change| change.each_s > 0 || !spared)
+        let own = (self.changes.iter())
             .filter(|change| change.holds(doing, values))
-            .map(|change| i64::from(change.each_s))
+            .map(|change| (change.each_s, change.harm.as_deref()));
+        let moves = (sway.moves.iter())
+            .filter(|moved| moved.gauge == number)
+            .map(|moved| (moved.each_s, moved.harm.as_deref()));
+        let rate: i64 = own
+            .chain(moves)
+            .map(|(each_s, harm)| sway.left(each_s, harm))
+            .filter(|each_s| *each_s > 0 || !spared)
+            .map(i64::from)
             .sum();
         i32::try_from(rate.clamp(-FASTEST, FASTEST)).unwrap_or_default()
     }

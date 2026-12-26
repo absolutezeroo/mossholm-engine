@@ -36,6 +36,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+use game_content::harms::PackHarms;
 use game_content::{
     ContentError, LoadError,
     animations::AnimationPack,
@@ -135,7 +136,12 @@ fn run() -> Result<bool, String> {
     let checks = [
         Check {
             name: "harms",
-            result: check_harms(&packs, &loaded),
+            result: check_harms(&packs, &loaded)
+                .map(|harms| format!("ok, {} of them", harms.iter().len())),
+        },
+        Check {
+            name: "statuses",
+            result: check_statuses(&packs, &loaded),
         },
         Check {
             name: "appearances",
@@ -394,8 +400,8 @@ fn check_character(
     })
 }
 
-/// The packs' kinds of harm, as a server reads them, and how many there are (ADR 0086).
-fn check_harms(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
+/// The packs' kinds of harm, as a server reads them (ADR 0086).
+fn check_harms(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<PackHarms, String> {
     let mut files = Vec::with_capacity(packs.len());
     for pack in packs {
         let dir = pack.path.join("harms");
@@ -419,8 +425,35 @@ fn check_harms(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, Str
             })
         })
         .collect::<Result<Vec<_>, String>>()?;
-    let harms = game_content::harms::load_harms(&sources, loaded).map_err(|e| e.to_string())?;
-    Ok(format!("ok, {} of them", harms.iter().len()))
+    game_content::harms::load_harms(&sources, loaded).map_err(|e| e.to_string())
+}
+
+/// The packs' statuses, as a server reads them, and how many there are (ADR 0086).
+fn check_statuses(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
+    let harms = check_harms(packs, loaded).map_err(|_| "not read: a harm is wrong".to_owned())?;
+    let mut files = Vec::with_capacity(packs.len());
+    for pack in packs {
+        let dir = pack.path.join("statuses");
+        files.push(if dir.is_dir() {
+            read_folder(&dir)?
+        } else {
+            Vec::new()
+        });
+    }
+    let mut sources = Vec::with_capacity(packs.len());
+    for (pack, files) in packs.iter().zip(&files) {
+        let manifest = loaded
+            .manifest(&pack.id)
+            .ok_or_else(|| format!("pack `{}` is not loaded", pack.id))?;
+        sources.push(game_content::statuses::StatusSource {
+            dir: &pack.dir,
+            manifest,
+            files,
+        });
+    }
+    let statuses = game_content::statuses::load_statuses(&sources, loaded, &harms)
+        .map_err(|e| e.to_string())?;
+    Ok(format!("ok, {} of them", statuses.iter().len()))
 }
 
 /// The packs' emotes, as a server reads them (ADR 0074).

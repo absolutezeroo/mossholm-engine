@@ -149,3 +149,20 @@ fn the_shipped_harms_load() {
     let harms = load_harms(&[source], &shipped()).unwrap();
     assert!(harms.iter().any(|(_, rules)| rules.fall.is_some()));
 }
+
+#[test]
+fn a_harm_is_a_kind_of_another_and_never_of_itself() {
+    let of = |parent: &str| format!(r#"(takes_from: "m:life", kind_of: "m:{parent}")"#);
+    let plain = r#"(takes_from: "m:life")"#;
+    let (cold, heat) = (of("heat"), of("cold"));
+    let harms = load(&[LIFE], &[], &[("cold.ron", &cold), ("heat.ron", plain)]).unwrap();
+    let (_, rules) = harms.iter().next().unwrap();
+    assert_eq!(rules.kind_of.as_deref(), Some("m:heat"));
+    let error = load(&[LIFE], &[], &[("cold.ron", &cold)]).unwrap_err();
+    assert!(
+        error.contains("no loaded pack has the harm `m:heat`"),
+        "{error}"
+    );
+    let error = load(&[LIFE], &[], &[("cold.ron", &cold), ("heat.ron", &heat)]).unwrap_err();
+    assert_eq!(error.matches("leads back to itself").count(), 2, "{error}");
+}

@@ -1,0 +1,6 @@
+// Faster on foot, a fifth each time it is given, three times at most (ADR 0086).
+(
+    lasts_s: 60,
+    again: stack(3),
+    body: (walk: 20),
+)

@@ -18,7 +18,7 @@
                 renewable: Some((sources: 2, needs_support: true))),
             motion: (half_life_ms: 155, sprint_half_life_ms: 329, swim: 2.0, sprint: 4.0,
                 rise: 3.5, sink: 0.5, current: 1.4),
-            contact: (breathable: false, damage: 0, ignites: false, extinguishes: true,
+            contact: (breathable: false, damage: 0, ends: ["mossholm_survival:burning"],
                 resets_fall: true),
         ),
         sky_cap(level: 12),

@@ -1,0 +1,6 @@
+// On fire (ADR 0086): half a heart each second, for as long as the lava lasts and eight seconds more.
+// Lava gives it and water ends it, by the `contact` of their blocks.
+(
+    lasts_s: 8,
+    gauges: [(gauge: "mossholm_survival:life", each_s: -1, harm: "mossholm_survival:burn")],
+)

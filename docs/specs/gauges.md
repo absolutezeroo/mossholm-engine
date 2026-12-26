@@ -1,7 +1,7 @@
 # Gauges, harm and statuses: plan
 
 What measures a body (life, breath, hunger, stamina, warmth...), what harms it, and what lasts on
-it for a time. Decision: ADR 0086 (Proposed). What the files of G1 and G2
+it for a time. Decision: ADR 0086 (Proposed). What the files of G1 to G3
 hold is in `docs/pack-reference/`; the rest of this page is a plan. Scripts: `docs/specs/scripting.md`.
 
 ## The files of a pack
@@ -29,18 +29,23 @@ hold is in `docs/pack-reference/`; the rest of this page is a plan. Scripts: `do
 
 - `takes_from`; `fall`: the blocks that cost nothing, and what each one more takes; `words`: a text
   key for the line of a death. The server's alone, neither hashed nor sent.
-- With the statuses: `kind_of` (a parent: a resistance to it covers this one),
-  `ignores_resistance`, and `look`: tint, particles, sound, shake.
+- `kind_of`: a parent: what is resisted of it is resisted of this one; `gives`: a status, to who it
+  took from. Later: `ignores_resistance`, and `look`: tint, particles, sound, shake.
 
 ### A status
 
-- `lasts_s` or without end; `again`: `extend`, `replace`, `stack` (with a most) or `ignore`.
-- `gauges`: by name, `each_s`, `once`, `max` (moves the upper bound).
-- `body`: percent of the walk, sprint, jump, gravity, climb, swim, flight, reach, mining; `cannot`:
-  sprint, jump, fly, break, place.
-- `resists`: a percent by harm; 100 is immune.
-- `ended_by`: names, a harm, a fluid, a death (yes by default); `on_end`: a status that follows.
-- `look`: tint, particles, sounds, icon, name, `harmful`, `hidden`, an animation's layer.
+The server's alone, neither hashed nor sent: what a client predicts of a status comes with the player
+that has it (`Statuses`), and its look is found by name in the client's packs, as an effect's is.
+
+- `lasts_s` or without end; `again`: `replace`, `extend`, `stack(most)` or `ignore`.
+- `gauges`: by name, `each_s`, `once`, and the `harm` it is.
+- `body`: percent of the walk, sprint, jump (its height), gravity, climb, swim, flight (only down);
+  `cannot`: sprint, sneak, jump, climb, swim, fly.
+- `resists`: a percent by harm; 100 is immune. It covers the kinds of that harm.
+- `survives_death` (no by default); `then`: the status that follows once its time is over.
+- Given by a harm (`gives`), a fluid's `contact` (`gives`, `ends`), another status and `/status`.
+- Later: `look` (tint, particles, sounds, icon, name, `harmful`, `hidden`, an animation's layer);
+  moving a gauge's upper bound; reach, mining, breaking and placing, which the edits read.
 
 ## With the scripts
 
@@ -81,7 +86,8 @@ The scripts' own work is merged. Steps G1 to G3 touch none of its files; G4 does
 |---|---|---|
 | G1 | Gauges: files, bounds, computed from the clock, saved, sent, HUD files, `/gauge` | written, not compiled |
 | G2 | Harm and death: fall, breath, fluids, `hurts`, `cushions`; the death screen, coming back | written, not compiled |
-| G3 | Statuses: length, adding up, predicted changes of the body, look; `/status` | |
+| G3 | Statuses: length, adding up, predicted changes of the body; `/status` | written, not compiled |
+| G3b | The look of statuses and harms: tint, icon, particles, sound | |
 | G4 | Consumed items, the script modules, `responds` and `areas`, animations, particles and sounds by gauge | |
 
 Compiled once, at the end. The game pack turns on life, breath and falls; hunger is there but off
@@ -104,7 +110,7 @@ until something can be eaten.
 - **Consuming**: the item moved, dropped or the slot changed before the end; the item and its
   effect saved in one transaction (INV-24's rule).
 - **Packs**: a name that does not exist; two packs with one gauge name; a pack removed (its values
-  stay in the save, unused); a loop of statuses that give each other; a file past its bounds.
+  stay in the save, unused); a loop of statuses that follow each other; a file past its bounds.
 - **Seen by others**: only what `shown_to` says is sent; tint and particles of a status are seen
   by those near.
 - **Rights**: a player who builds freely takes no harm but what `/harm` asks for; `/gauge`, `/harm`
@@ -122,6 +128,25 @@ until something can be eaten.
   that say `after_death: keep`. One who leaves dead dies again as it enters, without the words.
 - The client asks; the screen waits half a second before its buttons act, and gives way to the
   pause and the console.
+
+## What G3 decides
+
+- A status is a name with a tick it ends at: the client stops feeling it at that very tick, without
+  a word from the server. The time left is what is saved, so none passes while the player is away.
+- Two statuses of one name are never held: `again` says what a second does. 32 names at most; one
+  more is not given.
+- Percentages of a same value add up, over statuses and times, from nothing at all to five times;
+  a body that would then outrun its own collisions is only slowed. A flight is never made faster:
+  that is a right (`MoveAbilities`).
+- A fluid has its status start again once a second while a body is in it, whatever `again` says, so
+  that being in it costs no message a tick, and gives one of a second at least. One that lasts longer already is left alone.
+- While its player is being placed as it enters, a status waits. One that is over while its player is
+  dead is over: what follows it is given when the player is back, and lost if it leaves first.
+- One that forbids a flight waits for its player to be out of the blocks it goes through. Gravity
+  never goes so low that a body does not come down.
+- `then` may lead back to a status before it: each lasts a tick at least, so a loop only turns.
+- A harm that took nothing (resisted, or a free builder's) gives no status.
+- One who builds freely has statuses as others do, body included; its gauges are spared.
 
 ## Bounds
 

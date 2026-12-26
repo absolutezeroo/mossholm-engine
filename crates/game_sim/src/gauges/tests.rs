@@ -242,3 +242,59 @@ fn a_harm_takes_from_a_gauge_and_spares_who_builds_freely() {
     assert!(!gauges.harm(&mut held, 1, 1_500, 0));
     assert!(gauges.harm(&mut held, 0, 1_500, 0));
 }
+
+/// What a status moves adds to a gauge's own changes, from the tick it is there to the one it goes, and
+/// says what killed.
+#[test]
+fn a_status_moves_a_gauge_until_it_is_taken_away() {
+    let life = "(max: 10, at_min: die, changes: [(each_s: 1)])";
+    let gauges = gauges(&[("life.ron", life)]);
+    let mut held = gauges.held(0, |_| None);
+    let poison = Move {
+        gauge: 0,
+        each_s: -3_000,
+        harm: Some("m:poison".into()),
+    };
+    let sway = |moves| Sway {
+        moves,
+        resists: Vec::new(),
+    };
+    held.set_sway(sway(vec![poison.clone()]), 0);
+    assert!(gauges.step(&mut held, Doing::default(), 0));
+    assert_eq!(gauges.value(&held, 0, seconds(1)), Some(8_000));
+    // One who builds freely: what gives still does, what takes does not.
+    assert!(gauges.step(&mut held, Doing::BUILDS_FREELY, seconds(1)));
+    assert_eq!(gauges.value(&held, 0, seconds(2)), Some(9_000));
+    assert!(gauges.step(&mut held, Doing::default(), seconds(2)));
+    // The same again changes nothing.
+    held.set_sway(sway(vec![poison.clone()]), seconds(2));
+    assert!(!gauges.step(&mut held, Doing::default(), seconds(2)));
+    assert_eq!(gauges.killed_by(&held, seconds(60)), Some("m:poison"));
+    // Half resisted, then whole: it takes that much less, and is no longer what kills.
+    for (percent, after) in [(50, 6_500), (100, 8_000)] {
+        let mut held = held.clone();
+        let resists = vec![("m:poison".into(), percent)];
+        let moves = vec![poison.clone()];
+        held.set_sway(Sway { moves, resists }, seconds(3));
+        assert!(gauges.step(&mut held, Doing::default(), seconds(3)));
+        assert_eq!(gauges.value(&held, 0, seconds(4)), Some(after), "{percent}");
+    }
+    // One for a gauge there is not moves none.
+    let nowhere = Move { gauge: 7, ..poison };
+    held.set_sway(sway(vec![nowhere]), seconds(3));
+    assert!(gauges.step(&mut held, Doing::default(), seconds(3)));
+    assert_eq!(gauges.value(&held, 0, seconds(4)), Some(8_000));
+}
+
+/// A gauge's own change that is a harm is resisted as any other.
+#[test]
+fn a_gauge_s_own_harm_is_resisted_too() {
+    let life = r#"(max: 10, changes: [(each_s: -2, harm: "m:thirst"), (each_s: -1)])"#;
+    let gauges = gauges(&[("life.ron", life)]);
+    let mut held = gauges.held(0, |_| None);
+    let resists = vec![("m:thirst".into(), 100)];
+    let moves = Vec::new();
+    held.set_sway(Sway { moves, resists }, 0);
+    assert!(gauges.step(&mut held, Doing::default(), 0));
+    assert_eq!(gauges.value(&held, 0, seconds(1)), Some(9_000));
+}

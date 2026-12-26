@@ -4,11 +4,13 @@ use game_net::IntentChannel;
 use game_persistence::IdentityProvider;
 use game_protocol::{ClientIntent, GaugesNow, MoveInput, WorldToClient};
 use game_server::{ContentRules, ServerRights, TouchRules};
-use game_sim::{GaugeNames, MoveAbilities};
+use game_sim::{GaugeNames, MoveAbilities, Statuses};
 use lightyear::prelude::MessageSender;
 
 use crate::commands::{command_replies, send_command};
 use crate::support::{Net, NetOptions, Received, hold_buttons, server_player};
+
+const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1)"#;
 
 /// Client: what it was told of its gauges.
 fn told(net: &Net) -> Vec<GaugesNow> {
@@ -132,4 +134,56 @@ fn a_player_dies_and_comes_back_when_it_asks() {
     net.step_until(|net| told(net).last().is_some_and(whole));
     net.steps(30);
     assert_eq!(deaths(&net).0, 1);
+}
+
+/// A status given on the server is predicted by its client: held on both sides, it walks slower there
+/// too, and both are rid of it once its time is over.
+#[test]
+fn a_status_slows_its_player_on_both_sides_until_it_is_over() {
+    let mut net = Net::with(NetOptions {
+        allow_cheats: true,
+        ..NetOptions::near()
+    });
+    let own = net.own_player();
+    let shipped = game_content::test_support::shipped();
+    let manifest = game_content::pack::parse_manifest(MANIFEST).unwrap();
+    let statuses = game_content::statuses::StatusSource {
+        dir: "content/m",
+        manifest: &manifest,
+        files: &[("held.ron", "(lasts_s: 2, body: (walk: -100))")],
+    };
+    let harms = game_content::harms::PackHarms::default();
+    // The shipped fluids name statuses of their own pack: none is asked about here.
+    let mut loaded = shipped;
+    loaded.rules.fluids.clear();
+    let statuses = game_content::statuses::load_statuses(&[statuses], &loaded, &harms).unwrap();
+    game_server::insert_content_rules(
+        &mut net.server,
+        std::sync::Arc::new(ContentRules {
+            statuses: statuses.into(),
+            ..ContentRules::default()
+        }),
+    );
+    let owner =
+        (net.server.world().resource::<ServerRights>()).rights_of(IdentityProvider::LocalHost);
+    net.server.world_mut().entity_mut(net.link).insert(owner);
+    let here = |net: &Net| {
+        let statuses = net.client.world().get::<Statuses>(own);
+        statuses.is_some_and(|statuses| statuses.iter().len() == 1)
+    };
+
+    send_command(&mut net, 1, "status held");
+    net.step_until(|net| here(net));
+    hold_buttons(&mut net, MoveInput::FORWARD);
+    // What the client had already asked for before it knew is behind it.
+    net.steps(10);
+    let (before, ..) = server_player(&mut net);
+    net.steps(20);
+    let (after, ..) = server_player(&mut net);
+    assert_eq!((after.0.x, after.0.z), (before.0.x, before.0.z));
+
+    net.step_until(|net| !here(net));
+    net.steps(30);
+    let (walked, ..) = server_player(&mut net);
+    assert_ne!((walked.0.x, walked.0.z), (before.0.x, before.0.z));
 }

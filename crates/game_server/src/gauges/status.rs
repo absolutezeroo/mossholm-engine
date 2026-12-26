@@ -1,0 +1,472 @@
+//! What lasts on a player (ADR 0086): the packs' statuses on the world's numbers ([`StatusKinds`]), and
+//! what becomes of a player's as they are given, last and end ([`Lasting`]). Its `Statuses`, replicated
+//! and predicted, says which it has; what they do to its gauges and to what harms it is worked out
+//! again only when they change.
+
+use bevy::prelude::*;
+use game_content::blocks::FluidContact;
+use game_content::statuses::{Again, Cannot, PackStatuses, StatusBody, StatusRules};
+use game_persistence::{MAX_SAVED_STATUSES, StoredStatus};
+use game_protocol::{BoundedList, ContentName};
+use game_sim::{
+    BodyChange, GaugeNames, Gauges, MAX_STATUS_TICKS, MAX_STATUSES, Move, Status, Statuses, Sway,
+    TICK_HZ, Tick, status_ticks,
+};
+
+use super::PlayerGauges;
+use super::harm::{BodyRules, Hit};
+use crate::mechanisms::{HarmKind, TouchRules};
+use crate::world::WorldClock;
+
+/// The most statuses kept for a player that no pack here has.
+const MAX_STRANGERS: usize = MAX_SAVED_STATUSES - MAX_STATUSES;
+
+/// A status of the packs, on the world's numbers.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub(crate) struct StatusKind {
+    pub name: ContentName,
+    /// In ticks; `None`: until something ends it.
+    lasts: Option<u32>,
+    again: Again,
+    /// What it moves as time passes, counted once.
+    moves: Vec<Move>,
+    /// What it adds to a gauge as it is given, in thousandths, and the kind of harm that is.
+    once: Vec<(usize, i32, Option<u16>)>,
+    /// What it changes of the body, counted once.
+    body: BodyChange,
+    /// The part of each kind of harm it takes away, in hundredths, counted once.
+    resists: Vec<(u16, u8)>,
+    survives_death: bool,
+    then: Option<u16>,
+}
+
+/// The packs' statuses, sorted by name: the place of one is its number.
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub(crate) struct StatusKinds(Vec<StatusKind>);
+
+impl StatusKinds {
+    /// What names a gauge or a harm that is not there does nothing: the content's loader checked them.
+    pub fn new(packs: &PackStatuses, touch: &TouchRules, gauges: &GaugeNames) -> Self {
+        let named: Vec<(ContentName, &StatusRules)> = packs
+            .iter()
+            .filter_map(|(name, rules)| Some((ContentName::new(name)?, rules)))
+            .collect();
+        let number = |name: &str| {
+            let at = named.binary_search_by(|(other, _)| other.as_str().cmp(name));
+            u16::try_from(at.ok()?).ok()
+        };
+        let kinds = named.iter().map(|(name, rules)| {
+            let moved = |harm: &Option<String>| harm.as_deref().map(Into::into);
+            StatusKind {
+                name: name.clone(),
+                lasts: rules
+                    .lasts_s
+                    .map(|ms| status_ticks(u32::try_from(ms).unwrap_or(1))),
+                again: rules.again,
+                moves: (rules.gauges.iter())
+                    .filter(|gauge| gauge.each_s != 0)
+                    .filter_map(|gauge| {
+                        Some(Move {
+                            gauge: gauges.number(&gauge.gauge)?,
+                            each_s: gauge.each_s,
+                            harm: moved(&gauge.harm),
+                        })
+                    })
+                    .collect(),
+                once: (rules.gauges.iter())
+                    .filter(|gauge| gauge.once != 0)
+                    .filter_map(|gauge| {
+                        let harm = gauge.harm.as_deref().and_then(|harm| touch.kind(harm));
+                        Some((gauges.number(&gauge.gauge)?, gauge.once, harm))
+                    })
+                    .collect(),
+                body: change(rules.body, &rules.cannot),
+                resists: (0..)
+                    .zip(touch.kinds())
+                    .filter_map(|(number, kind)| {
+                        let resisted = family(touch, kind)
+                            .filter_map(|kind| rules.resists.get(&kind.name))
+                            .max()?;
+                        Some((number, *resisted))
+                    })
+                    .collect(),
+                survives_death: rules.survives_death,
+                then: rules.then.as_deref().and_then(number),
+            }
+        });
+        Self(kinds.collect())
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn get(&self, kind: u16) -> Option<&StatusKind> {
+        self.0.get(usize::from(kind))
+    }
+
+    /// The number of the status of that full name.
+    pub fn number(&self, name: &str) -> Option<u16> {
+        let at = (self.0).binary_search_by(|kind| kind.name.as_str().cmp(name));
+        u16::try_from(at.ok()?).ok()
+    }
+
+    /// The number of the status `name` names: its full name, or the part after the pack when one
+    /// status alone has it.
+    pub fn named(&self, name: &str) -> Option<u16> {
+        if let Some(kind) = self.number(name) {
+            return Some(kind);
+        }
+        let mut found = (0..).zip(&self.0).filter(|(_, kind)| {
+            (kind.name.as_str().split_once(':')).is_some_and(|(_, path)| path == name)
+        });
+        let (kind, _) = found.next()?;
+        found.next().is_none().then_some(kind)
+    }
+
+    fn of(&self, held: &Status) -> Option<&StatusKind> {
+        self.get(self.number(held.name.as_str())?)
+    }
+}
+
+/// `kind` and the kinds of harm it is one of, from the nearest.
+fn family<'a>(
+    touch: &'a TouchRules,
+    kind: &'a HarmKind,
+) -> impl Iterator<Item = &'a HarmKind> + 'a {
+    std::iter::successors(Some(kind), |kind| {
+        let parent = touch.kind(kind.kind_of.as_deref()?)?;
+        touch.kinds().get(usize::from(parent))
+    })
+    // The loader refuses a loop; one would still end here.
+    .take(touch.kinds().len())
+}
+
+fn change(body: StatusBody, cannot: &[Cannot]) -> BodyChange {
+    let StatusBody {
+        walk,
+        sprint,
+        jump,
+        gravity,
+        climb,
+        swim,
+        fly,
+    } = body;
+    BodyChange {
+        walk,
+        sprint,
+        jump,
+        gravity,
+        climb,
+        swim,
+        fly,
+        cannot: cannot.iter().fold(0, |bits, cannot| {
+            bits | match cannot {
+                Cannot::Sprint => BodyChange::NO_SPRINT,
+                Cannot::Sneak => BodyChange::NO_SNEAK,
+                Cannot::Jump => BodyChange::NO_JUMP,
+                Cannot::Climb => BodyChange::NO_CLIMB,
+                Cannot::Swim => BodyChange::NO_SWIM,
+                Cannot::Fly => BodyChange::NO_FLY,
+            }
+        }),
+    }
+}
+
+/// When something becomes of a player's statuses: between two ticks.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) struct Moment {
+    /// The world's clock, which gauges go by.
+    clock: u64,
+    /// The first tick the player moves in after it.
+    next: Tick,
+}
+
+impl Moment {
+    /// Once the tick `tick` is over.
+    pub fn after(tick: Tick, clock: WorldClock) -> Self {
+        Self {
+            clock: clock.ticks(),
+            next: Tick(tick.0.wrapping_add(1)),
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) const fn clock(self) -> u64 {
+        self.clock
+    }
+
+    /// How many ticks it is after `earlier`.
+    const fn since(self, earlier: Self) -> u32 {
+        self.next.0.wrapping_sub(earlier.next.0)
+    }
+
+    /// The first tick after `ticks` of them.
+    fn plus(self, ticks: u32) -> u32 {
+        self.next.0.wrapping_add(ticks.min(MAX_STATUS_TICKS))
+    }
+}
+
+/// A player's statuses with all they act on.
+pub(crate) struct Lasting<'a, 'w> {
+    pub bodies: &'a BodyRules,
+    pub rules: &'a Gauges,
+    pub gauges: &'a mut PlayerGauges,
+    /// Written only when they change: each write is sent to the clients.
+    pub statuses: &'a mut Mut<'w, Statuses>,
+    pub at: Moment,
+}
+
+impl Lasting<'_, '_> {
+    /// Gives the status `kind` for `lasts` ticks, or for as long as its file says; `false` when that
+    /// does nothing: no such status, one that is not given again, or one too many.
+    pub fn give(&mut self, kind: u16, lasts: Option<u32>) -> bool {
+        let bodies = self.bodies;
+        let Some(kind) = bodies.statuses.get(kind) else {
+            return false;
+        };
+        let at = self.at;
+        let lasts = lasts.or(kind.lasts);
+        let until = lasts.map(|lasts| at.plus(lasts));
+        let mut list = self.statuses.iter().cloned().collect::<Vec<_>>();
+        if let Some(held) = list.iter_mut().find(|held| held.name == kind.name) {
+            match kind.again {
+                Again::Ignore => return false,
+                Again::Replace => held.until = until,
+                Again::Extend => {
+                    held.until = (held.left(at.next).zip(lasts))
+                        .map(|(left, lasts)| at.plus(left.saturating_add(lasts)));
+                }
+                Again::Stack(most) => {
+                    held.until = until;
+                    held.times = held.times.saturating_add(1).min(most.max(1));
+                    held.body = kind.body.times(held.times);
+                }
+            }
+        } else if list.len() < MAX_STATUSES {
+            list.push(Status {
+                name: kind.name.clone(),
+                times: 1,
+                until,
+                body: kind.body,
+            });
+        } else {
+            return false;
+        }
+        self.write(list);
+        self.once(kind);
+        true
+    }
+
+    /// Takes the status `kind` off; whether the player had it.
+    pub fn end(&mut self, kind: u16) -> bool {
+        let bodies = self.bodies;
+        let name = bodies.statuses.get(kind).map(|kind| &kind.name);
+        self.keep(|held| Some(&held.name) != name)
+    }
+
+    /// The player died: it keeps those that say so.
+    pub(super) fn die(&mut self) {
+        let bodies = self.bodies;
+        let kinds = &bodies.statuses;
+        self.keep(|held| kinds.of(held).is_some_and(|kind| kind.survives_death));
+    }
+
+    /// The player entered at `entered`, and was being placed until the tick that is over: what did
+    /// nothing to its gauges meanwhile loses none of its time.
+    pub(super) fn placed(&mut self, entered: Moment) {
+        let waited = self.at.since(entered).saturating_sub(1);
+        if waited == 0 || waited > MAX_STATUS_TICKS {
+            return;
+        }
+        let mut list = self.statuses.iter().cloned().collect::<Vec<_>>();
+        let mut moved = false;
+        for held in &mut list {
+            if let Some(until) = &mut held.until {
+                *until = until.wrapping_add(waited);
+                moved = true;
+            }
+        }
+        if moved {
+            self.write(list);
+        }
+    }
+
+    /// What the tick that is over does to them, its player being in the fluid of `contact`: those whose
+    /// time is over end, then come those that follow them, and what the fluid and harms give.
+    pub(super) fn step(&mut self, contact: Option<&FluidContact>) {
+        let bodies = self.bodies;
+        let next = self.at.next;
+        let over: Vec<u16> = (self.statuses.iter())
+            .filter(|held| !held.holds(next))
+            .filter_map(|held| bodies.statuses.of(held)?.then)
+            .collect();
+        self.keep(|held| held.holds(next));
+        for kind in over {
+            self.give(kind, None);
+        }
+        if let Some(contact) = contact {
+            self.keep(|held| !(contact.ends.iter()).any(|name| name == held.name.as_str()));
+            let gives = contact.gives.as_deref();
+            if let Some(kind) = gives.and_then(|name| bodies.statuses.number(name)) {
+                self.renew(kind);
+            }
+        }
+        for kind in std::mem::take(&mut self.gauges.harmed.gives) {
+            self.give(kind, None);
+        }
+    }
+
+    /// Gives the status `kind`, or has it last its whole time again if it is held: once a second at
+    /// most, as each change of a status is sent, and never less than it had.
+    fn renew(&mut self, kind: u16) {
+        let bodies = self.bodies;
+        let Some(status) = bodies.statuses.get(kind) else {
+            return;
+        };
+        let Some(held) = self.statuses.iter().find(|held| held.name == status.name) else {
+            self.give(kind, None);
+            return;
+        };
+        let Some((left, lasts)) = held.left(self.at.next).zip(status.lasts) else {
+            return;
+        };
+        if left.saturating_add(TICK_HZ.min(lasts / 2).max(1)) > lasts {
+            return;
+        }
+        let until = Some(self.at.plus(lasts));
+        let mut list = self.statuses.iter().cloned().collect::<Vec<_>>();
+        for held in &mut list {
+            if held.name == status.name {
+                held.until = until;
+            }
+        }
+        self.write(list);
+    }
+
+    /// Keeps those `kept` says; whether one went.
+    fn keep(&mut self, kept: impl Fn(&Status) -> bool) -> bool {
+        if self.statuses.iter().all(&kept) {
+            return false;
+        }
+        let list = self.statuses.iter().filter(|held| kept(held)).cloned();
+        let list = list.collect();
+        self.write(list);
+        true
+    }
+
+    fn write(&mut self, list: Vec<Status>) {
+        let Some(list) = BoundedList::new(list) else {
+            return;
+        };
+        self.statuses.0 = list;
+        self.settle();
+    }
+
+    /// Works out again what all of them do to the gauges and to what harms.
+    pub(super) fn settle(&mut self) {
+        let mut moves: Vec<Move> = Vec::new();
+        let mut resists: Vec<(u16, u8)> = Vec::new();
+        for held in self.statuses.iter() {
+            let Some(kind) = self.bodies.statuses.of(held) else {
+                continue;
+            };
+            moves.extend(kind.moves.iter().map(|one| Move {
+                each_s: one.each_s.saturating_mul(i32::from(held.times)),
+                ..one.clone()
+            }));
+            for &(harm, percent) in &kind.resists {
+                let percent = percent.saturating_mul(held.times);
+                match resists.iter_mut().find(|(other, _)| *other == harm) {
+                    Some((_, all)) => *all = all.saturating_add(percent).min(100),
+                    None => resists.push((harm, percent.min(100))),
+                }
+            }
+        }
+        let named = resists.iter().filter_map(|&(harm, percent)| {
+            let kind = self.bodies.kind(harm)?;
+            Some((kind.name.as_str().into(), percent))
+        });
+        let sway = Sway {
+            moves,
+            resists: named.collect(),
+        };
+        self.gauges.held.set_sway(sway, self.at.clock);
+        self.gauges.harmed.resists = resists;
+    }
+
+    /// What a status does to gauges as it is given.
+    fn once(&mut self, kind: &StatusKind) {
+        let (bodies, rules, now) = (self.bodies, self.rules, self.at.clock);
+        let PlayerGauges {
+            held, harmed, told, ..
+        } = &mut *self.gauges;
+        for &(gauge, amount, harm) in &kind.once {
+            let moved = match harm {
+                _ if amount > 0 => rules.add(held, gauge, amount, now).is_some(),
+                Some(kind) => {
+                    let hit = Hit {
+                        kind,
+                        amount: amount.saturating_neg(),
+                        every: 0,
+                    };
+                    harmed.take(bodies, rules, held, hit, now, false)
+                }
+                None => rules.harm(held, gauge, amount.saturating_neg(), now),
+            };
+            *told &= !moved;
+        }
+    }
+}
+
+/// The statuses a player whose rows are `stored` enters the world with, `dead` or not, and the rows to
+/// keep as they are: those of packs that are not here.
+pub(crate) fn entering(
+    kinds: &StatusKinds,
+    stored: &[StoredStatus],
+    dead: bool,
+    at: Moment,
+) -> (Statuses, Vec<StoredStatus>) {
+    let mut held = Vec::new();
+    let mut strangers = Vec::new();
+    for row in stored {
+        let Some(kind) = kinds.number(&row.status).and_then(|kind| kinds.get(kind)) else {
+            if strangers.len() < MAX_STRANGERS {
+                strangers.push(row.clone());
+            }
+            continue;
+        };
+        if held.len() >= MAX_STATUSES || (dead && !kind.survives_death) {
+            continue;
+        }
+        let most = match kind.again {
+            Again::Stack(most) => most.max(1),
+            Again::Replace | Again::Extend | Again::Ignore => 1,
+        };
+        let times = row.times.min(most).max(1);
+        held.push(Status {
+            name: kind.name.clone(),
+            times,
+            // One whose file has given it an end since gets it.
+            until: row.left.or(kind.lasts).map(|left| at.plus(left)),
+            body: kind.body.times(times),
+        });
+    }
+    let held = BoundedList::new(held).unwrap_or_default();
+    (Statuses(held), strangers)
+}
+
+/// The rows of the statuses `held`, with `strangers`, by name.
+pub(super) fn rows(held: &Statuses, strangers: &[StoredStatus], at: Moment) -> Vec<StoredStatus> {
+    let held = held.iter().filter(|held| held.holds(at.next));
+    let mut rows: Vec<StoredStatus> = held
+        .map(|held| StoredStatus {
+            status: held.name.as_str().to_owned(),
+            times: held.times.max(1),
+            left: held.left(at.next),
+        })
+        .chain(strangers.iter().cloned())
+        .collect();
+    rows.sort_unstable_by(|a, b| a.status.cmp(&b.status));
+    rows
+}

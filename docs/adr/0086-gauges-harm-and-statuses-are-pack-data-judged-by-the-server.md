@@ -31,7 +31,7 @@ Chosen option: **1**. Option 2 calls every script for every player all the time,
 
 > Summary: in the context of packs that own every rule, facing scripts that are bounded and never predicted, we choose gauges, harm and statuses as pack data computed by the engine, with events and commands for scripts, to get rules that hold whatever a script does, accepting that a rule the files cannot say waits for a script's reaction, one tick later.
 
-1. **Three kinds of files**: `gauges/`, `harms/`, `statuses/`. The content hash holds what a client reads of them, and nothing of a harm. The word "effect" stays that of particles (ADR 0083), in files and in the script API.
+1. **Three kinds of files**: `gauges/`, `harms/`, `statuses/`. The content hash holds what a client reads of a gauge (its name and bounds), and nothing of a harm nor of a status: what a client predicts of a status is carried by the player that has it, so changing one asks nothing of a client. The word "effect" stays that of particles (ADR 0083), in files and in the script API.
 2. **A gauge is a value, a rate and the tick they were true at.** Its present value is worked out when asked. The server acts only when a rate changes or a bound or a mark is reached, at a tick known in advance. It counts the world's clock (ADR 0052) while its player is in the world.
 3. **Changes of a status add up whatever their order**: amounts first, then percentages of a same value summed together, then the bounds.
 4. **What changes a movement is a status**, replicated and predicted with the tick it ends at. No script and no gauge writes a speed. A gauge a movement spends (a sprint) is computed in `game_sim` on both sides; the others are the server's, sent when their rate changes.
@@ -44,7 +44,7 @@ Chosen option: **1**. Option 2 calls every script for every player all the time,
 - Positive: a gauge at rest costs nothing; rules hold with no script; a script adds what the files cannot say.
 - Negative: a new `CONTENT_HASH_VERSION`, a new `PROTOCOL_VERSION`, a migration and more commands and events in the script API, all numbered after the scripts' own work lands.
 - Negative: a status given by the server costs its player one correction when it changes a movement.
-- `ignites` of a fluid's contact becomes the name of a status: the engine names none.
+- `ignites` and `extinguishes` of a fluid's contact are replaced by the statuses it `gives` and `ends`: the engine names none.
 
 ### Confirmation
 

@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 use game_persistence::{
     ChunkKey, GaugeSave, ItemOp, JournalEdit, MetaChange, MetaKey, ModWrite, NewPlayer,
-    PermissionChange, PlayerJoin, PlayerSave, SkyRow, SurfaceWrite,
+    PermissionChange, PlayerJoin, PlayerSave, SkyRow, StatusSave, SurfaceWrite,
 };
 use game_sim::Tick;
 use game_voxel::ChunkPos;
@@ -86,6 +86,16 @@ impl ChunkSaves {
             return false;
         }
         self.players.gauges(save);
+        true
+    }
+
+    /// Records `save`, every status a player has (ADR 0086), as [`Self::record_player_save`].
+    #[must_use]
+    pub(crate) fn record_statuses(&mut self, save: StatusSave) -> bool {
+        if self.halted {
+            return false;
+        }
+        self.players.statuses(save);
         true
     }
 

@@ -4,16 +4,16 @@
 //! computes the rest. Saved with the player (`session/saves.rs`), so a player who is away keeps what
 //! it had.
 //!
-//! What harms a player is in [`harm`], what becomes of one whose gauge that kills is empty in
-//! [`death`].
+//! What lasts on a player is in [`status`], what harms it in [`harm`], what becomes of one whose gauge
+//! that kills is empty in [`death`].
 
 use bevy::prelude::*;
 use game_net::{PaysForBlocks, WorldChannel};
-use game_persistence::StoredGauge;
+use game_persistence::{StoredGauge, StoredStatus};
 use game_protocol::{BoundedList, GaugeNow, GaugesNow, WorldToClient};
 use game_sim::{
-    Blocks, Bodies, BodyState, Doing, GaugeNames, Gauges, GaugesHeld, MoveAbilities, MoveState,
-    PrevSimPos, SimPos, Tick, VoxelWorld, doing,
+    Blocks, Bodies, BodyChange, BodyState, Doing, GaugeNames, Gauges, GaugesHeld, MoveAbilities,
+    MoveState, PrevSimPos, SimPos, Statuses, Tick, VoxelWorld, doing,
 };
 use lightyear::prelude::{ControlledBy, MessageSender};
 
@@ -24,12 +24,14 @@ use crate::world::WorldClock;
 
 pub(crate) mod death;
 mod harm;
+mod status;
 #[cfg(test)]
 mod tests;
 
 pub(crate) use death::Dead;
 pub(crate) use harm::BodyRules;
 use harm::{Harmed, Hit, Where};
+pub(crate) use status::{Lasting, Moment, StatusKinds, entering as statuses_entering};
 
 /// The rules of the packs' gauges, on the numbers of [`GaugeNames`].
 #[derive(Resource, Deref, Debug, Default)]
@@ -44,6 +46,12 @@ pub(crate) struct PlayerGauges {
     told: bool,
     /// What the database was last given, by number.
     saved: Vec<i32>,
+    /// Its statuses of packs that are not here, saved again with the others.
+    strangers: Vec<StoredStatus>,
+    /// When it entered, until its first tick in the world: its statuses wait for it.
+    entered: Option<Moment>,
+    /// The statuses the database holds of it; `None` when that is not known.
+    statuses_saved: Option<Vec<StoredStatus>>,
 }
 
 impl PlayerGauges {
@@ -60,7 +68,21 @@ impl PlayerGauges {
             harmed: Harmed::default(),
             told: false,
             saved: Vec::new(),
+            ..Self::default()
         }
+    }
+
+    /// Its statuses are those the rows `stored` gave at `at`, but for the rows `strangers`.
+    pub fn with_statuses(
+        mut self,
+        stored: Vec<StoredStatus>,
+        strangers: Vec<StoredStatus>,
+        at: Moment,
+    ) -> Self {
+        self.strangers = strangers;
+        self.entered = Some(at);
+        self.statuses_saved = Some(stored);
+        self
     }
 
     pub fn value(&self, rules: &Gauges, number: usize, now: u64) -> Option<i32> {
@@ -110,14 +132,16 @@ impl PlayerGauges {
     /// Stops every gauge: its player is dead.
     fn stop(&mut self, rules: &Gauges, now: u64) {
         rules.stop(&mut self.held, now);
-        self.harmed = Harmed::default();
+        self.harmed.forget();
         self.told = false;
     }
 
     /// What a player comes back from death with.
     fn come_back(&mut self, rules: &Gauges, now: u64) {
         rules.come_back(&mut self.held, now);
-        self.harmed = Harmed::default();
+        self.harmed.forget();
+        // One who entered dead was not only being placed.
+        self.entered = None;
         self.told = false;
     }
 
@@ -151,6 +175,22 @@ impl PlayerGauges {
     pub fn not_saved(&mut self) {
         self.saved.clear();
     }
+
+    /// The same as [`Self::to_save`] of its statuses `held`, all of them.
+    pub fn statuses_to_save(&mut self, held: &Statuses, at: Moment) -> Option<Vec<StoredStatus>> {
+        let rows = status::rows(held, &self.strangers, at);
+        let known = self.statuses_saved.as_ref();
+        if known.is_some_and(|known| *known == rows) {
+            return None;
+        }
+        self.statuses_saved = Some(rows.clone());
+        Some(rows)
+    }
+
+    /// [`Self::statuses_to_save`] was refused: what the database holds is no longer known.
+    pub fn statuses_not_saved(&mut self) {
+        self.statuses_saved = None;
+    }
 }
 
 pub(crate) fn plugin(app: &mut App) {
@@ -164,7 +204,31 @@ pub(crate) fn plugin(app: &mut App) {
             .run_if(crate::shutdown::running),
     );
     app.init_resource::<BodyRules>()
-        .add_observer(death::leave_all);
+        .add_observer(death::leave_all)
+        .add_observer(settle_entering);
+}
+
+/// Works out what a player's statuses do as it enters: nothing did yet.
+fn settle_entering(
+    added: On<'_, '_, Add<Statuses>>,
+    (rules, bodies): (Option<Res<'_, GaugeRules>>, Res<'_, BodyRules>),
+    (clock, tick): (Option<Res<'_, WorldClock>>, Option<Res<'_, Tick>>),
+    mut players: Query<'_, '_, (&mut PlayerGauges, &mut Statuses)>,
+) {
+    let (Some(rules), Some(clock), Some(tick)) = (rules, clock, tick) else {
+        return;
+    };
+    let Ok((mut gauges, mut statuses)) = players.get_mut(added.entity) else {
+        return;
+    };
+    Lasting {
+        bodies: &bodies,
+        rules: &rules,
+        gauges: &mut gauges,
+        statuses: &mut statuses,
+        at: Moment::after(*tick, *clock),
+    }
+    .settle();
 }
 
 /// What each player in the world is doing, how fast its gauges go for it, what harms it, and whether it
@@ -181,7 +245,7 @@ fn step(
     ),
     rules: Option<Res<'_, GaugeRules>>,
     content: Res<'_, BodyRules>,
-    clock: Res<'_, WorldClock>,
+    (clock, tick): (Res<'_, WorldClock>, Res<'_, Tick>),
     mut players: Query<
         '_,
         '_,
@@ -190,6 +254,7 @@ fn step(
             (&SimPos, &PrevSimPos, &MoveState, Option<&BodyState>),
             Has<PaysForBlocks>,
             &mut PlayerGauges,
+            Option<&mut Statuses>,
             Option<&mut MoveAbilities>,
         ),
         (Without<Placing>, Without<Dead>),
@@ -199,25 +264,56 @@ fn step(
     let (Some(blocks), Some(rules)) = (blocks, rules) else {
         return;
     };
-    if rules.is_empty() {
+    if rules.is_empty() && content.statuses.is_empty() {
         return;
     }
+    let at = Moment::after(*tick, *clock);
     let now = clock.ticks();
-    for (entity, (feet, before, movement, state), pays, mut gauges, abilities) in &mut players {
-        let body = bodies.of(state);
+    for (entity, (feet, before, movement, state), pays, mut gauges, mut statuses, abilities) in
+        &mut players
+    {
+        let own = bodies.of(state);
+        // As it moved in the tick that is over: what a status forbids it did not do.
+        let change =
+            (statuses.as_ref()).map_or_else(BodyChange::default, |statuses| statuses.body(*tick));
+        let body = if change == BodyChange::default() {
+            own
+        } else {
+            change.on(&own)
+        };
         let places = (before.0, feet.0);
         let breathable = |fluid| content.breathable(fluid);
-        let Some((doing, fluid)) = doing(&world, &blocks, &body, places, movement, breathable)
-        else {
+        let found = doing(&world, &blocks, &body, places, movement, breathable);
+        let gauges = gauges.bypass_change_detection();
+        if let Some(statuses) = &mut statuses {
+            // Through blocks, it touches nothing.
+            let contact = (found.and_then(|(_, fluid)| fluid))
+                .filter(|_| !movement.noclipping())
+                .and_then(|fluid| content.flow.contact(fluid));
+            let mut lasting = Lasting {
+                bodies: &content,
+                rules: &rules,
+                gauges,
+                statuses,
+                at,
+            };
+            if let Some(entered) = lasting.gauges.entered.take() {
+                lasting.placed(entered);
+            }
+            lasting.step(contact);
+        }
+        let Some((doing, fluid)) = found else {
+            // Next to a cell that is not loaded it goes on as it did, but for what is over.
+            let doing = gauges.held.doing();
+            gauges.told &= !rules.step(&mut gauges.held, doing, now);
             continue;
         };
         let doing = doing.with(Doing::BUILDS_FREELY, !pays);
-        let gauges = gauges.bypass_change_detection();
         let PlayerGauges {
             held, harmed, told, ..
         } = gauges;
         let changed = rules.step(held, doing, now);
-        let at = Where {
+        let place = Where {
             world: &world,
             registry: &blocks,
             body: &body,
@@ -226,12 +322,22 @@ fn step(
             sneaks: doing.has(Doing::SNEAKING),
             fluid,
         };
-        let took = harmed.step(&content, &rules, held, &at, now);
+        let took = harmed.step(&content, &rules, held, &place, now);
         *told &= !(changed || took);
         let Some(killer) = gauges.dies(&content, &rules, now) else {
             continue;
         };
         gauges.stop(&rules, now);
+        if let Some(statuses) = &mut statuses {
+            let mut lasting = Lasting {
+                bodies: &content,
+                rules: &rules,
+                gauges,
+                statuses,
+                at,
+            };
+            lasting.die();
+        }
         if let Some(mut abilities) = abilities {
             abilities.inert = true;
         }

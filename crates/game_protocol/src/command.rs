@@ -88,8 +88,15 @@ impl<const MAX: usize> Visitor<'_> for BoundedTextVisitor<MAX> {
 }
 
 /// At most `MAX` items, checked at decode before reading past the bound.
-#[derive(Clone, PartialEq, Eq, Debug, Default)]
+#[derive(Clone, PartialEq, Eq, Debug)]
 pub struct BoundedList<T, const MAX: usize>(Vec<T>);
+
+/// By hand: a derived one would ask it of `T` too.
+impl<T, const MAX: usize> Default for BoundedList<T, MAX> {
+    fn default() -> Self {
+        Self(Vec::new())
+    }
+}
 
 impl<T, const MAX: usize> BoundedList<T, MAX> {
     /// `items`, or `None` past `MAX`.

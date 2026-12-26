@@ -5,7 +5,7 @@ use super::*;
 /// A pack's fluid (ADR 0047), as written in a block file: `{motion}` and `{renewable}` filled in.
 pub(super) fn fluid_file(spread: &str, motion: &str) -> String {
     format!(
-        "(color: (1, 1, 1), solid: false, opaque: false, placeable: false,\n components: [fluid(\n spread: ({spread}),\n motion: ({motion}),\n contact: (breathable: false, damage: 0, ignites: false, extinguishes: true, resets_fall: true))])"
+        "(color: (1, 1, 1), solid: false, opaque: false, placeable: false,\n components: [fluid(\n spread: ({spread}),\n motion: ({motion}),\n contact: (breathable: false, damage: 0, resets_fall: true))])"
     )
 }
 
@@ -119,7 +119,8 @@ fn a_fluid_generates_its_levels_and_is_liquid() {
             }),
         }
     );
-    assert!(rule.contact.extinguishes && rule.contact.resets_fall);
+    assert!(rule.contact.resets_fall);
+    assert!(rule.contact.gives.is_none() && rule.contact.ends.is_empty());
 }
 
 /// ADR 0047: every out-of-range value of a fluid is an error at the component's line, all at
@@ -386,4 +387,19 @@ fn a_fluid_is_never_placeable() {
         &errors(&[block("flow", &file)]),
         "a `fluid` is never placed as a block",
     );
+}
+
+/// ADR 0086: what it gives it does not end, and it ends so many at most.
+#[test]
+fn a_fluid_does_not_end_the_status_it_gives() {
+    let contact = |more: &str| {
+        let file = fluid_file(SPREAD, MOTION);
+        file.replace("resets_fall: true", &format!("resets_fall: true, {more}"))
+    };
+    let both = r#"gives: Some("m:wet"), ends: ["m:dry", "m:wet"]"#;
+    let found = errors(&[block("flow", &contact(both))]);
+    assert!(found[0].contains("does not end it"), "{found:?}");
+    let many = vec![r#""m:dry""#; super::super::fluid::MAX_FLUID_ENDS + 1].join(", ");
+    let found = errors(&[block("flow", &contact(&format!("ends: [{many}]")))]);
+    assert!(found[0].contains("`contact.ends`"), "{found:?}");
 }

@@ -5,12 +5,14 @@
 use std::sync::Arc;
 
 use bevy::prelude::*;
+use game_content::statuses::PackStatuses;
 use game_sim::{
     BodyMotion, Fall, GaugeNames, Gauges, GaugesHeld, MoveState, TICK_HZ, VoxelWorld, climbs_at,
     landed_on, touched,
 };
 use game_voxel::{BlockId, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
 
+use super::status::StatusKinds;
 use crate::mechanisms::{FlowRules, HarmKind, TouchRules};
 
 /// Ticks between two harms of a fluid: half a second.
@@ -23,6 +25,9 @@ pub(crate) struct BodyRules {
     pub touch: Arc<TouchRules>,
     /// The number of the gauge each kind of harm takes from.
     takes_from: Vec<Option<usize>>,
+    pub statuses: StatusKinds,
+    /// The status each kind of harm gives, when there is one; empty when none does.
+    gives: Vec<Option<u16>>,
 }
 
 impl BodyRules {
@@ -33,7 +38,20 @@ impl BodyRules {
             flow,
             touch,
             takes_from,
+            statuses: StatusKinds::default(),
+            gives: Vec::new(),
         }
+    }
+
+    /// These, with the packs' statuses.
+    #[must_use]
+    pub fn with_statuses(mut self, packs: &PackStatuses, names: &GaugeNames) -> Self {
+        self.statuses = StatusKinds::new(packs, &self.touch, names);
+        let kinds = self.touch.kinds().iter();
+        self.gives = kinds
+            .map(|kind| self.statuses.number(kind.gives.as_deref()?))
+            .collect();
+        self
     }
 
     pub fn kind(&self, kind: u16) -> Option<&HarmKind> {
@@ -73,11 +91,23 @@ pub(crate) struct Harmed {
     fall: Fall,
     /// The kinds that harmed it, each with the first tick it may again.
     next: Vec<(u16, u64)>,
+    /// The part of each kind of harm its statuses take away, in hundredths.
+    pub(super) resists: Vec<(u16, u8)>,
+    /// The statuses its harms give, each once, until they are given.
+    pub(super) gives: Vec<u16>,
     /// The kind that emptied a gauge that kills, until the death is told.
     pub(super) killer: Option<u16>,
 }
 
 impl Harmed {
+    /// What it took is behind it; what it resists stays.
+    pub(super) fn forget(&mut self) {
+        *self = Self {
+            resists: std::mem::take(&mut self.resists),
+            ..Self::default()
+        };
+    }
+
     /// Harms a player who holds `held` for the tick `now` it spent there; whether it took any.
     pub(super) fn step(
         &mut self,
@@ -105,7 +135,8 @@ impl Harmed {
         took
     }
 
-    /// Takes what `hit` does; whether it took any. `whoever`: from one who builds freely too.
+    /// Takes what `hit` does, but for what is resisted; whether it took any. `whoever`: from one who
+    /// builds freely too.
     pub fn take(
         &mut self,
         rules: &BodyRules,
@@ -116,6 +147,11 @@ impl Harmed {
         whoever: bool,
     ) -> bool {
         let Hit { kind, amount, .. } = hit;
+        let resisted = (self.resists.iter())
+            .find(|(resisted, _)| *resisted == kind)
+            .map_or(0, |(_, percent)| (*percent).min(100));
+        let left = i64::from(amount) * i64::from(100 - resisted) / 100;
+        let amount = i32::try_from(left).unwrap_or(amount);
         let from = rules.takes_from.get(usize::from(kind)).copied().flatten();
         let took = from.is_some_and(|gauge| {
             if whoever {
@@ -127,6 +163,12 @@ impl Harmed {
         // The first to empty it is what killed.
         if took && self.killer.is_none() && gauges.emptied(held, now) {
             self.killer = Some(kind);
+        }
+        if took
+            && let Some(status) = rules.gives.get(usize::from(kind)).copied().flatten()
+            && !self.gives.contains(&status)
+        {
+            self.gives.push(status);
         }
         took
     }

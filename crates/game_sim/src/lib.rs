@@ -32,7 +32,7 @@ pub use edit::{
     writes_obstruct,
 };
 pub use game_protocol::PlaceAim;
-pub use gauges::{Doing, Flow, Gauges, GaugesHeld, doing};
+pub use gauges::{Doing, Flow, Gauges, GaugesHeld, Move, Sway, doing};
 pub use mining::{MiningOutcome, mining_outcome};
 pub use physics::body::{
     AirMotion, Bodies, BodyId, BodyMotion, BodyState, ClimbMotion, FallMotion, Feels, FlyMotion,
@@ -52,6 +52,9 @@ pub use physics::player::{
 #[cfg(test)]
 pub(crate) use physics::player::{
     PLAYER_HALF_WIDTH, PLAYER_HEIGHT, TERMINAL_FALL_SPEED, player_aabb,
+};
+pub use physics::statuses::{
+    BodyChange, MAX_STATUS_TICKS, MAX_STATUSES, Status, Statuses, status_ticks,
 };
 pub use physics::surface::{climbs_at, surface_at};
 pub use physics::swim::{FluidContact, fluid_at, fluid_contact};

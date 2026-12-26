@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use bevy::prelude::Resource;
 use game_content::blocks::{ScriptedBlock, ServerRules};
+use game_content::statuses::PackStatuses;
 use game_voxel::BlockRegistry;
 
 use super::{
@@ -48,6 +49,8 @@ pub struct ContentRules {
     /// What blocks do to bodies, and the kinds of harm (ADR 0086): no mechanism, kept here to come
     /// with the rest.
     pub touch: Arc<TouchRules>,
+    /// The statuses of players (ADR 0086), by name: likewise.
+    pub statuses: Arc<PackStatuses>,
 }
 
 impl ContentRules {
@@ -67,6 +70,7 @@ impl ContentRules {
             signals,
             touch,
             harms,
+            statuses,
             scripted,
         } = content;
         let responds = ResponseRules::new(responds, registry);
@@ -84,6 +88,7 @@ impl ContentRules {
             spreads: Arc::new(spreads),
             signals: Arc::new(SignalRules::new(signals, registry)),
             touch: Arc::new(TouchRules::new(touch, harms, registry)),
+            statuses: Arc::new(statuses.clone()),
             scripted: BlockScripts(Arc::new(scripted.clone())),
         }
     }

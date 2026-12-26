@@ -239,7 +239,7 @@ fn a_surface_out_of_range_is_refused_at_its_line() {
     }
     let found = errors(&[block(
         "pool",
-        "(color: (1, 1, 1), solid: false, opaque: false, components: [surface(slip: 900), fluid(spread: (delay_ms: 250, drain_delay_ms: 100, drop_off: 1, slope_search: 4), motion: (half_life_ms: 300, sprint_half_life_ms: 400, swim: 2.0, sprint: 4.0, rise: 2.0, sink: 1.0, current: 1.0), contact: (breathable: false, damage: 0, ignites: false, extinguishes: true, resets_fall: true))])",
+        "(color: (1, 1, 1), solid: false, opaque: false, components: [surface(slip: 900), fluid(spread: (delay_ms: 250, drain_delay_ms: 100, drop_off: 1, slope_search: 4), motion: (half_life_ms: 300, sprint_half_life_ms: 400, swim: 2.0, sprint: 4.0, rise: 2.0, sink: 1.0, current: 1.0), contact: (breathable: false, damage: 0, resets_fall: true))])",
     )]);
     assert_has(&found, "`surface` and `fluid` on one block");
 }

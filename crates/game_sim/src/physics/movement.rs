@@ -9,8 +9,10 @@ use game_voxel::SubBlockPos;
 use serde::{Deserialize, Serialize};
 
 use crate::physics::body::{Bodies, BodyState, Posture};
+use crate::physics::collision::overlaps_solid;
 use crate::physics::player::{MoveAbilities, MoveState, PlayerState, step_player};
-use crate::{Blocks, VoxelWorld};
+use crate::physics::statuses::{BodyChange, Statuses};
+use crate::{Blocks, Tick, VoxelWorld};
 
 /// Simulated feet position (center of the bottom face of the box), in 1/4096 of a block.
 /// Replicated and predicted: a mismatch is detected by exact `PartialEq`.
@@ -62,9 +64,11 @@ fn save_prev_pos(mut players: Query<'_, '_, (&SimPos, &mut PrevSimPos)>) {
 }
 
 /// The simulated components of one player, as [`move_players`] reads them. A missing
-/// [`MoveAbilities`] means none, a missing [`BodyState`] the players' body, standing.
+/// [`MoveAbilities`] means none, a missing [`BodyState`] the players' body, standing, missing
+/// [`Statuses`] none.
 type PlayerQueryData = (
     &'static PlayerInput,
+    Option<&'static Statuses>,
     Option<&'static MoveAbilities>,
     Option<&'static mut BodyState>,
     &'static mut SimPos,
@@ -78,9 +82,10 @@ fn move_players(
     world: Res<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
     bodies: Res<'_, Bodies>,
+    tick: Res<'_, Tick>,
     mut players: Query<'_, '_, PlayerQueryData>,
 ) {
-    for (input, abilities, body, mut pos, mut vel, mut movement) in &mut players {
+    for (input, statuses, abilities, body, mut pos, mut vel, mut movement) in &mut players {
         let named = body.as_deref().copied();
         let mut state = PlayerState {
             pos: pos.0,
@@ -89,9 +94,21 @@ fn move_players(
             abilities: abilities.copied().unwrap_or_default(),
             posture: named.map_or_else(Posture::default, |named| named.posture),
         };
+        let own = bodies.motion(named.as_ref());
+        let mut change = statuses.map_or_else(BodyChange::default, |statuses| statuses.body(*tick));
+        // No status leaves a body in the blocks it goes through (ADR 0031): there it flies as its own
+        // does, until it is out of them.
+        if change.changes_flight()
+            && state.movement.noclipping()
+            && overlaps_solid(&world, &blocks, own.held(state.posture).aabb(state.pos))
+        {
+            change = change.without_flight();
+        }
+        // Worked out only for one that something changes.
+        let changed = (change != BodyChange::default()).then(|| change.on(own));
         step_player(
             &mut state,
-            bodies.motion(named.as_ref()),
+            changed.as_ref().unwrap_or(own),
             input.0,
             &world,
             &blocks,
