@@ -5,6 +5,8 @@ use crate::far::rings::tile_columns;
 
 const COOLDOWN: u32 = 3;
 const THRESHOLD: u32 = 8;
+/// Full chunks that hide no level.
+const DRAWN: i32 = 10;
 
 fn stream(window: usize, max_radius: u8) -> TileStream {
     let limits = FarLimits {
@@ -18,7 +20,7 @@ fn stream(window: usize, max_radius: u8) -> TileStream {
 /// A stream around `centre` with far view `radius` applied.
 fn asking(window: usize, radius: u8, centre: (i32, i32)) -> TileStream {
     let mut tiles = stream(window, FAR_VIEW_MAX);
-    tiles.follow(centre);
+    tiles.follow(centre, DRAWN);
     tiles.request(radius);
     let change = tiles.apply_request().unwrap();
     assert_eq!(change.chunks, radius);
@@ -95,7 +97,7 @@ fn assert_replaced(tiles: &TileStream, unloaded: &[TileKey]) {
 #[test]
 fn a_link_that_never_asked_gets_nothing() {
     let mut tiles = stream(64, 64);
-    assert!(tiles.follow((3, 4)).is_empty());
+    assert!(tiles.follow((3, 4), DRAWN).is_empty());
     assert!(tiles.apply_request().is_none());
     assert!(tiles.desired().is_empty());
     assert!(tiles.to_build(8, |_, _| true).is_empty());
@@ -106,7 +108,7 @@ fn a_link_that_never_asked_gets_nothing() {
 #[test]
 fn a_request_is_clamped_capped_and_rate_limited() {
     let mut tiles = stream(64, 64);
-    tiles.follow((0, 0));
+    tiles.follow((0, 0), DRAWN);
     tiles.request(255);
     assert_eq!(tiles.clamped_requests, 1);
     // Clamped to the protocol's 128, capped at the server's 64.
@@ -121,7 +123,7 @@ fn a_request_is_clamped_capped_and_rate_limited() {
     }
     let change = tiles.apply_request().unwrap();
     assert_eq!(change.chunks, 20);
-    assert_eq!(tiles.desired(), desired_tiles((0, 0), 20).as_slice());
+    assert_eq!(tiles.desired(), desired_tiles((0, 0), 20, DRAWN).as_slice());
     // Every applied request is answered, even one that changes nothing.
     for _ in 1..COOLDOWN {
         assert!(tiles.apply_request().is_none());
@@ -137,10 +139,30 @@ fn the_desired_tiles_change_only_with_the_column() {
     let first = tiles.desired().to_vec();
     // Same column: nothing computed again (what waits stays).
     send(&mut tiles, &Server::default());
-    assert!(tiles.follow((0, 0)).is_empty());
+    assert!(tiles.follow((0, 0), DRAWN).is_empty());
     assert_eq!(tiles.desired(), first.as_slice());
-    tiles.follow((1, 0));
-    assert_eq!(tiles.desired(), desired_tiles((1, 0), 30).as_slice());
+    tiles.follow((1, 0), DRAWN);
+    assert_eq!(tiles.desired(), desired_tiles((1, 0), 30, DRAWN).as_slice());
+}
+
+/// The view distance grows until level 1 lies under it, then comes back.
+#[test]
+fn the_desired_tiles_follow_the_view_distance() {
+    let mut tiles = asking(1_000, 40, (0, 0));
+    let near = tiles.desired().to_vec();
+    send(&mut tiles, &Server::default());
+    let of_level_1 = |tiles: &TileStream| tiles.desired().iter().any(|key| key.level() == 1);
+    assert!(of_level_1(&tiles));
+    // Nothing goes before what takes its place is sent.
+    let gone = tiles.follow((0, 0), 30);
+    assert!(!of_level_1(&tiles));
+    assert_replaced(&tiles, &gone);
+    let (sent, unloaded) = send(&mut tiles, &Server::default());
+    assert!(!sent.is_empty() && !unloaded.is_empty());
+    assert!(sent.iter().all(|(key, _)| key.level() == 2));
+    assert_replaced(&tiles, &unloaded);
+    tiles.follow((0, 0), DRAWN);
+    assert_eq!(tiles.desired(), near.as_slice());
 }
 
 #[test]
@@ -266,7 +288,7 @@ fn unloads_wait_for_their_replacements() {
     }
     assert_eq!(tiles.held_len(), tiles.desired().len());
     // A move: tiles change level ahead and behind, some leave the disc.
-    let unloaded_at_once = tiles.follow((40, 0));
+    let unloaded_at_once = tiles.follow((40, 0), DRAWN);
     assert_replaced(&tiles, &unloaded_at_once);
     assert!(!unloaded_at_once.is_empty(), "tiles left the disc");
     let held_before = tiles.held_len();
@@ -383,7 +405,7 @@ fn a_move_asks_only_about_the_tiles_not_held() {
     let mut tiles = asking(64, 60, (0, 0));
     let server = Server::default();
     send_all(&mut tiles, &server);
-    let _ = tiles.follow((1, 0));
+    let _ = tiles.follow((1, 0), DRAWN);
     let new = tiles
         .desired()
         .iter()
@@ -401,14 +423,14 @@ fn a_tile_changed_while_not_desired_is_sent_again_once_desired() {
     let mut server = Server::default();
     send_all(&mut tiles, &server);
     // Nothing is built for the new place: the tiles that change level stay held.
-    let _ = tiles.follow((40, 0));
+    let _ = tiles.follow((40, 0), DRAWN);
     let left: Vec<TileKey> = tiles.stale.iter().copied().collect();
     assert!(!left.is_empty(), "tiles wait for their replacements");
     for &key in &left {
         server.revisions.insert(key, 1);
     }
     tiles.revisions_bumped(&left);
-    let _ = tiles.follow((0, 0));
+    let _ = tiles.follow((0, 0), DRAWN);
     send_all(&mut tiles, &server);
     for &key in tiles.desired() {
         let newest = server.revisions.get(&key).copied().unwrap_or(0);
@@ -430,7 +452,7 @@ proptest::proptest! {
             let key = known[pick % known.len()];
             match step {
                 0 => {
-                    let _ = tiles.follow((x, z));
+                    let _ = tiles.follow((x, z), DRAWN);
                 }
                 1 => {
                     *server.revisions.entry(key).or_insert(0) += 1;

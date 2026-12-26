@@ -8,7 +8,7 @@ use game_voxel::{BlockId, BlockPos, CHUNK_SIZE, CHUNK_VOLUME, ChunkPos, ChunkSto
 use crate::caves::CaveChunk;
 use crate::column::{COLUMNS, ColumnData};
 use crate::density::LatticeColumn;
-use crate::features::FeatureView;
+use crate::features::{Anchor, FeatureView, Features};
 use crate::sea::{Beside, Seal, Wet};
 use crate::{Generated, WorldGenerator, sea, work};
 
@@ -126,12 +126,17 @@ impl WorldGenerator {
             work::count(&self.work.feature_views);
             let columns = self.column_data(pos);
             features.view(self.seed, pos, &columns, self, |cx, cz| {
-                self.anchors.get(cx, cz, || {
-                    work::count(&self.work.feature_anchor_draws);
-                    features.anchors(self.seed, cx, cz, self)
-                })
+                self.anchors_in(features, cx, cz)
             })
         }))
+    }
+
+    /// The anchors of `features` in chunk column `(cx, cz)`.
+    pub(super) fn anchors_in(&self, features: &Features, cx: i32, cz: i32) -> Arc<Box<[Anchor]>> {
+        self.anchors.get(cx, cz, || {
+            work::count(&self.work.feature_anchor_draws);
+            features.anchors(self.seed, cx, cz, self)
+        })
     }
 
     /// Every voxel of the chunk, without early exits: the terrain, the features of `view` into its
