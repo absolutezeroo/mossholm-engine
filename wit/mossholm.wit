@@ -20,6 +20,13 @@ interface types {
     type status-name = string;
     type harm-name = string;
     type weather-name = string;
+    /// What a slot holds.
+    record stack {
+        item: item-name,
+        count: u32,
+        /// The uses a tool has taken: 0 for a new one.
+        wear: u32,
+    }
     type storage-key = string;
     /// A saved value as the guest writes it: the server keeps the bytes unread.
     type stored-value = list<u8>;
@@ -603,24 +610,36 @@ interface players {
     position: func(player: player) -> option<pos>;
     /// Who is in the world now, by number.
     all: func() -> list<player>;
+    /// Where a player looks around it, in degrees from 0 to under 360: 0 is towards -z, 90 towards -x. Nothing for one who left.
+    yaw: func(player: player) -> option<f64>;
+    /// How far up a player looks, in degrees: 90 straight up, -90 straight down. What its client says, no more.
+    pitch: func(player: player) -> option<f64>;
+    /// The slot a player holds, from 1; nothing before it has chosen one.
+    slot: func(player: player) -> option<u32>;
     /// What a player holds, nothing for an empty hand.
     held: func(player: player) -> option<item-name>;
 }
 
 /// The players' things.
 interface items {
-    use types.{player, item-name};
+    use types.{player, item-name, stack};
+    /// The items a player holds, each named once.
+    all: func(player: player) -> list<item-name>;
+    /// What a slot of a player's inventory holds, nothing for an empty one. The slot a player holds is `players.slot`.
+    slot: func(player: player, slot: u32) -> option<stack>;
     /// How many of an item a player holds, over all its slots.
     count: func(player: player, item: item-name) -> u32;
 }
 
 /// The stacks a block with a `container` component holds; they belong to its cell. They are read from the world when asked: `load` a cell, then what is below answers for it from `on_loaded`, until its chunk leaves memory. Nothing answers while an edit is decided.
 interface containers {
-    use types.{pos, item-name};
+    use types.{pos, item-name, stack};
     /// How many of an item a container holds; nothing where there is none, or its stacks are not read.
     count: func(at: pos, item: item-name) -> option<u32>;
     /// How many more of an item it takes; nothing as `count`, or for no item.
     space: func(at: pos, item: item-name) -> option<u32>;
+    /// What a slot holds, among those the block's screen shows; nothing for an empty one, or as `count`.
+    slot: func(at: pos, slot: u32) -> option<stack>;
     /// The items it holds, each named once; none as `count` gives nothing.
     items: func(at: pos) -> list<item-name>;
 }

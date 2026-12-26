@@ -24,6 +24,7 @@ pub(super) const fn kind(of: Kind) -> &'static str {
         Kind::Status => "StatusName",
         Kind::Harm => "HarmName",
         Kind::Weather => "WeatherName",
+        Kind::Stack => "Stack",
         Kind::Amount => "number",
     }
 }
@@ -80,6 +81,8 @@ pub(super) fn write() -> String {
          export type StatusName = string\n\
          export type HarmName = string\n\
          export type WeatherName = string\n\
+         --- What a slot holds: `wear` is the uses a tool has taken, 0 for a new one.\n\
+         export type Stack = {{ item: ItemName, count: number, wear: number }}\n\
          --- What `storage` keeps: a table holds these, under strings or numbers.\n\
          export type Value = number | string | boolean | {{ [any]: any }}\n",
     );

@@ -21,8 +21,8 @@ use game_script::{
     ServerRefusedEvent, Space, Tick,
 };
 use game_sim::{
-    Blocks, Bodies, BodyState, GaugeNames, Items, PrevSimPos, SimPos, SimVel, Statuses,
-    status_ticks,
+    Blocks, Bodies, BodyState, GaugeNames, Items, PlayerInput, PrevSimPos, SimPos, SimVel,
+    Statuses, status_ticks,
 };
 use game_voxel::{Aabb, BlockPos, SubBlockPos};
 
@@ -60,6 +60,7 @@ pub(super) struct Present<'w, 's> {
             Option<&'static mut Statuses>,
             Option<&'static mut ScreenSession>,
             Has<Dead>,
+            Option<&'static PlayerInput>,
         ),
     >,
     screens: Res<'w, PackScreens>,
@@ -81,7 +82,7 @@ impl Present<'_, '_> {
         self.players
             .iter()
             .map(
-                |(entity, session, at, _, slot, gauges, statuses, screen, _)| {
+                |(entity, session, at, _, slot, gauges, statuses, screen, _, input)| {
                     let feet = at.0.block();
                     let shown = screen.and_then(ScreenSession::current);
                     let seen = Seen {
@@ -91,6 +92,7 @@ impl Present<'_, '_> {
                         entity,
                         feet: (feet.x, feet.y, feet.z),
                         slot: slot.map(|slot| slot.0),
+                        look: input.map_or((0, 0), |input| (input.0.yaw, input.0.pitch)),
                         inventory: items.lend(entity),
                         vitals: Vitals::of(gauges, statuses, rules, at_tick),
                     };
@@ -104,7 +106,7 @@ impl Present<'_, '_> {
     fn boxes(&self) -> Vec<Aabb> {
         self.players
             .iter()
-            .filter(|(.., dead)| !dead)
+            .filter(|(.., dead, _)| !dead)
             .map(|(_, _, at, body, ..)| self.bodies.of(body).aabb(at.0))
             .collect()
     }
@@ -124,13 +126,13 @@ impl Present<'_, '_> {
     fn is_dead(&self, player: u32) -> bool {
         (self.entity(player)).is_some_and(|player| {
             let found = self.players.get(player);
-            found.is_ok_and(|(.., dead)| dead)
+            found.is_ok_and(|(.., dead, _)| dead)
         })
     }
 
     /// What `seen` reads of its player's gauges and statuses, copied again after a change.
     fn read_again(&self, seen: &mut Seen, at_tick: (u64, game_sim::Tick)) {
-        let Ok((.., gauges, statuses, _, _)) = self.players.get(seen.entity) else {
+        let Ok((.., gauges, statuses, _, _, _)) = self.players.get(seen.entity) else {
             return;
         };
         let rules = self.gauge_rules.as_deref().map(|rules| &rules.0);
@@ -163,7 +165,7 @@ impl Present<'_, '_> {
         };
         let entity = self.living(player)?;
         let none = "the player has no gauges";
-        let Ok((.., Some(mut gauges), _, _, _)) = self.players.get_mut(entity) else {
+        let Ok((.., Some(mut gauges), _, _, _, _)) = self.players.get_mut(entity) else {
             return Err(none.to_owned());
         };
         let held = gauges.value(rules, number, now).ok_or(none)?;
@@ -190,7 +192,7 @@ impl Present<'_, '_> {
             return Err("the server has no gauges".to_owned());
         };
         let entity = self.living(player)?;
-        let Ok((.., Some(mut gauges), Some(mut statuses), _, _)) = self.players.get_mut(entity)
+        let Ok((.., Some(mut gauges), Some(mut statuses), _, _, _)) = self.players.get_mut(entity)
         else {
             return Err("the player has no statuses".to_owned());
         };
@@ -223,7 +225,7 @@ impl Present<'_, '_> {
             return Err(format!("no screen {name:?}"));
         };
         let entity = self.entity(player).ok_or("the player left")?;
-        let Ok((.., Some(mut session), _)) = self.players.get_mut(entity) else {
+        let Ok((.., Some(mut session), _, _)) = self.players.get_mut(entity) else {
             return Err("the player has no screens".to_owned());
         };
         ask(number, definition, &mut session)

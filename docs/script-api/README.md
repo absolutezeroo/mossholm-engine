@@ -74,6 +74,9 @@ Who plays.
 
 - `players.position(player: Player) -> Pos?`: The cell a player's feet are in, nothing for one who left.
 - `players.all() -> { Player }`: Who is in the world now, by number.
+- `players.yaw(player: Player) -> number?`: Where a player looks around it, in degrees from 0 to under 360: 0 is towards -z, 90 towards -x. Nothing for one who left.
+- `players.pitch(player: Player) -> number?`: How far up a player looks, in degrees: 90 straight up, -90 straight down. What its client says, no more.
+- `players.slot(player: Player) -> number?`: The slot a player holds, from 1; nothing before it has chosen one.
 - `players.held(player: Player) -> ItemName?`: What a player holds, nothing for an empty hand.
 
 ### Commands
@@ -87,6 +90,8 @@ The players' things.
 
 ### Answered at once
 
+- `items.all(player: Player) -> { ItemName }`: The items a player holds, each named once.
+- `items.slot(player: Player, slot: number) -> Stack?`: What a slot of a player's inventory holds, nothing for an empty one. The slot a player holds is `players.slot`.
 - `items.count(player: Player, item: ItemName) -> number`: How many of an item a player holds, over all its slots.
 
 ### Commands
@@ -132,6 +137,7 @@ The stacks a block with a `container` component holds; they belong to its cell. 
 
 - `containers.count(at: Pos, item: ItemName) -> number?`: How many of an item a container holds; nothing where there is none, or its stacks are not read.
 - `containers.space(at: Pos, item: ItemName) -> number?`: How many more of an item it takes; nothing as `count`, or for no item.
+- `containers.slot(at: Pos, slot: number) -> Stack?`: What a slot holds, among those the block's screen shows; nothing for an empty one, or as `count`.
 - `containers.items(at: Pos) -> { ItemName }`: The items it holds, each named once; none as `count` gives nothing.
 
 ### Commands

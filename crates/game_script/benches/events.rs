@@ -3,7 +3,7 @@
 #![expect(clippy::expect_used, reason = "a benchmark stops on a broken setup")]
 
 use game_content::blocks::ScriptParam;
-use game_script::{BlocksBrokenEvent, Event, Guest, Limits, Pos, ScriptHost, ScriptWorld};
+use game_script::{BlocksBrokenEvent, Event, Guest, Limits, Pos, ScriptHost, ScriptWorld, Stack};
 
 struct Nowhere;
 
@@ -38,6 +38,30 @@ impl ScriptWorld for Nowhere {
 
     fn count(&self, _: u32, _: &str) -> u32 {
         0
+    }
+
+    fn yaw(&self, _: u32) -> Option<f64> {
+        None
+    }
+
+    fn pitch(&self, _: u32) -> Option<f64> {
+        None
+    }
+
+    fn slot(&self, _: u32) -> Option<u32> {
+        None
+    }
+
+    fn items(&self, _: u32) -> Vec<String> {
+        Vec::new()
+    }
+
+    fn stack(&self, _: u32, _: u32) -> Option<Stack> {
+        None
+    }
+
+    fn container_stack(&self, _: (i32, i32, i32), _: u32) -> Option<Stack> {
+        None
     }
 
     fn container_count(&self, _: (i32, i32, i32), _: &str) -> Option<u32> {

@@ -136,6 +136,26 @@ pub const API: &[Module] = &[
                 gives: Type::List(Kind::Player),
             },
             Read {
+                name: "yaw",
+                doc: "Where a player looks around it, in degrees from 0 to under 360: 0 is \
+                      towards -z, 90 towards -x. Nothing for one who left.",
+                takes: &[PLAYER],
+                gives: Type::Optional(Kind::Amount),
+            },
+            Read {
+                name: "pitch",
+                doc: "How far up a player looks, in degrees: 90 straight up, -90 straight \
+                      down. What its client says, no more.",
+                takes: &[PLAYER],
+                gives: Type::Optional(Kind::Amount),
+            },
+            Read {
+                name: "slot",
+                doc: "The slot a player holds, from 1; nothing before it has chosen one.",
+                takes: &[PLAYER],
+                gives: Type::Optional(Kind::Count),
+            },
+            Read {
                 name: "held",
                 doc: "What a player holds, nothing for an empty hand.",
                 takes: &[PLAYER],
@@ -174,12 +194,27 @@ pub const API: &[Module] = &[
         doc: "The players' things.",
         experimental: false,
         events: &[],
-        reads: &[Read {
-            name: "count",
-            doc: "How many of an item a player holds, over all its slots.",
-            takes: &[PLAYER, field("item", Kind::Item, "What to count.")],
-            gives: Type::One(Kind::Count),
-        }],
+        reads: &[
+            Read {
+                name: "all",
+                doc: "The items a player holds, each named once.",
+                takes: &[PLAYER],
+                gives: Type::List(Kind::Item),
+            },
+            Read {
+                name: "slot",
+                doc: "What a slot of a player's inventory holds, nothing for an empty one. The \
+                      slot a player holds is `players.slot`.",
+                takes: &[PLAYER, field("slot", Kind::Count, "The slot, from 1.")],
+                gives: Type::Optional(Kind::Stack),
+            },
+            Read {
+                name: "count",
+                doc: "How many of an item a player holds, over all its slots.",
+                takes: &[PLAYER, field("item", Kind::Item, "What to count.")],
+                gives: Type::One(Kind::Count),
+            },
+        ],
         commands: &[
             Command {
                 name: "give",
@@ -282,6 +317,13 @@ pub const API: &[Module] = &[
                 doc: "How many more of an item it takes; nothing as `count`, or for no item.",
                 takes: &[AT, field("item", Kind::Item, "The item.")],
                 gives: Type::Optional(Kind::Count),
+            },
+            Read {
+                name: "slot",
+                doc: "What a slot holds, among those the block's screen shows; nothing for an \
+                      empty one, or as `count`.",
+                takes: &[AT, field("slot", Kind::Count, "The slot, from 1.")],
+                gives: Type::Optional(Kind::Stack),
             },
             Read {
                 name: "items",

@@ -20,7 +20,7 @@ use game_script::{
     BlocksBreakingEvent, BlocksBrokenEvent, BlocksPlacedEvent, BlocksPlacingEvent, BlocksUsedEvent,
     BlocksUsingEvent, Command, CommandsTypedEvent, EmotesAskedEvent, Event, GaugesReachedEvent,
     Guest, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, Limits, PlayersJoinedEvent,
-    PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensPressedEvent, ScriptHost, ScriptWorld,
+    PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensPressedEvent, ScriptHost, ScriptWorld, Stack,
     StatusesEndedEvent, StatusesStartedEvent,
 };
 use serde::Deserialize;
@@ -159,6 +159,30 @@ impl ScriptWorld for Played {
     }
 
     fn status_left(&self, _: u32, _: &str) -> Option<f64> {
+        None
+    }
+
+    fn yaw(&self, _: u32) -> Option<f64> {
+        None
+    }
+
+    fn pitch(&self, _: u32) -> Option<f64> {
+        None
+    }
+
+    fn slot(&self, _: u32) -> Option<u32> {
+        None
+    }
+
+    fn items(&self, _: u32) -> Vec<String> {
+        Vec::new()
+    }
+
+    fn stack(&self, _: u32, _: u32) -> Option<Stack> {
+        None
+    }
+
+    fn container_stack(&self, _: (i32, i32, i32), _: u32) -> Option<Stack> {
         None
     }
 

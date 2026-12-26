@@ -582,6 +582,13 @@ Written 2026-12-26, not yet built or tested; API 0.5.0. `containers.load`, `on_l
   as for blocks. While deciding, `containers.count` and the others give nothing. Not asked: what
   scripts move, and breaking the block (`blocks.on_breaking`).
 
+### What a script reads of a player and of slots
+
+`players.yaw`, `pitch`, `slot`, `items.all`, `items.slot`, `containers.slot`. Slots are counted
+from 1; a number that names none, an empty slot, or a player who left reads nothing. A stack is
+`{ item, count, wear }`, a copy. `yaw` and `pitch` are what the player's client last sent: a
+rule may aim with them, never trust them for reach.
+
 ### The hour and the weather
 
 Written 2026-12-26, not yet built or tested; API 0.5.0. `time.hour`, `time.day`, `time.set`,

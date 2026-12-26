@@ -22,7 +22,7 @@ pub use bindings::{
     ContainersPuttingEvent, ContainersTakenEvent, ContainersTakingEvent, EmotesAskedEvent,
     GaugesReachedEvent, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, Hook,
     PlayersJoinedEvent, PlayersLeftEvent, PlayersTellCommand, Pos, ScreensClosedEvent,
-    ScreensPressedEvent, ServerRefusedEvent, StatusesEndedEvent, StatusesStartedEvent,
+    ScreensPressedEvent, ServerRefusedEvent, Stack, StatusesEndedEvent, StatusesStartedEvent,
     TimePartEvent, TimersFiredEvent, WeatherChangedEvent,
 };
 pub use event::Event;

@@ -7,7 +7,7 @@ use std::sync::Arc;
 use bevy::prelude::Entity;
 use game_content::blocks::ScriptParam;
 use game_content::gauges::GaugeTable;
-use game_script::ScriptWorld;
+use game_script::{ScriptWorld, Stack};
 use game_sim::{Gauges, Items, Statuses, TICK_HZ, Tick, VoxelWorld};
 use game_voxel::{BlockPos, BlockRegistry};
 
@@ -25,6 +25,8 @@ pub(super) struct Seen {
     pub feet: (i32, i32, i32),
     /// Its selected slot.
     pub slot: Option<u16>,
+    /// The heading and the pitch its client last sent.
+    pub look: (u16, i8),
     /// The screen it has open, `pack:name`.
     pub screen: Option<String>,
     /// What it holds, lent for the length of the calls: `None` for a player without one.
@@ -169,14 +171,39 @@ impl ScriptWorld for Looked {
     }
 
     fn container_items(&self, at: (i32, i32, i32)) -> Vec<String> {
-        let Some((stacks, slots)) = self.container(at) else {
-            return Vec::new();
-        };
-        let names: BTreeSet<&str> = (stacks.iter())
-            .filter(|(slot, _)| *slot < slots)
-            .map(|(_, stack)| stack.name.as_str())
-            .collect();
-        names.into_iter().map(str::to_owned).collect()
+        let held = self.container(at);
+        held.map_or_else(Vec::new, |(stacks, slots)| names(stacks, slots))
+    }
+
+    fn yaw(&self, player: u32) -> Option<f64> {
+        let (yaw, _) = self.players.get(&player)?.look;
+        Some(f64::from(yaw) * 360.0 / 65_536.0)
+    }
+
+    fn pitch(&self, player: u32) -> Option<f64> {
+        let (_, pitch) = self.players.get(&player)?.look;
+        // 127 is straight up, and -128 counts as -127.
+        Some(f64::from(pitch.max(-127)) * 90.0 / 127.0)
+    }
+
+    fn slot(&self, player: u32) -> Option<u32> {
+        Some(u32::from(self.players.get(&player)?.slot?) + 1)
+    }
+
+    fn items(&self, player: u32) -> Vec<String> {
+        let seen = self.players.get(&player);
+        let inventory = seen.and_then(|seen| seen.inventory.as_ref());
+        inventory.map_or_else(Vec::new, |inventory| names(inventory, u16::MAX))
+    }
+
+    fn stack(&self, player: u32, slot: u32) -> Option<Stack> {
+        let inventory = self.players.get(&player)?.inventory.as_ref()?;
+        stack_of(inventory, u16::MAX, slot)
+    }
+
+    fn container_stack(&self, at: (i32, i32, i32), slot: u32) -> Option<Stack> {
+        let (stacks, slots) = self.container(at)?;
+        stack_of(stacks, slots, slot)
     }
 
     fn hour(&self) -> f64 {
@@ -217,4 +244,24 @@ impl ScriptWorld for Looked {
     fn tick_rate(&self) -> u32 {
         game_sim::TICK_HZ
     }
+}
+
+/// The items of the first `slots` of `inventory`, each once.
+fn names(inventory: &Inventory, slots: u16) -> Vec<String> {
+    let names: BTreeSet<&str> = (inventory.iter())
+        .filter(|(slot, _)| *slot < slots)
+        .map(|(_, stack)| stack.name.as_str())
+        .collect();
+    names.into_iter().map(str::to_owned).collect()
+}
+
+/// What the slot `slot`, counted from 1, of the first `slots` of `inventory` holds.
+fn stack_of(inventory: &Inventory, slots: u16, slot: u32) -> Option<Stack> {
+    let slot = u16::try_from(slot.checked_sub(1)?).ok()?;
+    let held = inventory.get(slot).filter(|_| slot < slots)?;
+    Some(Stack {
+        item: held.name.clone(),
+        count: u32::from(held.quantity.get()),
+        wear: u32::from(held.wear),
+    })
 }

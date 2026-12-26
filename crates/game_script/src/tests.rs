@@ -52,6 +52,35 @@ impl ScriptWorld for Flat {
         self.has_status(player, status).then_some(1.5)
     }
 
+    fn yaw(&self, player: u32) -> Option<f64> {
+        (player == 7).then_some(90.0)
+    }
+
+    fn pitch(&self, player: u32) -> Option<f64> {
+        (player == 7).then_some(-45.0)
+    }
+
+    fn slot(&self, player: u32) -> Option<u32> {
+        (player == 7).then_some(3)
+    }
+
+    fn items(&self, player: u32) -> Vec<String> {
+        let items = (player == 7).then(|| vec!["ns:item".to_owned()]);
+        items.unwrap_or_default()
+    }
+
+    fn stack(&self, player: u32, slot: u32) -> Option<Stack> {
+        (player == 7 && slot == 3).then(|| Stack {
+            item: "ns:item".to_owned(),
+            count: 4,
+            wear: 2,
+        })
+    }
+
+    fn container_stack(&self, at: (i32, i32, i32), slot: u32) -> Option<Stack> {
+        self.stack(if at == (1, 2, 3) { 7 } else { 0 }, slot)
+    }
+
     fn container_count(&self, at: (i32, i32, i32), item: &str) -> Option<u32> {
         (at == (1, 2, 3)).then(|| if item == "ns:item" { 4 } else { 0 })
     }
@@ -1182,4 +1211,34 @@ fn a_script_that_fails_deciding_a_container_refuses_from_then_on() {
     assert_eq!(refused.expect("refused").why, "");
     let (_, refused) = host.decide(world.expect("given back"), &putting(1));
     assert!(refused.is_some());
+}
+
+#[test]
+fn a_script_reads_where_a_player_looks_and_what_its_slots_hold() {
+    let mut host = loaded(
+        r#"containers.on_loaded(function(e)
+            print(players.yaw(7), players.pitch(7), players.slot(7), players.yaw(8))
+            local held = items.slot(7, players.slot(7))
+            print(held.item, held.count, held.wear, items.slot(7, 1), items.slot(7, 0))
+            print(table.concat(items.all(7), " "), #items.all(8))
+            print(containers.slot(e.at, 3).count, containers.slot(e.at, 1))
+        end)"#,
+    );
+    let at = Pos { x: 1, y: 2, z: 3 };
+    host.tell(
+        "ns:test",
+        Event::ContainersLoaded(ContainersLoadedEvent { at }),
+    );
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let lines: Vec<&str> = tick.lines.iter().map(|(_, line)| line.as_str()).collect();
+    assert_eq!(
+        lines,
+        [
+            "90\t-45\t3\tnil",
+            "ns:item\t4\t2\tnil\tnil",
+            "ns:item\t0",
+            "4\tnil",
+        ]
+    );
 }

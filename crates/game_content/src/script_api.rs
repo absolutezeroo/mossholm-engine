@@ -64,6 +64,8 @@ pub enum Kind {
     Status,
     Harm,
     Weather,
+    /// What a slot holds: the item, how many, and the uses a tool has taken.
+    Stack,
     /// A quantity of a gauge, in the units its file writes, fractions included.
     Amount,
 }

@@ -27,6 +27,8 @@ export type GaugeName = string
 export type StatusName = string
 export type HarmName = string
 export type WeatherName = string
+--- What a slot holds: `wear` is the uses a tool has taken, 0 for a new one.
+export type Stack = {{ item: ItemName, count: number, wear: number }}
 --- What `storage` keeps: a table holds these, under strings or numbers.
 export type Value = number | string | boolean | {{ [any]: any }}
 
@@ -325,6 +327,12 @@ declare players: {
 	position: (player: Player) -> Pos?,
 	--- Who is in the world now, by number.
 	all: () -> { Player },
+	--- Where a player looks around it, in degrees from 0 to under 360: 0 is towards -z, 90 towards -x. Nothing for one who left.
+	yaw: (player: Player) -> number?,
+	--- How far up a player looks, in degrees: 90 straight up, -90 straight down. What its client says, no more.
+	pitch: (player: Player) -> number?,
+	--- The slot a player holds, from 1; nothing before it has chosen one.
+	slot: (player: Player) -> number?,
 	--- What a player holds, nothing for an empty hand.
 	held: (player: Player) -> ItemName?,
 	--- Shows a player a line over the game, 4 a tick at most.
@@ -335,6 +343,10 @@ declare players: {
 
 --- The players' things.
 declare items: {
+	--- The items a player holds, each named once.
+	all: (player: Player) -> { ItemName },
+	--- What a slot of a player's inventory holds, nothing for an empty one. The slot a player holds is `players.slot`.
+	slot: (player: Player, slot: number) -> Stack?,
 	--- How many of an item a player holds, over all its slots.
 	count: (player: Player, item: ItemName) -> number,
 	--- Puts items in a player's inventory: what fits, the rest is not given.
@@ -362,6 +374,8 @@ declare containers: {
 	count: (at: Pos, item: ItemName) -> number?,
 	--- How many more of an item it takes; nothing as `count`, or for no item.
 	space: (at: Pos, item: ItemName) -> number?,
+	--- What a slot holds, among those the block's screen shows; nothing for an empty one, or as `count`.
+	slot: (at: Pos, slot: number) -> Stack?,
 	--- The items it holds, each named once; none as `count` gives nothing.
 	items: (at: Pos) -> { ItemName },
 	--- Asks for the stacks of a cell: `on_loaded` follows, or `server.on_refused`.

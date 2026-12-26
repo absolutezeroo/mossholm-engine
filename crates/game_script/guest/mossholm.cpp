@@ -209,6 +209,86 @@ int players_held(lua_State* L) {
     return 1;
 }
 
+// `{ item, count, wear }`, its name given back.
+void push_stack(lua_State* L, mossholm_script_api_types_stack_t* stack) {
+    lua_createtable(L, 0, 3);
+    push_name(L, &stack->item);
+    lua_setfield(L, -2, "item");
+    lua_pushnumber(L, stack->count);
+    lua_setfield(L, -2, "count");
+    lua_pushnumber(L, stack->wear);
+    lua_setfield(L, -2, "wear");
+    lua_setreadonly(L, -1, true);
+}
+
+// A slot as a script counts it, from 1: any other number reads an empty one.
+uint32_t slot_number(lua_State* L, int i) {
+    double slot = luaL_checknumber(L, i);
+    return slot >= 1 && slot <= 65536 && slot == std::floor(slot) ? static_cast<uint32_t>(slot) : 0;
+}
+
+int players_look(lua_State* L, bool (*fill)(mossholm_script_api_players_player_t, double*)) {
+    reading(L);
+    double degrees = 0;
+    if (fill(player(L, 1), &degrees))
+        lua_pushnumber(L, degrees);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
+int players_yaw(lua_State* L) {
+    return players_look(L, mossholm_script_api_players_yaw);
+}
+
+int players_pitch(lua_State* L) {
+    return players_look(L, mossholm_script_api_players_pitch);
+}
+
+int players_slot(lua_State* L) {
+    reading(L);
+    uint32_t slot = 0;
+    if (mossholm_script_api_players_slot(player(L, 1), &slot))
+        lua_pushnumber(L, slot);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
+int items_all(lua_State* L) {
+    reading(L);
+    mossholm_script_api_items_list_item_name_t found{};
+    mossholm_script_api_items_all(player(L, 1), &found);
+    lua_createtable(L, static_cast<int>(found.len), 0);
+    for (size_t i = 0; i < found.len; i++) {
+        push_name(L, &found.ptr[i]);
+        lua_rawseti(L, -2, static_cast<int>(i) + 1);
+    }
+    std::free(found.ptr);
+    return 1;
+}
+
+int items_slot(lua_State* L) {
+    reading(L);
+    mossholm_script_api_items_stack_t found{};
+    if (mossholm_script_api_items_slot(player(L, 1), slot_number(L, 2), &found))
+        push_stack(L, &found);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
+int containers_slot(lua_State* L) {
+    reading(L);
+    mossholm_script_api_containers_pos_t at = position(L, 1);
+    mossholm_script_api_containers_stack_t found{};
+    if (mossholm_script_api_containers_slot(&at, slot_number(L, 2), &found))
+        push_stack(L, &found);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
 // ---- What a mod keeps -----------------------------------------------------------------------
 //
 // A value is written here and read back here only: the host keeps the bytes unread. They are
@@ -1084,9 +1164,18 @@ const std::vector<Module>& modules() {
          {{"position", players_position},
           {"all", players_all},
           {"held", players_held},
+          {"yaw", players_yaw},
+          {"pitch", players_pitch},
+          {"slot", players_slot},
           {"teleport", players_teleport},
           {"tell", players_tell}}},
-        {"items", {}, {{"count", items_count}, {"give", items_give}, {"take", items_take}}},
+        {"items",
+         {},
+         {{"count", items_count},
+          {"all", items_all},
+          {"slot", items_slot},
+          {"give", items_give},
+          {"take", items_take}}},
         {"containers",
          {{"on_loaded", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CONTAINERS_LOADED},
           {"on_putting", MOSSHOLM_SCRIPT_API_TYPES_HOOK_CONTAINERS_PUTTING},
@@ -1096,6 +1185,7 @@ const std::vector<Module>& modules() {
          {{"count", containers_count},
           {"space", containers_space},
           {"items", containers_items},
+          {"slot", containers_slot},
           {"load", containers_load},
           {"give", containers_give},
           {"take", containers_take},

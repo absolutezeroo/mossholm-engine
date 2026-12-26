@@ -10,7 +10,7 @@ use crate::bindings::mossholm_script::api::{
     blocks, commands, containers, gauges, items, players, screens, statuses, storage, time, timers,
     types, weather,
 };
-use crate::bindings::{Command, Hook, Mod, ModImports, ModPre, Pos};
+use crate::bindings::{Command, Hook, Mod, ModImports, ModPre, Pos, Stack};
 use crate::event::Event;
 use crate::kept;
 use crate::limits::{CLOCK_MS, Limits};
@@ -25,6 +25,17 @@ pub trait ScriptWorld: 'static {
     fn position(&self, player: u32) -> Option<(i32, i32, i32)>;
     /// What a player holds.
     fn held(&self, player: u32) -> Option<String>;
+    /// Where it looks, in degrees: around from -z, then up.
+    fn yaw(&self, player: u32) -> Option<f64>;
+    fn pitch(&self, player: u32) -> Option<f64>;
+    /// The slot it holds, from 1.
+    fn slot(&self, player: u32) -> Option<u32>;
+    /// The items it holds, each once.
+    fn items(&self, player: u32) -> Vec<String>;
+    /// What its slot `slot`, from 1, holds.
+    fn stack(&self, player: u32, slot: u32) -> Option<Stack>;
+    /// What the slot `slot`, from 1, of the container of a cell holds.
+    fn container_stack(&self, at: (i32, i32, i32), slot: u32) -> Option<Stack>;
     /// What a player has of the gauge `pack:name`, in the units its file writes; `None` for one
     /// who left or a gauge of no pack.
     fn gauge(&self, player: u32, gauge: &str) -> Option<f64>;
@@ -233,9 +244,29 @@ impl<W: ScriptWorld> players::Host for State<W> {
     fn held(&mut self, player: u32) -> wasmtime::Result<Option<String>> {
         Ok(self.read()?.held(player))
     }
+
+    fn yaw(&mut self, player: u32) -> wasmtime::Result<Option<f64>> {
+        Ok(self.read()?.yaw(player))
+    }
+
+    fn pitch(&mut self, player: u32) -> wasmtime::Result<Option<f64>> {
+        Ok(self.read()?.pitch(player))
+    }
+
+    fn slot(&mut self, player: u32) -> wasmtime::Result<Option<u32>> {
+        Ok(self.read()?.slot(player))
+    }
 }
 
 impl<W: ScriptWorld> items::Host for State<W> {
+    fn all(&mut self, player: u32) -> wasmtime::Result<Vec<String>> {
+        Ok(self.read()?.items(player))
+    }
+
+    fn slot(&mut self, player: u32, slot: u32) -> wasmtime::Result<Option<Stack>> {
+        Ok(self.read()?.stack(player, slot))
+    }
+
     fn count(&mut self, player: u32, item: String) -> wasmtime::Result<u32> {
         Ok(self.read()?.count(player, &item))
     }
@@ -278,6 +309,10 @@ impl<W: ScriptWorld> time::Host for State<W> {
 }
 
 impl<W: ScriptWorld> containers::Host for State<W> {
+    fn slot(&mut self, at: Pos, slot: u32) -> wasmtime::Result<Option<Stack>> {
+        Ok(self.read()?.container_stack((at.x, at.y, at.z), slot))
+    }
+
     fn count(&mut self, at: Pos, item: String) -> wasmtime::Result<Option<u32>> {
         Ok(self.read()?.container_count((at.x, at.y, at.z), &item))
     }

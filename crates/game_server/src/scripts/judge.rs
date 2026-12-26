@@ -12,7 +12,7 @@ use game_script::{
     ContainersPuttingEvent, ContainersTakingEvent, Event, Hook, PlayersTellCommand, Pos,
     ScriptHost,
 };
-use game_sim::{Blocks, GaugeNames, SimPos, Skies, Statuses, Tick, VoxelWorld};
+use game_sim::{Blocks, GaugeNames, PlayerInput, SimPos, Skies, Statuses, Tick, VoxelWorld};
 use game_voxel::BlockRegistry;
 
 use super::Scripts;
@@ -201,6 +201,7 @@ pub(super) fn look(
             Option<&Inventory>,
             Option<&PlayerGauges>,
             Option<&Statuses>,
+            Option<&PlayerInput>,
         ),
     >,
     screens: Res<'_, PackScreens>,
@@ -238,13 +239,14 @@ pub(super) fn look(
     let at_tick = (view.now, Tick(tick.0.wrapping_add(1)));
     view.players = (players.iter())
         .map(
-            |(entity, session, at, slot, screen, inventory, gauges, statuses)| {
+            |(entity, session, at, slot, screen, inventory, gauges, statuses, input)| {
                 let feet = at.0.block();
                 let shown = screen.and_then(ScreenSession::current);
                 let seen = Seen {
                     entity,
                     feet: (feet.x, feet.y, feet.z),
                     slot: slot.map(|slot| slot.0),
+                    look: input.map_or((0, 0), |input| (input.0.yaw, input.0.pitch)),
                     screen: shown
                         .and_then(|screen| screens.defs.get(screen))
                         .map(|(name, _)| name.to_owned()),
