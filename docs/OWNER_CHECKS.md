@@ -134,12 +134,13 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     `assets/sounds/` and press F3+A. `/sound mossholm_survival:thunder`. The recordings come from `tools/sounds/build.py`.
 11p. **Gauges on the screen** (ADR 0086), in a world where blocks are paid for: ten hearts above the left end of the
     block bar; under water, ten bubbles above its right end that empty in fifteen seconds and come back in four,
-    then go. `/gauge life 7` empties hearts to three and a half. Their pictures are the agent's (`life`, `breath`).
+    then go. Their pictures are the agent's (`life`, `breath`).
 11q. **Harm and death** (ADR 0086), in the same world: fall from four blocks, half a heart; from twenty-three, dead.
     On a slime block, nothing. Stand on magma, then sneak on it; step in lava; stay under water past the last
     bubble. The death screen: its red, its words, Come back, Escape then Resume, `/`. Have someone watch: the dead
     one vanishes, held item and all, and is back at the spawn point. Quit while dead, then play again.
-    `/harm fall 5`. Is each as hard as you want it (`harms/`, `gauges/life.ron`, the blocks)?
+    Is each as hard as you want it (`harms/`, `gauges/life.ron`, the blocks)? In a world with cheats, where nothing
+    harms and no heart shows, `/harm fall 20` kills all the same.
 
 ## The player (10 minutes)
 

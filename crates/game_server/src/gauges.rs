@@ -29,7 +29,7 @@ mod tests;
 
 pub(crate) use death::Dead;
 pub(crate) use harm::BodyRules;
-use harm::{Harmed, Where};
+use harm::{Harmed, Hit, Where};
 
 /// The rules of the packs' gauges, on the numbers of [`GaugeNames`].
 #[derive(Resource, Deref, Debug, Default)]
@@ -73,7 +73,8 @@ impl PlayerGauges {
         rules.set(&mut self.held, number, value, now)
     }
 
-    /// Takes `amount` thousandths by the harm `kind`; whether it took any.
+    /// Takes `amount` thousandths by the harm `kind`, from one who builds freely too: it is asked for.
+    /// Whether it took any.
     pub fn harm(
         &mut self,
         (bodies, rules): (&BodyRules, &Gauges),
@@ -81,9 +82,19 @@ impl PlayerGauges {
         amount: i32,
         now: u64,
     ) -> bool {
-        let took = (self.harmed).take(bodies, rules, &mut self.held, kind, amount, now);
+        let hit = Hit {
+            kind,
+            amount,
+            every: 0,
+        };
+        let took = (self.harmed).take(bodies, rules, &mut self.held, hit, now, true);
         self.told &= !took;
         took
+    }
+
+    /// Whether a gauge that kills is empty at `now`: its player is dead, or about to be.
+    pub fn emptied(&self, rules: &Gauges, now: u64) -> bool {
+        rules.emptied(&self.held, now)
     }
 
     /// Whether its player dies at `now`, and the kind of harm it dies of.

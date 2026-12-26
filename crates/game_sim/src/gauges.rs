@@ -439,7 +439,12 @@ impl Gauges {
     /// the gauge spares those who do; whether it took any.
     pub fn harm(&self, held: &mut GaugesHeld, number: usize, amount: i32, now: u64) -> bool {
         let spared = (self.0.get(number)).is_none_or(|gauge| gauge.spares(held.doing));
-        !spared && amount > 0 && self.add(held, number, -amount, now).is_some()
+        !spared && self.take(held, number, amount, now)
+    }
+
+    /// [`Self::harm`], whoever the player is.
+    pub fn take(&self, held: &mut GaugesHeld, number: usize, amount: i32, now: u64) -> bool {
+        amount > 0 && self.add(held, number, -amount, now).is_some()
     }
 
     /// Whether a gauge that kills is at its lowest value at `now`.

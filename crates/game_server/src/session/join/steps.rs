@@ -17,7 +17,7 @@ use super::{JoinContext, JoinRefusal, Joined, Joining, SessionPlayer, Step};
 use crate::appearance::{AppearanceRequest, default_appearance};
 use crate::commands::{SessionGrants, StoredRights};
 use crate::edit::EditLimiter;
-use crate::gauges::PlayerGauges;
+use crate::gauges::{Dead, PlayerGauges};
 use crate::inventory::Inventory;
 use crate::session::move_abilities;
 use crate::session::placement::{Placing, any_in_world};
@@ -330,7 +330,7 @@ impl JoinContext<'_> {
                 crate::commands::now_ms(),
             )
         });
-        let abilities = match (&self.rights, &rights) {
+        let mut abilities = match (&self.rights, &rights) {
             (Some(server), Some(rights)) => move_abilities(server, rights),
             _ => MoveAbilities::default(),
         };
@@ -340,6 +340,10 @@ impl JoinContext<'_> {
             }
             _ => PlayerGauges::default(),
         };
+        // One who left dead is dead from its first tick here, before it is even placed.
+        let dead =
+            (self.gauges.as_ref()).is_some_and(|rules| gauges.emptied(rules, self.clock.ticks()));
+        abilities.inert = dead;
         // `insert` after the bundle: it already holds a default `MoveAbilities`, and a bundle
         // with a component twice panics.
         let entity = commands
@@ -360,6 +364,9 @@ impl JoinContext<'_> {
             ))
             .insert(abilities)
             .id();
+        if dead {
+            commands.entity(entity).insert(Dead::default());
+        }
         // The game's default look until its client declares one (ADR 0043 amendment: sent at
         // every connection, never stored).
         if let Some(look) = self

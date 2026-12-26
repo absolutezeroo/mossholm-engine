@@ -683,6 +683,7 @@
         "mossholm.gauge.is": "{0} is at {1}.",
         "mossholm.gauge.set": "{0} is now at {1}.",
         "mossholm.gauge.unknown": "No gauge is called {0}.",
+        "mossholm.gauge.dead": "You are dead: come back first.",
         "mossholm.gauge.no_player": "A gauge needs a player: you have none.",
         "mossholm.harm.done": "{0} took {1} from you.",
         "mossholm.harm.spared": "{0} takes nothing from you now.",

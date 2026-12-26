@@ -23,7 +23,10 @@ fn told(net: &Net) -> Vec<GaugesNow> {
 
 #[test]
 fn a_player_is_told_as_it_enters_and_when_a_value_is_set() {
-    let mut net = Net::with(NetOptions::near());
+    let mut net = Net::with(NetOptions {
+        allow_cheats: true,
+        ..NetOptions::near()
+    });
     net.step_until(|net| !told(net).is_empty());
     let life = net.server.world().resource::<GaugeNames>().named("life");
     let life = life.expect("the shipped pack has it");
@@ -69,7 +72,10 @@ fn ask_back(net: &mut Net) {
 /// asks and not before; asked alive, nothing happens.
 #[test]
 fn a_player_dies_and_comes_back_when_it_asks() {
-    let mut net = Net::with(NetOptions::near());
+    let mut net = Net::with(NetOptions {
+        allow_cheats: true,
+        ..NetOptions::near()
+    });
     let own = net.own_player();
     let shipped = game_content::test_support::shipped();
     let manifest = game_content::pack::parse_manifest(game_content::test_support::GAME_MANIFEST);

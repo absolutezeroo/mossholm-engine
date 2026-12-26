@@ -1,6 +1,7 @@
 //! `/gauge <name> [value]` (capability `mossholm.gauge`, a cheat; ADR 0086): what the issuer's own
 //! player has of a gauge, or sets it. The gauge is named by its full name, or by the part after the
-//! pack when one gauge alone has it; the value is brought within its bounds.
+//! pack when one gauge alone has it; the value is brought within its bounds. A dead player's is read
+//! only.
 
 use bevy::prelude::*;
 use game_protocol::ReplyText;
@@ -9,7 +10,7 @@ use lightyear::prelude::ControlledBy;
 
 use super::{AppCommandExt, CommandCall, CommandResult};
 use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
-use crate::gauges::{GaugeRules, PlayerGauges};
+use crate::gauges::{Dead, GaugeRules, PlayerGauges};
 use crate::roles::GAUGE;
 use crate::session::{LinkIdentity, Sessions};
 use crate::world::WorldClock;
@@ -42,7 +43,7 @@ fn gauge(
     In(call): In<CommandCall>,
     sessions: Res<'_, Sessions>,
     links: Query<'_, '_, &LinkIdentity>,
-    mut players: Query<'_, '_, (&ControlledBy, &mut PlayerGauges)>,
+    mut players: Query<'_, '_, (&ControlledBy, &mut PlayerGauges, Has<Dead>)>,
     (rules, names): (Option<Res<'_, GaugeRules>>, Option<Res<'_, GaugeNames>>),
     clock: Res<'_, WorldClock>,
 ) -> CommandResult {
@@ -56,12 +57,14 @@ fn gauge(
     let link = call.link().ok_or_else(no_player)?;
     let entity = sessions
         .player_of_link(link, links.get(link).ok(), |entity| {
-            players.get(entity).ok().map(|(owner, _)| owner.owner)
+            players.get(entity).ok().map(|(owner, ..)| owner.owner)
         })
         .ok_or_else(no_player)?;
-    let (_, mut gauges) = players.get_mut(entity).map_err(|_| no_player())?;
+    let (_, mut gauges, dead) = players.get_mut(entity).map_err(|_| no_player())?;
     let now = clock.ticks();
     let (key, value) = match call.args.get(1) {
+        // What it comes back with is not its own to choose.
+        Some(_) if dead => return Err(ReplyText::new("mossholm.gauge.dead", &[])),
         Some(&ArgValue::Integer(asked)) => {
             // Within `FURTHEST`: a value in thousandths fits.
             let asked = i32::try_from(asked.saturating_mul(1000)).map_err(|_| unknown())?;

@@ -107,7 +107,8 @@ until something can be eaten.
   stay in the save, unused); a loop of statuses that give each other; a file past its bounds.
 - **Seen by others**: only what `shown_to` says is sent; tint and particles of a status are seen
   by those near.
-- **Rights**: a player who builds freely takes no harm; `/gauge` and `/status` are cheats.
+- **Rights**: a player who builds freely takes no harm but what `/harm` asks for; `/gauge`, `/harm`
+  and `/status` are cheats.
 
 ## What G2 decides
 

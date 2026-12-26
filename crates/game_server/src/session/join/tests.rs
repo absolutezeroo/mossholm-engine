@@ -72,6 +72,7 @@ fn joining_app(identity: &IdentityKey) -> (App, game_persistence::ManualPlayerLo
         .insert_resource(PlayerIds::default())
         .init_resource::<Sessions>()
         .init_resource::<ChunkSaves>()
+        .init_resource::<WorldClock>()
         .add_systems(Update, advance_joins);
     let link = app
         .world_mut()
@@ -488,6 +489,47 @@ fn a_returning_player_gets_its_stored_role_and_grants() {
     let (mut app, manual, link) = joining_app(&identity);
     spawn(&mut app, &manual, grants("moderator"));
     assert!(app.world().get::<Rights>(link).is_none());
+}
+
+/// Of a death only the empty gauge is saved: its player is dead as soon as it is there, before
+/// anything it asks is read.
+#[test]
+fn a_player_who_left_dead_is_dead_as_it_enters() {
+    use crate::gauges::Dead;
+    use game_persistence::StoredGauge;
+
+    for (value, dead) in [(0, true), (1, false)] {
+        let (mut app, manual, _) = joining_app(&IdentityKey::dev_client(1));
+        let gauges = game_content::test_support::shipped().gauges;
+        app.insert_resource(GaugeNames(gauges.table()))
+            .insert_resource(GaugeRules(game_sim::Gauges::new(&gauges)));
+        app.update();
+        let row = StoredGauge {
+            gauge: "mossholm_survival:life".to_owned(),
+            value,
+        };
+        manual
+            .next()
+            .unwrap()
+            .answer(Ok(PlayerLookup::Found(StoredPlayer {
+                items: Vec::new(),
+                player: PlayerId::new(5).unwrap(),
+                session: PlayerSession::FIRST,
+                snapshot: PlayerSnapshot {
+                    pos: SubBlockPos::new(0, 0, 0),
+                    yaw: 0,
+                    flying: false,
+                    noclip: false,
+                },
+                grants: game_persistence::StoredGrants::default(),
+                gauges: vec![row],
+            })));
+        app.update();
+        let world = app.world_mut();
+        let mut players = world.query::<(&MoveAbilities, Has<Dead>)>();
+        let (abilities, found) = players.single(world).unwrap();
+        assert_eq!((abilities.inert, found), (dead, dead), "{value}");
+    }
 }
 
 /// Review of D5-5b2 (INV-28): a permission change of the player committed while its load was

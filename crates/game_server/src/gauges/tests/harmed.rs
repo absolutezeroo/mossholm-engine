@@ -218,6 +218,20 @@ fn who_builds_freely_is_spared() {
     game.stands(60);
     assert_eq!(game.life(), before);
     assert!(game.dead().is_none());
+
+    // But of what is asked for: `/harm` is for worlds where everyone builds freely.
+    let now = game.clock;
+    game.app
+        .world_mut()
+        .resource_scope(|world, bodies: Mut<'_, BodyRules>| {
+            world.resource_scope(|world, rules: Mut<'_, GaugeRules>| {
+                let mut gauges = world.get_mut::<PlayerGauges>(game.player).unwrap();
+                let burn = bodies.touch.named("burn").unwrap();
+                assert!(gauges.harm((&bodies, &rules), burn, 20_000, now));
+            });
+        });
+    game.stands(1);
+    assert_eq!(game.words(), Some("mossholm_survival.death.burn"));
 }
 
 #[test]

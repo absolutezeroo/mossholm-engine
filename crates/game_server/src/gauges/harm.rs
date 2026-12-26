@@ -49,10 +49,10 @@ impl BodyRules {
 /// One harm: its kind, how much it takes in thousandths, and the ticks before the same kind may harm
 /// again.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-struct Hit {
-    kind: u16,
-    amount: i32,
-    every: u32,
+pub(super) struct Hit {
+    pub kind: u16,
+    pub amount: i32,
+    pub every: u32,
 }
 
 /// Where a body is, and what it does.
@@ -91,13 +91,13 @@ impl Harmed {
         self.next.retain(|(_, next)| now < *next);
         let mut took = false;
         for hit in self.fallen(rules, at) {
-            took |= self.take(rules, gauges, held, hit.kind, hit.amount, now);
+            took |= self.take(rules, gauges, held, hit, now, false);
         }
         for hit in hits(rules, at) {
             if self.next.iter().any(|(kind, _)| *kind == hit.kind) {
                 continue;
             }
-            if self.take(rules, gauges, held, hit.kind, hit.amount, now) {
+            if self.take(rules, gauges, held, hit, now, false) {
                 self.next.push((hit.kind, now + u64::from(hit.every)));
                 took = true;
             }
@@ -105,18 +105,25 @@ impl Harmed {
         took
     }
 
-    /// Takes `amount` thousandths by the harm `kind`; whether it took any.
+    /// Takes what `hit` does; whether it took any. `whoever`: from one who builds freely too.
     pub fn take(
         &mut self,
         rules: &BodyRules,
         gauges: &Gauges,
         held: &mut GaugesHeld,
-        kind: u16,
-        amount: i32,
+        hit: Hit,
         now: u64,
+        whoever: bool,
     ) -> bool {
+        let Hit { kind, amount, .. } = hit;
         let from = rules.takes_from.get(usize::from(kind)).copied().flatten();
-        let took = from.is_some_and(|gauge| gauges.harm(held, gauge, amount, now));
+        let took = from.is_some_and(|gauge| {
+            if whoever {
+                gauges.take(held, gauge, amount, now)
+            } else {
+                gauges.harm(held, gauge, amount, now)
+            }
+        });
         // The first to empty it is what killed.
         if took && self.killer.is_none() && gauges.emptied(held, now) {
             self.killer = Some(kind);

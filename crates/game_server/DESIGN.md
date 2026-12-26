@@ -352,10 +352,12 @@ what the block under it `cushions`. Through blocks (noclip), nothing touches.
 A player whose gauge that kills is empty is `Dead` (`src/gauges/death.rs`), at most once: its gauges
 stop, `MoveAbilities::inert` stops its body, its screen closes and its act ends (`leave_all`). What
 it asks is refused by who reads it: `edit` (it is no body in the way there either, and blocks do not
-feel it), `inventory`, `emotes`. A system that acts for a player looks for `Dead` too.
+feel it), `inventory` (but closing a screen), `emotes`, the scripts' `screens.open`. A system that acts for a player looks for `Dead` too.
 `tell` sends `WorldToClient::Died` once. `ClientIntent::ComeBack` is only noted, on a dead player;
 `come_back`, run with the rights (`session.rs`), puts it at the spawn point as a new player is
-(`Placing`), alive. Of a death only the empty gauge is saved: one who left dead dies as it enters.
+(`Placing`), alive. Of a death only the empty gauge is saved: one who left dead is dead as it joins
+(`session/join/steps.rs`). `/harm` alone takes from who builds freely, since every world with cheats
+is one where all do.
 Tests: `src/gauges/tests/harmed.rs`, `src/commands/harm/tests.rs`, `tests/connection/gauges.rs`.
 
 ### Fly

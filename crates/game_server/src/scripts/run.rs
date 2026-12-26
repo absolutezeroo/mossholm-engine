@@ -28,6 +28,7 @@ use super::{Happened, Heard, ScriptSettings, Scripts, pack_of};
 use crate::edit::{Deed, Did, FlowContext, FrameEdits};
 use crate::effects::{ParticlesAsked, SoundsAsked};
 use crate::emotes::Emoting;
+use crate::gauges::Dead;
 use crate::inventory::{ItemSystem, SelectedSlot};
 use crate::mechanisms::BlockScripts;
 use crate::protected::{Area, Areas};
@@ -48,6 +49,7 @@ pub(super) struct Present<'w, 's> {
             Option<&'static BodyState>,
             Option<&'static SelectedSlot>,
             Option<&'static mut ScreenSession>,
+            Has<Dead>,
         ),
     >,
     screens: Res<'w, PackScreens>,
@@ -60,7 +62,7 @@ impl Present<'_, '_> {
     fn seen(&self, items: &mut ItemSystem<'_, '_>) -> BTreeMap<u32, Seen> {
         self.players
             .iter()
-            .map(|(entity, session, at, _, slot, screen)| {
+            .map(|(entity, session, at, _, slot, screen, _)| {
                 let feet = at.0.block();
                 let shown = screen.and_then(ScreenSession::current);
                 let seen = Seen {
@@ -77,22 +79,32 @@ impl Present<'_, '_> {
             .collect()
     }
 
+    /// Every player's box, but the dead ones', which nobody sees.
     fn boxes(&self) -> Vec<Aabb> {
         self.players
             .iter()
-            .map(|(_, _, at, body, _, _)| self.bodies.of(body).aabb(at.0))
+            .filter(|(.., dead)| !dead)
+            .map(|(_, _, at, body, ..)| self.bodies.of(body).aabb(at.0))
             .collect()
     }
 
     /// Whether the player `entity` is within the world with its feet in the middle of `cell`.
     fn has_room(&self, entity: Entity, cell: BlockPos) -> bool {
-        self.players.get(entity).is_ok_and(|(_, _, _, body, _, _)| {
-            any_in_world(self.bodies.motion(body), feet_of(cell))
-        })
+        self.players
+            .get(entity)
+            .is_ok_and(|(_, _, _, body, ..)| any_in_world(self.bodies.motion(body), feet_of(cell)))
     }
 
     fn entity(&self, player: u32) -> Option<Entity> {
         self.sessions.entity_of(PlayerId::new(player)?)
+    }
+
+    /// Whether `player` is in the world and dead.
+    fn is_dead(&self, player: u32) -> bool {
+        (self.entity(player)).is_some_and(|player| {
+            let found = self.players.get(player);
+            found.is_ok_and(|(.., dead)| dead)
+        })
     }
 
     /// Does `ask` with the screen named `name` and the session of the player `player`.
@@ -109,7 +121,7 @@ impl Present<'_, '_> {
             return Err(format!("no screen {name:?}"));
         };
         let entity = self.entity(player).ok_or("the player left")?;
-        let Ok((.., Some(mut session))) = self.players.get_mut(entity) else {
+        let Ok((.., Some(mut session), _)) = self.players.get_mut(entity) else {
             return Err("the player has no screens".to_owned());
         };
         ask(number, definition, &mut session)
@@ -302,6 +314,9 @@ pub(super) fn run_scripts(
                             .err()
                             .map(str::to_owned),
                     },
+                    Command::ScreensOpen(open) if present.is_dead(open.player) => {
+                        Some("the player is dead".to_owned())
+                    }
                     Command::ScreensOpen(open) => {
                         let done =
                             present.with_screen(open.player, &open.screen, |number, _, on| {

@@ -119,6 +119,10 @@ fn sound() -> impl Strategy<Value = SoundStarted> {
     particles().prop_map(|ParticlesStarted { effect, at }| SoundStarted { sound: effect, at })
 }
 
+#[expect(
+    clippy::unwrap_used,
+    reason = "test helper outside #[test]: the length is within the strategy's bound"
+)]
 fn gauges() -> impl Strategy<Value = GaugesNow> {
     let one = (any::<u8>(), any::<i32>(), any::<i32>()).prop_map(|(gauge, value, rate)| GaugeNow {
         gauge,
@@ -135,6 +139,10 @@ fn gauges() -> impl Strategy<Value = GaugesNow> {
         })
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "test helper outside #[test]: each strategy makes only what fits"
+)]
 fn message() -> impl Strategy<Value = WorldToClient> {
     let payload = prop_oneof![
         any::<u16>().prop_map(|b| ChunkPayload::Uniform(BlockId(b))),

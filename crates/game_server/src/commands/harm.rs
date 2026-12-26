@@ -1,6 +1,7 @@
 //! `/harm <name> [amount]` (capability `mossholm.gauge`, a cheat; ADR 0086): harms the issuer's own
 //! player, 1 without an amount. The harm is named by its full name, or by the part after the pack when
-//! one harm alone has it; it takes from its gauge what any harm does, and spares whom any harm spares.
+//! one harm alone has it. It takes from its gauge even where players build freely, whom every other harm
+//! spares: that is every world whose cheats are allowed. A dead player alone takes nothing.
 
 use bevy::prelude::*;
 use game_protocol::ReplyText;

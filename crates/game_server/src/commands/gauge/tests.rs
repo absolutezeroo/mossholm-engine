@@ -100,6 +100,23 @@ fn a_gauge_is_read_and_set_within_its_bounds() {
 }
 
 #[test]
+fn a_dead_player_s_gauge_is_read_and_not_set() {
+    let (mut app, link, player) = owner_app(true);
+    app.world_mut().entity_mut(player).insert(Dead::default());
+    let set = command(&mut app, link, "gauge life 7");
+    assert!(
+        matches!(
+            &set,
+            CommandOutcome::Failed { failure: CommandFailure::Refused(text), .. }
+                if text.key.as_str() == "mossholm.gauge.dead"
+        ),
+        "{set:?}"
+    );
+    let read = command(&mut app, link, "gauge life");
+    assert_eq!(read, done("mossholm.gauge.is", &["life", "20"]));
+}
+
+#[test]
 fn a_name_that_is_none_or_two_is_refused_and_a_value_must_be_whole() {
     let (mut app, link, _) = owner_app(true);
     // `heat` is two packs'.
