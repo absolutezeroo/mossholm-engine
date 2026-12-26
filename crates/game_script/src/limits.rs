@@ -20,7 +20,7 @@ pub struct Limits {
     pub reads: u32,
     /// Bytes one answer of a script may make the host allocate.
     pub answer_bytes: usize,
-    /// Events waiting to run, past which the newest are dropped and counted.
+    /// Events waiting for one script, past which its newest are dropped and counted.
     pub waiting: usize,
 }
 

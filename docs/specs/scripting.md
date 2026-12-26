@@ -239,7 +239,7 @@ What a script may spend (`game_script::Limits`):
 | Questions about the world, per event | 256 | the script is stopped |
 | Commands per event | 64 | the script is stopped |
 | Bytes of one answer | 64 KiB | the script is stopped |
-| Events waiting | 4096 | the newest are dropped and counted |
+| Events waiting, per script | 4096 | its newest are dropped and counted |
 | `print` | 16 lines an event, 1024 bytes each | ignored |
 
 The event's own limit does not shrink when the tick is busy: a script never fails because of
@@ -264,11 +264,11 @@ guest has 1 MiB of stack.
 
 Not covered yet:
 
-- **A share per mod.** The queue and the tick's steps are one for all, first come first served:
-  a costly script delays the others' events, and can fill the queue so that theirs are dropped.
-  S3 gives each mod its share, **before the server loads any**.
 - A limit on the log across events (S3).
 - The same stopping point on Windows, screen hooks (S6).
+
+Each script has its own queue and an equal share of the tick's steps: those within their share
+run first, in the order things happened, and what is left goes to those that spent the least.
 
 The guest is built by `cargo xtask script-guest` (`tools/script_guest`): wasi-sdk 35 compiles
 Luau and `guest/`, and the component asks its host for no WASI interface (the C library's system

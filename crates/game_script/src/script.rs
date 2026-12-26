@@ -1,5 +1,7 @@
 //! One script: its instance, what it holds and what it asked while a call ran.
 
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
 use wasmtime::component::Linker;
 use wasmtime::{Store, StoreLimits, StoreLimitsBuilder};
 
@@ -205,7 +207,12 @@ impl<W: ScriptWorld> Script<W> {
         state.world = Some(world);
         state.reads = 0;
         state.lines.clear();
-        let answer = self.arm(limits).and_then(|()| self.run(event));
+        // The world is inside the store during the call: a panic that unwound past here would
+        // lose it with the script.
+        let answer = catch_unwind(AssertUnwindSafe(|| {
+            self.arm(limits).and_then(|()| self.run(event))
+        }))
+        .unwrap_or_else(|_| Err(wasmtime::Error::msg("the runtime failed")));
         let left = self.store.get_fuel().unwrap_or(0);
         let state = self.store.data_mut();
         let spent = limits.event_steps.saturating_sub(left)
