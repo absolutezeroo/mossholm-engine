@@ -5,9 +5,9 @@ use crate::bindings::{
     BlocksSignalledEvent, BlocksUsedEvent, BlocksUsingEvent, CommandsTypedEvent,
     ContainersLoadedEvent, ContainersPutEvent, ContainersPuttingEvent, ContainersTakenEvent,
     ContainersTakingEvent, EmotesAskedEvent, GaugesReachedEvent, HarmsDealtEvent, HarmsDiedEvent,
-    HarmsRespawnedEvent, Hook, ItemsConsumedEvent, PlayersJoinedEvent, PlayersLeftEvent,
-    ScreensClosedEvent, ScreensPressedEvent, ServerRefusedEvent, StatusesEndedEvent,
-    StatusesStartedEvent, TimePartEvent, TimersFiredEvent, WeatherChangedEvent,
+    HarmsRespawnedEvent, Hook, ItemsConsumedEvent, ItemsUsedEvent, PlayersJoinedEvent,
+    PlayersLeftEvent, ScreensClosedEvent, ScreensPressedEvent, ServerRefusedEvent,
+    StatusesEndedEvent, StatusesStartedEvent, TimePartEvent, TimersFiredEvent, WeatherChangedEvent,
 };
 
 /// Something that happened, which the scripts that hear it run for.
@@ -24,6 +24,7 @@ pub enum Event {
     /// ([`ScriptHost::tell`](crate::ScriptHost::tell)).
     BlocksSignalled(BlocksSignalledEvent),
     ItemsConsumed(ItemsConsumedEvent),
+    ItemsUsed(ItemsUsedEvent),
     PlayersJoined(PlayersJoinedEvent),
     PlayersLeft(PlayersLeftEvent),
     ScreensPressed(ScreensPressedEvent),
@@ -67,6 +68,7 @@ impl Event {
             Self::BlocksUsed(_) => Hook::BlocksUsed,
             Self::BlocksSignalled(_) => Hook::BlocksSignalled,
             Self::ItemsConsumed(_) => Hook::ItemsConsumed,
+            Self::ItemsUsed(_) => Hook::ItemsUsed,
             Self::PlayersJoined(_) => Hook::PlayersJoined,
             Self::PlayersLeft(_) => Hook::PlayersLeft,
             Self::ScreensPressed(_) => Hook::ScreensPressed,

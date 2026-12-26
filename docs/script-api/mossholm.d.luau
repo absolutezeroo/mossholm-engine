@@ -112,6 +112,16 @@ export type PlayersLeftEvent = {
 	player: Player,
 }
 
+--- A player pressed use with an item that neither places a block nor is consumed, on no block that answers: a tool of a mod. The player holds it and may interact; `at` is within its reach and in no area that keeps it out.
+export type ItemsUsedEvent = {
+	--- The player.
+	player: Player,
+	--- The item.
+	item: ItemName,
+	--- The block it looks at, if any.
+	at: Pos?,
+}
+
 --- A player consumed an item: it is gone, or worn by one use, and what it does is done.
 export type ItemsConsumedEvent = {
 	--- The player.
@@ -358,6 +368,8 @@ declare players: {
 
 --- The players' things.
 declare items: {
+	--- A player pressed use with an item that neither places a block nor is consumed, on no block that answers: a tool of a mod. The player holds it and may interact; `at` is within its reach and in no area that keeps it out.
+	on_used: (handler: (event: ItemsUsedEvent) -> ()) -> (),
 	--- A player consumed an item: it is gone, or worn by one use, and what it does is done.
 	on_consumed: (handler: (event: ItemsConsumedEvent) -> ()) -> (),
 	--- The items a player holds, each named once.

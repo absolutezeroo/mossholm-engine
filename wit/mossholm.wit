@@ -129,6 +129,15 @@ interface types {
         /// The cell.
         at: pos,
     }
+    /// A player pressed use with an item that neither places a block nor is consumed, on no block that answers: a tool of a mod. The player holds it and may interact; `at` is within its reach and in no area that keeps it out.
+    record items-used-event {
+        /// The player.
+        player: player,
+        /// The item.
+        item: item-name,
+        /// The block it looks at, if any.
+        at: option<pos>,
+    }
     /// A player consumed an item: it is gone, or worn by one use, and what it does is done.
     record items-consumed-event {
         /// The player.
@@ -586,6 +595,7 @@ interface types {
         blocks-signalled,
         players-joined,
         players-left,
+        items-used,
         items-consumed,
         containers-loaded,
         containers-putting,
@@ -730,7 +740,7 @@ interface commands {
 }
 
 world mod {
-    use types.{command, hook, blocks-breaking-event, blocks-placing-event, blocks-using-event, blocks-broken-event, blocks-placed-event, blocks-used-event, blocks-signalled-event, players-joined-event, players-left-event, items-consumed-event, containers-loaded-event, containers-putting-event, containers-taking-event, containers-put-event, containers-taken-event, time-part-event, weather-changed-event, timers-fired-event, screens-pressed-event, screens-closed-event, gauges-reached-event, statuses-started-event, statuses-ended-event, harms-dealt-event, harms-died-event, harms-respawned-event, commands-typed-event, server-refused-event, emotes-asked-event};
+    use types.{command, hook, blocks-breaking-event, blocks-placing-event, blocks-using-event, blocks-broken-event, blocks-placed-event, blocks-used-event, blocks-signalled-event, players-joined-event, players-left-event, items-used-event, items-consumed-event, containers-loaded-event, containers-putting-event, containers-taking-event, containers-put-event, containers-taken-event, time-part-event, weather-changed-event, timers-fired-event, screens-pressed-event, screens-closed-event, gauges-reached-event, statuses-started-event, statuses-ended-event, harms-dealt-event, harms-died-event, harms-respawned-event, commands-typed-event, server-refused-event, emotes-asked-event};
     import blocks;
     import players;
     import items;
@@ -759,6 +769,7 @@ world mod {
     export blocks-signalled: func(event: blocks-signalled-event) -> result<list<command>, string>;
     export players-joined: func(event: players-joined-event) -> result<list<command>, string>;
     export players-left: func(event: players-left-event) -> result<list<command>, string>;
+    export items-used: func(event: items-used-event) -> result<list<command>, string>;
     export items-consumed: func(event: items-consumed-event) -> result<list<command>, string>;
     export containers-loaded: func(event: containers-loaded-event) -> result<list<command>, string>;
     export containers-putting: func(event: containers-putting-event) -> result<list<command>, string>;

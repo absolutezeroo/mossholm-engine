@@ -1172,7 +1172,8 @@ const std::vector<Module>& modules() {
           {"teleport", players_teleport},
           {"tell", players_tell}}},
         {"items",
-         {{"on_consumed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_CONSUMED}},
+         {{"on_used", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_USED},
+          {"on_consumed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_CONSUMED}},
          {{"count", items_count},
           {"all", items_all},
           {"slot", items_slot},
@@ -1607,6 +1608,18 @@ extern "C" bool exports_mod_containers_put(mod_containers_put_event_t* e, mod_li
     lua_setfield(script, -2, "count");
     mossholm_script_api_types_containers_put_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_CONTAINERS_PUT, ret, err);
+}
+
+extern "C" bool exports_mod_items_used(mod_items_used_event_t* e, mod_list_command_t* ret,
+                                       mod_string_t* err) {
+    event(e->player);
+    word("item", e->item);
+    if (e->at.is_some) {
+        push_position(script, e->at.val);
+        lua_setfield(script, -2, "at");
+    }
+    mossholm_script_api_types_items_used_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_USED, ret, err);
 }
 
 extern "C" bool exports_mod_items_consumed(mod_items_consumed_event_t* e,

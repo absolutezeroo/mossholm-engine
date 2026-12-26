@@ -260,7 +260,9 @@ pub(crate) fn plugin(app: &mut App) {
         // What a player does ends what it plays, in the same tick.
         .add_systems(
             FixedPostUpdate,
-            play_emotes.after(crate::consuming::Consumes),
+            play_emotes
+                .after(crate::consuming::Consumes)
+                .after(crate::item_use::Uses),
         );
 }
 

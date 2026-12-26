@@ -1267,10 +1267,32 @@ fn a_script_hears_an_item_consumed_and_opens_a_harmless_area() {
            end)"#,
     );
     let item = "ns:item".to_owned();
-    host.emit(Event::ItemsConsumed(ItemsConsumedEvent { player: 7, item }));
+    host.push(Event::ItemsConsumed(ItemsConsumedEvent { player: 7, item }));
     let tick = run(&mut host);
     assert_eq!(tick.failures, []);
     assert!(
         matches!(&tick.commands[0].command, Command::AreasProtect(area) if area.harmless && !area.usable)
     );
+}
+
+#[test]
+fn a_script_hears_an_item_used_on_a_block_or_on_none() {
+    let mut host = loaded(
+        r#"items.on_used(function(e)
+               print(e.player, e.item, e.at and e.at.x)
+           end)"#,
+    );
+    let item = "ns:item".to_owned();
+    for at in [Some(Pos { x: 3, y: 0, z: 0 }), None] {
+        let item = item.clone();
+        host.push(Event::ItemsUsed(ItemsUsedEvent {
+            player: 7,
+            item,
+            at,
+        }));
+    }
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let lines: Vec<&str> = tick.lines.iter().map(|(_, line)| line.as_str()).collect();
+    assert_eq!(lines, ["7\tns:item\t3", "7\tns:item\tnil"]);
 }

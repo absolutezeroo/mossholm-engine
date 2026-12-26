@@ -1,0 +1,190 @@
+//! Items used in a headless app: what is told, and what a client may not do.
+
+use game_content::blocks::{PackSource, load_packs};
+use game_content::test_support::{ENGINE_BLOCK_FILES, ENGINE_DIR, ENGINE_MANIFEST};
+use game_persistence::{IdentityProvider, PlayerSession, StoredGrants, StoredStack};
+use game_protocol::{ItemId, PlayerId};
+use game_voxel::{BlockPos, SubBlockPos};
+use lightyear::prelude::Lifetime;
+
+use super::*;
+
+const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1)"#;
+
+/// What was told: the item and the block.
+#[derive(Resource, Default)]
+struct Told(Vec<(String, Option<BlockPos>)>);
+
+/// A player that pays for its blocks and holds one item in its first slot.
+struct Game {
+    app: App,
+    player: Entity,
+    held: ItemTypeId,
+    other: ItemTypeId,
+}
+
+impl Game {
+    fn new() -> Self {
+        let engine = PackSource {
+            dir: ENGINE_DIR,
+            manifest: ENGINE_MANIFEST,
+            block_files: &ENGINE_BLOCK_FILES,
+            tag_files: &[],
+            item_files: &[],
+            body_files: &[],
+            screen_files: &[],
+            sky_files: &[],
+            gauge_files: &[],
+        };
+        let pack = PackSource {
+            dir: "content/m",
+            manifest: MANIFEST,
+            block_files: &[],
+            item_files: &[("rod.ron", "()"), ("stick.ron", "()")],
+            ..engine
+        };
+        let items = Items(load_packs(&[engine, pack]).unwrap().items);
+        let (held, other) = (
+            items.id_of("m:rod").unwrap(),
+            items.id_of("m:stick").unwrap(),
+        );
+        let server = ServerRights::builtin();
+        let rights = server.rights_with(IdentityProvider::DevClient, &StoredGrants::default(), 0);
+        let mut app = App::new();
+        app.insert_resource(items)
+            .insert_resource(server)
+            .init_resource::<Bodies>()
+            .init_resource::<Told>()
+            .insert_resource(Tick(0))
+            .add_systems(FixedPostUpdate, answer_uses)
+            .add_observer(|used: On<'_, '_, ItemUsed>, mut told: ResMut<'_, Told>| {
+                told.0.push((used.item.clone(), used.at));
+            });
+        let link = app.world_mut().spawn(rights).id();
+        let player = app
+            .world_mut()
+            .spawn((
+                SessionPlayer {
+                    player: PlayerId::new(1).unwrap(),
+                    session: PlayerSession::FIRST,
+                },
+                ControlledBy {
+                    owner: link,
+                    lifetime: Lifetime::SessionBased,
+                },
+                SimPos(SubBlockPos::new(0, 0, 0)),
+                Inventory::from_stored(vec![StoredStack {
+                    item: ItemId::new(1).unwrap(),
+                    name: "m:rod".to_owned(),
+                    quantity: std::num::NonZeroU16::MIN,
+                    slot: 0,
+                    wear: 0,
+                }]),
+                PlayerAction::default(),
+                UsingItem::default(),
+                PaysForBlocks,
+            ))
+            .id();
+        Self {
+            app,
+            player,
+            held,
+            other,
+        }
+    }
+
+    /// Asks at the current tick, then simulates `ticks`.
+    fn use_it(&mut self, item: ItemTypeId, at: Option<BlockPos>, ticks: u32) {
+        let now = *self.app.world().resource::<Tick>();
+        let mut using = self
+            .app
+            .world_mut()
+            .get_mut::<UsingItem>(self.player)
+            .unwrap();
+        using.ask(now, item, at);
+        self.ticks(ticks);
+    }
+
+    fn ticks(&mut self, ticks: u32) {
+        for _ in 0..ticks {
+            self.app.world_mut().resource_mut::<Tick>().0 += 1;
+            self.app.world_mut().run_schedule(FixedPostUpdate);
+        }
+    }
+
+    fn told(&self) -> &[(String, Option<BlockPos>)] {
+        &self.app.world().resource::<Told>().0
+    }
+
+    fn refused(&self) -> u32 {
+        let world = self.app.world();
+        world.get::<UsingItem>(self.player).unwrap().refused
+    }
+}
+
+#[test]
+fn a_use_is_told_at_the_next_tick_and_the_others_see_the_hand_move() {
+    let mut game = Game::new();
+    let at = Some(BlockPos::new(1, 0, 1));
+    game.use_it(game.held, at, 1);
+    assert_eq!(game.told(), [("m:rod".to_owned(), at)]);
+    let action = game.app.world().get::<PlayerAction>(game.player).unwrap();
+    assert_eq!(action.used, 1);
+}
+
+#[test]
+fn uses_sent_faster_than_allowed_count_once_the_latest_in_its_place() {
+    let mut game = Game::new();
+    game.use_it(game.held, None, 1);
+    for x in 0..20 {
+        game.use_it(game.held, Some(BlockPos::new(x % 2, 0, 0)), 0);
+    }
+    game.ticks(1);
+    assert_eq!(game.told().len(), 1);
+    game.ticks(BETWEEN_USES * 2);
+    let last = Some(BlockPos::new(1, 0, 0));
+    assert_eq!(game.told()[1..], [("m:rod".to_owned(), last)]);
+}
+
+#[test]
+fn a_use_is_refused_for_an_item_not_held_a_far_block_or_an_unknown_item() {
+    let mut game = Game::new();
+    game.use_it(game.other, None, BETWEEN_USES + 1);
+    let far = Some(BlockPos::new(i32::MAX, i32::MIN, 0));
+    game.use_it(game.held, far, BETWEEN_USES + 1);
+    game.use_it(ItemTypeId(u16::MAX), None, BETWEEN_USES + 1);
+    assert_eq!(game.told(), []);
+    assert_eq!(game.refused(), 3);
+}
+
+#[test]
+fn the_dead_and_those_who_may_not_interact_use_nothing() {
+    let mut game = Game::new();
+    game.app
+        .world_mut()
+        .entity_mut(game.player)
+        .insert(Dead::default());
+    game.use_it(game.held, None, BETWEEN_USES + 1);
+    game.app
+        .world_mut()
+        .entity_mut(game.player)
+        .remove::<(Dead, ControlledBy)>();
+    game.use_it(game.held, None, BETWEEN_USES + 1);
+    assert_eq!(game.told(), []);
+    assert_eq!(game.refused(), 2);
+}
+
+/// A tick named too far ahead is answered at once, not kept: it only delays within its bound.
+#[test]
+fn a_tick_far_ahead_delays_nothing() {
+    let mut game = Game::new();
+    let held = game.held;
+    let mut using = game
+        .app
+        .world_mut()
+        .get_mut::<UsingItem>(game.player)
+        .unwrap();
+    using.ask(Tick(1_000_000), held, None);
+    game.ticks(1);
+    assert_eq!(game.told().len(), 1);
+}

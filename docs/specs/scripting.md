@@ -582,6 +582,22 @@ Written 2026-12-26, not yet built or tested; API 0.5.0. `containers.load`, `on_l
   as for blocks. While deciding, `containers.count` and the others give nothing. Not asked: what
   scripts move, and breaking the block (`blocks.on_breaking`).
 
+### Using what is in hand
+
+`items.on_used`: the tool of a mod. Protocol 49, `ClientIntent::UseItem`. What comes first, at a
+press of use: a block that answers it, then a block the item places, then what it consumes, and
+only then this. Cases, each settled:
+
+- Held down: told once, at the press.
+- Faster than five a second: the latest waits its turn, those before it are forgotten.
+- Aimed at nothing: told with no block. Out of reach, or in an area that keeps the player out:
+  not told at all, as the script would act there.
+- Dead, without the right to interact, or without the item (where items are paid for): not told.
+- In a world where items are free, the server takes the client's word for which item it holds.
+- The others see the hand move. Anything else (a sound, particles, the item wearing) is the
+  script's to do; wear and spending are not built.
+- A press with no script to hear it costs its message and nothing more.
+
 ### What is consumed
 
 `items.on_consumed`: a player consumed an item. Heard once it is gone and what it does is done,

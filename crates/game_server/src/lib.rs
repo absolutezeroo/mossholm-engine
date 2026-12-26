@@ -34,6 +34,7 @@ mod gauges;
 mod gaze;
 mod intents;
 mod inventory;
+mod item_use;
 mod lan;
 pub mod log_writer;
 mod mechanisms;
@@ -188,7 +189,7 @@ impl Plugin for ServerPlugin {
                 edit::plugin,
                 intents::plugin,
                 appearance::plugin,
-                (gaze::plugin, gauges::plugin, consuming::plugin),
+                (gaze::plugin, gauges::plugin, consuming::plugin, item_use::plugin),
                 emotes::plugin,
                 commands::plugin,
                 // What players hold, and the ids of new stacks.

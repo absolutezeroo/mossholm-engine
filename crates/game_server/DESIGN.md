@@ -362,6 +362,14 @@ since an item may both place and be consumed. The effects are `gauges/consumed.r
 is drawn on the server. The mods' scripts are told what was consumed (`ItemConsumed`).
 Tests `consuming/tests.rs`.
 
+### Using what is in hand
+
+`src/item_use.rs`. `ClientIntent::UseItem` waits on its player (`UsingItem`, the latest in place of the
+last) and is answered at the tick after the one it names, five a second at most. Refused: dead, no
+`mossholm.interact`, the item not in the selected slot where items are paid for, a block out of reach or
+in an area that keeps the player out. Accepted: the hand moves for the others (`PlayerAction::used`) and
+the mods' scripts are told (`ItemUsed`). Nothing is changed or saved. Tests `item_use/tests.rs`.
+
 ### Statuses
 
 ADR 0086, `src/gauges/status.rs`. `StatusKinds` (in `BodyRules`) holds the packs' statuses on the

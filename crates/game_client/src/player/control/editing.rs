@@ -9,13 +9,14 @@ use game_sim::{
     Blocks, Bodies, BodyState, Edit, EditCooldown, Items, PlaceTrace, SimPos, Tick, VoxelWorld,
     mining_outcome, part_at, try_edit_by, try_edit_traced,
 };
-use game_voxel::{BlockFlags, BlockId, BlockRegistry, Cell, spatial::RayHit};
+use game_voxel::{BlockFlags, BlockId, BlockPos, BlockRegistry, Cell, ItemTypeId, spatial::RayHit};
 use lightyear::prelude::client::Client;
 use lightyear::prelude::{Connected, LocalTimelineShift, MessageSender};
 
 use super::LocalPlayer;
 use super::consuming::Consuming;
 use super::hand::LocalHand;
+use super::hotbar::HotbarSlot;
 use super::mining::{Mining, Step, Target};
 use crate::input::{Actions, action};
 use crate::net::ChunkRevisions;
@@ -118,7 +119,8 @@ pub(crate) fn mine_nothing(
 /// ADR 0041) unless sneaking, else places the selected block (its default state) by clicking the
 /// targeted face, with the camera's aim (`aim::place_edit`; where it goes is the shared
 /// resolver's call, ADR 0035): the edit for [`predict_edit`]. Reach was already checked by the
-/// aiming. A press with neither to do goes to what is in hand (`consuming`).
+/// aiming. A press with neither to do goes to what is in hand: consumed (`consuming`), or said to be
+/// used (`use_in_hand`).
 #[expect(
     clippy::too_many_arguments,
     reason = "a Bevy system: each parameter is a resource it uses"
@@ -149,6 +151,13 @@ pub(crate) fn edit_from_mouse(
     let Some(hit) = hit else {
         if uses && grabbed && !breaking {
             consuming.press();
+            use_in_hand(
+                hotbar.get(selected.0),
+                items.as_deref(),
+                None,
+                *tick,
+                &mut senders,
+            );
         }
         return None;
     };
@@ -163,6 +172,13 @@ pub(crate) fn edit_from_mouse(
         let Some(block) = hotbar.get(selected.0).block else {
             if !breaking {
                 consuming.press();
+                use_in_hand(
+                    hotbar.get(selected.0),
+                    items.as_deref(),
+                    Some(hit.block),
+                    *tick,
+                    &mut senders,
+                );
             }
             return None;
         };
@@ -208,6 +224,35 @@ pub(crate) fn edit_from_mouse(
         }
         Step::Wait => None,
         Step::Break => Some(edit),
+    }
+}
+
+/// The item a press of use tells the server is used: one in hand that places no block and is not
+/// consumed.
+fn used_item(held: HotbarSlot, items: Option<&Items>) -> Option<ItemTypeId> {
+    let item = held.item.filter(|_| held.block.is_none())?;
+    let consumed =
+        (items.and_then(|items| items.get(item))).is_some_and(|it| it.consumed.is_some());
+    (!consumed).then_some(item)
+}
+
+/// Tells the server, once a press, that what is in hand was used on the block `at`, or on none
+/// (`ClientIntent::UseItem`): what comes of it is a mod's.
+fn use_in_hand(
+    held: HotbarSlot,
+    items: Option<&Items>,
+    at: Option<BlockPos>,
+    tick: Tick,
+    senders: &mut Senders<'_, '_>,
+) {
+    if let Some(item) = used_item(held, items)
+        && let Ok(mut sender) = senders.single_mut()
+    {
+        sender.send::<IntentChannel>(ClientIntent::UseItem {
+            tick: tick.0,
+            item,
+            at,
+        });
     }
 }
 
@@ -356,5 +401,20 @@ pub(super) fn shift_edit_cooldown(
     mining.shift(shift.delta);
     if let Some(last) = cooldown.0.last_edit() {
         cooldown.0 = EditCooldown::armed_at(Tick(last.0.wrapping_add_signed(shift.delta)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A block in hand is placed, an empty hand uses nothing.
+    #[test]
+    fn only_an_item_that_places_nothing_is_said_to_be_used() {
+        let item = Some(ItemTypeId(3));
+        let block = Some(BlockId(1));
+        assert_eq!(used_item(HotbarSlot { block: None, item }, None), item);
+        assert_eq!(used_item(HotbarSlot { block, item }, None), None);
+        assert_eq!(used_item(HotbarSlot::default(), None), None);
     }
 }

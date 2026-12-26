@@ -21,6 +21,7 @@ use crate::far::TileStream;
 use crate::gauges::Dead;
 use crate::gaze::SaidHand;
 use crate::inventory::{UiRequest, UiRequests};
+use crate::item_use::UsingItem;
 use crate::session::{Joining, LinkIdentity, LinkPhase, PreGameViolations, Sessions};
 use crate::streaming::ChunkStream;
 
@@ -101,11 +102,12 @@ pub(crate) fn read_intents(
     intent_limits: Res<'_, IntentLimits>,
     mut frame_commands: ResMut<'_, FrameCommands>,
     mut command_limiters: Query<'_, '_, &mut CommandLimiter>,
-    (mut ui_requests, mut hands, mut emotes, mut consuming, mut dead): (
+    (mut ui_requests, mut hands, mut emotes, mut consuming, mut using, mut dead): (
         Query<'_, '_, &mut UiRequests>,
         Query<'_, '_, &mut SaidHand>,
         Query<'_, '_, &mut AskedEmote>,
         Query<'_, '_, &mut Consuming>,
+        Query<'_, '_, &mut UsingItem>,
         Query<'_, '_, &mut Dead>,
     ),
 ) {
@@ -269,6 +271,16 @@ pub(crate) fn read_intents(
                         None => debug!(?link, "an item consumed without a player ignored"),
                     }
                 }
+                // As an emote: `item_use::answer_uses` answers the last one of a tick.
+                ClientIntent::UseItem { tick, item, at } => {
+                    let player = sessions.player_of_link(link, identity, |entity| {
+                        owners.get(entity).ok().map(|owner| owner.owner)
+                    });
+                    match player.and_then(|player| using.get_mut(player).ok()) {
+                        Some(mut using) => using.ask(game_sim::Tick(tick), item, at),
+                        None => debug!(?link, "an item used without a player ignored"),
+                    }
+                }
                 // Only noted, on a player that is dead (`gauges::death::come_back` reads it).
                 ClientIntent::ComeBack => {
                     let player = sessions.player_of_link(link, identity, |entity| {
@@ -376,6 +388,7 @@ pub(crate) fn read_intents_without_player(
                 | ClientIntent::Emote { .. }
                 | ClientIntent::ComeBack
                 | ClientIntent::Consume { .. }
+                | ClientIntent::UseItem { .. }
                 | ClientIntent::ChunkAck { .. }
                 | ClientIntent::Command { .. }
                 | ClientIntent::SetAppearance(_)

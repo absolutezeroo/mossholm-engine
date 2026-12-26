@@ -52,6 +52,10 @@ actions! {
 /// Actions that no behaviour sends, and why that is right for now.
 const EXCUSED: &[(&str, &str)] = &[
     (
+        "use item",
+        "what it costs is what a mod's script does of it, and the bots' content has none",
+    ),
+    (
         "chunk ack",
         "the bot's own (`bot.rs`); `tests/one_bot.rs` counts them",
     ),

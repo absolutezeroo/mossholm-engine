@@ -201,12 +201,29 @@ pub const API: &[Module] = &[
         name: "items",
         doc: "The players' things.",
         experimental: false,
-        events: &[Event {
-            name: "consumed",
-            doc: "A player consumed an item: it is gone, or worn by one use, and what it does is \
+        events: &[
+            Event {
+                name: "used",
+                doc: "A player pressed use with an item that neither places a block nor is consumed, on \
+                  no block that answers: a tool of a mod. The player holds it and may interact; \
+                  `at` is within its reach and in no area that keeps it out.",
+                fields: &[
+                    PLAYER,
+                    field("item", Kind::Item, "The item."),
+                    Field {
+                        name: "at",
+                        of: Type::Optional(Kind::Pos),
+                        doc: "The block it looks at, if any.",
+                    },
+                ],
+            },
+            Event {
+                name: "consumed",
+                doc: "A player consumed an item: it is gone, or worn by one use, and what it does is \
                   done.",
-            fields: &[PLAYER, field("item", Kind::Item, "The item.")],
-        }],
+                fields: &[PLAYER, field("item", Kind::Item, "The item.")],
+            },
+        ],
         reads: &[
             Read {
                 name: "all",

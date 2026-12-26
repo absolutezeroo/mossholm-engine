@@ -164,6 +164,19 @@ proptest! {
     }
 
     #[test]
+    fn use_item_roundtrip(
+        tick in any::<u32>(),
+        item in any::<u16>(),
+        at in proptest::option::of(any::<(i32, i32, i32)>()),
+    ) {
+        let at = at.map(|(x, y, z)| BlockPos::new(x, y, z));
+        let msg = ClientIntent::UseItem { tick, item: ItemTypeId(item), at };
+        let bytes = encode(&msg);
+        prop_assert!(bytes.len() <= MAX_INTENT_SIZE);
+        prop_assert_eq!(postcard::from_bytes::<ClientIntent>(&bytes).unwrap(), msg);
+    }
+
+    #[test]
     fn stop_mining_roundtrip(tick in any::<u32>()) {
         let msg = ClientIntent::StopMining { tick };
         let bytes = encode(&msg);
@@ -249,11 +262,15 @@ fn largest_messages_hit_the_max_size() {
 
 #[test]
 fn invalid_bytes_are_rejected() {
-    // ClientIntent variant 17 does not exist (yet; 16 is `Consume`, the last).
+    // ClientIntent variant 18 does not exist (yet; 17 is `UseItem`, the last).
     assert!(postcard::from_bytes::<ClientIntent>(&[14, 0, 0]).is_ok());
     assert!(postcard::from_bytes::<ClientIntent>(&[15]).is_ok());
     assert!(postcard::from_bytes::<ClientIntent>(&[16, 0, 0]).is_ok());
-    assert!(postcard::from_bytes::<ClientIntent>(&[17, 0, 0]).is_err());
+    assert!(postcard::from_bytes::<ClientIntent>(&[17, 0, 0, 0]).is_ok());
+    assert!(postcard::from_bytes::<ClientIntent>(&[18, 0, 0]).is_err());
+    // A block that is neither, and one cut short.
+    assert!(postcard::from_bytes::<ClientIntent>(&[17, 0, 0, 2]).is_err());
+    assert!(postcard::from_bytes::<ClientIntent>(&[17, 0, 0, 1, 0, 0]).is_err());
     // An option that is neither, and an item cut short.
     assert!(postcard::from_bytes::<ClientIntent>(&[16, 0, 2]).is_err());
     assert!(postcard::from_bytes::<ClientIntent>(&[16, 0, 1]).is_err());
@@ -501,6 +518,22 @@ fn golden_wire_format() {
             ClientIntent::Consume {
                 tick: 1000,
                 item: None,
+            },
+        ),
+        (
+            "use item 300 on (-2, 5, 7)",
+            ClientIntent::UseItem {
+                tick: 1000,
+                item: ItemTypeId(300),
+                at: Some(BlockPos::new(-2, 5, 7)),
+            },
+        ),
+        (
+            "use item 300 on nothing",
+            ClientIntent::UseItem {
+                tick: 1000,
+                item: ItemTypeId(300),
+                at: None,
             },
         ),
     ];

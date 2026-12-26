@@ -93,6 +93,10 @@ The players' things.
 
 ### Events
 
+- `items.on_used(handler)`: A player pressed use with an item that neither places a block nor is consumed, on no block that answers: a tool of a mod. The player holds it and may interact; `at` is within its reach and in no area that keeps it out. The handler gets a `ItemsUsedEvent`:
+  - `player: Player`: The player.
+  - `item: ItemName`: The item.
+  - `at: Pos?`: The block it looks at, if any.
 - `items.on_consumed(handler)`: A player consumed an item: it is gone, or worn by one use, and what it does is done. The handler gets a `ItemsConsumedEvent`:
   - `player: Player`: The player.
   - `item: ItemName`: The item.

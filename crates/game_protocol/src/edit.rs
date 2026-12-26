@@ -220,6 +220,17 @@ pub enum ClientIntent {
     /// its content says once the time is over. The latest one of a tick counts. No answer: what is
     /// under way and each one consumed are replicated.
     Consume { tick: u32, item: Option<ItemTypeId> },
+    /// It used what is in its hand where nothing else answers: no block to press, none to place,
+    /// nothing to consume (protocol v49). Once a press, on the edits' channel. `tick`: the last one
+    /// the client simulated, as [`Self::Emote`]'s. `item`: what it holds; `at`: the block it looks
+    /// at within its reach, if any. The server checks the right to interact, the stack in the
+    /// selected slot where items are paid for, the reach and the areas; the latest one of a tick
+    /// counts, and one sent too soon after another waits. No answer: the mods' scripts are told.
+    UseItem {
+        tick: u32,
+        item: ItemTypeId,
+        at: Option<BlockPos>,
+    },
 }
 
 /// Smallest view distance, in chunks, `ClientIntent::SetViewDistance` means: below it the

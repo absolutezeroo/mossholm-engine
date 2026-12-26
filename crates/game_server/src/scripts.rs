@@ -32,8 +32,8 @@ use game_persistence::{ModEntry, ModSpace};
 use game_script::{
     BlocksSignalledEvent, ContainersPutEvent, ContainersTakenEvent, EmotesAskedEvent, Event,
     GaugesReachedEvent, Guest, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent,
-    ItemsConsumedEvent, Limits, PlayersJoinedEvent, PlayersLeftEvent, Pos, ScreensClosedEvent,
-    ScreensPressedEvent, ScriptHost, StatusesEndedEvent, StatusesStartedEvent,
+    ItemsConsumedEvent, ItemsUsedEvent, Limits, PlayersJoinedEvent, PlayersLeftEvent, Pos,
+    ScreensClosedEvent, ScreensPressedEvent, ScriptHost, StatusesEndedEvent, StatusesStartedEvent,
 };
 use game_sim::{Blocks, GaugeNames};
 
@@ -44,6 +44,7 @@ use crate::edit::{
 use crate::emotes::EmoteAsked;
 use crate::gauges::{Became, BodyRules, News};
 use crate::inventory::ContainerUsed;
+use crate::item_use::ItemUsed;
 use crate::mechanisms::BlockScripts;
 use crate::protected::Areas;
 use crate::schedule::ServerSet;
@@ -268,6 +269,7 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
         .add_observer(became)
         .add_observer(used_container)
         .add_observer(consumed)
+        .add_observer(used_item)
         .add_systems(
             Update,
             run::run_scripts
@@ -365,6 +367,30 @@ fn consumed(
         heard.take_deeds(&mut frame);
     }
     let event = Event::ItemsConsumed(ItemsConsumedEvent { player, item });
+    heard.0.push(Happened::Came(event));
+}
+
+/// A player used what it holds, told after what it did before.
+fn used_item(
+    used: On<'_, '_, ItemUsed>,
+    players: Query<'_, '_, &SessionPlayer>,
+    frame: Option<ResMut<'_, FrameEdits>>,
+    mut heard: ResMut<'_, Heard>,
+) {
+    let Ok(session) = players.get(used.player) else {
+        return;
+    };
+    let player = session.player.get();
+    let item = used.item.clone();
+    let at = used.at.map(|cell| Pos {
+        x: cell.x,
+        y: cell.y,
+        z: cell.z,
+    });
+    if let Some(mut frame) = frame {
+        heard.take_deeds(&mut frame);
+    }
+    let event = Event::ItemsUsed(ItemsUsedEvent { player, item, at });
     heard.0.push(Happened::Came(event));
 }
 
