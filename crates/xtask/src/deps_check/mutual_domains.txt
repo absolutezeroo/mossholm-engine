@@ -7,6 +7,7 @@ game_client character net
 game_client character settings
 game_client character shading
 game_client character terrain
+game_client console debug # the debug channel types into the console, as it does into the menus
 game_client console input
 game_client console net
 game_client console player

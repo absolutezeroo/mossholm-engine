@@ -1,7 +1,8 @@
 //! `game/menu`: the menus as a player sees them, and their buttons pressed as a click would: `cargo
 //! xtask menu-check` drives the real game through it.
 //! Parameters, all optional: `fill` (`{"field": name, "text": text}`: replaces a form field's
-//! text, as typing would; applied first), `set` (`{"setting": "video.fov_degrees", "value":
+//! text, as typing would; applied first; `console` is the line of the open console, which `game/key`
+//! opens with `KeyT` and sends with `Enter`), `set` (`{"setting": "video.fov_degrees", "value":
 //! "90"}`: the options' row of that setting takes the value, as if typed), `activate` (a button's `UiButton` name, e.g.
 //! `"solo"`, or the pause menu's `resume` and `quit-to-title`: triggers its `Activate`,
 //! exactly what `bevy_ui_widgets::Button` triggers on a click; a disabled or missing button is
@@ -28,11 +29,14 @@ use crate::ClientPhase;
 use bevy::text::{EditableText, TextEdit};
 
 use crate::app_state::AppState;
+use crate::console::ConsoleField;
 use crate::menu::{MenuScreen, Pause, SettingRow, UiField};
 use crate::session::{LeaveSession, MenuNotice};
 use crate::ui::button::UiButton;
 
 pub const METHOD: &str = "game/menu";
+/// The name `fill` gives to the line of the open console.
+const CONSOLE: &str = "console";
 
 pub fn plugin(app: &mut App) {
     add_method(app, METHOD, menu);
@@ -157,14 +161,19 @@ fn menu(
     notice: Option<Res<'_, MenuNotice>>,
     buttons: Query<'_, '_, (Entity, &UiButton, Has<InteractionDisabled>)>,
     mut fields: Query<'_, '_, (&UiField, &mut EditableText)>,
+    mut console: Query<'_, '_, &mut EditableText, (With<ConsoleField>, Without<UiField>)>,
     rows: Query<'_, '_, (Entity, &SettingRow)>,
     mut commands: Commands<'_, '_>,
 ) -> BrpResult {
     let params: Params = parse_params(params)?;
     if let Some(fill) = &params.fill {
-        let (_, mut editable) = fields
+        let named = fields
             .iter_mut()
             .find(|(field, _)| field.name == fill.field)
+            .map(|(_, editable)| editable);
+        let line = console.iter_mut().next().filter(|_| fill.field == CONSOLE);
+        let mut editable = named
+            .or(line)
             .ok_or_else(|| MenuError::NoField(fill.field.clone()))?;
         if editable
             .max_characters
