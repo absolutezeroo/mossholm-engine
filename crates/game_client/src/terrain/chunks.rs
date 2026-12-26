@@ -64,6 +64,11 @@ pub struct TranslucentMaterial(pub Handle<TerrainMaterial>);
 #[derive(Component, Debug, Default)]
 pub struct TerrainChunk;
 
+/// On a [`TerrainChunk`] whose faces are blended ([`Bucket::Translucent`]): the CPU culls it, not
+/// the GPU alone (`super::culling`).
+#[derive(Component, Debug, Default)]
+pub struct Blended;
+
 /// What each block looks like (the packs' texture layer and flags per face, and tint), shared
 /// with the meshing tasks. Empty by default: every block then shows the missing texture
 /// (headless tests); [`build_app`](crate::build_app) inserts the packs' appearances.
@@ -329,7 +334,9 @@ impl ChunkMeshes<'_, '_> {
         }
         // In the spawn frame, so the chunk is never CPU-culled nor extracted again for it;
         // chunks spawned before the render world answered get it from `super::culling`.
-        if culls {
+        if bucket == Bucket::Translucent {
+            entity.insert(Blended);
+        } else if culls {
             entity.insert(NoCpuCulling);
         }
         self.entities.insert(key, entity.id(), handle, size);

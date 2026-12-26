@@ -231,7 +231,7 @@ fn show_runs(
 }
 
 #[cfg(test)]
-mod gpu_tests;
+pub(super) mod gpu_tests;
 
 #[cfg(test)]
 mod tests;

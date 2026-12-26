@@ -98,6 +98,8 @@ cargo nextest run -p game_client --features debug_remote --locked
   is used and by what.
 - A mesh its shader draws outside its `Aabb` goes missing behind a hill (`terrain::covered`): give it
   bounds that hold all it may reach, or `NoFrustumCulling`.
+- What is blended (`chunks::Blended`) is never `NoCpuCulling`: Bevy sorts and draws one by one all that
+  it lists, seen or not (`terrain::culling`).
 - An opaque or cutout chunk mesh may have its indices in runs (`terrain::facing`): its triangles are
   its vertices halved, never its indices over three, and its `Sides` go with it in the same frame.
 - Shaders are embedded in the binary, never loaded from the content folder. `BlockTints`,

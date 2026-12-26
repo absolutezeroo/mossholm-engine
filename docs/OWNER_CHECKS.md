@@ -36,6 +36,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
    slowly, look straight down and up, break and place blocks beside you: no side ever missing, no flicker as you
    cross. Slopes, water edges and doors too. Compare with "Skip what faces away" off (options, Video; restart).
 
+6f. **Water as you turn.** Beside a lake and over the sea at view distance 32, turn fast and look up and down:
+   the water is there at once at the edges of the view, and seen through glass or ice as before.
+
 ## Blocks (15 minutes)
 
 7. **Mining.** Hold the button and go from block to block; with and without the right tool; the
