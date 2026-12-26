@@ -79,9 +79,9 @@ impl Player {
         let model =
             Affine3A::from_translation(offset) * Affine3A::from_quat(self.animator.stance.facing());
         let size = Affine3A::from_scale(Vec3::splat(self.animator.sizes.unwrap()[side]));
-        let forearm = bones[limb.lower.unwrap()].affine();
-        let arm = model * skeleton.place(bones, limb.upper) * size * forearm;
-        let end = arm.transform_point3(Vec3::NEG_Y * 5.0 / 16.0);
+        let [forearm, wrist] = limb.below.map(|bone| bones[bone.unwrap()].affine());
+        let arm = model * skeleton.place(bones, limb.upper) * size * forearm * wrist;
+        let end = arm.transform_point3(Vec3::NEG_Y * 1.5 / 16.0);
         let look = Quat::from_euler(EulerRot::YXZ, eyes.look.yaw, eyes.look.pitch, 0.0);
         look.inverse() * (end - eyes.at)
     }
@@ -234,6 +234,34 @@ fn a_strike_without_its_own_view_still_shows() {
         most = most.max(player.hand(0, offset, eyes).distance(carried));
     }
     assert!(most > 0.05, "the arm stayed still: {most}");
+}
+
+/// The wrist of a raised arm is as its own clip holds it, not as the others see it strike.
+#[test]
+fn a_raised_wrist_does_not_follow_what_the_others_see() {
+    let mut player = Player::new();
+    let limb = player.clips.skeleton.arms()[0].unwrap();
+    let wrist = limb.below[1].unwrap();
+    let mine = player.clips.swing_with(Does::Mine, None);
+    let own = player.clips.swing(mine.unwrap()).unwrap();
+    assert!(own.clip.keys(wrist), "the others see it bend");
+    assert!(!own.first_person.as_ref().unwrap().keys(wrist));
+    let carries = holding(&player.clips);
+    let strikes = Arm {
+        struck: true,
+        swing: mine,
+        ..carries
+    };
+    let rest = player.clips.skeleton.rests().nth(wrist).unwrap().rotation;
+    for frame in 0..60 {
+        let arm = if frame == 30 { strikes } else { carries };
+        player.frame(walking(0.0), arm, eyes(0.0, 0.0));
+        if frame >= 30 {
+            let held = player.animator.pose.bones()[wrist].rotation;
+            let bent = held.angle_between(rest).to_degrees();
+            assert!(bent < 1.0, "frame {frame}: {bent} degrees");
+        }
+    }
 }
 
 /// Out of first person, nothing is left of it.

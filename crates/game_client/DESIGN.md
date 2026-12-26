@@ -288,7 +288,7 @@ The language is `interface.language` in `client.ron` (`InterfaceSettings`, Video
 
 ### One's own body
 
-In first person, `animation::first_person` puts the local player's model under its eyes (`OrbitCamera::eyes`, `None` in third person and while the free camera has the view): the posed neck half a block behind them, the feet on the ground. The head bone is hidden (`own_view`); a model without one, or without clips, is hidden whole.
+In first person, `animation::first_person` puts the local player's model under its eyes (`OrbitCamera::eyes`, `None` in third person and while the free camera has the view): the posed neck a little under half a block behind them, the feet on the ground. The head bone is hidden (`own_view`); a model without one, or without clips, is hidden whole.
 
 The pose is the one the others see, but for an arm that carries, mines or places: `Raised` lays the packs' first-person clips apart, as a character that stands and looks ahead holds its arms, and `Raised::place` brings each arm there from where it hangs, by how much of the clip shows. An emote takes the arm back. A raised arm is scaled by `NEARER` about the eyes: the same on the screen, and nearer than any wall; `NEAR_PLANE` (`lib.rs`) leaves it whole.
 

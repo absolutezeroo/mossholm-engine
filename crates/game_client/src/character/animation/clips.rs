@@ -125,10 +125,11 @@ impl Skeleton {
 
     /// The right arm, then the left one.
     pub fn arms(&self) -> [Option<Limb>; 2] {
-        [("arm_r", "forearm_r"), ("arm_l", "forearm_l")].map(|(upper, lower)| {
+        ["r", "l"].map(|side| {
+            let part = |part: &str| self.place_of(&format!("{part}_{side}"));
             Some(Limb {
-                upper: self.place_of(upper)?,
-                lower: self.place_of(lower),
+                upper: part("arm")?,
+                below: [part("forearm"), part("hand")],
             })
         })
     }
