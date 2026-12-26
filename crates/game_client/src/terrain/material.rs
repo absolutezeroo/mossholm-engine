@@ -206,6 +206,8 @@ pub fn plugin(app: &mut App) {
     app.insert_resource(ShaderLibraries(libraries))
         .add_plugins(MaterialPlugin::<TerrainMaterial>::default())
         .add_plugins((
+            // After `MaterialPlugin`: it exchanges one of its systems.
+            super::respecialize::plugin,
             super::animation::plugin,
             super::moving::view_plugin,
             super::models::table::view_plugin,

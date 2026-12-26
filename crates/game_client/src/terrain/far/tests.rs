@@ -5,6 +5,8 @@
 
 use std::time::{Duration, Instant};
 
+use bevy::camera::primitives::Aabb;
+use bevy::camera::visibility::NoAutoAabb;
 use bevy::prelude::*;
 use bevy::tasks::{AsyncComputeTaskPool, TaskPool};
 use game_protocol::{FarToClient, TilePayload, WireTileKey};
@@ -349,6 +351,13 @@ fn tiles_are_meshed_replaced_in_place_and_unloaded() {
     // Its ground, and the slice under it its border goes down to.
     assert_eq!((far.len(), far.meshed(), far.entities()), (1, 1, 2));
     let first_vertices = far.totals().vertices;
+    let bounds = |app: &App| {
+        assert!(app.world().get::<NoAutoAabb>(entity).is_some());
+        *app.world()
+            .get::<Aabb>(entity)
+            .expect("given with the mesh")
+    };
+    let flat_bounds = bounds(&app);
     assert!(first_vertices > 0);
 
     // A bumpier revision: the same entity, another mesh.
@@ -361,6 +370,7 @@ fn tiles_are_meshed_replaced_in_place_and_unloaded() {
         app.world().resource::<FarTiles>().totals().vertices != first_vertices
     });
     assert_eq!(slices(&app, a), shown, "replaced in place");
+    assert_ne!(bounds(&app), flat_bounds, "the new mesh's");
     assert_eq!(app.world().resource::<FarTiles>().meshed(), 1);
 
     push(&mut app, link, unload(a));
