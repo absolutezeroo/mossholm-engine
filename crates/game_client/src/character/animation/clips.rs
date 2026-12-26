@@ -9,6 +9,7 @@ use bevy::gltf::{Gltf, GltfNode};
 use bevy::math::Affine3A;
 use bevy::platform::collections::HashSet;
 use bevy::prelude::*;
+use game_content::skins::SkinsDef;
 
 use super::first_person::Limb;
 
@@ -25,9 +26,6 @@ const GAP: (f32, f32) = (5.0, 0.05);
 /// How far another body may turn a bone at rest from where the character does, in degrees: the clips say
 /// how a bone is turned, whatever its rest.
 const TURNED: f32 = 1.0;
-/// The bones an action turns from where the layers below hold them, instead of taking them over:
-/// a walker that swings an arm still leans and sways.
-const CORE: [&str; 5] = ["root", "hips", "body", "chest", "head"];
 
 /// How a bone is held, from its parent.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -42,6 +40,7 @@ struct Bone {
     name: String,
     target: AnimationTargetId,
     rest: BonePose,
+    /// An action turns it from where the layers below hold it, instead of taking it over.
     core: bool,
     /// The bone it hangs from, before it in the skeleton, and where the nodes between them put it.
     parent: Option<usize>,
@@ -50,11 +49,46 @@ struct Bone {
 
 /// The bones of a model that its clips move. A clip's tracks and a pose follow their order.
 #[derive(Clone, Debug, Default)]
-pub struct Skeleton(Vec<Bone>);
+pub struct Skeleton {
+    bones: Vec<Bone>,
+    roles: Roles,
+}
+
+/// Where the bones that more than the clips turn are among a skeleton's, as the character's file says
+/// (`Anatomy`): none for a part's.
+#[derive(Clone, Debug, Default)]
+struct Roles {
+    torso: Option<usize>,
+    head: Option<usize>,
+    /// The right one, then the left one.
+    arms: [Option<Limb>; 2],
+}
 
 impl Skeleton {
-    /// Those of `gltf` named in `bones`, held as the model is at rest.
-    pub fn read(gltf: &Gltf, nodes: &Assets<GltfNode>, bones: &[String]) -> Self {
+    /// Those of the character `def` in `gltf`, held as the model is at rest.
+    pub fn read(gltf: &Gltf, nodes: &Assets<GltfNode>, def: &SkinsDef) -> Self {
+        let mut skeleton = Self::named(gltf, nodes, &def.bones);
+        let said = &def.anatomy;
+        for bone in &mut skeleton.bones {
+            bone.core = said.core.contains(&bone.name);
+        }
+        let place = |name: &String| skeleton.names().position(|bone| bone == name);
+        let arm = |bones: &[String]| {
+            let (upper, below) = bones.split_first()?;
+            Some(Limb {
+                upper: place(upper)?,
+                below: below.iter().filter_map(place).collect(),
+            })
+        };
+        let roles = Roles {
+            torso: said.torso.as_ref().and_then(place),
+            head: said.head.as_ref().and_then(place),
+            arms: [arm(&said.right_arm), arm(&said.left_arm)],
+        };
+        Self { roles, ..skeleton }
+    }
+
+    fn named(gltf: &Gltf, nodes: &Assets<GltfNode>, bones: &[String]) -> Self {
         Self::of(gltf, nodes, |name, _| bones.iter().any(|bone| bone == name))
     }
 
@@ -85,7 +119,7 @@ impl Skeleton {
                         rotation: node.transform.rotation,
                         translation: node.transform.translation,
                     },
-                    core: CORE.contains(&node.name.as_str()),
+                    core: false,
                     parent,
                     from,
                 });
@@ -97,38 +131,44 @@ impl Skeleton {
                 open.push((path, child, hangs.0, hangs.1));
             }
         }
-        Self(found)
+        Self {
+            bones: found,
+            roles: Roles::default(),
+        }
     }
 
     /// These bones as the clips of `gltf` name them: by its own paths, which an editor may have put
     /// under a node of its own. A bone it lacks is moved by none of its clips.
     pub fn in_model(&self, gltf: &Gltf, nodes: &Assets<GltfNode>) -> Self {
         let names: Vec<_> = self.names().map(str::to_owned).collect();
-        let there = Self::read(gltf, nodes, &names);
+        let there = Self::named(gltf, nodes, &names);
         let nowhere = AnimationTargetId(Uuid::nil());
-        let bones = self.0.iter().map(|bone| Bone {
-            target: (there.0.iter())
+        let bones = self.bones.iter().map(|bone| Bone {
+            target: (there.bones.iter())
                 .find(|other| other.name == bone.name)
                 .map_or(nowhere, |other| other.target),
             ..bone.clone()
         });
-        Self(bones.collect())
+        Self {
+            bones: bones.collect(),
+            roles: self.roles.clone(),
+        }
     }
 
     /// These bones as the body `gltf` holds them, in the same order; or why the clips of these cannot play
     /// on it: a bone that is not there, hangs from another, or is turned otherwise at rest.
     pub fn of_body(&self, gltf: &Gltf, nodes: &Assets<GltfNode>) -> Result<Self, String> {
         let names: Vec<_> = self.names().map(str::to_owned).collect();
-        self.held_as(&Self::read(gltf, nodes, &names))
+        self.held_as(&Self::named(gltf, nodes, &names))
     }
 
     fn held_as(&self, body: &Self) -> Result<Self, String> {
         fn above<'a>(skeleton: &'a Skeleton, bone: &Bone) -> Option<&'a str> {
-            Some(skeleton.0.get(bone.parent?)?.name.as_str())
+            Some(skeleton.bones.get(bone.parent?)?.name.as_str())
         }
-        let bones = self.0.iter().map(|bone| {
+        let bones = self.bones.iter().map(|bone| {
             let name = &bone.name;
-            let found = (body.0.iter().find(|other| other.name == *name))
+            let found = (body.bones.iter().find(|other| other.name == *name))
                 .ok_or_else(|| format!("its model has no bone `{name}`"))?;
             let (from, expected) = (above(body, found), above(self, bone));
             if from != expected {
@@ -149,41 +189,38 @@ impl Skeleton {
                 ..bone.clone()
             })
         });
-        bones.collect::<Result<_, _>>().map(Self)
+        Ok(Self {
+            bones: bones.collect::<Result<_, _>>()?,
+            roles: self.roles.clone(),
+        })
     }
 
     pub fn names(&self) -> impl Iterator<Item = &str> {
-        self.0.iter().map(|bone| bone.name.as_str())
+        self.bones.iter().map(|bone| bone.name.as_str())
     }
 
     /// How each bone is held at rest.
     pub fn rests(&self) -> impl Iterator<Item = &BonePose> {
-        self.0.iter().map(|bone| &bone.rest)
+        self.bones.iter().map(|bone| &bone.rest)
     }
 
     /// Where the bone that carries the head and the arms is in a pose.
     pub fn torso(&self) -> Option<usize> {
-        self.place_of("body")
+        self.roles.torso
     }
 
     pub fn head(&self) -> Option<usize> {
-        self.place_of("head")
+        self.roles.head
     }
 
-    /// The arm that mines and holds.
+    /// The first bone of the arm that mines and holds.
     pub fn acting_arm(&self) -> Option<usize> {
-        self.place_of("arm_r")
+        self.arms()[0].map(|arm| arm.upper)
     }
 
     /// The right arm, then the left one.
-    pub fn arms(&self) -> [Option<Limb>; 2] {
-        ["r", "l"].map(|side| {
-            let part = |part: &str| self.place_of(&format!("{part}_{side}"));
-            Some(Limb {
-                upper: part("arm")?,
-                below: [part("forearm"), part("hand")],
-            })
-        })
+    pub fn arms(&self) -> [Option<&Limb>; 2] {
+        self.roles.arms.each_ref().map(Option::as_ref)
     }
 
     /// Where the bone at `bone` is in the model, held as `pose` says.
@@ -194,16 +231,12 @@ impl Skeleton {
 
     /// Where the bone at `bone` hangs from: what its own pose is counted from.
     pub fn under(&self, pose: &[BonePose], bone: usize) -> Affine3A {
-        let Some(bone) = self.0.get(bone) else {
+        let Some(bone) = self.bones.get(bone) else {
             return Affine3A::IDENTITY;
         };
         // Each parent comes before.
         let parent = bone.parent.map(|parent| self.place(pose, parent));
         parent.unwrap_or(Affine3A::IDENTITY) * bone.from
-    }
-
-    fn place_of(&self, name: &str) -> Option<usize> {
-        self.names().position(|bone| bone == name)
     }
 }
 
@@ -233,7 +266,7 @@ impl Clip {
         }
         let steps = (length * RATE).round().max(1.0);
         let times = || (0..=steps as u32).map(|step| step as f32 / steps * length);
-        let tracks = skeleton.0.iter().map(|bone| Track {
+        let tracks = skeleton.bones.iter().map(|bone| Track {
             // The first missing sample ends it: a channel is keyed for the whole clip or not.
             rotation: times()
                 .map(|at| {
@@ -262,7 +295,7 @@ impl Clip {
         let empty = Self {
             length: 1.0,
             steps: 1.0,
-            tracks: vec![Track::default(); skeleton.0.len()],
+            tracks: vec![Track::default(); skeleton.bones.len()],
         };
         empty.whole(skeleton)
     }
@@ -270,7 +303,7 @@ impl Clip {
     /// This clip of `from` for `to`, the same bones as another body holds them: a bone it moves goes as far
     /// from its place there.
     pub fn on(&self, from: &Skeleton, to: &Skeleton) -> Self {
-        let bones = self.tracks.iter().zip(&from.0).zip(&to.0);
+        let bones = self.tracks.iter().zip(&from.bones).zip(&to.bones);
         let tracks = bones.map(|((track, from), to)| {
             let by = to.rest.translation - from.rest.translation;
             let moved = |places: &Arc<[Vec3]>| places.iter().map(|place| *place + by).collect();
@@ -292,7 +325,7 @@ impl Clip {
     /// This clip, holding at rest what it does not key: no bone is left where the last clip had it.
     pub fn whole(mut self, skeleton: &Skeleton) -> Self {
         let samples = self.steps as usize + 1;
-        for (track, bone) in self.tracks.iter_mut().zip(&skeleton.0) {
+        for (track, bone) in self.tracks.iter_mut().zip(&skeleton.bones) {
             (track.rotation).get_or_insert_with(|| vec![bone.rest.rotation; samples].into());
             (track.translation).get_or_insert_with(|| vec![bone.rest.translation; samples].into());
         }
@@ -301,7 +334,7 @@ impl Clip {
 
     fn check(&self, skeleton: &Skeleton) -> Result<(), String> {
         let mut keyed = false;
-        for (track, bone) in self.tracks.iter().zip(&skeleton.0) {
+        for (track, bone) in self.tracks.iter().zip(&skeleton.bones) {
             keyed |= track.rotation.is_some() || track.translation.is_some();
             let turns = track.rotation.iter().flat_map(|turns| turns.iter());
             let places = track.translation.iter().flat_map(|places| places.iter());
@@ -368,7 +401,7 @@ pub struct Pose(Vec<BonePose>);
 impl Pose {
     pub fn rest(&mut self, skeleton: &Skeleton) {
         self.0.clear();
-        self.0.extend(skeleton.0.iter().map(|bone| bone.rest));
+        self.0.extend(skeleton.bones.iter().map(|bone| bone.rest));
     }
 
     /// `clip` at `time` over what is there, on the bones it keys, by `weight` (0 to 1).
@@ -381,7 +414,7 @@ impl Pose {
     /// An action over what is there: the limbs `clip` keys follow it, and the core bones turn by what
     /// it says from where the layers below hold it.
     pub fn act(&mut self, skeleton: &Skeleton, clip: &Clip, time: f32, weight: f32) {
-        let bones = self.0.iter_mut().zip(&clip.tracks).zip(&skeleton.0);
+        let bones = self.0.iter_mut().zip(&clip.tracks).zip(&skeleton.bones);
         for ((held, track), bone) in bones {
             if bone.core {
                 held.add(bone.rest, clip, track, time, weight);
@@ -393,7 +426,7 @@ impl Pose {
 
     /// What `clip` turns and moves from the rest, by `weight`, added to what is there.
     pub fn add(&mut self, skeleton: &Skeleton, clip: &Clip, time: f32, weight: f32) {
-        let bones = self.0.iter_mut().zip(&clip.tracks).zip(&skeleton.0);
+        let bones = self.0.iter_mut().zip(&clip.tracks).zip(&skeleton.bones);
         for ((held, track), bone) in bones {
             held.add(bone.rest, clip, track, time, weight);
         }

@@ -8,6 +8,7 @@ use std::time::Duration;
 use bevy::gltf::{Gltf, GltfNode};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
+use game_content::skins::SkinsDef;
 use game_content::{
     animations::{BodySlot, CharacterAnimations, InHand, Poise},
     items::ItemType,
@@ -201,14 +202,14 @@ fn precision(with: &InHand, item: Option<&ItemType>) -> Option<u8> {
 }
 
 impl Clips {
-    /// The clips `said` names, for the bones named in `bones`, and what is wrong with those that
+    /// The clips `said` names, for the bones of the character `def`, and what is wrong with those that
     /// cannot be played. `None` without a clip to stand in: the character is not animated.
     pub fn read(
         models: Models<'_>,
-        bones: &[String],
+        def: &SkinsDef,
         said: &CharacterAnimations,
     ) -> (Option<Self>, Vec<String>) {
-        let skeleton = Skeleton::read(models.body, models.nodes, bones);
+        let skeleton = Skeleton::read(models.body, models.nodes, def);
         let mut problems = Vec::new();
         let mut filled = HashMap::new();
         for (&slot, entry) in &said.body {

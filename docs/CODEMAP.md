@@ -648,7 +648,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - used by: `screens::load`, `game_client::menu::look`
 - **`skins`** `crates/game_content/src/skins.rs`: `characters/<name>.ron` in the blocky format of ADR 0043: body shapes (boxes on the bones and one skin layout each), skin layers drawn in category order, tint channels coloured from palettes of ramps, geometry parts hung from bones, and the default look.
   - uses: `(crate root)`, `animations`
-  - used by: `skins::composite`, `skins::resolve`, `skins::validate`, `skins::wardrobe`, `game_sim::appearance`, `game_bots::session`, `game_client::character::animation::part`, `game_client::character::looks`, `game_client::character::skin`, `game_client::character::skin_material`, `game_client::content`, `game_server::appearance` and 1 more
+  - used by: `skins::composite`, `skins::resolve`, `skins::validate`, `skins::wardrobe`, `game_sim::appearance`, `game_bots::session`, `game_client::character::animation::clips`, `game_client::character::animation::part`, `game_client::character::animation::slots`, `game_client::character::looks`, `game_client::character::skin`, `game_client::character::skin_material` and 3 more
 - **`skins::composite`** `crates/game_content/src/skins/composite.rs`: The reference compositing of skin layers: what the character shader computes per pixel, written once in plain Rust for tests, bots and previews.
   - uses: `skins`
   - used by: `skins::validate`, `game_client::character::skin`, `game_client::content`
@@ -1158,7 +1158,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `character::animation::clips`, `character::animation::first_person`, `character::animation::slots`
   - used by: `character::animation`
 - **`character::animation::clips`** `crates/game_client/src/character/animation/clips.rs`: The clips of a character's model, read once into tables, and the pose they are laid in, one over another (ADR 0074).
-  - uses: `character::animation::first_person`
+  - uses: `game_content::skins`, `character::animation::first_person`
   - used by: `character::animation`, `character::animation::carry`, `character::animation::emote`, `character::animation::fades`, `character::animation::first_person`, `character::animation::part`, `character::animation::slots`, `character::animation::stance`, `character::animation::swing`, `character::animation::weight`
 - **`character::animation::emote`** `crates/game_client/src/character/animation/emote.rs`: The emote layer (ADR 0074): the clip of the emote a player plays, over what its body does on the bones the clip keys, under what its arm strikes for.
   - uses: `character::animation::clips`, `character::animation::slots`
@@ -1173,7 +1173,7 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
   - uses: `game_content::animations`, `game_content::skins`, `character::animation`, `character::animation::clips`, `character::animation::fades`, `character::animation::slots`
   - used by: `character::animation`, `character::parts`
 - **`character::animation::slots`** `crates/game_client/src/character/animation/slots.rs`: What a character plays in each slot (ADR 0074): the clips its packs name (`game_content::animations::CharacterAnimations`), read for the bones of its model.
-  - uses: `game_content::animations`, `game_content::animations::poise`, `game_content::items`, `character::animation::clips`, `character::animation::stance`, `character::animation::swing`, `character::animation::weight`
+  - uses: `game_content::animations`, `game_content::animations::poise`, `game_content::items`, `game_content::skins`, `character::animation::clips`, `character::animation::stance`, `character::animation::swing`, `character::animation::weight`
   - used by: `character::animation`, `character::animation::carry`, `character::animation::emote`, `character::animation::fades`, `character::animation::part`, `character::assets`
 - **`character::animation::stance`** `crates/game_client/src/character/animation/stance.rs`: Where a character's hips, torso and head point (ADR 0074's look layer): the hips follow the movement, the torso and the head the look.
   - uses: `game_content::animations`, `game_content::animations::poise`, `character::animation::clips`

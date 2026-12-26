@@ -14,6 +14,7 @@ full format):
     bones: ["root", "body", "head"],
     secondary_bones: ["hair_tail"],
     attach_points: ["head_slot"],
+    anatomy: (core: ["root", "body", "head"], torso: "body", head: "head"),
     shapes: {"slim": (
         model: "models/player/slim.glb",
         layout: (64, 64),
@@ -41,6 +42,7 @@ full format):
 | `bones` | list of text | refused | Bones driven by the animation clips. Names are an API contract: clips address them by name path. |
 | `secondary_bones` | list of text | refused | Bones the client drives itself (springs), never the clips. |
 | `attach_points` | list of text | refused | Empty nodes where equipment attaches. |
+| `anatomy` | [Anatomy](#anatomy) | allowed | What its bones are for, whatever they are called. |
 | `shapes` | map from text to [BodyShape](#bodyshape) | refused | Shape id -> body shape. Other packs add theirs in `wardrobes/`. |
 | `channels` | list of text | refused | The channels a player colours, in texel-code order (`0..`). |
 | `fixed` | map from text to list of text | refused | Name -> a ramp no player chooses; its texel code follows the channels, in name order. |
@@ -49,6 +51,19 @@ full format):
 | `layers` | map from text to [SkinLayer](#skinlayer) | refused | Layer id -> skin layer. Other packs add theirs in `wardrobes/`. |
 | `parts` | map from text to [GeometryPart](#geometrypart) | refused | Part id -> geometry part. Other packs add theirs in `wardrobes/`. |
 | `defaults` | [Look](#look) | refused | The look of a new character. |
+
+## Anatomy
+
+What the bones of a character are for: what the game turns by itself, over the clips. What is left out is not turned: a character without a `head` looks ahead with its whole body.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `core` | list of text | allowed | The bones an action turns from where the walk holds them, instead of taking them over: one that swings an arm while walking still leans and sways. |
+| `torso` | text | allowed | The bone that carries the head and the arms: it turns part of the way to the look, and leans. |
+| `head` | text | allowed | The bone that turns to the look. In first person the eyes are over it, and it is not drawn for its own player: without it, none of the body is. |
+| `right_arm` | list of text | allowed | The bones of the arm that mines and strikes, from the one next to the torso to its end: the first follows the look, and its own player sees them raised in first person. |
+| `left_arm` | list of text | allowed | Those of the other arm, seen raised in first person too. |
+| `hand` | text | allowed | The bone or attach point that holds the item in hand. Without it, none is drawn. |
 
 ## BodyShape
 

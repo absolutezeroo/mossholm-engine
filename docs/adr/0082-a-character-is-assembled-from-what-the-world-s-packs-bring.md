@@ -40,7 +40,7 @@ Chosen option: **one definition that packs add to**, because wings of one pack, 
 5. **Parts are drawn by the client alone.** The server knows their names, to replicate only what its packs hold. No box, no reach and no right follows from a look.
 6. **Categories, channels and palettes** become open the same way. A category says which of the character's own it is drawn over. A palette a pack adds to a channel of the character keeps its own name (`pack:hair`) and its own numbers, so that a look's colour never means another where the packs differ. The codes of an image are named by its layer, never counted across packs.
 7. **A body shape** is a model on the character's skeleton: its bones carry the same names, each under the same one, so that every clip plays on it: turned as the clip says, and moved as far from its own place. Several shapes are drawn at once.
-8. **A skeleton says what its bones are for** (head, hand, chest...) in the character's file, rather than by names the engine knows. Clips of one skeleton do not play on another.
+8. **A skeleton says what its bones are for** (head, torso, arms, hand: `anatomy`) in the character's file, rather than by names the engine knows. One it does not have is done without. Clips of one skeleton do not play on another.
 
 Points 1 to 5 come first, then 6, 7 and 8, each usable alone.
 

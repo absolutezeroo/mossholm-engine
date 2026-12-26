@@ -20,11 +20,11 @@ use crate::units::to_blocks_f32;
 const NEARER: f32 = 0.25;
 
 /// An arm of a skeleton: its bones' places in a pose.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub struct Limb {
     pub upper: usize,
-    /// The forearm and the hand.
-    pub below: [Option<usize>; 2],
+    /// Those after it, down to its end.
+    pub below: Vec<usize>,
 }
 
 /// The eyes a body is seen from.
@@ -72,10 +72,7 @@ impl Raised {
             };
             let after = weight + *shown * (1.0 - weight);
             // Alone, it is the whole pose, however little of it shows.
-            for bone in [limb.upper]
-                .into_iter()
-                .chain(limb.below.into_iter().flatten())
-            {
+            for bone in [limb.upper].into_iter().chain(limb.below.iter().copied()) {
                 self.pose.lay_bone(bone, clip, time, weight / after);
             }
             *shown = after;
@@ -156,7 +153,7 @@ impl Raised {
                 },
             );
             // The wrist too: what the others see it do is not what this clip was drawn with.
-            for bone in limb.below.into_iter().flatten() {
+            for &bone in &limb.below {
                 pose.mix(bone, &self.pose, shown);
             }
             *size = NEARER;

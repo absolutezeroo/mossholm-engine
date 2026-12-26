@@ -36,6 +36,15 @@ pub struct CharacterModel;
 #[derive(Component, Debug)]
 pub struct CharacterBones(pub BTreeMap<String, Entity>);
 
+/// Beside [`CharacterBones`], those the character's file gives a use to (`Anatomy`), if its model has
+/// them.
+#[derive(Component, Clone, Copy, Default, Debug)]
+pub struct KeyBones {
+    pub head: Option<Entity>,
+    /// What an item held hangs from.
+    pub hand: Option<Entity>,
+}
+
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(
         Update,
@@ -175,7 +184,13 @@ fn assemble(
         }
     }
     debug!("Character model ready: {} skeleton nodes", bones.len());
+    let named = |name: Option<&String>| bones.get(name?).copied();
+    let key = KeyBones {
+        head: named(def.anatomy.head.as_ref()),
+        hand: named(def.anatomy.hand.as_ref()),
+    };
     commands.entity(model).insert((
+        key,
         CharacterBones(bones),
         Overlays(overlays),
         PartsOn::default(),
@@ -259,6 +274,8 @@ mod tests {
         let (model, nodes) = skeleton(&mut world, &source);
         world.run_system_cached_with(assemble, model).unwrap();
 
+        let key = world.get::<KeyBones>(model).unwrap();
+        assert_eq!((key.head, key.hand), (Some(nodes["head"]), None));
         // Bones by name, secondary bone and attach point included, boxes not.
         let bones = &world.get::<CharacterBones>(model).unwrap().0;
         let names: HashSet<_> = bones.keys().map(String::as_str).collect();

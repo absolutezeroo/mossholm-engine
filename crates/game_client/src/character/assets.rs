@@ -161,7 +161,7 @@ fn finish_loading(
         nodes: &nodes,
         animations: &animations,
     };
-    let (clips, problems) = Clips::read(models, &def.bones, &skins.0.animations);
+    let (clips, problems) = Clips::read(models, def, &skins.0.animations);
     for problem in problems {
         error!("animations: {problem}");
     }

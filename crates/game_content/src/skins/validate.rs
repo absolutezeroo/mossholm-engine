@@ -249,6 +249,8 @@ pub fn validate_skins(def: &SkinsDef) -> Vec<ContentError> {
         }
     }
 
+    check_anatomy(&mut errors, def);
+
     // Every name a look carries must fit the wire (1 to 32 bytes of `[a-z0-9_/]`).
     let names = def
         .shapes
@@ -386,6 +388,46 @@ pub fn validate_skins(def: &SkinsDef) -> Vec<ContentError> {
         });
     }
     errors
+}
+
+/// What the bones are for: each one listed, and each of an arm in one place.
+fn check_anatomy(errors: &mut Vec<ContentError>, def: &SkinsDef) {
+    let said = &def.anatomy;
+    let bones: [(&str, &[String]); 5] = [
+        ("core", &said.core[..]),
+        ("torso", said.torso.as_slice()),
+        ("head", said.head.as_slice()),
+        ("right_arm", &said.right_arm),
+        ("left_arm", &said.left_arm),
+    ];
+    for (field, names) in bones {
+        for name in names.iter().filter(|name| !def.bones.contains(name)) {
+            errors.push(ContentError::UnknownName {
+                at: format!("anatomy.{field}"),
+                kind: "bone",
+                name: name.clone(),
+            });
+        }
+    }
+    let mut arms = BTreeSet::new();
+    for (field, names) in &bones[3..] {
+        for name in names.iter().filter(|name| !arms.insert(*name)) {
+            errors.push(ContentError::DuplicateId {
+                at: format!("anatomy.{field}"),
+                name: name.clone(),
+            });
+        }
+    }
+    let mut holders = def.bones.iter().chain(&def.attach_points);
+    if let Some(hand) = &said.hand
+        && !holders.any(|node| node == hand)
+    {
+        errors.push(ContentError::UnknownName {
+            at: "anatomy.hand".into(),
+            kind: "bone or attach point",
+            name: hand.clone(),
+        });
+    }
 }
 
 /// What a shape says of itself, whatever character has it.

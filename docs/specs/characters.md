@@ -11,6 +11,7 @@ A new module `game_content::skins` reads `characters/<name>.ron` files of the ne
     bones: ["root", "body", "head", ...],
     secondary_bones: ["hair_tail"],
     attach_points: ["head_slot", "back_slot", "item_r", "item_l"],
+    anatomy: (core: ["root", "body", "head"], torso: "body", head: "head", right_arm: ["arm_r"], left_arm: ["arm_l"], hand: "item_r"),
     shapes: {
         "slim": (model: "models/player/slim.glb", layout: (64, 64), overlays: ["hair_overlay"], body: {"base": "base/default"}),
     },
@@ -28,6 +29,7 @@ A new module `game_content::skins` reads `characters/<name>.ron` files of the ne
 )
 ```
 
+- **Anatomy**: what the bones are for, whatever they are called and however many. The clips move every bone; the game itself turns the `torso` and the `head` to the look, raises the arms in first person and hangs the item from the `hand`. A character that leaves one out does without: one with no arms strikes by its clips alone, one with no `head` sees nothing of its own body. A game gives its players another skeleton with a character of its own (`player_character` in its `pack.ron`), its clips and its `assets/animations/`; the clips of one skeleton do not play on another.
 - **Ramp**: exactly `RAMP_LEN` = 8 colours, dark to light. A palette entry is a ramp; a fixed ramp is a colour no player chooses.
 - **Layer texel** (RGBA8): R = shade (ramp position, `round(R / 255 × 7)`), G = channel (`0..channels.len()` the player channels in file order, then the fixed ramps in name order), B = 0 (reserved), A = 0 (not covered) or 255 (covered). A layer's image has its shape's layout size.
 - **Categories** are listed in draw order (first = bottom). A look holds at most one layer per category and at most `MAX_SKIN_LAYERS` = 8 layers.
@@ -77,11 +79,11 @@ A pack adds hairstyles, clothes and parts (wings, a tail, a hat) to a character 
   ```
 
   Its model has every bone of the character, by the same names, each under the same one and turned the same way at rest; where each is, and what is drawn on it, is free. It needs no clip: the character's play on it, each bone moving as far from its own place as it does from the character's. A look wears only the layers laid out for its shape (`appearance: (shape: "mymod:giant")`), so a new body starts with its own skin alone. What a player walks into stays the size of its body in the simulation (ADR 0055): a shape is only seen. One whose model cannot be used is told in the client's log, and drawn as the default shape.
-- Not possible yet: a part tinted by a look's colours, a character with other bones (steps MC3b and MC5 below).
+- Not possible yet: a part tinted by a look's colours (step MC3b below). An add-on's body keeps the bones of the character it is added to; other bones are another character, of a game.
 
 ## Rules checked (CH1), each with a test
 
-- Paths confined to the pack (as `character`); bone, secondary bone and attach point names unique and non-empty bones.
+- Paths confined to the pack (as `character`); bone, secondary bone and attach point names unique and non-empty bones; the anatomy names listed bones (its `hand`, a bone or an attach point), each in one arm at most.
 - Shapes: at least one; layout sides in `1..=256`; overlay names unique per shape; a body of 1 to `MAX_SKIN_LAYERS` entries, each a known category and a layer of that category and shape.
 - Channels: at least one, unique, at most `MAX_TINT_CHANNELS` = 16; fixed ramp names unique and distinct from channels; channels plus fixed ramps at most 256.
 - Ramps: `RAMP_LEN` colours in `#rrggbb`; every channel has a palette of 1 to 256 ramps; no palette for an unknown channel.
@@ -115,4 +117,4 @@ The owner's goal of 2026-12-26: a pack can add anything that is seen of a charac
 | MC3 | Categories, channels and palettes of packs: `categories`, `channels`, `palettes` in `wardrobes/`, `codes` in a layer; a look's row on the graphics card grows to 64 words | a layer of a pack's category in a pack's colour equals `composite_texel` (test) |
 | MC3b | Parts tinted by a look's colours: a shader of its own, written once the rest is built and seen | a part in a look's colour, in the real game |
 | MC4 | Body shapes of packs, several drawn at once: `shapes` in `wardrobes/`, a model, a skin layout and a body each; the character's clips moved to its bones (`Clips::on`); one material per shape, one looks buffer for all | a clip moves each bone as far on another body, a character's model is that of its look's shape (tests); two shapes side by side (owner check) |
-| MC5 | What each bone is for (head, hand, chest...) said by the character's file | no bone name left in `game_client` (search) |
+| MC5 | What each bone is for (head, torso, arms, hand) said by the character's file: `anatomy` | no bone name left in `game_client` outside its tests (search), a character of another anatomy is posed (test) |

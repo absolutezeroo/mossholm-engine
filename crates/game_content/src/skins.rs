@@ -62,6 +62,7 @@ const _: () = assert!(MAX_RAMPS == 256 && MAX_SKIN_LAYERS == 8 && MAX_LOOK_NAME_
 ///     bones: ["root", "body", "head"],
 ///     secondary_bones: ["hair_tail"],
 ///     attach_points: ["head_slot"],
+///     anatomy: (core: ["root", "body", "head"], torso: "body", head: "head"),
 ///     shapes: {"slim": (
 ///         model: "models/player/slim.glb",
 ///         layout: (64, 64),
@@ -93,6 +94,9 @@ pub struct SkinsDef {
     pub secondary_bones: Vec<String>,
     /// Empty nodes where equipment attaches.
     pub attach_points: Vec<String>,
+    /// What its bones are for, whatever they are called.
+    #[serde(default)]
+    pub anatomy: Anatomy,
     /// Shape id -> body shape. Other packs add theirs in `wardrobes/`.
     pub shapes: BTreeMap<String, BodyShape>,
     /// The channels a player colours, in texel-code order (`0..`).
@@ -109,6 +113,34 @@ pub struct SkinsDef {
     pub parts: BTreeMap<String, GeometryPart>,
     /// The look of a new character.
     pub defaults: Look,
+}
+
+/// What the bones of a character are for: what the game turns by itself, over the clips. What is left
+/// out is not turned: a character without a `head` looks ahead with its whole body.
+#[derive(Clone, PartialEq, Eq, Default, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Anatomy {
+    /// The bones an action turns from where the walk holds them, instead of taking them over: one that
+    /// swings an arm while walking still leans and sways.
+    #[serde(default)]
+    pub core: Vec<String>,
+    /// The bone that carries the head and the arms: it turns part of the way to the look, and leans.
+    #[serde(default)]
+    pub torso: Option<String>,
+    /// The bone that turns to the look. In first person the eyes are over it, and it is not drawn for its
+    /// own player: without it, none of the body is.
+    #[serde(default)]
+    pub head: Option<String>,
+    /// The bones of the arm that mines and strikes, from the one next to the torso to its end: the first
+    /// follows the look, and its own player sees them raised in first person.
+    #[serde(default)]
+    pub right_arm: Vec<String>,
+    /// Those of the other arm, seen raised in first person too.
+    #[serde(default)]
+    pub left_arm: Vec<String>,
+    /// The bone or attach point that holds the item in hand. Without it, none is drawn.
+    #[serde(default)]
+    pub hand: Option<String>,
 }
 
 /// Boxes on the bones with one skin layout.

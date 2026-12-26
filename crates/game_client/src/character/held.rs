@@ -19,16 +19,13 @@ use game_voxel::ItemTypeId;
 
 use super::light::tag_again;
 use super::material::{CharacterMaterial, LitMaterials, Spawned};
-use super::spawn::{CharacterBones, CharacterModel};
+use super::spawn::{CharacterModel, KeyBones};
 use crate::content::ItemsInHand;
 use crate::net::players::smoothing::OtherPlayer;
 use crate::player::control::{LocalHand, LocalPlayer};
 use crate::terrain::chunks::Appearances;
 use crate::terrain::textures::BlockPixels;
 use shape::Shape;
-
-/// The bone an item hangs from.
-const HAND: &str = "item_r";
 
 /// See [`Drawn::emptied`].
 const EMPTIED_FRAMES: u8 = 2;
@@ -41,7 +38,7 @@ pub(super) struct ItemLooks(pub ItemsInHand);
 #[derive(Component, Clone, Copy, Debug, Default)]
 struct InModel {
     item: Option<ItemTypeId>,
-    /// What draws it, a child of [`HAND`].
+    /// What draws it, a child of [`KeyBones::hand`].
     drawn: Option<Entity>,
 }
 
@@ -221,7 +218,7 @@ fn hold_items(
     mut models: Query<
         '_,
         '_,
-        (Entity, &ChildOf, &CharacterBones, Option<&mut InModel>),
+        (Entity, &ChildOf, &KeyBones, Option<&mut InModel>),
         With<CharacterModel>,
     >,
     characters: Query<'_, '_, (Option<&OtherPlayer>, Has<LocalPlayer>)>,
@@ -262,7 +259,7 @@ fn hold_items(
             built.clone()
         });
         let child = look
-            .zip(bones.0.get(HAND).copied())
+            .zip(bones.hand)
             .map(|((look, transform), bone)| put(&mut commands, character, bone, look, transform));
         let now = InModel { item, drawn: child };
         match in_model {

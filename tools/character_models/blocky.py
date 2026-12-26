@@ -580,6 +580,11 @@ def ron_ramp(colors, indent):
     return "[" + ", ".join(f'"{to_hex(c)}"' for c in colors) + "]"
 
 
+# What each bone is for, as the game reads it (`Anatomy`).
+ANATOMY = ('anatomy: (core: ["root", "hips", "body", "chest", "head"], torso: "body", head: "head", '
+           'right_arm: ["arm_r", "forearm_r", "hand_r"], left_arm: ["arm_l", "forearm_l", "hand_l"], hand: "item_r"),')
+
+
 def player_ron(size):
     w, h = size
     bxs = boxes()
@@ -590,6 +595,7 @@ def player_ron(size):
     lines.append("    bones: [" + ", ".join(f'"{b}"' for b in CLIP_BONES) + "],")
     lines.append("    secondary_bones: [" + ", ".join(f'"{b}"' for b in SECONDARY) + "],")
     lines.append("    attach_points: [" + ", ".join(f'"{b}"' for b in ATTACH) + "],")
+    lines.append("    " + ANATOMY)
     lines.append("    shapes: {")
     lines.append(f'        "slim": (model: "models/player/slim.glb", layout: ({w}, {h}), overlays: [')
     lines += [f'            "{o}",' for o in overlays]

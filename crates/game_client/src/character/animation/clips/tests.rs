@@ -10,6 +10,7 @@ use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::world_serialization::WorldSerializationPlugin;
 
 use game_content::animations::{BodySlot, CharacterAnimations, Filled, InHand, Poise};
+use game_content::skins::Anatomy;
 
 use super::super::{Animator, BonesOnly, ClipBone, Clips, Joint, MID, Models};
 use super::*;
@@ -57,24 +58,39 @@ fn loaded(content: &std::path::Path, model: String) -> (App, Handle<Gltf>) {
     (app, model)
 }
 
-fn read(
+/// The clips `said` names in `model`, for the shipped player with its anatomy as `edit` leaves it.
+fn read_as(
     app: &App,
     model: &Handle<Gltf>,
     said: &CharacterAnimations,
+    edit: impl FnOnce(&mut Anatomy),
 ) -> (Option<Clips>, Vec<String>) {
     let world = app.world();
-    let bones = load_player_characters(&default_content_dir())
-        .unwrap()
-        .first
-        .def
-        .bones;
+    let shipped = load_player_characters(&default_content_dir()).unwrap();
+    let mut def = shipped.first.def;
+    edit(&mut def.anatomy);
     let models = Models {
         body: world.resource::<Assets<Gltf>>().get(model).unwrap(),
         others: &default(),
         nodes: world.resource::<Assets<GltfNode>>(),
         animations: world.resource::<Assets<AnimationClip>>(),
     };
-    Clips::read(models, &bones, said)
+    Clips::read(models, &def, said)
+}
+
+fn read(
+    app: &App,
+    model: &Handle<Gltf>,
+    said: &CharacterAnimations,
+) -> (Option<Clips>, Vec<String>) {
+    read_as(app, model, said, |_| {})
+}
+
+/// The shipped player's clips, its anatomy as `edit` leaves it.
+pub(in crate::character::animation) fn shipped_as(edit: impl FnOnce(&mut Anatomy)) -> Clips {
+    let (app, model) = shipped_model();
+    let (clips, _) = read_as(&app, &model, &shipped_animations(), edit);
+    clips.unwrap()
 }
 
 /// What the game ships says its player plays.
@@ -229,7 +245,7 @@ fn every_clip_poses_the_bones_as_bevy_does() {
             let mut pose = Pose::default();
             pose.rest(&clips.skeleton);
             pose.lay(clip, time, 1.0);
-            for (bone, held) in clips.skeleton.0.iter().zip(pose.bones()) {
+            for (bone, held) in clips.skeleton.bones.iter().zip(pose.bones()) {
                 let turn = animated_field!(Transform::rotation);
                 let turn = source.sample_clamped(turn, bone.target, time);
                 keyed += u32::from(turn.is_some());
@@ -393,13 +409,14 @@ fn a_clip_plays_on_a_body_of_other_proportions() {
     let clips = shipped_clips();
     let mut body = clips.skeleton.clone();
     let longer = Vec3::new(0.0, 0.25, 0.0);
-    for bone in &mut body.0 {
+    for bone in &mut body.bones {
         bone.rest.translation += longer;
     }
     // As an editor may write them, in any order.
-    let mut shuffled = Skeleton(body.0.iter().rev().cloned().collect());
-    let last = shuffled.0.len() - 1;
-    for bone in &mut shuffled.0 {
+    let mut shuffled = body.clone();
+    shuffled.bones.reverse();
+    let last = shuffled.bones.len() - 1;
+    for bone in &mut shuffled.bones {
         bone.parent = bone.parent.map(|parent| last - parent);
     }
     let skeleton = clips.skeleton.held_as(&shuffled).unwrap();
@@ -429,13 +446,46 @@ fn a_body_with_other_bones_is_refused() {
         edit(&mut body);
         own.held_as(&body).unwrap_err()
     };
-    let lost = told(&|body| body.0[place].name = "crest".to_owned());
+    let lost = told(&|body| body.bones[place].name = "crest".to_owned());
     assert!(lost.contains("no bone `head`"), "{lost}");
-    let moved = told(&|body| body.0[place].parent = None);
+    let moved = told(&|body| body.bones[place].parent = None);
     assert!(moved.contains("`head` hangs from None"), "{moved}");
-    let turned = told(&|body| body.0[place].rest.rotation *= Quat::from_rotation_x(0.5));
+    let turned = told(&|body| body.bones[place].rest.rotation *= Quat::from_rotation_x(0.5));
     assert!(
         turned.contains("`head` is turned by 29 degrees"),
         "{turned}"
     );
+}
+
+/// The bones the engine turns are those the character's file says, whatever they are called; on another
+/// body they are the same ones.
+#[test]
+fn the_character_s_file_says_what_its_bones_are_for() {
+    let named = |skeleton: &Skeleton, place: Option<usize>| {
+        place.map(|place| skeleton.bones[place].name.clone())
+    };
+    let clips = shipped_as(|anatomy| {
+        *anatomy = Anatomy {
+            core: vec!["hips".to_owned()],
+            head: Some("chest".to_owned()),
+            left_arm: ["leg_l", "shin_l", "foot_l"].map(str::to_owned).into(),
+            ..Anatomy::default()
+        };
+    });
+    let own = &clips.skeleton;
+    let body = own.held_as(own).unwrap();
+    for skeleton in [own, &body] {
+        assert_eq!(named(skeleton, skeleton.head()).as_deref(), Some("chest"));
+        assert_eq!((skeleton.torso(), skeleton.acting_arm()), (None, None));
+        let [None, Some(left)] = skeleton.arms() else {
+            panic!("only a left arm is said: {:?}", skeleton.arms());
+        };
+        let below: Vec<_> = (left.below.iter())
+            .filter_map(|&bone| named(skeleton, Some(bone)))
+            .collect();
+        assert_eq!(named(skeleton, Some(left.upper)).as_deref(), Some("leg_l"));
+        assert_eq!(below, ["shin_l", "foot_l"]);
+        let core = skeleton.bones.iter().filter(|bone| bone.core);
+        assert!(core.map(|bone| &bone.name).eq(["hips"]));
+    }
 }
