@@ -13,7 +13,7 @@ reads.
 |---|---|---|
 | L1 | Stacks lying in the world: thrown, falling, picked up, saved, drawn | throwing and giving to another player |
 | L2 | Item tags, and what a block gives when it goes | mining has a purpose; chests spill |
-| L3 | Recipes, by hand and at a block; their list on screen | crafting |
+| L3 | Recipes in a grid, in the inventory and at a workbench; the recipe book | crafting |
 | L4 | Blocks that work: input, fuel, output, time | furnaces, and the machines of mods |
 | L5 | The survival pack's own tables, recipes and blocks | a first loop: wood, tools, stone, ore, metal |
 
@@ -174,47 +174,68 @@ with nothing more to write.
 
 ## L3: recipes
 
-`recipes/<name>.ron`:
+**A grid, as in Minecraft** (the owner's choice, 2026-12-27): 2 by 2 in the inventory, 3 by 3 at a workbench.
+The sizes are the screens' own, up to 9 by 9, so a mod may have a larger one.
+
+`recipes/<name>.ron`, with a shape:
 
 ```ron
 (
-    at: "mossholm_survival:workbench",     // a kind of place; left out: by hand, anywhere
-    takes: [
-        (item: "#mossholm_survival:planks", count: 3),
-        (item: "mossholm_survival:stick", count: 2),
-        (item: "#mossholm_survival:hammers", wears: 1),   // used, not taken
-    ],
+    at: ["mossholm_survival:crafting"],    // kinds of place
+    pattern: ["PPP", " S ", " S "],
+    keys: {
+        "P": (item: "#mossholm_survival:planks"),
+        "S": (item: "mossholm_survival:stick"),
+    },
     gives: [(item: "mossholm_survival:wooden_pickaxe")],
     group: "tools",
 )
 ```
 
-- **A list, not a grid**: the player sees what can be made with what they hold, searches, and clicks.
-  It is what ADR 0025 prepared (`Craft { recipe, times }`), works with a gamepad, and needs no
-  guessing of shapes. A mod that wants a grid writes its own screen and its script.
-- `at` names a **kind** (`recipe_kinds/<name>.ron`: its name and icon), never a block. A block says
-  `makes: ["ns:kind"]`; several blocks may, of any mod.
-- `leaves` of an item (the bowl, the bottle, the empty bucket) comes back; a recipe may say otherwise.
+or without one, in any order: `takes: [(item: "ns:a"), (item: "#ns:b", count: 2)]` in place of `pattern` and
+`keys`.
+
+- A shape fits anywhere in a grid at least as large, and mirrored unless `mirrored: false`. So a 2 by 2 recipe
+  is made in the inventory, a 3 by 3 one asks for the workbench, with nothing to write.
+- `at` names a **kind** (`recipe_kinds/<name>.ron`: its name and icon), never a block. A screen says which
+  kinds its grid makes; several blocks may, of any mod.
+- An ingredient with `wears: 1` is used, not taken. `leaves` of an item (the bowl, the bottle, the empty
+  bucket) comes back; a recipe may say otherwise.
 - `changes: ["mymod:recipe"]` in the pack's own file takes away or replaces a recipe of a pack it depends on.
-- Checked at load: unknown items, empty tags, a kind nobody makes (warning), two recipes alike (warning).
+- Checked at load: unknown items, empty tags, a letter of `pattern` with no key, a shape larger than every grid
+  of its kinds (warning), a kind nobody makes (warning), two recipes that one same grid would satisfy (warning).
+
+**The grid's slots are real slots of the player**, after those of the inventory, saved with them. A group of the
+screen says `from: Grid, columns: 3, rows: 3`; dragging, splitting and spreading over it are the slot actions that
+exist. The result is no stack: the client works it out from the recipes it holds and shows it, and taking it
+sends `Craft { recipe, times, to }`. The server matches its own grid again and does the whole in one transaction.
+A group `from: Block` may be a grid too: what is laid there then stays in the block, for all to see.
 
 | Case | What happens |
 |---|---|
-| The message | a recipe's number and how many times; the server looks up all the rest |
+| The message | a recipe's number, how many times, the slot aimed at if any; the server looks up all the rest |
+| The grid is not what the client thought | refused, nothing is taken, the slots are sent again |
 | Not at the right place | refused: the block of the open screen is what counts, still there and in reach |
-| Something missing | refused, nothing is taken |
-| No room for the result | refused, nothing is taken; what the ingredients free counts as room |
-| "As many as possible" | what is held and what fits decide, in one transaction |
-| Several stacks would do | the smallest first, the one in hand last |
-| A stack with data, or a full holder | never taken by itself; only if the recipe names that item and says `any_data: true` |
+| Click on the result | made once; dragged to a slot, it goes there |
+| Click with the modifier | as many times as the grid and the room allow, in one transaction |
+| No room for the result | refused, nothing is taken |
+| Screen closed, walked away, block broken | what is in the grid goes back to the inventory, what does not fit is thrown at the feet |
+| Left the game or crash with a full grid | the stacks are saved where they are, and go back the same way at the next join |
+| Death | the grid follows the inventory: kept, or dropped with it |
+| Two players at one workbench | each has their own grid |
+| An ingredient that leaves something | in its place in the grid if that is empty now, else in the inventory, else thrown |
 | A tool that `wears` and is at its last use | it serves, then breaks |
-| A tag and an exact item both ask for the same stack | the exact one is served first; if it can be done, it is |
-| Double click, delay | each request is judged on what is held then |
+| A stack with data | taken, since the player laid it there; `keeps_data: "S"` hands the data of that ingredient to the result |
+| A full holder | refused, unless the recipe hands on what it holds in the same way |
+| Several recipes fit | the one with a shape first, then the one that names items rather than tags, then by name |
+| Quick move from the inventory | never into the grid, as today between hotbar and storage |
+| Sort, quick stack | never touch the grid |
+| Double click, delay | each request is judged on what the grid holds then |
 | A recipe the content no longer has | the number is of this content, which client and server compared at the start |
-| Its ingredients come from the chest beside | no: from the inventory only. Said later by a kind, `reads_around` |
 
-The list is a widget, `RecipeList`, set in a `.ron` screen: columns, colours, what a missing item looks like,
-groups as tabs, a search. The text of a recipe comes from its result, in the player's language.
+**The recipe book** comes last in this step: a panel beside the grid, opened by a button, with a search and
+the groups as tabs. A click lays the ingredients in the grid (`FillGrid { recipe, times }`): moves only, the
+smallest stacks first, never one with data. A widget of the `.ron` screens, which a pack may leave out.
 
 ## L4: blocks that work
 
@@ -275,14 +296,15 @@ Everything given by `/give` alone today gets a way to be made, or is listed here
 ## Bounds (INV-22, INV-30)
 
 `server.ron`: `lying_per_chunk` 256, `lying_moved_per_tick` 512, `lying_told_radius` 4 chunks, `lying_lifetime_s`
-300, `works_changes_per_tick` 64. In code, for the content: 8,192 recipes, 16 ingredients, 8 results,
+300, `works_changes_per_tick` 64. In code, for the content: 8,192 recipes, grids of 9 by 9, 8 results,
 1,024 tables, 256 kinds.
 
 ## What it changes for good
 
-- Protocol 50 and content hash 28 (whichever session writes first takes them): messages of lying stacks,
+- Protocol 50 and content hash 28 (whichever session writes first takes them): messages of lying stacks, the grid's
+  slots, `Craft` with the slot aimed at, `FillGrid`,
   tables that stay on the server, recipes and kinds in the snapshot.
-- Two migrations: where stacks lie, and the state of blocks that work. An older build refuses the world.
+- Three migrations: where stacks lie, the grid's slots, and the state of blocks that work. An older build refuses the world.
 - Two decision records before the code: *stacks lying in the world belong to their chunk and are told by
   messages*, and *drops and recipes are pack data, recipes name a kind*. The first amends ADR 0088.
 - New invariant: a stack at rest and a block that waits cost nothing per tick.
