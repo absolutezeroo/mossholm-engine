@@ -6,7 +6,14 @@ use serde::Deserialize;
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ScreenLook {
+    /// The outermost element of the screen, which holds all the others.
     pub root: Element,
+    /// The colour over the world behind the screen, `RRGGBB` or `RRGGBBAA`.
+    #[serde(default)]
+    pub backdrop: Option<String>,
+    /// How every slot of the screen looks, where its element says nothing.
+    #[serde(default)]
+    pub slot: SlotLook,
 }
 
 /// One element and those inside it.
@@ -82,7 +89,41 @@ pub enum ElementKind {
         textures: Option<ButtonTextures>,
     },
     /// One slot of a group, placed alone.
-    Slot { group: String, index: u16 },
+    Slot {
+        group: String,
+        index: u16,
+        #[serde(default)]
+        slot: Option<SlotLook>,
+    },
+    /// The game's name (a menu's, as the three below).
+    GameName {
+        #[serde(default)]
+        size: Option<u16>,
+        #[serde(default)]
+        color: Option<String>,
+    },
+    /// Why the last session ended, when there is something to say.
+    Notice {
+        #[serde(default)]
+        size: Option<u16>,
+        #[serde(default)]
+        color: Option<String>,
+    },
+    /// The version of the program.
+    Version {
+        #[serde(default)]
+        size: Option<u16>,
+        #[serde(default)]
+        color: Option<String>,
+    },
+    /// What the menu has to report as it goes: what a loading waits for, a countdown, where a
+    /// world opened to the LAN is reached.
+    Status {
+        #[serde(default)]
+        size: Option<u16>,
+        #[serde(default)]
+        color: Option<String>,
+    },
     /// `count` slots of a group from `first` (all the rest without it), in `columns`.
     SlotGrid {
         group: String,
@@ -91,7 +132,69 @@ pub enum ElementKind {
         first: u16,
         #[serde(default)]
         count: Option<u16>,
+        #[serde(default)]
+        slot: Option<SlotLook>,
     },
+}
+
+/// How a slot and what it holds look. Each field left out is the screen's (`ScreenLook::slot`),
+/// then the client's own. Lengths are in the look's pixels, colours `RRGGBB` or `RRGGBBAA`.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SlotLook {
+    /// The side of a slot that sets no size.
+    pub side: Option<u16>,
+    /// A texture behind the slot: `stem` of this pack, or `pack:stem`.
+    pub image: Option<String>,
+    /// The colour that fills the slot.
+    pub background: Option<String>,
+    /// The colour of the slot's border.
+    pub border: Option<String>,
+    /// How wide the border is.
+    pub border_width: Option<u16>,
+    /// The border of the slot whose stack is picked up.
+    pub picked: Option<String>,
+    /// How far inside the slot the item's picture stays.
+    pub item_inset: Option<u16>,
+    /// The height of the count (and of the name of an item without a picture).
+    pub count_size: Option<u16>,
+    /// The colour of the count.
+    pub count_color: Option<String>,
+    /// Where the count is, from the slot's top left corner.
+    pub count_at: Option<Offset>,
+    /// How many characters of its name an item without a picture shows.
+    pub name_chars: Option<u16>,
+    /// The bar of what is left of a worn tool.
+    pub wear_color: Option<String>,
+    /// How thick the bar is.
+    pub wear_height: Option<u16>,
+    /// The side of the slot the bar runs along.
+    pub wear_edge: Option<Direction>,
+}
+
+impl SlotLook {
+    /// This look, `base`'s where it says nothing.
+    #[must_use]
+    pub fn over(&self, base: &Self) -> Self {
+        let text =
+            |own: &Option<String>, base: &Option<String>| own.clone().or_else(|| base.clone());
+        Self {
+            side: self.side.or(base.side),
+            image: text(&self.image, &base.image),
+            background: text(&self.background, &base.background),
+            border: text(&self.border, &base.border),
+            border_width: self.border_width.or(base.border_width),
+            picked: text(&self.picked, &base.picked),
+            item_inset: self.item_inset.or(base.item_inset),
+            count_size: self.count_size.or(base.count_size),
+            count_color: text(&self.count_color, &base.count_color),
+            count_at: self.count_at.or(base.count_at),
+            name_chars: self.name_chars.or(base.name_chars),
+            wear_color: text(&self.wear_color, &base.wear_color),
+            wear_height: self.wear_height.or(base.wear_height),
+            wear_edge: self.wear_edge.or(base.wear_edge),
+        }
+    }
 }
 
 /// Reveals an image from one side, as far as a number is between its bounds.
@@ -120,6 +223,8 @@ pub enum Click {
     Show(String),
     Hide(String),
     Toggle(String),
+    /// Something the engine does, in a menu only (`super::MenuSpec::actions`).
+    Do(String),
 }
 
 /// A button's texture in each of its states; the others fall back to `normal`.
@@ -154,6 +259,34 @@ pub struct Layout {
     pub padding: u16,
     /// Its children are in its middle, both ways; without it, they start from its top left corner.
     pub center: bool,
+    /// The corner `at` is measured from, inward.
+    pub from: Corner,
+    /// Room kept around it.
+    pub margin: Margin,
+    /// The widest it may be, written as `width`.
+    pub max_width: Option<Length>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
+pub enum Corner {
+    #[default]
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Margin {
+    /// Above it.
+    pub top: u16,
+    /// To its right.
+    pub right: u16,
+    /// Below it.
+    pub bottom: u16,
+    /// To its left.
+    pub left: u16,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]

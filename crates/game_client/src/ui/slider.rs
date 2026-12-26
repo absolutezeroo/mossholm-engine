@@ -158,8 +158,10 @@ pub fn slider(slider: UiSlider, value: f64, mark: Option<f64>, theme: &UiTheme) 
                             position_type: PositionType::Absolute,
                             // A slider without a default has its mark behind the thumb.
                             left: place(mark.unwrap_or(value)),
-                            margin: UiRect::left(px(theme.slider_thumb_width / 2.0 - 1.0)),
-                            width: px(2),
+                            margin: UiRect::left(px((theme.slider_thumb_width
+                                - theme.slider_mark_width)
+                                / 2.0)),
+                            width: px(theme.slider_mark_width),
                             height: percent(100),
                             ..default()
                         },
@@ -171,8 +173,8 @@ pub fn slider(slider: UiSlider, value: f64, mark: Option<f64>, theme: &UiTheme) 
                             left: place(value),
                             width: thumb,
                             height: percent(100),
-                            border: UiRect::all(px(2)),
-                            border_radius: BorderRadius::all(px(4)),
+                            border: UiRect::all(px(theme.slider_thumb_border)),
+                            border_radius: BorderRadius::all(px(theme.slider_thumb_radius)),
                             ..default()
                         },
                         SliderThumb,

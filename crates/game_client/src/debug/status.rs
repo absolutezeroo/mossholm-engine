@@ -30,7 +30,7 @@ use crate::net::view_distance::{GrantedViewDistance, effective_view_distance};
 use crate::player::aim::TargetedBlock;
 use crate::player::camera::OrbitCamera;
 use crate::player::control::{FlySpeed, LocalPlayer};
-use crate::player::control::{SelectedBlock, placeable_blocks, tool_in_slot};
+use crate::player::control::{Hotbar, SelectedBlock};
 use crate::settings::ViewDistance;
 use crate::terrain::chunks::ChunkEntities;
 use crate::terrain::far::{FarTiles, FarViewSettings};
@@ -211,7 +211,11 @@ pub struct StatusSource<'w, 's> {
     targeted: Res<'w, TargetedBlock>,
     /// The slot in hand (absent in apps without the player's controls) and the items (absent
     /// before the handshake).
-    hand: (Option<Res<'w, SelectedBlock>>, Option<Res<'w, Items>>),
+    hand: (
+        Option<Res<'w, SelectedBlock>>,
+        Option<Res<'w, Hotbar>>,
+        Option<Res<'w, Items>>,
+    ),
     /// Absent before the handshake installs the registry.
     blocks: Option<Res<'w, Blocks>>,
     world: Res<'w, VoxelWorld>,
@@ -274,14 +278,12 @@ impl StatusSource<'_, '_> {
             .and_then(|id| self.blocks.as_ref()?.name(id))
             .map(str::to_owned);
         let holding = self.blocks.as_ref().and_then(|blocks| {
-            let (selected, items) = &self.hand;
-            let slot = selected.as_ref()?.0;
-            if let Some(block) = placeable_blocks(blocks).nth(slot) {
+            let (selected, hotbar, items) = &self.hand;
+            let picked = hotbar.as_ref()?.get(selected.as_ref()?.0);
+            if let Some(block) = picked.block {
                 return blocks.name(block).map(str::to_owned);
             }
-            let items = items.as_deref();
-            let tool = tool_in_slot(blocks, items, slot)?;
-            Some(items?.get(tool)?.name.clone())
+            Some(items.as_ref()?.get(picked.item?)?.name.clone())
         });
         let (pending, in_flight, finished) = self.queue.counts();
         let (far_tiles, far_granted, far_settings) =
@@ -316,7 +318,7 @@ impl StatusSource<'_, '_> {
                         slot,
                         name: self
                             .hand
-                            .1
+                            .2
                             .as_deref()
                             .and_then(|items| items.get(stack.kind))
                             .map(|item| item.name.clone()),
@@ -381,6 +383,8 @@ impl StatusSource<'_, '_> {
 pub(crate) mod tests {
     use bevy::diagnostic::DiagnosticsPlugin;
     use game_sim::BodyMotion;
+
+    use crate::player::control::{HotbarSlot, placeable_blocks};
 
     use super::*;
 
@@ -453,12 +457,19 @@ pub(crate) mod tests {
     fn the_held_block_is_the_block_bars_slot() {
         let mut app = status_app();
         assert_eq!(gather(&mut app).holding, None, "no block bar");
-        let names: Vec<String> = {
+        let (slots, names): (Vec<HotbarSlot>, Vec<String>) = {
             let blocks = &app.world().resource::<Blocks>().0;
             placeable_blocks(blocks)
-                .filter_map(|block| blocks.name(block).map(str::to_owned))
-                .collect()
+                .filter_map(|block| {
+                    let slot = HotbarSlot {
+                        block: Some(block),
+                        item: None,
+                    };
+                    Some((slot, blocks.name(block)?.to_owned()))
+                })
+                .unzip()
         };
+        app.insert_resource(Hotbar { slots, paid: false });
         app.insert_resource(SelectedBlock(1));
         assert_eq!(gather(&mut app).holding.as_ref(), names.get(1));
         app.insert_resource(SelectedBlock(names.len()));

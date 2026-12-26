@@ -6,14 +6,15 @@ use std::num::NonZeroU16;
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
+use game_net::PaysForBlocks;
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, Stack as SavedStack};
 use game_protocol::SlotAction;
-use game_sim::Items;
-use game_voxel::ItemTypeId;
+use game_sim::{Blocks, Items};
+use game_voxel::{BlockId, BlockRegistry, ItemTypeId};
 
 use super::actions::{self, Planned, Rejected, Rules};
 use super::{HeldStack, Inventory, InventoryLimits, ItemIds, SelectedSlot};
-use crate::edit::FrameEdits;
+use crate::edit::{BlockStock, FrameEdits, PaidBuilding};
 use crate::session::SessionPlayer;
 use crate::world::ChunkSaves;
 
@@ -128,6 +129,50 @@ impl ItemSystem<'_, '_> {
         }
     }
 
+    /// One item that places `block` leaves the inventory of `player`, who placed it: from the
+    /// stack in `selected` if that one places it, else from the first that does.
+    pub(super) fn take_placed(
+        &mut self,
+        blocks: &BlockRegistry,
+        player: Entity,
+        block: BlockId,
+        selected: u16,
+    ) {
+        if !self.saves.accepts_edits() {
+            return;
+        }
+        let Ok((session, mut inventory)) = self.players.get_mut(player) else {
+            return;
+        };
+        let Some(items) = &self.items else {
+            return;
+        };
+        let places_it = |held: &HeldStack| placed_by(items, blocks, &held.name) == Some(block);
+        let found = inventory
+            .get(selected)
+            .filter(|held| places_it(held))
+            .map(|held| (selected, held))
+            .or_else(|| inventory.iter().find(|(_, held)| places_it(held)));
+        let Some((slot, held)) = found else {
+            return;
+        };
+        let op = ItemOp::Destroy {
+            from: SavedStack {
+                item: held.item,
+                at: ItemSlot {
+                    owner: ItemOwner::Player(session.player),
+                    slot,
+                },
+                quantity: held.quantity,
+            },
+            count: NonZeroU16::MIN,
+        };
+        if self.saves.record_item_op(op.clone()) {
+            actions::apply(&mut inventory, &op);
+            inventory.revision = inventory.revision.wrapping_add(1);
+        }
+    }
+
     /// Gives `count` items of type `kind` to the player `player`: into its stacks of the type
     /// with room first, then into free slots. How many were given, fewer than `count` once the
     /// inventory is full.
@@ -229,6 +274,64 @@ pub(super) fn wear_tools(
     for (player, kind) in used {
         let slot = selected.get(player).map_or(0, |selected| selected.0);
         items.wear(player, kind, slot);
+    }
+}
+
+/// Takes the item of each block the frame placed out of an inventory, in the tick's batch with
+/// the block (INV-24).
+pub(super) fn take_placed(
+    mut frame: ResMut<'_, FrameEdits>,
+    selected: Query<'_, '_, &SelectedSlot>,
+    blocks: Option<Res<'_, Blocks>>,
+    mut items: ItemSystem<'_, '_>,
+) {
+    let placed = frame.take_placed();
+    let Some(blocks) = blocks else {
+        return;
+    };
+    for (player, block) in placed {
+        let slot = selected.get(player).map_or(0, |selected| selected.0);
+        items.take_placed(&blocks, player, block, slot);
+    }
+}
+
+/// The block the item `name` places.
+fn placed_by(items: &Items, blocks: &BlockRegistry, name: &str) -> Option<BlockId> {
+    let item = items.get(items.id_of(name)?)?;
+    blocks.default_state(blocks.type_of(item.places.as_deref()?)?)
+}
+
+/// Tells each new player's client that placed blocks are paid for here.
+pub(super) fn mark_paying(
+    paid: Option<Res<'_, PaidBuilding>>,
+    players: Query<'_, '_, Entity, Added<Inventory>>,
+    mut commands: Commands<'_, '_>,
+) {
+    if paid.is_none() {
+        return;
+    }
+    for player in &players {
+        commands.entity(player).insert(PaysForBlocks);
+    }
+}
+
+/// Counts anew what each player whose inventory changed may place.
+pub(super) fn count_stocks(
+    items: Option<Res<'_, Items>>,
+    blocks: Option<Res<'_, Blocks>>,
+    mut players: Query<'_, '_, (&Inventory, &mut BlockStock), Changed<Inventory>>,
+) {
+    let (Some(items), Some(blocks)) = (items, blocks) else {
+        return;
+    };
+    for (inventory, mut stock) in &mut players {
+        stock.0.clear();
+        for (_, held) in inventory.iter() {
+            if let Some(block) = placed_by(&items, &blocks, &held.name) {
+                let left = stock.0.entry(block).or_default();
+                *left = left.saturating_add(u32::from(held.quantity.get()));
+            }
+        }
     }
 }
 

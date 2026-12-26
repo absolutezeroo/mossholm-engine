@@ -3,7 +3,8 @@
 //! the pause does not freeze the simulation, that is step P-1), with Resume and a quit button
 //! that leaves the session ([`LeaveSession`]). The quit button says "Save and quit to title"
 //! when this process plays the world ([`LocalWorld`], the `game` binary's integrated server)
-//! and "Disconnect" against a remote server.
+//! and "Disconnect" against a remote server. Where each is and how it looks is the menu look
+//! `pause` (`super::look`).
 //!
 //! While paused, no gameplay system reads the keys or the mouse
 //! (`crate::player::input_gate::player_controls_active`), the cursor is released and the aimed
@@ -25,20 +26,18 @@
 //! following `LanStatus` (the address and the access code once open).
 
 use bevy::input::InputSystems;
-use bevy::input_focus::tab_navigation::TabGroup;
-use bevy::input_focus::{AutoFocus, FocusCause, InputFocus, InputFocusSystems};
+use bevy::input_focus::{FocusCause, InputFocus, InputFocusSystems};
 use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
 
-use super::title::text;
+use super::look::{self, Facts, Menus, Parts, Status};
 use crate::ClientPhase;
 use crate::lan::{LanStatus, OpenLan};
 use crate::player::aim::TargetedBlock;
 use crate::player::input_gate::PlayerControls;
 use crate::session::{LeaveSession, LocalWorld};
 use crate::texts::Texts;
-use crate::ui::button::wide_button;
 use crate::ui::theme::UiTheme;
 
 /// Whether the game is paused: a sub-state of [`ClientPhase::InGame`] (ADR 0028's state
@@ -155,71 +154,58 @@ fn forget_target(targeted: Option<ResMut<'_, TargetedBlock>>) {
 fn open_pause(
     mut commands: Commands<'_, '_>,
     mut state: ResMut<'_, PauseScreen>,
+    menus: Res<'_, Menus>,
     theme: Res<'_, UiTheme>,
     local: Option<Res<'_, LocalWorld>>,
     texts: Res<'_, Texts>,
+    server: Option<Res<'_, AssetServer>>,
 ) {
     *state = PauseScreen::default();
-    let quit = if local.is_some() {
-        "mossholm.pause.save_and_quit"
-    } else {
-        "mossholm.pause.disconnect"
+    let local = local.is_some();
+    let parts = Parts {
+        menus: &menus,
+        theme: &theme,
+        texts: &texts,
+        server: server.as_deref(),
     };
-    let theme = theme.clone();
-    commands
-        .spawn((
-            // The title's `screen_root` layout, scoped to the pause instead of a title screen;
-            // the theme's backdrop is translucent, so the world shows behind it.
-            Node {
-                width: percent(100),
-                height: vh(100),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::CenterSafe,
-                row_gap: px(theme.gap),
-                ..default()
-            },
-            BackgroundColor(theme.backdrop),
-            TabGroup::default(),
-            DespawnOnExit(Pause::Paused),
-        ))
-        .with_children(|screen| {
-            screen.spawn((
-                text(
-                    texts.get("mossholm.pause.title"),
-                    theme.title_font_size * 0.6,
-                    theme.text,
-                ),
-                Node {
-                    margin: UiRect::bottom(px(theme.gap)),
-                    ..default()
-                },
-            ));
-            screen.spawn((
-                wide_button("resume", texts.get("mossholm.pause.resume"), &theme),
-                PauseAction::Resume,
-                AutoFocus,
-            ));
-            // "Open to LAN": only for a world this binary runs.
-            if local.is_some() {
-                screen.spawn((
-                    wide_button("open-lan", texts.get("mossholm.pause.open_lan"), &theme),
-                    PauseAction::OpenLan,
-                ));
-                screen.spawn((
-                    text(String::new(), theme.notice_font_size, theme.text),
-                    LanLine,
-                ));
-            }
-            screen.spawn((
-                wide_button("options", texts.get("mossholm.menu.options"), &theme),
-                PauseAction::Options,
-            ));
-            screen.spawn((
-                wide_button("quit-to-title", texts.get(quit), &theme),
-                PauseAction::Quit,
-            ));
-        });
+    let act = |button: &mut EntityCommands<'_>, action: &str| {
+        let action = match action {
+            "resume" => PauseAction::Resume,
+            // Only for a world this binary runs.
+            "open-lan" if local => PauseAction::OpenLan,
+            "options" => PauseAction::Options,
+            "quit-to-title" => PauseAction::Quit,
+            _ => return false,
+        };
+        button.insert(action);
+        true
+    };
+    let mark = |line: &mut EntityCommands<'_>| {
+        line.insert(LanLine);
+    };
+    let facts = Facts {
+        holds: &|condition| match condition {
+            "local" => local,
+            "remote" => !local,
+            _ => false,
+        },
+        act: &act,
+        notice: None,
+        // Only a world this binary runs may be opened to the LAN.
+        status: local.then(|| Status {
+            words: String::new(),
+            mark: &mark,
+        }),
+        focus: true,
+        backdrop: theme.backdrop,
+    };
+    look::spawn(
+        &mut commands,
+        "pause",
+        DespawnOnExit(Pause::Paused),
+        parts,
+        facts,
+    );
 }
 
 /// The LAN line is new (the screen just opened) or the status changed.

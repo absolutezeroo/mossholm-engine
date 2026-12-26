@@ -16,8 +16,9 @@ use game_protocol::{Container, ItemId, Seen, SlotAction, SlotRef, WireStack};
 
 use super::ScreenRoot;
 use super::slots::inventory_slot;
-use super::view::SlotNode;
+use super::view::{SlotNode, SlotStyle};
 use crate::net::inventory::{InventoryMirror, ScreenRequest};
+use crate::ui::look::colour;
 use crate::ui::theme::UiTheme;
 
 /// The stack picked up on the open screen, if any.
@@ -150,7 +151,7 @@ pub(super) fn click_slot(
 /// Lights the border of the picked slot, and lets the pick go with its screen or its stack.
 pub(super) fn mark_picked(
     screens: Query<'_, '_, (Entity, &ScreenRoot)>,
-    mut slots: Query<'_, '_, (&SlotNode, &mut BorderColor)>,
+    mut slots: Query<'_, '_, (&SlotNode, &SlotStyle, &mut BorderColor)>,
     mirror: Option<Res<'_, InventoryMirror>>,
     mut picked: ResMut<'_, Picked>,
     theme: Res<'_, UiTheme>,
@@ -169,12 +170,12 @@ pub(super) fn mark_picked(
     let Some((_, root)) = screen else {
         return;
     };
-    for (node, mut border) in &mut slots {
+    for (node, SlotStyle(style), mut border) in &mut slots {
         let lit = kept.is_some_and(|pick| inventory_slot(root, node) == Some(pick.slot));
         let color = if lit {
-            theme.text
+            colour(style.picked.as_deref(), theme.text)
         } else {
-            theme.button_border_color
+            colour(style.border.as_deref(), theme.button_border_color)
         };
         border.set_if_neq(BorderColor::all(color));
     }

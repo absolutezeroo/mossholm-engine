@@ -84,6 +84,7 @@ fn a_mixed_cell_is_broken_a_part_at_a_time_and_sent_as_cells() {
             },
             &mut messages,
             Requester {
+                stocked: true,
                 asked_at: NOW,
                 link,
                 host: false,
@@ -203,6 +204,7 @@ fn an_edit_carries_its_cells_fluid() {
             },
             &mut messages,
             Requester {
+                stocked: true,
                 asked_at: NOW,
                 link,
                 host: false,

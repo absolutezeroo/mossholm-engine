@@ -51,12 +51,18 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     the hand, standing, walking and mining; place a block and see the arm go out. `I` opens the
     inventory, which shows what was given, each item with its picture and a used tool with a bar (left click picks a stack up and puts it down or swaps it, right click takes half then puts one down, a double click gathers); `I` or Escape closes it, and `I`
     opens it again. A wooden tool is gone from it after 60 blocks mined with it.
+    In a world without cheats, 1 to 9 pick from the first places of the inventory, placing a block
+    takes one, and nothing is placed without it.
 15. **Two players.** Open to LAN and join from another machine: the other player's motion is smooth, its
     head follows where it looks, and its arm mines, stopping when the button is let go.
     What it holds is in its hand, and its arm goes out when it places a block.
     Hold B, point and let go: each of the four emotes, seen by both; walking ends it, but for the wave.
     Is the wheel easy to aim, and do the gestures look right?
     F3+A in the game after a change in `assets/animations/`: the player is drawn anew.
+    **Menus laid out by files** (ADR 0079): the title, the pause, the loading and saving screens
+    and "Keep this display mode?" look as they did; a button's
+    words or size changed in `content/mossholm/assets/ui/menus/` show at the next start; a colour
+    in `assets/ui/theme.ron` too.
 
 ## Stopping (5 minutes)
 

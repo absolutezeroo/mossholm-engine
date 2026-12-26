@@ -1,11 +1,16 @@
-//! [`UiTheme`]: the sizes and colours of the menu widgets, in one place. Code values for now
-//! (colours are not in `client.ron` yet, like the debug colours); the art pass restyles the
-//! menu here.
+//! [`UiTheme`]: the sizes and colours of the menus, in one place. A pack sets any of them in
+//! `assets/ui/theme.ron` ([`ThemeFile`]), the engine pack's first then the others' over it; what
+//! no file says keeps the value below.
+
+use std::path::Path;
 
 use bevy::prelude::*;
+use serde::Deserialize;
+
+use crate::content;
 
 /// Sizes in logical pixels, colours in sRGB.
-#[derive(Resource, Clone, Debug)]
+#[derive(Resource, Clone, PartialEq, Debug)]
 pub struct UiTheme {
     /// The screen behind the menus, over the sky or the world: opaque enough for the smallest
     /// text to be read over the sky (tests below).
@@ -58,6 +63,37 @@ pub struct UiTheme {
     /// The emotes around the crosshair (`crate::emotes`): how far, and how wide each is.
     pub wheel_radius: f32,
     pub wheel_label_width: f32,
+    /// The room left and right of a button's label.
+    pub button_padding: f32,
+    /// Between a focused widget and its outline.
+    pub focus_offset: f32,
+    /// Between the rows of a scrolled page.
+    pub list_gap: f32,
+    /// Between a list and its scrollbar, and the bar's shortest thumb.
+    pub scroll_padding: f32,
+    pub scrollbar_min_thumb: f32,
+    /// A slider's mark of the default value, and its thumb's border and corners.
+    pub slider_mark_width: f32,
+    pub slider_thumb_border: f32,
+    pub slider_thumb_radius: f32,
+    /// Between two tabs.
+    pub tab_gap: f32,
+    /// Inside a text field, around its text, and its corners.
+    pub field_padding_x: f32,
+    pub field_padding_y: f32,
+    pub field_radius: f32,
+    /// The console: its width in the window's, the most of the height its log takes, the room
+    /// between its parts, inside them, and their corners.
+    pub console_width_percent: f32,
+    pub console_height_percent: f32,
+    pub console_row_gap: f32,
+    pub console_padding: f32,
+    pub console_radius: f32,
+    /// A console line sent, a failed one, the mark of a failure, and the log behind them.
+    pub console_echo: Color,
+    pub console_error: Color,
+    pub console_mark: Color,
+    pub console_background: Color,
 }
 
 impl Default for UiTheme {
@@ -98,8 +134,235 @@ impl Default for UiTheme {
             crosshair_size: 30.0,
             wheel_radius: 170.0,
             wheel_label_width: 150.0,
+            button_padding: 7.0,
+            focus_offset: 1.0,
+            list_gap: 9.8,
+            scroll_padding: 7.0,
+            scrollbar_min_thumb: 24.0,
+            slider_mark_width: 2.0,
+            slider_thumb_border: 2.0,
+            slider_thumb_radius: 4.0,
+            tab_gap: 7.0,
+            field_padding_x: 8.4,
+            field_padding_y: 3.5,
+            field_radius: 7.0,
+            console_width_percent: 60.0,
+            console_height_percent: 45.0,
+            console_row_gap: 5.6,
+            console_padding: 7.0,
+            console_radius: 7.0,
+            console_echo: Color::srgb(0.72, 0.74, 0.78),
+            console_error: Color::srgb(1.0, 0.62, 0.55),
+            console_mark: Color::srgb(1.0, 0.36, 0.3),
+            console_background: Color::srgba(0.05, 0.08, 0.14, 0.6),
         }
     }
+}
+
+/// The largest size a theme may give, in logical pixels.
+pub const MAX_THEME_SIZE: f32 = 4096.0;
+
+/// The contents of a pack's `assets/ui/theme.ron`: each field of [`UiTheme`], left out to keep
+/// it. Colours are `"RRGGBB"` or `"RRGGBBAA"`, sizes are logical pixels from 0 to
+/// [`MAX_THEME_SIZE`].
+#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ThemeFile {
+    pub backdrop: Option<String>,
+    pub loading_backdrop: Option<String>,
+    pub text: Option<String>,
+    pub notice_text: Option<String>,
+    pub button: Option<String>,
+    pub button_hovered: Option<String>,
+    pub button_pressed: Option<String>,
+    pub button_disabled: Option<String>,
+    pub button_border_color: Option<String>,
+    pub field: Option<String>,
+    pub faint_text: Option<String>,
+    pub focus: Option<String>,
+    pub title_font_size: Option<f32>,
+    pub notice_font_size: Option<f32>,
+    pub button_font_size: Option<f32>,
+    pub button_width: Option<f32>,
+    pub compact_button_width: Option<f32>,
+    pub wide_button_width: Option<f32>,
+    pub button_height: Option<f32>,
+    pub button_border: Option<f32>,
+    pub button_radius: Option<f32>,
+    pub row_height: Option<f32>,
+    pub row_font_size: Option<f32>,
+    pub small_font_size: Option<f32>,
+    pub row_widget_width: Option<f32>,
+    pub row_button_width: Option<f32>,
+    pub page_width: Option<f32>,
+    pub slider_thumb_width: Option<f32>,
+    pub scrollbar_width: Option<f32>,
+    pub gap: Option<f32>,
+    pub focus_width: Option<f32>,
+    pub crosshair_size: Option<f32>,
+    pub wheel_radius: Option<f32>,
+    pub wheel_label_width: Option<f32>,
+    pub button_padding: Option<f32>,
+    pub focus_offset: Option<f32>,
+    pub list_gap: Option<f32>,
+    pub scroll_padding: Option<f32>,
+    pub scrollbar_min_thumb: Option<f32>,
+    pub slider_mark_width: Option<f32>,
+    pub slider_thumb_border: Option<f32>,
+    pub slider_thumb_radius: Option<f32>,
+    pub tab_gap: Option<f32>,
+    pub field_padding_x: Option<f32>,
+    pub field_padding_y: Option<f32>,
+    pub field_radius: Option<f32>,
+    pub console_width_percent: Option<f32>,
+    pub console_height_percent: Option<f32>,
+    pub console_row_gap: Option<f32>,
+    pub console_padding: Option<f32>,
+    pub console_radius: Option<f32>,
+    pub console_echo: Option<String>,
+    pub console_error: Option<String>,
+    pub console_mark: Option<String>,
+    pub console_background: Option<String>,
+}
+
+impl ThemeFile {
+    /// Reads a theme file's text.
+    pub fn parse(src: &str) -> Result<Self, ron::error::SpannedError> {
+        ron::Options::default()
+            .with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME)
+            .from_str(src)
+    }
+
+    /// Writes what the file says over `theme`; a value that does not hold is left out and told.
+    pub fn apply(&self, theme: &mut UiTheme) -> Vec<String> {
+        let mut errors = Vec::new();
+        macro_rules! colours {
+            ($($name:ident),+) => {$(
+                if let Some(hex) = &self.$name {
+                    match Srgba::hex(hex) {
+                        Ok(colour) if matches!(hex.len(), 6 | 8) => theme.$name = colour.into(),
+                        _ => errors.push(format!(
+                            "{} `{hex}`: expected `RRGGBB` or `RRGGBBAA`",
+                            stringify!($name)
+                        )),
+                    }
+                }
+            )+};
+        }
+        macro_rules! sizes {
+            ($($name:ident),+) => {$(
+                if let Some(size) = self.$name {
+                    if (0.0..=MAX_THEME_SIZE).contains(&size) {
+                        theme.$name = size;
+                    } else {
+                        errors.push(format!(
+                            "{} {size}: expected 0 to {MAX_THEME_SIZE}",
+                            stringify!($name)
+                        ));
+                    }
+                }
+            )+};
+        }
+        colours!(
+            backdrop,
+            loading_backdrop,
+            text,
+            notice_text,
+            button,
+            button_hovered,
+            button_pressed,
+            button_disabled,
+            button_border_color,
+            field,
+            faint_text,
+            focus,
+            console_echo,
+            console_error,
+            console_mark,
+            console_background
+        );
+        sizes!(
+            title_font_size,
+            notice_font_size,
+            button_font_size,
+            button_width,
+            compact_button_width,
+            wide_button_width,
+            button_height,
+            button_border,
+            button_radius,
+            row_height,
+            row_font_size,
+            small_font_size,
+            row_widget_width,
+            row_button_width,
+            page_width,
+            slider_thumb_width,
+            scrollbar_width,
+            gap,
+            focus_width,
+            crosshair_size,
+            wheel_radius,
+            wheel_label_width,
+            button_padding,
+            focus_offset,
+            list_gap,
+            scroll_padding,
+            scrollbar_min_thumb,
+            slider_mark_width,
+            slider_thumb_border,
+            slider_thumb_radius,
+            tab_gap,
+            field_padding_x,
+            field_padding_y,
+            field_radius,
+            console_width_percent,
+            console_height_percent,
+            console_row_gap,
+            console_padding,
+            console_radius
+        );
+        errors
+    }
+}
+
+/// The theme of the packs of `content_dir`: the engine pack's file first, any other's over it.
+/// With it, what was left out.
+fn load(content_dir: &Path) -> (UiTheme, Vec<String>) {
+    let mut theme = UiTheme::default();
+    let mut errors = Vec::new();
+    let mut packs = content::pack_folders(content_dir).unwrap_or_else(|error| {
+        errors.push(format!("{error:#}"));
+        Vec::new()
+    });
+    packs.sort_by_key(|id| id != game_content::pack::ENGINE_PACK_ID);
+    for id in packs {
+        let path = content_dir.join(&id).join("assets/ui/theme.ron");
+        if !path.is_file() {
+            continue;
+        }
+        // Bounded as a language file is.
+        let said = content::read_language_file(&path)
+            .and_then(|src| ThemeFile::parse(&src).map_err(anyhow::Error::from));
+        match said {
+            Ok(said) => errors.extend(
+                said.apply(&mut theme)
+                    .into_iter()
+                    .map(|error| format!("{}: {error}", path.display())),
+            ),
+            Err(error) => errors.push(format!("{}: {error:#}", path.display())),
+        }
+    }
+    (theme, errors)
+}
+
+/// Gives the app the theme of the packs, before its first frame.
+pub(crate) fn install(app: &mut App, content: &Path) {
+    let (theme, errors) = load(content);
+    for error in &errors {
+        warn!("a theme value is left out: {error}");
+    }
+    app.insert_resource(theme);
 }
 
 pub fn plugin(app: &mut App) {
@@ -138,5 +401,59 @@ mod tests {
             let found = contrast(colour.to_linear(), behind);
             assert!(found >= 4.5, "{name}: {found:.2} to 1");
         }
+    }
+
+    /// The engine pack's file names every field, each at the code's value: a mod author reads
+    /// there what can be set.
+    #[test]
+    fn the_shipped_theme_says_every_value_and_changes_none() {
+        let path = crate::content::default_content_dir().join("mossholm/assets/ui/theme.ron");
+        let file = ThemeFile::parse(&std::fs::read_to_string(path).unwrap()).unwrap();
+        let said = format!("{file:?}");
+        assert!(!said.contains("None"), "a field is left out: {said}");
+        let mut theme = UiTheme::default();
+        assert_eq!(file.apply(&mut theme), Vec::<String>::new());
+        let own = UiTheme::default();
+        for (name, found, expected) in [
+            ("backdrop", theme.backdrop, own.backdrop),
+            ("text", theme.text, own.text),
+            ("button", theme.button, own.button),
+            ("focus", theme.focus, own.focus),
+        ] {
+            let (found, expected) = (found.to_srgba(), expected.to_srgba());
+            for (found, expected) in [
+                (found.red, expected.red),
+                (found.green, expected.green),
+                (found.blue, expected.blue),
+                (found.alpha, expected.alpha),
+            ] {
+                assert!(
+                    (found - expected).abs() < 0.003,
+                    "{name}: {found} {expected}"
+                );
+            }
+        }
+        assert_eq!(theme.button_width.to_bits(), own.button_width.to_bits());
+        assert_eq!(theme.wheel_radius.to_bits(), own.wheel_radius.to_bits());
+    }
+
+    #[test]
+    fn a_theme_file_changes_what_it_says_and_refuses_what_does_not_hold() {
+        let file = ThemeFile::parse(r#"(text: "ff0000", gap: 3, button: "red", row_height: -1.0)"#)
+            .unwrap();
+        let mut theme = UiTheme::default();
+        let errors = file.apply(&mut theme);
+        assert_eq!(theme.text, Color::from(Srgba::hex("ff0000").unwrap()));
+        assert_eq!(theme.gap.to_bits(), 3.0_f32.to_bits());
+        assert_eq!(theme.button, UiTheme::default().button);
+        assert_eq!(
+            theme.row_height.to_bits(),
+            UiTheme::default().row_height.to_bits()
+        );
+        assert_eq!(errors.len(), 2, "{errors:?}");
+        assert!(
+            ThemeFile::parse("(colour: \"ff0000\")").is_err(),
+            "an unknown field"
+        );
     }
 }

@@ -202,6 +202,7 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
             },
             &mut q.messages,
             Requester {
+                stocked: true,
                 asked_at: q.now,
                 link: Entity::from_raw_u32(1).unwrap(),
                 host: false,
@@ -242,6 +243,7 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
         },
         &mut q.messages,
         Requester {
+            stocked: true,
             asked_at: q.now,
             link: Entity::from_raw_u32(1).unwrap(),
             host: false,
@@ -260,6 +262,44 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
         q.frame.acks.last().map(|&(_, seq, pos)| (seq, pos)),
         Some((2, Some(BlockPos::new(2, 1, 0))))
     );
+    // A player who holds none of the block, in a world where blocks are paid for: the same
+    // cell is named and nothing is put there.
+    q.frame.not_saving = false;
+    let mut limiter = EditLimiter::new(NOW, &EditLimits::default());
+    let placed = q.frame.request(
+        &mut EditContext {
+            world: &mut q.f.world,
+            registry: &q.f.registry,
+            players: &[BodyMotion::DEFAULT.aabb(feet)],
+            residency: &mut q.residency,
+            caps: q.caps,
+            now: q.now,
+            scheduled: None,
+            timed: None,
+        },
+        &mut q.messages,
+        Requester {
+            stocked: false,
+            asked_at: q.now,
+            link: Entity::from_raw_u32(1).unwrap(),
+            host: false,
+            editor: editor_of(1, feet),
+            limiter: &mut limiter,
+        },
+        3,
+        Edit::Place {
+            against: near,
+            face: Face::PosY,
+            block: q.f.stone,
+            aim: game_protocol::PlaceAim::at_face_centre(Face::PosY),
+        },
+    );
+    assert!(placed.is_none());
+    assert_eq!(
+        q.frame.acks.last().map(|&(_, seq, pos)| (seq, pos)),
+        Some((3, Some(BlockPos::new(2, 1, 0))))
+    );
+    assert_eq!(limiter.rejected, 1);
 }
 
 /// ADR 0041: each edit needs its own capability: without `mossholm.build` placing and

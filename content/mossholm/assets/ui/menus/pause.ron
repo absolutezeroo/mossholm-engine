@@ -1,0 +1,46 @@
+// The pause menu (ADR 0079), over the world. A pack after this one replaces the whole menu with
+// its own `assets/ui/menus/pause.ron`. Lengths are pixels.
+//
+// Actions of its buttons: resume and quit-to-title (required), open-lan (shown only where this
+// game runs the world), options. `visible_if`: "local" where it does, "remote" against a
+// server. The engine's element: Status, the address of a world opened to the LAN.
+(
+    root: (
+        kind: Panel,
+        layout: (direction: Column, gap: 14),
+        children: [
+            (
+                kind: Text(text: "mossholm.pause.title", size: 38),
+                layout: (margin: (bottom: 14)),
+            ),
+            (
+                kind: Button(on_click: [Do("resume")]),
+                layout: (width: Px(440)),
+                children: [(kind: Text(text: "mossholm.pause.resume"))],
+            ),
+            (
+                kind: Button(on_click: [Do("open-lan")]),
+                layout: (width: Px(440)),
+                children: [(kind: Text(text: "mossholm.pause.open_lan"))],
+            ),
+            (kind: Status()),
+            (
+                kind: Button(on_click: [Do("options")]),
+                layout: (width: Px(440)),
+                children: [(kind: Text(text: "mossholm.menu.options"))],
+            ),
+            (
+                kind: Button(on_click: [Do("quit-to-title")]),
+                visible_if: "local",
+                layout: (width: Px(440)),
+                children: [(kind: Text(text: "mossholm.pause.save_and_quit"))],
+            ),
+            (
+                kind: Button(on_click: [Do("quit-to-title")]),
+                visible_if: "remote",
+                layout: (width: Px(440)),
+                children: [(kind: Text(text: "mossholm.pause.disconnect"))],
+            ),
+        ],
+    ),
+)
