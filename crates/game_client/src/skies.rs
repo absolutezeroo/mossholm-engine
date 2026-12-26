@@ -1,10 +1,18 @@
 //! The skies, the client's side (ADR 0080): the hour it is here, computed from what the server says
-//! when it changes ([`hour`]). What it looks like is drawn by `shading`.
+//! when it changes ([`hour`]), what the packs' skies look like ([`looks`]), and the two put together
+//! ([`now`]). `shading` draws it.
 
 pub mod hour;
+pub mod looks;
+mod now;
 
 pub use hour::SkyTime;
 
 pub(crate) fn plugin(app: &mut bevy::prelude::App) {
     app.add_plugins(hour::plugin);
+}
+
+/// What only an app that draws needs.
+pub(crate) fn view_plugin(app: &mut bevy::prelude::App) {
+    app.add_plugins((looks::plugin, now::plugin));
 }

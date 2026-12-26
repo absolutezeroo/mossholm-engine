@@ -324,7 +324,12 @@ first.
 report): a name of neither the game's own land nor the packs' merged one is an error. At most 255: their
 places travel as one byte, 0 being a biome no sky lists.
 
-Tests: `src/skies/tests.rs`, `src/snapshot/tests.rs`.
+**Looks** (`looks.rs`, `looks/load.rs`): what a sky looks like, `assets/skies/<name>.ron`, by the same slots.
+Read by the client alone (`load_sky_looks`) and by the content report, which names a look without rules;
+never hashed nor sent. What a file leaves out is the client's own (`SkyLook::default`). `ByHour` holds the
+lists by hour and says between which two keys an hour is, around midnight; mixing them is the client's.
+
+Tests: `src/skies/tests.rs`, `src/skies/looks/tests.rs`, `src/snapshot/tests.rs`.
 
 ## Screens
 

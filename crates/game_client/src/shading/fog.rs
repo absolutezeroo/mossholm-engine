@@ -32,7 +32,7 @@ use crate::settings::ViewDistance;
 use crate::terrain::chunks::Appearances;
 
 use super::finite_clamp;
-use super::sky::{DrawnSky, SkyNow};
+use super::sky::{DrawnSky, SkyFog, SkyNow};
 
 /// The fog tunables (INV-22): `Default` is the code default, the `fog` section of the client's
 /// `client.ron` (`crate::settings`) overrides it. Values are clamped where used
@@ -81,6 +81,14 @@ pub fn fog_range_with_far_view(chunks: u8, far: Option<u8>, settings: &FogSettin
     };
     let end = (f32::from(far) * CHUNK_SIZE as f32).max(near.1);
     (end * finite_clamp(settings.start_fraction, 0.0, 1.0), end)
+}
+
+/// The linear fog `(start, end)` of a sky whose own is `fog`, where [`fog_range_with_far_view`] is
+/// `open`: never past what is drawn.
+fn sky_fog((start, end): (f32, f32), fog: SkyFog) -> (f32, f32) {
+    let near = (end * finite_clamp(fog.end, 0.0, 1.0)).max(1.0).min(end);
+    let start = (fog.start).map_or(start, |start| end * finite_clamp(start, 0.0, 1.0));
+    (start.min(near), near)
 }
 
 /// The fluid whose inside an eye at `eye` sees: its cell's, when the eye is under its surface
@@ -159,6 +167,7 @@ pub(crate) fn fit_fog(
     // plays.
     let plays = state.is_none_or(|state| *state.get() == AppState::Session);
     let open_sky = if plays { *now } else { SkyNow::default() };
+    let open = sky_fog(open, open_sky.fog);
     let mut sky = open_sky;
     for (mut fog, eye) in &mut fogs {
         // The camera has no parent: its `Transform` is where it is this frame.
@@ -235,6 +244,17 @@ mod tests {
         };
         let (start, end) = fog_range(8, &over);
         assert_eq!(start, end);
+    }
+
+    /// A sky brings the fog nearer, in shares of what is drawn, and never farther.
+    #[test]
+    fn the_sky_says_how_near_the_fog_is() {
+        let of = |start, end| sky_fog((60.0, 100.0), SkyFog { start, end });
+        assert_eq!(sky_fog((60.0, 100.0), SkyFog::default()), (60.0, 100.0));
+        assert_eq!(of(Some(0.25), 0.5), (25.0, 50.0));
+        assert_eq!(of(None, 0.5), (50.0, 50.0), "never past its end");
+        assert_eq!(of(Some(7.0), 3.0), (100.0, 100.0));
+        assert_eq!(of(Some(f32::NAN), f32::NAN), (0.0, 1.0));
     }
 
     /// A far view granted moves the opaque end to its edge, the start scaled alike; none (or 0)

@@ -1,6 +1,6 @@
 //! What the sky is at this moment ([`SkyNow`], ADR 0080): the light of an open sky and the
-//! colours of the sky itself, which the fog takes too. Nothing moves it by itself yet: it is full
-//! day until `game/sky` (the debug channel) says otherwise.
+//! colours of the sky itself, which the fog takes too. `skies::now` writes it each frame from the
+//! hour and the packs, unless `game/sky` (the debug channel) holds it ([`SkyHeld`]).
 //!
 //! [`DrawnSky`] is what a frame draws of it, chosen by `fog::fit_fog`: the menus keep the constant
 //! sky they are written over, and an eye in a fluid sees that fluid's fog all around.
@@ -31,7 +31,31 @@ pub struct SkyNow {
     pub lit_yaw: f32,
     /// How high above the horizon the zenith's colour is reached, in degrees (5 to 90).
     pub horizon_degrees: f32,
+    /// How near the fog is.
+    pub fog: SkyFog,
 }
+
+/// Where a sky's fog is, as shares of the distance drawn.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SkyFog {
+    /// Where it starts; `None`: where the player's settings say.
+    pub start: Option<f32>,
+    /// Where it hides everything.
+    pub end: f32,
+}
+
+impl Default for SkyFog {
+    fn default() -> Self {
+        Self {
+            start: None,
+            end: 1.0,
+        }
+    }
+}
+
+/// Whether [`SkyNow`] stays as `game/sky` set it, whatever the hour.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SkyHeld(pub bool);
 
 impl Default for SkyNow {
     /// Full day, white, one colour all around: what was drawn before the sky had an hour.
@@ -44,6 +68,7 @@ impl Default for SkyNow {
             lit: SKY,
             lit_yaw: 270.0,
             horizon_degrees: 35.0,
+            fog: SkyFog::default(),
         }
     }
 }

@@ -22,7 +22,7 @@ Each step is one change with its own gate. Steps 1 and 2 change neither the prot
 | 4 | `skies/*.ron`: loader, hash, snapshot, reference, report | One refusal test a rule; a hostile snapshot refused; goldens to the owner | A sky no pack names; another game's sky | Written 2026-12-26, neither built nor tested |
 | 5 | The anchor on the server, saved with the tick; `/time` | Kill and open again: same hour, clock untouched; refused to a player without the right | Two sets in one tick; anchor ahead of the clock | Written 2026-12-26, neither built nor tested |
 | 6 | `DayTime`; the client's hour, eased and bounded in speed | Two clients with 200 ms of jitter and 5 % loss agree within a few ticks. **Owner sees**: the day turning by itself | Tick jump; clock stopped while a player loads; leave and rejoin | Written 2026-12-26, neither built nor tested; the day is seen to turn from step 7, whose files hold its colours |
-| 7 | `assets/skies/*.ron`, with F3+A | A wrong file keeps the last good sky. **Owner tunes** the day | Looks of a pack the world does not use; no look file | |
+| 7 | `assets/skies/*.ron`, with F3+A | A wrong file keeps the last good sky. **Owner tunes** the day | Looks of a pack the world does not use; no look file | Written 2026-12-26, neither built nor tested. Each later step adds its own fields to the file: until then they are refused as unknown |
 | 8 | Discs and stars | **Owner looks** at each phase, and at a rise behind hills | A disc below the horizon; stars that shimmer | |
 | 9 | Clouds: off, flat, boxes | The same clouds for two clients; `fly-bench`. **Owner looks** from below, above and inside | A jump where the pattern wraps; precision after months | |
 | 10 | A biome index per column in `ChunkData` (ADR 0019) | Goldens; a generated chunk and a saved one carry the same map; time per chunk | A hostile palette; cost for saved chunks | |
@@ -94,7 +94,7 @@ The `biomes` list also numbers the biomes on the wire (ADR 0019): a look that va
 
 ## Looks: `assets/skies/<name>.ron`
 
-The same stem as the rules. A list by hour holds 1 to 32 keys, sorted, and wraps around midnight. Colours are `"#rrggbb"` in sRGB, mixed in Oklab; levels and shares are mixed linearly.
+The same stem as the rules, or `extends` to add to another's, by slots as for the rules: each field below is one, and each disc, biome and weather. The client reads every installed pack: the look of a sky that is not the world's is never shown, but what an installed pack that the world does not use adds to the world's own sky is, until the client is told which packs a world uses. `darkness` (0 to 1, the client's own when left out) is what is left in caves. A list by hour holds 1 to 32 keys, sorted, and wraps around midnight. Colours are `"#rrggbb"` in sRGB, mixed in Oklab; levels and shares are mixed linearly.
 
 | Field | Unit | Default | Bounds |
 |---|---|---|---|

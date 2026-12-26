@@ -45,6 +45,7 @@ use game_content::{
     lang::{LanguageSource, PackLanguage},
     report::{ContentReport, compare_reports, render_changes},
     screens::{Screen, ScreenPack},
+    skies::SkyPack,
 };
 
 #[path = "support/pack_files.rs"]
@@ -57,7 +58,7 @@ use pack_files::{
 const USAGE: &str = "\
 content_report: the content report of a game and of the packs made for it (ids, preimage bytes, longest keys, texture
 layers, per block type and state), what changed since an earlier report, and the server's
-start-up checks (appearances, worldgen.ron, the player character and what it plays, its items in the hand, the screens, the registry snapshot,
+start-up checks (appearances, worldgen.ron, the player character and what it plays, its items in the hand, the screens, the looks of the skies, the registry snapshot,
 the packs' options and languages), then warnings: the components that do nothing on their block, the
 families whose blocks are not written, and what the language files miss or hold for nothing.
 
@@ -163,6 +164,10 @@ fn run() -> Result<bool, String> {
                 .as_ref()
                 .map(|screens| format!("ok, {}", screens.len()))
                 .map_err(Clone::clone),
+        },
+        Check {
+            name: "looks of the skies",
+            result: check_sky_looks(&packs, &loaded),
         },
         Check {
             name: "options",
@@ -509,6 +514,39 @@ fn load_screens(
         )
         .collect();
     game_content::screens::load_screens(&sources).map_err(|e| e.to_string())
+}
+
+/// What the packs' skies look like (ADR 0080), and those whose sky has no rules: no world shows them.
+fn check_sky_looks(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
+    let mut read = Vec::with_capacity(packs.len());
+    for pack in packs {
+        let dir = pack.path.join("assets/skies");
+        let manifest = loaded
+            .manifest(&pack.id)
+            .ok_or_else(|| format!("pack `{}` is not loaded", pack.id))?;
+        let files = if dir.is_dir() {
+            read_folder(&dir)?
+        } else {
+            Vec::new()
+        };
+        read.push((pack, manifest, files));
+    }
+    let sources: Vec<_> = read
+        .iter()
+        .map(|(pack, manifest, files)| SkyPack {
+            dir: &pack.dir,
+            manifest,
+            files,
+        })
+        .collect();
+    let looks = game_content::skies::looks::load_sky_looks(&sources).map_err(|e| e.to_string())?;
+    let mut said = format!("ok, {}", looks.len());
+    for name in looks.keys() {
+        if loaded.skies.iter().all(|(sky, _)| sky != name) {
+            said.push_str(&format!("\n    `{name}` is the look of no sky"));
+        }
+    }
+    Ok(said)
 }
 
 /// Every pack's settings and actions, whose texts are added to `texts`.

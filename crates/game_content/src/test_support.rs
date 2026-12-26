@@ -63,6 +63,9 @@ pub static GAME_SCREEN_FILES: Files = LazyLock::new(|| read("mossholm_survival/s
 /// `content/mossholm_survival/skies/` (ADR 0080).
 pub static GAME_SKY_FILES: Files = LazyLock::new(|| read("mossholm_survival/skies"));
 
+/// `content/mossholm_survival/assets/skies/` (ADR 0080).
+pub static GAME_SKY_LOOK_FILES: Files = LazyLock::new(|| read("mossholm_survival/assets/skies"));
+
 /// The folder of the game pack's block textures.
 const GAME_TEXTURES: &str = "mossholm_survival/assets/textures/blocks";
 
@@ -154,6 +157,23 @@ pub fn shipped() -> crate::blocks::LoadedPacks {
         },
     ])
     .expect("the shipped packs load")
+}
+
+/// What the skies of the shipped packs look like, by name.
+#[must_use]
+#[expect(
+    clippy::expect_used,
+    reason = "test support only (feature `test-support`): the shipped looks always load, which \
+              `game_content`'s own tests check"
+)]
+pub fn shipped_sky_looks() -> std::collections::BTreeMap<String, crate::skies::looks::SkyLook> {
+    let manifest = crate::pack::parse_manifest(GAME_MANIFEST).expect("the manifest loads");
+    crate::skies::looks::load_sky_looks(&[crate::skies::SkyPack {
+        dir: GAME_DIR,
+        manifest: &manifest,
+        files: &GAME_SKY_LOOK_FILES,
+    }])
+    .expect("the shipped looks load")
 }
 
 /// The registry of the shipped packs ([`shipped`]).
@@ -278,6 +298,7 @@ mod tests {
             ("mossholm_survival/items", &GAME_ITEM_FILES),
             ("mossholm_survival/bodies", &GAME_BODY_FILES),
             ("mossholm_survival/skies", &GAME_SKY_FILES),
+            ("mossholm_survival/assets/skies", &GAME_SKY_LOOK_FILES),
             ("mossholm_survival/families", &GAME_FAMILY_FILES),
             (GAME_TEXTURES, &GAME_TEXTURE_META_FILES),
         ] {

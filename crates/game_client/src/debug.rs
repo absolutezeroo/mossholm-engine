@@ -46,7 +46,8 @@ pub enum DebugAction {
     ScreenPreview,
     /// The packs' language files read again (`crate::texts`).
     Languages,
-    /// The player characters, their models and their clips read again (`crate::character`).
+    /// The player characters, their models and their clips read again (`crate::character`), and what
+    /// the skies look like (`crate::skies`).
     Characters,
 }
 
@@ -66,7 +67,7 @@ impl DebugAction {
             Self::ServerGraph => "server tick graph (single player)",
             Self::ScreenPreview => "preview the packs' screens",
             Self::Languages => "read the language files again",
-            Self::Characters => "read the characters and their animations again",
+            Self::Characters => "read the characters, their animations and the skies again",
         }
     }
 }

@@ -16,6 +16,7 @@ use game_content::{
     listing::folder_listing,
     pack::PackManifest,
     screens::{MAX_SCREEN_TEXTURE_SIDE, Screen, ScreenPack},
+    skies::{SkyPack, looks::SkyLook},
     texture_meta::is_texture_meta,
 };
 use game_voxel::BlockRegistry;
@@ -80,6 +81,31 @@ pub fn load_screens(content_dir: &Path) -> anyhow::Result<BTreeMap<String, Scree
         })
         .collect();
     game_content::screens::load_screens(&packs).context("loading the screens")
+}
+
+/// What the skies of every pack look like (ADR 0080), by `pack:name`. A pack without the folder has
+/// none.
+pub fn load_sky_looks(content_dir: &Path) -> anyhow::Result<BTreeMap<String, SkyLook>> {
+    let read = pack_folders(content_dir)?
+        .into_iter()
+        .map(|id| {
+            let dir = content_dir.join(&id);
+            let path = dir.join("pack.ron");
+            let manifest = game_content::pack::parse_manifest(&read_file(&path)?)
+                .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
+            let files = read_optional_folder(&dir.join("assets/skies"), read_block_files)?;
+            Ok((dir.display().to_string(), manifest, files))
+        })
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    let packs: Vec<_> = read
+        .iter()
+        .map(|(dir, manifest, files)| SkyPack {
+            dir,
+            manifest,
+            files,
+        })
+        .collect();
+    game_content::skies::looks::load_sky_looks(&packs).context("loading what the skies look like")
 }
 
 /// Refuses a screen texture too large for one, from its header: before the asset server

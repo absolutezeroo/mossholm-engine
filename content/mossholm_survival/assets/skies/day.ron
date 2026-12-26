@@ -1,0 +1,36 @@
+// What the sky of `skies/day.ron` looks like (ADR 0080): only the client reads it, and F3+A reads it
+// again while the game runs. Hours are the clock's, 0 to 24; what is shown goes evenly from one to the
+// next. Another pack adds to it with a file of its own: `(extends: "mossholm_survival:day", ...)`.
+(
+    // Two hours alike hold a colour still between them: the whole day, and the whole night.
+    sky: [
+        (hour: 5.0, zenith: "#0a1024", horizon: "#18223f"),
+        (hour: 5.5, zenith: "#1d2a5c", horizon: "#333c6b", lit: "#6b5a86"),
+        (hour: 6.0, zenith: "#4a68b4", horizon: "#a99bc4", lit: "#ffb48c"),
+        (hour: 6.75, zenith: "#5f96f0", horizon: "#c3d6f7", lit: "#ffe3c0"),
+        (hour: 7.5, zenith: "#6ea6ff", horizon: "#c4dcff"),
+        (hour: 17.0, zenith: "#6ea6ff", horizon: "#c4dcff"),
+        (hour: 17.5, zenith: "#6690e0", horizon: "#cdd0ea", lit: "#ffd59a"),
+        (hour: 18.0, zenith: "#4c5cae", horizon: "#a58fc0", lit: "#ff9c6e"),
+        (hour: 18.75, zenith: "#262c66", horizon: "#40406f", lit: "#94567e"),
+        (hour: 19.5, zenith: "#0a1024", horizon: "#18223f"),
+    ],
+    horizon_degrees: 35.0,
+    // `at_new`: the nights without a moon.
+    light: [
+        (hour: 5.0, level: 0.20, at_new: 0.12, tint: "#a9bbff"),
+        (hour: 5.5, level: 0.34, tint: "#c0c4f4"),
+        (hour: 6.0, level: 0.60, tint: "#ffe4d6"),
+        (hour: 6.75, level: 0.88, tint: "#fff4e4"),
+        (hour: 7.5, level: 1.0),
+        (hour: 17.0, level: 1.0),
+        (hour: 17.5, level: 0.90, tint: "#ffeccc"),
+        (hour: 18.0, level: 0.62, tint: "#ffdcc8"),
+        (hour: 18.75, level: 0.36, tint: "#cbbff0"),
+        (hour: 19.5, level: 0.20, at_new: 0.12, tint: "#a9bbff"),
+    ],
+    light_least: 0.10,
+    // In a cave far from any opening, where nothing shines: under the darkest night.
+    darkness: 0.03,
+    // No `fog`: clear weather starts it where the player's settings say.
+)

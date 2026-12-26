@@ -1,6 +1,7 @@
 //! `game/sky`: sets what the sky is (ADR 0080), to look at an hour, and to hold the sky still
 //! while something is measured. Every parameter is optional, and what is not given stays as it
-//! is; without any, only answers. Colours are written `"#rrggbb"`.
+//! is; without any, only answers. From the first given on, the sky no longer follows the hour, until
+//! `reset`. Colours are written `"#rrggbb"`.
 //!
 //! - `level` (0 to 1): what the light of an open sky is worth, in linear light, 1 being full day;
 //! - `tint`: the colour of that light;
@@ -10,9 +11,10 @@
 //! - `horizon_degrees` (5 to 90): how high the zenith's colour is reached;
 //! - `darkness` (0 to 1): the light left where neither the sky nor a block lights,
 //!   `ShadingSettings`' own;
-//! - `reset: true`: the sky and the darkness of the start, before what else is given.
+//! - `reset: true`: the constant full day and the darkness of the start, before what else is given;
+//!   alone, the sky follows the hour again from the next frame on.
 //!
-//! Returns what is now set, by the same names. The title keeps its constant sky: what is set there
+//! Returns what is now set, by the same names, and `held`: whether the sky stays so. The title keeps its constant sky: what is set there
 //! shows in the next session.
 
 use bevy::prelude::*;
@@ -23,7 +25,7 @@ use serde_json::Value;
 use super::look::MAX_YAW_DEG;
 use super::{add_method, invalid_params, parse_params, to_result};
 use crate::shading::ShadingSettings;
-use crate::shading::sky::SkyNow;
+use crate::shading::sky::{SkyHeld, SkyNow};
 
 pub const METHOD: &str = "game/sky";
 
@@ -44,6 +46,17 @@ pub struct Params {
     pub lit_yaw: Option<f32>,
     pub horizon_degrees: Option<f32>,
     pub darkness: Option<f32>,
+}
+
+impl Params {
+    /// Whether the sky is held after them, `held` before.
+    fn holds(&self, held: bool) -> bool {
+        let colours = [&self.tint, &self.zenith, &self.horizon, &self.lit];
+        let numbers = [self.level, self.lit_yaw, self.horizon_degrees];
+        let given =
+            colours.iter().any(|colour| colour.is_some()) || numbers.iter().any(Option::is_some);
+        given || (held && !self.reset)
+    }
 }
 
 #[derive(thiserror::Error, Debug, Clone, PartialEq)]
@@ -144,19 +157,22 @@ struct Answer {
     lit_yaw: f32,
     horizon_degrees: f32,
     darkness: f32,
+    held: bool,
 }
 
 fn sky(
     In(params): In<Option<Value>>,
     sky: Option<ResMut<'_, SkyNow>>,
+    held: Option<ResMut<'_, SkyHeld>>,
     shading: Option<ResMut<'_, ShadingSettings>>,
 ) -> BrpResult {
     let params: Params = parse_params(params)?;
-    let (Some(mut sky), Some(mut shading)) = (sky, shading) else {
+    let (Some(mut sky), Some(mut held), Some(mut shading)) = (sky, held, shading) else {
         return Err(SkyError::NoShading.into());
     };
     let (wanted, darkness) = resolve(&params, *sky, shading.darkness)?;
     sky.set_if_neq(wanted);
+    held.0 = params.holds(held.0);
     if shading.darkness != darkness {
         shading.darkness = darkness;
     }
@@ -169,6 +185,7 @@ fn sky(
         lit_yaw: sky.lit_yaw,
         horizon_degrees: sky.horizon_degrees,
         darkness,
+        held: held.0,
     })
 }
 
@@ -181,6 +198,7 @@ mod tests {
     fn world() -> World {
         let mut world = World::new();
         world.init_resource::<SkyNow>();
+        world.init_resource::<SkyHeld>();
         world.init_resource::<ShadingSettings>();
         world
     }
@@ -221,6 +239,26 @@ mod tests {
             *world.resource::<ShadingSettings>(),
             ShadingSettings::default()
         );
+    }
+
+    /// Asking or changing the caves alone leaves the hour lead; a colour or a level holds the sky.
+    #[test]
+    fn the_sky_is_held_until_it_is_reset() {
+        let mut world = world();
+        let id = world.register_system(sky);
+        let mut held = |params: Value| {
+            let answer = world.run_system_with(id, Some(params)).unwrap().unwrap();
+            answer["held"].clone()
+        };
+        assert_eq!(held(json!({})), json!(false));
+        assert_eq!(held(json!({"darkness": 0.5})), json!(false));
+        assert_eq!(held(json!({"level": 0.5})), json!(true));
+        assert_eq!(held(json!({"darkness": 0.1})), json!(true));
+        assert_eq!(
+            held(json!({"reset": true, "zenith": "#000000"})),
+            json!(true)
+        );
+        assert_eq!(held(json!({"reset": true})), json!(false));
     }
 
     /// A wrong parameter is told with its name, and nothing of the request is applied.

@@ -47,10 +47,17 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     "lit": "#ff9c6e", "lit_yaw": 90}`; night: `game/sky {"level": 0.2, "tint": "#a9bbff", "zenith": "#0a1024",
     "horizon": "#18223f"}`. Turn all around: does far land melt into the sky without a seam, and is the
     gradient free of bands and of visible grain? Look across water and through glass at the horizon, then
-    from under water; all of it with anti-aliasing on and off. By day (`"reset": true`), is the sky the one
-    of before? Then the fog's start in clear weather, now 0.60 as you decided, beside 0.45, the one of before (`fog`
+    from under water; all of it with anti-aliasing on and off. Then the fog's start in clear weather, now 0.60 as you decided, beside 0.45, the one of before (`fog`
     section of `client.ron`).
     The colour under water does not darken at night: is that a trouble?
+
+11g. **A day, hour by hour** (ADR 0080, step 7 of `docs/specs/sky.md`). Neither built nor tested yet. This one
+    is to tune: every colour is in `content/mossholm_survival/assets/skies/day.ron`, and F3+A shows a change
+    without leaving the game. Join a world as its admin; `/time set day`, `dusk`, `night`, `dawn` or an hour
+    (`/time set 18:20`) goes to a moment, `/time freeze` stops there, `/time rate 20` runs a day in a minute
+    and a half. Are the day's own colours right (a darker blue high up, a pale horizon, where it was one blue)?
+    Is the dawn long enough, is the light on the ground of a piece with the sky, is the night blue rather than
+    grey? A wrong value in the file must change nothing on the screen and be told in the log.
 
 ## The player (10 minutes)
 

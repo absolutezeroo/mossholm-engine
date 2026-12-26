@@ -3,7 +3,8 @@
 //!
 //! A sky is two files of the same name. `skies/<name>.ron` holds its **rules** ([`SkyRules`]): in
 //! the content hash and the registry snapshot, since the server and its clients compute the hour
-//! from them. `assets/skies/<name>.ron` holds its **looks**, which only a client reads.
+//! from them. `assets/skies/<name>.ron` holds its **looks**, which only a client reads
+//! ([`looks`]).
 //!
 //! A file of either kind that says what it `extends` is no sky of its own: it adds to a sky of its
 //! pack, or of one it depends on. What a file writes fills *slots* (`slots`): a biome, a weather, the
@@ -11,6 +12,7 @@
 //! replaces the whole entry. The order packs are loaded in never decides.
 
 mod load;
+pub mod looks;
 mod rules;
 mod slots;
 

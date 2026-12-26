@@ -226,6 +226,7 @@ pub fn build_app(
     texts::install(&mut app, content_dir);
     ui::theme::install(&mut app, content_dir);
     menu::install_looks(&mut app, content_dir);
+    skies::looks::install(&mut app, content_dir);
     if let Some(notice) = settings_notice {
         session::tell_at_start(&mut app, &notice);
     }
@@ -288,6 +289,7 @@ fn assemble(
             terrain::fall::view_plugin,
             terrain::far::view_plugin,
             shading::plugin,
+            skies::view_plugin,
         ))
         .add_plugins((
             player::plugin,

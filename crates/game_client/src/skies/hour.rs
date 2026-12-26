@@ -15,7 +15,7 @@ use crate::schedule::ClientSet;
 use crate::session::reset_on_leave;
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 /// A turn of the clock.
 const TURN: f64 = 24.0;
