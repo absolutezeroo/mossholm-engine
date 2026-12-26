@@ -262,6 +262,7 @@ pub struct Layout {
     pub from: Corner,
     /// Room kept around it.
     pub margin: Margin,
+    /// The widest it may be, written as `width`.
     pub max_width: Option<Length>,
 }
 
@@ -277,9 +278,13 @@ pub enum Corner {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Margin {
+    /// Above it.
     pub top: u16,
+    /// To its right.
     pub right: u16,
+    /// Below it.
     pub bottom: u16,
+    /// To its left.
     pub left: u16,
 }
 
