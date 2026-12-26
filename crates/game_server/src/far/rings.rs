@@ -9,7 +9,7 @@
 //!
 //! A level that would only ever lie under the full chunks the player sees is left out: the next one
 //! covers its place ([`level_shows`]). With the largest view distances level 1 is, whose tiles cost
-//! the server ten times the others. All of a level goes or none of it: tiles made coarser as the
+//! the server seven times the others. All of a level goes or none of it: tiles made coarser as the
 //! chunks reach them would be built and sent once more.
 //!
 //! Distances are in chunk columns, from the centre's column to the nearest column of a tile
