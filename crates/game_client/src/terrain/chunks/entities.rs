@@ -123,6 +123,11 @@ impl ChunkEntities {
         self.map.get(&(pos, bucket)).map(|chunk| &chunk.handle)
     }
 
+    /// The chunks that have a mesh, one time for each bucket, in no order.
+    pub fn drawn(&self) -> impl Iterator<Item = ChunkPos> + '_ {
+        self.map.keys().map(|&(pos, _)| pos)
+    }
+
     /// The chunk columns (x, z) holding at least one chunk mesh entity, in no order.
     pub fn columns(&self) -> impl Iterator<Item = (i32, i32)> + '_ {
         self.columns.keys().copied()

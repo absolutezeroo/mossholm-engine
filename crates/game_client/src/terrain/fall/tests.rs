@@ -25,7 +25,7 @@ fn a_fall_is_meshed_in_boxes_without_random_turns() {
         .map(|y| (BlockPos::new(-5, y, 7), Cell::single(trunk)))
         .collect();
     cells.push((BlockPos::new(-4, 40, 7), Cell::single(leaf)));
-    let pieces = fall_meshes(&cells, &registry, &appearances, [0, 0, 0, 15]);
+    let pieces = fall_meshes(&cells, &registry, &appearances, [0, 0, 0, 15], false);
     assert_eq!(pieces.len(), 2);
     assert_eq!(pieces[0].origin, BlockPos::new(-5, 1, 7));
     assert_eq!(pieces[1].origin, BlockPos::new(-5, 33, 7));
@@ -46,7 +46,7 @@ fn a_fall_is_meshed_in_boxes_without_random_turns() {
             );
         }
     }
-    assert!(fall_meshes(&[], &registry, &appearances, [0; 4]).is_empty());
+    assert!(fall_meshes(&[], &registry, &appearances, [0; 4], false).is_empty());
 }
 
 /// A block drawn blended is in the copy, blended: a step of blocks pushed would else hide it
@@ -57,7 +57,7 @@ fn a_translucent_block_is_copied() {
     let appearances = looks(&registry);
     let slime = registry.id_of("mossholm_survival:slime_block").unwrap();
     let cells = [(BlockPos::new(3, 4, 5), Cell::single(slime))];
-    let pieces = fall_meshes(&cells, &registry, &appearances, [0, 0, 0, 15]);
+    let pieces = fall_meshes(&cells, &registry, &appearances, [0, 0, 0, 15], false);
     assert_eq!(pieces.len(), 1);
     let piece = &pieces[0];
     assert!(piece.opaque.is_empty() && piece.cutout.is_empty());
@@ -79,7 +79,7 @@ fn a_mixed_cell_is_meshed_with_both_its_blocks() {
     };
     let faces = |cell: Cell| {
         let cells = [(BlockPos::new(0, 0, 0), cell)];
-        let pieces = fall_meshes(&cells, &registry, &appearances, [0, 0, 0, 15]);
+        let pieces = fall_meshes(&cells, &registry, &appearances, [0, 0, 0, 15], false);
         let layers: std::collections::BTreeSet<_> = pieces[0]
             .opaque
             .textures
@@ -113,6 +113,7 @@ fn the_random_turns_a_standing_block_has_are_stripped() {
         &registry,
         &appearances,
         [0, 0, 0, 15],
+        false,
     );
     assert!(
         pieces[0]
@@ -157,7 +158,7 @@ fn a_scattered_fall_meshes_a_bounded_number_of_boxes() {
     let cells: Vec<(BlockPos, Cell)> = (0..40)
         .map(|i| (BlockPos::new(i * 40, 0, 0), Cell::single(stone)))
         .collect();
-    let pieces = fall_meshes(&cells, &registry, &appearances, [0, 0, 0, 15]);
+    let pieces = fall_meshes(&cells, &registry, &appearances, [0, 0, 0, 15], false);
     assert_eq!(pieces.len(), MAX_FALL_BOXES);
 }
 
@@ -175,6 +176,7 @@ fn a_fall_is_meshed_off_the_frame_and_starts_when_it_shows() {
         .init_state::<crate::app_state::AppState>()
         .init_resource::<Assets<Mesh>>()
         .init_resource::<TerrainLight>()
+        .init_resource::<MeshingSettings>()
         .init_resource::<columns::Drops>()
         .init_resource::<crate::terrain::light::LightWorker>()
         .insert_resource(Blocks(registry))
@@ -237,7 +239,7 @@ fn a_model_falls_with_its_block() {
     let appearances = looks(&registry);
     let web = registry.id_of("mossholm_survival:cobweb").unwrap();
     let cells = [(BlockPos::new(3, 4, 5), Cell::single(web))];
-    let pieces = fall_meshes(&cells, &registry, &appearances, [0, 0, 0, 15]);
+    let pieces = fall_meshes(&cells, &registry, &appearances, [0, 0, 0, 15], false);
     let [piece] = &pieces[..] else {
         panic!("one piece: {}", pieces.len());
     };

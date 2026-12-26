@@ -3,6 +3,7 @@
 //! each applied in the running game when its setting changes.
 //!
 //! - Field of view: vertical, written into every 3D camera's `Projection`.
+//! - Brightness: taken into every lit material by `shading::lighting::sync_materials`.
 //! - Window mode: "fullscreen" is a borderless window over the monitor the game is on; the
 //!   exclusive mode is apart, as it may leave a black screen: `menu::keep_display` goes back
 //!   unless the player confirms it. Its size is one of the screen's (`screens`).
@@ -78,6 +79,8 @@ impl AntiAliasing {
 pub struct VideoSettings {
     /// Vertical field of view, in degrees.
     pub fov_degrees: f32,
+    /// How much what is dark is lifted, 0 (as the world is made) to 1 (`shading::lighting`).
+    pub brightness: f32,
     pub display_mode: DisplayMode,
     /// With [`DisplayMode::Exclusive`].
     pub exclusive_size: ScreenSize,
@@ -109,6 +112,7 @@ impl Default for VideoSettings {
     fn default() -> Self {
         Self {
             fov_degrees: 70.0,
+            brightness: 0.0,
             display_mode: DisplayMode::default(),
             exclusive_size: ScreenSize::default(),
             vsync: true,

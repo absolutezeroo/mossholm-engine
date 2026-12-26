@@ -109,14 +109,20 @@ pub(crate) fn slot_grid(node: &mut Node, columns: u16, gap: u16, scale: f32, sty
     }
 }
 
-/// The largest whole number of window pixels a look pixel may take with the whole canvas in
-/// the window, at least 1.
-pub(super) fn scale_for(window: Vec2) -> f32 {
+/// How many of the interface's pixels a look pixel takes, where one of those takes `interface`
+/// window pixels (`ui::scale`): a whole number of window pixels, the largest with the whole canvas
+/// in the window, or less for a player who has the interface smaller; at least 1.
+pub(super) fn scale_for(window: Vec2, interface: f32) -> f32 {
     let (width, height) = SCREEN_CANVAS;
-    (window.x / f32::from(width))
+    let largest = (window.x / f32::from(width))
         .min(window.y / f32::from(height))
-        .floor()
-        .max(1.0)
+        .floor();
+    (largest * interface.min(1.0)).floor().max(1.0) / interface
+}
+
+/// [`scale_for`] the game's window; `interface` is absent in an app that draws none.
+fn scale_now(window: &Window, interface: Option<Res<'_, UiScale>>) -> f32 {
+    scale_for(window.size(), interface.map_or(1.0, |scale| scale.0))
 }
 
 /// What a look needs to become nodes.
@@ -398,6 +404,7 @@ fn spawn_screen(
     server: Option<Res<'_, AssetServer>>,
     windows: Query<'_, '_, &Window, With<PrimaryWindow>>,
     source: Option<Res<'_, PictureSource>>,
+    interface: Option<Res<'_, UiScale>>,
 ) {
     for root in &open {
         commands.entity(root).despawn();
@@ -414,7 +421,7 @@ fn spawn_screen(
     }
     let scale = windows
         .single()
-        .map_or(1.0, |window| scale_for(window.size()));
+        .map_or(1.0, |window| scale_now(window, interface));
     let root = commands
         .spawn((
             Node {
@@ -482,7 +489,7 @@ fn build(
         .with_children(|parent| skin.spawn(parent, &look.root));
 }
 
-/// Builds the nodes again when the window's size changes the scale, or the language changes; the
+/// Builds the nodes again when the window's size, or the interface's, changes the scale, or the language changes; the
 /// state stays.
 pub(super) fn rescale(
     mut commands: Commands<'_, '_>,
@@ -491,11 +498,12 @@ pub(super) fn rescale(
     theme: Res<'_, UiTheme>,
     texts: Res<'_, Texts>,
     server: Option<Res<'_, AssetServer>>,
+    interface: Option<Res<'_, UiScale>>,
 ) {
     let Ok(window) = windows.single() else {
         return;
     };
-    let scale = scale_for(window.size());
+    let scale = scale_now(window, interface);
     for (root, mut open) in &mut roots {
         if open.scale == scale && !texts.is_changed() {
             continue;

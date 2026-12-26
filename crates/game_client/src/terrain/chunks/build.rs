@@ -39,6 +39,9 @@ pub(super) fn sample(
         .with_fluids(fluids)
         .with_light_hood(light)
         .showing(hood.center(), &picture.shown);
+    if picture.flat_light {
+        padded = padded.with_flat_light();
+    }
     // Its own blocks alone say whether it changes with the distance: its neighbours' never close.
     let changes_afar = hood
         .chunk(hood.center())

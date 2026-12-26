@@ -39,6 +39,12 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 6f. **Water as you turn.** Beside a lake and over the sea at view distance 32, turn fast and look up and down:
    the water is there at once at the edges of the view, and seen through glass or ice as before.
 
+6g. **Picture options.** Options, Video. "Smooth lighting" off: each face of one light, no dark corners, no chunk left in
+   the old light nor seam between two, water, slopes and a felled tree too; then on, as before. "Brightness" from 0 to 1
+   in a cave and at night: the dark is lifted, the day does not change, no seam where the full chunks end. "Interface
+   size" at 50 %, 150 % and more: menus, inventory, a mod's screen and the gauges, the pointer on the right slot; F3.
+   F3+T before and after "Smooth lighting": how many triangles go.
+
 ## Blocks (15 minutes)
 
 7. **Mining.** Hold the button and go from block to block; with and without the right tool; the

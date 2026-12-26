@@ -8,7 +8,7 @@
 // per face (top 1.0, north and south 0.8, east and west 0.6, bottom 0.5 by default); the
 // corner's AO curve; per colour channel the brighter of the sky light and the block light,
 // each through Minecraft's level curve, the sky's then times what the hour makes of it, never
-// below `darkness`. No sun, no ambient light, no
+// below `darkness`, then lifted as the player chose (`brightened`). No sun, no ambient light, no
 // cast shadow, no physically based lighting, no exposure: the result is a display colour in
 // linear light (the camera has no tonemapping); the caller ends with `with_fog`. Values are made
 // safe on the Rust side (`ShadingLook::new`: no NaN).
@@ -41,6 +41,8 @@ struct ShadingLook {
     far_bottom: f32,
     // How bright a hole drawn closed is, against the texels around it.
     hole_light: f32,
+    // How much the player has what is dark lifted, 0 to 1.
+    brightness: f32,
 }
 
 // Light factor of a voxel corner with ambient occlusion `ao` (0 fully occluded, 1 open).
@@ -73,6 +75,15 @@ fn held_light_at(position: vec3<f32>, held: HeldLight) -> vec3<f32> {
     return clamp(reach / 15.0, vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
+// `light` as the player chose to see it: what is dark is lifted, most where it is darkest, full light
+// stays as it is, and at 0 nothing changes. Never less than `light`, which a strong block may take
+// past 1.
+fn brightened(light: vec3<f32>, look: ShadingLook) -> vec3<f32> {
+    let missing = vec3<f32>(1.0) - clamp(light, vec3<f32>(0.0), vec3<f32>(1.0));
+    let lifted = max(vec3<f32>(1.0) - missing * missing * missing * missing, light);
+    return light * (1.0 - look.brightness) + lifted * look.brightness;
+}
+
 // The light a surface at `position` gets, whatever way it faces: `light` as `shade_lit` has it.
 fn brightness_at(
     position: vec3<f32>,
@@ -83,8 +94,8 @@ fn brightness_at(
     let held_part = held_light_at(position, frame.held);
     let curve = light_curve(vec4<f32>(max(light.rgb, held_part), light.a));
     let sky = curve.a * frame.sky_light.rgb;
-    let brightness = max(max(sky, curve.rgb * look.block_light), vec3<f32>(look.darkness));
-    return brightness;
+    let light_there = max(max(sky, curve.rgb * look.block_light), vec3<f32>(look.darkness));
+    return brightened(light_there, look);
 }
 
 // Lights a fragment (ADR 0044): `ao` is the corner's AO level (0 fully occluded, 1 open; 1

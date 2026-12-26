@@ -436,8 +436,62 @@ fn assert_same_lit_surface(
         &unit_faces(&naive, &appearances),
     );
     assert!(quads(&greedy) <= quads(&naive));
+    assert_same_flat(sample_blocks(chunk, blocks).with_light(chunk, lit_field(lamps)));
     assert_same_from_afar(padded, &registry, appearances);
     (naive, greedy)
+}
+
+/// The two meshers agree on `padded` under a flat light too, where each face has one light and no
+/// darkened corner. Returns the greedy mesh.
+fn assert_same_flat(padded: PaddedChunk) -> ChunkMesh {
+    let padded = padded.with_flat_light();
+    let (registry, appearances) = (registry(), appearances());
+    let naive = mesh_naive(&padded, &registry, &appearances);
+    let greedy = mesh_greedy(&padded, &registry, &appearances);
+    assert_same_faces(
+        &unit_faces(&greedy, &appearances),
+        &unit_faces(&naive, &appearances),
+    );
+    assert!(greedy.ao.iter().all(|&ao| ao == 3));
+    let quads = greedy.light.chunks(4);
+    assert!(
+        quads
+            .into_iter()
+            .all(|q| q.iter().all(|light| *light == q[0]))
+    );
+    greedy
+}
+
+/// A wall on the ground darkens its foot and cuts the ground in strips. Under a flat light the
+/// same faces are drawn, their corners open, in fewer quads; and each keeps the light of the cell
+/// it looks into.
+#[test]
+fn a_flat_light_draws_the_same_faces_in_fewer_quads() {
+    let mut blocks: Vec<_> = cuboid([-1, 3, -1], [33, 4, 33])
+        .map(|p| (p, GRASS))
+        .collect();
+    blocks.extend(stone_at(cuboid([4, 4, 8], [22, 6, 9])));
+    let (naive, smooth) = assert_same_surface(ORIGIN, &blocks);
+    let flat = assert_same_flat(sample_blocks(ORIGIN, &blocks));
+    assert!(
+        smooth.ao.iter().any(|&ao| ao < 3),
+        "the wall's foot is dark"
+    );
+    assert!(quads(&flat) < quads(&smooth), "{}", quads(&flat));
+    let cells = |mesh: &ChunkMesh| unit_faces(mesh, &appearances()).len();
+    assert_eq!(cells(&flat), cells(&naive));
+
+    // One lamp over an even ground: a smooth light changes along a face, a flat one never does.
+    let ground: Vec<_> = blocks[..34 * 34].to_vec();
+    let lit =
+        sample_blocks(ORIGIN, &ground).with_light(ORIGIN, lit_field(&[([9, 5, 9], [12, 0, 0])]));
+    let flat = assert_same_flat(lit);
+    let over = flat.positions.iter().zip(&flat.normals).zip(&flat.light);
+    let brightest = over
+        .filter(|((_, normal), _)| normal[1] > 0.0)
+        .map(|(_, light)| light[0])
+        .max();
+    assert_eq!(brightest, Some(11 * 17), "the cell under the lamp");
 }
 
 fn random_lamps() -> impl Strategy<Value = Vec<([i32; 3], [u8; 3])>> {

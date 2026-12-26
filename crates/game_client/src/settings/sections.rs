@@ -177,6 +177,12 @@ section! {
         /// Shortest time between two walks of cave culling when only chunks changed, in ms
         /// (the camera entering another chunk walks at once).
         sight_rewalk_ms: u32 = 0..=5_000,
+        /// Light that changes smoothly over the blocks, corners a little darker. Off, each face has
+        /// one light, as large pixels: fewer triangles and less of the graphics card's memory.
+        smooth_light: bool = Any => {
+            page: Page::Video,
+            level: Level::Player,
+        },
         /// Blocks with many holes are seen through near the player. Off, they are drawn whole at
         /// every distance: many more frames per second on a small graphics card.
         open_holes: bool = Any => {
@@ -358,6 +364,15 @@ section! {
             page: Page::Video,
             level: Level::Player,
         },
+        /// How large the menus, the texts and what is shown over the game are. In a small window a
+        /// large interface is brought back to what fits.
+        scale: f32 = 0.5..=3.0 => {
+            step: 0.25,
+            page: Page::Video,
+            level: Level::Player,
+            on_release: true,
+            percent: true,
+        },
     }
 }
 
@@ -379,6 +394,13 @@ section! {
         /// How wide you see, measured from top to bottom.
         fov_degrees: f32 = 30.0..=110.0 => {
             step: 1.0,
+            page: Page::Video,
+            level: Level::Player,
+        },
+        /// How much what is dark is lifted: 0 as the world is made, 1 to see well in a cave or at
+        /// night. Full daylight does not change.
+        brightness: f32 = 0.0..=1.0 => {
+            step: 0.05,
             page: Page::Video,
             level: Level::Player,
         },

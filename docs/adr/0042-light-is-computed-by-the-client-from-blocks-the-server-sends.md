@@ -207,3 +207,11 @@ The rule above already has a cell lose "its own attenuation"; nothing gave it on
 - **One place**: the subtraction is in `sent`, the rule the flood, its oracle and the per-chunk engine share. The engine's shortcuts for block light only assume that a neighbour receives at most one level less, which stays true.
 - **On the wire**: three bytes a state at the end of the type, or none (`CONTENT_HASH_VERSION` 13). `LightCell` grows from 5 to 8 bytes, read once per arriving chunk: `perf gate` before the merge.
 - **First user**: the survival pack's water, which takes 2 from red and 1 from green.
+
+## Amendment (2026-12-27, Proposed): the player may have a flat light, and a brighter dark
+
+The owner asked for the options Minecraft has, smooth lighting off among them.
+
+- **`meshing.smooth_light`**, on by default: the light of this ADR, unchanged. Off, each face has the light of the cell it looks into and no corner is darkened. The mesher does it, not the shader: faces whose corners alone differed merge, so a small graphics card has fewer triangles to draw and less to keep. Every chunk drawn is meshed again when it changes, in the background.
+- **`video.brightness`**, 0 by default: the light of a surface is lifted, the darkest most and full light not at all, once the brighter of the sky and the blocks is taken. A night or a cave is then as bright as the player wants, which this ADR never forbade: the client has the light of every block it was sent, and a server that wants a secret kept does not send it.
+- Rejected: a flat light in the shader (the triangles stay); a level between the two, as Minecraft once had (one more look to keep right, for no gain in triangles).

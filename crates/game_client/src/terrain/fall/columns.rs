@@ -24,6 +24,7 @@ use game_voxel::{
 
 use super::{FallSettings, PieceMeshes, fall_meshes};
 use crate::terrain::light::{LightWorker, TerrainLight};
+use crate::terrain::meshing::MeshingSettings;
 
 /// The most cells waiting for a block on its way, all falls and pushes together: past them a block
 /// is where it landed at once, so a server never makes the client track more.
@@ -516,6 +517,7 @@ pub(super) fn land_drops(
 pub(super) fn spawn_drops(
     mut drops: ResMut<'_, Drops>,
     blocks: Res<'_, Blocks>,
+    settings: Res<'_, MeshingSettings>,
     mut pieces: PieceMeshes<'_>,
     mut commands: Commands<'_, '_>,
 ) {
@@ -523,7 +525,8 @@ pub(super) fn spawn_drops(
         return;
     }
     for drop in std::mem::take(&mut drops.pieces).into_values() {
-        for piece in fall_meshes(&drop.cells, &blocks.0, pieces.looks(), drop.light) {
+        let flat = !settings.smooth_light;
+        for piece in fall_meshes(&drop.cells, &blocks.0, pieces.looks(), drop.light, flat) {
             let from = Vec3::new(
                 piece.origin.x as f32,
                 piece.origin.y as f32,

@@ -91,6 +91,8 @@ pub struct PaddedChunk {
     filled: Arc<[bool]>,
     /// Those of the chunks around too ([`Self::filled_everywhere`]).
     filled_around: bool,
+    /// Each face has one light and no occlusion ([`Self::with_flat_light`]).
+    flat_light: bool,
 }
 
 impl PaddedChunk {
@@ -120,7 +122,17 @@ impl PaddedChunk {
             light: Vec::new(),
             filled: Arc::default(),
             filled_around: false,
+            flat_light: false,
         }
+    }
+
+    /// This chunk with one light for each face of a cube or of a fluid, that of the cell it looks
+    /// into, and no corner darkened by what stands beside it: fewer faces differ, so more of them
+    /// merge. The faces of boxes, models and moving parts have one light always.
+    #[must_use]
+    pub fn with_flat_light(mut self) -> Self {
+        self.flat_light = true;
+        self
     }
 
     /// This chunk as it is seen from afar: the blocks `looks` closes the holes of there
@@ -203,8 +215,12 @@ impl PaddedChunk {
 
     /// The one light every cell `opaque` leaves out has, when they all have the same (no light
     /// sampled: full light), else `None`: a face's corners then all take it, without reading
-    /// or averaging a cell (the corners read only such cells).
+    /// or averaging a cell (the corners read only such cells). Not looked for under a flat light,
+    /// where a face reads one cell.
     pub(crate) fn uniform_light(&self, opaque: impl Fn([i32; 3]) -> bool) -> Option<Light> {
+        if self.flat_light {
+            return None;
+        }
         if self.light.is_empty() {
             return Some([MAX_LIGHT_LEVEL; 4]);
         }
@@ -515,6 +531,8 @@ fn corner_lights(
 ///
 /// `uniform`: the light every non-opaque cell of the sample has, when known
 /// ([`PaddedChunk::uniform_light`]): every corner's average is then that light, scaled.
+///
+/// Under a flat light ([`PaddedChunk::with_flat_light`]), open corners in the light of `front`.
 fn corner_shading(
     axes: &FaceAxes,
     front: [i32; 3],
@@ -522,6 +540,9 @@ fn corner_shading(
     padded: &PaddedChunk,
     uniform: Option<Light>,
 ) -> ([u8; 4], [[u8; 4]; 4]) {
+    if padded.flat_light {
+        return ([3; 4], [vertex_light(padded.light(front)); 4]);
+    }
     let cell = |su: i32, sv: i32| add(front, add(scale(axes.u, su), scale(axes.v, sv)));
     // Index 0 is -1 along the axis, 1 is +1.
     let side_u = [opaque(cell(-1, 0)), opaque(cell(1, 0))];

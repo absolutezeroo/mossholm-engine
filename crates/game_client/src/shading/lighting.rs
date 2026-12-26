@@ -24,6 +24,7 @@ use crate::character::skin_material::{SkinLooks, SkinMaterial};
 use crate::terrain::chunks::{ChunkMaterial, CutoutMaterial, TranslucentMaterial};
 use crate::terrain::far::FarMaterial;
 use crate::terrain::material::TerrainMaterial;
+use crate::video::VideoSettings;
 
 /// `lighting.wesl`, embedded in the binary like the material shaders. Its import path is
 /// `game_client::shading::lighting` (bevy_shader 0.20.1 `Shader::from_wesl`: the embedded
@@ -61,6 +62,8 @@ pub struct ShadingLook {
     pub far_bottom: f32,
     /// [`ShadingSettings::hole_light`].
     pub hole_light: f32,
+    /// The player's own choice ([`Self::seen_with`]), 0 to 1.
+    pub brightness: f32,
 }
 
 impl ShadingLook {
@@ -77,6 +80,17 @@ impl ShadingLook {
             darkness: finite_clamp(settings.darkness, 0.0, 1.0),
             far_bottom: finite_clamp(settings.far_bottom, 0.0, 1.0),
             hole_light: finite_clamp(settings.hole_light, 0.0, 1.0),
+            brightness: 0.0,
+        }
+    }
+
+    /// This look at the brightness the player chose, 0 to 1
+    /// (`VideoSettings::brightness`): the world's own look stays what its makers chose.
+    #[must_use]
+    pub fn seen_with(self, brightness: f32) -> Self {
+        Self {
+            brightness: finite_clamp(brightness, 0.0, 1.0),
+            ..self
         }
     }
 }
@@ -120,7 +134,7 @@ pub fn plugin(app: &mut App) {
 /// changed and re-specializes its entities). Materials not created yet are skipped; the
 /// character materials are the few of [`CharacterMaterials`] (one per source material).
 pub fn sync_materials(
-    settings: Res<'_, ShadingSettings>,
+    (settings, video): (Res<'_, ShadingSettings>, Option<Res<'_, VideoSettings>>),
     (terrain, cutout, translucent, far): (
         Option<Res<'_, ChunkMaterial>>,
         Option<Res<'_, CutoutMaterial>>,
@@ -139,7 +153,8 @@ pub fn sync_materials(
         Option<ResMut<'_, Assets<ParticleMaterial>>>,
     ),
 ) {
-    let look = ShadingLook::new(&settings);
+    let brightness = video.map_or(0.0, |video| video.brightness);
+    let look = ShadingLook::new(&settings).seen_with(brightness);
     if let Some(mut materials) = terrain_materials {
         // The opaque and the cutout terrain (ADR 0022 stage D), the translucent fluids (ADR
         // 0047) and the far view's (ADR 0046).
@@ -225,9 +240,10 @@ mod tests {
                 "darkness: f32,",
                 "far_bottom: f32,",
                 "hole_light: f32,",
+                "brightness: f32,",
             ]
         );
-        assert_eq!(ShadingLook::min_size().get(), 40);
+        assert_eq!(ShadingLook::min_size().get(), 44);
     }
 
     /// Every lit material shader imports the module, binds the uniform at
@@ -315,7 +331,8 @@ mod tests {
         for line in [
             "return clamped / (vec4<f32>(4.0) - 3.0 * clamped);",
             "let sky = curve.a * frame.sky_light.rgb;",
-            "let brightness = max(max(sky, curve.rgb * look.block_light), vec3<f32>(look.darkness));",
+            "let light_there = max(max(sky, curve.rgb * look.block_light), vec3<f32>(look.darkness));",
+            "return brightened(light_there, look);",
         ] {
             assert!(SOURCE.contains(line), "lighting.wesl lost `{line}`");
         }
@@ -362,6 +379,46 @@ mod tests {
             (slanted - 0.8).abs() < 1e-6,
             "half top, half east: {slanted}"
         );
+    }
+
+    /// `brightened` on the CPU.
+    fn brightened(light: f32, look: &ShadingLook) -> f32 {
+        let missing = 1.0 - light.clamp(0.0, 1.0);
+        let lifted = (1.0 - missing * missing * missing * missing).max(light);
+        light * (1.0 - look.brightness) + lifted * look.brightness
+    }
+
+    /// The player's brightness changes nothing at 0, bit for bit; above, it lifts what is dark
+    /// more than what is lit, leaves full light alone, and keeps the order of the levels, so that
+    /// a shade stays a shade.
+    #[test]
+    fn the_players_brightness_lifts_the_dark_alone() {
+        for line in [
+            "let missing = vec3<f32>(1.0) - clamp(light, vec3<f32>(0.0), vec3<f32>(1.0));",
+            "let lifted = max(vec3<f32>(1.0) - missing * missing * missing * missing, light);",
+            "return light * (1.0 - look.brightness) + lifted * look.brightness;",
+        ] {
+            assert!(SOURCE.contains(line), "lighting.wesl lost `{line}`");
+        }
+        let world = ShadingLook::default();
+        assert_eq!(world, world.seen_with(0.0));
+        assert_eq!(world, world.seen_with(f32::NAN));
+        assert_eq!(world.seen_with(7.0).brightness, 1.0);
+        let levels: Vec<f32> = (0..=15)
+            .map(|sky| brightness(sky, 0, 1.0, &world))
+            .collect();
+        for &light in &levels {
+            assert_eq!(brightened(light, &world), light);
+        }
+        for look in [world.seen_with(0.5), world.seen_with(1.0)] {
+            let seen: Vec<f32> = levels.iter().map(|&l| brightened(l, &look)).collect();
+            assert!(seen.is_sorted() && seen.iter().all(|&light| light <= 1.0));
+            assert!(seen.iter().zip(&levels).all(|(seen, light)| seen >= light));
+            assert!(seen[0] > 1.5 * levels[0], "a cave is lifted");
+            assert_eq!(seen[15], 1.0, "full day stays");
+            // A block's light may be stronger than the day's: never dimmed.
+            assert_eq!(brightened(2.0, &look), 2.0);
+        }
     }
 
     #[test]
@@ -440,6 +497,17 @@ mod tests {
                 darkness: 0.2,
                 ..ShadingSettings::default()
             })
+        );
+
+        // The player's brightness goes with the world's look, and changes in the running game.
+        app.insert_resource(VideoSettings {
+            brightness: 0.5,
+            ..VideoSettings::default()
+        });
+        app.update();
+        assert_eq!(
+            (shading(&app).brightness, shading(&app).darkness),
+            (0.5, 0.2)
         );
     }
 }

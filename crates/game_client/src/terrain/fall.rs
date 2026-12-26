@@ -31,6 +31,7 @@ use game_voxel::{
 use super::chunks::{Appearances, ChunkMaterial, CutoutMaterial, TranslucentMaterial, bucket_mesh};
 use super::light::{TerrainLight, apply_light_results};
 use super::material::TerrainMaterial;
+use super::meshing::MeshingSettings;
 use super::models::ModelMesh;
 use super::moving::passages::LiveParts;
 use super::moving::quads::PartQuads;
@@ -185,13 +186,15 @@ impl PieceMeshes<'_> {
 
 /// The meshes of `cells` (each as it was), cut into 32³ boxes from their lowest corner, lit
 /// everywhere by `light`, without random texture turns (the shader draws them from the world
-/// position, which a moving piece changes every frame).
+/// position, which a moving piece changes every frame). `flat`: no corner is darkened, as in the
+/// chunks they leave ([`MeshingSettings::smooth_light`]).
 #[must_use]
 pub fn fall_meshes(
     cells: &[(BlockPos, Cell)],
     registry: &BlockRegistry,
     appearances: &BlockAppearances,
     light: Light,
+    flat: bool,
 ) -> Vec<FallPiece> {
     let Some(min) = cells
         .iter()
@@ -241,7 +244,10 @@ pub fn fall_meshes(
                     Neighbourhood::collect(center, |pos| (pos == center).then_some(&seconds));
                 padded = padded.with_seconds(&hood);
             }
-            let padded = padded.with_light(center, |_| light).standing_at(origin);
+            let mut padded = padded.with_light(center, |_| light).standing_at(origin);
+            if flat {
+                padded = padded.with_flat_light();
+            }
             // No fluid falls with a structure: the box has no fluid layer.
             let ChunkBuckets {
                 mut opaque,
@@ -324,6 +330,7 @@ fn start_falls(
     appearances: Res<'_, Appearances>,
     blocks: Res<'_, Blocks>,
     light: Res<'_, TerrainLight>,
+    settings: Res<'_, MeshingSettings>,
     mut registry: Local<'_, Option<Arc<BlockRegistry>>>,
 ) {
     // Shared by the tasks; copied when the session installs it, never in a fall's frame.
@@ -337,8 +344,9 @@ fn start_falls(
         let lit = light.light(above).unwrap_or([0, 0, 0, MAX_LIGHT_LEVEL]);
         let (cells, registry) = (fall.cells.clone(), Arc::clone(registry));
         let looks = Arc::clone(&appearances.0);
+        let flat = !settings.smooth_light;
         let pieces = AsyncComputeTaskPool::get().spawn(async move {
-            fall_meshes(&cells, &registry, &looks, lit)
+            fall_meshes(&cells, &registry, &looks, lit, flat)
                 .into_iter()
                 .map(|piece| piece.meshed(&looks))
                 .collect()

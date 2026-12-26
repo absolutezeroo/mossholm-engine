@@ -10,7 +10,7 @@ use crate::terrain::chunks::{Appearances, Bucket};
 use crate::terrain::fall::columns::Drops;
 use crate::terrain::light::TerrainLight;
 use crate::terrain::material::TerrainExtension;
-use crate::terrain::meshing::{MeshQueue, SeenAfar};
+use crate::terrain::meshing::{MeshQueue, MeshingSettings, SeenAfar};
 use crate::terrain::moving::MovingParts;
 use game_sim::VoxelWorld;
 
@@ -36,6 +36,7 @@ fn app() -> App {
         .init_resource::<Drops>()
         .init_resource::<MovingParts>()
         .init_resource::<SeenAfar>()
+        .init_resource::<MeshingSettings>()
         .init_resource::<MeshQueue>()
         .init_resource::<Triangles>()
         .add_systems(Startup, spawn_panel)

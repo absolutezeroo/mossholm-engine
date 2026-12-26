@@ -265,9 +265,22 @@ fn the_preview_gives_every_value_something() {
 
 #[test]
 fn the_scale_is_whole_and_never_below_one() {
-    assert_eq!(scale_for(Vec2::new(1280.0, 720.0)), 3.0);
-    assert_eq!(scale_for(Vec2::new(640.0, 480.0)), 2.0);
-    assert_eq!(scale_for(Vec2::new(100.0, 100.0)), 1.0);
+    assert_eq!(scale_for(Vec2::new(1280.0, 720.0), 1.0), 3.0);
+    assert_eq!(scale_for(Vec2::new(640.0, 480.0), 1.0), 2.0);
+    assert_eq!(scale_for(Vec2::new(100.0, 100.0), 1.0), 1.0);
+    // Bevy multiplies it by the interface's size: whole window pixels again, never more than fit.
+    for interface in [0.5, 0.75, 1.25, 2.0] {
+        let pixels = scale_for(Vec2::new(1280.0, 720.0), interface) * interface;
+        assert_eq!(
+            pixels,
+            if interface < 1.0 {
+                (3.0_f32 * interface).floor()
+            } else {
+                3.0
+            }
+        );
+    }
+    assert_eq!(scale_for(Vec2::new(100.0, 100.0), 0.5) * 0.5, 1.0);
 }
 
 #[test]

@@ -138,6 +138,9 @@
         // (the camera entering another chunk walks at once).
         // Range: 0 to 5000.
         // sight_rewalk_ms: 250,
+        // Light that changes smoothly over the blocks, corners a little darker. Off, each face has
+        // one light, as large pixels: fewer triangles and less of the graphics card's memory.
+        // smooth_light: true,
         // Blocks with many holes are seen through near the player. Off, they are drawn whole at
         // every distance: many more frames per second on a small graphics card.
         // open_holes: true,
@@ -280,6 +283,10 @@
         // The language of the menus and messages, named as its file in the packs: "en", "pt_br".
         // A text it does not have is shown in English.
         // language: "en",
+        // How large the menus, the texts and what is shown over the game are. In a small window a
+        // large interface is brought back to what fits.
+        // Range: 0.5 to 3.
+        // scale: 1.0,
     ),
     // Your keys.
     keys: (
@@ -293,6 +300,10 @@
         // How wide you see, measured from top to bottom.
         // Range: 30 to 110.
         // fov_degrees: 70.0,
+        // How much what is dark is lifted: 0 as the world is made, 1 to see well in a cave or at
+        // night. Full daylight does not change.
+        // Range: 0 to 1.
+        // brightness: 0.0,
         // "windowed", "fullscreen" (a borderless window over the screen) or "exclusive" (the
         // game alone on the screen).
         // display_mode: "windowed",
