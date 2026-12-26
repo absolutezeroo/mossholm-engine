@@ -5,6 +5,11 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v32 — 2026-12-26
+
+- What lies under a far view tile's samples (ADR 0046, amendment of 2026-12-26). `TILE_FORMAT_VERSION` 2: the bytes in `FarToClient::Tile`'s payload hold, after the tops' palette indices, as many for the blocks under them (block 0: nothing known), then a byte a sample for how many cells high the top is, then a byte a sample for the cells of air under it. Both are 0 for a block seen through the top (a fluid's bottom), both at least 1 for the ground under a top that hangs. The palette holds up to 2,048 blocks. The client refuses any other combination and a ground below the world, as any tile it cannot read. A payload is at most `MAX_TILE_PAYLOAD_LEN`, which grows with the format.
+- No message changes. Goldens, for the owner's review: `game_voxel/tests/far_golden.rs` (the version byte, and the three new parts); `PROTOCOL_VERSION` 32: the version byte in `lan_golden.rs` becomes `20`.
+
 ## v31 — 2026-12-26
 
 - No byte differs from v30. The golden of the registry snapshot had stayed at v27's bytes while the code wrote v29's (the ramps); it is brought up to date after v30 was pushed, and golden bytes never change at an unchanged version.

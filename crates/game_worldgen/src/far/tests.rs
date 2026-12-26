@@ -52,8 +52,8 @@ fn generator() -> WorldGenerator {
     WorldGenerator::new(SEED, &settings(), &registry()).unwrap()
 }
 
-/// The exact path is the generated world's surface: each sample's highest non-air block and
-/// its height, found by scanning the generated chunks down from the world's top.
+/// The exact path is the generated world's surface: each sample's highest non-air block (a thin
+/// stem as its cover) and its height, found by scanning the generated chunks down from the world's top.
 #[test]
 fn the_exact_tile_is_the_generated_worlds_surface() {
     let generator = generator();
@@ -74,6 +74,7 @@ fn the_exact_tile_is_the_generated_worlds_surface() {
                     (block != BlockId::AIR).then_some((y, block))
                 });
                 let (y, block) = found.unwrap();
+                let block = generator.features.as_ref().unwrap().as_shown(block);
                 assert_eq!(
                     tile.get(sx, sz),
                     Top {
@@ -87,12 +88,60 @@ fn the_exact_tile_is_the_generated_worlds_surface() {
     }
 }
 
-/// The estimated path stays near the terrain's real top (`Column::height`, features left out)
-/// at every level, and reads no chunk column.
+/// What the exact path tells under a top is what the generated chunks hold there: a run of blocks,
+/// then air, and the ground lower down; and where it tells nothing, no air lies between the top and the ground.
+#[test]
+fn an_exact_tile_tells_the_ground_under_what_hangs() {
+    let generator = generator();
+    let scan = WorldGenerator::new(SEED, &settings(), &registry()).unwrap();
+    let mut chunks = BTreeMap::new();
+    let (mut hanging, mut standing) = (0, 0);
+    for (x, z) in [(0, 0), (-3, 2), (3, 0), (0, -3)] {
+        let key = TileKey::new(1, x, z).unwrap();
+        let tile = generator.surface_tile(key, TilePath::Exact);
+        for (sx, sz) in (0..TILE_SAMPLES).flat_map(|z| (0..TILE_SAMPLES).map(move |x| (x, z))) {
+            let (x, z) = key.sample_column(sx, sz);
+            let mut block = |y: i32| {
+                let (chunk, local) = BlockPos::new(x, y, z).split();
+                let generated = || scan.generate_chunk(chunk);
+                chunks.entry(chunk).or_insert_with(generated).get(local)
+            };
+            let top = tile.get(sx, sz);
+            let high = i32::from(top.height);
+            let Some((lowest, ground)) = tile.under(sx, sz).ground(top) else {
+                let terrain = scan.column(x, z).height;
+                if !scan.breached(x, z) {
+                    assert!(
+                        (terrain..=high).all(|y| block(y) != BlockId::AIR),
+                        "({x}, {z})"
+                    );
+                }
+                standing += i32::from(high > terrain);
+                continue;
+            };
+            let floor = i32::from(ground.height);
+            assert_eq!(floor, scan.column(x, z).height, "({x}, {z})");
+            assert!(
+                (lowest..=high).all(|y| block(y) != BlockId::AIR),
+                "({x}, {z})"
+            );
+            assert_eq!(block(lowest - 1), BlockId::AIR, "({x}, {z})");
+            assert_eq!(block(floor), ground.block, "({x}, {z})");
+            hanging += 1;
+        }
+    }
+    println!("{hanging} hanging, {standing} standing");
+    assert!(hanging > 100, "a tile with trees: {hanging}");
+}
+
+/// The estimated path's ground stays near the terrain's real top (`Column::height`) at every
+/// level, and reads no chunk column: in a world where nothing stands.
 #[test]
 fn the_estimated_tile_stays_near_the_terrain_and_samples_no_column() {
-    let generator = generator();
-    let terrain = WorldGenerator::new(SEED, &settings(), &registry()).unwrap();
+    let mut bare = settings();
+    bare.features = game_content::worldgen::FeatureSettings::default();
+    let generator = WorldGenerator::new(SEED, &bare, &registry()).unwrap();
+    let terrain = WorldGenerator::new(SEED, &bare, &registry()).unwrap();
     for level in 1..=4 {
         let key = TileKey::new(level, -1, 1).unwrap();
         let before = generator.work();
@@ -157,4 +206,59 @@ fn an_estimated_tile_widens_the_courses() {
         }
     }
     assert!(widened > 20, "{widened}");
+}
+
+/// The estimated path shows the features the world has: about as many samples of a tile stand under
+/// one, mostly the same ones, as high as the exact path has them; it reads no chunk column for it.
+#[test]
+fn an_estimated_tile_shows_the_features_of_the_exact_one() {
+    let generator = generator();
+    let registry = registry();
+    let feature = |top: Top| {
+        let name = registry.name(top.block).unwrap_or_default();
+        name.contains("oak_leaves") || name.contains("oak_branch")
+    };
+    let (mut exact_under, mut far_under, mut both, mut apart) = (0, 0, 0, 0);
+    for (x, z) in (-4..4).flat_map(|z| (-4..4).map(move |x| (3 * x, 3 * z))) {
+        let key = TileKey::new(1, x, z).unwrap();
+        let before = generator.work();
+        let far = generator.surface_tile(key, TilePath::Estimated);
+        assert_eq!(generator.work().column_samples, before.column_samples);
+        let exact = generator.surface_tile(key, TilePath::Exact);
+        for (near, far) in exact.tops().iter().zip(far.tops()) {
+            exact_under += i32::from(feature(*near));
+            far_under += i32::from(feature(*far));
+            if feature(*near) && feature(*far) {
+                both += 1;
+                apart += (i32::from(near.height) - i32::from(far.height)).abs();
+            }
+        }
+    }
+    println!("{exact_under} exact, {far_under} estimated, {both} both, {apart} blocks apart");
+    assert!(exact_under > 1_000, "a tile with trees: {exact_under}");
+    assert!((far_under - exact_under).abs() * 10 < exact_under);
+    assert!(both * 10 > exact_under * 8);
+    assert!(apart < 2 * both);
+}
+
+/// A block column shows the same whatever the level that samples it, so nothing moves where two
+/// levels meet nor when one takes the other's place.
+#[test]
+fn levels_agree_on_the_columns_they_share() {
+    let generator = generator();
+    let fine = generator.surface_tile(TileKey::new(2, 0, 0).unwrap(), TilePath::Estimated);
+    for level in [3_u8, 4] {
+        let coarse =
+            generator.surface_tile(TileKey::new(level, 0, 0).unwrap(), TilePath::Estimated);
+        let step = 1 << (level - 2);
+        for (sx, sz) in
+            (0..TILE_SAMPLES / step).flat_map(|z| (0..TILE_SAMPLES / step).map(move |x| (x, z)))
+        {
+            assert_eq!(
+                coarse.get(sx, sz),
+                fine.get(sx * step, sz * step),
+                "level {level}: {sx}, {sz}"
+            );
+        }
+    }
 }

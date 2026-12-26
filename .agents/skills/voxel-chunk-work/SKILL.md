@@ -64,8 +64,8 @@ When block `p` changes (server side: validated; client side: received or predict
 
 ## 5. Asynchronous meshing (client)
 
-- Jobs run on `AsyncComputeTaskPool` (check the 0.20 API in the official `async_compute` example).
-- Number of jobs in flight: two per `AsyncComputeTaskPool` thread. Queue ranked by distance, chunks in front of the camera first.
+- Jobs run on threads of their own (`meshing::MeshThreads`, `meshing.mesh_threads`), never on `AsyncComputeTaskPool`, which the far tiles and the rest of the background work use.
+- Number of jobs in flight: `meshing.mesh_tasks_per_thread` per thread (default 8). Queue ranked by distance, chunks in front of the camera first.
 - **Stale result**: if the chunk revision changed during the job, discard the result.
 - **Upload budget**: a time budget per frame, with a least and a most number of uploads (`MeshingSettings`). The remainder moves to the next frame.
 - A single material shared by all chunks, otherwise batching is lost (`voxel-shading` skill).

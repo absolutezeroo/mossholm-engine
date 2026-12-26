@@ -14,6 +14,9 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
    `/pour` and `/drain`.
 5. **Caves.** Go down an entrance: size of the rooms, stalactites and stalagmites, cave biomes.
 6. **Far view.** Turn it up and fly fast: no hole, no seam that jumps out.
+   From a height, over a forest and over a sea: the trees go on to the horizon, as thick as near, and
+   the water keeps its colour where the full chunks end, a shallow sea its sand. From the ground, with
+   a short view distance: the trees past the full chunks stand on their trunks, not on walls of leaves.
 
 ## Blocks (15 minutes)
 

@@ -40,9 +40,13 @@
 //! conversions) for the chances.
 
 mod anchors;
+mod crowns;
 mod scatter;
 mod shapes;
 mod view;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::OnceLock;
 
 use game_content::{
     ContentError,
@@ -57,6 +61,7 @@ use crate::biome::Biome;
 use crate::column::{COLUMNS, Column};
 use crate::noise::Noise2d;
 use crate::{WorldGenError, block_id, hash};
+use crowns::Crowns;
 use shapes::{FACES, step_offsets};
 
 pub(crate) use anchors::Surface;
@@ -69,6 +74,14 @@ pub(crate) struct Features {
     placements: Box<[Placement]>,
     /// By biome index: whether it is one of the sea.
     under: Box<[bool]>,
+    /// By biome index: the placements the far view shows there.
+    shown: Box<[Box<[u16]>]>,
+    /// The blocks the far view shows as another.
+    shown_as: BTreeMap<BlockId, BlockId>,
+    /// The blocks the far view leaves out of a crown.
+    unseen: BTreeSet<BlockId>,
+    /// What each program shows from above, drawn when the far view first asks.
+    crowns: OnceLock<Crowns>,
     scatters: Scatters,
     /// How many cells anything placed may take over its column's top, or over the sea where that
     /// is higher.
@@ -138,6 +151,8 @@ struct Placement {
     above_sea: Option<(i32, i32)>,
     /// `(kind index, weight, climate fit)`.
     kinds: Box<[(u16, u32, Option<ClimateFit>)]>,
+    /// The farthest of its kinds' reaches.
+    reach: i32,
     /// The weights' sum, at least 1.
     total: u32,
     /// Density by climate: the chance times this fit at the anchor.
@@ -286,6 +301,7 @@ impl Features {
                 .and_then(|i| u16::try_from(i).ok())
         };
         let under: Box<[bool]> = biomes.iter().map(|b| b.depth.is_some()).collect();
+        let resolved: &[Kind] = &kinds;
         let placements = settings
             .placements
             .iter()
@@ -323,6 +339,12 @@ impl Features {
                         .iter()
                         .map(|name| block_id(registry, name))
                         .collect::<Result<_, _>>()?,
+                    reach: kinds
+                        .iter()
+                        .filter_map(|&(kind, ..)| resolved.get(usize::from(kind)))
+                        .map(|kind| kind.reach)
+                        .max()
+                        .unwrap_or(0),
                     total: kinds.iter().map(|&(_, w, _)| w).sum::<u32>().max(1),
                     kinds,
                     density: p.density,
@@ -331,6 +353,10 @@ impl Features {
             })
             .collect::<Result<Box<[_]>, WorldGenError>>()?;
         Ok(Some(Self {
+            shown: crowns::shown(&placements, &kinds, biomes.len()),
+            shown_as: crowns::shown_as(&kinds),
+            unseen: crowns::unseen(&kinds, registry),
+            crowns: OnceLock::new(),
             kinds,
             placements,
             under,

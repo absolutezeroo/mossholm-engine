@@ -352,7 +352,11 @@ impl PackAppearances {
             .ids()
             .map(|id| {
                 registry.fluid(id)?;
-                self.look_of(registry, id)?.fluid
+                let look = self.look_of(registry, id)?.fluid?;
+                Some(FluidLook {
+                    sky_light: registry.sky_cap(id),
+                    ..look
+                })
             })
             .collect()
     }
