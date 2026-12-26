@@ -12,7 +12,7 @@ use crate::test_support::{
 };
 use crate::{
     Checkpoint, DbError, DbSettings, GaugeSave, IdentityKey, JournalEdit, NewPlayer, PlayerJoin,
-    PlayerSave, PlayerSession, PlayerSnapshot, StoredGauge, TickBatch,
+    PlayerSave, PlayerSession, PlayerSnapshot, StatusSave, StoredGauge, StoredStatus, TickBatch,
 };
 
 fn id(raw: u32) -> PlayerId {
@@ -665,6 +665,124 @@ fn gauges_that_cannot_be_are_refused_before_anything_is_written() {
             );
         }
         assert_eq!(count(&db, "SELECT count(*) FROM player").await, 0);
+        db.close().await.unwrap();
+    });
+}
+
+fn statuses(raw: u32, at_session: u32, held: &[(&str, u8, Option<u32>)]) -> StatusSave {
+    StatusSave {
+        player: id(raw),
+        session: session(at_session),
+        statuses: held
+            .iter()
+            .map(|&(status, times, left)| StoredStatus {
+                status: status.to_owned(),
+                times,
+                left,
+            })
+            .collect(),
+    }
+}
+
+async fn stored_statuses(db: &Database, raw: u32) -> Vec<(String, i64, Option<i64>)> {
+    sqlx::query_as(
+        "SELECT status, times, left_ticks FROM player_status WHERE player = ?1 ORDER BY status",
+    )
+    .bind(i64::from(raw))
+    .fetch_all(db.writer())
+    .await
+    .unwrap()
+}
+
+/// A player's statuses are what its last save says, whole: one it no longer names is over. A save of a
+/// stale session writes nothing, and takes nothing away.
+#[test]
+fn statuses_are_replaced_whole_by_the_session_that_holds_the_player() {
+    let temp = TempDir::new("players-statuses");
+    block_on(async {
+        let (db, _) = open(&temp).await;
+        commit(
+            &db,
+            TickBatch {
+                new_players: vec![new_player(1, 1)],
+                status_saves: vec![statuses(
+                    1,
+                    1,
+                    &[("a:slow", 2, Some(90)), ("b:wet", 1, None)],
+                )],
+                ..TickBatch::default()
+            },
+        )
+        .await;
+        let both = [
+            ("a:slow".to_owned(), 2, Some(90)),
+            ("b:wet".to_owned(), 1, None),
+        ];
+        assert_eq!(stored_statuses(&db, 1).await, both);
+        commit(
+            &db,
+            TickBatch {
+                joins: vec![join(1, 1)],
+                status_saves: vec![statuses(1, 2, &[("b:wet", 1, None)])],
+                ..TickBatch::default()
+            },
+        )
+        .await;
+        assert_eq!(stored_statuses(&db, 1).await, both[1..]);
+        let stale = try_commit(
+            &db,
+            TickBatch {
+                status_saves: vec![statuses(1, 1, &[])],
+                ..TickBatch::default()
+            },
+        )
+        .await;
+        assert!(
+            matches!(stale, Err(DbError::StaleSession { .. })),
+            "{stale:?}"
+        );
+        assert_eq!(stored_statuses(&db, 1).await, both[1..]);
+        db.close().await.unwrap();
+    });
+}
+
+#[test]
+fn statuses_that_cannot_be_are_refused_before_anything_is_written() {
+    let long = "a:".to_owned() + &"b".repeat(crate::MAX_STATUS_NAME_LEN);
+    let many: Vec<String> = (0..=crate::MAX_SAVED_STATUSES)
+        .map(|number| format!("a:s{number}"))
+        .collect();
+    let many: Vec<_> = many.iter().map(|name| (name.as_str(), 1, None)).collect();
+    let temp = TempDir::new("players-statuses-odd");
+    block_on(async {
+        let (db, _) = open(&temp).await;
+        for saves in [
+            vec![statuses(1, 1, &[("a:Slow", 1, None)])],
+            vec![statuses(1, 1, &[("", 1, None)])],
+            vec![statuses(1, 1, &[(&long, 1, None)])],
+            vec![statuses(1, 1, &[("a:slow", 0, None)])],
+            vec![statuses(1, 1, &[("a:slow", 1, Some(0))])],
+            vec![statuses(1, 1, &[("a:slow", 1, Some(u32::MAX))])],
+            vec![statuses(1, 1, &[("a:slow", 1, None), ("a:slow", 2, None)])],
+            vec![statuses(1, 1, &many)],
+            vec![statuses(1, 1, &[]), statuses(1, 1, &[])],
+            // Not the session the tick gives it.
+            vec![statuses(1, 2, &[("a:slow", 1, None)])],
+        ] {
+            let refused = try_commit(
+                &db,
+                TickBatch {
+                    new_players: vec![new_player(1, 1)],
+                    status_saves: saves.clone(),
+                    ..TickBatch::default()
+                },
+            )
+            .await;
+            assert!(
+                matches!(refused, Err(DbError::InvalidBatch(_))),
+                "{saves:?}: {refused:?}"
+            );
+        }
         db.close().await.unwrap();
     });
 }

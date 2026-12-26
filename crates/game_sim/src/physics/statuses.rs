@@ -1,0 +1,248 @@
+//! What lasts on a player's body (ADR 0086): the statuses it has ([`Statuses`]), each with the tick it
+//! ends at and what it changes of the way the body moves ([`BodyChange`]). The server sets them; they
+//! are replicated and predicted, so that a client moves as the server does up to the very tick one ends.
+//!
+//! What a status changes comes with it, so a client needs none of the packs' `statuses/` files. What it
+//! does to gauges is the server's.
+
+use bevy::prelude::*;
+use game_protocol::{BoundedList, ContentName};
+use serde::{Deserialize, Serialize};
+
+use crate::physics::body::{BodyMotion, Modes};
+use crate::physics::derive::MAX_BODY_SWEEP;
+use crate::{TICK_HZ, Tick};
+
+/// The most statuses a player has at once.
+pub const MAX_STATUSES: usize = 32;
+
+/// The most ticks a status may still last: half of what a [`Tick`] counts, past which it would be over.
+pub const MAX_STATUS_TICKS: u32 = i32::MAX as u32;
+
+/// The most a body keeps of a value, all statuses together, in percent: five times.
+const MOST: i32 = 500;
+
+/// The statuses of a player, in the order it got them.
+///
+/// Wire format: postcard, field order is part of the protocol.
+#[derive(Component, Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub struct Statuses(pub BoundedList<Status, MAX_STATUSES>);
+
+/// A status on a player.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct Status {
+    /// `pack:name`.
+    pub name: ContentName,
+    /// How many times it counts, from 1.
+    pub times: u8,
+    /// The first tick it is over at; `None`: something else ends it.
+    pub until: Option<u32>,
+    /// What it changes of the body, all its times together.
+    pub body: BodyChange,
+}
+
+impl Status {
+    /// How many ticks it lasts from `now` on, 0 once it is over; `None` when only something else ends it.
+    #[must_use]
+    pub const fn left(&self, now: Tick) -> Option<u32> {
+        let Some(until) = self.until else {
+            return None;
+        };
+        let left = until.wrapping_sub(now.0);
+        Some(if left > MAX_STATUS_TICKS { 0 } else { left })
+    }
+
+    /// Whether it still holds in the tick `now`.
+    #[must_use]
+    pub const fn holds(&self, now: Tick) -> bool {
+        !matches!(self.left(now), Some(0))
+    }
+}
+
+impl Statuses {
+    pub fn iter(&self) -> std::slice::Iter<'_, Status> {
+        self.0.as_slice().iter()
+    }
+
+    /// What those that hold in the tick `now` change of the body, together.
+    #[must_use]
+    pub fn body(&self, now: Tick) -> BodyChange {
+        self.iter()
+            .filter(|status| status.holds(now))
+            .fold(BodyChange::default(), |all, status| all.and(status.body))
+    }
+}
+
+/// How the way a body moves is changed, each in percent more, under 0 for less.
+///
+/// Wire format: postcard, field order is part of the protocol.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub struct BodyChange {
+    /// Its speed on foot, however it goes, and in the air.
+    pub walk: i16,
+    /// Its speed while it sprints, on top of `walk`.
+    pub sprint: i16,
+    /// How high it jumps.
+    pub jump: i16,
+    pub gravity: i16,
+    pub climb: i16,
+    pub swim: i16,
+    /// Its speed in flight: only less, whatever it says, as only the server's grant makes it faster.
+    pub fly: i16,
+    /// What it may not do, a bit each: [`Self::NO_SPRINT`] and those after it.
+    pub cannot: u8,
+}
+
+impl BodyChange {
+    pub const NO_SPRINT: u8 = 1;
+    pub const NO_SNEAK: u8 = 1 << 1;
+    pub const NO_JUMP: u8 = 1 << 2;
+    pub const NO_CLIMB: u8 = 1 << 3;
+    pub const NO_SWIM: u8 = 1 << 4;
+    pub const NO_FLY: u8 = 1 << 5;
+
+    /// This and `other`, added up.
+    #[must_use]
+    pub const fn and(self, other: Self) -> Self {
+        Self {
+            walk: self.walk.saturating_add(other.walk),
+            sprint: self.sprint.saturating_add(other.sprint),
+            jump: self.jump.saturating_add(other.jump),
+            gravity: self.gravity.saturating_add(other.gravity),
+            climb: self.climb.saturating_add(other.climb),
+            swim: self.swim.saturating_add(other.swim),
+            fly: self.fly.saturating_add(other.fly),
+            cannot: self.cannot | other.cannot,
+        }
+    }
+
+    /// This, `times` over.
+    #[must_use]
+    pub fn times(self, times: u8) -> Self {
+        let by = i16::from(times);
+        Self {
+            walk: self.walk.saturating_mul(by),
+            sprint: self.sprint.saturating_mul(by),
+            jump: self.jump.saturating_mul(by),
+            gravity: self.gravity.saturating_mul(by),
+            climb: self.climb.saturating_mul(by),
+            swim: self.swim.saturating_mul(by),
+            fly: self.fly.saturating_mul(by),
+            cannot: self.cannot,
+        }
+    }
+
+    /// What `body` does once changed so. One that would then go too fast for its moves to be followed
+    /// through the blocks ([`MAX_BODY_SWEEP`]) is only slowed, never sped up.
+    #[must_use]
+    pub fn on(self, body: &BodyMotion) -> BodyMotion {
+        let changed = self.scaled(body, MOST);
+        if changed.worst_sweep() <= MAX_BODY_SWEEP {
+            changed
+        } else {
+            self.scaled(body, 100)
+        }
+    }
+
+    /// `body` with each value at most `most` percent of its own.
+    fn scaled(self, body: &BodyMotion, most: i32) -> BodyMotion {
+        // Not `clamp`, for a reader who would change the bounds: these are in order.
+        let share = |percent: i16| (100 + i32::from(percent)).min(most).max(0);
+        let walk = share(self.walk);
+        let sprint = (walk * share(self.sprint) / 100).min(most);
+        let (jump, gravity) = (share(self.jump), share(self.gravity));
+        let (climb, swim) = (share(self.climb), share(self.swim));
+        let fly = share(self.fly.min(0));
+        let mut next = *body;
+        for value in [
+            &mut next.walk.accel,
+            &mut next.walk.sneak_accel,
+            &mut next.air.accel,
+            &mut next.air.sneak_accel,
+        ] {
+            *value = part(*value, walk);
+        }
+        for value in [
+            &mut next.walk.sprint_accel,
+            &mut next.walk.sprint_speed,
+            &mut next.air.sprint_accel,
+            &mut next.jump.sprint_boost,
+        ] {
+            *value = part(*value, sprint);
+        }
+        for value in [&mut next.jump.velocity, &mut next.jump.release] {
+            *value = to_jump(*value, jump);
+        }
+        for value in [&mut next.fall.gravity, &mut next.fall.falling] {
+            *value = part(*value, gravity);
+        }
+        for value in [
+            &mut next.climb.up,
+            &mut next.climb.down,
+            &mut next.climb.sideways,
+            &mut next.climb.sneak_down,
+        ] {
+            *value = part_of_share(*value, climb);
+        }
+        for value in [
+            &mut next.swim.speed,
+            &mut next.swim.sprint,
+            &mut next.swim.rise,
+        ] {
+            *value = part_of_share(*value, swim);
+        }
+        for value in [
+            &mut next.fly.accel,
+            &mut next.fly.sprint_accel,
+            &mut next.fly.vertical_accel,
+        ] {
+            *value = part(*value, fly);
+        }
+        for (bit, mode) in [
+            (Self::NO_SPRINT, Modes::SPRINT),
+            (Self::NO_SNEAK, Modes::SNEAK),
+            (Self::NO_JUMP, Modes::JUMP),
+            (Self::NO_CLIMB, Modes::CLIMB),
+            (Self::NO_SWIM, Modes::SWIM),
+            (Self::NO_FLY, Modes::FLY),
+        ] {
+            if self.cannot & bit != 0 {
+                next.can = next.can.without(mode);
+            }
+        }
+        next
+    }
+}
+
+/// `percent` hundredths of `value`, towards 0.
+fn part(value: i32, percent: i32) -> i32 {
+    i32::try_from(i64::from(value) * i64::from(percent) / 100).unwrap_or(i32::MAX)
+}
+
+/// The same of a share in thousandths.
+fn part_of_share(share: u16, percent: i32) -> u16 {
+    u16::try_from(part(i32::from(share), percent)).unwrap_or(u16::MAX)
+}
+
+/// The upward velocity that rises to `percent` hundredths of the height `velocity` does: a height goes
+/// by the square of the velocity.
+fn to_jump(velocity: i32, percent: i32) -> i32 {
+    if percent == 100 {
+        return velocity;
+    }
+    let square = i64::from(velocity) * i64::from(velocity) * i64::from(percent) / 100;
+    i32::try_from(square.isqrt()).unwrap_or(i32::MAX)
+}
+
+/// `ms` milliseconds in ticks, one at least.
+#[must_use]
+pub fn status_ticks(ms: u32) -> u32 {
+    let ticks = u64::from(ms) * u64::from(TICK_HZ) / 1000;
+    u32::try_from(ticks)
+        .unwrap_or(MAX_STATUS_TICKS)
+        .min(MAX_STATUS_TICKS)
+        .max(1)
+}
+
+#[cfg(test)]
+mod tests;

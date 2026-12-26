@@ -36,11 +36,12 @@ const ITEMS: i64 = 20_261_225_120_000;
 const ITEM_WEAR: i64 = 20_261_225_180_000;
 const MOD_DATA: i64 = 20_261_226_120_000;
 const PLAYER_GAUGES: i64 = 20_261_226_180_000;
+const PLAYER_STATUSES: i64 = 20_261_226_200_000;
 
 /// Each committed migration and the SHA-384 of its text, which every world it was applied to
 /// stores: a single changed byte, and none of them opens again. A new migration adds its line; a
 /// line here never changes.
-const MIGRATIONS: [(i64, &str); 15] = [
+const MIGRATIONS: [(i64, &str); 16] = [
     (
         WORLD,
         "23f3dd868abb19409869a2f5e1096522074e901841971745c0de1bf22a90d308aa29adec39e594817618a89364578b61",
@@ -100,6 +101,10 @@ const MIGRATIONS: [(i64, &str); 15] = [
     (
         PLAYER_GAUGES,
         "e78ff80b022678679f007e35dceddd6f3fbaf5ddb1686eefc6b0b026ff0b956fc58ab2971651f5029265c7c8df7b610b",
+    ),
+    (
+        PLAYER_STATUSES,
+        "efb914000ad529c2148f565dd5e04be7f14c01b42ed4c26ae4c0862ae40fc99c2fb6385a2eb3506a675b80366ecace5f",
     ),
 ];
 
@@ -283,6 +288,7 @@ fn check(path: &Path, made: Option<i64>, what: &str) {
                 Vec::new()
             },
             gauges: Vec::new(),
+            statuses: Vec::new(),
         })
     } else {
         PlayerLookup::Absent

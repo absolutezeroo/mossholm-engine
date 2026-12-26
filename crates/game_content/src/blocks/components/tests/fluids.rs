@@ -5,7 +5,7 @@ use super::*;
 /// A pack's fluid (ADR 0047), as written in a block file: `{motion}` and `{renewable}` filled in.
 pub(super) fn fluid_file(spread: &str, motion: &str) -> String {
     format!(
-        "(color: (1, 1, 1), solid: false, opaque: false, placeable: false,\n components: [fluid(\n spread: ({spread}),\n motion: ({motion}),\n contact: (breathable: false, damage: 0, ignites: false, extinguishes: true, resets_fall: true))])"
+        "(color: (1, 1, 1), solid: false, opaque: false, placeable: false,\n components: [fluid(\n spread: ({spread}),\n motion: ({motion}),\n contact: (breathable: false, damage: 0, resets_fall: true))])"
     )
 }
 
@@ -119,7 +119,8 @@ fn a_fluid_generates_its_levels_and_is_liquid() {
             }),
         }
     );
-    assert!(rule.contact.extinguishes && rule.contact.resets_fall);
+    assert!(rule.contact.resets_fall);
+    assert!(rule.contact.gives.is_none() && rule.contact.ends.is_empty());
 }
 
 /// ADR 0047: every out-of-range value of a fluid is an error at the component's line, all at

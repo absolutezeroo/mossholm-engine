@@ -17,7 +17,7 @@ use super::{JoinContext, JoinRefusal, Joined, Joining, SessionPlayer, Step};
 use crate::appearance::{AppearanceRequest, default_appearance};
 use crate::commands::{SessionGrants, StoredRights};
 use crate::edit::EditLimiter;
-use crate::gauges::{Dead, PlayerGauges};
+use crate::gauges::{Dead, Moment, PlayerGauges, StatusKinds, statuses_entering};
 use crate::inventory::Inventory;
 use crate::session::move_abilities;
 use crate::session::placement::{Placing, any_in_world};
@@ -85,6 +85,7 @@ impl JoinContext<'_> {
                 grants: StoredGrants::default(),
                 inventory: Inventory::default(),
                 gauges: Vec::new(),
+                statuses: Vec::new(),
             };
             self.spawn_player(commands, link, peer, &identity, joined);
             return Ok(());
@@ -254,6 +255,7 @@ impl JoinContext<'_> {
             grants: StoredGrants::default(),
             inventory: Inventory::default(),
             gauges: Vec::new(),
+            statuses: Vec::new(),
         }
     }
 
@@ -294,6 +296,7 @@ impl JoinContext<'_> {
             grants: stored.grants,
             inventory: Inventory::from_stored(stored.items),
             gauges: stored.gauges,
+            statuses: stored.statuses,
         }
     }
 
@@ -319,6 +322,7 @@ impl JoinContext<'_> {
             grants,
             inventory,
             gauges,
+            statuses,
         } = joined;
         // Its rights: from what the world database holds of it. Without the
         // server's rights (an app without commands), none: fail closed, no flight.
@@ -344,6 +348,11 @@ impl JoinContext<'_> {
         let dead =
             (self.gauges.as_ref()).is_some_and(|rules| gauges.emptied(rules, self.clock.ticks()));
         abilities.inert = dead;
+        let no_kinds = StatusKinds::default();
+        let kinds = (self.body_rules.as_ref()).map_or(&no_kinds, |bodies| &bodies.statuses);
+        let at = Moment::after(*self.tick, *self.clock);
+        let (held, strangers) = statuses_entering(kinds, &statuses, dead, at);
+        let gauges = gauges.with_statuses(statuses, strangers);
         // `insert` after the bundle: it already holds a default `MoveAbilities`, and a bundle
         // with a component twice panics.
         let entity = commands
@@ -360,7 +369,7 @@ impl JoinContext<'_> {
                     crate::gaze::SaidHand::default(),
                     crate::emotes::AskedEmote::default(),
                 ),
-                (inventory, gauges),
+                (inventory, gauges, held),
             ))
             .insert(abilities)
             .id();

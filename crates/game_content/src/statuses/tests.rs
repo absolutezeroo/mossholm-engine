@@ -1,0 +1,154 @@
+use super::*;
+use crate::LoadError;
+use crate::blocks::{PackSource, load_packs};
+use crate::harms::{HarmSource, load_harms};
+use crate::pack::parse_manifest;
+use crate::test_support::{GAME_DIR, GAME_HARM_FILES, GAME_MANIFEST, GAME_STATUS_FILES, shipped};
+
+const MANIFEST: &str = r#"(id: "m", version: "0.1.0", api_version: 1)"#;
+
+/// The statuses of a pack with the gauges `m:life` and `m:calm` and these harms, or every error, one a
+/// line.
+fn load(harms: &[(&str, &str)], files: &[(&str, &str)]) -> Result<PackStatuses, String> {
+    let engine = PackSource {
+        dir: crate::test_support::ENGINE_DIR,
+        manifest: crate::test_support::ENGINE_MANIFEST,
+        block_files: &crate::test_support::ENGINE_BLOCK_FILES,
+        tag_files: &[],
+        item_files: &[],
+        body_files: &[],
+        screen_files: &[],
+        sky_files: &[],
+        gauge_files: &[],
+    };
+    let pack = PackSource {
+        dir: "content/m",
+        manifest: MANIFEST,
+        block_files: &[],
+        gauge_files: &[("life.ron", "(max: 20)"), ("calm.ron", "(max: 1)")],
+        ..engine
+    };
+    let loaded = load_packs(&[engine, pack]).expect("the packs load");
+    let manifest = parse_manifest(MANIFEST).unwrap();
+    let harms = HarmSource {
+        dir: "content/m",
+        manifest: &manifest,
+        files: harms,
+    };
+    let harms = load_harms(&[harms], &loaded).expect("the harms load");
+    let source = StatusSource {
+        dir: "content/m",
+        manifest: &manifest,
+        files,
+    };
+    load_statuses(&[source], &loaded, &harms).map_err(|error| match error {
+        LoadError::Invalid(errors) => {
+            let errors: Vec<String> = errors.iter().map(ToString::to_string).collect();
+            errors.join("\n")
+        }
+        other => panic!("{other:?}"),
+    })
+}
+
+const COLD: (&str, &str) = ("cold.ron", r#"(takes_from: "m:life")"#);
+
+#[test]
+fn a_file_is_a_status_and_what_it_leaves_out_does_nothing() {
+    let numb = r#"(lasts_s: 2.5, again: stack(3), gauges: [(gauge: "m:life", each_s: -0.5, once: -1,
+        harm: "m:cold")], body: (walk: -20, jump: 100), cannot: [sprint, fly],
+        resists: {"m:cold": 50}, survives_death: true, then: "m:tired")"#;
+    let statuses = load(&[COLD], &[("numb.ron", numb), ("tired.ron", "()")]).unwrap();
+    let statuses: Vec<_> = statuses.iter().collect();
+    let (name, numb) = statuses[0];
+    assert_eq!((name, numb.lasts_s), ("m:numb", Some(2_500)));
+    assert_eq!(numb.again, Again::Stack(3));
+    let moved = StatusGauge {
+        gauge: "m:life".to_owned(),
+        each_s: -500,
+        once: -1_000,
+        harm: Some("m:cold".to_owned()),
+    };
+    assert_eq!(numb.gauges, [moved]);
+    let body = StatusBody {
+        walk: -20,
+        jump: 100,
+        ..StatusBody::default()
+    };
+    assert_eq!(numb.body, body);
+    assert_eq!(numb.cannot, [Cannot::Sprint, Cannot::Fly]);
+    assert_eq!(numb.resists.get("m:cold"), Some(&50));
+    assert!(numb.survives_death);
+    assert_eq!(numb.then.as_deref(), Some("m:tired"));
+    let (name, tired) = statuses[1];
+    assert_eq!(
+        (name, tired.lasts_s, tired.again),
+        ("m:tired", None, Again::Replace)
+    );
+    assert!(tired.gauges.is_empty() && !tired.survives_death);
+}
+
+#[test]
+fn what_cannot_be_is_told_all_at_once() {
+    let odd = r#"(lasts_s: 0, again: stack(1), gauges: [(gauge: "m:life"),
+        (gauge: "m:calm", each_s: 1, harm: "m:cold"), (gauge: "x:life", once: 1),
+        (gauge: "m:none", once: -1, harm: "m:none")], body: (walk: -101, swim: 401, fly: 1),
+        resists: {"m:cold": 0, "m:heat": 100}, then: "m:nothing")"#;
+    let error = load(&[COLD], &[("odd.ron", odd), ("Odd.ron", "()")]).unwrap_err();
+    for expected in [
+        "`lasts_s` is from 0.001",
+        "`stack(1)`",
+        "`m:life`: give it",
+        "`m:calm`: a `harm` is for what goes down",
+        "does not depend on `x`",
+        "no loaded pack has the gauge `m:none`",
+        "no loaded pack has the harm `m:none`",
+        "harm `m:cold` takes from `m:life`",
+        "`body.walk: -101`",
+        "`body.swim: 401`",
+        "`body.fly: 1`",
+        "`resists` `m:cold`: 0",
+        "no loaded pack has the harm `m:heat`",
+        "no loaded pack has the status `m:nothing`",
+        "Odd.ron",
+    ] {
+        assert!(error.contains(expected), "{expected}: {error}");
+    }
+    let endless = r#"(again: extend, then: "m:endless")"#;
+    let error = load(&[], &[("endless.ron", endless)]).unwrap_err();
+    assert!(error.contains("nothing follows it"), "{error}");
+    assert!(error.contains("cannot last longer"), "{error}");
+    // Misspelt: never a silent default.
+    assert!(load(&[], &[("odd.ron", "(last_s: 1)")]).is_err());
+}
+
+/// What gives a status is checked with them: a harm here, and the shipped fluids below.
+#[test]
+fn a_harm_gives_a_status_there_is() {
+    let gives = ("cold.ron", r#"(takes_from: "m:life", gives: "m:numb")"#);
+    let error = load(&[gives], &[]).unwrap_err();
+    assert!(error.contains("harm `m:cold`"), "{error}");
+    assert!(
+        error.contains("no loaded pack has the status `m:numb`"),
+        "{error}"
+    );
+    assert!(load(&[gives], &[("numb.ron", "(lasts_s: 1)")]).is_ok());
+}
+
+#[test]
+fn the_shipped_statuses_load() {
+    let loaded = shipped();
+    let manifest = parse_manifest(GAME_MANIFEST).unwrap();
+    let harms = HarmSource {
+        dir: GAME_DIR,
+        manifest: &manifest,
+        files: &GAME_HARM_FILES,
+    };
+    let harms = load_harms(&[harms], &loaded).unwrap();
+    let source = StatusSource {
+        dir: GAME_DIR,
+        manifest: &manifest,
+        files: &GAME_STATUS_FILES,
+    };
+    let statuses = load_statuses(&[source], &loaded, &harms).unwrap();
+    assert_eq!(statuses.iter().len(), GAME_STATUS_FILES.len());
+}

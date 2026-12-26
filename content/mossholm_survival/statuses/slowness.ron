@@ -1,0 +1,6 @@
+// Slower on foot, and no sprint (ADR 0086).
+(
+    lasts_s: 30,
+    body: (walk: -30),
+    cannot: [sprint],
+)

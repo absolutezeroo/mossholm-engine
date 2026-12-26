@@ -1,0 +1,155 @@
+//! Statuses (ADR 0086): what lasts on a body for a time, `statuses/<name>.ron` ([`StatusRules`]) being
+//! the status `pack:name`. It moves gauges, changes how the body moves, keeps it from doing some things
+//! and resists harms.
+//!
+//! Read by the server alone, once the harms are ([`load_statuses`]), and neither hashed nor sent: what a
+//! client predicts of a status comes with the player that has it.
+
+use std::collections::BTreeMap;
+
+use serde::Deserialize;
+
+use crate::gauges::{thousandths, thousandths_or_none};
+
+mod load;
+
+#[cfg(test)]
+mod tests;
+
+pub use load::{StatusSource, load_statuses};
+
+/// The most statuses a set of packs may have.
+pub const MAX_PACK_STATUSES: usize = 256;
+/// The most bytes one status file may have, checked before it is parsed.
+pub const MAX_STATUS_FILE_BYTES: usize = 16 * 1024;
+/// The most bytes of a status's name, `pack:name`.
+pub const MAX_STATUS_NAME_BYTES: usize = 64;
+/// The longest a status may last, in milliseconds: eleven days.
+pub const MAX_STATUS_MS: i32 = 1_000_000_000;
+/// The most gauges a status may move.
+pub const MAX_STATUS_GAUGES: usize = 16;
+/// The furthest a status may change how a body moves, in percent more; 100 percent less is not at all.
+pub const MAX_BODY_PERCENT: i16 = 400;
+
+/// Contents of a `statuses/<name>.ron` file.
+///
+/// ```ron
+/// // content/mymod/statuses/poison.ron: ten seconds, a quarter of a heart each, and a slower walk
+/// (
+///     lasts_s: 10,
+///     gauges: [(gauge: "mymod:life", each_s: -0.5, harm: "mymod:poison")],
+///     body: (walk: -20),
+/// )
+/// ```
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StatusRules {
+    /// How long it lasts, in seconds; until something ends it without this.
+    #[serde(default, deserialize_with = "thousandths_or_none")]
+    pub lasts_s: Option<i32>,
+    /// What happens when it is given to a player who has it.
+    #[serde(default)]
+    pub again: Again,
+    /// The gauges it moves.
+    #[serde(default)]
+    pub gauges: Vec<StatusGauge>,
+    /// How it changes the way the body moves.
+    #[serde(default)]
+    pub body: StatusBody,
+    /// What it keeps the body from doing.
+    #[serde(default)]
+    pub cannot: Vec<Cannot>,
+    /// The part of each harm it takes away, by the harm's name, from 1 to 100 percent; 100: the harm
+    /// takes nothing. It counts for the kinds of that harm too (`kind_of`). Two statuses add up.
+    #[serde(default)]
+    pub resists: BTreeMap<String, u8>,
+    /// Whether a player who dies still has it as it comes back.
+    #[serde(default)]
+    pub survives_death: bool,
+    /// The status, `pack:name`, that follows once its time is over.
+    #[serde(default)]
+    pub then: Option<String>,
+}
+
+/// What happens when a status is given to a player who has it.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Again {
+    /// It starts again.
+    #[default]
+    Replace,
+    /// It lasts that much longer.
+    Extend,
+    /// Nothing.
+    Ignore,
+    /// It starts again and counts once more, up to this many times (2 to 255).
+    Stack(u8),
+}
+
+/// What a status does to a gauge.
+#[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StatusGauge {
+    /// Its name, `pack:name`: this pack's, or one it depends on.
+    pub gauge: String,
+    /// How much the gauge goes up in a second while the status lasts, or down under 0.
+    #[serde(default, deserialize_with = "thousandths")]
+    pub each_s: i32,
+    /// How much it goes up at once as the status is given, or down under 0.
+    #[serde(default, deserialize_with = "thousandths")]
+    pub once: i32,
+    /// The kind of harm it is when the gauge goes down, `pack:name`, a file of `harms/` that takes from
+    /// this gauge: what may be resisted, and what is said of a death by it.
+    #[serde(default)]
+    pub harm: Option<String>,
+}
+
+/// How a status changes the way a body moves, each in percent: 20 for a fifth more, -100 for not at
+/// all, 400 at most. The statuses of a player add up.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct StatusBody {
+    /// Its speed on foot, sprinting and sneaking included, and in the air.
+    pub walk: i16,
+    /// Its speed while it sprints, on top of `walk`.
+    pub sprint: i16,
+    /// How high it jumps.
+    pub jump: i16,
+    /// How strongly it falls.
+    pub gravity: i16,
+    /// Its speed on what is climbed.
+    pub climb: i16,
+    /// Its speed in a fluid.
+    pub swim: i16,
+    /// Its speed in flight; only down, from -100 to 0.
+    pub fly: i16,
+}
+
+/// What a status keeps a body from doing.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Cannot {
+    /// It does not sprint.
+    Sprint,
+    /// It does not sneak.
+    Sneak,
+    /// It does not jump.
+    Jump,
+    /// It holds on to nothing that is climbed.
+    Climb,
+    /// It does not swim: it sinks.
+    Swim,
+    /// It does not fly, even where its player may.
+    Fly,
+}
+
+/// The statuses of a set of packs, by name (`pack:name`).
+#[derive(Clone, PartialEq, Eq, Debug, Default)]
+pub struct PackStatuses(BTreeMap<String, StatusRules>);
+
+impl PackStatuses {
+    /// Each with its name, sorted by it.
+    pub fn iter(&self) -> impl ExactSizeIterator<Item = (&str, &StatusRules)> {
+        self.0.iter().map(|(name, rules)| (name.as_str(), rules))
+    }
+}

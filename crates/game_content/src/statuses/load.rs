@@ -1,0 +1,259 @@
+//! Reads the statuses of a set of packs (`statuses/<name>.ron`, ADR 0086), every error collected, those
+//! of the harms and the fluids that name a status no pack has included.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use super::{
+    Again, MAX_BODY_PERCENT, MAX_PACK_STATUSES, MAX_STATUS_FILE_BYTES, MAX_STATUS_GAUGES,
+    MAX_STATUS_MS, MAX_STATUS_NAME_BYTES, PackStatuses, StatusBody, StatusRules,
+};
+use crate::blocks::LoadedPacks;
+use crate::harms::PackHarms;
+use crate::{ContentError, LoadError, file_stem, pack::PackManifest, parse_ron_with};
+
+/// One pack's `statuses/` folder as the caller read it.
+#[derive(Clone, Copy, Debug)]
+pub struct StatusSource<'a, S> {
+    /// The pack's folder as messages show it.
+    pub dir: &'a str,
+    pub manifest: &'a PackManifest,
+    /// `(file name, contents)`.
+    pub files: &'a [(S, S)],
+}
+
+/// A status as its file says it.
+struct Written<'a> {
+    file: String,
+    pack: &'a PackManifest,
+    rules: StatusRules,
+}
+
+/// Every status of `packs`, whose other files are `loaded` and `harms`.
+pub fn load_statuses<S: AsRef<str>>(
+    packs: &[StatusSource<'_, S>],
+    loaded: &LoadedPacks,
+    harms: &PackHarms,
+) -> Result<PackStatuses, LoadError> {
+    let mut errors = Vec::new();
+    let mut written: BTreeMap<String, Written<'_>> = BTreeMap::new();
+    // Statuses whose file is there but is not read: what names them is not at fault.
+    let mut broken: BTreeSet<String> = BTreeSet::new();
+    for pack in packs {
+        for (file_name, text) in pack.files {
+            let (file_name, text) = (file_name.as_ref(), text.as_ref());
+            let file = format!("{}/statuses/{file_name}", pack.dir);
+            let Some(stem) = file_stem(file_name, "ron") else {
+                errors.push(ContentError::InvalidFileName {
+                    file,
+                    extension: "ron",
+                });
+                continue;
+            };
+            let name = format!("{}:{stem}", pack.manifest.id);
+            match read(&file, text, &name) {
+                Ok(rules) => {
+                    let pack = pack.manifest;
+                    written.insert(name, Written { file, pack, rules });
+                }
+                Err(error) => {
+                    errors.push(error);
+                    broken.insert(name);
+                }
+            }
+        }
+    }
+    let count = written.len() + broken.len();
+    if count > MAX_PACK_STATUSES {
+        let message = format!("{count} statuses, at most {MAX_PACK_STATUSES}");
+        errors.push(problem("statuses", message));
+    }
+    let known = |name: &str| written.contains_key(name) || broken.contains(name);
+    for one in written.values() {
+        let mut found = problems(&one.rules);
+        found.extend(names(one, loaded, harms));
+        if let Some(then) = &one.rules.then {
+            if let Err(message) = reachable(one.pack, "status", then) {
+                found.push(message);
+            } else if !known(then) {
+                found.push(unknown(then));
+            }
+        }
+        errors.extend(found.into_iter().map(|message| problem(&one.file, message)));
+    }
+    for (harm, rules) in harms.iter() {
+        if let Some(status) = rules.gives.as_deref().filter(|status| !known(status)) {
+            errors.push(problem(&format!("harm `{harm}`"), unknown(status)));
+        }
+    }
+    for (block, rule) in &loaded.rules.fluids {
+        let contact = &rule.contact;
+        for status in contact.gives.iter().chain(&contact.ends) {
+            if !known(status) {
+                errors.push(problem(&format!("block `{block}`"), unknown(status)));
+            }
+        }
+    }
+    if errors.is_empty() {
+        Ok(PackStatuses(
+            written
+                .into_iter()
+                .map(|(name, one)| (name, one.rules))
+                .collect(),
+        ))
+    } else {
+        Err(LoadError::Invalid(errors))
+    }
+}
+
+fn unknown(status: &str) -> String {
+    format!("no loaded pack has the status `{status}`")
+}
+
+fn problem(at: &str, message: String) -> ContentError {
+    ContentError::Status {
+        at: at.to_owned(),
+        message,
+    }
+}
+
+fn read(file: &str, text: &str, name: &str) -> Result<StatusRules, ContentError> {
+    if text.len() > MAX_STATUS_FILE_BYTES {
+        let message = format!("{} bytes, at most {MAX_STATUS_FILE_BYTES}", text.len());
+        return Err(problem(file, message));
+    }
+    if name.len() > MAX_STATUS_NAME_BYTES {
+        let message = format!(
+            "the status's name `{name}` is {} bytes, at most {MAX_STATUS_NAME_BYTES}",
+            name.len()
+        );
+        return Err(problem(file, message));
+    }
+    // `implicit_some`: the file writes `lasts_s: 10`, not `Some(10)`.
+    let options =
+        ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
+    parse_ron_with(&options, text).map_err(|error| ContentError::Parse {
+        file: file.to_owned(),
+        error,
+    })
+}
+
+/// What one file says that cannot be, by itself.
+fn problems(rules: &StatusRules) -> Vec<String> {
+    let mut found = Vec::new();
+    if let Some(lasts) = rules.lasts_s {
+        if !(1..=MAX_STATUS_MS).contains(&lasts) {
+            found.push(format!(
+                "`lasts_s` is from 0.001 to {}",
+                MAX_STATUS_MS / 1000
+            ));
+        }
+    } else {
+        if rules.then.is_some() {
+            found.push("a status without `lasts_s` is never over: nothing follows it".to_owned());
+        }
+        if rules.again == Again::Extend {
+            found.push("a status without `lasts_s` cannot last longer".to_owned());
+        }
+    }
+    if let Again::Stack(most) = rules.again
+        && most < 2
+    {
+        found.push(format!("`stack({most})` adds nothing up: at least 2"));
+    }
+    if rules.gauges.len() > MAX_STATUS_GAUGES {
+        let count = rules.gauges.len();
+        found.push(format!("{count} gauges, at most {MAX_STATUS_GAUGES}"));
+    }
+    for moved in &rules.gauges {
+        let gauge = &moved.gauge;
+        if moved.each_s == 0 && moved.once == 0 {
+            found.push(format!("`{gauge}`: give it an `each_s` or a `once`, not 0"));
+        }
+        if moved.harm.is_some() && moved.each_s >= 0 && moved.once >= 0 {
+            found.push(format!(
+                "`{gauge}`: a `harm` is for what goes down, under 0"
+            ));
+        }
+    }
+    let StatusBody {
+        walk,
+        sprint,
+        jump,
+        gravity,
+        climb,
+        swim,
+        fly,
+    } = rules.body;
+    for (field, percent, most) in [
+        ("walk", walk, MAX_BODY_PERCENT),
+        ("sprint", sprint, MAX_BODY_PERCENT),
+        ("jump", jump, MAX_BODY_PERCENT),
+        ("gravity", gravity, MAX_BODY_PERCENT),
+        ("climb", climb, MAX_BODY_PERCENT),
+        ("swim", swim, MAX_BODY_PERCENT),
+        ("fly", fly, 0),
+    ] {
+        if !(-100..=most).contains(&percent) {
+            found.push(format!(
+                "`body.{field}: {percent}` is not from -100 to {most}"
+            ));
+        }
+    }
+    for (harm, percent) in &rules.resists {
+        if !(1..=100).contains(percent) {
+            found.push(format!(
+                "`resists` `{harm}`: {percent} is not from 1 to 100"
+            ));
+        }
+    }
+    found
+}
+
+/// The gauges and the harms one names that it may not, or that are not there.
+fn names(one: &Written<'_>, loaded: &LoadedPacks, harms: &PackHarms) -> Vec<String> {
+    let mut found = Vec::new();
+    let harm = |name: &str| harms.iter().find(|(other, _)| *other == name);
+    for moved in &one.rules.gauges {
+        let gauge = &moved.gauge;
+        if let Err(message) = reachable(one.pack, "gauge", gauge) {
+            found.push(message);
+        } else if !loaded.gauges.iter().any(|(name, _)| name == gauge) {
+            found.push(format!("no loaded pack has the gauge `{gauge}`"));
+        }
+        let Some(name) = &moved.harm else {
+            continue;
+        };
+        match harm(name) {
+            Some((_, rules)) if rules.takes_from != *gauge => {
+                let takes_from = &rules.takes_from;
+                found.push(format!("harm `{name}` takes from `{takes_from}`"));
+            }
+            Some(_) => {}
+            None => found.push(format!("no loaded pack has the harm `{name}`")),
+        }
+    }
+    for name in one.rules.resists.keys() {
+        if harm(name).is_none() {
+            found.push(format!("no loaded pack has the harm `{name}`"));
+        }
+    }
+    found
+}
+
+/// Whether `pack` may name `name`, a `what`: its own, or one of a pack it depends on.
+fn reachable(pack: &PackManifest, what: &str, name: &str) -> Result<(), String> {
+    let Some((namespace, _)) = name
+        .split_once(':')
+        .filter(|_| game_voxel::registry::is_valid_name(name))
+    else {
+        return Err(format!("`{name}` is no name of a {what}, `pack:name`"));
+    };
+    if namespace == pack.id || pack.depends.iter().any(|dep| dep.id == namespace) {
+        Ok(())
+    } else {
+        Err(format!(
+            "{what} `{name}`: pack `{}` does not depend on `{namespace}`",
+            pack.id
+        ))
+    }
+}

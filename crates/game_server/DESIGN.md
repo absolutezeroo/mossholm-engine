@@ -345,6 +345,20 @@ other rows, when they are not what the database was last given; time away does n
 gauge whose pack is gone keeps its row. `/gauge` is a cheat. Tests: `src/gauges/tests.rs`,
 `src/commands/gauge/tests.rs`, `tests/connection/gauges.rs`.
 
+### Statuses
+
+ADR 0086, `src/gauges/status.rs`. `StatusKinds` (in `BodyRules`) holds the packs' statuses on the
+world's numbers. `Lasting` is a player's with all they act on; whatever gives, ends or renews one goes
+through it: `/status`, a fluid's `contact`, a harm that `gives` one (noted by `Harmed::take`, given at
+the next step), one that follows another. `gauges::step` runs `Lasting::step` before the gauges.
+`Statuses` is written only when something changed, as each write goes to every client that sees the
+player; `settle` then works out again the `Sway` of the gauges and what `Harmed::take` leaves out. A
+fluid renews its status once a second at most. A death ends those that do not say `survives_death`.
+
+Saved by name with the ticks left (`GaugeSaves`), all in place of the last; those of packs that are
+gone are kept on the player and saved again. Tests: `src/gauges/tests/lasting.rs`,
+`src/commands/status/tests.rs`, `tests/connection/gauges.rs`.
+
 ### Harm and death
 
 ADR 0086. All that takes from a player goes through `Harmed::take` (`src/gauges/harm.rs`): falls, the

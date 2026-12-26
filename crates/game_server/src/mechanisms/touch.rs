@@ -18,6 +18,10 @@ pub struct HarmKind {
     pub takes_from: String,
     /// The harm a fall does.
     pub fall: Option<FallHarm>,
+    /// The harm it is a kind of, `pack:name`.
+    pub kind_of: Option<String>,
+    /// The status it gives, `pack:name`.
+    pub gives: Option<String>,
     /// The key of what is said of a death by it.
     pub words: Option<String>,
 }
@@ -60,6 +64,8 @@ impl TouchRules {
                 name: name.to_owned(),
                 takes_from: rules.takes_from.clone(),
                 fall: rules.fall,
+                kind_of: rules.kind_of.clone(),
+                gives: rules.gives.clone(),
                 words: rules.words.clone(),
             })
             .collect();

@@ -86,7 +86,7 @@ The files in `content/mossholm/` (engine pack) and `content/mossholm_survival/` 
 
 ### Fluid
 
-**Fluid** (ADR 0047, water step W1, `components/fluid.rs` `type_fluid`, `type_fluid_rule`, `fluid_problems`): `fluid(spread: (..), motion: (..), contact: (..))` is a **trait** (per type, root list) generating the reserved `fluid_level` (`int(0, 7)`, 0 a source, default 0) and `fluid_falling` (`bool`, default `false`): 16 states, every one `LIQUID` (`BlockEntry::state_defs`), never solid nor opaque (the file's `solid` or `opaque` set is an error). `spread` (`FluidSpread`: `delay_ms` and `drain_delay_ms` 1 to `MAX_FLUID_DELAY_MS` (60,000), `drop_off` 1 to 7 levels per cell, `slope_search` 0 to 8 cells, `renewable: Some((sources: 2..=4, needs_support))` or none) and `contact` (`FluidContact`: `breathable`, `damage` 0 to 100 health points a second, `ignites`, `extinguishes`, `resets_fall`) are server data: `load_packs` collects them into `ServerRules::fluids` (type name to `FluidRule`), never the registry, its snapshot or its hash. `motion` (`FluidMotionSpec`: `half_life_ms` and `sprint_half_life_ms` 1 to 10,000, terminal speeds `swim`, `sprint`, `rise`, `sink`, `current` 0 to 20 blocks a second) compiles into `game_voxel::fluid::FluidMotion` (speeds in thousandths, rounded) on `BlockTypeDef::fluid`, carried by the snapshot and the hash after the branching (`CONTENT_HASH_VERSION` 5: an option of seven `u16` varints, `content_hash::fluid_values`' order), counted by the report's bytes, printed per type (`fluid: half-life ..`, `TypeReport::fluid`, `REPORT_FORMAT` 8) and compared as a note (`Change::FluidChanged`). Never with another trait, a shape component, `connects`, `joins`, `swing`, `replaceable` or `collapse` (root list or permutation: an error each); every out-of-range value an error at the component's line, all at once. The survival pack's `water` (250 ms steps, fast draining, renewable, sky cap 12, Minecraft's speeds) and `lava` (1.5 s steps, two levels a cell, not renewable, light 15), not placeable until buckets. Tests `blocks/components/tests/fluids.rs` `a_fluid_generates_its_levels_and_is_liquid`, `a_fluid_is_refused_where_it_cannot_flow`; the preimage pin (`snapshot/tests.rs`).
+**Fluid** (ADR 0047, water step W1, `components/fluid.rs` `type_fluid`, `type_fluid_rule`, `fluid_problems`): `fluid(spread: (..), motion: (..), contact: (..))` is a **trait** (per type, root list) generating the reserved `fluid_level` (`int(0, 7)`, 0 a source, default 0) and `fluid_falling` (`bool`, default `false`): 16 states, every one `LIQUID` (`BlockEntry::state_defs`), never solid nor opaque (the file's `solid` or `opaque` set is an error). `spread` (`FluidSpread`: `delay_ms` and `drain_delay_ms` 1 to `MAX_FLUID_DELAY_MS` (60,000), `drop_off` 1 to 7 levels per cell, `slope_search` 0 to 8 cells, `renewable: Some((sources: 2..=4, needs_support))` or none) and `contact` (`FluidContact`: `breathable`, `damage` 0 to 100 a second of its `harm`, the statuses it `gives` and `ends`, `resets_fall`) are server data: `load_packs` collects them into `ServerRules::fluids` (type name to `FluidRule`), never the registry, its snapshot or its hash. `motion` (`FluidMotionSpec`: `half_life_ms` and `sprint_half_life_ms` 1 to 10,000, terminal speeds `swim`, `sprint`, `rise`, `sink`, `current` 0 to 20 blocks a second) compiles into `game_voxel::fluid::FluidMotion` (speeds in thousandths, rounded) on `BlockTypeDef::fluid`, carried by the snapshot and the hash after the branching (`CONTENT_HASH_VERSION` 5: an option of seven `u16` varints, `content_hash::fluid_values`' order), counted by the report's bytes, printed per type (`fluid: half-life ..`, `TypeReport::fluid`, `REPORT_FORMAT` 8) and compared as a note (`Change::FluidChanged`). Never with another trait, a shape component, `connects`, `joins`, `swing`, `replaceable` or `collapse` (root list or permutation: an error each); every out-of-range value an error at the component's line, all at once. The survival pack's `water` (250 ms steps, fast draining, renewable, sky cap 12, Minecraft's speeds) and `lava` (1.5 s steps, two levels a cell, not renewable, light 15), not placeable until buckets. Tests `blocks/components/tests/fluids.rs` `a_fluid_generates_its_levels_and_is_liquid`, `a_fluid_is_refused_where_it_cannot_flow`; the preimage pin (`snapshot/tests.rs`).
 
 ### Holds fluid
 
@@ -377,10 +377,19 @@ change, a block's `hurts` or a fluid's `contact` names. A caller puts the result
 `ServerRules::harms`; nothing of it is hashed nor sent. A gauge that kills (`at_min: die`) must start
 above its lowest value and start again after a death.
 
+A harm may be a `kind_of` another (never of itself, by any way round) and give a status (`gives`).
+
 What blocks do to bodies is `src/blocks/components/touch.rs`: `hurts` and `cushions`, per state (a
 permutation's replaces the root's), compiled into `ServerRules::touch`, the server's too. Neither
 goes with `fluid`, whose `contact` says its `damage` a second and its `harm`. Tests:
 `src/harms/tests.rs`, `components/tests/combinations.rs`.
+
+## Statuses
+
+ADR 0086. `load_statuses` (`src/statuses/load.rs`) reads every pack's `statuses/` once the harms are,
+and checks the names it holds (gauges, harms, the status that follows) and those that name one: a
+harm's `gives`, a fluid's `contact`. Kept in `ServerRules::statuses`, neither hashed nor sent. Tests:
+`src/statuses/tests.rs`.
 
 ## Screens
 

@@ -33,6 +33,7 @@ use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_persistence::{
     IdentityKey, PendingPlayerLoad, PlayerSession, PlayerSnapshot, StoredGauge, StoredGrants,
+    StoredStatus,
 };
 use game_protocol::{PlayerId, PreGameToClient, RefusalReason};
 use game_sim::{Bodies, GaugeNames, Tick};
@@ -44,7 +45,7 @@ use super::ids::PlayerIds;
 use super::pre_game::{LinkPhase, Refusal};
 use crate::commands::ServerRights;
 use crate::edit::EditLimits;
-use crate::gauges::GaugeRules;
+use crate::gauges::{BodyRules, GaugeRules};
 use crate::inventory::Inventory;
 use crate::streaming::StreamingLimits;
 use crate::world::{
@@ -339,6 +340,8 @@ struct Joined {
     inventory: Inventory,
     /// What it had of its gauges.
     gauges: Vec<StoredGauge>,
+    /// The statuses it had.
+    statuses: Vec<StoredStatus>,
 }
 
 /// On a player entity: whose it is, and the session its save must carry (the session fence,
@@ -373,6 +376,8 @@ enum Step {
         inventory: Inventory,
         /// What it had of its gauges (none for a new player).
         gauges: Vec<StoredGauge>,
+        /// The statuses it had (none for a new player).
+        statuses: Vec<StoredStatus>,
     },
 }
 
@@ -398,6 +403,8 @@ pub(crate) struct JoinContext<'w> {
     /// The packs' gauges (none in apps without content).
     gauges: Option<Res<'w, GaugeRules>>,
     gauge_names: Option<Res<'w, GaugeNames>>,
+    /// The packs' statuses, among the rest of what the content does to bodies.
+    body_rules: Option<Res<'w, BodyRules>>,
     clock: Res<'w, WorldClock>,
 }
 
@@ -442,6 +449,7 @@ pub(crate) fn advance_joins(
                 grants,
                 inventory,
                 gauges,
+                statuses,
             } => {
                 let identity = joining.identity.clone();
                 let joined = Joined {
@@ -454,6 +462,7 @@ pub(crate) fn advance_joins(
                     grants,
                     inventory,
                     gauges,
+                    statuses,
                 };
                 join.spawn_player(&mut commands, link, remote.0, &identity, joined);
                 true

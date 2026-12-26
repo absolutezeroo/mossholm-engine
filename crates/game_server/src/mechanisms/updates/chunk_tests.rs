@@ -78,6 +78,7 @@ fn every_rule_goes_where_it_is_read() {
         spreads,
         signals,
         touch: _,
+        statuses: _,
     } = &**rules;
     let empty = [
         collapse.is_empty(),

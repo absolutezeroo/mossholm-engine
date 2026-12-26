@@ -106,8 +106,7 @@ impl FluidMotionSpec {
     }
 }
 
-/// What a fluid does to a body in it (ADR 0047, ADR 0086): server data. Setting on fire and putting
-/// out act once there is fire.
+/// What a fluid does to a body in it (ADR 0047, ADR 0086): server data.
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FluidContact {
@@ -115,10 +114,13 @@ pub struct FluidContact {
     pub breathable: bool,
     /// How much its `harm` takes per second from a body in it (0 to 100).
     pub damage: u8,
-    /// It sets a body in it on fire.
-    pub ignites: bool,
-    /// It puts out a burning body in it.
-    pub extinguishes: bool,
+    /// The status a body in it has, `pack:name`, a file of `statuses/`: it starts again while the body
+    /// is there, and lasts its time once it is out.
+    #[serde(default)]
+    pub gives: Option<String>,
+    /// The statuses it ends.
+    #[serde(default)]
+    pub ends: Vec<String>,
     /// Falling into it cancels the fall's damage.
     pub resets_fall: bool,
     /// The kind of harm its `damage` is, `pack:name`, a file of `harms/`; needed with a `damage`.

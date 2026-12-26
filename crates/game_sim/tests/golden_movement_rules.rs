@@ -48,7 +48,7 @@ static REGISTRY: LazyLock<BlockRegistry> = LazyLock::new(|| {
         placeable: false, components: [fluid(spread: (delay_ms: 250, drain_delay_ms: 100, \
         drop_off: 1, slope_search: 4), motion: (half_life_ms: 155, sprint_half_life_ms: 329, \
         swim: 2.0, sprint: 4.0, rise: 3.5, sink: 0.5, current: 1.4), contact: (breathable: \
-        false, damage: 0, ignites: false, extinguishes: true, resets_fall: true))])";
+        false, damage: 0, resets_fall: true))])";
     let mut files: Vec<(String, String)> = [
         ("air", "(solid: false, opaque: false, color: (0, 0, 0))"),
         ("stone", "(color: (1, 1, 1))"),

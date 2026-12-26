@@ -42,6 +42,13 @@ pub struct HarmRules {
     /// flight end a fall without harm, and so does a block that sends the body back up.
     #[serde(default)]
     pub fall: Option<FallHarm>,
+    /// The harm this one is a kind of, `pack:name`: what a status resists of that one, it resists of
+    /// this one too.
+    #[serde(default)]
+    pub kind_of: Option<String>,
+    /// The status it gives to who it takes from, `pack:name`, a file of `statuses/`.
+    #[serde(default)]
+    pub gives: Option<String>,
     /// What a player reads once it dies of it: the key of a text of the pack's `assets/lang/`.
     /// Without it, the game's own words.
     #[serde(default)]
@@ -121,6 +128,24 @@ pub fn load_harms<S: AsRef<str>>(
             "harms",
             format!("{count} harms, at most {MAX_HARMS}"),
         ));
+    }
+    for (name, rules) in &harms {
+        let Some(parent) = &rules.kind_of else {
+            continue;
+        };
+        let at = format!("harm `{name}`");
+        if !harms.contains_key(parent) {
+            if !broken.contains(parent) {
+                errors.push(problem(&at, unknown(parent)));
+            }
+            continue;
+        }
+        let parents =
+            std::iter::successors(Some(parent), |parent| harms.get(*parent)?.kind_of.as_ref());
+        // In a loop it is met again before there are more of them than harms.
+        if parents.take(harms.len()).any(|parent| parent == name) {
+            errors.push(problem(&at, "`kind_of` leads back to itself".to_owned()));
+        }
     }
     // What a gauge loses by a change that is a harm is its own.
     for (gauge, rules) in loaded.gauges.iter() {

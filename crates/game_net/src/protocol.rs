@@ -8,7 +8,7 @@ use game_protocol::{
     ClientIntent, FarToClient, PROTOCOL_VERSION, PreGameToClient, PreGameToServer, UiToClient,
     WorldToClient,
 };
-use game_sim::{BodyState, MoveAbilities, MoveState, SimPos, SimVel};
+use game_sim::{BodyState, MoveAbilities, MoveState, SimPos, SimVel, Statuses};
 use lightyear::prelude::input::native::InputPlugin;
 use lightyear::prelude::server::input::{InputValidationAppExt, authorize_controlled_targets};
 use lightyear::prelude::{
@@ -200,6 +200,11 @@ impl Plugin for ProtocolPlugin {
         // 15. Whether a player pays for the blocks it places (protocol v28, ADR 0024): set by the
         //     server, not predicted. Appended last so no existing id moves.
         app.component::<PaysForBlocks>().replicate();
+
+        // 16. What lasts on a player's body (protocol v45, ADR 0086): set by the server, replicated to
+        //     everyone and predicted by its owner, like the abilities. Appended last so no existing id
+        //     moves.
+        app.component::<Statuses>().replicate().predict();
 
         app.add_plugins((tick::plugin, input::plugin));
     }

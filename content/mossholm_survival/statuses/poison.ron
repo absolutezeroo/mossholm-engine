@@ -1,0 +1,7 @@
+// Half a heart every two seconds, and legs that drag (ADR 0086). `/status poison` gives it.
+(
+    lasts_s: 12,
+    again: extend,
+    gauges: [(gauge: "mossholm_survival:life", each_s: -0.5, harm: "mossholm_survival:poison")],
+    body: (walk: -15),
+)

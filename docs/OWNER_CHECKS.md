@@ -141,6 +141,10 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     one vanishes, held item and all, and is back at the spawn point. Quit while dead, then play again.
     Is each as hard as you want it (`harms/`, `gauges/life.ron`, the blocks)? In a world with cheats, where nothing
     harms and no heart shows, `/harm fall 20` kills all the same.
+11r. **Statuses** (ADR 0086): `/status swiftness`, `slowness`, `leaping`, `feather_fall`, then `/status <name> 0` to take
+    one off: does each feel right, without a jerk as it begins or ends? `/status poison 5`; step in lava, out of it,
+    then into water: the fire goes on for a while, and water ends it; the same with `/status fire_resistance`. Quit
+    with one on, then play again: the time left is what it was. Nothing shows them on the screen yet.
 
 ## The player (10 minutes)
 

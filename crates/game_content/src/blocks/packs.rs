@@ -111,6 +111,8 @@ pub struct ServerRules {
     pub touch: BTreeMap<String, Vec<super::components::StateTouch>>,
     /// The kinds of harm, once the server has read them ([`crate::harms::load_harms`]).
     pub harms: crate::harms::PackHarms,
+    /// The statuses, once the server has read them ([`crate::statuses::load_statuses`]).
+    pub statuses: crate::statuses::PackStatuses,
     /// Each type's `script` component: what a mod's script reads of the block (ADR 0050).
     pub scripted: BTreeMap<String, super::components::ScriptedBlock>,
 }
@@ -505,6 +507,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             signals,
             touch,
             harms: crate::harms::PackHarms::default(),
+            statuses: crate::statuses::PackStatuses::default(),
             scripted,
         },
         manifests: loaded.into_iter().map(|(manifest, _)| manifest).collect(),

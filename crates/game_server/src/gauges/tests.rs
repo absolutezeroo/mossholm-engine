@@ -9,6 +9,7 @@ use game_voxel::{ChunkPos, ChunkStorage, SubBlockPos};
 use super::*;
 
 mod harmed;
+mod lasting;
 
 const SECOND: u64 = TICK_HZ as u64;
 
@@ -43,6 +44,7 @@ fn app() -> App {
         .init_resource::<Bodies>()
         .init_resource::<BodyRules>()
         .insert_resource(WorldClock::at(0))
+        .insert_resource(Tick(0))
         .insert_resource(GaugeNames(gauges.table()))
         .insert_resource(GaugeRules(Gauges::new(&gauges)))
         .add_systems(FixedPostUpdate, step);
@@ -58,12 +60,19 @@ fn spawn(app: &mut App, stored: &[StoredGauge]) -> Entity {
         0,
     );
     let feet = SubBlockPos::new(0, 0, 0);
-    let player = world.spawn((player_bundle(feet), gauges, PaysForBlocks));
+    let player = world.spawn((
+        player_bundle(feet),
+        gauges,
+        Statuses::default(),
+        PaysForBlocks,
+    ));
     player.id()
 }
 
 fn run_at(app: &mut App, clock: u64) {
-    app.insert_resource(WorldClock::at(clock));
+    app.insert_resource(WorldClock::at(clock))
+        // They go together here: both by one a tick.
+        .insert_resource(Tick(u32::try_from(clock).unwrap()));
     app.world_mut().run_schedule(FixedPostUpdate);
 }
 

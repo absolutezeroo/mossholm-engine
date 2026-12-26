@@ -337,7 +337,9 @@ pub(crate) fn thousandths<'de, D: Deserializer<'de>>(from: D) -> Result<i32, D::
     in_thousandths(f64::deserialize(from)?)
 }
 
-fn thousandths_or_none<'de, D: Deserializer<'de>>(from: D) -> Result<Option<i32>, D::Error> {
+pub(crate) fn thousandths_or_none<'de, D: Deserializer<'de>>(
+    from: D,
+) -> Result<Option<i32>, D::Error> {
     Option::<f64>::deserialize(from)?
         .map(in_thousandths)
         .transpose()

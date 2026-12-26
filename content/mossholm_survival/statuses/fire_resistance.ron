@@ -1,0 +1,5 @@
+// Nothing that burns takes anything: lava, magma, being on fire (ADR 0086).
+(
+    lasts_s: 120,
+    resists: {"mossholm_survival:burn": 100},
+)
