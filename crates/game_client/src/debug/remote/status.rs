@@ -34,6 +34,9 @@ pub struct StatusJson {
     /// The graphics API in use and the card.
     pub renderer: Option<String>,
     pub tick: u32,
+    /// The hour of the sky (0 to under 24), the hours passed since its first day began, and the
+    /// world's clock in ticks; `null` until the server tells it.
+    pub sky: Option<SkyJson>,
     /// `connecting`, `connected` or `disconnected`.
     pub connection: &'static str,
     pub rtt_ms: Option<f64>,
@@ -57,6 +60,14 @@ pub struct StatusJson {
     /// The block inspector: the block under the crosshair and the local
     /// player's last edits, newest first.
     pub inspector: InspectorJson,
+}
+
+/// The moment of the sky (`skies::hour::Moment`).
+#[derive(Serialize, Clone, Copy, Debug, PartialEq)]
+pub struct SkyJson {
+    pub hour: f32,
+    pub lived: f64,
+    pub clock: u64,
 }
 
 /// The player's inventory: the revision of what the server told (`null` before it told
@@ -430,6 +441,11 @@ impl From<&DebugStatus> for StatusJson {
             frame_time_ms: status.frame_time_ms,
             renderer: status.renderer.clone(),
             tick: status.tick,
+            sky: status.sky.map(|sky| SkyJson {
+                hour: sky.hour,
+                lived: sky.lived,
+                clock: sky.clock,
+            }),
             connection: match status.connection {
                 ConnectionState::Connecting => "connecting",
                 ConnectionState::Connected => "connected",
@@ -571,6 +587,11 @@ mod tests {
                 finished: 3,
             },
             tick: 99,
+            sky: Some(crate::skies::hour::Moment {
+                hour: 6.5,
+                lived: 25.5,
+                clock: 1_200,
+            }),
             connection: ConnectionState::Connected,
             rtt: Some(Duration::from_millis(12)),
             jitter: Some(Duration::from_millis(1)),
@@ -600,6 +621,10 @@ mod tests {
         let value = serde_json::to_value(StatusJson::from(&sample_status())).unwrap();
         assert_eq!(value["protocol_version"], json!(PROTOCOL_VERSION));
         assert_eq!(value["tick"], json!(99));
+        assert_eq!(
+            value["sky"],
+            json!({"hour": 6.5, "lived": 25.5, "clock": 1_200})
+        );
         assert_eq!(value["connection"], json!("connected"));
         assert_eq!(value["rtt_ms"], json!(12.0));
         assert_eq!(value["player"]["position"], json!([-0.5, 65.0, 40.25]));

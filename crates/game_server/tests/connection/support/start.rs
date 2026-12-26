@@ -108,6 +108,9 @@ impl Net {
             inventory: shipped.screens.number_of("mossholm_survival:inventory"),
             defs: shipped.screens,
         };
+        let sky = shipped.skies.world().map(|(_, rules)| rules);
+        let day = game_server::WorldDay::first(sky, 0);
+        server.insert_resource(day);
         game_server::insert_world_registry(
             &mut server,
             registry.clone(),

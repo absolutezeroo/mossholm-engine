@@ -411,6 +411,7 @@ mod tests {
             far_view: crate::debug::status::FarViewStatus::default(),
             mesh_queue: MeshQueueStatus::default(),
             tick: 5,
+            sky: None,
             connection: ConnectionState::Connecting,
             rtt: None,
             jitter: None,

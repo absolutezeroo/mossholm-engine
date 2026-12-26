@@ -37,13 +37,15 @@ use std::time::Duration;
 use bevy::prelude::*;
 use game_net::{LocalInputMarker, MoveAction, MoveActionState, WriteMoveInput};
 use game_protocol::{Edit, MoveInput};
-use game_sim::{EDIT_COOLDOWN_TICKS, SimPos, SimVel, TICK_DURATION};
+use game_server::{WorldClock, WorldDay};
+use game_sim::{EDIT_COOLDOWN_TICKS, HOUR, SimPos, SimVel, Skies, TICK_DURATION};
 use game_voxel::{BlockId, BlockPos, ChunkRevision, SUB_BLOCK_UNITS};
 use lightyear::prelude::{Controlled, Link, LinkConditionerConfig, Predicted};
 
 use super::edits::Game;
 use crate::net::connection::ConnectionSettings;
 use crate::net::world_sync::ChunkRevisions;
+use crate::skies::SkyTime;
 
 /// Netcode id of client 0, the one that walks and edits.
 pub(super) const CLIENT_ID: u64 = 1;
@@ -270,4 +272,58 @@ fn no_edit_is_lost_under_loss() {
         }
         assert!(revisions.stale().is_empty());
     }
+}
+
+/// 200 ms, give or take 100, and 5 % of the packets lost, both ways: a day moved on the server
+/// reaches both clients, and the clock each follows is the server's to within the ticks a client
+/// is ahead by. The day is sent once: only the reliable channel brings it (failure probability: as
+/// above).
+#[test]
+fn two_clients_agree_on_the_hour_under_jitter_and_loss() {
+    /// Two seconds: what lightyear keeps a client ahead by on such a link (half the round trip and
+    /// four times the jitter), with margin.
+    const AHEAD: u64 = 60;
+    let conditions = LinkConditionerConfig::default()
+        .with_incoming_latency(Duration::from_millis(200))
+        .with_incoming_jitter(Duration::from_millis(100))
+        .with_fixed_loss(0.05);
+    let sky = game_content::test_support::shipped().skies;
+    let moment = |game: &Game, i: usize| {
+        let world = game.clients[i].0.world();
+        world.resource::<SkyTime>().moment()
+    };
+    let mut game = Game::new();
+    game.step_until(|game| [0, 1].iter().all(|&i| moment(game, i).is_some()));
+    // This server's world has no sky: noon for ever. It gets one, as a command would move its hour.
+    for (client, _) in &mut game.clients {
+        client.insert_resource(Skies(sky.clone()));
+    }
+    game.condition_links(&conditions);
+    let now = game.server.world().resource::<WorldClock>().ticks();
+    let day = WorldDay::first(sky.world().map(|(_, rules)| rules), now);
+    game.server.insert_resource(day.clone());
+    game.step_until(|game| {
+        [0, 1]
+            .iter()
+            .all(|&i| moment(game, i).is_some_and(|moment| moment.hour < 11.0))
+    });
+    // The sky catches up, and the clients' lead settles on the link as it is now.
+    for _ in 0..200 {
+        game.step();
+    }
+    let server = game.server.world().resource::<WorldClock>().ticks();
+    let hour = f64::from(day.anchor().hour(server)) / f64::from(HOUR);
+    let [first, second] = [0, 1].map(|i| moment(&game, i).unwrap());
+    for client in [first, second] {
+        assert!(
+            client.clock.abs_diff(server) <= AHEAD,
+            "{client:?} {server}"
+        );
+        assert!(
+            (f64::from(client.hour) - hour).abs() < 0.05,
+            "{client:?} {hour}"
+        );
+    }
+    let apart = first.clock.abs_diff(second.clock);
+    assert!(apart <= AHEAD / 2, "{first:?} {second:?}");
 }

@@ -22,6 +22,7 @@ mod screens;
 mod session;
 pub mod settings;
 mod shading;
+mod skies;
 pub mod stop;
 mod terrain;
 #[cfg(test)]
@@ -118,6 +119,7 @@ impl Plugin for ClientCorePlugin {
                 terrain::moving::plugin,
                 terrain::fall::plugin,
                 terrain::far::plugin,
+                skies::plugin,
                 settings::plugin,
             ));
     }

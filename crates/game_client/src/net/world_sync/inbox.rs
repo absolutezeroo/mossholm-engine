@@ -122,7 +122,8 @@ fn memory_of(message: &WorldToClient) -> usize {
         | WorldToClient::CellChanged { .. }
         | WorldToClient::SkyChanged { .. }
         | WorldToClient::StructureCollapsed { .. }
-        | WorldToClient::SavesStopped => 0,
+        | WorldToClient::SavesStopped
+        | WorldToClient::DayTime(_) => 0,
     };
     size_of::<Received>() + pointed
 }

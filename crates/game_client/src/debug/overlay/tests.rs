@@ -239,6 +239,11 @@ fn status_lines_follow_the_overlay_layout() {
             finished: 3,
         },
         tick: 77,
+        sky: Some(crate::skies::hour::Moment {
+            hour: 18.51,
+            lived: 61.0,
+            clock: 9_000,
+        }),
         connection: ConnectionState::Connecting,
         rtt: None,
         jitter: None,
@@ -263,6 +268,7 @@ fn status_lines_follow_the_overlay_layout() {
                 .to_owned(),
             "Mesh queue: 9 waiting for neighbours, 1 pending, 2 in flight, 3 finished".to_owned(),
             format!("Tick: 77  Protocol: v{PROTOCOL_VERSION}"),
+            "Hour: 18:30  day 3  (clock 9000)".to_owned(),
             "Server: connecting".to_owned(),
         ]
     );

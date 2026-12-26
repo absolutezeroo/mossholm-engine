@@ -15,3 +15,4 @@ fluids changed in (0, 1, -1) up to revision 7: cell 5 to 301, 1029 to none: 0b 0
 the world can no longer be saved: 0c
 columns fell: 3 blocks from (5, 70, -7) down 12, 1 from (-1, 0, 2) down 200: 0d 02 0a 8c 01 0d 03 0c 01 00 04 01 c8 01
 pushed east in 3 ticks from (5, 70, -7): 300 out of the mover, the cells 1 east of it and 1 west 2 under: 0e 0a 8c 01 0d 01 03 ac 02 03 00 00 00 01 00 00 ff fe 00
+tick 1000, clock 5000: 37800 ticks into day 3, at the usual rate, running: 0f e8 07 88 27 03 a8 a7 02 80 80 04 01

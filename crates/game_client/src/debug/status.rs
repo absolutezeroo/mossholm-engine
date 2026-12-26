@@ -32,6 +32,8 @@ use crate::player::camera::OrbitCamera;
 use crate::player::control::{FlySpeed, LocalPlayer};
 use crate::player::control::{Hotbar, SelectedBlock};
 use crate::settings::ViewDistance;
+use crate::skies::SkyTime;
+use crate::skies::hour::Moment;
 use crate::terrain::chunks::ChunkEntities;
 use crate::terrain::far::{FarTiles, FarViewSettings};
 use crate::terrain::meshing::MeshQueue;
@@ -66,6 +68,8 @@ pub struct DebugStatus {
     pub far_view: FarViewStatus,
     pub mesh_queue: MeshQueueStatus,
     pub tick: u32,
+    /// The hour here; `None` until the server tells it.
+    pub sky: Option<Moment>,
     pub connection: ConnectionState,
     /// Round-trip time and jitter of lightyear's pings, while connected.
     pub rtt: Option<Duration>,
@@ -235,6 +239,7 @@ pub struct StatusSource<'w, 's> {
         Option<Res<'w, FarViewSettings>>,
         Option<Res<'w, RenderAdapterInfo>>,
         Option<Res<'w, InventoryMirror>>,
+        Option<Res<'w, SkyTime>>,
     ),
 }
 
@@ -360,6 +365,7 @@ impl StatusSource<'_, '_> {
                 finished,
             },
             tick: self.tick.0,
+            sky: self.extras.7.as_ref().and_then(|time| time.moment()),
             connection,
             rtt: ping.map(PingManager::rtt),
             jitter: ping.map(PingManager::jitter),

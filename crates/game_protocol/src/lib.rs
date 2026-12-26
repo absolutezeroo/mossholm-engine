@@ -59,7 +59,7 @@ pub use ui::{
     SlotAction, SlotChange, SlotRef, UiToClient, WireStack,
 };
 pub use world::{
-    BlockPush, ChangedCell, ChunkPayload, EncodedChunk, FallenColumn, MAX_CHANGED_CELLS,
+    BlockPush, ChangedCell, ChunkPayload, DayTime, EncodedChunk, FallenColumn, MAX_CHANGED_CELLS,
     MAX_CHUNK_PAYLOAD_LEN, MAX_FALLEN_CELLS, MAX_FALLEN_COLUMNS, MAX_PUSHED_CELLS, PayloadTooLarge,
     SkyMask, WorldToClient,
 };

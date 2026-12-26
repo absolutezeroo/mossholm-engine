@@ -36,6 +36,7 @@ pub use pre_game::{
     PRE_GAME_TIMEOUT_MS_RANGE, PRE_GAME_VIOLATION_LIMIT_RANGE, PreGameViolations,
     WorldContentError, insert_world_registry,
 };
+pub(crate) use presence::time_passes;
 pub use saves::{DEFAULT_SAVE_INTERVAL_TICKS, LastSaved, SAVE_INTERVAL_TICKS_RANGE};
 
 pub(crate) fn plugin(app: &mut App) {
@@ -43,7 +44,7 @@ pub(crate) fn plugin(app: &mut App) {
         .init_resource::<Sessions>()
         .configure_sets(
             FixedFirst,
-            crate::world::AdvanceWorldClock.run_if(presence::time_passes),
+            crate::world::AdvanceWorldClock.run_if(time_passes),
         )
         .add_observer(pre_game::await_content)
         .add_observer(join::forget_join)

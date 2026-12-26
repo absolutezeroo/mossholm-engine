@@ -99,6 +99,7 @@ pub use save::{
 };
 #[cfg(any(test, feature = "load_test"))]
 pub use scatter::scatter_players;
+pub(crate) use sky::send_sky_changes;
 pub use sky::{ServerSky, SkyFacts};
 pub use spawn::{
     DEFAULT_SPAWN_PREGEN_RADIUS, MAX_SPAWN_PREGEN_RADIUS, ServerWorld, SpawnAreaError, SpawnPoint,

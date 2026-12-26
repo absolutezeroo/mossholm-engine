@@ -197,6 +197,7 @@ cargo nextest run -p game_client --features debug_remote --locked
 | Connection, pre-game, chunks, edits, LAN | `src/net/` | Network |
 | Meshing, materials, culling, falls | `src/terrain/` | Terrain meshing and rendering |
 | Far view: tiles, meshing, drawn mask, far plane, request | `src/terrain/far.rs`, `src/terrain/far/`, `src/net/far_view.rs` | Far view |
+| The hour here | `src/skies.rs`, `src/skies/` | Light and shading, "The hour" |
 | Light thread, shading, fog | `src/terrain/light/`, `src/shading/` | Light and shading |
 | Looks and textures from packs | `src/content.rs` | Content |
 | Actions and their keys | `src/input.rs`, `src/input/` | Player: camera, aiming and edits |

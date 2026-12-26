@@ -155,6 +155,29 @@ pub enum WorldToClient {
     /// leaves or comes to. The changes alone are the world's: this says how to draw them, and a
     /// client may ignore it. Decoding checks the count; the client bounds the time.
     BlocksPushed { push: BlockPush },
+    /// What hour it is (ADR 0080, protocol v33): sent when the client's player enters the world,
+    /// when a command moves the hour, and when the world's clock stops or starts again. No timer
+    /// sends it: the client computes the present hour from the tick it follows. Decoding
+    /// validates nothing: the client bounds the rate and the ticks by its sky's day.
+    DayTime(DayTime),
+}
+
+/// The hour at one tick ([`WorldToClient::DayTime`]): what it is computed from ever after, with the
+/// parts of the day, which the client has from the world's content.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct DayTime {
+    /// The server's tick at which the rest is true.
+    pub tick: u32,
+    /// The world's clock then, in ticks.
+    pub clock: u64,
+    /// The number of the day, from 0.
+    pub day: u32,
+    /// The ticks passed since that day began, at the sky's own rate.
+    pub ticks: u32,
+    /// How fast the hours pass, in 1/65,536 of the sky's own; 0: they stand still.
+    pub rate: u32,
+    /// The world's clock goes on, by one a tick.
+    pub running: bool,
 }
 
 /// The most columns one [`WorldToClient::ColumnsFell`] carries: 48 of at most 21 bytes keep the

@@ -390,6 +390,10 @@ pub(crate) fn apply_world_messages(
                 granted.set_if_neq(GrantedViewDistance(Some(chunks)));
                 debug!(chunks, "view distance granted by the server");
             }
+            // The hour follows it from there (`crate::skies`).
+            WorldToClient::DayTime(time) => {
+                commands.queue(move |world: &mut World| crate::skies::hour::tell(world, time));
+            }
             WorldToClient::SavesStopped => {
                 // Once a session, however often a hostile host says it.
                 commands.queue(|world: &mut World| {

@@ -12,7 +12,7 @@ fn server_app() -> App {
     let skies = game_content::test_support::shipped().skies;
     let clock = WorldClock::at(90);
     let rules = skies.world().map(|(_, rules)| rules);
-    let (day, _) = WorldDay::opened(None, rules, clock.ticks());
+    let day = WorldDay::first(rules, clock.ticks());
     let mut app = App::new();
     app.add_plugins(plugin)
         .init_resource::<ChunkSaves>()

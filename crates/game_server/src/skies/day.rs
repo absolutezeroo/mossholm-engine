@@ -52,6 +52,12 @@ impl WorldDay {
         (Self(anchor), unread)
     }
 
+    /// The first day under the sky `rules` of a world whose clock is at `clock`.
+    #[must_use]
+    pub fn first(rules: Option<&SkyRules>, clock: u64) -> Self {
+        Self::opened(None, rules, clock).0
+    }
+
     #[must_use]
     pub fn anchor(&self) -> &DayAnchor {
         &self.0
