@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use game_content::{LayerPixels, Look, composite_texel};
+use game_content::skins::{LayerPixels, Look, composite_texel};
 
 use super::*;
 use crate::content::{PlayerCharacter, default_content_dir, load_player_skins};

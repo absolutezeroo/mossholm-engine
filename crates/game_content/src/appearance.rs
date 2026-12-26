@@ -4,9 +4,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use game_voxel::{BlockAppearance, BlockAppearances, BlockFlags, BlockRegistry, MAX_TINTS};
+use game_voxel::{
+    BlockFlags, BlockRegistry,
+    appearance::{BlockAppearance, BlockAppearances, MAX_TINTS},
+};
 
-use crate::{BlockTag, ContentError, ENGINE_PACK_ID, LoadError};
+use crate::{ContentError, LoadError, blocks::BlockTag, pack::ENGINE_PACK_ID};
 
 mod check;
 mod entry;
@@ -52,7 +55,7 @@ const _: () = assert!(MAX_TINTS == 4096);
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct ResolvedAppearances {
     /// Texture names in layer order, starting at layer 1: layer 0 is the engine's missing
-    /// texture ([`game_voxel::MISSING_TEXTURE_LAYER`]). Only textures some block uses, sorted
+    /// texture ([`game_voxel::appearance::MISSING_TEXTURE_LAYER`]). Only textures some block uses, sorted
     /// by name, so the same pack always gives the same layers.
     pub textures: Vec<String>,
     /// The overlaid layers, after the textures (layer `textures.len() + 1` onwards), sorted.
@@ -66,7 +69,7 @@ pub struct ResolvedAppearances {
 }
 
 /// Parses, validates and resolves the engine pack's appearance files against `registry`. No
-/// I/O: the caller reads the disk, as for [`load_engine_pack`](crate::load_engine_pack).
+/// I/O: the caller reads the disk, as for [`load_engine_pack`](crate::blocks::load_engine_pack).
 ///
 /// - `pack_dir` is only used in messages (`content/mossholm`).
 /// - `appearance_files`: `(file name, contents)` of `assets/blocks/`, listed like `blocks/`
@@ -115,7 +118,7 @@ pub struct PackLooks<'a, S> {
     pub texture_files: &'a [S],
     /// The `.mossmeta` files of the same folder, `(file name, contents)`.
     pub texture_meta_files: &'a [(S, S)],
-    /// The block tags of the packs loaded with it ([`crate::block_tags`]), which a block's
+    /// The block tags of the packs loaded with it ([`crate::blocks::block_tags`]), which a block's
     /// `connect` may name. From the packs' files and not from the registry: a server's holds only
     /// the tags its rules read.
     pub tags: &'a BTreeMap<String, BlockTag>,

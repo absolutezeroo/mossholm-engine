@@ -1,6 +1,6 @@
 //! Block shapes from components (ADR 0034): the `shape` and `support` components,
 //! checked where they are written, then compiled per state into
-//! [`game_voxel::StateShapes`], turned from the block's local frame by the state's
+//! [`game_voxel::shape::StateShapes`], turned from the block's local frame by the state's
 //! orientation.
 //!
 //! ```ron
@@ -15,7 +15,7 @@
 //!   right +X (east, the block's own right as it looks out of its front), up +Y. Boxes are
 //!   `(min x, min y, min z, max x, max y, max z)` in sixteenths of a block; a support area's
 //!   rectangles `(min u, min v, max u, max v)` on the face's plane (±X faces: u = z, v = y;
-//!   ±Y: u = x, v = z; ±Z: u = x, v = y; see [`game_voxel::Footprint`]). Faces: `down`, `up`,
+//!   ±Y: u = x, v = z; ±Z: u = x, v = y; see [`game_voxel::shape::Footprint`]). Faces: `down`, `up`,
 //!   `front` (−Z), `back` (+Z), `left` (−X), `right` (+X).
 //! - **Each state turns** by its reserved properties ([`turn_of`]): `half=top` flips it top to
 //!   bottom, then `facing` turns it about the vertical (`north` unturned, `west`, `south`,
@@ -26,7 +26,7 @@
 //! - **Defaults keep today's meaning**: collision the full cube when the file's `solid` is true
 //!   (its default), none otherwise; selection the collision clipped to the cell, or the full
 //!   cell when there is none (a block is always selectable: `empty` is for collision only); each face's support
-//!   what the collision covers on it ([`game_voxel::Shape::face_support`]), unless `support`
+//!   what the collision covers on it ([`game_voxel::shape::Shape::face_support`]), unless `support`
 //!   names the face; occlusion the faces an `opaque` block's selection covers whole (partial
 //!   occlusion waits for a measured need, ADR 0034). `SOLID` is then derived per state: a
 //!   collision that is not empty.
@@ -44,7 +44,9 @@ mod variants;
 use std::collections::BTreeMap;
 
 use game_voxel::{
-    BlockTypeDef, Box16, CellTurn, CornerShapes, Face, FaceSupport, Shape, StateShapes,
+    Face,
+    registry::BlockTypeDef,
+    shape::{Box16, CellTurn, CornerShapes, FaceSupport, Shape, StateShapes},
 };
 use serde::Deserialize;
 
@@ -68,7 +70,7 @@ pub enum ShapeSpec {
     /// No box (collision only: a block is always selectable).
     Empty,
     /// Boxes `(min x, min y, min z, max x, max y, max z)` in sixteenths, at most
-    /// [`game_voxel::MAX_BOXES_PER_SHAPE`].
+    /// [`game_voxel::shape::MAX_BOXES_PER_SHAPE`].
     Boxes(Vec<[u8; 6]>),
 }
 
@@ -80,7 +82,7 @@ pub enum SupportSpec {
     None,
     /// The whole face.
     Full,
-    /// Rectangles `(min u, min v, max u, max v)` of the face, at most [`game_voxel::MAX_BOXES_PER_SHAPE`].
+    /// Rectangles `(min u, min v, max u, max v)` of the face, at most [`game_voxel::shape::MAX_BOXES_PER_SHAPE`].
     Area(Vec<[u8; 4]>),
 }
 
@@ -209,14 +211,14 @@ fn area_boxes(face: Face, rects: &[[u8; 4]]) -> Result<Shape, String> {
     if rects.is_empty() {
         return Err("an `area` lists no rectangle: write `none`".to_owned());
     }
-    if rects.len() > game_voxel::MAX_BOXES_PER_SHAPE {
+    if rects.len() > game_voxel::shape::MAX_BOXES_PER_SHAPE {
         return Err(format!(
             "an `area` has more than {} rectangles",
-            game_voxel::MAX_BOXES_PER_SHAPE
+            game_voxel::shape::MAX_BOXES_PER_SHAPE
         ));
     }
-    let (axis, positive) = game_voxel::face_axis(face);
-    let (u, v) = game_voxel::plane_axes(axis);
+    let (axis, positive) = game_voxel::shape::face_axis(face);
+    let (u, v) = game_voxel::shape::plane_axes(axis);
     let mut boxes = Vec::with_capacity(rects.len());
     for &[u0, v0, u1, v1] in rects {
         if u0 >= u1 || v0 >= v1 || u1 > 16 || v1 > 16 {
@@ -527,7 +529,7 @@ pub(super) fn compile(
 pub(super) struct Compiled {
     pub(super) shapes: Vec<StateShapes>,
     pub(super) corners: Vec<[CornerShapes; 4]>,
-    pub(super) connections: Vec<[CornerShapes; game_voxel::CONNECTION_VARIANTS]>,
+    pub(super) connections: Vec<[CornerShapes; game_voxel::shape::CONNECTION_VARIANTS]>,
 }
 
 #[cfg(test)]

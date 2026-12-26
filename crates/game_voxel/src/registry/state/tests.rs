@@ -479,7 +479,7 @@ fn a_bad_connection_group_is_refused() {
 /// A type's corner variants are none or one per state.
 #[test]
 fn corner_variants_are_one_per_state() {
-    use crate::CornerShapes;
+    use crate::shape::CornerShapes;
     let with = |count: usize| BlockTypeDef {
         name: "mossholm:stairs".to_owned(),
         properties: vec![property("facing", &["north", "east", "south", "west"])],

@@ -139,10 +139,10 @@ pub const RESERVED: [(&str, &str); 12] = [
     ("half_cell", "half_cell"),
     ("radius", "branching"),
     ("placed", "placed"),
-    (game_voxel::PART, "multi_cell"),
+    (game_voxel::registry::PART, "multi_cell"),
     (EXTENDED, "pushes"),
-    (game_voxel::FLUID_LEVEL, "fluid"),
-    (game_voxel::FLUID_FALLING, "fluid"),
+    (game_voxel::fluid::FLUID_LEVEL, "fluid"),
+    (game_voxel::fluid::FLUID_FALLING, "fluid"),
 ];
 
 /// Most permutations one block may have.
@@ -279,7 +279,7 @@ pub enum Component {
     },
     /// The light the state emits (ADR 0042): `level` from 0 (dark: a permutation turning a
     /// lit state off) to 15, tinted by `color` (sRGB bytes, white when left out), each of red,
-    /// green and blue scaled by it (`game_voxel::Emission::of_level`). Per state: a block with
+    /// green and blue scaled by it (`game_voxel::light::Emission::of_level`). Per state: a block with
     /// a `lit` property glows through its permutation.
     Light {
         level: u8,
@@ -308,7 +308,7 @@ pub enum Component {
     /// Trait (ADR 0034 amendment of 2026-12-21): a branching block, a structure of branches
     /// of varying thickness that join their own type, whatever a pack grows with it. It
     /// generates the reserved property `radius`, 1 to
-    /// [`game_voxel::MAX_BRANCH_RADIUS`] (8, the full cube, the default), each state a centred
+    /// [`game_voxel::shape::MAX_BRANCH_RADIUS`] (8, the full cube, the default), each state a centred
     /// core of that half-width in sixteenths; its arms toward its neighbours are derived when
     /// read (`BlockRegistry::branch_arms`: toward the same type at the thinner radius, down
     /// toward a full face). `solid_from` (1 to 9) is the thinnest radius that collides: thinner
@@ -963,7 +963,10 @@ const fn collides() -> bool {
 
 /// The values of state `index` of `def`, by property name (the last property fastest, ADR 0033
 /// order).
-pub(super) fn state_values(def: &game_voxel::BlockTypeDef, index: usize) -> BTreeMap<&str, &str> {
+pub(super) fn state_values(
+    def: &game_voxel::registry::BlockTypeDef,
+    index: usize,
+) -> BTreeMap<&str, &str> {
     let mut rest = index;
     let mut values = BTreeMap::new();
     for property in def.properties.iter().rev() {
@@ -980,7 +983,7 @@ pub(super) fn state_values(def: &game_voxel::BlockTypeDef, index: usize) -> BTre
 /// by the component of its kind a matching permutation sets (checked: at most one).
 pub(super) fn of_state<'a>(
     block: &'a BlockEntry,
-    def: &game_voxel::BlockTypeDef,
+    def: &game_voxel::registry::BlockTypeDef,
     index: usize,
 ) -> Vec<&'a Component> {
     let values = state_values(def, index);

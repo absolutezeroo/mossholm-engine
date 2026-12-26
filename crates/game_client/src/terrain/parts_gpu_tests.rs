@@ -10,8 +10,9 @@ use bevy::camera::visibility::NoFrustumCulling;
 use bevy::prelude::*;
 use game_content::test_support::shipped_registry;
 use game_voxel::{
-    BlockAppearances, BlockId, BlockPos, ChunkPos, ChunkStorage, MovingRender, Neighbourhood,
-    Offset, PaddedChunk, mesh_greedy,
+    BlockId, BlockPos, ChunkPos, ChunkStorage,
+    appearance::{BlockAppearances, MovingRender, Offset},
+    mesher::{Neighbourhood, PaddedChunk, mesh_greedy},
 };
 
 use super::chunks::{ChunkMaterial, CutoutMaterial, TranslucentMaterial, bucket_mesh};

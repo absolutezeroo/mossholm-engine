@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use bevy::prelude::*;
 use game_net::IntentChannel;
 use game_protocol::{ClientIntent, FarToClient, UiToClient, WorldToClient};
-use game_voxel::{ChunkPos, SurfaceTile, TileKey};
+use game_voxel::{ChunkPos, SurfaceTile, far::TileKey};
 use lightyear::prelude::{MessageReceiver, MessageSender};
 
 /// World messages received by the client so far.

@@ -2,7 +2,8 @@
 
 use bevy::mesh::{Indices, VertexAttributeValues};
 use game_voxel::{
-    BlockAppearance, BlockId, FaceTexture, LocalPos, ModelFace, ModelLooks, ModelQuad, ModelState,
+    BlockId, LocalPos,
+    appearance::{BlockAppearance, FaceTexture, ModelFace, ModelLooks, ModelQuad, ModelState},
 };
 
 use super::*;
@@ -22,7 +23,7 @@ fn quad() -> ModelQuad {
             corner(256, 256, [256, 0]),
             corner(-64, 256, [0, 0]),
         ],
-        normal: [0, game_voxel::MODEL_NORMAL_UNITS, 0],
+        normal: [0, game_voxel::appearance::MODEL_NORMAL_UNITS, 0],
     }
 }
 

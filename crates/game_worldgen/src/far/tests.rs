@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
-use game_content::WorldgenSettings;
-use game_voxel::{BlockDef, BlockFlags, BlockId, BlockRegistry, WORLD_MAX_Y};
+use game_content::worldgen::WorldgenSettings;
+use game_voxel::{BlockFlags, BlockId, BlockRegistry, WORLD_MAX_Y, registry::BlockDef};
 
 use super::*;
 
@@ -9,7 +9,8 @@ const SEED: u64 = 42;
 
 /// The third frozen file: terrain, trees and every cave kind.
 fn settings() -> WorldgenSettings {
-    game_content::parse_worldgen(include_str!("../../tests/data/worldgen_caves.ron")).unwrap()
+    game_content::worldgen::parse_worldgen(include_str!("../../tests/data/worldgen_caves.ron"))
+        .unwrap()
 }
 
 fn registry() -> BlockRegistry {

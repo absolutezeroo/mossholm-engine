@@ -14,7 +14,7 @@
 use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
-use game_content::PackEmotes;
+use game_content::emotes::PackEmotes;
 use game_net::{EmotePlayed, PlayerAction, PlayerEmote, asks_to_move};
 use game_protocol::EmoteName;
 use game_sim::{MoveState, TICK_HZ, Tick};
@@ -169,7 +169,7 @@ fn play_emotes(
 
 #[cfg(test)]
 mod tests {
-    use game_content::EmoteRule;
+    use game_content::emotes::EmoteRule;
     use game_net::Act;
     use game_protocol::MoveInput;
 
@@ -369,7 +369,7 @@ mod tests {
     #[test]
     fn names_have_one_bound() {
         assert_eq!(
-            game_content::MAX_EMOTE_NAME_BYTES,
+            game_content::emotes::MAX_EMOTE_NAME_BYTES,
             game_protocol::MAX_EMOTE_NAME_BYTES
         );
     }

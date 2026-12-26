@@ -7,7 +7,10 @@
 //!   [`MOVING_PHASES`], the phase of its box' own pose, else the slot of a part on its way
 //!   (`terrain::moving::passages`) past them.
 
-use game_voxel::{Face, FaceTexture, LocalPos, MAX_MOVING_BOXES, MOVING_PHASES};
+use game_voxel::{
+    Face, LocalPos,
+    appearance::{FaceTexture, MAX_MOVING_BOXES, MOVING_PHASES},
+};
 
 use super::{
     AO_SHIFT, FLAG_BITS, FLAGS_SHIFT, LAYER_SHIFT, MOVED, MOVED_BIAS, MOVED_BITS, MOVED_FACE_SHIFT,
@@ -27,7 +30,8 @@ pub const HELD_BITS: u32 = 2 * MOVED_BITS;
 
 // No distance is `PART`, and every number fits.
 const _: () = assert!(PART != TURNED);
-const _: () = assert!(MOVED_BIAS - (game_voxel::MAX_OFFSET as i32) > PART.cast_signed());
+const _: () =
+    assert!(MOVED_BIAS - (game_voxel::appearance::MAX_OFFSET as i32) > PART.cast_signed());
 const _: () = assert!(MAX_MOVING_BOXES <= 1 << (CORNER_SHIFT - BOX_SHIFT));
 const _: () = assert!(CORNER_SHIFT + 3 <= AO_SHIFT);
 const _: () = assert!(MOVING_PHASES as usize + MAX_LIVE == 1 << HELD_BITS);
@@ -108,7 +112,7 @@ impl PartFace {
             face: *Face::ALL.get(face as usize)?,
             texture: FaceTexture {
                 layer: bits(words[1], LAYER_SHIFT, super::NUMBER_BITS) as u16,
-                flags: game_voxel::FaceFlags(bits(words[1], FLAGS_SHIFT, 5) as u8),
+                flags: game_voxel::appearance::FaceFlags(bits(words[1], FLAGS_SHIFT, 5) as u8),
             },
             tint: (words[1] >> TINT_SHIFT) as u16,
             light: [0, 4, 8, 12].map(|shift| bits(words[2], shift, 4) as u8 * 17),
@@ -125,7 +129,7 @@ impl PartFace {
 
 #[cfg(test)]
 mod tests {
-    use game_voxel::FaceFlags;
+    use game_voxel::appearance::FaceFlags;
 
     use super::*;
 
@@ -175,10 +179,10 @@ mod tests {
             light: [255; 4],
         };
         assert_eq!(PartFace::unpack(vertex.pack()), None);
-        let far = game_voxel::MAX_OFFSET.cast_signed();
+        let far = game_voxel::appearance::MAX_OFFSET.cast_signed();
         for away in [
-            game_voxel::Away::By([-far, 0, far]),
-            game_voxel::Away::Turned {
+            game_voxel::appearance::Away::By([-far, 0, far]),
+            game_voxel::appearance::Away::Turned {
                 column: [0, 2],
                 sixteenths: 1,
             },

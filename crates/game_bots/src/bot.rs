@@ -9,7 +9,10 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
 use bevy::app::ScheduleRunnerPlugin;
 use bevy::prelude::*;
-use game_content::{ContentHash, VerifiedContent, verify_snapshot};
+use game_content::{
+    ContentHash,
+    snapshot::{VerifiedContent, verify_snapshot},
+};
 use game_net::{
     DEV_PRIVATE_KEY, IntentChannel, LocalInputMarker, MoveAction, MoveActionState, NetClientPlugin,
     PROTOCOL_ID, PreGameChannel, WriteMoveInput,

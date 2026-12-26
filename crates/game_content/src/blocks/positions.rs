@@ -4,7 +4,7 @@
 //! pays nothing.
 
 use super::packs::PackSource;
-use crate::{ContentError, LoadError, PackManifest};
+use crate::{ContentError, LoadError, pack::PackManifest};
 
 /// `error` with the file and the line of each mistake that had none. `manifests` are those of
 /// `packs`, in the same order.

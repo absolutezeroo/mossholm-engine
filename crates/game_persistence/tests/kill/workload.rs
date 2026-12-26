@@ -12,8 +12,8 @@ use game_persistence::{
 };
 use game_protocol::{ChunkPayload, EncodedChunk, ItemId, PlayerId};
 use game_voxel::{
-    BlockId, ChunkPos, ChunkRevision, ChunkStorage, ColumnMask, LocalPos, SubBlockPos, Top,
-    WORLD_MAX_Y, WORLD_MIN_Y,
+    BlockId, ChunkPos, ChunkRevision, ChunkStorage, LocalPos, SubBlockPos, Top, WORLD_MAX_Y,
+    WORLD_MIN_Y, chunk::ColumnMask,
 };
 
 use super::{

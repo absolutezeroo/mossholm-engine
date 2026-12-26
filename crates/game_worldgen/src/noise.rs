@@ -7,7 +7,7 @@
 //! library: the golden chunk hashes are the guard.
 
 use fastnoise_lite::{FastNoiseLite, FractalType, NoiseType};
-use game_content::{Fractal, NoiseBasis, NoiseSettings};
+use game_content::worldgen::{Fractal, NoiseBasis, NoiseSettings};
 
 use crate::hash;
 
@@ -48,7 +48,7 @@ impl Noise2d {
             Fractal::Fbm => FractalType::FBm,
             Fractal::Ridged => FractalType::Ridged,
         }));
-        // At most 16 (`game_content::validate_worldgen`); `min` keeps the cast lossless.
+        // At most 16 (`game_content::worldgen::validate_worldgen`); `min` keeps the cast lossless.
         noise.set_fractal_octaves(Some(settings.octaves.min(64) as i32));
         noise.set_fractal_gain(Some(settings.gain));
         noise.set_fractal_lacunarity(Some(settings.lacunarity));

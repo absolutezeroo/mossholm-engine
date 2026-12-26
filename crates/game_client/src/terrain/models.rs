@@ -12,7 +12,9 @@ use bevy::math::Vec3A;
 use bevy::prelude::*;
 use bevy::shape::Aabb3d;
 use game_voxel::{
-    BlockAppearances, ChunkModels, ChunkPos, MODEL_UNITS, ModelCell, ModelCorner, Moved,
+    ChunkPos,
+    appearance::{BlockAppearances, MODEL_UNITS, ModelCorner, Moved},
+    mesher::{ChunkModels, ModelCell},
 };
 
 use super::chunks::packed_mesh;

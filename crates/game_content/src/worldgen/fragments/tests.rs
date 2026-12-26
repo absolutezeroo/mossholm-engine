@@ -2,7 +2,10 @@
 //! by salt, conflicts naming both packs, the whole validated.
 
 use super::*;
-use crate::{FieldNode, LoadError, load_worldgen};
+use crate::{
+    LoadError,
+    worldgen::{FieldNode, load_worldgen},
+};
 
 const SHIPPED_WORLDGEN: &str =
     include_str!("../../../../../content/mossholm_survival/worldgen.ron");
@@ -580,7 +583,7 @@ fn packs_add_surface_rules_and_replace_them_by_name() {
     bare.surface.clear();
     let order = |fragments: &[FragmentSource<'_>]| -> Vec<String> {
         let merged = merge_worldgen(&bare, fragments, &registry()).unwrap();
-        crate::surface_order(&merged.surface)
+        crate::worldgen::surface_order(&merged.surface)
             .iter()
             .map(|rule| rule.name.clone())
             .collect()

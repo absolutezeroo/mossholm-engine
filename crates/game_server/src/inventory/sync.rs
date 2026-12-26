@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use bevy::prelude::*;
-use game_content::ItemRegistry;
+use game_content::items::ItemRegistry;
 use game_net::UiChannel;
 use game_protocol::{BoundedList, Container, MAX_SLOT_CHANGES, SlotChange, UiToClient, WireStack};
 use game_sim::Items;

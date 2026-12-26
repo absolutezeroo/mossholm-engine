@@ -77,7 +77,7 @@ impl Waiting {
 /// The chunks a signal may come from, or go to: no network goes farther than twice the steps of a
 /// signal, and reads a cell past it, less than a chunk.
 fn in_reach(chunk: ChunkPos) -> impl Iterator<Item = ChunkPos> {
-    const _: () = assert!(2 * (game_content::MAX_SIGNAL as i32) < game_voxel::CHUNK_SIZE);
+    const _: () = assert!(2 * (game_content::blocks::MAX_SIGNAL as i32) < game_voxel::CHUNK_SIZE);
     let around = (-1..=1).flat_map(|x| (-1..=1).map(move |y| (x, y)));
     let around = around.flat_map(|(x, y)| (-1..=1).map(move |z| (x, y, z)));
     around.map(move |(x, y, z)| chunk.offset(x, y, z))

@@ -11,7 +11,8 @@ use std::collections::BTreeMap;
 use game_persistence::{StoredTimed, TimedRecord};
 use game_sim::{FULL_SPEED, ProcessRecord, Reached, process_seed};
 use game_voxel::{
-    BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkRevision, LocalPos, is_sky_blocker,
+    BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkRevision, LocalPos,
+    light::is_sky_blocker,
 };
 
 use super::updates::TimedRows;

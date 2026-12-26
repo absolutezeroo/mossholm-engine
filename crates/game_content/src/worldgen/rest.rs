@@ -5,9 +5,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use game_voxel::{BlockId, BlockRegistry, BlockType, Cell, Face, FaceSupport};
+use game_voxel::{BlockId, BlockRegistry, Cell, Face, registry::BlockType, shape::FaceSupport};
 
-use crate::{Flooding, FluidReaction, FluidRule};
+use crate::blocks::{Flooding, FluidReaction, FluidRule};
 
 /// Keeps this hash apart from every other; a change of what is hashed changes the number.
 const DOMAIN: &[u8] = b"mossholm fluid rest v1\0";

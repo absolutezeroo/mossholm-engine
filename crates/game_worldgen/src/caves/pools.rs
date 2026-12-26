@@ -1,5 +1,5 @@
 //! Cave pools (ADR 0047): still fluid lying in the caves, from
-//! `caves.pools` (`game_content::CavePools`).
+//! `caves.pools` (`game_content::worldgen::CavePools`).
 //!
 //! **A pool is a shape, not a cave.** Each height of a family has a 2D noise: where it is above
 //! the threshold, a bowl reaches from the surface down, deeper as the noise rises. Whether a cell
@@ -16,7 +16,7 @@
 //! ceilings and decorations grow on it as on any other. An entrance that would cross a bowl is
 //! not sited: a pool never plugs one.
 
-use game_content::{CavePools, NoiseSettings};
+use game_content::worldgen::{CavePools, NoiseSettings};
 use game_voxel::{BlockRegistry, CHUNK_SIZE};
 
 use crate::WorldGenError;

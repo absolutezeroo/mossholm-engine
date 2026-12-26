@@ -12,7 +12,8 @@ use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui_widgets::Button;
 use game_content::{
-    Click, Element, ElementKind, MENUS, PackManifest, ScreenLook, check_menu, menu_texture_ids,
+    pack::PackManifest,
+    screens::{Click, Element, ElementKind, MENUS, ScreenLook, check_menu, menu_texture_ids},
 };
 
 use crate::content;
@@ -41,7 +42,7 @@ impl Default for Menus {
                 .from_str(spec.built_in)
                 .ok()?;
             let look = MenuLook {
-                pack: game_content::ENGINE_PACK_ID.to_owned(),
+                pack: game_content::pack::ENGINE_PACK_ID.to_owned(),
                 look: Arc::new(look),
             };
             Some((spec.name, look))
@@ -59,7 +60,7 @@ fn load(content_dir: &Path) -> (Menus, Vec<String>) {
         errors.push(format!("{error:#}"));
         Vec::new()
     });
-    packs.sort_by_key(|id| id != game_content::ENGINE_PACK_ID);
+    packs.sort_by_key(|id| id != game_content::pack::ENGINE_PACK_ID);
     let mut read = Vec::with_capacity(packs.len());
     let mut textures = BTreeSet::new();
     for id in packs {
@@ -101,7 +102,7 @@ fn load(content_dir: &Path) -> (Menus, Vec<String>) {
 fn pack(content_dir: &Path, id: &str) -> anyhow::Result<(PackManifest, Vec<String>)> {
     let dir = content_dir.join(id);
     let path = dir.join("pack.ron");
-    let manifest = game_content::parse_manifest(&content::read_file(&path)?)
+    let manifest = game_content::pack::parse_manifest(&content::read_file(&path)?)
         .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
     let gui = dir.join("assets/textures/gui");
     let mut textures = content::read_optional_folder(&gui, content::list_files)?;

@@ -1,6 +1,6 @@
 //! `moving` in an appearance file (ADR 0059): the parts of a block's look that turn, slide or
 //! grow, by its state and as time goes. Checked here like the rest of the file, then resolved for
-//! each state into the plain numbers of [`game_voxel::MovingLooks`]; nothing of it is known to the
+//! each state into the plain numbers of [`game_voxel::appearance::MovingLooks`]; nothing of it is known to the
 //! server, which only knows states.
 
 mod check;
@@ -8,13 +8,13 @@ mod placed;
 
 use std::collections::BTreeMap;
 
-use game_voxel::{
+use game_voxel::appearance::{
     EaseCurve, MAX_MOVING_PARTS, MOVING_UNITS, MovingRender, PoseClip, PoseKey, Stance,
 };
 use serde::Deserialize;
 
 use super::{FaceName, Textures, Tint};
-use crate::Condition;
+use crate::blocks::Condition;
 
 pub(super) use check::{check, check_block};
 pub(super) use placed::{Part, parts};

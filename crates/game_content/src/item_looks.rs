@@ -14,7 +14,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
 
 use crate::{
-    ContentError, ItemRegistry, LoadError, PackManifest, file_stem, is_pack_path, parse_ron_with,
+    ContentError, LoadError, file_stem, is_pack_path, items::ItemRegistry, pack::PackManifest,
+    parse_ron_with,
 };
 
 /// The most bytes one item look file may have, checked before it is parsed.

@@ -1,5 +1,5 @@
 //! Caves (ADR 0015 caves amendment, plan `docs/specs/caves.md`, steps C2 to C4): carved after
-//! stratification, from `worldgen.ron`'s `caves` (`game_content::CaveSettings`).
+//! stratification, from `worldgen.ron`'s `caves` (`game_content::worldgen::CaveSettings`).
 //!
 //! **Sealed from above.** Each block column's caves stay from the band's `bottom` up to its
 //! **limit**, `clearance` blocks below the bottom of its own terrain band: below a column's band
@@ -36,7 +36,7 @@ mod pools;
 
 use std::sync::Arc;
 
-use game_content::{CaveSettings, CaveSurface, CaveTerm, MAX_FORMATION_SINK};
+use game_content::worldgen::{CaveSettings, CaveSurface, CaveTerm, MAX_FORMATION_SINK};
 use game_voxel::{BlockId, BlockPos, BlockRegistry, CHUNK_SIZE};
 
 use crate::column::{COLUMNS, ColumnData};
@@ -182,7 +182,7 @@ impl Caves {
         registry: &BlockRegistry,
     ) -> Result<Self, WorldGenError> {
         let cover =
-            |cover: &Option<game_content::CaveCover>| -> Result<Option<Cover>, WorldGenError> {
+            |cover: &Option<game_content::worldgen::CaveCover>| -> Result<Option<Cover>, WorldGenError> {
                 cover
                     .as_ref()
                     .map(|cover| {

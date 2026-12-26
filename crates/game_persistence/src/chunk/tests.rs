@@ -2,8 +2,8 @@
 
 use game_protocol::{ChunkPayload, EncodedChunk};
 use game_voxel::{
-    BlockId, CHUNK_FORMAT_VERSION, ChunkPos, ChunkStorage, LocalPos, MAX_COMPRESSED_CHUNK_LEN,
-    MAX_ENCODED_CHUNK_LEN, WORLD_HALF_EXTENT, WORLD_MAX_Y, WORLD_MIN_Y,
+    BlockId, ChunkPos, ChunkStorage, LocalPos, WORLD_HALF_EXTENT, WORLD_MAX_Y, WORLD_MIN_Y,
+    chunk::{CHUNK_FORMAT_VERSION, MAX_COMPRESSED_CHUNK_LEN, MAX_ENCODED_CHUNK_LEN},
 };
 use proptest::prelude::*;
 

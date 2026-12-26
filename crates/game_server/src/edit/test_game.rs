@@ -56,7 +56,7 @@ pub(crate) struct Game {
     pub presses: Vec<BlockPos>,
     pub now: u32,
     /// What the packs say of the blocks that change as time passes ([`Self::time`]).
-    pub aging: game_content::Timed,
+    pub aging: game_content::blocks::Timed,
     pub timed: TimedLimits,
     pub spreads: SpreadLimits,
     pub signals: SignalLimits,
@@ -153,7 +153,7 @@ impl Game {
     pub fn of(files: &[(&str, &str)]) -> Self {
         let mut files = files.to_vec();
         files.sort_unstable();
-        let loaded = game_content::load_packs(&[game_content::PackSource {
+        let loaded = game_content::blocks::load_packs(&[game_content::blocks::PackSource {
             dir: ENGINE_DIR,
             manifest: ENGINE_MANIFEST,
             block_files: &files,
@@ -167,7 +167,7 @@ impl Game {
     }
 
     /// No chunk loaded, and the blocks of these packs. Time does nothing before [`Self::time`].
-    pub fn with(loaded: game_content::LoadedPacks) -> Self {
+    pub fn with(loaded: game_content::blocks::LoadedPacks) -> Self {
         let rules = ContentRules {
             timed: Arc::default(),
             ..ContentRules::new(&loaded.rules, &loaded.registry, TimedWorld::default())

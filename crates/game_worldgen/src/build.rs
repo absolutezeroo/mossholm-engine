@@ -3,8 +3,8 @@
 
 use std::collections::BTreeMap;
 
-use game_content::{FluidRule, WorldgenSettings};
-use game_voxel::{BlockRegistry, WORLD_MIN_Y, is_seen_from_afar, is_sky_blocker};
+use game_content::{blocks::FluidRule, worldgen::WorldgenSettings};
+use game_voxel::{BlockRegistry, WORLD_MIN_Y, far::is_seen_from_afar, light::is_sky_blocker};
 
 use crate::caves::Caves;
 use crate::column::{ColumnCache, ColumnSampler, Held};
@@ -14,7 +14,7 @@ use crate::sea::{Fluid, Sea};
 use crate::{Blocks, Floor, WorldGenError, WorldGenerator, biome, block_id, hash, work};
 
 impl WorldGenerator {
-    /// Validates `settings` against `registry` (`game_content::validate_worldgen`: every
+    /// Validates `settings` against `registry` (`game_content::worldgen::validate_worldgen`: every
     /// block it names must exist), resolves those blocks and checks that the terrain fits in
     /// the world's height. For settings whose courses hold nothing, or without any:
     /// [`Self::with_fluids`] builds any.
@@ -35,7 +35,7 @@ impl WorldGenerator {
         registry: &BlockRegistry,
         fluids: &BTreeMap<String, FluidRule>,
     ) -> Result<Self, WorldGenError> {
-        let errors = game_content::validate_worldgen(settings, registry);
+        let errors = game_content::worldgen::validate_worldgen(settings, registry);
         if !errors.is_empty() {
             return Err(WorldGenError::Invalid(errors));
         }
@@ -53,7 +53,7 @@ impl WorldGenerator {
             shore_block: block_id(registry, &settings.shore_block)?,
             floor,
             biomes: biome::resolve_layers(&settings.biomes, registry)?,
-            rules: game_content::surface_order(&settings.surface)
+            rules: game_content::worldgen::surface_order(&settings.surface)
                 .into_iter()
                 .map(|rule| {
                     let filler = rule.filler.as_ref();

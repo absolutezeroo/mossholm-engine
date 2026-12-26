@@ -44,7 +44,7 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use game_protocol::{ChunkPayload, EncodedChunk, PayloadTooLarge, WorldToClient};
 use game_sim::Tick;
-use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage, CompressError};
+use game_voxel::{BlockId, ChunkPos, ChunkRevision, ChunkStorage, chunk::CompressError};
 
 use crate::streaming::{ChunkStream, Interest};
 

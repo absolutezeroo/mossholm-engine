@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use game_voxel::{BlockId, BlockRegistry, MAX_BRANCH_RADIUS};
+use game_voxel::{BlockId, BlockRegistry, shape::MAX_BRANCH_RADIUS};
 
 use super::scatter::validate_scatters;
 use super::{

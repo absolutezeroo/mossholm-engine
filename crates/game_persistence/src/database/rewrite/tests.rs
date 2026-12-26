@@ -7,7 +7,7 @@ use crate::test_support::{
     TempDir, Value, block_on, commit, edit, execute, key, open, uniform_checkpoint,
 };
 use crate::{MetaKey, Outcome, Request, SkyRow, SkyWrite, SurfaceEntry, SurfaceWrite, TickBatch};
-use game_voxel::ColumnMask;
+use game_voxel::chunk::ColumnMask;
 
 /// Chunk keys of the journal rows, in order.
 async fn journal_chunks(db: &Database) -> Vec<i64> {

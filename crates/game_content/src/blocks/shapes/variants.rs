@@ -2,7 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use game_voxel::{Box16, CellTurn, CornerShapes, Face, FaceSupport, Footprint, Shape, StateShapes};
+use game_voxel::{
+    Face,
+    shape::{Box16, CellTurn, CornerShapes, FaceSupport, Footprint, Shape, StateShapes},
+};
 
 use super::box_of;
 use super::states::local_shapes;
@@ -11,7 +14,7 @@ use crate::blocks::BlockEntry;
 use crate::blocks::components::Component;
 
 /// A connected block's 16 variants (ADR 0034 amendment of 2026-12-19), in mask order (bit `i`
-/// for `game_voxel::CONNECTION_FACES[i]`: north, east, south, west): the post, and the arm
+/// for `game_voxel::shape::CONNECTION_FACES[i]`: north, east, south, west): the post, and the arm
 /// (authored toward the front, north) turned toward each side of the mask, **concatenated**
 /// (never `Shape::union`, which would cut the rails apart); an arm and the arm across the
 /// post merge into one rail through it when their sections match and the post spans the gap,
@@ -22,7 +25,7 @@ pub(in crate::blocks) fn connected_variants(
     arm: &[[u8; 6]],
     straight_post: bool,
     collides: bool,
-) -> Result<[CornerShapes; game_voxel::CONNECTION_VARIANTS], String> {
+) -> Result<[CornerShapes; game_voxel::shape::CONNECTION_VARIANTS], String> {
     if post.is_empty() || arm.is_empty() {
         return Err("`connected` needs a `post` and an `arm`, each one box at least".to_owned());
     }
@@ -47,7 +50,7 @@ pub(in crate::blocks) fn connected_variants(
     };
     // North, east, south, west: no turn, three quarters, two, one.
     let arms = [toward(0)?, toward(3)?, toward(2)?, toward(1)?];
-    let mut variants: [CornerShapes; game_voxel::CONNECTION_VARIANTS] =
+    let mut variants: [CornerShapes; game_voxel::shape::CONNECTION_VARIANTS] =
         std::array::from_fn(|_| CornerShapes::default());
     for (mask, slot) in variants.iter_mut().enumerate() {
         // A smooth wall: two opposite sides only (north and south, or east and west).
@@ -124,7 +127,7 @@ pub(in crate::blocks) fn tapered_variants(
     middle: &[[u8; 6]],
     tip: &[[u8; 6]],
     values: &BTreeMap<&str, &str>,
-) -> Result<[CornerShapes; game_voxel::CONNECTION_VARIANTS], String> {
+) -> Result<[CornerShapes; game_voxel::shape::CONNECTION_VARIANTS], String> {
     let [base, middle, tip] = tapered_parts(base, middle, tip)?;
     let turn = turn_of(values);
     let flipped = is_flipped(values);
@@ -213,7 +216,7 @@ fn through_rails(mut boxes: Vec<Box16>, post: &[Box16]) -> Vec<Box16> {
 /// offers cannot depend on its neighbours. Its post; for a smooth wall, only what its straight
 /// runs share with its post.
 pub(super) fn common_support(
-    variants: &[CornerShapes; game_voxel::CONNECTION_VARIANTS],
+    variants: &[CornerShapes; game_voxel::shape::CONNECTION_VARIANTS],
 ) -> [FaceSupport; 6] {
     Face::ALL.map(|face| {
         let rows = variants

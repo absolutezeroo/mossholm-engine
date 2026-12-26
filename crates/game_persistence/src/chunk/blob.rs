@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 use game_protocol::ChunkPayload;
 use game_voxel::{
-    CHUNK_FORMAT_VERSION, ChunkStorage, MAX_COMPRESSED_CHUNK_LEN, MAX_ENCODED_CHUNK_LEN,
+    ChunkStorage,
+    chunk::{CHUNK_FORMAT_VERSION, MAX_COMPRESSED_CHUNK_LEN, MAX_ENCODED_CHUNK_LEN},
 };
 
 use crate::DbError;

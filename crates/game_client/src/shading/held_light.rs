@@ -13,7 +13,7 @@ use bevy::asset::AssetEventSystems;
 use bevy::prelude::*;
 use bevy::render::storage::ShaderBuffer;
 use game_sim::{Blocks, Bodies, BodyState};
-use game_voxel::{Emission, MAX_LIGHT_LEVEL};
+use game_voxel::light::{Emission, MAX_LIGHT_LEVEL};
 
 use crate::player::control::{LocalPlayer, SelectedBlock, placeable_blocks};
 use crate::units::to_blocks_f32;

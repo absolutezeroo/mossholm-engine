@@ -14,7 +14,7 @@
 use std::path::{Path, PathBuf};
 
 use bevy::log::warn;
-use game_content::ConsentToken;
+use game_content::missing::ConsentToken;
 use game_persistence::{BackupError, DbError, MetaKey, WorldProbe};
 use game_worldgen::{GENERATOR_VERSION, SUPPORTED_GENERATOR_VERSIONS};
 

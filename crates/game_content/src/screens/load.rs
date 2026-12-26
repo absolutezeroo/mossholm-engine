@@ -12,7 +12,10 @@ use super::{
     ScreenPack, Screens, SlotLook, ValueKind,
 };
 use crate::{
-    ContentError, LoadError, PackManifest, file_stem, is_text_key, is_valid_pack_id, parse_ron_with,
+    ContentError, LoadError, file_stem,
+    lang::is_text_key,
+    pack::{PackManifest, is_valid_pack_id},
+    parse_ron_with,
 };
 
 /// Every screen of `packs` by `pack:name`.

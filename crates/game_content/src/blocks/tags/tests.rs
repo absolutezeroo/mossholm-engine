@@ -1,5 +1,8 @@
 use super::*;
-use crate::{LoadError, LoadedPacks, PackSource, load_packs};
+use crate::{
+    LoadError,
+    blocks::{LoadedPacks, PackSource, load_packs},
+};
 
 const ENGINE: &str = r#"(id: "mossholm", version: "0.1.0", api_version: 1)"#;
 const AIR: (&str, &str) = ("air.ron", "(solid: false, color: (0, 0, 0))");
@@ -198,7 +201,7 @@ fn the_single_pack_loader_refuses_tags() {
         AIR,
         ("dirt.ron", r#"(color: (1, 2, 3), tags: ["mossholm:soil"])"#),
     ];
-    let result = crate::load_engine_pack("content/mossholm", ENGINE, &files);
+    let result = crate::blocks::load_engine_pack("content/mossholm", ENGINE, &files);
     let Err(LoadError::Invalid(found)) = result else {
         panic!("expected content errors, got {result:?}");
     };
@@ -235,14 +238,16 @@ fn a_plant_naming_a_tag_stands_on_every_packs_soil() {
         &[("loam.ron", r#"(color: (1, 2, 3), tags: ["game:soil"])"#)],
     );
     let content = load(&[game, peat, loam]).unwrap().registry;
-    let rows: Vec<game_voxel::BlockNameRow> = content
+    let rows: Vec<game_voxel::registry::BlockNameRow> = content
         .iter()
-        .map(|(id, name, _, _)| game_voxel::BlockNameRow {
+        .map(|(id, name, _, _)| game_voxel::registry::BlockNameRow {
             id,
             name: name.to_owned(),
         })
         .collect();
-    let world = crate::assign_block_ids(&content, &rows).unwrap().registry;
+    let world = crate::blocks::assign_block_ids(&content, &rows)
+        .unwrap()
+        .registry;
     for registry in [&content, &world] {
         let id = |name: &str| registry.id_of(name).unwrap();
         let flower = id("game:flower");
@@ -359,7 +364,7 @@ fn fences_of_two_packs_sharing_a_group_tag_join() {
 /// walls of any material, open or closed; its front and back join nothing.
 #[test]
 fn a_gates_sides_join_fences_and_walls_whatever_its_opening() {
-    use game_voxel::{CONNECTION_FACES, Cell, Face};
+    use game_voxel::{Cell, Face, shape::CONNECTION_FACES};
     let registry = crate::test_support::shipped_registry();
     let id = |key: &str| registry.id_of(key).unwrap();
     let bit = |face: Face| 1 << CONNECTION_FACES.iter().position(|f| *f == face).unwrap();
@@ -476,10 +481,10 @@ fn the_shipped_games_tags_are_filled_and_change_no_content() {
     assert!(bare.tags["mossholm_survival:soil"].members.is_empty());
     assert_eq!(bare.registry, shipped.registry);
     assert_eq!(
-        crate::build_snapshot(&bare.registry, &bare.items, &bare.bodies, &bare.screens)
+        crate::snapshot::build_snapshot(&bare.registry, &bare.items, &bare.bodies, &bare.screens)
             .unwrap()
             .hash,
-        crate::build_snapshot(
+        crate::snapshot::build_snapshot(
             &shipped.registry,
             &shipped.items,
             &shipped.bodies,

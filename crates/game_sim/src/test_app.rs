@@ -6,7 +6,7 @@ use std::sync::LazyLock;
 use bevy::ecs::schedule::ScheduleBuildSettings;
 use bevy::prelude::*;
 use bevy::time::TimeUpdateStrategy;
-use game_voxel::{AIR_NAME, BlockDef, BlockFlags, BlockId, BlockRegistry};
+use game_voxel::{AIR_NAME, BlockFlags, BlockId, BlockRegistry, registry::BlockDef};
 
 use crate::{Blocks, SimPlugin};
 

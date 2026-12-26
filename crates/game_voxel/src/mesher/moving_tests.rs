@@ -226,7 +226,7 @@ fn the_blocks_share_out_a_scattered_clip() {
         .collect();
     let padded = sample_blocks(ChunkPos::new(0, 0, 0), &blocks);
     let mesh = mesh_greedy(&padded, &registry(), &looks());
-    let mut seen = [0; crate::MOVING_PHASES as usize];
+    let mut seen = [0; crate::appearance::MOVING_PHASES as usize];
     for of in &mesh.moving {
         seen[usize::from(of.phase)] += 1;
     }

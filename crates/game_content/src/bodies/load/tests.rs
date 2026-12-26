@@ -1,7 +1,7 @@
 use game_voxel::SUB_BLOCK_UNITS as U;
 
 use super::*;
-use crate::parse_manifest;
+use crate::pack::parse_manifest;
 
 fn manifest(id: &str, rest: &str) -> PackManifest {
     parse_manifest(&format!(
@@ -90,7 +90,7 @@ fn a_file_is_read_in_its_authors_units() {
             sneak: Some(300),
             half_life_ms: Some(60),
             step_up: Some(U),
-            edge_guard: Some(crate::EdgeGuard::Sneaking),
+            edge_guard: Some(crate::bodies::EdgeGuard::Sneaking),
             ..BodyWalk::default()
         },
         jump: BodyJump {
@@ -224,7 +224,10 @@ fn bodies_based_on_each_other_are_refused_once() {
 
 #[test]
 fn a_name_too_long_is_told_at_its_file() {
-    let file = format!("{}.ron", "a".repeat(game_voxel::MAX_BLOCK_NAME_LEN));
+    let file = format!(
+        "{}.ron",
+        "a".repeat(game_voxel::registry::MAX_BLOCK_NAME_LEN)
+    );
     let faults = faults(one(&[(&file, "()")]));
     assert_eq!(faults.len(), 1, "{faults:#?}");
     assert!(

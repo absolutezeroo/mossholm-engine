@@ -2,7 +2,11 @@
 //! each switch closes its own mode and leaves the others.
 
 use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
-use game_voxel::{BlockRegistry, Climb, Drag, Lift};
+use game_voxel::{
+    BlockRegistry,
+    motion::{Drag, Lift},
+    surface::Climb,
+};
 
 use super::*;
 use crate::physics::body::{ClimbMotion, Feels, JumpMotion};
@@ -113,7 +117,7 @@ fn climb_and_fluid() -> (VoxelWorld, BlockRegistry) {
         drop_off: 1, slope_search: 4), motion: (half_life_ms: 155, sprint_half_life_ms: 329, \
         swim: 2.0, sprint: 4.0, rise: 3.5, sink: 0.5, current: 1.4), contact: (breathable: \
         false, damage: 0, ignites: false, extinguishes: true, resets_fall: true))])";
-    let registry = game_content::load_engine_pack(
+    let registry = game_content::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[
@@ -337,7 +341,7 @@ fn letting_go_cuts_a_jump_short() {
 /// What the jump did not give is not cut: a rebound faster than it, a rise that carries it on.
 #[test]
 fn letting_go_cuts_nothing_but_the_jump() {
-    let registry = game_content::load_engine_pack(
+    let registry = game_content::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[

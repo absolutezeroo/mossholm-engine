@@ -1,4 +1,8 @@
-use game_voxel::{BlockAppearance, BlockId, FINE_TURN_COS_SIN, texture_axes};
+use game_voxel::{
+    BlockId,
+    appearance::{BlockAppearance, FINE_TURN_COS_SIN},
+    mesher::texture_axes,
+};
 
 use super::*;
 
@@ -50,7 +54,7 @@ fn a_vertex_round_trips_through_its_three_words() {
 /// light level a box can have.
 #[test]
 fn a_moved_vertex_keeps_its_face_light_and_position() {
-    let far = game_voxel::MAX_OFFSET.cast_signed();
+    let far = game_voxel::appearance::MAX_OFFSET.cast_signed();
     let mut count = 0;
     for face in Face::ALL {
         for by in (-far..=far).flat_map(|by| [[by, 0, -by], [far, by, -far], [-far, -by, by]]) {

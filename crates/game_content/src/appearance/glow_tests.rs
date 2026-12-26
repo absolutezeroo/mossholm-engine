@@ -16,7 +16,7 @@ fn registry() -> BlockRegistry {
             r#"(color: (1, 2, 3), properties: {"lit": bool}, default: {"lit": "true"})"#,
         ),
     ];
-    crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
+    crate::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
 }
 
 fn load_with(

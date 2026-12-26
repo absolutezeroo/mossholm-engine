@@ -21,7 +21,7 @@ Each step is one change with its own gate. No field is parsed before it acts, so
 | 1 | ADR 0055, this plan, the golden of the movement rules (`golden_movement_rules.rs`, beside the courses of `golden_trajectory.rs`) | Recorded from the unmodified simulation | Done 2026-12-24: 51 scenarios recorded on the unmodified simulation, pending the owner's review |
 | 2 | The body as a parameter: `Body` and its per-tick values in code; `step_player` and what it calls take them | Golden unchanged | Done 2026-12-24: both goldens unchanged, the tick about 3 % faster on `step_player` |
 | 3 | Every other reader: placement, rescue, edits, aim, camera, light samples, animation, debug boxes, first spawn | No public size, eye or reach constant left | Done 2026-12-24 |
-| 4 | Derivation: outcomes to integers, dead zones, cell bound, composition with surfaces | Proptests over the ranges; the engine's body exact | Done 2026-12-25 (`game_content::Body`, `BodyMotion::of`) |
+| 4 | Derivation: outcomes to integers, dead zones, cell bound, composition with surfaces | Proptests over the ranges; the engine's body exact | Done 2026-12-25 (`game_content::bodies::Body`, `BodyMotion::of`) |
 | 5 | `BodyState`, replicated and predicted, still one body | Wire goldens for the owner's review; rollback tests | Done 2026-12-25 (protocol v20; the resource `Bodies`; wire goldens approved by the owner). A body the server changes costs its owner one correction. Not tested: a correction when the client leads by more than the 20 ticks of the rollback window |
 | 6 | Postures and the growing rule; camera smoothing outside replay | Wall tests; `reviewer` | Done 2026-12-25. A body kept low by a ceiling walks at its sneaking speed; a player is saved without its posture, so placement tries the low boxes where it was saved before lifting it. Not done: the drawn model does not lie down for a posture (its clips do not know them). To know: an edit held past its tick is judged from the eyes of the posture held then; a posture moving them by more than `REACH_SLACK` could have an honest edit at the limit refused |
 | 7 | New movement rules, one change each: edge guard, minimum jump and sprint boost, backward and sideways, `stop_half_life_ms`, `step_down`, `air.sprint` and `air.sneak`, `fall.falling`, `feels`, shares of `swim` and `climb`, `can`; to decide: a small acceleration held by `damp` on a slippery floor (the engine's body sneaking diagonally at slip 990) | Golden unchanged each time | Done 2026-12-25, the goldens unchanged: every field of the tables below acts (`MoveState` gains `jumping` for `jump.min_height`, protocol v20). Left as it is, for the owner to decide: the slippery floor, whose mend would move the engine's own player and its golden; no shipped floor is that slippery. Before a shipped body turns the edge guard on: a leg along an edge in the `step_player` bench (about 20 sweeps a tick there, 44 at most) |
@@ -31,7 +31,7 @@ Each step is one change with its own gate. No field is parsed before it acts, so
 
 ## Fields
 
-Every field is optional. "Omitted" is the exact engine integer. `game_content::Body` holds them all. All bounds are proposed, to be confirmed by the bench and by play. Shares are decimals, stored in thousandths.
+Every field is optional. "Omitted" is the exact engine integer. `game_content::bodies::Body` holds them all. All bounds are proposed, to be confirmed by the bench and by play. Shares are decimals, stored in thousandths.
 
 ### Shape, per posture
 

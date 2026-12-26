@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 use std::num::NonZeroU16;
 
-use game_content::ItemRegistry;
+use game_content::items::ItemRegistry;
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, Stack};
 use game_protocol::{Container, ItemId, Seen, SlotAction, SlotRef};
 

@@ -5,7 +5,10 @@ use std::sync::LazyLock;
 
 use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_protocol::MoveInput;
-use game_voxel::{BlockId, ChunkPos, ChunkStorage, MAX_SLIP, MAX_SURFACE_FACTOR};
+use game_voxel::{
+    BlockId, ChunkPos, ChunkStorage,
+    surface::{MAX_SLIP, MAX_SURFACE_FACTOR},
+};
 
 use super::*;
 use crate::physics::player::{
@@ -102,7 +105,7 @@ static REGISTRY: LazyLock<BlockRegistry> =
     ];
         let mut files = files;
         files.sort();
-        game_content::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
+        game_content::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
     });
 
 fn id(name: &str) -> BlockId {
@@ -777,5 +780,5 @@ fn climbing_speeds_are_converted_to_the_nearest() {
     assert_eq!(per_tick(2350), CLIMB_UP);
     assert_eq!(per_tick(3000), CLIMB_SPEED);
     assert_eq!(per_tick(0), 0);
-    assert_eq!(per_tick(game_voxel::MAX_CLIMB_SPEED), 2731);
+    assert_eq!(per_tick(game_voxel::surface::MAX_CLIMB_SPEED), 2731);
 }

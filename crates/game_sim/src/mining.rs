@@ -5,7 +5,7 @@
 //! time by its speed; anything else multiplies it by the block's wrong-tool percent. Both round
 //! up, so a block that has a time never breaks at once.
 
-use game_voxel::{Mining, Tool};
+use game_voxel::mining::{Mining, Tool};
 
 #[cfg(test)]
 mod tests;

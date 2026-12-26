@@ -3,7 +3,7 @@
 use bevy::prelude::*;
 use game_server::{Interest, StreamingLimits};
 use game_sim::{Blocks, VoxelWorld};
-use game_voxel::{BlockDef, BlockRegistry, ChunkPos};
+use game_voxel::{BlockRegistry, ChunkPos, registry::BlockDef};
 
 use super::edits::{Game, flat_world};
 use crate::settings::ViewDistance;

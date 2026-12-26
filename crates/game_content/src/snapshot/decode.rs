@@ -2,10 +2,16 @@
 //! registries: every length is checked before its list is allocated.
 
 use game_voxel::{
-    BlockDef, BlockFlags, BlockRegistry, BlockTagDef, BlockType, BlockTypeDef, Branching,
-    CONNECTION_VARIANTS, Carry, Climb, Dampening, Drag, Emission, FluidMotion, Lift,
-    MAX_BLOCK_NAME_LEN, MAX_JOINS, MAX_PROPERTIES, MAX_STATES_PER_BLOCK, Motion, PropertyDef,
-    RegistryError, RowState, Surface,
+    BlockFlags, BlockRegistry,
+    fluid::FluidMotion,
+    light::{Dampening, Emission},
+    motion::{Carry, Drag, Lift, Motion},
+    registry::{
+        BlockDef, BlockTagDef, BlockType, BlockTypeDef, Branching, MAX_BLOCK_NAME_LEN, MAX_JOINS,
+        MAX_PROPERTIES, MAX_STATES_PER_BLOCK, PropertyDef, RegistryError, RowState,
+    },
+    shape::CONNECTION_VARIANTS,
+    surface::{Climb, Surface},
 };
 use serde::de::DeserializeOwned;
 use std::collections::BTreeMap;
@@ -13,7 +19,7 @@ use std::collections::BTreeMap;
 use super::shapes::read_shape_tables;
 use super::{ClimbTuple, MAX_BLOCKS, MotionTuple, SnapshotError};
 use crate::content_hash::{CONTENT_HASH_VERSION, encode_preimage};
-use game_voxel::Tool;
+use game_voxel::mining::Tool;
 
 use crate::bodies::{Body, MAX_BODIES, PackBodies};
 use crate::items::{ItemRegistry, ItemType, MAX_ITEM_TYPES};
@@ -197,7 +203,9 @@ pub(super) fn decode_preimage(
         // A connected type has a group and no corners (`TypeError::BadConnections`), refused
         // here before its variants are allocated (review of C1-C4).
         if connection_count != 0 && (connects.is_none() || corner_count != 0) {
-            return Err(RegistryError::Type(game_voxel::TypeError::BadConnections(name)).into());
+            return Err(
+                RegistryError::Type(game_voxel::registry::TypeError::BadConnections(name)).into(),
+            );
         }
         connections_left =
             connections_left
@@ -330,8 +338,10 @@ pub(super) fn decode_preimage(
             0 => None,
             1 => {
                 let property = reader.take::<u8>()?;
-                let next_count =
-                    reader.len("values a press goes from", game_voxel::MAX_STATES_PER_BLOCK)?;
+                let next_count = reader.len(
+                    "values a press goes from",
+                    game_voxel::registry::MAX_STATES_PER_BLOCK,
+                )?;
                 let mut next = Vec::with_capacity(next_count);
                 for _ in 0..next_count {
                     next.push(reader.take::<Option<u8>>()?);
@@ -342,11 +352,11 @@ pub(super) fn decode_preimage(
                     faces.push(reader.take::<u8>()?);
                 }
                 let sneaking = reader.take::<u8>()?;
-                Some(game_voxel::Interact {
+                Some(game_voxel::interact::Interact {
                     property,
                     next,
                     faces,
-                    sneaking: game_voxel::SneakPress::from_byte(sneaking)
+                    sneaking: game_voxel::interact::SneakPress::from_byte(sneaking)
                         .ok_or(SnapshotError::BadOption(sneaking))?,
                 })
             }
@@ -376,7 +386,7 @@ pub(super) fn decode_preimage(
                         tag => return Err(SnapshotError::BadOption(tag)),
                     };
                 }
-                Some(game_voxel::Remains {
+                Some(game_voxel::registry::Remains {
                     left,
                     keeps: reader.take()?,
                 })
@@ -393,13 +403,15 @@ pub(super) fn decode_preimage(
                 for _ in 0..cell_count {
                     cells.push(reader.take::<[i8; 3]>()?);
                 }
-                let anchor_count =
-                    reader.len("parts a block type is placed by", game_voxel::MAX_PARTS)?;
+                let anchor_count = reader.len(
+                    "parts a block type is placed by",
+                    game_voxel::registry::MAX_PARTS,
+                )?;
                 let mut anchors = Vec::with_capacity(anchor_count);
                 for _ in 0..anchor_count {
                     anchors.push(reader.take::<u8>()?);
                 }
-                Some(game_voxel::MultiCell {
+                Some(game_voxel::registry::MultiCell {
                     cells,
                     anchors,
                     replaces: reader.take()?,
@@ -410,7 +422,7 @@ pub(super) fn decode_preimage(
         // ADR 0021: what mining it takes (the registry checks its bounds).
         let mining = match reader.take::<u8>()? {
             0 => None,
-            1 => Some(game_voxel::Mining {
+            1 => Some(game_voxel::mining::Mining {
                 ticks: reader.take()?,
                 tool: match reader.take::<u8>()? {
                     0 => None,

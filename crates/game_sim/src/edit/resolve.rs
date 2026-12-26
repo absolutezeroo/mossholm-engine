@@ -33,8 +33,8 @@ use game_protocol::PlaceAim;
 use std::borrow::Cow;
 
 use game_voxel::{
-    Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Cell, Face, SUB_BLOCK_UNITS, Shape,
-    face_axis,
+    Aabb, BlockFlags, BlockId, BlockPos, BlockRegistry, Cell, Face, SUB_BLOCK_UNITS,
+    shape::{Shape, face_axis},
 };
 
 use super::trace::{Obstruction, PlaceBranch, PlaceObserver, PlaceStep, PlaceTrace};

@@ -41,7 +41,8 @@ fn work_scenarios() -> Vec<(&'static str, GenerationWork)> {
     // The far view (ADR 0046): an estimated tile reads no chunk column, an exact level 1 tile
     // generates the chunks holding its tops (four chunk columns, with trees).
     let far = tree_generator();
-    let key = game_voxel::TileKey::new(1, 0, 0).expect("tile (0, 0) of level 1 is in the world");
+    let key =
+        game_voxel::far::TileKey::new(1, 0, 0).expect("tile (0, 0) of level 1 is in the world");
     let _ = far.surface_tile(key, game_worldgen::TilePath::Estimated);
     scenarios.push(("far_tile_estimated", far.work()));
     let far = tree_generator();

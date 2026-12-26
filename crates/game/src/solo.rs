@@ -25,7 +25,7 @@ use game_client::{
     AppState, DamagedSummary, GameChoice, InstalledGames, MissingSummary, NewLandSummary, Said,
     SoloRequest, WorldEntry, WorldList, WorldStatus,
 };
-use game_content::{ConsentToken, PackChoice};
+use game_content::{blocks::PackChoice, missing::ConsentToken};
 use game_server::ServerConfig;
 use game_server::missing_content::{ContentStatus, content_status};
 use game_server::new_land::new_land;

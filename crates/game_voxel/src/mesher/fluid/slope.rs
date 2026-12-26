@@ -23,7 +23,7 @@ const LOWEST: u8 = 1;
 
 /// Directions a flow is drawn in, a sixteenth of a turn apart ([`FaceFlags::with_flow`]).
 ///
-/// [`FaceFlags::with_flow`]: crate::FaceFlags::with_flow
+/// [`FaceFlags::with_flow`]: crate::appearance::FaceFlags::with_flow
 const DIRECTIONS: f32 = 16.0;
 
 /// How high a fluid stands in a cell, in sixteenths.
@@ -129,7 +129,7 @@ impl Body<'_> {
     /// when it is still: towards the lower levels beside it, a fall over an open edge counting
     /// a whole block more. The direction the simulation pushes a body in.
     ///
-    /// [`FaceFlags::with_flow`]: crate::FaceFlags::with_flow
+    /// [`FaceFlags::with_flow`]: crate::appearance::FaceFlags::with_flow
     pub fn flow(&self, p: [i32; 3]) -> Option<u8> {
         let own = i32::from(self.level(p)?);
         let (mut x, mut z) = (0, 0);

@@ -259,7 +259,7 @@ fn a_wide_span_costs_more_checks() {
     };
     let game = Game::empty();
     let heap = Cell::single(game.id("heap"));
-    let weights = [0, 2, 4, game_content::MAX_FALL_SPAN].map(|span| {
+    let weights = [0, 2, 4, game_content::blocks::MAX_FALL_SPAN].map(|span| {
         let rules = BTreeMap::from([("mossholm:heap".to_owned(), content(span))]);
         FallRules::new(&rules, &game.registry).weight(heap)
     });

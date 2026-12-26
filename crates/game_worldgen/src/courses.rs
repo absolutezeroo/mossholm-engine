@@ -23,7 +23,7 @@ mod settle;
 use std::ops::Range;
 use std::sync::OnceLock;
 
-use game_content::{
+use game_content::worldgen::{
     CourseHead, CourseSettings, CourseShore, FieldGraph, SplinePoint, WorldgenSettings,
     course_heads,
 };

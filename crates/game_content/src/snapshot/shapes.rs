@@ -1,8 +1,11 @@
 //! Reads the shape tables of a snapshot, and each type's shapes out of them, within their bounds.
 
 use game_voxel::{
-    Box16, CornerShapes, Face, FaceSupport, Footprint, MAX_BOXES_PER_SHAPE, Need, SUPPORT_FULL,
-    SUPPORT_NONE, Shape, ShapeSet, StateShapes,
+    Face,
+    registry::{SUPPORT_FULL, SUPPORT_NONE, ShapeSet},
+    shape::{
+        Box16, CornerShapes, FaceSupport, Footprint, MAX_BOXES_PER_SHAPE, Need, Shape, StateShapes,
+    },
 };
 
 use super::SnapshotError;

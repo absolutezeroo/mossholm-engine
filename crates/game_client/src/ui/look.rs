@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use bevy::sprite::{BorderRect, TextureSlicer};
 use bevy::ui::VisualBox;
 use bevy::ui::widget::NodeImageMode;
-use game_content::{Corner, Flow, Layout, Length};
+use game_content::screens::{Corner, Flow, Layout, Length};
 
 /// `hex` as a colour, `or` without it.
 pub(crate) fn colour(hex: Option<&str>, or: Color) -> Color {

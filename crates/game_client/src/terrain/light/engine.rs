@@ -8,8 +8,9 @@ use std::sync::Arc;
 
 use game_sim::VoxelWorld;
 use game_voxel::{
-    BlockId, BlockPos, BlockRegistry, Cell, ChunkLight, ChunkPos, ChunkStorage, ColumnMask,
-    LightWorld, light_cell,
+    BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage,
+    chunk::ColumnMask,
+    light::{ChunkLight, LightWorld, light_cell},
 };
 
 use super::WorldChunks;

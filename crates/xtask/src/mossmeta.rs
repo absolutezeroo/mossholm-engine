@@ -1,6 +1,6 @@
 //! `cargo xtask mossmeta <file.png.mcmeta>...`: rewrites the animation metadata of an existing
 //! texture pack (Minecraft's `.mcmeta`, JSON, times in ticks of 50 ms) as our `.mossmeta` (RON,
-//! times in milliseconds: `game_content::TextureMeta`). The game reads only the latter.
+//! times in milliseconds: `game_content::texture_meta::TextureMeta`). The game reads only the latter.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};

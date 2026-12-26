@@ -118,7 +118,7 @@ fn place_a_fluid_rejected_whatever_its_flags() {
         .unwrap();
     let blocks = shipped
         .iter()
-        .map(|(id, name, flags, color)| game_voxel::BlockDef {
+        .map(|(id, name, flags, color)| game_voxel::registry::BlockDef {
             name: name.to_owned(),
             flags: if id == water {
                 flags.union(BlockFlags::PLACEABLE)
@@ -222,7 +222,7 @@ fn place_rejected_when_target_chunk_not_loaded() {
 fn a_placement_writes_the_aimed_state_into_air_or_a_replaceable_cell() {
     use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
     use game_protocol::PlaceAim;
-    let registry = game_content::load_engine_pack(
+    let registry = game_content::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[
@@ -285,7 +285,7 @@ fn a_placement_writes_the_aimed_state_into_air_or_a_replaceable_cell() {
 fn a_replaceable_cell_is_taken_whatever_breakable_says_but_never_from_a_player() {
     use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
     use game_protocol::PlaceAim;
-    let registry = game_content::load_engine_pack(
+    let registry = game_content::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[
@@ -347,7 +347,7 @@ fn a_replaceable_cell_is_taken_whatever_breakable_says_but_never_from_a_player()
 fn a_block_that_needs_support_stands_only_on_a_solid_block() {
     use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
     use game_protocol::PlaceAim;
-    let registry = game_content::load_engine_pack(
+    let registry = game_content::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[
