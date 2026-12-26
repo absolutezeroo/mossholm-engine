@@ -27,7 +27,7 @@ use super::{
 };
 use crate::bodies::{BodySource, PackBodies, load_bodies};
 use crate::items::{ItemPack, ItemRegistry, load_items};
-use crate::screens::{MAX_SCREENS, ScreenDefs, load_definitions};
+use crate::screens::{MAX_SCREENS, ScreenDefs, SlotHolder, load_definitions};
 use crate::skies::{PackSkies, SkyPack, load_skies};
 use crate::{
     ContentError, LoadError,
@@ -105,6 +105,9 @@ pub struct ServerRules {
     pub signals: super::components::Signals,
     /// Each type's `script` component: what a mod's script reads of the block (ADR 0050).
     pub scripted: BTreeMap<String, super::components::ScriptedBlock>,
+    /// Each type's `container` component: the screen, `pack:name`, that shows what a cell of it
+    /// holds (ADR 0088).
+    pub containers: BTreeMap<String, String>,
 }
 
 impl LoadedPacks {
@@ -341,6 +344,25 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             });
         }
     }
+    let containers: BTreeMap<String, String> = loaded
+        .iter()
+        .flat_map(|(_, blocks)| blocks)
+        .filter_map(|block| {
+            let screen = super::components::type_container(block)?;
+            let shown = screens
+                .get(screen)
+                .map_or(0, |screen| screen.slots_of(SlotHolder::Block));
+            if shown == 0 {
+                errors.push(ContentError::Screen {
+                    at: block.file.clone(),
+                    message: format!(
+                        "`container`: `{screen}` is no screen with a `from: Block` slot group"
+                    ),
+                });
+            }
+            Some((block.name.clone(), screen.to_owned()))
+        })
+        .collect();
     if screens.len() > MAX_SCREENS {
         errors.push(ContentError::Screen {
             at: "the screens".to_owned(),
@@ -474,6 +496,7 @@ pub fn load_packs<S: AsRef<str>>(packs: &[PackSource<'_, S>]) -> Result<LoadedPa
             spreads,
             signals,
             scripted,
+            containers,
         },
         manifests: loaded.into_iter().map(|(manifest, _)| manifest).collect(),
         sources,

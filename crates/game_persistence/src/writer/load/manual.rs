@@ -35,6 +35,7 @@ impl ManualPlayerLoads {
                 // Never: only player loads use this queue.
                 LoadRequest::Chunk { .. }
                 | LoadRequest::Sky { .. }
+                | LoadRequest::Container { .. }
                 | LoadRequest::Surface { .. } => {}
             }
         }

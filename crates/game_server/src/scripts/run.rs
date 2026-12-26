@@ -146,7 +146,7 @@ impl Present<'_, '_> {
 }
 
 pub(super) fn run_scripts(
-    mut scripts: ResMut<'_, Scripts>,
+    scripts: ResMut<'_, Scripts>,
     mut heard: ResMut<'_, Heard>,
     mut frame: ResMut<'_, FrameEdits>,
     chunks: LoadedChunks<'_>,

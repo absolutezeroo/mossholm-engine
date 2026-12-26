@@ -1,0 +1,209 @@
+//! A container from its use to its closing, without a network nor a database: opened, filled
+//! and emptied through slot actions, held against breaking while it holds something, closed
+//! once out of reach.
+
+use std::num::NonZeroU16;
+use std::sync::Arc;
+
+use game_persistence::{PlayerSession, StoredStack};
+use game_protocol::{Container, ItemId, PlayerId, Seen, SlotAction, SlotRef};
+use game_sim::{Blocks, Bodies, Items, SimPos, Tick, VoxelWorld};
+use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkStorage, SUB_BLOCK_UNITS, SubBlockPos};
+
+use super::*;
+use crate::edit::EditHolds;
+use crate::inventory::requests::{UiRequest, UiRequests, apply_ui_requests};
+use crate::inventory::{InventoryLimits, ItemIds, SlotActionLimits};
+use crate::session::SessionPlayer;
+use crate::world::ChunkSaves;
+
+const CHEST: &str = "mossholm_survival:chest";
+const BLOCK: &str = "mossholm_survival:amethyst_block";
+
+fn feet(x: i32) -> SimPos {
+    let half = SUB_BLOCK_UNITS / 2;
+    SimPos(SubBlockPos::new(
+        x * SUB_BLOCK_UNITS + half,
+        SUB_BLOCK_UNITS,
+        half,
+    ))
+}
+
+/// A server's part that keeps containers, a chest two blocks from a player holding ten blocks.
+fn app() -> (App, Entity, BlockId, BlockPos) {
+    let shipped = game_content::test_support::shipped();
+    let chest = shipped.registry.id_of(CHEST).expect("the shipped chest");
+    let cell = BlockPos::new(2, 1, 0);
+    let mut world = VoxelWorld::default();
+    world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::Uniform(BlockId::AIR));
+    world.set_block(cell, chest).expect("in the loaded chunk");
+    let mut app = App::new();
+    app.insert_resource(BlockContainers(Arc::new(shipped.rules.containers.clone())))
+        .insert_resource(PackScreens {
+            inventory: shipped.screens.number_of("mossholm_survival:inventory"),
+            defs: shipped.screens,
+        })
+        .insert_resource(Blocks(shipped.registry))
+        .insert_resource(Items(shipped.items))
+        .insert_resource(Bodies::default())
+        .insert_resource(world)
+        .insert_resource(ItemIds::default())
+        .insert_resource(InventoryLimits { slots: 36 })
+        .insert_resource(SlotActionLimits {
+            burst: 8,
+            refill_ticks: 1,
+        })
+        .init_resource::<ChunkSaves>()
+        .init_resource::<Tick>()
+        .init_resource::<EditHolds>()
+        .init_resource::<Containers>()
+        .init_resource::<ContainerBlocks>()
+        .add_systems(
+            Update,
+            (follow_content, serve_containers, apply_ui_requests).chain(),
+        );
+    let session = SessionPlayer {
+        player: PlayerId::new(1).unwrap(),
+        session: PlayerSession::FIRST,
+    };
+    let inventory = Inventory::from_stored(vec![StoredStack {
+        item: ItemId::new(1).unwrap(),
+        name: BLOCK.to_owned(),
+        quantity: NonZeroU16::new(10).unwrap(),
+        slot: 0,
+        wear: 0,
+    }]);
+    let player = app.world_mut().spawn((session, inventory, feet(0))).id();
+    app.update();
+    (app, player, chest, cell)
+}
+
+fn used(app: &mut App, player: Entity, cell: BlockPos) {
+    let mut holds = app.world_mut().resource_mut::<EditHolds>();
+    holds.used.push((player, cell));
+    app.update();
+}
+
+fn open(app: &App, player: Entity) -> Option<(u16, BlockPos)> {
+    app.world()
+        .get::<ScreenSession>(player)
+        .unwrap()
+        .container()
+}
+
+/// The whole stack of one side moved to `to`.
+fn moved(app: &mut App, player: Entity, from: SlotRef, to: SlotRef) {
+    let inventory = match from.container {
+        Container::Player => app.world().get::<Inventory>(player).unwrap(),
+        Container::Screen { .. } => {
+            let (_, cell) = open(app, player).expect("open");
+            app.world()
+                .resource::<Containers>()
+                .get(cell)
+                .expect("read")
+        }
+    };
+    let (_, stack) = inventory
+        .iter()
+        .find(|&(slot, _)| slot == from.slot)
+        .expect("a stack there");
+    let action = SlotAction::Move {
+        from: Seen {
+            at: from,
+            item: stack.item,
+            count: stack.quantity,
+            revision: inventory.revision(),
+        },
+        to,
+        count: stack.quantity,
+    };
+    app.world_mut()
+        .get_mut::<UiRequests>(player)
+        .unwrap()
+        .push(UiRequest::Slot(action));
+    app.update();
+}
+
+fn may_break(app: &mut App, chest: BlockId, cell: BlockPos) -> bool {
+    let mut holds = app.world_mut().resource_mut::<EditHolds>();
+    holds.may_break(chest, cell)
+}
+
+#[test]
+fn a_chest_used_opens_takes_stacks_and_is_held_while_it_has_one() {
+    let (mut app, player, chest, cell) = app();
+    // Not read yet: it stays.
+    assert!(!may_break(&mut app, chest, cell));
+    used(&mut app, player, cell);
+    let (session, at) = open(&app, player).expect("opened");
+    assert_eq!(at, cell);
+    assert!(may_break(&mut app, chest, cell), "it holds nothing");
+
+    let mine = SlotRef {
+        container: Container::Player,
+        slot: 0,
+    };
+    let theirs = SlotRef {
+        container: Container::Screen { session },
+        slot: 3,
+    };
+    moved(&mut app, player, mine, theirs);
+    let held = app.world().resource::<Containers>().get(cell).unwrap();
+    let slots: Vec<u16> = held.iter().map(|(slot, _)| slot).collect();
+    assert_eq!(slots, [3]);
+    assert_eq!(
+        app.world().get::<Inventory>(player).unwrap().iter().count(),
+        0
+    );
+    assert!(!may_break(&mut app, chest, cell), "it holds a stack");
+
+    moved(&mut app, player, theirs, mine);
+    assert!(may_break(&mut app, chest, cell), "emptied");
+}
+
+#[test]
+fn a_chest_closes_out_of_reach_and_with_its_block() {
+    let (mut app, player, _, cell) = app();
+    used(&mut app, player, cell);
+    assert!(open(&app, player).is_some());
+    *app.world_mut().get_mut::<SimPos>(player).unwrap() = feet(20);
+    app.update();
+    assert_eq!(open(&app, player), None);
+    // Used from too far, it does not open.
+    used(&mut app, player, cell);
+    assert_eq!(open(&app, player), None);
+
+    *app.world_mut().get_mut::<SimPos>(player).unwrap() = feet(0);
+    used(&mut app, player, cell);
+    assert!(open(&app, player).is_some());
+    app.world_mut()
+        .resource_mut::<VoxelWorld>()
+        .set_block(cell, BlockId::AIR);
+    app.update();
+    assert_eq!(open(&app, player), None);
+}
+
+/// A container still being read does not keep the open one in place.
+#[test]
+fn an_open_chest_is_checked_while_another_is_read() {
+    let (mut app, player, chest, cell) = app();
+    used(&mut app, player, cell);
+    let other = BlockPos::new(0, 1, 2);
+    app.world_mut()
+        .resource_mut::<VoxelWorld>()
+        .set_block(other, chest);
+    // Held and not pending: its read never answers.
+    app.world_mut()
+        .resource_mut::<Containers>()
+        .held
+        .insert(other, Stored::Ask);
+    used(&mut app, player, other);
+    assert_eq!(open(&app, player).map(|(_, at)| at), Some(cell));
+    app.world_mut()
+        .resource_mut::<VoxelWorld>()
+        .set_block(cell, BlockId::AIR);
+    app.update();
+    assert_eq!(open(&app, player), None);
+    let session = app.world().get::<ScreenSession>(player).unwrap();
+    assert_eq!(session.opening(), Some(other), "still waited for");
+}

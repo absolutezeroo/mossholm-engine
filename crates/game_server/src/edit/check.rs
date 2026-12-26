@@ -65,6 +65,16 @@ pub enum EditRejection {
     TimedFull(ChunkPos),
 }
 
+/// Whether a body standing at `feet` reaches the cell `block` from its eyes, as for an edit.
+pub(crate) fn reaches(feet: SubBlockPos, body: &BodyMotion, block: BlockPos) -> bool {
+    let eyes = [
+        i64::from(feet.x),
+        i64::from(feet.y) + i64::from(body.eyes),
+        i64::from(feet.z),
+    ];
+    within_reach(eyes, block, body.reach + REACH_SLACK)
+}
+
 /// Whether the closest point of `block` is within `reach` (1/4096 block) of `eye`. Integer
 /// math: exact for in-world values; saturating, so any input gives an answer, never an
 /// overflow (a saturated distance is out of reach).

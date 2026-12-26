@@ -128,7 +128,8 @@ pub(super) fn state_shapes(
             | Component::Timed { .. }
             | Component::Spreads { .. }
             | Component::Signal { .. }
-            | Component::Script { .. } => {}
+            | Component::Script { .. }
+            | Component::Container { .. } => {}
         }
     }
     let (collision, selection) = local_shapes(block, collision, selection, values)?;

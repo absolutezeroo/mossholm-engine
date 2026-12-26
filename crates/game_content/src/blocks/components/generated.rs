@@ -94,7 +94,8 @@ impl Component {
             | Self::Timed { .. }
             | Self::Spreads { .. }
             | Self::Signal { .. }
-            | Self::Script { .. } => None,
+            | Self::Script { .. }
+            | Self::Container { .. } => None,
         }
     }
 

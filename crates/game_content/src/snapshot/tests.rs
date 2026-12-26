@@ -218,7 +218,7 @@ fn the_preimage_layout_is_pinned() {
         &[0, 0, 0, 0, 0, 0, 0],
     ]
     .concat();
-    assert_eq!(CONTENT_HASH_VERSION, 24);
+    assert_eq!(CONTENT_HASH_VERSION, 25);
     assert_eq!(preimage_of(&registry), untyped);
     // Typed (version 2): the blocks, the types (name, properties with their values,
     // default value numbers, connection group since B1-10, declared shape sets since B3-1a;

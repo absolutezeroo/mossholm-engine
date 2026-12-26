@@ -49,6 +49,7 @@ impl BlockUpdates {
             // A resource of its own: nothing of a collapse waits for a later tick.
             collapse: _,
             scripted: _,
+            containers: _,
             flow,
             reverts,
             falls,

@@ -16,9 +16,7 @@ use bevy::picking::events::PointerClick;
 use bevy::picking::hover::Hovered;
 use bevy::picking::pointer::PointerButton;
 use bevy::prelude::*;
-use game_protocol::{
-    BoundedList, Container, ItemId, MAX_SPLIT_SLOTS, Seen, SlotAction, SlotRef, WireStack,
-};
+use game_protocol::{BoundedList, ItemId, MAX_SPLIT_SLOTS, Seen, SlotAction, SlotRef, WireStack};
 
 use super::ScreenRoot;
 use super::slots::inventory_slot;
@@ -39,13 +37,13 @@ impl Picked {
 
 /// The slots a picked stack has been dragged over, in order, while the primary button is held.
 #[derive(Resource, Default, Debug)]
-pub(super) struct Dragged(Vec<u16>);
+pub(super) struct Dragged(Vec<SlotRef>);
 
 /// A stack picked up: where it is, which it is and how much of it was taken.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) struct Pick {
     screen: Entity,
-    slot: u16,
+    slot: SlotRef,
     item: ItemId,
     count: NonZeroU16,
 }
@@ -55,20 +53,19 @@ fn clicked(
     mirror: &InventoryMirror,
     picked: Option<Pick>,
     screen: Entity,
-    slot: u16,
+    slot: SlotRef,
     secondary: bool,
     clicks: u8,
 ) -> (Option<SlotAction>, Option<Pick>) {
-    let Some(revision) = mirror.revision() else {
+    if mirror.revision_of(slot.container).is_none() {
         return (None, None);
-    };
-    let seen = |slot, stack: &WireStack| seen(revision, slot, stack);
+    }
     let double = !secondary && clicks > 1;
-    let there = mirror.get(slot);
+    let there = mirror.at(slot);
     // What was picked may have moved or shrunk since.
     let held = picked.and_then(|pick| {
         let stack = mirror
-            .get(pick.slot)
+            .at(pick.slot)
             .filter(|stack| stack.item == pick.item)?;
         Some((pick, stack, pick.count.min(stack.count)))
     });
@@ -77,8 +74,8 @@ fn clicked(
             return (None, None);
         };
         if double {
-            let into = seen(slot, there);
-            return (Some(SlotAction::Merge { into }), None);
+            let into = seen(mirror, slot, there);
+            return (into.map(|into| SlotAction::Merge { into }), None);
         }
         let count = if secondary {
             NonZeroU16::new(there.count.get().div_ceil(2)).unwrap_or(there.count)
@@ -94,17 +91,18 @@ fn clicked(
         return (None, Some(pick));
     };
     if slot == pick.slot {
-        let gather = double.then(|| SlotAction::Merge {
-            into: seen(slot, stack),
-        });
+        let gather = seen(mirror, slot, stack)
+            .filter(|_| double)
+            .map(|into| SlotAction::Merge { into });
         return (gather, None);
     }
-    let from = seen(pick.slot, stack);
+    let Some(from) = seen(mirror, pick.slot, stack) else {
+        return (None, None);
+    };
     if there.is_some_and(|there| there.kind != stack.kind) {
         // Only a whole stack changes places with another type.
         return if !secondary && count == stack.count {
-            let to = place(slot);
-            (Some(SlotAction::Swap { from, to }), None)
+            (Some(SlotAction::Swap { from, to: slot }), None)
         } else {
             (None, Some(pick))
         };
@@ -113,28 +111,25 @@ fn clicked(
     let left = NonZeroU16::new(count.get().saturating_sub(moved.get()));
     let action = SlotAction::Move {
         from,
-        to: place(slot),
+        to: slot,
         count: moved,
     };
     (Some(action), left.map(|count| Pick { count, ..pick }))
 }
 
 /// What the client sees in `slot`: what the server is told it acts on.
-fn seen(revision: u32, slot: u16, stack: &WireStack) -> Seen {
-    Seen {
-        at: place(slot),
+fn seen(mirror: &InventoryMirror, slot: SlotRef, stack: &WireStack) -> Option<Seen> {
+    Some(Seen {
+        at: slot,
         item: stack.item,
         count: stack.count,
-        revision,
-    }
+        revision: mirror.revision_of(slot.container)?,
+    })
 }
 
 /// Whether a drag of `pick` that went over `trail` takes `slot` too.
-fn spreads(mirror: &InventoryMirror, pick: Pick, trail: &[u16], slot: u16) -> bool {
-    let Some(stack) = mirror
-        .get(pick.slot)
-        .filter(|stack| stack.item == pick.item)
-    else {
+fn spreads(mirror: &InventoryMirror, pick: Pick, trail: &[SlotRef], slot: SlotRef) -> bool {
+    let Some(stack) = mirror.at(pick.slot).filter(|stack| stack.item == pick.item) else {
         return false;
     };
     // Only a whole stack is spread (half of one goes down one at a time), over no more slots
@@ -143,22 +138,20 @@ fn spreads(mirror: &InventoryMirror, pick: Pick, trail: &[u16], slot: u16) -> bo
         && slot != pick.slot
         && !trail.contains(&slot)
         && trail.len() < MAX_SPLIT_SLOTS.min(usize::from(stack.count.get()))
-        && mirror
-            .get(slot)
-            .is_none_or(|there| there.kind == stack.kind)
+        && mirror.at(slot).is_none_or(|there| there.kind == stack.kind)
 }
 
 /// What a drag of `pick` over `trail` asks: nothing for fewer than two slots.
-fn split(mirror: &InventoryMirror, pick: Pick, trail: Vec<u16>) -> Option<SlotAction> {
+fn split(mirror: &InventoryMirror, pick: Pick, trail: Vec<SlotRef>) -> Option<SlotAction> {
     if trail.len() < 2 {
         return None;
     }
     let stack = mirror
-        .get(pick.slot)
+        .at(pick.slot)
         .filter(|stack| stack.item == pick.item)?;
     Some(SlotAction::Split {
-        from: seen(mirror.revision()?, pick.slot, stack),
-        over: BoundedList::new(trail.into_iter().map(place).collect())?,
+        from: seen(mirror, pick.slot, stack)?,
+        over: BoundedList::new(trail)?,
     })
 }
 
@@ -185,7 +178,7 @@ pub(super) fn drag(
         let over = slots
             .iter()
             .find(|(_, hovered)| hovered.get())
-            .and_then(|(node, _)| inventory_slot(root, node));
+            .and_then(|(node, _)| inventory_slot(root, node, &mirror));
         if let (true, Some(pick), Some(slot)) = (started, current, over)
             && spreads(&mirror, pick, &dragged.0, slot)
         {
@@ -198,13 +191,6 @@ pub(super) fn drag(
     if let Some(action) = current.and_then(|pick| split(&mirror, pick, trail)) {
         picked.0 = None;
         requests.write(ScreenRequest::Slot(action));
-    }
-}
-
-fn place(slot: u16) -> SlotRef {
-    SlotRef {
-        container: Container::Player,
-        slot,
     }
 }
 
@@ -227,7 +213,7 @@ pub(super) fn click_slot(
     let (Some(mirror), Ok((screen, root))) = (mirror, screens.single()) else {
         return;
     };
-    let Some(slot) = inventory_slot(root, node) else {
+    let Some(slot) = inventory_slot(root, node, &mirror) else {
         return;
     };
     // The end of a drag over several slots is no click.
@@ -240,7 +226,7 @@ pub(super) fn click_slot(
         PointerButton::Middle => {
             picked.0 = None;
             requests.write(ScreenRequest::Slot(SlotAction::Sort {
-                container: Container::Player,
+                container: slot.container,
             }));
             return;
         }
@@ -250,8 +236,7 @@ pub(super) fn click_slot(
         && keys.is_some_and(|keys| keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]));
     if quick {
         picked.0 = None;
-        if let (Some(revision), Some(stack)) = (mirror.revision(), mirror.get(slot)) {
-            let from = seen(revision, slot, stack);
+        if let Some(from) = mirror.at(slot).and_then(|stack| seen(&mirror, slot, stack)) {
             requests.write(ScreenRequest::Slot(SlotAction::QuickMove { from }));
         }
         return;
@@ -278,7 +263,7 @@ pub(super) fn mark_picked(
         screen.is_some_and(|(entity, _)| entity == pick.screen)
             && mirror
                 .as_ref()
-                .and_then(|mirror| mirror.get(pick.slot))
+                .and_then(|mirror| mirror.at(pick.slot))
                 .is_some_and(|stack| stack.item == pick.item)
     });
     if picked.0 != kept {
@@ -288,8 +273,8 @@ pub(super) fn mark_picked(
         return;
     };
     for (node, SlotStyle(style), mut border) in &mut slots {
-        let lit = kept.is_some_and(|pick| {
-            inventory_slot(root, node)
+        let lit = kept.zip(mirror.as_deref()).is_some_and(|(pick, mirror)| {
+            inventory_slot(root, node, mirror)
                 .is_some_and(|slot| slot == pick.slot || dragged.0.contains(&slot))
         });
         let color = if lit {

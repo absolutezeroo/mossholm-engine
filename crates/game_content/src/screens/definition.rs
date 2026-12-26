@@ -20,6 +20,28 @@ pub struct ScreenDef {
     pub actions: Vec<String>,
 }
 
+/// Whose slots a group shows.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
+pub enum SlotHolder {
+    /// The inventory of the player looking.
+    #[default]
+    Player,
+    /// The container block the screen was opened on (ADR 0088).
+    Block,
+}
+
+impl ScreenDef {
+    /// How many slots its groups show of `holder`: a holder's groups follow one another from
+    /// its slot 0, in the definition's order.
+    #[must_use]
+    pub fn slots_of(&self, holder: SlotHolder) -> u16 {
+        self.slots
+            .iter()
+            .filter(|group| group.from == holder)
+            .fold(0, |total, group| total.saturating_add(group.count))
+    }
+}
+
 /// A run of slots the screen shows from one container.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -28,6 +50,10 @@ pub struct SlotGroup {
     pub name: String,
     /// How many slots, at least 1.
     pub count: u16,
+    /// Whose they are: `Player`, the default, or `Block`, the container the screen was
+    /// opened on.
+    #[serde(default)]
+    pub from: SlotHolder,
 }
 
 /// One value the server tells the screen.

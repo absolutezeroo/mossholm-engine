@@ -1,13 +1,14 @@
-//! What a slot action does (ADR 0025): checked against the inventory as the server holds it,
-//! then worked out in full as item operations before anything is journaled or changed, so a
-//! refused action changes nothing. [`apply`] does to an inventory what the database does with
-//! the same operation.
+//! What a slot action does (ADR 0025): checked against the inventory, and the open container
+//! (ADR 0088), as the server holds them, then worked out in full as item operations before
+//! anything is journaled or changed, so a refused action changes nothing. [`apply_across`] does
+//! to the two what the database does with the same operation.
 
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
 use std::num::NonZeroU16;
 
 use game_content::items::ItemRegistry;
+use game_content::screens::SlotHolder;
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, Stack};
 use game_protocol::{Container, ItemId, Seen, SlotAction, SlotRef};
 
@@ -45,10 +46,24 @@ pub(super) struct Rules<'a> {
     pub(super) items: &'a ItemRegistry,
     /// [`super::InventoryLimits::slots`].
     pub(super) slots: u16,
-    /// The slot counts of the groups of the player's open screen, which follow one another from
-    /// slot 0; empty with no screen open. The first is the one the held slot is in.
-    pub(super) groups: &'a [u16],
+    /// The groups of the player's open screen, as who holds each and its slot count: each
+    /// holder's follow one another from its slot 0. Empty with no screen open. The player's
+    /// first is the one the held slot is in.
+    pub(super) groups: &'a [(SlotHolder, u16)],
     pub(super) owner: ItemOwner,
+    /// The container the open screen shows, if it shows one.
+    pub(super) other: Option<Other<'a>>,
+}
+
+/// An open container, as actions are judged.
+#[derive(Clone, Copy)]
+pub(super) struct Other<'a> {
+    /// The screen session whose slots it is.
+    pub(super) session: u16,
+    pub(super) inventory: &'a Inventory,
+    pub(super) owner: ItemOwner,
+    /// The slots its screen counts.
+    pub(super) slots: u16,
 }
 
 /// What `action` does to `inventory`. `new_id` gives the id of each stack it makes.
@@ -61,27 +76,27 @@ pub(super) fn plan(
     let judge = Judge { inventory, rules };
     let ops = match action {
         SlotAction::Move { from, to, count } => {
-            let (held, from) = judge.source(from)?;
-            let to = judge.target(*to)?;
-            if to == from.at.slot || *count > from.quantity {
+            let (_, held, from) = judge.source(from)?;
+            let (side, to) = judge.target(*to)?;
+            if side.at(to) == from.at || *count > from.quantity {
                 return Err(Rejected::Invalid);
             }
-            let op = match inventory.get(to) {
+            let op = match side.inventory.get(to) {
                 None if *count == from.quantity => ItemOp::Move {
                     from,
-                    to: judge.at(to),
+                    to: side.at(to),
                 },
                 None => ItemOp::Split {
                     from,
                     count: *count,
                     into: new_id().ok_or(Rejected::NoIds)?,
-                    to: judge.at(to),
+                    to: side.at(to),
                 },
                 Some(other) if other.name == held.name => {
                     let count = judge.fitting(other, *count).ok_or(Rejected::Invalid)?;
                     ItemOp::Merge {
                         from,
-                        into: judge.stack(to, other),
+                        into: side.stack(to, other),
                         count,
                     }
                 }
@@ -90,28 +105,28 @@ pub(super) fn plan(
             vec![op]
         }
         SlotAction::Split { from, over } => {
-            let (held, from) = judge.source(from)?;
+            let (_, held, from) = judge.source(from)?;
             judge.split(held, from, over.as_slice(), &mut new_id)?
         }
         SlotAction::Merge { into } => {
-            let (held, into) = judge.source(into)?;
-            judge.gather(held, into)?
+            let (side, held, into) = judge.source(into)?;
+            judge.gather(side, held, into)?
         }
         SlotAction::Swap { from, to } => {
-            let (_, from) = judge.source(from)?;
-            let to = judge.target(*to)?;
+            let (side, _, from) = judge.source(from)?;
+            let (there, to) = judge.target(*to)?;
             // A stack past the inventory's slots stays out of them: nothing goes there.
-            if to == from.at.slot || from.at.slot >= rules.slots {
+            if there.at(to) == from.at || from.at.slot >= side.slots {
                 return Err(Rejected::Invalid);
             }
-            let op = match inventory.get(to) {
+            let op = match there.inventory.get(to) {
                 Some(other) => ItemOp::Swap {
                     a: from,
-                    b: judge.stack(to, other),
+                    b: there.stack(to, other),
                 },
                 None => ItemOp::Move {
                     from,
-                    to: judge.at(to),
+                    to: there.at(to),
                 },
             };
             vec![op]
@@ -123,16 +138,10 @@ pub(super) fn plan(
                 .ok_or(Rejected::Invalid);
         }
         SlotAction::QuickMove { from } => {
-            let (held, from) = judge.source(from)?;
+            let (_, held, from) = judge.source(from)?;
             judge.quick_move(held, from)?
         }
-        SlotAction::Sort { container } => {
-            // No screen holds a container yet.
-            if *container != Container::Player {
-                return Err(Rejected::Invalid);
-            }
-            judge.sort()?
-        }
+        SlotAction::Sort { container } => judge.sort(judge.side(*container)?)?,
         SlotAction::Drop { .. } | SlotAction::QuickStack | SlotAction::Craft { .. } => {
             return Err(Rejected::NotYet);
         }
@@ -143,15 +152,18 @@ pub(super) fn plan(
 /// The slots of one group of the open screen.
 type Group = std::ops::Range<u16>;
 
-struct Judge<'a> {
+/// One holder of stacks an action reaches: the player, or the open container.
+#[derive(Clone, Copy)]
+struct Side<'a> {
     inventory: &'a Inventory,
-    rules: &'a Rules<'a>,
+    owner: ItemOwner,
+    slots: u16,
 }
 
-impl<'a> Judge<'a> {
+impl Side<'_> {
     fn at(&self, slot: u16) -> ItemSlot {
         ItemSlot {
-            owner: self.rules.owner,
+            owner: self.owner,
             slot,
         }
     }
@@ -163,29 +175,68 @@ impl<'a> Judge<'a> {
             quantity: held.quantity,
         }
     }
+}
+
+struct Judge<'a> {
+    inventory: &'a Inventory,
+    rules: &'a Rules<'a>,
+}
+
+impl<'a> Judge<'a> {
+    fn own(&self) -> Side<'a> {
+        Side {
+            inventory: self.inventory,
+            owner: self.rules.owner,
+            slots: self.rules.slots,
+        }
+    }
+
+    fn other(&self) -> Option<Side<'a>> {
+        self.rules.other.map(|other| Side {
+            inventory: other.inventory,
+            owner: other.owner,
+            slots: other.slots,
+        })
+    }
+
+    /// The holder `container` names: the open container only by its own session.
+    fn side(&self, container: Container) -> Result<Side<'a>, Rejected> {
+        match container {
+            Container::Player => Ok(self.own()),
+            Container::Screen { session } => self
+                .rules
+                .other
+                .filter(|other| other.session == session)
+                .and_then(|_| self.other())
+                .ok_or(Rejected::Invalid),
+        }
+    }
 
     /// The stack the client says it sees, if that is what the server holds there.
-    fn source(&self, seen: &Seen) -> Result<(&'a HeldStack, Stack), Rejected> {
-        // No screen holds a container yet.
-        if seen.at.container != Container::Player {
+    fn source(&self, seen: &Seen) -> Result<(Side<'a>, &'a HeldStack, Stack), Rejected> {
+        let side = self.side(seen.at.container)?;
+        // A container shows no slot past those it counts; the player's own stacks past its
+        // slots may still be taken out of them.
+        if seen.at.container != Container::Player && seen.at.slot >= side.slots {
             return Err(Rejected::Invalid);
         }
-        let held = self
+        let held = side
             .inventory
             .get(seen.at.slot)
             .filter(|held| {
-                seen.revision == self.inventory.revision()
+                seen.revision == side.inventory.revision()
                     && held.item == seen.item
                     && held.quantity == seen.count
             })
             .ok_or(Rejected::Stale)?;
-        Ok((held, self.stack(seen.at.slot, held)))
+        Ok((side, held, side.stack(seen.at.slot, held)))
     }
 
     /// A slot a stack may be put in.
-    fn target(&self, to: SlotRef) -> Result<u16, Rejected> {
-        (to.container == Container::Player && to.slot < self.rules.slots)
-            .then_some(to.slot)
+    fn target(&self, to: SlotRef) -> Result<(Side<'a>, u16), Rejected> {
+        let side = self.side(to.container)?;
+        (to.slot < side.slots)
+            .then_some((side, to.slot))
             .ok_or(Rejected::Invalid)
     }
 
@@ -210,17 +261,17 @@ impl<'a> Judge<'a> {
         new_id: &mut impl FnMut() -> Option<ItemId>,
     ) -> Result<Vec<ItemOp>, Rejected> {
         let mut targets = Vec::with_capacity(over.len());
-        let mut named = BTreeSet::from([from.at.slot]);
+        let mut named = BTreeSet::from([from.at]);
         for &to in over {
-            let slot = self.target(to)?;
-            if !named.insert(slot) {
+            let (side, slot) = self.target(to)?;
+            if !named.insert(side.at(slot)) {
                 return Err(Rejected::Invalid);
             }
-            let other = self.inventory.get(slot);
+            let other = side.inventory.get(slot);
             if other.is_some_and(|other| other.name != held.name) {
                 return Err(Rejected::Invalid);
             }
-            targets.push((slot, other));
+            targets.push((side, slot, other));
         }
         let share = u16::try_from(targets.len())
             .ok()
@@ -228,7 +279,7 @@ impl<'a> Judge<'a> {
             .and_then(NonZeroU16::new)
             .ok_or(Rejected::Invalid)?;
         let mut ops = Vec::with_capacity(targets.len());
-        for (slot, other) in targets {
+        for (side, slot, other) in targets {
             let count = match other {
                 Some(other) => {
                     let Some(count) = self.fitting(other, share) else {
@@ -236,7 +287,7 @@ impl<'a> Judge<'a> {
                     };
                     ops.push(ItemOp::Merge {
                         from,
-                        into: self.stack(slot, other),
+                        into: side.stack(slot, other),
                         count,
                     });
                     count
@@ -245,7 +296,7 @@ impl<'a> Judge<'a> {
                 None if share == from.quantity => {
                     ops.push(ItemOp::Move {
                         from,
-                        to: self.at(slot),
+                        to: side.at(slot),
                     });
                     break;
                 }
@@ -254,7 +305,7 @@ impl<'a> Judge<'a> {
                         from,
                         count: share,
                         into: new_id().ok_or(Rejected::NoIds)?,
-                        to: self.at(slot),
+                        to: side.at(slot),
                     });
                     share
                 }
@@ -272,35 +323,54 @@ impl<'a> Judge<'a> {
         Ok(ops)
     }
 
-    /// The open screen's groups as slot ranges, cut to the inventory's slots.
-    fn groups(&self) -> impl Iterator<Item = Group> + '_ {
-        let slots = self.rules.slots;
-        self.rules.groups.iter().scan(0_u16, move |first, &count| {
-            let start = *first;
-            *first = start.saturating_add(count);
-            Some(start.min(slots)..(*first).min(slots))
-        })
+    /// The open screen's groups, each as its holder and slot range, cut to the holder's slots.
+    fn groups(&self) -> impl Iterator<Item = (Side<'a>, Group)> + '_ {
+        let (own, other) = (self.own(), self.other());
+        self.rules
+            .groups
+            .iter()
+            .scan((0_u16, 0_u16), move |(mine, theirs), &(holder, count)| {
+                let (first, side) = match holder {
+                    SlotHolder::Player => (mine, Some(own)),
+                    SlotHolder::Block => (theirs, other),
+                };
+                let start = *first;
+                *first = start.saturating_add(count);
+                let end = *first;
+                Some(side.map(|side| (side, start.min(side.slots)..end.min(side.slots))))
+            })
+            .flatten()
     }
 
-    /// `from` sent to the other groups of the open screen, in their order: onto the stacks of
-    /// its type with room, then what is left into the first empty slot.
+    /// `from` sent away, in the order of the screen's groups: with a container open, from the
+    /// player into it and from it to the player; else to the groups it is not in. Onto the
+    /// stacks of its type with room, then what is left into the first empty slot.
     fn quick_move(&self, held: &HeldStack, mut from: Stack) -> Result<Vec<ItemOp>, Rejected> {
-        if !self.groups().any(|group| group.contains(&from.at.slot)) {
+        let own = from.at;
+        let within =
+            |side: &Side<'_>, group: &Group| side.owner == own.owner && group.contains(&own.slot);
+        if !self.groups().any(|(side, group)| within(&side, &group)) {
             return Err(Rejected::Invalid);
         }
-        let own = from.at.slot;
-        let others = self
+        let across = self.rules.other.is_some();
+        let others: Vec<(Side<'a>, u16)> = self
             .groups()
-            .filter(|group| !group.contains(&own))
-            .flatten();
-        let others: Vec<u16> = others.collect();
+            .filter(|(side, group)| {
+                if across {
+                    side.owner != own.owner
+                } else {
+                    !within(side, group)
+                }
+            })
+            .flat_map(|(side, group)| group.map(move |slot| (side, slot)))
+            .collect();
         let empty = others
             .iter()
             .copied()
-            .find(|&slot| self.inventory.get(slot).is_none());
+            .find(|(side, slot)| side.inventory.get(*slot).is_none());
         let mut ops = Vec::new();
-        for slot in others {
-            let Some(other) = self
+        for (side, slot) in others {
+            let Some(other) = side
                 .inventory
                 .get(slot)
                 .filter(|other| other.name == held.name)
@@ -312,7 +382,7 @@ impl<'a> Judge<'a> {
             };
             ops.push(ItemOp::Merge {
                 from,
-                into: self.stack(slot, other),
+                into: side.stack(slot, other),
                 count,
             });
             let Some(left) = NonZeroU16::new(from.quantity.get().saturating_sub(count.get()))
@@ -323,9 +393,9 @@ impl<'a> Judge<'a> {
         }
         match empty {
             // What is left goes there: the stack itself, with its id.
-            Some(slot) => ops.push(ItemOp::Move {
+            Some((side, slot)) => ops.push(ItemOp::Move {
                 from,
-                to: self.at(slot),
+                to: side.at(slot),
             }),
             None if ops.is_empty() => return Err(Rejected::Invalid),
             // Nowhere for the rest: it stays.
@@ -334,16 +404,22 @@ impl<'a> Judge<'a> {
         Ok(ops)
     }
 
-    /// Each group of the open screen put in order, except the first when there are others (the
-    /// held slots, which the player arranged): stacks of one type poured into one another, then
-    /// laid from the group's first slot by type name, the fullest first.
-    fn sort(&self) -> Result<Vec<ItemOp>, Rejected> {
-        let skipped = usize::from(self.rules.groups.len() > 1);
-        let mut inventory = self.inventory.clone();
+    /// Each of the holder's groups of the open screen put in order, except the player's first
+    /// when it has others (the held slots, which the player arranged): stacks of one type
+    /// poured into one another, then laid from the group's first slot by type name, the
+    /// fullest first.
+    fn sort(&self, of: Side<'a>) -> Result<Vec<ItemOp>, Rejected> {
+        let groups: Vec<Group> = self
+            .groups()
+            .filter(|(side, _)| side.owner == of.owner)
+            .map(|(_, group)| group)
+            .collect();
+        let skipped = usize::from(of.owner == self.rules.owner && groups.len() > 1);
+        let mut inventory = of.inventory.clone();
         let mut ops = Vec::new();
-        for group in self.groups().skip(skipped) {
-            self.pour(&mut inventory, group.clone(), &mut ops);
-            self.order(&mut inventory, group, &mut ops);
+        for group in groups.into_iter().skip(skipped) {
+            self.pour(&of, &mut inventory, group.clone(), &mut ops);
+            self.order(&of, &mut inventory, group, &mut ops);
         }
         if ops.is_empty() {
             return Err(Rejected::Invalid);
@@ -353,7 +429,13 @@ impl<'a> Judge<'a> {
 
     /// The stacks of each type in `group` poured into the first ones, `inventory` kept as the
     /// operations leave it.
-    fn pour(&self, inventory: &mut Inventory, group: Group, ops: &mut Vec<ItemOp>) {
+    fn pour(
+        &self,
+        side: &Side<'_>,
+        inventory: &mut Inventory,
+        group: Group,
+        ops: &mut Vec<ItemOp>,
+    ) {
         for into in group.clone() {
             for from in into.saturating_add(1)..group.end {
                 let (Some(target), Some(source)) = (inventory.get(into), inventory.get(from))
@@ -367,8 +449,8 @@ impl<'a> Judge<'a> {
                     break;
                 };
                 let op = ItemOp::Merge {
-                    from: self.stack(from, source),
-                    into: self.stack(into, target),
+                    from: side.stack(from, source),
+                    into: side.stack(into, target),
                     count,
                 };
                 apply(inventory, &op);
@@ -378,7 +460,13 @@ impl<'a> Judge<'a> {
     }
 
     /// The stacks of `group` moved and swapped into their order.
-    fn order(&self, inventory: &mut Inventory, group: Group, ops: &mut Vec<ItemOp>) {
+    fn order(
+        &self,
+        side: &Side<'_>,
+        inventory: &mut Inventory,
+        group: Group,
+        ops: &mut Vec<ItemOp>,
+    ) {
         let mut wanted: Vec<(String, Reverse<NonZeroU16>, u16, ItemId)> = group
             .clone()
             .filter_map(|slot| inventory.get(slot))
@@ -402,15 +490,15 @@ impl<'a> Judge<'a> {
             let Some(moved) = inventory.get(from).filter(|_| from != to) else {
                 continue;
             };
-            let moved = self.stack(from, moved);
+            let moved = side.stack(from, moved);
             let op = match inventory.get(to) {
                 Some(there) => ItemOp::Swap {
                     a: moved,
-                    b: self.stack(to, there),
+                    b: side.stack(to, there),
                 },
                 None => ItemOp::Move {
                     from: moved,
-                    to: self.at(to),
+                    to: side.at(to),
                 },
             };
             apply(inventory, &op);
@@ -418,29 +506,138 @@ impl<'a> Judge<'a> {
         }
     }
 
-    /// The other stacks of the type of `into` poured into it, in slot order, until it is full.
-    fn gather(&self, held: &HeldStack, mut into: Stack) -> Result<Vec<ItemOp>, Rejected> {
+    /// The other stacks of the type of `into`, those beside it first and then the other
+    /// holder's, poured into it in slot order until it is full.
+    fn gather(
+        &self,
+        side: Side<'a>,
+        held: &HeldStack,
+        mut into: Stack,
+    ) -> Result<Vec<ItemOp>, Rejected> {
         let max = self.max_stack(held).ok_or(Rejected::Invalid)?;
         let mut ops = Vec::new();
-        for (slot, other) in self.inventory.iter() {
-            if slot == into.at.slot || other.name != held.name {
-                continue;
+        let across = [Some(self.own()), self.other()]
+            .into_iter()
+            .flatten()
+            .filter(|other| other.owner != side.owner);
+        for from in std::iter::once(side).chain(across) {
+            for (slot, other) in from.inventory.iter() {
+                // A container's hidden slots are left alone.
+                let hidden = from.owner != self.rules.owner && slot >= from.slots;
+                if from.at(slot) == into.at || other.name != held.name || hidden {
+                    continue;
+                }
+                let room = max.saturating_sub(into.quantity.get());
+                let Some(count) = NonZeroU16::new(room.min(other.quantity.get())) else {
+                    break;
+                };
+                ops.push(ItemOp::Merge {
+                    from: from.stack(slot, other),
+                    into,
+                    count,
+                });
+                into.quantity = into.quantity.saturating_add(count.get());
             }
-            let room = max.saturating_sub(into.quantity.get());
-            let Some(count) = NonZeroU16::new(room.min(other.quantity.get())) else {
-                break;
-            };
-            ops.push(ItemOp::Merge {
-                from: self.stack(slot, other),
-                into,
-                count,
-            });
-            into.quantity = into.quantity.saturating_add(count.get());
         }
         if ops.is_empty() {
             return Err(Rejected::Invalid);
         }
         Ok(ops)
+    }
+}
+
+/// The inventories an action changes: the player's and the open container's.
+pub(super) struct Sides<'a> {
+    pub(super) own: (ItemOwner, &'a mut Inventory),
+    pub(super) other: Option<(ItemOwner, &'a mut Inventory)>,
+}
+
+impl Sides<'_> {
+    fn of(&mut self, owner: ItemOwner) -> Option<&mut Inventory> {
+        if owner == self.own.0 {
+            return Some(self.own.1);
+        }
+        let (held_by, inventory) = self.other.as_mut()?;
+        (*held_by == owner).then_some(&mut **inventory)
+    }
+}
+
+/// [`apply`] over two inventories: an operation between them takes from one and puts into the
+/// other. One naming a holder that is not there changes nothing.
+pub(super) fn apply_across(sides: &mut Sides<'_>, op: &ItemOp) {
+    let [first, second] = op.owners();
+    if first == second {
+        if let Some(inventory) = sides.of(first) {
+            apply(inventory, op);
+        }
+        return;
+    }
+    if sides.of(first).is_none() || sides.of(second).is_none() {
+        return;
+    }
+    match *op {
+        ItemOp::Move { from, to } => {
+            let held = sides
+                .of(from.at.owner)
+                .and_then(|inventory| inventory.stacks.remove(&from.at.slot));
+            if let Some((held, inventory)) = held.zip(sides.of(to.owner)) {
+                inventory.stacks.insert(to.slot, held);
+            }
+        }
+        ItemOp::Split {
+            from,
+            count,
+            into,
+            to,
+        } => {
+            let Some(inventory) = sides.of(from.at.owner) else {
+                return;
+            };
+            let Some((name, wear)) = inventory
+                .stacks
+                .get(&from.at.slot)
+                .map(|held| (held.name.clone(), held.wear))
+            else {
+                return;
+            };
+            take(inventory, from.at.slot, count);
+            let held = HeldStack {
+                item: into,
+                name,
+                quantity: count,
+                wear,
+            };
+            if let Some(inventory) = sides.of(to.owner) {
+                inventory.stacks.insert(to.slot, held);
+            }
+        }
+        ItemOp::Merge { from, into, count } => {
+            if let Some(inventory) = sides.of(into.at.owner) {
+                grow(inventory, into.at.slot, count);
+            }
+            if let Some(inventory) = sides.of(from.at.owner) {
+                take(inventory, from.at.slot, count);
+            }
+        }
+        ItemOp::Swap { a, b } => {
+            let one = sides
+                .of(a.at.owner)
+                .and_then(|inventory| inventory.stacks.remove(&a.at.slot));
+            let two = sides
+                .of(b.at.owner)
+                .and_then(|inventory| inventory.stacks.remove(&b.at.slot));
+            if let Some((one, inventory)) = one.zip(sides.of(b.at.owner)) {
+                inventory.stacks.insert(b.at.slot, one);
+            }
+            if let Some((two, inventory)) = two.zip(sides.of(a.at.owner)) {
+                inventory.stacks.insert(a.at.slot, two);
+            }
+        }
+        // One holder by what they are.
+        ItemOp::Create { .. }
+        | ItemOp::Destroy { .. }
+        | ItemOp::Add { .. }
+        | ItemOp::Wear { .. } => {}
     }
 }
 

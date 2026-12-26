@@ -5,6 +5,12 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v44 — 2026-12-26
+
+- Container screens (ADR 0088, `docs/specs/containers.md`). No new message: `UiToClient::Slots` and `SlotAction` already name `Container::Screen { session }`, now sent and obeyed.
+- The registry snapshot's screen definitions say whose slots each group shows: one byte after a group's count, `Player` (0) or `Block` (1). `CONTENT_HASH_VERSION` 25.
+- Goldens, for the owner's review: `PROTOCOL_VERSION` 44: the LAN token request's and announcement's version byte becomes `2c` (`tests/lan_golden.rs`).
+
 ## v43 — 2026-12-26
 
 - The emotes a mod's script offers a player (ADR 0050, `emotes.offer`). New variant 20 of `WorldToClient`, `EmotesOffered { emotes }` on `WorldChannel`: at most 64 names `pack:name`, the count and each name's form checked at decode. Sent to one player when its list changes, once an emote's cooldown at most. The client's wheel shows those alone; the server refuses a request for another.

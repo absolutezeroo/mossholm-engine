@@ -18,6 +18,11 @@ use super::{
 #[derive(Resource, Clone, Default, Debug)]
 pub struct BlockScripts(pub(crate) Arc<BTreeMap<String, ScriptedBlock>>);
 
+/// The screen of each block type that holds stacks (`container`, ADR 0088), by type name: no
+/// mechanism either.
+#[derive(Resource, Clone, Default, Debug)]
+pub struct BlockContainers(pub(crate) Arc<BTreeMap<String, String>>);
+
 /// Every block mechanism's rules on a world's ids; none of them does anything by default. Whoever
 /// hands them on takes the struct apart without `..`, so that a mechanism more does not compile until
 /// each of them says what it does of it.
@@ -25,6 +30,8 @@ pub struct BlockScripts(pub(crate) Arc<BTreeMap<String, ScriptedBlock>>);
 pub struct ContentRules {
     /// What the mods' scripts read of blocks: no mechanism, kept here to come with the rest.
     pub scripted: BlockScripts,
+    /// The blocks that hold stacks, for the inventory to take.
+    pub containers: BlockContainers,
     /// Structures that fall when they lose the ground (ADR 0045); its counters are the world's
     /// resource's, never read here.
     pub collapse: CollapseRules,
@@ -63,6 +70,7 @@ impl ContentRules {
             spreads,
             signals,
             scripted,
+            containers,
         } = content;
         let responds = ResponseRules::new(responds, registry);
         let reverts = RevertRules::new(reverts, registry).and_waits(&responds, registry);
@@ -79,6 +87,7 @@ impl ContentRules {
             spreads: Arc::new(spreads),
             signals: Arc::new(SignalRules::new(signals, registry)),
             scripted: BlockScripts(Arc::new(scripted.clone())),
+            containers: BlockContainers(Arc::new(containers.clone())),
         }
     }
 }

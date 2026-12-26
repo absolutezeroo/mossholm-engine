@@ -64,7 +64,8 @@ pub(in crate::blocks) fn type_connects(block: &BlockEntry) -> Option<String> {
             | Component::Timed { .. }
             | Component::Spreads { .. }
             | Component::Signal { .. }
-            | Component::Script { .. } => {}
+            | Component::Script { .. }
+            | Component::Container { .. } => {}
         }
     }
     connects

@@ -35,11 +35,12 @@ const TIMED_CELLS: i64 = 20_261_223_120_000;
 const ITEMS: i64 = 20_261_225_120_000;
 const ITEM_WEAR: i64 = 20_261_225_180_000;
 const MOD_DATA: i64 = 20_261_226_120_000;
+const CONTAINER_ITEMS: i64 = 20_261_226_180_000;
 
 /// Each committed migration and the SHA-384 of its text, which every world it was applied to
 /// stores: a single changed byte, and none of them opens again. A new migration adds its line; a
 /// line here never changes.
-const MIGRATIONS: [(i64, &str); 14] = [
+const MIGRATIONS: [(i64, &str); 15] = [
     (
         WORLD,
         "23f3dd868abb19409869a2f5e1096522074e901841971745c0de1bf22a90d308aa29adec39e594817618a89364578b61",
@@ -95,6 +96,10 @@ const MIGRATIONS: [(i64, &str); 14] = [
     (
         MOD_DATA,
         "978b3ad5e9f70701474e2b5b3394b713ffe4a3d85f70598f38e7f68fbfa4acb0e8650a64c355094c28bba45ba8b97a83",
+    ),
+    (
+        CONTAINER_ITEMS,
+        "c319906d7ba4c114c7a505768c97079253b8b51b715034e9e6d1c5f5735313428d6d3597956a8ae5777c688eb2668931",
     ),
 ];
 

@@ -172,6 +172,7 @@ impl Server {
                 Requester {
                     areas: None,
                     judge: None,
+                    holds: None,
                     stocked: true,
                     asked_at: Tick(100),
                     link: Entity::PLACEHOLDER,

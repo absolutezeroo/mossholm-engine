@@ -26,6 +26,9 @@ Used unmodified (`assets/textures/blocks/`, same file name as in Faithful 32x's
 - `acacia_log_top.png`
 - `acacia_planks.png`
 - `amethyst_block.png`
+- `barrel_bottom.png`
+- `barrel_side.png`
+- `barrel_top.png`
 - `bedrock.png`
 - `birch_leaves.png`
 - `birch_log_top.png`

@@ -670,6 +670,18 @@ root list, one in a permutation being read by nothing yet.
 | `id` | text | refused |
 | `params` | a value, a list or a map | refused |
 
+### `container`
+
+The block holds stacks of items, shown by the screen `screen` (`pack:name`) when it is
+used: as many slots as the screen's groups `from: Block` count. The stacks belong to the
+cell (ADR 0088), and a block that holds any is not broken. Needs `interact(action: use)`
+and `push(reaction: stays)`; never with what moves it, replaces it or makes it share
+its cell. Per type (root list only).
+
+| Field | Value | Left out |
+|---|---|---|
+| `screen` | text | refused |
+
 ## Family
 
 Which directions an `orientable` block may face, and the property it generates.

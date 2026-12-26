@@ -16,7 +16,7 @@ const OTHER: &str = "mossholm_survival:amber_lamp";
 const PICK: &str = "mossholm_survival:wooden_pickaxe";
 const SLOTS: u16 = 9;
 /// A screen's groups: three held slots, then six of storage.
-const GROUPS: [u16; 2] = [3, 6];
+const GROUPS: [(SlotHolder, u16); 2] = [(SlotHolder::Player, 3), (SlotHolder::Player, 6)];
 
 static ITEMS: LazyLock<ItemRegistry> =
     LazyLock::new(|| game_content::test_support::shipped().items);
@@ -81,6 +81,7 @@ fn act(inventory: &mut Inventory, action: &SlotAction) -> Result<Vec<ItemOp>, Re
         slots: SLOTS,
         groups: &GROUPS,
         owner: owner(),
+        other: None,
     };
     let mut next = 100
         + inventory
@@ -284,6 +285,7 @@ fn a_swap_exchanges_two_stacks_and_a_hotbar_slot_is_one_of_the_inventory() {
         slots: SLOTS,
         groups: &GROUPS,
         owner: owner(),
+        other: None,
     };
     let select = |slot| plan(&mine, &rules, &SlotAction::SelectHotbar { slot }, || None);
     assert_eq!(select(8), Ok(Planned::Select(8)));
@@ -318,6 +320,7 @@ fn a_quick_move_tops_up_the_other_group_then_takes_its_first_empty_slot() {
         slots: SLOTS,
         groups: &[],
         owner: owner(),
+        other: None,
     };
     let action = SlotAction::QuickMove {
         from: seen(&mine, 3),
@@ -357,6 +360,7 @@ fn no_id_left_changes_nothing() {
         slots: SLOTS,
         groups: &GROUPS,
         owner: owner(),
+        other: None,
     };
     for action in [
         SlotAction::Move {
@@ -524,6 +528,189 @@ proptest! {
                 .map(|(slot, s)| (slot, (s.item, s.name.clone(), s.quantity.get())))
                 .collect();
             prop_assert_eq!(&now, &rows);
+        }
+    }
+}
+
+/// An open container of six slots, on a screen with it above the player's held slots and storage.
+const WITH_CONTAINER: [(SlotHolder, u16); 3] = [
+    (SlotHolder::Block, 6),
+    (SlotHolder::Player, 3),
+    (SlotHolder::Player, 6),
+];
+const SHOWN: u16 = 4;
+
+fn cell() -> ItemOwner {
+    ItemOwner::Block(game_voxel::BlockPos::new(1, 2, 3))
+}
+
+/// [`inventory`], with ids of its own.
+fn stored(stacks: &[(u16, &str, u16)]) -> Inventory {
+    let mut held = inventory(stacks);
+    for stack in held.stacks.values_mut() {
+        stack.item = ItemId::new(stack.item.get() + 100).unwrap();
+    }
+    held
+}
+
+fn there(slot: u16) -> SlotRef {
+    SlotRef {
+        container: Container::Screen { session: SHOWN },
+        slot,
+    }
+}
+
+fn seen_there(inventory: &Inventory, slot: u16) -> Seen {
+    Seen {
+        at: there(slot),
+        ..seen(inventory, slot)
+    }
+}
+
+/// Plans `action` with the container open and applies it to both.
+fn act_both(
+    mine: &mut Inventory,
+    theirs: &mut Inventory,
+    action: &SlotAction,
+) -> Result<Vec<ItemOp>, Rejected> {
+    let rules = Rules {
+        items: &ITEMS,
+        slots: SLOTS,
+        groups: &WITH_CONTAINER,
+        owner: owner(),
+        other: Some(Other {
+            session: SHOWN,
+            inventory: theirs,
+            owner: cell(),
+            slots: 6,
+        }),
+    };
+    let used = mine.iter().chain(theirs.iter()).map(|(_, s)| s.item.get());
+    let mut next = 1000 + used.max().unwrap_or(0);
+    let planned = plan(mine, &rules, action, || {
+        next += 1;
+        ItemId::new(next)
+    })?;
+    let Planned::Ops(ops) = planned else {
+        return Ok(Vec::new());
+    };
+    let mut sides = Sides {
+        own: (owner(), mine),
+        other: Some((cell(), theirs)),
+    };
+    for op in &ops {
+        apply_across(&mut sides, op);
+    }
+    Ok(ops)
+}
+
+#[test]
+fn a_stack_goes_into_a_container_and_back() {
+    let mut mine = inventory(&[(0, BLOCK, 50), (1, OTHER, 3)]);
+    let mut theirs = stored(&[(2, BLOCK, 90)]);
+    let action = SlotAction::QuickMove {
+        from: seen(&mine, 0),
+    };
+    act_both(&mut mine, &mut theirs, &action).unwrap();
+    assert_eq!(held(&mine), [(1, OTHER, 3)]);
+    assert_eq!(held(&theirs), [(0, BLOCK, 41), (2, BLOCK, 99)]);
+
+    let action = SlotAction::Swap {
+        from: seen_there(&theirs, 0),
+        to: here(1),
+    };
+    act_both(&mut mine, &mut theirs, &action).unwrap();
+    assert_eq!(held(&mine), [(1, BLOCK, 41)]);
+    assert_eq!(held(&theirs), [(0, OTHER, 3), (2, BLOCK, 99)]);
+
+    let action = SlotAction::QuickMove {
+        from: seen_there(&theirs, 2),
+    };
+    act_both(&mut mine, &mut theirs, &action).unwrap();
+    assert_eq!(held(&mine), [(0, BLOCK, 41), (1, BLOCK, 99)]);
+    assert_eq!(held(&theirs), [(0, OTHER, 3)]);
+}
+
+#[test]
+fn a_slot_a_container_does_not_count_and_another_session_are_refused() {
+    let mut mine = inventory(&[(0, BLOCK, 50)]);
+    let mut theirs = stored(&[(7, BLOCK, 5)]);
+    let past = SlotAction::Move {
+        from: seen(&mine, 0),
+        to: there(6),
+        count: count(50),
+    };
+    let hidden = SlotAction::QuickMove {
+        from: seen_there(&theirs, 7),
+    };
+    let elsewhere = SlotAction::Move {
+        from: seen(&mine, 0),
+        to: SlotRef {
+            container: Container::Screen { session: SHOWN + 1 },
+            slot: 0,
+        },
+        count: count(50),
+    };
+    for action in [past, hidden, elsewhere] {
+        assert_eq!(
+            act_both(&mut mine, &mut theirs, &action),
+            Err(Rejected::Invalid),
+            "{action:?}"
+        );
+    }
+}
+
+/// How many of each type the two hold together.
+fn together(mine: &Inventory, theirs: &Inventory) -> BTreeMap<String, u32> {
+    let mut all = BTreeMap::new();
+    for (_, stack) in mine.iter().chain(theirs.iter()) {
+        *all.entry(stack.name.clone()).or_default() += u32::from(stack.quantity.get());
+    }
+    all
+}
+
+proptest! {
+    /// Whatever is asked of the two, nothing appears, nothing goes and no slot is overfilled.
+    #[test]
+    fn actions_across_two_holders_keep_every_item(
+        asked in proptest::collection::vec((0..6_u8, 0..9_u16, 0..9_u16, 1..99_u16, any::<bool>()), 1..40),
+    ) {
+        let mut mine = inventory(&[(0, BLOCK, 50), (1, OTHER, 70), (5, BLOCK, 99)]);
+        let mut theirs = stored(&[(0, BLOCK, 20), (3, OTHER, 40), (4, PICK, 1)]);
+        let before = together(&mine, &theirs);
+        for (kind, a, b, n, from_theirs) in asked {
+            let (source, make): (&Inventory, fn(u16) -> SlotRef) = if from_theirs {
+                (&theirs, there)
+            } else {
+                (&mine, here)
+            };
+            let Some(stack) = source.get(a) else {
+                continue;
+            };
+            let from = Seen {
+                at: make(a),
+                item: stack.item,
+                count: stack.quantity,
+                revision: source.revision(),
+            };
+            let to = if b % 2 == 0 { there(b % 6) } else { here(b) };
+            let action = match kind {
+                0 => SlotAction::Move { from, to, count: count(n.min(from.count.get())) },
+                1 => SlotAction::Swap { from, to },
+                2 => SlotAction::QuickMove { from },
+                3 => SlotAction::Merge { into: from },
+                4 => SlotAction::Split {
+                    from,
+                    over: BoundedList::new(vec![to, here((b + 1) % 9)]).unwrap(),
+                },
+                _ => SlotAction::Sort { container: make(0).container },
+            };
+            let _ = act_both(&mut mine, &mut theirs, &action);
+            prop_assert_eq!(together(&mine, &theirs), before.clone());
+            for (_, stack) in mine.iter().chain(theirs.iter()) {
+                let kind = ITEMS.id_of(&stack.name).unwrap();
+                prop_assert!(stack.quantity.get() <= ITEMS.get(kind).unwrap().max_stack);
+            }
         }
     }
 }

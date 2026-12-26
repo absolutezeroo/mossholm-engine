@@ -151,6 +151,11 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     opens it again. A wooden tool is gone from it after 60 blocks mined with it.
     In a world without cheats, 1 to 9 pick from the first places of the inventory, placing a block
     takes one, and nothing is placed without it.
+14b. **Chest.** `/give chest 2`, place one and right-click it: its 27 slots over your inventory. Put
+    stacks in, take them out, Shift-click both ways, drag over several slots, double-click to gather,
+    middle-click to sort. Close it, walk away and back, leave the world and come back: still there.
+    It cannot be broken while it holds something (the first try on a chest not opened yet may be
+    refused once). Walking away closes it. Over LAN, both see the same chest change.
 15. **Two players.** Open to LAN and join from another machine: the other player's motion is smooth, its
     head follows where it looks, and its arm mines, stopping when the button is let go.
     What it holds is in its hand, and its arm goes out when it places a block.

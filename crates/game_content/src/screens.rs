@@ -20,7 +20,7 @@ mod menu;
 #[cfg(test)]
 mod tests;
 
-pub use definition::{ScreenDef, ScreenDefs, SlotGroup, ValueDef, ValueKind};
+pub use definition::{ScreenDef, ScreenDefs, SlotGroup, SlotHolder, ValueDef, ValueKind};
 pub use load::load_screens;
 pub(crate) use load::{check_definition, load_definitions};
 pub use look::{

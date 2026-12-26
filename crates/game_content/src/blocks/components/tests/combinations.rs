@@ -125,6 +125,42 @@ fn a_component_in_a_permutation_breaks_a_combination_rule_as_in_the_root() {
     );
 }
 
+/// A block that holds stacks says that a use opens it, and nothing but a break takes it away,
+/// in any of its states.
+#[test]
+fn a_container_needs_a_use_and_to_stay_in_place() {
+    const HELD: &str =
+        r#"interact(action: use), container(screen: "mossholm:s"), push(reaction: stays)"#;
+    let with = |name: &str, more: &str| {
+        block(
+            name,
+            &format!("(color: (1, 1, 1), components: [{HELD}, {more}])"),
+        )
+    };
+    let found = errors(&[
+        block(
+            "bare",
+            r#"(color: (1, 1, 1), components: [container(screen: "mossholm:s")])"#,
+        ),
+        with("replaced", "replaceable"),
+        with("flooded", "floodable"),
+        block(
+            "shoved",
+            &format!(
+                r#"(color: (1, 1, 1), properties: {{ "wet": bool }}, components: [{HELD}], permutations: [(when: {{ "wet": true }}, components: [push(reaction: moves)])])"#
+            ),
+        ),
+    ]);
+    assert_has(&found, "`container` needs `interact(action: use)`");
+    assert_has(&found, "`container` needs `push(reaction: stays)`");
+    assert_has(&found, "`container` and `replaceable` on one block");
+    assert_has(&found, "`container` and `floodable` on one block");
+    assert_has(
+        &found,
+        "`container` and `push(reaction: moves)` on one block",
+    );
+}
+
 /// One component of every kind, each in [`Component`]'s order: the `match` makes a new
 /// kind a compile error here until it has its sample, and so its row in the rules.
 fn one_of_each() -> Vec<Component> {
@@ -332,6 +368,9 @@ fn one_of_each() -> Vec<Component> {
             id: "a:b".to_owned(),
             params: ScriptParam::Bool(true),
         },
+        Component::Container {
+            screen: "a:b".to_owned(),
+        },
     ];
     let order = |component: &Component| match component {
         Component::Orientable { .. } => 0,
@@ -373,6 +412,7 @@ fn one_of_each() -> Vec<Component> {
         Component::Spreads { .. } => 36,
         Component::Signal { .. } => 37,
         Component::Script { .. } => 38,
+        Component::Container { .. } => 39,
     };
     let orders: Vec<usize> = samples.iter().map(order).collect();
     assert_eq!(orders, (0..samples.len()).collect::<Vec<_>>());
@@ -398,6 +438,14 @@ fn every_component_has_one_combination_rule() {
             ]
             .into_iter()
             .any(|family| rules::refined_name(&Component::Orientable { family }) == Some(name))
+            || [
+                "interact(action: use)",
+                "push(reaction: moves)",
+                "push(reaction: pushed)",
+                "push(reaction: breaks)",
+                "push(reaction: stays)",
+            ]
+            .contains(&name)
     };
     let mut pairs = std::collections::BTreeSet::new();
     for rule in rules::RULES {
@@ -446,7 +494,10 @@ fn the_combination_rules_are_exact_and_never_contradict_each_other() {
             .find(|sample| rules::answers_to(sample, name))
             .unwrap_or_else(|| panic!("no sample answers to `{name}`"))
     };
-    let base = |name: &str| sample(name).name();
+    // A refined name is its component's, with what is asked of it in parentheses.
+    fn base(name: &str) -> &str {
+        name.split_once('(').map_or(name, |(base, _)| base)
+    }
     let excluded = |a: &str, b: &str| {
         let (a, b) = (base(a), base(b));
         rules::RULES.iter().any(|rule| {

@@ -57,9 +57,7 @@ pub(super) fn draw_icons(
             }
         }
     };
-    let carried = mirror
-        .iter()
-        .flat_map(|mirror| mirror.iter().map(|(_, stack)| stack.kind));
+    let carried = mirror.iter().flat_map(|mirror| mirror.kinds());
     let barred = hotbar
         .iter()
         .flat_map(|hotbar| hotbar.slots.iter().filter_map(|slot| slot.item));

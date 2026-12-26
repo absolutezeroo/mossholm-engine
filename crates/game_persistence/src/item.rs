@@ -10,6 +10,7 @@ use std::num::NonZeroU16;
 
 use game_protocol::{ItemId, PlayerId};
 use game_voxel::registry::{MAX_BLOCK_NAME_LEN, is_valid_name};
+use game_voxel::{BlockPos, CHUNK_SIZE, WORLD_HALF_EXTENT, WORLD_MIN_Y};
 
 use crate::DbError;
 
@@ -19,6 +20,9 @@ pub use batch::ItemOp;
 /// far above any inventory.
 pub const MAX_PLAYER_STACKS: usize = 1024;
 
+/// The most stacks one container may hold, as a screen shows at most that many slots.
+pub const MAX_CONTAINER_STACKS: usize = 256;
+
 /// The longest item type name, as a block's (`item.type_name`).
 pub const MAX_ITEM_NAME_LEN: usize = MAX_BLOCK_NAME_LEN;
 
@@ -27,6 +31,8 @@ pub const MAX_ITEM_NAME_LEN: usize = MAX_BLOCK_NAME_LEN;
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Debug)]
 pub enum ItemOwner {
     Player(PlayerId),
+    /// The container in that cell of the world (ADR 0088).
+    Block(BlockPos),
 }
 
 impl ItemOwner {
@@ -34,8 +40,22 @@ impl ItemOwner {
     pub(crate) fn columns(self) -> (i64, i64) {
         match self {
             Self::Player(player) => (0, i64::from(player.get())),
+            Self::Block(cell) => (1, cell_id(cell)),
         }
     }
+}
+
+/// The `owner_id` of the container in `cell`, a cell of the world: its chunk (11 bits of `x`, 11
+/// of `z`, 5 of `y`, each counted from the world's edge), then its place in the chunk (15 bits),
+/// plus one. A chunk's containers are one range of the `(owner_kind, owner_id, slot)` index.
+pub(crate) fn cell_id(cell: BlockPos) -> i64 {
+    let (chunk, local) = cell.split();
+    let half = WORLD_HALF_EXTENT / CHUNK_SIZE;
+    let x = i64::from(chunk.x.saturating_add(half));
+    let z = i64::from(chunk.z.saturating_add(half));
+    let y = i64::from(chunk.y.saturating_sub(WORLD_MIN_Y / CHUNK_SIZE));
+    let local = i64::try_from(local.index()).unwrap_or_default();
+    1 + ((x << 31) | (z << 20) | (y << 15) | local)
 }
 
 /// One place for a stack. An owner holds at most one stack in each.

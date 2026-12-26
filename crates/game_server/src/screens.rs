@@ -9,6 +9,7 @@ use bevy::prelude::*;
 use game_content::screens::ScreenDefs;
 use game_net::UiChannel;
 use game_protocol::{ScreenValue, UiToClient};
+use game_voxel::BlockPos;
 use lightyear::prelude::{ControlledBy, MessageSender};
 
 use crate::streaming::ChunkStream;
@@ -34,6 +35,10 @@ pub struct ScreenSession {
     open: Option<(u16, u16)>,
     last: u16,
     untold: Vec<UiToClient>,
+    /// The cell whose container the open screen shows.
+    container: Option<BlockPos>,
+    /// The cell whose container is to be opened once read.
+    opening: Option<BlockPos>,
 }
 
 /// What a player did on the screen it has open, for whoever listens.
@@ -52,6 +57,7 @@ impl ScreenSession {
         // Back to 1 after 65,535 openings: a request that old cannot still travel.
         self.last = self.last.checked_add(1).unwrap_or(1);
         self.open = Some((self.last, screen));
+        (self.container, self.opening) = (None, None);
         // What was still to be said of the screen before is moot: this one replaces it.
         self.untold.clear();
         self.untold.push(UiToClient::OpenScreen {
@@ -59,6 +65,30 @@ impl ScreenSession {
             screen,
         });
         self.last
+    }
+
+    /// Opens `screen` on the container of `cell`, as [`Self::open`].
+    pub(crate) fn open_container(&mut self, screen: u16, cell: BlockPos) -> u16 {
+        let session = self.open(screen);
+        self.container = Some(cell);
+        session
+    }
+
+    /// The open session and the cell whose container it shows.
+    pub(crate) fn container(&self) -> Option<(u16, BlockPos)> {
+        let (session, _) = self.open?;
+        Some((session, self.container?))
+    }
+
+    /// The cell whose container waits to be opened.
+    pub(crate) fn opening(&self) -> Option<BlockPos> {
+        self.opening
+    }
+
+    /// Asks for the container of `cell` to be opened once it is read, in place of any asked
+    /// before; `None` asks for nothing.
+    pub(crate) fn set_opening(&mut self, cell: Option<BlockPos>) {
+        self.opening = cell;
     }
 
     /// The number of the open screen, whatever its session.
@@ -71,6 +101,7 @@ impl ScreenSession {
         let open = self.screen(session).is_some();
         if open {
             self.open = None;
+            (self.container, self.opening) = (None, None);
             self.untold.clear();
         }
         open
@@ -81,6 +112,7 @@ impl ScreenSession {
         let Some((session, _)) = self.open.take() else {
             return false;
         };
+        (self.container, self.opening) = (None, None);
         // After its opening, when that is still to be told: the client may be showing the
         // screen it replaced, which only this closes.
         self.untold.push(UiToClient::CloseScreen { session });
