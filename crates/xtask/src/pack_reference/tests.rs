@@ -102,3 +102,28 @@ fn a_type_no_page_shows_is_refused() {
     types.insert(forgotten.name.clone(), forgotten);
     assert!(pages(&types, &constants).unwrap_err().contains("Forgotten"));
 }
+
+#[test]
+fn a_field_without_a_doc_is_named_unless_the_whole_explains_them_all() {
+    let field = |name: &str, doc: &str| Field {
+        name: name.to_owned(),
+        alias: None,
+        doc: doc.to_owned(),
+        value: "i32".to_owned(),
+        needed: Needed::Yes,
+        reader: None,
+    };
+    let named = |doc: &str, fields: Vec<Field>| {
+        let found = Type {
+            name: "Size".to_owned(),
+            doc: doc.to_owned(),
+            shape: Shape::Struct(fields),
+        };
+        undocumented(&BTreeMap::from([(found.name.clone(), found)]))
+    };
+    let bare = || vec![field("x", ""), field("y", "")];
+    assert_eq!(named("", bare()), ["Size.x", "Size.y"]);
+    assert!(named("How wide and high, in blocks.", bare()).is_empty());
+    let one = vec![field("x", "How wide."), field("y", "")];
+    assert_eq!(named("A size.", one), ["Size.y"]);
+}

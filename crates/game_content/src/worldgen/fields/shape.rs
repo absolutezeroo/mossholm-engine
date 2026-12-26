@@ -15,6 +15,7 @@ pub struct ShapeSettings {
     pub height: ShapeSlot,
     /// How far the overhangs move the surface, in blocks; its range starts at 0 or more.
     pub amplitude: ShapeSlot,
+    /// The noise that makes the overhangs.
     pub overhang: OverhangSettings,
 }
 
@@ -22,6 +23,7 @@ pub struct ShapeSettings {
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ShapeSlot {
+    /// The field itself, a value for each block column.
     pub value: FieldNode,
     /// Lowest and highest.
     pub range: (f32, f32),
@@ -34,7 +36,9 @@ pub struct ShapeSlot {
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ShapeChange {
+    /// The part of the shape it changes.
     pub slot: ShapeName,
+    /// What it does with the field: `add`, `scale`, `raise` or `lower`.
     pub how: ShapeOperation,
     /// The field it is changed by.
     pub by: String,
@@ -143,6 +147,7 @@ pub(crate) fn apply_changes(shape: &mut ShapeSettings, mut changes: Vec<ShapeCha
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OverhangSettings {
+    /// Read in three dimensions: its `period` is the size of the overhangs.
     pub noise: NoiseSettings,
     /// y is multiplied by this before the noise is read (0.5 stretches it vertically), 0.25 to 4;
     /// a power of two keeps the product exact.

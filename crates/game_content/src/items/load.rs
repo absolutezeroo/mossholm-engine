@@ -57,6 +57,7 @@ struct ToolSection {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Most {
+    /// The most there may be.
     max: u16,
 }
 

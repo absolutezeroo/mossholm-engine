@@ -23,8 +23,8 @@ Contents of an `assets/animations/<name>.ron` file.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `character` | text | refused | `pack:name` of `characters/<name>.ron`: this pack's, or one it depends on. |
-| `body` | map from [BodySlot](#bodyslot) to [BodyClip](#bodyclip) | allowed |  |
-| `mine` | list of [StrikeClip](#strikeclip) | allowed |  |
+| `body` | map from [BodySlot](#bodyslot) to [BodyClip](#bodyclip) | allowed | The clip of each movement of the whole body, by its name. |
+| `mine` | list of [StrikeClip](#strikeclip) | allowed | What an arm plays as it mines, by what is in hand: an entry for the item goes before one for its class, and that before one for anything. |
 | `use` | list of [StrikeClip](#strikeclip) | allowed | Placing a block, or using one. An item without one strikes as it mines. |
 | `hold` | list of [HoldClip](#holdclip) | allowed | Added to what the arms do, as long as an item is in hand. |
 | `emote` | map from text to [EmoteClip](#emoteclip) | allowed | By the emote's name, `pack:name` of `emotes/<name>.ron`: this pack's, or one it depends on. |
@@ -65,11 +65,11 @@ The clip of an arm that strikes once, or again and again: it mines, places or us
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `clip` | text | refused |  |
+| `clip` | text | refused | The clip's name in its model. |
 | `model` | text | allowed | As `BodyClip::model`. |
 | `contact` | number | refused | When it touches, in seconds from its start: the engine makes this fall on the tick the block goes. |
 | `first_person` | text | allowed | The clip its own player sees in first person, in the same model and as long: the arms it keys are held from the eyes, as a character that stands and looks ahead sees its own. Without one, it sees `clip`. |
-| `with` | [InHand](#inhand) | allowed |  |
+| `with` | [InHand](#inhand) | allowed | What must be in hand for it; anything, without it. |
 
 ## InHand
 
@@ -101,7 +101,7 @@ make a pose.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `clip` | text | refused |  |
+| `clip` | text | refused | The clip's name in its model. |
 | `model` | text | allowed | As `BodyClip::model`. |
 | `first_person` | text | allowed | As `StrikeClip::first_person`; not added to what the arms do, but where they are. |
 | `with` | [InHand](#inhand) | allowed | `InHand::Anything` is any item, never the empty hand. |
@@ -113,7 +113,7 @@ for.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `clip` | text | refused |  |
+| `clip` | text | refused | The clip's name in its model. |
 | `model` | text | allowed | As `BodyClip::model`. |
 | `fade_ms` | whole number, 0 to 65535 | allowed | How long it takes to come in and to leave; without it, the player's own setting. |
 | `once` | `true` or `false` | allowed | Stays at its end rather than starting again there. |

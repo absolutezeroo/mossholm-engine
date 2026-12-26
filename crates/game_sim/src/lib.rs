@@ -34,7 +34,7 @@ pub use physics::body::{
 };
 pub use physics::collision::{
     Collide, MoveResult, RISE, block_collides, collision_in, move_aabb, overlaps_solid,
-    rising_cells, step_up,
+    rising_cells, shape_meets, step_up,
 };
 pub use physics::derive::{BodyError, MAX_BODY_SWEEP};
 pub use physics::movement::{PlayerInput, PrevSimPos, SimPos, SimVel, player_bundle};

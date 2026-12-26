@@ -5,8 +5,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use game_protocol::PlayerId;
-use game_sim::{RISE, VoxelWorld, collision_in, rising_cells, selection_in};
-use game_voxel::{Aabb, BlockPos, BlockRegistry, SubBlockPos, shape::Shape};
+use game_sim::{RISE, VoxelWorld, collision_in, rising_cells, selection_in, shape_meets};
+use game_voxel::{Aabb, BlockPos, BlockRegistry, SubBlockPos};
 
 use super::{Event, ResponseRules, first_part};
 
@@ -141,16 +141,8 @@ pub(crate) fn touches(
     let Some(block) = world.block(pos) else {
         return Touch::default();
     };
-    let meets = |shape: &Shape, body: Aabb| {
-        if shape.is_full() {
-            cell.overlaps(body)
-        } else {
-            let mut boxes = shape.boxes().iter();
-            boxes.any(|one| one.aabb_in(pos).overlaps(body))
-        }
-    };
     Touch {
-        on: meets(&collision_in(world, registry, block, pos), feet),
-        within: meets(&selection_in(world, registry, block, pos), body),
+        on: shape_meets(&collision_in(world, registry, block, pos), pos, feet),
+        within: shape_meets(&selection_in(world, registry, block, pos), pos, body),
     }
 }

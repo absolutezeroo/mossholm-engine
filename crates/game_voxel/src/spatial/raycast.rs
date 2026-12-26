@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::BlockPos;
-use crate::shape::Box16;
+use crate::shape::{Box16, Ramp, face_axis};
 
 /// One of the six faces of a block, named after its outward normal.
 ///
@@ -101,6 +101,8 @@ pub enum RayCell<'a> {
     /// their empty parts. Borrowed from the registry's tables, or owned when the shape is
     /// computed on read (a branching block, ADR 0034 amendment of 2026-12-21).
     Boxes(std::borrow::Cow<'a, [Box16]>),
+    /// Under this ramp.
+    Ramp(Ramp),
 }
 
 /// Walks the blocks crossed by the ray from `origin` along `dir` (any non-zero length) and
@@ -130,7 +132,8 @@ pub fn raycast(
 /// the ray enters (its `face` the box face entered, which may lie inside the cell: a bottom
 /// half's top is hit at half height), and a ray that misses every box goes on to the next
 /// cell. A box flush with the face the ray entered the cell through is hit on that face, as a
-/// full cell is; a ray starting inside a box hits it with no face, at distance 0.
+/// full cell is; a ray starting inside a box hits it with no face, at distance 0. A [`Ramp`] is the
+/// box it is cut from, hit on its top where the ray meets the incline.
 pub fn raycast_cells<'a>(
     origin: [f32; 3],
     dir: [f32; 3],
@@ -185,7 +188,17 @@ pub fn raycast_cells<'a>(
             RayCell::Boxes(boxes) => {
                 let exit = t_max[0].min(t_max[1]).min(t_max[2]);
                 if let Some((distance, entered)) =
-                    first_box(origin, unit, block, &boxes, (t, face), exit)
+                    first_box(origin, unit, block, &boxes, None, (t, face), exit)
+                    && distance <= max_distance
+                {
+                    return Some(hit(distance, entered));
+                }
+            }
+            RayCell::Ramp(ramp) => {
+                let exit = t_max[0].min(t_max[1]).min(t_max[2]);
+                let hull = [ramp.hull()];
+                if let Some((distance, entered)) =
+                    first_box(origin, unit, block, &hull, Some(ramp), (t, face), exit)
                     && distance <= max_distance
                 {
                     return Some(hit(distance, entered));
@@ -225,12 +238,13 @@ const fn entered_face(axis: usize, forward: bool) -> Face {
 /// The first of `boxes` (in sixteenths of `block`) the ray meets between `entry` (the distance
 /// and face it entered the cell at) and `exit`: its distance and the face entered, `entry`'s
 /// own when the box is flush with it or holds the ray's start (per-axis entry and exit
-/// intervals; ties to the earlier box).
+/// intervals; ties to the earlier box). Only what is under `ramp` is there to be met.
 fn first_box(
     origin: [f32; 3],
     unit: [f32; 3],
     block: BlockPos,
     boxes: &[Box16],
+    ramp: Option<Ramp>,
     entry: (f32, Option<Face>),
     exit: f32,
 ) -> Option<(f32, Option<Face>)> {
@@ -260,11 +274,43 @@ fn first_box(
             }
             far = far.min(leave);
         }
+        if let Some(ramp) = ramp {
+            // How far over the incline the ray is at its start, and by how much more each block.
+            let (above, grows) = over_incline(origin, unit, corner, ramp);
+            let meets = -above / grows;
+            if grows == 0.0 {
+                missed |= above > 0.0;
+            } else if grows > 0.0 {
+                far = far.min(meets);
+            } else if meets > near {
+                near = meets;
+                face = Some(Face::PosY);
+            }
+        }
         if !missed && near <= far && best.is_none_or(|(distance, _)| near < distance) {
             best = Some((near, face));
         }
     }
     best
+}
+
+/// The height of `origin` over the incline of `ramp`, in the cell whose lowest corner is `corner`,
+/// and what a block along `unit` adds to it.
+fn over_incline(origin: [f32; 3], unit: [f32; 3], corner: [f32; 3], ramp: Ramp) -> (f32, f32) {
+    let (axis, positive) = face_axis(ramp.toward());
+    let (from, to) = ramp.heights();
+    let from = f32::from(from) / 16.0;
+    let grade = f32::from(to) / 16.0 - from;
+    let from_corner = origin[axis] - corner[axis];
+    let (along, moves) = if positive {
+        (from_corner, unit[axis])
+    } else {
+        (1.0 - from_corner, -unit[axis])
+    };
+    (
+        origin[1] - corner[1] - from - grade * along,
+        unit[1] - grade * moves,
+    )
 }
 
 #[cfg(test)]

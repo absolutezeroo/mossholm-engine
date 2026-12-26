@@ -52,8 +52,10 @@ pub struct Response {
     /// The states it answers in, as a permutation says them; empty: every one.
     #[serde(default)]
     pub when: BTreeMap<String, Condition>,
+    /// What must be true around the block for the rule to run; nothing is asked without it.
     #[serde(default, rename = "if")]
     pub test: Option<ResponseTest>,
+    /// What the rule does, in this order.
     #[serde(rename = "do")]
     pub actions: Vec<ResponseAction>,
 }

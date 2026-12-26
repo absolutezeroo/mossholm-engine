@@ -4,6 +4,7 @@
 mod connected;
 mod corners;
 mod halves;
+mod ramps;
 
 use game_voxel::{BlockFlags, BlockId, BlockRegistry, shape::Footprint};
 

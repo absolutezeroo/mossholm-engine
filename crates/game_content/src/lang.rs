@@ -93,6 +93,7 @@ struct LanguageFile {
     /// How this language counts, for `plurals`.
     #[serde(default)]
     plural: PluralRule,
+    /// Each text by its key; `{0}`, `{1}`... stand for what the game puts in it.
     #[serde(default)]
     texts: Table<Line>,
     /// The texts whose words follow a number, their argument `{0}`.
