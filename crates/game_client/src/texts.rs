@@ -14,7 +14,7 @@ use std::sync::{Arc, LazyLock};
 use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
 use bevy::tasks::{IoTaskPool, Task};
-use game_content::{FALLBACK_LANGUAGE, Languages, is_language_code};
+use game_content::lang::{FALLBACK_LANGUAGE, Languages, is_language_code};
 use serde::{Deserialize, Serialize};
 
 use crate::content;
@@ -25,7 +25,7 @@ use crate::settings::fields::{FieldKind, FieldType, FieldValue};
 
 /// The engine's own English, for an app that read no file (the tests').
 static BUILT_IN: LazyLock<Arc<Languages>> =
-    LazyLock::new(|| Arc::new(game_content::built_in_english().clone()));
+    LazyLock::new(|| Arc::new(game_content::lang::built_in().clone()));
 
 /// The texts of every pack, in the language chosen. Its default is the engine's English.
 #[derive(Resource, Clone, Debug)]
@@ -264,13 +264,13 @@ pub(crate) fn texts_of(code: &str, files: &[(&str, &str, &str)]) -> Texts {
         .collect();
     let sources: Vec<_> = files
         .iter()
-        .map(|(pack, files)| game_content::LanguageSource {
+        .map(|(pack, files)| game_content::lang::LanguageSource {
             dir: pack,
             pack,
             files,
         })
         .collect();
-    let (languages, errors) = game_content::parse_languages(&sources);
+    let (languages, errors) = game_content::lang::parse_languages(&sources);
     assert!(errors.is_empty(), "{errors:?}");
     Texts {
         languages: Arc::new(Languages::merge(&languages)),

@@ -61,7 +61,7 @@ fn a_picture_gets_two_sides_and_a_rim_in_runs() {
     // A hole of one pixel has four sides.
     assert_eq!(faces(&picture(16, |x, y| (x, y) != (5, 5))), 2 + 4 + 4);
     // The most a picture can have.
-    let side = game_content::MAX_ITEM_PICTURE_SIDE;
+    let side = game_content::item_looks::MAX_ITEM_PICTURE_SIDE;
     let board = faces(&picture(side, |x, y| (x + y) % 2 == 0));
     assert_eq!(board, 2 + (side * side * 2) as usize);
 }

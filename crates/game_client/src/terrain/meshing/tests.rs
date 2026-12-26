@@ -359,13 +359,13 @@ fn a_fluid_is_meshed_where_it_shows() {
     }
     assert!(known_empty(&world, &registry, ORIGIN), "the deep");
 
-    let looks = game_voxel::BlockAppearances::default().with_fluids(
+    let looks = game_voxel::appearance::BlockAppearances::default().with_fluids(
         registry
             .ids()
             .map(|id| {
-                Some(game_voxel::FluidLook {
+                Some(game_voxel::appearance::FluidLook {
                     translucent: registry.block_type(id) == registry.block_type(water),
-                    ..game_voxel::FluidLook::default()
+                    ..game_voxel::appearance::FluidLook::default()
                 })
             })
             .collect(),

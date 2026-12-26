@@ -1,7 +1,7 @@
 //! What a cave biome puts in the caves carved: the covers and scatters of floors and ceilings,
 //! the tapered stacks and the large formations, each cell chosen by a hash of its anchor.
 
-use game_content::CaveSurface;
+use game_content::worldgen::CaveSurface;
 use game_voxel::{BlockId, BlockPos, CHUNK_SIZE};
 
 use super::{Biome, CaveChunk, Caves, ColumnDeco, Formation};

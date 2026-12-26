@@ -21,10 +21,10 @@
 //! A feature's block standing in the sea shares its cell with the fluid if its type can
 //! (`BlockRegistry::fits_fluid`), else it displaces it.
 
-use game_content::SeaSettings;
+use game_content::worldgen::SeaSettings;
 use game_voxel::{
-    BlockId, BlockRegistry, CHUNK_SIZE, CHUNK_VOLUME, Cell, ChunkPos, ChunkStorage, FluidState,
-    LocalPos, MAX_FLUID_LEVEL,
+    BlockId, BlockRegistry, CHUNK_SIZE, CHUNK_VOLUME, Cell, ChunkPos, ChunkStorage, LocalPos,
+    fluid::{FluidState, MAX_FLUID_LEVEL},
 };
 
 use crate::WorldGenError;

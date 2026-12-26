@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::Deserialize;
 
 use super::BlockEntry;
-use crate::{ContentError, PackManifest, file_stem, parse_ron};
+use crate::{ContentError, file_stem, pack::PackManifest, parse_ron};
 
 /// The contents of a `block_tags/<stem>.ron` file.
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
@@ -31,7 +31,7 @@ pub(crate) struct TagDecl {
     pub description: String,
 }
 
-/// A resolved block tag ([`crate::LoadedPacks::tags`]).
+/// A resolved block tag ([`crate::blocks::LoadedPacks::tags`]).
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct BlockTag {
     /// The pack that declares it, then the file's path inside the pack

@@ -14,7 +14,10 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use game_content::config::{
     ConfigError, ConfigErrors, ConfigOrigin, Sourced, Template, parse_layer,
 };
-use game_content::{FluidRenewal, FluidRule, WorldgenSettings};
+use game_content::{
+    blocks::{FluidRenewal, FluidRule},
+    worldgen::WorldgenSettings,
+};
 use game_voxel::BlockRegistry;
 use game_worldgen::GENERATOR_VERSION;
 use serde::{Deserialize, Serialize};
@@ -460,7 +463,7 @@ impl WorldMeta {
                 origin: allow_cheats.origin.clone(),
             });
         }
-        let settings = match game_content::load_worldgen(&self.worldgen, registry) {
+        let settings = match game_content::worldgen::load_worldgen(&self.worldgen, registry) {
             Ok(settings) => Some(settings),
             Err(e) => {
                 mismatches.push(Mismatch::SnapshotInvalid {
@@ -472,10 +475,10 @@ impl WorldMeta {
         // Its own fragments merged: the pack's are never compared, so a
         // mod installed or removed since changes nothing here.
         let settings = settings.and_then(|settings| {
-            let sources: Vec<game_content::FragmentSource<'_>> = self
+            let sources: Vec<game_content::worldgen::FragmentSource<'_>> = self
                 .worldgen_fragments
                 .iter()
-                .map(|f| game_content::FragmentSource {
+                .map(|f| game_content::worldgen::FragmentSource {
                     pack: &f.pack,
                     file: &f.file,
                     text: &f.text,
@@ -484,7 +487,7 @@ impl WorldMeta {
             if sources.is_empty() {
                 return Some(settings);
             }
-            match game_content::merge_worldgen(&settings, &sources, registry) {
+            match game_content::worldgen::merge_worldgen(&settings, &sources, registry) {
                 Ok(merged) => Some(merged),
                 Err(e) => {
                     let mut packs: Vec<String> = self

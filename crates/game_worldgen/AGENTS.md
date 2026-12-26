@@ -43,7 +43,7 @@ worldmap -- --help`.
   once), never with the pack's current file.
 - Blocks by name, resolved once when the generator is made: an invalid setting is
   `WorldGenError::Invalid`; never a panic or a hard-coded id. Only `BlockId::AIR` is fixed. A new
-  rule for the settings goes in `game_content::validate_worldgen`, never here alone:
+  rule for the settings goes in `game_content::worldgen::validate_worldgen`, never here alone:
   `content-report` and the start-up check only run that.
 - The biome chooses the surface layers and the features, never the shape, to stay seamless at
   borders.

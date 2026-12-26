@@ -1,6 +1,6 @@
 //! Players' looks (ADR 0043 and its amendment of 2026-12-21): a client declares its look by
 //! names (`ClientIntent::SetAppearance`), the server resolves it against its own player
-//! character (`game_content::resolve_look`: never refused, unknown names fall back to the
+//! character (`game_content::skins::resolve_look`: never refused, unknown names fall back to the
 //! defaults) and replicates the result as `game_net::PlayerAppearance` on the player. The look
 //! is a profile property: nothing is persisted, the client sends it at every connection (the
 //! account service will be the source later, replacing only where the declaration comes from).
@@ -11,7 +11,7 @@
 //! bounded by the protocol's caps (8 layers, 16 colours, names of 32 bytes).
 
 use bevy::prelude::*;
-use game_content::SkinsDef;
+use game_content::skins::SkinsDef;
 use game_net::PlayerAppearance;
 use game_protocol::Appearance;
 use game_sim::Tick;
@@ -142,7 +142,7 @@ pub fn resolve(def: &SkinsDef, declared: &Appearance) -> Option<Appearance> {
 
 /// The default look of `def`, by names (what a player wears until its client declares one).
 pub fn default_appearance(def: &SkinsDef) -> Option<Appearance> {
-    game_sim::appearance_of(&game_content::resolve_look(def, &def.defaults))
+    game_sim::appearance_of(&game_content::skins::resolve_look(def, &def.defaults))
 }
 
 #[cfg(test)]

@@ -14,7 +14,7 @@ pub(in crate::blocks) fn type_sky_cap(block: &BlockEntry) -> Option<u8> {
             Component::SkyCap { level } => Some(level),
             _ => None,
         })
-        .filter(|level| (1..game_voxel::MAX_LIGHT_LEVEL).contains(level))
+        .filter(|level| (1..game_voxel::light::MAX_LIGHT_LEVEL).contains(level))
 }
 
 /// Each state's light of `block`'s type `def` (ADR 0042), in state index order: its `light`
@@ -22,19 +22,19 @@ pub(in crate::blocks) fn type_sky_cap(block: &BlockEntry) -> Option<u8> {
 /// emits nothing here.
 pub(in crate::blocks) fn type_light(
     block: &BlockEntry,
-    def: &game_voxel::BlockTypeDef,
-) -> Vec<game_voxel::Emission> {
+    def: &game_voxel::registry::BlockTypeDef,
+) -> Vec<game_voxel::light::Emission> {
     (0..def.state_keys().len())
         .map(|index| {
             of_state(block, def, index)
                 .into_iter()
                 .find_map(|component| match component {
                     Component::Light { level, color } => {
-                        game_voxel::Emission::of_level(*level, color.unwrap_or([u8::MAX; 3]))
+                        game_voxel::light::Emission::of_level(*level, color.unwrap_or([u8::MAX; 3]))
                     }
                     _ => None,
                 })
-                .unwrap_or(game_voxel::Emission::NONE)
+                .unwrap_or(game_voxel::light::Emission::NONE)
         })
         .collect()
 }
@@ -44,8 +44,8 @@ pub(in crate::blocks) fn type_light(
 /// reported by [`check`](super::check()) and takes nothing here.
 pub(in crate::blocks) fn type_dampens(
     block: &BlockEntry,
-    def: &game_voxel::BlockTypeDef,
-) -> Vec<game_voxel::Dampening> {
+    def: &game_voxel::registry::BlockTypeDef,
+) -> Vec<game_voxel::light::Dampening> {
     (0..def.state_keys().len())
         .map(|index| {
             of_state(block, def, index)
@@ -58,11 +58,11 @@ pub(in crate::blocks) fn type_dampens(
                         blue,
                     } => {
                         let of = |channel: &Option<u8>| channel.or(*level).unwrap_or(0);
-                        game_voxel::Dampening::new(of(red), of(green), of(blue))
+                        game_voxel::light::Dampening::new(of(red), of(green), of(blue))
                     }
                     _ => None,
                 })
-                .unwrap_or(game_voxel::Dampening::NONE)
+                .unwrap_or(game_voxel::light::Dampening::NONE)
         })
         .collect()
 }

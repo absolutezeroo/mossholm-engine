@@ -8,10 +8,12 @@
 //! very slow one. A value left out is the engine's integer, never one derived again: the
 //! speeds it stands for are what those integers settle at.
 
-use game_content::{Body, BodyCan, BodyPosture, BodyRangeError};
+use game_content::bodies::{Body, BodyCan, BodyPosture, BodyRangeError};
 use game_voxel::{
-    MAX_DRAG_SPEED, MAX_FLUID_SPEED, MAX_MOTION_SPEED, MAX_SLIP, MAX_SURFACE_FACTOR,
-    SUB_BLOCK_UNITS, Surface,
+    SUB_BLOCK_UNITS,
+    fluid::MAX_FLUID_SPEED,
+    motion::{MAX_DRAG_SPEED, MAX_MOTION_SPEED},
+    surface::{MAX_SLIP, MAX_SURFACE_FACTOR, Surface},
 };
 
 use crate::TICK_HZ;

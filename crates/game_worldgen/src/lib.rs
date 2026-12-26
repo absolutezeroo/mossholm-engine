@@ -1,6 +1,6 @@
 //! Procedural world generation: a pure function of (seed, settings, block registry, chunk
 //! position). The settings come from the content pack's `worldgen.ron`
-//! ([`game_content::WorldgenSettings`]).
+//! ([`game_content::worldgen::WorldgenSettings`]).
 //! No Bevy, no I/O, no clock: chunks can be generated in any order, on any thread, and the
 //! same inputs always give the same bytes (checked by golden hashes). The only shared state
 //! is a cache of per-column data, itself a pure function of the seed.
@@ -76,7 +76,7 @@ pub enum WorldGenError {
     /// A block the generator needs is missing from the registry.
     #[error("world generation needs block `{0}`, which no loaded pack defines")]
     MissingBlock(String),
-    /// The settings break a rule of `game_content::validate_worldgen`.
+    /// The settings break a rule of `game_content::worldgen::validate_worldgen`.
     #[error("invalid world generation settings:{}", .0.iter().map(|e| format!("\n  - {e}")).collect::<String>())]
     Invalid(Vec<ContentError>),
     /// Courses hold a fluid where it would flow, and how it flows is not known.
@@ -126,9 +126,9 @@ pub struct WorldGenerator {
     entrances: ColumnCache<Option<Arc<Tube>>>,
     /// Per chunk column, its tops once entrances lowered the breached ones (sky, then any).
     tops: ColumnCache<(Box<[i32]>, Box<[i32]>)>,
-    /// Whether each block id stops the sky (`game_voxel::is_sky_blocker`), by id.
+    /// Whether each block id stops the sky (`game_voxel::light::is_sky_blocker`), by id.
     sky_blockers: Box<[bool]>,
-    /// Whether each block id shows in the far view (`game_voxel::is_seen_from_afar`), by id.
+    /// Whether each block id shows in the far view (`game_voxel::far::is_seen_from_afar`), by id.
     seen_from_afar: Box<[bool]>,
     /// Per chunk column, the features reaching it and its tops (`Features::view`).
     views: ColumnCache<FeatureView>,

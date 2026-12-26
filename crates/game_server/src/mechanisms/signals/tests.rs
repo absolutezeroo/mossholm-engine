@@ -9,7 +9,7 @@ use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_protocol::WorldToClient;
 use proptest::prelude::*;
 
-use game_voxel::BlockNameRow;
+use game_voxel::registry::BlockNameRow;
 
 use super::*;
 use crate::edit::test_game::{FLOW, Game, apply, at, told};
@@ -444,7 +444,7 @@ fn a_clock_keeps_no_other_chain_going() {
 /// A world made with an older content may hold two ids of one state: the first is the one written.
 #[test]
 fn the_state_written_is_the_one_blocks_are_placed_as() {
-    let loaded = game_content::load_packs(&[game_content::PackSource {
+    let loaded = game_content::blocks::load_packs(&[game_content::blocks::PackSource {
         dir: ENGINE_DIR,
         manifest: ENGINE_MANIFEST,
         block_files: &BLOCKS,
@@ -470,7 +470,7 @@ fn the_state_written_is_the_one_blocks_are_placed_as() {
         .zip(names)
         .map(|(id, name)| BlockNameRow { id, name })
         .collect();
-    let world = game_content::assign_block_ids(&loaded.registry, &table).unwrap();
+    let world = game_content::blocks::assign_block_ids(&loaded.registry, &table).unwrap();
     let twice = world.registry;
     assert_eq!(twice.len(), loaded.registry.len() + old.len());
     let rules = SignalRules::new(&loaded.rules.signals, &twice);

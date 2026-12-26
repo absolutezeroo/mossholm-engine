@@ -30,7 +30,7 @@ const NO_STEPS: BodyMotion = BodyMotion {
 
 /// Air, stone, a slab, stairs, a fence and a wall (both connected, one block tall).
 static REGISTRY: LazyLock<BlockRegistry> = LazyLock::new(|| {
-    game_content::load_engine_pack(
+    game_content::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[

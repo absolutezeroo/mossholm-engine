@@ -1,22 +1,24 @@
 //! The generator as a whole, on the frozen settings of the goldens: the early exits, a column
 //! read alone, the tops and the layers against the chunks generated.
 
-use game_content::WorldgenSettings;
+use game_content::worldgen::WorldgenSettings;
 use game_voxel::{ChunkStorage, LocalPos};
 
 use super::*;
 
 /// The points of the frozen settings' base height.
-pub(crate) fn base_points(settings: &mut WorldgenSettings) -> &mut Vec<game_content::SplinePoint> {
+pub(crate) fn base_points(
+    settings: &mut WorldgenSettings,
+) -> &mut Vec<game_content::worldgen::SplinePoint> {
     match settings.fields.get_mut("core:base_height") {
-        Some(game_content::FieldNode::Spline { points, .. }) => points,
+        Some(game_content::worldgen::FieldNode::Spline { points, .. }) => points,
         other => panic!("core:base_height is no spline: {other:?}"),
     }
 }
 
 /// The frozen settings the golden hashes were computed with (`tests/data`).
 pub(crate) fn settings() -> WorldgenSettings {
-    game_content::parse_worldgen(include_str!("../tests/data/worldgen.ron")).unwrap()
+    game_content::worldgen::parse_worldgen(include_str!("../tests/data/worldgen.ron")).unwrap()
 }
 
 pub(crate) fn generator() -> WorldGenerator {
@@ -35,7 +37,7 @@ pub(crate) fn registry() -> BlockRegistry {
     ]
     .iter()
     .enumerate()
-    .map(|(i, name)| game_voxel::BlockDef {
+    .map(|(i, name)| game_voxel::registry::BlockDef {
         name: (*name).to_owned(),
         flags: if i == 0 {
             game_voxel::BlockFlags::default()

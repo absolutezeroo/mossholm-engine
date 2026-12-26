@@ -7,10 +7,14 @@ use bevy::mesh::VertexAttributeValues;
 use bevy::time::TimeUpdateStrategy;
 use game_sim::{Blocks, VoxelWorld};
 use game_voxel::{
-    AIR_NAME, BlockAppearance, BlockAppearances, BlockDef, BlockFlags, BlockId, BlockPos,
-    BlockTypeDef, Cell, CellTurn, ChunkStorage, ColumnMask, Ease, EaseCurve, FaceTexture,
-    MOVING_PHASES, MovingBox, MovingLooks, MovingRender, MovingState, Pose, PoseClip, PoseKey,
-    PropertyDef, Stance,
+    AIR_NAME, BlockFlags, BlockId, BlockPos, Cell, ChunkStorage,
+    appearance::{
+        BlockAppearance, BlockAppearances, Ease, EaseCurve, FaceTexture, MOVING_PHASES, MovingBox,
+        MovingLooks, MovingRender, MovingState, Pose, PoseClip, PoseKey, Stance,
+    },
+    chunk::ColumnMask,
+    registry::{BlockDef, BlockTypeDef, PropertyDef},
+    shape::CellTurn,
 };
 
 use super::*;

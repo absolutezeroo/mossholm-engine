@@ -14,7 +14,7 @@ use ron::value::RawValue;
 use super::*;
 use crate::ContentError;
 use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
-use crate::{LoadError, load_engine_pack};
+use crate::{LoadError, blocks::load_engine_pack};
 
 #[derive(serde::Deserialize)]
 struct Shell<'a> {
@@ -482,7 +482,8 @@ fn the_audit_fixture_uses_every_component_and_its_limits_hold() {
     let top_offered = states
         .iter()
         .filter(|&&id| {
-            registry.support_offered(id, game_voxel::Face::PosY) == game_voxel::FaceSupport::Full
+            registry.support_offered(id, game_voxel::Face::PosY)
+                == game_voxel::shape::FaceSupport::Full
         })
         .count();
     assert_eq!(top_offered, 48);
@@ -492,7 +493,7 @@ fn the_audit_fixture_uses_every_component_and_its_limits_hold() {
     );
     // The script's params per state, before any projection into shared columns: 10 where
     // inactive, 20 where active (the permutation replaces the root's script).
-    let pack = crate::parse_manifest(ENGINE_MANIFEST).unwrap();
+    let pack = crate::pack::parse_manifest(ENGINE_MANIFEST).unwrap();
     let (entries, parse_errors) =
         crate::blocks::parse_block_files(&pack, ENGINE_DIR, &[("fixture.ron", FIXTURE)]);
     assert!(parse_errors.is_empty(), "{parse_errors:?}");

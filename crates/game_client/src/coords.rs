@@ -2,7 +2,7 @@
 //! rendering, gizmos and aiming only: the simulation never reads them back.
 
 use bevy::math::Vec3;
-use game_voxel::{BlockPos, CHUNK_SIZE, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos, TileKey};
+use game_voxel::{BlockPos, CHUNK_SIZE, ChunkPos, SUB_BLOCK_UNITS, SubBlockPos, far::TileKey};
 
 /// A fixed-point position (1/4096 block) in world space.
 pub fn sub_block_to_vec3(pos: SubBlockPos) -> Vec3 {

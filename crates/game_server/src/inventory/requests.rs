@@ -178,7 +178,7 @@ mod tests {
     use std::num::NonZeroU16;
     use std::sync::LazyLock;
 
-    use game_content::ItemRegistry;
+    use game_content::items::ItemRegistry;
     use game_persistence::{PlayerSession, StoredStack};
     use game_protocol::{Container, ItemId, PlayerId, Seen, SlotRef};
     use game_sim::Items;

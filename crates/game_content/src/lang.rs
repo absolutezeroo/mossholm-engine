@@ -19,7 +19,11 @@ use std::sync::LazyLock;
 use serde::Deserialize;
 use serde::de::{Deserializer, Error as _, MapAccess, Visitor};
 
-use crate::{ContentError, ENGINE_PACK_ID, file_stem, is_valid_pack_id, parse_ron_with};
+use crate::{
+    ContentError, file_stem,
+    pack::{ENGINE_PACK_ID, is_valid_pack_id},
+    parse_ron_with,
+};
 
 mod notes;
 mod plural;

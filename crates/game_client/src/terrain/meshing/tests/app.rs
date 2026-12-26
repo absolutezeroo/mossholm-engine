@@ -4,7 +4,10 @@ use std::collections::BTreeSet;
 use std::time::{Duration, Instant};
 
 use bevy::ecs::system::RunSystemOnce;
-use game_voxel::{BlockId, BlockPos, ChunkStorage, LocalPos, PaddedChunk, mesh_greedy};
+use game_voxel::{
+    BlockId, BlockPos, ChunkStorage, LocalPos,
+    mesher::{PaddedChunk, mesh_greedy},
+};
 
 use super::{ORIGIN, cube, registry, speck, stone};
 use crate::terrain::chunks::{self, Appearances, ChunkEntities, block_or_air, to_bevy_mesh};
@@ -234,7 +237,7 @@ fn a_block_shows_where_it_landed_once_its_copy_is_there() {
             let mut voxels = world.resource_mut::<VoxelWorld>();
             for pos in stored.chunk_positions() {
                 let chunk = stored.chunk(pos).unwrap().clone();
-                let sky = game_voxel::ColumnMask::FULL;
+                let sky = game_voxel::chunk::ColumnMask::FULL;
                 light.store_chunk(&mut voxels, pos, chunk, None, None, sky);
             }
         });
@@ -316,7 +319,7 @@ fn a_server_change_shows_on_all_its_chunks_in_one_later_frame() {
             let mut voxels = world.resource_mut::<VoxelWorld>();
             for pos in bumpy.chunk_positions() {
                 let chunk = bumpy.chunk(pos).unwrap().clone();
-                let sky = game_voxel::ColumnMask::FULL;
+                let sky = game_voxel::chunk::ColumnMask::FULL;
                 light.store_chunk(&mut voxels, pos, chunk, None, None, sky);
             }
         },
@@ -379,7 +382,7 @@ fn an_edit_never_meshes_a_chunk_whose_light_is_in_flight() {
                     chunk,
                     None,
                     None,
-                    game_voxel::ColumnMask::FULL,
+                    game_voxel::chunk::ColumnMask::FULL,
                 );
             }
         },

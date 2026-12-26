@@ -127,7 +127,7 @@ impl ChunkPos {
 
     /// This chunk and its 26 neighbours (faces, edges, corners), x fastest, then z, then y:
     /// entry `(dx + 1) + (dz + 1) * 3 + (dy + 1) * 9` is the chunk `(dx, dy, dz)` away, so
-    /// this chunk is entry 13. The order of [`Neighbourhood`](crate::Neighbourhood).
+    /// this chunk is entry 13. The order of [`Neighbourhood`](crate::mesher::Neighbourhood).
     pub fn neighbourhood(self) -> [Self; 27] {
         std::array::from_fn(|i| {
             // i < 27: the cast is lossless.

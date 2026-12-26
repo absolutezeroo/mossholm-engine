@@ -6,8 +6,11 @@
 use std::fmt::Write as _;
 
 use game_voxel::{
-    BlockFlags, BlockId, BlockRegistry, Climb, Dampening, Emission, Face, FaceSupport, Motion,
-    Surface,
+    BlockFlags, BlockId, BlockRegistry, Face,
+    light::{Dampening, Emission},
+    motion::Motion,
+    shape::FaceSupport,
+    surface::{Climb, Surface},
 };
 
 /// The faces' names in [`Face::ALL`] order (-X, +X, -Y, +Y, -Z, +Z), as appearance files name
@@ -166,7 +169,7 @@ pub(crate) fn state_summary<F: AsRef<str>, S: AsRef<str>>(
         if sneaking > 0 {
             let _ = write!(line, " sneaking {sneaking}");
         }
-        if cap != game_voxel::NO_BOUNCE_CAP {
+        if cap != game_voxel::surface::NO_BOUNCE_CAP {
             let _ = write!(line, " up to {cap}");
         }
         if sprint == 0 {
@@ -272,8 +275,8 @@ pub(crate) fn surface_values(surface: Surface) -> [u16; 7] {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::assign_block_ids;
-    use game_voxel::BlockNameRow;
+    use crate::blocks::assign_block_ids;
+    use game_voxel::registry::BlockNameRow;
 
     #[test]
     fn the_names_follow_the_faces_and_the_flags() {
@@ -339,7 +342,7 @@ mod tests {
     #[test]
     fn a_world_alias_and_placeholder_are_described() {
         // The engine pack's manifest (`former_ids: ["core"]`) with a stone of its own.
-        let content = crate::load_engine_pack(
+        let content = crate::blocks::load_engine_pack(
             crate::test_support::ENGINE_DIR,
             crate::test_support::ENGINE_MANIFEST,
             &[

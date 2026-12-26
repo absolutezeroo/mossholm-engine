@@ -6,7 +6,7 @@
 use bevy::prelude::*;
 use game_protocol::ReplyText;
 use game_sim::{Blocks, SimPos, VoxelWorld};
-use game_voxel::{BlockId, BlockPos, FluidState};
+use game_voxel::{BlockId, BlockPos, fluid::FluidState};
 use lightyear::prelude::ControlledBy;
 
 use super::{AppCommandExt, CommandCall, CommandResult};

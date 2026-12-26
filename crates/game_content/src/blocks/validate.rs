@@ -2,11 +2,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use game_voxel::{MAX_BLOCK_NAME_LEN, is_valid_name};
+use game_voxel::registry::{MAX_BLOCK_NAME_LEN, is_valid_name};
 
 use super::components::{self, Component};
 use super::{BlockEntry, Render};
-use crate::{ContentError, PackManifest};
+use crate::{ContentError, pack::PackManifest};
 
 /// The `on` lists of `blocks`, every loaded pack's in id order, against what a client accepts of
 /// a snapshot (`snapshot/decode.rs`): a list names at most as many blocks as there are block

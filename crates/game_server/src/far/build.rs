@@ -16,7 +16,10 @@ use std::sync::Arc;
 use bevy::prelude::*;
 use game_persistence::{ChunkLoads, ColumnKey, DbError, SurfaceEntry};
 use game_protocol::TilePayload;
-use game_voxel::{CHUNK_SIZE, MIN_TILE_LEVEL, SurfaceTile, TILE_SAMPLES, TileKey, Top};
+use game_voxel::{
+    CHUNK_SIZE, SurfaceTile, TILE_SAMPLES, Top,
+    far::{MIN_TILE_LEVEL, TileKey},
+};
 use game_worldgen::{TilePath, WorldGenerator};
 
 use super::rings::tile_columns;

@@ -92,7 +92,7 @@ fn registry() -> BlockRegistry {
             r#"(solid: false, color: (1, 1, 1), properties: { "lit": bool }, components: [orientable(family: horizontal), mount, requires_support(side: behind)])"#,
         ),
     ];
-    game_content::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
+    game_content::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
 }
 
 fn default_of(registry: &BlockRegistry, name: &str) -> BlockId {
@@ -325,7 +325,7 @@ fn other_properties_keep_their_default_and_untyped_blocks_are_placed_as_named() 
         placement_state_at(&registry, stone, aim(Face::PosY, 0, 0, 0)),
         stone
     );
-    let untyped = BlockRegistry::new(vec![game_voxel::BlockDef {
+    let untyped = BlockRegistry::new(vec![game_voxel::registry::BlockDef {
         name: game_voxel::AIR_NAME.to_owned(),
         flags: BlockFlags::default(),
         color: [0; 3],
@@ -433,7 +433,7 @@ fn every_aim_places_a_legal_state_of_the_block() {
 /// hit's height), never `double` (only completing a cell writes it, `resolve_place`).
 #[test]
 fn a_slab_is_placed_as_the_half_its_aim_says() {
-    let registry = game_content::load_engine_pack(
+    let registry = game_content::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[
@@ -614,7 +614,8 @@ fn among_fitting_orientations_the_look_decides() {
             "(solid: false, color: (1, 1, 1), components: [orientable(family: facing), requires_support(side: below)])",
         ),
     ];
-    let registry = game_content::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap();
+    let registry =
+        game_content::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap();
     for (yaw, front) in [
         (0, "south"),
         (16_384, "east"),
@@ -638,7 +639,7 @@ fn among_fitting_orientations_the_look_decides() {
 /// half as before.
 #[test]
 fn a_slab_placed_while_sneaking_on_a_side_is_vertical() {
-    let registry = game_content::load_engine_pack(
+    let registry = game_content::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[

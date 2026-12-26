@@ -6,7 +6,7 @@ use super::*;
 /// tinted by its colour, unlit it emits nothing, and a plain `light` is white.
 #[test]
 fn a_lit_state_glows_through_its_permutation() {
-    let registry = crate::load_engine_pack(
+    let registry = crate::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[
@@ -40,7 +40,7 @@ fn a_light_past_fifteen_is_refused_at_its_line() {
         "(color: (1, 1, 1),\n components: [light(level: 16)])",
         "(color: (1, 1, 1), properties: { \"lit\": bool },\n permutations: [(when: { \"lit\": true }, components: [light(level: 200)])])",
     ] {
-        let result = crate::load_engine_pack(
+        let result = crate::blocks::load_engine_pack(
             ENGINE_DIR,
             ENGINE_MANIFEST,
             &[
@@ -66,7 +66,7 @@ fn a_light_past_fifteen_is_refused_at_its_line() {
 /// all of whose states end dark keeps no light at all.
 #[test]
 fn a_permutation_turns_a_root_light_off() {
-    let registry = crate::load_engine_pack(
+    let registry = crate::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[
@@ -144,7 +144,7 @@ fn a_block_dampens_each_channel_of_light() {
 /// a level outside 1 to 14 is refused at its line.
 #[test]
 fn a_sky_cap_is_read_per_type_and_bounded() {
-    let registry = crate::load_engine_pack(
+    let registry = crate::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[
@@ -163,7 +163,7 @@ fn a_sky_cap_is_read_per_type_and_bounded() {
     assert_eq!(registry.sky_cap(game_voxel::BlockId::AIR), 15);
     for level in [0, 15] {
         let src = format!("(color: (1, 1, 1),\n components: [sky_cap(level: {level})])");
-        let result = crate::load_engine_pack(
+        let result = crate::blocks::load_engine_pack(
             ENGINE_DIR,
             ENGINE_MANIFEST,
             &[
@@ -198,7 +198,7 @@ fn a_cutout_block_is_flagged_and_never_opaque() {
                 properties: { "persistent": bool })"#,
         ),
     ];
-    let registry = crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap();
+    let registry = crate::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap();
     for key in [
         "mossholm:leaves[persistent=false]",
         "mossholm:leaves[persistent=true]",
@@ -215,7 +215,7 @@ fn a_cutout_block_is_flagged_and_never_opaque() {
             .flags(game_voxel::BlockId::AIR)
             .contains(game_voxel::BlockFlags::CUTOUT)
     );
-    let built = crate::build_snapshot(
+    let built = crate::snapshot::build_snapshot(
         &registry,
         &Default::default(),
         &Default::default(),
@@ -223,9 +223,10 @@ fn a_cutout_block_is_flagged_and_never_opaque() {
     )
     .unwrap();
     let verified =
-        crate::verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
+        crate::snapshot::verify_snapshot(built.hash, built.preimage_len, &built.compressed)
+            .unwrap();
     assert_eq!(verified.registry(), &registry.without_aliases());
-    let opaque = crate::load_engine_pack(
+    let opaque = crate::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[

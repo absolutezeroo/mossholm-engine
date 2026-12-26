@@ -18,6 +18,12 @@ pack of the content folder, with the server's start-up checks), `cargo xtask fam
 `cargo xtask grow` (both with `--check`, in `cargo xtask ci`), `cargo xtask deps-check`,
 `cargo xtask protocol-check`, `cargo xtask engine-names`.
 
+## Exports
+
+- A public name is reached through its module (`game_content::blocks::...`), exported there by name. The root
+  holds only what nearly every file uses: the errors, the content hash, the program's version. No `pub use module::*`: the
+  compiler then names what nobody uses.
+
 ## Untrusted input, no I/O
 
 - **No Bevy, no I/O.** Functions receive file contents as `&str`; `game_server` and

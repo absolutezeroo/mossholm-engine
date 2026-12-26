@@ -6,8 +6,8 @@ mod refused;
 use super::entry::{ALL_FACES, SIDES};
 use super::*;
 use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST, GAME_TEXTURE_FILES, game_looks};
-use game_voxel::MISSING_TEXTURE_LAYER;
-use game_voxel::{AIR_NAME, BlockId, Face, FaceFlags};
+use game_voxel::appearance::MISSING_TEXTURE_LAYER;
+use game_voxel::{AIR_NAME, BlockId, Face, appearance::FaceFlags};
 
 fn shipped_registry() -> BlockRegistry {
     crate::test_support::shipped_registry()
@@ -20,7 +20,7 @@ fn small_registry() -> BlockRegistry {
         ("air.ron", "(solid: false, color: (0, 0, 0))"),
         ("b.ron", "(color: (1, 2, 3))"),
     ];
-    crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
+    crate::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
 }
 
 const TEXTURES: &[&str] = &["dirt.png", "grass_top.png", "stone.png"];
@@ -178,12 +178,12 @@ fn a_world_placeholder_needs_no_appearance() {
     let table: Vec<_> = ["mossholm:air", "mossholm:gone", "mossholm:a", "mossholm:b"]
         .iter()
         .enumerate()
-        .map(|(i, name)| game_voxel::BlockNameRow {
+        .map(|(i, name)| game_voxel::registry::BlockNameRow {
             id: BlockId(u16::try_from(i).unwrap()),
             name: (*name).to_owned(),
         })
         .collect();
-    let world = crate::assign_block_ids(&small_registry(), &table).unwrap();
+    let world = crate::blocks::assign_block_ids(&small_registry(), &table).unwrap();
     assert_eq!(world.placeholders, ["mossholm:gone"]);
     let a = ("a.ron", r#"(textures: all("dirt"))"#);
     let resolved =
@@ -231,7 +231,7 @@ fn layers_are_the_used_textures_sorted_after_the_missing_one() {
 /// top turns with it. The file names its faces in the local frame (`front`, `left`...).
 #[test]
 fn an_oriented_blocks_texture_shape_and_support_turn_together() {
-    let registry = crate::load_engine_pack(
+    let registry = crate::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[
@@ -281,7 +281,9 @@ fn an_oriented_blocks_texture_shape_and_support_turn_together() {
             .collect();
         let supports: Vec<Face> = Face::ALL
             .into_iter()
-            .filter(|&face| registry.support_offered(id, face) == game_voxel::FaceSupport::Full)
+            .filter(|&face| {
+                registry.support_offered(id, face) == game_voxel::shape::FaceSupport::Full
+            })
             .collect();
         assert_eq!(shows_front, [front], "{facing}");
         assert_eq!(supports, [front], "{facing}");
@@ -483,25 +485,25 @@ fn a_server_registry_resolves_tolerantly() {
     );
     // air, `mossholm:a` (a file), `mossholm:b` (no file, map colour (1, 2, 3)), and a placeholder.
     let registry = BlockRegistry::new(vec![
-        game_voxel::BlockDef {
+        game_voxel::registry::BlockDef {
             name: AIR_NAME.to_owned(),
             flags: BlockFlags::default(),
             color: [0; 3],
         },
-        game_voxel::BlockDef {
+        game_voxel::registry::BlockDef {
             name: "mossholm:a".to_owned(),
             flags: BlockFlags::SOLID,
             color: [9; 3],
         },
-        game_voxel::BlockDef {
+        game_voxel::registry::BlockDef {
             name: "mossholm:b".to_owned(),
             flags: BlockFlags::SOLID,
             color: [1, 2, 3],
         },
-        game_voxel::BlockDef {
+        game_voxel::registry::BlockDef {
             name: "mossholm:old".to_owned(),
             flags: BlockFlags::UNKNOWN_BLOCK,
-            color: crate::UNKNOWN_BLOCK_COLOR,
+            color: crate::blocks::UNKNOWN_BLOCK_COLOR,
         },
     ])
     .unwrap();
@@ -537,7 +539,7 @@ fn a_look_that_does_not_fit_its_block_is_told() {
         ),
         ("bare.ron", "(color: (1, 2, 3))"),
     ];
-    let registry = crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &blocks).unwrap();
+    let registry = crate::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &blocks).unwrap();
     let files = [
         (
             "gate.ron",
@@ -632,8 +634,8 @@ fn two_packs_textures_of_one_name_are_two_layers() {
         ("stone.ron", "(color: (1, 2, 3))"),
         ("gap.ron", "(color: (1, 2, 3))"),
     ];
-    let registry = crate::load_packs(&[
-        crate::PackSource {
+    let registry = crate::blocks::load_packs(&[
+        crate::blocks::PackSource {
             dir: "content/mossholm",
             manifest: engine,
             block_files: &engine_blocks,
@@ -642,7 +644,7 @@ fn two_packs_textures_of_one_name_are_two_layers() {
             body_files: &[],
             screen_files: &[],
         },
-        crate::PackSource {
+        crate::blocks::PackSource {
             dir: "content/stone_age",
             manifest: game,
             block_files: &game_blocks,

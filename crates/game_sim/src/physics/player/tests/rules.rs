@@ -1,6 +1,6 @@
 //! The rules a pack may turn on for a body and the engine's own has off (ADR 0055, bodies step 7).
 
-use game_content::EdgeGuard;
+use game_content::bodies::EdgeGuard;
 use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 
 use super::*;
@@ -131,7 +131,7 @@ fn a_heavier_fall_leaves_the_jump_as_high() {
 /// harder its falls pull it than its rises.
 #[test]
 fn a_heavier_fall_never_bounces_higher_each_time() {
-    let registry = game_content::load_engine_pack(
+    let registry = game_content::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[

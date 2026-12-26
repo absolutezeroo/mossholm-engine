@@ -4,7 +4,11 @@
 
 use std::collections::BTreeSet;
 
-use game_voxel::{BlockTypeDef, CellTurn, Interact, SneakPress};
+use game_voxel::{
+    interact::{Interact, SneakPress},
+    registry::BlockTypeDef,
+    shape::CellTurn,
+};
 use serde::Deserialize;
 
 use super::{Component, state_values};

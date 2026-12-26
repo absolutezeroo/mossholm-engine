@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 
-use game_content::BodySlot;
+use game_content::animations::BodySlot;
 
 use super::clips::Pose;
 use super::slots::{Clips, loops};

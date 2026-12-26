@@ -10,7 +10,7 @@ use std::num::{NonZeroU16, NonZeroU32};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use game_voxel::{ChunkRevision, ColumnMask, LocalPos, SubBlockPos, Top};
+use game_voxel::{ChunkRevision, LocalPos, SubBlockPos, Top, chunk::ColumnMask};
 use sqlx::Connection as _;
 use sqlx::sqlite::SqliteConnection;
 

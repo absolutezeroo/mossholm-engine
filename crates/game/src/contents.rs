@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use game_client::{AddOnChoice, GameChoice, InstalledGames};
-use game_content::{PackChoice, PackManifest};
+use game_content::{blocks::PackChoice, pack::PackManifest};
 use game_server::PackWorldgen;
 use game_voxel::BlockRegistry;
 
@@ -94,7 +94,7 @@ pub fn installed_games(manifests: &[PackManifest], first: Option<&str>) -> Insta
         .map(|game| GameChoice {
             id: game.id.clone(),
             title: game.display_name(),
-            add_ons: game_content::add_ons_of(manifests, &game.id)
+            add_ons: game_content::blocks::add_ons_of(manifests, &game.id)
                 .into_iter()
                 .map(|pack| AddOnChoice {
                     id: pack.id.clone(),
@@ -113,12 +113,15 @@ pub fn never_offered(manifests: &[PackManifest]) -> Vec<(String, String)> {
     let games: Vec<&PackManifest> = manifests.iter().filter(|pack| pack.game).collect();
     let mut reachable = BTreeSet::new();
     for game in &games {
-        reachable.extend(game_content::pack_set(manifests, [game.id.as_str()]));
-        let add_ons = game_content::add_ons_of(manifests, &game.id);
+        reachable.extend(game_content::blocks::pack_set(
+            manifests,
+            [game.id.as_str()],
+        ));
+        let add_ons = game_content::blocks::add_ons_of(manifests, &game.id);
         reachable.extend(add_ons.into_iter().map(|pack| pack.id.clone()));
     }
     games.first().map_or_else(Vec::new, |game| {
-        game_content::packs_left_out(manifests, &game.id, &reachable)
+        game_content::blocks::packs_left_out(manifests, &game.id, &reachable)
     })
 }
 
@@ -127,11 +130,11 @@ mod tests {
     use super::*;
 
     fn pack(id: &str, game: bool, depends: &[&str]) -> PackManifest {
-        let depends: String = std::iter::once(&game_content::ENGINE_PACK_ID)
+        let depends: String = std::iter::once(&game_content::pack::ENGINE_PACK_ID)
             .chain(depends)
             .map(|dep| format!(r#"(id: "{dep}", version: "*"), "#))
             .collect();
-        game_content::parse_manifest(&format!(
+        game_content::pack::parse_manifest(&format!(
             r#"(id: "{id}", version: "1.0.0", api_version: 1, game: {game}, depends: [{depends}])"#
         ))
         .unwrap()
@@ -139,8 +142,10 @@ mod tests {
 
     fn folder() -> [PackManifest; 6] {
         [
-            game_content::parse_manifest(r#"(id: "mossholm", version: "1.0.0", api_version: 1)"#)
-                .unwrap(),
+            game_content::pack::parse_manifest(
+                r#"(id: "mossholm", version: "1.0.0", api_version: 1)"#,
+            )
+            .unwrap(),
             pack("survival", true, &[]),
             pack("creative", true, &[]),
             pack("lamps", false, &["survival"]),

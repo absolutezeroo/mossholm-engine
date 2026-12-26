@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use game_voxel::MovingLooks;
+use game_voxel::appearance::MovingLooks;
 
 use super::super::pose::place;
 use super::super::tests::{EASE_MS, OPEN, OTHER, SHUT, SPUN, WIDE, panels, panels_spun};

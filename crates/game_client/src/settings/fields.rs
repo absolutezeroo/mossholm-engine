@@ -11,7 +11,7 @@ use std::fmt;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
-use game_content::ENGINE_PACK_ID;
+use game_content::pack::ENGINE_PACK_ID;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -55,7 +55,7 @@ impl fmt::Display for SettingKey {
 }
 
 /// The value of a setting, whatever its Rust type; a pack's settings use the same.
-pub use game_content::SettingValue as FieldValue;
+pub use game_content::client_options::SettingValue as FieldValue;
 
 /// What kind of row edits a setting. Both ends of a range are allowed values.
 #[derive(Clone, Copy, Debug, PartialEq)]

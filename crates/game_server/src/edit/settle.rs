@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use bevy::prelude::*;
 use game_protocol::WorldToClient;
 use game_sim::{Applied, EditError, Tick, obstructs_player, stands_at};
-use game_voxel::{Aabb, BlockId, BlockPos, Cell, ChunkPos, Face, Loss};
+use game_voxel::{Aabb, BlockId, BlockPos, Cell, ChunkPos, Face, registry::Loss};
 
 use super::frame::FlowContext;
 use super::frame::{Bodies, Settling};

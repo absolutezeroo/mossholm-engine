@@ -2,7 +2,10 @@
 //! on it this tick ([`motion_at`]), read before its move, for `player.rs` to apply. Pure and in
 //! integers, like the surfaces beside it; a registry where no block moves bodies costs nothing.
 
-use game_voxel::{BlockId, BlockPos, BlockRegistry, Carry, Drag, Face, Lift, SubBlockPos};
+use game_voxel::{
+    BlockId, BlockPos, BlockRegistry, Face, SubBlockPos,
+    motion::{Carry, Drag, Lift},
+};
 
 use crate::physics::body::BodyMotion;
 use crate::physics::player::{VERTICAL_DRAG, damp};

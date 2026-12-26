@@ -4,7 +4,7 @@
 //! (`inventory::requests`), in the order asked.
 
 use bevy::prelude::*;
-use game_content::ScreenDefs;
+use game_content::screens::ScreenDefs;
 
 /// The content's screens: their definitions, which clients get in the registry snapshot, and
 /// the one the game's players open as their inventory.

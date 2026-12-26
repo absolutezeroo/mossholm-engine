@@ -11,7 +11,7 @@ use serde::Deserialize;
 use super::BiomeSettings;
 use super::fields::{FieldGraph, MAX_FIELD_OCTAVES};
 use crate::ContentError;
-use game_voxel::is_valid_name;
+use game_voxel::registry::is_valid_name;
 
 /// Surface rules of every pack together.
 pub const MAX_SURFACE_RULES: usize = 64;

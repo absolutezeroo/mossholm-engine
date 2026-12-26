@@ -1,5 +1,5 @@
 use super::*;
-use crate::parse_manifest;
+use crate::pack::parse_manifest;
 
 fn load(files: &[(&str, &str)]) -> Result<BTreeMap<String, ItemLook>, LoadError> {
     let manifest = parse_manifest(r#"(id: "mod", version: "0.1.0", api_version: 1)"#).unwrap();

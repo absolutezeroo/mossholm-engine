@@ -22,7 +22,8 @@ pub(super) const MAX_STEPS: usize = 600;
 pub(super) fn client_app(extra: impl FnOnce(&mut App)) -> App {
     let mut client = App::new();
     let looks =
-        game_content::parse_appearances(&[game_content::test_support::game_looks()]).unwrap();
+        game_content::appearance::parse_appearances(&[game_content::test_support::game_looks()])
+            .unwrap();
     client
         .add_plugins((MinimalPlugins, crate::ClientCorePlugin))
         // In a session from the start, as `build_app`.

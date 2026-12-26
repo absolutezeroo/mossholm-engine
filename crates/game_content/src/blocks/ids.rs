@@ -14,8 +14,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use game_voxel::{
-    AIR_NAME, BlockDef, BlockFlags, BlockId, BlockNameRow, BlockRegistry, BlockType, PropertyId,
-    RegistryError, RowState, StateKey,
+    AIR_NAME, BlockFlags, BlockId, BlockRegistry,
+    registry::{BlockDef, BlockNameRow, BlockType, PropertyId, RegistryError, RowState, StateKey},
 };
 
 /// Colour of a placeholder block (ADR 0009: magenta), for maps.
@@ -115,7 +115,7 @@ pub fn assign_block_ids(
         }
     }
     if let Some(first) = table.first()
-        && !game_voxel::is_air_name(&first.name)
+        && !game_voxel::registry::is_air_name(&first.name)
     {
         return Err(BlockTableError::FirstNotAir(first.name.clone()));
     }
@@ -225,7 +225,7 @@ pub fn assign_block_ids(
 fn resolve(
     content: &BlockRegistry,
     block: BlockType,
-    value_aliases: &[game_voxel::ValueAlias],
+    value_aliases: &[game_voxel::registry::ValueAlias],
     key: &StateKey,
 ) -> (BlockId, Vec<HowResolved>) {
     let mut how = Vec::new();

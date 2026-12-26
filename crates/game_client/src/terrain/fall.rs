@@ -20,9 +20,12 @@ use bevy::{
 };
 use game_sim::Blocks;
 use game_voxel::{
-    BlockAppearances, BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, Cell, ChunkBuckets, ChunkMesh,
-    ChunkModels, ChunkPos, ChunkStorage, Face, FaceFlags, Light, LocalPos, MAX_LIGHT_LEVEL,
-    MovingCell, MovingRender, Neighbourhood, PaddedChunk, mesh_greedy,
+    BlockId, BlockPos, BlockRegistry, CHUNK_SIZE, Cell, ChunkPos, ChunkStorage, Face, LocalPos,
+    appearance::{BlockAppearances, FaceFlags, MovingRender},
+    light::{Light, MAX_LIGHT_LEVEL},
+    mesher::{
+        ChunkBuckets, ChunkMesh, ChunkModels, MovingCell, Neighbourhood, PaddedChunk, mesh_greedy,
+    },
 };
 
 use super::chunks::{Appearances, ChunkMaterial, CutoutMaterial, TranslucentMaterial, bucket_mesh};

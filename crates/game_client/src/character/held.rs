@@ -12,7 +12,7 @@ mod shape;
 use bevy::platform::collections::{HashMap, HashSet};
 use bevy::prelude::*;
 use bevy::world_serialization::WorldInstanceReady;
-use game_content::{HandPlace, ItemDrawn};
+use game_content::item_looks::{HandPlace, ItemDrawn};
 use game_sim::{Blocks, Items};
 use game_voxel::ItemTypeId;
 

@@ -10,8 +10,8 @@ use std::collections::BTreeMap;
 use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
 use game_sim::VoxelWorld;
 use game_voxel::{
-    BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkRevision, ChunkStorage, SupportNeeds,
-    scan_supports,
+    BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkRevision, ChunkStorage,
+    chunk::{SupportNeeds, scan_supports},
 };
 
 use super::*;
@@ -30,7 +30,7 @@ const ABOVE: ChunkPos = ChunkPos::new(0, 1, 0);
 /// Air, stone, and a pillar: a solid cube that needs the face below it and offers a full top,
 /// so a stack of pillars is a column of dependents.
 fn registry() -> BlockRegistry {
-    game_content::load_engine_pack(
+    game_content::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[
@@ -498,7 +498,7 @@ proptest::proptest! {
 #[test]
 fn a_block_across_two_chunks_is_judged_once_both_are_there() {
     let registry = || {
-        game_content::load_engine_pack(
+        game_content::blocks::load_engine_pack(
             ENGINE_DIR,
             ENGINE_MANIFEST,
             &[

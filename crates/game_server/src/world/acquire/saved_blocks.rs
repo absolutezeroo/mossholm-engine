@@ -6,8 +6,9 @@ use std::sync::Arc;
 use game_persistence::{SkyRow, StoredTimed};
 use game_protocol::WorldToClient;
 use game_voxel::{
-    BlockId, BlockRegistry, Cell, ChunkPos, ColumnMask, LocalPos, SupportNeeds, SupportScan,
-    blocker_columns, scan_supports,
+    BlockId, BlockRegistry, Cell, ChunkPos, LocalPos,
+    chunk::{ColumnMask, SupportNeeds, SupportScan, scan_supports},
+    light::blocker_columns,
 };
 
 use super::ChunkCells;
@@ -162,7 +163,7 @@ impl SavedBlocks {
         }
     }
 
-    /// The support checks `cells` owes (`game_voxel::scan_supports`; nothing without a
+    /// The support checks `cells` owes (`game_voxel::chunk::scan_supports`; nothing without a
     /// registry). A `generated` chunk's interior is not judged (ADR 0038: a generator writing
     /// an unsupported block is a generator bug, tested in `game_worldgen`), unless the content
     /// changed since the world was made (`judging_generated`). With them, generated or saved, the blocks

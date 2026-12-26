@@ -1,7 +1,7 @@
 //! What courses spring from: a pool wherever one has room, on land that suits it, away from all
 //! else, and still fluid down to its course.
 
-use game_content::{CourseHead, WorldgenSettings};
+use game_content::worldgen::{CourseHead, WorldgenSettings};
 
 use super::*;
 use crate::WorldGenerator;

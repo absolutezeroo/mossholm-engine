@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use game_content::{ProgramCell, cover_offsets};
+use game_content::worldgen::{ProgramCell, cover_offsets};
 use game_voxel::{BlockId, CHUNK_SIZE};
 
 use super::{Anchor, Features, Kind, Shape, key, splitmix, unit};
@@ -21,7 +21,7 @@ pub(super) fn ceil_sqrt(area: u64) -> u64 {
 }
 
 /// `pos` turned `turns` quarter turns counter-clockwise seen from above (north to west, as
-/// `game_content::decode_program_turned` turns a program's steps).
+/// `game_content::worldgen::decode_program_turned` turns a program's steps).
 pub(super) fn turned(pos: [i16; 3], turns: u8) -> [i32; 3] {
     let (mut x, mut z) = (i32::from(pos[0]), i32::from(pos[2]));
     for _ in 0..turns % 4 {

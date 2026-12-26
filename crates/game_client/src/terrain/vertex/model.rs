@@ -8,7 +8,10 @@
 //! - over its light in word 2 and at the top of word 0, how far the look is moved: one number of
 //!   13 bits, since the three distances take more bits apart than are left.
 
-use game_voxel::{FaceFlags, FaceTexture, LocalPos, MAX_MODEL_QUADS, MAX_OFFSET, Moved};
+use game_voxel::{
+    LocalPos,
+    appearance::{FaceFlags, FaceTexture, MAX_MODEL_QUADS, MAX_OFFSET, Moved},
+};
 
 use super::part::{CELL_BITS, PART};
 use super::{
@@ -118,7 +121,7 @@ impl ModelVertex {
 
 #[cfg(test)]
 mod tests {
-    use game_voxel::{Away, Face};
+    use game_voxel::{Face, appearance::Away};
 
     use super::super::part::{HeldBy, PartFace};
     use super::super::{TerrainVertex, moved};

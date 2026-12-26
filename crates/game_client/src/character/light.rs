@@ -8,7 +8,7 @@
 use bevy::mesh::MeshTag;
 use bevy::prelude::*;
 use game_sim::{Bodies, BodyState};
-use game_voxel::{Light, MAX_LIGHT_LEVEL, SKY};
+use game_voxel::light::{Light, MAX_LIGHT_LEVEL, SKY};
 
 use super::Character;
 use super::looks::LookSlot;

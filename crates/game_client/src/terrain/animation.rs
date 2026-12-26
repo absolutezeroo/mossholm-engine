@@ -4,7 +4,7 @@
 //!
 //! One storage buffer of `vec4<u32>` ([`FRAMES_BINDING`]): first a row per layer number a vertex
 //! can carry ([`MAX_LAYER_NUMBERS`]), then the time slots of every animation
-//! ([`game_content::Timeline`]) and the tiles chosen by position (`Tiling::Repeat`,
+//! ([`game_content::texture_meta::Timeline`]) and the tiles chosen by position (`Tiling::Repeat`,
 //! `Tiling::Random`):
 //!
 //! - layer row: the image of a still layer, its first slot's row, its number of slots (0: still)
@@ -22,7 +22,7 @@
 use bevy::asset::AssetEventSystems;
 use bevy::prelude::*;
 use bevy::render::storage::ShaderBuffer;
-use game_content::{MAX_LAYER_NUMBERS, Timeline};
+use game_content::{appearance::MAX_LAYER_NUMBERS, texture_meta::Timeline};
 
 use crate::video::VideoSettings;
 
@@ -239,7 +239,7 @@ fn play(
 mod tests {
     use std::time::Duration;
 
-    use game_content::TimelineSlot;
+    use game_content::texture_meta::TimelineSlot;
 
     use super::*;
 

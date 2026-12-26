@@ -4,7 +4,7 @@
 use super::super::tests::{base, has, refused_on, registry, source};
 use super::*;
 use crate::worldgen::fragments::merge_worldgen;
-use crate::{course_heads, parse_ron};
+use crate::{parse_ron, worldgen::course_heads};
 
 const MINE: &str = "mymod/worldgen/a.ron";
 const THEIRS: &str = "othermod/worldgen/b.ron";

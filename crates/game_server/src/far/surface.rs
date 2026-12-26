@@ -28,7 +28,10 @@ use bevy::tasks::futures::check_ready;
 use bevy::tasks::{Task, TaskPool, TaskPoolBuilder};
 use game_persistence::{ChunkLoads, ColumnKey, DbError, SurfaceAnswer, SurfaceEntry, SurfaceWrite};
 use game_sim::{Tick, VoxelWorld};
-use game_voxel::{BlockPos, BlockRegistry, MAX_TILE_LEVEL, MIN_TILE_LEVEL, TileKey, Top};
+use game_voxel::{
+    BlockPos, BlockRegistry, Top,
+    far::{MAX_TILE_LEVEL, MIN_TILE_LEVEL, TileKey},
+};
 
 use super::FAR_THREAD_NAME;
 use super::build::{BuildOutcome, Built, ColumnEntries, TileGenerator, build_tile};

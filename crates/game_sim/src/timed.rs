@@ -6,7 +6,7 @@
 //! Progress is counted in 1/1024 of a tick, exactly: what a change of speed leaves is what there was.
 //! How long each stage lasts is drawn once for each cell, from its seed. Integers only (INV-05).
 
-use game_content::{MAX_TIMED_PERCENT, MAX_TIMED_SPEEDS};
+use game_content::blocks::{MAX_TIMED_PERCENT, MAX_TIMED_SPEEDS};
 use game_voxel::BlockPos;
 
 use crate::TICK_HZ;

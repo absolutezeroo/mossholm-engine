@@ -93,7 +93,7 @@ fn each_client_receives_the_look_the_server_resolved_from_a_declaration() {
     }
     // Only the declaring client's player changed: the other one still wears the default,
     // and nothing waits on it on the server.
-    let default = game_sim::appearance_of(&game_content::resolve_look(&def, &def.defaults))
+    let default = game_sim::appearance_of(&game_content::skins::resolve_look(&def, &def.defaults))
         .expect("the default look");
     for (i, own) in [(0, false), (1, true)] {
         let seen = looks(&mut game.clients[i].0);

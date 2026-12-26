@@ -2,7 +2,7 @@
 //! 2026-12-12) and its phases ([`ClientPhase`]).
 //!
 //! The client has no registry of its own: on `Announce` it requests the registry snapshot,
-//! verifies it (`game_content::verify_snapshot`: sizes, bounded zstd, canonical encoding, the
+//! verifies it (`game_content::snapshot::verify_snapshot`: sizes, bounded zstd, canonical encoding, the
 //! announced BLAKE3 hash), then installs the **server's** registry as `Blocks`, resolves its
 //! local appearance files against it ([`PackLooks`]: a block it has no file for keeps the
 //! server's flags and shows the tinted missing texture; what a file says that its block has not is
@@ -23,7 +23,7 @@
 use std::time::Duration;
 
 use bevy::prelude::*;
-use game_content::{ContentHash, verify_snapshot};
+use game_content::{ContentHash, snapshot::verify_snapshot};
 use game_net::PreGameChannel;
 use game_protocol::{PreGameToClient, PreGameToServer, RefusalReason, WireContentHash};
 use game_sim::{Blocks, Bodies, Items};
@@ -257,7 +257,7 @@ fn answer_pre_game(
                         if untinted > 0 {
                             warn!(
                                 untinted,
-                                most = game_voxel::MAX_TINTS,
+                                most = game_voxel::appearance::MAX_TINTS,
                                 "the server's blocks have too many tints: some are drawn white"
                             );
                         }

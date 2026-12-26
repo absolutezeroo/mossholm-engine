@@ -8,7 +8,7 @@ use bevy::image::{Image, ImageAddressMode, ImageFilterMode, ImageSampler, ImageS
 use bevy::render::render_resource::{
     Extent3d, TextureDimension, TextureFormat, TextureViewDescriptor, TextureViewDimension,
 };
-use game_content::{Tiling, Timeline};
+use game_content::texture_meta::{Tiling, Timeline};
 
 use super::mips::value_mip_chain;
 use super::{Alpha, BlockTextures, MIP_LEVELS, TEXTURE_SIZE};
@@ -33,7 +33,7 @@ impl BlockTextures {
     }
 
     /// What each layer number shows: itself or its animation, with its glow; a replay (ADR
-    /// 0022 stage C, [`game_content::Replay`]) plays its texture's at its own speed, or without
+    /// 0022 stage C, [`game_content::appearance::Replay`]) plays its texture's at its own speed, or without
     /// its glow. What [`fit`](Self::fit) gave up is not there: a texture stays on its first
     /// image, a tile shows its texture's first.
     pub fn frame_table(&self) -> FrameTable {

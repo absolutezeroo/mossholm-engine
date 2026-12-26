@@ -203,7 +203,7 @@ impl Leg {
 /// The blocks of the legs.
 #[expect(clippy::expect_used, reason = "a fixture: nothing runs without it")]
 pub fn registry() -> BlockRegistry {
-    game_content::load_engine_pack(
+    game_content::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[

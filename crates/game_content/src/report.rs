@@ -5,7 +5,7 @@
 //!
 //! The id counter alone does not say whether a registry fits: the snapshot's preimage
 //! ([`encode_preimage`](crate::encode_preimage)) is capped at
-//! [`MAX_SNAPSHOT_LEN`](game_voxel::MAX_SNAPSHOT_LEN) bytes and grows with the length of every state key, so a long prefix
+//! [`MAX_SNAPSHOT_LEN`](game_voxel::registry::MAX_SNAPSHOT_LEN) bytes and grows with the length of every state key, so a long prefix
 //! can reach that cap long before the 65,536 ids. The report counts both, and attributes
 //! **every** preimage byte: each block type's rows (name, flags, colour, its row state) and
 //! definition, the bytes shared by all (version byte, list lengths), the rows of no type
@@ -15,7 +15,7 @@
 //!
 //! Format 2 adds the provenance the registry does not keep (the
 //! pack and its version, each type's file: [`ContentReport::of_pack`]) and one line per state
-//! (canonical key, id, flags, the support each face offers: [`describe_state`](crate::describe_state)).
+//! (canonical key, id, flags, the support each face offers: [`describe_state`](crate::describe::describe_state)).
 //!
 //! Format 17 (audit 2, COMPOSANTS-05) adds each block's components as its file writes them: the
 //! registry holds only what clients share, so what the server alone reads (`timed`, `responds`,
@@ -32,12 +32,18 @@ pub use compare::{Change, compare_reports, render_changes};
 
 use std::collections::BTreeMap;
 
-use game_voxel::{BlockId, BlockRegistry, BlockType};
+use game_voxel::{BlockId, BlockRegistry, registry::BlockType};
 use serde::{Deserialize, Serialize};
 
 use crate::content_hash::{encode_bodies, encode_items, encode_screens};
 use crate::screens::ScreenDefs;
-use crate::{ItemRegistry, LoadedPack, LoadedPacks, PackBodies, ParseError, ResolvedAppearances};
+use crate::{
+    ParseError,
+    appearance::ResolvedAppearances,
+    blocks::{LoadedPack, LoadedPacks},
+    bodies::PackBodies,
+    items::ItemRegistry,
+};
 use size::{shape_table_len, string_len, tag_table_len, varint_len};
 pub(crate) use types::{describe_cells, describe_fluid};
 use types::{keep_longest, type_report};
@@ -83,7 +89,7 @@ pub struct ContentReport {
     /// Rows of the registry (one per state, plus a world's placeholders and aliases).
     pub ids: usize,
     pub types: usize,
-    /// `encode_preimage(..).len()`, against [`MAX_SNAPSHOT_LEN`](game_voxel::MAX_SNAPSHOT_LEN).
+    /// `encode_preimage(..).len()`, against [`MAX_SNAPSHOT_LEN`](game_voxel::registry::MAX_SNAPSHOT_LEN).
     pub preimage_bytes: usize,
     /// The version byte and the three list lengths.
     pub shared_bytes: usize,
@@ -108,10 +114,10 @@ pub struct ContentReport {
     pub shapes: usize,
     pub footprints: usize,
     pub shape_sets: usize,
-    /// The longest row name (ties: the first in byte order), against [`MAX_BLOCK_NAME_LEN`](game_voxel::MAX_BLOCK_NAME_LEN).
+    /// The longest row name (ties: the first in byte order), against [`MAX_BLOCK_NAME_LEN`](game_voxel::registry::MAX_BLOCK_NAME_LEN).
     pub longest_key: String,
     /// Array layers of the block textures, the missing texture included, against
-    /// [`MAX_TEXTURE_LAYERS`](crate::MAX_TEXTURE_LAYERS); `None` when no appearances were given.
+    /// [`MAX_TEXTURE_LAYERS`](crate::appearance::MAX_TEXTURE_LAYERS); `None` when no appearances were given.
     pub texture_layers: Option<usize>,
     /// Every block type, by name.
     pub blocks: Vec<TypeReport>,
@@ -165,7 +171,7 @@ pub struct TypeReport {
     pub declared_shapes: bool,
     /// Distinct shape sets among its states.
     pub shape_sets: usize,
-    /// Most faces a cell of it draws in a chunk full of it ([`game_voxel::most_box_faces`]);
+    /// Most faces a cell of it draws in a chunk full of it ([`game_voxel::mesher::most_box_faces`]);
     /// `None` when every state is a full cube, whose faces the mesher merges or hides.
     pub box_faces: Option<usize>,
     /// BLAKE3 (12 hex digits) of every state's collision, selection, offered support and
@@ -223,17 +229,17 @@ pub struct PackReport {
     pub version: String,
 }
 
-/// One state of a [`TypeReport`] ([`describe_state`](crate::describe_state)).
+/// One state of a [`TypeReport`] ([`describe_state`](crate::describe::describe_state)).
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StateReport {
     pub id: u16,
     /// Its canonical key.
     pub key: String,
-    /// Its flags' names, in bit order ([`flag_names`](crate::flag_names)).
+    /// Its flags' names, in bit order ([`flag_names`](crate::describe::flag_names)).
     pub flags: Vec<String>,
     /// What each face offers (`none`, `full`, `footprint`), in `Face::ALL` order (west, east,
-    /// down, up, north, south: [`FACE_NAMES`](crate::FACE_NAMES)).
+    /// down, up, north, south: [`FACE_NAMES`](crate::describe::FACE_NAMES)).
     pub support: Vec<String>,
     /// The light it emits (ADR 0042), red, green, blue levels; `[0, 0, 0]` for none.
     pub emits: [u8; 3],
