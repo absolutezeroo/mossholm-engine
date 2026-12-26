@@ -30,7 +30,8 @@ hold is in `docs/pack-reference/`; the rest of this page is a plan. Scripts: `do
 - `takes_from`; `fall`: the blocks that cost nothing, and what each one more takes; `words`: a text
   key for the line of a death. The server's alone, neither hashed nor sent.
 - `kind_of`: a parent: what is resisted of it is resisted of this one; `gives`: a status, to who it
-  took from. Later: `ignores_resistance`, and `look`: tint, particles, sound, shake.
+  took from. Later: `ignores_resistance`.
+- Its look is `assets/harms/<name>.ron`: `flash`, `veil`, `shake`, `particles`, `sounds`.
 
 ### A status
 
@@ -44,8 +45,9 @@ that has it (`Statuses`), and its look is found by name in the client's packs, a
 - `resists`: a percent by harm; 100 is immune. It covers the kinds of that harm.
 - `survives_death` (no by default); `then`: the status that follows once its time is over.
 - Given by a harm (`gives`), a fluid's `contact` (`gives`, `ends`), another status and `/status`.
-- Later: `look` (tint, particles, sounds, icon, name, `harmful`, `hidden`, an animation's layer);
-  moving a gauge's upper bound; reach, mining, breaking and placing, which the edits read.
+- Its look is `assets/statuses/<name>.ron`: `name`, `icon`, `harmful`, `hidden`, `tint`, `veil`, and
+  the particles and sounds of `starts`, `lasts` and `ends`.
+- Later: an animation's layer; moving a gauge's upper bound; reach, mining, breaking and placing, which the edits read.
 
 ## With the scripts
 
@@ -87,7 +89,7 @@ The scripts' own work is merged. Steps G1 to G3 touch none of its files; G4 does
 | G1 | Gauges: files, bounds, computed from the clock, saved, sent, HUD files, `/gauge` | written, not compiled |
 | G2 | Harm and death: fall, breath, fluids, `hurts`, `cushions`; the death screen, coming back | written, not compiled |
 | G3 | Statuses: length, adding up, predicted changes of the body; `/status` | written, not compiled |
-| G3b | The look of statuses and harms: tint, icon, particles, sound | |
+| G3b | The look of statuses and harms: list on the screen, tint, veil, lean, particles, sound | written, not compiled |
 | G4 | Consumed items, the script modules, `responds` and `areas`, animations, particles and sounds by gauge | |
 
 Compiled once, at the end. The game pack turns on life, breath and falls; hunger is there but off
@@ -147,6 +149,36 @@ until something can be eaten.
 - `then` may lead back to a status before it: each lasts a tick at least, so a loop only turns.
 - A harm that took nothing (resisted, or a free builder's) gives no status.
 - One who builds freely has statuses as others do, body included; its gauges are spared.
+
+## What G3b decides
+
+- A look is the client's packs' alone, found by the name of the status or harm: neither hashed nor sent,
+  so changing one asks nothing of a server. A pack's look takes the place of another's (`replaces`).
+  Without a look, a status is still listed, by its bare name under the engine's icon; nothing else shows.
+- The list is a look of the engine (`assets/ui/menus/statuses.ron`), that a pack replaces: which lists,
+  where, how each line looks and when an icon blinks. The time left runs on the client's own clock.
+- A colour over a body (`tint`, `flash`) is seen by all who see the player, on all it wears and holds,
+  before the light: dark in the dark. 31 colours at once, equal ones shared, so that a crowd that burns
+  counts for one; past that a body keeps its own colours.
+- Who sees a player is told which harm struck it last and how many did (`PlayerHurt`), never how much:
+  its gauges stay its own. A hit is told at once, one a tick at most; what takes as time passes, by a
+  change that names its `harm`, once a second.
+- A status starts again (`starts`) when it counts more times, not when it is only renewed: standing in
+  lava does not say so each second. What a player already has when it comes in sight did not start then.
+- Dead, a player gives and lists nothing of its statuses, and they end without a word (`ends` is silent);
+  the harm that killed it is seen and heard.
+- The view leans about where it looks, so that the aim never moves. The player sets how much of the
+  colours over the view and of the lean there is, down to none.
+- `in_own_view: false` keeps particles out of their own player's eyes in first person.
+
+| Case | What happens |
+|---|---|
+| Two statuses with a tint, and a harm | The last given over the others, the harm over all |
+| A status over before the server says so | Gone from its own player's list and view at that very tick |
+| More statuses than the screen holds | The list goes on past its bottom: a pack may show it otherwise |
+| A look, an effect or a sound that is not there | Said once in the log; the rest shows |
+| A pack's looks edited while the game runs | F3+A reads them again; one that does not hold changes nothing |
+| A look file that does not hold as the game starts | No look at all, and the log says why |
 
 ## Bounds
 

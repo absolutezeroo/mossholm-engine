@@ -318,3 +318,55 @@ fn out_of_breath_it_drowns() {
     game.stands(120 * TICK_HZ);
     assert_eq!(game.words(), Some("mossholm_survival.death.drowning"));
 }
+
+/// Who sees it is told of each harm that took something, once a tick, by its name: a hit at once, what
+/// takes as time passes each second.
+#[test]
+fn a_harm_that_took_is_told_to_all() {
+    let hurt = |game: &Game| {
+        let hurt = game.app.world().get::<PlayerHurt>(game.player).unwrap();
+        (
+            hurt.by.as_ref().map(|by| by.as_str().to_owned()),
+            hurt.times,
+        )
+    };
+    let mut game = Game::on("stone");
+    game.falls(3);
+    assert_eq!(hurt(&game), (None, 0), "a fall for nothing");
+    game.falls(8);
+    let fall = Some("mossholm_survival:fall".to_owned());
+    assert_eq!(hurt(&game), (fall.clone(), 1));
+    game.stands(3 * TICK_HZ);
+    assert_eq!(hurt(&game), (fall.clone(), 1), "once");
+    // The one that kills too, and nothing strikes the dead.
+    game.kill();
+    assert_eq!(hurt(&game), (fall.clone(), 2));
+    game.stands(3 * TICK_HZ);
+    assert_eq!(hurt(&game), (fall, 2));
+}
+
+#[test]
+fn what_drowns_is_told_each_second() {
+    let mut game = Game::on("stone");
+    for y in 0..3 {
+        game.set(BlockPos::new(0, y, 0), "water");
+    }
+    let mut told = Vec::new();
+    for _ in 0..120 * TICK_HZ {
+        game.stands(1);
+        let hurt = game.app.world().get::<PlayerHurt>(game.player).unwrap();
+        if hurt.times != u8::try_from(told.len()).unwrap() {
+            assert_eq!(
+                hurt.by.as_ref().unwrap().as_str(),
+                "mossholm_survival:drowning"
+            );
+            told.push(game.clock);
+        }
+        if game.dead().is_some() {
+            break;
+        }
+    }
+    assert!(told.len() > 2, "{told:?}");
+    let apart = |pair: &[u64]| pair[1] - pair[0] == SECOND;
+    assert!(told.windows(2).all(apart), "{told:?}");
+}

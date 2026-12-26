@@ -1,0 +1,13 @@
+// A body that leaps higher.
+// Format: `StatusLookFile` in crates/game_content/src/status_looks.rs (ADR 0086).
+(
+    name: "mossholm_survival.status.leaping",
+    icon: "status_leaping",
+    starts: (sounds: [(sound: "helped", from: "chest")]),
+    lasts: (
+        particles: [
+            (effect: "leap_mote", from: "foot_l", per_s: 1.5),
+            (effect: "leap_mote", from: "foot_r", per_s: 1.5),
+        ],
+    ),
+)

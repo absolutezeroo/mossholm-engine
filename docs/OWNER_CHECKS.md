@@ -149,7 +149,13 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 11r. **Statuses** (ADR 0086): `/status swiftness`, `slowness`, `leaping`, `feather_fall`, then `/status <name> 0` to take
     one off: does each feel right, without a jerk as it begins or ends? `/status poison 5`; step in lava, out of it,
     then into water: the fire goes on for a while, and water ends it; the same with `/status fire_resistance`. Quit
-    with one on, then play again: the time left is what it was. Nothing shows them on the screen yet.
+    with one on, then play again: the time left is what it was.
+11s. **What statuses and harms look like** (ADR 0086): with each of the eight, the list at the top right (icon,
+    name, time left, the icon blinking at the end, the harmful ones apart), the colour over the body in third person
+    and over what it holds, the particles, the sound as it begins. Fall from high, step in lava, stay under water:
+    the flash, the colour over the view, the lean, the sound: too much, too little? The same seen on another player.
+    Settings, Video: "Colours over the view" and "Shaking when struck" at 0. All of it is in
+    `content/mossholm_survival/assets/statuses/` and `assets/harms/`, read again with F3+A.
 
 ## The player (10 minutes)
 

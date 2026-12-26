@@ -8,7 +8,7 @@
 //! that kills is empty in [`death`].
 
 use bevy::prelude::*;
-use game_net::{PaysForBlocks, WorldChannel};
+use game_net::{PaysForBlocks, PlayerHurt, WorldChannel};
 use game_persistence::{StoredGauge, StoredStatus};
 use game_protocol::{BoundedList, GaugeNow, GaugesNow, WorldToClient};
 use game_sim::{
@@ -37,8 +37,9 @@ pub(crate) use status::{Lasting, Moment, StatusKinds, entering as statuses_enter
 #[derive(Resource, Deref, Debug, Default)]
 pub(crate) struct GaugeRules(pub Gauges);
 
-/// On a player: what it has of each gauge.
+/// On a player: what it has of each gauge. The harm that strikes it is told to all who see it.
 #[derive(Component, Debug, Default)]
+#[require(PlayerHurt)]
 pub(crate) struct PlayerGauges {
     held: GaugesHeld,
     harmed: Harmed,
@@ -256,6 +257,7 @@ fn step(
             &mut PlayerGauges,
             Option<&mut Statuses>,
             Option<&mut MoveAbilities>,
+            &mut PlayerHurt,
         ),
         (Without<Placing>, Without<Dead>),
     >,
@@ -269,9 +271,8 @@ fn step(
     }
     let at = Moment::after(*tick, *clock);
     let now = clock.ticks();
-    for (entity, (feet, before, movement, state), pays, mut gauges, mut statuses, abilities) in
-        &mut players
-    {
+    for (entity, body, pays, mut gauges, mut statuses, abilities, mut hurt) in &mut players {
+        let (feet, before, movement, state) = body;
         let own = bodies.of(state);
         // As it moved in the tick that is over: what a status forbids it did not do.
         let change =
@@ -324,6 +325,11 @@ fn step(
         };
         let took = harmed.step(&content, &rules, held, &place, now);
         *told &= !(changed || took);
+        // Written only then: each write is sent to all who see the player.
+        if let Some(by) = harmed.struck(&content, &rules, held, now) {
+            hurt.by = Some(by);
+            hurt.times = hurt.times.wrapping_add(1);
+        }
         let Some(killer) = gauges.dies(&content, &rules, now) else {
             continue;
         };

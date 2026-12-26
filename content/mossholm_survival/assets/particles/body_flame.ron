@@ -1,0 +1,17 @@
+// A flame on a body that burns.
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    emitters: [(
+        from: ball(radius: 0.28),
+        color_over_life: [(0, "#ffe08a"), (0.4, "#ff8a2a"), (1, "#8a1f10")],
+        glow: 1,
+        toward: (0, 1, 0),
+        spread_degrees: 15,
+        speed: (0.5, 1.1),
+        sway: (blocks: 0.06, every_s: 0.7),
+        life_s: (0.35, 0.7),
+        size: (0.08, 0.16),
+        size_over_life: [(0, 0.6), (0.3, 1), (1, 0)],
+        at_blocks: through,
+    )],
+)

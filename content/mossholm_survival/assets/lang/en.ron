@@ -14,5 +14,13 @@
         "mossholm_survival.screen.preview.details": "Details",
         "mossholm_survival.screen.preview.made_up": "Made-up values: no server yet.",
         "mossholm_survival.screen.preview.work": "Work",
+        "mossholm_survival.status.burning": "On fire",
+        "mossholm_survival.status.feather_fall": "Feather fall",
+        "mossholm_survival.status.fire_resistance": "Fire resistance",
+        "mossholm_survival.status.leaping": "Leaping",
+        "mossholm_survival.status.poison": "Poison",
+        "mossholm_survival.status.regeneration": "Regeneration",
+        "mossholm_survival.status.slowness": "Slowness",
+        "mossholm_survival.status.swiftness": "Swiftness",
     },
 )

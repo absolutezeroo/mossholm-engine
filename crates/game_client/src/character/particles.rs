@@ -50,6 +50,8 @@ pub(super) struct Played {
     pub body_now: Option<(BodySlot, Moment)>,
     pub emote_now: Option<(String, Moment)>,
     pub moves: bool,
+    /// How fast it goes, in blocks a second: what it gives off goes with it.
+    pub speed: Vec3,
 }
 
 /// A frame of something that is played, in seconds since it began: the one before, `None` when it begins
@@ -100,7 +102,13 @@ pub(super) struct Giving<'w, 's> {
 }
 
 impl Giving<'_, '_> {
-    fn start(&mut self, effect: &str, from: Entity, offset: (f32, f32, f32), carried: Vec3) {
+    pub(super) fn start(
+        &mut self,
+        effect: &str,
+        from: Entity,
+        offset: (f32, f32, f32),
+        carried: Vec3,
+    ) {
         let Some(found) = self.looks.particles.effects.get(effect) else {
             if !self.unknown.contains(effect) {
                 warn!("a character asks for the particles `{effect}`, which no pack here has");
@@ -221,6 +229,7 @@ pub(super) fn give_off(
 
         let is_moving = speed.length() > MOVES;
         played.moves = is_moving;
+        played.speed = speed;
         for part in worn.into_iter().flat_map(|worn| &worn.parts) {
             let Some(part) = skins.def.parts.get(part) else {
                 continue;

@@ -1,0 +1,14 @@
+// A body that drags its legs.
+// Format: `StatusLookFile` in crates/game_content/src/status_looks.rs (ADR 0086).
+(
+    name: "mossholm_survival.status.slowness",
+    icon: "status_slowness",
+    harmful: true,
+    tint: (color: "#5a6a8a", strength: 0.25),
+    starts: (sounds: [(sound: "hindered", from: "chest")]),
+    lasts: (
+        particles: [
+            (effect: "heavy_mote", from: "hips", per_s: 3),
+        ],
+    ),
+)

@@ -119,7 +119,7 @@ fn spawn(
 }
 
 /// Shows, hides, fills and writes what follows a gauge. Nothing is written that did not change.
-fn follow(
+pub(crate) fn follow(
     told: Res<'_, ToldGauges>,
     gauges: Res<'_, GaugeNames>,
     tick: Res<'_, Tick>,

@@ -320,6 +320,14 @@ pub(super) fn show_value(
     }
 }
 
+/// Over the game, on a `Text` or an `Icon` of an item that is told apart: the item's `id`.
+#[derive(Component, PartialEq, Eq, Debug)]
+pub(crate) struct OfItem(pub String);
+
+/// On an `Icon` that comes and goes over the last of its item's time, this many seconds.
+#[derive(Component, Clone, Copy, PartialEq, Debug)]
+pub(crate) struct Blinks(pub f32);
+
 /// One item of a list.
 #[derive(Default)]
 pub(crate) struct Item {
@@ -329,6 +337,8 @@ pub(crate) struct Item {
     pub values: Vec<(&'static str, String)>,
     /// The buttons named otherwise than their action and the id: the action, then the name.
     pub names: Vec<(&'static str, String)>,
+    /// Its picture, `pack:name` of `assets/textures/gui/`.
+    pub icon: Option<String>,
 }
 
 /// The scrolled column of a menu: what changes is in it, and is built again ([`refill`]).
@@ -777,6 +787,15 @@ impl Builder<'_> {
         if let Some(gauge) = says {
             entity.insert(HudText(gauge));
         }
+        if self.over_game
+            && matches!(
+                element.kind,
+                ElementKind::Text { .. } | ElementKind::Icon { .. }
+            )
+            && let Some(item) = within.item.filter(|item| !item.id.is_empty())
+        {
+            entity.insert(OfItem(item.id.clone()));
+        }
         if let Some(shown) = shown {
             entity.insert(shown);
         }
@@ -856,6 +875,14 @@ impl Builder<'_> {
                         },
                         BackgroundColor(filled),
                     ));
+                }
+            }
+            ElementKind::Icon { blinks_s } => {
+                if let Some(icon) = within.item.and_then(|item| item.icon.as_deref()) {
+                    entity.insert(picture(self.image(icon), element.slice, 1.0));
+                }
+                if let Some(seconds) = blinks_s {
+                    entity.insert(Blinks(f32::from(*seconds)));
                 }
             }
             ElementKind::Image { texture, fill } => {

@@ -1,6 +1,6 @@
 //! What the other players see of one besides its movement (ADR 0074): where it looks
-//! ([`PlayerGaze`]), what it holds ([`PlayerHand`]), what it does ([`PlayerAction`]) and the emote it
-//! plays ([`PlayerEmote`]). Set by the server only, from the inputs and the intents it accepted;
+//! ([`PlayerGaze`]), what it holds ([`PlayerHand`]), what it does ([`PlayerAction`]), the emote it
+//! plays ([`PlayerEmote`]) and the harm that struck it ([`PlayerHurt`], ADR 0086). Set by the server only, from the inputs and the intents it accepted;
 //! replicated, not predicted, and read by no rule.
 //!
 //! An action is a state, never an event: which one, since when, and a count of the blocks gone; so
@@ -8,7 +8,7 @@
 //! client that missed updates, or sees the player only from now on, has it right at the next one.
 
 use bevy::prelude::*;
-use game_protocol::{EmoteName, ItemTypeId, MoveInput};
+use game_protocol::{ContentName, EmoteName, ItemTypeId, MoveInput};
 use game_sim::{MoveState, TICK_HZ, Tick};
 
 use serde::{Deserialize, Serialize};
@@ -62,6 +62,18 @@ pub struct PlayerHand {
 #[derive(Component, Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub struct PlayerEmote {
     pub played: Option<EmotePlayed>,
+}
+
+/// The last harm that struck a player, for itself and the others to see and hear: what it took is its
+/// own player's alone.
+///
+/// Wire format: postcard, field order is part of the protocol.
+#[derive(Component, Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub struct PlayerHurt {
+    /// The kind of harm, `pack:name`; nothing before the first.
+    pub by: Option<ContentName>,
+    /// How many struck it so far, wrapping: a change is one more. Those of one tick count as one.
+    pub times: u8,
 }
 
 /// Wire format: postcard, field order is part of the protocol.

@@ -1,0 +1,81 @@
+// The player's statuses, over the game while it has some (ADR 0086). A pack after this one replaces it
+// with its own `assets/ui/menus/statuses.ron`. Lengths are logical pixels.
+//
+// Three lists, each shown or left out: "helpful" and "harmful", as `harmful` of their looks says
+// (`assets/statuses/<name>.ron`), or "statuses", all of them. An item has:
+//   Icon: its picture; with `blinks_s`, it comes and goes over its last seconds.
+//   value "name": what it is called.
+//   value "time": how long is left of it; not there for one that lasts until something ends it.
+//   value "times": how many times it is held; not there for once.
+// Those whose look says `hidden: true` are in none.
+(
+    root: (
+        kind: Panel,
+        children: [
+            (
+                kind: Panel,
+                layout: (at: (x: 12, y: 12), from: TopRight, direction: Column, gap: 6),
+                children: [
+                    (
+                        kind: List(of: "helpful"),
+                        layout: (direction: Column, gap: 6),
+                        children: [
+                            (
+                                kind: Panel,
+                                layout: (width: Px(176), padding: 6, gap: 8),
+                                frame: (background: "backdrop", radius: 4),
+                                children: [
+                                    (kind: Icon(blinks_s: 10), layout: (width: Px(32), height: Px(32))),
+                                    (
+                                        kind: Panel,
+                                        layout: (direction: Column),
+                                        children: [
+                                            (
+                                                kind: Panel,
+                                                layout: (gap: 6),
+                                                children: [
+                                                    (kind: Text(value: "name", size: 14)),
+                                                    (kind: Text(value: "times", size: 14, color: "faint_text")),
+                                                ],
+                                            ),
+                                            (kind: Text(value: "time", size: 13, color: "faint_text")),
+                                        ],
+                                    ),
+                                ],
+                            ),
+                        ],
+                    ),
+                    (
+                        kind: List(of: "harmful"),
+                        layout: (direction: Column, gap: 6),
+                        children: [
+                            (
+                                kind: Panel,
+                                layout: (width: Px(176), padding: 6, gap: 8),
+                                frame: (background: "backdrop", border: "notice_text", border_width: 1, radius: 4),
+                                children: [
+                                    (kind: Icon(blinks_s: 10), layout: (width: Px(32), height: Px(32))),
+                                    (
+                                        kind: Panel,
+                                        layout: (direction: Column),
+                                        children: [
+                                            (
+                                                kind: Panel,
+                                                layout: (gap: 6),
+                                                children: [
+                                                    (kind: Text(value: "name", size: 14, color: "notice_text")),
+                                                    (kind: Text(value: "times", size: 14, color: "faint_text")),
+                                                ],
+                                            ),
+                                            (kind: Text(value: "time", size: 13, color: "faint_text")),
+                                        ],
+                                    ),
+                                ],
+                            ),
+                        ],
+                    ),
+                ],
+            ),
+        ],
+    ),
+)

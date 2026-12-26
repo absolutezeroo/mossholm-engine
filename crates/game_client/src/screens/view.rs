@@ -272,6 +272,7 @@ impl Skin<'_> {
             | ElementKind::Slot { .. }
             | ElementKind::SlotGrid { .. }
             // A menu's (refused in a screen's look).
+            | ElementKind::Icon { .. }
             | ElementKind::GameName { .. }
             | ElementKind::Notice { .. }
             | ElementKind::Version { .. }
@@ -346,6 +347,7 @@ impl Skin<'_> {
             | ElementKind::Text { .. }
             | ElementKind::Button { .. }
             | ElementKind::Slot { .. }
+            | ElementKind::Icon { .. }
             | ElementKind::GameName { .. }
             | ElementKind::Notice { .. }
             | ElementKind::Version { .. }

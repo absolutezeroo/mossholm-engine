@@ -11,7 +11,8 @@
 //! `lighting.wesl`), so that what the fog hides wholly is not seen against the sky.
 //!
 //! One buffer for all of it, not one each: a shader stage may read only eight storage buffers,
-//! Bevy's among them.
+//! Bevy's among them. After it, the colours laid over characters ([`Tints`]), which only what draws
+//! them reads: the terrain, that takes the rest whole at each pixel, is told nothing of them.
 
 use bevy::asset::AssetEventSystems;
 use bevy::prelude::*;
@@ -21,6 +22,7 @@ use super::finite_clamp;
 use super::fog::fit_fog;
 use super::held_light::{HeldLight, follow_held_light};
 use super::sky::{DrawnSky, SkyNow};
+use super::tints::{TINTS, Tints};
 
 /// The binding of the buffer in every lit material (after `ShadingLook`'s 110). The
 /// `#[storage(111)]` attributes cannot name it: tests check the shaders against it.
@@ -30,8 +32,10 @@ use super::sky::{DrawnSky, SkyNow};
 )]
 pub const FRAME_LIGHT_BINDING: u32 = 111;
 
-/// The buffer's length, in `vec4<f32>`.
+/// The length of what every lit material reads, in `vec4<f32>`.
 const VECTORS: usize = 7;
+/// The buffer's.
+const LENGTH: usize = VECTORS + TINTS;
 
 /// `FrameLight` in `frame_light.wesl`, every value of the sky's in range (no NaN).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -85,7 +89,7 @@ impl FrameLight {
         }
     }
 
-    /// The buffer's contents.
+    /// The start of the buffer.
     fn data(self) -> [[f32; 4]; VECTORS] {
         let [color, origin] = self.held.data();
         let [x, z] = self.side.to_array();
@@ -99,6 +103,15 @@ impl FrameLight {
             [x, z, self.steepness, 0.0],
         ]
     }
+}
+
+/// The buffer's contents: `TintedFrame` in `frame_light.wesl`.
+fn contents(light: FrameLight, tints: &Tints) -> [[f32; 4]; LENGTH] {
+    let mut all = [[0.0; 4]; LENGTH];
+    let (shared, colours) = all.split_at_mut(VECTORS);
+    shared.copy_from_slice(&light.data());
+    colours.copy_from_slice(&tints.data());
+    all
 }
 
 /// The handle of the buffer, made by [`plugin`] when the app renders (headless apps have no
@@ -122,12 +135,17 @@ pub fn frame_light_buffer(buffer: Option<&FrameLightBuffer>) -> Handle<ShaderBuf
 pub fn plugin(app: &mut App) {
     app.init_resource::<HeldLight>()
         .init_resource::<SkyNow>()
-        .init_resource::<DrawnSky>();
+        .init_resource::<DrawnSky>()
+        .init_resource::<Tints>();
     let first = FrameLight::new(HeldLight::default(), &SkyNow::default());
     let handle = app
         .world_mut()
         .get_resource_mut::<Assets<ShaderBuffer>>()
-        .map(|mut buffers| buffers.add(ShaderBuffer::from(first.data().to_vec())));
+        .map(|mut buffers| {
+            buffers.add(ShaderBuffer::from(
+                contents(first, &Tints::default()).to_vec(),
+            ))
+        });
     if let Some(handle) = handle {
         app.insert_resource(FrameLightBuffer(handle));
     }
@@ -148,11 +166,12 @@ pub fn write_frame_light(
     buffers: Option<ResMut<'_, Assets<ShaderBuffer>>>,
     held: Res<'_, HeldLight>,
     sky: Res<'_, DrawnSky>,
+    tints: Res<'_, Tints>,
 ) {
     let (Some(buffer), Some(mut buffers)) = (buffer, buffers) else {
         return;
     };
-    let data = FrameLight::new(*held, &sky.0).data();
+    let data = contents(FrameLight::new(*held, &sky.0), &tints);
     write_in_place(&mut buffers, &buffer.0, &data);
 }
 
@@ -180,6 +199,7 @@ pub(super) fn write_in_place(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::shading::tints::Tinted;
 
     const SOURCE: &str = include_str!("frame_light.wesl");
 
@@ -207,6 +227,13 @@ mod tests {
                 "horizon: vec4<f32>,",
                 "lit: vec4<f32>,",
                 "side: vec4<f32>,",
+            ]
+        );
+        assert_eq!(
+            crate::shading::shader_struct_fields(SOURCE, "TintedFrame"),
+            [
+                "light: FrameLight,".to_owned(),
+                format!("tints: array<vec4<f32>, {TINTS}>,"),
             ]
         );
         let light = FrameLight {
@@ -396,8 +423,9 @@ mod tests {
             (buffer.buffer_size(), slots)
         };
         let expect = |app: &App, held: HeldLight, sky: &SkyNow| {
-            let data = FrameLight::new(held, sky).data().to_vec();
-            assert_eq!(written(app), (16 * VECTORS as u64, data));
+            let tints = app.world().resource::<Tints>();
+            let data = contents(FrameLight::new(held, sky), tints).to_vec();
+            assert_eq!(written(app), (16 * LENGTH as u64, data));
         };
         app.update();
         app.update();
@@ -422,5 +450,13 @@ mod tests {
 
         app.update();
         assert_eq!(app.world().resource::<Told>().0, 2, "nothing changed");
+
+        let tint = Tinted::new(Vec3::X, 0.5);
+        app.world_mut().resource_mut::<Tints>().hold(&[tint]);
+        app.update();
+        expect(&app, lamp(), &night);
+        let first = written(&app).1[VECTORS + 1];
+        assert_eq!(first, [1.0, 0.0, 0.0, 128.0 / 255.0]);
+        assert_eq!(app.world().resource::<Told>().0, 3);
     }
 }

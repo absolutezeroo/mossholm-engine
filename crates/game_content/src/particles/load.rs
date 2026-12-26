@@ -8,12 +8,11 @@ use super::{
     Appears, AtBlocks, AtFluids, Between, Blending, Effect, EffectPlace, Emitter, FramesPlayed,
     MAX_APPEARS, MAX_EFFECT_NAME_BYTES, MAX_EFFECTS, MAX_EMITTERS, MAX_LIFE_KEYS,
     MAX_PARTICLE_FILE_BYTES, MAX_PICTURE_IMAGES, MAX_STARTED, OverLife, ParticleLook, Particles,
-    Rgb,
 };
 use crate::appearance::AppearanceEntry;
 use crate::checks::{Checks, replaced};
 use crate::pack::{PackManifest, pack_set};
-use crate::{ContentError, LoadError, file_stem, line_of, parse_hex_color, parse_ron_with};
+use crate::{ContentError, LoadError, file_stem, line_of, parse_ron_with};
 
 /// One pack's files: its folder as messages show it, those of its `assets/particles/` and of its
 /// `assets/blocks/`, `(file name, contents)`.
@@ -289,15 +288,6 @@ impl Load {
 }
 
 impl Checks<'_> {
-    fn color(&mut self, name: &str, text: &str) -> Rgb {
-        parse_hex_color(text).unwrap_or_else(|| {
-            self.refuse(format!(
-                "`{name}` is `{text}`, expected a colour `#rrggbb` (lowercase)"
-            ));
-            Rgb::default()
-        })
-    }
-
     fn effects(&mut self, field: &str, names: &[String]) -> Vec<String> {
         self.count(field, names.len(), 0..=MAX_STARTED);
         (names.iter())

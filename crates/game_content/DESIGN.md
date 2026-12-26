@@ -391,6 +391,12 @@ and checks the names it holds (gauges, harms, the status that follows) and those
 harm's `gives`, a fluid's `contact`. Kept in `ServerRules::statuses`, neither hashed nor sent. Tests:
 `src/statuses/tests.rs`.
 
+**Their looks** (`src/status_looks.rs`): `load_status_looks` reads every pack's `assets/statuses/` and
+`assets/harms/`, all errors collected; the client alone calls it, nothing of it is hashed. The checks are
+those of the particles and sounds (`src/checks.rs`). That the effects and sounds named are there is not
+asked: a client says once which are not. The shipped pack's are held to it by
+`the_shipped_looks_name_what_is_there`, which also wants one for each status and harm.
+
 ## Screens
 
 `load_screens` reads each pack's `screens/` (definitions) and `assets/screens/` (looks), ADR
@@ -406,6 +412,9 @@ the registry snapshot, and a screen's number is its place among them. A pack may
 `inventory_screen` in its manifest; it must be one of its definitions. Looks are each side's
 own files until they are sent (roadmap C5). Run by `cargo xtask content-report`, by the server
 at start-up and by the client (`game_client` `DESIGN.md`, Mod screens). Tests: `src/screens/tests.rs`.
+
+**The picture of an item** (`ElementKind::Icon`): in a list whose items have one (`ListSpec::icon`), as the
+look `statuses` has. `blinks_s` has it come and go over the last of its item's time.
 
 **Displays over the game** (ADR 0086, `src/screens/hud.rs`): `assets/ui/hud/<name>.ron` is one panel of
 `Panel`, `Text`, `Image` and `Progress`, whose values are gauges. `check_hud` runs a menu's checks

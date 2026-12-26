@@ -6,9 +6,9 @@ use std::ops::RangeInclusive;
 
 use game_voxel::registry::is_valid_name;
 
-use crate::ContentError;
 use crate::between::Between;
 use crate::pack::ENGINE_PACK_ID;
+use crate::{ContentError, parse_hex_color};
 
 /// `name`, or `pack:name`, whole; why not if it is none, or of a pack that `pack` does not need.
 pub(crate) fn whole_name(
@@ -70,6 +70,15 @@ impl Checks<'_> {
 
     pub fn vector(&mut self, name: &str, (x, y, z): (f32, f32, f32), most: f32) -> [f32; 3] {
         [x, y, z].map(|part| self.within(name, part, -most..=most))
+    }
+
+    pub fn color(&mut self, name: &str, text: &str) -> [u8; 3] {
+        parse_hex_color(text).unwrap_or_else(|| {
+            self.refuse(format!(
+                "`{name}` is `{text}`, expected a colour `#rrggbb` (lowercase)"
+            ));
+            [0; 3]
+        })
     }
 
     pub fn count(&mut self, name: &str, count: usize, range: RangeInclusive<usize>) {

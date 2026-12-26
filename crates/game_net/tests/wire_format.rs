@@ -15,7 +15,7 @@
 use bevy::prelude::*;
 use game_net::{
     Act, EmotePlayed, MoveAction, NetClientPlugin, NetServerPlugin, PRE_GAME_RESEND_MIN_DELAY,
-    PaysForBlocks, PlayerAction, PlayerEmote, PlayerGaze, PlayerHand,
+    PaysForBlocks, PlayerAction, PlayerEmote, PlayerGaze, PlayerHand, PlayerHurt,
 };
 use game_protocol::{ContentName, EmoteName, MoveInput};
 use game_sim::{
@@ -281,6 +281,14 @@ fn golden_component_bytes() {
         let names = held.len();
         let held = Statuses(game_protocol::BoundedList::new(held).unwrap());
         dump += &format!("Statuses, {names} of them -> {}\n", hex(&held));
+    }
+    // v46 (ADR 0086): the harm that struck a player.
+    let struck = PlayerHurt {
+        by: ContentName::new("my_mod:burn"),
+        times: 200,
+    };
+    for hurt in [PlayerHurt::default(), struck] {
+        dump += &format!("{hurt:?} -> {}\n", hex(&hurt));
     }
     insta::assert_snapshot!(dump);
 }

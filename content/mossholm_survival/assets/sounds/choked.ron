@@ -1,0 +1,7 @@
+// Out of breath.
+(
+    files: ["bubbles_1", "bubbles_2", "bubbles_3", "bubbles_4"],
+    volume: (0.8, 1.0),
+    pitch: (0.6, 0.8),
+    category: players,
+)

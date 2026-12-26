@@ -1,0 +1,9 @@
+// Out of breath, once a second.
+// Format: `HarmLookFile` in crates/game_content/src/status_looks.rs (ADR 0086).
+(
+    flash: (color: "#2a5aa8", strength: 0.5, for_s: 0.45),
+    veil: (color: "#0a2a5a", strength: 0.25, for_s: 0.7),
+    shake: (degrees: 1.5, for_s: 0.4),
+    particles: [(effect: "bubble", from: "head", in_own_view: false)],
+    sounds: [(sound: "choked", from: "head")],
+)

@@ -1,0 +1,17 @@
+// What rises from a body that heals.
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    emitters: [(
+        from: ball(radius: 0.35),
+        look: picture(texture: "glow"),
+        color: ["#ff9ab0", "#ffd0da"],
+        drawn: add,
+        glow: 1,
+        toward: (0, 1, 0),
+        speed: (0.3, 0.6),
+        life_s: (0.8, 1.4),
+        size: (0.1, 0.18),
+        opacity_over_life: [(0, 0), (0.3, 1), (1, 0)],
+        at_blocks: through,
+    )],
+)

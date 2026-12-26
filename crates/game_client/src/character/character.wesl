@@ -15,21 +15,22 @@ import bevy_pbr::render::{
     forward_io::{VertexOutput, FragmentOutput},
 };
 import bevy_pbr::render::mesh_functions::get_tag;
-import game_client::shading::frame_light::FrameLight;
+import game_client::shading::frame_light::{TintedFrame, with_tint};
 import game_client::shading::lighting::{ShadingLook, shade_lit, with_fog};
 
 // `game_client::shading::lighting::ShadingLook`, at `SHADING_LOOK_BINDING` (checked by a test there).
 @group(constants::MATERIAL_BIND_GROUP) @binding(110)
 var<uniform> shading_look: ShadingLook;
 
-// `game_client::shading::frame_light::FrameLight`, at `FRAME_LIGHT_BINDING` (checked by a test).
+// `game_client::shading::frame_light::contents`, at `FRAME_LIGHT_BINDING` (checked by a test).
 @group(constants::MATERIAL_BIND_GROUP) @binding(111)
-var<storage, read> frame_light: FrameLight;
+var<storage, read> frame: TintedFrame;
 
 // ADR 0042: the terrain light of the character's cell, from its mesh's `MeshTag`
 // (`game_client::character::light::pack_light`): the low 16 bits are the red, green and
 // blue levels, then 15 minus the sky level, 4 bits each, so a mesh without a tag (0) is
-// under the open sky; the high 16 bits are left for the palette row.
+// under the open sky; the next 5 bits are its tint's row (`game_client::shading::tints`), the high 11
+// its look's, which only the skin reads.
 fn tag_light(tag: u32) -> vec4<f32> {
     let levels = vec4<f32>(
         f32(tag & 15u),
@@ -56,11 +57,16 @@ fn fragment(
         pbr_input.material.alpha_cutoff,
         pbr_input.material.base_color,
     );
+    // Before the light: a tinted player is dark in the dark, and what it holds and wears with it.
+    let tag = get_tag(in.instance_index);
+    pbr_input.material.base_color =
+        with_tint(pbr_input.material.base_color, frame.tints[(tag >> 16u) & 31u]);
 
     var out: FragmentOutput;
+    let frame_light = frame.light;
     // An unlit glTF material (`KHR_materials_unlit`) stays unlit, as with `StandardMaterial`.
     if (pbr_input.material.flags & STANDARD_MATERIAL_FLAGS_UNLIT_BIT) == 0u {
-        let light = tag_light(get_tag(in.instance_index));
+        let light = tag_light(tag);
         out.color = shade_lit(pbr_input, NO_OCCLUSION, light, shading_look, frame_light);
     } else {
         out.color = pbr_input.material.base_color;

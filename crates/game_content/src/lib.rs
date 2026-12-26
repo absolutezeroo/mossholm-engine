@@ -13,7 +13,9 @@
 //! (`assets/lang/<code>.ron`, [`lang::parse_languages`]),
 //! and the client-side block appearances
 //! (`assets/blocks/<name>.ron`, [`appearance::load_engine_appearances`], ADR 0022), and its particles
-//! (`assets/particles/<name>.ron`, [`particles::load_particles`], ADR 0083).
+//! (`assets/particles/<name>.ron`, [`particles::load_particles`], ADR 0083), and what is seen and heard of
+//! its statuses and harms (`assets/statuses/<name>.ron`, `assets/harms/<name>.ron`,
+//! [`status_looks::load_status_looks`], ADR 0086).
 //! Plan and format rationale: report "Modular content and voxel mods"; rules: `AGENTS.md`.
 //!
 //! No Bevy and no file I/O: every function takes the file *contents* as `&str`, the binaries
@@ -61,6 +63,7 @@ pub mod skies;
 pub mod skins;
 pub mod snapshot;
 pub mod sounds;
+pub mod status_looks;
 pub mod statuses;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
@@ -388,6 +391,9 @@ pub enum ContentError {
     /// file as shown to the user, and the entry).
     #[error("{at}: {message}")]
     Sounds { at: String, message: String },
+    /// The look of a status or of a harm that cannot be (ADR 0086); `at` is the file as shown to the user.
+    #[error("{at}: {message}")]
+    StatusLook { at: String, message: String },
     /// A setting or an action a pack adds to the options (`at`: the file, the entry, the field).
     #[error("{at}: {message}")]
     ClientOption { at: String, message: String },

@@ -1,0 +1,15 @@
+// What a body that is swifter leaves behind its feet.
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    emitters: [(
+        from: ball(radius: 0.15),
+        color: ["#bfeaff", "#e8f8ff"],
+        toward: (0, 1, 0),
+        spread_degrees: 60,
+        speed: (0.1, 0.4),
+        drag: 2,
+        life_s: (0.3, 0.6),
+        size: (0.03, 0.06),
+        size_over_life: [(0, 1), (1, 0)],
+    )],
+)

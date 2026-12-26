@@ -46,3 +46,5 @@ PlayerEmote { played: Some(EmotePlayed { emote: ContentName("my_mod:bow"), since
 PaysForBlocks -> no byte
 Statuses, 0 of them -> 00
 Statuses, 2 of them -> 02 0b 6d 79 5f 6d 6f 64 3a 73 6c 6f 77 01 00 00 00 00 00 00 00 00 00 0b 6d 79 5f 6d 6f 64 3a 73 6c 6f 77 03 01 ac 02 3b 02 c8 01 9f 01 04 06 07 21
+PlayerHurt { by: None, times: 0 } -> 00 00
+PlayerHurt { by: Some(ContentName("my_mod:burn")), times: 200 } -> 01 0b 6d 79 5f 6d 6f 64 3a 62 75 72 6e c8

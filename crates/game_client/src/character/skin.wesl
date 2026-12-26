@@ -12,16 +12,16 @@ import bevy_pbr::render::{
     forward_io::{VertexOutput, FragmentOutput},
 };
 import bevy_pbr::render::mesh_functions::get_tag;
-import game_client::shading::frame_light::FrameLight;
+import game_client::shading::frame_light::{TintedFrame, with_tint};
 import game_client::shading::lighting::{ShadingLook, shade_lit, with_fog};
 
 // `game_client::shading::lighting::ShadingLook`, at `SHADING_LOOK_BINDING` (checked by a test there).
 @group(constants::MATERIAL_BIND_GROUP) @binding(110)
 var<uniform> shading_look: ShadingLook;
 
-// `game_client::shading::frame_light::FrameLight`, at `FRAME_LIGHT_BINDING`.
+// `game_client::shading::frame_light::contents`, at `FRAME_LIGHT_BINDING`.
 @group(constants::MATERIAL_BIND_GROUP) @binding(111)
-var<storage, read> frame_light: FrameLight;
+var<storage, read> frame: TintedFrame;
 
 // Every skin layer of the shape: (shade, channel code, 0, coverage) as integers.
 @group(constants::MATERIAL_BIND_GROUP) @binding(112)
@@ -100,14 +100,16 @@ fn fragment(
 ) -> FragmentOutput {
     var pbr_input = pbr_input_from_standard_material(in, is_front);
     let tag = get_tag(in.instance_index);
-    let skin = skin_texel(in.uv, tag >> 16u);
+    let skin = skin_texel(in.uv, tag >> 21u);
     if skin.a < 0.5 {
         discard;
     }
-    pbr_input.material.base_color = skin;
+    // Before the light: a tinted player is dark in the dark.
+    pbr_input.material.base_color = with_tint(skin, frame.tints[(tag >> 16u) & 31u]);
 
     var out: FragmentOutput;
     let light = tag_light(tag);
+    let frame_light = frame.light;
     out.color = shade_lit(pbr_input, NO_OCCLUSION, light, shading_look, frame_light);
     // Fog and alpha premultiplication (the camera has no tonemapping, ADR 0044).
     out.color = with_fog(pbr_input, out.color, frame_light);

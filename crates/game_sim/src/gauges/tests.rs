@@ -202,6 +202,9 @@ fn a_gauge_that_kills_tells_when_it_is_empty_and_which_harm_emptied_it() {
     let last = seconds(20) / 8;
     assert!(!gauges.emptied(&held, last - 1));
     assert!(gauges.emptied(&held, last));
+    // Seen as it takes, and no more once there is nothing left.
+    assert_eq!(gauges.drained_by(&held, last - 1), Some("m:drowning"));
+    assert_eq!(gauges.drained_by(&held, last), None);
     // What takes the most and names a harm, not what takes the most.
     assert_eq!(gauges.killed_by(&held, last), Some("m:drowning"));
 
@@ -263,7 +266,9 @@ fn a_status_moves_a_gauge_until_it_is_taken_away() {
     assert!(gauges.step(&mut held, Doing::default(), 0));
     assert_eq!(gauges.value(&held, 0, seconds(1)), Some(8_000));
     // One who builds freely: what gives still does, what takes does not.
+    assert_eq!(gauges.drained_by(&held, seconds(1)), Some("m:poison"));
     assert!(gauges.step(&mut held, Doing::BUILDS_FREELY, seconds(1)));
+    assert_eq!(gauges.drained_by(&held, seconds(1)), None, "it goes up");
     assert_eq!(gauges.value(&held, 0, seconds(2)), Some(9_000));
     assert!(gauges.step(&mut held, Doing::default(), seconds(2)));
     // The same again changes nothing.

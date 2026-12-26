@@ -120,6 +120,18 @@ const KINDS: [Kind; 30] = [
         "An effect of particles, and where it appears by itself.",
     ),
     kind(
+        "status-looks",
+        "assets/statuses/<name>.ron",
+        "StatusLookFile",
+        "How a status is seen and heard: its icon and name, its colours, particles and sounds.",
+    ),
+    kind(
+        "harm-looks",
+        "assets/harms/<name>.ron",
+        "HarmLookFile",
+        "What is seen and heard of a player a harm strikes.",
+    ),
+    kind(
         "sounds",
         "assets/sounds/<name>.ron",
         "SoundFile",

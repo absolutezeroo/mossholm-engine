@@ -1,0 +1,8 @@
+// A status that does good, as it is given.
+(
+    files: ["crystal_chime_1", "crystal_chime_2", "crystal_chime_3"],
+    volume: (0.25, 0.35),
+    pitch: (1.2, 1.4),
+    category: players,
+    echoes: 1.6,
+)

@@ -383,6 +383,15 @@
         // Range: 50 to 2000.
         // struck_ms: 200,
     ),
+    // What statuses and harms do to the player's own view.
+    statuses: (
+        // How strong the colours are that a status or a harm lays over the view; 0 shows none.
+        // Range: 0 to 1.
+        // veil: 1.0,
+        // How much the view leans when the player is struck; 0 keeps it still.
+        // Range: 0 to 1.
+        // lean: 1.0,
+    ),
     // What is heard: how loud, and how well the place one is in is taken into account.
     sounds: (
         // How loud everything is, all the others together.

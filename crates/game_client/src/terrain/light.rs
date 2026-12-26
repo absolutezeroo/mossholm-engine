@@ -120,7 +120,7 @@ impl BlocksWritten {
 }
 
 /// `light` as `character.wesl`'s `tag_light` reads it: red, green, blue, then 15 minus the
-/// sky, 4 bits each in the low 16 bits (the high 16 are the look's row, `character::light::mesh_tag`). A light
+/// sky, 4 bits each in the low 16 bits (the high ones are the tint's row and the look's, `character::light::mesh_tag`). A light
 /// not known (its chunk not held) is the open sky, as a tag of 0.
 #[must_use]
 pub fn pack_light(light: Option<Light>) -> u32 {

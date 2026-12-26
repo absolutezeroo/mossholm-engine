@@ -140,6 +140,11 @@ impl Steps {
     }
 }
 
+/// How far the view leans to a side, in radians: about where it looks, so that the aim stays. Written by
+/// what shakes it.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub struct Lean(pub f32);
+
 /// The entity the camera orbits around; its `Transform` translation is at its feet.
 #[derive(Component)]
 pub struct CameraTarget;
@@ -226,6 +231,7 @@ impl OrbitCamera {
 pub fn plugin(app: &mut App) {
     crate::input::ensure(app);
     app.init_resource::<OrbitCameraSettings>()
+        .init_resource::<Lean>()
         .add_systems(
             OnExit(crate::app_state::AppState::Session),
             (
@@ -260,6 +266,7 @@ pub fn plugin(app: &mut App) {
                 .chain()
                 .in_set(RunFixedMainLoopSystems::AfterFixedMainLoop),
         );
+    crate::session::reset_on_leave::<Lean>(app);
 }
 
 /// Each session starts in the view the settings pick, not in the last session's.
@@ -358,7 +365,11 @@ pub fn follow_target(
     world: Res<'_, VoxelWorld>,
     blocks: Res<'_, Blocks>,
     bodies: Res<'_, Bodies>,
-    (settings, steps): (Res<'_, OrbitCameraSettings>, Option<Res<'_, Steps>>),
+    (settings, steps, lean): (
+        Res<'_, OrbitCameraSettings>,
+        Option<Res<'_, Steps>>,
+        Option<Res<'_, Lean>>,
+    ),
     mut cameras: Query<'_, '_, (&mut OrbitCamera, &mut Transform)>,
     mut targets: Query<
         '_,
@@ -380,6 +391,7 @@ pub fn follow_target(
     };
     let first_person = *orbit.first_person.get_or_insert(settings.first_person);
     let rotation = orbit.rotation();
+    let leaning = rotation * Quat::from_rotation_z(lean.map_or(0.0, |lean| lean.0));
     // The eye lags over a step; the aim's reach still reads the real eye. A correction
     // eased in is no step: its way back would be smoothed twice.
     let eased = correction.map_or(0.0, |correction| correction.offset().y);
@@ -414,7 +426,7 @@ pub fn follow_target(
         // (`character::own_view`).
         let bob = steps.map_or(Vec2::ZERO, |steps| steps.bob()) * settings.view_bob;
         let eyes = pivot + Quat::from_rotation_y(orbit.yaw) * bob.extend(0.0);
-        *transform = Transform::from_translation(eyes).with_rotation(rotation);
+        *transform = Transform::from_translation(eyes).with_rotation(leaning);
         orbit.eyes = Some(eyes - target.translation);
         visibility.set_if_neq(if settings.first_person_body {
             Visibility::Inherited
@@ -438,7 +450,7 @@ pub fn follow_target(
     let t = 1.0 - (-settings.distance_lambda * time.delta_secs()).exp();
     orbit.distance = (orbit.distance + (orbit.zoom - orbit.distance) * t).min(allowed);
 
-    *transform = Transform::from_translation(pivot + back * orbit.distance).with_rotation(rotation);
+    *transform = Transform::from_translation(pivot + back * orbit.distance).with_rotation(leaning);
     visibility.set_if_neq(if orbit.distance < settings.hide_target_distance {
         Visibility::Hidden
     } else {

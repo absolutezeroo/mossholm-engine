@@ -1,0 +1,15 @@
+// What springs from the feet of a body that leaps higher.
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    emitters: [(
+        from: ball(radius: 0.12),
+        color: ["#a8f08a", "#d6ffbf"],
+        toward: (0, 1, 0),
+        spread_degrees: 20,
+        speed: (0.8, 1.5),
+        gravity: 3,
+        life_s: (0.4, 0.7),
+        size: (0.03, 0.06),
+        size_over_life: [(0, 1), (1, 0)],
+    )],
+)

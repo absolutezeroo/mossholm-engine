@@ -5,6 +5,12 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v46 — 2026-12-26
+
+- The harm that struck a player (ADR 0086). New replicated component `PlayerHurt`, not predicted, registered last (component 12), to every client that sees the player: `by`, an option of the harm's name (`pack:name`, at most 64 bytes, its form checked at decode), then `times`, one byte that goes up by one at each tick something struck it. How much it took is not told: a player's gauges stay its own client's. Sent once a tick at most, and only when struck.
+- The looks of statuses and harms (`assets/statuses/`, `assets/harms/`) are the client's packs': neither hashed nor sent.
+- Goldens, for the owner's review: `golden_registration_order` (one line added); `golden_component_bytes` (two lines added); `PROTOCOL_VERSION` 46: the LAN token request's and announcement's version byte becomes `2e` (`tests/lan_golden.rs`).
+
 ## v45 — 2026-12-26
 
 - Statuses (ADR 0086). New replicated and predicted component `Statuses`, registered last (component 11), to every client that sees the player: at most 32 of `name` (`pack:name`, at most 64 bytes, its form checked at decode), `times` (one byte), `until` (an option of a varint tick, the first it is over at) and `body`, what it changes of the way the body moves: seven zigzag `i16` in percent (`walk`, `sprint`, `jump`, `gravity`, `climb`, `swim`, `fly`), then one byte of what it may not do. Sent when a status is given, renewed or ends; never as time passes.

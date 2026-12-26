@@ -1,0 +1,12 @@
+// What drips from a body that is poisoned.
+// Format: `ParticleFile` in crates/game_content/src/particles/file.rs (ADR 0083, docs/specs/particles.md).
+(
+    emitters: [(
+        from: ball(radius: 0.25),
+        color: ["#7ec84a", "#5f9e3a", "#a6e06a"],
+        gravity: 6,
+        life_s: (0.5, 0.9),
+        size: (0.04, 0.07),
+        size_over_life: [(0, 1), (0.8, 1), (1, 0)],
+    )],
+)

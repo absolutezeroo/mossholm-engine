@@ -1,0 +1,16 @@
+// A poisoned body.
+// Format: `StatusLookFile` in crates/game_content/src/status_looks.rs (ADR 0086).
+(
+    name: "mossholm_survival.status.poison",
+    icon: "status_poison",
+    harmful: true,
+    tint: (color: "#5f9e3a", strength: 0.4, every_s: 2),
+    veil: (color: "#4c8a2a", strength: 0.1, every_s: 2),
+    starts: (sounds: [(sound: "hindered", from: "chest")]),
+    lasts: (
+        particles: [
+            (effect: "venom_drop", from: "head", per_s: 2, in_own_view: false),
+            (effect: "venom_drop", from: "chest", per_s: 2),
+        ],
+    ),
+)

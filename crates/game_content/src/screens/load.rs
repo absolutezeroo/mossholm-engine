@@ -507,6 +507,11 @@ impl<'a> LookCheck<'a> {
                     }
                 }
             }
+            ElementKind::Icon { .. } => {
+                if !self.item.is_some_and(|list| list.icon) {
+                    self.error("an Icon goes in a List whose items have a picture".to_owned());
+                }
+            }
             ElementKind::Button { on_click, textures } => {
                 if let Some(textures) = textures {
                     let others = [&textures.hover, &textures.pressed, &textures.disabled];
@@ -631,6 +636,7 @@ impl<'a> LookCheck<'a> {
                 self.error("an Image with a fill needs a width and a height in Px".to_owned());
             }
             ElementKind::Image { fill: None, .. }
+            | ElementKind::Icon { .. }
             | ElementKind::Button {
                 textures: Some(_), ..
             } if sizes.0.is_none() || sizes.1.is_none() => {
@@ -643,6 +649,7 @@ impl<'a> LookCheck<'a> {
                 || matches!(
                     element.kind,
                     ElementKind::Image { .. }
+                        | ElementKind::Icon { .. }
                         | ElementKind::Button {
                             textures: Some(_),
                             ..
