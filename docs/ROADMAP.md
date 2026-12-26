@@ -475,7 +475,7 @@ tier. Shared predicted mod code only if a real need appears (its own ADR). In or
 
 | Step | What | Depends on |
 |---|---|---|
-| S0 | Spike and measurements (ADR 0050, "Confirmation"): per-call cost, fuel against epochs, Luau compiled to Wasm against native mlua on Mossholm hooks, memory and start-up per mod, the trap point on Windows and Linux, the hook load in `cargo xtask load-test`, reload latency, build cost; the runtime chosen and recorded as an amendment of ADR 0050 (accepted 2026-12-22); plan `docs/specs/scripting.md`, approved 2026-12-26; M1 measured (Luau in Wasm needs the exception proposal), M2 to M9 wait for builds | — |
+| S0 | Spike and measurements (ADR 0050, "Confirmation"): per-call cost, fuel against epochs, Luau compiled to Wasm against native mlua on Mossholm hooks, memory and start-up per mod, the trap point on Windows and Linux, the hook load in `cargo xtask load-test`, reload latency, build cost; the runtime chosen and recorded as an amendment of ADR 0050 (accepted 2026-12-22); plan `docs/specs/scripting.md`, approved 2026-12-26; measured on Linux 2026-12-26; neither choice passes the 2 ms budget on the measured mix, so the choice waits for the owner; Windows and the load test remain | — |
 | S1 | One Rust description of the API generating the WIT package, the Luau definition file and the reference docs; semver, experimental modules behind a `server.ron` opt-in | S0 |
 | S2 | The runtime with its limits (fuel and the epoch backstop, memory, per-tick budget, commands per call) and the hostile-guest suite | S1 |
 | S3 | Commands through the validated paths; per-mod budgets per tick; the persisted mod state store | S2 |

@@ -1,6 +1,7 @@
 # Scripting, step S0: choosing how Luau runs
 
-Status: **approved by the owner on 2026-12-26**; M1 measured, the rest waits (see Results).
+Status: **approved by the owner on 2026-12-26**; measured on Linux the same day (see Results).
+Neither choice passes the tick budget on the measured mix: the choice is back with the owner.
 
 ADR 0050 decides the language (Luau), the contract (WIT, "events in, validated commands out")
 and the budgets. It leaves one choice to a measured spike, S0:
@@ -113,20 +114,80 @@ The Luau VM and compiler build into a Wasm guest of 2.2 MB, which runs a script 
   clock that never moves, an empty environment) and the rest trapping: no real WASI. Luau seeds
   `math.random` from the clock, so a fixed clock also makes it reproducible.
 
-**The choice this opens** (ADR 0050 disables the proposal): allow exceptions for (a), with the
-epoch backstop for a fuel-accounting bug, or drop (a). Recommended: allow it and measure (a)
-beside (b), since the choice can still go to (b) on the numbers. It is taken with the ADR's
-amendment.
+**The choice this opened** (ADR 0050 disables the proposal): the owner allowed exceptions on
+2026-12-26 for the measurements, not yet for the server. That is taken with the ADR's amendment.
 
-### M2 to M9: not measured
+### M2 to M9, 2026-12-26 (same machine, 16 threads, rustc 1.100.1)
 
-The owner asked on 2026-12-26 that the agent compile nothing. These need builds and runs:
-they wait for the owner to run them, or to lift that.
+(a) is a component (`wit/hooks.wit`) under wasmtime with fuel and epochs, (b) is native Luau
+through mlua with an interrupt on the same 1 ms clock and a memory limit. Two runs with no build
+beside them agree within about 10 %; the figures are the first run's.
 
-To run M1 again:
+**M2, one call** (µs, median):
+
+| Hook | (a) | (b) |
+|---|---|---|
+| block broken, no command | 1.3 | 2.5 |
+| block broken, one item given | 2.1 | 3.6 |
+| block used, six host calls | 3.7 | 4.3 |
+| screen opened, 16 values | 12.4 | 11.8 |
+| a loop of 10,000 turns (added: the interpreter alone) | 209 | 213 |
+
+**M3, the hooks of a tick** (ms, 600 ticks, the three hooks in turn):
+
+| Calls a tick | (a) median / p99 / worst | (b) median / p99 / worst |
+|---|---|---|
+| 167 (5,000 a second) | 1.0 / 1.5 / 1.9 | 1.0 / 1.6 / 1.8 |
+| 667 (20,000 a second) | **3.7** / 4.5 / 6.5 | **4.1** / 5.2 / 7.4 |
+
+**M4, (a) by meter** (µs a call): fuel costs 25 to 40 %, the epoch 5 to 25 %.
+
+| Hook | none | fuel | epoch | both |
+|---|---|---|---|---|
+| block broken, no command | 0.95 | 1.28 | 1.08 | 1.52 |
+| block used, six host calls | 2.8 | 3.5 | 3.1 | 3.7 |
+| screen opened, 16 values | 7.4 | 10.3 | 9.1 | 11.0 |
+| loop of 10,000 turns | 137 | 186 | 147 | 194 |
+
+**M5, memory and start-up.** One mod takes 640 KiB of linear memory in (a) (316 KiB resident)
+and 554 KiB in (b) by Luau's own count; the resident size of (b) could not be isolated. 50 mods
+start in 11 ms (a) and 6 ms (b). (a) also compiles the component once, 1.6 s.
+
+**M6, hostile scripts** (5 ms, 32 MiB). Both stop all of them and answer the next call: endless
+loop, loop catching its errors, memory bomb, one very long `string.find`, huge result (4.3 to
+6.5 ms), endless recursion (1 ms). With 1 s instead, the memory bomb ends on the memory limit in
+24 ms (a) and 10 ms (b). The 1 ms difference around 5 ms is how the harness compares the clock.
+
+**M7, same stopping point.** (a) with fuel: 10,804 host calls both times. (b) with a count of
+interrupts: 5,000 both times. Windows is not measured.
+
+**M8, loading a mod of 184 KiB again**: 42 to 46 ms (a), 12 ms (b). (a) is longer than a tick
+(33 ms), so a reload has to happen off the tick.
+
+**M9, what each adds** (stripped binary; seconds of one core to build): (b) 1.8 MB and 65 s.
+(a) 13 MB, plus the 2.2 MB guest, and at least 150 s (some of its crates were already built).
+
+### Against what passes
+
+- **Tick budget: neither passes** (2 ms at 667 calls a tick). The mix opens a screen every third
+  call, about 6,700 a second, far above what a game does. Computed from M2, not measured: with the
+  two block hooks only, 667 calls cost about 1.7 ms (a) and 2.4 ms (b).
+- Memory: both pass (under 1 MiB a mod, against 4).
+- Hostile scripts: both pass.
+
+By the rule above the numbers go back to the owner and nothing is chosen. Recommended: (a), with
+the budget counted on block hooks and screens budgeted apart. It has two walls, is as fast or
+faster, and passes the rest; it costs a larger server, a longer build, a reload off the tick and
+the exception proposal.
+
+To settle at S2 whichever is chosen: the guest of (a) asks for 16 WASI interfaces through its C
+library, which the harness stubs or traps; the server's guest should not need them.
+
+To run it again, from `spikes/scripting/`:
 
 ```sh
-cd spikes/scripting
-sh guest/build.sh <wasi-sdk> <luau0-src>/luau guest.wasm
-cargo run --release -- guest.wasm
+cargo run --release --no-default-features --features bindgen --bin bindgen -- wit/hooks.wit <out>
+sh guest/build.sh <wasi-sdk> <luau0-src>/luau <out>
+cargo run --release --bin spike_scripting -- m1 <out>/core.wasm
+cargo run --release --bin spike_scripting -- measure <out>/component.wasm
 ```
