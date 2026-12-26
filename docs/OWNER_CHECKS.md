@@ -98,7 +98,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     by day and by night, with Options, Video, Flashes on reduced (the default), then full, then off: does a strike
     look right behind the hills and under the clouds, is the light of "full" soft enough, too soft? Then
     `/time set` from noon to midnight, and `/weather set` several times in a row: the sky takes about four seconds
-    and nothing flashes; is that too slow?
+    and nothing flashes; is that too slow? Entering a world with a far view, and raising the view distance, the fog
+    now opens in some five seconds instead of at once: is that pleasant?
 
 ## The player (10 minutes)
 

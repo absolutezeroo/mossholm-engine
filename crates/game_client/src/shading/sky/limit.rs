@@ -6,7 +6,12 @@
 //!   for it (`sky.flashes`).
 //! - Anything else changes by [`A_SECOND`] of full light a second at most. The first sky of a world is
 //!   shown at once, that one alone: the sky of the menus gives way to it.
+//! - The clouds end where the fog that is shown does.
 //! - Discs that would jump fade out where they are, then in where they go.
+//!
+//! Outside of it: what falls and how much of the sky clouds cover, which `skies::now` eases as fast;
+//! how far one sees, `fog::fit_fog`; and what the world itself holds, blocks and fluids, the one
+//! around the eye too, which are a server's to change.
 //!
 //! These are not settings: they bound what files and servers ask. Published thresholds (WCAG 2.2, three
 //! flashes) are what they aim at; no analysis of captured images has confirmed it.
@@ -66,7 +71,7 @@ struct Seen {
 }
 
 #[derive(Default, Debug)]
-pub(super) struct Limiter {
+pub(crate) struct Limiter {
     /// What was drawn last, less the strike; `None` before the first sky of a world.
     shown: Option<LimitedSky>,
     seen: Option<Seen>,
@@ -219,8 +224,15 @@ impl Limiter {
                 drawn.objects.discs.clone_from(&shown.objects.discs);
                 drawn.objects.stars = shown.objects.stars;
             }
-            drawn.objects.clouds = (objects.clouds.as_ref())
-                .map(|now| clouds_toward(shown.objects.clouds.as_ref(), now, A_SECOND * dt_s));
+            // Their distances are those of the fog asked for, a share of what is drawn.
+            let nearer = drawn.sky.fog.end / now.fog.end.max(f32::MIN_POSITIVE);
+            drawn.objects.clouds = (objects.clouds.as_ref()).map(|now| {
+                let clouds = clouds_toward(shown.objects.clouds.as_ref(), now, A_SECOND * dt_s);
+                CloudShade {
+                    fade: (clouds.fade.0 * nearer, clouds.fade.1 * nearer),
+                    ..clouds
+                }
+            });
         }
         // Until something else than the sky of the menus is said, there is no sky of the world.
         if self.shown.is_some() || *now != SkyNow::default() {

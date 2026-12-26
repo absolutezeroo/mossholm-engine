@@ -8,6 +8,7 @@ mod shape;
 
 pub(super) use self::pattern::scrambled;
 
+use bevy::asset::AssetEventSystems;
 use bevy::camera::visibility::{NoFrustumCulling, VisibilitySystems};
 use bevy::prelude::*;
 use game_content::skies::looks::CloudLook;
@@ -19,6 +20,7 @@ use super::hour::Moment;
 use crate::shading::sky::DrawnSky;
 use crate::shading::sky::clouds::{CloudMaterial, CloudsMaterial};
 use crate::shading::sky::options::{Clouds, SkySettings};
+use crate::terrain::sight::hide_unseen_chunks;
 
 /// The layer shown, `None` without clouds. Written by `skies::now`.
 #[derive(Resource, Clone, Copy, Default, PartialEq, Debug)]
@@ -85,11 +87,11 @@ impl CloudLayer {
 const SQUARES: usize = 9;
 
 #[derive(Component)]
-pub(super) struct CloudSquare;
+pub(crate) struct CloudSquare;
 
 /// The mesh of the squares, and what it was built of.
 #[derive(Default)]
-pub(super) struct Built {
+pub(crate) struct Built {
     pattern: Option<(u32, Pattern)>,
     /// The cells filled, and whether they are boxes.
     of: (usize, bool),
@@ -119,13 +121,17 @@ pub(super) fn plugin(app: &mut App) {
         PostUpdate,
         place
             .after(follow_biomes)
+            // Never the same entities, which their queries cannot say.
+            .after(hide_unseen_chunks)
+            // The squares name the mesh built this frame.
+            .before(AssetEventSystems)
             .before(TransformSystems::Propagate)
             .before(VisibilitySystems::VisibilityPropagate),
     );
 }
 
 /// Puts the squares around the camera, as many as it sees, and hides the others.
-pub(super) fn place(
+pub(crate) fn place(
     mut commands: Commands<'_, '_>,
     (now, sky, settings): (
         Res<'_, CloudsNow>,

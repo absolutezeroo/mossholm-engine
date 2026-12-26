@@ -3,6 +3,7 @@
 //! camera enters another block, when something is built or broken near, or when another thing falls;
 //! never because it falls.
 
+use bevy::asset::AssetEventSystems;
 use bevy::camera::visibility::{NoFrustumCulling, VisibilitySystems};
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
@@ -43,11 +44,11 @@ pub struct FallingNow(pub Vec<Fall>);
 const MARGIN: i32 = 3;
 
 #[derive(Component)]
-struct Strips;
+pub(crate) struct Strips;
 
 /// What the strips shown were built of.
 #[derive(PartialEq)]
-struct Built {
+pub(crate) struct Built {
     eye: BlockPos,
     reach: i32,
     falls: Vec<Fall>,
@@ -62,6 +63,8 @@ pub(super) fn plugin(app: &mut App) {
             PostUpdate,
             place
                 .after(clouds::place)
+                // The strips name the mesh built this frame.
+                .before(AssetEventSystems)
                 .before(TransformSystems::Propagate)
                 .before(VisibilitySystems::VisibilityPropagate),
         );
@@ -167,7 +170,7 @@ const BLOCKS: i32 = Falling::BLOCKS as i32;
 
 /// What tells where it falls, and how.
 #[derive(SystemParam)]
-struct Land<'w> {
+pub(crate) struct Land<'w> {
     world: Option<Res<'w, VoxelWorld>>,
     blocks: Option<Res<'w, Blocks>>,
     skies: Option<Res<'w, Skies>>,
@@ -176,7 +179,7 @@ struct Land<'w> {
 }
 
 /// Puts the strips around the camera, or hides them.
-fn place(
+pub(crate) fn place(
     mut commands: Commands<'_, '_>,
     (now, sky, settings): (
         Res<'_, FallingNow>,

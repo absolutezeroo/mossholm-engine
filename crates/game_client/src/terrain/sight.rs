@@ -174,7 +174,7 @@ pub fn plugin(app: &mut App) {
 /// Walks from the active 3D camera's chunk when [`should_walk`] says so, and shows exactly the
 /// chunk entities the walk reaches; all of them when nothing is known of the camera's chunk. Never
 /// one farther than it is drawn.
-fn hide_unseen_chunks(
+pub(crate) fn hide_unseen_chunks(
     mut sight: ResMut<'_, ChunkSight>,
     cameras: Query<'_, '_, (&Camera, &GlobalTransform), With<Camera3d>>,
     entities: Res<'_, ChunkEntities>,

@@ -407,7 +407,9 @@ pub(crate) fn apply_world_messages(
             }
             WorldToClient::Weather(now) => {
                 commands.queue(move |world: &mut World| {
-                    if let Some(mut weather) = world.get_resource_mut() {
+                    if let Some(mut weather) =
+                        world.get_resource_mut::<crate::skies::weather::SkyWeather>()
+                    {
                         crate::skies::weather::tell(&mut weather, now);
                     }
                 });

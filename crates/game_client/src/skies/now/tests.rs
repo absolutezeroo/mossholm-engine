@@ -216,7 +216,8 @@ fn what_falls_is_what_the_weathers_seen_say() {
         let list: Vec<_> = (list.iter())
             .map(|&(weather, falling)| (weather, weather::part_falling(falling)))
             .collect();
-        falling_at(drawn, &weather::shares(&list), &under, &at(12.0), 5)
+        let amounts = amounts(&weather::shares(&list), rules);
+        falling_at(drawn, &amounts, &under, &at(12.0), 5)
     };
     let (clear, rain, storm) = (place("clear"), place("rain"), place("storm"));
     assert_eq!(of(&[(clear, 1.0)]), Default::default());
@@ -238,6 +239,36 @@ fn what_falls_is_what_the_weathers_seen_say() {
     );
     assert_eq!(all.kinds[0].layer, all.kinds[2].layer);
     assert_ne!(all.kinds[0].layer, all.kinds[1].layer);
+}
+
+/// Another weather each frame, then one for good: what falls of each comes and goes little by little.
+#[test]
+fn what_falls_neither_comes_nor_goes_at_once() {
+    let most = A_SECOND / 60.0;
+    let of = |seen: &[(u8, f32)], weather: u8| {
+        let found = seen.iter().find(|(other, _)| *other == weather);
+        found.map_or(0.0, |(_, amount)| *amount)
+    };
+    let mut seen = Vec::new();
+    for frame in 0..1_200_u16 {
+        let before = seen.clone();
+        // More weathers than can be drawn, one after the other.
+        let weather = (frame % 20) as u8;
+        ease(&mut seen, &[(weather, 1.0)], most);
+        assert!(seen.len() <= FALLING / 2);
+        for weather in 0..20 {
+            let change = of(&seen, weather) - of(&before, weather);
+            assert!(change.abs() <= most + 1e-6);
+        }
+    }
+    for _ in 0..60 * 5 {
+        ease(&mut seen, &[(3, 0.7)], most);
+    }
+    assert_eq!(seen, [(3, 0.7)]);
+    for _ in 0..60 * 5 {
+        ease(&mut seen, &[], most);
+    }
+    assert!(seen.is_empty());
 }
 
 /// The looks of a pack the world does not use change nothing in it.

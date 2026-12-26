@@ -115,10 +115,40 @@ fn objects_at(drawn: &DrawnLook, cycle_days: u8, moment: &Moment) -> SkyObjects 
     }
 }
 
-/// What falls of the weathers of `shares` at `moment`, `reach` blocks around, and how it is drawn.
+/// How much falls of each weather of `shares` where something does, 0 to 1.
+fn amounts(shares: &WeatherShares, rules: &SkyRules) -> Vec<(u8, f32)> {
+    (shares.iter())
+        .filter_map(|(weather, parts)| {
+            let (_, rules) = rules.weathers.get(usize::from(weather))?;
+            let amount = parts.falling * f32::from(rules.precipitation) / 1000.0;
+            (amount > 0.0).then_some((weather, amount))
+        })
+        .collect()
+}
+
+/// `seen`, how much of what falls of each weather is seen, brought nearer to what is `asked` by `most`
+/// at most: a server that changes its mind makes nothing come and go at once. One that is asked no more
+/// is still seen until it is gone; one past what can be drawn waits for a place.
+fn ease(seen: &mut Vec<(u8, f32)>, asked: &[(u8, f32)], most: f32) {
+    for (weather, _) in asked {
+        if seen.len() < FALLING / 2 && seen.iter().all(|(other, _)| other != weather) {
+            seen.push((*weather, 0.0));
+        }
+    }
+    for (weather, amount) in seen.iter_mut() {
+        let goal = asked.iter().find(|(other, _)| other == weather);
+        let goal = goal.map_or(0.0, |(_, amount)| *amount);
+        // Not `amount + change`: what is asked is reached exactly.
+        *amount = goal.clamp(*amount - most, *amount + most);
+    }
+    seen.retain(|(_, amount)| *amount > 0.0);
+}
+
+/// What falls of the weathers at `moment`, as much of each as `amounts` say, `reach` blocks around,
+/// and how it is drawn.
 fn falling_at(
     drawn: &DrawnLook,
-    shares: &WeatherShares,
+    amounts: &[(u8, f32)],
     under: &Under<'_>,
     moment: &Moment,
     reach: i32,
@@ -132,13 +162,11 @@ fn falling_at(
     let blocks = f64::from(Falling::BLOCKS);
     let mut kinds: Vec<Fallen> = Vec::new();
     let mut falls = Vec::new();
-    for (weather, parts) in shares.iter() {
-        let rules = under.rules.weathers.get(usize::from(weather));
-        let (Some((_, rules)), Some(look)) = (rules, under.weather(weather)) else {
+    for &(weather, amount) in amounts {
+        let Some(look) = under.weather(weather) else {
             continue;
         };
-        let amount = parts.falling * f32::from(rules.precipitation) / 1000.0;
-        if amount <= 0.0 || look.falling().count() == 0 || kinds.len() + 2 > FALLING {
+        if look.falling().count() == 0 || kinds.len() + 2 > FALLING {
             continue;
         }
         let mut kind = |falling: &Falling| {
@@ -293,7 +321,11 @@ fn show(
     mut now: ResMut<'_, SkyNow>,
     mut objects: ResMut<'_, SkyObjects>,
     (mut clouds, mut falling): (ResMut<'_, CloudsNow>, ResMut<'_, FallingNow>),
-    (real, mut cover): (Option<Res<'_, Time<Real>>>, Local<'_, Option<f32>>),
+    (real, mut cover, mut fallen): (
+        Option<Res<'_, Time<Real>>>,
+        Local<'_, Option<f32>>,
+        Local<'_, Vec<(u8, f32)>>,
+    ),
 ) {
     let shown = of_world(skies.as_deref(), &looks).zip(time.moment());
     if held.0 && shown.is_some() {
@@ -301,7 +333,10 @@ fn show(
     }
     if shown.is_none() {
         *cover = None;
+        fallen.clear();
     }
+    // As the rest of the sky: neither a whole sky of clouds nor what falls comes at once.
+    let most = real.map_or(1.0, |real| A_SECOND * real.delta_secs());
     let (sky, hung, layer, fall) =
         shown.map_or_else(Default::default, |((drawn, rules), moment)| {
             let (look, cycle, hour) = (&drawn.look, rules.cycle_days, moment.hour);
@@ -325,16 +360,15 @@ fn show(
             let mut hung = objects_at(drawn, cycle, &moment);
             let layer = look.clouds.as_ref().and_then(|clouds| {
                 hung.clouds = Some(cloud_shade(clouds, &shown, settings.cloud_distance));
-                // As the rest of the sky: a whole sky of clouds does not come at once.
-                let most = (real.as_ref()).map_or(1.0, |real| A_SECOND * real.delta_secs());
                 let from = cover.unwrap_or(shown.cover);
                 let covered = from + (shown.cover - from).clamp(-most, most);
                 *cover = Some(covered);
                 CloudLayer::at(clouds, covered, &moment, settings.clouds)
             });
+            ease(&mut fallen, &amounts(&layers.weathers, rules), most);
             let mut fall = FallingNow::default();
             if let Some(reach) = settings.precipitation.reach() {
-                (fall, hung.falling) = falling_at(drawn, &layers.weathers, &under, &moment, reach);
+                (fall, hung.falling) = falling_at(drawn, &fallen, &under, &moment, reach);
             }
             (shown.sky, hung, CloudsNow(layer), fall)
         });

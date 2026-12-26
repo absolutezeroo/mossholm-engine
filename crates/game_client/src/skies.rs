@@ -4,9 +4,9 @@
 //! around the player ([`biomes`]) and the roofs over it ([`cover`]). `shading` draws it.
 
 pub mod biomes;
-mod clouds;
+pub(crate) mod clouds;
 pub mod cover;
-mod falling;
+pub(crate) mod falling;
 pub mod hour;
 mod layers;
 pub mod looks;

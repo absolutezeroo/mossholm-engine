@@ -85,6 +85,44 @@ fn a_server_that_changes_its_mind_each_tick_makes_nothing_flash() {
     }
 }
 
+/// A fog that comes and goes each frame takes the far clouds with it no faster than the land.
+#[test]
+fn the_clouds_end_where_the_fog_shown_does() {
+    let asked = |end: f32| {
+        let mut sky = white();
+        sky.fog.end = end;
+        let clouds = CloudShade {
+            color: Vec3::ONE,
+            opacity: 0.8,
+            underside: 0.7,
+            fade: (400.0 * end, 800.0 * end),
+        };
+        let objects = SkyObjects {
+            clouds: Some(clouds),
+            ..SkyObjects::default()
+        };
+        (sky, objects)
+    };
+    let mut limiter = Limiter::default();
+    let mut draw = |end: f32| {
+        let (sky, objects) = asked(end);
+        let drawn = limiter.step((&sky, &objects), &[], Flashes::Full, 0.6, DT);
+        let (_, clouds_end) = drawn.objects.clouds.unwrap().fade;
+        assert!((clouds_end - 800.0 * drawn.sky.fog.end).abs() < 0.1);
+        clouds_end
+    };
+    let mut last = draw(1.0);
+    for frame in 0..1200 {
+        let end = draw(if frame / 60 % 2 == 0 { 0.1 } else { 1.0 });
+        assert!((end - last).abs() <= 800.0 * A_SECOND * DT + 0.1);
+        last = end;
+    }
+    for _ in 0..60 * 5 {
+        last = draw(0.1);
+    }
+    assert_eq!(last, 800.0 * 0.1, "reached, exactly");
+}
+
 /// A sky that stays is reached, exactly: nothing is written any more.
 #[test]
 fn what_is_asked_is_reached() {
