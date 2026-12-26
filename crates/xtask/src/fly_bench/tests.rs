@@ -15,8 +15,9 @@ fn options_have_defaults_and_bounds() {
     assert_eq!(options.exe, PathBuf::from("target/release/game.exe"));
     assert_eq!(
         (options.seconds, options.rise_ms, options.port),
-        (60, 4_000, 15742)
+        (60, 8_000, 15742)
     );
+    assert_eq!(options.fly_speed, Some(2));
     let Mode::Fly(options) = parse_args(&args(&[
         "--seconds",
         "30",
@@ -56,12 +57,14 @@ fn options_have_defaults_and_bounds() {
     };
     assert!(options.noclip);
     assert_eq!((options.fly_speed, options.descend_ms), (Some(6), 3_000));
+    assert_eq!(options.rise_ms, 4_000, "down again: as low as it was");
     let Mode::Fly(options) =
         parse_args(&args(&["game.exe", "--world", "machines", "--still"])).unwrap()
     else {
         panic!("a flight");
     };
     assert!(options.still);
+    assert_eq!((options.fly_speed, options.rise_ms), (None, 4_000));
     assert_eq!(bench_world(&options).1, "bench-machines");
     let Mode::Fly(options) = parse_args(&args(&["game.exe", "--view-distance", "32"])).unwrap()
     else {
@@ -70,6 +73,17 @@ fn options_have_defaults_and_bounds() {
     assert_eq!(options.view_distance, Some(32));
     assert!(parse_args(&args(&["game.exe", "--view-distance", "33"])).is_err());
     assert!(parse_args(&args(&["game.exe", "--fly-speed", "7"])).is_err());
+    let rise = |more: &[&str]| {
+        let line = [&["game.exe"], more].concat();
+        let Ok(Mode::Fly(options)) = parse_args(&args(&line)) else {
+            panic!("a flight");
+        };
+        options.rise_ms
+    };
+    // As high at every speed, within what a key can be held.
+    assert_eq!(rise(&["--fly-speed", "6"]), 2_000);
+    assert_eq!(rise(&["--fly-speed", "-4"]), 60_000);
+    assert_eq!(rise(&["--rise-ms", "500", "--fly-speed", "6"]), 500);
     for bad in [
         &["game.exe", "--seconds", "61"][..],
         &["game.exe", "--seconds", "0"],
