@@ -827,6 +827,7 @@ int areas_protect(lua_State* L) {
         lua_pop(L, 1);
     }
     out.val.areas_protect.usable = lua_toboolean(L, 5);
+    out.val.areas_protect.harmless = lua_toboolean(L, 6);
     // Nothing raises past here: what is allocated belongs to the command.
     out.val.areas_protect.allowed.len = count;
     out.val.areas_protect.allowed.ptr = nullptr;
@@ -1171,7 +1172,7 @@ const std::vector<Module>& modules() {
           {"teleport", players_teleport},
           {"tell", players_tell}}},
         {"items",
-         {},
+         {{"on_consumed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_CONSUMED}},
          {{"count", items_count},
           {"all", items_all},
           {"slot", items_slot},
@@ -1606,6 +1607,14 @@ extern "C" bool exports_mod_containers_put(mod_containers_put_event_t* e, mod_li
     lua_setfield(script, -2, "count");
     mossholm_script_api_types_containers_put_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_CONTAINERS_PUT, ret, err);
+}
+
+extern "C" bool exports_mod_items_consumed(mod_items_consumed_event_t* e,
+                                           mod_list_command_t* ret, mod_string_t* err) {
+    event(e->player);
+    word("item", e->item);
+    mossholm_script_api_types_items_consumed_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_ITEMS_CONSUMED, ret, err);
 }
 
 extern "C" bool exports_mod_containers_taken(mod_containers_taken_event_t* e,

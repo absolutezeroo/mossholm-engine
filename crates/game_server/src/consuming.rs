@@ -149,6 +149,13 @@ type Consumer = (
     Has<Dead>,
 );
 
+/// The player `player` consumed one of `item`: told once it is gone and what it does is done.
+#[derive(Event, Debug)]
+pub(crate) struct ItemConsumed {
+    pub player: Entity,
+    pub item: String,
+}
+
 fn consume(
     (tick, clock): (Res<'_, Tick>, Res<'_, WorldClock>),
     (rules, bodies): (Option<Res<'_, GaugeRules>>, Res<'_, BodyRules>),
@@ -158,6 +165,7 @@ fn consume(
     mut items: ItemSystem<'_, '_>,
     mut players: Query<'_, '_, Consumer, Without<Placing>>,
     chances: Local<'_, RandomState>,
+    mut commands: Commands<'_, '_>,
 ) {
     let (Some(rules), Some(kinds)) = (rules, kinds) else {
         return;
@@ -216,6 +224,10 @@ fn consume(
                         if way.stack.is_some() {
                             let batch = items.saves();
                             saves.save(batch, *session, Some(gauges.reborrow()), Some(&statuses));
+                        }
+                        if let Some(item) = named {
+                            let item = item.to_owned();
+                            commands.trigger(ItemConsumed { player, item });
                         }
                     }
                     Err(reason) => {

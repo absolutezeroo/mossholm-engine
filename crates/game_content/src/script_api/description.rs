@@ -201,7 +201,12 @@ pub const API: &[Module] = &[
         name: "items",
         doc: "The players' things.",
         experimental: false,
-        events: &[],
+        events: &[Event {
+            name: "consumed",
+            doc: "A player consumed an item: it is gone, or worn by one use, and what it does is \
+                  done.",
+            fields: &[PLAYER, field("item", Kind::Item, "The item.")],
+        }],
         reads: &[
             Read {
                 name: "all",
@@ -636,6 +641,11 @@ pub const API: &[Module] = &[
                         Kind::Flag,
                         "Whether anyone may use what is there.",
                     ),
+                    field(
+                        "harmless",
+                        Kind::Flag,
+                        "Whether nothing harms who is inside, listed or not.",
+                    ),
                 ],
             },
             Command {
@@ -796,7 +806,8 @@ pub const API: &[Module] = &[
     Module {
         name: "statuses",
         doc: "What lasts on a player (`statuses/<name>.ron`). A status is how a script changes a \
-              player's speed: it never sets one itself.",
+              player's speed: it never sets one itself. A status that a gauge gives (`gives`) is \
+              undone at the next tick if a script gives or ends it.",
         experimental: false,
         events: &[
             Event {
@@ -872,7 +883,7 @@ pub const API: &[Module] = &[
                     field(
                         "source",
                         Kind::Text,
-                        "`fall`, `block`, `fluid`, `status` or `command`.",
+                        "`fall`, `block`, `fluid`, `status`, `command`, `script` or `item`.",
                     ),
                 ],
             },

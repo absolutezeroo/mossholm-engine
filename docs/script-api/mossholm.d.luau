@@ -112,6 +112,14 @@ export type PlayersLeftEvent = {
 	player: Player,
 }
 
+--- A player consumed an item: it is gone, or worn by one use, and what it does is done.
+export type ItemsConsumedEvent = {
+	--- The player.
+	player: Player,
+	--- The item.
+	item: ItemName,
+}
+
 --- The stacks of a cell this script asked for are read.
 export type ContainersLoadedEvent = {
 	--- The block's cell.
@@ -244,7 +252,7 @@ export type HarmsDealtEvent = {
 	harm: HarmName,
 	--- What it took.
 	amount: number,
-	--- `fall`, `block`, `fluid`, `status` or `command`.
+	--- `fall`, `block`, `fluid`, `status`, `command`, `script` or `item`.
 	source: string,
 }
 
@@ -350,6 +358,8 @@ declare players: {
 
 --- The players' things.
 declare items: {
+	--- A player consumed an item: it is gone, or worn by one use, and what it does is done.
+	on_consumed: (handler: (event: ItemsConsumedEvent) -> ()) -> (),
 	--- The items a player holds, each named once.
 	all: (player: Player) -> { ItemName },
 	--- What a slot of a player's inventory holds, nothing for an empty one. The slot a player holds is `players.slot`.
@@ -461,7 +471,7 @@ declare timers: {
 --- Areas where only the listed players may break or place. The server keeps and applies them: a script that fails opens none. Each pack has its own, saved with the world.
 declare areas: {
 	--- Protects the box between two cells, under a name of the pack, in place of any there. What the world does on its own (a fall, a flow, a push) and what a script sets are not kept out.
-	protect: (name: string, first: Pos, second: Pos, allowed: { Player }, usable: boolean) -> (),
+	protect: (name: string, first: Pos, second: Pos, allowed: { Player }, usable: boolean, harmless: boolean) -> (),
 	--- Ends the protection of that name.
 	release: (name: string) -> (),
 }
@@ -502,7 +512,7 @@ declare gauges: {
 	set: (player: Player, gauge: GaugeName, value: number) -> (),
 }
 
---- What lasts on a player (`statuses/<name>.ron`). A status is how a script changes a player's speed: it never sets one itself.
+--- What lasts on a player (`statuses/<name>.ron`). A status is how a script changes a player's speed: it never sets one itself. A status that a gauge gives (`gives`) is undone at the next tick if a script gives or ends it.
 declare statuses: {
 	--- A player has a status they did not have.
 	on_started: (handler: (event: StatusesStartedEvent) -> ()) -> (),

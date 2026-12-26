@@ -129,6 +129,13 @@ interface types {
         /// The cell.
         at: pos,
     }
+    /// A player consumed an item: it is gone, or worn by one use, and what it does is done.
+    record items-consumed-event {
+        /// The player.
+        player: player,
+        /// The item.
+        item: item-name,
+    }
     /// Puts items in a player's inventory: what fits, the rest is not given.
     record items-give-command {
         /// The player.
@@ -310,6 +317,8 @@ interface types {
         allowed: list<player>,
         /// Whether anyone may use what is there.
         usable: bool,
+        /// Whether nothing harms who is inside, listed or not.
+        harmless: bool,
     }
     /// Ends the protection of that name.
     record areas-release-command {
@@ -459,7 +468,7 @@ interface types {
         harm: harm-name,
         /// What it took.
         amount: f64,
-        /// `fall`, `block`, `fluid`, `status` or `command`.
+        /// `fall`, `block`, `fluid`, `status`, `command`, `script` or `item`.
         source: string,
     }
     /// A player died.
@@ -577,6 +586,7 @@ interface types {
         blocks-signalled,
         players-joined,
         players-left,
+        items-consumed,
         containers-loaded,
         containers-putting,
         containers-taking,
@@ -704,7 +714,7 @@ interface gauges {
     max: func(player: player, gauge: gauge-name) -> option<f64>;
 }
 
-/// What lasts on a player (`statuses/<name>.ron`). A status is how a script changes a player's speed: it never sets one itself.
+/// What lasts on a player (`statuses/<name>.ron`). A status is how a script changes a player's speed: it never sets one itself. A status that a gauge gives (`gives`) is undone at the next tick if a script gives or ends it.
 interface statuses {
     use types.{player, status-name};
     /// Whether a player has a status; `false` for one who left.
@@ -720,7 +730,7 @@ interface commands {
 }
 
 world mod {
-    use types.{command, hook, blocks-breaking-event, blocks-placing-event, blocks-using-event, blocks-broken-event, blocks-placed-event, blocks-used-event, blocks-signalled-event, players-joined-event, players-left-event, containers-loaded-event, containers-putting-event, containers-taking-event, containers-put-event, containers-taken-event, time-part-event, weather-changed-event, timers-fired-event, screens-pressed-event, screens-closed-event, gauges-reached-event, statuses-started-event, statuses-ended-event, harms-dealt-event, harms-died-event, harms-respawned-event, commands-typed-event, server-refused-event, emotes-asked-event};
+    use types.{command, hook, blocks-breaking-event, blocks-placing-event, blocks-using-event, blocks-broken-event, blocks-placed-event, blocks-used-event, blocks-signalled-event, players-joined-event, players-left-event, items-consumed-event, containers-loaded-event, containers-putting-event, containers-taking-event, containers-put-event, containers-taken-event, time-part-event, weather-changed-event, timers-fired-event, screens-pressed-event, screens-closed-event, gauges-reached-event, statuses-started-event, statuses-ended-event, harms-dealt-event, harms-died-event, harms-respawned-event, commands-typed-event, server-refused-event, emotes-asked-event};
     import blocks;
     import players;
     import items;
@@ -749,6 +759,7 @@ world mod {
     export blocks-signalled: func(event: blocks-signalled-event) -> result<list<command>, string>;
     export players-joined: func(event: players-joined-event) -> result<list<command>, string>;
     export players-left: func(event: players-left-event) -> result<list<command>, string>;
+    export items-consumed: func(event: items-consumed-event) -> result<list<command>, string>;
     export containers-loaded: func(event: containers-loaded-event) -> result<list<command>, string>;
     export containers-putting: func(event: containers-putting-event) -> result<list<command>, string>;
     export containers-taking: func(event: containers-taking-event) -> result<list<command>, string>;

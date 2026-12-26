@@ -1257,3 +1257,20 @@ fn a_script_hears_a_signal_reach_a_block_of_its_own() {
     let lines: Vec<&str> = tick.lines.iter().map(|(_, line)| line.as_str()).collect();
     assert_eq!(lines, ["1\tns:block[lit=true]"]);
 }
+
+#[test]
+fn a_script_hears_an_item_consumed_and_opens_a_harmless_area() {
+    let mut host = loaded(
+        r#"items.on_consumed(function(e)
+               local corner = { x = 0, y = 0, z = 0 }
+               areas.protect("z", corner, corner, {}, false, e.item == "ns:item")
+           end)"#,
+    );
+    let item = "ns:item".to_owned();
+    host.emit(Event::ItemsConsumed(ItemsConsumedEvent { player: 7, item }));
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    assert!(
+        matches!(&tick.commands[0].command, Command::AreasProtect(area) if area.harmless && !area.usable)
+    );
+}

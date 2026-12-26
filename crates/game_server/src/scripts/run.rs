@@ -648,8 +648,7 @@ pub(super) fn run_scripts(
                         let (first, second) = (block_pos(area.first), block_pos(area.second));
                         let rules = AreaRules {
                             usable: area.usable,
-                            // Not in the script API yet.
-                            harmless: false,
+                            harmless: area.harmless,
                         };
                         let new = Area::new(first, second, &area.allowed, rules);
                         let saved = new.encode();

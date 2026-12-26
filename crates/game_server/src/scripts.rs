@@ -31,12 +31,13 @@ use game_content::script_api;
 use game_persistence::{ModEntry, ModSpace};
 use game_script::{
     BlocksSignalledEvent, ContainersPutEvent, ContainersTakenEvent, EmotesAskedEvent, Event,
-    GaugesReachedEvent, Guest, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, Limits,
-    PlayersJoinedEvent, PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensPressedEvent, ScriptHost,
-    StatusesEndedEvent, StatusesStartedEvent,
+    GaugesReachedEvent, Guest, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent,
+    ItemsConsumedEvent, Limits, PlayersJoinedEvent, PlayersLeftEvent, Pos, ScreensClosedEvent,
+    ScreensPressedEvent, ScriptHost, StatusesEndedEvent, StatusesStartedEvent,
 };
 use game_sim::{Blocks, GaugeNames};
 
+use crate::consuming::ItemConsumed;
 use crate::edit::{
     Deed, EditJudge, FrameEdits, apply_edit_requests, send_edit_results, settle_edits,
 };
@@ -266,6 +267,7 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
         .add_observer(asked_emote)
         .add_observer(became)
         .add_observer(used_container)
+        .add_observer(consumed)
         .add_systems(
             Update,
             run::run_scripts
@@ -344,6 +346,25 @@ fn asked_emote(
     if let Some(mut frame) = frame {
         heard.take_deeds(&mut frame);
     }
+    heard.0.push(Happened::Came(event));
+}
+
+/// A player consumed an item, told after what it did before.
+fn consumed(
+    consumed: On<'_, '_, ItemConsumed>,
+    players: Query<'_, '_, &SessionPlayer>,
+    frame: Option<ResMut<'_, FrameEdits>>,
+    mut heard: ResMut<'_, Heard>,
+) {
+    let Ok(session) = players.get(consumed.player) else {
+        return;
+    };
+    let player = session.player.get();
+    let item = consumed.item.clone();
+    if let Some(mut frame) = frame {
+        heard.take_deeds(&mut frame);
+    }
+    let event = Event::ItemsConsumed(ItemsConsumedEvent { player, item });
     heard.0.push(Happened::Came(event));
 }
 

@@ -359,7 +359,8 @@ tick after the one it names, once the edits before it are applied, and the time 
 one, what it `leaves` is put in, and the gauges and statuses are changed, all recorded in the tick's batch
 first: refused, nothing changed. The blocks a player may place are counted again after it (`count_stocks`),
 since an item may both place and be consumed. The effects are `gauges/consumed.rs`; the chance of a status
-is drawn on the server. Tests `consuming/tests.rs`.
+is drawn on the server. The mods' scripts are told what was consumed (`ItemConsumed`).
+Tests `consuming/tests.rs`.
 
 ### Statuses
 

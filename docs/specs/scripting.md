@@ -414,8 +414,9 @@ from an ordered index, never a walk over every timer (INV-30).
 
 Written 2026-12-26, not yet built or tested.
 
-`areas.protect(name, first, second, allowed, usable)` and `areas.release(name)`. Inside the box
-only the listed players break or place; `usable` leaves doors and levers to anyone. The server
+`areas.protect(name, first, second, allowed, usable, harmless)` and `areas.release(name)`. Inside
+the box only the listed players break or place; `usable` leaves doors and levers to anyone;
+`harmless` keeps every harm but a command's from whoever stands in it. The server
 keeps and applies the areas, not the script: **the owner decided (2026-12-26) that a script that
 fails opens nothing**, and data does that without asking any script at each edit. A refusal is
 the one a missing right gives, which the client's prediction already undoes. Saved with the
@@ -552,7 +553,6 @@ in `docs/specs/gauges.md`, "With the scripts". Cases, each settled:
 - **A player who enters dead** dies again in the engine and is not told as dying.
 - **Entering** tells nothing: no `started` for the statuses it kept, no `reached` for a gauge full.
 - **`reached`** says the lowest or highest value alone; marks within a gauge are not built.
-- **Not there**: an event for consumed items, a `harmless` flag on `areas.protect` (the server keeps it).
 
 ### Containers
 
@@ -581,6 +581,12 @@ Written 2026-12-26, not yet built or tested; API 0.5.0. `containers.load`, `on_l
   its stacks again. A move within the container is a take and a put. A script that fails refuses,
   as for blocks. While deciding, `containers.count` and the others give nothing. Not asked: what
   scripts move, and breaking the block (`blocks.on_breaking`).
+
+### What is consumed
+
+`items.on_consumed`: a player consumed an item. Heard once it is gone and what it does is done,
+in a world where blocks are free too, where nothing leaves the inventory. No question before it:
+what may be consumed is the pack's (`consumed`, its gauges).
 
 ### Signals
 

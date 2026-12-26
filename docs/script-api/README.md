@@ -91,6 +91,12 @@ Who plays.
 
 The players' things.
 
+### Events
+
+- `items.on_consumed(handler)`: A player consumed an item: it is gone, or worn by one use, and what it does is done. The handler gets a `ItemsConsumedEvent`:
+  - `player: Player`: The player.
+  - `item: ItemName`: The item.
+
 ### Answered at once
 
 - `items.all(player: Player) -> { ItemName }`: The items a player holds, each named once.
@@ -235,7 +241,7 @@ Areas where only the listed players may break or place. The server keeps and app
 
 ### Commands
 
-- `areas.protect(name: string, first: Pos, second: Pos, allowed: { Player }, usable: boolean)`: Protects the box between two cells, under a name of the pack, in place of any there. What the world does on its own (a fall, a flow, a push) and what a script sets are not kept out.
+- `areas.protect(name: string, first: Pos, second: Pos, allowed: { Player }, usable: boolean, harmless: boolean)`: Protects the box between two cells, under a name of the pack, in place of any there. What the world does on its own (a fall, a flow, a push) and what a script sets are not kept out.
 - `areas.release(name: string)`: Ends the protection of that name.
 
 ## `screens`
@@ -288,7 +294,7 @@ What measures a player (`gauges/<name>.ron`): each pack says which there are. Va
 
 ## `statuses`
 
-What lasts on a player (`statuses/<name>.ron`). A status is how a script changes a player's speed: it never sets one itself.
+What lasts on a player (`statuses/<name>.ron`). A status is how a script changes a player's speed: it never sets one itself. A status that a gauge gives (`gives`) is undone at the next tick if a script gives or ends it.
 
 ### Events
 
@@ -320,7 +326,7 @@ What harms a player (`harms/<name>.ron`). No handler is asked before a harm: a s
   - `player: Player`: The player.
   - `harm: HarmName`: The kind of harm, `pack:name`.
   - `amount: number`: What it took.
-  - `source: string`: `fall`, `block`, `fluid`, `status` or `command`.
+  - `source: string`: `fall`, `block`, `fluid`, `status`, `command`, `script` or `item`.
 - `harms.on_died(handler)`: A player died. The handler gets a `HarmsDiedEvent`:
   - `player: Player`: The player.
   - `harm: HarmName?`: What killed them, when a kind of harm did.
