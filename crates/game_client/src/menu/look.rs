@@ -330,7 +330,7 @@ impl Builder<'_> {
         let mut node = node(&element.layout, 1.0);
         match &element.kind {
             ElementKind::Slot { group, index, slot } => {
-                self.slot(parent, node, (group, *index), slot.as_ref());
+                self.slot(parent, node, (group.as_str(), *index), slot.as_ref());
                 return;
             }
             ElementKind::SlotGrid { columns, slot, .. } => {
@@ -446,7 +446,12 @@ impl Builder<'_> {
             } = &element.kind
             {
                 for index in places(group, *first, *count) {
-                    self.slot(children, Node::default(), (group, index), slot.as_ref());
+                    self.slot(
+                        children,
+                        Node::default(),
+                        (group.as_str(), index),
+                        slot.as_ref(),
+                    );
                 }
             }
             for child in &element.children {

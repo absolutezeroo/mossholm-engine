@@ -88,6 +88,9 @@ fn fill(
         return;
     }
     for (entity, slot, SlotStyle(style), mut border, children) in &mut slots {
+        if slot.group != "bar" {
+            continue;
+        }
         let at = place(selected.0, slot.index);
         let lit = at == selected.0;
         let color = if lit {
