@@ -1,11 +1,89 @@
 // Appearance of `mossholm_survival:copper_wire` (client side, ADR 0022). Format: `AppearanceEntry` in
-// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/.
+// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/. Faithful
+// 32x's textures (CREDITS.md), greyscale: `tint` colours them, brighter as the signal is stronger.
 //
-// Dark without a signal, brighter as it is stronger. Textures of other blocks, until it has its own.
+// Flat sheets (`model`, ADR 0076), each drawn where the wire goes (`linked`): a heap where it turns or
+// forks, half a line to each side, and a line up the wall it climbs. Those that cross lie a little one
+// over the other, so that none shows through.
 (
-    textures: all("copper_block"),
+    textures: all("redstone_dust_dot"),
+    tint: (faces: [up], color: "#522614"),
     states: [
-        (when: { "power": 0 }, textures: all("coal_block")),
-        (when: { "power": [8, 9, 10, 11, 12, 13, 14, 15] }, textures: all("gold_block")),
+        (when: { "power": 1 }, tint: (faces: [up], color: "#8e4c25")),
+        (when: { "power": 2 }, tint: (faces: [up], color: "#965128")),
+        (when: { "power": 3 }, tint: (faces: [up], color: "#9e562a")),
+        (when: { "power": 4 }, tint: (faces: [up], color: "#a65c2c")),
+        (when: { "power": 5 }, tint: (faces: [up], color: "#ae612f")),
+        (when: { "power": 6 }, tint: (faces: [up], color: "#b66631")),
+        (when: { "power": 7 }, tint: (faces: [up], color: "#be6b33")),
+        (when: { "power": 8 }, tint: (faces: [up], color: "#c67036")),
+        (when: { "power": 9 }, tint: (faces: [up], color: "#cf7538")),
+        (when: { "power": 10 }, tint: (faces: [up], color: "#d77a3a")),
+        (when: { "power": 11 }, tint: (faces: [up], color: "#df7f3d")),
+        (when: { "power": 12 }, tint: (faces: [up], color: "#e7853f")),
+        (when: { "power": 13 }, tint: (faces: [up], color: "#ef8a41")),
+        (when: { "power": 14 }, tint: (faces: [up], color: "#f78f44")),
+        (when: { "power": 15 }, tint: (faces: [up], color: "#ff9446")),
     ],
+    body: false,
+    model: elements([
+        (
+            linked: [
+                { front: any, right: any },
+                { front: any, left: any },
+                { back: any, right: any },
+                { back: any, left: any },
+            ],
+            from: (0, 0.375, 0), to: (16, 0.375, 16), shaded: false,
+            faces: { up: (uv: (0, 0, 16, 16)) },
+        ),
+        (
+            linked: [{ front: any }],
+            from: (0, 0.25, 0), to: (16, 0.25, 8),
+            texture: "redstone_dust_line0", shaded: false,
+            faces: { up: (uv: (0, 0, 16, 8), tinted: true) },
+        ),
+        (
+            linked: [{ back: any }],
+            from: (0, 0.25, 8), to: (16, 0.25, 16),
+            texture: "redstone_dust_line0", shaded: false,
+            faces: { up: (uv: (0, 8, 16, 16), tinted: true) },
+        ),
+        (
+            linked: [{ left: any }],
+            from: (0, 0.3125, 0), to: (16, 0.3125, 8), turn: (0, 90, 0),
+            texture: "redstone_dust_line1", shaded: false,
+            faces: { up: (uv: (0, 0, 16, 8), tinted: true) },
+        ),
+        (
+            linked: [{ right: any }],
+            from: (0, 0.3125, 8), to: (16, 0.3125, 16), turn: (0, 90, 0),
+            texture: "redstone_dust_line1", shaded: false,
+            faces: { up: (uv: (0, 8, 16, 16), tinted: true) },
+        ),
+        (
+            linked: [{ front: up }],
+            from: (0, 0, 0.25), to: (16, 16, 0.25),
+            texture: "redstone_dust_line0", shaded: false,
+            faces: { back: (uv: (0, 0, 16, 16), tinted: true) },
+        ),
+        (
+            linked: [{ back: up }],
+            from: (0, 0, 0.25), to: (16, 16, 0.25), turn: (0, 180, 0),
+            texture: "redstone_dust_line0", shaded: false,
+            faces: { back: (uv: (0, 0, 16, 16), tinted: true) },
+        ),
+        (
+            linked: [{ left: up }],
+            from: (0, 0, 0.25), to: (16, 16, 0.25), turn: (0, 90, 0),
+            texture: "redstone_dust_line1", shaded: false,
+            faces: { back: (uv: (0, 0, 16, 16), tinted: true) },
+        ),
+        (
+            linked: [{ right: up }],
+            from: (0, 0, 0.25), to: (16, 16, 0.25), turn: (0, -90, 0),
+            texture: "redstone_dust_line1", shaded: false,
+            faces: { back: (uv: (0, 0, 16, 16), tinted: true) },
+        ),
+    ]),
 )

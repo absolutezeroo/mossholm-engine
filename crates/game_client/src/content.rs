@@ -16,6 +16,10 @@ use game_content::{
     listing::folder_listing,
     pack::PackManifest,
     screens::{MAX_SCREEN_TEXTURE_SIDE, Screen, ScreenPack},
+    skies::{
+        SkyPack,
+        looks::{IMAGES, SkyLook, image_problem},
+    },
     skins::{
         MAX_BODY_MODEL_BYTES, MAX_PART_MODEL_BYTES, SkinsDef, WardrobePack, add_wardrobes, added_by,
     },
@@ -85,6 +89,65 @@ pub fn load_screens(content_dir: &Path) -> anyhow::Result<BTreeMap<String, Scree
     game_content::screens::load_screens(&packs).context("loading the screens")
 }
 
+/// A sky's look and the images it shows, by name.
+#[derive(Default)]
+pub struct DrawnLook {
+    pub look: SkyLook,
+    pub images: BTreeMap<String, DecodedTexture>,
+}
+
+/// What the skies of every pack look like (ADR 0080), by `pack:name`. A pack without the folder has
+/// none.
+pub fn load_sky_looks(
+    content_dir: &Path,
+    packs: Option<&BTreeSet<String>>,
+) -> anyhow::Result<BTreeMap<String, DrawnLook>> {
+    let read = pack_folders(content_dir)?
+        .into_iter()
+        .map(|id| {
+            let dir = content_dir.join(&id);
+            let path = dir.join("pack.ron");
+            let manifest = game_content::pack::parse_manifest(&read_file(&path)?)
+                .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
+            let files = read_optional_folder(&dir.join("assets/skies"), read_block_files)?;
+            Ok((dir.display().to_string(), manifest, files))
+        })
+        .collect::<anyhow::Result<Vec<_>>>()?;
+    let packs: Vec<_> = read
+        .iter()
+        .filter(|(_, manifest, _)| packs.is_none_or(|packs| packs.contains(&manifest.id)))
+        .map(|(dir, manifest, files)| SkyPack {
+            dir,
+            manifest,
+            files,
+        })
+        .collect();
+    game_content::skies::looks::load_sky_looks(&packs)
+        .context("loading what the skies look like")?
+        .into_iter()
+        .map(|(name, look)| {
+            let images = (look.images())
+                .map(|(image, squares)| {
+                    Ok((image.to_owned(), sky_image(content_dir, image, squares)?))
+                })
+                .collect::<anyhow::Result<_>>()
+                .with_context(|| format!("the sky `{name}`"))?;
+            Ok((name, DrawnLook { look, images }))
+        })
+        .collect()
+}
+
+/// The image `name` of a sky, `squares` of them side by side: its size is checked before it is decoded.
+fn sky_image(content_dir: &Path, name: &str, squares: u16) -> anyhow::Result<DecodedTexture> {
+    let path = texture_path(content_dir, IMAGES, name)?;
+    let (width, height) =
+        image::image_dimensions(&path).with_context(|| format!("reading {}", path.display()))?;
+    if let Some(problem) = image_problem(width, height, squares) {
+        anyhow::bail!("{}: {problem}", path.display());
+    }
+    decode_png(name, &path)
+}
+
 /// Refuses a screen texture too large for one, from its header: before the asset server
 /// decodes it.
 pub(crate) fn check_screen_texture(path: &Path) -> anyhow::Result<()> {
@@ -103,7 +166,8 @@ pub(crate) fn check_screen_texture(path: &Path) -> anyhow::Result<()> {
 }
 
 /// A pack's files that say what its blocks and items are: its folder as messages show it, its
-/// `pack.ron`, its `blocks/`, its `block_tags/`, its `items/`, its `bodies/` and its `screens/`.
+/// `pack.ron`, its `blocks/`, its `block_tags/`, its `items/`, its `bodies/`, its `screens/` and its
+/// `skies/`.
 struct PackFiles {
     dir: String,
     manifest: String,
@@ -112,6 +176,7 @@ struct PackFiles {
     items: Vec<(String, String)>,
     bodies: Vec<(String, String)>,
     screens: Vec<(String, String)>,
+    skies: Vec<(String, String)>,
 }
 
 /// Those of every pack of `content_dir`.
@@ -128,6 +193,7 @@ fn pack_files(content_dir: &Path) -> anyhow::Result<Vec<PackFiles>> {
                 items: read_optional_folder(&dir.join("items"), read_block_files)?,
                 bodies: read_optional_folder(&dir.join("bodies"), read_block_files)?,
                 screens: read_optional_folder(&dir.join("screens"), read_block_files)?,
+                skies: read_optional_folder(&dir.join("skies"), read_block_files)?,
             })
         })
         .collect()
@@ -144,6 +210,7 @@ fn sources(files: &[PackFiles]) -> Vec<game_content::blocks::PackSource<'_, Stri
             item_files: &pack.items,
             body_files: &pack.bodies,
             screen_files: &pack.screens,
+            sky_files: &pack.skies,
         })
         .collect()
 }
@@ -739,14 +806,23 @@ pub(crate) fn read_optional_folder<T>(
 /// Reads and decodes the texture a layer names (`pack:stem`, `<content_dir>/<pack>/assets/
 /// textures/blocks/<stem>.png`) into RGBA8.
 fn decode_texture(content_dir: &Path, name: &str) -> anyhow::Result<DecodedTexture> {
+    let path = texture_path(content_dir, "assets/textures/blocks", name)?;
+    decode_png(name, &path)
+}
+
+/// The file of the texture `name` (`pack:stem`) in `folder` of its pack.
+fn texture_path(content_dir: &Path, folder: &str, name: &str) -> anyhow::Result<PathBuf> {
     let (pack, stem) = name
         .split_once(':')
         .with_context(|| format!("texture `{name}` is not named by its pack"))?;
-    let path = content_dir
+    Ok(content_dir
         .join(pack)
-        .join("assets/textures/blocks")
-        .join(format!("{stem}.png"));
-    let bytes = std::fs::read(&path).with_context(|| format!("reading {}", path.display()))?;
+        .join(folder)
+        .join(format!("{stem}.png")))
+}
+
+fn decode_png(name: &str, path: &Path) -> anyhow::Result<DecodedTexture> {
+    let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
     // Any PNG colour type (greyscale, palette...) becomes RGBA8.
     let image = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
         .with_context(|| format!("decoding {}", path.display()))?

@@ -44,7 +44,14 @@ fn client_receives_its_chunks_nearest_first_and_its_own_player() {
             .resource::<Received>()
             .messages
             .iter()
-            .filter(|message| !matches!(message, WorldToClient::CommandNames { .. }))
+            .filter(|message| {
+                !matches!(
+                    message,
+                    WorldToClient::CommandNames { .. }
+                        | WorldToClient::DayTime(_)
+                        | WorldToClient::Weather(_)
+                )
+            })
             .cloned()
             .collect()
     };

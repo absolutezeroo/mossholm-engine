@@ -12,13 +12,14 @@ use crate::chunk::{Checkpoint, JournalEdit, SkyWrite, SurfaceWrite, TimedRelease
 use crate::item::ItemOp;
 use crate::permission::PermissionChange;
 use crate::player::{NewPlayer, PlayerJoin, PlayerSave};
+use crate::request::MetaChange;
 
 /// What a tick saves, in the order it is written: new players first (anything citing a
 /// player comes after its row), then joins, the block edits in the order the server applied
 /// them, the checkpoints chosen for the tick (each holding the chunk's bytes at the end of the
 /// tick, every edit of the tick included), the stored sky columns, the stored surfaces, the
 /// records of the cells time changes, the item operations in the order the server applied them,
-/// the player saves, the permission changes, then the world's clock.
+/// the player saves, the permission changes, what the world keeps beside its clock, then the clock.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct TickBatch {
     pub new_players: Vec<NewPlayer>,
@@ -43,6 +44,10 @@ pub struct TickBatch {
     /// Changes of players' roles and grants, in the order the server made them,
     /// each with its audit row.
     pub permissions: Vec<PermissionChange>,
+    /// What the world keeps beside its clock and counts from it: the day's anchor (ADR 0080). Each
+    /// key once, and only those a tick writes. In the clock's own transaction, so a crash takes both
+    /// back together.
+    pub meta: Vec<MetaChange>,
     /// The world's clock at the end of the tick, in game ticks (ADR 0052): no time the
     /// batch stores is later. It never goes back from one batch to the next.
     pub clock: Option<u64>,
@@ -63,6 +68,7 @@ impl TickBatch {
             && self.items.is_empty()
             && self.player_saves.is_empty()
             && self.permissions.is_empty()
+            && self.meta.is_empty()
             && self.clock.is_none()
     }
 }

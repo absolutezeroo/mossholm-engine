@@ -62,6 +62,7 @@ fn the_template_reads_back_to_the_defaults() {
         "other_players",
         "animation",
         "fog",
+        "sky",
         "far_view",
         "connection",
         "remote",
@@ -159,7 +160,7 @@ fn sections_override_their_resources() {
         fly: (double_tap_window_ms: 400),
         orbit_camera: (zoom_max: 30.0),
         animation: (fade_ms: 150),
-        fog: (start_fraction: 0.6),
+        fog: (start_fraction: 0.7),
         connection: (max_retry_ms: 30000),
         remote: (port: 16000),
     )";
@@ -188,7 +189,7 @@ fn sections_override_their_resources() {
         OrbitCameraSettings::default().zoom_min
     );
     assert_eq!(settings.sections.animation.fade_ms, 150);
-    assert_eq!(settings.sections.fog.start_fraction, 0.6);
+    assert_eq!(settings.sections.fog.start_fraction, 0.7);
     assert_eq!(settings.sections.connection.max_retry_ms, 30_000);
     assert_eq!(settings.sections.remote.port, 16000);
     // The start-up log lists what the file set.

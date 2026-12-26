@@ -43,6 +43,7 @@ fn encoded_cache() -> ChunkMessages {
                 parts: None,
                 sky: game_protocol::SkyMask::Open,
                 fluids: None,
+                biomes: game_protocol::ChunkBiomes::default(),
             };
             (pos, message)
         })
@@ -582,6 +583,7 @@ fn a_second_layer_counts_against_the_byte_budget() {
         parts,
         fluids: None,
         sky: game_protocol::SkyMask::Open,
+        biomes: game_protocol::ChunkBiomes::default(),
     };
     let uniform = ChunkPayload::Uniform(game_voxel::BlockId(1));
     let alone = message_cost(&chunk(bytes(100), None));
@@ -599,6 +601,11 @@ fn a_second_layer_counts_against_the_byte_budget() {
         *fluids = Some(bytes(25));
     }
     assert_eq!(message_cost(&wet), alone + 65);
+    // And the biomes, where they meet.
+    if let WorldToClient::ChunkData { biomes, .. } = &mut wet {
+        *biomes = game_protocol::ChunkBiomes::of(&std::array::from_fn(|at| (at % 2) as u8));
+    }
+    assert!(message_cost(&wet) >= alone + 65 + 2 * game_protocol::BIOME_COLUMNS);
 }
 
 /// The reach toward the ground (ADR 0014 amendment of 2026-12-20): what `below_for` gives a

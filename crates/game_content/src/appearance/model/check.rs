@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use game_voxel::BlockRegistry;
+use game_voxel::{BlockRegistry, shape::CellTurn};
 
 use super::{
     ElementFace, MAX_CROSS_PLANES, MAX_MODEL_ELEMENTS, MAX_MODEL_UNTIL, Model, ModelElement,
@@ -10,7 +10,7 @@ use super::{
 use crate::ContentError;
 use crate::appearance::check::EntryAt;
 use crate::appearance::files::TextureSet;
-use crate::appearance::turned::file_name_of;
+use crate::appearance::turned::{file_name_of, state_values};
 use crate::appearance::{AppearanceEntry, FaceName, Textures};
 
 pub(in crate::appearance) fn check(
@@ -76,6 +76,14 @@ pub(in crate::appearance) fn check(
                 };
                 if element.when.values().any(|values| values.0.is_empty()) {
                     wrong(".when", "a value for each property");
+                }
+                let beside = |name: &FaceName| !matches!(name, FaceName::Up | FaceName::Down);
+                let mut linked = element.linked.iter();
+                if !linked.all(|all| !all.is_empty() && all.keys().all(beside)) {
+                    wrong(
+                        ".linked",
+                        "each names some of `front`, `back`, `left` and `right`",
+                    );
                 }
                 check_element(entry, element, &mut wrong);
             }
@@ -161,6 +169,31 @@ pub(in crate::appearance) fn check_block(
         errors.push(ContentError::OutOfRange {
             at: origin.at("model:", "model"),
             expected: "no `model` on a fluid",
+        });
+    }
+    let Some(Model::Elements(elements)) = &entry.model else {
+        return;
+    };
+    if elements.iter().all(|element| element.linked.is_empty()) {
+        return;
+    }
+    // Its sides are the world's: what turns it would turn them.
+    let turns = entry.offset.as_ref().is_some_and(|offset| offset.rotate);
+    let points = |id| {
+        let block = registry.block_type(id);
+        let signal = block.and_then(|block| registry.type_signal(block));
+        let values = state_values(registry, id);
+        signal.is_some_and(|signal| signal.points)
+            && crate::blocks::turn_of(&values) == CellTurn::IDENTITY
+            && crate::blocks::fine_turn_of(&values) == 0
+    };
+    let mut own = registry
+        .ids()
+        .filter(|&id| file_name_of(registry, id) == origin.block);
+    if turns || !own.all(points) {
+        errors.push(ContentError::OutOfRange {
+            at: origin.at("linked:", "model"),
+            expected: "`linked` on a block whose `signal` `points` and that nothing turns",
         });
     }
 }

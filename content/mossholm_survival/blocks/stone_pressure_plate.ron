@@ -12,7 +12,8 @@
     components: [
         shape(collision: empty, selection: boxes([(1, 0, 1, 15, 1, 15)])),
         requires_support(side: below),
-        signal(gives: [(when: { "pressed": true }, level: 15)]),
+        // `through`: also to all that is around the block under it, when that one is whole.
+        signal(gives: [(when: { "pressed": true }, level: 15, through: [down])]),
         // Each rule is read in this order, and the first that answers is the only one that runs:
         // `on`, what happens to the block (`pressed`, `changed`, `fluid_changed`, `beside(sides: [..])`,
         // `told(word: "ns:word", from: [..])`, `after(ms: ..)`, `loaded`, `stepped_on`, `stepped_off`,

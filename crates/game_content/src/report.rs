@@ -35,8 +35,9 @@ use std::collections::BTreeMap;
 use game_voxel::{BlockId, BlockRegistry, registry::BlockType};
 use serde::{Deserialize, Serialize};
 
-use crate::content_hash::{encode_bodies, encode_items, encode_screens};
+use crate::content_hash::{encode_bodies, encode_items, encode_screens, encode_skies};
 use crate::screens::ScreenDefs;
+use crate::skies::PackSkies;
 use crate::{
     ParseError,
     appearance::ResolvedAppearances,
@@ -59,8 +60,8 @@ use types::{keep_longest, type_report};
 /// in its place, ADR 0033; 16: where the cells of each type's blocks lie, ADR 0056; 17: the item
 /// types, ADR 0023; 18: what mining each type takes, ADR 0021; 19: the bodies, ADR 0055; 20: what
 /// each body says; 21: each type's components as written, and a shape digest of shapes alone;
-/// 22: the screen definitions, ADR 0071).
-pub const REPORT_FORMAT: u32 = 22;
+/// 22: the screen definitions, ADR 0071; 23: the skies' rules, ADR 0080).
+pub const REPORT_FORMAT: u32 = 23;
 
 /// Bytes one drawn face takes in the graphics card's memory: four vertices of twelve bytes and six
 /// indices of four (`game_client`'s terrain mesh, checked against this figure when it compiles).
@@ -111,6 +112,9 @@ pub struct ContentReport {
     /// The screen definitions (ADR 0071), and their bytes at the preimage's end.
     pub screens: usize,
     pub screen_table_bytes: usize,
+    /// The skies (ADR 0080), by name, and their bytes at the preimage's end.
+    pub skies: Vec<SkyReport>,
+    pub sky_table_bytes: usize,
     pub shapes: usize,
     pub footprints: usize,
     pub shape_sets: usize,
@@ -134,6 +138,17 @@ pub struct BodyReport {
     /// Whether players enter the world in it.
     pub players: bool,
     /// What it says, `based_on` included, in its file's units; the rest is the engine's own.
+    pub values: Vec<(String, String)>,
+}
+
+/// The rules of one sky of a [`ContentReport`] (ADR 0080).
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SkyReport {
+    pub name: String,
+    /// Whether worlds have it.
+    pub world: bool,
+    /// What it says, with what other packs add to it.
     pub values: Vec<(String, String)>,
 }
 
@@ -351,6 +366,8 @@ impl ContentReport {
         let body_table_bytes = varint_len(0) + 1;
         // No screen: the list's length alone (`add_screens`).
         let screen_table_bytes = varint_len(0);
+        // No sky either, nor one worlds have (`add_skies`).
+        let sky_table_bytes = varint_len(0) + 1;
         let preimage_bytes = shared_bytes
             + untyped_bytes
             + shape_table_bytes
@@ -358,6 +375,7 @@ impl ContentReport {
             + item_table_bytes
             + body_table_bytes
             + screen_table_bytes
+            + sky_table_bytes
             + blocks.iter().map(|b| b.preimage_bytes).sum::<usize>();
         Self {
             format: REPORT_FORMAT,
@@ -376,6 +394,8 @@ impl ContentReport {
             body_table_bytes,
             screens: 0,
             screen_table_bytes,
+            skies: Vec::new(),
+            sky_table_bytes,
             item_table_digest: String::new(),
             shapes: tables.shapes().len(),
             footprints: tables.footprints().len(),
@@ -424,6 +444,22 @@ impl ContentReport {
         self.screens = screens.len();
     }
 
+    /// Counts the skies that follow them.
+    fn add_skies(&mut self, skies: &PackSkies) {
+        let mut encoded = Vec::new();
+        encode_skies(skies, &mut encoded);
+        self.preimage_bytes = self.preimage_bytes - self.sky_table_bytes + encoded.len();
+        self.sky_table_bytes = encoded.len();
+        self.skies = (0_u16..)
+            .zip(skies.iter())
+            .map(|(index, (name, rules))| SkyReport {
+                name: name.to_owned(),
+                world: skies.world_index() == Some(index),
+                values: rules.said(),
+            })
+            .collect();
+    }
+
     /// The report of a set of packs loaded together ([`new`](Self::new)) with its provenance:
     /// the packs and their versions in load order, each type's file.
     pub fn of_packs(packs: &LoadedPacks, appearances: Option<&ResolvedAppearances>) -> Self {
@@ -431,6 +467,7 @@ impl ContentReport {
         report.add_items(&packs.items);
         report.add_bodies(&packs.bodies);
         report.add_screens(&packs.screens);
+        report.add_skies(&packs.skies);
         report.packs = packs
             .manifests
             .iter()

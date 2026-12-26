@@ -33,6 +33,7 @@ fn messages_with(pos: ChunkPos, revision: u32, block: u16) -> ChunkMessages {
             parts: None,
             sky: game_protocol::SkyMask::Open,
             fluids: None,
+            biomes: game_protocol::ChunkBiomes::default(),
         },
     )]))
 }

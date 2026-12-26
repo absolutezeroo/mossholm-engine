@@ -36,7 +36,7 @@
 //! every save of it is confirmed (INV-28), and a halt stops them with the chunks.
 //!
 //! The world's clock rides every batch, and goes alone when nothing else is saved for a while
-//! (`clock.rs`).
+//! (`clock.rs`), with what is counted from it and changed ([`ChunkSaves::record_meta`]).
 //!
 //! [`ChunkSaves`] is made of four parts with their own invariants: the journal index
 //! (`journal.rs`), the confirmations (`confirm.rs`, one map for chunks, one for players), the
@@ -45,7 +45,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use bevy::prelude::*;
-use game_persistence::{ColumnKey, JournalEdit, SkyRow, SurfaceWrite, TickBatch};
+use game_persistence::{ColumnKey, JournalEdit, MetaChange, SkyRow, SurfaceWrite, TickBatch};
 use game_protocol::PlayerId;
 use game_sim::{Tick, VoxelWorld};
 use game_voxel::ChunkPos;
@@ -130,6 +130,8 @@ pub struct ChunkSaves {
     journal: JournalIndex,
     /// Explored chunks waiting for their first save.
     first_saves: FirstSaves,
+    /// What the world keeps beside its clock, changed and not sent yet: each key's latest.
+    meta: Vec<MetaChange>,
     /// What of the world's clock is not saved.
     clock: ClockSaves,
     /// The latest tick the resource was told of (the age of rows read back at load).
@@ -163,6 +165,7 @@ impl ChunkSaves {
                 || !self.timed.is_empty()
                 || !self.released.is_empty()
                 || !self.due.is_empty()
+                || !self.meta.is_empty()
                 || self.players.has_pending()
                 || self.clock.is_due())
     }

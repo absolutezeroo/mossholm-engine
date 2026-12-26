@@ -13,6 +13,7 @@ use crate::debug::status::{
     DebugStatus, FarViewStatus, InventoryStatus, PlayerStatus, ViewDistanceStatus,
 };
 use crate::debug::{DebugAction, DebugSettings, free_camera};
+use crate::skies::hour::Moment;
 use crate::units::{blocks_per_second, to_blocks, top_speed};
 
 /// The overlay text for `status`, one entry per line (blank entries separate the groups).
@@ -66,6 +67,12 @@ pub fn status_lines(status: &DebugStatus) -> Vec<String> {
         "Tick: {}  Protocol: v{PROTOCOL_VERSION}",
         status.tick
     ));
+    if let Some(sky) = &status.sky {
+        lines.push(hour_line(sky));
+    }
+    if let Some(weather) = &status.weather {
+        lines.push(format!("Weather: {weather}"));
+    }
     lines.push(connection_line(status.connection, status.rtt));
     if let Some(server) = &status.server {
         lines.extend(server_lines(server));
@@ -77,6 +84,18 @@ pub fn status_lines(status: &DebugStatus) -> Vec<String> {
         }
     }
     lines
+}
+
+/// The hour and the day, counted from 1 as `/time` says them, and the world's clock.
+fn hour_line(sky: &Moment) -> String {
+    let minutes = (f64::from(sky.hour) * 60.0) as u32;
+    let day = (sky.lived / 24.0).floor() as i64 + 1;
+    format!(
+        "Hour: {:02}:{:02}  day {day}  (clock {})",
+        minutes / 60,
+        minutes % 60,
+        sky.clock
+    )
 }
 
 /// The integrated server's tick (the slowest since the previous sample, with its phases) and

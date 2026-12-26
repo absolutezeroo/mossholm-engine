@@ -23,6 +23,7 @@ mod screens;
 mod session;
 pub mod settings;
 mod shading;
+mod skies;
 pub mod stop;
 mod terrain;
 #[cfg(test)]
@@ -119,6 +120,7 @@ impl Plugin for ClientCorePlugin {
                 terrain::moving::plugin,
                 terrain::fall::plugin,
                 terrain::far::plugin,
+                skies::plugin,
                 settings::plugin,
             ));
     }
@@ -224,6 +226,7 @@ pub fn build_app(
     // The words of the packs (ADR 0073), before anything is told below; read once more on F3+L.
     texts::install(&mut app, content_dir);
     ui::theme::install(&mut app, content_dir);
+    skies::looks::install(&mut app, content_dir);
     looks::install(&mut app, content_dir);
     if let Some(notice) = settings_notice {
         session::tell_at_start(&mut app, &notice);
@@ -287,6 +290,7 @@ fn assemble(
             terrain::fall::view_plugin,
             terrain::far::view_plugin,
             shading::plugin,
+            skies::view_plugin,
         ))
         .add_plugins((
             player::plugin,

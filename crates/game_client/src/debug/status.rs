@@ -13,8 +13,8 @@ use bevy::{
     render::renderer::RenderAdapterInfo,
 };
 use game_sim::{
-    Blocks, Bodies, BodyState, Items, MoveAbilities, MoveState, SimPos, SimVel, Tick, VoxelWorld,
-    fly_speed_level,
+    Blocks, Bodies, BodyState, Items, MoveAbilities, MoveState, SimPos, SimVel, Skies, Tick,
+    VoxelWorld, fly_speed_level,
 };
 use game_voxel::{SubBlockPos, spatial::RayHit};
 use lightyear::prelude::client::Client;
@@ -32,6 +32,8 @@ use crate::player::camera::OrbitCamera;
 use crate::player::control::{FlySpeed, LocalPlayer};
 use crate::player::control::{Hotbar, SelectedBlock};
 use crate::settings::ViewDistance;
+use crate::skies::hour::Moment;
+use crate::skies::{SkyTime, SkyWeather};
 use crate::terrain::chunks::ChunkEntities;
 use crate::terrain::far::{FarTiles, FarViewSettings};
 use crate::terrain::meshing::MeshQueue;
@@ -66,6 +68,10 @@ pub struct DebugStatus {
     pub far_view: FarViewStatus,
     pub mesh_queue: MeshQueueStatus,
     pub tick: u32,
+    /// The hour here; `None` until the server tells it.
+    pub sky: Option<Moment>,
+    /// The weather here, by its name; `None` where there is none, or until the server tells it.
+    pub weather: Option<String>,
     pub connection: ConnectionState,
     /// Round-trip time and jitter of lightyear's pings, while connected.
     pub rtt: Option<Duration>,
@@ -235,6 +241,8 @@ pub struct StatusSource<'w, 's> {
         Option<Res<'w, FarViewSettings>>,
         Option<Res<'w, RenderAdapterInfo>>,
         Option<Res<'w, InventoryMirror>>,
+        Option<Res<'w, SkyTime>>,
+        (Option<Res<'w, SkyWeather>>, Option<Res<'w, Skies>>),
     ),
 }
 
@@ -327,6 +335,14 @@ impl StatusSource<'_, '_> {
                     })
                     .collect(),
             });
+        let sky = self.extras.7.as_ref().and_then(|time| time.moment());
+        let (weather, skies) = &self.extras.8;
+        let weather = sky.and_then(|moment| {
+            let present = weather.as_ref()?.at(&moment)?.present;
+            let (_, rules) = skies.as_ref()?.world()?;
+            let (name, _) = rules.weathers.get(usize::from(present))?;
+            Some(name.clone())
+        });
         DebugStatus {
             fps: smoothed(&FrameTimeDiagnosticsPlugin::FPS),
             frame_time_ms: smoothed(&FrameTimeDiagnosticsPlugin::FRAME_TIME),
@@ -360,6 +376,8 @@ impl StatusSource<'_, '_> {
                 finished,
             },
             tick: self.tick.0,
+            sky,
+            weather,
             connection,
             rtt: ping.map(PingManager::rtt),
             jitter: ping.map(PingManager::jitter),

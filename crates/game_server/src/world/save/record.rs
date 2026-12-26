@@ -2,8 +2,8 @@
 
 use bevy::prelude::*;
 use game_persistence::{
-    ChunkKey, ItemOp, JournalEdit, NewPlayer, PermissionChange, PlayerJoin, PlayerSave, SkyRow,
-    SurfaceWrite,
+    ChunkKey, ItemOp, JournalEdit, MetaChange, MetaKey, NewPlayer, PermissionChange, PlayerJoin,
+    PlayerSave, SkyRow, SurfaceWrite,
 };
 use game_sim::Tick;
 use game_voxel::ChunkPos;
@@ -76,6 +76,20 @@ impl ChunkSaves {
             return false;
         }
         self.players.save(save);
+        true
+    }
+
+    /// `text`, what the world keeps under `key` and counts from its clock (the day's anchor), rides
+    /// the tick's batch with that clock, in place of what waits there. Refused (`false`, nothing
+    /// recorded) while halted: the change must then not be applied either.
+    #[must_use]
+    pub(crate) fn record_meta(&mut self, key: MetaKey, text: String) -> bool {
+        if self.halted {
+            return false;
+        }
+        self.meta.retain(|change| change.key != key);
+        let value = Some(text);
+        self.meta.push(MetaChange { key, value });
         true
     }
 

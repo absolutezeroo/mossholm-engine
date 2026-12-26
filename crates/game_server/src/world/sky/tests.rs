@@ -41,6 +41,7 @@ fn messages(chunks: &[ChunkPos]) -> ChunkMessages {
                     parts: None,
                     sky: SkyMask::Open,
                     fluids: None,
+                    biomes: game_protocol::ChunkBiomes::default(),
                 };
                 (pos, message)
             })

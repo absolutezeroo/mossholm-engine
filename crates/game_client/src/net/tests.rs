@@ -58,6 +58,7 @@ struct Net {
     items: game_content::items::ItemRegistry,
     bodies: game_content::bodies::PackBodies,
     screens: game_content::screens::ScreenDefs,
+    skies: game_content::skies::PackSkies,
 }
 
 /// The packs an announcement names.
@@ -142,6 +143,7 @@ impl Net {
             items: shipped.items,
             bodies: shipped.bodies,
             screens: shipped.screens,
+            skies: shipped.skies,
         };
         net.step_until(|net| {
             net.client
@@ -168,6 +170,7 @@ impl Net {
             &self.items,
             &self.bodies,
             &self.screens,
+            &self.skies,
         )
         .unwrap();
         let content_hash = WireContentHash(built.hash.0);
@@ -254,6 +257,7 @@ fn uniform(pos: ChunkPos, block: BlockId) -> WorldToClient {
         parts: None,
         sky: game_protocol::SkyMask::Open,
         fluids: None,
+        biomes: game_protocol::ChunkBiomes::default(),
     }
 }
 
@@ -272,6 +276,7 @@ fn one_block_world(stone: BlockId) -> Vec<WorldToClient> {
         parts: None,
         sky: game_protocol::SkyMask::Open,
         fluids: None,
+        biomes: game_protocol::ChunkBiomes::default(),
     }];
     for dx in -1..=1 {
         for dy in -1..=1 {

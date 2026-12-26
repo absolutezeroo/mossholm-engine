@@ -31,6 +31,8 @@ pub(crate) struct Answered {
     pressed: Vec<BlockPos>,
     /// Those that changed the fluid of their cell alone.
     fluid_alone: BTreeSet<usize>,
+    /// Those after which wires go where they did.
+    linked_alike: BTreeSet<usize>,
 }
 
 impl Answered {
@@ -47,6 +49,16 @@ impl Answered {
     /// Whether the record `index` left the block of its cell as it was.
     pub(in crate::edit) fn is_fluid_alone(&self, index: usize) -> bool {
         self.fluid_alone.contains(&index)
+    }
+
+    /// Wires go where they did after the record `index`.
+    pub(in crate::edit) fn linked_alike(&mut self, index: usize) {
+        self.linked_alike.insert(index);
+    }
+
+    /// Whether wires are known to go where they did after the record `index`.
+    pub(in crate::edit) fn is_linked_alike(&self, index: usize) -> bool {
+        self.linked_alike.contains(&index)
     }
 
     /// How many rules the record `index` comes from.
@@ -117,7 +129,10 @@ impl FrameEdits {
                 };
                 let before = self.records.len();
                 let (pos, event, _) = due;
-                let looks = ctx.world.block(pos).map_or(1, |id| rules.cost(id, event));
+                let looks = ctx.world.block(pos).map_or(1, |id| match event {
+                    Event::Signal(way) => signals.cost(id, way),
+                    _ => rules.cost(id, event),
+                });
                 stands.extend(self.answer(
                     ctx,
                     (responses, &signals),
@@ -159,7 +174,8 @@ impl FrameEdits {
         };
         let rules = Arc::clone(&responses.rules);
         let judged = match event {
-            Event::Signal => signals.judge(around, pos),
+            Event::Signal(way) => signals.judge(around, pos, way),
+            Event::Pulse(way) => signals.judge_pulse(around, pos, way),
             _ => rules.judge(around, pos, event),
         };
         let run = match judged {

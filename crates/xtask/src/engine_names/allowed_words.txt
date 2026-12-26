@@ -3,7 +3,6 @@
 #   debt <path> <word> -- <reason>    still to rename; the entry goes with the word
 # An entry the code no longer needs is an error: this list only shrinks.
 
-allow crates/game_client/src/character/animation/clips.rs chest -- the bone of a humanoid's upper trunk, named as in its skeleton, not a block
 allow crates/game_client/src/lib.rs slab -- the GPU mesh memory slabs of Bevy's mesh allocator (`terrain::slabs`), not a block
 allow crates/game_client/src/terrain.rs slab -- the GPU mesh memory slabs of Bevy's mesh allocator (`terrain::slabs`), not a block
 allow crates/game_client/src/terrain/slabs.rs slab -- the GPU mesh memory slabs of Bevy's mesh allocator, not a block

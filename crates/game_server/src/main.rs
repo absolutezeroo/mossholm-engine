@@ -185,6 +185,7 @@ fn main() -> anyhow::Result<()> {
         world.items,
         &world.bodies,
         world.screens,
+        world.skies,
         &world.packs,
     )
     .context("building the registry snapshot clients receive")?;
@@ -193,6 +194,8 @@ fn main() -> anyhow::Result<()> {
     game_server::insert_emotes(&mut app, world.emotes);
     app.insert_resource(world.database)
         .insert_resource(world.clock)
+        .insert_resource(world.day)
+        .insert_resource(world.weather)
         .insert_resource(world.loads)
         .insert_resource(world.player_loads)
         .insert_resource(world.player_ids)

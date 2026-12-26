@@ -115,7 +115,9 @@ targeted `pub use` in `lib.rs`.
   a new player (its next save would overwrite the real row).
 - A time that is stored counts in `WorldClock` (ADR 0052), read in the tick that stores it, never in
   `Tick` (it starts again with the server) nor from the machine's clock. Only its own system moves
-  it; a world's app is given the clock it was opened with.
+  it; a world's app is given the clock it was opened with. The hour is computed from it
+  (`WorldDay`, ADR 0080), never counted; what a tick keeps beside the clock is recorded with
+  `ChunkSaves::record_meta`, and not applied when that refuses.
 - `ChunkGeneration` declares `tasks` before `pool`: keep that field order (the drop order
   cancels the tasks, then joins the threads).
 
@@ -181,6 +183,7 @@ targeted `pub use` in `lib.rs`.
 | Pre-game, identity, joins, player rows and saves, fly, noclip | `src/session/`, `src/world/save/players.rs` | Sessions and players |
 | Inventories, the item system, item ids, `/give` | `src/inventory.rs`, `src/inventory/`, `src/commands/give.rs` | Inventories |
 | Replication of players by distance | `src/player_interest/` | Sessions and players |
+| The hour, `/time` | `src/skies.rs`, `src/skies/`, `src/commands/time.rs` | The world in memory, "The hour" |
 | Roles, commands, operator console, cheat mark | `src/roles.rs`, `src/command.rs`, `src/commands/`, `src/cheats.rs` | Commands and rights |
 | LAN opening, guards, tokens, discovery | `src/lan/` | LAN |
 | Far view: rings, tile streams, surface, builds, edited tops | `src/far.rs`, `src/far/` | Far view |

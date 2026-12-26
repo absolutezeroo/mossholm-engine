@@ -1,0 +1,7 @@
+// Appearance of `mossholm_survival:signal_lamp` (client side, ADR 0022). Format: `AppearanceEntry` in
+// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/. Faithful
+// 32x's textures (CREDITS.md).
+(
+    textures: all("redstone_lamp"),
+    states: [(when: { "lit": true }, textures: all("redstone_lamp_on"))],
+)

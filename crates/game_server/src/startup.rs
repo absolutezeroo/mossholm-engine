@@ -290,6 +290,8 @@ pub fn load_content(
         let (item_files, body_files) = (optional("items")?, optional("bodies")?);
         // And `screens/` (ADR 0071): what a screen exchanges, never how it looks.
         let screen_files = optional("screens")?;
+        // And `skies/` (ADR 0080): the rules of the day, never its colours.
+        let sky_files = optional("skies")?;
         files.push((
             shown,
             text,
@@ -298,6 +300,7 @@ pub fn load_content(
             item_files,
             body_files,
             screen_files,
+            sky_files,
         ));
         // Read here alone (ADR 0074): the rest of the content does not know them.
         emote_files.push((id, optional("emotes")?));
@@ -305,7 +308,16 @@ pub fn load_content(
     let sources: Vec<game_content::blocks::PackSource<'_, String>> = files
         .iter()
         .map(
-            |(dir, manifest, block_files, tag_files, item_files, body_files, screen_files)| {
+            |(
+                dir,
+                manifest,
+                block_files,
+                tag_files,
+                item_files,
+                body_files,
+                screen_files,
+                sky_files,
+            )| {
                 game_content::blocks::PackSource {
                     dir,
                     manifest,
@@ -314,6 +326,7 @@ pub fn load_content(
                     item_files,
                     body_files,
                     screen_files,
+                    sky_files,
                 }
             },
         )
@@ -374,6 +387,16 @@ pub fn load_content(
         game_content::worldgen::merge_worldgen(&settings, &sources, &loaded.registry)
             .map_err(|e| format!("{e}"))
     };
+    // A biome a sky names is one of the game's own land, or of what the packs make of it. Where they
+    // do not merge, only a new world is refused, and for that.
+    let lands: Vec<_> = merged.iter().chain([&settings]).collect();
+    if merged.is_ok() {
+        let errors = game_content::skies::unknown_biomes(&loaded.skies, &lands);
+        if !errors.is_empty() {
+            return Err(game_content::LoadError::Invalid(errors))
+                .context("loading the content packs");
+        }
+    }
     // The game pack's inventory screen, by its number (`load_packs` checked it is there).
     let inventory_screen = loaded
         .manifests
@@ -410,6 +433,7 @@ pub fn load_content(
             defs: loaded.screens,
             inventory: inventory_screen,
         },
+        skies: loaded.skies,
         fragments,
         merged,
     };
@@ -585,7 +609,9 @@ pub fn generate_world(
             opened
         }
     };
-    let mut spawn = opened.context("loading or generating the spawn area")?;
+    let mut spawn = opened
+        .context("loading or generating the spawn area")?
+        .with_biome_numbers(biome_numbers(world));
     spawn.generator = spawn
         .generator
         .with_tiles(crate::far::TileGenerator::new(Arc::new(tiles)));
@@ -600,6 +626,16 @@ pub fn generate_world(
         "spawn area ready"
     );
     Ok(spawn)
+}
+
+/// The number on the wire of each biome of the world's land (ADR 0019), by its index in the
+/// settings the world keeps, which may not have those the packs name today.
+fn biome_numbers(world: &LoadedWorld) -> Vec<u8> {
+    let sky = world.skies.world().map(|(_, rules)| rules);
+    let biomes = world.worldgen.biomes.iter();
+    biomes
+        .map(|biome| sky.map_or(0, |sky| sky.biome_number(&biome.name)))
+        .collect()
 }
 
 /// The world's generator and the one of the far view's tiles (ADR 0046), which gets its own:

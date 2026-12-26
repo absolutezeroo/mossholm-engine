@@ -27,7 +27,7 @@ use bevy::{
     shader::ShaderRef,
 };
 
-use crate::shading::held_light::{HeldLightBuffer, held_light_buffer};
+use crate::shading::frame_light::{FrameLightBuffer, frame_light_buffer};
 use crate::shading::{ShadingLook, ShadingSettings};
 use bevy::render::storage::ShaderBuffer;
 
@@ -45,9 +45,9 @@ pub struct CharacterExtension {
     /// Written by `shading::lighting::sync_materials` when the settings change.
     #[uniform(110)]
     pub shading: ShadingLook,
-    /// The local held light (ADR 0042), shared with the terrain's material.
+    /// What the whole frame shares (the held light, the sky's), as the terrain's material has it.
     #[storage(111, read_only)]
-    pub held_light: Handle<ShaderBuffer>,
+    pub frame_light: Handle<ShaderBuffer>,
 }
 
 impl MaterialExtension for CharacterExtension {
@@ -102,7 +102,7 @@ pub(super) struct LitMaterials<'w> {
     sources: ResMut<'w, Assets<StandardMaterial>>,
     materials: ResMut<'w, Assets<CharacterMaterial>>,
     settings: Res<'w, ShadingSettings>,
-    held_light: Option<Res<'w, HeldLightBuffer>>,
+    frame_light: Option<Res<'w, FrameLightBuffer>>,
 }
 
 /// The nodes and the imported materials of the models spawned.
@@ -164,7 +164,7 @@ impl LitMaterials<'_> {
         source: &Handle<StandardMaterial>,
     ) -> Handle<CharacterMaterial> {
         let look = ShadingLook::new(&self.settings);
-        let held_light = held_light_buffer(self.held_light.as_deref());
+        let frame_light = frame_light_buffer(self.frame_light.as_deref());
         let Self {
             cache,
             sources,
@@ -185,7 +185,7 @@ impl LitMaterials<'_> {
                     base,
                     extension: CharacterExtension {
                         shading: look,
-                        held_light,
+                        frame_light,
                     },
                 }),
             }
@@ -321,10 +321,10 @@ mod tests {
             "pbr_input_from_standard_material(in, is_front)",
             "alpha_discard(",
             "STANDARD_MATERIAL_FLAGS_UNLIT_BIT",
-            "shade_lit(pbr_input, NO_OCCLUSION, light, shading_look, held_light)",
+            "shade_lit(pbr_input, NO_OCCLUSION, light, shading_look, frame_light)",
             "tag_light(get_tag(in.instance_index))",
             "const NO_OCCLUSION: f32 = 1.0;",
-            "main_pass_post_lighting_processing(pbr_input, out.color)",
+            "with_fog(pbr_input, out.color, frame_light)",
         ] {
             assert!(SOURCE.contains(part), "character.wesl lost `{part}`");
         }

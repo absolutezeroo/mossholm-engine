@@ -243,6 +243,14 @@ impl WorldGenerator {
         self.column_data(chunk).columns[local.index() % COLUMNS]
     }
 
+    /// The biome of each column of chunk column `(x, z)` (in chunks), indexed `x + 32 z` as
+    /// [`Self::column_tops`]: what its chunks were generated with.
+    #[must_use]
+    pub fn column_biomes(&self, x: i32, z: i32) -> Vec<Biome> {
+        let data = self.column_data(ChunkPos::new(x, 0, z));
+        data.columns.iter().map(|column| column.biome).collect()
+    }
+
     /// The cave entrance anchored in chunk column `pos`, `None` without one.
     fn entrance(&self, pos: ChunkPos) -> Option<Arc<Tube>> {
         let caves = self.caves.as_ref()?;

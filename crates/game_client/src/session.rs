@@ -15,7 +15,7 @@
 
 use bevy::ecs::component::Mutable;
 use bevy::prelude::*;
-use game_sim::{Blocks, Items, VoxelWorld};
+use game_sim::{Blocks, Items, Skies, VoxelWorld};
 use lightyear::prelude::client::{Client, Connected, Connecting, Disconnect};
 
 use crate::app_state::AppState;
@@ -149,6 +149,7 @@ fn forget_notice(mut commands: Commands<'_, '_>) {
 fn remove_registry(mut commands: Commands<'_, '_>) {
     commands.remove_resource::<Blocks>();
     commands.remove_resource::<Items>();
+    commands.remove_resource::<Skies>();
 }
 
 /// Disconnects every client entity still linked and leaves the session.

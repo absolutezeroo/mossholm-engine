@@ -1,6 +1,7 @@
 use super::super::clips::BonePose;
 use super::super::clips::tests::{apart, shipped_clips};
 use super::*;
+use crate::character::animation::Clips;
 use bevy::math::{Isometry3d, Vec3};
 
 const FADE: Duration = Duration::from_millis(200);

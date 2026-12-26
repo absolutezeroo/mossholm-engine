@@ -122,7 +122,7 @@ The files in `content/mossholm/` (engine pack) and `content/mossholm_survival/` 
 
 **Spreading** (`components/spreads.rs`, ADR 0060, step K17): `spreads(onto, within, up, down, at_least, after, jitter, needs, target_needs, keeps)` (per type, root list only), written on the cover, makes it take the blocks around it. Server data as `timed`: `Spreads::of` reads it into `ServerRules::spreads`, per cover a `SpreadRule`, its `onto` with the tags read. `Covers`, built once over every pack, knows what each takes: a tag's members no cover takes are left out (`never_taken`: air, a fluid, a block of several cells, `half_cell`, `branching`, `collapse`), one named alone is refused. Refused too: the block itself, covers that take each other round (`Turned::leads`), more than `MAX_COVERS` (8) for one block, a reach past `MAX_NEAR` (4) on an axis, of no cell or of more than `MAX_NEAR_CELLS` (512), a time under a second or over a day, `occupied` and `chance`, and more than `MAX_SPREAD_READS` (4,096) cells read to judge one, `needs` counting once for each cell in reach and the sides of a `beside` counted (`SpreadRule::reads`, what the server charges too). The sides of `needs` are the cover's, those of `target_needs` the world's. Tests: `components/spreads/tests.rs`.
 
-**Signals** (`components/signal.rs`, ADR 0075): `signal(gives, carries, reads)` (per type, root list only). Server data as `spreads`: `Signals::of` reads it into `ServerRules::signals`, a `SignalRule` per type whose lists are in state index order: the states that give, the strength each shows and the state it is with each other one, the state a reader becomes (`responds`' `next_states`). What it writes is declared in `properties` and written by nothing else (`owned_problems`): an `int(0, 15)` for a carrier, a `bool` for a reader. A permutation on a carrier's strength sets its light alone: a line changes in many cells at once, after the tick's other changes. A wire is a `connected` block that `collides: false`. Tests: `components/signal/tests.rs`.
+**Signals** (`components/signal.rs`, ADR 0075): `signal(gives, carries, reads, compares, conducts)` (per type, root list only). Clients get only where wires are drawn (`type_signal`: by state, the sides that join, and whether it conducts, points, climbs), from which `BlockRegistry::wire_links` tells how each goes and a look's `linked` which elements are drawn. The rest is server data as `spreads`: `Signals::of` reads it into `ServerRules::signals`, a `SignalRule` per type whose lists are in state index order: the states that give, the strength each shows and the state it is with each other one, the state a reader becomes (`responds`' `next_states`). What it writes is declared in `properties` and written by nothing else (`owned_problems`): an `int(0, 15)` for a carrier, a `bool` for a reader. A permutation on a carrier's strength sets its light alone: a line changes in many cells at once, after the tick's other changes. A wire is a carrier that `points`, drawn by a `model` whose elements are `linked`. Tests: `components/signal/tests.rs`.
 
 **Swing** (ADR 0041, `components/connects.rs` `type_swing`): `swing(property: "open")` (per type, shared) names an enum of three values the file declares (closed, then open toward the front, then toward the back), on a block with `orientable(family: horizontal)`; compiled into `BlockTypeDef::swing` (the property's index), carried by the snapshot and the hash after the full-faces byte; `BlockRegistry::swung(id, actor_in_front)` is the state an interact makes (closed opens away from the actor, open closes), `front_face(id)` the side the block faces. Each mistake an error at the component's line. Tests `blocks/components/tests/pressed.rs` `a_swing_opens_away_from_the_player_and_closes`, `a_swing_is_refused_where_it_cannot_work`.
 
@@ -315,6 +315,42 @@ fills each slot and over what. Looks only: in neither the content hash nor the s
 `assets/items/<stem>.ron`, for the pack's own items: a `.glb` model or a square picture, and how the
 hand holds it. `check_item_looks` tells the files of no loaded item, an error of the content report and
 a warning of a client. Looks only, as the animations. Tests: `src/item_looks/tests.rs`.
+
+## Skies
+
+`load_skies` (`src/skies.rs`, `src/skies/`, ADR 0080 and 0081) reads each pack's `skies/`: the rules of a
+sky, hashed and sent (`LoadedPacks::skies`, a `PackSkies` in name order with the place of the one the
+game pack names as `world_sky`). A file without `extends` is the sky `pack:stem`; one with it adds to a
+sky of its own pack or of one it depends on, and is no sky itself.
+
+**Slots** (`slots.rs`): the day, each biome, the first weather, each weather. Each remembers the pack
+and the line that filled it. A second filling is refused unless its pack depends on the first one's
+(through others too): it then replaces the whole entry. Packs are taken in the order of how many packs
+they need, so the order they are passed in never decides.
+
+**Rules** (`rules.rs`): integers only, hours in thousandths. The same functions judge a file, entry by
+entry with its place, and a snapshot (`SkyRules::problem`), so a server can say nothing a pack could not. A
+weather that no other says it comes `after` gives way to the first weather (`SkyRules::successors`):
+an add-on adds a weather without a word in the game's file. Every weather must be reached from the
+first.
+
+**`secret_draw`** (`draw.rs`): the keyed hash the server draws its weather with, which tells nothing of the
+secret it is given, unlike the mixing used for the land.
+
+**Biomes** are checked where the land is known (`unknown_biomes`: the server's start and the content
+report): a name of neither the game's own land nor the packs' merged one is an error. At most 255: their
+places travel as one byte, 0 being a biome no sky lists.
+
+**Looks** (`looks.rs`, `looks/load.rs`): what a sky looks like, `assets/skies/<name>.ron`, by the same slots.
+Read by the client alone (`load_sky_looks`) and by the content report, which names a look without rules;
+never hashed nor sent. What a file leaves out is the client's own (`SkyLook::default`). `ByHour` holds the
+lists by hour and says between which two keys an hour is, around midnight; mixing them is the client's.
+What a biome or a weather changes (`looks/changes.rs`, `looks/load/changes.rs`) is a slot of its own; one the rules do not
+list is never seen (`SkyLook::unlisted`: the content report and the client say so).
+Images are in `assets/textures/sky/`; `image_problem` says what size one may have, for the client and the
+report alike.
+
+Tests: `src/skies/tests.rs`, `src/skies/looks/tests.rs`, `src/snapshot/tests.rs`.
 
 ## Screens
 

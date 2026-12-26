@@ -19,8 +19,9 @@
         // goes back to when that is not the default state's. A `toggle` then answers at rest only.
         interact(property: "pressed", action: toggle, revert: (after_ms: 1500)),
         // What it gives the blocks beside it (ADR 0075), 1 to 15, a step along a wire taking 1. `sides`,
-        // the block's own, names those it gives it to: all of them when left out.
-        signal(gives: [(when: { "pressed": true }, level: 15)]),
+        // the block's own, names those it gives it to: all of them when left out. `through`: those by which
+        // it also goes through a whole block, to all that is around it.
+        signal(gives: [(when: { "pressed": true }, level: 15, through: [back])]),
     ],
     permutations: [
         (

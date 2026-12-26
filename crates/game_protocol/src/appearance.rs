@@ -25,13 +25,12 @@ pub const MAX_APPEARANCE_BYTES: usize = 1_180;
 
 /// The bytes of the longest name, its length before it.
 const LONGEST_NAME: usize = 1 + MAX_LOOK_NAME_BYTES;
-// A shape, and every layer and colour, fit whatever their names; a list's count is one byte.
+// A shape, and every layer and colour, fit whatever their names, with the one byte of an empty list of parts; a list's count is one byte.
 const _: () = assert!(
     LONGEST_NAME
         + (1 + MAX_LOOK_LAYERS * 2 * LONGEST_NAME)
         + (1 + MAX_LOOK_COLORS * (LONGEST_NAME + 1))
-        + 1
-        <= MAX_APPEARANCE_BYTES
+        < MAX_APPEARANCE_BYTES
 );
 
 /// A content name in a look (a shape, a category, a layer id, a part id, a channel; `pack:name` for what

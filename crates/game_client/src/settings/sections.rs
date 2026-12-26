@@ -27,6 +27,7 @@ use crate::net::players::smoothing::OtherPlayersSettings;
 use crate::player::camera::OrbitCameraSettings;
 use crate::player::control::FlyControls;
 use crate::shading::fog::FogSettings;
+use crate::shading::sky::options::{Clouds, Flashes, Precipitation, SkySettings};
 use crate::terrain::fall::FallSettings;
 use crate::terrain::far::FarViewSettings;
 use crate::terrain::meshing::{MAX_VIEW_BONUS, MeshingSettings};
@@ -461,6 +462,33 @@ section! {
         /// The fog is opaque no nearer than this, in blocks, whatever the view distance.
         min_end: f32 = 1.0..=1024.0 => {
             level: Level::Advanced,
+        },
+    }
+}
+
+section! {
+    /// The sky of the packs: what of it is drawn, and how.
+    "sky": SkyLayer => SkySettings {
+        /// Clouds: "off", "flat" (a sheet, lighter for the graphics card) or "boxes".
+        clouds: Clouds = Any => {
+            page: Page::Video,
+            level: Level::Player,
+        },
+        /// How far clouds are drawn, in blocks.
+        cloud_distance: f32 = 128.0..=SkySettings::MAX_CLOUD_DISTANCE => {
+            level: Level::Advanced,
+        },
+        /// What falls from the sky: "off", "near" (5 blocks around) or "far" (10 blocks, heavier for
+        /// the graphics card).
+        precipitation: Precipitation = Any => {
+            page: Page::Video,
+            level: Level::Player,
+        },
+        /// Strikes of a storm: "off", "reduced" (the strike alone) or "full" (the whole sky lights up a
+        /// little, once a second at most).
+        flashes: Flashes = Any => {
+            page: Page::Video,
+            level: Level::Player,
         },
     }
 }

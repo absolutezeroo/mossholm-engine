@@ -107,9 +107,12 @@ pub use responds::{
 pub(super) use responds::{
     TagValues, name_problems as responds_name_problems, tags_of as responds_tags_of,
 };
+pub(super) use signal::type_signal;
 pub use signal::{
-    MAX_SIGNAL, MAX_SIGNAL_CHANGES, MAX_SIGNAL_DELAY_MS, MAX_SIGNAL_GIVES, SignalCarried,
-    SignalCarries, SignalGiven, SignalGives, SignalRead, SignalReads, SignalRule, Signals,
+    Hears, MAX_SIGNAL, MAX_SIGNAL_CHANGES, MAX_SIGNAL_DELAY_MS, MAX_SIGNAL_DELAYS,
+    MAX_SIGNAL_GIVES, MAX_SIGNAL_READS, Shown, SignalCarried, SignalCarries, SignalCompared,
+    SignalCompares, SignalDelay, SignalGiven, SignalGives, SignalRead, SignalReads, SignalRule,
+    Signals,
 };
 pub(super) use spreads::{
     Covers, name_problems as spread_name_problems, tags_of as spread_tags_of,
@@ -656,22 +659,31 @@ pub enum Component {
         keeps: Option<bool>,
     },
     /// The block's part in a signal (ADR 0075), of a strength from 1 to 15. `gives`: how strong (`level`)
-    /// it gives one in the states `when` matches, to the blocks across `sides`. `carries`: it takes the
-    /// strongest of what the blocks across its `sides` give, whole, and of what the carriers there show,
-    /// less its `loss` (1), and `shows` it in an `int(0, 15)` of its own; `climbs` (false): also to and
-    /// from a carrier one block up or down, over the edge of the block between them. `reads`: when one of
-    /// `at_least` (1) comes across its `sides` and when it goes, `after_ms` (0) later if it lasted, it
-    /// writes so in `remembers`, a `bool` of its own, and makes the changes of `rises` or of `falls`.
-    /// Sides are the block's own, all when none is named, and two blocks meet when each has the side
-    /// between them. A block that carries neither gives nor reads. A signal reaches only blocks that
-    /// carry or read one: nothing else lets it through. Per type (root list only).
+    /// it gives one in the states `when` matches, to the blocks across `sides`, and by those of
+    /// `through` to all that is around the block there, when that one conducts. `carries`: it takes the
+    /// strongest of what is given to it, whole, and of what the carriers across its `sides` show, less
+    /// its `loss` (1), and `shows` it in an `int(0, 15)` of its own; `climbs` (false): also to and from a
+    /// carrier one block up or down, over the edge of the block between them; `points` (false): it gives
+    /// what it carries only where it is drawn to go and to the block under it, and through these when they
+    /// conduct. `reads`, a list: when one of `at_least` (1) comes across its `sides` and when it goes,
+    /// `after_ms` (0) later if it lasted, it writes so in `remembers`, a `bool` of its own, and makes the
+    /// changes of `rises` or of `falls`. `compares`: it `shows` the signal that comes by its `sides` as the
+    /// one that comes `against` it lets it out. `conducts`: whether a signal given into it by a `through`
+    /// side reaches what is around it; a block without a `signal` does when it is a whole opaque one, a
+    /// block with one only when it says so. Sides are the block's own, all when none is named, and two
+    /// blocks meet when each has the side between them. A block that carries neither gives nor reads. Per
+    /// type (root list only).
     Signal {
         #[serde(default)]
         gives: Vec<SignalGiven>,
         #[serde(default)]
         carries: Option<SignalCarried>,
         #[serde(default)]
-        reads: Option<SignalRead>,
+        reads: Vec<SignalRead>,
+        #[serde(default)]
+        compares: Option<SignalCompared>,
+        #[serde(default)]
+        conducts: Option<bool>,
     },
     /// A mod's server-side logic (ADR 0013): never read by the client nor by prediction.
     Script {
@@ -778,7 +790,8 @@ pub enum Scope {
     Trait,
     /// Read by `game_sim`, the mesher, the snapshot and the hash: predicted.
     Shared,
-    /// Server only (scripts): never sent, never predicted.
+    /// Server only (scripts): never sent, never predicted. But for where wires are drawn to a block with
+    /// a `signal` (`type_signal`), which is shared; how strong a signal is and what it does is not.
     Server,
 }
 

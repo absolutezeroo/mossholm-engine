@@ -97,7 +97,7 @@ cargo nextest run -p game_client --features debug_remote --locked
   to fit them (`terrain::slabs`): change neither alone. `game/memory` tells what is taken, what
   is used and by what.
 - Shaders are embedded in the binary, never loaded from the content folder. `BlockTints`,
-  `HeldLightBuffer`, `MovingTables` and `ModelCorners` are written in place, never through a material, never
+  `FrameLightBuffer`, `MovingTables` and `ModelCorners` are written in place, never through a material, never
   resized.
 - A moving part (ADR 0059) is never an entity nor meshed again while it moves; a slot of
   `terrain::moving::passages` is given back only once no mesh drawn names it.
@@ -108,7 +108,8 @@ cargo nextest run -p game_client --features debug_remote --locked
   derivatives; an overlay layer's alpha is never coverage.
 - Every lit material lights through `shade_lit` (`shading/lighting.wesl`), with no prepass and
   no shadow pass; never call `apply_pbr_lighting` nor sample a shadow map. Toon looks and cast
-  shadows are shader pack content, never a base-game effect.
+  shadows are shader pack content, never a base-game effect. What changes with the frame or the
+  hour goes in `FrameLight` (binding 111), never in `ShadingLook`.
 - One skin material for every player; one `CharacterMaterial` per source material, never per
   player (`LitMaterials::lit_of`, also for anything attached to a bone); per-player colour
   through a `MeshTag`, never the material. Clips, strides and contacts are the packs'
@@ -196,6 +197,7 @@ cargo nextest run -p game_client --features debug_remote --locked
 | Connection, pre-game, chunks, edits, LAN | `src/net/` | Network |
 | Meshing, materials, culling, falls | `src/terrain/` | Terrain meshing and rendering |
 | Far view: tiles, meshing, drawn mask, far plane, request | `src/terrain/far.rs`, `src/terrain/far/`, `src/net/far_view.rs` | Far view |
+| The hour here, what the sky looks like | `src/skies.rs`, `src/skies/` | Light and shading, "The hour" |
 | Light thread, shading, fog | `src/terrain/light/`, `src/shading/` | Light and shading |
 | Looks and textures from packs | `src/content.rs` | Content |
 | Actions and their keys | `src/input.rs`, `src/input/` | Player: camera, aiming and edits |

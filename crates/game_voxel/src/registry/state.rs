@@ -12,6 +12,7 @@
 mod entry;
 
 use super::multi_cell::MultiCell;
+use super::signal::SignalShape;
 use super::{MAX_BLOCK_NAME_LEN, MAX_PROPERTIES};
 use crate::fluid::FluidMotion;
 use crate::interact::Interact;
@@ -136,6 +137,9 @@ pub struct BlockTypeDef {
     pub multi_cell: Option<MultiCell>,
     /// What mining it takes (ADR 0021 and 0023); `None`: it breaks at once.
     pub mining: Option<Mining>,
+    /// What it shows of the signals it has a part in (ADR 0075, the `signal` component); `None`: it
+    /// has none.
+    pub signal: Option<SignalShape>,
 }
 
 /// What takes a block away, by which it may leave another in its place ([`Remains`]).
@@ -333,6 +337,9 @@ pub enum TypeError {
     /// [`Mining::is_valid`] refuses it.
     #[error("block type {0:?}: its mining is out of bounds")]
     BadMining(String),
+    /// The sides wires join it by list not one entry per state, or name a seventh side.
+    #[error("block type {0:?}: its signal needs one set of sides per state")]
+    BadSignal(String),
 }
 
 /// A block tag as the registry keeps it (ADR 0040): only the tags shared code reads (those a

@@ -24,31 +24,12 @@ Contents of an `assets/animations/<name>.ron` file.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `character` | text | refused | `pack:name` of `characters/<name>.ron`: this pack's, or one it depends on. |
-| `body` | map from [BodySlot](#bodyslot) to [BodyClip](#bodyclip) | allowed | The clip of each movement of the whole body, by its name. |
+| `body` | map from [BodySlot](characters.md#bodyslot) to [BodyClip](#bodyclip) | allowed | The clip of each movement of the whole body, by its name. |
 | `mine` | list of [StrikeClip](#strikeclip) | allowed | What an arm plays as it mines, by what is in hand: an entry for the item goes before one for its class, and that before one for anything. |
 | `use` | list of [StrikeClip](#strikeclip) | allowed | Placing a block, or using one. An item without one strikes as it mines. |
 | `hold` | list of [HoldClip](#holdclip) | allowed | Added to what the arms do, as long as an item is in hand. |
 | `emote` | map from text to [EmoteClip](#emoteclip) | allowed | By the emote's name, `pack:name` of `emotes/<name>.ron`: this pack's, or one it depends on. |
 | `poise` | map from [Poise](#poise) to number | allowed | How the character holds itself whatever clip plays, a number each: how far it turns to its look, how it leans and lands, where its own player sees it from. |
-
-## BodySlot
-
-A movement of a character's whole body. The engine says which one it is in; one clip each.
-
-| Written | What it is |
-|---|---|
-| `idle` | Standing. |
-| `walk` |  |
-| `run` |  |
-| `jump_start` | Leaves the ground upward, once. |
-| `fall` | In the air, on its way down or long since it left the ground. |
-| `land` | Reaches the ground and stays there, once. |
-| `swim` | Goes forward in a fluid, or lies where it is too low to stand. |
-| `tread` | Stays in place in a fluid. |
-| `sneak` | Goes, sneaking. |
-| `sneak_idle` | Stands, sneaking. |
-| `fly` |  |
-| `climb` |  |
 
 ## BodyClip
 

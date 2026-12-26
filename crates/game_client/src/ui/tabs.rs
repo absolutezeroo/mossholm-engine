@@ -7,7 +7,6 @@ use bevy::input_focus::tab_navigation::TabIndex;
 use bevy::prelude::*;
 use bevy::ui_widgets::{
     Activate, ControlOrientation, SelectedTab, Tab, TabActivation, TabList, ValueChange,
-    tablist_self_update,
 };
 
 use super::button::row_face;
@@ -62,9 +61,17 @@ pub fn spawn_tabs(
             }
         }
     });
-    strip
-        .insert(SelectedTab(chosen))
-        .observe(tablist_self_update);
+    strip.insert(SelectedTab(chosen)).observe(keep_choice);
+}
+
+/// Marks the tab chosen, as Bevy's `tablist_self_update` does, unless the strip is gone: an
+/// observer of the whole app runs before the strip's own, and a screen that shows another page
+/// may build itself again, its strip with it.
+fn keep_choice(change: On<'_, '_, ValueChange<Option<Entity>>>, mut commands: Commands<'_, '_>) {
+    // `try_insert` does nothing on a despawned entity, where `insert` is an error.
+    commands
+        .entity(change.source)
+        .try_insert(SelectedTab(change.value));
 }
 
 /// Tools activate any named button (`game/menu`): on a tab, that chooses it.

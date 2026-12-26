@@ -2,16 +2,20 @@
 source: crates/game_protocol/tests/world_to_client.rs
 expression: dump
 ---
-uniform air at origin: 00 00 00 00 00 00 00 00 00 00
-uniform block 300 at negative pos: 00 01 1f fe 0f c8 01 00 ac 02 00 01 00
-encoded uniform chunk: 00 04 00 03 01 01 04 01 00 05 00 00 00 00
-uniform block 4 with a uniform second layer of block 8: 00 00 02 00 03 00 04 01 00 08 02 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 81 80 80 80 08 00
+uniform air at origin: 00 00 00 00 00 00 00 00 00 00 00 00
+uniform block 300 at negative pos: 00 01 1f fe 0f c8 01 00 ac 02 00 01 00 00 00
+encoded uniform chunk: 00 04 00 03 01 01 04 01 00 05 00 00 00 00 00 00
+uniform block 4 with a uniform second layer of block 8: 00 00 02 00 03 00 04 01 00 08 02 01 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 81 80 80 80 08 00 00 00
+uniform air, its first 1000 columns of biome 2, the others of none: 00 00 00 00 00 00 00 00 00 00 01 02 02 e8 07 00 18
 unload: 01 ff 0f 1e 0e
 sky changed over (3, -1, 2): closed: 08 06 01 04 01
 structure cut at (5, 64, -7) falling east, seed 77: 09 0a 80 01 0d 01 4d
 blocks changed in (0, 2, -1) up to revision 12: cells 0 and 32767 to air, 1056 to 300: 0a 00 04 01 0c 03 00 00 ff ff 01 00 a0 08 ac 02
-uniform air filled with fluid 301: 00 02 00 00 02 00 00 00 00 01 00 ad 02
+uniform air filled with fluid 301: 00 02 00 00 02 00 00 00 00 01 00 ad 02 00 00
 fluids changed in (0, 1, -1) up to revision 7: cell 5 to 301, 1029 to none: 0b 00 02 01 07 02 05 ad 02 85 08 00
 the world can no longer be saved: 0c
 columns fell: 3 blocks from (5, 70, -7) down 12, 1 from (-1, 0, 2) down 200: 0d 02 0a 8c 01 0d 03 0c 01 00 04 01 c8 01
 pushed east in 3 ticks from (5, 70, -7): 300 out of the mover, the cells 1 east of it and 1 west 2 under: 0e 0a 8c 01 0d 01 03 ac 02 03 00 00 00 01 00 00 ff fe 00
+tick 1000, clock 5000: 37800 ticks into day 3, at the usual rate, running: 0f e8 07 88 27 03 a8 a7 02 80 80 04 01
+weather 0 until clock 5000, 2 since, 1 from 20000: 10 01 00 00 02 88 27 01 01 a0 9c 01
+weather 3 since clock 90, no end known: 10 00 03 5a 00

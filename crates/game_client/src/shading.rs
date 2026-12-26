@@ -8,16 +8,21 @@
 //!
 //! - [`lighting`]: the shared function and its [`ShadingLook`] uniform, built from
 //!   [`ShadingSettings`], written into every lit material;
+//! - [`frame_light`]: what every lit pixel of a frame shares, in one buffer written in place
+//!   (ADR 0080): the held light and the sky's;
 //! - [`held_light`]: the local player's held light (ADR 0042);
-//! - [`fog`]: the distance fog fitted to the view distance the server grants.
+//! - [`sky`]: what the sky is now, its light and its colours, and the triangle that draws it;
+//! - [`fog`]: the distance fog fitted to the view distance the server grants, of the sky's colour.
 //!
 //! Windowed app only ([`build_app`](crate::build_app)).
 
 pub mod fog;
+pub mod frame_light;
 pub mod held_light;
 pub mod lighting;
 #[cfg(test)]
 mod shader_tests;
+pub mod sky;
 
 use bevy::prelude::*;
 
@@ -55,7 +60,7 @@ pub struct ShadingSettings {
 
 impl Default for ShadingSettings {
     /// Minecraft's face brightnesses (community-documented: ADR 0044's references); the AO
-    /// and light values the terrain had.
+    /// values the terrain had; a cave darker than the darkest night (ADR 0080).
     fn default() -> Self {
         Self {
             top: 1.0,
@@ -65,7 +70,7 @@ impl Default for ShadingSettings {
             ao_min: 0.65,
             ao_exponent: 0.75,
             block_light: 1.0,
-            darkness: 0.04,
+            darkness: 0.03,
             far_bottom: 0.17,
         }
     }
@@ -100,6 +105,10 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<ShadingSettings>().add_plugins((
         lighting::plugin,
         held_light::plugin,
+        frame_light::plugin,
+        sky::triangle::plugin,
+        sky::clouds::plugin,
+        sky::falling::plugin,
         fog::plugin,
     ));
 }

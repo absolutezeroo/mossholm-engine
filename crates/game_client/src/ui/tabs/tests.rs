@@ -33,3 +33,27 @@ fn a_tab_is_chosen_by_key_or_by_name() {
         [(Some(two), true), (Some(one), true)]
     );
 }
+
+/// Failed before: the options screen builds itself again for another page, and the strip then
+/// wrote its choice on its own despawned entity.
+#[test]
+fn a_strip_may_go_away_when_a_tab_is_chosen() {
+    let mut app = kit_app();
+    let theme = theme(&app);
+    app.world_mut()
+        .commands()
+        .spawn(Node::default())
+        .with_children(|parent| {
+            spawn_tabs(parent, &[("one", "One"), ("two", "Two")], 0, &theme);
+        });
+    app.add_observer(
+        |change: On<'_, '_, ValueChange<Option<Entity>>>, mut commands: Commands<'_, '_>| {
+            commands.entity(change.source).despawn();
+        },
+    );
+    app.update();
+    let two = named(&mut app, "two");
+    app.world_mut().trigger(Activate { entity: two });
+    app.update();
+    assert!(app.world().get_entity(two).is_err());
+}

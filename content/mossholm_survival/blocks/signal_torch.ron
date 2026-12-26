@@ -1,0 +1,45 @@
+// Block `mossholm_survival:signal_torch`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// Gives a signal as long as the block it is fixed to has none (ADR 0075), and goes out a tenth of a second
+// after one comes: it turns a signal the other way round. It gives it to all that is beside it but that
+// block, and through a whole one over it. On a wall, a floor or a ceiling (`mount`: its back, +Z of the
+// local frame, against the block clicked), it falls when that block goes; it stops nobody.
+// `color` is only the map colour; the in-game look is in assets/blocks/signal_torch.ron.
+(
+    mining: (ticks: 1),
+    color: (196, 110, 58),
+    opaque: false,
+    properties: { "powered": bool },
+    tags: ["mossholm_survival:signals"],
+    components: [
+        orientable(family: horizontal),
+        mount,
+        shape(collision: empty, selection: boxes([(5, 3, 10, 11, 14, 16)])),
+        requires_support(side: behind, area: area([(7, 6, 9, 10)])),
+        light(level: 7, color: (255, 150, 90)),
+        signal(
+            // Its sides are its own: on a wall its top is the world's, on a floor its front is.
+            gives: [
+                (
+                    when: { "powered": false, "mount": "behind" },
+                    level: 15, sides: [front, left, right, up, down], through: [up],
+                ),
+                (
+                    when: { "powered": false, "mount": "below" },
+                    level: 15, sides: [front, left, right, up, down], through: [front],
+                ),
+                (
+                    when: { "powered": false, "mount": "above" },
+                    level: 15, sides: [front, left, right, up, down],
+                ),
+            ],
+            reads: [(remembers: "powered", sides: [back], after_ms: 100)],
+        ),
+    ],
+    permutations: [
+        (when: { "powered": true }, components: [light(level: 0)]),
+        (
+            when: { "mount": ["below", "above"] },
+            components: [shape(collision: empty, selection: boxes([(6, 6, 6, 10, 10, 16)]))],
+        ),
+    ],
+)

@@ -7,7 +7,8 @@
 //! `client_actions.ron`, [`client_options::load_client_settings`]), the clips its characters play
 //! (`assets/animations/<name>.ron`, [`animations::load_animations`], ADR 0074), what its items look like in the
 //! hand (`assets/items/<name>.ron`, [`item_looks::load_item_looks`], ADR 0023), the rules of its emotes
-//! (`emotes/<name>.ron`, [`emotes::load_emotes`], ADR 0074), the words of its language files
+//! (`emotes/<name>.ron`, [`emotes::load_emotes`], ADR 0074), its skies (`skies/<name>.ron`,
+//! [`skies::load_skies`], ADR 0080), the words of its language files
 //! (`assets/lang/<code>.ron`, [`lang::parse_languages`]),
 //! and the client-side block appearances
 //! (`assets/blocks/<name>.ron`, [`appearance::load_engine_appearances`], ADR 0022).
@@ -47,6 +48,7 @@ pub mod pack;
 mod program;
 pub mod report;
 pub mod screens;
+pub mod skies;
 pub mod skins;
 pub mod snapshot;
 #[cfg(any(test, feature = "test-support"))]
@@ -148,6 +150,10 @@ pub enum ContentError {
          pack"
     )]
     InventoryScreen { pack: String, name: String },
+    #[error(
+        "pack `{pack}`: `world_sky: \"{name}\"` must be a `[a-z0-9_]+` file stem, in a game pack"
+    )]
+    WorldSky { pack: String, name: String },
     #[error("pack `{0}`: `title` must be 1 to 24 characters on one line")]
     PackTitle(String),
     /// A block names a tag no loaded pack declares (`block_tags/<stem>.ron`, ADR 0040). `file` is
@@ -347,6 +353,10 @@ pub enum ContentError {
     /// A body that cannot be (ADR 0055); `at` is its file as shown to the user.
     #[error("{at}: {message}")]
     Body { at: String, message: String },
+    /// A sky's rules or looks that cannot be (ADR 0080); `at` is the file as shown to the user, and
+    /// the entry.
+    #[error("{at}: {message}")]
+    Sky { at: String, message: String },
     /// A setting or an action a pack adds to the options (`at`: the file, the entry, the field).
     #[error("{at}: {message}")]
     ClientOption { at: String, message: String },

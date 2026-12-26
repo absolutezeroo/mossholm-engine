@@ -51,6 +51,13 @@ pub enum MetaKey {
     /// when a person agrees to another than the one that made the world (ADR 0020, amendment of
     /// 2026-12-25). Absent: that one, of its `world.ron`.
     LandVersion,
+    /// What the hour is computed from (ADR 0080), in the server's format; absent in a world nobody
+    /// opened since it has one. Written when the world opens, then by the ticks
+    /// ([`TickBatch::meta`]).
+    DayAnchor,
+    /// What the weather is computed from (ADR 0081), in the server's format: its secret and what was
+    /// asked for. Absent in a world whose sky never had a weather. Written as [`Self::DayAnchor`].
+    Weather,
 }
 
 impl MetaKey {
@@ -66,6 +73,8 @@ impl MetaKey {
             Self::CreationContentHash => "creation_content_hash",
             Self::FluidRestHash => "fluid_rest_hash",
             Self::LandVersion => "land_version",
+            Self::DayAnchor => "day_anchor",
+            Self::Weather => "weather",
         }
     }
 }

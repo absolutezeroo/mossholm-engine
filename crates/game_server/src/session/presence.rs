@@ -12,6 +12,6 @@ mod tests;
 
 /// The condition the world's clock advances under. A player counts from its spawn to the end of its
 /// session: one that is still loading does not.
-pub(super) fn time_passes(limits: Res<'_, WorldLimits>, sessions: Res<'_, Sessions>) -> bool {
+pub(crate) fn time_passes(limits: Res<'_, WorldLimits>, sessions: Res<'_, Sessions>) -> bool {
     limits.world_clock_runs_when_empty || sessions.online() > 0
 }

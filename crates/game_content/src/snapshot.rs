@@ -40,6 +40,7 @@ use crate::bodies::{PackBodies, PackBodiesError};
 use crate::content_hash::{CONTENT_HASH_VERSION, ContentHash, encode_preimage, hash_preimage};
 use crate::items::{ItemError, ItemRegistry};
 use crate::screens::ScreenDefs;
+use crate::skies::{PackSkies, PackSkiesError};
 
 use decode::{check_len, decode_preimage};
 
@@ -130,6 +131,9 @@ pub(crate) struct ContentPreimage {
             Option<(Vec<[i8; 3]>, Vec<u8>, bool)>,
             // What mining it takes (ADR 0021): ticks, tool, tier, required, wrong-tool percent.
             Option<(u16, Option<String>, u8, bool, u16)>,
+            // What it shows of signals (ADR 0075): each state's sides, whether it conducts them, points
+            // and climbs.
+            Option<(Vec<u8>, bool, bool, bool)>,
         ),
     )>,
     rows: Vec<Option<(u16, u16)>>,
@@ -254,6 +258,14 @@ impl ContentPreimage {
                                     mining.wrong_tool,
                                 )
                             }),
+                            registry.type_signal(number).map(|signal| {
+                                (
+                                    signal.joins.clone(),
+                                    signal.conducts,
+                                    signal.points,
+                                    signal.climbs,
+                                )
+                            }),
                         ),
                     )
                 })
@@ -322,8 +334,19 @@ pub struct VerifiedContent {
     items: ItemRegistry,
     bodies: PackBodies,
     screens: ScreenDefs,
+    skies: PackSkies,
     hash: ContentHash,
 }
+
+/// What a snapshot holds, taken apart: the block registry, the item registry, the bodies, the
+/// screen definitions and the skies.
+pub type Definitions = (
+    BlockRegistry,
+    ItemRegistry,
+    PackBodies,
+    ScreenDefs,
+    PackSkies,
+);
 
 impl VerifiedContent {
     pub fn registry(&self) -> &BlockRegistry {
@@ -342,6 +365,10 @@ impl VerifiedContent {
         &self.screens
     }
 
+    pub fn skies(&self) -> &PackSkies {
+        &self.skies
+    }
+
     pub fn hash(&self) -> ContentHash {
         self.hash
     }
@@ -350,9 +377,15 @@ impl VerifiedContent {
         self.registry
     }
 
-    /// The block registry, the item registry, the bodies and the screen definitions.
-    pub fn into_parts(self) -> (BlockRegistry, ItemRegistry, PackBodies, ScreenDefs) {
-        (self.registry, self.items, self.bodies, self.screens)
+    /// The content, taken apart.
+    pub fn into_parts(self) -> Definitions {
+        (
+            self.registry,
+            self.items,
+            self.bodies,
+            self.screens,
+            self.skies,
+        )
     }
 }
 
@@ -416,6 +449,8 @@ pub enum SnapshotError {
     InvalidBodies(#[from] PackBodiesError),
     #[error("the snapshot's screen definitions are invalid: {0}")]
     InvalidScreen(String),
+    #[error("the snapshot's skies cannot be: {0}")]
+    InvalidSkies(#[from] PackSkiesError),
     #[error("the snapshot's bytes are not the canonical encoding of its definitions")]
     NonCanonical,
     #[error("the snapshot's hash is {actual}, not the announced {announced}")]
@@ -425,15 +460,16 @@ pub enum SnapshotError {
     },
 }
 
-/// Server: the snapshot of `registry`, `items`, `bodies` and `screens`, compressed, then checked as a client would
-/// check it (an encoder and decoder that disagree, or content past the caps, stop the start).
+/// Server: the snapshot of `registry`, `items`, `bodies`, `screens` and `skies`, compressed, then
+/// checked as a client would check it (an encoder and decoder that disagree, or content past the caps, stop the start).
 pub fn build_snapshot(
     registry: &BlockRegistry,
     items: &ItemRegistry,
     bodies: &PackBodies,
     screens: &ScreenDefs,
+    skies: &PackSkies,
 ) -> Result<BuiltSnapshot, SnapshotError> {
-    let preimage = encode_preimage(registry, items, bodies, screens);
+    let preimage = encode_preimage(registry, items, bodies, screens, skies);
     check_len("preimage", preimage.len(), MAX_SNAPSHOT_LEN)?;
     let compressed = zstd::bulk::compress(&preimage, SNAPSHOT_ZSTD_LEVEL)
         .map_err(|error| SnapshotError::Compress(error.to_string()))?;
@@ -472,7 +508,7 @@ pub fn verify_snapshot(
             actual: preimage.len(),
         });
     }
-    let (registry, items, bodies, screens) = decode_preimage(&preimage)?;
+    let (registry, items, bodies, screens, skies) = decode_preimage(&preimage)?;
     let actual = hash_preimage(&preimage);
     if actual != announced {
         return Err(SnapshotError::HashMismatch { announced, actual });
@@ -482,6 +518,7 @@ pub fn verify_snapshot(
         items,
         bodies,
         screens,
+        skies,
         hash: actual,
     })
 }
@@ -498,12 +535,13 @@ pub fn verify_cached(
     if actual != announced {
         return Err(SnapshotError::HashMismatch { announced, actual });
     }
-    let (registry, items, bodies, screens) = decode_preimage(preimage)?;
+    let (registry, items, bodies, screens, skies) = decode_preimage(preimage)?;
     Ok(VerifiedContent {
         registry,
         items,
         bodies,
         screens,
+        skies,
         hash: actual,
     })
 }

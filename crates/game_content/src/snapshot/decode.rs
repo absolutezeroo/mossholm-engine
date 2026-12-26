@@ -8,7 +8,7 @@ use game_voxel::{
     motion::{Carry, Drag, Lift, Motion},
     registry::{
         BlockDef, BlockTagDef, BlockType, BlockTypeDef, Branching, MAX_BLOCK_NAME_LEN, MAX_JOINS,
-        MAX_PROPERTIES, MAX_STATES_PER_BLOCK, PropertyDef, RegistryError, RowState,
+        MAX_PROPERTIES, MAX_STATES_PER_BLOCK, PropertyDef, RegistryError, RowState, SignalShape,
     },
     shape::CONNECTION_VARIANTS,
     surface::{Climb, Surface},
@@ -17,7 +17,7 @@ use serde::de::DeserializeOwned;
 use std::collections::BTreeMap;
 
 use super::shapes::read_shape_tables;
-use super::{ClimbTuple, MAX_BLOCKS, MotionTuple, SnapshotError};
+use super::{ClimbTuple, Definitions, MAX_BLOCKS, MotionTuple, SnapshotError};
 use crate::content_hash::{CONTENT_HASH_VERSION, encode_preimage};
 use game_voxel::mining::Tool;
 
@@ -26,6 +26,10 @@ use crate::items::{ItemRegistry, ItemType, MAX_ITEM_TYPES};
 use crate::screens::{
     MAX_SCREEN_NAMES, MAX_SCREENS, ScreenDef, ScreenDefs, SlotGroup, ValueDef, ValueKind,
     check_definition,
+};
+use crate::skies::{
+    BiomeSky, MAX_SKIES, MAX_SKY_BIOMES, MAX_SKY_PARTS, MAX_WEATHERS, NamedPart, PackSkies,
+    Precipitation, SkyRules, WeatherRules,
 };
 
 fn motion_from((drag, carry, lift): MotionTuple) -> Motion {
@@ -60,9 +64,7 @@ fn motion_from((drag, carry, lift): MotionTuple) -> Motion {
 
 /// The registries a preimage describes: the version byte, a bounded decode with nothing left,
 /// the registries' rules, then the canonical re-encoding.
-pub(super) fn decode_preimage(
-    preimage: &[u8],
-) -> Result<(BlockRegistry, ItemRegistry, PackBodies, ScreenDefs), SnapshotError> {
+pub(super) fn decode_preimage(preimage: &[u8]) -> Result<Definitions, SnapshotError> {
     let (&version, body) = preimage.split_first().ok_or(SnapshotError::Empty)?;
     if version != CONTENT_HASH_VERSION {
         return Err(SnapshotError::UnsupportedContentVersion(version));
@@ -435,6 +437,24 @@ pub(super) fn decode_preimage(
             }),
             tag => return Err(SnapshotError::BadOption(tag)),
         };
+        // ADR 0075: what it shows of signals (the registry checks the sides, one set per state).
+        let signal = match reader.take::<u8>()? {
+            0 => None,
+            1 => {
+                let count = reader.len("states of a signal", MAX_STATES_PER_BLOCK)?;
+                let mut joins = Vec::with_capacity(count);
+                for _ in 0..count {
+                    joins.push(reader.take()?);
+                }
+                Some(SignalShape {
+                    joins,
+                    conducts: reader.take()?,
+                    points: reader.take()?,
+                    climbs: reader.take()?,
+                })
+            }
+            tag => return Err(SnapshotError::BadOption(tag)),
+        };
         shape_refs = shape_refs
             .saturating_add(set_count.saturating_mul(2))
             .saturating_add(corner_count.saturating_mul(8))
@@ -462,6 +482,7 @@ pub(super) fn decode_preimage(
             remains,
             multi_cell,
             mining,
+            signal,
             ..BlockTypeDef::default()
         });
     }
@@ -554,6 +575,7 @@ pub(super) fn decode_preimage(
     }
     let bodies = PackBodies::new(bodies, reader.take()?)?;
     let screens = decode_screens(&mut reader)?;
+    let skies = decode_skies(&mut reader)?;
     if !reader.0.is_empty() {
         return Err(SnapshotError::TrailingBytes(reader.0.len()));
     }
@@ -563,10 +585,73 @@ pub(super) fn decode_preimage(
         BlockRegistry::with_states_and_tags(defs, types, tags, rows)?
     };
     let items = ItemRegistry::new(items, &registry)?;
-    if encode_preimage(&registry, &items, &bodies, &screens) != preimage {
+    if encode_preimage(&registry, &items, &bodies, &screens, &skies) != preimage {
         return Err(SnapshotError::NonCanonical);
     }
-    Ok((registry, items, bodies, screens))
+    Ok((registry, items, bodies, screens, skies))
+}
+
+/// The rules of the skies, each list's length checked before it is allocated, then all held to the
+/// loader's rules.
+fn decode_skies(reader: &mut Reader<'_>) -> Result<PackSkies, SnapshotError> {
+    let count = reader.len("skies", MAX_SKIES)?;
+    // Not reserved ahead, as the items.
+    let mut skies = Vec::new();
+    for _ in 0..count {
+        let name = reader.text()?;
+        let part_count = reader.len("parts of a day", MAX_SKY_PARTS)?;
+        let mut parts = Vec::with_capacity(part_count);
+        for _ in 0..part_count {
+            parts.push(NamedPart {
+                name: reader.text()?,
+                from: reader.take()?,
+                lasts_s: reader.take()?,
+            });
+        }
+        let starts_at = reader.take()?;
+        let cycle_days = reader.take()?;
+        let biome_count = reader.len("biomes of a sky", MAX_SKY_BIOMES)?;
+        let mut biomes = Vec::new();
+        for _ in 0..biome_count {
+            let name = reader.text()?;
+            let sky = BiomeSky {
+                precipitation: reader.take::<Precipitation>()?,
+                cold_above: reader.take()?,
+            };
+            biomes.push((name, sky));
+        }
+        let first_weather = reader.take()?;
+        let weather_count = reader.len("weathers of a sky", MAX_WEATHERS)?;
+        let mut weathers = Vec::new();
+        for _ in 0..weather_count {
+            let name = reader.text()?;
+            let lasts_s = reader.take()?;
+            let comes_s = reader.take()?;
+            let precipitation = reader.take()?;
+            let after_count = reader.len("weathers one comes after", MAX_WEATHERS)?;
+            let mut after = Vec::with_capacity(after_count);
+            for _ in 0..after_count {
+                after.push(reader.take::<(u8, u16)>()?);
+            }
+            let weather = WeatherRules {
+                lasts_s,
+                comes_s,
+                precipitation,
+                after,
+            };
+            weathers.push((name, weather));
+        }
+        let rules = SkyRules {
+            parts,
+            starts_at,
+            cycle_days,
+            biomes,
+            first_weather,
+            weathers,
+        };
+        skies.push((name, rules));
+    }
+    Ok(PackSkies::new(skies, reader.take()?)?)
 }
 
 /// The screen definitions, each list's length checked before it is allocated, and each held to

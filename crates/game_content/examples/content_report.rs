@@ -45,6 +45,10 @@ use game_content::{
     lang::{LanguageSource, PackLanguage},
     report::{ContentReport, compare_reports, render_changes},
     screens::{Screen, ScreenPack},
+    skies::{
+        SkyPack,
+        looks::{IMAGES, image_problem},
+    },
     skins::WardrobePack,
 };
 
@@ -58,7 +62,7 @@ use pack_files::{
 const USAGE: &str = "\
 content_report: the content report of a game and of the packs made for it (ids, preimage bytes, longest keys, texture
 layers, per block type and state), what changed since an earlier report, and the server's
-start-up checks (appearances, worldgen.ron, the player character and what it plays, its items in the hand, the screens, the registry snapshot,
+start-up checks (appearances, worldgen.ron, the player character and what it plays, its items in the hand, the screens, the looks of the skies, the registry snapshot,
 the packs' options and languages), then warnings: the components that do nothing on their block, the
 families whose blocks are not written, and what the language files miss or hold for nothing.
 
@@ -166,6 +170,10 @@ fn run() -> Result<bool, String> {
                 .map_err(Clone::clone),
         },
         Check {
+            name: "looks of the skies",
+            result: check_sky_looks(&packs, &loaded),
+        },
+        Check {
             name: "options",
             result: options,
         },
@@ -189,6 +197,7 @@ fn run() -> Result<bool, String> {
                 &loaded.items,
                 &loaded.bodies,
                 &loaded.screens,
+                &loaded.skies,
             )
             .map(|built| {
                 format!(
@@ -553,6 +562,69 @@ fn load_screens(
     game_content::screens::load_screens(&sources).map_err(|e| e.to_string())
 }
 
+/// What the packs' skies look like (ADR 0080), and what none shows: the look of a sky
+/// without rules, the changes of a biome or a weather that its rules do not list.
+fn check_sky_looks(packs: &[PackFolder], loaded: &LoadedPacks) -> Result<String, String> {
+    let mut read = Vec::with_capacity(packs.len());
+    for pack in packs {
+        let dir = pack.path.join("assets/skies");
+        let manifest = loaded
+            .manifest(&pack.id)
+            .ok_or_else(|| format!("pack `{}` is not loaded", pack.id))?;
+        let files = if dir.is_dir() {
+            read_folder(&dir)?
+        } else {
+            Vec::new()
+        };
+        read.push((pack, manifest, files));
+    }
+    let sources: Vec<_> = read
+        .iter()
+        .map(|(pack, manifest, files)| SkyPack {
+            dir: &pack.dir,
+            manifest,
+            files,
+        })
+        .collect();
+    let looks = game_content::skies::looks::load_sky_looks(&sources).map_err(|e| e.to_string())?;
+    for (sky, look) in &looks {
+        for (image, squares) in look.images() {
+            check_sky_image(packs, image, squares).map_err(|e| format!("`{sky}`: {e}"))?;
+        }
+    }
+    let mut said = format!("ok, {}", looks.len());
+    for (name, look) in &looks {
+        let Some((_, rules)) = loaded.skies.iter().find(|(sky, _)| sky == name) else {
+            said.push_str(&format!("\n    `{name}` is the look of no sky"));
+            continue;
+        };
+        for unseen in look.unlisted(rules) {
+            said.push_str(&format!(
+                "\n    `{name}` changes `{unseen}`, which its rules do not list"
+            ));
+        }
+    }
+    Ok(said)
+}
+
+/// The image `name` (`pack:stem`) of a sky, there and of the size of `squares` side by side.
+fn check_sky_image(packs: &[PackFolder], name: &str, squares: u16) -> Result<(), String> {
+    let (pack, stem) = name.split_once(':').unwrap_or_default();
+    let folder = (packs.iter().find(|found| found.id == pack))
+        .ok_or_else(|| format!("`{name}`: no pack `{pack}`"))?;
+    let path = folder.path.join(IMAGES).join(format!("{stem}.png"));
+    let bytes = std::fs::read(&path).map_err(|e| format!("reading {}: {e}", path.display()))?;
+    // A PNG file says its size first: its mark, the length and the name of a chunk, the two sides.
+    let side = |at: usize| Some(u32::from_be_bytes(bytes.get(at..at + 4)?.try_into().ok()?));
+    let problem = match (bytes.starts_with(b"\x89PNG"), side(16), side(20)) {
+        (true, Some(width), Some(height)) => image_problem(width, height, squares),
+        _ => Some("not a PNG file".to_owned()),
+    };
+    problem.map_or(Ok(()), |problem| {
+        Err(format!("{}: {problem}", path.display()))
+    })
+}
+
 /// Every pack's settings and actions, whose texts are added to `texts`.
 fn check_options(packs: &[PackFolder], texts: &mut BTreeSet<String>) -> Result<String, String> {
     let (mut settings, mut actions) = (0, 0);
@@ -632,8 +704,13 @@ fn check_fragments(
         .iter()
         .map(|(pack, file, text)| game_content::worldgen::FragmentSource { pack, file, text })
         .collect();
-    game_content::worldgen::merge_worldgen(base, &sources, &loaded.registry)
+    let merged = game_content::worldgen::merge_worldgen(base, &sources, &loaded.registry)
         .map_err(|e| e.to_string())?;
+    // The biomes the skies name are of this land.
+    let errors = game_content::skies::unknown_biomes(&loaded.skies, &[&merged, base]);
+    if !errors.is_empty() {
+        return Err(LoadError::Invalid(errors).to_string());
+    }
     Ok(match files.len() {
         0 => "ok".to_owned(),
         n => format!("ok, {n} fragment(s) merged"),

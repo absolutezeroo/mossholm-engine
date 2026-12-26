@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 use super::{FaceTexture, Moved};
 use crate::chunk::storage::BlockId;
+use crate::registry::{LinkSet, Links};
 use crate::spatial::raycast::Face;
 
 /// Most different quad shapes of one registry's looks: a terrain vertex numbers their corners
@@ -94,6 +95,8 @@ pub struct ModelFace {
     pub texture: FaceTexture,
     /// Seen from behind too, lit as its front.
     pub both_sides: bool,
+    /// Of a wire: how it goes to its sides when this is drawn.
+    pub linked: LinkSet,
 }
 
 /// One state's model.
@@ -117,6 +120,7 @@ pub struct NumberedFace {
     /// The side of its cell that hides it when the neighbour there covers it: never for a face
     /// seen from both sides.
     against: Option<Face>,
+    linked: LinkSet,
 }
 
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -180,6 +184,7 @@ impl ModelLooks {
             texture: face.texture,
             both_sides: face.both_sides,
             against: (!face.both_sides).then(|| face.quad.against()).flatten(),
+            linked: face.linked,
         });
         Some(Numbered {
             faces: faces.collect(),
@@ -228,19 +233,22 @@ impl ModelLooks {
 
     /// The quads drawn of the model of `id`, standing so in a cell whose sides `hidden` (a bit
     /// each, `1 << Face as u8`) are covered by its neighbours. One moved from its place is hidden
-    /// by none.
+    /// by none. `links`: how it goes to its sides, of a wire.
     pub fn faces(
         &self,
         id: BlockId,
         moved: Moved,
         hidden: u8,
+        links: Links,
     ) -> impl Iterator<Item = &NumberedFace> {
         let turn = moved.turn();
         let hidden = if moved.by == [0; 3] { hidden } else { 0 };
         let faces = self.state(id).map_or(&[][..], |state| &*state.faces);
         faces.iter().filter(move |face| {
-            face.against
-                .is_none_or(|side| hidden & 1 << turn.face(side) as u8 == 0)
+            face.linked.holds(links)
+                && face
+                    .against
+                    .is_none_or(|side| hidden & 1 << turn.face(side) as u8 == 0)
         })
     }
 
@@ -268,6 +276,7 @@ impl ModelLooks {
 mod tests {
     use super::*;
     use crate::appearance::{BlockAppearance, BlockAppearances, MovingLooks, MovingState};
+    use crate::registry::Link;
 
     /// A quad of these corners, its image over it whole.
     fn quad(corners: [[i16; 3]; 4]) -> ModelQuad {
@@ -292,6 +301,7 @@ mod tests {
             quad,
             texture: FaceTexture::default(),
             both_sides,
+            linked: LinkSet::EVERY,
         }
     }
 
@@ -331,7 +341,7 @@ mod tests {
         ]);
         assert_eq!(looks.quads().len(), 2);
         let numbers = |id| {
-            let faces = looks.faces(BlockId(id), Moved::default(), 0);
+            let faces = looks.faces(BlockId(id), Moved::default(), 0, Links::default());
             faces.map(|face| face.quad).collect::<Vec<_>>()
         };
         assert_eq!(numbers(1), [0, 1]);
@@ -358,7 +368,9 @@ mod tests {
         ]);
         let drawn = |moved: Moved, side: Face| {
             let hidden = 1 << side as u8;
-            looks.faces(BlockId(1), moved, hidden).count()
+            looks
+                .faces(BlockId(1), moved, hidden, Links::default())
+                .count()
         };
         // The one seen from both sides shows its back.
         assert_eq!(drawn(Moved::default(), Face::PosX), 2);
@@ -378,6 +390,17 @@ mod tests {
         assert_eq!(drawn(away, Face::PosX), 3);
         assert!(!looks.is_inside(BlockId(1), away));
         assert!(looks.is_inside(BlockId(1), turned));
+    }
+
+    #[test]
+    fn a_part_shows_where_its_links_say() {
+        let mut arm = face(floor(8), true);
+        arm.linked = LinkSet::of(|Links([north, ..])| north != Link::None);
+        let looks = ModelLooks::new(vec![None, state(vec![face(floor(4), true), arm])]);
+        for links in Links::all() {
+            let drawn = looks.faces(BlockId(1), Moved::default(), 0, links).count();
+            assert_eq!(drawn, 1 + usize::from(links.goes(Face::NegZ)), "{links:?}");
+        }
     }
 
     #[test]

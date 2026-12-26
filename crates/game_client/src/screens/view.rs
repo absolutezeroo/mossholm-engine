@@ -131,10 +131,6 @@ struct Skin<'a> {
 }
 
 impl Skin<'_> {
-    fn px(&self, pixels: u16) -> Val {
-        Val::Px(f32::from(pixels) * self.scale)
-    }
-
     fn image(&self, texture: &str) -> Handle<Image> {
         image(self.server, self.pack, texture)
     }

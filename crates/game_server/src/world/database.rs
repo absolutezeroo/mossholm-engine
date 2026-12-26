@@ -28,6 +28,7 @@ use game_content::{
     bodies::PackBodies,
     items::ItemRegistry,
     screens::ScreenDefs,
+    skies::PackSkies,
     worldgen::WorldgenSettings,
 };
 use game_persistence::{
@@ -39,7 +40,7 @@ use game_worldgen::{WorldGenError, WorldGenerator};
 
 use super::started::{LostDatabase, mark_started, refuse_lost_database};
 use super::{OpenedWorld, WorldClock, WorldLock, WorldMeta};
-use crate::{ItemIds, PackScreens, PlayerIds, ServerConfig};
+use crate::{ItemIds, PackScreens, PlayerIds, ServerConfig, WorldDay, WorldWeather};
 
 /// The world's database file, next to `world.ron`.
 pub const DATABASE_FILE: &str = "world.sqlite";
@@ -82,6 +83,10 @@ pub struct LoadedWorld {
     /// clock would start again at 0, and the first tick saved would stop the saves
     /// (`DbError::ClockBack`).
     pub clock: WorldClock,
+    /// What the hour is computed from (ADR 0080): insert it with the clock.
+    pub day: WorldDay,
+    /// What the weather is computed from (ADR 0081): insert it with the clock.
+    pub weather: WorldWeather,
     /// The chunk load queue: insert it in the server app too.
     pub loads: WorldLoads,
     /// The player loads and the `PlayerId` allocator, from the database's floor: insert both in the
@@ -102,6 +107,8 @@ pub struct LoadedWorld {
     pub emotes: game_content::emotes::PackEmotes,
     /// The content's screens (ADR 0071), as `items`.
     pub screens: PackScreens,
+    /// The content's skies (ADR 0080), as `items`.
+    pub skies: PackSkies,
     /// The ids of the packs it was loaded from ([`crate::WorldPacks::ids`]), as `items`.
     pub packs: Vec<String>,
     /// The content's fluids by block type name, spreading as when the world was made:
@@ -148,6 +155,12 @@ pub struct DatabaseReport {
     /// The one that makes the land nobody went to: another once a person agreed to it
     /// ([`super::accept_new_land`]).
     pub land_version: u32,
+    /// Why the day the world kept could not be read: it begins one again.
+    pub day_unread: Option<String>,
+    /// Why the weather the world kept could not be read: it has another one.
+    pub weather_unread: Option<String>,
+    /// The weathers asked for in this world that no pack gives any more.
+    pub weathers_gone: Vec<String>,
     /// When a cheat was first used in this world (`world_meta` `cheats_used`, UTC), if ever
     /// (ADR 0031).
     pub cheats_used: Option<String>,
@@ -238,6 +251,8 @@ pub enum WorldDatabaseError {
         path: PathBuf,
         source: BlockTableError,
     },
+    #[error("the operating system gives no random number for the world's weather: {0}")]
+    Random(String),
 }
 
 /// Opens (or creates) the database of the world `world` (opened and locked by
@@ -272,6 +287,7 @@ pub fn open_world_database(
         bodies,
         emotes,
         screens,
+        skies,
         packs,
     } = world;
     refuse_lost_database(&dir)?;
@@ -306,7 +322,8 @@ pub fn open_world_database(
             .record_block_names_blocking(blocks.new_rows)
             .map_err(request)?;
     }
-    let content_hash = game_content::content_hash(&blocks.registry, &items, &bodies, &screens.defs);
+    let content_hash =
+        game_content::content_hash(&blocks.registry, &items, &bodies, &screens.defs, &skies);
     let hash_text = content_hash.to_string();
     let content_change = match client
         .meta_blocking(MetaKey::ContentHash)
@@ -316,13 +333,14 @@ pub fn open_world_database(
         Some(previous) if previous == hash_text => ContentChange::Same,
         Some(previous) => ContentChange::Changed { previous },
     };
-    // The blocks alone: what the generator writes follows no rule of the items, the bodies or the
-    // screens.
+    // The blocks alone: what the generator writes follows no rule of the items, the bodies, the
+    // screens or the skies.
     let blocks_hash = game_content::content_hash(
         &blocks.registry,
         &ItemRegistry::default(),
         &PackBodies::default(),
         &ScreenDefs::default(),
+        &PackSkies::default(),
     );
     let blocks_hash = blocks_hash.to_string();
     let rest_by = |fluids: &BTreeMap<String, FluidRule>| {
@@ -380,6 +398,35 @@ pub fn open_world_database(
             .map_err(request)?;
     }
     let cheats_used = client.meta_blocking(MetaKey::CheatsUsed).map_err(request)?;
+    let kept = client.meta_blocking(MetaKey::DayAnchor).map_err(request)?;
+    let sky = skies.world().map(|(_, rules)| rules);
+    let (day, day_unread) = WorldDay::opened(kept.as_deref(), sky, clock.ticks());
+    // Kept from the first opening: a pack that changes its day later moves no hour.
+    if let Ok(record) = day.record()
+        && kept.as_deref() != Some(record.as_str())
+    {
+        client
+            .set_meta_blocking(MetaKey::DayAnchor, record)
+            .map_err(request)?;
+    }
+    let kept = client.meta_blocking(MetaKey::Weather).map_err(request)?;
+    let secret = lightyear::netcode::try_generate_key()
+        .map_err(|error| WorldDatabaseError::Random(format!("{error:?}")))?;
+    let remembered = config.timed_max_unloaded_ticks.value.into();
+    let (weather, weather_unread) = WorldWeather::opened(kept.as_deref(), sky, secret, remembered);
+    if let Ok(Some(record)) = weather.record()
+        && kept.as_deref() != Some(record.as_str())
+    {
+        client
+            .set_meta_blocking(MetaKey::Weather, record)
+            .map_err(request)?;
+    }
+    let mut weathers_gone: Vec<String> = (sky.iter())
+        .flat_map(|rules| weather.gone(rules))
+        .map(str::to_owned)
+        .collect();
+    weathers_gone.sort_unstable();
+    weathers_gone.dedup();
     let item_ids = ItemIds::reserve(&mut client).map_err(request)?;
     mark_started(&dir, &mut client);
     let content_rules = crate::mechanisms::ContentRules::new(
@@ -404,10 +451,13 @@ pub fn open_world_database(
             bodies,
             emotes,
             screens,
+            skies,
             packs,
             registry: blocks.registry,
             database: WorldDatabase(client),
             clock,
+            day,
+            weather,
             loads: WorldLoads(loads),
             player_loads: WorldPlayerLoads(player_loads),
             player_ids: PlayerIds::starting_at(info.next_player),
@@ -424,6 +474,9 @@ pub fn open_world_database(
                 fluid_as_made,
                 made_by,
                 land_version,
+                day_unread,
+                weather_unread,
+                weathers_gone,
                 cheats_used,
             },
         },
@@ -446,6 +499,18 @@ pub(crate) fn log_database(world: &LoadedWorld) {
     );
     if !report.new_blocks.is_empty() && !report.created {
         info!(blocks = ?report.new_blocks, "new blocks added to the world's block table");
+    }
+    if let Some(why) = &report.day_unread {
+        warn!("the world's `day_anchor` cannot be read ({why}): it begins a new day");
+    }
+    if let Some(why) = &report.weather_unread {
+        warn!("the world's `weather` cannot be read ({why}): another is drawn");
+    }
+    if !report.weathers_gone.is_empty() {
+        warn!(
+            weathers = ?report.weathers_gone,
+            "weathers asked for in this world that no pack gives any more: it was the drawn one then"
+        );
     }
     if !report.placeholders.is_empty() {
         warn!(

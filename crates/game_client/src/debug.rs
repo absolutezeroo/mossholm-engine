@@ -25,6 +25,9 @@ use bevy::{
     render::diagnostic::{MeshAllocatorDiagnosticPlugin, RenderDiagnosticsPlugin},
 };
 
+use crate::schedule::ClientSet;
+use crate::skies::looks;
+
 /// A debug action, sent by [`chord`] when its key is pressed with F3 held (or, for
 /// [`DebugAction::Overlay`], when F3 is tapped alone). Each feature reads the ones it owns.
 #[derive(Message, Clone, Copy, PartialEq, Eq, Debug)]
@@ -46,7 +49,8 @@ pub enum DebugAction {
     ScreenPreview,
     /// The packs' language files read again (`crate::texts`).
     Languages,
-    /// The player characters, their models and their clips read again (`crate::character`).
+    /// The player characters, their models and their clips read again (`crate::character`), and what
+    /// the skies look like (`crate::skies`).
     Characters,
 }
 
@@ -66,7 +70,7 @@ impl DebugAction {
             Self::ServerGraph => "server tick graph (single player)",
             Self::ScreenPreview => "preview the packs' screens",
             Self::Languages => "read the language files again",
-            Self::Characters => "read the characters and their animations again",
+            Self::Characters => "read the characters, their animations and the skies again",
         }
     }
 }
@@ -208,8 +212,24 @@ impl Default for DebugSettings {
     }
 }
 
+/// F3+A also reads the skies' files again.
+fn read_skies_again(
+    mut actions: MessageReader<'_, '_, DebugAction>,
+    mut again: MessageWriter<'_, looks::ReadAgain>,
+) {
+    if actions
+        .read()
+        .filter(|&&action| action == DebugAction::Characters)
+        .count()
+        > 0
+    {
+        again.write(looks::ReadAgain);
+    }
+}
+
 pub fn plugin(app: &mut App) {
     app.init_resource::<DebugSettings>()
+        .add_message::<looks::ReadAgain>()
         .add_message::<DebugAction>();
     if !app.is_plugin_added::<FrameTimeDiagnosticsPlugin>() {
         let history = app.world().resource::<DebugSettings>().graph_history;
@@ -228,6 +248,12 @@ pub fn plugin(app: &mut App) {
             app.add_plugins(MeshAllocatorDiagnosticPlugin);
         }
     }
+    app.add_systems(
+        Update,
+        read_skies_again
+            .in_set(ClientSet::Controls)
+            .before(looks::ask_again),
+    );
     app.add_plugins((
         chord::plugin,
         overlay::plugin,

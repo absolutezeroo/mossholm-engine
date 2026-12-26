@@ -29,14 +29,77 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
 10. **Leave and come back.** Quit the world near those blocks and open it again: nothing lost, nothing
     stuck.
 11. **Light.** Coloured lamps, a torch in hand, a deep hole at noon.
-11b. **Signal** (ADR 0075). A lever, a line of `copper_wire` up and down steps, a door and a piston at its
-    end, a `signal_repeater` after 15 blocks: the wire's look (textures borrowed from other blocks), how
-    its arms join, and that its brightness tells its strength.
+11b. **Signal** (ADR 0075, amended on 2026-12-26 to be close to Minecraft's). `copper_wire`: a dot where it
+    turns, lines, corners, crosses, up and down steps, its colour with its strength. Then through a block:
+    a lever on a wall and a lamp behind it, a wire that points at a door's wall. A `signal_torch` on a
+    floor, a wall and a ceiling, put out by its block. A `signal_repeater`: its four delays, and held by
+    another at its side. A `signal_comparator` and a `signal_subtractor`: tell them apart. A `signal_lamp`.
 11c. **Free models** (ADR 0076). Under the sea: kelp, corals, their fans and the sea grass, near then going
     away (they stop at 8 chunks: is it too soon?). A cobweb. From afar, land and sea without cubes of plants.
 11d. **Slopes** (ADR 0008 and ADR 0034, amendments of 2026-12-25). Place `oak_planks_slope` and
     `cobblestone_slope` in a line up a hill: walk, run, jump and sneak up and down, turn on one, walk
     across. Does the view stay smooth? The outline, the cracks, and how the sides are lit.
+
+11e. **Night** (ADR 0080, step 1 of `docs/specs/sky.md`). Not built nor tested yet: written without
+    compiling. Run `cargo run -p game --features debug_remote`, stand where a cave mouth
+    and a lamp are in view under the open sky, and set six nights in turn (skill `debug-running-game`):
+    `game/sky {"level": L, "tint": "#a9bbff"}` with `L` at 0.30, 0.25, 0.20, 0.16, 0.12 and 0.08; then the
+    chosen one with `"darkness": 0.03` beside 0.04. You decided 0.20 under a full moon, 0.12 under a new one, and
+    0.03 in caves: do they hold on your screen? Can one walk in them, and is the cave darker than the field?
+
+11f. **Dusk and the night's sky** (ADR 0080, step 2 of `docs/specs/sky.md`). Neither built nor tested yet.
+    Same build. Dusk: `game/sky {"level": 0.6, "tint": "#ffd2a8", "zenith": "#4c5cae", "horizon": "#a58fc0",
+    "lit": "#ff9c6e", "lit_yaw": 90}`; night: `game/sky {"level": 0.2, "tint": "#a9bbff", "zenith": "#0a1024",
+    "horizon": "#18223f"}`. Turn all around: does far land melt into the sky without a seam, and is the
+    gradient free of bands and of visible grain? Look across water and through glass at the horizon, then
+    from under water; all of it with anti-aliasing on and off. Then the fog's start in clear weather, now 0.60 as you decided, beside 0.45, the one of before (`fog`
+    section of `client.ron`).
+    The colour under water does not darken at night: is that a trouble?
+
+11g. **A day, hour by hour** (ADR 0080, step 7 of `docs/specs/sky.md`). Neither built nor tested yet. This one
+    is to tune: every colour is in `content/mossholm_survival/assets/skies/day.ron`, and F3+A shows a change
+    without leaving the game. Join a world as its admin; `/time set day`, `dusk`, `night`, `dawn` or an hour
+    (`/time set 18:20`) goes to a moment, `/time freeze` stops there, `/time rate 20` runs a day in a minute
+    and a half. Are the day's own colours right (a darker blue high up, a pale horizon, where it was one blue)?
+    Is the dawn long enough, is the light on the ground of a piece with the sky, is the night blue rather than
+    grey? A wrong value in the file must change nothing on the screen and be told in the log.
+
+11h. **Sun, moon and stars** (ADR 0080, step 8). Neither built nor tested yet. Same world. Look at the sun rise from
+    behind hills (`/time set dawn`, then `/time rate 10`), cross the sky to the south and set; at night, `/time set 0`
+    several times goes through the eight phases, from full to new and back: is each one right, and is the night
+    without a moon darker (0.12) without being black? Turn slowly at night: the stars must not twinkle.
+    Are the sizes good (9 and 7 degrees), are there too many stars (1,000)? From under water, nothing of it shows.
+    The two pictures come from `tools/sky_textures/build.py`.
+
+11i. **Clouds** (ADR 0080, step 9). Neither built, tested nor measured yet. From the ground, from above (F4, or flying)
+    and from inside one, at noon, dusk and night: are they the right height (192), size (cells of 16) and number
+    (0.30 of the sky), and are their colours of a piece with the sky? Do they fade without an edge far away, and
+    does a disc near the horizon stay whole behind them? Options, Video, Clouds: off, flat, boxes. Then the cost:
+    `cargo xtask fly-bench` with boxes and with off.
+
+11j. **A sky for each biome** (ADR 0080, step 11). Neither built nor tested yet. Walk then fly from the plains into a
+    jungle, a desert and a snowy forest, at noon and at night: does the sky change without a step one can see,
+    neither too late nor too early (24 blocks around, 1.5 seconds: `blend` in the look's file, F3+A)? Are the
+    three skies right: greener and hazy, dusty with few clouds, paler and grey? Teleport from one to another:
+    the change must take its second and a half. Along a jagged border nothing may flicker.
+11k. **The weathers** (ADR 0081, steps 12 and 13). Neither built nor tested yet. In a world with cheats, `/weather set
+    overcast`, `rain`, `storm`, `clear`, each at noon, at dusk and at night (`/time set`), then `/weather free`: is
+    each told from the others at a glance, is the storm dark enough without hiding the way, does each come at
+    a good pace (30 to 90 seconds: `comes_s` in the rules, `comes` in the look, F3+A for the look)? Ask for another
+    while one comes: nothing may jump. Cross a jungle and a desert in the rain. Then leave the game to itself for
+    an hour: does each last long enough, does it rain too often?
+11l. **What falls** (ADR 0081, step 14). Neither built, tested nor measured yet. `/weather set rain` then `storm`, in a
+    plain, a snowy forest, a desert (nothing) and on a mountain above 180: do the pictures, their speed and their
+    slant look right, near (5 blocks) and far (Options, Video, Precipitation)? Go under a tree, a ledge, a glass
+    roof and into a house: dry inside, still falling outside the window? Break the roof, then put it back. At
+    night, is it dim enough? Then the cost on a weak card: `cargo xtask fly-bench` in the rain with off, near, far.
+    The pictures come from `tools/sky_textures/build.py`.
+11m. **Strikes and flashes** (ADR 0081, step 15). Neither built nor tested yet. `/weather set storm`, wait (2 a minute),
+    by day and by night, with Options, Video, Flashes on reduced (the default), then full, then off: does a strike
+    look right behind the hills and under the clouds, is the light of "full" soft enough, too soft? Then
+    `/time set` from noon to midnight, and `/weather set` several times in a row: the sky takes about four seconds
+    and nothing flashes; is that too slow? Entering a world with a far view, and raising the view distance, the fog
+    now opens in some five seconds instead of at once: is that pleasant?
 
 ## The player (10 minutes)
 

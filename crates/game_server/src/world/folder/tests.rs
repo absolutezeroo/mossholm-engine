@@ -35,6 +35,7 @@ fn pack_with(registry: &BlockRegistry, text: String) -> PackWorldgen {
         bodies: game_content::bodies::PackBodies::default(),
         emotes: game_content::emotes::PackEmotes::default(),
         screens: Default::default(),
+        skies: Default::default(),
         fragments: Vec::new(),
     }
 }

@@ -136,7 +136,7 @@ fn ours(characters: usize, clips: &Clips) -> f64 {
         let mut animator = Animator::new(bones.collect());
         animator
             .fades
-            .start(BodySlot::Walk, Duration::from_secs(3600), clips);
+            .start(BodySlot::Walk, Duration::from_secs(3600), &clips.slots);
         world.spawn(animator);
     });
     app.insert_resource(Kit(clips.clone()))

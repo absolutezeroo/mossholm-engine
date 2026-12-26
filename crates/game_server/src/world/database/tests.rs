@@ -54,7 +54,8 @@ fn a_reopened_world_keeps_its_block_ids_whatever_the_content() {
             &core,
             &shipped_content().1.items,
             &shipped_content().1.bodies,
-            &shipped_content().1.screens.defs
+            &shipped_content().1.screens.defs,
+            &shipped_content().1.skies
         )
     );
     assert!(closer.lock_path().ends_with("world.lock"));
@@ -274,6 +275,101 @@ fn the_lock_is_held_until_the_database_is_closed() {
     drop(world);
     closer.close().unwrap();
     let OpenedStore { world, closer } = open(&worlds, &core);
+    drop(world);
+    closer.close().unwrap();
+}
+
+/// ADR 0080: the hour a tick saved is the hour of the world opened again, the clock is as it was
+/// left, and a day nobody can read begins another one instead of refusing the world.
+#[test]
+fn a_world_opens_at_the_hour_it_was_left_at() {
+    use game_persistence::TickBatch;
+
+    let worlds = TempDir::new("world-db", "day");
+    let core = content(&[], &[]);
+    let OpenedStore { mut world, closer } = open(&worlds, &core);
+    assert_eq!(world.day.anchor().hour(0), 7_500_000, "the shipped sky's");
+    let night = world.day.anchor().forward_to(1_000, 0);
+    let mut saves = crate::ChunkSaves::default();
+    assert!(world.day.change(night.clone(), &mut saves));
+    let value = Some(world.day.record().unwrap());
+    let key = MetaKey::DayAnchor;
+    world
+        .database
+        .0
+        .call_blocking(Request::CommitTick(TickBatch {
+            clock: Some(4_321),
+            meta: vec![MetaChange { key, value }],
+            ..Default::default()
+        }))
+        .unwrap();
+    drop(world);
+    closer.close().unwrap();
+    let OpenedStore { world, closer } = open(&worlds, &core);
+    assert_eq!(world.clock.ticks(), 4_321);
+    assert_eq!(world.day.anchor(), &night);
+    assert_eq!(world.report.day_unread, None);
+    let path = world.dir.join(DATABASE_FILE);
+    drop(world);
+    closer.close().unwrap();
+
+    game_persistence::set_meta_before_open(&path, key, "noon").unwrap();
+    for unread in [true, false] {
+        let OpenedStore { world, closer } = open(&worlds, &core);
+        assert_eq!(world.report.day_unread.is_some(), unread);
+        assert_eq!(world.day.anchor().hour(4_321), 7_500_000);
+        drop(world);
+        closer.close().unwrap();
+    }
+}
+
+/// ADR 0081: a world draws its secret once, keeps what was asked for, and has another weather when
+/// nobody can read it, instead of being refused.
+#[test]
+fn a_world_opens_with_the_weather_it_was_left_with() {
+    use game_persistence::TickBatch;
+
+    let worlds = TempDir::new("world-db", "weather");
+    let core = content(&[], &[]);
+    let OpenedStore { mut world, closer } = open(&worlds, &core);
+    let first = world.weather.clone();
+    let mut saves = crate::ChunkSaves::default();
+    let asked = Some(("mossholm_survival:storm", None));
+    assert_eq!(world.weather.force(asked, 0, &mut saves), Ok(()));
+    let left = world.weather.clone();
+    let key = MetaKey::Weather;
+    let value = left.record().unwrap();
+    assert!(value.is_some());
+    world
+        .database
+        .0
+        .call_blocking(Request::CommitTick(TickBatch {
+            meta: vec![MetaChange { key, value }],
+            ..Default::default()
+        }))
+        .unwrap();
+    drop(world);
+    closer.close().unwrap();
+    let OpenedStore { world, closer } = open(&worlds, &core);
+    assert_eq!(world.weather, left);
+    assert_eq!(world.report.weather_unread, None);
+    assert!(world.report.weathers_gone.is_empty());
+    let path = world.dir.join(DATABASE_FILE);
+    drop(world);
+    closer.close().unwrap();
+
+    game_persistence::set_meta_before_open(&path, key, "sunny").unwrap();
+    let OpenedStore { world, closer } = open(&worlds, &core);
+    assert!(world.report.weather_unread.is_some());
+    // Drawn anew: neither the first nor what was asked for.
+    assert_ne!(world.weather, left);
+    assert_ne!(world.weather, first);
+    let another = world.weather.clone();
+    drop(world);
+    closer.close().unwrap();
+    let OpenedStore { world, closer } = open(&worlds, &core);
+    assert_eq!(world.report.weather_unread, None);
+    assert_eq!(world.weather, another);
     drop(world);
     closer.close().unwrap();
 }

@@ -258,6 +258,7 @@ fn validate(pack: &Path) -> Result<(), String> {
         &loaded.items,
         &loaded.bodies,
         &loaded.screens,
+        &loaded.skies,
     )
     .map_err(|e| format!("the registry snapshot does not build: {e}"))?;
     Ok(())

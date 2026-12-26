@@ -30,6 +30,7 @@ use bevy::prelude::*;
 use game_content::{
     bodies::PackBodies,
     items::ItemRegistry,
+    skies::PackSkies,
     snapshot::{SnapshotError, build_snapshot},
 };
 use game_net::{LinkFaults, PreGameChannel};
@@ -37,7 +38,7 @@ use game_protocol::{
     BoundedText, MAX_PACK_ID_BYTES, MAX_WORLD_PACKS, PreGameToClient, PreGameToServer,
     RefusalReason, RegistrySnapshot, SnapshotPayload, WireContentHash, WorldPackIds,
 };
-use game_sim::{Blocks, Bodies, Items, Tick};
+use game_sim::{Blocks, Bodies, Items, Skies, Tick};
 use game_voxel::{BlockRegistry, registry::MAX_SNAPSHOT_COMPRESSED_LEN};
 use lightyear::prelude::server::{ClientOf, TokenUserData};
 use lightyear::prelude::{
@@ -110,7 +111,8 @@ fn told(packs: &[String]) -> Result<WorldPackIds, WorldContentError> {
     WorldPackIds::new(ids).ok_or(WorldContentError::TooManyPacks(packs.len()))
 }
 
-/// Inserts the world's content: [`Blocks`], [`Items`], [`Bodies`], [`PackScreens`] and their
+/// Inserts the world's content: [`Blocks`], [`Items`], [`Bodies`], [`PackScreens`], the
+/// skies ([`Skies`]) and their
 /// [`ContentSnapshot`],
 /// together, so what the server plays with and what its clients receive can never differ. `packs`:
 /// the ids of the packs all this comes from. Both
@@ -123,11 +125,12 @@ pub fn insert_world_registry(
     items: ItemRegistry,
     pack_bodies: &PackBodies,
     screens: PackScreens,
+    skies: PackSkies,
     packs: &[String],
 ) -> Result<(), WorldContentError> {
     let packs = told(packs)?;
     let bodies = Bodies::of_packs(pack_bodies)?;
-    let built = build_snapshot(&registry, &items, pack_bodies, &screens.defs)?;
+    let built = build_snapshot(&registry, &items, pack_bodies, &screens.defs, &skies)?;
     let len = built.compressed.len();
     // `build_snapshot` already checks this cap: never refused here.
     let payload =
@@ -150,6 +153,7 @@ pub fn insert_world_registry(
     .insert_resource(Blocks(registry))
     .insert_resource(Items(items))
     .insert_resource(screens)
+    .insert_resource(Skies(skies))
     .insert_resource(bodies);
     Ok(())
 }
@@ -641,6 +645,7 @@ mod tests {
             BlockRegistry::new(defs).unwrap(),
             Default::default(),
             &PackBodies::default(),
+            Default::default(),
             Default::default(),
             &[],
         );

@@ -18,7 +18,10 @@
 //! block tags; version 17 (ADR 0021 and 0023) what mining each block type takes, last of the
 //! type, and each item's tool, last of the item; version 18 (ADR 0055) the bodies in name order,
 //! after the items, and which one players have; version 19 (ADR 0071) the screen definitions in
-//! name order, after the bodies. Aliases are never hashed nor sent (a registry and its
+//! name order, after the bodies; version 20 (ADR 0034's amendment of 2026-12-25) the ramp of each
+//! shape; version 22 (ADR 0075) what each block type shows of signals, last of the type (21 was
+//! never used); version 23 (ADR 0080 and 0081) the skies' rules in name order, after the screens, and
+//! which one worlds have. Aliases are never hashed nor sent (a registry and its
 //! `BlockRegistry::without_aliases` hash alike).
 //!
 //! The server stores the hash of a world's registry in the world database and logs when it
@@ -38,10 +41,11 @@ use game_voxel::{
 use crate::bodies::PackBodies;
 use crate::items::ItemRegistry;
 use crate::screens::ScreenDefs;
+use crate::skies::PackSkies;
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 20;
+pub const CONTENT_HASH_VERSION: u8 = 23;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -53,7 +57,7 @@ impl fmt::Display for ContentHash {
     }
 }
 
-/// The hash of the definitions of `registry`, `items`, `bodies` and `screens`, in id order.
+/// The hash of the definitions of `registry`, `items`, `bodies`, `screens` and `skies`, in id order.
 ///
 /// The bytes hashed after the version are exactly postcard's encoding of a
 /// `Vec<(String, u8, [u8; 3])>` (a varint length, then per block a varint length and the
@@ -64,8 +68,9 @@ pub fn content_hash(
     items: &ItemRegistry,
     bodies: &PackBodies,
     screens: &ScreenDefs,
+    skies: &PackSkies,
 ) -> ContentHash {
-    hash_preimage(&encode_preimage(registry, items, bodies, screens))
+    hash_preimage(&encode_preimage(registry, items, bodies, screens, skies))
 }
 
 /// The bytes [`content_hash`] hashes: the version byte, then the definitions (the registry
@@ -75,13 +80,36 @@ pub fn encode_preimage(
     items: &ItemRegistry,
     bodies: &PackBodies,
     screens: &ScreenDefs,
+    skies: &PackSkies,
 ) -> Vec<u8> {
     let mut out = vec![CONTENT_HASH_VERSION];
     encode(registry, &mut out);
     encode_items(items, &mut out);
     encode_bodies(bodies, &mut out);
     encode_screens(screens, &mut out);
+    encode_skies(skies, &mut out);
     out
+}
+
+/// ADR 0080 (version 23): the rules of the skies in name order, each its name then its fields as
+/// [`SkyRules`] lays them out, then an option of the number of the one worlds have.
+///
+/// [`SkyRules`]: crate::skies::SkyRules
+pub(crate) fn encode_skies(skies: &PackSkies, out: &mut Vec<u8>) {
+    varint(skies.iter().len(), out);
+    for (name, rules) in skies.iter() {
+        string(name, out);
+        // Names, numbers and options: nothing postcard may refuse, and what it left out the
+        // snapshot's own check would not read back.
+        out.extend(postcard::to_stdvec(rules).unwrap_or_default());
+    }
+    match skies.world_index() {
+        None => out.push(0),
+        Some(number) => {
+            out.push(1);
+            varint(usize::from(number), out);
+        }
+    }
 }
 
 /// ADR 0071 (version 19): the screen definitions in name order, each its name then its slot
@@ -317,6 +345,8 @@ fn encode(registry: &BlockRegistry, out: &mut Vec<u8>) {
         write_multi_cell(registry.type_multi_cell(number), out);
         // ADR 0021 (version 17): what mining it takes.
         write_mining(registry.type_mining(number), out);
+        // ADR 0075 (version 22): what it shows of the signals it has a part in.
+        write_signal(registry.type_signal(number), out);
     }
     // The state each id names: none for an untyped registry (no row list at all).
     if types.is_empty() {
@@ -469,6 +499,19 @@ pub(crate) fn write_mining(mining: Option<&game_voxel::mining::Mining>, out: &mu
     }
     out.extend_from_slice(&[mining.tier, u8::from(mining.requires_tool)]);
     varint(usize::from(mining.wrong_tool), out);
+}
+
+/// What a type shows of signals (ADR 0075): an option of the sides wires join each state by (a varint
+/// count, then a byte a state) and whether it conducts them, points and climbs (three `bool`s).
+pub(crate) fn write_signal(signal: Option<&game_voxel::registry::SignalShape>, out: &mut Vec<u8>) {
+    let Some(signal) = signal else {
+        out.push(0);
+        return;
+    };
+    out.push(1);
+    varint(signal.joins.len(), out);
+    out.extend_from_slice(&signal.joins);
+    out.extend([signal.conducts, signal.points, signal.climbs].map(u8::from));
 }
 
 /// A motion (ADR 0051): an option each of its drag (four `u16` varints, two `bool`s), its carry
@@ -676,13 +719,15 @@ mod tests {
             &ItemRegistry::default(),
             &PackBodies::default(),
             &ScreenDefs::default(),
+            &PackSkies::default(),
         );
         assert_eq!(
             content_hash(
                 &core(),
                 &ItemRegistry::default(),
                 &PackBodies::default(),
-                &ScreenDefs::default()
+                &ScreenDefs::default(),
+                &PackSkies::default()
             ),
             hash
         );
@@ -706,6 +751,7 @@ mod tests {
                 &ItemRegistry::default(),
                 &PackBodies::default(),
                 &ScreenDefs::default(),
+                &PackSkies::default(),
             )
         };
         assert_ne!(changed(&|list, _| list[1].color[0] ^= 1), hash);

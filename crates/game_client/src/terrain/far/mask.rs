@@ -10,7 +10,7 @@
 //! it into one storage buffer ([`DrawnMaskBuffer`]) every terrain material binds at 113
 //! (`DRAWN_MASK_BINDING`): **in place**, never through a material (a write through the
 //! material re-specializes every chunk entity) and never resized (a new size makes Bevy build a
-//! new GPU buffer and the bind groups again), as the tint table and the held light are.
+//! new GPU buffer and the bind groups again), as the tint table and the frame light are.
 //!
 //! The buffer, `DrawnMask` in `terrain.wesl`: the first column's x and z (`i32`), the side
 //! (0: no mask, nothing discarded), an unused word, then the bits, column `(dx, dz)` from the

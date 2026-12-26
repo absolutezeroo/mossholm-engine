@@ -13,6 +13,7 @@ use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 use crate::EditResult;
+use crate::biomes::ChunkBiomes;
 use crate::command::BoundedList;
 
 /// Largest accepted [`EncodedChunk`]: the largest output of `ChunkStorage::encode_compressed`
@@ -47,6 +48,9 @@ pub enum WorldToClient {
         /// fluid state, air elsewhere. Checked like `payload`, then against the blocks
         /// (`game_voxel::fluid::check_fluid_layers`).
         fluids: Option<ChunkPayload>,
+        /// The biome of each of its columns (ADR 0019, protocol v36): the same in every chunk
+        /// above and under it.
+        biomes: ChunkBiomes,
     },
     /// The client may forget this chunk. Idempotent: unloading an unknown chunk is not an
     /// error.
@@ -155,6 +159,54 @@ pub enum WorldToClient {
     /// leaves or comes to. The changes alone are the world's: this says how to draw them, and a
     /// client may ignore it. Decoding checks the count; the client bounds the time.
     BlocksPushed { push: BlockPush },
+    /// What hour it is (ADR 0080, protocol v35): sent when the client's player enters the world,
+    /// when a command moves the hour, and when the world's clock stops or starts again. No timer
+    /// sends it: the client computes the present hour from the tick it follows. Decoding
+    /// validates nothing: the client bounds the rate and the ticks by its sky's day.
+    DayTime(DayTime),
+    /// What weather it is (ADR 0081, protocol v37): sent when the client's player enters the world, when
+    /// a spell begins (the one after it is then known), and when a person asks for another. Nothing in
+    /// a world whose sky has no weather. Decoding validates nothing: the client reads a weather its
+    /// sky does not list as none.
+    Weather(WeatherNow),
+}
+
+/// The weather, by the spells around a moment ([`WorldToClient::Weather`]). The client goes from one to
+/// the next by itself, as the world's clock ([`DayTime`]) passes; it learns nothing past the next one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct WeatherNow {
+    /// The one that gives way to [`Self::present`]; `None` when the world began with it.
+    pub previous: Option<WeatherSpell>,
+    pub present: WeatherSpell,
+    /// `None`: no end is known.
+    pub next: Option<WeatherSpell>,
+}
+
+/// A weather from a date on.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct WeatherSpell {
+    /// Its place among those the rules of the world's sky list, from 0.
+    pub weather: u8,
+    /// The world's clock when it begins, in ticks.
+    pub from: u64,
+}
+
+/// The hour at one tick ([`WorldToClient::DayTime`]): what it is computed from ever after, with the
+/// parts of the day, which the client has from the world's content.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct DayTime {
+    /// The server's tick at which the rest is true.
+    pub tick: u32,
+    /// The world's clock then, in ticks.
+    pub clock: u64,
+    /// The number of the day, from 0.
+    pub day: u32,
+    /// The ticks passed since that day began, at the sky's own rate.
+    pub ticks: u32,
+    /// How fast the hours pass, in 1/65,536 of the sky's own; 0: they stand still.
+    pub rate: u32,
+    /// The world's clock goes on, by one a tick.
+    pub running: bool,
 }
 
 /// The most columns one [`WorldToClient::ColumnsFell`] carries: 48 of at most 21 bytes keep the

@@ -53,6 +53,7 @@ fn assert_attributed(registry: &BlockRegistry) -> ContentReport {
             registry,
             &ItemRegistry::default(),
             &PackBodies::default(),
+            &Default::default(),
             &Default::default()
         )
         .len()
@@ -189,13 +190,14 @@ fn the_text_is_pinned() {
     let text = without_digests(&report);
     // The test's air keeps the default flags but `solid` (opaque, breakable, placeable).
     let expected = "\
-content report, format 22
+content report, format 23
 packs: mossholm 0.1.0
 ids: 4 / 65536
 block types: 3
 item types: 0
 bodies: 0
-preimage: 283 / 4194304 bytes (shared 4, shape tables 35, tag table 1, item table 1, body table 2, screen table 1)
+skies: 0
+preimage: 288 / 4194304 bytes (shared 4, shape tables 35, tag table 1, item table 1, body table 2, screen table 1, sky table 2)
 longest key: 24 / 96 bytes, mossholm:lamp[lit=false]
 shape tables: 2 shapes, 0 footprints, 2 sets
 texture layers: not checked
@@ -205,7 +207,7 @@ block mossholm:air
   states: 1
   ids: 1
   longest key: 12 bytes, mossholm:air
-  preimage: 56 bytes
+  preimage: 57 bytes
   shape sets: 1, from flags, digest <digest>
   support: none
   alias: core:air
@@ -217,7 +219,7 @@ block mossholm:lamp
   property lit: false true (default true)
   ids: 2
   longest key: 24 bytes, mossholm:lamp[lit=false]
-  preimage: 123 bytes
+  preimage: 124 bytes
   shape sets: 1, from flags, digest <digest>
   support: none
   alias: core:lamp
@@ -229,7 +231,7 @@ block mossholm:stone
   states: 1
   ids: 1
   longest key: 14 bytes, mossholm:stone
-  preimage: 60 bytes
+  preimage: 61 bytes
   shape sets: 1, from flags, digest <digest>
   support: none
   alias: core:stone
@@ -273,10 +275,10 @@ fn the_ron_form_reads_back_and_another_format_is_refused() {
     assert!(
         old.unwrap_err()
             .to_string()
-            .starts_with("report format 1, this build reads format 22: write a new one with --out")
+            .starts_with("report format 1, this build reads format 23: write a new one with --out")
     );
     assert!(matches!(
-        ContentReport::from_ron("(format: 22)"),
+        ContentReport::from_ron("(format: 23)"),
         Err(ReportError::Parse(_))
     ));
     assert!(matches!(
@@ -411,10 +413,18 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
     assert_eq!(report.ids, registry.len());
     assert_eq!(
         report.preimage_bytes,
-        encode_preimage(&registry, &packs.items, &packs.bodies, &packs.screens).len()
+        encode_preimage(
+            &registry,
+            &packs.items,
+            &packs.bodies,
+            &packs.screens,
+            &packs.skies
+        )
+        .len()
     );
     assert_eq!(report.items, packs.items.len());
     assert_eq!(report.bodies.len(), packs.bodies.iter().len());
+    assert_eq!(report.skies.len(), packs.skies.iter().len());
     let layers = report.texture_layers.unwrap();
     assert_eq!(
         layers,
@@ -432,7 +442,7 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
     assert!(text.contains(&format!("texture layers: {layers} / 256\n")));
     // Provenance and per-state lines (O01-b).
     assert!(text.starts_with(
-        "content report, format 22\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
+        "content report, format 23\npacks: mossholm 0.1.0, mossholm_survival 0.1.0\n"
     ));
     assert!(text.contains(
         "\nblock mossholm_survival:cobblestone_slab\n  defined in mossholm_survival/blocks/cobblestone_slab.ron\n"
@@ -499,6 +509,7 @@ fn tags_are_reported_and_a_member_leaving_is_a_risk() {
                 item_files: &[],
                 body_files: &[],
                 screen_files: &[],
+                sky_files: &[],
             },
             crate::blocks::PackSource {
                 dir: "content/game",
@@ -508,6 +519,7 @@ fn tags_are_reported_and_a_member_leaving_is_a_risk() {
                 item_files: &[],
                 body_files: &[],
                 screen_files: &[],
+                sky_files: &[],
             },
         ])
         .unwrap();
@@ -605,8 +617,8 @@ fn a_dampening_changed_is_a_note() {
         [
             Change::Total {
                 what: "preimage bytes",
-                old: 283,
-                new: 289,
+                old: 288,
+                new: 294,
             },
             Change::LightChanged {
                 block: "mossholm:lamp".to_owned(),
@@ -638,8 +650,8 @@ fn what_a_block_leaves_is_a_note() {
         [
             Change::Total {
                 what: "preimage bytes",
-                old: 283,
-                new: 302,
+                old: 288,
+                new: 307,
             },
             Change::LeavesChanged {
                 block: "mossholm:lamp".to_owned(),
@@ -730,8 +742,8 @@ fn a_sky_cap_changed_is_a_note() {
         [
             Change::Total {
                 what: "preimage bytes",
-                old: 283,
-                new: 284,
+                old: 288,
+                new: 289,
             },
             Change::SkyCapChanged {
                 block: "mossholm:lamp".to_owned(),
@@ -913,4 +925,34 @@ fn what_a_body_says_is_written_and_compared() {
         told(&more, &old),
         ["players' body: a:b -> the engine's", "body removed: a:b"]
     );
+}
+
+/// As the bodies: value by value, and which one worlds have.
+#[test]
+fn what_a_sky_says_is_written_and_compared() {
+    let with = |starts_at: u16, world| {
+        let rules = crate::skies::SkyRules {
+            starts_at,
+            ..Default::default()
+        };
+        let mut packs = crate::test_support::shipped();
+        packs.skies = PackSkies::new(vec![("a:a".to_owned(), rules)], world).unwrap();
+        ContentReport::of_packs(&packs, None)
+    };
+    let (old, new) = (with(12_000, None), with(13_500, Some(0)));
+    let text = new.to_text();
+    assert!(text.contains("\nsky a:a\n  the sky of worlds\n  starts_at: 13.5\n"));
+    let changes = compare_reports(&old, &new);
+    let told: Vec<String> = changes.iter().map(ToString::to_string).collect();
+    assert_eq!(
+        told[1..],
+        ["worlds' sky: none -> a:a", "a:a: starts_at 12 -> 13.5"]
+    );
+    assert!(!changes.iter().any(Change::is_risk));
+    let mut without = new.clone();
+    without.skies.clear();
+    let told: Vec<String> = (compare_reports(&new, &without).iter())
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(told, ["worlds' sky: a:a -> none", "sky removed: a:a"]);
 }

@@ -13,4 +13,6 @@
     player_body: "player",
     // The screen a player's inventory opens: `screens/inventory.ron` (ADR 0071).
     inventory_screen: "inventory",
+    // How long a day is, and the weather: `skies/day.ron` (ADR 0080).
+    world_sky: "day",
 )

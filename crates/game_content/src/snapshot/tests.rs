@@ -27,6 +27,7 @@ fn preimage_of(registry: &BlockRegistry) -> Vec<u8> {
         &ItemRegistry::default(),
         &PackBodies::default(),
         &Default::default(),
+        &Default::default(),
     )
 }
 
@@ -36,6 +37,7 @@ fn hash_of(registry: &BlockRegistry) -> ContentHash {
         &ItemRegistry::default(),
         &PackBodies::default(),
         &Default::default(),
+        &Default::default(),
     )
 }
 
@@ -44,6 +46,7 @@ fn snapshot_of(registry: &BlockRegistry) -> Result<BuiltSnapshot, SnapshotError>
         registry,
         &ItemRegistry::default(),
         &PackBodies::default(),
+        &Default::default(),
         &Default::default(),
     )
 }
@@ -211,11 +214,11 @@ fn the_preimage_layout_is_pinned() {
         &[2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         &[1, 1, 1, 1, 1, 1, 1, 1, 0x3f, 0, 0],
         // No block tag (ADR 0040), no item type (ADR 0023), no body nor one players have (ADR 0055),
-        // no screen (ADR 0071).
-        &[0, 0, 0, 0, 0],
+        // no screen (ADR 0071), no sky nor one worlds have (ADR 0080).
+        &[0, 0, 0, 0, 0, 0, 0],
     ]
     .concat();
-    assert_eq!(CONTENT_HASH_VERSION, 20);
+    assert_eq!(CONTENT_HASH_VERSION, 23);
     assert_eq!(preimage_of(&registry), untyped);
     // Typed (version 2): the blocks, the types (name, properties with their values,
     // default value numbers, connection group since B1-10, declared shape sets since B3-1a;
@@ -238,9 +241,9 @@ fn the_preimage_layout_is_pinned() {
         // no surface (ADR 0051).
         // Nor climbed, nor moving bodies (ADR 0051), nor pressed (ADR 0041), nor dampening light
         // (ADR 0042), nor leaving anything in its place (ADR 0033); of one cell (ADR 0056), mined
-        // at once (ADR 0021).
+        // at once (ADR 0021), with no part in signals (ADR 0075).
         &[
-            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 9,
         ],
         b"core:lamp",
         &[1, 3],
@@ -258,9 +261,10 @@ fn the_preimage_layout_is_pinned() {
         // Its two states' sets, no corners, no connected variants, no full faces, no swing, no
         // joined group, then its two states' light (ADR 0042: dark, then 15 10 5), its sky cap 9,
         // not branching, no fluid, holds no fluid, no surface, not climbed, no motion, not
-        // pressed, dampening nothing, leaving nothing, of one cell, mined at once.
+        // pressed, dampening nothing, leaving nothing, of one cell, mined at once, with no part in
+        // signals.
         &[
-            2, 0, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 15, 10, 5, 1, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            2, 0, 1, 0, 0, 0, 0, 0, 2, 0, 0, 0, 15, 10, 5, 1, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
         ],
         &[3, 1, 0, 0, 1, 1, 0, 1, 1, 1],
         // The shape tables: empty, full, the lower half; one footprint (rows 7 and 8 hold
@@ -275,8 +279,9 @@ fn the_preimage_layout_is_pinned() {
         &[1, 1, 1, 1, 1, 2, 1, 1, 0x3f, 3, 2],
         &[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
         // No block tag (ADR 0040): its `on` names a block, not a tag. No item type (ADR 0023),
-        // no body nor one players have (ADR 0055), no screen (ADR 0071).
-        &[0, 0, 0, 0, 0],
+        // no body nor one players have (ADR 0055), no screen (ADR 0071), no sky nor one
+        // worlds have (ADR 0080).
+        &[0, 0, 0, 0, 0, 0, 0],
     ]
     .concat();
     assert_eq!(preimage_of(&typed_lamp()), typed);
@@ -336,6 +341,7 @@ fn a_typed_snapshot_past_its_bounds_is_refused_while_decoding() {
         + 1 // leaving nothing (ADR 0033)
         + 1 // of one cell (ADR 0056)
         + 1 // mined at once (ADR 0023)
+        + 1 // without a part in signals (ADR 0075)
         + (1 + 8 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1)
         + (1 + 9);
     assert_eq!(canonical.get(properties_at), Some(&1));
@@ -471,8 +477,8 @@ fn the_typed_encoding_is_postcards() {
         vec![CONTENT_HASH_VERSION],
         postcard::to_stdvec(&ContentPreimage::of(&lamp)).unwrap(),
         // No item type (ADR 0023), no body nor one players have (ADR 0055), no screen (ADR
-        // 0071).
-        vec![0, 0, 0, 0],
+        // 0071), no sky nor one worlds have (ADR 0080).
+        vec![0, 0, 0, 0, 0, 0],
     ]
     .concat();
     assert_eq!(preimage_of(&lamp), expected);
@@ -506,31 +512,101 @@ fn bodies_go_through_the_snapshot_and_hostile_ones_are_refused() {
         ("a:b".to_owned(), tall),
     ];
     let bodies = PackBodies::new(list, Some(1)).unwrap();
-    let built = build_snapshot(&blocks, &items, &bodies, &Default::default()).unwrap();
+    let built = build_snapshot(
+        &blocks,
+        &items,
+        &bodies,
+        &Default::default(),
+        &Default::default(),
+    )
+    .unwrap();
     let verified = verify_snapshot(built.hash, built.preimage_len, &built.compressed).unwrap();
     assert_eq!(verified.bodies(), &bodies);
     assert_ne!(built.hash, hash_of(&blocks));
 
-    let canonical = encode_preimage(&blocks, &items, &bodies, &Default::default());
+    let canonical = encode_preimage(
+        &blocks,
+        &items,
+        &bodies,
+        &Default::default(),
+        &Default::default(),
+    );
     let refused = |at: usize, byte: u8| {
         let mut bytes = canonical.clone();
         let at = bytes.len() - at;
         *bytes.get_mut(at).unwrap() = byte;
         verify_cached(hash_preimage(&bytes), &bytes)
     };
-    // The players' body, before the screens' count: one that is not there.
+    // The players' body, before the screens' count and the two of the skies: one that is not there.
     assert_eq!(
-        refused(2, 2),
+        refused(4, 2),
         Err(SnapshotError::InvalidBodies(PackBodiesError::Players(2)))
     );
     // Neither no body nor one: postcard's own refusal.
-    assert!(matches!(refused(3, 7), Err(SnapshotError::Decode(_))));
+    assert!(matches!(refused(5, 7), Err(SnapshotError::Decode(_))));
     // More bodies than there may be, refused at their count.
     let mut many = preimage_of(&blocks);
-    many.truncate(many.len() - 3);
+    many.truncate(many.len() - 5);
     many.extend_from_slice(&[0xff, 0xff, 0x03]);
     assert!(matches!(
         verify_cached(hash_preimage(&many), &many),
         Err(SnapshotError::TooMany { what: "bodies", .. })
     ));
+}
+
+/// The skies travel whole, and a server's are held to what a pack could say (ADR 0080).
+#[test]
+fn skies_go_through_the_snapshot_and_hostile_ones_are_refused() {
+    let blocks = typed_lamp();
+    let shipped = crate::test_support::shipped().skies;
+    let encoded = |skies: &PackSkies| {
+        encode_preimage(
+            &blocks,
+            &ItemRegistry::default(),
+            &PackBodies::default(),
+            &ScreenDefs::default(),
+            skies,
+        )
+    };
+    let read = |bytes: &[u8]| verify_cached(hash_preimage(bytes), bytes);
+    let canonical = encoded(&shipped);
+    assert_eq!(read(&canonical).unwrap().skies(), &shipped);
+    assert_ne!(hash_preimage(&canonical), hash_of(&blocks));
+
+    // The sky worlds have, the last byte: one that is not there.
+    let mut other = canonical.clone();
+    *other.last_mut().unwrap() = 1;
+    assert!(matches!(read(&other), Err(SnapshotError::InvalidSkies(_))));
+    // More skies than there may be, refused at their count.
+    let mut many = preimage_of(&blocks);
+    many.truncate(many.len() - 2);
+    many.extend_from_slice(&[0xff, 0xff, 0x03]);
+    assert!(matches!(
+        read(&many),
+        Err(SnapshotError::TooMany { what: "skies", .. })
+    ));
+    // Each list of a sky, at its count: `a:s`, then what comes before it, then 65,535.
+    let sky = |before: &[u8]| {
+        let mut bytes = preimage_of(&blocks);
+        bytes.truncate(bytes.len() - 2);
+        bytes.extend_from_slice(&[1, 3, b'a', b':', b's']);
+        bytes.extend_from_slice(before);
+        bytes.extend_from_slice(&[0xff, 0xff, 0x03]);
+        read(&bytes)
+    };
+    for (before, list) in [
+        (&[][..], "parts of a day"),
+        // No part, noon (12,000 is 0xe0 0x5d), a cycle of one day.
+        (&[0, 0xe0, 0x5d, 1][..], "biomes of a sky"),
+        (&[0, 0xe0, 0x5d, 1, 0, 0][..], "weathers of a sky"),
+        (
+            &[0, 0xe0, 0x5d, 1, 0, 0, 1, 3, b'a', b':', b'w', 60, 60, 1, 0][..],
+            "weathers one comes after",
+        ),
+    ] {
+        match sky(before) {
+            Err(SnapshotError::TooMany { what, .. }) => assert_eq!(what, list),
+            other => panic!("{list}: {other:?}"),
+        }
+    }
 }

@@ -17,6 +17,7 @@ mod build;
 mod geometry;
 mod multi_cell;
 mod shapes;
+mod signal;
 mod state;
 mod state_key;
 
@@ -24,6 +25,7 @@ pub use multi_cell::{MAX_PART_DISTANCE, MAX_PARTS, MultiCell, PART};
 pub use shapes::{
     EMPTY_SHAPE, FULL_SHAPE, SUPPORT_FULL, SUPPORT_NONE, ShapeSet, ShapeTables, TooManyShapes,
 };
+pub use signal::{Link, LinkSet, Links, SignalShape};
 pub use state::{
     BlockTagDef, BlockType, BlockTypeDef, Branching, Loss, MAX_JOINS, MAX_STATES_PER_BLOCK,
     PropertyDef, PropertyId, Remains, RowState, TypeError, ValueAlias,

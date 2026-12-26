@@ -144,8 +144,9 @@ impl BlockUpdates {
         scheduled.integrated(chunk, reverts, |at| world.block(at), now.0);
         responses.integrated(chunk, answers, now.0);
         spreads.integrated(chunk, bare);
-        for (pos, after) in signals.integrated(chunk, owed_signals, |at| world.block(at)) {
-            responses.add(pos, Event::Signal, 0, now.0.saturating_add(after));
+        for (pos, waits) in signals.integrated(chunk, owed_signals, |at| world.block(at)) {
+            let due = now.0.saturating_add(waits.after);
+            responses.add(pos, Event::Signal(waits.way), 0, due);
         }
         timed.integrated(chunk, aged);
     }

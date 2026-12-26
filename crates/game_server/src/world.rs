@@ -99,6 +99,7 @@ pub use save::{
 };
 #[cfg(any(test, feature = "load_test"))]
 pub use scatter::scatter_players;
+pub(crate) use sky::send_sky_changes;
 pub use sky::{ServerSky, SkyFacts};
 pub use spawn::{
     DEFAULT_SPAWN_PREGEN_RADIUS, MAX_SPAWN_PREGEN_RADIUS, ServerWorld, SpawnAreaError, SpawnPoint,
@@ -242,6 +243,8 @@ pub(crate) fn chunk_data_at(
         // every chunk entering `ChunkMessages` goes through it.
         sky: game_protocol::SkyMask::Open,
         fluids: cells.fluids.as_ref().map(chunk_payload).transpose()?,
+        // Named by the acquire, which has the generator (`ChunkGenerator::name_biomes`).
+        biomes: game_protocol::ChunkBiomes::default(),
     })
 }
 

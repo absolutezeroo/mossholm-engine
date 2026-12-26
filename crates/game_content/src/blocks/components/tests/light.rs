@@ -220,6 +220,7 @@ fn a_cutout_block_is_flagged_and_never_opaque() {
         &Default::default(),
         &Default::default(),
         &Default::default(),
+        &Default::default(),
     )
     .unwrap();
     let verified =

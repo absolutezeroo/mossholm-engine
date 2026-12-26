@@ -1,0 +1,20 @@
+// Block `mossholm_survival:signal_lamp`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// A full block that glows as long as a signal comes to it (ADR 0075): lit at once, it goes out a fifth of a
+// second after the signal did. Whole, it lets a signal through as stone does (`conducts`): a block that
+// reads one does not unless it says so.
+// `color` is only the map colour; the in-game look is in assets/blocks/signal_lamp.ron.
+(
+    mining: (ticks: 9),
+    color: (140, 84, 48),
+    properties: { "lit": bool },
+    tags: ["mossholm_survival:signals"],
+    components: [
+        signal(
+            conducts: true,
+            reads: [(remembers: "lit", delays: [(when: { "lit": true }, after_ms: 200)])],
+        ),
+    ],
+    permutations: [
+        (when: { "lit": true }, components: [light(level: 15, color: (255, 196, 120))]),
+    ],
+)

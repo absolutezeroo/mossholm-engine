@@ -4,9 +4,10 @@
 mod wire;
 
 use game_protocol::{
-    BlockPush, BoundedList, ChangedCell, ChunkPayload, EncodedChunk, FallenColumn,
-    MAX_CHANGED_CELLS, MAX_CHUNK_PAYLOAD_LEN, MAX_FALLEN_COLUMNS, MAX_PUSHED_CELLS,
-    PayloadTooLarge, SkyMask, WorldToClient,
+    BIOME_COLUMNS, BiomeRun, BlockPush, BoundedList, ChangedCell, ChunkBiomes, ChunkPayload,
+    DayTime, EncodedChunk, FallenColumn, MAX_CHANGED_CELLS, MAX_CHUNK_PAYLOAD_LEN,
+    MAX_FALLEN_COLUMNS, MAX_PUSHED_CELLS, PayloadTooLarge, SkyMask, WeatherNow, WeatherSpell,
+    WorldToClient,
 };
 use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision, ChunkStorage, Face};
 use proptest::prelude::*;
@@ -16,14 +17,16 @@ use wire::{encode, hex};
 /// Largest encoded message: variant (1) + 3 × i32 varint (5 each) + u32 varint (5) +
 /// payload variant (1) + length varint of 65 825 (3) + 65 825 bytes, then the second layer: option
 /// tag (1) and a payload as large, then the sky (ADR 0042): its
-/// variant (1) and 32 × u32 varint (5 each), then the fluid layer (ADR 0047), as the second.
+/// variant (1) and 32 × u32 varint (5 each), then the fluid layer (ADR 0047), as the second, then the
+/// biomes (ADR 0019): their variant (1), the runs' count (2) and 1,024 runs of a column (2 each).
 const MAX_ENCODED_SIZE: usize = 1
     + 15
     + 5
     + (1 + 3 + MAX_CHUNK_PAYLOAD_LEN)
     + (1 + 1 + 3 + MAX_CHUNK_PAYLOAD_LEN)
     + (1 + 32 * 5)
-    + (1 + 1 + 3 + MAX_CHUNK_PAYLOAD_LEN);
+    + (1 + 1 + 3 + MAX_CHUNK_PAYLOAD_LEN)
+    + (1 + 2 + BIOME_COLUMNS * 2);
 
 #[expect(
     clippy::unwrap_used,
@@ -45,6 +48,56 @@ fn sky() -> impl Strategy<Value = SkyMask> {
     ]
 }
 
+/// Any map: a few biomes, cut anywhere, or one a column.
+fn biomes() -> impl Strategy<Value = ChunkBiomes> {
+    let cuts = proptest::collection::vec((any::<u8>(), 0..BIOME_COLUMNS), 0..12);
+    prop_oneof![
+        any::<u8>().prop_map(ChunkBiomes::Uniform),
+        cuts.prop_map(|cuts| {
+            let mut columns = [0; BIOME_COLUMNS];
+            for (biome, from) in cuts {
+                columns[from..].fill(biome);
+            }
+            ChunkBiomes::of(&columns)
+        }),
+        proptest::collection::vec(any::<u8>(), BIOME_COLUMNS).prop_map(|biomes| {
+            let mut columns = [0; BIOME_COLUMNS];
+            columns.copy_from_slice(&biomes);
+            ChunkBiomes::of(&columns)
+        }),
+    ]
+}
+
+/// A map whose neighbouring columns all differ: the largest there is.
+fn checkered() -> ChunkBiomes {
+    ChunkBiomes::of(&std::array::from_fn(|at| (at % 2) as u8))
+}
+
+fn day_time() -> impl Strategy<Value = DayTime> {
+    let times = (any::<u32>(), any::<u64>(), any::<u32>(), any::<u32>());
+    (times, any::<u32>(), any::<bool>()).prop_map(|((tick, clock, day, ticks), rate, running)| {
+        DayTime {
+            tick,
+            clock,
+            day,
+            ticks,
+            rate,
+            running,
+        }
+    })
+}
+
+fn weather() -> impl Strategy<Value = WeatherNow> {
+    let spell =
+        || (any::<u8>(), any::<u64>()).prop_map(|(weather, from)| WeatherSpell { weather, from });
+    let maybe = proptest::option::of;
+    (maybe(spell()), spell(), maybe(spell())).prop_map(|(previous, present, next)| WeatherNow {
+        previous,
+        present,
+        next,
+    })
+}
+
 fn message() -> impl Strategy<Value = WorldToClient> {
     let payload = prop_oneof![
         any::<u16>().prop_map(|b| ChunkPayload::Uniform(BlockId(b))),
@@ -57,8 +110,16 @@ fn message() -> impl Strategy<Value = WorldToClient> {
         ])
     };
     prop_oneof![
-        (chunk_pos(), any::<u32>(), payload, layer(), sky(), layer()).prop_map(
-            |(pos, rev, payload, parts, sky, fluids)| {
+        (
+            chunk_pos(),
+            any::<u32>(),
+            payload,
+            layer(),
+            sky(),
+            layer(),
+            biomes()
+        )
+            .prop_map(|(pos, rev, payload, parts, sky, fluids, biomes)| {
                 WorldToClient::ChunkData {
                     pos,
                     revision: ChunkRevision(rev),
@@ -66,9 +127,9 @@ fn message() -> impl Strategy<Value = WorldToClient> {
                     parts,
                     sky,
                     fluids,
+                    biomes,
                 }
-            }
-        ),
+            }),
         chunk_pos().prop_map(|pos| WorldToClient::ChunkUnload { pos }),
         (chunk_pos(), sky()).prop_map(|(pos, sky)| WorldToClient::SkyChanged { pos, sky }),
         (chunk_pos(), 0..6_usize, any::<u32>()).prop_map(|(at, face, seed)| {
@@ -99,6 +160,8 @@ fn message() -> impl Strategy<Value = WorldToClient> {
                 cells: changed(&cells),
             }),
         Just(WorldToClient::SavesStopped),
+        day_time().prop_map(WorldToClient::DayTime),
+        weather().prop_map(WorldToClient::Weather),
         proptest::collection::vec(
             (chunk_pos(), any::<u16>(), any::<u16>()),
             0..=MAX_FALLEN_COLUMNS
@@ -193,6 +256,7 @@ fn max_chunk_data(
     payload: ChunkPayload,
     parts: Option<ChunkPayload>,
     fluids: Option<ChunkPayload>,
+    biomes: ChunkBiomes,
 ) -> WorldToClient {
     WorldToClient::ChunkData {
         pos: ChunkPos {
@@ -205,6 +269,7 @@ fn max_chunk_data(
         parts,
         sky: SkyMask::Columns([u32::MAX - 1; 32]),
         fluids,
+        biomes,
     }
 }
 
@@ -214,6 +279,7 @@ fn largest_message_round_trips_at_max_size() {
         encoded(vec![0xab; MAX_CHUNK_PAYLOAD_LEN]),
         Some(encoded(vec![0xcd; MAX_CHUNK_PAYLOAD_LEN])),
         Some(encoded(vec![0xef; MAX_CHUNK_PAYLOAD_LEN])),
+        checkered(),
     );
     let bytes = encode(&msg);
     assert_eq!(bytes.len(), MAX_ENCODED_SIZE);
@@ -241,6 +307,7 @@ enum RawWorldToClient {
         parts: Option<RawPayload>,
         sky: SkyMask,
         fluids: Option<RawPayload>,
+        biomes: ChunkBiomes,
     },
 }
 
@@ -259,6 +326,7 @@ fn raw_chunk_data(len: usize) -> Vec<u8> {
         parts: None,
         sky: SkyMask::Open,
         fluids: None,
+        biomes: ChunkBiomes::default(),
     })
 }
 
@@ -271,6 +339,7 @@ fn raw_chunk_data_with_parts(len: usize) -> Vec<u8> {
         parts: Some(RawPayload::Encoded(vec![0x5a; len])),
         sky: SkyMask::Open,
         fluids: None,
+        biomes: ChunkBiomes::default(),
     })
 }
 
@@ -283,6 +352,7 @@ fn raw_chunk_data_with_fluids(len: usize) -> Vec<u8> {
         parts: None,
         sky: SkyMask::Open,
         fluids: Some(RawPayload::Encoded(vec![0x5a; len])),
+        biomes: ChunkBiomes::default(),
     })
 }
 
@@ -295,6 +365,7 @@ fn forged_layout_matches_the_real_one() {
         parts: None,
         sky: SkyMask::Open,
         fluids: None,
+        biomes: ChunkBiomes::default(),
     };
     assert_eq!(raw_chunk_data(MAX_CHUNK_PAYLOAD_LEN), encode(&real));
 }
@@ -322,6 +393,47 @@ fn a_layer_over_the_bound_is_rejected() {
     }
 }
 
+/// The runs `(biome, columns)` as a peer may send them, whatever they hold.
+fn forged_runs(runs: &[(u8, u16)]) -> Result<ChunkBiomes, postcard::Error> {
+    let runs = runs.iter();
+    let runs: Vec<_> = runs
+        .map(|&(biome, columns)| BiomeRun { biome, columns })
+        .collect();
+    let mut bytes = vec![1];
+    bytes.extend(encode(&runs));
+    postcard::from_bytes(&bytes)
+}
+
+/// Runs name each column once: what is read of them never goes past a chunk, nor stops before.
+#[test]
+fn biomes_that_are_not_a_whole_chunk_are_rejected() {
+    let map = forged_runs(&[(3, 1000), (0, 24)]).unwrap();
+    let columns = map.columns();
+    assert_eq!(columns.len(), BIOME_COLUMNS);
+    assert_eq!((columns[999], columns[1000]), (3, 0));
+    for runs in [
+        &[][..],
+        &[(1, 1023)],
+        &[(1, 1025)],
+        &[(1, 1024), (2, 0)],
+        &[(1, u16::MAX), (2, u16::MAX)],
+    ] {
+        assert!(forged_runs(runs).is_err(), "{runs:?}");
+    }
+    let many = [(1, 1); BIOME_COLUMNS + 1];
+    assert!(forged_runs(&many).is_err());
+    assert!(forged_runs(&many[1..]).is_ok());
+    // More runs declared than there may be, then nothing.
+    let huge = [1, 0xff, 0xff, 0xff, 0xff, 0x0f, 1, 1];
+    assert!(postcard::from_bytes::<ChunkBiomes>(&huge).is_err());
+}
+
+#[test]
+fn a_map_of_one_biome_takes_two_bytes() {
+    assert_eq!(encode(&ChunkBiomes::of(&[7; BIOME_COLUMNS])), [0, 7]);
+    assert_eq!(ChunkBiomes::Uniform(7).columns(), [7; BIOME_COLUMNS]);
+}
+
 #[test]
 fn huge_declared_length_is_rejected_without_allocating() {
     // ChunkData, pos (0, 0, 0), revision 0, Encoded, length near u64::MAX, then 3 bytes.
@@ -344,6 +456,7 @@ fn truncated_message_is_an_error_not_a_panic() {
         encoded(vec![7; 40]),
         Some(ChunkPayload::Uniform(BlockId(9))),
         Some(encoded(vec![3; 5])),
+        ChunkBiomes::of(&std::array::from_fn(|at| u8::from(at > 700))),
     ));
     for cut in 0..bytes.len() {
         assert!(postcard::from_bytes::<WorldToClient>(&bytes[..cut]).is_err());
@@ -352,15 +465,22 @@ fn truncated_message_is_an_error_not_a_panic() {
 
 #[test]
 fn unknown_variants_are_rejected() {
-    // WorldToClient variant 15 does not exist (2, 3, 4 and 7, `CellChanged`:
+    // WorldToClient variant 17 does not exist (2, 3, 4 and 7, `CellChanged`:
     // `tests/edit_messages.rs`; 5 is `CommandReply`, protocol v12, and 6 `CommandNames`,
     // v13: `tests/command_messages.rs`; 8 `SkyChanged`, ADR 0042; 9
     // `StructureCollapsed` and 10 `BlocksChanged`, ADR 0045; 11 `FluidsChanged`, ADR 0047;
-    // 12 `SavesStopped`, protocol v15; 13 `ColumnsFell`, ADR 0045; 14 `BlocksPushed`, ADR 0057).
-    assert!(postcard::from_bytes::<WorldToClient>(&[15, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // 12 `SavesStopped`, protocol v15; 13 `ColumnsFell`, ADR 0045; 14 `BlocksPushed`, ADR 0057;
+    // 15 `DayTime`, ADR 0080; 16 `Weather`, ADR 0081).
+    assert!(postcard::from_bytes::<WorldToClient>(&[17, 0, 0, 0, 0, 0, 0, 0]).is_err());
     // A push of nothing, then one to face 6 (there are six).
     assert!(postcard::from_bytes::<WorldToClient>(&[14, 0, 0, 0, 5, 0, 0, 0]).is_ok());
     assert!(postcard::from_bytes::<WorldToClient>(&[14, 0, 0, 0, 6, 0, 0, 0]).is_err());
+    // A day whose clock neither runs nor stands still.
+    assert!(postcard::from_bytes::<WorldToClient>(&[15, 0, 0, 0, 0, 0, 1]).is_ok());
+    assert!(postcard::from_bytes::<WorldToClient>(&[15, 0, 0, 0, 0, 0, 2]).is_err());
+    // A weather whose next one is neither there nor missing.
+    assert!(postcard::from_bytes::<WorldToClient>(&[16, 0, 1, 5, 0]).is_ok());
+    assert!(postcard::from_bytes::<WorldToClient>(&[16, 0, 1, 5, 2]).is_err());
     // A collapse toward face 6 (there are six).
     assert!(postcard::from_bytes::<WorldToClient>(&[9, 0, 0, 0, 6, 0]).is_err());
     // A sky mask of variant 3 does not exist (after a uniform chunk without a second layer).
@@ -370,6 +490,12 @@ fn unknown_variants_are_rejected() {
     // ChunkData whose fluid layer has option tag 2, and one without its fluid layer.
     assert!(postcard::from_bytes::<WorldToClient>(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 2]).is_err());
     assert!(postcard::from_bytes::<WorldToClient>(&[0, 0, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // A chunk without its biomes, and one whose biomes are of variant 2.
+    assert!(postcard::from_bytes::<WorldToClient>(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    let mut chunk = [0; 12];
+    assert!(postcard::from_bytes::<WorldToClient>(&chunk).is_ok());
+    chunk[10] = 2;
+    assert!(postcard::from_bytes::<WorldToClient>(&chunk).is_err());
     // ChunkPayload variant 2 does not exist.
     assert!(postcard::from_bytes::<WorldToClient>(&[0, 0, 0, 0, 0, 2, 0]).is_err());
 }
@@ -388,6 +514,7 @@ fn golden_wire_format() {
                 parts: None,
                 sky: SkyMask::Open,
                 fluids: None,
+                biomes: ChunkBiomes::default(),
             },
         ),
         (
@@ -403,6 +530,7 @@ fn golden_wire_format() {
                 parts: None,
                 sky: SkyMask::Closed,
                 fluids: None,
+                biomes: ChunkBiomes::default(),
             },
         ),
         (
@@ -414,6 +542,7 @@ fn golden_wire_format() {
                 parts: None,
                 sky: SkyMask::Open,
                 fluids: None,
+                biomes: ChunkBiomes::default(),
             },
         ),
         (
@@ -430,6 +559,19 @@ fn golden_wire_format() {
                     rows
                 }),
                 fluids: None,
+                biomes: ChunkBiomes::default(),
+            },
+        ),
+        (
+            "uniform air, its first 1000 columns of biome 2, the others of none",
+            WorldToClient::ChunkData {
+                pos: ChunkPos::default(),
+                revision: ChunkRevision(0),
+                payload: ChunkPayload::Uniform(BlockId::AIR),
+                parts: None,
+                sky: SkyMask::Open,
+                fluids: None,
+                biomes: ChunkBiomes::of(&std::array::from_fn(|at| if at < 1000 { 2 } else { 0 })),
             },
         ),
         (
@@ -474,6 +616,7 @@ fn golden_wire_format() {
                 parts: None,
                 sky: SkyMask::Open,
                 fluids: Some(ChunkPayload::Uniform(BlockId(301))),
+                biomes: ChunkBiomes::default(),
             },
         ),
         (
@@ -507,6 +650,45 @@ fn golden_wire_format() {
                 300,
                 vec![[0, 0, 0], [1, 0, 0], [-1, -2, 0]],
             ),
+        ),
+        (
+            "tick 1000, clock 5000: 37800 ticks into day 3, at the usual rate, running",
+            WorldToClient::DayTime(DayTime {
+                tick: 1_000,
+                clock: 5_000,
+                day: 3,
+                ticks: 37_800,
+                rate: 65_536,
+                running: true,
+            }),
+        ),
+        (
+            "weather 0 until clock 5000, 2 since, 1 from 20000",
+            WorldToClient::Weather(WeatherNow {
+                previous: Some(WeatherSpell {
+                    weather: 0,
+                    from: 0,
+                }),
+                present: WeatherSpell {
+                    weather: 2,
+                    from: 5_000,
+                },
+                next: Some(WeatherSpell {
+                    weather: 1,
+                    from: 20_000,
+                }),
+            }),
+        ),
+        (
+            "weather 3 since clock 90, no end known",
+            WorldToClient::Weather(WeatherNow {
+                previous: None,
+                present: WeatherSpell {
+                    weather: 3,
+                    from: 90,
+                },
+                next: None,
+            }),
         ),
     ];
     let dump: String = cases

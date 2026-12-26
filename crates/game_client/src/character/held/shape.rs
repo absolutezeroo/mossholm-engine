@@ -12,6 +12,7 @@ use game_voxel::{
     BlockFlags, BlockId, BlockRegistry, Face,
     appearance::{BlockAppearances, FaceFlags, FaceTexture, MODEL_UNITS, ModelQuad, Moved},
     mesher::texture_axes,
+    registry::Links,
 };
 
 use crate::content::ItemPicture;
@@ -192,7 +193,7 @@ pub fn of_picture(picture: &ItemPicture) -> Shape {
 
 /// `block` as large as in the world, its middle at the origin; `None` for one of no shape. It is its
 /// free model, and the boxes the crosshair takes unless the model is all there is to see; its images
-/// are those of its default look, still and without glow.
+/// are those of its default look, still and without glow; a wire is the one that stands alone.
 pub fn of_block(
     blocks: &BlockRegistry,
     looks: &BlockAppearances,
@@ -207,7 +208,7 @@ pub fn of_block(
         shapes.selection.boxes()
     };
     let model: Vec<(&ModelQuad, FaceTexture, bool)> = models
-        .faces(block, Moved::default(), 0)
+        .faces(block, Moved::default(), 0, Links::CROSS)
         .filter_map(|face| {
             let quad = models.quads().get(usize::from(face.quad))?;
             Some((quad, face.texture, face.both_sides))

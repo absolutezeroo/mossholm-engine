@@ -1,0 +1,29 @@
+// Block `mossholm_survival:signal_subtractor`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// Weighs a signal against another (ADR 0075): what comes to its front, the side of the player who placed
+// it, goes out by its back a tenth of a second later, as strong as it came:
+// what is left of it once the strongest signal of its sides is taken away.
+// A block of its own: facing four ways with sixteen strengths, it has all the states a block may.
+// `mossholm_survival:signal_comparator` compares them.
+// `color` is only the map colour; the in-game look is in assets/blocks/signal_subtractor.ron.
+(
+    mining: (ticks: 10),
+    color: (125, 125, 125),
+    opaque: false,
+    properties: { "power": int(0, 15) },
+    tags: ["mossholm_survival:signals"],
+    components: [
+        orientable(family: horizontal),
+        requires_support(side: below),
+        shape(collision: boxes([(0, 0, 0, 16, 2, 16)]), selection: boxes([(0, 0, 0, 16, 2, 16)])),
+        signal(
+            gives: [(shows: "power", sides: [back], through: [back])],
+            compares: (
+                shows: "power",
+                sides: [front],
+                against: [left, right],
+                subtracts: true,
+                after_ms: 100,
+            ),
+        ),
+    ],
+)

@@ -5,6 +5,30 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v37 — 2026-12-26
+
+- The weather (ADR 0081). New variant 16 of `WorldToClient`, `Weather(WeatherNow)` on `WorldChannel`: `previous`, an option of a spell, `present`, a spell, `next`, an option of a spell; a spell is a raw byte, the place of its weather from 0 among those the rules of the world's sky list (in the registry snapshot since v35), and a varint `u64`, the world's clock when it begins. Sent to each client when its player enters the world, to all when a spell begins or when a person asks for another weather; never by a timer, and never in a world whose sky has no weather. The client goes from `present` to `next` by itself. Nothing tells the secret the weather is drawn with, nor what follows `next`.
+- No client message: `/weather` is a command like the others.
+- Goldens, for the owner's review: `world_to_client` (two lines added); `PROTOCOL_VERSION` 37: the LAN token request's and announcement's version byte becomes `25` (`tests/lan_golden.rs`).
+
+## v36 — 2026-12-26
+
+- The biome of each column of a chunk (ADR 0019, amendment of 2026-12-26). `WorldToClient::ChunkData` ends with `biomes`: a variant, then for 0 one raw byte, the biome of every column, and for 1 a list of at most 1,024 runs, row by row (`x + 32 z`), each a raw byte, its biome, and a varint `u16`, the columns it goes on for. A biome is its place, from 1, among those the rules of the world's sky list (in the registry snapshot since v35), 0 for any other. Runs that do not name each of the 1,024 columns once are refused at decode; a place past the list is read as 0. Two bytes for most chunks, some 100 where biomes meet, 2,051 at most.
+- Goldens, for the owner's review: `world_to_client` (each chunk ends with `00 00`, one line added); `PROTOCOL_VERSION` 36: the LAN token request's and announcement's version byte becomes `24` (`tests/lan_golden.rs`).
+
+## v35 — 2026-12-26
+
+- Content version 21 is used by no version.
+- Skies (ADR 0080, ADR 0081; `CONTENT_HASH_VERSION` 23): the registry snapshot's preimage ends, after the screens, with a list of the skies' rules in name order, then an option (one byte, then a varint) of the place of the one worlds have. A sky: its name; its parts of the day (at most 8: name, the hour it begins at in thousandths, the seconds it lasts); the hour a world begins at in thousandths; the days of its cycle (a raw byte); its biomes (at most 255: name, what falls there 0 warm, 1 cold, 2 nothing, an option of the height it falls cold from); an option of its first weather's place; its weathers (at most 64: name, the least and the most seconds it lasts, the seconds it takes to come, how much falls in thousandths, then the weathers it comes after, each its place and a weight). Checked by the client as a pack's file is, each list's length before it is allocated.
+- `WorldToClient::DayTime`, appended last (index 15), on the `World` channel (ADR 0080): the server's tick, the world's clock then (a `u64`), the number of the day, the ticks since it began, the rate of the hours in 1/65,536 (`0` stands still), and whether the clock runs. Sent when a player enters the world, when a command moves the hour and when the clock stops or starts; at most 32 bytes. The client computes the hour from it and from the parts of the sky's day; it bounds the rate and the ticks itself.
+- Goldens, for the owner's review: `world_to_client` (one line added); `the_preimage_layout_is_pinned` (the version byte `17`, two `00` at the end: no sky, none for worlds); `PROTOCOL_VERSION` 35: the LAN token request's and announcement's version byte becomes `23` (`tests/lan_golden.rs`).
+
+## v34 — 2026-12-26
+
+- `CONTENT_HASH_VERSION` 21 is not used here: it is set aside for a change that comes after this one.
+- Where a wire goes (ADR 0075, amendment of 2026-12-26; `CONTENT_HASH_VERSION` 22): in the registry snapshot, each block type ends, after what mining it takes, with an option of what it shows of signals: `00`, or `01`, then for each of its states (a varint count, the type's own) one byte of the sides by which a wire is drawn to it (a bit each, `1 << Face`), then three `bool`s: it conducts, it is a wire that points, it climbs. The client works out from it how each wire is drawn; how strong a signal is stays the server's. It refuses a count that is not the type's, or a side that is none.
+- Goldens, for the owner's review: `the_preimage_layout_is_pinned` (the version byte `16`, a `00` after each type); `PROTOCOL_VERSION` 34: the LAN token request's and announcement's version byte becomes `22` (`tests/lan_golden.rs`).
+
 ## v33 — 2026-12-26
 
 - The packs of the world (ADR 0072, amendment of 2026-12-26). `PreGameToClient::Announce { content_hash, packs }`: after the hash, the ids of the packs the server's world plays with, in load order, the engine's first: a list of at most `MAX_WORLD_PACKS` = 256 texts of at most `MAX_PACK_ID_BYTES` = 64 bytes, both checked at decode. The client draws players with what those of its own packs bring, and leaves the ids it has no pack for. A server whose packs do not fit does not start.

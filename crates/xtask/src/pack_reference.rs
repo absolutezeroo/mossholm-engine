@@ -45,7 +45,7 @@ const fn kind(
 }
 
 /// In the order of the index. A type several kinds share is on the page of the first.
-const KINDS: [Kind; 20] = [
+const KINDS: [Kind; 22] = [
     kind(
         "pack",
         "pack.ron",
@@ -100,6 +100,18 @@ const KINDS: [Kind; 20] = [
         "screens/<name>.ron",
         "ScreenDef",
         "A screen, on the server's side: what it binds.",
+    ),
+    kind(
+        "skies",
+        "skies/<name>.ron",
+        "SkyRulesFile",
+        "The day and the weather of a sky: its rules.",
+    ),
+    kind(
+        "sky-looks",
+        "assets/skies/<name>.ron",
+        "SkyLookFile",
+        "What a sky looks like, hour by hour, by biome and by weather.",
     ),
     kind(
         "worldgen",
@@ -164,7 +176,7 @@ const KINDS: [Kind; 20] = [
 ];
 
 /// Types read from RON that no pack holds, and why.
-const NOT_IN_PACKS: [(&str, &str); 14] = [
+const NOT_IN_PACKS: [(&str, &str); 15] = [
     (
         "Body",
         "a body once put together, for the snapshot; a pack writes `BodyFile`",
@@ -174,6 +186,7 @@ const NOT_IN_PACKS: [(&str, &str); 14] = [
     ("Format", REPORT),
     ("PackReport", REPORT),
     ("PropertyReport", REPORT),
+    ("SkyReport", REPORT),
     ("StateReport", REPORT),
     ("TagReport", REPORT),
     ("TypeReport", REPORT),
@@ -198,10 +211,11 @@ const READ_APART: [(&str, &str, &str); 2] = [
 ];
 
 /// What the functions named by `deserialize_with` read: `None`, what the field's type says.
-const READERS: [(&str, Option<&str>); 7] = [
+const READERS: [(&str, Option<&str>); 8] = [
     ("some", None),
     ("unique_faces", None),
     ("named_fields", None),
+    ("unique_names", None),
     ("script_params", Some("a value, a list or a map")),
     ("blocks", Some("number of blocks")),
     ("half_blocks", Some("number of blocks")),

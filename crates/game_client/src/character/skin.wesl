@@ -9,19 +9,19 @@
 
 import bevy_pbr::render::{
     pbr_fragment::pbr_input_from_standard_material,
-    pbr_functions::main_pass_post_lighting_processing,
     forward_io::{VertexOutput, FragmentOutput},
 };
 import bevy_pbr::render::mesh_functions::get_tag;
-import game_client::shading::lighting::{HeldLight, ShadingLook, shade_lit};
+import game_client::shading::frame_light::FrameLight;
+import game_client::shading::lighting::{ShadingLook, shade_lit, with_fog};
 
 // `game_client::shading::lighting::ShadingLook`, at `SHADING_LOOK_BINDING` (checked by a test there).
 @group(constants::MATERIAL_BIND_GROUP) @binding(110)
 var<uniform> shading_look: ShadingLook;
 
-// `game_client::shading::held_light::HeldLight`, at `HELD_LIGHT_BINDING`.
+// `game_client::shading::frame_light::FrameLight`, at `FRAME_LIGHT_BINDING`.
 @group(constants::MATERIAL_BIND_GROUP) @binding(111)
-var<storage, read> held_light: HeldLight;
+var<storage, read> frame_light: FrameLight;
 
 // Every skin layer of the shape: (shade, channel code, 0, coverage) as integers.
 @group(constants::MATERIAL_BIND_GROUP) @binding(112)
@@ -108,8 +108,8 @@ fn fragment(
 
     var out: FragmentOutput;
     let light = tag_light(tag);
-    out.color = shade_lit(pbr_input, NO_OCCLUSION, light, shading_look, held_light);
+    out.color = shade_lit(pbr_input, NO_OCCLUSION, light, shading_look, frame_light);
     // Fog and alpha premultiplication (the camera has no tonemapping, ADR 0044).
-    out.color = main_pass_post_lighting_processing(pbr_input, out.color);
+    out.color = with_fog(pbr_input, out.color, frame_light);
     return out;
 }

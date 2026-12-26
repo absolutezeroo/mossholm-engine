@@ -102,6 +102,7 @@ pub fn server(now: Instant, join: JoinLimits) -> (App, SocketAddr) {
         Default::default(),
         &Default::default(),
         Default::default(),
+        Default::default(),
         &[],
     )
     .unwrap();

@@ -110,7 +110,7 @@ pub(crate) struct ViewChange {
 }
 
 /// Bytes a `WorldToClient` message counts against the budget: a chunk's encoded blocks and
-/// its encoded second and fluid layers (a layer the budget did not count would
+/// its encoded second and fluid layers, with the runs of its biomes (a layer the budget did not count would
 /// let mixed cells send a chunk's worth of bytes past it).
 pub fn message_cost(message: &WorldToClient) -> usize {
     let encoded = |payload: &ChunkPayload| match payload {
@@ -122,10 +122,12 @@ pub fn message_cost(message: &WorldToClient) -> usize {
             payload,
             parts,
             fluids,
+            biomes,
             ..
         } => {
             let layers = [parts, fluids].into_iter().flatten();
-            MESSAGE_OVERHEAD + encoded(payload) + layers.map(encoded).sum::<usize>()
+            let layers = layers.map(encoded).sum::<usize>();
+            MESSAGE_OVERHEAD + encoded(payload) + layers + biomes.heap_bytes()
         }
         _ => MESSAGE_OVERHEAD,
     }

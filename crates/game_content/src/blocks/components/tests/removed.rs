@@ -161,13 +161,15 @@ fn falling_is_read_per_type_into_the_server_table() {
             &loaded.registry,
             &loaded.items,
             &loaded.bodies,
-            &loaded.screens
+            &loaded.screens,
+            &loaded.skies
         ),
         crate::content_hash(
             &without.registry,
             &without.items,
             &without.bodies,
-            &without.screens
+            &without.screens,
+            &without.skies
         )
     );
 }

@@ -27,7 +27,7 @@ use bevy::prelude::*;
 use game_content::{ContentHash, snapshot::verify_snapshot};
 use game_net::PreGameChannel;
 use game_protocol::{PreGameToClient, PreGameToServer, RefusalReason, WireContentHash};
-use game_sim::{Blocks, Bodies, Items};
+use game_sim::{Blocks, Bodies, Items, Skies};
 use lightyear::prelude::client::{Client, Connected, Connecting, Disconnect};
 use lightyear::prelude::{MessageReceiver, MessageSender, MessageSystems};
 
@@ -35,6 +35,7 @@ use super::connection::ConnectionSettings;
 use super::inventory::ServerScreens;
 use crate::app_state::AppState;
 use crate::player::control::LocalPlayer;
+use crate::skies::looks::WorldPacks;
 use crate::terrain::chunks::{Appearances, PackLooks};
 use crate::terrain::look_files::LookFiles;
 use crate::texts::Said;
@@ -69,7 +70,8 @@ struct RequestedSnapshot {
 }
 
 /// The packs the server's world plays with, installed here or not: installed with its registry,
-/// gone with it. They choose what players look like (`crate::character`).
+/// gone with it. They choose what players look like (`crate::character`), and the sky
+/// ([`WorldPacks`]).
 #[derive(Resource, Clone, PartialEq, Eq, Debug)]
 pub(crate) struct ServerPacks(pub BTreeSet<String>);
 
@@ -246,7 +248,7 @@ fn answer_pre_game(
                             continue;
                         }
                     };
-                    let (registry, items, _, screens) = verified.into_parts();
+                    let (registry, items, _, screens, skies) = verified.into_parts();
                     if let Some(looks) = looks.as_ref() {
                         let resolved = looks.0.resolve(&registry);
                         if !resolved.missing.is_empty() {
@@ -294,8 +296,11 @@ fn answer_pre_game(
                     );
                     commands.insert_resource(Blocks(registry));
                     commands.insert_resource(Items(items));
-                    commands.insert_resource(ServerPacks(std::mem::take(&mut requested.packs)));
+                    let packs = std::mem::take(&mut requested.packs);
+                    commands.insert_resource(WorldPacks(Some(packs.clone())));
+                    commands.insert_resource(ServerPacks(packs));
                     commands.insert_resource(ServerScreens(screens));
+                    commands.insert_resource(Skies(skies));
                     commands.insert_resource(bodies);
                     installed = true;
                     sender.send::<PreGameChannel>(PreGameToServer::Ready {

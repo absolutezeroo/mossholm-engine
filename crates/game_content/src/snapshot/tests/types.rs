@@ -50,14 +50,14 @@ fn a_block_tag_goes_through_the_snapshot() {
 #[test]
 fn a_tag_table_past_its_bounds_is_refused() {
     let canonical = preimage_of(&typed_lamp());
-    // No block tag, no item type, no body nor one players have, no screen: a table takes the
-    // first one's place.
-    let ends_without_tags = canonical.ends_with(&[0, 0, 0, 0, 0]);
+    // No block tag, no item type, no body nor one players have, no screen, no sky nor one
+    // worlds have: a table takes the first one's place.
+    let ends_without_tags = canonical.ends_with(&[0; 7]);
     assert!(ends_without_tags);
     let with = |table: &[u8]| {
-        let mut bytes = canonical[..canonical.len() - 5].to_vec();
+        let mut bytes = canonical[..canonical.len() - 7].to_vec();
         bytes.extend_from_slice(table);
-        bytes.extend_from_slice(&[0, 0, 0, 0]);
+        bytes.extend_from_slice(&[0; 6]);
         bytes
     };
     // One tag `core:t` naming type 9, which the snapshot does not hold.
@@ -518,4 +518,62 @@ fn the_cells_of_a_block_are_bounded_and_checked() {
             "{offset} {byte}"
         );
     }
+}
+
+/// Where wires go is sent for each state; a side that is none, one state too few and a tag that is none
+/// are refused.
+#[test]
+fn a_part_in_signals_is_bounded_and_checked() {
+    let wire = r#"(color: (1, 1, 1), opaque: false, properties: { "power": int(0, 15) }, components: [
+        signal(carries: (shows: "power", climbs: true, points: true))])"#;
+    let registry = crate::blocks::load_engine_pack(
+        crate::test_support::ENGINE_DIR,
+        crate::test_support::ENGINE_MANIFEST,
+        &[
+            ("air.ron", "(solid: false, opaque: false, color: (0, 0, 0))"),
+            ("wire.ron", wire),
+        ],
+    )
+    .unwrap();
+    let canonical = preimage_of(&registry);
+    let verified = verify_cached(hash_preimage(&canonical), &canonical).unwrap();
+    let signal = |registry: &BlockRegistry| {
+        let wire = registry.type_of("mossholm:wire").unwrap();
+        registry.type_signal(wire).cloned()
+    };
+    assert_eq!(signal(verified.registry()), signal(&registry));
+    // There, sixteen states joined by all six sides, conducting nothing, pointing and climbing.
+    let mut part = vec![1, 16];
+    part.extend([0x3f; 16]);
+    part.extend([0, 1, 1]);
+    let at = canonical
+        .windows(part.len())
+        .position(|window| window == part)
+        .unwrap();
+    let with = |at: usize, byte: u8| {
+        let mut bytes = canonical.clone();
+        *bytes.get_mut(at).unwrap() = byte;
+        verify_cached(hash_preimage(&bytes), &bytes)
+    };
+    assert_eq!(with(at, 2).unwrap_err(), SnapshotError::BadOption(2));
+    assert!(matches!(
+        with(at + 1, 65),
+        Err(SnapshotError::TooMany {
+            what: "states of a signal",
+            ..
+        })
+    ));
+    let bad_signal = |refused| {
+        matches!(
+            refused,
+            Err(SnapshotError::InvalidRegistry(RegistryError::Type(
+                game_voxel::registry::TypeError::BadSignal(_)
+            )))
+        )
+    };
+    assert!(bad_signal(with(at + 2, 0x40)));
+    let mut fewer = canonical.clone();
+    *fewer.get_mut(at + 1).unwrap() = 15;
+    fewer.remove(at + 2);
+    assert!(bad_signal(verify_cached(hash_preimage(&fewer), &fewer)));
 }

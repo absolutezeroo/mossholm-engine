@@ -147,3 +147,61 @@ fn a_database_whose_clock_is_damaged_says_so_through_the_client_and_the_probe() 
     ));
     world.writer.shutdown().unwrap();
 }
+
+/// What is counted from the clock is written with it, or not at all.
+#[test]
+fn what_a_tick_keeps_beside_the_clock_goes_with_it() {
+    let day = |text: &str, clock| TickBatch {
+        meta: vec![MetaChange {
+            key: MetaKey::DayAnchor,
+            value: Some(text.to_owned()),
+        }],
+        ..at(clock)
+    };
+    let temp = TempDir::new("clock-meta");
+    block_on(async {
+        let db = open(&temp).await;
+        let stored = async |db: &crate::database::Database| match db
+            .handle(Request::GetMeta(MetaKey::DayAnchor))
+            .await
+        {
+            Ok(Outcome::Meta(stored)) => stored,
+            other => panic!("no answer: {other:?}"),
+        };
+        assert_eq!(stored(&db).await, None);
+        commit(&db, day("one", 10)).await;
+        commit(&db, day("two", 20)).await;
+        assert_eq!(stored(&db).await.as_deref(), Some("two"));
+        // Refused with its tick: nothing of either is written.
+        let refused = try_commit(&db, day("back", 5)).await;
+        assert!(matches!(refused, Err(DbError::ClockBack { clock: 5 })));
+        assert_eq!(stored(&db).await.as_deref(), Some("two"));
+        db.close().await.unwrap();
+    });
+}
+
+#[test]
+fn a_tick_writes_only_the_keys_that_are_its_own_and_each_once() {
+    let batch = |keys: &[(MetaKey, usize)]| TickBatch {
+        meta: (keys.iter())
+            .map(|(key, bytes)| MetaChange {
+                key: *key,
+                value: Some("x".repeat(*bytes)),
+            })
+            .collect(),
+        ..TickBatch::default()
+    };
+    assert!(check(&batch(&[(MetaKey::DayAnchor, MAX_TICK_META_BYTES)])).is_ok());
+    assert!(check(&batch(&[(MetaKey::Weather, 1), (MetaKey::DayAnchor, 1)])).is_ok());
+    for refused in [
+        &[(MetaKey::DayAnchor, MAX_TICK_META_BYTES + 1)][..],
+        &[(MetaKey::DayAnchor, 1), (MetaKey::DayAnchor, 1)],
+        &[(MetaKey::WorldClock, 1)],
+        &[(MetaKey::ContentHash, 1)],
+    ] {
+        assert!(matches!(
+            check(&batch(refused)),
+            Err(DbError::InvalidBatch(_))
+        ));
+    }
+}

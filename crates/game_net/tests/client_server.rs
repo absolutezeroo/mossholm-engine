@@ -323,6 +323,7 @@ fn world_messages_reach_the_client_in_order() {
         parts: None,
         sky: game_protocol::SkyMask::Closed,
         fluids: None,
+        biomes: game_protocol::ChunkBiomes::default(),
     };
     let sent = vec![
         big,
@@ -333,6 +334,7 @@ fn world_messages_reach_the_client_in_order() {
             parts: None,
             sky: game_protocol::SkyMask::Open,
             fluids: None,
+            biomes: game_protocol::ChunkBiomes::default(),
         },
         WorldToClient::ChunkUnload {
             pos: ChunkPos { x: 1, y: -2, z: 3 },
@@ -387,6 +389,7 @@ fn what_a_peer_has_not_confirmed_is_counted_until_its_packets_acknowledge_it() {
         parts: None,
         sky: game_protocol::SkyMask::Open,
         fluids: None,
+        biomes: game_protocol::ChunkBiomes::default(),
     };
     let unload = |x| WorldToClient::ChunkUnload {
         pos: ChunkPos { x, y: 0, z: 0 },

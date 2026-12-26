@@ -65,8 +65,10 @@ pub(crate) enum Event {
     SteppedOff,
     Entered,
     Left,
-    /// A signal it reads came or went ([`super::signals`]).
-    Signal,
+    /// A signal it reads this way came or went ([`super::signals`]).
+    Signal(u8),
+    /// One came, which it answers this way even if it went since.
+    Pulse(u8),
 }
 
 /// The rules of every block that answers, on a world's ids.

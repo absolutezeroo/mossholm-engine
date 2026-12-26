@@ -1,0 +1,122 @@
+//! `/weather` (capability `mossholm.weather`, a cheat; ADR 0081): says what weather it is, or chooses
+//! it. `set` takes the name of a weather of the world's sky, whole or without its pack where one alone
+//! ends so, and how many seconds it holds, for ever when left out; `free` lets the weather go on by
+//! itself. What it was before stays: only what comes changes.
+
+use bevy::prelude::*;
+use game_content::skies::SkyRules;
+use game_protocol::ReplyText;
+use game_sim::{Skies, TICK_HZ};
+
+use super::{AppCommandExt, CommandCall, CommandResult};
+use crate::command::{ArgKind, ArgSpec, ArgValue, CommandSpec};
+use crate::roles::WEATHER;
+use crate::skies::{MAX_FORCED, Refused, WorldWeather};
+use crate::world::{ChunkSaves, WorldClock};
+
+/// What `/weather` does, the place of the first word being the constant below.
+const ACTIONS: [&str; 2] = ["set", "free"];
+const SET: usize = 0;
+
+/// The longest one may ask for: a week.
+const MOST_SECONDS: i64 = 7 * 24 * 60 * 60;
+
+pub(super) fn register(app: &mut App) {
+    let actions = ACTIONS.map(str::to_owned).to_vec();
+    let seconds = ArgKind::Integer {
+        min: 1,
+        max: MOST_SECONDS,
+    };
+    app.add_command(
+        CommandSpec {
+            name: "weather".to_owned(),
+            description: "Say the weather, choose it, or let it go on by itself".to_owned(),
+            capability: WEATHER.to_owned(),
+            args: vec![
+                ArgSpec::optional("action", ArgKind::Choice(actions)),
+                ArgSpec::optional("weather", ArgKind::Word),
+                ArgSpec::optional("seconds", seconds),
+            ],
+        },
+        weather,
+    );
+}
+
+fn weather(
+    In(call): In<CommandCall>,
+    clock: Res<'_, WorldClock>,
+    skies: Option<Res<'_, Skies>>,
+    mut weather: ResMut<'_, WorldWeather>,
+    mut saves: ResMut<'_, ChunkSaves>,
+) -> CommandResult {
+    let now = clock.ticks();
+    let none = || ReplyText::new("mossholm.weather.none", &[]);
+    let sky = skies.as_deref().and_then(|skies| skies.world());
+    let (_, rules) = sky.ok_or_else(none)?;
+    if weather.at(rules, now).is_none() {
+        return Err(none());
+    }
+    if let Some(&ArgValue::Choice(action)) = call.args.first() {
+        let asked = if action == SET {
+            let word = match call.args.get(1) {
+                Some(ArgValue::Word(word)) => word.as_str(),
+                _ => "",
+            };
+            let lasts = match call.args.get(2) {
+                Some(&ArgValue::Integer(seconds)) => u64::try_from(seconds).ok(),
+                _ => None,
+            };
+            let name = named(rules, word).ok_or_else(|| {
+                let names: Vec<&str> = rules.weathers.iter().map(|(name, _)| &**name).collect();
+                ReplyText::new("mossholm.weather.unknown", &[word, &names.join(", ")])
+            })?;
+            Some((name, lasts.map(|lasts| lasts * u64::from(TICK_HZ))))
+        } else {
+            None
+        };
+        weather
+            .force(asked, now, &mut saves)
+            .map_err(|refused| match refused {
+                Refused::Halted => ReplyText::new("mossholm.saves.halted", &[]),
+                Refused::Full => {
+                    ReplyText::new("mossholm.weather.too_many", &[&MAX_FORCED.to_string()])
+                }
+            })?;
+    }
+    Ok(said(&weather, rules, now).unwrap_or_else(none))
+}
+
+/// The weather `word` names: whole, or without its pack where one alone ends so.
+fn named<'a>(rules: &'a SkyRules, word: &str) -> Option<&'a str> {
+    let names = || rules.weathers.iter().map(|(name, _)| name.as_str());
+    if let Some(name) = names().find(|name| *name == word) {
+        return Some(name);
+    }
+    let mut found = names().filter(|name| {
+        let stem = name.split_once(':').map(|(_, stem)| stem);
+        stem == Some(word)
+    });
+    let name = found.next()?;
+    found.next().is_none().then_some(name)
+}
+
+/// The weather at `clock`, and the minutes left of it.
+fn said(weather: &WorldWeather, rules: &SkyRules, clock: u64) -> Option<ReplyText> {
+    let present = weather.at(rules, clock)?;
+    let (name, _) = rules.weathers.get(usize::from(present.weather))?;
+    let Some(until) = present.until else {
+        return Some(ReplyText::new("mossholm.weather.held", &[name]));
+    };
+    let minutes = until
+        .saturating_sub(clock)
+        .div_ceil(u64::from(TICK_HZ) * 60);
+    let key = if weather.is_forced(rules, clock) {
+        "mossholm.weather.asked"
+    } else {
+        "mossholm.weather.now"
+    };
+    Some(ReplyText::new(key, &[name, &minutes.to_string()]))
+}
+
+#[cfg(test)]
+mod tests;

@@ -132,6 +132,8 @@ pub(super) fn type_def_len(
             crate::content_hash::write_multi_cell(def.multi_cell.as_ref(), &mut bytes);
             // What mining it takes (ADR 0021).
             crate::content_hash::write_mining(def.mining.as_ref(), &mut bytes);
+            // What it shows of signals (ADR 0075).
+            crate::content_hash::write_signal(def.signal.as_ref(), &mut bytes);
             bytes.len()
         }
         // What each state takes from block light (ADR 0042): three bytes a state, or none.

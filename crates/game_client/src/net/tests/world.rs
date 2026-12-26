@@ -8,6 +8,7 @@ use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision};
 use super::{CENTER, Net, app_state, one_block_world, uniform};
 use crate::AppState;
 use crate::net::view_distance::GrantedViewDistance;
+use crate::skies::biomes::BiomeMaps;
 use crate::terrain::chunks::ChunkEntities;
 use crate::terrain::light::TerrainLight;
 use crate::terrain::meshing::{MeshQueue, MeshingSettings};
@@ -122,6 +123,7 @@ fn invalid_chunks_are_dropped_and_the_stream_goes_on() {
             parts: None,
             sky: game_protocol::SkyMask::Open,
             fluids: None,
+            biomes: game_protocol::ChunkBiomes::default(),
         },
         // Unloading an unknown chunk is not an error (ADR 0014).
         WorldToClient::ChunkUnload {
@@ -133,6 +135,35 @@ fn invalid_chunks_are_dropped_and_the_stream_goes_on() {
     net.step_until(|net| net.client_world().chunk_positions().count() > 0);
     let stored: Vec<_> = net.client_world().chunk_positions().collect();
     assert_eq!(stored, [marker]);
+}
+
+/// The biomes of a column of chunks come with its chunks and go with the last of them, and with
+/// the world.
+#[test]
+fn the_biomes_follow_the_chunks_held() {
+    let mut net = Net::new();
+    let (low, high) = (ChunkPos::new(0, 0, 0), ChunkPos::new(0, 1, 0));
+    let of = |pos, biome| {
+        let mut message = uniform(pos, BlockId::AIR);
+        if let WorldToClient::ChunkData { biomes, .. } = &mut message {
+            *biomes = game_protocol::ChunkBiomes::Uniform(biome);
+        }
+        message
+    };
+    let here = |net: &Net| {
+        let maps = net.client.world().resource::<BiomeMaps>();
+        maps.at(5, 5)
+    };
+    // A biome past the sky's list is one it does not name: nothing to refuse.
+    net.send([of(low, 3), of(high, 250)]);
+    net.step_until(|net| here(net) == Some(250));
+    net.send([WorldToClient::ChunkUnload { pos: low }]);
+    for _ in 0..20 {
+        net.step();
+    }
+    assert_eq!(here(&net), Some(250));
+    net.send([WorldToClient::ChunkUnload { pos: high }]);
+    net.step_until(|net| here(net).is_none());
 }
 
 /// The server's view distance answer becomes the granted view distance (the fog's), the
@@ -327,6 +358,7 @@ fn one_block_chunks(stone: BlockId, first: i32, count: i32) -> Vec<WorldToClient
             parts: None,
             sky: game_protocol::SkyMask::Open,
             fluids: None,
+            biomes: game_protocol::ChunkBiomes::default(),
         })
         .collect()
 }

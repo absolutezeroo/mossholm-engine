@@ -5,10 +5,10 @@ use std::num::NonZeroU16;
 
 use game_persistence::{
     Checkpoint, ChunkBlob, ChunkKey, ColumnKey, IdentityKey, ItemOp, ItemOwner, ItemSlot,
-    JournalEdit, NewPlayer, PermissionActor, PermissionChange, PlayerJoin, PlayerSave,
-    PlayerSession, PlayerSnapshot, SURFACE_COLUMNS, SkyRow, SkyWrite, Stack, StoredCapability,
-    StoredGrants, StoredPlayer, StoredStack, StoredTimed, SurfaceEntry, SurfaceWrite, TickBatch,
-    TimedRecord, TimedRelease, TimedWrite,
+    JournalEdit, MetaChange, MetaKey, NewPlayer, PermissionActor, PermissionChange, PlayerJoin,
+    PlayerSave, PlayerSession, PlayerSnapshot, SURFACE_COLUMNS, SkyRow, SkyWrite, Stack,
+    StoredCapability, StoredGrants, StoredPlayer, StoredStack, StoredTimed, SurfaceEntry,
+    SurfaceWrite, TickBatch, TimedRecord, TimedRelease, TimedWrite,
 };
 use game_protocol::{ChunkPayload, EncodedChunk, ItemId, PlayerId};
 use game_voxel::{
@@ -199,6 +199,11 @@ impl Workload {
         self.clock += self.clock_rng.below(4);
         let mut batch = TickBatch {
             clock: Some(self.clock),
+            // What is counted from the clock (ADR 0080): here, the clock itself.
+            meta: vec![MetaChange {
+                key: MetaKey::DayAnchor,
+                value: Some(self.clock.to_string()),
+            }],
             ..TickBatch::default()
         };
         self.next_players(&mut batch);

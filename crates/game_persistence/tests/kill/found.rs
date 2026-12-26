@@ -3,8 +3,8 @@
 use std::path::Path;
 
 use game_persistence::{
-    ChunkBlob, DbSettings, IdentityKey, IdentityProvider, PlayerLookup, SkyRow, StoredPlayer,
-    StoredTimed, SurfaceEntry, WorldDb,
+    ChunkBlob, DbSettings, IdentityKey, IdentityProvider, MetaKey, PlayerLookup, SkyRow,
+    StoredPlayer, StoredTimed, SurfaceEntry, WorldDb,
 };
 use game_voxel::{BlockId, ChunkRevision, ChunkStorage};
 
@@ -84,6 +84,15 @@ pub(super) fn read(seed: u64, path: &Path) -> Found {
     let clock = client
         .world_clock_blocking()
         .unwrap_or_else(|e| panic!("seed {seed}: the clock does not load: {e}"));
+    // Written in one transaction with the clock: never one without the other.
+    let beside = client.meta_blocking(MetaKey::DayAnchor).unwrap();
+    assert!(
+        beside
+            .as_ref()
+            .is_none_or(|text| *text == clock.to_string())
+            && (beside.is_some() || clock == 0),
+        "seed {seed}: the clock at {clock} beside {beside:?}"
+    );
     let runtime = tokio::runtime::Builder::new_current_thread()
         .build()
         .unwrap();

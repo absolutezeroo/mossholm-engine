@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use bevy::prelude::*;
-use game_protocol::{ChangedCell, ChunkPayload, EditResult, SkyMask};
+use game_protocol::{ChangedCell, ChunkBiomes, ChunkPayload, EditResult, SkyMask};
 use game_sim::VoxelWorld;
 use game_voxel::{
     BlockFlags, BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkRevision, LocalPos,
@@ -12,6 +12,8 @@ use game_voxel::{
 use super::{ChunkError, ChunkRevisions, RevisionCheck, decode_cells};
 use crate::net::edit_trace::EditTrace;
 use crate::net::edits::{Contents, PredictedEdits};
+use crate::skies::biomes::BiomeMaps;
+use crate::skies::cover::SkyAbove;
 use crate::terrain::fall::{FALL_REACH, MAX_FALL_CELLS, StructureFell};
 use crate::terrain::light::LightWorker;
 use crate::terrain::meshing::Together;
@@ -25,6 +27,9 @@ pub(super) struct Arrivals<'a> {
     pub(super) world: Mut<'a, VoxelWorld>,
     pub(super) registry: &'a BlockRegistry,
     pub(super) revisions: &'a mut ChunkRevisions,
+    /// The biomes of the columns held (ADR 0019).
+    pub(super) biomes: &'a mut BiomeMaps,
+    pub(super) above: &'a mut SkyAbove,
     pub(super) predicted: Mut<'a, PredictedEdits>,
     /// The block inspector's edits, told each answer and replaced chunk.
     pub(super) trace: Option<Mut<'a, EditTrace>>,
@@ -76,6 +81,7 @@ impl Arrivals<'_> {
         payload: &ChunkPayload,
         layers: [Option<&ChunkPayload>; 2],
         sky: SkyMask,
+        biomes: &ChunkBiomes,
         most: usize,
     ) {
         match decode_cells(pos, payload, layers, self.registry) {
@@ -100,6 +106,8 @@ impl Arrivals<'_> {
                     sky.columns(),
                 );
                 self.revisions.hold(pos, revision, &self.world);
+                self.biomes.hold(pos, biomes);
+                self.above.set(pos, sky);
                 self.revisions.stale.remove(&pos);
                 self.predicted.chunk_replaced(pos);
                 if let Some(trace) = self.trace.as_mut() {
@@ -121,6 +129,10 @@ impl Arrivals<'_> {
     /// when it is held; the meshes whose light changed are rebuilt with the frame's others.
     pub(super) fn sky_changed(&mut self, pos: ChunkPos, sky: SkyMask) {
         self.light.set_sky(pos, sky.columns());
+        // One not held is forgotten by no unload.
+        if self.revisions.get(pos).is_some() {
+            self.above.set(pos, sky);
+        }
     }
 
     /// Whether a change bringing `chunk` to `revision` is to be applied: the chunk is held and

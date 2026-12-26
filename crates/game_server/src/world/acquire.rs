@@ -284,6 +284,7 @@ fn finish(
                 // It may have come before, and left without its first save: the world database may
                 // still say when.
                 timed.was_away = !timed.rows.is_empty();
+                generator.name_biomes(&mut message);
                 let owes = saved.owes(pos, &chunk, ChunkOrigin::Generated, timed);
                 let sky = saved.sky(&chunk, was, pos, generator, rows);
                 Acquired::Generated {
@@ -308,6 +309,7 @@ fn finish(
                             return Acquired::Quarantined(UnreadableChunk::Restore(error));
                         }
                     };
+                    generator.name_biomes(&mut message);
                     let edited = matches!(
                         &message,
                         WorldToClient::ChunkData { revision, .. }

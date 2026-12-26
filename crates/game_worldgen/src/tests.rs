@@ -153,6 +153,20 @@ fn column_tops_are_the_highest_generated_blocks() {
     }
 }
 
+/// The biomes of a chunk column are those of its columns, in their order.
+#[test]
+fn column_biomes_are_those_of_its_columns() {
+    let generator = generator();
+    for (cx, cz) in [(0, 0), (3, -9), (-31, 7)] {
+        let biomes = generator.column_biomes(cx, cz);
+        assert_eq!(biomes.len(), COLUMNS);
+        for (at, biome) in (0..).zip(biomes) {
+            let (x, z) = (cx * 32 + at % 32, cz * 32 + at / 32);
+            assert_eq!(biome, generator.column(x, z).biome, "({x}, {z})");
+        }
+    }
+}
+
 /// Mountains get overhangs: column (-966, 240), in chunk column (-31, 7), has air under
 /// its top solid block (seed 42: top at 11, air at -16).
 #[test]
