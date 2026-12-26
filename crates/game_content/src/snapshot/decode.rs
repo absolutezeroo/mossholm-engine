@@ -25,8 +25,8 @@ use crate::bodies::{Body, MAX_BODIES, PackBodies};
 use crate::gauges::{GaugeBounds, GaugeTable, MAX_GAUGES};
 use crate::items::{ItemRegistry, ItemType, MAX_ITEM_TYPES};
 use crate::screens::{
-    MAX_SCREEN_NAMES, MAX_SCREENS, ScreenDef, ScreenDefs, SlotGroup, ValueDef, ValueKind,
-    check_definition,
+    MAX_SCREEN_NAMES, MAX_SCREENS, ScreenDef, ScreenDefs, SlotGroup, SlotHolder, ValueDef,
+    ValueKind, check_definition,
 };
 use crate::skies::{
     BiomeSky, MAX_SKIES, MAX_SKY_BIOMES, MAX_SKY_PARTS, MAX_WEATHERS, NamedPart, PackSkies,
@@ -688,6 +688,7 @@ fn decode_screens(reader: &mut Reader<'_>) -> Result<ScreenDefs, SnapshotError> 
             slots.push(SlotGroup {
                 name: reader.text()?,
                 count: reader.take()?,
+                from: reader.take::<SlotHolder>()?,
             });
         }
         let value_count = reader.len("values of a screen", MAX_SCREEN_NAMES)?;

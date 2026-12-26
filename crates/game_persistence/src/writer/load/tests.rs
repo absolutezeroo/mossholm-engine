@@ -1,9 +1,10 @@
 //! Chunk loads through a real writer thread and file: answers, corruption, loads served while
 //! a write is stalled, one snapshot per load, shutdown with full queues, reader PRAGMAs.
 
+use std::num::{NonZeroU16, NonZeroU32};
 use std::time::{Duration, Instant};
 
-use game_voxel::{BlockId, ChunkRevision, ChunkStorage, chunk::MAX_COMPRESSED_CHUNK_LEN};
+use game_voxel::{BlockId, BlockPos, ChunkRevision, ChunkStorage, chunk::MAX_COMPRESSED_CHUNK_LEN};
 use sqlx::{ConnectOptions, Connection};
 
 use super::load_with;
@@ -13,8 +14,8 @@ use crate::test_support::{
     release_write_lock, uniform_checkpoint,
 };
 use crate::{
-    ChunkKey, ChunkLoads, DbError, DbSettings, LoadAnswer, Outcome, Request, StoredChunk,
-    TickBatch, WorldDb,
+    ChunkKey, ChunkLoads, DbError, DbSettings, ItemOp, ItemOwner, ItemSlot, LoadAnswer, Outcome,
+    Request, Stack, StoredChunk, TickBatch, WorldDb,
 };
 
 /// Loads `chunk` on another thread and waits (real time, bounded) for its answer.
@@ -515,5 +516,77 @@ fn a_load_answers_the_layers_and_the_journals_parts_and_fluids() {
     let stored = load(&loads, key(1)).unwrap().unwrap();
     assert_eq!((stored.parts, stored.fluids), (None, None));
     assert!(stored.edits.is_empty());
+    writer.shutdown().unwrap();
+}
+
+/// A container's stacks are those committed for its cell, in slot order; a cell nothing was
+/// put in has none, and one outside the world is not read.
+#[test]
+fn a_containers_stacks_are_read_by_its_cell() {
+    let temp = TempDir::new("container-load");
+    let WorldDb {
+        mut client,
+        loads,
+        writer,
+        ..
+    } = open_world(&temp, DbSettings::default());
+    let cell = BlockPos::new(-3, 70, 40);
+    let first = client
+        .reserve_item_ids_blocking(NonZeroU32::new(4).unwrap())
+        .unwrap();
+    let second = first.next().unwrap();
+    let create = |item, slot, quantity, name: &str| {
+        let stack = Stack {
+            item,
+            at: ItemSlot {
+                owner: ItemOwner::Block(cell),
+                slot,
+            },
+            quantity: NonZeroU16::new(quantity).unwrap(),
+        };
+        ItemOp::Create {
+            stack,
+            name: name.to_owned(),
+        }
+    };
+    let batch = TickBatch {
+        items: vec![
+            create(first, 5, 3, "ns:late"),
+            create(second, 1, 9, "ns:early"),
+        ],
+        ..Default::default()
+    };
+    let committed = client.call_blocking(Request::CommitTick(batch));
+    assert!(
+        matches!(committed, Ok(Outcome::TickCommitted(_))),
+        "{committed:?}"
+    );
+
+    let load = |cell| {
+        let mut pending = loads.try_load_container(cell).expect("queued");
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            match pending.try_answer() {
+                Ok(answer) => break answer,
+                Err(still) => pending = still,
+            }
+            assert!(Instant::now() < deadline, "no load answer");
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    };
+    let held: Vec<(u16, u16, String)> = load(cell)
+        .expect("read")
+        .into_iter()
+        .map(|stack| (stack.slot, stack.quantity.get(), stack.name))
+        .collect();
+    assert_eq!(
+        held,
+        [(1, 9, "ns:early".to_owned()), (5, 3, "ns:late".to_owned())]
+    );
+    let beside = BlockPos::new(cell.x + 1, cell.y, cell.z);
+    assert_eq!(load(beside).expect("read"), []);
+    let outside = BlockPos::new(0, i32::MAX, 0);
+    assert!(matches!(load(outside), Err(DbError::InvalidRead(_))));
+    drop(client);
     writer.shutdown().unwrap();
 }

@@ -71,6 +71,10 @@ impl ItemOp {
 
     /// What makes it an operation no server could mean, whatever the database holds.
     pub(crate) fn fault(&self) -> Option<&'static str> {
+        let outside = |owner| matches!(owner, ItemOwner::Block(cell) if !cell.is_in_world());
+        if self.owners().into_iter().any(outside) {
+            return Some("a stack held by a cell outside the world");
+        }
         match self {
             Self::Create { name, .. } => (name.len() > MAX_ITEM_NAME_LEN || !is_valid_name(name))
                 .then_some("a stack of no item type name"),

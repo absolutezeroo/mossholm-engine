@@ -1,0 +1,13 @@
+// Block `mossholm_survival:chest`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// `color` is only the map colour; the in-game look is in assets/blocks/chest.ron.
+// It holds stacks (`container`, the screen of screens/chest.ron), so it must say what a use
+// does and that pistons leave it where it is (ADR 0088).
+(
+    color: (139, 108, 66),
+    mining: (ticks: 60, tool: "mossholm_survival:axe", wrong_tool: 150),
+    components: [
+        interact(action: use),
+        container(screen: "mossholm_survival:chest"),
+        push(reaction: stays),
+    ],
+)

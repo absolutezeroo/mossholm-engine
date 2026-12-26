@@ -19,8 +19,8 @@ use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 use super::check::broken;
 use super::stock::Purse;
 use super::{
-    Deed, EditContext, EditDecisionSink, EditJudge, EditLimiter, Editor, FlowContext, FrameEdits,
-    HeldEdit, HeldEdits, HeldRequest, Requester, edit_rights,
+    Deed, EditContext, EditDecisionSink, EditHolds, EditJudge, EditLimiter, Editor, FlowContext,
+    FrameEdits, HeldEdit, HeldEdits, HeldRequest, Requester, edit_rights,
 };
 use crate::commands::{Rights, ServerRights};
 use crate::effects::{ParticlesAsked, SoundsAsked};
@@ -36,6 +36,7 @@ use crate::world::{ChunkSaves, LoadedChunks, ServerSky, StaleChunks, WorldClock,
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<FrameEdits>()
         .init_resource::<EditJudge>()
+        .init_resource::<EditHolds>()
         .add_systems(
             Update,
             (apply_edit_requests, settle_edits, send_edit_results)
@@ -154,7 +155,11 @@ pub(crate) fn apply_edit_requests(
     updates: Res<'_, BlockUpdates>,
     mut purse: Purse<'_, '_>,
     // Who may keep an edit from being made: one parameter, a system taking so many.
-    (areas, mut judge): (Option<Res<'_, Areas>>, ResMut<'_, EditJudge>),
+    (areas, mut judge, mut holds): (
+        Option<Res<'_, Areas>>,
+        ResMut<'_, EditJudge>,
+        ResMut<'_, EditHolds>,
+    ),
 ) {
     let LoadedChunks {
         mut world,
@@ -198,6 +203,12 @@ pub(crate) fn apply_edit_requests(
                         .zip(items.as_deref())
                         .and_then(|(item, items)| Some((item, items.get(item)?.tool.clone()?)));
                     limiter.start_mining(&world, editor, block, held, *tick);
+                    // What a container holds is read while it is mined.
+                    if editor.is_some()
+                        && let Some(cell) = world.cell(block)
+                    {
+                        holds.want(cell.first, block);
+                    }
                     show(limiter.act(&blocks), false);
                     continue;
                 }
@@ -230,11 +241,27 @@ pub(crate) fn apply_edit_requests(
                 stocked: places.is_none_or(|block| purse.holds(player, block)),
                 areas: areas.as_deref(),
                 judge: judge.0.as_deref_mut(),
+                holds: Some(&mut holds),
                 limiter: &mut limiter,
             };
             let applied = frame.request(&mut ctx, &mut messages, from, seq, edit);
             if let (Some(applied), Some(editor)) = (&applied, editor) {
                 frame.did(Deed::of(edit, editor.player, applied));
+            }
+            // A container placed is read; one used is for who opens it.
+            if let Some(applied) = &applied {
+                match edit {
+                    Edit::Place { block, .. } => holds.want(block, applied.pos),
+                    Edit::Interact { .. } => {
+                        let block = ctx.world.cell(applied.pos).map(|cell| cell.first);
+                        if block.is_some_and(|block| holds.blocks.contains(&block))
+                            && let Some(player) = player
+                        {
+                            holds.used.push((player, applied.pos));
+                        }
+                    }
+                    Edit::Break { .. } | Edit::BreakPart { .. } => {}
+                }
             }
             // Granted or not, a break is the end of a mining: refused, its client starts again.
             if breaks {

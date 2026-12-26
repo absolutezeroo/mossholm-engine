@@ -8,10 +8,11 @@ use game_persistence::{
     RequestId, SendError, SkyWrite, SurfaceWrite, TickBatch, TimedRelease, TimedWrite,
 };
 use game_protocol::{ChunkPayload, PlayerId, WorldToClient};
-use game_voxel::ChunkPos;
+use game_voxel::{BlockPos, ChunkPos};
 
 use super::ChunkSaves;
 use super::players::batch_players;
+use super::record::containers;
 use super::schedule::SaveSchedule;
 use crate::world::ChunkBytes;
 
@@ -295,6 +296,7 @@ fn batch_chunks(batch: &TickBatch) -> Vec<ChunkPos> {
         .chain(batch.sky.iter().map(|write| write.chunk.pos()))
         .chain(batch.timed.iter().map(|write| write.chunk.pos()))
         .chain(batch.released.iter().map(|release| release.chunk.pos()))
+        .chain(batch.items.iter().flat_map(containers).map(BlockPos::chunk))
         .collect();
     chunks.sort_unstable();
     chunks.dedup();

@@ -783,6 +783,7 @@ pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
     let world = app.world_mut();
     world.insert_resource(rules.collapse.clone());
     world.insert_resource(rules.scripted.clone());
+    world.insert_resource(rules.containers.clone());
     let names = world.get_resource_or_init::<game_sim::GaugeNames>();
     let bodies =
         crate::gauges::BodyRules::new(Arc::clone(&rules.flow), Arc::clone(&rules.touch), &names)

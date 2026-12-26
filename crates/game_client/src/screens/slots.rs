@@ -1,10 +1,11 @@
-//! What the slots of the open screen hold: the player's inventory as the server told it
-//! (`net::inventory`). A definition does not say yet which slots its groups show: they follow
-//! one another from the first, in the definition's order.
+//! What the slots of the open screen hold: the player's inventory, or the container the screen
+//! shows, as the server told them (`net::inventory`). A group says whose slots it shows; those of
+//! each holder follow one another from its first, in the definition's order.
 
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
-use game_content::screens::{Direction, SlotLook};
+use game_content::screens::{Direction, SlotHolder, SlotLook};
+use game_protocol::{Container, SlotRef};
 use game_sim::Items;
 use game_voxel::ItemTypeId;
 
@@ -139,7 +140,8 @@ pub(super) fn fill_slots(
                 commands.entity(child).try_despawn();
             }
         }
-        let Some(stack) = inventory_slot(screen, &slot).and_then(|index| mirror.get(index)) else {
+        let Some(stack) = inventory_slot(screen, &slot, &mirror).and_then(|at| mirror.at(at))
+        else {
             continue;
         };
         let item = items.as_ref().and_then(|items| items.get(stack.kind));
@@ -186,16 +188,30 @@ fn wear_bar(edge: Direction, length: Val, thick: Val) -> Node {
     node
 }
 
-/// The inventory slot `slot` shows: after those of the groups listed before its own.
-pub(super) fn inventory_slot(screen: &ScreenRoot, slot: &SlotNode) -> Option<u16> {
-    let mut first = 0_u16;
-    for group in &screen.screen.definition.slots {
-        if group.name == slot.group {
-            return first.checked_add(slot.index);
-        }
-        first = first.saturating_add(group.count);
-    }
-    None
+/// The slot `slot` shows: after those of the groups of the same holder listed before its own.
+/// `None` for a container's before the server told what it holds.
+pub(super) fn inventory_slot(
+    screen: &ScreenRoot,
+    slot: &SlotNode,
+    mirror: &InventoryMirror,
+) -> Option<SlotRef> {
+    let groups = &screen.screen.definition.slots;
+    let holder = groups.iter().find(|group| group.name == slot.group)?.from;
+    let first = groups
+        .iter()
+        .take_while(|group| group.name != slot.group)
+        .filter(|group| group.from == holder)
+        .fold(0_u16, |sum, group| sum.saturating_add(group.count));
+    let container = match holder {
+        SlotHolder::Player => Container::Player,
+        SlotHolder::Block => Container::Screen {
+            session: mirror.session()?,
+        },
+    };
+    Some(SlotRef {
+        container,
+        slot: first.checked_add(slot.index)?,
+    })
 }
 
 /// What a slot writes of `count` of the item `name`: how many when more than one, after the

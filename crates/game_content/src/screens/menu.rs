@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 use super::load::{LookCheck, error_at, parse};
 use super::{
     Click, Element, ElementKind, Errors, MAX_SCREEN_FILE_BYTES, ScreenDef, ScreenLook, SlotGroup,
+    SlotHolder,
 };
 use crate::{LoadError, file_stem, pack::PackManifest};
 
@@ -555,6 +556,7 @@ pub fn check_menu(
             .map(|&(name, count)| SlotGroup {
                 name: name.to_owned(),
                 count,
+                from: SlotHolder::Player,
             })
             .collect(),
         ..ScreenDef::default()

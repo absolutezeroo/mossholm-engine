@@ -1,0 +1,36 @@
+// How `screens/chest.ron` looks: the chest above, the player's storage and hotbar below. The
+// fields of a look are written in `inventory.ron` beside it.
+(
+    backdrop: "3a2528b3",
+    slot: (
+        background: "45292a",
+        border: "825f60",
+        picked: "ffd071",
+        item_inset: 1,
+        count_color: "ffd7a8",
+        wear_color: "ffa64d",
+        tip_color: "ffd7a8",
+        tip_background: "45292af2",
+    ),
+    root: (
+        kind: Panel,
+        image: "book_cover",
+        slice: 12,
+        layout: (padding: 8),
+        children: [
+            (
+                kind: Panel,
+                image: "book_page",
+                slice: 8,
+                layout: (direction: Column, gap: 6, padding: 12),
+                children: [
+                    (kind: Text(text: "mossholm_survival.screen.chest.title", color: "493333")),
+                    (kind: SlotGrid(group: "chest", columns: 9)),
+                    (kind: Text(text: "mossholm_survival.screen.inventory.title", color: "493333")),
+                    (kind: SlotGrid(group: "storage", columns: 9)),
+                    (kind: SlotGrid(group: "hotbar", columns: 9)),
+                ],
+            ),
+        ],
+    ),
+)

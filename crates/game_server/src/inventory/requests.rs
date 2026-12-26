@@ -4,12 +4,15 @@
 use std::ops::RangeInclusive;
 
 use bevy::prelude::*;
+use game_content::screens::SlotHolder;
 use game_protocol::SlotAction;
 use game_sim::Tick;
 
 use super::actions::Rejected;
+use super::containers::{ContainerTold, Containers};
 use super::sync::Told;
-use super::system::ItemSystem;
+use super::system::{ItemSystem, OpenContainer};
+use crate::edit::EditHolds;
 use crate::gauges::Dead;
 use crate::rate::Bucket;
 use crate::screens::{PackScreens, ScreenSession, ScreenUsed};
@@ -79,13 +82,19 @@ impl UiRequests {
 #[derive(Component, Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub struct SelectedSlot(pub u16);
 
-/// The slot counts of the groups of the screen `session` has open: what a quick move and a
-/// sort go by.
-fn open_groups(session: &ScreenSession, screens: &PackScreens) -> Vec<u16> {
+/// The groups of the screen `session` has open, as who holds each and its slot count: what a
+/// quick move and a sort go by.
+fn open_groups(session: &ScreenSession, screens: &PackScreens) -> Vec<(SlotHolder, u16)> {
     session
         .current()
         .and_then(|screen| screens.defs.get(screen))
-        .map(|(_, screen)| screen.slots.iter().map(|group| group.count).collect())
+        .map(|(_, screen)| {
+            screen
+                .slots
+                .iter()
+                .map(|group| (group.from, group.count))
+                .collect()
+        })
         .unwrap_or_default()
 }
 
@@ -101,16 +110,21 @@ pub(super) fn apply_ui_requests(
             &mut SelectedSlot,
             &mut ScreenSession,
             Option<&mut Told>,
+            Option<&mut ContainerTold>,
             Has<Dead>,
         ),
     >,
     mut commands: Commands<'_, '_>,
     mut items: ItemSystem<'_, '_>,
+    mut containers: ResMut<'_, Containers>,
+    mut holds: ResMut<'_, EditHolds>,
     screens: Res<'_, PackScreens>,
     limits: Res<'_, SlotActionLimits>,
     tick: Res<'_, Tick>,
 ) {
-    for (player, mut requests, mut selected, mut session, told, dead) in &mut players {
+    for (player, mut requests, mut selected, mut session, told, container_told, dead) in
+        &mut players
+    {
         if requests.queue.is_empty() {
             continue;
         }
@@ -130,7 +144,29 @@ pub(super) fn apply_ui_requests(
                 _ if refused => false,
                 UiRequest::Slot(ref action) => {
                     let groups = open_groups(&session, &screens);
-                    match items.act(player, action, &groups) {
+                    let open = session.container().zip(
+                        session
+                            .current()
+                            .and_then(|screen| screens.defs.get(screen))
+                            .map(|(_, screen)| screen.slots_of(SlotHolder::Block)),
+                    );
+                    let container = match open {
+                        Some(((number, cell), slots)) => {
+                            containers.get_mut(cell).map(|inventory| OpenContainer {
+                                session: number,
+                                cell,
+                                slots,
+                                inventory,
+                            })
+                        }
+                        None => None,
+                    };
+                    let done = items.act(player, action, &groups, container);
+                    // The next edit reads whether the cell still holds something.
+                    if let Some(((_, cell), _)) = open {
+                        containers.note(cell, &mut holds);
+                    }
+                    match done {
                         Ok(Some(slot)) => {
                             selected.0 = slot;
                             true
@@ -186,8 +222,13 @@ pub(super) fn apply_ui_requests(
                 requests.refused = requests.refused.saturating_add(1);
             }
         }
-        if stale && let Some(mut told) = told {
-            told.forget();
+        if stale {
+            if let Some(mut told) = told {
+                told.forget();
+            }
+            if let Some(mut told) = container_told {
+                told.forget();
+            }
         }
     }
 }
@@ -223,6 +264,8 @@ mod tests {
             .init_resource::<ChunkSaves>()
             .init_resource::<Tick>()
             .init_resource::<PackScreens>()
+            .init_resource::<Containers>()
+            .init_resource::<EditHolds>()
             .add_systems(Update, apply_ui_requests);
         let session = SessionPlayer {
             player: PlayerId::new(1).unwrap(),

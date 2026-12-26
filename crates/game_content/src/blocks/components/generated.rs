@@ -96,7 +96,8 @@ impl Component {
             | Self::Signal { .. }
             | Self::Hurts { .. }
             | Self::Cushions { .. }
-            | Self::Script { .. } => None,
+            | Self::Script { .. }
+            | Self::Container { .. } => None,
         }
     }
 

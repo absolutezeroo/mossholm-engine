@@ -50,7 +50,8 @@ pub(crate) fn plugin(app: &mut App) {
         .add_systems(
             Update,
             (
-                struck::notice,
+                // Another player is struck when this frame draws it so.
+                struck::notice.after(crate::net::players::smoothing::draw_other_players),
                 (
                     veil::lay,
                     veil::lean,

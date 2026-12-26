@@ -720,6 +720,12 @@ pub enum Component {
         #[serde(deserialize_with = "parse::script_params")]
         params: ScriptParam,
     },
+    /// The block holds stacks of items, shown by the screen `screen` (`pack:name`) when it is
+    /// used: as many slots as the screen's groups `from: Block` count. The stacks belong to the
+    /// cell (ADR 0088), and a block that holds any is not broken. Needs `interact(action: use)`
+    /// and `push(reaction: stays)`; never with what moves it, replaces it or makes it share
+    /// its cell. Per type (root list only).
+    Container { screen: String },
 }
 
 /// A speed as a pack writes it, in blocks per second (any number a file may hold: checked where
@@ -833,6 +839,17 @@ pub(in crate::blocks) fn type_script(block: &BlockEntry) -> Option<ScriptedBlock
         })
 }
 
+/// The type's container screen, the one of its root list.
+pub(in crate::blocks) fn type_container(block: &BlockEntry) -> Option<&str> {
+    block
+        .components
+        .iter()
+        .find_map(|placed| match &placed.component {
+            Component::Container { screen } => Some(screen.as_str()),
+            _ => None,
+        })
+}
+
 /// Where a component's data goes (ADR 0033 "Scope"). Every component is classified by
 /// [`scope`]'s exhaustive `match`: a new variant does not compile until its scope is chosen.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -883,6 +900,7 @@ pub const fn scope(component: &Component) -> Scope {
         Component::Script { .. }
         | Component::Hurts { .. }
         | Component::Cushions { .. }
+        | Component::Container { .. }
         | Component::Collapse { .. }
         | Component::Falls { .. }
         | Component::Push { .. }
@@ -940,6 +958,7 @@ impl Component {
             Self::Hurts { .. } => "hurts",
             Self::Cushions { .. } => "cushions",
             Self::Script { .. } => "script",
+            Self::Container { .. } => "container",
         }
     }
 
@@ -982,7 +1001,8 @@ impl Component {
             | Self::Responds { .. }
             | Self::Timed { .. }
             | Self::Spreads { .. }
-            | Self::Signal { .. } => true,
+            | Self::Signal { .. }
+            | Self::Container { .. } => true,
             Self::Replaceable
             | Self::Shape { .. }
             | Self::Support { .. }

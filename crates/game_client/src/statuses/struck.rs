@@ -31,7 +31,7 @@ impl Struck {
 
 /// Another player is struck when it is drawn so, a little in the past like all it does. What struck one
 /// before this client saw it is over.
-pub(super) fn notice(
+pub(crate) fn notice(
     time: Res<'_, Time>,
     mut players: Query<
         '_,

@@ -194,6 +194,7 @@ impl Quotas {
             Requester {
                 areas: None,
                 judge: None,
+                holds: None,
                 stocked: true,
                 asked_at: self.now,
                 link: Entity::from_raw_u32(link).unwrap(),

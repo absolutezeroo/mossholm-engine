@@ -192,8 +192,12 @@ impl PlayerRows {
 }
 
 /// The players whose stacks `op` changes.
-fn holders(op: &ItemOp) -> [PlayerId; 2] {
-    op.owners().map(|ItemOwner::Player(player)| player)
+fn holders(op: &ItemOp) -> impl Iterator<Item = PlayerId> + use<> {
+    op.owners().into_iter().filter_map(|owner| match owner {
+        ItemOwner::Player(player) => Some(player),
+        // A container: its chunk, not a player, waits for the write.
+        ItemOwner::Block(_) => None,
+    })
 }
 
 /// Every player `batch` holds a row of, once each.

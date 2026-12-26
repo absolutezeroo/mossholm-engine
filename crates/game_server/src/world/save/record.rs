@@ -1,12 +1,13 @@
 //! What the tick records to be saved: edits, players, permissions, sky, surface and timed cells.
 
 use bevy::prelude::*;
+use game_persistence::ItemOwner;
 use game_persistence::{
     ChunkKey, GaugeSave, ItemOp, JournalEdit, MetaChange, MetaKey, ModWrite, NewPlayer,
     PermissionChange, PlayerJoin, PlayerSave, SkyRow, StatusSave, SurfaceWrite,
 };
 use game_sim::Tick;
-use game_voxel::ChunkPos;
+use game_voxel::{BlockPos, ChunkPos};
 
 use super::ChunkSaves;
 use crate::mechanisms::EditRecord;
@@ -56,12 +57,17 @@ impl ChunkSaves {
 
     /// `op` (the item system's, applied to the inventories this tick, ADR 0024) rides the tick's
     /// batch after its blocks, in the order given; its players are not loaded again until it is
-    /// confirmed (INV-28). Refused (`false`, nothing recorded) while halted: the operation must
+    /// confirmed (INV-28), and the chunks of its containers stay in memory until then. Refused (`false`, nothing recorded) while halted: the operation must
     /// then not be applied either.
     #[must_use]
     pub(crate) fn record_item_op(&mut self, op: ItemOp) -> bool {
         if self.halted {
             return false;
+        }
+        // A container's chunk stays in memory until its stacks are on disk, so that what was
+        // read of it is never older than what was done.
+        for cell in containers(&op) {
+            self.confirmations.recorded(cell.chunk());
         }
         self.players.item(op);
         true
@@ -260,4 +266,12 @@ impl ChunkSaves {
             self.surface.insert(write.column(), write);
         }
     }
+}
+
+/// The cells of the containers whose stacks `op` changes.
+pub(super) fn containers(op: &ItemOp) -> impl Iterator<Item = BlockPos> + use<> {
+    op.owners().into_iter().filter_map(|owner| match owner {
+        ItemOwner::Block(cell) => Some(cell),
+        ItemOwner::Player(_) => None,
+    })
 }

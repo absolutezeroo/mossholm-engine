@@ -1,0 +1,10 @@
+// The chest: what it shows. Its own slots (`from: Block`), then the player's hotbar and
+// storage, in the order of the player's inventory screen. Its look is
+// `assets/screens/chest.ron`.
+(
+    slots: [
+        (name: "chest", count: 27, from: Block),
+        (name: "hotbar", count: 9),
+        (name: "storage", count: 27),
+    ],
+)

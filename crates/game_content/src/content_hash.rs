@@ -22,7 +22,8 @@
 //! shape; version 22 (ADR 0075) what each block type shows of signals, last of the type (21 was
 //! never used); version 23 (ADR 0080 and 0081) the skies' rules in name order, after the screens, and
 //! which one worlds have; version 25 (ADR 0086) the names and bounds of the gauges in name order,
-//! after the skies. Aliases are never hashed nor sent (a registry and its
+//! after the skies; version 26 (ADR 0088) whose slots each screen group shows. Aliases are never
+//! hashed nor sent (a registry and its
 //! `BlockRegistry::without_aliases` hash alike).
 //!
 //! The server stores the hash of a world's registry in the world database and logs when it
@@ -47,7 +48,7 @@ use crate::skies::PackSkies;
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 25;
+pub const CONTENT_HASH_VERSION: u8 = 26;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]

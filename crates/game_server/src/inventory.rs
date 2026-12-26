@@ -4,6 +4,7 @@
 //! never-reused ids of new stacks (INV-25).
 
 mod actions;
+mod containers;
 mod ids;
 mod requests;
 mod sync;
@@ -19,10 +20,11 @@ use bevy::prelude::*;
 use game_persistence::{MAX_PLAYER_STACKS, StoredStack};
 use game_protocol::ItemId;
 
-use crate::edit::BlockStock;
+use crate::edit::{BlockStock, EditHolds};
 use crate::schedule::ServerSet;
 use crate::screens::{PackScreens, ScreenSession};
 
+use containers::{ContainerBlocks, Containers};
 pub use ids::ItemIds;
 pub(crate) use requests::{
     DEFAULT_SLOT_ACTION_BURST, DEFAULT_SLOT_ACTION_REFILL_TICKS, SLOT_ACTION_BURST_RANGE,
@@ -123,6 +125,26 @@ pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<InventoryLimits>()
         .init_resource::<SlotActionLimits>()
         .init_resource::<PackScreens>()
+        .init_resource::<Containers>()
+        .init_resource::<ContainerBlocks>()
+        .init_resource::<EditHolds>()
+        .add_systems(
+            Update,
+            // Before the edits, which must know which blocks hold things.
+            containers::follow_content
+                .in_set(ServerSet::Intents)
+                .before(crate::edit::apply_edit_requests)
+                .run_if(crate::shutdown::running),
+        )
+        .add_systems(
+            Update,
+            // What the edits asked and used, before the slot actions of the same tick.
+            containers::serve_containers
+                .in_set(ServerSet::Intents)
+                .after(crate::edit::send_edit_results)
+                .before(requests::apply_ui_requests)
+                .run_if(crate::shutdown::running),
+        )
         .add_systems(
             Update,
             // After the edits, whose tick's batch they join, themselves after the intent reader
@@ -163,6 +185,15 @@ pub(crate) fn plugin(app: &mut App) {
         // the same channel.
         crate::screens::send_screens
             .in_set(ServerSet::Send)
+            .before(sync::send_inventories)
+            .run_if(crate::shutdown::running),
+    );
+    app.add_systems(
+        Update,
+        // After the screens, whose opening comes first on the same channel.
+        containers::send_containers
+            .in_set(ServerSet::Send)
+            .after(crate::screens::send_screens)
             .before(sync::send_inventories)
             .run_if(crate::shutdown::running),
     );

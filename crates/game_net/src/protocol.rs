@@ -206,7 +206,7 @@ impl Plugin for ProtocolPlugin {
         //     moves.
         app.component::<Statuses>().replicate().predict();
 
-        // 17. The harm that struck a player (protocol v46, ADR 0086), as 12. Appended last so no
+        // 17. The harm that struck a player (protocol v47, ADR 0086), as 12. Appended last so no
         //     existing id moves.
         app.component::<PlayerHurt>().replicate();
 

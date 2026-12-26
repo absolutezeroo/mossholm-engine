@@ -38,7 +38,7 @@ Chosen option: **1**. Option 2 calls every script for every player all the time,
 5. **Harm goes through one place**: kind, amount, source, then immunities, resistances, the gauge, its end. Fall, breath, fluid, block, status, command and script all use it.
 6. **Scripts** get events after the fact and commands judged by the server. None is asked for leave before harm: what must be refused is data (a status that shields, a protected area), as the owner decided for areas on 2026-12-26.
 7. **The display** of each pack is added to the others' (`assets/ui/hud/<name>.ron`), which closes the open point of ADR 0071. A client reads a gauge by name, with no script.
-8. **Looks are the clients'**: `assets/statuses/<name>.ron` and `assets/harms/<name>.ron`, found by name, neither hashed nor sent. A player's statuses come with it (4); the harm that last struck it comes as a name and a count (`PlayerHurt`, protocol v46), replicated to those who see the player and never predicted: how much it took is told to nobody else.
+8. **Looks are the clients'**: `assets/statuses/<name>.ron` and `assets/harms/<name>.ron`, found by name, neither hashed nor sent. A player's statuses come with it (4); the harm that last struck it comes as a name and a count (`PlayerHurt`, protocol v47), replicated to those who see the player and never predicted: how much it took is told to nobody else.
 
 ### Consequences
 

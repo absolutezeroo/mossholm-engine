@@ -12,7 +12,7 @@
 //! excludes (rules that contradict each other, the check Bevy's archetype-invariant proposal
 //! names).
 
-use super::{BlockEntry, Component, Family, Placed};
+use super::{BlockEntry, Component, Family, InteractAction, Placed, PushReaction};
 
 /// A component a rule's subject needs on its block, and why.
 #[derive(Debug)]
@@ -40,6 +40,13 @@ const HORIZONTAL: &str = "orientable(family: horizontal)";
 /// The families that turn by less than a quarter turn.
 const EIGHT_WAY: &str = "orientable(family: eight_way)";
 const SIXTEEN_WAY: &str = "orientable(family: sixteen_way)";
+/// An `interact` that changes nothing: the block is used.
+const USE: &str = "interact(action: use)";
+/// A `push` nothing moves, and the other reactions.
+const STAYS: &str = "push(reaction: stays)";
+const MOVES: &str = "push(reaction: moves)";
+const PUSHED: &str = "push(reaction: pushed)";
+const BREAKS: &str = "push(reaction: breaks)";
 
 /// Every component's rule, in [`Component`]'s order. A new component gets its row here: the
 /// tests refuse a component without one.
@@ -413,6 +420,37 @@ pub(super) const RULES: &[Rule] = &[
         excludes: &[],
         excludes_because: "",
     },
+    // ADR 0088.
+    Rule {
+        subject: "container",
+        needs: &[
+            Need {
+                name: USE,
+                why: "using the block is what opens it",
+            },
+            Need {
+                name: STAYS,
+                why: "its stacks belong to the cell: a push would leave them behind",
+            },
+        ],
+        excludes: &[
+            "half",
+            "half_cell",
+            "falls",
+            "fluid",
+            "multi_cell",
+            "branching",
+            "collapse",
+            "replaceable",
+            "requires_support",
+            "floodable",
+            MOVES,
+            PUSHED,
+            BREAKS,
+        ],
+        excludes_because: "it holds its stacks in one whole cell, and nothing but a break of it \
+                           takes it away",
+    },
 ];
 
 /// Whether `component` answers to `name`: its own name, or for `orientable` its refined name
@@ -439,6 +477,16 @@ pub(super) const fn refined_name(component: &Component) -> Option<&'static str> 
         Component::Orientable {
             family: Family::SixteenWay,
         } => Some(SIXTEEN_WAY),
+        Component::Interact {
+            action: InteractAction::Use,
+            ..
+        } => Some(USE),
+        Component::Push { reaction, .. } => Some(match reaction {
+            PushReaction::Moves => MOVES,
+            PushReaction::Pushed => PUSHED,
+            PushReaction::Breaks => BREAKS,
+            PushReaction::Stays => STAYS,
+        }),
         _ => None,
     }
 }

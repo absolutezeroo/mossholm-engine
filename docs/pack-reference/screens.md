@@ -22,6 +22,16 @@ A run of slots the screen shows from one container.
 |---|---|---|---|
 | `name` | text | refused | What the look calls it: 1 to 32 of `[a-z0-9_]`, once in the screen. |
 | `count` | whole number, 0 to 65535 | refused | How many slots, at least 1. |
+| `from` | [SlotHolder](#slotholder) | allowed | Whose they are: `Player`, the default, or `Block`, the container the screen was opened on. |
+
+## SlotHolder
+
+Whose slots a group shows.
+
+| Written | What it is |
+|---|---|
+| `Player` | The default. The inventory of the player looking. |
+| `Block` | The container block the screen was opened on (ADR 0088). |
 
 ## ValueDef
 

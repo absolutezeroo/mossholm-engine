@@ -50,7 +50,8 @@ pub(super) fn name_hovered(
 ) {
     let wanted = screens.single().ok().and_then(|screen| {
         let (entity, node, style, _) = slots.iter().find(|(.., hovered)| hovered.get())?;
-        let stack = mirror.as_ref()?.get(inventory_slot(screen, node)?)?;
+        let mirror = mirror.as_ref()?;
+        let stack = mirror.at(inventory_slot(screen, node, mirror)?)?;
         let item = items.as_ref()?.get(stack.kind)?;
         let name = item_name(&texts, &item.name);
         Some((entity, name, &style.0, screen.scale))

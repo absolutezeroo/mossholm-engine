@@ -1,5 +1,5 @@
-//! The local player's inventory as the server last told it (ADR 0025): a copy, changed only by
-//! the server's messages. What the server tells of screens (ADR 0071) is passed on to
+//! The local player's inventory, and the container its screen shows (ADR 0088), as the server
+//! last told them (ADR 0025): copies, changed only by the server's messages. What the server tells of screens (ADR 0071) is passed on to
 //! `screens`, and what the player asks of them is sent from here.
 
 use std::collections::BTreeMap;
@@ -7,7 +7,10 @@ use std::collections::BTreeMap;
 use bevy::prelude::*;
 use game_content::screens::ScreenDefs;
 use game_net::IntentChannel;
-use game_protocol::{ClientIntent, Container, ScreenValue, SlotAction, UiToClient, WireStack};
+use game_protocol::{
+    ClientIntent, Container, ScreenValue, SlotAction, SlotChange, SlotRef, UiToClient, WireStack,
+};
+use game_voxel::ItemTypeId;
 use lightyear::prelude::client::Client;
 use lightyear::prelude::{Connected, MessageReceiver, MessageSender};
 
@@ -48,6 +51,28 @@ pub struct InventoryMirror {
     /// `None` until the server has sent it.
     revision: Option<u32>,
     stacks: BTreeMap<u16, WireStack>,
+    /// The container of the screen the server opened, once told.
+    container: Option<ContainerCopy>,
+}
+
+#[derive(Default, Clone, PartialEq, Eq, Debug)]
+struct ContainerCopy {
+    /// The screen session that shows it.
+    session: u16,
+    revision: u32,
+    stacks: BTreeMap<u16, WireStack>,
+}
+
+fn change(stacks: &mut BTreeMap<u16, WireStack>, clear: bool, changes: &[SlotChange]) {
+    if clear {
+        stacks.clear();
+    }
+    for change in changes {
+        match change.stack {
+            Some(stack) => stacks.insert(change.slot, stack),
+            None => stacks.remove(&change.slot),
+        };
+    }
 }
 
 impl InventoryMirror {
@@ -56,7 +81,56 @@ impl InventoryMirror {
         Self {
             revision: Some(revision),
             stacks: stacks.into_iter().collect(),
+            container: None,
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn showing(
+        mut self,
+        session: u16,
+        revision: u32,
+        stacks: impl IntoIterator<Item = (u16, WireStack)>,
+    ) -> Self {
+        self.container = Some(ContainerCopy {
+            session,
+            revision,
+            stacks: stacks.into_iter().collect(),
+        });
+        self
+    }
+
+    /// The type of every stack held, the container's included.
+    pub(crate) fn kinds(&self) -> impl Iterator<Item = ItemTypeId> {
+        let theirs = self.container.iter().flat_map(|copy| copy.stacks.values());
+        self.stacks.values().chain(theirs).map(|stack| stack.kind)
+    }
+
+    /// The screen session whose container is held, if one is.
+    pub(crate) fn session(&self) -> Option<u16> {
+        self.container.as_ref().map(|copy| copy.session)
+    }
+
+    /// The stack of the inventory or of the container, as `slot` says.
+    pub(crate) fn at(&self, slot: SlotRef) -> Option<&WireStack> {
+        match slot.container {
+            Container::Player => self.get(slot.slot),
+            Container::Screen { session } => self.copy(session)?.stacks.get(&slot.slot),
+        }
+    }
+
+    /// The revision of what was last told of `container`, `None` before anything was.
+    pub(crate) fn revision_of(&self, container: Container) -> Option<u32> {
+        match container {
+            Container::Player => self.revision,
+            Container::Screen { session } => Some(self.copy(session)?.revision),
+        }
+    }
+
+    fn copy(&self, session: u16) -> Option<&ContainerCopy> {
+        self.container
+            .as_ref()
+            .filter(|copy| copy.session == session)
     }
 
     /// The revision of what the server last told, `None` before it told anything.
@@ -83,24 +157,29 @@ impl InventoryMirror {
                 clear,
                 changes,
             } => {
-                if clear {
-                    self.stacks.clear();
-                }
-                for change in changes.as_slice() {
-                    match change.stack {
-                        Some(stack) => self.stacks.insert(change.slot, stack),
-                        None => self.stacks.remove(&change.slot),
-                    };
-                }
+                change(&mut self.stacks, clear, changes.as_slice());
                 self.revision = Some(revision);
                 None
             }
-            // A screen's own container (a block's, later): nothing opens one yet.
             UiToClient::Slots {
-                container: Container::Screen { .. },
-                ..
-            } => None,
+                container: Container::Screen { session },
+                revision,
+                clear,
+                changes,
+            } => {
+                let copy = self.container.take().filter(|copy| copy.session == session);
+                let mut copy = copy.unwrap_or_else(|| ContainerCopy {
+                    session,
+                    ..ContainerCopy::default()
+                });
+                change(&mut copy.stacks, clear, changes.as_slice());
+                copy.revision = revision;
+                self.container = Some(copy);
+                None
+            }
             UiToClient::OpenScreen { session, screen } => {
+                // Its container, if it has one, is told after.
+                self.container = None;
                 Some(ScreenTold::Open { session, screen })
             }
             UiToClient::ScreenValue {
@@ -112,7 +191,10 @@ impl InventoryMirror {
                 value,
                 now,
             }),
-            UiToClient::CloseScreen { session } => Some(ScreenTold::Close { session }),
+            UiToClient::CloseScreen { session } => {
+                self.container = self.container.take().filter(|copy| copy.session != session);
+                Some(ScreenTold::Close { session })
+            }
         }
     }
 }
@@ -176,8 +258,7 @@ pub(super) fn send_screen_requests(
 mod tests {
     use std::num::NonZeroU16;
 
-    use game_protocol::{BoundedList, ItemId, SlotChange};
-    use game_voxel::ItemTypeId;
+    use game_protocol::{BoundedList, ItemId};
 
     use super::*;
 
@@ -229,13 +310,31 @@ mod tests {
         mirror.apply(slots(2, true, &[(1, Some(4))]));
         assert_eq!((mirror.revision(), held(&mirror)), (Some(2), vec![(1, 4)]));
         // A screen's container is not the player's inventory.
-        mirror.apply(UiToClient::Slots {
-            container: Container::Screen { session: 1 },
-            revision: 9,
-            clear: true,
-            changes: BoundedList::new(Vec::new()).unwrap(),
-        });
+        let theirs = |session, revision, count| UiToClient::Slots {
+            container: Container::Screen { session },
+            revision,
+            clear: false,
+            changes: BoundedList::new(vec![SlotChange {
+                slot: 0,
+                stack: Some(stack(count)),
+            }])
+            .unwrap(),
+        };
+        let first = |session| SlotRef {
+            container: Container::Screen { session },
+            slot: 0,
+        };
+        mirror.apply(theirs(1, 9, 7));
         assert_eq!((mirror.revision(), held(&mirror)), (Some(2), vec![(1, 4)]));
+        assert_eq!(mirror.at(first(1)).map(|stack| stack.count.get()), Some(7));
+        assert_eq!(mirror.revision_of(first(1).container), Some(9));
+        // Only that session's: another's replaces it.
+        assert_eq!(mirror.at(first(2)), None);
+        mirror.apply(theirs(2, 0, 3));
+        assert_eq!(mirror.at(first(1)), None);
+        // It goes with its screen.
+        mirror.apply(UiToClient::CloseScreen { session: 2 });
+        assert_eq!(mirror.session(), None);
         // What is of a screen is passed on.
         assert_eq!(
             mirror.apply(UiToClient::OpenScreen {

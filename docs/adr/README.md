@@ -94,3 +94,4 @@ Still proposed: ADR 0054, whose MCP server is not built. The shared scheduler (0
 | 0085 | [The card skips what the land hides, by cutting the opaque pass in two](0085-the-card-skips-what-the-land-hides-by-cutting-the-opaque-pas.md) | Proposed (2026-12-26) |
 | 0086 | [Gauges, harm and statuses are pack data the server judges, that scripts may read and change](0086-gauges-harm-and-statuses-are-pack-data-judged-by-the-server.md) | Proposed (2026-12-26) |
 | 0087 | [The sides of a chunk that face away are left out, by drawing a run of its indices](0087-the-sides-of-a-chunk-that-face-away-are-left-out-by-drawing-a-run-of-its-indices.md) | Proposed (2026-12-26) |
+| 0088 | [A container's stacks belong to its cell, not to its block](0088-a-container-s-stacks-belong-to-its-cell-not-to-its-block.md) | Proposed (2026-12-26) |

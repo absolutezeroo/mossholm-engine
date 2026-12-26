@@ -6,13 +6,14 @@ use std::num::NonZeroU16;
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
+use game_content::screens::SlotHolder;
 use game_net::PaysForBlocks;
 use game_persistence::{ItemOp, ItemOwner, ItemSlot, ModWrite, Stack as SavedStack};
 use game_protocol::SlotAction;
 use game_sim::{Blocks, Items};
-use game_voxel::{BlockId, BlockRegistry, ItemTypeId};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, ItemTypeId};
 
-use super::actions::{self, Planned, Rejected, Rules};
+use super::actions::{self, Other, Planned, Rejected, Rules, Sides};
 use super::{HeldStack, Inventory, InventoryLimits, ItemIds, SelectedSlot};
 use crate::edit::{BlockStock, FrameEdits, PaidBuilding};
 use crate::session::SessionPlayer;
@@ -31,6 +32,16 @@ pub(crate) enum Refused {
     NoIds,
 }
 
+/// The container a player has open, as an action may change it.
+pub(super) struct OpenContainer<'a> {
+    /// The screen session that shows it.
+    pub(super) session: u16,
+    pub(super) cell: BlockPos,
+    /// The slots its screen counts.
+    pub(super) slots: u16,
+    pub(super) inventory: &'a mut Inventory,
+}
+
 /// The players' inventories and what changing one needs.
 #[derive(SystemParam)]
 pub(crate) struct ItemSystem<'w, 's> {
@@ -42,13 +53,15 @@ pub(crate) struct ItemSystem<'w, 's> {
 }
 
 impl ItemSystem<'_, '_> {
-    /// Does what `action` asks of the inventory of `player`: journaled, then applied, or
-    /// nothing at all. The hotbar slot now held, if it selects one.
+    /// Does what `action` asks of the inventory of `player` and of the `container` it has
+    /// open: journaled, then applied, or nothing at all. The hotbar slot now held, if it
+    /// selects one.
     pub(super) fn act(
         &mut self,
         player: Entity,
         action: &SlotAction,
-        groups: &[u16],
+        groups: &[(SlotHolder, u16)],
+        container: Option<OpenContainer<'_>>,
     ) -> Result<Option<u16>, Rejected> {
         if !self.saves.accepts_edits() {
             return Err(Rejected::NotSaving);
@@ -59,26 +72,53 @@ impl ItemSystem<'_, '_> {
         let (Some(items), Some(ids)) = (&self.items, &mut self.ids) else {
             return Err(Rejected::NoInventory);
         };
-        let rules = Rules {
-            items,
-            slots: self.limits.slots,
-            groups,
-            owner: ItemOwner::Player(session.player),
+        let owner = ItemOwner::Player(session.player);
+        let planned = {
+            let rules = Rules {
+                items,
+                slots: self.limits.slots,
+                groups,
+                owner,
+                other: container.as_ref().map(|open| Other {
+                    session: open.session,
+                    inventory: open.inventory,
+                    owner: ItemOwner::Block(open.cell),
+                    slots: open.slots,
+                }),
+            };
+            actions::plan(&inventory, &rules, action, || ids.allocate())?
         };
-        match actions::plan(&inventory, &rules, action, || ids.allocate())? {
-            Planned::Select(slot) => Ok(Some(slot)),
-            Planned::Ops(ops) => {
-                for op in ops {
-                    // Never refused here: the saves accept edits, and only a reply halts them.
-                    if !self.saves.record_item_op(op.clone()) {
-                        break;
-                    }
-                    actions::apply(&mut inventory, &op);
+        let ops = match planned {
+            Planned::Select(slot) => return Ok(Some(slot)),
+            Planned::Ops(ops) => ops,
+        };
+        let mut sides = Sides {
+            own: (owner, &mut inventory),
+            other: container.map(|open| (ItemOwner::Block(open.cell), open.inventory)),
+        };
+        // Which of the two the operations changed: each has its revision.
+        let mut changed = (false, false);
+        for op in ops {
+            // Never refused here: the saves accept edits, and only a reply halts them.
+            if !self.saves.record_item_op(op.clone()) {
+                break;
+            }
+            actions::apply_across(&mut sides, &op);
+            for holder in op.owners() {
+                if holder == owner {
+                    changed.0 = true;
+                } else {
+                    changed.1 = true;
                 }
-                inventory.revision = inventory.revision.wrapping_add(1);
-                Ok(None)
             }
         }
+        if changed.0 {
+            sides.own.1.revision = sides.own.1.revision.wrapping_add(1);
+        }
+        if let Some((_, theirs)) = sides.other.filter(|_| changed.1) {
+            theirs.revision = theirs.revision.wrapping_add(1);
+        }
+        Ok(None)
     }
 
     /// A tool of type `kind` did a piece of work (ADR 0023): one use more of the stack in

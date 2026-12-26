@@ -19,7 +19,7 @@ use std::path::Path;
 
 use async_channel::{Receiver, Sender};
 use game_voxel::{
-    CHUNK_SIZE, CHUNK_VOLUME, ChunkRevision, LocalPos, WORLD_HALF_EXTENT,
+    BlockPos, CHUNK_SIZE, CHUNK_VOLUME, ChunkRevision, LocalPos, WORLD_HALF_EXTENT,
     chunk::MAX_COMPRESSED_CHUNK_LEN,
 };
 use sqlx::sqlite::SqliteConnection;
@@ -36,6 +36,7 @@ use crate::{
     StoredTimed, SurfaceEntry,
 };
 
+mod container;
 #[cfg(any(test, feature = "test-support"))]
 mod manual;
 mod player;
@@ -45,6 +46,7 @@ mod tests;
 #[cfg(any(test, feature = "test-support"))]
 pub use manual::{ManualPlayerLoad, ManualPlayerLoads, manual_player_loads};
 
+pub use container::{ContainerLoadAnswer, PendingContainerLoad};
 pub use player::{
     PendingPlayerLoad, PlayerLoadAnswer, PlayerLoads, PlayerLookup, StoredPlayer, TryLoadError,
 };
@@ -115,6 +117,10 @@ pub(crate) enum LoadRequest {
     Sky {
         chunk: ChunkKey,
         reply: Sender<SkyAnswer>,
+    },
+    Container {
+        cell: BlockPos,
+        reply: Sender<ContainerLoadAnswer>,
     },
     Surface {
         rect: SurfaceRect,
@@ -335,6 +341,16 @@ async fn serve_loads(mut connection: SqliteConnection, requests: Receiver<LoadRe
                         error = %e,
                         "world database: player load failed"
                     );
+                }
+                let _ = reply.send(result).await;
+            }
+            LoadRequest::Container { cell, reply } => {
+                if reply.is_closed() {
+                    continue;
+                }
+                let result = container::load(&mut connection, cell).await;
+                if let Err(e) = &result {
+                    tracing::warn!(?cell, error = %e, "world database: container load failed");
                 }
                 let _ = reply.send(result).await;
             }

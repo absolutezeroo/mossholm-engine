@@ -33,6 +33,7 @@ impl FrameEdits {
             stocked,
             areas,
             judge,
+            holds,
             limiter,
         } = from;
         // What the server reads when it decides, only when asked for.
@@ -72,11 +73,18 @@ impl FrameEdits {
                 } else {
                     let actor = editor.map(|editor| editor.aabb());
                     let made_at = limiter.made_at(asked_at, ctx.now);
+                    // A container that holds something stays.
+                    let pinned = matches!(edit, Edit::Break { .. } | Edit::BreakPart { .. })
+                        && holds.is_some_and(|holds| {
+                            broken(ctx, edit)
+                                .is_some_and(|(_, block)| !holds.may_break(block, edit.targeted()))
+                        });
                     // Not asked about what the cooldown refuses anyway.
-                    let judged = judge
-                        .zip(player)
-                        .filter(|_| limiter.cooldown.is_ready(made_at))
-                        .is_none_or(|(judge, player)| allowed(ctx, judge, player, edit, cell));
+                    let judged = !pinned
+                        && judge
+                            .zip(player)
+                            .filter(|_| limiter.cooldown.is_ready(made_at))
+                            .is_none_or(|(judge, player)| allowed(ctx, judge, player, edit, cell));
                     if judged {
                         try_edit_by(
                             ctx.world,

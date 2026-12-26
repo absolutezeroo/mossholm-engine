@@ -21,7 +21,7 @@ mod menu;
 #[cfg(test)]
 mod tests;
 
-pub use definition::{ScreenDef, ScreenDefs, SlotGroup, ValueDef, ValueKind};
+pub use definition::{ScreenDef, ScreenDefs, SlotGroup, SlotHolder, ValueDef, ValueKind};
 pub use hud::{
     Compare, Hud, HudCondition, HudLook, MAX_HUDS, Mark, check_hud, gauge_name, hud_name,
 };

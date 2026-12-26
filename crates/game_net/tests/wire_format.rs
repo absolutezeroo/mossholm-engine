@@ -282,7 +282,7 @@ fn golden_component_bytes() {
         let held = Statuses(game_protocol::BoundedList::new(held).unwrap());
         dump += &format!("Statuses, {names} of them -> {}\n", hex(&held));
     }
-    // v46 (ADR 0086): the harm that struck a player.
+    // v47 (ADR 0086): the harm that struck a player.
     let struck = PlayerHurt {
         by: ContentName::new("my_mod:burn"),
         times: 200,

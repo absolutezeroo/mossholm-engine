@@ -86,6 +86,7 @@ fn a_mixed_cell_is_broken_a_part_at_a_time_and_sent_as_cells() {
             Requester {
                 areas: None,
                 judge: None,
+                holds: None,
                 stocked: true,
                 asked_at: NOW,
                 link,
@@ -208,6 +209,7 @@ fn an_edit_carries_its_cells_fluid() {
             Requester {
                 areas: None,
                 judge: None,
+                holds: None,
                 stocked: true,
                 asked_at: NOW,
                 link,

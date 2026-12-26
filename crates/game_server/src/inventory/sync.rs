@@ -69,7 +69,7 @@ pub(crate) fn send_inventories(
             || differences(&BTreeMap::new(), &now),
             |told| differences(&told.slots, &now),
         );
-        for message in messages(revision, whole, &changes) {
+        for message in messages(Container::Player, revision, whole, &changes) {
             sender.send::<UiChannel>(message);
         }
         let now = Told {
@@ -87,7 +87,7 @@ pub(crate) fn send_inventories(
 
 /// What a client is shown of `inventory`: a stack of a type the content no longer has stays on
 /// the server, saved, and is not shown.
-fn shown(inventory: &Inventory, items: &ItemRegistry) -> BTreeMap<u16, WireStack> {
+pub(super) fn shown(inventory: &Inventory, items: &ItemRegistry) -> BTreeMap<u16, WireStack> {
     inventory
         .iter()
         .filter_map(|(slot, held)| {
@@ -103,7 +103,10 @@ fn shown(inventory: &Inventory, items: &ItemRegistry) -> BTreeMap<u16, WireStack
 }
 
 /// The slots of `now` that differ from `told`, those emptied first.
-fn differences(told: &BTreeMap<u16, WireStack>, now: &BTreeMap<u16, WireStack>) -> Vec<SlotChange> {
+pub(super) fn differences(
+    told: &BTreeMap<u16, WireStack>,
+    now: &BTreeMap<u16, WireStack>,
+) -> Vec<SlotChange> {
     let emptied = told
         .keys()
         .filter(|slot| !now.contains_key(slot))
@@ -121,7 +124,12 @@ fn differences(told: &BTreeMap<u16, WireStack>, now: &BTreeMap<u16, WireStack>) 
 /// `changes` as messages of at most [`MAX_SLOT_CHANGES`] each, the first emptying the client's
 /// copy when the inventory is sent whole. One message without a change when there is only the
 /// revision to say.
-fn messages(revision: u32, whole: bool, changes: &[SlotChange]) -> Vec<UiToClient> {
+pub(super) fn messages(
+    container: Container,
+    revision: u32,
+    whole: bool,
+    changes: &[SlotChange],
+) -> Vec<UiToClient> {
     let mut parts: Vec<&[SlotChange]> = changes.chunks(MAX_SLOT_CHANGES).collect();
     if parts.is_empty() {
         parts.push(&[]);
@@ -131,7 +139,7 @@ fn messages(revision: u32, whole: bool, changes: &[SlotChange]) -> Vec<UiToClien
         .enumerate()
         .filter_map(|(index, part)| {
             Some(UiToClient::Slots {
-                container: Container::Player,
+                container,
                 revision,
                 clear: whole && index == 0,
                 // Never past the bound: `chunks` cut at it.
@@ -180,12 +188,18 @@ mod tests {
             (0..100).map(|slot| (slot, stack(slot + 1, 1))).collect();
         let changes = differences(&BTreeMap::new(), &now);
         assert_eq!(
-            parts(&messages(7, true, &changes)),
+            parts(&messages(Container::Player, 7, true, &changes)),
             [(7, true, 48), (7, false, 48), (7, false, 4)]
         );
         // An empty inventory still empties the client's copy.
-        assert_eq!(parts(&messages(0, true, &[])), [(0, true, 0)]);
-        assert_eq!(parts(&messages(3, false, &[])), [(3, false, 0)]);
+        assert_eq!(
+            parts(&messages(Container::Player, 0, true, &[])),
+            [(0, true, 0)]
+        );
+        assert_eq!(
+            parts(&messages(Container::Player, 3, false, &[])),
+            [(3, false, 0)]
+        );
     }
 
     #[test]

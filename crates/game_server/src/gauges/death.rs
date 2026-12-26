@@ -51,10 +51,12 @@ pub(super) fn leave_all(
     let Ok((session, action)) = players.get_mut(died.entity) else {
         return;
     };
-    if let Some(mut session) = session
-        && session.current().is_some()
-    {
-        session.dismiss();
+    if let Some(mut session) = session {
+        // A container still being read would open on the dead.
+        session.set_opening(None);
+        if session.current().is_some() {
+            session.dismiss();
+        }
     }
     if let Some(mut action) = action
         && action.act != Act::Nothing
