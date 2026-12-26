@@ -1,7 +1,8 @@
 # Step C5: a server sends its packs' files
 
 Status: **written 2026-12-26**, A1 to A5, as ADR 0012's amendment of 2026-12-26 describes it;
-compiled and tested the same day; not yet seen in the game.
+compiled and tested the same day; the owner ran the in-game check (`docs/OWNER_CHECKS.md`) and
+reported no error.
 Not covered yet: menus and theme of a server, models, player characters, emotes.
 
 ## What travels
