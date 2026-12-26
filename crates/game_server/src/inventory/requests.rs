@@ -312,6 +312,47 @@ mod tests {
         assert_eq!(counted(&app, player), (4 + 3 + 1, 0));
     }
 
+    /// A quick move goes by the groups of the screen the player has open: none, no move.
+    #[test]
+    fn a_quick_move_needs_an_open_screen_and_goes_to_its_other_group() {
+        let (mut app, player) = app();
+        app.insert_resource(InventoryLimits { slots: 36 });
+        let screens = game_content::test_support::shipped().screens;
+        let inventory = screens.number_of("mossholm_survival:inventory").unwrap();
+        app.insert_resource(PackScreens {
+            defs: screens,
+            inventory: Some(inventory),
+        });
+        let held = app.world().get::<Inventory>(player).unwrap().clone();
+        let quick = UiRequest::Slot(SlotAction::QuickMove {
+            from: Seen {
+                at: SlotRef {
+                    container: Container::Player,
+                    slot: 0,
+                },
+                item: ItemId::new(1).unwrap(),
+                count: NonZeroU16::new(10).unwrap(),
+                revision: held.revision(),
+            },
+        });
+        request(&mut app, player, quick.clone());
+        assert_eq!(app.world().get::<Inventory>(player), Some(&held));
+        assert_eq!(counted(&app, player), (0, 1));
+
+        request(&mut app, player, UiRequest::OpenInventory);
+        request(&mut app, player, quick);
+        // The first slot of the second group, after the nine of the first.
+        let slots: Vec<u16> = app
+            .world()
+            .get::<Inventory>(player)
+            .unwrap()
+            .iter()
+            .map(|(slot, _)| slot)
+            .collect();
+        assert_eq!(slots, [9]);
+        assert_eq!(counted(&app, player), (0, 1));
+    }
+
     #[test]
     fn nothing_moves_while_the_world_saves_nothing() {
         let (mut app, player) = app();
