@@ -4,15 +4,16 @@
 //! answering ([`ServerSilence`]). A view distance lowered for the graphics card's memory
 //! ([`ViewLimit`]) is told for a while. Under the menus, and never picked: the player can go on
 //! looking around.
+//!
+//! Where they are and how they look is `assets/ui/menus/notices.ron` (ADR 0079).
 
 use std::time::Duration;
 
 use bevy::ecs::system::SystemParam;
-use bevy::picking::Pickable;
 use bevy::prelude::*;
 
-use super::title::text;
 use crate::app_state::AppState;
+use crate::looks::{self, Facts, Item, Menus, Parts};
 use crate::net::silence::ServerSilence;
 use crate::net::view_distance::ViewLimit;
 use crate::session::{LocalWorld, SavesStopped};
@@ -26,7 +27,7 @@ use crate::video::VideoSettings;
 struct Notices(Vec<String>);
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(
+    app.init_resource::<Menus>().add_systems(
         Update,
         show_notices
             .run_if(in_state(AppState::Session))
@@ -83,6 +84,7 @@ fn show_notices(
     lowered_view: LoweredView<'_>,
     local: Option<Res<'_, LocalWorld>>,
     (theme, texts): (Res<'_, UiTheme>, Res<'_, Texts>),
+    (menus, server): (Res<'_, Menus>, Option<Res<'_, AssetServer>>),
     shown: Query<'_, '_, (Entity, &Notices)>,
     mut commands: Commands<'_, '_>,
 ) {
@@ -104,38 +106,32 @@ fn show_notices(
     if said.is_empty() {
         return;
     }
-    commands
-        .spawn((
-            DespawnOnExit(AppState::Session),
-            Node {
-                position_type: PositionType::Absolute,
-                top: px(theme.gap),
-                width: percent(100),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                row_gap: px(theme.gap),
-                ..default()
-            },
-            // Behind every other screen (the pause menu, the console, the debug overlay).
-            GlobalZIndex(-1),
-            Pickable::IGNORE,
-        ))
-        .with_children(|root| {
-            for notice in &said {
-                root.spawn((
-                    text(notice.clone(), theme.row_font_size, theme.notice_text),
-                    TextLayout::justify(Justify::Center),
-                    Node {
-                        max_width: percent(80),
-                        padding: UiRect::all(px(theme.gap)),
-                        ..default()
-                    },
-                    BackgroundColor(theme.backdrop),
-                    Pickable::IGNORE,
-                ));
-            }
-        })
-        .insert(Notices(said));
+    let items = |name: &str| -> Vec<Item> {
+        if name != "notices" {
+            return Vec::new();
+        }
+        said.iter()
+            .map(|notice| Item {
+                values: vec![("notice", notice.clone())],
+                ..Item::default()
+            })
+            .collect()
+    };
+    let parts = Parts {
+        menus: &menus,
+        theme: &theme,
+        texts: &texts,
+        server: server.as_deref(),
+    };
+    let facts = Facts {
+        items: &items,
+        ..Facts::quiet(Color::NONE)
+    };
+    // Behind every other screen (the pause menu, the console, the debug overlay).
+    let despawn = DespawnOnExit(AppState::Session);
+    if let Some(root) = looks::spawn_over_game(&mut commands, "notices", despawn, parts, facts) {
+        commands.entity(root).insert(Notices(said));
+    }
 }
 
 #[cfg(test)]

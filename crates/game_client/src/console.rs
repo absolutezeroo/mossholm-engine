@@ -29,6 +29,8 @@
 //!   (`WorldToClient::CommandNames`, forwarded as [`CommandNamesArrived`] into
 //!   [`KnownCommands`]): one match is written whole with a space, several are completed to
 //!   their common prefix and listed in the log; Tab always keeps the focus in the field.
+//! - How it looks and where it is: `assets/ui/menus/console.ron` (ADR 0079), its log a text of
+//!   the look and its field a widget of it.
 //! - Replies (`WorldToClient::CommandReply`, forwarded by `net::world_sync` as
 //!   [`CommandReplied`]) are matched to their request by id and worded in the player's language
 //!   ([`text`]); a failure shows the line sent with its failing part marked. The log keeps the
@@ -47,12 +49,10 @@ use std::collections::VecDeque;
 
 use bevy::input::keyboard::{Key, KeyCode, KeyboardFocusLost, KeyboardInput};
 use bevy::input::{ButtonState, InputSystems};
-use bevy::input_focus::tab_navigation::TabIndex;
 use bevy::input_focus::{AutoFocus, FocusCause, FocusedInput, InputFocus, InputFocusSystems};
 use bevy::prelude::*;
-use bevy::text::{EditableText, EditableTextSystems, TextCursorStyle, TextEdit};
+use bevy::text::{EditableText, EditableTextSystems, TextEdit};
 use bevy::ui::UiSystems;
-use bevy::ui_widgets::TextInput;
 use game_net::IntentChannel;
 use game_protocol::{ClientIntent, CommandLine, CommandOutcome, MAX_COMMAND_LINE_BYTES};
 use lightyear::prelude::client::Client;
@@ -65,6 +65,7 @@ use crate::ClientPhase;
 use crate::debug::chord::ChordState;
 use crate::input::trigger::Trigger;
 use crate::input::{Keymap, action};
+use crate::looks::{self, Facts, MenuValue, Menus, Parts, Widget};
 use crate::player::input_gate::PlayerControls;
 use crate::session::reset_on_leave;
 use crate::texts::Texts;
@@ -75,6 +76,9 @@ const OPEN_CHARACTER: &str = "/";
 /// The field's bound in characters: a leading `/` plus the wire's bound. The bound that
 /// matters is in bytes, checked when sending ([`text::prepare_line`]).
 const FIELD_MAX_CHARACTERS: usize = MAX_COMMAND_LINE_BYTES + 1;
+/// The look's text the log is written in, and its field.
+const LOG_VALUE: &str = "log";
+const LINE_FIELD: &str = "line";
 /// Log lines kept: a safety bound on memory, not a tunable (the oldest goes first).
 const LOG_LINES: usize = 50;
 /// Requests waiting for their reply, remembered to mark a failure in the line sent: a
@@ -219,11 +223,7 @@ struct ConsoleRoot;
 #[derive(Component)]
 pub(crate) struct ConsoleField;
 
-/// The panel the log lines are shown in.
-#[derive(Component)]
-struct ConsoleLogPanel;
-
-/// One shown log line.
+/// The span a shown log line starts with.
 #[derive(Component)]
 struct ConsoleLogLine;
 
@@ -242,6 +242,7 @@ pub fn plugin(app: &mut App) {
         .init_resource::<ConsoleInput>()
         .init_resource::<ConsoleKeys>()
         .init_resource::<Texts>()
+        .init_resource::<Menus>()
         .add_systems(
             PreUpdate,
             (open_console, swallow_keys)
@@ -403,71 +404,43 @@ pub(crate) fn swallow_keys(
     }
 }
 
-/// The console's screen, bottom left: the log over the field, which takes the focus.
+/// The console's screen as its look says (the log over the field, which takes the focus).
 fn open_screen(
     mut commands: Commands<'_, '_>,
+    menus: Res<'_, Menus>,
     theme: Res<'_, UiTheme>,
+    texts: Res<'_, Texts>,
+    server: Option<Res<'_, AssetServer>>,
     mut history: ResMut<'_, CommandHistory>,
 ) {
     history.stop_recalling();
-    let font = TextFont {
-        font_size: FontSize::Px(theme.notice_font_size),
-        ..default()
+    let parts = Parts {
+        menus: &menus,
+        theme: &theme,
+        texts: &texts,
+        server: server.as_deref(),
     };
-    commands
-        .spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                left: px(theme.gap),
-                bottom: px(theme.gap),
-                width: percent(theme.console_width_percent),
-                flex_direction: FlexDirection::Column,
-                row_gap: px(theme.console_row_gap),
-                ..default()
-            },
-            ConsoleRoot,
-            DespawnOnExit(Console::Open),
-        ))
-        .with_children(|root| {
-            root.spawn((
-                Node {
-                    flex_direction: FlexDirection::Column,
-                    // The newest lines at the bottom; the oldest are clipped at the top.
-                    justify_content: JustifyContent::FlexEnd,
-                    max_height: Val::Vh(theme.console_height_percent),
-                    overflow: Overflow::clip_y(),
-                    padding: UiRect::all(px(theme.console_padding)),
-                    ..default()
-                },
-                BackgroundColor(theme.console_background),
-                ConsoleLogPanel,
-            ));
-            root.spawn((
-                Node {
-                    width: percent(100),
-                    border: UiRect::all(px(theme.button_border)),
-                    padding: UiRect::all(px(theme.console_padding)),
-                    border_radius: BorderRadius::all(px(theme.console_radius)),
-                    ..default()
-                },
-                ConsoleField,
-                TextInput,
-                // Clickable into: `PointerFocusPlugin` gives a click's focus only to a
-                // `TabIndex` entity, else the click clears the focus (Bevy 0.20.1).
-                TabIndex(0),
-                AutoFocus,
-                EditableText {
-                    max_characters: Some(FIELD_MAX_CHARACTERS),
-                    ..EditableText::new("")
-                },
-                TextCursorStyle::default(),
-                font.clone(),
-                TextColor(theme.text),
-                BackgroundColor(theme.field),
-                BorderColor::all(theme.button_border_color),
-            ))
-            .observe(on_field_key);
-        });
+    let facts = Facts {
+        // Empty here: `show_log` writes the lines in it.
+        value: &|name| (name == LOG_VALUE).then(String::new),
+        widget: &|entity, name, _| {
+            (name == LINE_FIELD).then(|| {
+                entity
+                    .insert((ConsoleField, AutoFocus))
+                    .observe(on_field_key);
+                Widget::TextField {
+                    initial: String::new(),
+                    max: FIELD_MAX_CHARACTERS,
+                }
+            })
+        },
+        ..Facts::quiet(Color::NONE)
+    };
+    let despawn = (ConsoleRoot, DespawnOnExit(Console::Open));
+    if let Some(root) = looks::spawn(&mut commands, "console", despawn, parts, facts) {
+        // The world around the console is not covered by it.
+        commands.entity(root).insert(Pickable::IGNORE);
+    }
 }
 
 /// The screen goes with the state (`DespawnOnExit`); the keyboard is nobody's, and the next
@@ -697,47 +670,40 @@ pub(crate) fn keep_field_focused(
     }
 }
 
-/// The log changed, or its panel was just spawned.
-fn log_stale(log: Res<'_, ConsoleLog>, new: Query<'_, '_, (), Added<ConsoleLogPanel>>) -> bool {
+/// The log changed, or its screen was just spawned.
+fn log_stale(log: Res<'_, ConsoleLog>, new: Query<'_, '_, (), Added<ConsoleRoot>>) -> bool {
     log.is_changed() || !new.is_empty()
 }
 
-/// The log's lines, rebuilt only when it changed (at most [`LOG_LINES`] small texts).
+/// The log's lines, written as spans of the look's text, its font each one's; rebuilt only when
+/// the log changed (at most [`LOG_LINES`] short lines).
 fn show_log(
     log: Res<'_, ConsoleLog>,
-    panels: Query<'_, '_, Entity, With<ConsoleLogPanel>>,
-    shown: Query<'_, '_, Entity, With<ConsoleLogLine>>,
+    values: Query<'_, '_, (Entity, &MenuValue, &TextFont)>,
     theme: Res<'_, UiTheme>,
     mut commands: Commands<'_, '_>,
 ) {
-    for line in &shown {
-        commands.entity(line).despawn();
-    }
-    let font = TextFont {
-        font_size: FontSize::Px(theme.notice_font_size),
-        ..default()
-    };
-    for panel in &panels {
-        commands.entity(panel).with_children(|panel| {
-            for line in log.lines() {
-                panel
-                    .spawn((
-                        Text::default(),
-                        font.clone(),
-                        TextColor(theme.text),
-                        ConsoleLogLine,
-                    ))
-                    .with_children(|text| {
-                        for segment in line.segments() {
-                            text.spawn((
-                                TextSpan::new(segment.text.clone()),
-                                font.clone(),
-                                TextColor(tone_color(segment.tone, &theme)),
-                            ));
-                        }
-                    });
-            }
-        });
+    for (entity, value, font) in &values {
+        if value.0 != LOG_VALUE {
+            continue;
+        }
+        commands.entity(entity).despawn_children();
+        commands
+            .entity(entity)
+            .insert(TextLayout::justify(Justify::Left))
+            .with_children(|text| {
+                for (index, line) in log.lines().enumerate() {
+                    let start = if index == 0 { "" } else { "\n" };
+                    text.spawn((TextSpan::new(start), font.clone(), ConsoleLogLine));
+                    for segment in line.segments() {
+                        text.spawn((
+                            TextSpan::new(segment.text.clone()),
+                            font.clone(),
+                            TextColor(tone_color(segment.tone, &theme)),
+                        ));
+                    }
+                }
+            });
     }
 }
 

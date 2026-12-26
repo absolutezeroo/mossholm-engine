@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::de::DeserializeOwned;
 
-use super::menu::MenuSpec;
+use super::menu::{ListSpec, MenuSpec};
 use super::{
     Click, Element, ElementKind, Errors, Length, MAX_SCREEN_DEPTH, MAX_SCREEN_ELEMENTS,
     MAX_SCREEN_FILE_BYTES, MAX_SCREEN_NAME_BYTES, MAX_SCREEN_NAMES, MAX_SCREEN_SLOTS,
@@ -224,6 +224,18 @@ pub(crate) fn check_definition(file: &str, definition: &ScreenDef, errors: &mut 
     }
 }
 
+/// The theme's colours words may be drawn in, by the names of its fields.
+const THEME_COLORS: [&str; 8] = [
+    "text",
+    "notice_text",
+    "faint_text",
+    "backdrop",
+    "button_hovered",
+    "focus",
+    "button_border",
+    "console_background",
+];
+
 /// One look checked against its definition, or a menu's against what the engine gives it.
 pub(super) struct LookCheck<'a> {
     file: &'a str,
@@ -234,6 +246,8 @@ pub(super) struct LookCheck<'a> {
     definition: &'a ScreenDef,
     /// Set while a menu's look is checked.
     menu: Option<&'a MenuSpec>,
+    /// The list whose item the elements checked are of.
+    item: Option<&'a ListSpec>,
     names: BTreeSet<String>,
     /// The elements clicks refer to, checked once every name is known.
     referred: Vec<&'a str>,
@@ -262,6 +276,7 @@ impl<'a> LookCheck<'a> {
             textures,
             definition,
             menu,
+            item: None,
             names: BTreeSet::new(),
             referred: Vec::new(),
             placed: BTreeMap::new(),
@@ -324,6 +339,7 @@ impl<'a> LookCheck<'a> {
         }
         self.kind(&element.kind);
         self.drawing(element);
+        self.frame(element);
         if element.children.is_empty() {
             return;
         }
@@ -331,14 +347,37 @@ impl<'a> LookCheck<'a> {
             self.error(format!("more than {MAX_SCREEN_DEPTH} elements deep"));
             return;
         }
+        let outer = self.item;
+        if let ElementKind::List { of } | ElementKind::Template { of } = &element.kind {
+            let found = self
+                .menu
+                .and_then(|menu| menu.lists.iter().find(|list| list.name == of));
+            self.item = found.or(outer);
+        }
         for child in &element.children {
             self.element(child, depth + 1);
         }
+        self.item = outer;
     }
 
     fn kind(&mut self, kind: &'a ElementKind) {
         match kind {
             ElementKind::Panel => {}
+            ElementKind::Scroll => {
+                if self.menu.is_none() {
+                    self.error("only a menu has the engine's elements".to_owned());
+                }
+            }
+            ElementKind::TextField { of, size } => {
+                self.widget("field", of);
+                self.text_size(*size);
+            }
+            ElementKind::Switch { of } => self.widget("switch", of),
+            ElementKind::Cycler { of } => self.widget("cycler", of),
+            ElementKind::Tabs { of } => self.widget("tabs", of),
+            ElementKind::Setting { of } => self.widget("setting", of),
+            ElementKind::List { of } => self.list(of, false),
+            ElementKind::Template { of } => self.list(of, true),
             ElementKind::GameName { size, color }
             | ElementKind::Notice { size, color }
             | ElementKind::Version { size, color }
@@ -347,7 +386,7 @@ impl<'a> LookCheck<'a> {
                     self.error("only a menu has the engine's elements".to_owned());
                 }
                 self.text_size(*size);
-                self.color(color.as_deref());
+                self.text_color(color.as_deref());
             }
             ElementKind::Text {
                 text,
@@ -356,7 +395,7 @@ impl<'a> LookCheck<'a> {
                 color,
             } => {
                 self.text_size(*size);
-                self.color(color.as_deref());
+                self.text_color(color.as_deref());
                 match (text, value) {
                     (Some(text), None) => {
                         if !is_text_key(text) {
@@ -365,6 +404,17 @@ impl<'a> LookCheck<'a> {
                                  `{}.screen.name`",
                                 self.pack
                             ));
+                        }
+                    }
+                    (None, Some(value)) if self.menu.is_some() => {
+                        let of_item = self
+                            .item
+                            .is_some_and(|list| list.values.contains(&value.as_str()));
+                        let of_menu = self
+                            .menu
+                            .is_some_and(|menu| menu.values.contains(&value.as_str()));
+                        if !of_item && !of_menu {
+                            self.error(format!("unknown menu value `{value}`"));
                         }
                     }
                     (None, Some(value)) => {
@@ -403,10 +453,17 @@ impl<'a> LookCheck<'a> {
                                 self.error(format!("unknown action `{action}`"));
                             }
                         }
-                        Click::Do(action) => match self.menu {
-                            Some(menu) if menu.actions.contains(&action.as_str()) => {}
-                            _ => self.error(format!("unknown menu action `{action}`")),
-                        },
+                        Click::Do(action) => {
+                            let of_item = self
+                                .item
+                                .is_some_and(|list| list.actions.contains(&action.as_str()));
+                            let of_menu = self
+                                .menu
+                                .is_some_and(|menu| menu.actions.contains(&action.as_str()));
+                            if !of_item && !of_menu {
+                                self.error(format!("unknown menu action `{action}`"));
+                            }
+                        }
                         Click::Show(name) | Click::Hide(name) | Click::Toggle(name) => {
                             if self.menu.is_some() {
                                 self.error("a menu's button only does actions".to_owned());
@@ -437,6 +494,60 @@ impl<'a> LookCheck<'a> {
                 }
                 self.slots(group, *first, *count);
             }
+        }
+    }
+
+    /// A `List` or a `Template`, of one of the menu's sources of that sort.
+    fn list(&mut self, of: &str, template: bool) {
+        let known = self.menu.is_some_and(|menu| {
+            menu.lists
+                .iter()
+                .any(|list| list.name == of && list.template == template)
+        });
+        let kind = if template { "Template" } else { "List" };
+        if !known {
+            self.error(format!("unknown {} `{of}`", kind.to_lowercase()));
+        } else if self.item.is_some() {
+            self.error(format!("a {kind} in a list"));
+        }
+    }
+
+    /// A widget of the kit: a menu's, which says which it has.
+    fn widget(&mut self, kind: &str, of: &str) {
+        let name = format!("{kind}:{of}");
+        let of_item = self
+            .item
+            .is_some_and(|list| list.widgets.contains(&name.as_str()));
+        let of_menu = self
+            .menu
+            .is_some_and(|menu| menu.widgets.contains(&name.as_str()));
+        if !of_item && !of_menu {
+            self.error(format!("unknown {kind} `{of}`"));
+        }
+    }
+
+    fn frame(&mut self, element: &Element) {
+        let Some(frame) = &element.frame else {
+            return;
+        };
+        if matches!(
+            element.kind,
+            ElementKind::Button { .. }
+                | ElementKind::Slot { .. }
+                | ElementKind::Scroll
+                | ElementKind::Switch { .. }
+                | ElementKind::Cycler { .. }
+                | ElementKind::Tabs { .. }
+                | ElementKind::Setting { .. }
+                | ElementKind::Template { .. }
+        ) {
+            self.error("a frame goes on a box, not on what draws its own".to_owned());
+        }
+        for color in [&frame.background, &frame.border] {
+            self.text_color(color.as_deref());
+        }
+        if frame.border_width.is_some_and(|width| width > 16) {
+            self.error("border_width: expected at most 16".to_owned());
         }
     }
 
@@ -486,6 +597,13 @@ impl<'a> LookCheck<'a> {
             && !(matches!(color.len(), 6 | 8) && color.bytes().all(|byte| byte.is_ascii_hexdigit()))
         {
             self.error(format!("color `{color}`: expected `RRGGBB` or `RRGGBBAA`"));
+        }
+    }
+
+    /// The colour of words: one of its own, or one of the theme's.
+    fn text_color(&mut self, color: Option<&str>) {
+        if !color.is_some_and(|color| THEME_COLORS.contains(&color)) {
+            self.color(color);
         }
     }
 

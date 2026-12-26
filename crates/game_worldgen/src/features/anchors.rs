@@ -4,7 +4,7 @@
 use game_content::worldgen::ClimateFit;
 use game_voxel::{BlockId, CHUNK_SIZE};
 
-use super::{Anchor, Features, Placement, splitmix, unit};
+use super::{Anchor, Features, Kind, Placement, splitmix, unit};
 use crate::biome::Biome;
 use crate::climate::Climate;
 use crate::column::Column;
@@ -77,19 +77,9 @@ impl Features {
         z0: i32,
         surface: &impl Surface,
     ) -> Option<Anchor> {
-        // The anchor: `cell / 2 - spread` to `cell / 2 + spread - 1` from the cell's origin, so
-        // at least one column from its sides (validated `spread <= cell / 2 - 1`): the four
-        // neighbours of the slope test are in the same chunk column.
-        let jitter = splitmix(cell);
-        let offset = |bits: u64| {
-            let base = placement.cell / 2 - placement.spread;
-            if placement.spread == 0 {
-                placement.cell / 2
-            } else {
-                base + ((bits & 0xFFFF) % (2 * placement.spread) as u64) as i32
-            }
-        };
-        let (x, z) = (ox + offset(jitter), oz + offset(jitter >> 32));
+        // At least one column from the cell's sides: the four neighbours of the slope test are in
+        // the same chunk column.
+        let (x, z, jitter) = placement.anchor_in(cell, ox, oz);
         // A block column of this chunk column, `None` outside it (never wrapped into a row).
         let local = |x: i32, z: i32| {
             let (lx, lz) = (x - x0, z - z0);
@@ -116,16 +106,7 @@ impl Features {
             return None;
         }
         let roll = splitmix(jitter);
-        let mut chance = placement.chance;
-        if let Some(groves) = &placement.groves {
-            let n = groves.noise.sample(x, z);
-            chance *= ((n - groves.low) / (groves.high - groves.low)).clamp(0.0, 1.0);
-        }
-        // Denser where the anchor's climate suits the placement.
-        if let Some(fit) = placement.density {
-            let climate = surface.climate(x, z);
-            chance *= fit.at(climate.temperature, climate.humidity);
-        }
+        let chance = placement.chance_at(x, z, || surface.climate(x, z));
         // Written so a chance that is not a number keeps nothing.
         let kept = unit(roll) < chance;
         if !kept {
@@ -141,15 +122,11 @@ impl Features {
         if under != placement.under {
             return None;
         }
-        if placement
-            .above_sea
-            .is_some_and(|(low, high)| !(low..=high).contains(&(column.height - column.level)))
-        {
-            return None;
-        }
-        if !placement
-            .ground
-            .contains(&surface.surface_block(&column, x, z))
+        // The block last: finding it costs the most.
+        if !placement.at_height(&column)
+            || !placement
+                .ground
+                .contains(&surface.surface_block(&column, x, z))
         {
             return None;
         }
@@ -161,11 +138,34 @@ impl Features {
         if steep || surface.breached(x, z) {
             return None;
         }
+        let chosen = self.choose(placement, roll, || surface.climate(x, z))?;
+        let kind = self.kinds.get(usize::from(chosen.kind))?;
+        Some(Anchor {
+            x,
+            y: kind.anchor_height(&column),
+            z,
+            kind: chosen.kind,
+            class: u8::try_from(chosen.class).ok()?,
+            program: u16::try_from(chosen.program).ok()?,
+            turns: chosen.turns,
+            reach: kind.reach,
+            hash: cell,
+        })
+    }
+
+    /// The kind, size class, program and turns of the feature `placement` keeps with `roll`, where
+    /// `climate` is its anchor's.
+    pub(super) fn choose(
+        &self,
+        placement: &Placement,
+        roll: u64,
+        climate: impl FnOnce() -> Climate,
+    ) -> Option<Chosen> {
         let choice = splitmix(roll);
         let kind_index = if placement.kinds.iter().any(|&(_, _, fit)| fit.is_some()) {
             // Each weight times its kind's fit at the anchor's climate; nothing
             // grows where every kind's weight fell to 0.
-            let climate = surface.climate(x, z);
+            let climate = climate();
             let weight = |&(_, weight, fit): &(u16, u32, Option<ClimateFit>)| {
                 weight as f32 * fit.map_or(1.0, |fit| fit.at(climate.temperature, climate.humidity))
             };
@@ -210,21 +210,73 @@ impl Features {
             return None;
         }
         let program = ((picks >> 16) & 0xFFFF) as usize % programs;
-        let stands_on = if kind.lift > 0 {
-            column.height.max(column.level) + kind.lift
+        Some(Chosen {
+            kind: kind_index,
+            class,
+            program,
+            turns: ((picks >> 32) & 3) as u8,
+        })
+    }
+}
+
+/// What a kept candidate is.
+pub(super) struct Chosen {
+    pub(super) kind: u16,
+    pub(super) class: usize,
+    pub(super) program: usize,
+    /// Quarter turns counter-clockwise seen from above.
+    pub(super) turns: u8,
+}
+
+impl Placement {
+    /// The lowest and the highest distance, along x and along z, from a cell's origin to its
+    /// anchor: at least one column from its sides (validated `spread <= cell / 2 - 1`).
+    pub(super) fn jitter_span(&self) -> (i32, i32) {
+        let low = self.cell / 2 - self.spread;
+        (low, low + (2 * self.spread - 1).max(0))
+    }
+
+    /// The block column of the anchor in the cell of origin `(ox, oz)` and hash `cell`, and the
+    /// hash its later draws come from.
+    pub(super) fn anchor_in(&self, cell: u64, ox: i32, oz: i32) -> (i32, i32, u64) {
+        let jitter = splitmix(cell);
+        let (low, high) = self.jitter_span();
+        let offset = |bits: u64| low + ((bits & 0xFFFF) % (high - low + 1) as u64) as i32;
+        (ox + offset(jitter), oz + offset(jitter >> 32), jitter)
+    }
+
+    /// The share of its cells that keep their feature at block column `(x, z)`, of climate
+    /// `climate`.
+    pub(super) fn chance_at(&self, x: i32, z: i32, climate: impl FnOnce() -> Climate) -> f32 {
+        let mut chance = self.chance;
+        if let Some(groves) = &self.groves {
+            let n = groves.noise.sample(x, z);
+            chance *= ((n - groves.low) / (groves.high - groves.low)).clamp(0.0, 1.0);
+        }
+        // Denser where the climate suits the placement.
+        if let Some(fit) = self.density {
+            let climate = climate();
+            chance *= fit.at(climate.temperature, climate.humidity);
+        }
+        chance
+    }
+
+    /// Whether `column` is as high from the sea as its features ask.
+    pub(super) fn at_height(&self, column: &Column) -> bool {
+        self.above_sea
+            .is_none_or(|(low, high)| (low..=high).contains(&(column.height - column.level)))
+    }
+}
+
+impl Kind {
+    /// The cell its anchor takes over `column`: just above the ground, or its lift above the
+    /// ground or the sea.
+    pub(super) fn anchor_height(&self, column: &Column) -> i32 {
+        let stands_on = if self.lift > 0 {
+            column.height.max(column.level) + self.lift
         } else {
             column.height
         };
-        Some(Anchor {
-            x,
-            y: stands_on + 1,
-            z,
-            kind: kind_index,
-            class: u8::try_from(class).ok()?,
-            program: u16::try_from(program).ok()?,
-            turns: ((picks >> 32) & 3) as u8,
-            reach: kind.reach,
-            hash: cell,
-        })
+        stands_on + 1
     }
 }

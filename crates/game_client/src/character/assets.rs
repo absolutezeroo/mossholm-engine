@@ -3,12 +3,20 @@
 //! tables of its clips, and the one material every player is drawn with
 //! (`super::skin_material`: the glTF's `StandardMaterial` extended with the skin layers, the
 //! ramps and the looks buffer, ADR 0043).
+//!
+//! The other body shapes are loaded with it (ADR 0082), each with its scene, its material and the same
+//! clips moved to its bones ([`BodyKit`]). One that cannot be drawn is told once, and its wearers have the
+//! default shape.
 
-use bevy::asset::LoadState;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use bevy::asset::{LoadState, RecursiveDependencyLoadState};
 use bevy::gltf::{Gltf, GltfMaterial, GltfNode};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use bevy::render::storage::ShaderBuffer;
+use game_content::skins::added_by;
 
 use super::PlayerSkins;
 use super::animation::{Clips, Models};
@@ -26,15 +34,29 @@ struct Loading {
     body: Handle<Gltf>,
     /// Those that only give clips, by path.
     others: HashMap<String, Handle<Gltf>>,
+    /// The body shapes but the default one.
+    shapes: BTreeMap<String, Handle<Gltf>>,
 }
 
 impl Loading {
     /// Whether every other model is loaded, or never will be.
     fn others_done(&self, server: &AssetServer) -> bool {
-        self.others.values().all(|model| {
-            server.is_loaded_with_dependencies(model)
-                || matches!(server.load_state(model), LoadState::Failed(_))
+        let mut models = self.others.values().chain(self.shapes.values());
+        models.all(|model| {
+            server.is_loaded_with_dependencies(model) || never_loads(server, model).is_some()
         })
+    }
+}
+
+/// Why `model` will never be there with all it names (an image of its own file or of another); `None`
+/// while it may.
+pub(super) fn never_loads(server: &AssetServer, model: &Handle<Gltf>) -> Option<String> {
+    if let LoadState::Failed(problem) = server.load_state(model) {
+        return Some(problem.to_string());
+    }
+    match server.recursive_dependency_load_state(model) {
+        RecursiveDependencyLoadState::Failed(problem) => Some(problem.to_string()),
+        _ => None,
     }
 }
 
@@ -44,7 +66,17 @@ pub(crate) struct CharacterKit {
     pub scene: Handle<WorldAsset>,
     /// `None` when nothing gives a clip to stand in: characters then keep their rest pose.
     pub clips: Option<Clips>,
-    /// The material of every player's meshes.
+    /// The material of the meshes of every player of the default body shape.
+    pub material: Handle<SkinMaterial>,
+    /// The other body shapes, by name.
+    pub others: BTreeMap<String, BodyKit>,
+}
+
+/// What a spawn needs of a body shape that is not the default one.
+pub(crate) struct BodyKit {
+    pub scene: Handle<WorldAsset>,
+    /// [`CharacterKit::clips`] on its own bones.
+    pub clips: Option<Arc<Clips>>,
     pub material: Handle<SkinMaterial>,
 }
 
@@ -58,6 +90,8 @@ pub(super) fn plugin(app: &mut App) {
             finish_loading.run_if(resource_exists::<Loading>),
         )
             .chain()
+            // Through `Commands`: a look is never given a row of a table going away.
+            .before(super::looks::wear_looks)
             .in_set(crate::schedule::ClientSet::Scene),
     );
 }
@@ -87,6 +121,15 @@ pub(super) fn start_loading(
         others: (skins.0.animations.models().into_keys())
             .map(|model| (model.to_owned(), server.load(model.to_owned())))
             .collect(),
+        shapes: (def
+            .shapes
+            .iter()
+            .filter(|(id, _)| **id != def.defaults.shape))
+        .map(|(id, shape)| {
+            let pack = added_by(id).unwrap_or(&skins.0.pack);
+            (id.clone(), server.load(asset_path(pack, &shape.model)))
+        })
+        .collect(),
     });
 }
 
@@ -99,10 +142,10 @@ fn finish_loading(
     gltfs: Res<'_, Assets<Gltf>>,
     sources: Res<'_, Assets<StandardMaterial>>,
     (nodes, animations): (Res<'_, Assets<GltfNode>>, Res<'_, Assets<AnimationClip>>),
-    mut gpu: SkinAssets<'_, '_>,
+    mut gpu: SkinAssets<'_>,
 ) {
-    if let LoadState::Failed(err) = server.load_state(&loading.body) {
-        error!("Character model failed to load, players stay invisible: {err}");
+    if let Some(problem) = never_loads(&server, &loading.body) {
+        error!("Character model failed to load, players stay invisible: {problem}");
         commands.remove_resource::<Loading>();
         return;
     }
@@ -115,7 +158,7 @@ fn finish_loading(
     let Some(body) = gltfs.get(&loading.body) else {
         return;
     };
-    let Some(scene) = (body.default_scene.clone()).or_else(|| body.scenes.first().cloned()) else {
+    let Some(scene) = scene_of(body) else {
         error!("body shape `{shape}`: no scene, players stay invisible");
         return;
     };
@@ -131,7 +174,7 @@ fn finish_loading(
         nodes: &nodes,
         animations: &animations,
     };
-    let (clips, problems) = Clips::read(models, &def.bones, &skins.0.animations);
+    let (clips, problems) = Clips::read(models, def, &skins.0.animations);
     for problem in problems {
         error!("animations: {problem}");
     }
@@ -139,6 +182,7 @@ fn finish_loading(
         error!("body shape `{shape}`: nothing to play standing, characters are not animated");
     }
     info!("Character body `{shape}` loaded");
+    warn_missing(shape, body, def.bones.iter().chain(&def.attach_points));
 
     let data = match SkinData::build(def, shape, &skins.0.images) {
         Ok(data) => data,
@@ -147,31 +191,98 @@ fn finish_loading(
             return;
         }
     };
-    let row = match data.look_row(def, &def.defaults) {
+    let row = match data.look_row(def, &def.drawn(&def.defaults)) {
         Ok(row) => row,
         Err(error) => {
             error!("the default look: {error}, players stay invisible");
             return;
         }
     };
-    let base = body
-        .materials
-        .first()
-        .map(|material| standard_material(&server, Some(material)))
-        .and_then(|handle| sources.get(&handle).cloned())
-        .unwrap_or_default();
-    let material = gpu.material(base, data, row);
+    let table = LookTable::new(row);
+    let buffer = gpu
+        .buffers
+        .add(ShaderBuffer::from(buffer_bytes(table.rows())));
+    let ramps = gpu.images.add(ramps_image(&data));
+    let base = |model: &Gltf| {
+        (model.materials.first())
+            .map(|material| standard_material(&server, Some(material)))
+            .and_then(|handle| sources.get(&handle).cloned())
+            .unwrap_or_default()
+    };
+    let material = gpu.material(base(body), &data, &ramps, &buffer);
+    let mut materials = vec![material.clone()];
+    let mut bodies = BTreeMap::from([(shape.clone(), data)]);
+    let mut kits = BTreeMap::new();
+    for (id, model) in &loading.shapes {
+        let there = match never_loads(&server, model) {
+            Some(problem) => Err(problem),
+            None => (gltfs.get(model)).ok_or_else(|| "its model is not loaded".to_owned()),
+        };
+        let made = there.and_then(|model| {
+            let data = SkinData::build(def, id, &skins.0.images);
+            let data = data.map_err(|error| error.to_string())?;
+            let (scene, clips) = body_of(model, clips.as_ref(), &nodes)?;
+            Ok((model, data, scene, clips))
+        });
+        let (model, data, scene, clips) = match made {
+            Ok(made) => made,
+            Err(problem) => {
+                error!("body shape `{id}`: {problem}, its players have the shape `{shape}`");
+                continue;
+            }
+        };
+        warn_missing(id, model, def.attach_points.iter());
+        let material = gpu.material(base(model), &data, &ramps, &buffer);
+        materials.push(material.clone());
+        bodies.insert(id.clone(), data);
+        let kit = BodyKit {
+            scene,
+            clips,
+            material,
+        };
+        kits.insert(id.clone(), kit);
+    }
+    commands.insert_resource(SkinLooks {
+        materials,
+        buffer,
+        bodies,
+        table,
+    });
     commands.insert_resource(CharacterKit {
         scene,
         clips,
         material,
+        others: kits,
     });
 }
 
-/// Creates the skin material and its GPU data.
+/// What `model`, a body shape that is not the default one, spawns, and `clips` on its own bones.
+fn body_of(
+    model: &Gltf,
+    clips: Option<&Clips>,
+    nodes: &Assets<GltfNode>,
+) -> Result<(Handle<WorldAsset>, Option<Arc<Clips>>), String> {
+    let scene = scene_of(model).ok_or("its model has no scene")?;
+    let Some(clips) = clips else {
+        return Ok((scene, None));
+    };
+    let skeleton = clips.skeleton.of_body(model, nodes)?;
+    Ok((scene, Some(Arc::new(clips.on(skeleton)))))
+}
+
+fn scene_of(model: &Gltf) -> Option<Handle<WorldAsset>> {
+    (model.default_scene.clone()).or_else(|| model.scenes.first().cloned())
+}
+
+fn warn_missing<'a>(shape: &str, model: &Gltf, nodes: impl Iterator<Item = &'a String>) {
+    for node in nodes.filter(|node| !model.named_nodes.contains_key(node.as_str())) {
+        warn!("body shape `{shape}`: its model has no `{node}`, nothing moves nor hangs from it");
+    }
+}
+
+/// Creates the skin materials and their GPU data.
 #[derive(bevy::ecs::system::SystemParam)]
-struct SkinAssets<'w, 's> {
-    commands: Commands<'w, 's>,
+struct SkinAssets<'w> {
     images: ResMut<'w, Assets<Image>>,
     buffers: ResMut<'w, Assets<ShaderBuffer>>,
     materials: ResMut<'w, Assets<SkinMaterial>>,
@@ -179,46 +290,36 @@ struct SkinAssets<'w, 's> {
     held_light: Option<Res<'w, HeldLightBuffer>>,
 }
 
-impl SkinAssets<'_, '_> {
-    /// The players' material over `base` (the glTF material), `default` the looks' row 0.
+impl SkinAssets<'_> {
+    /// The material of the players of one body shape over `base` (the glTF material), whose looks are in
+    /// `looks` and colours in `ramps`, as every shape's.
     fn material(
         &mut self,
         base: StandardMaterial,
-        data: SkinData,
-        default: super::skin::LookRow,
+        data: &SkinData,
+        ramps: &Handle<Image>,
+        looks: &Handle<ShaderBuffer>,
     ) -> Handle<SkinMaterial> {
-        let table = LookTable::new(default);
-        let buffer = self
-            .buffers
-            .add(ShaderBuffer::from(buffer_bytes(table.rows())));
-        let data = &data;
-        let material = self.materials.add(SkinMaterial {
+        info!(
+            "Character skin: {} layers, {} ramps",
+            data.layer_ids.len(),
+            data.ramps.len()
+        );
+        self.materials.add(SkinMaterial {
             base,
             extension: SkinExtension {
                 shading: ShadingLook::new(&self.settings),
                 held_light: held_light_buffer(self.held_light.as_deref()),
                 layers: self.images.add(layers_image(data)),
-                ramps: self.images.add(ramps_image(data)),
-                looks: buffer.clone(),
+                ramps: ramps.clone(),
+                looks: looks.clone(),
                 info: SkinInfo {
                     layout_size: UVec2::new(u32::from(data.layout.0), u32::from(data.layout.1)),
                     channels: data.channels,
                     fixed_base: data.fixed_base,
                 },
             },
-        });
-        info!(
-            "Character skin: {} layers, {} ramps",
-            data.layer_ids.len(),
-            data.ramps.len()
-        );
-        self.commands.insert_resource(SkinLooks {
-            material: material.clone(),
-            buffer,
-            data: data.clone(),
-            table,
-        });
-        material
+        })
     }
 }
 

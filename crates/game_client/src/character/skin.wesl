@@ -46,7 +46,7 @@ struct SkinInfo {
 var<uniform> skin_info: SkinInfo;
 
 // `game_client::character::skin`'s row layout and `game_content::skins`' bounds.
-const LOOK_WORDS: u32 = 32u;
+const LOOK_WORDS: u32 = 64u;
 const LAYERS_AT: u32 = 1u;
 const ROWS_AT: u32 = 9u;
 const RAMP_LAST: u32 = 7u;

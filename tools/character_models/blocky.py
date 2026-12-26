@@ -580,6 +580,11 @@ def ron_ramp(colors, indent):
     return "[" + ", ".join(f'"{to_hex(c)}"' for c in colors) + "]"
 
 
+# What each bone is for, as the game reads it (`Anatomy`).
+ANATOMY = ('anatomy: (core: ["root", "hips", "body", "chest", "head"], torso: "body", head: "head", '
+           'right_arm: ["arm_r", "forearm_r", "hand_r"], left_arm: ["arm_l", "forearm_l", "hand_l"], hand: "item_r"),')
+
+
 def player_ron(size):
     w, h = size
     bxs = boxes()
@@ -590,6 +595,7 @@ def player_ron(size):
     lines.append("    bones: [" + ", ".join(f'"{b}"' for b in CLIP_BONES) + "],")
     lines.append("    secondary_bones: [" + ", ".join(f'"{b}"' for b in SECONDARY) + "],")
     lines.append("    attach_points: [" + ", ".join(f'"{b}"' for b in ATTACH) + "],")
+    lines.append("    " + ANATOMY)
     lines.append("    shapes: {")
     lines.append(f'        "slim": (model: "models/player/slim.glb", layout: ({w}, {h}), overlays: [')
     lines += [f'            "{o}",' for o in overlays]
@@ -622,7 +628,7 @@ def player_ron(size):
 
 def animations_ron():
     """What the player plays (ADR 0074): its clips by slot, how far a cycle of each gait goes, when the
-    arm that mines or places touches, how it carries an item, and its emotes."""
+    arm that mines or places touches, how it carries an item, its emotes, and how it holds itself."""
     fills = [(slot, "jump_loop" if slot == "fall" else slot) for slot in
              ("idle", "walk", "run", "jump_start", "fall", "land", "swim", "tread", "sneak", "sneak_idle", "fly", "climb")]
     names = {a[0] for a in clips.ANIMS}
@@ -637,6 +643,8 @@ def animations_ron():
     lines += ["    },", f'    mine: [(clip: "break", contact: {clips.SWING_CONTACT}, first_person: "break_fp")],',
               f'    use: [(clip: "place", contact: {clips.PLACE_CONTACT}, first_person: "place_fp")],', '    hold: [(clip: "hold", first_person: "hold_fp")],', "    emote: {"]
     lines += [f'        "mossholm_survival:{name}": (clip: "{name}"{how}),' for name, how in sorted(clips.EMOTES.items())]
+    lines += ["    },", "    // How it holds itself, whatever plays: what each number is, docs/specs/animations.md.", "    poise: {"]
+    lines += [f"        {name}: {value}," for name, value in clips.POISE.items()]
     lines += ["    },", ")"]
     return "\n".join(lines) + "\n"
 

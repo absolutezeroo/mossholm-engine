@@ -5,6 +5,9 @@
 // `game_voxel::FaceFlags` (values checked by `game_client`'s `terrain::material` tests).
 const FLAG_TINTED: u32 = 1u;
 const FLAG_RANDOM_ROTATION: u32 = 2u;
+// The same bit in the far view, which turns nothing at random (ADR 0046): a look drawn blended
+// near.
+const FLAG_SEEN_THROUGH: u32 = 2u;
 // The layer is an overlaid layer (ADR 0022 stage B): alpha is the overlay's mask, not
 // coverage. Only the overlay's texels take the tint; the face is opaque.
 const FLAG_OVERLAY: u32 = 4u;

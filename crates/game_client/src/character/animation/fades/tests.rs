@@ -1,6 +1,7 @@
 use super::super::clips::BonePose;
 use super::super::clips::tests::{apart, shipped_clips};
 use super::*;
+use crate::character::animation::Clips;
 use bevy::math::{Isometry3d, Vec3};
 
 const FADE: Duration = Duration::from_millis(200);
@@ -8,7 +9,7 @@ const FADE: Duration = Duration::from_millis(200);
 fn pose(fades: &Fades, clips: &Clips) -> Vec<BonePose> {
     let mut pose = Pose::default();
     pose.rest(&clips.skeleton);
-    fades.lay(clips, &mut pose);
+    fades.lay(&clips.slots, &mut pose);
     pose.bones().to_vec()
 }
 
@@ -29,14 +30,14 @@ fn played(rate: u32, clips: &Clips) -> Vec<Vec<BonePose>> {
     for frame in 0..rate {
         // At 0 s, 0.3 s and 0.4 s: whole frames at every rate used.
         if frame == 0 {
-            fades.start(BodySlot::Walk, FADE, clips);
+            fades.start(BodySlot::Walk, FADE, &clips.slots);
         } else if frame * 10 == rate * 3 {
-            fades.start(BodySlot::JumpStart, FADE, clips);
+            fades.start(BodySlot::JumpStart, FADE, &clips.slots);
         } else if frame * 10 == rate * 4 {
-            fades.start(BodySlot::Run, FADE, clips);
+            fades.start(BodySlot::Run, FADE, &clips.slots);
         }
         let seconds = 1.0 / rate as f32;
-        fades.advance(seconds, 4.0 * seconds, clips);
+        fades.advance(seconds, 4.0 * seconds, &clips.slots);
         if (frame + 1) * 20 % rate == 0 {
             poses.push(pose(&fades, clips));
         }
@@ -61,12 +62,12 @@ fn the_pose_does_not_depend_on_the_frame_rate() {
 fn a_change_in_the_middle_of_a_change_does_not_jump() {
     let clips = shipped_clips();
     let mut fades = Fades::new(BodySlot::Tread);
-    fades.start(BodySlot::Run, FADE, &clips);
-    fades.advance(0.05, 0.0, &clips);
+    fades.start(BodySlot::Run, FADE, &clips.slots);
+    fades.advance(0.05, 0.0, &clips.slots);
     let before = pose(&fades, &clips);
-    fades.start(BodySlot::Fall, FADE, &clips);
+    fades.start(BodySlot::Fall, FADE, &clips.slots);
     assert!(widest(&before, &pose(&fades, &clips)) < 0.1);
-    fades.advance(0.001, 0.0, &clips);
+    fades.advance(0.001, 0.0, &clips.slots);
     assert!(widest(&before, &pose(&fades, &clips)) < 3.0);
 }
 
@@ -74,20 +75,24 @@ fn a_change_in_the_middle_of_a_change_does_not_jump() {
 fn what_is_hidden_is_forgotten_and_a_clip_played_once_ends() {
     let clips = shipped_clips();
     let mut fades = Fades::new(BodySlot::Idle);
-    fades.start(BodySlot::JumpStart, FADE, &clips);
-    assert!(!fades.done(&clips));
-    fades.advance(0.1, 0.0, &clips);
+    fades.start(BodySlot::JumpStart, FADE, &clips.slots);
+    assert!(!fades.done(&clips.slots));
+    fades.advance(0.1, 0.0, &clips.slots);
     assert_eq!(fades.under.len(), 1);
-    fades.advance(0.15, 0.0, &clips);
+    fades.advance(0.15, 0.0, &clips.slots);
     assert!(fades.under.is_empty());
-    fades.advance(clips.of(BodySlot::JumpStart).clip.length(), 0.0, &clips);
-    assert!(fades.done(&clips));
+    fades.advance(
+        clips.of(BodySlot::JumpStart).clip.length(),
+        0.0,
+        &clips.slots,
+    );
+    assert!(fades.done(&clips.slots));
     // No fade: at once.
-    fades.start(BodySlot::Walk, Duration::ZERO, &clips);
-    fades.advance(0.0, 0.0, &clips);
+    fades.start(BodySlot::Walk, Duration::ZERO, &clips.slots);
+    fades.advance(0.0, 0.0, &clips.slots);
     assert!(fades.under.is_empty());
-    fades.advance(100.0, 0.0, &clips);
-    assert!(!fades.done(&clips), "a loop never ends");
+    fades.advance(100.0, 0.0, &clips.slots);
+    assert!(!fades.done(&clips.slots), "a loop never ends");
 }
 
 /// Changing every frame, faster than anything comes in, never piles clips up without end.
@@ -96,8 +101,8 @@ fn changes_at_every_frame_stay_bounded() {
     let clips = shipped_clips();
     let mut fades = Fades::new(BodySlot::Idle);
     for frame in 0..1000 {
-        fades.start(BodySlot::ALL[frame % 12], FADE, &clips);
-        fades.advance(1.0 / 60.0, 0.0, &clips);
+        fades.start(BodySlot::ALL[frame % 12], FADE, &clips.slots);
+        fades.advance(1.0 / 60.0, 0.0, &clips.slots);
         assert!(fades.under.len() <= 13, "{}", fades.under.len());
     }
 }
@@ -134,12 +139,12 @@ fn a_foot_that_carries_the_body_does_not_slide() {
             .flat_map(|speed| [(speed, 60.0), (-speed, 144.0)])
         {
             let mut fades = Fades::new(BodySlot::Idle);
-            fades.start(gait, Duration::ZERO, &clips);
-            fades.advance(0.0, 0.0, &clips);
+            fades.start(gait, Duration::ZERO, &clips.slots);
+            fades.advance(0.0, 0.0, &clips.slots);
             let mut carried = 0;
             let mut before = (fades.step, soles(&clips, &pose(&fades, &clips)));
             for _ in 0..600 {
-                fades.advance(1.0 / rate, speed / rate, &clips);
+                fades.advance(1.0 / rate, speed / rate, &clips.slots);
                 let now = (fades.step, soles(&clips, &pose(&fades, &clips)));
                 for (side, landed) in landed.into_iter().enumerate() {
                     let on_ground = |step: f32| {
@@ -185,16 +190,16 @@ fn a_foot_that_carries_the_body_does_not_slide() {
 fn the_gaits_share_their_steps() {
     let clips = shipped_clips();
     let mut fades = Fades::new(BodySlot::Idle);
-    fades.start(BodySlot::Walk, FADE, &clips);
-    fades.advance(0.1, 0.5, &clips);
+    fades.start(BodySlot::Walk, FADE, &clips.slots);
+    fades.advance(0.1, 0.5, &clips.slots);
     assert!((fades.step - 0.5 / clips.of(BodySlot::Walk).stride.unwrap()).abs() < 1e-6);
     let step = fades.step;
-    fades.start(BodySlot::Run, FADE, &clips);
+    fades.start(BodySlot::Run, FADE, &clips.slots);
     assert_eq!(fades.step, step);
-    fades.advance(1.0, 0.0, &clips);
+    fades.advance(1.0, 0.0, &clips.slots);
     assert_eq!(fades.step, step, "still: the feet too");
-    fades.start(BodySlot::Idle, FADE, &clips);
-    fades.advance(1.0, 0.0, &clips);
-    fades.start(BodySlot::Walk, FADE, &clips);
+    fades.start(BodySlot::Idle, FADE, &clips.slots);
+    fades.advance(1.0, 0.0, &clips.slots);
+    fades.start(BodySlot::Walk, FADE, &clips.slots);
     assert_eq!(fades.step, 0.0);
 }

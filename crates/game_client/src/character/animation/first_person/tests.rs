@@ -1,6 +1,8 @@
 use std::f32::consts::{FRAC_PI_2, TAU};
 
-use super::super::clips::tests::shipped_clips;
+use game_content::animations::Poise;
+
+use super::super::clips::tests::{shipped_as, shipped_clips};
 use super::super::slots::{Clips, Does};
 use super::super::stance::Bearing;
 use super::super::{AnimationSettings, Animator, Arm, Gait, Motion};
@@ -28,6 +30,7 @@ fn eyes(yaw: f32, pitch: f32) -> Eyes {
     Eyes {
         at: Vec3::Y * to_blocks_f32(BodyMotion::DEFAULT.eyes),
         look: Look { yaw, pitch },
+        ahead: Poise::EyesAhead.usual(),
     }
 }
 
@@ -62,7 +65,7 @@ impl Player {
             look: Some(eyes.look),
             upright: true,
         };
-        self.animator.stance.follow(FRAME, bearing, 12.0);
+        (self.animator.stance).follow(FRAME, bearing, 12.0, &self.clips.turns);
         let (clips, settings) = (&self.clips, &self.settings);
         (self.animator).advance(FRAME, motion, (arm, None), clips, settings);
         self.animator.build(clips);
@@ -79,7 +82,7 @@ impl Player {
         let model =
             Affine3A::from_translation(offset) * Affine3A::from_quat(self.animator.stance.facing());
         let size = Affine3A::from_scale(Vec3::splat(self.animator.sizes.unwrap()[side]));
-        let [forearm, wrist] = limb.below.map(|bone| bones[bone.unwrap()].affine());
+        let [forearm, wrist] = [0, 1].map(|at| bones[limb.below[at]].affine());
         let arm = model * skeleton.place(bones, limb.upper) * size * forearm * wrist;
         let end = arm.transform_point3(Vec3::NEG_Y * 1.5 / 16.0);
         let look = Quat::from_euler(EulerRot::YXZ, eyes.look.yaw, eyes.look.pitch, 0.0);
@@ -166,7 +169,7 @@ fn a_hand_moves_with_the_steps_as_much_as_asked() {
                 seen.push(player.hand(0, offset, eyes));
             }
         }
-        let (_, amount) = player.animator.fades.steps(&player.clips);
+        let (_, amount) = player.animator.fades.steps(&player.clips.slots);
         assert!(amount > 0.99, "it steps: {amount}");
         seen.iter()
             .map(|hand| hand.distance(seen[0]))
@@ -241,7 +244,7 @@ fn a_strike_without_its_own_view_still_shows() {
 fn a_raised_wrist_does_not_follow_what_the_others_see() {
     let mut player = Player::new();
     let limb = player.clips.skeleton.arms()[0].unwrap();
-    let wrist = limb.below[1].unwrap();
+    let wrist = limb.below[1];
     let mine = player.clips.swing_with(Does::Mine, None);
     let own = player.clips.swing(mine.unwrap()).unwrap();
     assert!(own.clip.keys(wrist), "the others see it bend");
@@ -289,4 +292,30 @@ fn the_shipped_arm_has_its_own_view_of_all_it_does() {
         assert!(swing.first_person.is_some(), "{does:?}");
     }
     assert!(clips.hold(0).unwrap().first_person.is_some());
+}
+
+/// A character without arms or a head, or whose arm is a single bone, is posed like any other: only
+/// what it has is raised.
+#[test]
+fn a_body_of_another_anatomy_is_seen_too() {
+    let mut player = Player::new();
+    player.clips = shipped_as(|anatomy| *anatomy = Default::default());
+    assert!(player.clips.skeleton.arms().iter().all(Option::is_none));
+    let arm = holding(&player.clips);
+    let offset = player.frame(walking(0.0), arm, eyes(1.0, 0.5));
+    assert!(offset.is_finite());
+    assert_eq!(player.animator.sizes, Some([1.0; 2]));
+
+    let mut player = Player::new();
+    player.clips = shipped_as(|anatomy| {
+        anatomy.right_arm.truncate(1);
+        anatomy.left_arm.clear();
+    });
+    let arm = holding(&player.clips);
+    for _ in 0..60 {
+        player.frame(walking(0.0), arm, eyes(1.0, 0.5));
+    }
+    let [right, left] = player.animator.sizes.unwrap();
+    assert!(right < 1.0, "raised, so drawn nearer: {right}");
+    assert_eq!(left, 1.0);
 }

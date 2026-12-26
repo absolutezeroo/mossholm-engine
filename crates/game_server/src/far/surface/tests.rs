@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use game_protocol::TilePayload;
-use game_voxel::{BlockId, ChunkStorage, SurfaceTile};
+use game_voxel::{BlockId, ChunkStorage, SurfaceTile, far::Under};
 
 use super::*;
 use crate::far::build::apply_edits;
@@ -70,6 +70,23 @@ fn edited_columns_take_their_sample_and_raise_their_cell() {
     assert_eq!(changed, 2);
     // Without edits, the generator's tile as it is.
     assert_eq!(apply_edits(&tile, key, &Vec::new(), &Vec::new()), tile);
+}
+
+/// What lies under a sample stays while its top does, and goes with it.
+#[test]
+fn an_edited_sample_has_nothing_known_under_it() {
+    let key = TileKey::new(1, 0, 0).unwrap();
+    let under = Under::hanging(2, 3, BlockId(7));
+    assert_ne!(under, Under::NOTHING);
+    let tile = SurfaceTile::from_samples(|_, _| (GROUND, under));
+    // Sample (1, 0) is dug, (2, 0) raised by its cell, (3, 0) edited to the top it had.
+    let run: ColumnEntries = vec![((0, 0), vec![(2, top(3)), (5, top(20)), (6, GROUND)])];
+    let edited = apply_edits(&tile, key, &Vec::new(), &run);
+    let known = |sx: usize| edited.under(sx, 0);
+    assert_eq!(
+        [known(0), known(1), known(2), known(3)],
+        [under, Under::NOTHING, Under::NOTHING, under]
+    );
 }
 
 #[test]

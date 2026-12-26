@@ -10,9 +10,9 @@ use game_sim::{Blocks, Items};
 use game_voxel::BlockRegistry;
 use lightyear::prelude::MessageSender;
 
-use super::{Net, app_state, net_phase};
+use super::{Net, app_state, net_phase, told};
 use crate::AppState;
-use crate::net::ClientPhase;
+use crate::net::{ClientPhase, ServerPacks};
 use crate::player::control::LocalPlayer;
 
 /// A client leaving a server after five seconds without its content or its player.
@@ -167,12 +167,20 @@ fn a_second_announcement_is_ignored() {
         .world_mut()
         .get_mut::<MessageSender<PreGameToClient>>(net.link)
         .unwrap()
-        .send::<PreGameChannel>(PreGameToClient::Announce { content_hash });
+        .send::<PreGameChannel>(PreGameToClient::Announce {
+            content_hash,
+            packs: told(&["elsewhere"]),
+        });
     for _ in 0..30 {
         net.step();
     }
     assert_eq!(net.server.world().resource::<ReadyCount>().0, 1);
     assert_eq!(*net_phase(&net.client), ClientPhase::InGame);
+    // The packs of the first, one of which is not installed here.
+    assert_eq!(
+        net.client.world().resource::<ServerPacks>().0,
+        ["mossholm", "somewhere"].map(str::to_owned).into()
+    );
     // The snapshot carries no aliases.
     assert_eq!(
         net.client.world().resource::<Blocks>().0,
@@ -204,6 +212,7 @@ fn a_tampered_snapshot_disconnects_the_client() {
     .unwrap();
     net.send_pre_game(PreGameToClient::Announce {
         content_hash: WireContentHash(announced.0),
+        packs: told(&[]),
     });
     net.send_pre_game(PreGameToClient::Snapshot(RegistrySnapshot {
         decompressed_len: other.preimage_len,
@@ -244,6 +253,7 @@ fn a_body_that_cannot_be_disconnects_the_client() {
     .unwrap();
     net.send_pre_game(PreGameToClient::Announce {
         content_hash: WireContentHash(built.hash.0),
+        packs: told(&[]),
     });
     net.send_pre_game(PreGameToClient::Snapshot(RegistrySnapshot {
         decompressed_len: built.preimage_len,
@@ -297,6 +307,7 @@ fn shipped_handshake(registry: &BlockRegistry) -> (PreGameToClient, PreGameToCli
     (
         PreGameToClient::Announce {
             content_hash: WireContentHash(built.hash.0),
+            packs: told(&[]),
         },
         PreGameToClient::Snapshot(RegistrySnapshot {
             decompressed_len: built.preimage_len,

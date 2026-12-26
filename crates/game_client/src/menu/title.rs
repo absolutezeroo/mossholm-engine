@@ -2,15 +2,14 @@
 //! ([`MenuNotice`]), Solo when the binary can start a world ([`SoloAvailable`]: it opens the
 //! world list, `MenuScreen::Solo`), Multiplayer (`MenuScreen::Multiplayer`), Options
 //! (`MenuScreen::Options`), Quit, and in a corner the version of the program. Where each is and
-//! how it looks is the menu look `title` (`super::look`).
+//! how it looks is the menu look `title` (`crate::looks`).
 
-use bevy::input_focus::tab_navigation::TabGroup;
 use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
 
 use super::MenuScreen;
-use super::look::{self, Facts, Menus, Parts};
+use crate::looks::{self, Facts, Item, Menus, Parts};
 use crate::session::MenuNotice;
 use crate::texts::Texts;
 use crate::ui::theme::UiTheme;
@@ -34,48 +33,6 @@ pub fn plugin(app: &mut App) {
         .add_observer(on_activate);
 }
 
-/// A full-screen column of the theme's backdrop, despawned with `screen`.
-pub(super) fn screen_root(theme: &UiTheme, screen: MenuScreen) -> impl Bundle {
-    screen_root_in(theme, theme.backdrop, DespawnOnExit(screen))
-}
-
-/// A full-screen column of `backdrop`, despawned as `despawn` says (a state's exit).
-pub(super) fn screen_root_in(
-    theme: &UiTheme,
-    backdrop: Color,
-    despawn: impl Component,
-) -> impl Bundle {
-    (
-        Node {
-            width: percent(100),
-            // Not `percent(100)`: Bevy lays a root out in a grid row that grows with it, so a
-            // list in it would never have to scroll.
-            height: vh(100),
-            flex_direction: FlexDirection::Column,
-            align_items: AlignItems::Center,
-            // In a window too small for the screen, its top stays in sight.
-            justify_content: JustifyContent::CenterSafe,
-            row_gap: px(theme.gap),
-            ..default()
-        },
-        BackgroundColor(backdrop),
-        TabGroup::default(),
-        despawn,
-    )
-}
-
-/// A text line in the theme.
-pub(super) fn text(value: impl Into<String>, size: f32, colour: Color) -> impl Bundle {
-    (
-        Text::new(value),
-        TextFont {
-            font_size: FontSize::Px(size),
-            ..default()
-        },
-        TextColor(colour),
-    )
-}
-
 fn spawn_title(
     mut commands: Commands<'_, '_>,
     menus: Res<'_, Menus>,
@@ -92,7 +49,7 @@ fn spawn_title(
         texts: &texts,
         server: server.as_deref(),
     };
-    let act = |button: &mut EntityCommands<'_>, action: &str| {
+    let act = |button: &mut EntityCommands<'_>, action: &str, _: Option<&Item>| {
         let action = match action {
             "solo" if solo => TitleAction::Solo,
             "multiplayer" => TitleAction::Multiplayer,
@@ -106,12 +63,15 @@ fn spawn_title(
     let facts = Facts {
         holds: &|condition| condition == "solo" && solo,
         act: &act,
+        value: &|_| None,
+        items: &|_| Vec::new(),
+        widget: &|_, _, _| None,
         notice: notice.as_ref().map(|notice| notice.0.as_str()),
         status: None,
         focus: true,
         backdrop: theme.backdrop,
     };
-    look::spawn(
+    looks::spawn(
         &mut commands,
         "title",
         DespawnOnExit(MenuScreen::Main),

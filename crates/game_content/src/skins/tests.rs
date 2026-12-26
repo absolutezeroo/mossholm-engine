@@ -1,6 +1,7 @@
 mod definition;
 mod layers;
 mod looks;
+mod wardrobe;
 
 use super::*;
 use crate::ContentError;
@@ -25,7 +26,7 @@ fn fixture_src() -> String {
         "face/default": (category: "face", shape: "slim", image: "skins/slim/face/default.png"),
         "hair/short": (category: "hair", shape: "slim", image: "skins/slim/hair/short.png"),
     }},
-    parts: {{"hat/straw": (model: "models/player/hat/straw.glb", attach: "head_slot", hides: ["hair_overlay", "hair"])}},
+    parts: {{"hat/straw": (slot: "head", model: "models/player/hat/straw.glb", attach: "head_slot", hides: ["hair_overlay", "hair"])}},
     defaults: (shape: "slim", layers: {{"base": "base/default", "hair": "hair/short"}}, colors: {{"skin": 1, "hair": 0}}),
 )"#
     )

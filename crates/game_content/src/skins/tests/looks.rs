@@ -1,6 +1,8 @@
 //! A look checked and resolved: what refuses it, what an unknown or missing choice falls back to,
 //! the body always worn, and the names the wire carries.
 
+use std::collections::BTreeSet;
+
 use super::{errors_after, fixture, grey_ramp};
 use crate::ContentError;
 use crate::skins::*;
@@ -89,6 +91,7 @@ fn a_look_holds_at_most_eight_layers() {
                 category: category.clone(),
                 shape: "slim".into(),
                 image: "skins/x.png".into(),
+                codes: Vec::new(),
             },
         );
         look.layers.insert(category, id);
@@ -116,7 +119,82 @@ fn look(shape: &str, layers: &[(&str, &str)], colors: &[(&str, u8)]) -> Look {
             .map(|(c, l)| ((*c).into(), (*l).into()))
             .collect(),
         colors: colors.iter().map(|(c, i)| ((*c).into(), *i)).collect(),
+        parts: BTreeSet::new(),
     }
+}
+
+/// The fixture and its hat, with a horn on the head too and as many tails as `tails`, each of a slot of
+/// its own.
+fn with_parts(tails: usize) -> SkinsDef {
+    let mut def = fixture();
+    let hat = def.parts["hat/straw"].clone();
+    let free = GeometryPart {
+        hides: Vec::new(),
+        ..hat
+    };
+    def.parts.insert("horn".into(), free.clone());
+    for tail in 0..tails {
+        let slot = format!("tail{tail}");
+        let part = GeometryPart {
+            slot: slot.clone(),
+            ..free.clone()
+        };
+        def.parts.insert(slot, part);
+    }
+    def
+}
+
+fn wearing(parts: &[&str]) -> Look {
+    let mut look = fixture().defaults;
+    look.parts = parts.iter().map(|&part| part.to_owned()).collect();
+    look
+}
+
+#[test]
+fn a_look_wears_known_parts_one_to_a_slot() {
+    let def = with_parts(MAX_LOOK_PARTS);
+    let tails: Vec<_> = (0..MAX_LOOK_PARTS).map(|i| format!("tail{i}")).collect();
+    let mut all: Vec<_> = tails.iter().map(String::as_str).collect();
+    let check = |parts: &[&str]| validate_look(&def, &wearing(parts));
+    assert_eq!(check(&["hat/straw", "tail0"]), Ok(()));
+    assert_eq!(check(&all), Ok(()));
+    assert_eq!(check(&["cape"]), Err(LookError::UnknownPart("cape".into())));
+    assert_eq!(
+        check(&["horn", "hat/straw"]),
+        Err(LookError::SameSlot {
+            slot: "head".into(),
+            first: "hat/straw".into(),
+            second: "horn".into(),
+        })
+    );
+    all.push("horn");
+    assert_eq!(
+        check(&all),
+        Err(LookError::TooManyParts(MAX_LOOK_PARTS + 1))
+    );
+    // The nearest looks that can be drawn.
+    let resolved = |parts: &[&str]| resolve_look(&def, &wearing(parts));
+    assert_eq!(resolved(&["cape", "tail0"]), wearing(&["tail0"]));
+    assert_eq!(resolved(&["horn", "hat/straw"]), wearing(&["hat/straw"]));
+    assert_eq!(
+        resolved(&all),
+        wearing(&["horn", "tail0", "tail1", "tail2", "tail3", "tail4"])
+    );
+}
+
+/// What a part hides is not drawn, and is still in the look for when the part is off.
+#[test]
+fn what_a_part_hides_is_not_drawn() {
+    let def = with_parts(0);
+    let hat = wearing(&["hat/straw"]);
+    assert_eq!(resolve_look(&def, &hat), hat);
+    let hidden: Vec<_> = def.hidden_by(&hat).collect();
+    assert_eq!(hidden, ["hair_overlay", "hair"]);
+    let drawn = def.drawn(&hat);
+    assert!(!drawn.layers.contains_key("hair"), "{drawn:?}");
+    assert_eq!(validate_look(&def, &drawn), Ok(()));
+    let horn = wearing(&["horn"]);
+    assert_eq!(def.drawn(&horn), horn);
 }
 
 /// The fixture plus a second shape with a body and a hair layer of its own.
@@ -131,6 +209,7 @@ fn two_shapes() -> SkinsDef {
             category: "base".into(),
             shape: "broad".into(),
             image: "skins/broad/base/broad.png".into(),
+            codes: Vec::new(),
         },
     );
     def.layers.insert(
@@ -139,6 +218,7 @@ fn two_shapes() -> SkinsDef {
             category: "hair".into(),
             shape: "broad".into(),
             image: "skins/broad/hair/broad.png".into(),
+            codes: Vec::new(),
         },
     );
     assert_eq!(validate_skins(&def), []);
@@ -233,6 +313,7 @@ fn layers_past_the_cap_are_dropped_in_draw_order() {
                 category: category.clone(),
                 shape: "slim".into(),
                 image: "skins/x.png".into(),
+                codes: Vec::new(),
             },
         );
         declared.layers.insert(category, id);
@@ -261,6 +342,7 @@ fn the_body_is_worn_whatever_is_declared() {
             category: "base".into(),
             shape: "slim".into(),
             image: "skins/slim/base/other.png".into(),
+            codes: Vec::new(),
         },
     );
     assert_eq!(validate_skins(&def), []);
@@ -314,6 +396,7 @@ fn a_body_late_in_the_draw_order_survives_the_cap() {
                 category: category.clone(),
                 shape: "slim".into(),
                 image: "skins/x.png".into(),
+                codes: Vec::new(),
             },
         );
         declared.layers.insert(category, id);
@@ -344,6 +427,7 @@ fn a_look_without_its_body_or_with_another_is_refused() {
             category: "base".into(),
             shape: "slim".into(),
             image: "skins/slim/base/other.png".into(),
+            codes: Vec::new(),
         },
     );
     let not_its_body = Err(LookError::NotItsBody {
@@ -462,9 +546,11 @@ proptest::proptest! {
             0..6,
         ),
         colors in proptest::collection::btree_map("skin|hair|cloth|", proptest::num::u8::ANY, 0..4),
+        parts in proptest::collection::btree_set("hat/straw|horn|cape|tail[0-9]", 0..12),
     ) {
-        let def = two_shapes();
-        let declared = Look { shape, layers, colors };
+        let mut def = two_shapes();
+        def.parts = with_parts(10).parts;
+        let declared = Look { shape, layers, colors, parts };
         let resolved = resolve_look(&def, &declared);
         proptest::prop_assert_eq!(validate_look(&def, &resolved), Ok(()));
         for (category, layer) in &def.shapes[&resolved.shape].body {

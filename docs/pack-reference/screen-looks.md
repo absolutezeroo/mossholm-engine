@@ -25,6 +25,7 @@ One element and those inside it.
 | `layout` | [Layout](#layout) | allowed | Its place, its size and how it lays out its children. |
 | `image` | text | allowed | A texture behind the element: `stem` of this pack, or `pack:stem`. |
 | `slice` | whole number, 0 to 65535 | allowed | Nine-slices the element's textures: the border kept unstretched, in texture pixels. |
+| `frame` | [Frame](#frame) | allowed | The box painted behind it. Not on a button nor a slot, which have their own. |
 | `visible_if` | text | allowed | Shown only while this flag is true. |
 | `enabled_if` | text | allowed | Usable only while this flag is true. |
 | `visible` | `true` or `false` | `true` | Shown when the screen opens (a click may change it). |
@@ -38,6 +39,45 @@ The closed catalogue: a new element is added when a real screen needs it.
 
 Holds its children, nothing else.
 
+### `Scroll`
+
+A column that scrolls when its children do not fit, which the game fills again as what it
+shows changes. A menu's only, one in a menu. Its `width` is the least width of the column.
+
+### `TextField`
+
+A one-line text field the game reads, as the kit draws it. A menu's only; its `width` is
+the field's, its `padding` the room inside (the theme's without).
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `of` | text | refused | The name of the field, among those the menu has. |
+| `size` | whole number, 0 to 65535 | allowed | How high its letters are; the theme's buttons' without. |
+
+### `Switch`
+
+An on or off switch of the kit. A menu's only.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `of` | text | refused | The name of what it switches, among those the menu or the item of its `List` has. |
+
+### `Cycler`
+
+One choice among a few, with an arrow on each side. A menu's only.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `of` | text | refused | The name of what it chooses, among those the menu has. |
+
+### `List`
+
+Its children, once for each item the game lists under the name `of`. A menu's only.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `of` | text | refused | The name of what is listed, among those the menu has. |
+
 ### `Text`
 
 Exactly one of a fixed text and a value (a text or a number).
@@ -45,9 +85,9 @@ Exactly one of a fixed text and a value (a text or a number).
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `text` | text | allowed | A key of the language files (ADR 0073). |
-| `value` | text | allowed | The name of one of the screen's values, a number or a text, shown as it changes. |
+| `value` | text | allowed | The name of one of the screen's values, a number or a text, shown as it changes. In a menu, a text the game gives the menu, or the item of the `List` it is in. |
 | `size` | whole number, 0 to 65535 | allowed | Its height in look pixels. |
-| `color` | text | allowed | `RRGGBB` or `RRGGBBAA`. |
+| `color` | text | allowed | `RRGGBB` or `RRGGBBAA`, or a colour of the player's theme by its name: `text`, `notice_text` or `faint_text`. The same in the elements below that show words. |
 
 ### `Image`
 
@@ -125,6 +165,33 @@ world opened to the LAN is reached.
 | `first` | whole number, 0 to 65535 | allowed |
 | `count` | whole number, 0 to 65535 | allowed |
 | `slot` | [SlotLook](#slotlook) | allowed |
+
+### `Tabs`
+
+The strip of a menu's pages, `of` the name the menu gives it. In a menu only.
+
+| Field | Value | Left out |
+|---|---|---|
+| `of` | text | refused |
+
+### `Setting`
+
+What edits a setting in a row of the options, `of` the name the menu gives it: a switch,
+a slider, a list to go through or a text field, as the setting is. In a menu only.
+
+| Field | Value | Left out |
+|---|---|---|
+| `of` | text | refused |
+
+### `Template`
+
+How the engine shows each of its things of this kind: its one child is built for each,
+where the engine places them (in the `Scroll` it stands in, in a menu with one). In a
+menu only.
+
+| Field | Value | Left out |
+|---|---|---|
+| `of` | text | refused |
 
 ## Fill
 
@@ -226,6 +293,9 @@ Where an element is and how it lays out its children. Lengths are in the look's 
 | `from` | [Corner](#corner) | allowed | The corner `at` is measured from, inward. |
 | `margin` | [Margin](#margin) | allowed | Room kept around it. |
 | `max_width` | [Length](#length) | allowed | The widest it may be, written as `width`. |
+| `grow` | `true` or `false` | allowed | It takes the room its siblings leave, and gives it back when there is less. |
+| `end` | `true` or `false` | allowed | Its children are at its far end: the bottom in a column, the right in a row. |
+| `clip` | `true` or `false` | allowed | What does not fit in it is cut, and it gives back the room its parent has not. |
 
 ## Length
 
@@ -261,3 +331,16 @@ Written `Percent(…)`, with whole number, 0 to 255.
 | `right` | whole number, 0 to 65535 | allowed | To its right. |
 | `bottom` | whole number, 0 to 65535 | allowed | Below it. |
 | `left` | whole number, 0 to 65535 | allowed | To its left. |
+
+## Frame
+
+A box painted behind an element. A colour is `RRGGBB` or `RRGGBBAA`, or one of the theme's
+by its name: `text`, `notice_text`, `faint_text`, `backdrop`, `button_hovered`, `focus`,
+`button_border`, `console_background`.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `background` | text | allowed | What fills it; nothing without. |
+| `border` | text | allowed | The colour of its border; no border without. |
+| `border_width` | whole number, 0 to 65535 | allowed | How wide the border is; the theme's buttons' without. |
+| `radius` | whole number, 0 to 65535 | allowed | How round its corners are; the theme's buttons' without. |

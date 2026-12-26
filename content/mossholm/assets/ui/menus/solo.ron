@@ -1,0 +1,179 @@
+// The world list (ADR 0079). A pack after this one replaces the whole menu with its own
+// `assets/ui/menus/solo.ron`. Lengths are pixels.
+//
+// What changes is inside the one Scroll; its `width` is the least width of the column.
+// Conditions: error, loading, list (with empty when there is no world), ask-delete,
+// ask-remove-missing, ask-repair, ask-new-land.
+// The lists: "worlds" (values name, details; actions play, delete) and "question" (value line:
+// the lines of what is asked). A Text shows a value by name; "error" is the menu's own.
+// Actions: new-world and back (both required), and the answers of each question, required while
+// it is asked.
+(
+    root: (
+        kind: Panel,
+        layout: (direction: Column, gap: 14),
+        children: [
+            (kind: Text(text: "mossholm.menu.solo", size: 38)),
+            (
+                kind: Scroll,
+                layout: (width: Px(616), gap: 7),
+                children: [
+                    (kind: Text(value: "error", color: "notice_text"), visible_if: "error"),
+                    (
+                        kind: Panel,
+                        visible_if: "ask-delete",
+                        layout: (direction: Column, gap: 7),
+                        children: [
+                            (
+                                kind: List(of: "question"),
+                                layout: (direction: Column, gap: 7),
+                                children: [(kind: Text(value: "line", color: "notice_text"))],
+                            ),
+                            (
+                                kind: Panel,
+                                layout: (gap: 14),
+                                children: [
+                                    (
+                                        kind: Button(on_click: [Do("confirm-delete")]),
+                                        layout: (width: Px(140)),
+                                        children: [(kind: Text(text: "mossholm.solo.delete"))],
+                                    ),
+                                    (
+                                        kind: Button(on_click: [Do("cancel-delete")]),
+                                        layout: (width: Px(140)),
+                                        children: [(kind: Text(text: "mossholm.menu.cancel"))],
+                                    ),
+                                ],
+                            ),
+                        ],
+                    ),
+                    (
+                        kind: Panel,
+                        visible_if: "ask-remove-missing",
+                        layout: (direction: Column, gap: 7),
+                        children: [
+                            (
+                                kind: List(of: "question"),
+                                layout: (direction: Column, gap: 7),
+                                children: [(kind: Text(value: "line", color: "notice_text"))],
+                            ),
+                            (
+                                kind: Panel,
+                                layout: (gap: 14),
+                                children: [
+                                    (
+                                        kind: Button(on_click: [Do("confirm-remove-missing")]),
+                                        layout: (width: Px(140)),
+                                        children: [(kind: Text(text: "mossholm.solo.remove"))],
+                                    ),
+                                    (
+                                        kind: Button(on_click: [Do("cancel-remove-missing")]),
+                                        layout: (width: Px(140)),
+                                        children: [(kind: Text(text: "mossholm.menu.cancel"))],
+                                    ),
+                                ],
+                            ),
+                        ],
+                    ),
+                    (
+                        kind: Panel,
+                        visible_if: "ask-repair",
+                        layout: (direction: Column, gap: 7),
+                        children: [
+                            (
+                                kind: List(of: "question"),
+                                layout: (direction: Column, gap: 7),
+                                children: [(kind: Text(value: "line", color: "notice_text"))],
+                            ),
+                            (
+                                kind: Panel,
+                                layout: (gap: 14),
+                                children: [
+                                    (
+                                        kind: Button(on_click: [Do("confirm-repair")]),
+                                        layout: (width: Px(140)),
+                                        children: [(kind: Text(text: "mossholm.solo.repair"))],
+                                    ),
+                                    (
+                                        kind: Button(on_click: [Do("cancel-repair")]),
+                                        layout: (width: Px(140)),
+                                        children: [(kind: Text(text: "mossholm.menu.cancel"))],
+                                    ),
+                                ],
+                            ),
+                        ],
+                    ),
+                    (
+                        kind: Panel,
+                        visible_if: "ask-new-land",
+                        layout: (direction: Column, gap: 7),
+                        children: [
+                            (
+                                kind: List(of: "question"),
+                                layout: (direction: Column, gap: 7),
+                                children: [(kind: Text(value: "line", color: "notice_text"))],
+                            ),
+                            (
+                                kind: Panel,
+                                layout: (gap: 14),
+                                children: [
+                                    (
+                                        kind: Button(on_click: [Do("confirm-new-land")]),
+                                        layout: (width: Px(140)),
+                                        children: [(kind: Text(text: "mossholm.solo.new_land.accept"))],
+                                    ),
+                                    (
+                                        kind: Button(on_click: [Do("cancel-new-land")]),
+                                        layout: (width: Px(140)),
+                                        children: [(kind: Text(text: "mossholm.menu.cancel"))],
+                                    ),
+                                ],
+                            ),
+                        ],
+                    ),
+                    (kind: Text(text: "mossholm.solo.loading"), visible_if: "loading"),
+                    (kind: Text(text: "mossholm.solo.none"), visible_if: "empty"),
+                    (
+                        kind: List(of: "worlds"),
+                        visible_if: "list",
+                        layout: (direction: Column, gap: 7),
+                        children: [
+                            (
+                                kind: Panel,
+                                layout: (gap: 14, center: true, width: Percent(100)),
+                                children: [
+                                    (
+                                        kind: Panel,
+                                        layout: (direction: Column, grow: true),
+                                        children: [
+                                            (kind: Text(value: "name", size: 28)),
+                                            (kind: Text(value: "details", size: 16)),
+                                        ],
+                                    ),
+                                    (
+                                        kind: Button(on_click: [Do("play")]),
+                                        layout: (width: Px(140)),
+                                        children: [(kind: Text(text: "mossholm.solo.play"))],
+                                    ),
+                                    (
+                                        kind: Button(on_click: [Do("delete")]),
+                                        layout: (width: Px(140)),
+                                        children: [(kind: Text(text: "mossholm.solo.delete"))],
+                                    ),
+                                ],
+                            ),
+                        ],
+                    ),
+                ],
+            ),
+            (
+                kind: Button(on_click: [Do("new-world")]),
+                children: [(kind: Text(text: "mossholm.solo.new_world"))],
+            ),
+            (
+                kind: Button(on_click: [Do("back")]),
+                children: [(kind: Text(text: "mossholm.menu.back"))],
+            ),
+        ],
+    ),
+)

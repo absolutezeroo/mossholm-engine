@@ -36,6 +36,8 @@ Steps 2 to 7 change neither the protocol nor the saves.
 
 A pack gives clips to a player character, its own or that of a pack it depends on. It writes no code, and changes neither the server nor what a player can do: only what is seen.
 
+It is seen in the worlds that play with your pack (`packs` in their `world.ron`, or the New world form), by the players who have it installed.
+
 1. **Draw.** Open the character's `.bbmodel` in Blockbench (the shipped one is `content/mossholm_survival/models/player/slim.bbmodel`), save it in your pack, and key the bones. Never rename a bone. A clip moves only the bones it keys: for mining, key the arm (`arm_r`, `forearm_r`) and a little of the trunk, and the legs go on walking. Export as `.glb`.
 2. **Say where it plays**, in a file of any name in `assets/animations/`:
 
@@ -61,7 +63,7 @@ A pack gives clips to a player character, its own or that of a pack it depends o
 )
 ```
 
-3. **Look.** F3+A in the game reads the files again: every player is drawn anew with them. A file that does not hold changes nothing; the log names it and says why, and lists what fills each slot. `cargo xtask content-report` says the same without the game.
+3. **Look.** F3+A in the game, in a world that plays with your pack, reads the files again: every player is drawn anew with them. A file that does not hold changes nothing; the log names it and says why, and lists what fills each slot. `cargo xtask content-report` says the same without the game.
 
 | Field | What it takes |
 |---|---|
@@ -74,7 +76,38 @@ A pack gives clips to a player character, its own or that of a pack it depends o
 | `hold` | Clips that go round, **added** to the other layers: key how far the arm goes from its rest, not where it is |
 | `emote` | By the emote's name, a clip that takes the bones it keys: key the legs too if it sits. `once` holds its end, else it goes round |
 | `first_person` | For `mine`, `use` and `hold`: the clip the player itself sees ("What the player sees of itself" below) |
+| `poise` | How the character holds itself whatever plays, a number each ("How it holds itself" below) |
 | `with` | `item("ns:name")` wins over `class("ns:name")`, which wins over `anything` (the default) |
+
+### How it holds itself
+
+Over the clips, the game turns a player to where it looks, leans it into a start and folds it when it lands from high. How much is in `poise`, each number on its own; one left out keeps the usual:
+
+```ron
+    poise: {
+        // A stiff neck, and a body that never leans.
+        head_most: 30,
+        lean: 0,
+    },
+```
+
+| Number | What it is | Usual | From, to |
+|---|---|---|---|
+| `hips_most`, `torso_most`, `head_most` | The most each turns: the hips from the look, the torso from the hips, the head from the torso (degrees) | 50, 35, 60 | 0, 90 |
+| `torso_share` | The torso's part of the way to the look | 0.4 | 0, 1 |
+| `head_up_most` | The most the head looks up or down (degrees) | 75 | 0, 90 |
+| `head_rate` | Times faster than the hips | 2.5 | 0.1, 20 |
+| `feet_planted` | Standing, how far it looks aside before its feet step round (degrees) | 55 | 0, 180 |
+| `lean`, `lean_most` | Degrees for each block per second of change, and the most | 2.5, 9 | 0, 20 and 45 |
+| `lean_in_rate`, `lean_out_rate` | How fast a lean comes and goes | 18, 7 | 0.5, 60 |
+| `land_calm`, `land_hard` | Speeds of a fall: a landing shows from the first, wholly from the second (blocks per second) | 9.5, 25 | 0, 200 |
+| `land_fold` | How far it folds then (degrees) | 24 | 0, 90 |
+| `land_fold_rate`, `land_rise_rate` | How fast it folds and stands up | 30, 7 | 0.5, 60 |
+| `head_keeps` | How much the head stays up meanwhile | 0.6 | 0, 1 |
+| `hurry_most` | How much faster a blow may be played to touch in time | 2.5 | 1, 10 |
+| `eyes_ahead` | In first person, how far the eyes are ahead of the neck (blocks) | 0.45 | 0, 1 |
+
+`land_calm` stays below `land_hard`. What a player sets for itself (`animation` in its `client.ron`: the time clips take to come in, how fast the body turns) stays its own.
 
 ### Motions made for another humanoid
 

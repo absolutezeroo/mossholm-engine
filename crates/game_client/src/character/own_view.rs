@@ -1,15 +1,14 @@
 //! Hides from this client's player what its eyes are in: the head of its own model, in first person
-//! (`animation::first_person` places the rest). A model without a head bone, or whose clips cannot be
+//! (`animation::first_person` places the rest). A model that has no head (its
+//! file says which bone it is), or whose clips cannot be
 //! played, is hidden whole: nothing says where its eyes are.
 
 use bevy::prelude::*;
 
 use super::animation::Animator;
-use super::spawn::{CharacterBones, CharacterModel};
+use super::spawn::{CharacterModel, KeyBones};
 use crate::player::camera::OrbitCamera;
 use crate::player::control::LocalPlayer;
-
-const HEAD: &str = "head";
 
 /// On a model seen from its own eyes.
 #[derive(Component)]
@@ -18,7 +17,11 @@ struct FromItsEyes;
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(
         Update,
-        hide_own_head.in_set(crate::schedule::ClientSet::Scene),
+        hide_own_head
+            .in_set(crate::schedule::ClientSet::Scene)
+            // Through `Commands`: never a model going away.
+            .after(super::spawn::drop_models)
+            .after(super::spawn::spawn_models),
     );
 }
 
@@ -28,13 +31,7 @@ fn hide_own_head(
     models: Query<
         '_,
         '_,
-        (
-            Entity,
-            &ChildOf,
-            &CharacterBones,
-            Has<Animator>,
-            Has<FromItsEyes>,
-        ),
+        (Entity, &ChildOf, &KeyBones, Has<Animator>, Has<FromItsEyes>),
         With<CharacterModel>,
     >,
     players: Query<'_, '_, (), With<LocalPlayer>>,
@@ -45,7 +42,7 @@ fn hide_own_head(
         if now == before {
             continue;
         }
-        let head = bones.0.get(HEAD).copied().filter(|_| animated);
+        let head = bones.head.filter(|_| animated);
         commands.entity(head.unwrap_or(model)).insert(if now {
             Visibility::Hidden
         } else {
@@ -61,8 +58,6 @@ fn hide_own_head(
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-
     use super::*;
 
     /// The head goes in first person and comes back out of it, its own player's alone; a model whose
@@ -79,7 +74,10 @@ mod tests {
         let mut model = |player: Entity, animated: bool| {
             let world = app.world_mut();
             let head = world.spawn(Visibility::default()).id();
-            let bones = CharacterBones(BTreeMap::from([(HEAD.to_owned(), head)]));
+            let bones = KeyBones {
+                head: Some(head),
+                hand: None,
+            };
             let model = world
                 .spawn((
                     CharacterModel,

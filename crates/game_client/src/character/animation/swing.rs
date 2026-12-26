@@ -4,9 +4,6 @@
 use super::clips::{Clip, Pose, Skeleton};
 use super::first_person::Raised;
 
-/// The fastest a clip is played to be on time, as a multiplier of its own speed. Past it the arm
-/// lands late.
-const FASTEST: f32 = 2.5;
 /// How near a contact counts as reached, in cycles: less than a frame.
 const REACHED: f32 = 0.02;
 
@@ -18,6 +15,9 @@ pub struct SwingClip {
     pub contact: f32,
     /// What its own player sees instead, as long.
     pub first_person: Option<Clip>,
+    /// The fastest it is played to be on time, as a multiple of its own speed. Past it the arm lands
+    /// late.
+    pub fastest: f32,
 }
 
 impl SwingClip {
@@ -112,7 +112,7 @@ impl Swing {
                 };
             }
             if let Some(contact) = self.owed {
-                self.cycle = (self.cycle + seconds / length * FASTEST).min(contact);
+                self.cycle = (self.cycle + seconds / length * swing.fastest).min(contact);
                 self.owed = (self.cycle < contact).then_some(contact);
                 true
             } else {
@@ -139,7 +139,7 @@ impl Swing {
         let fitted = Fitted {
             start: mined.start,
             from,
-            pace: (cycles / needed).min(FASTEST / swing.clip.length()),
+            pace: (cycles / needed).min(swing.fastest / swing.clip.length()),
             last: from + cycles,
         };
         self.fitted = Some(fitted);
@@ -151,7 +151,7 @@ impl Swing {
     fn strike(&mut self, swing: &SwingClip, fade_in: f32) -> f32 {
         let contact = swing.contact_share();
         if self.shown <= 0.0 {
-            let ahead = fade_in / swing.clip.length() * FASTEST;
+            let ahead = fade_in / swing.clip.length() * swing.fastest;
             self.cycle = (contact - ahead).max(0.0);
         }
         let reached = self.cycle.floor() + contact;

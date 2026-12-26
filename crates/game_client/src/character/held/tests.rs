@@ -57,8 +57,11 @@ fn player(app: &mut App, character: Entity) -> Entity {
     let world = app.world_mut();
     let model = world.spawn((CharacterModel, ChildOf(character))).id();
     let bone = world.spawn((Transform::default(), ChildOf(model))).id();
-    let bones = BTreeMap::from([(HAND.to_owned(), bone)]);
-    world.entity_mut(model).insert(CharacterBones(bones));
+    let bones = KeyBones {
+        hand: Some(bone),
+        ..default()
+    };
+    world.entity_mut(model).insert(bones);
     bone
 }
 

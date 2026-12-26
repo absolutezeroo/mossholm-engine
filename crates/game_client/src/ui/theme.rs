@@ -25,10 +25,8 @@ pub struct UiTheme {
     pub button_font_size: f32,
     /// The least a button takes, as the other widths and heights: its label may ask for more.
     pub button_width: f32,
-    /// A list row's buttons.
+    /// A tab's least width.
     pub compact_button_width: f32,
-    /// Buttons with a long label (the pause menu's "Save and quit to title").
-    pub wide_button_width: f32,
     pub button_height: f32,
     pub button_border: f32,
     pub button_radius: f32,
@@ -36,11 +34,8 @@ pub struct UiTheme {
     pub row_height: f32,
     pub row_font_size: f32,
     pub small_font_size: f32,
-    /// The widget that edits a setting, and the small button beside it.
+    /// The widget that edits a setting.
     pub row_widget_width: f32,
-    pub row_button_width: f32,
-    /// The widest a page of settings gets.
-    pub page_width: f32,
     pub slider_thumb_width: f32,
     pub scrollbar_width: f32,
     /// Space between stacked widgets.
@@ -57,12 +52,8 @@ pub struct UiTheme {
     /// The outline of what the keyboard acts on.
     pub focus: Color,
     pub focus_width: f32,
-    /// The crosshair's side on screen, in pixels (`player::crosshair`: its look is the pack's
-    /// texture; 30 draws the 15-pixel image twice its size, each pixel a 2 × 2 square).
-    pub crosshair_size: f32,
-    /// The emotes around the crosshair (`crate::emotes`): how far, and how wide each is.
+    /// How far from the middle of the screen the emotes are (`crate::emotes`).
     pub wheel_radius: f32,
-    pub wheel_label_width: f32,
     /// The room left and right of a button's label.
     pub button_padding: f32,
     /// Between a focused widget and its outline.
@@ -82,13 +73,6 @@ pub struct UiTheme {
     pub field_padding_x: f32,
     pub field_padding_y: f32,
     pub field_radius: f32,
-    /// The console: its width in the window's, the most of the height its log takes, the room
-    /// between its parts, inside them, and their corners.
-    pub console_width_percent: f32,
-    pub console_height_percent: f32,
-    pub console_row_gap: f32,
-    pub console_padding: f32,
-    pub console_radius: f32,
     /// A console line sent, a failed one, the mark of a failure, and the log behind them.
     pub console_echo: Color,
     pub console_error: Color,
@@ -108,8 +92,6 @@ impl Default for UiTheme {
             button_font_size: 28.0,
             button_width: 280.0,
             compact_button_width: 140.0,
-            // 22 characters of the default font (`ui::font`) at 28 px, with some margin.
-            wide_button_width: 440.0,
             button_height: 60.0,
             button_border: 3.0,
             button_radius: 14.0,
@@ -117,8 +99,6 @@ impl Default for UiTheme {
             row_font_size: 20.0,
             small_font_size: 15.0,
             row_widget_width: 300.0,
-            row_button_width: 90.0,
-            page_width: 1000.0,
             slider_thumb_width: 14.0,
             scrollbar_width: 10.0,
             gap: 14.0,
@@ -131,9 +111,7 @@ impl Default for UiTheme {
             faint_text: Color::srgb(0.78, 0.8, 0.82),
             focus: Color::srgb(1.0, 0.86, 0.45),
             focus_width: 3.0,
-            crosshair_size: 30.0,
             wheel_radius: 170.0,
-            wheel_label_width: 150.0,
             button_padding: 7.0,
             focus_offset: 1.0,
             list_gap: 9.8,
@@ -146,11 +124,6 @@ impl Default for UiTheme {
             field_padding_x: 8.4,
             field_padding_y: 3.5,
             field_radius: 7.0,
-            console_width_percent: 60.0,
-            console_height_percent: 45.0,
-            console_row_gap: 5.6,
-            console_padding: 7.0,
-            console_radius: 7.0,
             console_echo: Color::srgb(0.72, 0.74, 0.78),
             console_error: Color::srgb(1.0, 0.62, 0.55),
             console_mark: Color::srgb(1.0, 0.36, 0.3),
@@ -185,7 +158,6 @@ pub struct ThemeFile {
     pub button_font_size: Option<f32>,
     pub button_width: Option<f32>,
     pub compact_button_width: Option<f32>,
-    pub wide_button_width: Option<f32>,
     pub button_height: Option<f32>,
     pub button_border: Option<f32>,
     pub button_radius: Option<f32>,
@@ -193,15 +165,11 @@ pub struct ThemeFile {
     pub row_font_size: Option<f32>,
     pub small_font_size: Option<f32>,
     pub row_widget_width: Option<f32>,
-    pub row_button_width: Option<f32>,
-    pub page_width: Option<f32>,
     pub slider_thumb_width: Option<f32>,
     pub scrollbar_width: Option<f32>,
     pub gap: Option<f32>,
     pub focus_width: Option<f32>,
-    pub crosshair_size: Option<f32>,
     pub wheel_radius: Option<f32>,
-    pub wheel_label_width: Option<f32>,
     pub button_padding: Option<f32>,
     pub focus_offset: Option<f32>,
     pub list_gap: Option<f32>,
@@ -214,11 +182,6 @@ pub struct ThemeFile {
     pub field_padding_x: Option<f32>,
     pub field_padding_y: Option<f32>,
     pub field_radius: Option<f32>,
-    pub console_width_percent: Option<f32>,
-    pub console_height_percent: Option<f32>,
-    pub console_row_gap: Option<f32>,
-    pub console_padding: Option<f32>,
-    pub console_radius: Option<f32>,
     pub console_echo: Option<String>,
     pub console_error: Option<String>,
     pub console_mark: Option<String>,
@@ -287,7 +250,6 @@ impl ThemeFile {
             button_font_size,
             button_width,
             compact_button_width,
-            wide_button_width,
             button_height,
             button_border,
             button_radius,
@@ -295,15 +257,11 @@ impl ThemeFile {
             row_font_size,
             small_font_size,
             row_widget_width,
-            row_button_width,
-            page_width,
             slider_thumb_width,
             scrollbar_width,
             gap,
             focus_width,
-            crosshair_size,
             wheel_radius,
-            wheel_label_width,
             button_padding,
             focus_offset,
             list_gap,
@@ -315,12 +273,7 @@ impl ThemeFile {
             tab_gap,
             field_padding_x,
             field_padding_y,
-            field_radius,
-            console_width_percent,
-            console_height_percent,
-            console_row_gap,
-            console_padding,
-            console_radius
+            field_radius
         );
         errors
     }

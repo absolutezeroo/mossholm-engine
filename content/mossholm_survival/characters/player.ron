@@ -4,6 +4,7 @@
     bones: ["root", "hips", "body", "chest", "head", "shoulder_r", "arm_r", "forearm_r", "hand_r", "leg_r", "shin_r", "foot_r", "shoulder_l", "arm_l", "forearm_l", "hand_l", "leg_l", "shin_l", "foot_l"],
     secondary_bones: ["hair_tail"],
     attach_points: ["head_slot", "back_slot", "item_r", "item_l"],
+    anatomy: (core: ["root", "hips", "body", "chest", "head"], torso: "body", head: "head", right_arm: ["arm_r", "forearm_r", "hand_r"], left_arm: ["arm_l", "forearm_l", "hand_l"], hand: "item_r"),
     shapes: {
         "slim": (model: "models/player/slim.glb", layout: (128, 64), overlays: [
             "head_overlay",

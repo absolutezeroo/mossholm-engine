@@ -7,9 +7,21 @@ Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or
 
 ## v34 — 2026-12-26
 
-- 32 and 33 are set aside for changes merged after this one, and so is `CONTENT_HASH_VERSION` 21: their entries go under this one.
+- `CONTENT_HASH_VERSION` 21 is not used here: it is set aside for a change that comes after this one.
 - Where a wire goes (ADR 0075, amendment of 2026-12-26; `CONTENT_HASH_VERSION` 22): in the registry snapshot, each block type ends, after what mining it takes, with an option of what it shows of signals: `00`, or `01`, then for each of its states (a varint count, the type's own) one byte of the sides by which a wire is drawn to it (a bit each, `1 << Face`), then three `bool`s: it conducts, it is a wire that points, it climbs. The client works out from it how each wire is drawn; how strong a signal is stays the server's. It refuses a count that is not the type's, or a side that is none.
 - Goldens, for the owner's review: `the_preimage_layout_is_pinned` (the version byte `16`, a `00` after each type); `PROTOCOL_VERSION` 34: the LAN token request's and announcement's version byte becomes `22` (`tests/lan_golden.rs`).
+
+## v33 — 2026-12-26
+
+- The packs of the world (ADR 0072, amendment of 2026-12-26). `PreGameToClient::Announce { content_hash, packs }`: after the hash, the ids of the packs the server's world plays with, in load order, the engine's first: a list of at most `MAX_WORLD_PACKS` = 256 texts of at most `MAX_PACK_ID_BYTES` = 64 bytes, both checked at decode. The client draws players with what those of its own packs bring, and leaves the ids it has no pack for. A server whose packs do not fit does not start.
+- A look may name a layer another pack adds to the character (ADR 0043, amendment of 2026-12-26): `LookName` also takes `:`, still 32 bytes at most. No byte of an earlier look changes; a v32 peer refuses such a name.
+- A look names the geometry parts it wears (ADR 0082). `Appearance` ends with a list of at most `MAX_LOOK_PARTS` = 6 `LookName`s, one byte `00` when there are none. A whole look is refused at decode past `MAX_APPEARANCE_BYTES` = 1180, so that its message stays under 1,200 bytes: a shape, 8 layers and 16 colours with the longest names always fit, and leave room for 2 parts with names as long.
+- Goldens, for the owner's review: `pre_game` (the announcement's line ends with a list of two ids); `appearance_golden.rs` and `wire_format` component bytes (the look now wears a part, `01 0c` then its name); `PROTOCOL_VERSION` 33: the version byte in `lan_golden.rs` becomes `21`.
+
+## v32 — 2026-12-26
+
+- What lies under a far view tile's samples (ADR 0046, amendment of 2026-12-26). `TILE_FORMAT_VERSION` 2: the bytes in `FarToClient::Tile`'s payload hold, after the tops' palette indices, as many for the blocks under them (block 0: nothing known), then a byte a sample for how many cells high the top is, then a byte a sample for the cells of air under it. Both are 0 for a block seen through the top (a fluid's bottom), both at least 1 for the ground under a top that hangs. The palette holds up to 2,048 blocks. The client refuses any other combination and a ground below the world, as any tile it cannot read. A payload is at most `MAX_TILE_PAYLOAD_LEN`, which grows with the format.
+- No message changes. Goldens, for the owner's review: `game_voxel/tests/far_golden.rs` (the version byte, and the three new parts); `PROTOCOL_VERSION` 32: the version byte in `lan_golden.rs` becomes `20`.
 
 ## v31 — 2026-12-26
 

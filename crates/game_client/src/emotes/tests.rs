@@ -33,6 +33,7 @@ fn game() -> App {
             scene: Handle::default(),
             clips: Some(shipped_clips()),
             material: Handle::default(),
+            others: std::collections::BTreeMap::new(),
         })
         .add_plugins((crate::schedule::plugin, plugin))
         .add_systems(Last, record);

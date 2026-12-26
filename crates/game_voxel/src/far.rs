@@ -1,7 +1,7 @@
 //! The far view's data (ADR 0046): **surface tiles**, 32 × 32 samples of a level L, a sample
-//! every 2^L blocks, each the top height and top block of its block column; keyed by
-//! [`TileKey`], encoded by a bounded codec (heights, a palette of blocks, one index per
-//! sample) and compressed with zstd. Pure data: the server builds tiles (`game_worldgen`,
+//! every 2^L blocks, each the top height and top block of its block column and what is known
+//! [`Under`] it; keyed by [`TileKey`], encoded by a bounded codec (heights, a palette of blocks,
+//! two indices per sample, what lies between them) and compressed with zstd. Pure data: the server builds tiles (`game_worldgen`,
 //! `game_server`), the client meshes them (`mesher::surface`).
 
 use crate::chunk::compression::CompressError;
@@ -19,11 +19,13 @@ pub const MIN_TILE_LEVEL: u8 = 1;
 /// a sixteenth of a sample, is still a whole block in the packed vertex.
 pub const MAX_TILE_LEVEL: u8 = 4;
 /// Version of the encoded tile, its first byte.
-pub const TILE_FORMAT_VERSION: u8 = 1;
-/// The largest encoded tile: the version, the heights, a palette as large as the samples and
-/// two-byte indices.
+pub const TILE_FORMAT_VERSION: u8 = 2;
+/// The most blocks a tile names: two a sample.
+const MAX_PALETTE: usize = 2 * TILE_SAMPLE_COUNT;
+/// The largest encoded tile: the version, the heights, the largest palette, two-byte indices, and
+/// what lies between the two blocks of a sample.
 pub const MAX_ENCODED_TILE_LEN: usize =
-    1 + TILE_SAMPLE_COUNT * 2 + 2 + TILE_SAMPLE_COUNT * 2 + TILE_SAMPLE_COUNT * 2;
+    1 + TILE_SAMPLE_COUNT * 2 + 2 + MAX_PALETTE * 2 + MAX_PALETTE * 2 + MAX_PALETTE;
 /// The largest compressed tile zstd can produce from an encoded one (`ZSTD_COMPRESSBOUND`):
 /// the bound a tile's bytes on the wire are held to.
 pub const MAX_COMPRESSED_TILE_LEN: usize =
@@ -144,10 +146,89 @@ impl Top {
     }
 }
 
-/// 32 × 32 tops, sample `(sx, sz)` at index `sx + 32 sz`.
+/// What is known under a [`Top`]:
+///
+/// - nothing ([`Self::NOTHING`]): the top is drawn as a full column;
+/// - the block seen through it, right under a fluid ([`Self::seen_through`]);
+/// - the ground under what hangs over it ([`Self::hanging`]): the top's block is `thickness`
+///   cells high, then come `gap` cells drawn as air, then `block`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Under {
+    block: BlockId,
+    thickness: u8,
+    gap: u8,
+}
+
+impl Under {
+    pub const NOTHING: Self = Self {
+        block: BlockId::AIR,
+        thickness: 0,
+        gap: 0,
+    };
+
+    /// `block` seen through the top.
+    #[must_use]
+    pub const fn seen_through(block: BlockId) -> Self {
+        Self {
+            block,
+            thickness: 0,
+            gap: 0,
+        }
+    }
+
+    /// `block`, the ground `gap` cells under a top `thickness` cells high; [`Self::NOTHING`] when
+    /// it is not one: without thickness or gap, past 255 cells, or of air.
+    #[must_use]
+    pub fn hanging(thickness: i32, gap: i32, block: BlockId) -> Self {
+        match (u8::try_from(thickness), u8::try_from(gap)) {
+            (Ok(thickness @ 1..), Ok(gap @ 1..)) if block != BlockId::AIR => Self {
+                block,
+                thickness,
+                gap,
+            },
+            _ => Self::NOTHING,
+        }
+    }
+
+    /// The block under the top; [`BlockId::AIR`] when nothing is known.
+    #[must_use]
+    pub fn block(self) -> BlockId {
+        self.block
+    }
+
+    /// Of a hanging `top`: its lowest cell's height, and the ground under it.
+    #[must_use]
+    pub fn ground(self, top: Top) -> Option<(i32, Top)> {
+        let lowest = i32::from(top.height) + 1 - i32::from(self.thickness);
+        let height = i16::try_from(lowest - 1 - i32::from(self.gap)).ok()?;
+        (self.gap > 0).then_some((
+            lowest,
+            Top {
+                height,
+                block: self.block,
+            },
+        ))
+    }
+
+    /// Whether it may lie under `top`: one of the three forms, its ground in the world, under a
+    /// block.
+    fn fits(self, top: Top) -> bool {
+        if self.block == BlockId::AIR {
+            return self == Self::NOTHING;
+        }
+        top.block != BlockId::AIR
+            && (self.thickness == 0) == (self.gap == 0)
+            && self
+                .ground(top)
+                .is_none_or(|(_, ground)| i32::from(ground.height) >= WORLD_MIN_Y)
+    }
+}
+
+/// 32 × 32 tops and what is under each, sample `(sx, sz)` at index `sx + 32 sz`.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct SurfaceTile {
     tops: Box<[Top]>,
+    under: Box<[Under]>,
 }
 
 /// Why bytes are not a tile.
@@ -163,6 +244,8 @@ pub enum TileDecodeError {
     Palette(usize),
     #[error("a sample's index past its palette")]
     Index,
+    #[error("a sample whose under cannot lie under its top")]
+    Under,
     #[error("bytes after the tile")]
     Trailing,
     #[error("the compressed tile is invalid or too large")]
@@ -170,17 +253,32 @@ pub enum TileDecodeError {
 }
 
 impl SurfaceTile {
-    /// The tile whose sample `(sx, sz)` is `top(sx, sz)`; a height outside the world is
-    /// clamped into it.
+    /// The tile whose sample `(sx, sz)` is `top(sx, sz)`, with nothing known under it.
     pub fn from_fn(mut top: impl FnMut(usize, usize) -> Top) -> Self {
-        let tops = (0..TILE_SAMPLE_COUNT)
+        Self::from_samples(|sx, sz| (top(sx, sz), Under::NOTHING))
+    }
+
+    /// The tile whose sample `(sx, sz)` is `sample(sx, sz)`; a height outside the world is
+    /// clamped into it, and what cannot lie under its top is not kept.
+    pub fn from_samples(mut sample: impl FnMut(usize, usize) -> (Top, Under)) -> Self {
+        let (tops, under): (Vec<Top>, Vec<Under>) = (0..TILE_SAMPLE_COUNT)
             .map(|i| {
-                let mut t = top(i % TILE_SAMPLES, i / TILE_SAMPLES);
-                t.height = t.height.clamp(WORLD_MIN_Y as i16, (WORLD_MAX_Y - 1) as i16);
-                t
+                let (mut top, under) = sample(i % TILE_SAMPLES, i / TILE_SAMPLES);
+                top.height = top
+                    .height
+                    .clamp(WORLD_MIN_Y as i16, (WORLD_MAX_Y - 1) as i16);
+                let kept = if under.fits(top) {
+                    under
+                } else {
+                    Under::NOTHING
+                };
+                (top, kept)
             })
-            .collect();
-        Self { tops }
+            .unzip();
+        Self {
+            tops: tops.into_boxed_slice(),
+            under: under.into_boxed_slice(),
+        }
     }
 
     /// Sample `(sx, sz)`; [`Top::EMPTY`] outside the tile.
@@ -195,41 +293,61 @@ impl SurfaceTile {
             .unwrap_or(Top::EMPTY)
     }
 
-    /// Every sample, `x` fastest.
+    /// What is known under sample `(sx, sz)`; [`Under::NOTHING`] outside the tile.
+    #[must_use]
+    pub fn under(&self, sx: usize, sz: usize) -> Under {
+        if sx >= TILE_SAMPLES || sz >= TILE_SAMPLES {
+            return Under::NOTHING;
+        }
+        self.under
+            .get(sx + TILE_SAMPLES * sz)
+            .copied()
+            .unwrap_or(Under::NOTHING)
+    }
+
+    /// Every sample's top, `x` fastest.
     #[must_use]
     pub fn tops(&self) -> &[Top] {
         &self.tops
     }
 
+    /// Every block the tile names, once a sample's top and once what is under it.
+    pub fn blocks(&self) -> impl Iterator<Item = BlockId> {
+        let under = self.under.iter().map(|under| under.block);
+        self.tops.iter().map(|top| top.block).chain(under)
+    }
+
     /// The version, every height (`i16`, little endian), the palette's length (`u16`) and
-    /// ids (`u16` each, sorted), then each sample's index into it: one byte while the palette
-    /// holds at most 256 blocks, else two.
+    /// ids (`u16` each, sorted), then each top's index into it, then each under's: one byte while
+    /// the palette holds at most 256 blocks, else two. Last, every under's thickness, then every
+    /// gap (a byte each).
     #[must_use]
     pub fn encode(&self) -> Vec<u8> {
-        let mut palette: Vec<u16> = self.tops.iter().map(|t| t.block.0).collect();
+        let mut palette: Vec<u16> = self.blocks().map(|block| block.0).collect();
         palette.sort_unstable();
         palette.dedup();
         let wide = palette.len() > 256;
-        let mut bytes = Vec::with_capacity(
-            1 + TILE_SAMPLE_COUNT * 2 + 2 + palette.len() * 2 + TILE_SAMPLE_COUNT * 2,
-        );
+        let mut bytes =
+            Vec::with_capacity(1 + TILE_SAMPLE_COUNT * 2 + 2 + palette.len() * 2 + MAX_PALETTE * 3);
         bytes.push(TILE_FORMAT_VERSION);
         for top in self.tops.iter() {
             bytes.extend_from_slice(&top.height.to_le_bytes());
         }
-        // At most 1,024 distinct blocks: the cast is exact.
+        // At most 2,048 distinct blocks: the cast is exact.
         bytes.extend_from_slice(&(palette.len() as u16).to_le_bytes());
         for id in &palette {
             bytes.extend_from_slice(&id.to_le_bytes());
         }
-        for top in self.tops.iter() {
-            let index = palette.binary_search(&top.block.0).unwrap_or(0);
+        for block in self.blocks() {
+            let index = palette.binary_search(&block.0).unwrap_or(0);
             if wide {
                 bytes.extend_from_slice(&(index as u16).to_le_bytes());
             } else {
                 bytes.push(index as u8);
             }
         }
+        bytes.extend(self.under.iter().map(|under| under.thickness));
+        bytes.extend(self.under.iter().map(|under| under.gap));
         bytes
     }
 
@@ -257,7 +375,7 @@ impl SurfaceTile {
         }
         let len = take(2)?;
         let len = usize::from(u16::from_le_bytes([len[0], len[1]]));
-        if !(1..=TILE_SAMPLE_COUNT).contains(&len) {
+        if !(1..=MAX_PALETTE).contains(&len) {
             return Err(TileDecodeError::Palette(len));
         }
         let palette: Vec<BlockId> = take(len * 2)?
@@ -267,28 +385,42 @@ impl SurfaceTile {
             .map(|pair| BlockId(u16::from_le_bytes(*pair)))
             .collect();
         let wide = len > 256;
-        let indices = take(TILE_SAMPLE_COUNT * if wide { 2 } else { 1 })?;
+        let indices = take(MAX_PALETTE * if wide { 2 } else { 1 })?;
+        let thicknesses = take(TILE_SAMPLE_COUNT)?;
+        let gaps = take(TILE_SAMPLE_COUNT)?;
         if !rest.is_empty() {
             return Err(TileDecodeError::Trailing);
         }
-        let index = |i: usize| -> usize {
-            if wide {
+        let block = |i: usize| -> Result<BlockId, TileDecodeError> {
+            let index = if wide {
                 usize::from(u16::from_le_bytes([indices[2 * i], indices[2 * i + 1]]))
             } else {
                 usize::from(indices[i])
-            }
+            };
+            palette.get(index).copied().ok_or(TileDecodeError::Index)
         };
         let tops = heights
             .into_iter()
             .enumerate()
-            .map(|(i, height)| {
-                palette
-                    .get(index(i))
-                    .map(|&block| Top { height, block })
-                    .ok_or(TileDecodeError::Index)
-            })
+            .map(|(i, height)| block(i).map(|block| Top { height, block }))
             .collect::<Result<Box<[Top]>, _>>()?;
-        Ok(Self { tops })
+        let under = tops
+            .iter()
+            .zip(thicknesses.iter().zip(gaps))
+            .enumerate()
+            .map(|(i, (&top, (&thickness, &gap)))| {
+                let under = Under {
+                    block: block(TILE_SAMPLE_COUNT + i)?,
+                    thickness,
+                    gap,
+                };
+                under
+                    .fits(top)
+                    .then_some(under)
+                    .ok_or(TileDecodeError::Under)
+            })
+            .collect::<Result<Box<[Under]>, _>>()?;
+        Ok(Self { tops, under })
     }
 
     /// [`Self::encode`] compressed with zstd at [`TILE_ZSTD_LEVEL`].

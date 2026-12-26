@@ -6,7 +6,8 @@ use game_voxel::registry::is_valid_name;
 
 use super::{
     AnimationPack, AnimationsFile, BodySlot, CharacterAnimations, Filled, InHand,
-    MAX_ANIMATIONS_FILE_BYTES, MAX_CLIP_FADE_MS, MAX_CLIP_NAME_BYTES, MAX_HAND_CLIPS, STRIDE_RANGE,
+    MAX_ANIMATIONS_FILE_BYTES, MAX_CLIP_FADE_MS, MAX_CLIP_NAME_BYTES, MAX_HAND_CLIPS, Poise,
+    STRIDE_RANGE,
 };
 use crate::{
     ContentError, LoadError, blocks::pack_set, emotes::MAX_EMOTES, file_stem, is_pack_path,
@@ -50,6 +51,7 @@ struct Slots {
     uses: BTreeMap<InHand, Entry<super::StrikeClip>>,
     hold: BTreeMap<InHand, Entry<super::HoldClip>>,
     emote: BTreeMap<String, Entry<super::EmoteClip>>,
+    poise: BTreeMap<Poise, Entry<f32>>,
 }
 
 struct Load<'a> {
@@ -178,6 +180,22 @@ impl Load<'_> {
             self.named(&at, source, &name);
             fill(&mut slots.emote, name, clip, &at, source, &mut self.errors);
         }
+        for (poise, value) in read.poise {
+            let at = format!("{}: poise {}", source.file, poise.name());
+            // No number is in no range.
+            if !poise.range().contains(&value) {
+                let (min, max) = poise.range().into_inner();
+                self.error(&at, format!("{value}, expected {min} to {max}"));
+            }
+            fill(
+                &mut slots.poise,
+                poise,
+                value,
+                &at,
+                source,
+                &mut self.errors,
+            );
+        }
         self.found.insert(character, slots);
     }
 
@@ -257,7 +275,18 @@ impl Load<'_> {
                 uses: filled(slots.uses),
                 hold: filled(slots.hold),
                 emote: filled(slots.emote),
+                poise: filled(slots.poise),
             };
+            let (calm, hard) = (Poise::LandCalm, Poise::LandHard);
+            if self.errors.is_empty() && animations.holds(calm) >= animations.holds(hard) {
+                let said = |poise: Poise| {
+                    let from = animations.poise.get(&poise);
+                    let from = from.map_or("no pack says it", |filled| filled.file.as_str());
+                    format!("`{}` is {} ({from})", poise.name(), animations.holds(poise))
+                };
+                let message = format!("{}, expected below: {}", said(calm), said(hard));
+                self.error(&format!("character `{character}`: poise"), message);
+            }
             all.insert(character.clone(), animations);
         }
         if self.errors.is_empty() {

@@ -12,7 +12,7 @@ from PIL import Image
 
 OUT = Path("content/mossholm_survival/assets/textures/gui")
 
-LINE = (24, 24, 30, 255)
+LINE = (73, 51, 51, 255)
 
 
 def bevelled(size, face, light, dark, depth):
@@ -49,13 +49,13 @@ def arrow(colour):
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
     textures = {
-        "panel": bevelled(16, (198, 198, 204, 255), (240, 240, 244, 255), (112, 112, 124, 255), 3),
-        "button": bevelled(12, (74, 112, 160, 255), (124, 162, 208, 255), (44, 72, 110, 255), 2),
-        "button_hover": bevelled(12, (92, 136, 188, 255), (150, 188, 230, 255), (54, 86, 128, 255), 2),
-        "button_pressed": bevelled(12, (56, 88, 130, 255), (40, 66, 100, 255), (96, 130, 174, 255), 2),
-        "button_disabled": bevelled(12, (96, 98, 106, 255), (132, 134, 142, 255), (66, 68, 76, 255), 2),
-        "arrow_empty": arrow((120, 120, 132, 255)),
-        "arrow": arrow((64, 170, 92, 255)),
+        "panel": bevelled(16, (255, 215, 168, 255), (183, 91, 95, 255), (156, 67, 81, 255), 3),
+        "button": bevelled(12, (250, 229, 184, 255), (255, 243, 212, 255), (199, 137, 93, 255), 2),
+        "button_hover": bevelled(12, (255, 243, 212, 255), (255, 250, 236, 255), (199, 137, 93, 255), 2),
+        "button_pressed": bevelled(12, (229, 182, 127, 255), (199, 137, 93, 255), (250, 229, 184, 255), 2),
+        "button_disabled": bevelled(12, (217, 195, 160, 255), (229, 212, 182, 255), (176, 152, 120, 255), 2),
+        "arrow_empty": arrow((229, 182, 127, 255)),
+        "arrow": arrow((183, 91, 95, 255)),
     }
     for name, image in textures.items():
         image.save(OUT / f"{name}.png", optimize=True)

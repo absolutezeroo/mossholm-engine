@@ -120,7 +120,7 @@ fn ours(characters: usize, clips: &Clips) -> f64 {
         mut bones: Query<'_, '_, &mut Transform, BonesOnly>,
     ) {
         for mut animator in &mut animators {
-            animator.fades.advance(0.0001, 0.0001, &kit.0);
+            animator.fades.advance(0.0001, 0.0001, &kit.0.slots);
             animator.build(&kit.0);
             animator.write(&kit.0, &mut bones);
         }
@@ -136,7 +136,7 @@ fn ours(characters: usize, clips: &Clips) -> f64 {
         let mut animator = Animator::new(bones.collect());
         animator
             .fades
-            .start(BodySlot::Walk, Duration::from_secs(3600), clips);
+            .start(BodySlot::Walk, Duration::from_secs(3600), &clips.slots);
         world.spawn(animator);
     });
     app.insert_resource(Kit(clips.clone()))

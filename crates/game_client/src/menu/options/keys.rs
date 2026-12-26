@@ -1,12 +1,14 @@
 //! The Keys page (stage O-10 of `docs/specs/options-menu.md`): a row per action
-//! (`input::action`, the packs' under their pack's name), with its first two keys, who else uses
-//! them, and Reset.
+//! (`input::action`, the packs' under their pack's name), with its first two keys (the file may
+//! hold more, which stay), who else uses them, and Reset.
 //!
 //! A key's button asks for a new one over the whole screen ([`Capture`]): the next key or
 //! mouse button is taken, and nothing else sees it. Escape cancels, Delete leaves no key. Two
 //! actions may share a key: the row says so, and "Keep here" takes it from the others.
 //!
 //! The rows are made again on each change ([`refill`]), the focus kept by its button's name.
+//! A row is the options look's "key" template, the question over the screen the look
+//! `key_capture` (ADR 0079).
 
 use bevy::input::ButtonState;
 use bevy::input::keyboard::KeyboardInput;
@@ -15,24 +17,20 @@ use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
 
-use super::super::title::text;
-use super::{OptionsOpen, OptionsScreen, RowList, change, line_node};
+use super::{OptionsOpen, OptionsScreen, change, say_line};
 use crate::input::action::{ActionList, ActionMeta};
 use crate::input::label::KeyLabels;
 use crate::input::trigger::{RESERVED, Trigger};
 use crate::input::{KeyBindings, Keymap};
+use crate::looks::{self, Facts, Item, MenuScroll, MenuValue, Menus, Parts};
 use crate::schedule::ClientSet;
 use crate::settings::fields::{FieldType as _, Page};
 use crate::settings::{Save, SettingKey};
 use crate::texts::Texts;
-use crate::ui::button::{UiButton, key_button, row_button};
-use crate::ui::focus::UiRow;
+use crate::ui::button::UiButton;
 use crate::ui::theme::UiTheme;
 
 const BINDINGS: SettingKey = SettingKey::new("keys", "bindings");
-
-/// Keys shown per action; the file may hold more, which stay.
-const SLOTS: usize = 2;
 
 #[derive(Component, Clone, Copy, Debug)]
 enum KeysAction {
@@ -64,9 +62,6 @@ enum Answer {
 /// Covers the screen while a key is asked for, so that a click taken as a key presses nothing.
 #[derive(Component)]
 struct CaptureScreen;
-
-#[derive(Component)]
-struct RefusedLine;
 
 pub(super) fn plugin(app: &mut App) {
     crate::input::ensure_keymap(app);
@@ -113,59 +108,60 @@ fn sharing<'a>(
     })
 }
 
+/// What the Keys page shows.
+#[derive(Clone, Copy)]
+pub(super) struct Keys<'a> {
+    pub actions: &'a ActionList,
+    pub keymap: &'a Keymap,
+    pub labels: &'a KeyLabels,
+}
+
 pub(super) fn spawn_page(
-    list: &mut ChildSpawnerCommands<'_>,
-    actions: &ActionList,
-    keymap: &Keymap,
-    labels: &KeyLabels,
-    texts: &Texts,
-    theme: &UiTheme,
+    commands: &mut Commands<'_, '_>,
+    list: Entity,
+    keys: Keys<'_>,
+    parts: Parts<'_>,
 ) {
-    let row = || {
-        (
-            Node {
-                flex_shrink: 0.0,
-                align_items: AlignItems::Center,
-                column_gap: px(theme.gap),
-                ..default()
-            },
-            UiRow,
-        )
+    let Keys {
+        actions,
+        keymap,
+        labels,
+    } = keys;
+    let texts = parts.texts;
+    let row = |commands: &mut Commands<'_, '_>,
+               of: &str,
+               item: &Item,
+               act: &dyn Fn(&mut EntityCommands<'_>, &str, Option<&Item>) -> bool| {
+        let facts = Facts {
+            act,
+            ..Facts::quiet(parts.theme.backdrop)
+        };
+        looks::row(commands, list, ("options", of), item, parts, facts);
     };
-    let words = || Node {
-        flex_direction: FlexDirection::Column,
-        flex_grow: 1.0,
-        flex_basis: px(0),
-        min_width: px(0),
-        ..default()
-    };
-    list.spawn(row()).with_children(|row| {
-        row.spawn(words()).with_child(text(
-            texts.get("mossholm.options.keys.help"),
-            theme.small_font_size,
-            theme.faint_text,
-        ));
-        let mut reset = row.spawn((
-            key_button(
-                "reset-keys",
-                texts.get("mossholm.options.keys.reset_all"),
-                theme,
-            ),
-            KeysAction::ResetAll,
-        ));
-        if !actions
-            .0
-            .iter()
-            .any(|action| keymap.is_changed(action.name))
-        {
-            reset.insert(InteractionDisabled);
+    let any_changed = actions
+        .0
+        .iter()
+        .any(|action| keymap.is_changed(action.name));
+    let reset_all = |button: &mut EntityCommands<'_>, action: &str, _: Option<&Item>| {
+        if action != "reset-keys" {
+            return false;
         }
-    });
+        button.insert(KeysAction::ResetAll);
+        if !any_changed {
+            button.insert(InteractionDisabled);
+        }
+        true
+    };
+    row(commands, "keys-help", &Item::default(), &reset_all);
     let mut pack = "";
     for (place, action) in actions.0.iter().enumerate() {
         if action.pack != pack {
             pack = action.pack;
-            list.spawn(text(pack, theme.button_font_size, theme.text));
+            let title = Item {
+                values: vec![("section", pack.to_owned())],
+                ..Item::default()
+            };
+            row(commands, "section", &title, &|_, _, _| false);
         }
         let triggers = keymap.triggers(action.name);
         let named = |own: &[Trigger]| {
@@ -176,64 +172,62 @@ pub(super) fn spawn_page(
         };
         let others = named(triggers);
         let taken = keymap.taken(action.name);
-        list.spawn(row()).with_children(|row| {
-            row.spawn(words()).with_children(|words| {
-                words.spawn(text(
-                    texts.get(&action.text_key()),
-                    theme.row_font_size,
-                    theme.text,
-                ));
-                if !others.is_empty() {
-                    words.spawn(text(
-                        texts.say("mossholm.options.keys.shared", &[&others]),
-                        theme.small_font_size,
-                        theme.notice_text,
-                    ));
-                }
-                if !taken.is_empty() {
-                    let keys: Vec<String> =
-                        taken.iter().map(|key| labels.of(*key, texts)).collect();
-                    words.spawn(text(
-                        texts.say(
-                            "mossholm.options.keys.taken",
-                            &[&keys.join(", "), &named(taken)],
-                        ),
-                        theme.small_font_size,
-                        theme.notice_text,
-                    ));
-                }
-            });
-            if !others.is_empty() {
-                row.spawn((
-                    key_button(
-                        format!("only:{}", action.name),
-                        texts.get("mossholm.options.keys.keep_here"),
-                        theme,
-                    ),
-                    KeysAction::KeepHere(place),
-                ));
-            }
-            for slot in 0..SLOTS {
-                let label = triggers
-                    .get(slot)
-                    .map_or_else(|| "-".to_owned(), |trigger| labels.of(*trigger, texts));
-                row.spawn((
-                    key_button(format!("key:{}:{slot}", action.name), label, theme),
-                    KeysAction::Ask(place, slot),
-                ));
-            }
-            let mut reset = row.spawn((
-                row_button(
-                    format!("reset-key:{}", action.name),
-                    texts.get("mossholm.options.reset"),
-                    theme,
-                ),
-                KeysAction::Reset(place),
+        let label = |slot: usize| {
+            triggers
+                .get(slot)
+                .map_or_else(|| "-".to_owned(), |trigger| labels.of(*trigger, texts))
+        };
+        let mut values = vec![
+            ("label", texts.get(&action.text_key())),
+            ("key-1", label(0)),
+            ("key-2", label(1)),
+        ];
+        if !others.is_empty() {
+            values.push((
+                "shared",
+                texts.say("mossholm.options.keys.shared", &[&others]),
             ));
-            if !keymap.is_changed(action.name) {
-                reset.insert(InteractionDisabled);
-            }
-        });
+        }
+        if !taken.is_empty() {
+            let keys: Vec<String> = taken.iter().map(|key| labels.of(*key, texts)).collect();
+            values.push((
+                "taken",
+                texts.say(
+                    "mossholm.options.keys.taken",
+                    &[&keys.join(", "), &named(taken)],
+                ),
+            ));
+        }
+        let name = action.name;
+        let item = Item {
+            id: name.to_owned(),
+            values,
+            names: vec![
+                ("keep-here", format!("only:{name}")),
+                ("key-1", format!("key:{name}:0")),
+                ("key-2", format!("key:{name}:1")),
+                ("reset", format!("reset-key:{name}")),
+            ],
+        };
+        let changed = keymap.is_changed(name);
+        let shared = !others.is_empty();
+        let act = |button: &mut EntityCommands<'_>, wanted: &str, _: Option<&Item>| {
+            match wanted {
+                // Only where another action has one of the keys.
+                "keep-here" if shared => button.insert(KeysAction::KeepHere(place)),
+                "key-1" => button.insert(KeysAction::Ask(place, 0)),
+                "key-2" => button.insert(KeysAction::Ask(place, 1)),
+                "reset" => {
+                    if !changed {
+                        button.insert(InteractionDisabled);
+                    }
+                    button.insert(KeysAction::Reset(place))
+                }
+                _ => return false,
+            };
+            true
+        };
+        row(commands, "key", &item, &act);
     }
 }
 
@@ -249,7 +243,7 @@ fn follow_keys(
 }
 
 fn refill(world: &mut World) {
-    let mut lists = world.query_filtered::<Entity, With<RowList>>();
+    let mut lists = world.query_filtered::<Entity, With<MenuScroll>>();
     let Ok(list) = lists.single(world) else {
         return;
     };
@@ -258,19 +252,8 @@ fn refill(world: &mut World) {
         .and_then(InputFocus::get)
         .and_then(|focused| world.get::<UiButton>(focused))
         .map(|button| button.name.clone());
-    let texts = Texts::of(world);
-    let (actions, keymap, labels, theme) = (
-        world.resource::<ActionList>().clone(),
-        world.resource::<Keymap>().clone(),
-        world.resource::<KeyLabels>().clone(),
-        world.resource::<UiTheme>().clone(),
-    );
     world.entity_mut(list).despawn_children();
-    world
-        .commands()
-        .entity(list)
-        .with_children(|list| spawn_page(list, &actions, &keymap, &labels, &texts, &theme));
-    world.flush();
+    super::run(world, super::fill_rows);
     // A button that is gone ("Keep here" once it is kept) gives the focus to its row's first key.
     let Some(name) = focused else {
         return;
@@ -331,42 +314,35 @@ fn ask(world: &mut World, action: usize, slot: usize) {
         answer: None,
         refused: false,
     });
-    let theme = world.resource::<UiTheme>().clone();
     let texts = Texts::of(world);
-    let asked = texts.get(&meta.text_key());
-    world
-        .spawn((
-            Node {
-                position_type: PositionType::Absolute,
-                width: percent(100),
-                height: percent(100),
-                flex_direction: FlexDirection::Column,
-                align_items: AlignItems::Center,
-                justify_content: JustifyContent::Center,
-                row_gap: px(theme.gap),
-                ..default()
-            },
-            BackgroundColor(theme.loading_backdrop.with_alpha(0.92)),
-            GlobalZIndex(1),
-            CaptureScreen,
-        ))
-        .with_children(|screen| {
-            screen.spawn(text(
-                texts.say("mossholm.options.keys.press", &[&asked]),
-                theme.button_font_size,
-                theme.text,
-            ));
-            screen.spawn(text(
-                texts.get("mossholm.options.keys.press_help"),
-                theme.row_font_size,
-                theme.faint_text,
-            ));
-            screen.spawn((
-                text("", theme.row_font_size, theme.notice_text),
-                line_node(""),
-                RefusedLine,
-            ));
-        });
+    let asked = texts.say(
+        "mossholm.options.keys.press",
+        &[&texts.get(&meta.text_key())],
+    );
+    let (menus, theme) = (
+        world.resource::<Menus>().clone(),
+        world.resource::<UiTheme>().clone(),
+    );
+    let server = world.get_resource::<AssetServer>().cloned();
+    let parts = Parts {
+        menus: &menus,
+        theme: &theme,
+        texts: &texts,
+        server: server.as_ref(),
+    };
+    let value = |name: &str| match name {
+        "asked" => Some(asked.clone()),
+        // Nothing is refused until a reserved key is pressed.
+        "refused" => Some(String::new()),
+        _ => None,
+    };
+    let facts = Facts {
+        value: &value,
+        ..Facts::quiet(theme.loading_backdrop.with_alpha(0.92))
+    };
+    let over = (CaptureScreen, GlobalZIndex(1));
+    looks::spawn(&mut world.commands(), "key_capture", over, parts, facts);
+    world.flush();
 }
 
 /// Takes the next key or mouse button, and hides this frame's keys from everything else: the
@@ -409,7 +385,7 @@ fn capture_key(
 
 fn settle_capture(
     mut capture: ResMut<'_, Capture>,
-    lines: Query<'_, '_, Entity, With<RefusedLine>>,
+    lines: Query<'_, '_, (Entity, &MenuValue)>,
     texts: Res<'_, Texts>,
     mut commands: Commands<'_, '_>,
 ) {
@@ -421,10 +397,10 @@ fn settle_capture(
         });
     } else if std::mem::take(&mut capture.refused) {
         let refusal = texts.get("mossholm.options.keys.reserved");
-        for line in &lines {
-            commands
-                .entity(line)
-                .insert((Text::new(refusal.clone()), line_node(&refusal)));
+        for (line, value) in &lines {
+            if value.0 == "refused" {
+                say_line(&mut commands, line, refusal.clone());
+            }
         }
     }
 }

@@ -28,11 +28,16 @@ fn nothing_is_replicated_nor_streamed_before_ready() {
     });
     net.view(&[5]);
     net.steps(60);
-    let announced = net.server.world().resource::<ContentSnapshot>().hash();
+    let content = net.server.world().resource::<ContentSnapshot>();
+    let announced = content.hash();
+    let packs = content.packs().clone();
+    let ids: Vec<_> = packs.as_slice().iter().map(|id| id.as_str()).collect();
+    assert_eq!(ids, ["mossholm", "mossholm_survival"]);
     assert_eq!(
         net.client.world().resource::<PreGame>().received,
         [PreGameToClient::Announce {
-            content_hash: announced
+            content_hash: announced,
+            packs,
         }]
     );
     assert!(matches!(

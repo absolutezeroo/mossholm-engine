@@ -10,17 +10,17 @@ use std::collections::BTreeMap;
 
 pub use crate::content::DecodedLayer;
 use game_content::skins::{
-    LookError, MAX_SKIN_LAYERS, MAX_TINT_CHANNELS, RAMP_LEN, Ramp, SkinsDef,
+    LookError, MAX_CHARACTER_CHANNELS, MAX_SKIN_LAYERS, RAMP_LEN, Ramp, SkinsDef,
 };
 
 /// Words (`u32`) in a look's row: the layer count, [`MAX_SKIN_LAYERS`] layer indices, the ramp
-/// row of each of up to [`MAX_TINT_CHANNELS`] channels, padding to a power of two.
-pub const LOOK_WORDS: usize = 32;
+/// row of each of up to [`MAX_CHARACTER_CHANNELS`] channels, padding to a power of two.
+pub const LOOK_WORDS: usize = 64;
 /// Where the layer indices start in a look's row.
 pub const LAYERS_AT: usize = 1;
 /// Where the channels' ramp rows start in a look's row.
 pub const ROWS_AT: usize = LAYERS_AT + MAX_SKIN_LAYERS;
-const _: () = assert!(ROWS_AT + MAX_TINT_CHANNELS <= LOOK_WORDS);
+const _: () = assert!(ROWS_AT + MAX_CHARACTER_CHANNELS <= LOOK_WORDS);
 
 /// One look's row of words, as the shader's storage buffer holds it.
 pub type LookRow = [u32; LOOK_WORDS];
@@ -34,11 +34,11 @@ pub struct SkinData {
     pub layer_ids: Vec<String>,
     /// The array's texels: each layer's RGBA8 image, one after the other.
     pub array: Vec<u8>,
-    /// The ramp table, one row per ramp: every channel's palette in channel order, then the
-    /// fixed ramps in name order.
+    /// The ramp table, one row per ramp: every channel's palette in channel order, then those packs
+    /// add to a channel of the character's, then the fixed ramps in name order.
     pub ramps: Vec<Ramp>,
-    /// First row of each channel's palette in [`Self::ramps`].
-    channel_base: Vec<u32>,
+    /// First row of each palette in [`Self::ramps`].
+    palette_base: BTreeMap<String, u32>,
     /// First row of the fixed ramps: a texel code `c` past the channels reads row
     /// `fixed_base + c - channels`.
     pub fixed_base: u32,
@@ -86,10 +86,12 @@ impl SkinData {
         }
 
         let mut ramps = Vec::new();
-        let mut channel_base = Vec::new();
-        for channel in &def.channels {
-            channel_base.push(u32::try_from(ramps.len()).map_err(|_| SkinError::BadRamp)?);
-            for entry in def.palettes.get(channel).into_iter().flatten() {
+        let mut palette_base = BTreeMap::new();
+        let added = (def.palettes.keys()).filter(|id| def.recolored_by(id).is_some());
+        for id in def.channels.iter().chain(added) {
+            let base = u32::try_from(ramps.len()).map_err(|_| SkinError::BadRamp)?;
+            palette_base.insert(id.clone(), base);
+            for entry in def.palettes.get(id).into_iter().flatten() {
                 ramps.push(parse_ramp(entry)?);
             }
         }
@@ -102,7 +104,7 @@ impl SkinData {
             layer_ids,
             array,
             ramps,
-            channel_base,
+            palette_base,
             fixed_base,
             channels: u32::try_from(def.channels.len()).map_err(|_| SkinError::BadRamp)?,
         })
@@ -128,8 +130,13 @@ impl SkinData {
         }
         row[0] = count as u32;
         for (i, channel) in def.channels.iter().enumerate() {
-            let entry = look.colors.get(channel).copied().unwrap_or(0);
-            row[ROWS_AT + i] = self.channel_base[i] + u32::from(entry);
+            let (palette, entry) = (def.color_of(look, channel))
+                .ok_or_else(|| LookError::MissingColor(channel.clone()))?;
+            let base = (self.palette_base.get(palette))
+                .ok_or_else(|| LookError::UnknownChannel(palette.to_owned()))?;
+            let place = (row.get_mut(ROWS_AT + i))
+                .ok_or_else(|| LookError::UnknownChannel(channel.clone()))?;
+            *place = base + u32::from(entry);
         }
         Ok(row)
     }

@@ -17,6 +17,7 @@ mod pre_game;
 pub(crate) mod silence;
 
 pub use pre_game::ClientPhase;
+pub(crate) use pre_game::ServerPacks;
 pub mod view_distance;
 mod world_sync;
 

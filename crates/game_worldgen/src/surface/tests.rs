@@ -97,12 +97,12 @@ fn a_course_rule_covers_its_bed_and_its_banks_alone() {
         for (x, z) in (x - 20..x + 20).flat_map(|x| (z - 20..z + 20).map(move |z| (x, z))) {
             let column = generator.column(x, z);
             let alone = generator.sampler.covered(
-                x,
-                z,
+                (x, z),
                 column.height,
                 column.biome,
                 column.climate,
                 near.around(x, z),
+                None,
             );
             assert_eq!(alone.rule, column.rule, "({x}, {z})");
             let rule = column
@@ -115,6 +115,19 @@ fn a_course_rule_covers_its_bed_and_its_banks_alone() {
                 _ => None,
             };
             assert_eq!(rule, expected, "({x}, {z}) {edge:?}");
+            // Where a course is shown wider than it is, its bed is too, and it is as high.
+            let shown = generator.sampler.covered(
+                (x, z),
+                column.height,
+                column.biome,
+                column.climate,
+                near.around(x, z),
+                Some(77),
+            );
+            let bed = shown
+                .rule
+                .map(|rule| asked[usize::from(rule)].name.as_str());
+            assert_eq!((bed, shown.level), (Some("t:bed"), 77), "({x}, {z})");
             assert!(!column.course || rule == Some("t:bed"), "({x}, {z})");
             picked[column.rule.map_or(0, |rule| usize::from(rule) + 1)] += 1;
         }

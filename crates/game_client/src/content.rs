@@ -16,6 +16,9 @@ use game_content::{
     listing::folder_listing,
     pack::PackManifest,
     screens::{MAX_SCREEN_TEXTURE_SIDE, Screen, ScreenPack},
+    skins::{
+        MAX_BODY_MODEL_BYTES, MAX_PART_MODEL_BYTES, SkinsDef, WardrobePack, add_wardrobes, added_by,
+    },
     texture_meta::is_texture_meta,
 };
 use game_voxel::BlockRegistry;
@@ -151,38 +154,29 @@ fn sources(files: &[PackFiles]) -> Vec<game_content::blocks::PackSource<'_, Stri
 /// are loaded later through Bevy's asset server, rooted at the same `content_dir`
 /// ([`build_app`](crate::build_app)). Which game a world is of shows at the handshake
 /// ([`PlayerCharacters::of_world`]). At least one game must name one.
+///
+/// Each as its game alone draws it, with the packs it is built on: what an add-on brings is read
+/// for a world that plays with it ([`load_player_character`]), so that one no world uses never
+/// keeps the game from starting.
 pub fn load_player_characters(content_dir: &Path) -> anyhow::Result<PlayerCharacters> {
-    let mut manifests = Vec::new();
-    for id in pack_folders(content_dir)? {
-        let path = content_dir.join(&id).join("pack.ron");
-        let manifest = game_content::pack::parse_manifest(&read_file(&path)?)
-            .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
-        manifests.push(manifest);
-    }
+    let manifests = manifests(content_dir)?;
     if !manifests.iter().any(|manifest| manifest.game) {
         return Err(game_content::ContentError::NoGamePack)
             .with_context(|| format!("looking for a game in {}", content_dir.display()));
     }
     let mut games: Vec<_> = manifests
         .iter()
-        .filter(|manifest| manifest.game)
-        .filter_map(|game| Some((game, game.player_character.as_deref()?)))
+        .filter(|manifest| manifest.game && manifest.player_character.is_some())
+        .map(|game| {
+            let packs = game_content::blocks::pack_set(&manifests, [game.id.as_str()]);
+            (game.id.as_str(), packs)
+        })
         .collect();
-    // A game built on another holds the other's blocks too: it is looked for first.
-    games.sort_by_key(|(game, _)| {
-        std::cmp::Reverse(game_content::blocks::pack_set(&manifests, [game.id.as_str()]).len())
-    });
-    let ids = games
-        .iter()
-        .map(|(game, name)| format!("{}:{name}", game.id));
-    let mut animations = load_animations(content_dir, &manifests, &ids.collect())?;
-    let mut characters = games.into_iter().map(|(game, name)| {
-        let mut character = load_player_skins(content_dir, &game.id, name)?;
-        character.animations = animations
-            .remove(&format!("{}:{name}", game.id))
-            .unwrap_or_default();
-        anyhow::Ok(character)
-    });
+    // A world of a game built on another plays with the other too: it is looked for first.
+    games.sort_by_key(|(_, packs)| std::cmp::Reverse(packs.len()));
+    let mut characters = games
+        .into_iter()
+        .map(|(game, packs)| character_of(content_dir, &manifests, game, &packs));
     let first = characters.next().with_context(|| {
         format!(
             "no game pack of {} names a `player_character` in its pack.ron",
@@ -193,7 +187,104 @@ pub fn load_player_characters(content_dir: &Path) -> anyhow::Result<PlayerCharac
         first,
         others: characters.collect::<anyhow::Result<_>>()?,
         items: load_items_in_hand(content_dir, &manifests)?,
+        installed: manifests.into_iter().map(|manifest| manifest.id).collect(),
     })
+}
+
+/// The player character of the pack `game` as a world that plays with `packs` draws it: with what
+/// each of them brings. Those not installed here are left out.
+pub fn load_player_character(
+    content_dir: &Path,
+    game: &str,
+    packs: &BTreeSet<String>,
+) -> anyhow::Result<PlayerCharacter> {
+    character_of(content_dir, &manifests(content_dir)?, game, packs)
+}
+
+fn character_of(
+    content_dir: &Path,
+    manifests: &[PackManifest],
+    game: &str,
+    packs: &BTreeSet<String>,
+) -> anyhow::Result<PlayerCharacter> {
+    let manifests: Vec<_> = manifests
+        .iter()
+        .filter(|manifest| packs.contains(&manifest.id))
+        .cloned()
+        .collect();
+    // Those of the games it is built on too: their packs' files are about them.
+    let characters: BTreeMap<_, _> = manifests
+        .iter()
+        .filter(|manifest| manifest.game)
+        .filter_map(|game| Some((game.id.as_str(), game.player_character.as_deref()?)))
+        .collect();
+    let name = *characters
+        .get(game)
+        .with_context(|| format!("`{game}` names no `player_character` in its pack.ron"))?;
+    let ids = characters
+        .iter()
+        .map(|(pack, name)| format!("{pack}:{name}"))
+        .collect();
+    let id = format!("{game}:{name}");
+    let mut animations = load_animations(content_dir, &manifests, &ids)?;
+    let mut def = read_skins(content_dir, game, name)?;
+    let files = folder_of_each(content_dir, &manifests, "wardrobes")?;
+    let packs: Vec<_> = manifests
+        .iter()
+        .zip(&files)
+        .map(|(manifest, (dir, files))| WardrobePack {
+            dir,
+            manifest,
+            files,
+        })
+        .collect();
+    add_wardrobes(&mut def, &id, &ids, &packs).context("loading the wardrobes")?;
+    for (id, part) in &def.parts {
+        let model = content_dir
+            .join(added_by(id).unwrap_or(game))
+            .join(&part.model);
+        check_model(&model, MAX_PART_MODEL_BYTES).with_context(|| format!("the part `{id}`"))?;
+    }
+    for (id, shape) in &def.shapes {
+        let model = content_dir
+            .join(added_by(id).unwrap_or(game))
+            .join(&shape.model);
+        check_model(&model, MAX_BODY_MODEL_BYTES)
+            .with_context(|| format!("the body shape `{id}`"))?;
+    }
+    let mut character = decode_skins(content_dir, game, def)?;
+    character.animations = animations.remove(&id).unwrap_or_default();
+    character.packs = manifests.into_iter().map(|manifest| manifest.id).collect();
+    Ok(character)
+}
+
+/// The `pack.ron` of every pack of `content_dir`.
+fn manifests(content_dir: &Path) -> anyhow::Result<Vec<PackManifest>> {
+    pack_folders(content_dir)?
+        .into_iter()
+        .map(|id| {
+            let path = content_dir.join(&id).join("pack.ron");
+            game_content::pack::parse_manifest(&read_file(&path)?)
+                .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))
+        })
+        .collect()
+}
+
+/// The files of the folder `folder` of each of `manifests`, none for a pack without it, beside the
+/// pack's folder as messages show it.
+fn folder_of_each(
+    content_dir: &Path,
+    manifests: &[PackManifest],
+    folder: &str,
+) -> anyhow::Result<Vec<(String, Vec<(String, String)>)>> {
+    manifests
+        .iter()
+        .map(|manifest| {
+            let dir = content_dir.join(&manifest.id);
+            let files = read_optional_folder(&dir.join(folder), read_block_files)?;
+            Ok((dir.display().to_string(), files))
+        })
+        .collect()
 }
 
 /// What the items of every pack installed look like in the hand (`assets/items/`, ADR 0023), their
@@ -202,14 +293,7 @@ fn load_items_in_hand(
     content_dir: &Path,
     manifests: &[PackManifest],
 ) -> anyhow::Result<ItemsInHand> {
-    let files = manifests
-        .iter()
-        .map(|manifest| {
-            let dir = content_dir.join(&manifest.id);
-            let files = read_optional_folder(&dir.join("assets/items"), read_block_files)?;
-            Ok((dir.display().to_string(), files))
-        })
-        .collect::<anyhow::Result<Vec<_>>>()?;
+    let files = folder_of_each(content_dir, manifests, "assets/items")?;
     let packs: Vec<_> = manifests
         .iter()
         .zip(&files)
@@ -225,16 +309,8 @@ fn load_items_in_hand(
     for look in looks.values() {
         match &look.drawn {
             ItemDrawn::Model(model) => {
-                let path = content_dir.join(model);
-                let size = std::fs::metadata(&path)
-                    .with_context(|| format!("{}: reading {}", look.file, path.display()))?
-                    .len();
-                anyhow::ensure!(
-                    size <= MAX_ITEM_MODEL_BYTES,
-                    "{}: {} has {size} bytes, at most {MAX_ITEM_MODEL_BYTES}",
-                    look.file,
-                    path.display()
-                );
+                check_model(&content_dir.join(model), MAX_ITEM_MODEL_BYTES)
+                    .with_context(|| look.file.clone())?;
             }
             ItemDrawn::Picture(picture) => {
                 let decoded = decode_item_picture(&content_dir.join(picture))
@@ -247,14 +323,23 @@ fn load_items_in_hand(
     Ok(ItemsInHand { looks, pictures })
 }
 
+/// The model `path` is there, and has at most `most` bytes: judged before anything loads it. An image or a
+/// buffer it keeps in another file is not counted: the packs here are those the player installed.
+fn check_model(path: &Path, most: u64) -> anyhow::Result<()> {
+    let size = std::fs::metadata(path)
+        .with_context(|| format!("reading {}", path.display()))?
+        .len();
+    anyhow::ensure!(
+        size <= most,
+        "{} has {size} bytes, at most {most}",
+        path.display()
+    );
+    Ok(())
+}
+
 /// Its size is read from its header, before anything is decoded.
 fn decode_item_picture(path: &Path) -> anyhow::Result<ItemPicture> {
-    let (width, height) = image::ImageReader::open(path)
-        .with_context(|| format!("reading {}", path.display()))?
-        .with_guessed_format()
-        .with_context(|| format!("reading {}", path.display()))?
-        .into_dimensions()
-        .with_context(|| format!("decoding {}", path.display()))?;
+    let (width, height) = image_size(path)?;
     anyhow::ensure!(
         width == height && (1..=MAX_ITEM_PICTURE_SIDE).contains(&width),
         "{}: {width} x {height}, expected a square of at most {MAX_ITEM_PICTURE_SIDE} a side",
@@ -270,22 +355,14 @@ fn decode_item_picture(path: &Path) -> anyhow::Result<ItemPicture> {
     })
 }
 
-/// What each of `characters` (`pack:name`) plays (ADR 0074): the `assets/animations/` of every pack
-/// installed, whatever the world, which only the looks of a player follow. The models they name are
-/// there, and none is too large to load.
+/// What each of `characters` (`pack:name`) plays (ADR 0074): the `assets/animations/` of the packs of
+/// `manifests`. The models they name are there, and none is too large to load.
 fn load_animations(
     content_dir: &Path,
     manifests: &[PackManifest],
     characters: &BTreeSet<String>,
 ) -> anyhow::Result<BTreeMap<String, CharacterAnimations>> {
-    let files = manifests
-        .iter()
-        .map(|manifest| {
-            let dir = content_dir.join(&manifest.id);
-            let files = read_optional_folder(&dir.join("assets/animations"), read_block_files)?;
-            Ok((dir.display().to_string(), files))
-        })
-        .collect::<anyhow::Result<Vec<_>>>()?;
+    let files = folder_of_each(content_dir, manifests, "assets/animations")?;
     let packs: Vec<_> = manifests
         .iter()
         .zip(&files)
@@ -299,15 +376,8 @@ fn load_animations(
         .context("loading the animations")?;
     for character in animations.values() {
         for (model, file) in character.models() {
-            let path = content_dir.join(model);
-            let size = std::fs::metadata(&path)
-                .with_context(|| format!("{file}: reading {}", path.display()))?
-                .len();
-            anyhow::ensure!(
-                size <= MAX_CLIP_MODEL_BYTES,
-                "{file}: {} has {size} bytes, at most {MAX_CLIP_MODEL_BYTES}",
-                path.display()
-            );
+            check_model(&content_dir.join(model), MAX_CLIP_MODEL_BYTES)
+                .with_context(|| file.to_owned())?;
         }
     }
     Ok(animations)
@@ -426,10 +496,12 @@ pub struct DecodedLayer {
 #[derive(Clone, Debug)]
 pub struct PlayerCharacter {
     pub pack: String,
+    /// The packs it is made from: what each brings to it is in it.
+    pub packs: BTreeSet<String>,
     pub def: game_content::skins::SkinsDef,
     /// Layer id -> its decoded image.
     pub images: std::collections::BTreeMap<String, DecodedLayer>,
-    /// What it plays, from every pack.
+    /// What it plays, from all of [`Self::packs`].
     pub animations: CharacterAnimations,
 }
 
@@ -450,72 +522,70 @@ pub struct ItemsInHand {
     pub pictures: BTreeMap<String, ItemPicture>,
 }
 
-/// The player character of each game installed, a game built on another before it, and what they
-/// hold.
+/// The player character of each game installed, a game built on another before it, each as its game
+/// alone draws it, and what they hold.
 #[derive(Clone, Debug)]
 pub struct PlayerCharacters {
     pub first: PlayerCharacter,
     pub others: Vec<PlayerCharacter>,
     pub items: ItemsInHand,
+    /// Every pack there is, a game or not.
+    pub installed: BTreeSet<String>,
 }
 
 impl PlayerCharacters {
-    /// The character of the game `pack`.
+    /// The character of a world that plays with `packs`: its game's. `None` for a game this client
+    /// has not, or one that names no character.
     #[must_use]
-    pub fn of_pack(&self, pack: &str) -> Option<&PlayerCharacter> {
+    pub fn of_world(&self, packs: &BTreeSet<String>) -> Option<&PlayerCharacter> {
         std::iter::once(&self.first)
             .chain(&self.others)
-            .find(|character| character.pack == pack)
+            .find(|character| packs.contains(&character.pack))
     }
 
-    /// The character of the world whose blocks are `registry`: its game's, known by a block of
-    /// its namespace. `None` for a game this client has not, or one without a block of its own.
+    /// The character of the game `game`.
     #[must_use]
-    pub fn of_world(&self, registry: &BlockRegistry) -> Option<&PlayerCharacter> {
+    pub fn of_game(&self, game: &str) -> Option<&PlayerCharacter> {
         std::iter::once(&self.first)
             .chain(&self.others)
-            .find(|character| {
-                registry.iter().any(|(_, name, _, _)| {
-                    name.strip_prefix(character.pack.as_str())
-                        .is_some_and(|rest| rest.starts_with(':'))
-                })
-            })
+            .find(|character| character.pack == game)
     }
 }
 
-/// Loads `<pack>/characters/<name>.ron` of the blocky format and decodes its layer images
-/// (`<pack>/<image>`), each checked by `game_content::skins::validate_layer_pixels`; every error of
-/// the images is reported at once.
+/// Loads `<pack>/characters/<name>.ron` of the blocky format as its own file says, without what other
+/// packs add to it, and decodes its layers.
 pub fn load_player_skins(
     content_dir: &Path,
     pack: &str,
     name: &str,
 ) -> anyhow::Result<PlayerCharacter> {
-    let dir = content_dir.join(pack);
-    let path = dir.join("characters").join(format!("{name}.ron"));
-    let def = game_content::skins::load_skins(&path.display().to_string(), &read_file(&path)?)
-        .with_context(|| format!("loading {}", path.display()))?;
+    decode_skins(content_dir, pack, read_skins(content_dir, pack, name)?)
+}
+
+fn read_skins(content_dir: &Path, pack: &str, name: &str) -> anyhow::Result<SkinsDef> {
+    let path = content_dir
+        .join(pack)
+        .join("characters")
+        .join(format!("{name}.ron"));
+    game_content::skins::load_skins(&path.display().to_string(), &read_file(&path)?)
+        .with_context(|| format!("loading {}", path.display()))
+}
+
+/// Decodes the layer images of `def`, a character of `pack`: `<pack>/<image>`, or from the folder of the
+/// pack that added the layer, its channel codes made those of `def`. Each is checked by
+/// `game_content::skins::validate_layer_pixels`; every
+/// error of the images is reported at once.
+fn decode_skins(content_dir: &Path, pack: &str, def: SkinsDef) -> anyhow::Result<PlayerCharacter> {
     let mut images = std::collections::BTreeMap::new();
     let mut errors = Vec::new();
     for (id, layer) in &def.layers {
-        let file = dir.join(&layer.image);
-        let decoded = std::fs::read(&file)
-            .with_context(|| format!("reading {}", file.display()))
-            .and_then(|bytes| {
-                let image = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
-                    .with_context(|| format!("decoding {}", file.display()))?
-                    .into_rgba8();
-                let (w, h) = image.dimensions();
-                Ok(DecodedLayer {
-                    width: u16::try_from(w)
-                        .with_context(|| format!("{}: too wide", file.display()))?,
-                    height: u16::try_from(h)
-                        .with_context(|| format!("{}: too tall", file.display()))?,
-                    rgba: image.into_raw(),
-                })
-            });
-        match decoded {
-            Ok(decoded) => {
+        let file = content_dir
+            .join(added_by(id).unwrap_or(pack))
+            .join(&layer.image);
+        // Each layer's shape is known: the file, or the wardrobe that added it, was checked.
+        let layout = def.shapes.get(&layer.shape).map(|shape| shape.layout);
+        match decode_layer(&file, layout.unwrap_or_default()) {
+            Ok(mut decoded) => {
                 let pixels = game_content::skins::LayerPixels {
                     width: decoded.width,
                     height: decoded.height,
@@ -523,6 +593,9 @@ pub fn load_player_skins(
                 };
                 let problems = game_content::skins::validate_layer_pixels(&def, id, &pixels);
                 if problems.is_empty() {
+                    // Its codes are its file's own; the shader reads one set for them all.
+                    let codes = def.layer_codes(layer).unwrap_or_default();
+                    game_content::skins::recode(&codes, &mut decoded.rgba);
                     images.insert(id.clone(), decoded);
                 } else {
                     errors.extend(problems.iter().map(|p| format!("{}: {p}", file.display())));
@@ -540,10 +613,43 @@ pub fn load_player_skins(
     }
     Ok(PlayerCharacter {
         pack: pack.to_owned(),
+        packs: BTreeSet::from([pack.to_owned()]),
         def,
         images,
         animations: CharacterAnimations::default(),
     })
+}
+
+/// The image `path`, whose size must be `layout`: its size is read from its header, before anything is
+/// decoded.
+fn decode_layer(path: &Path, layout: (u16, u16)) -> anyhow::Result<DecodedLayer> {
+    let (width, height) = image_size(path)?;
+    anyhow::ensure!(
+        (width, height) == (layout.0.into(), layout.1.into()),
+        "{}: {width} x {height}, expected {} x {}, the size of its shape's layout",
+        path.display(),
+        layout.0,
+        layout.1
+    );
+    let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+    let image = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png)
+        .with_context(|| format!("decoding {}", path.display()))?
+        .into_rgba8();
+    Ok(DecodedLayer {
+        width: layout.0,
+        height: layout.1,
+        rgba: image.into_raw(),
+    })
+}
+
+/// The width and the height an image's header says it has.
+fn image_size(path: &Path) -> anyhow::Result<(u32, u32)> {
+    image::ImageReader::open(path)
+        .with_context(|| format!("reading {}", path.display()))?
+        .with_guessed_format()
+        .with_context(|| format!("reading {}", path.display()))?
+        .into_dimensions()
+        .with_context(|| format!("decoding {}", path.display()))
 }
 
 /// The block appearances and textures of every pack of `content_dir` (`<pack>/assets/`, ADR

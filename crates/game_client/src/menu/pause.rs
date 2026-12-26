@@ -4,7 +4,7 @@
 //! that leaves the session ([`LeaveSession`]). The quit button says "Save and quit to title"
 //! when this process plays the world ([`LocalWorld`], the `game` binary's integrated server)
 //! and "Disconnect" against a remote server. Where each is and how it looks is the menu look
-//! `pause` (`super::look`).
+//! `pause` (`crate::looks`).
 //!
 //! While paused, no gameplay system reads the keys or the mouse
 //! (`crate::player::input_gate::player_controls_active`), the cursor is released and the aimed
@@ -31,9 +31,9 @@ use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
 
-use super::look::{self, Facts, Menus, Parts, Status};
 use crate::ClientPhase;
 use crate::lan::{LanStatus, OpenLan};
+use crate::looks::{self, Facts, Item, Menus, Parts, Status};
 use crate::player::aim::TargetedBlock;
 use crate::player::input_gate::PlayerControls;
 use crate::session::{LeaveSession, LocalWorld};
@@ -168,7 +168,7 @@ fn open_pause(
         texts: &texts,
         server: server.as_deref(),
     };
-    let act = |button: &mut EntityCommands<'_>, action: &str| {
+    let act = |button: &mut EntityCommands<'_>, action: &str, _: Option<&Item>| {
         let action = match action {
             "resume" => PauseAction::Resume,
             // Only for a world this binary runs.
@@ -190,6 +190,9 @@ fn open_pause(
             _ => false,
         },
         act: &act,
+        value: &|_| None,
+        items: &|_| Vec::new(),
+        widget: &|_, _, _| None,
         notice: None,
         // Only a world this binary runs may be opened to the LAN.
         status: local.then(|| Status {
@@ -199,7 +202,7 @@ fn open_pause(
         focus: true,
         backdrop: theme.backdrop,
     };
-    look::spawn(
+    looks::spawn(
         &mut commands,
         "pause",
         DespawnOnExit(Pause::Paused),

@@ -14,6 +14,17 @@ pub use game_voxel::registry::{MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN};
 use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use crate::{BoundedList, BoundedText};
+
+/// Most packs a world may play with.
+pub const MAX_WORLD_PACKS: usize = 256;
+/// Most bytes of a pack's id.
+pub const MAX_PACK_ID_BYTES: usize = 64;
+
+/// The ids of the packs a world plays with, the engine's among them. The receiver looks them up among
+/// its own packs, and leaves those it has not.
+pub type WorldPackIds = BoundedList<BoundedText<MAX_PACK_ID_BYTES>, MAX_WORLD_PACKS>;
+
 /// A content hash on the wire: the 32 bytes of BLAKE3 (`game_content::ContentHash`, which
 /// this crate cannot see; `From` conversions live with the callers). Encoded as 32 raw bytes.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
@@ -25,9 +36,13 @@ pub struct WireContentHash(pub [u8; 32]);
 /// at the end only, and bump `PROTOCOL_VERSION`.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum PreGameToClient {
-    /// The hash of the server's registry, sent once when the connection is established. The
-    /// registry never changes while the server runs.
-    Announce { content_hash: WireContentHash },
+    /// The hash of the server's registry and the packs its world plays with, sent once when the
+    /// connection is established. Neither changes while the server runs. The packs only choose which
+    /// looks the client draws players with: one that brings nothing but looks shows nowhere else.
+    Announce {
+        content_hash: WireContentHash,
+        packs: WorldPackIds,
+    },
     /// The registry snapshot, sent once, only in answer to `RequestSnapshot`.
     Snapshot(RegistrySnapshot),
     /// The server will not let this client play; the client disconnects itself (lightyear

@@ -1,11 +1,13 @@
 //! The setting rows of the options screen: a [`FieldMeta`] becomes a label with its
-//! explanation, the widget of its kind and a Reset button. A row's widgets show what the
+//! explanation, the widget of its kind and a Reset button, placed as the look's "setting"
+//! template says. A row's widgets show what the
 //! settings store holds, whoever changed it (another widget, a debug chord, "Undo changes"),
 //! and a refused value says why under the row.
 //!
 //! A number of the Video and Controls pages is a slider; the others are typed, since a slider
 //! over a developer setting's range could not reach every value.
 
+use std::cell::Cell;
 use std::fmt::Display;
 
 use bevy::ecs::system::SystemParam;
@@ -13,8 +15,8 @@ use bevy::prelude::*;
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::{Activate, ValueChange};
 
-use super::super::title::text;
-use super::{OptionsScreen, change, line_node};
+use super::{OptionsScreen, change, say_line};
+use crate::looks::{self, Facts, Item, MenuValue, Parts, Widget as LookWidget};
 use crate::net::far_view::GrantedFarView;
 use crate::net::view_distance::{GrantedViewDistance, ViewLimit};
 use crate::schedule::ClientSet;
@@ -23,23 +25,18 @@ use crate::settings::{
     ViewDistance,
 };
 use crate::texts::{Said, Texts};
-use crate::ui::button::row_button;
-use crate::ui::cycler::{cycler, show_choice};
-use crate::ui::focus::UiRow;
-use crate::ui::slider::{Travel, UiSlider, show_slider, slider};
-use crate::ui::switch::{show_switch, switch};
-use crate::ui::text_field::{show_text, text_field};
-use crate::ui::theme::UiTheme;
+use crate::ui::cycler::show_choice;
+use crate::ui::slider::{Travel, UiSlider, show_slider};
+use crate::ui::switch::show_switch;
+use crate::ui::text_field::show_text;
 use crate::video::screens::{ScreenSize, Screens};
 
 /// What edits a row's setting.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Widget {
     Switch,
-    /// With the text showing its value.
-    Slider {
-        value: Entity,
-    },
+    /// With the row's text showing its value.
+    Slider,
     /// One of the row's `choices`.
     Cycler,
     Field,
@@ -60,7 +57,6 @@ pub(crate) struct SettingRow {
     /// The names a cycler goes through.
     choices: Vec<String>,
     reset: Entity,
-    error_line: Entity,
     /// Why the last value was refused.
     error: Option<String>,
     /// What the widgets show; `None` to show it all again.
@@ -397,129 +393,113 @@ fn badge(meta: &FieldMeta, forced_by: Option<&str>, texts: &Texts) -> Option<Str
     }
 }
 
-/// Spawns the row of `meta`; [`follow_settings`] then shows its value.
+/// Spawns the row of `meta` under `list`; [`follow_settings`] then shows its value.
 pub(super) fn spawn_row(
-    list: &mut ChildSpawnerCommands<'_>,
+    commands: &mut Commands<'_, '_>,
+    list: Entity,
     meta: FieldMeta,
     store: &SettingsStore,
     screens: Option<&Screens>,
-    texts: &Texts,
-    theme: &UiTheme,
+    parts: Parts<'_>,
 ) {
+    let texts = parts.texts;
     let default_value = store.default_value(meta.key);
     let Some(value) = store.value(meta.key) else {
         return;
     };
     let forced_by = store.forced_by(meta.key);
     let forced = forced_by.is_some();
-    let name = meta.key.to_string();
     let format = Format::of(&meta, default_value.as_ref(), texts);
-    let mut row = list.spawn((
-        Node {
-            flex_shrink: 0.0,
-            align_items: AlignItems::Center,
-            column_gap: px(theme.gap),
-            ..default()
-        },
-        UiRow,
-    ));
-    let id = row.id();
-    let mut error_line = Entity::PLACEHOLDER;
-    let mut widget = Entity::PLACEHOLDER;
-    let mut edits = Widget::Field;
-    let mut choices = Vec::new();
-    let mut reset = Entity::PLACEHOLDER;
-    row.with_children(|row| {
-        row.spawn(Node {
-            flex_direction: FlexDirection::Column,
-            flex_grow: 1.0,
-            flex_basis: px(0),
-            // The texts wrap instead of pushing the widget out.
-            min_width: px(0),
-            ..default()
-        })
-        .with_children(|words| {
-            words
-                .spawn(Node {
-                    column_gap: px(theme.gap),
-                    align_items: AlignItems::Baseline,
-                    ..default()
-                })
-                .with_children(|title| {
-                    title.spawn(text(
-                        texts.get(&meta.key.text_key()),
-                        theme.row_font_size,
-                        theme.text,
-                    ));
-                    if let Some(badge) = badge(&meta, forced_by, texts) {
-                        title.spawn(text(badge, theme.small_font_size, theme.notice_text));
-                    }
-                });
-            words.spawn(text(
-                explanation(&meta, default_value.as_ref(), texts),
-                theme.small_font_size,
-                theme.faint_text,
-            ));
-            error_line = words
-                .spawn((
-                    text("", theme.small_font_size, theme.notice_text),
-                    line_node(""),
-                ))
-                .id();
-        });
-        let slider_here = slider_of(&meta).zip(position(&value));
-        if let Some((range, at)) = slider_here {
-            let shown = row
-                .spawn((
-                    text(formatted(&value, &format), theme.row_font_size, theme.text),
-                    TextLayout::justify(Justify::Right),
-                    // One width for every value: the words beside it do not move in a drag.
-                    Node {
-                        width: px(theme.row_button_width * 1.4),
-                        flex_shrink: 0.0,
-                        ..default()
-                    },
-                ))
-                .id();
-            edits = Widget::Slider { value: shown };
-            let mark = default_value.as_ref().and_then(position);
-            widget = row.spawn(slider(range, at, mark, theme)).id();
-        } else if meta.kind == FieldKind::Switch {
-            edits = Widget::Switch;
-            widget = row
-                .spawn(switch(name.clone(), texts.on_or_off(false), theme))
-                .id();
-        } else if let Some(names) = choices_of(meta.kind, &value, screens, texts) {
-            edits = Widget::Cycler;
-            let labels = names
-                .iter()
-                .map(|name| choice_label(&meta, name, texts))
-                .collect();
-            choices = names;
-            widget = row.spawn(cycler(&name, labels, 0, theme)).id();
-        } else {
-            widget = row
-                .spawn(text_field(value_text(&value), forced, theme))
-                .id();
+    let slider_here = slider_of(&meta).zip(position(&value));
+    let choices = match slider_here {
+        None if meta.kind != FieldKind::Switch => choices_of(meta.kind, &value, screens, texts),
+        _ => None,
+    };
+    let edits = if slider_here.is_some() {
+        Widget::Slider
+    } else if meta.kind == FieldKind::Switch {
+        Widget::Switch
+    } else if choices.is_some() {
+        Widget::Cycler
+    } else {
+        Widget::Field
+    };
+    let mut values = vec![
+        ("label", texts.get(&meta.key.text_key())),
+        (
+            "explanation",
+            explanation(&meta, default_value.as_ref(), texts),
+        ),
+        ("error", String::new()),
+    ];
+    if let Some(badge) = badge(&meta, forced_by, texts) {
+        values.push(("badge", badge));
+    }
+    if edits == Widget::Slider {
+        values.push(("value", formatted(&value, &format)));
+    }
+    let item = Item {
+        id: meta.key.to_string(),
+        values,
+        ..Item::default()
+    };
+    // The nodes made for the row, to tell them their row once it has one.
+    let made_widget = Cell::new(None);
+    let made_reset = Cell::new(None);
+    let act = |button: &mut EntityCommands<'_>, action: &str, _: Option<&Item>| {
+        if action != "reset" {
+            return false;
         }
-        reset = row
-            .spawn((
-                row_button(
-                    format!("reset:{name}"),
-                    texts.get("mossholm.options.reset"),
-                    theme,
-                ),
-                Reset,
-                OfRow(id),
-            ))
-            .id();
-        let mut commands = row.commands();
-        commands.entity(widget).insert(OfRow(id));
-        if forced && edits != Widget::Field {
-            commands.entity(widget).insert(InteractionDisabled);
-        }
-    });
-    row.insert(SettingRow {
+        button.insert(Reset);
+        made_reset.set(Some(button.id()));
+        true
+    };
+    let widget =
+        |entity: &mut EntityCommands<'_>, _: &str, _: Option<&Item>| -> Option<LookWidget> {
+            made_widget.set(Some(entity.id()));
+            if forced && edits != Widget::Field {
+                entity.insert(InteractionDisabled);
+            }
+            match edits {
+                Widget::Slider => {
+                    let (range, at) = slider_here?;
+                    Some(LookWidget::Slider {
+                        range,
+                        at,
+                        mark: default_value.as_ref().and_then(position),
+                    })
+                }
+                Widget::Switch => Some(LookWidget::Switch {
+                    on: false,
+                    word: texts.on_or_off(false),
+                }),
+                Widget::Cycler => Some(LookWidget::Cycler {
+                    choices: choices
+                        .iter()
+                        .flatten()
+                        .map(|name| choice_label(&meta, name, texts))
+                        .collect(),
+                    selected: 0,
+                }),
+                Widget::Field => Some(LookWidget::RowField {
+                    value: value_text(&value),
+                    disabled: forced,
+                }),
+            }
+        };
+    let facts = Facts {
+        act: &act,
+        widget: &widget,
+        ..Facts::quiet(parts.theme.backdrop)
+    };
+    let row = looks::row(commands, list, ("options", "setting"), &item, parts, facts);
+    let (Some(row), Some(widget), Some(reset)) = (row, made_widget.get(), made_reset.get()) else {
+        // A checked look has both.
+        return;
+    };
+    commands.entity(widget).insert(OfRow(row));
+    commands.entity(reset).insert(OfRow(row));
+    commands.entity(row).insert(SettingRow {
         key: meta.key,
         kind: meta.kind,
         format,
@@ -528,12 +508,23 @@ pub(super) fn spawn_row(
         forced,
         widget,
         edits,
-        choices,
+        choices: choices.unwrap_or_default(),
         reset,
-        error_line,
         error: None,
         shown: None,
     });
+}
+
+/// The text of `row` showing its value of this name.
+fn line_of(
+    row: Entity,
+    name: &str,
+    children: &Query<'_, '_, &Children>,
+    values: &Query<'_, '_, &MenuValue>,
+) -> Option<Entity> {
+    children
+        .iter_descendants(row)
+        .find(|entity| values.get(*entity).is_ok_and(|value| value.0 == name))
 }
 
 fn rows_are_stale(
@@ -551,13 +542,15 @@ fn follow_settings(
     screen: Res<'_, OptionsScreen>,
     grants: Grants<'_>,
     texts: Res<'_, Texts>,
-    mut rows: Query<'_, '_, &mut SettingRow>,
+    mut rows: Query<'_, '_, (Entity, &mut SettingRow)>,
+    children: Query<'_, '_, &Children>,
+    values: Query<'_, '_, &MenuValue>,
     mut commands: Commands<'_, '_>,
 ) {
     let Some(store) = store else {
         return;
     };
-    for mut row in &mut rows {
+    for (id, mut row) in &mut rows {
         // The slider under the pointer is ahead of the store.
         let Some(value) = store
             .value(row.key)
@@ -577,13 +570,15 @@ fn follow_settings(
             (Widget::Switch, FieldValue::Bool(on)) => {
                 show_switch(&mut commands, row.widget, *on, texts.on_or_off(*on));
             }
-            (Widget::Slider { value: line }, value) => {
+            (Widget::Slider, value) => {
                 if let Some(at) = position(value) {
                     show_slider(&mut commands, row.widget, at);
                 }
-                commands
-                    .entity(line)
-                    .insert(Text::new(formatted(value, &row.format)));
+                if let Some(line) = line_of(id, "value", &children, &values) {
+                    commands
+                        .entity(line)
+                        .insert(Text::new(formatted(value, &row.format)));
+                }
             }
             (Widget::Cycler, FieldValue::Text(name)) => {
                 let selected = row.choices.iter().position(|choice| choice == name);
@@ -593,10 +588,9 @@ fn follow_settings(
         }
         let said = wanted.error.clone().or_else(|| wanted.note.clone());
         let said = said.unwrap_or_default();
-        let line = line_node(&said);
-        commands
-            .entity(row.error_line)
-            .insert((Text::new(said), line));
+        if let Some(line) = line_of(id, "error", &children, &values) {
+            say_line(&mut commands, line, said);
+        }
         if row.forced || row.default.as_ref() == Some(&wanted.value) {
             commands.entity(row.reset).insert(InteractionDisabled);
         } else {
@@ -701,6 +695,8 @@ fn on_slider(
     change: On<'_, '_, ValueChange<f64>>,
     widgets: Query<'_, '_, &OfRow>,
     rows: Query<'_, '_, &SettingRow>,
+    children: Query<'_, '_, &Children>,
+    values: Query<'_, '_, &MenuValue>,
     mut commands: Commands<'_, '_>,
 ) {
     let Ok(OfRow(id)) = widgets.get(change.source).copied() else {
@@ -710,7 +706,7 @@ fn on_slider(
         return;
     };
     let value = at_position(change.value, row.kind);
-    if let Widget::Slider { value: line } = row.edits {
+    if let Some(line) = line_of(id, "value", &children, &values) {
         commands
             .entity(line)
             .insert(Text::new(formatted(&value, &row.format)));

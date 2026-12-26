@@ -8,9 +8,8 @@
 //! turns an imported `StandardMaterial` into its [`CharacterMaterial`] once and caches it in
 //! [`CharacterMaterials`], so N players share the same few materials (the count follows the
 //! part catalogue, not the players) and their draws batch. The skeleton's own meshes are
-//! switched when its instance is ready (`spawn::assemble`), the parts when the kit is built
-//! (`assets::finish_loading`); anything attached to a bone later (held items under
-//! `item_r`/`item_l`, equipment) goes through [`LitMaterials::lit_of`] too. Per-player
+//! drawn by a material of their own (`skin_material`); what hangs from its bones, the items held and the
+//! parts worn, goes through [`LitMaterials::light_model`]. Per-player
 //! colour comes later through a `MeshTag` and a palette row, never through the material.
 //!
 //! Only the forward fragment is ours: the vertex stage (skinning included) is Bevy's; no
@@ -19,6 +18,7 @@
 use std::collections::BTreeMap;
 
 use bevy::{
+    animation::{AnimatedBy, AnimationTargetId},
     asset::embedded_asset,
     ecs::system::SystemParam,
     pbr::{ExtendedMaterial, MaterialExtension},
@@ -75,6 +75,13 @@ struct SharedMaterial {
     material: Handle<CharacterMaterial>,
 }
 
+/// What a pack's model may bring besides its shapes: a camera in it would draw to the window, and
+/// be taken for the player's.
+pub(super) type NotShapes = (Camera3d, Camera, PointLight, SpotLight, DirectionalLight);
+/// What the loader leaves on a model with clips: Bevy would visit every node of it, every frame, for
+/// clips it does not play.
+pub(super) type LoaderPlayer = (AnimationPlayer, AnimationTargetId, AnimatedBy);
+
 /// Every [`CharacterMaterial`], by the `StandardMaterial` it was built from: one entry per distinct
 /// source material (the models of the packs, and the items drawn, which go with the session:
 /// [`LitMaterials::forget`]), whatever the number of players.
@@ -98,7 +105,41 @@ pub(super) struct LitMaterials<'w> {
     held_light: Option<Res<'w, HeldLightBuffer>>,
 }
 
+/// The nodes and the imported materials of the models spawned.
+#[derive(SystemParam)]
+pub(super) struct Spawned<'w, 's> {
+    pub children: Query<'w, 's, &'static Children>,
+    imported: Query<'w, 's, &'static MeshMaterial3d<StandardMaterial>>,
+}
+
 impl LitMaterials<'_> {
+    /// The model just spawned under `model`, an item or a part of a character: its meshes are lit as the
+    /// character's, and what its editor left beside them goes. Gives the materials it came with, for
+    /// [`Self::forget`].
+    pub(super) fn light_model(
+        &mut self,
+        commands: &mut Commands<'_, '_>,
+        spawned: &Spawned<'_, '_>,
+        model: Entity,
+    ) -> Vec<AssetId<StandardMaterial>> {
+        let mut sources = Vec::new();
+        for node in spawned.children.iter_descendants(model) {
+            commands
+                .entity(node)
+                .try_remove::<NotShapes>()
+                .try_remove::<LoaderPlayer>();
+            if let Ok(source) = spawned.imported.get(node) {
+                sources.push(source.0.id());
+                let lit = self.lit_of(&source.0);
+                commands
+                    .entity(node)
+                    .remove::<MeshMaterial3d<StandardMaterial>>()
+                    .insert(MeshMaterial3d(lit));
+            }
+        }
+        sources
+    }
+
     /// The character material of values made here, and its source, for [`Self::forget`].
     pub(super) fn lit(
         &mut self,

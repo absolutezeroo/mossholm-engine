@@ -5,11 +5,10 @@
 use bevy::input::ButtonState;
 use bevy::input::keyboard::KeyboardInput;
 use bevy::input_focus::FocusedInput;
-use bevy::input_focus::tab_navigation::TabIndex;
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui::{InteractionDisabled, Pressed, Selected};
-use bevy::ui_widgets::{Activate, Button};
+use bevy::ui_widgets::Activate;
 
 use super::theme::UiTheme;
 
@@ -20,57 +19,15 @@ pub struct UiButton {
     pub name: String,
 }
 
-/// A button named `name` showing `label`; observe its `Activate` to act on it.
+/// A button named `name` showing `label`; observe its `Activate` to act on it. The menus' own are laid
+/// out by look files (`crate::looks`); the kit's tests judge the face they share with this one.
+#[cfg(test)]
 pub fn button(name: impl Into<String>, label: impl Into<String>, theme: &UiTheme) -> impl Bundle {
     sized_button(name.into(), label.into(), theme, theme.button_width)
 }
 
-/// A button narrower by default, for the actions of a list row.
-pub fn compact_button(
-    name: impl Into<String>,
-    label: impl Into<String>,
-    theme: &UiTheme,
-) -> impl Bundle {
-    sized_button(name.into(), label.into(), theme, theme.compact_button_width)
-}
-
-/// A button wider by default, for a column of long and short labels.
-pub fn wide_button(
-    name: impl Into<String>,
-    label: impl Into<String>,
-    theme: &UiTheme,
-) -> impl Bundle {
-    sized_button(name.into(), label.into(), theme, theme.wide_button_width)
-}
-
-/// A settings row's button.
-pub fn row_button(
-    name: impl Into<String>,
-    label: impl Into<String>,
-    theme: &UiTheme,
-) -> impl Bundle {
-    (
-        row_face(name.into(), label.into(), theme, theme.row_button_width),
-        Button,
-        TabIndex(0),
-    )
-}
-
-/// A settings row's wider button: a key's name, a few words.
-pub fn key_button(
-    name: impl Into<String>,
-    label: impl Into<String>,
-    theme: &UiTheme,
-) -> impl Bundle {
-    (
-        row_face(name.into(), label.into(), theme, theme.compact_button_width),
-        Button,
-        TabIndex(0),
-    )
-}
-
-/// The look of a settings row's button without its behaviour: the kit's other pressable
-/// widgets (switch, tab, a cycler's arrow) wear it. At least `min_width` wide.
+/// A small button's look without its behaviour: the kit's other pressable widgets (switch,
+/// tab, a cycler's arrow) wear it. At least `min_width` wide.
 pub(super) fn row_face(
     name: String,
     label: String,
@@ -87,6 +44,7 @@ pub(super) fn row_face(
     )
 }
 
+#[cfg(test)]
 fn sized_button(name: String, label: String, theme: &UiTheme, min_width: f32) -> impl Bundle {
     (
         face(
@@ -97,8 +55,8 @@ fn sized_button(name: String, label: String, theme: &UiTheme, min_width: f32) ->
             theme.button_height,
             theme.button_font_size,
         ),
-        Button,
-        TabIndex(0),
+        bevy::ui_widgets::Button,
+        bevy::input_focus::tab_navigation::TabIndex(0),
     )
 }
 

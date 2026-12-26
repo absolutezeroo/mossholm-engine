@@ -1,8 +1,13 @@
-use super::super::clips::tests::{apart, shipped_clips};
+use super::super::clips::tests::{apart, saying, shipped_clips};
 use super::*;
 
 const RATE: f32 = 12.0;
 const FRAME: f32 = 1.0 / 60.0;
+
+/// A character whose packs say nothing of it.
+fn usual() -> Turns {
+    Turns::of(&CharacterAnimations::default())
+}
 
 fn degrees(angle: f32) -> f32 {
     wrapped(angle).to_degrees()
@@ -24,7 +29,7 @@ fn frame(stance: &mut Stance, look: f32, heading: Option<f32>) {
         }),
         upright: true,
     };
-    stance.follow(FRAME, bearing, RATE);
+    stance.follow(FRAME, bearing, RATE, &usual());
 }
 
 #[track_caller]
@@ -51,7 +56,7 @@ fn the_hips_follow_the_movement_and_the_head_the_look() {
             settled(&mut stance, look, Some(look + aside));
             assert_near(degrees(stance.hips), look + hips);
             assert_eq!(stance.backward(), backward, "{aside}");
-            let (torso, head) = stance.shares();
+            let (torso, head) = stance.shares(&usual());
             assert_near(degrees(stance.hips + torso + head), look);
         }
     }
@@ -80,7 +85,7 @@ fn the_feet_stay_planted_until_the_look_goes_too_far() {
     settled(&mut stance, 0.0, None);
     settled(&mut stance, 50.0, None);
     assert_near(degrees(stance.hips), 0.0);
-    let (torso, head) = stance.shares();
+    let (torso, head) = stance.shares(&usual());
     assert_near(degrees(torso + head), 50.0);
     settled(&mut stance, 60.0, None);
     assert!((degrees(stance.hips) - 60.0).abs() <= 2.5, "{stance:?}");
@@ -92,7 +97,7 @@ fn the_feet_stay_planted_until_the_look_goes_too_far() {
 fn a_fast_camera_never_breaks_the_neck() {
     let mut stance = Stance::default();
     settled(&mut stance, 0.0, None);
-    let mut before = stance.shares();
+    let mut before = stance.shares(&usual());
     for number in 0..600 {
         let look = number as f32 * 37.0;
         let bearing = Bearing {
@@ -103,10 +108,11 @@ fn a_fast_camera_never_breaks_the_neck() {
             }),
             upright: true,
         };
-        stance.follow(FRAME, bearing, RATE);
-        let (torso, head) = stance.shares();
-        assert!(torso.abs() <= TORSO_MOST + 1e-4 && head.abs() <= HEAD_MOST + 1e-4);
-        assert!(stance.pitch.abs() <= HEAD_PITCH_MOST + 1e-4);
+        stance.follow(FRAME, bearing, RATE, &usual());
+        let (torso, head) = stance.shares(&usual());
+        let most = usual();
+        assert!(torso.abs() <= most.torso_most + 1e-4 && head.abs() <= most.head_most + 1e-4);
+        assert!(stance.pitch.abs() <= most.pitch_most + 1e-4);
         assert!(stance.hips.is_finite() && stance.hips.abs() <= PI + 1e-4);
         let turned = (torso + head - before.0 - before.1).abs();
         assert!(turned.to_degrees() < 80.0, "{number}: {turned}");
@@ -125,7 +131,7 @@ fn the_hips_turn_the_short_way_round() {
                 look: None,
                 upright: true,
             };
-            stance.follow(FRAME, bearing, RATE);
+            stance.follow(FRAME, bearing, RATE, &usual());
         }
     };
     to(&mut stance, 170.0, 1);
@@ -151,7 +157,7 @@ fn a_lying_body_does_not_twist() {
             }),
             upright: false,
         };
-        stance.follow(FRAME, bearing, RATE);
+        stance.follow(FRAME, bearing, RATE, &usual());
     }
     assert_near(degrees(stance.hips), 180.0);
     assert!(stance.twist.abs() < 1e-3 && stance.pitch.abs() < 1e-3);
@@ -171,10 +177,10 @@ fn the_look_turns_the_head_and_the_acting_arm() {
             look: Some(Look { yaw: 0.0, pitch }),
             upright: true,
         };
-        stance.follow(FRAME, bearing, RATE);
+        stance.follow(FRAME, bearing, RATE, &usual());
         for acting in [0.0, 1.0] {
             let mut pose = rest.clone();
-            stance.lay(&clips.skeleton, acting, &mut pose);
+            stance.lay(&clips.skeleton, &usual(), acting, &mut pose);
             for (index, name) in clips.bones().enumerate() {
                 let turned = apart(rest.bones()[index].rotation, pose.bones()[index].rotation);
                 let expected = match name {
@@ -190,4 +196,36 @@ fn the_look_turns_the_head_and_the_acting_arm() {
             assert!(front.y * pitch > 0.0);
         }
     }
+}
+
+/// A pack says how far its character turns: one that never moves its hips aside nor its head, and one
+/// whose head alone looks.
+#[test]
+fn a_pack_says_how_far_it_turns() {
+    let stiff = turns("hips_most: 0, torso_most: 0, head_most: 0, head_up_most: 0");
+    let owl = turns("hips_most: 0, torso_share: 0, head_most: 90");
+    for (turns, expected) in [(stiff, (0.0, 0.0)), (owl, (0.0, 50.0))] {
+        let mut stance = Stance::default();
+        let look = |yaw: f32| Bearing {
+            heading: None,
+            look: Some(Look {
+                yaw: yaw.to_radians(),
+                pitch: 1.0,
+            }),
+            upright: true,
+        };
+        stance.follow(FRAME, look(0.0), RATE, &turns);
+        for _ in 0..240 {
+            stance.follow(FRAME, look(50.0), RATE, &turns);
+        }
+        let (torso, head) = stance.shares(&turns);
+        assert_near(degrees(torso), expected.0);
+        assert_near(degrees(head), expected.1);
+        assert!(stance.pitch <= turns.pitch_most + 1e-4);
+    }
+}
+
+/// Those of a character whose pack says `poise`.
+fn turns(poise: &str) -> Turns {
+    Turns::of(&saying(poise))
 }

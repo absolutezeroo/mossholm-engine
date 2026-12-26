@@ -218,6 +218,14 @@ ANIMS += [
          ("sit", 3.0, "loop", sampled(3.0, sit, 0.1))]
 # By clip, how it is played: `once`, and how long it takes to come in.
 EMOTES = {"cheer": ", fade_ms: 100, once: true", "dance": ", fade_ms: 250", "sit": ", fade_ms: 350", "wave": ""}
+# How the player holds itself whatever clip plays (`game_content::animations::Poise` says what each is).
+POISE = {
+    "hips_most": 50, "feet_planted": 55, "torso_share": 0.4, "torso_most": 35,
+    "head_most": 60, "head_up_most": 75, "head_rate": 2.5,
+    "lean": 2.5, "lean_most": 9, "lean_in_rate": 18, "lean_out_rate": 7,
+    "land_calm": 9.5, "land_hard": 25, "land_fold": 24, "land_fold_rate": 30, "land_rise_rate": 7,
+    "head_keeps": 0.6, "hurry_most": 2.5, "eyes_ahead": 0.45,
+}
 FIRST_PERSON = {"break_fp", "place_fp", "hold_fp"}
 MASKED_CLIPS = {"break", "place", "hold", *FIRST_PERSON, *EMOTES}  # layered over another clip on the bones they key only
 

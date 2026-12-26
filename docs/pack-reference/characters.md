@@ -14,6 +14,7 @@ full format):
     bones: ["root", "body", "head"],
     secondary_bones: ["hair_tail"],
     attach_points: ["head_slot"],
+    anatomy: (core: ["root", "body", "head"], torso: "body", head: "head"),
     shapes: {"slim": (
         model: "models/player/slim.glb",
         layout: (64, 64),
@@ -31,7 +32,7 @@ full format):
         "base/default": (category: "base", shape: "slim", image: "skins/slim/base/default.png"),
         "hair/short": (category: "hair", shape: "slim", image: "skins/slim/hair/short.png"),
     },
-    parts: {"hat/straw": (model: "models/player/hat/straw.glb", attach: "head_slot", hides: ["hair_overlay"])},
+    parts: {"hat/straw": (slot: "head", model: "models/player/hat/straw.glb", attach: "head_slot", hides: ["hair_overlay"])},
     defaults: (shape: "slim", layers: {"base": "base/default", "hair": "hair/short"}, colors: {"skin": 0, "hair": 0}),
 )
 ```
@@ -41,14 +42,29 @@ full format):
 | `bones` | list of text | refused | Bones driven by the animation clips. Names are an API contract: clips address them by name path. |
 | `secondary_bones` | list of text | refused | Bones the client drives itself (springs), never the clips. |
 | `attach_points` | list of text | refused | Empty nodes where equipment attaches. |
-| `shapes` | map from text to [BodyShape](#bodyshape) | refused | Shape id -> body shape. |
+| `anatomy` | [Anatomy](#anatomy) | allowed | What its bones are for, whatever they are called. |
+| `shapes` | map from text to [BodyShape](#bodyshape) | refused | Shape id -> body shape. Other packs add theirs in `wardrobes/`. |
 | `channels` | list of text | refused | The channels a player colours, in texel-code order (`0..`). |
 | `fixed` | map from text to list of text | refused | Name -> a ramp no player chooses; its texel code follows the channels, in name order. |
 | `palettes` | map from text to list of list of text | refused | Channel -> the closed list of ramps a player picks from. |
 | `categories` | list of text | refused | Layer categories in draw order: the first is drawn at the bottom. |
-| `layers` | map from text to [SkinLayer](#skinlayer) | refused | Layer id -> skin layer. |
-| `parts` | map from text to [GeometryPart](#geometrypart) | refused | Part id -> geometry part. |
+| `layers` | map from text to [SkinLayer](#skinlayer) | refused | Layer id -> skin layer. Other packs add theirs in `wardrobes/`. |
+| `parts` | map from text to [GeometryPart](#geometrypart) | refused | Part id -> geometry part. Other packs add theirs in `wardrobes/`. |
 | `defaults` | [Look](#look) | refused | The look of a new character. |
+
+## Anatomy
+
+What the bones of a character are for: what the game turns by itself, over the clips. What is left
+out is not turned: a character without a `head` looks ahead with its whole body.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `core` | list of text | allowed | The bones an action turns from where the walk holds them, instead of taking them over: one that swings an arm while walking still leans and sways. |
+| `torso` | text | allowed | The bone that carries the head and the arms: it turns part of the way to the look, and leans. |
+| `head` | text | allowed | The bone that turns to the look. In first person the eyes are over it, and it is not drawn for its own player: without it, none of the body is. |
+| `right_arm` | list of text | allowed | The bones of the arm that mines and strikes, from the one next to the torso to its end: the first follows the look, and its own player sees them raised in first person. |
+| `left_arm` | list of text | allowed | Those of the other arm, seen raised in first person too. |
+| `hand` | text | allowed | The bone or attach point that holds the item in hand. Without it, none is drawn. |
 
 ## BodyShape
 
@@ -56,7 +72,7 @@ Boxes on the bones with one skin layout.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `model` | text | refused | glb of the boxes (and the clips), relative to the pack directory. |
+| `model` | text | refused | glb of the boxes, relative to the pack directory. That of the default shape has the clips too: they play on every other shape, whose model has the same bones, each under the same one. |
 | `layout` | `(…)` of whole number, 0 to 65535, whole number, 0 to 65535 | refused | Size of the skin image, in texels: (width, height). |
 | `overlays` | list of text | refused | Names of the overlay meshes (inflated boxes with cut-out texels) a part may hide. |
 | `body` | map from text to text | refused | The body: category -> the layer every look on this shape wears there. No look changes or removes it and no part hides it, so every character is drawn (the owner, 2026-12-21: the base is the player's body, as a Minecraft skin's model; ADR 0043 amendment "a look always wears its shape's body"). Never empty. |
@@ -70,23 +86,58 @@ An image on its shape's layout, drawn over the layers of earlier categories.
 | `category` | text | refused | The category it belongs to, one the character lists: a look wears one layer of each at most. |
 | `shape` | text | refused | The body shape its image is laid out for: only a look of that shape wears it. |
 | `image` | text | refused | PNG relative to the pack directory, encoded as `docs/specs/characters.md` says. |
+| `codes` | list of text | allowed | What the channel codes of its image name, from 0: channels and fixed ramps of the character (`hair`), or channels a pack adds (`mymod:glow`). Without it, the codes are those of the character's own file: its channels in order, then its fixed ramps in name order. |
 
 ## GeometryPart
 
-A rigid box model on a bone or attach point: a hat, a cape, a bag.
+A model hung from a bone or an attach point, for what no skin layer can draw: what stands out of the
+body. It is only seen: it gives its wearer nothing.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `model` | text | refused | glb relative to the pack directory. |
-| `attach` | text | refused | Bone or attach point it is parented to. |
-| `hides` | list of text | refused | Overlays of the shape or layer categories hidden while it is worn. |
+| `slot` | text | refused | The place it takes, a name of the pack's own choosing (`head`, `back`, `tail`): of two parts of one slot, whatever packs they come from, only one is worn. |
+| `model` | text | refused | glb relative to the pack directory. Its origin comes on what it hangs from, its front towards −Z, a block being one unit. |
+| `attach` | text | refused | The bone or attach point of the character it hangs from, and moves with. |
+| `hides` | list of text | allowed | Overlays of the shape or layer categories hidden while it is worn. |
+| `plays` | map from [BodySlot](#bodyslot) to [PartClip](#partclip) | allowed | What it plays for each movement of its wearer's body, by the same names as in `assets/animations/`: `{ idle: (clip: "fold"), fly: (clip: "flap") }`. A movement without a clip plays that of the one it is nearest to, a run that of the walk, and all of them `idle`'s at last; without it, the part is held as its model is. |
+
+## BodySlot
+
+A movement of a character's whole body. The engine says which one it is in; one clip each.
+
+| Written | What it is |
+|---|---|
+| `idle` | Standing. |
+| `walk` |  |
+| `run` |  |
+| `jump_start` | Leaves the ground upward, once. |
+| `fall` | In the air, on its way down or long since it left the ground. |
+| `land` | Reaches the ground and stays there, once. |
+| `swim` | Goes forward in a fluid, or lies where it is too low to stand. |
+| `tread` | Stays in place in a fluid. |
+| `sneak` | Goes, sneaking. |
+| `sneak_idle` | Stands, sneaking. |
+| `fly` |  |
+| `climb` |  |
+
+## PartClip
+
+A clip of a part's own model: it turns and moves that model's nodes, never the bones of the character.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `clip` | text | refused | Its name in the part's model. |
+| `stride` | number | allowed | How far its wearer goes in a cycle, in blocks, for a clip that goes with the steps. Without it, the clip goes with time. |
+| `fade_ms` | whole number, 0 to 65535 | allowed | How long it takes to come in over the last clip; without it, the player's own setting. |
 
 ## Look
 
-A character's look: a shape, a layer per category and a palette entry per channel.
+A character's look: a shape, a layer per category, a palette entry per channel, and the geometry
+parts it wears.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `shape` | text | refused | The body shape, one the character defines. |
 | `layers` | map from text to text | refused | Category -> layer id. |
-| `colors` | map from text to whole number, 0 to 255 | refused | Channel -> index into its palette. |
+| `colors` | map from text to whole number, 0 to 255 | refused | Channel -> index into its palette. `"mymod:hair": 1` colours the channel `hair` from the palette a pack adds to it. |
+| `parts` | list of text | allowed | The ids of the parts it wears, one of each slot at most. |

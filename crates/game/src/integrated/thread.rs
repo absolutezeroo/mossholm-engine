@@ -209,9 +209,11 @@ fn run_world(
         .insert_resource(game_server::LanIdentities);
     game_server::insert_world_rules(&mut app, rules);
     // The player character looks are resolved against (ADR 0043 amendment): the world's game.
-    if let Some(looks) =
-        game_server::load_player_looks(&config.content_dir.value, &world.meta.game_pack)?
-    {
+    if let Some(looks) = game_server::load_player_looks(
+        &config.content_dir.value,
+        &world.meta.game_pack,
+        &world.packs,
+    )? {
         app.insert_resource(looks);
     }
     // `admins` is the dedicated server's (ADR 0031): this host is the owner, and one
@@ -225,6 +227,7 @@ fn run_world(
         world.items,
         &world.bodies,
         world.screens,
+        &world.packs,
     )
     .context("building the registry snapshot the client receives")?;
     game_server::follow_content_change(&mut app, &world.report);
