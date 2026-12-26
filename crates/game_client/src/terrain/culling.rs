@@ -10,6 +10,14 @@
 //! against each view with the entity's `Aabb`. A chunk is then extracted when spawned or
 //! remeshed, never because the camera turned.
 //!
+//! Except what is blended ([`Blended`]), which Bevy still culls on the CPU. It keeps those meshes in
+//! one list from the farthest to the nearest, and each frame, on the render thread, sorts it whole,
+//! and gives nearly each mesh a draw and a compute pass of its own (neighbours of the list are
+//! rarely in one mesh slab), whether the camera sees it or not: more than a millisecond at view
+//! distance 32 for water that takes the card some hundredths of one. Culled first, the list holds
+//! what the camera looks towards alone. A turn extracts again those that come into view, few beside
+//! the chunks.
+//!
 //! That `Aabb` is given with the mesh ([`fixed_bounds`]), not left to Bevy's `calculate_bounds`:
 //! while any mesh changes, it looks up the mesh of every entity it follows, each frame.
 //!
@@ -31,7 +39,7 @@ use bevy::{
     render::{Render, RenderApp, batching::gpu_preprocessing::GpuPreprocessingSupport},
 };
 
-use super::chunks::TerrainChunk;
+use super::chunks::{Blended, TerrainChunk};
 use super::far::FarTileSlice;
 
 const UNKNOWN: u8 = 0;
@@ -104,8 +112,8 @@ fn gpu_culls(culling: Res<'_, GpuCulling>) -> bool {
 }
 
 /// Chunks and far tile slices spawned before the render world answered (`ChunkMeshes::apply`
-/// and `FarTiles::show` insert `NoCpuCulling` at spawn once it has): they opt out now. Matches
-/// nothing afterwards.
+/// and `FarTiles::show` insert `NoCpuCulling` at spawn once it has): they opt out now, but what is
+/// blended. Matches nothing afterwards.
 fn opt_out_of_cpu_culling(
     mut commands: Commands<'_, '_>,
     chunks: Query<
@@ -115,6 +123,7 @@ fn opt_out_of_cpu_culling(
         (
             Or<(With<TerrainChunk>, With<FarTileSlice>)>,
             Without<NoCpuCulling>,
+            Without<Blended>,
         ),
     >,
 ) {
@@ -122,6 +131,9 @@ fn opt_out_of_cpu_culling(
         commands.entity(entity).insert(NoCpuCulling);
     }
 }
+
+#[cfg(test)]
+mod gpu_tests;
 
 #[cfg(test)]
 mod tests {
@@ -140,8 +152,8 @@ mod tests {
         assert!(!main.is_supported());
     }
 
-    /// Chunks keep CPU culling until the GPU is known to cull, then every chunk opts out, and
-    /// only chunks do.
+    /// Chunks keep CPU culling until the GPU is known to cull, then every chunk opts out but what
+    /// is blended, and only chunks do.
     #[test]
     fn chunks_opt_out_once_the_gpu_culls() {
         let mut app = App::new();
@@ -149,6 +161,7 @@ mod tests {
             .init_resource::<GpuCulling>()
             .add_systems(Update, opt_out_of_cpu_culling.run_if(gpu_culls));
         let chunk = app.world_mut().spawn(TerrainChunk).id();
+        let blended = app.world_mut().spawn((TerrainChunk, Blended)).id();
         let key = game_voxel::far::TileKey::new(1, 0, 0).expect("a tile in the world");
         let tile = app.world_mut().spawn(FarTileSlice { key, slice: 0 }).id();
         let other = app.world_mut().spawn(Transform::default()).id();
@@ -160,5 +173,6 @@ mod tests {
         assert!(app.world().entity(chunk).contains::<NoCpuCulling>());
         assert!(app.world().entity(tile).contains::<NoCpuCulling>());
         assert!(!app.world().entity(other).contains::<NoCpuCulling>());
+        assert!(!app.world().entity(blended).contains::<NoCpuCulling>());
     }
 }

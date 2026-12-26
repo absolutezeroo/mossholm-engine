@@ -175,7 +175,7 @@ fn look(from: [f32; 3]) -> Transform {
 }
 
 /// The next frame drawn.
-fn shot(app: &mut App, target: &Handle<Image>) -> Vec<u8> {
+pub(in crate::terrain) fn shot(app: &mut App, target: &Handle<Image>) -> Vec<u8> {
     let taken = Arc::new(Mutex::new(None));
     let slot = Arc::clone(&taken);
     app.world_mut()

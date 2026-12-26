@@ -429,6 +429,40 @@ fn chunk_entities_opt_out_of_cpu_culling_only_when_the_gpu_culls() {
     }
 }
 
+/// What is blended stays culled on the CPU: Bevy sorts and draws one by one all it is not told to
+/// leave out (`terrain::culling`).
+#[test]
+fn a_chunks_blended_faces_are_culled_on_the_cpu() {
+    use bevy::camera::visibility::NoCpuCulling;
+
+    use crate::terrain::chunks::{Blended, TerrainChunk};
+
+    fn show(In(mesh): In<BuiltMesh>, mut chunks: ChunkMeshes<'_, '_>) {
+        chunks.apply(ORIGIN, mesh);
+    }
+    let registry = registry();
+    let mut app = headless_app(&registry, cube(ORIGIN, 1, &speck(&registry)));
+    let culling = GpuCulling::default();
+    culling.record(Some(true));
+    app.insert_resource(culling);
+    let mesh = BuiltMesh {
+        translucent: some_mesh().opaque,
+        cutout: some_mesh().opaque,
+        ..some_mesh()
+    };
+    app.world_mut()
+        .run_system_once_with(show, mesh)
+        .expect("the system runs");
+    app.update();
+    let mut flags: Vec<(bool, bool)> = app
+        .world_mut()
+        .query_filtered::<(Has<Blended>, Has<NoCpuCulling>), With<TerrainChunk>>()
+        .iter(app.world())
+        .collect();
+    flags.sort_unstable();
+    assert_eq!(flags, [(false, true), (false, true), (true, false)]);
+}
+
 /// A chunk's entity is given its mesh's bounds with it, and those of the mesh an edit replaces it
 /// by, without Bevy looking for them: else the card culls it by the bounds it had before.
 #[test]
