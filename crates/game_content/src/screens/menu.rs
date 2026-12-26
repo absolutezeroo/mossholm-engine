@@ -537,6 +537,12 @@ mod tests {
             ),
             (r#"of: "worlds""#, r#"of: "players""#, "unknown list"),
             ("kind: Scroll,", "kind: Panel,", "one Scroll"),
+            // Words take a colour of the theme by its name, and no other word.
+            (
+                r#"color: "notice_text""#,
+                r#"color: "warning""#,
+                "expected `RRGGBB`",
+            ),
         ] {
             assert!(solo.built_in.contains(from), "no `{from}`");
             let error = check(solo, &solo.built_in.replace(from, to)).expect_err("refused");

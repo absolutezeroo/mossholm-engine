@@ -85,7 +85,7 @@ Exactly one of a fixed text and a value (a text or a number).
 | `text` | text | allowed | A key of the language files (ADR 0073). |
 | `value` | text | allowed | The name of one of the screen's values, a number or a text, shown as it changes. In a menu, a text the game gives the menu, or the item of the `List` it is in. |
 | `size` | whole number, 0 to 65535 | allowed | Its height in look pixels. |
-| `color` | text | allowed | `RRGGBB` or `RRGGBBAA`. |
+| `color` | text | allowed | `RRGGBB` or `RRGGBBAA`, or a colour of the player's theme by its name: `text`, `notice_text` or `faint_text`. The same in the elements below that show words. |
 
 ### `Image`
 

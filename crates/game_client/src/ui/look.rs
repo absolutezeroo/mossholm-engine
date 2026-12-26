@@ -8,10 +8,22 @@ use bevy::ui::VisualBox;
 use bevy::ui::widget::NodeImageMode;
 use game_content::screens::{Corner, Flow, Layout, Length};
 
+use super::theme::UiTheme;
+
 /// `hex` as a colour, `or` without it.
 pub(crate) fn colour(hex: Option<&str>, or: Color) -> Color {
     hex.and_then(|hex| Srgba::hex(hex).ok())
         .map_or(or, Color::from)
+}
+
+/// The colour of words: the theme's one of that name, else `color` as a code, else `or`.
+pub(crate) fn text_colour(color: Option<&str>, theme: &UiTheme, or: Color) -> Color {
+    match color {
+        Some("text") => theme.text,
+        Some("notice_text") => theme.notice_text,
+        Some("faint_text") => theme.faint_text,
+        code => colour(code, or),
+    }
 }
 
 /// `length`, one of its pixels `scale` of the window's.

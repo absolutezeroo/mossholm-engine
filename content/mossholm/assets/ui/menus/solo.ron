@@ -18,7 +18,7 @@
                 kind: Scroll,
                 layout: (width: Px(616), gap: 7),
                 children: [
-                    (kind: Text(value: "error", color: "ffc78c"), visible_if: "error"),
+                    (kind: Text(value: "error", color: "notice_text"), visible_if: "error"),
                     (
                         kind: Panel,
                         visible_if: "ask-delete",
@@ -27,7 +27,7 @@
                             (
                                 kind: List(of: "question"),
                                 layout: (direction: Column, gap: 7),
-                                children: [(kind: Text(value: "line", color: "ffc78c"))],
+                                children: [(kind: Text(value: "line", color: "notice_text"))],
                             ),
                             (
                                 kind: Panel,
@@ -55,7 +55,7 @@
                             (
                                 kind: List(of: "question"),
                                 layout: (direction: Column, gap: 7),
-                                children: [(kind: Text(value: "line", color: "ffc78c"))],
+                                children: [(kind: Text(value: "line", color: "notice_text"))],
                             ),
                             (
                                 kind: Panel,
@@ -83,7 +83,7 @@
                             (
                                 kind: List(of: "question"),
                                 layout: (direction: Column, gap: 7),
-                                children: [(kind: Text(value: "line", color: "ffc78c"))],
+                                children: [(kind: Text(value: "line", color: "notice_text"))],
                             ),
                             (
                                 kind: Panel,
@@ -111,7 +111,7 @@
                             (
                                 kind: List(of: "question"),
                                 layout: (direction: Column, gap: 7),
-                                children: [(kind: Text(value: "line", color: "ffc78c"))],
+                                children: [(kind: Text(value: "line", color: "notice_text"))],
                             ),
                             (
                                 kind: Panel,

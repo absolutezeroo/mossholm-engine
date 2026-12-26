@@ -16,6 +16,9 @@
         count_at: (x: 3, y: 28),
         name_chars: 5,
         wear_height: 3,
+        // Its own, as the slots are dark whatever the theme's ink.
+        count_color: "f7f5eb",
+        wear_color: "f7f5eb",
     ),
     root: (
         kind: Panel,

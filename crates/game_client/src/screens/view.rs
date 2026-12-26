@@ -17,7 +17,7 @@ use super::{ScreenAction, ScreenRoot};
 use crate::menu::EscapePresses;
 use crate::texts::Texts;
 use crate::ui::button::UiButton;
-use crate::ui::look::{colour, image, length, node, picture};
+use crate::ui::look::{colour, image, length, node, picture, text_colour};
 use crate::ui::theme::UiTheme;
 use crate::{ClientPhase, player::camera::release_cursor};
 
@@ -205,7 +205,7 @@ impl Skin<'_> {
                 size,
                 color,
             } => {
-                let color = colour(color.as_deref(), self.theme.text);
+                let color = text_colour(color.as_deref(), self.theme, self.theme.text);
                 let size = f32::from(size.unwrap_or(SCREEN_TEXT_SIZE));
                 let words = text.as_ref().map(|key| self.texts.get(key));
                 entity.insert((

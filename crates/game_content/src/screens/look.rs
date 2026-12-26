@@ -94,7 +94,8 @@ pub enum ElementKind {
         /// Its height in look pixels.
         #[serde(default)]
         size: Option<u16>,
-        /// `RRGGBB` or `RRGGBBAA`.
+        /// `RRGGBB` or `RRGGBBAA`, or a colour of the player's theme by its name: `text`,
+        /// `notice_text` or `faint_text`. The same in the elements below that show words.
         #[serde(default)]
         color: Option<String>,
     },

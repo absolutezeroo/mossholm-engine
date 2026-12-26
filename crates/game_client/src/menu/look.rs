@@ -26,7 +26,7 @@ use crate::texts::Texts;
 use crate::ui::button::UiButton;
 use crate::ui::cycler::cycler;
 use crate::ui::focus::UiRow;
-use crate::ui::look::{colour, image, node, picture};
+use crate::ui::look::{colour, image, node, picture, text_colour};
 use crate::ui::scroll::spawn_list;
 use crate::ui::switch::switch;
 use crate::ui::theme::UiTheme;
@@ -562,7 +562,7 @@ impl Builder<'_> {
                     font_size: FontSize::Px(size),
                     ..default()
                 },
-                TextColor(colour(color.as_deref(), its)),
+                TextColor(text_colour(color.as_deref(), theme, its)),
                 TextLayout::justify(Justify::Center),
             ));
         }

@@ -224,6 +224,9 @@ pub(crate) fn check_definition(file: &str, definition: &ScreenDef, errors: &mut 
     }
 }
 
+/// The theme's colours words may be drawn in, by the names of its fields.
+const THEME_TEXT_COLORS: [&str; 3] = ["text", "notice_text", "faint_text"];
+
 /// One look checked against its definition, or a menu's against what the engine gives it.
 pub(super) struct LookCheck<'a> {
     file: &'a str,
@@ -376,7 +379,7 @@ impl<'a> LookCheck<'a> {
                     self.error("only a menu has the engine's elements".to_owned());
                 }
                 self.text_size(*size);
-                self.color(color.as_deref());
+                self.text_color(color.as_deref());
             }
             ElementKind::Text {
                 text,
@@ -385,7 +388,7 @@ impl<'a> LookCheck<'a> {
                 color,
             } => {
                 self.text_size(*size);
-                self.color(color.as_deref());
+                self.text_color(color.as_deref());
                 match (text, value) {
                     (Some(text), None) => {
                         if !is_text_key(text) {
@@ -547,6 +550,13 @@ impl<'a> LookCheck<'a> {
             && !(matches!(color.len(), 6 | 8) && color.bytes().all(|byte| byte.is_ascii_hexdigit()))
         {
             self.error(format!("color `{color}`: expected `RRGGBB` or `RRGGBBAA`"));
+        }
+    }
+
+    /// The colour of words: one of its own, or one of the theme's.
+    fn text_color(&mut self, color: Option<&str>) {
+        if !color.is_some_and(|color| THEME_TEXT_COLORS.contains(&color)) {
+            self.color(color);
         }
     }
 

@@ -57,7 +57,7 @@
                     ),
                 ],
             ),
-            (kind: Text(value: "error", color: "ffc78c")),
+            (kind: Text(value: "error", color: "notice_text")),
             (
                 kind: Button(on_click: [Do("create")]),
                 children: [(kind: Text(text: "mossholm.create.create"))],
