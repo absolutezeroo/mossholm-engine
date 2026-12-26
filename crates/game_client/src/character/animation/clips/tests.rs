@@ -1,5 +1,6 @@
 //! The tables against Bevy's own reading of the shipped clips, and how poses are laid.
 
+use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use bevy::asset::LoadState;
@@ -8,7 +9,7 @@ use bevy::image::ImagePlugin;
 use bevy::mesh::skinning::SkinnedMeshInverseBindposes;
 use bevy::world_serialization::WorldSerializationPlugin;
 
-use game_content::animations::{BodySlot, CharacterAnimations, InHand};
+use game_content::animations::{BodySlot, CharacterAnimations, Filled, InHand, Poise};
 
 use super::super::{Animator, BonesOnly, ClipBone, Clips, Joint, MID, Models};
 use super::*;
@@ -80,6 +81,23 @@ fn read(
 pub(in crate::character::animation) fn shipped_animations() -> CharacterAnimations {
     let content = default_content_dir();
     load_player_characters(&content).unwrap().first.animations
+}
+
+/// A character whose one pack says `poise`, as in its file: `head_most: 40, lean: 0`.
+pub(in crate::character::animation) fn saying(poise: &str) -> CharacterAnimations {
+    let said: BTreeMap<Poise, f32> = ron::from_str(&format!("{{ {poise} }}")).unwrap();
+    let filled = |value| Filled {
+        clip: value,
+        file: "player.ron".to_owned(),
+        replaced: Vec::new(),
+    };
+    CharacterAnimations {
+        poise: said
+            .into_iter()
+            .map(|(at, value)| (at, filled(value)))
+            .collect(),
+        ..CharacterAnimations::default()
+    }
 }
 
 /// The clips `said` names in the shipped player's model.

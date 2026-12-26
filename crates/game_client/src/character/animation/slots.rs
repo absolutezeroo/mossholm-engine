@@ -9,12 +9,14 @@ use bevy::gltf::{Gltf, GltfNode};
 use bevy::platform::collections::HashMap;
 use bevy::prelude::*;
 use game_content::{
-    animations::{BodySlot, CharacterAnimations, InHand},
+    animations::{BodySlot, CharacterAnimations, InHand, Poise},
     items::ItemType,
 };
 
 use super::clips::{Clip, Skeleton};
+use super::stance::Turns;
 use super::swing::SwingClip;
+use super::weight::Heft;
 
 /// How far apart the lengths of two clips that go together may be, in seconds.
 const SAME_LENGTH: f32 = 0.005;
@@ -116,6 +118,11 @@ pub struct Clips {
     holds: Vec<(InHand, HoldClip)>,
     /// Sorted by name.
     emotes: Vec<(String, EmoteLook)>,
+    /// How it holds itself, whatever plays.
+    pub turns: Turns,
+    pub heft: Heft,
+    /// In first person, how far ahead of the neck its eyes are.
+    pub eyes_ahead: f32,
 }
 
 /// What an arm strikes for.
@@ -188,6 +195,7 @@ impl Clips {
                         }),
                         clip,
                         contact,
+                        fastest: said.holds(Poise::HurryMost),
                     };
                     swings.push((does, with.clone(), swing));
                 }
@@ -251,6 +259,9 @@ impl Clips {
             swings,
             holds,
             emotes,
+            turns: Turns::of(said),
+            heft: Heft::of(said),
+            eyes_ahead: said.holds(Poise::EyesAhead),
         };
         (Some(clips), problems)
     }

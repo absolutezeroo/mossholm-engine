@@ -4,7 +4,8 @@
 //! `assets/animations/<name>.ron` ([`AnimationsFile`]) fills **slots** of one character: a
 //! movement of its body ([`BodySlot`]), holding, mining or using done with an item, a class of
 //! items or anything ([`InHand`]), or an emote by its name. The engine decides which slot plays; a pack says what it looks like. An
-//! empty slot plays a neighbour's clip ([`BodySlot::instead`]).
+//! empty slot plays a neighbour's clip ([`BodySlot::instead`]). It also says how the character holds
+//! itself whatever plays ([`Poise`]).
 //!
 //! Looks only: neither in the content hash nor sent to clients. The clips themselves are in the
 //! character's model or in `.glb` files of the pack, which the client reads and bounds.
@@ -19,10 +20,12 @@ use serde::Deserialize;
 use crate::{emotes::PackEmotes, items::ItemRegistry, pack::PackManifest};
 
 mod load;
+mod poise;
 #[cfg(test)]
 mod tests;
 
 pub use load::load_animations;
+pub use poise::Poise;
 
 /// The most bytes one animations file may have, checked before it is parsed.
 pub const MAX_ANIMATIONS_FILE_BYTES: usize = 64 * 1024;
@@ -153,6 +156,7 @@ impl BodySlot {
 ///     use: [(clip: "put", contact: 0.1)],
 ///     hold: [(clip: "carry", first_person: "carry_seen", with: item("mymod:banner"))],
 ///     emote: { "mymod:bow": (clip: "bow", once: true) },
+///     poise: { head_most: 40, lean: 0 },
 /// )
 /// ```
 #[derive(Clone, PartialEq, Debug, Deserialize)]
@@ -176,6 +180,10 @@ pub struct AnimationsFile {
     /// By the emote's name, `pack:name` of `emotes/<name>.ron`: this pack's, or one it depends on.
     #[serde(default)]
     pub emote: BTreeMap<String, EmoteClip>,
+    /// How the character holds itself whatever clip plays, a number each: how far it turns to its
+    /// look, how it leans and lands, where its own player sees it from.
+    #[serde(default)]
+    pub poise: BTreeMap<Poise, f32>,
 }
 
 /// The clip of a slot of the body.
@@ -281,6 +289,7 @@ impl std::fmt::Display for InHand {
 /// What filled a slot, and what it won over.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Filled<T> {
+    /// Its clip, or its number for a [`Poise`].
     pub clip: T,
     /// The file it is in, as messages show it.
     pub file: String,
@@ -298,6 +307,8 @@ pub struct CharacterAnimations {
     pub hold: BTreeMap<InHand, Filled<HoldClip>>,
     /// By the emote's name.
     pub emote: BTreeMap<String, Filled<EmoteClip>>,
+    /// What its packs say of how it holds itself; [`Self::holds`] gives the rest too.
+    pub poise: BTreeMap<Poise, Filled<f32>>,
 }
 
 impl CharacterAnimations {
@@ -410,6 +421,14 @@ impl CharacterAnimations {
             let origin = origin(&filled.file, &filled.replaced);
             format!("emote {name}: `{}` ({origin})", filled.clip.clip)
         });
-        body.into_iter().chain(hand).chain(emote).collect()
+        let poise = self.poise.iter().map(|(poise, filled)| {
+            let origin = origin(&filled.file, &filled.replaced);
+            format!("poise {}: {} ({origin})", poise.name(), filled.clip)
+        });
+        body.into_iter()
+            .chain(hand)
+            .chain(emote)
+            .chain(poise)
+            .collect()
     }
 }

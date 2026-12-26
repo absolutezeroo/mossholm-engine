@@ -14,8 +14,6 @@ use super::clips::{BonePose, Clip, Pose, Skeleton};
 use super::stance::Look;
 use crate::units::to_blocks_f32;
 
-/// How far behind the eyes the neck stands, in blocks. Less, and the torso hides the feet.
-const BEHIND: f32 = 0.45;
 /// How much nearer a raised arm is drawn. Its hand is a little more than a block from the eyes, which
 /// come as near to a wall as half a body's width; drawn nearer, they are cut by the near plane
 /// (`crate::NEAR_PLANE`).
@@ -35,6 +33,8 @@ pub struct Eyes {
     /// From the character's feet, along the world's axes.
     pub at: Vec3,
     pub look: Look,
+    /// How far ahead of the neck, in blocks, as the character's packs say (`Poise::EyesAhead`).
+    pub ahead: f32,
 }
 
 /// Where a body goes for its own eyes.
@@ -115,7 +115,7 @@ impl Raised {
         let neck = skeleton.head().map_or(Vec3::ZERO, |head| {
             faces.transform_point3(skeleton.place(pose.bones(), head).translation.into())
         });
-        let behind = Quat::from_rotation_y(eyes.look.yaw) * (Vec3::Z * BEHIND);
+        let behind = Quat::from_rotation_y(eyes.look.yaw) * (Vec3::Z * eyes.ahead);
         // The feet stay on the ground, unless the neck would come over the eyes.
         let offset = (eyes.at + behind - neck).with_y((eyes.at.y - neck.y).min(0.0));
         let model = Affine3A::from_translation(offset) * faces;

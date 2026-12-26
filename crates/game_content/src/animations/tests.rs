@@ -351,3 +351,67 @@ fn an_arm_may_have_a_clip_for_its_own_player() {
     };
     assert_eq!(errors.len(), 2, "{errors:#?}");
 }
+
+/// The numbers of a pack that depends on another replace its own one by one; the rest is the usual.
+#[test]
+fn each_number_of_the_poise_is_replaced_alone() {
+    let mut one = base();
+    let stiff = r#"(character: "base:player", poise: { head_most: 20, lean: 0, lean_most: 3 })"#;
+    one.files.push(("poise.ron".into(), stiff.into()));
+    let mine = r#"(character: "base:player", poise: { head_most: 80.5 })"#;
+    let animations = load(&[pack("mod", &["base"], mine), one]).unwrap();
+    assert_eq!(animations.holds(Poise::HeadMost), 80.5);
+    assert_eq!(animations.holds(Poise::Lean), 0.0);
+    assert_eq!(animations.holds(Poise::LeanMost), 3.0);
+    assert_eq!(animations.holds(Poise::HeadUpMost), 75.0);
+    let line = "poise head_most: 80.5 (content/mod/assets/animations/player.ron, over \
+                content/base/assets/animations/poise.ron)";
+    let report = animations.report();
+    assert!(report.iter().any(|told| told == line), "{report:?}");
+}
+
+#[test]
+fn a_poise_that_cannot_be_is_refused() {
+    let with =
+        |poise: &str| refused(&BASE.replace("mine:", &format!("poise: {{ {poise} }},\n    mine:")));
+    for (poise, name) in [
+        ("head_most: 91", "head_most"),
+        ("lean: -1", "lean"),
+        ("torso_share: 1.5", "torso_share"),
+        ("eyes_ahead: NaN", "eyes_ahead"),
+        ("hurry_most: 0.5", "hurry_most"),
+        ("land_calm: 30", "land_calm"),
+        ("land_hard: 9.5", "land_hard"),
+    ] {
+        let error = with(poise);
+        assert!(
+            error.contains(name) && error.contains("expected"),
+            "{error}"
+        );
+    }
+    let unknown = with("neck_most: 10");
+    assert!(unknown.contains("neck_most"), "{unknown}");
+    let two = |id| {
+        let file = r#"(character: "base:player", poise: { lean: 1 })"#;
+        pack(id, &["base"], file)
+    };
+    let error = refusal(&[base(), two("one"), two("two")]);
+    assert!(
+        error.contains("lean") && error.contains("content/one"),
+        "{error}"
+    );
+}
+
+/// The names the files use are those the messages do, and what is without an entry could be one.
+#[test]
+fn every_number_of_the_poise_is_named_and_allowed() {
+    let all: String = Poise::ALL
+        .map(|poise| format!("{}: {}, ", poise.name(), poise.usual()))
+        .concat();
+    let file = BASE.replace("mine:", &format!("poise: {{ {all} }},\n    mine:"));
+    let animations = load(&[pack("base", &[], &file)]).unwrap();
+    assert_eq!(animations.poise.len(), Poise::ALL.len());
+    for poise in Poise::ALL {
+        assert_eq!(animations.holds(poise), poise.usual(), "{poise:?}");
+    }
+}

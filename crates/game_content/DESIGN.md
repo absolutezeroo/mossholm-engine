@@ -292,7 +292,8 @@ without a look (`CharacterAnimations::unmatched_emotes`).
 given by the caller, packs in dependency order: an entry of a pack takes the place of one of a
 pack it depends on, whole, and is refused over any other. Every error is collected, each with its file and
 slot. Models are only named: the caller checks that they are there (`CharacterAnimations::models`)
-and reads the clips. An item or a class that no loaded item is (`about_nothing`) is an error of the content
+and reads the clips. `poise` (`src/animations/poise.rs`) is the numbers of how the character holds itself:
+each has a usual value and a range in one table (`Poise`), and is merged alone, as a slot. An item or a class that no loaded item is (`about_nothing`) is an error of the content
 report and a warning of a client in a world without that pack. `CharacterAnimations::report` says what
 fills each slot and over what. Looks only: in neither the content hash nor the snapshot. Tests:
 `src/animations/tests.rs`.

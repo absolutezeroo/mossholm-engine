@@ -2,29 +2,48 @@
 //! a turn, and folds when it lands from high. Made from its velocity, never from its position: a
 //! player moved elsewhere at once does not lean.
 
-use std::f32::consts::PI;
-
 use bevy::prelude::*;
+use game_content::animations::{CharacterAnimations, Poise};
 
 use super::clips::{Pose, Skeleton};
 
-/// How fast the speed a body is used to joins its own (1/s): a lean lasts about as long.
-const USED_TO: f32 = 7.0;
-/// How fast the lean follows (1/s).
-const LEAN_RATE: f32 = 18.0;
-/// Radians of lean for each block per second it is not used to yet, and the most.
-const LEAN: f32 = 2.5 * PI / 180.0;
-const LEAN_MOST: f32 = 9.0 * PI / 180.0;
-/// Downward speeds (blocks/s) at landing: up to the first, that of a jump or of a step of one
-/// block, nothing shows; from the second on, all of it.
-const CALM: f32 = 9.5;
-const HARD: f32 = 25.0;
-/// How fast it unfolds, and folds (1/s).
-const UNFOLD: f32 = 7.0;
-const FOLD: f32 = 30.0;
-/// How far the torso folds, and how much the head keeps up.
-const FOLDED: f32 = 24.0 * PI / 180.0;
-const HEAD_KEEPS: f32 = 0.6;
+/// How a character shows its weight, as its packs say ([`Poise`]), angles in radians.
+#[derive(Clone, Copy, Debug)]
+pub struct Heft {
+    /// How fast the speed a body is used to joins its own (1/s): a lean lasts about as long.
+    used_to: f32,
+    lean_rate: f32,
+    /// For each block per second it is not used to yet, and the most.
+    lean: f32,
+    lean_most: f32,
+    /// Downward speeds (blocks/s) at landing: up to the first nothing shows, from the second on all
+    /// of it.
+    calm: f32,
+    hard: f32,
+    unfold: f32,
+    fold: f32,
+    /// How far the torso folds, and how much the head keeps up.
+    folded: f32,
+    head_keeps: f32,
+}
+
+impl Heft {
+    pub fn of(said: &CharacterAnimations) -> Self {
+        let angle = |poise| said.holds(poise).to_radians();
+        Self {
+            used_to: said.holds(Poise::LeanOutRate),
+            lean_rate: said.holds(Poise::LeanInRate),
+            lean: angle(Poise::Lean),
+            lean_most: angle(Poise::LeanMost),
+            calm: said.holds(Poise::LandCalm),
+            hard: said.holds(Poise::LandHard),
+            unfold: said.holds(Poise::LandRiseRate),
+            fold: said.holds(Poise::LandFoldRate),
+            folded: angle(Poise::LandFold),
+            head_keeps: said.holds(Poise::HeadKeeps),
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Weight {
@@ -41,34 +60,34 @@ pub struct Weight {
 
 impl Weight {
     /// Goes on by `seconds` at `velocity` (blocks/s).
-    pub fn advance(&mut self, seconds: f32, velocity: Vec3, on_ground: bool) {
+    pub fn advance(&mut self, seconds: f32, velocity: Vec3, on_ground: bool, heft: &Heft) {
         let part = |rate: f32| 1.0 - (-rate * seconds).exp();
         let across = velocity.with_y(0.0);
-        self.used_to += (across - self.used_to) * part(USED_TO);
-        let lean = ((across - self.used_to) * LEAN).clamp_length_max(LEAN_MOST);
-        self.lean += (lean - self.lean) * part(LEAN_RATE);
+        self.used_to += (across - self.used_to) * part(heft.used_to);
+        let lean = ((across - self.used_to) * heft.lean).clamp_length_max(heft.lean_most);
+        self.lean += (lean - self.lean) * part(heft.lean_rate);
 
         if on_ground {
-            let hit = ((self.falling - CALM) / (HARD - CALM)).clamp(0.0, 1.0);
+            let hit = ((self.falling - heft.calm) / (heft.hard - heft.calm)).clamp(0.0, 1.0);
             self.landing = self.landing.max(hit);
             self.falling = 0.0;
         } else {
             self.falling = self.falling.max(-velocity.y);
         }
-        self.folded += (self.landing - self.folded) * part(FOLD);
-        self.landing *= 1.0 - part(UNFOLD);
+        self.folded += (self.landing - self.folded) * part(heft.fold);
+        self.landing *= 1.0 - part(heft.unfold);
     }
 
     /// `facing`: the way the model faces. The torso leans and folds; the head keeps up part of the
     /// way; the feet stay where they are.
-    pub fn lay(&self, skeleton: &Skeleton, facing: Quat, pose: &mut Pose) {
+    pub fn lay(&self, skeleton: &Skeleton, heft: &Heft, facing: Quat, pose: &mut Pose) {
         let to = facing.inverse() * self.lean;
         let turn = Quat::from_scaled_axis(Vec3::Y.cross(to))
-            * Quat::from_rotation_x(-FOLDED * self.folded);
+            * Quat::from_rotation_x(-heft.folded * self.folded);
         pose.turn(skeleton.torso(), turn);
         pose.turn(
             skeleton.head(),
-            Quat::IDENTITY.lerp(turn.inverse(), HEAD_KEEPS),
+            Quat::IDENTITY.lerp(turn.inverse(), heft.head_keeps),
         );
     }
 }

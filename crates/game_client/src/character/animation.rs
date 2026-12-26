@@ -405,10 +405,10 @@ impl Animator {
             }
         }
         self.acting = acting;
-        self.stance.lay(&clips.skeleton, acting, &mut self.pose);
+        (self.stance).lay(&clips.skeleton, &clips.turns, acting, &mut self.pose);
         if self.upright() {
             let facing = self.stance.facing();
-            self.weight.lay(&clips.skeleton, facing, &mut self.pose);
+            (self.weight).lay(&clips.skeleton, &clips.heft, facing, &mut self.pose);
         }
     }
 
@@ -642,7 +642,11 @@ pub(crate) fn animate(
     let own_eyes = camera
         .and_then(OrbitCamera::eyes)
         .zip(own_look)
-        .map(|(at, look)| Eyes { at, look });
+        .map(|(at, look)| Eyes {
+            at,
+            look,
+            ahead: clips.eyes_ahead,
+        });
     for (parent, mut transform, mut animator) in &mut models {
         let Ok((&pos, &vel, &movement, held, other, emote, local)) =
             characters.get(parent.parent())
@@ -698,13 +702,13 @@ pub(crate) fn animate(
         };
         animator
             .stance
-            .follow(time.delta_secs(), bearing, settings.turn_rate);
+            .follow(time.delta_secs(), bearing, settings.turn_rate, &clips.turns);
         transform.rotation = animator.stance.facing();
         let velocity =
             Vec3::new(vel.0.x as f32, vel.0.y as f32, vel.0.z as f32) * BLOCKS_PER_SECOND_PER_UNIT;
         animator
             .weight
-            .advance(time.delta_secs(), velocity, state.on_ground);
+            .advance(time.delta_secs(), velocity, state.on_ground, &clips.heft);
 
         let arm = match other {
             Some(other) => arms.of_other(other, clips),

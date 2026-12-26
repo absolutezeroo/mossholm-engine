@@ -296,9 +296,11 @@ The language is `interface.language` in `client.ron` (`InterfaceSettings`, Video
 
 **What bends** (ADR 0043, amendments of 2026-12-25 and 26): the trunk, an arm or a leg is one mesh, held at its ends by a bone each and at every joint by `<below>_mid` (`animation::MID`), which holds the edge the two parts share, weight 1 each. `Animator::write` turns it by half of what the bone below the joint turns; no clip names it. Bevy skins the mesh, still with the one skin material. Tests `the_shipped_limbs_are_held_by_a_bone_at_each_joint`, `the_bone_between_turns_by_half`.
 
+**How a character holds itself** (`poise` of `assets/animations/`, ADR 0074): `Clips::read` turns the packs' numbers once into `stance::Turns` and `weight::Heft` (radians), `SwingClip::fastest` and `Clips::eyes_ahead`, which `Stance`, `Weight`, `Swing` and `Eyes` are given each frame. A number the packs do not give is `Poise::usual`.
+
 ### One's own body
 
-In first person, `animation::first_person` puts the local player's model under its eyes (`OrbitCamera::eyes`, `None` in third person and while the free camera has the view): the posed neck a little under half a block behind them, the feet on the ground. The head bone is hidden (`own_view`); a model without one, or without clips, is hidden whole.
+In first person, `animation::first_person` puts the local player's model under its eyes (`OrbitCamera::eyes`, `None` in third person and while the free camera has the view): the posed neck behind them (`eyes_ahead`, a little under half a block), the feet on the ground. The head bone is hidden (`own_view`); a model without one, or without clips, is hidden whole.
 
 The pose is the one the others see, but for an arm that carries, mines or places: `Raised` lays the packs' first-person clips apart, as a character that stands and looks ahead holds its arms, and `Raised::place` brings each arm there from where it hangs, by how much of the clip shows. An emote takes the arm back. A raised arm is scaled by `NEARER` about the eyes: the same on the screen, and nearer than any wall; `NEAR_PLANE` (`lib.rs`) leaves it whole.
 

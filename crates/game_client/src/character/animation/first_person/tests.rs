@@ -1,5 +1,7 @@
 use std::f32::consts::{FRAC_PI_2, TAU};
 
+use game_content::animations::Poise;
+
 use super::super::clips::tests::shipped_clips;
 use super::super::slots::{Clips, Does};
 use super::super::stance::Bearing;
@@ -28,6 +30,7 @@ fn eyes(yaw: f32, pitch: f32) -> Eyes {
     Eyes {
         at: Vec3::Y * to_blocks_f32(BodyMotion::DEFAULT.eyes),
         look: Look { yaw, pitch },
+        ahead: Poise::EyesAhead.usual(),
     }
 }
 
@@ -62,7 +65,7 @@ impl Player {
             look: Some(eyes.look),
             upright: true,
         };
-        self.animator.stance.follow(FRAME, bearing, 12.0);
+        (self.animator.stance).follow(FRAME, bearing, 12.0, &self.clips.turns);
         let (clips, settings) = (&self.clips, &self.settings);
         (self.animator).advance(FRAME, motion, (arm, None), clips, settings);
         self.animator.build(clips);
