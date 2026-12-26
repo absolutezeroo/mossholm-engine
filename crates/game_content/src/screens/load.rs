@@ -10,7 +10,9 @@ use super::{
     MAX_SCREEN_TEXT, MAX_SCREEN_TEXT_SIZE, Screen, ScreenDef, ScreenLook, ScreenPack, Screens,
     ValueKind,
 };
-use crate::{ContentError, LoadError, file_stem, is_text_key, is_valid_pack_id, parse_ron_with};
+use crate::{
+    ContentError, LoadError, file_stem, lang::is_text_key, pack::is_valid_pack_id, parse_ron_with,
+};
 
 /// Every screen of `packs` by `pack:name`.
 pub fn load_screens<S: AsRef<str>>(packs: &[ScreenPack<'_, S>]) -> Result<Screens, LoadError> {

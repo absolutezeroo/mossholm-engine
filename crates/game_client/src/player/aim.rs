@@ -6,7 +6,10 @@
 use bevy::prelude::*;
 use game_protocol::{Edit, PlaceAim};
 use game_voxel::{
-    BlockId, BlockPos, BlockRegistry, Face, Moved, Ramp, RayCell, RayHit, Shape, raycast_cells,
+    BlockId, BlockPos, BlockRegistry, Face,
+    appearance::Moved,
+    shape::{Ramp, Shape},
+    spatial::{RayCell, RayHit, raycast_cells},
 };
 
 use crate::player::camera::{CameraTarget, OrbitCamera};
@@ -402,7 +405,7 @@ mod tests {
     #[test]
     fn a_correction_eased_in_changes_nothing_to_the_reach() {
         use bevy::ecs::system::RunSystemOnce as _;
-        use game_voxel::{BlockDef, BlockFlags, ChunkPos, ChunkStorage};
+        use game_voxel::{BlockFlags, ChunkPos, ChunkStorage, registry::BlockDef};
 
         let def = |name: &str, flags| BlockDef {
             name: name.to_owned(),
@@ -454,7 +457,7 @@ mod tests {
         let mut app = App::new();
         app.init_resource::<VoxelWorld>()
             .insert_resource(Blocks(
-                BlockRegistry::new(vec![game_voxel::BlockDef {
+                BlockRegistry::new(vec![game_voxel::registry::BlockDef {
                     name: game_voxel::AIR_NAME.to_owned(),
                     flags: game_voxel::BlockFlags::default(),
                     color: [0; 3],
@@ -484,7 +487,7 @@ mod tests {
     fn the_crosshair_hits_a_slab_only_in_its_half() {
         use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
         use game_voxel::{ChunkPos, ChunkStorage, Face};
-        let registry = game_content::load_engine_pack(
+        let registry = game_content::blocks::load_engine_pack(
             ENGINE_DIR,
             ENGINE_MANIFEST,
             &[
@@ -612,7 +615,7 @@ mod tests {
         let gate = r#"(color: (1, 2, 3),
             properties: { "open": enum(["closed", "front", "back"]) },
             components: [orientable(family: horizontal), swing(property: "open")])"#;
-        let registry = game_content::load_engine_pack(
+        let registry = game_content::blocks::load_engine_pack(
             ENGINE_DIR,
             ENGINE_MANIFEST,
             &[
@@ -671,7 +674,8 @@ mod tests {
                 ("switch.ron", block.as_str()),
             ];
             let registry =
-                game_content::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap();
+                game_content::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files)
+                    .unwrap();
             let mut world = VoxelWorld::default();
             world.insert_chunk(ChunkPos::new(0, 0, 0), ChunkStorage::default());
             let state = registry
@@ -751,7 +755,7 @@ mod tests {
         use game_content::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
         use game_sim::{EditCooldown, Tick, VoxelWorld};
         use game_voxel::{BlockFlags, ChunkPos, ChunkStorage, Face};
-        let registry = game_content::load_engine_pack(
+        let registry = game_content::blocks::load_engine_pack(
             ENGINE_DIR,
             ENGINE_MANIFEST,
             &[

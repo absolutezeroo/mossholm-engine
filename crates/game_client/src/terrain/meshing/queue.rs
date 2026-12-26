@@ -34,7 +34,7 @@ pub struct BuiltMesh {
     pub models: Option<ModelMesh>,
     /// Which of the chunk's faces see each other (cave culling, `super::super::sight`);
     /// `None`: forget it (the chunk left).
-    pub sight: Option<game_voxel::FaceConnectivity>,
+    pub sight: Option<game_voxel::chunk::FaceConnectivity>,
     /// When the moving parts it names were read (`super::super::moving::passages`).
     pub parts: u64,
     /// When the work began and ended (`game_profiler::now`); zeros when there was none.
@@ -54,7 +54,7 @@ impl BuiltMesh {
     };
 
     /// No visible face, sight through it `sight` (a chunk [`super::known_empty`]).
-    pub fn empty(sight: game_voxel::FaceConnectivity) -> Self {
+    pub fn empty(sight: game_voxel::chunk::FaceConnectivity) -> Self {
         Self {
             sight: Some(sight),
             // It names none.

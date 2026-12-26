@@ -41,7 +41,8 @@ pub const MINING_TOLERANCE_TICKS: u32 = 6;
 
 /// Range of `mining_tolerance_ticks`: its largest, the longest a block takes with its tool,
 /// all but stops the check.
-pub const MINING_TOLERANCE_RANGE: RangeInclusive<u32> = 0..=game_voxel::MAX_MINING_TICKS as u32;
+pub const MINING_TOLERANCE_RANGE: RangeInclusive<u32> =
+    0..=game_voxel::mining::MAX_MINING_TICKS as u32;
 
 /// Edit requests read per connection and per server frame; the rest are dropped unanswered
 /// and counted (bounded work whatever a client floods; a frame applies at most what a link may

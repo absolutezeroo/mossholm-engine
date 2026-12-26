@@ -37,7 +37,7 @@
 //! stays (the support rule then judges it where it points).
 
 use game_protocol::PlaceAim;
-use game_voxel::{BlockId, BlockRegistry, BlockType, Face};
+use game_voxel::{BlockId, BlockRegistry, Face, registry::BlockType};
 
 /// A look steeper than this (strictly, 45°) faces a six-way block up or down.
 pub const STEEP_PITCH: i16 = 8192;

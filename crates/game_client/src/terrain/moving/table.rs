@@ -5,7 +5,9 @@
 use std::collections::BTreeMap;
 
 use bevy::math::Affine3A;
-use game_voxel::{MAX_MOVING_BOXES, MAX_POSES, MOVING_PHASES, MOVING_UNITS, MovingLooks, Pose};
+use game_voxel::appearance::{
+    MAX_MOVING_BOXES, MAX_POSES, MOVING_PHASES, MOVING_UNITS, MovingLooks, Pose,
+};
 
 use super::passages::MAX_LIVE;
 use super::pose::{chain, place, rows};
@@ -148,8 +150,12 @@ pub fn box_table(looks: &MovingLooks, poses: &PoseRows) -> Vec<Entry> {
 #[cfg(test)]
 mod tests {
     use game_voxel::{
-        BlockId, CellTurn, Ease, EaseCurve, FaceTexture, MovingBox, MovingRender, MovingState,
-        PoseClip, PoseKey, Stance,
+        BlockId,
+        appearance::{
+            Ease, EaseCurve, FaceTexture, MovingBox, MovingRender, MovingState, PoseClip, PoseKey,
+            Stance,
+        },
+        shape::CellTurn,
     };
 
     use super::*;

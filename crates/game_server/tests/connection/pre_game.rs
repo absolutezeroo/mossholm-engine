@@ -132,7 +132,7 @@ fn the_snapshot_is_sent_once_on_request_and_verifies() {
     );
     let announced = net.server.world().resource::<ContentSnapshot>().hash();
     let snapshot = received.first().unwrap();
-    let verified = game_content::verify_snapshot(
+    let verified = game_content::snapshot::verify_snapshot(
         game_content::ContentHash(announced.0),
         snapshot.decompressed_len,
         snapshot.payload.as_bytes(),

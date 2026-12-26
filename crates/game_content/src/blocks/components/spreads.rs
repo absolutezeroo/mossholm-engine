@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use game_voxel::{AIR_NAME, BlockRegistry, BlockTypeDef, CellTurn};
+use game_voxel::{AIR_NAME, BlockRegistry, registry::BlockTypeDef, shape::CellTurn};
 
 use super::responds::{
     every_test, no_place, passing, tags_in, test_name_problems, test_problems, turns_of,

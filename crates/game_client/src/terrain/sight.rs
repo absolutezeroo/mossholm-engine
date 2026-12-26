@@ -21,7 +21,10 @@ use bevy::platform::collections::{HashMap, HashSet};
 use bevy::camera::CameraUpdateSystems;
 use bevy::prelude::*;
 use game_sim::VoxelWorld;
-use game_voxel::{BlockRegistry, ChunkPos, Face, FaceConnectivity, face_connectivity};
+use game_voxel::{
+    BlockRegistry, ChunkPos, Face,
+    chunk::{FaceConnectivity, face_connectivity},
+};
 
 use super::chunks::ChunkEntities;
 use super::models::DrawnUntil;

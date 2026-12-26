@@ -16,11 +16,11 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use game_content::{PushReaction, Pushed, PusherRule, Pushes, Sticks};
+use game_content::blocks::{PushReaction, Pushed, PusherRule, Pushes, Sticks};
 use game_sim::TICK_HZ;
 use game_voxel::{
-    BlockFlags, BlockId, BlockPos, BlockRegistry, BlockType, Cell, ChunkPos, ChunkStorage, Face,
-    LocalPos, SupportScan,
+    BlockFlags, BlockId, BlockPos, BlockRegistry, Cell, ChunkPos, ChunkStorage, Face, LocalPos,
+    chunk::SupportScan, registry::BlockType,
 };
 
 use super::scheduled::ticks;
@@ -241,7 +241,7 @@ impl PushRules {
                 std::cmp::Ordering::Equal => None,
                 std::cmp::Ordering::Greater => Some(state.extended - 1),
             };
-            let property = registry.property_id(block, game_content::EXTENDED)?;
+            let property = registry.property_id(block, game_content::blocks::EXTENDED)?;
             Some(Mover {
                 pusher,
                 extended: state.extended,

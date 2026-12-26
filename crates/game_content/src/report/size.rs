@@ -1,14 +1,17 @@
 //! The bytes each part of a type takes in the registry snapshot's preimage: a layout change there
 //! changes these too.
 
-use game_voxel::{BlockRegistry, BlockTypeDef, ShapeTables};
+use game_voxel::{
+    BlockRegistry,
+    registry::{BlockTypeDef, ShapeTables},
+};
 
 /// The preimage bytes of one type's definition (`content_hash::encode`, in its order).
 pub(super) fn type_def_len(
     def: &BlockTypeDef,
     declared_sets: &[u16],
     corners: &[[[u16; 2]; 4]],
-    connections: &[[[u16; 2]; game_voxel::CONNECTION_VARIANTS]],
+    connections: &[[[u16; 2]; game_voxel::shape::CONNECTION_VARIANTS]],
 ) -> usize {
     let properties: usize = def
         .properties

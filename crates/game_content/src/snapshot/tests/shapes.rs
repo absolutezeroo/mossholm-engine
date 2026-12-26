@@ -57,7 +57,7 @@ fn a_bad_need_option_or_group_is_refused() {
     assert!(matches!(
         refused(&unknown),
         Err(SnapshotError::InvalidRegistry(RegistryError::Type(
-            game_voxel::TypeError::UnknownSupportBlock { .. }
+            game_voxel::registry::TypeError::UnknownSupportBlock { .. }
         )))
     ));
     assert!(matches!(
@@ -82,7 +82,7 @@ fn a_bad_need_option_or_group_is_refused() {
     assert!(matches!(
         refused(&unsorted),
         Err(SnapshotError::InvalidRegistry(RegistryError::Type(
-            game_voxel::TypeError::InvalidSupportBlocks(_)
+            game_voxel::registry::TypeError::InvalidSupportBlocks(_)
         )))
     ));
     // Each list within the types (two), but the lists together past the ids (three): the
@@ -114,7 +114,7 @@ fn a_bad_need_option_or_group_is_refused() {
             matches!(
                 refused(&bytes),
                 Err(SnapshotError::InvalidRegistry(RegistryError::Type(
-                    game_voxel::TypeError::InvalidGroup(_)
+                    game_voxel::registry::TypeError::InvalidGroup(_)
                 )))
             ),
             "{group:?}"
@@ -267,7 +267,7 @@ fn corner_variants_are_bounded_and_checked() {
     ));
     // A real registry's corners: a reference to a missing shape, and a selection box rising
     // past the cell (a collision shape named as a selection).
-    let registry = crate::load_engine_pack(
+    let registry = crate::blocks::load_engine_pack(
         crate::test_support::ENGINE_DIR,
         crate::test_support::ENGINE_MANIFEST,
         &[
@@ -354,7 +354,7 @@ fn connected_variants_are_bounded_and_checked() {
         assert_eq!(
             refused(&head(group, corners, 4)),
             Err(SnapshotError::InvalidRegistry(RegistryError::Type(
-                game_voxel::TypeError::BadConnections("t".to_owned())
+                game_voxel::registry::TypeError::BadConnections("t".to_owned())
             ))),
             "group {group}, corners {corners}"
         );
@@ -380,7 +380,7 @@ fn connected_variants_are_bounded_and_checked() {
     ));
     // A real fence's variants: a reference to a missing shape, and a selection rising past
     // the cell (a tall post's collision named as a fence variant's selection).
-    let registry = crate::load_engine_pack(
+    let registry = crate::blocks::load_engine_pack(
         crate::test_support::ENGINE_DIR,
         crate::test_support::ENGINE_MANIFEST,
         &[
@@ -460,7 +460,7 @@ fn the_shape_table_is_bounded_by_what_the_types_declare() {
 /// A ramp's byte that says no ramp of its box is refused, as the loader would refuse it.
 #[test]
 fn a_ramp_byte_is_checked() {
-    let registry = crate::load_engine_pack(
+    let registry = crate::blocks::load_engine_pack(
         crate::test_support::ENGINE_DIR,
         crate::test_support::ENGINE_MANIFEST,
         &[

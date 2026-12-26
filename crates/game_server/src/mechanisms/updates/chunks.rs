@@ -3,7 +3,7 @@
 //! that a mechanism more does not compile until each of them says what it does of it.
 
 use game_sim::{Tick, VoxelWorld};
-use game_voxel::{ChunkPos, ChunkRevision, LocalPos, SupportScan};
+use game_voxel::{ChunkPos, ChunkRevision, LocalPos, chunk::SupportScan};
 
 use super::BlockUpdates;
 use crate::mechanisms::responses::Event;

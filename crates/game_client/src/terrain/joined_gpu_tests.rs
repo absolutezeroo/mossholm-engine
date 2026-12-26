@@ -5,7 +5,11 @@ use bevy::camera::ScalingMode;
 use bevy::camera::visibility::NoFrustumCulling;
 use bevy::prelude::*;
 use game_content::test_support::shipped_registry;
-use game_voxel::{Away, BlockId, ChunkPos, PaddedChunk, mesh_greedy};
+use game_voxel::{
+    BlockId, ChunkPos,
+    appearance::Away,
+    mesher::{PaddedChunk, mesh_greedy},
+};
 
 use super::chunks::{ChunkMaterial, CutoutMaterial, to_bevy_mesh};
 use super::fluid_gpu_tests::{app, looks, picture};

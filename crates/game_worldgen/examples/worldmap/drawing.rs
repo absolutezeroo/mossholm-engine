@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::error::Error;
 
-use game_content::WorldgenSettings;
+use game_content::worldgen::WorldgenSettings;
 use game_voxel::{BlockId, BlockPos, BlockRegistry, ChunkPos};
 use game_worldgen::{Column, FieldSampler, Generated, Overview, WorldGenerator, shade};
 use image::{Rgb, RgbImage};

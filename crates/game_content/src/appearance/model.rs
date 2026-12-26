@@ -1,7 +1,7 @@
 //! `model` in an appearance file (ADR 0076): a look drawn from thin sheets and boxes turned by any
 //! angle, each face with its own part of an image, where a `shape` has only upright boxes. Checked
 //! here like the rest of the file, then resolved for each state into the plain numbers of
-//! [`game_voxel::ModelLooks`]. Nothing of it is known to the server: what a block collides with
+//! [`game_voxel::appearance::ModelLooks`]. Nothing of it is known to the server: what a block collides with
 //! and is aimed at stays its `shape`.
 
 mod check;
@@ -14,7 +14,7 @@ use serde::Deserialize;
 
 use super::FaceName;
 use super::moving::PART_RANGE;
-use crate::Condition;
+use crate::blocks::Condition;
 
 pub(super) use check::{check, check_block};
 pub(super) use placed::{Placed, placed};
@@ -232,10 +232,10 @@ const CORNERS: [(bool, bool); 4] = [(false, true), (true, true), (true, false), 
 
 /// Where that corner of `face` is, of the box between the corners `[from, to]`.
 fn box_corner([from, to]: [[f64; 3]; 2], face: Face, (right, bottom): (bool, bool)) -> [f64; 3] {
-    let (to_right, down) = game_voxel::texture_axes(face);
+    let (to_right, down) = game_voxel::mesher::texture_axes(face);
     let mut at = [0.0; 3];
     for (towards, is_there) in [(face, true), (to_right, right), (down, bottom)] {
-        let (axis, positive) = game_voxel::face_axis(towards);
+        let (axis, positive) = game_voxel::shape::face_axis(towards);
         at[axis] = if positive == is_there { to } else { from }[axis];
     }
     at
@@ -243,9 +243,9 @@ fn box_corner([from, to]: [[f64; 3]; 2], face: Face, (right, bottom): (bool, boo
 
 /// The place of the image of `face` that is seen at `at`, the image filling the cell.
 fn image_place(face: Face, at: [f64; 3]) -> [f64; 2] {
-    let (right, down) = game_voxel::texture_axes(face);
+    let (right, down) = game_voxel::mesher::texture_axes(face);
     [right, down].map(|towards| {
-        let (axis, positive) = game_voxel::face_axis(towards);
+        let (axis, positive) = game_voxel::shape::face_axis(towards);
         if positive { at[axis] } else { 16.0 - at[axis] }
     })
 }
@@ -277,7 +277,7 @@ impl ModelElement {
 
     /// Whether that face of it is more than a line.
     fn has_area(&self, name: FaceName) -> bool {
-        let (along, _) = game_voxel::face_axis(name.face());
+        let (along, _) = game_voxel::shape::face_axis(name.face());
         self.flat().is_none_or(|flat| flat == along)
     }
 

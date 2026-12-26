@@ -5,7 +5,7 @@
 use std::collections::BTreeMap;
 
 use bevy::prelude::*;
-use game_content::ScreenDefs;
+use game_content::screens::ScreenDefs;
 use game_net::IntentChannel;
 use game_protocol::{ClientIntent, Container, ScreenValue, UiToClient, WireStack};
 use lightyear::prelude::client::Client;

@@ -10,7 +10,7 @@ use crate::spatial::coords::{BlockPos, ChunkPos};
 const SAMPLE_SIDE: usize = 34;
 
 /// The light of a chunk and its 26 neighbours, shared with a mesh task (27 reference counts):
-/// what [`crate::PaddedChunk::with_light_hood`] reads.
+/// what [`crate::mesher::PaddedChunk::with_light_hood`] reads.
 pub struct LightHood {
     center: ChunkPos,
     /// In the order of [`ChunkPos::neighbourhood`] of `center`.
@@ -91,7 +91,9 @@ impl LightHood {
 mod tests {
     use crate::light::{ChunkCells, ChunkSource, LightWorld};
     use crate::mesher::PaddedChunk;
-    use crate::{BlockDef, BlockFlags, BlockId, BlockRegistry, ChunkStorage, ColumnMask};
+    use crate::{
+        BlockFlags, BlockId, BlockRegistry, ChunkStorage, chunk::ColumnMask, registry::BlockDef,
+    };
 
     use super::*;
 

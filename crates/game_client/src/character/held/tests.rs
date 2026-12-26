@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use bevy::mesh::MeshTag;
-use game_content::ItemLook;
+use game_content::item_looks::ItemLook;
 use game_sim::Bodies;
 
 use super::super::Character;
@@ -62,7 +62,7 @@ fn player(app: &mut App, character: Entity) -> Entity {
     bone
 }
 
-fn item(app: &App, which: impl Fn(&game_content::ItemType) -> bool) -> ItemTypeId {
+fn item(app: &App, which: impl Fn(&game_content::items::ItemType) -> bool) -> ItemTypeId {
     let items = app.world().resource::<Items>();
     let (id, _) = items.iter().find(|(_, item)| which(item)).unwrap();
     id

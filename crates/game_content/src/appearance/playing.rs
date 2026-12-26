@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use crate::Condition;
+use crate::blocks::Condition;
 use crate::texture_meta::{Glow, TextureAnimation};
 
 /// How fast a block plays its textures' animations, see [`AppearanceEntry::animation`](super::AppearanceEntry::animation): 1 is

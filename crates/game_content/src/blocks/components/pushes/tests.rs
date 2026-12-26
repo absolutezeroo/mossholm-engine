@@ -8,7 +8,7 @@ fn switched(components: &str) -> String {
     format!("(color: (1, 1, 1), properties: {{ \"on\": bool }}, components: [\n  {components},\n])")
 }
 
-fn load(files: &[(&str, &str)]) -> crate::LoadedPacks {
+fn load(files: &[(&str, &str)]) -> crate::blocks::LoadedPacks {
     shipped_with(files).unwrap_or_else(|error| panic!("{error}"))
 }
 

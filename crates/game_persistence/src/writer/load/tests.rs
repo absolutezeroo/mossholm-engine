@@ -3,7 +3,7 @@
 
 use std::time::{Duration, Instant};
 
-use game_voxel::{BlockId, ChunkRevision, ChunkStorage, MAX_COMPRESSED_CHUNK_LEN};
+use game_voxel::{BlockId, ChunkRevision, ChunkStorage, chunk::MAX_COMPRESSED_CHUNK_LEN};
 use sqlx::{ConnectOptions, Connection};
 
 use super::load_with;

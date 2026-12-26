@@ -11,7 +11,7 @@ use std::ops::RangeInclusive;
 
 use serde::Deserialize;
 
-use crate::{ContentError, LoadError, PackManifest, file_stem, parse_ron_with};
+use crate::{ContentError, LoadError, file_stem, pack::PackManifest, parse_ron_with};
 
 /// The most emotes a set of packs may have.
 pub const MAX_EMOTES: usize = 1024;
@@ -143,7 +143,7 @@ fn read(file: &str, text: &str, name: &str) -> Result<EmoteRule, ContentError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::parse_manifest;
+    use crate::pack::parse_manifest;
 
     fn load(files: &[(&str, &str)]) -> Result<PackEmotes, String> {
         let manifest =

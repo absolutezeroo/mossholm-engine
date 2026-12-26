@@ -2,11 +2,11 @@
 
 use std::fmt::Write as _;
 
-use game_voxel::{MAX_BLOCK_NAME_LEN, MAX_SNAPSHOT_LEN};
+use game_voxel::registry::{MAX_BLOCK_NAME_LEN, MAX_SNAPSHOT_LEN};
 
 use super::types::describe_mesh;
 use super::{ContentReport, MAX_IDS, TypeReport, describe_cells, describe_fluid};
-use crate::MAX_TEXTURE_LAYERS;
+use crate::appearance::MAX_TEXTURE_LAYERS;
 use crate::describe::state_summary;
 
 impl ContentReport {

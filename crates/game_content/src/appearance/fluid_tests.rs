@@ -1,6 +1,6 @@
 //! The `fluid` look of an appearance file (ADR 0047).
 
-use game_voxel::{BlockId, FluidLook};
+use game_voxel::{BlockId, appearance::FluidLook};
 
 use super::*;
 use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST, game_looks, shipped_registry};
@@ -75,7 +75,7 @@ fn bad_fluid_looks_are_reported_with_their_line() {
         ("a.ron", "(color: (1, 2, 3))"),
         ("air.ron", "(solid: false, color: (0, 0, 0))"),
     ];
-    let registry = crate::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &blocks).unwrap();
+    let registry = crate::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &blocks).unwrap();
     let look = "(\n    textures: all(\"stone\"),\n    fluid: (fog_color: \"blue\", fog_distance: 0,\n    flow: \"runs\"),\n)";
     let Err(LoadError::Invalid(errors)) =
         load_engine_appearances(ENGINE_DIR, &registry, &[("a.ron", look)], &["stone.png"])

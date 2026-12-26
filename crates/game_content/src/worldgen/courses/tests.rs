@@ -2,8 +2,11 @@
 
 use crate::test_support::shipped_registry;
 use crate::{
-    CourseFluid, CourseHead, CourseSettings, CourseShore, NoiseSettings, SplinePoint,
-    WorldgenSettings, course_heads, load_worldgen, parse_ron, parse_worldgen, validate_worldgen,
+    parse_ron,
+    worldgen::{
+        CourseFluid, CourseHead, CourseSettings, CourseShore, NoiseSettings, SplinePoint,
+        WorldgenSettings, course_heads, load_worldgen, parse_worldgen, validate_worldgen,
+    },
 };
 
 const SHIPPED_WORLDGEN: &str =

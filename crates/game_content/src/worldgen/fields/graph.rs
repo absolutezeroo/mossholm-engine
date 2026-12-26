@@ -5,7 +5,7 @@ mod builder;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use game_voxel::is_valid_name;
+use game_voxel::registry::is_valid_name;
 
 use super::shape::ShapeSettings;
 use super::{ClimateFields, FieldNode, Fractal, MAX_FIELD_OCTAVES, NoiseBasis};

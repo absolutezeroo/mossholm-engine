@@ -1,4 +1,4 @@
-use game_voxel::{MAX_MINING_PERCENT, MAX_MINING_TICKS, MIN_MINING_PERCENT, Mining, Tool};
+use game_voxel::mining::{MAX_MINING_PERCENT, MAX_MINING_TICKS, MIN_MINING_PERCENT, Mining, Tool};
 use proptest::prelude::*;
 
 use super::*;

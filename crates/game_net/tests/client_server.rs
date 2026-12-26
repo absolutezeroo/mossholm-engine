@@ -29,7 +29,8 @@ use game_sim::{
     player_bundle,
 };
 use game_voxel::{
-    AIR_NAME, BlockDef, BlockFlags, BlockId, BlockRegistry, ChunkPos, ChunkRevision, SubBlockPos,
+    AIR_NAME, BlockFlags, BlockId, BlockRegistry, ChunkPos, ChunkRevision, SubBlockPos,
+    registry::BlockDef,
 };
 use lightyear::core::tick::TickDuration;
 use lightyear::crossbeam::CrossbeamIo;

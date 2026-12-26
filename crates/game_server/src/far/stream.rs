@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 use bevy::prelude::*;
 use game_protocol::{FAR_VIEW_MAX, FarToClient, TilePayload};
-use game_voxel::TileKey;
+use game_voxel::far::TileKey;
 
 use super::FarLimits;
 use super::rings::{children, desired_tiles, nearest_distance_squared, parent};

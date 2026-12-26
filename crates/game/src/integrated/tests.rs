@@ -45,7 +45,7 @@ impl Drop for TempWorlds {
 fn shipped_content(
     config: &game_server::ServerConfig,
 ) -> (game_voxel::BlockRegistry, game_server::PackWorldgen) {
-    let packs = game_content::PackChoice::default();
+    let packs = game_content::blocks::PackChoice::default();
     game_server::load_content(&config.content_dir.value, &packs).unwrap()
 }
 

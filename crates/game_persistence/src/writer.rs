@@ -23,7 +23,7 @@ use std::thread::JoinHandle;
 
 use async_channel::{Receiver, Sender, TryRecvError, TrySendError};
 use game_protocol::ItemId;
-use game_voxel::BlockNameRow;
+use game_voxel::registry::BlockNameRow;
 use tokio::time::{Instant, timeout_at};
 
 use crate::database::{Database, OpenInfo, clock};

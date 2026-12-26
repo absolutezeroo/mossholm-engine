@@ -30,7 +30,10 @@
 
 use std::fmt;
 
-use game_voxel::{BlockRegistry, BlockType, ShapeTables};
+use game_voxel::{
+    BlockRegistry,
+    registry::{BlockType, ShapeTables},
+};
 
 use crate::bodies::PackBodies;
 use crate::items::ItemRegistry;
@@ -84,7 +87,7 @@ pub fn encode_preimage(
 /// ADR 0071 (version 19): the screen definitions in name order, each its name then its slot
 /// groups, values and actions as postcard lays [`ScreenDef`] out.
 ///
-/// [`ScreenDef`]: crate::ScreenDef
+/// [`ScreenDef`]: crate::screens::ScreenDef
 pub(crate) fn encode_screens(screens: &ScreenDefs, out: &mut Vec<u8>) {
     varint(screens.len(), out);
     for (name, screen) in screens.iter() {
@@ -98,7 +101,7 @@ pub(crate) fn encode_screens(screens: &ScreenDefs, out: &mut Vec<u8>) {
 /// ADR 0055 (version 18): the bodies in name order, each its name then its fields as [`Body`]
 /// lays them out, then an option of the number of the one players have.
 ///
-/// [`Body`]: crate::Body
+/// [`Body`]: crate::bodies::Body
 pub(crate) fn encode_bodies(bodies: &PackBodies, out: &mut Vec<u8>) {
     varint(bodies.iter().len(), out);
     for (name, body) in bodies.iter() {
@@ -388,7 +391,7 @@ fn string(text: &str, out: &mut Vec<u8>) {
 
 /// A type's press (ADR 0041): 0 for none, else 1, its property's index, per value an option of
 /// the one written, the faces per state (or none), and its sneaking byte.
-pub(crate) fn write_interact(interact: Option<&game_voxel::Interact>, out: &mut Vec<u8>) {
+pub(crate) fn write_interact(interact: Option<&game_voxel::interact::Interact>, out: &mut Vec<u8>) {
     let Some(interact) = interact else {
         out.push(0);
         return;
@@ -407,8 +410,8 @@ pub(crate) fn write_interact(interact: Option<&game_voxel::Interact>, out: &mut 
 }
 
 /// What a type leaves in its place (ADR 0033): an option of three optional names, by
-/// `game_voxel::Loss`, then whether the properties both have are kept, a `bool`.
-pub(crate) fn write_remains(remains: Option<&game_voxel::Remains>, out: &mut Vec<u8>) {
+/// `game_voxel::registry::Loss`, then whether the properties both have are kept, a `bool`.
+pub(crate) fn write_remains(remains: Option<&game_voxel::registry::Remains>, out: &mut Vec<u8>) {
     let Some(remains) = remains else {
         out.push(0);
         return;
@@ -429,7 +432,10 @@ pub(crate) fn write_remains(remains: Option<&game_voxel::Remains>, out: &mut Vec
 /// Where the cells of a type's blocks lie (ADR 0056): an option of each state's, three signed
 /// bytes, the parts a placement may start from, a byte each, and whether the others replace, a
 /// `bool`.
-pub(crate) fn write_multi_cell(multi_cell: Option<&game_voxel::MultiCell>, out: &mut Vec<u8>) {
+pub(crate) fn write_multi_cell(
+    multi_cell: Option<&game_voxel::registry::MultiCell>,
+    out: &mut Vec<u8>,
+) {
     let Some(multi_cell) = multi_cell else {
         out.push(0);
         return;
@@ -447,7 +453,7 @@ pub(crate) fn write_multi_cell(multi_cell: Option<&game_voxel::MultiCell>, out: 
 /// What mining a type takes (ADR 0021): an option of its ticks (a varint), an option of its tool
 /// class, the tier (a byte), whether it needs that tool (a `bool`) and the wrong-tool percent (a
 /// varint).
-pub(crate) fn write_mining(mining: Option<&game_voxel::Mining>, out: &mut Vec<u8>) {
+pub(crate) fn write_mining(mining: Option<&game_voxel::mining::Mining>, out: &mut Vec<u8>) {
     let Some(mining) = mining else {
         out.push(0);
         return;
@@ -468,7 +474,7 @@ pub(crate) fn write_mining(mining: Option<&game_voxel::Mining>, out: &mut Vec<u8
 /// A motion (ADR 0051): an option each of its drag (four `u16` varints, two `bool`s), its carry
 /// (the direction's index, a varint, two `bool`s) and its lift (the direction's index, two
 /// varints, the reach's byte, three `bool`s).
-pub(crate) fn write_motion(motion: &game_voxel::Motion, out: &mut Vec<u8>) {
+pub(crate) fn write_motion(motion: &game_voxel::motion::Motion, out: &mut Vec<u8>) {
     if let Some(drag) = motion.drag {
         out.push(1);
         for value in [drag.speed, drag.fall, drag.rise, drag.jump] {
@@ -502,7 +508,7 @@ pub(crate) fn write_motion(motion: &game_voxel::Motion, out: &mut Vec<u8>) {
 
 /// Unsigned LEB128, postcard's varint for lengths.
 /// A fluid motion's values in their encoded order (the snapshot's tuple order).
-pub(crate) const fn fluid_values(motion: &game_voxel::FluidMotion) -> [u16; 7] {
+pub(crate) const fn fluid_values(motion: &game_voxel::fluid::FluidMotion) -> [u16; 7] {
     [
         motion.half_life_ms,
         motion.sprint_half_life_ms,
@@ -529,7 +535,10 @@ fn varint(mut value: usize, out: &mut Vec<u8>) {
 /// A type's connection flags, one byte: bit 0 its sides join full faces (`connected`), bit 1
 /// its variants read the cells below and above (`tapered`). A `connected`
 /// type's byte is what it was (0 or 1): no layout moved.
-pub(crate) fn connection_flags(registry: &BlockRegistry, number: game_voxel::BlockType) -> u8 {
+pub(crate) fn connection_flags(
+    registry: &BlockRegistry,
+    number: game_voxel::registry::BlockType,
+) -> u8 {
     u8::from(registry.type_connects_full_faces(number))
         | u8::from(registry.type_connects_vertically(number)) << 1
 }
@@ -537,9 +546,12 @@ pub(crate) fn connection_flags(registry: &BlockRegistry, number: game_voxel::Blo
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::Body;
+    use crate::bodies::Body;
     use crate::items::ItemType;
-    use game_voxel::{AIR_NAME, BlockDef, BlockFlags, BlockId, BlockTypeDef, PropertyDef};
+    use game_voxel::{
+        AIR_NAME, BlockFlags, BlockId,
+        registry::{BlockDef, BlockTypeDef, PropertyDef},
+    };
 
     fn core() -> BlockRegistry {
         crate::test_support::shipped_registry()
@@ -565,7 +577,7 @@ mod tests {
         assert_eq!(ours, postcard::to_stdvec(&preimage).unwrap());
         // Review of K2: a type with surfaces (ADR 0051), one per state, a value past one
         // varint byte included.
-        let surfaced = crate::load_engine_pack(
+        let surfaced = crate::blocks::load_engine_pack(
             crate::test_support::ENGINE_DIR,
             crate::test_support::ENGINE_MANIFEST,
             &[

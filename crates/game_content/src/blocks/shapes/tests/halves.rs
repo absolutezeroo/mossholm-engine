@@ -303,8 +303,9 @@ fn a_block_stands_on_a_mixed_cell_by_its_parts_together() {
 #[test]
 fn a_mixed_cell_is_drawn_as_its_two_halves() {
     use game_voxel::{
-        BlockAppearances, BlockPos, ChunkMesh, ChunkPos, ChunkStorage, Neighbourhood, PaddedChunk,
-        mesh_greedy, mesh_naive,
+        BlockPos, ChunkPos, ChunkStorage,
+        appearance::BlockAppearances,
+        mesher::{ChunkMesh, Neighbourhood, PaddedChunk, mesh_greedy, mesh_naive},
     };
     let slab = "(color: (1, 2, 3), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])";
     let registry = load_engine_pack(
@@ -439,8 +440,9 @@ fn a_mixed_cell_is_drawn_as_its_two_halves() {
 #[test]
 fn a_mixed_cell_of_opaque_halves_hides_its_seam() {
     use game_voxel::{
-        BlockAppearances, BlockPos, ChunkPos, ChunkStorage, Neighbourhood, PaddedChunk,
-        mesh_greedy, mesh_naive,
+        BlockPos, ChunkPos, ChunkStorage,
+        appearance::BlockAppearances,
+        mesher::{Neighbourhood, PaddedChunk, mesh_greedy, mesh_naive},
     };
     let slab = |opaque: bool| {
         format!(

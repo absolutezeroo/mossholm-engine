@@ -1,5 +1,5 @@
 //! Cave entrances (`docs/specs/caves.md`): winding descents from the surface into
-//! the caves, from `caves.entrances` (`game_content::CaveEntrances`).
+//! the caves, from `caves.entrances` (`game_content::worldgen::CaveEntrances`).
 //!
 //! A grid of `cell` blocks gives each square one candidate, in one of its chunk columns chosen
 //! by a hash: a descent never leaves the chunk column it is anchored in, so a chunk only ever
@@ -17,7 +17,7 @@
 
 use std::sync::Arc;
 
-use game_content::{CaveEntrances, CaveLength};
+use game_content::worldgen::{CaveEntrances, CaveLength};
 use game_voxel::{CHUNK_SIZE, ChunkPos, LocalPos};
 
 use super::Caves;

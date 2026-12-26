@@ -1,6 +1,6 @@
 //! What moves of a block's look (ADR 0059): parts of it, each a few boxes, turned, slid and
 //! scaled as its state says and as time goes. Plain numbers, like the rest of a look: the mesher
-//! only says which cells have such parts ([`MovingCell`](crate::MovingCell)), and the client puts
+//! only says which cells have such parts ([`MovingCell`](crate::mesher::MovingCell)), and the client puts
 //! each box in place where it is drawn, so no mesh changes when a part moves.
 //!
 //! A part's boxes are stored turned as their state is, before its own moves; how it is held

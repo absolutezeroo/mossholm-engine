@@ -15,12 +15,14 @@
 //! most its chunk may hold ([`TimedWorld::max_per_chunk`]), until that chunk loads again.
 
 use super::{Bounded, MAX_REVERT_RETRY_TICKS};
-use game_content::{Timed, TimedEnd};
+use game_content::blocks::{Timed, TimedEnd};
 use game_sim::{
     FULL_SPEED, Process, ProcessEnd, ProcessRecord, Reached, TICK_HZ, process_seed, speed_of,
 };
 use game_voxel::{
-    BlockId, BlockPos, BlockRegistry, BlockType, CellTurn, ChunkPos, ChunkStorage, PropertyId,
+    BlockId, BlockPos, BlockRegistry, ChunkPos, ChunkStorage,
+    registry::{BlockType, PropertyId},
+    shape::CellTurn,
 };
 
 pub(crate) mod arrival;
@@ -167,7 +169,11 @@ pub(crate) struct Held {
 impl Rule {
     /// `content`'s rule for the type `block`; `None` when the world's registry has nothing of what it
     /// names (the content's loader checked it against its own).
-    fn new(content: &game_content::TimedRule, block: BlockType, names: &Names<'_>) -> Option<Self> {
+    fn new(
+        content: &game_content::blocks::TimedRule,
+        block: BlockType,
+        names: &Names<'_>,
+    ) -> Option<Self> {
         let registry = names.registry;
         let property = match &content.property {
             Some(name) => Some(registry.property_id(block, name)?),
@@ -205,7 +211,7 @@ impl Rule {
             .needs
             .iter()
             .chain(speed_tests)
-            .map(game_content::ResponseTest::reads)
+            .map(game_content::blocks::ResponseTest::reads)
             .sum();
         Some(Self {
             process: Process::new(&content.lasts_ms, content.jitter, end),
@@ -477,7 +483,7 @@ impl TimedRules {
             let block = registry.block_type(id);
             block.is_some_and(|block| self.looks.blocks.hold(block))
         };
-        let stops_sky = |id| game_voxel::is_sky_blocker(registry, id);
+        let stops_sky = |id| game_voxel::light::is_sky_blocker(registry, id);
         (self.looks.around.is_some() && (looked_for(from) || looked_for(to)))
             || (self.looks.up.is_some() && stops_sky(from) != stops_sky(to))
     }

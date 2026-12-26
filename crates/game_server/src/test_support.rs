@@ -110,7 +110,7 @@ pub(crate) fn hold_against_removal(path: &Path) -> std::fs::File {
 pub(crate) fn shipped_content() -> (BlockRegistry, PackWorldgen) {
     crate::load_content(
         Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content")),
-        &game_content::PackChoice::default(),
+        &game_content::blocks::PackChoice::default(),
     )
     .unwrap()
 }
@@ -157,7 +157,7 @@ pub(crate) fn copied_content(dir: &Path) -> PathBuf {
 /// seed 7.
 pub(crate) fn shipped_generator() -> WorldGenerator {
     let registry = game_content::test_support::shipped_registry();
-    let worldgen = game_content::load_worldgen(
+    let worldgen = game_content::worldgen::load_worldgen(
         include_str!("../../../content/mossholm_survival/worldgen.ron"),
         &registry,
     )
@@ -176,7 +176,7 @@ pub(crate) fn shipped_generator() -> WorldGenerator {
 /// sky through).
 pub(crate) fn entrance_generator() -> WorldGenerator {
     let registry = game_content::test_support::shipped_registry();
-    let mut worldgen = game_content::load_worldgen(
+    let mut worldgen = game_content::worldgen::load_worldgen(
         include_str!("../../../content/mossholm_survival/worldgen.ron"),
         &registry,
     )
@@ -260,7 +260,7 @@ pub(crate) fn grove_generator() -> WorldGenerator {
         .map(|(biome, ground)| placement(biome, ground))
         .concat(),
     );
-    let worldgen = game_content::load_worldgen(
+    let worldgen = game_content::worldgen::load_worldgen(
         &game_content::test_support::worldgen_with_features(src, &section),
         &registry,
     )

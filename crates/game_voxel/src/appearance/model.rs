@@ -1,6 +1,6 @@
 //! A look drawn from a free model (ADR 0076): quads anywhere in the cell and a little out of it,
 //! turned by any angle, each with its own part of an image. Plain numbers, like the rest of a look:
-//! the mesher only says which cells show one ([`ModelCell`](crate::ModelCell)), and the client
+//! the mesher only says which cells show one ([`ModelCell`](crate::mesher::ModelCell)), and the client
 //! draws its quads, whose corners stand in one table for every block.
 //!
 //! The states of a block share a quad's shape and so do blocks: each different one has a number,
@@ -267,7 +267,7 @@ impl ModelLooks {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{BlockAppearance, BlockAppearances, MovingLooks, MovingState};
+    use crate::appearance::{BlockAppearance, BlockAppearances, MovingLooks, MovingState};
 
     /// A quad of these corners, its image over it whole.
     fn quad(corners: [[i16; 3]; 4]) -> ModelQuad {

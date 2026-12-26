@@ -18,13 +18,13 @@ use crate::spatial::coords::LocalPos;
 /// under its bottom), and only blocks occluding all their faces darken the AO, so a non-opaque
 /// block shows the faces behind it. Ids missing from `registry` are opaque cubes. Each face
 /// takes its texture from `appearances` (the missing texture for an id without one); a face
-/// listed in its `random_rotation` gets [`FaceFlags::RANDOM_ROTATION`](crate::FaceFlags::RANDOM_ROTATION) and unrotated UVs:
+/// listed in its `random_rotation` gets [`FaceFlags::RANDOM_ROTATION`](crate::appearance::FaceFlags::RANDOM_ROTATION) and unrotated UVs:
 /// the terrain shader turns it by [`random_quarter_turns`] of the block's world position
 /// (ADR 0022, amendment of 2026-12-09), so the mesh does not depend on the position hash. The
 /// moving parts of a look and its free model are only listed ([`ChunkMesh::moving`],
 /// [`ChunkMesh::models`]), beside its shape or, when they are the whole of it, in place of it.
 ///
-/// [`random_quarter_turns`]: crate::random_quarter_turns
+/// [`random_quarter_turns`]: crate::appearance::random_quarter_turns
 // ponytail: two touching non-opaque blocks keep their shared faces, but for a cutout block's
 // (`culled_by_its_kind`) and those of looks that join without inner faces (`hidden_by_a_join`,
 // a translucent block's default); fluids have their own rule (`mesher/fluid.rs`).

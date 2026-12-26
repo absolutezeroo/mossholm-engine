@@ -5,7 +5,9 @@
 //! order of the cells never matters: a part finds the others beside it, what a part replaces no
 //! longer holds anything up. An edit's writes start with the cell it names.
 
-use game_voxel::{Aabb, BlockId, BlockPos, BlockRegistry, Cell, Face, Loss, ShapeVariant};
+use game_voxel::{
+    Aabb, BlockId, BlockPos, BlockRegistry, Cell, Face, registry::Loss, shape::ShapeVariant,
+};
 
 use super::trace::Obstruction;
 use super::{EditError, loaded_block};

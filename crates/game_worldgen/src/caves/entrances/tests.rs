@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use game_content::{CaveEntrances, CaveLength};
+use game_content::worldgen::{CaveEntrances, CaveLength};
 use game_voxel::{BlockId, BlockPos, CHUNK_SIZE, ChunkPos, ChunkStorage, LocalPos};
 
 use crate::WorldGenerator;
@@ -22,14 +22,14 @@ fn sparse_entrances() -> WorldGenerator {
     let caves = settings.caves.as_mut().unwrap();
     caves
         .terms
-        .retain(|term| matches!(term, game_content::CaveTerm::Tunnels { .. }));
+        .retain(|term| matches!(term, game_content::worldgen::CaveTerm::Tunnels { .. }));
     // Without biomes a chunk reads no cell beyond itself: rock between the surface and the
     // band is proved cave-free chunk by chunk.
     caves.biomes.clear();
     with_entrances(settings)
 }
 
-fn with_entrances(mut settings: game_content::WorldgenSettings) -> WorldGenerator {
+fn with_entrances(mut settings: game_content::worldgen::WorldgenSettings) -> WorldGenerator {
     settings.caves.as_mut().unwrap().entrances = Some(CaveEntrances {
         cell: 32,
         chance: 1.0,

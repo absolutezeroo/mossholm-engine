@@ -1,7 +1,7 @@
 //! What the server knows of the open sky (ADR 0042, amendment of the open sky).
 //!
 //! A chunk's **blockers** are its columns holding a cell the sky cannot fall through
-//! (`game_voxel::blocker_columns`, computed off the tick by the acquire task). A chunk's
+//! (`game_voxel::light::blocker_columns`, computed off the tick by the acquire task). A chunk's
 //! **open mask** is the columns with no blocker in any layer above it, to the world's top. The
 //! server knows each layer above a chunk one of three ways:
 //!
@@ -32,8 +32,8 @@ use game_persistence::SkyRow;
 use game_protocol::{SkyMask, WorldToClient};
 use game_sim::VoxelWorld;
 use game_voxel::{
-    BlockPos, BlockRegistry, CHUNK_SIZE, Cell, ChunkPos, ColumnMask, Face, LocalPos, WORLD_MAX_Y,
-    WORLD_MIN_Y, is_sky_blocker,
+    BlockPos, BlockRegistry, CHUNK_SIZE, Cell, ChunkPos, Face, LocalPos, WORLD_MAX_Y, WORLD_MIN_Y,
+    chunk::ColumnMask, light::is_sky_blocker,
 };
 use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, MessageSender};

@@ -236,9 +236,11 @@ fn a_saved_chunk_comes_back_with_its_mixed_cells() {
 #[test]
 fn a_mixed_cell_whose_material_left_the_pack_is_refused_until_its_half_is_removed() {
     let both = two_slabs();
-    let table = game_content::assign_block_ids(&both, &[]).unwrap().new_rows;
+    let table = game_content::blocks::assign_block_ids(&both, &[])
+        .unwrap()
+        .new_rows;
     let core = game_content::test_support::shipped_registry();
-    let now = game_content::assign_block_ids(&core, &table).unwrap();
+    let now = game_content::blocks::assign_block_ids(&core, &table).unwrap();
     let low = id(
         &both,
         "mossholm_survival:cobblestone_slab[half_cell=bottom]",
@@ -262,7 +264,7 @@ fn a_mixed_cell_whose_material_left_the_pack_is_refused_until_its_half_is_remove
             Err(RestoreError::InvalidCell)
         ));
         // The pack back: the cell whole.
-        let original = game_content::assign_block_ids(&both, &table).unwrap();
+        let original = game_content::blocks::assign_block_ids(&both, &table).unwrap();
         let back = SavedBlocks::of(Arc::new(original.registry));
         let (cells, _) = restore(pos, mixed.clone(), &back).unwrap();
         assert_eq!(
@@ -272,7 +274,8 @@ fn a_mixed_cell_whose_material_left_the_pack_is_refused_until_its_half_is_remove
         // The removal accepted: the half that remains, a cell the registry allows.
         let replayed = super::replay(&mixed).unwrap().cells;
         let cleaned =
-            game_voxel::remove_blocks(&replayed.blocks, replayed.parts.as_ref(), gone).unwrap();
+            game_voxel::chunk::remove_blocks(&replayed.blocks, replayed.parts.as_ref(), gone)
+                .unwrap();
         let cell = Cell {
             first: cleaned.blocks.get(local),
             second: cleaned
@@ -444,7 +447,7 @@ fn a_saved_chunk_is_loaded_an_unreadable_one_quarantined_and_neither_is_generate
 #[test]
 fn a_sky_answer_is_retried_ignored_or_carried() {
     use game_persistence::SkyRow;
-    use game_voxel::ColumnMask;
+    use game_voxel::chunk::ColumnMask;
 
     let generator = ChunkGenerator::from_fn(|_| ChunkStorage::Uniform(BlockId::AIR));
     let pos = ChunkPos::new(0, 0, 0);

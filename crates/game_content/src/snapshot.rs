@@ -29,10 +29,12 @@ mod shapes;
 
 use game_voxel::Face;
 use game_voxel::{
-    BlockRegistry, MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN, RegistryError, ShapeError,
+    BlockRegistry,
+    registry::{MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN, RegistryError},
+    shape::ShapeError,
 };
 #[cfg(test)]
-use game_voxel::{CONNECTION_VARIANTS, Motion};
+use game_voxel::{motion::Motion, shape::CONNECTION_VARIANTS};
 
 use crate::bodies::{PackBodies, PackBodiesError};
 use crate::content_hash::{CONTENT_HASH_VERSION, ContentHash, encode_preimage, hash_preimage};
@@ -155,7 +157,7 @@ impl ContentPreimage {
                 .map(|(_, name, flags, color)| (name.to_owned(), flags.0, color))
                 .collect(),
             types: (0..=u16::MAX)
-                .map(game_voxel::BlockType)
+                .map(game_voxel::registry::BlockType)
                 .zip(types)
                 .map(|(number, def)| {
                     let properties = def

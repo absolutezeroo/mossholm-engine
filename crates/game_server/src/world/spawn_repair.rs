@@ -16,7 +16,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use bevy::log::{info, warn};
-use game_content::ConsentToken;
+use game_content::missing::ConsentToken;
 use game_persistence::{
     BackupError, ChunkKey, DbError, HOW_TO_RESTORE, MetaChange, MetaKey, Request, Rewrite,
     peek_meta,

@@ -6,11 +6,11 @@ mod corners;
 mod halves;
 mod ramps;
 
-use game_voxel::{BlockFlags, BlockId, BlockRegistry, Footprint};
+use game_voxel::{BlockFlags, BlockId, BlockRegistry, shape::Footprint};
 
 use super::*;
 use crate::test_support::{ENGINE_DIR, ENGINE_MANIFEST};
-use crate::{LoadError, load_engine_pack};
+use crate::{LoadError, blocks::load_engine_pack};
 
 const AIR: &str = "(solid: false, opaque: false, color: (0, 0, 0))";
 
@@ -322,7 +322,7 @@ fn the_turn_of_each_state_comes_from_its_reserved_properties() {
         let state = values(&[("rotation", rotation)]);
         assert_eq!(turn_of(&state), CellTurn::about_y(quarters), "{rotation}");
         assert_eq!(fine_turn_of(&state), left, "{rotation}");
-        assert!(game_voxel::FINE_TURNS.contains(&left));
+        assert!(game_voxel::appearance::FINE_TURNS.contains(&left));
         let flipped = values(&[("rotation", rotation), ("half", "top")]);
         let turn = CellTurn::FLIP_Y.then(CellTurn::about_y(quarters));
         assert_eq!(turn_of(&flipped), turn, "{rotation}");
@@ -391,7 +391,7 @@ fn a_fence_is_selected_inside_its_cell_and_its_snapshot_verifies() {
         registry.selection(fence),
         &Shape::selection(vec![bx([6, 0, 6], [10, 16, 10])]).unwrap()
     );
-    crate::build_snapshot(
+    crate::snapshot::build_snapshot(
         &registry,
         &Default::default(),
         &Default::default(),

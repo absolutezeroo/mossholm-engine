@@ -9,7 +9,7 @@ mod batch;
 use std::num::NonZeroU16;
 
 use game_protocol::{ItemId, PlayerId};
-use game_voxel::{MAX_BLOCK_NAME_LEN, is_valid_name};
+use game_voxel::registry::{MAX_BLOCK_NAME_LEN, is_valid_name};
 
 use crate::DbError;
 

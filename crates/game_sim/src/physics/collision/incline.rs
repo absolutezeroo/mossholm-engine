@@ -12,7 +12,7 @@
 //! They agree exactly (`height(t) <= y` is `t <= farthest(y)`), so a box resting on the ramp is
 //! never found inside it. Both are asked within one cell: every product stays under 2^25.
 
-use game_voxel::{Aabb, Face, Ramp, SUB_BLOCK_UNITS, SubBlockPos};
+use game_voxel::{Aabb, Face, SUB_BLOCK_UNITS, SubBlockPos, shape::Ramp};
 
 use super::{Axis, clamp_axis, span};
 

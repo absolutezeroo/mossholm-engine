@@ -156,9 +156,9 @@ fn a_roof_above_the_held_chunks_darkens_them_through_the_servers_sky() {
                 world.resource_mut::<ChunkMessages>().0.insert(pos, message);
                 world.resource_mut::<VoxelWorld>().insert_chunk(pos, chunk);
                 let blockers = if block == BlockId::AIR {
-                    game_voxel::ColumnMask::EMPTY
+                    game_voxel::chunk::ColumnMask::EMPTY
                 } else {
-                    game_voxel::ColumnMask::FULL
+                    game_voxel::chunk::ColumnMask::FULL
                 };
                 let mut messages = world.resource_mut::<ChunkMessages>();
                 sky.integrate(pos, blockers, SkyFacts::default(), &mut messages);
@@ -192,7 +192,7 @@ fn breaking_a_columns_only_blocker_opens_it_below_on_the_server() {
     game.step_until(|game| {
         game.pending(0) == 0 && Game::block(&game.clients[1].0, NEAR) == Some(BlockId::AIR)
     });
-    let mut open = game_voxel::ColumnMask::EMPTY;
+    let mut open = game_voxel::chunk::ColumnMask::EMPTY;
     open.insert(2, 0);
     assert_eq!(cached(&game), game_protocol::SkyMask::of(open));
 }

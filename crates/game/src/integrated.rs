@@ -51,7 +51,7 @@ use game_client::{
     AppState, LeaveSession, LeavingWork, LocalWorld, Said, ServerConnection, SessionReset,
     Transport, notify,
 };
-use game_content::ConsentToken;
+use game_content::missing::ConsentToken;
 use game_net::PROTOCOL_ID;
 use game_server::{ServerConfig, StartConsents};
 use lightyear::crossbeam::CrossbeamIo;

@@ -1,7 +1,7 @@
 use super::super::CaveSettings;
 use super::*;
 use crate::test_support::shipped_registry;
-use crate::{WorldgenSettings, load_worldgen, validate_worldgen};
+use crate::worldgen::{WorldgenSettings, load_worldgen, validate_worldgen};
 
 const SHIPPED_WORLDGEN: &str =
     include_str!("../../../../../../content/mossholm_survival/worldgen.ron");
@@ -131,7 +131,7 @@ fn caves_without_entrances_have_none() {
     let mut settings = with_entrances();
     caves(&mut settings).entrances = None;
     assert!(paths(&settings).is_empty());
-    let sealed = crate::parse_worldgen(include_str!(
+    let sealed = crate::worldgen::parse_worldgen(include_str!(
         "../../../../../game_worldgen/tests/data/worldgen_caves.ron"
     ))
     .unwrap();

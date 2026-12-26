@@ -104,7 +104,7 @@ static REGISTRY: LazyLock<BlockRegistry> = LazyLock::new(|| {
     .map(|(name, text)| (format!("{name}.ron"), (*text).to_owned()))
     .collect();
     files.sort();
-    game_content::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
+    game_content::blocks::load_engine_pack(ENGINE_DIR, ENGINE_MANIFEST, &files).unwrap()
 });
 
 /// The default state of `name`.
@@ -900,7 +900,7 @@ fn every_value_of_a_body_moves_it() {
         ("walk.sideways", |body| body.walk.sideways /= 2),
         ("walk.step_down", |body| body.walk.step_down = 0),
         ("walk.edge_guard", |body| {
-            body.walk.edge_guard = game_content::EdgeGuard::Always;
+            body.walk.edge_guard = game_content::bodies::EdgeGuard::Always;
         }),
         ("walk.step_height", |body| body.walk.step_height = 0),
         ("air.momentum", |body| body.air.momentum -= 1000),

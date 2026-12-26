@@ -26,7 +26,7 @@ use crate::env_check::{files_with, relative_path};
 use crate::{Result, workspace_root};
 use words::{Place, WordHit, words_in};
 
-/// The engine pack's namespace (`game_content::ENGINE_PACK_ID`).
+/// The engine pack's namespace (`game_content::pack::ENGINE_PACK_ID`).
 const ENGINE_NAMESPACE: &str = "mossholm";
 
 /// The blocks the engine pack defines, which engine code may name (`game_voxel::AIR_NAME`).

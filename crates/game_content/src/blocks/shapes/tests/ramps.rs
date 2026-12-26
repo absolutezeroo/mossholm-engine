@@ -1,6 +1,9 @@
 //! Ramps from a block's file: the way each state rises, what it offers, the snapshot, and the refusals.
 
-use game_voxel::{CellTurn, Face, FaceSupport};
+use game_voxel::{
+    Face,
+    shape::{CellTurn, FaceSupport},
+};
 
 use super::*;
 

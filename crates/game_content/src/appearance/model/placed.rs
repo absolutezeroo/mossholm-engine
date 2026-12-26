@@ -3,18 +3,21 @@
 use std::collections::BTreeMap;
 
 use game_voxel::{
-    BlockAppearance, BlockId, BlockRegistry, CellTurn, Face, FaceFlags, FaceTexture,
-    MODEL_NORMAL_UNITS, MODEL_UNITS, ModelCorner, ModelFace, ModelLooks, ModelQuad, ModelState,
-    Offset, Ramp,
+    BlockId, BlockRegistry, Face,
+    appearance::{
+        BlockAppearance, FaceFlags, FaceTexture, MODEL_NORMAL_UNITS, MODEL_UNITS, ModelCorner,
+        ModelFace, ModelLooks, ModelQuad, ModelState, Offset,
+    },
+    shape::{CellTurn, Ramp},
 };
 
 use super::{CORNERS, Corner, ModelElement, box_corner, image_place};
-use crate::Condition;
 use crate::appearance::layers::Layers;
 use crate::appearance::pack::Drawn;
 use crate::appearance::playing::meets;
 use crate::appearance::turned::{file_name_of, state_values};
 use crate::appearance::{AppearanceEntry, PackAppearances};
+use crate::blocks::Condition;
 
 /// A checked [`Model`](super::Model), its textures as layers.
 #[derive(Clone, PartialEq, Debug)]

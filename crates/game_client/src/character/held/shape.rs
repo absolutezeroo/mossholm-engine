@@ -9,8 +9,9 @@ use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use game_voxel::{
-    BlockAppearances, BlockFlags, BlockId, BlockRegistry, Face, FaceFlags, FaceTexture,
-    MODEL_UNITS, ModelQuad, Moved, texture_axes,
+    BlockFlags, BlockId, BlockRegistry, Face,
+    appearance::{BlockAppearances, FaceFlags, FaceTexture, MODEL_UNITS, ModelQuad, Moved},
+    mesher::texture_axes,
 };
 
 use crate::content::ItemPicture;

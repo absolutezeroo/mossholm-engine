@@ -27,14 +27,18 @@
 use std::net::IpAddr;
 
 use bevy::prelude::*;
-use game_content::{ItemRegistry, PackBodies, SnapshotError, build_snapshot};
+use game_content::{
+    bodies::PackBodies,
+    items::ItemRegistry,
+    snapshot::{SnapshotError, build_snapshot},
+};
 use game_net::{LinkFaults, PreGameChannel};
 use game_protocol::{
     PreGameToClient, PreGameToServer, RefusalReason, RegistrySnapshot, SnapshotPayload,
     WireContentHash,
 };
 use game_sim::{Blocks, Bodies, Items, Tick};
-use game_voxel::{BlockRegistry, MAX_SNAPSHOT_COMPRESSED_LEN};
+use game_voxel::{BlockRegistry, registry::MAX_SNAPSHOT_COMPRESSED_LEN};
 use lightyear::prelude::server::{ClientOf, TokenUserData};
 use lightyear::prelude::{
     Connected, ControlledBy, MessageReceiver, MessageSender, PeerAddr, PeerId, RemoteId,
@@ -590,7 +594,10 @@ mod tests {
     /// A registry past the snapshot's caps stops the start: nothing is inserted.
     #[test]
     fn a_registry_past_the_snapshot_caps_is_refused_at_start() {
-        use game_voxel::{AIR_NAME, BlockDef, BlockFlags, MAX_BLOCK_NAME_LEN};
+        use game_voxel::{
+            AIR_NAME, BlockFlags,
+            registry::{BlockDef, MAX_BLOCK_NAME_LEN},
+        };
 
         let name_len = MAX_BLOCK_NAME_LEN - "test:".len();
         let mut defs = vec![BlockDef {

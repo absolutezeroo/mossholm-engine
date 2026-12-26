@@ -6,7 +6,8 @@
 use std::fmt;
 
 use game_voxel::{
-    BlockId, BlockPos, ChunkPos, ChunkRevision, ColumnMask, Face, MAX_COMPRESSED_CHUNK_LEN,
+    BlockId, BlockPos, ChunkPos, ChunkRevision, Face,
+    chunk::{ColumnMask, MAX_COMPRESSED_CHUNK_LEN},
 };
 use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -44,7 +45,7 @@ pub enum WorldToClient {
         sky: SkyMask,
         /// The chunk's fluid layer, when one of its cells holds a fluid (ADR 0047): each cell's
         /// fluid state, air elsewhere. Checked like `payload`, then against the blocks
-        /// (`game_voxel::check_fluid_layers`).
+        /// (`game_voxel::fluid::check_fluid_layers`).
         fluids: Option<ChunkPayload>,
     },
     /// The client may forget this chunk. Idempotent: unloading an unknown chunk is not an

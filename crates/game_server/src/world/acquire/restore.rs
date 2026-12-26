@@ -3,8 +3,8 @@
 use game_persistence::{ChunkBlob, DbError, StoredChunk};
 use game_protocol::WorldToClient;
 use game_voxel::{
-    BlockId, BlockRegistry, Cell, ChunkPos, ChunkRevision, ChunkStorage, FluidLayerError, LocalPos,
-    check_fluid_layers,
+    BlockId, BlockRegistry, Cell, ChunkPos, ChunkRevision, ChunkStorage, LocalPos,
+    fluid::{FluidLayerError, check_fluid_layers},
 };
 
 use super::{ChunkCells, SavedBlocks};
@@ -22,7 +22,7 @@ pub enum RestoreError {
     /// A cell and its second part make no cell (`BlockRegistry::is_normal_cell`).
     #[error("a cell holds two parts that make no cell")]
     InvalidCell,
-    /// Its layers break the fluid rules (`game_voxel::check_fluid_layers`, ADR 0047).
+    /// Its layers break the fluid rules (`game_voxel::fluid::check_fluid_layers`, ADR 0047).
     #[error(transparent)]
     Fluids(FluidLayerError),
     /// The restored chunk does not become a `ChunkData` payload (a bug).

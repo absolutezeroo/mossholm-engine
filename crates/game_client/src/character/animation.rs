@@ -16,7 +16,7 @@
 //! This client's player sees its own body from its eyes in first person ([`first_person`]).
 //!
 //! Which clip plays for each movement, for what is mined with and for each emote, the gaits' strides and when an
-//! arm touches are the packs' ([`slots`], `game_content::CharacterAnimations`).
+//! arm touches are the packs' ([`slots`], `game_content::animations::CharacterAnimations`).
 
 mod carry;
 mod clips;
@@ -38,7 +38,7 @@ use std::time::Duration;
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use game_content::{BodySlot, ItemType};
+use game_content::{animations::BodySlot, items::ItemType};
 use game_net::{EmotePlayed, PlayerEmote};
 use game_protocol::MoveInput;
 use game_sim::{
@@ -956,7 +956,7 @@ mod tests {
     /// the arm never jumps.
     #[test]
     fn an_arm_that_changes_what_it_mines_with_does_not_jump() {
-        use game_content::InHand;
+        use game_content::animations::InHand;
         let mut said = clips::tests::shipped_animations();
         let mut other = said.mine[&InHand::Anything].clone();
         other.clip.clip = "walk".to_owned();

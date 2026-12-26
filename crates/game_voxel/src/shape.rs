@@ -19,7 +19,7 @@ pub use ramp::Ramp;
 
 use crate::spatial::fixed::{Aabb, SubBlockPos};
 use crate::spatial::raycast::Face;
-use crate::{BlockPos, SUB_BLOCK_SHIFT};
+use crate::{BlockPos, spatial::SUB_BLOCK_SHIFT};
 
 /// Sixteenths in a block: the grid of a box's corners.
 pub const GRID: u8 = 16;

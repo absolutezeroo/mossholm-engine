@@ -9,7 +9,11 @@ use super::entry::{AppearanceEntry, Connect, ConnectWith, MAX_FLUID_FOG_DISTANCE
 use super::files::TextureSet;
 use super::{model, moving, states};
 use crate::texture_meta::MAX_ANIMATION_SPEED;
-use crate::{BlockTag, Condition, ContentError, line_of, parse_hex_color};
+use crate::{
+    ContentError,
+    blocks::{BlockTag, Condition},
+    line_of, parse_hex_color,
+};
 
 /// Every block the entry's `connect` names is in the registry, when there is one, and every tag
 /// among `tags`.

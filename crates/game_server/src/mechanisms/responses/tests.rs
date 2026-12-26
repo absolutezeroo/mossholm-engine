@@ -494,7 +494,7 @@ fn a_piston_does_not_answer_what_it_pushes() {
 fn a_missing_block_leaves_no_rule() {
     let game = Game::answering();
     let mut content = Responds::default();
-    let rule = |block: &str| game_content::ResponseRule {
+    let rule = |block: &str| game_content::blocks::ResponseRule {
         on: vec![ResponseEvent::Changed],
         states: vec![true],
         test: None,

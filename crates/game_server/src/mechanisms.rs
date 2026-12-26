@@ -95,7 +95,7 @@ pub use spreads::{
 };
 
 /// The code ceiling of `collapse_max_cells` (ADR 0045): the content's own bound.
-pub const MAX_COLLAPSE_CELLS: usize = game_content::MAX_COLLAPSE_CELLS as usize;
+pub const MAX_COLLAPSE_CELLS: usize = game_content::blocks::MAX_COLLAPSE_CELLS as usize;
 
 pub(crate) use timed::TimedRows;
 pub use timed::{

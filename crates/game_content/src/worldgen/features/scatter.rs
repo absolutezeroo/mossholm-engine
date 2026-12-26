@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use game_voxel::{BlockId, BlockRegistry, Cell, FluidState};
+use game_voxel::{BlockId, BlockRegistry, Cell, fluid::FluidState};
 use serde::Deserialize;
 
 use super::{Groves, MAX_FEATURE_HEIGHT, MAX_GROUND, MAX_WEIGHT, Span};

@@ -24,7 +24,7 @@ static REGISTRY: LazyLock<BlockRegistry> = LazyLock::new(|| {
              shape(collision: ramp(from: {from}, to: {to}))])"
         )
     };
-    game_content::load_engine_pack(
+    game_content::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[

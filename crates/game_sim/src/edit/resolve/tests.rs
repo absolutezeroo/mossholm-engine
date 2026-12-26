@@ -26,7 +26,7 @@ impl Scene {
     /// a replaceable plant, a flower that needs a support, a post (not solid, not replaceable).
     fn new() -> Self {
         let slab = format!("(color: (1, 1, 1), components: [half_cell, {SLAB_SHAPE}])");
-        let registry = game_content::load_engine_pack(
+        let registry = game_content::blocks::load_engine_pack(
             ENGINE_DIR,
             ENGINE_MANIFEST,
             &[
@@ -290,7 +290,7 @@ fn nothing_is_placed_against_a_block_that_is_not_solid() {
 /// torch needing only the centre stands on a fence post's top.
 #[test]
 fn a_needed_support_is_compared_with_the_offered_one() {
-    let registry = game_content::load_engine_pack(
+    let registry = game_content::blocks::load_engine_pack(
         ENGINE_DIR,
         ENGINE_MANIFEST,
         &[

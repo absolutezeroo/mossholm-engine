@@ -5,11 +5,14 @@ mod types;
 
 use std::sync::LazyLock;
 
-use game_voxel::{AIR_NAME, BlockDef, BlockTypeDef, MAX_BLOCK_NAME_LEN, PropertyDef};
+use game_voxel::{
+    AIR_NAME,
+    registry::{BlockDef, BlockTypeDef, MAX_BLOCK_NAME_LEN, PropertyDef},
+};
 use proptest::prelude::*;
 
 use super::*;
-use crate::Body;
+use crate::bodies::Body;
 use crate::content_hash::content_hash;
 use game_voxel::BlockFlags;
 
@@ -124,8 +127,8 @@ fn typed_lamp() -> BlockRegistry {
                 shapes: vec![lamp_off_shapes(), lamp_on_shapes()],
                 // ADR 0042: lit, it glows.
                 light: vec![
-                    game_voxel::Emission::NONE,
-                    game_voxel::Emission::new(15, 10, 5).unwrap(),
+                    game_voxel::light::Emission::NONE,
+                    game_voxel::light::Emission::new(15, 10, 5).unwrap(),
                 ],
                 // ADR 0042 amendment of 2026-12-20: a lamp shade caps the sky at 9.
                 sky_cap: Some(9),
@@ -137,43 +140,43 @@ fn typed_lamp() -> BlockRegistry {
 }
 
 /// A bottom half: collides and is selected as it, offers its bottom face, hides the face below.
-fn lamp_off_shapes() -> game_voxel::StateShapes {
-    let half = game_voxel::Box16 {
+fn lamp_off_shapes() -> game_voxel::shape::StateShapes {
+    let half = game_voxel::shape::Box16 {
         min: [0; 3],
         max: [16, 8, 16],
     };
-    let mut support = [game_voxel::FaceSupport::None; 6];
-    support[game_voxel::Face::NegY as usize] = game_voxel::FaceSupport::Full;
-    game_voxel::StateShapes {
-        collision: game_voxel::Shape::collision(vec![half]).unwrap(),
-        selection: game_voxel::Shape::selection(vec![half]).unwrap(),
+    let mut support = [game_voxel::shape::FaceSupport::None; 6];
+    support[game_voxel::Face::NegY as usize] = game_voxel::shape::FaceSupport::Full;
+    game_voxel::shape::StateShapes {
+        collision: game_voxel::shape::Shape::collision(vec![half]).unwrap(),
+        selection: game_voxel::shape::Shape::selection(vec![half]).unwrap(),
         support,
         occludes: 1 << game_voxel::Face::NegY as u8,
         // Off, it needs the whole face below.
-        needs: Some(game_voxel::Need {
+        needs: Some(game_voxel::shape::Need {
             face: game_voxel::Face::NegY,
-            area: game_voxel::FaceSupport::Full,
+            area: game_voxel::shape::FaceSupport::Full,
         }),
     }
 }
 
 /// A full cube whose top offers only its 2 x 2 centre.
-fn lamp_on_shapes() -> game_voxel::StateShapes {
+fn lamp_on_shapes() -> game_voxel::shape::StateShapes {
     let mut rows = [0; 16];
     rows[7] = 0x0180;
     rows[8] = 0x0180;
-    let mut support = [game_voxel::FaceSupport::Full; 6];
+    let mut support = [game_voxel::shape::FaceSupport::Full; 6];
     support[game_voxel::Face::PosY as usize] =
-        game_voxel::FaceSupport::Footprint(game_voxel::Footprint(rows));
-    game_voxel::StateShapes {
-        collision: game_voxel::Shape::full(),
-        selection: game_voxel::Shape::full(),
+        game_voxel::shape::FaceSupport::Footprint(game_voxel::shape::Footprint(rows));
+    game_voxel::shape::StateShapes {
+        collision: game_voxel::shape::Shape::full(),
+        selection: game_voxel::shape::Shape::full(),
         support,
-        occludes: game_voxel::ALL_FACES,
+        occludes: game_voxel::shape::ALL_FACES,
         // Lit, only the centre below (the same footprint as its top: one table entry).
-        needs: Some(game_voxel::Need {
+        needs: Some(game_voxel::shape::Need {
             face: game_voxel::Face::NegY,
-            area: game_voxel::FaceSupport::Footprint(game_voxel::Footprint(rows)),
+            area: game_voxel::shape::FaceSupport::Footprint(game_voxel::shape::Footprint(rows)),
         }),
     }
 }
@@ -483,16 +486,16 @@ fn bodies_go_through_the_snapshot_and_hostile_ones_are_refused() {
     let tall = Body {
         half_width: Some(1500),
         height: Some(9000),
-        walk: crate::BodyWalk {
+        walk: crate::bodies::BodyWalk {
             speed: Some(3000),
-            edge_guard: Some(crate::EdgeGuard::Sneaking),
+            edge_guard: Some(crate::bodies::EdgeGuard::Sneaking),
             ..Default::default()
         },
-        swim: crate::BodySwim {
+        swim: crate::bodies::BodySwim {
             sink: Some(-250),
             ..Default::default()
         },
-        can: crate::BodyCan {
+        can: crate::bodies::BodyCan {
             fly: Some(false),
             ..Default::default()
         },

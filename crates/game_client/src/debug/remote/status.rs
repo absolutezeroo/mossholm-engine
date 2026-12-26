@@ -4,7 +4,7 @@
 
 use bevy::prelude::*;
 use bevy_remote::BrpResult;
-use game_content::StateDescription;
+use game_content::describe::StateDescription;
 use game_protocol::PROTOCOL_VERSION;
 use serde::Serialize;
 use serde_json::Value;
@@ -100,7 +100,7 @@ pub struct InspectorJson {
     pub edits: Vec<InspectedEditJson>,
 }
 
-/// One block state as the registry describes it (`game_content::describe_state`).
+/// One block state as the registry describes it (`game_content::describe::describe_state`).
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub struct StateJson {
     pub id: u16,
@@ -492,7 +492,7 @@ mod tests {
     use std::time::Duration;
 
     use game_sim::{MoveState, Tick};
-    use game_voxel::{BlockPos, Face, RayHit, SubBlockPos};
+    use game_voxel::{BlockPos, Face, SubBlockPos, spatial::RayHit};
     use serde_json::json;
 
     use super::*;

@@ -36,8 +36,8 @@ pub(crate) const DEADLINE: Duration = Duration::from_secs(60);
 /// the first windows of chunks never wait for generation.
 pub(crate) const PREGEN_RADIUS: i32 = 2;
 
-pub(crate) fn worldgen(registry: &BlockRegistry) -> game_content::WorldgenSettings {
-    game_content::load_worldgen(
+pub(crate) fn worldgen(registry: &BlockRegistry) -> game_content::worldgen::WorldgenSettings {
+    game_content::worldgen::load_worldgen(
         include_str!("../../../../content/mossholm_survival/worldgen.ron"),
         registry,
     )

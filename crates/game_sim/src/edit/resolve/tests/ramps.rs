@@ -1,6 +1,6 @@
 //! The hit on a ramp: anywhere on its incline, on its sides under it, nowhere over it.
 
-use game_voxel::{Face, Shape};
+use game_voxel::{Face, shape::Shape};
 
 use super::super::hit_on_selection;
 

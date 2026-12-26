@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use game_persistence::TimedRecord;
 use game_protocol::{Edit, PlaceAim};
-use game_voxel::{ColumnMask, Face, LocalPos};
+use game_voxel::{Face, LocalPos, chunk::ColumnMask};
 use proptest::prelude::*;
 
 use super::*;

@@ -1,7 +1,7 @@
 //! A cell of the world as bodies hit it and as the aim meets it.
 
 use game_sim::VoxelWorld;
-use game_voxel::{BlockId, BlockPos, BlockRegistry, RayCell};
+use game_voxel::{BlockId, BlockPos, BlockRegistry, spatial::RayCell};
 
 /// Unloaded chunks read as air: only for chunks outside the world (meshing waits for loaded
 /// neighbours), never for collision or aiming. The tests' reference for the meshing paths.
@@ -44,8 +44,8 @@ pub fn collision_cell<'r>(
 /// A shape's boxes for a [`RayCell`]: borrowed from the registry's tables, or owned when the
 /// shape was computed on read (a branching block, ADR 0034 amendment of 2026-12-21).
 fn boxes_of(
-    shape: std::borrow::Cow<'_, game_voxel::Shape>,
-) -> std::borrow::Cow<'_, [game_voxel::Box16]> {
+    shape: std::borrow::Cow<'_, game_voxel::shape::Shape>,
+) -> std::borrow::Cow<'_, [game_voxel::shape::Box16]> {
     match shape {
         std::borrow::Cow::Borrowed(shape) => std::borrow::Cow::Borrowed(shape.boxes()),
         std::borrow::Cow::Owned(shape) => std::borrow::Cow::Owned(shape.boxes().to_vec()),
