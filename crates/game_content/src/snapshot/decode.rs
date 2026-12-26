@@ -446,11 +446,20 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<Definitions, SnapshotEr
                 for _ in 0..count {
                     joins.push(reader.take()?);
                 }
+                let [conducts, points, climbs] = reader.take()?;
+                let count = reader.len("sides a signal lies on", MAX_STATES_PER_BLOCK)?;
+                let mut lies = Vec::with_capacity(count);
+                for _ in 0..count {
+                    let side: u8 = reader.take()?;
+                    let face = game_voxel::Face::ALL.get(usize::from(side)).copied();
+                    lies.push(face.ok_or(SnapshotError::BadSide(side))?);
+                }
                 Some(SignalShape {
                     joins,
-                    conducts: reader.take()?,
-                    points: reader.take()?,
-                    climbs: reader.take()?,
+                    conducts,
+                    points,
+                    climbs,
+                    lies,
                 })
             }
             tag => return Err(SnapshotError::BadOption(tag)),

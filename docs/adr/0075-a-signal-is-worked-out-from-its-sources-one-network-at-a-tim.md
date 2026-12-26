@@ -65,11 +65,27 @@ The owner did not like the first version: the wire did not join what it met as M
 3. **One rule for the look and the signal**: `BlockRegistry::wire_links` (`game_voxel`), read by the client's mesher and by the server. The elements of a look say where the wire must go for them to be drawn (`linked`). So the registry snapshot tells each type's sides, by state (protocol 34), and nothing else of its signals.
 4. **`reads` is a list**, each answer in its own `bool`, in some states (`when`), after a time of its state's (`delays`), of any signal or only of what is given through (`hears`). `stretches`: a signal shorter than the delay is answered all the same.
 5. **`compares`** shows the strongest signal of some sides, whole or less the strongest of others, or none when that one is stronger; `gives` may then give what the block `shows`.
-6. A block that compares takes the 64 states a type may have (four ways, sixteen strengths): its two ways to compare are two blocks, chosen when it is placed.
+6. A block that compares takes the 64 states a type may have (four ways, sixteen strengths): its two ways to compare are two blocks, chosen when it is placed (one block since the second amendment).
 
 Left out on purpose: a lone wire turned to a dot by hand, a torch that burns out when it flickers (`max_response_chain` and the delays bound it), what a container holds as a strength, a press told of a signal it does not touch, a block that watches another.
 
 Cost: a carrier reads up to 36 cells more where blocks beside it conduct; a change is told two blocks away instead of one, only in chunks that hold a carrier or a reader. An answer that takes its time is judged once a tick, after the strengths are written; judging a signal takes one event of the tick's budget a side it hears.
+
+## Second amendment of 2026-12-26: walls and ceilings, and what blocks of logic need
+
+The owner asked for more than Minecraft has: logic gates as blocks, as some of its mods give them, and wires that go upright, with the same behaviour and none of its cost. No gate is known to the engine: each is a file of the game pack. What it lacked for them:
+
+1. **A carrier says which side it lies on** (`carries`' `lies`, turned with its state). All that was said of the ground is said of that side: a wire goes four ways along it, climbs what stands on it, gives to the block it lies on. Two that lie on different sides join round the edge of the block both lie on, unless what is before that edge conducts, and in the corner between a block and the wall beside.
+2. **Still one rule** (`SignalTable::joined`, `game_voxel`): which two carriers join is asked once, the same from either, by the client's mesher, by the server's networks and by what wakes them. A table by block id holds what it reads, made with the registry.
+3. **`compares`' `subtracts` is asked by state**: one block weighs or takes away, as a press sets it.
+4. **`signal_beside`**, an event of `responds`: how strong a signal is changed there. `beside` does not tell it, or each beat of a long line would wake all that lies along it; only blocks that ask are told, and nothing is looked at when none of a world does.
+5. **A block type may have 256 states** (ADR 0033): a wire that lies six ways with sixteen strengths has 96, a comparator set by a press 128, a counter 256.
+
+A gate reads its two sides with `reads`, each remembered in a `bool`, a tenth of a second later (`stretches`), and gives by its state: a table of truth written in `gives`. What answers itself is bounded as before, by those delays.
+
+Left for later: wires of several colours that do not join, bundles of them, channels without a wire.
+
+Cost: a change near a carrier looks at the twelve cells over its edges instead of eight, only in a world whose blocks may lie on a side; each wire takes 96 block ids of 65,536.
 
 ## Pros and cons of the options
 

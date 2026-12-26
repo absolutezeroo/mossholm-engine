@@ -1,0 +1,12 @@
+// Block `mossholm_survival:signal_block`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// Gives a signal at full strength to all that is beside it, always (ADR 0075), and through no block: moved by a
+// piston, it is a switch.
+// `color` is only the map colour; the in-game look is in assets/blocks/signal_block.ron.
+(
+    mining: (ticks: 50),
+    color: (170, 24, 5),
+    tags: ["mossholm_survival:signals"],
+    components: [
+        signal(gives: [(level: 15)]),
+    ],
+)

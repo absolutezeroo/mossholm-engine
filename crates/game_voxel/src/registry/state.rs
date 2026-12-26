@@ -27,7 +27,7 @@ use crate::surface::{Climb, Surface};
 pub(super) use entry::{StateRef, TypeEntry};
 
 /// Most states one block type may have (ADR 0033 decision 1).
-pub const MAX_STATES_PER_BLOCK: usize = 64;
+pub const MAX_STATES_PER_BLOCK: usize = 256;
 
 /// A block type of this registry, in content order: in memory only, never stored nor sent.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
@@ -338,7 +338,9 @@ pub enum TypeError {
     #[error("block type {0:?}: its mining is out of bounds")]
     BadMining(String),
     /// The sides wires join it by list not one entry per state, or name a seventh side.
-    #[error("block type {0:?}: its signal needs one set of sides per state")]
+    #[error(
+        "block type {0:?}: its signal needs one set of sides per state, and one side it lies on for each or none"
+    )]
     BadSignal(String),
 }
 

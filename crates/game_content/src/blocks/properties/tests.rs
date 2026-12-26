@@ -108,25 +108,26 @@ fn every_property_error_is_reported() {
     }
 }
 
-/// 5 × 5 × 5 = 125 states: refused from the counts, before anything is expanded; and a
-/// range of 256 values alone is past the cap too.
+/// 5 × 5 × 11 = 275 states: refused from the counts, before anything is expanded; and
+/// so is a range of 256 values with one bool beside it.
 #[test]
 fn too_many_states_are_refused_before_expanding() {
     let five = || PropertyKind::Int(0, 4);
+    let eleven = PropertyKind::Int(0, 10);
     let errors = typed(
         "mossholm:thing",
-        &kinds(&[("a", five()), ("b", five()), ("c", five())]),
+        &kinds(&[("a", five()), ("b", five()), ("c", eleven)]),
         &BTreeMap::new(),
     )
     .unwrap_err();
     assert!(matches!(errors[..], [ContentError::TooManyStates { .. }]));
     assert_eq!(
         errors[0].to_string(),
-        "block `mossholm:thing` has 125 states (a 5 × b 5 × c 5), past the 64 a block may have"
+        "block `mossholm:thing` has 275 states (a 5 × b 5 × c 11), past the 256 a block may have"
     );
     let wide = typed(
         "mossholm:thing",
-        &kinds(&[("a", PropertyKind::Int(0, 255))]),
+        &kinds(&[("a", PropertyKind::Int(0, 255)), ("b", PropertyKind::Bool)]),
         &BTreeMap::new(),
     )
     .unwrap_err();

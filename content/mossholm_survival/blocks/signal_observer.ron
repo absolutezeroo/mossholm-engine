@@ -1,0 +1,27 @@
+// Block `mossholm_survival:signal_observer`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// Sees the block at its back change (ADR 0075): the block or its state, its fluid, or how strong the signal
+// there is. It then gives a signal by its front, the side of the player who placed it, for a tenth of a
+// second, through a whole block there too. Placed against a block, it watches that one.
+// `color` is only the map colour; the in-game look is in assets/blocks/signal_observer.ron.
+(
+    mining: (ticks: 30),
+    color: (98, 98, 98),
+    properties: { "on": bool },
+    tags: ["mossholm_survival:signals"],
+    components: [
+        orientable(family: facing),
+        signal(gives: [(when: { "on": true }, level: 15, sides: [front], through: [front])]),
+        responds(rules: [
+            (
+                on: [beside(sides: [back]), signal_beside(sides: [back])],
+                when: { "on": false },
+                do: [change(property: "on", action: set(value: "true"))],
+            ),
+            (
+                on: [after(ms: 100)],
+                when: { "on": true },
+                do: [change(property: "on", action: set(value: "false"))],
+            ),
+        ]),
+    ],
+)

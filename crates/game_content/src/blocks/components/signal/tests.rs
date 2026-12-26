@@ -143,18 +143,29 @@ fn a_reader_waits_and_answers_by_its_state() {
 /// What compares shows a strength as a carrier does, and gives it as strong.
 #[test]
 fn a_block_gives_as_much_as_it_shows() {
+    let power_alone = r#""power": int(0, 15)"#;
     let one = rule(
-        r#""power": int(0, 15)"#,
+        r#""power": int(0, 15), "whole": bool"#,
         r#"orientable(family: horizontal), signal(
             gives: [(shows: "power", sides: [back], through: [back])],
-            compares: (shows: "power", sides: [front], against: [left, right], subtracts: true))"#,
+            compares: (shows: "power", sides: [front], against: [left, right],
+                subtracts: { "whole": false }))"#,
     );
-    let by_state: Vec<u8> = (0..4).flat_map(|_| 0..16).collect();
+    // By name: `facing`, `power`, then `whole` the fastest.
+    let by_state: Vec<u8> = (0..4)
+        .flat_map(|_| (0..16).flat_map(|level| [level; 2]))
+        .collect();
     assert_eq!(one.gives[0].level, by_state);
     let compares = one.compares.unwrap();
-    assert!(compares.subtracts);
+    let less: Vec<bool> = (0..128).map(|state| state % 2 == 0).collect();
+    assert_eq!(compares.subtracts, less);
     assert_eq!(compares.shown.level, by_state);
-    assert_eq!(compares.shown.shows[20][3], 19);
+    assert_eq!(compares.shown.shows[41][3], 39);
+    let never = rule(
+        power_alone,
+        r#"signal(compares: (shows: "power", sides: [front], against: [left]))"#,
+    );
+    assert_eq!(never.compares.unwrap().subtracts, [false; 16]);
 }
 
 /// How strong a signal is stays the server's: what clients get is where a wire is drawn, for each way a
@@ -190,6 +201,12 @@ fn clients_get_where_wires_go() {
     let wire = shape(r#""power": int(0, 15)"#, wire).unwrap();
     assert_eq!(wire.joins, [game_voxel::shape::ALL_FACES; 16]);
     assert!(wire.points && wire.climbs && !wire.conducts);
+    assert!(wire.lies.is_empty(), "on the ground, however it is turned");
+    let leaning = r#"orientable(family: horizontal),
+        signal(carries: (shows: "power", lies: back, climbs: true, points: true))"#;
+    let leaning = shape(r#""power": int(0, 15)"#, leaning).unwrap();
+    let lies: Vec<_> = [PosZ, NegX, NegZ, PosX].map(|side| [side; 16]).concat();
+    assert_eq!(leaning.lies, lies, "facing north, east, south, west");
     assert!(shape(on, "signal(conducts: true)").unwrap().conducts);
 }
 
@@ -220,9 +237,9 @@ fn the_shipped_blocks_give_carry_and_read() {
     assert!(wire.climbs && wire.points);
     let repeater = of("signal_repeater");
     assert!(!repeater.gives.is_empty() && repeater.reads.len() == 2);
-    for (name, subtracts) in [("signal_comparator", false), ("signal_subtractor", true)] {
-        assert_eq!(of(name).compares.as_ref().unwrap().subtracts, subtracts);
-    }
+    let compares = of("signal_comparator").compares.as_ref().unwrap();
+    let less = compares.subtracts.iter().filter(|&&less| less);
+    assert_eq!((compares.subtracts.len(), less.count()), (128, 64));
 }
 
 #[test]
@@ -253,6 +270,23 @@ fn what_no_signal_may_be_is_told() {
             power,
             r#"signal(carries: (shows: "power", sides: [up, down], points: true))"#,
             "`points` without a side to point to",
+        ),
+        (
+            power,
+            r#"signal(carries: (shows: "power", lies: back, sides: [front, back], climbs: true))"#,
+            "`climbs` without a side to climb by",
+        ),
+        (
+            power,
+            r#"signal(compares: (shows: "power", sides: [front], against: [left],
+                subtracts: { "power": 3 }))"#,
+            "`subtracts` names `power`, which says what came of it",
+        ),
+        (
+            power,
+            r#"signal(compares: (shows: "power", sides: [front], against: [left],
+                subtracts: { "gone": true }))"#,
+            "`subtracts`",
         ),
         (
             on,

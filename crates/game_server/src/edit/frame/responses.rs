@@ -61,6 +61,11 @@ impl Answered {
         self.linked_alike.contains(&index)
     }
 
+    /// The records `made`, the last there are, come from `generation` rules.
+    pub(in crate::edit) fn made(&mut self, made: Range<usize>, generation: u16) {
+        self.made.push((made, generation));
+    }
+
     /// How many rules the record `index` comes from.
     pub(in crate::edit) fn generation(&self, index: usize) -> u16 {
         let after = self.made.partition_point(|(range, _)| range.end <= index);
@@ -190,7 +195,7 @@ impl FrameEdits {
         let start = self.records.len();
         if let Some(to) = run.to {
             match self.change(ctx, bodies, run.at, run.from, to) {
-                Changing::Made(_) => self.answered.made.push((start..self.records.len(), next)),
+                Changing::Made(_) => self.answered.made(start..self.records.len(), next),
                 Changing::Later => {
                     responses.put_off = responses.put_off.saturating_add(1);
                     let due = ctx.now.saturating_add(limits.retry_ticks.max(1));
@@ -269,7 +274,27 @@ impl FrameEdits {
         // Those time changed before their chunk came: no record says them.
         let arrived = self.aged.arrived().iter();
         let arrived = arrived.map(|&pos| (pos, Event::Changed, 0));
-        for (changed, own, generation) in records.chain(arrived) {
+        let changes = records.chain(arrived);
+        // Told apart, to the blocks that ask for it alone: a wire changes far more often than a block.
+        let asked = if rules.answers_strengths() {
+            signalled.clone()
+        } else {
+            0..0
+        };
+        for (index, record) in asked
+            .clone()
+            .zip(self.records.get(asked).unwrap_or_default())
+        {
+            let generation = self.answered.generation(index);
+            for face in Face::ALL {
+                let at = face.neighbor(record.pos);
+                if may_answer(at) {
+                    let event = Event::SignalBeside(face.opposite());
+                    told.tell(responses, at, event, generation);
+                }
+            }
+        }
+        for (changed, own, generation) in changes {
             let beside = Face::ALL
                 .into_iter()
                 .map(|face| (face.neighbor(changed), Event::Beside(face.opposite())));

@@ -399,7 +399,11 @@ mod tests {
         let looks = ModelLooks::new(vec![None, state(vec![face(floor(4), true), arm])]);
         for links in Links::all() {
             let drawn = looks.faces(BlockId(1), Moved::default(), 0, links).count();
-            assert_eq!(drawn, 1 + usize::from(links.goes(Face::NegZ)), "{links:?}");
+            assert_eq!(
+                drawn,
+                1 + usize::from(links.goes(Face::NegY, Face::NegZ)),
+                "{links:?}"
+            );
         }
     }
 

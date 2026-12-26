@@ -1,0 +1,34 @@
+// Block `mossholm_survival:signal_latch`. Format: `BlockEntry` in crates/game_content/src/blocks.rs.
+// Remembers which of its sides had a signal last (ADR 0075): one from the left of the player who placed it
+// turns it on, one from the right turns it off, and a press does either. On, it gives one by its back,
+// away from the player; off, by its front.
+// `color` is only the map colour; the in-game look is in assets/blocks/signal_latch.ron.
+(
+    mining: (ticks: 10),
+    color: (125, 125, 125),
+    opaque: false,
+    properties: { "on": bool, "reset": bool, "set": bool },
+    tags: ["mossholm_survival:signals"],
+    components: [
+        orientable(family: horizontal),
+        requires_support(side: below),
+        shape(collision: boxes([(0, 0, 0, 16, 2, 16)]), selection: boxes([(0, 0, 0, 16, 2, 16)])),
+        interact(property: "on", action: toggle),
+        signal(
+            gives: [
+                (when: { "on": true }, level: 15, sides: [back], through: [back]),
+                (when: { "on": false }, level: 15, sides: [front], through: [front]),
+            ],
+            reads: [
+                (
+                    remembers: "set", sides: [right],
+                    rises: [change(property: "on", action: set(value: "true"))],
+                ),
+                (
+                    remembers: "reset", sides: [left],
+                    rises: [change(property: "on", action: set(value: "false"))],
+                ),
+            ],
+        ),
+    ],
+)

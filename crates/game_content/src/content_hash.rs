@@ -45,7 +45,7 @@ use crate::skies::PackSkies;
 
 /// Version of the hashed encoding: the first byte hashed, so a change of encoding never
 /// collides with an old hash.
-pub const CONTENT_HASH_VERSION: u8 = 23;
+pub const CONTENT_HASH_VERSION: u8 = 24;
 
 /// A content hash. `Display` is 64 lowercase hex digits.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -512,6 +512,8 @@ pub(crate) fn write_signal(signal: Option<&game_voxel::registry::SignalShape>, o
     varint(signal.joins.len(), out);
     out.extend_from_slice(&signal.joins);
     out.extend([signal.conducts, signal.points, signal.climbs].map(u8::from));
+    varint(signal.lies.len(), out);
+    out.extend(signal.lies.iter().map(|&side| side as u8));
 }
 
 /// A motion (ADR 0051): an option each of its drag (four `u16` varints, two `bool`s), its carry

@@ -187,7 +187,7 @@ impl FrameEdits {
                 // As an edit: the chunk must not unload before the change is saved.
                 ctx.residency.mark_modified_by_flow(at.chunk());
             }
-            if before.is_some_and(|before| ctx.registry.links_alike(before, cell)) {
+            if before.is_some_and(|before| ctx.registry.signal_table().alike(before, cell)) {
                 self.answered.linked_alike(self.records.len());
             }
             self.record(ctx.messages, at, cell, fluid);

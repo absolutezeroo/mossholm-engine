@@ -1,0 +1,125 @@
+// Appearance of `mossholm_survival:signal_nand` (client side, ADR 0022). Format: `AppearanceEntry` in
+// crates/game_content/src/appearance.rs; a texture is a file of assets/textures/blocks/. Faithful
+// 32x's textures (CREDITS.md).
+//
+// A plate with its name, read from the front, and what comes and goes on it (`model`, ADR 0076): a lamp by
+// each side a signal comes by, and a torch by the back, where it goes out.
+(
+    textures: all("smooth_stone"),
+    body: false,
+    model: elements([
+        (from: (0, 0, 0), to: (16, 2, 16), texture: "smooth_stone"),
+        (
+            from: (0, 2.0625, 7.5), to: (16, 2.0625, 8.5), texture: "copper_block",
+            faces: { up: () },
+        ),
+        (
+            from: (7.5, 2.0625, 8.5), to: (8.5, 2.0625, 16), texture: "copper_block",
+            faces: { up: () },
+        ),
+        (
+            from: (15.5, 2.125, 1), to: (16.5, 2.125, 6), texture: "coal_block",
+            faces: { up: () },
+        ),
+        (
+            from: (12.5, 2.125, 1), to: (13.5, 2.125, 6), texture: "coal_block",
+            faces: { up: () },
+        ),
+        (
+            from: (14.5, 2.125, 3), to: (15.5, 2.125, 5), texture: "coal_block",
+            faces: { up: () },
+        ),
+        (
+            from: (13.5, 2.125, 2), to: (14.5, 2.125, 4), texture: "coal_block",
+            faces: { up: () },
+        ),
+        (
+            from: (8.5, 2.125, 5), to: (11.5, 2.125, 6), texture: "coal_block",
+            faces: { up: () },
+        ),
+        (
+            from: (10.5, 2.125, 1), to: (11.5, 2.125, 5), texture: "coal_block",
+            faces: { up: () },
+        ),
+        (
+            from: (8.5, 2.125, 1), to: (9.5, 2.125, 5), texture: "coal_block",
+            faces: { up: () },
+        ),
+        (
+            from: (9.5, 2.125, 3), to: (10.5, 2.125, 4), texture: "coal_block",
+            faces: { up: () },
+        ),
+        (
+            from: (6.5, 2.125, 1), to: (7.5, 2.125, 6), texture: "coal_block",
+            faces: { up: () },
+        ),
+        (
+            from: (3.5, 2.125, 1), to: (4.5, 2.125, 6), texture: "coal_block",
+            faces: { up: () },
+        ),
+        (
+            from: (5.5, 2.125, 3), to: (6.5, 2.125, 5), texture: "coal_block",
+            faces: { up: () },
+        ),
+        (
+            from: (4.5, 2.125, 2), to: (5.5, 2.125, 4), texture: "coal_block",
+            faces: { up: () },
+        ),
+        (
+            from: (1.5, 2.125, 1), to: (2.5, 2.125, 6), texture: "coal_block",
+            faces: { up: () },
+        ),
+        (
+            from: (0.5, 2.125, 5), to: (1.5, 2.125, 6), texture: "coal_block",
+            faces: { up: () },
+        ),
+        (
+            from: (0.5, 2.125, 1), to: (1.5, 2.125, 2), texture: "coal_block",
+            faces: { up: () },
+        ),
+        (
+            from: (-0.5, 2.125, 2), to: (0.5, 2.125, 5), texture: "coal_block",
+            faces: { up: () },
+        ),
+        (
+            when: { "left": false },
+            from: (2, 2, 7), to: (4, 4, 9), texture: "redstone_torch_off", shaded: false,
+            faces: { up: (uv: (7, 6, 9, 8)), front: (uv: (7, 6, 9, 8)), back: (uv: (7, 6, 9, 8)), left: (uv: (7, 6, 9, 8)), right: (uv: (7, 6, 9, 8)) },
+        ),
+        (
+            when: { "left": true },
+            from: (2, 2, 7), to: (4, 4, 9), texture: "redstone_torch", shaded: false,
+            faces: { up: (uv: (7, 6, 9, 8)), front: (uv: (7, 6, 9, 8)), back: (uv: (7, 6, 9, 8)), left: (uv: (7, 6, 9, 8)), right: (uv: (7, 6, 9, 8)) },
+        ),
+        (
+            when: { "right": false },
+            from: (12, 2, 7), to: (14, 4, 9), texture: "redstone_torch_off", shaded: false,
+            faces: { up: (uv: (7, 6, 9, 8)), front: (uv: (7, 6, 9, 8)), back: (uv: (7, 6, 9, 8)), left: (uv: (7, 6, 9, 8)), right: (uv: (7, 6, 9, 8)) },
+        ),
+        (
+            when: { "right": true },
+            from: (12, 2, 7), to: (14, 4, 9), texture: "redstone_torch", shaded: false,
+            faces: { up: (uv: (7, 6, 9, 8)), front: (uv: (7, 6, 9, 8)), back: (uv: (7, 6, 9, 8)), left: (uv: (7, 6, 9, 8)), right: (uv: (7, 6, 9, 8)) },
+        ),
+        (
+            when: { "left": true, "right": true },
+            from: (7, 2, 12), to: (9, 7, 14), texture: "redstone_torch_off", shaded: false,
+            faces: { up: (uv: (7, 6, 9, 8)), front: (uv: (7, 6, 9, 11)), back: (uv: (7, 6, 9, 11)), left: (uv: (7, 6, 9, 11)), right: (uv: (7, 6, 9, 11)) },
+        ),
+        (
+            when: { "left": true, "right": false },
+            from: (7, 2, 12), to: (9, 7, 14), texture: "redstone_torch", shaded: false,
+            faces: { up: (uv: (7, 6, 9, 8)), front: (uv: (7, 6, 9, 11)), back: (uv: (7, 6, 9, 11)), left: (uv: (7, 6, 9, 11)), right: (uv: (7, 6, 9, 11)) },
+        ),
+        (
+            when: { "left": false, "right": true },
+            from: (7, 2, 12), to: (9, 7, 14), texture: "redstone_torch", shaded: false,
+            faces: { up: (uv: (7, 6, 9, 8)), front: (uv: (7, 6, 9, 11)), back: (uv: (7, 6, 9, 11)), left: (uv: (7, 6, 9, 11)), right: (uv: (7, 6, 9, 11)) },
+        ),
+        (
+            when: { "left": false, "right": false },
+            from: (7, 2, 12), to: (9, 7, 14), texture: "redstone_torch", shaded: false,
+            faces: { up: (uv: (7, 6, 9, 8)), front: (uv: (7, 6, 9, 11)), back: (uv: (7, 6, 9, 11)), left: (uv: (7, 6, 9, 11)), right: (uv: (7, 6, 9, 11)) },
+        ),
+    ]),
+)

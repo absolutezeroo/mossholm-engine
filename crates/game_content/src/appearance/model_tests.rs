@@ -437,10 +437,14 @@ fn an_element_is_drawn_where_its_wire_goes() {
         assert!(drawn.into_iter().all(|links| count(links) == 1), "{linked}");
         assert_eq!(count(not), 0, "{linked}");
     }
-    for linked in ["{}", "{ up: any }"] {
-        let errors = wire(linked).unwrap_err();
-        assert!(errors[0].contains("each names some of"), "{errors:?}");
-    }
+    let errors = wire("{}").unwrap_err();
+    assert!(errors[0].contains("each names a side"), "{errors:?}");
+    // On the ground it goes neither up nor down.
+    let errors = wire("{ up: any }").unwrap_err();
+    assert!(
+        errors[0].contains("the four sides around the one it `lies` on"),
+        "{errors:?}"
+    );
     let errors = element(&format!("linked: [{{ front: any }}], {part}")).unwrap_err();
     assert!(errors[0].contains("whose `signal` `points`"), "{errors:?}");
 }
@@ -504,32 +508,54 @@ fn the_shipped_signal_blocks_are_drawn_as_they_work() {
             .collect()
     };
     let half = MODEL_UNITS / 2;
-    // North, east, south, west.
-    let ends = [(2, 0), (0, MODEL_UNITS), (2, MODEL_UNITS), (0, 0)];
-    for (side, (axis, end)) in ends.into_iter().enumerate() {
-        let mut links = [None; 4];
-        links[side] = Level;
-        let line = corners("copper_wire[power=7]", links);
-        assert_eq!(line.len(), 1, "one line to side {side}");
-        for [at, _] in &line[0] {
-            assert!(at[axis] == half || at[axis] == end, "side {side}: {at:?}");
-            assert!(at[1] < 16);
+    // On the ground, a wall and a ceiling, away from which it faces.
+    for (facing, lies) in [
+        ("up", Face::NegY),
+        ("down", Face::PosY),
+        ("north", Face::PosZ),
+        ("south", Face::NegZ),
+        ("east", Face::NegX),
+        ("west", Face::PosX),
+    ] {
+        let place = |face: Face| {
+            let offset = face.offset();
+            let axis = offset.iter().position(|&along| along != 0).unwrap();
+            let end = if offset[axis] > 0 { MODEL_UNITS } else { 0 };
+            (axis, end)
+        };
+        let (deep, ground) = place(lies);
+        let state = format!("copper_wire[facing={facing},power=7]");
+        for (side, way) in game_voxel::registry::ways_along(lies)
+            .into_iter()
+            .enumerate()
+        {
+            let (axis, end) = place(way);
+            let mut links = [None; 4];
+            links[side] = Level;
+            let line = corners(&state, links);
+            assert_eq!(line.len(), 1, "{facing}: one line to {way:?}");
+            for [at, _] in &line[0] {
+                let along = at[axis];
+                assert!(along == half || along == end, "{facing} {way:?}: {at:?}");
+                assert!((at[deep] - ground).abs() < 16, "{facing} {way:?}: {at:?}");
+            }
+            links[side] = Up;
+            let wall = corners(&state, links).pop().unwrap();
+            for [at, _] in &wall {
+                assert!((at[axis] - end).abs() < 8, "{facing} {way:?}: {at:?}");
+            }
+            // Up to the wire over it.
+            let top = MODEL_UNITS - ground;
+            assert!(wall.iter().any(|[at, _]| at[deep] == top));
         }
-        links[side] = Up;
-        let wall = corners("copper_wire[power=7]", links).pop().unwrap();
-        for [at, _] in &wall {
-            assert!((at[axis] - end).abs() < 8, "side {side}: {at:?}");
-        }
-        // Up to the wire over it.
-        assert!(wall.iter().any(|[at, _]| at[1] == MODEL_UNITS));
     }
     // Two lines of a corner, and its dot.
     assert_eq!(
-        corners("copper_wire[power=0]", [Level, Level, None, None]).len(),
+        corners("copper_wire[facing=up,power=0]", [Level, Level, None, None]).len(),
         3
     );
     assert_eq!(
-        corners("copper_wire[power=0]", [Level, None, Level, None]).len(),
+        corners("copper_wire[facing=up,power=0]", [Level, None, Level, None]).len(),
         2
     );
 
@@ -562,10 +588,10 @@ fn the_shipped_signal_blocks_are_drawn_as_they_work() {
     );
 
     // The images' arrows point to their top: to the south, the back of one that faces north.
-    for name in ["signal_repeater", "signal_comparator", "signal_subtractor"] {
+    for name in ["signal_repeater", "signal_comparator"] {
         let state = match name {
             "signal_repeater" => "[delay=1,facing=north,locked=false,on=false]",
-            _ => "[facing=north,power=0]",
+            _ => "[facing=north,power=0,subtracts=false]",
         };
         let quads = corners(&format!("{name}{state}"), Links::CROSS.0);
         let top = quads.iter().find(|quad| {

@@ -129,3 +129,15 @@ needed a script.
 Options not taken: the component as server data (the client would show an empty cell for a round
 trip at each break); a list of drops or chances (items come with I1, and a random result could not
 be predicted); a state in full in place of `keeps` (a pack would write one line per state).
+
+## Amendment of 2026-12-26 (Proposed): 256 states
+
+A block type may have **256 states**, not 64. ADR 0057 kept 64 until a pack needed more: the game pack's
+signals do (ADR 0075). A wire that lies on any of six sides with sixteen strengths has 96 states, a
+comparator set by a press 128, a counter 256.
+
+256 is what the format already held (a value of a property is one byte, a state's place a `u16`), so
+nothing else changes: the count is still made before anything is expanded, a file past it is refused with
+each property's number of values, and the snapshot's decoder holds the same cap. A client of an earlier
+version would refuse such a block: protocol 38. The other bound stays the 65,536 ids of a world, which
+`cargo xtask content-report` counts: what is unbounded or the server's alone still goes in a block entity.

@@ -184,7 +184,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
 - **`registry::behaviour`** `crates/game_voxel/src/registry/behaviour.rs`: What a block does in the world, read by its state: its light, how it moves a body, its fluid, what a press or its removal makes of it.
   - uses: `cell`, `chunk::storage`, `fluid`, `interact`, `light`, `mining`, `motion`, `registry`, `registry::state`, `spatial::raycast`, `surface`
 - **`registry::build`** `crates/game_voxel/src/registry/build.rs`: Builds a registry from its definitions, its types and its tags, or says why it cannot.
-  - uses: `chunk::storage`, `fluid`, `registry`, `registry::shapes`, `registry::state`, `registry::state::entry`, `registry::state_key`, `shape`, `spatial::raycast`
+  - uses: `chunk::storage`, `fluid`, `registry`, `registry::shapes`, `registry::signal`, `registry::state`, `registry::state::entry`, `registry::state_key`, `shape`, `spatial::raycast`
   - used by: `registry::geometry`
 - **`registry::geometry`** `crates/game_voxel/src/registry/geometry.rs`: What shape a block has where it stands: what it needs and offers, what a body collides with, and the variant its neighbours choose.
   - uses: `cell`, `chunk::storage`, `registry`, `registry::build`, `registry::shapes`, `registry::state`, `registry::state::entry`, `shape`, `spatial::raycast`
@@ -195,20 +195,20 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - uses: `shape`, `spatial::raycast`
   - used by: `registry::build`, `registry::geometry`, `game_content::content_hash`, `game_content::report::size`, `game_content::snapshot::shapes`
 - **`registry::signal`** `crates/game_voxel/src/registry/signal.rs`: Where a wire goes (ADR 0075): the blocks it is drawn towards, which are also those it gives its signal to.
-  - uses: `cell`, `chunk::storage`, `registry`, `registry::state`, `registry::state::entry`, `shape`, `spatial::raycast`
-  - used by: `appearance::model`, `mesher::models`, `registry::state`, `registry::state::entry`, `game_content::appearance::model`, `game_content::appearance::model::placed`, `game_content::blocks::components::signal`, `game_content::content_hash`, `game_content::snapshot::decode`, `game_client::character::held::shape`
+  - uses: `cell`, `chunk::storage`, `registry`, `registry::state`, `shape`, `spatial::raycast`
+  - used by: `appearance::model`, `mesher::models`, `registry::build`, `registry::state`, `registry::state::entry`, `game_content::appearance::model`, `game_content::appearance::model::check`, `game_content::blocks::components::signal`, `game_content::content_hash`, `game_content::snapshot::decode`, `game_client::character::held::shape`, `game_server::edit::frame::signals` and 1 more
 - **`registry::state`** `crates/game_voxel/src/registry/state.rs`: Block types and their states (ADR 0033): which block a state id belongs to, its properties, its default state, and how to change one property, all from tables built once when the registry is (struct-of-arrays, no string comparison after load).
   - uses: `fluid`, `interact`, `light`, `mining`, `motion`, `registry`, `registry::multi_cell`, `registry::signal`, `registry::state_key`, `shape`, `surface`
   - used by: `mesher::fluid`, `mesher::fluid::slope`, `mesher::greedy::fluid`, `registry::behaviour`, `registry::build`, `registry::geometry`, `registry::multi_cell`, `registry::signal`, `registry::state::entry`, `game_content::blocks`, `game_content::blocks::components`, `game_content::blocks::components::becomes` and 34 more
 - **`registry::state::entry`** `crates/game_voxel/src/registry/state/entry.rs`: A block type as the registry keeps it: checked, its shapes interned, each value of a state read from its index.
   - uses: `fluid`, `interact`, `light`, `mining`, `motion`, `registry`, `registry::multi_cell`, `registry::signal`, `registry::state`, `registry::state_key`, `shape`, `surface`
-  - used by: `registry`, `registry::build`, `registry::geometry`, `registry::multi_cell`, `registry::signal`
+  - used by: `registry`, `registry::build`, `registry::geometry`, `registry::multi_cell`
 - **`registry::state_key`** `crates/game_voxel/src/registry/state_key.rs`: State keys (ADR 0033): the text that names one block state, the block's name followed by its properties, `ns:blockaxis=y`.
   - uses: `registry`
   - used by: `registry::build`, `registry::state`, `registry::state::entry`, `game_content::blocks::ids`, `game_content::snapshot::decode`
 - **`shape`** `crates/game_voxel/src/shape.rs`: Block shapes (ADR 0034): boxes on a 1/16 grid of a cell, and the four shapes a state has, one per consumer: what stops a body (**collision**), what the aiming ray hits (**selection**), what each face offers a neighbour to stand on (**support**), and which faces fully hide a neighbour's face (**occlusion**).
   - uses: `spatial::coords`, `spatial::fixed`, `spatial::raycast`
-  - used by: `appearance`, `appearance::moving`, `appearance::offset`, `cell`, `chunk::connectivity`, `light::region`, `mesher`, `mesher::boxes`, `mesher::cost`, `mesher::fluid`, `mesher::fluid::slope`, `mesher::greedy` and 61 more
+  - used by: `appearance`, `appearance::moving`, `appearance::offset`, `cell`, `chunk::connectivity`, `light::region`, `mesher`, `mesher::boxes`, `mesher::cost`, `mesher::fluid`, `mesher::fluid::slope`, `mesher::greedy` and 60 more
 - **`shape::ramp`** `crates/game_voxel/src/shape/ramp.rs`: A ramp: the one shape that is no box (ADR 0008, amendment of 2026-12-25).
   - uses: `shape`, `spatial::fixed`, `spatial::raycast`
   - used by: `spatial::raycast`, `game_content::appearance::model::placed`, `game_sim::edit::resolve`, `game_sim::physics::collision::incline`, `game_client::player::aim`
@@ -221,7 +221,7 @@ Pure voxel data: coordinates (`ChunkPos`, `BlockPos`, fixed-point `SubBlockPos`)
   - used by: `shape`, `shape::ramp`, `game_content::bodies`, `game_content::bodies::units`, `game_persistence::player`, `game_sim::edit`, `game_sim::edit::resolve`, `game_sim::edit::writes`, `game_sim::physics::body`, `game_sim::physics::collision`, `game_sim::physics::collision::climb`, `game_sim::physics::collision::incline` and 29 more
 - **`spatial::raycast`** `crates/game_voxel/src/spatial/raycast.rs`: Voxel raycast (Amanatides & Woo DDA), modeled on fenomas/fast-voxel-raycast.
   - uses: `shape`, `shape::ramp`, `spatial::coords`
-  - used by: `appearance`, `appearance::model`, `cell`, `chunk::connectivity`, `chunk::supports`, `light::region`, `light::sky`, `light::world`, `light::world::window`, `mesher`, `mesher::boxes`, `mesher::cost` and 76 more
+  - used by: `appearance`, `appearance::model`, `cell`, `chunk::connectivity`, `chunk::supports`, `light::region`, `light::sky`, `light::world`, `light::world::window`, `mesher`, `mesher::boxes`, `mesher::cost` and 78 more
 - **`surface`** `crates/game_voxel/src/surface.rs`: Movement surfaces and climbing (ADR 0051): how a block state moves a body that walks, jumps or lands on it, or climbs it, as a pack writes it.
   - used by: `registry::behaviour`, `registry::state`, `registry::state::entry`, `game_content::blocks::components::surface`, `game_content::describe`, `game_content::snapshot::decode`, `game_sim::physics::derive`, `game_sim::physics::feels`, `game_sim::physics::player`, `game_sim::physics::surface`, `game_sim::physics::swim`
 - **`tiles`** `crates/game_voxel/src/tiles.rs`: Connected textures (ADR 0022 stage C): which tile of its texture a face shows, from which of the eight cells around it, in its plane, join it.
@@ -419,10 +419,10 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `game_voxel::mesher`, `game_voxel::registry::signal`, `game_voxel::shape`, `game_voxel::spatial::raycast`, `appearance::entry`, `appearance::moving`, `blocks::components::parse`
   - used by: `appearance::check`, `appearance::entry`, `appearance::files`, `appearance::model::check`, `appearance::model::placed`, `appearance::pack`, `appearance::states`
 - **`appearance::model::check`** `crates/game_content/src/appearance/model/check.rs`: The rules of `model` and `until` that serde cannot check.
-  - uses: `game_voxel::registry`, `game_voxel::shape`, `(crate root)`, `appearance`, `appearance::check`, `appearance::entry`, `appearance::files`, `appearance::model`, `appearance::turned`, `blocks::shapes::turn`
+  - uses: `game_voxel::registry`, `game_voxel::registry::signal`, `game_voxel::spatial::raycast`, `(crate root)`, `appearance`, `appearance::check`, `appearance::entry`, `appearance::files`, `appearance::model`, `appearance::turned`, `blocks::shapes::turn`
   - used by: `appearance::check`, `appearance::files`
 - **`appearance::model::placed`** `crates/game_content/src/appearance/model/placed.rs`: The checked model as the mesher's plain numbers, for every state of a registry.
-  - uses: `game_voxel::appearance`, `game_voxel::appearance::model`, `game_voxel::appearance::offset`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::registry::signal`, `game_voxel::shape`, `game_voxel::shape::ramp`, `game_voxel::spatial::raycast`, `appearance`, `appearance::entry`, `appearance::layers`, `appearance::model`, `appearance::pack`, `appearance::playing`, `appearance::turned`, `blocks::components::parse`, `blocks::shapes::turn`
+  - uses: `game_voxel::appearance`, `game_voxel::appearance::model`, `game_voxel::appearance::offset`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::shape::ramp`, `game_voxel::spatial::raycast`, `appearance`, `appearance::entry`, `appearance::layers`, `appearance::model`, `appearance::pack`, `appearance::playing`, `appearance::turned`, `blocks::components::parse`, `blocks::shapes::turn`
   - used by: `appearance::pack`
 - **`appearance::moving`** `crates/game_content/src/appearance/moving.rs`: `moving` in an appearance file (ADR 0059): the parts of a block's look that turn, slide or grow, by its state and as time goes.
   - uses: `game_voxel::appearance::moving`, `appearance::entry`, `blocks::components::parse`
@@ -695,7 +695,7 @@ Content packs: the base game and mods are directories of RON files (`pack.ron`, 
   - uses: `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::raycast`, `bodies::load`, `content_hash`, `items`, `screens::definition`, `skies::rules`, `snapshot::decode`
   - used by: `snapshot::decode`, `snapshot::shapes`, `game_bots::bot`, `game_client::net::pre_game`, `game_server::session::pre_game`
 - **`snapshot::decode`** `crates/game_content/src/snapshot/decode.rs`: Decodes a snapshot's payload, the bytes of a possibly hostile server, into the block and item registries: every length is checked before its list is allocated.
-  - uses: `game_voxel::fluid`, `game_voxel::interact`, `game_voxel::light`, `game_voxel::mining`, `game_voxel::motion`, `game_voxel::registry`, `game_voxel::registry::multi_cell`, `game_voxel::registry::signal`, `game_voxel::registry::state`, `game_voxel::registry::state_key`, `game_voxel::shape`, `game_voxel::surface`, `bodies`, `bodies::load`, `content_hash`, `items`, `screens`, `screens::definition`, `screens::load`, `skies`, `skies::rules`, `snapshot`, `snapshot::shapes`
+  - uses: `game_voxel::fluid`, `game_voxel::interact`, `game_voxel::light`, `game_voxel::mining`, `game_voxel::motion`, `game_voxel::registry`, `game_voxel::registry::multi_cell`, `game_voxel::registry::signal`, `game_voxel::registry::state`, `game_voxel::registry::state_key`, `game_voxel::shape`, `game_voxel::spatial::raycast`, `game_voxel::surface`, `bodies`, `bodies::load`, `content_hash`, `items`, `screens`, `screens::definition`, `screens::load`, `skies`, `skies::rules`, `snapshot`, `snapshot::shapes`
   - used by: `snapshot`, `snapshot::shapes`
 - **`snapshot::shapes`** `crates/game_content/src/snapshot/shapes.rs`: Reads the shape tables of a snapshot, and each type's shapes out of them, within their bounds.
   - uses: `game_voxel::registry::shapes`, `game_voxel::shape`, `game_voxel::spatial::raycast`, `snapshot`, `snapshot::decode`
@@ -1978,7 +1978,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_sim::edit`, `game_sim::edit::writes`, `edit`, `edit::frame::flow`, `mechanisms::scheduled`, `round_robin`
   - used by: `edit::frame::responses`, `edit::frame::spreads`, `edit::frame::timed`
 - **`edit::frame::signals`** `crates/game_server/src/edit/frame/signals.rs`: The signals of a frame: what its changes make wrong of the carriers beside them is worked out and written once every other change is made (`FrameEdits::signal`), and the blocks that read a signal have it to judge at the next tick, as those that answer an event (`responses`).
-  - uses: `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_protocol::world`, `edit`, `edit::frame::flow`, `edit::outcome`, `mechanisms::record`, `mechanisms::responses`, `mechanisms::responses::updates`, `mechanisms::signals`, `mechanisms::signals::network`, `mechanisms::signals::updates`, `mechanisms::updates`
+  - uses: `game_voxel::registry::signal`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_protocol::world`, `edit`, `edit::frame::flow`, `edit::outcome`, `mechanisms::record`, `mechanisms::responses`, `mechanisms::responses::updates`, `mechanisms::signals`, `mechanisms::signals::network`, `mechanisms::signals::updates`, `mechanisms::updates`
   - used by: `edit`
 - **`edit::frame::spreads`** `crates/game_server/src/edit/frame/spreads.rs`: Spreading in a frame: the cells due are taken after what time changes and before what blocks answer (`FrameEdits::spread`), so what follows from it is this tick's.
   - uses: `game_voxel::registry`, `game_voxel::spatial::coords`, `game_voxel::spatial::fixed`, `game_sim::world`, `edit`, `edit::frame::flow`, `edit::frame::scheduled`, `mechanisms::around`, `mechanisms::marks`, `mechanisms::spreads`, `mechanisms::spreads::updates`, `mechanisms::timed::updates`, `mechanisms::updates`, `world::sky`
@@ -2133,7 +2133,7 @@ Headless, authoritative game server (Bevy without rendering, fixed-step loop).
   - uses: `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::registry::state`, `game_voxel::spatial::coords`, `game_content::blocks::components::interact`, `game_protocol::edit`, `game_sim`, `mechanisms::responses`
   - used by: `mechanisms::falls`, `mechanisms::pushes`, `mechanisms::responses`, `mechanisms::rules`, `mechanisms::signals`, `mechanisms::spreads`
 - **`mechanisms::signals`** `crates/game_server/src/mechanisms/signals.rs`: A signal between blocks (ADR 0075): the content's `signal` components on the world's ids (`SignalRules`), what a carrier should show (`SignalRules::agrees`), how strong it is all along a network (`network`) and what a block that reads one, or compares two, becomes (`SignalRules::judge`).
-  - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::shape`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_content::blocks::components::signal`, `game_content::blocks::shapes`, `game_sim::world`, `mechanisms`, `mechanisms::around`, `mechanisms::responses`, `mechanisms::scheduled`, `mechanisms::scheduled::reverts`
+  - uses: `game_voxel::cell`, `game_voxel::chunk::storage`, `game_voxel::registry`, `game_voxel::registry::signal`, `game_voxel::shape`, `game_voxel::spatial::coords`, `game_voxel::spatial::raycast`, `game_content::blocks::components::signal`, `game_content::blocks::shapes`, `game_sim::world`, `mechanisms`, `mechanisms::around`, `mechanisms::responses`, `mechanisms::scheduled`, `mechanisms::scheduled::reverts`
   - used by: `config::settings`, `config::settings::limits`, `edit::frame::responses`, `edit::frame::signals`, `mechanisms::limits`, `mechanisms::rules`, `mechanisms::signals::network`, `mechanisms::signals::updates`
 - **`mechanisms::signals::network`** `crates/game_server/src/mechanisms/signals/network.rs`: How strong a signal is all along the carriers around some cells: pure, bounded, and the same whichever cell it begins at.
   - uses: `game_voxel::chunk::storage`, `game_voxel::spatial::coords`, `mechanisms::signals`

@@ -3,8 +3,7 @@
 // 32x's textures (CREDITS.md).
 //
 // A plate whose arrow points to the side the signal goes out by (`model`, ADR 0076). The two torches at
-// its front are lit while it gives one; the small one at its back is always out: it tells this block
-// from the other that weighs signals.
+// its front are lit while it gives one; the small one at its back is, while it takes a signal from the other.
 (
     textures: top_bottom_side(top: "comparator", bottom: "smooth_stone", side: "smooth_stone"),
     states: [
@@ -40,7 +39,13 @@
             faces: { up: (uv: (7, 6, 9, 8)), front: (uv: (7, 6, 9, 11)), back: (uv: (7, 6, 9, 11)), left: (uv: (7, 6, 9, 11)), right: (uv: (7, 6, 9, 11)) },
         ),
         (
+            when: { "subtracts": false },
             from: (7, 2, 12), to: (9, 4, 14), texture: "redstone_torch_off", shaded: false,
+            faces: { up: (uv: (7, 6, 9, 8)), front: (uv: (7, 6, 9, 8)), back: (uv: (7, 6, 9, 8)), left: (uv: (7, 6, 9, 8)), right: (uv: (7, 6, 9, 8)) },
+        ),
+        (
+            when: { "subtracts": true },
+            from: (7, 2, 12), to: (9, 4, 14), texture: "redstone_torch", shaded: false,
             faces: { up: (uv: (7, 6, 9, 8)), front: (uv: (7, 6, 9, 8)), back: (uv: (7, 6, 9, 8)), left: (uv: (7, 6, 9, 8)), right: (uv: (7, 6, 9, 8)) },
         ),
     ]),

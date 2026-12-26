@@ -20,7 +20,7 @@ use crate::blocks::{BlockEntry, BlockTag, NamedTags};
 pub const EXTENDED: &str = "extended";
 
 /// The furthest a block that pushes goes out, in cells. [`EXTENDED`] counts in the states a type
-/// may have ([`game_voxel::registry::MAX_STATES_PER_BLOCK`]): one that turns goes less far (ADR 0057).
+/// may have ([`game_voxel::registry::MAX_STATES_PER_BLOCK`]): one with more to remember goes less far.
 pub const MAX_PUSH_REACH: u8 = 8;
 /// The most weight one push moves: with one at least a block, the most cells too.
 pub const MAX_PUSH_STRENGTH: u8 = 64;

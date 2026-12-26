@@ -218,7 +218,7 @@ fn the_preimage_layout_is_pinned() {
         &[0, 0, 0, 0, 0, 0, 0],
     ]
     .concat();
-    assert_eq!(CONTENT_HASH_VERSION, 23);
+    assert_eq!(CONTENT_HASH_VERSION, 24);
     assert_eq!(preimage_of(&registry), untyped);
     // Typed (version 2): the blocks, the types (name, properties with their values,
     // default value numbers, connection group since B1-10, declared shape sets since B3-1a;
@@ -352,12 +352,12 @@ fn a_typed_snapshot_past_its_bounds_is_refused_while_decoding() {
             ..
         })
     ));
-    // The values of `lit`: 3 would outnumber the 3 ids once the others count; 65 is past a
-    // property's cap.
+    // The values of `lit`: 3 would outnumber the 3 ids once the others count; a varint of two
+    // bytes is past a property's cap.
     let values_at = properties_at + 1 + 4;
     assert_eq!(canonical.get(values_at), Some(&2));
     assert!(matches!(
-        refused(&with(values_at, 65)),
+        refused(&with(values_at, 0xff)),
         Err(SnapshotError::TooMany {
             what: "values of a property",
             ..
