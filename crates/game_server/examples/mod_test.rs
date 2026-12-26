@@ -162,6 +162,18 @@ impl ScriptWorld for Played {
         None
     }
 
+    fn container_count(&self, _: (i32, i32, i32), _: &str) -> Option<u32> {
+        None
+    }
+
+    fn container_space(&self, _: (i32, i32, i32), _: &str) -> Option<u32> {
+        None
+    }
+
+    fn container_items(&self, _: (i32, i32, i32)) -> Vec<String> {
+        Vec::new()
+    }
+
     fn hour(&self) -> f64 {
         12.0
     }
@@ -222,6 +234,11 @@ fn name(command: &Command) -> &'static str {
         Command::SoundsPlay(_) => "sounds.play",
         Command::EmotesPlay(_) => "emotes.play",
         Command::EmotesOffer(_) => "emotes.offer",
+        Command::ContainersLoad(_) => "containers.load",
+        Command::ContainersGive(_) => "containers.give",
+        Command::ContainersTake(_) => "containers.take",
+        Command::ContainersDeposit(_) => "containers.deposit",
+        Command::ContainersWithdraw(_) => "containers.withdraw",
         Command::TimeSet(_) => "time.set",
         Command::TimeSetRate(_) => "time.set_rate",
         Command::WeatherSet(_) => "weather.set",

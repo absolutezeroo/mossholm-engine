@@ -5,6 +5,7 @@
 //!
 //! Nothing here exists when no pack has a script.
 
+mod containers;
 mod judge;
 mod log;
 mod reload;
@@ -29,15 +30,17 @@ use bevy::prelude::*;
 use game_content::script_api;
 use game_persistence::{ModEntry, ModSpace};
 use game_script::{
-    EmotesAskedEvent, Event, GaugesReachedEvent, Guest, HarmsDealtEvent, HarmsDiedEvent,
-    HarmsRespawnedEvent, Limits, PlayersJoinedEvent, PlayersLeftEvent, ScreensClosedEvent,
-    ScreensPressedEvent, ScriptHost, StatusesEndedEvent, StatusesStartedEvent,
+    ContainersPutEvent, ContainersTakenEvent, EmotesAskedEvent, Event, GaugesReachedEvent, Guest,
+    HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, Limits, PlayersJoinedEvent,
+    PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensPressedEvent, ScriptHost, StatusesEndedEvent,
+    StatusesStartedEvent,
 };
 use game_sim::GaugeNames;
 
 use crate::edit::{Deed, EditJudge, FrameEdits, apply_edit_requests, settle_edits};
 use crate::emotes::EmoteAsked;
 use crate::gauges::{Became, BodyRules, News};
+use crate::inventory::ContainerUsed;
 use crate::mechanisms::BlockScripts;
 use crate::protected::Areas;
 use crate::schedule::ServerSet;
@@ -251,6 +254,7 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
         .add_observer(used_screen)
         .add_observer(asked_emote)
         .add_observer(became)
+        .add_observer(used_container)
         .add_systems(
             Update,
             run::run_scripts
@@ -294,6 +298,44 @@ fn asked_emote(
         player: session.player.get(),
         emote: asked.emote.as_str().to_owned(),
     });
+    if let Some(mut frame) = frame {
+        heard.take_deeds(&mut frame);
+    }
+    heard.0.push(Happened::Came(event));
+}
+
+/// A player put items in a container or took some out, told after what it did before.
+fn used_container(
+    used: On<'_, '_, ContainerUsed>,
+    players: Query<'_, '_, &SessionPlayer>,
+    frame: Option<ResMut<'_, FrameEdits>>,
+    mut heard: ResMut<'_, Heard>,
+) {
+    let Ok(session) = players.get(used.player) else {
+        return;
+    };
+    let player = session.player.get();
+    let at = Pos {
+        x: used.cell.x,
+        y: used.cell.y,
+        z: used.cell.z,
+    };
+    let (item, count) = (used.item.clone(), used.count);
+    let event = if used.put {
+        Event::ContainersPut(ContainersPutEvent {
+            player,
+            at,
+            item,
+            count,
+        })
+    } else {
+        Event::ContainersTaken(ContainersTakenEvent {
+            player,
+            at,
+            item,
+            count,
+        })
+    };
     if let Some(mut frame) = frame {
         heard.take_deeds(&mut frame);
     }

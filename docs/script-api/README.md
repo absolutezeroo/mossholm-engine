@@ -94,6 +94,39 @@ The players' things.
 - `items.give(player: Player, item: ItemName, count: number)`: Puts items in a player's inventory: what fits, the rest is not given.
 - `items.take(player: Player, item: ItemName, count: number)`: Takes items from a player, worn tools first: all of the count, or none.
 
+## `containers`
+
+The stacks a block with a `container` component holds; they belong to its cell. They are read from the world when asked: `load` a cell, then what is below answers for it from `on_loaded`, until its chunk leaves memory. Nothing answers while an edit is decided.
+
+### Events
+
+- `containers.on_loaded(handler)`: The stacks of a cell this script asked for are read. The handler gets a `ContainersLoadedEvent`:
+  - `at: Pos`: The block's cell.
+- `containers.on_put(handler)`: A player put items in a container. Heard once for each item, after it is done; moving stacks about inside is not heard. The handler gets a `ContainersPutEvent`:
+  - `player: Player`: The player.
+  - `at: Pos`: The block's cell.
+  - `item: ItemName`: What was put there.
+  - `count: number`: How many.
+- `containers.on_taken(handler)`: A player took items out of a container, heard as `on_put`. The handler gets a `ContainersTakenEvent`:
+  - `player: Player`: The player.
+  - `at: Pos`: The block's cell.
+  - `item: ItemName`: What was taken.
+  - `count: number`: How many.
+
+### Answered at once
+
+- `containers.count(at: Pos, item: ItemName) -> number?`: How many of an item a container holds; nothing where there is none, or its stacks are not read.
+- `containers.space(at: Pos, item: ItemName) -> number?`: How many more of an item it takes; nothing as `count`, or for no item.
+- `containers.items(at: Pos) -> { ItemName }`: The items it holds, each named once; none as `count` gives nothing.
+
+### Commands
+
+- `containers.load(at: Pos)`: Asks for the stacks of a cell: `on_loaded` follows, or `server.on_refused`.
+- `containers.give(at: Pos, item: ItemName, count: number)`: Puts new items in a container: all of the count, or none.
+- `containers.take(at: Pos, item: ItemName, count: number)`: Takes items out of a container, worn tools first: all of the count, or none.
+- `containers.deposit(player: Player, at: Pos, item: ItemName, count: number)`: Moves items from a player into a container, all of the count or none. Use this rather than `items.take` and `give`, which would make a worn tool new.
+- `containers.withdraw(player: Player, at: Pos, item: ItemName, count: number)`: Moves items from a container to a player, as `deposit` the other way.
+
 ## `storage`
 
 What a mod keeps: saved with the world, the same for every script of its pack and seen by no other. Its changes are made at once, and kept only if every handler of the event ends well.

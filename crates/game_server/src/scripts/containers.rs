@@ -1,0 +1,152 @@
+//! The containers as scripts ask for them, read them and change them. Their stacks are read
+//! from the world when first needed: a script asks, and is told once they are there.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use bevy::ecs::system::SystemParam;
+use bevy::prelude::*;
+use game_content::screens::SlotHolder;
+use game_script::{ContainersLoadedEvent, Event, Pos, ServerRefusedEvent};
+use game_sim::VoxelWorld;
+use game_voxel::{BlockId, BlockPos};
+
+use crate::edit::EditHolds;
+use crate::inventory::{ContainerBlocks, ContainerSlots, Containers};
+use crate::screens::PackScreens;
+
+/// Cells scripts wait for at once.
+const MAX_WAITING: usize = 64;
+
+/// The slots of each block that holds stacks.
+pub(super) type BlockSlots = Arc<BTreeMap<BlockId, u16>>;
+
+/// A cell a script waits for.
+pub(super) struct Waiting {
+    script: String,
+    cell: BlockPos,
+    /// Asked by a handler of refusals, which is told of none of its own.
+    of_a_refusal: bool,
+}
+
+#[derive(SystemParam)]
+pub(super) struct ScriptContainers<'w, 's> {
+    containers: ResMut<'w, Containers>,
+    holds: ResMut<'w, EditHolds>,
+    blocks: Res<'w, ContainerBlocks>,
+    screens: Res<'w, PackScreens>,
+    waiting: Local<'s, Vec<Waiting>>,
+    slots: Local<'s, BlockSlots>,
+}
+
+impl ScriptContainers<'_, '_> {
+    /// What became of the cells waited for: each event with the script it is for.
+    pub fn news(&mut self) -> Vec<(String, Event)> {
+        let mut news = Vec::new();
+        let containers = &self.containers;
+        self.waiting.retain(|waiting| {
+            let cell = waiting.cell;
+            let at = Pos {
+                x: cell.x,
+                y: cell.y,
+                z: cell.z,
+            };
+            let event = match containers.reading(cell) {
+                Some(true) => return true,
+                Some(false) => Event::ContainersLoaded(ContainersLoadedEvent { at }),
+                None if waiting.of_a_refusal => return false,
+                None => Event::ServerRefused(ServerRefusedEvent {
+                    command: "containers.load".to_owned(),
+                    why: "the container cannot be read".to_owned(),
+                    player: None,
+                    at: Some(at),
+                    name: None,
+                    count: None,
+                }),
+            };
+            news.push((waiting.script.clone(), event));
+            false
+        });
+        news
+    }
+
+    /// The slots of each block that holds stacks, worked out again when the content changes.
+    pub fn slots(&mut self) -> BlockSlots {
+        Arc::clone(self.current_slots())
+    }
+
+    fn current_slots(&mut self) -> &BlockSlots {
+        if self.slots.is_empty() || self.blocks.is_changed() || self.screens.is_changed() {
+            let slots = self.blocks.screens().filter_map(|(block, screen)| {
+                let (_, definition) = self.screens.defs.get(screen)?;
+                Some((block, definition.slots_of(SlotHolder::Block)))
+            });
+            *self.slots = Arc::new(slots.collect());
+        }
+        &self.slots
+    }
+
+    /// What is held, moved out while the scripts read it: [`Self::give_back`].
+    pub fn lend(&mut self) -> Containers {
+        std::mem::take(self.containers.bypass_change_detection())
+    }
+
+    pub fn give_back(&mut self, lent: Containers) {
+        *self.containers.bypass_change_detection() = lent;
+    }
+
+    /// Asks for the stacks of `cell`, `script` being told once they are read.
+    pub fn load(
+        &mut self,
+        script: &str,
+        cell: BlockPos,
+        of_a_refusal: bool,
+        world: &VoxelWorld,
+    ) -> Result<(), &'static str> {
+        self.slot_count(cell, world)?;
+        let asked = |waiting: &Waiting| waiting.cell == cell && waiting.script == script;
+        if self.waiting.iter().any(asked) {
+            return Ok(());
+        }
+        if self.waiting.len() >= MAX_WAITING {
+            return Err("too many containers are being read");
+        }
+        self.containers.want(cell);
+        self.waiting.push(Waiting {
+            script: script.to_owned(),
+            cell,
+            of_a_refusal,
+        });
+        Ok(())
+    }
+
+    /// Does `ask` to the container of `cell`, whose stacks have to be read.
+    pub fn with(
+        &mut self,
+        cell: BlockPos,
+        world: &VoxelWorld,
+        ask: impl FnOnce(ContainerSlots<'_>) -> Result<(), &'static str>,
+    ) -> Result<(), &'static str> {
+        let slots = self.slot_count(cell, world)?;
+        let inventory =
+            (self.containers.get_mut(cell)).ok_or("its stacks are not read: load it first")?;
+        ask(ContainerSlots {
+            cell,
+            slots,
+            inventory,
+        })?;
+        // The next edit reads whether it is empty now.
+        self.containers.note(cell, &mut self.holds);
+        Ok(())
+    }
+
+    fn slot_count(&mut self, cell: BlockPos, world: &VoxelWorld) -> Result<u16, &'static str> {
+        let held = cell.is_in_world().then(|| world.cell(cell)).flatten();
+        let block = held.ok_or("the cell is not loaded")?.first;
+        let slots = self.current_slots().get(&block).copied();
+        slots.ok_or("no container there")
+    }
+}
+
+#[cfg(test)]
+mod tests;

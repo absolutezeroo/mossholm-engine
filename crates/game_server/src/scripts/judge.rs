@@ -19,7 +19,7 @@ use super::sky::SkyView;
 use super::world::{Looked, Seen, Vitals};
 use crate::edit::{Ask, Doing, HeldEdits, Judge};
 use crate::gauges::{GaugeRules, PlayerGauges};
-use crate::inventory::{Inventory, SelectedSlot};
+use crate::inventory::{Containers, Inventory, SelectedSlot};
 use crate::mechanisms::BlockScripts;
 use crate::screens::{PackScreens, ScreenSession};
 use crate::session::SessionPlayer;
@@ -93,6 +93,10 @@ impl Judge for ScriptJudge {
             scripted: view.scripted.clone(),
             gauge_names: Arc::clone(&view.gauge_names),
             sky: view.sky.clone(),
+            // Not read while an edit is decided.
+            containers: Containers::default(),
+            container_slots: Arc::default(),
+            items: Arc::default(),
         };
         let (back, refused) = host.decide(looked, &event);
         match back {

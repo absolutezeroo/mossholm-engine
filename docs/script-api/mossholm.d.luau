@@ -102,6 +102,36 @@ export type PlayersLeftEvent = {
 	player: Player,
 }
 
+--- The stacks of a cell this script asked for are read.
+export type ContainersLoadedEvent = {
+	--- The block's cell.
+	at: Pos,
+}
+
+--- A player put items in a container. Heard once for each item, after it is done; moving stacks about inside is not heard.
+export type ContainersPutEvent = {
+	--- The player.
+	player: Player,
+	--- The block's cell.
+	at: Pos,
+	--- What was put there.
+	item: ItemName,
+	--- How many.
+	count: number,
+}
+
+--- A player took items out of a container, heard as `on_put`.
+export type ContainersTakenEvent = {
+	--- The player.
+	player: Player,
+	--- The block's cell.
+	at: Pos,
+	--- What was taken.
+	item: ItemName,
+	--- How many.
+	count: number,
+}
+
 --- A part of the day began (the sky's `day.parts`), by time passing or by `/time`. Not heard as the server starts, nor for what a script set.
 export type TimePartEvent = {
 	--- Its name in the sky's file, `night` for instance.
@@ -280,6 +310,32 @@ declare items: {
 	give: (player: Player, item: ItemName, count: number) -> (),
 	--- Takes items from a player, worn tools first: all of the count, or none.
 	take: (player: Player, item: ItemName, count: number) -> (),
+}
+
+--- The stacks a block with a `container` component holds; they belong to its cell. They are read from the world when asked: `load` a cell, then what is below answers for it from `on_loaded`, until its chunk leaves memory. Nothing answers while an edit is decided.
+declare containers: {
+	--- The stacks of a cell this script asked for are read.
+	on_loaded: (handler: (event: ContainersLoadedEvent) -> ()) -> (),
+	--- A player put items in a container. Heard once for each item, after it is done; moving stacks about inside is not heard.
+	on_put: (handler: (event: ContainersPutEvent) -> ()) -> (),
+	--- A player took items out of a container, heard as `on_put`.
+	on_taken: (handler: (event: ContainersTakenEvent) -> ()) -> (),
+	--- How many of an item a container holds; nothing where there is none, or its stacks are not read.
+	count: (at: Pos, item: ItemName) -> number?,
+	--- How many more of an item it takes; nothing as `count`, or for no item.
+	space: (at: Pos, item: ItemName) -> number?,
+	--- The items it holds, each named once; none as `count` gives nothing.
+	items: (at: Pos) -> { ItemName },
+	--- Asks for the stacks of a cell: `on_loaded` follows, or `server.on_refused`.
+	load: (at: Pos) -> (),
+	--- Puts new items in a container: all of the count, or none.
+	give: (at: Pos, item: ItemName, count: number) -> (),
+	--- Takes items out of a container, worn tools first: all of the count, or none.
+	take: (at: Pos, item: ItemName, count: number) -> (),
+	--- Moves items from a player into a container, all of the count or none. Use this rather than `items.take` and `give`, which would make a worn tool new.
+	deposit: (player: Player, at: Pos, item: ItemName, count: number) -> (),
+	--- Moves items from a container to a player, as `deposit` the other way.
+	withdraw: (player: Player, at: Pos, item: ItemName, count: number) -> (),
 }
 
 --- What a mod keeps: saved with the world, the same for every script of its pack and seen by no other. Its changes are made at once, and kept only if every handler of the event ends well.

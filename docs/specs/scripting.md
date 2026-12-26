@@ -554,6 +554,30 @@ in `docs/specs/gauges.md`, "With the scripts". Cases, each settled:
 - **`reached`** says the lowest or highest value alone; marks within a gauge are not built.
 - **Not there**: `consumed` items, a `harmless` flag on areas.
 
+### Containers
+
+Written 2026-12-26, not yet built or tested; API 0.5.0. `containers.load`, `on_loaded`,
+`count`, `space`, `items`, `give`, `take`, `deposit`, `withdraw`. Cases, each settled:
+
+- **Read first**: a cell's stacks come from the world's database, so a script asks (`load`) and
+  is told (`on_loaded`, a tick later at the soonest, that script alone). They stay until the
+  chunk leaves memory; before, the reads give nothing and the commands are refused.
+- **Whole or nothing**: `give`, `take`, `deposit`, `withdraw` move the whole count or none, so
+  that nothing is lost on a full container. `items.give` to a player keeps giving what fits.
+- **A move keeps the stack**: `deposit` and `withdraw` keep ids and wear, in the tick's batch
+  (one transaction); `items.take` then `give` would make a worn tool new.
+- **Slots**: those the block's screen counts; stacks past them are kept, not counted nor moved.
+- **Refused**: no container there, a cell not loaded, an unknown item, fewer held, no room, a
+  player who left or is dead, a world that can no longer be saved, more than 64 cells waited
+  for, rows that cannot be read.
+- **Players with it open** see the change; an action of theirs on the older state is refused.
+- **An edit being decided** reads no container: every read gives nothing.
+- **What a player does** is heard (`on_put`, `on_taken`): once an item and an action, whatever
+  the number of stacks, on the tick after. A swap is heard taken then put; a sort or a move
+  inside the container is not heard. Only what changed: an action partly done tells that part.
+- **Nothing a script does** (`give`, `deposit`...) is heard, so that no script answers itself.
+- **Not refused**: a script cannot forbid a player's action; it can only answer it.
+
 ### The hour and the weather
 
 Written 2026-12-26, not yet built or tested; API 0.5.0. `time.hour`, `time.day`, `time.set`,

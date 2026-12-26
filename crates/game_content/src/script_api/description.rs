@@ -202,6 +202,112 @@ pub const API: &[Module] = &[
         ],
     },
     Module {
+        name: "containers",
+        doc: "The stacks a block with a `container` component holds; they belong to its cell. \
+              They are read from the world when asked: `load` a cell, then what is below \
+              answers for it from `on_loaded`, until its chunk leaves memory. Nothing answers \
+              while an edit is decided.",
+        experimental: false,
+        events: &[
+            Event {
+                name: "loaded",
+                doc: "The stacks of a cell this script asked for are read.",
+                fields: &[AT],
+            },
+            Event {
+                name: "put",
+                doc: "A player put items in a container. Heard once for each item, after it \
+                      is done; moving stacks about inside is not heard.",
+                fields: &[
+                    PLAYER,
+                    AT,
+                    field("item", Kind::Item, "What was put there."),
+                    field("count", Kind::Count, "How many."),
+                ],
+            },
+            Event {
+                name: "taken",
+                doc: "A player took items out of a container, heard as `on_put`.",
+                fields: &[
+                    PLAYER,
+                    AT,
+                    field("item", Kind::Item, "What was taken."),
+                    field("count", Kind::Count, "How many."),
+                ],
+            },
+        ],
+        reads: &[
+            Read {
+                name: "count",
+                doc: "How many of an item a container holds; nothing where there is none, or \
+                      its stacks are not read.",
+                takes: &[AT, field("item", Kind::Item, "The item.")],
+                gives: Type::Optional(Kind::Count),
+            },
+            Read {
+                name: "space",
+                doc: "How many more of an item it takes; nothing as `count`, or for no item.",
+                takes: &[AT, field("item", Kind::Item, "The item.")],
+                gives: Type::Optional(Kind::Count),
+            },
+            Read {
+                name: "items",
+                doc: "The items it holds, each named once; none as `count` gives nothing.",
+                takes: &[AT],
+                gives: Type::List(Kind::Item),
+            },
+        ],
+        commands: &[
+            Command {
+                name: "load",
+                doc: "Asks for the stacks of a cell: `on_loaded` follows, or \
+                      `server.on_refused`.",
+                takes: &[AT],
+            },
+            Command {
+                name: "give",
+                doc: "Puts new items in a container: all of the count, or none.",
+                takes: &[
+                    AT,
+                    field("item", Kind::Item, "What to put there."),
+                    field("count", Kind::Count, "1 to 65535."),
+                ],
+            },
+            Command {
+                name: "take",
+                doc: "Takes items out of a container, worn tools first: all of the count, or \
+                      none.",
+                takes: &[
+                    AT,
+                    field("item", Kind::Item, "What to take."),
+                    field("count", Kind::Count, "1 to 65535."),
+                ],
+            },
+            Command {
+                name: "deposit",
+                doc: "Moves items from a player into a container, all of the count or none. \
+                      Use this rather than `items.take` and `give`, which would make a worn \
+                      tool new.",
+                takes: &[
+                    PLAYER,
+                    AT,
+                    field("item", Kind::Item, "What to move."),
+                    field("count", Kind::Count, "1 to 65535."),
+                ],
+            },
+            Command {
+                name: "withdraw",
+                doc: "Moves items from a container to a player, as `deposit` the other way.",
+                takes: &[
+                    PLAYER,
+                    AT,
+                    field("item", Kind::Item, "What to move."),
+                    field("count", Kind::Count, "1 to 65535."),
+                ],
+            },
+        ],
+    },
+    Module {
         name: "storage",
         doc: "What a mod keeps: saved with the world, the same for every script of its pack and \
               seen by no other. Its changes are made at once, and kept only if every handler of \

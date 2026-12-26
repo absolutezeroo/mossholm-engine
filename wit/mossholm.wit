@@ -133,6 +133,78 @@ interface types {
         /// How many, 1 or more.
         count: u32,
     }
+    /// The stacks of a cell this script asked for are read.
+    record containers-loaded-event {
+        /// The block's cell.
+        at: pos,
+    }
+    /// A player put items in a container. Heard once for each item, after it is done; moving stacks about inside is not heard.
+    record containers-put-event {
+        /// The player.
+        player: player,
+        /// The block's cell.
+        at: pos,
+        /// What was put there.
+        item: item-name,
+        /// How many.
+        count: u32,
+    }
+    /// A player took items out of a container, heard as `on_put`.
+    record containers-taken-event {
+        /// The player.
+        player: player,
+        /// The block's cell.
+        at: pos,
+        /// What was taken.
+        item: item-name,
+        /// How many.
+        count: u32,
+    }
+    /// Asks for the stacks of a cell: `on_loaded` follows, or `server.on_refused`.
+    record containers-load-command {
+        /// The block's cell.
+        at: pos,
+    }
+    /// Puts new items in a container: all of the count, or none.
+    record containers-give-command {
+        /// The block's cell.
+        at: pos,
+        /// What to put there.
+        item: item-name,
+        /// 1 to 65535.
+        count: u32,
+    }
+    /// Takes items out of a container, worn tools first: all of the count, or none.
+    record containers-take-command {
+        /// The block's cell.
+        at: pos,
+        /// What to take.
+        item: item-name,
+        /// 1 to 65535.
+        count: u32,
+    }
+    /// Moves items from a player into a container, all of the count or none. Use this rather than `items.take` and `give`, which would make a worn tool new.
+    record containers-deposit-command {
+        /// The player.
+        player: player,
+        /// The block's cell.
+        at: pos,
+        /// What to move.
+        item: item-name,
+        /// 1 to 65535.
+        count: u32,
+    }
+    /// Moves items from a container to a player, as `deposit` the other way.
+    record containers-withdraw-command {
+        /// The player.
+        player: player,
+        /// The block's cell.
+        at: pos,
+        /// What to move.
+        item: item-name,
+        /// 1 to 65535.
+        count: u32,
+    }
     /// Starts an effect for the players near.
     record particles-emit-command {
         /// What to start.
@@ -420,6 +492,11 @@ interface types {
         players-teleport(players-teleport-command),
         items-give(items-give-command),
         items-take(items-take-command),
+        containers-load(containers-load-command),
+        containers-give(containers-give-command),
+        containers-take(containers-take-command),
+        containers-deposit(containers-deposit-command),
+        containers-withdraw(containers-withdraw-command),
         particles-emit(particles-emit-command),
         sounds-play(sounds-play-command),
         time-set(time-set-command),
@@ -453,6 +530,9 @@ interface types {
         blocks-used,
         players-joined,
         players-left,
+        containers-loaded,
+        containers-put,
+        containers-taken,
         time-part,
         weather-changed,
         timers-fired,
@@ -495,6 +575,17 @@ interface items {
     use types.{player, item-name};
     /// How many of an item a player holds, over all its slots.
     count: func(player: player, item: item-name) -> u32;
+}
+
+/// The stacks a block with a `container` component holds; they belong to its cell. They are read from the world when asked: `load` a cell, then what is below answers for it from `on_loaded`, until its chunk leaves memory. Nothing answers while an edit is decided.
+interface containers {
+    use types.{pos, item-name};
+    /// How many of an item a container holds; nothing where there is none, or its stacks are not read.
+    count: func(at: pos, item: item-name) -> option<u32>;
+    /// How many more of an item it takes; nothing as `count`, or for no item.
+    space: func(at: pos, item: item-name) -> option<u32>;
+    /// The items it holds, each named once; none as `count` gives nothing.
+    items: func(at: pos) -> list<item-name>;
 }
 
 /// What a mod keeps: saved with the world, the same for every script of its pack and seen by no other. Its changes are made at once, and kept only if every handler of the event ends well.
@@ -568,10 +659,11 @@ interface commands {
 }
 
 world mod {
-    use types.{command, hook, blocks-breaking-event, blocks-placing-event, blocks-using-event, blocks-broken-event, blocks-placed-event, blocks-used-event, players-joined-event, players-left-event, time-part-event, weather-changed-event, timers-fired-event, screens-pressed-event, screens-closed-event, gauges-reached-event, statuses-started-event, statuses-ended-event, harms-dealt-event, harms-died-event, harms-respawned-event, commands-typed-event, server-refused-event, emotes-asked-event};
+    use types.{command, hook, blocks-breaking-event, blocks-placing-event, blocks-using-event, blocks-broken-event, blocks-placed-event, blocks-used-event, players-joined-event, players-left-event, containers-loaded-event, containers-put-event, containers-taken-event, time-part-event, weather-changed-event, timers-fired-event, screens-pressed-event, screens-closed-event, gauges-reached-event, statuses-started-event, statuses-ended-event, harms-dealt-event, harms-died-event, harms-respawned-event, commands-typed-event, server-refused-event, emotes-asked-event};
     import blocks;
     import players;
     import items;
+    import containers;
     import storage;
     import time;
     import weather;
@@ -595,6 +687,9 @@ world mod {
     export blocks-used: func(event: blocks-used-event) -> result<list<command>, string>;
     export players-joined: func(event: players-joined-event) -> result<list<command>, string>;
     export players-left: func(event: players-left-event) -> result<list<command>, string>;
+    export containers-loaded: func(event: containers-loaded-event) -> result<list<command>, string>;
+    export containers-put: func(event: containers-put-event) -> result<list<command>, string>;
+    export containers-taken: func(event: containers-taken-event) -> result<list<command>, string>;
     export time-part: func(event: time-part-event) -> result<list<command>, string>;
     export weather-changed: func(event: weather-changed-event) -> result<list<command>, string>;
     export timers-fired: func(event: timers-fired-event) -> result<list<command>, string>;
