@@ -1,0 +1,157 @@
+# Mod data, and the way to mods that add whole systems
+
+Plan, written 2026-12-27. Nothing of it is built.
+
+The owner's goal (2026-12-27): the freer scripting is the better; someone must be able to remake
+Applied Energistics, Botania or Create in this game. None of the three is possible today. Mods
+stay server-side: whatever a mod shows that no pack file can say, the engine has to offer.
+
+## The steps
+
+The engine gives mechanisms, set by pack files; Luau decides the rules. A mod that walked its own
+cables at every tick would not hold with 100 players (ADR 0029).
+
+| Step | What | Needed by |
+|---|---|---|
+| 1 | Data on item stacks and on blocks (this file) | all three |
+| 2 | A mod is told of all that happens to its blocks: placed, gone, moved, a neighbour changed | all three |
+| 3 | Networks of connected blocks, and calls from one mod to another | cables, pipes, shafts, add-ons |
+| 4 | Recipes and crafting | autocrafting, processing machines |
+| 5 | Items in the world: dropped, carried by belts | altars, belts |
+| 6 | Entities: projectiles, then creatures | bursts, mobs |
+| 7 | Structures that move | contraptions |
+
+Screens that list and search thousands of entries come with step 4.
+
+## Step 1: what a mod writes
+
+```lua
+items.data(player, slot) -> Value?
+items.set_data(player, slot, value) -> boolean      -- nil takes it away
+containers.data(at, slot) -> Value?
+containers.set_data(at, slot, value) -> boolean
+blocks.data(at) -> Value?
+blocks.set_data(at, value) -> boolean
+items.give(player, item, count, data?)              -- and containers.give
+items.take_slot(player, slot, count)                -- and containers.take_slot
+```
+
+A block holds data only if its file says so: `components: [keeps_data]`. Any item stack may.
+
+`Value` is what `storage` keeps: numbers, strings, booleans, tables of them.
+
+## Decided, and why
+
+- **Each mod has its own compartment** in a stack or a block. It reads and writes that one alone,
+  so no mod breaks another's by mistake. Sharing goes through step 3's calls between mods.
+- **Data is of each item, not of the stack.** Splitting copies it to both halves. A thing that
+  holds contents (a disk, a tank) therefore declares `max: 1`; the script API's docs say so.
+- **What destroys by name only takes stacks without data**: `items.take`, `containers.take`, and
+  paying for a block from another slot than the one in hand. `count` counts the same stacks, so
+  what is counted can be taken. A stack with data is destroyed by naming its slot.
+- **What moves never looks at data**: drag, swap, quick move, sort, `deposit`, `withdraw`.
+- **A broken block's data is lost unless the mod gives it back** in an item (`blocks.on_broken`
+  carries it). The engine doing it alone comes with loot (roadmap I5): blocks give nothing when
+  broken today.
+
+## A call that writes data is one transaction
+
+Without this a disk is duplicated: two players take from it in the same tick, both handlers read
+it full. Or the data is emptied and the gift then fails for want of room.
+
+- A handler call that writes data has **all** its commands applied at once, right after it
+  returns and before the next call runs: all of them, or none. They are checked first (room,
+  stack still there, block still there, sizes), then applied in the order asked.
+- Within the call, a read sees what the call wrote. The next call sees the truth.
+- Dropped for one part, the mod is told (`server.on_refused`, naming that part).
+- `blocks.set` then `blocks.set_data` on the same cell works: the order is kept.
+- A call that writes no data behaves as today.
+- A "before" hook (`on_using`, `on_putting`...) still writes nothing.
+
+## Item stacks: every case
+
+- Two stacks merge only when name and compartments are equal byte for byte (and wear, as today).
+  Every place that compares names today compares this: drag, merge, quick move, sort, `give`,
+  `/give`, what a consumed item leaves.
+- Equal tables must write equal bytes: the guest sorts a table's keys (numbers, then strings).
+  The format does not change; what was saved before still reads.
+- `set_data` on an empty slot, or a slot past the inventory: `false`.
+- Where items are free (cheats), a hand holds no stack: `data` is nil, `set_data` is `false`.
+- A tool that wears keeps its data; destroyed at its last use, the data goes with it.
+- A consumed item: its data goes with the one consumed; the rest of the stack keeps it.
+- `/give` and `give` without data make plain stacks.
+- Death and leaving change nothing: the inventory is kept, so is its data.
+- An item type the content lost is kept with its data. A mod removed: its compartment is kept,
+  read by nobody, and still keeps the stack apart from plain ones.
+- `items.slot` does not carry the data, which may be large.
+
+## Blocks: every case
+
+- `keeps_data` is refused at load where `container` is (`falls`, `fluid`, `multi_cell`, `half`,
+  `half_cell`, `branching`, `collapse`, `replaceable`, `requires_support`, `floodable`, a `push`
+  other than `stays`): a block that moves or shares its cell keeps none. Moving data comes with
+  step 7.
+- The data belongs to the block type in the cell. A change of state keeps it; **any** change of
+  type removes it, whatever made it (a player, a script, a rule, time). A machine with an
+  `on` look is one type with a state, not two types.
+- Removed, it is removed in the same tick's batch as the block's change. A new block of the same
+  type starts with none.
+- A cell whose chunk is not loaded: `blocks.data` is nil (and so is `blocks.get`), `set_data` is
+  `false`. Data comes with its chunk, so nothing waits and no "loaded" event is needed.
+- A block without `keeps_data`, air included: `set_data` is `false`.
+- Placed from the stack in hand that has data, a `keeps_data` block gets that data; from another
+  slot, only plain stacks pay. Placed free, it starts empty. A block that does not keep data is
+  never paid with a stack that has some.
+
+## Bounds (INV-30)
+
+`server.ron`, each under a ceiling in code: bytes of one stack's compartments together (16 KiB),
+of one cell's (32 KiB), of one chunk's cells (256 KiB), bytes a pack may write in a tick (as
+`storage`). Past one, `set_data` is `false` and nothing changes. A screen of 36 full stacks is
+never sent to the client with its data. Nothing walks the world.
+
+## Saved
+
+- A new migration: `item.data BLOB`, and a table `cell_data(chunk, local, data BLOB)`. An older
+  build then refuses the world.
+- A stack's data changes through `inventory::ItemSystem` alone, as a new `ItemOp::SetData`
+  journaled in the tick's batch (INV-24); `item_events` notes the change without the bytes.
+  `Split` copies the data.
+- Block data rides the same batch as the chunk's edits. A chunk is not unloaded while a write of
+  its data is unconfirmed. A row that cannot be read leaves the block without data, logs it, and
+  is not written over before the mod writes.
+
+## What the player sees (1d)
+
+The client is never sent the data. A mod chooses what shows:
+
+```lua
+items.set_label(player, slot, { "line", "line" }, fill?)   -- and containers.set_label
+```
+
+Up to 4 lines of 64 characters under the item's name on hover, and a bar from 0 to 1. The client
+has no hover text today: it comes with this, its look in a `.ron` file. A stack sent to the client
+gains a short number that differs when data differs, for its drag preview. A protocol change.
+
+## Order of work
+
+1. **1a** data on stacks: persistence, merge rules, API, the transaction.
+2. **1b** data on blocks.
+3. **1c** from a block to an item and back (placing from the stack in hand).
+4. **1d** labels and bars.
+
+Each builds and is tested alone. 1a changes what a tick commits: its kill tests are extended
+(`persistence-change`), and the `reviewer` pass is run before it is merged.
+
+## Tests
+
+Conservation over random sequences of slot actions, script gives and takes with data (no stack
+gains or loses data, none is created); two handlers taking from one disk in one tick; a gift with
+no room drops the data write; split and merge of equal and unequal data; equal tables built in two
+orders merge; each bound; a block's data gone with each way a block changes; unload and reload;
+a world saved before the migration still opens.
+
+## Not in step 1
+
+Data on entities and players (players have `storage`). Reading another mod's compartment. Data on
+blocks that move. A block giving itself back when broken (loot). Naming items.
