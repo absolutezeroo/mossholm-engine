@@ -233,12 +233,12 @@ fn bad_types_and_keys_are_refused() {
         remains: None,
     };
     let refused = |def: BlockTypeDef| BlockRegistry::with_types(vec![air()], vec![air_type(), def]);
-    // 5 × 5 × 5 = 125 states: refused before any table is sized.
+    // 7 × 7 × 7 = 343 states: refused before any table is sized.
     let many = with(
         vec![
-            property("a", &["0", "1", "2", "3", "4"]),
-            property("b", &["0", "1", "2", "3", "4"]),
-            property("c", &["0", "1", "2", "3", "4"]),
+            property("a", &["0", "1", "2", "3", "4", "5", "6"]),
+            property("b", &["0", "1", "2", "3", "4", "5", "6"]),
+            property("c", &["0", "1", "2", "3", "4", "5", "6"]),
         ],
         vec![0, 0, 0],
     );

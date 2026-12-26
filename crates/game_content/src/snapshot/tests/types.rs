@@ -373,8 +373,11 @@ fn a_press_is_bounded_and_checked() {
     };
     assert_eq!(refused(0, 2), SnapshotError::BadOption(2));
     assert_eq!(refused(13, 3), SnapshotError::BadOption(3));
+    // The count is a varint: 127, and 127 times 128 more.
+    let mut many = preimage.clone();
+    many[at + 2..at + 4].copy_from_slice(&[0xff, 0x7f]);
     assert!(matches!(
-        refused(2, 0xff),
+        verify_cached(hash_preimage(&many), &many).unwrap_err(),
         SnapshotError::TooMany {
             what: "values a press goes from",
             ..
