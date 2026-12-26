@@ -15,6 +15,7 @@ mod far;
 mod input;
 mod item;
 mod lan;
+mod lying;
 mod names;
 mod player;
 mod pre_game;
@@ -50,6 +51,7 @@ pub use lan::{
     decode_announcement, decode_reply, decode_request, device_from_user_data, device_user_data,
     encode_announcement, encode_reply, encode_request, is_hidden,
 };
+pub use lying::{LyingEnd, LyingEvent, LyingId, LyingStack, MAX_LYING_EVENTS};
 pub use names::{
     ContentName, EffectName, EmoteName, MAX_CONTENT_NAME_BYTES, MAX_EMOTE_NAME_BYTES, SoundName,
 };
@@ -75,4 +77,4 @@ pub use world::{
 /// Protocol version exchanged during the handshake. Any wire format change (adding, removing
 /// or reordering a variant or field) increments this value and adds an entry to
 /// `PROTOCOL_CHANGELOG.md`. Checked by `cargo xtask protocol-check`.
-pub const PROTOCOL_VERSION: u32 = 49;
+pub const PROTOCOL_VERSION: u32 = 50;

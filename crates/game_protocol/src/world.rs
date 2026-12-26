@@ -210,6 +210,13 @@ pub enum WorldToClient {
     Died {
         words: Option<crate::BoundedText<MAX_DEATH_WORDS_BYTES>>,
     },
+    /// What happens, in order, to the stacks that lie in the chunks near the player (ADR 0090, protocol
+    /// v50): each one of a chunk when the client is first told of it, then what changes. Nothing for one at
+    /// rest. Decoding checks the count of events: the client ignores an event of a stack it was not told of,
+    /// and bounds how many it keeps.
+    Lying {
+        events: BoundedList<crate::LyingEvent, { crate::MAX_LYING_EVENTS }>,
+    },
 }
 
 /// Longest key of a [`WorldToClient::Died`], in bytes: the longest a language file may have.

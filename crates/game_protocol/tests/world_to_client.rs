@@ -6,13 +6,17 @@ mod wire;
 use game_protocol::{
     BIOME_COLUMNS, BiomeRun, BlockPush, BoundedList, BoundedText, ChangedCell, ChunkBiomes,
     ChunkPayload, DayTime, EffectName, EmoteName, EncodedChunk, FallenColumn, GaugeNow, GaugesNow,
-    MAX_CHANGED_CELLS, MAX_CHUNK_PAYLOAD_LEN, MAX_FALLEN_COLUMNS, MAX_PUSHED_CELLS,
-    MAX_TOLD_GAUGES, ParticlesStarted, PayloadTooLarge, SkyMask, SoundName, SoundStarted, StartsAt,
-    WeatherNow, WeatherSpell, WorldToClient,
+    LyingEnd, LyingEvent, LyingId, LyingStack, MAX_CHANGED_CELLS, MAX_CHUNK_PAYLOAD_LEN,
+    MAX_FALLEN_COLUMNS, MAX_LYING_EVENTS, MAX_PUSHED_CELLS, MAX_TOLD_GAUGES, ParticlesStarted,
+    PayloadTooLarge, SkyMask, SoundName, SoundStarted, StartsAt, WeatherNow, WeatherSpell,
+    WorldToClient,
 };
-use game_voxel::{BlockId, BlockPos, ChunkPos, ChunkRevision, ChunkStorage, Face, SubBlockPos};
+use game_voxel::{
+    BlockId, BlockPos, ChunkPos, ChunkRevision, ChunkStorage, Face, ItemTypeId, SubBlockPos,
+};
 use proptest::prelude::*;
 use serde::Serialize;
+use std::num::NonZeroU16;
 use wire::{encode, hex};
 
 /// Largest encoded message: variant (1) + 3 × i32 varint (5 each) + u32 varint (5) +
@@ -139,6 +143,43 @@ fn gauges() -> impl Strategy<Value = GaugesNow> {
         })
 }
 
+fn lying() -> impl Strategy<Value = LyingEvent> {
+    let point = || any::<[i32; 3]>().prop_map(|[x, y, z]| SubBlockPos { x, y, z });
+    let of = (any::<u32>(), any::<u16>(), any::<NonZeroU16>());
+    (0..7_usize, of, point(), point()).prop_map(|(event, (id, kind, count), at, vel)| {
+        let id = LyingId(id);
+        let stack = LyingStack {
+            id,
+            kind: ItemTypeId(kind),
+            count,
+            at,
+            vel,
+        };
+        let ends = [
+            LyingEnd::Away,
+            LyingEnd::Late,
+            LyingEnd::Joined,
+            LyingEnd::Destroyed,
+        ];
+        match event {
+            0 => LyingEvent::Here(stack),
+            1 => LyingEvent::Came(stack),
+            2 => LyingEvent::Moves { id, at, vel },
+            3 => LyingEvent::Rests { id, at },
+            4 => LyingEvent::Count { id, count },
+            5 => LyingEvent::Taken {
+                id,
+                to: at,
+                left: kind,
+            },
+            _ => LyingEvent::Gone {
+                id,
+                why: ends[usize::from(kind % 4)],
+            },
+        }
+    })
+}
+
 #[expect(
     clippy::expect_used,
     reason = "test helper outside #[test]: each strategy makes only what fits"
@@ -222,6 +263,11 @@ fn message() -> impl Strategy<Value = WorldToClient> {
             }
         }),
         gauges().prop_map(WorldToClient::Gauges),
+        proptest::collection::vec(lying(), 0..=MAX_LYING_EVENTS).prop_map(|events| {
+            WorldToClient::Lying {
+                events: BoundedList::new(events).expect("at most the bound"),
+            }
+        }),
         proptest::option::of("[a-z0-9_.]{0,160}").prop_map(|words| WorldToClient::Died {
             words: words.map(|words| BoundedText::new(&words).expect("160 bytes at most")),
         }),
@@ -528,15 +574,23 @@ fn truncated_message_is_an_error_not_a_panic() {
 
 #[test]
 fn unknown_variants_are_rejected() {
-    // WorldToClient variant 23 does not exist (2, 3, 4 and 7, `CellChanged`:
+    // WorldToClient variant 24 does not exist (2, 3, 4 and 7, `CellChanged`:
     // `tests/edit_messages.rs`; 5 is `CommandReply`, protocol v12, and 6 `CommandNames`,
     // v13: `tests/command_messages.rs`; 8 `SkyChanged`, ADR 0042; 9
     // `StructureCollapsed` and 10 `BlocksChanged`, ADR 0045; 11 `FluidsChanged`, ADR 0047;
     // 12 `SavesStopped`, protocol v15; 13 `ColumnsFell`, ADR 0045; 14 `BlocksPushed`, ADR 0057;
     // 15 `DayTime`, ADR 0080; 16 `Weather`, ADR 0081;
     // 17 `Particles`, ADR 0083; 18 `Sound`, ADR 0084; 19 `Notice`,
-    // ADR 0050; 20 `EmotesOffered`, ADR 0050; 21 `Gauges` and 22 `Died`, ADR 0086).
-    assert!(postcard::from_bytes::<WorldToClient>(&[23, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // ADR 0050; 20 `EmotesOffered`, ADR 0050; 21 `Gauges` and 22 `Died`, ADR 0086; 23 `Lying`,
+    // ADR 0090).
+    assert!(postcard::from_bytes::<WorldToClient>(&[24, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    // A stack of one item that lies there, one of none, an event of variant 7, an end of variant 4.
+    let lies = |count| [23, 1, 0, 1, 0, count, 0, 0, 0, 0, 0, 0];
+    assert!(postcard::from_bytes::<WorldToClient>(&lies(1)).is_ok());
+    assert!(postcard::from_bytes::<WorldToClient>(&lies(0)).is_err());
+    assert!(postcard::from_bytes::<WorldToClient>(&[23, 1, 7, 1, 0]).is_err());
+    assert!(postcard::from_bytes::<WorldToClient>(&[23, 1, 6, 1, 3]).is_ok());
+    assert!(postcard::from_bytes::<WorldToClient>(&[23, 1, 6, 1, 4]).is_err());
     // A push of nothing, then one to face 6 (there are six).
     assert!(postcard::from_bytes::<WorldToClient>(&[14, 0, 0, 0, 5, 0, 0, 0]).is_ok());
     assert!(postcard::from_bytes::<WorldToClient>(&[14, 0, 0, 0, 6, 0, 0, 0]).is_err());
@@ -836,6 +890,56 @@ fn golden_wire_format() {
             },
         ),
         ("died, in no words", WorldToClient::Died { words: None }),
+        (
+            "12 of the item 3 lie at 1.5 2 0, named 7",
+            WorldToClient::Lying {
+                events: BoundedList::new(vec![LyingEvent::Here(LyingStack {
+                    id: LyingId(7),
+                    kind: ItemTypeId(3),
+                    count: NonZeroU16::new(12).unwrap(),
+                    at: SubBlockPos::new(6144, 8192, 0),
+                    vel: SubBlockPos::default(),
+                })])
+                .unwrap(),
+            },
+        ),
+        (
+            "8 comes, 7 moves, 8 rests, 7 is 5, is taken but 2, 8 is destroyed",
+            WorldToClient::Lying {
+                events: BoundedList::new(vec![
+                    LyingEvent::Came(LyingStack {
+                        id: LyingId(8),
+                        kind: ItemTypeId(300),
+                        count: NonZeroU16::MIN,
+                        at: SubBlockPos::new(0, -4096, 4096),
+                        vel: SubBlockPos::new(0, 273, -819),
+                    }),
+                    LyingEvent::Moves {
+                        id: LyingId(7),
+                        at: SubBlockPos::new(6144, 8192, 0),
+                        vel: SubBlockPos::new(0, -126, 0),
+                    },
+                    LyingEvent::Rests {
+                        id: LyingId(8),
+                        at: SubBlockPos::default(),
+                    },
+                    LyingEvent::Count {
+                        id: LyingId(7),
+                        count: NonZeroU16::new(5).unwrap(),
+                    },
+                    LyingEvent::Taken {
+                        id: LyingId(7),
+                        to: SubBlockPos::new(0, 4096, 0),
+                        left: 2,
+                    },
+                    LyingEvent::Gone {
+                        id: LyingId(8),
+                        why: LyingEnd::Destroyed,
+                    },
+                ])
+                .unwrap(),
+            },
+        ),
     ];
     let dump: String = cases
         .iter()
@@ -862,6 +966,30 @@ fn gauges_are_bounded_by_their_count() {
     let read = |count| postcard::from_bytes::<GaugesNow>(&encode(&told(count)));
     assert!(read(MAX_TOLD_GAUGES).is_ok());
     assert!(read(MAX_TOLD_GAUGES + 1).is_err());
+}
+
+/// ADR 0090: as many events as a message may carry, each the widest, fit in one packet, and one more is
+/// refused at decode.
+#[test]
+fn lying_stacks_are_bounded_by_their_events() {
+    let far = SubBlockPos::new(i32::MIN, i32::MIN, i32::MIN);
+    let widest = LyingEvent::Came(LyingStack {
+        id: LyingId(u32::MAX),
+        kind: ItemTypeId(u16::MAX),
+        count: NonZeroU16::MAX,
+        at: far,
+        vel: far,
+    });
+    let message = WorldToClient::Lying {
+        events: BoundedList::new(vec![widest; MAX_LYING_EVENTS]).unwrap(),
+    };
+    assert!(encode(&message).len() <= 1_200);
+    let read = |count| {
+        let bytes = encode(&vec![widest; count]);
+        postcard::from_bytes::<BoundedList<LyingEvent, MAX_LYING_EVENTS>>(&bytes)
+    };
+    assert!(read(MAX_LYING_EVENTS).is_ok());
+    assert!(read(MAX_LYING_EVENTS + 1).is_err());
 }
 
 /// ADR 0045: a `BlocksChanged` of `MAX_CHANGED_CELLS` cells with the widest values fits the
