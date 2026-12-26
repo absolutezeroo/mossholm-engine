@@ -42,7 +42,10 @@ card makes its table of draws. The setting is `video.skip_turned`, on by default
 - Negative: it writes after Bevy into data of Bevy's (`MeshInputUniform`), public but its own: to check at
   each upgrade (skill `bevy-upgrade`).
 - What is blended keeps its order, and is sent whole. So are the far tiles and the free models.
-- The gain is **not measured yet**.
+- Measured on 2026-12-26 (scene `land`, view distance 32, one flight each, their first 38 s): 21.3 million
+  triangles sent a frame become 14.4 (whole flights), the opaque pass goes from 6.44 to 5.85 ms, the mean
+  frame from 9.80 to 9.27 ms (9.45 in an earlier flight without). Less than the triangles saved suggested:
+  a face turned away costs the card much less than one it draws. Meshes take 3.61 GB instead of 3.30.
 - For code and agents: the number of a chunk mesh's indices no longer says how many faces it has.
 
 ### Confirmation
