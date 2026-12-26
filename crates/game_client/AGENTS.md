@@ -204,7 +204,7 @@ cargo nextest run -p game_client --features debug_remote --locked
 | `client.ron`, sections, environment; the picture's settings | `src/settings/`, `src/video.rs` | Settings |
 | App states, leaving, notices | `src/app_state.rs`, `src/session.rs` | App states and session |
 | Title, solo, multiplayer, pause, console | `src/ui/`, `src/menu/`, `src/looks.rs`, `src/console.rs` | Menus and console |
-| Displays of the player's gauges (ADR 0086) | `src/hud.rs`, `src/looks.rs` | Menus and console, "Gauges on the screen" |
+| Displays of the player's gauges (ADR 0086) | `src/hud.rs`, `src/looks.rs`, `src/looks/gauges.rs` | Menus and console, "Gauges on the screen" |
 | How statuses and harms are seen: list, colours, lean (ADR 0086) | `src/statuses.rs`, `src/statuses/`, `src/character/statuses.rs`, `src/shading/tints.rs` | Characters, "Statuses and harms" |
 | Death: its screen, the dead hidden (ADR 0086) | `src/menu/death.rs`, `src/net/death.rs`, `src/character/own_view.rs` | Menus and console, "The death screen" |
 | The words shown, the language | `src/texts.rs` | Texts |

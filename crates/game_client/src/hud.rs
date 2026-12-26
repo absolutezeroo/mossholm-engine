@@ -5,71 +5,19 @@
 
 use bevy::prelude::*;
 use game_content::gauges::GaugeBounds;
-use game_content::screens::{Compare, Direction, HudCondition, Mark};
-use game_protocol::GaugesNow;
-use game_sim::{Flow, GaugeNames, Tick};
+use game_sim::{GaugeNames, Tick};
 
 use crate::ClientPhase;
-use crate::looks::{self, Huds, Menus, Parts};
+use crate::looks::{self, HudFill, HudShown, HudText, Huds, Menus, Parts};
 use crate::player::control::Hotbar;
 use crate::schedule::ClientSet;
+use crate::session::ToldGauges;
 use crate::texts::Texts;
 use crate::ui::look::opened;
 use crate::ui::theme::UiTheme;
 
 #[cfg(test)]
 mod tests;
-
-/// What the server last told of the player's gauges.
-#[derive(Resource, Default, Clone, PartialEq, Eq, Debug)]
-pub(crate) struct ToldGauges(pub Option<GaugesNow>);
-
-impl ToldGauges {
-    /// The value at `tick` of the gauge `number`, in thousandths; `None` when it was not told.
-    fn value(&self, number: usize, tick: Tick, bounds: GaugeBounds) -> Option<i32> {
-        let told = self.0.as_ref()?;
-        let gauge =
-            (told.gauges.as_slice().iter()).find(|gauge| usize::from(gauge.gauge) == number)?;
-        // The numbers of ticks go round. A message ahead of this client's tick counts as now.
-        let passed = tick.0.wrapping_sub(told.tick);
-        let passed = if passed > u32::MAX / 2 { 0 } else { passed };
-        let flow = Flow::moving(gauge.value, gauge.rate, 0);
-        Some(flow.value(u64::from(passed), bounds))
-    }
-}
-
-/// An element shown only while this holds.
-#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum HudShown {
-    /// The server told the gauges.
-    Told,
-    /// They were told, and the player pays for the blocks it places.
-    Pays,
-    Gauge(usize, Compare, Mark),
-}
-
-impl HudShown {
-    /// The `condition` of a display of `pack`; `None` when it is about a gauge the world has not.
-    pub fn of(gauges: &GaugeNames, pack: &str, condition: &str) -> Option<Self> {
-        Some(match HudCondition::parse(pack, condition)? {
-            HudCondition::Pays => Self::Pays,
-            HudCondition::Gauge(gauge, compare, mark) => {
-                Self::Gauge(gauges.number(&gauge)?, compare, mark)
-            }
-        })
-    }
-}
-
-/// A text saying the value of the gauge of this number.
-#[derive(Component, Debug)]
-pub(crate) struct HudText(pub usize);
-
-/// The window that reveals as much of a picture or of a bar as a gauge is full.
-#[derive(Component, Debug)]
-pub(crate) struct HudFill {
-    pub gauge: usize,
-    pub toward: Direction,
-}
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<ToldGauges>()

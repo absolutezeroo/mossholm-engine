@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use game_content::gauges::GaugeTable;
 use game_content::pack::parse_manifest;
-use game_content::screens::check_hud;
-use game_protocol::{BoundedList, GaugeNow};
+use game_content::screens::{HudCondition, check_hud};
+use game_protocol::{BoundedList, GaugeNow, GaugesNow};
 
 use super::*;
 use crate::app_state::AppState;
