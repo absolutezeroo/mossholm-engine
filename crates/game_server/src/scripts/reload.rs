@@ -200,7 +200,7 @@ fn read(folders: &Folders) -> anyhow::Result<Vec<PackScript>> {
 /// The new scripts take over once they are ready, between two runs.
 fn finish(
     mut reload: ResMut<'_, Reload>,
-    mut scripts: ResMut<'_, Scripts>,
+    scripts: ResMut<'_, Scripts>,
     mut mods: ResMut<'_, ModCommands>,
     settings: Res<'_, ScriptSettings>,
 ) {
