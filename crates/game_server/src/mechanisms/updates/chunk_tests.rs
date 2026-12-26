@@ -80,6 +80,7 @@ fn every_rule_goes_where_it_is_read() {
         signals,
         touch: _,
         statuses: _,
+        consumed: _,
     } = &**rules;
     let empty = [
         collapse.is_empty(),
