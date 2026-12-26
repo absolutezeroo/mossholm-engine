@@ -154,6 +154,7 @@ impl Game {
         self.act(|lasting| {
             let kind = lasting.bodies.touch.named(name).unwrap();
             let hit = Hit {
+                source: Source::Block,
                 kind,
                 amount,
                 every: 0,

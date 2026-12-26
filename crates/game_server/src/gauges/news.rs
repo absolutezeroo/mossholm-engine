@@ -1,0 +1,175 @@
+//! What became of a player's gauges, statuses and life: noted where it happens ([`News`]), and told
+//! once a tick as an event ([`Became`]) that whoever listens observes. What a command of a script
+//! changed is not told ([`PlayerGauges::hush`]): a script would hear itself for ever.
+
+use bevy::prelude::*;
+use game_sim::{GaugeNames, Gauges};
+
+use super::{GaugeRules, PlayerGauges};
+use crate::world::WorldClock;
+
+/// The most one player's news holds until it is told: one who is being placed is not stepped, and
+/// scripts may act on it meanwhile.
+const MAX_NEWS: usize = 64;
+
+/// One thing that became of a player.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum News {
+    /// A gauge, by its number, arrived at its lowest or highest value.
+    Reached {
+        gauge: usize,
+        value: i32,
+    },
+    Started {
+        status: u16,
+    },
+    Ended {
+        status: u16,
+        why: Why,
+    },
+    /// A harm took `amount` thousandths.
+    Dealt {
+        harm: u16,
+        amount: i32,
+        source: Source,
+    },
+    Died {
+        harm: Option<u16>,
+    },
+    Respawned,
+}
+
+/// Why a status ended.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Why {
+    Time,
+    Taken,
+    Fluid,
+    Death,
+}
+
+impl Why {
+    /// As a script reads it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Time => "time",
+            Self::Taken => "taken",
+            Self::Fluid => "fluid",
+            Self::Death => "death",
+        }
+    }
+}
+
+/// What a harm came from.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Source {
+    Fall,
+    Block,
+    Fluid,
+    Status,
+    Command,
+    Script,
+}
+
+impl Source {
+    /// As a script reads it.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Fall => "fall",
+            Self::Block => "block",
+            Self::Fluid => "fluid",
+            Self::Status => "status",
+            Self::Command => "command",
+            Self::Script => "script",
+        }
+    }
+}
+
+/// Something became of the player `player`.
+#[derive(Event, Clone, Copy, Debug)]
+pub(crate) struct Became {
+    pub player: Entity,
+    pub what: News,
+}
+
+/// Adds `what` to `news`, unless it holds as much as it may.
+pub(super) fn note(news: &mut Vec<News>, what: News) {
+    if news.len() < MAX_NEWS {
+        news.push(what);
+    }
+}
+
+/// The gauges at their lowest value and those at their highest, a bit a number.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(super) struct Ends {
+    low: u64,
+    high: u64,
+}
+
+// A bit a gauge.
+const _: () = assert!(game_content::gauges::MAX_GAUGES <= 64);
+
+impl PlayerGauges {
+    fn ends_at(&self, rules: &Gauges, names: &GaugeNames, now: u64) -> Ends {
+        let mut ends = Ends::default();
+        for (number, (_, bounds)) in names.iter().enumerate().take(64) {
+            let Some(value) = self.value(rules, number, now) else {
+                break;
+            };
+            ends.low |= u64::from(value <= bounds.min) << number;
+            ends.high |= u64::from(value >= bounds.max) << number;
+        }
+        ends
+    }
+
+    /// What became of its player since the last call, the gauges that arrived at an end included.
+    fn take_news(&mut self, rules: &Gauges, names: &GaugeNames, now: u64) -> Vec<News> {
+        let mut news = std::mem::take(&mut self.harmed.news);
+        let ends = self.ends_at(rules, names, now);
+        if let Some(before) = self.ends.replace(ends) {
+            let new = (ends.low & !before.low) | (ends.high & !before.high);
+            for number in (0..64_usize).filter(|number| new & (1 << number) != 0) {
+                if let Some(value) = self.value(rules, number, now) {
+                    news.push(News::Reached {
+                        gauge: number,
+                        value,
+                    });
+                }
+            }
+        }
+        news
+    }
+
+    /// How much news it holds: what [`Self::hush`] goes back to.
+    pub fn news_mark(&self) -> usize {
+        self.harmed.news.len()
+    }
+
+    /// Forgets what was noted since `mark` and takes the gauges at an end as they are: what was done
+    /// meanwhile is not told.
+    pub fn hush(&mut self, rules: &Gauges, names: &GaugeNames, now: u64, mark: usize) {
+        self.harmed.news.truncate(mark);
+        if self.ends.is_some() {
+            self.ends = Some(self.ends_at(rules, names, now));
+        }
+    }
+}
+
+/// Tells what became of each player in the tick that is over.
+pub(super) fn tell(
+    rules: Option<Res<'_, GaugeRules>>,
+    names: Option<Res<'_, GaugeNames>>,
+    clock: Res<'_, WorldClock>,
+    mut players: Query<'_, '_, (Entity, &mut PlayerGauges)>,
+    mut commands: Commands<'_, '_>,
+) {
+    let (Some(rules), Some(names)) = (rules, names) else {
+        return;
+    };
+    for (player, mut gauges) in &mut players {
+        let gauges = gauges.bypass_change_detection();
+        for what in gauges.take_news(&rules, &names, clock.ticks()) {
+            commands.trigger(Became { player, what });
+        }
+    }
+}

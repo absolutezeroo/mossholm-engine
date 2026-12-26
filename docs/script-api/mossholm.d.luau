@@ -6,7 +6,7 @@
 -- An event says what has happened, and no handler can cancel it, but for `blocks.on_breaking`, `on_placing` and `on_using`: they are asked before, and `blocks.refuse` there refuses. A script that decides and has failed refuses everything it was asked about, until a reload.
 -- A command is asked, not done: the server makes the commands once the tick's handlers have run, in the order asked, so a handler's own reads do not see them. It judges each; one it refuses is logged, the others run.
 -- A command that is refused takes nothing back: what the handler kept in `storage` stays. The script that asked hears `server.on_refused`, but not for what it asks from that handler.
--- A change a script made raises no event, so two scripts cannot call each other for ever.
+-- A change a script made raises no event, so two scripts cannot call each other for ever. What the engine does because of it, a death or a status that follows another, is told.
 -- A read gives what the world holds now, which may be newer than the event.
 -- When the server is busy, a handler runs on a later tick. Each script hears events in the order they happened.
 -- Every script hearing an event gets it, the first loaded first while the server keeps up.
@@ -163,7 +163,7 @@ export type HarmsDealtEvent = {
 	harm: HarmName,
 	--- What it took.
 	amount: number,
-	--- `fall`, `block`, `fluid`, `status`, `command` or `script`.
+	--- `fall`, `block`, `fluid`, `status` or `command`.
 	source: string,
 }
 
@@ -337,7 +337,7 @@ declare screens: {
 	set_item: (player: Player, screen: string, name: string, item: ItemName?, count: number) -> (),
 }
 
---- What measures a player (`gauges/<name>.ron`): life, breath and whatever a pack adds. Values are in the units the gauge's file writes, to a thousandth.
+--- What measures a player (`gauges/<name>.ron`): each pack says which there are. Values are in the units the gauge's file writes, to a thousandth.
 declare gauges: {
 	--- A gauge of a player reached its lowest or its highest value. Several of one tick for one gauge are told once, with the last value. Nothing tells each move.
 	on_reached: (handler: (event: GaugesReachedEvent) -> ()) -> (),

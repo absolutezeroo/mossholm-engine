@@ -535,6 +535,25 @@ Written 2026-12-26, not yet built or tested.
   cooldown at most. It lasts until the player leaves or is offered another list, a reload of
   the scripts included: a mod offers it again in `players.on_joined`.
 
+### Gauges, statuses and harms
+
+Written 2026-12-26, not yet built or tested; API 0.4.0. The table of reads, commands and events is
+in `docs/specs/gauges.md`, "With the scripts". Cases, each settled:
+
+- **Units**: a script reads and writes a gauge in the units its file writes; the server holds
+  thousandths. A number that is none, or past a million, is refused.
+- **Refused**: an unknown gauge, status or harm, a player who left or is dead, a status that would
+  not change, one taken that the player does not have, a harm of 0 or less.
+- **Spared is not refused**: a harm resisted whole, or dealt to one who builds freely, takes nothing
+  and says nothing.
+- **Told**: what the engine does. What a script's command changes is not, so no handler is called
+  back by what it asked; a death it causes is told, and so is a status that follows one it gave,
+  once its time is over.
+- **A player who enters dead** dies again in the engine and is not told as dying.
+- **Entering** tells nothing: no `started` for the statuses it kept, no `reached` for a gauge full.
+- **`reached`** says the lowest or highest value alone; marks within a gauge are not built.
+- **Not there**: `consumed` items, a `harmless` flag on areas.
+
 ### Refusing an action
 
 Written 2026-12-26, not yet built or tested.

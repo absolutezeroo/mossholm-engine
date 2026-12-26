@@ -176,3 +176,39 @@ fn a_message_says_the_values_of_its_tick() {
         .collect();
     assert_eq!(told, [(0, 8_000, -1_000), (1, 20_000, 0)]);
 }
+
+#[derive(Resource, Default)]
+struct Told(Vec<News>);
+
+#[test]
+fn an_end_reached_is_told_once_and_what_a_script_changed_is_not() {
+    let mut app = app();
+    app.init_resource::<Told>()
+        .add_systems(FixedPostUpdate, news::tell.after(step))
+        .add_observer(|became: On<'_, '_, Became>, mut told: ResMut<'_, Told>| {
+            told.0.push(became.what);
+        });
+    let player = spawn(&mut app, &[]);
+    // Full as it enters: that is no arrival.
+    run_at(&mut app, 0);
+    run_at(&mut app, 10 * SECOND);
+    run_at(&mut app, 11 * SECOND);
+    let emptied = News::Reached { gauge: 0, value: 0 };
+    assert_eq!(app.world().resource::<Told>().0, [emptied]);
+    let rules = app.world().resource::<GaugeRules>().0.clone();
+    let names = app.world().resource::<GaugeNames>().clone();
+    let mut gauges = app.world_mut().get_mut::<PlayerGauges>(player).unwrap();
+    let mark = gauges.news_mark();
+    gauges.set(&rules, 1, 0, 11 * SECOND);
+    gauges.hush(&rules, &names, 11 * SECOND, mark);
+    run_at(&mut app, 12 * SECOND);
+    assert_eq!(app.world().resource::<Told>().0, [emptied]);
+    let mut gauges = app.world_mut().get_mut::<PlayerGauges>(player).unwrap();
+    gauges.set(&rules, 1, 20_000, 12 * SECOND);
+    run_at(&mut app, 13 * SECOND);
+    let filled = News::Reached {
+        gauge: 1,
+        value: 20_000,
+    };
+    assert_eq!(app.world().resource::<Told>().0, [emptied, filled]);
+}

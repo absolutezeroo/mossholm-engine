@@ -286,6 +286,8 @@ The areas scripts protect (`areas`) are kept by the server (`src/protected.rs`),
 
 A refused command is told to the script that asked for it (`server.on_refused`, at the next tick), so that it can give back what it took; what that handler asks is refused in silence, or a script could keep the server answering itself. `items.take` takes all of the count or nothing.
 
+Gauges, statuses and harms: scripts read them from a copy taken with the players (`Vitals`), taken again for a player a command changed. `gauges.*`, `statuses.*` and `harms.deal` go through `PlayerGauges` and `Lasting` as `/gauge`, `/status` and the world's harms do, on a player in the world and alive; a harm spares who builds freely, as a block's does. Their events come from what the gauges noted (`gauges/news.rs`): `Became`, triggered after each tick's `step`, is observed by the scripts and queued behind what the player did before. Nothing a command of a script changes is told (`PlayerGauges::hush`): a status it gives, a harm it deals and the statuses the harm gives, a gauge it brings to an end. A death it causes is.
+
 Screens (`screens.*`) go through the player's `ScreenSession`, as its own requests do: a change leaves what the client is to be told, and `send_screens` sends it in the `Send` stage. What a player presses or closes is a `ScreenUsed` event, which the scripts' observer queues behind what the player did before.
 
 `watch_scripts` lets `/scripts reload` build a new runtime from the packs on an I/O task; `finish` polls it and hands it what the old one held (`ScriptHost::take_over`) before the tick's run.

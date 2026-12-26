@@ -13,6 +13,7 @@ use game_sim::{
 };
 use game_voxel::{BlockId, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
 
+use super::news::{self, News, Source};
 use super::status::StatusKinds;
 use crate::mechanisms::{FlowRules, HarmKind, TouchRules};
 
@@ -72,6 +73,7 @@ pub(super) struct Hit {
     pub kind: u16,
     pub amount: i32,
     pub every: u32,
+    pub source: Source,
 }
 
 /// Where a body is, and what it does.
@@ -100,15 +102,22 @@ pub(crate) struct Harmed {
     pub(super) killer: Option<u16>,
     /// The first kind that took from it since its clients were last told ([`Self::struck`]).
     struck: Option<u16>,
+    /// What became of the player, until it is told ([`super::news`]).
+    pub(super) news: Vec<News>,
 }
 
 impl Harmed {
-    /// What it took is behind it; what it resists stays.
+    /// What it took is behind it; what it resists stays, and what is still to be told.
     pub(super) fn forget(&mut self) {
         *self = Self {
             resists: std::mem::take(&mut self.resists),
+            news: std::mem::take(&mut self.news),
             ..Self::default()
         };
+    }
+
+    pub(super) fn note(&mut self, what: News) {
+        news::note(&mut self.news, what);
     }
 
     /// Harms a player who holds `held` for the tick `now` it spent there; whether it took any.
@@ -149,13 +158,19 @@ impl Harmed {
         now: u64,
         whoever: bool,
     ) -> bool {
-        let Hit { kind, amount, .. } = hit;
+        let Hit {
+            kind,
+            amount,
+            source,
+            ..
+        } = hit;
         let resisted = (self.resists.iter())
             .find(|(resisted, _)| *resisted == kind)
             .map_or(0, |(_, percent)| (*percent).min(100));
         let left = i64::from(amount) * i64::from(100 - resisted) / 100;
         let amount = i32::try_from(left).unwrap_or(amount);
         let from = rules.takes_from.get(usize::from(kind)).copied().flatten();
+        let before = from.and_then(|gauge| gauges.value(held, gauge, now));
         let took = from.is_some_and(|gauge| {
             if whoever {
                 gauges.take(held, gauge, amount, now)
@@ -169,6 +184,18 @@ impl Harmed {
         }
         if took {
             self.struck.get_or_insert(kind);
+            let after = from.and_then(|gauge| gauges.value(held, gauge, now));
+            let taken = before
+                .zip(after)
+                .map_or(0, |(before, after)| before - after);
+            // A gauge with nothing left gives nothing more.
+            if taken > 0 {
+                self.note(News::Dealt {
+                    harm: kind,
+                    amount: taken,
+                    source,
+                });
+            }
         }
         if took
             && let Some(status) = rules.gives.get(usize::from(kind)).copied().flatten()
@@ -219,6 +246,7 @@ impl Harmed {
                     kind,
                     amount: past.max(0).saturating_mul(fall.each_block),
                     every: 0,
+                    source: Source::Fall,
                 })
             })
             .filter(|hit| hit.amount > 0)
@@ -259,6 +287,7 @@ fn hits(rules: &BodyRules, at: &Where<'_>) -> Vec<Hit> {
             // What half a second takes, in thousandths.
             amount: i32::from(contact.damage) * 500,
             every: FLUID_EVERY,
+            source: Source::Fluid,
         });
     }
     if rules.touch.any_hurts() {
@@ -271,6 +300,7 @@ fn hits(rules: &BodyRules, at: &Where<'_>) -> Vec<Hit> {
                     kind: hurt.kind,
                     amount: hurt.amount,
                     every: hurt.every,
+                    source: Source::Block,
                 });
             }
         });

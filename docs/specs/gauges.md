@@ -55,7 +55,7 @@ The files run the rules; a script hears of them and asks. None is needed for a g
 
 | Module | Reads | Commands | Events |
 |---|---|---|---|
-| `gauges` | `get(player, gauge)`, `max(player, gauge)` | `add`, `set` | `reached` (an end or a mark its file names) |
+| `gauges` | `get(player, gauge)`, `max(player, gauge)` | `add`, `set` | `reached` (an end; marks are not built yet) |
 | `statuses` | `has(player, status)`, `left(player, status)` | `give(player, status, seconds?)`, `take` | `started`, `ended` (with why) |
 | `harms` | | `deal(player, harm, amount)` | `dealt` (with the source), `died`, `respawned` |
 | `items` (exists) | | | `consumed` |
@@ -66,9 +66,13 @@ The files run the rules; a script hears of them and asks. None is needed for a g
   gains `harmless`, kept by the server as the rest of the area is, so a script that fails opens
   nothing.
 - **A script never sets a speed**: it gives a status, which the client predicts.
-- **Not twice**: what a script asks for in `died` or `reached` is made before the next event of the
-  tick, as S3c does; a harm dealt from `dealt` is heard at the next tick, and a chain of them is
-  cut after a set length.
+- **No loop**: what a script's command changes raises no event, as everywhere else in the API (a
+  status it gives, a harm it deals and the statuses that harm gives, a gauge it brings to an end).
+  What the engine does because of it, a death or a status that follows another once its time is
+  over, is told. So no chain of harms needs cutting.
+- **Once a tick**: what became of a player is noted as it happens and told after the tick's
+  movement (`gauges/news.rs`); several arrivals of one gauge in a tick are one, with the last
+  value. A script hears it at the next frame.
 - **Kept by the engine**: gauges and statuses are saved with their player. `storage` is for what
   the script itself adds. `/scripts reload` leaves them alone; a change of the `.ron` files needs
   the server to start again.
@@ -90,7 +94,7 @@ The scripts' own work is merged. Steps G1 to G3b touch none of its files; G4a do
 | G2 | Harm and death: fall, breath, fluids, `hurts`, `cushions`; the death screen, coming back | written, not compiled |
 | G3 | Statuses: length, adding up, predicted changes of the body; `/status` | written, not compiled |
 | G3b | The look of statuses and harms: list on the screen, tint, veil, lean, particles, sound | written, not compiled |
-| G4a | The script modules `gauges`, `statuses`, `harms` | under way with the scripts (`docs/specs/scripting.md`) |
+| G4a | The script modules `gauges`, `statuses`, `harms` | written, not compiled; guest not rebuilt |
 | G4b | Consumed items, `responds` and `areas`, animations, particles and sounds by gauge | |
 
 Compiled once, at the end. The game pack turns on life, breath and falls; hunger is there but off

@@ -5,7 +5,8 @@
 //! it had.
 //!
 //! What lasts on a player is in [`status`], what harms it in [`harm`], what becomes of one whose gauge
-//! that kills is empty in [`death`].
+//! that kills is empty in [`death`]. What became of each player is told once a tick ([`Became`],
+//! [`news`]), for who listens: the scripts.
 
 use bevy::prelude::*;
 use game_net::{PaysForBlocks, PlayerHurt, WorldChannel};
@@ -24,6 +25,7 @@ use crate::world::WorldClock;
 
 pub(crate) mod death;
 mod harm;
+mod news;
 mod status;
 #[cfg(test)]
 mod tests;
@@ -31,6 +33,8 @@ mod tests;
 pub(crate) use death::Dead;
 pub(crate) use harm::BodyRules;
 use harm::{Harmed, Hit, Where};
+use news::Ends;
+pub(crate) use news::{Became, News, Source, Why};
 pub(crate) use status::{Lasting, Moment, StatusKinds, entering as statuses_entering};
 
 /// The rules of the packs' gauges, on the numbers of [`GaugeNames`].
@@ -53,6 +57,10 @@ pub(crate) struct PlayerGauges {
     entered: Option<Moment>,
     /// The statuses the database holds of it; `None` when that is not known.
     statuses_saved: Option<Vec<StoredStatus>>,
+    /// Which gauges were at an end when last looked; `None` until then.
+    ends: Option<Ends>,
+    /// It entered with a gauge that kills empty: the death that follows is not a new one.
+    was_dead: bool,
 }
 
 impl PlayerGauges {
@@ -65,10 +73,8 @@ impl PlayerGauges {
             Some(row.value)
         });
         Self {
+            was_dead: rules.emptied(&held, now),
             held,
-            harmed: Harmed::default(),
-            told: false,
-            saved: Vec::new(),
             ..Self::default()
         }
     }
@@ -109,6 +115,7 @@ impl PlayerGauges {
             kind,
             amount,
             every: 0,
+            source: Source::Command,
         };
         let took = (self.harmed).take(bodies, rules, &mut self.held, hit, now, true);
         self.told &= !took;
@@ -141,6 +148,8 @@ impl PlayerGauges {
     fn come_back(&mut self, rules: &Gauges, now: u64) {
         rules.come_back(&mut self.held, now);
         self.harmed.forget();
+        self.harmed.note(News::Respawned);
+        self.ends = None;
         // One who entered dead was not only being placed.
         self.entered = None;
         self.told = false;
@@ -196,14 +205,15 @@ impl PlayerGauges {
 
 pub(crate) fn plugin(app: &mut App) {
     // After the tick's movement, every tick, those simulated together in a late frame included.
-    app.add_systems(FixedPostUpdate, step).add_systems(
-        Update,
-        tell.in_set(ServerSet::Send)
+    app.add_systems(FixedPostUpdate, (step, news::tell).chain())
+        .add_systems(
+            Update,
+            tell.in_set(ServerSet::Send)
             // One after the other with the senders of this channel.
             .after(crate::skies::told::tell_weather)
             .before(crate::effects::tell::<game_protocol::ParticlesStarted>)
             .run_if(crate::shutdown::running),
-    );
+        );
     app.init_resource::<BodyRules>()
         .add_observer(death::leave_all)
         .add_observer(settle_entering);
@@ -330,6 +340,7 @@ fn step(
             hurt.by = Some(by);
             hurt.times = hurt.times.wrapping_add(1);
         }
+        let was_dead = std::mem::take(&mut gauges.was_dead);
         let Some(killer) = gauges.dies(&content, &rules, now) else {
             continue;
         };
@@ -346,6 +357,9 @@ fn step(
         }
         if let Some(mut abilities) = abilities {
             abilities.inert = true;
+        }
+        if !was_dead {
+            gauges.harmed.note(News::Died { harm: killer });
         }
         let kind = killer.and_then(|kind| content.kind(kind));
         debug!(

@@ -145,6 +145,7 @@ impl Present<'_, '_> {
     }
 
     /// Gives the gauge `gauge` of `player` what `to` gives from what it holds, in thousandths.
+    /// Nothing of it is told to the scripts.
     fn set_gauge(
         &mut self,
         player: u32,
@@ -152,8 +153,10 @@ impl Present<'_, '_> {
         now: u64,
         to: impl FnOnce(i32) -> i32,
     ) -> Result<(), String> {
-        let number = (self.gauge_names.as_deref()).and_then(|names| names.number(gauge));
-        let (Some(number), Some(rules)) = (number, self.gauge_rules.as_deref()) else {
+        let names = self.gauge_names.as_deref();
+        let number = names.and_then(|names| names.number(gauge));
+        let (Some(number), Some(names), Some(rules)) = (number, names, self.gauge_rules.as_deref())
+        else {
             return Err(format!("no gauge {gauge:?}"));
         };
         let entity = self.living(player)?;
@@ -162,37 +165,46 @@ impl Present<'_, '_> {
             return Err(none.to_owned());
         };
         let held = gauges.value(rules, number, now).ok_or(none)?;
+        let mark = gauges.news_mark();
         gauges.set(rules, number, to(held), now).ok_or(none)?;
+        gauges.hush(rules, names, now, mark);
         Ok(())
     }
 
-    /// Does `ask` to the status `status` of `player`, with the number the packs give it.
-    fn with_status(
+    /// Does `ask` to the statuses of `player` and what they act on. Nothing of it is told to the
+    /// scripts.
+    fn with_lasting(
         &mut self,
         player: u32,
-        status: &str,
         at: Moment,
-        ask: impl FnOnce(u16, &mut Lasting<'_, '_>) -> Result<(), &'static str>,
+        now: u64,
+        ask: impl FnOnce(&BodyRules, &mut Lasting<'_, '_>) -> Result<(), String>,
     ) -> Result<(), String> {
-        let bodies = self.body_rules.as_deref();
-        let kind = bodies.and_then(|bodies| bodies.statuses.number(status));
-        let (Some(kind), Some(bodies), Some(rules)) = (kind, bodies, self.gauge_rules.as_deref())
-        else {
-            return Err(format!("no status {status:?}"));
+        let (Some(bodies), Some(rules), Some(names)) = (
+            self.body_rules.as_deref(),
+            self.gauge_rules.as_deref(),
+            self.gauge_names.as_deref(),
+        ) else {
+            return Err("the server has no gauges".to_owned());
         };
         let entity = self.living(player)?;
         let Ok((.., Some(mut gauges), Some(mut statuses), _, _)) = self.players.get_mut(entity)
         else {
             return Err("the player has no statuses".to_owned());
         };
-        let mut lasting = Lasting {
+        let mark = gauges.news_mark();
+        let done = ask(
             bodies,
-            rules,
-            gauges: &mut gauges,
-            statuses: &mut statuses,
-            at,
-        };
-        ask(kind, &mut lasting).map_err(str::to_owned)
+            &mut Lasting {
+                bodies,
+                rules,
+                gauges: &mut gauges,
+                statuses: &mut statuses,
+                at,
+            },
+        );
+        gauges.hush(rules, names, now, mark);
+        done
     }
 
     /// Does `ask` with the screen named `name` and the session of the player `player`.
@@ -510,20 +522,33 @@ pub(super) fn run_scripts(
                     Command::StatusesGive(give) => match give.seconds.map(duration).transpose() {
                         Err(why) => Some(why.to_owned()),
                         Ok(lasts) => present
-                            .with_status(give.player, &give.status, moment, |kind, on| {
+                            .with_lasting(give.player, moment, at_tick.0, |bodies, on| {
+                                let kind = status_of(bodies, &give.status)?;
+                                let kept = "the player keeps that status as it is, or has too many";
                                 on.give(kind, lasts)
                                     .then_some(())
-                                    .ok_or("the player keeps that status as it is, or has too many")
+                                    .ok_or_else(|| kept.to_owned())
                             })
                             .err(),
                     },
                     Command::StatusesTake(take) => present
-                        .with_status(take.player, &take.status, moment, |kind, on| {
+                        .with_lasting(take.player, moment, at_tick.0, |bodies, on| {
+                            let kind = status_of(bodies, &take.status)?;
                             (on.end(kind).then_some(()))
-                                .ok_or("the player does not have that status")
+                                .ok_or_else(|| "the player does not have that status".to_owned())
                         })
                         .err(),
-                    Command::HarmsDeal(_) => Some("harms are not dealt yet".to_owned()),
+                    Command::HarmsDeal(deal) => match thousandths(deal.amount) {
+                        Some(amount) if amount > 0 => present
+                            .with_lasting(deal.player, moment, at_tick.0, |bodies, on| {
+                                let kind = (bodies.touch.kind(&deal.harm))
+                                    .ok_or_else(|| format!("no harm {:?}", deal.harm))?;
+                                on.deal(kind, amount);
+                                Ok(())
+                            })
+                            .err(),
+                        _ => Some("a harm takes more than 0, a million at most".to_owned()),
+                    },
                     Command::AreasProtect(area) => {
                         let pack = pack_of(&asked.script);
                         let (first, second) = (block_pos(area.first), block_pos(area.second));
@@ -781,8 +806,14 @@ fn changed_vitals(command: &Command) -> Option<u32> {
         Command::GaugesSet(set) => Some(set.player),
         Command::StatusesGive(give) => Some(give.player),
         Command::StatusesTake(take) => Some(take.player),
+        Command::HarmsDeal(deal) => Some(deal.player),
         _ => None,
     }
+}
+
+/// The number of the status of that full name.
+fn status_of(bodies: &BodyRules, name: &str) -> Result<u16, String> {
+    (bodies.statuses.number(name)).ok_or_else(|| format!("no status {name:?}"))
 }
 
 /// `amount` of a gauge in thousandths, `None` for one that is no number or past

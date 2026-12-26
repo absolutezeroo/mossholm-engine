@@ -11,7 +11,7 @@ For completion in an editor, give [`mossholm.d.luau`](mossholm.d.luau) to luau-l
 - An event says what has happened, and no handler can cancel it, but for `blocks.on_breaking`, `on_placing` and `on_using`: they are asked before, and `blocks.refuse` there refuses. A script that decides and has failed refuses everything it was asked about, until a reload.
 - A command is asked, not done: the server makes the commands once the tick's handlers have run, in the order asked, so a handler's own reads do not see them. It judges each; one it refuses is logged, the others run.
 - A command that is refused takes nothing back: what the handler kept in `storage` stays. The script that asked hears `server.on_refused`, but not for what it asks from that handler.
-- A change a script made raises no event, so two scripts cannot call each other for ever.
+- A change a script made raises no event, so two scripts cannot call each other for ever. What the engine does because of it, a death or a status that follows another, is told.
 - A read gives what the world holds now, which may be newer than the event.
 - When the server is busy, a handler runs on a later tick. Each script hears events in the order they happened.
 - Every script hearing an event gets it, the first loaded first while the server keeps up.
@@ -181,7 +181,7 @@ The screens of the packs (`screens/<name>.ron`), shown to a player: what each ho
 
 ## `gauges`
 
-What measures a player (`gauges/<name>.ron`): life, breath and whatever a pack adds. Values are in the units the gauge's file writes, to a thousandth.
+What measures a player (`gauges/<name>.ron`): each pack says which there are. Values are in the units the gauge's file writes, to a thousandth.
 
 ### Events
 
@@ -234,7 +234,7 @@ What harms a player (`harms/<name>.ron`). No handler is asked before a harm: a s
   - `player: Player`: The player.
   - `harm: HarmName`: The kind of harm, `pack:name`.
   - `amount: number`: What it took.
-  - `source: string`: `fall`, `block`, `fluid`, `status`, `command` or `script`.
+  - `source: string`: `fall`, `block`, `fluid`, `status` or `command`.
 - `harms.on_died(handler)`: A player died. The handler gets a `HarmsDiedEvent`:
   - `player: Player`: The player.
   - `harm: HarmName?`: What killed them, when a kind of harm did.

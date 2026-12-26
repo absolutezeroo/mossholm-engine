@@ -314,7 +314,7 @@ interface types {
         harm: harm-name,
         /// What it took.
         amount: f64,
-        /// `fall`, `block`, `fluid`, `status`, `command` or `script`.
+        /// `fall`, `block`, `fluid`, `status` or `command`.
         source: string,
     }
     /// A player died.
@@ -495,7 +495,7 @@ interface screens {
     shown: func(player: player) -> option<string>;
 }
 
-/// What measures a player (`gauges/<name>.ron`): life, breath and whatever a pack adds. Values are in the units the gauge's file writes, to a thousandth.
+/// What measures a player (`gauges/<name>.ron`): each pack says which there are. Values are in the units the gauge's file writes, to a thousandth.
 interface gauges {
     use types.{player, gauge-name};
     /// What a player has of a gauge now, nothing for one who left or a gauge of no pack.

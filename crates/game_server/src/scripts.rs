@@ -28,12 +28,15 @@ use bevy::prelude::*;
 use game_content::script_api;
 use game_persistence::{ModEntry, ModSpace};
 use game_script::{
-    EmotesAskedEvent, Event, Guest, Limits, PlayersJoinedEvent, PlayersLeftEvent,
-    ScreensClosedEvent, ScreensPressedEvent, ScriptHost,
+    EmotesAskedEvent, Event, GaugesReachedEvent, Guest, HarmsDealtEvent, HarmsDiedEvent,
+    HarmsRespawnedEvent, Limits, PlayersJoinedEvent, PlayersLeftEvent, ScreensClosedEvent,
+    ScreensPressedEvent, ScriptHost, StatusesEndedEvent, StatusesStartedEvent,
 };
+use game_sim::GaugeNames;
 
 use crate::edit::{Deed, EditJudge, FrameEdits, apply_edit_requests, settle_edits};
 use crate::emotes::EmoteAsked;
+use crate::gauges::{Became, BodyRules, News};
 use crate::mechanisms::BlockScripts;
 use crate::protected::Areas;
 use crate::schedule::ServerSet;
@@ -246,6 +249,7 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
         .add_observer(went)
         .add_observer(used_screen)
         .add_observer(asked_emote)
+        .add_observer(became)
         .add_systems(
             Update,
             run::run_scripts
@@ -293,6 +297,70 @@ fn asked_emote(
         heard.take_deeds(&mut frame);
     }
     heard.0.push(Happened::Came(event));
+}
+
+/// What became of a player's gauges, statuses and life, told after what it did before.
+fn became(
+    became: On<'_, '_, Became>,
+    players: Query<'_, '_, &SessionPlayer>,
+    names: Option<Res<'_, GaugeNames>>,
+    bodies: Option<Res<'_, BodyRules>>,
+    frame: Option<ResMut<'_, FrameEdits>>,
+    mut heard: ResMut<'_, Heard>,
+) {
+    let Ok(session) = players.get(became.player) else {
+        return;
+    };
+    let player = session.player.get();
+    let (Some(names), Some(bodies)) = (names, bodies) else {
+        return;
+    };
+    let Some(event) = news_event(player, became.what, &names, &bodies) else {
+        return;
+    };
+    if let Some(mut frame) = frame {
+        heard.take_deeds(&mut frame);
+    }
+    heard.0.push(Happened::Came(event));
+}
+
+/// `news` of `player` as scripts hear it; `None` for what the packs have no name for.
+fn news_event(player: u32, news: News, names: &GaugeNames, bodies: &BodyRules) -> Option<Event> {
+    let status = |kind| Some(bodies.statuses.get(kind)?.name.as_str().to_owned());
+    let harm = |kind| Some(bodies.kind(kind)?.name.clone());
+    // Values are held in thousandths.
+    let units = |parts: i32| f64::from(parts) / 1000.0;
+    Some(match news {
+        News::Reached { gauge, value } => Event::GaugesReached(GaugesReachedEvent {
+            player,
+            gauge: names.get(gauge)?.0.to_owned(),
+            value: units(value),
+        }),
+        News::Started { status: kind } => Event::StatusesStarted(StatusesStartedEvent {
+            player,
+            status: status(kind)?,
+        }),
+        News::Ended { status: kind, why } => Event::StatusesEnded(StatusesEndedEvent {
+            player,
+            status: status(kind)?,
+            why: why.as_str().to_owned(),
+        }),
+        News::Dealt {
+            harm: kind,
+            amount,
+            source,
+        } => Event::HarmsDealt(HarmsDealtEvent {
+            player,
+            harm: harm(kind)?,
+            amount: units(amount),
+            source: source.as_str().to_owned(),
+        }),
+        News::Died { harm: kind } => Event::HarmsDied(HarmsDiedEvent {
+            player,
+            harm: kind.and_then(harm),
+        }),
+        News::Respawned => Event::HarmsRespawned(HarmsRespawnedEvent { player }),
+    })
 }
 
 /// What a player did on a screen, told after what it did before.

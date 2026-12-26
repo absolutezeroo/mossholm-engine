@@ -27,7 +27,8 @@ pub const RULES: [&str; 10] = [
      refuses is logged, the others run.",
     "A command that is refused takes nothing back: what the handler kept in `storage` stays. \
      The script that asked hears `server.on_refused`, but not for what it asks from that handler.",
-    "A change a script made raises no event, so two scripts cannot call each other for ever.",
+    "A change a script made raises no event, so two scripts cannot call each other for ever. \
+     What the engine does because of it, a death or a status that follows another, is told.",
     "A read gives what the world holds now, which may be newer than the event.",
     "When the server is busy, a handler runs on a later tick. Each script hears events in the \
      order they happened.",

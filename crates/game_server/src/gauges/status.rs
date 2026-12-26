@@ -13,8 +13,8 @@ use game_sim::{
     TICK_HZ, Tick, status_ticks,
 };
 
-use super::PlayerGauges;
 use super::harm::{BodyRules, Hit};
+use super::{News, PlayerGauges, Source, Why};
 use crate::mechanisms::{HarmKind, TouchRules};
 use crate::world::WorldClock;
 
@@ -229,6 +229,7 @@ impl Lasting<'_, '_> {
         let lasts = lasts.or(kind.lasts);
         let until = lasts.map(|lasts| at.plus(lasts));
         let mut list = self.statuses.iter().cloned().collect::<Vec<_>>();
+        let mut started = false;
         if let Some(held) = list.iter_mut().find(|held| held.name == kind.name) {
             match kind.again {
                 Again::Ignore => return false,
@@ -244,6 +245,7 @@ impl Lasting<'_, '_> {
                 }
             }
         } else if list.len() < MAX_STATUSES {
+            started = true;
             list.push(Status {
                 name: kind.name.clone(),
                 times: 1,
@@ -254,22 +256,48 @@ impl Lasting<'_, '_> {
             return false;
         }
         self.write(list);
+        // Told before what it does at once.
+        if started && let Some(status) = self.bodies.statuses.number(kind.name.as_str()) {
+            self.gauges.harmed.note(News::Started { status });
+        }
         self.once(kind);
         true
+    }
+
+    /// Harms the player by `kind` for `amount` thousandths as a block would, one who builds freely
+    /// being spared, with the statuses the harm gives.
+    pub fn deal(&mut self, kind: u16, amount: i32) {
+        let hit = Hit {
+            kind,
+            amount,
+            every: 0,
+            source: Source::Script,
+        };
+        let now = self.at.clock;
+        let PlayerGauges {
+            held, harmed, told, ..
+        } = &mut *self.gauges;
+        let took = harmed.take(self.bodies, self.rules, held, hit, now, false);
+        *told &= !took;
+        for kind in std::mem::take(&mut self.gauges.harmed.gives) {
+            self.give(kind, None);
+        }
     }
 
     /// Takes the status `kind` off; whether the player had it.
     pub fn end(&mut self, kind: u16) -> bool {
         let bodies = self.bodies;
         let name = bodies.statuses.get(kind).map(|kind| &kind.name);
-        self.keep(|held| Some(&held.name) != name)
+        self.keep(Why::Taken, |held| Some(&held.name) != name)
     }
 
     /// The player died: it keeps those that say so.
     pub(super) fn die(&mut self) {
         let bodies = self.bodies;
         let kinds = &bodies.statuses;
-        self.keep(|held| kinds.of(held).is_some_and(|kind| kind.survives_death));
+        self.keep(Why::Death, |held| {
+            kinds.of(held).is_some_and(|kind| kind.survives_death)
+        });
     }
 
     /// The player entered at `entered`, and was being placed until the tick that is over: what did
@@ -301,12 +329,14 @@ impl Lasting<'_, '_> {
             .filter(|held| !held.holds(next))
             .filter_map(|held| bodies.statuses.of(held)?.then)
             .collect();
-        self.keep(|held| held.holds(next));
+        self.keep(Why::Time, |held| held.holds(next));
         for kind in over {
             self.give(kind, None);
         }
         if let Some(contact) = contact {
-            self.keep(|held| !(contact.ends.iter()).any(|name| name == held.name.as_str()));
+            self.keep(Why::Fluid, |held| {
+                !(contact.ends.iter()).any(|name| name == held.name.as_str())
+            });
             let gives = contact.gives.as_deref();
             if let Some(kind) = gives.and_then(|name| bodies.statuses.number(name)) {
                 self.renew(kind);
@@ -344,10 +374,15 @@ impl Lasting<'_, '_> {
         self.write(list);
     }
 
-    /// Keeps those `kept` says; whether one went.
-    fn keep(&mut self, kept: impl Fn(&Status) -> bool) -> bool {
+    /// Keeps those `kept` says, the others ending for `why`; whether one went.
+    fn keep(&mut self, why: Why, kept: impl Fn(&Status) -> bool) -> bool {
         if self.statuses.iter().all(&kept) {
             return false;
+        }
+        for held in self.statuses.iter().filter(|held| !kept(held)) {
+            if let Some(status) = self.bodies.statuses.number(held.name.as_str()) {
+                self.gauges.harmed.note(News::Ended { status, why });
+            }
         }
         let list = self.statuses.iter().filter(|held| kept(held)).cloned();
         let list = list.collect();
@@ -409,6 +444,7 @@ impl Lasting<'_, '_> {
                         kind,
                         amount: amount.saturating_neg(),
                         every: 0,
+                        source: Source::Status,
                     };
                     harmed.take(bodies, rules, held, hit, now, false)
                 }
