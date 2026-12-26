@@ -1,6 +1,7 @@
 mod definition;
 mod layers;
 mod looks;
+mod wardrobe;
 
 use super::*;
 use crate::ContentError;

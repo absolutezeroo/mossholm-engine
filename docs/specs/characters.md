@@ -36,6 +36,26 @@ A new module `game_content::skins` reads `characters/<name>.ron` files of the ne
 - **Look**: a shape, a layer per category (by name) and a palette entry per player channel. On the wire by names (`game_protocol::Appearance`), resolved by `resolve_look` on each side, never refused (ADR 0043 amendment of 2026-12-21): the shape's body first, whatever was declared, then the other categories.
 - **Compositing**: `composite_texel(layers top-down, x, y, colors)` = the first covered texel from the top, its ramp entry for its channel (the player's palette entry, or the fixed ramp). The shader of CH3 does the same; a golden test pins the function.
 
+## What other packs add
+
+A pack adds hairstyles and clothes to a character of a pack it depends on, usually the game's, without touching the game's files:
+
+```ron
+// content/mymod/wardrobes/player.ron
+(
+    character: "mygame:player",
+    layers: {
+        "hair/tail": (category: "hair", shape: "slim", image: "skins/hair/tail.png"),
+    },
+)
+```
+
+- The image is of the pack that writes the file (`content/mymod/skins/hair/tail.png`), encoded and sized as any layer of that shape.
+- Outside the file the layer is `mymod:hair/tail`: that is what a look names, and what a player writes in `client.ron`: `appearance: (layers: {"hair": "mymod:hair/tail"})`. The whole name is 32 bytes at most, so keep pack ids and names short. Two packs may use the same name.
+- It is worn in the worlds that play with the pack. Elsewhere, and on the screen of a player who has not the pack, the character's own layer of that category is drawn.
+- `cargo xtask content-report` reads these files as a server does; F3+A in the game reads them again.
+- Not possible yet: a new category, a new colour or palette, a new body shape, a geometry part. The character's own file has them.
+
 ## Rules checked (CH1), each with a test
 
 - Paths confined to the pack (as `character`); bone, secondary bone and attach point names unique and non-empty bones.
@@ -46,6 +66,7 @@ A new module `game_content::skins` reads `characters/<name>.ron` files of the ne
 - Parts: confined model, known attach node, `hides` naming an overlay of some shape or a category, never a body category.
 - Defaults: a known shape, each layer of its category and of that shape, at most `MAX_SKIN_LAYERS`, a colour in range for every channel and none for an unknown one.
 - Layer pixels (`validate_layer_pixels`): size equals the layout, A in {0, 255}, B = 0, G below the channel count.
+- Wardrobes (`add_wardrobes`, every error at once): file name, at most 64 KiB; a known character of a pack this one depends on; names of `[a-z0-9_/]`, 32 bytes with the pack's id, once per pack; a category and a shape the character has, never a category of the shape's body; an image inside the pack; at most `MAX_CHARACTER_LAYERS` = 256 layers with the character's own.
 - Looks (`validate_look`): known shape, layers known, of that shape, under their category, at most `MAX_SKIN_LAYERS`; a colour in range for every channel.
 
 ## Steps

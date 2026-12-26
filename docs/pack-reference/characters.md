@@ -46,7 +46,7 @@ full format):
 | `fixed` | map from text to list of text | refused | Name -> a ramp no player chooses; its texel code follows the channels, in name order. |
 | `palettes` | map from text to list of list of text | refused | Channel -> the closed list of ramps a player picks from. |
 | `categories` | list of text | refused | Layer categories in draw order: the first is drawn at the bottom. |
-| `layers` | map from text to [SkinLayer](#skinlayer) | refused | Layer id -> skin layer. |
+| `layers` | map from text to [SkinLayer](#skinlayer) | refused | Layer id -> skin layer. Other packs add theirs in `wardrobes/`. |
 | `parts` | map from text to [GeometryPart](#geometrypart) | refused | Part id -> geometry part. |
 | `defaults` | [Look](#look) | refused | The look of a new character. |
 

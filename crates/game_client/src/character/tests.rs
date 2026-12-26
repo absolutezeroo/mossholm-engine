@@ -178,6 +178,59 @@ fn only_the_worlds_packs_change_its_players() {
     assert_eq!(idle(&enter(&mut app, &game)), "idle");
 }
 
+/// A world's packs add layers to the skin of its players, drawn from their own images; in a world
+/// without them there are none. An image of another size keeps the game's own character.
+#[test]
+fn a_worlds_packs_dress_its_players() {
+    let packs = Packs::shipped("wardrobes");
+    let hair = |image: &str| {
+        format!(
+            r#"(character: "{GAME_PACK_ID}:player", layers: {{
+                "hair/tail": (category: "hair", shape: "slim", image: "{image}"),
+            }})"#
+        )
+    };
+    let long = std::fs::read(
+        default_content_dir()
+            .join(GAME_PACK_ID)
+            .join("skins/slim/hair/long.png"),
+    )
+    .unwrap();
+    for id in ["barber", "faulty"] {
+        packs.add_on(id);
+        packs.write(
+            &format!("{id}/wardrobes/player.ron"),
+            hair("skins/tail.png"),
+        );
+    }
+    packs.write("barber/skins/tail.png", long);
+    let mut small = std::io::Cursor::new(Vec::new());
+    image::RgbaImage::new(2, 2)
+        .write_to(&mut small, image::ImageFormat::Png)
+        .unwrap();
+    packs.write("faulty/skins/tail.png", small.into_inner());
+
+    let mut app = client(load_player_characters(&packs.0).unwrap(), Some(&packs.0));
+    let game = [ENGINE_PACK_ID, GAME_PACK_ID];
+    let own = enter(&mut app, &game);
+    let dressed = enter(&mut app, &[&game[..], &["barber"]].concat());
+    assert_eq!(dressed.def.layers.len(), own.def.layers.len() + 1);
+    assert_eq!(
+        dressed.images["barber:hair/tail"].rgba,
+        own.images["hair/long"].rgba
+    );
+    // What the shader is given holds it too.
+    let data = skin::SkinData::build(&dressed.def, "slim", &dressed.images).unwrap();
+    let mut look = dressed.def.defaults.clone();
+    look.layers
+        .insert("hair".to_owned(), "barber:hair/tail".to_owned());
+    data.look_row(&dressed.def, &look).unwrap();
+
+    let faulty = enter(&mut app, &[&game[..], &["faulty"]].concat());
+    assert_eq!(faulty.def, own.def);
+    assert_eq!(enter(&mut app, &game).def, own.def);
+}
+
 /// The files asked for again while a world is entered are read again for that world.
 #[test]
 fn files_asked_for_again_are_read_in_the_world_entered() {

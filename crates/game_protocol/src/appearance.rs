@@ -18,21 +18,22 @@ pub const MAX_LOOK_LAYERS: usize = 8;
 /// Most colours in a look (`game_content::skins::MAX_TINT_CHANNELS`, checked where both are known).
 pub const MAX_LOOK_COLORS: usize = 16;
 
-/// A content name in a look (a shape, a category, a layer id, a channel): 1 to
-/// [`MAX_LOOK_NAME_BYTES`] bytes of `[a-z0-9_/]`, checked when built and when decoded (on the
+/// A content name in a look (a shape, a category, a layer id, a channel; `pack:name` for a layer that
+/// a pack adds to the character of another): 1 to
+/// [`MAX_LOOK_NAME_BYTES`] bytes of `[a-z0-9_/:]`, checked when built and when decoded (on the
 /// borrowed input, before the only copy).
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub struct LookName(String);
 
 impl LookName {
-    /// `name`, or `None` when it is empty, too long, or holds a byte outside `[a-z0-9_/]`.
+    /// `name`, or `None` when it is empty, too long, or holds a byte outside `[a-z0-9_/:]`.
     #[must_use]
     pub fn new(name: &str) -> Option<Self> {
         let valid = !name.is_empty()
             && name.len() <= MAX_LOOK_NAME_BYTES
             && name
                 .bytes()
-                .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'/'));
+                .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'/' | b':'));
         valid.then(|| Self(name.to_owned()))
     }
 
@@ -60,7 +61,7 @@ impl Visitor<'_> for LookNameVisitor {
     type Value = LookName;
 
     fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "1 to {MAX_LOOK_NAME_BYTES} bytes of [a-z0-9_/]")
+        write!(f, "1 to {MAX_LOOK_NAME_BYTES} bytes of [a-z0-9_/:]")
     }
 
     fn visit_str<E: de::Error>(self, v: &str) -> Result<Self::Value, E> {

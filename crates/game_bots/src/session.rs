@@ -61,7 +61,7 @@ impl Params for SessionParams {
         if self.looks.iter().any(|look| look.appearance().is_none()) {
             check.refuse(
                 "looks",
-                "names of 1 to 32 bytes of [a-z0-9_/], within the protocol's number of layers \
+                "names of 1 to 32 bytes of [a-z0-9_/:], within the protocol's number of layers \
                  and colors",
             );
         }

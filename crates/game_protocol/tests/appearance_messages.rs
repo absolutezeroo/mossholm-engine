@@ -26,7 +26,7 @@ fn name(text: &str) -> LookName {
 }
 
 fn names() -> impl Strategy<Value = LookName> {
-    "[a-z0-9_/]{1,32}".prop_map(|s| name(&s))
+    "[a-z0-9_/:]{1,32}".prop_map(|s| name(&s))
 }
 
 #[expect(clippy::unwrap_used, reason = "a test helper: the values are valid")]
@@ -77,8 +77,9 @@ proptest! {
 }
 
 #[test]
-fn a_name_is_one_to_32_bytes_of_lowercase_digits_underscore_and_slash() {
+fn a_name_is_one_to_32_bytes_of_lowercase_digits_underscore_slash_and_colon() {
     assert!(LookName::new("hair/long_2").is_some());
+    assert!(LookName::new("mypack:hair/long").is_some());
     assert!(LookName::new(&"a".repeat(MAX_LOOK_NAME_BYTES)).is_some());
     for bad in [
         "",

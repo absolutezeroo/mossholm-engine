@@ -36,7 +36,7 @@ pub struct AppearanceSettings {
     pub colors: BTreeMap<String, u8>,
 }
 
-/// A name a look may carry: 1 to 32 bytes of `[a-z0-9_/]` (the wire's `LookName`).
+/// A name a look may carry: 1 to 32 bytes of `[a-z0-9_/:]` (the wire's `LookName`).
 fn is_look_name(name: &str) -> bool {
     game_protocol::LookName::new(name).is_some()
 }
@@ -50,7 +50,7 @@ impl Rule<String> for ShapeName {
             Ok(())
         } else {
             Err(format!(
-                "`{value}` is not 1 to {MAX_LOOK_NAME_BYTES} bytes of a-z, 0-9, _ and /"
+                "`{value}` is not 1 to {MAX_LOOK_NAME_BYTES} bytes of a-z, 0-9, _, / and :"
             ))
         }
     }
@@ -74,7 +74,7 @@ impl Rule<BTreeMap<String, String>> for LayerChoices {
             .find(|name| !is_look_name(name))
         {
             Some(name) => Err(format!(
-                "`{name}` is not 1 to {MAX_LOOK_NAME_BYTES} bytes of a-z, 0-9, _ and /"
+                "`{name}` is not 1 to {MAX_LOOK_NAME_BYTES} bytes of a-z, 0-9, _, / and :"
             )),
             None => Ok(()),
         }
@@ -97,7 +97,7 @@ impl Rule<BTreeMap<String, u8>> for ColorChoices {
         }
         match value.keys().find(|name| !is_look_name(name)) {
             Some(name) => Err(format!(
-                "`{name}` is not 1 to {MAX_LOOK_NAME_BYTES} bytes of a-z, 0-9, _ and /"
+                "`{name}` is not 1 to {MAX_LOOK_NAME_BYTES} bytes of a-z, 0-9, _, / and :"
             )),
             None => Ok(()),
         }

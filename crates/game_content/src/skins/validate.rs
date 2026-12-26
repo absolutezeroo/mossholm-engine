@@ -420,8 +420,9 @@ pub fn validate_skins(def: &SkinsDef) -> Vec<ContentError> {
     errors
 }
 
-/// A name a look may carry on the wire: 1 to [`MAX_LOOK_NAME_BYTES`] bytes of `[a-z0-9_/]`.
-fn is_look_name(name: &str) -> bool {
+/// A name a character's file may give: 1 to [`MAX_LOOK_NAME_BYTES`] bytes of `[a-z0-9_/]`. A look
+/// also carries the names of layers other packs add, `pack:name`.
+pub(super) fn is_look_name(name: &str) -> bool {
     !name.is_empty()
         && name.len() <= MAX_LOOK_NAME_BYTES
         && name
@@ -450,7 +451,7 @@ fn check_ramp(errors: &mut Vec<ContentError>, at: &str, ramp: &[String]) {
 /// A path handed to the client's asset loader: relative, `/`-separated `[a-z0-9_.-]`
 /// components, no `.` or `..` component (nothing outside the pack), no asset source (`x://`)
 /// or label (`#`), ending in `extension`.
-fn check_path(errors: &mut Vec<ContentError>, at: String, path: &str, extension: &str) {
+pub(super) fn check_path(errors: &mut Vec<ContentError>, at: String, path: &str, extension: &str) {
     let valid = path.ends_with(extension)
         && path.split('/').all(|part| {
             !matches!(part, "" | "." | "..")

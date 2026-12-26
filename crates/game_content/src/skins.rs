@@ -3,6 +3,7 @@
 //! coloured from palettes of ramps, geometry parts on bones, and the default look. Plain data,
 //! parsed and checked here: the client composites the layers per pixel ([`composite_texel`]
 //! is the reference its shader mirrors), the server validates looks ([`validate_look`]).
+//! Other packs add layers to a character ([`add_wardrobes`]).
 //! Plan and texel encoding: `docs/specs/characters.md`.
 
 mod composite;
@@ -10,6 +11,7 @@ mod resolve;
 #[cfg(test)]
 mod tests;
 mod validate;
+mod wardrobe;
 
 use std::collections::BTreeMap;
 
@@ -20,6 +22,10 @@ use crate::{LoadError, ParseError, parse_hex_color, parse_ron};
 pub use composite::{LayerPixels, Ramp, composite_texel};
 pub use resolve::resolve_look;
 pub use validate::{LookError, validate_layer_pixels, validate_look, validate_skins};
+pub use wardrobe::{
+    MAX_CHARACTER_LAYERS, MAX_WARDROBE_FILE_BYTES, WardrobeFile, WardrobePack, add_wardrobes,
+    layer_pack,
+};
 
 /// Colours in a ramp, dark to light. A layer texel's shade picks one of them.
 pub const RAMP_LEN: usize = 8;
@@ -89,7 +95,7 @@ pub struct SkinsDef {
     pub palettes: BTreeMap<String, Vec<Vec<String>>>,
     /// Layer categories in draw order: the first is drawn at the bottom.
     pub categories: Vec<String>,
-    /// Layer id -> skin layer.
+    /// Layer id -> skin layer. Other packs add theirs in `wardrobes/`.
     pub layers: BTreeMap<String, SkinLayer>,
     /// Part id -> geometry part.
     pub parts: BTreeMap<String, GeometryPart>,

@@ -16,6 +16,7 @@ use game_content::{
     listing::folder_listing,
     pack::PackManifest,
     screens::{MAX_SCREEN_TEXTURE_SIDE, Screen, ScreenPack},
+    skins::{SkinsDef, WardrobePack, add_wardrobes, layer_pack},
     texture_meta::is_texture_meta,
 };
 use game_voxel::BlockRegistry;
@@ -222,11 +223,22 @@ fn character_of(
         .iter()
         .map(|(pack, name)| format!("{pack}:{name}"))
         .collect();
+    let id = format!("{game}:{name}");
     let mut animations = load_animations(content_dir, &manifests, &ids)?;
-    let mut character = load_player_skins(content_dir, game, name)?;
-    character.animations = animations
-        .remove(&format!("{game}:{name}"))
-        .unwrap_or_default();
+    let mut def = read_skins(content_dir, game, name)?;
+    let files = folder_of_each(content_dir, &manifests, "wardrobes")?;
+    let packs: Vec<_> = manifests
+        .iter()
+        .zip(&files)
+        .map(|(manifest, (dir, files))| WardrobePack {
+            dir,
+            manifest,
+            files,
+        })
+        .collect();
+    add_wardrobes(&mut def, &id, &ids, &packs).context("loading the wardrobes")?;
+    let mut character = decode_skins(content_dir, game, def)?;
+    character.animations = animations.remove(&id).unwrap_or_default();
     character.packs = manifests.into_iter().map(|manifest| manifest.id).collect();
     Ok(character)
 }
@@ -243,20 +255,30 @@ fn manifests(content_dir: &Path) -> anyhow::Result<Vec<PackManifest>> {
         .collect()
 }
 
+/// The files of the folder `folder` of each of `manifests`, none for a pack without it, beside the
+/// pack's folder as messages show it.
+fn folder_of_each(
+    content_dir: &Path,
+    manifests: &[PackManifest],
+    folder: &str,
+) -> anyhow::Result<Vec<(String, Vec<(String, String)>)>> {
+    manifests
+        .iter()
+        .map(|manifest| {
+            let dir = content_dir.join(&manifest.id);
+            let files = read_optional_folder(&dir.join(folder), read_block_files)?;
+            Ok((dir.display().to_string(), files))
+        })
+        .collect()
+}
+
 /// What the items of every pack installed look like in the hand (`assets/items/`, ADR 0023), their
 /// pictures decoded; their models are there, and none is too large to load.
 fn load_items_in_hand(
     content_dir: &Path,
     manifests: &[PackManifest],
 ) -> anyhow::Result<ItemsInHand> {
-    let files = manifests
-        .iter()
-        .map(|manifest| {
-            let dir = content_dir.join(&manifest.id);
-            let files = read_optional_folder(&dir.join("assets/items"), read_block_files)?;
-            Ok((dir.display().to_string(), files))
-        })
-        .collect::<anyhow::Result<Vec<_>>>()?;
+    let files = folder_of_each(content_dir, manifests, "assets/items")?;
     let packs: Vec<_> = manifests
         .iter()
         .zip(&files)
@@ -324,14 +346,7 @@ fn load_animations(
     manifests: &[PackManifest],
     characters: &BTreeSet<String>,
 ) -> anyhow::Result<BTreeMap<String, CharacterAnimations>> {
-    let files = manifests
-        .iter()
-        .map(|manifest| {
-            let dir = content_dir.join(&manifest.id);
-            let files = read_optional_folder(&dir.join("assets/animations"), read_block_files)?;
-            Ok((dir.display().to_string(), files))
-        })
-        .collect::<anyhow::Result<Vec<_>>>()?;
+    let files = folder_of_each(content_dir, manifests, "assets/animations")?;
     let packs: Vec<_> = manifests
         .iter()
         .zip(&files)
@@ -528,22 +543,35 @@ impl PlayerCharacters {
     }
 }
 
-/// Loads `<pack>/characters/<name>.ron` of the blocky format and decodes its layer images
-/// (`<pack>/<image>`), each checked by `game_content::skins::validate_layer_pixels`; every error of
-/// the images is reported at once.
+/// Loads `<pack>/characters/<name>.ron` of the blocky format as its own file says, without what other
+/// packs add to it, and decodes its layers.
 pub fn load_player_skins(
     content_dir: &Path,
     pack: &str,
     name: &str,
 ) -> anyhow::Result<PlayerCharacter> {
-    let dir = content_dir.join(pack);
-    let path = dir.join("characters").join(format!("{name}.ron"));
-    let def = game_content::skins::load_skins(&path.display().to_string(), &read_file(&path)?)
-        .with_context(|| format!("loading {}", path.display()))?;
+    decode_skins(content_dir, pack, read_skins(content_dir, pack, name)?)
+}
+
+fn read_skins(content_dir: &Path, pack: &str, name: &str) -> anyhow::Result<SkinsDef> {
+    let path = content_dir
+        .join(pack)
+        .join("characters")
+        .join(format!("{name}.ron"));
+    game_content::skins::load_skins(&path.display().to_string(), &read_file(&path)?)
+        .with_context(|| format!("loading {}", path.display()))
+}
+
+/// Decodes the layer images of `def`, a character of `pack`: `<pack>/<image>`, or from the folder of the
+/// pack that added the layer. Each is checked by `game_content::skins::validate_layer_pixels`; every
+/// error of the images is reported at once.
+fn decode_skins(content_dir: &Path, pack: &str, def: SkinsDef) -> anyhow::Result<PlayerCharacter> {
     let mut images = std::collections::BTreeMap::new();
     let mut errors = Vec::new();
     for (id, layer) in &def.layers {
-        let file = dir.join(&layer.image);
+        let file = content_dir
+            .join(layer_pack(id).unwrap_or(pack))
+            .join(&layer.image);
         let decoded = std::fs::read(&file)
             .with_context(|| format!("reading {}", file.display()))
             .and_then(|bytes| {

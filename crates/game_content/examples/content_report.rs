@@ -45,6 +45,7 @@ use game_content::{
     lang::{LanguageSource, PackLanguage},
     report::{ContentReport, compare_reports, render_changes},
     screens::{Screen, ScreenPack},
+    skins::WardrobePack,
 };
 
 #[path = "support/pack_files.rs"]
@@ -141,7 +142,7 @@ fn run() -> Result<bool, String> {
         },
         Check {
             name: "player character",
-            result: check_character(&content, &loaded),
+            result: check_character(&content, &packs, &loaded),
         },
         Check {
             name: "animations",
@@ -321,20 +322,62 @@ fn check_worldgen(content: &Path, loaded: &LoadedPacks) -> Result<String, String
     }
 }
 
-/// The game pack's player character, as the server reads it at start-up for the players' looks.
-fn check_character(content: &Path, loaded: &LoadedPacks) -> Result<String, String> {
+/// The game pack's player character with what the packs' wardrobes add to it, as the server reads it at
+/// start-up for the players' looks. The client reads the images themselves.
+fn check_character(
+    content: &Path,
+    packs: &[PackFolder],
+    loaded: &LoadedPacks,
+) -> Result<String, String> {
     let game = loaded.game_pack().map_err(|e| e.to_string())?;
     let Some(file) = game.character_file().map_err(|e| e.to_string())? else {
         return Ok("ok, none named".to_owned());
     };
     let path = content.join(&game.id).join("characters").join(file);
     let shown = path.display().to_string();
-    match game_content::skins::load_skins(&shown, &read(&path)?) {
-        Ok(_) => Ok("ok".to_owned()),
-        // Its `Display` names the file already.
-        Err(e @ LoadError::Character { .. }) => Err(e.to_string()),
-        Err(e) => Err(format!("{shown}: {e}")),
+    let mut def =
+        game_content::skins::load_skins(&shown, &read(&path)?).map_err(|error| match error {
+            // Its `Display` names the file already.
+            LoadError::Character { .. } => error.to_string(),
+            _ => format!("{shown}: {error}"),
+        })?;
+    let mut files = Vec::with_capacity(packs.len());
+    let mut characters = BTreeSet::new();
+    let mut own = String::new();
+    for pack in packs {
+        let manifest = loaded
+            .manifest(&pack.id)
+            .ok_or_else(|| format!("pack `{}` is not loaded", pack.id))?;
+        if let Some(name) = &manifest.player_character {
+            let name = format!("{}:{name}", pack.id);
+            if pack.id == game.id {
+                own.clone_from(&name);
+            }
+            characters.insert(name);
+        }
+        let dir = pack.path.join("wardrobes");
+        let read = if dir.is_dir() {
+            read_folder(&dir)?
+        } else {
+            Vec::new()
+        };
+        files.push((&pack.dir, manifest, read));
     }
+    let wardrobes: Vec<_> = files
+        .iter()
+        .map(|(dir, manifest, files)| WardrobePack {
+            dir,
+            manifest,
+            files,
+        })
+        .collect();
+    let before = def.layers.len();
+    game_content::skins::add_wardrobes(&mut def, &own, &characters, &wardrobes)
+        .map_err(|e| e.to_string())?;
+    Ok(match def.layers.len() - before {
+        0 => "ok".to_owned(),
+        added => format!("ok, {added} layers added to it by packs"),
+    })
 }
 
 /// The packs' emotes, as a server reads them (ADR 0074).

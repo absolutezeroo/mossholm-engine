@@ -20,6 +20,7 @@ use game_content::{
     emotes::{EmoteSource, PackEmotes},
     missing::ConsentToken,
     pack::PackManifest,
+    skins::WardrobePack,
 };
 use game_voxel::BlockRegistry;
 use game_worldgen::WorldGenerator;
@@ -440,30 +441,62 @@ fn load_emotes(
 }
 
 /// The player character `game` names in its `pack.ron` (`player_character`, the blocky format
-/// of ADR 0043), which players' looks are resolved against ([`crate::appearance`]); `None` for a
-/// game without one (players then get no appearance). Read at start-up, before the app runs.
+/// of ADR 0043), which players' looks are resolved against ([`crate::appearance`]), with the layers
+/// that `packs`, those of the world, add to it (`wardrobes/`); `None` for a game without one (players
+/// then get no appearance). Read at start-up, before the app runs.
 pub fn load_player_looks(
     content_dir: &Path,
     game: &str,
+    packs: &[String],
 ) -> anyhow::Result<Option<crate::appearance::PlayerLooks>> {
-    let path = content_dir.join(game).join("pack.ron");
-    let text =
-        std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
-    let manifest = game_content::pack::parse_manifest(&text)
-        .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
-    // The rule `load_content` checked (the file is read again here), and `cargo xtask
-    // content-report` too.
-    let Some(file) = manifest
-        .character_file()
-        .with_context(|| format!("loading {}", path.display()))?
-    else {
+    let mut files = Vec::with_capacity(packs.len());
+    // Those of the games it is built on too: their packs' files are about them.
+    let mut characters = BTreeSet::new();
+    let mut own = None;
+    for id in packs {
+        let dir = content_dir.join(id);
+        let path = dir.join("pack.ron");
+        let text = std::fs::read_to_string(&path)
+            .with_context(|| format!("reading {}", path.display()))?;
+        let manifest = game_content::pack::parse_manifest(&text)
+            .map_err(|error| anyhow::anyhow!("{}:{error}", path.display()))?;
+        // The rule `load_content` checked (the file is read again here), and `cargo xtask
+        // content-report` too.
+        let file = manifest
+            .character_file()
+            .with_context(|| format!("loading {}", path.display()))?;
+        if let (Some(file), Some(name)) = (file, &manifest.player_character) {
+            let name = format!("{id}:{name}");
+            if id == game {
+                own = Some((dir.join("characters").join(file), name.clone()));
+            }
+            characters.insert(name);
+        }
+        let folder = dir.join("wardrobes");
+        let wardrobes = if folder.is_dir() {
+            read_block_files(&folder)?
+        } else {
+            Vec::new()
+        };
+        files.push((dir.display().to_string(), manifest, wardrobes));
+    }
+    let Some((path, name)) = own else {
         return Ok(None);
     };
-    let path = content_dir.join(game).join("characters").join(file);
     let text =
         std::fs::read_to_string(&path).with_context(|| format!("reading {}", path.display()))?;
-    let def = game_content::skins::load_skins(&path.display().to_string(), &text)
+    let mut def = game_content::skins::load_skins(&path.display().to_string(), &text)
         .with_context(|| format!("loading {}", path.display()))?;
+    let packs: Vec<_> = files
+        .iter()
+        .map(|(dir, manifest, files)| WardrobePack {
+            dir,
+            manifest,
+            files,
+        })
+        .collect();
+    game_content::skins::add_wardrobes(&mut def, &name, &characters, &packs)
+        .context("loading the packs' wardrobes")?;
     Ok(Some(crate::appearance::PlayerLooks(def)))
 }
 
@@ -730,6 +763,54 @@ mod tests {
         let (registry, _) = load_content(content, &PackChoice::default()).unwrap();
         let embedded = game_content::test_support::shipped_registry();
         assert_eq!(registry, embedded);
+    }
+
+    /// Looks are resolved with what the world's packs add to the game's character, and with nothing of
+    /// a pack that is only installed; one that does not hold stops the start, naming its file.
+    #[test]
+    fn a_worlds_packs_dress_its_players() {
+        let shipped = Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../content")).join(GAME);
+        let folder = crate::test_support::TempDir::new("content", "wardrobes");
+        let content = &folder.0;
+        let character = Path::new("characters").join("player.ron");
+        std::fs::create_dir_all(content.join(GAME).join("characters")).unwrap();
+        for file in [Path::new("pack.ron"), &character] {
+            std::fs::copy(shipped.join(file), content.join(GAME).join(file)).unwrap();
+        }
+        write_pack(content, "mossholm", "", &[]);
+        let wardrobe = |id: &str, category: &str| {
+            let on_game = format!(r#"(id: "{GAME}", version: "*")"#);
+            write_pack(content, id, &on_game, &[]);
+            let dir = content.join(id).join("wardrobes");
+            std::fs::create_dir_all(&dir).unwrap();
+            let text = format!(
+                r#"(character: "{GAME}:player", layers: {{
+                    "hair/tail": (category: "{category}", shape: "slim", image: "tail.png"),
+                }})"#
+            );
+            std::fs::write(dir.join("player.ron"), text).unwrap();
+        };
+        wardrobe("barber", "hair");
+        wardrobe("faulty", "tail");
+        let looks = |more: &[&str]| {
+            let packs: Vec<_> = ["mossholm", GAME]
+                .iter()
+                .chain(more)
+                .map(|id| (*id).to_owned())
+                .collect();
+            load_player_looks(content, GAME, &packs)
+        };
+
+        let own = looks(&[]).unwrap().unwrap().0;
+        assert!(own.layers.keys().all(|id| !id.contains(':')));
+        let dressed = looks(&["barber"]).unwrap().unwrap().0;
+        assert_eq!(dressed.layers["barber:hair/tail"].category, "hair");
+        assert_eq!(dressed.layers.len(), own.layers.len() + 1);
+        let error = format!("{:#}", looks(&["barber", "faulty"]).unwrap_err());
+        assert!(
+            error.contains("player.ron") && error.contains("no category `tail`"),
+            "{error}"
+        );
     }
 
     /// The engine pack and a game pack side by side, as ADR 0039 lays them out: the
