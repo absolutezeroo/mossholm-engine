@@ -4,7 +4,7 @@
 use super::*;
 
 const LIMIT: u64 = 2_048 * MIB;
-const BLOCK: u64 = 128 * MIB;
+const BLOCK: u64 = 256 * MIB;
 
 struct Card {
     watch: Watch,

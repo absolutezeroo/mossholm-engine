@@ -10,17 +10,22 @@
 //! times, the last copies moving 230–340 MiB in one frame: hitches while the world fills
 //! after a view distance step. A full slab is never copied: the allocator opens a new one.
 //!
-//! The client's defaults (`MeshingSettings`): 8 MiB, ×2, 128 MiB. A terrain slab fills in 4
-//! copies (8 → 16 → 32 → 64 → 128 MiB, 120 MiB copied in all, the largest 64 MiB), then new
-//! slabs are opened without any copy. Costs: every vertex layout (terrain, characters,
-//! each index format) starts with an 8 MiB buffer instead of 1 MiB (a few tens of MiB of
-//! video memory at most), up to half of the last growing slab of each layout stays unused
-//! (≤ 64 MiB for the terrain), and a radius 32 world needs 10 to 20 terrain slabs instead
-//! of a few, one more multi-draw each per pass (negligible next to the copies).
+//! The client's defaults (`MeshingSettings`): 8 MiB, ×2, 256 MiB. A terrain slab fills in 5
+//! copies (8 → 16 → 32 → 64 → 128 → 256 MiB, the largest 128 MiB), then another is opened.
+//! Costs: every vertex layout (terrain, characters, each index format) starts with an 8 MiB
+//! buffer instead of 1 MiB (a few tens of MiB of video memory at most), up to half of the last
+//! growing slab of each layout stays unused (≤ 128 MiB for the terrain).
+//!
+//! Nor may slabs be small, for they are many then: Bevy draws together the meshes that share
+//! their slab of vertices and their slab of indices, and for each such pair, every frame, writes
+//! tables, binds them twice and runs compute jobs. At view distance 32 (flights over the scene
+//! `land`, 2026-12-26), slabs of at most 128 MiB were 33 and the mean frame 8.7 to 9.4 ms; of 256,
+//! 21 and 7.6 ms, for the same meshes and 300 MiB more of the card, no frame standing out where
+//! one of them grew. Of 512, the game went past a memory limit of 5 GiB and lost view distance.
 //!
 //! What a slab takes from the card is decided one level lower: wgpu puts buffers in blocks of
 //! memory, and gives a block back only once nothing is left in it. It also makes every vertex
-//! buffer a few bytes longer than asked, so a slab of exactly 128 MiB does not fit twice in a
+//! buffer a few bytes longer than asked, so a slab of exactly 128 MiB did not fit twice in a
 //! block of 256: half of the memory the game took was empty (3.6 GiB for 1.9 in use at view
 //! distance 32, which filled an 8 GiB card). So a slab is slightly smaller than its size in the
 //! settings ([`trimmed`]), and a block is as large as the largest slab ([`block_mib`]): a full
@@ -102,7 +107,7 @@ mod tests {
     fn defaults_and_bad_values() {
         let defaults = slab_settings(&MeshingSettings::default());
         assert_eq!(defaults.min_slab_size, trimmed(8));
-        assert_eq!(defaults.max_slab_size, trimmed(128));
+        assert_eq!(defaults.max_slab_size, trimmed(256));
         assert_eq!(defaults.growth_factor, 2.0);
         assert_eq!(
             defaults.large_threshold,
@@ -145,7 +150,7 @@ mod tests {
                 }
                 slots = ((slots as f64 * slab.growth_factor).ceil() as u64).min(last);
             }
-            assert_eq!(sizes, [8, 16, 32, 64, 128], "{slot} bytes a slot");
+            assert_eq!(sizes, [8, 16, 32, 64, 128, 256], "{slot} bytes a slot");
             assert_eq!(sizes.last(), Some(&block_mib(&settings)), "a block each");
         }
     }

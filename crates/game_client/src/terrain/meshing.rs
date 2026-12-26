@@ -191,7 +191,7 @@ impl Default for MeshingSettings {
             min_arrivals_per_frame: 8,
             max_unloads_per_frame: 64,
             mesh_slab_min_mib: 8,
-            mesh_slab_max_mib: 128,
+            mesh_slab_max_mib: 256,
             mesh_slab_growth: 2.0,
             sight_rewalk_ms: 250,
             open_holes: true,
