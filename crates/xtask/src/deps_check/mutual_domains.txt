@@ -45,6 +45,7 @@ game_server inventory world
 game_server metrics shutdown
 game_server session world
 game_server shutdown world
+game_server skies world # the hour and the weather: read as the world opens, saved with its ticks
 game_server streaming world
 game_voxel appearance mesher
 game_voxel cell chunk

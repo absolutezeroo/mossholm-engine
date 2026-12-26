@@ -62,7 +62,8 @@ fn a_change_that_says_nothing_changes_nothing() {
 fn a_colour_is_multiplied_moved_or_greyed() {
     let of = |mix| changed_at(&sky(mix), 12.0).sky;
     let red = of(Mixed::Tint([255, 0, 0])).horizon.to_linear();
-    assert_eq!((red.green, red.blue), (0.0, 0.0));
+    // Not exactly none: the colour went through Oklab.
+    assert!(red.green.abs() < 1e-6 && red.blue.abs() < 1e-6, "{red:?}");
     assert!((red.red - base().sky.horizon.to_linear().red).abs() < 1e-5);
     let white = of(Mixed::Toward([255; 3], 1.0));
     assert!(seen(white.lit).abs_diff_eq(seen(Color::WHITE), 1e-4));

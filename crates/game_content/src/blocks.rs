@@ -47,8 +47,8 @@ pub use ids::{
 };
 pub use packs::{
     ChosenPacks, FormerIds, LoadedPacks, PackChoice, PackSource, ServerRules, add_ons_of,
-    block_tags, choose_game, choose_packs, game_pack_of, load_order, load_packs, pack_set,
-    packs_left_out, packs_made_for, parse_manifests,
+    block_tags, choose_game, choose_packs, game_pack_of, load_order, load_packs, packs_left_out,
+    packs_made_for, parse_manifests,
 };
 pub use properties::PropertyKind;
 pub use shapes::{LocalFace, ShapeSpec, SupportSpec};

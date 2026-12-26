@@ -393,11 +393,11 @@ fn what_falls_reads_its_look() {
             comes: (precipitation: (0.5, 1.0)),
             precipitation: (
                 warm: (texture: \"lines\", speed: 14.0, slant: 0.15, splash: true),
-                cold: (texture: \"a:dots\", speed: 2.5, sway: 0.4),
+                cold: (texture: \"c:dots\", speed: 2.5, sway: 0.4),
             ),
         ), \"b:more\": (precipitation: (warm: (texture: \"lines\", speed: 9.0)))})");
     // `one` has a single pack: a picture of another is refused by its name.
-    assert!(look.unwrap_err()[0].contains("a:dots"));
+    assert!(look.unwrap_err()[0].contains("c:dots"));
     let look = one("(weathers: {\"b:wet\": (precipitation: (
             warm: (texture: \"lines\", speed: 14.0, slant: 0.15, splash: true),
             cold: (texture: \"dots\", speed: 2.5, sway: 0.4),

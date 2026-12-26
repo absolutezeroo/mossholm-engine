@@ -146,7 +146,12 @@ pub(crate) fn place(
         '_,
         '_,
         (&mut Transform, &mut Visibility, &mut Mesh3d),
-        (With<CloudSquare>, With<MeshMaterial3d<CloudMaterial>>),
+        // Never a camera, which others read in `PostUpdate`.
+        (
+            With<CloudSquare>,
+            With<MeshMaterial3d<CloudMaterial>>,
+            Without<Camera3d>,
+        ),
     >,
 ) {
     let (Some(material), Some(mut meshes)) = (material, meshes) else {

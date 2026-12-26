@@ -98,7 +98,11 @@ mod tests {
                 .unwrap()
         };
         let (positions, normals) = (read(Mesh::ATTRIBUTE_POSITION), read(Mesh::ATTRIBUTE_NORMAL));
-        let faces = positions.chunks_exact(4).zip(normals.chunks_exact(4));
+        let faces = positions
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .zip(normals.as_chunks::<4>().0);
         faces
             .filter(|(_, normals)| Vec3::from(normals[0]) == normal)
             .map(|(corners, _)| {

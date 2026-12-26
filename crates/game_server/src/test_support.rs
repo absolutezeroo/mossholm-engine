@@ -138,6 +138,7 @@ pub(crate) fn copied_content(dir: &Path) -> PathBuf {
             "items",
             "bodies",
             "screens",
+            "skies",
             "worldgen",
         ] {
             let Ok(entries) = std::fs::read_dir(from.join(folder)) else {

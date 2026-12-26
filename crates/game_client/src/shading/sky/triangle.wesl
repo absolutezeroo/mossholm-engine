@@ -128,9 +128,9 @@ fn bolt_aside(row: f32) -> f32 {
 
 // The share of a pixel `pixel` wide, `away` from the middle of something, that it covers.
 fn covered_by(away: f32, half_width: f32, pixel: f32) -> f32 {
-    let from = max(away - pixel * 0.5, -half_width);
-    let to = min(away + pixel * 0.5, half_width);
-    return clamp((to - from) / pixel, 0.0, 1.0);
+    let first = max(away - pixel * 0.5, -half_width);
+    let last = min(away + pixel * 0.5, half_width);
+    return clamp((last - first) / pixel, 0.0, 1.0);
 }
 
 // How much of the pixel in `direction` the strike covers: upright pieces, joined by level ones.

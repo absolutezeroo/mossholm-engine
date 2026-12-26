@@ -264,6 +264,7 @@ fn content_with_an_extra_block(dir: &std::path::Path) -> std::path::PathBuf {
             "items",
             "bodies",
             "screens",
+            "skies",
             "characters",
         ] {
             let Ok(entries) = std::fs::read_dir(from.join(folder)) else {
@@ -471,7 +472,14 @@ fn add_game(content: &std::path::Path) {
             .unwrap()
             .replace("mossholm_survival", "creative")
     };
-    for folder in ["blocks", "block_tags", "items", "bodies", "screens"] {
+    for folder in [
+        "blocks",
+        "block_tags",
+        "items",
+        "bodies",
+        "screens",
+        "skies",
+    ] {
         std::fs::create_dir_all(to.join(folder)).unwrap();
         for entry in std::fs::read_dir(from.join(folder)).unwrap() {
             let entry = entry.unwrap();

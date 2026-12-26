@@ -10,9 +10,9 @@
 
 use crate::chunk::{Checkpoint, JournalEdit, SkyWrite, SurfaceWrite, TimedRelease, TimedWrite};
 use crate::item::ItemOp;
+use crate::meta::MetaChange;
 use crate::permission::PermissionChange;
 use crate::player::{NewPlayer, PlayerJoin, PlayerSave};
-use crate::request::MetaChange;
 
 /// What a tick saves, in the order it is written: new players first (anything citing a
 /// player comes after its row), then joins, the block edits in the order the server applied

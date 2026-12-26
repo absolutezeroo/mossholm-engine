@@ -184,6 +184,8 @@ fn the_sky_is_the_weathers() {
     // The clouds come with the seconds that go, not at once.
     assert_eq!(*app.world().resource::<CloudsNow>(), clouds);
     let mut time = app.world_mut().resource_mut::<Time<Real>>();
+    // The first update of a clock only starts it.
+    time.update_with_duration(Duration::ZERO);
     time.update_with_duration(Duration::from_secs(10));
     app.update();
     assert_ne!(*app.world().resource::<CloudsNow>(), clouds);

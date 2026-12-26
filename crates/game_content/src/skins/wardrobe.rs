@@ -15,7 +15,8 @@ use super::validate::{
     is_look_name,
 };
 use super::{BodyShape, GeometryPart, MAX_LOOK_NAME_BYTES, MAX_RAMPS, SkinLayer, SkinsDef};
-use crate::{ContentError, LoadError, blocks::pack_set, file_stem, pack::PackManifest};
+use crate::pack::{PackManifest, pack_set};
+use crate::{ContentError, LoadError, file_stem};
 
 /// The most layers a character may have, those added to it included: what every graphics card holds
 /// in one texture array.

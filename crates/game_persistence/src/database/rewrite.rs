@@ -11,7 +11,8 @@ use sqlx::{Sqlite, Transaction};
 
 use super::{Database, chunks, rollback};
 use crate::chunk::{ChunkKey, ColumnKey, SavedChunk};
-use crate::request::{ChunkKeyPage, MAX_CHUNK_KEYS_PAGE, MetaChange};
+use crate::meta::MetaChange;
+use crate::request::{ChunkKeyPage, MAX_CHUNK_KEYS_PAGE};
 use crate::{DbError, Rewrite, failpoints};
 
 #[cfg(test)]
