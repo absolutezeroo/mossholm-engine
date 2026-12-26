@@ -47,6 +47,7 @@ actions! {
     "emote" = ClientIntent::Emote { .. },
     "come back" = ClientIntent::ComeBack,
     "consume" = ClientIntent::Consume { .. },
+    "use item" = ClientIntent::UseItem { .. },
 }
 
 /// Actions that no behaviour sends, and why that is right for now.
