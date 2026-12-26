@@ -2,7 +2,7 @@
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
 status: Proposed
 date: 2026-12-26
-decision-makers: owner (nothing chosen yet: the open choices are listed at the end)
+decision-makers: owner (the choices listed at the end, on 2026-12-26: every recommendation taken)
 consulted: Claude (report `reports/Data driven sky and weather.md`, notes in `research_notes/Data driven sky and weather/`)
 ---
 
@@ -78,15 +78,15 @@ Chosen option: **1**. Option 2 forgets the past. Option 3 cannot say that a stor
 
 ## Open points and references
 
-For the owner, with the recommendation; none is decided:
+Decided by the owner on 2026-12-26, each as recommended (the record itself stays Proposed until the owner accepts it):
 
-| Choice | Recommended |
+| Choice | Decided |
 |---|---|
 | Zones | One for the world first |
 | What falls through glass | Nothing: a cover of its own |
 | Snow lying on the ground | Later, with growth by rain: layers need catching up, and white paint would whiten under trees |
 | Flashes at the first launch | Reduced |
-| Rain or daylight in growth | Decided after step 15 of the plan |
+| Rain or daylight in growth | Later, decided after step 15 of the plan |
 
 - Plan, steps and fields: `docs/specs/sky.md`. The hour and the files: ADR 0080.
 - Compared, with sources, in the report: Minecraft, Vintage Story, Unturned, Hytale (community pages only), WCAG 2.2 on flashes.

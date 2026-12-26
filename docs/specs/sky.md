@@ -1,6 +1,6 @@
 # Sky and weather: plan and field reference
 
-A pack describes its sky, the server owns the hour and the weather, the client draws them. Decisions: ADR 0080 (the hour, the files), ADR 0081 (the weather), ADR 0019 (biomes on the wire, amendment of 2026-12-26); all Proposed. Reasons, sources and a whole example of both files: `reports/Data driven sky and weather.md`. Update this file when a step finishes.
+A pack describes its sky, the server owns the hour and the weather, the client draws them. Decisions: ADR 0080 (the hour, the files), ADR 0081 (the weather), ADR 0019 (biomes on the wire, amendment of 2026-12-26); all Proposed, their open choices answered by the owner on 2026-12-26. Reasons, sources and a whole example of both files: `reports/Data driven sky and weather.md`. Update this file when a step finishes.
 
 ## In short
 
@@ -15,7 +15,7 @@ Each step is one change with its own gate. Steps 1 and 2 change neither the prot
 
 | # | One change | Gate | What can go wrong first | Status |
 |---|---|---|---|---|
-| 0 | ADR 0080, ADR 0081, the amendment of ADR 0019, this plan | The owner's answers to the open choices | | Written 2026-12-26 |
+| 0 | ADR 0080, ADR 0081, the amendment of ADR 0019, this plan | The owner's answers to the open choices | | Written 2026-12-26, choices answered the same day |
 | 1 | The frame light buffer; the sky's level and tint in `shade_lit`; `game/sky` sets them | A neutral light draws the same picture (GPU test). **Owner sees**: a night at six levels, with a cave mouth | Buffer resized; held light lost | Written 2026-12-26, neither built nor tested |
 | 2 | The sky's triangle, the colour shared with the fog, the dither | A wholly fogged surface equals the sky (GPU test); `fly-bench` before and after. **Owner sees**: dusk and night without seam or bands | Drawn over fluids; eye in a fluid; title; camera without a window | Written 2026-12-26, neither built, tested nor measured |
 | 3 | Pure day arithmetic: parts, hour, anchor (`game_sim`) | Property tests: continuous across parts, midnight, rate, new length of day | Overflow; wrap at midnight; rate 0 | |
@@ -48,13 +48,13 @@ Settled only on a screen or by a measure.
 
 ## Choices for the owner
 
-None is decided. The first group is in ADR 0080, the second in ADR 0081.
+Decided by the owner on 2026-12-26: every recommendation below is taken. The first group is in ADR 0080, the second in ADR 0081. What only an eye can settle stays to be judged at its step (`docs/OWNER_CHECKS.md`); each value is in the pack's files or in `client.ron`, never in code.
 
-| Choice | Recommended | Judged at step |
+| Choice | Decided | Judged at step |
 |---|---|---|
 | Length of the day | 30 minutes, 9 of them dark | 6 |
 | How dark a night is | 0.20 of the day's light at full moon, 0.12 at new moon | 1 |
-| `darkness` (caves) | 0.03 instead of 0.04 | 1 |
+| `darkness` (caves) | 0.03 instead of 0.04, a field of the looks | 1 |
 | Start of the fog by clear weather | 0.60 of the distance drawn, today 0.45 | 2 |
 | Skipping the night | Moves the sky alone, no beds | 5 |
 | Time while nobody plays | Stands still | 5 |
@@ -63,7 +63,7 @@ None is decided. The first group is in ADR 0080, the second in ADR 0081.
 | What falls through glass | Nothing | 14 |
 | Snow lying on the ground | Later, with step 18 | 18 |
 | Flashes at the first launch | Reduced | 15 |
-| Rain or daylight in growth | Decided after step 15 | 18 |
+| Rain or daylight in growth | Later, decided after step 15 | 18 |
 
 ## Rules: `skies/<name>.ron`
 

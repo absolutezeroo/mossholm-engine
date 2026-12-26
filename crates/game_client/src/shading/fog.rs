@@ -47,11 +47,11 @@ pub struct FogSettings {
 }
 
 impl Default for FogSettings {
-    /// 0.45: at the default view distance (8 chunks), fog from about 86 to 192 blocks, close
-    /// to the 90 to 250 the camera had before it followed the view distance.
+    /// 0.60: at the default view distance (8 chunks), fog from about 115 to 192 blocks. Clear
+    /// weather has to be clear for the fog of another to be felt (ADR 0080).
     fn default() -> Self {
         Self {
-            start_fraction: 0.45,
+            start_fraction: 0.6,
             min_end: 24.0,
         }
     }
@@ -213,7 +213,7 @@ mod tests {
         let settings = FogSettings::default();
         let (start, end) = fog_range(8, &settings);
         assert_eq!(end, 6.0 * 32.0);
-        assert!((start - 0.45 * 192.0).abs() < 1e-3);
+        assert!((start - 0.6 * 192.0).abs() < 1e-3);
         assert_eq!(fog_range(24, &settings).1, 22.0 * 32.0);
         // The smallest view distance draws only the player's column: the floor applies.
         assert_eq!(fog_range(2, &settings).1, 24.0);
@@ -253,7 +253,7 @@ mod tests {
         );
         let (start, end) = fog_range_with_far_view(12, Some(128), &settings);
         assert_eq!(end, 128.0 * 32.0);
-        assert!((start - 0.45 * end).abs() < 1e-3);
+        assert!((start - 0.6 * end).abs() < 1e-3);
         assert_eq!(
             fog_range_with_far_view(32, Some(4), &settings),
             fog_range(32, &settings),
@@ -353,7 +353,7 @@ mod tests {
             (fog.color, start, end)
         };
         let inside = (Color::srgb_u8(10, 20, 30), 0.0, 40.0);
-        let open = (dusk().horizon, 0.45 * 192.0, 192.0);
+        let open = (dusk().horizon, 0.6 * 192.0, 192.0);
         assert_eq!(seen(Vec3::new(1.5, 4.5, 1.5)), inside);
         assert_eq!(seen(Vec3::new(1.5, 3.99, 1.5)), inside, "a full cell");
         assert_eq!(seen(Vec3::new(1.5, 4.9, 1.5)), open, "over the surface");

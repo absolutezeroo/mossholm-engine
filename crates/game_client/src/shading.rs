@@ -56,7 +56,7 @@ pub struct ShadingSettings {
 
 impl Default for ShadingSettings {
     /// Minecraft's face brightnesses (community-documented: ADR 0044's references); the AO
-    /// and light values the terrain had.
+    /// values the terrain had; a cave darker than the darkest night (ADR 0080).
     fn default() -> Self {
         Self {
             top: 1.0,
@@ -66,7 +66,7 @@ impl Default for ShadingSettings {
             ao_min: 0.65,
             ao_exponent: 0.75,
             block_light: 1.0,
-            darkness: 0.04,
+            darkness: 0.03,
         }
     }
 }

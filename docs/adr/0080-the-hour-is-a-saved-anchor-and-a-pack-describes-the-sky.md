@@ -2,7 +2,7 @@
 # Possible statuses: Proposed | Accepted | Rejected | Deprecated | Superseded by ADR-XXXX
 status: Proposed
 date: 2026-12-26
-decision-makers: owner (nothing chosen yet: the open choices are listed at the end)
+decision-makers: owner (the choices listed at the end, on 2026-12-26: every recommendation taken)
 consulted: Claude (report `reports/Data driven sky and weather.md`, notes in `research_notes/Data driven sky and weather/`)
 ---
 
@@ -79,9 +79,9 @@ Chosen options: **1 and a**. Option 2 is refused by the database, which stops th
 
 ## Open points and references
 
-For the owner, with the recommendation; none is decided:
+Decided by the owner on 2026-12-26, each as recommended (the record itself stays Proposed until the owner accepts it):
 
-| Choice | Recommended |
+| Choice | Decided |
 |---|---|
 | Length of the day | 30 minutes, 9 of them dark |
 | How dark a night is | 0.20 of the day's light at full moon, 0.12 at new moon |

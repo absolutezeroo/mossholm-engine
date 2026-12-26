@@ -39,8 +39,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     compiling. Run `cargo run -p game --features debug_remote`, stand where a cave mouth
     and a lamp are in view under the open sky, and set six nights in turn (skill `debug-running-game`):
     `game/sky {"level": L, "tint": "#a9bbff"}` with `L` at 0.30, 0.25, 0.20, 0.16, 0.12 and 0.08; then the
-    chosen one with `"darkness": 0.03` beside 0.04. Which night is a full moon's, which a new moon's? Can one
-    walk in it, and is the cave darker than the field?
+    chosen one with `"darkness": 0.03` beside 0.04. You decided 0.20 under a full moon, 0.12 under a new one, and
+    0.03 in caves: do they hold on your screen? Can one walk in them, and is the cave darker than the field?
 
 11f. **Dusk and the night's sky** (ADR 0080, step 2 of `docs/specs/sky.md`). Neither built nor tested yet.
     Same build. Dusk: `game/sky {"level": 0.6, "tint": "#ffd2a8", "zenith": "#4c5cae", "horizon": "#a58fc0",
@@ -48,7 +48,8 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     "horizon": "#18223f"}`. Turn all around: does far land melt into the sky without a seam, and is the
     gradient free of bands and of visible grain? Look across water and through glass at the horizon, then
     from under water; all of it with anti-aliasing on and off. By day (`"reset": true`), is the sky the one
-    of before? Then the fog's start in clear weather, 0.45 today or 0.60 (`fog` section of `client.ron`).
+    of before? Then the fog's start in clear weather, now 0.60 as you decided, beside 0.45, the one of before (`fog`
+    section of `client.ron`).
     The colour under water does not darken at night: is that a trouble?
 
 ## The player (10 minutes)

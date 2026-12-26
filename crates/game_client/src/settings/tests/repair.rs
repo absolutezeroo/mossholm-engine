@@ -96,7 +96,7 @@ fn unknown_settings_are_removed_with_a_warning() {
 /// warning, and the rest of the file is kept.
 #[test]
 fn the_toon_and_lighting_sections_of_older_files_are_removed() {
-    let text = "(\n    version: 1,\n    toon: (outlines: false),\n    lighting: (sun_illuminance: 10000),\n    fog: (start_fraction: 0.6),\n)\n";
+    let text = "(\n    version: 1,\n    toon: (outlines: false),\n    lighting: (sun_illuminance: 10000),\n    fog: (start_fraction: 0.7),\n)\n";
     let loaded = load(text, &no_env);
     for warning in [
         "client.ron:3:5: toon: unknown setting, removed",
@@ -109,11 +109,11 @@ fn the_toon_and_lighting_sections_of_older_files_are_removed() {
         );
     }
     assert_eq!(loaded.warnings.len(), 2, "{:?}", loaded.warnings);
-    assert_eq!(loaded.settings.sections.fog.start_fraction, 0.6);
+    assert_eq!(loaded.settings.sections.fog.start_fraction, 0.7);
     let rewritten = loaded.rewrite.unwrap();
     assert!(!rewritten.contains("outlines"), "{rewritten}");
     assert!(!rewritten.contains("sun_illuminance"), "{rewritten}");
-    assert!(rewritten.contains("start_fraction: 0.6"), "{rewritten}");
+    assert!(rewritten.contains("start_fraction: 0.7"), "{rewritten}");
 }
 
 /// A file that does not parse at all: every setting at its default, the position of the
