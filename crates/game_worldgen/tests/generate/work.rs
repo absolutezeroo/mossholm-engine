@@ -39,7 +39,7 @@ fn work_scenarios() -> Vec<(&'static str, GenerationWork)> {
     let _ = caves.generate_chunk(ChunkPos::new(0, -2, 0));
     scenarios.push(("caves_band_cold", caves.work()));
     // The far view (ADR 0046): an estimated tile reads no chunk column, an exact level 1 tile
-    // generates the chunks holding its tops (four chunk columns, with trees).
+    // samples four of them, with trees, and generates no chunk.
     let far = tree_generator();
     let key =
         game_voxel::far::TileKey::new(1, 0, 0).expect("tile (0, 0) of level 1 is in the world");
@@ -144,8 +144,8 @@ const WORK_GOLDEN: &[(&str, GenerationWork)] = &[
         },
     ),
     // The far view (ADR 0046): an estimated tile is its 1,024 samples of 2D noise, nothing
-    // else; an exact level 1 tile samples its four chunk columns (and their trees) and
-    // generates the seven chunks holding its tops.
+    // else; an exact level 1 tile samples its four chunk columns and draws their trees,
+    // without generating one of the seven chunks holding its tops.
     (
         "far_tile_estimated",
         GenerationWork {
@@ -170,11 +170,11 @@ const WORK_GOLDEN: &[(&str, GenerationWork)] = &[
     (
         "far_tile_exact",
         GenerationWork {
-            chunks: 7,
+            chunks: 0,
             uniform_by_world_bounds: 0,
             uniform_by_column_bounds: 0,
             uniform_by_feature_view: 0,
-            filled: 7,
+            filled: 0,
             column_samples: 4,
             feature_anchor_draws: 16,
             biome_samples: 256,

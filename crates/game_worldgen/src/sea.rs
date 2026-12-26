@@ -113,7 +113,7 @@ impl Fluid {
         }
     }
 
-    fn shares(&self, block: BlockId) -> bool {
+    pub(crate) fn shares(&self, block: BlockId) -> bool {
         self.shares.get(usize::from(block.0)).copied() == Some(true)
     }
 }
