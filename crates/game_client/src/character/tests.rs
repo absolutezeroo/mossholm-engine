@@ -128,12 +128,13 @@ fn players_are_drawn_as_the_worlds_game_says() {
     let mut app = client(known, None);
     app.update();
     assert_eq!(app.world().resource::<PlayerSkins>().0.pack, "deluxe");
-    for (world, drawn) in [
-        (&["survival"][..], "survival"),
+    let worlds: [(&[&str], &str); 4] = [
+        (&["survival"], "survival"),
         (&["elsewhere"], "survival"),
         (&["creative"], "creative"),
         (&["deluxe", "survival"], "deluxe"),
-    ] {
+    ];
+    for (world, drawn) in worlds {
         assert_eq!(enter(&mut app, world).pack, drawn, "{world:?}");
     }
 }
@@ -157,7 +158,7 @@ fn only_the_worlds_packs_change_its_players() {
     let idle =
         |character: &PlayerCharacter| character.animations.body[&BodySlot::Idle].clip.clip.clone();
     let game = [ENGINE_PACK_ID, GAME_PACK_ID];
-    let with = |more: &[&'static str]| [&game, more].concat();
+    let with = |more: &[&'static str]| [&game[..], more].concat();
 
     assert_eq!(idle(&enter(&mut app, &game)), "idle");
     let calm = enter(&mut app, &with(&["calm", "not_installed"]));

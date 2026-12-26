@@ -17,6 +17,7 @@ use lightyear::prelude::server::ClientOf;
 use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 
 use super::check::broken;
+use super::stock::Purse;
 use super::{
     EditContext, EditDecisionSink, EditLimiter, Editor, FlowContext, FrameEdits, HeldEdit,
     HeldEdits, HeldRequest, Requester, edit_rights,
@@ -141,6 +142,7 @@ pub(crate) fn apply_edit_requests(
     mut collapse_rules: Option<ResMut<'_, CollapseRules>>,
     decision_sink: Option<Res<'_, EditDecisionSink>>,
     updates: Res<'_, BlockUpdates>,
+    mut purse: Purse<'_, '_>,
 ) {
     let LoadedChunks {
         mut world,
@@ -204,11 +206,16 @@ pub(crate) fn apply_edit_requests(
             let at_work = broken(&ctx, edit).and_then(|(cell, block)| {
                 limiter.tool_at_work(&blocks, edit.targeted(), cell, block)
             });
+            let places = match edit {
+                Edit::Place { block, .. } => Some(block),
+                _ => None,
+            };
             let from = Requester {
                 link,
                 host,
                 editor,
                 asked_at,
+                stocked: places.is_none_or(|block| purse.holds(player, block)),
                 limiter: &mut limiter,
             };
             let applied = frame.request(&mut ctx, &mut messages, from, seq, edit);
@@ -221,10 +228,15 @@ pub(crate) fn apply_edit_requests(
                 {
                     frame.used_tool(player, kind);
                 }
-            } else if applied.is_some()
-                && let Some(action) = action.as_mut()
-            {
-                action.used = action.used.wrapping_add(1);
+            } else if applied.is_some() {
+                if let Some(action) = action.as_mut() {
+                    action.used = action.used.wrapping_add(1);
+                }
+                if let Some((player, block)) = player.zip(places)
+                    && purse.spend(player, block)
+                {
+                    frame.placed_block(player, block);
+                }
             }
             // A break may bring a structure down with it (ADR 0045).
             if let (Some(applied), Some(rules)) = (applied, collapse_rules.as_deref_mut()) {

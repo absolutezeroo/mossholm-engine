@@ -300,8 +300,11 @@ fn the_worlds_rules_set_whether_cheats_count() {
     };
     crate::insert_world_rules(&mut app, meta(true));
     assert!(app.world().resource::<ServerRights>().cheats_allowed);
+    assert!(!app.world().contains_resource::<crate::edit::PaidBuilding>());
     crate::insert_world_rules(&mut app, meta(false));
     assert!(!app.world().resource::<ServerRights>().cheats_allowed);
+    // Without cheats, a placed block comes out of the inventory.
+    assert!(app.world().contains_resource::<crate::edit::PaidBuilding>());
 }
 
 /// In a world without cheats nobody flies, the owner included and whatever `allow_flight`

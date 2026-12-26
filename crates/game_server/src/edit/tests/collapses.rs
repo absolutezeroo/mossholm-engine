@@ -265,6 +265,7 @@ fn a_cut_that_leaves_a_block_is_a_cut() {
         };
         let editor = editor_of(1, SubBlockPos::from_block(BlockPos::new(5, 1, 7)));
         let from = Requester {
+            stocked: true,
             asked_at: NOW,
             link: Entity::PLACEHOLDER,
             host: false,

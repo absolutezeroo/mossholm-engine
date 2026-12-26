@@ -4,14 +4,18 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::de::DeserializeOwned;
 
+use super::menu::MenuSpec;
 use super::{
     Click, Element, ElementKind, Errors, Length, MAX_SCREEN_DEPTH, MAX_SCREEN_ELEMENTS,
     MAX_SCREEN_FILE_BYTES, MAX_SCREEN_NAME_BYTES, MAX_SCREEN_NAMES, MAX_SCREEN_SLOTS,
-    MAX_SCREEN_TEXT, MAX_SCREEN_TEXT_SIZE, Screen, ScreenDef, ScreenLook, ScreenPack, Screens,
-    ValueKind,
+    MAX_SCREEN_TEXT, MAX_SCREEN_TEXT_SIZE, SCREEN_CANVAS, Screen, ScreenDef, ScreenLook,
+    ScreenPack, Screens, SlotLook, ValueKind,
 };
 use crate::{
-    ContentError, LoadError, file_stem, lang::is_text_key, pack::is_valid_pack_id, parse_ron_with,
+    ContentError, LoadError, file_stem,
+    lang::is_text_key,
+    pack::{PackManifest, is_valid_pack_id},
+    parse_ron_with,
 };
 
 /// Every screen of `packs` by `pack:name`.
@@ -61,9 +65,9 @@ pub fn load_screens<S: AsRef<str>>(packs: &[ScreenPack<'_, S>]) -> Result<Screen
                 Some(screen) => {
                     LookCheck::run(
                         &file,
-                        pack,
+                        pack.manifest,
                         &textures,
-                        &screen.definition,
+                        (&screen.definition, None),
                         &look,
                         &mut errors,
                     );
@@ -105,7 +109,7 @@ pub(crate) fn load_definitions<S: AsRef<str>>(
     loaded
 }
 
-fn error_at(at: &str, message: String) -> ContentError {
+pub(super) fn error_at(at: &str, message: String) -> ContentError {
     ContentError::Screen {
         at: at.to_owned(),
         message,
@@ -153,7 +157,7 @@ fn texture_ids<S: AsRef<str>>(pack: &ScreenPack<'_, S>, errors: &mut Errors) -> 
     ids
 }
 
-fn parse<T: DeserializeOwned>(file: &str, src: &str) -> Result<T, ContentError> {
+pub(super) fn parse<T: DeserializeOwned>(file: &str, src: &str) -> Result<T, ContentError> {
     let options =
         ron::Options::default().with_default_extension(ron::extensions::Extensions::IMPLICIT_SOME);
     parse_ron_with(&options, src).map_err(|error| ContentError::Parse {
@@ -220,14 +224,16 @@ pub(crate) fn check_definition(file: &str, definition: &ScreenDef, errors: &mut 
     }
 }
 
-/// One look checked against its definition.
-struct LookCheck<'a> {
+/// One look checked against its definition, or a menu's against what the engine gives it.
+pub(super) struct LookCheck<'a> {
     file: &'a str,
     pack: &'a str,
     /// The packs this one may take textures from: itself and what it depends on.
     reach: BTreeSet<&'a str>,
     textures: &'a BTreeSet<String>,
     definition: &'a ScreenDef,
+    /// Set while a menu's look is checked.
+    menu: Option<&'a MenuSpec>,
     names: BTreeSet<String>,
     /// The elements clicks refer to, checked once every name is known.
     referred: Vec<&'a str>,
@@ -238,30 +244,36 @@ struct LookCheck<'a> {
 }
 
 impl<'a> LookCheck<'a> {
-    fn run<S: AsRef<str>>(
+    pub(super) fn run(
         file: &'a str,
-        pack: &'a ScreenPack<'a, S>,
+        manifest: &'a PackManifest,
         textures: &'a BTreeSet<String>,
-        definition: &'a ScreenDef,
+        (definition, menu): (&'a ScreenDef, Option<&'a MenuSpec>),
         look: &'a ScreenLook,
         errors: &'a mut Errors,
     ) {
-        let own = pack.manifest.id.as_str();
+        let own = manifest.id.as_str();
         let mut check = LookCheck {
             file,
             pack: own,
             reach: std::iter::once(own)
-                .chain(pack.manifest.depends.iter().map(|dep| dep.id.as_str()))
+                .chain(manifest.depends.iter().map(|dep| dep.id.as_str()))
                 .collect(),
             textures,
             definition,
+            menu,
             names: BTreeSet::new(),
             referred: Vec::new(),
             placed: BTreeMap::new(),
             elements: 0,
             errors,
         };
+        check.color(look.backdrop.as_deref());
+        check.slot_look(&look.slot);
         check.element(&look.root, 1);
+        if menu.is_some() && look.root.kind != ElementKind::Panel {
+            check.error("a menu's root is a Panel".to_owned());
+        }
         if check.elements > MAX_SCREEN_ELEMENTS {
             let message = format!("{} elements, at most {MAX_SCREEN_ELEMENTS}", check.elements);
             check.error(message);
@@ -290,12 +302,24 @@ impl<'a> LookCheck<'a> {
         if let Some(texture) = &element.image {
             self.texture(texture);
         }
-        for flag in [&element.visible_if, &element.enabled_if]
-            .into_iter()
-            .flatten()
-        {
-            if self.value(flag).is_some_and(|kind| kind != ValueKind::Flag) {
-                self.error(format!("value `{flag}` is not a flag"));
+        if let Some(menu) = self.menu {
+            // What a menu does not show is not built: nothing of it can be shown later.
+            if element.enabled_if.is_some() || !element.visible {
+                self.error("a menu takes neither `enabled_if` nor `visible: false`".to_owned());
+            }
+            if let Some(condition) = &element.visible_if
+                && !menu.conditions.contains(&condition.as_str())
+            {
+                self.error(format!("unknown condition `{condition}`"));
+            }
+        } else {
+            for flag in [&element.visible_if, &element.enabled_if]
+                .into_iter()
+                .flatten()
+            {
+                if self.value(flag).is_some_and(|kind| kind != ValueKind::Flag) {
+                    self.error(format!("value `{flag}` is not a flag"));
+                }
             }
         }
         self.kind(&element.kind);
@@ -315,23 +339,24 @@ impl<'a> LookCheck<'a> {
     fn kind(&mut self, kind: &'a ElementKind) {
         match kind {
             ElementKind::Panel => {}
+            ElementKind::GameName { size, color }
+            | ElementKind::Notice { size, color }
+            | ElementKind::Version { size, color }
+            | ElementKind::Status { size, color } => {
+                if self.menu.is_none() {
+                    self.error("only a menu has the engine's elements".to_owned());
+                }
+                self.text_size(*size);
+                self.color(color.as_deref());
+            }
             ElementKind::Text {
                 text,
                 value,
                 size,
                 color,
             } => {
-                if let Some(size) = size
-                    && !(1..=MAX_SCREEN_TEXT_SIZE).contains(size)
-                {
-                    self.error(format!("size: expected 1 to {MAX_SCREEN_TEXT_SIZE}"));
-                }
-                if let Some(color) = color
-                    && !(matches!(color.len(), 6 | 8)
-                        && color.bytes().all(|byte| byte.is_ascii_hexdigit()))
-                {
-                    self.error(format!("color `{color}`: expected `RRGGBB` or `RRGGBBAA`"));
-                }
+                self.text_size(*size);
+                self.color(color.as_deref());
                 match (text, value) {
                     (Some(text), None) => {
                         if !is_text_key(text) {
@@ -378,19 +403,35 @@ impl<'a> LookCheck<'a> {
                                 self.error(format!("unknown action `{action}`"));
                             }
                         }
+                        Click::Do(action) => match self.menu {
+                            Some(menu) if menu.actions.contains(&action.as_str()) => {}
+                            _ => self.error(format!("unknown menu action `{action}`")),
+                        },
                         Click::Show(name) | Click::Hide(name) | Click::Toggle(name) => {
+                            if self.menu.is_some() {
+                                self.error("a menu's button only does actions".to_owned());
+                            }
                             self.referred.push(name);
                         }
                     }
                 }
             }
-            ElementKind::Slot { group, index } => self.slots(group, *index, Some(1)),
+            ElementKind::Slot { group, index, slot } => {
+                if let Some(slot) = slot {
+                    self.slot_look(slot);
+                }
+                self.slots(group, *index, Some(1));
+            }
             ElementKind::SlotGrid {
                 group,
                 columns,
                 first,
                 count,
+                slot,
             } => {
+                if let Some(slot) = slot {
+                    self.slot_look(slot);
+                }
                 if !(1..=MAX_SCREEN_SLOTS).contains(columns) {
                     self.error(format!("columns: expected 1 to {MAX_SCREEN_SLOTS}"));
                 }
@@ -430,6 +471,47 @@ impl<'a> LookCheck<'a> {
                 self.error("`slice` needs a texture to slice".to_owned());
             } else if slice == 0 {
                 self.error("`slice`: expected at least 1".to_owned());
+            }
+        }
+    }
+
+    fn text_size(&mut self, size: Option<u16>) {
+        if size.is_some_and(|size| !(1..=MAX_SCREEN_TEXT_SIZE).contains(&size)) {
+            self.error(format!("size: expected 1 to {MAX_SCREEN_TEXT_SIZE}"));
+        }
+    }
+
+    fn color(&mut self, color: Option<&str>) {
+        if let Some(color) = color
+            && !(matches!(color.len(), 6 | 8) && color.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        {
+            self.error(format!("color `{color}`: expected `RRGGBB` or `RRGGBBAA`"));
+        }
+    }
+
+    fn slot_look(&mut self, slot: &SlotLook) {
+        for color in [
+            &slot.background,
+            &slot.border,
+            &slot.picked,
+            &slot.count_color,
+            &slot.wear_color,
+        ] {
+            self.color(color.as_deref());
+        }
+        if let Some(texture) = &slot.image {
+            self.texture(texture);
+        }
+        for (field, value, least, most) in [
+            ("side", slot.side, 1, SCREEN_CANVAS.1),
+            ("border_width", slot.border_width, 0, 16),
+            ("item_inset", slot.item_inset, 0, 64),
+            ("count_size", slot.count_size, 1, MAX_SCREEN_TEXT_SIZE),
+            ("name_chars", slot.name_chars, 0, MAX_SCREEN_TEXT),
+            ("wear_height", slot.wear_height, 1, 64),
+        ] {
+            if value.is_some_and(|value| !(least..=most).contains(&value)) {
+                self.error(format!("{field}: expected {least} to {most}"));
             }
         }
     }

@@ -1,0 +1,113 @@
+//! What a pack's look says, as `bevy_ui` values: the layout, the textures and the colours. Mod
+//! screens (`crate::screens`) and the menus (`crate::menu`) build from the same.
+
+use bevy::image::{ImageLoaderSettings, ImageSampler};
+use bevy::prelude::*;
+use bevy::sprite::{BorderRect, TextureSlicer};
+use bevy::ui::VisualBox;
+use bevy::ui::widget::NodeImageMode;
+use game_content::screens::{Corner, Flow, Layout, Length};
+
+/// `hex` as a colour, `or` without it.
+pub(crate) fn colour(hex: Option<&str>, or: Color) -> Color {
+    hex.and_then(|hex| Srgba::hex(hex).ok())
+        .map_or(or, Color::from)
+}
+
+/// `length`, one of its pixels `scale` of the window's.
+pub(crate) fn length(length: Option<Length>, scale: f32) -> Val {
+    match length {
+        Some(Length::Px(pixels)) => Val::Px(f32::from(pixels) * scale),
+        Some(Length::Percent(percent)) => Val::Percent(f32::from(percent)),
+        None => Val::Auto,
+    }
+}
+
+/// The node `layout` asks for.
+pub(crate) fn node(layout: &Layout, scale: f32) -> Node {
+    let px = |pixels: u16| Val::Px(f32::from(pixels) * scale);
+    let (justify_content, align_items) = if layout.center {
+        (JustifyContent::Center, AlignItems::Center)
+    } else {
+        (JustifyContent::Default, AlignItems::Start)
+    };
+    let (mut left, mut right, mut top, mut bottom) = (Val::Auto, Val::Auto, Val::Auto, Val::Auto);
+    if let Some(at) = layout.at {
+        let (x, y) = (
+            Val::Px(f32::from(at.x) * scale),
+            Val::Px(f32::from(at.y) * scale),
+        );
+        match layout.from {
+            Corner::TopLeft => (left, top) = (x, y),
+            Corner::TopRight => (right, top) = (x, y),
+            Corner::BottomLeft => (left, bottom) = (x, y),
+            Corner::BottomRight => (right, bottom) = (x, y),
+        }
+    }
+    Node {
+        position_type: if layout.at.is_some() {
+            PositionType::Absolute
+        } else {
+            PositionType::Relative
+        },
+        left,
+        right,
+        top,
+        bottom,
+        width: length(layout.width, scale),
+        height: length(layout.height, scale),
+        max_width: length(layout.max_width, scale),
+        margin: UiRect {
+            top: px(layout.margin.top),
+            right: px(layout.margin.right),
+            bottom: px(layout.margin.bottom),
+            left: px(layout.margin.left),
+        },
+        flex_direction: match layout.direction {
+            Some(Flow::Column) => FlexDirection::Column,
+            Some(Flow::Row) | None => FlexDirection::Row,
+        },
+        column_gap: px(layout.gap),
+        row_gap: px(layout.gap),
+        padding: UiRect::all(px(layout.padding)),
+        justify_content,
+        align_items,
+        flex_shrink: 0.0,
+        ..default()
+    }
+}
+
+/// The texture `name` (`stem` of `pack`, or `pack:stem`); an empty handle without a server, as
+/// in headless apps.
+pub(crate) fn image(server: Option<&AssetServer>, pack: &str, name: &str) -> Handle<Image> {
+    let (pack, stem) = name.split_once(':').unwrap_or((pack, name));
+    let path = format!("{pack}/assets/textures/gui/{stem}.png");
+    server.map_or_else(Handle::default, |server| {
+        // Pixel art: scaled without smoothing.
+        server
+            .load_builder()
+            .with_settings(|settings: &mut ImageLoaderSettings| {
+                settings.sampler = ImageSampler::nearest();
+            })
+            .load(path)
+    })
+}
+
+/// `texture` over a node, stretched, or nine-sliced with a border of `slice` texture pixels.
+pub(crate) fn picture(texture: Handle<Image>, slice: Option<u16>, scale: f32) -> ImageNode {
+    let image_mode = slice.map_or(NodeImageMode::Stretch, |border| {
+        NodeImageMode::Sliced(TextureSlicer {
+            border: BorderRect::all(f32::from(border)),
+            max_corner_scale: scale,
+            ..default()
+        })
+    });
+    ImageNode {
+        image: texture,
+        image_mode,
+        // Over the whole element, its padding included: by default an image is drawn inside
+        // the padding, under the content it is meant to frame.
+        visual_box: VisualBox::BorderBox,
+        ..default()
+    }
+}

@@ -85,3 +85,4 @@ Still proposed: ADR 0054, whose MCP server is not built. The shared scheduler (0
 | 0076 | [A block may be drawn from a free model of turned quads](0076-a-block-may-be-drawn-from-a-free-model-of-turned-quads.md) | Proposed (2026-12-25) |
 | 0077 | [The game's own profiler records, and Perfetto shows](0077-the-games-own-profiler-records-and-perfetto-shows.md) | Proposed (2026-12-25) |
 | 0078 | [Block mechanisms are a domain under the world and the edits, with one contract](0078-block-mechanisms-are-a-domain-under-the-world-and-the-edits.md) | Accepted (2026-12-26) |
+| 0079 | [The game's own menus are looks in packs, filled by a closed list of engine elements](0079-the-game-s-own-menus-are-looks-in-packs-filled-by-a-closed-l.md) | Accepted (2026-12-26) |

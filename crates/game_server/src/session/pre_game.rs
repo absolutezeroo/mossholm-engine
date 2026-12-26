@@ -102,7 +102,7 @@ pub enum WorldContentError {
 }
 
 /// `packs` as clients are told of them.
-fn announced(packs: &[String]) -> Result<WorldPackIds, WorldContentError> {
+fn told(packs: &[String]) -> Result<WorldPackIds, WorldContentError> {
     let ids = packs
         .iter()
         .map(|id| BoundedText::new(id).ok_or_else(|| WorldContentError::LongPackId(id.clone())))
@@ -125,7 +125,7 @@ pub fn insert_world_registry(
     screens: PackScreens,
     packs: &[String],
 ) -> Result<(), WorldContentError> {
-    let packs = announced(packs)?;
+    let packs = told(packs)?;
     let bodies = Bodies::of_packs(pack_bodies)?;
     let built = build_snapshot(&registry, &items, pack_bodies, &screens.defs)?;
     let len = built.compressed.len();
@@ -659,16 +659,16 @@ mod tests {
     #[test]
     fn packs_that_cannot_be_told_stop_the_start() {
         let ids = |count: usize| (0..count).map(|i| format!("p{i}")).collect::<Vec<_>>();
-        let told = announced(&ids(MAX_WORLD_PACKS)).unwrap();
-        assert_eq!(told.as_slice().len(), MAX_WORLD_PACKS);
-        assert_eq!(told.as_slice()[1].as_str(), "p1");
+        let most = told(&ids(MAX_WORLD_PACKS)).unwrap();
+        assert_eq!(most.as_slice().len(), MAX_WORLD_PACKS);
+        assert_eq!(most.as_slice()[1].as_str(), "p1");
         assert_eq!(
-            announced(&ids(MAX_WORLD_PACKS + 1)),
+            told(&ids(MAX_WORLD_PACKS + 1)),
             Err(WorldContentError::TooManyPacks(MAX_WORLD_PACKS + 1))
         );
         let long = "p".repeat(MAX_PACK_ID_BYTES + 1);
         assert_eq!(
-            announced(std::slice::from_ref(&long)),
+            told(std::slice::from_ref(&long)),
             Err(WorldContentError::LongPackId(long))
         );
     }

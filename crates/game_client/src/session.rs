@@ -149,7 +149,6 @@ fn forget_notice(mut commands: Commands<'_, '_>) {
 fn remove_registry(mut commands: Commands<'_, '_>) {
     commands.remove_resource::<Blocks>();
     commands.remove_resource::<Items>();
-    commands.remove_resource::<crate::net::ServerPacks>();
 }
 
 /// Disconnects every client entity still linked and leaves the session.

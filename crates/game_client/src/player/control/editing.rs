@@ -9,7 +9,7 @@ use game_sim::{
     Blocks, Bodies, BodyState, Edit, EditCooldown, Items, PlaceTrace, SimPos, Tick, VoxelWorld,
     mining_outcome, part_at, try_edit_by, try_edit_traced,
 };
-use game_voxel::{BlockFlags, BlockId, BlockRegistry, Cell, ItemTypeId, spatial::RayHit};
+use game_voxel::{BlockFlags, BlockId, BlockRegistry, Cell, spatial::RayHit};
 use lightyear::prelude::client::Client;
 use lightyear::prelude::{Connected, LocalTimelineShift, MessageSender};
 
@@ -22,11 +22,11 @@ use crate::net::edit_trace::{EditTrace, ServerAnswer, TracedEdit};
 use crate::net::edits::PredictedEdits;
 use crate::player::aim::TargetedBlock;
 use crate::player::camera::OrbitCamera;
+use crate::player::control::Hotbar;
 use crate::terrain::moving::passages::CellWritten;
 
-/// Slot of what is in hand: the placeable blocks of the loaded content in registry order, then
-/// its tools in item order (until there is an inventory). The slot actions pick the first nine,
-/// the previous and next ones step back and forth through all of them, wrapping.
+/// The place picked in the block bar ([`Hotbar`]). The slot actions pick the first nine, the
+/// previous and next ones step back and forth through all of them, wrapping.
 #[derive(Resource, Default)]
 pub struct SelectedBlock(pub usize);
 
@@ -37,10 +37,10 @@ pub(super) fn select_block(
     actions: Actions<'_, '_>,
     blocks: Res<'_, Blocks>,
     items: Option<Res<'_, Items>>,
+    hotbar: Res<'_, Hotbar>,
     mut selected: ResMut<'_, SelectedBlock>,
 ) {
-    let items = items.as_deref();
-    let count = placeable_blocks(&blocks).count() + tool_items(items).count();
+    let count = hotbar.slots.len();
     let slot = if let Some(slot) = action::SLOTS
         .iter()
         .position(|slot| actions.just_pressed(slot))
@@ -54,33 +54,16 @@ pub(super) fn select_block(
         return;
     };
     selected.0 = slot;
-    if let Some(block) = placeable_blocks(&blocks).nth(slot) {
+    let picked = hotbar.get(slot);
+    if let Some(block) = picked.block {
         info!("Selected block: {}", blocks.name(block).unwrap_or("?"));
-    } else if let Some(tool) = tool_in_slot(&blocks, items, slot)
-        && let Some(item) = items.and_then(|items| items.get(tool))
+    } else if let Some(item) = picked
+        .item
+        .zip(items)
+        .and_then(|(id, items)| items.get(id).map(|item| item.name.clone()))
     {
-        info!("Selected tool: {}", item.name);
+        info!("Selected item: {item}");
     }
-}
-
-/// The tools there are, in item order: the slots after the blocks.
-fn tool_items(items: Option<&Items>) -> impl Iterator<Item = ItemTypeId> + '_ {
-    items.into_iter().flat_map(|items| {
-        items
-            .iter()
-            .filter(|(_, item)| item.tool.is_some())
-            .map(|(id, _)| id)
-    })
-}
-
-/// The tool in `slot`, if the slot is one of the tools'.
-pub fn tool_in_slot(
-    blocks: &BlockRegistry,
-    items: Option<&Items>,
-    slot: usize,
-) -> Option<ItemTypeId> {
-    let past_the_blocks = slot.checked_sub(placeable_blocks(blocks).count())?;
-    tool_items(items).nth(past_the_blocks)
 }
 
 /// The slot after (`forward`) or before `current` among `count` placeable blocks, wrapping; a
@@ -98,7 +81,7 @@ pub(super) fn step_slot(current: usize, count: usize, forward: bool) -> usize {
     }
 }
 
-/// Blocks the player may place, in registry order: the hotbar until there is an inventory.
+/// Blocks the player may place, in registry order: the block bar where blocks are free.
 pub fn placeable_blocks(registry: &BlockRegistry) -> impl Iterator<Item = BlockId> + '_ {
     registry
         .ids()
@@ -143,7 +126,7 @@ pub(crate) fn edit_from_mouse(
     actions: Actions<'_, '_>,
     windows: Query<'_, '_, &CursorOptions, With<PrimaryWindow>>,
     targeted: Res<'_, TargetedBlock>,
-    selected: Res<'_, SelectedBlock>,
+    (selected, hotbar): (Res<'_, SelectedBlock>, Res<'_, Hotbar>),
     blocks: Res<'_, Blocks>,
     items: Option<Res<'_, Items>>,
     cameras: Query<'_, '_, &OrbitCamera>,
@@ -173,7 +156,7 @@ pub(crate) fn edit_from_mouse(
         let orbit = cameras.single().ok()?;
         return crate::player::aim::place_edit(
             &hit,
-            placeable_blocks(&blocks).nth(selected.0)?,
+            hotbar.get(selected.0).block?,
             orbit.move_yaw(),
             orbit.pitch,
             sneak,
@@ -184,7 +167,7 @@ pub(crate) fn edit_from_mouse(
     }
     let edit = crate::player::aim::break_edit(&world, &hit)?;
     let (cell, block) = broken(&world, &blocks, &hit, edit)?;
-    let item = tool_in_slot(&blocks, items.as_deref(), selected.0);
+    let item = hotbar.tool(selected.0, items.as_deref());
     let tool = item
         .zip(items.as_deref())
         .and_then(|(item, items)| items.get(item)?.tool.as_ref());

@@ -6,7 +6,7 @@
 
 use bevy::prelude::*;
 
-use super::title::{screen_root_in, text};
+use super::look::{self, Facts, Menus, Parts, Status};
 use crate::app_state::AppState;
 use crate::session::LeavingWork;
 use crate::texts::Texts;
@@ -40,26 +40,33 @@ fn leaving_text(saving: bool, texts: &Texts) -> String {
 fn open_leaving(
     mut commands: Commands<'_, '_>,
     work: Query<'_, '_, (), With<LeavingWork>>,
+    menus: Res<'_, Menus>,
     theme: Res<'_, UiTheme>,
     texts: Res<'_, Texts>,
+    server: Option<Res<'_, AssetServer>>,
 ) {
-    let theme = theme.clone();
-    commands
-        .spawn(screen_root_in(
-            &theme,
-            theme.loading_backdrop,
-            DespawnOnExit(AppState::Leaving),
-        ))
-        .with_children(|screen| {
-            screen.spawn((
-                text(
-                    leaving_text(!work.is_empty(), &texts),
-                    theme.button_font_size,
-                    theme.text,
-                ),
-                LeavingText,
-            ));
-        });
+    let parts = Parts {
+        menus: &menus,
+        theme: &theme,
+        texts: &texts,
+        server: server.as_deref(),
+    };
+    let mark = |line: &mut EntityCommands<'_>| {
+        line.insert(LeavingText);
+    };
+    let facts = Facts {
+        holds: &|_| false,
+        act: &|_, _| false,
+        notice: None,
+        status: Some(Status {
+            words: leaving_text(!work.is_empty(), &texts),
+            mark: &mark,
+        }),
+        focus: false,
+        backdrop: theme.loading_backdrop,
+    };
+    let despawn = DespawnOnExit(AppState::Leaving);
+    look::spawn(&mut commands, "saving", despawn, parts, facts);
 }
 
 /// "Saving world..." until the work is done (the client entities go first, the work last).

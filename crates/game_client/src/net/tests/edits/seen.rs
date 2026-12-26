@@ -18,7 +18,7 @@ use crate::net::emotes::AskEmote;
 use crate::net::players::smoothing::{DrawnMining, OtherPlayer};
 use crate::player::aim::TargetedBlock;
 use crate::player::control::{
-    LocalHand, LocalPlayer, Mining, SelectedBlock, edit_from_mouse, mine_nothing,
+    Hotbar, LocalHand, LocalPlayer, Mining, SelectedBlock, edit_from_mouse, mine_nothing,
 };
 
 /// By hand.
@@ -156,7 +156,8 @@ fn letting_go_and_opening_a_menu_are_told() {
     // Its actions, none held.
     crate::input::ensure_keymap(app);
     app.init_resource::<TargetedBlock>()
-        .init_resource::<SelectedBlock>();
+        .init_resource::<SelectedBlock>()
+        .init_resource::<Hotbar>();
     for menu in [false, true] {
         game.mine(0, NEAR, None);
         let app = &mut game.clients[0].0;

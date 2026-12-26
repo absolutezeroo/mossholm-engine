@@ -104,6 +104,14 @@ pub fn plugin(app: &mut App) {
         );
     crate::session::reset_on_leave::<RequestedSnapshot>(app);
     crate::session::reset_on_leave::<PreGameDeadline>(app);
+    app.add_systems(
+        OnExit(AppState::Session),
+        forget_packs.in_set(crate::session::SessionReset),
+    );
+}
+
+fn forget_packs(mut commands: Commands<'_, '_>) {
+    commands.remove_resource::<ServerPacks>();
 }
 
 /// The phase, read from the connection, the request and the registry every frame (never set

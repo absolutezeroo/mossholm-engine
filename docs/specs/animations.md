@@ -36,6 +36,8 @@ Steps 2 to 7 change neither the protocol nor the saves.
 
 A pack gives clips to a player character, its own or that of a pack it depends on. It writes no code, and changes neither the server nor what a player can do: only what is seen.
 
+It is seen in the worlds that play with your pack (`packs` in their `world.ron`, or the New world form), by the players who have it installed.
+
 1. **Draw.** Open the character's `.bbmodel` in Blockbench (the shipped one is `content/mossholm_survival/models/player/slim.bbmodel`), save it in your pack, and key the bones. Never rename a bone. A clip moves only the bones it keys: for mining, key the arm (`arm_r`, `forearm_r`) and a little of the trunk, and the legs go on walking. Export as `.glb`.
 2. **Say where it plays**, in a file of any name in `assets/animations/`:
 
@@ -61,7 +63,7 @@ A pack gives clips to a player character, its own or that of a pack it depends o
 )
 ```
 
-3. **Look.** F3+A in the game reads the files again: every player is drawn anew with them. A file that does not hold changes nothing; the log names it and says why, and lists what fills each slot. `cargo xtask content-report` says the same without the game.
+3. **Look.** F3+A in the game, in a world that plays with your pack, reads the files again: every player is drawn anew with them. A file that does not hold changes nothing; the log names it and says why, and lists what fills each slot. `cargo xtask content-report` says the same without the game.
 
 | Field | What it takes |
 |---|---|

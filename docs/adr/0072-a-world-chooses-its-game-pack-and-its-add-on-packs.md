@@ -139,3 +139,29 @@ into question if people edit `world.ron` often: that would call for a screen.
 - `docs/adr/0009-data-driven-content.md`, `0011-packs-and-manifest.md`,
   `0037-missing-content-removed-after-a-verified-backup.md`,
   `0039-engine-pack-mossholm-and-game-pack-mossholm-survival.md`.
+
+## Amendment (2026-12-26, pending the owner's approval): the server names its packs, and players are drawn with those alone
+
+**Why.** What packs bring to the look of players (`assets/animations/`, ADR 0074) was read from every
+pack installed. A pack changed the players of worlds that do not play with it, and two add-ons that
+fill the same slot, each fine in its own world, kept the client from starting.
+
+**Options.** (1) *The server names its packs when it announces its content (chosen)*: a list of ids,
+protocol v31. (2) *The client guesses them from the namespaces of the blocks and items it receives*:
+no change on the wire, but a pack that brings looks alone has neither. (3) *A setting of the player*:
+two lists to keep the same by hand.
+
+**Decision.** `Announce` carries the ids of the packs loaded. At its start the client reads the
+character of each game installed, with the packs that game is built on. When it enters a world, it takes
+that game's character, and reads it again on a task with the world's packs that are installed here.
+Packs that cannot go together leave the character as its game draws it, and the log names the files.
+The ids are a claim of the server: they only pick among folders this client already has.
+
+**Consequences.** Two limits above are lifted: a game without a block of its own is recognised, and an
+add-on's animations that do not hold stop the client no more. Those of block looks and of missing looks
+stay. A player sees the game's own animations for the few frames the reading takes. An installed pack
+shows nothing until a world plays with it. What items look like in the hand is still read from every
+pack: a file there is about an item of its own pack, so two never meet.
+
+**Confirmation.** `only_the_worlds_packs_change_its_players` (`character`), and the bounds of the list
+(`game_protocol`, `pre_game`; `game_server`, `session::pre_game`).
