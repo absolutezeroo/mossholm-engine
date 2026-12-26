@@ -35,14 +35,18 @@ fn a_chunk_is_ready_to_mesh_once_its_light_is_published() {
     assert!(worker.store_chunk(&mut world, ORIGIN, air(), None, None, ColumnMask::FULL));
     assert_eq!(world.len(), 1, "the blocks are stored at once");
     assert_eq!(worker.backlog(), 1);
-    let landed = worker.exchange(LightMode::Inline, &registry).unwrap();
+    let landed = worker
+        .exchange(LightMode::Inline, &registry, &WorkPlaces::default())
+        .unwrap();
     assert_eq!(landed.arrived, vec![ORIGIN]);
     assert_eq!(worker.backlog(), 0);
     assert!(
         !worker.store_chunk(&mut world, ORIGIN, air(), None, None, ColumnMask::EMPTY),
         "the same blocks again: only the sky"
     );
-    let landed = worker.exchange(LightMode::Inline, &registry).unwrap();
+    let landed = worker
+        .exchange(LightMode::Inline, &registry, &WorkPlaces::default())
+        .unwrap();
     assert!(landed.arrived.is_empty());
     assert_eq!(landed.results.len(), 1, "the sky changed");
     // The same blocks with a fluid are another chunk.
@@ -79,7 +83,9 @@ fn a_chunk_gone_before_its_light_lands_is_never_ready() {
     worker.store_chunk(&mut world, ORIGIN, air(), None, None, ColumnMask::FULL);
     worker.remove_chunk(&mut world, ORIGIN);
     assert!(world.chunk(ORIGIN).is_none());
-    let landed = worker.exchange(LightMode::Inline, &registry).unwrap();
+    let landed = worker
+        .exchange(LightMode::Inline, &registry, &WorkPlaces::default())
+        .unwrap();
     assert!(landed.arrived.is_empty());
     let mut mirror = TerrainLight::default();
     for result in landed.results {
@@ -97,7 +103,9 @@ fn an_edit_is_shown_at_once_then_relit_where_its_light_changed() {
     let mut world = VoxelWorld::default();
     let mut worker = LightWorker::default();
     worker.store_chunk(&mut world, ORIGIN, air(), None, None, ColumnMask::FULL);
-    worker.exchange(LightMode::Inline, &registry).unwrap();
+    worker
+        .exchange(LightMode::Inline, &registry, &WorkPlaces::default())
+        .unwrap();
     let cell = ORIGIN.block(LocalPos::new(16, 16, 16).unwrap());
     // An edit whose event the engine has not seen yet (the thread's case).
     worker.urgent.push(Urgent {
@@ -105,20 +113,28 @@ fn an_edit_is_shown_at_once_then_relit_where_its_light_changed() {
         chunks: [ORIGIN].into(),
         shown: false,
     });
-    let landed = worker.exchange(LightMode::Inline, &registry).unwrap();
+    let landed = worker
+        .exchange(LightMode::Inline, &registry, &WorkPlaces::default())
+        .unwrap();
     assert_eq!(landed.now, [ORIGIN].into(), "shown at once");
-    let landed = worker.exchange(LightMode::Inline, &registry).unwrap();
+    let landed = worker
+        .exchange(LightMode::Inline, &registry, &WorkPlaces::default())
+        .unwrap();
     assert!(landed.now.is_empty(), "shown once");
     // Its event: a lamp, which lights the chunk.
     worker.write(&mut world, cell, Cell::single(lamp), BlockId::AIR);
-    let landed = worker.exchange(LightMode::Inline, &registry).unwrap();
+    let landed = worker
+        .exchange(LightMode::Inline, &registry, &WorkPlaces::default())
+        .unwrap();
     assert_eq!(landed.now, [ORIGIN].into(), "relit when its light landed");
     assert!(worker.urgent.is_empty());
     // A write the light cannot see (stone where the lamp's light is unchanged far away)
     // shows at once and is not remeshed again: its light did not change.
     let dark = ChunkPos::new(0, -3, 0);
     worker.store_chunk(&mut world, dark, air(), None, None, ColumnMask::EMPTY);
-    worker.exchange(LightMode::Inline, &registry).unwrap();
+    worker
+        .exchange(LightMode::Inline, &registry, &WorkPlaces::default())
+        .unwrap();
     let stone = registry.id_of("mossholm_survival:stone").unwrap();
     worker.write(
         &mut world,
@@ -131,7 +147,9 @@ fn an_edit_is_shown_at_once_then_relit_where_its_light_changed() {
         chunks: [dark].into(),
         shown: true,
     });
-    let landed = worker.exchange(LightMode::Inline, &registry).unwrap();
+    let landed = worker
+        .exchange(LightMode::Inline, &registry, &WorkPlaces::default())
+        .unwrap();
     assert!(landed.now.is_empty(), "no light changed, no second mesh");
     // A chunk not held: nothing written, nothing sent.
     let sent = worker.sent;
@@ -152,20 +170,26 @@ fn a_servers_change_is_told_once_and_never_meshed_in_the_frame() {
     let mut world = VoxelWorld::default();
     let mut worker = LightWorker::default();
     worker.store_chunk(&mut world, ORIGIN, air(), None, None, ColumnMask::FULL);
-    worker.exchange(LightMode::Inline, &registry).unwrap();
+    worker
+        .exchange(LightMode::Inline, &registry, &WorkPlaces::default())
+        .unwrap();
     let cell = ORIGIN.block(LocalPos::new(16, 16, 16).unwrap());
     worker.write(&mut world, cell, Cell::single(lamp), BlockId::AIR);
     let mut together = Together::default();
     together.join([ORIGIN], 32);
     worker.show_together(together);
-    let landed = worker.exchange(LightMode::Inline, &registry).unwrap();
+    let landed = worker
+        .exchange(LightMode::Inline, &registry, &WorkPlaces::default())
+        .unwrap();
     assert!(landed.now.is_empty());
     assert_eq!(landed.changed, [(worker.sent, [ORIGIN].into())]);
     assert_eq!(
         landed.through, worker.sent,
         "its light is already published"
     );
-    let landed = worker.exchange(LightMode::Inline, &registry).unwrap();
+    let landed = worker
+        .exchange(LightMode::Inline, &registry, &WorkPlaces::default())
+        .unwrap();
     assert!(landed.now.is_empty() && landed.changed.is_empty());
 }
 
@@ -201,7 +225,9 @@ fn the_light_thread_settles_to_the_inline_light() {
                 Instant::now() < deadline,
                 "{mode:?}: the light never landed"
             );
-            let landed = worker.exchange(mode, &registry).unwrap();
+            let landed = worker
+                .exchange(mode, &registry, &WorkPlaces::default())
+                .unwrap();
             for result in landed.results {
                 mirror.publish(result.chunks);
             }
@@ -253,7 +279,9 @@ fn published(batches: Vec<Vec<LightEvent>>) -> (Vec<u64>, TerrainLight) {
     // No other batch: the loop ends after these.
     drop(events);
     let engine = LightEngine::new(Arc::new(registry));
-    run(engine, &inbox, &outbox, &AtomicBool::new(false));
+    let places = Places::new(1);
+    run(engine, &inbox, &outbox, &AtomicBool::new(false), &places);
+    assert_eq!(places.free(), 1, "its place is given back");
     let mut light = TerrainLight::default();
     let numbers = results
         .try_iter()
@@ -324,10 +352,16 @@ fn a_dead_light_thread_is_reported_once() {
         ..LightWorker::default()
     };
     assert_eq!(
-        worker.exchange(LightMode::Thread, &registry).err(),
+        worker
+            .exchange(LightMode::Thread, &registry, &WorkPlaces::default())
+            .err(),
         Some(LightThreadDied)
     );
-    assert!(worker.exchange(LightMode::Thread, &registry).is_ok());
+    assert!(
+        worker
+            .exchange(LightMode::Thread, &registry, &WorkPlaces::default())
+            .is_ok()
+    );
     drop(inbox);
 }
 
@@ -338,7 +372,9 @@ fn a_dropped_worker_stops_its_thread() {
     let mut world = VoxelWorld::default();
     let mut worker = LightWorker::default();
     worker.store_chunk(&mut world, ORIGIN, air(), None, None, ColumnMask::FULL);
-    worker.exchange(LightMode::Thread, &registry).unwrap();
+    worker
+        .exchange(LightMode::Thread, &registry, &WorkPlaces::default())
+        .unwrap();
     let Backend::Thread(thread) = &worker.backend else {
         panic!("a thread");
     };
@@ -356,7 +392,9 @@ fn a_dropped_worker_stops_its_thread() {
             ColumnMask::FULL,
         );
     }
-    worker.exchange(LightMode::Thread, &registry).unwrap();
+    worker
+        .exchange(LightMode::Thread, &registry, &WorkPlaces::default())
+        .unwrap();
     drop(worker);
     assert!(stop.load(Ordering::Relaxed));
     let deadline = Instant::now() + Duration::from_secs(30);

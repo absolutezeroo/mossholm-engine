@@ -23,6 +23,7 @@ use crate::session::LeaveSession;
 use crate::terrain::chunks::ChunkMeshes;
 use crate::terrain::meshing::Reason;
 use crate::terrain::moving::passages::CellWritten;
+use crate::terrain::places::WorkPlaces;
 use crate::texts::Said;
 pub use worker::{LightMode, LightWorker};
 
@@ -81,6 +82,7 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<TerrainLight>()
         .init_resource::<LightWorker>()
         .init_resource::<LightMode>()
+        .init_resource::<WorkPlaces>()
         .add_systems(
             Update,
             apply_light_results
@@ -143,6 +145,7 @@ pub fn pack_light(light: Option<Light>) -> u32 {
 /// them (ADR 0059). A dead light thread ends the session.
 pub fn apply_light_results(
     mode: Res<'_, LightMode>,
+    places: Res<'_, WorkPlaces>,
     blocks: Res<'_, Blocks>,
     (world, written): (Res<'_, VoxelWorld>, Option<ResMut<'_, BlocksWritten>>),
     mut worker: ResMut<'_, LightWorker>,
@@ -151,7 +154,7 @@ pub fn apply_light_results(
     mut commands: Commands<'_, '_>,
 ) {
     let _scope = PUBLISH.scope();
-    let landed = match worker.exchange(*mode, &blocks) {
+    let landed = match worker.exchange(*mode, &blocks, &places) {
         Ok(landed) => landed,
         Err(error) => {
             error!(%error, "the terrain's light cannot follow its blocks: leaving the session");

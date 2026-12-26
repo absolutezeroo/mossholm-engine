@@ -90,6 +90,11 @@
         // logical cores, at most 8 (read at start-up).
         // Range: 0 to 64.
         // mesh_threads: 0,
+        // Works run at once behind the frame at most (chunks made, lit and meshed, and the far
+        // view), so that the frame keeps threads of the machine to itself; 0: half of them; as
+        // many as there are, or more: no limit (read at start-up).
+        // Range: 0 to 256.
+        // background_places: 0,
         // Chunks handed at once to each of those threads at most: too few and they wait for
         // the next frame, too many and a chunk is chosen long before it is meshed.
         // Range: 1 to 256.

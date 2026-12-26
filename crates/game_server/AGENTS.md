@@ -118,6 +118,8 @@ targeted `pub use` in `lib.rs`.
   it; a world's app is given the clock it was opened with. The hour is computed from it
   (`WorldDay`, ADR 0080), never counted; what a tick keeps beside the clock is recorded with
   `ChunkSaves::record_meta`, and not applied when that refuses.
+- A task that makes chunks or tiles is given to its pool through `WorkPlaces` (ADR 0089): in single
+  player the client's frame shares the machine; on a dedicated server there is no limit.
 - `ChunkGeneration` declares `tasks` before `pool`: keep that field order (the drop order
   cancels the tasks, then joins the threads).
 

@@ -33,6 +33,7 @@ use game_voxel::{
     BlockPos, BlockRegistry, Top,
     far::{MAX_TILE_LEVEL, MIN_TILE_LEVEL, TileKey},
 };
+use game_work::Kind;
 
 use super::FAR_THREAD_NAME;
 use super::build::{BuildOutcome, Built, ColumnEntries, TileGenerator, build_tile};
@@ -40,7 +41,7 @@ use super::cache::TileCache;
 use super::edits::{changed_columns, column_index, column_top};
 use super::rings::tile_columns;
 use super::stream::TileReady;
-use crate::world::ServerSky;
+use crate::world::{ServerSky, WorkPlaces};
 
 /// The tile builds, for the profiler (the few reads of stored rows beside them are not counted).
 static THREADS: Pool = Pool::new("far tile building");
@@ -185,18 +186,21 @@ impl ServerSurface {
 
     /// Starts building `key` at its current revision on the far view's pool (built with
     /// `threads` threads at the first task), with this run's edited entries of its chunk
-    /// columns copied into the task.
+    /// columns copied into the task. It runs while it has one of the process's `places`.
     pub(crate) fn start_build(
         &mut self,
         key: TileKey,
         threads: usize,
+        places: &WorkPlaces,
         generator: &TileGenerator,
         loads: Option<ChunkLoads>,
     ) {
         let revision = self.revision(key);
         let run = self.run_entries(key);
         let work = build_tile(key, revision, TileGenerator::clone(generator), loads, run);
-        let task = far_pool(&mut self.pool, threads).spawn(THREADS.track(work));
+        let pool = far_pool(&mut self.pool, threads);
+        let work = THREADS.track(work);
+        let task = pool.spawn(places.0.run(Kind::FarTiles, pool.thread_num(), work));
         self.builds.insert(key, task);
     }
 

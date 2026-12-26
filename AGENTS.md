@@ -77,6 +77,7 @@ Allowed dependencies: only towards the left of the table, as listed in "May depe
 | `game_bots` (lib + bin, ADR 0030) | load-test bots: headless clients that play the protocol | `game_voxel`, `game_protocol`, `game_content`, `game_sim`, `game_net` (dev: `game_server`) | rendering, `game_client`, `game_server`, `game_persistence`, `game_worldgen` |
 | `game_profiler` | scopes, thread pools, journeys and captures: where the time goes (ADR 0077) | — | Bevy; `game_sim`, `game_voxel` and `game_worldgen` never use it (they read no clock) |
 | `game_profiler_bevy` | times every system of a Bevy app for `game_profiler` (ADR 0077) | `game_profiler` | rendering |
+| `game_work` | places shared by the work behind the frame, so that it leaves the frame its cores (ADR 0089) | — | Bevy; `game_sim`, `game_voxel` and `game_worldgen` never use it (it reads a clock) |
 | `game` (bin, ADR 0018) | player executable: client + integrated server on its own thread (single player, open to LAN) | `game_client`, `game_server` (the only crate allowed to depend on both) and the crates they are built on | being a dependency (binary only) |
 | `xtask` (bin) | automation | std only | — |
 

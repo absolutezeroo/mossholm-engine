@@ -29,6 +29,7 @@ use super::remote_settings::RemoteSettings;
 use super::{DebugAction, DebugSettings};
 use crate::settings::ViewDistance;
 use crate::terrain::meshing::{MeshThreads, MeshingSettings};
+use crate::terrain::places::WorkPlaces;
 
 #[derive(thiserror::Error, Debug, Clone, PartialEq, Eq)]
 pub enum CaptureError {
@@ -86,6 +87,8 @@ impl About<'_> {
         if let Some(meshing) = &self.meshing {
             let threads = MeshThreads::wanted(meshing);
             lines.push(("mesh threads", threads.to_string()));
+            let places = WorkPlaces::wanted(meshing);
+            lines.push(("background places", places.to_string()));
         }
         lines
     }

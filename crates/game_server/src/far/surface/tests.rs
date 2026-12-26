@@ -191,7 +191,7 @@ fn builds_are_cached_at_their_revision_and_stale_ones_thrown_away() {
     let mut surface = ServerSurface::default();
     let key = TileKey::new(1, 2, -3).unwrap();
     assert!(surface.needs_build(key, None));
-    surface.start_build(key, 1, &generator, None);
+    surface.start_build(key, 1, &WorkPlaces::default(), &generator, None);
     assert!(!surface.needs_build(key, None), "being built");
     finish_builds(&mut surface, Tick(0));
     assert_eq!(surface.built, 1);
@@ -203,13 +203,13 @@ fn builds_are_cached_at_their_revision_and_stale_ones_thrown_away() {
     // A build overtaken by an edit is thrown away.
     surface.set_top(130, -190, top(80), Tick(0));
     let edited = TileKey::containing(1, 130, -190).unwrap();
-    surface.start_build(edited, 1, &generator, None);
+    surface.start_build(edited, 1, &WorkPlaces::default(), &generator, None);
     surface.age_dirty(Tick(0), 0);
     finish_builds(&mut surface, Tick(0));
     assert_eq!(surface.discarded, 1);
     assert!(matches!(surface.lookup(edited, None), TileReady::Pending));
     // Built again, it carries the edit.
-    surface.start_build(edited, 1, &generator, None);
+    surface.start_build(edited, 1, &WorkPlaces::default(), &generator, None);
     finish_builds(&mut surface, Tick(0));
     let TileReady::Ready(1, payload) = surface.lookup(edited, None) else {
         panic!("not cached at revision 1");
@@ -234,8 +234,8 @@ fn a_build_that_panics_fails_its_tile_only() {
         TileKey::new(1, 0, 0).unwrap(),
         TileKey::new(1, 1, 0).unwrap(),
     );
-    surface.start_build(bad, 1, &generator, None);
-    surface.start_build(good, 1, &generator, None);
+    surface.start_build(bad, 1, &WorkPlaces::default(), &generator, None);
+    surface.start_build(good, 1, &WorkPlaces::default(), &generator, None);
     finish_builds(&mut surface, Tick(0));
     assert_eq!(surface.build_failures, 1);
     assert!(matches!(surface.lookup(bad, None), TileReady::Missing));
@@ -325,7 +325,13 @@ fn tiles_are_built_on_the_far_views_own_threads() {
         flat(key)
     });
     let mut surface = ServerSurface::default();
-    surface.start_build(TileKey::new(2, 0, 0).unwrap(), 2, &generator, None);
+    surface.start_build(
+        TileKey::new(2, 0, 0).unwrap(),
+        2,
+        &WorkPlaces::default(),
+        &generator,
+        None,
+    );
     finish_builds(&mut surface, Tick(0));
     assert_eq!(surface.threads(), Some(2));
     let seen = seen.lock().unwrap();

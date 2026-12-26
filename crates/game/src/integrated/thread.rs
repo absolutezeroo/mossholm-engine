@@ -197,6 +197,8 @@ fn run_world(
         .insert_resource(config.integrated_far_limits())
         // Fewer automatic generation threads: the client shares the machine.
         .insert_resource(config.integrated_world_limits())
+        // And one count of what runs at once for both (ADR 0089).
+        .insert_resource(game_server::WorkPlaces(links.places.0))
         .insert_resource(world.database)
         .insert_resource(world.clock)
         .insert_resource(world.day)

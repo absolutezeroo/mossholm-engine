@@ -260,6 +260,8 @@
         "mossholm.setting.free_camera.sensitivity.doc": "Mouse sensitivity: sensitivity / 180 radians per mouse count.",
         "mossholm.setting.meshing.mesh_threads": "Mesh threads",
         "mossholm.setting.meshing.mesh_threads.doc": "Threads the chunks are meshed on, theirs alone; 0: three in eight of the machine's logical cores, at most 8 (read at start-up).",
+        "mossholm.setting.meshing.background_places": "Background places",
+        "mossholm.setting.meshing.background_places.doc": "Works run at once behind the frame at most (chunks made, lit and meshed, and the far view), so that the frame keeps threads of the machine to itself; 0: half of them; as many as there are, or more: no limit (read at start-up).",
         "mossholm.setting.meshing.mesh_tasks_per_thread": "Mesh tasks per thread",
         "mossholm.setting.meshing.mesh_tasks_per_thread.doc": "Chunks handed at once to each of those threads at most: too few and they wait for the next frame, too many and a chunk is chosen long before it is meshed.",
         "mossholm.setting.meshing.upload_budget_ms": "Upload budget ms",

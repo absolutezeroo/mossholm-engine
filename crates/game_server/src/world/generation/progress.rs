@@ -7,6 +7,7 @@ use bevy::prelude::*;
 use bevy::tasks::{Task, TaskPool, TaskPoolBuilder};
 use game_profiler::{Journey, MAX_STAGES, Pool, Trip, now};
 use game_voxel::ChunkPos;
+use game_work::Kind;
 
 use super::{
     ACQUIRE_UPDATE_BUCKETS, AcquireSources, ChunkGenerator, GENERATION_THREAD_NAME, INFO_BURST,
@@ -295,7 +296,7 @@ impl ChunkGeneration {
     }
 
     /// Starts acquiring `pos` from `sources` on the generation pool, built with `threads`
-    /// threads if this is the first task.
+    /// threads if this is the first task. It runs while it has one of the process's places.
     pub(super) fn start(&mut self, pos: ChunkPos, sources: &AcquireSources<'_>, threads: usize) {
         self.retry_started(pos);
         let work = acquire(
@@ -304,7 +305,10 @@ impl ChunkGeneration {
             ChunkGenerator::clone(&sources.generator),
             sources.saved(),
         );
-        let task = self.pool(threads).spawn(THREADS.track(work));
+        let pool = self.pool(threads);
+        let work = THREADS.track(work);
+        let places = &sources.places.0;
+        let task = pool.spawn(places.run(Kind::Chunks, pool.thread_num(), work));
         self.tasks.insert(
             pos,
             Running {

@@ -61,6 +61,7 @@ game_voxel, game_content ◀── game_worldgen ◀── game_server (only)   
 game_client, game_server ◀── game (only crate that depends on both)     (ADR 0018)
 game_net, game_sim, game_protocol, game_content, game_voxel ◀── game_bots (load-test bots)  (ADR 0030)
 game_profiler ◀── game_profiler_bevy ◀── game_client, game_server       (ADR 0077)
+game_work ◀── game_client, game_server                                  (ADR 0089)
 ```
 
 ### `crates/game_voxel`
@@ -176,6 +177,9 @@ Where the time goes, in the ordinary build; std only. `Measure` (a named scope),
 
 ### `crates/game_profiler_bevy` (ADR 0077)
 One function: times every system of an app, by an adapter put around each before its schedule first runs. Used by the client (its app and its render app) and the server, only when the profiler is on as they start. Headless.
+
+### `crates/game_work` (ADR 0089)
+How much work runs at once behind the frame; std only. `Places` is a number of places the pools of threads share: a task (`Places::run`) runs only while it has one, gives its thread back meanwhile, and a freed place goes to the kind of work that had least of its share. The client makes them from its settings (half of the machine's threads by default), for its meshes, its light and its far tiles; the `game` binary hands the same ones to the server it starts, for its chunks and its tiles. A dedicated server has no limit.
 
 ### `crates/xtask`
 Automation: checks (`ci`, `check`, `deps-check`, `env-check`, `engine-names`, `protocol-check`), generated files (`sync-skills`, `config-template`, `codemap`, `families`, `grow`, `mossmeta`), measures and runs of the real programs (`perf`, `profile`, `fly-bench` and its `bench-world`, `menu-check`, `load-test`, `long-tests`), reports (`content-report`, `world-check`, `world-report`) and `target-gc`. What needs a crate of the game runs its binary or its example (`game_server --print-config-template`), so xtask stays std-only.

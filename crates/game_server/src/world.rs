@@ -26,6 +26,7 @@ mod generation;
 mod limits;
 mod missing_content;
 mod new_land;
+mod places;
 mod prefill;
 mod save;
 #[cfg(any(test, feature = "load_test"))]
@@ -84,6 +85,7 @@ pub use missing_content::{
     check_missing_content, content_status, open_world_store,
 };
 pub use new_land::{NewLand, NewLandError, accept_new_land, new_land};
+pub use places::WorkPlaces;
 pub use prefill::{MAX_PREFILL_HALF_HEIGHT, MAX_PREFILL_RADIUS, prefill_world};
 /// The checkpoint scheduler's settings, for the join tests that drive the saves by hand.
 #[cfg(test)]
