@@ -29,6 +29,7 @@
 
 pub mod animations;
 pub mod appearance;
+pub mod assets;
 pub mod blocks;
 pub mod bodies;
 pub mod client_options;
