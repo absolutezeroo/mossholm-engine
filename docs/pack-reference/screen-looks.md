@@ -77,6 +77,42 @@ One slot of a group, placed alone.
 | `index` | whole number, 0 to 65535 | refused |
 | `slot` | [SlotLook](#slotlook) | allowed |
 
+### `GameName`
+
+The game's name (a menu's, as the three below).
+
+| Field | Value | Left out |
+|---|---|---|
+| `size` | whole number, 0 to 65535 | allowed |
+| `color` | text | allowed |
+
+### `Notice`
+
+Why the last session ended, when there is something to say.
+
+| Field | Value | Left out |
+|---|---|---|
+| `size` | whole number, 0 to 65535 | allowed |
+| `color` | text | allowed |
+
+### `Version`
+
+The version of the program.
+
+| Field | Value | Left out |
+|---|---|---|
+| `size` | whole number, 0 to 65535 | allowed |
+| `color` | text | allowed |
+
+### `LanStatus`
+
+Where a world opened to the LAN is reached, or what stops it.
+
+| Field | Value | Left out |
+|---|---|---|
+| `size` | whole number, 0 to 65535 | allowed |
+| `color` | text | allowed |
+
 ### `SlotGrid`
 
 `count` slots of a group from `first` (all the rest without it), in `columns`.
@@ -126,6 +162,12 @@ Written `Hide(…)`, with text.
 ### `Toggle`
 
 Written `Toggle(…)`, with text.
+
+### `Do`
+
+Written `Do(…)`, with text.
+
+Something the engine does, in a menu only (`super::MenuSpec::actions`).
 
 ## ButtonTextures
 
@@ -180,6 +222,9 @@ Where an element is and how it lays out its children. Lengths are in the look's 
 | `gap` | whole number, 0 to 65535 | allowed | The space between two children. |
 | `padding` | whole number, 0 to 65535 | allowed | The space kept free inside its four sides. |
 | `center` | `true` or `false` | allowed | Its children are in its middle, both ways; without it, they start from its top left corner. |
+| `from` | [Corner](#corner) | allowed | The corner `at` is measured from, inward. |
+| `margin` | [Margin](#margin) | allowed | Room kept around it. |
+| `max_width` | [Length](#length) | allowed | The widest it may be, written as `width`. |
 
 ## Length
 
@@ -197,3 +242,21 @@ Written `Percent(…)`, with whole number, 0 to 255.
 |---|---|
 | `Row` |  |
 | `Column` |  |
+
+## Corner
+
+| Written | What it is |
+|---|---|
+| `TopLeft` | The default.  |
+| `TopRight` |  |
+| `BottomLeft` |  |
+| `BottomRight` |  |
+
+## Margin
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `top` | whole number, 0 to 65535 | allowed | Above it. |
+| `right` | whole number, 0 to 65535 | allowed | To its right. |
+| `bottom` | whole number, 0 to 65535 | allowed | Below it. |
+| `left` | whole number, 0 to 65535 | allowed | To its left. |
