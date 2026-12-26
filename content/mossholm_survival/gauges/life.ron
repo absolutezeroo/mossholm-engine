@@ -16,4 +16,8 @@
         // A full one gives it back, half a heart every four seconds.
         (each_s: 0.25, when: gauge(name: "mossholm_survival:hunger", at_least: 18)),
     ],
+    // Three hearts left.
+    gives: [
+        (status: "mossholm_survival:wounded", when: gauge(name: "mossholm_survival:life", under: 6)),
+    ],
 )

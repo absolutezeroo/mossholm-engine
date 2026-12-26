@@ -6,8 +6,8 @@ use game_voxel::registry::is_valid_name;
 
 use super::{
     AnimationPack, AnimationsFile, BodySlot, CharacterAnimations, Filled, InHand,
-    MAX_ANIMATIONS_FILE_BYTES, MAX_CLIP_FADE_MS, MAX_CLIP_NAME_BYTES, MAX_HAND_CLIPS, Poise,
-    STRIDE_RANGE,
+    MAX_ANIMATIONS_FILE_BYTES, MAX_CLIP_FADE_MS, MAX_CLIP_NAME_BYTES, MAX_HAND_CLIPS,
+    MAX_STATUS_CLIPS, Poise, STRIDE_RANGE,
 };
 use crate::{
     ContentError, LoadError,
@@ -57,6 +57,7 @@ struct Slots {
     hold: BTreeMap<InHand, Entry<super::HoldClip>>,
     consume: BTreeMap<InHand, Entry<super::ConsumeClip>>,
     emote: BTreeMap<String, Entry<super::EmoteClip>>,
+    status: BTreeMap<String, Entry<super::StatusClip>>,
     poise: BTreeMap<Poise, Entry<f32>>,
 }
 
@@ -218,6 +219,15 @@ impl Load<'_> {
             self.named(&at, source, &name);
             fill(&mut slots.emote, name, clip, &at, source, &mut self.errors);
         }
+        for (name, mut clip) in read.status {
+            let at = format!("{}: status `{name}`", source.file);
+            self.clip(&at, source.pack, &clip.clip, &mut clip.model);
+            self.fade(&at, clip.fade_ms);
+            self.particles(&at, &clip.particles);
+            self.sounds(&at, &clip.sounds);
+            self.named(&at, source, &name);
+            fill(&mut slots.status, name, clip, &at, source, &mut self.errors);
+        }
         for (poise, value) in read.poise {
             let at = format!("{}: poise {}", source.file, poise.name());
             // No number is in no range.
@@ -314,6 +324,7 @@ impl Load<'_> {
                 ("hold", slots.hold.len(), MAX_HAND_CLIPS),
                 ("consume", slots.consume.len(), MAX_HAND_CLIPS),
                 ("emote", slots.emote.len(), MAX_EMOTES),
+                ("status", slots.status.len(), MAX_STATUS_CLIPS),
             ] {
                 if count > most {
                     let message = format!("{count} `{what}` entries, at most {most}");
@@ -327,6 +338,7 @@ impl Load<'_> {
                 hold: filled(slots.hold),
                 consume: filled(slots.consume),
                 emote: filled(slots.emote),
+                status: filled(slots.status),
                 poise: filled(slots.poise),
             };
             let (calm, hard) = (Poise::LandCalm, Poise::LandHard);

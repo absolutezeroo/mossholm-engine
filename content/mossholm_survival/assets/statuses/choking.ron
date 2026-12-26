@@ -1,0 +1,9 @@
+// The view of who runs out of air darkens and clears with its heart. Not in the list of statuses: the
+// breath left says it.
+// Format: `StatusLookFile` in crates/game_content/src/status_looks.rs (ADR 0086).
+(
+    name: "mossholm_survival.status.choking",
+    harmful: true,
+    hidden: true,
+    veil: (color: "#020812", strength: 0.35, every_s: 1.1),
+)

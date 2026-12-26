@@ -4,7 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
     AfterDeath, GaugeRules, GaugeTest, MAX_GAUGE_CHANGES, MAX_GAUGE_FILE_BYTES,
-    MAX_GAUGE_NAME_BYTES, MAX_GAUGE_TESTS, MAX_GAUGES, MAX_TEST_DEPTH, PackGauges,
+    MAX_GAUGE_NAME_BYTES, MAX_GAUGE_STATUSES, MAX_GAUGE_TESTS, MAX_GAUGES, MAX_TEST_DEPTH,
+    PackGauges,
 };
 use crate::{ContentError, LoadError, file_stem, pack::PackManifest, parse_ron_with};
 
@@ -67,7 +68,23 @@ pub fn load_gauges<S: AsRef<str>>(packs: &[GaugeSource<'_, S>]) -> Result<PackGa
             format!("{count} gauges, at most {MAX_GAUGES}"),
         ));
     }
+    let given = written.values().map(|one| one.rules.gives.len());
+    let given: usize = given.sum();
+    if given > MAX_GAUGE_STATUSES {
+        let message = format!("{given} statuses given, at most {MAX_GAUGE_STATUSES}");
+        errors.push(problem("gauges", message));
+    }
+    let mut givers: BTreeMap<&str, &str> = BTreeMap::new();
     for one in written.values() {
+        for given in &one.rules.gives {
+            let status = given.status.as_str();
+            if let Err(message) = may_name(one.pack, "status", status) {
+                errors.push(problem(&one.file, message));
+            } else if let Some(other) = givers.insert(status, &one.file) {
+                let message = format!("`gives` the status `{status}`, which {other} gives");
+                errors.push(problem(&one.file, message));
+            }
+        }
         for named in named(&one.rules) {
             if let Err(message) = reachable(one.pack, named) {
                 errors.push(problem(&one.file, message));
@@ -166,9 +183,8 @@ fn problems(rules: &GaugeRules) -> Vec<String> {
         if change.harm.is_some() && change.each_s > 0 {
             found.push("a `harm` is for an `each_s` under 0".to_owned());
         }
-        let Some(when) = &change.when else {
-            continue;
-        };
+    }
+    for when in rules.tests() {
         when.walk(1, &mut |test, depth| {
             count += 1;
             deepest = deepest.max(depth);
@@ -198,14 +214,10 @@ fn problems(rules: &GaugeRules) -> Vec<String> {
     found
 }
 
-/// The gauges the changes of this one ask about, each once.
+/// The gauges this one asks about, each once.
 fn named(rules: &GaugeRules) -> BTreeSet<&str> {
     let mut names = BTreeSet::new();
-    for when in rules
-        .changes
-        .iter()
-        .filter_map(|change| change.when.as_ref())
-    {
+    for when in rules.tests() {
         when.walk(1, &mut |test, _| {
             if let GaugeTest::Gauge { name, .. } = test {
                 names.insert(name.as_str());
@@ -216,17 +228,22 @@ fn named(rules: &GaugeRules) -> BTreeSet<&str> {
 }
 
 pub(crate) fn reachable(pack: &PackManifest, name: &str) -> Result<(), String> {
+    may_name(pack, "gauge", name)
+}
+
+/// Whether `pack` may name `name`, a `what`: its own, or one of a pack it depends on.
+pub(crate) fn may_name(pack: &PackManifest, what: &str, name: &str) -> Result<(), String> {
     let Some((namespace, _)) = name
         .split_once(':')
         .filter(|_| game_voxel::registry::is_valid_name(name))
     else {
-        return Err(format!("`{name}` is no name of a gauge, `pack:name`"));
+        return Err(format!("`{name}` is no name of a {what}, `pack:name`"));
     };
     if namespace == pack.id || pack.depends.iter().any(|dep| dep.id == namespace) {
         Ok(())
     } else {
         Err(format!(
-            "gauge `{name}`: pack `{}` does not depend on `{namespace}`",
+            "{what} `{name}`: pack `{}` does not depend on `{namespace}`",
             pack.id
         ))
     }

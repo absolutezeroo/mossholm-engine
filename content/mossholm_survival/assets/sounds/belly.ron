@@ -1,0 +1,8 @@
+// An empty stomach.
+(
+    files: ["belly_1", "belly_2", "belly_3"],
+    volume: (0.4, 0.55),
+    pitch: (0.85, 1.15),
+    category: players,
+    heard_from: 8,
+)

@@ -194,9 +194,18 @@ impl PlayerGauges {
         self.saved.clear();
     }
 
-    /// The same as [`Self::to_save`] of its statuses `held`, all of them.
-    pub fn statuses_to_save(&mut self, held: &Statuses, at: Moment) -> Option<Vec<StoredStatus>> {
-        let rows = status::rows(held, &self.strangers, at);
+    /// The same as [`Self::to_save`] of its statuses `held`, all but those its gauges give: saved, one
+    /// would stay for good once its gauge gives it no more.
+    pub fn statuses_to_save(
+        &mut self,
+        rules: Option<&Gauges>,
+        held: &Statuses,
+        at: Moment,
+    ) -> Option<Vec<StoredStatus>> {
+        let mut rows = status::rows(held, &self.strangers, at);
+        if let Some(rules) = rules {
+            rows.retain(|row| !(rules.given(&self.held)).any(|(name, _)| name == row.status));
+        }
         let known = self.statuses_saved.as_ref();
         if known.is_some_and(|known| *known == rows) {
             return None;
@@ -370,6 +379,16 @@ fn step(
         }
         let was_dead = std::mem::take(&mut gauges.was_dead);
         let Some(killer) = gauges.dies(&content, &rules, now) else {
+            if let Some(statuses) = &mut statuses {
+                let mut lasting = Lasting {
+                    bodies: &content,
+                    rules: &rules,
+                    gauges,
+                    statuses,
+                    at,
+                };
+                lasting.follow_gauges();
+            }
             continue;
         };
         gauges.stop(&rules, now);

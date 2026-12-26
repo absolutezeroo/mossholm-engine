@@ -22,7 +22,8 @@ const HARMS: [(&str, &str); 3] = [
     ),
     ("cold.ron", r#"(takes_from: "m:life")"#),
 ];
-const STATUSES: [(&str, &str); 10] = [
+const STATUSES: [(&str, &str); 11] = [
+    ("weak.ron", "(body: (walk: -10))"),
     (
         "fire.ron",
         r#"(lasts_s: 4, gauges: [(gauge: "m:life", each_s: -1, harm: "m:burn")])"#,
@@ -74,7 +75,15 @@ impl Game {
             dir: "content/m",
             manifest: MANIFEST,
             block_files: &[],
-            gauge_files: &[("life.ron", "(max: 20, at_min: die)")],
+            gauge_files: &[
+                ("life.ron", "(max: 20, at_min: die)"),
+                (
+                    "power.ron",
+                    r#"(max: 20, gives: [
+                        (status: "m:weak", when: gauge(name: "m:power", under: 6)),
+                    ])"#,
+                ),
+            ],
             ..engine
         };
         let loaded = load_packs(&[engine, pack]).unwrap();
@@ -195,27 +204,52 @@ fn the_rule_of_a_block_gives_and_ends() {
         status: status.into(),
         lasts_ms,
     };
-    let left = |game: &Game, name: &str| {
-        let statuses = game.app.world().get::<Statuses>(game.player).unwrap();
-        let held = statuses.iter().find(|held| held.name.as_str() == name)?;
-        held.until
-    };
     game.act(|on| on.struck(&give("m:proof", Some(1_000))));
     game.act(|on| on.struck(&give("m:wet", None)));
     game.act(|on| on.struck(&give("m:nothing", None)));
-    let next = game.now().after_ticks(TICK_HZ);
-    assert_eq!(left(&game, "m:proof"), Some(next));
-    let count = |game: &Game| {
-        let statuses = game.app.world().get::<Statuses>(game.player).unwrap();
-        statuses.iter().count()
-    };
-    assert_eq!(count(&game), 2);
+    assert_eq!(game.held(), [("proof", 1, Some(S)), ("wet", 1, None)]);
     let end = |status: &str| BodyDeed::End {
         status: status.into(),
     };
     game.act(|on| on.struck(&end("m:wet")));
     game.act(|on| on.struck(&end("m:nothing")));
-    assert_eq!(count(&game), 1);
+    assert_eq!(game.held(), [("proof", 1, Some(S))]);
+}
+
+/// What a gauge gives is had as long as the gauge says, whatever else takes it off or gives it, and goes
+/// with the player's death.
+#[test]
+fn a_gauge_gives_and_takes_off_its_status() {
+    let mut game = Game::new();
+    let weak = |game: &Game| game.held().iter().any(|(name, ..)| *name == "weak");
+    let (life, power) = (0, 1);
+    let set = |game: &mut Game, gauge: usize, value: i32| {
+        game.act(|on| {
+            let now = on.at.clock();
+            on.rules.set(&mut on.gauges.held, gauge, value, now);
+        });
+        game.ticks(1);
+    };
+    assert!(!weak(&game));
+    set(&mut game, power, 5_999);
+    assert!(weak(&game));
+    game.act(|on| {
+        let kind = on.bodies.statuses.number("m:weak").unwrap();
+        assert!(on.end(kind));
+    });
+    game.ticks(1);
+    assert!(weak(&game), "taken off, it comes back");
+    set(&mut game, power, 6_000);
+    assert!(!weak(&game));
+    assert!(game.give("weak"));
+    game.ticks(1);
+    assert!(!weak(&game), "given, it goes");
+    set(&mut game, power, 1_000);
+    assert!(weak(&game));
+    let saved = game.act(|on| (on.gauges).statuses_to_save(Some(on.rules), on.statuses, on.at));
+    assert_eq!(saved, Some(Vec::new()), "the gauge says it, not the save");
+    set(&mut game, life, 0);
+    assert!(!weak(&game), "dead");
 }
 
 #[test]
@@ -412,7 +446,7 @@ fn a_player_comes_back_with_what_was_left() {
 fn statuses_are_saved_when_they_changed() {
     let mut game = Game::new();
     let save = |game: &mut Game| {
-        game.act(|lasting| (lasting.gauges).statuses_to_save(lasting.statuses, lasting.at))
+        game.act(|on| (on.gauges).statuses_to_save(Some(on.rules), on.statuses, on.at))
             .map(|rows| rows.len())
     };
     // One who entered without any.

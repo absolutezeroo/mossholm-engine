@@ -60,6 +60,9 @@ It is seen in the worlds that play with your pack (`packs` in their `world.ron`,
     hold: [(clip: "carry", model: "models/animations/tools.glb", with: item("mymod:lantern"))],
     // What the emotes of this pack look like ("An emote of your own" below).
     emote: {"mymod:bow": (clip: "bow", model: "models/animations/emotes.glb", once: true)},
+    // How a status is borne, over what the body does: two gulps of air every second, say.
+    status: {"mymod:winded": (clip: "pant", model: "models/animations/emotes.glb",
+        sounds: [(sound: "mymod:gulp", from: "head", every_s: 0.5)])},
 )
 ```
 
@@ -76,6 +79,7 @@ It is seen in the worlds that play with your pack (`packs` in their `world.ron`,
 | `hold` | Clips that go round, **added** to the other layers: key how far the arm goes from its rest, not where it is |
 | `consume` | While an item is consumed (`with`: which, as for `hold`): a loop over the bones it keys, `first_person` its own view's. `particles` and `sounds` while it lasts, `end_particles` and `end_sounds` as one is gone |
 | `emote` | By the emote's name, a clip that takes the bones it keys: key the legs too if it sits. `once` holds its end, else it goes round |
+| `status` | By the status's name (`docs/specs/gauges.md`), a clip that goes round as long as the player has it, **added** to what the body does as `hold` is; several add up. Not drawn while it swims. `particles` and `sounds` on its beat |
 | `first_person` | For `mine`, `use` and `hold`: the clip the player itself sees ("What the player sees of itself" below) |
 | `poise` | How the character holds itself whatever plays, a number each ("How it holds itself" below) |
 | `with` | `item("ns:name")` wins over `class("ns:name")`, which wins over `anything` (the default) |

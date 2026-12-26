@@ -265,7 +265,8 @@ game is sold or given with anything sold.
 
 ## Sounds
 
-Every recording of `assets/audio/` is made from recordings of [OpenGameArt](https://opengameart.org)
+`belly_*`, `breath_*` and `heart_*` are ours: computed by `tools/sounds/body.py`, from no recording.
+Every other recording of `assets/audio/` is made from recordings of [OpenGameArt](https://opengameart.org)
 released under **CC0 1.0** (<https://creativecommons.org/publicdomain/zero/1.0/>): no condition, no
 credit asked for. Their authors are thanked here all the same. Changed: cut, mixed, levelled, looped
 and written as Ogg Vorbis by `tools/sounds/build.py`, which says what each one is made of. Author and

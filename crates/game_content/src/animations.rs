@@ -3,7 +3,7 @@
 //!
 //! `assets/animations/<name>.ron` ([`AnimationsFile`]) fills **slots** of one character: a
 //! movement of its body ([`BodySlot`]), holding, mining or using done with an item, a class of
-//! items or anything ([`InHand`]), or an emote by its name. The engine decides which slot plays; a pack says what it looks like. An
+//! items or anything ([`InHand`]), an emote or a status by its name. The engine decides which slot plays; a pack says what it looks like. An
 //! empty slot plays a neighbour's clip ([`BodySlot::instead`]). It also says how the character holds
 //! itself whatever plays ([`Poise`]).
 //!
@@ -39,6 +39,8 @@ pub const MAX_ANIMATIONS_FILE_BYTES: usize = 64 * 1024;
 pub const MAX_CLIP_MODEL_BYTES: u64 = 4 * 1024 * 1024;
 /// The most `mine` entries of one character, all packs together; as many `use`, `hold` and `consume`.
 pub const MAX_HAND_CLIPS: usize = 256;
+/// The most `status` entries of one character, all packs together.
+pub const MAX_STATUS_CLIPS: usize = 256;
 /// The most bytes of a clip's name.
 pub const MAX_CLIP_NAME_BYTES: usize = 64;
 /// How far a cycle of a gait may go, in blocks.
@@ -191,6 +193,10 @@ pub struct AnimationsFile {
     /// By the emote's name, `pack:name` of `emotes/<name>.ron`: this pack's, or one it depends on.
     #[serde(default)]
     pub emote: BTreeMap<String, EmoteClip>,
+    /// How it bears each status it has, by the status's name, `pack:name` of `statuses/<name>.ron`: this
+    /// pack's, or one it depends on. Those of several at once add up.
+    #[serde(default)]
+    pub status: BTreeMap<String, StatusClip>,
     /// How the character holds itself whatever clip plays, a number each: how far it turns to its
     /// look, how it leans and lands, where its own player sees it from.
     #[serde(default)]
@@ -320,6 +326,28 @@ pub struct EmoteClip {
     pub sounds: Vec<ClipSounds>,
 }
 
+/// How a status shows in how a character holds itself: what the clip turns from the rest is added to what the
+/// body does, which goes on walking, falling and holding. Played in a loop, but while it swims.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StatusClip {
+    /// The clip's name in its model.
+    pub clip: String,
+    /// As [`BodyClip::model`].
+    #[serde(default)]
+    pub model: Option<String>,
+    /// How long it takes to come in and to leave; without it, the player's own setting.
+    #[serde(default)]
+    pub fade_ms: Option<u16>,
+    /// As [`BodyClip::particles`]: as long as it has the status, on the same beat as the clip. What comes
+    /// at no set moment goes in the status's look, `assets/statuses/`.
+    #[serde(default)]
+    pub particles: Vec<ClipParticles>,
+    /// As [`Self::particles`], what it is heard with.
+    #[serde(default)]
+    pub sounds: Vec<ClipSounds>,
+}
+
 /// What is in the hand a clip is for. The most precise one that fits is played.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -365,6 +393,8 @@ pub struct CharacterAnimations {
     pub consume: BTreeMap<InHand, Filled<ConsumeClip>>,
     /// By the emote's name.
     pub emote: BTreeMap<String, Filled<EmoteClip>>,
+    /// By the status's name.
+    pub status: BTreeMap<String, Filled<StatusClip>>,
     /// What its packs say of how it holds itself; [`Self::holds`] gives the rest too.
     pub poise: BTreeMap<Poise, Filled<f32>>,
 }
@@ -400,10 +430,12 @@ impl CharacterAnimations {
         let hold = (self.hold.values()).map(|filled| (&filled.clip.model, &filled.file));
         let consume = (self.consume.values()).map(|filled| (&filled.clip.model, &filled.file));
         let emote = (self.emote.values()).map(|filled| (&filled.clip.model, &filled.file));
+        let status = (self.status.values()).map(|filled| (&filled.clip.model, &filled.file));
         body.chain(strikes)
             .chain(hold)
             .chain(consume)
             .chain(emote)
+            .chain(status)
             .filter_map(|(model, file)| Some((model.as_deref()?, file.as_str())))
             .collect()
     }
@@ -497,6 +529,10 @@ impl CharacterAnimations {
             let origin = origin(&filled.file, &filled.replaced);
             format!("emote {name}: `{}` ({origin})", filled.clip.clip)
         });
+        let status = self.status.iter().map(|(name, filled)| {
+            let origin = origin(&filled.file, &filled.replaced);
+            format!("status {name}: `{}` ({origin})", filled.clip.clip)
+        });
         let poise = self.poise.iter().map(|(poise, filled)| {
             let origin = origin(&filled.file, &filled.replaced);
             format!("poise {}: {} ({origin})", poise.name(), filled.clip)
@@ -504,6 +540,7 @@ impl CharacterAnimations {
         body.into_iter()
             .chain(hand)
             .chain(emote)
+            .chain(status)
             .chain(poise)
             .collect()
     }

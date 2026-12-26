@@ -103,8 +103,10 @@ impl GaugeSaves<'_> {
         let (Some(clock), Some(mut gauges)) = (&self.clock, gauges) else {
             return;
         };
+        let rules = self.rules.as_deref().map(|rules| &**rules);
         if let Some((tick, held)) = self.tick.as_ref().zip(statuses)
-            && let Some(statuses) = gauges.statuses_to_save(held, Moment::after(**tick, **clock))
+            && let Some(statuses) =
+                gauges.statuses_to_save(rules, held, Moment::after(**tick, **clock))
         {
             let save = StatusSave {
                 player,

@@ -220,6 +220,22 @@ def climb(p):
             "shin_r": {"rotation": (-46 + 34 * s, 0, 0)}, "shin_l": {"rotation": (-46 - 34 * s, 0, 0)}}
 
 
+# ---- How a status is borne (ADR 0086): added to what the body does, so each angle is what it turns more.
+def winded(p):
+    """Bent over what it lacks, the shoulders rising with each gulp of air."""
+    s = math.sin(p)
+    return rots(body=(-9 - 2 * s, 0, 0), chest=(-4 + 5 * s, 0, 0), head=(5 + 3 * s, 0, 0),
+                arm_r=(4 - 3 * s, 0, 5 + 3 * s), arm_l=(4 - 3 * s, 0, -5 - 3 * s),
+                forearm_r=(12, 0, 0), forearm_l=(12, 0, 0))
+
+
+def wounded(p):
+    """Leaning over its left side, which the hand holds, breathing slowly."""
+    s = math.sin(p)
+    return rots(body=(-8 - 1.2 * s, 6, -4), chest=(-3 + 1.5 * s, 4, -2), head=(-3 + s, -4, 3),
+                arm_l=(-6, -45, 6 - s), forearm_l=(72, 0, 0), arm_r=(3, 0, 2 + s))
+
+
 SMOOTH_CLIPS = {"sneak_idle", "place", "break_fp", "place_fp", "wave", "cheer", "eat", "drink", "eat_fp", "drink_fp"}  # few keys: catmullrom curves
 # The gaits go one stride forward a cycle (`gait.py`): the game moves them on by the distance
 # travelled, with the strides `blocky.py` writes in `assets/animations/player.ron`.
@@ -240,10 +256,17 @@ ANIMS += [
          ("eat", 0.4, "loop", EAT), ("drink", 0.8, "loop", DRINK),
          ("eat_fp", 0.4, "loop", EAT_FP), ("drink_fp", 0.8, "loop", DRINK_FP),
          ("wave", 0.5, "loop", WAVE), ("cheer", 1.8, "once", CHEER),
-         ("sit", 3.0, "loop", sampled(3.0, sit, 0.1))]
+         ("sit", 3.0, "loop", sampled(3.0, sit, 0.1)),
+         ("winded", 0.9, "loop", sampled(0.9, winded)), ("wounded", 2.2, "loop", sampled(2.2, wounded, 0.1))]
 # By clip, how it is played: `once`, and how long it takes to come in.
 CONFETTI = ", ".join(f'(effect: "mossholm_survival:confetti", from: "hand_{side}", at_s: 0.4)' for side in "rl")
 EMOTES = {"cheer": f", fade_ms: 100, once: true, particles: [{CONFETTI}]", "dance": ", fade_ms: 250", "sit": ", fade_ms: 350", "wave": ""}
+# By status, how it is borne: its clip, how long that takes to come in, and what is heard on its beat.
+STATUSES = {
+    "winded": 'clip: "winded", fade_ms: 350, sounds: [(sound: "mossholm_survival:panting", from: "head", every_s: 0.9)]',
+    "wounded": 'clip: "wounded", fade_ms: 600, sounds: [(sound: "mossholm_survival:heartbeat", from: "chest", every_s: 1.1)]',
+}
+STATUS_CLIPS = {"winded", "wounded"}
 # How the player holds itself whatever clip plays (`game_content::animations::Poise` says what each is).
 POISE = {
     "hips_most": 50, "feet_planted": 55, "torso_share": 0.4, "torso_most": 35,
@@ -265,7 +288,7 @@ SIPPED = ('clip: "drink", first_person: "drink_fp", fade_ms: 200, '
 CONSUMED = [(None, EATEN), *((name, SIPPED) for name in DRUNK)]
 CONSUME_CLIPS = {"eat", "drink"}
 FIRST_PERSON = {"break_fp", "place_fp", "hold_fp", "eat_fp", "drink_fp"}
-MASKED_CLIPS = {"break", "place", "hold", *CONSUME_CLIPS, *FIRST_PERSON, *EMOTES}  # layered over another clip on the bones they key only
+MASKED_CLIPS = {"break", "place", "hold", *CONSUME_CLIPS, *FIRST_PERSON, *EMOTES, *STATUS_CLIPS}  # layered over another clip on the bones they key only
 
 
 def complete(anims, bones):

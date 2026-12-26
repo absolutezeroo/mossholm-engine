@@ -1,6 +1,7 @@
-//! The sounds of characters (ADR 0084): those of the movement and the emote a character plays and of what it
-//! consumes, at the moments its files say, and those the parts it wears make. Each comes from a bone, where the last frame
-//! drew it. The steps are not here: they come with the ground (`crate::sounds`).
+//! The sounds of characters (ADR 0084): those of the movement and the emote a character plays, of the
+//! statuses it bears and of what it consumes, at the moments its files say, and those the parts it
+//! wears make. Each comes from a bone, where the last frame drew it. The steps are not here: they come
+//! with the ground (`crate::sounds`).
 
 use std::collections::BTreeSet;
 
@@ -101,6 +102,11 @@ pub(super) fn sound(
             && let Some(filled) = skins.animations.emote.get(emote.as_str())
         {
             clip(&mut sounding, &filled.clip.sounds, *moment);
+        }
+        for (status, moment) in &played.statuses_now {
+            if let Some(filled) = skins.animations.status.get(status) {
+                clip(&mut sounding, &filled.clip.sounds, *moment);
+            }
         }
         let look = consumption.look(&skins.animations, played.item);
         if let Some((look, moment)) = look.zip(played.consume_now) {

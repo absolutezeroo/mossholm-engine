@@ -36,6 +36,11 @@
         "mossholm_survival:sit": (clip: "sit", fade_ms: 350),
         "mossholm_survival:wave": (clip: "wave"),
     },
+    // How it bears its statuses, over whatever plays.
+    status: {
+        "mossholm_survival:winded": (clip: "winded", fade_ms: 350, sounds: [(sound: "mossholm_survival:panting", from: "head", every_s: 0.9)]),
+        "mossholm_survival:wounded": (clip: "wounded", fade_ms: 600, sounds: [(sound: "mossholm_survival:heartbeat", from: "chest", every_s: 1.1)]),
+    },
     // How it holds itself, whatever plays: what each number is, docs/specs/animations.md.
     poise: {
         hips_most: 50,

@@ -129,6 +129,40 @@ fn a_player_who_builds_freely_loses_nothing_unless_the_gauge_says_so() {
     assert_eq!(rates, [2_000, -1_000]);
 }
 
+/// A gauge says which statuses its player has, at the tick its value passes the mark and not before; none to
+/// one who builds freely.
+#[test]
+fn a_gauge_gives_a_status_from_the_tick_it_passes_its_mark() {
+    let gauges = gauges(&[(
+        "a.ron",
+        r#"(max: 9, start: 2, changes: [(each_s: -1, when: still)], gives: [
+            (status: "m:low", when: gauge(name: "m:a", under: 1)),
+            (status: "m:wet", when: in_fluid),
+        ])"#,
+    )]);
+    let mut held = gauges.held(0, |_| None);
+    let given = |held: &GaugesHeld| -> Vec<(String, bool)> {
+        let given = gauges.given(held);
+        given.map(|(name, has)| (name.to_owned(), has)).collect()
+    };
+    let is = |low, wet| vec![("m:low".to_owned(), low), ("m:wet".to_owned(), wet)];
+    assert!(given(&held).is_empty(), "not worked out yet");
+    // One a second from 2: at 1 after a second, just under it a tick later.
+    let second = u64::from(TICK_HZ);
+    for now in 0..=second + 1 {
+        gauges.step(&mut held, Doing::STILL, now);
+        assert_eq!(given(&held), is(now > second, false), "{now}");
+    }
+    gauges.step(&mut held, Doing::IN_FLUID, second + 2);
+    assert_eq!(given(&held), is(true, true));
+    gauges.set(&mut held, 0, 5_000, second + 3);
+    gauges.step(&mut held, Doing::IN_FLUID, second + 3);
+    assert_eq!(given(&held), is(false, true));
+    let free = Doing::IN_FLUID.with(Doing::BUILDS_FREELY, true);
+    gauges.step(&mut held, free, second + 4);
+    assert_eq!(given(&held), is(false, false));
+}
+
 /// Where nothing harms, what goes down by a harm stays; the rest goes on, a status's too.
 #[test]
 fn what_a_harm_takes_as_time_passes_waits_where_its_player_is_safe() {

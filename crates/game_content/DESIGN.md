@@ -392,7 +392,7 @@ goes with `fluid`, whose `contact` says its `damage` a second and its `harm`. Te
 
 ADR 0086. `load_statuses` (`src/statuses/load.rs`) reads every pack's `statuses/` once the harms are,
 and checks the names it holds (gauges, harms, the status that follows) and those that name one: a
-harm's `gives`, a fluid's `contact`. Kept in `ServerRules::statuses`, neither hashed nor sent. Tests:
+harm's `gives`, a fluid's `contact`, a gauge's `gives` (one that does not end by itself). Kept in `ServerRules::statuses`, neither hashed nor sent. Tests:
 `src/statuses/tests.rs`.
 
 **Their looks** (`src/status_looks.rs`): `load_status_looks` reads every pack's `assets/statuses/` and

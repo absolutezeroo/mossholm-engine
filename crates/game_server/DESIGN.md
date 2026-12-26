@@ -366,6 +366,8 @@ the next step), one that follows another. `gauges::step` runs `Lasting::step` be
 `Statuses` is written only when something changed, as each write goes to every client that sees the
 player; `settle` then works out again the `Sway` of the gauges and what `Harmed::take` leaves out. A
 fluid renews its status once a second at most. A death ends those that do not say `survives_death`.
+`Lasting::follow_gauges`, last, gives and ends those the gauges decide of (`gives`), whatever was done to them
+since; `statuses_to_save` leaves them out.
 
 Saved by name with the ticks left (`GaugeSaves`), all in place of the last; those of packs that are
 gone are kept on the player and saved again. Tests: `src/gauges/tests/lasting.rs`,

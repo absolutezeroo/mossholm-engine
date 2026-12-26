@@ -208,6 +208,30 @@ fn two_packs_that_fill_one_slot_alike_are_refused_both_named() {
     assert!(error.contains("content/two/"), "{error}");
 }
 
+/// How a status is borne: a pack that depends on another says it otherwise.
+#[test]
+fn a_status_has_an_entry_that_another_pack_replaces() {
+    let entry = |clip: &str| {
+        format!(
+            r#"(character: "base:player", status: {{ "base:weak": (clip: "{clip}", fade_ms: 300,
+                sounds: [(sound: "base:sigh", every_s: 2)]) }})"#
+        )
+    };
+    let mut first = base();
+    first.files.push(("weak.ron".into(), entry("stoop")));
+    let over = pack("mod", &["base"], &entry("limp"));
+    let animations = load(&[first, over]).unwrap();
+    let weak = &animations.status["base:weak"];
+    assert_eq!((weak.clip.clip.as_str(), weak.replaced.len()), ("limp", 1));
+    assert_eq!(weak.clip.sounds.len(), 1);
+    let report = animations.report();
+    assert!(
+        report
+            .iter()
+            .any(|line| line.starts_with("status base:weak: `limp`"))
+    );
+}
+
 #[test]
 fn two_files_of_one_pack_that_fill_one_slot_are_refused() {
     let mut twice = base();
@@ -280,6 +304,18 @@ fn each_rule_of_a_file_is_told() {
         (
             hand(r#"consume: [(clip: "a", end_particles: [(effect: "base:a", every_s: 1.0)])]"#),
             "has no `at_s`",
+        ),
+        (
+            hand(r#"status: { "base:weak": (clip: "a", fade_ms: 2001) }"#),
+            "`fade_ms`",
+        ),
+        (
+            hand(r#"status: { "weak": (clip: "a") }"#),
+            "expected `namespace:name`",
+        ),
+        (
+            hand(r#"status: { "other:weak": (clip: "a") }"#),
+            "does not depend on",
         ),
         (refused(r#"(character: "base:player")"#), "`idle` slot"),
         (body(r#"walk: (clip: "walk")"#), "expected a `stride`"),

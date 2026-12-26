@@ -11,7 +11,7 @@ use std::collections::BTreeMap;
 
 use bevy::prelude::*;
 use game_content::status_looks::{BurstFile, LastingFile, StatusLooks};
-use game_sim::{Blocks, MoveAbilities, Statuses, Tick};
+use game_sim::{Blocks, MoveAbilities, Status, Statuses, Tick};
 
 use super::Character;
 use super::particles::{Giving, Played, moves};
@@ -37,6 +37,16 @@ pub(super) fn plugin(app: &mut App) {
             .after(super::sounds::sound)
             .before(play),
     );
+}
+
+/// The statuses of a character that still hold. `own`: the tick of this client, for its own player, which is
+/// ahead of what the server last sent of it; the others are not.
+pub(super) fn held(
+    statuses: Option<&Statuses>,
+    own: Option<Tick>,
+) -> impl Iterator<Item = &Status> {
+    let all = statuses.into_iter().flat_map(Statuses::iter);
+    all.filter(move |status| own.is_none_or(|tick| status.holds(tick)))
 }
 
 /// Lays over each character the colours of its statuses, in the order it got them, then that of the harm
@@ -242,11 +252,7 @@ fn show(
         }
 
         let dead = abilities.is_some_and(|abilities| abilities.inert);
-        // This client's player is ahead of what the server last sent of it; the others are not.
-        let held = (statuses.filter(|_| !dead).into_iter())
-            .flat_map(Statuses::iter)
-            .filter(|status| !own || status.holds(*tick));
-        let has: BTreeMap<String, u8> = held
+        let has: BTreeMap<String, u8> = held(statuses.filter(|_| !dead), own.then_some(*tick))
             .map(|status| (status.name.as_str().to_owned(), status.times))
             .collect();
         // What death ends does so without a word.

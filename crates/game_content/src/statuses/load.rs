@@ -1,5 +1,6 @@
 //! Reads the statuses of a set of packs (`statuses/<name>.ron`, ADR 0086), every error collected, those
-//! of the harms, the fluids, the blocks and the consumed items that name what no pack has included.
+//! of the gauges, the harms, the fluids, the blocks and the consumed items that name what no pack has
+//! included.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -8,6 +9,7 @@ use super::{
     MAX_STATUS_MS, MAX_STATUS_NAME_BYTES, PackStatuses, StatusBody, StatusRules,
 };
 use crate::blocks::{BodyDeed, LoadedPacks};
+use crate::gauges::may_name;
 use crate::harms::PackHarms;
 use crate::{ContentError, LoadError, file_stem, pack::PackManifest, parse_ron_with};
 
@@ -75,7 +77,7 @@ pub fn load_statuses<S: AsRef<str>>(
         let mut found = problems(&one.rules);
         found.extend(names(one, loaded, harms));
         if let Some(then) = &one.rules.then {
-            if let Err(message) = reachable(one.pack, "status", then) {
+            if let Err(message) = may_name(one.pack, "status", then) {
                 found.push(message);
             } else if !known(then) {
                 found.push(unknown(then));
@@ -102,6 +104,19 @@ pub fn load_statuses<S: AsRef<str>>(
         {
             let message = format!("a fluid gives `{status}`: it lasts a second at least");
             errors.push(problem(&format!("block `{block}`"), message));
+        }
+    }
+    for (gauge, rules) in loaded.gauges.iter() {
+        for status in rules.gives.iter().map(|given| &given.status) {
+            let lasts = written.get(status).and_then(|one| one.rules.lasts_s);
+            let message = if !known(status) {
+                unknown(status)
+            } else if lasts.is_some() {
+                format!("a gauge gives `{status}` and takes it off: it has no `lasts_s`")
+            } else {
+                continue;
+            };
+            errors.push(problem(&format!("gauge `{gauge}`"), message));
         }
     }
     let of_rules = (loaded.rules.responds.deeds()).filter_map(|(block, does)| match does {
@@ -239,7 +254,7 @@ fn names(one: &Written<'_>, loaded: &LoadedPacks, harms: &PackHarms) -> Vec<Stri
     let harm = |name: &str| harms.iter().find(|(other, _)| *other == name);
     for moved in &one.rules.gauges {
         let gauge = &moved.gauge;
-        if let Err(message) = reachable(one.pack, "gauge", gauge) {
+        if let Err(message) = may_name(one.pack, "gauge", gauge) {
             found.push(message);
         } else if !loaded.gauges.iter().any(|(name, _)| name == gauge) {
             found.push(format!("no loaded pack has the gauge `{gauge}`"));
@@ -262,22 +277,4 @@ fn names(one: &Written<'_>, loaded: &LoadedPacks, harms: &PackHarms) -> Vec<Stri
         }
     }
     found
-}
-
-/// Whether `pack` may name `name`, a `what`: its own, or one of a pack it depends on.
-fn reachable(pack: &PackManifest, what: &str, name: &str) -> Result<(), String> {
-    let Some((namespace, _)) = name
-        .split_once(':')
-        .filter(|_| game_voxel::registry::is_valid_name(name))
-    else {
-        return Err(format!("`{name}` is no name of a {what}, `pack:name`"));
-    };
-    if namespace == pack.id || pack.depends.iter().any(|dep| dep.id == namespace) {
-        Ok(())
-    } else {
-        Err(format!(
-            "{what} `{name}`: pack `{}` does not depend on `{namespace}`",
-            pack.id
-        ))
-    }
 }

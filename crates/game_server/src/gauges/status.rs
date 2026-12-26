@@ -196,11 +196,6 @@ impl Moment {
         self.clock
     }
 
-    #[cfg(test)]
-    pub(super) fn after_ticks(self, ticks: u32) -> u32 {
-        self.plus(ticks)
-    }
-
     /// How many ticks it is after `earlier`.
     const fn since(self, earlier: Self) -> u32 {
         self.next.0.wrapping_sub(earlier.next.0)
@@ -381,6 +376,26 @@ impl Lasting<'_, '_> {
             }
         }
         self.give_harms();
+    }
+
+    /// Gives and takes off those the gauges decide of, as they were last worked out.
+    pub(super) fn follow_gauges(&mut self) {
+        let (bodies, rules) = (self.bodies, self.rules);
+        let changed: Vec<(&str, bool)> = (rules.given(&self.gauges.held))
+            .filter(|(name, wanted)| {
+                *wanted != self.statuses.iter().any(|held| held.name.as_str() == *name)
+            })
+            .collect();
+        for (name, wanted) in changed {
+            let Some(kind) = bodies.statuses.number(name) else {
+                continue;
+            };
+            if wanted {
+                self.give(kind, None);
+            } else {
+                self.end(kind);
+            }
+        }
     }
 
     /// Gives the status `kind`, or has it last its whole time again if it is held: once a second at

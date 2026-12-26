@@ -19,6 +19,7 @@ hold is in `docs/pack-reference/`; the rest of this page is a plan. Scripts: `do
 - `changes`: a list of `each_s` with a `when`: sprinting, walking, swimming, flying, still, eyes in
   something not breathable, in a fluid, weather, sky open, the hour, the biome, another gauge above
   or below a mark, a status held, so long since a harm. `all`, `any` and `not` combine them.
+- `gives`: statuses had as long as a test holds, with the same tests as `changes` ("What a gauge shows" below).
 - `at_min`, `at_max`, `marks`: what is done once as it is reached (give or end a status, harm, die,
   particles, a sound), and what is told to scripts.
 - `spent_by`: `sprint` or `jump`, and whether that needs some left. Predicted.
@@ -97,7 +98,7 @@ The scripts' own work is merged. Steps G1 to G3b touch none of its files; G4a do
 | G4a | The script modules `gauges`, `statuses`, `harms` | compiled, guest rebuilt, tests not run |
 | G4b | Consumed items | written, not compiled |
 | G4b | `responds` and `areas` | written, not compiled; `harmless` not in the script API yet |
-| G4b | Animations, particles and sounds by gauge | |
+| G4b | Animations, particles and sounds by gauge | written, not compiled |
 
 Compiled once, at the end. The game pack turns on life, breath, falls and hunger. Its food and potions
 come by `/give` alone until drops and recipes exist (step I5).
@@ -247,6 +248,41 @@ responds(rules: [
     (on: [after(ms: 2000)], when: { "on": true },
      do: [give(status: "mymod:regeneration", lasts_s: 3, within: 4)]),
 ])
+```
+
+## What G4b decides: what a gauge shows
+
+- One way for all of it: a gauge **gives a status** as long as something is so (`gives`), and the status is
+  what is seen and heard. Nothing else is needed of a gauge: everybody already gets the statuses of who they
+  see, and a status already has its colour, its veil, its particles, its sounds and what it does to the body.
+- The gauge alone decides of that status. Given by something else, it goes at the next tick; taken off, it
+  comes back. So it has no `lasts_s`, and one gauge alone gives it. It is not saved: the gauge says it again.
+- A character's file says how a status is **borne** (`status` of `assets/animations/`): a clip in a loop,
+  added to what the body does. Several add up. What must fall on its beat, a gulp of air or the beats of a
+  heart, goes there too (`every_s`); what comes at no set moment stays in the status's look.
+- The values stay their player's: the others see that one is out of breath, never how much is left.
+- The game: `winded` and `choking` by the breath, `wounded` by the life, `famished` by the hunger. They
+  change how a player looks and sounds, not what it can do: one line in the status's file would (`cannot:
+  [sprint]`), once food can be found.
+
+| Case | What happens |
+|---|---|
+| A value stays about the mark | It comes and goes, a tick each at the least; the clip fades, so the body does not jump. |
+| Two gauges give one status | Refused as the packs load, both files named |
+| The status is of no pack, or ends by itself | Refused as the packs load |
+| Dead | It goes with the others; nothing is given until the player is back |
+| It builds without paying | None, unless the gauge goes down for it too |
+| `/status` gives or ends one | Undone at the next tick |
+| The mod no longer gives it | A player who had it comes back without it |
+| Swimming, or crawling | The clip goes out; its sounds go on |
+| Several borne at once | Each turn is added: keep them small |
+| 32 statuses held already | It waits for room |
+
+```ron
+// gauges/food.ron
+gives: [(status: "mymod:weak", when: gauge(name: "mymod:food", under: 6))],
+// assets/animations/player.ron
+status: {"mymod:weak": (clip: "weak", sounds: [(sound: "mymod:sigh", from: "head", every_s: 4)])},
 ```
 
 ## Bounds

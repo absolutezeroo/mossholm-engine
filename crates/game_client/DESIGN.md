@@ -507,6 +507,9 @@ row of `shading::tints::Tints` (one that is still wanted keeps its row, equal on
 row in the 5 bits of the meshes' tags. The table is the end of the frame's buffer, after what the terrain
 reads: `TintedFrame` in `frame_light.wesl`, which only `skin.wesl` and `character.wesl` declare.
 
+How one is borne is the character's (`status` of `assets/animations/`): `animation/states.rs` adds a loop each
+over the clip of the whole body, and `Played::statuses_now` says to `particles.rs` and `sounds.rs` since when.
+
 For its own player: `statuses/list.rs` builds the look `statuses` again when a line changes, and only writes
 the time left and the icons' blinking in between; `statuses/veil.rs` lays a colour over the view, under
 everything the screen says, and writes `player::camera::Lean`, a turn about where the camera looks, which

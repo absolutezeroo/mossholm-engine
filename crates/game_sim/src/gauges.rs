@@ -186,6 +186,7 @@ struct Gauge {
     /// What a new player has of it, in thousandths.
     first: i32,
     changes: Vec<Change>,
+    gives: Vec<Given>,
     /// Its player dies at its lowest value.
     kills: bool,
     /// Its player has what it had as it comes back from death.
@@ -202,6 +203,14 @@ struct Change {
     when: Option<Test>,
     /// The kind of harm it is, `pack:name`.
     harm: Option<Box<str>>,
+}
+
+/// A status its player has as long as `when` holds.
+#[derive(Clone, PartialEq, Eq, Debug)]
+struct Given {
+    /// `pack:name`.
+    status: Box<str>,
+    when: Test,
 }
 
 impl Change {
@@ -291,6 +300,9 @@ pub struct GaugesHeld {
     flows: Vec<Flow>,
     /// What the rates were last worked out for.
     doing: Doing,
+    /// Whether each status the gauges give is held, in the order of [`Gauges::given`]; empty until worked
+    /// out.
+    given: Vec<bool>,
     /// When they are to be worked out again if nothing else changes.
     due: Option<u64>,
     /// What else decides how they go ([`Self::set_sway`]).
@@ -375,6 +387,14 @@ impl Gauges {
                             })
                         })
                         .collect(),
+                    gives: (rules.gives.iter())
+                        .filter_map(|given| {
+                            Some(Given {
+                                status: given.status.as_str().into(),
+                                when: Test::new(&given.when, &table)?,
+                            })
+                        })
+                        .collect(),
                     kills: rules.at_min == Some(AtMin::Die),
                     kept: rules.after_death == AfterDeath::Keep,
                     drains_free_builders: rules.drains_free_builders,
@@ -397,6 +417,7 @@ impl Gauges {
                 })
                 .collect(),
             doing: Doing::default(),
+            given: Vec::new(),
             // At once: the rates are not worked out yet.
             due: Some(now),
             sway: Sway::default(),
@@ -476,8 +497,21 @@ impl Gauges {
                 changed = true;
             }
         }
+        held.given = (self.0.iter())
+            .flat_map(|gauge| gauge.gives.iter().map(move |given| (gauge, given)))
+            .map(|(gauge, given)| !gauge.spares(doing) && given.when.holds(doing, &values))
+            .collect();
         held.due = self.next_change(&held.flows, now);
         changed
+    }
+
+    /// The statuses the gauges give, each with whether the player who holds `held` has it since the last
+    /// time its gauges were worked out; none before the first.
+    pub fn given<'a>(&'a self, held: &GaugesHeld) -> impl Iterator<Item = (&'a str, bool)> {
+        let given = self.0.iter().flat_map(|gauge| &gauge.gives);
+        given
+            .map(|given| &*given.status)
+            .zip(held.given.iter().copied())
     }
 
     /// The value of each gauge at `now`, in parts.
@@ -576,13 +610,14 @@ impl Gauges {
         held.due = Some(now);
     }
 
-    /// The first tick after `now` at which a gauge passes a value a rule compares it to.
+    /// The first tick after `now` at which a gauge passes a value a rule or a status compares it to.
     fn next_change(&self, flows: &[Flow], now: u64) -> Option<u64> {
         let mut next: Option<u64> = None;
-        for change in self.0.iter().flat_map(|gauge| &gauge.changes) {
-            let Some(when) = &change.when else {
-                continue;
-            };
+        let changes = self.0.iter().flat_map(|gauge| &gauge.changes);
+        let given = self.0.iter().flat_map(|gauge| &gauge.gives);
+        let tests = (changes.filter_map(|change| change.when.as_ref()))
+            .chain(given.map(|given| &given.when));
+        for when in tests {
             when.marks(&mut |number, mark| {
                 let crossed = self
                     .0
