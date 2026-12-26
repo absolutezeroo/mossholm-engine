@@ -614,6 +614,8 @@ impl<'a> LookCheck<'a> {
             &slot.picked,
             &slot.count_color,
             &slot.wear_color,
+            &slot.tip_color,
+            &slot.tip_background,
         ] {
             self.color(color.as_deref());
         }
@@ -627,6 +629,7 @@ impl<'a> LookCheck<'a> {
             ("count_size", slot.count_size, 1, MAX_SCREEN_TEXT_SIZE),
             ("name_chars", slot.name_chars, 0, MAX_SCREEN_TEXT),
             ("wear_height", slot.wear_height, 1, 64),
+            ("tip_size", slot.tip_size, 1, MAX_SCREEN_TEXT_SIZE),
         ] {
             if value.is_some_and(|value| !(least..=most).contains(&value)) {
                 self.error(format!("{field}: expected {least} to {most}"));

@@ -81,6 +81,16 @@ impl UiRequests {
 #[derive(Component, Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub struct SelectedSlot(pub u16);
 
+/// The slot counts of the groups of the screen `session` has open: what a quick move and a
+/// sort go by.
+fn open_groups(session: &ScreenSession, screens: &PackScreens) -> Vec<u16> {
+    session
+        .current()
+        .and_then(|screen| screens.defs.get(screen))
+        .map(|(_, screen)| screen.slots.iter().map(|group| group.count).collect())
+        .unwrap_or_default()
+}
+
 /// Does what each player asked, in the order asked. One whose view was not what the server
 /// holds is sent its inventory again, once however many actions said so; one whose screen
 /// opened is told which, once.
@@ -123,19 +133,22 @@ pub(super) fn apply_ui_requests(
                 continue;
             }
             let done = match request {
-                UiRequest::Slot(ref action) => match items.act(player, action) {
-                    Ok(Some(slot)) => {
-                        selected.0 = slot;
-                        true
+                UiRequest::Slot(ref action) => {
+                    let groups = open_groups(&session, &screens);
+                    match items.act(player, action, &groups) {
+                        Ok(Some(slot)) => {
+                            selected.0 = slot;
+                            true
+                        }
+                        Ok(None) => true,
+                        Err(why) => {
+                            stale |= why == Rejected::Stale;
+                            // `debug` only: a client could drive a `warn`.
+                            debug!(?why, ?action, "slot action refused");
+                            false
+                        }
                     }
-                    Ok(None) => true,
-                    Err(why) => {
-                        stale |= why == Rejected::Stale;
-                        // `debug` only: a client could drive a `warn`.
-                        debug!(?why, ?action, "slot action refused");
-                        false
-                    }
-                },
+                }
                 UiRequest::OpenInventory => screens.inventory.is_some_and(|screen| {
                     opened = Some((session.open(screen), screen));
                     true
@@ -297,6 +310,47 @@ mod tests {
         ask(&mut app, player, &select, 3);
         app.update();
         assert_eq!(counted(&app, player), (4 + 3 + 1, 0));
+    }
+
+    /// A quick move goes by the groups of the screen the player has open: none, no move.
+    #[test]
+    fn a_quick_move_needs_an_open_screen_and_goes_to_its_other_group() {
+        let (mut app, player) = app();
+        app.insert_resource(InventoryLimits { slots: 36 });
+        let screens = game_content::test_support::shipped().screens;
+        let inventory = screens.number_of("mossholm_survival:inventory").unwrap();
+        app.insert_resource(PackScreens {
+            defs: screens,
+            inventory: Some(inventory),
+        });
+        let held = app.world().get::<Inventory>(player).unwrap().clone();
+        let quick = UiRequest::Slot(SlotAction::QuickMove {
+            from: Seen {
+                at: SlotRef {
+                    container: Container::Player,
+                    slot: 0,
+                },
+                item: ItemId::new(1).unwrap(),
+                count: NonZeroU16::new(10).unwrap(),
+                revision: held.revision(),
+            },
+        });
+        request(&mut app, player, quick.clone());
+        assert_eq!(app.world().get::<Inventory>(player), Some(&held));
+        assert_eq!(counted(&app, player), (0, 1));
+
+        request(&mut app, player, UiRequest::OpenInventory);
+        request(&mut app, player, quick);
+        // The first slot of the second group, after the nine of the first.
+        let slots: Vec<u16> = app
+            .world()
+            .get::<Inventory>(player)
+            .unwrap()
+            .iter()
+            .map(|(slot, _)| slot)
+            .collect();
+        assert_eq!(slots, [9]);
+        assert_eq!(counted(&app, player), (0, 1));
     }
 
     #[test]

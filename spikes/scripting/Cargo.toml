@@ -1,0 +1,18 @@
+# Step S0 (docs/specs/scripting.md): a throwaway measurement of how Luau runs, in a workspace of
+# its own so that no ordinary build compiles wasmtime. Deleted once S2 has the runtime.
+[workspace]
+resolver = "3"
+
+[package]
+name = "spike_scripting"
+version = "0.0.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+[dependencies]
+anyhow = "1"
+# Not used by the host: `cargo fetch` gets through it the Luau sources `guest/build.sh` compiles.
+luau0-src = "=0.24.1"
+# Wasm exceptions need `gc`; `gc-drc` frees them, `gc-null` never does.
+wasmtime = { version = "=48.0.12", default-features = false, features = ["cranelift", "gc", "gc-drc", "runtime", "std"] }

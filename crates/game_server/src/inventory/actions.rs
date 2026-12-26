@@ -3,6 +3,7 @@
 //! refused action changes nothing. [`apply`] does to an inventory what the database does with
 //! the same operation.
 
+use std::cmp::Reverse;
 use std::collections::BTreeSet;
 use std::num::NonZeroU16;
 
@@ -20,7 +21,7 @@ pub(crate) enum Rejected {
     /// A slot or a count out of range, a container no open screen has, or a slot that cannot
     /// take the stack.
     Invalid,
-    /// Not answered yet: quick move, sort, drop, quick stack and craft.
+    /// Not answered yet: drop, quick stack and craft.
     NotYet,
     /// No id left for a new stack.
     NoIds,
@@ -44,6 +45,9 @@ pub(super) struct Rules<'a> {
     pub(super) items: &'a ItemRegistry,
     /// [`super::InventoryLimits::slots`].
     pub(super) slots: u16,
+    /// The slot counts of the groups of the player's open screen, which follow one another from
+    /// slot 0; empty with no screen open. The first is the one the held slot is in.
+    pub(super) groups: &'a [u16],
     pub(super) owner: ItemOwner,
 }
 
@@ -118,14 +122,26 @@ pub(super) fn plan(
                 .then_some(Planned::Select(slot))
                 .ok_or(Rejected::Invalid);
         }
-        SlotAction::QuickMove { .. }
-        | SlotAction::Drop { .. }
-        | SlotAction::Sort { .. }
-        | SlotAction::QuickStack
-        | SlotAction::Craft { .. } => return Err(Rejected::NotYet),
+        SlotAction::QuickMove { from } => {
+            let (held, from) = judge.source(from)?;
+            judge.quick_move(held, from)?
+        }
+        SlotAction::Sort { container } => {
+            // No screen holds a container yet.
+            if *container != Container::Player {
+                return Err(Rejected::Invalid);
+            }
+            judge.sort()?
+        }
+        SlotAction::Drop { .. } | SlotAction::QuickStack | SlotAction::Craft { .. } => {
+            return Err(Rejected::NotYet);
+        }
     };
     Ok(Planned::Ops(ops))
 }
+
+/// The slots of one group of the open screen.
+type Group = std::ops::Range<u16>;
 
 struct Judge<'a> {
     inventory: &'a Inventory,
@@ -254,6 +270,152 @@ impl<'a> Judge<'a> {
             return Err(Rejected::Invalid);
         }
         Ok(ops)
+    }
+
+    /// The open screen's groups as slot ranges, cut to the inventory's slots.
+    fn groups(&self) -> impl Iterator<Item = Group> + '_ {
+        let slots = self.rules.slots;
+        self.rules.groups.iter().scan(0_u16, move |first, &count| {
+            let start = *first;
+            *first = start.saturating_add(count);
+            Some(start.min(slots)..(*first).min(slots))
+        })
+    }
+
+    /// `from` sent to the other groups of the open screen, in their order: onto the stacks of
+    /// its type with room, then what is left into the first empty slot.
+    fn quick_move(&self, held: &HeldStack, mut from: Stack) -> Result<Vec<ItemOp>, Rejected> {
+        if !self.groups().any(|group| group.contains(&from.at.slot)) {
+            return Err(Rejected::Invalid);
+        }
+        let own = from.at.slot;
+        let others = self
+            .groups()
+            .filter(|group| !group.contains(&own))
+            .flatten();
+        let others: Vec<u16> = others.collect();
+        let empty = others
+            .iter()
+            .copied()
+            .find(|&slot| self.inventory.get(slot).is_none());
+        let mut ops = Vec::new();
+        for slot in others {
+            let Some(other) = self
+                .inventory
+                .get(slot)
+                .filter(|other| other.name == held.name)
+            else {
+                continue;
+            };
+            let Some(count) = self.fitting(other, from.quantity) else {
+                continue;
+            };
+            ops.push(ItemOp::Merge {
+                from,
+                into: self.stack(slot, other),
+                count,
+            });
+            let Some(left) = NonZeroU16::new(from.quantity.get().saturating_sub(count.get()))
+            else {
+                return Ok(ops);
+            };
+            from.quantity = left;
+        }
+        match empty {
+            // What is left goes there: the stack itself, with its id.
+            Some(slot) => ops.push(ItemOp::Move {
+                from,
+                to: self.at(slot),
+            }),
+            None if ops.is_empty() => return Err(Rejected::Invalid),
+            // Nowhere for the rest: it stays.
+            None => {}
+        }
+        Ok(ops)
+    }
+
+    /// Each group of the open screen put in order, except the first when there are others (the
+    /// held slots, which the player arranged): stacks of one type poured into one another, then
+    /// laid from the group's first slot by type name, the fullest first.
+    fn sort(&self) -> Result<Vec<ItemOp>, Rejected> {
+        let skipped = usize::from(self.rules.groups.len() > 1);
+        let mut inventory = self.inventory.clone();
+        let mut ops = Vec::new();
+        for group in self.groups().skip(skipped) {
+            self.pour(&mut inventory, group.clone(), &mut ops);
+            self.order(&mut inventory, group, &mut ops);
+        }
+        if ops.is_empty() {
+            return Err(Rejected::Invalid);
+        }
+        Ok(ops)
+    }
+
+    /// The stacks of each type in `group` poured into the first ones, `inventory` kept as the
+    /// operations leave it.
+    fn pour(&self, inventory: &mut Inventory, group: Group, ops: &mut Vec<ItemOp>) {
+        for into in group.clone() {
+            for from in into.saturating_add(1)..group.end {
+                let (Some(target), Some(source)) = (inventory.get(into), inventory.get(from))
+                else {
+                    continue;
+                };
+                if target.name != source.name {
+                    continue;
+                }
+                let Some(count) = self.fitting(target, source.quantity) else {
+                    break;
+                };
+                let op = ItemOp::Merge {
+                    from: self.stack(from, source),
+                    into: self.stack(into, target),
+                    count,
+                };
+                apply(inventory, &op);
+                ops.push(op);
+            }
+        }
+    }
+
+    /// The stacks of `group` moved and swapped into their order.
+    fn order(&self, inventory: &mut Inventory, group: Group, ops: &mut Vec<ItemOp>) {
+        let mut wanted: Vec<(String, Reverse<NonZeroU16>, u16, ItemId)> = group
+            .clone()
+            .filter_map(|slot| inventory.get(slot))
+            .map(|held| {
+                (
+                    held.name.clone(),
+                    Reverse(held.quantity),
+                    held.wear,
+                    held.item,
+                )
+            })
+            .collect();
+        wanted.sort();
+        for (to, (.., item)) in group.clone().zip(wanted) {
+            let Some(from) = group
+                .clone()
+                .find(|&slot| inventory.get(slot).is_some_and(|held| held.item == item))
+            else {
+                continue;
+            };
+            let Some(moved) = inventory.get(from).filter(|_| from != to) else {
+                continue;
+            };
+            let moved = self.stack(from, moved);
+            let op = match inventory.get(to) {
+                Some(there) => ItemOp::Swap {
+                    a: moved,
+                    b: self.stack(to, there),
+                },
+                None => ItemOp::Move {
+                    from: moved,
+                    to: self.at(to),
+                },
+            };
+            apply(inventory, &op);
+            ops.push(op);
+        }
     }
 
     /// The other stacks of the type of `into` poured into it, in slot order, until it is full.

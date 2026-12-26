@@ -48,6 +48,7 @@ impl ItemSystem<'_, '_> {
         &mut self,
         player: Entity,
         action: &SlotAction,
+        groups: &[u16],
     ) -> Result<Option<u16>, Rejected> {
         if !self.saves.accepts_edits() {
             return Err(Rejected::NotSaving);
@@ -61,6 +62,7 @@ impl ItemSystem<'_, '_> {
         let rules = Rules {
             items,
             slots: self.limits.slots,
+            groups,
             owner: ItemOwner::Player(session.player),
         };
         match actions::plan(&inventory, &rules, action, || ids.allocate())? {

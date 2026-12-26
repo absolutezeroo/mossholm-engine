@@ -27,7 +27,7 @@ plugs into it afterwards.
 | I3 | Sessions on the `Ui` channel, slot actions, definitions in the content hash and snapshot: **one** protocol bump. | I2, U2b |
 | I4 | The survival inventory and a chest written as pack files (ADR 0071's confirmation). | I3 |
 | S0 to S6 | Luau, on the seams above. | U2a for S6 |
-| C5 | The server sends looks and textures. Needed before a modded server is opened to others. | |
+| C5 | The server sends looks and textures (`assets.md`). Needed before a modded server is opened to others. | |
 
 Before I4: how a pack adds to the HUD (ADR 0071, open points).
 

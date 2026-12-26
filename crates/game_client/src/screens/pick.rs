@@ -6,13 +6,19 @@
 //! A primary click picks a whole stack up, a secondary one half of it; then a primary click puts
 //! it on an empty slot or one of its type, or swaps it with another type, and a secondary click
 //! puts one down. A click on the picked slot puts it back, a double click gathers its type there.
+//! A primary click with Shift held sends a stack where the server picks; a middle click sorts. A
+//! whole stack picked up and dragged over several slots with the primary button is spread over
+//! them.
 
 use std::num::NonZeroU16;
 
 use bevy::picking::events::PointerClick;
+use bevy::picking::hover::Hovered;
 use bevy::picking::pointer::PointerButton;
 use bevy::prelude::*;
-use game_protocol::{Container, ItemId, Seen, SlotAction, SlotRef, WireStack};
+use game_protocol::{
+    BoundedList, Container, ItemId, MAX_SPLIT_SLOTS, Seen, SlotAction, SlotRef, WireStack,
+};
 
 use super::ScreenRoot;
 use super::slots::inventory_slot;
@@ -24,6 +30,10 @@ use crate::ui::theme::UiTheme;
 /// The stack picked up on the open screen, if any.
 #[derive(Resource, Default, Debug)]
 pub(super) struct Picked(Option<Pick>);
+
+/// The slots a picked stack has been dragged over, in order, while the primary button is held.
+#[derive(Resource, Default, Debug)]
+pub(super) struct Dragged(Vec<u16>);
 
 /// A stack picked up: where it is, which it is and how much of it was taken.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -46,12 +56,7 @@ fn clicked(
     let Some(revision) = mirror.revision() else {
         return (None, None);
     };
-    let seen = |slot, stack: &WireStack| Seen {
-        at: place(slot),
-        item: stack.item,
-        count: stack.count,
-        revision,
-    };
+    let seen = |slot, stack: &WireStack| seen(revision, slot, stack);
     let double = !secondary && clicks > 1;
     let there = mirror.get(slot);
     // What was picked may have moved or shrunk since.
@@ -108,6 +113,88 @@ fn clicked(
     (Some(action), left.map(|count| Pick { count, ..pick }))
 }
 
+/// What the client sees in `slot`: what the server is told it acts on.
+fn seen(revision: u32, slot: u16, stack: &WireStack) -> Seen {
+    Seen {
+        at: place(slot),
+        item: stack.item,
+        count: stack.count,
+        revision,
+    }
+}
+
+/// Whether a drag of `pick` that went over `trail` takes `slot` too.
+fn spreads(mirror: &InventoryMirror, pick: Pick, trail: &[u16], slot: u16) -> bool {
+    let Some(stack) = mirror
+        .get(pick.slot)
+        .filter(|stack| stack.item == pick.item)
+    else {
+        return false;
+    };
+    // Only a whole stack is spread (half of one goes down one at a time), over no more slots
+    // than it counts.
+    pick.count == stack.count
+        && slot != pick.slot
+        && !trail.contains(&slot)
+        && trail.len() < MAX_SPLIT_SLOTS.min(usize::from(stack.count.get()))
+        && mirror
+            .get(slot)
+            .is_none_or(|there| there.kind == stack.kind)
+}
+
+/// What a drag of `pick` over `trail` asks: nothing for fewer than two slots.
+fn split(mirror: &InventoryMirror, pick: Pick, trail: Vec<u16>) -> Option<SlotAction> {
+    if trail.len() < 2 {
+        return None;
+    }
+    let stack = mirror
+        .get(pick.slot)
+        .filter(|stack| stack.item == pick.item)?;
+    Some(SlotAction::Split {
+        from: seen(mirror.revision()?, pick.slot, stack),
+        over: BoundedList::new(trail.into_iter().map(place).collect())?,
+    })
+}
+
+/// Follows a picked stack dragged over slots with the primary button held, and asks for its
+/// spreading over them when the button is let go.
+pub(super) fn drag(
+    buttons: Option<Res<'_, ButtonInput<MouseButton>>>,
+    screens: Query<'_, '_, (Entity, &ScreenRoot)>,
+    slots: Query<'_, '_, (&SlotNode, &Hovered)>,
+    mirror: Option<Res<'_, InventoryMirror>>,
+    mut picked: ResMut<'_, Picked>,
+    mut dragged: ResMut<'_, Dragged>,
+    mut requests: MessageWriter<'_, ScreenRequest>,
+) {
+    let (Some(buttons), Some(mirror), Ok((screen, root))) = (buttons, mirror, screens.single())
+    else {
+        dragged.0.clear();
+        return;
+    };
+    let current = picked.0.filter(|pick| pick.screen == screen);
+    if buttons.pressed(MouseButton::Left) {
+        // A drag starts with the press: a button held since before the pick drags nothing.
+        let started = buttons.just_pressed(MouseButton::Left) || !dragged.0.is_empty();
+        let over = slots
+            .iter()
+            .find(|(_, hovered)| hovered.get())
+            .and_then(|(node, _)| inventory_slot(root, node));
+        if let (true, Some(pick), Some(slot)) = (started, current, over)
+            && spreads(&mirror, pick, &dragged.0, slot)
+        {
+            dragged.0.push(slot);
+        }
+        return;
+    }
+    // The click of this release, if any, was read before: it left a drag of two slots alone.
+    let trail = std::mem::take(&mut dragged.0);
+    if let Some(action) = current.and_then(|pick| split(&mirror, pick, trail)) {
+        picked.0 = None;
+        requests.write(ScreenRequest::Slot(action));
+    }
+}
+
 fn place(slot: u16) -> SlotRef {
     SlotRef {
         container: Container::Player,
@@ -121,14 +208,11 @@ pub(super) fn click_slot(
     slots: Query<'_, '_, &SlotNode>,
     screens: Query<'_, '_, (Entity, &ScreenRoot)>,
     mirror: Option<Res<'_, InventoryMirror>>,
+    keys: Option<Res<'_, ButtonInput<KeyCode>>>,
+    dragged: Res<'_, Dragged>,
     mut picked: ResMut<'_, Picked>,
     mut requests: MessageWriter<'_, ScreenRequest>,
 ) {
-    let secondary = match click.button {
-        PointerButton::Primary => false,
-        PointerButton::Secondary => true,
-        PointerButton::Middle => return,
-    };
     let Ok(node) = slots.get(click.entity) else {
         return;
     };
@@ -140,6 +224,32 @@ pub(super) fn click_slot(
     let Some(slot) = inventory_slot(root, node) else {
         return;
     };
+    // The end of a drag over several slots is no click.
+    if dragged.0.len() >= 2 {
+        return;
+    }
+    let secondary = match click.button {
+        PointerButton::Primary => false,
+        PointerButton::Secondary => true,
+        PointerButton::Middle => {
+            picked.0 = None;
+            requests.write(ScreenRequest::Slot(SlotAction::Sort {
+                container: Container::Player,
+            }));
+            return;
+        }
+    };
+    // The screen's own modifier, as the menus' own keys are.
+    let quick = !secondary
+        && keys.is_some_and(|keys| keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]));
+    if quick {
+        picked.0 = None;
+        if let (Some(revision), Some(stack)) = (mirror.revision(), mirror.get(slot)) {
+            let from = seen(revision, slot, stack);
+            requests.write(ScreenRequest::Slot(SlotAction::QuickMove { from }));
+        }
+        return;
+    }
     let current = picked.0.filter(|pick| pick.screen == screen);
     let (action, next) = clicked(&mirror, current, screen, slot, secondary, count);
     picked.0 = next;
@@ -154,6 +264,7 @@ pub(super) fn mark_picked(
     mut slots: Query<'_, '_, (&SlotNode, &SlotStyle, &mut BorderColor)>,
     mirror: Option<Res<'_, InventoryMirror>>,
     mut picked: ResMut<'_, Picked>,
+    dragged: Res<'_, Dragged>,
     theme: Res<'_, UiTheme>,
 ) {
     let screen = screens.single().ok();
@@ -171,7 +282,10 @@ pub(super) fn mark_picked(
         return;
     };
     for (node, SlotStyle(style), mut border) in &mut slots {
-        let lit = kept.is_some_and(|pick| inventory_slot(root, node) == Some(pick.slot));
+        let lit = kept.is_some_and(|pick| {
+            inventory_slot(root, node)
+                .is_some_and(|slot| slot == pick.slot || dragged.0.contains(&slot))
+        });
         let color = if lit {
             colour(style.picked.as_deref(), theme.text)
         } else {

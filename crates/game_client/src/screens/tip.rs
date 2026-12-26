@@ -1,0 +1,114 @@
+//! The name of the item under the pointer, shown by its slot as the slot's look says.
+
+use bevy::picking::hover::Hovered;
+use bevy::prelude::*;
+use game_sim::Items;
+
+use super::ScreenRoot;
+use super::slots::inventory_slot;
+use super::view::{SlotNode, SlotStyle};
+use crate::net::inventory::InventoryMirror;
+use crate::texts::Texts;
+use crate::ui::look::colour;
+use crate::ui::theme::UiTheme;
+
+/// The height of a name in look pixels, where the look says none (`SlotLook::tip_size`).
+const TIP_SIZE: u16 = 4;
+
+/// The name shown by a slot.
+#[derive(Component)]
+pub(super) struct SlotTip(String);
+
+/// What a player reads of the item `id` (`pack:path`): the text `pack.item.path` of the language
+/// files, else the words of its path.
+fn item_name(texts: &Texts, id: &str) -> String {
+    let (pack, path) = id.split_once(':').unwrap_or(("", id));
+    texts
+        .find(&format!("{pack}.item.{path}"))
+        .unwrap_or_else(|| in_words(path))
+}
+
+/// `two_words` as `Two words`.
+fn in_words(path: &str) -> String {
+    let words = path.replace(['_', '/'], " ");
+    let mut letters = words.chars();
+    letters.next().map_or_else(String::new, |first| {
+        first.to_uppercase().chain(letters).collect()
+    })
+}
+
+/// Keeps one name shown: that of the stack in the slot under the pointer.
+pub(super) fn name_hovered(
+    screens: Query<'_, '_, &ScreenRoot>,
+    slots: Query<'_, '_, (Entity, &SlotNode, &SlotStyle, &Hovered)>,
+    tips: Query<'_, '_, (Entity, &ChildOf, &SlotTip)>,
+    mirror: Option<Res<'_, InventoryMirror>>,
+    items: Option<Res<'_, Items>>,
+    texts: Res<'_, Texts>,
+    theme: Res<'_, UiTheme>,
+    mut commands: Commands<'_, '_>,
+) {
+    let wanted = screens.single().ok().and_then(|screen| {
+        let (entity, node, style, _) = slots.iter().find(|(.., hovered)| hovered.get())?;
+        let stack = mirror.as_ref()?.get(inventory_slot(screen, node)?)?;
+        let item = items.as_ref()?.get(stack.kind)?;
+        let name = item_name(&texts, &item.name);
+        Some((entity, name, &style.0, screen.scale))
+    });
+    let mut shown = false;
+    for (tip, parent, SlotTip(name)) in &tips {
+        if wanted
+            .as_ref()
+            .is_some_and(|(slot, wanted, ..)| parent.parent() == *slot && wanted == name)
+        {
+            shown = true;
+        } else {
+            commands.entity(tip).try_despawn();
+        }
+    }
+    let Some((slot, name, style, scale)) = wanted.filter(|_| !shown) else {
+        return;
+    };
+    let px = |pixels: i16| Val::Px(f32::from(pixels) * scale);
+    let mut node = Node {
+        position_type: PositionType::Absolute,
+        padding: UiRect::horizontal(px(1)),
+        ..default()
+    };
+    if let Some(at) = style.tip_at {
+        node.left = px(at.x);
+        node.top = px(at.y);
+    } else {
+        node.left = Val::ZERO;
+        node.bottom = Val::Percent(100.0);
+    }
+    let size = f32::from(style.tip_size.unwrap_or(TIP_SIZE));
+    commands.entity(slot).with_children(|slot| {
+        slot.spawn((
+            SlotTip(name.clone()),
+            Pickable::IGNORE,
+            node,
+            // Over the slots and panels drawn after its own.
+            GlobalZIndex(1),
+            BackgroundColor(colour(style.tip_background.as_deref(), theme.backdrop)),
+            Text::new(name),
+            TextFont {
+                font_size: FontSize::Px(size * scale),
+                ..default()
+            },
+            TextColor(colour(style.tip_color.as_deref(), theme.text)),
+            TextLayout::no_wrap(),
+        ));
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::in_words;
+
+    #[test]
+    fn a_path_reads_as_words() {
+        assert_eq!(in_words("two_words"), "Two words");
+        assert_eq!(in_words(""), "");
+    }
+}
