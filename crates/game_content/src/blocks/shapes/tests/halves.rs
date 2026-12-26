@@ -304,7 +304,6 @@ fn a_block_stands_on_a_mixed_cell_by_its_parts_together() {
 fn a_mixed_cell_is_drawn_as_its_two_halves() {
     use game_voxel::{
         BlockPos, ChunkPos, ChunkStorage,
-        appearance::BlockAppearances,
         mesher::{ChunkMesh, Neighbourhood, PaddedChunk, mesh_greedy, mesh_naive},
     };
     let slab = "(color: (1, 2, 3), components: [half_cell, shape(collision: boxes([(0, 0, 0, 16, 8, 16)]))])";
@@ -365,7 +364,7 @@ fn a_mixed_cell_is_drawn_as_its_two_halves() {
         faces.sort();
         faces
     };
-    let appearances = BlockAppearances::default();
+    let appearances = looks_apart(&registry);
     let naive_mesh = mesh_naive(&mixed, &registry, &appearances);
     let greedy_mesh = mesh_greedy(&mixed, &registry, &appearances);
     let naive = faces(&naive_mesh);
@@ -374,7 +373,7 @@ fn a_mixed_cell_is_drawn_as_its_two_halves() {
         faces(&greedy_mesh),
         "both meshers draw the same faces"
     );
-    // Every vertex alike too (no face merges here: one face per plane and block): position,
+    // Every vertex alike too (no face merges here: one face per plane, and a look per block): position,
     // normal, UV, AO, block and texture.
     let vertices = |mesh: &ChunkMesh| {
         let mut all: Vec<String> = (0..mesh.positions.len())
@@ -441,7 +440,6 @@ fn a_mixed_cell_is_drawn_as_its_two_halves() {
 fn a_mixed_cell_of_opaque_halves_hides_its_seam() {
     use game_voxel::{
         BlockPos, ChunkPos, ChunkStorage,
-        appearance::BlockAppearances,
         mesher::{Neighbourhood, PaddedChunk, mesh_greedy, mesh_naive},
     };
     let slab = |opaque: bool| {
@@ -474,7 +472,7 @@ fn a_mixed_cell_of_opaque_halves_hides_its_seam() {
         } else {
             blocks.with_seconds(&layers)
         };
-        let appearances = BlockAppearances::default();
+        let appearances = looks_apart(&registry);
         let naive = mesh_naive(&padded, &registry, &appearances).positions.len() / 4;
         let greedy = mesh_greedy(&padded, &registry, &appearances)
             .positions

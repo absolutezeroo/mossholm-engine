@@ -4,7 +4,8 @@
 //!    padded coordinate `i` along the axis): one set for the cells drawn as cubes (not air,
 //!    not drawn as boxes), one for cells hiding all their faces (they darken AO), and, per face
 //!    direction, one for cells hiding the face that direction looks at (ids missing from the
-//!    registry hide everything, as in `mesh_naive`). Blocks drawn as boxes (a half, a corner) are never merged: their faces come from `push_boxes`, as in `mesh_naive`.
+//!    registry hide everything, as in `mesh_naive`). The faces of blocks drawn as boxes (a half, a
+//!    corner) come from `push_boxes`, as in `mesh_naive`, then merge among themselves (`boxes.rs`).
 //! 2. **Face culling, 32 cells at a time.** Faces of direction `+axis` are visible where
 //!    `filled & !(covering >> 1)` (`<< 1` for `-axis`), keeping only the chunk's own bits.
 //! 3. **Merge key per visible face**: texture layer, flags (with `RANDOM_ROTATION`), the
@@ -33,6 +34,7 @@
 //!
 //! [`mesh_naive`]: crate::mesher::mesh_naive
 
+mod boxes;
 mod census;
 mod fluid;
 
@@ -96,6 +98,8 @@ pub fn mesh_greedy(
             &mut mesh,
         );
     }
+    // The faces of the boxes as if each were alone.
+    let mut single = ChunkMesh::default();
     for &p in &columns.boxed {
         // A mixed cell's parts each as their own boxes.
         let cell = padded.cell(p);
@@ -107,7 +111,7 @@ pub fn mesh_greedy(
                     cell.first
                 }
             });
-            push_boxes(&mut mesh, padded, registry, appearances, p, part, partner);
+            push_boxes(&mut single, padded, registry, appearances, p, part, partner);
         }
     }
     for &p in &columns.moving {
@@ -117,9 +121,10 @@ pub fn mesh_greedy(
         let has_room = models::list(&mut mesh, padded, registry, appearances, p);
         let block = padded.cell(p).first;
         if !has_room && appearances.hides_shape(block) {
-            push_boxes(&mut mesh, padded, registry, appearances, p, block, None);
+            push_boxes(&mut single, padded, registry, appearances, p, block, None);
         }
     }
+    boxes::merge(&mut mesh, &single, registry, appearances);
     if !padded.fluids.is_empty() {
         fluid::push_greedy(&mut mesh, padded, &columns, registry, appearances, uniform);
     }

@@ -20,7 +20,7 @@
       "suite": "gate",
       "owner": "game_voxel::mesher",
       "source": {"divan": {"package": "game_voxel", "bench": "greedy", "function": "greedy", "arg": "Branches"}},
-      "why": "A chunk of branching blocks (forests stage B3: stems and limbs drawn as boxes, each box with its look along its axis, straight segments one box through the cell), meshed in under 1 ms like any chunk. 0.96 ms median (4,136 quads) on 2026-12-21 against 1.22 ms (6,536 quads) before straight segments became one box; 1.03 ms in the gate. Debt about 20 % above it, as the other meshing cases: the boxes are pushed unmerged (merging coplanar box faces across cells is the next lever)."
+      "why": "A chunk of branching blocks (forests stage B3: stems and limbs drawn as boxes, each box with its look along its axis, straight segments one box through the cell), meshed in under 1 ms like any chunk. 0.96 ms median (4,136 quads) on 2026-12-21 against 1.22 ms (6,536 quads) before straight segments became one box; 1.03 ms in the gate. Debt about 20 % above it, as the other meshing cases: the boxes were pushed unmerged; since 2026-12-26 their coplanar faces merge across cells, for about 0.3 ms more here (estimated outside the bench)."
     },
     {
       "id": "mesh-greedy-sea",

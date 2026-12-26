@@ -4,7 +4,9 @@
 //! texture layer, flags, tint, interpolated AO and light (ADR 0042), triangulation where it
 //! matters, and texture orientation inside each block cell.
 
-use super::{ChunkMesh, add, dot, scale};
+use std::collections::BTreeMap;
+
+use super::{ChunkMesh, FACES, add, dot, scale};
 use crate::appearance::{Away, BlockAppearances};
 
 type Point = [i32; 3];
@@ -27,11 +29,13 @@ pub(super) struct UnitFace {
     /// The triangulation diagonal (its two corners, sorted), only where it changes the
     /// shading: when the corner AO or a light channel is not affine (`a0 + a2 != a1 + a3`).
     pub diagonal: Option<[Point; 2]>,
-    /// A quad off the block lattice (a box face of a block drawn as boxes; a fluid's
-    /// surface or a side cut at it, ADR 0047), one cell of it ([`fragments`]): the exact bits
-    /// of its positions, UVs, AO and light, its indices relative to its first vertex. The other
-    /// fields are zero but `normal`, `layer`, `flags` and `tint`. A quad drawn away from its
-    /// positions ([`ChunkMesh::moved`]) is one too, with how far.
+    /// What covers less than a cell's face, or lies off the block lattice. A flat rectangle on
+    /// whole sixteenths, of one light (a box's face): what is painted in one cell of one plane
+    /// ([`Painted`]), however it is cut into quads. Any other (a fluid's surface or a side cut at
+    /// it, ADR 0047), one cell of it ([`fragments`]): the exact bits of its positions, UVs, AO and
+    /// light, its indices relative to its first vertex. The other fields are zero but `normal`,
+    /// `layer`, `flags`, `tint` and what is painted's `cell`. A quad drawn away from its positions
+    /// ([`ChunkMesh::moved`]) is one of the latter too, with how far.
     pub fragment: Option<Vec<u32>>,
 }
 
@@ -53,6 +57,162 @@ fn on_lattice(mesh: &ChunkMesh, first: usize) -> bool {
         mesh.positions[i].iter().all(|c| c.fract() == 0.0)
             && mesh.uvs[i].iter().all(|c| c.fract() == 0.0)
     })
+}
+
+/// Everything two texels of one color share: where they are, and what the shader sees there.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct PaintedFace {
+    /// The cell behind the face.
+    cell: Point,
+    /// Its number in [`FACES`].
+    direction: usize,
+    /// The plane, in sixteenths along the normal's axis.
+    plane: i32,
+    layer: u16,
+    flags: u8,
+    tint: [u8; 3],
+    ao: u8,
+    light: [u8; 4],
+}
+
+/// How many times each sixteenth by sixteenth of a cell's face is drawn, `[v][u]` along the face's
+/// axes. The texture's place needs no texel of its own: a quad whose UVs are not its positions
+/// along the texture's axes is not painted.
+type Texels = [[u8; 16]; 16];
+
+#[derive(Default)]
+struct Painted(BTreeMap<PaintedFace, Texels>);
+
+impl Painted {
+    /// Paints quad `q` of `mesh` if it is a flat rectangle on whole sixteenths, of one light and
+    /// one occlusion, its texture laid by its position; false when it is not.
+    fn paint(&mut self, mesh: &ChunkMesh, q: usize, tint: [u8; 3]) -> bool {
+        let first = 4 * q;
+        let vertices = first..first + 4;
+        let same = |i: usize| mesh.ao[i] == mesh.ao[first] && mesh.light[i] == mesh.light[first];
+        let on_sixteenths = |i: usize| {
+            mesh.positions[i]
+                .iter()
+                .all(|c| (c * 16.0).fract() == 0.0 && *c >= 0.0)
+        };
+        if !vertices.clone().all(|i| same(i) && on_sixteenths(i)) {
+            return false;
+        }
+        let normal = mesh.normals[first].map(int);
+        let Some(direction) = FACES.iter().position(|axes| axes.face.offset() == normal) else {
+            return false;
+        };
+        let axes = &FACES[direction];
+        let p: [Point; 4] =
+            std::array::from_fn(|i| mesh.positions[first + i].map(|c| (c * 16.0) as i32));
+        let (w, h) = (dot(sub(p[1], p[0]), axes.u), dot(sub(p[3], p[0]), axes.v));
+        let corners = [
+            p[0],
+            add(p[0], scale(axes.u, w)),
+            add(add(p[0], scale(axes.u, w)), scale(axes.v, h)),
+            add(p[0], scale(axes.v, h)),
+        ];
+        let winding: Vec<u32> = mesh.indices[6 * q..6 * q + 6]
+            .iter()
+            .map(|&i| i.wrapping_sub(first as u32))
+            .collect();
+        if p != corners
+            || w <= 0
+            || h <= 0
+            || !matches!(winding[..], [0, 1, 2, 0, 2, 3] | [0, 1, 3, 1, 2, 3])
+        {
+            return false;
+        }
+        // A whole number apart from its place along the texture's axes, the same at every corner.
+        let laid =
+            |i: usize| [axes.tex_u, axes.tex_v].map(|axis| dot(p[i - first], axis) as f32 / 16.0);
+        let away = |i: usize| [0, 1].map(|k| mesh.uvs[i][k] - laid(i)[k]);
+        let start = away(first);
+        if start.iter().any(|c| c.fract() != 0.0) || !vertices.clone().all(|i| away(i) == start) {
+            return false;
+        }
+        let n = normal.iter().position(|&c| c != 0).unwrap();
+        let plane = p[0][n];
+        for t in 0..h {
+            for s in 0..w {
+                let at = add(add(p[0], scale(axes.u, s)), scale(axes.v, t));
+                let mut cell = at.map(|c| c.div_euclid(16));
+                cell[n] = (plane - i32::from(normal[n] > 0)).div_euclid(16);
+                let face = PaintedFace {
+                    cell,
+                    direction,
+                    plane,
+                    layer: mesh.textures[first].layer,
+                    flags: mesh.textures[first].flags.0,
+                    tint,
+                    ao: mesh.ao[first],
+                    light: mesh.light[first],
+                };
+                let texels = self.0.entry(face).or_default();
+                let [u, v] = [axes.u, axes.v].map(|axis| dot(at, axis).rem_euclid(16) as usize);
+                texels[v][u] += 1;
+            }
+        }
+        true
+    }
+
+    /// What is painted: a cell's whole face on the lattice as the unit face it is, the rest as
+    /// fragments.
+    fn faces(self) -> Vec<UnitFace> {
+        let mut faces = Vec::new();
+        for (painted, mut texels) in self.0 {
+            let axes = &FACES[painted.direction];
+            let normal = axes.face.offset();
+            let base = UnitFace {
+                cell: painted.cell,
+                normal,
+                layer: painted.layer,
+                flags: painted.flags,
+                tint: painted.tint,
+                corners: [([0; 3], 0, [0; 4], [0; 2]); 4],
+                diagonal: None,
+                fragment: None,
+            };
+            let whole = if painted.plane % 16 == 0 {
+                texels.iter().flatten().copied().min().unwrap()
+            } else {
+                0
+            };
+            let from = normal.map(|c| c.max(0));
+            let along = |offset: Point, axis: Point| {
+                dot(offset, axis) + i32::from(axis.iter().sum::<i32>() < 0)
+            };
+            let mut corners = [(0, 0), (1, 0), (1, 1), (0, 1)].map(|(s, t)| {
+                let offset = add(from, add(scale(axes.u, s), scale(axes.v, t)));
+                let uv = [along(offset, axes.tex_u), along(offset, axes.tex_v)];
+                (add(painted.cell, offset), painted.ao, painted.light, uv)
+            });
+            corners.sort();
+            for _ in 0..whole {
+                faces.push(UnitFace {
+                    corners,
+                    ..base.clone()
+                });
+            }
+            for texel in texels.iter_mut().flatten() {
+                *texel -= whole;
+            }
+            if texels.iter().flatten().any(|&texel| texel > 0) {
+                let mut words = vec![
+                    painted.plane as u32,
+                    painted.ao.into(),
+                    u32::from_le_bytes(painted.light),
+                ];
+                let rows = texels.iter().flat_map(|row| row.as_chunks::<4>().0);
+                words.extend(rows.map(|&four| u32::from_le_bytes(four)));
+                faces.push(UnitFace {
+                    fragment: Some(words),
+                    ..base
+                });
+            }
+        }
+        faces
+    }
 }
 
 /// Quad `q` cut into cells along each edge that is a whole number of blocks long (a merged
@@ -180,6 +340,7 @@ pub(super) fn unit_faces(mesh: &ChunkMesh, appearances: &BlockAppearances) -> Ve
     }
 
     let mut faces = Vec::new();
+    let mut painted = Painted::default();
     for q in 0..quads {
         let first = 4 * q;
         let vertex = |i: usize| first + i;
@@ -190,6 +351,10 @@ pub(super) fn unit_faces(mesh: &ChunkMesh, appearances: &BlockAppearances) -> Ve
                 assert_eq!(mesh.textures[i], texture, "quad {q}");
                 assert_eq!(mesh.blocks[i], mesh.blocks[first], "quad {q}");
                 assert_eq!(mesh.normals[i], mesh.normals[first], "quad {q}");
+            }
+            let tint = appearances.get(mesh.blocks[first]).tint;
+            if moved.is_none() && painted.paint(mesh, q, tint) {
+                continue;
             }
             for mut piece in fragments(mesh, q) {
                 piece.extend(moved.into_iter().flat_map(|&(_, away)| away_words(away)));
@@ -315,6 +480,7 @@ pub(super) fn unit_faces(mesh: &ChunkMesh, appearances: &BlockAppearances) -> Ve
             }
         }
     }
+    faces.extend(painted.faces());
     faces.sort();
     faces
 }
