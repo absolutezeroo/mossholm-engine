@@ -21,11 +21,11 @@ One `worldgen/<name>.ron` file of a pack. Every list may be left out.
 | `ranges` | [ShapeRanges](#shaperanges) | allowed | Wider ranges for the shape's slots: a land higher or deeper than the game pack's. |
 | `surface` | list of [SurfaceRule](worldgen.md#surfacerule) | allowed | Surface rules added; one with the name of a rule already there replaces it. |
 | `sea_level` | whole number | allowed | Values of the land written over, as in `worldgen.ron` but each a `Some(..)`: every column has them, so one pack at most writes each. |
-| `sea` | [SeaSettings](worldgen.md#seasettings) | allowed |  |
-| `default_block` | text | allowed |  |
-| `shore_block` | text | allowed |  |
-| `surface_depth` | whole number | allowed |  |
-| `floor` | [FloorSettings](worldgen.md#floorsettings) | allowed |  |
+| `sea` | [SeaSettings](worldgen.md#seasettings) | allowed | The sea's fluid. |
+| `default_block` | text | allowed | The solid block below the surface layers, by name. |
+| `shore_block` | text | allowed | The top and filler of the columns at the sea's level or below, by name. |
+| `surface_depth` | whole number | allowed | How many solid blocks the surface layers take, the top one included. |
+| `floor` | [FloorSettings](worldgen.md#floorsettings) | allowed | The layers at the bottom of the world. |
 | `overhang` | [OverhangSettings](worldgen.md#overhangsettings) | allowed | The `overhang` of `worldgen.ron`'s `shape`. |
 | `without` | list of [LandPart](#landpart) | allowed | Parts of the land taken away. |
 | `courses` | [CourseChanges](#coursechanges) | allowed | What changes in the courses; in a world without, what packs write must be whole. |
@@ -40,8 +40,8 @@ never changes a world.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `slot` | [ShapeName](#shapename) | refused |  |
-| `how` | [ShapeOperation](#shapeoperation) | refused |  |
+| `slot` | [ShapeName](#shapename) | refused | The part of the shape it changes. |
+| `how` | [ShapeOperation](#shapeoperation) | refused | What it does with the field: `add`, `scale`, `raise` or `lower`. |
 | `by` | text | refused | The field it is changed by. |
 | `mask` | text | allowed | The field saying where: nowhere at 0 or less, wholly at 1 or more, everywhere when left out. In between, a `raise` climbs from the slot's lowest value to `by` (a `lower` comes down from its highest), so it shows only once past the ground: a slope, never a step. |
 
@@ -107,10 +107,10 @@ thing.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `band` | [CaveBand](worldgen.md#caveband) | allowed |  |
-| `region` | [CaveRegion](worldgen.md#caveregion) | allowed |  |
+| `band` | [CaveBand](worldgen.md#caveband) | allowed | The heights caves may reach, in place of those already there. |
+| `region` | [CaveRegion](worldgen.md#caveregion) | allowed | The noise that says where caves are, in place of the one already there. |
 | `entrances` | [CaveEntrances](worldgen.md#caveentrances) | allowed | Written whole. |
-| `terms` | list of [CaveTerm](worldgen.md#caveterm) | allowed |  |
-| `biomes` | list of [CaveBiome](worldgen.md#cavebiome) | allowed |  |
-| `pools` | list of [CavePools](worldgen.md#cavepools) | allowed |  |
+| `terms` | list of [CaveTerm](worldgen.md#caveterm) | allowed | What carves the caves, or keeps rock in them. |
+| `biomes` | list of [CaveBiome](worldgen.md#cavebiome) | allowed | Cave biomes. |
+| `pools` | list of [CavePools](worldgen.md#cavepools) | allowed | Families of pools. |
 | `disable` | list of text | allowed | Terms, biomes and families of pools removed, by key. |

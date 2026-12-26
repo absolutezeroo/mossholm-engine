@@ -79,9 +79,10 @@ pub struct SignalRead {
     /// [`MAX_SIGNAL_DELAY_MS`]; 0: at the next tick. One that did not last that long is not answered.
     #[serde(default)]
     pub after_ms: u32,
-    /// What changes as it comes and as it goes: `change`s of the block's properties.
+    /// What changes as the signal comes: `change`s of the block's properties.
     #[serde(default)]
     pub rises: Vec<ResponseAction>,
+    /// What changes as it goes, written the same way.
     #[serde(default)]
     pub falls: Vec<ResponseAction>,
 }

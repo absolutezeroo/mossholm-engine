@@ -17,7 +17,7 @@ Contents of an `assets/items/<name>.ron` file.
 |---|---|---|---|
 | `model` | text | allowed | A `.glb` from the pack's folder. |
 | `picture` | text | allowed | A square `.png` from the pack's folder, its item drawn along the diagonal: the grip near the lower left, the head at the upper right, the edge it strikes with on the upper left. |
-| `hand` | [HandPlace](#handplace) | allowed |  |
+| `hand` | [HandPlace](#handplace) | allowed | How the item is held: its size and its place in the hand. |
 
 ## HandPlace
 

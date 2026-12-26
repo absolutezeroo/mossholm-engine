@@ -124,8 +124,8 @@ list only).
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `side` | [SupportSide](#supportside) | refused |  |
-| `area` | [SupportSpec](#supportspec) | allowed |  |
+| `side` | [SupportSide](#supportside) | refused | The side its support is on, in the block's own frame: it turns with each state. |
+| `area` | [SupportSpec](#supportspec) | allowed | The part of that side the neighbour must offer: `full` (without it too), or `area([(u0, v0, u1, v1)])` as in `support`. |
 | `on` | list of text | allowed | The blocks it may stand on (`on: ["ns:block", "ns:other"]`, full names, each a block of the pack); empty or left out: any block offering the area. |
 
 ### `connects`
@@ -906,7 +906,7 @@ One of the things a reaction may give, `weight` times as often as one of weight 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `name` | text | refused | A block, or a fluid (its source), a full name. |
-| `weight` | whole number, 0 or more | refused |  |
+| `weight` | whole number, 0 or more | refused | How often it is drawn against the others, 1 to 10,000. |
 
 ## BadLanding
 
@@ -1020,8 +1020,8 @@ One rule of a `responds`.
 |---|---|---|---|
 | `on` | list of [ResponseEvent](#responseevent) | refused | What it answers, one of them. |
 | `when` | map from text to [Condition](#condition) | allowed | The states it answers in, as a permutation says them; empty: every one. |
-| `if` | [ResponseTest](#responsetest) | allowed |  |
-| `do` | list of [ResponseAction](#responseaction) | refused |  |
+| `if` | [ResponseTest](#responsetest) | allowed | What must be true around the block for the rule to run; nothing is asked without it. |
+| `do` | list of [ResponseAction](#responseaction) | refused | What the rule does, in this order. |
 
 ## ResponseEvent
 
@@ -1208,7 +1208,7 @@ What changes the speed of a `timed` block.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `if` | [ResponseTest](#responsetest) | refused |  |
+| `if` | [ResponseTest](#responsetest) | refused | What must be true for the speed to change. |
 | `percent` | whole number, 0 to 65535 | refused | In a hundredth of its speed without it, 1 to `1000`: 50 is half as fast, 200 twice. |
 
 ## TimedEnd
@@ -1266,8 +1266,8 @@ How a block reads a signal.
 | `at_least` | whole number, 0 to 255 | `1` | How strong it must be, 1 to `15`. |
 | `sides` | list of [LocalFace](#localface) | allowed | The sides it is read from, the block's own; none named: all. |
 | `after_ms` | whole number, 0 or more | allowed | How long after it came or went the block answers, `100` to `60000`; 0: at the next tick. One that did not last that long is not answered. |
-| `rises` | list of [ResponseAction](#responseaction) | allowed | What changes as it comes and as it goes: `change`s of the block's properties. |
-| `falls` | list of [ResponseAction](#responseaction) | allowed |  |
+| `rises` | list of [ResponseAction](#responseaction) | allowed | What changes as the signal comes: `change`s of the block's properties. |
+| `falls` | list of [ResponseAction](#responseaction) | allowed | What changes as it goes, written the same way. |
 
 ## PermutationFile
 

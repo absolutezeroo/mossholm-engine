@@ -55,11 +55,13 @@ pub enum Model {
     /// the first an eighth of a turn from the cell's sides. Each shows the whole image of the
     /// block's front, from both sides, and is lit as the ground under it.
     Cross {
+        /// How many sheets, 1 to 4.
         #[serde(default = "two")]
         planes: u8,
-        /// How long each sheet is, and how high from the bottom of the cell.
+        /// How long each sheet is, 1 to 32 sixteenths of a block.
         #[serde(default = "across")]
         width: f64,
+        /// How high each sheet is from the bottom of the cell, 1 to 24 sixteenths of a block.
         #[serde(default = "whole")]
         height: f64,
     },
@@ -73,8 +75,9 @@ pub struct ModelElement {
     /// The states that have it (as a permutation's condition); every one, without it.
     #[serde(default)]
     pub when: BTreeMap<String, Condition>,
-    /// Its corners before it is turned.
+    /// Its lowest corner, before it is turned.
     pub from: [f64; 3],
+    /// Its highest corner, before it is turned; level with `from` on one axis, it is a flat sheet.
     pub to: [f64; 3],
     /// Degrees about the block's own x (to its right), y (up) and z (to its back), each
     /// counter-clockwise seen from where the axis points to: about z first, then x, then y.
@@ -104,6 +107,7 @@ pub struct ModelElement {
 #[derive(Clone, PartialEq, Debug, Default, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ElementFace {
+    /// The texture of this face; the element's, without it.
     pub texture: Option<String>,
     /// The part of its image it shows: left, top, right and bottom, in sixteenths of the image
     /// from its upper left; a right before its left, or a bottom before its top, mirrors it.

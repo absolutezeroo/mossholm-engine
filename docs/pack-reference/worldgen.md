@@ -78,7 +78,7 @@ chosen per column by a hash of the seed and `salt`.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `block` | text | refused |  |
+| `block` | text | refused | The block of the floor, by name. |
 | `max_layers` | whole number | refused | 1 to `32`. |
 | `salt` | text | refused | Name hashed into the world seed: renaming it changes the floor. Must differ from every noise salt. |
 
@@ -124,8 +124,8 @@ A fractal noise, from -1 to 1.
 | `salt` | text | allowed | Name hashed into the world seed; left out, the field's own name (only a noise that is the whole of its field may leave it out). |
 | `period` | number | refused | Wavelength of the first octave, in blocks. |
 | `octaves` | whole number, 0 or more | refused | 1 to 16. |
-| `gain` | number | `0.5` |  |
-| `lacunarity` | number | `2.0` |  |
+| `gain` | number | `0.5` | How much each octave counts against the one before, 0 to 2. |
+| `lacunarity` | number | `2.0` | How much finer each octave is than the one before, 1 to 4. |
 | `fractal` | [Fractal](#fractal) | allowed | How each octave is folded. |
 | `basis` | [NoiseBasis](#noisebasis) | allowed | The noise under the octaves. |
 | `warp` | [Warp](#warp) | allowed | Blocks added to the column's x and z before the noise is read. |
@@ -187,7 +187,7 @@ climate itself may not read it.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `name` | text | refused |  |
+| `name` | text | refused | The biome's full name. |
 | `fade` | number | refused | 0.01 to 4, in climate units. |
 
 ### `mix`
@@ -243,8 +243,8 @@ The values a biome is chosen from, each a field.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `temperature` | [FieldNode](#fieldnode) | refused |  |
-| `humidity` | [FieldNode](#fieldnode) | refused |  |
+| `temperature` | [FieldNode](#fieldnode) | refused | Compared to the biomes' own `temperature`. |
+| `humidity` | [FieldNode](#fieldnode) | refused | Compared to the biomes' own `humidity`. |
 | `erosion` | [FieldNode](#fieldnode) | refused | Rough (low) to flat (high) in the shipped pack. |
 
 ## ShapeSettings
@@ -256,7 +256,7 @@ The terrain's shape: a block at height `y` is solid where
 |---|---|---|---|
 | `height` | [ShapeSlot](#shapeslot) | refused | The surface, in blocks. |
 | `amplitude` | [ShapeSlot](#shapeslot) | refused | How far the overhangs move the surface, in blocks; its range starts at 0 or more. |
-| `overhang` | [OverhangSettings](#overhangsettings) | refused |  |
+| `overhang` | [OverhangSettings](#overhangsettings) | refused | The noise that makes the overhangs. |
 
 ## ShapeSlot
 
@@ -264,7 +264,7 @@ A field and the values the generator keeps it between, whatever the packs add to
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `value` | [FieldNode](#fieldnode) | refused |  |
+| `value` | [FieldNode](#fieldnode) | refused | The field itself, a value for each block column. |
 | `range` | `(…)` of number, number | refused | Lowest and highest. |
 
 ## OverhangSettings
@@ -273,7 +273,7 @@ The one 3D noise of the terrain: overhangs and small cliffs.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `noise` | [NoiseSettings](#noisesettings) | refused |  |
+| `noise` | [NoiseSettings](#noisesettings) | refused | Read in three dimensions: its `period` is the size of the overhangs. |
 | `y_scale` | number | refused | y is multiplied by this before the noise is read (0.5 stretches it vertically), 0.25 to 4; a power of two keeps the product exact. |
 
 ## NoiseSettings
@@ -296,7 +296,7 @@ themselves, those with a `depth` the sea's.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `name` | text | refused | `namespace:path`, unique. |
-| `climate` | [BiomeClimate](#biomeclimate) | refused |  |
+| `climate` | [BiomeClimate](#biomeclimate) | refused | Where it is: each column takes the biome whose climate is nearest to its own. |
 | `top` | text | refused | Block right under air, by name. |
 | `filler` | text | refused | The next solid blocks under the top one, by name. |
 | `shore` | [BiomeShore](#biomeshore) | allowed | This biome's own shore; left out, the file's `shore_block`. |
@@ -308,9 +308,9 @@ Climate point of a biome.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `temperature` | number | refused |  |
-| `humidity` | number | refused |  |
-| `erosion` | number | refused |  |
+| `temperature` | number | refused | Compared to the climate's `temperature` field. |
+| `humidity` | number | refused | Compared to the climate's `humidity` field. |
+| `erosion` | number | refused | Compared to the climate's `erosion` field. |
 | `spread` | [BiomeSpread](#biomespread) | allowed | A box around the point (Minecraft's climate intervals): its half width on each axis, 0 to 2; a climate inside the box is at distance 0 from the biome, one outside at its distance to the box. Left out: the point alone (what every biome was before), so a biome a mod adds with a box keeps its region without moving the others' borders inside it. |
 
 ## BiomeSpread
@@ -511,7 +511,7 @@ A noise that gathers features into groves.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `noise` | [NoiseSettings](#noisesettings) | refused |  |
+| `noise` | [NoiseSettings](#noisesettings) | refused | One value for each block column: features gather where it is high. |
 | `low` | number | refused | At or below this noise value, no feature. |
 | `high` | number | refused | At or above this noise value, the full chance. |
 
@@ -561,7 +561,7 @@ feature takes, and gives up when that leaves it less than its lowest height.
 | `groves` | [Groves](#groves) | allowed | Patches: the chance is multiplied by this noise mapped from `low` (0) to `high` (1), clamped; left out, the chance is even. |
 | `depth` | [Span](#span) | allowed | How many cells of the sea lie over the ground (1 to `1024`: nowhere in a world without one); left out, only ground without any. |
 | `on` | [ScatterBase](#scatterbase) | allowed | Where its stacks start. |
-| `stacks` | list of [ScatterStack](#scatterstack) | refused |  |
+| `stacks` | list of [ScatterStack](#scatterstack) | refused | What it may leave in a column, one of them drawn by weight. |
 
 ## ScatterBase
 
@@ -590,9 +590,9 @@ What a scatter leaves in a block column.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `band` | [CaveBand](#caveband) | refused |  |
+| `band` | [CaveBand](#caveband) | refused | The heights caves may reach. |
 | `region` | [CaveRegion](#caveregion) | allowed | Caves only where this noise is above its threshold; `None`: everywhere in the band. |
-| `terms` | list of [CaveTerm](#caveterm) | refused |  |
+| `terms` | list of [CaveTerm](#caveterm) | refused | What carves the caves, or keeps rock in them. |
 | `biomes` | list of [CaveBiome](#cavebiome) | allowed | What caves look like by depth and climate; none: bare rock everywhere. |
 | `entrances` | [CaveEntrances](#caveentrances) | allowed | Sited descents from the surface into the caves; none: caves stay sealed. |
 | `pools` | list of [CavePools](#cavepools) | allowed | Still fluid lying in the caves; none: dry caves. |
@@ -615,7 +615,7 @@ uniform solid terrain (the main dial of the chunks caves cost).
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `noise` | [NoiseSettings](#noisesettings) | refused |  |
+| `noise` | [NoiseSettings](#noisesettings) | refused | One value for each block column. |
 | `threshold` | number | refused | Caves where the noise is above this, -1 to 1. |
 
 ## CaveTerm
@@ -629,8 +629,8 @@ zero sheets share (`max(|a|, |b|) < width`).
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `a` | [NoiseSettings](#noisesettings) | refused |  |
-| `b` | [NoiseSettings](#noisesettings) | refused |  |
+| `a` | [NoiseSettings](#noisesettings) | refused | The first of the two noises. |
+| `b` | [NoiseSettings](#noisesettings) | refused | The second one, with a salt of its own. |
 | `y_scale` | number | refused | Height scale of both noises: 0.25 to 4. |
 | `width` | number | refused | How near zero: 0 to 0.5 (wider tubes). |
 
@@ -640,12 +640,12 @@ Thin tunnels in patches: tunnels where a third noise, `gate`, is above `gate_thr
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `a` | [NoiseSettings](#noisesettings) | refused |  |
-| `b` | [NoiseSettings](#noisesettings) | refused |  |
-| `gate` | [NoiseSettings](#noisesettings) | refused |  |
+| `a` | [NoiseSettings](#noisesettings) | refused | The first of the two noises whose shared zeros are the tunnels. |
+| `b` | [NoiseSettings](#noisesettings) | refused | The second one, with a salt of its own. |
+| `gate` | [NoiseSettings](#noisesettings) | refused | The noise that says where these tunnels are. |
 | `gate_threshold` | number | refused | -1 to 1. |
-| `y_scale` | number | refused |  |
-| `width` | number | refused |  |
+| `y_scale` | number | refused | Height scale of the noises: 0.25 to 4. |
+| `width` | number | refused | How near zero both must be, above 0 to 0.5: more makes wider tunnels. |
 
 ### `chambers`
 
@@ -654,8 +654,8 @@ over the `taper` blocks below the band's top, so chambers shrink toward the surf
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `noise` | [NoiseSettings](#noisesettings) | refused |  |
-| `y_scale` | number | refused |  |
+| `noise` | [NoiseSettings](#noisesettings) | refused | A cavity is where it is high: its `period` is their size. |
+| `y_scale` | number | refused | Height scale of the noise, 0.25 to 4: above 1, flatter cavities. |
 | `threshold` | number | refused | -1 to 1. |
 | `taper` | whole number | refused | 0 to 256 blocks. |
 
@@ -665,8 +665,8 @@ Rock kept inside caves where a noise is above `threshold`: columns and ribs.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `noise` | [NoiseSettings](#noisesettings) | refused |  |
-| `y_scale` | number | refused |  |
+| `noise` | [NoiseSettings](#noisesettings) | refused | Rock stays where it is high: its `period` is the pillars' size. |
+| `y_scale` | number | refused | Height scale of the noise, 0.25 to 4: below 1, taller pillars. |
 | `threshold` | number | refused | -1 to 1. |
 
 ## CaveBiome
@@ -676,7 +676,7 @@ One cave biome.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `name` | text | refused | `namespace:path`, unique among cave biomes. |
-| `climate` | [CaveClimate](#caveclimate) | refused |  |
+| `climate` | [CaveClimate](#caveclimate) | refused | Of the biomes allowed at a depth, the one whose climate is nearest to the column's is taken. |
 | `depth` | [CaveDepth](#cavedepth) | refused | The blocks below the column's top where the biome may be: `min` to `max`. |
 | `floor` | [CaveCover](#cavecover) | allowed | The solid cell under cave air. |
 | `ceiling` | [CaveCover](#cavecover) | allowed | The solid cell over cave air. |
@@ -717,7 +717,7 @@ A 2D noise making soft-edged patches.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `noise` | [NoiseSettings](#noisesettings) | refused |  |
+| `noise` | [NoiseSettings](#noisesettings) | refused | One value for each block column. |
 | `threshold` | number | refused | -1 to 1. |
 
 ## CaveScatter
@@ -727,7 +727,7 @@ A block scattered over a cave surface with a chance per cell.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `block` | text | refused | A full opaque cube, by full state key. |
-| `on` | [CaveSurface](#cavesurface) | refused |  |
+| `on` | [CaveSurface](#cavesurface) | refused | Where it lies: `floor` or `ceiling`. |
 | `chance` | number | refused | 0 to 1; at most 0.02 for a block that emits light. |
 | `salt` | text | refused | Name hashed into the seed for this scatter's cells: unique among every salt of the file. |
 
@@ -750,7 +750,7 @@ air ends; in one gap the hanging stack comes first and the rising one takes what
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `block` | text | refused | A block type with `half` (its `[half=bottom]` and `[half=top]` states), by name: a `tapered` stack, its segments standing on each other. |
-| `from` | [CaveSurface](#cavesurface) | refused |  |
+| `from` | [CaveSurface](#cavesurface) | refused | Where it starts: `floor` (rising) or `ceiling` (hanging). |
 | `length` | [CaveLength](#cavelength) | refused | 1 to 8 blocks. |
 | `chance` | number | refused | The chance of each floor or ceiling cell, 0 to 1. |
 | `salt` | text | refused | Name hashed into the seed: unique among every salt of the file. |
@@ -774,7 +774,7 @@ the column's sides). Where two meet, a fixed priority of their hashes decides ea
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `block` | text | refused | A full opaque cube, by full state key. |
-| `from` | [CaveSurface](#cavesurface) | refused |  |
+| `from` | [CaveSurface](#cavesurface) | refused | Where it starts: `floor` (rising) or `ceiling` (hanging). |
 | `radius` | [CaveLength](#cavelength) | refused | 1 to 3 blocks. |
 | `height` | [CaveLength](#cavelength) | refused | 1 to 8 blocks. |
 | `tiers` | list of `(…)` of number, whole number | allowed | Its outline, from its foot: `(share, less)` is `less` blocks narrower than `radius` up to that `share` of its height (0 to 1, growing). Past the last, one column. Left out: whole over its first fifth, one block less up to three fifths. `[(1.0, 0)]` is a pillar. |
@@ -791,8 +791,8 @@ search: 48, above_sea: 4, max_slope: 3, salt: ".."))`.
 |---|---|---|---|
 | `cell` | whole number | refused | At most one entrance per square of this side (32, 64, 128 or 256 blocks), in one of its chunk columns chosen by a hash. |
 | `chance` | number | refused | The chance a cell's site is tried, 0 to 1. |
-| `mouth` | [CaveLength](#cavelength) | refused | The descent's radius at the surface and at its bottom: 1 to 4 blocks each. |
-| `throat` | [CaveLength](#cavelength) | refused |  |
+| `mouth` | [CaveLength](#cavelength) | refused | The descent's radius at the surface, 1 to 4 blocks. |
+| `throat` | [CaveLength](#cavelength) | refused | The descent's radius at its bottom, 1 to 4 blocks. |
 | `slope` | number | refused | Blocks down per block across along each leg of the descent: 0.25 to 2 (1 is a 45° slope). |
 | `min_run` | whole number | `6` | A leg shorter than this across turns to the other side of the chunk column, 0 to 16 blocks: 0 leaves the descent some steep turns on the spot. |
 | `depth` | [CaveLength](#cavelength) | refused | How far below the cave band's top at the mouth the descent aims: 0 to 32 blocks. |
@@ -809,7 +809,7 @@ noise: (..), threshold: 0.3, rim: 0.2)`. Where two families meet, the first list
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `fluid` | text | refused | A block with the `fluid` trait, by name: its source is what lies there. |
-| `surfaces` | [PoolSurfaces](#poolsurfaces) | refused |  |
+| `surfaces` | [PoolSurfaces](#poolsurfaces) | refused | The heights the pools' surfaces may be at. |
 | `depth` | whole number | refused | The cells of fluid at a bowl's deepest: 1 to 32. |
 | `bed` | whole number | refused | The rock kept under the fluid where a cave would open: 1 to 4 blocks. |
 | `noise` | [NoiseSettings](#noisesettings) | refused | Where the pools lie at each height; every height draws its own from this one's salt. |
@@ -823,6 +823,6 @@ The heights of the highest cells of fluid: `lowest`, then one every `every` bloc
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `lowest` | whole number | refused |  |
-| `highest` | whole number | refused |  |
+| `lowest` | whole number | refused | The lowest height of a surface, inside the world. |
+| `highest` | whole number | refused | No surface is above this height, inside the world. |
 | `every` | whole number | refused | At least 16, and more than `depth + bed`. |

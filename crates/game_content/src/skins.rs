@@ -118,7 +118,9 @@ pub struct BodyShape {
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SkinLayer {
+    /// The category it belongs to, one the character lists: a look wears one layer of each at most.
     pub category: String,
+    /// The body shape its image is laid out for: only a look of that shape wears it.
     pub shape: String,
     /// PNG relative to the pack directory, encoded as `docs/specs/characters.md` says.
     pub image: String,
@@ -140,6 +142,7 @@ pub struct GeometryPart {
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Look {
+    /// The body shape, one the character defines.
     pub shape: String,
     /// Category -> layer id.
     pub layers: BTreeMap<String, String>,

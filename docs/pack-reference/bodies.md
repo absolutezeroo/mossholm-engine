@@ -12,20 +12,20 @@ engine's own.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `based_on` | text | allowed | Another body (`pack:name`), of this pack or of one it depends on: what it says holds here too, field by field, unless this file says otherwise. |
-| `width` | number of blocks | allowed | Half of its box's width, on X and on Z. |
-| `height` | number of blocks | allowed |  |
+| `width` | number of blocks | allowed | Its box's width, on X and on Z. |
+| `height` | number of blocks | allowed | Its box's height, from its feet. |
 | `eyes` | number of blocks | allowed | Its eyes above its feet, inside its box. |
 | `reach` | number of blocks | allowed | How far from its eyes it edits. |
-| `postures` | [BodyPostures](#bodypostures) | allowed |  |
-| `walk` | [BodyWalk](#bodywalk) | allowed |  |
-| `air` | [BodyAir](#bodyair) | allowed |  |
-| `jump` | [BodyJump](#bodyjump) | allowed |  |
-| `fall` | [BodyFall](#bodyfall) | allowed |  |
-| `swim` | [BodySwim](#bodyswim) | allowed |  |
-| `climb` | [BodyClimb](#bodyclimb) | allowed |  |
-| `fly` | [BodyFly](#bodyfly) | allowed |  |
-| `feels` | [BodyFeels](#bodyfeels) | allowed |  |
-| `can` | [BodyCan](#bodycan) | allowed |  |
+| `postures` | [BodyPostures](#bodypostures) | allowed | Its box and its eyes while it sneaks, swims or flies. |
+| `walk` | [BodyWalk](#bodywalk) | allowed | How it moves on the ground. |
+| `air` | [BodyAir](#bodyair) | allowed | How it moves off the ground, neither swimming, climbing nor flying. |
+| `jump` | [BodyJump](#bodyjump) | allowed | How it jumps. |
+| `fall` | [BodyFall](#bodyfall) | allowed | How it falls. |
+| `swim` | [BodySwim](#bodyswim) | allowed | How it moves in a fluid. |
+| `climb` | [BodyClimb](#bodyclimb) | allowed | How it moves on a block that is climbed. |
+| `fly` | [BodyFly](#bodyfly) | allowed | How it moves flying. |
+| `feels` | [BodyFeels](#bodyfeels) | allowed | How much of what blocks do to a body it feels. |
+| `can` | [BodyCan](#bodycan) | allowed | What it is capable of. |
 
 ## BodyPostures
 
@@ -59,10 +59,10 @@ On ordinary ground: a floor's surface scales it (ADR 0051).
 | `half_life_ms` | whole number, 0 to 65535 | allowed | How long it takes to lose half of the difference with the speed it aims for. |
 | `step_up` | number of blocks | allowed | The highest rise it steps onto; 0: none. |
 | `step_down` | number of blocks | allowed | The deepest drop it follows on its feet instead of falling; 0: none. As `step_up`. |
-| `backward` | number | allowed | The share of its speeds it reaches going backward, and sideways. |
-| `sideways` | number | allowed |  |
+| `backward` | number | allowed | The share of its speeds it reaches going backward. |
+| `sideways` | number | allowed | The share of its speeds it reaches going sideways. |
 | `stop_half_life_ms` | whole number, 0 to 65535 | allowed | `half_life_ms` while it asks for no direction: how long it takes to stop. |
-| `edge_guard` | [EdgeGuard](#edgeguard) | allowed |  |
+| `edge_guard` | [EdgeGuard](#edgeguard) | allowed | When it refuses a step that would leave nothing under it: `never`, `sneaking` or `always`. |
 
 ## EdgeGuard
 
@@ -83,9 +83,9 @@ Off the ground.
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `speed` | number | allowed | The share of its walk's speed it reaches by its own effort; 0: it does not steer. |
-| `sprint` | number | allowed | The share of `speed` it reaches holding its sprint, and sneaking; the whole of it when left out. |
-| `sneak` | number | allowed |  |
-| `half_life_ms` | whole number, 0 to 65535 | allowed |  |
+| `sprint` | number | allowed | The share of `speed` it reaches holding its sprint; the whole of it when left out. |
+| `sneak` | number | allowed | The share of `speed` it reaches sneaking; the whole of it when left out. |
+| `half_life_ms` | whole number, 0 to 65535 | allowed | How long it takes to lose half of the difference with the speed it aims for. |
 
 ## BodyJump
 
@@ -111,10 +111,10 @@ In a fluid, whose own motion sets the speeds (ADR 0047).
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `speed` | number | allowed | The shares of the fluid's own speeds: its stroke, sprinting, rising, and what its current carries it at. |
-| `sprint` | number | allowed |  |
-| `rise` | number | allowed |  |
-| `current` | number | allowed |  |
+| `speed` | number | allowed | The share of the fluid's own swimming speed its stroke reaches. |
+| `sprint` | number | allowed | The share of the fluid's own sprinting speed it reaches. |
+| `rise` | number | allowed | The share of the fluid's own rising speed it reaches. |
+| `current` | number | allowed | The share of the current's speed it is carried at; 0: the current does not move it. |
 | `sink` | number | allowed | The share of the speed it sinks at by itself; below 0, it floats up. |
 | `wade_depth` | number of blocks | allowed | The deepest fluid it jumps from as on dry ground. |
 | `ledge_reach` | number of blocks | allowed | How far up it looks for a way out of the fluid. |
@@ -124,12 +124,12 @@ In a fluid, whose own motion sets the speeds (ADR 0047).
 
 The shares of a block's own climbing speeds (ADR 0051).
 
-| Field | Value | Left out |
-|---|---|---|
-| `up` | number | allowed |
-| `down` | number | allowed |
-| `sideways` | number | allowed |
-| `sneak_down` | number | allowed |
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `up` | number | allowed | The share of the block's `up`. |
+| `down` | number | allowed | The share of the block's `down`. |
+| `sideways` | number | allowed | The share of the block's `sideways`. |
+| `sneak_down` | number | allowed | The share of the block's `sneak_down`; 0: it holds on. |
 
 ## BodyFly
 
@@ -137,22 +137,22 @@ Flying at the base speed level, which the others scale (ADR 0026).
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
-| `speed` | number | allowed |  |
+| `speed` | number | allowed | The speed it reaches across, in blocks per second. |
 | `sprint` | number | allowed | The share of `speed` its sprint reaches. |
-| `vertical` | number | allowed |  |
-| `half_life_ms` | whole number, 0 to 65535 | allowed |  |
+| `vertical` | number | allowed | The speed it reaches going up or down, in blocks per second. |
+| `half_life_ms` | whole number, 0 to 65535 | allowed | How long it takes to lose half of the difference with the speed it aims for. |
 
 ## BodyFeels
 
 How much of what blocks do to a body it feels (ADR 0051); 0: nothing of it.
 
-| Field | Value | Left out |
-|---|---|---|
-| `slip` | number | allowed |
-| `bounce` | number | allowed |
-| `drag` | number | allowed |
-| `carries` | number | allowed |
-| `lift` | number | allowed |
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `slip` | number | allowed | How much the ground's `slip` changes how it holds on: 1 all of it, 0 as on ordinary ground. |
+| `bounce` | number | allowed | How much of a block's `bounce` it keeps: 1 all of it, 0 it lands. |
+| `drag` | number | allowed | How much a block's `drag` slows it: 1 all of it, 0 it goes through as through air. |
+| `carries` | number | allowed | The share of the speed at which a block that `carries` takes it along; 0: it stays. |
+| `lift` | number | allowed | The share of the speed at which a block's `lift` pushes it; 0: it is not pushed. |
 
 ## BodyCan
 

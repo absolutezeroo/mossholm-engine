@@ -160,8 +160,11 @@ impl BodySlot {
 pub struct AnimationsFile {
     /// `pack:name` of `characters/<name>.ron`: this pack's, or one it depends on.
     pub character: String,
+    /// The clip of each movement of the whole body, by its name.
     #[serde(default)]
     pub body: BTreeMap<BodySlot, BodyClip>,
+    /// What an arm plays as it mines, by what is in hand: an entry for the item goes before one for
+    /// its class, and that before one for anything.
     #[serde(default)]
     pub mine: Vec<StrikeClip>,
     /// Placing a block, or using one. An item without one strikes as it mines.
@@ -197,6 +200,7 @@ pub struct BodyClip {
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StrikeClip {
+    /// The clip's name in its model.
     pub clip: String,
     /// As [`BodyClip::model`].
     #[serde(default)]
@@ -209,6 +213,7 @@ pub struct StrikeClip {
     /// it sees `clip`.
     #[serde(default)]
     pub first_person: Option<String>,
+    /// What must be in hand for it; anything, without it.
     #[serde(default)]
     pub with: InHand,
 }
@@ -219,6 +224,7 @@ pub struct StrikeClip {
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct HoldClip {
+    /// The clip's name in its model.
     pub clip: String,
     /// As [`BodyClip::model`].
     #[serde(default)]
@@ -236,6 +242,7 @@ pub struct HoldClip {
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EmoteClip {
+    /// The clip's name in its model.
     pub clip: String,
     /// As [`BodyClip::model`].
     #[serde(default)]

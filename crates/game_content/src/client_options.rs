@@ -79,6 +79,7 @@ pub struct ClientSettingsDef {
 pub struct ClientSetting {
     /// `[a-z0-9_]+`, unique in the pack: its name in the player's file, under the pack's id.
     pub name: String,
+    /// What it holds: a switch, a number, a text or a choice, with its default.
     pub kind: SettingKind,
     /// The game's page that shows it too, besides the pack's own.
     #[serde(default)]
@@ -138,20 +139,25 @@ pub enum OptionLevel {
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub enum SettingKind {
-    Switch {
-        default: bool,
-    },
+    /// On or off.
+    Switch { default: bool },
     Integer {
+        /// The lowest value.
         min: i64,
+        /// The highest value.
         max: i64,
+        /// Its value until the player changes it.
         default: i64,
         /// One step of the slider.
         #[serde(default = "one")]
         step: i64,
     },
     Decimal {
+        /// The lowest value.
         min: f32,
+        /// The highest value.
         max: f32,
+        /// Its value until the player changes it.
         default: f32,
         /// One step of the slider; 0 lets the menu choose.
         #[serde(default)]
@@ -164,6 +170,7 @@ pub enum SettingKind {
         exponential: bool,
     },
     Text {
+        /// Its value until the player changes it.
         #[serde(default)]
         default: String,
         /// In characters.

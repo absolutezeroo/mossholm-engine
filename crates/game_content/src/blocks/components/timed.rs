@@ -57,6 +57,7 @@ impl TimedSpan {
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TimedSpeed {
+    /// What must be true for the speed to change.
     #[serde(rename = "if")]
     pub test: ResponseTest,
     /// In a hundredth of its speed without it, 1 to [`MAX_TIMED_PERCENT`]: 50 is half as fast, 200
