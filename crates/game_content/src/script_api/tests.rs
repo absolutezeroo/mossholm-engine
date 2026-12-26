@@ -59,8 +59,14 @@ fn the_three_files_hold_every_entry() {
             );
         }
         for command in module.commands {
-            let case = format!("{}-{}", module.name, command.name);
-            assert!(wit.contains(&format!("{case}({case}-command)")), "{case}");
+            let case = format!("{}-{}", module.name, command.name.replace('_', "-"));
+            // One that takes nothing is a case alone.
+            let written = if command.takes.is_empty() {
+                format!("        {case},\n")
+            } else {
+                format!("{case}({case}-command)")
+            };
+            assert!(wit.contains(&written), "{case}");
         }
         let members = (module.events.iter())
             .map(|event| format!("on_{}", event.name))

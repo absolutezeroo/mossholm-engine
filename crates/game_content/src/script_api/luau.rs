@@ -23,6 +23,7 @@ pub(super) const fn kind(of: Kind) -> &'static str {
         Kind::Gauge => "GaugeName",
         Kind::Status => "StatusName",
         Kind::Harm => "HarmName",
+        Kind::Weather => "WeatherName",
         Kind::Amount => "number",
     }
 }
@@ -78,6 +79,7 @@ pub(super) fn write() -> String {
          export type GaugeName = string\n\
          export type StatusName = string\n\
          export type HarmName = string\n\
+         export type WeatherName = string\n\
          --- What `storage` keeps: a table holds these, under strings or numbers.\n\
          export type Value = number | string | boolean | {{ [any]: any }}\n",
     );

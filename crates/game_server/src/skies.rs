@@ -11,7 +11,7 @@ mod weather;
 
 pub use day::WorldDay;
 pub use weather::WorldWeather;
-pub(crate) use weather::{MAX_FORCED, Refused};
+pub(crate) use weather::{MAX_FORCED, Refused, Stretch};
 
 pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<WorldDay>()

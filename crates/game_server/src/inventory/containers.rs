@@ -31,6 +31,13 @@ const PRUNED_PER_TICK: usize = 64;
 #[derive(Resource, Default, Debug)]
 pub(crate) struct ContainerBlocks(BTreeMap<BlockId, u16>);
 
+impl ContainerBlocks {
+    /// Each block that holds stacks, with the screen it opens.
+    pub(crate) fn screens(&self) -> impl Iterator<Item = (BlockId, u16)> {
+        self.0.iter().map(|(&block, &screen)| (block, screen))
+    }
+}
+
 /// A cell's container, from the moment something needed it until it is found that its chunk
 /// left memory: what it holds stays true meanwhile, only the item system changes it.
 enum Stored {
@@ -54,21 +61,31 @@ pub(crate) struct Containers {
 
 impl Containers {
     /// The stacks of `cell`, once read.
-    pub(super) fn get(&self, cell: BlockPos) -> Option<&Inventory> {
+    pub(crate) fn get(&self, cell: BlockPos) -> Option<&Inventory> {
         match self.held.get(&cell)? {
             Stored::Ready(inventory) => Some(inventory),
             Stored::Ask | Stored::Reading(_) | Stored::Unreadable => None,
         }
     }
 
-    pub(super) fn get_mut(&mut self, cell: BlockPos) -> Option<&mut Inventory> {
+    pub(crate) fn get_mut(&mut self, cell: BlockPos) -> Option<&mut Inventory> {
         match self.held.get_mut(&cell)? {
             Stored::Ready(inventory) => Some(inventory),
             Stored::Ask | Stored::Reading(_) | Stored::Unreadable => None,
         }
     }
 
-    fn want(&mut self, cell: BlockPos) {
+    /// Whether the stacks of `cell` are being read, `false` once they are; `None` when they
+    /// cannot be, or were let go.
+    pub(crate) fn reading(&self, cell: BlockPos) -> Option<bool> {
+        match self.held.get(&cell)? {
+            Stored::Ask | Stored::Reading(_) => Some(true),
+            Stored::Ready(_) => Some(false),
+            Stored::Unreadable => None,
+        }
+    }
+
+    pub(crate) fn want(&mut self, cell: BlockPos) {
         if let Entry::Vacant(free) = self.held.entry(cell) {
             free.insert(Stored::Ask);
             self.pending.insert(cell);
@@ -132,7 +149,7 @@ impl Containers {
 
     /// Says in `holds` whether `cell` is known to hold nothing: to be called at once after any
     /// change of its stacks, the next edit reads it.
-    pub(super) fn note(&self, cell: BlockPos, holds: &mut EditHolds) {
+    pub(crate) fn note(&self, cell: BlockPos, holds: &mut EditHolds) {
         if self
             .get(cell)
             .is_some_and(|inventory| inventory.iter().next().is_none())
@@ -145,7 +162,7 @@ impl Containers {
 }
 
 /// Finds the ids of the blocks that hold stacks, when the world's content arrives.
-pub(super) fn follow_content(
+pub(crate) fn follow_content(
     rules: Option<Res<'_, BlockContainers>>,
     blocks: Option<Res<'_, Blocks>>,
     screens: Res<'_, PackScreens>,
@@ -172,7 +189,7 @@ pub(super) fn follow_content(
 
 /// Takes what the frame's edits asked and used, moves each read on, forgets some cells whose
 /// chunk left, then opens the screens that waited and closes those that may not stay.
-pub(super) fn serve_containers(
+pub(crate) fn serve_containers(
     mut containers: ResMut<'_, Containers>,
     mut holds: ResMut<'_, EditHolds>,
     mut players: Query<'_, '_, (&mut ScreenSession, &SimPos, Option<&BodyState>)>,

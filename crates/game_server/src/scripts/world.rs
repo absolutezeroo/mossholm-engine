@@ -1,19 +1,22 @@
 //! The world as a script reads it: lent to the runtime for the length of a tick's calls, as it
 //! asks to own what it is given.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use bevy::prelude::Entity;
 use game_content::blocks::ScriptParam;
 use game_content::gauges::GaugeTable;
 use game_script::ScriptWorld;
-use game_sim::{Gauges, Statuses, TICK_HZ, Tick, VoxelWorld};
+use game_sim::{Gauges, Items, Statuses, TICK_HZ, Tick, VoxelWorld};
 use game_voxel::{BlockPos, BlockRegistry};
 
 use crate::gauges::PlayerGauges;
-use crate::inventory::Inventory;
+use crate::inventory::{self, Containers, Inventory};
 use crate::mechanisms::BlockScripts;
+
+use super::containers::BlockSlots;
+use super::sky::SkyView;
 
 /// A player as scripts see it.
 pub(super) struct Seen {
@@ -86,6 +89,22 @@ pub(super) struct Looked {
     pub scripted: BlockScripts,
     /// The gauges' names and bounds, which [`Vitals`] are numbered by.
     pub gauge_names: Arc<GaugeTable>,
+    pub sky: SkyView,
+    /// The containers held, lent for the length of the calls; none while an edit is decided.
+    pub containers: Containers,
+    pub container_slots: BlockSlots,
+    /// The item types, which say how many of one a slot holds.
+    pub items: Arc<Items>,
+}
+
+impl Looked {
+    /// The stacks of the container of a cell, once read, with the slots it counts.
+    fn container(&self, (x, y, z): (i32, i32, i32)) -> Option<(&Inventory, u16)> {
+        let pos = BlockPos::new(x, y, z);
+        let cell = pos.is_in_world().then(|| self.world.cell(pos)).flatten()?;
+        let slots = *self.container_slots.get(&cell.first)?;
+        Some((self.containers.get(pos)?, slots))
+    }
 }
 
 impl ScriptWorld for Looked {
@@ -136,6 +155,44 @@ impl ScriptWorld for Looked {
 
     fn status_left(&self, player: u32, status: &str) -> Option<f64> {
         self.players.get(&player)?.vitals.status(status)?.1
+    }
+
+    fn container_count(&self, at: (i32, i32, i32), item: &str) -> Option<u32> {
+        let (stacks, slots) = self.container(at)?;
+        Some(inventory::held(stacks, slots, item))
+    }
+
+    fn container_space(&self, at: (i32, i32, i32), item: &str) -> Option<u32> {
+        let (stacks, slots) = self.container(at)?;
+        let kind = self.items.get(self.items.id_of(item)?)?;
+        Some(inventory::room(stacks, slots, item, kind.max_stack))
+    }
+
+    fn container_items(&self, at: (i32, i32, i32)) -> Vec<String> {
+        let Some((stacks, slots)) = self.container(at) else {
+            return Vec::new();
+        };
+        let names: BTreeSet<&str> = (stacks.iter())
+            .filter(|(slot, _)| *slot < slots)
+            .map(|(_, stack)| stack.name.as_str())
+            .collect();
+        names.into_iter().map(str::to_owned).collect()
+    }
+
+    fn hour(&self) -> f64 {
+        self.sky.hour
+    }
+
+    fn day(&self) -> u32 {
+        self.sky.day
+    }
+
+    fn weather(&self) -> Option<String> {
+        self.sky.weather.clone()
+    }
+
+    fn weather_left(&self) -> Option<f64> {
+        self.sky.weather_left
     }
 
     fn players(&self) -> Vec<u32> {

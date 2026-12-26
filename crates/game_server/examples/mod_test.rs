@@ -162,6 +162,34 @@ impl ScriptWorld for Played {
         None
     }
 
+    fn container_count(&self, _: (i32, i32, i32), _: &str) -> Option<u32> {
+        None
+    }
+
+    fn container_space(&self, _: (i32, i32, i32), _: &str) -> Option<u32> {
+        None
+    }
+
+    fn container_items(&self, _: (i32, i32, i32)) -> Vec<String> {
+        Vec::new()
+    }
+
+    fn hour(&self) -> f64 {
+        12.0
+    }
+
+    fn day(&self) -> u32 {
+        1
+    }
+
+    fn weather(&self) -> Option<String> {
+        None
+    }
+
+    fn weather_left(&self) -> Option<f64> {
+        None
+    }
+
     fn players(&self) -> Vec<u32> {
         self.players.iter().copied().collect()
     }
@@ -206,6 +234,15 @@ fn name(command: &Command) -> &'static str {
         Command::SoundsPlay(_) => "sounds.play",
         Command::EmotesPlay(_) => "emotes.play",
         Command::EmotesOffer(_) => "emotes.offer",
+        Command::ContainersLoad(_) => "containers.load",
+        Command::ContainersGive(_) => "containers.give",
+        Command::ContainersTake(_) => "containers.take",
+        Command::ContainersDeposit(_) => "containers.deposit",
+        Command::ContainersWithdraw(_) => "containers.withdraw",
+        Command::TimeSet(_) => "time.set",
+        Command::TimeSetRate(_) => "time.set_rate",
+        Command::WeatherSet(_) => "weather.set",
+        Command::WeatherFree => "weather.free",
         Command::GaugesAdd(_) => "gauges.add",
         Command::GaugesSet(_) => "gauges.set",
         Command::StatusesGive(_) => "statuses.give",

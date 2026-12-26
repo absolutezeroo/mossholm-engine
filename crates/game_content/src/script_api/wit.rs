@@ -28,6 +28,7 @@ const fn kind(of: Kind) -> &'static str {
         Kind::Gauge => "gauge-name",
         Kind::Status => "status-name",
         Kind::Harm => "harm-name",
+        Kind::Weather => "weather-name",
     }
 }
 
@@ -84,6 +85,7 @@ pub(super) fn write() -> String {
          \x20   type gauge-name = string;\n\
          \x20   type status-name = string;\n\
          \x20   type harm-name = string;\n\
+         \x20   type weather-name = string;\n\
          \x20   type storage-key = string;\n\
          \x20   /// A saved value as the guest writes it: the server keeps the bytes unread.\n\
          \x20   type stored-value = list<u8>;\n"
@@ -98,6 +100,11 @@ pub(super) fn write() -> String {
         }
         for command in module.commands {
             let case = format!("{}-{}", module.name, kebab(command.name));
+            // WIT has no empty record: a command that takes nothing is a case alone.
+            if command.takes.is_empty() {
+                let _ = writeln!(variant, "        /// {}\n        {case},", command.doc);
+                continue;
+            }
             record(
                 &mut out,
                 command.doc,
