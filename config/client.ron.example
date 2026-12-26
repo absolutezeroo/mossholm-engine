@@ -335,6 +335,9 @@
         // What falls from the sky: "off", "near" (5 blocks around) or "far" (10 blocks, heavier for
         // the graphics card).
         // precipitation: "near",
+        // Strikes of a storm: "off", "reduced" (the strike alone) or "full" (the whole sky lights up a
+        // little, once a second at most).
+        // flashes: "reduced",
     ),
     // The far view: the land the server sends as surface tiles beyond the full chunks.
     far_view: (

@@ -100,6 +100,16 @@ impl Falling {
     pub const BLOCKS: u8 = 4;
 }
 
+/// The strikes seen in a weather.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Strikes {
+    /// How many are seen from one place, on average.
+    pub per_minute: f32,
+    pub color: Rgb,
+    /// The light each asks for over the whole sky, a share of full day: the client gives less.
+    pub flash: f32,
+}
+
 /// What a weather looks like.
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct WeatherLook {
@@ -114,6 +124,7 @@ pub struct WeatherLook {
     /// What falls where the rules say warm, and where they say cold.
     pub warm: Option<Falling>,
     pub cold: Option<Falling>,
+    pub strikes: Option<Strikes>,
 }
 
 impl WeatherLook {

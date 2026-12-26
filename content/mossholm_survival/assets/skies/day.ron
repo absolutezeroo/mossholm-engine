@@ -134,6 +134,7 @@
                 warm: (texture: "streaks", speed: 18.0, slant: 0.25, splash: true),
                 cold: (texture: "flakes", speed: 4.0, slant: 0.27, sway: 0.3),
             ),
+            strikes: (per_minute: 2, color: "#dfe6ff", flash: 0.06),
         ),
     },
     // No `fog`: clear weather starts it where the player's settings say.

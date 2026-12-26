@@ -27,7 +27,7 @@ use crate::net::players::smoothing::OtherPlayersSettings;
 use crate::player::camera::OrbitCameraSettings;
 use crate::player::control::FlyControls;
 use crate::shading::fog::FogSettings;
-use crate::shading::sky::options::{Clouds, Precipitation, SkySettings};
+use crate::shading::sky::options::{Clouds, Flashes, Precipitation, SkySettings};
 use crate::terrain::fall::FallSettings;
 use crate::terrain::far::FarViewSettings;
 use crate::terrain::meshing::{MAX_VIEW_BONUS, MeshingSettings};
@@ -481,6 +481,12 @@ section! {
         /// What falls from the sky: "off", "near" (5 blocks around) or "far" (10 blocks, heavier for
         /// the graphics card).
         precipitation: Precipitation = Any => {
+            page: Page::Video,
+            level: Level::Player,
+        },
+        /// Strikes of a storm: "off", "reduced" (the strike alone) or "full" (the whole sky lights up a
+        /// little, once a second at most).
+        flashes: Flashes = Any => {
             page: Page::Video,
             level: Level::Player,
         },

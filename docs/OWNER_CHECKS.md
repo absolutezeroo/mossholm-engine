@@ -92,6 +92,11 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     roof and into a house: dry inside, still falling outside the window? Break the roof, then put it back. At
     night, is it dim enough? Then the cost on a weak card: `cargo xtask fly-bench` in the rain with off, near, far.
     The pictures come from `tools/sky_textures/build.py`.
+11m. **Strikes and flashes** (ADR 0081, step 15). Neither built nor tested yet. `/weather set storm`, wait (2 a minute),
+    by day and by night, with Options, Video, Flashes on reduced (the default), then full, then off: does a strike
+    look right behind the hills and under the clouds, is the light of "full" soft enough, too soft? Then
+    `/time set` from noon to midnight, and `/weather set` several times in a row: the sky takes about four seconds
+    and nothing flashes; is that too slow?
 
 ## The player (10 minutes)
 

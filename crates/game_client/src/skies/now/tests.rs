@@ -1,6 +1,7 @@
 //! The sky shown: the look at the hour, the constant sky without one, and what `game/sky` holds.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
 use game_content::skies::looks::{ByHour, OpenLight, image_problem};
 use game_content::test_support::{shipped, shipped_sky_looks};
@@ -170,6 +171,7 @@ fn the_sky_is_the_weathers() {
     let mut app = app();
     app.update();
     let own = *app.world().resource::<SkyNow>();
+    let clouds = *app.world().resource::<CloudsNow>();
     let skies = shipped().skies;
     let (_, rules) = skies.world().unwrap();
     let place = (rules.weathers.iter()).position(|(name, _)| name == "mossholm_survival:storm");
@@ -179,6 +181,12 @@ fn the_sky_is_the_weathers() {
     let there = *app.world().resource::<SkyNow>();
     assert!((there.level - own.level * 0.45).abs() < 1e-5);
     assert_eq!((own.clear, there.clear), (1.0, 0.0));
+    // The clouds come with the seconds that go, not at once.
+    assert_eq!(*app.world().resource::<CloudsNow>(), clouds);
+    let mut time = app.world_mut().resource_mut::<Time<Real>>();
+    time.update_with_duration(Duration::from_secs(10));
+    app.update();
+    assert_ne!(*app.world().resource::<CloudsNow>(), clouds);
     // Out of the world.
     app.insert_resource(SkyWeather::default());
     app.update();

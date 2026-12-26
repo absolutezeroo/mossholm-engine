@@ -9,6 +9,7 @@
 
 pub mod clouds;
 pub mod falling;
+pub mod limit;
 pub mod objects;
 pub mod options;
 pub mod triangle;
@@ -99,6 +100,6 @@ impl SkyNow {
     }
 }
 
-/// The sky this frame draws. Written by `fog::fit_fog` alone.
+/// The sky this frame draws, no faster than [`limit`] lets it change. Written by `fog::fit_fog` alone.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
 pub struct DrawnSky(pub SkyNow);

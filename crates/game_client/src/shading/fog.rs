@@ -32,6 +32,7 @@ use crate::settings::ViewDistance;
 use crate::terrain::chunks::Appearances;
 
 use super::finite_clamp;
+use super::sky::limit::LimitedSky;
 use super::sky::{DrawnSky, SkyFog, SkyNow};
 
 /// The fog tunables (INV-22): `Default` is the code default, the `fog` section of the client's
@@ -171,8 +172,9 @@ pub(crate) fn fit_fog(
         Option<Res<'_, Blocks>>,
         Option<Res<'_, Appearances>>,
     ),
-    (now, state, mut own, mut drawn, clear): (
+    (now, limited, state, mut own, mut drawn, clear): (
         Res<'_, SkyNow>,
+        Option<Res<'_, LimitedSky>>,
         Option<Res<'_, State<AppState>>>,
         ResMut<'_, OpenFog>,
         ResMut<'_, DrawnSky>,
@@ -192,7 +194,8 @@ pub(crate) fn fit_fog(
     // The menus of the title are written over a sky of one known colour. An app without states
     // plays.
     let plays = state.is_none_or(|state| *state.get() == AppState::Session);
-    let open_sky = if plays { *now } else { SkyNow::default() };
+    let now = limited.map_or(*now, |limited| limited.sky);
+    let open_sky = if plays { now } else { SkyNow::default() };
     let open = sky_fog(open, open_sky.fog);
     let mut sky = open_sky;
     for (mut fog, eye) in &mut fogs {

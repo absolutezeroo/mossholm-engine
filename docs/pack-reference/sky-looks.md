@@ -222,6 +222,7 @@ are and at every hour. What it leaves out stays theirs.
 | `clouds` | [CloudChangeFile](#cloudchangefile) | allowed | The clouds. |
 | `clear` | number | allowed | How much is still seen of the discs and the stars, 0 to 1. |
 | `precipitation` | [PrecipitationFile](#precipitationfile) | allowed | What is seen to fall, as much of it as the rules of the weather say. Nothing is drawn of a weather that leaves it out. |
+| `strikes` | [StrikesFile](#strikesfile) | allowed | The strikes seen in the sky while it is there. Nothing is hit. |
 
 ## ComesFile
 
@@ -255,3 +256,13 @@ How something falls, until the first cell a body stops at, or a fluid.
 | `slant` | number | allowed | How far it goes aside, the way the clouds go, in blocks for each it falls: 0 to 0.27. |
 | `sway` | number | allowed | How far it sways to each side, in blocks: 0 to 2. |
 | `splash` | `true` or `false` | allowed | Whether it is seen to land. |
+
+## StrikesFile
+
+The strikes of a weather, at the same place at the same time for every player.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `per_minute` | number | refused | How many are seen from one place in a minute, on average: 0 to 20. |
+| `color` | text | `"#ffffff".to_owned()` | Their colour, `"#rrggbb"`. |
+| `flash` | number | allowed | The light each asks for over the whole sky, 0 to 1 of full day. The client never gives more than 0.06 nor more than one a second, and none unless the player's `sky.flashes` is "full". |

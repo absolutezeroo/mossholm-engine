@@ -290,6 +290,7 @@ fn a_disc_is_drawn_where_it_hangs() {
         stars: None,
         clouds: None,
         falling: AllFalling::default(),
+        bolt: None,
     });
     let size = UVec2::splat(90);
     let camera = || {

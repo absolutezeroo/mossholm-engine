@@ -427,6 +427,31 @@ fn what_falls_reads_its_look() {
     }
 }
 
+#[test]
+fn strikes_are_read_within_their_bounds() {
+    let look = one(
+        "(weathers: {\"b:one\": (strikes: (per_minute: 2, color: \"#102030\", flash: 0.5)),
+        \"b:two\": (strikes: (per_minute: 0.5))})",
+    )
+    .unwrap();
+    let strikes: Vec<_> = (look.weathers.iter())
+        .map(|(_, look)| look.strikes.clone().unwrap())
+        .map(|strikes| (strikes.per_minute, strikes.color, strikes.flash))
+        .collect();
+    assert_eq!(strikes, [(2.0, [16, 32, 48], 0.5), (0.5, [255; 3], 0.0)]);
+    for (fields, says) in [
+        ("per_minute: 21", "`per_minute`"),
+        ("per_minute: -1", "`per_minute`"),
+        ("per_minute: 2, flash: 1.5", "`flash`"),
+        ("per_minute: 2, color: \"blue\"", "`color`"),
+        ("flash: 0.1", "per_minute"),
+    ] {
+        let look = format!("(weathers: {{\"b:one\": (strikes: ({fields}))}})");
+        let errors = one(&look).unwrap_err();
+        assert!(errors[0].contains(says), "{fields}: {errors:?}");
+    }
+}
+
 /// An add-on brings the look of a weather of its own, and gives another to one of the game's.
 #[test]
 fn another_pack_adds_a_weather() {

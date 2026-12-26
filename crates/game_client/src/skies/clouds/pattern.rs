@@ -17,7 +17,7 @@ pub struct Pattern {
 }
 
 /// A number from another, all its bits changed (PCG, by M. E. O'Neill), as `triangle.wesl`'s.
-fn scrambled(value: u32) -> u32 {
+pub(in crate::skies) fn scrambled(value: u32) -> u32 {
     let state = value.wrapping_mul(747_796_405).wrapping_add(2_891_336_453);
     let word = ((state >> ((state >> 28) + 4)) ^ state).wrapping_mul(277_803_737);
     (word >> 22) ^ word

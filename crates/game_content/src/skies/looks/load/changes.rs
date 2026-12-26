@@ -5,7 +5,8 @@ use serde::Deserialize;
 use super::{Checks, File, SkyKeyFile, sky_colors};
 use crate::skies::looks::Rgb;
 use crate::skies::looks::changes::{
-    CloudChange, ColorChange, Comes, Falling, FogChange, LightChange, LookChange, Mix, WeatherLook,
+    CloudChange, ColorChange, Comes, Falling, FogChange, LightChange, LookChange, Mix, Strikes,
+    WeatherLook,
 };
 
 /// What a biome changes: over the sky's own look, and shared with the biomes around by how much of the
@@ -45,6 +46,27 @@ pub(super) struct WeatherLookFile {
     /// What is seen to fall, as much of it as the rules of the weather say. Nothing is drawn of a
     /// weather that leaves it out.
     pub precipitation: PrecipitationFile,
+    /// The strikes seen in the sky while it is there. Nothing is hit.
+    pub strikes: Option<StrikesFile>,
+}
+
+/// The strikes of a weather, at the same place at the same time for every player.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct StrikesFile {
+    /// How many are seen from one place in a minute, on average: 0 to 20.
+    pub per_minute: f32,
+    /// Their colour, `"#rrggbb"`.
+    #[serde(default = "strikes_color")]
+    pub color: String,
+    /// The light each asks for over the whole sky, 0 to 1 of full day. The client never gives more than
+    /// 0.06 nor more than one a second, and none unless the player's `sky.flashes` is "full".
+    #[serde(default)]
+    pub flash: f32,
+}
+
+fn strikes_color() -> String {
+    "#ffffff".to_owned()
 }
 
 /// What falls, by what the rules say of the biome and of the height. Where the one it needs is left
@@ -205,6 +227,11 @@ impl WeatherLookFile {
             falling_comes: comes("precipitation", self.comes.precipitation, checks),
             warm: (self.precipitation.warm.as_ref()).map(|warm| warm.read(file, checks)),
             cold: (self.precipitation.cold.as_ref()).map(|cold| cold.read(file, checks)),
+            strikes: self.strikes.as_ref().map(|strikes| Strikes {
+                per_minute: checks.within("per_minute", strikes.per_minute, 0.0..=20.0),
+                color: checks.color("color", &strikes.color),
+                flash: checks.within("flash", strikes.flash, 0.0..=1.0),
+            }),
         }
     }
 }

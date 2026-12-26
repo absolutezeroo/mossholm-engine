@@ -6,6 +6,8 @@
 mod pattern;
 mod shape;
 
+pub(super) use self::pattern::scrambled;
+
 use bevy::camera::visibility::{NoFrustumCulling, VisibilitySystems};
 use bevy::prelude::*;
 use game_content::skies::looks::CloudLook;

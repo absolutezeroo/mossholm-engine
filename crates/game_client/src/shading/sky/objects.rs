@@ -18,6 +18,7 @@ use bevy::render::render_resource::{
 use bevy::render::storage::ShaderBuffer;
 
 use super::DrawnSky;
+use super::limit::LimitedSky;
 use crate::shading::finite_clamp;
 use crate::shading::fog::fit_fog;
 use crate::shading::frame_light::write_in_place;
@@ -31,7 +32,7 @@ pub const DISCS: usize = 8;
 /// `objects.wesl`.
 pub const FALLING: usize = 8;
 /// What the sky has once, before the discs, in `vec4<f32>`.
-const ONCE: usize = 8;
+const ONCE: usize = 11;
 /// The buffer's length: that, the discs, then what falls.
 const VECTORS: usize = ONCE + 4 * DISCS + 1 + 2 * FALLING;
 
@@ -126,6 +127,21 @@ pub struct AllFalling {
     pub kinds: Vec<Fallen>,
 }
 
+/// A strike, drawn behind the land and the clouds. Heights are from the eye, in blocks.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct HungBolt {
+    /// Its shape, and which one it is.
+    pub seed: u32,
+    /// Where it is: a unit vector on X and Z.
+    pub toward: Vec2,
+    pub distance: f32,
+    pub foot: f32,
+    pub top: f32,
+    pub color: Color,
+    /// How much of it is seen, 0 to 1.
+    pub seen: f32,
+}
+
 /// What hangs in the sky of this frame.
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct SkyObjects {
@@ -133,6 +149,8 @@ pub struct SkyObjects {
     pub stars: Option<HungStars>,
     pub clouds: Option<CloudShade>,
     pub falling: AllFalling,
+    /// Written by [`limit`](super::limit) alone.
+    pub bolt: Option<HungBolt>,
 }
 
 impl SkyObjects {
@@ -142,7 +160,16 @@ impl SkyObjects {
         let mut data = [[0.0; 4]; VECTORS];
         let (first, rest) = data.split_at_mut(ONCE);
         let (hung, fallen) = rest.split_at_mut(4 * DISCS);
-        let [counts, stars @ .., cloud_color, cloud_fade] = first else {
+        let [
+            counts,
+            stars @ ..,
+            cloud_color,
+            cloud_fade,
+            bolt_place,
+            bolt_shape,
+            bolt_color,
+        ] = first
+        else {
             return data;
         };
         let discs = self.discs.iter().take(DISCS);
@@ -159,6 +186,16 @@ impl SkyObjects {
             let end = finite_clamp(clouds.fade.1, 1.0, 1e5);
             let start = finite_clamp(clouds.fade.0, 0.0, end - 0.5);
             *cloud_fade = [start, end, share(clouds.underside), 0.0];
+        }
+        if let Some(bolt) = &self.bolt {
+            let blocks = |value: f32| finite_clamp(value, -1e4, 1e4);
+            let color = bolt.color.to_linear();
+            let [x, z] = bolt.toward.to_array();
+            *bolt_place = [x, z, blocks(bolt.distance).max(1.0), 0.0];
+            let (low, high) = ((bolt.seed & 0xffff) as f32, (bolt.seed >> 16) as f32);
+            *bolt_shape = [blocks(bolt.foot), blocks(bolt.top), low, high];
+            let seen = finite_clamp(bolt.seen, 0.0, 1.0);
+            *bolt_color = [color.red, color.green, color.blue, seen];
         }
         let discs = discs.flat_map(|disc| {
             let half = (finite_clamp(disc.size_degrees, 0.1, 90.0) / 2.0).to_radians();
@@ -306,7 +343,9 @@ fn write_objects(
     buffers: Option<ResMut<'_, Assets<ShaderBuffer>>>,
     objects: Res<'_, SkyObjects>,
     sky: Res<'_, DrawnSky>,
+    limited: Option<Res<'_, LimitedSky>>,
 ) {
+    let objects = (limited.as_deref()).map_or(&*objects, |limited| &limited.objects);
     if let (Some(buffer), Some(mut buffers)) = (buffer, buffers) {
         write_in_place(&mut buffers, &buffer.0, &objects.data(sky.0.clear));
     }
@@ -351,6 +390,9 @@ mod tests {
                 "star_center: vec4<f32>,",
                 "cloud_color: vec4<f32>,",
                 "cloud_fade: vec4<f32>,",
+                "bolt_place: vec4<f32>,",
+                "bolt_shape: vec4<f32>,",
+                "bolt_color: vec4<f32>,",
                 "discs: array<Disc, 8>,",
                 "falling_shape: vec4<f32>,",
                 "falling: array<Falling, 8>,",
@@ -408,6 +450,15 @@ mod tests {
                     FALLING + 1
                 ],
             },
+            bolt: Some(HungBolt {
+                seed: 0x0004_0003,
+                toward: Vec2::X,
+                distance: 200.0,
+                foot: -64.0,
+                top: 100.0,
+                color: Color::WHITE,
+                seen: 0.5,
+            }),
         };
         let data = objects.data(0.75);
         assert_eq!(data[0], [8.0, 0.75, 0.0, 0.0]);
@@ -417,6 +468,9 @@ mod tests {
         assert_eq!(data[3][3], 0.25);
         assert_eq!(data[6], [0.5, 0.25, 0.125, 0.75]);
         assert_eq!(data[7], [500.0, 1000.0, 0.7, 0.0]);
+        assert_eq!(data[8], [1.0, 0.0, 200.0, 0.0]);
+        assert_eq!(data[9], [-64.0, 100.0, 3.0, 4.0]);
+        assert_eq!(data[10], [1.0, 1.0, 1.0, 0.5]);
         let last = &data[ONCE + 4 * DISCS - 4..];
         assert!(
             (last[0][3] - 1.0).abs() < 1e-5,

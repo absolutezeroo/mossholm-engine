@@ -38,6 +38,16 @@ impl Precipitation {
     pub const MOST: i32 = 10;
 }
 
+choices! {
+    /// What is seen of a strike.
+    pub enum Flashes {
+        Off = "off";
+        #[default]
+        Reduced = "reduced";
+        Full = "full";
+    }
+}
+
 /// The `sky` section (INV-22): `Default` is the code default.
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct SkySettings {
@@ -45,6 +55,7 @@ pub struct SkySettings {
     /// How far clouds are drawn, in blocks.
     pub cloud_distance: f32,
     pub precipitation: Precipitation,
+    pub flashes: Flashes,
 }
 
 impl SkySettings {
@@ -59,6 +70,7 @@ impl Default for SkySettings {
             clouds: Clouds::default(),
             cloud_distance: Self::MAX_CLOUD_DISTANCE,
             precipitation: Precipitation::default(),
+            flashes: Flashes::default(),
         }
     }
 }

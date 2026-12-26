@@ -5,6 +5,7 @@
 
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
+use bevy::time::Real;
 use game_content::skies::SkyRules;
 use game_content::skies::looks::changes::Falling;
 use game_content::skies::looks::{CloudLook, Disc, OpenLight, SkyLook, Stars};
@@ -23,6 +24,7 @@ use crate::session::reset_on_leave;
 use crate::shading::ShadingSettings;
 use crate::shading::fog::{OpenFog, fit_fog};
 use crate::shading::sky::falling::{FallingMaterial, FallsMaterial};
+use crate::shading::sky::limit::A_SECOND;
 use crate::shading::sky::objects::{
     AllFalling, CloudShade, FALLING, Fallen, HungDisc, HungStars, Place, SkyImages, SkyObjects,
     Square, array_of,
@@ -109,6 +111,7 @@ fn objects_at(drawn: &DrawnLook, cycle_days: u8, moment: &Moment) -> SkyObjects 
         stars: (look.stars.as_ref()).and_then(|stars| stars_at(stars, tilt, moment.hour)),
         clouds: None,
         falling: AllFalling::default(),
+        bolt: None,
     }
 }
 
@@ -262,7 +265,7 @@ pub(super) fn sky_at(look: &SkyLook, cycle_days: u8, moment: &Moment) -> SkyNow 
 }
 
 /// The look of the world's sky, if its packs give it one, and its rules.
-fn of_world<'a>(
+pub(super) fn of_world<'a>(
     skies: Option<&'a Skies>,
     looks: &'a SkyLooks,
 ) -> Option<(&'a DrawnLook, &'a SkyRules)> {
@@ -290,10 +293,14 @@ fn show(
     mut now: ResMut<'_, SkyNow>,
     mut objects: ResMut<'_, SkyObjects>,
     (mut clouds, mut falling): (ResMut<'_, CloudsNow>, ResMut<'_, FallingNow>),
+    (real, mut cover): (Option<Res<'_, Time<Real>>>, Local<'_, Option<f32>>),
 ) {
     let shown = of_world(skies.as_deref(), &looks).zip(time.moment());
     if held.0 && shown.is_some() {
         return;
+    }
+    if shown.is_none() {
+        *cover = None;
     }
     let (sky, hung, layer, fall) =
         shown.map_or_else(Default::default, |((drawn, rules), moment)| {
@@ -318,7 +325,12 @@ fn show(
             let mut hung = objects_at(drawn, cycle, &moment);
             let layer = look.clouds.as_ref().and_then(|clouds| {
                 hung.clouds = Some(cloud_shade(clouds, &shown, settings.cloud_distance));
-                CloudLayer::at(clouds, shown.cover, &moment, settings.clouds)
+                // As the rest of the sky: a whole sky of clouds does not come at once.
+                let most = (real.as_ref()).map_or(1.0, |real| A_SECOND * real.delta_secs());
+                let from = cover.unwrap_or(shown.cover);
+                let covered = from + (shown.cover - from).clamp(-most, most);
+                *cover = Some(covered);
+                CloudLayer::at(clouds, covered, &moment, settings.clouds)
             });
             let mut fall = FallingNow::default();
             if let Some(reach) = settings.precipitation.reach() {

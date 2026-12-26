@@ -37,6 +37,12 @@ struct SkyObjects {
     // x and y: where they begin to fade and where none is left, in blocks. z: how bright they are
     // from below, of the colour.
     cloud_fade: vec4<f32>,
+    // x and y: the way to a strike, a unit vector on X and Z. z: how far it is, in blocks.
+    bolt_place: vec4<f32>,
+    // x and y: its foot and its top, from the eye, in blocks. z and w: its seed's two halves.
+    bolt_shape: vec4<f32>,
+    // rgb: linear. a: how much of it is seen.
+    bolt_color: vec4<f32>,
     discs: array<Disc, 8>,
     // x: how far around what falls is drawn, in blocks. y: a clock in seconds, 0 to under 1024.
     falling_shape: vec4<f32>,
