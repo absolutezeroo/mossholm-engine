@@ -9,6 +9,8 @@
 
 use std::path::{Path, PathBuf};
 
+use bevy::asset::AssetApp as _;
+use bevy::asset::io::AssetSourceBuilder;
 use bevy::ecs::system::RunSystemOnce;
 use bevy::prelude::*;
 
@@ -26,7 +28,23 @@ pub(crate) struct ServerFiles {
 }
 
 /// The name of the asset source rooted where the session folders are made.
-pub(crate) const PICTURE_SOURCE: &str = "session";
+const PICTURE_SOURCE: &str = "session";
+
+/// Makes [`PICTURE_SOURCE`] of the folder of the sessions, when there is one. A type of its own, not
+/// a closure: Bevy tells plugins apart by the names of their types, and every closure of one function
+/// has the same, so that a second one is refused as the game starts.
+pub(crate) struct SessionPictures(pub(crate) Option<PathBuf>);
+
+impl Plugin for SessionPictures {
+    fn build(&self, app: &mut App) {
+        if let Some(sessions) = &self.0 {
+            app.register_asset_source(
+                PICTURE_SOURCE,
+                AssetSourceBuilder::platform_default(&sessions.to_string_lossy(), None),
+            );
+        }
+    }
+}
 
 /// A session draws from this folder of a server's.
 #[derive(Resource, Debug)]

@@ -38,8 +38,6 @@ use std::path::Path;
 
 use crate::content::PlayerCharacters;
 use bevy::app::PluginGroupBuilder;
-use bevy::asset::AssetApp as _;
-use bevy::asset::io::AssetSourceBuilder;
 use bevy::log::{BoxedLayer, LogPlugin};
 use bevy::prelude::*;
 use bevy::render::RenderPlugin;
@@ -210,14 +208,7 @@ pub fn build_app(
             app.insert_resource(ExtraLogLayer(log_layer));
         })
         // Where a server's screen pictures are read from: registered before the asset server.
-        .add_before::<AssetPlugin>(move |app: &mut App| {
-            if let Some(sessions) = &sessions {
-                app.register_asset_source(
-                    net::PICTURE_SOURCE,
-                    AssetSourceBuilder::platform_default(&sessions.to_string_lossy(), None),
-                );
-            }
-        });
+        .add_before::<AssetPlugin>(net::SessionPictures(sessions));
     let settings_notice = settings.notice.clone();
     #[cfg(feature = "debug_remote")]
     let platform = if settings.sections.remote.offscreen {
