@@ -43,6 +43,8 @@ pub(crate) struct NetOptions {
     /// The far view's tile builds; `None`: the world's generator (seed 7), as the binaries
     /// build it.
     pub(crate) tiles: Option<TileGenerator>,
+    /// The server has its packs' files to send, as the binaries do.
+    pub(crate) served_files: bool,
 }
 
 /// How the test client answers the server's `Announce`.
@@ -110,6 +112,7 @@ impl Default for NetOptions {
             lan_identities: false,
             far: FarLimits::default(),
             tiles: None,
+            served_files: false,
         }
     }
 }

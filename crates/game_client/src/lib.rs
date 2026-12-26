@@ -76,7 +76,6 @@ use player::camera::OrbitCamera;
 pub use session::LocalWorld;
 pub use session::{LeaveSession, LeavingWork, MenuNotice, SessionReset, notify};
 pub use settings::ClientSettings;
-use terrain::chunks::PackLooks;
 pub use terrain::look_files::LookFiles;
 pub use terrain::textures::BlockTextures;
 /// What is told to the player, worded in their language when it is shown (ADR 0073).
@@ -240,6 +239,11 @@ pub fn build_app(
     app.insert_resource(failure);
     // The screen preview and the language files are read again from there.
     app.insert_resource(screens::ContentDir(content_dir.to_path_buf()));
+    // A server's files are kept beside the player's worlds (ADR 0012).
+    app.insert_resource(net::ServerFiles {
+        program: content_dir.to_path_buf(),
+        store: settings::data_dir().map(|dir| dir.join("server-files")),
+    });
     app
 }
 
@@ -247,17 +251,14 @@ pub fn build_app(
 /// client without a window nor a GPU.
 fn assemble(
     settings: ClientSettings,
-    mut textures: BlockTextures,
+    textures: BlockTextures,
     player_characters: PlayerCharacters,
     pack_options: settings::PackOptions,
     platform: PluginGroupBuilder,
     stop_requests: stop::StopRequests,
 ) -> App {
     let mut app = App::new();
-    // Moved out, not cloned: once inserted, `BlockTextures` is only read for its layers
-    // (`terrain::material`), then removed.
-    let looks = PackLooks(std::mem::take(&mut textures.pack));
-    let look_files = std::mem::take(&mut textures.files);
+    terrain::replace_textures(app.world_mut(), textures);
     // The game computes light on its own thread (ADR 0042 amendment of 2026-12-21); headless
     // apps keep the default, inline in the frame.
     app.insert_resource(terrain::light::LightMode::Thread);
@@ -277,34 +278,29 @@ fn assemble(
         ClientCorePlugin,
     ))
     .add_plugins(character::CharacterPlugin(player_characters))
-    // Resolved against the server's registry by the pre-game handshake.
-    .insert_resource(looks)
-    .insert_resource(look_files)
-    .insert_resource(textures.pixels())
-    .insert_resource(textures)
-        .add_plugins((
-            terrain::material::plugin,
-            terrain::culling::plugin,
-            terrain::sight::plugin,
-            terrain::slabs::plugin,
-            terrain::fall::view_plugin,
-            terrain::far::view_plugin,
-            shading::plugin,
-            skies::view_plugin,
-        ))
-        .add_plugins((
-            player::plugin,
-            debug::plugin,
-            ui::plugin,
-            menu::plugin,
-            console::plugin,
-            video::plugin,
-            screens::plugin,
-            emotes::plugin,
-            texts::plugin,
-        ))
-        .insert_resource(ClearColor(SKY))
-        .add_systems(Startup, spawn_camera);
+    .add_plugins((
+        terrain::material::plugin,
+        terrain::culling::plugin,
+        terrain::sight::plugin,
+        terrain::slabs::plugin,
+        terrain::fall::view_plugin,
+        terrain::far::view_plugin,
+        shading::plugin,
+        skies::view_plugin,
+    ))
+    .add_plugins((
+        player::plugin,
+        debug::plugin,
+        ui::plugin,
+        menu::plugin,
+        console::plugin,
+        video::plugin,
+        screens::plugin,
+        emotes::plugin,
+        texts::plugin,
+    ))
+    .insert_resource(ClearColor(SKY))
+    .add_systems(Startup, spawn_camera);
     stop::plugin(&mut app, stop_requests);
     app
 }

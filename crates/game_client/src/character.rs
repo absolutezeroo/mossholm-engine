@@ -99,6 +99,17 @@ impl Plugin for CharacterPlugin {
     }
 }
 
+/// Takes the characters and items of another content folder: what the next world entered is
+/// drawn with.
+pub(crate) fn replace(world: &mut World, characters: PlayerCharacters) {
+    if !world.contains_resource::<KnownCharacters>() {
+        return;
+    }
+    world.insert_resource(PlayerSkins(characters.first.clone()));
+    world.insert_resource(held::ItemLooks(characters.items.clone()));
+    world.insert_resource(KnownCharacters(characters));
+}
+
 /// A world entered: its game's character, when this client has it and draws another (ADR 0072). Its
 /// model is then loaded, and the look this player declares made from it, before any player appears.
 /// What the world's other packs bring to it is read from the disk on a task: players are drawn as

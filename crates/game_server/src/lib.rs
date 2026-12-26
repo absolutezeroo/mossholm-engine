@@ -92,8 +92,8 @@ pub use schedule::ServerSet;
 pub use screens::PackScreens;
 pub use session::{
     ContentSnapshot, HostLink, JoinLimits, JoinRefusal, LanIdentities, LastSaved, LinkIdentity,
-    LinkPhase, Placing, PlayerIds, PreGameViolations, SessionPlayer, Sessions, WorldContentError,
-    insert_world_registry,
+    LinkPhase, Placing, PlayerIds, PreGameViolations, ServedAssets, ServedAssetsError,
+    SessionPlayer, Sessions, WorldContentError, insert_world_registry,
 };
 pub use shutdown::{
     FinalSave, FinalSaveReport, RunOutcome, ShutdownSettings, Stopping, run, running,

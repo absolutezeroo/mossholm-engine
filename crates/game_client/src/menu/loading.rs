@@ -16,7 +16,8 @@ use game_sim::SimPos;
 
 use super::escape::EscapePresses;
 use crate::ClientPhase;
-use crate::looks::{self, Facts, Item, Menus, Parts, Status};
+use crate::looks::{self, Facts, Item, MenuProgress, MenuProgressFill, Menus, Parts, Status};
+use crate::net::Downloading;
 use bevy::ui::InteractionDisabled;
 use bevy::ui_widgets::Activate;
 
@@ -155,12 +156,39 @@ impl LandAround<'_, '_> {
     }
 }
 
+/// The line and the bar while a server's files come, at `received` bytes of `total`.
+fn show_download(
+    (received, total): (u64, u64),
+    texts: &Texts,
+    bars: &mut Query<'_, '_, &mut Visibility, With<MenuProgress>>,
+    fills: &mut Query<'_, '_, &mut Node, With<MenuProgressFill>>,
+) -> String {
+    let megabytes = |bytes: u64| format!("{:.1}", bytes as f64 / f64::from(1 << 20));
+    let share = 100.0 * received as f32 / total.max(1) as f32;
+    for mut bar in bars {
+        bar.set_if_neq(Visibility::Inherited);
+    }
+    for mut fill in fills {
+        let width = Val::Percent(share.min(100.0));
+        if fill.width != width {
+            fill.width = width;
+        }
+    }
+    texts.say(
+        "mossholm.loading.files",
+        &[&megabytes(received), &megabytes(total)],
+    )
+}
+
 /// Keeps the line in step with what is awaited; removes the screen once the local player exists
 /// and the land around it is drawn, or has been awaited for `land_timeout_ms`.
 pub(super) fn follow_loading(
     phase: Option<Res<'_, State<ClientPhase>>>,
     land: LandAround<'_, '_>,
     (time, texts): (Res<'_, Time<Real>>, Res<'_, Texts>),
+    downloading: Option<Res<'_, Downloading>>,
+    mut bars: Query<'_, '_, &mut Visibility, With<MenuProgress>>,
+    mut fills: Query<'_, '_, &mut Node, With<MenuProgressFill>>,
     settings: Option<Res<'_, ConnectionSettings>>,
     mut screens: Query<'_, '_, (Entity, &mut LoadingScreen)>,
     mut lines: Query<'_, '_, &mut Text, With<LoadingText>>,
@@ -186,11 +214,19 @@ pub(super) fn follow_loading(
             commands.entity(entity).despawn();
         }
     }
-    let wanted = texts.get(if drawn.is_some() {
-        LAND_TEXT
-    } else {
-        loading_text(phase.map(|phase| *phase.get()))
-    });
+    let wanted = match downloading.and_then(|downloading| downloading.0) {
+        Some(download) => show_download(download, &texts, &mut bars, &mut fills),
+        None => {
+            for mut bar in &mut bars {
+                bar.set_if_neq(Visibility::Hidden);
+            }
+            texts.get(if drawn.is_some() {
+                LAND_TEXT
+            } else {
+                loading_text(phase.map(|phase| *phase.get()))
+            })
+        }
+    };
     for mut line in &mut lines {
         if line.0 != wanted {
             line.0.clone_from(&wanted);

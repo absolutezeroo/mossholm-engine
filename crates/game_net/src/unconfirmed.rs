@@ -11,11 +11,12 @@ use lightyear::transport::channel::ChannelKind;
 use lightyear::transport::packet::message::MessageId;
 use lightyear::transport::plugin::TransportSystems;
 
-use crate::protocol::{FarChannel, WorldChannel};
+use crate::protocol::{FarChannel, PreGameChannel, WorldChannel};
 use crate::replication::ReplicationChannels;
 
 /// Server, on a link entity: the bytes of [`WorldChannel`] and [`FarChannel`] sent to the peer
-/// whose packets it has not acknowledged, and how many of the replication's messages
+/// whose packets it has not acknowledged, those of the pre-game channel apart
+/// ([`Self::pre_game`]), and how many of the replication's messages
 /// ([`Self::updates`]). lightyear keeps every reliable message until then,
 /// without a limit, and sends it again each resend delay. A peer cannot lower this number
 /// without lightyear freeing the messages: unlike a `ChunkAck`, which is a message of the game,
@@ -27,6 +28,10 @@ use crate::replication::ReplicationChannels;
 pub struct UnconfirmedBytes {
     channels: HashMap<ChannelKind, Held>,
     total: u64,
+    /// The pre-game channel, apart: the server's files and its registry, sent before a player
+    /// exists, take no part of the chunks' share.
+    pre_game: Held,
+    pre_game_bytes: u64,
     /// The replication's reliable channel, apart: its messages are counted, not weighed.
     updates: Held,
     /// The last number seen on it.
@@ -87,6 +92,11 @@ impl UnconfirmedBytes {
         self.total
     }
 
+    /// The bytes of [`PreGameChannel`] the peer has not confirmed: not part of [`Self::total`].
+    pub fn pre_game(&self) -> u64 {
+        self.pre_game_bytes
+    }
+
     /// How many messages a channel has sent since the oldest one the peer has not confirmed, that
     /// one included (the larger of our two channels), 0 when it confirmed everything. Not how many
     /// it holds: a peer that confirms all but one lets the numbers run on to that one as well.
@@ -106,12 +116,23 @@ impl UnconfirmedBytes {
 
     fn sent(&mut self, channel: ChannelKind, id: MessageId, bytes: usize) {
         let bytes = u64::try_from(bytes).unwrap_or(u64::MAX);
+        if channel == ChannelKind::of::<PreGameChannel>() {
+            let replaced = self.pre_game.sent(id, bytes);
+            self.pre_game_bytes =
+                (self.pre_game_bytes.saturating_sub(replaced)).saturating_add(bytes);
+            return;
+        }
         // Replaced: never while the span is bounded; lightyear forgets the first one too.
         let replaced = self.channels.entry(channel).or_default().sent(id, bytes);
         self.total = self.total.saturating_sub(replaced).saturating_add(bytes);
     }
 
     fn confirmed(&mut self, channel: ChannelKind, id: MessageId) {
+        if channel == ChannelKind::of::<PreGameChannel>() {
+            let bytes = self.pre_game.confirmed(id);
+            self.pre_game_bytes = self.pre_game_bytes.saturating_sub(bytes);
+            return;
+        }
         if let Some(held) = self.channels.get_mut(&channel) {
             self.total = self.total.saturating_sub(held.confirmed(id));
         }
@@ -166,6 +187,7 @@ fn count_unconfirmed(
     let ours = [
         ChannelKind::of::<WorldChannel>(),
         ChannelKind::of::<FarChannel>(),
+        ChannelKind::of::<PreGameChannel>(),
     ];
     for (mut transport, mut unconfirmed) in &mut links {
         for kind in ours {

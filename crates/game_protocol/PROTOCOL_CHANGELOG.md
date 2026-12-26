@@ -5,6 +5,11 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v38 — 2026-12-26
+
+- A server sends its packs' files (ADR 0012, amendment of 2026-12-26). `PreGameToClient::Announce` ends with `assets`: an option of 32 raw bytes, the hash of the server's list of files, `00` when it sends none. New variants of `PreGameToClient`: `Manifest` (index 3: the list, postcard under zstd, at most 1 MiB) and `AssetPart { file: u16, offset: u32, bytes }` (index 4: at most 16 KiB of one file). New variants of `PreGameToServer`: `RequestManifest` (index 2) and `RequestAssets` (index 3: one bit a file of the list, at most 512 bytes). Lengths are checked before anything is allocated. Each client message is accepted once a link; the server sends the parts within a window of bytes not yet confirmed.
+- Goldens, for the owner's review: `pre_game` (the announcement ends with `00`, lines added for the new messages); `PROTOCOL_VERSION` 38: the version byte in `lan_golden.rs` becomes `26`.
+
 ## v37 — 2026-12-26
 
 - The weather (ADR 0081). New variant 16 of `WorldToClient`, `Weather(WeatherNow)` on `WorldChannel`: `previous`, an option of a spell, `present`, a spell, `next`, an option of a spell; a spell is a raw byte, the place of its weather from 0 among those the rules of the world's sky list (in the registry snapshot since v35), and a varint `u64`, the world's clock when it begins. Sent to each client when its player enters the world, to all when a spell begins or when a person asks for another weather; never by a timer, and never in a world whose sky has no weather. The client goes from `present` to `next` by itself. Nothing tells the secret the weather is drawn with, nor what follows `next`.

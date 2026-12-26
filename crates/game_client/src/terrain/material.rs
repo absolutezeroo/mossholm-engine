@@ -249,6 +249,45 @@ fn translucent(opaque: &TerrainMaterial) -> TerrainMaterial {
     material
 }
 
+/// Gives the materials the [`BlockTextures`] that replaced the first ones (another content
+/// folder), then removes the resource as [`create_material`] does.
+pub(crate) fn upload_again(
+    mut commands: Commands<'_, '_>,
+    mut textures: ResMut<'_, BlockTextures>,
+    device: Option<Res<'_, RenderDevice>>,
+    mut images: ResMut<'_, Assets<Image>>,
+    mut materials: ResMut<'_, Assets<TerrainMaterial>>,
+    buffers: Option<ResMut<'_, Assets<ShaderBuffer>>>,
+    (chunk, cutout, translucent, far): (
+        Res<'_, ChunkMaterial>,
+        Res<'_, CutoutMaterial>,
+        Res<'_, TranslucentMaterial>,
+        Res<'_, FarMaterial>,
+    ),
+) {
+    let limit = device.map(|device| device.limits().max_texture_array_layers);
+    if let Some(max) = limit
+        && let Some(given_up) = textures.fit(max)
+    {
+        warn!("the block textures exceed this GPU's limit of {max} array layers: {given_up}");
+    }
+    let array = images.add(textures.to_image());
+    let frames =
+        buffers.map(|mut buffers| TextureFrames::new(textures.frame_table(), &mut buffers));
+    for handle in [&chunk.0, &cutout.0, &translucent.0, &far.0] {
+        if let Some(mut material) = materials.get_mut(handle) {
+            material.extension.textures = array.clone();
+            if let Some(frames) = &frames {
+                material.extension.frames = frames.buffer.clone();
+            }
+        }
+    }
+    if let Some(frames) = frames {
+        commands.insert_resource(frames);
+    }
+    commands.remove_resource::<BlockTextures>();
+}
+
 /// Uploads the texture array and creates the shared materials (opaque, cutout, translucent and
 /// the far view's). The CPU copy of the textures
 /// is dropped once uploaded (`RenderAssetUsages::RENDER_WORLD`) and the [`BlockTextures`]

@@ -1,0 +1,148 @@
+use std::fs;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use super::*;
+
+/// A folder of the test's own, removed with it.
+struct Folder(PathBuf);
+
+impl Folder {
+    fn new() -> Self {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let number = NEXT.fetch_add(1, Ordering::Relaxed);
+        let dir = std::env::temp_dir().join(format!(
+            "voxel-server-files-{}-{number}",
+            std::process::id()
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        Self(dir)
+    }
+
+    fn holding(files: &[(&str, &str)]) -> Self {
+        let folder = Self::new();
+        for (path, contents) in files {
+            write(&folder.0.join(path), contents.as_bytes()).unwrap();
+        }
+        folder
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+const SERVER: [(&str, &str); 4] = [
+    ("ns/assets/lang/en.ron", "words"),
+    ("ns/blocks/a.ron", "same"),
+    ("ns/blocks/b.ron", "same"),
+    ("ns/pack.ron", "pack"),
+];
+
+fn manifest() -> AssetManifest {
+    let mut manifest = AssetManifest::default();
+    for (path, contents) in SERVER {
+        manifest.add(path, contents.as_bytes()).unwrap();
+    }
+    manifest
+}
+
+#[test]
+fn a_client_with_the_same_files_asks_for_none_and_reads_its_own() {
+    let content = Folder::holding(&SERVER);
+    let cache = Folder::new();
+    let store = Store::new(cache.0.clone());
+    let fetch = Fetch::new(manifest(), &content.0, &store);
+    assert!(fetch.request().is_none());
+    assert!(fetch.is_done());
+    assert_eq!(fetch.session_folder(&content.0, &store).unwrap(), None);
+}
+
+#[test]
+fn what_is_missing_comes_in_parts_and_is_read_from_a_folder_of_the_session() {
+    let content = Folder::holding(&[
+        ("ns/pack.ron", "pack"),
+        ("ns/assets/lang/en.ron", "other words"),
+        ("ns/assets/blocks/mine.ron", "not the server's"),
+        ("ns/models/a.glb", "a model"),
+    ]);
+    let cache = Folder::new();
+    let store = Store::new(cache.0.clone());
+    let mut fetch = Fetch::new(manifest(), &content.0, &store);
+    // The language file differs, and `same` is asked once for its two paths.
+    assert_eq!(fetch.request(), Some(AssetSet::of([0, 1])));
+    assert_eq!(fetch.progress(), (0, 9));
+    fetch.part(&store, 0, 0, b"wor").unwrap();
+    fetch.part(&store, 0, 3, b"ds").unwrap();
+    fetch.part(&store, 1, 0, b"same").unwrap();
+    assert!(fetch.is_done());
+    assert_eq!(fetch.progress(), (9, 9));
+
+    let folder = fetch.session_folder(&content.0, &store).unwrap().unwrap();
+    for (path, contents) in SERVER {
+        assert_eq!(fs::read_to_string(folder.join(path)).unwrap(), contents);
+    }
+    assert_eq!(
+        fs::read_to_string(folder.join("ns/models/a.glb")).unwrap(),
+        "a model"
+    );
+    assert!(!folder.join("ns/assets/blocks/mine.ron").exists());
+
+    // Kept for the next time.
+    assert!(
+        Fetch::new(manifest(), &content.0, &store)
+            .request()
+            .is_none()
+    );
+}
+
+#[test]
+fn a_part_that_was_not_asked_or_does_not_hold_is_refused_and_nothing_is_kept() {
+    let content = Folder::new();
+    let cache = Folder::new();
+    let store = Store::new(cache.0.clone());
+    let fresh = || Fetch::new(manifest(), &content.0, &store);
+    for (file, offset, bytes) in [
+        (1, 0, &b"same"[..]),
+        (0, 1, b"ords"),
+        (0, 0, b"words and more"),
+        (0, 0, b""),
+        (0, 0, b"wrong"),
+        (9, 0, b"x"),
+    ] {
+        assert!(
+            fresh().part(&store, file, offset, bytes).is_err(),
+            "{file} {offset} {bytes:?}"
+        );
+    }
+    assert!(!cache.0.join("files").exists());
+}
+
+#[test]
+fn a_damaged_file_of_the_cache_is_asked_again() {
+    let content = Folder::new();
+    let cache = Folder::new();
+    let store = Store::new(cache.0.clone());
+    let entry = AssetEntry::of(b"words").unwrap();
+    store.put(entry, b"words").unwrap();
+    let asked = || Fetch::new(manifest(), &content.0, &store).request();
+    assert_eq!(asked(), Some(AssetSet::of([1, 3])));
+    fs::write(store.file(entry), "wordz").unwrap();
+    assert_eq!(asked(), Some(AssetSet::of([0, 1, 3])));
+}
+
+#[test]
+fn pruning_keeps_the_files_in_use_and_the_budget() {
+    let cache = Folder::new();
+    let store = Store::new(cache.0.clone());
+    let old = AssetEntry::of(b"old old old").unwrap();
+    store.put(old, b"old old old").unwrap();
+    let used = AssetEntry::of(b"words").unwrap();
+    store.put(used, b"words").unwrap();
+    store.prune(0, &manifest());
+    assert!(!store.file(old).exists());
+    assert!(store.file(used).exists());
+}

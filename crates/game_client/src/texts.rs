@@ -204,11 +204,16 @@ pub(crate) fn plugin(app: &mut App) {
 
 /// Gives the app the texts of the packs of `content`, before its first frame.
 pub(crate) fn install(app: &mut App, content: &std::path::Path) {
+    read(app.world_mut(), content);
+}
+
+/// Takes the texts of the packs of `content` now.
+pub(crate) fn read(world: &mut World, content: &std::path::Path) {
     let (languages, errors) = content::load_languages(content);
     for error in &errors {
         warn!("a language file is left out: {error}");
     }
-    app.world_mut().get_resource_or_init::<Texts>().languages = Arc::new(languages);
+    world.get_resource_or_init::<Texts>().languages = Arc::new(languages);
 }
 
 fn follow_language(settings: Res<'_, InterfaceSettings>, mut texts: ResMut<'_, Texts>) {

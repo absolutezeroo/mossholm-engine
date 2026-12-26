@@ -117,6 +117,20 @@ The client's `pre_game_timeout_ms` covers its whole entry, until its player is i
 
 Refuse-new stays (INV-28): a player back before the server noticed the loss of its last connection is refused, told to wait a few seconds, never given the running session.
 
+## Amendment (2026-12-26): a server sends its packs' files (protocol v38, step C5)
+
+The owner's decision of 2026-12-26: a player who joins a server with packs it does not have gets their files without being asked, with a progress bar and a Cancel on the loading screen.
+
+**What travels** is data alone, named by `game_content::assets`: each world pack's `pack.ron`, its `blocks/`, `block_tags/`, `bodies/`, `items/`, `screens/` and `skies/` (`ron`), and under `assets/` the `animations`, `blocks`, `items`, `lang`, `screens`, `skies`, `ui` (`ron`) and `textures` (`png`, `mossmeta`). Never a program, a shader, a font or a model. At most 4096 files, 1 MiB each, 64 MiB together, 160 bytes a path; past a cap the server does not start.
+
+**Wire**, on `PreGameChannel`. `Announce` ends with `assets`, the BLAKE3 hash of the server's list (path, length and hash of each file, in path order), `None` when it has none. A client then sends `RequestManifest`; the server answers `Manifest` (postcard under zstd, at most 1 MiB). The client checks its hash, then asks once, by `RequestAssets` (one bit a file, at most 512 bytes), for the files neither its own content nor its cache holds; the server sends them in the list's order as `AssetPart { file, offset, bytes }`, 16 KiB at most. With all of them, the client asks for the snapshot as before.
+
+**Bounds on the server.** The files are read once at start-up. Each request is taken once a link; another is a violation. At most `streaming_bytes_per_tick` go out a tick, and nothing while `streaming_burst_bytes` of the channel are not confirmed (`game_net::UnconfirmedBytes::pre_game`, apart from the chunks' count). The link's deadline grows by the bytes it asked at 4 KiB a tick.
+
+**Bounds on the client.** A file is written only once its hash is the list's; a path the list may not hold is refused before anything is joined to it. Files are kept by hash under `server_files_cache_mb`; each part starts `pre_game_timeout_ms` again. When a file differs from the client's own, the session reads its packs from a folder built for it: the server's files, plus what the client has of those packs that no server sends (models). On leaving, the client reads its own content again.
+
+**Not covered**: a server's menus and theme (the title stays the program's), and models, player characters and emotes, which need their own checks before they travel.
+
 ## Pros and cons of the options
 
 ### 2. The client reads its own packs

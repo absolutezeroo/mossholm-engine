@@ -272,6 +272,7 @@ impl Skin<'_> {
             | ElementKind::Notice { .. }
             | ElementKind::Version { .. }
             | ElementKind::Status { .. }
+            | ElementKind::Progress { .. }
             | ElementKind::Scroll
             | ElementKind::TextField { .. }
             | ElementKind::Switch { .. }
@@ -369,6 +370,7 @@ impl Skin<'_> {
             | ElementKind::Notice { .. }
             | ElementKind::Version { .. }
             | ElementKind::Status { .. }
+            | ElementKind::Progress { .. }
             | ElementKind::Scroll
             | ElementKind::TextField { .. }
             | ElementKind::Switch { .. }

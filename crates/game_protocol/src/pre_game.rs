@@ -4,12 +4,21 @@
 //! snapshot, verifies it, and answers `Ready` with the hash it verified; only then does the
 //! server spawn the player and stream chunks.
 //!
+//! Before it asks for the snapshot, a client whose files differ from the server's asks for the
+//! list of those (`Announce` names its hash), then for the ones it lacks (protocol v38).
+//!
 //! The snapshot's bytes are opaque here: [`SnapshotPayload`] only bounds their length, before
 //! any allocation, like `EncodedChunk`. Decompressing and checking them is
 //! `game_content::snapshot::verify_snapshot`'s job, against the same caps (re-exported here).
 
 use std::fmt;
 
+mod assets;
+
+pub use assets::{
+    ASSET_PART_LEN, AssetManifestBytes, AssetPartBytes, AssetSet, BoundedBytes,
+    MAX_ASSET_MANIFEST_LEN, MAX_REQUESTED_ASSETS,
+};
 pub use game_voxel::registry::{MAX_SNAPSHOT_COMPRESSED_LEN, MAX_SNAPSHOT_LEN};
 use serde::de::{self, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -42,15 +51,28 @@ pub enum PreGameToClient {
     Announce {
         content_hash: WireContentHash,
         packs: WorldPackIds,
+        /// The hash of the list of the files the server sends; `None` when it sends none.
+        assets: Option<WireContentHash>,
     },
     /// The registry snapshot, sent once, only in answer to `RequestSnapshot`.
     Snapshot(RegistrySnapshot),
     /// The server will not let this client play; the client disconnects itself (lightyear
     /// 0.31.0 cannot disconnect one client from the server side, #1812).
     Refused(RefusalReason),
+    /// The list of the server's files, sent once, only in answer to `RequestManifest`.
+    Manifest(AssetManifestBytes),
+    /// The next bytes of the file at place `file` of the list, from `offset`: the files asked,
+    /// in the list's order, each from its start, one part after the other. A file of no byte
+    /// takes one empty part.
+    AssetPart {
+        file: u16,
+        offset: u32,
+        bytes: AssetPartBytes,
+    },
 }
 
-/// Client -> server, `PreGameChannel`. Both are fixed-size and accepted at most once each.
+/// Client -> server, `PreGameChannel`. All stay under one packet and are accepted at most once
+/// each.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum PreGameToServer {
     /// Send me the registry snapshot (the client has no verified copy of the announced hash).
@@ -58,6 +80,10 @@ pub enum PreGameToServer {
     /// The client verified the registry of `content_hash` and installed it: the server may
     /// create its player. A hash other than the announced one is refused.
     Ready { content_hash: WireContentHash },
+    /// Send me the list of your files.
+    RequestManifest,
+    /// Send me these files of the list.
+    RequestAssets(AssetSet),
 }
 
 /// Why the server refuses a client (`PreGameToClient::Refused`).

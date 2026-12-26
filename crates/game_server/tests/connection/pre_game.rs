@@ -1,7 +1,8 @@
 //! The pre-game handshake: nothing before `Ready`, the snapshot, refusals.
 
+use game_content::assets::AssetManifest;
 use game_net::{IntentChannel, PreGameChannel};
-use game_protocol::{PreGameToClient, PreGameToServer, RefusalReason};
+use game_protocol::{AssetSet, PreGameToClient, PreGameToServer, RefusalReason};
 use game_server::{
     ContentSnapshot, IntentLimits, LinkPhase, PreGameViolations, Sessions, SpawnPoint,
 };
@@ -38,6 +39,7 @@ fn nothing_is_replicated_nor_streamed_before_ready() {
         [PreGameToClient::Announce {
             content_hash: announced,
             packs,
+            assets: None,
         }]
     );
     assert!(matches!(
@@ -456,4 +458,87 @@ fn a_link_refused_while_its_player_loads_gets_no_player() {
     let sessions = net.server.world().resource::<Sessions>();
     assert_eq!(sessions.online(), 0);
     assert_eq!(sessions.joining(), 0, "the identity is free again");
+}
+
+/// A server with files names their list; a client asks for it, then for files, gets them in
+/// parts that hold what the list says, and joins. Each request is taken once.
+#[test]
+fn the_packs_files_are_sent_once_on_request_and_hold_what_the_list_says() {
+    let mut net = Net::with(NetOptions {
+        handshake: Handshake::Silent,
+        served_files: true,
+        ..NetOptions::default()
+    });
+    let received = |net: &Net| net.client.world().resource::<PreGame>().received.clone();
+    let send = |net: &mut Net, message: PreGameToServer| {
+        let client = net.client_entity;
+        net.client
+            .world_mut()
+            .get_mut::<MessageSender<PreGameToServer>>(client)
+            .unwrap()
+            .send::<PreGameChannel>(message);
+    };
+    net.step_until(|net| !received(net).is_empty());
+    let Some(PreGameToClient::Announce {
+        content_hash,
+        assets: Some(listed),
+        ..
+    }) = received(&net).first().cloned()
+    else {
+        panic!("{:?}", received(&net));
+    };
+
+    send(&mut net, PreGameToServer::RequestManifest);
+    send(&mut net, PreGameToServer::RequestManifest);
+    net.step_until(|net| received(net).len() > 1);
+    let PreGameToClient::Manifest(bytes) = received(&net)[1].clone() else {
+        panic!("{:?}", received(&net));
+    };
+    let manifest = AssetManifest::decode(bytes.as_bytes()).unwrap();
+    assert_eq!(manifest.hash(), listed.0);
+    let files: Vec<(String, usize)> = manifest
+        .iter()
+        .map(|(path, entry)| (path.to_owned(), entry.len as usize))
+        .collect();
+
+    let all = AssetSet::of(0..u16::try_from(files.len()).unwrap());
+    send(&mut net, PreGameToServer::RequestAssets(all.clone()));
+    send(&mut net, PreGameToServer::RequestAssets(all));
+    let parts = |net: &Net| {
+        let mut contents = vec![Vec::new(); files.len()];
+        for message in received(net) {
+            if let PreGameToClient::AssetPart {
+                file,
+                offset,
+                bytes,
+            } = message
+            {
+                let so_far: &mut Vec<u8> = &mut contents[usize::from(file)];
+                assert_eq!(offset as usize, so_far.len());
+                so_far.extend_from_slice(bytes.as_bytes());
+            }
+        }
+        contents
+    };
+    net.step_until(|net| {
+        parts(net)
+            .iter()
+            .zip(&files)
+            .all(|(got, (_, len))| got.len() == *len)
+    });
+    for (contents, (path, _)) in parts(&net).iter().zip(&files) {
+        manifest.check(path, contents).unwrap();
+    }
+    // Each file once, though asked twice; the second requests are counted.
+    let lists = (received(&net).iter())
+        .filter(|message| matches!(message, PreGameToClient::Manifest(_)))
+        .count();
+    assert_eq!(lists, 1);
+    assert_eq!(
+        net.server.world().get::<PreGameViolations>(net.link),
+        Some(&PreGameViolations(2))
+    );
+
+    send(&mut net, PreGameToServer::Ready { content_hash });
+    net.step_until(|net| session_player(net).is_some());
 }

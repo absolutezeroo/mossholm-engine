@@ -18,6 +18,7 @@ mod interest;
 mod moving_edits;
 mod players;
 mod registry;
+mod server_files;
 mod session;
 mod silence;
 mod streaming;
