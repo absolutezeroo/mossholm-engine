@@ -241,10 +241,10 @@ fn largest_messages_hit_the_max_size() {
 
 #[test]
 fn invalid_bytes_are_rejected() {
-    // ClientIntent variant 15 does not exist (yet; 14 is `Emote`, the last): the bytes
-    // after it are read by the last one, so only the variant is refused.
+    // ClientIntent variant 16 does not exist (yet; 15 is `ComeBack`, the last).
     assert!(postcard::from_bytes::<ClientIntent>(&[14, 0, 0]).is_ok());
-    assert!(postcard::from_bytes::<ClientIntent>(&[15, 0, 0]).is_err());
+    assert!(postcard::from_bytes::<ClientIntent>(&[15]).is_ok());
+    assert!(postcard::from_bytes::<ClientIntent>(&[16, 0, 0]).is_err());
     // An emote's name: no pack, a character no name has, too long, longer than what follows.
     let emote = |name: &[u8]| {
         let length = u8::try_from(name.len()).unwrap();
@@ -476,6 +476,7 @@ fn golden_wire_format() {
                 emote: None,
             },
         ),
+        ("come back", ClientIntent::ComeBack),
     ];
     let world = [
         (

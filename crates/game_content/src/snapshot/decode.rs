@@ -22,6 +22,7 @@ use crate::content_hash::{CONTENT_HASH_VERSION, encode_preimage};
 use game_voxel::mining::Tool;
 
 use crate::bodies::{Body, MAX_BODIES, PackBodies};
+use crate::gauges::{GaugeBounds, GaugeTable, MAX_GAUGES};
 use crate::items::{ItemRegistry, ItemType, MAX_ITEM_TYPES};
 use crate::screens::{
     MAX_SCREEN_NAMES, MAX_SCREENS, ScreenDef, ScreenDefs, SlotGroup, ValueDef, ValueKind,
@@ -585,6 +586,7 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<Definitions, SnapshotEr
     let bodies = PackBodies::new(bodies, reader.take()?)?;
     let screens = decode_screens(&mut reader)?;
     let skies = decode_skies(&mut reader)?;
+    let gauges = decode_gauges(&mut reader)?;
     if !reader.0.is_empty() {
         return Err(SnapshotError::TrailingBytes(reader.0.len()));
     }
@@ -594,10 +596,20 @@ pub(super) fn decode_preimage(preimage: &[u8]) -> Result<Definitions, SnapshotEr
         BlockRegistry::with_states_and_tags(defs, types, tags, rows)?
     };
     let items = ItemRegistry::new(items, &registry)?;
-    if encode_preimage(&registry, &items, &bodies, &screens, &skies) != preimage {
+    if encode_preimage(&registry, &items, &bodies, &screens, &skies, &gauges) != preimage {
         return Err(SnapshotError::NonCanonical);
     }
-    Ok((registry, items, bodies, screens, skies))
+    Ok((registry, items, bodies, screens, skies, gauges))
+}
+
+/// The gauges, their count checked before anything is allocated, then held to the loader's rules.
+fn decode_gauges(reader: &mut Reader<'_>) -> Result<GaugeTable, SnapshotError> {
+    let count = reader.len("gauges", MAX_GAUGES)?;
+    let mut gauges = Vec::with_capacity(count);
+    for _ in 0..count {
+        gauges.push((reader.text()?, reader.take::<GaugeBounds>()?));
+    }
+    Ok(GaugeTable::new(gauges)?)
 }
 
 /// The rules of the skies, each list's length checked before it is allocated, then all held to the

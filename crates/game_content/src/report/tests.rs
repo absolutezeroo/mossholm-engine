@@ -54,7 +54,8 @@ fn assert_attributed(registry: &BlockRegistry) -> ContentReport {
             &ItemRegistry::default(),
             &PackBodies::default(),
             &Default::default(),
-            &Default::default()
+            &Default::default(),
+            &crate::gauges::GaugeTable::default()
         )
         .len()
     );
@@ -68,6 +69,7 @@ fn assert_attributed(registry: &BlockRegistry) -> ContentReport {
             + report.body_table_bytes
             + report.screen_table_bytes
             + report.sky_table_bytes
+            + report.gauge_table_bytes
             + blocks,
         report.preimage_bytes
     );
@@ -191,14 +193,15 @@ fn the_text_is_pinned() {
     let text = without_digests(&report);
     // The test's air keeps the default flags but `solid` (opaque, breakable, placeable).
     let expected = "\
-content report, format 23
+content report, format 24
 packs: mossholm 0.1.0
 ids: 4 / 65536
 block types: 3
 item types: 0
 bodies: 0
 skies: 0
-preimage: 288 / 4194304 bytes (shared 4, shape tables 35, tag table 1, item table 1, body table 2, screen table 1, sky table 2)
+gauges: 0
+preimage: 289 / 4194304 bytes (shared 4, shape tables 35, tag table 1, item table 1, body table 2, screen table 1, sky table 2, gauge table 1)
 longest key: 24 / 96 bytes, mossholm:lamp[lit=false]
 shape tables: 2 shapes, 0 footprints, 2 sets
 texture layers: not checked
@@ -419,13 +422,15 @@ fn the_shipped_pack_reports_with_its_texture_layers() {
             &packs.items,
             &packs.bodies,
             &packs.screens,
-            &packs.skies
+            &packs.skies,
+            &packs.gauges.table()
         )
         .len()
     );
     assert_eq!(report.items, packs.items.len());
     assert_eq!(report.bodies.len(), packs.bodies.iter().len());
     assert_eq!(report.skies.len(), packs.skies.iter().len());
+    assert_eq!(report.gauges, packs.gauges.iter().len());
     let layers = report.texture_layers.unwrap();
     assert_eq!(
         layers,
@@ -511,6 +516,7 @@ fn tags_are_reported_and_a_member_leaving_is_a_risk() {
                 body_files: &[],
                 screen_files: &[],
                 sky_files: &[],
+                gauge_files: &[],
             },
             crate::blocks::PackSource {
                 dir: "content/game",
@@ -521,6 +527,7 @@ fn tags_are_reported_and_a_member_leaving_is_a_risk() {
                 body_files: &[],
                 screen_files: &[],
                 sky_files: &[],
+                gauge_files: &[],
             },
         ])
         .unwrap();

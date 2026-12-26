@@ -120,6 +120,7 @@ impl Net {
             &Default::default(),
             screens,
             shipped.skies,
+            &shipped.gauges,
             &["mossholm".to_owned(), "mossholm_survival".to_owned()],
         )
         .unwrap();

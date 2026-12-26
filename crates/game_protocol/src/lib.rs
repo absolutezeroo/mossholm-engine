@@ -65,8 +65,9 @@ pub use ui::{
     SlotAction, SlotChange, SlotRef, UiToClient, WireStack,
 };
 pub use world::{
-    BlockPush, ChangedCell, ChunkPayload, DayTime, EncodedChunk, FallenColumn, MAX_CHANGED_CELLS,
-    MAX_CHUNK_PAYLOAD_LEN, MAX_FALLEN_CELLS, MAX_FALLEN_COLUMNS, MAX_PUSHED_CELLS,
+    BlockPush, ChangedCell, ChunkPayload, DayTime, EncodedChunk, FallenColumn, GaugeNow, GaugesNow,
+    MAX_CHANGED_CELLS, MAX_CHUNK_PAYLOAD_LEN, MAX_DEATH_WORDS_BYTES, MAX_FALLEN_CELLS,
+    MAX_FALLEN_COLUMNS, MAX_NOTICE_BYTES, MAX_OFFERED_EMOTES, MAX_PUSHED_CELLS, MAX_TOLD_GAUGES,
     ParticlesStarted, PayloadTooLarge, SkyMask, SoundStarted, StartsAt, WeatherNow, WeatherSpell,
     WorldToClient,
 };
@@ -74,4 +75,4 @@ pub use world::{
 /// Protocol version exchanged during the handshake. Any wire format change (adding, removing
 /// or reordering a variant or field) increments this value and adds an entry to
 /// `PROTOCOL_CHANGELOG.md`. Checked by `cargo xtask protocol-check`.
-pub const PROTOCOL_VERSION: u32 = 41;
+pub const PROTOCOL_VERSION: u32 = 44;

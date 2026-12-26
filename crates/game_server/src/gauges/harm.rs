@@ -1,0 +1,213 @@
+//! How a player is harmed (ADR 0086): by the blocks it touches, the fluid it is in and the falls that
+//! end, each by its kind's rules, and never twice by one kind before its time ([`Harmed`]). All of it
+//! takes from a gauge through [`Harmed::take`], what a command does included.
+
+use std::sync::Arc;
+
+use bevy::prelude::*;
+use game_sim::{
+    BodyMotion, Fall, GaugeNames, Gauges, GaugesHeld, MoveState, TICK_HZ, VoxelWorld, climbs_at,
+    landed_on, touched,
+};
+use game_voxel::{BlockId, BlockRegistry, SUB_BLOCK_UNITS, SubBlockPos};
+
+use crate::mechanisms::{FlowRules, HarmKind, TouchRules};
+
+/// Ticks between two harms of a fluid: half a second.
+const FLUID_EVERY: u32 = TICK_HZ / 2;
+
+/// What the content does to bodies: its fluids, its blocks, and the kinds of harm.
+#[derive(Resource, Debug, Default)]
+pub(crate) struct BodyRules {
+    pub flow: Arc<FlowRules>,
+    pub touch: Arc<TouchRules>,
+    /// The number of the gauge each kind of harm takes from.
+    takes_from: Vec<Option<usize>>,
+}
+
+impl BodyRules {
+    pub fn new(flow: Arc<FlowRules>, touch: Arc<TouchRules>, names: &GaugeNames) -> Self {
+        let kinds = touch.kinds().iter();
+        let takes_from = kinds.map(|kind| names.number(&kind.takes_from)).collect();
+        Self {
+            flow,
+            touch,
+            takes_from,
+        }
+    }
+
+    pub fn kind(&self, kind: u16) -> Option<&HarmKind> {
+        self.touch.kinds().get(usize::from(kind))
+    }
+
+    /// Whether the fluid may be breathed; what is no fluid may.
+    pub fn breathable(&self, fluid: BlockId) -> bool {
+        (self.flow.contact(fluid)).is_none_or(|contact| contact.breathable)
+    }
+}
+
+/// One harm: its kind, how much it takes in thousandths, and the ticks before the same kind may harm
+/// again.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) struct Hit {
+    pub kind: u16,
+    pub amount: i32,
+    pub every: u32,
+}
+
+/// Where a body is, and what it does.
+pub(super) struct Where<'a> {
+    pub world: &'a VoxelWorld,
+    pub registry: &'a BlockRegistry,
+    pub body: &'a BodyMotion,
+    /// Where its feet were before the tick, and are.
+    pub places: (SubBlockPos, SubBlockPos),
+    pub movement: &'a MoveState,
+    pub sneaks: bool,
+    pub fluid: Option<BlockId>,
+}
+
+/// What a player took, and what it may take next.
+#[derive(Clone, Default, Debug)]
+pub(crate) struct Harmed {
+    fall: Fall,
+    /// The kinds that harmed it, each with the first tick it may again.
+    next: Vec<(u16, u64)>,
+    /// The kind that emptied a gauge that kills, until the death is told.
+    pub(super) killer: Option<u16>,
+}
+
+impl Harmed {
+    /// Harms a player who holds `held` for the tick `now` it spent there; whether it took any.
+    pub(super) fn step(
+        &mut self,
+        rules: &BodyRules,
+        gauges: &Gauges,
+        held: &mut GaugesHeld,
+        at: &Where<'_>,
+        now: u64,
+    ) -> bool {
+        // Ended first: a kind long done harming is not kept.
+        self.next.retain(|(_, next)| now < *next);
+        let mut took = false;
+        for hit in self.fallen(rules, at) {
+            took |= self.take(rules, gauges, held, hit, now, false);
+        }
+        for hit in hits(rules, at) {
+            if self.next.iter().any(|(kind, _)| *kind == hit.kind) {
+                continue;
+            }
+            if self.take(rules, gauges, held, hit, now, false) {
+                self.next.push((hit.kind, now + u64::from(hit.every)));
+                took = true;
+            }
+        }
+        took
+    }
+
+    /// Takes what `hit` does; whether it took any. `whoever`: from one who builds freely too.
+    pub fn take(
+        &mut self,
+        rules: &BodyRules,
+        gauges: &Gauges,
+        held: &mut GaugesHeld,
+        hit: Hit,
+        now: u64,
+        whoever: bool,
+    ) -> bool {
+        let Hit { kind, amount, .. } = hit;
+        let from = rules.takes_from.get(usize::from(kind)).copied().flatten();
+        let took = from.is_some_and(|gauge| {
+            if whoever {
+                gauges.take(held, gauge, amount, now)
+            } else {
+                gauges.harm(held, gauge, amount, now)
+            }
+        });
+        // The first to empty it is what killed.
+        if took && self.killer.is_none() && gauges.emptied(held, now) {
+            self.killer = Some(kind);
+        }
+        took
+    }
+
+    /// The harms of the fall that ends in this tick.
+    fn fallen(&mut self, rules: &BodyRules, at: &Where<'_>) -> Vec<Hit> {
+        let (_, feet) = at.places;
+        let ends = at.movement.flying()
+            || (at.fluid.and_then(|fluid| rules.flow.contact(fluid)))
+                .is_some_and(|contact| contact.resets_fall)
+            || climbs_at(at.world, at.registry, feet)
+                .flatten()
+                .is_some_and(|_| at.body.can.has(game_sim::Modes::CLIMB));
+        let Some(fell) = self.fall.step(at.places, at.movement.on_ground, ends) else {
+            return Vec::new();
+        };
+        let blocks = fell / SUB_BLOCK_UNITS;
+        let mut hits: Vec<Hit> = (0..)
+            .zip(rules.touch.kinds())
+            .filter_map(|(kind, harm)| {
+                let fall = harm.fall?;
+                let past = blocks.saturating_sub(i32::from(fall.free_blocks));
+                Some(Hit {
+                    kind,
+                    amount: past.max(0).saturating_mul(fall.each_block),
+                    every: 0,
+                })
+            })
+            .filter(|hit| hit.amount > 0)
+            .collect();
+        if hits.is_empty() {
+            return hits;
+        }
+        let mut cushion = 0;
+        landed_on(at.world, at.registry, at.body.aabb(feet), |block| {
+            cushion = cushion.max(rules.touch.cushion(block));
+        });
+        for hit in &mut hits {
+            let felt = i64::from(hit.amount) * i64::from(100_u8.saturating_sub(cushion)) / 100;
+            hit.amount = i32::try_from(felt).unwrap_or(i32::MAX);
+        }
+        hits
+    }
+}
+
+/// What the fluid a body is in and the blocks it touches do to it: of each kind, what takes the most.
+fn hits(rules: &BodyRules, at: &Where<'_>) -> Vec<Hit> {
+    let mut hits: Vec<Hit> = Vec::new();
+    // Through blocks, it touches nothing.
+    if at.movement.noclipping() {
+        return hits;
+    }
+    let mut add = |hit: Hit| match hits.iter_mut().find(|other| other.kind == hit.kind) {
+        Some(other) if other.amount < hit.amount => *other = hit,
+        Some(_) => {}
+        None => hits.push(hit),
+    };
+    if let Some(contact) = at.fluid.and_then(|fluid| rules.flow.contact(fluid))
+        && contact.damage > 0
+        && let Some(kind) = (contact.harm.as_deref()).and_then(|harm| rules.touch.kind(harm))
+    {
+        add(Hit {
+            kind,
+            // What half a second takes, in thousandths.
+            amount: i32::from(contact.damage) * 500,
+            every: FLUID_EVERY,
+        });
+    }
+    if rules.touch.any_hurts() {
+        let (_, feet) = at.places;
+        touched(at.world, at.registry, at.body.aabb(feet), |block| {
+            if let Some(hurt) = rules.touch.hurt(block)
+                && !(hurt.sneaking_safe && at.sneaks)
+            {
+                add(Hit {
+                    kind: hurt.kind,
+                    amount: hurt.amount,
+                    every: hurt.every,
+                });
+            }
+        });
+    }
+    hits
+}

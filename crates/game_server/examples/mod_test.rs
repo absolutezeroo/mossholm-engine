@@ -1,0 +1,454 @@
+//! `cargo run -p game_server --example mod_test -- <pack id> [--content DIR]` (what
+//! `cargo xtask mod-test` runs, ADR 0050): a mod's content and scripts loaded as the server
+//! loads them, without a world; what each script adds; then the scenarios of `<pack>/tests/`.
+//!
+//! A scenario is a RON list of what happens (`Joined`, `Left`, `Broken`, `Placed`, `Used`,
+//! `Typed`, `Pressed`, `Closed`, `Emoted`, `Wait` in seconds), of what a player tries
+//! (`Breaking`, `Placing`, `Using`, each with whether it is `refused`) and of `Asks`: what the
+//! scripts asked since the last one, by name, in order. The world it plays in is empty: no block
+//! is read, and a player holds nothing.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+use anyhow::{Context, anyhow, bail};
+use game_content::blocks::{PackChoice, ScriptParam, ScriptedBlock};
+use game_content::script_api;
+use game_content::scripts::PackScript;
+use game_script::{
+    BlocksBreakingEvent, BlocksBrokenEvent, BlocksPlacedEvent, BlocksPlacingEvent, BlocksUsedEvent,
+    BlocksUsingEvent, Command, CommandsTypedEvent, EmotesAskedEvent, Event, Guest, Limits,
+    PlayersJoinedEvent, PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensPressedEvent, ScriptHost,
+    ScriptWorld,
+};
+use serde::Deserialize;
+
+/// The most ticks one step may take to be heard.
+const MAX_TICKS: usize = 100;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+enum Step {
+    Joined(u32),
+    Left(u32),
+    Broken {
+        player: u32,
+        at: (i32, i32, i32),
+        block: String,
+    },
+    Placed {
+        player: u32,
+        at: (i32, i32, i32),
+        block: String,
+    },
+    Used {
+        player: u32,
+        at: (i32, i32, i32),
+        block: String,
+    },
+    /// A player tries to break a block: asked before, and checked.
+    Breaking {
+        player: u32,
+        at: (i32, i32, i32),
+        block: String,
+        refused: bool,
+    },
+    Placing {
+        player: u32,
+        at: (i32, i32, i32),
+        block: String,
+        refused: bool,
+    },
+    Using {
+        player: u32,
+        at: (i32, i32, i32),
+        block: String,
+        refused: bool,
+    },
+    Typed {
+        player: u32,
+        name: String,
+        #[serde(default)]
+        args: String,
+        #[serde(default)]
+        admin: bool,
+    },
+    Pressed {
+        player: u32,
+        screen: String,
+        action: String,
+    },
+    Closed {
+        player: u32,
+        screen: String,
+    },
+    /// A player asked for an emote, as a script that decides them hears it.
+    Emoted {
+        player: u32,
+        emote: String,
+    },
+    Wait(u32),
+    Asks(Vec<String>),
+}
+
+/// The world a scenario plays in.
+#[derive(Default)]
+struct Played {
+    players: BTreeSet<u32>,
+    screens: BTreeMap<u32, String>,
+    ticks: u64,
+    scripted: BTreeMap<String, ScriptedBlock>,
+}
+
+impl ScriptWorld for Played {
+    fn block(&self, _: (i32, i32, i32)) -> Option<String> {
+        None
+    }
+
+    fn position(&self, player: u32) -> Option<(i32, i32, i32)> {
+        self.players.contains(&player).then_some((0, 0, 0))
+    }
+
+    fn held(&self, _: u32) -> Option<String> {
+        None
+    }
+
+    fn count(&self, _: u32, _: &str) -> u32 {
+        0
+    }
+
+    fn players(&self) -> Vec<u32> {
+        self.players.iter().copied().collect()
+    }
+
+    fn screen(&self, player: u32) -> Option<String> {
+        self.screens.get(&player).cloned()
+    }
+
+    fn params(&self, script: &str, block: &str) -> Option<ScriptParam> {
+        let block = block.split_once('[').map_or(block, |(name, _)| name);
+        let scripted = self.scripted.get(block)?;
+        (scripted.script == script).then(|| scripted.params.clone())
+    }
+
+    fn ticks(&self) -> u64 {
+        self.ticks
+    }
+
+    fn tick_rate(&self) -> u32 {
+        game_sim::TICK_HZ
+    }
+}
+
+/// The name a script asks a command by.
+fn name(command: &Command) -> &'static str {
+    match command {
+        Command::BlocksRefuse(_) => "blocks.refuse",
+        Command::BlocksSet(_) => "blocks.set",
+        Command::PlayersTeleport(_) => "players.teleport",
+        Command::PlayersTell(_) => "players.tell",
+        Command::ScreensOpen(_) => "screens.open",
+        Command::ScreensClose(_) => "screens.close",
+        Command::ScreensSetNumber(_) => "screens.set_number",
+        Command::ScreensSetFlag(_) => "screens.set_flag",
+        Command::ScreensSetText(_) => "screens.set_text",
+        Command::ScreensSetItem(_) => "screens.set_item",
+        Command::AreasProtect(_) => "areas.protect",
+        Command::AreasRelease(_) => "areas.release",
+        Command::ItemsGive(_) => "items.give",
+        Command::ItemsTake(_) => "items.take",
+        Command::ParticlesEmit(_) => "particles.emit",
+        Command::SoundsPlay(_) => "sounds.play",
+        Command::EmotesPlay(_) => "emotes.play",
+        Command::EmotesOffer(_) => "emotes.offer",
+    }
+}
+
+/// The scripts loaded in a runtime of their own, so that a scenario starts from nothing kept.
+fn load(guest: &Guest, scripts: &[PackScript]) -> anyhow::Result<ScriptHost<Played>> {
+    // Experimental modules too: a mod that uses one is still to be tested.
+    let allowed: Vec<_> = script_api::experimental().collect();
+    let mut host = ScriptHost::new(guest, Limits::default(), &allowed)
+        .map_err(|error| anyhow!("the runtime does not start: {error}"))?;
+    for script in scripts {
+        host.load(&script.name, &script.source)
+            .map_err(|error| anyhow!("{}: {error}", script.name))?;
+    }
+    Ok(host)
+}
+
+/// Asks the scripts about what a player tries: the world back, or why the step failed.
+fn decide(
+    host: &mut ScriptHost<Played>,
+    world: Played,
+    event: &Event,
+    refused: bool,
+) -> anyhow::Result<Played> {
+    let (world, answer) = host.decide(world, event);
+    let world = world.context("the runtime failed")?;
+    if answer.is_some() != refused {
+        match answer {
+            Some(by) => bail!("refused by {} ({:?}), wanted allowed", by.script, by.why),
+            None => bail!("allowed, wanted refused"),
+        }
+    }
+    Ok(world)
+}
+
+/// Runs the scripts until they heard everything, and adds what they asked to `asked`.
+#[expect(clippy::print_stdout, reason = "the report is this tool's output")]
+fn settle(
+    host: &mut ScriptHost<Played>,
+    mut world: Played,
+    asked: &mut Vec<String>,
+) -> anyhow::Result<Played> {
+    for _ in 0..MAX_TICKS {
+        let (back, tick) = host.run(world);
+        world = back.context("the runtime failed")?;
+        for (script, line) in &tick.lines {
+            println!("    {script}: {line}");
+        }
+        if let Some(failure) = tick.failures.first() {
+            bail!("{}: {}", failure.script, failure.why);
+        }
+        for one in &tick.commands {
+            match &one.command {
+                Command::ScreensOpen(open) => {
+                    world.screens.insert(open.player, open.screen.clone());
+                }
+                Command::ScreensClose(close) => {
+                    world.screens.remove(&close.player);
+                }
+                _ => {}
+            }
+            asked.push(name(&one.command).to_owned());
+        }
+        if tick.waiting == 0 {
+            return Ok(world);
+        }
+    }
+    bail!("the scripts had not heard everything after {MAX_TICKS} ticks")
+}
+
+fn play(
+    guest: &Guest,
+    scripts: &[PackScript],
+    scripted: &BTreeMap<String, ScriptedBlock>,
+    steps: Vec<Step>,
+) -> anyhow::Result<()> {
+    let mut host = load(guest, scripts)?;
+    let mut world = Played {
+        scripted: scripted.clone(),
+        ..Played::default()
+    };
+    let mut asked = Vec::new();
+    for (number, step) in (1..).zip(steps) {
+        let at = |(x, y, z): (i32, i32, i32)| Pos { x, y, z };
+        match step {
+            Step::Joined(player) => {
+                world.players.insert(player);
+                host.push(Event::PlayersJoined(PlayersJoinedEvent { player }));
+            }
+            Step::Left(player) => {
+                world.players.remove(&player);
+                world.screens.remove(&player);
+                host.push(Event::PlayersLeft(PlayersLeftEvent { player }));
+            }
+            Step::Broken {
+                player,
+                at: cell,
+                block,
+            } => {
+                world.players.insert(player);
+                let at = at(cell);
+                host.push(Event::BlocksBroken(BlocksBrokenEvent { player, at, block }));
+            }
+            Step::Placed {
+                player,
+                at: cell,
+                block,
+            } => {
+                world.players.insert(player);
+                let at = at(cell);
+                host.push(Event::BlocksPlaced(BlocksPlacedEvent { player, at, block }));
+            }
+            Step::Used {
+                player,
+                at: cell,
+                block,
+            } => {
+                world.players.insert(player);
+                let at = at(cell);
+                host.push(Event::BlocksUsed(BlocksUsedEvent { player, at, block }));
+            }
+            Step::Breaking {
+                player,
+                at: cell,
+                block,
+                refused,
+            } => {
+                world.players.insert(player);
+                let at = at(cell);
+                let event = Event::BlocksBreaking(BlocksBreakingEvent { player, at, block });
+                world = decide(&mut host, world, &event, refused)
+                    .with_context(|| format!("step {number}"))?;
+            }
+            Step::Placing {
+                player,
+                at: cell,
+                block,
+                refused,
+            } => {
+                world.players.insert(player);
+                let at = at(cell);
+                let event = Event::BlocksPlacing(BlocksPlacingEvent { player, at, block });
+                world = decide(&mut host, world, &event, refused)
+                    .with_context(|| format!("step {number}"))?;
+            }
+            Step::Using {
+                player,
+                at: cell,
+                block,
+                refused,
+            } => {
+                world.players.insert(player);
+                let at = at(cell);
+                let event = Event::BlocksUsing(BlocksUsingEvent { player, at, block });
+                world = decide(&mut host, world, &event, refused)
+                    .with_context(|| format!("step {number}"))?;
+            }
+            Step::Typed {
+                player,
+                name,
+                args,
+                admin,
+            } => {
+                world.players.insert(player);
+                let commands = host.commands();
+                let (script, _) = (commands.iter())
+                    .find(|(_, added)| *added == name)
+                    .with_context(|| format!("step {number}: no script adds /{name}"))?;
+                let typed = CommandsTypedEvent {
+                    player,
+                    name,
+                    args,
+                    admin,
+                };
+                host.tell(script, Event::CommandsTyped(typed));
+            }
+            Step::Pressed {
+                player,
+                screen,
+                action,
+            } => {
+                world.players.insert(player);
+                host.push(Event::ScreensPressed(ScreensPressedEvent {
+                    player,
+                    screen,
+                    action,
+                }));
+            }
+            Step::Closed { player, screen } => {
+                world.screens.remove(&player);
+                host.push(Event::ScreensClosed(ScreensClosedEvent { player, screen }));
+            }
+            Step::Emoted { player, emote } => {
+                world.players.insert(player);
+                host.push(Event::EmotesAsked(EmotesAskedEvent { player, emote }));
+            }
+            Step::Wait(seconds) => {
+                world.ticks += u64::from(seconds) * u64::from(game_sim::TICK_HZ);
+            }
+            Step::Asks(wanted) => {
+                if asked != wanted {
+                    bail!("step {number}: asked {asked:?}, wanted {wanted:?}");
+                }
+                asked.clear();
+                continue;
+            }
+        }
+        world = settle(&mut host, world, &mut asked).with_context(|| format!("step {number}"))?;
+    }
+    Ok(())
+}
+
+/// The scenarios of `dir`, by name.
+fn scenarios(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
+    if !dir.is_dir() {
+        return Ok(Vec::new());
+    }
+    let mut found = Vec::new();
+    for entry in std::fs::read_dir(dir).with_context(|| dir.display().to_string())? {
+        let path = entry?.path();
+        if path.extension().is_some_and(|extension| extension == "ron") {
+            found.push(path);
+        }
+    }
+    found.sort();
+    Ok(found)
+}
+
+#[expect(clippy::print_stdout, reason = "the report is this tool's output")]
+fn main() -> anyhow::Result<()> {
+    let mut id = None;
+    let mut content_dir = None;
+    let mut args = std::env::args().skip(1);
+    while let Some(arg) = args.next() {
+        if arg == "--content" {
+            content_dir = Some(PathBuf::from(
+                args.next().context("--content needs a folder")?,
+            ));
+        } else if id.is_none() {
+            id = Some(arg);
+        } else {
+            bail!("one mod only (usage: <id> [--content DIR])");
+        }
+    }
+    let id = id.context("which mod? (usage: <id> [--content DIR])")?;
+    let content_dir = content_dir
+        .unwrap_or_else(|| PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../content"));
+
+    let choice = PackChoice {
+        game: None,
+        add_ons: BTreeSet::from([id.clone()]),
+    };
+    let (_, pack) = game_server::load_content(&content_dir, &choice)
+        .with_context(|| format!("loading the content in {}", content_dir.display()))?;
+    if !pack.packs.ids.contains(&id) {
+        bail!("no pack `{id}` in {}", content_dir.display());
+    }
+    let guest = Guest::compile().map_err(|error| anyhow!("the guest: {error}"))?;
+    let host = load(&guest, &pack.scripts)?;
+    for script in &pack.scripts {
+        println!("{}: loaded", script.name);
+    }
+    for (script, command) in host.commands() {
+        println!("{script}: adds /{command}");
+    }
+    for (block, scripted) in &pack.rules.scripted {
+        if !(pack.scripts.iter()).any(|script| script.name == scripted.script) {
+            bail!("{block} names {}, which no pack has", scripted.script);
+        }
+    }
+
+    let mut failed = 0_usize;
+    let found = scenarios(&content_dir.join(&id).join("tests"))?;
+    for path in &found {
+        let text = std::fs::read_to_string(path).with_context(|| path.display().to_string())?;
+        let played = ron::from_str::<Vec<Step>>(&text)
+            .map_err(anyhow::Error::from)
+            .and_then(|steps| play(&guest, &pack.scripts, &pack.rules.scripted, steps));
+        match played {
+            Ok(()) => println!("{}: passed", path.display()),
+            Err(error) => {
+                failed += 1;
+                println!("{}: {error:#}", path.display());
+            }
+        }
+    }
+    if failed > 0 {
+        bail!("{failed} of {} scenarios failed", found.len());
+    }
+    println!("{id}: {} scenarios passed", found.len());
+    Ok(())
+}

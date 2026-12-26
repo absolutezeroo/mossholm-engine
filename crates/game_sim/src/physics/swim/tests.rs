@@ -316,3 +316,81 @@ proptest! {
         }
     }
 }
+
+/// The eyes and not the feet say whether a body breathes: at the surface, just under it, lying low,
+/// and at the top of a cell whose fluid goes on above.
+#[test]
+fn a_point_is_in_a_fluid_up_to_its_surface() {
+    let world = pool("water", -30);
+    let top = -U + own_depth(&REGISTRY, id("water"));
+    let at = |y| fluid_at(&world, &REGISTRY, SubBlockPos::new(U / 2, y, U / 2));
+    assert_eq!(at(top), Some(None));
+    assert_eq!(at(top - 1), Some(Some(id("water"))));
+    assert_eq!(at(-5 * U - 1), Some(Some(id("water"))));
+    assert_eq!(at(5 * U), Some(None));
+    let far = SubBlockPos::new(1000 * U, -U, 0);
+    assert_eq!(fluid_at(&world, &REGISTRY, far), None, "unknown, never dry");
+    let under_the_world = SubBlockPos::new(0, i32::MIN, 0);
+    assert_eq!(fluid_at(&world, &REGISTRY, under_the_world), Some(None));
+}
+
+#[test]
+fn what_a_body_does_is_read_from_where_it_is_and_what_it_was_asked() {
+    use crate::gauges::{Doing, doing};
+    use crate::physics::player::MoveState;
+
+    let world = pool("water", -30);
+    let water = id("water");
+    let body = BodyMotion::DEFAULT;
+    let read = |before: (i32, i32), feet: (i32, i32), on_ground, buttons, drowns: bool| {
+        let place = |(x, y)| SubBlockPos::new(x, y, U / 2);
+        let movement = MoveState {
+            on_ground,
+            prev_buttons: buttons,
+            ..MoveState::default()
+        };
+        let places = (place(before), place(feet));
+        doing(&world, &REGISTRY, &body, places, &movement, |fluid| {
+            assert_eq!(fluid, water);
+            !drowns
+        })
+        .map(|(doing, fluid)| {
+            assert_eq!(fluid.is_some(), doing.has(Doing::IN_FLUID));
+            doing
+        })
+    };
+    let is = |flags: &[Doing]| {
+        let all = flags.iter();
+        Some(all.fold(Doing::default(), |all, &flag| all.with(flag, true)))
+    };
+    let (forward, sprint) = (MoveInput::FORWARD, MoveInput::SPRINT);
+    let (deep, dry) = (-20 * U, 10 * U);
+    let moved = |y, buttons, ground| read((0, y), (9, y), ground, buttons, true);
+    assert_eq!(moved(dry, forward, true), is(&[Doing::WALKING]));
+    assert_eq!(
+        moved(dry, forward | sprint, true),
+        is(&[Doing::WALKING, Doing::SPRINTING])
+    );
+    assert_eq!(moved(dry, 0, true), is(&[]), "carried, it does not walk");
+    // Against a wall: asked, and going nowhere.
+    let stuck = read((0, dry), (0, dry), true, forward | sprint, true);
+    assert_eq!(stuck, is(&[Doing::STILL]));
+    assert_eq!(
+        moved(dry, MoveInput::FLY | forward, false),
+        is(&[Doing::FLYING])
+    );
+    assert_eq!(moved(dry, MoveInput::SNEAK, true), is(&[Doing::SNEAKING]));
+    assert_eq!(
+        moved(deep, forward, false),
+        is(&[Doing::SWIMMING, Doing::IN_FLUID, Doing::BREATHLESS])
+    );
+    assert_eq!(
+        read((0, deep), (9, deep), false, forward, false),
+        is(&[Doing::SWIMMING, Doing::IN_FLUID]),
+        "what may be breathed takes no breath"
+    );
+    // Its feet in it, its eyes out of it.
+    assert_eq!(moved(-U, 0, false), is(&[Doing::SWIMMING, Doing::IN_FLUID]));
+    let away = read((0, dry), (2000 * U, dry), true, forward, true);
+    assert_eq!(away, None);
+}

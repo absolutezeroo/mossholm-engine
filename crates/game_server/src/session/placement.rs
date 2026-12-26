@@ -62,6 +62,11 @@ pub struct Placing {
     pub at_spawn: bool,
 }
 
+/// Beside [`Placing`] on a player a script moved: where it is put is the position to keep,
+/// should it leave before it is placed.
+#[derive(Component, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Teleported;
+
 impl Placing {
     /// The mark of a player put at the spawn point at `since`.
     pub fn at_spawn(since: Tick) -> Self {
@@ -400,7 +405,7 @@ pub(crate) fn place_players(
         if settled == Settle::Wait {
             placing.set_if_neq(mark);
         } else {
-            commands.entity(entity).remove::<Placing>();
+            commands.entity(entity).remove::<(Placing, Teleported)>();
         }
     }
 }

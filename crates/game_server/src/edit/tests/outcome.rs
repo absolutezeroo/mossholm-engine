@@ -98,6 +98,8 @@ fn a_refusal_ack_carries_the_block_after_the_whole_frame() {
             },
             &mut messages,
             Requester {
+                areas: None,
+                judge: None,
                 stocked: true,
                 asked_at: NOW,
                 link,
@@ -187,6 +189,8 @@ fn changes_and_acks_go_only_to_clients_holding_the_chunk() {
         },
         &mut messages,
         Requester {
+            areas: None,
+            judge: None,
             stocked: true,
             asked_at: NOW,
             link,
@@ -266,6 +270,8 @@ fn accepted_edits_are_journaled_and_nothing_is_accepted_when_not_saving() {
             },
             &mut messages,
             Requester {
+                areas: None,
+                judge: None,
                 stocked: true,
                 asked_at: NOW,
                 link,
@@ -335,6 +341,8 @@ fn frame_of_three(traced: bool) -> (FrameEdits, VoxelWorld, [Entity; 2]) {
             },
             &mut messages,
             Requester {
+                areas: None,
+                judge: None,
                 stocked: true,
                 asked_at: NOW,
                 link: links[who],

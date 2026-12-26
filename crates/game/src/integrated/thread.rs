@@ -230,6 +230,7 @@ fn run_world(
         &world.bodies,
         world.screens,
         world.skies,
+        &world.gauges,
         &world.packs,
     )
     .context("building the registry snapshot the client receives")?;
@@ -240,7 +241,8 @@ fn run_world(
     game_server::follow_content_change(&mut app, &world.report);
     game_server::insert_content_rules(&mut app, world.content_rules);
     game_server::insert_emotes(&mut app, world.emotes);
-    game_server::insert_scripts(&mut app, &world.scripts);
+    game_server::insert_scripts(&mut app, &world.scripts, &world.mod_data);
+    game_server::watch_scripts(&mut app, &config.content_dir.value, &world.packs);
     let biome_names = BiomeNames::new(&world.worldgen);
     // Never blocks the tick: a latest-wins mailbox (INV-09).
     game_server::publish_metrics(&mut app, move |snapshot| {

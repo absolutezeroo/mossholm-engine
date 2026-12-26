@@ -129,9 +129,15 @@ fn memory_of(message: &WorldToClient) -> usize {
         | WorldToClient::SavesStopped
         | WorldToClient::DayTime(_)
         | WorldToClient::Weather(_) => 0,
+        WorldToClient::Gauges(now) => size_of_val(now.gauges.as_slice()),
         // Its name.
         WorldToClient::Particles(started) => started.effect.as_str().len(),
         WorldToClient::Sound(started) => started.sound.as_str().len(),
+        WorldToClient::Notice { text, .. } => text.as_str().len(),
+        WorldToClient::EmotesOffered { emotes } => (emotes.as_slice().iter())
+            .map(|emote| size_of_val(emote) + emote.as_str().len())
+            .sum(),
+        WorldToClient::Died { words } => words.as_ref().map_or(0, |words| words.as_str().len()),
     };
     size_of::<Received>() + pointed
 }

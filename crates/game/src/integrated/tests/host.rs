@@ -32,6 +32,7 @@ fn the_host_player_may_fly() {
             max_fly_speed: FLY_SPEED_MAX,
             // The owner holds every capability, `mossholm.noclip` included.
             noclip: true,
+            inert: false,
         })
     );
     stop(&mut client).unwrap();

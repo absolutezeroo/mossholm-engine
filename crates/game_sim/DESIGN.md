@@ -113,6 +113,28 @@ Timed processes (`src/timed.rs`, ADR 0053, step K15): where a cell is in the sta
 
 The hour (`src/day.rs`, ADR 0080) is a pure function of the world's clock and of the last `DayAnchor`: at clock `clock` it was `ticks` into day `day`, passing at `rate` (1/65,536 of the pack's own, 0 to stand still). `DayParts` are a pack's: the hour each begins at and the ticks it lasts, its hours spread evenly over them; hours are counted in millionths, so a day of a week still moves at each tick. `moment` says the day and the ticks into it, `forward_to` sets an hour, always forwards (now, when it is that hour already), `at_rate` changes how fast it passes, `with_parts` keeps the hour when a pack changes its day. Each writes another anchor; none touches the clock. A day begins with its first part. An anchor read back from a save goes through `DayParts`' own check. Tests: `day/tests.rs` (no jump across parts, midnight, a rate, another length of day; an answer at any clock).
 
+### Gauges
+
+ADR 0086, `src/gauges.rs`. What a player has of a gauge is a value, a rate and the tick both were
+true at (`Flow`): nothing counts, and a value read after an hour is the one counting would have
+given. `doing` says what a body does at the end of a tick, or `None` where a cell is not loaded, and
+the caller then leaves the gauges as they go. `Gauges::step` works the rates out again only when that
+changes, or at the tick, known in advance, where a value a rule asks about is reached. Integers
+alone, a thousandth cut in `TICK_HZ` parts so that no rate is rounded. Only the server steps them: a
+client is told values and rates.
+
+`harm` takes from a gauge, unless its player builds freely and the gauge spares those who do;
+`emptied` says that one that kills is at its lowest, `killed_by` which of its own changes brought it
+there. `stop` holds every gauge as it is (a death), `come_back` starts them again.
+
+### Touching and falling
+
+ADR 0086, `src/physics/touch.rs`. `touched` visits the blocks against a body, under it, or around it
+when they collide with nothing; `landed_on` those under it. `Fall` is how high a body was when it
+began to fall, given the feet before and after each tick: one put elsewhere falls from there. Only
+the server runs them. `MoveAbilities::inert` is predicted: the step drops the buttons and the modes,
+so the body falls, floats and stands as any (`an_inert_body_does_nothing_its_player_asks`).
+
 ## Schedule, plugins and tests
 
 ### Tick

@@ -119,3 +119,16 @@ fn a_world_of_ones_own_and_a_servers_have_their_own_text() {
     assert!(unsaved_text(true, &Texts::default()).contains("disk"));
     assert!(unsaved_text(false, &Texts::default()).contains("server"));
 }
+
+#[test]
+fn a_mods_lines_are_shown_for_their_time_and_so_many_at_once() {
+    let at = Duration::from_secs;
+    let mut said = ModNotices::default();
+    said.add("one\nline", 5, at(10));
+    assert_eq!(said.shown(at(14)).collect::<Vec<_>>(), ["oneline"]);
+    assert_eq!(said.shown(at(15)).count(), 0);
+    for text in ["a", "b", "c", "d", "e"] {
+        said.add(text, 0, at(20));
+    }
+    assert_eq!(said.shown(at(20)).collect::<Vec<_>>(), ["b", "c", "d", "e"]);
+}

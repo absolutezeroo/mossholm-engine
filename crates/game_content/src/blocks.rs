@@ -27,19 +27,20 @@ pub use components::{
     BadLanding, CollapseOwns, CollapseRule, Component, Condition, EXTENDED, FallRule, Family,
     Flooding, FluidContact, FluidMotionSpec, FluidOutcome, FluidOutcomes, FluidReaction,
     FluidRenewal, FluidRule, FluidSide, FluidSourceState, FluidSpread, FluidSpreadRule, FluidTurns,
-    Hears, InFluid, MAX_COLLAPSE_CELLS, MAX_COMPONENT_BYTES, MAX_COMPONENTS, MAX_COVERS,
-    MAX_EFFECT_NAME_BYTES, MAX_FALL_DELAY_MS, MAX_FALL_DISTANCE, MAX_FALL_SPAN, MAX_FLUID_DELAY_MS,
-    MAX_NEAR, MAX_NEAR_CELLS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH, MAX_PERMUTATIONS, MAX_PUSH_REACH,
-    MAX_PUSH_STRENGTH, MAX_RESPONSE_ACTIONS, MAX_RESPONSE_NAMES, MAX_RESPONSE_TEST_DEPTH,
-    MAX_RESPONSE_TESTS, MAX_RESPONSES, MAX_REVERT_MS, MAX_SIGNAL, MAX_SIGNAL_CHANGES,
-    MAX_SIGNAL_DELAY_MS, MAX_SIGNAL_DELAYS, MAX_SIGNAL_GIVES, MAX_SIGNAL_READS, MAX_SPREAD_MS,
-    MAX_SPREAD_READS, MAX_TIMED_JITTER, MAX_TIMED_MS, MAX_TIMED_PERCENT, MAX_TIMED_SPEEDS,
-    MAX_WORD_BYTES, MIN_REVERT_MS, MIN_SPREAD_MS, MIN_TIMED_MS, Permutation, Placed, PushReaction,
-    Pushed, PusherRule, PusherState, Pushes, Responds, Response, ResponseAction, ResponseChange,
-    ResponseEvent, ResponseRule, ResponseTest, RevertRule, Scope, ScriptParam, Shown,
-    SignalCarried, SignalCarries, SignalCompared, SignalCompares, SignalDelay, SignalGiven,
-    SignalGives, SignalRead, SignalReads, SignalRule, Signals, SpreadReach, SpreadRule, Spreads,
-    Sticks, SupportSide, Timed, TimedEnd, TimedRule, TimedSpan, TimedSpeed, TypeResponses, scope,
+    HURTS_MS_RANGE, Hears, Hurts, InFluid, MAX_COLLAPSE_CELLS, MAX_COMPONENT_BYTES, MAX_COMPONENTS,
+    MAX_COVERS, MAX_EFFECT_NAME_BYTES, MAX_FALL_DELAY_MS, MAX_FALL_DISTANCE, MAX_FALL_SPAN,
+    MAX_FLUID_DELAY_MS, MAX_NEAR, MAX_NEAR_CELLS, MAX_OWNED_BLOCKS, MAX_PARAM_DEPTH,
+    MAX_PERMUTATIONS, MAX_PUSH_REACH, MAX_PUSH_STRENGTH, MAX_RESPONSE_ACTIONS, MAX_RESPONSE_NAMES,
+    MAX_RESPONSE_TEST_DEPTH, MAX_RESPONSE_TESTS, MAX_RESPONSES, MAX_REVERT_MS, MAX_SIGNAL,
+    MAX_SIGNAL_CHANGES, MAX_SIGNAL_DELAY_MS, MAX_SIGNAL_DELAYS, MAX_SIGNAL_GIVES, MAX_SIGNAL_READS,
+    MAX_SPREAD_MS, MAX_SPREAD_READS, MAX_TIMED_JITTER, MAX_TIMED_MS, MAX_TIMED_PERCENT,
+    MAX_TIMED_SPEEDS, MAX_WORD_BYTES, MIN_REVERT_MS, MIN_SPREAD_MS, MIN_TIMED_MS, Permutation,
+    Placed, PushReaction, Pushed, PusherRule, PusherState, Pushes, Responds, Response,
+    ResponseAction, ResponseChange, ResponseEvent, ResponseRule, ResponseTest, RevertRule, Scope,
+    ScriptParam, ScriptedBlock, Shown, SignalCarried, SignalCarries, SignalCompared,
+    SignalCompares, SignalDelay, SignalGiven, SignalGives, SignalRead, SignalReads, SignalRule,
+    Signals, SpreadReach, SpreadRule, Spreads, StateTouch, Sticks, SupportSide, Timed, TimedEnd,
+    TimedRule, TimedSpan, TimedSpeed, TypeResponses, scope,
 };
 pub use idle::{IdleComponent, idle_components};
 pub use ids::{
@@ -472,6 +473,7 @@ pub fn load_engine_pack_with_sources<S: AsRef<str>>(
             body_files: &[],
             screen_files: &[],
             sky_files: &[],
+            gauge_files: &[],
         };
         positions::placed(error, &[source], std::slice::from_ref(&pack))
     })?;

@@ -46,6 +46,7 @@ fn a_swing_opens_away_from_the_player_and_closes() {
         &Default::default(),
         &Default::default(),
         &Default::default(),
+        &crate::gauges::GaugeTable::default(),
     )
     .unwrap();
     let verified =
@@ -115,6 +116,7 @@ fn a_press_changes_one_property() {
             &Default::default(),
             &Default::default(),
             &Default::default(),
+            &crate::gauges::GaugeTable::default(),
         )
         .unwrap();
         let client =
@@ -210,6 +212,7 @@ fn a_press_that_goes_back_answers_at_rest_only() {
             &Default::default(),
             &Default::default(),
             &Default::default(),
+            &crate::gauges::GaugeTable::default(),
         )
     };
     assert_eq!(hash(500), hash(5000));
@@ -280,4 +283,41 @@ fn a_press_is_refused_where_it_cannot_work() {
     let both = r#"interact(property: "lit", action: toggle), swing(property: "mode")"#;
     let error = pressed_block(both).unwrap_err();
     assert!(error.contains("one press makes one transition"), "{error}");
+}
+
+/// `use` answers to a press and changes nothing: it goes through the snapshot, and names no
+/// property and no revert.
+#[test]
+fn a_use_is_a_press_that_changes_nothing() {
+    let load = |component: &str| {
+        let block = format!(
+            r#"(color: (1, 2, 3), properties: {{ "on": bool }}, components: [{component}])"#
+        );
+        crate::blocks::load_engine_pack(
+            ENGINE_DIR,
+            ENGINE_MANIFEST,
+            &[
+                ("air.ron", "(solid: false, color: (0, 0, 0))"),
+                ("shop.ron", &block),
+            ],
+        )
+    };
+    let registry = load("interact(action: use)").unwrap();
+    let id = registry.id_of("mossholm:shop[on=false]").unwrap();
+    assert_eq!(registry.pressed(id, game_voxel::Face::PosY), Some(id));
+    let built = crate::snapshot::build_snapshot(
+        &registry,
+        &Default::default(),
+        &Default::default(),
+        &Default::default(),
+        &Default::default(),
+        &crate::gauges::GaugeTable::default(),
+    )
+    .unwrap();
+    let verified =
+        crate::snapshot::verify_snapshot(built.hash, built.preimage_len, &built.compressed)
+            .unwrap();
+    assert_eq!(verified.registry(), &registry.without_aliases());
+    assert!(load(r#"interact(action: use, property: "on")"#).is_err());
+    assert!(load("interact(action: use, revert: (after_ms: 500))").is_err());
 }

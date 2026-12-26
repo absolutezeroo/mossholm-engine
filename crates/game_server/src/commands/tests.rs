@@ -338,6 +338,7 @@ fn a_world_without_cheats_grants_no_flight() {
             fly: true,
             max_fly_speed: FLY_SPEED_MAX,
             noclip: true,
+            inert: false,
         }
     );
     assert_eq!(
@@ -346,6 +347,7 @@ fn a_world_without_cheats_grants_no_flight() {
             fly: true,
             max_fly_speed: 3,
             noclip: false,
+            inert: false,
         }
     );
     crate::insert_world_rules(&mut app, meta(false));

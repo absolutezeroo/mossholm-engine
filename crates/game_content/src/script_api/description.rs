@@ -12,6 +12,8 @@ const fn field(name: &'static str, kind: Kind, doc: &'static str) -> Field {
 
 const PLAYER: Field = field("player", Kind::Player, "The player.");
 const AT: Field = field("at", Kind::Pos, "The block's cell.");
+const SCREEN: Field = field("screen", Kind::Text, "The screen, `pack:name`.");
+const VALUE: Field = field("name", Kind::Text, "The value's name in the screen's file.");
 
 /// Every module, in the order the files list them.
 pub const API: &[Module] = &[
@@ -20,6 +22,29 @@ pub const API: &[Module] = &[
         doc: "The blocks of the world.",
         experimental: false,
         events: &[
+            Event {
+                name: "breaking",
+                doc: "A player is about to break a block, or a part of it: asked before, so that \
+                      `blocks.refuse` keeps it. The server's own rules may still refuse it, and \
+                      `blocks.on_broken` says what happened.",
+                fields: &[PLAYER, AT, field("block", Kind::Block, "What would go.")],
+            },
+            Event {
+                name: "placing",
+                doc: "A player is about to place a block: asked before, so that `blocks.refuse` \
+                      keeps it out.",
+                fields: &[
+                    PLAYER,
+                    field("at", Kind::Pos, "The cell it would go to."),
+                    field("block", Kind::Block, "What would be placed."),
+                ],
+            },
+            Event {
+                name: "using",
+                doc: "A player is about to use a block that answers to it: asked before, so that \
+                      `blocks.refuse` leaves it as it is.",
+                fields: &[PLAYER, AT, field("block", Kind::Block, "What is there.")],
+            },
             Event {
                 name: "broken",
                 doc: "A player broke a block.",
@@ -36,7 +61,8 @@ pub const API: &[Module] = &[
             },
             Event {
                 name: "used",
-                doc: "A player used a block that answers to it, one that opens and closes.",
+                doc: "A player used a block that answers to it: one with an `interact`, whose \
+                      `action: use` changes nothing.",
                 fields: &[
                     PLAYER,
                     AT,
@@ -44,17 +70,38 @@ pub const API: &[Module] = &[
                 ],
             },
         ],
-        reads: &[Read {
-            name: "get",
-            doc: "The block of a cell, nothing where the world is not loaded or ends.",
-            takes: &[AT],
-            gives: Type::Optional(Kind::Block),
-        }],
-        commands: &[Command {
-            name: "set",
-            doc: "Puts a block in a loaded cell. `mossholm:air` empties it.",
-            takes: &[AT, field("block", Kind::Block, "What to put there.")],
-        }],
+        reads: &[
+            Read {
+                name: "get",
+                doc: "The block of a cell, nothing where the world is not loaded or ends.",
+                takes: &[AT],
+                gives: Type::Optional(Kind::Block),
+            },
+            Read {
+                name: "params",
+                doc: "The `params` a block's `script` component gives this script, nothing for a \
+                  block without one or with another script's.",
+                takes: &[field("block", Kind::Block, "The block.")],
+                gives: Type::Optional(Kind::Value),
+            },
+        ],
+        commands: &[
+            Command {
+                name: "set",
+                doc: "Puts a block in a loaded cell. `mossholm:air` empties it.",
+                takes: &[AT, field("block", Kind::Block, "What to put there.")],
+            },
+            Command {
+                name: "refuse",
+                doc: "Refuses what a player is about to do: from `on_breaking`, `on_placing` or \
+                      `on_using` alone. The other scripts are not asked.",
+                takes: &[field(
+                    "why",
+                    Kind::Text,
+                    "Said to the player, 256 bytes at most; nothing is said when empty.",
+                )],
+            },
+        ],
     },
     Module {
         name: "players",
@@ -80,29 +127,107 @@ pub const API: &[Module] = &[
                 gives: Type::Optional(Kind::Pos),
             },
             Read {
+                name: "all",
+                doc: "Who is in the world now, by number.",
+                takes: &[],
+                gives: Type::List(Kind::Player),
+            },
+            Read {
                 name: "held",
                 doc: "What a player holds, nothing for an empty hand.",
                 takes: &[PLAYER],
                 gives: Type::Optional(Kind::Item),
             },
         ],
-        commands: &[],
+        commands: &[
+            Command {
+                name: "tell",
+                doc: "Shows a player a line over the game, 4 a tick at most.",
+                takes: &[
+                    PLAYER,
+                    field(
+                        "text",
+                        Kind::Text,
+                        "The line, 256 bytes at most, as plain text.",
+                    ),
+                    field(
+                        "seconds",
+                        Kind::Count,
+                        "How long, from 1 to 60; 8 when left out.",
+                    ),
+                ],
+            },
+            Command {
+                name: "teleport",
+                doc: "Moves a player to a cell, its feet in the middle of it. Once the world there \
+                  is loaded, one put in blocks is lifted out of them, and one for whom there is \
+                  no room goes to the spawn point.",
+                takes: &[PLAYER, field("at", Kind::Pos, "The cell.")],
+            },
+        ],
     },
     Module {
         name: "items",
         doc: "The players' things.",
         experimental: false,
         events: &[],
-        reads: &[],
-        commands: &[Command {
-            name: "give",
-            doc: "Puts items in a player's inventory: what fits, the rest is not given.",
-            takes: &[
-                PLAYER,
-                field("item", Kind::Item, "What to give."),
-                field("count", Kind::Count, "How many, 1 or more."),
-            ],
+        reads: &[Read {
+            name: "count",
+            doc: "How many of an item a player holds, over all its slots.",
+            takes: &[PLAYER, field("item", Kind::Item, "What to count.")],
+            gives: Type::One(Kind::Count),
         }],
+        commands: &[
+            Command {
+                name: "give",
+                doc: "Puts items in a player's inventory: what fits, the rest is not given.",
+                takes: &[
+                    PLAYER,
+                    field("item", Kind::Item, "What to give."),
+                    field("count", Kind::Count, "How many, 1 or more."),
+                ],
+            },
+            Command {
+                name: "take",
+                doc: "Takes items from a player, worn tools first: all of the count, or none.",
+                takes: &[
+                    PLAYER,
+                    field("item", Kind::Item, "What to take."),
+                    field("count", Kind::Count, "How many, 1 or more."),
+                ],
+            },
+        ],
+    },
+    Module {
+        name: "storage",
+        doc: "What a mod keeps: saved with the world, the same for every script of its pack and \
+              seen by no other. Its changes are made at once, and kept only if every handler of \
+              the event ends well.",
+        experimental: false,
+        events: &[],
+        reads: &[
+            Read {
+                name: "get",
+                doc: "What is kept under a key, nothing for one never set. A table is a copy.",
+                takes: &[field("key", Kind::Key, "1 to 256 bytes of text.")],
+                gives: Type::Optional(Kind::Value),
+            },
+            Read {
+                name: "set",
+                doc: "Keeps a value under a key, `nil` to forget it. `false` when there is no \
+                      room left for it, nothing then being changed.",
+                takes: &[
+                    field("key", Kind::Key, "1 to 256 bytes of text."),
+                    Field {
+                        name: "value",
+                        of: Type::Optional(Kind::Value),
+                        doc: "Numbers, strings, booleans and tables of them.",
+                    },
+                ],
+                gives: Type::One(Kind::Flag),
+            },
+        ],
+        commands: &[],
     },
     Module {
         name: "particles",
@@ -115,6 +240,272 @@ pub const API: &[Module] = &[
             doc: "Starts an effect for the players near.",
             takes: &[field("effect", Kind::Effect, "What to start."), AT],
         }],
+    },
+    Module {
+        name: "sounds",
+        doc: "Sounds heard around a place.",
+        experimental: false,
+        events: &[],
+        reads: &[],
+        commands: &[Command {
+            name: "play",
+            doc: "Starts a sound for the players near; a player whose packs lack it hears nothing.",
+            takes: &[
+                field("sound", Kind::Sound, "What to play, `pack:name`."),
+                AT,
+            ],
+        }],
+    },
+    Module {
+        name: "time",
+        doc: "The world's own time.",
+        experimental: false,
+        events: &[],
+        reads: &[Read {
+            name: "now",
+            doc: "Seconds the world has run for: it stands still while the server is down.",
+            takes: &[],
+            gives: Type::One(Kind::Count),
+        }],
+        commands: &[],
+    },
+    Module {
+        name: "timers",
+        doc: "A script's own timers, saved with the world. They count the world's time: none \
+              runs while the server is down.",
+        experimental: false,
+        events: &[Event {
+            name: "fired",
+            doc: "A timer of this script is due, heard once. It is gone as the handler runs.",
+            fields: &[
+                field("name", Kind::Key, "The name it was started under."),
+                Field {
+                    name: "value",
+                    of: Type::Optional(Kind::Value),
+                    doc: "What it was started with.",
+                },
+            ],
+        }],
+        reads: &[
+            Read {
+                name: "start",
+                doc: "Starts a timer, or starts it again. It is due in that many seconds, never \
+                      within the tick that starts it. `false` when the script has as many as it \
+                      may, or the value is larger than a timer carries (1 KiB).",
+                takes: &[
+                    field("name", Kind::Key, "Its name."),
+                    field("seconds", Kind::Seconds, "How long it waits, 0 or more."),
+                    Field {
+                        name: "value",
+                        of: Type::Optional(Kind::Value),
+                        doc: "What it gives back when due.",
+                    },
+                ],
+                gives: Type::One(Kind::Flag),
+            },
+            Read {
+                name: "stop",
+                doc: "Stops a timer. `false` when there was none of that name.",
+                takes: &[field("name", Kind::Key, "Its name.")],
+                gives: Type::One(Kind::Flag),
+            },
+            Read {
+                name: "left",
+                doc: "Seconds before a timer is due, nothing if there is none of that name.",
+                takes: &[field("name", Kind::Key, "Its name.")],
+                gives: Type::Optional(Kind::Seconds),
+            },
+        ],
+        commands: &[],
+    },
+    Module {
+        name: "areas",
+        doc: "Areas where only the listed players may break or place. The server keeps and applies \
+              them: a script that fails opens none. Each pack has its own, saved with the world.",
+        experimental: false,
+        events: &[],
+        reads: &[],
+        commands: &[
+            Command {
+                name: "protect",
+                doc: "Protects the box between two cells, under a name of the pack, in place of \
+                      any there. What the world does on its own (a fall, a flow, a push) and what \
+                      a script sets are not kept out.",
+                takes: &[
+                    field("name", Kind::Key, "Its name."),
+                    field("first", Kind::Pos, "A corner."),
+                    field("second", Kind::Pos, "The opposite corner."),
+                    Field {
+                        name: "allowed",
+                        of: Type::List(Kind::Player),
+                        doc: "Who may act inside, 64 players at most.",
+                    },
+                    field(
+                        "usable",
+                        Kind::Flag,
+                        "Whether anyone may use what is there.",
+                    ),
+                ],
+            },
+            Command {
+                name: "release",
+                doc: "Ends the protection of that name.",
+                takes: &[field("name", Kind::Key, "Its name.")],
+            },
+        ],
+    },
+    Module {
+        name: "screens",
+        doc: "The screens of the packs (`screens/<name>.ron`), shown to a player: what each \
+              holds is in its files, a script says which one opens and what its values are.",
+        experimental: false,
+        events: &[
+            Event {
+                name: "pressed",
+                doc: "A player pressed what asks the server for one of the screen's actions.",
+                fields: &[
+                    PLAYER,
+                    SCREEN,
+                    field(
+                        "action",
+                        Kind::Text,
+                        "The action's name in the screen's file.",
+                    ),
+                ],
+            },
+            Event {
+                name: "closed",
+                doc: "A player closed a screen. Not heard for one a script closed or replaced, \
+                      nor for one who left.",
+                fields: &[PLAYER, SCREEN],
+            },
+        ],
+        reads: &[Read {
+            name: "shown",
+            doc: "The screen a player has open, nothing when it has none.",
+            takes: &[PLAYER],
+            gives: Type::Optional(Kind::Text),
+        }],
+        commands: &[
+            Command {
+                name: "open",
+                doc: "Opens a screen for a player, in place of the one it has open.",
+                takes: &[PLAYER, SCREEN],
+            },
+            Command {
+                name: "close",
+                doc: "Closes that screen, if it is the one the player has open.",
+                takes: &[PLAYER, SCREEN],
+            },
+            Command {
+                name: "set_number",
+                doc: "Sets a number of the open screen, within the bounds of its file.",
+                takes: &[
+                    PLAYER,
+                    SCREEN,
+                    VALUE,
+                    field("number", Kind::Number, "The number."),
+                ],
+            },
+            Command {
+                name: "set_flag",
+                doc: "Sets a yes or no of the open screen.",
+                takes: &[
+                    PLAYER,
+                    SCREEN,
+                    VALUE,
+                    field("flag", Kind::Flag, "Yes or no."),
+                ],
+            },
+            Command {
+                name: "set_text",
+                doc: "Sets a text of the open screen, no longer than its file says.",
+                takes: &[
+                    PLAYER,
+                    SCREEN,
+                    VALUE,
+                    field("text", Kind::Text, "The text."),
+                ],
+            },
+            Command {
+                name: "set_item",
+                doc: "Shows an item in the open screen: a picture, no stack of anyone's.",
+                takes: &[
+                    PLAYER,
+                    SCREEN,
+                    VALUE,
+                    Field {
+                        name: "item",
+                        of: Type::Optional(Kind::Item),
+                        doc: "What to show, nothing to empty it.",
+                    },
+                    field("count", Kind::Count, "How many, 1 or more."),
+                ],
+            },
+        ],
+    },
+    Module {
+        name: "commands",
+        doc: "What players type to a mod: `/name`, which everyone may run. A name the engine or \
+              a script loaded before has already is left to it.",
+        experimental: false,
+        events: &[Event {
+            name: "typed",
+            doc: "A player typed one of the commands this script added.",
+            fields: &[
+                PLAYER,
+                field("name", Kind::Text, "The command, without its `/`."),
+                field("args", Kind::Text, "What follows it on the line, as typed."),
+                field(
+                    "admin",
+                    Kind::Flag,
+                    "Whether the player may run `/scripts`.",
+                ),
+            ],
+        }],
+        reads: &[Read {
+            name: "add",
+            doc: "Adds `/name`, 1 to 32 of a-z, 0-9, `_` and `-`, 16 a script at most. Called \
+                  as the script loads.",
+            takes: &[field("name", Kind::Text, "The command's name.")],
+            gives: Type::One(Kind::Flag),
+        }],
+        commands: &[],
+    },
+    Module {
+        name: "server",
+        doc: "What the server answers a script.",
+        experimental: false,
+        events: &[Event {
+            name: "refused",
+            doc: "A command this script asked was not made.",
+            fields: &[
+                field("command", Kind::Text, "Its name, as `items.give`."),
+                field("why", Kind::Text, "Why, in words."),
+                Field {
+                    name: "player",
+                    of: Type::Optional(Kind::Player),
+                    doc: "The player it named, if it named one.",
+                },
+                Field {
+                    name: "at",
+                    of: Type::Optional(Kind::Pos),
+                    doc: "The cell it named, if it named one.",
+                },
+                Field {
+                    name: "name",
+                    of: Type::Optional(Kind::Text),
+                    doc: "The block, item, effect, sound or emote it named, if one.",
+                },
+                Field {
+                    name: "count",
+                    of: Type::Optional(Kind::Count),
+                    doc: "How many it asked for, if it asked a number.",
+                },
+            ],
+        }],
+        reads: &[],
+        commands: &[],
     },
     Module {
         name: "emotes",

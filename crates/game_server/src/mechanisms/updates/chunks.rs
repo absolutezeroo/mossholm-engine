@@ -48,6 +48,7 @@ impl BlockUpdates {
         let ContentRules {
             // A resource of its own: nothing of a collapse waits for a later tick.
             collapse: _,
+            scripted: _,
             flow,
             reverts,
             falls,
@@ -56,6 +57,7 @@ impl BlockUpdates {
             timed,
             spreads,
             signals,
+            touch: _,
         } = rules;
         let Self {
             // The queue, its counts and the support checks follow no rules of the content.

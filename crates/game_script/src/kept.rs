@@ -1,0 +1,66 @@
+//! A block's `params` as the guest reads a kept value (`guest/mossholm.cpp`, format 1): the
+//! host writes it, the script reads the table it was in the block's file.
+
+use game_content::blocks::ScriptParam;
+
+const FORMAT: u8 = 1;
+const NO: u8 = 1;
+const YES: u8 = 2;
+const NUMBER: u8 = 3;
+const TEXT: u8 = 4;
+const TABLE: u8 = 5;
+
+/// `param` as the bytes a kept value has.
+pub(crate) fn value(param: &ScriptParam) -> Vec<u8> {
+    let mut out = vec![FORMAT];
+    write(param, &mut out);
+    out
+}
+
+fn write(param: &ScriptParam, out: &mut Vec<u8>) {
+    match param {
+        ScriptParam::Bool(yes) => out.push(if *yes { YES } else { NO }),
+        ScriptParam::Int(number) => int(*number, out),
+        ScriptParam::Text(words) => text(words, out),
+        ScriptParam::List(items) => {
+            table(items.len(), out);
+            // A Lua list is filed from 1.
+            for (place, item) in (1_i64..).zip(items) {
+                int(place, out);
+                write(item, out);
+            }
+        }
+        ScriptParam::Map(fields) => {
+            table(fields.len(), out);
+            for (key, item) in fields {
+                text(key, out);
+                write(item, out);
+            }
+        }
+    }
+}
+
+/// Lua's numbers are doubles: an integer past 2^53 is rounded.
+fn int(number: i64, out: &mut Vec<u8>) {
+    #[expect(clippy::cast_precision_loss, reason = "what Lua would make of it")]
+    let number = number as f64;
+    out.push(NUMBER);
+    out.extend_from_slice(&number.to_le_bytes());
+}
+
+/// A length, bounded by the block file's own size.
+fn count(length: usize, out: &mut Vec<u8>) {
+    let length = u32::try_from(length).unwrap_or(u32::MAX);
+    out.extend_from_slice(&length.to_le_bytes());
+}
+
+fn text(words: &str, out: &mut Vec<u8>) {
+    out.push(TEXT);
+    count(words.len(), out);
+    out.extend_from_slice(words.as_bytes());
+}
+
+fn table(length: usize, out: &mut Vec<u8>) {
+    out.push(TABLE);
+    count(length, out);
+}

@@ -73,6 +73,25 @@ pub fn fluid_contact(
     Some(found)
 }
 
+/// The fluid the point `at` is in, `Some(None)` when it is dry; `None` if its cell, or the one above
+/// a fluid, is in an unloaded chunk.
+pub fn fluid_at(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    at: SubBlockPos,
+) -> Option<Option<BlockId>> {
+    let pos = at.block();
+    if !pos.is_in_world() {
+        return Some(None);
+    }
+    let fluid = world.fluid(pos)?;
+    if registry.fluid_motion(fluid).is_none() {
+        return Some(None);
+    }
+    let surface = SubBlockPos::from_block(pos).y + depth(world, registry, pos, fluid)?;
+    Some((at.y < surface).then_some(fluid))
+}
+
 /// Whether `a` and `b` are states of one fluid.
 fn same_fluid(registry: &BlockRegistry, a: BlockId, b: BlockId) -> bool {
     registry.fluid(a).is_some() && registry.block_type(a) == registry.block_type(b)

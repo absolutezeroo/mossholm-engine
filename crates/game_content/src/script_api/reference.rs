@@ -41,7 +41,7 @@ pub(super) fn write() -> String {
             }
         }
         if !module.reads.is_empty() {
-            out.push_str("\n### Reads\n\n");
+            out.push_str("\n### Answered at once\n\n");
         }
         for read in module.reads {
             let _ = writeln!(

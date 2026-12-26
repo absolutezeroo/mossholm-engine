@@ -35,6 +35,7 @@ pub(crate) mod scheduled;
 pub(crate) mod signals;
 pub(crate) mod spreads;
 pub(crate) mod timed;
+mod touch;
 pub(crate) mod updates;
 
 /// The state of a mechanism: what blocks are owed, in memory only. All of it is found again by the
@@ -76,6 +77,7 @@ pub use responses::{
     DEFAULT_MAX_RESPONSE_CHAIN, DEFAULT_RESPONSES_PER_CHUNK_PER_TICK, DEFAULT_RESPONSES_PER_TICK,
     MAX_RESPONSE_CHAIN, MAX_RESPONSES_PER_TICK, ResponseLimits, ResponseRules, ResponseUpdates,
 };
+pub(crate) use rules::BlockScripts;
 pub use rules::ContentRules;
 pub use scheduled::{
     DEFAULT_MAX_SCHEDULED_PER_CHUNK, DEFAULT_REVERT_RETRY_TICKS,
@@ -83,6 +85,7 @@ pub use scheduled::{
     MAX_REVERT_RETRY_TICKS, MAX_SCHEDULED_CHANGES_PER_TICK, MAX_SCHEDULED_PER_CHUNK, RevertRules,
     ScheduleLimits, ScheduledChanges,
 };
+pub use touch::{HarmKind, TouchRules};
 
 pub use signals::{
     DEFAULT_SIGNAL_CELLS_PER_TICK, DEFAULT_SIGNAL_NETWORK_MAX_CELLS, MAX_SIGNAL_CELLS_PER_TICK,

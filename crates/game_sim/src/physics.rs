@@ -12,4 +12,5 @@ pub(crate) mod movement;
 pub(crate) mod player;
 pub(crate) mod surface;
 pub(crate) mod swim;
+pub(crate) mod touch;
 pub(crate) mod trig;

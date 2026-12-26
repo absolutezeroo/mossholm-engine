@@ -32,6 +32,9 @@ pub const GIVE: &str = "mossholm.give";
 /// faster or reach further.
 pub const BODY: &str = "mossholm.body";
 
+/// The capability to set one's own gauges (ADR 0086): `/gauge`. A cheat.
+pub const GAUGE: &str = "mossholm.gauge";
+
 /// The capability to set the hour (ADR 0080): `/time`. A cheat.
 pub const TIME: &str = "mossholm.time";
 
@@ -43,6 +46,10 @@ pub const PARTICLES: &str = "mossholm.particles";
 
 /// The capability to have players hear sounds (ADR 0084): `/sound`. As little a cheat.
 pub const SOUNDS: &str = "mossholm.sounds";
+
+/// The capability to load the packs' scripts again and see what they cost: `/scripts`
+/// (ADR 0050). What a script does is the server owner's choice: no cheat.
+pub const SCRIPTS: &str = "mossholm.scripts";
 
 /// A capability's id for this run: an index into [`CapabilitySet`]s.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -90,11 +97,13 @@ pub const BUILTIN_CAPABILITIES: &[(&str, &str, &str, bool)] = &[
     (NOCLIP, "Fly through blocks", "admin", true),
     (FLUID, "Pour and remove fluids", "admin", true),
     (BODY, "Take another body", "admin", true),
+    (GAUGE, "Set one's own gauges", "admin", true),
     (GIVE, "Give oneself items", "admin", true),
     (TIME, "Set the hour", "admin", true),
     (WEATHER, "Choose the weather", "admin", true),
     (PARTICLES, "Start particles", "admin", false),
     (SOUNDS, "Start sounds", "admin", false),
+    (SCRIPTS, "Load the mods' scripts again", "admin", false),
     ("mossholm.spectate", "Become a spectator", "admin", true),
     (
         "mossholm.role.assign",

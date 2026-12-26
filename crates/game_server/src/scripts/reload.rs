@@ -1,0 +1,238 @@
+//! `/scripts`: the packs' scripts read again and loaded without a restart, and what each one
+//! has cost. The new ones are read and compiled off the tick, then take over from the old ones:
+//! what the packs keep, their timers and the areas stay.
+
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
+
+use bevy::ecs::system::SystemParam;
+use bevy::log::{info, warn};
+use bevy::prelude::*;
+use bevy::tasks::futures::check_ready;
+use bevy::tasks::{IoTaskPool, Task};
+use game_content::scripts::{PackScript, ScriptSource};
+use game_script::{CommandsTypedEvent, Event, Guest, Hook, Limits, ScriptHost, ScriptStats};
+
+use super::world::Looked;
+use super::{Happened, Heard, ModCommands, ScriptSettings, Scripts};
+use crate::edit::FrameEdits;
+
+/// Where the scripts are read from: the content folder and the packs loaded, in load order.
+#[derive(Clone)]
+struct Folders {
+    content: PathBuf,
+    packs: Vec<String>,
+}
+
+/// New scripts, and what loading them said: a script's name, its lines or why it is left out.
+struct Built {
+    host: ScriptHost<Looked>,
+    said: Vec<(String, Result<Vec<String>, String>)>,
+}
+
+#[derive(Resource)]
+pub(crate) struct Reload {
+    folders: Folders,
+    /// Behind a `Mutex` only so that the resource may be shared, as one must be: a runtime may
+    /// be sent to another thread, not shared.
+    building: Option<Task<anyhow::Result<Mutex<Built>>>>,
+}
+
+/// Lets `/scripts reload` read the scripts of `packs` again under `content`. Call it after
+/// [`insert_scripts`](super::insert_scripts): where no script runs, it does nothing.
+pub fn watch_scripts(app: &mut App, content: &Path, packs: &[String]) {
+    if !app.world().contains_resource::<Scripts>() {
+        return;
+    }
+    let folders = Folders {
+        content: content.to_owned(),
+        packs: packs.to_vec(),
+    };
+    app.insert_resource(Reload {
+        folders,
+        building: None,
+    })
+    .add_systems(
+        Update,
+        finish
+            // Between two ticks' worth of work, the edits it judges included.
+            .before(super::judge::look)
+            .before(crate::edit::apply_edit_requests)
+            .before(super::run::run_scripts)
+            .in_set(crate::schedule::ServerSet::Intents),
+    );
+}
+
+/// Why `/scripts` cannot do what was asked.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Unable {
+    /// No script runs here.
+    NoScripts,
+    /// A reload is under way.
+    Busy,
+    /// The script the command is of does not run, or does not listen.
+    Stopped,
+}
+
+/// What the packs' scripts cost since this was last asked.
+#[derive(Clone, PartialEq, Eq, Default, Debug)]
+pub(crate) struct Profile {
+    pub scripts: usize,
+    pub events: u64,
+    pub steps: u64,
+    pub stopped: usize,
+}
+
+/// What `/scripts` asks of the scripts.
+#[derive(SystemParam)]
+pub(crate) struct Modding<'w> {
+    scripts: Option<ResMut<'w, Scripts>>,
+    reload: Option<ResMut<'w, Reload>>,
+    settings: Option<Res<'w, ScriptSettings>>,
+    heard: Option<ResMut<'w, Heard>>,
+    frame: Option<ResMut<'w, FrameEdits>>,
+}
+
+impl Modding<'_> {
+    /// Begins reading the scripts again: they take over once ready.
+    pub(crate) fn reload(&mut self) -> Result<(), Unable> {
+        let (Some(reload), Some(settings)) = (&mut self.reload, &self.settings) else {
+            return Err(Unable::NoScripts);
+        };
+        if reload.building.is_some() {
+            return Err(Unable::Busy);
+        }
+        let folders = reload.folders.clone();
+        let (limits, experimental) = (settings.limits, settings.experimental);
+        let building = async move { build(&folders, limits, experimental) };
+        reload.building = Some(IoTaskPool::get().spawn(building));
+        Ok(())
+    }
+
+    /// Has the script `script` hear, after what happened before, that a player typed one of its
+    /// commands.
+    pub(crate) fn typed(&mut self, script: &str, event: CommandsTypedEvent) -> Result<(), Unable> {
+        let (Some(scripts), Some(heard)) = (&mut self.scripts, &mut self.heard) else {
+            return Err(Unable::NoScripts);
+        };
+        let host = (scripts.0.lock()).unwrap_or_else(PoisonError::into_inner);
+        if !host.listens(script, Hook::CommandsTyped) {
+            return Err(Unable::Stopped);
+        }
+        if let Some(frame) = &mut self.frame {
+            heard.take_deeds(frame);
+        }
+        let event = Event::CommandsTyped(event);
+        heard.0.push(Happened::Told(script.to_owned(), event));
+        Ok(())
+    }
+
+    /// The totals since the last call; each script's own goes to the server's log.
+    pub(crate) fn profile(&mut self) -> Result<Profile, Unable> {
+        let Some(scripts) = &mut self.scripts else {
+            return Err(Unable::NoScripts);
+        };
+        let mut host = (scripts.0.lock()).unwrap_or_else(PoisonError::into_inner);
+        let mut total = Profile::default();
+        for ScriptStats {
+            script,
+            events,
+            steps,
+            stopped,
+        } in host.take_stats()
+        {
+            info!(script = %script, events, steps, stopped, "script cost");
+            total.scripts += 1;
+            total.events = total.events.saturating_add(events);
+            total.steps = total.steps.saturating_add(steps);
+            total.stopped += usize::from(stopped);
+        }
+        Ok(total)
+    }
+}
+
+/// Reads the scripts of `folders` and loads them in a new runtime: seconds, never in a tick.
+fn build(folders: &Folders, limits: Limits, experimental: bool) -> anyhow::Result<Mutex<Built>> {
+    let scripts = read(folders)?;
+    let guest = Guest::compile()?;
+    let allowed = super::allowed_experimental(experimental);
+    let mut host = ScriptHost::new(&guest, limits, &allowed)?;
+    let said = scripts
+        .into_iter()
+        .map(|script| {
+            let loaded = host.load(&script.name, &script.source);
+            (script.name, loaded.map_err(|error| error.to_string()))
+        })
+        .collect();
+    Ok(Mutex::new(Built { host, said }))
+}
+
+/// The scripts of `folders` as they are on disk now.
+fn read(folders: &Folders) -> anyhow::Result<Vec<PackScript>> {
+    let mut packs = Vec::new();
+    for id in &folders.packs {
+        let dir = folders.content.join(id);
+        let path = dir.join("pack.ron");
+        let failed = |why: String| anyhow::anyhow!("loading {}: {why}", path.display());
+        let text = std::fs::read_to_string(&path).map_err(|error| failed(error.to_string()))?;
+        let manifest =
+            game_content::pack::parse_manifest(&text).map_err(|error| failed(error.to_string()))?;
+        let scripts = dir.join("scripts");
+        let files = if scripts.is_dir() {
+            crate::startup::read_block_files(&scripts)?
+        } else {
+            Vec::new()
+        };
+        packs.push((dir.display().to_string(), manifest, files));
+    }
+    let sources: Vec<_> = packs
+        .iter()
+        .map(|(dir, manifest, files)| ScriptSource {
+            dir,
+            manifest,
+            files,
+        })
+        .collect();
+    game_content::scripts::load_scripts(&sources)
+        .map_err(|error| anyhow::anyhow!("loading the packs' scripts: {error}"))
+}
+
+/// The new scripts take over once they are ready, between two runs.
+fn finish(
+    mut reload: ResMut<'_, Reload>,
+    scripts: ResMut<'_, Scripts>,
+    mut mods: ResMut<'_, ModCommands>,
+    settings: Res<'_, ScriptSettings>,
+) {
+    // Polled without marking the resource changed, and waited for by nobody.
+    let Some(task) = &mut reload.bypass_change_detection().building else {
+        return;
+    };
+    let Some(built) = check_ready(task) else {
+        return;
+    };
+    reload.building = None;
+    let Built { mut host, said } = match built {
+        Ok(built) => built.into_inner().unwrap_or_else(PoisonError::into_inner),
+        Err(error) => {
+            warn!("the scripts are not loaded again, the old ones run on: {error:#}");
+            return;
+        }
+    };
+    for (script, said) in said {
+        match said {
+            Ok(lines) => {
+                for line in lines.iter().take(settings.log_lines_per_tick) {
+                    info!(script = %script, "{line}");
+                }
+                info!(script = %script, "script loaded");
+            }
+            Err(why) => warn!(script = %script, "script left out: {why}"),
+        }
+    }
+    let mut old = (scripts.0.lock()).unwrap_or_else(PoisonError::into_inner);
+    host.take_over(&mut old);
+    mods.0 = host.commands();
+    *old = host;
+    info!("the scripts are loaded again");
+}

@@ -18,12 +18,17 @@ namespace {
 // What one event may ask, and what one name may hold.
 constexpr size_t MAX_COMMANDS = 64;
 constexpr size_t MAX_NAME = 256;
+constexpr double MAX_SECONDS = 1e9;
+constexpr size_t MAX_ALLOWED = 64;
 constexpr int MAX_OFFERED = 64;
 // The handlers one script may register for one event.
 constexpr size_t MAX_HANDLERS = 64;
 // Lines `print` writes in one event, and the bytes of each.
 constexpr int MAX_LINES = 16;
 constexpr size_t MAX_LINE = 1024;
+// A saved value written out, and the tables inside one another it may hold.
+constexpr size_t MAX_VALUE = 16 * 1024;
+constexpr int MAX_DEPTH = 16;
 
 constexpr int HOOKS = MOSSHOLM_SCRIPT_API_TYPES_HOOK_EMOTES_ASKED + 1;
 
@@ -204,6 +209,335 @@ int players_held(lua_State* L) {
     return 1;
 }
 
+// ---- What a mod keeps -----------------------------------------------------------------------
+//
+// A value is written here and read back here only: the host keeps the bytes unread. They are
+// saved with the world, so what a byte means never changes: a new way of writing is a new
+// format number. They are read as bytes nothing vouches for.
+
+constexpr char FORMAT = 1;
+
+enum Tag : char { NO = 1, YES, NUMBER, TEXT, TABLE };
+
+void put(lua_State* L, std::string& out, const void* bytes, size_t size) {
+    if (size > MAX_VALUE - out.size())
+        luaL_error(L, "a value of more than %d bytes", static_cast<int>(MAX_VALUE));
+    out.append(static_cast<const char*>(bytes), size);
+}
+
+// Writes the value at `index`, inside `depth` tables, at the end of `out`.
+void encode(lua_State* L, int index, int depth, std::string& out) {
+    index = lua_absindex(L, index);
+    char tag;
+    switch (lua_type(L, index)) {
+    case LUA_TBOOLEAN:
+        tag = lua_toboolean(L, index) ? YES : NO;
+        put(L, out, &tag, 1);
+        break;
+    case LUA_TNUMBER: {
+        tag = NUMBER;
+        double number = lua_tonumber(L, index);
+        put(L, out, &tag, 1);
+        put(L, out, &number, sizeof(number));
+        break;
+    }
+    case LUA_TSTRING: {
+        tag = TEXT;
+        size_t size = 0;
+        const char* value = lua_tolstring(L, index, &size);
+        uint32_t length = static_cast<uint32_t>(size < MAX_VALUE ? size : MAX_VALUE);
+        put(L, out, &tag, 1);
+        put(L, out, &length, sizeof(length));
+        put(L, out, value, size);
+        break;
+    }
+    case LUA_TTABLE: {
+        // A table that holds itself ends here too.
+        if (depth >= MAX_DEPTH)
+            luaL_error(L, "more than %d tables inside one another", MAX_DEPTH);
+        luaL_checkstack(L, 4, "a value");
+        tag = TABLE;
+        put(L, out, &tag, 1);
+        size_t at = out.size();
+        uint32_t count = 0;
+        put(L, out, &count, sizeof(count));
+        lua_pushnil(L);
+        while (lua_next(L, index) != 0) {
+            int under = lua_type(L, -2);
+            if (under != LUA_TNUMBER && under != LUA_TSTRING)
+                luaL_error(L, "a saved table is filed under strings and numbers, not a %s",
+                           lua_typename(L, under));
+            encode(L, -2, depth + 1, out);
+            encode(L, -1, depth + 1, out);
+            lua_pop(L, 1);
+            count++;
+        }
+        std::memcpy(&out[at], &count, sizeof(count));
+        break;
+    }
+    default:
+        luaL_error(L, "numbers, strings, booleans and tables of them are kept, not a %s",
+                   luaL_typename(L, index));
+    }
+}
+
+struct Reader {
+    const char* at;
+    size_t left;
+};
+
+const char* take(Reader& in, size_t size) {
+    if (size > in.left)
+        return nullptr;
+    const char* from = in.at;
+    in.at += size;
+    in.left -= size;
+    return from;
+}
+
+// Pushes the value that begins `in`; false when it is damaged, what is pushed being then of
+// no use.
+bool decode(lua_State* L, Reader& in, int depth) {
+    luaL_checkstack(L, 4, "a value");
+    const char* tag = take(in, 1);
+    if (tag == nullptr)
+        return false;
+    switch (*tag) {
+    case NO:
+    case YES:
+        lua_pushboolean(L, *tag == YES);
+        return true;
+    case NUMBER: {
+        const char* from = take(in, sizeof(double));
+        if (from == nullptr)
+            return false;
+        double number;
+        std::memcpy(&number, from, sizeof(number));
+        lua_pushnumber(L, number);
+        return true;
+    }
+    case TEXT: {
+        const char* from = take(in, sizeof(uint32_t));
+        if (from == nullptr)
+            return false;
+        uint32_t length;
+        std::memcpy(&length, from, sizeof(length));
+        const char* value = take(in, length);
+        if (value == nullptr)
+            return false;
+        lua_pushlstring(L, value, length);
+        return true;
+    }
+    case TABLE: {
+        const char* from = take(in, sizeof(uint32_t));
+        if (from == nullptr || depth >= MAX_DEPTH)
+            return false;
+        uint32_t count;
+        std::memcpy(&count, from, sizeof(count));
+        // Nothing is sized by a count read: each pair takes bytes, and they run out.
+        lua_newtable(L);
+        for (uint32_t i = 0; i < count; i++) {
+            if (!decode(L, in, depth + 1))
+                return false;
+            int under = lua_type(L, -1);
+            bool number = under == LUA_TNUMBER;
+            if ((!number && under != LUA_TSTRING) ||
+                (number && std::isnan(lua_tonumber(L, -1))))
+                return false;
+            if (!decode(L, in, depth + 1))
+                return false;
+            lua_rawset(L, -3);
+        }
+        return true;
+    }
+    default:
+        return false;
+    }
+}
+
+void keeping(lua_State* L) {
+    if (!in_event)
+        luaL_error(L, "storage and timers are used from a handler");
+}
+
+// A name the host only reads: it points into the script's string, which stays at `index`.
+mod_string_t borrowed(lua_State* L, int index) {
+    if (lua_type(L, index) != LUA_TSTRING)
+        luaL_error(L, "a name is a string");
+    size_t size = 0;
+    const char* value = lua_tolstring(L, index, &size);
+    if (size > MAX_NAME || !is_text(value, size))
+        luaL_error(L, "a name is text of at most %d bytes", static_cast<int>(MAX_NAME));
+    return {reinterpret_cast<uint8_t*>(const_cast<char*>(value)), size};
+}
+
+// What a value is filed under. It points into the script's string, which stays at `index`.
+mod_string_t key(lua_State* L, int index) {
+    if (lua_type(L, index) != LUA_TSTRING)
+        luaL_error(L, "a key is a string");
+    size_t size = 0;
+    const char* value = lua_tolstring(L, index, &size);
+    if (size == 0 || size > MAX_NAME || !is_text(value, size))
+        luaL_error(L, "a key is 1 to %d bytes of text", static_cast<int>(MAX_NAME));
+    return {reinterpret_cast<uint8_t*>(const_cast<char*>(value)), size};
+}
+
+// Pushes the value `kept` holds, as `storage.set` and `timers.start` wrote it; false, with
+// nothing pushed, when it is damaged.
+bool unpack(lua_State* L, const std::string& kept) {
+    int top = lua_gettop(L);
+    Reader in = {kept.data(), kept.size()};
+    const char* format = take(in, 1);
+    if (format != nullptr && *format == FORMAT && decode(L, in, 0) && in.left == 0)
+        return true;
+    lua_settop(L, top);
+    return false;
+}
+
+// The value at `index` as it is kept.
+std::string pack(lua_State* L, int index) {
+    std::string kept;
+    kept.push_back(FORMAT);
+    encode(L, index, 0, kept);
+    return kept;
+}
+
+int storage_get(lua_State* L) {
+    keeping(L);
+    mod_string_t where = key(L, 1);
+    mossholm_script_api_storage_stored_value_t found;
+    if (!mossholm_script_api_storage_get(&where, &found)) {
+        lua_pushnil(L);
+        return 1;
+    }
+    std::string kept(reinterpret_cast<const char*>(found.ptr), found.len);
+    mossholm_script_api_storage_stored_value_free(&found);
+    if (!unpack(L, kept))
+        luaL_error(L, "the saved value is damaged");
+    return 1;
+}
+
+int storage_set(lua_State* L) {
+    keeping(L);
+    // `set(key)` is a mistake more often than a wish to forget.
+    if (lua_gettop(L) < 2)
+        luaL_error(L, "a value to keep, or nil to forget");
+    mod_string_t where = key(L, 1);
+    bool forget = lua_isnil(L, 2);
+    std::string kept = forget ? std::string() : pack(L, 2);
+    mossholm_script_api_storage_stored_value_t value = {
+        reinterpret_cast<uint8_t*>(&kept[0]), kept.size()};
+    lua_pushboolean(L, mossholm_script_api_storage_set(&where, forget ? nullptr : &value));
+    return 1;
+}
+
+int blocks_params(lua_State* L) {
+    reading(L);
+    mod_string_t which = name(L, 1);
+    mossholm_script_api_blocks_stored_value_t found;
+    bool there = mossholm_script_api_blocks_params(&which, &found);
+    mod_string_free(&which);
+    if (!there) {
+        lua_pushnil(L);
+        return 1;
+    }
+    std::string kept(reinterpret_cast<const char*>(found.ptr), found.len);
+    mossholm_script_api_blocks_stored_value_free(&found);
+    if (!unpack(L, kept))
+        luaL_error(L, "the block's params are damaged");
+    return 1;
+}
+
+// ---- Timers ----------------------------------------------------------------------------------
+
+int timers_start(lua_State* L) {
+    keeping(L);
+    mod_string_t which = key(L, 1);
+    double seconds = luaL_checknumber(L, 2);
+    // Refuses what is not a number too.
+    if (!(seconds >= 0 && seconds <= MAX_SECONDS))
+        luaL_error(L, "a timer waits from 0 to %d seconds", static_cast<int>(MAX_SECONDS));
+    bool carries = !lua_isnoneornil(L, 3);
+    std::string kept = carries ? pack(L, 3) : std::string();
+    mossholm_script_api_timers_stored_value_t value = {
+        reinterpret_cast<uint8_t*>(&kept[0]), kept.size()};
+    lua_pushboolean(
+        L, mossholm_script_api_timers_start(&which, seconds, carries ? &value : nullptr));
+    return 1;
+}
+
+int timers_stop(lua_State* L) {
+    keeping(L);
+    mod_string_t which = key(L, 1);
+    lua_pushboolean(L, mossholm_script_api_timers_stop(&which));
+    return 1;
+}
+
+int timers_left(lua_State* L) {
+    keeping(L);
+    mod_string_t which = key(L, 1);
+    double left = 0;
+    if (mossholm_script_api_timers_left(&which, &left))
+        lua_pushnumber(L, left);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
+// ---- More of what is asked of the world ------------------------------------------------------
+
+int items_count(lua_State* L) {
+    reading(L);
+    uint32_t who = player(L, 1);
+    mod_string_t item = borrowed(L, 2);
+    lua_pushnumber(L, mossholm_script_api_items_count(who, &item));
+    return 1;
+}
+
+// The bindings' name for a list is theirs: it is read off the call that fills it.
+template <typename List> int list_of_numbers(lua_State* L, void (*fill)(List*)) {
+    List found{};
+    fill(&found);
+    lua_createtable(L, static_cast<int>(found.len), 0);
+    for (size_t i = 0; i < found.len; i++) {
+        lua_pushnumber(L, static_cast<double>(found.ptr[i]));
+        lua_rawseti(L, -2, static_cast<int>(i) + 1);
+    }
+    std::free(found.ptr);
+    return 1;
+}
+
+int players_all(lua_State* L) {
+    reading(L);
+    return list_of_numbers(L, mossholm_script_api_players_all);
+}
+
+int time_now(lua_State* L) {
+    reading(L);
+    lua_pushnumber(L, mossholm_script_api_time_now());
+    return 1;
+}
+
+int screens_shown(lua_State* L) {
+    reading(L);
+    mod_string_t shown;
+    if (mossholm_script_api_screens_shown(player(L, 1), &shown))
+        push_name(L, &shown);
+    else
+        lua_pushnil(L);
+    return 1;
+}
+
+int commands_add(lua_State* L) {
+    if (!loading)
+        luaL_error(L, "commands are added as the script loads");
+    mod_string_t which = name(L, 1);
+    bool added = mossholm_script_api_commands_add(&which);
+    mod_string_free(&which);
+    lua_pushboolean(L, added);
+    return 1;
+}
+
 // A command of kind `tag`, once it may be asked.
 mod_command_t command(lua_State* L, int tag) {
     if (!in_event)
@@ -224,6 +558,18 @@ int blocks_set(lua_State* L) {
     return 0;
 }
 
+// `blocks.refuse(why?)`: heard by the host from a handler that decides alone.
+int blocks_refuse(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_BLOCKS_REFUSE);
+    if (lua_isnoneornil(L, 1)) {
+        lua_settop(L, 0);
+        lua_pushliteral(L, "");
+    }
+    out.val.blocks_refuse.why = name(L, 1);
+    asked.push_back(out);
+    return 0;
+}
+
 int items_give(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_ITEMS_GIVE);
     out.val.items_give.player = player(L, 1);
@@ -233,10 +579,153 @@ int items_give(lua_State* L) {
     return 0;
 }
 
+int items_take(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_ITEMS_TAKE);
+    out.val.items_take.player = player(L, 1);
+    out.val.items_take.count = static_cast<uint32_t>(whole(L, 3, 1, 65535, "a count"));
+    out.val.items_take.item = name(L, 2);
+    asked.push_back(out);
+    return 0;
+}
+
+int players_teleport(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_PLAYERS_TELEPORT);
+    out.val.players_teleport.player = player(L, 1);
+    out.val.players_teleport.at = position(L, 2);
+    asked.push_back(out);
+    return 0;
+}
+
+int players_tell(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_PLAYERS_TELL);
+    out.val.players_tell.player = player(L, 1);
+    out.val.players_tell.seconds =
+        lua_isnoneornil(L, 3) ? 8 : static_cast<uint32_t>(whole(L, 3, 1, 60, "seconds"));
+    out.val.players_tell.text = name(L, 2);
+    asked.push_back(out);
+    return 0;
+}
+
+int areas_protect(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_AREAS_PROTECT);
+    mod_string_t which = key(L, 1);
+    out.val.areas_protect.first = position(L, 2);
+    out.val.areas_protect.second = position(L, 3);
+    luaL_checktype(L, 4, LUA_TTABLE);
+    size_t count = static_cast<size_t>(lua_objlen(L, 4));
+    if (count > MAX_ALLOWED)
+        luaL_error(L, "an area lists at most %d players", static_cast<int>(MAX_ALLOWED));
+    uint32_t listed[MAX_ALLOWED];
+    for (size_t i = 0; i < count; i++) {
+        lua_rawgeti(L, 4, static_cast<int>(i) + 1);
+        listed[i] = player(L, -1);
+        lua_pop(L, 1);
+    }
+    out.val.areas_protect.usable = lua_toboolean(L, 5);
+    // Nothing raises past here: what is allocated belongs to the command.
+    out.val.areas_protect.allowed.len = count;
+    out.val.areas_protect.allowed.ptr = nullptr;
+    if (count > 0) {
+        out.val.areas_protect.allowed.ptr =
+            static_cast<uint32_t*>(need(count * sizeof(uint32_t)));
+        std::memcpy(out.val.areas_protect.allowed.ptr, listed, count * sizeof(uint32_t));
+    }
+    mod_string_dup_n(&out.val.areas_protect.name, reinterpret_cast<const char*>(which.ptr),
+                     which.len);
+    asked.push_back(out);
+    return 0;
+}
+
+int areas_release(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_AREAS_RELEASE);
+    mod_string_t which = key(L, 1);
+    mod_string_dup_n(&out.val.areas_release.name, reinterpret_cast<const char*>(which.ptr),
+                     which.len);
+    asked.push_back(out);
+    return 0;
+}
+
+// The player and the screen every command of the screens begins with: `target` is the case's.
+#define SCREEN_OF(target)                           \
+    do {                                            \
+        out.val.target.player = player(L, 1);       \
+        out.val.target.screen = name(L, 2);         \
+    } while (false)
+
+int screens_open(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_SCREENS_OPEN);
+    SCREEN_OF(screens_open);
+    asked.push_back(out);
+    return 0;
+}
+
+int screens_close(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_SCREENS_CLOSE);
+    SCREEN_OF(screens_close);
+    asked.push_back(out);
+    return 0;
+}
+
+int screens_set_number(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_SCREENS_SET_NUMBER);
+    out.val.screens_set_number.number =
+        static_cast<int32_t>(whole(L, 4, INT32_MIN, INT32_MAX, "a number"));
+    SCREEN_OF(screens_set_number);
+    out.val.screens_set_number.name = name(L, 3);
+    asked.push_back(out);
+    return 0;
+}
+
+int screens_set_flag(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_SCREENS_SET_FLAG);
+    luaL_checktype(L, 4, LUA_TBOOLEAN);
+    out.val.screens_set_flag.flag = lua_toboolean(L, 4);
+    SCREEN_OF(screens_set_flag);
+    out.val.screens_set_flag.name = name(L, 3);
+    asked.push_back(out);
+    return 0;
+}
+
+int screens_set_text(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_SCREENS_SET_TEXT);
+    // A name's bounds are a text's: 256 bytes of UTF-8.
+    SCREEN_OF(screens_set_text);
+    out.val.screens_set_text.name = name(L, 3);
+    out.val.screens_set_text.text = name(L, 4);
+    asked.push_back(out);
+    return 0;
+}
+
+int screens_set_item(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_SCREENS_SET_ITEM);
+    bool shows = !lua_isnoneornil(L, 4);
+    uint32_t count = shows && !lua_isnoneornil(L, 5)
+                         ? static_cast<uint32_t>(whole(L, 5, 1, 65535, "a count"))
+                         : 1;
+    SCREEN_OF(screens_set_item);
+    out.val.screens_set_item.name = name(L, 3);
+    out.val.screens_set_item.item.is_some = shows;
+    if (shows)
+        out.val.screens_set_item.item.val = name(L, 4);
+    out.val.screens_set_item.count = count;
+    asked.push_back(out);
+    return 0;
+}
+
+#undef SCREEN_OF
+
 int particles_emit(lua_State* L) {
     mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_PARTICLES_EMIT);
     out.val.particles_emit.at = position(L, 2);
     out.val.particles_emit.effect = name(L, 1);
+    asked.push_back(out);
+    return 0;
+}
+
+int sounds_play(lua_State* L) {
+    mod_command_t out = command(L, MOSSHOLM_SCRIPT_API_TYPES_COMMAND_SOUNDS_PLAY);
+    out.val.sounds_play.at = position(L, 2);
+    out.val.sounds_play.sound = name(L, 1);
     asked.push_back(out);
     return 0;
 }
@@ -325,16 +814,47 @@ struct Module {
 const std::vector<Module>& modules() {
     static const std::vector<Module> all = {
         {"blocks",
-         {{"on_broken", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_BROKEN},
+         {{"on_breaking", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_BREAKING},
+          {"on_placing", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_PLACING},
+          {"on_using", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_USING},
+          {"on_broken", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_BROKEN},
           {"on_placed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_PLACED},
           {"on_used", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_USED}},
-         {{"get", blocks_get}, {"set", blocks_set}}},
+         {{"get", blocks_get},
+          {"set", blocks_set},
+          {"refuse", blocks_refuse},
+          {"params", blocks_params}}},
         {"players",
          {{"on_joined", MOSSHOLM_SCRIPT_API_TYPES_HOOK_PLAYERS_JOINED},
           {"on_left", MOSSHOLM_SCRIPT_API_TYPES_HOOK_PLAYERS_LEFT}},
-         {{"position", players_position}, {"held", players_held}}},
-        {"items", {}, {{"give", items_give}}},
+         {{"position", players_position},
+          {"all", players_all},
+          {"held", players_held},
+          {"teleport", players_teleport},
+          {"tell", players_tell}}},
+        {"items", {}, {{"count", items_count}, {"give", items_give}, {"take", items_take}}},
+        {"storage", {}, {{"get", storage_get}, {"set", storage_set}}},
         {"particles", {}, {{"emit", particles_emit}}},
+        {"sounds", {}, {{"play", sounds_play}}},
+        {"time", {}, {{"now", time_now}}},
+        {"timers",
+         {{"on_fired", MOSSHOLM_SCRIPT_API_TYPES_HOOK_TIMERS_FIRED}},
+         {{"start", timers_start}, {"stop", timers_stop}, {"left", timers_left}}},
+        {"areas", {}, {{"protect", areas_protect}, {"release", areas_release}}},
+        {"screens",
+         {{"on_pressed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_SCREENS_PRESSED},
+          {"on_closed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_SCREENS_CLOSED}},
+         {{"shown", screens_shown},
+          {"open", screens_open},
+          {"close", screens_close},
+          {"set_number", screens_set_number},
+          {"set_flag", screens_set_flag},
+          {"set_text", screens_set_text},
+          {"set_item", screens_set_item}}},
+        {"commands",
+         {{"on_typed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_COMMANDS_TYPED}},
+         {{"add", commands_add}}},
+        {"server", {{"on_refused", MOSSHOLM_SCRIPT_API_TYPES_HOOK_SERVER_REFUSED}}, {}},
         {"emotes",
          {{"on_asked", MOSSHOLM_SCRIPT_API_TYPES_HOOK_EMOTES_ASKED}},
          {{"play", emotes_play}, {"offer", emotes_offer}}},
@@ -436,6 +956,12 @@ void event(uint32_t who) {
     lua_setfield(script, -2, "player");
 }
 
+// A field of the event being made that holds words.
+void word(const char* field, const mod_string_t& value) {
+    lua_pushlstring(script, reinterpret_cast<const char*>(value.ptr), value.len);
+    lua_setfield(script, -2, field);
+}
+
 void cell(const mossholm_script_api_types_pos_t& at, const mod_string_t& block) {
     push_position(script, at);
     lua_setfield(script, -2, "at");
@@ -491,6 +1017,30 @@ extern "C" bool exports_mod_load(mod_string_t* chunk, mod_string_t* source,
     return true;
 }
 
+extern "C" bool exports_mod_blocks_breaking(mod_blocks_breaking_event_t* e,
+                                            mod_list_command_t* ret, mod_string_t* err) {
+    event(e->player);
+    cell(e->at, e->block);
+    mossholm_script_api_types_blocks_breaking_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_BREAKING, ret, err);
+}
+
+extern "C" bool exports_mod_blocks_placing(mod_blocks_placing_event_t* e, mod_list_command_t* ret,
+                                           mod_string_t* err) {
+    event(e->player);
+    cell(e->at, e->block);
+    mossholm_script_api_types_blocks_placing_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_PLACING, ret, err);
+}
+
+extern "C" bool exports_mod_blocks_using(mod_blocks_using_event_t* e, mod_list_command_t* ret,
+                                         mod_string_t* err) {
+    event(e->player);
+    cell(e->at, e->block);
+    mossholm_script_api_types_blocks_using_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_USING, ret, err);
+}
+
 extern "C" bool exports_mod_blocks_broken(mod_blocks_broken_event_t* e, mod_list_command_t* ret,
                                           mod_string_t* err) {
     event(e->player);
@@ -525,6 +1075,70 @@ extern "C" bool exports_mod_players_left(mod_players_left_event_t* e, mod_list_c
                                          mod_string_t* err) {
     event(e->player);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_PLAYERS_LEFT, ret, err);
+}
+
+extern "C" bool exports_mod_screens_pressed(mod_screens_pressed_event_t* e, mod_list_command_t* ret,
+                                            mod_string_t* err) {
+    event(e->player);
+    word("screen", e->screen);
+    word("action", e->action);
+    mossholm_script_api_types_screens_pressed_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_SCREENS_PRESSED, ret, err);
+}
+
+extern "C" bool exports_mod_screens_closed(mod_screens_closed_event_t* e, mod_list_command_t* ret,
+                                           mod_string_t* err) {
+    event(e->player);
+    word("screen", e->screen);
+    mossholm_script_api_types_screens_closed_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_SCREENS_CLOSED, ret, err);
+}
+
+extern "C" bool exports_mod_commands_typed(mod_commands_typed_event_t* e, mod_list_command_t* ret,
+                                           mod_string_t* err) {
+    event(e->player);
+    word("name", e->name);
+    word("args", e->args);
+    lua_pushboolean(script, e->admin);
+    lua_setfield(script, -2, "admin");
+    mossholm_script_api_types_commands_typed_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_COMMANDS_TYPED, ret, err);
+}
+
+extern "C" bool exports_mod_server_refused(mod_server_refused_event_t* e, mod_list_command_t* ret,
+                                           mod_string_t* err) {
+    lua_createtable(script, 0, 6);
+    word("command", e->command);
+    word("why", e->why);
+    if (e->player.is_some) {
+        lua_pushnumber(script, static_cast<double>(e->player.val));
+        lua_setfield(script, -2, "player");
+    }
+    if (e->at.is_some) {
+        push_position(script, e->at.val);
+        lua_setfield(script, -2, "at");
+    }
+    if (e->name.is_some)
+        word("name", e->name.val);
+    if (e->count.is_some) {
+        lua_pushnumber(script, static_cast<double>(e->count.val));
+        lua_setfield(script, -2, "count");
+    }
+    mossholm_script_api_types_server_refused_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_SERVER_REFUSED, ret, err);
+}
+
+extern "C" bool exports_mod_timers_fired(mod_timers_fired_event_t* e, mod_list_command_t* ret,
+                                         mod_string_t* err) {
+    lua_createtable(script, 0, 2);
+    word("name", e->name);
+    if (e->value.is_some) {
+        std::string kept(reinterpret_cast<const char*>(e->value.val.ptr), e->value.val.len);
+        if (unpack(script, kept))
+            lua_setfield(script, -2, "value");
+    }
+    mossholm_script_api_types_timers_fired_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_TIMERS_FIRED, ret, err);
 }
 
 extern "C" bool exports_mod_emotes_asked(mod_emotes_asked_event_t* e, mod_list_command_t* ret,

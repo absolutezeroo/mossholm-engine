@@ -57,6 +57,7 @@ pub(super) fn load_content(content: &Path) -> Result<Content, Box<dyn Error>> {
             optional("bodies")?,
             optional("screens")?,
             optional("skies")?,
+            optional("gauges")?,
         ));
     }
     let sources: Vec<game_content::blocks::PackSource<'_, String>> = files
@@ -71,6 +72,7 @@ pub(super) fn load_content(content: &Path) -> Result<Content, Box<dyn Error>> {
                 body_files,
                 screen_files,
                 sky_files,
+                gauge_files,
             )| {
                 game_content::blocks::PackSource {
                     dir,
@@ -81,6 +83,7 @@ pub(super) fn load_content(content: &Path) -> Result<Content, Box<dyn Error>> {
                     body_files,
                     screen_files,
                     sky_files,
+                    gauge_files,
                 }
             },
         )

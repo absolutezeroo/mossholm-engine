@@ -45,6 +45,7 @@ actions! {
     "stop mining" = ClientIntent::StopMining { .. },
     "hold" = ClientIntent::Hold { .. },
     "emote" = ClientIntent::Emote { .. },
+    "come back" = ClientIntent::ComeBack,
 }
 
 /// Actions that no behaviour sends, and why that is right for now.
@@ -81,6 +82,10 @@ const EXCUSED: &[(&str, &str)] = &[
     (
         "emote",
         "a pack's, and a bot reads no pack; it costs what a look does, which bots send",
+    ),
+    (
+        "come back",
+        "a dead player's, once: the load test's server has no gauge that kills",
     ),
 ];
 

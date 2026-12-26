@@ -1106,6 +1106,7 @@ fn the_state_written_is_the_one_blocks_are_placed_as() {
         body_files: &[],
         screen_files: &[],
         sky_files: &[],
+        gauge_files: &[],
     }])
     .unwrap();
     // Each with a property its block has no more.

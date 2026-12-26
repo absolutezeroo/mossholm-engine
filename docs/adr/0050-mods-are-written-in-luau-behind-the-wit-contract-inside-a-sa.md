@@ -142,3 +142,20 @@ Proposed; the owner approved on 2026-12-26 adding wasmtime and committing the bu
 **Consequences.** The repository carries a binary that changes with each Luau release; its
 licences are beside it (`guest/LICENSES`, taken into the game's archive). The guest is trusted
 for nothing: the host holds the limits itself.
+
+## Amendment (2026-12-26): what a mod keeps (step S3b)
+
+Proposed.
+
+**Decided.** Point 5's store is one key and value store per pack, held by the runtime, its values
+written and read by the guest as bytes that start with a format number. Changes are made at once
+and undone if the event fails. They are saved in the tick's batch, in the transaction of the
+blocks and items of the same events, in a `mod_data` table read whole at start-up.
+
+**Rejected.** A command judged after the handlers (two events of one tick would read the same
+count). The server reading the values (the database would depend on what a mod keeps). A store a
+script rather than a pack (renaming a file would lose its data).
+
+**Accepted cost.** All of a world's mod data sits in memory: bounded per pack, but not paged.
+A store per player or per place, read on demand, would be another decision.
+

@@ -644,6 +644,7 @@ fn two_packs_textures_of_one_name_are_two_layers() {
             body_files: &[],
             screen_files: &[],
             sky_files: &[],
+            gauge_files: &[],
         },
         crate::blocks::PackSource {
             dir: "content/stone_age",
@@ -654,6 +655,7 @@ fn two_packs_textures_of_one_name_are_two_layers() {
             body_files: &[],
             screen_files: &[],
             sky_files: &[],
+            gauge_files: &[],
         },
     ])
     .unwrap()

@@ -56,7 +56,7 @@ Still proposed: ADR 0054, whose MCP server is not built. The shared scheduler (0
 | 0038 | [Lost support checks are rebuilt when chunks load, never stored](0038-lost-support-checks-are-rebuilt-when-chunks-load.md) | Accepted |
 | 0039 | [The engine pack `mossholm` holds only built-ins, the game is the pack `mossholm_survival`](0039-engine-pack-mossholm-and-game-pack-mossholm-survival.md) | Accepted |
 | 0040 | [Block tags are declared on blocks and merged as a union](0040-block-tags-are-declared-on-blocks-and-merged-as-a-union.md) | Accepted |
-| 0041 | [Blocks change state by a validated interact edit with an expected state](0041-blocks-change-state-by-a-validated-interact-edit-with-an-exp.md) | Accepted (`interact` amendment accepted 2026-12-25) |
+| 0041 | [Blocks change state by a validated interact edit with an expected state](0041-blocks-change-state-by-a-validated-interact-edit-with-an-exp.md) | Accepted (`interact` amendment accepted 2026-12-25; `use` proposed) |
 | 0042 | [Light is computed by the client from blocks, the server sends only the open sky](0042-light-is-computed-by-the-client-from-blocks-the-server-sends.md) | Accepted (light thread amendment Proposed 2026-12-21, dampening Proposed 2026-12-23) |
 | 0043 | [Player characters are blocky humanoids with layered pixel skins composited on the GPU](0043-player-characters-are-blocky-humanoids-with-layered-pixel-sk.md) | Accepted (2026-12-20) |
 | 0044 | [The base rendering is plain voxel shading; cast shadows and the toon look are shader packs](0044-the-base-rendering-is-plain-voxel-shading-cast-shadows-and-t.md) | Accepted (2026-12-23) |
@@ -92,3 +92,4 @@ Still proposed: ADR 0054, whose MCP server is not built. The shared scheduler (0
 | 0083 | [Particles are effects described by packs, and simulated on the client's processor](0083-particles-are-effects-of-packs-the-client-simulates.md) | Proposed (2026-12-26) |
 | 0084 | [Sounds are described by packs, started by what the client sees, and heard through the world's own blocks](0084-sounds-are-described-by-packs-and-the-client-works-out-how-t.md) | Proposed (2026-12-26) |
 | 0085 | [The card skips what the land hides, by cutting the opaque pass in two](0085-the-card-skips-what-the-land-hides-by-cutting-the-opaque-pas.md) | Proposed (2026-12-26) |
+| 0086 | [Gauges, harm and statuses are pack data the server judges, that scripts may read and change](0086-gauges-harm-and-statuses-are-pack-data-judged-by-the-server.md) | Proposed (2026-12-26) |

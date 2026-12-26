@@ -14,15 +14,19 @@ pub use description::API;
 
 /// The version of the script API, apart from the content's and the protocol's. Before 1.0, any
 /// change of what a script sees raises the minor number.
-pub const VERSION: &str = "0.1.0";
+pub const VERSION: &str = "0.3.0";
 
 /// What holds for every script, as the reference and the definition file say it.
-pub const RULES: [&str; 9] = [
+pub const RULES: [&str; 10] = [
     "Scripts run on the server only: a player's computer never receives them.",
-    "An event says what has happened. No handler can cancel it.",
+    "An event says what has happened, and no handler can cancel it, but for `blocks.on_breaking`, \
+     `on_placing` and `on_using`: they are asked before, and `blocks.refuse` there refuses. A \
+     script that decides and has failed refuses everything it was asked about, until a reload.",
     "A command is asked, not done: the server makes the commands once the tick's handlers have \
      run, in the order asked, so a handler's own reads do not see them. It judges each; one it \
      refuses is logged, the others run.",
+    "A command that is refused takes nothing back: what the handler kept in `storage` stays. \
+     The script that asked hears `server.on_refused`, but not for what it asks from that handler.",
     "A change a script made raises no event, so two scripts cannot call each other for ever.",
     "A read gives what the world holds now, which may be newer than the event.",
     "When the server is busy, a handler runs on a later tick. Each script hears events in the \
@@ -41,7 +45,20 @@ pub enum Kind {
     Item,
     Effect,
     Emote,
+    Sound,
     Count,
+    /// A whole number, below zero too.
+    Number,
+    /// What a mod's saved value is filed under.
+    Key,
+    /// A saved value: a number, a string, a boolean or a table of them.
+    Value,
+    /// Yes or no.
+    Flag,
+    /// Words that name nothing of the content.
+    Text,
+    /// A time, in seconds, fractions included.
+    Seconds,
 }
 
 /// A value's type.
@@ -68,7 +85,7 @@ pub struct Event {
     pub fields: &'static [Field],
 }
 
-/// A question about the world, answered at once.
+/// A call answered at once: a question about the world, or anything on the mod's own storage.
 #[derive(Debug)]
 pub struct Read {
     pub name: &'static str,
@@ -104,6 +121,13 @@ pub enum Refusal {
     Unknown(String),
     #[error("the script module `{0}` is experimental and this server does not allow it")]
     Experimental(&'static str),
+}
+
+/// The modules that may change or go: a server's owner allows them.
+pub fn experimental() -> impl Iterator<Item = &'static str> {
+    (API.iter())
+        .filter(|module| module.experimental)
+        .map(|module| module.name)
 }
 
 /// Why each of `asked` a script may not have is refused, `allowed` being the experimental

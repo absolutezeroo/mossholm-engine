@@ -159,6 +159,11 @@ impl CommandSpecs {
         Ok(())
     }
 
+    /// Takes the command `name` out: a mod's, when the scripts are loaded again.
+    pub(crate) fn remove(&mut self, name: &str) {
+        self.specs.remove(name);
+    }
+
     pub fn get(&self, name: &str) -> Option<&CommandSpec> {
         self.specs.get(name)
     }

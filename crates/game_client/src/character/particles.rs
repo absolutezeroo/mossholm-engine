@@ -9,7 +9,7 @@ use bevy::prelude::*;
 use game_content::animations::BodySlot;
 use game_content::particles::ClipParticles;
 use game_net::PlayerEmote;
-use game_sim::{Blocks, SimVel, TICK_HZ};
+use game_sim::{Blocks, MoveAbilities, SimVel, TICK_HZ};
 
 use super::PlayerSkins;
 use super::animation::{Animator, PosesCharacters};
@@ -41,7 +41,7 @@ pub(super) fn plugin(app: &mut App) {
 }
 
 /// On a character's model: how long it has played what it plays, in seconds.
-#[derive(Component, Default, Debug)]
+#[derive(Component, Default, PartialEq, Debug)]
 pub(super) struct Played {
     body: Option<(BodySlot, f32)>,
     /// By the tick it started at.
@@ -144,6 +144,7 @@ pub(super) fn give_off(
             Option<&OtherPlayer>,
             Option<&PlayerEmote>,
             Option<&Worn>,
+            Option<&MoveAbilities>,
         ),
     >,
     mut giving: Giving<'_, '_>,
@@ -157,9 +158,15 @@ pub(super) fn give_off(
             commands.entity(model).try_insert(Played::default());
             continue;
         };
-        let Ok((&simulated, other, emote, worn)) = characters.get(parent.parent()) else {
+        let Ok((&simulated, other, emote, worn, abilities)) = characters.get(parent.parent())
+        else {
             continue;
         };
+        // Hidden, a dead one gives off nothing (`super::own_view`), nor is it heard.
+        if abilities.is_some_and(|abilities| abilities.inert) {
+            played.set_if_neq(Played::default());
+            continue;
+        }
         let drawn = other.and_then(OtherPlayer::drawn);
         let velocity = drawn.map_or(simulated, |body| body.vel).0;
         let speed = Vec3::new(velocity.x as f32, velocity.y as f32, velocity.z as f32)

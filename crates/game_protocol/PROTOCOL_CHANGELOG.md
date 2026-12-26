@@ -5,6 +5,29 @@ Format: `## v<N> — YYYY-MM-DD` then the list of changes on the wire and the re
 
 Format goldens (checked by `cargo xtask protocol-check`): a snapshot modified or deleted, or added together with a format source, requires an increment and an entry; a golden added alone (coverage of the existing format) requires an entry here. Folders: `crates/game_protocol/tests/snapshots` (messages) and `crates/game_net/tests/snapshots` (replicated components, input, lightyear registration order); file `crates/game_protocol/tests/lan_golden.rs` (the LAN token exchange and discovery, exact bytes).
 
+## v44 — 2026-12-26
+
+- Gauges (ADR 0086; `CONTENT_HASH_VERSION` 25). The registry snapshot ends with the packs' gauges: a varint count, then for each its name (`pack:name`, a text) and its bounds (`min`, `max`, zigzag `i32`, in thousandths). The client refuses more than 64, a name out of order or of another form, and bounds that cannot be.
+- New variant 21 of `WorldToClient`, `Gauges(GaugesNow)` on `WorldChannel`: `tick`, then at most 64 of `gauge` (one byte, the place in that list), `value` and `rate` (zigzag `i32`, in thousandths and thousandths a second). To the player it is about alone, as it enters and when a value was set or a rate changed; never as time passes. At most 711 bytes.
+- Death (ADR 0086). New variant 22 of `WorldToClient`, `Died { words }` on `WorldChannel`: an option of a text of at most 160 bytes, the key of what is said of it. To the player that died alone, once.
+- New variant 15 of `ClientIntent`, `ComeBack`, without a field: a dead player asks to come back. The server only takes note of it on a player that is dead, and does nothing of it otherwise.
+- `MoveAbilities` (replicated) ends with `inert`, one byte: whatever its input says, the player's body does nothing by itself.
+- `/gauge` and `/harm` are commands like the others.
+- Goldens, for the owner's review: `world_to_client` (three lines added); `edit_messages` (one line added); `golden_component_bytes` (the five `MoveAbilities` end with `00`); `the_preimage_layout_is_pinned` (the version byte `19`, an empty list at the end); `PROTOCOL_VERSION` 44: the LAN token request's and announcement's version byte becomes `2c` (`tests/lan_golden.rs`).
+
+## v43 — 2026-12-26
+
+- The emotes a mod's script offers a player (ADR 0050, `emotes.offer`). New variant 20 of `WorldToClient`, `EmotesOffered { emotes }` on `WorldChannel`: at most 64 names `pack:name`, the count and each name's form checked at decode. Sent to one player when its list changes, once an emote's cooldown at most. The client's wheel shows those alone; the server refuses a request for another.
+- No client message: a request stays `ClientIntent::Emote`. While a script decides emotes, the server plays none by itself.
+- Goldens, for the owner's review: `world_to_client` (one line added); `PROTOCOL_VERSION` 43: the LAN token request's and announcement's version byte becomes `2b` (`tests/lan_golden.rs`).
+
+## v42 — 2026-12-26
+
+- What a mod's script tells a player (ADR 0050, `players.tell`). New variant 19 of `WorldToClient`, `Notice { text, seconds }` on `WorldChannel`: a text of at most 256 bytes, checked at decode, then a raw byte. Sent to one player, at most 4 a tick; the client shows it as plain text over the game for that many seconds, at most 4 at once.
+- No client message: a mod's `/name` is a command like the others.
+- The registry snapshot may carry a block type's press with property 255 and no value (`interact(action: use)`): it answers to a press and changes nothing, so a client sends `Interact` for it and writes the state it had. The preimage's layout and the content hash of existing content are unchanged.
+- Goldens, for the owner's review: `world_to_client` (one line added); `PROTOCOL_VERSION` 42: the LAN token request's and announcement's version byte becomes `2a` (`tests/lan_golden.rs`).
+
 ## v41 — 2026-12-26
 
 - Sounds a rule or a command starts (ADR 0084). New variant 18 of `WorldToClient`, `Sound(SoundStarted)` on `WorldChannel`: `sound`, `pack:name`, then `at`, both as in variant 17 (`Particles`). Sent to the clients within 5 chunks that hold its chunk, at most 16 a tick each; the client bounds what it starts and ignores a sound it has no pack for.

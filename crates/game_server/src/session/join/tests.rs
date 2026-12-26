@@ -72,6 +72,7 @@ fn joining_app(identity: &IdentityKey) -> (App, game_persistence::ManualPlayerLo
         .insert_resource(PlayerIds::default())
         .init_resource::<Sessions>()
         .init_resource::<ChunkSaves>()
+        .init_resource::<WorldClock>()
         .add_systems(Update, advance_joins);
     let link = app
         .world_mut()
@@ -230,6 +231,7 @@ fn a_player_known_under_another_identity_is_refused() {
                 noclip: false,
             },
             grants: game_persistence::StoredGrants::default(),
+            gauges: Vec::new(),
         })));
     app.update();
     let sessions = app.world().resource::<Sessions>();
@@ -444,6 +446,7 @@ fn a_returning_player_gets_its_stored_role_and_grants() {
                     noclip: false,
                 },
                 grants,
+                gauges: Vec::new(),
             })));
         app.update();
     };
@@ -488,6 +491,47 @@ fn a_returning_player_gets_its_stored_role_and_grants() {
     assert!(app.world().get::<Rights>(link).is_none());
 }
 
+/// Of a death only the empty gauge is saved: its player is dead as soon as it is there, before
+/// anything it asks is read.
+#[test]
+fn a_player_who_left_dead_is_dead_as_it_enters() {
+    use crate::gauges::Dead;
+    use game_persistence::StoredGauge;
+
+    for (value, dead) in [(0, true), (1, false)] {
+        let (mut app, manual, _) = joining_app(&IdentityKey::dev_client(1));
+        let gauges = game_content::test_support::shipped().gauges;
+        app.insert_resource(GaugeNames(gauges.table()))
+            .insert_resource(GaugeRules(game_sim::Gauges::new(&gauges)));
+        app.update();
+        let row = StoredGauge {
+            gauge: "mossholm_survival:life".to_owned(),
+            value,
+        };
+        manual
+            .next()
+            .unwrap()
+            .answer(Ok(PlayerLookup::Found(StoredPlayer {
+                items: Vec::new(),
+                player: PlayerId::new(5).unwrap(),
+                session: PlayerSession::FIRST,
+                snapshot: PlayerSnapshot {
+                    pos: SubBlockPos::new(0, 0, 0),
+                    yaw: 0,
+                    flying: false,
+                    noclip: false,
+                },
+                grants: game_persistence::StoredGrants::default(),
+                gauges: vec![row],
+            })));
+        app.update();
+        let world = app.world_mut();
+        let mut players = world.query::<(&MoveAbilities, Has<Dead>)>();
+        let (abilities, found) = players.single(world).unwrap();
+        assert_eq!((abilities.inert, found), (dead, dead), "{value}");
+    }
+}
+
 /// Review of D5-5b2 (INV-28): a permission change of the player committed while its load was
 /// in flight makes the answer stale: thrown away, the player is loaded again and spawns with
 /// the new grants (it spawned with the old ones before the fix: a demoted admin kept its
@@ -512,6 +556,7 @@ fn a_load_that_predates_a_permission_change_is_loaded_again() {
                 noclip: false,
             },
             grants,
+            gauges: Vec::new(),
         }))
     };
     let identity = IdentityKey::dev_client(1);
@@ -589,6 +634,7 @@ fn a_load_that_predates_the_commit_of_an_earlier_change_is_loaded_again() {
                 noclip: false,
             },
             grants,
+            gauges: Vec::new(),
         }))
     };
     let identity = IdentityKey::dev_client(1);
@@ -669,6 +715,7 @@ fn a_configured_admin_spawns_admin() {
                 noclip: false,
             },
             grants: game_persistence::StoredGrants::default(),
+            gauges: Vec::new(),
         })));
     app.update();
     assert_eq!(
@@ -708,6 +755,7 @@ fn a_player_saved_flying_comes_back_flying_only_if_it_may_still_fly() {
                     noclip: false,
                 },
                 grants,
+                gauges: Vec::new(),
             })));
         app.update();
         let world = app.world_mut();
@@ -733,6 +781,7 @@ fn a_player_saved_flying_comes_back_flying_only_if_it_may_still_fly() {
                 fly: true,
                 max_fly_speed: DEFAULT_MAX_FLY_SPEED,
                 noclip: false,
+                inert: false,
             },
             true
         )
@@ -776,6 +825,7 @@ fn a_player_enters_with_the_players_body() {
                     noclip: false,
                 },
                 grants: StoredGrants::default(),
+                gauges: Vec::new(),
             })));
         app.update();
         let world = app.world_mut();
@@ -825,6 +875,7 @@ fn a_player_saved_noclipping_comes_back_noclipping_only_if_it_may_still() {
                         })
                         .collect(),
                 },
+                gauges: Vec::new(),
             })));
         app.update();
         let world = app.world_mut();

@@ -181,20 +181,21 @@ one owner per property). Per type (root list only).
 A press (the use key on the block) changes `property`, one declared in `properties`
 (ADR 0041, amendment of 2026-12-22): `action` is `toggle` (a `bool`), `cycle()`
 (`values`: only those, in that order; `wraps`: true) or `set(value: "...")` (`from`: only
-from those). `faces`: the sides of the local frame it answers on, turned with each state
+from those), or `use`, which changes nothing and names no `property`: a mod's script
+hears it. `faces`: the sides of the local frame it answers on, turned with each state
 (every one when left out). `sneaking`: `refused` (a sneaking player places against it,
 the ordinary), `either` or `required`. `revert: (after_ms: 1500)`: that long after the last
 press the property goes back by itself, to the default state's value or to the one `to`
 names; a `toggle` then answers at rest only. What changes is the state's: its light, shapes and
 looks come from permutations. The property's one owner. Per type (root list only).
 
-| Field | Value | Left out |
-|---|---|---|
-| `property` | text | refused |
-| `action` | [InteractAction](#interactaction) | refused |
-| `faces` | list of [LocalFace](#localface) | allowed |
-| `sneaking` | [Sneaking](#sneaking) | allowed |
-| `revert` | [InteractRevert](#interactrevert) | allowed |
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `property` | text | allowed | Every action but `use`, which changes nothing, names one. |
+| `action` | [InteractAction](#interactaction) | refused | What a press does: `toggle`, `cycle()`, `set(value: "...")` or `use`. |
+| `faces` | list of [LocalFace](#localface) | allowed | The faces of the block's own frame a press answers on; every one when left out. |
+| `sneaking` | [Sneaking](#sneaking) | allowed | Whether a sneaking player presses it: `refused`, `either` or `required`. |
+| `revert` | [InteractRevert](#interactrevert) | allowed | The time after which a pressed property goes back by itself, and to which value. |
 
 ### `joins`
 
@@ -661,6 +662,8 @@ type (root list only).
 ### `script`
 
 A mod's server-side logic (ADR 0013): never read by the client nor by prediction.
+The script `id` reads `params` with `blocks.params` for this block: the one of the
+root list, one in a permutation being read by nothing yet.
 
 | Field | Value | Left out |
 |---|---|---|
@@ -776,6 +779,11 @@ nothing from a value left out). After the last, the first again, or nothing with
 |---|---|---|
 | `value` | text | refused |
 | `from` | list of text | allowed |
+
+### `use`
+
+Nothing: the block answers to the press and stays as it is, for a mod's script to hear
+(ADR 0050, `blocks.on_used`) or a `responds` rule. Names no `property`, has no `revert`.
 
 ## Sneaking
 

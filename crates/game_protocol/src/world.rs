@@ -21,6 +21,12 @@ use crate::command::BoundedList;
 /// rejected before allocating.
 pub const MAX_CHUNK_PAYLOAD_LEN: usize = MAX_COMPRESSED_CHUNK_LEN;
 
+/// Bytes of a line a mod tells a player ([`WorldToClient::Notice`]).
+pub const MAX_NOTICE_BYTES: usize = 256;
+
+/// Emotes a mod's script offers one player at most ([`WorldToClient::EmotesOffered`]).
+pub const MAX_OFFERED_EMOTES: usize = 64;
+
 /// Server -> client messages of the `World` channel. One reliable ordered channel carries
 /// chunk data, unloads, block changes and edit acks, so the client never sees an edit before
 /// its chunk, and sees the `BlockChanged` of its own edit before the edit's `EditAck`.
@@ -178,6 +184,57 @@ pub enum WorldToClient {
     /// [`Self::Particles`], and as little needed: a client may ignore it, and does when none of its packs
     /// has the sound. Decoding checks the name's form; the place may be any.
     Sound(SoundStarted),
+    /// A line a mod tells this player (ADR 0050, protocol v42), shown over the game for that
+    /// many seconds. The client shows it as plain text and may drop it; decoding checks the
+    /// length alone.
+    Notice {
+        text: crate::BoundedText<MAX_NOTICE_BYTES>,
+        seconds: u8,
+    },
+    /// The emotes a mod's script offers this player, in order (ADR 0050, protocol v43): its
+    /// client shows those alone until it leaves or is sent another list. The server refuses a
+    /// request for another, whatever the client shows. Decoding checks the count and the names'
+    /// form.
+    EmotesOffered {
+        emotes: BoundedList<crate::EmoteName, MAX_OFFERED_EMOTES>,
+    },
+    /// What the player has of its gauges (ADR 0086, protocol v44): sent to that player alone, as it
+    /// enters the world and when a value was set or a rate changed, never as time passes (the client
+    /// computes it). It says all of those the player may see. Decoding bounds their count alone: a
+    /// number the client's registry has not is ignored, and a value is brought within its bounds.
+    Gauges(GaugesNow),
+    /// The player this client plays died (ADR 0086, protocol v44): sent to it alone, once. `words`:
+    /// the key of what is said of it, a text of the packs' language files; without it, or when the
+    /// client has no such text, its own words. That the player is dead is in its replicated
+    /// `MoveAbilities`; it stays so until `ClientIntent::ComeBack`.
+    Died {
+        words: Option<crate::BoundedText<MAX_DEATH_WORDS_BYTES>>,
+    },
+}
+
+/// Longest key of a [`WorldToClient::Died`], in bytes: the longest a language file may have.
+pub const MAX_DEATH_WORDS_BYTES: usize = 160;
+
+/// The most gauges one message tells: as many as the packs may have.
+pub const MAX_TOLD_GAUGES: usize = 64;
+
+/// See [`WorldToClient::Gauges`].
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct GaugesNow {
+    /// The server's tick at which the values are true.
+    pub tick: u32,
+    pub gauges: crate::BoundedList<GaugeNow, MAX_TOLD_GAUGES>,
+}
+
+/// One gauge of a player at one tick.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct GaugeNow {
+    /// Its place in the registry's list of gauges, from 0.
+    pub gauge: u8,
+    /// In thousandths.
+    pub value: i32,
+    /// How much it goes up in a second, in thousandths, until it is at one of its bounds.
+    pub rate: i32,
 }
 
 /// See [`WorldToClient::Particles`].

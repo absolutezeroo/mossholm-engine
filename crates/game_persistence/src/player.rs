@@ -7,6 +7,7 @@
 //! reads through the reader lane (`writer/load/player.rs`).
 
 mod batch;
+mod gauge;
 
 use std::num::NonZeroU32;
 
@@ -16,6 +17,8 @@ use game_voxel::SubBlockPos;
 use crate::DbError;
 
 pub use batch::{NewPlayer, PlayerJoin, PlayerSave};
+pub(crate) use gauge::MAX_STORED_GAUGES;
+pub use gauge::{GaugeSave, MAX_GAUGE_NAME_LEN, MAX_GAUGE_VALUE, MAX_SAVED_GAUGES, StoredGauge};
 
 #[cfg(test)]
 mod tests;

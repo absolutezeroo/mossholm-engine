@@ -2,7 +2,8 @@
 //! long as what it says is true: the world no longer saves ([`SavesStopped`]: the server refuses
 //! every edit from then on and keeps nothing of what the player does), or the server has stopped
 //! answering ([`ServerSilence`]). A view distance lowered for the graphics card's memory
-//! ([`ViewLimit`]) is told for a while. Under the menus, and never picked: the player can go on
+//! ([`ViewLimit`]) is told for a while, and what mods tell the player ([`ModNotices`]) for as long
+//! as they asked. Under the menus, and never picked: the player can go on
 //! looking around.
 //!
 //! Where they are and how they look is `assets/ui/menus/notices.ron` (ADR 0079).
@@ -16,7 +17,7 @@ use crate::app_state::AppState;
 use crate::looks::{self, Facts, Item, Menus, Parts};
 use crate::net::silence::ServerSilence;
 use crate::net::view_distance::ViewLimit;
-use crate::session::{LocalWorld, SavesStopped};
+use crate::session::{LocalWorld, ModNotices, SavesStopped};
 use crate::settings::ViewDistance;
 use crate::texts::Texts;
 use crate::ui::theme::UiTheme;
@@ -27,7 +28,9 @@ use crate::video::VideoSettings;
 struct Notices(Vec<String>);
 
 pub fn plugin(app: &mut App) {
-    app.init_resource::<Menus>().add_systems(
+    app.init_resource::<Menus>().init_resource::<ModNotices>();
+    crate::session::reset_on_leave::<ModNotices>(app);
+    app.add_systems(
         Update,
         show_notices
             .run_if(in_state(AppState::Session))
@@ -58,9 +61,11 @@ fn lowered_text(asked: u32, lowered: u8, texts: &Texts) -> String {
     texts.say("mossholm.notice.lowered", &[&asked, &lowered])
 }
 
-/// The view distance lowered for the graphics card's memory, while it is told.
+/// What is told for a while: the view distance lowered for the graphics card's memory, and the
+/// mods' lines.
 #[derive(SystemParam)]
 struct LoweredView<'w> {
+    mods: Option<Res<'w, ModNotices>>,
     time: Res<'w, Time>,
     limit: Option<Res<'w, ViewLimit>>,
     setting: Option<Res<'w, ViewDistance>>,
@@ -97,6 +102,9 @@ fn show_notices(
         said.push(silent_text(local, &texts));
     }
     said.extend(lowered_view.text(&texts));
+    if let Some(mods) = &lowered_view.mods {
+        said.extend(mods.shown(lowered_view.time.elapsed()).map(str::to_owned));
+    }
     if shown.iter().all(|(_, shown)| shown.0 == said) && shown.is_empty() == said.is_empty() {
         return;
     }

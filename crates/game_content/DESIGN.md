@@ -68,7 +68,7 @@ The files in `content/mossholm/` (engine pack) and `content/mossholm_survival/` 
 
 **Combination rules** (`src/blocks/components/rules.rs`): what a component needs beside it on its block and what it never shares a block with are rows of `RULES`, one per component in `Component`'s order (`Component::name`, exhaustive): `needs` (a name, or `orientable(family: horizontal)` and its siblings, `rules::refined_name`, each with its reason) and `excludes` (names, one reason for the row), each excluded pair written in one row only. `rules::problems` judges them over the root list and every permutation together, called by `components::check`: a missing need is reported at its subject (`` `a` needs `b`: why ``), an excluded component at each place it is written (`` `a` and `b` on one block: why ``, `a` the row's subject). Judging every list together is exact, not merely cautious: every component with needs, and one side of every excluded pair, is per type (root only, so in every state), and a permutation's condition always matches a state; judging the root alone let a `shape` in a connected block's permutation load, ignored, and judging one permutation alone would refuse a need the root meets (Bedrock's MCPE-238086). The rows: `half` × `half_cell`; `half_cell` needs `shape`, excludes `requires_support`; `corners`, `swing` and `joins` need `orientable(family: horizontal)`; `connected` needs `connects`, excludes `corners`, `shape`, `orientable`, `half`, `half_cell`; `tapered` needs `connects` and `half`, excludes `corners`, `connected`, `shape`, `orientable`, `half_cell`; `branching` excludes every shape-giving or orienting component, `connects`, `support` and `requires_support`; `fluid` excludes the other traits and every shape, connection and support component, `replaceable` and `collapse`. File-flag checks (a `fluid` never `solid` nor `opaque`) and a component's own fields (`swing`'s property, `joins`' groups) stay outside the table. Tests `blocks/components/tests/combinations.rs`: `a_component_in_a_permutation_breaks_a_combination_rule_as_in_the_root` (the bug, at its line and path), `every_component_has_one_combination_rule` (`one_of_each`: one sample per variant through an exhaustive `match`, so a new component does not compile until it has its row; known names, each pair once, never itself), `the_combination_rules_are_exact_and_never_contradict_each_other` (the per-type property; no row needs, directly or through its needs, two components excluded together); a contradiction, a pair written twice, root-only judging and a pair of two per-state components each mutation-checked.
 
-**Interact** (`components/interact.rs`, ADR 0041 amendment of 2026-12-22): `type_interact` compiles the action into `game_voxel::interact::Interact`: per value of the property the one a press writes, per state the faces it answers on. A new action is a new way to fill that table, nothing else. Its `revert` empties a `toggle`'s table but at rest; the time and the value gone back to are server data (`type_revert`, `ServerRules::reverts`), never in the registry nor the hash. Tests `a_press_changes_one_property`, `a_press_that_goes_back_answers_at_rest_only`, `a_press_is_refused_where_it_cannot_work`.
+**Interact** (`components/interact.rs`, ADR 0041 amendment of 2026-12-22): `type_interact` compiles the action into `game_voxel::interact::Interact`: per value of the property the one a press writes, per state the faces it answers on. A new action is a new way to fill that table, nothing else. `use` (ADR 0050 step S4) fills none: property `Interact::NO_PROPERTY`, and a press answers and changes nothing, for a mod's script to hear; a block's `script` component reaches the server as `ServerRules::scripted`, the root list's alone. Its `revert` empties a `toggle`'s table but at rest; the time and the value gone back to are server data (`type_revert`, `ServerRules::reverts`), never in the registry nor the hash. Tests `a_press_changes_one_property`, `a_press_that_goes_back_answers_at_rest_only`, `a_press_is_refused_where_it_cannot_work`.
 
 **Several cells** (`components/multi_cell.rs`, ADR 0056, step K20): `multi_cell(cells: [(0, 1, 0)], anchors, replaces, supported_parts)` is a **trait** (per type, root list) generating the reserved `part` (`int(0, n)`, default 0). `type_multi_cell` turns each listed cell with the state (`turn_of`, the shapes' own turn) into `BlockTypeDef::multi_cell`, carried by the snapshot and the hash last in the type (`CONTENT_HASH_VERSION` 15), printed by the report (`REPORT_FORMAT` 15) and compared (`CellsChanged`, a risk: the blocks placed before break). `supported_parts` limits `requires_support` to some parts (`asks_support`, read where the shapes are compiled), and is not kept: the shapes say it. `problems` reports every mistake at the component's line. A block of several cells is left by a player's break alone, in the place of one of the same cells (`same_cells`, `becomes.rs`), and never named by a wash, a lost support, a fall or a reaction. Its exclusions are its row of `RULES`. Everything else about a part is ordinary: shapes, light, climbing by `when: { "part": 1 }`, looks by the appearance's `states`. Tests `a_block_of_several_cells_knows_where_they_lie`, `a_block_of_several_cells_is_refused_where_it_cannot_be_one`, `appearance/states_tests.rs` (the shipped `oak_door`).
 
@@ -360,6 +360,28 @@ ADR 0083. `load_particles` reads every pack's `assets/particles/` and the `parti
 
 ADR 0084. `load_sounds` reads every pack's `assets/sounds/`, `assets/sound_sets/`, `assets/ambiences/` and the `sounds` of its block looks, all errors collected; the client alone calls it, nothing of it is hashed. `file.rs` is what the files write, `blocks.rs` what a block says of its own, `bodies.rs` what clips and worn parts say, `places.rs` when an ambience is there. An event is looked for in the block, then its set, then the engine pack's `usual`, each time also under the event it is like (`SoundEvent::like`): a mod's block is never mute. `resolve.rs` finds them for the states of a registry. The checks and the way `replaces` works are shared with the particles (`src/checks.rs`). That a recording is there is for its reader to see: this crate reads no file.
 
+## Gauges
+
+ADR 0086. `load_gauges` reads every pack's `gauges/` into `PackGauges`, sorted by full name, all
+errors collected; what a file writes in numbers with a point is kept in thousandths, as whole
+numbers. The clients are given `GaugeTable`, the names and the bounds, which both sides number
+alike: it ends the snapshot and is hashed. The changes, their tests, `start` and `shown_to` stay the
+server's, so changing them asks nothing of a client. `GaugeTable::new` holds a server's list to
+what a pack could say. Tests: `src/gauges/tests.rs`, `gauges_go_through_the_snapshot_and_hostile_ones_are_refused`.
+
+## Harms
+
+ADR 0086. `load_harms` (`src/harms.rs`) reads every pack's `harms/` after the packs are loaded, and
+checks there every name between them: the gauge a harm takes from, and the harm that a gauge's
+change, a block's `hurts` or a fluid's `contact` names. A caller puts the result in
+`ServerRules::harms`; nothing of it is hashed nor sent. A gauge that kills (`at_min: die`) must start
+above its lowest value and start again after a death.
+
+What blocks do to bodies is `src/blocks/components/touch.rs`: `hurts` and `cushions`, per state (a
+permutation's replaces the root's), compiled into `ServerRules::touch`, the server's too. Neither
+goes with `fluid`, whose `contact` says its `damage` a second and its `harm`. Tests:
+`src/harms/tests.rs`, `components/tests/combinations.rs`.
+
 ## Screens
 
 `load_screens` reads each pack's `screens/` (definitions) and `assets/screens/` (looks), ADR
@@ -375,6 +397,11 @@ the registry snapshot, and a screen's number is its place among them. A pack may
 `inventory_screen` in its manifest; it must be one of its definitions. Looks are each side's
 own files until they are sent (roadmap C5). Run by `cargo xtask content-report`, by the server
 at start-up and by the client (`game_client` `DESIGN.md`, Mod screens). Tests: `src/screens/tests.rs`.
+
+**Displays over the game** (ADR 0086, `src/screens/hud.rs`): `assets/ui/hud/<name>.ron` is one panel of
+`Panel`, `Text`, `Image` and `Progress`, whose values are gauges. `check_hud` runs a menu's checks
+(`LookCheck`) with the display's own words for a value and a condition (`HudCondition`). Whether the
+world has the gauge is not known here: the client leaves out what names one that is not there.
 
 ## Script API
 

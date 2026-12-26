@@ -533,6 +533,50 @@ server_settings! {
                 scripts::WAITING_RANGE.start(),
                 scripts::WAITING_RANGE.end()
             );
+        /// What one pack's scripts may keep.
+        script_storage_kib: u32 = 1024, range(scripts::STORAGE_KIB_RANGE),
+            format!(
+                "Kibibytes the scripts of one pack may keep in the world (`storage`).\n\
+                 Range: {} to {}.",
+                scripts::STORAGE_KIB_RANGE.start(),
+                scripts::STORAGE_KIB_RANGE.end()
+            );
+        /// Keys one pack's scripts may keep.
+        script_storage_keys: u32 = 4096, range(scripts::STORAGE_KEYS_RANGE),
+            format!(
+                "Keys the scripts of one pack may keep in the world.\n\
+                 Range: {} to {}.",
+                scripts::STORAGE_KEYS_RANGE.start(),
+                scripts::STORAGE_KEYS_RANGE.end()
+            );
+        /// What one pack may set in one tick.
+        script_storage_tick_kib: u32 = 64, range(scripts::STORAGE_TICK_KIB_RANGE),
+            format!(
+                "Kibibytes the scripts of one pack may set in one tick: what is written to disk for it.\n\
+                 Range: {} to {}.",
+                scripts::STORAGE_TICK_KIB_RANGE.start(),
+                scripts::STORAGE_TICK_KIB_RANGE.end()
+            );
+        /// Timers one script has at once.
+        script_timers: u32 = 1024, range(scripts::TIMERS_RANGE),
+            format!(
+                "Timers one script may have at once (`timers`).\n\
+                 Range: {} to {}.",
+                scripts::TIMERS_RANGE.start(),
+                scripts::TIMERS_RANGE.end()
+            );
+        /// Areas one pack protects at once.
+        script_areas: u32 = scripts::DEFAULT_AREAS, range(scripts::AREAS_RANGE),
+            format!(
+                "Areas one pack's scripts may protect at once (`areas`); every edit is looked up in them.\n\
+                 Range: {} to {}.",
+                scripts::AREAS_RANGE.start(),
+                scripts::AREAS_RANGE.end()
+            );
+        /// Whether scripts may use the experimental modules.
+        script_experimental: bool = false, none,
+            "Let mods' scripts use the experimental parts of the script API (`emotes`), which may\n\
+             change or go with a later version. Off by default: a script that uses one is left out.";
         /// Commands of the scripts made in one tick.
         script_commands_per_tick: u32 = scripts::DEFAULT_COMMANDS_PER_TICK,
             range(scripts::COMMANDS_PER_TICK_RANGE),

@@ -17,7 +17,14 @@ const fn kind(of: Kind) -> &'static str {
         Kind::Item => "item-name",
         Kind::Effect => "effect-name",
         Kind::Emote => "emote-name",
+        Kind::Sound => "sound-name",
         Kind::Count => "u32",
+        Kind::Number => "s32",
+        Kind::Key => "storage-key",
+        Kind::Value => "stored-value",
+        Kind::Flag => "bool",
+        Kind::Text => "string",
+        Kind::Seconds => "f64",
     }
 }
 
@@ -44,7 +51,12 @@ fn uses(types: &[Type]) -> Vec<&'static str> {
     for of in types {
         let (Type::One(one) | Type::Optional(one) | Type::List(one)) = *of;
         let name = kind(one);
-        if one != Kind::Count && !names.contains(&name) {
+        // The others are WIT's own.
+        let own = matches!(
+            one,
+            Kind::Count | Kind::Number | Kind::Flag | Kind::Text | Kind::Seconds
+        );
+        if !own && !names.contains(&name) {
             names.push(name);
         }
     }
@@ -64,7 +76,11 @@ pub(super) fn write() -> String {
          \x20   type block-name = string;\n\
          \x20   type item-name = string;\n\
          \x20   type effect-name = string;\n\
-         \x20   type emote-name = string;\n"
+         \x20   type emote-name = string;\n\
+         \x20   type sound-name = string;\n\
+         \x20   type storage-key = string;\n\
+         \x20   /// A saved value as the guest writes it: the server keeps the bytes unread.\n\
+         \x20   type stored-value = list<u8>;\n"
     );
     let mut variant = String::new();
     let mut taken = Vec::new();
@@ -102,13 +118,12 @@ pub(super) fn write() -> String {
         let types: Vec<Type> = (module.reads.iter())
             .flat_map(|read| read.takes.iter().map(|field| field.of).chain([read.gives]))
             .collect();
-        let _ = write!(
-            out,
-            "\n/// {}\ninterface {} {{\n    use types.{{{}}};\n",
-            module.doc,
-            module.name,
-            uses(&types).join(", ")
-        );
+        let _ = write!(out, "\n/// {}\ninterface {} {{\n", module.doc, module.name);
+        let types = uses(&types);
+        // An empty `use` is no WIT.
+        if !types.is_empty() {
+            let _ = writeln!(out, "    use types.{{{}}};", types.join(", "));
+        }
         for read in module.reads {
             let takes: Vec<String> = (read.takes.iter())
                 .map(|field| format!("{}: {}", kebab(field.name), of(field.of)))

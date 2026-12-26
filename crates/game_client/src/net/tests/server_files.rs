@@ -103,6 +103,7 @@ fn handshake(net: &Net, assets: WireContentHash) -> (PreGameToClient, PreGameToC
         &Default::default(),
         &Default::default(),
         &Default::default(),
+        &game_content::gauges::GaugeTable::default(),
     )
     .unwrap();
     (

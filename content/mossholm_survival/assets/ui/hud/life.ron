@@ -1,0 +1,32 @@
+// The hearts, above the left end of the block bar (ADR 0086). Not shown to who builds freely, whom
+// nothing harms. Lengths are logical pixels; a pack takes its place with `replaces:
+// ["mossholm_survival:life"]` in a display of its own.
+(
+    root: (
+        kind: Panel,
+        visible_if: "pays",
+        children: [
+            (
+                kind: Panel,
+                layout: (at: (x: 0, y: 68), from: BottomLeft, width: Percent(100), center: true),
+                children: [
+                    (
+                        // As wide as the bar.
+                        kind: Panel,
+                        layout: (width: Px(464), height: Px(18)),
+                        children: [
+                            (
+                                kind: Image(texture: "life_empty"),
+                                layout: (at: (x: 0, y: 0), width: Px(198), height: Px(18)),
+                            ),
+                            (
+                                kind: Image(texture: "life", fill: (value: "life", toward: Right)),
+                                layout: (at: (x: 0, y: 0), width: Px(198), height: Px(18)),
+                            ),
+                        ],
+                    ),
+                ],
+            ),
+        ],
+    ),
+)

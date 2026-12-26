@@ -18,7 +18,8 @@
 use std::collections::BTreeMap;
 
 use game_content::blocks::{
-    Flooding, FluidReaction, FluidRenewal, FluidRule, FluidSide, FluidSourceState, FluidTurns,
+    Flooding, FluidContact, FluidReaction, FluidRenewal, FluidRule, FluidSide, FluidSourceState,
+    FluidTurns,
 };
 use game_sim::{TICK_HZ, VoxelWorld};
 use game_voxel::{
@@ -72,6 +73,8 @@ struct Fluid {
     levels: [BlockId; 8],
     falling: BlockId,
     reactions: Vec<Reaction>,
+    /// What it does to a body in it.
+    contact: FluidContact,
 }
 
 #[derive(Debug, Clone)]
@@ -218,6 +221,13 @@ fn resolve(
 }
 
 impl FlowRules {
+    /// What the fluid `id` does to a body in it; nothing for a block.
+    #[must_use]
+    pub fn contact(&self, id: BlockId) -> Option<&FluidContact> {
+        let fluid = (*self.of.get(usize::from(id.0))?)?;
+        Some(&self.fluids.get(usize::from(fluid))?.contact)
+    }
+
     /// The fluids and floodable blocks of `content` on `registry`'s ids. A name the registry
     /// lacks does nothing (the content's loader checked them).
     #[must_use]
@@ -271,6 +281,7 @@ impl FlowRules {
                     renewable: rule.spread.renewable,
                     levels,
                     falling,
+                    contact: rule.contact.clone(),
                     reactions: rule
                         .reactions
                         .iter()

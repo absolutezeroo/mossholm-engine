@@ -17,9 +17,9 @@ use crate::test_support::{
 };
 use crate::writer::load::LoadRequest;
 use crate::{
-    DbError, DbSettings, IdentityKey, ItemOp, ItemOwner, ItemSlot, NewPlayer, PlayerJoin,
-    PlayerLoads, PlayerSave, PlayerSession, PlayerSnapshot, Request, Stack, StoredGrants,
-    StoredStack, TickBatch, TryLoadError, WorldDb,
+    DbError, DbSettings, GaugeSave, IdentityKey, ItemOp, ItemOwner, ItemSlot, NewPlayer,
+    PlayerJoin, PlayerLoads, PlayerSave, PlayerSession, PlayerSnapshot, Request, Stack,
+    StoredGauge, StoredGrants, StoredStack, TickBatch, TryLoadError, WorldDb,
 };
 
 fn id(raw: u32) -> PlayerId {
@@ -120,6 +120,7 @@ fn a_player_load_answers_absent_found_or_corrupt() {
         snapshot: at(10, false),
         grants: StoredGrants::default(),
         items: Vec::new(),
+        gauges: Vec::new(),
     };
     assert_eq!(found(load(&player_loads, dev(7))), created);
     // Another identity is another player, or nobody.
@@ -191,6 +192,7 @@ fn a_join_committed_during_a_load_does_not_reach_it() {
                 snapshot: at(10, false),
                 grants: StoredGrants::default(),
                 items: Vec::new(),
+                gauges: Vec::new()
             }
         );
         // The next load sees the join.
@@ -514,4 +516,36 @@ fn a_players_stacks_come_with_it_in_slot_order() {
         drop((client, player_loads));
         writer.shutdown().unwrap();
     }
+}
+
+/// A player comes back with what it had of its gauges; a row no build writes is told, never taken for
+/// a new player's.
+#[test]
+fn a_player_is_loaded_with_its_gauges() {
+    let temp = TempDir::new("player-load-gauges");
+    let WorldDb {
+        mut client,
+        player_loads,
+        writer,
+        ..
+    } = open_world(&temp, DbSettings::default());
+    let held: Vec<StoredGauge> = [("a:breath", 15_000), ("a:life", 7_500)]
+        .map(|(gauge, value)| StoredGauge {
+            gauge: gauge.to_owned(),
+            value,
+        })
+        .into();
+    let batch = TickBatch {
+        gauge_saves: vec![GaugeSave {
+            player: id(1),
+            session: PlayerSession::FIRST,
+            gauges: held.clone(),
+        }],
+        ..creating(1, 7, 10)
+    };
+    client.call_blocking(Request::CommitTick(batch)).unwrap();
+    let dev = IdentityKey::dev_client;
+    assert_eq!(found(load(&player_loads, dev(7))).gauges, held);
+    drop((client, player_loads));
+    writer.shutdown().unwrap();
 }

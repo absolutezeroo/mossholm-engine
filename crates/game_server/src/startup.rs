@@ -273,6 +273,7 @@ pub fn load_content(
     let (game, wanted) = (chosen.game, chosen.load);
     let mut files = Vec::with_capacity(wanted.len());
     let mut emote_files = Vec::with_capacity(wanted.len());
+    let mut harm_files = Vec::with_capacity(wanted.len());
     let mut script_files = Vec::with_capacity(wanted.len());
     for (id, shown, text) in texts {
         if !wanted.contains(&id) {
@@ -295,6 +296,8 @@ pub fn load_content(
         let screen_files = optional("screens")?;
         // And `skies/` (ADR 0080): the rules of the day, never its colours.
         let sky_files = optional("skies")?;
+        // And `gauges/` (ADR 0086).
+        let gauge_files = optional("gauges")?;
         files.push((
             shown,
             text,
@@ -304,9 +307,11 @@ pub fn load_content(
             body_files,
             screen_files,
             sky_files,
+            gauge_files,
         ));
         // Read here alone (ADR 0074, ADR 0050): the rest of the content does not know them.
         script_files.push((id.clone(), optional("scripts")?));
+        harm_files.push((id.clone(), optional("harms")?));
         emote_files.push((id, optional("emotes")?));
     }
     let sources: Vec<game_content::blocks::PackSource<'_, String>> = files
@@ -321,6 +326,7 @@ pub fn load_content(
                 body_files,
                 screen_files,
                 sky_files,
+                gauge_files,
             )| {
                 game_content::blocks::PackSource {
                     dir,
@@ -331,11 +337,13 @@ pub fn load_content(
                     body_files,
                     screen_files,
                     sky_files,
+                    gauge_files,
                 }
             },
         )
         .collect();
-    let loaded = game_content::blocks::load_packs(&sources).context("loading the content packs")?;
+    let mut loaded =
+        game_content::blocks::load_packs(&sources).context("loading the content packs")?;
     // What only the simulation can tell of a body (ADR 0055), told here at its file and before a
     // world is made of this content.
     if let Err(game_sim::PackBodyErrors(errors)) = game_sim::Bodies::of_packs(&loaded.bodies) {
@@ -352,6 +360,7 @@ pub fn load_content(
             .collect();
         anyhow::bail!("loading the content packs:{list}");
     }
+    loaded.rules.harms = load_harms(content_dir, &harm_files, &loaded)?;
     let emotes = load_emotes(content_dir, &emote_files, &loaded)?;
     let scripts = load_scripts(content_dir, &script_files, &loaded)?;
     let path = content_dir.join(&game).join("worldgen.ron");
@@ -440,6 +449,7 @@ pub fn load_content(
             inventory: inventory_screen,
         },
         skies: loaded.skies,
+        gauges: loaded.gauges,
         fragments,
         merged,
     };
@@ -468,6 +478,30 @@ fn load_emotes(
         })
         .collect();
     game_content::emotes::load_emotes(&sources).context("loading the packs' emotes")
+}
+
+/// The kinds of harm of `loaded`, from each pack's `harms/` files, by its id (ADR 0086).
+fn load_harms(
+    content_dir: &Path,
+    files: &[(String, Vec<(String, String)>)],
+    loaded: &game_content::blocks::LoadedPacks,
+) -> anyhow::Result<game_content::harms::PackHarms> {
+    let packs: Vec<_> = files
+        .iter()
+        .filter_map(|(id, files)| {
+            let dir = content_dir.join(id).display().to_string();
+            Some((dir, loaded.manifest(id)?, files))
+        })
+        .collect();
+    let sources: Vec<_> = packs
+        .iter()
+        .map(|(dir, manifest, files)| game_content::harms::HarmSource {
+            dir,
+            manifest,
+            files,
+        })
+        .collect();
+    game_content::harms::load_harms(&sources, loaded).context("loading the packs' harms")
 }
 
 /// The scripts of `loaded`, from each pack's `scripts/` files, by its id, in load order.
@@ -562,7 +596,7 @@ pub fn load_player_looks(
 /// (`read_dir` order is unspecified).
 // The listing rule is `game_content::listing::folder_listing` (no I/O there); only the reading is
 // here, as in `game_client::content`/`game_server::startup` and the `worldmap` example.
-fn read_block_files(dir: &Path) -> anyhow::Result<Vec<(String, String)>> {
+pub(crate) fn read_block_files(dir: &Path) -> anyhow::Result<Vec<(String, String)>> {
     game_content::listing::folder_listing(folder_entries(dir)?)
         .into_iter()
         .map(|(name, is_dir)| {
@@ -717,6 +751,13 @@ pub fn insert_emotes(app: &mut App, emotes: PackEmotes) {
 pub fn insert_content_rules(app: &mut App, rules: Arc<ContentRules>) {
     let world = app.world_mut();
     world.insert_resource(rules.collapse.clone());
+    world.insert_resource(rules.scripted.clone());
+    let bodies = crate::gauges::BodyRules::new(
+        Arc::clone(&rules.flow),
+        Arc::clone(&rules.touch),
+        &world.get_resource_or_init::<game_sim::GaugeNames>(),
+    );
+    world.insert_resource(bodies);
     let mut distrusts = false;
     if let Some(mut blocks) = world.get_resource_mut::<crate::world::WorldBlocks>() {
         blocks.0 = blocks.0.clone().with_rules(Arc::clone(&rules));

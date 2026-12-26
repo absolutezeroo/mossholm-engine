@@ -162,6 +162,7 @@ impl Game {
             body_files: &[],
             screen_files: &[],
             sky_files: &[],
+            gauge_files: &[],
         }])
         .unwrap();
         Self::with(loaded)

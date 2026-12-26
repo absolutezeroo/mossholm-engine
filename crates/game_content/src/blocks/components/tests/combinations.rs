@@ -216,6 +216,7 @@ fn one_of_each() -> Vec<Component> {
                 ignites: false,
                 extinguishes: false,
                 resets_fall: false,
+                harm: None,
             },
             reactions: Vec::new(),
         },
@@ -328,6 +329,13 @@ fn one_of_each() -> Vec<Component> {
             compares: None,
             conducts: None,
         },
+        Component::Hurts {
+            harm: "a:b".to_owned(),
+            amount: 1,
+            every_ms: 500,
+            sneaking_safe: false,
+        },
+        Component::Cushions { percent: 1 },
         Component::Script {
             id: "a:b".to_owned(),
             params: ScriptParam::Bool(true),
@@ -372,7 +380,9 @@ fn one_of_each() -> Vec<Component> {
         Component::Timed { .. } => 35,
         Component::Spreads { .. } => 36,
         Component::Signal { .. } => 37,
-        Component::Script { .. } => 38,
+        Component::Hurts { .. } => 38,
+        Component::Cushions { .. } => 39,
+        Component::Script { .. } => 40,
     };
     let orders: Vec<usize> = samples.iter().map(order).collect();
     assert_eq!(orders, (0..samples.len()).collect::<Vec<_>>());

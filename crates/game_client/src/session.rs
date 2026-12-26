@@ -83,6 +83,38 @@ pub struct LocalWorld;
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct SavesStopped;
 
+/// The lines of mods shown at once: more push the oldest out.
+const MAX_MOD_NOTICES: usize = 4;
+
+/// What the mods' scripts told this player (`WorldToClient::Notice`): each line and until when
+/// it is shown, the oldest first.
+#[derive(Resource, Default)]
+pub struct ModNotices(Vec<(std::time::Duration, String)>);
+
+impl ModNotices {
+    /// Shows `text` for `seconds` from `now`, 1 at least: nothing of it breaks the line.
+    pub(crate) fn add(&mut self, text: &str, seconds: u8, now: std::time::Duration) {
+        let line: String = text.chars().filter(|c| !c.is_control()).collect();
+        let until = now + std::time::Duration::from_secs(u64::from(seconds.max(1)));
+        self.0.retain(|(until, _)| *until > now);
+        self.0.push((until, line));
+        let over = self.0.len().saturating_sub(MAX_MOD_NOTICES);
+        self.0.drain(..over);
+    }
+
+    /// The lines still to be shown at `now`.
+    pub(crate) fn shown(&self, now: std::time::Duration) -> impl Iterator<Item = &str> {
+        (self.0.iter())
+            .filter(move |(until, _)| *until > now)
+            .map(|(_, line)| line.as_str())
+    }
+}
+
+/// The key of what the server says of this player's death (`WorldToClient::Died`), until the player is
+/// back.
+#[derive(Resource, Default, Debug)]
+pub struct Died(pub Option<String>);
+
 /// The systems that reset the client's session state, run when leaving `AppState::Session`.
 #[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct SessionReset;

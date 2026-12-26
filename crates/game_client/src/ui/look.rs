@@ -6,7 +6,7 @@ use bevy::prelude::*;
 use bevy::sprite::{BorderRect, TextureSlicer};
 use bevy::ui::VisualBox;
 use bevy::ui::widget::NodeImageMode;
-use game_content::screens::{Corner, Flow, Frame, Layout, Length};
+use game_content::screens::{Corner, Direction, Flow, Frame, Layout, Length};
 
 use super::theme::UiTheme;
 
@@ -128,6 +128,49 @@ pub(crate) fn node(layout: &Layout, scale: f32) -> Node {
             Overflow::visible()
         },
         ..default()
+    }
+}
+
+/// A texture of `width` by `height` revealed from one side: the window that opens over it
+/// ([`opened`]), and the texture in it, which keeps its size and its place.
+pub(crate) fn revealed(toward: Direction, width: Val, height: Val) -> (Node, Node) {
+    let mut full = Node {
+        position_type: PositionType::Absolute,
+        width,
+        height,
+        ..default()
+    };
+    let mut window = Node {
+        position_type: PositionType::Absolute,
+        overflow: Overflow::clip(),
+        ..default()
+    };
+    for node in [&mut full, &mut window] {
+        match toward {
+            Direction::Right | Direction::Down => {
+                node.left = Val::ZERO;
+                node.top = Val::ZERO;
+            }
+            Direction::Left => {
+                node.right = Val::ZERO;
+                node.top = Val::ZERO;
+            }
+            Direction::Up => {
+                node.left = Val::ZERO;
+                node.bottom = Val::ZERO;
+            }
+        }
+    }
+    (window, full)
+}
+
+/// The width and the height of a window opened as far as `fraction`, 0 to 1.
+pub(crate) fn opened(toward: Direction, fraction: f32) -> (Val, Val) {
+    let part = Val::Percent(fraction * 100.0);
+    let whole = Val::Percent(100.0);
+    match toward {
+        Direction::Left | Direction::Right => (part, whole),
+        Direction::Up | Direction::Down => (whole, part),
     }
 }
 

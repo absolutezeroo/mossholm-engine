@@ -209,6 +209,7 @@ fn flier(y: i32, max_fly_speed: i8, noclip: bool) -> PlayerState {
             fly: true,
             max_fly_speed,
             noclip,
+            inert: false,
         },
         ..at(y, false)
     }

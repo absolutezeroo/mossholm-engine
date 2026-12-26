@@ -19,29 +19,33 @@ use lightyear::prelude::{Connected, ControlledBy, MessageSender};
 use super::check::broken;
 use super::stock::Purse;
 use super::{
-    Deed, EditContext, EditDecisionSink, EditLimiter, Editor, FlowContext, FrameEdits, HeldEdit,
-    HeldEdits, HeldRequest, Requester, edit_rights,
+    Deed, EditContext, EditDecisionSink, EditJudge, EditLimiter, Editor, FlowContext, FrameEdits,
+    HeldEdit, HeldEdits, HeldRequest, Requester, edit_rights,
 };
 use crate::commands::{Rights, ServerRights};
 use crate::effects::{ParticlesAsked, SoundsAsked};
 use crate::far::ServerSurface;
+use crate::gauges::Dead;
 use crate::mechanisms::{BlockUpdates, Bounded, CollapseRules, MechanismLimits};
+use crate::protected::Areas;
 use crate::schedule::ServerSet;
 use crate::session::{HostLink, LinkIdentity, SessionPlayer, Sessions};
 use crate::streaming::{ChunkHolders, ChunkStream};
 use crate::world::{ChunkSaves, LoadedChunks, ServerSky, StaleChunks, WorldClock, WorldLimits};
 
 pub(super) fn plugin(app: &mut App) {
-    app.init_resource::<FrameEdits>().add_systems(
-        Update,
-        (apply_edit_requests, settle_edits, send_edit_results)
+    app.init_resource::<FrameEdits>()
+        .init_resource::<EditJudge>()
+        .add_systems(
+            Update,
+            (apply_edit_requests, settle_edits, send_edit_results)
             .chain()
             .in_set(ServerSet::Intents)
             // Every request of the frame read and queued first.
             .after(crate::intents::read_intents)
             // Off while stopping: the world being saved stops changing.
             .run_if(crate::shutdown::running),
-    );
+        );
     app.add_systems(
         FixedLast,
         apply_edit_requests
@@ -56,12 +60,14 @@ fn another_tick_follows(time: Res<'_, Time<Fixed>>) -> bool {
     time.overstep() >= time.timestep()
 }
 
-/// A player that may ask for an edit: where it is, its body, the link that plays it, and who it is.
+/// A player that may ask for an edit: where it is, its body, the link that plays it, who it is, and
+/// whether it is dead.
 type Asking = (
     &'static SimPos,
     Option<&'static BodyState>,
     Option<&'static ControlledBy>,
     Option<&'static SessionPlayer>,
+    Has<Dead>,
 );
 
 /// Who asks for the edits, and what each may do.
@@ -75,7 +81,7 @@ pub(crate) struct Editors<'w, 's> {
 
 impl Editors<'_, '_> {
     /// The player of `link`, known by `identity`, and its entity, with what the link's `rights`
-    /// allow it.
+    /// allow it; `None` for a dead one, which edits nothing.
     fn of(
         &self,
         link: Entity,
@@ -83,10 +89,13 @@ impl Editors<'_, '_> {
         rights: Option<&Rights>,
     ) -> Option<(Entity, Editor)> {
         let player = self.sessions.player_of_link(link, identity, |entity| {
-            let (_, _, owner, _) = self.players.get(entity).ok()?;
+            let (_, _, owner, ..) = self.players.get(entity).ok()?;
             owner.map(|owner| owner.owner)
         })?;
-        let (pos, body, _, session) = self.players.get(player).ok()?;
+        let (pos, body, _, session, dead) = self.players.get(player).ok()?;
+        if dead {
+            return None;
+        }
         let (may_build, may_interact) = edit_rights(self.server.as_deref(), rights);
         let editor = Editor {
             feet: pos.0,
@@ -98,9 +107,9 @@ impl Editors<'_, '_> {
         Some((player, editor))
     }
 
-    /// Every player's box.
+    /// Every player's box, but the dead ones', which nobody sees.
     fn bodies(&self) -> Vec<Aabb> {
-        let boxes = self.players.iter();
+        let boxes = self.players.iter().filter(|(.., dead)| !dead);
         boxes
             .map(|(at, body, ..)| self.bodies.of(body).aabb(at.0))
             .collect()
@@ -144,6 +153,8 @@ pub(crate) fn apply_edit_requests(
     decision_sink: Option<Res<'_, EditDecisionSink>>,
     updates: Res<'_, BlockUpdates>,
     mut purse: Purse<'_, '_>,
+    // Who may keep an edit from being made: one parameter, a system taking so many.
+    (areas, mut judge): (Option<Res<'_, Areas>>, ResMut<'_, EditJudge>),
 ) {
     let LoadedChunks {
         mut world,
@@ -217,6 +228,8 @@ pub(crate) fn apply_edit_requests(
                 editor,
                 asked_at,
                 stocked: places.is_none_or(|block| purse.holds(player, block)),
+                areas: areas.as_deref(),
+                judge: judge.0.as_deref_mut(),
                 limiter: &mut limiter,
             };
             let applied = frame.request(&mut ctx, &mut messages, from, seq, edit);
@@ -257,12 +270,13 @@ pub(crate) fn apply_edit_requests(
     }
 }
 
-/// A player in the world: where it is, who it is, and the link that plays it.
+/// A player in the world: where it is, who it is, the link that plays it, and whether it is dead.
 type Standing = (
     &'static SimPos,
     Option<&'static BodyState>,
     &'static SessionPlayer,
     Option<&'static ControlledBy>,
+    Has<Dead>,
 );
 
 /// The players in the world, and what each may do there.
@@ -275,9 +289,9 @@ pub(crate) struct Standings<'w, 's> {
 }
 
 impl Standings<'_, '_> {
-    /// Every player's box.
+    /// Every player's box, but the dead ones', which nobody sees.
     fn bodies(&self) -> Vec<Aabb> {
-        let boxes = self.players.iter();
+        let boxes = self.players.iter().filter(|(.., dead)| !dead);
         boxes
             .map(|(at, body, ..)| self.bodies.of(body).aabb(at.0))
             .collect()
@@ -285,8 +299,8 @@ impl Standings<'_, '_> {
 
     /// The players blocks feel (ADR 0058), each with its box: those who may interact, as for a
     /// press (ADR 0041). A step is an interaction made with the feet: whoever may press nothing
-    /// would else open with a plate what they may not open by hand. No link, or unknown rights: not
-    /// felt.
+    /// would else open with a plate what they may not open by hand. No link, unknown rights, or dead:
+    /// not felt.
     fn felt(&self) -> Vec<(PlayerId, Aabb)> {
         let may_interact = |link: Option<&ControlledBy>| {
             let rights = link.and_then(|link| self.rights.get(link.owner).ok());
@@ -294,8 +308,8 @@ impl Standings<'_, '_> {
         };
         self.players
             .iter()
-            .filter(|(.., link)| may_interact(*link))
-            .map(|(at, body, session, _)| (session.player, self.bodies.of(body).aabb(at.0)))
+            .filter(|(.., link, dead)| !dead && may_interact(*link))
+            .map(|(at, body, session, ..)| (session.player, self.bodies.of(body).aabb(at.0)))
             .collect()
     }
 }

@@ -86,23 +86,27 @@ fn golden_component_bytes() {
             fly: true,
             max_fly_speed: 0,
             noclip: false,
+            inert: false,
         },
         // v6 (ADR 0026 amendment): the granted maximum fly speed level, one raw byte.
         MoveAbilities {
             fly: true,
             max_fly_speed: game_sim::FLY_SPEED_MAX,
             noclip: false,
+            inert: false,
         },
         MoveAbilities {
             fly: false,
             max_fly_speed: game_sim::FLY_SPEED_MIN,
             noclip: false,
+            inert: false,
         },
         // v13 (ADR 0031): may noclip, one byte.
         MoveAbilities {
             fly: true,
             max_fly_speed: game_sim::FLY_SPEED_MAX,
             noclip: true,
+            inert: false,
         },
     ];
     for abilities in abilities {

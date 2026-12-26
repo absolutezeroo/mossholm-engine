@@ -1,27 +1,45 @@
 //! The mods' scripts of a server (ADR 0050, `docs/specs/scripting.md`): loaded at start-up from
 //! the packs, told what happens between the players' edits and what follows from them, their
-//! commands judged and made ([`run`]).
+//! commands judged and made ([`run`]). What a pack keeps is read with the world and saved with
+//! the tick that changed it.
 //!
 //! Nothing here exists when no pack has a script.
 
+mod judge;
 mod log;
+mod reload;
 mod run;
+mod tell;
 #[cfg(test)]
 mod tests;
 mod world;
 
 pub use game_content::scripts::PackScript;
+pub(crate) use game_script::CommandsTypedEvent;
+pub use reload::watch_scripts;
+pub(crate) use reload::{Modding, Unable};
 
+use std::collections::BTreeSet;
 use std::ops::RangeInclusive;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use bevy::log::{error, info, warn};
 use bevy::prelude::*;
-use game_script::{Event, Guest, Limits, PlayersJoinedEvent, PlayersLeftEvent, ScriptHost};
+use game_content::script_api;
+use game_persistence::{ModEntry, ModSpace};
+use game_script::{
+    EmotesAskedEvent, Event, Guest, Limits, PlayersJoinedEvent, PlayersLeftEvent,
+    ScreensClosedEvent, ScreensPressedEvent, ScriptHost,
+};
 
-use crate::edit::{Deed, FrameEdits, apply_edit_requests, settle_edits};
+use crate::edit::{Deed, EditJudge, FrameEdits, apply_edit_requests, settle_edits};
+use crate::emotes::EmoteAsked;
+use crate::mechanisms::BlockScripts;
+use crate::protected::Areas;
 use crate::schedule::ServerSet;
+use crate::screens::{PackScreens, ScreenUsed};
 use crate::session::SessionPlayer;
+use judge::{Judged, ScriptJudge};
 use world::Looked;
 
 pub(crate) fn plugin(app: &mut App) {
@@ -35,6 +53,8 @@ impl Default for ScriptSettings {
             commands_per_tick: DEFAULT_COMMANDS_PER_TICK as usize,
             log_lines_per_tick: DEFAULT_LOG_LINES_PER_TICK as usize,
             warn_interval_ticks: DEFAULT_WARN_INTERVAL_TICKS,
+            areas: DEFAULT_AREAS as usize,
+            experimental: false,
         }
     }
 }
@@ -45,8 +65,16 @@ pub(crate) const LOAD_STEPS_RANGE: RangeInclusive<u64> = 1_000_000..=10_000_000_
 pub(crate) const STEPS_RANGE: RangeInclusive<u64> = 10_000..=1_000_000_000;
 pub(crate) const CALL_MS_RANGE: RangeInclusive<u64> = 50..=10_000;
 pub(crate) const READS_RANGE: RangeInclusive<u32> = 0..=100_000;
-pub(crate) const ANSWER_KIB_RANGE: RangeInclusive<u32> = 1..=1024;
+/// Never less than the largest value a script keeps, which it hands over in one call.
+pub(crate) const ANSWER_KIB_RANGE: RangeInclusive<u32> = 32..=1024;
 pub(crate) const WAITING_RANGE: RangeInclusive<u32> = 1..=65_536;
+pub(crate) const STORAGE_KIB_RANGE: RangeInclusive<u32> = 16..=16_384;
+pub(crate) const STORAGE_KEYS_RANGE: RangeInclusive<u32> = 16..=65_536;
+/// Never less than one key with its largest value.
+pub(crate) const STORAGE_TICK_KIB_RANGE: RangeInclusive<u32> = 32..=4096;
+pub(crate) const TIMERS_RANGE: RangeInclusive<u32> = 16..=16_384;
+pub(crate) const DEFAULT_AREAS: u32 = 256;
+pub(crate) const AREAS_RANGE: RangeInclusive<u32> = 1..=4096;
 pub(crate) const DEFAULT_COMMANDS_PER_TICK: u32 = 1024;
 pub(crate) const COMMANDS_PER_TICK_RANGE: RangeInclusive<u32> = 1..=100_000;
 pub(crate) const DEFAULT_WARN_INTERVAL_TICKS: u32 = 300;
@@ -64,22 +92,43 @@ pub struct ScriptSettings {
     pub log_lines_per_tick: usize,
     /// Ticks between two warnings about what the scripts could not do.
     pub warn_interval_ticks: u32,
+    /// Areas one pack protects at once: every edit is looked up in all of them.
+    pub areas: usize,
+    /// Whether scripts may use the experimental modules of the API.
+    pub experimental: bool,
+}
+
+/// The experimental modules a script may use.
+fn allowed_experimental(allowed: bool) -> Vec<&'static str> {
+    script_api::experimental().filter(|_| allowed).collect()
 }
 
 /// The loaded scripts. A `Store` of wasmtime may be sent to another thread but not shared, as a
-/// resource must be: the `Mutex` is only ever reached through `get_mut`, so never locked.
+/// resource must be, hence the `Mutex`. It is shared with the judge of the edits, which is asked
+/// from within another system: the schedule keeps the two apart, so it is never waited on.
 #[derive(Resource)]
-struct Scripts(Mutex<ScriptHost<Looked>>);
+pub(crate) struct Scripts(Arc<Mutex<ScriptHost<Looked>>>);
+
+/// The pack of the script `name`, which begins with it.
+fn pack_of(name: &str) -> &str {
+    name.split_once(':').map_or(name, |(pack, _)| pack)
+}
+
+/// The `/name` commands the scripts added, each with its script.
+#[derive(Resource, Default)]
+pub(crate) struct ModCommands(pub(crate) Vec<(String, String)>);
 
 /// What happened since the scripts last ran and is not in the frame's deeds any more.
 #[derive(Resource, Default)]
-struct Heard(Vec<Happened>);
+pub(crate) struct Heard(Vec<Happened>);
 
 /// Something scripts may hear, in the order it happened.
 #[derive(Clone, Debug)]
 enum Happened {
     Did(Deed),
     Came(Event),
+    /// For the script named alone.
+    Told(String, Event),
 }
 
 impl Heard {
@@ -90,16 +139,47 @@ impl Heard {
     }
 }
 
-/// Loads `scripts` and has them run. One that does not load is left out, with why in the log: a
-/// mod's fault never keeps the server from starting. Call it after
-/// [`add_server_plugins`](crate::add_server_plugins).
-pub fn insert_scripts(app: &mut App, scripts: &[PackScript]) {
+/// Says which scripts blocks name (`script(id: ..)`) that no pack has: their `params` are read
+/// by nothing.
+fn warn_of_scripts_missing(app: &App, scripts: &[PackScript]) {
+    let Some(blocks) = app.world().get_resource::<BlockScripts>() else {
+        return;
+    };
+    let named: BTreeSet<&str> = (blocks.0.values())
+        .map(|block| block.script.as_str())
+        .collect();
+    for script in named {
+        if !scripts.iter().any(|known| known.name == script) {
+            warn!(script, "blocks name a script that no pack has");
+        }
+    }
+}
+
+/// Loads `scripts`, gives each pack what was `kept` of it and has them run. One that does not
+/// load is left out, with why in the log: a mod's fault never keeps the server from starting.
+/// Call it after [`add_server_plugins`](crate::add_server_plugins).
+pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) {
+    warn_of_scripts_missing(app, scripts);
     if scripts.is_empty() {
         return;
     }
     let settings = *app.world().resource::<ScriptSettings>();
+    // Kept out even if no script runs: a failing mod opens nothing. Those of a pack that is not
+    // there any more protect nothing.
+    let mut areas = Areas::default();
+    for entry in kept.iter().filter(|entry| entry.space == ModSpace::Areas) {
+        let here = scripts
+            .iter()
+            .any(|script| pack_of(&script.name) == entry.pack);
+        if here {
+            areas.restore(&entry.pack, &entry.key, &entry.value);
+        }
+    }
+    app.insert_resource(areas);
     // Compiled here, before the first tick: it takes a second or two (INV-09).
-    let host = Guest::compile().and_then(|guest| ScriptHost::new(&guest, settings.limits, &[]));
+    let allowed = allowed_experimental(settings.experimental);
+    let host =
+        Guest::compile().and_then(|guest| ScriptHost::new(&guest, settings.limits, &allowed));
     let mut host = match host {
         Ok(host) => host,
         Err(error) => {
@@ -107,6 +187,14 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript]) {
             return;
         }
     };
+    for entry in kept {
+        match entry.space {
+            ModSpace::Storage => host.restore(&entry.pack, &entry.key, entry.value.clone()),
+            ModSpace::Timers => host.restore_timer(&entry.key, &entry.value),
+            // Taken above, whether the runtime starts or not.
+            ModSpace::Areas => {}
+        }
+    }
     for script in scripts {
         match host.load(&script.name, &script.source) {
             Ok(lines) => {
@@ -118,10 +206,46 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript]) {
             Err(error) => warn!(%error, "script left out"),
         }
     }
-    app.insert_resource(Scripts(Mutex::new(host)))
+    let commands = host.commands();
+    let host = Arc::new(Mutex::new(host));
+    let judged = Judged::default();
+    let judge = ScriptJudge {
+        host: Arc::clone(&host),
+        view: judged.clone(),
+    };
+    app.insert_resource(EditJudge(Some(Box::new(judge))))
+        .insert_resource(judged)
+        .add_systems(
+            Update,
+            judge::look
+                // Every request of the frame read and queued first.
+                .after(crate::intents::read_intents)
+                .before(apply_edit_requests)
+                .in_set(ServerSet::Intents)
+                .run_if(crate::shutdown::running),
+        )
+        .add_systems(
+            FixedLast,
+            judge::look
+                .before(apply_edit_requests)
+                .run_if(crate::shutdown::running),
+        );
+    app.insert_resource(ModCommands(commands))
+        .init_resource::<tell::Lines>()
+        .add_systems(
+            Update,
+            (tell::send, crate::emotes::tell_offers)
+                .chain()
+                .after(run::run_scripts)
+                .before(settle_edits)
+                .in_set(ServerSet::Intents),
+        )
+        .insert_resource(Scripts(host))
         .init_resource::<Heard>()
         .add_observer(came)
         .add_observer(went)
+        .add_observer(used_screen)
+        .add_observer(asked_emote)
         .add_systems(
             Update,
             run::run_scripts
@@ -149,6 +273,61 @@ fn came(
         }
         heard.0.push(Happened::Came(joined));
     }
+}
+
+/// A player asked for an emote a script decides, told after what it did before.
+fn asked_emote(
+    asked: On<'_, '_, EmoteAsked>,
+    players: Query<'_, '_, &SessionPlayer>,
+    frame: Option<ResMut<'_, FrameEdits>>,
+    mut heard: ResMut<'_, Heard>,
+) {
+    let Ok(session) = players.get(asked.player) else {
+        return;
+    };
+    let event = Event::EmotesAsked(EmotesAskedEvent {
+        player: session.player.get(),
+        emote: asked.emote.as_str().to_owned(),
+    });
+    if let Some(mut frame) = frame {
+        heard.take_deeds(&mut frame);
+    }
+    heard.0.push(Happened::Came(event));
+}
+
+/// What a player did on a screen, told after what it did before.
+fn used_screen(
+    used: On<'_, '_, ScreenUsed>,
+    players: Query<'_, '_, &SessionPlayer>,
+    screens: Res<'_, PackScreens>,
+    frame: Option<ResMut<'_, FrameEdits>>,
+    mut heard: ResMut<'_, Heard>,
+) {
+    let Ok(session) = players.get(used.player) else {
+        return;
+    };
+    let player = session.player.get();
+    let Some((name, definition)) = screens.defs.get(used.screen) else {
+        return;
+    };
+    let screen = name.to_owned();
+    let event = match used.action {
+        None => Event::ScreensClosed(ScreensClosedEvent { player, screen }),
+        Some(action) => {
+            let Some(action) = definition.actions.get(usize::from(action)) else {
+                return;
+            };
+            Event::ScreensPressed(ScreensPressedEvent {
+                player,
+                screen,
+                action: action.clone(),
+            })
+        }
+    };
+    if let Some(mut frame) = frame {
+        heard.take_deeds(&mut frame);
+    }
+    heard.0.push(Happened::Came(event));
 }
 
 fn went(

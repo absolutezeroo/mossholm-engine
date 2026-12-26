@@ -26,6 +26,7 @@ use game_content::{
     ContentHash,
     blocks::{BlockTableError, FluidRule, HowResolved, Resolution},
     bodies::PackBodies,
+    gauges::{GaugeTable, PackGauges},
     items::ItemRegistry,
     screens::ScreenDefs,
     skies::PackSkies,
@@ -107,10 +108,14 @@ pub struct LoadedWorld {
     pub emotes: game_content::emotes::PackEmotes,
     /// The content's scripts (ADR 0050): [`crate::insert_scripts`].
     pub scripts: Vec<game_content::scripts::PackScript>,
+    /// What the scripts' packs keep in this world, for [`crate::insert_scripts`].
+    pub mod_data: Vec<game_persistence::ModEntry>,
     /// The content's screens (ADR 0071), as `items`.
     pub screens: PackScreens,
     /// The content's skies (ADR 0080), as `items`.
     pub skies: PackSkies,
+    /// The content's gauges (ADR 0086), as `items`.
+    pub gauges: PackGauges,
     /// The ids of the packs it was loaded from ([`crate::WorldPacks::ids`]), as `items`.
     pub packs: Vec<String>,
     /// The content's fluids by block type name, spreading as when the world was made:
@@ -291,6 +296,7 @@ pub fn open_world_database(
         scripts,
         screens,
         skies,
+        gauges,
         packs,
     } = world;
     refuse_lost_database(&dir)?;
@@ -325,8 +331,14 @@ pub fn open_world_database(
             .record_block_names_blocking(blocks.new_rows)
             .map_err(request)?;
     }
-    let content_hash =
-        game_content::content_hash(&blocks.registry, &items, &bodies, &screens.defs, &skies);
+    let content_hash = game_content::content_hash(
+        &blocks.registry,
+        &items,
+        &bodies,
+        &screens.defs,
+        &skies,
+        &gauges.table(),
+    );
     let hash_text = content_hash.to_string();
     let content_change = match client
         .meta_blocking(MetaKey::ContentHash)
@@ -337,13 +349,14 @@ pub fn open_world_database(
         Some(previous) => ContentChange::Changed { previous },
     };
     // The blocks alone: what the generator writes follows no rule of the items, the bodies, the
-    // screens or the skies.
+    // screens, the skies or the gauges.
     let blocks_hash = game_content::content_hash(
         &blocks.registry,
         &ItemRegistry::default(),
         &PackBodies::default(),
         &ScreenDefs::default(),
         &PackSkies::default(),
+        &GaugeTable::default(),
     );
     let blocks_hash = blocks_hash.to_string();
     let rest_by = |fluids: &BTreeMap<String, FluidRule>| {
@@ -431,6 +444,7 @@ pub fn open_world_database(
     weathers_gone.sort_unstable();
     weathers_gone.dedup();
     let item_ids = ItemIds::reserve(&mut client).map_err(request)?;
+    let mod_data = client.mod_data_blocking().map_err(request)?;
     mark_started(&dir, &mut client);
     let content_rules = crate::mechanisms::ContentRules::new(
         &rules,
@@ -454,8 +468,10 @@ pub fn open_world_database(
             bodies,
             emotes,
             scripts,
+            mod_data,
             screens,
             skies,
+            gauges,
             packs,
             registry: blocks.registry,
             database: WorldDatabase(client),

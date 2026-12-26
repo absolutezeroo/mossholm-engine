@@ -25,12 +25,15 @@ mod body;
 mod builtin;
 mod console;
 mod fluid;
+mod gauge;
 mod give;
+mod harm;
 mod limiter;
 pub(crate) mod names;
 mod noclip;
 mod particle;
 mod permissions;
+mod scripts;
 mod sound;
 mod time;
 mod weather;
@@ -456,11 +459,14 @@ pub(crate) fn plugin(app: &mut App) {
     noclip::register(app);
     fluid::register(app);
     body::register(app);
+    gauge::register(app);
+    harm::register(app);
     give::register(app);
     time::register(app);
     weather::register(app);
     particle::register(app);
     sound::register(app);
+    scripts::register(app);
 }
 
 /// A link's identity is resolved: its command bucket. Its rights come with its player

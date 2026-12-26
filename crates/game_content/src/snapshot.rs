@@ -38,6 +38,7 @@ use game_voxel::{motion::Motion, shape::CONNECTION_VARIANTS};
 
 use crate::bodies::{PackBodies, PackBodiesError};
 use crate::content_hash::{CONTENT_HASH_VERSION, ContentHash, encode_preimage, hash_preimage};
+use crate::gauges::{GaugeTable, GaugeTableError};
 use crate::items::{ItemError, ItemRegistry};
 use crate::screens::ScreenDefs;
 use crate::skies::{PackSkies, PackSkiesError};
@@ -340,17 +341,19 @@ pub struct VerifiedContent {
     bodies: PackBodies,
     screens: ScreenDefs,
     skies: PackSkies,
+    gauges: GaugeTable,
     hash: ContentHash,
 }
 
 /// What a snapshot holds, taken apart: the block registry, the item registry, the bodies, the
-/// screen definitions and the skies.
+/// screen definitions, the skies and the gauges.
 pub type Definitions = (
     BlockRegistry,
     ItemRegistry,
     PackBodies,
     ScreenDefs,
     PackSkies,
+    GaugeTable,
 );
 
 impl VerifiedContent {
@@ -374,6 +377,10 @@ impl VerifiedContent {
         &self.skies
     }
 
+    pub fn gauges(&self) -> &GaugeTable {
+        &self.gauges
+    }
+
     pub fn hash(&self) -> ContentHash {
         self.hash
     }
@@ -390,6 +397,7 @@ impl VerifiedContent {
             self.bodies,
             self.screens,
             self.skies,
+            self.gauges,
         )
     }
 }
@@ -458,6 +466,8 @@ pub enum SnapshotError {
     InvalidScreen(String),
     #[error("the snapshot's skies cannot be: {0}")]
     InvalidSkies(#[from] PackSkiesError),
+    #[error("the snapshot's gauges cannot be: {0}")]
+    InvalidGauges(#[from] GaugeTableError),
     #[error("the snapshot's bytes are not the canonical encoding of its definitions")]
     NonCanonical,
     #[error("the snapshot's hash is {actual}, not the announced {announced}")]
@@ -467,7 +477,7 @@ pub enum SnapshotError {
     },
 }
 
-/// Server: the snapshot of `registry`, `items`, `bodies`, `screens` and `skies`, compressed, then
+/// Server: the snapshot of `registry`, `items`, `bodies`, `screens`, `skies` and `gauges`, compressed, then
 /// checked as a client would check it (an encoder and decoder that disagree, or content past the caps, stop the start).
 pub fn build_snapshot(
     registry: &BlockRegistry,
@@ -475,8 +485,9 @@ pub fn build_snapshot(
     bodies: &PackBodies,
     screens: &ScreenDefs,
     skies: &PackSkies,
+    gauges: &GaugeTable,
 ) -> Result<BuiltSnapshot, SnapshotError> {
-    let preimage = encode_preimage(registry, items, bodies, screens, skies);
+    let preimage = encode_preimage(registry, items, bodies, screens, skies, gauges);
     check_len("preimage", preimage.len(), MAX_SNAPSHOT_LEN)?;
     let compressed = zstd::bulk::compress(&preimage, SNAPSHOT_ZSTD_LEVEL)
         .map_err(|error| SnapshotError::Compress(error.to_string()))?;
@@ -515,7 +526,7 @@ pub fn verify_snapshot(
             actual: preimage.len(),
         });
     }
-    let (registry, items, bodies, screens, skies) = decode_preimage(&preimage)?;
+    let (registry, items, bodies, screens, skies, gauges) = decode_preimage(&preimage)?;
     let actual = hash_preimage(&preimage);
     if actual != announced {
         return Err(SnapshotError::HashMismatch { announced, actual });
@@ -526,6 +537,7 @@ pub fn verify_snapshot(
         bodies,
         screens,
         skies,
+        gauges,
         hash: actual,
     })
 }
@@ -542,13 +554,14 @@ pub fn verify_cached(
     if actual != announced {
         return Err(SnapshotError::HashMismatch { announced, actual });
     }
-    let (registry, items, bodies, screens, skies) = decode_preimage(preimage)?;
+    let (registry, items, bodies, screens, skies, gauges) = decode_preimage(preimage)?;
     Ok(VerifiedContent {
         registry,
         items,
         bodies,
         screens,
         skies,
+        gauges,
         hash: actual,
     })
 }

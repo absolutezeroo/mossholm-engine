@@ -1,0 +1,37 @@
+// What is shown to a player that died (ADR 0079, ADR 0086), over the world. A pack after this one
+// replaces it with its own `assets/ui/menus/death.ron`. Lengths are pixels.
+//
+// Actions of its buttons: come-back and quit-to-title (both required). `visible_if`: "local" where
+// this game runs the world, "remote" against a server. Its value: "words", what the player died of,
+// from the harm's file (`harms/<name>.ron`).
+(
+    backdrop: "4d0a0acc",
+    root: (
+        kind: Panel,
+        layout: (direction: Column, gap: 14),
+        children: [
+            (kind: Text(text: "mossholm.death.title", size: 48)),
+            (
+                kind: Text(value: "words", size: 22),
+                layout: (margin: (bottom: 14)),
+            ),
+            (
+                kind: Button(on_click: [Do("come-back")]),
+                layout: (width: Px(440)),
+                children: [(kind: Text(text: "mossholm.death.come_back"))],
+            ),
+            (
+                kind: Button(on_click: [Do("quit-to-title")]),
+                visible_if: "local",
+                layout: (width: Px(440)),
+                children: [(kind: Text(text: "mossholm.pause.save_and_quit"))],
+            ),
+            (
+                kind: Button(on_click: [Do("quit-to-title")]),
+                visible_if: "remote",
+                layout: (width: Px(440)),
+                children: [(kind: Text(text: "mossholm.pause.disconnect"))],
+            ),
+        ],
+    ),
+)

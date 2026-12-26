@@ -29,6 +29,7 @@ mod effects;
 mod emotes;
 mod failures;
 mod far;
+mod gauges;
 mod gaze;
 mod intents;
 mod inventory;
@@ -37,6 +38,7 @@ pub mod log_writer;
 mod mechanisms;
 mod metrics;
 mod player_interest;
+mod protected;
 mod rate;
 mod roles;
 mod round_robin;
@@ -82,7 +84,7 @@ pub use lan::{
 };
 pub use mechanisms::{
     BlockUpdates, ChunkOwes, CollapseRules, ContentRules, FallRules, FlowRules, FlowUpdates,
-    PushRules, RevertRules,
+    PushRules, RevertRules, TouchRules,
 };
 pub use metrics::{
     MetricsFile, MetricsFileError, Percentiles, ServerMetrics, SlowTickSettings, TickHistograms,
@@ -92,7 +94,7 @@ pub use player_interest::{PlayerInterest, PlayerInterestLimits};
 pub use roles::DefaultRoleFlight;
 pub use schedule::ServerSet;
 pub use screens::PackScreens;
-pub use scripts::{PackScript, ScriptSettings, insert_scripts};
+pub use scripts::{PackScript, ScriptSettings, insert_scripts, watch_scripts};
 pub use session::{
     ContentSnapshot, HostLink, JoinLimits, JoinRefusal, LanIdentities, LastSaved, LinkIdentity,
     LinkPhase, Placing, PlayerIds, PreGameViolations, ServedAssets, ServedAssetsError,
@@ -185,7 +187,7 @@ impl Plugin for ServerPlugin {
                 edit::plugin,
                 intents::plugin,
                 appearance::plugin,
-                gaze::plugin,
+                (gaze::plugin, gauges::plugin),
                 emotes::plugin,
                 commands::plugin,
                 // What players hold, and the ids of new stacks.

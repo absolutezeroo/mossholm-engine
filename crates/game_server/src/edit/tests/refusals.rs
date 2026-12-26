@@ -202,6 +202,8 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
             },
             &mut q.messages,
             Requester {
+                areas: None,
+                judge: None,
                 stocked: true,
                 asked_at: q.now,
                 link: Entity::from_raw_u32(1).unwrap(),
@@ -243,6 +245,8 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
         },
         &mut q.messages,
         Requester {
+            areas: None,
+            judge: None,
             stocked: true,
             asked_at: q.now,
             link: Entity::from_raw_u32(1).unwrap(),
@@ -279,6 +283,8 @@ fn a_refusal_before_the_reach_never_names_the_cell_beyond() {
         },
         &mut q.messages,
         Requester {
+            areas: None,
+            judge: None,
             stocked: false,
             asked_at: q.now,
             link: Entity::from_raw_u32(1).unwrap(),

@@ -2,8 +2,8 @@
 
 use bevy::prelude::*;
 use game_persistence::{
-    ChunkKey, ItemOp, JournalEdit, MetaChange, MetaKey, NewPlayer, PermissionChange, PlayerJoin,
-    PlayerSave, SkyRow, SurfaceWrite,
+    ChunkKey, GaugeSave, ItemOp, JournalEdit, MetaChange, MetaKey, ModWrite, NewPlayer,
+    PermissionChange, PlayerJoin, PlayerSave, SkyRow, SurfaceWrite,
 };
 use game_sim::Tick;
 use game_voxel::ChunkPos;
@@ -79,6 +79,16 @@ impl ChunkSaves {
         true
     }
 
+    /// Records `save`, what a player has of its gauges (ADR 0086), as [`Self::record_player_save`].
+    #[must_use]
+    pub(crate) fn record_gauges(&mut self, save: GaugeSave) -> bool {
+        if self.halted {
+            return false;
+        }
+        self.players.gauges(save);
+        true
+    }
+
     /// `text`, what the world keeps under `key` and counts from its clock (the day's anchor), rides
     /// the tick's batch with that clock, in place of what waits there. Refused (`false`, nothing
     /// recorded) while halted: the change must then not be applied either.
@@ -91,6 +101,18 @@ impl ChunkSaves {
         let value = Some(text);
         self.meta.push(MetaChange { key, value });
         true
+    }
+
+    /// What mods changed of what they keep, to ride the tick's batch with what the same events
+    /// did to blocks and items. Dropped while halted: nothing of the tick is saved then.
+    pub(crate) fn record_mod_data(&mut self, writes: impl IntoIterator<Item = ModWrite>) {
+        if self.halted {
+            return;
+        }
+        for write in writes {
+            let kept = (write.pack, write.space, write.key);
+            self.mod_data.insert(kept, write.value);
+        }
     }
 
     /// The item operations not sent yet (tests).

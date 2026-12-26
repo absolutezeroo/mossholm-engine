@@ -7,7 +7,7 @@ use std::num::NonZeroU16;
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_net::PaysForBlocks;
-use game_persistence::{ItemOp, ItemOwner, ItemSlot, Stack as SavedStack};
+use game_persistence::{ItemOp, ItemOwner, ItemSlot, ModWrite, Stack as SavedStack};
 use game_protocol::SlotAction;
 use game_sim::{Blocks, Items};
 use game_voxel::{BlockId, BlockRegistry, ItemTypeId};
@@ -180,11 +180,80 @@ impl ItemSystem<'_, '_> {
         self.saves.halt(why);
     }
 
-    /// The type of the stack in `slot` of the inventory of `player`.
-    pub(crate) fn name_in(&self, player: Entity, slot: u16) -> Option<&str> {
-        let (_, inventory) = self.players.get(player).ok()?;
-        let (_, stack) = inventory.iter().find(|&(at, _)| at == slot)?;
-        Some(&stack.name)
+    /// What mods noted of what they were told, saved with what they were given: one batch.
+    pub(crate) fn record_mod_data(&mut self, writes: impl IntoIterator<Item = ModWrite>) {
+        self.saves.record_mod_data(writes);
+    }
+
+    /// The inventory of `player`, moved out while the scripts read it: nothing else may run
+    /// before [`Self::give_back`]. Moved, not copied, and marked as unchanged.
+    pub(crate) fn lend(&mut self, player: Entity) -> Option<Inventory> {
+        let (_, mut inventory) = self.players.get_mut(player).ok()?;
+        Some(std::mem::take(inventory.bypass_change_detection()))
+    }
+
+    /// Puts back what [`Self::lend`] moved out.
+    pub(crate) fn give_back(&mut self, player: Entity, lent: Inventory) {
+        if let Ok((_, mut inventory)) = self.players.get_mut(player) {
+            *inventory.bypass_change_detection() = lent;
+        }
+    }
+
+    /// Takes `count` items of type `kind` from the player `player`, all of them or none: from
+    /// its most worn stacks first, then from its last slots, which leaves the hand's to last.
+    /// Why not, in words.
+    pub(crate) fn take(
+        &mut self,
+        player: Entity,
+        kind: ItemTypeId,
+        count: u32,
+    ) -> Result<(), &'static str> {
+        if !self.saves.accepts_edits() {
+            return Err("the world is not being saved");
+        }
+        let Ok((session, mut inventory)) = self.players.get_mut(player) else {
+            return Err("the player has no inventory");
+        };
+        let Some(kind) = self.items.as_ref().and_then(|items| items.get(kind)) else {
+            return Err("no such item");
+        };
+        let mut found: Vec<(u16, u16, NonZeroU16, game_protocol::ItemId)> = inventory
+            .iter()
+            .filter(|(_, held)| held.name == kind.name)
+            .map(|(slot, held)| (held.wear, slot, held.quantity, held.item))
+            .collect();
+        let held: u64 = (found.iter())
+            .map(|(_, _, quantity, _)| u64::from(quantity.get()))
+            .sum();
+        if held < u64::from(count) {
+            return Err("the player holds fewer");
+        }
+        found.sort_unstable_by_key(|&(wear, slot, ..)| std::cmp::Reverse((wear, slot)));
+        let mut left = count;
+        for (_, slot, quantity, item) in found {
+            let Some(taken) = part(quantity.get(), left) else {
+                break;
+            };
+            let op = ItemOp::Destroy {
+                from: SavedStack {
+                    item,
+                    at: ItemSlot {
+                        owner: ItemOwner::Player(session.player),
+                        slot,
+                    },
+                    quantity,
+                },
+                count: taken,
+            };
+            // Never refused here: the saves accept edits, and only a reply halts them.
+            if !self.saves.record_item_op(op.clone()) {
+                break;
+            }
+            actions::apply(&mut inventory, &op);
+            left -= u32::from(taken.get());
+        }
+        inventory.revision = inventory.revision.wrapping_add(1);
+        Ok(())
     }
 
     /// Gives `count` items of type `kind` to the player `player`: into its stacks of the type

@@ -63,7 +63,7 @@ fn what_a_player_did_before_leaving_is_heard_before_its_leaving() {
 #[test]
 fn no_script_adds_nothing() {
     let mut app = App::new();
-    insert_scripts(&mut app, &[]);
+    insert_scripts(&mut app, &[], &[]);
     assert!(app.world().get_resource::<Scripts>().is_none());
 }
 
@@ -81,8 +81,9 @@ fn a_script_that_does_not_load_is_left_out_and_the_others_stay() {
             script("broken", "this is not Luau ("),
             script("sound", "blocks.on_broken(function() end)"),
         ],
+        &[],
     );
-    let mut scripts = app.world_mut().resource_mut::<Scripts>();
-    let host = scripts.0.get_mut().expect("never locked");
+    let scripts = app.world().resource::<Scripts>();
+    let host = scripts.0.lock().expect("not poisoned");
     assert!(host.hears(game_script::Hook::BlocksBroken));
 }

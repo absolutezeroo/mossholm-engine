@@ -1,18 +1,34 @@
 //! What happens in a server, as the scripts hear it.
 
 use crate::bindings::{
-    BlocksBrokenEvent, BlocksPlacedEvent, BlocksUsedEvent, EmotesAskedEvent, Hook,
-    PlayersJoinedEvent, PlayersLeftEvent,
+    BlocksBreakingEvent, BlocksBrokenEvent, BlocksPlacedEvent, BlocksPlacingEvent, BlocksUsedEvent,
+    BlocksUsingEvent, CommandsTypedEvent, EmotesAskedEvent, Hook, PlayersJoinedEvent,
+    PlayersLeftEvent, ScreensClosedEvent, ScreensPressedEvent, ServerRefusedEvent,
+    TimersFiredEvent,
 };
 
 /// Something that happened, which the scripts that hear it run for.
 #[derive(Clone, Debug)]
 pub enum Event {
+    /// Asked before the edit, through [`ScriptHost::decide`](crate::ScriptHost::decide) alone.
+    BlocksBreaking(BlocksBreakingEvent),
+    BlocksPlacing(BlocksPlacingEvent),
+    BlocksUsing(BlocksUsingEvent),
     BlocksBroken(BlocksBrokenEvent),
     BlocksPlaced(BlocksPlacedEvent),
     BlocksUsed(BlocksUsedEvent),
     PlayersJoined(PlayersJoinedEvent),
     PlayersLeft(PlayersLeftEvent),
+    ScreensPressed(ScreensPressedEvent),
+    ScreensClosed(ScreensClosedEvent),
+    /// A player typed a command of one script: that script alone hears it
+    /// ([`ScriptHost::tell`](crate::ScriptHost::tell)).
+    CommandsTyped(CommandsTypedEvent),
+    /// A command of one script was not made: that script alone hears it
+    /// ([`ScriptHost::tell`](crate::ScriptHost::tell)).
+    ServerRefused(ServerRefusedEvent),
+    /// A timer of one script is due: the runtime queues it for that script alone.
+    TimersFired(TimersFiredEvent),
     EmotesAsked(EmotesAskedEvent),
 }
 
@@ -20,11 +36,19 @@ impl Event {
     #[must_use]
     pub fn hook(&self) -> Hook {
         match self {
+            Self::BlocksBreaking(_) => Hook::BlocksBreaking,
+            Self::BlocksPlacing(_) => Hook::BlocksPlacing,
+            Self::BlocksUsing(_) => Hook::BlocksUsing,
             Self::BlocksBroken(_) => Hook::BlocksBroken,
             Self::BlocksPlaced(_) => Hook::BlocksPlaced,
             Self::BlocksUsed(_) => Hook::BlocksUsed,
             Self::PlayersJoined(_) => Hook::PlayersJoined,
             Self::PlayersLeft(_) => Hook::PlayersLeft,
+            Self::ScreensPressed(_) => Hook::ScreensPressed,
+            Self::ScreensClosed(_) => Hook::ScreensClosed,
+            Self::CommandsTyped(_) => Hook::CommandsTyped,
+            Self::ServerRefused(_) => Hook::ServerRefused,
+            Self::TimersFired(_) => Hook::TimersFired,
             Self::EmotesAsked(_) => Hook::EmotesAsked,
         }
     }

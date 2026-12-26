@@ -17,18 +17,21 @@ use bevy::ui_widgets::{Button, TextInput};
 use game_content::{
     pack::PackManifest,
     screens::{
-        Click, Element, ElementKind, Flow, MENUS, ScreenLook, SlotLook, check_menu,
-        menu_texture_ids,
+        Click, Direction, Element, ElementKind, Fill, Flow, MAX_HUDS, MENUS, ScreenLook, SlotLook,
+        check_hud, check_menu, gauge_name, hud_name, menu_texture_ids,
     },
 };
 
+use game_sim::GaugeNames;
+
 use crate::content;
+use crate::hud::{HudFill, HudShown, HudText};
 use crate::screens::{SlotStyle, slot_grid, slot_node};
 use crate::texts::Texts;
 use crate::ui::button::UiButton;
 use crate::ui::cycler::cycler;
 use crate::ui::focus::UiRow;
-use crate::ui::look::{colour, framed, image, node, picture, text_colour};
+use crate::ui::look::{colour, framed, image, length, node, picture, revealed, text_colour};
 use crate::ui::scroll::{spawn_list, spawn_scroll};
 use crate::ui::slider::{UiSlider, slider};
 use crate::ui::switch::switch;
@@ -73,9 +76,14 @@ impl Default for Menus {
     }
 }
 
+/// What the packs show over the game of the player's gauges (ADR 0086), shown together
+/// ([`crate::hud`]).
+#[derive(Resource, Clone, Default, Debug)]
+pub(crate) struct Huds(pub Vec<MenuLook>);
+
 /// The menus of the packs of `content_dir`: the engine pack's looks first, a later pack's file
-/// replacing a menu whole. With them, what was refused.
-fn load(content_dir: &Path) -> (Menus, Vec<String>) {
+/// replacing a menu whole. With them, the displays of all of them, and what was refused.
+pub(crate) fn load(content_dir: &Path) -> (Menus, Huds, Vec<String>) {
     let mut menus = Menus::default();
     let mut errors = Vec::new();
     let mut packs = content::pack_folders(content_dir).unwrap_or_else(|error| {
@@ -94,7 +102,16 @@ fn load(content_dir: &Path) -> (Menus, Vec<String>) {
             Err(error) => errors.push(format!("{error:#}")),
         }
     }
+    let mut huds = Vec::new();
+    let mut replaced = BTreeSet::new();
     for (dir, manifest) in &read {
+        huds.extend(read_huds(
+            dir,
+            manifest,
+            &textures,
+            &mut replaced,
+            &mut errors,
+        ));
         for spec in &MENUS {
             let path = dir.join(format!("assets/ui/menus/{}.ron", spec.name));
             if !path.is_file() {
@@ -117,7 +134,9 @@ fn load(content_dir: &Path) -> (Menus, Vec<String>) {
             }
         }
     }
-    (menus, errors)
+    huds.retain(|(name, _)| !replaced.contains(name));
+    let huds = huds.into_iter().map(|(_, look)| look).collect();
+    (menus, Huds(huds), errors)
 }
 
 /// A pack's manifest and the screen textures that may be drawn.
@@ -134,13 +153,63 @@ fn pack(content_dir: &Path, id: &str) -> anyhow::Result<(PackManifest, Vec<Strin
     Ok((manifest, textures))
 }
 
-/// Gives the app the menus of the packs, before its first frame.
+/// Gives the app the menus and the displays of the packs, before its first frame.
 pub(crate) fn install(app: &mut App, content: &Path) {
-    let (menus, errors) = load(content);
+    let (menus, huds, errors) = load(content);
     for error in &errors {
-        warn!("a menu is left as the engine has it: {error}");
+        warn!("a menu is left as the engine has it, or a display is not shown: {error}");
     }
-    app.insert_resource(menus);
+    app.insert_resource(menus).insert_resource(huds);
+}
+
+/// The displays of the pack in `dir` ([`Huds`]), and those of other packs they take the place of.
+fn read_huds(
+    dir: &Path,
+    manifest: &PackManifest,
+    textures: &BTreeSet<String>,
+    replaced: &mut BTreeSet<String>,
+    errors: &mut Vec<String>,
+) -> Vec<(String, MenuLook)> {
+    let folder = dir.join("assets/ui/hud");
+    let names = match content::read_optional_folder(&folder, content::list_files) {
+        Ok(names) => names,
+        Err(error) => {
+            errors.push(format!("{error:#}"));
+            return Vec::new();
+        }
+    };
+    if names.len() > MAX_HUDS {
+        let count = names.len();
+        errors.push(format!(
+            "{}: {count} files, at most {MAX_HUDS}",
+            folder.display()
+        ));
+    }
+    let mut huds = Vec::new();
+    for name in names.iter().take(MAX_HUDS) {
+        let path = folder.join(name);
+        let file = path.display().to_string();
+        let Some(stem) = hud_name(name) else {
+            errors.push(format!("{file}: expected `[a-z0-9_]+.ron`"));
+            continue;
+        };
+        // Bounded as a language file is.
+        let checked = content::read_language_file(&path).and_then(|src| {
+            check_hud(&file, &src, manifest, textures).map_err(anyhow::Error::from)
+        });
+        match checked {
+            Ok(hud) => {
+                replaced.extend(hud.replaces);
+                let look = MenuLook {
+                    pack: manifest.id.clone(),
+                    look: Arc::new(hud.look),
+                };
+                huds.push((format!("{}:{stem}", manifest.id), look));
+            }
+            Err(error) => errors.push(format!("{error:#}")),
+        }
+    }
+    huds
 }
 
 /// What a menu is built from.
@@ -282,6 +351,8 @@ struct Builder<'a> {
     focused: bool,
     /// Drawn over the game: nothing of it is picked.
     over_game: bool,
+    /// The world's gauges, for a display that reads them ([`crate::hud`]).
+    gauges: Option<&'a GaugeNames>,
 }
 
 /// Spawns the menu `name` over the whole window, despawned as `despawn` says; its root, `None`
@@ -306,6 +377,7 @@ pub(super) fn spawn(
         pack: &menu.pack,
         focused: false,
         over_game: false,
+        gauges: None,
     };
     let root = Node {
         width: percent(100),
@@ -348,6 +420,30 @@ pub(super) fn spawn_over_game(
         error!("no menu `{name}`");
         return None;
     };
+    Some(over_game(commands, menu, despawn, parts, facts, None))
+}
+
+/// Spawns the display `hud` over the game, as [`spawn_over_game`]: what it shows of the `gauges` is
+/// marked for [`crate::hud`] to follow, and what it says of one that is not among them is left out.
+pub(super) fn spawn_hud(
+    commands: &mut Commands<'_, '_>,
+    hud: &MenuLook,
+    marks: impl Bundle,
+    parts: Parts<'_>,
+    gauges: &GaugeNames,
+) -> Entity {
+    let facts = Facts::quiet(Color::NONE);
+    over_game(commands, hud, marks, parts, facts, Some(gauges))
+}
+
+fn over_game(
+    commands: &mut Commands<'_, '_>,
+    menu: &MenuLook,
+    despawn: impl Bundle,
+    parts: Parts<'_>,
+    facts: Facts<'_>,
+    gauges: Option<&GaugeNames>,
+) -> Entity {
     let mut root = node(&menu.look.root.layout, 1.0);
     root.position_type = PositionType::Absolute;
     if root.width == Val::Auto {
@@ -364,6 +460,7 @@ pub(super) fn spawn_over_game(
         pack: &menu.pack,
         focused: false,
         over_game: true,
+        gauges,
     };
     let mut spawned = commands.spawn((
         root,
@@ -377,7 +474,7 @@ pub(super) fn spawn_over_game(
             builder.element(screen, child, Within::default());
         }
     });
-    Some(spawned.id())
+    spawned.id()
 }
 
 /// Builds what changes of the menu `name` again, in its scrolled column `scroll`.
@@ -402,6 +499,7 @@ pub(super) fn refill(
         pack: &menu.pack,
         focused: false,
         over_game: false,
+        gauges: None,
     };
     commands.entity(scroll).despawn_children();
     commands.entity(scroll).with_children(|rows| {
@@ -435,6 +533,7 @@ pub(crate) fn row(
         over_game: MENUS
             .iter()
             .any(|spec| spec.name == name && spec.actions.is_empty()),
+        gauges: None,
     };
     let within = Within {
         item: Some(item),
@@ -522,6 +621,11 @@ impl Builder<'_> {
         }
     }
 
+    /// The number of the gauge a display calls `name`, if the world has it.
+    fn gauge(&self, name: &str) -> Option<usize> {
+        self.gauges?.number(&gauge_name(self.pack, name))
+    }
+
     /// The look of a slot whose element says `own`.
     fn style(&self, own: Option<&SlotLook>) -> SlotLook {
         own.map_or_else(|| self.look.slot.clone(), |own| own.over(&self.look.slot))
@@ -534,7 +638,23 @@ impl Builder<'_> {
         within: Within<'_>,
     ) -> Option<Entity> {
         let in_button = within.button;
-        if element
+        // What a display follows of the gauges; one the world has not is not built.
+        let (mut shown, mut fills) = (None, None);
+        if let Some(gauges) = self.gauges {
+            if let Some(condition) = &element.visible_if {
+                shown = Some(HudShown::of(gauges, self.pack, condition)?);
+            }
+            if let ElementKind::Image {
+                fill: Some(Fill { value, .. }),
+                ..
+            }
+            | ElementKind::Progress {
+                value: Some(value), ..
+            } = &element.kind
+            {
+                fills = Some(self.gauge(value)?);
+            }
+        } else if element
             .visible_if
             .as_deref()
             .is_some_and(|condition| !(self.facts.holds)(condition))
@@ -575,6 +695,7 @@ impl Builder<'_> {
         }
         // The menu's value it shows, if it shows one.
         let mut shows = None;
+        let mut says = None;
         // The words of the element, with the size and colour of what says nothing.
         let words = match &element.kind {
             ElementKind::Text {
@@ -584,6 +705,10 @@ impl Builder<'_> {
                 color,
             } => {
                 let words = match value {
+                    Some(gauge) if self.gauges.is_some() => {
+                        says = Some(self.gauge(gauge)?);
+                        Some(String::new())
+                    }
                     // An item's text, else the menu's; nothing to show is not built.
                     Some(name) => {
                         let of_item = within.item.and_then(|item| {
@@ -649,6 +774,12 @@ impl Builder<'_> {
         if let Some(name) = shows {
             entity.insert(MenuValue(name));
         }
+        if let Some(gauge) = says {
+            entity.insert(HudText(gauge));
+        }
+        if let Some(shown) = shown {
+            entity.insert(shown);
+        }
         // A row of the settings' list, or widgets side by side: Up and Down stop on it once.
         let side_by_side = element.kind == ElementKind::Panel
             && element.layout.direction != Some(Flow::Column)
@@ -702,23 +833,47 @@ impl Builder<'_> {
                     (status.mark)(&mut entity);
                 }
             }
-            ElementKind::Progress { color, back } => {
+            ElementKind::Progress { color, back, .. } => {
                 let back = text_colour(back.as_deref(), theme, theme.faint_text);
                 let filled = text_colour(color.as_deref(), theme, theme.text);
-                entity.insert((MenuProgress, BackgroundColor(back), Visibility::Hidden));
-                entity.with_child((
-                    MenuProgressFill,
-                    Node {
-                        width: Val::ZERO,
-                        height: Val::Percent(100.0),
-                        ..default()
-                    },
-                    BackgroundColor(filled),
-                ));
+                if let Some(gauge) = fills {
+                    let toward = Direction::Right;
+                    let (window, _) = revealed(toward, Val::ZERO, Val::ZERO);
+                    entity.insert(BackgroundColor(back)).with_child((
+                        window,
+                        HudFill { gauge, toward },
+                        BackgroundColor(filled),
+                        Pickable::IGNORE,
+                    ));
+                } else {
+                    entity.insert((MenuProgress, BackgroundColor(back), Visibility::Hidden));
+                    entity.with_child((
+                        MenuProgressFill,
+                        Node {
+                            width: Val::ZERO,
+                            height: Val::Percent(100.0),
+                            ..default()
+                        },
+                        BackgroundColor(filled),
+                    ));
+                }
             }
-            ElementKind::Image { texture, .. } => {
+            ElementKind::Image { texture, fill } => {
                 let picture = picture(self.image(texture), element.slice, 1.0);
-                entity.insert(picture);
+                if let (Some(fill), Some(gauge)) = (fill, fills) {
+                    let toward = fill.toward;
+                    let layout = &element.layout;
+                    let size = |side| length(side, 1.0);
+                    let (window, full) = revealed(toward, size(layout.width), size(layout.height));
+                    entity.with_child((
+                        window,
+                        HudFill { gauge, toward },
+                        Pickable::IGNORE,
+                        children![(full, picture, Pickable::IGNORE)],
+                    ));
+                } else {
+                    entity.insert(picture);
+                }
             }
             _ => {}
         }

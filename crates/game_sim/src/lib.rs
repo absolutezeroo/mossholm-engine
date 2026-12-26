@@ -8,6 +8,7 @@ mod ambiguity;
 mod appearance;
 mod day;
 mod edit;
+mod gauges;
 mod mining;
 mod physics;
 mod placement;
@@ -31,6 +32,7 @@ pub use edit::{
     writes_obstruct,
 };
 pub use game_protocol::PlaceAim;
+pub use gauges::{Doing, Flow, Gauges, GaugesHeld, doing};
 pub use mining::{MiningOutcome, mining_outcome};
 pub use physics::body::{
     AirMotion, Bodies, BodyId, BodyMotion, BodyState, ClimbMotion, FallMotion, Feels, FlyMotion,
@@ -52,11 +54,12 @@ pub(crate) use physics::player::{
     PLAYER_HALF_WIDTH, PLAYER_HEIGHT, TERMINAL_FALL_SPEED, player_aabb,
 };
 pub use physics::surface::{climbs_at, surface_at};
-pub use physics::swim::{FluidContact, fluid_contact};
+pub use physics::swim::{FluidContact, fluid_at, fluid_contact};
+pub use physics::touch::{Fall, landed_on, touched};
 pub use physics::trig::{cos_q16, sin_q16};
 pub use placement::{STEEP_PITCH, look_quarter, placement_state};
 pub use timed::{FULL_SPEED, Process, ProcessEnd, ProcessRecord, Reached, process_seed, speed_of};
-pub use world::{Blocks, Items, Skies, VoxelWorld};
+pub use world::{Blocks, GaugeNames, Items, Skies, VoxelWorld};
 
 use std::time::Duration;
 

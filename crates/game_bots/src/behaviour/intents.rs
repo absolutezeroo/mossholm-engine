@@ -63,6 +63,7 @@ impl IntentKind {
             | ClientIntent::Slot(_)
             | ClientIntent::Hold { .. }
             | ClientIntent::Emote { .. }
+            | ClientIntent::ComeBack
             | ClientIntent::OpenInventory
             | ClientIntent::ScreenAction { .. }
             | ClientIntent::CloseScreen { .. } => None,

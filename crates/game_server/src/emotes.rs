@@ -10,16 +10,26 @@
 //! ([`EmoteLimits`]), while its player mines, or moves and the emote does not go on then. It ends at
 //! its time, when another one starts, when its player asks for none, mines, places, uses or breaks a
 //! block, and, unless it goes on then, moves.
+//!
+//! The mods' scripts (ADR 0050) may have a say ([`Emoting`]). While one hears `emotes.asked`, a
+//! request is only told to it ([`EmoteAsked`]), one an emote's cooldown at most, and nothing plays
+//! but what a script plays. A script may also offer a player a list: the client is sent it
+//! ([`tell_offers`]) and shows it, and a request outside it is refused here, whatever the client
+//! shows.
 
 use std::ops::RangeInclusive;
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::emotes::PackEmotes;
-use game_net::{EmotePlayed, PlayerAction, PlayerEmote, asks_to_move};
-use game_protocol::EmoteName;
+use game_net::{EmotePlayed, PlayerAction, PlayerEmote, WorldChannel, asks_to_move};
+use game_protocol::{BoundedList, EmoteName, MAX_OFFERED_EMOTES, WorldToClient};
 use game_sim::{MoveState, TICK_HZ, Tick};
+use lightyear::prelude::{ControlledBy, MessageSender};
 
 use crate::edit::is_ahead;
+use crate::gauges::Dead;
+use crate::streaming::ChunkStream;
 
 /// Default of `emote_cooldown_ticks` in `server.ron`: half a second.
 pub const DEFAULT_EMOTE_COOLDOWN_TICKS: u32 = 15;
@@ -59,6 +69,13 @@ pub(crate) struct AskedEmote {
     done: (u8, u8),
     /// The requests refused so far.
     refused: u32,
+    /// The emotes a script offers this player; without it, every one.
+    offered: Option<Vec<EmoteName>>,
+    /// Whether its client has yet to be told the offer, and when it last was.
+    untold: bool,
+    told: Option<Tick>,
+    /// The tick a request was last told to the scripts.
+    relayed: Option<Tick>,
 }
 
 impl AskedEmote {
@@ -71,6 +88,28 @@ impl AskedEmote {
     /// once it is simulated.
     fn is_due(&self, now: Tick) -> bool {
         (self.pending.as_ref()).is_some_and(|(tick, _)| *tick != now && !is_ahead(*tick, now))
+    }
+
+    /// Whether its player is offered `name`.
+    fn may_pick(&self, name: &EmoteName) -> bool {
+        (self.offered.as_ref()).is_none_or(|offered| offered.contains(name))
+    }
+
+    /// Whether the scripts may be told at `now` that `name` is asked for, or why not: as often
+    /// as an emote may start, and no more.
+    fn relay(
+        &mut self,
+        name: &EmoteName,
+        now: Tick,
+        rules: &EmoteRules,
+        limits: EmoteLimits,
+    ) -> Result<(), &'static str> {
+        rules.0.get(name.as_str()).ok_or("no pack has it")?;
+        if (self.relayed).is_some_and(|last| now.0.saturating_sub(last.0) < limits.cooldown) {
+            return Err("too soon after the last one");
+        }
+        self.relayed = Some(now);
+        Ok(())
     }
 
     /// The emote `name` as it starts at `now`, or why not.
@@ -108,6 +147,106 @@ impl AskedEmote {
     }
 }
 
+/// Whether a script decides what plays: while one hears `emotes.asked`.
+#[derive(Resource, Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub(crate) struct ScriptsDecide(bool);
+
+/// A player asked for an emote, for the scripts that decide them.
+#[derive(Event, Clone, Debug)]
+pub(crate) struct EmoteAsked {
+    pub player: Entity,
+    pub emote: EmoteName,
+}
+
+/// What scripts do with the players' emotes.
+#[derive(SystemParam)]
+pub(crate) struct Emoting<'w, 's> {
+    tick: Res<'w, Tick>,
+    rules: Res<'w, EmoteRules>,
+    limits: Res<'w, EmoteLimits>,
+    decide: ResMut<'w, ScriptsDecide>,
+    players: Query<
+        'w,
+        's,
+        (
+            &'static mut AskedEmote,
+            &'static MoveState,
+            &'static PlayerAction,
+            &'static mut PlayerEmote,
+            Has<Dead>,
+        ),
+    >,
+}
+
+impl Emoting<'_, '_> {
+    pub(crate) fn scripts_decide(&mut self, decide: bool) {
+        self.decide.set_if_neq(ScriptsDecide(decide));
+    }
+
+    /// Makes `player` act `name` out, within the emote's own rule, or says why not.
+    pub(crate) fn play(&mut self, player: Entity, name: &str) -> Result<(), &'static str> {
+        let name = EmoteName::new(name).ok_or("no pack has it")?;
+        let Ok((mut asked, state, action, mut emote, dead)) = self.players.get_mut(player) else {
+            return Err("the player acts no emote out");
+        };
+        if dead {
+            return Err("the player is dead");
+        }
+        let played = asked.start(name, *self.tick, state, action, &self.rules, *self.limits)?;
+        emote.played = Some(played);
+        Ok(())
+    }
+
+    /// Offers `player` those emotes alone, in that order.
+    pub(crate) fn offer(&mut self, player: Entity, names: &[String]) -> Result<(), &'static str> {
+        if names.len() > MAX_OFFERED_EMOTES {
+            return Err("too many emotes to offer");
+        }
+        let offered = (names.iter())
+            .map(|name| {
+                EmoteName::new(name).filter(|name| self.rules.0.get(name.as_str()).is_some())
+            })
+            .collect::<Option<Vec<_>>>()
+            .ok_or("no pack has one of the emotes")?;
+        let Ok((mut asked, ..)) = self.players.get_mut(player) else {
+            return Err("the player acts no emote out");
+        };
+        if asked.offered.as_ref() != Some(&offered) {
+            asked.offered = Some(offered);
+            asked.untold = true;
+        }
+        Ok(())
+    }
+}
+
+/// Sends each client the offer made to its player, once a cooldown at most: a script that
+/// changes it at every tick sends no more for that.
+pub(crate) fn tell_offers(
+    tick: Res<'_, Tick>,
+    limits: Res<'_, EmoteLimits>,
+    mut players: Query<'_, '_, (&mut AskedEmote, &ControlledBy)>,
+    mut links: Query<'_, '_, (&mut MessageSender<WorldToClient>, Option<&ChunkStream>)>,
+) {
+    for (mut asked, controlled) in &mut players {
+        let since = |told: Tick| tick.0.saturating_sub(told.0);
+        // Read first: a mutable access marks it changed.
+        if !asked.untold || asked.told.is_some_and(|told| since(told) < limits.cooldown) {
+            continue;
+        }
+        let Ok((mut sender, stream)) = links.get_mut(controlled.owner) else {
+            continue;
+        };
+        if stream.is_some_and(ChunkStream::cut_off) {
+            continue;
+        }
+        asked.untold = false;
+        asked.told = Some(*tick);
+        if let Some(emotes) = asked.offered.clone().and_then(BoundedList::new) {
+            sender.send::<WorldChannel>(WorldToClient::EmotesOffered { emotes });
+        }
+    }
+}
+
 /// At least one.
 fn ticks(ms: u32) -> u32 {
     (ms.saturating_mul(TICK_HZ) / 1000).max(1)
@@ -117,14 +256,18 @@ pub(crate) fn plugin(app: &mut App) {
     // Every tick, those simulated together in a late frame included, after its movement.
     app.init_resource::<EmoteLimits>()
         .init_resource::<EmoteRules>()
+        .init_resource::<ScriptsDecide>()
         .add_systems(FixedPostUpdate, play_emotes);
 }
 
-/// The one writer of `PlayerEmote`: what changes nothing is not sent.
+/// Answers what players asked and ends what is over. Beside it only [`Emoting::play`] writes
+/// `PlayerEmote`: what changes nothing is not sent.
 fn play_emotes(
     tick: Res<'_, Tick>,
     rules: Res<'_, EmoteRules>,
     limits: Res<'_, EmoteLimits>,
+    decide: Res<'_, ScriptsDecide>,
+    mut commands: Commands<'_, '_>,
     mut players: Query<
         '_,
         '_,
@@ -134,15 +277,17 @@ fn play_emotes(
             &MoveState,
             &PlayerAction,
             &mut PlayerEmote,
+            Has<Dead>,
         ),
     >,
 ) {
-    for (player, mut asked, state, action, mut emote) in &mut players {
+    for (player, mut asked, state, action, mut emote, dead) in &mut players {
         if let Some(played) = &emote.played {
             let over = asked.ends.is_some_and(|ends| tick.0 >= ends)
                 || played.ends_in(state)
                 || action.act.shows_at(*tick)
-                || asked.done != (action.broken, action.used);
+                || asked.done != (action.broken, action.used)
+                || dead;
             if over {
                 emote.played = None;
             }
@@ -151,24 +296,36 @@ fn play_emotes(
         if !asked.is_due(*tick) {
             continue;
         }
-        let wanted = asked.pending.take().and_then(|(_, emote)| emote);
-        match wanted {
-            None => {
-                emote.set_if_neq(PlayerEmote::default());
-            }
-            Some(name) => match asked.start(name, *tick, state, action, &rules, *limits) {
-                Ok(played) => emote.played = Some(played),
-                Err(reason) => {
-                    asked.refused = asked.refused.saturating_add(1);
-                    debug!(?player, reason, "emote refused");
-                }
-            },
+        let Some(name) = asked.pending.take().and_then(|(_, emote)| emote) else {
+            // Its player may always stop.
+            emote.set_if_neq(PlayerEmote::default());
+            continue;
+        };
+        let answered = if dead {
+            Err("its player is dead")
+        } else if !asked.may_pick(&name) {
+            Err("its player is not offered it")
+        } else if decide.0 {
+            (asked.relay(&name, *tick, &rules, *limits)).map(|()| {
+                commands.trigger(EmoteAsked {
+                    player,
+                    emote: name,
+                })
+            })
+        } else {
+            (asked.start(name, *tick, state, action, &rules, *limits))
+                .map(|played| emote.played = Some(played))
+        };
+        if let Err(reason) = answered {
+            asked.refused = asked.refused.saturating_add(1);
+            debug!(?player, reason, "emote refused");
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use bevy::ecs::system::RunSystemOnce;
     use game_content::emotes::EmoteRule;
     use game_net::Act;
     use game_protocol::MoveInput;
@@ -363,6 +520,60 @@ mod tests {
             game.steps(1);
             assert_eq!(game.played(), None);
         }
+    }
+
+    /// What the scripts were told a player asked for.
+    #[derive(Resource, Default)]
+    struct Told(Vec<EmoteName>);
+
+    fn record(asked: On<'_, '_, EmoteAsked>, mut told: ResMut<'_, Told>) {
+        told.0.push(asked.emote.clone());
+    }
+
+    #[test]
+    fn a_script_that_decides_is_told_and_only_it_plays() {
+        let mut game = Game::new();
+        game.app.init_resource::<Told>().add_observer(record);
+        game.app.world_mut().resource_mut::<ScriptsDecide>().0 = true;
+        game.ask(Some(WAVE));
+        game.steps(1);
+        assert_eq!(game.played(), None);
+        game.ask(Some(WAVE));
+        game.steps(1);
+        let told = &game.app.world().resource::<Told>().0;
+        assert_eq!(told.len(), 1, "no more often than an emote starts");
+
+        let player = game.player;
+        let played = game
+            .app
+            .world_mut()
+            .run_system_once(move |mut emoting: Emoting<'_, '_>| emoting.play(player, BOW));
+        assert_eq!(played.unwrap(), Ok(()));
+        assert_eq!(game.played(), Some(BOW));
+        // Its player may always stop.
+        game.ask(None);
+        game.steps(1);
+        assert_eq!(game.played(), None);
+    }
+
+    #[test]
+    fn a_player_offered_a_list_plays_nothing_else() {
+        let mut game = Game::new();
+        let player = game.player;
+        let offer = |game: &mut Game, names: Vec<String>| {
+            let world = game.app.world_mut();
+            (world
+                .run_system_once(move |mut emoting: Emoting<'_, '_>| emoting.offer(player, &names)))
+            .unwrap()
+        };
+        assert!(offer(&mut game, vec!["ns:none".to_owned()]).is_err());
+        let many = vec![WAVE.to_owned(); MAX_OFFERED_EMOTES + 1];
+        assert!(offer(&mut game, many).is_err());
+        assert_eq!(offer(&mut game, vec![SIT.to_owned()]), Ok(()));
+        game.ask(Some(WAVE));
+        game.steps(1);
+        assert_eq!(game.played(), None);
+        game.play(SIT);
     }
 
     /// A name the content accepts is one the wire carries.

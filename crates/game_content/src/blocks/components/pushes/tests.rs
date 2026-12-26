@@ -146,14 +146,16 @@ fn a_push_component_changes_nothing_clients_receive() {
             &heavy.items,
             &heavy.bodies,
             &heavy.screens,
-            &heavy.skies
+            &heavy.skies,
+            &crate::gauges::GaugeTable::default()
         ),
         crate::content_hash(
             &with(PLAIN).registry,
             &heavy.items,
             &heavy.bodies,
             &heavy.screens,
-            &heavy.skies
+            &heavy.skies,
+            &crate::gauges::GaugeTable::default()
         )
     );
 }

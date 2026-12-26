@@ -459,6 +459,37 @@ pub(crate) fn apply_world_messages(
                     }
                 });
             }
+            WorldToClient::Notice { text, seconds } => {
+                commands.queue(move |world: &mut World| {
+                    let now = world.get_resource::<Time>().map(Time::elapsed);
+                    if let Some(mut said) = world.get_resource_mut::<crate::session::ModNotices>() {
+                        said.add(text.as_str(), seconds, now.unwrap_or_default());
+                    }
+                });
+            }
+            WorldToClient::EmotesOffered { emotes } => {
+                commands.queue(move |world: &mut World| {
+                    if let Some(mut offered) =
+                        world.get_resource_mut::<super::emotes::OfferedEmotes>()
+                    {
+                        offered.0 = Some(emotes.as_slice().to_vec());
+                    }
+                });
+            }
+            WorldToClient::Gauges(now) => {
+                commands.queue(move |world: &mut World| {
+                    if let Some(mut told) = world.get_resource_mut::<crate::hud::ToldGauges>() {
+                        told.0 = Some(now);
+                    }
+                });
+            }
+            WorldToClient::Died { words } => {
+                commands.queue(move |world: &mut World| {
+                    if let Some(mut died) = world.get_resource_mut::<crate::session::Died>() {
+                        died.0 = words.map(|words| words.as_str().to_owned());
+                    }
+                });
+            }
             WorldToClient::SavesStopped => {
                 // Once a session, however often a hostile host says it.
                 commands.queue(|world: &mut World| {

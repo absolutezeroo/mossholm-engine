@@ -33,7 +33,7 @@ use bevy::tasks::{IoTaskPool, Task, futures::check_ready};
 use game_content::{ContentHash, assets::AssetManifest, snapshot::verify_snapshot};
 use game_net::PreGameChannel;
 use game_protocol::{PreGameToClient, PreGameToServer, RefusalReason, WireContentHash};
-use game_sim::{Blocks, Bodies, Items, Skies};
+use game_sim::{Blocks, Bodies, GaugeNames, Items, Skies};
 use lightyear::prelude::client::{Client, Connected, Connecting, Disconnect};
 use lightyear::prelude::{MessageReceiver, MessageSender, MessageSystems};
 
@@ -346,7 +346,7 @@ fn answer_pre_game(
                             continue;
                         }
                     };
-                    let (registry, items, _, screens, skies) = verified.into_parts();
+                    let (registry, items, _, screens, skies, gauges) = verified.into_parts();
                     if let Some(looks) = looks.as_ref() {
                         let resolved = looks.0.resolve(&registry);
                         if !resolved.missing.is_empty() {
@@ -399,6 +399,7 @@ fn answer_pre_game(
                     commands.insert_resource(ServerPacks(packs));
                     commands.insert_resource(ServerScreens(screens));
                     commands.insert_resource(Skies(skies));
+                    commands.insert_resource(GaugeNames(gauges));
                     commands.insert_resource(bodies);
                     installed = true;
                     sender.send::<PreGameChannel>(PreGameToServer::Ready {

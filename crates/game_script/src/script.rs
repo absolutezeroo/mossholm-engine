@@ -2,13 +2,19 @@
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+use game_content::blocks::ScriptParam;
 use wasmtime::component::Linker;
 use wasmtime::{Store, StoreLimits, StoreLimitsBuilder};
 
-use crate::bindings::mossholm_script::api::{blocks, players, types};
+use crate::bindings::mossholm_script::api::{
+    blocks, commands, items, players, screens, storage, time, timers, types,
+};
 use crate::bindings::{Command, Hook, Mod, ModImports, ModPre, Pos};
 use crate::event::Event;
+use crate::kept;
 use crate::limits::{CLOCK_MS, Limits};
+use crate::storage::{MAX_KEY, MAX_VALUE, Pack};
+use crate::timers::{MAX_SECONDS, Timers};
 
 /// What a script reads of the world, answered by the server.
 pub trait ScriptWorld: 'static {
@@ -18,6 +24,19 @@ pub trait ScriptWorld: 'static {
     fn position(&self, player: u32) -> Option<(i32, i32, i32)>;
     /// What a player holds.
     fn held(&self, player: u32) -> Option<String>;
+    /// How many of `item` a player holds: none for one who left, or an item of no name.
+    fn count(&self, player: u32, item: &str) -> u32;
+    /// Who is in the world, by number.
+    fn players(&self) -> Vec<u32>;
+    /// The screen a player has open, `pack:name`.
+    fn screen(&self, player: u32) -> Option<String>;
+    /// What the `script` component of `block` gives `script`, `None` for a block without one or
+    /// with another script's.
+    fn params(&self, script: &str, block: &str) -> Option<ScriptParam>;
+    /// Ticks the world has run for: it stands still while the server is down.
+    fn ticks(&self) -> u64;
+    /// Ticks in a second, 1 or more.
+    fn tick_rate(&self) -> u32;
 }
 
 /// What the guest holds to itself and the host holds it to: it trusts nothing of it.
@@ -28,6 +47,13 @@ const MAX_LINE: usize = 1024;
 const MAX_COMMANDS: usize = 64;
 const MAX_NAME: usize = 256;
 const MAX_OFFERED: usize = 64;
+/// The bytes of a text a screen shows: what one message of it may carry.
+const MAX_SCREEN_TEXT: usize = 256;
+/// The bytes of a line a player is told.
+const MAX_TOLD: usize = 256;
+/// The `/name` commands one script may add, and the bytes of each name.
+const MAX_OWN_COMMANDS: usize = 16;
+const MAX_COMMAND_NAME: usize = 32;
 
 /// `text` as a line of the server's log: short, and nothing of it starts a line of its own or
 /// drives a terminal.
@@ -52,8 +78,27 @@ fn bounded(command: &Command) -> bool {
     let name = |name: &String| name.len() <= MAX_NAME;
     match command {
         Command::BlocksSet(set) => name(&set.block),
+        Command::BlocksRefuse(refuse) => refuse.why.len() <= MAX_TOLD,
+        Command::PlayersTeleport(_) => true,
+        Command::PlayersTell(tell) => tell.text.len() <= MAX_TOLD,
+        Command::AreasProtect(area) => {
+            !area.name.is_empty() && name(&area.name) && area.allowed.len() <= MAX_OFFERED
+        }
+        Command::AreasRelease(area) => name(&area.name),
+        Command::ScreensOpen(open) => name(&open.screen),
+        Command::ScreensClose(close) => name(&close.screen),
+        Command::ScreensSetNumber(set) => name(&set.screen) && name(&set.name),
+        Command::ScreensSetFlag(set) => name(&set.screen) && name(&set.name),
+        Command::ScreensSetText(set) => {
+            name(&set.screen) && name(&set.name) && set.text.len() <= MAX_SCREEN_TEXT
+        }
+        Command::ScreensSetItem(set) => {
+            name(&set.screen) && name(&set.name) && set.item.as_ref().is_none_or(name)
+        }
         Command::ItemsGive(give) => name(&give.item),
+        Command::ItemsTake(take) => name(&take.item),
         Command::ParticlesEmit(emit) => name(&emit.effect),
+        Command::SoundsPlay(play) => name(&play.sound),
         Command::EmotesPlay(play) => name(&play.emote),
         Command::EmotesOffer(offer) => {
             offer.emotes.len() <= MAX_OFFERED && offer.emotes.iter().all(name)
@@ -67,17 +112,24 @@ pub(crate) struct State<W> {
     world: Option<W>,
     memory: StoreLimits,
     reads: u32,
-    most_reads: u32,
+    /// The limits the host holds it to.
+    limits: Limits,
+    /// What its pack keeps, lent for the length of one call.
+    pack: Pack,
+    /// Its own timers, lent for the length of one call.
+    timers: Timers,
     pub(crate) lines: Vec<String>,
+    /// Which script this is, `pack:name`.
+    name: String,
+    /// The `/name` commands added as it loaded.
+    commands: Vec<String>,
 }
 
 impl<W> State<W> {
     fn read(&mut self) -> wasmtime::Result<&W> {
         self.reads += 1;
-        if self.reads > self.most_reads {
-            return Err(wasmtime::Error::msg(
-                "too many questions about the world in one event",
-            ));
+        if self.reads > self.limits.reads {
+            return Err(wasmtime::Error::msg("too many questions in one event"));
         }
         self.world
             .as_ref()
@@ -87,7 +139,43 @@ impl<W> State<W> {
 
 impl<W> types::Host for State<W> {}
 
+impl<W> commands::Host for State<W> {
+    fn add(&mut self, name: String) -> wasmtime::Result<bool> {
+        // The world is lent to handlers alone: none is there as the script loads.
+        if self.world.is_some() {
+            return Err(wasmtime::Error::msg(
+                "commands are added as the script loads",
+            ));
+        }
+        let fits = (1..=MAX_COMMAND_NAME).contains(&name.len())
+            && (name.bytes())
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_' || b == b'-');
+        if !fits || self.commands.len() >= MAX_OWN_COMMANDS {
+            return Err(wasmtime::Error::msg(
+                "a command is 1 to 32 of a-z, 0-9, _ and -, and a script adds 16 at most",
+            ));
+        }
+        if !self.commands.contains(&name) {
+            self.commands.push(name);
+        }
+        Ok(true)
+    }
+}
+
+impl<W: ScriptWorld> screens::Host for State<W> {
+    fn shown(&mut self, player: u32) -> wasmtime::Result<Option<String>> {
+        Ok(self.read()?.screen(player))
+    }
+}
+
 impl<W: ScriptWorld> blocks::Host for State<W> {
+    fn params(&mut self, block: String) -> wasmtime::Result<Option<Vec<u8>>> {
+        // Lent apart from the name, which `read` borrows the whole state beside.
+        let name = self.name.clone();
+        let found = self.read()?.params(&name, &block);
+        Ok(found.as_ref().map(kept::value))
+    }
+
     fn get(&mut self, at: Pos) -> wasmtime::Result<Option<String>> {
         Ok(self.read()?.block((at.x, at.y, at.z)))
     }
@@ -99,8 +187,78 @@ impl<W: ScriptWorld> players::Host for State<W> {
         Ok(found.map(|(x, y, z)| Pos { x, y, z }))
     }
 
+    fn all(&mut self) -> wasmtime::Result<Vec<u32>> {
+        Ok(self.read()?.players())
+    }
+
     fn held(&mut self, player: u32) -> wasmtime::Result<Option<String>> {
         Ok(self.read()?.held(player))
+    }
+}
+
+impl<W: ScriptWorld> items::Host for State<W> {
+    fn count(&mut self, player: u32, item: String) -> wasmtime::Result<u32> {
+        Ok(self.read()?.count(player, &item))
+    }
+}
+
+impl<W: ScriptWorld> time::Host for State<W> {
+    fn now(&mut self) -> wasmtime::Result<u32> {
+        let world = self.read()?;
+        let seconds = world.ticks() / u64::from(world.tick_rate().max(1));
+        Ok(u32::try_from(seconds).unwrap_or(u32::MAX))
+    }
+}
+
+impl<W: ScriptWorld> timers::Host for State<W> {
+    fn start(
+        &mut self,
+        name: String,
+        seconds: f64,
+        value: Option<Vec<u8>>,
+    ) -> wasmtime::Result<bool> {
+        let world = self.read()?;
+        let (now, rate) = (world.ticks(), world.tick_rate());
+        // The guest refuses these itself: one that asks them is not the guest any more.
+        let named = !name.is_empty() && name.len() <= MAX_KEY;
+        let long = value.as_ref().is_some_and(|value| value.len() > MAX_VALUE);
+        if !named || long || !(0.0..=MAX_SECONDS).contains(&seconds) {
+            return Err(wasmtime::Error::msg("a timer past its bounds"));
+        }
+        // Never within the tick that starts it.
+        let wait = ((seconds * f64::from(rate)).ceil() as u64).max(1);
+        let due = now.saturating_add(wait);
+        Ok(self.timers.start(&self.limits, name, due, value))
+    }
+
+    fn stop(&mut self, name: String) -> wasmtime::Result<bool> {
+        self.read()?;
+        Ok(self.timers.stop(&name))
+    }
+
+    fn left(&mut self, name: String) -> wasmtime::Result<Option<f64>> {
+        let world = self.read()?;
+        let (now, rate) = (world.ticks(), world.tick_rate().max(1));
+        let due = self.timers.due(&name);
+        Ok(due.map(|due| due.saturating_sub(now) as f64 / f64::from(rate)))
+    }
+}
+
+impl<W> storage::Host for State<W> {
+    fn get(&mut self, key: String) -> wasmtime::Result<Option<Vec<u8>>> {
+        // A question like the others, asked from a handler alone.
+        self.read()?;
+        Ok(self.pack.get(&key).cloned())
+    }
+
+    fn set(&mut self, key: String, value: Option<Vec<u8>>) -> wasmtime::Result<bool> {
+        self.read()?;
+        // The guest refuses these itself: one that asks them is not the guest any more.
+        let long = value.as_ref().is_some_and(|value| value.len() > MAX_VALUE);
+        if key.is_empty() || key.len() > MAX_KEY || long {
+            return Err(wasmtime::Error::msg("a key or a value past its bounds"));
+        }
+        Ok(self.pack.set(&self.limits, key, value))
     }
 }
 
@@ -124,6 +282,8 @@ pub(crate) fn link<W: ScriptWorld>(linker: &mut Linker<State<W>>) -> wasmtime::R
 pub(crate) struct Script<W: 'static> {
     pub(crate) name: String,
     pub(crate) hears: Vec<Hook>,
+    /// The `/name` commands it added.
+    pub(crate) commands: Vec<String>,
     /// Stopped by a failure, until the next reload.
     pub(crate) stopped: bool,
     store: Store<State<W>>,
@@ -160,8 +320,12 @@ impl<W: ScriptWorld> Script<W> {
                 .memories(1)
                 .build(),
             reads: 0,
-            most_reads: limits.reads,
+            limits: *limits,
+            pack: Pack::default(),
+            timers: Timers::default(),
             lines: Vec::new(),
+            name: name.to_owned(),
+            commands: Vec::new(),
         };
         let mut store = Store::new(pre.engine(), state);
         store.limiter(|state| &mut state.memory);
@@ -185,9 +349,11 @@ impl<W: ScriptWorld> Script<W> {
             }
         }
         let lines = std::mem::take(&mut store.data_mut().lines);
+        let commands = std::mem::take(&mut store.data_mut().commands);
         let script = Self {
             name: name.to_owned(),
             hears,
+            commands,
             stopped: false,
             store,
             exports,
@@ -195,16 +361,21 @@ impl<W: ScriptWorld> Script<W> {
         Ok((script, lines))
     }
 
-    /// Runs the handlers of `event` with `world` to read: the commands they asked, what was
-    /// written to the log, the steps spent, and the world back.
+    /// Runs the handlers of `event` with `world` to read and `pack` to keep things in: the
+    /// commands they asked, what was written to the log, the steps spent, and the world back.
+    /// What `pack` was given stays only if they ended well.
     pub(crate) fn call(
         &mut self,
         limits: &Limits,
         event: &Event,
         world: W,
+        pack: &mut Pack,
+        timers: &mut Timers,
     ) -> (Result<Vec<Command>, String>, Vec<String>, u64, Option<W>) {
         let state = self.store.data_mut();
         state.world = Some(world);
+        std::mem::swap(&mut state.pack, pack);
+        std::mem::swap(&mut state.timers, timers);
         state.reads = 0;
         state.lines.clear();
         // The world is inside the store during the call: a panic that unwound past here would
@@ -218,6 +389,8 @@ impl<W: ScriptWorld> Script<W> {
         let spent = limits.event_steps.saturating_sub(left)
             + u64::from(state.reads) * crate::limits::READ_STEPS;
         let world = state.world.take();
+        std::mem::swap(&mut state.pack, pack);
+        std::mem::swap(&mut state.timers, timers);
         let lines = std::mem::take(&mut state.lines);
         let answer = match answer {
             Ok(Ok(commands)) if commands.len() > MAX_COMMANDS => {
@@ -230,6 +403,16 @@ impl<W: ScriptWorld> Script<W> {
             Ok(Err(error)) => Err(line(&error)),
             Err(error) => Err(trapped(&error)),
         };
+        match answer {
+            Ok(_) => {
+                pack.keep();
+                timers.keep();
+            }
+            Err(_) => {
+                pack.undo();
+                timers.undo();
+            }
+        }
         (answer, lines, spent, world)
     }
 
@@ -244,11 +427,19 @@ impl<W: ScriptWorld> Script<W> {
         let store = &mut self.store;
         let exports = &self.exports;
         match event {
+            Event::BlocksBreaking(event) => exports.call_blocks_breaking(store, event),
+            Event::BlocksPlacing(event) => exports.call_blocks_placing(store, event),
+            Event::BlocksUsing(event) => exports.call_blocks_using(store, event),
             Event::BlocksBroken(event) => exports.call_blocks_broken(store, event),
             Event::BlocksPlaced(event) => exports.call_blocks_placed(store, event),
             Event::BlocksUsed(event) => exports.call_blocks_used(store, event),
             Event::PlayersJoined(event) => exports.call_players_joined(store, *event),
             Event::PlayersLeft(event) => exports.call_players_left(store, *event),
+            Event::ScreensPressed(event) => exports.call_screens_pressed(store, event),
+            Event::ScreensClosed(event) => exports.call_screens_closed(store, event),
+            Event::CommandsTyped(event) => exports.call_commands_typed(store, event),
+            Event::ServerRefused(event) => exports.call_server_refused(store, event),
+            Event::TimersFired(event) => exports.call_timers_fired(store, event),
             Event::EmotesAsked(event) => exports.call_emotes_asked(store, event),
         }
     }

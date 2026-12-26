@@ -1,4 +1,5 @@
-//! Sends the emotes this client's player asks for ([`AskEmote`], from the wheel) to the server.
+//! Sends the emotes this client's player asks for ([`AskEmote`], from the wheel) to the server,
+//! and holds those a mod offers it ([`OfferedEmotes`]).
 
 use bevy::prelude::*;
 use game_net::IntentChannel;
@@ -10,6 +11,10 @@ use lightyear::prelude::{Connected, MessageSender};
 #[derive(Message, Clone, PartialEq, Eq, Debug)]
 pub struct AskEmote(pub Option<EmoteName>);
 
+/// The emotes a mod offers this player (`WorldToClient::EmotesOffered`); every one without it.
+#[derive(Resource, Default)]
+pub(crate) struct OfferedEmotes(pub(crate) Option<Vec<EmoteName>>);
+
 pub fn plugin(app: &mut App) {
     app.add_message::<AskEmote>().add_systems(
         Update,
@@ -20,7 +25,7 @@ pub fn plugin(app: &mut App) {
 }
 
 /// The last one asked in a frame alone, at the last tick simulated: the server answers one a tick.
-fn send_emotes(
+pub(super) fn send_emotes(
     mut asks: MessageReader<'_, '_, AskEmote>,
     tick: Option<Res<'_, Tick>>,
     mut clients: Query<'_, '_, &mut MessageSender<ClientIntent>, With<Connected>>,

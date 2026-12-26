@@ -157,6 +157,15 @@ pub(crate) fn plugin(app: &mut App) {
                 .after(crate::edit::apply_edit_requests)
                 .run_if(crate::shutdown::running),
         );
+    app.add_systems(
+        Update,
+        // What the tick did to the screens, whoever did it. Before the inventories, which write
+        // the same channel.
+        crate::screens::send_screens
+            .in_set(ServerSet::Send)
+            .before(sync::send_inventories)
+            .run_if(crate::shutdown::running),
+    );
     app.add_systems(PostUpdate, (system::count_stocks, system::mark_paying));
     app.add_systems(
         Update,

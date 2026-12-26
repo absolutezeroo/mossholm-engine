@@ -52,6 +52,7 @@ mod signal;
 mod spreads;
 mod surface;
 mod timed;
+mod touch;
 mod written;
 
 use std::collections::BTreeMap;
@@ -126,6 +127,8 @@ pub use timed::{
     TimedEnd, TimedRule, TimedSpan, TimedSpeed,
 };
 pub(super) use timed::{name_problems as timed_name_problems, tags_of as timed_tags_of};
+pub(super) use touch::touches;
+pub use touch::{HURTS_MS_RANGE, Hurts, StateTouch};
 pub(super) use written::written;
 
 /// The property `mount` generates (`game_sim::placement_state` writes it, `shapes::orientation_of`
@@ -229,19 +232,26 @@ pub enum Component {
     /// A press (the use key on the block) changes `property`, one declared in `properties`
     /// (ADR 0041, amendment of 2026-12-22): `action` is `toggle` (a `bool`), `cycle()`
     /// (`values`: only those, in that order; `wraps`: true) or `set(value: "...")` (`from`: only
-    /// from those). `faces`: the sides of the local frame it answers on, turned with each state
+    /// from those), or `use`, which changes nothing and names no `property`: a mod's script
+    /// hears it. `faces`: the sides of the local frame it answers on, turned with each state
     /// (every one when left out). `sneaking`: `refused` (a sneaking player places against it,
     /// the ordinary), `either` or `required`. `revert: (after_ms: 1500)`: that long after the last
     /// press the property goes back by itself, to the default state's value or to the one `to`
     /// names; a `toggle` then answers at rest only. What changes is the state's: its light, shapes and
     /// looks come from permutations. The property's one owner. Per type (root list only).
     Interact {
+        /// Every action but `use`, which changes nothing, names one.
+        #[serde(default)]
         property: String,
+        /// What a press does: `toggle`, `cycle()`, `set(value: "...")` or `use`.
         action: InteractAction,
+        /// The faces of the block's own frame a press answers on; every one when left out.
         #[serde(default)]
         faces: Option<Vec<LocalFace>>,
+        /// Whether a sneaking player presses it: `refused`, `either` or `required`.
         #[serde(default)]
         sneaking: Sneaking,
+        /// The time after which a pressed property goes back by itself, and to which value.
         #[serde(default)]
         revert: Option<InteractRevert>,
     },
@@ -685,7 +695,26 @@ pub enum Component {
         #[serde(default)]
         conducts: Option<bool>,
     },
+    /// It harms a body that touches it, on its side, standing on it or in its cell when nothing of it
+    /// collides (ADR 0086). `harm`: the kind of harm, `pack:name`, a file of `harms/`; `amount`: how
+    /// much it takes each time; `every_ms` (500, from 100 to 600000): how long before it may harm the
+    /// same body again, all the blocks of that harm together; `sneaking_safe` (false): a body that
+    /// sneaks takes none.
+    Hurts {
+        harm: String,
+        #[serde(deserialize_with = "crate::gauges::thousandths")]
+        amount: i32,
+        #[serde(default = "touch::hurts_every_ms")]
+        every_ms: u32,
+        #[serde(default)]
+        sneaking_safe: bool,
+    },
+    /// A fall onto it harms less (ADR 0086): by `percent` hundredths, 100 for no harm at all. Of the
+    /// blocks a body lands on at once, the one that takes the most counts.
+    Cushions { percent: u8 },
     /// A mod's server-side logic (ADR 0013): never read by the client nor by prediction.
+    /// The script `id` reads `params` with `blocks.params` for this block: the one of the
+    /// root list, one in a permutation being read by nothing yet.
     Script {
         id: String,
         #[serde(deserialize_with = "parse::script_params")]
@@ -782,6 +811,28 @@ pub enum ScriptParam {
     Map(BTreeMap<String, ScriptParam>),
 }
 
+/// A type's `script` component, as the server keeps it.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct ScriptedBlock {
+    /// The script, `pack:name`.
+    pub script: String,
+    pub params: ScriptParam,
+}
+
+/// The type's `script`, the one of its root list.
+pub(in crate::blocks) fn type_script(block: &BlockEntry) -> Option<ScriptedBlock> {
+    block
+        .components
+        .iter()
+        .find_map(|placed| match &placed.component {
+            Component::Script { id, params } => Some(ScriptedBlock {
+                script: id.clone(),
+                params: params.clone(),
+            }),
+            _ => None,
+        })
+}
+
 /// Where a component's data goes (ADR 0033 "Scope"). Every component is classified by
 /// [`scope`]'s exhaustive `match`: a new variant does not compile until its scope is chosen.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -830,6 +881,8 @@ pub const fn scope(component: &Component) -> Scope {
         | Component::SkyCap { .. }
         | Component::HoldsFluid => Scope::Shared,
         Component::Script { .. }
+        | Component::Hurts { .. }
+        | Component::Cushions { .. }
         | Component::Collapse { .. }
         | Component::Falls { .. }
         | Component::Push { .. }
@@ -884,6 +937,8 @@ impl Component {
             Self::Timed { .. } => "timed",
             Self::Spreads { .. } => "spreads",
             Self::Signal { .. } => "signal",
+            Self::Hurts { .. } => "hurts",
+            Self::Cushions { .. } => "cushions",
             Self::Script { .. } => "script",
         }
     }
@@ -939,6 +994,8 @@ impl Component {
             | Self::Drag { .. }
             | Self::Carries { .. }
             | Self::Lift { .. }
+            | Self::Hurts { .. }
+            | Self::Cushions { .. }
             | Self::Script { .. } => false,
         }
     }

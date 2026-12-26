@@ -38,6 +38,9 @@ pub enum InteractAction {
         #[serde(default)]
         from: Vec<String>,
     },
+    /// Nothing: the block answers to the press and stays as it is, for a mod's script to hear
+    /// (ADR 0050, `blocks.on_used`) or a `responds` rule. Names no `property`, has no `revert`.
+    Use,
 }
 
 const fn yes() -> bool {
@@ -119,8 +122,16 @@ pub(in crate::blocks) fn type_interact(
         return Ok(None);
     };
     let mut problems = Vec::new();
+    let uses = *action == InteractAction::Use;
+    if uses && !property.is_empty() {
+        problems.push("`use` changes nothing: it names no `property`".to_owned());
+    }
+    if uses && revert.is_some() {
+        problems.push("`use` changes nothing: it has no `revert`".to_owned());
+    }
     let index = def.properties.iter().position(|one| one.name == *property);
     let next = match (block.properties.get(property), index) {
+        _ if uses => Vec::new(),
         (Some(kind), Some(index)) => {
             let values = def.properties.get(index).map_or(&[][..], |one| &one.values);
             let mut next = next_values(property, action, kind, values, &mut problems);
@@ -174,6 +185,7 @@ pub(in crate::blocks) fn type_interact(
     };
     Ok(index
         .and_then(|index| u8::try_from(index).ok())
+        .or(uses.then_some(Interact::NO_PROPERTY))
         .map(|property| Interact {
             property,
             next,
@@ -230,6 +242,8 @@ fn undone(
                 "`revert` goes back to `{value}`, which is what `set` writes: name another in `to`"
             ));
         }
+        // Refused before this.
+        InteractAction::Use => {}
         InteractAction::Cycle { .. } | InteractAction::Set { .. } => {
             if problems.is_empty() && next.get(rest) == Some(&None) {
                 problems.push(format!(
@@ -310,6 +324,10 @@ pub(super) fn next_values(
                     write(from, to);
                 }
             }
+        }
+        // It changes nothing, and is no rule of any value.
+        InteractAction::Use => {
+            problems.push("`use` is an `interact`'s own action".to_owned());
         }
     }
     if problems.is_empty() && next.iter().all(Option::is_none) {
