@@ -60,9 +60,10 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     Is the wheel easy to aim, and do the gestures look right?
     F3+A in the game after a change in `assets/animations/`: the player is drawn anew.
     **Menus laid out by files** (ADR 0079): the title, the pause, the loading and saving screens
-    and "Keep this display mode?" look as they did; a button's
-    words or size changed in `content/mossholm/assets/ui/menus/` show at the next start; a colour
-    in `assets/ui/theme.ron` too.
+    and "Keep this display mode?" are a red book with a cream page, the other menus, the wheel and
+    the console brown on cream, and the inventory a small book; every text is easy to read. A button's
+    words or size changed in `content/mossholm_survival/assets/ui/menus/` show at the next start; a
+    colour in its `assets/ui/theme.ron` too.
 
 ## Stopping (5 minutes)
 

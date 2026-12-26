@@ -193,6 +193,21 @@ Our own, no third-party pixels (painted by `tools/screen_textures/build.py`, in
 - `button.png`, `button_hover.png`, `button_pressed.png`, `button_disabled.png`
 - `arrow.png`, `arrow_empty.png`
 
+## Complete UI Book Styles Pack
+
+The book of the menus and of the inventory, by **Crusenho Agus Hennihuno**
+(<https://crusenho.itch.io/complete-ui-book-styles-pack>, `01_TravelBook`). Its licence, for the
+free and the paid version alike: free to use, share, redistribute and adapt in any project, with
+credit and a note of the changes; never to be resold or published as the material itself, changed
+or not, nor used for NFTs. The colours of `assets/ui/theme.ron` follow it.
+
+Changed by `tools/travel_book/build.py` (one page made of the two facing ones; the `_menu` files
+three times larger), in `assets/textures/gui/`:
+
+- `book_cover.png`, `book_cover_menu.png`
+- `book_page.png`, `book_page_menu.png`
+- `book_banner_menu.png`
+
 ## Faithful's 32x textures for mods
 
 32x remakes of the textures of mods, whose own designs they follow.

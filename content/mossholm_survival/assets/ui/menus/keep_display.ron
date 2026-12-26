@@ -1,0 +1,37 @@
+// The question after a switch to exclusive fullscreen: a book of one page
+// over the engine pack's `keep_display.ron`, which says what this menu may hold.
+(
+    backdrop: "3a2528b3",
+    root: (
+        kind: Panel,
+        layout: (direction: Column, gap: 14),
+        children: [
+            (
+                kind: Panel,
+                image: "book_cover_menu",
+                slice: 36,
+                layout: (padding: 24),
+                children: [
+                    (
+                        kind: Panel,
+                        image: "book_page_menu",
+                        slice: 24,
+                        layout: (direction: Column, gap: 14, padding: 42, center: true),
+                        children: [
+                            (kind: Text(text: "mossholm.display.question", size: 38), layout: (max_width: Px(700))),
+                            (kind: Status(color: "8f3a49")),
+                            (
+                                kind: Button(on_click: [Do("keep-display")]),
+                                children: [(kind: Text(text: "mossholm.display.keep"))],
+                            ),
+                            (
+                                kind: Button(on_click: [Do("revert-display")]),
+                                children: [(kind: Text(text: "mossholm.display.go_back"))],
+                            ),
+                        ],
+                    ),
+                ],
+            ),
+        ],
+    ),
+)

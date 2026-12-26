@@ -1,0 +1,27 @@
+// The colours of the game's interface: a travel book, brown ink on cream paper, over the engine
+// pack's theme (`content/mossholm/assets/ui/theme.ron` lists every field). Colours are "RRGGBB"
+// or "RRGGBBAA", sizes are pixels.
+(
+    // Paper behind the screens, and the inks: a text is always read over paper.
+    backdrop: "ffd7a8f7",
+    loading_backdrop: "ffd7a8",
+    text: "493333",
+    notice_text: "8f3a49",
+    faint_text: "74503f",
+    button: "fae5b8",
+    button_hovered: "fff3d4",
+    button_pressed: "e5b67f",
+    button_disabled: "d3b48a",
+    button_border_color: "b0744a",
+    field: "e5b67f",
+    focus: "b75b5f",
+    // Near square corners, as the book's.
+    button_radius: 6.0,
+    slider_thumb_radius: 2.0,
+    field_radius: 3.0,
+    console_echo: "74503f",
+    console_error: "8f3a49",
+    console_mark: "b75b5f",
+    console_background: "ffd7a8e6",
+    console_radius: 3.0,
+)
