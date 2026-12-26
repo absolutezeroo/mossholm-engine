@@ -44,6 +44,7 @@ pub use physics::collision::{
     rising_cells, shape_meets, step_up,
 };
 pub use physics::derive::{BodyError, MAX_BODY_SWEEP};
+pub use physics::lying::{LyingBody, step_lying};
 pub use physics::movement::{PlayerInput, PrevSimPos, SimPos, SimVel, player_bundle};
 pub use physics::player::{
     FLY_SPEED_FACTORS, FLY_SPEED_MAX, FLY_SPEED_MIN, MoveAbilities, MoveState, PlayerState,

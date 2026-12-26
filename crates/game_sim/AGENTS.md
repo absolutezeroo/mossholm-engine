@@ -124,6 +124,7 @@ over several seeds. Procedure: skill `add-gameplay-system`. Bench (divan): `carg
 | Gauges: a value as time passes, what a player is doing (ADR 0086) | `src/gauges.rs` | Time |
 | Statuses: what lasts on a body, and changes how it moves (ADR 0086) | `src/physics/statuses.rs` | Time, "Statuses" |
 | What a body touches, how far it fell (ADR 0086) | `src/physics/touch.rs` | Time, "Touching and falling" |
+| Stacks lying in the world, their motion (ADR 0090) | `src/physics/lying.rs` | Movement and physics |
 | Mining time and harvest (its `//!`) | `src/mining.rs` | - |
 | Tick, system sets, ambiguity check, test apps | `src/lib.rs`, `src/ambiguity.rs`, `src/test_app.rs` | Schedule, plugins and tests |
 | Client registry from the snapshot | `tests/snapshot_determinism.rs` | Schedule, plugins and tests |

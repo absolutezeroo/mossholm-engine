@@ -1,0 +1,264 @@
+//! A stack of items lying in the world (ADR 0090): a small box that falls, slides, floats and is carried
+//! by the blocks that move players, one tick at a time ([`step_lying`]). Pure and in integers: the server
+//! steps the real one, the client draws the way of its own with the same function.
+//!
+//! A tick reads nothing but the world and the body, so one that a tick leaves as it was rests: it stays there
+//! until a cell near it changes, and need not be stepped until then.
+
+use game_voxel::{Aabb, BlockPos, BlockRegistry, Face, SUB_BLOCK_UNITS, SubBlockPos};
+use serde::{Deserialize, Serialize};
+
+use super::body::BodyMotion;
+use super::collision::{Collide, move_aabb, overlaps_solid, rising_cells};
+use super::motion::{Effort, blown, motion_at};
+use super::player::{
+    AIR_MOMENTUM, GRAVITY, TERMINAL_FALL_SPEED, VELOCITY_EPSILON, VERTICAL_DRAG, carry_of, damp,
+    mul_q16,
+};
+use super::surface::{GroundMotion, per_tick, rebound, surface_at};
+use super::swim::{fluid_contact, retention};
+use super::trig::{Q16_ONE, cos_q16, sin_q16};
+use crate::VoxelWorld;
+
+/// Half of its box's width: the box is a quarter of a block wide and high.
+const HALF_WIDTH: i32 = SUB_BLOCK_UNITS / 8;
+/// Its box's height.
+const HEIGHT: i32 = SUB_BLOCK_UNITS / 4;
+/// How much of it a fluid covers when it floats.
+const FLOATS: i32 = 3 * HEIGHT / 4;
+/// The share of its vertical speed it keeps in a tick in a fluid, Q16.
+const FLUID_KEPT: i32 = 3 * Q16_ONE / 4;
+/// How far a tick takes it out of a block it is in: a tenth of a block.
+const OUT_STEP: i32 = SUB_BLOCK_UNITS / 10;
+/// How fast it is thrown: 6 blocks per second.
+const THROW_SPEED: i32 = SUB_BLOCK_UNITS / 5;
+/// What is added upwards to a throw, so that one straight ahead makes a curve.
+const THROW_RISE: i32 = SUB_BLOCK_UNITS / 15;
+/// How far below the eyes a thrown one starts.
+const BELOW_EYES: i32 = 3 * SUB_BLOCK_UNITS / 10;
+/// The fastest to a side that one leaves a block, and how fast it jumps out of it.
+const TOSS_SPREAD: i32 = SUB_BLOCK_UNITS / 15;
+const TOSS_RISE: i32 = 2 * SUB_BLOCK_UNITS / 15;
+
+/// What the functions made for players read of it: its size, and how the engine's body falls.
+const AS_BODY: BodyMotion = BodyMotion {
+    half_width: HALF_WIDTH,
+    height: HEIGHT,
+    ..BodyMotion::DEFAULT
+};
+
+/// Where a stack lies and how it moves.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, Serialize, Deserialize)]
+pub struct LyingBody {
+    /// The middle of the bottom of its box.
+    pub at: SubBlockPos,
+    /// In units per tick.
+    pub vel: SubBlockPos,
+    /// Whether it was on something at the end of the last tick.
+    pub grounded: bool,
+}
+
+impl LyingBody {
+    /// One that lies still at `at` until its next tick says otherwise.
+    #[must_use]
+    pub fn still(at: SubBlockPos) -> Self {
+        Self {
+            at,
+            ..Self::default()
+        }
+    }
+
+    /// One thrown by a body whose eyes are at `eyes`, the way it looks (`yaw` and `pitch` as in
+    /// `MoveInput`). It starts within that body's own box, so never in a block.
+    #[must_use]
+    pub fn thrown(eyes: SubBlockPos, yaw: u16, pitch: i8) -> Self {
+        // A quarter of a turn is 16,384.
+        let up = i32::from(pitch.max(-127)) * 16_384 / 127;
+        let angle = u16::try_from(up.rem_euclid(65_536)).unwrap_or(0);
+        let ahead = mul_q16(THROW_SPEED, cos_q16(angle));
+        Self {
+            at: SubBlockPos::new(eyes.x, eyes.y - BELOW_EYES, eyes.z),
+            vel: SubBlockPos::new(
+                -mul_q16(ahead, sin_q16(yaw)),
+                mul_q16(THROW_SPEED, sin_q16(angle)) + THROW_RISE,
+                -mul_q16(ahead, cos_q16(yaw)),
+            ),
+            grounded: false,
+        }
+    }
+
+    /// One that jumps out of the middle of `cell`, a little to a side that `draw` picks.
+    #[must_use]
+    pub fn tossed(cell: BlockPos, draw: u32) -> Self {
+        let corner = SubBlockPos::from_block(cell);
+        let half = SUB_BLOCK_UNITS / 2;
+        let [a, b, ..] = draw.to_le_bytes();
+        let side = |byte: u8| (i32::from(byte) - 128) * TOSS_SPREAD / 128;
+        Self {
+            at: SubBlockPos::new(
+                corner.x + half,
+                corner.y + half - HEIGHT / 2,
+                corner.z + half,
+            ),
+            vel: SubBlockPos::new(side(a), TOSS_RISE, side(b)),
+            grounded: false,
+        }
+    }
+
+    /// Its box.
+    #[must_use]
+    pub fn aabb(&self) -> Aabb {
+        Aabb::from_feet(self.at, HALF_WIDTH, HEIGHT)
+    }
+
+    /// The cell its middle is in: where it is said to lie.
+    #[must_use]
+    pub fn cell(&self) -> BlockPos {
+        SubBlockPos::new(self.at.x, self.at.y + HEIGHT / 2, self.at.z).block()
+    }
+}
+
+/// `body` one tick later: the same when it rests. `None` when a cell it needs is in an unloaded chunk: it
+/// waits where it is, neither falling nor at rest.
+#[must_use]
+pub fn step_lying(
+    world: &VoxelWorld,
+    registry: &BlockRegistry,
+    body: &LyingBody,
+) -> Option<LyingBody> {
+    let aabb = body.aabb();
+    if rising_cells(aabb).any(|cell| world.block(cell).is_none()) {
+        return None;
+    }
+    let contact = fluid_contact(world, registry, aabb)?;
+    let moving = motion_at(world, registry, &AS_BODY, body.at)?;
+    let surface = surface_at(world, registry, body.at)?;
+    if overlaps_solid(world, registry, aabb) {
+        return Some(leave_block(world, registry, body));
+    }
+
+    let (carry_x, carry_z) = carry_of(&moving, body.grounded, false, false);
+    let momentum = match &contact {
+        Some(contact) => retention(contact.motion.half_life_ms),
+        None if body.grounded => GroundMotion::on(&AS_BODY.walk, surface).momentum,
+        None => AIR_MOMENTUM,
+    };
+    let mut vel = body.vel;
+    if let Some(contact) = &contact {
+        let current = per_tick(contact.motion.current);
+        vel.x = towards(vel.x, carry_x + mul_q16(current, contact.flow.0), momentum);
+        vel.z = towards(vel.z, carry_z + mul_q16(current, contact.flow.1), momentum);
+        // Up while more of it is covered than when it floats, down while less is.
+        let aim = (contact.height.min(HEIGHT) - FLOATS) / 4;
+        let aim = if aim.abs() < VELOCITY_EPSILON { 0 } else { aim };
+        vel.y = towards(vel.y, aim, FLUID_KEPT);
+    } else {
+        vel.x = towards(vel.x, carry_x, momentum);
+        vel.z = towards(vel.z, carry_z, momentum);
+        vel.y = damp((vel.y - GRAVITY).max(-TERMINAL_FALL_SPEED), VERTICAL_DRAG);
+    }
+    if let Some(drag) = moving.drag {
+        let share = |v: i32| v * i32::from(drag.speed) / 1000;
+        vel.x = share(vel.x);
+        vel.z = share(vel.z);
+        vel.y = vel.y.clamp(-per_tick(drag.fall), per_tick(drag.rise));
+    }
+    let effort = Effort {
+        momentum,
+        ..Effort::default()
+    };
+    vel = blown(&moving, body.vel, vel, effort);
+
+    let moved = move_aabb(world, registry, aabb, vel, Collide::Blocks);
+    if moved.frozen {
+        return None;
+    }
+    let at = SubBlockPos::new(
+        body.at.x + moved.moved.x,
+        body.at.y + moved.moved.y,
+        body.at.z + moved.moved.z,
+    );
+    let mut grounded = false;
+    if moved.hit_x {
+        vel.x = 0;
+    }
+    if moved.hit_z {
+        vel.z = 0;
+    }
+    if moved.hit_y {
+        let landed = vel.y < 0;
+        let back = if landed {
+            rebound(
+                -vel.y,
+                surface_at(world, registry, at)?,
+                false,
+                &AS_BODY.fall,
+            )
+        } else {
+            None
+        };
+        grounded = landed && back.is_none();
+        vel.y = back.unwrap_or(0);
+    }
+    Some(LyingBody { at, vel, grounded })
+}
+
+/// `velocity` brought towards `aim`, which it reaches exactly, keeping `kept` (Q16) of what parts them.
+fn towards(velocity: i32, aim: i32, kept: i32) -> i32 {
+    aim + damp(velocity - aim, kept)
+}
+
+/// `body`, whose box is in a block, one tick on its way out: back into the cell its middle is in when that one has
+/// room, else by the nearest side whose cell has, else up. It stays where it is under the world's ceiling.
+fn leave_block(world: &VoxelWorld, registry: &BlockRegistry, body: &LyingBody) -> LyingBody {
+    let cell = body.cell();
+    let (low, high) = (
+        SubBlockPos::from_block(cell),
+        SubBlockPos::from_block(BlockPos::new(cell.x + 1, cell.y + 1, cell.z + 1)),
+    );
+    // Its middle's own cell has room: only its edge is in the block beside it.
+    let inside = SubBlockPos::new(
+        body.at.x.clamp(low.x + HALF_WIDTH, high.x - HALF_WIDTH),
+        body.at.y.min(high.y - HEIGHT),
+        body.at.z.clamp(low.z + HALF_WIDTH, high.z - HALF_WIDTH),
+    );
+    if inside != body.at && !overlaps_solid(world, registry, LyingBody::still(inside).aabb()) {
+        let nearer = |from: i32, to: i32| from + (to - from).clamp(-OUT_STEP, OUT_STEP);
+        return LyingBody::still(SubBlockPos::new(
+            nearer(body.at.x, inside.x),
+            nearer(body.at.y, inside.y),
+            nearer(body.at.z, inside.z),
+        ));
+    }
+    let aabb = body.aabb();
+    // How far it is, that way, from being wholly out of the cell.
+    let ways = [
+        (Face::NegX, aabb.max.x - low.x),
+        (Face::PosX, high.x - aabb.min.x),
+        (Face::NegZ, aabb.max.z - low.z),
+        (Face::PosZ, high.z - aabb.min.z),
+    ];
+    let along = |face: Face, distance: i32| {
+        let [x, y, z] = face.offset();
+        SubBlockPos::new(x * distance, y * distance, z * distance)
+    };
+    let side = ways
+        .into_iter()
+        .filter(|&(face, distance)| {
+            !overlaps_solid(world, registry, aabb.translated(along(face, distance)))
+        })
+        .min_by_key(|&(_, distance)| distance);
+    let (face, distance) = side.unwrap_or((Face::PosY, OUT_STEP));
+    if side.is_none() && !face.neighbor(cell).is_in_world() {
+        return LyingBody::still(body.at);
+    }
+    let step = along(face, distance.clamp(1, OUT_STEP));
+    LyingBody {
+        at: SubBlockPos::new(body.at.x + step.x, body.at.y + step.y, body.at.z + step.z),
+        vel: along(face, OUT_STEP),
+        grounded: false,
+    }
+}
+
+#[cfg(test)]
+mod tests;

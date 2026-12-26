@@ -1,6 +1,6 @@
 # Items in the world, what blocks give, recipes, blocks that work
 
-Plan, written 2026-12-27. Nothing of it is built. Roadmap I5, and what is left of B5's furnaces.
+Plan, written 2026-12-27. L1 is being written. Roadmap I5, and what is left of B5's furnaces.
 It takes steps 4 and 5 of [`mod-data.md`](mod-data.md); stack data (its step 1) stays there.
 
 Today a broken block gives nothing, `/give` is the only source of items, `SlotAction::Drop` and
@@ -69,7 +69,7 @@ Each names a number of this run, never the `ItemId`.
 | Key to throw | one of the stack in hand; with the modifier, all of it |
 | Dragged out of a screen | what was dragged is thrown |
 | Which way it goes | the server's own position and view of the player, never the message's |
-| Thrown against a wall | it starts at the eyes if the hand's place is in a block |
+| Thrown against a wall | it starts inside the thrower's own body, so never in a block |
 | A whole holder (a full bag) | thrown and picked up like any stack, with what is inside |
 | Picking up | by walking over it, after half a second; two seconds for whoever threw it |
 | Inventory full | it stays; what fits is taken, the rest stays with its time |
@@ -85,7 +85,7 @@ Each names a number of this run, never the `ItemId`.
 | A block placed or falling on it | pushed out by the nearest free side, else up |
 | Its floor is mined | it falls |
 | A piston | pushed as a player is |
-| Under the world | gone, noted in the ledger |
+| The world's floor | it lies on it, like a player: nothing falls out of the world |
 | The chunk below or beside is not loaded | it waits at the edge |
 | It crosses into another chunk | the owner changes, one `Move` |
 | Nobody near | it stops where it is and its time stops too |
@@ -101,8 +101,8 @@ Each names a number of this run, never the `ItemId`.
 
 The inventory is kept today. A world says which at its creation, `on_death: Keep | Drop`. With `Drop`
 everything lies where the player died, stays 30 minutes, and is written in the same transaction as
-the death. Where it cannot lie (under the world, in lava), it lies at the last floor the player stood
-on. In worlds that exist: `Keep`, nothing changes. For new ones the survival pack proposes `Drop`.
+the death. In what destroys items (lava), it lies at the last
+floor the player stood on. In worlds that exist: `Keep`, nothing changes. For new ones the survival pack proposes `Drop`.
 
 ### What is seen and heard
 
@@ -305,8 +305,8 @@ Everything given by `/give` alone today gets a way to be made, or is listed here
   slots, `Craft` with the slot aimed at, `FillGrid`,
   tables that stay on the server, recipes and kinds in the snapshot.
 - Three migrations: where stacks lie, the grid's slots, and the state of blocks that work. An older build refuses the world.
-- Two decision records before the code: *stacks lying in the world belong to their chunk and are told by
-  messages*, and *drops and recipes are pack data, recipes name a kind*. The first amends ADR 0088.
+- Two decision records: ADR 0090, *stacks lying in the world belong to their chunk and are told by messages*,
+  which amends ADR 0088, and, with L2, *drops and recipes are pack data, recipes name a kind*.
 - New invariant: a stack at rest and a block that waits cost nothing per tick.
 
 ## Tests
