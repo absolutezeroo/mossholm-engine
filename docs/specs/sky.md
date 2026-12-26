@@ -94,7 +94,7 @@ The `biomes` list also numbers the biomes on the wire (ADR 0019): a look that va
 
 ## Looks: `assets/skies/<name>.ron`
 
-The same stem as the rules, or `extends` to add to another's, by slots as for the rules: each field below is one, and each disc, biome and weather. The client reads every installed pack: the look of a sky that is not the world's is never shown, but what an installed pack that the world does not use adds to the world's own sky is, until the client is told which packs a world uses. `darkness` (0 to 1, the client's own when left out) is what is left in caves. A list by hour holds 1 to 32 keys, sorted, and wraps around midnight. Colours are `"#rrggbb"` in sRGB, mixed in Oklab; levels and shares are mixed linearly.
+The same stem as the rules, or `extends` to add to another's, by slots as for the rules: each field below is one, and each disc, biome and weather. A world is drawn from its own packs alone, read when it is entered (its server names them); the look of a sky that is not the world's is never shown. `darkness` (0 to 1, the client's own when left out) is what is left in caves. A list by hour holds 1 to 32 keys, sorted, and wraps around midnight. Colours are `"#rrggbb"` in sRGB, mixed in Oklab; levels and shares are mixed linearly.
 
 | Field | Unit | Default | Bounds |
 |---|---|---|---|

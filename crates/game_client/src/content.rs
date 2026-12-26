@@ -98,7 +98,10 @@ pub struct DrawnLook {
 
 /// What the skies of every pack look like (ADR 0080), by `pack:name`. A pack without the folder has
 /// none.
-pub fn load_sky_looks(content_dir: &Path) -> anyhow::Result<BTreeMap<String, DrawnLook>> {
+pub fn load_sky_looks(
+    content_dir: &Path,
+    packs: Option<&BTreeSet<String>>,
+) -> anyhow::Result<BTreeMap<String, DrawnLook>> {
     let read = pack_folders(content_dir)?
         .into_iter()
         .map(|id| {
@@ -112,6 +115,7 @@ pub fn load_sky_looks(content_dir: &Path) -> anyhow::Result<BTreeMap<String, Dra
         .collect::<anyhow::Result<Vec<_>>>()?;
     let packs: Vec<_> = read
         .iter()
+        .filter(|(_, manifest, _)| packs.is_none_or(|packs| packs.contains(&manifest.id)))
         .map(|(dir, manifest, files)| SkyPack {
             dir,
             manifest,

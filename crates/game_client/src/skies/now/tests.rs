@@ -198,7 +198,7 @@ fn a_disc_goes_through_its_images_in_a_cycle() {
 /// Each disc finds its own images in the array.
 #[test]
 fn the_shipped_images_are_cut_in_the_order_they_are_counted() {
-    let looks = load_sky_looks(&default_content_dir()).unwrap();
+    let looks = load_sky_looks(&default_content_dir(), None).unwrap();
     let skies = shipped().skies;
     let drawn = &looks[skies.world().unwrap().0];
     let squares = squares(drawn);
