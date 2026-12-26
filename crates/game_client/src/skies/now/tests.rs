@@ -104,6 +104,7 @@ fn app() -> App {
     let mut app = App::new();
     app.add_plugins((crate::schedule::plugin, super::super::looks::plugin, plugin))
         .init_resource::<ShadingSettings>()
+        .init_resource::<Time<Real>>()
         .insert_resource(told(12.0))
         .insert_resource(Skies(shipped().skies))
         .insert_resource(drawn(shipped_sky_looks()));
@@ -132,6 +133,34 @@ fn the_sky_follows_the_hour_unless_it_is_held() {
     app.update();
     assert_eq!(*app.world().resource::<SkyNow>(), SkyNow::default());
     assert_eq!(*app.world().resource::<SkyObjects>(), SkyObjects::default());
+}
+
+/// The biome around the player shows, once a chunk of it is held; leaving it, the world's own comes
+/// back.
+#[test]
+fn the_sky_is_the_biomes() {
+    let mut app = app();
+    app.world_mut()
+        .spawn((DistanceFog::default(), Transform::default()));
+    app.update();
+    let own = *app.world().resource::<SkyNow>();
+    let skies = shipped().skies;
+    let (_, rules) = skies.world().unwrap();
+    let number = rules.biome_number("core:jungle");
+    let pos = game_voxel::ChunkPos::new(0, 0, 0);
+    let mut enter = |biome| {
+        let biomes = game_protocol::ChunkBiomes::Uniform(biome);
+        let mut maps = app.world_mut().resource_mut::<BiomeMaps>();
+        maps.hold(pos, &biomes);
+        app.insert_resource(BiomeShares::default());
+        app.update();
+        app.update();
+        *app.world().resource::<SkyNow>()
+    };
+    let there = enter(number);
+    assert_ne!(there.horizon, own.horizon);
+    assert!(there.fog.start.unwrap() < 0.6);
+    assert_eq!(enter(0), own);
 }
 
 /// The looks of a pack the world does not use change nothing in it.
@@ -242,7 +271,7 @@ fn clouds_take_the_colour_of_the_hour_and_end_with_the_fog() {
     let clouds = look.clouds.clone().unwrap();
     let shade = |hour: f32| {
         let sky = sky_at(&look, CYCLE, &at(hour));
-        cloud_shade(&clouds, &sky, hour, 800.0)
+        cloud_shade(&clouds, &Shown::of(&look, sky, hour), 800.0)
     };
     assert!(shade(12.0).color.abs_diff_eq(Vec3::ONE, 1e-3));
     assert!(shade(0.0).color.max_element() < 0.1);
@@ -261,7 +290,11 @@ fn clouds_take_the_colour_of_the_hour_and_end_with_the_fog() {
         },
         ..SkyNow::default()
     };
-    let shade = cloud_shade(&plain, &sky, 12.0, 800.0);
+    let plain_look = SkyLook {
+        clouds: Some(plain.clone()),
+        ..SkyLook::default()
+    };
+    let shade = cloud_shade(&plain, &Shown::of(&plain_look, sky, 12.0), 800.0);
     assert!(shade.color.abs_diff_eq(Vec3::new(0.5, 0.25, 0.0), 1e-6));
     assert_eq!(shade.fade, (200.0, 400.0));
 }

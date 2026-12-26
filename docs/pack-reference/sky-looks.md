@@ -23,6 +23,8 @@ evenly from one to the next, and around midnight from the last to the first.
 | `discs` | map from text to [DiscFile](#discfile) | allowed | What goes round the sky once a day, by a name of the author's: at most 8. The fog never covers them, the land does. |
 | `stars` | [StarsFile](#starsfile) | allowed | The stars; none when left out. |
 | `clouds` | [CloudsFile](#cloudsfile) | allowed | The clouds; none when left out. |
+| `biomes` | map from text to [BiomeLookFile](#biomelookfile) | allowed | What a biome changes, by its name, `pack:name`: one the rules of the sky list, if only as `()`, for the player to be told where it is. |
+| `blend` | [BlendFile](#blendfile) | allowed | How one biome gives way to the next. |
 
 ## SkyKeyFile
 
@@ -96,3 +98,110 @@ A layer of clouds: flat boxes on a grid that drifts with the world's clock, so e
 | `seed` | whole number, 0 or more | allowed | Another number, other clouds. |
 | `color` | list of `(…)` of number, text | allowed | Its colour seen from above, by hour: `(hour, "#rrggbb")`. Left out, white lit by the sky. |
 | `underside` | number | `0.8` | How bright its underside is, 0 to 1 of that colour; its sides are between the two. |
+
+## BiomeLookFile
+
+What a biome changes: over the sky's own look, and shared with the biomes around by how much of the
+land near the player each is. What it leaves out stays the sky's.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `sky` | [SkyChangeFile](#skychangefile) | allowed | The colours of the sky. |
+| `light` | [LightChangeFile](#lightchangefile) | allowed | The light of an open sky. |
+| `fog` | [FogChangeFile](#fogchangefile) | allowed | The fog, only ever nearer. |
+| `clouds` | [CloudChangeFile](#cloudchangefile) | allowed | The clouds. |
+
+## SkyChangeFile
+
+What becomes of the colours of the sky.
+
+### `tint`
+
+Written `tint(…)`, with text.
+
+Each multiplied by a colour.
+
+### `toward`
+
+Written `toward(…)`, with text, number.
+
+Each goes a share of the way to a colour, 0 to 1.
+
+### `gray`
+
+Written `gray(…)`, with number, number.
+
+Each goes to its own grey: the light of that grey, 0 to 1 of the colour's, then the share of the
+way, 0 to 1.
+
+### `keys`
+
+Written `keys(…)`, with list of [SkyKeyFile](#skykeyfile).
+
+Other colours in their place, by hour: a biome with a night of its own.
+
+## LightChangeFile
+
+What becomes of the light of an open sky.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `times` | number | `1.0` | Its level is multiplied by it, 0 to 2; full day is never passed. |
+| `tint` | text | allowed | Its colour is multiplied by it; left out, it stays. |
+
+## FogChangeFile
+
+Fog brought nearer: where the sky's own already is nearer, it stays.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `start` | number | allowed | Where it starts, 0 to 1 of the distance drawn. |
+| `end` | number | allowed | Where it hides everything, 0.1 to 1 of the distance drawn. |
+| `end_least` | number | allowed | The blocks `end` leaves in sight however short the distance drawn, 0 to 4096. |
+
+## CloudChangeFile
+
+What becomes of the clouds; nothing where the sky has none.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `cover` | number | allowed | The share of the sky they cover instead, 0 to 1. |
+| `color` | [CloudColorChangeFile](#cloudcolorchangefile) | allowed | Their colour. |
+
+## CloudColorChangeFile
+
+What becomes of the colour of the clouds.
+
+### `tint`
+
+Written `tint(…)`, with text.
+
+Multiplied by a colour.
+
+### `toward`
+
+Written `toward(…)`, with text, number.
+
+A share of the way to a colour, 0 to 1.
+
+### `gray`
+
+Written `gray(…)`, with number, number.
+
+To its own grey: the light of that grey, 0 to 1 of the colour's, then the share of the way, 0 to
+1.
+
+### `keys`
+
+Written `keys(…)`, with list of `(…)` of number, text.
+
+Other colours, by hour: `(hour, "#rrggbb")`.
+
+## BlendFile
+
+How what one biome changes gives way to what the next does.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `blocks` | number | `24.0` | How far around the player the biomes count, in blocks, 0 to 64: the nearer the more. |
+| `seconds` | number | `1.5` | How long two thirds of a change take, in seconds, 0 to 30, however fast the player goes. |

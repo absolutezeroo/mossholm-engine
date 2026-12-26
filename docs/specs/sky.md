@@ -26,7 +26,7 @@ Each step is one change with its own gate. Steps 1 and 2 change neither the prot
 | 8 | Discs and stars | **Owner looks** at each phase, and at a rise behind hills | A disc below the horizon; stars that shimmer | Written 2026-12-26, neither built nor tested. The stars are drawn in the sky's shader, not as quads of their own: each pixel takes the share of it a star covers, so they do not shimmer, and there is nothing to sort against fluids |
 | 9 | Clouds: off, flat, boxes | The same clouds for two clients; `fly-bench`. **Owner looks** from below, above and inside | A jump where the pattern wraps; precision after months | Written 2026-12-26, neither built nor tested nor measured. One mesh of 128 by 128 cells, repeated around the camera; no flat layer beyond the boxes, which fade in the sky at 1,000 blocks |
 | 10 | A biome index per column in `ChunkData` (ADR 0019) | Goldens; a generated chunk and a saved one carry the same map; time per chunk | A hostile palette; cost for saved chunks | Written 2026-12-26, neither built nor tested nor measured. Runs instead of a palette; read for a saved chunk from the columns the sky of the server already asks the generator for |
-| 11 | The biome layer, blended by place and time | Walk, fly and teleport over a border: no jump. **Owner looks** | Islands of one block that flicker | |
+| 11 | The biome layer, blended by place and time | Walk, fly and teleport over a border: no jump. **Owner looks** | Islands of one block that flicker | Written 2026-12-26, neither built nor tested. The reach and the time are the look's own (`blend`) |
 | 12 | Weather rules: spells, forced intervals, own seed, message, `/weather` | Any date equals the walk; forcing never changes the past; no seed in the bytes sent | A table edited; a weather gone from the pack; list full | |
 | 13 | The weather's look: light, fog, clouds | **Owner looks** at each at noon, dusk and night | Two changes in one transition; crossing a biome in rain | |
 | 14 | What falls, and its cover, with a density setting | Dry under glass and a ledge, falling outside the window; measured on a weak card. **Owner looks** | A roof placed or broken in the rain; the chunk above missing | |
@@ -110,12 +110,13 @@ The same stem as the rules, or `extends` to add to another's, by slots as for th
 | `clouds`: `height`, `thickness`, `cell` | blocks | required, 4, 16 | -1,024 to 4,096; 0 to 32; 8 to 64 |
 | `clouds`: `cover`, `opacity`, `speed`, `toward_degrees`, `seed` | shares, blocks/s, degrees, number | 0.3, 1, 0.8, 270, 0 | 0 to 1; 0 to 1; 0 to 20 |
 | `clouds`: `color[]`, `underside` | (hour, colour), share | white lit by the sky, 0.8 | the colour from above; 0 to 1 of it from below |
-| `biomes{}`, `weathers{}`: `sky`, `light`, `fog`, `clouds` | changes (below) | nothing | `light: (times, tint)`; `fog: (start, end, end_least)`, the last in blocks |
+| `blend`: `blocks`, `seconds` | how far around the player biomes count, how long two thirds of a change take | 24, 1.5 | 0 to 64; 0 to 30 |
+| `biomes{}`, `weathers{}`: `sky`, `light`, `fog`, `clouds` | changes (below) | nothing | `light: (times, tint)`, `times` 0 to 2 and never past full day; `fog: (start, end, end_least)`, the last in blocks, 0 to 4,096 |
 | `weathers{}.comes` | (from, to) shares of `comes_s` | (0, 1) | for `clouds`, `sky` (light and fog too), `precipitation` |
 | `weathers{}.precipitation.warm`, `.cold` | `texture`, `speed` blocks/s, `slant`, `sway`, `splash` | slant 0, sway 0, no splash | 0.1 to 40; slant up to 0.27 |
 | `weathers{}.strikes`: `per_minute`, `color`, `flash` | number, colour, added light | none | up to 20; the client's limit has the last word |
 
-A change of colour is `tint` (multiply), `toward` (mix towards a colour), `gray` (mix towards its own grey) or `keys` (another list by hour). Light multiplies. Fog may only come nearer: a weather never clears a biome's mist.
+A change of colour is `tint` (multiply), `toward` (mix towards a colour), `gray` (mix towards its own grey, of so much of its light) or `keys` (another list by hour). Light multiplies. Fog may only come nearer: a weather never clears a biome's mist.
 
 ## First values, all to be judged by eye
 
@@ -126,7 +127,7 @@ A change of colour is `tint` (multiply), `toward` (mix towards a colour), `gray`
 | Rain on the sky | grey 0.75, share 0.70; light × 0.70 |
 | Storm | grey 0.40, share 0.85; light × 0.45 |
 | Clouds | height 192, 4 thick, cells of 16, 0.8 block/s, cover 0.30 |
-| Biomes blended | over 24 blocks, 1.5 s |
+| Biomes blended | over 24 blocks, 1.5 s (`blend`) |
 | Strikes seen in a storm | 2 a minute |
 
 The ten keys of the day's colours are in the report's example.

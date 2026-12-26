@@ -1,12 +1,16 @@
 //! What a sky looks like ([`SkyLook`], ADR 0080): its colours and its light by hour. Data alone, which
 //! only a client reads and which a server never judges: changing it changes no content hash.
 
+pub mod changes;
 mod load;
 
 #[cfg(test)]
 mod tests;
 
 pub use load::load_sky_looks;
+
+use self::changes::{Blend, LookChange};
+use super::SkyRules;
 
 /// A colour, in sRGB bytes.
 pub type Rgb = [u8; 3];
@@ -195,12 +199,22 @@ pub struct SkyLook {
     pub discs: Vec<(String, Disc)>,
     pub stars: Option<Stars>,
     pub clouds: Option<CloudLook>,
+    /// What the biomes change, by name.
+    pub biomes: Vec<(String, LookChange)>,
+    pub blend: Blend,
 }
 
 impl SkyLook {
     /// The images it shows, `pack:name` each, and how many squares side by side each holds.
     pub fn images(&self) -> impl Iterator<Item = (&str, u16)> {
         (self.discs.iter()).map(|(_, disc)| (disc.texture.as_str(), disc.phases))
+    }
+
+    /// What it changes for nothing: the biomes that `rules` do not list, which no client is told of.
+    pub fn unlisted<'a>(&'a self, rules: &SkyRules) -> impl Iterator<Item = &'a str> {
+        (self.biomes.iter())
+            .map(|(name, _)| name.as_str())
+            .filter(|name| rules.biome_number(name) == 0)
     }
 }
 
@@ -233,6 +247,8 @@ impl Default for SkyLook {
             discs: Vec::new(),
             stars: None,
             clouds: None,
+            biomes: Vec::new(),
+            blend: Blend::default(),
         }
     }
 }

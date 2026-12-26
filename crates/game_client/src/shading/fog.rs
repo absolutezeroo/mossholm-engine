@@ -57,8 +57,29 @@ impl Default for FogSettings {
     }
 }
 
+/// The fog of a sky that says nothing of its own, in the view of the last frame.
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
+pub struct OpenFog {
+    /// Where it starts, a share of [`Self::end`].
+    pub start: f32,
+    /// Where it hides everything, in blocks.
+    pub end: f32,
+}
+
+impl Default for OpenFog {
+    fn default() -> Self {
+        let view = effective_view_distance(ViewDistance::default(), GrantedViewDistance(None));
+        let (start, end) = fog_range(view, &FogSettings::default());
+        Self {
+            start: start / end,
+            end,
+        }
+    }
+}
+
 pub fn plugin(app: &mut App) {
     app.init_resource::<FogSettings>()
+        .init_resource::<OpenFog>()
         .init_resource::<SkyNow>()
         .init_resource::<DrawnSky>()
         .add_systems(PostUpdate, fit_fog);
@@ -150,9 +171,10 @@ pub(crate) fn fit_fog(
         Option<Res<'_, Blocks>>,
         Option<Res<'_, Appearances>>,
     ),
-    (now, state, mut drawn, clear): (
+    (now, state, mut own, mut drawn, clear): (
         Res<'_, SkyNow>,
         Option<Res<'_, State<AppState>>>,
+        ResMut<'_, OpenFog>,
         ResMut<'_, DrawnSky>,
         Option<ResMut<'_, ClearColor>>,
     ),
@@ -163,6 +185,10 @@ pub(crate) fn fit_fog(
         far.and_then(|far| far.0),
         &settings,
     );
+    own.set_if_neq(OpenFog {
+        start: open.0 / open.1.max(1.0),
+        end: open.1,
+    });
     // The menus of the title are written over a sky of one known colour. An app without states
     // plays.
     let plays = state.is_none_or(|state| *state.get() == AppState::Session);

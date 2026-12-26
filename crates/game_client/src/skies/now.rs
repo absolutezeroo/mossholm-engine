@@ -1,17 +1,24 @@
 //! What the sky is at this moment ([`SkyNow`], ADR 0080) and what hangs in it ([`SkyObjects`]): the
 //! look of the world's sky at the hour shown. Without a look, without an hour, or on the title, it
-//! is the constant sky of [`SkyNow`]'s default, empty. A look changes what is seen alone, never what the game does.
+//! is the constant sky of [`SkyNow`]'s default, empty. The world's look comes first, then what the
+//! biomes around change in it (`layers`). A look changes what is seen alone, never what the game does.
 
+use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
-use game_content::skies::looks::{CloudLook, Disc, OpenLight, Rgb, SkyLook, Stars};
+use game_content::skies::SkyRules;
+use game_content::skies::looks::{CloudLook, Disc, OpenLight, SkyLook, Stars};
 use game_sim::Skies;
 
+use super::biomes::{BiomeMaps, BiomeShares, BlendNow, follow_biomes};
 use super::clouds::{CloudLayer, CloudsNow};
 use super::hour::{Moment, SkyTime, follow};
+use super::layers::{Shown, between, srgb};
 use super::looks::{SkyLooks, take_again};
 use crate::content::DrawnLook;
 use crate::schedule::ClientSet;
+use crate::session::reset_on_leave;
 use crate::shading::ShadingSettings;
+use crate::shading::fog::{OpenFog, fit_fog};
 use crate::shading::sky::objects::{
     CloudShade, HungDisc, HungStars, Place, SkyImages, SkyObjects, Square, array_of,
 };
@@ -26,6 +33,11 @@ pub(super) fn plugin(app: &mut App) {
         .init_resource::<SkyHeld>()
         .init_resource::<SkyObjects>()
         .init_resource::<SkySettings>()
+        .init_resource::<OpenFog>()
+        .init_resource::<BiomeMaps>()
+        .init_resource::<BiomeShares>()
+        .init_resource::<BlendNow>()
+        .add_systems(PostUpdate, follow_biomes.after(fit_fog))
         .add_systems(
             Update,
             (
@@ -35,15 +47,7 @@ pub(super) fn plugin(app: &mut App) {
                 show.in_set(ClientSet::Scene).after(follow),
             ),
         );
-}
-
-fn srgb([red, green, blue]: Rgb) -> Oklaba {
-    Srgba::rgb_u8(red, green, blue).into()
-}
-
-/// The colour `share` of the way between two, as the eye judges it.
-fn between(from: Rgb, to: Rgb, share: f32) -> Color {
-    srgb(from).mix(&srgb(to), share).into()
+    reset_on_leave::<BiomeShares>(app);
 }
 
 /// Towards which side the horizon is lit: the one of the disc that leads; without one, where the
@@ -98,12 +102,13 @@ fn objects_at(drawn: &DrawnLook, cycle_days: u8, moment: &Moment) -> SkyObjects 
     }
 }
 
-/// How `clouds` are coloured at `hour` under `sky`, drawn as far as `distance`.
-fn cloud_shade(clouds: &CloudLook, sky: &SkyNow, hour: f32, distance: f32) -> CloudShade {
-    let color = clouds.color.around(hour).map_or_else(
-        || sky.tint.to_linear().to_vec3() * sky.level,
-        |(from, to, share)| between(*from, *to, share).to_linear().to_vec3(),
-    );
+/// How `clouds` are coloured in what is `shown`, drawn as far as `distance`.
+fn cloud_shade(clouds: &CloudLook, shown: &Shown, distance: f32) -> CloudShade {
+    let sky = &shown.sky;
+    let mut color = shown.cloud.to_linear().to_vec3();
+    if clouds.color.is_empty() {
+        color *= sky.tint.to_linear().to_vec3() * sky.level;
+    }
     let end = distance * sky.fog.end;
     CloudShade {
         color,
@@ -179,10 +184,22 @@ pub(super) fn sky_at(look: &SkyLook, cycle_days: u8, moment: &Moment) -> SkyNow 
     now
 }
 
-/// The look of the world's sky, if its packs give it one, and the days its phases take.
-fn of_world<'a>(skies: Option<&Skies>, looks: &'a SkyLooks) -> Option<(&'a DrawnLook, u8)> {
+/// The look of the world's sky, if its packs give it one, and its rules.
+fn of_world<'a>(
+    skies: Option<&'a Skies>,
+    looks: &'a SkyLooks,
+) -> Option<(&'a DrawnLook, &'a SkyRules)> {
     let (name, rules) = skies?.world()?;
-    Some((looks.0.get(name)?, rules.cycle_days))
+    Some((looks.0.get(name)?, rules))
+}
+
+/// What the layers over the world's own look are made with.
+#[derive(SystemParam)]
+struct Layers<'w> {
+    biomes: Res<'w, BiomeShares>,
+    /// As of the last frame, as the shares: nobody sees a view distance change a frame late.
+    fog: Res<'w, OpenFog>,
+    blend: ResMut<'w, BlendNow>,
 }
 
 fn show(
@@ -190,6 +207,7 @@ fn show(
     looks: Res<'_, SkyLooks>,
     time: Res<'_, SkyTime>,
     (held, settings): (Res<'_, SkyHeld>, Res<'_, SkySettings>),
+    mut layers: Layers<'_>,
     mut now: ResMut<'_, SkyNow>,
     mut objects: ResMut<'_, SkyObjects>,
     mut clouds: ResMut<'_, CloudsNow>,
@@ -198,15 +216,24 @@ fn show(
     if held.0 && shown.is_some() {
         return;
     }
-    let (sky, hung, layer) = shown.map_or_else(Default::default, |((drawn, cycle), moment)| {
-        let sky = sky_at(&drawn.look, cycle, &moment);
+    let (sky, hung, layer) = shown.map_or_else(Default::default, |((drawn, rules), moment)| {
+        let (look, cycle, hour) = (&drawn.look, rules.cycle_days, moment.hour);
+        if layers.blend.0 != look.blend {
+            layers.blend.0 = look.blend;
+        }
+        let shown = Shown::of(look, sky_at(look, cycle, &moment), hour).over_biomes(
+            look,
+            rules,
+            &layers.biomes,
+            hour,
+            &layers.fog,
+        );
         let mut hung = objects_at(drawn, cycle, &moment);
-        let layer = drawn.look.clouds.as_ref().and_then(|clouds| {
-            let distance = settings.cloud_distance;
-            hung.clouds = Some(cloud_shade(clouds, &sky, moment.hour, distance));
-            CloudLayer::at(clouds, clouds.cover, &moment, settings.clouds)
+        let layer = look.clouds.as_ref().and_then(|clouds| {
+            hung.clouds = Some(cloud_shade(clouds, &shown, settings.cloud_distance));
+            CloudLayer::at(clouds, shown.cover, &moment, settings.clouds)
         });
-        (sky, hung, CloudsNow(layer))
+        (shown.sky, hung, CloudsNow(layer))
     });
     objects.set_if_neq(hung);
     clouds.set_if_neq(layer);
@@ -226,9 +253,15 @@ fn hang_images(
     let (true, Some(handle), Some(mut images)) = (news, handle, images) else {
         return;
     };
-    if let Some((drawn, _)) = of_world(skies.as_deref(), &looks)
-        && let Some(mut array) = images.get_mut(&handle.0)
-    {
+    let Some((drawn, rules)) = of_world(skies.as_deref(), &looks) else {
+        return;
+    };
+    for name in drawn.look.unlisted(rules) {
+        warn!(
+            "the sky's look changes `{name}`, which the rules of that sky do not list: never seen"
+        );
+    }
+    if let Some(mut array) = images.get_mut(&handle.0) {
         *array = array_of(&squares(drawn));
     }
 }

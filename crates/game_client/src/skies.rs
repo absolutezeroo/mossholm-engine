@@ -1,10 +1,11 @@
 //! The skies, the client's side (ADR 0080): the hour it is here, computed from what the server says
 //! when it changes ([`hour`]), what the packs' skies look like ([`looks`]), and the two put together
-//! ([`now`], [`clouds`]), with the biomes it varies by ([`biomes`]). `shading` draws it.
+//! ([`now`], [`clouds`]), layer over layer ([`layers`]), with the biomes around the player ([`biomes`]). `shading` draws it.
 
 pub mod biomes;
 mod clouds;
 pub mod hour;
+mod layers;
 pub mod looks;
 mod now;
 

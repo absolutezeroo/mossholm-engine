@@ -1,16 +1,21 @@
 //! Reads what the skies of a set of packs look like (`assets/skies/<name>.ron`), every error
 //! collected.
 
+mod changes;
+
 use std::collections::BTreeMap;
 use std::ops::RangeInclusive;
 
 use game_voxel::registry::is_valid_name;
 use serde::Deserialize;
 
+use self::changes::BiomeLookFile;
+use super::changes::{Blend, LookChange};
 use super::{
     ByHour, CloudLook, Disc, FogLook, IMAGES, MAX_DISCS, MAX_HOUR_KEYS, MAX_PHASES, OpenLight, Rgb,
     SkyColors, SkyLook, Stars,
 };
+use crate::skies::MAX_SKY_BIOMES;
 use crate::skies::slots::{Extends, Files, SkyPack, Slot, Written, problem, unique_names};
 use crate::{ContentError, LoadError, parse_hex_color};
 
@@ -46,6 +51,32 @@ struct SkyLookFile {
     stars: Option<StarsFile>,
     /// The clouds; none when left out.
     clouds: Option<CloudsFile>,
+    /// What a biome changes, by its name, `pack:name`: one the rules of the sky list, if only as `()`,
+    /// for the player to be told where it is.
+    #[serde(deserialize_with = "unique_names")]
+    biomes: BTreeMap<String, BiomeLookFile>,
+    /// How one biome gives way to the next.
+    blend: Option<BlendFile>,
+}
+
+/// How what one biome changes gives way to what the next does.
+#[derive(Clone, Copy, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BlendFile {
+    /// How far around the player the biomes count, in blocks, 0 to 64: the nearer the more.
+    #[serde(default = "blend_blocks")]
+    blocks: f32,
+    /// How long two thirds of a change take, in seconds, 0 to 30, however fast the player goes.
+    #[serde(default = "blend_seconds")]
+    seconds: f32,
+}
+
+fn blend_blocks() -> f32 {
+    24.0
+}
+
+fn blend_seconds() -> f32 {
+    1.5
 }
 
 /// The colours of the sky at an hour.
@@ -291,6 +322,13 @@ impl Checks<'_> {
         }
         ByHour { keys }
     }
+
+    fn colors_by_hour(&mut self, name: &str, keys: &[(f32, String)]) -> ByHour<Rgb> {
+        let keys = (keys.iter())
+            .map(|(hour, color)| (*hour, self.color(name, color)))
+            .collect();
+        self.by_hour(name, keys)
+    }
 }
 
 /// A look being put together: each entry, and who wrote it.
@@ -305,6 +343,8 @@ struct Pieces {
     discs: BTreeMap<String, Slot<Disc>>,
     stars: Option<Slot<Stars>>,
     clouds: Option<Slot<CloudLook>>,
+    biomes: BTreeMap<String, Slot<LookChange>>,
+    blend: Option<Slot<Blend>>,
 }
 
 impl Pieces {
@@ -321,6 +361,8 @@ impl Pieces {
             discs,
             stars,
             clouds,
+            biomes,
+            blend,
         } = &file.read;
         if let Some(keys) = sky {
             let at = file.at("sky", None);
@@ -356,6 +398,24 @@ impl Pieces {
             let value = the_clouds(clouds, &mut Checks { at: &at, errors });
             file.fill(&mut self.clouds, at, value, errors);
         }
+        for (name, written) in biomes {
+            let at = file.at("biome", Some(name));
+            let mut checks = Checks { at: &at, errors };
+            if !is_valid_name(name) {
+                checks.refuse("expected the name of a biome, `pack:name`".to_owned());
+            }
+            let value = written.read(&mut checks);
+            file.fill_named(&mut self.biomes, name, at, value, errors);
+        }
+        if let Some(blend) = blend {
+            let at = file.at("blend", None);
+            let mut checks = Checks { at: &at, errors };
+            let value = Blend {
+                blocks: checks.within("blocks", blend.blocks, 0.0..=64.0),
+                seconds: checks.within("seconds", blend.seconds, 0.0..=30.0),
+            };
+            file.fill(&mut self.blend, at, value, errors);
+        }
         for (name, value, range, slot) in [
             (
                 "horizon_degrees",
@@ -380,6 +440,11 @@ impl Pieces {
             let discs = self.discs.len();
             errors.push(problem(name, format!("{discs} discs, at most {MAX_DISCS}")));
         }
+        if self.biomes.len() > MAX_SKY_BIOMES {
+            let biomes = self.biomes.len();
+            let message = format!("{biomes} biomes, at most {MAX_SKY_BIOMES}");
+            errors.push(problem(name, message));
+        }
         self.only_one("has phases", |disc| disc.phases > 1, errors);
         self.only_one("leads", |disc| disc.leads, errors);
     }
@@ -401,17 +466,23 @@ impl Pieces {
             light_least: said(self.light_least).unwrap_or(own.light_least),
             darkness: said(self.darkness),
             fog: said(self.fog).unwrap_or(own.fog),
-            discs: (self.discs.into_iter())
-                .map(|(name, slot)| (name, slot.value))
-                .collect(),
+            discs: by_name(self.discs),
             stars: said(self.stars),
             clouds: said(self.clouds),
+            biomes: by_name(self.biomes),
+            blend: said(self.blend).unwrap_or(own.blend),
         }
     }
 }
 
 fn said<T>(slot: Option<Slot<T>>) -> Option<T> {
     slot.map(|slot| slot.value)
+}
+
+fn by_name<T>(slots: BTreeMap<String, Slot<T>>) -> Vec<(String, T)> {
+    (slots.into_iter())
+        .map(|(name, slot)| (name, slot.value))
+        .collect()
 }
 
 fn sky_colors(name: &str, keys: &[SkyKeyFile], checks: &mut Checks<'_>) -> ByHour<SkyColors> {
@@ -499,12 +570,9 @@ fn the_clouds(written: &CloudsFile, checks: &mut Checks<'_>) -> CloudLook {
         let cell = written.cell;
         checks.refuse(format!("`cell` is {cell}, expected 8 to 64"));
     }
-    let color = written.color.as_ref().map_or_else(ByHour::default, |keys| {
-        let keys = (keys.iter())
-            .map(|(hour, color)| (*hour, checks.color("color", color)))
-            .collect();
-        checks.by_hour("color", keys)
-    });
+    let color = (written.color.as_ref())
+        .map(|keys| checks.colors_by_hour("color", keys))
+        .unwrap_or_default();
     CloudLook {
         height: written.height,
         thickness: checks.within("thickness", written.thickness, 0.0..=32.0),

@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 use proptest::prelude::*;
 
+use super::changes::{ColorChange, Mix};
 use super::*;
 use crate::skies::SkyPack;
 use crate::{ContentError, LoadError, pack::PackManifest};
@@ -277,6 +278,101 @@ fn clouds_read_their_values() {
         assert_eq!(errors.len(), 1, "{fields}: {errors:?}");
         assert!(errors[0].contains(says), "{fields}: {errors:?}");
     }
+}
+
+#[test]
+fn a_biome_reads_its_changes() {
+    let look = one("(biomes: {\"b:one\": (
+            sky: gray(0.75, 0.7),
+            light: (times: 0.5),
+            fog: (start: 0.2, end_least: 64.0),
+            clouds: (cover: 1.0, color: keys([(5.0, \"#010203\")])),
+        ), \"b:two\": (sky: keys([(hour: 1.0, zenith: \"#000001\", horizon: \"#000002\")]))},
+        blend: (blocks: 8.0))")
+    .unwrap();
+    assert_eq!(
+        look.blend,
+        Blend {
+            blocks: 8.0,
+            seconds: 1.5
+        }
+    );
+    let [(one, first), (_, second)] = &look.biomes[..] else {
+        panic!("{:?}", look.biomes);
+    };
+    assert_eq!(one, "b:one");
+    let gray = Mix::Gray {
+        level: 0.75,
+        share: 0.7,
+    };
+    assert_eq!(first.sky, Some(ColorChange::Mixed(gray)));
+    assert_eq!(first.light.unwrap().tint, [255; 3]);
+    let fog = first.fog.unwrap();
+    assert_eq!((fog.start, fog.end, fog.end_least), (Some(0.2), None, 64.0));
+    let clouds = first.clouds.as_ref().unwrap();
+    let keys = ByHour::constant([1, 2, 3]);
+    assert!(matches!(&clouds.color, Some(ColorChange::Keys(found))
+        if found.values().eq(keys.values())));
+    assert!(matches!(&second.sky, Some(ColorChange::Keys(keys)) if !keys.is_empty()));
+
+    let rules = SkyRules {
+        biomes: vec![("b:one".to_owned(), crate::skies::BiomeSky::default())],
+        ..SkyRules::default()
+    };
+    assert_eq!(look.unlisted(&rules).collect::<Vec<_>>(), ["b:two"]);
+}
+
+#[test]
+fn a_wrong_change_is_refused_with_its_place() {
+    for (fields, says) in [
+        ("sky: gray(1.5, 0.5)", "`gray`"),
+        ("sky: tint(\"red\")", "`tint`"),
+        ("sky: toward(\"#ffffff\", -0.5)", "`toward`"),
+        ("sky: keys([])", "0 hours"),
+        ("light: (times: 3.0)", "`times`"),
+        ("fog: (end: 0.0)", "`end`"),
+        ("fog: (end_least: -1.0)", "`end_least`"),
+        ("clouds: (cover: 2.0)", "`cover`"),
+        ("clouds: (height: 3)", "height"),
+        ("comes: ()", "comes"),
+    ] {
+        let errors = one(&format!("(biomes: {{\"b:one\": ({fields})}})")).unwrap_err();
+        assert_eq!(errors.len(), 1, "{fields}: {errors:?}");
+        assert!(errors[0].contains(says), "{fields}: {errors:?}");
+    }
+    let errors = one("(biomes: {\"one\": ()})").unwrap_err();
+    assert!(errors[0].contains("the name of a biome"), "{errors:?}");
+    let errors = one("(blend: (blocks: 65.0))").unwrap_err();
+    assert!(errors[0].contains("`blocks`"), "{errors:?}");
+}
+
+/// An add-on gives a biome its sky, or gives another to one the game changes, and touches nothing else.
+#[test]
+fn another_pack_changes_a_biome() {
+    let game: &[(&str, &str)] = &[(
+        "day.ron",
+        "(biomes: {\"b:one\": (light: (times: 0.5)), \"b:two\": (light: (times: 0.6))})",
+    )];
+    let more: &[(&str, &str)] = &[(
+        "more.ron",
+        "(extends: \"a:day\", biomes: {\"b:two\": (light: (times: 0.7)), \"b:three\": ()})",
+    )];
+    let looks = load(&[("a", &[], game), ("b", &["a"], more)]).unwrap();
+    let times: Vec<_> = (looks["a:day"].biomes.iter())
+        .map(|(name, change)| (name.as_str(), change.light.map(|light| light.times)))
+        .collect();
+    assert_eq!(
+        times,
+        [
+            ("b:one", Some(0.5)),
+            ("b:three", None),
+            ("b:two", Some(0.7))
+        ]
+    );
+    // Two that do not know each other.
+    let errors = load(&[("a", &[], game), ("b", &["a"], more), ("c", &["a"], more)]).unwrap_err();
+    assert!(errors.iter().all(|error| error.contains("already said")));
+    assert_eq!(errors.len(), 2, "{errors:?}");
 }
 
 /// An add-on hangs a disc of its own beside the game's; a second that leads, or that has phases, is

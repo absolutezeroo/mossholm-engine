@@ -12,8 +12,8 @@ use game_content::skies::looks::CloudLook;
 use game_sim::TICK_HZ;
 
 use self::pattern::{Pattern, SIDE};
+use super::biomes::follow_biomes;
 use super::hour::Moment;
-use crate::shading::fog::fit_fog;
 use crate::shading::sky::DrawnSky;
 use crate::shading::sky::clouds::{CloudMaterial, CloudsMaterial};
 use crate::shading::sky::options::{Clouds, SkySettings};
@@ -116,7 +116,7 @@ pub(super) fn plugin(app: &mut App) {
     app.init_resource::<CloudsNow>().add_systems(
         PostUpdate,
         place
-            .after(fit_fog)
+            .after(follow_biomes)
             .before(TransformSystems::Propagate)
             .before(VisibilitySystems::VisibilityPropagate),
     );

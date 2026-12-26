@@ -67,5 +67,33 @@
             (19.5, "#222c4a"),
         ],
     ),
+    // What a biome of `skies/day.ron` changes, shared with those around by how near they are.
+    biomes: {
+        // Greener and hazier, with a night of its own.
+        "core:jungle": (
+            sky: keys([
+                (hour: 5.0, zenith: "#08181c", horizon: "#16302f"),
+                (hour: 6.0, zenith: "#4f7f9a", horizon: "#a8b8a0", lit: "#f0c898"),
+                (hour: 7.5, zenith: "#7fb6e6", horizon: "#cfe6d8"),
+                (hour: 17.0, zenith: "#7fb6e6", horizon: "#cfe6d8"),
+                (hour: 18.0, zenith: "#4a6a88", horizon: "#a0a08c", lit: "#f0a878"),
+                (hour: 19.5, zenith: "#08181c", horizon: "#16302f"),
+            ]),
+            light: (times: 0.95),
+            fog: (start: 0.40),
+        ),
+        // Dust in the air.
+        "core:desert": (
+            sky: tint("#fff2d8"),
+            light: (tint: "#fff6e6"),
+            fog: (start: 0.50),
+            clouds: (cover: 0.10),
+        ),
+        "core:snowy_taiga": (
+            sky: gray(1.0, 0.30),
+            fog: (start: 0.45),
+        ),
+    },
+    blend: (blocks: 24.0, seconds: 1.5),
     // No `fog`: clear weather starts it where the player's settings say.
 )

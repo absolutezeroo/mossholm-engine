@@ -75,6 +75,12 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     does a disc near the horizon stay whole behind them? Options, Video, Clouds: off, flat, boxes. Then the cost:
     `cargo xtask fly-bench` with boxes and with off.
 
+11j. **A sky for each biome** (ADR 0080, step 11). Neither built nor tested yet. Walk then fly from the plains into a
+    jungle, a desert and a snowy forest, at noon and at night: does the sky change without a step one can see,
+    neither too late nor too early (24 blocks around, 1.5 seconds: `blend` in the look's file, F3+A)? Are the
+    three skies right: greener and hazy, dusty with few clouds, paler and grey? Teleport from one to another:
+    the change must take its second and a half. Along a jagged border nothing may flicker.
+
 ## The player (10 minutes)
 
 12. **Character.** Its look from every side, its face and hair, in the hand and in third person.
