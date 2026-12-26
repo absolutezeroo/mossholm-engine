@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use game_protocol::{ItemId, SlotAction, WireStack};
 use game_voxel::ItemTypeId;
 
-use super::{Pick, clicked, place};
+use super::{Pick, clicked, place, split, spreads};
 use crate::net::inventory::InventoryMirror;
 
 fn count(n: u16) -> NonZeroU16 {
@@ -93,4 +93,25 @@ fn a_double_click_gathers_and_a_stack_gone_is_let_go() {
         ..pick
     });
     assert_eq!(click(gone, 2, false, 1), (None, None));
+}
+
+#[test]
+fn a_drag_spreads_a_whole_stack_over_the_slots_it_takes() {
+    let mirror = inventory();
+    let (_, picked) = click(None, 0, false, 1);
+    let pick = picked.unwrap();
+    // Not its own slot, nor another type, nor a slot twice.
+    assert!(spreads(&mirror, pick, &[], 2));
+    assert!(!spreads(&mirror, pick, &[], 0));
+    assert!(!spreads(&mirror, pick, &[], 1));
+    assert!(!spreads(&mirror, pick, &[2], 2));
+    // Half a stack is not spread.
+    let (_, half) = click(None, 0, true, 1);
+    assert!(!spreads(&mirror, half.unwrap(), &[], 2));
+
+    assert_eq!(split(&mirror, pick, vec![2]), None);
+    assert!(
+        matches!(split(&mirror, pick, vec![2, 3]), Some(SlotAction::Split { from, over })
+            if from.at == place(0) && over.as_slice() == [place(2), place(3)]),
+    );
 }

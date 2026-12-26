@@ -227,6 +227,14 @@ pub struct SlotLook {
     pub wear_height: Option<u16>,
     /// The side of the slot the bar runs along.
     pub wear_edge: Option<Direction>,
+    /// The height of the item's name, shown while the pointer is on the slot.
+    pub tip_size: Option<u16>,
+    /// The colour of that name.
+    pub tip_color: Option<String>,
+    /// The colour behind that name.
+    pub tip_background: Option<String>,
+    /// Where that name is, from the slot's top left corner; above the slot without it.
+    pub tip_at: Option<Offset>,
 }
 
 impl SlotLook {
@@ -250,6 +258,10 @@ impl SlotLook {
             wear_color: text(&self.wear_color, &base.wear_color),
             wear_height: self.wear_height.or(base.wear_height),
             wear_edge: self.wear_edge.or(base.wear_edge),
+            tip_size: self.tip_size.or(base.tip_size),
+            tip_color: text(&self.tip_color, &base.tip_color),
+            tip_background: text(&self.tip_background, &base.tip_background),
+            tip_at: self.tip_at.or(base.tip_at),
         }
     }
 }

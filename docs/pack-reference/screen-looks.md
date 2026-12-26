@@ -269,6 +269,10 @@ then the client's own. Lengths are in the look's pixels, colours `RRGGBB` or `RR
 | `wear_color` | text | allowed | The bar of what is left of a worn tool. |
 | `wear_height` | whole number, 0 to 65535 | allowed | How thick the bar is. |
 | `wear_edge` | [Direction](#direction) | allowed | The side of the slot the bar runs along. |
+| `tip_size` | whole number, 0 to 65535 | allowed | The height of the item's name, shown while the pointer is on the slot. |
+| `tip_color` | text | allowed | The colour of that name. |
+| `tip_background` | text | allowed | The colour behind that name. |
+| `tip_at` | [Offset](#offset) | allowed | Where that name is, from the slot's top left corner; above the slot without it. |
 
 ## Offset
 

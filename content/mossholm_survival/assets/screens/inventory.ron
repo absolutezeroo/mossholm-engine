@@ -4,7 +4,8 @@
 // A slot's look is set by `slot: (...)`, here for every slot or on one `SlotGrid` or `Slot`, every
 // field optional: side, image, background, border, border_width, picked, item_inset, count_size,
 // count_color, count_at: (x, y), name_chars, wear_color, wear_height, wear_edge (Up, Down, Left,
-// Right). `backdrop` colours what is behind the screen. Colours are "RRGGBB" or "RRGGBBAA".
+// Right), tip_size, tip_color, tip_background, tip_at: (x, y) (the item's name under the
+// pointer, above the slot without tip_at). `backdrop` colours what is behind the screen. Colours are "RRGGBB" or "RRGGBBAA".
 (
     backdrop: "3a2528b3",
     slot: (
@@ -14,6 +15,8 @@
         item_inset: 1,
         count_color: "ffd7a8",
         wear_color: "ffa64d",
+        tip_color: "ffd7a8",
+        tip_background: "45292af2",
     ),
     root: (
         kind: Panel,

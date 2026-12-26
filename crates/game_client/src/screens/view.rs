@@ -154,6 +154,7 @@ impl Skin<'_> {
                 index,
             },
             SlotStyle(style),
+            Hovered::default(),
             background,
             border,
         )

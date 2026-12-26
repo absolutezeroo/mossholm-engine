@@ -6,7 +6,8 @@
 //!   preview standing for the server, later a mod's script.
 //! - `view`: the nodes of a look, and what keeps them in step with the state.
 //! - `slots`: the player's stacks written into the slots.
-//! - `pick`: the clicks on the slots, asked of the server as slot actions.
+//! - `pick`: the clicks and drags on the slots, asked of the server as slot actions.
+//! - `tip`: the name of the item under the pointer.
 //! - `server`: the screen the server opened.
 //! - `preview`: the development preview (F3+U), which reads the packs' screen files on a task
 //!   and shows them with made-up values.
@@ -21,6 +22,7 @@ mod slots;
 mod state;
 #[cfg(test)]
 mod tests;
+mod tip;
 mod view;
 
 pub(crate) use slots::{ItemIcons, Shown, SlotContent, draw_stack, left};
@@ -69,6 +71,7 @@ pub fn plugin(app: &mut App) {
     app.init_resource::<crate::texts::Texts>()
         .init_resource::<server::ServerScreen>()
         .init_resource::<pick::Picked>()
+        .init_resource::<pick::Dragged>()
         .init_resource::<ItemIcons>()
         // Also registered by `net::inventory`, which a headless screen test has not.
         .add_message::<crate::net::inventory::ScreenTold>()
@@ -83,7 +86,9 @@ pub fn plugin(app: &mut App) {
                 view::rescale,
                 view::sync.in_set(ScreenView),
                 slots::fill_slots.in_set(ScreenView),
+                pick::drag,
                 pick::mark_picked,
+                tip::name_hovered,
                 view::picture_buttons,
             )
                 .chain()
