@@ -98,6 +98,15 @@ A texture, the whole of it or the part a number reveals.
 | `texture` | text | refused | `stem` of this pack, or `pack:stem`. |
 | `fill` | [Fill](#fill) | allowed | Shows only a part of it, as far as a number goes; the image then needs a width and a height in pixels. |
 
+### `Icon`
+
+The picture of the item of the `List` it is in, where the game gives its items one. In a menu
+only; it needs a width and a height.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `blinks_s` | whole number, 0 to 65535 | allowed | Over the last of its item's time, this many seconds, it comes and goes; steady without. |
+
 ### `Button`
 
 What a player clicks; `on_click` says what it does.
@@ -157,10 +166,12 @@ world opened to the LAN is reached.
 ### `Progress`
 
 A bar filled as far as what the menu waits for has come, not drawn while there is
-nothing to measure. A menu's only; its `layout` gives its width and its height.
+nothing to measure; in a display over the game, as far as a gauge is. In those two only; its
+`layout` gives its width and its height.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
+| `value` | text | allowed | The gauge it shows. In a display over the game only, where it is needed. |
 | `color` | text | allowed | The filled part, written as a `color`; `text` without. |
 | `back` | text | allowed | The rest of it; `faint_text` without. |
 

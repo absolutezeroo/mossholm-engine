@@ -19,6 +19,8 @@ A file is in RON. A field that is not listed is refused with its line and column
 | [`skies/<name>.ron`](skies.md) | The day and the weather of a sky: its rules. |
 | [`assets/skies/<name>.ron`](sky-looks.md) | What a sky looks like, hour by hour, by biome and by weather. |
 | [`assets/particles/<name>.ron`](particles.md) | An effect of particles, and where it appears by itself. |
+| [`assets/statuses/<name>.ron`](status-looks.md) | How a status is seen and heard: its icon and name, its colours, particles and sounds. |
+| [`assets/harms/<name>.ron`](harm-looks.md) | What is seen and heard of a player a harm strikes. |
 | [`assets/sounds/<name>.ron`](sounds.md) | A sound: its recordings, and how they are heard. |
 | [`assets/sound_sets/<name>.ron`](sound-sets.md) | What a kind of block sounds like. |
 | [`assets/ambiences/<name>.ron`](ambiences.md) | A sound of a place, and what the place must be like. |
@@ -28,7 +30,11 @@ A file is in RON. A field that is not listed is refused with its line and column
 | [`client_actions.ron`](client-actions.md) | Keys a pack adds to the player's options. |
 | [`assets/blocks/<name>.ron`](block-looks.md) | How a block looks. |
 | [`assets/textures/<path>.mossmeta`](textures.md) | How a texture is animated, glows or repeats. |
+| [`gauges/<name>.ron`](gauges.md) | What is measured of a player: its bounds and what makes it go up or down. |
+| [`harms/<name>.ron`](harms.md) | A kind of harm: the gauge it takes from, and whether a fall does it. |
+| [`statuses/<name>.ron`](statuses.md) | What lasts on a player: the gauges it moves, how it changes the way the body moves. |
 | [`assets/animations/<name>.ron`](animations.md) | What a character plays. |
 | [`assets/items/<name>.ron`](item-looks.md) | How an item looks in the hand. |
 | [`assets/screens/<name>.ron`](screen-looks.md) | A screen, on the client's side: its layout. |
+| [`assets/ui/hud/<name>.ron`](displays.md) | What shows over the game of the player's gauges. |
 | [`assets/lang/<code>.ron`](languages.md) | The texts of a language. |

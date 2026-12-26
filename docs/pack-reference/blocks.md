@@ -659,6 +659,30 @@ type (root list only).
 | `compares` | [SignalCompared](#signalcompared) | allowed |
 | `conducts` | `true` or `false` | allowed |
 
+### `hurts`
+
+It harms a body that touches it, on its side, standing on it or in its cell when nothing of it
+collides (ADR 0086). `harm`: the kind of harm, `pack:name`, a file of `harms/`; `amount`: how
+much it takes each time; `every_ms` (500, from 100 to 600000): how long before it may harm the
+same body again, all the blocks of that harm together; `sneaking_safe` (false): a body that
+sneaks takes none.
+
+| Field | Value | Left out |
+|---|---|---|
+| `harm` | text | refused |
+| `amount` | number | refused |
+| `every_ms` | whole number, 0 or more | allowed |
+| `sneaking_safe` | `true` or `false` | allowed |
+
+### `cushions`
+
+A fall onto it harms less (ADR 0086): by `percent` hundredths, 100 for no harm at all. Of the
+blocks a body lands on at once, the one that takes the most counts.
+
+| Field | Value | Left out |
+|---|---|---|
+| `percent` | whole number, 0 to 255 | refused |
+
 ### `script`
 
 A mod's server-side logic (ADR 0013): never read by the client nor by prediction.
@@ -874,16 +898,16 @@ milliseconds, terminal speeds in blocks per second (0 to 20). Compiled into
 
 ## FluidContact
 
-What a fluid does to a body in it (ADR 0047): server data, acting once health and fire
-exist.
+What a fluid does to a body in it (ADR 0047, ADR 0086): server data.
 
 | Field | Value | Left out | What it does |
 |---|---|---|---|
 | `breathable` | `true` or `false` | refused | A body whose eyes are in it can breathe. |
-| `damage` | whole number, 0 to 255 | refused | Health points it takes per second from a body in it (0 to 100). |
-| `ignites` | `true` or `false` | refused | It sets a body in it on fire. |
-| `extinguishes` | `true` or `false` | refused | It puts out a burning body in it. |
+| `damage` | whole number, 0 to 255 | refused | How much its `harm` takes per second from a body in it (0 to 100). |
+| `gives` | text | allowed | The status a body in it has, `pack:name`, a file of `statuses/`: it starts again while the body is there, and lasts its time once it is out. One of a second at least, or without an end. |
+| `ends` | list of text | allowed | The statuses it ends, 16 at most, never the one it gives. |
 | `resets_fall` | `true` or `false` | refused | Falling into it cancels the fall's damage. |
+| `harm` | text | allowed | The kind of harm its `damage` is, `pack:name`, a file of `harms/`; needed with a `damage`. |
 
 ## FluidReaction
 
