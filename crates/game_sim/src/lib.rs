@@ -6,6 +6,7 @@
 
 mod ambiguity;
 mod appearance;
+mod day;
 mod edit;
 mod mining;
 mod physics;
@@ -18,6 +19,10 @@ mod test_app;
 
 pub use ambiguity::{Ambiguity, ambiguities};
 pub use appearance::{appearance_of, look_of, resolve_appearance};
+pub use day::{
+    DAY_HOURS, DayAnchor, DayMoment, DayPart, DayParts, DayPartsError, HOUR, HOURS_PER_THOUSANDTH,
+    MAX_DAY_PARTS, MAX_PART_TICKS, MAX_RATE, NORMAL_RATE,
+};
 pub use edit::{
     Applied, CellChange, EDIT_COOLDOWN_TICKS, Edit, EditCooldown, EditError, MAX_PLACE_STEPS,
     Obstruction, PlaceBranch, PlaceObserver, PlaceStep, PlaceTrace, Resolution, change_whole,
