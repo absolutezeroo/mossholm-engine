@@ -18,6 +18,8 @@ Contents of an `assets/items/<name>.ron` file.
 | `model` | text | allowed | A `.glb` from the pack's folder. |
 | `picture` | text | allowed | A square `.png` from the pack's folder, its item drawn along the diagonal: the grip near the lower left, the head at the upper right, the edge it strikes with on the upper left. |
 | `hand` | [HandPlace](#handplace) | allowed | How the item is held: its size and its place in the hand. |
+| `first_person` | [HandPlace](#handplace) | allowed | How its own player sees it held in first person, where that is not as `hand` says: the arm is raised in front of the eyes there. |
+| `icon` | [IconPlace](#iconplace) | allowed | How the block it places is drawn in a slot, for an item without a model nor a picture of its own. |
 
 ## HandPlace
 
@@ -28,3 +30,13 @@ How the hand holds an item, over what its kind (a model, a picture, a block) has
 | `turn` | `(…)` of 3 × number | allowed | Degrees about x, then y, then z, from an arm that hangs. |
 | `offset` | `(…)` of 3 × number | allowed | Where its origin is from the middle of the hand, in blocks, the player facing -Z. |
 | `size` | number | allowed | Times as large as drawn; a picture is a block a side. |
+
+## IconPlace
+
+How a slot shows the block an item places: as it is in the world, seen from above one of its corners, unless this says otherwise.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `turn` | `(…)` of 3 × number | allowed | Degrees about x, y and z, turned about y first, then x, then z, from its side towards +Z seen straight; `(30, -45, 0)` when left out. |
+| `size` | number | allowed | Times as large as what fits the slot; 1 when left out. |
+| `flat` | true or false | allowed | Its side towards +Z alone, as a flat picture. A block made only of slanted sheets always is. |

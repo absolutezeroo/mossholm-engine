@@ -1416,12 +1416,15 @@ Bevy game client: voxel rendering (ADR 0044's plain shading), input, local playe
 - **`character::held`** `crates/game_client/src/character/held.rs`: The item in each player's hand (ADR 0023, ADR 0074): a child of the bone that holds it (`item_r`), so that it follows every layer of the pose.
   - uses: `game_voxel::item`, `game_content::item_looks`, `game_sim::world`, `character::held::icons`, `character::held::shape`, `character::light`, `character::material`, `character::reload`, `character::spawn`, `content`, `net::players::smoothing`, `player::control`, `player::control::hand`, `schedule`, `shading::lighting`, `terrain::chunks`, `terrain::textures`
   - used by: `character`, `character::held::icons`, `character::parts`, `character::reload`
-- **`character::held::icons`** `crates/game_client/src/character/held/icons.rs`: The flat picture of each item of the inventory and of the block bar, for their slots: what its pack draws it from (`assets/items/`), else a side of the block it places.
+- **`character::held::icons`** `crates/game_client/src/character/held/icons.rs`: The picture of each item of the inventory and of the block bar, for their slots: what its pack draws it from (`assets/items/`), else the block it places, as it is in the world (`shape::block_icon`).
   - uses: `game_voxel::item`, `game_content::item_looks`, `game_sim::world`, `character::held`, `character::held::shape`, `net::inventory`, `player::control::hotbar`, `screens::slots`, `terrain::chunks`, `terrain::textures`
   - used by: `character::held`
 - **`character::held::shape`** `crates/game_client/src/character/held/shape.rs`: The meshes of the items made here: a picture given thickness, and a block as small as a hand holds it.
   - uses: `game_voxel::appearance`, `game_voxel::appearance::model`, `game_voxel::appearance::offset`, `game_voxel::chunk::storage`, `game_voxel::mesher`, `game_voxel::registry`, `game_voxel::registry::signal`, `game_voxel::spatial::raycast`, `content`, `terrain::textures`
-  - used by: `character::held`, `character::held::icons`
+  - used by: `character::held`, `character::held::icons`, `character::held::shape::icon`
+- **`character::held::shape::icon`** `crates/game_client/src/character/held/shape/icon.rs`: A block drawn for a slot as it is in the world, seen from above one of its corners.
+  - uses: `game_content::item_looks`, `character::held::shape`, `shading`
+  - used by: `character::held::shape`
 - **`character::light`** `crates/game_client/src/character/light.rs`: Characters lit by the terrain (ADR 0042): each `Character`'s meshes carry, in their `MeshTag`, the light of the cell at the character's eyes (`TerrainLight`), which `character.wesl` reads, with the rows of the colour laid over it (`Tinted`, ADR 0086) and of its look; with the local held light they light as the terrain does, dark in a cave, lit by a light-emitting block.
   - uses: `game_sim::physics::body`, `character::looks`, `character::spawn`, `coords`, `net::players::smoothing`, `shading::frame_light`, `shading::tints`, `terrain::light`, `units`
   - used by: `character`, `character::held`, `character::looks`, `character::parts`

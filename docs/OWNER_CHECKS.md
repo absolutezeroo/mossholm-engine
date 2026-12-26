@@ -177,7 +177,7 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     a ladder; fly.
 14. **Items.** `/give` a tool; leave and come back. In third person: each tool, a block and a plant in
     the hand, standing, walking and mining; place a block and see the arm go out. `I` opens the
-    inventory, which shows what was given, each item with its picture and a used tool with a bar (left click picks a stack up and puts it down or swaps it, right click takes half then puts one down, a double click gathers); `I` or Escape closes it, and `I`
+    inventory, which shows what was given, each item with its picture (a block as a cube seen from a corner, as in the bar) and a used tool with a bar (left click picks a stack up and puts it down or swaps it, right click takes half then puts one down, a double click gathers); `I` or Escape closes it, and `I`
     opens it again. A wooden tool is gone from it after 60 blocks mined with it.
     In a world without cheats, 1 to 9 pick from the first places of the inventory, placing a block
     takes one, and nothing is placed without it.

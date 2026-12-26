@@ -50,9 +50,9 @@ use crate::content::{ItemsInHand, PlayerCharacter, PlayerCharacters};
 use crate::net::ServerPacks;
 use crate::screens::ContentDir;
 
-#[cfg(test)]
-pub(crate) use animation::shipped_clips;
 pub(crate) use animation::{AnimationSettings, PosesCharacters, animate};
+#[cfg(test)]
+pub(crate) use animation::{carrying_hand, shipped_clips};
 pub(crate) use assets::CharacterKit;
 pub use spawn::Character;
 

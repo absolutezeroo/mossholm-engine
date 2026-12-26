@@ -45,6 +45,17 @@ fn a_look_is_a_model_a_picture_or_the_block_placed() {
     assert_eq!(hand.offset, None);
 }
 
+/// What is said of one view is not said of the other: the reader falls back by itself.
+#[test]
+fn the_first_person_has_a_place_of_its_own() {
+    let looks = load(&[("a.ron", "(first_person: (turn: (1, 2, 3)))")]).unwrap();
+    let look = &looks["mod:a"];
+    assert_eq!(look.first_person.turn, Some([1.0, 2.0, 3.0]));
+    assert_eq!(look.first_person.size, None);
+    assert_eq!(look.hand, HandPlace::default());
+    assert_eq!(look.icon, IconPlace::default());
+}
+
 #[test]
 fn each_rule_refuses_and_names_the_file() {
     for (name, src, expected) in [
@@ -59,6 +70,19 @@ fn each_rule_refuses_and_names_the_file() {
         ("a.ron", "(hand: (offset: (0, 0, -3)))", "`offset`"),
         ("a.ron", "(hand: (size: 0))", "`size`"),
         ("a.ron", "(hand: (size: inf))", "`size`"),
+        (
+            "a.ron",
+            "(first_person: (size: 9))",
+            "`first_person`: a `size`",
+        ),
+        ("a.ron", "(icon: (turn: (0, 400, 0)))", "`icon`: a `turn`"),
+        ("a.ron", "(icon: (size: 0))", "`icon`: a `size`"),
+        ("a.ron", "(icon: (offset: (0, 0, 0)))", "offset"),
+        (
+            "a.ron",
+            r#"(picture: "a.png", icon: (flat: true))"#,
+            "of a block",
+        ),
         ("a.ron", "(colour: 3)", "colour"),
     ] {
         let said = refusal(name, src);
@@ -77,6 +101,8 @@ fn what_is_never_seen_is_told() {
     let look = |drawn: ItemDrawn| ItemLook {
         drawn,
         hand: HandPlace::default(),
+        first_person: HandPlace::default(),
+        icon: IconPlace::default(),
         file: "f.ron".to_owned(),
     };
     let told = |looks: &[(&str, ItemDrawn)]| {

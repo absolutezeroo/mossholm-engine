@@ -1,5 +1,8 @@
 //! The meshes of the items made here: a picture given thickness, and a block as small as a hand
-//! holds it. Pure: pixels and boxes in, a mesh and its texture out.
+//! holds it. Pure: pixels and boxes in, a mesh and its texture out. The picture of a block for a slot is
+//! drawn from the same faces ([`icon`]).
+
+mod icon;
 
 use std::f32::consts::FRAC_1_SQRT_2;
 
@@ -8,6 +11,7 @@ use bevy::image::ImageSampler;
 use bevy::mesh::{Indices, PrimitiveTopology};
 use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
+use game_content::item_looks::IconPlace;
 use game_voxel::{
     BlockFlags, BlockId, BlockRegistry, Face,
     appearance::{BlockAppearances, FaceFlags, FaceTexture, MODEL_UNITS, ModelQuad, Moved},
@@ -16,6 +20,7 @@ use game_voxel::{
 };
 
 use crate::content::ItemPicture;
+use crate::shading::ShadingLook;
 use crate::terrain::textures::{BlockPixels, TEXTURE_SIZE};
 
 /// The alpha from which a pixel is there.
@@ -33,6 +38,15 @@ pub struct Shape {
     pub mesh: Mesh,
     pub image: Image,
     pub alpha: AlphaMode,
+}
+
+/// A block's faces and the image they read, not given to the renderer yet.
+struct Built {
+    faces: Faces,
+    width: u32,
+    height: u32,
+    rgba: Vec<u8>,
+    alpha: AlphaMode,
 }
 
 /// Flat faces, each of four vertices of its own.
@@ -200,6 +214,35 @@ pub fn of_block(
     pixels: &BlockPixels,
     block: BlockId,
 ) -> Option<Shape> {
+    let built = build(blocks, looks, pixels, block)?;
+    Some(Shape {
+        mesh: built.faces.mesh(),
+        image: image(built.width, built.height, built.rgba),
+        alpha: built.alpha,
+    })
+}
+
+/// The picture of `block` for a slot, as [`icon::draw`] says; its side towards +Z where that draws nothing.
+pub fn block_icon(
+    blocks: &BlockRegistry,
+    looks: &BlockAppearances,
+    pixels: &BlockPixels,
+    block: BlockId,
+    place: IconPlace,
+    look: &ShadingLook,
+) -> Option<Image> {
+    let built = build(blocks, looks, pixels, block);
+    built
+        .and_then(|built| icon::draw(&built, place, look))
+        .or_else(|| face_image(blocks, looks, pixels, block))
+}
+
+fn build(
+    blocks: &BlockRegistry,
+    looks: &BlockAppearances,
+    pixels: &BlockPixels,
+    block: BlockId,
+) -> Option<Built> {
     let shapes = blocks.state_shapes(block)?;
     let models = looks.models();
     let boxes = if models.is_alone(block) {
@@ -304,15 +347,17 @@ pub fn of_block(
             faces.push(corners, uvs, -normal);
         }
     }
-    Some(Shape {
-        mesh: faces.mesh(),
-        image: image(TEXTURE_SIZE * images.len() as u32, TEXTURE_SIZE, rgba),
+    Some(Built {
+        faces,
+        width: TEXTURE_SIZE * images.len() as u32,
+        height: TEXTURE_SIZE,
+        rgba,
         alpha,
     })
 }
 
-/// The side of `block` towards +Z, flat: the picture of the item that places it.
-pub fn face_image(
+/// The side of `block` towards +Z, flat.
+fn face_image(
     blocks: &BlockRegistry,
     looks: &BlockAppearances,
     pixels: &BlockPixels,
