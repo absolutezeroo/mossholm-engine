@@ -559,6 +559,7 @@ impl<W: ScriptWorld> Script<W> {
             Event::BlocksBroken(event) => exports.call_blocks_broken(store, event),
             Event::BlocksPlaced(event) => exports.call_blocks_placed(store, event),
             Event::BlocksUsed(event) => exports.call_blocks_used(store, event),
+            Event::BlocksSignalled(event) => exports.call_blocks_signalled(store, event),
             Event::PlayersJoined(event) => exports.call_players_joined(store, *event),
             Event::PlayersLeft(event) => exports.call_players_left(store, *event),
             Event::ScreensPressed(event) => exports.call_screens_pressed(store, event),

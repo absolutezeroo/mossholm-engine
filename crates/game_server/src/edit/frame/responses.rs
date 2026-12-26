@@ -199,7 +199,12 @@ impl FrameEdits {
         let start = self.records.len();
         if let Some(to) = run.to {
             match self.change(ctx, bodies, run.at, run.from, to) {
-                Changing::Made(_) => self.answered.made(start..self.records.len(), next),
+                Changing::Made(_) => {
+                    if matches!(event, Event::Signal(_) | Event::Pulse(_)) {
+                        self.reached.push((run.at, to));
+                    }
+                    self.answered.made(start..self.records.len(), next);
+                }
                 Changing::Later => {
                     responses.put_off = responses.put_off.saturating_add(1);
                     let due = ctx.now.saturating_add(limits.retry_ticks.max(1));

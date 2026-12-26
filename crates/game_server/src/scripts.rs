@@ -30,14 +30,16 @@ use bevy::prelude::*;
 use game_content::script_api;
 use game_persistence::{ModEntry, ModSpace};
 use game_script::{
-    ContainersPutEvent, ContainersTakenEvent, EmotesAskedEvent, Event, GaugesReachedEvent, Guest,
-    HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, Limits, PlayersJoinedEvent,
-    PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensPressedEvent, ScriptHost, StatusesEndedEvent,
-    StatusesStartedEvent,
+    BlocksSignalledEvent, ContainersPutEvent, ContainersTakenEvent, EmotesAskedEvent, Event,
+    GaugesReachedEvent, Guest, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, Limits,
+    PlayersJoinedEvent, PlayersLeftEvent, Pos, ScreensClosedEvent, ScreensPressedEvent, ScriptHost,
+    StatusesEndedEvent, StatusesStartedEvent,
 };
-use game_sim::GaugeNames;
+use game_sim::{Blocks, GaugeNames};
 
-use crate::edit::{Deed, EditJudge, FrameEdits, apply_edit_requests, settle_edits};
+use crate::edit::{
+    Deed, EditJudge, FrameEdits, apply_edit_requests, send_edit_results, settle_edits,
+};
 use crate::emotes::EmoteAsked;
 use crate::gauges::{Became, BodyRules, News};
 use crate::inventory::ContainerUsed;
@@ -247,6 +249,15 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
                 .before(settle_edits)
                 .in_set(ServerSet::Intents),
         )
+        .add_systems(
+            Update,
+            hear_signals
+                .after(settle_edits)
+                .after(crate::inventory::wear_tools)
+                .before(send_edit_results)
+                .in_set(ServerSet::Intents)
+                .run_if(crate::shutdown::running),
+        )
         .insert_resource(Scripts(host))
         .init_resource::<Heard>()
         .add_observer(came)
@@ -266,6 +277,38 @@ pub fn insert_scripts(app: &mut App, scripts: &[PackScript], kept: &[ModEntry]) 
                 // A world being saved stops changing.
                 .run_if(crate::shutdown::running),
         );
+}
+
+/// The scripts that blocks name hear the signals that changed them this frame, before the frame
+/// is sent and emptied.
+fn hear_signals(
+    mut frame: ResMut<'_, FrameEdits>,
+    blocks: Res<'_, Blocks>,
+    scripted: Option<Res<'_, BlockScripts>>,
+    mut heard: ResMut<'_, Heard>,
+) {
+    let reached = frame.take_reached();
+    let Some(scripted) = scripted.filter(|_| !reached.is_empty()) else {
+        return;
+    };
+    heard.take_deeds(&mut frame);
+    for (cell, block) in reached {
+        let Some(name) = blocks.name(block) else {
+            continue;
+        };
+        let kind = name.split_once('[').map_or(name, |(kind, _)| kind);
+        let Some(named) = scripted.0.get(kind) else {
+            continue;
+        };
+        let at = Pos {
+            x: cell.x,
+            y: cell.y,
+            z: cell.z,
+        };
+        let block = name.to_owned();
+        let event = Event::BlocksSignalled(BlocksSignalledEvent { at, block });
+        heard.0.push(Happened::Told(named.script.clone(), event));
+    }
 }
 
 fn came(

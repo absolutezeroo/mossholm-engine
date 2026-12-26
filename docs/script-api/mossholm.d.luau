@@ -92,6 +92,14 @@ export type BlocksUsedEvent = {
 	block: BlockName,
 }
 
+--- A signal changed a block that names this script (`script(id: ..)`): a block that reads one, as it comes or goes. That script alone hears it. To send one, `blocks.set` a block that gives a signal, in the state where it does.
+export type BlocksSignalledEvent = {
+	--- The block's cell.
+	at: Pos,
+	--- What is there now.
+	block: BlockName,
+}
+
 --- A player is now in the world.
 export type PlayersJoinedEvent = {
 	--- The player.
@@ -307,6 +315,8 @@ declare blocks: {
 	on_placed: (handler: (event: BlocksPlacedEvent) -> ()) -> (),
 	--- A player used a block that answers to it: one with an `interact`, whose `action: use` changes nothing.
 	on_used: (handler: (event: BlocksUsedEvent) -> ()) -> (),
+	--- A signal changed a block that names this script (`script(id: ..)`): a block that reads one, as it comes or goes. That script alone hears it. To send one, `blocks.set` a block that gives a signal, in the state where it does.
+	on_signalled: (handler: (event: BlocksSignalledEvent) -> ()) -> (),
 	--- The block of a cell, nothing where the world is not loaded or ends.
 	get: (at: Pos) -> BlockName?,
 	--- The `params` a block's `script` component gives this script, nothing for a block without one or with another script's.

@@ -1242,3 +1242,18 @@ fn a_script_reads_where_a_player_looks_and_what_its_slots_hold() {
         ]
     );
 }
+
+#[test]
+fn a_script_hears_a_signal_reach_a_block_of_its_own() {
+    let mut host = loaded(r#"blocks.on_signalled(function(e) print(e.at.x, e.block) end)"#);
+    let at = Pos { x: 1, y: 2, z: 3 };
+    let block = "ns:block[lit=true]".to_owned();
+    host.tell(
+        "ns:test",
+        Event::BlocksSignalled(BlocksSignalledEvent { at, block }),
+    );
+    let tick = run(&mut host);
+    assert_eq!(tick.failures, []);
+    let lines: Vec<&str> = tick.lines.iter().map(|(_, line)| line.as_str()).collect();
+    assert_eq!(lines, ["1\tns:block[lit=true]"]);
+}

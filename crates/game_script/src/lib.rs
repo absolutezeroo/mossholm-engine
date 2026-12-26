@@ -17,13 +17,13 @@ mod storage;
 mod timers;
 
 pub use bindings::{
-    BlocksBreakingEvent, BlocksBrokenEvent, BlocksPlacedEvent, BlocksPlacingEvent, BlocksUsedEvent,
-    BlocksUsingEvent, Command, CommandsTypedEvent, ContainersLoadedEvent, ContainersPutEvent,
-    ContainersPuttingEvent, ContainersTakenEvent, ContainersTakingEvent, EmotesAskedEvent,
-    GaugesReachedEvent, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, Hook,
-    PlayersJoinedEvent, PlayersLeftEvent, PlayersTellCommand, Pos, ScreensClosedEvent,
-    ScreensPressedEvent, ServerRefusedEvent, Stack, StatusesEndedEvent, StatusesStartedEvent,
-    TimePartEvent, TimersFiredEvent, WeatherChangedEvent,
+    BlocksBreakingEvent, BlocksBrokenEvent, BlocksPlacedEvent, BlocksPlacingEvent,
+    BlocksSignalledEvent, BlocksUsedEvent, BlocksUsingEvent, Command, CommandsTypedEvent,
+    ContainersLoadedEvent, ContainersPutEvent, ContainersPuttingEvent, ContainersTakenEvent,
+    ContainersTakingEvent, EmotesAskedEvent, GaugesReachedEvent, HarmsDealtEvent, HarmsDiedEvent,
+    HarmsRespawnedEvent, Hook, PlayersJoinedEvent, PlayersLeftEvent, PlayersTellCommand, Pos,
+    ScreensClosedEvent, ScreensPressedEvent, ServerRefusedEvent, Stack, StatusesEndedEvent,
+    StatusesStartedEvent, TimePartEvent, TimersFiredEvent, WeatherChangedEvent,
 };
 pub use event::Event;
 pub use host::{Asked, Failure, Guest, LoadError, Refused, ScriptHost, ScriptStats, Tick};

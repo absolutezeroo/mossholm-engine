@@ -199,6 +199,8 @@ pub(crate) struct FrameEdits {
     sounds: Vec<SoundStarted>,
     /// What players did with blocks, for the mods' scripts.
     deeds: Vec<Deed>,
+    /// The blocks a signal changed, with what each became, for the mods' scripts.
+    reached: Vec<(BlockPos, BlockId)>,
     /// The columns above which the sky opened or closed, by the chunk that is under it
     /// ([`FrameEdits::update_sky`]): of the frame, and of the chunks that came since the last one.
     turned: std::collections::BTreeMap<ChunkPos, game_voxel::chunk::ColumnMask>,
@@ -273,6 +275,11 @@ impl FrameEdits {
     /// Keeps what a player did, for the mods' scripts.
     pub(crate) fn did(&mut self, deed: Deed) {
         self.deeds.push(deed);
+    }
+
+    /// The blocks a signal changed since the last taking.
+    pub(crate) fn take_reached(&mut self) -> Vec<(BlockPos, BlockId)> {
+        std::mem::take(&mut self.reached)
     }
 
     /// What players did since the last taking.

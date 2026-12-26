@@ -1153,7 +1153,8 @@ const std::vector<Module>& modules() {
           {"on_using", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_USING},
           {"on_broken", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_BROKEN},
           {"on_placed", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_PLACED},
-          {"on_used", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_USED}},
+          {"on_used", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_USED},
+          {"on_signalled", MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_SIGNALLED}},
          {{"get", blocks_get},
           {"set", blocks_set},
           {"refuse", blocks_refuse},
@@ -1583,6 +1584,16 @@ extern "C" bool exports_mod_containers_taking(mod_containers_taking_event_t* e,
     lua_setfield(script, -2, "slot");
     mossholm_script_api_types_containers_taking_event_free(e);
     return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_CONTAINERS_TAKING, ret, err);
+}
+
+extern "C" bool exports_mod_blocks_signalled(mod_blocks_signalled_event_t* e,
+                                             mod_list_command_t* ret, mod_string_t* err) {
+    lua_createtable(script, 0, 2);
+    push_position(script, e->at);
+    lua_setfield(script, -2, "at");
+    word("block", e->block);
+    mossholm_script_api_types_blocks_signalled_event_free(e);
+    return run(MOSSHOLM_SCRIPT_API_TYPES_HOOK_BLOCKS_SIGNALLED, ret, err);
 }
 
 extern "C" bool exports_mod_containers_put(mod_containers_put_event_t* e, mod_list_command_t* ret,

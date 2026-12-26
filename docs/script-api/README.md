@@ -48,6 +48,9 @@ The blocks of the world.
   - `player: Player`: The player.
   - `at: Pos`: The block's cell.
   - `block: BlockName`: What is there now.
+- `blocks.on_signalled(handler)`: A signal changed a block that names this script (`script(id: ..)`): a block that reads one, as it comes or goes. That script alone hears it. To send one, `blocks.set` a block that gives a signal, in the state where it does. The handler gets a `BlocksSignalledEvent`:
+  - `at: Pos`: The block's cell.
+  - `block: BlockName`: What is there now.
 
 ### Answered at once
 

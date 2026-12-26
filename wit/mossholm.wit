@@ -84,6 +84,13 @@ interface types {
         /// What is there now.
         block: block-name,
     }
+    /// A signal changed a block that names this script (`script(id: ..)`): a block that reads one, as it comes or goes. That script alone hears it. To send one, `blocks.set` a block that gives a signal, in the state where it does.
+    record blocks-signalled-event {
+        /// The block's cell.
+        at: pos,
+        /// What is there now.
+        block: block-name,
+    }
     /// Puts a block in a loaded cell. `mossholm:air` empties it.
     record blocks-set-command {
         /// The block's cell.
@@ -570,6 +577,7 @@ interface types {
         blocks-broken,
         blocks-placed,
         blocks-used,
+        blocks-signalled,
         players-joined,
         players-left,
         containers-loaded,
@@ -715,7 +723,7 @@ interface commands {
 }
 
 world mod {
-    use types.{command, hook, blocks-breaking-event, blocks-placing-event, blocks-using-event, blocks-broken-event, blocks-placed-event, blocks-used-event, players-joined-event, players-left-event, containers-loaded-event, containers-putting-event, containers-taking-event, containers-put-event, containers-taken-event, time-part-event, weather-changed-event, timers-fired-event, screens-pressed-event, screens-closed-event, gauges-reached-event, statuses-started-event, statuses-ended-event, harms-dealt-event, harms-died-event, harms-respawned-event, commands-typed-event, server-refused-event, emotes-asked-event};
+    use types.{command, hook, blocks-breaking-event, blocks-placing-event, blocks-using-event, blocks-broken-event, blocks-placed-event, blocks-used-event, blocks-signalled-event, players-joined-event, players-left-event, containers-loaded-event, containers-putting-event, containers-taking-event, containers-put-event, containers-taken-event, time-part-event, weather-changed-event, timers-fired-event, screens-pressed-event, screens-closed-event, gauges-reached-event, statuses-started-event, statuses-ended-event, harms-dealt-event, harms-died-event, harms-respawned-event, commands-typed-event, server-refused-event, emotes-asked-event};
     import blocks;
     import players;
     import items;
@@ -741,6 +749,7 @@ world mod {
     export blocks-broken: func(event: blocks-broken-event) -> result<list<command>, string>;
     export blocks-placed: func(event: blocks-placed-event) -> result<list<command>, string>;
     export blocks-used: func(event: blocks-used-event) -> result<list<command>, string>;
+    export blocks-signalled: func(event: blocks-signalled-event) -> result<list<command>, string>;
     export players-joined: func(event: players-joined-event) -> result<list<command>, string>;
     export players-left: func(event: players-left-event) -> result<list<command>, string>;
     export containers-loaded: func(event: containers-loaded-event) -> result<list<command>, string>;

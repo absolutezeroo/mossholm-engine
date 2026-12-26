@@ -72,6 +72,14 @@ pub const API: &[Module] = &[
                     field("block", Kind::Block, "What is there now."),
                 ],
             },
+            Event {
+                name: "signalled",
+                doc: "A signal changed a block that names this script (`script(id: ..)`): a \
+                      block that reads one, as it comes or goes. That script alone hears it. To \
+                      send one, `blocks.set` a block that gives a signal, in the state where it \
+                      does.",
+                fields: &[AT, field("block", Kind::Block, "What is there now.")],
+            },
         ],
         reads: &[
             Read {

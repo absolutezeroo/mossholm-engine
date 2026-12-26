@@ -582,6 +582,14 @@ Written 2026-12-26, not yet built or tested; API 0.5.0. `containers.load`, `on_l
   as for blocks. While deciding, `containers.count` and the others give nothing. Not asked: what
   scripts move, and breaking the block (`blocks.on_breaking`).
 
+### Signals
+
+`blocks.on_signalled`: a signal changed a block that reads one and names a script in its
+`script` component; that script alone hears it, a tick later. A wire changing strength is not
+told: a mod puts a block of its own that reads where it wants to hear. Sending is `blocks.set` of
+a state that gives a signal. A script so makes a clock of itself, at the pace of signals and
+within their budgets.
+
 ### What a script reads of a player and of slots
 
 `players.yaw`, `pitch`, `slot`, `items.all`, `items.slot`, `containers.slot`. Slots are counted

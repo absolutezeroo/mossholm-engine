@@ -1,13 +1,13 @@
 //! What happens in a server, as the scripts hear it.
 
 use crate::bindings::{
-    BlocksBreakingEvent, BlocksBrokenEvent, BlocksPlacedEvent, BlocksPlacingEvent, BlocksUsedEvent,
-    BlocksUsingEvent, CommandsTypedEvent, ContainersLoadedEvent, ContainersPutEvent,
-    ContainersPuttingEvent, ContainersTakenEvent, ContainersTakingEvent, EmotesAskedEvent,
-    GaugesReachedEvent, HarmsDealtEvent, HarmsDiedEvent, HarmsRespawnedEvent, Hook,
-    PlayersJoinedEvent, PlayersLeftEvent, ScreensClosedEvent, ScreensPressedEvent,
-    ServerRefusedEvent, StatusesEndedEvent, StatusesStartedEvent, TimePartEvent, TimersFiredEvent,
-    WeatherChangedEvent,
+    BlocksBreakingEvent, BlocksBrokenEvent, BlocksPlacedEvent, BlocksPlacingEvent,
+    BlocksSignalledEvent, BlocksUsedEvent, BlocksUsingEvent, CommandsTypedEvent,
+    ContainersLoadedEvent, ContainersPutEvent, ContainersPuttingEvent, ContainersTakenEvent,
+    ContainersTakingEvent, EmotesAskedEvent, GaugesReachedEvent, HarmsDealtEvent, HarmsDiedEvent,
+    HarmsRespawnedEvent, Hook, PlayersJoinedEvent, PlayersLeftEvent, ScreensClosedEvent,
+    ScreensPressedEvent, ServerRefusedEvent, StatusesEndedEvent, StatusesStartedEvent,
+    TimePartEvent, TimersFiredEvent, WeatherChangedEvent,
 };
 
 /// Something that happened, which the scripts that hear it run for.
@@ -20,6 +20,9 @@ pub enum Event {
     BlocksBroken(BlocksBrokenEvent),
     BlocksPlaced(BlocksPlacedEvent),
     BlocksUsed(BlocksUsedEvent),
+    /// For the script its block names alone
+    /// ([`ScriptHost::tell`](crate::ScriptHost::tell)).
+    BlocksSignalled(BlocksSignalledEvent),
     PlayersJoined(PlayersJoinedEvent),
     PlayersLeft(PlayersLeftEvent),
     ScreensPressed(ScreensPressedEvent),
@@ -61,6 +64,7 @@ impl Event {
             Self::BlocksBroken(_) => Hook::BlocksBroken,
             Self::BlocksPlaced(_) => Hook::BlocksPlaced,
             Self::BlocksUsed(_) => Hook::BlocksUsed,
+            Self::BlocksSignalled(_) => Hook::BlocksSignalled,
             Self::PlayersJoined(_) => Hook::PlayersJoined,
             Self::PlayersLeft(_) => Hook::PlayersLeft,
             Self::ScreensPressed(_) => Hook::ScreensPressed,

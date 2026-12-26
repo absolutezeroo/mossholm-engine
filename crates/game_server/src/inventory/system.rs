@@ -579,7 +579,7 @@ fn destroy(
 }
 
 /// Wears the tools the frame's breaks used, in the tick's batch after their blocks.
-pub(super) fn wear_tools(
+pub(crate) fn wear_tools(
     mut frame: ResMut<'_, FrameEdits>,
     selected: Query<'_, '_, &SelectedSlot>,
     mut items: ItemSystem<'_, '_>,
