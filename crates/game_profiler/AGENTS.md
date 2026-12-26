@@ -7,9 +7,11 @@ text). How each works is in its `//!` doc.
 
 - **Std only, no Bevy, no `unsafe`.** It reads the clock: `game_sim`, `game_voxel` and
   `game_worldgen` never use it (INV-05, INV-21); their callers measure around them.
-- **Names are fixed text of the code, values are numbers.** No function takes free text about what
-  is measured: a player's name, an address, a token or a path has no way into a capture. Never add
-  one that does.
+- **Names are text of the code, values are numbers**: a player's name, an address, a token or a path
+  never enters a capture. `Measure::of_system` and `of_pass` take names Bevy makes of the code (a
+  function's path, a pass) and keep them for the whole process: call them once a name, never with
+  anything read or typed. Never add another function that takes free text.
+- A system is timed only while a capture is recorded, and one run under 50 µs is counted, not drawn.
 - **Off costs one atomic load** for a scope. Pools and journeys always count (a few operations per
   task or item, never per cell): their gauges would be wrong if they started half way.
 - A scope is for work of 10 µs and more, never inside a loop over cells: two clock reads and a lock

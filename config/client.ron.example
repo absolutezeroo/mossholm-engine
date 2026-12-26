@@ -445,7 +445,7 @@
         // telemetry_max_frame_times: 1000,
         // Events a capture (game/capture) keeps per thread; beyond, the oldest go.
         // Range: 1024 to 4194304.
-        // capture_events: 262144,
+        // capture_events: 1048576,
         // Longest game/key hold, in frames.
         // Range: 1 to 36000.
         // max_key_frames: 600,

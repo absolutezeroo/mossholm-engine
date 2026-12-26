@@ -227,6 +227,8 @@ const ALLOWED_DEPS: &[(&str, &[&str])] = &[
             "game_sim",
             "game_net",
             "game_persistence",
+            "game_profiler",
+            "game_profiler_bevy",
         ],
     ),
     // Everything but persistence, world generation (INV-21) and the server (ADR 0018).
@@ -239,6 +241,7 @@ const ALLOWED_DEPS: &[(&str, &[&str])] = &[
             "game_sim",
             "game_net",
             "game_profiler",
+            "game_profiler_bevy",
         ],
     ),
     // The only crate that depends on both the client and the server (ADR 0018), and on the
@@ -256,6 +259,7 @@ const ALLOWED_DEPS: &[(&str, &[&str])] = &[
             "game_server",
             "game_client",
             "game_profiler",
+            "game_profiler_bevy",
         ],
     ),
     // Load-test bots (ADR 0030): a headless client's layer without rendering, content files
@@ -273,6 +277,8 @@ const ALLOWED_DEPS: &[(&str, &[&str])] = &[
     // Where the time goes (ADR 0077), std only: any crate that runs work may use it, but the pure
     // and the deterministic ones, which never read a clock.
     ("game_profiler", &[]),
+    // Its hold on Bevy's systems, headless.
+    ("game_profiler_bevy", &["game_profiler"]),
     // Std only.
     ("xtask", &[]),
 ];

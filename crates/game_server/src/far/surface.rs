@@ -27,6 +27,7 @@ use bevy::prelude::*;
 use bevy::tasks::futures::check_ready;
 use bevy::tasks::{Task, TaskPool, TaskPoolBuilder};
 use game_persistence::{ChunkLoads, ColumnKey, DbError, SurfaceAnswer, SurfaceEntry, SurfaceWrite};
+use game_profiler::Pool;
 use game_sim::{Tick, VoxelWorld};
 use game_voxel::{
     BlockPos, BlockRegistry, Top,
@@ -40,6 +41,9 @@ use super::edits::{changed_columns, column_index, column_top};
 use super::rings::tile_columns;
 use super::stream::TileReady;
 use crate::world::ServerSky;
+
+/// The tile builds, for the profiler (the few reads of stored rows beside them are not counted).
+static THREADS: Pool = Pool::new("far tile building");
 
 /// The server's far view state: tile revisions, the cache of built tiles, the builds in
 /// flight, the dirty tiles and this run's edited block columns.
@@ -191,13 +195,8 @@ impl ServerSurface {
     ) {
         let revision = self.revision(key);
         let run = self.run_entries(key);
-        let task = far_pool(&mut self.pool, threads).spawn(build_tile(
-            key,
-            revision,
-            TileGenerator::clone(generator),
-            loads,
-            run,
-        ));
+        let work = build_tile(key, revision, TileGenerator::clone(generator), loads, run);
+        let task = far_pool(&mut self.pool, threads).spawn(THREADS.track(work));
         self.builds.insert(key, task);
     }
 
@@ -554,6 +553,7 @@ fn far_pool(slot: &mut Option<TaskPool>, threads: usize) -> &TaskPool {
             .thread_name(FAR_THREAD_NAME.to_owned())
             .build();
         info!(threads = pool.thread_num(), "far view pool started");
+        THREADS.set_threads(pool.thread_num());
         pool
     })
 }

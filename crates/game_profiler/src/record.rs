@@ -14,6 +14,9 @@ use crate::{Item, lock, now};
 /// When the capture being recorded began; [`NONE`] when there is none.
 static SINCE: AtomicU64 = AtomicU64::new(NONE);
 const NONE: u64 = u64::MAX;
+/// A system shorter than this, in ns, is only counted: hundreds of them run each frame, and would push
+/// what matters out of the buffers.
+const SHORT_SYSTEM: u64 = 50_000;
 /// Events kept per buffer.
 static LIMIT: AtomicUsize = AtomicUsize::new(0);
 /// Every thread's buffer.
@@ -36,8 +39,20 @@ pub(crate) struct Work {
     pub name: &'static str,
     /// Its own track on the timeline, for work that spans threads.
     pub track: Option<&'static str>,
+    pub kind: Kind,
+}
+
+/// What a piece of work is, which says where a report puts it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Kind {
+    /// A scope placed by hand.
+    Scope,
     /// One turn of a loop.
-    pub is_turn: bool,
+    Turn,
+    /// A system of the engine's schedules.
+    System,
+    /// A pass of the graphics card.
+    Pass,
 }
 
 /// Something that happened on a thread.
@@ -149,6 +164,7 @@ pub(crate) fn span(work: &'static Work, started: u64, duration: u64, item: Optio
     // One begun before the capture is left out.
     if let Some(since) = since()
         && started >= since
+        && (work.kind != Kind::System || duration >= SHORT_SYSTEM)
     {
         let event = Event::Span {
             work,

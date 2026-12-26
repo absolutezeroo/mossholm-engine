@@ -16,6 +16,7 @@ use std::sync::Arc;
 
 use bevy::prelude::*;
 use game_persistence::{ChunkLoads, ColumnKey, DbError, SurfaceEntry};
+use game_profiler::Measure;
 use game_protocol::TilePayload;
 use game_voxel::{
     CHUNK_SIZE, SurfaceTile, TILE_SAMPLES, Top,
@@ -24,6 +25,13 @@ use game_voxel::{
 use game_worldgen::{TilePath, WorldGenerator};
 
 use super::rings::tile_columns;
+
+/// A tile of untouched land made, exact (the near ring) or estimated, the edits put over it, and the
+/// whole encoded and compressed.
+static EXACT: Measure = Measure::new("far.make_exact");
+static ESTIMATED: Measure = Measure::new("far.make_estimated");
+static EDITS: Measure = Measure::new("far.edits");
+static ENCODE: Measure = Measure::new("far.encode");
 
 /// The function that builds a tile of untouched land: the world's own generator in the
 /// server, a stand-in in tests. Cheap to clone (an `Arc`). The server builds tiles with a
@@ -118,7 +126,20 @@ pub(crate) async fn build_tile(
     // A panic fails this tile, not the server; the generator's caches are memos of a pure
     // function whose lock recovers from poisoning (`game_worldgen`).
     let built = catch_unwind(AssertUnwindSafe(|| {
-        let tile = apply_edits(&generator.tile(key), key, &stored, &run);
+        let make = if key.level() == MIN_TILE_LEVEL {
+            &EXACT
+        } else {
+            &ESTIMATED
+        };
+        let land = {
+            let _scope = make.scope();
+            generator.tile(key)
+        };
+        let tile = {
+            let _scope = EDITS.scope();
+            apply_edits(&land, key, &stored, &run)
+        };
+        let _scope = ENCODE.scope();
         let bytes = tile
             .encode_compressed()
             .map_err(|error| error.to_string())?;

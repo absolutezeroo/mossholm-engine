@@ -351,7 +351,7 @@ When a new term appears in the code or in an ADR, add it here.
 | **p99** | 99th percentile of a window of samples (nearest rank): the value 99 % of the samples stay at or below. Shows stutter that an average hides. | — |
 | **Scope** (profiler) | A named piece of work timed from its beginning to its end by `game_profiler` (`Measure::scope`). | An `Activity` started and disposed. |
 | **Journey** | An item followed from stage to stage across threads by `game_profiler`, its waits told apart from its work, with why it was wanted and how it ended (a chunk's mesh: neighbours, turn, thread, mesh, collect, upload). | A distributed trace of one request. |
-| **Capture** | What the profiler recorded between two moments: a timeline for Perfetto (`.pftrace`) and a page of text. | A dotnet-trace session. |
+| **Capture** | What the profiler recorded between two moments (F3+P, `game/capture`): a timeline for Perfetto (`.pftrace`) and a page of text. Two are compared with `cargo xtask profile --compare`. | A dotnet-trace session. |
 | **Budget line** | Horizontal line on a graph at the time allowed per frame or tick (16.7 ms = 60 FPS, 33.3 ms = 30 FPS or one server tick). | — |
 | **Gizmo** | Debug line drawn by Bevy (`Gizmos`), grouped by `GizmoConfigGroup` so each view toggles on its own (chunk borders, collision boxes). | `Debug.DrawLine` in Unity. |
 | **Free camera** | Client-only debug camera (F4) detached from the player, which stands still meanwhile (empty input still sent). It sees only the chunks streamed around the player. Not *fly* / *noclip*, which move the player and are granted by the server. | The scene view camera of a game editor. |

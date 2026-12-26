@@ -1,0 +1,17 @@
+[package]
+name = "game_profiler_bevy"
+description = "Times every system of a Bevy app for the profiler, in the ordinary build (ADR 0077)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+game_profiler.workspace = true
+# The workspace's headless base, as game_sim: the server uses this crate too. Its `debug` feature is
+# what gives the systems their names.
+bevy = { workspace = true, features = ["std"] }

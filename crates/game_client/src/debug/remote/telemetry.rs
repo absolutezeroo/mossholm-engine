@@ -25,9 +25,9 @@ use crossbeam_channel::{Receiver, Sender, TrySendError};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::screenshot::unix_millis;
 use super::status::StatusJson;
 use super::{RemoteSettings, add_method, invalid_params, parse_params, to_result};
+use crate::debug::capture::unix_millis;
 use crate::debug::status::StatusSource;
 
 pub const METHOD: &str = "game/telemetry";
