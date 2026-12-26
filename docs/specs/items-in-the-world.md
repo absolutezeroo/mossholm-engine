@@ -1,0 +1,302 @@
+# Items in the world, what blocks give, recipes, blocks that work
+
+Plan, written 2026-12-27. Nothing of it is built. Roadmap I5, and what is left of B5's furnaces.
+It takes steps 4 and 5 of [`mod-data.md`](mod-data.md); stack data (its step 1) stays there.
+
+Today a broken block gives nothing, `/give` is the only source of items, `SlotAction::Drop` and
+`SlotAction::Craft` are refused by name, and `game_sim::mining_outcome` computes a `harvest` nobody
+reads.
+
+## The steps
+
+| Step | What | Alone, it gives |
+|---|---|---|
+| L1 | Stacks lying in the world: thrown, falling, picked up, saved, drawn | throwing and giving to another player |
+| L2 | Item tags, and what a block gives when it goes | mining has a purpose; chests spill |
+| L3 | Recipes, by hand and at a block; their list on screen | crafting |
+| L4 | Blocks that work: input, fuel, output, time | furnaces, and the machines of mods |
+| L5 | The survival pack's own tables, recipes and blocks | a first loop: wood, tools, stone, ore, metal |
+
+Each builds and is tested alone. The engine knows none of the words "furnace", "ore" or "wood":
+L5 is pack files only, and a mod can do all it does.
+
+## What others do, and what is taken
+
+- Minecraft: a loot table per block, made of pools, weights, conditions and functions. Very free,
+  hard to write. Taken: conditions, chances, tables shared by name. Left: weights by luck, functions.
+- Vintage Story: the drops are a short list in the block's own file (`quantity: { avg, var }`, a
+  `tool`, `lastDrop`). Taken: the list in the block's file, and "the first that fits stops".
+- Create: a machine's recipe is a kind, ingredients, results with a chance, a time. Taken as such: a
+  recipe names a kind, never a block, so that a mod adds a machine for the recipes of another.
+- Minecraft's dropped items are entities, moved and compared with each other at every tick in every
+  loaded chunk: known to weigh on servers. Not taken: here one that rests costs nothing.
+
+Sources: `reports/Item system.md`, <https://minecraft.wiki/w/Loot_table>,
+<https://minecraft.wiki/w/Recipe_(Java_Edition)>, <https://minecraft.wiki/w/Item_(entity)>,
+<https://minecraft.wiki/w/Smelting>, <https://wiki.vintagestory.at/index.php/Block_Json_Properties>.
+
+## L1: stacks lying in the world
+
+**It is a real stack**, with its id, wear and data. It belongs to the chunk it lies in:
+`ItemOwner::Lying(ChunkPos)`, `owner_kind` 3, the slot being its place among that chunk's. Throwing,
+picking up and spilling are the `Move` and `Split` that exist, in the tick's one transaction. So a
+stack is in a hand or on the ground, never both nor neither, whatever crashes when (INV-23 to 27).
+Where it lies (position, time left) is a row of its own beside it.
+
+**It moves like a body**, in `game_sim`, integers only, with the collision of players: a box a quarter
+of a block wide, gravity, the slip of the floor, currents, belts (`carries`), lifts. It never blocks
+a player nor a placement. The server sends how it left and where it came to rest; the client draws
+the way between by the same function.
+
+**Its cost** (ADR 0029):
+
+- At rest it is in no list that is walked. It wakes when a cell it touches changes.
+- One that moves is stepped only in chunks some client holds, within a budget per tick; past the
+  budget it waits its turn.
+- A player looks for stacks only in the cells around them, through an index by cell.
+- Its end is a date in a queue, not a count at every tick.
+- The chunks that hold some are known from the opening of the world: loading any other asks nothing
+  of the database.
+
+Not replicated entities but messages of the `World` channel, for the chunks near the player
+(`lying_told_radius`): a list when the chunk comes, then *came*, *rests*, *count*, *taken by*, *gone*.
+Each names a number of this run, never the `ItemId`.
+
+### Every case
+
+| Case | What happens |
+|---|---|
+| Key to throw | one of the stack in hand; with the modifier, all of it |
+| Dragged out of a screen | what was dragged is thrown |
+| Which way it goes | the server's own position and view of the player, never the message's |
+| Thrown against a wall | it starts at the eyes if the hand's place is in a block |
+| A whole holder (a full bag) | thrown and picked up like any stack, with what is inside |
+| Picking up | by walking over it, after half a second; two seconds for whoever threw it |
+| Inventory full | it stays; what fits is taken, the rest stays with its time |
+| Room comes back while standing on it | taken then: a change of the inventory asks again |
+| Where it goes | stacks that may take it first (`stacks_with`), then the hand's slot if empty, then the first empty one |
+| Two players in the same tick | the nearest; at equal distance the lowest `PlayerId`. One `Move`, so one winner |
+| Dead, spectator, noclip | picks up nothing |
+| A player leaving in that tick | leaves first or takes first, in the order of the tick; the stack follows (INV-27's planned scenario becomes its test) |
+| Two alike side by side at rest | become one, if the sum fits one stack; the longer time left is kept |
+| It falls in water | floats, carried by the current |
+| Lava, fire | a block says `destroys_items`; an item says `survives: ["ns:harm"]`. Gone, with its sound |
+| A full holder in lava | its stacks go with it, each noted in the ledger |
+| A block placed or falling on it | pushed out by the nearest free side, else up |
+| Its floor is mined | it falls |
+| A piston | pushed as a player is |
+| Under the world | gone, noted in the ledger |
+| The chunk below or beside is not loaded | it waits at the edge |
+| It crosses into another chunk | the owner changes, one `Move` |
+| Nobody near | it stops where it is and its time stops too |
+| Time | 5 minutes, then gone. A stack type may say another, or never |
+| Server stops or crashes while it flies | it is found where it was last written: at the start of its way, or its last chunk |
+| Too many in a chunk (`lying_per_chunk`, 256) | alike ones become one wherever they lie in the chunk; still too many, a throw is refused (the stack stays in hand) and what a block gives replaces the one with the least time left, logged once |
+| A player who throws at every tick | the same rate limit as other slot actions |
+| Saves stopped | nothing is thrown, picked up nor given, as for edits |
+| The item type is gone from the content | it lies there, drawn as the unknown item, and can be picked up |
+| Death | see "Death" below |
+
+### Death
+
+The inventory is kept today. A world says which at its creation, `on_death: Keep | Drop`. With `Drop`
+everything lies where the player died, stays 30 minutes, and is written in the same transaction as
+the death. Where it cannot lie (under the world, in lava), it lies at the last floor the player stood
+on. In worlds that exist: `Keep`, nothing changes. For new ones the survival pack proposes `Drop`.
+
+### What is seen and heard
+
+- The item turns and bobs, drawn as in the hand; 1 to 5 copies by the size of the stack; lit by its cell.
+- Taken, it flies to the body of who takes it, whoever looks.
+- All of it in `.ron`: height, speed of turn, copies, size (`assets/lying.ron` of the engine's pack, each
+  item able to say its own with `ground`), sounds and particles for thrown, landed, taken, burnt.
+- `client.ron`: how far they are drawn, how many at most, the nearest first.
+
+## L2: what a block gives
+
+In the block's file. Left out, **a block gives itself**, so the 178 blocks need nothing.
+
+```ron
+drops: Itself                                       // the default
+drops: Nothing
+drops: Table("mossholm_survival:leaves")            // loot/leaves.ron, shared
+drops: [
+    (item: "mossholm_survival:coal", count: (1, 3)),
+    (item: "mossholm_survival:apple", chance: 5),   // in a thousand
+]
+```
+
+An entry: `item` (or `table`), `count` (a number or a range), `chance`, and `when`, all optional but the
+first:
+
+```ron
+(item: "mymod:oak_leaves", when: (tool: "#mymod:shears"), last: true),
+(item: "mymod:wheat", count: (1, 2), when: (state: { "age": "7" })),
+```
+
+- `when`: `tool` (an item, a `#tag` or a class with its tier), `state`, `by` (how the block went, below),
+  `biomes`, `not`. All of them must hold.
+- `last: true`: if it gives, the entries after it are not read.
+- A table naming tables: at most 4 deep, never in a circle, checked at load. At most 64 entries, and
+  1,024 items given at once.
+- `requires_tool` of `mining` stands before the list: the wrong tool gives nothing.
+
+**Item tags**: `item_tags/<name>.ron`, joined with `tags: [...]` in the item's file, as for blocks. The item
+that places a block is also in the tags of that block, so `"#mossholm_survival:planks"` works in a recipe
+with nothing more to write.
+
+### Every way a block goes
+
+| How | Gives | `by` |
+|---|---|---|
+| A player breaks it | yes, with the tool the server saw at work | `broken` |
+| Its support is gone, a tree falls | yes, without a tool; `requires_tool` is not asked | `unsupported` |
+| A fluid washes it away | yes | `washed` |
+| It falls and cannot land | yes | `landed` |
+| A piston crushes it | yes | `crushed` |
+| Time, a rule or a script turns it into another | no, unless the rule says `gives: true` | `changed` |
+| Another is placed over it (`replaceable`) | no | |
+| A command, a removed mod, the generator | no | |
+| Building is free (cheats) | no: placing costs nothing | |
+
+- One of several cells (a door, a bed) gives once, for the whole. A cell with two parts: each gives its own.
+- **A tree of a thousand blocks**: what falls is added up first by item and by area of 4 blocks, then made
+  into stacks. A thousand logs are about ten stacks, in one transaction.
+- **A container that is not empty spills** its stacks (`Move`, not made anew), then goes. The refusal of
+  today (ADR 0088) ends for it. Its screens close. More than 64 stacks on one spot are spread around.
+- A block that keeps data (`keeps_data`): an entry says `with_data: true` and the item has it. Written once
+  `mod-data.md` 1c and 1d are in.
+- Draws are made by the server, from its own seed, the cell and the tick: a client can neither guess
+  nor retry them.
+- If the journal refuses the tick, neither the break nor what it gives happens.
+- They appear inside the cell that emptied and leave it slowly.
+- A mod may hear `items.on_block_gives` and change the list, before anything is made.
+
+## L3: recipes
+
+`recipes/<name>.ron`:
+
+```ron
+(
+    at: "mossholm_survival:workbench",     // a kind of place; left out: by hand, anywhere
+    takes: [
+        (item: "#mossholm_survival:planks", count: 3),
+        (item: "mossholm_survival:stick", count: 2),
+        (item: "#mossholm_survival:hammers", wears: 1),   // used, not taken
+    ],
+    gives: [(item: "mossholm_survival:wooden_pickaxe")],
+    group: "tools",
+)
+```
+
+- **A list, not a grid**: the player sees what can be made with what they hold, searches, and clicks.
+  It is what ADR 0025 prepared (`Craft { recipe, times }`), works with a gamepad, and needs no
+  guessing of shapes. A mod that wants a grid writes its own screen and its script.
+- `at` names a **kind** (`recipe_kinds/<name>.ron`: its name and icon), never a block. A block says
+  `makes: ["ns:kind"]`; several blocks may, of any mod.
+- `leaves` of an item (the bowl, the bottle, the empty bucket) comes back; a recipe may say otherwise.
+- `changes: ["mymod:recipe"]` in the pack's own file takes away or replaces a recipe of a pack it depends on.
+- Checked at load: unknown items, empty tags, a kind nobody makes (warning), two recipes alike (warning).
+
+| Case | What happens |
+|---|---|
+| The message | a recipe's number and how many times; the server looks up all the rest |
+| Not at the right place | refused: the block of the open screen is what counts, still there and in reach |
+| Something missing | refused, nothing is taken |
+| No room for the result | refused, nothing is taken; what the ingredients free counts as room |
+| "As many as possible" | what is held and what fits decide, in one transaction |
+| Several stacks would do | the smallest first, the one in hand last |
+| A stack with data, or a full holder | never taken by itself; only if the recipe names that item and says `any_data: true` |
+| A tool that `wears` and is at its last use | it serves, then breaks |
+| A tag and an exact item both ask for the same stack | the exact one is served first; if it can be done, it is |
+| Double click, delay | each request is judged on what is held then |
+| A recipe the content no longer has | the number is of this content, which client and server compared at the start |
+| Its ingredients come from the chest beside | no: from the inventory only. Said later by a kind, `reads_around` |
+
+The list is a widget, `RecipeList`, set in a `.ron` screen: columns, colours, what a missing item looks like,
+groups as tabs, a search. The text of a recipe comes from its result, in the player's language.
+
+## L4: blocks that work
+
+```ron
+components: [
+    interact(action: use),
+    container(screen: "mossholm_survival:furnace"),
+    works(
+        kinds: ["mossholm_survival:smelting"],
+        input: "input", output: "output",      // groups of slots of its screen
+        fuel: "fuel",                          // left out: it needs none
+        speed: 100,
+        state: { "lit": "on" },                // while it works
+    ),
+]
+```
+
+An item says `fuel: (burns_s: 80)`. A recipe of such a kind says `takes_s: 10`, and may give with a `chance`.
+The screen's file says what a group accepts: `accepts: Fuel`, `accepts: "#ns:tag"`, `accepts: Nothing` (the output).
+
+**It is not a loop.** What is kept is: which recipe, since when, until when the fuel burns. The next moment
+something happens is one date in a queue. A chunk that comes back is caught up to now in one computation,
+as `timed` does (ADR 0053), and the stacks change in one transaction with that state.
+
+| Case | What happens |
+|---|---|
+| Input taken away or changed for another | the work starts again from zero |
+| Input added to | goes on |
+| Fuel runs out half way | what is done goes back at twice the speed |
+| Fuel is lit | only when there is something to make and room for it |
+| Fuel left when there is nothing more to make | burns on, lost |
+| Output full, or another item in it | waits, the work kept, no fuel lit |
+| Fuel that `leaves` (a bucket) | the bucket stays in the fuel slot, or goes in the output if there are others |
+| A result by chance | drawn when it is finished |
+| Two players with it open | both see it, as for chests |
+| Nobody near, chunk unloaded | goes on: found further when someone comes back. A pack may say `away: Stops` |
+| Server stopped | time stops with it, the clock being the world's |
+| Broken | spills all it holds; the fuel that burns is lost |
+| Moved by a piston | no (`stays`), as chests |
+| The recipe changed in an update | judged again: goes on if it is still the same recipe, else from zero |
+| The screen's bars | two values, `done` and `burning`, sent when they change course; the client draws the way between |
+| A signal reads it | how full it is, as a level from 0 to 15 |
+| A thousand of them working | a thousand dates in a queue: about a hundred changes a second, budgeted per tick |
+
+**For mods**: a script reads the recipes of any kind, starts a craft (`recipes.craft`), and sets the speed of
+a block that works (`works.set_speed(at, percent)`, 0 stops it). A mixer turned by a shaft, a machine
+that eats mana or an automatic crafter are then a pack file and a rule, not an engine change. A block that picks
+up or puts down lying stacks (`gathers`, `throws`) is a component of L4 too. The script side is written with
+the session that owns the script API.
+
+## L5: the survival pack
+
+Leaves give saplings and apples by chance; ores give raw ores; stone gives cobblestone; logs, planks, sticks,
+workbench, chest, torch, stone and metal tools, furnace, charcoal, glass, bread. Missing items get their
+pictures from the owner's texture pack or our own scripts, under the licence rules of `AGENTS.md`.
+Everything given by `/give` alone today gets a way to be made, or is listed here as waiting.
+
+## Bounds (INV-22, INV-30)
+
+`server.ron`: `lying_per_chunk` 256, `lying_moved_per_tick` 512, `lying_told_radius` 4 chunks, `lying_lifetime_s`
+300, `works_changes_per_tick` 64. In code, for the content: 8,192 recipes, 16 ingredients, 8 results,
+1,024 tables, 256 kinds.
+
+## What it changes for good
+
+- Protocol 50 and content hash 28 (whichever session writes first takes them): messages of lying stacks,
+  tables that stay on the server, recipes and kinds in the snapshot.
+- Two migrations: where stacks lie, and the state of blocks that work. An older build refuses the world.
+- Two decision records before the code: *stacks lying in the world belong to their chunk and are told by
+  messages*, and *drops and recipes are pack data, recipes name a kind*. The first amends ADR 0088.
+- New invariant: a stack at rest and a block that waits cost nothing per tick.
+
+## Tests
+
+Written before the code, one per row of the tables above. Beyond them: conservation over random sequences of
+throws, pick-ups, breaks, crafts and deaths, ledger against world (INV-23); the process killed between any two
+commits; two players and one stack in one tick; the same way of a stack on server and client; a caught-up
+furnace equal to one watched; each refusal of `Drop` and `Craft`; a tree of the largest size within
+the tick's budget. Bots throw, pick up and craft (`game_bots`).
+
+## Not in it
+
+Learning recipes, experience, quality, enchantments, items moved by hoppers through pipes (networks, `mod-data.md`
+step 3), the hands' animation of crafting, crafting from chests around, creatures' drops (their step; the
+tables are the same files).
