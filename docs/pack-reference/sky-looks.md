@@ -221,6 +221,7 @@ are and at every hour. What it leaves out stays theirs.
 | `fog` | [FogChangeFile](#fogchangefile) | allowed | The fog, only ever nearer: no weather clears the mist of a biome. |
 | `clouds` | [CloudChangeFile](#cloudchangefile) | allowed | The clouds. |
 | `clear` | number | allowed | How much is still seen of the discs and the stars, 0 to 1. |
+| `precipitation` | [PrecipitationFile](#precipitationfile) | allowed | What is seen to fall, as much of it as the rules of the weather say. Nothing is drawn of a weather that leaves it out. |
 
 ## ComesFile
 
@@ -231,3 +232,26 @@ of the `comes_s` its rules write.
 |---|---|---|---|
 | `clouds` | `(…)` of number, number | `(0.0, 1.0)` | The clouds. |
 | `sky` | `(…)` of number, number | `(0.0, 1.0)` | The colours of the sky, its light, its fog and how clear it is. |
+| `precipitation` | `(…)` of number, number | `(0.0, 1.0)` | What falls. |
+
+## PrecipitationFile
+
+What falls, by what the rules say of the biome and of the height. Where the one it needs is left
+out, nothing is seen to fall.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `warm` | [FallingFile](#fallingfile) | allowed | Where it falls warm. |
+| `cold` | [FallingFile](#fallingfile) | allowed | Where it falls cold. |
+
+## FallingFile
+
+How something falls, until the first cell a body stops at, or a fluid.
+
+| Field | Value | Left out | What it does |
+|---|---|---|---|
+| `texture` | text | refused | Its picture, `assets/textures/sky/<name>.png` of this pack, or `pack:name` for one of a pack it depends on: a square of at most 256 pixels a side, 4 blocks a side, repeated. |
+| `speed` | number | refused | How fast it falls, in blocks a second: 0.1 to 40. |
+| `slant` | number | allowed | How far it goes aside, the way the clouds go, in blocks for each it falls: 0 to 0.27. |
+| `sway` | number | allowed | How far it sways to each side, in blocks: 0 to 2. |
+| `splash` | `true` or `false` | allowed | Whether it is seen to land. |

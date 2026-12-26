@@ -185,6 +185,53 @@ fn the_sky_is_the_weathers() {
     assert_eq!(*app.world().resource::<SkyNow>(), own);
 }
 
+/// As much falls as the rules say and as has come, of the weather that goes and of the one that comes;
+/// two weathers that show one picture count it once, and nothing falls of a dry one.
+#[test]
+fn what_falls_is_what_the_weathers_seen_say() {
+    let looks = load_sky_looks(&default_content_dir(), None).unwrap();
+    let skies = shipped().skies;
+    let (name, rules) = skies.world().unwrap();
+    let drawn = &looks[name];
+    let under = Under {
+        look: &drawn.look,
+        rules,
+        hour: 12.0,
+        open: &OpenFog::default(),
+    };
+    let place = |weather: &str| {
+        let name = format!("mossholm_survival:{weather}");
+        let place = rules.weathers.iter().position(|(other, _)| *other == name);
+        u8::try_from(place.unwrap()).unwrap()
+    };
+    let of = |list: &[(u8, f32)]| {
+        let list: Vec<_> = (list.iter())
+            .map(|&(weather, falling)| (weather, weather::part_falling(falling)))
+            .collect();
+        falling_at(drawn, &weather::shares(&list), &under, &at(12.0), 5)
+    };
+    let (clear, rain, storm) = (place("clear"), place("rain"), place("storm"));
+    assert_eq!(of(&[(clear, 1.0)]), Default::default());
+    assert_eq!(of(&[(clear, 1.0), (rain, 0.0)]), Default::default());
+    let (falls, all) = of(&[(rain, 0.5), (storm, 0.5)]);
+    assert_eq!((falls.0.len(), all.kinds.len(), all.reach), (2, 4, 5.0));
+    let amounts: Vec<_> = all.kinds.iter().map(|kind| kind.amount).collect();
+    for (amount, expected) in amounts.iter().zip([0.35, 0.35, 0.5, 0.5]) {
+        assert!((amount - expected).abs() < 1e-5, "{amounts:?}");
+    }
+    let numbers = |fall: Fall| [fall.warm.unwrap().number, fall.cold.unwrap().number];
+    assert_eq!(
+        falls
+            .0
+            .iter()
+            .map(|fall| numbers(*fall))
+            .collect::<Vec<_>>(),
+        [[0, 1], [2, 3]]
+    );
+    assert_eq!(all.kinds[0].layer, all.kinds[2].layer);
+    assert_ne!(all.kinds[0].layer, all.kinds[1].layer);
+}
+
 /// The looks of a pack the world does not use change nothing in it.
 #[test]
 fn the_look_of_another_sky_is_not_shown() {
@@ -253,9 +300,12 @@ fn the_shipped_images_are_cut_in_the_order_they_are_counted() {
     let skies = shipped().skies;
     let drawn = &looks[skies.world().unwrap().0];
     let squares = squares(drawn);
-    let expected: u16 = drawn.look.images().map(|(_, count)| count).sum();
+    let expected: u16 = (drawn.look.discs.iter()).map(|(_, disc)| disc.phases).sum();
     assert_eq!(squares.len(), usize::from(expected));
-    for square in &squares {
+    let falling = drawn.look.falling_images();
+    let pictures = cut(drawn, falling.iter().map(|name| (*name, 1)));
+    assert!(!falling.is_empty() && pictures.len() == falling.len());
+    for square in squares.iter().chain(&pictures) {
         assert_eq!(image_problem(square.side, square.side, 1), None);
         assert_eq!(square.rgba.len(), (square.side * square.side * 4) as usize);
     }

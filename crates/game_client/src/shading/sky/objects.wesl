@@ -1,5 +1,5 @@
 // What hangs in the sky (ADR 0080), one storage buffer of a constant size, written in place by
-// `game_client::shading::sky::objects`: read by the sky's triangle and by the clouds. A library:
+// `game_client::shading::sky::objects`: read by the sky's triangle, by the clouds and by what falls. A library:
 // imported as `game_client::shading::sky::objects`, no entry point.
 
 // `game_client::shading::sky::objects::SkyObjects::data` (same order: checked by a test).
@@ -11,6 +11,14 @@ struct Disc {
     up: vec4<f32>,
     // x: the pixels a side of its image. y: the image's layer.
     image: vec4<f32>,
+}
+
+struct Falling {
+    // x: the image's layer. y: the pixels a side of it. z: how far down it went, in images. w: how
+    // much of it is seen.
+    image: vec4<f32>,
+    // x: how far it sways to each side, in images.
+    motion: vec4<f32>,
 }
 
 struct SkyObjects {
@@ -30,4 +38,7 @@ struct SkyObjects {
     // from below, of the colour.
     cloud_fade: vec4<f32>,
     discs: array<Disc, 8>,
+    // x: how far around what falls is drawn, in blocks. y: a clock in seconds, 0 to under 1024.
+    falling_shape: vec4<f32>,
+    falling: array<Falling, 8>,
 }

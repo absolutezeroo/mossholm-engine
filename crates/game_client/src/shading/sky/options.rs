@@ -14,12 +14,37 @@ choices! {
     }
 }
 
+choices! {
+    /// How far around what falls from the sky is drawn.
+    pub enum Precipitation {
+        Off = "off";
+        #[default]
+        Near = "near";
+        Far = "far";
+    }
+}
+
+impl Precipitation {
+    /// In blocks; `None`: not at all.
+    #[must_use]
+    pub fn reach(self) -> Option<i32> {
+        match self {
+            Self::Off => None,
+            Self::Near => Some(5),
+            Self::Far => Some(Self::MOST),
+        }
+    }
+
+    pub const MOST: i32 = 10;
+}
+
 /// The `sky` section (INV-22): `Default` is the code default.
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct SkySettings {
     pub clouds: Clouds,
     /// How far clouds are drawn, in blocks.
     pub cloud_distance: f32,
+    pub precipitation: Precipitation,
 }
 
 impl SkySettings {
@@ -33,6 +58,7 @@ impl Default for SkySettings {
         Self {
             clouds: Clouds::default(),
             cloud_distance: Self::MAX_CLOUD_DISTANCE,
+            precipitation: Precipitation::default(),
         }
     }
 }

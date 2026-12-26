@@ -387,6 +387,46 @@ fn a_weather_reads_its_look() {
     assert!(errors[0].contains("the name of a weather"), "{errors:?}");
 }
 
+#[test]
+fn what_falls_reads_its_look() {
+    let look = one("(weathers: {\"b:wet\": (
+            comes: (precipitation: (0.5, 1.0)),
+            precipitation: (
+                warm: (texture: \"lines\", speed: 14.0, slant: 0.15, splash: true),
+                cold: (texture: \"a:dots\", speed: 2.5, sway: 0.4),
+            ),
+        ), \"b:more\": (precipitation: (warm: (texture: \"lines\", speed: 9.0)))})");
+    // `one` has a single pack: a picture of another is refused by its name.
+    assert!(look.unwrap_err()[0].contains("a:dots"));
+    let look = one("(weathers: {\"b:wet\": (precipitation: (
+            warm: (texture: \"lines\", speed: 14.0, slant: 0.15, splash: true),
+            cold: (texture: \"dots\", speed: 2.5, sway: 0.4),
+        )), \"b:more\": (precipitation: (warm: (texture: \"lines\", speed: 9.0)))})")
+    .unwrap();
+    let (_, wet) = &look.weathers[1];
+    let warm = wet.warm.as_ref().unwrap();
+    assert_eq!((warm.speed, warm.slant, warm.sway), (14.0, 0.15, 0.0));
+    assert!(warm.splash && !wet.cold.as_ref().unwrap().splash);
+    // Each picture once, whatever the weathers that share it.
+    let images: Vec<_> = look.images().map(|(_, squares)| squares).collect();
+    assert_eq!(images, [1, 1]);
+
+    for (fields, says) in [
+        ("speed: 0.0", "`speed`"),
+        ("speed: 41.0", "`speed`"),
+        ("speed: 9.0, slant: 0.3", "`slant`"),
+        ("speed: 9.0, slant: -0.1", "`slant`"),
+        ("speed: 9.0, sway: 3.0", "`sway`"),
+        ("speed: 9.0, width: 3.0", "width"),
+    ] {
+        let warm = format!("(warm: (texture: \"lines\", {fields}))");
+        let look = format!("(weathers: {{\"b:one\": (precipitation: {warm})}})");
+        let errors = one(&look).unwrap_err();
+        assert_eq!(errors.len(), 1, "{fields}: {errors:?}");
+        assert!(errors[0].contains(says), "{fields}: {errors:?}");
+    }
+}
+
 /// An add-on brings the look of a weather of its own, and gives another to one of the game's.
 #[test]
 fn another_pack_adds_a_weather() {

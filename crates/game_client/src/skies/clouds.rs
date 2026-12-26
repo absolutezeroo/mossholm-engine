@@ -83,11 +83,11 @@ impl CloudLayer {
 const SQUARES: usize = 9;
 
 #[derive(Component)]
-struct CloudSquare;
+pub(super) struct CloudSquare;
 
 /// The mesh of the squares, and what it was built of.
 #[derive(Default)]
-struct Built {
+pub(super) struct Built {
     pattern: Option<(u32, Pattern)>,
     /// The cells filled, and whether they are boxes.
     of: (usize, bool),
@@ -123,7 +123,7 @@ pub(super) fn plugin(app: &mut App) {
 }
 
 /// Puts the squares around the camera, as many as it sees, and hides the others.
-fn place(
+pub(super) fn place(
     mut commands: Commands<'_, '_>,
     (now, sky, settings): (
         Res<'_, CloudsNow>,

@@ -98,9 +98,9 @@
     // What a weather of `skies/day.ron` changes over all that, at every hour and in every biome.
     // `comes`: which part of it comes first, as shares of its `comes_s` there.
     weathers: {
-        // Nothing of its own: the sky lights up, then the clouds part.
+        // Nothing of its own: what falls stops, the sky lights up, then the clouds part.
         "mossholm_survival:clear": (
-            comes: (sky: (0.2, 0.8), clouds: (0.4, 1.0)),
+            comes: (precipitation: (0.0, 0.4), sky: (0.2, 0.8), clouds: (0.4, 1.0)),
         ),
         "mossholm_survival:overcast": (
             comes: (clouds: (0.0, 0.8), sky: (0.2, 1.0)),
@@ -111,20 +111,29 @@
             clear: 0.15,
         ),
         "mossholm_survival:rain": (
-            comes: (clouds: (0.0, 0.5), sky: (0.2, 0.8)),
+            comes: (clouds: (0.0, 0.5), sky: (0.2, 0.8), precipitation: (0.5, 1.0)),
             sky: gray(0.75, 0.70),
             light: (times: 0.70, tint: "#e6ebf4"),
             fog: (start: 0.25, end: 0.85, end_least: 128.0),
             clouds: (cover: 1.0, color: gray(0.75, 0.70)),
             clear: 0.0,
+            // Pictures of `assets/textures/sky/` too.
+            precipitation: (
+                warm: (texture: "streaks", speed: 14.0, slant: 0.10, splash: true),
+                cold: (texture: "flakes", speed: 2.5, slant: 0.0, sway: 0.4),
+            ),
         ),
         "mossholm_survival:storm": (
-            comes: (clouds: (0.0, 0.5), sky: (0.0, 0.8)),
+            comes: (clouds: (0.0, 0.5), sky: (0.0, 0.8), precipitation: (0.5, 1.0)),
             sky: gray(0.40, 0.85),
             light: (times: 0.45, tint: "#d6deee"),
             fog: (start: 0.15, end: 0.70, end_least: 96.0),
             clouds: (cover: 1.0, color: gray(0.45, 0.85)),
             clear: 0.0,
+            precipitation: (
+                warm: (texture: "streaks", speed: 18.0, slant: 0.25, splash: true),
+                cold: (texture: "flakes", speed: 4.0, slant: 0.27, sway: 0.3),
+            ),
         ),
     },
     // No `fog`: clear weather starts it where the player's settings say.

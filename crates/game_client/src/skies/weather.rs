@@ -48,17 +48,20 @@ impl SkyWeather {
     }
 }
 
-/// How much of a weather is there: of its sky with its light and its fog, and of its clouds.
+/// How much of a weather is there: of its sky with its light and its fog, of its clouds, and of what
+/// falls.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) struct Parts {
     pub sky: f32,
     pub clouds: f32,
+    pub falling: f32,
 }
 
 impl Parts {
     const WHOLE: Self = Self {
         sky: 1.0,
         clouds: 1.0,
+        falling: 1.0,
     };
 
     /// What is left of it once `coming` of another is there.
@@ -66,6 +69,7 @@ impl Parts {
         Self {
             sky: self.sky * (1.0 - coming.sky),
             clouds: self.clouds * (1.0 - coming.clouds),
+            falling: self.falling * (1.0 - coming.falling),
         }
     }
 }
@@ -103,11 +107,11 @@ impl WeatherShares {
             self.spell = spell;
         }
         let share = passing.since_s / comes_s.max(0.1);
-        let (sky, clouds) =
-            look.map_or_else(Default::default, |look| (look.sky_comes, look.clouds_come));
+        let comes = |part: fn(&WeatherLook) -> Comes| look.map(part).unwrap_or_default().at(share);
         let coming = Parts {
-            sky: Comes::at(sky, share),
-            clouds: Comes::at(clouds, share),
+            sky: comes(|look| look.sky_comes),
+            clouds: comes(|look| look.clouds_come),
+            falling: comes(|look| look.falling_comes),
         };
         self.now.clear();
         if coming != Parts::WHOLE {
@@ -123,6 +127,7 @@ impl WeatherShares {
             Some((_, held)) => {
                 held.sky += coming.sky;
                 held.clouds += coming.clouds;
+                held.falling += coming.falling;
             }
             None => self.now.push((passing.present, coming)),
         }
@@ -155,6 +160,15 @@ pub(super) mod tests {
             },
             next: None,
         }))
+    }
+
+    /// A weather of which `falling` of what falls is seen, and nothing else.
+    pub fn part_falling(falling: f32) -> Parts {
+        Parts {
+            sky: 0.0,
+            clouds: 0.0,
+            falling,
+        }
     }
 
     /// Shares as they are said.

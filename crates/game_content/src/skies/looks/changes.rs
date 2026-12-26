@@ -80,6 +80,26 @@ impl Default for Comes {
     }
 }
 
+/// How something falls from the sky.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Falling {
+    /// Its picture, `pack:name`: [`Self::BLOCKS`] blocks a side, repeated.
+    pub texture: String,
+    /// In blocks a second.
+    pub speed: f32,
+    /// How far it goes aside, in blocks for each it falls, the way the clouds go.
+    pub slant: f32,
+    /// How far it sways to each side, in blocks.
+    pub sway: f32,
+    /// Whether it is seen to land.
+    pub splash: bool,
+}
+
+impl Falling {
+    /// The blocks a side of its picture.
+    pub const BLOCKS: u8 = 4;
+}
+
 /// What a weather looks like.
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct WeatherLook {
@@ -89,6 +109,18 @@ pub struct WeatherLook {
     pub sky_comes: Comes,
     /// When its clouds come.
     pub clouds_come: Comes,
+    /// When what falls comes.
+    pub falling_comes: Comes,
+    /// What falls where the rules say warm, and where they say cold.
+    pub warm: Option<Falling>,
+    pub cold: Option<Falling>,
+}
+
+impl WeatherLook {
+    /// What falls: warm, then cold.
+    pub fn falling(&self) -> impl Iterator<Item = &Falling> {
+        self.warm.iter().chain(&self.cold)
+    }
 }
 
 /// How a biome's look gives way to the next one's.

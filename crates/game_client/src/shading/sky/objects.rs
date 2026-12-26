@@ -1,5 +1,5 @@
-//! What hangs in the sky (ADR 0080): discs, each a picture, stars, and how the clouds are coloured
-//! (drawn by [`clouds`](super::clouds)). [`SkyObjects`] says where
+//! What hangs in the sky (ADR 0080): discs, each a picture, stars, how the clouds are coloured
+//! (drawn by [`clouds`](super::clouds)) and what falls (drawn by [`falling`](super::falling)). [`SkyObjects`] says where
 //! they are this frame; the sky's triangle draws them, between the sky's colour and the land, so
 //! they cost no draw of their own and a fluid is drawn over them. The fog never has them.
 //!
@@ -27,8 +27,13 @@ const SHADER: &str = "embedded://game_client/shading/sky/objects.wesl";
 
 /// The discs the buffer holds; those past are not drawn. `discs` in `objects.wesl`.
 pub const DISCS: usize = 8;
-/// The buffer's length, in `vec4<f32>`: what the sky has once, then the discs.
-const VECTORS: usize = 8 + 4 * DISCS;
+/// The kinds of things that fall the buffer holds: those past are not drawn. `falling` in
+/// `objects.wesl`.
+pub const FALLING: usize = 8;
+/// What the sky has once, before the discs, in `vec4<f32>`.
+const ONCE: usize = 8;
+/// The buffer's length: that, the discs, then what falls.
+const VECTORS: usize = ONCE + 4 * DISCS + 1 + 2 * FALLING;
 
 /// Where something that goes round the sky is, and how it is turned: three unit vectors of the world,
 /// at right angles.
@@ -95,12 +100,39 @@ pub struct CloudShade {
     pub fade: (f32, f32),
 }
 
+/// One thing that falls.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Fallen {
+    /// Its image, in the array of [`FallingMaterial`](super::falling::FallingMaterial).
+    pub layer: u32,
+    /// The pixels a side of that image.
+    pub pixels: u32,
+    /// How far down the image went, 0 to 1 of its height.
+    pub down: f32,
+    /// How much of it is seen, 0 to 1.
+    pub amount: f32,
+    /// How far it sways, in images.
+    pub sway: f32,
+}
+
+/// Everything that falls around the camera.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct AllFalling {
+    /// How far around it is drawn, in blocks.
+    pub reach: f32,
+    /// A clock in seconds, from 0 to under 1,024.
+    pub seconds: f32,
+    /// Numbered in this order by the strips.
+    pub kinds: Vec<Fallen>,
+}
+
 /// What hangs in the sky of this frame.
 #[derive(Resource, Clone, Debug, Default, PartialEq)]
 pub struct SkyObjects {
     pub discs: Vec<HungDisc>,
     pub stars: Option<HungStars>,
     pub clouds: Option<CloudShade>,
+    pub falling: AllFalling,
 }
 
 impl SkyObjects {
@@ -108,7 +140,8 @@ impl SkyObjects {
     /// `objects.wesl`.
     fn data(&self, clear: f32) -> [[f32; 4]; VECTORS] {
         let mut data = [[0.0; 4]; VECTORS];
-        let (first, rest) = data.split_at_mut(VECTORS - 4 * DISCS);
+        let (first, rest) = data.split_at_mut(ONCE);
+        let (hung, fallen) = rest.split_at_mut(4 * DISCS);
         let [counts, stars @ .., cloud_color, cloud_fade] = first else {
             return data;
         };
@@ -136,10 +169,37 @@ impl SkyObjects {
                 [disc.pixels as f32, disc.layer as f32, 0.0, 0.0],
             ]
         });
-        for (slot, vector) in rest.iter_mut().zip(discs) {
+        for (slot, vector) in hung.iter_mut().zip(discs) {
+            *slot = vector;
+        }
+        for (slot, vector) in fallen.iter_mut().zip(self.falling.data()) {
             *slot = vector;
         }
         data
+    }
+}
+
+impl AllFalling {
+    fn data(&self) -> impl Iterator<Item = [f32; 4]> {
+        let shape = [
+            finite_clamp(self.reach, 0.0, 64.0),
+            finite_clamp(self.seconds, 0.0, 1024.0),
+            0.0,
+            0.0,
+        ];
+        let kinds = self.kinds.iter().take(FALLING).flat_map(|kind| {
+            let share = |value: f32| finite_clamp(value, 0.0, 1.0);
+            [
+                [
+                    kind.layer as f32,
+                    kind.pixels.max(1) as f32,
+                    share(kind.down),
+                    share(kind.amount),
+                ],
+                [share(kind.sway), 0.0, 0.0, 0.0],
+            ]
+        });
+        std::iter::once(shape).chain(kinds)
     }
 }
 
@@ -292,7 +352,13 @@ mod tests {
                 "cloud_color: vec4<f32>,",
                 "cloud_fade: vec4<f32>,",
                 "discs: array<Disc, 8>,",
+                "falling_shape: vec4<f32>,",
+                "falling: array<Falling, 8>,",
             ]
+        );
+        assert_eq!(
+            crate::shading::shader_struct_fields(SOURCE, "Falling"),
+            ["image: vec4<f32>,", "motion: vec4<f32>,"]
         );
         assert_eq!(
             crate::shading::shader_struct_fields(SOURCE, "Disc"),
@@ -328,6 +394,20 @@ mod tests {
                 underside: 0.7,
                 fade: (500.0, 1000.0),
             }),
+            falling: AllFalling {
+                reach: 5.0,
+                seconds: 1000.5,
+                kinds: vec![
+                    Fallen {
+                        layer: 2,
+                        pixels: 64,
+                        down: 0.25,
+                        amount: 0.7,
+                        sway: 0.1,
+                    };
+                    FALLING + 1
+                ],
+            },
         };
         let data = objects.data(0.75);
         assert_eq!(data[0], [8.0, 0.75, 0.0, 0.0]);
@@ -337,12 +417,15 @@ mod tests {
         assert_eq!(data[3][3], 0.25);
         assert_eq!(data[6], [0.5, 0.25, 0.125, 0.75]);
         assert_eq!(data[7], [500.0, 1000.0, 0.7, 0.0]);
-        let last = &data[VECTORS - 4..];
+        let last = &data[ONCE + 4 * DISCS - 4..];
         assert!(
             (last[0][3] - 1.0).abs() < 1e-5,
             "one over the tangent of 45"
         );
         assert_eq!(last[3], [32.0, 3.0, 0.0, 0.0]);
+        assert_eq!(last[4], [5.0, 1000.5, 0.0, 0.0]);
+        assert_eq!(data[VECTORS - 2], [2.0, 64.0, 0.25, 0.7]);
+        assert_eq!(data[VECTORS - 1], [0.1, 0.0, 0.0, 0.0]);
         assert_eq!(SkyObjects::default().data(f32::NAN), [[0.0; 4]; VECTORS]);
     }
 

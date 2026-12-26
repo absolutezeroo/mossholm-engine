@@ -418,7 +418,7 @@ impl Pieces {
             if !is_valid_name(name) {
                 checks.refuse("expected the name of a weather, `pack:name`".to_owned());
             }
-            let value = written.read(&mut checks);
+            let value = written.read(file, &mut checks);
             file.fill_named(&mut self.weathers, name, at, value, errors);
         }
         if let Some(blend) = blend {

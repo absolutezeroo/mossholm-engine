@@ -18,7 +18,9 @@ use super::chunks::{ChunkMaterial, TranslucentMaterial};
 use super::fluid_gpu_tests::{app, looks, picture, picture_with};
 use super::textures::TEXTURE_SIZE;
 use super::vertex::{TERRAIN_VERTEX, TerrainVertex};
-use crate::shading::sky::objects::{HungDisc, Place, SkyImages, SkyObjects, Square, array_of};
+use crate::shading::sky::objects::{
+    AllFalling, HungDisc, Place, SkyImages, SkyObjects, Square, array_of,
+};
 use crate::shading::sky::{DrawnSky, SkyNow};
 use crate::shading::{ShadingLook, ShadingSettings};
 
@@ -287,6 +289,7 @@ fn a_disc_is_drawn_where_it_hangs() {
         }],
         stars: None,
         clouds: None,
+        falling: AllFalling::default(),
     });
     let size = UVec2::splat(90);
     let camera = || {

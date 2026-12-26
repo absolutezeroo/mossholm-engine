@@ -226,7 +226,11 @@ fn a_weather_goes_over_the_biomes() {
     };
     let there = base().over_biomes(&shares(&[(1, 1.0)]), &under);
     let of = |list: &[(u8, Parts)]| there.over_weathers(&weathers(list), &under);
-    let part = |sky, clouds| Parts { sky, clouds };
+    let part = |sky, clouds| Parts {
+        sky,
+        clouds,
+        falling: 0.0,
+    };
     assert_eq!(of(&[]), there);
     assert_eq!(of(&[(0, part(1.0, 1.0))]), there, "without a look");
     assert_eq!(of(&[(9, part(1.0, 1.0))]), there, "past the list");

@@ -8,6 +8,7 @@
 //! hangs in it ([`objects`]).
 
 pub mod clouds;
+pub mod falling;
 pub mod objects;
 pub mod options;
 pub mod triangle;

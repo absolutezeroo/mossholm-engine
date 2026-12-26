@@ -325,6 +325,17 @@
         // Range: 1 to 1024.
         // min_end: 24.0,
     ),
+    // The sky of the packs: what of it is drawn, and how.
+    sky: (
+        // Clouds: "off", "flat" (a sheet, lighter for the graphics card) or "boxes".
+        // clouds: "boxes",
+        // How far clouds are drawn, in blocks.
+        // Range: 128 to 1000.
+        // cloud_distance: 1000.0,
+        // What falls from the sky: "off", "near" (5 blocks around) or "far" (10 blocks, heavier for
+        // the graphics card).
+        // precipitation: "near",
+    ),
     // The far view: the land the server sends as surface tiles beyond the full chunks.
     far_view: (
         // How far to see, in chunks around your chunk (0: no far view); the server caps it.

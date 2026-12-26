@@ -28,6 +28,7 @@ use crate::debug::DebugAction;
 use crate::shading::ShadingLook;
 use crate::shading::frame_light::{FrameLightBuffer, frame_light_buffer};
 use crate::shading::sky::clouds::CloudsMaterial;
+use crate::shading::sky::falling::{self, FallsMaterial, Strip};
 use crate::terrain::chunks::{ChunkMaterial, CutoutMaterial, TranslucentMaterial};
 use crate::terrain::far::FarMaterial;
 use crate::terrain::vertex::{TERRAIN_VERTEX, TerrainVertex};
@@ -102,6 +103,20 @@ fn draw_everything(app: &mut App) {
     // No session, so no sky of a pack: a cloud of its own.
     let clouds = world.resource::<CloudsMaterial>().0.clone();
     world.spawn((Mesh3d(cube), MeshMaterial3d(clouds), NoFrustumCulling));
+    // Nor anything that falls: a strip of its own.
+    let strip = Strip {
+        foot: Vec3::ZERO,
+        height: 1.0,
+        across: Vec2::X,
+        lean: Vec2::ZERO,
+        kind: 0,
+        picture: Vec2::ZERO,
+        phase: 0.0,
+    };
+    let strip = falling::mesh(&[strip], &[], 4.0).unwrap();
+    let strip = world.resource_mut::<Assets<Mesh>>().add(strip);
+    let falls = world.resource::<FallsMaterial>().0.clone();
+    world.spawn((Mesh3d(strip), MeshMaterial3d(falls), NoFrustumCulling));
 
     world.spawn((Character, Transform::default(), Visibility::default()));
     world.write_message(DebugAction::FrameGraph);

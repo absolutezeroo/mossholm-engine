@@ -9,6 +9,8 @@ mod tests;
 
 pub use load::load_sky_looks;
 
+use std::collections::BTreeSet;
+
 use self::changes::{Blend, LookChange, WeatherLook};
 use super::SkyRules;
 
@@ -207,9 +209,24 @@ pub struct SkyLook {
 }
 
 impl SkyLook {
-    /// The images it shows, `pack:name` each, and how many squares side by side each holds.
+    /// The images it shows, `pack:name` each, and how many squares side by side each holds: the
+    /// discs', then [those of what falls](Self::falling_images).
     pub fn images(&self) -> impl Iterator<Item = (&str, u16)> {
-        (self.discs.iter()).map(|(_, disc)| (disc.texture.as_str(), disc.phases))
+        let discs = self.discs.iter();
+        discs
+            .map(|(_, disc)| (disc.texture.as_str(), disc.phases))
+            .chain(self.falling_images().into_iter().map(|image| (image, 1)))
+    }
+
+    /// The images of what falls, each once, by name.
+    #[must_use]
+    pub fn falling_images(&self) -> Vec<&str> {
+        let weathers = self.weathers.iter();
+        let found: BTreeSet<&str> = weathers
+            .flat_map(|(_, look)| look.falling())
+            .map(|falling| falling.texture.as_str())
+            .collect();
+        found.into_iter().collect()
     }
 
     /// What it changes for nothing: the biomes and the weathers that `rules` do not list, which no

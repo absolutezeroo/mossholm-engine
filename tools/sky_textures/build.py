@@ -1,5 +1,6 @@
-"""Paints the pictures the sky shows: `sun.png` (32 x 32) and `moon.png` (eight 32 x 32 images side
-by side, from full to full). Our own pictures, no third-party pixels.
+"""Paints the pictures the sky shows: `sun.png` (32 x 32), `moon.png` (eight 32 x 32 images side by
+side, from full to full), and what falls, 4 blocks a side each: `streaks.png` and `flakes.png` (64 x
+64). Our own pictures, no third-party pixels.
 
 Run from the repository root: `python tools/sky_textures/build.py`.
 """
@@ -68,9 +69,49 @@ def moon():
     return strip
 
 
+def falling(count, seed, paint):
+    """A picture of 64 a side, repeated on every side, with `count` things apart from each other."""
+    rng = random.Random(seed)
+    image = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+    # As many in each part of the picture: chance alone leaves holes that are seen going by.
+    side = math.ceil(math.sqrt(count))
+    for index in rng.sample(range(side * side), count):
+        cell = 64 / side
+        x = int((index % side + rng.random()) * cell)
+        y = int((index // side + rng.random()) * cell)
+        for dx, dy, color in paint(rng):
+            image.putpixel(((x + dx) % 64, (y + dy) % 64), color)
+    return image
+
+
+def streaks():
+    def paint(rng):
+        length = rng.randint(7, 13)
+        # Faint above, where it comes from.
+        return [
+            (0, step, (178, 200, 232, int(40 + 130 * step / length))) for step in range(length)
+        ]
+
+    return falling(44, 5, paint)
+
+
+def flakes():
+    def paint(rng):
+        color = (250, 252, 255, rng.randint(190, 245))
+        size = rng.choice([1, 2, 2])
+        return [(dx, dy, color) for dx in range(size) for dy in range(size)]
+
+    return falling(52, 9, paint)
+
+
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    for name, image in [("sun", sun()), ("moon", moon())]:
+    for name, image in [
+        ("sun", sun()),
+        ("moon", moon()),
+        ("streaks", streaks()),
+        ("flakes", flakes()),
+    ]:
         image.save(OUT / f"{name}.png", optimize=True)
 
 

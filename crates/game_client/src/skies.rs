@@ -1,9 +1,12 @@
 //! The skies, the client's side (ADR 0080): the hour and the weather here, computed from what the server
-//! says when either changes ([`hour`], [`weather`]), what the packs' skies look like ([`looks`]), and the two put together
-//! ([`now`], [`clouds`]), layer over layer ([`layers`]), with the biomes around the player ([`biomes`]). `shading` draws it.
+//! says when either changes ([`hour`], [`weather`]), what the packs' skies look like ([`looks`]), and the
+//! two put together ([`now`], [`clouds`], [`falling`]), layer over layer ([`layers`]), with the biomes
+//! around the player ([`biomes`]) and the roofs over it ([`cover`]). `shading` draws it.
 
 pub mod biomes;
 mod clouds;
+pub mod cover;
+mod falling;
 pub mod hour;
 mod layers;
 pub mod looks;
@@ -19,5 +22,5 @@ pub(crate) fn plugin(app: &mut bevy::prelude::App) {
 
 /// What only an app that draws needs.
 pub(crate) fn view_plugin(app: &mut bevy::prelude::App) {
-    app.add_plugins((looks::plugin, now::plugin, clouds::plugin));
+    app.add_plugins((looks::plugin, now::plugin, clouds::plugin, falling::plugin));
 }

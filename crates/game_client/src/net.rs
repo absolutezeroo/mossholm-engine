@@ -35,6 +35,7 @@ pub fn plugin(app: &mut App) {
     crate::session::reset_on_leave::<world_sync::WorldInbox>(app);
     crate::session::reset_on_leave::<world_sync::ChunkRevisions>(app);
     crate::session::reset_on_leave::<crate::skies::biomes::BiomeMaps>(app);
+    crate::session::reset_on_leave::<crate::skies::cover::SkyAbove>(app);
     crate::session::reset_on_leave::<edits::PredictedEdits>(app);
     crate::session::reset_on_leave::<view_distance::GrantedViewDistance>(app);
     crate::session::reset_on_leave::<view_distance::ViewLimit>(app);

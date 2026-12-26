@@ -2,10 +2,10 @@
 
 use serde::Deserialize;
 
-use super::{Checks, SkyKeyFile, sky_colors};
+use super::{Checks, File, SkyKeyFile, sky_colors};
 use crate::skies::looks::Rgb;
 use crate::skies::looks::changes::{
-    CloudChange, ColorChange, Comes, FogChange, LightChange, LookChange, Mix, WeatherLook,
+    CloudChange, ColorChange, Comes, Falling, FogChange, LightChange, LookChange, Mix, WeatherLook,
 };
 
 /// What a biome changes: over the sky's own look, and shared with the biomes around by how much of the
@@ -42,6 +42,40 @@ pub(super) struct WeatherLookFile {
     pub clouds: Option<CloudChangeFile>,
     /// How much is still seen of the discs and the stars, 0 to 1.
     pub clear: Option<f32>,
+    /// What is seen to fall, as much of it as the rules of the weather say. Nothing is drawn of a
+    /// weather that leaves it out.
+    pub precipitation: PrecipitationFile,
+}
+
+/// What falls, by what the rules say of the biome and of the height. Where the one it needs is left
+/// out, nothing is seen to fall.
+#[derive(Clone, PartialEq, Debug, Default, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub(super) struct PrecipitationFile {
+    /// Where it falls warm.
+    pub warm: Option<FallingFile>,
+    /// Where it falls cold.
+    pub cold: Option<FallingFile>,
+}
+
+/// How something falls, until the first cell a body stops at, or a fluid.
+#[derive(Clone, PartialEq, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct FallingFile {
+    /// Its picture, `assets/textures/sky/<name>.png` of this pack, or `pack:name` for one of a pack it
+    /// depends on: a square of at most 256 pixels a side, 4 blocks a side, repeated.
+    pub texture: String,
+    /// How fast it falls, in blocks a second: 0.1 to 40.
+    pub speed: f32,
+    /// How far it goes aside, the way the clouds go, in blocks for each it falls: 0 to 0.27.
+    #[serde(default)]
+    pub slant: f32,
+    /// How far it sways to each side, in blocks: 0 to 2.
+    #[serde(default)]
+    pub sway: f32,
+    /// Whether it is seen to land.
+    #[serde(default)]
+    pub splash: bool,
 }
 
 /// When each part of a weather takes the place of the one before: `(begins, there)`, shares from 0 to 1
@@ -55,6 +89,9 @@ pub(super) struct ComesFile {
     /// The colours of the sky, its light, its fog and how clear it is.
     #[serde(default = "comes_whole")]
     pub sky: (f32, f32),
+    /// What falls.
+    #[serde(default = "comes_whole")]
+    pub precipitation: (f32, f32),
 }
 
 fn comes_whole() -> (f32, f32) {
@@ -66,6 +103,7 @@ impl Default for ComesFile {
         Self {
             clouds: comes_whole(),
             sky: comes_whole(),
+            precipitation: comes_whole(),
         }
     }
 }
@@ -138,8 +176,20 @@ pub(super) struct CloudChangeFile {
     pub color: Option<CloudColorChangeFile>,
 }
 
+impl FallingFile {
+    fn read(&self, file: &File, checks: &mut Checks<'_>) -> Falling {
+        Falling {
+            texture: checks.image(&self.texture, file),
+            speed: checks.within("speed", self.speed, 0.1..=40.0),
+            slant: checks.within("slant", self.slant, 0.0..=0.27),
+            sway: checks.within("sway", self.sway, 0.0..=2.0),
+            splash: self.splash,
+        }
+    }
+}
+
 impl WeatherLookFile {
-    pub(super) fn read(&self, checks: &mut Checks<'_>) -> WeatherLook {
+    pub(super) fn read(&self, file: &File, checks: &mut Checks<'_>) -> WeatherLook {
         // The same changes as a biome's.
         let change = BiomeLookFile {
             sky: self.sky.clone(),
@@ -152,6 +202,9 @@ impl WeatherLookFile {
             change: change.read(checks),
             sky_comes: comes("sky", self.comes.sky, checks),
             clouds_come: comes("clouds", self.comes.clouds, checks),
+            falling_comes: comes("precipitation", self.comes.precipitation, checks),
+            warm: (self.precipitation.warm.as_ref()).map(|warm| warm.read(file, checks)),
+            cold: (self.precipitation.cold.as_ref()).map(|cold| cold.read(file, checks)),
         }
     }
 }

@@ -86,6 +86,12 @@ wrong becomes work. A step whose result must be seen is added here, and nowhere 
     a good pace (30 to 90 seconds: `comes_s` in the rules, `comes` in the look, F3+A for the look)? Ask for another
     while one comes: nothing may jump. Cross a jungle and a desert in the rain. Then leave the game to itself for
     an hour: does each last long enough, does it rain too often?
+11l. **What falls** (ADR 0081, step 14). Neither built, tested nor measured yet. `/weather set rain` then `storm`, in a
+    plain, a snowy forest, a desert (nothing) and on a mountain above 180: do the pictures, their speed and their
+    slant look right, near (5 blocks) and far (Options, Video, Precipitation)? Go under a tree, a ledge, a glass
+    roof and into a house: dry inside, still falling outside the window? Break the roof, then put it back. At
+    night, is it dim enough? Then the cost on a weak card: `cargo xtask fly-bench` in the rain with off, near, far.
+    The pictures come from `tools/sky_textures/build.py`.
 
 ## The player (10 minutes)
 

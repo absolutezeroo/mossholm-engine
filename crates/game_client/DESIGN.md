@@ -13,7 +13,7 @@ the module you change, and update it in the same commit when its behaviour chang
 - [Network](#network): Dedicated servers and the dev key, Starting a connection, Pre-game, Checking chunk data, Arrivals, View distance, Predicted edits, Other players, In-process network tests
 - [Terrain meshing and rendering](#terrain-meshing-and-rendering): Chunk updates are bounded per frame, Rendering, Chunk entities and GPU culling, Cave culling, Collapses, Grass and plants
 - [Far view](#far-view): Far view
-- [Light and shading](#light-and-shading): Terrain light, The hour, What the sky looks like, The biomes' skies, The weather's sky, Shading
+- [Light and shading](#light-and-shading): Terrain light, The hour, What the sky looks like, The biomes' skies, The weather's sky, What falls, Shading
 - [Content](#content)
 - [Player: camera, aiming and edits](#player-camera-aiming-and-edits): The local player, Camera view, Crosshair, Targeting, Placements, Mixed cells, Interact, Fly
 - [Texts](#texts)
@@ -247,6 +247,12 @@ The weather comes the same way (`WorldToClient::Weather`, `SkyWeather` in `src/s
 ### The weather's sky
 
 `WeatherShares` (`src/skies/weather.rs`) is how much of each weather is seen, its clouds apart from its sky, light and fog: a look says when each comes (`comes`, shares of the rules' `comes_s`). When a spell begins, what is seen at that moment gives way to it, whatever it is made of, so a weather asked for while another comes makes no jump; one who enters sees it as it is. `Shown::over_weathers` lays each over what `over_biomes` made: a mist stays under a weather that asks for less, and no layer takes the light under the look's `light_least`, only the hour does. Tests: `src/skies/weather.rs`, `src/skies/layers/tests.rs`, `src/skies/now/tests.rs`.
+
+### What falls
+
+`skies::now` says which things fall (`FallingNow`) and how much of each is seen (`SkyObjects::falling`): for each weather seen, its share times the `precipitation` of its rules, warm and cold apart. `src/skies/falling.rs` puts one upright strip a column within 5 or 10 blocks (`sky.precipitation`), warm, cold or none by the biome of the column and the height it lands at. One mesh, built again when the camera enters another block, when a cover changes or when another thing falls; the shader (`shading/sky/falling.wesl`) moves the pictures, from the frame's buffer. A strip leans by its `slant` only if no column it leans over is covered higher: nothing comes in under a roof.
+
+A column's cover (`src/skies/cover.rs`) is the highest cell with a collision box or a fluid, so a roof of glass keeps dry though light goes through it. It is looked for from the camera's chunk up to the last one held without a gap; above that, `SkyAbove` (the mask the server sends with each chunk) says which columns are open, so glass more than that high lets it fall. A map of a column of chunks keeps the `Arc` of each chunk it was made of: a chunk written since is another `Arc`, so nothing has to tell it of an edit, at the price of one copy of the chunk per frame it is edited in while something falls. Tests: `src/skies/cover/tests.rs`, `src/skies/falling/tests.rs`.
 
 ### Shading
 

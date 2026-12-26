@@ -33,6 +33,7 @@ use crate::net::edit_trace::EditTrace;
 use crate::net::edits::PredictedEdits;
 use crate::net::view_distance::{GrantedViewDistance, most_chunks_held};
 use crate::skies::biomes::BiomeMaps;
+use crate::skies::cover::SkyAbove;
 use crate::terrain::chunks::ChunkMeshes;
 use crate::terrain::fall::StructureFell;
 use crate::terrain::fall::columns::DropContext;
@@ -53,6 +54,7 @@ pub fn plugin(app: &mut App) {
     // Every frame: lightyear drops unread messages in `Last`.
     app.init_resource::<ChunkRevisions>()
         .init_resource::<BiomeMaps>()
+        .init_resource::<SkyAbove>()
         .init_resource::<PredictedEdits>()
         .init_resource::<WorldInbox>()
         .init_resource::<ConnectionSettings>()
@@ -170,6 +172,7 @@ pub(crate) struct HeldWorld<'w> {
     world: ResMut<'w, VoxelWorld>,
     revisions: ResMut<'w, ChunkRevisions>,
     biomes: ResMut<'w, BiomeMaps>,
+    above: ResMut<'w, SkyAbove>,
     predicted: ResMut<'w, PredictedEdits>,
     trace: Option<ResMut<'w, EditTrace>>,
 }
@@ -226,6 +229,7 @@ pub(crate) fn apply_world_messages(
         mut world,
         mut revisions,
         mut biomes,
+        mut above,
         mut predicted,
         mut trace,
     } = held;
@@ -262,6 +266,7 @@ pub(crate) fn apply_world_messages(
         registry: &blocks,
         revisions: &mut revisions,
         biomes: &mut biomes,
+        above: &mut above,
         predicted: predicted.reborrow(),
         trace: trace.as_mut().map(ResMut::reborrow),
         unloads: &mut inbox.unloads,
@@ -494,6 +499,7 @@ pub(crate) fn apply_world_messages(
         light.remove_chunk(&mut world, pos);
         revisions.forget(pos);
         biomes.forget(pos);
+        above.forget(pos);
         predicted.chunk_replaced(pos);
         if let Some(trace) = trace.as_mut() {
             trace.chunk_replaced(pos);

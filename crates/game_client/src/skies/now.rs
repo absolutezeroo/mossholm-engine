@@ -6,11 +6,13 @@
 use bevy::ecs::system::SystemParam;
 use bevy::prelude::*;
 use game_content::skies::SkyRules;
+use game_content::skies::looks::changes::Falling;
 use game_content::skies::looks::{CloudLook, Disc, OpenLight, SkyLook, Stars};
-use game_sim::Skies;
+use game_sim::{Skies, TICK_HZ};
 
 use super::biomes::{BiomeMaps, BiomeShares, BlendNow, follow_biomes};
 use super::clouds::{CloudLayer, CloudsNow};
+use super::falling::{Fall, FallingNow, Kind};
 use super::hour::{Moment, SkyTime, follow};
 use super::layers::{Shown, Under, between, srgb};
 use super::looks::{SkyLooks, take_again};
@@ -20,8 +22,10 @@ use crate::schedule::ClientSet;
 use crate::session::reset_on_leave;
 use crate::shading::ShadingSettings;
 use crate::shading::fog::{OpenFog, fit_fog};
+use crate::shading::sky::falling::{FallingMaterial, FallsMaterial};
 use crate::shading::sky::objects::{
-    CloudShade, HungDisc, HungStars, Place, SkyImages, SkyObjects, Square, array_of,
+    AllFalling, CloudShade, FALLING, Fallen, HungDisc, HungStars, Place, SkyImages, SkyObjects,
+    Square, array_of,
 };
 use crate::shading::sky::options::SkySettings;
 use crate::shading::sky::{SkyFog, SkyHeld, SkyNow};
@@ -40,6 +44,8 @@ pub(super) fn plugin(app: &mut App) {
         .init_resource::<BlendNow>()
         .init_resource::<SkyWeather>()
         .init_resource::<WeatherShares>()
+        .init_resource::<CloudsNow>()
+        .init_resource::<FallingNow>()
         .add_systems(PostUpdate, follow_biomes.after(fit_fog))
         .add_systems(
             Update,
@@ -102,7 +108,66 @@ fn objects_at(drawn: &DrawnLook, cycle_days: u8, moment: &Moment) -> SkyObjects 
         discs,
         stars: (look.stars.as_ref()).and_then(|stars| stars_at(stars, tilt, moment.hour)),
         clouds: None,
+        falling: AllFalling::default(),
     }
+}
+
+/// What falls of the weathers of `shares` at `moment`, `reach` blocks around, and how it is drawn.
+fn falling_at(
+    drawn: &DrawnLook,
+    shares: &WeatherShares,
+    under: &Under<'_>,
+    moment: &Moment,
+    reach: i32,
+) -> (FallingNow, AllFalling) {
+    let pictures = drawn.look.falling_images();
+    // The way the clouds go; without any, east.
+    let toward = (drawn.look.clouds.as_ref()).map_or(270.0, |clouds| clouds.toward_degrees);
+    let toward = toward.to_radians();
+    let way = Vec2::new(-toward.sin(), -toward.cos());
+    let seconds = (moment.clock as f64 + f64::from(moment.between)) / f64::from(TICK_HZ);
+    let blocks = f64::from(Falling::BLOCKS);
+    let mut kinds: Vec<Fallen> = Vec::new();
+    let mut falls = Vec::new();
+    for (weather, parts) in shares.iter() {
+        let rules = under.rules.weathers.get(usize::from(weather));
+        let (Some((_, rules)), Some(look)) = (rules, under.weather(weather)) else {
+            continue;
+        };
+        let amount = parts.falling * f32::from(rules.precipitation) / 1000.0;
+        if amount <= 0.0 || look.falling().count() == 0 || kinds.len() + 2 > FALLING {
+            continue;
+        }
+        let mut kind = |falling: &Falling| {
+            let layer = pictures.iter().position(|name| *name == falling.texture)?;
+            let number = u8::try_from(kinds.len()).ok()?;
+            kinds.push(Fallen {
+                layer: layer as u32,
+                pixels: drawn.images.get(&falling.texture)?.height,
+                down: (f64::from(falling.speed) * seconds / blocks).fract() as f32,
+                amount,
+                sway: falling.sway / f32::from(Falling::BLOCKS),
+            });
+            Some(Kind {
+                number,
+                slant: way * falling.slant,
+                splash: falling.splash,
+            })
+        };
+        falls.push(Fall {
+            warm: look.warm.as_ref().and_then(&mut kind),
+            cold: look.cold.as_ref().and_then(&mut kind),
+        });
+    }
+    if falls.is_empty() {
+        return Default::default();
+    }
+    let all = AllFalling {
+        reach: reach as f32,
+        seconds: (seconds % 1024.0) as f32,
+        kinds,
+    };
+    (FallingNow(falls), all)
 }
 
 /// How `clouds` are coloured in what is `shown`, drawn as far as `distance`.
@@ -135,10 +200,19 @@ fn stars_at(stars: &Stars, tilt_degrees: f32, hour: f32) -> Option<HungStars> {
     })
 }
 
-/// The images of `drawn` cut into squares, in the order [`objects_at`] counts them.
+/// The images of the discs of `drawn`, cut into squares, in the order [`objects_at`] counts them.
 fn squares(drawn: &DrawnLook) -> Vec<Square> {
+    let discs = drawn.look.discs.iter();
+    cut(
+        drawn,
+        discs.map(|(_, disc)| (disc.texture.as_str(), disc.phases)),
+    )
+}
+
+/// `images` of `drawn`, each cut into as many squares as said.
+fn cut<'a>(drawn: &DrawnLook, images: impl Iterator<Item = (&'a str, u16)>) -> Vec<Square> {
     let mut found = Vec::new();
-    for (name, count) in drawn.look.images() {
+    for (name, count) in images {
         // Read with the look: `content::load_sky_looks` gives both or none.
         let Some(image) = drawn.images.get(name) else {
             continue;
@@ -215,40 +289,46 @@ fn show(
     mut layers: Layers<'_>,
     mut now: ResMut<'_, SkyNow>,
     mut objects: ResMut<'_, SkyObjects>,
-    mut clouds: ResMut<'_, CloudsNow>,
+    (mut clouds, mut falling): (ResMut<'_, CloudsNow>, ResMut<'_, FallingNow>),
 ) {
     let shown = of_world(skies.as_deref(), &looks).zip(time.moment());
     if held.0 && shown.is_some() {
         return;
     }
-    let (sky, hung, layer) = shown.map_or_else(Default::default, |((drawn, rules), moment)| {
-        let (look, cycle, hour) = (&drawn.look, rules.cycle_days, moment.hour);
-        if layers.blend.0 != look.blend {
-            layers.blend.0 = look.blend;
-        }
-        let under = Under {
-            look,
-            rules,
-            hour,
-            open: &layers.fog,
-        };
-        let passing = layers.weather.at(&moment);
-        let coming = passing.map_or(0, |passing| passing.present);
-        let comes_s = (rules.weathers.get(usize::from(coming)))
-            .map_or(0.0, |(_, weather)| f32::from(weather.comes_s));
-        (layers.weathers).follow(passing, under.weather(coming), comes_s);
-        let shown = Shown::of(look, sky_at(look, cycle, &moment), hour)
-            .over_biomes(&layers.biomes, &under)
-            .over_weathers(&layers.weathers, &under);
-        let mut hung = objects_at(drawn, cycle, &moment);
-        let layer = look.clouds.as_ref().and_then(|clouds| {
-            hung.clouds = Some(cloud_shade(clouds, &shown, settings.cloud_distance));
-            CloudLayer::at(clouds, shown.cover, &moment, settings.clouds)
+    let (sky, hung, layer, fall) =
+        shown.map_or_else(Default::default, |((drawn, rules), moment)| {
+            let (look, cycle, hour) = (&drawn.look, rules.cycle_days, moment.hour);
+            if layers.blend.0 != look.blend {
+                layers.blend.0 = look.blend;
+            }
+            let under = Under {
+                look,
+                rules,
+                hour,
+                open: &layers.fog,
+            };
+            let passing = layers.weather.at(&moment);
+            let coming = passing.map_or(0, |passing| passing.present);
+            let comes_s = (rules.weathers.get(usize::from(coming)))
+                .map_or(0.0, |(_, weather)| f32::from(weather.comes_s));
+            (layers.weathers).follow(passing, under.weather(coming), comes_s);
+            let shown = Shown::of(look, sky_at(look, cycle, &moment), hour)
+                .over_biomes(&layers.biomes, &under)
+                .over_weathers(&layers.weathers, &under);
+            let mut hung = objects_at(drawn, cycle, &moment);
+            let layer = look.clouds.as_ref().and_then(|clouds| {
+                hung.clouds = Some(cloud_shade(clouds, &shown, settings.cloud_distance));
+                CloudLayer::at(clouds, shown.cover, &moment, settings.clouds)
+            });
+            let mut fall = FallingNow::default();
+            if let Some(reach) = settings.precipitation.reach() {
+                (fall, hung.falling) = falling_at(drawn, &layers.weathers, &under, &moment, reach);
+            }
+            (shown.sky, hung, CloudsNow(layer), fall)
         });
-        (shown.sky, hung, CloudsNow(layer))
-    });
     objects.set_if_neq(hung);
     clouds.set_if_neq(layer);
+    falling.set_if_neq(fall);
     if !held.0 {
         now.set_if_neq(sky);
     }
@@ -258,8 +338,9 @@ fn show(
 fn hang_images(
     skies: Option<Res<'_, Skies>>,
     looks: Res<'_, SkyLooks>,
-    handle: Option<Res<'_, SkyImages>>,
+    (handle, falls): (Option<Res<'_, SkyImages>>, Option<Res<'_, FallsMaterial>>),
     images: Option<ResMut<'_, Assets<Image>>>,
+    materials: Option<ResMut<'_, Assets<FallingMaterial>>>,
 ) {
     let news = looks.is_changed() || skies.as_ref().is_some_and(DetectChanges::is_changed);
     let (true, Some(handle), Some(mut images)) = (news, handle, images) else {
@@ -275,6 +356,11 @@ fn hang_images(
     }
     if let Some(mut array) = images.get_mut(&handle.0) {
         *array = array_of(&squares(drawn));
+    }
+    if let (Some(falls), Some(mut materials)) = (falls, materials) {
+        let pictures = drawn.look.falling_images().into_iter();
+        let pictures = cut(drawn, pictures.map(|name| (name, 1)));
+        falls.show(&pictures, &mut materials, &mut images);
     }
 }
 
